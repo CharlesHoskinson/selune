@@ -1453,7 +1453,12 @@ test "SWB6-056..063: full production shader bundle emits paired WGSL+GLSL varian
     let ssr = b1.find_variant(ScreenSpaceReflections).unwrap()
     assert_true(ssr.wgsl_source.contains("u_fallback_env"))
     assert_true(ssr.wgsl_source.contains("edge_fade_band"))
+    assert_true(ssr.wgsl_source.contains("let scene_color = textureSampleLevel(u_scene_color"))
+    assert_true(ssr.wgsl_source.contains("mix(scene_color.rgb, refl_color, refl_weight)"))
+    assert_false(ssr.wgsl_source.contains("textureSample("))
     assert_true(ssr.glsl_source.contains("mix(fallback, hit_color, confidence)"))
+    assert_true(ssr.glsl_source.contains("vec4 scene_color = texture(u_scene_color, rt_uv);"))
+    assert_true(ssr.glsl_source.contains("mix(scene_color.rgb, refl_color, refl_weight)"))
 
     let dof_c = b1.find_variant(DepthOfFieldCoc).unwrap()
     let dof_b = b1.find_variant(DepthOfFieldBokeh).unwrap()

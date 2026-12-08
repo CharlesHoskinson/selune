@@ -30,6 +30,12 @@ pub const FRAGMENT_MAX_UNIT_INDEX : Int = 15
 pub const MATERIAL_MAX_PHYSICAL_UNITS : Int = 11
 
 ///|
+pub const UNIT_LTC_MAT : Int = 9
+
+///|
+pub const UNIT_LTC_AMP : Int = 10
+
+///|
 pub const UNIT_IBL_IRRADIANCE : Int = 11
 
 ///|
@@ -73,6 +79,7 @@ pub(all) enum UnitRole {
   MaterialEmissive
   MaterialClearcoat
   MaterialClearcoatRoughness
+  MaterialClearcoatRoughnessPacked
   MaterialClearcoatNormal
   MaterialSheenColor
   MaterialSheenRoughness
@@ -82,6 +89,9 @@ pub(all) enum UnitRole {
   MaterialSpecularColorFactorPacked
   MaterialTransmission
   MaterialThickness
+  MaterialTransmissionThicknessPacked
+  LtcMat
+  LtcAmp
   IblIrradiance
   IblPmrem
   IblBrdfLut
@@ -367,6 +377,7 @@ fn is_material_role(role : UnitRole) -> Bool {
     | MaterialEmissive
     | MaterialClearcoat
     | MaterialClearcoatRoughness
+    | MaterialClearcoatRoughnessPacked
     | MaterialClearcoatNormal
     | MaterialSheenColor
     | MaterialSheenRoughness
@@ -375,7 +386,16 @@ fn is_material_role(role : UnitRole) -> Bool {
     | MaterialSpecularFactor
     | MaterialSpecularColorFactorPacked
     | MaterialTransmission
-    | MaterialThickness => true
+    | MaterialThickness
+    | MaterialTransmissionThicknessPacked => true
+    _ => false
+  }
+}
+
+///|
+fn is_ltc_role(role : UnitRole) -> Bool {
+  match role {
+    LtcMat | LtcAmp => true
     _ => false
   }
 }
@@ -434,6 +454,8 @@ pub fn canonical_fragment_variant_plan(
           unit_binding(2, MaterialNormal),
           unit_binding(3, MaterialOcclusion),
           unit_binding(4, MaterialEmissive, srgb_rgb_only=true),
+          unit_binding(UNIT_LTC_MAT, LtcMat),
+          unit_binding(UNIT_LTC_AMP, LtcAmp),
           unit_binding(UNIT_IBL_IRRADIANCE, IblIrradiance),
           unit_binding(UNIT_IBL_PMREM, IblPmrem),
           unit_binding(UNIT_IBL_BRDF_LUT, IblBrdfLut),
@@ -456,6 +478,8 @@ pub fn canonical_fragment_variant_plan(
           unit_binding(2, MaterialNormal),
           unit_binding(3, MaterialOcclusion),
           unit_binding(4, MaterialEmissive, srgb_rgb_only=true),
+          unit_binding(UNIT_LTC_MAT, LtcMat),
+          unit_binding(UNIT_LTC_AMP, LtcAmp),
           unit_binding(UNIT_IBL_IRRADIANCE, IblIrradiance),
           unit_binding(UNIT_IBL_PMREM, IblPmrem),
           unit_binding(UNIT_IBL_BRDF_LUT, IblBrdfLut),
@@ -464,26 +488,29 @@ pub fn canonical_fragment_variant_plan(
         ],
       }
     ClearcoatSheenIblShadow =>
+      // 10 logical material textures packed into 8 physical units (AO R -> MR R,
+      // sheen roughness -> sheen color A; keeps clearcoat & clearcoatRoughness separate)
+      // + 2 LTC (9..10) + 3 IBL (11..13) + 1 Shadow (14) = 14 units total.
       {
         variant_name: "clearcoat_sheen_ibl_shadow",
         pass_domain: OpaqueOrMasked,
         logical_material_textures: 10,
-        physical_material_units: 10,
+        physical_material_units: 8,
         ibl_units: 3,
         shadow_units: 1,
         ssao_units: 0,
         opaque_snapshot_units: 0,
         bindings: [
           unit_binding(0, MaterialBaseColor, srgb_rgb_only=true),
-          unit_binding(1, MaterialMetallicRoughness),
+          unit_binding(1, MaterialMetallicRoughnessPackedAo),
           unit_binding(2, MaterialNormal),
-          unit_binding(3, MaterialOcclusion),
-          unit_binding(4, MaterialEmissive, srgb_rgb_only=true),
-          unit_binding(5, MaterialClearcoat),
-          unit_binding(6, MaterialClearcoatRoughness),
-          unit_binding(7, MaterialClearcoatNormal),
-          unit_binding(8, MaterialSheenColor, srgb_rgb_only=true),
-          unit_binding(9, MaterialSheenRoughness),
+          unit_binding(3, MaterialEmissive, srgb_rgb_only=true),
+          unit_binding(4, MaterialClearcoat),
+          unit_binding(5, MaterialClearcoatRoughness),
+          unit_binding(6, MaterialClearcoatNormal),
+          unit_binding(7, MaterialSheenColorRoughnessPacked, srgb_rgb_only=true),
+          unit_binding(UNIT_LTC_MAT, LtcMat),
+          unit_binding(UNIT_LTC_AMP, LtcAmp),
           unit_binding(UNIT_IBL_IRRADIANCE, IblIrradiance),
           unit_binding(UNIT_IBL_PMREM, IblPmrem),
           unit_binding(UNIT_IBL_BRDF_LUT, IblBrdfLut),
@@ -491,26 +518,28 @@ pub fn canonical_fragment_variant_plan(
         ],
       }
     ClearcoatSheenIblShadowSsao =>
+      // 10 logical material textures packed into 8 physical units
+      // + 2 LTC (9..10) + 3 IBL (11..13) + 1 Shadow (14) + 1 SSAO (15) = 15 units total.
       {
         variant_name: "clearcoat_sheen_ibl_shadow_ssao",
         pass_domain: OpaqueOrMasked,
         logical_material_textures: 10,
-        physical_material_units: 10,
+        physical_material_units: 8,
         ibl_units: 3,
         shadow_units: 1,
         ssao_units: 1,
         opaque_snapshot_units: 0,
         bindings: [
           unit_binding(0, MaterialBaseColor, srgb_rgb_only=true),
-          unit_binding(1, MaterialMetallicRoughness),
+          unit_binding(1, MaterialMetallicRoughnessPackedAo),
           unit_binding(2, MaterialNormal),
-          unit_binding(3, MaterialOcclusion),
-          unit_binding(4, MaterialEmissive, srgb_rgb_only=true),
-          unit_binding(5, MaterialClearcoat),
-          unit_binding(6, MaterialClearcoatRoughness),
-          unit_binding(7, MaterialClearcoatNormal),
-          unit_binding(8, MaterialSheenColor, srgb_rgb_only=true),
-          unit_binding(9, MaterialSheenRoughness),
+          unit_binding(3, MaterialEmissive, srgb_rgb_only=true),
+          unit_binding(4, MaterialClearcoat),
+          unit_binding(5, MaterialClearcoatRoughness),
+          unit_binding(6, MaterialClearcoatNormal),
+          unit_binding(7, MaterialSheenColorRoughnessPacked, srgb_rgb_only=true),
+          unit_binding(UNIT_LTC_MAT, LtcMat),
+          unit_binding(UNIT_LTC_AMP, LtcAmp),
           unit_binding(UNIT_IBL_IRRADIANCE, IblIrradiance),
           unit_binding(UNIT_IBL_PMREM, IblPmrem),
           unit_binding(UNIT_IBL_BRDF_LUT, IblBrdfLut),
@@ -519,13 +548,15 @@ pub fn canonical_fragment_variant_plan(
         ],
       }
     MixedClearcoatSheenTransmissionIblShadow =>
-      // 12 logical textures packed into 11 physical units (AO R -> MR R),
-      // + 3 IBL (11..13) + 1 Shadow (14) + 1 Opaque Snapshot (15) = 16 units total.
+      // 12 logical textures packed into 9 physical units (AO R -> MR R,
+      // clearcoat R + clearcoatRoughness G -> RG, sheen roughness -> sheen color A;
+      // keeps transmission & thickness separate),
+      // + 2 LTC (9..10) + 3 IBL (11..13) + 1 Shadow (14) + 1 Opaque Snapshot (15) = 16 units total.
       {
         variant_name: "mixed_clearcoat_sheen_transmission_ibl_shadow",
         pass_domain: TransmissiveOrBlended,
         logical_material_textures: 12,
-        physical_material_units: 11,
+        physical_material_units: 9,
         ibl_units: 3,
         shadow_units: 1,
         ssao_units: 0,
@@ -535,13 +566,13 @@ pub fn canonical_fragment_variant_plan(
           unit_binding(1, MaterialMetallicRoughnessPackedAo),
           unit_binding(2, MaterialNormal),
           unit_binding(3, MaterialEmissive, srgb_rgb_only=true),
-          unit_binding(4, MaterialClearcoat),
-          unit_binding(5, MaterialClearcoatRoughness),
-          unit_binding(6, MaterialClearcoatNormal),
-          unit_binding(7, MaterialSheenColor, srgb_rgb_only=true),
-          unit_binding(8, MaterialSheenRoughness),
-          unit_binding(9, MaterialTransmission),
-          unit_binding(10, MaterialThickness),
+          unit_binding(4, MaterialClearcoatRoughnessPacked),
+          unit_binding(5, MaterialClearcoatNormal),
+          unit_binding(6, MaterialSheenColorRoughnessPacked, srgb_rgb_only=true),
+          unit_binding(7, MaterialTransmission),
+          unit_binding(8, MaterialThickness),
+          unit_binding(UNIT_LTC_MAT, LtcMat),
+          unit_binding(UNIT_LTC_AMP, LtcAmp),
           unit_binding(UNIT_IBL_IRRADIANCE, IblIrradiance),
           unit_binding(UNIT_IBL_PMREM, IblPmrem),
           unit_binding(UNIT_IBL_BRDF_LUT, IblBrdfLut),
@@ -550,18 +581,52 @@ pub fn canonical_fragment_variant_plan(
         ],
       }
     ExtendedMixedSpecularTransmissionIblShadow =>
-      // 14 logical textures packed into 11 physical units
-      // (AO R -> MR R, sheen roughness -> sheen color A, specular factor -> specular color A),
-      // + 3 IBL (11..13) + 1 Shadow (14) + 1 Opaque Snapshot (15) = 16 units total.
+      // 14 logical textures packed into 9 physical units
+      // (AO R -> MR R, clearcoat+rough -> RG, sheen roughness -> sheen color A,
+      // specular factor -> specular color A, transmission+thickness -> RG),
+      // + 2 LTC (9..10) + 3 IBL (11..13) + 1 Shadow (14) + 1 Opaque Snapshot (15) = 16 units total.
       {
         variant_name: "extended_mixed_specular_transmission_ibl_shadow",
         pass_domain: TransmissiveOrBlended,
         logical_material_textures: 14,
-        physical_material_units: 11,
+        physical_material_units: 9,
         ibl_units: 3,
         shadow_units: 1,
         ssao_units: 0,
         opaque_snapshot_units: 1,
+        bindings: [
+          unit_binding(0, MaterialBaseColor, srgb_rgb_only=true),
+          unit_binding(1, MaterialMetallicRoughnessPackedAo),
+          unit_binding(2, MaterialNormal),
+          unit_binding(3, MaterialEmissive, srgb_rgb_only=true),
+          unit_binding(4, MaterialClearcoatRoughnessPacked),
+          unit_binding(5, MaterialClearcoatNormal),
+          unit_binding(6, MaterialSheenColorRoughnessPacked, srgb_rgb_only=true),
+          unit_binding(7, MaterialSpecularColorFactorPacked, srgb_rgb_only=true),
+          unit_binding(8, MaterialTransmissionThicknessPacked),
+          unit_binding(UNIT_LTC_MAT, LtcMat),
+          unit_binding(UNIT_LTC_AMP, LtcAmp),
+          unit_binding(UNIT_IBL_IRRADIANCE, IblIrradiance),
+          unit_binding(UNIT_IBL_PMREM, IblPmrem),
+          unit_binding(UNIT_IBL_BRDF_LUT, IblBrdfLut),
+          unit_binding(UNIT_SHADOW_DEPTH_ARRAY, ShadowDepthArray, sampler_kind=Comparison),
+          unit_binding(UNIT_CONTEXTUAL_15, OpaqueSnapshot),
+        ],
+      }
+    ExtendedOpaqueClearcoatSheenSpecularIblShadowSsao =>
+      // SPEC-R2-L01 tight bound: full opaque clearcoat + sheen + specular (12 logical textures,
+      // AO R -> MR R, sheen rough -> sheen color A, spec factor -> spec color A -> 9 physical
+      // material units 0..8, keeping clearcoat & clearcoatRoughness separate) + 2 LTC (9..10) +
+      // 3 IBL (11..13) + 1 Shadow (14) + 1 SSAO result (15) = 16 units exact.
+      {
+        variant_name: "extended_opaque_clearcoat_sheen_specular_ibl_shadow_ssao",
+        pass_domain: OpaqueOrMasked,
+        logical_material_textures: 12,
+        physical_material_units: 9,
+        ibl_units: 3,
+        shadow_units: 1,
+        ssao_units: 1,
+        opaque_snapshot_units: 0,
         bindings: [
           unit_binding(0, MaterialBaseColor, srgb_rgb_only=true),
           unit_binding(1, MaterialMetallicRoughnessPackedAo),
@@ -572,41 +637,8 @@ pub fn canonical_fragment_variant_plan(
           unit_binding(6, MaterialClearcoatNormal),
           unit_binding(7, MaterialSheenColorRoughnessPacked, srgb_rgb_only=true),
           unit_binding(8, MaterialSpecularColorFactorPacked, srgb_rgb_only=true),
-          unit_binding(9, MaterialTransmission),
-          unit_binding(10, MaterialThickness),
-          unit_binding(UNIT_IBL_IRRADIANCE, IblIrradiance),
-          unit_binding(UNIT_IBL_PMREM, IblPmrem),
-          unit_binding(UNIT_IBL_BRDF_LUT, IblBrdfLut),
-          unit_binding(UNIT_SHADOW_DEPTH_ARRAY, ShadowDepthArray, sampler_kind=Comparison),
-          unit_binding(UNIT_CONTEXTUAL_15, OpaqueSnapshot),
-        ],
-      }
-    ExtendedOpaqueClearcoatSheenSpecularIblShadowSsao =>
-      // SPEC-R2-L01 tight bound: full opaque clearcoat + sheen + specular (12 logical textures,
-      // AO R packed into MR R -> 11 physical material units 0..10) + 3 IBL (11..13) +
-      // 1 Shadow (14) + 1 SSAO result (15) = 16 units exact (free because opaque snapshot binds
-      // ONLY in foreground transmissive/blended passes).
-      {
-        variant_name: "extended_opaque_clearcoat_sheen_specular_ibl_shadow_ssao",
-        pass_domain: OpaqueOrMasked,
-        logical_material_textures: 12,
-        physical_material_units: 11,
-        ibl_units: 3,
-        shadow_units: 1,
-        ssao_units: 1,
-        opaque_snapshot_units: 0,
-        bindings: [
-          unit_binding(0, MaterialBaseColor, srgb_rgb_only=true),
-          unit_binding(1, MaterialMetallicRoughnessPackedAo),
-          unit_binding(2, MaterialNormal),
-          unit_binding(3, MaterialEmissive, srgb_rgb_only=true),
-          unit_binding(4, MaterialClearcoat),
-          unit_binding(5, MaterialClearcoatRoughness),
-          unit_binding(6, MaterialClearcoatNormal),
-          unit_binding(7, MaterialSheenColor, srgb_rgb_only=true),
-          unit_binding(8, MaterialSheenRoughness),
-          unit_binding(9, MaterialSpecularColor, srgb_rgb_only=true),
-          unit_binding(10, MaterialSpecularFactor),
+          unit_binding(UNIT_LTC_MAT, LtcMat),
+          unit_binding(UNIT_LTC_AMP, LtcAmp),
           unit_binding(UNIT_IBL_IRRADIANCE, IblIrradiance),
           unit_binding(UNIT_IBL_PMREM, IblPmrem),
           unit_binding(UNIT_IBL_BRDF_LUT, IblBrdfLut),
@@ -669,6 +701,7 @@ pub fn validate_fragment_unit_plan(
   let mut max_tex_unit = -1
   let mut max_samp_unit = -1
   let mut mat_count = 0
+  let mut ltc_count = 0
   let mut ibl_count = 0
   let mut shadow_count = 0
   let mut ssao_count = 0
@@ -733,6 +766,21 @@ pub fn validate_fragment_unit_plan(
             )
           }
           mat_count = mat_count + 1
+        } else if is_ltc_role(b.role) {
+          let exp_unit = match b.role {
+            LtcMat => UNIT_LTC_MAT
+            _ => UNIT_LTC_AMP
+          }
+          if b.unit_index != exp_unit {
+            return Err(
+              FixedUnitPlacementViolation(
+                role="ltc",
+                expected_range=exp_unit.to_string(),
+                actual_unit=b.unit_index,
+              ),
+            )
+          }
+          ltc_count = ltc_count + 1
         } else if is_ibl_role(b.role) {
           let exp_unit = match b.role {
             IblIrradiance => UNIT_IBL_IRRADIANCE
@@ -824,6 +872,15 @@ pub fn validate_fragment_unit_plan(
           }
         }
     }
+  }
+  if ltc_count != 0 && ltc_count != 2 {
+    return Err(
+      FixedUnitPlacementViolation(
+        role="ltc_lut_pair",
+        expected_range="9..10 (both LtcMat and LtcAmp)",
+        actual_unit=ltc_count,
+      ),
+    )
   }
   if ssao_count > 0 && snapshot_count > 0 {
     return Err(

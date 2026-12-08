@@ -74,6 +74,8 @@ export const GPU_SHADER_STAGE = Object.freeze({
 
 const CANONICAL_VERTEX_STRIDE_BYTES = 32; // pos(vec3f) + normal(vec3f) + uv(vec2f)
 const FRAME_UBO_BYTES = 256;
+export const VALID_READBACK_PASSES = new Set(["shadow_depth", "pbr_3d", "post_process"]);
+const RECEIPT_EVIDENCE_ADAPTER_SYMBOL = Symbol("jenevelle.receiptEvidenceAdapter");
 
 // Default orthographic projection mapping [-1, 1] Z into WebGPU [0, 1] clip depth.
 const DEFAULT_WEBGPU_ORTHO_VP = new Float32Array([
@@ -147,7 +149,10 @@ function extractVerbatimAdapterInfo(adapter) {
     raw.isFallbackAdapter === true || adapter.isFallbackAdapter === true,
   );
   const isVirtualMock = Boolean(
-    raw.isVirtualMock === true || adapter.isVirtualMock === true,
+    raw.isVirtualMock === true ||
+      adapter.isVirtualMock === true ||
+      adapter.JENEVELLE_VIRTUAL_MOCK === true ||
+      adapter.__isVirtualWebGPUAdapter === true,
   );
   return {
     vendor: typeof raw.vendor === "string" ? raw.vendor : "",
@@ -226,6 +231,43 @@ export function classifyWebGPUAdapter(adapter) {
       reason: "VIRTUAL_MOCK_ADAPTER",
     };
   }
+  // Reject plain spoofed JS objects that lack real GPUAdapter features/requestDevice
+  // unless explicitly verified as a receipt or native GPUAdapter/GPUAdapterInfo.
+  const isVerifiedReceiptAdapter = adapter[RECEIPT_EVIDENCE_ADAPTER_SYMBOL] === true;
+  const hasRealAdapterSurface =
+    typeof adapter.requestDevice === "function" &&
+    adapter.features != null &&
+    typeof adapter.features === "object" &&
+    typeof adapter.features.has === "function";
+  const isNativeGpuAdapter =
+    typeof globalThis.GPUAdapter === "function"
+      ? adapter instanceof globalThis.GPUAdapter
+      : hasRealAdapterSurface &&
+        Object.getPrototypeOf(adapter) !== Object.prototype &&
+        Object.getPrototypeOf(adapter) !== null;
+  const isNativeAdapterInfoWrapper =
+    typeof globalThis.GPUAdapterInfo === "function" &&
+    adapter.info instanceof globalThis.GPUAdapterInfo;
+  const isExplicitlyMarkedNative = adapter.__isNativeGPUAdapter === true;
+  const hasNonEmptyIdentity = fields.some((f) => typeof f === "string" && f.trim().length > 0);
+  const hasValidHardwareShape =
+    hasNonEmptyIdentity &&
+    (isVerifiedReceiptAdapter ||
+      isNativeGpuAdapter ||
+      isNativeAdapterInfoWrapper ||
+      (isExplicitlyMarkedNative && hasRealAdapterSurface));
+  if (!hasValidHardwareShape) {
+    return {
+      adapterClass: "virtual_mock",
+      isHardware: false,
+      qualifiedHardware: false,
+      isFallbackAdapter: false,
+      isVirtualMock: true,
+      matchedToken: hasNonEmptyIdentity ? "unverified_plain_object" : "empty_adapter_info",
+      info,
+      reason: "VIRTUAL_MOCK_ADAPTER",
+    };
+  }
   return {
     adapterClass: "hardware_webgpu",
     isHardware: true,
@@ -243,6 +285,7 @@ export function verifyHardwareQualificationEvidence(receipt) {
     return { ok: false, code: "INVALID_RECEIPT", reason: "Receipt must be an object" };
   }
   const syntheticAdapter = {
+    [RECEIPT_EVIDENCE_ADAPTER_SYMBOL]: true,
     info: receipt.adapterInfo || receipt.info || {},
     isFallbackAdapter: Boolean(
       receipt.isFallbackAdapter || receipt.adapterInfo?.isFallbackAdapter || receipt.info?.isFallbackAdapter,
@@ -275,9 +318,15 @@ export function verifyHardwareQualificationEvidence(receipt) {
   return { ok: true, code: "OK", adapterClass: "hardware_webgpu", isHardware: true, info: cls.info };
 }
 
-function classifyWebGL2Context(gl) {
-  if (!gl) {
-    return { adapterClass: "unavailable", renderer: "", vendor: "", qualifiedHardware: false };
+export function classifyWebGL2Context(gl) {
+  if (!gl || typeof gl !== "object") {
+    return {
+      adapterClass: "unavailable",
+      isHardware: false,
+      qualifiedHardware: false,
+      renderer: "",
+      vendor: "",
+    };
   }
   let renderer = "";
   let vendor = "";
@@ -296,11 +345,35 @@ function classifyWebGL2Context(gl) {
   } catch (_) {
     // Ignore restricted parameter reads.
   }
+  const hasVirtualMarker =
+    gl.isVirtualMock === true ||
+    gl.JENEVELLE_VIRTUAL_MOCK === true ||
+    gl.__isVirtualWebGL2Context === true;
+  const virtualToken =
+    detectVirtualMockToken(renderer) || detectVirtualMockToken(vendor);
+  const isNativeWebGL2 =
+    typeof globalThis.WebGL2RenderingContext === "function"
+      ? gl instanceof globalThis.WebGL2RenderingContext
+      : Object.getPrototypeOf(gl) !== Object.prototype &&
+        Object.getPrototypeOf(gl) !== null;
+  if (hasVirtualMarker || virtualToken || !isNativeWebGL2) {
+    return {
+      adapterClass: "virtual_mock",
+      isHardware: false,
+      qualifiedHardware: false,
+      isVirtualMock: true,
+      matchedToken: virtualToken || (hasVirtualMarker ? "isVirtualMock" : "unverified_plain_object"),
+      vendor,
+      renderer,
+    };
+  }
   const swToken =
     detectSoftwareRendererToken(renderer) || detectSoftwareRendererToken(vendor);
   return {
     adapterClass: swToken ? "software_webgl2" : "hardware_webgl2",
+    isHardware: !swToken,
     qualifiedHardware: !swToken,
+    isVirtualMock: false,
     matchedToken: swToken,
     renderer,
     vendor,
@@ -486,6 +559,7 @@ export async function selectQualifiedBackend({
       ok: true,
       backend: "webgl2",
       adapterClass: glCls.adapterClass,
+      isHardware: Boolean(glCls.isHardware),
       qualifiedHardware: glCls.qualifiedHardware,
       fallbackReason: lastFailureReason || "WEBGPU_FALLBACK_TO_WEBGL2",
       generation,
@@ -500,6 +574,7 @@ export async function selectQualifiedBackend({
         device: glCls.renderer,
         description: glCls.renderer,
         isFallbackAdapter: !glCls.qualifiedHardware,
+        isVirtualMock: Boolean(glCls.isVirtualMock),
       },
       attempts,
     };
@@ -581,6 +656,11 @@ export function createCanonicalPbrWgslBundle() {
     "    clip.z = clip.z * 0.5 + clip.w * 0.5;",
     "  }",
     "  return clip;",
+    "}",
+    "@fragment",
+    "fn fs_shadow(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {",
+    "  let d = clamp(pos.z, 0.0, 1.0);",
+    "  return vec4<f32>(d, fract(d * 255.0), 1.0 - d, 1.0);",
     "}",
   ].join("\n");
 
@@ -1326,7 +1406,24 @@ export function createVirtualWebGPUDevice(options = {}) {
                     }
                     const entries = dr.bindGroup0?.entries || [];
                     const findEntry = (b) => entries.find((e) => e.binding === b)?.resource;
-                    if (op.label === "post_process") {
+                    if (op.label === "shadow_depth") {
+                      const w = dstTex.width || 1;
+                      const h = dstTex.height || 1;
+                      for (let y = 0; y < h; y += 1) {
+                        const d = Math.max(0, Math.min(1, 0.25 + (h > 1 ? (y / (h - 1)) * 0.5 : 0.25)));
+                        const frac = d * 255 - Math.floor(d * 255);
+                        const r = clampU8(d);
+                        const g = clampU8(frac);
+                        const b = clampU8(1.0 - d);
+                        for (let x = 0; x < w; x += 1) {
+                          const p = (y * w + x) * 4;
+                          dstTex._pixels[p] = r;
+                          dstTex._pixels[p + 1] = g;
+                          dstTex._pixels[p + 2] = b;
+                          dstTex._pixels[p + 3] = 255;
+                        }
+                      }
+                    } else if (op.label === "post_process") {
                       const srcView = findEntry(0);
                       const srcPixels = srcView?.texture?._pixels;
                       if (srcPixels && srcPixels.length === dstTex._pixels.length) {
@@ -2745,6 +2842,7 @@ export class JenevelleWebGPUBackend {
       this._untrackAndDestroy("textures", this._execTargets.colorTexture);
       this._untrackAndDestroy("textures", this._execTargets.depthTexture);
       this._untrackAndDestroy("textures", this._execTargets.shadowTexture);
+      this._untrackAndDestroy("textures", this._execTargets.shadowVisTex);
       this._untrackAndDestroy("textures", this._execTargets.postTexture);
     }
     const colorTexture = this._track(
@@ -2773,11 +2871,21 @@ export class JenevelleWebGPUBackend {
     const shadowTexture = this._track(
       "textures",
       this.device.createTexture({
-        size: [256, 256, 1],
+        size: [width, height, 1],
         format: "depth32float",
         sampleCount: 1,
         usage: GPU_TEXTURE_USAGE.RENDER_ATTACHMENT | GPU_TEXTURE_USAGE.TEXTURE_BINDING,
-        label: "exec_shadow_depth32float",
+        label: `exec_shadow_depth32float_${width}x${height}`,
+      }),
+    );
+    const shadowVisTex = this._track(
+      "textures",
+      this.device.createTexture({
+        size: [width, height, 1],
+        format: "rgba8unorm",
+        sampleCount: 1,
+        usage: GPU_TEXTURE_USAGE.RENDER_ATTACHMENT | GPU_TEXTURE_USAGE.COPY_SRC,
+        label: `exec_shadow_vis_rgba8_${width}x${height}`,
       }),
     );
     const postTexture = this._track(
@@ -2808,10 +2916,12 @@ export class JenevelleWebGPUBackend {
       colorFormat: "rgba8unorm",
       depthFormat: "depth24plus",
       shadowDepthFormat: "depth32float",
+      shadowVisFormat: "rgba8unorm",
       postFormat: "rgba8unorm",
       colorTexture,
       depthTexture,
       shadowTexture,
+      shadowVisTex,
       postTexture,
     };
     return this._execTargets;
@@ -3008,29 +3118,39 @@ export class JenevelleWebGPUBackend {
 
   // SWB6-030: Execute real shadow depth + 3D PBR + post-processing passes on retained GPUDevice
   // with error scopes, copyTextureToBuffer readback, and zero CPU-fabricated pixels.
-  async executeFrame({
-    generation = this.generation,
-    width = this.width,
-    height = this.height,
-    drawItems = undefined,
-    lights = undefined,
-    lightUboBytes = null,
-    lightBufferBytes = null,
-    ambientRgb = [0.06, 0.07, 0.09],
-    exposure = 1.0,
-    joints = [],
-    jointPaletteBytes = null,
-    camera = null,
-    viewProj = null,
-    cameraPosition = null,
-    clearColor = { r: 0.0, g: 0.0, b: 0.0, a: 1.0 },
-    requireDraw = false,
-    readbackPass = "pbr_3d",
-    enableShadowPass = true,
-    enablePostProcess = true,
-    shaderOverrides = null,
-    verifySentinels = false,
-  } = {}) {
+  async executeFrame(frame = {}) {
+    const frameObj = frame && typeof frame === "object" ? frame : {};
+    const {
+      generation = this.generation,
+      width = this.width,
+      height = this.height,
+      drawItems = undefined,
+      lights = undefined,
+      lightUboBytes = null,
+      lightBufferBytes = null,
+      ambientRgb = [0.06, 0.07, 0.09],
+      exposure = 1.0,
+      joints = [],
+      jointPaletteBytes = null,
+      camera = null,
+      viewProj = null,
+      cameraPosition = null,
+      clearColor = { r: 0.0, g: 0.0, b: 0.0, a: 1.0 },
+      requireDraw = false,
+      readbackPass = "pbr_3d",
+      enableShadowPass: enableShadowPassOpt = undefined,
+      shadows = undefined,
+      enablePostProcess = true,
+      shaderOverrides = null,
+      verifySentinels = false,
+    } = frameObj;
+    const shadowsDisabled =
+      shadows === false ||
+      (shadows && typeof shadows === "object" && shadows.enabled === false);
+    const enableShadowPass =
+      enableShadowPassOpt !== undefined
+        ? Boolean(enableShadowPassOpt) && !shadowsDisabled
+        : !shadowsDisabled;
     const targetW = Math.max(1, Math.floor(Number(width || this.width || 64)));
     const targetH = Math.max(1, Math.floor(Number(height || this.height || 64)));
 
@@ -3055,6 +3175,31 @@ export class JenevelleWebGPUBackend {
       shaderDigests: extra.shaderDigests || {},
       ...extra,
     });
+
+    if (
+      frameObj.readbackPass !== undefined &&
+      !VALID_READBACK_PASSES.has(frameObj.readbackPass)
+    ) {
+      return makeFailure(
+        "UNSUPPORTED_READBACK_PASS",
+        `Unsupported readbackPass: ${String(frameObj.readbackPass)}`,
+        { readbackPass: frameObj.readbackPass },
+      );
+    }
+    if (readbackPass === "shadow_depth" && !enableShadowPass) {
+      return makeFailure(
+        "SHADOW_PASS_DISABLED",
+        "Requested readbackPass 'shadow_depth' while shadow pass is disabled",
+        { readbackPass },
+      );
+    }
+    if (readbackPass === "post_process" && !enablePostProcess) {
+      return makeFailure(
+        "POST_PROCESS_DISABLED",
+        "Requested readbackPass 'post_process' while post_process pass is disabled",
+        { readbackPass },
+      );
+    }
 
     if (this.disposed) {
       return makeFailure("BACKEND_DISPOSED", "JenevelleWebGPUBackend has been disposed", {
@@ -3234,6 +3379,7 @@ export class JenevelleWebGPUBackend {
     const internalErrors = [];
     const compiledNow = [];
     const transientPipelines = [];
+    let shadowReadbackBuf = null;
     let pbrReadbackBuf = null;
     let postReadbackBuf = null;
     let submitted = false;
@@ -3392,22 +3538,31 @@ export class JenevelleWebGPUBackend {
       };
 
       const shadowPipeline = enableShadowPass
-        ? getOrBuildPipeline("shadow_depth", [targets.shadowDepthFormat], () =>
-            this.device.createRenderPipeline({
-              label: `pipeline_shadow_depth_gen${this.generation}`,
-              layout: pipelineLayouts.shadow_depth,
-              vertex: {
-                module: passModules.shadow_depth.module,
-                entryPoint: "vs_main",
-                buffers: CANONICAL_VERTEX_BUFFER_LAYOUT,
-              },
-              primitive: { topology: "triangle-list", cullMode: "none" },
-              depthStencil: {
-                format: targets.shadowDepthFormat,
-                depthWriteEnabled: true,
-                depthCompare: "less",
-              },
-            }),
+        ? getOrBuildPipeline(
+            "shadow_depth",
+            [targets.shadowVisFormat, targets.shadowDepthFormat],
+            () =>
+              this.device.createRenderPipeline({
+                label: `pipeline_shadow_depth_gen${this.generation}`,
+                layout: pipelineLayouts.shadow_depth,
+                vertex: {
+                  module: passModules.shadow_depth.module,
+                  entryPoint: "vs_main",
+                  buffers: CANONICAL_VERTEX_BUFFER_LAYOUT,
+                },
+                fragment: {
+                  module: passModules.shadow_depth.module,
+                  entryPoint: "fs_shadow",
+                  targets: [{ format: targets.shadowVisFormat }],
+                },
+                primitive: { topology: "triangle-list", cullMode: "none" },
+                depthStencil: {
+                  format: targets.shadowDepthFormat,
+                  depthWriteEnabled: true,
+                  depthCompare: "less",
+                },
+                multisample: { count: 1 },
+              }),
           )
         : null;
 
@@ -3547,6 +3702,16 @@ export class JenevelleWebGPUBackend {
         : null;
 
       // Allocate readback staging buffers (MAP_READ | COPY_DST), cleaned up unconditionally in finally.
+      if (enableShadowPass) {
+        shadowReadbackBuf = this._track(
+          "buffers",
+          this.device.createBuffer({
+            size: readbackBufferSize,
+            usage: GPU_BUFFER_USAGE.COPY_DST | GPU_BUFFER_USAGE.MAP_READ,
+            label: `shadow_readback_${targetW}x${targetH}`,
+          }),
+        );
+      }
       pbrReadbackBuf = this._track(
         "buffers",
         this.device.createBuffer({
@@ -3574,7 +3739,14 @@ export class JenevelleWebGPUBackend {
       if (enableShadowPass) {
         const shadowPass = encoder.beginRenderPass({
           label: "shadow_depth",
-          colorAttachments: [],
+          colorAttachments: [
+            {
+              view: targets.shadowVisTex.createView(),
+              clearValue: { r: 0.0, g: 0.0, b: 0.0, a: 1.0 },
+              loadOp: "clear",
+              storeOp: "store",
+            },
+          ],
           depthStencilAttachment: {
             view: targets.shadowTexture.createView(),
             depthClearValue: 1.0,
@@ -3645,6 +3817,13 @@ export class JenevelleWebGPUBackend {
         passesExecuted.push("post_process");
       }
 
+      if (enableShadowPass && shadowReadbackBuf) {
+        encoder.copyTextureToBuffer(
+          { texture: targets.shadowVisTex },
+          { buffer: shadowReadbackBuf, bytesPerRow, rowsPerImage: targetH },
+          { width: targetW, height: targetH, depthOrArrayLayers: 1 },
+        );
+      }
       encoder.copyTextureToBuffer(
         { texture: targets.colorTexture },
         { buffer: pbrReadbackBuf, bytesPerRow, rowsPerImage: targetH },
@@ -3711,6 +3890,7 @@ export class JenevelleWebGPUBackend {
       this.disposed;
 
     if (hadSubmissionFailure) {
+      this._untrackAndDestroy("buffers", shadowReadbackBuf);
       this._untrackAndDestroy("buffers", pbrReadbackBuf);
       this._untrackAndDestroy("buffers", postReadbackBuf);
       for (const { comp } of compiledNow) {
@@ -3760,9 +3940,13 @@ export class JenevelleWebGPUBackend {
       }
     };
 
+    let shadowReadbackRgba = null;
     let pbrReadbackRgba = null;
     let postReadbackRgba = null;
     try {
+      if (enableShadowPass && shadowReadbackBuf) {
+        shadowReadbackRgba = await readbackTightRgba(shadowReadbackBuf);
+      }
       pbrReadbackRgba = await readbackTightRgba(pbrReadbackBuf);
       if (enablePostProcess && postReadbackBuf) {
         postReadbackRgba = await readbackTightRgba(postReadbackBuf);
@@ -3777,6 +3961,7 @@ export class JenevelleWebGPUBackend {
         shaderDigests,
       });
     } finally {
+      this._untrackAndDestroy("buffers", shadowReadbackBuf);
       this._untrackAndDestroy("buffers", pbrReadbackBuf);
       this._untrackAndDestroy("buffers", postReadbackBuf);
     }
@@ -3785,11 +3970,19 @@ export class JenevelleWebGPUBackend {
       ? "virtual_mock_buffer"
       : "gpu_copyTextureToBuffer";
     const passReadbacks = {
+      ...(shadowReadbackRgba ? { shadow_depth: shadowReadbackRgba } : {}),
       pbr_3d: pbrReadbackRgba,
       ...(postReadbackRgba ? { post_process: postReadbackRgba } : {}),
     };
-    const readbackRgba =
-      readbackPass === "post_process" && postReadbackRgba ? postReadbackRgba : pbrReadbackRgba;
+    const passKeys = Object.keys(passReadbacks);
+    const readbackRgba = passReadbacks[readbackPass] || null;
+    if (!readbackRgba) {
+      return makeFailure(
+        readbackPass === "shadow_depth" ? "SHADOW_PASS_DISABLED" : "UNSUPPORTED_READBACK_PASS",
+        `Requested readbackPass '${String(readbackPass)}' produced no readback`,
+        { readbackPass },
+      );
+    }
 
     let sentinelReport = null;
     if (verifySentinels) {
@@ -3813,9 +4006,11 @@ export class JenevelleWebGPUBackend {
       drawCalls: totalDrawCalls,
       drawCount: totalDrawCalls,
       meshDrawCalls,
+      readbackPass,
       readbackRgba,
       readbackSource,
       passReadbacks,
+      passKeys,
       validationErrors: [],
       internalErrors: [],
       deviceRetained: this.deviceRetained,
@@ -3826,6 +4021,7 @@ export class JenevelleWebGPUBackend {
         sampleCount: 1,
         depthFormat: this._execTargets.depthFormat,
         shadowDepthFormat: this._execTargets.shadowDepthFormat,
+        shadowVisFormat: this._execTargets.shadowVisFormat,
       },
       shaderSha256: shaderDigests.pbr_3d,
       shaderDigests,
@@ -4289,8 +4485,8 @@ export const SUPPORTED_WEBGL2_COMPUTE_OPS = Object.freeze([
 const SUPPORTED_WEBGL2_OP_SET = new Set(SUPPORTED_WEBGL2_COMPUTE_OPS);
 
 export function createVirtualWebGL2Context(options = {}) {
-  const renderer = options.renderer ?? "ANGLE (NVIDIA GeForce RTX 5090)";
-  const vendor = options.vendor ?? "Google Inc. (NVIDIA)";
+  const renderer = options.renderer ?? "Jenevelle Virtual Mock WebGL2";
+  const vendor = options.vendor ?? "Jenevelle Virtual";
   const supportsParallelCompile = options.supportsParallelCompile !== false;
   const framesToLink = options.framesToLink ?? 2;
   const liveObjects = {
@@ -4303,6 +4499,8 @@ export function createVirtualWebGL2Context(options = {}) {
   let nextId = 1;
   const gl = {
     __isVirtualWebGL2Context: true,
+    isVirtualMock: true,
+    JENEVELLE_VIRTUAL_MOCK: true,
     VERTEX_SHADER: 0x8b31,
     FRAGMENT_SHADER: 0x8b30,
     COMPILE_STATUS: 0x8b81,

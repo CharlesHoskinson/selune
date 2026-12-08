@@ -929,10 +929,10 @@ fn emit_glsl_traa() -> String {
 }
 
 ///|
-/// Screen-Space Reflections (SSR) with binary refinement & planar/IBL fallback
-/// (`SWB6-059`) - WGSL.
+/// Screen-Space Reflections (SSR) with binary refinement, roughness/Fresnel
+/// weighting & scene-color compositing (`SWB6-059`) - WGSL.
 fn emit_wgsl_ssr() -> String {
-  "// Jenevelle v6 WGSL Screen-Space Reflections with Planar/IBL Fallback (SWB6-059, 4 textures <= 4)\n" +
+  "// Jenevelle v6 WGSL Screen-Space Reflections with Scene Composite & Planar/IBL Fallback (SWB6-059, 4 textures <= 4)\n" +
   "@group(3) @binding(0) var u_scene_color: texture_2d<f32>;\n" +
   "@group(3) @binding(1) var u_scene_depth: texture_2d<f32>;\n" +
   "@group(3) @binding(2) var u_view_normal: texture_2d<f32>;\n" +
@@ -957,46 +957,66 @@ fn emit_wgsl_ssr() -> String {
   "  return vec2<f32>(ndc_x * 0.5 + 0.5, 0.5 - ndc_y * 0.5);\n" +
   "}\n" +
   "@fragment fn fs_ssr(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {\n" +
+  "  let scene_color = textureSampleLevel(u_scene_color, u_sampler, uv, 0.0);\n" +
   "  let fallback = textureSampleLevel(u_fallback_env, u_sampler, uv, 0.0).rgb;\n" +
   "  let raw_d = textureSampleLevel(u_scene_depth, u_sampler, uv, 0.0).r;\n" +
   "  if (raw_d >= 0.9999) {\n" +
-  "    return vec4<f32>(fallback, 0.0);\n" +
+  "    return scene_color;\n" +
+  "  }\n" +
+  "  let normal_rough = textureSampleLevel(u_view_normal, u_sampler, uv, 0.0);\n" +
+  "  let normal_len = length(normal_rough.xyz);\n" +
+  "  if (normal_len < 0.1) {\n" +
+  "    return scene_color;\n" +
+  "  }\n" +
+  "  let roughness = clamp(normal_rough.a, 0.0, 1.0);\n" +
+  "  let smoothness = 1.0 - smoothstep(0.05, 0.55, roughness);\n" +
+  "  if (smoothness <= 0.001) {\n" +
+  "    return scene_color;\n" +
   "  }\n" +
   "  let view_pos = ssr_reconstruct_view(uv, raw_d);\n" +
   "  let view_dir = normalize(-view_pos);\n" +
-  "  let normal_rough = textureSampleLevel(u_view_normal, u_sampler, uv, 0.0);\n" +
-  "  let view_n = normalize(normal_rough.xyz + vec3<f32>(0.0, 0.0, 1e-6));\n" +
+  "  let view_n = normal_rough.xyz / normal_len;\n" +
+  "  let ndotv = clamp(dot(view_n, view_dir), 0.0, 1.0);\n" +
+  "  let mirror_boost = 1.0 - smoothstep(0.04, 0.25, roughness);\n" +
+  "  let base_f0 = mix(0.04, 0.72, mirror_boost);\n" +
+  "  let fresnel = base_f0 + (1.0 - base_f0) * pow(1.0 - ndotv, 5.0);\n" +
   "  let refl_dir = normalize(reflect(-view_dir, view_n));\n" +
   "  let max_dist = max(u_ssr.ray_params.x, 1.0);\n" +
   "  let thickness = max(u_ssr.ray_params.y, 0.02);\n" +
   "  let edge_fade_band = clamp(u_ssr.ray_params.z, 0.02, 0.45);\n" +
+  "  let max_steps = select(clamp(i32(u_ssr.ray_params.w + 0.5), 4, 64), 32, u_ssr.ray_params.w < 1.0);\n" +
   "  let back_fade = clamp(1.0 - max(refl_dir.z, 0.0) * 2.0, 0.0, 1.0);\n" +
   "  if (back_fade <= 0.001) {\n" +
-  "    return vec4<f32>(fallback, 0.0);\n" +
+  "    return scene_color;\n" +
   "  }\n" +
-  "  let step_size = max_dist / 32.0;\n" +
-  "  var prev_pos = view_pos + view_n * 0.01;\n" +
+  "  let step_size = max_dist / f32(max_steps);\n" +
+  "  let coarse_thickness = max(thickness, step_size * 1.15);\n" +
+  "  let ray_origin = view_pos + view_n * 0.02;\n" +
+  "  var prev_pos = ray_origin;\n" +
   "  var hit = false;\n" +
   "  var hit_pos = prev_pos;\n" +
   "  var hit_uv = uv;\n" +
-  "  for (var i: i32 = 1; i <= 32; i = i + 1) {\n" +
-  "    let curr_pos = view_pos + refl_dir * (f32(i) * step_size);\n" +
+  "  for (var i: i32 = 1; i <= 64; i = i + 1) {\n" +
+  "    if (i > max_steps) { break; }\n" +
+  "    let curr_pos = ray_origin + refl_dir * (f32(i) * step_size);\n" +
   "    if (curr_pos.z >= -u_ssr.proj_info.z) { break; }\n" +
   "    let cand_uv = ssr_project_uv(curr_pos);\n" +
   "    if (cand_uv.x <= 0.0 || cand_uv.x >= 1.0 || cand_uv.y <= 0.0 || cand_uv.y >= 1.0) { break; }\n" +
-  "    let scene_z = ssr_linearize_depth(textureSampleLevel(u_scene_depth, u_sampler, cand_uv, 0.0).r, u_ssr.proj_info.z, u_ssr.proj_info.w);\n" +
-  "    let ray_z = -curr_pos.z;\n" +
-  "    let dz = ray_z - scene_z;\n" +
-  "    if (dz > 0.0 && dz < thickness) {\n" +
-  "      hit = true;\n" +
-  "      hit_pos = curr_pos;\n" +
-  "      hit_uv = cand_uv;\n" +
-  "      break;\n" +
+  "    let cand_raw_d = textureSampleLevel(u_scene_depth, u_sampler, cand_uv, 0.0).r;\n" +
+  "    if (cand_raw_d < 0.9999) {\n" +
+  "      let scene_z = ssr_linearize_depth(cand_raw_d, u_ssr.proj_info.z, u_ssr.proj_info.w);\n" +
+  "      let dz = (-curr_pos.z) - scene_z;\n" +
+  "      if (dz > 0.0 && dz < coarse_thickness) {\n" +
+  "        hit = true;\n" +
+  "        hit_pos = curr_pos;\n" +
+  "        hit_uv = cand_uv;\n" +
+  "        break;\n" +
+  "      }\n" +
   "    }\n" +
   "    prev_pos = curr_pos;\n" +
   "  }\n" +
   "  if (!hit) {\n" +
-  "    return vec4<f32>(fallback, 0.0);\n" +
+  "    return scene_color;\n" +
   "  }\n" +
   "  var lo = prev_pos;\n" +
   "  var hi = hit_pos;\n" +
@@ -1011,22 +1031,29 @@ fn emit_wgsl_ssr() -> String {
   "      lo = mid;\n" +
   "    }\n" +
   "  }\n" +
+  "  let final_raw_d = textureSampleLevel(u_scene_depth, u_sampler, hit_uv, 0.0).r;\n" +
+  "  let final_scene_z = ssr_linearize_depth(final_raw_d, u_ssr.proj_info.z, u_ssr.proj_info.w);\n" +
+  "  if (final_raw_d >= 0.9999 || abs((-hi.z) - final_scene_z) > max(thickness * 2.5, step_size * 0.5)) {\n" +
+  "    return scene_color;\n" +
+  "  }\n" +
   "  let border = min(min(hit_uv.x, 1.0 - hit_uv.x), min(hit_uv.y, 1.0 - hit_uv.y));\n" +
   "  let edge_fade = smoothstep(0.0, edge_fade_band, border);\n" +
   "  let dist_fade = 1.0 - clamp(length(hi - view_pos) / max_dist, 0.0, 1.0);\n" +
   "  let confidence = clamp(edge_fade * dist_fade * back_fade, 0.0, 1.0);\n" +
   "  let hit_color = textureSampleLevel(u_scene_color, u_sampler, hit_uv, 0.0).rgb;\n" +
-  "  return vec4<f32>(mix(fallback, hit_color, confidence), confidence);\n" +
+  "  let refl_color = mix(fallback, hit_color, confidence);\n" +
+  "  let refl_weight = clamp(confidence * smoothness * fresnel, 0.0, 0.85);\n" +
+  "  return vec4<f32>(mix(scene_color.rgb, refl_color, refl_weight), scene_color.a);\n" +
   "}\n"
 }
 
 ///|
-/// Screen-Space Reflections (SSR) with binary refinement & planar/IBL fallback
-/// (`SWB6-059`) - GLSL ES 3.00.
+/// Screen-Space Reflections (SSR) with binary refinement, roughness/Fresnel
+/// weighting & scene-color compositing (`SWB6-059`) - GLSL ES 3.00.
 fn emit_glsl_ssr() -> String {
   "#version 300 es\n" +
   "precision highp float;\n" +
-  "// Jenevelle v6 GLSL ES 3.00 Screen-Space Reflections with Planar/IBL Fallback (SWB6-059, single RT V-flip)\n" +
+  "// Jenevelle v6 GLSL ES 3.00 Screen-Space Reflections with Scene Composite & Planar/IBL Fallback (SWB6-059, single RT V-flip)\n" +
   "uniform sampler2D u_scene_color;\n" +
   "uniform sampler2D u_scene_depth;\n" +
   "uniform sampler2D u_view_normal;\n" +
@@ -1050,46 +1077,70 @@ fn emit_glsl_ssr() -> String {
   "}\n" +
   "void main() {\n" +
   "  vec2 rt_uv = vec2(v_uv.x, 1.0 - v_uv.y);\n" +
+  "  vec4 scene_color = texture(u_scene_color, rt_uv);\n" +
   "  vec3 fallback = texture(u_fallback_env, rt_uv).rgb;\n" +
   "  float raw_d = texture(u_scene_depth, rt_uv).r;\n" +
   "  if (raw_d >= 0.9999) {\n" +
-  "    fragColor = vec4(fallback, 0.0);\n" +
+  "    fragColor = scene_color;\n" +
+  "    return;\n" +
+  "  }\n" +
+  "  vec4 normal_rough = texture(u_view_normal, rt_uv);\n" +
+  "  float normal_len = length(normal_rough.xyz);\n" +
+  "  if (normal_len < 0.1) {\n" +
+  "    fragColor = scene_color;\n" +
+  "    return;\n" +
+  "  }\n" +
+  "  float roughness = clamp(normal_rough.a, 0.0, 1.0);\n" +
+  "  float smoothness = 1.0 - smoothstep(0.05, 0.55, roughness);\n" +
+  "  if (smoothness <= 0.001) {\n" +
+  "    fragColor = scene_color;\n" +
   "    return;\n" +
   "  }\n" +
   "  vec3 view_pos = ssr_reconstruct_view(v_uv, raw_d);\n" +
   "  vec3 view_dir = normalize(-view_pos);\n" +
-  "  vec3 view_n = normalize(texture(u_view_normal, rt_uv).xyz + vec3(0.0, 0.0, 1e-6));\n" +
+  "  vec3 view_n = normal_rough.xyz / normal_len;\n" +
+  "  float ndotv = clamp(dot(view_n, view_dir), 0.0, 1.0);\n" +
+  "  float mirror_boost = 1.0 - smoothstep(0.04, 0.25, roughness);\n" +
+  "  float base_f0 = mix(0.04, 0.72, mirror_boost);\n" +
+  "  float fresnel = base_f0 + (1.0 - base_f0) * pow(1.0 - ndotv, 5.0);\n" +
   "  vec3 refl_dir = normalize(reflect(-view_dir, view_n));\n" +
   "  float max_dist = max(u_ray_params.x, 1.0);\n" +
   "  float thickness = max(u_ray_params.y, 0.02);\n" +
   "  float edge_fade_band = clamp(u_ray_params.z, 0.02, 0.45);\n" +
+  "  int max_steps = u_ray_params.w < 1.0 ? 32 : clamp(int(u_ray_params.w + 0.5), 4, 64);\n" +
   "  float back_fade = clamp(1.0 - max(refl_dir.z, 0.0) * 2.0, 0.0, 1.0);\n" +
   "  if (back_fade <= 0.001) {\n" +
-  "    fragColor = vec4(fallback, 0.0);\n" +
+  "    fragColor = scene_color;\n" +
   "    return;\n" +
   "  }\n" +
-  "  float step_size = max_dist / 32.0;\n" +
-  "  vec3 prev_pos = view_pos + view_n * 0.01;\n" +
+  "  float step_size = max_dist / float(max_steps);\n" +
+  "  float coarse_thickness = max(thickness, step_size * 1.15);\n" +
+  "  vec3 ray_origin = view_pos + view_n * 0.02;\n" +
+  "  vec3 prev_pos = ray_origin;\n" +
   "  bool hit = false;\n" +
   "  vec3 hit_pos = prev_pos;\n" +
   "  vec2 hit_uv = v_uv;\n" +
-  "  for (int i = 1; i <= 32; i++) {\n" +
-  "    vec3 curr_pos = view_pos + refl_dir * (float(i) * step_size);\n" +
+  "  for (int i = 1; i <= 64; i++) {\n" +
+  "    if (i > max_steps) break;\n" +
+  "    vec3 curr_pos = ray_origin + refl_dir * (float(i) * step_size);\n" +
   "    if (curr_pos.z >= -u_proj_info.z) break;\n" +
   "    vec2 cand_uv = ssr_project_uv(curr_pos);\n" +
   "    if (cand_uv.x <= 0.0 || cand_uv.x >= 1.0 || cand_uv.y <= 0.0 || cand_uv.y >= 1.0) break;\n" +
-  "    float scene_z = ssr_linearize_depth(texture(u_scene_depth, vec2(cand_uv.x, 1.0 - cand_uv.y)).r, u_proj_info.z, u_proj_info.w);\n" +
-  "    float dz = (-curr_pos.z) - scene_z;\n" +
-  "    if (dz > 0.0 && dz < thickness) {\n" +
-  "      hit = true;\n" +
-  "      hit_pos = curr_pos;\n" +
-  "      hit_uv = cand_uv;\n" +
-  "      break;\n" +
+  "    float cand_raw_d = texture(u_scene_depth, vec2(cand_uv.x, 1.0 - cand_uv.y)).r;\n" +
+  "    if (cand_raw_d < 0.9999) {\n" +
+  "      float scene_z = ssr_linearize_depth(cand_raw_d, u_proj_info.z, u_proj_info.w);\n" +
+  "      float dz = (-curr_pos.z) - scene_z;\n" +
+  "      if (dz > 0.0 && dz < coarse_thickness) {\n" +
+  "        hit = true;\n" +
+  "        hit_pos = curr_pos;\n" +
+  "        hit_uv = cand_uv;\n" +
+  "        break;\n" +
+  "      }\n" +
   "    }\n" +
   "    prev_pos = curr_pos;\n" +
   "  }\n" +
   "  if (!hit) {\n" +
-  "    fragColor = vec4(fallback, 0.0);\n" +
+  "    fragColor = scene_color;\n" +
   "    return;\n" +
   "  }\n" +
   "  vec3 lo = prev_pos;\n" +
@@ -1105,12 +1156,20 @@ fn emit_glsl_ssr() -> String {
   "      lo = mid;\n" +
   "    }\n" +
   "  }\n" +
+  "  float final_raw_d = texture(u_scene_depth, vec2(hit_uv.x, 1.0 - hit_uv.y)).r;\n" +
+  "  float final_scene_z = ssr_linearize_depth(final_raw_d, u_proj_info.z, u_proj_info.w);\n" +
+  "  if (final_raw_d >= 0.9999 || abs((-hi.z) - final_scene_z) > max(thickness * 2.5, step_size * 0.5)) {\n" +
+  "    fragColor = scene_color;\n" +
+  "    return;\n" +
+  "  }\n" +
   "  float border = min(min(hit_uv.x, 1.0 - hit_uv.x), min(hit_uv.y, 1.0 - hit_uv.y));\n" +
   "  float edge_fade = smoothstep(0.0, edge_fade_band, border);\n" +
   "  float dist_fade = 1.0 - clamp(length(hi - view_pos) / max_dist, 0.0, 1.0);\n" +
   "  float confidence = clamp(edge_fade * dist_fade * back_fade, 0.0, 1.0);\n" +
   "  vec3 hit_color = texture(u_scene_color, vec2(hit_uv.x, 1.0 - hit_uv.y)).rgb;\n" +
-  "  fragColor = vec4(mix(fallback, hit_color, confidence), confidence);\n" +
+  "  vec3 refl_color = mix(fallback, hit_color, confidence);\n" +
+  "  float refl_weight = clamp(confidence * smoothness * fresnel, 0.0, 0.85);\n" +
+  "  fragColor = vec4(mix(scene_color.rgb, refl_color, refl_weight), scene_color.a);\n" +
   "}\n"
 }
 

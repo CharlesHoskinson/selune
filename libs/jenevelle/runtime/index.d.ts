@@ -1777,7 +1777,9 @@ export interface WebGPUComputeDispatchOptions {
   readonly generation?: number;
 }
 
+export declare const VALID_READBACK_PASSES: ReadonlySet<string>;
 export declare function classifyWebGPUAdapter(adapter: WebGPUAdapterLike | null | undefined): Readonly<Record<string, unknown>>;
+export declare function classifyWebGL2Context(gl: WebGL2ContextLike | null | undefined): Readonly<Record<string, unknown>>;
 export declare function verifyHardwareQualificationEvidence(receipt: Readonly<Record<string, unknown>>): OperationResult;
 export declare function selectQualifiedBackend(options?: SelectQualifiedBackendOptions): Promise<Readonly<Record<string, unknown>>>;
 export declare function createCanonicalPbrWgslBundle(): Readonly<Record<string, unknown>>;

@@ -433,8 +433,8 @@ test "positive: all 9 canonical fragment unit plans pass WebGPU and WebGL2 <= 16
   let gl2 = portable_webgl2_stage_limits()
   let all_variants : Array[(FragmentVariantKind, Int, String)] = [
     (Unlit, 1, "unused"),
-    (CoreMrIblShadow, 9, "unused"),
-    (CoreMrIblShadowSsao, 10, "ssao_result"),
+    (CoreMrIblShadow, 11, "unused"),
+    (CoreMrIblShadowSsao, 12, "ssao_result"),
     (ClearcoatSheenIblShadow, 14, "unused"),
     (ClearcoatSheenIblShadowSsao, 15, "ssao_result"),
     (MixedClearcoatSheenTransmissionIblShadow, 16, "opaque_snapshot"),
@@ -501,8 +501,9 @@ test "negative: over-budget 17 units, duplicate sampler, out-of-range index 16, 
   )
   // 2c. Shadow depth array sampler MUST be Comparison, not Filtering
   let bad_shadow_bindings = core.bindings.copy()
-  bad_shadow_bindings[8] = {
-    ..bad_shadow_bindings[8],
+  let shadow_idx = bad_shadow_bindings.length() - 1
+  bad_shadow_bindings[shadow_idx] = {
+    ..bad_shadow_bindings[shadow_idx],
     sampler_kind: Filtering,
   }
   assert_eq(

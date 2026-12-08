@@ -1,5 +1,0 @@
-name = "hoskinson/jenevelle_v6_proofs_snapshot"
-version = "0.1.0"
-license = "Apache-2.0"
-preferred_target = "js"
-description = "Hermetic snapshot module for dual-prelude moon prove inside DrWatt verification"

@@ -1,0 +1,3214 @@
+#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+import {
+  RUNTIME_DIR,
+  buildMinimalIndexedTriangleGlb,
+  importRuntimeModule,
+  resolveProvenanceTree,
+  runRealDualPreludeMoonProve,
+  sha256Bytes,
+  withChromiumRuntimePage,
+} from "./_shared.mjs";
+
+const CAPABILITY = "shaders-node-ir-and-compute";
+const TIERS = Object.freeze({
+  "SWB6-037": "L0",
+  "SWB6-038": "L2",
+  "SWB6-039": "L0",
+  "SWB6-040": "L0",
+  "SWB6-041": "L0",
+  "SWB6-042": "L2",
+  "SWB6-043": "L0",
+  "SWB6-044": "L0",
+  "SWB6-045": "L0",
+});
+
+const [indexMod, bridgeMod, nodeIrMod, webgpuMod, runtimeMod] = await Promise.all([
+  importRuntimeModule("index.mjs"),
+  importRuntimeModule("moonbit-bridge.mjs"),
+  importRuntimeModule("shader-node-ir.mjs"),
+  importRuntimeModule("webgpu-backend.mjs"),
+  importRuntimeModule("jenevelle-runtime.mjs"),
+]);
+
+const { sha256HexSync } = indexMod;
+const {
+  emitProductionShader,
+  emitPostfxBundle,
+  verifyShaderDigest,
+  verifyAgainstPinnedManifest,
+  validateAndLowerNodeIR,
+  validateMultiStageUnits,
+} = bridgeMod;
+const {
+  ShaderNodeGraph,
+  ShaderSourceGate,
+  PipelineVariantCache,
+  AsyncShaderCompiler,
+  detectScaffoldStub,
+  verifyShaderSourceDigest,
+  evaluateSpecularAndCreviceMetrics,
+  validateNodeGraph,
+  lowerNodeGraphDual,
+  evaluateNodeGraphCpu,
+  compareBackendOutputs,
+  createInstrumentedWebGL2CompilerProxy,
+} = nodeIrMod;
+const {
+  WebGPUComputeExecutor,
+  WebGL2ComputeSubset,
+  createVirtualWebGPUDevice,
+  createVirtualWebGL2Context,
+  createCanonicalReductionKernelWGSL,
+  validateComputeSynchronization,
+  verifyWebGPUConventions,
+} = webgpuMod;
+const { JenevelleRuntime } = runtimeMod;
+
+function assert(cond, msg) {
+  if (!cond) {
+    throw new Error(msg);
+  }
+}
+
+// Canonical GGX microfacet specular peak matching MoonBit emitted PBR shader
+function evalCanonicalGgxSpecularPeak(roughness, f0Scalar = 0.92) {
+  const a = Math.max(roughness * roughness, 0.004);
+  const a2 = a * a;
+  // Normal incidence half-vector alignment (N=V=L=H => NoH=NoV=NoL=VoH=1)
+  const f = (1.0 * a2 - 1.0) * 1.0 + 1.0;
+  const dGgx = a2 / (Math.PI * Math.max(f * f, 1e-7));
+  const vSmith = 0.5 / (2.0 * Math.sqrt(a2 + (1.0 - a2)));
+  return f0Scalar * dGgx * vSmith;
+}
+
+// Canonical GTAO horizon slice integration matching MoonBit emitted GTAO shader
+function gtaoIntegrateSlice(h1, h2, nAngle) {
+  const cosN = Math.cos(nAngle);
+  const sinN = Math.sin(nAngle);
+  const v1 = 0.25 * (-Math.cos(2.0 * h1 - nAngle) + cosN + 2.0 * h1 * sinN);
+  const v2 = 0.25 * (-Math.cos(2.0 * h2 - nAngle) + cosN + 2.0 * h2 * sinN);
+  return Math.max(v1 + v2, 0.0);
+}
+
+// Parse 16 floats from emitted WGSL `mat4x4<f32>(vec4<f32>(...), ...)` or GLSL `mat4(vec4(...), ...)`
+function extractEmittedMat4(source, backend) {
+  const re =
+    backend === "wgsl"
+      ? /mat4x4<f32>\s*\(\s*vec4<f32>\(([^)]+)\)\s*,\s*vec4<f32>\(([^)]+)\)\s*,\s*vec4<f32>\(([^)]+)\)\s*,\s*vec4<f32>\(([^)]+)\)\s*\)/
+      : /mat4\s*\(\s*vec4\(([^)]+)\)\s*,\s*vec4\(([^)]+)\)\s*,\s*vec4\(([^)]+)\)\s*,\s*vec4\(([^)]+)\)\s*\)/;
+  const m = source.match(re);
+  if (!m) {
+    throw new Error(`Failed to locate lowered mat4 literal in ${backend} source`);
+  }
+  const vals = [];
+  for (let c = 1; c <= 4; c += 1) {
+    const parts = m[c].split(",").map((s) => Number.parseFloat(s.trim()));
+    if (parts.length !== 4 || parts.some((v) => !Number.isFinite(v))) {
+      throw new Error(`Invalid lowered mat4 column ${c} in ${backend}`);
+    }
+    vals.push(...parts);
+  }
+  return vals;
+}
+
+function transposeMat4(m) {
+  const out = new Array(16);
+  for (let c = 0; c < 4; c += 1) {
+    for (let r = 0; r < 4; r += 1) {
+      out[c * 4 + r] = m[r * 4 + c];
+    }
+  }
+  return out;
+}
+
+function mulMat4Vec4(m, v) {
+  return [
+    m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12] * v[3],
+    m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13] * v[3],
+    m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14] * v[3],
+    m[3] * v[0] + m[7] * v[1] + m[11] * v[2] + m[15] * v[3],
+  ];
+}
+
+function normalize3(v) {
+  const len = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / len, v[1] / len, v[2] / len];
+}
+
+function dot3(a, b) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+function clamp01(x) {
+  return Math.min(Math.max(x, 0), 1);
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-037: Live WebGL2 + Dawn WGSL compiler gate across 60+ base/deformed/alpha=1
+//           variants, live alpha=1 MASK runtime passes, external shader-digests.json
+//           SHA-256 identity, and zero-GPU-call unlisted/tamper/stub refusal
+// ---------------------------------------------------------------------------
+async function testSWB6_037() {
+  const externalManifestPath = path.join(RUNTIME_DIR, "generated/shader-digests.json");
+  assert(fs.existsSync(externalManifestPath), `Missing external shader-digests.json at ${externalManifestPath}`);
+  const externalManifest = JSON.parse(fs.readFileSync(externalManifestPath, "utf8"));
+  assert(
+    externalManifest.schema === "jenevelle-v6-shader-digests/1" &&
+      externalManifest.production &&
+      Object.keys(externalManifest.production).length >= 60 &&
+      externalManifest.postfx?.hdr &&
+      Object.keys(externalManifest.postfx.hdr).length === 16,
+    "External shader-digests.json missing expected production or 16 HDR postfx entries",
+  );
+
+  const gate = new ShaderSourceGate({ strictStubCheck: true });
+
+  // Positive 1 (D-03 / S2-01): Build full 60+ production shader matrix covering ALL 9 variants (0..8)
+  // across ALL 5 passes (color_pbr, shadow_depth, depth_normal_prepass, planar_reflection, velocity),
+  // ALL alpha=1 mask variants, plus alpha=2 blend, doubleSided, skinned, morphed, instanced, and combined
+  // deformed + alpha=1 flags. Verify every stage against MoonBit verifyShaderDigest, verifyAgainstPinnedManifest,
+  // ShaderSourceGate, and external shader-digests.json.
+  const matrixSpecs = [];
+  const seenMatrixKeys = new Set();
+  const addMatrixSpec = (variantId, passKind, flags) => {
+    const k = `v${variantId}:p${passKind}:f${flags}`;
+    if (seenMatrixKeys.has(k)) return;
+    seenMatrixKeys.add(k);
+    matrixSpecs.push({ variantId, passKind, flags });
+  };
+  // 1a. All 9 variants x all 5 passes with base flags=0 (45 variants)
+  for (let vid = 0; vid <= 8; vid += 1) {
+    for (let pk = 0; pk <= 4; pk += 1) {
+      addMatrixSpec(vid, pk, 0);
+    }
+  }
+  // 1b. All 9 variants x passes 0, 1, 2 with alpha=1 MASK (27 variants) + passes 3, 4 for v1 (2 variants)
+  for (let vid = 0; vid <= 8; vid += 1) {
+    for (const pk of [0, 1, 2]) {
+      addMatrixSpec(vid, pk, 1);
+    }
+  }
+  addMatrixSpec(1, 3, 1);
+  addMatrixSpec(1, 4, 1);
+  // 1c. Blend, doubleSided, skinned, morphed, instanced, combined deformed, and deformed+alpha=1 (26 variants)
+  for (const [vid, pk, fl] of [
+    [1, 0, 2],
+    [5, 0, 2],
+    [7, 0, 2],
+    [1, 0, 4],
+    [1, 1, 4],
+    [1, 2, 4],
+    [1, 0, 5],
+    [1, 1, 5],
+    [1, 2, 5],
+    [1, 0, 8],
+    [1, 1, 8],
+    [1, 2, 8],
+    [1, 4, 8],
+    [1, 0, 16],
+    [1, 1, 16],
+    [1, 2, 16],
+    [1, 0, 24],
+    [2, 0, 24],
+    [1, 0, 32],
+    [1, 1, 32],
+    [1, 2, 32],
+    [1, 0, 56],
+    [1, 1, 56],
+    [1, 2, 56],
+    [1, 3, 56],
+    [1, 4, 56],
+    [1, 0, 57],
+    [1, 1, 57],
+    [1, 2, 57],
+    [1, 0, 61],
+  ]) {
+    addMatrixSpec(vid, pk, fl);
+  }
+  assert(matrixSpecs.length >= 90, `Expected >= 90 matrix specs, got ${matrixSpecs.length}`);
+
+  const prodShaders = [];
+  let corePbr = null;
+  let alpha1Count = 0;
+  for (const { variantId: vid, passKind: pk, flags: fl } of matrixSpecs) {
+    const emitted = emitProductionShader({ variantId: vid, passKind: pk, flags: fl });
+    assert(emitted.ok === true, `emitProductionShader(v=${vid}, p=${pk}, f=${fl}) failed`);
+    assert(typeof emitted.glslVertex === "string" && emitted.glslVertex.length > 100, `empty glslVertex v${vid}:p${pk}:f${fl}`);
+    assert(typeof emitted.glslFragment === "string" && emitted.glslFragment.length > 80, `empty glslFragment v${vid}:p${pk}:f${fl}`);
+    assert(typeof emitted.wgslVertex === "string" && emitted.wgslVertex.length > 100, `empty wgslVertex v${vid}:p${pk}:f${fl}`);
+    assert(typeof emitted.wgslFragment === "string" && emitted.wgslFragment.length > 80, `empty wgslFragment v${vid}:p${pk}:f${fl}`);
+    if (vid === 1 && pk === 0 && fl === 0) corePbr = emitted;
+    if ((fl & 3) === 1) alpha1Count += 1;
+
+    const pinned = externalManifest.production[emitted.variantKey];
+    assert(pinned, `Missing external shader-digests.json entry for ${emitted.variantKey}`);
+    const fragRole =
+      pk === 1
+        ? "depth"
+        : pk === 2
+          ? "prepass"
+          : pk === 4 || vid === 8
+            ? "utility"
+            : vid === 0
+              ? "unlit"
+              : "pbr";
+    const stageChecks = [
+      [`prod_v${vid}_p${pk}_f${fl}_glsl_vs`, emitted.glslVertex, emitted.glslVertexSha256, pinned.glslVertexSha256, "vertex", "glsl_vertex"],
+      [`prod_v${vid}_p${pk}_f${fl}_glsl_fs`, emitted.glslFragment, emitted.glslFragmentSha256, pinned.glslFragmentSha256, fragRole, "glsl_fragment"],
+      [`prod_v${vid}_p${pk}_f${fl}_wgsl_vs`, emitted.wgslVertex, emitted.wgslVertexSha256, pinned.wgslVertexSha256, "vertex", "wgsl_vertex"],
+      [`prod_v${vid}_p${pk}_f${fl}_wgsl_fs`, emitted.wgslFragment, emitted.wgslFragmentSha256, pinned.wgslFragmentSha256, fragRole, "wgsl_fragment"],
+    ];
+    for (const [id, src, emittedSha, pinnedSha, stageRole, backendKey] of stageChecks) {
+      const nodeSha = sha256Bytes(Buffer.from(src, "utf8"));
+      assert(
+        nodeSha === pinnedSha && emittedSha === pinnedSha,
+        `External shader-digests.json mismatch for ${id}: computed=${nodeSha} pinned=${pinnedSha}`,
+      );
+      const mbVerify = verifyShaderDigest({ source: src, expectedSha256: pinnedSha });
+      assert(mbVerify.ok && mbVerify.valid, `MoonBit verifyShaderDigest failed for ${id}`);
+      const pinCheck = verifyAgainstPinnedManifest({
+        key: emitted.variantKey,
+        backend: backendKey,
+        source: src,
+      });
+      assert(pinCheck.ok && pinCheck.valid, `verifyAgainstPinnedManifest failed for ${id}: ${JSON.stringify(pinCheck)}`);
+      gate.register(id, { sha256: pinnedSha, role: stageRole });
+      const gateRes = gate.verify(id, src);
+      assert(gateRes.ok === true, `ShaderSourceGate rejected valid emitted ${id}: ${gateRes.code}`);
+    }
+
+    prodShaders.push({
+      vid,
+      pk,
+      fl,
+      variantKey: emitted.variantKey,
+      glslVertex: emitted.glslVertex,
+      glslFragment: emitted.glslFragment,
+      wgslVertex: emitted.wgslVertex,
+      wgslFragment: emitted.wgslFragment,
+      glslVertexSha256: pinned.glslVertexSha256,
+      glslFragmentSha256: pinned.glslFragmentSha256,
+    });
+  }
+  assert(corePbr !== null && alpha1Count >= 30, `Unexpected matrix coverage: alpha1Count=${alpha1Count}`);
+
+  // Positive 2: Emit ALL 16 HDR PostFX passes and verify against external shader-digests.json
+  const postBundle = emitPostfxBundle({ hdrEnabled: true, formatCode: 0 });
+  assert(postBundle.ok === true && postBundle.digestsVerified === true, "emitPostfxBundle failed");
+  const postEntries = Object.entries(postBundle.shaders || {});
+  assert(postEntries.length === 16, `Expected 16 HDR postfx shaders, got ${postEntries.length}`);
+  const gtao = postBundle.shaders.gtao_horizon_occlusion;
+  assert(gtao && typeof gtao.glslSource === "string" && typeof gtao.wgslSource === "string", "missing GTAO pass");
+
+  const postWgsl = [];
+  for (const [key, entry] of postEntries) {
+    const pinnedPost = externalManifest.postfx.hdr[key];
+    assert(pinnedPost, `Missing external shader-digests.json postfx.hdr entry for ${key}`);
+    const role = key === "gtao_horizon_occlusion" ? "gtao" : "auto";
+    assert(
+      sha256Bytes(Buffer.from(entry.glslSource, "utf8")) === pinnedPost.glslSha256 &&
+        entry.glslSha256 === pinnedPost.glslSha256,
+      `External shader-digests.json mismatch on postfx GLSL ${key}`,
+    );
+    assert(
+      sha256Bytes(Buffer.from(entry.wgslSource, "utf8")) === pinnedPost.wgslSha256 &&
+        entry.wgslSha256 === pinnedPost.wgslSha256,
+      `External shader-digests.json mismatch on postfx WGSL ${key}`,
+    );
+    assert(
+      verifyShaderDigest({ source: entry.glslSource, expectedSha256: pinnedPost.glslSha256 }).valid,
+      `MoonBit digest mismatch on postfx GLSL ${key}`,
+    );
+    assert(
+      verifyShaderDigest({ source: entry.wgslSource, expectedSha256: pinnedPost.wgslSha256 }).valid,
+      `MoonBit digest mismatch on postfx WGSL ${key}`,
+    );
+    const glslGate = verifyShaderSourceDigest(entry.glslSource, pinnedPost.glslSha256, { role });
+    const wgslGate = verifyShaderSourceDigest(entry.wgslSource, pinnedPost.wgslSha256, { role });
+    assert(glslGate.ok, `PostFX GLSL gate failed for ${key}: ${glslGate.code}`);
+    assert(wgslGate.ok, `PostFX WGSL gate failed for ${key}: ${wgslGate.code}`);
+    postWgsl.push({ key, wgslSource: entry.wgslSource });
+  }
+
+  // Positive 3: Emitted PBR has real GGX specular & emitted GTAO has real horizon integration
+  assert(/\bd_ggx\b/.test(corePbr.glslFragment) && /\bv_smith_ggx_correlated\b/.test(corePbr.glslFragment), "PBR missing GGX");
+  assert(/\bgtao_integrate_slice\b/.test(gtao.glslSource) && /\bu_ssao_depth\b/.test(gtao.glslSource), "GTAO missing horizon integration");
+
+  const refSpecPeak = evalCanonicalGgxSpecularPeak(0.2, 0.92);
+  const openPlaneAo = gtaoIntegrateSlice(-Math.PI / 2, Math.PI / 2, 0.0);
+  const creviceAo = gtaoIntegrateSlice(-Math.PI / 6, Math.PI / 6, 0.0);
+  const posMetrics = evaluateSpecularAndCreviceMetrics({
+    specularPeak: refSpecPeak,
+    referenceSpecularPeak: refSpecPeak,
+    specularTolerance: 0.08,
+    openPlaneOcclusion: openPlaneAo,
+    creviceOcclusion: creviceAo,
+    minCreviceContrastRatio: 1.25,
+  });
+  assert(posMetrics.ok && posMetrics.specularOk && posMetrics.creviceOk, "Positive specular/crevice metrics failed");
+
+  // Bridge-level negative checks for unlisted flags and tampered alpha=1 digest
+  const unlistedClipCheck = verifyAgainstPinnedManifest({
+    variantId: 1,
+    passKind: 0,
+    flags: 64,
+    backend: "glsl_fragment",
+    source: corePbr.glslFragment,
+  });
+  assert(
+    unlistedClipCheck.ok === false &&
+      unlistedClipCheck.valid === false &&
+      unlistedClipCheck.code === "PINNED_SHADER_KEY_UNKNOWN" &&
+      unlistedClipCheck.gpuCallsPermitted === 0,
+    `Bridge failed to refuse unlisted flags=64: ${JSON.stringify(unlistedClipCheck)}`,
+  );
+  const alpha1Emit = emitProductionShader({ variantId: 1, passKind: 0, flags: 1 });
+  const alpha1Mutated =
+    alpha1Emit.glslFragment.slice(0, 100) +
+    (alpha1Emit.glslFragment[100] === " " ? "_" : " ") +
+    alpha1Emit.glslFragment.slice(101);
+  const alpha1TamperBridge = verifyAgainstPinnedManifest({
+    key: alpha1Emit.variantKey,
+    backend: "glsl_fragment",
+    source: alpha1Mutated,
+  });
+  assert(
+    alpha1TamperBridge.ok === false &&
+      alpha1TamperBridge.valid === false &&
+      alpha1TamperBridge.gpuCallsPermitted === 0,
+    `Bridge failed to refuse 1-byte tampered alpha=1 shader: ${JSON.stringify(alpha1TamperBridge)}`,
+  );
+
+  // Prepare negative control payloads (1-byte tamper, single-light diffuse stub, constant-1.0 occlusion stub)
+  const mutatedFrag =
+    corePbr.glslFragment.slice(0, 120) +
+    (corePbr.glslFragment[120] === " " ? "_" : " ") +
+    corePbr.glslFragment.slice(121);
+  const diffuseScaffold = [
+    "#version 300 es",
+    "precision highp float;",
+    "uniform vec3 uBaseColor;",
+    "in vec3 vNormal;",
+    "out vec4 fragColor;",
+    "void main() {",
+    "  vec3 L = normalize(vec3(0.4, 0.8, 0.3));",
+    "  float ndl = max(dot(normalize(vNormal), L), 0.0);",
+    "  fragColor = vec4(uBaseColor * ndl, 1.0);",
+    "}",
+  ].join("\n");
+  const constAoStub = [
+    "#version 300 es",
+    "precision highp float;",
+    "out vec4 fragColor;",
+    "void main() {",
+    "  float occlusion = 1.0;",
+    "  fragColor = vec4(occlusion, occlusion, occlusion, 1.0);",
+    "}",
+  ].join("\n");
+
+  const diffuseScaffoldSha = sha256HexSync(diffuseScaffold);
+  const constAoStubSha = sha256HexSync(constAoStub);
+  const triGlb = Array.from(
+    buildMinimalIndexedTriangleGlb({
+      baseColorFactor: [0.95, 0.3, 0.2, 1.0],
+      metallicFactor: 0.1,
+      roughnessFactor: 0.35,
+    }),
+  );
+  const maskVisibleGlb = Array.from(
+    buildMinimalIndexedTriangleGlb({
+      baseColorFactor: [0.9, 0.35, 0.2, 1.0],
+      metallicFactor: 0.1,
+      roughnessFactor: 0.35,
+      alphaMode: "MASK",
+      alphaCutoff: 0.5,
+    }),
+  );
+  const maskDiscardedGlb = Array.from(
+    buildMinimalIndexedTriangleGlb({
+      baseColorFactor: [0.9, 0.35, 0.2, 0.15],
+      metallicFactor: 0.1,
+      roughnessFactor: 0.35,
+      alphaMode: "MASK",
+      alphaCutoff: 0.5,
+    }),
+  );
+
+  // Positive 4 & Live Negative Controls: REAL Chromium WebGL2 + Dawn WGSL Compiler + Live JenevelleRuntime Render Gate!
+  const browserRes = await withChromiumRuntimePage({ enableWebGPU: true }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(
+      async ({
+        prodShaders: pShaders,
+        postWgsl: pWgsl,
+        triGlb: glbArr,
+        maskVisibleGlb: maskVisArr,
+        maskDiscardedGlb: maskDiscArr,
+        corePbrFrag,
+        corePbrFragSha,
+        mutatedFragSrc,
+        diffuseScaffoldSrc,
+        diffuseScaffoldHash,
+        constAoStubSrc,
+        constAoStubHash,
+      }) => {
+        // A. Real WebGL2 shader compile & program link for ALL 100+ production variants (base + alpha=1 + deformed)
+        const off = document.createElement("canvas");
+        const gl = off.getContext("webgl2");
+        if (!gl) throw new Error("Chromium WebGL2 context unavailable");
+        const glErrors = [];
+        let glLinkedCount = 0;
+        for (const s of pShaders) {
+          const vs = gl.createShader(gl.VERTEX_SHADER);
+          gl.shaderSource(vs, s.glslVertex);
+          gl.compileShader(vs);
+          if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
+            glErrors.push(`${s.variantKey} VS: ${gl.getShaderInfoLog(vs)}`);
+          }
+          const fs = gl.createShader(gl.FRAGMENT_SHADER);
+          gl.shaderSource(fs, s.glslFragment);
+          gl.compileShader(fs);
+          if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
+            glErrors.push(`${s.variantKey} FS: ${gl.getShaderInfoLog(fs)}`);
+          }
+          const prog = gl.createProgram();
+          gl.attachShader(prog, vs);
+          gl.attachShader(prog, fs);
+          gl.linkProgram(prog);
+          if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+            glErrors.push(`${s.variantKey} LINK: ${gl.getProgramInfoLog(prog)}`);
+          } else {
+            glLinkedCount += 1;
+          }
+          gl.deleteProgram(prog);
+          gl.deleteShader(vs);
+          gl.deleteShader(fs);
+        }
+
+        // B. Real Dawn WebGPU WGSL validation via getCompilationInfo() for ALL 100+ production variants + 16 HDR PostFX!
+        if (!navigator.gpu) throw new Error("Chromium WebGPU navigator.gpu unavailable");
+        let adapter = await navigator.gpu.requestAdapter();
+        if (!adapter) adapter = await navigator.gpu.requestAdapter({ forceFallbackAdapter: true });
+        if (!adapter) throw new Error("Chromium Dawn WebGPU adapter unavailable");
+        const device = await adapter.requestDevice();
+        const wgslErrors = [];
+        let wgslProdChecked = 0;
+        let wgslPostfxChecked = 0;
+        try {
+          const checkWgsl = async (label, code) => {
+            const mod = device.createShaderModule({ label, code });
+            const info = await mod.getCompilationInfo();
+            const errs = info.messages.filter((m) => m.type === "error");
+            if (errs.length > 0) {
+              wgslErrors.push(`${label}: ${errs.map((e) => `L${e.lineNum}:${e.message}`).join("; ")}`);
+            }
+          };
+          for (const s of pShaders) {
+            await checkWgsl(`${s.variantKey}:vs`, s.wgslVertex);
+            await checkWgsl(`${s.variantKey}:fs`, s.wgslFragment);
+            wgslProdChecked += 2;
+          }
+          for (const p of pWgsl) {
+            await checkWgsl(`postfx_${p.key}`, p.wgslSource);
+            wgslPostfxChecked += 1;
+          }
+        } finally {
+          device.destroy();
+        }
+
+        const readCanvasRgba = (rtInstance) => {
+          const px = new Uint8Array(128 * 128 * 4);
+          rtInstance.gl.bindFramebuffer(rtInstance.gl.FRAMEBUFFER, null);
+          rtInstance.gl.readPixels(0, 0, 128, 128, rtInstance.gl.RGBA, rtInstance.gl.UNSIGNED_BYTE, px);
+          return px;
+        };
+        const summarizeRgba = (px, bgPx = null) => {
+          let nonBlackPixels = 0;
+          let maxRgb = 0;
+          let sumLuma = 0;
+          let fgDiffPixels = 0;
+          let maxBgDiff = 0;
+          for (let i = 0; i < px.length; i += 4) {
+            const r = px[i];
+            const g = px[i + 1];
+            const b = px[i + 2];
+            const mx = Math.max(r, g, b);
+            if (mx > 12) nonBlackPixels += 1;
+            if (mx > maxRgb) maxRgb = mx;
+            sumLuma += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            if (bgPx) {
+              const d = Math.max(Math.abs(r - bgPx[i]), Math.abs(g - bgPx[i + 1]), Math.abs(b - bgPx[i + 2]));
+              if (d > 8) fgDiffPixels += 1;
+              if (d > maxBgDiff) maxBgDiff = d;
+            }
+          }
+          return { nonBlackPixels, maxRgb, meanLuma: sumLuma / (128 * 128), fgDiffPixels, maxBgDiff };
+        };
+
+        // C. Real JenevelleRuntime instantiation, opaque + alpha=1 MASK GLB upload, live renderFrame,
+        //    shadow_depth + depth_normal_prepass + color_pbr pinned manifest verification, and 0-GPU-call refusals!
+        const { JenevelleRuntime } = await import("/runtime/index.mjs");
+        const canvas = document.getElementById("c");
+        const rt = await JenevelleRuntime.createAsync(canvas, {
+          preferWebGPU: false,
+          width: 128,
+          height: 128,
+          pixelRatio: 1,
+          shadows: { enabled: true, size: 256 },
+          gtao: { enabled: true },
+          floor: { enabled: false },
+          bloom: { enabled: false },
+        });
+        try {
+          const baseSceneOpts = {
+            camera: { position: [0, 0, 2.5], target: [0, 0, 0], fovY: 0.8 },
+            floor: false,
+            shadows: { enabled: true },
+            gtao: { enabled: true },
+            lights: [
+              {
+                stableId: 1,
+                type: "directional",
+                color: [1, 1, 1],
+                intensity: 3.0,
+                direction: [0, 0, -1],
+                castShadow: true,
+                priority: 100,
+              },
+            ],
+          };
+          rt.renderFrame({ ...baseSceneOpts, meshes: [] });
+          const emptyBgRgba = readCanvasRgba(rt);
+
+          await rt.uploadGlb("tri", new Uint8Array(glbArr));
+          const frame = rt.renderFrame({
+            ...baseSceneOpts,
+            meshes: [{ model: "tri", castShadow: true }],
+          });
+          if (!frame || frame.ok !== true) {
+            throw new Error(`Live renderFrame failed: ${JSON.stringify(frame)}`);
+          }
+          const opaquePx = summarizeRgba(readCanvasRgba(rt), emptyBgRgba);
+
+          // S2-01: Live alpha-masked (alpha=1) GLB across shadow_depth (1), depth_normal_prepass (2), color_pbr (0)
+          await rt.uploadGlb("mask_vis", new Uint8Array(maskVisArr));
+          const maskFrame = rt.renderFrame({
+            ...baseSceneOpts,
+            meshes: [{ model: "mask_vis", castShadow: true }],
+          });
+          if (!maskFrame || maskFrame.ok !== true) {
+            throw new Error(`Live alpha=1 MASK renderFrame failed: ${JSON.stringify(maskFrame)}`);
+          }
+          const maskPx = summarizeRgba(readCanvasRgba(rt), emptyBgRgba);
+
+          // Confirm alpha=1 discard works on GPU when alpha (0.15) < alphaCutoff (0.5): matches empty background!
+          await rt.uploadGlb("mask_disc", new Uint8Array(maskDiscArr));
+          const maskDiscFrame = rt.renderFrame({
+            ...baseSceneOpts,
+            meshes: [{ model: "mask_disc", castShadow: true }],
+          });
+          const maskDiscPx = summarizeRgba(readCanvasRgba(rt), emptyBgRgba);
+
+          const diag = rt.getDiagnostics();
+          const validVerify = rt.verifyShaderSource("pbr_v1_glsl_fs", corePbrFrag, corePbrFragSha, { role: "pbr" });
+          const tamperVerify = rt.verifyShaderSource("pbr_v1_glsl_fs", mutatedFragSrc, corePbrFragSha, { role: "pbr" });
+          const diffStubVerify = rt.verifyShaderSource("stub_diff_fs", diffuseScaffoldSrc, diffuseScaffoldHash, {
+            role: "pbr",
+          });
+          const aoStubVerify = rt.verifyShaderSource("stub_ao_fs", constAoStubSrc, constAoStubHash, { role: "gtao" });
+
+          // S2-01 Live Zero-GPU-Call Negative Controls: instrument live rt.gl.createShader & rt.gl.createProgram!
+          const origCreateShader = rt.gl.createShader.bind(rt.gl);
+          const origCreateProgram = rt.gl.createProgram.bind(rt.gl);
+          let createShaderCalls = 0;
+          let createProgramCalls = 0;
+          rt.gl.createShader = function (...args) {
+            createShaderCalls += 1;
+            return origCreateShader(...args);
+          };
+          rt.gl.createProgram = function (...args) {
+            createProgramCalls += 1;
+            return origCreateProgram(...args);
+          };
+
+          const runCompilerRefusalProbe = (fn) => {
+            createShaderCalls = 0;
+            createProgramCalls = 0;
+            try {
+              fn();
+              return { threw: false, code: null, createShaderCalls, createProgramCalls };
+            } catch (err) {
+              return {
+                threw: true,
+                code: err?.code || null,
+                gpuCallsPermitted: err?.gpuCallsPermitted ?? null,
+                lastRefusalCode: rt.lastRefusal?.code || null,
+                createShaderCalls,
+                createProgramCalls,
+              };
+            }
+          };
+
+          let unlisted64Res;
+          let unlisted128Res;
+          let tamperedManifestRes;
+          const origManifest = rt.pinnedShaderManifest;
+          try {
+            unlisted64Res = runCompilerRefusalProbe(() =>
+              rt._getOrCompileMoonBitProgram({ variantId: 1, passKind: 0, flags: 64 }),
+            );
+            unlisted128Res = runCompilerRefusalProbe(() =>
+              rt._getOrCompileMoonBitProgram({ variantId: 1, passKind: 0, flags: 128 }),
+            );
+
+            // Tamper a pinned digest for an uncached alpha=1 variant (variantId=3, passKind=0, flags=1)
+            const tamperTargetKey = "v6/color_pbr/clearcoat_sheen_ibl_shadow/alpha=1";
+            const origEntry = origManifest.production[tamperTargetKey];
+            const flippedChar = origEntry.glslFragmentSha256[0] === "0" ? "1" : "0";
+            const tamperedManifest = {
+              ...origManifest,
+              production: {
+                ...origManifest.production,
+                [tamperTargetKey]: {
+                  ...origEntry,
+                  glslFragmentSha256: flippedChar + origEntry.glslFragmentSha256.slice(1),
+                },
+              },
+            };
+            rt.pinnedShaderManifest = tamperedManifest;
+            tamperedManifestRes = runCompilerRefusalProbe(() =>
+              rt._getOrCompileMoonBitProgram({ variantId: 3, passKind: 0, flags: 1 }),
+            );
+          } finally {
+            rt.pinnedShaderManifest = origManifest;
+            rt.gl.createShader = origCreateShader;
+            rt.gl.createProgram = origCreateProgram;
+          }
+
+          return {
+            glLinkedCount,
+            glErrors,
+            wgslProdChecked,
+            wgslPostfxChecked,
+            wgslErrors,
+            frame,
+            opaquePx,
+            maskFrame,
+            maskPx,
+            maskDiscFrame,
+            maskDiscPx,
+            rtGlErrors: diag.glErrors,
+            validVerify,
+            tamperVerify,
+            diffStubVerify,
+            aoStubVerify,
+            unlisted64Res,
+            unlisted128Res,
+            tamperedManifestRes,
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      {
+        prodShaders,
+        postWgsl,
+        triGlb,
+        maskVisibleGlb,
+        maskDiscardedGlb,
+        corePbrFrag: corePbr.glslFragment,
+        corePbrFragSha: externalManifest.production[corePbr.variantKey].glslFragmentSha256,
+        mutatedFragSrc: mutatedFrag,
+        diffuseScaffoldSrc: diffuseScaffold,
+        diffuseScaffoldHash: diffuseScaffoldSha,
+        constAoStubSrc: constAoStub,
+        constAoStubHash: constAoStubSha,
+      },
+    );
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(
+    browserRes.pageErrors.length === 0,
+    `Uncaught page errors in Chromium: ${JSON.stringify(browserRes.pageErrors)}`,
+  );
+  assert(
+    browserRes.glLinkedCount === prodShaders.length && browserRes.glErrors.length === 0,
+    `Real WebGL2 compilation/linking failed (linked=${browserRes.glLinkedCount}/${prodShaders.length}): ${JSON.stringify(browserRes.glErrors)}`,
+  );
+  assert(
+    browserRes.wgslProdChecked === prodShaders.length * 2 &&
+      browserRes.wgslPostfxChecked === 16 &&
+      browserRes.wgslErrors.length === 0,
+    `Real Dawn WGSL validation failed (prod=${browserRes.wgslProdChecked}/${prodShaders.length * 2}, postfx=${browserRes.wgslPostfxChecked}): ${JSON.stringify(browserRes.wgslErrors)}`,
+  );
+  assert(
+    browserRes.frame.ok === true &&
+      browserRes.frame.drawCalls > 0 &&
+      browserRes.frame.triangles > 0 &&
+      browserRes.rtGlErrors.length === 0,
+    `Live JenevelleRuntime renderFrame invalid: ${JSON.stringify({ frame: browserRes.frame, glErrors: browserRes.rtGlErrors })}`,
+  );
+  assert(
+    browserRes.opaquePx.nonBlackPixels > 200 &&
+      browserRes.opaquePx.maxRgb > 50 &&
+      browserRes.opaquePx.meanLuma > 5.0,
+    `Live opaque renderFrame readPixels was black/empty: ${JSON.stringify(browserRes.opaquePx)}`,
+  );
+
+  // Confirm live linked opaque PBR program digest matches external shader-digests.json SHA-256!
+  const linkedList = Array.isArray(browserRes.frame.linkedShaders) ? browserRes.frame.linkedShaders : [];
+  const livePbr = linkedList.find((s) => s.passKind === 0);
+  assert(livePbr, `No live linked PBR pass (passKind=0) reported by renderFrame: ${JSON.stringify(linkedList)}`);
+  const extPbr = externalManifest.production[livePbr.variantKey];
+  assert(extPbr, `Live linked PBR variantKey '${livePbr.variantKey}' missing from external shader-digests.json`);
+  assert(
+    livePbr.manifestVerified === true &&
+      livePbr.glslVertexSha256 === extPbr.glslVertexSha256 &&
+      livePbr.glslFragmentSha256 === extPbr.glslFragmentSha256,
+    `Live linked PBR shader digest diverged from external shader-digests.json for ${livePbr.variantKey}`,
+  );
+
+  // S2-01 Positive: Live alpha=1 MASK GLB renders non-black foreground pixels and executes ALL THREE pinned
+  // alpha=1 passes (color_pbr=0, shadow_depth=1, depth_normal_prepass=2), while alpha < cutoff discards cleanly!
+  assert(
+    browserRes.maskFrame.ok === true &&
+      browserRes.maskPx.nonBlackPixels > 200 &&
+      browserRes.maskPx.fgDiffPixels > 200 &&
+      browserRes.maskPx.maxBgDiff > 40 &&
+      browserRes.maskPx.maxRgb > 50,
+    `Live alpha=1 MASK renderFrame failed or rendered black: ${JSON.stringify({ frame: browserRes.maskFrame, px: browserRes.maskPx })}`,
+  );
+  assert(
+    browserRes.maskDiscFrame.ok === true &&
+      browserRes.maskDiscPx.fgDiffPixels === 0 &&
+      browserRes.maskDiscPx.maxBgDiff <= 2,
+    `Alpha=1 MASK discard (alpha 0.15 < cutoff 0.5) failed to discard foreground pixels: ${JSON.stringify(browserRes.maskDiscPx)}`,
+  );
+  const maskLinked = Array.isArray(browserRes.maskFrame.linkedShaders) ? browserRes.maskFrame.linkedShaders : [];
+  for (const [reqPassKind, passLabel] of [
+    [0, "color_pbr"],
+    [1, "shadow_depth"],
+    [2, "depth_normal_prepass"],
+  ]) {
+    const entry = maskLinked.find((s) => s.passKind === reqPassKind && /alpha=1/.test(s.variantKey));
+    assert(
+      entry,
+      `Missing live alpha=1 linked shader for ${passLabel} (passKind=${reqPassKind}): ${JSON.stringify(maskLinked)}`,
+    );
+    const extEntry = externalManifest.production[entry.variantKey];
+    assert(extEntry, `Live alpha=1 variantKey '${entry.variantKey}' missing from external shader-digests.json`);
+    assert(
+      entry.manifestVerified === true &&
+        (entry.flags & 3) === 1 &&
+        entry.glslVertexSha256 === extEntry.glslVertexSha256 &&
+        entry.glslFragmentSha256 === extEntry.glslFragmentSha256,
+      `Live alpha=1 ${passLabel} manifest verification failed: ${JSON.stringify(entry)}`,
+    );
+  }
+
+  // S2-01 Negative Controls: unlisted flags=64, unlisted flags=128, tampered pinned digest -> ZERO gl.createShader/gl.createProgram calls!
+  assert(
+    browserRes.unlisted64Res.threw === true &&
+      browserRes.unlisted64Res.code === "PINNED_SHADER_MANIFEST_MISSING" &&
+      browserRes.unlisted64Res.lastRefusalCode === "PINNED_SHADER_MANIFEST_MISSING" &&
+      browserRes.unlisted64Res.createShaderCalls === 0 &&
+      browserRes.unlisted64Res.createProgramCalls === 0,
+    `Unlisted flags=64 did not refuse with 0 GPU compiler calls: ${JSON.stringify(browserRes.unlisted64Res)}`,
+  );
+  assert(
+    browserRes.unlisted128Res.threw === true &&
+      browserRes.unlisted128Res.code === "PINNED_SHADER_MANIFEST_MISSING" &&
+      browserRes.unlisted128Res.lastRefusalCode === "PINNED_SHADER_MANIFEST_MISSING" &&
+      browserRes.unlisted128Res.createShaderCalls === 0 &&
+      browserRes.unlisted128Res.createProgramCalls === 0,
+    `Unlisted flags=128 did not refuse with 0 GPU compiler calls: ${JSON.stringify(browserRes.unlisted128Res)}`,
+  );
+  assert(
+    browserRes.tamperedManifestRes.threw === true &&
+      browserRes.tamperedManifestRes.code === "PINNED_SHADER_MANIFEST_MISMATCH" &&
+      browserRes.tamperedManifestRes.lastRefusalCode === "PINNED_SHADER_MANIFEST_MISMATCH" &&
+      browserRes.tamperedManifestRes.createShaderCalls === 0 &&
+      browserRes.tamperedManifestRes.createProgramCalls === 0,
+    `Tampered pinned manifest did not refuse with 0 GPU compiler calls: ${JSON.stringify(browserRes.tamperedManifestRes)}`,
+  );
+
+  assert(
+    browserRes.validVerify.ok === true && browserRes.validVerify.bridgeVerified === true,
+    `Live Chromium runtime verifyShaderSource failed on valid core PBR: ${JSON.stringify(browserRes.validVerify)}`,
+  );
+
+  // Negative control 1: 1-byte edited shader text refused on digest mismatch (MoonBit + Gate + live Chromium runtime)
+  const corePinnedFsSha = externalManifest.production[corePbr.variantKey].glslFragmentSha256;
+  assert(
+    verifyShaderDigest({ source: mutatedFrag, expectedSha256: corePinnedFsSha }).valid === false,
+    "MoonBit verifyShaderDigest failed to catch 1-byte edit",
+  );
+  const mutGateRes = gate.verify("prod_v1_p0_f0_glsl_fs", mutatedFrag);
+  assert(mutGateRes.ok === false && mutGateRes.code === "SHADER_DIGEST_MISMATCH", "Gate failed to refuse 1-byte edit");
+  assert(
+    browserRes.tamperVerify.ok === false &&
+      browserRes.tamperVerify.code === "SHADER_DIGEST_MISMATCH" &&
+      browserRes.tamperVerify.gpuCallsPermitted === 0,
+    `Live Chromium runtime failed to refuse 1-byte edit with 0 GPU calls: ${JSON.stringify(browserRes.tamperVerify)}`,
+  );
+
+  // Negative control 2: single-light diffuse scaffold substituted for production PBR (even self-signed!)
+  const diffStubCheck = detectScaffoldStub(diffuseScaffold, { role: "pbr" });
+  assert(
+    diffStubCheck.isStub && diffStubCheck.stubs.some((s) => s.code === "SINGLE_LIGHT_DIFFUSE_SCAFFOLD"),
+    "detectScaffoldStub missed single-light diffuse scaffold",
+  );
+  const diffSignedRes = verifyShaderSourceDigest(diffuseScaffold, diffuseScaffoldSha, { role: "pbr" });
+  assert(
+    diffSignedRes.ok === false && diffSignedRes.code === "SINGLE_LIGHT_DIFFUSE_SCAFFOLD",
+    "verifyShaderSourceDigest failed to reject signed single-light diffuse scaffold",
+  );
+  assert(
+    browserRes.diffStubVerify.ok === false &&
+      browserRes.diffStubVerify.code === "SINGLE_LIGHT_DIFFUSE_SCAFFOLD" &&
+      browserRes.diffStubVerify.gpuCallsPermitted === 0,
+    `Live Chromium runtime failed to reject single-light diffuse scaffold: ${JSON.stringify(browserRes.diffStubVerify)}`,
+  );
+  const diffSpecFail = evaluateSpecularAndCreviceMetrics({
+    specularPeak: 0.0,
+    referenceSpecularPeak: refSpecPeak,
+    specularTolerance: 0.08,
+    openPlaneOcclusion: openPlaneAo,
+    creviceOcclusion: creviceAo,
+    minCreviceContrastRatio: 1.25,
+  });
+  assert(
+    diffSpecFail.ok === false && diffSpecFail.specularOk === false,
+    "Diffuse scaffold did not fail specular highlight region check",
+  );
+
+  // Negative control 3: constant-1.0 occlusion stub substituted for GTAO (even self-signed!)
+  const aoStubCheck = detectScaffoldStub(constAoStub, { role: "gtao" });
+  assert(
+    aoStubCheck.isStub && aoStubCheck.stubs.some((s) => s.code === "CONSTANT_OCCLUSION_STUB"),
+    "detectScaffoldStub missed constant-1.0 occlusion stub",
+  );
+  const aoSignedRes = verifyShaderSourceDigest(constAoStub, constAoStubSha, { role: "gtao" });
+  assert(
+    aoSignedRes.ok === false && aoSignedRes.code === "CONSTANT_OCCLUSION_STUB",
+    "verifyShaderSourceDigest failed to reject signed constant-1.0 occlusion stub",
+  );
+  assert(
+    browserRes.aoStubVerify.ok === false &&
+      browserRes.aoStubVerify.code === "CONSTANT_OCCLUSION_STUB" &&
+      browserRes.aoStubVerify.gpuCallsPermitted === 0,
+    `Live Chromium runtime failed to reject constant-1.0 occlusion stub: ${JSON.stringify(browserRes.aoStubVerify)}`,
+  );
+  const aoContrastFail = evaluateSpecularAndCreviceMetrics({
+    specularPeak: refSpecPeak,
+    referenceSpecularPeak: refSpecPeak,
+    specularTolerance: 0.08,
+    openPlaneOcclusion: 1.0,
+    creviceOcclusion: 1.0,
+    minCreviceContrastRatio: 1.25,
+  });
+  assert(
+    aoContrastFail.ok === false && aoContrastFail.creviceOk === false,
+    "Constant-1.0 occlusion stub did not fail crevice contrast ratio check",
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-038: Typed shader node graph validation (L2 dual-prelude moon prove + JS + MoonBit bridge)
+// ---------------------------------------------------------------------------
+async function testSWB6_038() {
+  // Real L2 dual-prelude MoonBit kernel proof verification
+  const proveRes = runRealDualPreludeMoonProve("shader_stage_dependency_valid");
+  assert(
+    proveRes.ok === true && proveRes.mathGoals >= 56 && proveRes.machineGoals >= 56,
+    `Dual-prelude moon prove failed for shader_stage_dependency_valid: ${JSON.stringify(proveRes)}`,
+  );
+
+  // Positive corpus (JS ShaderNodeGraph): vertex, fragment (with dFdx + sample2d), compute
+  const validVert = new ShaderNodeGraph("valid_vert", { defaultStage: "vertex" });
+  const vPos = validVert.stageInput("position", "vec3", "vertex");
+  const vScale = validVert.constFloat(1.5, { stage: "vertex" });
+  const vScaled = validVert.mul(vPos, vScale, "vec3", { stage: "vertex" });
+  validVert.bindHook("position", vScaled);
+  assert(validateNodeGraph(validVert).ok === true, "Valid vertex graph rejected");
+
+  const validFrag = new ShaderNodeGraph("valid_frag", { defaultStage: "fragment" });
+  const fUv = validFrag.stageInput("uv0", "vec2", "fragment");
+  const fDfdx = validFrag.dFdx(fUv);
+  const fTex = validFrag.texture2d("u_albedo", 0);
+  const fSample = validFrag.sample2d(fTex, fUv);
+  const fLen = validFrag.length(fDfdx);
+  const fMod = validFrag.vec4(fLen, validFrag.constFloat(0.2), validFrag.constFloat(0.1), validFrag.constFloat(1.0));
+  validFrag.bindHook("baseColor", validFrag.add(fSample, fMod));
+  assert(validateNodeGraph(validFrag).ok === true, "Valid fragment dFdx/sample2d graph rejected");
+
+  const validComp = new ShaderNodeGraph("valid_compute", { defaultStage: "compute" });
+  const cIn = validComp.uniformInput("u_val", "float", { stage: "compute" });
+  const cOut = validComp.add(cIn, validComp.constFloat(2.0, { stage: "compute" }), "float", { stage: "compute" });
+  validComp.addOutput("out_val", cOut, "compute");
+  assert(validateNodeGraph(validComp).ok === true, "Valid compute graph rejected");
+
+  // Positive corpus (MoonBit bridge validateAndLowerNodeIR)
+  const mbValid = validateAndLowerNodeIR({
+    name: "valid_mb_frag",
+    nodes: [
+      { id: 1, op: "stageInput", name: "v_uv", type: "vec2", stage: "fragment" },
+      { id: 2, op: "dfdx", src: 1, type: "vec2", stage: "fragment" },
+      { id: 3, op: "length", src: 2, type: "float", stage: "fragment" },
+    ],
+    hooks: [{ slot: "roughness", nodeId: 3 }],
+  });
+  assert(mbValid.ok === true, `MoonBit valid fragment graph rejected: ${JSON.stringify(mbValid)}`);
+
+  // Negative 1: Cycle (JS + MoonBit)
+  const jsCycle = validateNodeGraph({
+    name: "cycle_graph",
+    nodes: [
+      { id: 10, op: "add", type: "float", lhs: 11, rhs: 11, stage: "fragment" },
+      { id: 11, op: "add", type: "float", lhs: 10, rhs: 10, stage: "fragment" },
+    ],
+    outputs: [{ name: "o", nodeId: 10, stage: "fragment" }],
+  });
+  assert(
+    jsCycle.ok === false &&
+      jsCycle.errors.some((e) => e.code === "CYCLE_DETECTED" && (e.nodeId === 10 || e.nodeId === 11)),
+    `JS validator failed to reject cycle with node-local diagnostic: ${JSON.stringify(jsCycle)}`,
+  );
+
+  const mbCycle = validateAndLowerNodeIR({
+    name: "mb_cycle",
+    nodes: [
+      { id: 10, op: "add", type: "float", lhs: 11, rhs: 11, stage: "fragment" },
+      { id: 11, op: "add", type: "float", lhs: 10, rhs: 10, stage: "fragment" },
+    ],
+  });
+  assert(
+    mbCycle.ok === false &&
+      mbCycle.code === "NODE_IR_VALIDATION_REFUSED" &&
+      /CycleDetected/.test(mbCycle.error) &&
+      /node_id=(10|11)/.test(mbCycle.error),
+    `MoonBit validator failed to reject cycle: ${JSON.stringify(mbCycle)}`,
+  );
+
+  // Negative 2: Type mismatch (JS + MoonBit)
+  const jsMismatch = new ShaderNodeGraph("type_mismatch");
+  const nFloat = jsMismatch.constFloat(1.0);
+  const nBool = jsMismatch.constBool(true);
+  const nBadAdd = jsMismatch.add(nFloat, nBool, "float");
+  jsMismatch.addOutput("o", nBadAdd, "fragment");
+  const jsTypeRes = validateNodeGraph(jsMismatch);
+  assert(
+    jsTypeRes.ok === false &&
+      jsTypeRes.errors.some((e) => e.code === "TYPE_MISMATCH" && e.nodeId === nBadAdd),
+    `JS validator failed to reject type mismatch at node ${nBadAdd}: ${JSON.stringify(jsTypeRes)}`,
+  );
+
+  const mbTypeRes = validateAndLowerNodeIR({
+    name: "mb_type_mismatch",
+    nodes: [
+      { id: 1, op: "constFloat", value: 1.0, type: "float", stage: "fragment" },
+      { id: 2, op: "constBool", value: true, type: "bool", stage: "fragment" },
+      { id: 3, op: "add", lhs: 1, rhs: 2, type: "float", stage: "fragment" },
+    ],
+  });
+  assert(
+    mbTypeRes.ok === false &&
+      mbTypeRes.code === "NODE_IR_VALIDATION_REFUSED" &&
+      /TypeMismatch/.test(mbTypeRes.error) &&
+      /node_id=3/.test(mbTypeRes.error),
+    `MoonBit validator failed to reject type mismatch at node 3: ${JSON.stringify(mbTypeRes)}`,
+  );
+
+  // Negative 3 (Spec Negative Control): dFdx fragment derivative wired to vertex output / position hook
+  const jsStageGraph = new ShaderNodeGraph("dfdx_to_vertex");
+  const sUv = jsStageGraph.stageInput("v_uv", "vec2", "fragment");
+  const sDfdx = jsStageGraph.dFdx(sUv, { stage: "fragment" });
+  const sZero = jsStageGraph.constFloat(0.0, { stage: "vertex" });
+  const sPos = jsStageGraph.vec3(jsStageGraph.swizzle(sDfdx, "x", { stage: "vertex" }), sZero, sZero, {
+    stage: "vertex",
+  });
+  jsStageGraph.bindHook("position", sPos);
+  const jsLowerRefused = lowerNodeGraphDual(jsStageGraph);
+  assert(
+    jsLowerRefused.ok === false &&
+      jsLowerRefused.wgsl === null &&
+      jsLowerRefused.glsl === null &&
+      jsLowerRefused.errors.some((e) => e.code === "ILLEGAL_STAGE_DEPENDENCY" && e.nodeId === sDfdx),
+    `JS compiler failed to reject dFdx->vertex before lowering: ${JSON.stringify(jsLowerRefused)}`,
+  );
+
+  const mbStageRes = validateAndLowerNodeIR({
+    name: "mb_dfdx_to_vertex",
+    nodes: [
+      { id: 1, op: "stageInput", name: "v_uv", type: "vec2", stage: "fragment" },
+      { id: 2, op: "dfdx", src: 1, type: "vec2", stage: "fragment" },
+      { id: 3, op: "swizzle", src: 2, swizzle: "x", type: "float", stage: "vertex" },
+      { id: 4, op: "constFloat", value: 0.0, type: "float", stage: "vertex" },
+      { id: 5, op: "constructVec3", x: 3, y: 4, z: 4, type: "vec3", stage: "vertex" },
+    ],
+    hooks: [{ slot: "position", nodeId: 5 }],
+  });
+  assert(
+    mbStageRes.ok === false &&
+      mbStageRes.code === "NODE_IR_VALIDATION_REFUSED" &&
+      /IllegalStageDependency/.test(mbStageRes.error) &&
+      /node_id=/.test(mbStageRes.error) &&
+      mbStageRes.wgslSource === undefined &&
+      mbStageRes.glslSource === undefined,
+    `MoonBit compiler failed to reject dFdx->vertex before emission: ${JSON.stringify(mbStageRes)}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-039: Dual WGSL and GLSL portable lowering + live Chromium WebGL2 & Dawn
+//           WebGPU GPU execution + asymmetric matrix multiply parity
+// ---------------------------------------------------------------------------
+async function testSWB6_039() {
+  // Asymmetric non-orthogonal transform matrix (column-major): M != M^T strongly!
+  const asymMat4 = [
+    1.25, 0.4, -0.2, 0.0, // col 0
+    -0.7, 1.5, 0.35, 0.0, // col 1
+    0.55, -0.3, 0.9, 0.0, // col 2
+    2.4, -1.6, 3.2, 1.0,  // col 3 (translation)
+  ];
+
+  const graph = new ShaderNodeGraph("portable_pbr_transform");
+  const uPos = graph.uniformInput("u_pos4", "vec4");
+  const uLight = graph.uniformInput("u_light_dir", "vec3");
+  const uUv = graph.stageInput("v_uv", "vec2", "fragment");
+  const texAlbedo = graph.texture2d("u_albedo_tex", 0);
+
+  const mConst = graph.constMat4(asymMat4);
+  const transformed = graph.matMul(mConst, uPos, "vec4");
+  const worldPos3 = graph.swizzle(transformed, "xyz");
+  const nrm = graph.normalize(worldPos3);
+  const ndl = graph.clamp(graph.dot(nrm, graph.normalize(uLight)), graph.constFloat(0.0), graph.constFloat(1.0));
+  const texCol = graph.sample2d(texAlbedo, uUv);
+  const texRgb = graph.swizzle(texCol, "xyz");
+  const litRgb = graph.mul(texRgb, graph.mix(graph.constFloat(0.15), graph.constFloat(1.0), ndl));
+  const finalColor = graph.vec4(litRgb, graph.constFloat(1.0));
+
+  graph.addOutput("transformed", transformed, "fragment");
+  graph.addOutput("litColor", finalColor, "fragment");
+
+  const lowered = lowerNodeGraphDual(graph);
+  assert(lowered.ok === true, `lowerNodeGraphDual failed: ${JSON.stringify(lowered.errors)}`);
+  assert(
+    typeof lowered.wgsl === "string" && /mat4x4<f32>/.test(lowered.wgsl) && /textureSample\(/.test(lowered.wgsl),
+    "WGSL missing expected lowering",
+  );
+  assert(
+    typeof lowered.glsl === "string" &&
+      /#version 300 es/.test(lowered.glsl) &&
+      /\bmat4\(/.test(lowered.glsl) &&
+      /\btexture\(/.test(lowered.glsl),
+    "GLSL missing expected lowering",
+  );
+
+  // Also verify MoonBit dual lowering emits both WGSL and GLSL cleanly
+  const mbLower = validateAndLowerNodeIR({
+    name: "mb_portable_pbr",
+    nodes: [
+      { id: 1, op: "uniformInput", name: "u_n", type: "vec3", stage: "fragment" },
+      { id: 2, op: "uniformInput", name: "u_l", type: "vec3", stage: "fragment" },
+      { id: 3, op: "normalize", src: 1, type: "vec3", stage: "fragment" },
+      { id: 4, op: "normalize", src: 2, type: "vec3", stage: "fragment" },
+      { id: 5, op: "dot", lhs: 3, rhs: 4, type: "float", stage: "fragment" },
+    ],
+    hooks: [{ slot: "roughness", nodeId: 5 }],
+  });
+  assert(
+    mbLower.ok === true && typeof mbLower.wgslSource === "string" && typeof mbLower.glslSource === "string",
+    `MoonBit dual lowering failed: ${JSON.stringify(mbLower)}`,
+  );
+
+  // Verify WebGPU coordinate / clip-Z / UV conventions
+  const conv = verifyWebGPUConventions({
+    backend: "webgpu",
+    deviceRetained: true,
+    clipDepthConvention: "zero_to_one",
+    renderTargetYOrientation: "top_left_aligned",
+  });
+  assert(conv.ok === true, `verifyWebGPUConventions failed: ${JSON.stringify(conv)}`);
+
+  // Exact byte-quantized texture oracle sampled at texel center (22, 41) in a 64x64 rgba8unorm texture
+  const texSize = 64;
+  const sampleUv = [22.5 / texSize, 41.5 / texSize];
+  const texFn = (u, v) => [
+    Math.round((0.2 + 0.6 * u) * 255) / 255,
+    Math.round((0.3 + 0.5 * v) * 255) / 255,
+    Math.round((0.7 - 0.3 * u) * 255) / 255,
+    1.0,
+  ];
+  const testInputs = {
+    uniforms: { u_pos4: [1.3, -0.8, 2.1, 1.0], u_light_dir: [0.95, 0.0, 0.31] },
+    stageInputs: { v_uv: sampleUv },
+    textures: { u_albedo_tex: texFn },
+  };
+  const cpuRes = evaluateNodeGraphCpu(graph, testInputs);
+  assert(cpuRes.ok === true, "evaluateNodeGraphCpu failed");
+
+  // Independent CPU mathematical oracle (completely separate from evaluateNodeGraphCpu)
+  const indepT4 = mulMat4Vec4(asymMat4, testInputs.uniforms.u_pos4);
+  const indepNdl = clamp01(dot3(normalize3(indepT4.slice(0, 3)), normalize3(testInputs.uniforms.u_light_dir)));
+  const indepTex = texFn(sampleUv[0], sampleUv[1]);
+  const indepGain = 0.15 + 0.85 * indepNdl;
+  const indepOracle = {
+    transformed: indepT4,
+    litColor: [indepTex[0] * indepGain, indepTex[1] * indepGain, indepTex[2] * indepGain, 1.0],
+  };
+  assert(compareBackendOutputs(cpuRes.outputs, indepOracle, 1e-5).ok, "CPU evaluator diverged from independent oracle");
+
+  // Build transposed-matrix GLSL mutant for live GPU negative control
+  const glslMatT = transposeMat4(extractEmittedMat4(lowered.glsl, "glsl"));
+  const fmt = (n) => (Number.isInteger(n) ? `${n}.0` : String(n));
+  const mutatedGlslMatLiteral =
+    `mat4(vec4(${glslMatT.slice(0, 4).map(fmt).join(", ")}), ` +
+    `vec4(${glslMatT.slice(4, 8).map(fmt).join(", ")}), ` +
+    `vec4(${glslMatT.slice(8, 12).map(fmt).join(", ")}), ` +
+    `vec4(${glslMatT.slice(12, 16).map(fmt).join(", ")}))`;
+  const mutatedGlsl = lowered.glsl.replace(
+    /mat4\s*\(\s*vec4\([^)]+\)\s*,\s*vec4\([^)]+\)\s*,\s*vec4\([^)]+\)\s*,\s*vec4\([^)]+\)\s*\)/g,
+    mutatedGlslMatLiteral,
+  );
+  assert(mutatedGlsl !== lowered.glsl, "Failed to inject transposed-matrix mutant into GLSL");
+
+  // Execute EXACT lowered GLSL on real Chromium WebGL2 AND EXACT lowered WGSL on real Dawn WebGPU!
+  const gpuRes = await withChromiumRuntimePage({ width: 64, height: 64, enableWebGPU: true }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(
+      async ({ glslLib, mutatedGlslLib, wgslLib, uPos4, uLightDir, uv, size }) => {
+        // Build identical 64x64 RGBA8 texture bytes for BOTH WebGL2 and WebGPU
+        const texBytes = new Uint8Array(size * size * 4);
+        for (let y = 0; y < size; y += 1) {
+          const v = (y + 0.5) / size;
+          for (let x = 0; x < size; x += 1) {
+            const u = (x + 0.5) / size;
+            const idx = (y * size + x) * 4;
+            texBytes[idx] = Math.round((0.2 + 0.6 * u) * 255);
+            texBytes[idx + 1] = Math.round((0.3 + 0.5 * v) * 255);
+            texBytes[idx + 2] = Math.round((0.7 - 0.3 * u) * 255);
+            texBytes[idx + 3] = 255;
+          }
+        }
+
+        // --- A. Real Chromium WebGL2 Execution (litColor RGBA8 + transformed RGBA32F) ---
+        const canvas = document.getElementById("c");
+        const gl = canvas.getContext("webgl2");
+        if (!gl) throw new Error("Chromium WebGL2 context unavailable");
+        const floatExt = gl.getExtension("EXT_color_buffer_float");
+        if (!floatExt) throw new Error("EXT_color_buffer_float unavailable in Chromium WebGL2");
+
+        const fullVs = `#version 300 es
+precision highp float;
+void main() {
+  vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+        const runGlslPass = (libSrc, callExpr, useFloatFbo) => {
+          const fsSrc = `${libSrc}\nout vec4 fragColor;\nvoid main() {\n  fragColor = ${callExpr};\n}\n`;
+          const vs = gl.createShader(gl.VERTEX_SHADER);
+          gl.shaderSource(vs, fullVs);
+          gl.compileShader(vs);
+          if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) throw new Error(`VS: ${gl.getShaderInfoLog(vs)}`);
+          const fs = gl.createShader(gl.FRAGMENT_SHADER);
+          gl.shaderSource(fs, fsSrc);
+          gl.compileShader(fs);
+          if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) throw new Error(`FS: ${gl.getShaderInfoLog(fs)}`);
+          const prog = gl.createProgram();
+          gl.attachShader(prog, vs);
+          gl.attachShader(prog, fs);
+          gl.linkProgram(prog);
+          if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`LINK: ${gl.getProgramInfoLog(prog)}`);
+
+          const albedoTex = gl.createTexture();
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, albedoTex);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, texBytes);
+
+          let fbo = null;
+          let rtTex = null;
+          if (useFloatFbo) {
+            rtTex = gl.createTexture();
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D, rtTex);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, 4, 0, gl.RGBA, gl.FLOAT, null);
+            fbo = gl.createFramebuffer();
+            gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rtTex, 0);
+            if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+              throw new Error("WebGL2 RGBA32F FBO incomplete");
+            }
+            gl.viewport(0, 0, 4, 4);
+          } else {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            gl.viewport(0, 0, 64, 64);
+          }
+
+          gl.useProgram(prog);
+          const locPos = gl.getUniformLocation(prog, "u_u_pos4");
+          if (locPos) gl.uniform4fv(locPos, uPos4);
+          const locLight = gl.getUniformLocation(prog, "u_u_light_dir");
+          if (locLight) gl.uniform3fv(locLight, uLightDir);
+          const locTex = gl.getUniformLocation(prog, "tex_u_albedo_tex");
+          if (locTex) gl.uniform1i(locTex, 0);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, albedoTex);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+          let pixel;
+          if (useFloatFbo) {
+            const out = new Float32Array(4);
+            gl.readPixels(1, 1, 1, 1, gl.RGBA, gl.FLOAT, out);
+            pixel = Array.from(out);
+          } else {
+            const out = new Uint8Array(4);
+            gl.readPixels(16, 16, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+            pixel = [out[0] / 255, out[1] / 255, out[2] / 255, out[3] / 255];
+          }
+          const glErr = gl.getError();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          if (fbo) gl.deleteFramebuffer(fbo);
+          if (rtTex) gl.deleteTexture(rtTex);
+          gl.deleteTexture(albedoTex);
+          gl.deleteProgram(prog);
+          gl.deleteShader(vs);
+          gl.deleteShader(fs);
+          if (glErr !== gl.NO_ERROR) throw new Error(`WebGL2 error in SWB6-039 pass: ${glErr}`);
+          return pixel;
+        };
+
+        const glslLit = runGlslPass(glslLib, `jenevelle_out_litColor(vec2(${uv[0]}, ${uv[1]}))`, false);
+        const glslTransformed = runGlslPass(glslLib, "jenevelle_out_transformed()", true);
+        const glslMutantLit = runGlslPass(mutatedGlslLib, `jenevelle_out_litColor(vec2(${uv[0]}, ${uv[1]}))`, false);
+        const glslMutantTransformed = runGlslPass(mutatedGlslLib, "jenevelle_out_transformed()", true);
+
+        // --- B. Real Chromium Dawn WebGPU Execution (litColor rgba8unorm + transformed rgba16float) ---
+        if (!navigator.gpu) throw new Error("Chromium WebGPU navigator.gpu unavailable");
+        let adapter = await navigator.gpu.requestAdapter();
+        if (!adapter) adapter = await navigator.gpu.requestAdapter({ forceFallbackAdapter: true });
+        if (!adapter) throw new Error("Chromium Dawn WebGPU adapter unavailable");
+        const device = await adapter.requestDevice();
+
+        const f16ToF32 = (h) => {
+          const s = (h & 0x8000) ? -1 : 1;
+          const e = (h >> 10) & 0x1f;
+          const m = h & 0x3ff;
+          if (e === 0) return s * Math.pow(2, -14) * (m / 1024);
+          if (e === 31) return m === 0 ? s * Infinity : NaN;
+          return s * Math.pow(2, e - 15) * (1 + m / 1024);
+        };
+
+        try {
+          const wgslFull = `${wgslLib}
+@vertex fn vs_main(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
+  var pos = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));
+  return vec4<f32>(pos[vi], 0.0, 1.0);
+}
+@fragment fn fs_lit() -> @location(0) vec4<f32> {
+  return jenevelle_out_litColor(vec2<f32>(${uv[0]}, ${uv[1]}));
+}
+@fragment fn fs_transformed() -> @location(0) vec4<f32> {
+  return jenevelle_out_transformed();
+}`;
+          const mod = device.createShaderModule({ label: "swb6_039_node_ir", code: wgslFull });
+          const info = await mod.getCompilationInfo();
+          const wgslErrors = info.messages.filter((m) => m.type === "error").map((m) => `L${m.lineNum}:${m.message}`);
+          if (wgslErrors.length > 0) throw new Error(`Dawn WGSL errors: ${wgslErrors.join("; ")}`);
+
+          const posBuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+          device.queue.writeBuffer(posBuf, 0, new Float32Array(uPos4));
+          const lightBuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+          device.queue.writeBuffer(lightBuf, 0, new Float32Array([uLightDir[0], uLightDir[1], uLightDir[2], 0.0]));
+
+          const gpuTex = device.createTexture({
+            size: [size, size, 1],
+            format: "rgba8unorm",
+            usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+          });
+          device.queue.writeTexture({ texture: gpuTex }, texBytes, { bytesPerRow: size * 4 }, [size, size, 1]);
+          const sampler = device.createSampler({ magFilter: "nearest", minFilter: "nearest" });
+
+          const emptyBgl = device.createBindGroupLayout({ entries: [] });
+          const bglLit = device.createBindGroupLayout({
+            entries: [
+              { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } },
+              { binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } },
+              { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "float" } },
+              { binding: 3, visibility: GPUShaderStage.FRAGMENT, sampler: { type: "filtering" } },
+            ],
+          });
+          const emptyBg = device.createBindGroup({ layout: emptyBgl, entries: [] });
+          const bgLit = device.createBindGroup({
+            layout: bglLit,
+            entries: [
+              { binding: 0, resource: { buffer: posBuf } },
+              { binding: 1, resource: { buffer: lightBuf } },
+              { binding: 2, resource: gpuTex.createView() },
+              { binding: 3, resource: sampler },
+            ],
+          });
+
+          const pipeLit = device.createRenderPipeline({
+            layout: device.createPipelineLayout({ bindGroupLayouts: [emptyBgl, emptyBgl, bglLit] }),
+            vertex: { module: mod, entryPoint: "vs_main" },
+            fragment: { module: mod, entryPoint: "fs_lit", targets: [{ format: "rgba8unorm" }] },
+          });
+          const pipeTrans = device.createRenderPipeline({
+            layout: device.createPipelineLayout({ bindGroupLayouts: [emptyBgl, emptyBgl, bglLit] }),
+            vertex: { module: mod, entryPoint: "vs_main" },
+            fragment: { module: mod, entryPoint: "fs_transformed", targets: [{ format: "rgba16float" }] },
+          });
+
+          const rtLit = device.createTexture({
+            size: [4, 4, 1],
+            format: "rgba8unorm",
+            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+          });
+          const rtTrans = device.createTexture({
+            size: [4, 4, 1],
+            format: "rgba16float",
+            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+          });
+          const stageLit = device.createBuffer({ size: 256 * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+          const stageTrans = device.createBuffer({ size: 256 * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+
+          const enc = device.createCommandEncoder();
+          {
+            const pass = enc.beginRenderPass({
+              colorAttachments: [{ view: rtLit.createView(), loadOp: "clear", storeOp: "store" }],
+            });
+            pass.setPipeline(pipeLit);
+            pass.setBindGroup(0, emptyBg);
+            pass.setBindGroup(1, emptyBg);
+            pass.setBindGroup(2, bgLit);
+            pass.draw(3);
+            pass.end();
+          }
+          {
+            const pass = enc.beginRenderPass({
+              colorAttachments: [{ view: rtTrans.createView(), loadOp: "clear", storeOp: "store" }],
+            });
+            pass.setPipeline(pipeTrans);
+            pass.setBindGroup(0, emptyBg);
+            pass.setBindGroup(1, emptyBg);
+            pass.setBindGroup(2, bgLit);
+            pass.draw(3);
+            pass.end();
+          }
+          enc.copyTextureToBuffer({ texture: rtLit }, { buffer: stageLit, bytesPerRow: 256 }, [4, 4, 1]);
+          enc.copyTextureToBuffer({ texture: rtTrans }, { buffer: stageTrans, bytesPerRow: 256 }, [4, 4, 1]);
+          device.queue.submit([enc.finish()]);
+
+          await stageLit.mapAsync(GPUMapMode.READ);
+          const litRaw = new Uint8Array(stageLit.getMappedRange()).slice(0, 4);
+          stageLit.unmap();
+          const wgslLit = [litRaw[0] / 255, litRaw[1] / 255, litRaw[2] / 255, litRaw[3] / 255];
+
+          await stageTrans.mapAsync(GPUMapMode.READ);
+          const transRaw = new Uint16Array(stageTrans.getMappedRange().slice(0, 8));
+          stageTrans.unmap();
+          const wgslTransformed = [
+            f16ToF32(transRaw[0]),
+            f16ToF32(transRaw[1]),
+            f16ToF32(transRaw[2]),
+            f16ToF32(transRaw[3]),
+          ];
+
+          posBuf.destroy();
+          lightBuf.destroy();
+          gpuTex.destroy();
+          rtLit.destroy();
+          rtTrans.destroy();
+          stageLit.destroy();
+          stageTrans.destroy();
+
+          return {
+            glslOut: { transformed: glslTransformed, litColor: glslLit },
+            glslMutantOut: { transformed: glslMutantTransformed, litColor: glslMutantLit },
+            wgslOut: { transformed: wgslTransformed, litColor: wgslLit },
+          };
+        } finally {
+          device.destroy();
+        }
+      },
+      {
+        glslLib: lowered.glsl,
+        mutatedGlslLib: mutatedGlsl,
+        wgslLib: lowered.wgsl,
+        uPos4: testInputs.uniforms.u_pos4,
+        uLightDir: testInputs.uniforms.u_light_dir,
+        uv: sampleUv,
+        size: texSize,
+      },
+    );
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(gpuRes.pageErrors.length === 0, `Chromium pageErrors in SWB6-039: ${JSON.stringify(gpuRes.pageErrors)}`);
+  assert(
+    compareBackendOutputs(indepOracle.litColor, gpuRes.glslOut.litColor, 0.008).ok,
+    `Live WebGL2 litColor diverged from CPU oracle: gpu=${JSON.stringify(gpuRes.glslOut.litColor)} oracle=${JSON.stringify(indepOracle.litColor)}`,
+  );
+  assert(
+    compareBackendOutputs(indepOracle.transformed, gpuRes.glslOut.transformed, 1e-4).ok,
+    `Live WebGL2 transformed diverged from CPU oracle: gpu=${JSON.stringify(gpuRes.glslOut.transformed)} oracle=${JSON.stringify(indepOracle.transformed)}`,
+  );
+  assert(
+    compareBackendOutputs(indepOracle.litColor, gpuRes.wgslOut.litColor, 0.008).ok,
+    `Live Dawn WebGPU litColor diverged from CPU oracle: gpu=${JSON.stringify(gpuRes.wgslOut.litColor)} oracle=${JSON.stringify(indepOracle.litColor)}`,
+  );
+  assert(
+    compareBackendOutputs(indepOracle.transformed, gpuRes.wgslOut.transformed, 0.01).ok,
+    `Live Dawn WebGPU transformed diverged from CPU oracle: gpu=${JSON.stringify(gpuRes.wgslOut.transformed)} oracle=${JSON.stringify(indepOracle.transformed)}`,
+  );
+  assert(
+    compareBackendOutputs(gpuRes.wgslOut.litColor, gpuRes.glslOut.litColor, 0.008).ok,
+    `Live WebGL2 vs Dawn WebGPU litColor diverged: glsl=${JSON.stringify(gpuRes.glslOut.litColor)} wgsl=${JSON.stringify(gpuRes.wgslOut.litColor)}`,
+  );
+
+  // Negative control on LIVE GPU: transposed asymmetric matrix mutant diverges in BOTH litColor pixels AND transformed vec4!
+  const mutantLitCmp = compareBackendOutputs(gpuRes.wgslOut.litColor, gpuRes.glslMutantOut.litColor, 0.01);
+  const mutantTransCmp = compareBackendOutputs(gpuRes.wgslOut.transformed, gpuRes.glslMutantOut.transformed, 0.02);
+  assert(
+    mutantLitCmp.ok === false && mutantLitCmp.maxAbsError > 0.1 && mutantTransCmp.ok === false && mutantTransCmp.maxAbsError > 2.0,
+    `Live GPU transposed-matrix mutant was not caught: litErr=${mutantLitCmp.maxAbsError}, transErr=${mutantTransCmp.maxAbsError}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-040: Typed material and post slot hooks + live Chromium WebGL2 linear
+//           radiance modulation before tonemapping & negative-control refusal
+// ---------------------------------------------------------------------------
+async function testSWB6_040() {
+  // Positive: valid typed hooks on all 5 declared slots within 16-unit fragment budget & linear working space
+  const g = new ShaderNodeGraph("all_five_slots", { baseFragmentTextureUnits: 12 });
+  const vPos = g.stageInput("a_position", "vec3", "vertex");
+  const posHook = g.add(vPos, g.constVec3(0.0, 0.15, 0.0, { stage: "vertex" }), "vec3", { stage: "vertex" });
+  const uv = g.stageInput("v_uv", "vec2", "fragment");
+  const tBase = g.texture2d("u_hook_albedo", 12);
+  const tRough = g.texture2d("u_hook_rough", 13);
+  const tNorm = g.texture2d("u_hook_norm", 14);
+  const tPost = g.texture2d("u_hook_lut", 15);
+
+  const baseColorHook = g.sample2d(tBase, uv);
+  const roughSample = g.sample2d(tRough, uv);
+  const roughnessHook = g.clamp(g.swizzle(roughSample, "y"), g.constFloat(0.04), g.constFloat(1.0));
+  const normSample = g.sample2d(tNorm, uv);
+  const normalHook = g.normalize(g.sub(g.mul(g.swizzle(normSample, "xyz"), g.constFloat(2.0)), g.constFloat(1.0)));
+  // linearToSrgb IS permitted inside passOutput post hook (after tone mapping)
+  const postSample = g.sample2d(tPost, uv);
+  const passOutputHook = g.linearToSrgb(postSample);
+
+  g.bindHook("position", posHook)
+    .bindHook("baseColor", baseColorHook)
+    .bindHook("roughness", roughnessHook)
+    .bindHook("normal", normalHook)
+    .bindHook("passOutput", passOutputHook);
+
+  const valRes = validateNodeGraph(g);
+  assert(valRes.ok === true, `Valid 5-slot graph rejected: ${JSON.stringify(valRes.errors)}`);
+  assert(valRes.textureUnitUsage.fragment === 16, `Expected 16 fragment units, got ${valRes.textureUnitUsage.fragment}`);
+
+  const lowRes = lowerNodeGraphDual(g);
+  assert(lowRes.ok === true && lowRes.wgsl && lowRes.glsl, "Failed to lower 5-slot graph");
+  assert(
+    /jenevelle_hook_position/.test(lowRes.wgsl) &&
+      /jenevelle_hook_baseColor/.test(lowRes.wgsl) &&
+      /jenevelle_hook_roughness/.test(lowRes.wgsl) &&
+      /jenevelle_hook_normal/.test(lowRes.wgsl) &&
+      /jenevelle_hook_passOutput/.test(lowRes.wgsl),
+    "WGSL missing spliced slot hooks",
+  );
+  assert(
+    /jenevelle_hook_position/.test(lowRes.glsl) &&
+      /jenevelle_hook_baseColor/.test(lowRes.glsl) &&
+      /jenevelle_hook_roughness/.test(lowRes.glsl) &&
+      /jenevelle_hook_normal/.test(lowRes.glsl) &&
+      /jenevelle_hook_passOutput/.test(lowRes.glsl),
+    "GLSL missing spliced slot hooks",
+  );
+
+  // Cross-check 16-unit budget with MoonBit validateMultiStageUnits
+  const mbUnitsOk = validateMultiStageUnits({
+    fragUnits: 16,
+    vertUnits: 2,
+    maxFrag: 16,
+    maxVert: 8,
+    maxCombined: 24,
+    hasAo: true,
+    hasTransmissionCopy: false,
+  });
+  assert(mbUnitsOk.ok === true, `MoonBit validateMultiStageUnits rejected legal 16-unit budget: ${JSON.stringify(mbUnitsOk)}`);
+
+  // Negative control 1: over-budget hook (>16 fragment texture units) rejected before GPU compilation
+  const overBudget = new ShaderNodeGraph("over_budget_hook", { baseFragmentTextureUnits: 14 });
+  const oUv = overBudget.stageInput("v_uv", "vec2", "fragment");
+  const s0 = overBudget.sample2d(overBudget.texture2d("t0", 13), oUv);
+  const s1 = overBudget.sample2d(overBudget.texture2d("t1", 14), oUv);
+  const s2 = overBudget.sample2d(overBudget.texture2d("t2", 15), oUv);
+  overBudget.bindHook("baseColor", overBudget.add(overBudget.add(s0, s1), s2));
+  const overRes = lowerNodeGraphDual(overBudget);
+  assert(
+    overRes.ok === false &&
+      overRes.wgsl === null &&
+      overRes.errors.some((e) => e.code === "TEXTURE_UNIT_BUDGET_EXCEEDED"),
+    `Over-budget hook was not rejected: ${JSON.stringify(overRes)}`,
+  );
+  const mbUnitsOver = validateMultiStageUnits({
+    fragUnits: 17,
+    vertUnits: 2,
+    maxFrag: 16,
+    maxVert: 8,
+    maxCombined: 24,
+    hasAo: true,
+    hasTransmissionCopy: false,
+  });
+  assert(mbUnitsOver.ok === false, "MoonBit validateMultiStageUnits failed to reject 17 fragment units");
+
+  // Negative control 2: early sRGB encoding inside material hook rejected before GPU compilation
+  const earlySrgb = new ShaderNodeGraph("early_srgb_hook");
+  const eCol = earlySrgb.constVec4(0.5, 0.3, 0.2, 1.0);
+  earlySrgb.bindHook("baseColor", earlySrgb.linearToSrgb(eCol));
+  const srgbLower = lowerNodeGraphDual(earlySrgb);
+  assert(
+    srgbLower.ok === false &&
+      srgbLower.wgsl === null &&
+      srgbLower.errors.some((e) => e.code === "EARLY_SRGB_ENCODING"),
+    `Early sRGB hook was not rejected: ${JSON.stringify(srgbLower)}`,
+  );
+
+  // Negative control 3: miswired roughness-to-baseColor lowered GLSL
+  const miswired = new ShaderNodeGraph("roughness_wired_to_color", { baseFragmentTextureUnits: 12 });
+  const mUv = miswired.stageInput("v_uv", "vec2", "fragment");
+  const mRoughTex = miswired.texture2d("u_hook_rough", 13);
+  const mRough = miswired.clamp(
+    miswired.swizzle(miswired.sample2d(mRoughTex, mUv), "y"),
+    miswired.constFloat(0.04),
+    miswired.constFloat(1.0),
+  );
+  const mWrongColor = miswired.vec4(mRough, mRough, mRough, miswired.constFloat(1.0));
+  miswired.bindHook("baseColor", mWrongColor).bindHook("roughness", mRough);
+  const miswiredLow = lowerNodeGraphDual(miswired);
+  assert(miswiredLow.ok === true && typeof miswiredLow.glsl === "string", "Miswired graph failed lowering");
+
+  // Calibration byte-exact inputs matching GPU textures bound to units 12..15
+  const albedoBytes = [200, 61, 31, 255];
+  const roughBytes = [0, 56, 0, 255];
+  const normBytes = [128, 128, 255, 255];
+  const lutBytes = [128, 64, 26, 255];
+  const albedoLin = albedoBytes.map((b) => b / 255);
+  const roughVal = roughBytes[1] / 255;
+  const lutLin = lutBytes.map((b) => b / 255);
+
+  const calInputs = {
+    stageInputs: { a_position: [1.0, 2.0, 3.0], v_uv: [0.5, 0.5] },
+    textures: {
+      u_hook_albedo: () => albedoLin,
+      u_hook_rough: () => roughBytes.map((b) => b / 255),
+      u_hook_norm: () => normBytes.map((b) => b / 255),
+      u_hook_lut: () => lutLin,
+    },
+  };
+  const calRef = evaluateNodeGraphCpu(g, calInputs);
+  assert(calRef.ok === true, "Calibration CPU evaluation failed");
+  assert(
+    compareBackendOutputs(calRef.hooks.baseColor, albedoLin, 1e-5).ok &&
+      Math.abs(calRef.hooks.roughness - roughVal) < 1e-5,
+    "Calibration diffuse/roughness responses do not match reference",
+  );
+
+  // Independent CPU linear-radiance-before-tonemap + sRGB oracle matching GPU shader
+  const linToSrgbC = (c) => {
+    const x = Math.max(c, 0);
+    return x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
+  };
+  const lightDir = normalize3([0.0, 0.0, 1.0]);
+  const hookNormal = normalize3([
+    (normBytes[0] / 255) * 2 - 1,
+    (normBytes[1] / 255) * 2 - 1,
+    (normBytes[2] / 255) * 2 - 1,
+  ]);
+  const ndlRef = clamp01(dot3(hookNormal, lightDir));
+  const specTerm = evalCanonicalGgxSpecularPeak(roughVal, 0.04) * 0.15;
+  const expectedLinearHookedRgb = [0, 1, 2].map((i) => {
+    const linRad = albedoLin[i] * ndlRef * 2.0 + specTerm;
+    const tonemapped = linRad / (linRad + 1.0);
+    return linToSrgbC(tonemapped);
+  });
+  const expectedPostOutputRgb = [0, 1, 2].map((i) => linToSrgbC(lutLin[i]));
+
+  // Live Chromium WebGL2 execution of hooked MoonBit PBR/post shader + runtime refusal controls!
+  const prodCorePbr = emitProductionShader({ variantId: 1, passKind: 0, flags: 0 });
+  const browserRes = await withChromiumRuntimePage({ width: 64, height: 64 }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(
+      async ({
+        hookedGlsl,
+        miswiredGlsl,
+        overBudgetJson,
+        prodVs,
+        prodFs,
+        albedoBytes: aB,
+        roughBytes: rB,
+        normBytes: nB,
+        lutBytes: lB,
+      }) => {
+        const { JenevelleRuntime } = await import("/runtime/index.mjs");
+        const canvas = document.getElementById("c");
+        const rt = await JenevelleRuntime.createAsync(canvas, {
+          preferWebGPU: false,
+          width: 64,
+          height: 64,
+          pixelRatio: 1,
+          floor: { enabled: false },
+          bloom: { enabled: false },
+        });
+
+        let hookAttachResults;
+        let rtSrgbRefuse;
+        let rtOverBudgetRefuse;
+        let refusalGpuCalls = 0;
+        try {
+          hookAttachResults = [];
+          for (const [slot, stage, type] of [
+            ["position", "vertex", "vec3"],
+            ["baseColor", "fragment", "vec4"],
+            ["roughness", "fragment", "float"],
+            ["normal", "fragment", "vec3"],
+            ["passOutput", "fragment", "vec4"],
+          ]) {
+            hookAttachResults.push(rt.attachMaterialSlotHook({ slot, stage, type, code: `/* ${slot} linear hook */` }));
+          }
+
+          // Spy live GL compiler calls during negative-control refusals
+          const origCS = rt.gl.createShader.bind(rt.gl);
+          const origCP = rt.gl.createProgram.bind(rt.gl);
+          rt.gl.createShader = (...a) => {
+            refusalGpuCalls += 1;
+            return origCS(...a);
+          };
+          rt.gl.createProgram = (...a) => {
+            refusalGpuCalls += 1;
+            return origCP(...a);
+          };
+          try {
+            rtSrgbRefuse = rt.attachMaterialSlotHook({
+              slot: "baseColor",
+              stage: "fragment",
+              type: "vec4",
+              srgbEncode: true,
+              code: "linearToSrgb(c)",
+            });
+            rtOverBudgetRefuse = rt.attachMaterialSlotHook({
+              slot: "baseColor",
+              stage: "fragment",
+              type: "vec4",
+              graph: overBudgetJson,
+            });
+          } finally {
+            rt.gl.createShader = origCS;
+            rt.gl.createProgram = origCP;
+          }
+        } finally {
+          rt.dispose();
+        }
+
+        // Compile & render the hooked shader + early-sRGB mutant + miswired mutant on real WebGL2
+        const off = document.createElement("canvas");
+        off.width = 64;
+        off.height = 64;
+        const gl = off.getContext("webgl2");
+        if (!gl) throw new Error("Chromium WebGL2 context unavailable");
+
+        // Confirm production MoonBit PBR compiles alongside hook pass
+        const compileLink = (vsSrc, fsSrc, label) => {
+          const vs = gl.createShader(gl.VERTEX_SHADER);
+          gl.shaderSource(vs, vsSrc);
+          gl.compileShader(vs);
+          if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) throw new Error(`${label} VS: ${gl.getShaderInfoLog(vs)}`);
+          const fs = gl.createShader(gl.FRAGMENT_SHADER);
+          gl.shaderSource(fs, fsSrc);
+          gl.compileShader(fs);
+          if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) throw new Error(`${label} FS: ${gl.getShaderInfoLog(fs)}`);
+          const prog = gl.createProgram();
+          gl.attachShader(prog, vs);
+          gl.attachShader(prog, fs);
+          gl.linkProgram(prog);
+          if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`${label} LINK: ${gl.getProgramInfoLog(prog)}`);
+          gl.deleteShader(vs);
+          gl.deleteShader(fs);
+          return prog;
+        };
+
+        const prodProg = compileLink(prodVs, prodFs, "prod_pbr");
+        gl.deleteProgram(prodProg);
+
+        const makeConstTex = (unit, rgba) => {
+          const t = gl.createTexture();
+          gl.activeTexture(gl.TEXTURE0 + unit);
+          gl.bindTexture(gl.TEXTURE_2D, t);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(rgba));
+          return t;
+        };
+
+        const tex12 = makeConstTex(12, aB);
+        const tex13 = makeConstTex(13, rB);
+        const tex14 = makeConstTex(14, nB);
+        const tex15 = makeConstTex(15, lB);
+
+        const fullVs = `#version 300 es
+precision highp float;
+void main() {
+  vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+        const ggxHelper = `
+float eval_ggx_peak(float rough) {
+  float a = max(rough * rough, 0.004);
+  float a2 = a * a;
+  float f = (a2 - 1.0) + 1.0;
+  float dGgx = a2 / (3.14159265359 * max(f * f, 1e-7));
+  float vSmith = 0.5 / (2.0 * sqrt(a2 + (1.0 - a2)));
+  return 0.04 * dGgx * vSmith;
+}`;
+
+        const renderHooked = (fsSrc, label) => {
+          const prog = compileLink(fullVs, fsSrc, label);
+          gl.viewport(0, 0, 64, 64);
+          gl.useProgram(prog);
+          const bindUnit = (name, unit) => {
+            const loc = gl.getUniformLocation(prog, name);
+            if (loc) gl.uniform1i(loc, unit);
+          };
+          bindUnit("tex_u_hook_albedo", 12);
+          bindUnit("tex_u_hook_rough", 13);
+          bindUnit("tex_u_hook_norm", 14);
+          bindUnit("tex_u_hook_lut", 15);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          const px = new Uint8Array(4);
+          gl.readPixels(32, 32, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          const err = gl.getError();
+          gl.deleteProgram(prog);
+          if (err !== gl.NO_ERROR) throw new Error(`${label} GL error: ${err}`);
+          return [px[0] / 255, px[1] / 255, px[2] / 255, px[3] / 255];
+        };
+
+        // Pass 1: Linear-space material hooks modulating linear radiance BEFORE Reinhard tonemapping + final sRGB
+        const linearHookFs = `${hookedGlsl}
+${ggxHelper}
+out vec4 fragColor;
+void main() {
+  vec2 uv = vec2(0.5, 0.5);
+  vec3 posMod = jenevelle_hook_position(vec3(0.0, 0.0, 0.0));
+  vec4 bc = jenevelle_hook_baseColor(uv);
+  float rough = jenevelle_hook_roughness(uv);
+  vec3 nrm = jenevelle_hook_normal(uv);
+  float ndl = clamp(dot(nrm, vec3(0.0, 0.0, 1.0)), 0.0, 1.0);
+  float spec = eval_ggx_peak(rough) * 0.15;
+  vec3 linRad = bc.rgb * ndl * 2.0 + vec3(spec) + posMod * 0.0;
+  vec3 tonemapped = linRad / (linRad + vec3(1.0));
+  fragColor = vec4(jenevelle_linear_to_srgb3(tonemapped), 1.0);
+}`;
+
+        // Pass 2: Post-tonemap passOutput hook (linearToSrgb allowed AFTER tonemapping)
+        const postOutFs = `${hookedGlsl}
+out vec4 fragColor;
+void main() {
+  fragColor = jenevelle_hook_passOutput(vec2(0.5, 0.5));
+}`;
+
+        // Negative control mutant 1: Early-sRGB inside material hook BEFORE linear lighting & tonemap
+        const earlySrgbMutantFs = `${hookedGlsl}
+${ggxHelper}
+out vec4 fragColor;
+void main() {
+  vec2 uv = vec2(0.5, 0.5);
+  vec3 bcEarlySrgb = jenevelle_linear_to_srgb3(jenevelle_hook_baseColor(uv).rgb);
+  float rough = jenevelle_hook_roughness(uv);
+  vec3 nrm = jenevelle_hook_normal(uv);
+  float ndl = clamp(dot(nrm, vec3(0.0, 0.0, 1.0)), 0.0, 1.0);
+  float spec = eval_ggx_peak(rough) * 0.15;
+  vec3 wrongRad = bcEarlySrgb * ndl * 2.0 + vec3(spec);
+  vec3 tonemapped = wrongRad / (wrongRad + vec3(1.0));
+  fragColor = vec4(jenevelle_linear_to_srgb3(tonemapped), 1.0);
+}`;
+
+        // Negative control mutant 2: Miswired roughness-to-baseColor lowered GLSL
+        const miswiredMutantFs = `${miswiredGlsl}
+${ggxHelper}
+float _l2s(float c) { float x = max(c, 0.0); return (x <= 0.0031308) ? (x * 12.92) : (1.055 * pow(x, 1.0 / 2.4) - 0.055); }
+out vec4 fragColor;
+void main() {
+  vec2 uv = vec2(0.5, 0.5);
+  vec4 bc = jenevelle_hook_baseColor(uv);
+  float rough = jenevelle_hook_roughness(uv);
+  float spec = eval_ggx_peak(rough) * 0.15;
+  vec3 linRad = bc.rgb * 2.0 + vec3(spec);
+  vec3 tm = linRad / (linRad + vec3(1.0));
+  fragColor = vec4(_l2s(tm.r), _l2s(tm.g), _l2s(tm.b), 1.0);
+}`;
+
+        const linearHookPx = renderHooked(linearHookFs, "linear_hook_pbr");
+        const postOutPx = renderHooked(postOutFs, "post_output_hook");
+        const earlySrgbPx = renderHooked(earlySrgbMutantFs, "early_srgb_mutant");
+        const miswiredPx = renderHooked(miswiredMutantFs, "miswired_mutant");
+
+        gl.deleteTexture(tex12);
+        gl.deleteTexture(tex13);
+        gl.deleteTexture(tex14);
+        gl.deleteTexture(tex15);
+
+        return {
+          hookAttachResults,
+          rtSrgbRefuse,
+          rtOverBudgetRefuse,
+          refusalGpuCalls,
+          linearHookPx,
+          postOutPx,
+          earlySrgbPx,
+          miswiredPx,
+        };
+      },
+      {
+        hookedGlsl: lowRes.glsl,
+        miswiredGlsl: miswiredLow.glsl,
+        overBudgetJson: overBudget.toJSON(),
+        prodVs: prodCorePbr.glslVertex,
+        prodFs: prodCorePbr.glslFragment,
+        albedoBytes,
+        roughBytes,
+        normBytes,
+        lutBytes,
+      },
+    );
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(browserRes.pageErrors.length === 0, `Chromium pageErrors in SWB6-040: ${JSON.stringify(browserRes.pageErrors)}`);
+  assert(
+    browserRes.hookAttachResults.length === 5 && browserRes.hookAttachResults.every((r) => r.ok === true),
+    `Runtime attachMaterialSlotHook failed for one or more slots: ${JSON.stringify(browserRes.hookAttachResults)}`,
+  );
+  assert(
+    browserRes.rtSrgbRefuse.ok === false && browserRes.rtSrgbRefuse.code === "ILLEGAL_SRGB_IN_LINEAR_SLOT",
+    `Runtime failed to refuse early sRGB in baseColor hook: ${JSON.stringify(browserRes.rtSrgbRefuse)}`,
+  );
+  assert(
+    browserRes.rtOverBudgetRefuse.ok === false &&
+      browserRes.rtOverBudgetRefuse.validation?.errors?.some((e) => e.code === "TEXTURE_UNIT_BUDGET_EXCEEDED") &&
+      browserRes.refusalGpuCalls === 0,
+    `Runtime failed to refuse over-budget hook with 0 GPU calls: ${JSON.stringify({ refuse: browserRes.rtOverBudgetRefuse, gpuCalls: browserRes.refusalGpuCalls })}`,
+  );
+  assert(
+    compareBackendOutputs(expectedLinearHookedRgb, browserRes.linearHookPx.slice(0, 3), 0.012).ok,
+    `Live WebGL2 linear hooked PBR pixel diverged from CPU oracle: gpu=${JSON.stringify(browserRes.linearHookPx)} exp=${JSON.stringify(expectedLinearHookedRgb)}`,
+  );
+  assert(
+    compareBackendOutputs(expectedPostOutputRgb, browserRes.postOutPx.slice(0, 3), 0.012).ok,
+    `Live WebGL2 passOutput post hook pixel diverged from CPU oracle: gpu=${JSON.stringify(browserRes.postOutPx)} exp=${JSON.stringify(expectedPostOutputRgb)}`,
+  );
+  const earlySrgbDiff = compareBackendOutputs(expectedLinearHookedRgb, browserRes.earlySrgbPx.slice(0, 3), 0.012);
+  assert(
+    earlySrgbDiff.ok === false && earlySrgbDiff.maxAbsError > 0.08,
+    `Early-sRGB mutant did not diverge on live GPU pixels: err=${earlySrgbDiff.maxAbsError}`,
+  );
+  const miswiredDiff = compareBackendOutputs(expectedLinearHookedRgb, browserRes.miswiredPx.slice(0, 3), 0.012);
+  assert(
+    miswiredDiff.ok === false && miswiredDiff.maxAbsError > 0.12,
+    `Miswired roughness-to-baseColor mutant did not diverge on live GPU pixels: err=${miswiredDiff.maxAbsError}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-041: Shader functions, conditional branches, and bounded loops executed
+//           LIVE on Chromium WebGL2 AND Dawn WebGPU
+// ---------------------------------------------------------------------------
+async function testSWB6_041() {
+  const buildControlFlowGraph = ({ flipBranch = false, iterations = 5 } = {}) => {
+    const g = new ShaderNodeGraph("ctrl_flow_graph");
+    // Helper function 1: non-linear shaping function called directly
+    g.defineFunction(
+      {
+        name: "shape_bias",
+        params: [
+          { name: "v", type: "float" },
+          { name: "scale", type: "float" },
+        ],
+        returnType: "float",
+      },
+      (b, p) => b.add(b.mul(p.v, p.scale), b.constFloat(0.125)),
+    );
+    // Helper function 2: loop step accumulating strictly non-zero per-iteration contribution
+    g.defineFunction(
+      {
+        name: "loop_step",
+        params: [
+          { name: "acc", type: "float" },
+          { name: "idx", type: "int" },
+          { name: "gain", type: "float" },
+        ],
+        returnType: "float",
+      },
+      (b, p) => b.add(b.mul(p.acc, b.constFloat(0.9)), p.gain),
+    );
+
+    const x = g.uniformInput("u_x", "float");
+    const thresh = g.constFloat(0.5);
+    const cond = flipBranch ? g.le(x, thresh) : g.gt(x, thresh);
+    const highBranch = g.callFunction("shape_bias", [x, g.constFloat(2.0)], "float");
+    const lowBranch = g.callFunction("shape_bias", [x, g.constFloat(0.5)], "float");
+    const chosen = g.ifElse(cond, highBranch, lowBranch);
+    const looped = g.forLoop({
+      init: chosen,
+      stepFn: "loop_step",
+      iterations,
+      extraArg: g.constFloat(0.35),
+    });
+    g.addOutput("result", looped, "fragment");
+    return g;
+  };
+
+  const refGraph = buildControlFlowGraph({ flipBranch: false, iterations: 5 });
+  const lowered = lowerNodeGraphDual(refGraph);
+  assert(lowered.ok === true, `Control flow dual lowering failed: ${JSON.stringify(lowered.errors)}`);
+  assert(
+    /fn fn_shape_bias/.test(lowered.wgsl) &&
+      /fn fn_loop_step/.test(lowered.wgsl) &&
+      /if\s*\(/.test(lowered.wgsl) &&
+      /<\s*5i/.test(lowered.wgsl),
+    "WGSL missing lowered helper function, branch, or bounded loop (iterations=5)",
+  );
+  assert(
+    /float fn_shape_bias/.test(lowered.glsl) &&
+      /float fn_loop_step/.test(lowered.glsl) &&
+      /if\s*\(/.test(lowered.glsl) &&
+      /<\s*5\b/.test(lowered.glsl),
+    "GLSL missing lowered helper function, branch, or bounded loop (iterations=5)",
+  );
+
+  const flippedGraph = buildControlFlowGraph({ flipBranch: true, iterations: 5 });
+  const flippedLow = lowerNodeGraphDual(flippedGraph);
+  assert(flippedLow.ok === true, "Flipped-branch control failed to lower");
+
+  const truncGraph = buildControlFlowGraph({ flipBranch: false, iterations: 4 });
+  const truncLow = lowerNodeGraphDual(truncGraph);
+  assert(truncLow.ok === true, "Truncated-loop control failed to lower");
+
+  // Compute independent CPU oracle for both branch arms (untaken x=0.2 and taken x=0.8)
+  const sampleXs = [0.2, 0.8];
+  const refOutputs = {};
+  for (const xVal of sampleXs) {
+    const cpu = evaluateNodeGraphCpu(refGraph, { uniforms: { u_x: xVal } });
+    assert(cpu.ok === true, "CPU eval failed");
+    let indep = xVal > 0.5 ? xVal * 2.0 + 0.125 : xVal * 0.5 + 0.125;
+    for (let i = 0; i < 5; i += 1) indep = indep * 0.9 + 0.35;
+    assert(Math.abs(cpu.outputs.result - indep) < 1e-6, `CPU oracle mismatch at x=${xVal}`);
+    refOutputs[String(xVal)] = indep;
+  }
+
+  // Execute reference, flipped-branch mutant, and truncated-loop mutant LIVE on BOTH WebGL2 and Dawn WebGPU!
+  const gpuRes = await withChromiumRuntimePage({ width: 32, height: 32, enableWebGPU: true }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(
+      async ({ programs, xs }) => {
+        // --- A. Real Chromium WebGL2 RGBA32F GPU execution ---
+        const gl = document.getElementById("c").getContext("webgl2");
+        if (!gl) throw new Error("Chromium WebGL2 context unavailable");
+        if (!gl.getExtension("EXT_color_buffer_float")) throw new Error("EXT_color_buffer_float unavailable");
+
+        const fullVs = `#version 300 es
+precision highp float;
+void main() {
+  vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+        const rtTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, rtTex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, 4, 0, gl.RGBA, gl.FLOAT, null);
+        const fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rtTex, 0);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          throw new Error("WebGL2 RGBA32F FBO incomplete in SWB6-041");
+        }
+        gl.viewport(0, 0, 4, 4);
+
+        const glslResults = {};
+        for (const [name, p] of Object.entries(programs)) {
+          const fsSrc = `${p.glsl}\nout vec4 fragColor;\nvoid main() { float r = jenevelle_out_result(); fragColor = vec4(r, 0.0, 0.0, 1.0); }\n`;
+          const vs = gl.createShader(gl.VERTEX_SHADER);
+          gl.shaderSource(vs, fullVs);
+          gl.compileShader(vs);
+          if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) throw new Error(`${name} VS: ${gl.getShaderInfoLog(vs)}`);
+          const fs = gl.createShader(gl.FRAGMENT_SHADER);
+          gl.shaderSource(fs, fsSrc);
+          gl.compileShader(fs);
+          if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) throw new Error(`${name} FS: ${gl.getShaderInfoLog(fs)}`);
+          const prog = gl.createProgram();
+          gl.attachShader(prog, vs);
+          gl.attachShader(prog, fs);
+          gl.linkProgram(prog);
+          if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`${name} LINK: ${gl.getProgramInfoLog(prog)}`);
+          gl.useProgram(prog);
+          const locX = gl.getUniformLocation(prog, "u_u_x");
+          glslResults[name] = {};
+          for (const xv of xs) {
+            gl.uniform1f(locX, xv);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            const px = new Float32Array(4);
+            gl.readPixels(1, 1, 1, 1, gl.RGBA, gl.FLOAT, px);
+            glslResults[name][String(xv)] = px[0];
+          }
+          gl.deleteProgram(prog);
+          gl.deleteShader(vs);
+          gl.deleteShader(fs);
+        }
+        const glErr = gl.getError();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.deleteFramebuffer(fbo);
+        gl.deleteTexture(rtTex);
+        if (glErr !== gl.NO_ERROR) throw new Error(`WebGL2 error in SWB6-041: ${glErr}`);
+
+        // --- B. Real Chromium Dawn WebGPU rgba16float GPU execution ---
+        if (!navigator.gpu) throw new Error("Chromium WebGPU navigator.gpu unavailable");
+        let adapter = await navigator.gpu.requestAdapter();
+        if (!adapter) adapter = await navigator.gpu.requestAdapter({ forceFallbackAdapter: true });
+        if (!adapter) throw new Error("Chromium Dawn WebGPU adapter unavailable");
+        const device = await adapter.requestDevice();
+
+        const f16ToF32 = (h) => {
+          const s = (h & 0x8000) ? -1 : 1;
+          const e = (h >> 10) & 0x1f;
+          const m = h & 0x3ff;
+          if (e === 0) return s * Math.pow(2, -14) * (m / 1024);
+          if (e === 31) return m === 0 ? s * Infinity : NaN;
+          return s * Math.pow(2, e - 15) * (1 + m / 1024);
+        };
+
+        try {
+          const emptyBgl = device.createBindGroupLayout({ entries: [] });
+          const bgl2 = device.createBindGroupLayout({
+            entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } }],
+          });
+          const emptyBg = device.createBindGroup({ layout: emptyBgl, entries: [] });
+          const uBuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+          const bg2 = device.createBindGroup({
+            layout: bgl2,
+            entries: [{ binding: 0, resource: { buffer: uBuf } }],
+          });
+          const rtGpu = device.createTexture({
+            size: [4, 4, 1],
+            format: "rgba16float",
+            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+          });
+          const stage = device.createBuffer({ size: 256 * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+
+          const wgslResults = {};
+          for (const [name, p] of Object.entries(programs)) {
+            const fullWgsl = `${p.wgsl}
+@vertex fn vs_main(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
+  var pos = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));
+  return vec4<f32>(pos[vi], 0.0, 1.0);
+}
+@fragment fn fs_main() -> @location(0) vec4<f32> {
+  let r: f32 = jenevelle_out_result();
+  return vec4<f32>(r, 0.0, 0.0, 1.0);
+}`;
+            const mod = device.createShaderModule({ label: `swb6_041_${name}`, code: fullWgsl });
+            const info = await mod.getCompilationInfo();
+            const errs = info.messages.filter((m) => m.type === "error").map((m) => `L${m.lineNum}:${m.message}`);
+            if (errs.length > 0) throw new Error(`Dawn WGSL ${name}: ${errs.join("; ")}`);
+
+            const pipe = device.createRenderPipeline({
+              layout: device.createPipelineLayout({ bindGroupLayouts: [emptyBgl, emptyBgl, bgl2] }),
+              vertex: { module: mod, entryPoint: "vs_main" },
+              fragment: { module: mod, entryPoint: "fs_main", targets: [{ format: "rgba16float" }] },
+            });
+            wgslResults[name] = {};
+            for (const xv of xs) {
+              device.queue.writeBuffer(uBuf, 0, new Float32Array([xv, 0, 0, 0]));
+              const enc = device.createCommandEncoder();
+              const pass = enc.beginRenderPass({
+                colorAttachments: [{ view: rtGpu.createView(), loadOp: "clear", storeOp: "store" }],
+              });
+              pass.setPipeline(pipe);
+              pass.setBindGroup(0, emptyBg);
+              pass.setBindGroup(1, emptyBg);
+              pass.setBindGroup(2, bg2);
+              pass.draw(3);
+              pass.end();
+              enc.copyTextureToBuffer({ texture: rtGpu }, { buffer: stage, bytesPerRow: 256 }, [4, 4, 1]);
+              device.queue.submit([enc.finish()]);
+              await stage.mapAsync(GPUMapMode.READ);
+              const raw = new Uint16Array(stage.getMappedRange().slice(0, 8));
+              stage.unmap();
+              wgslResults[name][String(xv)] = f16ToF32(raw[0]);
+            }
+          }
+
+          uBuf.destroy();
+          rtGpu.destroy();
+          stage.destroy();
+          return { glslResults, wgslResults };
+        } finally {
+          device.destroy();
+        }
+      },
+      {
+        programs: {
+          ref: { glsl: lowered.glsl, wgsl: lowered.wgsl },
+          flipped: { glsl: flippedLow.glsl, wgsl: flippedLow.wgsl },
+          trunc: { glsl: truncLow.glsl, wgsl: truncLow.wgsl },
+        },
+        xs: sampleXs,
+      },
+    );
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(gpuRes.pageErrors.length === 0, `Chromium pageErrors in SWB6-041: ${JSON.stringify(gpuRes.pageErrors)}`);
+  for (const xVal of sampleXs) {
+    const key = String(xVal);
+    const expected = refOutputs[key];
+    // Positive: live WebGL2 AND live Dawn WebGPU match independent CPU oracle across both branch arms
+    assert(
+      compareBackendOutputs(expected, gpuRes.glslResults.ref[key], 1e-4).ok,
+      `Live WebGL2 ref mismatch at x=${key}: gpu=${gpuRes.glslResults.ref[key]} exp=${expected}`,
+    );
+    assert(
+      compareBackendOutputs(expected, gpuRes.wgslResults.ref[key], 3e-3).ok,
+      `Live Dawn WebGPU ref mismatch at x=${key}: gpu=${gpuRes.wgslResults.ref[key]} exp=${expected}`,
+    );
+    // Negative control 1: flipped conditional branch diverges on LIVE GPU pixels (both WebGL2 and WebGPU)
+    assert(
+      Math.abs(gpuRes.glslResults.flipped[key] - expected) > 0.1 &&
+        Math.abs(gpuRes.wgslResults.flipped[key] - expected) > 0.1,
+      `Live GPU flipped-branch mutant did not diverge at x=${key}: glsl=${gpuRes.glslResults.flipped[key]} wgsl=${gpuRes.wgslResults.flipped[key]} exp=${expected}`,
+    );
+    // Negative control 2: truncated bounded loop (4 vs 5 iters) diverges on LIVE GPU pixels (both WebGL2 and WebGPU)
+    assert(
+      Math.abs(gpuRes.glslResults.trunc[key] - expected) > 0.09 &&
+        Math.abs(gpuRes.wgslResults.trunc[key] - expected) > 0.09,
+      `Live GPU truncated-loop mutant did not diverge at x=${key}: glsl=${gpuRes.glslResults.trunc[key]} wgsl=${gpuRes.wgslResults.trunc[key]} exp=${expected}`,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-042: Structural pipeline variant cache identity (L2 dual-prelude moon prove)
+// ---------------------------------------------------------------------------
+async function testSWB6_042() {
+  // Real L2 dual-prelude MoonBit kernel proof verification
+  const proveRes = runRealDualPreludeMoonProve("pipeline_cache_key_match");
+  assert(
+    proveRes.ok === true && proveRes.mathGoals >= 56 && proveRes.machineGoals >= 56,
+    `Dual-prelude moon prove failed for pipeline_cache_key_match: ${JSON.stringify(proveRes)}`,
+  );
+
+  const cache = new PipelineVariantCache({ activeGeneration: 1, maxEntries: 32 });
+  let nextPipeId = 1;
+  const makePipe = (desc) => ({ id: nextPipeId++, desc });
+
+  const baseDesc = {
+    irDigest: "11".repeat(32),
+    bindingLayoutDigest: "22".repeat(32),
+    attachmentFormats: ["rgba16float", "depth32float"],
+    sampleCount: 4,
+    specialization: { alphaMode: 0, skinned: false },
+    deviceGeneration: 1,
+  };
+
+  // Positive: initial miss then hit on identical full descriptor
+  const r0 = cache.getOrCreate(baseDesc, makePipe);
+  assert(r0.hit === false, "First lookup must miss");
+  const r1 = cache.getOrCreate({ ...baseDesc, attachmentFormats: ["rgba16float", "depth32float"] }, makePipe);
+  assert(r1.hit === true && r1.pipeline === r0.pipeline, "Identical descriptor must hit cached pipeline");
+
+  // Varying each structural axis forces a miss & distinct pipeline
+  const variations = [
+    { ...baseDesc, irDigest: "33".repeat(32) },
+    { ...baseDesc, bindingLayoutDigest: "44".repeat(32) },
+    { ...baseDesc, attachmentFormats: ["bgra8unorm", "depth32float"] },
+    { ...baseDesc, sampleCount: 1 },
+    { ...baseDesc, specialization: { alphaMode: 1, skinned: false } },
+  ];
+  for (const variant of variations) {
+    const rv = cache.getOrCreate(variant, makePipe);
+    assert(rv.hit === false && rv.pipeline !== r0.pipeline, "Structural variation must miss cache");
+  }
+
+  // Device-loss generation increment evicts stale gen-1 entries and forces recompilation
+  const evicted = cache.setDeviceGeneration(2);
+  assert(evicted === 6, `Expected 6 evicted entries on generation bump, got ${evicted}`);
+  assert(cache.get(baseDesc) === null, "Stale generation-1 lookup must miss");
+  const staleSet = cache.set(baseDesc, makePipe(baseDesc));
+  assert(staleSet.ok === false && staleSet.code === "STALE_GENERATION", "Stale generation set must be refused");
+  const gen2 = cache.getOrCreate({ ...baseDesc, deviceGeneration: 2 }, makePipe);
+  assert(gen2.hit === false && gen2.pipeline !== r0.pipeline, "Generation-2 descriptor must recompile fresh");
+  assert(cache.getStats().staleGenerationMisses >= 1, "Expected staleGenerationMisses >= 1");
+
+  // Negative control: forced colliding short hash keys on two unequal descriptors
+  const collidingCache = new PipelineVariantCache({
+    activeGeneration: 1,
+    shortHashFn: () => "deadbeef",
+  });
+  const descA = { ...baseDesc, irDigest: "aa".repeat(32), sampleCount: 1 };
+  const descB = { ...baseDesc, irDigest: "bb".repeat(32), sampleCount: 4 };
+  assert(
+    collidingCache.computeShortHash(descA) === collidingCache.computeShortHash(descB),
+    "Test setup requires identical forced short hash",
+  );
+  const pA = { id: "pipeline_A" };
+  const pB = { id: "pipeline_B" };
+  collidingCache.set(descA, pA);
+
+  // Requesting unequal descB under colliding short hash MUST NOT return pA
+  assert(collidingCache.get(descB) === null, "Cache returned colliding entry for unequal descriptor!");
+  const statsAfterCollision = collidingCache.getStats();
+  assert(
+    statsAfterCollision.shortHashCollisionRejections >= 1,
+    "Cache did not record shortHashCollisionRejections",
+  );
+  const resB = collidingCache.getOrCreate(descB, () => pB);
+  assert(resB.hit === false && resB.pipeline === pB && resB.pipeline !== pA, "Failed to allocate distinct entry for descB");
+  assert(collidingCache.get(descA)?.pipeline === pA, "descA entry corrupted after descB insert");
+  assert(collidingCache.get(descB)?.pipeline === pB, "descB entry not retrievable after insert");
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-043: Non-blocking parallel shader compilation on LIVE Chromium WebGL2
+//           & Dawn WebGPU + KHR_parallel_shader_compile sync-stall detection
+// ---------------------------------------------------------------------------
+async function testSWB6_043() {
+  // Emit real MoonBit production GLSL shaders to warm up on live Chromium WebGL2
+  const moonbitVariants = [];
+  for (let vid = 0; vid <= 4; vid += 1) {
+    const e = emitProductionShader({ variantId: vid, passKind: 0, flags: 0 });
+    assert(e.ok === true, `emitProductionShader(v=${vid}) failed`);
+    moonbitVariants.push({
+      id: `moonbit_pbr_v${vid}`,
+      vertexSource: e.glslVertex,
+      fragmentSource: e.glslFragment,
+    });
+  }
+  moonbitVariants.push({
+    id: "live_draw_probe",
+    vertexSource: `#version 300 es
+precision highp float;
+void main() {
+  vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+  gl_Position = vec4(p, 0.0, 1.0);
+}`,
+    fragmentSource: `#version 300 es
+precision highp float;
+out vec4 fragColor;
+void main() {
+  fragColor = vec4(0.8, 0.4, 0.2, 1.0);
+}`,
+  });
+
+  // Live Chromium WebGL2 + Dawn WebGPU AsyncShaderCompiler execution
+  const gpuRes = await withChromiumRuntimePage({ width: 64, height: 64, enableWebGPU: true }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(
+      async ({ variants }) => {
+        const { AsyncShaderCompiler } = await import("/runtime/shader-node-ir.mjs");
+        const canvas = document.getElementById("c");
+        const gl = canvas.getContext("webgl2");
+        if (!gl) throw new Error("Chromium WebGL2 context unavailable");
+
+        // Spy on real WebGL2 context to prove ZERO synchronous COMPILE_STATUS/LINK_STATUS queries on submit frames!
+        let frameTick = 0;
+        const submitFrameByProg = new WeakMap();
+        let syncStallOnSubmitFrame = 0;
+        let linkProgramCalls = 0;
+        let khrPolls = 0;
+        const glSpy = new Proxy(gl, {
+          get(target, prop, receiver) {
+            const orig = Reflect.get(target, prop, receiver);
+            if (typeof orig !== "function") return orig;
+            if (prop === "linkProgram") {
+              return function (prog) {
+                linkProgramCalls += 1;
+                submitFrameByProg.set(prog, frameTick);
+                return orig.call(target, prog);
+              };
+            }
+            if (prop === "getShaderParameter") {
+              return function (shader, pname) {
+                if (pname === target.COMPILE_STATUS) {
+                  syncStallOnSubmitFrame += 1;
+                }
+                return orig.call(target, shader, pname);
+              };
+            }
+            if (prop === "getProgramParameter") {
+              return function (prog, pname) {
+                if (pname === 0x91b1) {
+                  khrPolls += 1;
+                } else if (pname === target.LINK_STATUS) {
+                  const subF = submitFrameByProg.get(prog);
+                  if (subF !== undefined && subF === frameTick) {
+                    syncStallOnSubmitFrame += 1;
+                  }
+                }
+                return orig.call(target, prog, pname);
+              };
+            }
+            return orig.bind(target);
+          },
+        });
+
+        const liveGlCompiler = new AsyncShaderCompiler({
+          backend: "webgl2",
+          gl: glSpy,
+          frameBudgetMs: 120.0,
+          maxSubmitsPerFrame: 2,
+          scheduleFrame: (cb) =>
+            requestAnimationFrame(() => {
+              frameTick += 1;
+              cb();
+            }),
+        });
+        const liveGlRes = await liveGlCompiler.warmupVariants(variants);
+
+        // Verify every compiled program actually linked on real WebGL2 & draw with live_draw_probe!
+        let linkedCount = 0;
+        let drawnPx = null;
+        for (const r of liveGlRes.results) {
+          if (r.ok && r.program && gl.getProgramParameter(r.program, gl.LINK_STATUS)) {
+            linkedCount += 1;
+            if (r.id === "live_draw_probe") {
+              gl.viewport(0, 0, 64, 64);
+              gl.useProgram(r.program);
+              gl.drawArrays(gl.TRIANGLES, 0, 3);
+              const px = new Uint8Array(4);
+              gl.readPixels(32, 32, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+              drawnPx = Array.from(px);
+            }
+          }
+          if (r.program) gl.deleteProgram(r.program);
+        }
+        const drawGlErr = gl.getError();
+
+        // Negative control on real WebGL2: invalid GLSL fails warmup cleanly with driver error log
+        const badCompiler = new AsyncShaderCompiler({
+          backend: "webgl2",
+          gl,
+          frameBudgetMs: 120.0,
+          maxSubmitsPerFrame: 2,
+          scheduleFrame: (cb) => setTimeout(cb, 0),
+        });
+        const badGlRes = await badCompiler.warmupVariants([
+          {
+            id: "broken_glsl",
+            vertexSource: "#version 300 es\nvoid main(){ gl_Position = vec4(0.0); }",
+            fragmentSource: "#version 300 es\nprecision highp float; out vec4 o; void main(){ INVALID_TOKEN_ERROR; }",
+          },
+        ]);
+        for (const r of badGlRes.results) {
+          if (r.program) gl.deleteProgram(r.program);
+        }
+
+        // Live Dawn WebGPU AsyncShaderCompiler (createRenderPipelineAsync) warmup!
+        if (!navigator.gpu) throw new Error("Chromium WebGPU navigator.gpu unavailable");
+        let adapter = await navigator.gpu.requestAdapter();
+        if (!adapter) adapter = await navigator.gpu.requestAdapter({ forceFallbackAdapter: true });
+        if (!adapter) throw new Error("Chromium Dawn WebGPU adapter unavailable");
+        const device = await adapter.requestDevice();
+        let liveGpuRes;
+        try {
+          const wgslMod = device.createShaderModule({
+            label: "async_pipe_wgsl",
+            code: `
+@vertex fn vs_main(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
+  var p = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));
+  return vec4<f32>(p[vi], 0.0, 1.0);
+}
+@fragment fn fs_main() -> @location(0) vec4<f32> { return vec4<f32>(0.2, 0.7, 0.4, 1.0); }`,
+          });
+          const liveGpuCompiler = new AsyncShaderCompiler({
+            backend: "webgpu",
+            device,
+            frameBudgetMs: 120.0,
+            maxSubmitsPerFrame: 2,
+            scheduleFrame: (cb) => setTimeout(cb, 0),
+          });
+          const gpuVariants = Array.from({ length: 4 }, (_, i) => ({
+            id: `dawn_async_pipe_${i}`,
+            descriptor: {
+              label: `dawn_pipe_${i}`,
+              layout: "auto",
+              vertex: { module: wgslMod, entryPoint: "vs_main" },
+              fragment: {
+                module: wgslMod,
+                entryPoint: "fs_main",
+                targets: [{ format: i % 2 === 0 ? "rgba8unorm" : "rgba16float" }],
+              },
+            },
+          }));
+          const res = await liveGpuCompiler.warmupVariants(gpuVariants);
+          liveGpuRes = {
+            ok: res.ok,
+            count: res.results.length,
+            allPipelinesValid: res.results.every((r) => r.ok && r.pipeline instanceof GPURenderPipeline),
+            metrics: res.metrics,
+          };
+        } finally {
+          device.destroy();
+        }
+
+        return {
+          liveGlOk: liveGlRes.ok,
+          linkedCount,
+          linkProgramCalls,
+          syncStallOnSubmitFrame,
+          khrPolls,
+          frameTicks: liveGlRes.metrics.frameTicks,
+          drawnPx,
+          drawGlErr,
+          badGlOk: badGlRes.ok,
+          badGlResult: badGlRes.results[0],
+          liveGpuRes,
+        };
+      },
+      { variants: moonbitVariants },
+    );
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(gpuRes.pageErrors.length === 0, `Chromium pageErrors in SWB6-043: ${JSON.stringify(gpuRes.pageErrors)}`);
+  assert(
+    gpuRes.liveGlOk === true &&
+      gpuRes.linkedCount === moonbitVariants.length &&
+      gpuRes.linkProgramCalls === moonbitVariants.length &&
+      gpuRes.syncStallOnSubmitFrame === 0 &&
+      gpuRes.frameTicks >= 3 &&
+      gpuRes.drawGlErr === 0,
+    `Live Chromium WebGL2 AsyncShaderCompiler warmup failed: ${JSON.stringify(gpuRes)}`,
+  );
+  assert(
+    Array.isArray(gpuRes.drawnPx) &&
+      Math.abs(gpuRes.drawnPx[0] - 204) <= 2 &&
+      Math.abs(gpuRes.drawnPx[1] - 102) <= 2 &&
+      Math.abs(gpuRes.drawnPx[2] - 51) <= 2,
+    `Live warmed-up WebGL2 program rendered unexpected pixels: ${JSON.stringify(gpuRes.drawnPx)}`,
+  );
+  assert(
+    gpuRes.badGlOk === false &&
+      gpuRes.badGlResult?.ok === false &&
+      typeof gpuRes.badGlResult?.error === "string" &&
+      gpuRes.badGlResult.error.length > 0,
+    `Live WebGL2 AsyncShaderCompiler failed to reject invalid GLSL: ${JSON.stringify(gpuRes.badGlResult)}`,
+  );
+  assert(
+    gpuRes.liveGpuRes.ok === true &&
+      gpuRes.liveGpuRes.count === 4 &&
+      gpuRes.liveGpuRes.allPipelinesValid === true,
+    `Live Dawn WebGPU AsyncShaderCompiler createRenderPipelineAsync failed: ${JSON.stringify(gpuRes.liveGpuRes)}`,
+  );
+
+  // KHR_parallel_shader_compile instrumented proxy positive + synchronous-poll stall negative control
+  const rawGl = createVirtualWebGL2Context({ supportsParallelCompile: true, framesToLink: 2 });
+  const { gl: proxyGl, telemetry } = createInstrumentedWebGL2CompilerProxy(rawGl);
+  const glCompiler = new AsyncShaderCompiler({
+    backend: "webgl2",
+    gl: proxyGl,
+    frameBudgetMs: 12.0,
+    maxSubmitsPerFrame: 4,
+    scheduleFrame: (cb) => setTimeout(cb, 0),
+  });
+  const glVariants = Array.from({ length: 6 }, (_, i) => ({
+    id: `mat_variant_${i}`,
+    vertexSource: `#version 300 es\nvoid main(){gl_Position=vec4(${i}.0);}`,
+    fragmentSource: `#version 300 es\nprecision highp float;out vec4 o;void main(){o=vec4(0.${i},0.5,0.2,1.0);}`,
+  }));
+  const glRes = await glCompiler.warmupVariants(glVariants);
+  assert(glRes.ok === true && glRes.results.length === 6 && glRes.results.every((r) => r.ok), "KHR_parallel warmup failed");
+  assert(
+    glCompiler.auditWarmupMetrics({ frameBudgetMs: 12.0 }).ok === true &&
+      telemetry.syncLinkPollCount === 0 &&
+      telemetry.syncCompilePollCount === 0 &&
+      telemetry.completionStatusPolls > 0,
+    `Unexpected sync polls during KHR_parallel warmup: ${JSON.stringify(telemetry)}`,
+  );
+
+  // Negative control: fault inserting synchronous COMPILE_STATUS / LINK_STATUS poll before COMPLETION_STATUS_KHR
+  const rawGlMut = createVirtualWebGL2Context({ supportsParallelCompile: true, framesToLink: 3 });
+  const { gl: proxyGlMut, telemetry: mutTel } = createInstrumentedWebGL2CompilerProxy(rawGlMut);
+  const mutCompiler = new AsyncShaderCompiler({
+    backend: "webgl2",
+    gl: proxyGlMut,
+    frameBudgetMs: 12.0,
+    scheduleFrame: (cb) => setTimeout(cb, 0),
+  });
+  const vs = proxyGlMut.createShader(proxyGlMut.VERTEX_SHADER);
+  proxyGlMut.shaderSource(vs, "#version 300 es\nvoid main(){}");
+  proxyGlMut.compileShader(vs);
+  proxyGlMut.getShaderParameter(vs, proxyGlMut.COMPILE_STATUS);
+
+  const fs = proxyGlMut.createShader(proxyGlMut.FRAGMENT_SHADER);
+  proxyGlMut.shaderSource(fs, "#version 300 es\nvoid main(){}");
+  proxyGlMut.compileShader(fs);
+  const prog = proxyGlMut.createProgram();
+  proxyGlMut.attachShader(prog, vs);
+  proxyGlMut.attachShader(prog, fs);
+  proxyGlMut.linkProgram(prog);
+  proxyGlMut.getProgramParameter(prog, proxyGlMut.LINK_STATUS);
+
+  const mutAudit = mutCompiler.auditWarmupMetrics({ frameBudgetMs: 12.0 });
+  assert(
+    mutTel.syncCompilePollCount >= 1 &&
+      mutTel.syncLinkPollCount >= 1 &&
+      mutTel.violations.some((v) => v.code === "SYNC_STATUS_POLL_VIOLATION") &&
+      mutAudit.ok === false &&
+      mutAudit.failures.some((f) => f.code === "SYNC_STATUS_POLL_VIOLATION"),
+    `Synchronous status poll mutant was not detected: ${JSON.stringify({ mutTel, mutAudit })}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-044: LIVE Chromium Dawn WebGPU compute dispatch, var<workgroup> +
+//           workgroupBarrier() reduction, nonmultiple canary guards & sync controls
+// ---------------------------------------------------------------------------
+async function testSWB6_044() {
+  // Nonmultiple extent: 137 elements with workgroupSize 64 => 3 workgroups (192 threads, 55 trailing!)
+  const count = 137;
+  const canaryCount = 8;
+  const canarySentinel = 0xdeadbeef >>> 0;
+  const inputData = new Uint32Array(count);
+  let expectedSum = 0;
+  for (let i = 0; i < count; i += 1) {
+    inputData[i] = ((i * 7 + 3) % 97) >>> 0;
+    expectedSum = (expectedSum + inputData[i]) >>> 0;
+  }
+
+  // Uniformity-safe real Dawn WGSL reduction kernel (all 64 threads reach both workgroupBarrier() uniformly!)
+  const dawnReductionWgsl = [
+    "struct Params { count: u32, canary_offset: u32, pad0: u32, pad1: u32 };",
+    "@group(0) @binding(0) var<uniform> params: Params;",
+    "@group(0) @binding(1) var<storage, read> input_buf: array<u32>;",
+    "@group(0) @binding(2) var<storage, read_write> output_buf: array<u32>;",
+    "@group(0) @binding(3) var<storage, read_write> total_atomic: atomic<u32>;",
+    "var<workgroup> shared_tile: array<u32, 64>;",
+    "@compute @workgroup_size(64, 1, 1)",
+    "fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {",
+    "  if (gid.x < params.count) {",
+    "    let val = input_buf[gid.x];",
+    "    output_buf[params.canary_offset + gid.x] = val * 2u + 1u;",
+    "    shared_tile[lid.x] = val;",
+    "  } else {",
+    "    shared_tile[lid.x] = 0u;",
+    "  }",
+    "  workgroupBarrier();",
+    "  for (var stride: u32 = 32u; stride > 0u; stride = stride >> 1u) {",
+    "    if (lid.x < stride) {",
+    "      shared_tile[lid.x] = shared_tile[lid.x] + shared_tile[lid.x + stride];",
+    "    }",
+    "    workgroupBarrier();",
+    "  }",
+    "  if (lid.x == 0u) {",
+    "    atomicAdd(&total_atomic, shared_tile[0]);",
+    "  }",
+    "}",
+  ].join("\n");
+
+  // Live Dawn OOB negative control kernel (missing bounds guard overwrites trailing canary guard words!)
+  const dawnOobMutantWgsl = [
+    "struct Params { count: u32, canary_offset: u32, pad0: u32, pad1: u32 };",
+    "@group(0) @binding(0) var<uniform> params: Params;",
+    "@group(0) @binding(1) var<storage, read> input_buf: array<u32>;",
+    "@group(0) @binding(2) var<storage, read_write> output_buf: array<u32>;",
+    "@group(0) @binding(3) var<storage, read_write> total_atomic: atomic<u32>;",
+    "@compute @workgroup_size(64, 1, 1)",
+    "fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>) {",
+    "  // Bounds guard against params.count intentionally omitted -> trailing threads overwrite canary guard!",
+    "  let dst_idx = params.canary_offset + gid.x;",
+    "  if (dst_idx < arrayLength(&output_buf)) {",
+    "    let src_val = select(0xbad00000u | gid.x, input_buf[gid.x] * 2u + 1u, gid.x < arrayLength(&input_buf));",
+    "    output_buf[dst_idx] = src_val;",
+    "  }",
+    "  if (gid.x == 0u) { atomicAdd(&total_atomic, 1u); }",
+    "}",
+  ].join("\n");
+
+  const syncDawn = validateComputeSynchronization(dawnReductionWgsl);
+  assert(
+    syncDawn.ok === true &&
+      syncDawn.hasBoundsGuard === true &&
+      syncDawn.usesWorkgroupMemory === true &&
+      syncDawn.hasWorkgroupBarrier === true &&
+      syncDawn.barrierCount >= 2 &&
+      syncDawn.usesAtomics === true,
+    `Dawn reduction WGSL failed static sync validation: ${JSON.stringify(syncDawn)}`,
+  );
+
+  // Execute REAL compute pipelines on Chromium Dawn GPUDevice with copyBufferToBuffer + mapAsync!
+  const gpuRes = await withChromiumRuntimePage({ width: 32, height: 32, enableWebGPU: true }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(
+      async ({
+        posWgsl,
+        oobWgsl,
+        nonUniformWgsl,
+        inputArr,
+        elemCount,
+        canCount,
+        canSentinel,
+      }) => {
+        if (!navigator.gpu) throw new Error("Chromium WebGPU navigator.gpu unavailable");
+        let adapter = await navigator.gpu.requestAdapter();
+        if (!adapter) adapter = await navigator.gpu.requestAdapter({ forceFallbackAdapter: true });
+        if (!adapter) throw new Error("Chromium Dawn WebGPU adapter unavailable");
+        const device = await adapter.requestDevice();
+
+        const runRealCompute = async (wgslCode, label) => {
+          const totalWords = canCount + elemCount + canCount;
+          const totalBytes = totalWords * 4;
+          const initOut = new Uint32Array(totalWords);
+          for (let i = 0; i < canCount; i += 1) {
+            initOut[i] = canSentinel >>> 0;
+            initOut[canCount + elemCount + i] = canSentinel >>> 0;
+          }
+
+          const paramsBuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+          const inBuf = device.createBuffer({
+            size: elemCount * 4,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+          });
+          const outBuf = device.createBuffer({
+            size: totalBytes,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
+          });
+          const atomicBuf = device.createBuffer({
+            size: 4,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
+          });
+          const stageOut = device.createBuffer({
+            size: totalBytes,
+            usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+          });
+          const stageAtomic = device.createBuffer({
+            size: 4,
+            usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+          });
+
+          try {
+            device.queue.writeBuffer(paramsBuf, 0, new Uint32Array([elemCount, canCount, 0, 0]));
+            device.queue.writeBuffer(inBuf, 0, new Uint32Array(inputArr));
+            device.queue.writeBuffer(outBuf, 0, initOut);
+            device.queue.writeBuffer(atomicBuf, 0, new Uint32Array([0]));
+
+            device.pushErrorScope("validation");
+            const mod = device.createShaderModule({ label, code: wgslCode });
+            const info = await mod.getCompilationInfo();
+            const errs = info.messages.filter((m) => m.type === "error").map((m) => `L${m.lineNum}:${m.message}`);
+            if (errs.length > 0) throw new Error(`Dawn compute WGSL error (${label}): ${errs.join("; ")}`);
+
+            const pipeline = device.createComputePipeline({
+              label: `pipe_${label}`,
+              layout: "auto",
+              compute: { module: mod, entryPoint: "cs_main" },
+            });
+            const bg = device.createBindGroup({
+              layout: pipeline.getBindGroupLayout(0),
+              entries: [
+                { binding: 0, resource: { buffer: paramsBuf } },
+                { binding: 1, resource: { buffer: inBuf } },
+                { binding: 2, resource: { buffer: outBuf } },
+                { binding: 3, resource: { buffer: atomicBuf } },
+              ],
+            });
+            const enc = device.createCommandEncoder({ label: `enc_${label}` });
+            const pass = enc.beginComputePass({ label: `pass_${label}` });
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, bg);
+            pass.dispatchWorkgroups(Math.ceil(elemCount / 64), 1, 1);
+            pass.end();
+            enc.copyBufferToBuffer(outBuf, 0, stageOut, 0, totalBytes);
+            enc.copyBufferToBuffer(atomicBuf, 0, stageAtomic, 0, 4);
+            device.queue.submit([enc.finish()]);
+            const valErr = await device.popErrorScope();
+            if (valErr) throw new Error(`Dawn validation error (${label}): ${valErr.message}`);
+
+            await stageOut.mapAsync(GPUMapMode.READ);
+            const outWords = new Uint32Array(stageOut.getMappedRange(0, totalBytes).slice(0));
+            stageOut.unmap();
+
+            await stageAtomic.mapAsync(GPUMapMode.READ);
+            const atomicVal = new Uint32Array(stageAtomic.getMappedRange(0, 4).slice(0))[0];
+            stageAtomic.unmap();
+
+            const corruptedLeading = [];
+            const corruptedTrailing = [];
+            for (let i = 0; i < canCount; i += 1) {
+              if (outWords[i] !== (canSentinel >>> 0)) corruptedLeading.push(i);
+              if (outWords[canCount + elemCount + i] !== (canSentinel >>> 0)) corruptedTrailing.push(i);
+            }
+            return {
+              output: Array.from(outWords.slice(canCount, canCount + elemCount)),
+              atomicTotal: atomicVal,
+              corruptedLeading,
+              corruptedTrailing,
+            };
+          } finally {
+            paramsBuf.destroy();
+            inBuf.destroy();
+            outBuf.destroy();
+            atomicBuf.destroy();
+            stageOut.destroy();
+            stageAtomic.destroy();
+          }
+        };
+
+        try {
+          const posDawn = await runRealCompute(posWgsl, "dawn_reduction_pos");
+          const oobDawn = await runRealCompute(oobWgsl, "dawn_oob_mutant");
+
+          // Negative control: invalid WGSL AND non-uniform workgroupBarrier rejected by Dawn validation error scope!
+          device.pushErrorScope("validation");
+          const badSyntaxMod = device.createShaderModule({
+            label: "invalid_syntax_compute",
+            code: "@compute @workgroup_size(64) fn cs_main() { let x: u32 = NOT_A_SYMBOL; }",
+          });
+          const badSyntaxInfo = await badSyntaxMod.getCompilationInfo();
+          const badSyntaxValErr = await device.popErrorScope();
+
+          device.pushErrorScope("validation");
+          const nonUnifMod = device.createShaderModule({
+            label: "non_uniform_barrier_compute",
+            code: nonUniformWgsl,
+          });
+          const nonUnifInfo = await nonUnifMod.getCompilationInfo();
+          const nonUnifValErr = await device.popErrorScope();
+
+          return {
+            posDawn,
+            oobDawn,
+            badSyntaxErrorCount: badSyntaxInfo.messages.filter((m) => m.type === "error").length,
+            badSyntaxScopeErr: badSyntaxValErr ? badSyntaxValErr.message : null,
+            nonUnifErrorCount: nonUnifInfo.messages.filter((m) => m.type === "error").length,
+            nonUnifScopeErr: nonUnifValErr ? nonUnifValErr.message : null,
+          };
+        } finally {
+          device.destroy();
+        }
+      },
+      {
+        posWgsl: dawnReductionWgsl,
+        oobWgsl: dawnOobMutantWgsl,
+        nonUniformWgsl: createCanonicalReductionKernelWGSL({ workgroupSize: 64 }),
+        inputArr: Array.from(inputData),
+        elemCount: count,
+        canCount: canaryCount,
+        canSentinel: canarySentinel,
+      },
+    );
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(gpuRes.pageErrors.length === 0, `Chromium pageErrors in SWB6-044: ${JSON.stringify(gpuRes.pageErrors)}`);
+  assert(
+    gpuRes.posDawn.corruptedLeading.length === 0 &&
+      gpuRes.posDawn.corruptedTrailing.length === 0 &&
+      gpuRes.posDawn.atomicTotal === expectedSum,
+    `Real Dawn WebGPU compute reduction failed: atomic=${gpuRes.posDawn.atomicTotal} exp=${expectedSum} canaries=${JSON.stringify({ lead: gpuRes.posDawn.corruptedLeading, trail: gpuRes.posDawn.corruptedTrailing })}`,
+  );
+  for (let i = 0; i < count; i += 1) {
+    const exp = ((inputData[i] * 2) + 1) >>> 0;
+    assert(gpuRes.posDawn.output[i] === exp, `Real Dawn compute output mismatch at ${i}: ${gpuRes.posDawn.output[i]} !== ${exp}`);
+  }
+  // Live Dawn negative controls: OOB mutant actually corrupts trailing canaries on GPU; invalid/non-uniform WGSL rejected by Dawn validation scope!
+  assert(
+    gpuRes.oobDawn.corruptedTrailing.length === canaryCount,
+    `Real Dawn OOB mutant did not corrupt trailing canary guard bytes: ${JSON.stringify(gpuRes.oobDawn.corruptedTrailing)}`,
+  );
+  assert(
+    gpuRes.badSyntaxErrorCount > 0 && typeof gpuRes.badSyntaxScopeErr === "string",
+    `Dawn validation error scope failed to reject invalid compute WGSL: ${JSON.stringify(gpuRes)}`,
+  );
+  assert(
+    gpuRes.nonUnifErrorCount > 0 && typeof gpuRes.nonUnifScopeErr === "string",
+    `Dawn validation error scope failed to reject non-uniform workgroupBarrier WGSL: ${JSON.stringify(gpuRes)}`,
+  );
+
+  // Also keep static + WebGPUComputeExecutor synchronization negative controls (dropped barrier & omitted bounds guard)
+  const { createDevice } = createVirtualWebGPUDevice();
+  const vDevice = createDevice();
+  const executor = new WebGPUComputeExecutor({ device: vDevice });
+
+  const noBoundsWgsl = createCanonicalReductionKernelWGSL({ workgroupSize: 64, omitBoundsGuard: true });
+  assert(
+    validateComputeSynchronization(noBoundsWgsl).errors.some((e) => e.code === "MISSING_BOUNDS_GUARD"),
+    "Static validator missed omitted bounds guard",
+  );
+  const noBoundsRefused = await executor.dispatch({
+    wgsl: noBoundsWgsl,
+    workgroupSize: 64,
+    elementCount: count,
+    inputData,
+    canarySentinel,
+    canaryCount,
+  });
+  assert(noBoundsRefused.ok === false && noBoundsRefused.code === "MISSING_BOUNDS_GUARD", "Executor failed to refuse omitted bounds guard");
+  const noBoundsRuntime = await executor.dispatch({
+    wgsl: noBoundsWgsl,
+    workgroupSize: 64,
+    elementCount: count,
+    inputData,
+    canarySentinel,
+    canaryCount,
+    skipStaticValidation: true,
+  });
+  assert(
+    noBoundsRuntime.ok === false &&
+      noBoundsRuntime.code === "CANARY_GUARD_CORRUPTED" &&
+      noBoundsRuntime.corruptedGuardIndices.length > 0,
+    `Canary guard failed to detect OOB trailing-thread write: ${JSON.stringify(noBoundsRuntime)}`,
+  );
+
+  const noBarrierWgsl = createCanonicalReductionKernelWGSL({ workgroupSize: 64, omitBarrier: true });
+  assert(
+    validateComputeSynchronization(noBarrierWgsl).errors.some((e) => e.code === "MISSING_WORKGROUP_BARRIER"),
+    "Static validator missed dropped workgroup barrier",
+  );
+  const noBarrierRefused = await executor.dispatch({
+    wgsl: noBarrierWgsl,
+    workgroupSize: 64,
+    elementCount: count,
+    inputData,
+    canarySentinel,
+    canaryCount,
+  });
+  assert(noBarrierRefused.ok === false && noBarrierRefused.code === "MISSING_WORKGROUP_BARRIER", "Executor failed to refuse dropped workgroup barrier");
+  const noBarrierRuntime = await executor.dispatch({
+    wgsl: noBarrierWgsl,
+    workgroupSize: 64,
+    elementCount: count,
+    inputData,
+    canarySentinel,
+    canaryCount,
+    skipStaticValidation: true,
+  });
+  assert(
+    noBarrierRuntime.ok === false &&
+      noBarrierRuntime.code === "WORKGROUP_REDUCTION_RACE_MISMATCH" &&
+      noBarrierRuntime.atomicTotal !== expectedSum,
+    `Reduction oracle failed to detect dropped-barrier race: ${JSON.stringify(noBarrierRuntime)}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-045: Portable WebGL2 ping-pong compute subset on LIVE Chromium WebGL2
+//           (real RGBA32F ping-pong FBO stencil + gl.readPixels + typed refusal)
+// ---------------------------------------------------------------------------
+async function testSWB6_045() {
+  const width = 8;
+  const height = 8;
+  const iterations = 3;
+  const wCenter = 0.5;
+  const wNeighbor = 0.125;
+  const initialData = new Float32Array(width * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      initialData[y * width + x] = x === 3 && y === 4 ? 16.0 : (x + y * 2) * 0.1;
+    }
+  }
+
+  // Independent CPU 5-point clamped stencil reference oracle
+  let refSrc = initialData.slice();
+  let refDst = new Float32Array(width * height);
+  for (let step = 0; step < iterations; step += 1) {
+    for (let y = 0; y < height; y += 1) {
+      const yU = Math.max(0, y - 1);
+      const yD = Math.min(height - 1, y + 1);
+      for (let x = 0; x < width; x += 1) {
+        const xL = Math.max(0, x - 1);
+        const xR = Math.min(width - 1, x + 1);
+        refDst[y * width + x] =
+          refSrc[y * width + x] * wCenter +
+          (refSrc[y * width + xL] + refSrc[y * width + xR] + refSrc[yU * width + x] + refSrc[yD * width + x]) *
+            wNeighbor;
+      }
+    }
+    const tmp = refSrc;
+    refSrc = refDst;
+    refDst = tmp;
+  }
+
+  const gpuRes = await withChromiumRuntimePage({ width: 64, height: 64 }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(
+      async ({ w, h, iters, wC, wN, initArr }) => {
+        const { WebGL2ComputeSubset } = await import("/runtime/webgpu-backend.mjs");
+        const canvas = document.getElementById("c");
+        const gl = canvas.getContext("webgl2");
+        if (!gl) throw new Error("Chromium WebGL2 context unavailable");
+        if (!gl.getExtension("EXT_color_buffer_float")) {
+          throw new Error("EXT_color_buffer_float unavailable in Chromium WebGL2");
+        }
+
+        const initF32 = new Float32Array(initArr);
+
+        // 1. Live WebGL2ComputeSubset API on real WebGL2 context (positive + typed refusals + handle hygiene)
+        const subset = new WebGL2ComputeSubset(gl);
+        const subsetStencil = subset.dispatch({
+          operation: "ping_pong_stencil_2d",
+          width: w,
+          height: h,
+          iterations: iters,
+          centerWeight: wC,
+          neighborWeight: wN,
+          initialData: initF32,
+        });
+        const subsetAtomicRefuse = subset.dispatch({
+          operation: "storage_atomic_histogram",
+          requiresAtomics: true,
+          requiresStorageBuffer: true,
+          width: w,
+          height: h,
+          initialData: initF32,
+        });
+        const subsetScatterRefuse = subset.dispatch({
+          operation: "arbitrary_scatter_write",
+          requiresScatter: true,
+          width: w,
+          height: h,
+          initialData: initF32,
+        });
+        const subsetLiveHandles = subset.liveObjectCount;
+
+        // Drain any GL flags from WebGL2ComputeSubset before strict live ping-pong FBO execution
+        while (gl.getError() !== gl.NO_ERROR) {}
+
+        // 2. Real GPU Ping-Pong RGBA32F FBO 5-point Stencil Pass + gl.readPixels on the SAME WebGL2 context!
+        const vsSrc = `#version 300 es
+precision highp float;
+void main() {
+  vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+        const fsSrc = `#version 300 es
+precision highp float;
+uniform sampler2D u_src;
+uniform ivec2 u_size;
+uniform float u_wCenter;
+uniform float u_wNeighbor;
+out vec4 outVal;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  ivec2 maxP = u_size - ivec2(1);
+  float c = texelFetch(u_src, p, 0).r;
+  float l = texelFetch(u_src, clamp(p + ivec2(-1, 0), ivec2(0), maxP), 0).r;
+  float r = texelFetch(u_src, clamp(p + ivec2( 1, 0), ivec2(0), maxP), 0).r;
+  float u = texelFetch(u_src, clamp(p + ivec2( 0,-1), ivec2(0), maxP), 0).r;
+  float d = texelFetch(u_src, clamp(p + ivec2( 0, 1), ivec2(0), maxP), 0).r;
+  float v = c * u_wCenter + (l + r + u + d) * u_wNeighbor;
+  outVal = vec4(v, 0.0, 0.0, 1.0);
+}`;
+        const vs = gl.createShader(gl.VERTEX_SHADER);
+        gl.shaderSource(vs, vsSrc);
+        gl.compileShader(vs);
+        if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) throw new Error(`Stencil VS: ${gl.getShaderInfoLog(vs)}`);
+        const fs = gl.createShader(gl.FRAGMENT_SHADER);
+        gl.shaderSource(fs, fsSrc);
+        gl.compileShader(fs);
+        if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) throw new Error(`Stencil FS: ${gl.getShaderInfoLog(fs)}`);
+        const prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`Stencil LINK: ${gl.getProgramInfoLog(prog)}`);
+
+        const makeFloatTarget = (rgbaData) => {
+          const tex = gl.createTexture();
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, rgbaData);
+          const fbo = gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+          if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+            throw new Error("RGBA32F ping-pong FBO incomplete");
+          }
+          return { tex, fbo };
+        };
+
+        const runGpuPingPong = (numSteps) => {
+          const packedInit = new Float32Array(w * h * 4);
+          for (let i = 0; i < w * h; i += 1) {
+            packedInit[i * 4] = initF32[i];
+            packedInit[i * 4 + 3] = 1.0;
+          }
+          const ping = makeFloatTarget(packedInit);
+          const pong = makeFloatTarget(null);
+          gl.useProgram(prog);
+          gl.uniform1i(gl.getUniformLocation(prog, "u_src"), 0);
+          gl.uniform2i(gl.getUniformLocation(prog, "u_size"), w, h);
+          gl.uniform1f(gl.getUniformLocation(prog, "u_wCenter"), wC);
+          gl.uniform1f(gl.getUniformLocation(prog, "u_wNeighbor"), wN);
+          gl.viewport(0, 0, w, h);
+
+          let src = ping;
+          let dst = pong;
+          for (let s = 0; s < numSteps; s += 1) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, src.tex);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            const tmp = src;
+            src = dst;
+            dst = tmp;
+          }
+          gl.bindFramebuffer(gl.FRAMEBUFFER, src.fbo);
+          const rgbaOut = new Float32Array(w * h * 4);
+          gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, rgbaOut);
+          const err = gl.getError();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.deleteFramebuffer(ping.fbo);
+          gl.deleteFramebuffer(pong.fbo);
+          gl.deleteTexture(ping.tex);
+          gl.deleteTexture(pong.tex);
+          if (err !== gl.NO_ERROR) throw new Error(`WebGL2 ping-pong stencil GL error: ${err}`);
+          const scalars = new Array(w * h);
+          for (let i = 0; i < w * h; i += 1) scalars[i] = rgbaOut[i * 4];
+          return scalars;
+        };
+
+        const liveGpuReadback = runGpuPingPong(iters);
+        const liveGpuOneIterMutant = runGpuPingPong(1);
+
+        gl.deleteProgram(prog);
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+
+        return {
+          subsetStencil: {
+            ok: subsetStencil.ok,
+            dispatched: subsetStencil.dispatched,
+            readback: Array.from(subsetStencil.readback || []),
+          },
+          subsetAtomicRefuse,
+          subsetScatterRefuse,
+          subsetLiveHandles,
+          liveGpuReadback,
+          liveGpuOneIterMutant,
+        };
+      },
+      {
+        w: width,
+        h: height,
+        iters: iterations,
+        wC: wCenter,
+        wN: wNeighbor,
+        initArr: Array.from(initialData),
+      },
+    );
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(gpuRes.pageErrors.length === 0, `Chromium pageErrors in SWB6-045: ${JSON.stringify(gpuRes.pageErrors)}`);
+  assert(
+    gpuRes.subsetStencil.ok === true &&
+      gpuRes.subsetStencil.dispatched === true &&
+      gpuRes.subsetLiveHandles === 0,
+    `Live WebGL2ComputeSubset stencil failed or leaked handles: ${JSON.stringify(gpuRes)}`,
+  );
+  assert(
+    compareBackendOutputs(Array.from(refSrc), gpuRes.subsetStencil.readback, 1e-5).ok,
+    "Live WebGL2ComputeSubset readback diverged from CPU oracle",
+  );
+  assert(
+    compareBackendOutputs(Array.from(refSrc), gpuRes.liveGpuReadback, 1e-5).ok,
+    `Real WebGL2 RGBA32F ping-pong FBO gl.readPixels diverged from CPU oracle: ${JSON.stringify(compareBackendOutputs(Array.from(refSrc), gpuRes.liveGpuReadback, 1e-5))}`,
+  );
+  assert(
+    gpuRes.subsetAtomicRefuse.ok === false &&
+      gpuRes.subsetAtomicRefuse.code === "UNSUPPORTED_COMPUTE_OPERATION" &&
+      gpuRes.subsetAtomicRefuse.dispatched === false &&
+      Array.isArray(gpuRes.subsetAtomicRefuse.unsupportedFeatures) &&
+      gpuRes.subsetAtomicRefuse.unsupportedFeatures.includes("storage_atomics"),
+    `WebGL2ComputeSubset failed to refuse storage atomics: ${JSON.stringify(gpuRes.subsetAtomicRefuse)}`,
+  );
+  assert(
+    gpuRes.subsetScatterRefuse.ok === false &&
+      gpuRes.subsetScatterRefuse.code === "UNSUPPORTED_COMPUTE_OPERATION" &&
+      gpuRes.subsetScatterRefuse.dispatched === false &&
+      Array.isArray(gpuRes.subsetScatterRefuse.unsupportedFeatures) &&
+      gpuRes.subsetScatterRefuse.unsupportedFeatures.includes("arbitrary_scatter_write"),
+    `WebGL2ComputeSubset failed to refuse arbitrary scatter: ${JSON.stringify(gpuRes.subsetScatterRefuse)}`,
+  );
+
+  // Live GPU negative control 1: 1-iteration stencil mutant diverges sharply on real gl.readPixels
+  const mutantGpuCmp = compareBackendOutputs(Array.from(refSrc), gpuRes.liveGpuOneIterMutant, 1e-4);
+  assert(
+    mutantGpuCmp.ok === false && mutantGpuCmp.maxAbsError > 0.5,
+    `Live WebGL2 1-iteration ping-pong mutant was not caught (err=${mutantGpuCmp.maxAbsError})`,
+  );
+
+  // Negative control 2: silent no-op mutant suppresses typed unsupported refusal
+  const silentNoopRefusalCheck = (res) =>
+    Boolean(
+      res &&
+        res.ok === false &&
+        res.code === "UNSUPPORTED_COMPUTE_OPERATION" &&
+        res.dispatched === false &&
+        Array.isArray(res.unsupportedFeatures) &&
+        res.unsupportedFeatures.includes("storage_atomics"),
+    );
+  assert(silentNoopRefusalCheck(gpuRes.subsetAtomicRefuse) === true, "Real refusal failed harness check");
+  const silentNoopMutantRes = { ok: true, code: "OK", backend: "webgl2", dispatched: false, readback: initialData };
+  assert(
+    silentNoopRefusalCheck(silentNoopMutantRes) === false,
+    "Silent no-op mutant was not caught by portability refusal check",
+  );
+}
+
+const TESTS = {
+  "SWB6-037": testSWB6_037,
+  "SWB6-038": testSWB6_038,
+  "SWB6-039": testSWB6_039,
+  "SWB6-040": testSWB6_040,
+  "SWB6-041": testSWB6_041,
+  "SWB6-042": testSWB6_042,
+  "SWB6-043": testSWB6_043,
+  "SWB6-044": testSWB6_044,
+  "SWB6-045": testSWB6_045,
+};
+
+const req = process.argv[2];
+if (!req || !Object.prototype.hasOwnProperty.call(TESTS, req)) {
+  process.stderr.write(
+    `verdict=failed requirement=${req || "missing"} capability=${CAPABILITY} tier=L0 reason=unknown_requirement\n`,
+  );
+  process.exit(1);
+}
+
+const tier = TIERS[req];
+const tree = resolveProvenanceTree();
+
+try {
+  await TESTS[req]();
+  process.stdout.write(
+    `verdict=passed requirement=${req} capability=${CAPABILITY} tier=${tier} positive=passed negative_control=passed tree=${tree}\n`,
+  );
+  process.exit(0);
+} catch (err) {
+  const detail = err instanceof Error ? err.message : String(err);
+  process.stderr.write(
+    `verdict=failed requirement=${req} capability=${CAPABILITY} tier=${tier} reason=${JSON.stringify(detail)} tree=${tree}\n`,
+  );
+  process.exit(1);
+}

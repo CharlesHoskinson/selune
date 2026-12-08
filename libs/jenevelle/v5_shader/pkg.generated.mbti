@@ -206,6 +206,10 @@ pub const UNIT_IBL_IRRADIANCE : Int32 = 11
 
 pub const UNIT_IBL_PMREM : Int32 = 12
 
+pub const UNIT_LTC_AMP : Int32 = 10
+
+pub const UNIT_LTC_MAT : Int32 = 9
+
 pub const UNIT_SHADOW_DEPTH_ARRAY : Int32 = 14
 
 pub const UV_ENC_CHANNEL_A : UInt32 = 0x0020
@@ -1230,6 +1234,7 @@ pub(all) enum UnitRole {
   MaterialEmissive
   MaterialClearcoat
   MaterialClearcoatRoughness
+  MaterialClearcoatRoughnessPacked
   MaterialClearcoatNormal
   MaterialSheenColor
   MaterialSheenRoughness
@@ -1239,6 +1244,9 @@ pub(all) enum UnitRole {
   MaterialSpecularColorFactorPacked
   MaterialTransmission
   MaterialThickness
+  MaterialTransmissionThicknessPacked
+  LtcMat
+  LtcAmp
   IblIrradiance
   IblPmrem
   IblBrdfLut

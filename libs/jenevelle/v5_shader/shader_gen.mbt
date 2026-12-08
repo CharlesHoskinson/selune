@@ -88,9 +88,10 @@ pub fn default_variant_config(
   skinned? : Bool = false,
 ) -> ShaderVariantConfig {
   let (pack_ao, pack_sheen, pack_spec) = match kind {
-    MixedClearcoatSheenTransmissionIblShadow => (true, false, false)
+    ClearcoatSheenIblShadow | ClearcoatSheenIblShadowSsao => (true, true, false)
+    MixedClearcoatSheenTransmissionIblShadow => (true, true, false)
     ExtendedMixedSpecularTransmissionIblShadow => (true, true, true)
-    ExtendedOpaqueClearcoatSheenSpecularIblShadowSsao => (true, false, false)
+    ExtendedOpaqueClearcoatSheenSpecularIblShadowSsao => (true, true, true)
     _ => (false, false, false)
   }
   {
@@ -277,6 +278,74 @@ fn check_no_undeclared_packed_samplers(
       ),
     )
   }
+  if wgsl_frag.contains("var t_clearcoat_packed ") &&
+    (wgsl_frag.contains("textureSample(t_clearcoat,") ||
+    wgsl_frag.contains("textureSample(t_clearcoat_rough,")) {
+    return Err(
+      ProductionAuditFailed(
+        reason="S-04: WGSL fragment references undeclared unpacked clearcoat samplers when only t_clearcoat_packed is declared",
+      ),
+    )
+  }
+  if glsl_frag.contains("uniform sampler2D u_clearcoat_packed;") &&
+    (glsl_frag.contains("texture(u_clearcoat,") ||
+    glsl_frag.contains("texture(u_clearcoat_rough,")) {
+    return Err(
+      ProductionAuditFailed(
+        reason="F-05: GLSL fragment references undeclared unpacked clearcoat samplers when only u_clearcoat_packed is declared",
+      ),
+    )
+  }
+  if wgsl_frag.contains("var t_clearcoat ") &&
+    wgsl_frag.contains("t_clearcoat_packed") {
+    return Err(
+      ProductionAuditFailed(
+        reason="S-04: WGSL fragment references undeclared t_clearcoat_packed when unpacked clearcoat samplers are declared",
+      ),
+    )
+  }
+  if glsl_frag.contains("uniform sampler2D u_clearcoat;") &&
+    glsl_frag.contains("u_clearcoat_packed") {
+    return Err(
+      ProductionAuditFailed(
+        reason="F-05: GLSL fragment references undeclared u_clearcoat_packed when unpacked clearcoat samplers are declared",
+      ),
+    )
+  }
+  if wgsl_frag.contains("var t_transmission_packed ") &&
+    (wgsl_frag.contains("textureSample(t_transmission,") ||
+    wgsl_frag.contains("textureSample(t_thickness,")) {
+    return Err(
+      ProductionAuditFailed(
+        reason="S-04: WGSL fragment references undeclared unpacked transmission/thickness samplers when only t_transmission_packed is declared",
+      ),
+    )
+  }
+  if glsl_frag.contains("uniform sampler2D u_transmission_packed;") &&
+    (glsl_frag.contains("texture(u_transmission,") ||
+    glsl_frag.contains("texture(u_thickness,")) {
+    return Err(
+      ProductionAuditFailed(
+        reason="F-05: GLSL fragment references undeclared unpacked transmission/thickness samplers when only u_transmission_packed is declared",
+      ),
+    )
+  }
+  if wgsl_frag.contains("var t_transmission ") &&
+    wgsl_frag.contains("t_transmission_packed") {
+    return Err(
+      ProductionAuditFailed(
+        reason="S-04: WGSL fragment references undeclared t_transmission_packed when unpacked transmission samplers are declared",
+      ),
+    )
+  }
+  if glsl_frag.contains("uniform sampler2D u_transmission;") &&
+    glsl_frag.contains("u_transmission_packed") {
+    return Err(
+      ProductionAuditFailed(
+        reason="F-05: GLSL fragment references undeclared u_transmission_packed when unpacked transmission samplers are declared",
+      ),
+    )
+  }
   Ok(())
 }
 
@@ -300,6 +369,8 @@ fn role_wgsl_names(
       ("t_clearcoat", "s_clearcoat", "texture_2d<f32>", "sampler")
     MaterialClearcoatRoughness =>
       ("t_clearcoat_rough", "s_clearcoat_rough", "texture_2d<f32>", "sampler")
+    MaterialClearcoatRoughnessPacked =>
+      ("t_clearcoat_packed", "s_clearcoat_packed", "texture_2d<f32>", "sampler")
     MaterialClearcoatNormal =>
       ("t_clearcoat_normal", "s_clearcoat_normal", "texture_2d<f32>", "sampler")
     MaterialSheenColor =>
@@ -318,6 +389,15 @@ fn role_wgsl_names(
       ("t_transmission", "s_transmission", "texture_2d<f32>", "sampler")
     MaterialThickness =>
       ("t_thickness", "s_thickness", "texture_2d<f32>", "sampler")
+    MaterialTransmissionThicknessPacked =>
+      (
+        "t_transmission_packed",
+        "s_transmission_packed",
+        "texture_2d<f32>",
+        "sampler",
+      )
+    LtcMat => ("t_ltc_mat", "s_ltc_mat", "texture_2d<f32>", "sampler")
+    LtcAmp => ("t_ltc_amp", "s_ltc_amp", "texture_2d<f32>", "sampler")
     IblIrradiance =>
       ("t_ibl_irradiance", "s_ibl_irradiance", "texture_cube<f32>", "sampler")
     IblPmrem => ("t_ibl_pmrem", "s_ibl_pmrem", "texture_cube<f32>", "sampler")
@@ -355,6 +435,7 @@ fn role_glsl_uniform(role : UnitRole, unit_index : Int) -> (String, String) {
     MaterialEmissive => ("sampler2D", "u_emissive")
     MaterialClearcoat => ("sampler2D", "u_clearcoat")
     MaterialClearcoatRoughness => ("sampler2D", "u_clearcoat_rough")
+    MaterialClearcoatRoughnessPacked => ("sampler2D", "u_clearcoat_packed")
     MaterialClearcoatNormal => ("sampler2D", "u_clearcoat_normal")
     MaterialSheenColor => ("sampler2D", "u_sheen_color")
     MaterialSheenRoughness => ("sampler2D", "u_sheen_rough")
@@ -364,6 +445,9 @@ fn role_glsl_uniform(role : UnitRole, unit_index : Int) -> (String, String) {
     MaterialSpecularColorFactorPacked => ("sampler2D", "u_specular_packed")
     MaterialTransmission => ("sampler2D", "u_transmission")
     MaterialThickness => ("sampler2D", "u_thickness")
+    MaterialTransmissionThicknessPacked => ("sampler2D", "u_transmission_packed")
+    LtcMat => ("sampler2D", "u_ltc_mat")
+    LtcAmp => ("sampler2D", "u_ltc_amp")
     IblIrradiance => ("samplerCube", "u_ibl_irradiance")
     IblPmrem => ("samplerCube", "u_ibl_pmrem")
     IblBrdfLut => ("sampler2D", "u_ibl_brdf_lut")
@@ -613,20 +697,52 @@ fn emit_wgsl_pbr_helpers(sb : StringBuilder, include_ltc : Bool) -> Unit {
     sb.write_string("  let theta_sintheta = select(0.5 * inverseSqrt(max(1.0 - x * x, 1e-7)) - v, v, x > 0.0);\n")
     sb.write_string("  return cross(v1, v2) * theta_sintheta;\n}\n\n")
     sb.write_string("fn ltc_eval_quad(n : vec3<f32>, v_dir : vec3<f32>, p : vec3<f32>, minv : mat3x3<f32>, pts : array<vec3<f32>, 4>) -> f32 {\n")
-    sb.write_string("  let t1 = normalize(v_dir - n * dot(v_dir, n));\n")
+    sb.write_string("  let t1_raw = v_dir - n * dot(v_dir, n);\n")
+    sb.write_string("  let t1_l2 = dot(t1_raw, t1_raw);\n")
+    sb.write_string("  let fb_up = select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.y) < 0.99);\n")
+    sb.write_string("  let t1 = select(normalize(cross(fb_up, n)), t1_raw * inverseSqrt(max(t1_l2, 1e-12)), t1_l2 > 1e-10);\n")
     sb.write_string("  let t2 = cross(n, t1);\n")
-    sb.write_string("  let basis = minv * transpose(mat3x3<f32>(t1, t2, n));\n")
-    sb.write_string("  var l0 = normalize(basis * (pts[0] - p));\n")
-    sb.write_string("  var l1 = normalize(basis * (pts[1] - p));\n")
-    sb.write_string("  var l2 = normalize(basis * (pts[2] - p));\n")
-    sb.write_string("  var l3 = normalize(basis * (pts[3] - p));\n")
-    sb.write_string("  var vsum = ltc_integrate_edge_vec(l0, l1);\n")
-    sb.write_string("  vsum = vsum + ltc_integrate_edge_vec(l1, l2);\n")
-    sb.write_string("  vsum = vsum + ltc_integrate_edge_vec(l2, l3);\n")
-    sb.write_string("  vsum = vsum + ltc_integrate_edge_vec(l3, l0);\n")
-    sb.write_string("  let len_v = length(vsum);\n")
-    sb.write_string("  let z = clamp(vsum.z / max(len_v, 1e-6), -1.0, 1.0);\n")
-    sb.write_string("  return max(len_v * (0.5 * z + 0.5), 0.0) / (2.0 * JENEVELLE_PI);\n}\n\n")
+    sb.write_string("  let to_local = transpose(mat3x3<f32>(t1, t2, n));\n")
+    sb.write_string("  let q0_l = to_local * (pts[0] - p);\n")
+    sb.write_string("  let q1_l = to_local * (pts[1] - p);\n")
+    sb.write_string("  let q2_l = to_local * (pts[2] - p);\n")
+    sb.write_string("  let q3_l = to_local * (pts[3] - p);\n")
+    sb.write_string("  if (q0_l.z <= 0.0 && q1_l.z <= 0.0 && q2_l.z <= 0.0 && q3_l.z <= 0.0) { return 0.0; }\n")
+    sb.write_string("  var q = array<vec3<f32>, 4>(minv * q0_l, minv * q1_l, minv * q2_l, minv * q3_l);\n")
+    sb.write_string("  var c = array<vec3<f32>, 5>(vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0));\n")
+    sb.write_string("  var nc : i32 = 0;\n")
+    sb.write_string("  for (var i : i32 = 0; i < 4; i = i + 1) {\n")
+    sb.write_string("    let a = q[i];\n")
+    sb.write_string("    let b = q[select(i + 1, 0, i == 3)];\n")
+    sb.write_string("    let a_in = a.z > 0.0;\n")
+    sb.write_string("    let b_in = b.z > 0.0;\n")
+    sb.write_string("    if (a_in) {\n")
+    sb.write_string("      if (nc < 5) { c[nc] = a; nc = nc + 1; }\n")
+    sb.write_string("      if (!b_in) {\n")
+    sb.write_string("        let t = a.z / max(a.z - b.z, 1e-12);\n")
+    sb.write_string("        if (nc < 5) { c[nc] = a + (b - a) * t; nc = nc + 1; }\n")
+    sb.write_string("      }\n")
+    sb.write_string("    } else if (b_in) {\n")
+    sb.write_string("      let t = -a.z / max(b.z - a.z, 1e-12);\n")
+    sb.write_string("      if (nc < 5) { c[nc] = a + (b - a) * t; nc = nc + 1; }\n")
+    sb.write_string("    }\n")
+    sb.write_string("  }\n")
+    sb.write_string("  if (nc < 3) { return 0.0; }\n")
+    sb.write_string("  for (var k : i32 = 0; k < 5; k = k + 1) {\n")
+    sb.write_string("    if (k < nc) {\n")
+    sb.write_string("      let ck = c[k];\n")
+    sb.write_string("      let l2 = dot(ck, ck);\n")
+    sb.write_string("      c[k] = select(vec3<f32>(0.0), ck * inverseSqrt(max(l2, 1e-12)), l2 > 1e-12);\n")
+    sb.write_string("    }\n")
+    sb.write_string("  }\n")
+    sb.write_string("  var vsum = vec3<f32>(0.0);\n")
+    sb.write_string("  for (var k : i32 = 0; k < 5; k = k + 1) {\n")
+    sb.write_string("    if (k < nc) {\n")
+    sb.write_string("      let kn = select(0, k + 1, k + 1 < nc);\n")
+    sb.write_string("      vsum = vsum + ltc_integrate_edge_vec(c[k], c[kn]);\n")
+    sb.write_string("    }\n")
+    sb.write_string("  }\n")
+    sb.write_string("  return abs(vsum.z);\n}\n\n")
     sb.write_string("fn eval_rect_area_ltc(rec : LightRecord, world_pos : vec3<f32>, n : vec3<f32>, v_dir : vec3<f32>, roughness : f32, diff_albedo : vec3<f32>, f0 : vec3<f32>, f90 : vec3<f32>) -> vec3<f32> {\n")
     sb.write_string("  let center = rec.position_range.xyz;\n")
     sb.write_string("  let half_w = max(rec.position_range.w * 0.5, 0.001);\n")
@@ -646,18 +762,17 @@ fn emit_wgsl_pbr_helpers(sb : StringBuilder, include_ltc : Bool) -> Unit {
     sb.write_string("    center + right_v + up_v,\n")
     sb.write_string("    center - right_v + up_v\n")
     sb.write_string("  );\n")
-    sb.write_string("  let ndotv = clamp(dot(n, v_dir), 0.001, 1.0);\n")
-    sb.write_string("  let a = clamp(roughness * roughness, 0.004, 1.0);\n")
-    sb.write_string("  let inv_m00 = 1.0 / max(a, 0.04);\n")
-    sb.write_string("  let inv_m11 = 1.0 / max(a * (1.0 + 0.15 * (1.0 - ndotv)), 0.04);\n")
-    sb.write_string("  let skew = -0.35 * (1.0 - a) * sqrt(max(1.0 - ndotv * ndotv, 0.0));\n")
-    sb.write_string("  let minv_spec = mat3x3<f32>(vec3<f32>(inv_m00, 0.0, skew), vec3<f32>(0.0, inv_m11, 0.0), vec3<f32>(0.0, 0.0, 1.0));\n")
+    sb.write_string("  let ndotv = clamp(dot(n, v_dir), 0.0, 1.0);\n")
+    sb.write_string("  let ltc_uv = vec2<f32>(roughness, sqrt(1.0 - ndotv)) * (63.0 / 64.0) + vec2<f32>(0.5 / 64.0);\n")
+    sb.write_string("  let t1 = textureSampleLevel(t_ltc_mat, s_ltc_mat, ltc_uv, 0.0);\n")
+    sb.write_string("  let t2 = textureSampleLevel(t_ltc_amp, s_ltc_amp, ltc_uv, 0.0);\n")
+    sb.write_string("  let minv_spec = mat3x3<f32>(vec3<f32>(t1.x, 0.0, t1.y), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(t1.z, 0.0, t1.w));\n")
     sb.write_string("  let minv_diff = mat3x3<f32>(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0, 0.0, 1.0));\n")
     sb.write_string("  let spec_irr = ltc_eval_quad(n, v_dir, world_pos, minv_spec, pts);\n")
     sb.write_string("  let diff_irr = ltc_eval_quad(n, v_dir, world_pos, minv_diff, pts);\n")
-    sb.write_string("  let fres = f_schlick(f0, f90, ndotv);\n")
+    sb.write_string("  let spec_brdf = f0 * t2.x + (vec3<f32>(1.0) - f0) * t2.y;\n")
     sb.write_string("  let rad = rec.color_intensity.rgb * rec.color_intensity.w;\n")
-    sb.write_string("  return rad * (diff_albedo * diff_irr + fres * spec_irr);\n}\n\n")
+    sb.write_string("  return rad * (diff_albedo * diff_irr + spec_brdf * spec_irr);\n}\n\n")
   }
 }
 
@@ -801,7 +916,7 @@ fn generate_wgsl_fragment(
   for i = 0; i < plan.bindings.length(); i = i + 1 {
     let b = plan.bindings[i]
     let (tn, sn, tt, st) = role_wgsl_names(b.role, b.unit_index)
-    if b.unit_index < MATERIAL_MAX_PHYSICAL_UNITS {
+    if is_material_role(b.role) {
       let tb = 2 + b.unit_index * 2
       let sbi = 3 + b.unit_index * 2
       sb.write_string(
@@ -817,6 +932,33 @@ fn generate_wgsl_fragment(
       )
       sb.write_string(
         "@group(1) @binding(" +
+        sbi.to_string() +
+        ") var " +
+        sn +
+        " : " +
+        st +
+        "; // sampler " +
+        b.sampler_index.to_string() +
+        "\n",
+      )
+    } else if is_ltc_role(b.role) {
+      let (tb, sbi) = match b.role {
+        LtcMat => (13, 14)
+        _ => (15, 16)
+      }
+      sb.write_string(
+        "@group(0) @binding(" +
+        tb.to_string() +
+        ") var " +
+        tn +
+        " : " +
+        tt +
+        "; // unit " +
+        b.unit_index.to_string() +
+        "\n",
+      )
+      sb.write_string(
+        "@group(0) @binding(" +
         sbi.to_string() +
         ") var " +
         sn +
@@ -981,15 +1123,25 @@ fn generate_wgsl_fragment(
   if has_clearcoat(config.kind) {
     sb.write_string("  cc = clamp(u_material.coat_specular.x, 0.0, 1.0);\n")
     sb.write_string("  cc_rough = clamp(u_material.coat_specular.y, 0.045, 1.0);\n")
-    if plan_has_role(plan, MaterialClearcoat) {
+    if plan_has_role(plan, MaterialClearcoatRoughnessPacked) {
       sb.write_string("  if (u_material.slots_1.y != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    let cc_uv = eval_uv(u_material.slots_1.y, in.uv0, in.uv1);\n")
-      sb.write_string("    cc = clamp(cc * textureSample(t_clearcoat, s_clearcoat, cc_uv).r, 0.0, 1.0);\n  }\n")
-    }
-    if plan_has_role(plan, MaterialClearcoatRoughness) {
-      sb.write_string("  if (u_material.slots_1.z != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    let ccp = textureSample(t_clearcoat_packed, s_clearcoat_packed, cc_uv);\n")
+      sb.write_string("    cc = clamp(cc * ccp.r, 0.0, 1.0);\n")
+      sb.write_string("    cc_rough = clamp(cc_rough * ccp.g, 0.045, 1.0);\n  } else if (u_material.slots_1.z != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    let ccr_uv = eval_uv(u_material.slots_1.z, in.uv0, in.uv1);\n")
-      sb.write_string("    cc_rough = clamp(cc_rough * textureSample(t_clearcoat_rough, s_clearcoat_rough, ccr_uv).g, 0.045, 1.0);\n  }\n")
+      sb.write_string("    cc_rough = clamp(cc_rough * textureSample(t_clearcoat_packed, s_clearcoat_packed, ccr_uv).g, 0.045, 1.0);\n  }\n")
+    } else {
+      if plan_has_role(plan, MaterialClearcoat) {
+        sb.write_string("  if (u_material.slots_1.y != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    let cc_uv = eval_uv(u_material.slots_1.y, in.uv0, in.uv1);\n")
+        sb.write_string("    cc = clamp(cc * textureSample(t_clearcoat, s_clearcoat, cc_uv).r, 0.0, 1.0);\n  }\n")
+      }
+      if plan_has_role(plan, MaterialClearcoatRoughness) {
+        sb.write_string("  if (u_material.slots_1.z != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    let ccr_uv = eval_uv(u_material.slots_1.z, in.uv0, in.uv1);\n")
+        sb.write_string("    cc_rough = clamp(cc_rough * textureSample(t_clearcoat_rough, s_clearcoat_rough, ccr_uv).g, 0.045, 1.0);\n  }\n")
+      }
     }
     if plan_has_role(plan, MaterialClearcoatNormal) {
       sb.write_string("  if (u_material.slots_1.w != JENEVELLE_ABSENT_SLOT) {\n")
@@ -1031,15 +1183,25 @@ fn generate_wgsl_fragment(
   sb.write_string("  var trans = clamp(u_material.alpha_ior_trans_thick.z, 0.0, 1.0);\n")
   sb.write_string("  var thick = max(u_material.alpha_ior_trans_thick.w, 0.0);\n")
   if has_transmission(config.kind) {
-    if plan_has_role(plan, MaterialTransmission) {
+    if plan_has_role(plan, MaterialTransmissionThicknessPacked) {
       sb.write_string("  if (u_material.slots_2.x != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    let tr_uv = eval_uv(u_material.slots_2.x, in.uv0, in.uv1);\n")
-      sb.write_string("    trans = clamp(trans * textureSample(t_transmission, s_transmission, tr_uv).r, 0.0, 1.0);\n  }\n")
-    }
-    if plan_has_role(plan, MaterialThickness) {
-      sb.write_string("  if (u_material.slots_2.y != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    let trp = textureSample(t_transmission_packed, s_transmission_packed, tr_uv);\n")
+      sb.write_string("    trans = clamp(trans * trp.r, 0.0, 1.0);\n")
+      sb.write_string("    thick = max(thick * trp.g, 0.0);\n  } else if (u_material.slots_2.y != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    let th_uv = eval_uv(u_material.slots_2.y, in.uv0, in.uv1);\n")
-      sb.write_string("    thick = max(thick * textureSample(t_thickness, s_thickness, th_uv).g, 0.0);\n  }\n")
+      sb.write_string("    thick = max(thick * textureSample(t_transmission_packed, s_transmission_packed, th_uv).g, 0.0);\n  }\n")
+    } else {
+      if plan_has_role(plan, MaterialTransmission) {
+        sb.write_string("  if (u_material.slots_2.x != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    let tr_uv = eval_uv(u_material.slots_2.x, in.uv0, in.uv1);\n")
+        sb.write_string("    trans = clamp(trans * textureSample(t_transmission, s_transmission, tr_uv).r, 0.0, 1.0);\n  }\n")
+      }
+      if plan_has_role(plan, MaterialThickness) {
+        sb.write_string("  if (u_material.slots_2.y != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    let th_uv = eval_uv(u_material.slots_2.y, in.uv0, in.uv1);\n")
+        sb.write_string("    thick = max(thick * textureSample(t_thickness, s_thickness, th_uv).g, 0.0);\n  }\n")
+      }
     }
   }
   // Direct lighting across all 0..min(active_count, 64) lights (SWB6-046..052)
@@ -1460,20 +1622,51 @@ fn emit_glsl_pbr_helpers(sb : StringBuilder, include_ltc : Bool) -> Unit {
     sb.write_string("  float theta_sintheta = x > 0.0 ? v : (0.5 * inversesqrt(max(1.0 - x * x, 1e-7)) - v);\n")
     sb.write_string("  return cross(v1, v2) * theta_sintheta;\n}\n\n")
     sb.write_string("float ltc_eval_quad(vec3 n, vec3 v_dir, vec3 p, mat3 minv, vec3 p0, vec3 p1, vec3 p2, vec3 p3) {\n")
-    sb.write_string("  vec3 t1 = normalize(v_dir - n * dot(v_dir, n));\n")
+    sb.write_string("  vec3 t1_raw = v_dir - n * dot(v_dir, n);\n")
+    sb.write_string("  float t1_l2 = dot(t1_raw, t1_raw);\n")
+    sb.write_string("  vec3 fb_up = abs(n.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);\n")
+    sb.write_string("  vec3 t1 = t1_l2 > 1e-10 ? (t1_raw * inversesqrt(t1_l2)) : normalize(cross(fb_up, n));\n")
     sb.write_string("  vec3 t2 = cross(n, t1);\n")
-    sb.write_string("  mat3 basis = minv * transpose(mat3(t1, t2, n));\n")
-    sb.write_string("  vec3 l0 = normalize(basis * (p0 - p));\n")
-    sb.write_string("  vec3 l1 = normalize(basis * (p1 - p));\n")
-    sb.write_string("  vec3 l2 = normalize(basis * (p2 - p));\n")
-    sb.write_string("  vec3 l3 = normalize(basis * (p3 - p));\n")
-    sb.write_string("  vec3 vsum = ltc_integrate_edge_vec(l0, l1);\n")
-    sb.write_string("  vsum += ltc_integrate_edge_vec(l1, l2);\n")
-    sb.write_string("  vsum += ltc_integrate_edge_vec(l2, l3);\n")
-    sb.write_string("  vsum += ltc_integrate_edge_vec(l3, l0);\n")
-    sb.write_string("  float len_v = length(vsum);\n")
-    sb.write_string("  float z = clamp(vsum.z / max(len_v, 1e-6), -1.0, 1.0);\n")
-    sb.write_string("  return max(len_v * (0.5 * z + 0.5), 0.0) / (2.0 * JENEVELLE_PI);\n}\n\n")
+    sb.write_string("  mat3 to_local = transpose(mat3(t1, t2, n));\n")
+    sb.write_string("  vec3 q0_l = to_local * (p0 - p);\n")
+    sb.write_string("  vec3 q1_l = to_local * (p1 - p);\n")
+    sb.write_string("  vec3 q2_l = to_local * (p2 - p);\n")
+    sb.write_string("  vec3 q3_l = to_local * (p3 - p);\n")
+    sb.write_string("  if (q0_l.z <= 0.0 && q1_l.z <= 0.0 && q2_l.z <= 0.0 && q3_l.z <= 0.0) { return 0.0; }\n")
+    sb.write_string("  vec3 q[4] = vec3[4](minv * q0_l, minv * q1_l, minv * q2_l, minv * q3_l);\n")
+    sb.write_string("  vec3 c[5];\n")
+    sb.write_string("  int nc = 0;\n")
+    sb.write_string("  for (int i = 0; i < 4; i++) {\n")
+    sb.write_string("    vec3 a = q[i];\n")
+    sb.write_string("    vec3 b = q[(i == 3) ? 0 : (i + 1)];\n")
+    sb.write_string("    bool a_in = a.z > 0.0;\n")
+    sb.write_string("    bool b_in = b.z > 0.0;\n")
+    sb.write_string("    if (a_in) {\n")
+    sb.write_string("      if (nc < 5) { c[nc] = a; nc++; }\n")
+    sb.write_string("      if (!b_in) {\n")
+    sb.write_string("        float t = a.z / max(a.z - b.z, 1e-12);\n")
+    sb.write_string("        if (nc < 5) { c[nc] = a + (b - a) * t; nc++; }\n")
+    sb.write_string("      }\n")
+    sb.write_string("    } else if (b_in) {\n")
+    sb.write_string("      float t = -a.z / max(b.z - a.z, 1e-12);\n")
+    sb.write_string("      if (nc < 5) { c[nc] = a + (b - a) * t; nc++; }\n")
+    sb.write_string("    }\n")
+    sb.write_string("  }\n")
+    sb.write_string("  if (nc < 3) { return 0.0; }\n")
+    sb.write_string("  for (int k = 0; k < 5; k++) {\n")
+    sb.write_string("    if (k < nc) {\n")
+    sb.write_string("      float l2 = dot(c[k], c[k]);\n")
+    sb.write_string("      c[k] = l2 > 1e-12 ? (c[k] * inversesqrt(l2)) : vec3(0.0);\n")
+    sb.write_string("    }\n")
+    sb.write_string("  }\n")
+    sb.write_string("  vec3 vsum = vec3(0.0);\n")
+    sb.write_string("  for (int k = 0; k < 5; k++) {\n")
+    sb.write_string("    if (k < nc) {\n")
+    sb.write_string("      int kn = (k + 1 < nc) ? (k + 1) : 0;\n")
+    sb.write_string("      vsum += ltc_integrate_edge_vec(c[k], c[kn]);\n")
+    sb.write_string("    }\n")
+    sb.write_string("  }\n")
+    sb.write_string("  return abs(vsum.z);\n}\n\n")
     sb.write_string("vec3 eval_rect_area_ltc(LightRecord rec, vec3 world_pos, vec3 n, vec3 v_dir, float roughness, vec3 diff_albedo, vec3 f0, vec3 f90) {\n")
     sb.write_string("  vec3 center = rec.position_range.xyz;\n")
     sb.write_string("  float half_w = max(rec.position_range.w * 0.5, 0.001);\n")
@@ -1491,18 +1684,17 @@ fn emit_glsl_pbr_helpers(sb : StringBuilder, include_ltc : Bool) -> Unit {
     sb.write_string("  vec3 p1 = center + right_v - up_v;\n")
     sb.write_string("  vec3 p2 = center + right_v + up_v;\n")
     sb.write_string("  vec3 p3 = center - right_v + up_v;\n")
-    sb.write_string("  float ndotv = clamp(dot(n, v_dir), 0.001, 1.0);\n")
-    sb.write_string("  float a = clamp(roughness * roughness, 0.004, 1.0);\n")
-    sb.write_string("  float inv_m00 = 1.0 / max(a, 0.04);\n")
-    sb.write_string("  float inv_m11 = 1.0 / max(a * (1.0 + 0.15 * (1.0 - ndotv)), 0.04);\n")
-    sb.write_string("  float skew = -0.35 * (1.0 - a) * sqrt(max(1.0 - ndotv * ndotv, 0.0));\n")
-    sb.write_string("  mat3 minv_spec = mat3(vec3(inv_m00, 0.0, skew), vec3(0.0, inv_m11, 0.0), vec3(0.0, 0.0, 1.0));\n")
+    sb.write_string("  float ndotv = clamp(dot(n, v_dir), 0.0, 1.0);\n")
+    sb.write_string("  vec2 ltc_uv = vec2(roughness, sqrt(1.0 - ndotv)) * (63.0 / 64.0) + (0.5 / 64.0);\n")
+    sb.write_string("  vec4 t1 = texture(u_ltc_mat, ltc_uv);\n")
+    sb.write_string("  vec4 t2 = texture(u_ltc_amp, ltc_uv);\n")
+    sb.write_string("  mat3 minv_spec = mat3(vec3(t1.x, 0.0, t1.y), vec3(0.0, 1.0, 0.0), vec3(t1.z, 0.0, t1.w));\n")
     sb.write_string("  mat3 minv_diff = mat3(1.0);\n")
     sb.write_string("  float spec_irr = ltc_eval_quad(n, v_dir, world_pos, minv_spec, p0, p1, p2, p3);\n")
     sb.write_string("  float diff_irr = ltc_eval_quad(n, v_dir, world_pos, minv_diff, p0, p1, p2, p3);\n")
-    sb.write_string("  vec3 fres = f_schlick(f0, f90, ndotv);\n")
+    sb.write_string("  vec3 spec_brdf = f0 * t2.x + (vec3(1.0) - f0) * t2.y;\n")
     sb.write_string("  vec3 rad = rec.color_intensity.rgb * rec.color_intensity.w;\n")
-    sb.write_string("  return rad * (diff_albedo * diff_irr + fres * spec_irr);\n}\n\n")
+    sb.write_string("  return rad * (diff_albedo * diff_irr + spec_brdf * spec_irr);\n}\n\n")
   }
 }
 
@@ -1738,15 +1930,25 @@ fn generate_glsl_fragment(
   if has_clearcoat(config.kind) {
     sb.write_string("  cc = clamp(u_material.coat_specular.x, 0.0, 1.0);\n")
     sb.write_string("  cc_rough = clamp(u_material.coat_specular.y, 0.045, 1.0);\n")
-    if plan_has_role(plan, MaterialClearcoat) {
+    if plan_has_role(plan, MaterialClearcoatRoughnessPacked) {
       sb.write_string("  if (u_material.slots_1.y != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    vec2 cc_uv = eval_uv(u_material.slots_1.y, v_uv0, v_uv1);\n")
-      sb.write_string("    cc = clamp(cc * texture(u_clearcoat, cc_uv).r, 0.0, 1.0);\n  }\n")
-    }
-    if plan_has_role(plan, MaterialClearcoatRoughness) {
-      sb.write_string("  if (u_material.slots_1.z != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    vec4 ccp = texture(u_clearcoat_packed, cc_uv);\n")
+      sb.write_string("    cc = clamp(cc * ccp.r, 0.0, 1.0);\n")
+      sb.write_string("    cc_rough = clamp(cc_rough * ccp.g, 0.045, 1.0);\n  } else if (u_material.slots_1.z != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    vec2 ccr_uv = eval_uv(u_material.slots_1.z, v_uv0, v_uv1);\n")
-      sb.write_string("    cc_rough = clamp(cc_rough * texture(u_clearcoat_rough, ccr_uv).g, 0.045, 1.0);\n  }\n")
+      sb.write_string("    cc_rough = clamp(cc_rough * texture(u_clearcoat_packed, ccr_uv).g, 0.045, 1.0);\n  }\n")
+    } else {
+      if plan_has_role(plan, MaterialClearcoat) {
+        sb.write_string("  if (u_material.slots_1.y != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    vec2 cc_uv = eval_uv(u_material.slots_1.y, v_uv0, v_uv1);\n")
+        sb.write_string("    cc = clamp(cc * texture(u_clearcoat, cc_uv).r, 0.0, 1.0);\n  }\n")
+      }
+      if plan_has_role(plan, MaterialClearcoatRoughness) {
+        sb.write_string("  if (u_material.slots_1.z != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    vec2 ccr_uv = eval_uv(u_material.slots_1.z, v_uv0, v_uv1);\n")
+        sb.write_string("    cc_rough = clamp(cc_rough * texture(u_clearcoat_rough, ccr_uv).g, 0.045, 1.0);\n  }\n")
+      }
     }
     if plan_has_role(plan, MaterialClearcoatNormal) {
       sb.write_string("  if (u_material.slots_1.w != JENEVELLE_ABSENT_SLOT) {\n")
@@ -1786,15 +1988,25 @@ fn generate_glsl_fragment(
   sb.write_string("  float trans = clamp(u_material.alpha_ior_trans_thick.z, 0.0, 1.0);\n")
   sb.write_string("  float thick = max(u_material.alpha_ior_trans_thick.w, 0.0);\n")
   if has_transmission(config.kind) {
-    if plan_has_role(plan, MaterialTransmission) {
+    if plan_has_role(plan, MaterialTransmissionThicknessPacked) {
       sb.write_string("  if (u_material.slots_2.x != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    vec2 tr_uv = eval_uv(u_material.slots_2.x, v_uv0, v_uv1);\n")
-      sb.write_string("    trans = clamp(trans * texture(u_transmission, tr_uv).r, 0.0, 1.0);\n  }\n")
-    }
-    if plan_has_role(plan, MaterialThickness) {
-      sb.write_string("  if (u_material.slots_2.y != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    vec4 trp = texture(u_transmission_packed, tr_uv);\n")
+      sb.write_string("    trans = clamp(trans * trp.r, 0.0, 1.0);\n")
+      sb.write_string("    thick = max(thick * trp.g, 0.0);\n  } else if (u_material.slots_2.y != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    vec2 th_uv = eval_uv(u_material.slots_2.y, v_uv0, v_uv1);\n")
-      sb.write_string("    thick = max(thick * texture(u_thickness, th_uv).g, 0.0);\n  }\n")
+      sb.write_string("    thick = max(thick * texture(u_transmission_packed, th_uv).g, 0.0);\n  }\n")
+    } else {
+      if plan_has_role(plan, MaterialTransmission) {
+        sb.write_string("  if (u_material.slots_2.x != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    vec2 tr_uv = eval_uv(u_material.slots_2.x, v_uv0, v_uv1);\n")
+        sb.write_string("    trans = clamp(trans * texture(u_transmission, tr_uv).r, 0.0, 1.0);\n  }\n")
+      }
+      if plan_has_role(plan, MaterialThickness) {
+        sb.write_string("  if (u_material.slots_2.y != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    vec2 th_uv = eval_uv(u_material.slots_2.y, v_uv0, v_uv1);\n")
+        sb.write_string("    thick = max(thick * texture(u_thickness, th_uv).g, 0.0);\n  }\n")
+      }
     }
   }
   sb.write_string("  vec3 direct = vec3(0.0);\n")
@@ -2156,6 +2368,15 @@ pub fn verify_generated_shader_program(
             ),
           )
         }
+        if !prog.fragment_source.contains("textureSampleLevel(t_ltc_mat, s_ltc_mat") ||
+          !prog.fragment_source.contains("textureSampleLevel(t_ltc_amp, s_ltc_amp") ||
+          prog.fragment_source.contains("-0.35 * (1.0 - a)") {
+          return Err(
+            ProductionAuditFailed(
+              reason="SWB6-049: WGSL lit fragment must sample real t_ltc_mat/t_ltc_amp lookup textures",
+            ),
+          )
+        }
       }
     }
     WebGl2 => {
@@ -2207,6 +2428,15 @@ pub fn verify_generated_shader_program(
             ),
           )
         }
+        if !prog.fragment_source.contains("texture(u_ltc_mat,") ||
+          !prog.fragment_source.contains("texture(u_ltc_amp,") ||
+          prog.fragment_source.contains("-0.35 * (1.0 - a)") {
+          return Err(
+            ProductionAuditFailed(
+              reason="SWB6-049: GLSL lit fragment must sample real u_ltc_mat/u_ltc_amp lookup textures",
+            ),
+          )
+        }
       }
     }
   }
@@ -2216,6 +2446,8 @@ pub fn verify_generated_shader_program(
       prog.fragment_source.contains("u_lights") ||
       prog.fragment_source.contains("t_ibl_") ||
       prog.fragment_source.contains("u_ibl_") ||
+      prog.fragment_source.contains("t_ltc_") ||
+      prog.fragment_source.contains("u_ltc_") ||
       prog.fragment_source.contains("shadow_depth_array") ||
       prog.fragment_source.contains("MUTANT_UNLIT_LIGHT_MULTIPLY") {
       return Err(

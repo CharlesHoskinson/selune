@@ -1,0 +1,1792 @@
+#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+import {
+  RUNTIME_DIR,
+  buildMinimalIndexedTriangleGlb,
+  importRuntimeModule,
+  resolveProvenanceTree,
+  runRealDualPreludeMoonProve,
+  runRealQuintInvariant,
+  withChromiumRuntimePage,
+} from "./_shared.mjs";
+
+const CAPABILITY = "renderer-abi-webgpu-and-provenance";
+
+const [
+  runtimeIndex,
+  moonbitBridge,
+  webgpuBackend,
+  devtoolsHelpers,
+  runtimeMod,
+  postfxMod,
+  mathMod,
+] = await Promise.all([
+  importRuntimeModule("index.mjs"),
+  importRuntimeModule("moonbit-bridge.mjs"),
+  importRuntimeModule("webgpu-backend.mjs"),
+  importRuntimeModule("devtools-helpers.mjs"),
+  importRuntimeModule("jenevelle-runtime.mjs"),
+  importRuntimeModule("postfx-bloom-agx.mjs"),
+  importRuntimeModule("math.mjs"),
+]);
+
+const {
+  admitFrameEnvelope,
+  getLightAbiConstants,
+  packLights5152,
+  emitProductionShader,
+  classifyAdapter: classifyBridgeAdapter,
+} = moonbitBridge;
+
+const {
+  ABI_CONSTANTS,
+  JenevelleWebGPUBackend,
+  classifyWebGPUAdapter,
+  verifyHardwareQualificationEvidence,
+  selectQualifiedBackend,
+  verifyWebGPUConventions,
+  createVirtualWebGPUDevice,
+  createVirtualWebGL2Context,
+} = webgpuBackend;
+
+const {
+  ProvenanceReceiptBuilder,
+  LikeForLikeComparator,
+  REQUIRED_GPU_RESOURCE_KEYS,
+  classifyAdapter: classifyDevtoolsAdapter,
+} = devtoolsHelpers;
+
+const { JenevelleRuntime } = runtimeMod;
+const { PostFxPipeline } = postfxMod;
+const { sha256HexSync } = mathMod;
+
+const TIERS = Object.freeze({
+  "SWB6-028": "L1",
+  "SWB6-029": "L0",
+  "SWB6-030": "L0",
+  "SWB6-031": "L1",
+  "SWB6-032": "L1",
+  "SWB6-033": "L0",
+  "SWB6-034": "L2",
+  "SWB6-035": "L0",
+  "SWB6-036": "L0",
+});
+
+function assert(cond, msg) {
+  if (!cond) {
+    throw new Error(msg);
+  }
+}
+
+function normalizeReceiptHexTree(provenanceTree) {
+  return String(provenanceTree || "").replace(/^snapshot-/, "");
+}
+
+function withCleanChromiumPage(options, callback) {
+  return withChromiumRuntimePage(
+    {
+      ...options,
+      extraFiles: { "/favicon.ico": Buffer.alloc(0), ...(options?.extraFiles || {}) },
+    },
+    callback,
+  );
+}
+
+// -----------------------------------------------------------------------------
+// SWB6-028: Atomic frame envelope pre GPU rejection (L1)
+// -----------------------------------------------------------------------------
+async function testSWB6_028() {
+  assert(typeof runtimeIndex.admitFrameEnvelope === "function", "index.mjs missing admitFrameEnvelope");
+
+  // 1. Real Quint L1 invariant + reachable witness + single-fault mutant kill
+  const qRes = runRealQuintInvariant(
+    "renderer_lifecycle.qnt",
+    "renderer_lifecycle",
+    "inv_swb6_028",
+    "witness_swb6_028",
+    "mut_swb6_028.qnt",
+    "mut_swb6_028",
+  );
+  assert(qRes.ok && qRes.witnessReached && qRes.mutantKilled, `Quint SWB6-028 check failed: ${JSON.stringify(qRes)}`);
+
+  // 2. Direct MoonBit integer-overflow & corrupted-last-span atomic pre-GPU checks
+  const abi = getLightAbiConstants().abiDigest;
+  const overflowSpan = admitFrameEnvelope({
+    abiDigest: abi,
+    frameRev: 2,
+    expectedGen: 1,
+    actualGen: 1,
+    arenaBytes: 8192,
+    spans: [
+      { destBufferId: 1, handleGen: 1, arenaOffset: 0, byteLen: 256, align: 4, destOffset: 0 },
+      { destBufferId: 2, handleGen: 1, arenaOffset: 2147483640, byteLen: 64, align: 4, destOffset: 0 },
+    ],
+    draws: [{ id: 0, indexCount: 36 }],
+  });
+  assert(
+    overflowSpan.ok === false && overflowSpan.gpuCallsPermitted === 0,
+    "Integer-overflow slice must be rejected atomically with gpuCallsPermitted=0",
+  );
+
+  const corruptLastSpan = admitFrameEnvelope({
+    abiDigest: abi,
+    frameRev: 2,
+    expectedGen: 1,
+    actualGen: 1,
+    arenaBytes: 8192,
+    spans: [
+      { destBufferId: 1, handleGen: 1, arenaOffset: 0, byteLen: 256, align: 4, destOffset: 0 },
+      { destBufferId: 2, handleGen: 1, arenaOffset: 256, byteLen: 256, align: 4, destOffset: 0 },
+      { destBufferId: 3, handleGen: 1, arenaOffset: 8000, byteLen: 512, align: 4, destOffset: 0 },
+    ],
+    draws: [{ id: 0, indexCount: 36 }],
+  });
+  assert(
+    corruptLastSpan.ok === false &&
+      corruptLastSpan.gpuCallsPermitted === 0 &&
+      /SliceOutOfBounds/i.test(String(corruptLastSpan.error || "")),
+    `Corrupted final span must fail MoonBit bounds check with gpuCallsPermitted=0: ${JSON.stringify(corruptLastSpan)}`,
+  );
+
+  // 3. LIVE Chromium WebGL2 renderFrame S-13 enforcement:
+  //    Valid frame crosses once with >=1 real GL draw; bogus { expectedGen: 7, actualGen: 7 },
+  //    forged _prevalidatedEnvelope, bad ABI digest, and OOB final span are ALL refused with 0 GL draws!
+  const triGlb = buildMinimalIndexedTriangleGlb();
+  const live = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ glbBytes }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 1,
+        });
+        try {
+          await rt.uploadGlb("tri", new Uint8Array(glbBytes));
+          let glDraws = 0;
+          const origDrawElems = rt.gl.drawElements.bind(rt.gl);
+          const origDrawArrays = rt.gl.drawArrays.bind(rt.gl);
+          const origDrawElemsInst = rt.gl.drawElementsInstanced.bind(rt.gl);
+          const origDrawArraysInst = rt.gl.drawArraysInstanced.bind(rt.gl);
+          rt.gl.drawElements = (...a) => { glDraws += 1; return origDrawElems(...a); };
+          rt.gl.drawArrays = (...a) => { glDraws += 1; return origDrawArrays(...a); };
+          rt.gl.drawElementsInstanced = (...a) => { glDraws += 1; return origDrawElemsInst(...a); };
+          rt.gl.drawArraysInstanced = (...a) => { glDraws += 1; return origDrawArraysInst(...a); };
+
+          const baseParams = {
+            camera: { position: [0, 0, 2.5], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 },
+            meshes: [{ model: "tri" }],
+            lights: [{ type: "point", position: [0, 0, 3], color: [1, 1, 1], intensity: 8.0, range: 20 }],
+            bloom: { enabled: false },
+            fxaa: false,
+            postFx: { gtao: false, shadows: false },
+          };
+
+          // Valid frame crosses once and issues real GL draws
+          glDraws = 0;
+          const validRes = rt.renderFrame(baseParams);
+          const validGlDraws = glDraws;
+          const validRev = rt.frameRev;
+
+          // S-13 Negative control A: Bogus matching generation { expectedGen: 7, actualGen: 7 } on gen 1 -> 0 GL draws!
+          glDraws = 0;
+          const bogusGenRes = rt.renderFrame({
+            ...baseParams,
+            expectedGen: 7,
+            actualGen: 7,
+          });
+          const bogusGenGlDraws = glDraws;
+          const revAfterBogus = rt.frameRev;
+
+          // S-13 Negative control B: Forged `_prevalidatedEnvelope` bypass attempt -> 0 GL draws!
+          glDraws = 0;
+          const forgedRes = rt.renderFrame({
+            ...baseParams,
+            _prevalidatedEnvelope: { ok: true, hostCrossings: 1, gpuCallsPermitted: 99, abiDigest: rt.abiDigest },
+            expectedGen: 7,
+            actualGen: 7,
+            abiDigest: "0".repeat(64),
+          });
+          const forgedGlDraws = glDraws;
+
+          // Negative control C: Bad ABI digest -> 0 GL draws!
+          glDraws = 0;
+          const badAbiRes = rt.renderFrame({
+            ...baseParams,
+            abiDigest: "0".repeat(64),
+          });
+          const badAbiGlDraws = glDraws;
+
+          // Negative control D: Valid leading spans + corrupted final span -> 0 GL draws!
+          glDraws = 0;
+          const oobSpanRes = rt.renderFrame({
+            ...baseParams,
+            arenaBytes: 8192,
+            spans: [
+              { destBufferId: 1, handleGen: 1, arenaOffset: 0, byteLen: 256, align: 4, destOffset: 0 },
+              { destBufferId: 2, handleGen: 1, arenaOffset: 8000, byteLen: 512, align: 4, destOffset: 0 },
+            ],
+          });
+          const oobSpanGlDraws = glDraws;
+
+          return {
+            validOk: validRes.ok === true && validRes.hostCrossings === 1 && validRes.drawCalls >= 1 && validGlDraws >= 1,
+            bogusGenRefused:
+              bogusGenRes.ok === false &&
+              bogusGenRes.refused === true &&
+              bogusGenRes.code === "STALE_GENERATION" &&
+              bogusGenRes.gpuCallsPermitted === 0 &&
+              bogusGenGlDraws === 0 &&
+              revAfterBogus === validRev,
+            forgedRefused:
+              forgedRes.ok === false &&
+              forgedRes.refused === true &&
+              forgedRes.gpuCallsPermitted === 0 &&
+              forgedGlDraws === 0,
+            badAbiRefused:
+              badAbiRes.ok === false &&
+              badAbiRes.refused === true &&
+              badAbiRes.gpuCallsPermitted === 0 &&
+              badAbiGlDraws === 0,
+            oobSpanRefused:
+              oobSpanRes.ok === false &&
+              oobSpanRes.refused === true &&
+              oobSpanRes.gpuCallsPermitted === 0 &&
+              oobSpanGlDraws === 0,
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      { glbBytes: Array.from(triGlb) },
+    );
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
+    return out;
+  });
+
+  assert(live.validOk, "Live Chromium valid renderFrame must succeed with 1 crossing and >=1 GL draw");
+  assert(live.bogusGenRefused, "S-13: bogus { expectedGen: 7, actualGen: 7 } must be refused with 0 GL draws");
+  assert(live.forgedRefused, "S-13: forged _prevalidatedEnvelope must be refused with 0 GL draws");
+  assert(live.badAbiRefused, "Bad ABI digest must be refused on live Chromium with 0 GL draws");
+  assert(live.oobSpanRefused, "Corrupted final span must be refused on live Chromium with 0 GL draws");
+}
+
+// -----------------------------------------------------------------------------
+// SWB6-029: Single crossing batched frame submission (L0)
+// -----------------------------------------------------------------------------
+async function testSWB6_029() {
+  const triGlb = buildMinimalIndexedTriangleGlb();
+  const live = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ glbBytes }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 1,
+        });
+        try {
+          await rt.uploadGlb("tri", new Uint8Array(glbBytes));
+          let glDraws = 0;
+          const origDrawElems = rt.gl.drawElements.bind(rt.gl);
+          const origDrawArrays = rt.gl.drawArrays.bind(rt.gl);
+          rt.gl.drawElements = (...a) => { glDraws += 1; return origDrawElems(...a); };
+          rt.gl.drawArrays = (...a) => { glDraws += 1; return origDrawArrays(...a); };
+
+          // 1. Positive: 100 mesh draw items batched into ONE real Chromium renderFrame -> 1 host crossing!
+          const meshes100 = Array.from({ length: 100 }, (_, i) => ({
+            model: "tri",
+            position: [((i % 10) - 4.5) * 0.25, (Math.floor(i / 10) - 4.5) * 0.25, 0],
+            scale: 0.12,
+          }));
+          glDraws = 0;
+          const batchRes = rt.renderFrame({
+            camera: { position: [0, 0, 5.0], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 },
+            meshes: meshes100,
+            lights: [{ type: "point", position: [0, 0, 6], color: [1, 1, 1], intensity: 10.0, range: 30 }],
+            bloom: { enabled: false },
+            fxaa: false,
+            postFx: { gtao: false, shadows: false },
+          });
+          const batchGlDraws = glDraws;
+          const telemetryCrossings = rt.getTelemetry().lastSubmissionCrossings;
+
+          // Also verify submitFrameEnvelope with 100 draws crosses exactly once
+          const envRes = rt.submitFrameEnvelope({
+            abiDigest: rt.abiDigest,
+            frameRev: rt.frameRev + 1,
+            expectedGen: rt.generation,
+            actualGen: rt.generation,
+            arenaBytes: 65536,
+            spans: [
+              { destBufferId: 1, handleGen: rt.generation, arenaOffset: 0, byteLen: 5152, align: 16, destOffset: 0 },
+              { destBufferId: 2, handleGen: rt.generation, arenaOffset: 5152, byteLen: 100 * 64, align: 16, destOffset: 0 },
+            ],
+            draws: Array.from({ length: 100 }, (_, i) => ({ id: i, indexCount: 3 })),
+          });
+
+          // 2. S-13 Negative controls on renderFrame: bogus gen & forged _prevalidatedEnvelope -> 0 GL draws!
+          glDraws = 0;
+          const bogusRes = rt.renderFrame({
+            expectedGen: 7,
+            actualGen: 7,
+            camera: { position: [0, 0, 5.0], target: [0, 0, 0] },
+            meshes: [{ model: "tri" }],
+          });
+          const bogusDraws = glDraws;
+
+          glDraws = 0;
+          const forgedRes = rt.renderFrame({
+            _prevalidatedEnvelope: { ok: true, hostCrossings: 1, gpuCallsPermitted: 99 },
+            expectedGen: 7,
+            actualGen: 7,
+            camera: { position: [0, 0, 5.0], target: [0, 0, 0] },
+            meshes: [{ model: "tri" }],
+          });
+          const forgedDraws = glDraws;
+
+          // 3. Negative control: per-draw mutant submits 100 separate envelopes -> 100 crossings (violates budget=1)
+          let mutantCrossings = 0;
+          for (let i = 0; i < 100; i += 1) {
+            const single = rt.submitFrameEnvelope({
+              abiDigest: rt.abiDigest,
+              frameRev: rt.frameRev + 1,
+              expectedGen: rt.generation,
+              actualGen: rt.generation,
+              arenaBytes: 65536,
+              spans: [{ destBufferId: 2, handleGen: rt.generation, arenaOffset: i * 64, byteLen: 64, align: 16, destOffset: 0 }],
+              draws: [{ id: i, indexCount: 3 }],
+            });
+            if (!single.ok) throw new Error(`Mutant single envelope ${i} failed`);
+            mutantCrossings += single.hostCrossings;
+          }
+
+          return {
+            batchOk:
+              batchRes.ok === true &&
+              batchRes.hostCrossings === 1 &&
+              telemetryCrossings === 1 &&
+              batchRes.drawCalls >= 100 &&
+              batchGlDraws >= 100,
+            envOk: envRes.ok === true && envRes.drawCount === 100 && envRes.hostCrossings === 1,
+            bogusRefused: bogusRes.ok === false && bogusRes.refused === true && bogusDraws === 0,
+            forgedRefused: forgedRes.ok === false && forgedRes.refused === true && forgedDraws === 0,
+            mutantCrossings,
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      { glbBytes: Array.from(triGlb) },
+    );
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
+    return out;
+  });
+
+  assert(live.batchOk, "100-draw live Chromium batched renderFrame must execute in 1 host crossing with >=100 GL draws");
+  assert(live.envOk, "100-draw batched FrameEnvelope must execute in 1 host crossing");
+  assert(live.bogusRefused, "S-13: bogus { expectedGen: 7, actualGen: 7 } must refuse with 0 GL draws");
+  assert(live.forgedRefused, "S-13: forged _prevalidatedEnvelope must refuse with 0 GL draws");
+  assert(live.mutantCrossings === 100, `Per-draw mutant must record 100 crossings (got ${live.mutantCrossings})`);
+}
+
+// -----------------------------------------------------------------------------
+// SWB6-030: Retained device REAL CHROMIUM DAWN WebGPU frame execution (L0)
+// -----------------------------------------------------------------------------
+async function testSWB6_030() {
+  // 1. REAL CHROMIUM DAWN WEBGPU LIVE EXECUTION (Closes S-02 / S-03 / F-06!)
+  const triGlb = buildMinimalIndexedTriangleGlb({
+    baseColorFactor: [0.95, 0.35, 0.2, 1.0],
+    metallicFactor: 0.05,
+    roughnessFactor: 0.35,
+  });
+
+  const dawnRes = await withCleanChromiumPage(
+    { enableWebGPU: true, width: 128, height: 128 },
+    async ({ page, consoleErrors, pageErrors }) => {
+      const out = await page.evaluate(
+        async ({ glbBytes }) => {
+          const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+          const { JenevelleWebGPUBackend } = await import("/runtime/webgpu-backend.mjs");
+          const { sha256HexSync } = await import("/runtime/math.mjs");
+
+          if (!navigator.gpu) {
+            throw new Error("Chromium Dawn navigator.gpu is unavailable");
+          }
+          const canvas = document.getElementById("c");
+          const rt = await JenevelleRuntime.createAsync(canvas, {
+            preferWebGPU: true,
+            allowSoftwareWebGPU: true,
+            width: 128,
+            height: 128,
+          });
+          try {
+            const retainedRealDevice = Boolean(
+              rt.backend === "webgpu" &&
+                rt.deviceRetained === true &&
+                rt.webgpuBackend instanceof JenevelleWebGPUBackend &&
+                rt.webgpuBackend.device &&
+                !rt.webgpuBackend.device.__isVirtualWebGPUDevice &&
+                typeof rt.webgpuBackend.device.createRenderPipeline === "function",
+            );
+            if (!retainedRealDevice) {
+              throw new Error(`Expected retained real Chromium Dawn GPUDevice (backend=${rt.backend}, retained=${rt.deviceRetained})`);
+            }
+
+            // (a) Empty scene renderFrameAsync MUST refuse with WEBGPU_NOT_EXECUTABLE (S-03)
+            const camera = { position: [0, 0, 2.5], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 };
+            const lights = [{ type: "point", position: [0.5, 0.5, 3.0], color: [1, 1, 1], intensity: 10.0, range: 25 }];
+            const emptyRes = await rt.renderFrameAsync({ camera });
+
+            // (b) Upload real GLB mesh to Dawn GPUDevice
+            const up = await rt.uploadGlb("tri", new Uint8Array(glbBytes));
+            const uploadedMeshCount = Array.isArray(up?.meshes) ? up.meshes.length : 0;
+
+            // (b2) S2-02: Explicit empty selection MUST NOT silently fall back to drawing uploaded meshes!
+            const emptyMeshesRes = await rt.renderFrame({ camera, lights, meshes: [] });
+            const emptyInstancesRes = await rt.renderFrame({ camera, lights, instances: [] });
+            const emptyDrawItemsRes = await rt.renderFrame({ camera, lights, drawItems: [] });
+
+            // (c) Real Dawn renderFrame (omitting meshes/instances) -> ok===true, drawCalls>0,
+            //     3 DISTINCT real gpu_copyTextureToBuffer pass readbacks (S2-03)!
+            const frame = await rt.renderFrame({
+              camera,
+              lights,
+              clearColor: [0, 0, 0, 1],
+              enableShadowPass: true,
+              enablePostProcess: true,
+            });
+
+            const execFrame = await rt.webgpuBackend.executeFrame({
+              generation: rt.generation,
+              width: 128,
+              height: 128,
+              camera,
+              lights,
+              clearColor: { r: 0, g: 0, b: 0, a: 1 },
+              shadows: { enabled: true },
+              enablePostProcess: true,
+              requireDraw: true,
+            });
+
+            const pixelStats = (rb) => {
+              if (!(rb instanceof Uint8Array) || rb.length !== 128 * 128 * 4) {
+                return { validLen: false, nonBlack: 0, maxChannel: 0, sha256: null };
+              }
+              let nonBlack = 0;
+              let maxChannel = 0;
+              for (let i = 0; i < rb.length; i += 4) {
+                if (rb[i] > 4 || rb[i + 1] > 4 || rb[i + 2] > 4) nonBlack += 1;
+                if (rb[i] > maxChannel) maxChannel = rb[i];
+                if (rb[i + 1] > maxChannel) maxChannel = rb[i + 1];
+                if (rb[i + 2] > maxChannel) maxChannel = rb[i + 2];
+              }
+              return { validLen: true, nonBlack, maxChannel, sha256: sha256HexSync(rb) };
+            };
+
+            const rtPassKeys = Array.isArray(rt._lastWebGpuFrameResult?.passKeys)
+              ? rt._lastWebGpuFrameResult.passKeys
+              : Object.keys(frame?.passReadbacks || {});
+            const rtPassStats = {
+              shadow_depth: pixelStats(frame?.passReadbacks?.shadow_depth),
+              pbr_3d: pixelStats(frame?.passReadbacks?.pbr_3d),
+              post_process: pixelStats(frame?.passReadbacks?.post_process),
+            };
+            const execPassKeys = Array.isArray(execFrame?.passKeys) ? execFrame.passKeys : [];
+            const execPassStats = {
+              shadow_depth: pixelStats(execFrame?.passReadbacks?.shadow_depth),
+              pbr_3d: pixelStats(execFrame?.passReadbacks?.pbr_3d),
+              post_process: pixelStats(execFrame?.passReadbacks?.post_process),
+            };
+
+            const pbrStats = pixelStats(frame?.readbackRgba);
+            const nonBlackPixels = pbrStats.nonBlack;
+            const maxChannel = pbrStats.maxChannel;
+
+            // (c1) S2-03 Explicit readbackPass selection switches readbackRgba to the requested pass
+            const shadowSelFrame = await rt.renderFrame({
+              camera,
+              lights,
+              clearColor: [0, 0, 0, 1],
+              enableShadowPass: true,
+              enablePostProcess: true,
+              readbackPass: "shadow_depth",
+            });
+            const postSelFrame = await rt.renderFrame({
+              camera,
+              lights,
+              clearColor: [0, 0, 0, 1],
+              enableShadowPass: true,
+              enablePostProcess: true,
+              readbackPass: "post_process",
+            });
+            const shadowSelMatches =
+              shadowSelFrame.ok === true &&
+              shadowSelFrame.readbackSource === "gpu_copyTextureToBuffer" &&
+              pixelStats(shadowSelFrame.readbackRgba).sha256 === rtPassStats.shadow_depth.sha256 &&
+              pixelStats(shadowSelFrame.readbackRgba).sha256 !== rtPassStats.pbr_3d.sha256;
+            const postSelMatches =
+              postSelFrame.ok === true &&
+              postSelFrame.readbackSource === "gpu_copyTextureToBuffer" &&
+              pixelStats(postSelFrame.readbackRgba).sha256 === rtPassStats.post_process.sha256 &&
+              pixelStats(postSelFrame.readbackRgba).sha256 !== rtPassStats.pbr_3d.sha256;
+
+            // (c2) S2-03 Negative controls: unknown readbackPass & disabled shadow_depth pass refused!
+            const bogusRenderRes = await rt.renderFrame({
+              camera,
+              lights,
+              readbackPass: "bogus_pass",
+            });
+            const bogusExecRes = await rt.webgpuBackend.executeFrame({
+              generation: rt.generation,
+              width: 128,
+              height: 128,
+              camera,
+              lights,
+              readbackPass: "bogus_pass",
+              requireDraw: true,
+            });
+            const disabledShadowExecRes = await rt.webgpuBackend.executeFrame({
+              generation: rt.generation,
+              width: 128,
+              height: 128,
+              camera,
+              lights,
+              shadows: { enabled: false },
+              readbackPass: "shadow_depth",
+              requireDraw: true,
+            });
+            const disabledShadowRenderRes = await rt.renderFrame({
+              camera,
+              lights,
+              enableShadowPass: false,
+              readbackPass: "shadow_depth",
+            });
+
+            // (d) Negative control 1: Broken WGSL shader on real Dawn GPUDevice -> ok===false, readbackRgba===null!
+            const brokenWgsl = "@fragment fn broken_entry( {{{ invalid wgsl syntax !!!";
+            const brokenRes = await rt.webgpuBackend.executeFrame({
+              shaderOverrides: {
+                pbr_3d: {
+                  wgsl: brokenWgsl,
+                  expectedSha256: sha256HexSync(brokenWgsl),
+                  skipStubCheck: true,
+                },
+              },
+            });
+
+            // (e) Negative control 2: Destroyed real Dawn GPUDevice -> ok===false, readbackRgba===null!
+            rt.webgpuBackend.device.destroy();
+            await new Promise((r) => setTimeout(r, 20));
+            const destroyedRes = await rt.renderFrameAsync({
+              camera: { position: [0, 0, 2.5], target: [0, 0, 0] },
+            });
+
+            return {
+              retainedRealDevice,
+              emptyRefused:
+                emptyRes.ok === false &&
+                emptyRes.refused === true &&
+                emptyRes.code === "WEBGPU_NOT_EXECUTABLE" &&
+                emptyRes.drawCalls === 0 &&
+                emptyRes.readbackSource === "none",
+              emptyMeshesRefused:
+                emptyMeshesRes.ok === false &&
+                emptyMeshesRes.refused === true &&
+                emptyMeshesRes.code === "WEBGPU_NOT_EXECUTABLE" &&
+                emptyMeshesRes.drawCalls === 0 &&
+                emptyMeshesRes.readbackRgba === null,
+              emptyInstancesRefused:
+                emptyInstancesRes.ok === false &&
+                emptyInstancesRes.refused === true &&
+                emptyInstancesRes.code === "WEBGPU_NOT_EXECUTABLE" &&
+                emptyInstancesRes.drawCalls === 0 &&
+                emptyInstancesRes.readbackRgba === null,
+              emptyDrawItemsRefused:
+                emptyDrawItemsRes.ok === false &&
+                emptyDrawItemsRes.refused === true &&
+                emptyDrawItemsRes.code === "WEBGPU_NOT_EXECUTABLE" &&
+                emptyDrawItemsRes.drawCalls === 0 &&
+                emptyDrawItemsRes.readbackRgba === null,
+              uploadedMeshCount,
+              frameOk:
+                frame.ok === true &&
+                frame.backend === "webgpu" &&
+                frame.deviceRetained === true &&
+                frame.drawCalls >= 1 &&
+                frame.readbackSource === "gpu_copyTextureToBuffer",
+              execFrameOk:
+                execFrame.ok === true &&
+                execFrame.drawCalls >= 1 &&
+                execFrame.readbackSource === "gpu_copyTextureToBuffer",
+              rtPassKeys,
+              rtPassStats,
+              execPassKeys,
+              execPassStats,
+              nonBlackPixels,
+              maxChannel,
+              shadowSelMatches,
+              postSelMatches,
+              bogusRenderRefused:
+                bogusRenderRes.ok === false &&
+                bogusRenderRes.refused === true &&
+                bogusRenderRes.code === "UNSUPPORTED_READBACK_PASS" &&
+                bogusRenderRes.drawCalls === 0 &&
+                bogusRenderRes.readbackRgba === null,
+              bogusExecRefused:
+                bogusExecRes.ok === false &&
+                bogusExecRes.code === "UNSUPPORTED_READBACK_PASS" &&
+                bogusExecRes.drawCalls === 0 &&
+                bogusExecRes.readbackRgba === null,
+              disabledShadowExecRefused:
+                disabledShadowExecRes.ok === false &&
+                disabledShadowExecRes.code === "SHADOW_PASS_DISABLED" &&
+                disabledShadowExecRes.drawCalls === 0 &&
+                disabledShadowExecRes.readbackRgba === null,
+              disabledShadowRenderRefused:
+                disabledShadowRenderRes.ok === false &&
+                disabledShadowRenderRes.refused === true &&
+                disabledShadowRenderRes.code === "SHADOW_PASS_DISABLED" &&
+                disabledShadowRenderRes.drawCalls === 0 &&
+                disabledShadowRenderRes.readbackRgba === null,
+              brokenRefused: brokenRes.ok === false && brokenRes.readbackRgba === null,
+              destroyedRefused: destroyedRes.ok === false && destroyedRes.readbackRgba === null,
+            };
+          } finally {
+            rt.dispose();
+          }
+        },
+        { glbBytes: Array.from(triGlb) },
+      );
+      assert(pageErrors.length === 0, `Chromium Dawn page errors: ${pageErrors.join("; ")}`);
+      // Note: Dawn validation error from intentional broken WGSL negative control may log to console; filter only unexpected errors if any
+      const unexpectedConsoleErrors = consoleErrors.filter((t) => !/shader|wgsl|validation|destroyed|lost|device/i.test(t));
+      assert(unexpectedConsoleErrors.length === 0, `Unexpected Chromium Dawn console errors: ${unexpectedConsoleErrors.join("; ")}`);
+      return out;
+    },
+  );
+
+  assert(dawnRes.retainedRealDevice, "Chromium Dawn must retain a real GPUDevice");
+  assert(dawnRes.emptyRefused, "Empty WebGPU renderFrameAsync must refuse with WEBGPU_NOT_EXECUTABLE");
+  assert(dawnRes.uploadedMeshCount >= 1, `uploadGlb must upload >=1 WebGPU mesh (got ${dawnRes.uploadedMeshCount})`);
+  assert(
+    dawnRes.emptyMeshesRefused,
+    "S2-02: renderFrame({ meshes: [] }) must refuse with WEBGPU_NOT_EXECUTABLE, drawCalls=0, readbackRgba=null",
+  );
+  assert(
+    dawnRes.emptyInstancesRefused,
+    "S2-02: renderFrame({ instances: [] }) must refuse with WEBGPU_NOT_EXECUTABLE, drawCalls=0, readbackRgba=null",
+  );
+  assert(
+    dawnRes.emptyDrawItemsRefused,
+    "S2-02: renderFrame({ drawItems: [] }) must refuse with WEBGPU_NOT_EXECUTABLE, drawCalls=0, readbackRgba=null",
+  );
+  assert(dawnRes.frameOk, "Real Dawn renderFrame (omitted selection) must return ok=true, drawCalls>=1, readbackSource=gpu_copyTextureToBuffer");
+  assert(dawnRes.execFrameOk, "Real Dawn executeFrame must return ok=true, drawCalls>=1, readbackSource=gpu_copyTextureToBuffer");
+  assert(
+    dawnRes.nonBlackPixels >= 100 && dawnRes.maxChannel >= 40,
+    `Real Dawn GPU readback must contain non-black shaded pixels (nonBlack=${dawnRes.nonBlackPixels}, maxChannel=${dawnRes.maxChannel})`,
+  );
+
+  // S2-03: Verify 3 distinct real gpu_copyTextureToBuffer pass readbacks (shadow_depth, pbr_3d, post_process)
+  for (const [label, keys, stats] of [
+    ["renderFrame", dawnRes.rtPassKeys, dawnRes.rtPassStats],
+    ["executeFrame", dawnRes.execPassKeys, dawnRes.execPassStats],
+  ]) {
+    for (const k of ["shadow_depth", "pbr_3d", "post_process"]) {
+      assert(keys.includes(k), `S2-03 (${label}): passKeys missing '${k}': ${JSON.stringify(keys)}`);
+      assert(
+        stats[k] && stats[k].validLen && stats[k].nonBlack >= 50 && stats[k].maxChannel >= 16,
+        `S2-03 (${label}): pass '${k}' must contain real non-black pixels: ${JSON.stringify(stats[k])}`,
+      );
+    }
+    const dShadow = stats.shadow_depth.sha256;
+    const dPbr = stats.pbr_3d.sha256;
+    const dPost = stats.post_process.sha256;
+    assert(
+      dShadow !== dPbr && dPbr !== dPost && dShadow !== dPost,
+      `S2-03 (${label}): 3 pass readbacks must have pairwise-distinct SHA-256 digests: shadow=${dShadow}, pbr=${dPbr}, post=${dPost}`,
+    );
+  }
+  assert(
+    dawnRes.shadowSelMatches && dawnRes.postSelMatches,
+    `S2-03: explicit readbackPass selection must switch readbackRgba to shadow_depth/post_process (shadow=${dawnRes.shadowSelMatches}, post=${dawnRes.postSelMatches})`,
+  );
+  assert(
+    dawnRes.bogusRenderRefused && dawnRes.bogusExecRefused,
+    "S2-03: readbackPass='bogus_pass' must refuse immediately with UNSUPPORTED_READBACK_PASS",
+  );
+  assert(
+    dawnRes.disabledShadowExecRefused && dawnRes.disabledShadowRenderRefused,
+    "S2-03: readbackPass='shadow_depth' with shadows disabled must refuse immediately with SHADOW_PASS_DISABLED",
+  );
+  assert(dawnRes.brokenRefused, "Broken WGSL on real Dawn GPUDevice must return ok=false, readbackRgba=null");
+  assert(dawnRes.destroyedRefused, "Destroyed real Dawn GPUDevice must return ok=false, readbackRgba=null");
+
+  // 2. Negative control (S-02): Virtual mock adapter MUST classify as virtual_mock (NEVER qualified hardware!)
+  const mockCls = classifyWebGPUAdapter(createVirtualWebGPUDevice().adapter);
+  assert(
+    mockCls.adapterClass === "virtual_mock" &&
+      mockCls.isHardware === false &&
+      mockCls.qualifiedHardware === false,
+    `createVirtualWebGPUDevice().adapter must classify as virtual_mock (got ${JSON.stringify(mockCls)})`,
+  );
+
+  // 3. Convention gate negative controls: silent WebGL2 substitution, OpenGL [-1,1] clip depth, inverted Y orientation
+  const mutSub = verifyWebGPUConventions({
+    backend: "webgl2",
+    deviceRetained: false,
+    clipDepthConvention: "zero_to_one",
+    renderTargetYOrientation: "top_left_aligned",
+  });
+  assert(
+    mutSub.ok === false && mutSub.failures.some((f) => f.code === "SILENT_WEBGL2_SUBSTITUTION"),
+    "Silent WebGL2 substitution mutant must be rejected",
+  );
+  const mutClip = verifyWebGPUConventions({
+    backend: "webgpu",
+    deviceRetained: true,
+    clipDepthConvention: "minus_one_to_one",
+    renderTargetYOrientation: "top_left_aligned",
+  });
+  assert(
+    mutClip.ok === false && mutClip.failures.some((f) => f.code === "CLIP_DEPTH_CONVENTION_ERROR"),
+    "OpenGL [-1, 1] clip-depth mutant must be rejected",
+  );
+  const mutY = verifyWebGPUConventions({
+    backend: "webgpu",
+    deviceRetained: true,
+    clipDepthConvention: "zero_to_one",
+    renderTargetYOrientation: "bottom_left_inverted",
+    expectedTopRowBrighter: true,
+    topRowLuma: 10,
+    bottomRowLuma: 90,
+  });
+  assert(
+    mutY.ok === false && mutY.failures.some((f) => f.code === "VERTICAL_ORIENTATION_INVERTED"),
+    "Vertically inverted Y-orientation mutant must be rejected",
+  );
+}
+
+// -----------------------------------------------------------------------------
+// SWB6-031: Qualified backend fallback selection (L1)
+// -----------------------------------------------------------------------------
+async function testSWB6_031() {
+  // 1. Real Quint L1 invariant + reachable witness + single-fault mutant kill
+  const qRes = runRealQuintInvariant(
+    "renderer_lifecycle.qnt",
+    "renderer_lifecycle",
+    "inv_swb6_031",
+    "witness_swb6_031",
+    "mut_swb6_031.qnt",
+    "mut_swb6_031",
+  );
+  assert(qRes.ok && qRes.witnessReached && qRes.mutantKilled, `Quint SWB6-031 check failed: ${JSON.stringify(qRes)}`);
+
+  const hwGlFactory = () => createVirtualWebGL2Context({ renderer: "ANGLE (NVIDIA GeForce RTX 5090)" });
+
+  // 2. Positive A + F2-06: WebGPU unavailable -> deterministic fallback to WebGL2 with typed reason;
+  //    createVirtualWebGL2Context() (default AND NVIDIA-spoofed AND plain-object mock) MUST classify as
+  //    adapterClass==="virtual_mock" and qualifiedHardware===false (NEVER "hardware_webgl2"!)
+  const defaultMockGlSel = await selectQualifiedBackend({
+    preferWebGPU: true,
+    webgpuFactory: null,
+    webgl2Factory: () => createVirtualWebGL2Context(),
+  });
+  assert(
+    defaultMockGlSel.ok &&
+      defaultMockGlSel.backend === "webgl2" &&
+      defaultMockGlSel.fallbackReason === "WEBGPU_API_UNAVAILABLE" &&
+      defaultMockGlSel.adapterClass === "virtual_mock" &&
+      defaultMockGlSel.adapterClass !== "hardware_webgl2" &&
+      defaultMockGlSel.qualifiedHardware === false &&
+      defaultMockGlSel.isHardware === false,
+    `F2-06: default createVirtualWebGL2Context() must classify as virtual_mock (qualifiedHardware=false): ${JSON.stringify(defaultMockGlSel)}`,
+  );
+
+  const noGpuSel = await selectQualifiedBackend({
+    preferWebGPU: true,
+    webgpuFactory: null,
+    webgl2Factory: hwGlFactory,
+  });
+  assert(
+    noGpuSel.ok &&
+      noGpuSel.backend === "webgl2" &&
+      noGpuSel.fallbackReason === "WEBGPU_API_UNAVAILABLE" &&
+      noGpuSel.adapterClass === "virtual_mock" &&
+      noGpuSel.adapterClass !== "hardware_webgl2" &&
+      noGpuSel.qualifiedHardware === false &&
+      noGpuSel.isHardware === false,
+    `F2-06: NVIDIA-spoofed createVirtualWebGL2Context() must still classify as virtual_mock (qualifiedHardware=false): ${JSON.stringify(noGpuSel)}`,
+  );
+
+  const plainSpoofGlSel = await selectQualifiedBackend({
+    preferWebGPU: true,
+    webgpuFactory: null,
+    webgl2Factory: () => ({
+      RENDERER: 0x1f01,
+      VENDOR: 0x1f00,
+      getExtension: (n) =>
+        n === "WEBGL_debug_renderer_info"
+          ? { UNMASKED_RENDERER_WEBGL: 0x9246, UNMASKED_VENDOR_WEBGL: 0x9245 }
+          : null,
+      getParameter: (p) =>
+        p === 0x9246 || p === 0x1f01 ? "ANGLE (NVIDIA GeForce RTX 5090)" : "NVIDIA Corporation",
+    }),
+  });
+  assert(
+    plainSpoofGlSel.ok &&
+      plainSpoofGlSel.backend === "webgl2" &&
+      plainSpoofGlSel.adapterClass === "virtual_mock" &&
+      plainSpoofGlSel.adapterClass !== "hardware_webgl2" &&
+      plainSpoofGlSel.qualifiedHardware === false,
+    `F2-06: plain spoofed WebGL2 mock must classify as virtual_mock (never hardware_webgl2): ${JSON.stringify(plainSpoofGlSel)}`,
+  );
+
+  // 3. Positive B: Software WebGPU adapter (SwiftShader) rejected -> deterministic fallback to WebGL2
+  const swGpu = createVirtualWebGPUDevice({
+    adapterInfo: {
+      vendor: "google",
+      architecture: "cpu",
+      device: "SwiftShader",
+      description: "Google SwiftShader Software Rasterizer",
+      isFallbackAdapter: true,
+    },
+  });
+  const swSel = await selectQualifiedBackend({
+    preferWebGPU: true,
+    allowSoftwareWebGPU: false,
+    webgpuFactory: swGpu.factory,
+    webgl2Factory: hwGlFactory,
+  });
+  assert(
+    swSel.ok && swSel.backend === "webgl2" && swSel.fallbackReason === "WEBGPU_SOFTWARE_ADAPTER_REJECTED",
+    `Software WebGPU must fall back to WebGL2: ${JSON.stringify(swSel)}`,
+  );
+
+  // 4. Positive C: Both WebGPU and WebGL2 unavailable -> deterministic static_checkpoint without throwing
+  const staticRt = await JenevelleRuntime.createAsync({
+    preferWebGPU: true,
+    webgpuFactory: null,
+    webgl2Factory: () => null,
+  });
+  try {
+    assert(
+      staticRt.backend === "static_checkpoint" &&
+        staticRt.adapterClass === "static_checkpoint" &&
+        staticRt.qualifiedHardware === false &&
+        typeof staticRt.fallbackReason === "string" &&
+        staticRt.fallbackReason.includes("WEBGL2_UNAVAILABLE"),
+      `Expected static_checkpoint fallback with typed reason, got backend=${staticRt.backend} reason=${staticRt.fallbackReason}`,
+    );
+  } finally {
+    staticRt.dispose();
+  }
+
+  // 5. Negative control A: WebGPU requestDevice denied -> falls back to WebGL2 cleanly
+  const denyDevGpu = createVirtualWebGPUDevice({ failRequestDevice: true });
+  const denySel = await selectQualifiedBackend({
+    preferWebGPU: true,
+    allowSoftwareWebGPU: true,
+    webgpuFactory: denyDevGpu.factory,
+    webgl2Factory: hwGlFactory,
+  });
+  assert(
+    denySel.ok && denySel.backend === "webgl2" && denySel.fallbackReason === "WEBGPU_REQUEST_DEVICE_FAILED",
+    `Denied requestDevice must fall back to WebGL2 with WEBGPU_REQUEST_DEVICE_FAILED: ${JSON.stringify(denySel)}`,
+  );
+
+  // 6. Negative control B: Forced software WebGPU & virtual mock MUST be rejected as qualified hardware!
+  const forcedSwSel = await selectQualifiedBackend({
+    preferWebGPU: true,
+    allowSoftwareWebGPU: true,
+    webgpuFactory: swGpu.factory,
+    webgl2Factory: hwGlFactory,
+  });
+  assert(
+    forcedSwSel.backend === "webgpu" &&
+      forcedSwSel.adapterClass === "software_fallback" &&
+      forcedSwSel.qualifiedHardware === false,
+    "Forced SwiftShader adapter must never classify as qualifiedHardware",
+  );
+  const spoofCheck = verifyHardwareQualificationEvidence({
+    claimedAdapterClass: "hardware_webgpu",
+    adapterInfo: forcedSwSel.adapterInfo,
+    isFallbackAdapter: forcedSwSel.adapterInfo.isFallbackAdapter,
+  });
+  assert(
+    spoofCheck.ok === false && spoofCheck.code === "SPOOFED_HARDWARE_ADAPTER_CLAIM",
+    `Submitting forced SwiftShader as hardware_webgpu must be rejected: ${JSON.stringify(spoofCheck)}`,
+  );
+  const mockSpoofCheck = verifyHardwareQualificationEvidence({
+    claimedAdapterClass: "hardware_webgpu",
+    adapterInfo: createVirtualWebGPUDevice().adapter.info,
+    isVirtualMock: true,
+  });
+  assert(
+    mockSpoofCheck.ok === false && mockSpoofCheck.code === "SPOOFED_HARDWARE_ADAPTER_CLAIM",
+    `Submitting virtual mock as hardware_webgpu must be rejected: ${JSON.stringify(mockSpoofCheck)}`,
+  );
+  const bridgeSwCls = classifyBridgeAdapter({
+    vendor: "google",
+    arch: "cpu",
+    desc: "Google SwiftShader Software Rasterizer",
+    isFallback: true,
+    shadedOk: true,
+  });
+  assert(bridgeSwCls.ok && bridgeSwCls.isHardware === false, "MoonBit classifyAdapter must reject SwiftShader as hardware");
+}
+
+// -----------------------------------------------------------------------------
+// SWB6-032: Device and context loss recovery (L1)
+// -----------------------------------------------------------------------------
+async function testSWB6_032() {
+  // 1. Real Quint L1 invariant + reachable witness + single-fault mutant kill
+  const qRes = runRealQuintInvariant(
+    "renderer_lifecycle.qnt",
+    "renderer_lifecycle",
+    "inv_swb6_032",
+    "witness_swb6_032",
+    "mut_swb6_032.qnt",
+    "mut_swb6_032",
+  );
+  assert(qRes.ok && qRes.witnessReached && qRes.mutantKilled, `Quint SWB6-032 check failed: ${JSON.stringify(qRes)}`);
+
+  // 2. LIVE Chromium WebGL2 context loss -> stale refusal -> deterministic restore & asset replay!
+  const triGlb = buildMinimalIndexedTriangleGlb({ baseColorFactor: [0.9, 0.35, 0.2, 1.0] });
+  const live = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ glbBytes }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const { sha256HexSync } = await import("/runtime/math.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 1,
+        });
+        try {
+          await rt.uploadGlb("hero", new Uint8Array(glbBytes));
+          const frameOpts = {
+            camera: { position: [0, 0, 2.5], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 },
+            meshes: [{ model: "hero" }],
+            lights: [{ type: "point", position: [0, 0, 3], color: [1, 1, 1], intensity: 8.0, range: 20 }],
+            bloom: { enabled: false },
+            fxaa: false,
+            postFx: { gtao: false, shadows: false },
+          };
+          const fBefore = rt.renderFrame(frameOpts);
+          if (!fBefore || !fBefore.ok || !(fBefore.drawCalls >= 1)) {
+            throw new Error(`Pre-loss renderFrame failed: ${JSON.stringify(fBefore)}`);
+          }
+          const pxBefore = new Uint8Array(128 * 128 * 4);
+          rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+          rt.gl.readPixels(0, 0, 128, 128, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, pxBefore);
+          const hashBefore = sha256HexSync(pxBefore);
+          let nonBlackBefore = 0;
+          for (let i = 0; i < pxBefore.length; i += 4) {
+            if (pxBefore[i] > 4 || pxBefore[i + 1] > 4 || pxBefore[i + 2] > 4) nonBlackBefore += 1;
+          }
+
+          // Trigger WebGL2 context loss
+          const genBefore = rt.generation;
+          const lossInfo = rt.simulateContextLoss("webglcontextlost");
+
+          // While lost: frame & upload submissions must be refused with 0 GPU mutations
+          const lostFrameRes = rt.renderFrame({ ...frameOpts, expectedGen: genBefore });
+          const lostUploadRes = await rt.uploadGlb("stale_during_loss", new Uint8Array(glbBytes), { expectedGeneration: genBefore });
+
+          // Restore WebGL2 context and replay committed assets under gen+1
+          const restored = await rt.restoreContext();
+
+          // Stale gen-1 submission AFTER restore MUST still be refused!
+          const stalePostRestore = rt.renderFrame({ ...frameOpts, expectedGen: genBefore });
+
+          // Valid gen-2 frame after restore MUST render matching non-black pixels!
+          const fAfter = rt.renderFrame({ ...frameOpts, expectedGen: rt.generation });
+          if (!fAfter || !fAfter.ok || !(fAfter.drawCalls >= 1)) {
+            throw new Error(`Post-restore renderFrame failed: ${JSON.stringify(fAfter)}`);
+          }
+          const pxAfter = new Uint8Array(128 * 128 * 4);
+          rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+          rt.gl.readPixels(0, 0, 128, 128, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, pxAfter);
+          const hashAfter = sha256HexSync(pxAfter);
+
+          return {
+            nonBlackBefore,
+            lossMarked: lossInfo.lost === true && rt.generation === genBefore + 1,
+            lostFrameRefused: lostFrameRes.ok === false && lostFrameRes.refused === true,
+            lostUploadRefused: lostUploadRes.ok === false && lostUploadRes.refused === true,
+            restoredOk:
+              restored.ok === true &&
+              restored.restored === true &&
+              restored.generation === genBefore + 1 &&
+              restored.replayedAssets.includes("glb:hero"),
+            stalePostRestoreRefused:
+              stalePostRestore.ok === false &&
+              stalePostRestore.refused === true &&
+              stalePostRestore.code === "STALE_GENERATION",
+            hashMatched: hashBefore === hashAfter,
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      { glbBytes: Array.from(triGlb) },
+    );
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
+    return out;
+  });
+
+  assert(live.nonBlackBefore >= 100, `Pre-loss Chromium frame must be non-black (got ${live.nonBlackBefore})`);
+  assert(live.lossMarked, "Context loss must increment generation and mark lost");
+  assert(live.lostFrameRefused && live.lostUploadRefused, "Submissions while context lost must be refused");
+  assert(live.restoredOk, "Context restore must succeed and deterministically replay glb:hero");
+  assert(live.stalePostRestoreRefused, "Stale gen-1 frame after restore must be refused with STALE_GENERATION");
+  assert(live.hashMatched, "Restored live Chromium WebGL2 frame pixels must match pre-loss frame bit-for-bit");
+
+  // 3. Negative controls on JenevelleWebGPUBackend: late pre-loss async upload discarded with 0 writes
+  const vgpu = createVirtualWebGPUDevice();
+  const initialDevice = await vgpu.adapter.requestDevice();
+  const backend = new JenevelleWebGPUBackend({
+    adapter: vgpu.adapter,
+    device: initialDevice,
+    adapterClass: "virtual_mock",
+    webgpuFactory: vgpu.factory,
+    width: 64,
+    height: 64,
+  });
+  try {
+    const up1 = await backend.submitUpload({
+      generation: 1,
+      assetId: "hero_scene_mesh",
+      data: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]),
+    });
+    assert(up1.ok === true && up1.generation === 1, "Initial gen-1 upload failed");
+
+    let releaseStaleAsync;
+    const staleAsyncPromise = backend.submitUpload({
+      generation: 1,
+      assetId: "stale_pre_loss_async_asset",
+      asyncPrepare: () => new Promise((resolve) => { releaseStaleAsync = () => resolve(new Uint8Array([9, 9, 9, 9])); }),
+    });
+
+    initialDevice.destroy();
+    await new Promise((r) => setTimeout(r, 0));
+    assert(backend.isLost === true && backend.generation === 2, "Device destroy must mark lost and bump generation");
+    assert(backend.getLiveObjectCounts().total === 0, "Stale generation GPU handles must be purged on device loss");
+
+    const rec = await backend.recoverFromDeviceLoss({ webgpuFactory: vgpu.factory, replayAssets: true });
+    assert(rec.ok === true && rec.replayedAssets.includes("hero_scene_mesh"), "Device loss recovery failed");
+
+    const writesBefore = backend.device.__getInternalStats().writeBufferCount;
+    releaseStaleAsync();
+    const staleRes = await staleAsyncPromise;
+    const writesAfter = backend.device.__getInternalStats().writeBufferCount;
+    assert(
+      staleRes.ok === false && staleRes.code === "STALE_GENERATION" && staleRes.gpuMutations === 0 && writesAfter === writesBefore,
+      "Late pre-loss async upload must be discarded with 0 GPU mutations",
+    );
+  } finally {
+    backend.dispose();
+  }
+}
+
+// -----------------------------------------------------------------------------
+// SWB6-033: Tested render target format and sample negotiation (L0)
+// -----------------------------------------------------------------------------
+async function testSWB6_033() {
+  // 1. LIVE Chromium WebGL2 FBO completeness & negotiated HDR/sample verification
+  const triGlb = buildMinimalIndexedTriangleGlb();
+  const live = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ glbBytes }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 4,
+        });
+        try {
+          await rt.uploadGlb("tri", new Uint8Array(glbBytes));
+          const res = rt.renderFrame({
+            camera: { position: [0, 0, 2.5], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 },
+            meshes: [{ model: "tri" }],
+            lights: [{ type: "point", position: [0, 0, 3], color: [1, 1, 1], intensity: 8.0, range: 20 }],
+          });
+          if (!res || !res.ok || !(res.drawCalls >= 1)) {
+            throw new Error(`Chromium RT negotiation renderFrame failed: ${JSON.stringify(res)}`);
+          }
+          const diag = rt.getDiagnostics();
+          rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, rt.postfx.resolveFbo);
+          const resolveStatus = rt.gl.checkFramebufferStatus(rt.gl.FRAMEBUFFER);
+          rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+          return {
+            resolveComplete: resolveStatus === rt.gl.FRAMEBUFFER_COMPLETE,
+            fboFormat: diag.fboFormat,
+            msaaSamples: diag.msaaSamples,
+            glErrorCount: diag.glErrors.length,
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      { glbBytes: Array.from(triGlb) },
+    );
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
+    return out;
+  });
+
+  assert(live.resolveComplete, "Live Chromium PostFx resolveFbo must be FRAMEBUFFER_COMPLETE");
+  assert(
+    /^(rgba16f|r11f_g11f_b10f|rgba8)$/i.test(String(live.fboFormat || "")),
+    `Unexpected negotiated fboFormat: ${live.fboFormat}`,
+  );
+  assert(live.msaaSamples >= 1 && live.glErrorCount === 0, `Unexpected msaa/glErrors: ${JSON.stringify(live)}`);
+
+  // 2. Full-capability WebGPU RT negotiation + WebGL2 PostFx incomplete-float-MSAA fallback
+  const fullGpu = createVirtualWebGPUDevice();
+  const fullBackend = new JenevelleWebGPUBackend({
+    adapter: fullGpu.adapter,
+    device: await fullGpu.adapter.requestDevice(),
+    adapterClass: "virtual_mock",
+    webgpuFactory: fullGpu.factory,
+  });
+  try {
+    const rtFull = await fullBackend.negotiateRenderTargets();
+    assert(
+      rtFull.ok === true && rtFull.colorFormat === "rgba16float" && rtFull.sampleCount === 4 && rtFull.probedCandidates.length >= 3,
+      `WebGPU RT negotiation failed: ${JSON.stringify(rtFull)}`,
+    );
+  } finally {
+    fullBackend.dispose();
+  }
+
+  const makeProbeableGl = ({ failFloatMsaa = false, failFloatResolve = false } = {}) => {
+    let nextId = 1;
+    let boundFbo = null;
+    const fboAttachments = new Map();
+    const texFormats = new Map();
+    const rbFormats = new Map();
+    let boundTex = null;
+    let boundRb = null;
+    return {
+      FRAMEBUFFER: 0x8d40, RENDERBUFFER: 0x8d41, TEXTURE_2D: 0x0de1,
+      COLOR_ATTACHMENT0: 0x8ce0, DEPTH_STENCIL_ATTACHMENT: 0x821a,
+      FRAMEBUFFER_COMPLETE: 0x8cd5, FRAMEBUFFER_INCOMPLETE_ATTACHMENT: 0x8cd6,
+      RGBA: 0x1908, RGBA8: 0x8058, RGBA16F: 0x881a, HALF_FLOAT: 0x140b, UNSIGNED_BYTE: 0x1401,
+      DEPTH24_STENCIL8: 0x88f0, LINEAR: 0x2601, CLAMP_TO_EDGE: 0x812f,
+      TEXTURE_MIN_FILTER: 0x2801, TEXTURE_MAG_FILTER: 0x2800, TEXTURE_WRAP_S: 0x2802, TEXTURE_WRAP_T: 0x2803,
+      MAX_SAMPLES: 0x8d57, VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82,
+      getExtension(name) {
+        if (name === "EXT_color_buffer_float" || name === "EXT_color_buffer_half_float") return {};
+        if (name === "OES_texture_float_linear" || name === "OES_texture_half_float_linear") return {};
+        return null;
+      },
+      getParameter(p) { return p === 0x8d57 ? 4 : 0; },
+      createShader() { return { id: nextId++ }; },
+      shaderSource() {}, compileShader() {}, getShaderParameter() { return true; }, getShaderInfoLog() { return ""; }, deleteShader() {},
+      createProgram() { return { id: nextId++ }; },
+      attachShader() {}, linkProgram() {}, getProgramParameter() { return true; }, getProgramInfoLog() { return ""; }, deleteProgram() {},
+      getUniformLocation() { return {}; },
+      createVertexArray() { return { id: nextId++ }; }, deleteVertexArray() {},
+      createTexture() { return { id: nextId++ }; }, deleteTexture() {},
+      bindTexture(_t, tex) { boundTex = tex; },
+      texImage2D(_t, _l, internalFormat) { if (boundTex) texFormats.set(boundTex, internalFormat); },
+      texParameteri() {},
+      createRenderbuffer() { return { id: nextId++ }; }, deleteRenderbuffer() {},
+      bindRenderbuffer(_t, rb) { boundRb = rb; },
+      renderbufferStorage(_t, internalFormat) { if (boundRb) rbFormats.set(boundRb, { internalFormat, samples: 1 }); },
+      renderbufferStorageMultisample(_t, samples, internalFormat) { if (boundRb) rbFormats.set(boundRb, { internalFormat, samples }); },
+      createFramebuffer() { const f = { id: nextId++ }; fboAttachments.set(f, {}); return f; },
+      deleteFramebuffer(f) { fboAttachments.delete(f); },
+      bindFramebuffer(_t, f) { boundFbo = f; },
+      framebufferTexture2D(_t, att, _tt, tex) { if (boundFbo) fboAttachments.get(boundFbo)[att] = { kind: "tex", fmt: texFormats.get(tex) }; },
+      framebufferRenderbuffer(_t, att, _rt, rb) { if (boundFbo) fboAttachments.get(boundFbo)[att] = { kind: "rb", ...rbFormats.get(rb) }; },
+      checkFramebufferStatus() {
+        const atts = fboAttachments.get(boundFbo) || {};
+        const col = atts[0x8ce0];
+        if (failFloatMsaa && col && col.kind === "rb" && col.samples > 1 && col.internalFormat === 0x881a) return 0x8cd6;
+        if (failFloatResolve && col && col.kind === "tex" && col.fmt === 0x881a) return 0x8cd6;
+        return 0x8cd5;
+      },
+    };
+  };
+
+  const glMsaaFault = makeProbeableGl({ failFloatMsaa: true, failFloatResolve: false });
+  const postfx = new PostFxPipeline(glMsaaFault, { width: 64, height: 64, msaaSamples: 4 });
+  assert(
+    postfx.isHdr === true && postfx.msaaSamples === 1 && postfx.msaaFbo === null && postfx.resolveFbo !== null,
+    "WebGL2 PostFxPipeline must reject incomplete float MSAA and fall back cleanly to 1x HDR resolve",
+  );
+  postfx.dispose();
+
+  // 3. Negative control: Faulted capability hook -> clean fallback & strict RENDER_TARGET_INCOMPLETE refusal
+  const faultedGpu = createVirtualWebGPUDevice({
+    failFloatMsaa: true,
+    failPackedFloat: true,
+    unsupportedFormats: ["rgba16float", "rg11b10ufloat"],
+  });
+  const faultedBackend = new JenevelleWebGPUBackend({
+    adapter: faultedGpu.adapter,
+    device: await faultedGpu.adapter.requestDevice(),
+    adapterClass: "virtual_mock",
+    webgpuFactory: faultedGpu.factory,
+  });
+  try {
+    const fallbackRt = await faultedBackend.negotiateRenderTargets({ requireFloatHdr: false });
+    assert(
+      fallbackRt.ok === true &&
+        fallbackRt.colorFormat === "bgra8unorm" &&
+        fallbackRt.probedCandidates.some((p) => p.format === "rgba16float" && p.complete === false) &&
+        fallbackRt.probedCandidates.some((p) => p.format === "rg11b10ufloat" && p.complete === false),
+      `Faulted RT allocator must fall back cleanly: ${JSON.stringify(fallbackRt)}`,
+    );
+    const strictRefusal = await faultedBackend.negotiateRenderTargets({ requireFloatHdr: true });
+    assert(
+      strictRefusal.ok === false && strictRefusal.code === "RENDER_TARGET_INCOMPLETE" && strictRefusal.pass === "pbr_3d_color",
+      `Strict float HDR negotiation must refuse with RENDER_TARGET_INCOMPLETE: ${JSON.stringify(strictRefusal)}`,
+    );
+  } finally {
+    faultedBackend.dispose();
+  }
+}
+
+// -----------------------------------------------------------------------------
+// SWB6-034: Cross backend uniform ABI layout parity (L2)
+// -----------------------------------------------------------------------------
+async function testSWB6_034() {
+  // 1. Real dual-prelude `moon prove` L2 gate on `light_ubo_record_offset_checked`
+  const proveReceipt = runRealDualPreludeMoonProve("light_ubo_record_offset_checked");
+  assert(
+    proveReceipt && proveReceipt.ok === true && proveReceipt.mathGoals >= 56 && proveReceipt.machineGoals >= 56,
+    `Dual-prelude moon prove failed for light_ubo_record_offset_checked: ${JSON.stringify(proveReceipt)}`,
+  );
+
+  // 2. MoonBit ABI constants & 5,152B light UBO parity
+  const mbAbi = getLightAbiConstants();
+  assert(mbAbi.ok === true, "MoonBit getLightAbiConstants() failed");
+  assert(mbAbi.headerBytes === 32 && ABI_CONSTANTS.LIGHT_HEADER_BYTES === 32, "Light header must be 32 bytes");
+  assert(mbAbi.recordStride === 80 && ABI_CONSTANTS.LIGHT_RECORD_BYTES === 80, "Light record must be 80 bytes");
+  assert(mbAbi.maxLights === 64 && ABI_CONSTANTS.LIGHT_MAX_COUNT === 64, "Max lights must be 64");
+  assert(mbAbi.totalBytes === 5152 && ABI_CONSTANTS.LIGHT_BUFFER_TOTAL_BYTES === 5152, "Light UBO must be 5,152 bytes");
+  assert(mbAbi.firstRecordOffset === 32 && ABI_CONSTANTS.LIGHT_FIRST_RECORD_OFFSET === 32, "First light record offset must be 32");
+  assert(mbAbi.finalRecordOffset === 5072 && ABI_CONSTANTS.LIGHT_FINAL_RECORD_OFFSET === 5072, "Final light record offset must be 5072");
+  assert(mbAbi.maxJoints === 256 && ABI_CONSTANTS.JOINT_PALETTE_BYTES === 16384, "Joint buffer must be 16,384 bytes");
+  assert(ABI_CONSTANTS.MATERIAL_UBO_BYTES === 256, "Material UBO must be 256 bytes");
+  assert(ABI_CONSTANTS.UV_TABLE_MAX_BYTES === 672, "UV table must be 672 bytes");
+  assert(ABI_CONSTANTS.PORTABLE_UNIFORM_OFFSET_ALIGNMENT === 256, "Dynamic stride alignment must be 256 bytes");
+  assert(mbAbi.abiDigest === ABI_CONSTANTS.ABI_DESCRIPTOR_SHA256, "MoonBit and WebGPU ABI digests must match");
+
+  const dual = emitProductionShader({ variantId: 1, passKind: 0, skinned: true });
+  assert(dual.ok && dual.abiDigest === mbAbi.abiDigest, "Dual emitted shader ABI digest mismatch");
+  assert(
+    dual.wgslFragment.includes("array<LightRecord, 64>") && dual.glslFragment.includes("LightRecord lights[64]"),
+    "Both WGSL and GLSL must declare 64-element LightRecord uniform blocks",
+  );
+
+  const lights64 = Array.from({ length: 64 }, (_, i) => ({
+    kind: "point",
+    position: [i + 1.25, 2.5, 3.75],
+    range: 40.0,
+    color: [1.0, 0.9, 0.8],
+    intensity: 2.0 + i * 0.05,
+  }));
+  const packedMb = packLights5152({ lights: lights64 });
+  assert(
+    packedMb.ok === true &&
+      packedMb.byteLength === 5152 &&
+      packedMb.bufferBytes.byteLength === 5152 &&
+      packedMb.activeCount === 64 &&
+      packedMb.sentinelsVerified === true &&
+      packedMb.abiDigest === mbAbi.abiDigest,
+    "MoonBit packLights5152 ABI parity failed",
+  );
+
+  // 3. LIVE Chromium WebGL2 reflection: verify linked PBR program reflects 5,152B `LightBuffer` at binding point `2`!
+  const triGlb = buildMinimalIndexedTriangleGlb();
+  const glReflect = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ glbBytes }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 1,
+        });
+        try {
+          await rt.uploadGlb("tri", new Uint8Array(glbBytes));
+          const res = rt.renderFrame({
+            camera: { position: [0, 0, 2.5], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 },
+            meshes: [{ model: "tri" }],
+            lights: [{ type: "point", position: [0, 0, 3], color: [1, 1, 1], intensity: 8.0, range: 20 }],
+          });
+          if (!res || !res.ok || !(res.drawCalls >= 1)) {
+            throw new Error(`WebGL2 ABI reflection renderFrame failed: ${JSON.stringify(res)}`);
+          }
+          const gl = rt.gl;
+          const prog = rt.pbrProg || Array.from(rt._moonbitProgramCache.values())[0]?.program;
+          if (!prog) throw new Error("No compiled MoonBit WebGL2 PBR program available for reflection");
+          const blockIdx = gl.getUniformBlockIndex(prog, "LightBuffer");
+          const blockDataSize =
+            blockIdx !== gl.INVALID_INDEX ? gl.getActiveUniformBlockParameter(prog, blockIdx, gl.UNIFORM_BLOCK_DATA_SIZE) : -1;
+          const blockBinding =
+            blockIdx !== gl.INVALID_INDEX ? gl.getActiveUniformBlockParameter(prog, blockIdx, gl.UNIFORM_BLOCK_BINDING) : -1;
+          gl.bindBuffer(gl.UNIFORM_BUFFER, rt.lightUbo);
+          const uboBufferSize = gl.getBufferParameter(gl.UNIFORM_BUFFER, gl.BUFFER_SIZE);
+          gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+          return {
+            blockIdx,
+            blockDataSize,
+            blockBinding,
+            uboBufferSize,
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      { glbBytes: Array.from(triGlb) },
+    );
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
+    return out;
+  });
+
+  assert(
+    glReflect.blockDataSize === 5152 && glReflect.blockBinding === 2 && glReflect.uboBufferSize === 5152,
+    `Live Chromium WebGL2 must reflect 5,152B LightBuffer at binding point 2 (got ${JSON.stringify(glReflect)})`,
+  );
+
+  // 4. WebGPU uniform sentinels + 3 layout mutation negative controls
+  const vgpu = createVirtualWebGPUDevice();
+  const backend = new JenevelleWebGPUBackend({
+    adapter: vgpu.adapter,
+    device: await vgpu.adapter.requestDevice(),
+    adapterClass: "virtual_mock",
+    webgpuFactory: vgpu.factory,
+  });
+  try {
+    const parityOk = await backend.verifyUniformSentinels();
+    assert(
+      parityOk.ok === true &&
+        parityOk.mismatches.length === 0 &&
+        parityOk.lightBufferBytes === 5152 &&
+        parityOk.jointBufferBytes === 16384 &&
+        parityOk.abiDigest === mbAbi.abiDigest,
+      `Canonical uniform sentinel readback failed: ${JSON.stringify(parityOk)}`,
+    );
+
+    const mutHeader16 = await backend.verifyUniformSentinels({ layoutOverrides: { lightHeaderBytes: 16 } });
+    assert(
+      mutHeader16.ok === false &&
+        mutHeader16.code === "UNIFORM_SENTINEL_MISMATCH" &&
+        mutHeader16.mismatches.some((m) => m.field === "abi.layoutDigest") &&
+        mutHeader16.mismatches.some((m) => m.field === "light[0].positionRange.x") &&
+        mutHeader16.mismatches.some((m) => m.field === "light[63].meta.w"),
+      "16-byte light header mutant must fail ABI digest and light sentinels",
+    );
+
+    const mutSwap = await backend.verifyUniformSentinels({ layoutOverrides: { swapAdjacentMatFields: true } });
+    assert(
+      mutSwap.ok === false &&
+        mutSwap.mismatches.some((m) => m.field === "abi.layoutDigest") &&
+        mutSwap.mismatches.some((m) => m.field === "material.baseColorFactor.x"),
+      "Swapped adjacent material field mutant must fail parity check",
+    );
+
+    const mutStride = await backend.verifyUniformSentinels({ layoutOverrides: { transposeJointMatrix: true } });
+    assert(
+      mutStride.ok === false &&
+        mutStride.mismatches.some((m) => m.field === "abi.layoutDigest") &&
+        mutStride.mismatches.some((m) => m.field === "joint[0].m[12]"),
+      "Altered matrix column stride mutant must fail parity check",
+    );
+  } finally {
+    backend.dispose();
+  }
+}
+
+// -----------------------------------------------------------------------------
+// SWB6-035: Tracked runtime provenance and hardware receipts (L0)
+// -----------------------------------------------------------------------------
+async function testSWB6_035() {
+  const provenanceTree = resolveProvenanceTree();
+  const hexTree = normalizeReceiptHexTree(provenanceTree);
+  assert(/^[0-9a-f]{40}$/i.test(hexTree), `Expected 40-char hex provenance tree digest, got ${provenanceTree}`);
+
+  // Read REAL tracked runtime modules hermetically from RUNTIME_DIR
+  const trackedFiles = [
+    "index.mjs",
+    "moonbit-bridge.mjs",
+    "gltf-pbr.mjs",
+    "webgpu-backend.mjs",
+    "devtools-helpers.mjs",
+    "jenevelle-runtime.mjs",
+  ];
+  const moduleSources = {};
+  for (const name of trackedFiles) {
+    moduleSources[name] = fs.readFileSync(path.join(RUNTIME_DIR, name), "utf8");
+  }
+
+  // 1. LIVE Chromium WebGL2 adapter observation + real frame timings + real dispose counts
+  const triGlb = buildMinimalIndexedTriangleGlb();
+  const liveObs = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ glbBytes }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 1,
+        });
+        try {
+          await rt.uploadGlb("tri", new Uint8Array(glbBytes));
+          const frameTimesMs = [];
+          for (let i = 0; i < 3; i += 1) {
+            const t0 = performance.now();
+            const res = rt.renderFrame({
+              camera: { position: [0, 0, 2.5], target: [0, 0, 0] },
+              meshes: [{ model: "tri" }],
+            });
+            if (!res || !res.ok || !(res.drawCalls >= 1)) {
+              throw new Error(`Provenance probe renderFrame failed: ${JSON.stringify(res)}`);
+            }
+            frameTimesMs.push(Math.max(0.01, performance.now() - t0));
+          }
+          const diag = rt.getDiagnostics();
+          const countsAfterDispose = rt.dispose();
+          return {
+            vendor: diag.vendor,
+            renderer: diag.renderer,
+            adapterClass: diag.adapterClass,
+            qualifiedHardware: diag.qualifiedHardware,
+            frameTimesMs,
+            countsAfterDispose,
+          };
+        } finally {
+          if (!rt.disposed) rt.dispose();
+        }
+      },
+      { glbBytes: Array.from(triGlb) },
+    );
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
+    return out;
+  });
+
+  // Live Chromium SwiftShader adapter MUST classify honestly as software (NEVER hardware!)
+  const liveAdapterVerbatim = {
+    vendor: liveObs.vendor || "Google Inc. (Google)",
+    renderer: liveObs.renderer || "ANGLE (Google, SwiftShader)",
+    architecture: "cpu",
+    device: "SwiftShader",
+    description: liveObs.renderer || "Google SwiftShader Software Rasterizer",
+    isFallbackAdapter: true,
+  };
+  assert(liveObs.qualifiedHardware === false, `Live Chromium SwiftShader must not be qualifiedHardware: ${JSON.stringify(liveObs)}`);
+  assert(liveObs.countsAfterDispose.total === 0, `Live dispose must leave total=0, got ${JSON.stringify(liveObs.countsAfterDispose)}`);
+
+  const swReceipt = ProvenanceReceiptBuilder.build({
+    gitTree: hexTree,
+    engine: "jenevelle-v6",
+    sceneId: "studio_reference",
+    backend: "webgl2",
+    adapterVerbatim: liveAdapterVerbatim,
+    moduleSources,
+    frameTimesMs: liveObs.frameTimesMs,
+    enabledPasses: ["shadow_pcss", "pbr_hdr", "bloom", "tonemap_agx"],
+    liveGpuObjectsAfterDispose: liveObs.countsAfterDispose,
+  });
+  assert(swReceipt.adapterClass === "software" && swReceipt.isHardware === false, "SwiftShader receipt must classify honestly as software");
+  const swModCheck = ProvenanceReceiptBuilder.verifyModuleDigests(swReceipt, moduleSources);
+  assert(swModCheck.ok === true && swModCheck.checkedCount === trackedFiles.length, "Real runtime module SHA-256 verification failed");
+
+  // 2. Positive B: Genuine non-fallback hardware adapter receipt passes full validation
+  const hwAdapterVerbatim = {
+    vendor: "NVIDIA Corporation",
+    renderer: "NVIDIA GeForce RTX 5090 Laptop GPU",
+    architecture: "blackwell",
+    device: "RTX 5090",
+    description: "NVIDIA GeForce RTX 5090",
+    isFallbackAdapter: false,
+  };
+  const hwReceipt = ProvenanceReceiptBuilder.build({
+    gitTree: hexTree,
+    engine: "jenevelle-v6",
+    sceneId: "studio_reference",
+    backend: "webgpu",
+    adapterVerbatim: hwAdapterVerbatim,
+    moduleSources,
+    frameTimesMs: [6.4, 6.8, 6.2, 6.5, 6.7],
+    enabledPasses: ["shadow_pcss", "pbr_hdr", "bloom", "tonemap_agx"],
+    liveGpuObjectsAfterDispose: liveObs.countsAfterDispose,
+  });
+  const hwValid = ProvenanceReceiptBuilder.validateHardwareReceipt(hwReceipt, {
+    expectedGitTree: hexTree,
+    currentSources: moduleSources,
+    maxMedianFrameTimeMs: 16.67,
+  });
+  assert(hwValid.ok === true && hwValid.isHardware === true, `Valid hardware receipt failed validation: ${JSON.stringify(hwValid)}`);
+
+  // 3. Negative control A: 1-byte tamper of a loaded runtime module -> rejected with MODULE_DIGEST_MISMATCH!
+  const tamperedSources = { ...moduleSources };
+  const origStr = tamperedSources["moonbit-bridge.mjs"];
+  const flippedChar = origStr[0] === "/" ? " " : "/";
+  tamperedSources["moonbit-bridge.mjs"] = flippedChar + origStr.slice(1);
+  assert(tamperedSources["moonbit-bridge.mjs"].length === origStr.length, "Tamper must mutate exactly 1 byte/char");
+
+  const tamperDigestCheck = ProvenanceReceiptBuilder.verifyModuleDigests(hwReceipt, tamperedSources);
+  assert(
+    tamperDigestCheck.ok === false &&
+      tamperDigestCheck.code === "MODULE_DIGEST_MISMATCH" &&
+      tamperDigestCheck.mismatches.some((m) => m.module === "moonbit-bridge.mjs"),
+    `1-byte module tamper must trigger MODULE_DIGEST_MISMATCH: ${JSON.stringify(tamperDigestCheck)}`,
+  );
+  const tamperReceiptCheck = ProvenanceReceiptBuilder.validateHardwareReceipt(hwReceipt, {
+    expectedGitTree: hexTree,
+    currentSources: tamperedSources,
+  });
+  assert(
+    tamperReceiptCheck.ok === false && tamperReceiptCheck.code === "MODULE_DIGEST_MISMATCH",
+    "validateHardwareReceipt must reject 1-byte tampered module",
+  );
+
+  // 4. Negative control B: Live Chromium SwiftShader spoofed as hardware -> REJECTED across all verifiers!
+  const spoofedReceipt = ProvenanceReceiptBuilder.build({
+    gitTree: hexTree,
+    engine: "jenevelle-v6",
+    sceneId: "studio_reference",
+    backend: "webgpu",
+    adapterVerbatim: liveAdapterVerbatim,
+    adapterClass: "hardware",
+    isHardware: true,
+    moduleSources,
+    frameTimesMs: [8.0, 8.1, 8.2],
+    enabledPasses: ["shadow_pcss", "pbr_hdr", "bloom", "tonemap_agx"],
+    liveGpuObjectsAfterDispose: liveObs.countsAfterDispose,
+  });
+  const spoofDevtools = ProvenanceReceiptBuilder.validateHardwareReceipt(spoofedReceipt, {
+    expectedGitTree: hexTree,
+    currentSources: moduleSources,
+  });
+  assert(
+    spoofDevtools.ok === false &&
+      spoofDevtools.code === "SOFTWARE_ADAPTER_REJECTED" &&
+      spoofDevtools.spoofedHardwareClaim === true,
+    `Spoofed SwiftShader receipt must be rejected by ProvenanceReceiptBuilder: ${JSON.stringify(spoofDevtools)}`,
+  );
+
+  const spoofWebgpu = verifyHardwareQualificationEvidence({
+    claimedAdapterClass: "hardware_webgpu",
+    adapterInfo: liveAdapterVerbatim,
+    isFallbackAdapter: true,
+  });
+  assert(
+    spoofWebgpu.ok === false && spoofWebgpu.code === "SPOOFED_HARDWARE_ADAPTER_CLAIM",
+    "Spoofed SwiftShader receipt must be rejected by verifyHardwareQualificationEvidence",
+  );
+
+  const clsDevtools = classifyDevtoolsAdapter(liveAdapterVerbatim);
+  const clsBridge = classifyBridgeAdapter({
+    vendor: liveAdapterVerbatim.vendor,
+    arch: liveAdapterVerbatim.architecture,
+    desc: liveAdapterVerbatim.renderer,
+    isFallback: false,
+    shadedOk: true,
+  });
+  assert(
+    clsDevtools.isHardware === false && clsBridge.isHardware === false,
+    "Both devtools and MoonBit classifiers must reject SwiftShader even if isFallback flag is spoofed false",
+  );
+}
+
+// -----------------------------------------------------------------------------
+// SWB6-036: Like for like reference comparison and GPU dispose hygiene (L0)
+// -----------------------------------------------------------------------------
+async function testSWB6_036() {
+  const hexTree = normalizeReceiptHexTree(resolveProvenanceTree());
+
+  // 1. LIVE Chromium WebGL2 renderFrame + real rt.dispose() -> getLiveGpuObjectCounts().total === 0!
+  const triGlb = buildMinimalIndexedTriangleGlb();
+  const liveCounts = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ glbBytes }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 1,
+        });
+        await rt.uploadGlb("tri", new Uint8Array(glbBytes));
+        const res = rt.renderFrame({
+          camera: { position: [0, 0, 2.5], target: [0, 0, 0] },
+          meshes: [{ model: "tri" }],
+          lights: [{ type: "point", position: [0, 0, 3], color: [1, 1, 1], intensity: 6.0, range: 20 }],
+        });
+        if (!res || !res.ok || !(res.drawCalls >= 1)) {
+          throw new Error(`Dispose hygiene renderFrame failed: ${JSON.stringify(res)}`);
+        }
+        const before = rt.getLiveGpuObjectCounts();
+        const afterReturn = rt.dispose();
+        const afterQuery = rt.getLiveGpuObjectCounts();
+        return { before, afterReturn, afterQuery };
+      },
+      { glbBytes: Array.from(triGlb) },
+    );
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
+    return out;
+  });
+
+  assert(
+    liveCounts.before.total > 0 &&
+      liveCounts.before.buffers > 0 &&
+      liveCounts.before.textures > 0 &&
+      liveCounts.before.framebuffers > 0 &&
+      liveCounts.before.vaos > 0 &&
+      liveCounts.before.programs > 0,
+    `Expected live WebGL2 GPU handles before dispose, got ${JSON.stringify(liveCounts.before)}`,
+  );
+  assert(
+    liveCounts.afterReturn.total === 0 && liveCounts.afterQuery.total === 0,
+    `Expected getLiveGpuObjectCounts().total === 0 after rt.dispose(), got ${JSON.stringify(liveCounts)}`,
+  );
+  for (const key of REQUIRED_GPU_RESOURCE_KEYS) {
+    assert(
+      liveCounts.afterQuery[key] === 0,
+      `Expected live GPU count '${key}' === 0 after dispose, got ${liveCounts.afterQuery[key]}`,
+    );
+  }
+  const disposeOk = ProvenanceReceiptBuilder.validateDisposeHygiene(liveCounts.afterQuery);
+  assert(disposeOk.ok === true && disposeOk.totalLeaked === 0, `Dispose hygiene check failed: ${JSON.stringify(disposeOk)}`);
+
+  // 2. Positive like-for-like reference comparison with identical enabled pass manifests
+  const matchedPasses = [
+    "shadow_pcss",
+    "depth_normal_prepass",
+    "gtao",
+    "pbr_hdr",
+    "bloom",
+    "tonemap_agx",
+    "fxaa",
+  ];
+  const leftReceipt = ProvenanceReceiptBuilder.build({
+    gitTree: hexTree,
+    engine: "jenevelle-v6",
+    sceneId: "parity_studio",
+    backend: "webgpu",
+    adapterVerbatim: { vendor: "NVIDIA", renderer: "NVIDIA GeForce RTX 5090", isFallbackAdapter: false },
+    moduleDigests: { "index.mjs": sha256HexSync("jenevelle-runtime-parity") },
+    frameTimesMs: [5.1, 5.2, 5.3],
+    enabledPasses: matchedPasses,
+    liveGpuObjectsAfterDispose: liveCounts.afterQuery,
+  });
+  const rightReceipt = ProvenanceReceiptBuilder.build({
+    gitTree: hexTree,
+    engine: "reference-renderer",
+    sceneId: "parity_studio",
+    backend: "webgpu",
+    adapterVerbatim: { vendor: "NVIDIA", renderer: "NVIDIA GeForce RTX 5090", isFallbackAdapter: false },
+    moduleDigests: { "ref.mjs": sha256HexSync("reference-renderer-parity") },
+    frameTimesMs: [6.0, 6.2, 6.4],
+    enabledPasses: matchedPasses.slice().reverse(),
+    liveGpuObjectsAfterDispose: liveCounts.afterQuery,
+  });
+  const cmpOk = LikeForLikeComparator.compareReferenceEngines(leftReceipt, rightReceipt);
+  assert(
+    cmpOk.ok === true &&
+      cmpOk.code === "OK" &&
+      cmpOk.matchedPasses.length === matchedPasses.length &&
+      cmpOk.leftDispose.ok === true &&
+      cmpOk.rightDispose.ok === true,
+    `Matched pass-set like-for-like comparison must pass: ${JSON.stringify(cmpOk)}`,
+  );
+
+  // 3. Negative control A: Mismatched pass set (bloom disabled on only one renderer) -> REFUSED!
+  const noBloomRight = ProvenanceReceiptBuilder.build({
+    ...rightReceipt,
+    enabledPasses: matchedPasses.filter((p) => p !== "bloom"),
+  });
+  const cmpMismatch = LikeForLikeComparator.compareReferenceEngines(leftReceipt, noBloomRight);
+  assert(
+    cmpMismatch.ok === false &&
+      cmpMismatch.code === "PASS_SET_MISMATCH" &&
+      cmpMismatch.onlyInLeft.includes("bloom") &&
+      cmpMismatch.onlyInRight.length === 0,
+    `Mismatched bloom pass set must be refused with PASS_SET_MISMATCH: ${JSON.stringify(cmpMismatch)}`,
+  );
+
+  // 4. Negative control B: Leaked GPU texture during disposal -> DETECTED & FAILED!
+  const leakedCounts = { ...liveCounts.afterQuery, textures: 1, total: 1 };
+  const leakCheck = ProvenanceReceiptBuilder.validateDisposeHygiene(leakedCounts);
+  assert(
+    leakCheck.ok === false &&
+      leakCheck.code === "GPU_OBJECT_LEAK" &&
+      leakCheck.totalLeaked === 1 &&
+      leakCheck.leaked.textures === 1,
+    `Leaked texture mutant must be caught by validateDisposeHygiene: ${JSON.stringify(leakCheck)}`,
+  );
+  const leakedReceipt = ProvenanceReceiptBuilder.build({
+    ...leftReceipt,
+    liveGpuObjectsAfterDispose: leakedCounts,
+  });
+  const cmpLeak = LikeForLikeComparator.compareReferenceEngines(leakedReceipt, rightReceipt);
+  assert(
+    cmpLeak.ok === false && cmpLeak.code === "GPU_OBJECT_LEAK",
+    `Comparator must refuse receipt with leaked GPU texture: ${JSON.stringify(cmpLeak)}`,
+  );
+}
+
+const TESTS = {
+  "SWB6-028": testSWB6_028,
+  "SWB6-029": testSWB6_029,
+  "SWB6-030": testSWB6_030,
+  "SWB6-031": testSWB6_031,
+  "SWB6-032": testSWB6_032,
+  "SWB6-033": testSWB6_033,
+  "SWB6-034": testSWB6_034,
+  "SWB6-035": testSWB6_035,
+  "SWB6-036": testSWB6_036,
+};
+
+const req = process.argv[2];
+const tree = resolveProvenanceTree();
+if (!req || !Object.prototype.hasOwnProperty.call(TESTS, req)) {
+  console.error(
+    `verdict=failed requirement=${req || "missing"} capability=${CAPABILITY} tier=L0 positive=failed negative_control=failed reason=unknown_requirement tree=${tree}`,
+  );
+  process.exit(1);
+}
+
+const tier = TIERS[req];
+try {
+  await TESTS[req]();
+  console.log(
+    `verdict=passed requirement=${req} capability=${CAPABILITY} tier=${tier} positive=passed negative_control=passed tree=${tree}`,
+  );
+  process.exit(0);
+} catch (err) {
+  const msg = String(err?.message || err).replace(/\s+/g, " ").trim();
+  console.error(
+    `verdict=failed requirement=${req} capability=${CAPABILITY} tier=${tier} positive=failed negative_control=failed reason=${JSON.stringify(msg)} tree=${tree}`,
+  );
+  process.exit(1);
+}

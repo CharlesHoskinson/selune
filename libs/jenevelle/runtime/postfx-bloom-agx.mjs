@@ -1954,42 +1954,69 @@ export class PostFxPipeline {
 
     let activeHdrTex = this.sceneTex;
 
-    // 1b. Optional Linear HDR Screen-Space Reflections with planar/environment fallback (SWB6-059).
+    // 1b. Optional Linear HDR Screen-Space Reflections with scene-color composite & planar/IBL fallback (SWB6-059).
     if (ssrCfg && ssrCfg.depthTexture && ssrCfg.normalTexture) {
       const ssrEntry = this._getOrCompileEmittedPass("screen_space_reflections");
       const ssrDst = this._ensureTarget("ssr_out", true);
       const fallbackTex = ssrCfg.fallbackTexture || this._ensureFallback1x1();
+      if (!ssrEntry._ssrUniforms) {
+        const p = ssrEntry.prog;
+        ssrEntry._ssrUniforms = {
+          sceneColor: gl.getUniformLocation(p, "u_scene_color"),
+          sceneDepth:
+            gl.getUniformLocation(p, "u_scene_depth") ?? gl.getUniformLocation(p, "u_depth"),
+          viewNormal:
+            gl.getUniformLocation(p, "u_view_normal") ?? gl.getUniformLocation(p, "u_normal"),
+          fallbackEnv:
+            gl.getUniformLocation(p, "u_fallback_env") ??
+            gl.getUniformLocation(p, "u_fallback_refl"),
+          projInfo: gl.getUniformLocation(p, "u_proj_info"),
+          rayParams: gl.getUniformLocation(p, "u_ray_params"),
+        };
+      }
+      const u = ssrEntry._ssrUniforms;
       gl.bindFramebuffer(gl.FRAMEBUFFER, ssrDst.fbo);
       gl.viewport(0, 0, this.width, this.height);
       gl.useProgram(ssrEntry.prog);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, activeHdrTex);
-      gl.uniform1i(gl.getUniformLocation(ssrEntry.prog, "u_scene_color"), 0);
+      if (u.sceneColor !== null) gl.uniform1i(u.sceneColor, 0);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, ssrCfg.depthTexture);
-      gl.uniform1i(gl.getUniformLocation(ssrEntry.prog, "u_scene_depth"), 1);
+      if (u.sceneDepth !== null) gl.uniform1i(u.sceneDepth, 1);
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, ssrCfg.normalTexture);
-      gl.uniform1i(gl.getUniformLocation(ssrEntry.prog, "u_view_normal"), 2);
+      if (u.viewNormal !== null) gl.uniform1i(u.viewNormal, 2);
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, fallbackTex);
-      gl.uniform1i(gl.getUniformLocation(ssrEntry.prog, "u_fallback_env"), 3);
-      gl.uniform4f(
-        gl.getUniformLocation(ssrEntry.prog, "u_proj_info"),
-        ssrCfg.projInfo[0],
-        ssrCfg.projInfo[1],
-        ssrCfg.projInfo[2],
-        ssrCfg.projInfo[3],
-      );
+      if (u.fallbackEnv !== null) gl.uniform1i(u.fallbackEnv, 3);
+      if (u.projInfo !== null) {
+        gl.uniform4f(
+          u.projInfo,
+          ssrCfg.projInfo[0],
+          ssrCfg.projInfo[1],
+          ssrCfg.projInfo[2],
+          ssrCfg.projInfo[3],
+        );
+      }
       // Matches MoonBit `screen_space_reflections`: (max_dist, thickness, edge_fade_band, max_steps)
-      gl.uniform4f(
-        gl.getUniformLocation(ssrEntry.prog, "u_ray_params"),
-        ssrCfg.maxDistance,
-        ssrCfg.thickness,
-        ssrCfg.edgeFade,
-        ssrCfg.maxSteps,
-      );
+      if (u.rayParams !== null) {
+        gl.uniform4f(
+          u.rayParams,
+          ssrCfg.maxDistance,
+          ssrCfg.thickness,
+          ssrCfg.edgeFade,
+          ssrCfg.maxSteps,
+        );
+      }
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0);
       activeHdrTex = ssrDst.tex;
       this.lastPassDrawCounts.ssr = 1;
       this.lastTotalDrawCount += 1;

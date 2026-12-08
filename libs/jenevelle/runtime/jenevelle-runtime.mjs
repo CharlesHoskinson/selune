@@ -171,10 +171,11 @@ const SKIN_JOINT_TEX_UNIT = 16;
 const MORPH_DELTA_TEX_UNIT = 17;
 const PREV_SKIN_JOINT_TEX_UNIT = 18;
 // Auxiliary floor / parallax binding points
+const UNIT_LTC_MAT = 9;
+const UNIT_LTC_AMP = 10;
 const SHADOW_TEX_UNIT = 9;
 const GTAO_TEX_UNIT = 10;
 const FLOOR_REFLECTION_TEX_UNIT = 11;
-const FLOOR_LTC_MAT_TEX_UNIT = 12;
 const FLOOR_LTC_AMP_TEX_UNIT = 13;
 const PARALLAX_FRAME_UBO_POINT = 0;
 const PARALLAX_LAYER_UBO_POINT = 4; // Matches v5_shader MATERIAL_UBO_GLSL_BINDING_POINT
@@ -300,11 +301,12 @@ void main() {
 
 const PREPASS_FLOOR_FS = `#version 300 es
 precision highp float;
+uniform float u_floorRoughness;
 out vec4 fragColor;
 
 void main() {
   // World-space +Y normal matching MoonBit DepthNormalPrepass encoding (n * 0.5 + 0.5, roughness)
-  fragColor = vec4(0.5, 1.0, 0.5, 0.18);
+  fragColor = vec4(0.5, 1.0, 0.5, clamp(u_floorRoughness, 0.045, 1.0));
 }
 `;
 
@@ -576,7 +578,6 @@ uniform samplerCube u_prefilterMap;
 uniform sampler2DArrayShadow u_shadowMap;
 uniform sampler2D u_gtaoTex;
 uniform sampler2D u_reflectionTex;
-uniform sampler2D u_ltcMat;
 uniform sampler2D u_ltcAmp;
 
 in vec3 v_worldPos;
@@ -661,11 +662,10 @@ void main() {
   float NoV = clamp(dot(N, V), 0.01, 1.0);
   vec3 R = reflect(-V, N);
 
-  // Sample precomputed Heitz 2016 LTC Fresnel/amplitude LUT to modulate grazing dielectric reflectance cleanly
+  // Sample numerically-fitted Heitz 2016 LTC Fresnel/amplitude LUT for dielectric grazing reflectance
   vec2 ltcUv = vec2(clamp(u_floorRoughness, 0.04, 1.0), sqrt(clamp(1.0 - NoV, 0.0, 1.0)));
   vec2 ltcAmp = texture(u_ltcAmp, ltcUv * (63.0 / 64.0) + (0.5 / 64.0)).xy;
-  vec4 ltcMat = texture(u_ltcMat, ltcUv * (63.0 / 64.0) + (0.5 / 64.0));
-  float ltcNorm = clamp(ltcAmp.x * 0.04 + ltcAmp.y + 0.0 * ltcMat.x, 0.04, 1.0);
+  float ltcNorm = clamp(0.04 * ltcAmp.x + 0.96 * ltcAmp.y, 0.04, 1.0);
   float fresnel = mix(0.04 + 0.96 * pow(1.0 - NoV, 5.0), ltcNorm, 0.25);
 
   vec2 screenUv = gl_FragCoord.xy / max(u_viewport, vec2(1.0));
@@ -1281,42 +1281,418 @@ function createIrradianceCubemapFromSH(gl, sh, size = 16) {
   return tex;
 }
 
-/**
- * Generates real precomputed Heitz 2016 Linearly Transformed Cosines (LTC)
- * 64x64 RGBA16F lookup textures (`u_ltcMat` and `u_ltcAmp`) parameterized by
- * `(roughness, sqrt(1 - cosTheta))` for rectangular area light shading.
- */
-function createHeitzLtcTextures(gl, size = LTC_LUT_SIZE) {
-  const matData = new Float32Array(size * size * 4);
-  const ampData = new Float32Array(size * size * 4);
-  for (let iy = 0; iy < size; iy += 1) {
-    const t = iy / Math.max(1, size - 1); // sqrt(1 - NoV)
-    const ndotv = Math.max(0.001, 1.0 - t * t);
-    const sinTheta = Math.sqrt(Math.max(0.0, 1.0 - ndotv * ndotv));
-    const fresnel5 = Math.pow(1.0 - ndotv, 5.0);
-    for (let ix = 0; ix < size; ix += 1) {
-      const rough = Math.max(0.04, ix / Math.max(1, size - 1));
-      const a = Math.max(0.004, rough * rough);
-      // Heitz 2016 inverse LTC matrix M^{-1} fitted GGX lobe entries (m00, m02, m11, m20)
-      const invM00 = 1.0 / Math.max(a, 0.04);
-      const invM11 = 1.0 / Math.max(a * (1.0 + 0.15 * (1.0 - ndotv)), 0.04);
-      const skew = -0.35 * (1.0 - a) * sinTheta;
-      const m20 = 0.12 * (1.0 - a) * sinTheta * (1.0 - ndotv);
-      const idx = (iy * size + ix) * 4;
-      matData[idx] = invM00;
-      matData[idx + 1] = skew;
-      matData[idx + 2] = invM11;
-      matData[idx + 3] = m20;
+const _HEITZ_LTC_TABLE_CACHE = new Map();
 
-      // Heitz 2016 GGX LTC directional albedo norm (x) & Fresnel scale (y)
-      const specNorm = Math.min(1.0, Math.max(0.02, 1.0 - 0.18 * rough * (1.0 - ndotv)));
-      const fresScale = Math.min(1.0, Math.max(0.0, fresnel5 * (1.0 - 0.55 * rough * rough)));
-      ampData[idx] = specNorm;
-      ampData[idx + 1] = fresScale;
-      ampData[idx + 2] = 0.0;
-      ampData[idx + 3] = Math.max(0.0, ndotv);
+function _ggxLambdaSmith(a2, mu) {
+  const m2 = mu * mu > 1e-8 ? mu * mu : 1e-8;
+  return 0.5 * (-1.0 + Math.sqrt(1.0 + (a2 * (1.0 - m2)) / m2));
+}
+
+function _ggxBrdfCosNoFresnel(vx, vz, lx, ly, lz, a2) {
+  if (lz <= 1e-6 || vz <= 1e-6) return 0.0;
+  const hx = vx + lx;
+  const hz = vz + lz;
+  const hlen2 = hx * hx + ly * ly + hz * hz;
+  if (hlen2 < 1e-12) return 0.0;
+  const hz2 = (hz * hz) / hlen2;
+  const f = hz2 * (a2 - 1.0) + 1.0;
+  const d = a2 / (Math.PI * (f * f > 1e-12 ? f * f : 1e-12));
+  const ggxV = lz * Math.sqrt(vz * vz * (1.0 - a2) + a2);
+  const ggxL = vz * Math.sqrt(lz * lz * (1.0 - a2) + a2);
+  return (d * 0.5 * lz) / (ggxV + ggxL > 1e-12 ? ggxV + ggxL : 1e-12);
+}
+
+function _ggxPdfVndf(vx, vz, lx, ly, lz, a2, g1v) {
+  if (lz <= 1e-6 || vz <= 1e-6) return 0.0;
+  const hx = vx + lx;
+  const hz = vz + lz;
+  const hlen2 = hx * hx + ly * ly + hz * hz;
+  if (hlen2 < 1e-12) return 0.0;
+  const hz2 = (hz * hz) / hlen2;
+  const f = hz2 * (a2 - 1.0) + 1.0;
+  const d = a2 / (Math.PI * (f * f > 1e-12 ? f * f : 1e-12));
+  return (d * g1v) / (4.0 * vz);
+}
+
+function _catmullRom1D(p0, p1, p2, p3, t) {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (
+    0.5 *
+    (2.0 * p1 +
+      (-p0 + p2) * t +
+      (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 +
+      (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+  );
+}
+
+/**
+ * Numerically fits Heitz (2016) GGX Linearly Transformed Cosines (LTC1 inverse
+ * matrix M^-1 normalized with M^-1[1][1]=1 and LTC2 [ggx_norm, fresnel_norm,
+ * 0, sphere_clip]) against the exact height-correlated Smith GGX BRDF using
+ * deterministic stratified 2D VNDF + cosine-hemisphere MIS Hellinger-L2
+ * optimization over a coarse (roughness, sqrt(1 - NoV)) grid with bicubic
+ * Catmull-Rom upsampling to `size x size`.
+ */
+function _computeFittedHeitzGgxLtcTables(size) {
+  const cached = _HEITZ_LTC_TABLE_CACHE.get(size);
+  if (cached) return cached;
+
+  const NR = 4;
+  const NA = 6;
+  const NS = NR * NA;
+  const vt1 = new Float64Array(NS);
+  const vt2 = new Float64Array(NS);
+  const vr1 = new Float64Array(NS);
+  const cxArr = new Float64Array(NS);
+  const cyArr = new Float64Array(NS);
+  const czArr = new Float64Array(NS);
+  for (let r = 0; r < NR; r += 1) {
+    const u1 = (r + 0.5) / NR;
+    const rad = Math.sqrt(u1);
+    const cz = Math.sqrt(Math.max(0.0, 1.0 - u1));
+    for (let c = 0; c < NA; c += 1) {
+      const idx = r * NA + c;
+      const u2 = (c + 0.5) / NA;
+      const phiV = (u2 - 0.5) * Math.PI;
+      const t1 = rad * Math.cos(phiV);
+      vt1[idx] = t1;
+      vt2[idx] = rad * Math.sin(phiV);
+      vr1[idx] = Math.sqrt(Math.max(0.0, 1.0 - t1 * t1));
+      const phiC = u2 * Math.PI;
+      cxArr[idx] = rad * Math.cos(phiC);
+      cyArr[idx] = rad * Math.sin(phiC);
+      czArr[idx] = cz;
     }
   }
+
+  const gx = new Float64Array(NS);
+  const gy = new Float64Array(NS);
+  const gz = new Float64Array(NS);
+  const gfs = new Float64Array(NS);
+  const gp = new Float64Array(NS);
+  const invPi = 1.0 / Math.PI;
+
+  const fitCell = (alpha, ndotv, warm) => {
+    const vz = ndotv < 0.002 ? 0.002 : ndotv > 1.0 ? 1.0 : ndotv;
+    const vx = Math.sqrt(Math.max(0.0, 1.0 - vz * vz));
+    const a2 = alpha * alpha;
+    const lv = _ggxLambdaSmith(a2, vz);
+    const g1v = 1.0 / (1.0 + lv);
+
+    let vhx = alpha * vx;
+    let vhz = vz;
+    const invVh = 1.0 / Math.sqrt(vhx * vhx + vhz * vhz);
+    vhx *= invVh;
+    vhz *= invVh;
+    const sBlend = 0.5 * (1.0 + vhz);
+    const oneMinusS = 1.0 - sBlend;
+
+    let norm = 0.0;
+    let fresnel = 0.0;
+    let mx = 0.0;
+    let mz = 0.0;
+    let gn = 0;
+    for (let i = 0; i < NS; i += 1) {
+      const t1 = vt1[i];
+      const t2 = oneMinusS * vr1[i] + sBlend * vt2[i];
+      const tz = Math.sqrt(Math.max(0.0, 1.0 - t1 * t1 - t2 * t2));
+      let hx = alpha * (-vhz * t2 + vhx * tz);
+      let hy = alpha * t1;
+      let hz = Math.max(0.0, vhx * t2 + vhz * tz);
+      const invH = 1.0 / Math.sqrt(hx * hx + hy * hy + hz * hz);
+      hx *= invH;
+      hy *= invH;
+      hz *= invH;
+      const voh = vx * hx + vz * hz;
+      const lx = 2.0 * voh * hx - vx;
+      const ly = 2.0 * voh * hy;
+      const lz = 2.0 * voh * hz - vz;
+      if (lz <= 1e-6) continue;
+      const w = (1.0 + lv) / (1.0 + lv + _ggxLambdaSmith(a2, lz));
+      norm += w;
+      const u = voh < 1.0 ? 1.0 - voh : 0.0;
+      const u2 = u * u;
+      fresnel += w * (u2 * u2 * u);
+      mx += w * lx;
+      mz += w * lz;
+      gx[gn] = lx;
+      gy[gn] = ly;
+      gz[gn] = lz;
+      gfs[gn] = _ggxBrdfCosNoFresnel(vx, vz, lx, ly, lz, a2);
+      gp[gn] = _ggxPdfVndf(vx, vz, lx, ly, lz, a2, g1v);
+      gn += 1;
+    }
+    norm /= NS;
+    fresnel /= NS;
+    const safeNorm = norm > 1e-5 ? norm : 1e-5;
+    for (let i = 0; i < gn; i += 1) {
+      gfs[i] = Math.sqrt(gfs[i] / safeNorm);
+    }
+
+    let m1 = warm ? warm.m1 : Math.min(1.0, Math.max(0.015, alpha * 1.35));
+    let m2 = warm ? warm.m2 : m1;
+    let ang = warm
+      ? warm.ang
+      : Math.max(0.0, Math.min(1.5, Math.atan2(-mx, Math.max(mz, 1e-6))));
+    let skew = warm ? warm.skew : 0.0;
+    const iso = vz > 0.999;
+    if (iso) {
+      ang = 0.0;
+      skew = 0.0;
+    }
+
+    const loss = (pm1, pm2, pang, ps) => {
+      if (pm1 <= 0.0015 || pm2 <= 0.0015 || pm1 > 3.5 || pm2 > 3.5) return 1e9;
+      if (pang < -0.02 || pang > 1.56 || Math.abs(ps) > 1.5) return 1e9;
+      const xb = -Math.sin(pang);
+      const zb = Math.cos(pang);
+      const invM1 = 1.0 / pm1;
+      const invM2 = 1.0 / pm2;
+      const i00 = (zb - ps * xb) * invM1;
+      const i02 = (-xb - ps * zb) * invM1;
+      const detInvPi = Math.abs((i00 * zb - i02 * xb) * invM2) * invPi;
+      const m00 = zb * pm1;
+      const m02 = zb * ps + xb;
+      const m20 = -xb * pm1;
+      const m22 = -xb * ps + zb;
+
+      let err = 0.0;
+      for (let i = 0; i < gn; i += 1) {
+        const lx = gx[i];
+        const ly = gy[i];
+        const lz = gz[i];
+        const ox = i00 * lx + i02 * lz;
+        const oy = invM2 * ly;
+        const oz = xb * lx + zb * lz;
+        let g = 0.0;
+        if (oz > 0.0) {
+          const l2 = ox * ox + oy * oy + oz * oz;
+          g = (oz * detInvPi) / (l2 * l2);
+        }
+        const d = gfs[i] - Math.sqrt(g);
+        const mis = gp[i] + g;
+        if (mis > 1e-9) err += (d * d) / mis;
+      }
+      for (let i = 0; i < NS; i += 1) {
+        const cx = cxArr[i];
+        const cy = cyArr[i];
+        const cz = czArr[i];
+        let lx = m00 * cx + m02 * cz;
+        let ly = pm2 * cy;
+        let lz = m20 * cx + m22 * cz;
+        const invLen = 1.0 / Math.sqrt(lx * lx + ly * ly + lz * lz);
+        lx *= invLen;
+        ly *= invLen;
+        lz *= invLen;
+        const ox = i00 * lx + i02 * lz;
+        const oy = invM2 * ly;
+        const oz = xb * lx + zb * lz;
+        const l2 = ox * ox + oy * oy + oz * oz;
+        const g = oz > 0.0 ? (oz * detInvPi) / (l2 * l2) : 0.0;
+        const f = lz > 1e-6 ? _ggxBrdfCosNoFresnel(vx, vz, lx, ly, lz, a2) / safeNorm : 0.0;
+        const p = lz > 1e-6 ? _ggxPdfVndf(vx, vz, lx, ly, lz, a2, g1v) : 0.0;
+        const d = Math.sqrt(f) - Math.sqrt(g);
+        const mis = p + g;
+        if (mis > 1e-9) err += (d * d) / mis;
+      }
+      return err;
+    };
+
+    let best = loss(m1, m2, ang, skew);
+    let stepM = warm
+      ? Math.max(0.008, 0.16 * Math.max(m1, m2))
+      : Math.max(0.015, 0.32 * Math.max(m1, m2));
+    let stepA = warm ? 0.05 : 0.12;
+    let stepS = warm ? 0.05 : 0.12;
+    for (let it = 0; it < 8; it += 1) {
+      let imp = false;
+      if (iso) {
+        for (let sgn = -1; sgn <= 1; sgn += 2) {
+          const nm = m1 + sgn * stepM;
+          const c = loss(nm, nm, 0.0, 0.0);
+          if (c < best) {
+            m1 = nm;
+            m2 = nm;
+            best = c;
+            imp = true;
+          }
+        }
+      } else {
+        for (let sgn = -1; sgn <= 1; sgn += 2) {
+          let c = loss(m1 + sgn * stepM, m2, ang, skew);
+          if (c < best) {
+            m1 += sgn * stepM;
+            best = c;
+            imp = true;
+          }
+          c = loss(m1, m2 + sgn * stepM, ang, skew);
+          if (c < best) {
+            m2 += sgn * stepM;
+            best = c;
+            imp = true;
+          }
+          c = loss(m1, m2, ang + sgn * stepA, skew);
+          if (c < best) {
+            ang += sgn * stepA;
+            best = c;
+            imp = true;
+          }
+          c = loss(m1, m2, ang, skew + sgn * stepS);
+          if (c < best) {
+            skew += sgn * stepS;
+            best = c;
+            imp = true;
+          }
+        }
+      }
+      if (!imp) {
+        stepM *= 0.5;
+        stepA *= 0.5;
+        stepS *= 0.5;
+      }
+    }
+
+    const xb = -Math.sin(ang);
+    const zb = Math.cos(ang);
+    // Column-major entries for GLSL/WGSL:
+    //   mat3(vec3(t1.x, 0.0, t1.y), vec3(0.0, 1.0, 0.0), vec3(t1.z, 0.0, t1.w))
+    // Normalized by M^-1[1][1] = 1 (scaled by m2).
+    const t1x = (m2 / m1) * (zb - skew * xb);
+    const t1y = m2 * xb;
+    const t1z = (m2 / m1) * (-xb - skew * zb);
+    const t1w = m2 * zb;
+    return {
+      t1: [t1x, t1y, t1z, t1w],
+      t2: [
+        Math.min(1.0, Math.max(0.0, norm)),
+        Math.min(1.0, Math.max(0.0, fresnel)),
+        0.0,
+        vz,
+      ],
+      m1,
+      m2,
+      ang,
+      skew,
+    };
+  };
+
+  const G = 9;
+  const grid = new Array(G * G);
+  for (let ix = 0; ix < G; ix += 1) {
+    const r = Math.max(0.02, ix / (G - 1));
+    const alpha = r * r;
+    let warm = null;
+    for (let iy = 0; iy < G; iy += 1) {
+      const t = iy / (G - 1);
+      const ndotv = Math.max(0.002, 1.0 - t * t);
+      warm = fitCell(alpha, ndotv, warm);
+      grid[iy * G + ix] = warm;
+    }
+  }
+
+  const matTable = new Float32Array(size * size * 4);
+  const ampTable = new Float32Array(size * size * 4);
+  const denom = Math.max(1, size - 1);
+  for (let iy = 0; iy < size; iy += 1) {
+    const gy = (iy / denom) * (G - 1);
+    const y1 = Math.min(G - 2, Math.floor(gy));
+    const fy = gy - y1;
+    const y0 = Math.max(0, y1 - 1);
+    const y2 = y1 + 1;
+    const y3 = Math.min(G - 1, y1 + 2);
+    const t = iy / denom;
+    const sphereClip = Math.max(0.0, Math.min(1.0, 1.0 - t * t));
+    for (let ix = 0; ix < size; ix += 1) {
+      const gxPos = (ix / denom) * (G - 1);
+      const x1 = Math.min(G - 2, Math.floor(gxPos));
+      const fx = gxPos - x1;
+      const x0 = Math.max(0, x1 - 1);
+      const x2 = x1 + 1;
+      const x3 = Math.min(G - 1, x1 + 2);
+      const o = (iy * size + ix) * 4;
+      for (let ch = 0; ch < 4; ch += 1) {
+        const r0 = _catmullRom1D(
+          grid[y0 * G + x0].t1[ch],
+          grid[y0 * G + x1].t1[ch],
+          grid[y0 * G + x2].t1[ch],
+          grid[y0 * G + x3].t1[ch],
+          fx,
+        );
+        const r1 = _catmullRom1D(
+          grid[y1 * G + x0].t1[ch],
+          grid[y1 * G + x1].t1[ch],
+          grid[y1 * G + x2].t1[ch],
+          grid[y1 * G + x3].t1[ch],
+          fx,
+        );
+        const r2 = _catmullRom1D(
+          grid[y2 * G + x0].t1[ch],
+          grid[y2 * G + x1].t1[ch],
+          grid[y2 * G + x2].t1[ch],
+          grid[y2 * G + x3].t1[ch],
+          fx,
+        );
+        const r3 = _catmullRom1D(
+          grid[y3 * G + x0].t1[ch],
+          grid[y3 * G + x1].t1[ch],
+          grid[y3 * G + x2].t1[ch],
+          grid[y3 * G + x3].t1[ch],
+          fx,
+        );
+        matTable[o + ch] = _catmullRom1D(r0, r1, r2, r3, fy);
+      }
+      for (let ch = 0; ch < 2; ch += 1) {
+        const r0 = _catmullRom1D(
+          grid[y0 * G + x0].t2[ch],
+          grid[y0 * G + x1].t2[ch],
+          grid[y0 * G + x2].t2[ch],
+          grid[y0 * G + x3].t2[ch],
+          fx,
+        );
+        const r1 = _catmullRom1D(
+          grid[y1 * G + x0].t2[ch],
+          grid[y1 * G + x1].t2[ch],
+          grid[y1 * G + x2].t2[ch],
+          grid[y1 * G + x3].t2[ch],
+          fx,
+        );
+        const r2 = _catmullRom1D(
+          grid[y2 * G + x0].t2[ch],
+          grid[y2 * G + x1].t2[ch],
+          grid[y2 * G + x2].t2[ch],
+          grid[y2 * G + x3].t2[ch],
+          fx,
+        );
+        const r3 = _catmullRom1D(
+          grid[y3 * G + x0].t2[ch],
+          grid[y3 * G + x1].t2[ch],
+          grid[y3 * G + x2].t2[ch],
+          grid[y3 * G + x3].t2[ch],
+          fx,
+        );
+        ampTable[o + ch] = Math.min(1.0, Math.max(0.0, _catmullRom1D(r0, r1, r2, r3, fy)));
+      }
+      ampTable[o + 2] = 0.0;
+      ampTable[o + 3] = sphereClip;
+    }
+  }
+
+  const out = { matTable, ampTable };
+  _HEITZ_LTC_TABLE_CACHE.set(size, out);
+  return out;
+}
+
+/**
+ * Generates numerically-fitted Heitz 2016 Linearly Transformed Cosines (LTC)
+ * 64x64 RGBA16F lookup textures (`u_ltc_mat` on UNIT_LTC_MAT=9 and `u_ltc_amp`
+ * on UNIT_LTC_AMP=10) parameterized by `(roughness, sqrt(1 - cosTheta))` for
+ * rectangular area light GGX shading.
+ */
+function createHeitzLtcTextures(gl, size = LTC_LUT_SIZE) {
+  const fitted = _computeFittedHeitzGgxLtcTables(size);
+  const matData = new Float32Array(fitted.matTable);
+  const ampData = new Float32Array(fitted.ampTable);
 
   const uploadLut = (data) => {
     const tex = gl.createTexture();
@@ -2037,6 +2413,10 @@ export class JenevelleRuntime {
     this.shadowConfig = {
       enabled: options.shadows?.enabled ?? true,
       size: Math.max(256, Math.min(4096, (options.shadows?.size ?? 2048) | 0)),
+      maxShadowLayers: Math.max(
+        1,
+        Math.min(MAX_SHADOW_LAYERS, (options.shadows?.maxShadowLayers ?? MAX_SHADOW_LAYERS) | 0),
+      ),
       bias: options.shadows?.bias ?? 0.0008,
       normalBias: options.shadows?.normalBias ?? 0.018,
       lightSize: options.shadows?.lightSize ?? 0.24,
@@ -2093,6 +2473,7 @@ export class JenevelleRuntime {
       ownerGeneration: this.generation,
     });
     this.lastShadowPlan = null;
+    this.lastShadowDegradations = [];
 
     // Authoritative MoonBit Shader Source-Digest Gate + External Pinned Manifest Registry (SWB6-037)
     this.pinnedShaderManifest = loadPinnedShaderDigests();
@@ -2152,6 +2533,7 @@ export class JenevelleRuntime {
     this.pbrLightBlockIndex = -1;
     this._sharedBrdfLutTex = null;
     this._iblIrradianceCubemap = null;
+    this.ltcLuts = null;
     this.ltcMatTex = null;
     this.ltcAmpTex = null;
     this.ltcLutSize = LTC_LUT_SIZE;
@@ -2504,8 +2886,9 @@ export class JenevelleRuntime {
     this._skinScratchF32 = new Float32Array(V4_CORE_MAX_JOINTS * 16);
     this._emptyMorphTex = createRgba32fTexture(gl, 1, 3, new Float32Array(12));
 
-    // Real precomputed Heitz 2016 64x64 RGBA16F LTC lookup textures (u_ltcMat, u_ltcAmp)
+    // Numerically-fitted Heitz 2016 64x64 RGBA16F LTC lookup textures (u_ltc_mat on unit 9, u_ltc_amp on unit 10)
     const ltc = createHeitzLtcTextures(gl, LTC_LUT_SIZE);
+    this.ltcLuts = ltc;
     this.ltcMatTex = ltc.ltcMatTex;
     this.ltcAmpTex = ltc.ltcAmpTex;
     this.ltcLutSize = ltc.size;
@@ -2623,52 +3006,85 @@ export class JenevelleRuntime {
     const cached = this._moonbitProgramCache.get(cacheKey);
     if (cached) return cached;
 
-    const emitted = emitProductionShader({ variantId, passKind, flags });
-    if (!emitted || !emitted.ok) {
-      throw new Error(
-        `MoonBit emitProductionShader failed for ${cacheKey}: ${emitted?.error || emitted?.code || "unknown error"}`,
+    if ((flags & ~127) !== 0) {
+      const refusal = {
+        ok: false,
+        refused: true,
+        code: "PINNED_SHADER_MANIFEST_MISSING",
+        variantKey: cacheKey,
+        gpuCallsPermitted: 0,
+        gpuCallsIssued: 0,
+      };
+      this.lastRefusal = refusal;
+      const err = new Error(
+        `Pinned shader-digests.json verification refused unlisted flag combination '${cacheKey}'`,
       );
+      err.code = "PINNED_SHADER_MANIFEST_MISSING";
+      err.gpuCallsPermitted = 0;
+      err.refusal = refusal;
+      throw err;
     }
 
+    const emitted = emitProductionShader({ variantId, passKind, flags });
+    if (!emitted || !emitted.ok) {
+      const refusal = {
+        ok: false,
+        refused: true,
+        code: "PINNED_SHADER_MANIFEST_MISSING",
+        variantKey: cacheKey,
+        gpuCallsPermitted: 0,
+        gpuCallsIssued: 0,
+      };
+      this.lastRefusal = refusal;
+      const err = new Error(
+        `MoonBit emitProductionShader refused ${cacheKey}: ${emitted?.error || emitted?.code || "unknown error"}`,
+      );
+      err.code = "PINNED_SHADER_MANIFEST_MISSING";
+      err.gpuCallsPermitted = 0;
+      err.refusal = refusal;
+      throw err;
+    }
+
+    // Strict external shader-digests.json verification for BOTH vertex and fragment stages
+    // BEFORE calling gl.createShader or gl.createProgram (zero unpinned fallback path).
     const manifest = this.pinnedShaderManifest || loadPinnedShaderDigests();
-    const isManifestPinned = Boolean(manifest.production && manifest.production[emitted.variantKey]);
-    if (isManifestPinned) {
-      const vsCheck = verifyAgainstPinnedManifest({
-        key: emitted.variantKey,
-        backend: "glsl_vertex",
-        source: emitted.glslVertex,
-        manifest,
-      });
-      const fsCheck = verifyAgainstPinnedManifest({
-        key: emitted.variantKey,
-        backend: "glsl_fragment",
-        source: emitted.glslFragment,
-        manifest,
-      });
-      if (!vsCheck.ok || !fsCheck.ok) {
-        const err = new Error(
-          `Pinned shader-digests.json verification refused '${emitted.variantKey}': vs=${vsCheck.code || "ok"} fs=${fsCheck.code || "ok"}`,
-        );
-        err.code = "SHADER_DIGEST_MISMATCH";
-        err.refusal = { ok: false, code: "SHADER_DIGEST_MISMATCH", variantKey: emitted.variantKey, gpuCallsIssued: 0 };
-        throw err;
-      }
-    } else {
-      // On-demand flag combination (e.g. alphaMode=MASK/BLEND, doubleSided, or extended+deformed):
-      // verify against MoonBit's authoritative FIPS 180-4 digest verifier + stub gate!
-      const vsBridge = verifyShaderDigest({
-        source: emitted.glslVertex,
-        expectedSha256: emitted.glslVertexSha256,
-      });
-      const fsBridge = verifyShaderDigest({
-        source: emitted.glslFragment,
-        expectedSha256: emitted.glslFragmentSha256,
-      });
-      if (!vsBridge.ok || !vsBridge.valid || !fsBridge.ok || !fsBridge.valid) {
-        const err = new Error(`MoonBit shader digest check failed for '${emitted.variantKey}'`);
-        err.code = "SHADER_DIGEST_MISMATCH";
-        throw err;
-      }
+    const vsCheck = verifyAgainstPinnedManifest({
+      key: emitted.variantKey,
+      backend: "glsl_vertex",
+      source: emitted.glslVertex,
+      manifest,
+    });
+    const fsCheck = verifyAgainstPinnedManifest({
+      key: emitted.variantKey,
+      backend: "glsl_fragment",
+      source: emitted.glslFragment,
+      manifest,
+    });
+    if (!vsCheck.ok || !vsCheck.valid || !fsCheck.ok || !fsCheck.valid) {
+      const isMissing =
+        vsCheck.code === "PINNED_SHADER_KEY_UNKNOWN" ||
+        fsCheck.code === "PINNED_SHADER_KEY_UNKNOWN";
+      const code = isMissing
+        ? "PINNED_SHADER_MANIFEST_MISSING"
+        : "PINNED_SHADER_MANIFEST_MISMATCH";
+      const refusal = {
+        ok: false,
+        refused: true,
+        code,
+        variantKey: emitted.variantKey,
+        vsCode: vsCheck.code || null,
+        fsCode: fsCheck.code || null,
+        gpuCallsPermitted: 0,
+        gpuCallsIssued: 0,
+      };
+      this.lastRefusal = refusal;
+      const err = new Error(
+        `Pinned shader-digests.json verification refused '${emitted.variantKey}': vs=${vsCheck.code || "ok"} fs=${fsCheck.code || "ok"}`,
+      );
+      err.code = code;
+      err.gpuCallsPermitted = 0;
+      err.refusal = refusal;
+      throw err;
     }
 
     const gl = this.gl;
@@ -2696,6 +3112,8 @@ export class JenevelleRuntime {
     const declaredSamplers = parseGlslDeclaredSamplers(emitted.glslFragment);
     const materialSamplers = [];
     const globalSamplers = {
+      ltcMatUnit: -1,
+      ltcAmpUnit: -1,
       iblIrradianceUnit: -1,
       iblPmremUnit: -1,
       iblBrdfUnit: -1,
@@ -2709,7 +3127,9 @@ export class JenevelleRuntime {
       if (loc !== null) {
         gl.uniform1i(loc, s.unit);
       }
-      if (s.name === "u_ibl_irradiance") globalSamplers.iblIrradianceUnit = s.unit;
+      if (s.name === "u_ltc_mat") globalSamplers.ltcMatUnit = s.unit;
+      else if (s.name === "u_ltc_amp") globalSamplers.ltcAmpUnit = s.unit;
+      else if (s.name === "u_ibl_irradiance") globalSamplers.iblIrradianceUnit = s.unit;
       else if (s.name === "u_ibl_pmrem") globalSamplers.iblPmremUnit = s.unit;
       else if (s.name === "u_ibl_brdf_lut") globalSamplers.iblBrdfUnit = s.unit;
       else if (s.name === "u_shadow_depth_array") globalSamplers.shadowArrayUnit = s.unit;
@@ -2733,11 +3153,11 @@ export class JenevelleRuntime {
       flags,
       variantKey: emitted.variantKey,
       program: prog,
-      glslVertexSha256: emitted.glslVertexSha256,
-      glslFragmentSha256: emitted.glslFragmentSha256,
+      glslVertexSha256: vsCheck.expectedSha256,
+      glslFragmentSha256: fsCheck.expectedSha256,
       glslSha256: emitted.glslSha256,
       abiDigest: emitted.abiDigest || this.abiDigest,
-      manifestVerified: isManifestPinned,
+      manifestVerified: true,
       skinned: (flags & 8) !== 0,
       morphed: (flags & 16) !== 0,
       instanced: (flags & 32) !== 0,
@@ -2750,10 +3170,10 @@ export class JenevelleRuntime {
       variantId,
       passKind,
       flags,
-      glslVertexSha256: emitted.glslVertexSha256,
-      glslFragmentSha256: emitted.glslFragmentSha256,
+      glslVertexSha256: vsCheck.expectedSha256,
+      glslFragmentSha256: fsCheck.expectedSha256,
       glslSha256: emitted.glslSha256,
-      manifestVerified: isManifestPinned,
+      manifestVerified: true,
       abiDigest: rec.abiDigest,
     };
     return rec;
@@ -2805,7 +3225,6 @@ export class JenevelleRuntime {
       shadowMap: gl.getUniformLocation(fp, "u_shadowMap"),
       gtaoTex: gl.getUniformLocation(fp, "u_gtaoTex"),
       reflectionTex: gl.getUniformLocation(fp, "u_reflectionTex"),
-      ltcMat: gl.getUniformLocation(fp, "u_ltcMat"),
       ltcAmp: gl.getUniformLocation(fp, "u_ltcAmp"),
     };
 
@@ -2814,6 +3233,7 @@ export class JenevelleRuntime {
       viewProj: gl.getUniformLocation(pfp, "u_viewProj"),
       floorY: gl.getUniformLocation(pfp, "u_floorY"),
       floorExtent: gl.getUniformLocation(pfp, "u_floorExtent"),
+      floorRoughness: gl.getUniformLocation(pfp, "u_floorRoughness"),
     };
 
     const gp = this.gtaoProg;
@@ -4191,6 +4611,7 @@ export class JenevelleRuntime {
     this.shadowArrayTex = null;
     this.shadowArrayLayers = 0;
     this._iblIrradianceCubemap = null;
+    this.ltcLuts = null;
     this.ltcMatTex = null;
     this.ltcAmpTex = null;
     this._identitySkinTex = null;
@@ -4201,6 +4622,29 @@ export class JenevelleRuntime {
     this._helperVao = null;
     this._helperPosVbo = null;
     this._helperColVbo = null;
+    this.prepassFbo = null;
+    this.prepassDepthTex = null;
+    this.prepassNormalTex = null;
+    this.viewNormalFbo = null;
+    this.viewNormalTex = null;
+    this.velocityFbo = null;
+    this.velocityTex = null;
+    this.objectIdFbo = null;
+    this.objectIdTex = null;
+    this.selectiveMaskFbo = null;
+    this.selectiveMaskTex = null;
+    this.auxDepthRb = null;
+    this.gtaoFboA = null;
+    this.gtaoTexA = null;
+    this.gtaoFboB = null;
+    this.gtaoTexB = null;
+    this.reflectionFbo = null;
+    this.reflectionTex = null;
+    this.reflectionDepthRb = null;
+    this.reflectionBlurFbo = null;
+    this.reflectionBlurTex = null;
+    this.transmissionFbo = null;
+    this.transmissionTex = null;
     this._uninstallGpuObjectTracker();
     this.shaderCache.setDeviceGeneration(this.generation);
 
@@ -4479,8 +4923,14 @@ export class JenevelleRuntime {
 
   getInspectorState() {
     const hierarchy = [];
-    if (this.scene && this.scene.nodes instanceof Map) {
-      for (const node of this.scene.nodes.values()) {
+    const nodeMap =
+      this.scene?.nodes instanceof Map
+        ? this.scene.nodes
+        : this.scene?._nodes instanceof Map
+          ? this.scene._nodes
+          : null;
+    if (nodeMap) {
+      for (const node of nodeMap.values()) {
         hierarchy.push({
           objectId: node.id,
           name: node.name || "",
@@ -4492,6 +4942,7 @@ export class JenevelleRuntime {
         });
       }
     }
+    const gpuCounts = this.getLiveGpuObjectCounts();
     return {
       frameId: this.frameRev,
       sceneRevision: this.scene?.revision ?? 0,
@@ -4506,7 +4957,8 @@ export class JenevelleRuntime {
         params: { slot: h.slot, stage: h.stage, type: h.type, digest: h.digest },
       })),
       passes: this._getEnabledPasses(),
-      liveGpuObjects: this.getLiveGpuObjectCounts(),
+      liveGpuObjects: gpuCounts,
+      liveGpuResources: gpuCounts,
     };
   }
 
@@ -5564,22 +6016,6 @@ export class JenevelleRuntime {
     const needsSkin = item.jointCount > 0 && Boolean(item.prim.hasSkinning);
     const needsMorph = item.morphCount > 0 && Boolean(item.prim.morphTex);
     const needsInst = item.instanceCount > 1;
-    const anyDeform = needsSkin || needsMorph || needsInst;
-
-    // Prefer exact externally-pinned shader-digests.json variants whenever semantics match!
-    if (
-      alphaMode === 0 &&
-      !doubleSided &&
-      anyDeform &&
-      ((passKind !== 0 && passKind !== 3) || variantId === 1 || variantId === 2)
-    ) {
-      const pinnedFlags = needsInst ? 56 : needsMorph ? 24 : 8;
-      return this._getOrCompileMoonBitProgram({
-        variantId: 1,
-        passKind,
-        flags: pinnedFlags,
-      });
-    }
 
     return this._getOrCompileMoonBitProgram({
       variantId,
@@ -5607,8 +6043,18 @@ export class JenevelleRuntime {
       manifestVerified: progRec.manifestVerified,
     });
 
-    // Bind global PBR / shadow / IBL / SSAO / transmission samplers
+    // Bind global PBR / Heitz LTC (UNIT_LTC_MAT=9 & UNIT_LTC_AMP=10) / shadow / IBL / SSAO / transmission samplers
     const gs = progRec.globalSamplers;
+    const ltcMatTex = (this.ltcLuts && this.ltcLuts.ltcMatTex) || this.ltcMatTex;
+    const ltcAmpTex = (this.ltcLuts && this.ltcLuts.ltcAmpTex) || this.ltcAmpTex;
+    if (gs.ltcMatUnit >= 0 && ltcMatTex) {
+      gl.activeTexture(gl.TEXTURE0 + (gs.ltcMatUnit >= 0 ? gs.ltcMatUnit : UNIT_LTC_MAT));
+      gl.bindTexture(gl.TEXTURE_2D, ltcMatTex);
+    }
+    if (gs.ltcAmpUnit >= 0 && ltcAmpTex) {
+      gl.activeTexture(gl.TEXTURE0 + (gs.ltcAmpUnit >= 0 ? gs.ltcAmpUnit : UNIT_LTC_AMP));
+      gl.bindTexture(gl.TEXTURE_2D, ltcAmpTex);
+    }
     if (gs.iblIrradianceUnit >= 0) {
       gl.activeTexture(gl.TEXTURE0 + gs.iblIrradianceUnit);
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, this._iblIrradianceCubemap || this.ibl.prefilterCubemap);
@@ -5808,6 +6254,7 @@ export class JenevelleRuntime {
       gl.uniformMatrix4fv(this.prepassFloorLoc.viewProj, false, viewProj);
       gl.uniform1f(this.prepassFloorLoc.floorY, floorCfg.y ?? 0.0);
       gl.uniform1f(this.prepassFloorLoc.floorExtent, floorExtent);
+      gl.uniform1f(this.prepassFloorLoc.floorRoughness, floorCfg.roughness ?? 0.18);
       gl.bindVertexArray(this.floorVao);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       gl.bindVertexArray(null);
@@ -6237,6 +6684,7 @@ export class JenevelleRuntime {
     const anyShadowLight =
       shadowsEnabled && normalizedLights.some((l) => Boolean(l.castsShadow));
     this._lastShadowLayersRendered = 0;
+    this.lastShadowDegradations = [];
     this._lastCullingStats.shadowEvaluated = 0;
     this._lastCullingStats.shadowVisible = 0;
     this._lastCullingStats.shadowCulled = 0;
@@ -6273,34 +6721,93 @@ export class JenevelleRuntime {
           4) | 0,
       ),
     );
-    const plan = planShadowBudget({
-      lights: normalizedLights,
-      backend: this.backend,
-      maxShadowLayers: MAX_SHADOW_LAYERS,
-      maxShadowMapResolution: this.shadowConfig.size,
-      csm: {
-        cascadeCount: csmCascades,
-        near,
-        far: Math.min(far, reqShadows.maxDistance ?? 60.0),
-        lambda: reqShadows.csm?.lambda ?? 0.65,
-        mapResolution: this.shadowConfig.size,
-      },
-      camera: { near, far, fovY, aspect },
-      activeGeneration: this.generation,
-      ownerGeneration: this.generation,
-    });
+    const requestedMaxLayers = Math.max(
+      1,
+      Math.min(
+        MAX_SHADOW_LAYERS,
+        (reqShadows.maxShadowLayers ?? this.shadowConfig.maxShadowLayers ?? MAX_SHADOW_LAYERS) | 0,
+      ),
+    );
+    const requestedShadowRes = Math.max(
+      256,
+      Math.min(4096, (reqShadows.size ?? this.shadowConfig.size) | 0),
+    );
+    let requestedLayers = 0;
+    for (let i = 0; i < normalizedLights.length; i += 1) {
+      const l = normalizedLights[i];
+      if (!l.castsShadow) continue;
+      const t = String(l.type || "").toLowerCase();
+      if (t === "directional") requestedLayers += csmCascades;
+      else if (t === "point") requestedLayers += 6;
+      else if (t === "spot") requestedLayers += 1;
+    }
+
+    // Match planner resolution to the runtime's actual allocation budget (> 4 layers -> <= 1024),
+    // and automatically step down (2048 -> 1024 -> 512 -> 256) if SHADOW_MEMORY_EXCEEDS_PROFILE fires.
+    const initialPlanRes =
+      requestedLayers > 4 ? Math.min(requestedShadowRes, 1024) : requestedShadowRes;
+    const candidateResolutions = [initialPlanRes];
+    for (const r of [1024, 512, 256]) {
+      if (r < candidateResolutions[candidateResolutions.length - 1]) {
+        candidateResolutions.push(r);
+      }
+    }
+
+    let plan = null;
+    let plannedRes = initialPlanRes;
+    const maxShadowBytesOpt =
+      reqShadows.maxShadowBytes !== undefined ? { maxShadowBytes: reqShadows.maxShadowBytes | 0 } : {};
+    for (let ri = 0; ri < candidateResolutions.length; ri += 1) {
+      const candRes = candidateResolutions[ri];
+      const candPlan = planShadowBudget({
+        lights: normalizedLights,
+        backend: this.backend,
+        maxShadowLayers: requestedMaxLayers,
+        maxShadowMapResolution: candRes,
+        ...maxShadowBytesOpt,
+        csm: {
+          cascadeCount: csmCascades,
+          near,
+          far: Math.min(far, reqShadows.maxDistance ?? 60.0),
+          lambda: reqShadows.csm?.lambda ?? 0.65,
+          mapResolution: candRes,
+        },
+        camera: { near, far, fovY, aspect },
+        activeGeneration: this.generation,
+        ownerGeneration: this.generation,
+      });
+      plan = candPlan;
+      plannedRes = candRes;
+      const hasMemDegradation =
+        candPlan &&
+        candPlan.ok &&
+        Array.isArray(candPlan.degradations) &&
+        candPlan.degradations.some((d) => d && d.reasonCode === "SHADOW_MEMORY_EXCEEDS_PROFILE");
+      if (!hasMemDegradation) {
+        break;
+      }
+    }
     if (plan && plan.ok) {
       this.lastShadowPlan = plan;
     }
+    this.lastShadowDegradations =
+      plan && Array.isArray(plan.degradations) ? plan.degradations.slice() : [];
 
     const allocs = plan && plan.ok && Array.isArray(plan.liveAllocations) ? plan.liveAllocations : [];
     const usedLayers = Math.min(
       MAX_SHADOW_LAYERS,
       Math.max(1, (plan && plan.ok ? plan.usedLayers : 0) || 1),
     );
-    const targetShadowRes =
-      usedLayers > 4 ? Math.min(this.shadowConfig.size, 1024) : this.shadowConfig.size;
-    this._initShadowMap(usedLayers, targetShadowRes);
+    this._initShadowMap(usedLayers, plannedRes);
+
+    // Clear stale shadow flags on all active slots before stamping only live allocations.
+    const activeCnt = Math.min(64, packedLights.activeCount | 0);
+    for (let s = 0; s < activeCnt; s += 1) {
+      const recOff = 32 + s * 80;
+      lightView.setUint32(recOff + 72, 0xffffffff, true);
+      const f = lightView.getUint32(recOff + 76, true);
+      lightView.setUint32(recOff + 76, (f & ~5) >>> 0, true);
+    }
 
     const lightByStableId = new Map();
     for (let i = 0; i < normalizedLights.length; i += 1) {
@@ -6559,21 +7066,44 @@ export class JenevelleRuntime {
       viewProj = mat4Multiply(projMat, viewMat);
     }
 
-    // Build real drawItems from params.meshes, explicit params.drawItems, or all uploaded WebGPU models
+    // Build real drawItems from explicit params.drawItems / params.meshes / params.instances.
+    // Fall back to all uploaded WebGPU models ONLY when selection is omitted.
     const drawItems = [];
     let totalTriangles = 0;
 
-    if (Array.isArray(params.drawItems) && params.drawItems.length > 0) {
+    const hasExplicitDrawItems = Array.isArray(params.drawItems);
+    const hasExplicitSelection =
+      Array.isArray(params.meshes) || Array.isArray(params.instances);
+
+    if (hasExplicitDrawItems) {
       for (let i = 0; i < params.drawItems.length; i += 1) {
         drawItems.push(params.drawItems[i]);
       }
+      if (drawItems.length === 0) {
+        return makeNotExec(
+          "WEBGPU_NOT_EXECUTABLE",
+          "Explicit empty mesh selection",
+        );
+      }
     } else {
-      const meshEntries =
-        Array.isArray(params.meshes) && params.meshes.length > 0
-          ? params.meshes
-          : Array.isArray(params.instances) && params.instances.length > 0
-            ? params.instances
-            : Array.from(this.models.keys()).map((name) => ({ model: name }));
+      let meshEntries;
+      if (hasExplicitSelection) {
+        if (Array.isArray(params.meshes) && Array.isArray(params.instances)) {
+          meshEntries = [...params.meshes, ...params.instances];
+        } else if (Array.isArray(params.meshes)) {
+          meshEntries = params.meshes;
+        } else {
+          meshEntries = params.instances;
+        }
+        if (meshEntries.length === 0) {
+          return makeNotExec(
+            "WEBGPU_NOT_EXECUTABLE",
+            "Explicit empty mesh selection",
+          );
+        }
+      } else {
+        meshEntries = Array.from(this.models.keys()).map((name) => ({ model: name }));
+      }
 
       const collected = this._collectDrawItems(meshEntries, viewProj, {
         backend: "webgpu",
@@ -6605,7 +7135,9 @@ export class JenevelleRuntime {
     if (drawItems.length === 0) {
       return makeNotExec(
         "WEBGPU_NOT_EXECUTABLE",
-        "No uploaded WebGPU meshes or drawItems available to execute on GPUDevice",
+        hasExplicitSelection
+          ? "Explicit empty mesh selection"
+          : "No uploaded WebGPU meshes or drawItems available to execute on GPUDevice",
       );
     }
 
@@ -6659,8 +7191,10 @@ export class JenevelleRuntime {
       cameraPosition: camPos,
       clearColor: clearColorObj,
       requireDraw: true,
-      enableShadowPass: params.enableShadowPass ?? true,
-      enablePostProcess: params.enablePostProcess ?? true,
+      shadows: params.shadows,
+      postProcess: params.postProcess,
+      enableShadowPass: params.enableShadowPass ?? (params.shadows?.enabled !== false),
+      enablePostProcess: params.enablePostProcess ?? (params.postProcess?.enabled !== false),
       readbackPass: params.readbackPass || "pbr_3d",
     });
 
@@ -7106,11 +7640,8 @@ export class JenevelleRuntime {
         this._planarReflRanLastFrame ? this.reflectionTex : this.whiteLinearTex,
       );
       gl.uniform1i(this.floorLoc.reflectionTex, FLOOR_REFLECTION_TEX_UNIT);
-      gl.activeTexture(gl.TEXTURE0 + FLOOR_LTC_MAT_TEX_UNIT);
-      gl.bindTexture(gl.TEXTURE_2D, this.ltcMatTex);
-      gl.uniform1i(this.floorLoc.ltcMat, FLOOR_LTC_MAT_TEX_UNIT);
       gl.activeTexture(gl.TEXTURE0 + FLOOR_LTC_AMP_TEX_UNIT);
-      gl.bindTexture(gl.TEXTURE_2D, this.ltcAmpTex);
+      gl.bindTexture(gl.TEXTURE_2D, (this.ltcLuts && this.ltcLuts.ltcAmpTex) || this.ltcAmpTex);
       gl.uniform1i(this.floorLoc.ltcAmp, FLOOR_LTC_AMP_TEX_UNIT);
 
       gl.bindVertexArray(this.floorVao);
@@ -7330,6 +7861,7 @@ export class JenevelleRuntime {
       drawCalls: this.drawCallsLastFrame,
       triangles: this.triangleCountLastFrame,
       shadowLayersRendered: this._lastShadowLayersRendered,
+      shadowDegradations: this.lastShadowDegradations.slice(),
       cullingStats: { ...this._lastCullingStats },
       linkedShaders: Array.from(this._lastFrameLinkedShaders.values()),
       smaaDraws: this.postfx ? this.postfx.lastSmaaDrawCount || 0 : 0,
@@ -7399,6 +7931,7 @@ export class JenevelleRuntime {
       shadowsEnabled: this.shadowConfig.enabled,
       shadowPassActive: this._shadowPassRanLastFrame,
       shadowLayersRendered: this._lastShadowLayersRendered,
+      shadowDegradations: this.lastShadowDegradations.slice(),
       cullingStats: { ...this._lastCullingStats },
       ltcLutSize: this.ltcLutSize,
       linkedShaders: {
@@ -7468,6 +8001,7 @@ export class JenevelleRuntime {
       if (this._iblIrradianceCubemap) gl.deleteTexture(this._iblIrradianceCubemap);
       if (this.ltcMatTex) gl.deleteTexture(this.ltcMatTex);
       if (this.ltcAmpTex) gl.deleteTexture(this.ltcAmpTex);
+      this.ltcLuts = null;
       if (this._identitySkinTex) gl.deleteTexture(this._identitySkinTex);
       if (this._skinPaletteTex) gl.deleteTexture(this._skinPaletteTex);
       if (this._prevSkinPaletteTex) gl.deleteTexture(this._prevSkinPaletteTex);

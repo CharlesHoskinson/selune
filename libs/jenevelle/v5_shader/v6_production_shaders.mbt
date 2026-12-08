@@ -1015,5 +1015,27 @@ pub fn verify_production_shader_entry(
     Ok(_) => ()
     Err(e) => return Err(e)
   }
+  if entry.wgsl_fragment.contains("eval_rect_area_ltc") {
+    if !entry.wgsl_fragment.contains("textureSampleLevel(t_ltc_mat, s_ltc_mat") ||
+      !entry.wgsl_fragment.contains("textureSampleLevel(t_ltc_amp, s_ltc_amp") ||
+      entry.wgsl_fragment.contains("-0.35 * (1.0 - a)") {
+      return Err(
+        ProductionAuditFailed(
+          reason="SWB6-049: WGSL production shader must sample t_ltc_mat and t_ltc_amp LUTs",
+        ),
+      )
+    }
+  }
+  if entry.glsl_fragment.contains("eval_rect_area_ltc") {
+    if !entry.glsl_fragment.contains("texture(u_ltc_mat,") ||
+      !entry.glsl_fragment.contains("texture(u_ltc_amp,") ||
+      entry.glsl_fragment.contains("-0.35 * (1.0 - a)") {
+      return Err(
+        ProductionAuditFailed(
+          reason="SWB6-049: GLSL production shader must sample u_ltc_mat and u_ltc_amp LUTs",
+        ),
+      )
+    }
+  }
   Ok(())
 }
