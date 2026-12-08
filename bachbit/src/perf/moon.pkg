@@ -1,0 +1,9 @@
+pkgtype(kind: "library")
+
+import {
+  "hoskinson/bachbit/time",
+  "hoskinson/bachbit/harmony",
+  "hoskinson/bachbit/score",
+  "hoskinson/bachbit/music",
+  "moonbitlang/core/math",
+}

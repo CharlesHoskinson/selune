@@ -1,0 +1,447 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/music"
+
+import {
+  "hoskinson/bachbit/time",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn[A] bite(Int32, @time.Pat[Int32], @time.Pat[A]) -> @time.Pat[A]
+
+pub fn[A] chord(Array[Music[A]]) -> Music[A]
+
+pub fn[A] chunk(Int32, (@time.Pat[A]) -> @time.Pat[A], @time.Pat[A]) -> @time.Pat[A]
+
+pub fn clamp_stretch(Double) -> Double
+
+pub fn combine_controls(@time.Pat[ControlMap], @time.Pat[ControlMap]) -> @time.Pat[ControlMap]
+
+pub fn[A] cut(@time.Rat, Music[A]) -> Music[A]
+
+pub fn[A] degrade_by(Double, @time.Pat[A], seed? : UInt64) -> @time.Pat[A]
+
+pub fn[A] dur(Music[A]) -> @time.Rat
+
+pub fn eval_curve(CurveShape, Double, Double, Double) -> Double
+
+pub fn[A] every(Int32, (@time.Pat[A]) -> @time.Pat[A], @time.Pat[A]) -> @time.Pat[A]
+
+pub fn[A] every_fn(Int32, (@time.Pat[A]) -> @time.Pat[A], @time.Pat[A]) -> @time.Pat[A]
+
+pub fn[A] inside(@time.Rat, (@time.Pat[A]) -> @time.Pat[A], @time.Pat[A]) -> @time.Pat[A]
+
+pub fn invert_at(Int32, Music[Int32]) -> Music[Int32]
+
+pub fn invert_chromatic(Int32, Music[Int32]) -> Music[Int32]
+
+pub fn invert_diatonic(Int32, Int32, KeyMode, Music[Int32]) -> Music[Int32]
+
+pub fn[A] iter(Int32, @time.Pat[A]) -> @time.Pat[A]
+
+pub fn jux_by(Double, (@time.Pat[ControlMap]) -> @time.Pat[ControlMap], @time.Pat[ControlMap]) -> @time.Pat[ControlMap]
+
+pub fn[A] line(Array[Music[A]]) -> Music[A]
+
+pub fn[A, B] m_fold((@time.Rat, A) -> B, (@time.Rat) -> B, (B, B) -> B, (B, B) -> B, (Control, B) -> B, Music[A]) -> B
+
+pub fn[A, B] m_map((A) -> B, Music[A]) -> Music[B]
+
+pub fn[A] music_to_pat(Music[A]) -> @time.Pat[A]
+
+pub fn[A] off(@time.Rat, (@time.Pat[A]) -> @time.Pat[A], @time.Pat[A]) -> @time.Pat[A]
+
+pub fn[A] offset(@time.Rat, Music[A]) -> Music[A]
+
+pub fn[A] outside(@time.Rat, (@time.Pat[A]) -> @time.Pat[A], @time.Pat[A]) -> @time.Pat[A]
+
+pub fn[A] p_accumulation(Array[A], repeats? : Int32) -> Stream[A]
+
+pub fn p_brown(Double, Double, Double, UInt64, start? : Double, use_start? : Bool, length? : Int32) -> Stream[Double]
+
+pub fn p_gauss(Double, Double, UInt64, length? : Int32) -> Stream[Double]
+
+pub fn[A : Eq] p_heap(Array[A], UInt64, repeats? : Int32, no_seam_repeat? : Bool) -> Stream[A]
+
+pub fn[A] p_markov(Array[A], Array[Array[Double]], Int32, UInt64, length? : Int32) -> Stream[A] raise StreamError
+
+pub fn p_mono_artic(Stream[Int32], Stream[Double], Stream[Double], velocities? : Stream[Double], count? : Int32) -> Array[TimedControlEvent] raise StreamError
+
+pub fn p_seg(Array[Double], Array[Double], Array[CurveShape], repeats? : Int32) -> SegStream raise StreamError
+
+pub fn[A] p_seq(Array[A], repeats? : Int32) -> Stream[A]
+
+pub fn[A] p_ser(Array[A], Int32) -> Stream[A]
+
+pub fn[A] p_slide(Array[A], Int32, Int32, step? : Int32, start? : Int32, wrap_at_end? : Bool) -> Stream[A]
+
+pub fn[A] p_step(Array[A], Array[Double], repeats? : Int32) -> StepStream[A] raise StreamError
+
+pub fn[A] p_wrand(Array[A], Array[Double], UInt64, repeats? : Int32) -> Stream[A] raise StreamError
+
+pub fn[A] p_xrand(Array[A], UInt64, repeats? : Int32) -> Stream[A]
+
+pub fn[A] palindrome(@time.Pat[A]) -> @time.Pat[A]
+
+pub fn[A] par_trunc(Music[A], Music[A]) -> Music[A]
+
+pub fn pat_note(Array[Int32]) -> @time.Pat[ControlMap]
+
+pub fn[A] pat_to_music(@time.Pat[A], @time.Span) -> Music[A]
+
+pub fn perform_music(Music[Int32], ctx? : PerfContext) -> Array[PerfEvent]
+
+pub fn perform_music_checked(Music[Int32], ctx? : PerfContext) -> (Array[PerfEvent], @time.Rat) raise PtmError
+
+pub fn[A] ply_with(Int32, (@time.Pat[A]) -> @time.Pat[A], @time.Pat[A]) -> @time.Pat[A]
+
+pub fn range(@time.Pat[Double], Double, Double) -> @time.Pat[Double]
+
+pub fn rangex(@time.Pat[Double], Double, Double) -> @time.Pat[Double] raise MusicError
+
+pub fn[A] remove(@time.Rat, Music[A]) -> Music[A]
+
+pub fn[A] remove_zeros(Music[A]) -> Music[A]
+
+pub fn[A] rep((Music[A]) -> Music[A], (Music[A]) -> Music[A], Int32, Music[A]) -> Music[A]
+
+pub fn[A] retro(Music[A]) -> Music[A]
+
+pub fn[A] ribbon(@time.Rat, @time.Rat, @time.Pat[A]) -> @time.Pat[A]
+
+pub fn ring_spread(Int32, Int32, rot? : Int32) -> Ring[Bool]
+
+pub fn same_performance(Music[Int32], Music[Int32]) -> Bool
+
+pub fn[A] segment(Int32, @time.Pat[A]) -> @time.Pat[A]
+
+pub fn set_delay(@time.Pat[ControlMap], @time.Pat[Double]) -> @time.Pat[ControlMap]
+
+pub fn set_fm(@time.Pat[ControlMap], @time.Pat[Double]) -> @time.Pat[ControlMap]
+
+pub fn set_gain(@time.Pat[ControlMap], @time.Pat[Double]) -> @time.Pat[ControlMap]
+
+pub fn set_hpf(@time.Pat[ControlMap], @time.Pat[Double]) -> @time.Pat[ControlMap]
+
+pub fn set_legato(@time.Pat[ControlMap], @time.Pat[Double]) -> @time.Pat[ControlMap]
+
+pub fn set_lpf(@time.Pat[ControlMap], @time.Pat[Double]) -> @time.Pat[ControlMap]
+
+pub fn set_pan(@time.Pat[ControlMap], @time.Pat[Double]) -> @time.Pat[ControlMap]
+
+pub fn set_resonance(@time.Pat[ControlMap], @time.Pat[Double]) -> @time.Pat[ControlMap]
+
+pub fn set_room(@time.Pat[ControlMap], @time.Pat[Double]) -> @time.Pat[ControlMap]
+
+pub fn set_velocity(@time.Pat[ControlMap], @time.Pat[Double]) -> @time.Pat[ControlMap]
+
+pub fn sig_cosine() -> @time.Pat[Double]
+
+pub fn sig_perlin(seed? : UInt64) -> @time.Pat[Double]
+
+pub fn sig_perlin2_loop(Double, seed? : UInt64) -> @time.Pat[Double]
+
+pub fn sig_rand(seed? : UInt64) -> @time.Pat[Double]
+
+pub fn sig_saw() -> @time.Pat[Double]
+
+pub fn sig_sine() -> @time.Pat[Double]
+
+pub fn sig_tri() -> @time.Pat[Double]
+
+pub fn[A] signal((@time.Rat) -> A) -> @time.Pat[A]
+
+pub fn[A] some_cycles_by(Double, (@time.Pat[A]) -> @time.Pat[A], @time.Pat[A], seed? : UInt64) -> @time.Pat[A]
+
+pub fn[A] sometimes_by(Double, (@time.Pat[A]) -> @time.Pat[A], @time.Pat[A], seed? : UInt64) -> @time.Pat[A]
+
+pub fn stretch_event(@time.Rat, @time.Rat, @time.Rat, Double) -> (@time.Rat, @time.Rat) raise PtmError
+
+pub fn stretch_event_clamped(@time.Rat, @time.Rat, @time.Rat, Double) -> (@time.Rat, @time.Rat)
+
+pub fn stretch_event_rat(@time.Rat, @time.Rat, @time.Rat, @time.Rat) -> (@time.Rat, @time.Rat) raise PtmError
+
+pub fn[A] stut_with(Int32, @time.Rat, (@time.Pat[A]) -> @time.Pat[A], @time.Pat[A]) -> @time.Pat[A]
+
+pub fn[A] superimpose((@time.Pat[A]) -> @time.Pat[A], @time.Pat[A]) -> @time.Pat[A]
+
+pub fn[A] swing_by(@time.Rat, Int32, @time.Pat[A]) -> @time.Pat[A]
+
+pub fn[A] times(Int32, Music[A]) -> Music[A]
+
+pub fn[A] ur(@time.Rat, @time.Pat[String], Map[String, @time.Pat[A]], transforms? : Map[String, (@time.Pat[A]) -> @time.Pat[A]]) -> @time.Pat[A]
+
+pub fn vector_to_scale_pitches(Array[Double], Array[Int32], base_oct? : Int32, span_octaves? : Int32) -> Array[Int32] raise OmnError
+
+pub fn[A] when((Int64) -> Bool, (@time.Pat[A]) -> @time.Pat[A], @time.Pat[A]) -> @time.Pat[A]
+
+pub fn[A] whenmod(Int32, Int32, (@time.Pat[A]) -> @time.Pat[A], @time.Pat[A]) -> @time.Pat[A]
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror MusicError {
+  InvalidRangeBounds(lo~ : Double, hi~ : Double, message~ : String)
+  InvalidParameter(message~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror OmnError {
+  EmptyLengths
+  NonPositiveLength(index~ : Int32, length~ : Double)
+  InvalidVelocity(value~ : Double)
+  EmptyPitches
+  EmptyScale
+  EmptyRing
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror PtmError {
+  InvalidStretch(x~ : Double, message~ : String)
+  InvalidDuration(message~ : String)
+  InvalidFactor(message~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror StreamError {
+  NonPositiveDuration(index~ : Int32, dur~ : Double)
+  InvalidSegmentShape(levels~ : Int32, durs~ : Int32, message~ : String)
+  InvalidWeight(index~ : Int32, weight~ : Double)
+  InvalidParameter(message~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Articulation {
+  Normal
+  Staccato(Double)
+  Legato(Double)
+  Slurred(Double)
+  Tenuto
+  Marcato
+  Ghost
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Control {
+  Tempo(@time.Rat)
+  Transpose(Int32)
+  DiatonicTranspose(Int32)
+  Instrument(String)
+  Phrase(Array[PhraseAttr])
+  KeySig(Int32, KeyMode)
+  Custom(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ControlMap {
+  note : Int32?
+  sound : String?
+  velocity : Double?
+  gain : Double?
+  pan : Double?
+  lpf : Double?
+  hpf : Double?
+  resonance : Double?
+  fm : Double?
+  fmh : Double?
+  legato : Double?
+  room : Double?
+  delay : Double?
+  delayfb : Double?
+  orbit : Int32?
+  cut : Int32?
+  articulation : Articulation?
+}
+pub fn ControlMap::empty() -> Self
+pub fn ControlMap::merge(Self, Self) -> Self
+pub fn ControlMap::note(Int32) -> Self
+pub fn ControlMap::sound(String) -> Self
+pub fn ControlMap::with_articulation(Self, Articulation) -> Self
+pub fn ControlMap::with_cut(Self, Int32) -> Self
+pub fn ControlMap::with_delay(Self, Double) -> Self
+pub fn ControlMap::with_delayfb(Self, Double) -> Self
+pub fn ControlMap::with_fm(Self, Double) -> Self
+pub fn ControlMap::with_fmh(Self, Double) -> Self
+pub fn ControlMap::with_gain(Self, Double) -> Self
+pub fn ControlMap::with_hpf(Self, Double) -> Self
+pub fn ControlMap::with_legato(Self, Double) -> Self
+pub fn ControlMap::with_lpf(Self, Double) -> Self
+pub fn ControlMap::with_note(Self, Int32) -> Self
+pub fn ControlMap::with_orbit(Self, Int32) -> Self
+pub fn ControlMap::with_pan(Self, Double) -> Self
+pub fn ControlMap::with_resonance(Self, Double) -> Self
+pub fn ControlMap::with_room(Self, Double) -> Self
+pub fn ControlMap::with_sound(Self, String) -> Self
+pub fn ControlMap::with_velocity(Self, Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CurveShape {
+  Linear
+  Exp
+  Sine
+  Welch
+  Step
+  Power(Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Dynamic {
+  Accent(Double)
+  Crescendo(Double)
+  Diminuendo(Double)
+  Loudness(Double)
+  Swell(Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeyMode {
+  Major
+  Minor
+  Dorian
+  Phrygian
+  Lydian
+  Mixolydian
+  Locrian
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Music[A] {
+  Note(@time.Rat, A)
+  Rest(@time.Rat)
+  Seq(Music[A], Music[A])
+  Par(Music[A], Music[A])
+  Modify(Control, Music[A])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OmnPhrase {
+  lengths : Array[Double]
+  pitches : Array[Int32]
+  velocities : Array[Double]
+  articulations : Array[Articulation]
+}
+pub fn OmnPhrase::apply_hairpin(Self, Double, Double) -> Self raise OmnError
+pub fn OmnPhrase::apply_length_articulation(Self, short_thresh? : Double, long_thresh? : Double) -> Self raise OmnError
+pub fn OmnPhrase::new(Array[Double], Array[Int32], velocities? : Array[Double], articulations? : Array[Articulation]) -> Self raise OmnError
+pub fn OmnPhrase::to_events(Self) -> Array[TimedControlEvent] raise OmnError
+pub fn OmnPhrase::validate(Self) -> Unit raise OmnError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Ornament {
+  Trill
+  Mordent
+  Turn
+  Appoggiatura
+  Acciaccatura
+  Arpeggio
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PerfContext {
+  onset : @time.Rat
+  tempo : @time.Rat
+  transpose : Int32
+  diatonic_shift : Int32
+  key_pc : Int32
+  key_mode : KeyMode
+  velocity : Double
+  instrument : String
+  articulation : Articulation
+}
+pub fn PerfContext::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PerfEvent {
+  onset : @time.Rat
+  dur : @time.Rat
+  pitch : Int32
+  velocity : Double
+  instrument : String
+  articulation : Articulation
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PhraseAttr {
+  Dyn(Dynamic)
+  Tmp(TempoCurve)
+  Art(Articulation)
+  Orn(Ornament)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Ring[A] {
+  // private fields
+}
+pub fn[A] Ring::at(Self[A], Int32) -> A?
+pub fn[A] Ring::is_empty(Self[A]) -> Bool
+pub fn[A] Ring::knit(Array[(A, Int32)]) -> Self[A]
+pub fn[A] Ring::length(Self[A]) -> Int32
+pub fn[A] Ring::mirror(Self[A]) -> Self[A]
+pub fn[A] Ring::of(Array[A]) -> Self[A]
+pub fn[A] Ring::reflect(Self[A]) -> Self[A]
+pub fn[A] Ring::to_array(Self[A]) -> Array[A]
+
+pub struct SegStream {
+  levels : Array[Double]
+  durs : Array[Double]
+  curves : Array[CurveShape]
+  prefix : Array[Double]
+  total_dur : Double
+  repeats : Int32
+}
+pub fn SegStream::eval_at(Self, Double) -> Double
+pub fn SegStream::to_signal(Self) -> @time.Pat[Double]
+pub fn SegStream::total_dur(Self) -> Double
+
+pub struct Spawner {
+  mut now : Double
+  events : Array[TimedControlEvent]
+}
+pub fn Spawner::collect(Self) -> Array[TimedControlEvent]
+pub fn Spawner::new() -> Self
+pub fn Spawner::now(Self) -> Double
+pub fn Spawner::par(Self, Array[TimedControlEvent]) -> Unit
+pub fn Spawner::seq(Self, Array[TimedControlEvent]) -> Unit
+pub fn Spawner::wait(Self, Double) -> Unit raise StreamError
+
+pub struct StepStream[A] {
+  items : Array[A]
+  durs : Array[Double]
+  prefix : Array[Double]
+  total_dur : Double
+  repeats : Int32
+}
+pub fn[A] StepStream::eval_at(Self[A], Double) -> A?
+pub fn[A] StepStream::sample_stream(Self[A], Double, Int32) -> Stream[A]
+pub fn[A] StepStream::to_pat(Self[A]) -> @time.Pat[A]
+pub fn[A] StepStream::total_dur(Self[A]) -> Double
+
+pub struct Stream[A] {
+  // private fields
+}
+pub fn[A] Stream::filter(Self[A], (A) -> Bool) -> Self[A]
+pub fn[A, B] Stream::map(Self[A], (A) -> B) -> Self[B]
+pub fn[A] Stream::new(() -> A?) -> Self[A]
+pub fn[A] Stream::next(Self[A]) -> A?
+pub fn[A] Stream::take(Self[A], Int32) -> Array[A]
+pub fn[A, B, C] Stream::zip_with(Self[A], Self[B], (A, B) -> C) -> Self[C]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TempoCurve {
+  Ritardando(Double)
+  Accelerando(Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TimedControlEvent {
+  onset : Double
+  dur : Double
+  sustain : Double
+  portamento : Bool
+  rearticulate : Bool
+  controls : ControlMap
+}
+
+// Type aliases
+
+// Traits

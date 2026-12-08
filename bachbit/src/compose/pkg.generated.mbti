@@ -1,0 +1,182 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/compose"
+
+import {
+  "hoskinson/bachbit/harmony",
+  "hoskinson/bachbit/music",
+  "hoskinson/bachbit/time",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn beam_search_tonnetz(Int32, Bool, Array[Double], Int32, UInt64) -> Array[TonnetzStep] raise ComposeError
+
+pub fn composed_to_control_maps(Array[ComposedNote]) -> Array[(@time.Rat, @time.Rat, @music.ControlMap)]
+
+pub fn composed_to_music(Array[ComposedNote]) -> @music.Music[Int32]
+
+pub fn detect_loop_stagnation(Array[Int32], max_cycle_len? : Int32, min_repeats? : Int32) -> Bool
+
+pub fn estimate_spectral_slope(Array[Double]) -> Double
+
+pub fn expand_lsystem(Array[LSymbol], Array[LRule], Int32, UInt64, Int32) -> Array[LSymbol] raise ComposeError
+
+pub fn generate_fractal_melody(PinkMelodyConfig, steps_per_bar? : Int32) -> Array[ComposedNote]
+
+pub fn generate_pink_melody(PinkMelodyConfig, steps_per_bar? : Int32) -> Array[ComposedNote]
+
+pub fn generate_sieve_cloud(SieveExpr, Int32, Double, UInt64, lo_midi? : Int32, hi_midi? : Int32) -> Array[ComposedNote] raise ComposeError
+
+pub fn interpret_lsystem_notes(Array[LSymbol], Int32, Array[Int32], base_vel? : Double) -> Array[ComposedNote]
+
+pub fn lsystem_total_duration(Array[LSymbol]) -> @time.Rat
+
+pub fn pearson_correlation(Array[Double], Array[Double]) -> Double
+
+pub fn sieve_contains(SieveExpr, Int32) -> Bool raise ComposeError
+
+pub fn sieve_period(SieveExpr) -> Int32 raise ComposeError
+
+pub fn sieve_points(SieveExpr, Int32, Int32) -> Array[Int32] raise ComposeError
+
+pub fn sieve_rhythm_onsets(SieveExpr, Int32) -> Array[Bool] raise ComposeError
+
+pub fn validate_lrule(LRule) -> Unit raise ComposeError
+
+pub fn validate_sieve(SieveExpr) -> Unit raise ComposeError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ComposeError {
+  InvalidConfig(message~ : String)
+  DurationConservationFailed(rule_lhs~ : Int32, sum_str~ : String, message~ : String)
+  InvalidLSystemRule(message~ : String)
+  FuelExhausted(limit~ : Int32)
+  InvalidSieveModulus(modulus~ : Int32, message~ : String)
+  InvalidOracleInput(message~ : String)
+  InvalidBeamInput(message~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ComposedNote {
+  onset : @time.Rat
+  dur : @time.Rat
+  midi : Int32
+  velocity : Double
+  voice : Int32
+  is_strong_beat : Bool
+}
+
+pub struct FactorOracle {
+  // private fields
+}
+pub fn FactorOracle::audit(Self) -> OracleAudit
+pub fn FactorOracle::build(Array[OracleSymbol]) -> Self raise ComposeError
+pub fn FactorOracle::improvise(Self, Int32, Double, Int32, Int32, (Int32) -> Array[Int32], UInt64) -> Array[OracleSymbol] raise ComposeError
+pub fn FactorOracle::improvise_with_trace(Self, Int32, Double, Int32, Int32, (Int32) -> Array[Int32], UInt64) -> (Array[OracleSymbol], Array[Int32]) raise ComposeError
+pub fn FactorOracle::lrs_at(Self, Int32) -> Int32
+pub fn FactorOracle::sfx_at(Self, Int32) -> Int32
+pub fn FactorOracle::state_count(Self) -> Int32
+pub fn FactorOracle::symbol_at(Self, Int32) -> OracleSymbol?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LChildKind {
+  Step(id~ : Int32, degree_delta~ : Int32, vel_scale~ : Double)
+  Silence
+  SubBranch(children~ : Array[LChildSpec])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LChildSpec {
+  kind : LChildKind
+  ratio : @time.Rat
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LRule {
+  lhs_id : Int32
+  weight : Double
+  cadence_only : Bool
+  children : Array[LChildSpec]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LSymbol {
+  NoteStep(id~ : Int32, dur~ : @time.Rat, degree_delta~ : Int32, vel_scale~ : Double)
+  Rest(dur~ : @time.Rat)
+  Branch(children~ : Array[LSymbol])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OracleAudit {
+  states : Int32
+  sfx_bounds_ok : Bool
+  lrs_bounds_ok : Bool
+  max_lrs : Int32
+  avg_lrs : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OracleSymbol {
+  degree_step : Int32
+  dur_ticks : Int32
+  beat_phase : Int32
+  pitch_class : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PinkMelodyConfig {
+  alpha : Double
+  bars : Int32
+  root_midi : Int32
+  scale_pcs : Array[Int32]
+  chord_pcs_per_bar : Array[Array[Int32]]
+  seed : UInt64
+  density_rest_prob : Double
+  phrase_arch_semis : Double
+}
+pub fn PinkMelodyConfig::new(alpha? : Double, bars? : Int32, root_midi? : Int32, scale_pcs? : Array[Int32], chord_pcs_per_bar? : Array[Array[Int32]], seed? : UInt64, density_rest_prob? : Double, phrase_arch_semis? : Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SieveExpr {
+  Residue(Int32, Int32)
+  Union(SieveExpr, SieveExpr)
+  Inter(SieveExpr, SieveExpr)
+  Compl(SieveExpr)
+  SymDiff(SieveExpr, SieveExpr)
+}
+
+pub struct TabooMask {
+  // private fields
+}
+pub fn TabooMask::is_taboo(Self, Int32) -> Bool
+pub fn TabooMask::mark(Self, Int32) -> Unit
+pub fn TabooMask::new(Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TonnetzMove {
+  MoveStart
+  MoveP
+  MoveL
+  MoveR
+  MoveN
+  MoveS
+  MoveH
+  MoveDom7
+  MoveDiatonicStep(Int32)
+  MoveCadenceTonic
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TonnetzStep {
+  triad : @harmony.Triad
+  is_dom7 : Bool
+  move_taken : TonnetzMove
+  spiral_tension : Double
+  vl_distance : Int32
+}
+
+// Type aliases
+
+// Traits

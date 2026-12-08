@@ -1,0 +1,43 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/verify_kernels"
+
+// Values
+pub fn adaa_midpoint_i32(Int32, Int32) -> Int32
+
+pub fn block_slice_len(Int32, Int32) -> Int32
+
+pub fn bridge_coupling_passive(Int32) -> Bool
+
+pub fn clamp_i32_ceiling(Int32, Int32) -> Int32
+
+pub fn ctr_cutoff_bounded_nyquist(Int32, Int32) -> Int32
+
+pub fn factor_oracle_link_valid(Int32, Int32, Int32) -> Bool
+
+pub fn hotswap_partition_gen(Int32, Int32, Int32, Int32) -> Int32
+
+pub fn invertible_interval_involution(Int32, Int32) -> Int32
+
+pub fn lsystem_ratio_conserved(Int32, Int32, Int32) -> Int32
+
+pub fn polyphony_admit_step(Int32, Int32, Int32, Int32) -> (Int32, Int32)
+
+pub fn rat_euclid_floor_nonneg(Int32, Int32) -> (Int32, Int32)
+
+pub fn ring_advance(Int32, Int32) -> Int32
+
+pub fn ring_wrap_index(Int32, Int32) -> Int32
+
+pub fn ritard_monotone_step(Int32, Int32) -> Int32
+
+pub fn sieve_period_positive(Int32, Int32) -> Int32
+
+pub fn stretch_dur_positive(Int32, Int32) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

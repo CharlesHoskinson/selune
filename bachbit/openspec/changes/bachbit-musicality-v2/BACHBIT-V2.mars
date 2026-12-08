@@ -1,0 +1,250 @@
+mars 1.0
+module BachBitMusicalityV2 version 0.2.0
+source drwatt "requirements.json"
+
+constants Numerals:
+  math 0, 1, 2, 4, 5, 9, 12, 16, 25, 28, 50, 100
+end
+
+quint MusicalityV2Protocol:
+  file "spec/bachbit_v2.qnt" sha256 "3733eea3bf3f94d5e5b1bdbf65fd669f80f7f8f05760d5b430e5e07aa04182b3"
+  main bachbit_v2
+  version "0.35.0"
+  checks inv_wundt_climax, inv_sub_dry_itdg, inv_counterpoint_clean, inv_rubato_positivity, inv_all
+  ir "spec/bachbit_v2.ir.json" sha256 "7c152644f2e75307a419e1340529a37d5484aa49b51cbd32ffecd790071e021e"
+  witness wit_musical_arc
+  mode bounded
+  bounds { max-steps = 12 }
+  mutant "SubDry wet reverb leak" file "spec/mutants/sub_wet_leak.qnt" sha256 "6ecdc364e81d21d78c8a7e6e5a1e7c1a266aae7d0072156507372bb7ae2213c9" expect violates inv_sub_dry_itdg, inv_all
+  mutant "Parallel fifth accepted" file "spec/mutants/parallel_fifth_accepted.qnt" sha256 "5b8602d76c381d0f891ef67b9ed2568b329ec4ef589fe0a532a77f9f007161b1" expect violates inv_counterpoint_clean, inv_all
+  mutant "Inverted outro no breath" file "spec/mutants/inverted_outro_no_breath.qnt" sha256 "3548d4c3b3bca39118b1ef9f1d2f96c78a448ef1cd3f3d30fbc1ca80f4c66aa2" expect violates inv_wundt_climax, inv_all
+  models inv_wundt_climax WundtClimaxModelSafety
+  models inv_sub_dry_itdg SubDryItdgModelSafety
+  models inv_counterpoint_clean CounterpointFuelModelSafety
+  models inv_rubato_positivity RubatoPositivityModelSafety
+  models inv_all MusicalityV2CombinedModelSafety
+  conjunction inv_all = inv_wundt_climax, inv_sub_dry_itdg, inv_counterpoint_clean, inv_rubato_positivity
+end
+
+requirement WundtClimaxModelSafety:
+  status open
+  scope model
+  priority MUST
+  owner "bachbit verification team"
+  THE `inv_wundt_climax` SHALL PROVE "Climax peak energy strictly exceeds build and intro energy and requires a negative-space breath before climax."
+  covers "f3da0bac-6616-4318-959b-45db1af75f07" digest "sha256-ears-utf8-v1:bf9e92fbb97ffed12c8920a2c8333e76c133734a063488b2782b63b7d6083040"
+end
+
+requirement SubDryItdgModelSafety:
+  status open
+  scope model
+  priority MUST
+  owner "bachbit verification team"
+  THE `inv_sub_dry_itdg` SHALL PROVE "SubDry enforces zero wet reverb send and ITDG pre-delay stays strictly decreasing from foreground to midground to background."
+  covers "9589b935-03eb-49d6-a741-8f5217b554ed" digest "sha256-ears-utf8-v1:7599c6dc0cc71a2addd7ee972a69a91db24bfaf44c05dfe3e8ac6773d8a026b5"
+end
+
+requirement CounterpointFuelModelSafety:
+  status open
+  scope model
+  priority MUST
+  owner "bachbit verification team"
+  THE `inv_counterpoint_clean` SHALL PROVE "Accepted polyphonic transitions maintain zero parallel perfect fifths or octaves within the bounded FuelMeter budget."
+  covers "b446370c-68ee-4bd3-bcd9-ca6ac940fbf7" digest "sha256-ears-utf8-v1:13107859474571ea8488f46a73b698950cfd3fab1aba0ced95b670ec36928285"
+  covers "21fe0e28-5b4a-4299-a61b-9fd1e1d83bc3" digest "sha256-ears-utf8-v1:8763cbb9195a2c10593c4cd3510dc23745c5fd0b6ca25d0637db3b788cc98823"
+end
+
+requirement RubatoPositivityModelSafety:
+  status open
+  scope model
+  priority MUST
+  owner "bachbit verification team"
+  THE `inv_rubato_positivity` SHALL PROVE "Quadratic rubato stretch strictly greater than negative one half yields strictly positive gapless note durations."
+  covers "e58e6e12-d68d-4a72-ab99-2f8e996cbcaf" digest "sha256-ears-utf8-v1:4c2bb487a2a6b3a02478ab18da539b5deb3b8e49088bb5f5b2b2f7676b4a0641"
+  covers "b9659331-b512-46c3-a621-cc7bd9a5560f" digest "sha256-ears-utf8-v1:b0abd3d5c40aca03c34b9450429014c4e7e5802156ae674a022d4d80f4cf8255"
+end
+
+requirement MusicalityV2CombinedModelSafety:
+  status open
+  scope model
+  priority MUST
+  owner "bachbit verification team"
+  THE `inv_all` SHALL PROVE "Conjunction of Wundt climax, SubDry ITDG, counterpoint fuel hygiene, and rubato positivity holds in every reachable model state."
+  covers "f3da0bac-6616-4318-959b-45db1af75f07" digest "sha256-ears-utf8-v1:bf9e92fbb97ffed12c8920a2c8333e76c133734a063488b2782b63b7d6083040"
+end
+
+requirement PtmAlgebraLaws:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/music maintainer"
+  trace "src/music"
+  THE `PtmAlgebraLaws` SHALL PROVE "When the algebraic music kernel evaluates Polymorphic Temporal Media combinators and quadratic rubato stretch with stretch parameter strictly greater than negative one half, the algebraic music kernel shall satisfy the six PTM algebraic laws and preserve positive gapless event durations across every transformed phrase."
+  covers "e58e6e12-d68d-4a72-ab99-2f8e996cbcaf" digest "sha256-ears-utf8-v1:4c2bb487a2a6b3a02478ab18da539b5deb3b8e49088bb5f5b2b2f7676b4a0641"
+end
+
+requirement PatControlMapSignals:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/music maintainer"
+  trace "src/music"
+  THE `PatControlMapSignals` SHALL PROVE "When the pattern combinator library evaluates higher-order transforms and continuous signals over rational cycle spans, the pattern combinator library shall emit per-event ControlMap structures using structure-preserving left alignment and zero-discontinuity cyclic Perlin continuity without mutating track-wide scalars."
+  covers "bad4a43f-6b3b-4203-8566-99bbc213efdf" digest "sha256-ears-utf8-v1:01e14215b47544762cbc0ec0133ff90ea79c2d75bff62f9ab48510658c7da83a"
+end
+
+requirement StreamsOmnPhrasing:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/music maintainer"
+  trace "src/music"
+  THE `StreamsOmnPhrasing` SHALL PROVE "When the stateful stream and OMN phrasing library compiles deterministic pull-streams, decoupled harmonic step streams, continuous segment envelopes, and circular rings across a cycle range, the stateful stream and OMN phrasing library shall produce reproducible articulated event sequences with zero cross-period seam duplication under heap mode."
+  covers "4ca4f690-ef32-48a5-9c26-5ed6e9b42e63" digest "sha256-ears-utf8-v1:bfadde0cd2fd75a19c3bf926cb661f4cd93b7a4539cf03f1a01f39f09c777ae8"
+end
+
+requirement KulittaPtggTonnetz:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/harmony maintainer"
+  trace "src/harmony"
+  THE `KulittaPtggTonnetz` SHALL PROVE "When the harmonic grammar engine generates a multi-section progression from a target tension curve and style, the harmonic grammar engine shall emit a shared HarmonicSpan timeline containing asymmetric antecedent-consequent cadences, Let-bound thematic memory, recursive tonicization or Tonnetz bridges, and multi-role foreground realizations derived from that single harmonic spine."
+  covers "fbda9cf4-7c57-457a-950c-49cdcccb2baf" digest "sha256-ears-utf8-v1:4cb199e8f6ed490d1a949ee708f016a3ba95e403d02659670bc151b587d171b0"
+end
+
+requirement OpticCircularViterbi:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/harmony maintainer"
+  trace "src/harmony"
+  THE `OpticCircularViterbi` SHALL PROVE "When the voice-leading solver voices a sequence of HarmonicSpans containing Let-bound repeating blocks and a target soprano arc, the voice-leading solver shall select the lowest-cost OPTIC voice-leading path while resolving tendency tones, avoiding parallel perfect fifths and octaves, breaking fixed-point loop limit cycles, and enforcing seam-continuous boundary transitions across repeating Let blocks."
+  covers "32bdeae4-fcbc-448a-8a41-8fc196558aec" digest "sha256-ears-utf8-v1:6b6080c0c14f3003da93b83fb3c669d4a09c33c9e9ad110556d9db8e6c556e99"
+end
+
+requirement SpeciesCounterpointFugue:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/counterpoint maintainer"
+  trace "src/counterpoint"
+  THE `SpeciesCounterpointFugue` SHALL PROVE "When the counterpoint engine solves 1st-to-5th species polyphony, composes a baroque fugue, or constructs canons over diatonic SpelledPitch voices, the counterpoint engine shall eliminate illegal parallel perfect intervals and unprepared cross-relations, derive tonal answers for dominant-opening subjects, enforce invertible interval projections at the octave tenth or twelfth, and align phrase tension with Chew Spiral Array SPEAC roles within a strict fuel budget."
+  covers "b446370c-68ee-4bd3-bcd9-ca6ac940fbf7" digest "sha256-ears-utf8-v1:13107859474571ea8488f46a73b698950cfd3fab1aba0ced95b670ec36928285"
+end
+
+requirement NarrativeFormWundtClimax:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/form maintainer"
+  trace "src/form"
+  THE `NarrativeFormWundtClimax` SHALL PROVE "When the narrative form planner compiles a multi-minute Sonata, Rondo, Theme and Variations, Passacaglia, or Through-Composed blueprint into GTTM prolongational phrases, the narrative form planner shall place the primary climax inside the golden-ratio band preceded by a contrastive breath, keep rolling novelty within the Berlyne Wundt window, and contrast antecedent and consequent phrase cadences."
+  covers "f3da0bac-6616-4318-959b-45db1af75f07" digest "sha256-ears-utf8-v1:bf9e92fbb97ffed12c8920a2c8333e76c133734a063488b2782b63b7d6083040"
+end
+
+requirement BarkOrchestrationDirector:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/form maintainer"
+  trace "src/form"
+  THE `BarkOrchestrationDirector` SHALL PROVE "When the algorithmic orchestrator and adaptive director schedule concurrent instrument layers, coprime ambient loops, and section transitions, the algorithmic orchestrator and adaptive director shall enforce Bark-band register partitioning, traverse contrasting texture states, maintain coprime silence duty ratios, and fire beat-quantized stinger pickups at structural boundaries."
+  covers "103fa2c3-92af-4090-ba13-113cfcc286df" digest "sha256-ears-utf8-v1:b3c4d9f0f49fc60d5eb3743d206bf9414e999c36ef999d5bea828791a99f6fbc"
+end
+
+requirement FractalLsystemOracleSieves:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/compose maintainer"
+  trace "src/compose"
+  THE `FractalLsystemOracleSieves` SHALL PROVE "When the generative composition engine synthesizes pink-noise fractal melodies, parametric L-systems, Factor Oracle improvisations, Xenakis sieves, or constrained Tonnetz beam paths, the generative composition engine shall conserve exact rational durations across L-system generations, bound Factor Oracle suffix invariants with anti-loop taboo masking, and maintain positive least-common-multiple sieve periods."
+  covers "ee6abc37-3cee-4159-9185-49e42e8aac58" digest "sha256-ears-utf8-v1:2e219a0781c31d5d1d7d1514859c41cc0bad3b23a1515154b500aceef633f491"
+end
+
+requirement KthPhraseArchSyncOnMel:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/perf maintainer"
+  trace "src/perf"
+  THE `KthPhraseArchSyncOnMel` SHALL PROVE "When the KTH expressive performance pipeline transforms nominal score events with phrase spans and rule weights, the KTH expressive performance pipeline shall apply monotonic runner-deceleration final ritardando, tonal melodic and harmonic charge shaping, leap breathing micropauses, and SyncOnMel polyphonic onset synchronization across all companion voices."
+  covers "b9659331-b512-46c3-a621-cc7bd9a5560f" digest "sha256-ears-utf8-v1:b0abd3d5c40aca03c34b9450429014c4e7e5802156ae674a022d4d80f4cf8255"
+end
+
+requirement GroovePinkHumanizerOrnaments:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/perf maintainer"
+  trace "src/perf"
+  THE `GroovePinkHumanizerOrnaments` SHALL PROVE "When the groove engine and expressive player render rhythmic tracks and ornamented melodies across multiple loop passes, the groove engine and expressive player shall apply genre-calibrated non-isochronous grids, bounded 1/f pink-noise humanization, expanded dynamic range with multi-bar turnaround fills, and key-signature-aware ornament realizations emitting intra-note automation curves."
+  covers "6fa1a109-8fd5-4b7f-b692-62f69eaa4d0c" digest "sha256-ears-utf8-v1:fb22b77a00ed1bba3c40eab1101a25e98d6090d74a685dcfc200a836025eb878"
+end
+
+requirement CtrRateModMatrixMpe:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/synth maintainer"
+  trace "src/synth"
+  THE `CtrRateModMatrixMpe` SHALL PROVE "When the synthesizer engine modulates active voices across control sub-blocks, the synthesizer engine shall evaluate a zero-allocation 16-sample CtrRate ModMatrix driving enveloped LFOs, variance-normalized Ornstein-Uhlenbeck drift, stereo Lorenz chaos, analog voice tolerances, Chowning FM-index MSEGs, 2D wavetable morphing, and live MPE expressions with strictly finite linearly ramped audio output."
+  covers "0603f7f9-9152-4898-bdef-cb304319e333" digest "sha256-ears-utf8-v1:885c9332e71f2f7c402a47dae353dfb400b4c48c4c27f8e5c9208ddbee6f1bd4"
+end
+
+requirement AcousticBodyCoupledStrings:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/physical maintainer"
+  trace "src/physical"
+  THE `AcousticBodyCoupledStrings` SHALL PROVE "When the physical modeling engine excites string and acoustic voices, the physical modeling engine shall couple tactile exciters with passive energy-preserving dual-string pairs, velocity-scaled stiffness dispersion, odd-even stereo modal body resonators, and a shared sympathetic string bus producing measurable transient spectral brightness and two-stage acoustic decay."
+  covers "11cadf73-1902-4a17-aaf1-5321dab4e7d0" digest "sha256-ears-utf8-v1:a50b85fe8e80c07a9240434de7f1f9c3fec9fe90a15bf53414681a55e1cd2e0e"
+end
+
+requirement ParallelDepthPlaneItdgPools:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/fx maintainer"
+  trace "src/fx"
+  THE `ParallelDepthPlaneItdgPools` SHALL PROVE "When the audio engine and live runtime render multi-track scores through spatial buses and percussion pools, the audio engine and live runtime shall route tracks across parallel DepthPlane sends enforcing zero sub-bass reverb and ITDG pre-delay inversion, precede FDN reverb with stereo Early Reflections, reuse persistent per-track drum and modal pools, apply physical tape coloration and spectral ducking, and execute real synthesis inside RenderSession."
+  covers "9589b935-03eb-49d6-a741-8f5217b554ed" digest "sha256-ears-utf8-v1:7599c6dc0cc71a2addd7ee972a69a91db24bfaf44c05dfe3e8ac6773d8a026b5"
+end
+
+requirement DslV2LosslessCstFuel:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/dsl maintainer"
+  trace "src/dsl"
+  THE `DslV2LosslessCstFuel` SHALL REFUSE "If a BachBit DSL v2 script contains cyclic motif bindings, unknown references, invalid signal ranges, or adversarial exponential expansion bombs exceeding the configured fuel budget, then the DSL v2 compiler shall reject the offending construct with structured typed diagnostics carrying exact byte spans while preserving lossless CST roundtrip fidelity and 100 percent backwards compatibility with all valid v1 scripts."
+  covers "21fe0e28-5b4a-4299-a61b-9fd1e1d83bc3" digest "sha256-ears-utf8-v1:8763cbb9195a2c10593c4cd3510dc23745c5fd0b6ca25d0637db3b788cc98823"
+end
+
+requirement DualDomainMusicalityQaV2:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/verify_qa maintainer"
+  trace "src/verify_qa"
+  THE `DualDomainMusicalityQaV2` SHALL PROVE "When the dual-domain Musicality QA v2 gate evaluates a compiled ScoreV3 and its rendered 48 kHz stereo PCM buffers under a declared style profile, the dual-domain Musicality QA v2 gate shall combine Technical QA v1 safety checks with Mini-IDyOM information dynamics, bar self-similarity and Foote novelty segmentation, LZ76 and adjacent-phrase NCD, Chew Spiral Array tension arcs, counterpoint hygiene, syncopation, EBU R128 LRA, and spectral flux to pass evolving musical compositions and reject repetitive loop traps, random chromatic noise, and static parallel planing."
+  covers "48cadca4-7b45-438a-97c3-b75a1d32bca4" digest "sha256-ears-utf8-v1:710b6c08f50c936e184982aa32e5429d0b4a5bd18c04c5cdd58950621e15ba62"
+end

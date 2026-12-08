@@ -1,0 +1,438 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/fx"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const TWO_PI : Double = 6.283185307179586476925286766559
+
+pub fn adaa1_asym_tanh_step(Double, Double, Double, Double, Double, Double) -> (Double, Double, Double)
+
+pub fn adaa1_tanh_step(Double, Double, Double, Double) -> (Double, Double, Double)
+
+pub fn clamp_double(Double, Double, Double) -> Double
+
+pub fn dbfs_to_linear(Double) -> Double
+
+pub fn direct_convolve(ArrayView[Double], ArrayView[Double]) -> FixedArray[Double]
+
+pub fn flush_denormal(Double) -> Double
+
+pub fn hadamard8_inplace(FixedArray[Double]) -> Unit
+
+pub fn hadamard8_scaled_inplace(FixedArray[Double], Double) -> Unit
+
+pub fn hermite4(Double, Double, Double, Double, Double) -> Double
+
+pub fn is_power_of_two(Int32) -> Bool
+
+pub fn linear_to_dbfs(Double) -> Double
+
+pub fn measure_true_peak_4x(ArrayView[Double]) -> Double
+
+pub fn measure_true_peak_4x_from(ArrayView[Double], Int32) -> Double
+
+pub fn next_power_of_two(Int32) -> Int32
+
+pub fn tanh_ad1(Double) -> Double
+
+pub fn wrap_index(Int32, Int32) -> Int32
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror FxError {
+  InvalidSampleRate(sr~ : Double)
+  InvalidBufferSize(size~ : Int32)
+  InvalidParameter(name~ : String, value~ : Double)
+  EmptyImpulseResponse
+}
+
+// Types and methods
+pub struct AdaaSaturator {
+  // private fields
+}
+pub fn AdaaSaturator::new(Double, drive? : Double, mix? : Double) -> Self
+pub fn AdaaSaturator::process_frame(Self, StereoFrame) -> StereoFrame
+pub fn AdaaSaturator::reset(Self) -> Unit
+
+pub struct BbdChorus {
+  // private fields
+}
+pub fn BbdChorus::new(Double, BbdChorusConfig) -> Self raise FxError
+pub fn BbdChorus::process_frame(Self, StereoFrame) -> StereoFrame
+pub fn BbdChorus::reset(Self) -> Unit
+pub impl StereoFx for BbdChorus
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BbdChorusConfig {
+  rate_hz : Double
+  depth_ms : Double
+  center_delay_ms : Double
+  bbd_cutoff_hz : Double
+  feedback : Double
+  mix : Double
+  stereo_spread : Double
+}
+pub fn BbdChorusConfig::default() -> Self
+
+type Biquad
+
+type BoxSmoother
+
+pub struct DcBlocker {
+  // private fields
+}
+pub fn DcBlocker::new(Double, cutoff_hz? : Double) -> Self
+pub fn DcBlocker::process_sample(Self, Double) -> Double
+pub fn DcBlocker::reset(Self) -> Unit
+
+pub struct DelayLine {
+  // private fields
+}
+pub fn DelayLine::capacity(Self) -> Int32
+pub fn DelayLine::clear(Self) -> Unit
+pub fn DelayLine::new(Int32) -> Self raise FxError
+pub fn DelayLine::push_and_read_int(Self, Double, Int32) -> Double
+pub fn DelayLine::read_hermite(Self, Double) -> Double
+pub fn DelayLine::read_int(Self, Int32) -> Double
+pub fn DelayLine::write(Self, Double) -> Unit
+pub fn DelayLine::write_index(Self) -> Int32
+
+pub struct DepthStage {
+  // private fields
+}
+pub fn DepthStage::clear_sends(Self) -> Unit
+pub fn DepthStage::feed_plane(Self, StagePlane, StereoFrame, extra_delay_send? : Double, chorus_send? : Double, phaser_send? : Double) -> Unit
+pub fn DepthStage::new(Double, room_preset? : RoomSpacePreset, hall_rt60? : Double, delay_bpm? : Double) -> Self raise FxError
+pub fn DepthStage::predelay_samples(Self, StagePlane) -> Int32
+pub fn DepthStage::process_single_plane(Self, StagePlane, StereoFrame) -> (StereoFrame, StereoFrame)
+pub fn DepthStage::reset(Self) -> Unit
+pub fn DepthStage::set_delay_tempo(Self, Double, Double, Double) -> Unit
+pub fn DepthStage::set_hall_rt60(Self, Double) -> Unit
+pub fn DepthStage::set_section_width(Self, Double, Double) -> Unit
+pub fn DepthStage::tick(Self) -> StereoFrame
+pub fn DepthStage::tick_split(Self) -> DepthStageOut
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DepthStageOut {
+  dry : StereoFrame
+  wet : StereoFrame
+  total : StereoFrame
+}
+
+pub struct EarlyReflections {
+  // private fields
+}
+pub fn EarlyReflections::new(Double, preset? : RoomSpacePreset, mix? : Double) -> Self raise FxError
+pub fn EarlyReflections::preset(Self) -> RoomSpacePreset
+pub fn EarlyReflections::process_frame(Self, StereoFrame) -> StereoFrame
+pub fn EarlyReflections::reset(Self) -> Unit
+pub fn EarlyReflections::set_mix(Self, Double) -> Unit
+pub fn EarlyReflections::tick(Self, Double, Double) -> (Double, Double)
+pub fn EarlyReflections::tick_wet(Self, Double, Double) -> (Double, Double)
+pub impl StereoFx for EarlyReflections
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FdnReverbConfig {
+  rt60_sec : Double
+  damping_hz : Double
+  mod_depth_samples : Double
+  mod_rate_scale : Double
+  pre_delay_sec : Double
+  mix : Double
+  stereo_width : Double
+}
+pub fn FdnReverbConfig::default() -> Self
+
+pub struct FftPlan {
+  // private fields
+}
+pub fn FftPlan::new(Int32) -> Self raise FxError
+pub fn FftPlan::size(Self) -> Int32
+pub fn FftPlan::transform(Self, FixedArray[Double], FixedArray[Double], Bool) -> Unit
+
+pub struct GlueCompressor {
+  // private fields
+}
+pub fn GlueCompressor::new(Double, GlueCompressorConfig) -> Self raise FxError
+pub fn GlueCompressor::process_frame(Self, StereoFrame) -> StereoFrame
+pub fn GlueCompressor::reset(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GlueCompressorConfig {
+  threshold_db : Double
+  ratio : Double
+  knee_db : Double
+  attack_ms : Double
+  release_ms : Double
+  makeup_db : Double
+  rms_mix : Double
+  sidechain_hpf_hz : Double
+}
+pub fn GlueCompressorConfig::default() -> Self
+
+pub struct HadamardFdnReverb {
+  // private fields
+}
+pub fn HadamardFdnReverb::all_indices_in_bounds(Self) -> Bool
+pub fn HadamardFdnReverb::line_gain(Self, Int32) -> Double
+pub fn HadamardFdnReverb::new(Double, FdnReverbConfig) -> Self raise FxError
+pub fn HadamardFdnReverb::process_frame(Self, StereoFrame) -> StereoFrame
+pub fn HadamardFdnReverb::process_frame_with_matrix_scale(Self, StereoFrame, Double) -> StereoFrame
+pub fn HadamardFdnReverb::reset(Self) -> Unit
+pub fn HadamardFdnReverb::set_damping_hz(Self, Double) -> Unit
+pub fn HadamardFdnReverb::set_mix(Self, Double) -> Unit
+pub fn HadamardFdnReverb::set_rt60(Self, Double) -> Unit
+pub impl StereoFx for HadamardFdnReverb
+
+pub struct ItdMicPanner {
+  // private fields
+}
+pub fn ItdMicPanner::max_itd_samples(Self) -> Double
+pub fn ItdMicPanner::new(Double, max_itd_ms? : Double) -> Self raise FxError
+pub fn ItdMicPanner::process_frame(Self, Double, Double) -> StereoFrame
+pub fn ItdMicPanner::reset(Self) -> Unit
+pub fn ItdMicPanner::tick(Self, Double, Double) -> (Double, Double)
+
+pub struct MasterBus {
+  // private fields
+}
+pub fn MasterBus::ceiling_linear(Self) -> Double
+pub fn MasterBus::latency_samples(Self) -> Int32
+pub fn MasterBus::new(Double, MasterBusConfig) -> Self raise FxError
+pub fn MasterBus::process_frame(Self, StereoFrame) -> StereoFrame
+pub fn MasterBus::reset(Self) -> Unit
+pub impl StereoFx for MasterBus
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MasterBusConfig {
+  input_gain_db : Double
+  sat_drive : Double
+  sat_mix : Double
+  compressor : GlueCompressorConfig
+  enable_compressor : Bool
+  limiter_mode : MasterLimiterMode
+  ceiling_dbfs : Double
+  lookahead_ms : Double
+  hold_ms : Double
+  release_ms : Double
+}
+pub fn MasterBusConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MasterLimiterMode {
+  TruePeakBrickwall
+  HardClipNonLookahead
+  Bypass
+}
+
+pub struct MidSideImager {
+  // private fields
+}
+pub fn MidSideImager::bass_mono_hz(Self) -> Double
+pub fn MidSideImager::new(Double, width? : Double, bass_mono_hz? : Double) -> Self raise FxError
+pub fn MidSideImager::process_frame(Self, StereoFrame) -> StereoFrame
+pub fn MidSideImager::reset(Self) -> Unit
+pub fn MidSideImager::set_bass_mono_hz(Self, Double) -> Unit
+pub fn MidSideImager::set_width(Self, Double) -> Unit
+pub impl StereoFx for MidSideImager
+
+pub struct O1PeakHold {
+  // private fields
+}
+pub fn O1PeakHold::new(Int32, init_val? : Double) -> Self
+pub fn O1PeakHold::push(Self, Double) -> Double
+pub fn O1PeakHold::reset(Self, Double) -> Unit
+pub fn O1PeakHold::window_length(Self) -> Int32
+
+pub struct PartitionedConvolver {
+  // private fields
+}
+pub fn PartitionedConvolver::block_size(Self) -> Int32
+pub fn PartitionedConvolver::latency_samples(Self) -> Int32
+pub fn PartitionedConvolver::new(Int32, ArrayView[Double], ArrayView[Double]) -> Self raise FxError
+pub fn PartitionedConvolver::num_partitions(Self) -> Int32
+pub fn PartitionedConvolver::process_block(Self, FixedArray[Double], FixedArray[Double], FixedArray[Double], FixedArray[Double]) -> Unit raise FxError
+pub fn PartitionedConvolver::reset(Self) -> Unit
+pub fn PartitionedConvolver::swap_ir(Self, ArrayView[Double], ArrayView[Double]) -> Unit raise FxError
+
+type PartitionedIr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RoomSpacePreset {
+  StudioBooth
+  LivingRoomWood
+  ConcertHall
+}
+
+type SchroederAllpass
+
+pub struct SidechainDucker {
+  // private fields
+}
+pub fn SidechainDucker::current_gain(Self) -> Double
+pub fn SidechainDucker::new(Double) -> Self raise FxError
+pub fn SidechainDucker::process_frame(Self, StereoFrame) -> StereoFrame
+pub fn SidechainDucker::reset(Self) -> Unit
+pub fn SidechainDucker::tick_gain(Self) -> Double
+pub fn SidechainDucker::trigger(Self, Double, Double, Double) -> Unit
+pub impl StereoFx for SidechainDucker
+
+pub struct SpectralDucker {
+  // private fields
+}
+pub fn SpectralDucker::low_reduction_db(Self) -> Double
+pub fn SpectralDucker::mid_reduction_db(Self) -> Double
+pub fn SpectralDucker::new(Double, SpectralDuckerConfig) -> Self raise FxError
+pub fn SpectralDucker::reset(Self) -> Unit
+pub fn SpectralDucker::tick(Self, StereoFrame, StereoFrame, StereoFrame) -> StereoFrame
+pub fn SpectralDucker::tick_low_only(Self, StereoFrame, StereoFrame) -> StereoFrame
+pub fn SpectralDucker::tick_mid_only(Self, StereoFrame, StereoFrame) -> StereoFrame
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpectralDuckerConfig {
+  low_hz : Double
+  low_q : Double
+  low_max_cut_db : Double
+  low_threshold_db : Double
+  mid_hz : Double
+  mid_q : Double
+  mid_max_cut_db : Double
+  mid_threshold_db : Double
+  attack_ms : Double
+  release_ms : Double
+}
+pub fn SpectralDuckerConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StagePlane {
+  SubDry
+  Foreground
+  Midground
+  Background
+}
+pub fn StagePlane::params(Self) -> StagePlaneParams
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StagePlaneParams {
+  pre_delay_ms : Double
+  air_lpf_hz : Double
+  hall_send : Double
+  er_send : Double
+  delay_send : Double
+  direct_gain : Double
+  stereo_width : Double
+}
+
+pub struct StereoDelay {
+  // private fields
+}
+pub fn StereoDelay::new(Double, StereoDelayConfig) -> Self raise FxError
+pub fn StereoDelay::process_frame(Self, StereoFrame) -> StereoFrame
+pub fn StereoDelay::reset(Self) -> Unit
+pub fn StereoDelay::ring_cursors(Self) -> (Int32, Int32, Int32, Int32)
+pub fn StereoDelay::set_damping_hz(Self, Double) -> Unit
+pub fn StereoDelay::set_feedback(Self, Double, Double) -> Unit
+pub fn StereoDelay::set_mix(Self, Double) -> Unit
+pub fn StereoDelay::set_tempo_sync(Self, Double, Double, Double) -> Unit
+pub impl StereoFx for StereoDelay
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StereoDelayConfig {
+  max_delay_sec : Double
+  delay_l_sec : Double
+  delay_r_sec : Double
+  feedback : Double
+  cross_feedback : Double
+  damping_hz : Double
+  mix : Double
+  glide_sec : Double
+}
+pub fn StereoDelayConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StereoFrame {
+  left : Double
+  right : Double
+}
+pub fn StereoFrame::new(Double, Double) -> Self
+pub fn StereoFrame::zero() -> Self
+
+pub struct StereoPhaser {
+  // private fields
+}
+pub fn StereoPhaser::new(Double, StereoPhaserConfig) -> Self raise FxError
+pub fn StereoPhaser::process_frame(Self, StereoFrame) -> StereoFrame
+pub fn StereoPhaser::reset(Self) -> Unit
+pub fn StereoPhaser::stages(Self) -> Int32
+pub impl StereoFx for StereoPhaser
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StereoPhaserConfig {
+  stages : Int32
+  rate_hz : Double
+  min_hz : Double
+  max_hz : Double
+  feedback : Double
+  depth : Double
+  stereo_phase : Double
+}
+pub fn StereoPhaserConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TapeColorConfig {
+  head_bump_hz : Double
+  head_bump_db : Double
+  hf_rolloff_hz : Double
+  hf_rolloff_mix : Double
+  drive : Double
+  asymmetry : Double
+  wow_hz : Double
+  wow_depth_ms : Double
+  flutter_hz : Double
+  flutter_depth_ms : Double
+  air_floor_dbfs : Double
+  enable_air_floor : Bool
+}
+pub fn TapeColorConfig::default() -> Self
+
+pub struct TapeColorStage {
+  // private fields
+}
+pub fn TapeColorStage::air_floor_linear(Self) -> Double
+pub fn TapeColorStage::new(Double, TapeColorConfig, seed? : UInt64) -> Self raise FxError
+pub fn TapeColorStage::process_frame(Self, StereoFrame) -> StereoFrame
+pub fn TapeColorStage::reset(Self) -> Unit
+pub fn TapeColorStage::tick(Self, StereoFrame) -> StereoFrame
+pub impl StereoFx for TapeColorStage
+
+type TptSvf
+
+pub struct TruePeakDetector4x {
+  // private fields
+}
+pub fn TruePeakDetector4x::group_delay(Self) -> Int32
+pub fn TruePeakDetector4x::new() -> Self
+pub fn TruePeakDetector4x::push_and_detect(Self, Double) -> Double
+pub fn TruePeakDetector4x::reset(Self) -> Unit
+
+pub struct TruePeakLimiter {
+  // private fields
+}
+pub fn TruePeakLimiter::ceiling_linear(Self) -> Double
+pub fn TruePeakLimiter::latency_samples(Self) -> Int32
+pub fn TruePeakLimiter::new(Double, ceiling_dbfs? : Double, lookahead_ms? : Double, hold_ms? : Double, release_ms? : Double) -> Self raise FxError
+pub fn TruePeakLimiter::process_frame(Self, StereoFrame) -> StereoFrame
+pub fn TruePeakLimiter::reset(Self) -> Unit
+pub impl StereoFx for TruePeakLimiter
+
+// Type aliases
+
+// Traits
+pub(open) trait StereoFx {
+  fn process_frame(Self, StereoFrame) -> StereoFrame
+  fn reset(Self) -> Unit
+  fn latency_samples(Self) -> Int32
+}

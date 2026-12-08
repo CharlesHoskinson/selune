@@ -1,0 +1,389 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/score"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const MAX_BREAKPOINTS : Int32 = 1024
+
+pub const MAX_CPS : Double = 10.0
+
+pub const MAX_CURVES_PER_EVENT : Int32 = 16
+
+pub const MAX_EVENTS : Int32 = 100000
+
+pub const MAX_LOOP_CYCLES : Double = 1024.0
+
+pub const MAX_LOOP_SECONDS : Double = 2048.0
+
+pub const MAX_ORBITS : Int32 = 16
+
+pub const MAX_SAMPLE_RATE : Double = 192000.0
+
+pub const MAX_TRACKS : Int32 = 32
+
+pub const MIN_CPS : Double = 0.01
+
+pub const MIN_LOOP_CYCLES : Double = 0.0625
+
+pub const MIN_SAMPLE_RATE : Double = 1000.0
+
+pub const SCORE_IR_VERSION : Int32 = 3
+
+pub fn audit_boundary_partition(Array[DispatchedEvent], Int32, Int32, Int64) -> PartitionAuditResult
+
+pub fn compute_orbit_diff(Array[OrbitConfig], Array[OrbitConfig]) -> Array[OrbitDiffEntry]
+
+pub fn curve_kind_from_string(String, String) -> CurveKind raise ScoreValidationError
+
+pub fn curve_kind_to_string(CurveKind) -> String
+
+pub fn depth_plane_defaults(DepthPlane) -> (Double, Double, Double, Double)
+
+pub fn eval_auto_curve(AutoCurve, Double) -> Double
+
+pub fn filter_kind_from_string(String, String) -> FilterKind raise ScoreValidationError
+
+pub fn filter_kind_to_string(FilterKind) -> String
+
+pub fn find_stinger(AdaptiveGraph, String) -> Stinger?
+
+pub fn from_json(@json.Json) -> ScoreV3 raise ScoreValidationError
+
+pub fn from_json_string(String) -> ScoreV3 raise ScoreValidationError
+
+pub fn is_event_active_at_intensity(EventV3, Double) -> Bool
+
+pub fn is_finite(Double) -> Bool
+
+pub fn make_auto_curve(String, Array[(Double, Double)], curve? : CurveKind) -> AutoCurve
+
+pub fn make_auto_curve_typed(String, Array[(Double, Double, CurveKind)]) -> AutoCurve
+
+pub fn next_quant_boundary_frame(Int64, Double, Int32, Double, Double) -> Int64
+
+pub fn schedule_stinger_onset(Int64, Int64, Int64) -> Int64
+
+pub fn schedule_stinger_quantized(Int64, Int64, Int64) -> (Int64, Int64)
+
+pub fn select_transition(AdaptiveGraph, String, String) -> TransitionRule?
+
+pub fn synth_kind_from_string(String, String) -> SynthKind raise ScoreValidationError
+
+pub fn synth_kind_to_string(SynthKind) -> String
+
+pub fn to_json(ScoreV3) -> @json.Json
+
+pub fn to_json_string(ScoreV3) -> String
+
+pub fn track_intensity_gain(TrackV3, Double) -> Double
+
+pub fn validate_curve(AutoCurve, String) -> Unit raise ScoreValidationError
+
+pub fn validate_expressive_meta(ExpressiveMeta) -> Unit raise ScoreValidationError
+
+pub fn validate_score(ScoreV3) -> Unit raise ScoreValidationError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ScoreValidationError {
+  UnsupportedVersion(got~ : Int32)
+  NonFiniteNumber(path~ : String)
+  OutOfRange(path~ : String, value~ : Double, min~ : Double, max~ : Double)
+  NonMonotonicAutomation(path~ : String, index~ : Int32, prev~ : Double, curr~ : Double)
+  InvalidReference(path~ : String, index~ : Int32, count~ : Int32)
+  InvalidLimit(path~ : String, count~ : Int32, max~ : Int32)
+  InvalidAdaptiveRule(path~ : String, reason~ : String)
+  InvalidJson(path~ : String, reason~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AdaptiveGraph {
+  initial_state : String
+  states : Array[String]
+  transitions : Array[TransitionRule]
+  stingers : Array[Stinger]
+  beats_per_cycle : Int32
+}
+pub fn AdaptiveGraph::empty() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AutoBreakpoint {
+  time_cycles : Double
+  value : Double
+  curve : CurveKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AutoCurve {
+  target_param : String
+  breakpoints : Array[AutoBreakpoint]
+}
+pub fn AutoCurve::eval_at(Self, Double) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CurveKind {
+  Hold
+  Linear
+  Exp
+  Smoothstep
+  CubicHermite
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DepthPlane {
+  SubDry
+  Foreground
+  Midground
+  Background
+}
+pub fn DepthPlane::defaults(Self) -> (Double, Double, Double, Double)
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DispatchedEvent {
+  generation : Int32
+  frame : Int64
+  pass : Int64
+  event_index : Int32
+  event : EventV3
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EventV3 {
+  onset_cycles : Double
+  dur_cycles : Double
+  track_id : Int32
+  orbit : Int32
+  synth : SynthKind
+  midi_note : Double
+  freq_hz : Double
+  velocity : Double
+  gain : Double
+  pan : Double
+  attack : Double
+  decay : Double
+  sustain : Double
+  release : Double
+  cutoff_hz : Double
+  resonance : Double
+  filter_kind : FilterKind
+  fm_index : Double
+  fm_ratio : Double
+  detune : Double
+  pw : Double
+  drive : Double
+  duck_amount : Double
+  cut_group : Int32
+  asset_id : String
+  tuning_id : String
+  intensity_min : Double
+  intensity_max : Double
+  mpe_bend : Double
+  mpe_slide : Double
+  automation : Array[AutoCurve]
+}
+pub fn EventV3::default_note(onset_cycles~ : Double, dur_cycles~ : Double, midi_note? : Double, track_id? : Int32, orbit? : Int32, synth? : SynthKind) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExpressiveMeta {
+  tempo_map : TempoMap?
+  section_arcs : Array[SectionArc]
+  track_planes : Array[(Int32, DepthPlane)]
+  track_macros : Array[(Int32, Array[AutoCurve])]
+}
+pub fn ExpressiveMeta::empty() -> Self
+pub fn ExpressiveMeta::macros_for_track(Self, Int32) -> Array[AutoCurve]
+pub fn ExpressiveMeta::plane_for_track(Self, Int32) -> DepthPlane
+pub fn ExpressiveMeta::section_at_bar(Self, Int32) -> SectionArc?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FilterKind {
+  SvfLp
+  SvfHp
+  SvfBp
+  SvfNotch
+  MoogLadder
+  SallenKey
+  Ms20
+  Formant
+}
+
+pub struct HotSwapScheduler {
+  // private fields
+}
+pub fn HotSwapScheduler::active_generation(Self) -> Int32
+pub fn HotSwapScheduler::active_score(Self) -> ScoreV3
+pub fn HotSwapScheduler::boundary_frame(Self) -> Int64
+pub fn HotSwapScheduler::dispatch_block(Self, Int64, Int32) -> Array[DispatchedEvent]
+pub fn HotSwapScheduler::is_swap_pending(Self) -> Bool
+pub fn HotSwapScheduler::last_orbit_diff(Self) -> Array[OrbitDiffEntry]
+pub fn HotSwapScheduler::new(ScoreV3) -> Self raise ScoreValidationError
+pub fn HotSwapScheduler::pending_generation(Self) -> Int32
+pub fn HotSwapScheduler::stage_generation(Self, ScoreV3, Int64) -> Array[OrbitDiffEntry] raise ScoreValidationError
+pub fn HotSwapScheduler::swaps_committed(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MasterConfig {
+  ceiling_db : Double
+  comp_thresh_db : Double
+  comp_ratio : Double
+  drive : Double
+  bass_mono_hz : Double
+}
+pub fn MasterConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OrbitConfig {
+  reverb_mix : Double
+  rt60 : Double
+  room_damp : Double
+  delay_time : Double
+  delay_fb : Double
+  delay_mix : Double
+  chorus_mix : Double
+  duck_depth : Double
+  duck_release : Double
+  sidechain_source : Int32
+}
+pub fn OrbitConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OrbitDiffEntry {
+  orbit_index : Int32
+  kind : OrbitDiffKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OrbitDiffKind {
+  PreserveTail
+  UpdateParams(OrbitConfig)
+  CrossfadeReverb(OrbitConfig)
+  Added(OrbitConfig)
+  Removed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PartitionAuditResult {
+  Valid
+  DuplicateBoundary(frame~ : Int64, gen_a~ : Int32, gen_b~ : Int32)
+  WrongGenerationBefore(frame~ : Int64, expected_gen~ : Int32, got_gen~ : Int32)
+  WrongGenerationAtOrAfter(frame~ : Int64, expected_gen~ : Int32, got_gen~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScoreV3 {
+  version : Int32
+  cps : Double
+  loop_cycles : Double
+  sample_rate : Double
+  tracks : Array[TrackV3]
+  events : Array[EventV3]
+  orbits : Array[OrbitConfig]
+  master : MasterConfig
+  adaptive : AdaptiveGraph
+}
+pub fn ScoreV3::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SectionArc {
+  name : String
+  start_bar : Int32
+  end_bar : Int32
+  target_lufs : Double
+  target_tension : Double
+  target_novelty : Double
+  width_start : Double
+  width_end : Double
+  pre_breath_beats : Double
+  is_climax : Bool
+}
+pub fn SectionArc::default(name~ : String, start_bar~ : Int32, end_bar~ : Int32) -> Self
+pub fn SectionArc::width_at(Self, Double) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Stinger {
+  id : String
+  quant_beats : Double
+  pickup_sec : Double
+  events : Array[EventV3]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SynthKind {
+  Sine
+  Saw
+  Square
+  Pulse
+  Triangle
+  Supersaw
+  Wavetable
+  Tzfm
+  KarplusStrong
+  Modal
+  Granular
+  DrumKick808
+  DrumSnare909
+  DrumHat
+  DrumClap
+  Zzfx
+  Bytebeat
+  Sample
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TempoCurveKind {
+  Step
+  Linear
+  Smooth
+  Exp
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TempoMap {
+  segments : Array[TempoSegment]
+  default_bpm : Double
+}
+pub fn TempoMap::beat_to_sec(Self, Double) -> Double
+pub fn TempoMap::bpm_at(Self, Double) -> Double
+pub fn TempoMap::constant(Double) -> Self
+pub fn TempoMap::sec_to_beat(Self, Double) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TempoSegment {
+  start_beat : Double
+  end_beat : Double
+  start_bpm : Double
+  end_bpm : Double
+  kind : TempoCurveKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TrackV3 {
+  id : Int32
+  name : String
+  gain : Double
+  pan : Double
+  orbit : Int32
+  intensity_min : Double
+  intensity_max : Double
+  muted : Bool
+}
+pub fn TrackV3::default(id~ : Int32, name~ : String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TransitionRule {
+  id : String
+  from_state : String
+  to_state : String
+  quant_beats : Double
+  priority : Int32
+  crossfade_sec : Double
+}
+
+// Type aliases
+
+// Traits

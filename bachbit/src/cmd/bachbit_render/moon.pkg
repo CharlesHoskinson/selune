@@ -1,0 +1,12 @@
+supported_targets = "native"
+pkgtype(kind: "executable")
+
+import {
+  "moonbitlang/core/encoding/utf8",
+  "hoskinson/bachbit/engine" @engine,
+  "hoskinson/bachbit/verify_qa" @qa,
+}
+
+options(
+  "native-stub": [ "file_io.c" ],
+)

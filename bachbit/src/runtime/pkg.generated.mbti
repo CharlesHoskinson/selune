@@ -1,0 +1,267 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/runtime"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const ABI_MAJOR : Int32 = 1
+
+pub const ABI_MINOR : Int32 = 0
+
+pub const DEFAULT_DITHER_SEED : UInt64 = 0x5741_4C5A_4552_3331
+
+pub const DEFAULT_SAMPLE_RATE : Int32 = 48000
+
+pub const FEATURE_LIVE_MIDI : UInt32 = 16
+
+pub const FEATURE_PLANAR_RT : UInt32 = 32
+
+pub const FEATURE_SMF_CODEC : UInt32 = 2
+
+pub const FEATURE_TPDF_DITHER : UInt32 = 8
+
+pub const FEATURE_WAV_CODEC : UInt32 = 1
+
+pub const FEATURE_WZR3_BINARY : UInt32 = 4
+
+pub const MAX_BLOCK_FRAMES : Int32 = 4096
+
+pub const MAX_LIVE_QUEUE : Int32 = 1024
+
+pub const MAX_SAMPLE_RATE : Int32 = 384000
+
+pub const MAX_TRACK_TRIMS : Int32 = 256
+
+pub const MIN_SAMPLE_RATE : Int32 = 8000
+
+pub const SMF_MAX_EVENTS_PER_TRACK : Int32 = 131072
+
+pub const SMF_MAX_TRACKS : Int32 = 256
+
+pub const WASM_SLAB_BYTES : Int32 = 1048576
+
+pub const WAV_MAX_FRAMES : Int32 = 67108864
+
+pub const WZR3_EVENT_RECORD_BYTES : Int32 = 24
+
+pub const WZR3_HEADER_BYTES : Int32 = 40
+
+pub const WZR3_MAGIC : UInt32 = 0x575A5233
+
+pub const WZR3_MAX_EVENTS : Int32 = 65536
+
+pub const WZR3_MAX_TRACKS : Int32 = 256
+
+pub const WZR3_MIN_BYTES : Int32 = 44
+
+pub const WZR3_TRACK_RECORD_BYTES : Int32 = 8
+
+pub const WZR3_TRAILER_BYTES : Int32 = 4
+
+pub const WZR3_VERSION : Int32 = 3
+
+pub fn abi_handshake(Int32, Int32) -> Result[AbiInfo, RuntimeError]
+
+pub fn abi_version() -> AbiVersion
+
+pub fn crc32_ieee(Bytes, Int32, Int32) -> UInt32
+
+pub fn decode_smf(Bytes) -> Result[SmfDocument, RuntimeError]
+
+pub fn decode_wav(Bytes) -> Result[DecodedWav, RuntimeError]
+
+pub fn decode_wzr3(Bytes) -> Result[Wzr3Score, RuntimeError]
+
+pub fn encode_smf_type1(SmfDocument) -> Result[Bytes, RuntimeError]
+
+pub fn encode_wav_f32(StereoBuffer) -> Result[Bytes, RuntimeError]
+
+pub fn encode_wav_pcm16(StereoBuffer, dither? : Bool, seed? : UInt64) -> Result[Bytes, RuntimeError]
+
+pub fn encode_wzr3(Wzr3Score) -> Result[Bytes, RuntimeError]
+
+pub fn fnv1a_64_bytes(Bytes) -> UInt64
+
+pub fn map_midi_timestamp_to_offset(Double, Double, Int32, Int32) -> Result[Int32, RuntimeError]
+
+pub fn parse_live_midi_message(Bytes, Int32, Int32) -> Result[MidiEvent, RuntimeError]
+
+pub fn quantize_f32(Double) -> Double
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AbiInfo {
+  version : AbiVersion
+  max_block_frames : Int32
+  slab_bytes : Int32
+  wzr_magic : UInt32
+  features : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AbiVersion {
+  major : Int32
+  minor : Int32
+}
+
+pub(all) struct DecodedWav {
+  meta : WavMeta
+  buffer : StereoBuffer
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MidiEvent {
+  sample_offset : Int32
+  kind : MidiEventKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MidiEventKind {
+  NoteOff(channel~ : Int32, note~ : Int32, velocity~ : Int32)
+  NoteOn(channel~ : Int32, note~ : Int32, velocity~ : Int32)
+  PolyAftertouch(channel~ : Int32, note~ : Int32, pressure~ : Int32)
+  ControlChange(channel~ : Int32, controller~ : Int32, value~ : Int32)
+  ProgramChange(channel~ : Int32, program~ : Int32)
+  ChannelAftertouch(channel~ : Int32, pressure~ : Int32)
+  PitchBend(channel~ : Int32, value~ : Int32)
+  SetTempo(micros_per_quarter~ : Int32)
+  TrackName(name~ : String)
+  EndOfTrack
+  MetaOther(meta_type~ : Int32, payload~ : Bytes)
+  SysEx(payload~ : Bytes)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProcessStatus {
+  Continue
+  Tail
+  Sleep
+  ErrInvalid
+  ErrBounds
+  ErrAbiMismatch
+}
+pub fn ProcessStatus::from_code(Int32) -> Self?
+pub fn ProcessStatus::to_code(Self) -> Int32
+
+pub struct RenderSession {
+  // private fields
+}
+pub fn RenderSession::abi_info(Self) -> AbiInfo
+pub fn RenderSession::current_intensity(Self) -> Double
+pub fn RenderSession::enqueue_midi(Self, MidiEvent) -> Result[Unit, RuntimeError]
+pub fn RenderSession::frame_cursor(Self) -> Int32
+pub fn RenderSession::generation(Self) -> Int32
+pub fn RenderSession::handshake(Self, Int32, Int32) -> Result[AbiInfo, RuntimeError]
+pub fn RenderSession::has_score(Self) -> Bool
+pub fn RenderSession::load_wzr3_bytes(Self, Bytes) -> Result[Unit, RuntimeError]
+pub fn RenderSession::new(Int32, Int32) -> Result[Self, RuntimeError]
+pub fn RenderSession::render_block(Self, Int32) -> Result[StereoBuffer, RuntimeError]
+pub fn RenderSession::render_full_score(Self) -> Result[StereoBuffer, RuntimeError]
+pub fn RenderSession::sample_rate(Self) -> Int32
+pub fn RenderSession::seek(Self, Int32) -> Result[Unit, RuntimeError]
+pub fn RenderSession::set_intensity(Self, Double) -> Result[Unit, RuntimeError]
+pub fn RenderSession::set_track_trim(Self, Int32, Double) -> Result[Unit, RuntimeError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RuntimeError {
+  AbiMismatch(expected_major~ : Int32, got_major~ : Int32, got_minor~ : Int32)
+  MalformedCodec(format~ : String, detail~ : String)
+  TruncatedInput(format~ : String, expected~ : Int32, actual~ : Int32)
+  ChecksumMismatch(expected~ : UInt32, actual~ : UInt32)
+  InvalidArgument(detail~ : String)
+  InvalidHandle(slot~ : Int32, generation~ : Int32)
+  NonFiniteSample(frame~ : Int32, channel~ : Int32)
+  BufferOverflow(capacity~ : Int32, requested~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SmfDocument {
+  format : Int32
+  division : Int32
+  tracks : Array[SmfTrack]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SmfEvent {
+  delta_ticks : Int32
+  kind : MidiEventKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SmfTrack {
+  events : Array[SmfEvent]
+}
+
+pub(all) struct StereoBuffer {
+  sample_rate : Int32
+  frames : Int32
+  left : FixedArray[Double]
+  right : FixedArray[Double]
+}
+pub fn StereoBuffer::all_finite(Self) -> Bool
+pub fn StereoBuffer::checksum_f32(Self) -> UInt64
+pub fn StereoBuffer::checksum_pcm16(Self) -> UInt64
+pub fn StereoBuffer::new(Int32, sample_rate? : Int32) -> Result[Self, RuntimeError]
+pub fn StereoBuffer::peak_abs(Self) -> Double
+pub fn StereoBuffer::peak_abs_diff(Self, Self) -> Result[Double, RuntimeError]
+pub fn StereoBuffer::rms(Self) -> Double
+pub fn StereoBuffer::to_interleaved_f32(Self) -> FixedArray[Float]
+pub fn StereoBuffer::to_interleaved_i16_tpdf(Self, dither? : Bool, seed? : UInt64) -> FixedArray[Int32]
+pub fn StereoBuffer::validate_finite(Self) -> Result[Unit, RuntimeError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WavMeta {
+  sample_rate : Int32
+  channels : Int32
+  bits_per_sample : Int32
+  format : WavSampleFormat
+  frames : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WavSampleFormat {
+  Pcm8
+  Pcm16
+  Pcm24
+  Pcm32
+  Float32
+  Float64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Wzr3Event {
+  track : Int32
+  waveform : Int32
+  flags : Int32
+  start_frame : Int32
+  duration_frames : Int32
+  midi_note : Double
+  velocity : Double
+  pan : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Wzr3Score {
+  version : Int32
+  sample_rate : Int32
+  bpm : Double
+  loop_frames : Int32
+  seed : UInt64
+  tracks : Array[Wzr3Track]
+  events : Array[Wzr3Event]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Wzr3Track {
+  id : Int32
+  gain : Double
+  mute : Bool
+}
+
+// Type aliases
+
+// Traits

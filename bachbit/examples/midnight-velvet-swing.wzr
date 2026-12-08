@@ -1,0 +1,69 @@
+// Midnight Velvet Swing (BachBit v2 — Jazz/Funk Pocket, Rootless OPTIC Chords & Analog Drift)
+// Tempo-scaled Friberg-Sundstrom Jazz Swing + Funk pocket, Kulitta jazz rootless voicings,
+// 1/f Voss-McCartney & Factor Oracle vibrato lead, OU thermal analog drift, and tape warmth.
+tempo_map { 0: 112, 18: 116 (smooth), 34: 112 -> 86 (exp) }
+scale "C minor"
+tuning "12edo"
+groove "jazz"
+kth "jazz"
+master { ceiling: -1.0, drive: 0.22 }
+stage { tape: 0.42, sympathetic_db: -30.0, room_preset: "booth" }
+
+harmony noir {
+  prog: "<Cm9 Fm9 Bb13 Ebmaj7 | Abmaj7 Dm7 G7 Cm9 | Fm9 Bb13 Ebmaj7 Abmaj7 | Dm7 G7 Cm9 G7>"
+  cadence: "<Fm9 G7 Cm9 Cm9>"
+  voicing: "jazz"
+  grammar: "ptgg"
+}
+
+motif head_m = note("<[g4:mp (bb4 c5) eb5. d5 c5-] [f5:mf <{eb5 d5 c5}> bb4^ g4-]>")
+motif head_ans = head_m.diatonic(2).every(2, rev)
+
+track keys_rhodes = chords(noir).voicing("jazz").s("piano").body("felt").exciter("felt").lpf(sine.rangex(950, 4200).slow(8)).chorus(0.32).vintage(0.42).humanize(timing_ms: 7, vel: 0.12).stage("mid")
+track bass_walk = bass_root(noir).s("saw").ftype("ladder").lpf(ramp(240, 560, bars: 28)).resonance(1.1).vintage(0.25).stage("sub")
+track lead_pink = pink_melody(bars: 12, alpha: 1.0, seed: 107, over: noir).s("vibraphone").mod("lead").pan(perlin2(6).range(0.34, 0.68)).humanize(timing_ms: 8, vel: 0.12).stage("fg")
+track lead_head = (head_m + head_ans).s("tzfm").ftype("ladder").fm(sine.range(0.5, 2.2).slow(6)).lpf(sine.rangex(1200, 5200).slow(8)).mod("lead").vintage(0.35).stage("fg")
+track pad_noir = chords(noir).voicing("jazz").s("supersaw").lpf(perlin2(8).rangex(580, 3400)).chorus(0.35).vintage(0.45).stage("bg")
+track kick_swing = s("bd ~ ~ bd ~ ~ bd ~").gain(0.80).stage("sub")
+track snare_pocket = s("~ ~ sd:p ~ sd:mf ~ ~ sd:pp").gain(0.62).stage("mid")
+track ride_swing = s("hh hh ~ hh hh ~ hh ~").gain(0.30).cut(1).stage("fg")
+
+section velvet_intro(8) {
+  keys_rhodes.dyn(mp),
+  bass_walk.dyn(mp),
+  lead_head.dyn(p)
+}
+section head_theme(8) {
+  keys_rhodes.dyn(mp),
+  bass_walk.dyn(mf),
+  lead_head.dyn(mf),
+  kick_swing,
+  ride_swing
+}
+section solo_chorus(10) {
+  keys_rhodes.dyn(mp),
+  bass_walk.dyn(mf),
+  lead_pink.dyn(f),
+  pad_noir.cresc(p, mf),
+  kick_swing,
+  snare_pocket,
+  ride_swing
+}
+section shout_climax(8) {
+  keys_rhodes.breath(beats: 1.0).dyn(f),
+  bass_walk.dyn(f),
+  lead_head.dyn(ff),
+  lead_pink.dyn(mf),
+  pad_noir.cresc(mf, ff),
+  kick_swing,
+  snare_pocket,
+  ride_swing
+}
+section late_outro(6) {
+  keys_rhodes.over(noir.cadence).dim(mp, p).rit(0.24),
+  bass_walk.over(noir.cadence).dim(mp, p),
+  lead_head.over(noir.cadence).dim(mp, pp),
+  pad_noir.over(noir.cadence).dim(mp, pp)
+}
+
+arrange [velvet_intro, head_theme, solo_chorus, shout_climax, late_outro]

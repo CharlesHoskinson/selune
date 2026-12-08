@@ -1,0 +1,6 @@
+pkgtype(kind: "library")
+
+import {
+  "moonbitlang/core/math",
+  "hoskinson/bachbit/score",
+}

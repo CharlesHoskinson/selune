@@ -1,0 +1,18 @@
+pkgtype(kind: "library")
+
+import {
+  "moonbitlang/core/math",
+  "hoskinson/bachbit/verify_kernels" @vk,
+  "hoskinson/bachbit/verify_qa" @qa,
+  "hoskinson/bachbit/time" @time,
+  "hoskinson/bachbit/harmony" @harm,
+  "hoskinson/bachbit/score" @score,
+  "hoskinson/bachbit/synth" @synth,
+  "hoskinson/bachbit/physical" @phys,
+  "hoskinson/bachbit/filter" @filt,
+  "hoskinson/bachbit/fx" @fx,
+  "hoskinson/bachbit/graph" @graph,
+  "hoskinson/bachbit/samples" @samp,
+  "hoskinson/bachbit/dsl" @dsl,
+  "hoskinson/bachbit/runtime" @rt,
+}

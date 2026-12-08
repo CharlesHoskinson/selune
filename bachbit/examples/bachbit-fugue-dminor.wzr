@@ -1,0 +1,81 @@
+// BachBit Fugue & Passacaglia in D Minor (BachBit v2 — 5-Limit Just Intonation)
+// Real 3-voice baroque fugue (tonal answer, invertible countersubject, episodes, stretto)
+// paired with 4th-species counterpoint, felt piano & coupled lute body resonators,
+// KTH baroque phrase arch & runner-deceleration final ritardando, and 3D ITDG staging.
+tempo_map { 0: 102, 16: 106 (smooth), 32: 110 (smooth), 38: 104 -> 76 (exp) }
+scale "D minor"
+tuning "5limit"
+kth "baroque"
+master { ceiling: -1.0, drive: 0.28 }
+stage { tape: 0.28, sympathetic_db: -24.0, room_preset: "hall" }
+
+harmony main {
+  prog: "<Dm7 Bbmaj7 Gm7 A7 | Dm7 C Bbmaj7 A7 | Gm7 Dm7 E7 A7 | Dm7 Bbmaj7 A7 Dm>"
+  cadence: "<Gm7 A7 D D>"
+  voicing: "baroque"
+  grammar: "period"
+}
+
+harmony episode {
+  prog: "<Gm7 C7 Fmaj7 Bbmaj7 | Em7 A7 Dm7 Gm7 | C7 Fmaj7 E7 A7 | Dm7 C Bbmaj7 A7>"
+  voicing: "baroque"
+  grammar: "tonnetz"
+}
+
+fugue bwv {
+  subject: "d4 a4 f4 e4 d4 cs4 d4 e4"
+  voices: 3
+  answer: "auto"
+  bars: 12
+  synth: "pluck"
+  body: "felt"
+  stage: "fg"
+}
+
+motif theme_a = note("<[d5:mp (e5 f5) g5. f5 e5-] [f5:mf (e5 d5) c5. bb4 a4-] [bb4:mp (c5 d5) e5. d5 c5-] [d5:mf (c5 bb4) a4- ~]>")
+motif theme_b = theme_a.diatonic(2)
+motif theme_var = note("<[a4:mp (bb4 c5) d5. c5 bb4-] [c5:mf (d5 e5) f5. e5 d5-] [e5:f (f5 g5) f5 e5 d5-] [cs5:f (d5 e5) d5- ~]>")
+
+track lute_fg = arp("0 1 2 3 2 1", over: main).s("pluck").body("guitar").exciter("plectrum").coupled().vintage(0.22).humanize(timing_ms: 5, vel: 0.08).stage("fg")
+track felt_piano = chords(main).voicing("baroque").s("piano").body("felt").exciter("felt").coupled().lpf(sine.rangex(950, 3800).slow(10)).vintage(0.20).stage("mid")
+track organ_sub = bass_root(main).s("saw").ftype("ladder").lpf(ramp(220, 520, bars: 32)).resonance(0.8).stage("sub")
+track counter_cello = counterpoint(theme_a, over: main, species: 4, voice: "below").s("cello").body("cello").exciter("bow").lpf(sine.rangex(680, 2600).slow(8)).stage("mid")
+track lead_baroque = (theme_a + theme_var).s("vibraphone").pan(perlin2(6).range(0.36, 0.66)).mod("bell").stage("fg")
+track lead_ep = (theme_b + theme_a).s("vibraphone").pan(perlin2(6).range(0.34, 0.68)).mod("bell").stage("fg")
+track chorale_bg = chords(main).voicing("baroque").s("choir").wt(sine.range(0.12, 0.88).slow(10)).lpf(sine.rangex(600, 3400).slow(10)).chorus(0.26).vintage(0.28).stage("bg")
+track ep_chords = chords(episode).voicing("baroque").s("pad").lpf(sine.rangex(520, 2600).slow(8)).pan(sine.range(0.28, 0.72).slow(8)).stage("bg")
+
+section solo_intro(6) {
+  lute_fg.dyn(mp),
+  lead_baroque.dyn(mp)
+}
+section exposition(10) {
+  bwv,
+  organ_sub.dyn(mp),
+  counter_cello.dyn(mp),
+  felt_piano.dyn(p)
+}
+section episode_mod(8) {
+  lead_ep.dyn(mf),
+  ep_chords.dyn(mp),
+  organ_sub.over(episode).dyn(mp),
+  lute_fg.over(episode).dyn(mp)
+}
+section breath_climax(10) {
+  lead_baroque.breath(beats: 1.0).dyn(ff),
+  bwv.dyn(f),
+  felt_piano.cresc(mf, ff),
+  organ_sub.dyn(f),
+  counter_cello.dyn(f),
+  chorale_bg.cresc(mp, ff)
+}
+section picardy_coda(6) {
+  felt_piano.over(main.cadence).dim(mf, p).rit(0.22),
+  lute_fg.over(main.cadence).dim(mp, p).rit(0.22),
+  lead_baroque.over(main.cadence).dim(mp, pp).rit(0.22),
+  organ_sub.over(main.cadence).dim(mp, p),
+  chorale_bg.over(main.cadence).dim(mp, pp)
+}
+
+arrange [solo_intro, exposition, episode_mod, breath_climax, picardy_coda]
+

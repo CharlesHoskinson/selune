@@ -1,0 +1,568 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/synth"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const ADAA_EPS : Double = 1.0e-6
+
+pub const CTR_BLOCK_FRAMES : Int32 = 16
+
+pub const FM_OPS : Int32 = 4
+
+pub const JP8000_VOICES : Int32 = 7
+
+pub const LN2 : Double = 0.69314718055994530942
+
+pub const MAX_NORM_FREQ : Double = 0.45
+
+pub const MIDI_CHANNELS : Int32 = 16
+
+pub const MOD_MAX_MACROS : Int32 = 8
+
+pub const MOD_MAX_SLOTS : Int32 = 16
+
+pub const MSEG_MAX_STAGES : Int32 = 8
+
+pub const PI : Double = 3.14159265358979323846
+
+pub const TAU : Double = 6.28318530717958647692
+
+pub fn carson_fm_index_cap(Double, Double, Double, safety_ratio? : Double) -> Double
+
+pub fn clamp_double(Double, Double, Double) -> Double
+
+pub fn clamp_fm_index_carson(Double, Double, Double, Double, safety_ratio? : Double) -> Double
+
+pub fn dpw3_saw_sample(Double, Double) -> Double
+
+pub fn fft_inplace(FixedArray[Double], FixedArray[Double], Bool) -> Unit
+
+pub fn hard_clip_ad1(Double) -> Double
+
+pub fn hard_clip_ad2(Double) -> Double
+
+pub fn hard_clip_fn(Double) -> Double
+
+pub fn jp8000_center_gain(Double) -> Double
+
+pub fn jp8000_detune_curve(Double) -> Double
+
+pub fn jp8000_detune_ratios(Double) -> FixedArray[Double]
+
+pub fn jp8000_side_gain(Double) -> Double
+
+pub fn midi_to_hz(Double) -> Double
+
+pub fn naive_pulse(Double, Double) -> Double
+
+pub fn naive_saw(Double) -> Double
+
+pub fn naive_triangle(Double) -> Double
+
+pub fn polyblamp(Double, Double) -> Double
+
+pub fn polyblamp2(Double, Double) -> Double
+
+pub fn polyblamp_at(Double, Double, Double) -> Double
+
+pub fn polyblamp_triangle_sample(Double, Double) -> Double
+
+pub fn polyblep2(Double, Double) -> Double
+
+pub fn polyblep4(Double, Double) -> Double
+
+pub fn polyblep4_at(Double, Double, Double) -> Double
+
+pub fn polyblep4_signed(Double, Double, Double) -> Double
+
+pub fn polyblep_pulse_sample(Double, Double, Double) -> Double
+
+pub fn polyblep_saw_sample(Double, Double) -> Double
+
+pub fn shaper_sign(Double) -> Double
+
+pub fn soft_clip_ad1(Double) -> Double
+
+pub fn soft_clip_ad2(Double) -> Double
+
+pub fn soft_clip_fn(Double) -> Double
+
+pub fn tanh_ad1(Double) -> Double
+
+pub fn tanh_ad2(Double) -> Double
+
+pub fn wrap_phase(Double) -> Double
+
+pub fn wrap_phase_signed(Double, Double) -> (Double, Int32)
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror MpeError {
+  ZoneOverlap(lower_members~ : Int32, upper_members~ : Int32)
+  InvalidChannel(channel~ : Int32)
+}
+
+// Types and methods
+type AdaaCore
+
+pub struct AdaaHardClip {
+  core : AdaaCore
+}
+pub fn AdaaHardClip::new(order? : AdaaOrder, drive? : Double) -> Self
+pub fn AdaaHardClip::render_block(Self, FixedArray[Double], Int32) -> Unit
+pub fn AdaaHardClip::reset(Self) -> Unit
+pub fn AdaaHardClip::set_drive(Self, Double) -> Unit
+pub fn AdaaHardClip::tick(Self, Double) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AdaaOrder {
+  First
+  Second
+}
+
+pub struct AdaaSoftClip {
+  core : AdaaCore
+}
+pub fn AdaaSoftClip::new(order? : AdaaOrder, drive? : Double) -> Self
+pub fn AdaaSoftClip::render_block(Self, FixedArray[Double], Int32) -> Unit
+pub fn AdaaSoftClip::reset(Self) -> Unit
+pub fn AdaaSoftClip::set_drive(Self, Double) -> Unit
+pub fn AdaaSoftClip::tick(Self, Double) -> Double
+
+pub struct AdaaTanh {
+  core : AdaaCore
+}
+pub fn AdaaTanh::new(order? : AdaaOrder, drive? : Double) -> Self
+pub fn AdaaTanh::render_block(Self, FixedArray[Double], Int32) -> Unit
+pub fn AdaaTanh::reset(Self) -> Unit
+pub fn AdaaTanh::set_drive(Self, Double) -> Unit
+pub fn AdaaTanh::tick(Self, Double) -> Double
+
+pub struct AdsrEnv {
+  mut attack : Double
+  mut decay : Double
+  mut sustain : Double
+  mut release : Double
+  mut curve : EnvCurve
+  mut stage : EnvStage
+  mut stage_time : Double
+  mut level : Double
+  mut start_level : Double
+  mut peak_level : Double
+  mut velocity : Double
+}
+pub fn AdsrEnv::eval_at(Self, Double, Double, velocity? : Double) -> Double
+pub fn AdsrEnv::is_active(Self) -> Bool
+pub fn AdsrEnv::level(Self) -> Double
+pub fn AdsrEnv::new(attack? : Double, decay? : Double, sustain? : Double, release? : Double, curve? : EnvCurve) -> Self
+pub fn AdsrEnv::note_off(Self) -> Unit
+pub fn AdsrEnv::note_on(Self, velocity? : Double, smooth_retrigger? : Bool) -> Unit
+pub fn AdsrEnv::retrigger(Self, velocity? : Double) -> Unit
+pub fn AdsrEnv::set_params(Self, attack? : Double, decay? : Double, sustain? : Double, release? : Double, curve? : EnvCurve) -> Unit
+pub fn AdsrEnv::stage(Self) -> EnvStage
+pub fn AdsrEnv::tick(Self, Double) -> Double
+
+pub struct AsymSlew {
+  mut up_tau : Double
+  mut down_tau : Double
+  mut state : Double
+  mut initialized : Bool
+}
+pub fn AsymSlew::new(up_tau? : Double, down_tau? : Double, initial? : Double) -> Self
+pub fn AsymSlew::reset(Self, value? : Double) -> Unit
+pub fn AsymSlew::set_taus(Self, Double, Double) -> Unit
+pub fn AsymSlew::tick(Self, Double, Double) -> Double
+pub fn AsymSlew::value(Self) -> Double
+
+pub struct DriftLfo {
+  alpha : Double
+  beta : Double
+  mut state : Double
+  rng : Rng
+}
+pub fn DriftLfo::new(alpha? : Double, nonzero_init? : Bool, seed? : UInt32) -> Self
+pub fn DriftLfo::tick(Self) -> Double
+pub fn DriftLfo::tick_normalized(Self) -> Double
+pub fn DriftLfo::value(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EnvCurve {
+  Linear
+  Exponential
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EnvStage {
+  Idle
+  Attack
+  Decay
+  Sustain
+  Release
+}
+
+pub struct EnvelopedLfo {
+  mut shape : LfoShape
+  mut rate_hz : Double
+  mut tempo_sync_bars : Double
+  mut delay_sec : Double
+  mut fade_in_sec : Double
+  mut phase : Double
+  mut elapsed_sec : Double
+  mut last_rand : Double
+  mut next_rand : Double
+  mut current : Double
+  rng : Rng
+}
+pub fn EnvelopedLfo::new(shape? : LfoShape, rate_hz? : Double, tempo_sync_bars? : Double, delay_sec? : Double, fade_in_sec? : Double, phase? : Double, phase_rand? : Double, seed? : UInt32) -> Self
+pub fn EnvelopedLfo::reset(Self, phase? : Double) -> Unit
+pub fn EnvelopedLfo::set_envelope(Self, Double, Double) -> Unit
+pub fn EnvelopedLfo::set_rate_hz(Self, Double) -> Unit
+pub fn EnvelopedLfo::set_shape(Self, LfoShape) -> Unit
+pub fn EnvelopedLfo::set_tempo_sync_bars(Self, Double) -> Unit
+pub fn EnvelopedLfo::tick_block(Self, Double, cycles_per_sec? : Double) -> Double
+pub fn EnvelopedLfo::value(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FmMode {
+  TzLinearFm
+  PhaseMod
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LfoShape {
+  Sine
+  Triangle
+  SawUp
+  SawDown
+  SampleHold
+  Perlin
+}
+
+pub struct LorenzChaos {
+  mut rate_hz : Double
+  mut xl : Double
+  mut yl : Double
+  mut zl : Double
+  mut xr : Double
+  mut yr : Double
+  mut zr : Double
+  mut out_l : Double
+  mut out_r : Double
+}
+pub fn LorenzChaos::left(Self) -> Double
+pub fn LorenzChaos::new(rate_hz? : Double, seed? : UInt32) -> Self
+pub fn LorenzChaos::right(Self) -> Double
+pub fn LorenzChaos::set_rate_hz(Self, Double) -> Unit
+pub fn LorenzChaos::tick_block(Self, Double) -> (Double, Double)
+
+pub struct ModMatrix {
+  slots : FixedArray[ModSlot]
+  mut count : Int32
+}
+pub fn ModMatrix::add_slot(Self, source~ : ModSource, target~ : ModTarget, depth~ : Double, via_source? : ModSource?) -> Bool
+pub fn ModMatrix::clear(Self) -> Unit
+pub fn ModMatrix::new() -> Self
+pub fn ModMatrix::preset_analog_lead() -> Self
+pub fn ModMatrix::preset_bass_punch() -> Self
+pub fn ModMatrix::preset_evolving_pad() -> Self
+pub fn ModMatrix::preset_fm_bell() -> Self
+pub fn ModMatrix::slot_count(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ModSlot {
+  source : ModSource
+  target : ModTarget
+  depth : Double
+  via_source : ModSource?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ModSource {
+  EnvAmp
+  EnvFilter
+  EnvFm
+  EnvPitch
+  Lfo0
+  Lfo1
+  Lfo2
+  Lfo3
+  Drift
+  ChaosL
+  ChaosR
+  Velocity
+  KeyTrack
+  MpePitch
+  MpeSlide
+  MpePressure
+  VoiceRandom
+  Macro(Int32)
+}
+
+pub struct ModState {
+  sources : FixedArray[Double]
+  accum : FixedArray[Double]
+  targets_prev : FixedArray[Double]
+  targets_curr : FixedArray[Double]
+  targets_step : FixedArray[Double]
+  targets_interp : FixedArray[Double]
+  slews : FixedArray[AsymSlew]
+  mut primed : Bool
+}
+pub fn ModState::advance_sample(Self) -> Unit
+pub fn ModState::apply_cutoff_hz(Self, Double, Double) -> Double
+pub fn ModState::apply_fm_index(Self, Double, Double, Double, Double) -> Double
+pub fn ModState::apply_pitch_hz(Self, Double, Double) -> Double
+pub fn ModState::eval_block(Self, ModMatrix, block_frames? : Int32, sample_rate? : Double) -> Unit
+pub fn ModState::get_source(Self, ModSource) -> Double
+pub fn ModState::new(up_tau? : Double, down_tau? : Double) -> Self
+pub fn ModState::reset(Self) -> Unit
+pub fn ModState::set_keytrack_midi(Self, Double) -> Unit
+pub fn ModState::set_source(Self, ModSource, Double) -> Unit
+pub fn ModState::target(Self, ModTarget) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ModTarget {
+  PitchCents
+  CutoffOctaves
+  Resonance
+  PulseWidth
+  WavetablePos
+  FmIndex
+  SupersawDetune
+  Drive
+  Pan
+  GainDb
+}
+
+pub struct MpeRouter {
+  lower_members : Int32
+  upper_members : Int32
+  mut lower_master_bend_st : Double
+  mut upper_master_bend_st : Double
+  master_bend_range : Double
+  voices : FixedArray[MpeVoiceMod]
+}
+pub fn MpeRouter::new(lower_members? : Int32, upper_members? : Int32, member_bend_range? : Double, master_bend_range? : Double) -> Self raise MpeError
+pub fn MpeRouter::note_off(Self, Int32) -> Unit raise MpeError
+pub fn MpeRouter::note_on(Self, Int32, Double, Double) -> Unit raise MpeError
+pub fn MpeRouter::on_cc74(Self, Int32, Double) -> Unit raise MpeError
+pub fn MpeRouter::on_channel_pressure(Self, Int32, Double) -> Unit raise MpeError
+pub fn MpeRouter::on_pitch_bend(Self, Int32, Double) -> Unit raise MpeError
+pub fn MpeRouter::tick_smoothers(Self, Double, tau_sec? : Double) -> Unit
+pub fn MpeRouter::voice_freq_hz(Self, Int32) -> Double
+pub fn MpeRouter::voice_mod(Self, Int32) -> MpeVoiceMod
+
+pub struct MpeVoiceMod {
+  channel : Int32
+  mut active : Bool
+  mut base_note : Double
+  mut velocity : Double
+  mut pitch_bend_range : Double
+  mut pitch_bend_target : Double
+  mut pitch_bend_smooth : Double
+  mut slide_target : Double
+  mut slide_smooth : Double
+  mut pressure_target : Double
+  mut pressure_smooth : Double
+}
+pub fn MpeVoiceMod::effective_note(Self, master_bend_st? : Double) -> Double
+pub fn MpeVoiceMod::freq_hz(Self, master_bend_st? : Double) -> Double
+pub fn MpeVoiceMod::new(Int32, pitch_bend_range? : Double) -> Self
+pub fn MpeVoiceMod::note_off(Self) -> Unit
+pub fn MpeVoiceMod::note_on(Self, Double, Double) -> Unit
+pub fn MpeVoiceMod::pressure(Self) -> Double
+pub fn MpeVoiceMod::set_pitch_bend(Self, Double) -> Unit
+pub fn MpeVoiceMod::set_pitch_bend_range(Self, Double) -> Unit
+pub fn MpeVoiceMod::set_pressure(Self, Double) -> Unit
+pub fn MpeVoiceMod::set_slide_cc74(Self, Double) -> Unit
+pub fn MpeVoiceMod::slide(Self) -> Double
+pub fn MpeVoiceMod::tick_smooth(Self, Double, tau_sec? : Double) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MsegCurve {
+  Linear
+  Exponential(Double)
+}
+
+pub struct MsegEnv {
+  stage_durs : FixedArray[Double]
+  stage_levels : FixedArray[Double]
+  stage_tensions : FixedArray[Double]
+  mut num_stages : Int32
+  mut sustain_stage : Int32
+  mut loop_start : Int32
+  mut release_stage : Int32
+  mut current_stage : Int32
+  mut stage_time : Double
+  mut start_level : Double
+  mut level : Double
+  mut velocity : Double
+  mut gate_open : Bool
+  mut active : Bool
+}
+pub fn MsegEnv::add_stage(Self, Double, Double, curve? : MsegCurve) -> Bool
+pub fn MsegEnv::brass_bloom(attack_sec? : Double, settle_sec? : Double, sustain_sec? : Double, release_sec? : Double) -> Self
+pub fn MsegEnv::dx7_fm_decay(attack_sec? : Double, decay1_sec? : Double, decay2_sec? : Double, release_sec? : Double, body_level? : Double, sustain_level? : Double) -> Self
+pub fn MsegEnv::is_active(Self) -> Bool
+pub fn MsegEnv::level(Self) -> Double
+pub fn MsegEnv::looping_pad_swell(attack_sec? : Double, swell_down_sec? : Double, swell_up_sec? : Double, release_sec? : Double) -> Self
+pub fn MsegEnv::new() -> Self
+pub fn MsegEnv::note_off(Self) -> Unit
+pub fn MsegEnv::note_on(Self, velocity? : Double, smooth_retrigger? : Bool) -> Unit
+pub fn MsegEnv::set_markers(Self, sustain_stage? : Int32, loop_start? : Int32, release_stage? : Int32) -> Unit
+pub fn MsegEnv::stage_count(Self) -> Int32
+pub fn MsegEnv::tick(Self, Double) -> Double
+pub fn MsegEnv::tick_block(Self, Double) -> Double
+pub fn MsegEnv::tick_carson_fm(Self, Double, Double, Double, Double, Double) -> Double
+
+pub struct Oscillator {
+  mut waveform : Waveform
+  mut phase : Double
+  rng : Rng
+  pink : FixedArray[Double]
+}
+pub fn Oscillator::new(Waveform, seed? : UInt32) -> Self
+pub fn Oscillator::phase(Self) -> Double
+pub fn Oscillator::render_block(Self, Double, Double, FixedArray[Double], Int32) -> Unit
+pub fn Oscillator::set_phase(Self, Double) -> Unit
+pub fn Oscillator::set_waveform(Self, Waveform) -> Unit
+pub fn Oscillator::tick(Self, Double, Double) -> Double
+pub fn Oscillator::tick_tzfm(Self, Double, Double, Double) -> Double
+
+pub struct Rng {
+  mut state : UInt32
+}
+pub fn Rng::bipolar(Self) -> Double
+pub fn Rng::new(UInt32) -> Self
+pub fn Rng::next_u32(Self) -> UInt32
+pub fn Rng::unipolar(Self) -> Double
+
+pub struct Supersaw {
+  phases : FixedArray[Double]
+  offsets : FixedArray[Double]
+  pan_l : FixedArray[Double]
+  pan_r : FixedArray[Double]
+  mut detune : Double
+  mut mix : Double
+  mut spread : Double
+  mut hpf_x1_l : Double
+  mut hpf_y1_l : Double
+  mut hpf_x1_r : Double
+  mut hpf_y1_r : Double
+}
+pub fn Supersaw::new(detune? : Double, mix? : Double, spread? : Double, seed? : UInt32) -> Self
+pub fn Supersaw::render_block(Self, Double, Double, FixedArray[Double], FixedArray[Double], Int32) -> Unit
+pub fn Supersaw::set_detune(Self, Double) -> Unit
+pub fn Supersaw::set_mix(Self, Double) -> Unit
+pub fn Supersaw::set_spread(Self, Double) -> Unit
+pub fn Supersaw::tick(Self, Double, Double) -> Double
+pub fn Supersaw::tick_stereo(Self, Double, Double) -> (Double, Double)
+
+pub struct TzfmSynth {
+  mut mode : FmMode
+  phases : FixedArray[Double]
+  ratios : FixedArray[Double]
+  detune_hz : FixedArray[Double]
+  levels : FixedArray[Double]
+  feedback : FixedArray[Double]
+  out_gains : FixedArray[Double]
+  mod_matrix : FixedArray[Double]
+  prev1 : FixedArray[Double]
+  prev2 : FixedArray[Double]
+  op_out : FixedArray[Double]
+}
+pub fn TzfmSynth::new(mode? : FmMode) -> Self
+pub fn TzfmSynth::op_phase(Self, Int32) -> Double
+pub fn TzfmSynth::render_block(Self, Double, Double, FixedArray[Double], Int32) -> Unit
+pub fn TzfmSynth::reset(Self) -> Unit
+pub fn TzfmSynth::set_mod(Self, src~ : Int32, dst~ : Int32, amount~ : Double) -> Unit
+pub fn TzfmSynth::set_mode(Self, FmMode) -> Unit
+pub fn TzfmSynth::set_op(Self, Int32, ratio? : Double, detune_hz? : Double, level? : Double, feedback? : Double, out_gain? : Double) -> Unit
+pub fn TzfmSynth::tick(Self, Double, Double) -> Double
+
+pub(all) struct VoiceAnalogSlop {
+  vintage : Double
+  pitch_cents : Double
+  cutoff_mul : Double
+  env_time_mul : Double
+  pan_offset : Double
+  voice_random : Double
+}
+pub fn VoiceAnalogSlop::new(vintage? : Double, seed? : UInt32) -> Self
+pub fn VoiceAnalogSlop::pitch_ratio(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Waveform {
+  Sine
+  PolyBlepSaw
+  PolyBlepPulse(Double)
+  PolyBlampTriangle
+  DpwSaw
+  NoiseWhite
+  NoisePink
+}
+
+pub struct Wavetable2DOsc {
+  set : WavetableSet
+  mut phase : Double
+  mut use_hermite : Bool
+}
+pub fn Wavetable2DOsc::new(WavetableSet, use_hermite? : Bool) -> Self
+pub fn Wavetable2DOsc::phase(Self) -> Double
+pub fn Wavetable2DOsc::render_block(Self, Double, Double, Double, Double, FixedArray[Double], Int32) -> Unit
+pub fn Wavetable2DOsc::set_hermite(Self, Bool) -> Unit
+pub fn Wavetable2DOsc::set_phase(Self, Double) -> Unit
+pub fn Wavetable2DOsc::tick(Self, Double, Double, Double) -> Double
+pub fn Wavetable2DOsc::tick_tzfm(Self, Double, Double, Double, Double) -> Double
+
+pub struct WavetableBank {
+  table_size : Int32
+  num_levels : Int32
+  base_freq : Double
+  max_harmonics_per_level : FixedArray[Int32]
+  data : FixedArray[Double]
+}
+pub fn WavetableBank::from_cycle(FixedArray[Double], table_size? : Int32, num_levels? : Int32, base_freq? : Double) -> Self
+pub fn WavetableBank::from_fourier(FixedArray[Double], FixedArray[Double], table_size? : Int32, num_levels? : Int32, base_freq? : Double) -> Self
+pub fn WavetableBank::level_count(Self) -> Int32
+pub fn WavetableBank::max_harmonics(Self, Int32) -> Int32
+pub fn WavetableBank::read_hermite(Self, Int32, Double) -> Double
+pub fn WavetableBank::read_linear(Self, Int32, Double) -> Double
+pub fn WavetableBank::read_mipmapped(Self, Double, Double, Double, hermite? : Bool) -> Double
+pub fn WavetableBank::saw(table_size? : Int32, num_levels? : Int32, base_freq? : Double) -> Self
+pub fn WavetableBank::square(table_size? : Int32, num_levels? : Int32, base_freq? : Double) -> Self
+pub fn WavetableBank::triangle(table_size? : Int32, num_levels? : Int32, base_freq? : Double) -> Self
+
+pub struct WavetableOsc {
+  bank : WavetableBank
+  mut phase : Double
+  mut use_hermite : Bool
+}
+pub fn WavetableOsc::new(WavetableBank, use_hermite? : Bool) -> Self
+pub fn WavetableOsc::set_hermite(Self, Bool) -> Unit
+pub fn WavetableOsc::tick(Self, Double, Double) -> Double
+pub fn WavetableOsc::tick_tzfm(Self, Double, Double, Double) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WavetablePreset {
+  WarmAnalog
+  FormantChoir
+  GlassBell
+  BrassMorph
+}
+
+pub struct WavetableSet {
+  frames : FixedArray[WavetableBank]
+  num_frames : Int32
+}
+pub fn WavetableSet::frame_count(Self) -> Int32
+pub fn WavetableSet::from_banks(Array[WavetableBank]) -> Self
+pub fn WavetableSet::preset(WavetablePreset, table_size? : Int32, num_levels? : Int32) -> Self
+pub fn WavetableSet::read(Self, Double, Double, Double, Double, hermite? : Bool) -> Double
+
+// Type aliases
+
+// Traits

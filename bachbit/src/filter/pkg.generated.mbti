@@ -1,0 +1,185 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/filter"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const DEFAULT_SAMPLE_RATE : Double = 48000.0
+
+pub const MAX_NYQUIST_RATIO : Double = 0.49
+
+pub const MAX_SAMPLE_ABS : Double = 1.0e6
+
+pub const MIN_CUTOFF_HZ : Double = 10.0
+
+pub const SUBNORMAL_FLOOR : Double = 1.0e-18
+
+pub fn flush_subnormal(Double) -> Double
+
+pub fn formant_table(VowelPreset, register? : VoiceRegister) -> FixedArray[FormantBand]
+
+pub fn is_finite(Double) -> Bool
+
+pub fn prewarp(Double, Double) -> Double
+
+pub fn sanitize_cutoff(Double, Double) -> Double
+
+pub fn sanitize_range(Double, Double, Double, Double) -> Double
+
+pub fn sanitize_sample(Double) -> Double
+
+pub fn sanitize_sample_rate(Double) -> Double
+
+pub fn soft_clip(Double) -> Double
+
+pub fn tanh_chord(Double) -> Double
+
+// Errors
+
+// Types and methods
+pub struct DcBlocker {
+  // private fields
+}
+pub fn DcBlocker::flush(Self) -> Unit
+pub fn DcBlocker::new(sr? : Double, cutoff_hz? : Double) -> Self
+pub fn DcBlocker::process_block(Self, FixedArray[Double]) -> Unit
+pub fn DcBlocker::reset(Self) -> Unit
+pub fn DcBlocker::set_cutoff(Self, cutoff_hz~ : Double) -> Unit
+pub fn DcBlocker::state(Self) -> Double
+pub fn DcBlocker::tick(Self, Double) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FormantBand {
+  freq_hz : Double
+  amp_db : Double
+  bw_hz : Double
+}
+
+pub struct FormantBank {
+  // private fields
+}
+pub fn FormantBank::flush(Self) -> Unit
+pub fn FormantBank::new(sr? : Double, vowel? : VowelPreset, register? : VoiceRegister, shift? : Double, smooth_ms? : Double) -> Self
+pub fn FormantBank::process_block(Self, FixedArray[Double]) -> Unit
+pub fn FormantBank::reset(Self) -> Unit
+pub fn FormantBank::set_morph(Self, a~ : VowelPreset, b~ : VowelPreset, mix~ : Double, shift? : Double, register? : VoiceRegister) -> Unit
+pub fn FormantBank::set_vowel(Self, VowelPreset, shift? : Double, register? : VoiceRegister) -> Unit
+pub fn FormantBank::states(Self) -> FixedArray[(Double, Double)]
+pub fn FormantBank::tick(Self, Double) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LadderMode {
+  Lp24
+  Lp18
+  Lp12
+  Lp6
+  Bp12
+  Hp24
+}
+
+pub struct MoogLadder {
+  // private fields
+}
+pub fn MoogLadder::flush(Self) -> Unit
+pub fn MoogLadder::new(sr? : Double, cutoff_hz? : Double, resonance? : Double, drive? : Double, g_comp? : Double, mode? : LadderMode) -> Self
+pub fn MoogLadder::process_block(Self, FixedArray[Double]) -> Unit
+pub fn MoogLadder::process_block_fm(Self, FixedArray[Double], FixedArray[Double]) -> Unit
+pub fn MoogLadder::reset(Self) -> Unit
+pub fn MoogLadder::set_params(Self, cutoff_hz~ : Double, resonance? : Double, drive? : Double, g_comp? : Double, mode? : LadderMode) -> Unit
+pub fn MoogLadder::states(Self) -> FixedArray[Double]
+pub fn MoogLadder::tick(Self, Double) -> Double
+pub fn MoogLadder::tick_fm(Self, Double, cutoff_hz~ : Double, resonance? : Double) -> Double
+
+pub struct SallenKey {
+  // private fields
+}
+pub fn SallenKey::flush(Self) -> Unit
+pub fn SallenKey::new(sr? : Double, cutoff_hz? : Double, resonance? : Double, drive? : Double, mode? : SallenKeyMode) -> Self
+pub fn SallenKey::process_block(Self, FixedArray[Double]) -> Unit
+pub fn SallenKey::process_block_fm(Self, FixedArray[Double], FixedArray[Double]) -> Unit
+pub fn SallenKey::reset(Self) -> Unit
+pub fn SallenKey::set_params(Self, cutoff_hz~ : Double, resonance? : Double, drive? : Double, mode? : SallenKeyMode) -> Unit
+pub fn SallenKey::states(Self) -> (Double, Double, Double)
+pub fn SallenKey::tick(Self, Double) -> Double
+pub fn SallenKey::tick_fm(Self, Double, cutoff_hz~ : Double, resonance? : Double) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SallenKeyMode {
+  Lowpass
+  Highpass
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SvfCoef {
+  g : Double
+  k : Double
+  a1 : Double
+  a2 : Double
+  a3 : Double
+  bell_amp : Double
+}
+pub fn SvfCoef::from_g(Double, Double, bell_amp? : Double) -> Self
+pub fn SvfCoef::new(Double, Double, Double, bell_gain_db? : Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SvfFrame {
+  low : Double
+  band : Double
+  high : Double
+  notch : Double
+  peak : Double
+  bell : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SvfMode {
+  Lowpass
+  Highpass
+  Bandpass
+  Notch
+  Peak
+  Allpass
+  Bell
+  LowShelf
+  HighShelf
+  Morph(pos~ : Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoiceRegister {
+  Bass
+  Tenor
+  Countertenor
+  Alto
+  Soprano
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VowelPreset {
+  A
+  E
+  I
+  O
+  U
+}
+
+pub struct ZdfSvf {
+  // private fields
+}
+pub fn ZdfSvf::coef(Self) -> SvfCoef
+pub fn ZdfSvf::flush(Self) -> Unit
+pub fn ZdfSvf::new(sr? : Double, cutoff_hz? : Double, q? : Double, mode? : SvfMode, bell_gain_db? : Double, ota_drive? : Double) -> Self
+pub fn ZdfSvf::process_block(Self, FixedArray[Double]) -> Unit
+pub fn ZdfSvf::process_block_fm(Self, FixedArray[Double], FixedArray[Double]) -> Unit
+pub fn ZdfSvf::reset(Self) -> Unit
+pub fn ZdfSvf::set_params(Self, cutoff_hz~ : Double, q? : Double, mode? : SvfMode, bell_gain_db? : Double, ota_drive? : Double) -> Unit
+pub fn ZdfSvf::states(Self) -> (Double, Double)
+pub fn ZdfSvf::tick(Self, Double) -> Double
+pub fn ZdfSvf::tick_all(Self, Double) -> SvfFrame
+pub fn ZdfSvf::tick_fm(Self, Double, cutoff_hz~ : Double, q? : Double) -> Double
+
+// Type aliases
+
+// Traits

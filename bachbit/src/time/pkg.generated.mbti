@@ -1,0 +1,215 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/time"
+
+import {
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn[A, B, C] combine_with(WholePolicy, Pat[A], Pat[B], (A, B) -> C) -> Pat[C]
+
+pub fn euclid_bit(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn euclid_minimal_period(Int32, Int32) -> Int32
+
+pub fn hash_time_unit(Rat, UInt64) -> Double
+
+pub fn merge_locs(Array[LocSpan], Array[LocSpan]) -> Array[LocSpan]
+
+pub fn parse_mini(String, max_depth? : Int32, max_rep? : Int32) -> Pat[String] raise MiniError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror MiniError {
+  UnexpectedToken(offset~ : Int32, expected~ : String, found~ : String)
+  UnexpectedEof(offset~ : Int32, expected~ : String)
+  MaxDepthExceeded(offset~ : Int32, depth~ : Int32, limit~ : Int32)
+  MaxRepExceeded(offset~ : Int32, rep~ : Int32, limit~ : Int32)
+  NonPositiveWeight(offset~ : Int32, weight~ : String)
+  InvalidNumber(offset~ : Int32, text~ : String)
+  InvalidEuclid(offset~ : Int32, message~ : String)
+  InvalidBounds(offset~ : Int32, message~ : String)
+}
+pub fn MiniError::offset(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub suberror RatError {
+  DivisionByZero
+  NonFiniteDouble
+  InvalidFormat(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Hap[A] {
+  whole : Span?
+  part : Span
+  value : A
+  locs : Array[LocSpan]
+}
+pub fn[A] Hap::has_onset(Self[A]) -> Bool
+pub fn[A] Hap::is_discrete(Self[A]) -> Bool
+pub fn[A] Hap::new(Span?, Span, A, locs? : Array[LocSpan]) -> Self[A]
+pub fn[A] Hap::whole_or_part(Self[A]) -> Span
+pub fn[A] Hap::with_span(Self[A], (Span) -> Span) -> Self[A]
+pub fn[A, B] Hap::with_value(Self[A], (A) -> B) -> Self[B]
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct LocSpan {
+  start : Int32
+  end : Int32
+}
+
+pub(all) enum Pat[A] {
+  Silence
+  Pure(A)
+  Fast(Rat, Pat[A])
+  Slow(Rat, Pat[A])
+  Early(Rat, Pat[A])
+  Late(Rat, Pat[A])
+  Seq(Array[Pat[A]])
+  Stack(Array[Pat[A]])
+  TimeCat(Array[(Rat, Pat[A])])
+  Euclid(Int32, Int32, Int32, Pat[A])
+  Rev(Pat[A])
+  Degrade(Double, UInt64, Pat[A])
+  Every(Int32, (Pat[A]) -> Pat[A], Pat[A])
+  Map(Pat[A], (A) -> A)
+  Filter(Pat[A], (A) -> Bool)
+  SlowCat(Array[Pat[A]])
+  Affine(Rat, Rat, Pat[A])
+  Located(LocSpan, Pat[A])
+  Custom((Span) -> Array[Hap[A]])
+}
+pub fn[A] Pat::degrade(Self[A], Double, seed? : UInt64) -> Self[A]
+pub fn[A] Pat::early(Self[A], Rat) -> Self[A]
+pub fn[A] Pat::euclid(Self[A], Int32, Int32, rot? : Int32) -> Self[A]
+pub fn[A] Pat::every(Self[A], Int32, (Self[A]) -> Self[A]) -> Self[A]
+pub fn[A] Pat::fast(Self[A], Rat) -> Self[A]
+pub fn[A] Pat::filter(Self[A], (A) -> Bool) -> Self[A]
+pub fn[A, B] Pat::fmap(Self[A], (A) -> B) -> Self[B]
+pub fn[A] Pat::late(Self[A], Rat) -> Self[A]
+pub fn[A] Pat::map(Self[A], (A) -> A) -> Self[A]
+pub fn[A] Pat::optimize(Self[A]) -> Self[A]
+pub fn[A] Pat::pure(A) -> Self[A]
+pub fn[A] Pat::query(Self[A], Span) -> Array[Hap[A]]
+pub fn[A] Pat::query_arc(Self[A], Rat, Rat) -> Array[Hap[A]]
+pub fn[A] Pat::query_onsets(Self[A], Span) -> Array[Hap[A]]
+pub fn[A] Pat::rev(Self[A]) -> Self[A]
+pub fn[A] Pat::seq(Array[Self[A]]) -> Self[A]
+pub fn[A] Pat::silence() -> Self[A]
+pub fn[A] Pat::slow(Self[A], Rat) -> Self[A]
+pub fn[A] Pat::slowcat(Array[Self[A]]) -> Self[A]
+pub fn[A] Pat::stack(Array[Self[A]]) -> Self[A]
+pub fn[A] Pat::timecat(Array[(Rat, Self[A])]) -> Self[A]
+pub fn[A] Pat::with_loc(Self[A], LocSpan) -> Self[A]
+
+pub struct PinkVoss {
+  octaves : Int32
+  alpha : Double
+  seed : UInt64
+  rng : SplitMix64
+  rows : FixedArray[Double]
+  weights : FixedArray[Double]
+  white_weight : Double
+  inv_weight_sum : Double
+  mut running_sum : Double
+  mut step : UInt64
+}
+pub fn PinkVoss::alpha(Self) -> Double
+pub fn PinkVoss::new(UInt64, alpha? : Double, octaves? : Int32) -> Self
+pub fn PinkVoss::next(Self) -> Double
+pub fn PinkVoss::next_sample(Self) -> Double
+pub fn PinkVoss::octaves(Self) -> Int32
+pub fn PinkVoss::reset(Self) -> Unit
+
+pub struct Rat {
+  // private fields
+}
+pub fn Rat::abs(Self) -> Self
+pub fn Rat::add(Self, Self) -> Self
+pub fn Rat::ceil(Self) -> Self
+pub fn Rat::ceil_bigint(Self) -> @bigint.BigInt
+pub fn Rat::compare(Self, Self) -> Int32
+pub fn Rat::cycle_pos(Self) -> Self
+pub fn Rat::den_bigint(Self) -> @bigint.BigInt
+pub fn Rat::div(Self, Self) -> Self raise RatError
+pub fn Rat::floor(Self) -> Self
+pub fn Rat::floor_bigint(Self) -> @bigint.BigInt
+pub fn Rat::from_bigint(@bigint.BigInt) -> Self
+pub fn Rat::from_double(Double, tol? : Double) -> Self raise RatError
+pub fn Rat::from_int(Int32) -> Self
+pub fn Rat::from_int64(Int64) -> Self
+pub fn Rat::gcd(Self, Self) -> Self
+pub fn Rat::inv(Self) -> Self raise RatError
+pub fn Rat::is_integer(Self) -> Bool
+pub fn Rat::is_small(Self) -> Bool
+pub fn Rat::is_zero(Self) -> Bool
+pub fn Rat::lcm(Self, Self) -> Self
+pub fn Rat::max(Self, Self) -> Self
+pub fn Rat::min(Self, Self) -> Self
+pub fn Rat::mul(Self, Self) -> Self
+pub fn Rat::neg(Self) -> Self
+pub fn Rat::next_sam(Self) -> Self
+pub fn Rat::num_bigint(Self) -> @bigint.BigInt
+pub fn Rat::of(Int64, Int64) -> Self raise RatError
+pub fn Rat::of_bigint(@bigint.BigInt, @bigint.BigInt) -> Self raise RatError
+pub fn Rat::of_int(Int32, Int32) -> Self raise RatError
+pub fn Rat::one() -> Self
+pub fn Rat::parse(String) -> Self raise RatError
+pub fn Rat::sam(Self) -> Self
+pub fn Rat::sub(Self, Self) -> Self
+pub fn Rat::to_double(Self) -> Double
+pub fn Rat::to_string(Self) -> String
+pub fn Rat::zero() -> Self
+pub impl Add for Rat
+pub impl Compare for Rat
+pub impl Eq for Rat
+pub impl Hash for Rat
+pub impl Mul for Rat
+pub impl Neg for Rat
+pub impl Show for Rat
+pub impl Sub for Rat
+pub impl @debug.Debug for Rat
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct Span {
+  begin : Rat
+  end : Rat
+}
+pub fn Span::contains(Self, Rat) -> Bool
+pub fn Span::contains_span(Self, Self) -> Bool
+pub fn Span::duration(Self) -> Rat
+pub fn Span::intersect(Self, Self) -> Self?
+pub fn Span::is_point(Self) -> Bool
+pub fn Span::is_valid(Self) -> Bool
+pub fn Span::new(Rat, Rat) -> Self
+pub fn Span::split_cycles(Self) -> Array[Self]
+pub fn Span::to_string(Self) -> String
+pub fn Span::with_cycle(Self, (Rat) -> Rat) -> Self
+pub fn Span::with_time(Self, (Rat) -> Rat) -> Self
+pub impl Show for Span
+
+pub struct SplitMix64 {
+  mut state : UInt64
+}
+pub fn SplitMix64::new(UInt64) -> Self
+pub fn SplitMix64::next_bool(Self, Double) -> Bool
+pub fn SplitMix64::next_double_range(Self, Double, Double) -> Double
+pub fn SplitMix64::next_range(Self, Int32) -> Int32
+pub fn SplitMix64::next_signed(Self) -> Double
+pub fn SplitMix64::next_u64(Self) -> UInt64
+pub fn SplitMix64::next_unit(Self) -> Double
+pub fn SplitMix64::state(Self) -> UInt64
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum WholePolicy {
+  Intersect
+  KeepLeft
+  KeepRight
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,75 @@
+// Velvet Fractals II (BachBit v2 — 19-EDO Microtonal L-System, Factor Oracle & Xenakis Sieve)
+// Sweeter 19-EDO minor thirds & crystalline microtonal harmonies driven by duration-conserving
+// L-systems, IRCAM Factor Oracle improvisation, Xenakis Boolean Sieve polymetry, J Dilla pocket,
+// and continuous circular Perlin2 logarithmic Sallen-Key sweeps.
+tempo_map { 0: 120, 16: 124 (smooth), 34: 118 -> 94 (exp) }
+scale "D minor"
+tuning "19edo"
+groove "dilla"
+kth "jazz"
+master { ceiling: -1.0, drive: 0.28 }
+stage { tape: 0.32, sympathetic_db: -28.0, room_preset: "wood" }
+
+harmony frac {
+  prog: "<Dm9 Gm9 Bbmaj7 A7 | Dm9 Fmaj7 Gm9 A7 | Bbmaj7 C9 Dm9 Em7 | Gm9 A7 Dm9 Dm9>"
+  cadence: "<Gm9 A7 Dm9 Dm>"
+  voicing: "quartal"
+  grammar: "ptgg"
+}
+
+harmony frac_b {
+  prog: "<Bbmaj7 Gm9 C9 Fmaj7 | Gm9 Em7 A7 Dm9 | C9 Bbmaj7 A7 Dm9 | Dm9 Gm9 A7 Dm9>"
+  voicing: "quartal"
+  grammar: "tonnetz"
+}
+
+motif seed_m = note("<[d5:mp (e5 f5) g5. f5 e5-] [f5:mf (e5 d5) c5. d5 e5-] [g5:mp (f5 e5) d5. c5 a4-] [a4:mf (c5 d5) e5^ d5-]>")
+
+track theme_pluck = (seed_m + seed_m.diatonic(1)).s("pluck").body("wood").exciter("plectrum").coupled().lpf(perlin2(6).rangex(850, 5600)).pan(perlin2(4).range(0.32, 0.68)).stage("fg")
+track lsys_lead = lsys(axiom: "A", depth: 2, seed: 19, over: frac).s("pluck").body("wood").exciter("plectrum").coupled().lpf(perlin2(6).rangex(750, 5200)).pan(perlin2(4).range(0.26, 0.74)).whenmod(4, 3, rev).stage("mid")
+track oracle_tzfm = oracle(seed_motif: seed_m, bars: 12, min_lrs: 2, seed: 31).s("tzfm").ftype("sallenkey").fm(sine.range(0.8, 2.8).slow(6)).lpf(perlin2(8).rangex(480, 4400)).mod("lead").stage("fg")
+track sieve_bells = sieve("3@0 | 5@2 | 7@4", bars: 12, over: frac).s("vibraphone").pan(sine.range(0.20, 0.80).slow(7)).stage("bg")
+track bass_liquid = bass_root(frac).s("tzfm").ftype("sallenkey").fm(ramp(0.6, 2.4, bars: 28)).lpf(sine.rangex(180, 920).slow(8)).resonance(1.4).stage("sub")
+track pad_19edo = chords(frac).voicing("quartal").s("glass").wt(sine.range(0.10, 0.90).slow(10)).lpf(sine.rangex(560, 3800).slow(10)).chorus(0.32).vintage(0.35).stage("bg")
+track kick_poly = s("bd(3,8)").gain(0.84).stage("sub")
+track snare_dilla = s("~ ~ sd:p ~ ~ ~ sd:mf ~").gain(0.68).stage("mid")
+track hats_poly = s("hh(11,16)").gain(0.26).cut(1).stage("fg")
+
+section fractal_seed(8) {
+  theme_pluck.dyn(mp),
+  pad_19edo.dyn(p),
+  bass_liquid.dyn(p)
+}
+section pocket_build(8) {
+  theme_pluck.dyn(mf),
+  lsys_lead.dyn(mp),
+  bass_liquid.dyn(mf),
+  pad_19edo.cresc(p, mf),
+  kick_poly,
+  hats_poly
+}
+section oracle_break(8) {
+  oracle_tzfm.dyn(f),
+  sieve_bells.dyn(mp),
+  pad_19edo.over(frac_b).dyn(mp),
+  bass_liquid.over(frac_b).dyn(mp)
+}
+section polymetric_climax(10) {
+  theme_pluck.breath(beats: 1.0).dyn(ff),
+  oracle_tzfm.dyn(mf),
+  lsys_lead.over(frac_b).dyn(mp),
+  sieve_bells.dyn(mp),
+  bass_liquid.over(frac_b).dyn(f),
+  pad_19edo.over(frac_b).cresc(mf, ff),
+  kick_poly,
+  snare_dilla,
+  hats_poly
+}
+section crystal_decay(6) {
+  theme_pluck.over(frac.cadence).dim(mp, p).rit(0.24),
+  sieve_bells.over(frac.cadence).dim(mp, pp).rit(0.24),
+  pad_19edo.over(frac.cadence).dim(mp, pp)
+}
+
+arrange [fractal_seed, pocket_build, oracle_break, polymetric_climax, crystal_decay]
+

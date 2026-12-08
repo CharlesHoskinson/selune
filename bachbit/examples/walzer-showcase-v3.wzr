@@ -1,0 +1,15 @@
+// Walzer-Showcase-V3: next-gen 19-EDO microtonal adaptive score
+// Exercises: Scala 19-EDO tuning, adaptive intensity layers, 4-op TZFM ladder bass,
+// JP-8000 supersaw Viterbi voicings, modal bells, and 4x true-peak mastering.
+tempo 124
+bars 4
+scale "D minor"
+tuning "19edo"
+master { ceiling: -1.0, drive: 0.25 }
+
+kick: s("bd*4").gain(0.95).orbit(0)
+clap: s("~ cp ~ cp").gain(0.68).orbit(0)
+hats: s("hh*8").gain(0.32).cut(1).orbit(0)
+bass: note("d2 d2 a1 c2").s("tzfm").fm(2.5).fmh(1.5).ftype("ladder").lpf(680).resonance(1.2).duck(0.6).gain(0.88).orbit(1)
+lead: chord("Dm7 Bbmaj7 Gm7 A7").s("supersaw").voicing().detune(0.6).lpf(3600).room(0.38).rt60(2.6).duck(0.5).intensity(0.5, 1.0).gain(0.65).orbit(2)
+bells: note("d5 a4 f5 e5").s("bell").delay(0.25).delayfb(0.35).room(0.4).intensity(0.6, 1.0).gain(0.45).orbit(3)

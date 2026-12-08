@@ -1,0 +1,16 @@
+// Kanal-MBT: dark 80s analog synthwave in MoonBit 1.0 RC1
+// Exercises: ZDF Moog 4-pole ladder, JP-8000 7-osc supersaw, 4-op TZFM,
+// Viterbi voice leading, procedural 808/909 drums, sidechain ducking,
+// Hadamard FDN reverb, ADAA warmth, and 4x true-peak mastering.
+tempo 116
+bars 4
+scale "C minor"
+tuning "12edo"
+master { ceiling: -1.0, drive: 0.3 }
+
+kick: s("bd ~ bd ~").gain(0.95).orbit(0)
+snare: s("~ sd ~ sd").gain(0.75).orbit(0)
+hats: s("hh*8").gain(0.35).cut(1).orbit(0)
+bass: note("c2 c2 g1 bb1").s("saw").ftype("ladder").lpf(520).resonance(1.4).duck(0.55).gain(0.85).orbit(1)
+chords: chord("Cm7 Abmaj7 Fm7 G7").s("supersaw").voicing().detune(0.55).lpf(2800).room(0.35).rt60(2.4).duck(0.45).gain(0.62).orbit(2)
+arp: note("c4 eb4 g4 bb4 c5 g4 eb4 d4").s("tzfm").fm(2.2).fmh(2.0).lpf(4200).delay(0.25).delayfb(0.35).gain(0.48).orbit(2)

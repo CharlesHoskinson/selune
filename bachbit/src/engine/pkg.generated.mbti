@@ -1,0 +1,142 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/engine"
+
+import {
+  "hoskinson/bachbit/fx",
+  "hoskinson/bachbit/graph",
+  "hoskinson/bachbit/runtime",
+  "hoskinson/bachbit/samples",
+  "hoskinson/bachbit/score",
+  "hoskinson/bachbit/verify_qa",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const V2_CTR_BLOCK : Int32 = 16
+
+pub const V2_MAX_TRACKS : Int32 = 32
+
+pub fn build_engine_audio_graph(Int32, block_frames? : Int32) -> @graph.CompiledSchedule raise EngineError
+
+pub fn compile_wzr_to_score(String, sample_rate? : Double) -> @score.ScoreV3 raise EngineError
+
+pub fn convert_score_v3_to_v2_events(@score.ScoreV3, meta? : @score.ExpressiveMeta) -> (Array[EngineEventV2], RenderV2Config)
+
+pub fn render_score(@score.ScoreV3, loops? : Int32, tail_sec? : Double, intensity? : Double, block_size? : Int32, max_polyphony? : Int32) -> RenderResult raise EngineError
+
+pub fn render_score_v2(@score.ScoreV3, meta? : @score.ExpressiveMeta, cfg? : RenderV2Config?) -> RenderV2Result raise EngineError
+
+pub fn render_v2_events(Array[EngineEventV2], RenderV2Config) -> RenderV2Result raise EngineError
+
+pub fn render_wzr_song(String, sample_rate? : Double, loops? : Int32, tail_sec? : Double, intensity? : Double) -> RenderResult raise EngineError
+
+pub fn render_wzr_song_v2(String, sample_rate? : Double, tail_sec? : Double, seed? : UInt64, profile? : @verify_qa.MusicalityProfile) -> RenderV2Result raise EngineError
+
+pub fn verify_live_hotswap_transition(String, String, Double) -> (Int32, Int32, Bool) raise EngineError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror EngineError {
+  DslCompileFailed(String)
+  ScoreInvalid(String)
+  GraphInvalid(String)
+  FxFailed(String)
+  RuntimeFailed(String)
+  InvalidParam(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct EngineEventV2 {
+  onset_sec : Double
+  dur_sec : Double
+  midi : Double
+  velocity : Double
+  gain : Double
+  pan : Double
+  lpf : Double
+  hpf : Double
+  resonance : Double
+  fm : Double
+  fmh : Double
+  wt_pos : Double
+  vibrato_depth : Double
+  vibrato_delay_ms : Double
+  glide_sec : Double
+  synth : String
+  ftype : String
+  sample_name : String
+  stage_plane : @score.DepthPlane
+  body_preset : String
+  exciter_kind : String
+  coupled : Bool
+  mod_preset : String
+  vintage : Double
+  room : Double
+  rt60 : Double
+  delay : Double
+  delayfb : Double
+  chorus : Double
+  cut_group : Int32
+  orbit : Int32
+  track_id : Int32
+  bar_index : Int32
+  attack : Double
+  decay : Double
+  sustain : Double
+  release : Double
+  drive : Double
+  mpe_bend : Double
+  mpe_slide : Double
+  mpe_pressure : Double
+}
+pub fn EngineEventV2::default(onset_sec~ : Double, dur_sec~ : Double, midi~ : Double, synth? : String, velocity? : Double, gain? : Double, pan? : Double, lpf? : Double, hpf? : Double, resonance? : Double, fm? : Double, fmh? : Double, wt_pos? : Double, vibrato_depth? : Double, vibrato_delay_ms? : Double, glide_sec? : Double, ftype? : String, sample_name? : String, stage_plane? : @score.DepthPlane, body_preset? : String, exciter_kind? : String, coupled? : Bool, mod_preset? : String, vintage? : Double, room? : Double, rt60? : Double, delay? : Double, delayfb? : Double, chorus? : Double, cut_group? : Int32, orbit? : Int32, track_id? : Int32, bar_index? : Int32, attack? : Double, decay? : Double, sustain? : Double, release? : Double, drive? : Double, mpe_bend? : Double, mpe_slide? : Double, mpe_pressure? : Double) -> Self
+
+pub(all) struct RenderResult {
+  buffer : @runtime.StereoBuffer
+  wav_pcm16 : Bytes
+  qa : @verify_qa.AudioQaReport
+  loudness : @samples.LoudnessReport
+  graph_buffers : Int32
+  voices_triggered : Int32
+  poly_peak : Int32
+  checksum_pcm16 : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RenderV2Config {
+  sample_rate : Double
+  bpm : Double
+  beats_per_bar : Double
+  total_bars : Int32
+  tail_sec : Double
+  max_polyphony : Int32
+  seed : UInt64
+  tuning : String
+  room_preset : @fx.RoomSpacePreset
+  hall_rt60 : Double
+  tape_amount : Double
+  sympathetic_db : Double
+  sympathetic_chord_hz : Array[Double]
+  master_ceiling_db : Double
+  master_drive : Double
+  track_curves : Array[(Int32, Array[@score.AutoCurve])]
+  musicality_profile : @verify_qa.MusicalityProfile
+}
+pub fn RenderV2Config::default() -> Self
+
+pub(all) struct RenderV2Result {
+  buffer : @runtime.StereoBuffer
+  wav_pcm16 : Bytes
+  qa : @verify_qa.AudioQaReport
+  loudness : @samples.LoudnessReport
+  musicality : @verify_qa.MusicalityReport
+  voices_triggered : Int32
+  poly_peak : Int32
+  subdry_wet_energy : Double
+  checksum_pcm16 : UInt64
+}
+
+// Type aliases
+
+// Traits

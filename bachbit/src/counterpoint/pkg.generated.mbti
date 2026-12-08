@@ -1,0 +1,269 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/counterpoint"
+
+import {
+  "hoskinson/bachbit/harmony",
+  "hoskinson/bachbit/time",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn audit_counterpoint(Array[CounterpointNote], Array[CounterpointNote], invertible? : InvertibleAt, check_rhythmic_independence? : Bool) -> CounterpointAudit
+
+pub fn audit_polyscore(PolyScore, check_rhythmic_independence? : Bool) -> CounterpointAudit
+
+pub fn augment_voice(Array[CounterpointNote], @time.Rat) -> Array[CounterpointNote]
+
+pub fn build_canon(Array[CounterpointNote], CanonKind, @time.Rat, Int32, @harmony.ScaleDef) -> CanonResult
+
+pub fn canon_cascade(Array[CounterpointNote], Int32, @time.Rat, Int32, CanonKind, @harmony.ScaleDef) -> Array[Array[CounterpointNote]]
+
+pub fn compose_fugue(Array[CounterpointNote], FugueConfig, @harmony.EvalCtx) -> FuguePlan raise CounterpointError
+
+pub fn derive_answer(Array[CounterpointNote], @harmony.ScaleDef, Bool, policy? : AnswerPolicy, octave_shift? : Int32) -> (AnswerKind, Array[CounterpointNote])
+
+pub fn diatonic_interval_num(@harmony.SpelledPitch, @harmony.SpelledPitch) -> Int32
+
+pub fn find_stretto_delay(Array[CounterpointNote], @harmony.ScaleDef, Bool) -> (@time.Rat, Array[CounterpointNote])
+
+pub fn has_unique_climax(Array[CounterpointNote]) -> Bool
+
+pub fn invert_voice_diatonic(Array[CounterpointNote], @harmony.ScaleDef, Int32) -> Array[CounterpointNote]
+
+pub fn is_augmented_or_diminished(@harmony.SpelledPitch, @harmony.SpelledPitch) -> Bool
+
+pub fn is_consonant(@harmony.SpelledPitch, @harmony.SpelledPitch) -> Bool
+
+pub fn is_cross_relation(@harmony.SpelledPitch, @harmony.SpelledPitch) -> Bool
+
+pub fn is_imperfect_consonance(@harmony.SpelledPitch, @harmony.SpelledPitch) -> Bool
+
+pub fn is_invertible_consonance(@harmony.SpelledPitch, @harmony.SpelledPitch, InvertibleAt) -> Bool
+
+pub fn is_perfect_consonance(@harmony.SpelledPitch, @harmony.SpelledPitch) -> Bool
+
+pub fn onset_jaccard(Array[CounterpointNote], Array[CounterpointNote]) -> Double
+
+pub fn project_invertible_interval(Int32, InvertibleAt) -> Int32
+
+pub fn retro_voice(Array[CounterpointNote]) -> Array[CounterpointNote]
+
+pub fn solve_species(Array[CounterpointNote], SpeciesConfig, @harmony.EvalCtx, FuelMeter) -> PolyScore raise CounterpointError
+
+pub fn transpose_voice_diatonic(Array[CounterpointNote], @harmony.ScaleDef, Int32) -> Array[CounterpointNote]
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror CounterpointError {
+  FuelExhausted(steps~ : Int32, limit~ : Int32)
+  Infeasible(reason~ : String)
+  InvalidInput(reason~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AnswerKind {
+  RealAnswer
+  TonalAnswer
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AnswerPolicy {
+  Auto
+  ForceReal
+  ForceTonal
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CanonKind {
+  Strict
+  Crab
+  Mirror
+  Mensuration
+  Perpetual
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CanonResult {
+  kind : CanonKind
+  voices : Array[Array[CounterpointNote]]
+  delay : @time.Rat
+  transpose_steps : Int32
+  audit : CounterpointAudit
+  self_consistent : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CounterpointAudit {
+  passed : Bool
+  parallel_perfect_count : Int32
+  hidden_perfect_count : Int32
+  cross_relation_count : Int32
+  voice_crossing_count : Int32
+  bad_leap_count : Int32
+  unresolved_dissonance_count : Int32
+  suspension_count : Int32
+  resolved_suspension_count : Int32
+  contrary_motion_ratio : Double
+  onset_jaccard_overlap : Double
+  invertible_valid : Bool
+  invertible_violations : Int32
+  unique_climax : Bool
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CounterpointNote {
+  onset : @time.Rat
+  dur : @time.Rat
+  pitch : @harmony.SpelledPitch
+  midi : Int32
+  is_suspension : Bool
+  velocity : Double
+}
+pub fn CounterpointNote::new(onset~ : @time.Rat, dur~ : @time.Rat, pitch~ : @harmony.SpelledPitch, is_suspension? : Bool, velocity? : Double) -> Self
+
+pub struct FuelMeter {
+  mut remaining : Int32
+  limit : Int32
+  mut used : Int32
+}
+pub fn FuelMeter::consume(Self, cost? : Int32) -> Unit raise CounterpointError
+pub fn FuelMeter::is_exhausted(Self) -> Bool
+pub fn FuelMeter::new(Int32) -> Self
+pub fn FuelMeter::steps_used(Self) -> Int32
+
+pub struct FugueArchitect {
+  solver : SpeciesSolver
+}
+pub fn FugueArchitect::compose(Self, Array[CounterpointNote], FugueConfig, @harmony.EvalCtx) -> FuguePlan raise CounterpointError
+pub fn FugueArchitect::new(beam_width? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FugueConfig {
+  scale : @harmony.ScaleDef
+  is_minor : Bool
+  voices : Int32
+  answer_policy : AnswerPolicy
+  invertible : InvertibleAt
+  species : SpeciesKind
+  picardy_third : Bool
+  fuel_limit : Int32
+}
+pub fn FugueConfig::default(scale~ : @harmony.ScaleDef, is_minor? : Bool, voices? : Int32, answer_policy? : AnswerPolicy, invertible? : InvertibleAt, species? : SpeciesKind, picardy_third? : Bool, fuel_limit? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FuguePlan {
+  answer_kind : AnswerKind
+  subject : Array[CounterpointNote]
+  answer : Array[CounterpointNote]
+  countersubject : Array[CounterpointNote]
+  stretto_delay : @time.Rat
+  sections : Array[FugueSection]
+  voices : Array[FugueVoice]
+  poly_score : PolyScore
+  speac_arc : Array[SpeacRole]
+  has_picardy_cadence : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FugueSection {
+  name : String
+  start : @time.Rat
+  end : @time.Rat
+  key_root_pc : Int32
+  is_minor : Bool
+  speac : SpeacRole
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FugueVoice {
+  name : String
+  notes : Array[CounterpointNote]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InvertibleAt {
+  NoInvert
+  Octave
+  Tenth
+  Twelfth
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PolyScore {
+  voices : Array[Array[CounterpointNote]]
+  scale : @harmony.ScaleDef
+  is_minor : Bool
+  invertible : InvertibleAt
+  speac_arc : Array[SpeacRole]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpeacAnalysis {
+  bar_tensions : Array[Double]
+  roles : Array[SpeacRole]
+  max_consecutive_extensions : Int32
+  has_antecedent_consequent : Bool
+  valid : Bool
+}
+
+pub struct SpeacPlanner {
+  key_root_pc : Int32
+  is_minor : Bool
+  max_extensions : Int32
+  tolerance : Double
+}
+pub fn SpeacPlanner::analyze_chords(Self, Array[Array[Int32]]) -> SpeacAnalysis
+pub fn SpeacPlanner::classify_weights(Self, Array[Double]) -> SpeacAnalysis
+pub fn SpeacPlanner::new(key_root_pc~ : Int32, is_minor? : Bool, max_extensions? : Int32, tolerance? : Double) -> Self
+pub fn SpeacPlanner::plan_speac_form(Self, Array[SpeacRole], @harmony.ScaleDef) -> (Array[Array[Int32]], SpeacAnalysis)
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SpeacRole {
+  Statement
+  Preparation
+  Extension
+  Antecedent
+  Consequent
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpeciesConfig {
+  species : SpeciesKind
+  position : VoicePosition
+  invertible : InvertibleAt
+  scale : @harmony.ScaleDef
+  is_minor : Bool
+  min_midi : Int32
+  max_midi : Int32
+  fuel_limit : Int32
+  require_unique_climax : Bool
+  strict_fux_bounds : Bool
+}
+pub fn SpeciesConfig::default(scale~ : @harmony.ScaleDef, species? : SpeciesKind, position? : VoicePosition, invertible? : InvertibleAt, is_minor? : Bool, min_midi? : Int32, max_midi? : Int32, fuel_limit? : Int32, require_unique_climax? : Bool, strict_fux_bounds? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SpeciesKind {
+  First
+  Second
+  Third
+  Fourth
+  Fifth
+}
+
+pub struct SpeciesSolver {
+  beam_width : Int32
+}
+pub fn SpeciesSolver::new(beam_width? : Int32) -> Self
+pub fn SpeciesSolver::solve(Self, Array[CounterpointNote], SpeciesConfig, @harmony.EvalCtx, FuelMeter, other_voices? : Array[Array[CounterpointNote]]) -> Array[CounterpointNote] raise CounterpointError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoicePosition {
+  Above
+  Below
+}
+
+// Type aliases
+
+// Traits

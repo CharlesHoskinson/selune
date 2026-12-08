@@ -1,0 +1,208 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/perf"
+
+import {
+  "hoskinson/bachbit/harmony",
+  "hoskinson/bachbit/music",
+  "hoskinson/bachbit/score",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const MAX_HUMANIZER_JITTER_MS : Double = 10.0
+
+pub const MAX_SYNC_DRIFT_SEC : Double = 0.0005
+
+pub const MIN_NOTE_DUR_SEC : Double = 0.015
+
+pub fn afro_cuban_sfl_shift_beats(Double) -> Double
+
+pub fn annotate_phrase_spans(Array[PerfNote], Array[PhraseSpan]) -> Array[PerfNote]
+
+pub fn apply_groove(Array[PerfNote], GrooveStyle, (Int32) -> GrooveRole, Double, PinkHumanizer, beats_per_bar? : Double) -> Array[PerfNote]
+
+pub fn apply_groove_and_fills(Array[PerfNote], GrooveStyle, (Int32) -> GrooveRole, Double, Int32, UInt64, every_bars? : Int32, max_jitter_ms? : Double, beats_per_bar? : Double, drum_track_id? : Int32) -> Array[PerfNote]
+
+pub fn apply_kth_palette(Array[PerfNote], KthConfig) -> Array[PerfNote]
+
+pub fn apply_kth_palette_checked(Array[PerfNote], KthConfig) -> Array[PerfNote] raise PerfError
+
+pub fn build_sync_melody(Array[PerfNote], KthConfig) -> Array[SyncAnchor]
+
+pub fn compute_delayed_vibrato(Double, Double, Double, Double, Double) -> (Double, Double, Array[@score.AutoCurve])
+
+pub fn diatonic_step(Int32, Int32, Int32, @music.KeyMode) -> Int32
+
+pub fn duration_contrast_scale(Double, Double) -> (Double, Double)
+
+pub fn generate_turnaround_fills(Array[PerfNote], GrooveStyle, Double, Int32, UInt64, every_bars? : Int32, beats_per_bar? : Double, drum_track_id? : Int32) -> Array[PerfNote]
+
+pub fn groove_displacement_sec(GrooveStyle, GrooveRole, Double, Double) -> Double
+
+pub fn harmonic_charge(Int32, Int32, is_minor? : Bool, is_dim? : Bool) -> Double
+
+pub fn harmonic_charge_from_span(@harmony.HarmonicSpan) -> Double
+
+pub fn high_loud_db(Int32, Double, Double) -> Double
+
+pub fn is_in_scale(Int32, Int32, @music.KeyMode) -> Bool
+
+pub fn jazz_bass_lag_ms(Double) -> Double
+
+pub fn jazz_solo_downbeat_lag_ms(Double) -> Double
+
+pub fn jazz_swing_ratio_drums(Double) -> Double
+
+pub fn jazz_swing_ratio_solo(Double) -> Double
+
+pub fn leap_articulation_dro(Int32, Int32, Double, Double) -> Double
+
+pub fn measure_max_sync_drift_sec(Array[PerfNote], Array[PerfNote]) -> Double
+
+pub fn melodic_charge(Int32, Int32) -> Double
+
+pub fn metric_velocity_scale(Double, Int32, GrooveRole, GrooveStyle) -> Double
+
+pub fn phrase_arch_db(Double, Double, Double) -> Double
+
+pub fn phrase_arch_ioi_factor(Double, Double, Double, boundary_scale? : Double) -> Double
+
+pub fn runner_ritard_time(Double, Double, q? : Double) -> Double raise PerfError
+
+pub fn runner_ritard_velocity(Double, Double, q? : Double) -> Double raise PerfError
+
+pub fn samba_msml_shift_beats(Double) -> Double
+
+pub fn swing_offbeat_shift_beats(Double, Double) -> Double
+
+pub fn unroll_loops(Array[PerfNote], Int32, Int32, Double, beats_per_bar? : Double) -> Array[PerfNote]
+
+pub fn validate_humanizer_jitter_ms(Double) -> Unit raise PerfError
+
+pub fn validate_ritard_params(Double, Double) -> Unit raise PerfError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror PerfError {
+  InvalidKinematics(q~ : Double, message~ : String)
+  InvalidRitardWeight(k~ : Double, message~ : String)
+  InvalidTimingJitter(ms~ : Double, max_ms~ : Double)
+  InvalidParameter(message~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ExpressivePlayer {
+  preset : PlayerPreset
+  kth : KthConfig
+  groove : GrooveStyle
+  groove_role : GrooveRole
+  max_jitter_ms : Double
+  trill_rate_hz : Double
+  arpeggio_spread_sec : Double
+  baroque_upper_trill : Bool
+}
+pub fn ExpressivePlayer::from_preset(PlayerPreset) -> Self
+pub fn ExpressivePlayer::interpret_music(Self, @music.Music[Int32], Double, Int32, Bool, UInt64) -> Array[PerfNote]
+pub fn ExpressivePlayer::render_music(@music.Music[Int32], Double, Int32, Bool, PlayerPreset, UInt64) -> Array[PerfNote]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GrooveRole {
+  DrumsRide
+  DrumsKick
+  DrumsSnare
+  DrumsHat
+  Bass
+  Solo
+  Comp
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GrooveStyle {
+  Straight
+  JazzSwing
+  FunkPocket
+  JDilla
+  SambaMsml
+  AfroCubanSfl
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KthConfig {
+  k_phrase_arch : Double
+  k_final_rit : Double
+  k_melodic_charge : Double
+  k_harmonic_charge : Double
+  k_high_loud : Double
+  k_dur_contrast : Double
+  k_punctuation : Double
+  vibrato_onset_ms : Double
+  ritard_q : Double
+  turn_frac : Double
+}
+pub fn KthConfig::baroque() -> Self
+pub fn KthConfig::default() -> Self
+pub fn KthConfig::jazz() -> Self
+pub fn KthConfig::literal() -> Self
+pub fn KthConfig::orchestral() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PerfNote {
+  onset_sec : Double
+  dur_sec : Double
+  midi : Int32
+  velocity : Double
+  track_id : Int32
+  voice_id : Int32
+  phrase_pos : Double
+  is_final_phrase : Bool
+  chord_root_pc : Int32
+  key_root_pc : Int32
+  vibrato_depth : Double
+  vibrato_delay_ms : Double
+  automation : Array[@score.AutoCurve]
+}
+pub fn PerfNote::new(onset_sec~ : Double, dur_sec~ : Double, midi~ : Int32, velocity? : Double, track_id? : Int32, voice_id? : Int32, phrase_pos? : Double, is_final_phrase? : Bool, chord_root_pc? : Int32, key_root_pc? : Int32, vibrato_depth? : Double, vibrato_delay_ms? : Double, automation? : Array[@score.AutoCurve]) -> Self
+pub fn PerfNote::to_event_v3(Self, cps? : Double, orbit? : Int32, synth? : @score.SynthKind) -> @score.EventV3
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PhraseSpan {
+  start_sec : Double
+  end_sec : Double
+  level : Int32
+  turn_frac : Double
+  is_final : Bool
+}
+
+pub struct PinkHumanizer {
+  // private fields
+}
+pub fn PinkHumanizer::alpha(Self) -> Double
+pub fn PinkHumanizer::max_jitter_ms(Self) -> Double
+pub fn PinkHumanizer::new(UInt64, max_jitter_ms? : Double, alpha? : Double) -> Self
+pub fn PinkHumanizer::new_checked(UInt64, max_jitter_ms? : Double, alpha? : Double) -> Self raise PerfError
+pub fn PinkHumanizer::next_timing_ms(Self) -> Double
+pub fn PinkHumanizer::next_timing_sec(Self) -> Double
+pub fn PinkHumanizer::next_velocity_offset(Self, depth? : Double) -> Double
+pub fn PinkHumanizer::reset(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlayerPreset {
+  Literal
+  Baroque
+  Jazz
+  Orchestral
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SyncAnchor {
+  nominal_onset : Double
+  warped_onset : Double
+  nominal_ioi : Double
+  leader_voice_id : Int32
+  leader_melodic_charge : Double
+}
+
+// Type aliases
+
+// Traits

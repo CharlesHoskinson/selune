@@ -1,0 +1,337 @@
+mars 1.0
+module WalzerMbt version 0.1.0
+source drwatt "requirements.json"
+
+constants Numerals:
+  math 0, 1, 2, 4, 12, 127, 128, 512, 1024
+end
+
+quint EngineProtocol:
+  file "spec/walzer_engine.qnt" sha256 "a9e3282d15764cf360ff333dce87c1587bf51e7b8df8f5f6de1206775583c14c"
+  main walzer_engine
+  version "0.35.0"
+  checks inv_polyphony_bound, inv_hotswap_partition, inv_dag_acyclic, inv_all
+  ir "spec/walzer_engine.ir.json" sha256 "a7f3545642c9a0928a7cf106b35829eba0bd0eaedb138a81a398d8c39f035267"
+  witness wit_full_lifecycle
+  mode bounded
+  bounds { max-steps = 12 }
+  mutant "Polyphony overflow" file "spec/mutants/overflow_polyphony.qnt" sha256 "af00eed0762b31ef89d36c776482335471a7bc743190a6a015737bb58c7f376a" expect violates inv_polyphony_bound, inv_all
+  mutant "Double-trigger hotswap" file "spec/mutants/double_trigger_hotswap.qnt" sha256 "6bee1444ac31b32e644d0553fb392136c76792f634e79c405f23aea005f6701e" expect violates inv_hotswap_partition, inv_all
+  mutant "Cyclic graph accepted" file "spec/mutants/cyclic_graph_accept.qnt" sha256 "f513cee09f4aa38d01c60155be9ae76a12ac013a6a942f52a5d667aa87c2d6ae" expect violates inv_dag_acyclic, inv_all
+  models inv_polyphony_bound PolyphonyModelSafety
+  models inv_hotswap_partition HotSwapModelSafety
+  models inv_dag_acyclic GraphAcyclicModelSafety
+  models inv_all EngineCombinedModelSafety
+  conjunction inv_all = inv_polyphony_bound, inv_hotswap_partition, inv_dag_acyclic
+end
+
+requirement PolyphonyModelSafety:
+  status open
+  scope model
+  priority MUST
+  owner "walzer-mbt verification team"
+  THE `inv_polyphony_bound` SHALL PROVE "Active plus fading voices stay within MAX_POLY + FADE_RES across note triggers, steals, releases, and fades."
+  covers "5cd28ca7-69f6-4398-9bdb-93be89c542da" digest "sha256-ears-utf8-v1:63e1c66a9fb65ad7e7e3e89fb5e9ef61a9d1a3ebf232a3a7590d797b97fdf501"
+end
+
+requirement HotSwapModelSafety:
+  status open
+  scope model
+  priority MUST
+  owner "walzer-mbt verification team"
+  THE `inv_hotswap_partition` SHALL PROVE "In-place hot-swap commits cleanly at cycle boundary with zero double triggers or dropped boundary events."
+  covers "d5bf4dc3-2b9d-4b7b-8932-d31d226d7460" digest "sha256-ears-utf8-v1:ffacae29f3c284d9ebfbec63084207a3ea82e14618e5ded368dbe391d87de0d9"
+end
+
+requirement GraphAcyclicModelSafety:
+  status open
+  scope model
+  priority MUST
+  owner "walzer-mbt verification team"
+  THE `inv_dag_acyclic` SHALL PROVE "Zero-delay directed graph cycle mutations are rejected leaving graph_acyclic intact."
+  covers "3b7b2e6a-6954-418e-8841-1b440b93fed2" digest "sha256-ears-utf8-v1:386d90660c674f4dba48d9466ee3d53a01eca5150cbb2a602d2d4fb675787402"
+end
+
+requirement EngineCombinedModelSafety:
+  status open
+  scope model
+  priority MUST
+  owner "walzer-mbt verification team"
+  THE `inv_all` SHALL PROVE "Conjunction of polyphony, hot-swap partition, and DAG acyclicity holds in every reachable model state."
+  covers "5cd28ca7-69f6-4398-9bdb-93be89c542da" digest "sha256-ears-utf8-v1:63e1c66a9fb65ad7e7e3e89fb5e9ef61a9d1a3ebf232a3a7590d797b97fdf501"
+end
+
+requirement RatNorm:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/time maintainer"
+  trace "src/time"
+  THE `RatNorm` SHALL PROVE "When the rational time kernel evaluates floor or cycle position on any reduced fraction, the rational time kernel shall return an exact integer quotient and a cycle remainder in the half-open interval from 0 to 1 with strictly positive coprime denominator."
+  covers "b2fadd56-cf8c-41de-a8c6-f5e88dd2b941" digest "sha256-ears-utf8-v1:3b0d31ee3d00727c2d4ce7c398db1a14ea38d20a55c2fc507de9e271372a9bf3"
+end
+
+requirement MiniBounds:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/time maintainer"
+  trace "src/time"
+  THE `MiniBounds` SHALL REFUSE "If a mini-notation input exceeds configured nesting depth, replication factor, or non-positive weight limits, then the mini-notation parser shall return a typed diagnostic error carrying exact byte offsets without allocating unbounded sequences."
+  covers "1bceb5e4-b525-4b4e-85d1-6188b81f34db" digest "sha256-ears-utf8-v1:a1c5a16d354e2e24c51f2940a9c12a240cc6407d7e71726dd86bc868a589ee84"
+end
+
+requirement ScalaTuning:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/harmony maintainer"
+  trace "src/harmony"
+  THE `ScalaTuning` SHALL PROVE "When the microtonal tuning loader parses a valid Scala scale and keyboard mapping, the tuning table shall return strictly positive frequencies in hertz for every MIDI index from 0 to 127 matching formal-octave extension within 1e-9 relative error."
+  covers "de7e42c4-a001-4fe3-bb30-270cd24486aa" digest "sha256-ears-utf8-v1:32e43d4078e4e3b139265e37c77dd728e743031c6929e0545ef9e33dc7c46d49"
+end
+
+requirement HarmonyInvolution:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/harmony maintainer"
+  trace "src/harmony"
+  THE `HarmonyInvolution` SHALL PROVE "When the harmony engine applies any basic Neo-Riemannian transformation twice consecutively to a major or minor triad, the harmony engine shall return the original triad pitch-class set and mode unchanged."
+  covers "d6123924-b83b-4088-8ea2-2626b0efb568" digest "sha256-ears-utf8-v1:6be66c9b502fa5eb66b22b45643a48dae9e7777a3ee6345b3e3a678b0e882c12"
+end
+
+requirement HotSwapPartition:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/score maintainer"
+  trace "src/score"
+  THE `HotSwapPartition` SHALL PROVE "When the transport crosses a quantized hot-swap boundary frame, the score scheduler shall dispatch every active-generation event before the boundary and every replacement-generation event at or after the boundary without dropping or duplicating events."
+  covers "d5bf4dc3-2b9d-4b7b-8932-d31d226d7460" digest "sha256-ears-utf8-v1:ffacae29f3c284d9ebfbec63084207a3ea82e14618e5ded368dbe391d87de0d9"
+end
+
+requirement ScoreV3Validation:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/score maintainer"
+  trace "src/score"
+  THE `ScoreV3Validation` SHALL REFUSE "If a Score v3 payload contains a non-finite parameter value or non-monotonic automation timestamps, then the Score v3 validator shall reject the payload with a typed validation error."
+  covers "bfdf98d8-0ed0-47fa-a064-9e0ede5e7316" digest "sha256-ears-utf8-v1:8c3626b04eaab52d99b47d651eb8043c73ada3b18a282dfe4fbd0e7d4dbcb356"
+end
+
+requirement SynthBandlimited:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/synth maintainer"
+  trace "src/synth"
+  THE `SynthBandlimited` SHALL PROVE "When the oscillator bank synthesizes sawtooth, pulse, triangle, or JP-8000 supersaw waveforms at any pitch up to 0.45 times the sample rate, the oscillator bank shall emit exclusively finite samples with PolyBLEP or PolyBLAMP discontinuity correction applied."
+  covers "d6fdb104-49db-455a-8d38-443dfe84fb8c" digest "sha256-ears-utf8-v1:17d4df8cf00f14a141b47e3a1c4e8dc9cbec77a1cdde36fa9a07a9f04dd233f2"
+end
+
+requirement AdaaGuard:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/synth maintainer"
+  trace "src/synth"
+  THE `AdaaGuard` SHALL PROVE "If consecutive input samples to the ADAA waveshaper differ by less than 1e-6, then the ADAA waveshaper shall evaluate the analytical midpoint transfer function without dividing by the sample difference."
+  covers "1104d779-8894-4e31-b7fc-f7822f47c713" digest "sha256-ears-utf8-v1:e7ed4b971c67ade210a6ba8fa18fe6c8b691ef6fb2e230a2381d11c82d60822c"
+end
+
+requirement PhysicalStability:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/physical maintainer"
+  trace "src/physical"
+  THE `PhysicalStability` SHALL PROVE "While the waveguide synthesizer or modal resonator bank processes audio frames, the physical modeling engine shall constrain every feedback damping gain and modal pole radius strictly below 1.0."
+  covers "bd9dbf4d-368e-44db-a264-b18f1f77ac5c" digest "sha256-ears-utf8-v1:5b7e53cde0caf17f847b6c6b508d5e7c06c71166075b469c5dd371525bb9d445"
+end
+
+requirement GranularPoolBound:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/physical maintainer"
+  trace "src/physical"
+  THE `GranularPoolBound` SHALL PROVE "While the granular synthesizer and procedural drum synthesizer render audio blocks, the procedural synthesis engine shall operate within pre-allocated fixed grain and resonator buffers without emitting non-finite samples."
+  covers "7a007b50-9936-4c12-8ab1-e73d4a65e513" digest "sha256-ears-utf8-v1:565614ce177ba19df0f0bcdd60fb2ab8f712c29e27a32ea2943be50a5b1eca36"
+end
+
+requirement ZdfFiniteFlush:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/filter maintainer"
+  trace "src/filter"
+  THE `ZdfFiniteFlush` SHALL PROVE "If a ZDF filter receives a non-finite input sample or cutoff modulation value, then the ZDF filter engine shall substitute a finite clamped value and flush integrator states below 1e-18 to exact 0.0 after each block."
+  covers "5f79cc3d-2a28-443e-b01a-7b5df13b9e4f" digest "sha256-ears-utf8-v1:8edad63570c1b5f72f711db41dd1e04ed7b3eb630a6a3d93a9df549af132b79e"
+end
+
+requirement ZdfDcBlocker:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/filter maintainer"
+  trace "src/filter"
+  THE `ZdfDcBlocker` SHALL PROVE "The ZDF DC blocker shall attenuate 0 Hz steady-state input by at least 80 dB with magnitude gain at most 1.0 up to Nyquist."
+  covers "e3c5b371-c8c9-4a30-8b54-ea0a239d73a3" digest "sha256-ears-utf8-v1:56d7cac33f597e3d403cfc61cbec13c9ed0135f511ac1c188be048b3e7129454"
+end
+
+requirement FdnDecayAndBounds:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/fx maintainer"
+  trace "src/fx"
+  THE `FdnDecayAndBounds` SHALL PROVE "While the Hadamard FDN reverberator and orbit delay line process audio blocks with finite RT60 settings, the spatial FX engine shall keep every circular buffer index strictly below buffer capacity and decay tail energy asymptotically toward zero."
+  covers "f7842f82-eb3e-4363-8124-b3190933ee47" digest "sha256-ears-utf8-v1:63fe665dc3bd51ad019ce7e4481beb123f33ca5da06d18c4dfc1db4eb049fbb5"
+end
+
+requirement MasterCeiling:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/fx maintainer"
+  trace "src/fx"
+  THE `MasterCeiling` SHALL PROVE "While the mastering limiter operates in true-peak brickwall mode with a configured ceiling in dBFS, the mastering limiter shall keep every stereo output sample and 4x oversampled inter-sample peak at or below the configured linear ceiling."
+  covers "0b38243b-239a-454b-9595-473fa8e4edd0" digest "sha256-ears-utf8-v1:92cf40c58f6be268b388d25cd433bf0ca490db963462df386f2a61af24924e7d"
+end
+
+requirement GraphDagAcyclic:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/graph maintainer"
+  trace "src/graph"
+  THE `GraphDagAcyclic` SHALL REFUSE "If an audio graph submission introduces a directed cycle without an explicit positive-delay feedback edge, then the audio graph compiler shall reject the submission with GraphError::ZeroDelayCycle and preserve the previous valid schedule."
+  covers "3b7b2e6a-6954-418e-8841-1b440b93fed2" digest "sha256-ears-utf8-v1:386d90660c674f4dba48d9466ee3d53a01eca5150cbb2a602d2d4fb675787402"
+end
+
+requirement PolyphonyAndBlockInv:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/graph maintainer"
+  trace "src/graph"
+  THE `PolyphonyAndBlockInv` SHALL PROVE "When note onsets saturate configured maximum polyphony or arrive mid-block, the audio voice scheduler shall keep active plus fading voices within maxPolyphony plus fadeReserve and produce output invariant across block sizes from 1 to 1024 frames within 1e-5 peak error."
+  covers "5cd28ca7-69f6-4398-9bdb-93be89c542da" digest "sha256-ears-utf8-v1:63e1c66a9fb65ad7e7e3e89fb5e9ef61a9d1a3ebf232a3a7590d797b97fdf501"
+end
+
+requirement AbiHandshakeAndCodec:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/runtime maintainer"
+  trace "src/runtime"
+  THE `AbiHandshakeAndCodec` SHALL REFUSE "If a host calls the runtime handshake with an incompatible major ABI version or submits a truncated WAV or binary score payload, then the runtime boundary shall return a typed error code without mutating active engine state."
+  covers "01c53df4-7ed1-40f8-b214-8dc19cdb79bd" digest "sha256-ears-utf8-v1:838e8998cc58df4e083580edd9557ab998373e1bb16ca25e37560f31b4e3065e"
+end
+
+requirement CrossTargetDeterminism:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/runtime maintainer"
+  trace "src/runtime"
+  THE `CrossTargetDeterminism` SHALL PROVE "When the CLI and library runtime render the same deterministic score across native, wasm-gc, and js targets, the runtime shall produce finite stereo WAV output matching within 1e-4 peak absolute difference."
+  covers "2fb54a21-6446-4f27-abcb-16afb17af4c3" digest "sha256-ears-utf8-v1:9bcc68f852018f6118b230d3a1c5d7356619936a77f590a65fb2b09b470e6777"
+end
+
+requirement DslFuelZeroEval:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/dsl maintainer"
+  trace "src/dsl"
+  THE `DslFuelZeroEval` SHALL PROVE "When the music DSL compiler evaluates untrusted .wzr source code, the DSL compiler shall compile tracks into a Score v3 IR within its deterministic fuel budget without invoking dynamic host code evaluation."
+  covers "61ec8e90-d6a7-477a-ab2b-271ef1784f39" digest "sha256-ears-utf8-v1:b88d7fc80e1c67575d158fdcb4dd2855342f13d8c52b20b2bba5f70015519999"
+end
+
+requirement DslDiagnosticsRetain:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/dsl maintainer"
+  trace "src/dsl"
+  THE `DslDiagnosticsRetain` SHALL REFUSE "If a live-edited .wzr buffer contains a syntax error or unknown control name, then the DSL diagnostic engine shall emit structured multi-span diagnostics with canonical error codes and retain the last valid sounding score."
+  covers "a7234e93-dec0-4b65-9e14-226d601c1bba" digest "sha256-ears-utf8-v1:d7bc199552ea3ae095e80a0ecc7b6fc9533604bf804b9373eb957cc792971849"
+end
+
+requirement SampleZoneResample:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/samples maintainer"
+  trace "src/samples"
+  THE `SampleZoneResample` SHALL PROVE "When a note event targets a multisample instrument or plays above base pitch across a sustain loop boundary, the sample engine shall select all matching key-velocity zones and wrap windowed-sinc resampler taps modulo the loop length."
+  covers "22c549b8-0e57-49cc-be2c-b1b9a4105741" digest "sha256-ears-utf8-v1:8e918a0dc7e62c07a6f007fa5174afb4a7c7ba43937ff8740f305a22e25b85d4"
+end
+
+requirement FallbackAndLufs:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/samples maintainer"
+  trace "src/samples"
+  THE `FallbackAndLufs` SHALL PROVE "If a referenced sample asset is absent at render time, then the sample engine shall route the event to a class-matched procedural fallback synthesizer and report integrated BS.1770-4 loudness in LUFS alongside 4x true peak."
+  covers "4d618979-4ad2-471d-aec2-941d8baf4d87" digest "sha256-ears-utf8-v1:9e99309c510ec9ed9b21f64de86ef14cde1328f86bcdefcfb010c0dce68f6e1d"
+end
+
+requirement DualPreludeKernel:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/verify maintainer"
+  trace "src/verify"
+  THE `DualPreludeKernel` SHALL PROVE "The formally verified audio math kernel shall satisfy its rational bounds, circular delay index safety, finite-clamp ceiling, and ADAA midpoint contracts under both mathematical-integer and machine-integer moon prove preludes."
+  covers "e9c5c939-d9c2-45bf-89ed-a8583df7c0dc" digest "sha256-ears-utf8-v1:4f5c425bb502fe18e1b387bf34edd311a0e9102b4e3765da798646f5d3c9e074"
+end
+
+requirement AudioQaGate:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/verify maintainer"
+  trace "src/verify"
+  THE `AudioQaGate` SHALL PROVE "When the audio QA harness evaluates any rendered showcase WAV file, the audio QA harness shall verify zero NaN or infinite samples, peak amplitude at or below -0.5 dBFS, DC offset below 0.01, and non-silent musical energy."
+  covers "a70f76e6-cc7b-492b-9c27-b85031762cf3" digest "sha256-ears-utf8-v1:5a82f980adbefb2ec15a3980f8554188d5ed8dad6b3a9aaddfd2bb4e981a043e"
+end
+
+requirement ZdfLadderSelfOsc:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "src/filter maintainer"
+  trace "src/filter"
+  THE `ZdfLadderSelfOsc` SHALL PROVE "While the nonlinear 4-pole ladder filter operates at resonance 4.0 with zero external input after impulse excitation, the nonlinear 4-pole ladder filter shall sustain bounded self-oscillation with peak magnitude between 0.1 and 2.0."
+  covers "3bec191c-cc88-4322-867e-b8fb5b0e4027" digest "sha256-ears-utf8-v1:898e1c22140f715a616bbbc1431b741d8ee14099acdc5e540cca86bf95380682"
+end

@@ -1,0 +1,170 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/verify_qa"
+
+import {
+  "hoskinson/bachbit/score",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const DC_OFFSET_LIMIT : Double = 0.01
+
+pub const FLOOR_DB : Double = -160.0
+
+pub const SHOWCASE_CEILING_DBFS : Double = -0.5
+
+pub const SHOWCASE_MAX_RMS_DBFS : Double = -6.0
+
+pub const SHOWCASE_MIN_RMS_DBFS : Double = -30.0
+
+pub fn amp_to_dbfs(Double) -> Double
+
+pub fn blackman_harris_4term(Int32) -> FixedArray[Double]
+
+pub fn compute_bar_ssm(@score.ScoreV3) -> (FixedArray[Double], Int32)
+
+pub fn compute_foote_novelty_curve(FixedArray[Double], Int32) -> FixedArray[Double]
+
+pub fn evaluate_acoustic_evolution(FixedArray[Double], FixedArray[Double], Double, Int32, Double, Double, Double) -> AcousticEvoMetrics
+
+pub fn evaluate_idyom_and_lz(@score.ScoreV3) -> IdyomLzMetrics
+
+pub fn evaluate_musicality_qa(@score.ScoreV3, FixedArray[Double], FixedArray[Double], MusicalityProfile) -> MusicalityReport
+
+pub fn evaluate_musicality_v2(@score.ScoreV3, Array[Double], Array[Double], Double, MusicalityProfile) -> MusicalityReport
+
+pub fn evaluate_showcase_qa(FixedArray[Double], FixedArray[Double], Double) -> AudioQaReport
+
+pub fn evaluate_ssm_form(@score.ScoreV3) -> SsmFormMetrics
+
+pub fn evaluate_stereo_qa(FixedArray[Double], FixedArray[Double], Double, Double) -> AudioQaReport
+
+pub fn evaluate_stereo_qa_with_rms_bounds(FixedArray[Double], FixedArray[Double], Double, Double, Double, Double) -> AudioQaReport
+
+pub fn evaluate_symbolic_musicality(@score.ScoreV3, MusicalityProfile) -> (Double, Array[String])
+
+pub fn evaluate_tonal_and_groove(@score.ScoreV3) -> TonalGrooveMetrics
+
+pub fn fft_magnitude_db(FixedArray[Double]) -> Array[Double]
+
+pub fn lz76_normalized_complexity(Array[Int32]) -> Double
+
+pub fn lz76_phrase_count(Array[Int32]) -> Int32
+
+pub fn measure_thd_and_aliasing_db(FixedArray[Double], Double, Double) -> ThdAliasingReport
+
+pub fn ncd_lz(Array[Int32], Array[Int32]) -> Double
+
+pub fn power_ratio_to_db(Double, Double) -> Double
+
+pub fn radix2_fft_inplace(FixedArray[Double], FixedArray[Double]) -> Unit
+
+pub fn spectral_centroid_hz(FixedArray[Double], Double) -> Double
+
+pub fn true_peak_4x(FixedArray[Double]) -> Double
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AcousticEvoMetrics {
+  integrated_lufs : Double
+  lra_lu : Double
+  mean_spectral_flux : Double
+  centroid_bar_cov : Double
+  crest_factor_db : Double
+  plr_lu : Double
+  negative_space_ratio : Double
+  intro_rms_dbfs : Double
+  build_rms_dbfs : Double
+  climax_rms_dbfs : Double
+  outro_rms_dbfs : Double
+  outro_drop_db : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AudioQaReport {
+  verdict : String
+  non_finite_count : Int32
+  sample_peak : Double
+  sample_peak_dbfs : Double
+  true_peak : Double
+  true_peak_dbtp : Double
+  dc_offset_left : Double
+  dc_offset_right : Double
+  max_dc_offset : Double
+  rms_dbfs : Double
+  spectral_centroid_hz : Double
+  defects : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IdyomLzMetrics {
+  mean_ic_bits : Double
+  ic_std_bits : Double
+  mean_entropy_bits : Double
+  lz76_norm : Double
+  mean_phrase_ncd : Double
+  pitch_entropy_norm : Double
+  ioi_entropy_norm : Double
+  melody_note_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MusicalityProfile {
+  ClassicalContrapuntal
+  ElectronicGroove
+  AmbientEvolving
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MusicalityReport {
+  verdict : String
+  score : Double
+  technical_qa : AudioQaReport
+  idyom_lz : IdyomLzMetrics
+  ssm_form : SsmFormMetrics
+  tonal_groove : TonalGrooveMetrics
+  acoustic_evo : AcousticEvoMetrics
+  defects : Array[String]
+  advisories : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SsmFormMetrics {
+  bar_count : Int32
+  max_lag_1_2_4 : Double
+  lag_1_sim : Double
+  lag_2_sim : Double
+  lag_4_sim : Double
+  mean_off_diag_sim : Double
+  foote_section_peaks : Int32
+  max_novelty_peak : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ThdAliasingReport {
+  fundamental_hz : Double
+  fundamental_db : Double
+  thd_db : Double
+  aliasing_db : Double
+  thd_plus_noise_db : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TonalGrooveMetrics {
+  tensile_strain_range : Double
+  mean_cloud_momentum : Double
+  cadential_release_ratio : Double
+  mean_cloud_diameter : Double
+  parallel_p5_p8_rate : Double
+  parallel_p5_p8_count : Int32
+  contrary_motion_ratio : Double
+  syncopation_index : Double
+  velocity_std : Double
+  dur_ratio_std : Double
+}
+
+// Type aliases
+
+// Traits

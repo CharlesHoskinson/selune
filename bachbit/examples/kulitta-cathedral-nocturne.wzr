@@ -1,0 +1,75 @@
+// Kulitta Cathedral Nocturne (BachBit v2 — PTGG Harmony, Tonnetz Bridge & Wide LRA Arc)
+// Opens in intimate felt-piano space, modulates across a Neo-Riemannian chromatic mediant
+// bridge, pauses on a 1.5-beat silence breath, blooms into a golden-ratio choir/brass tutti
+// climax, and recedes into a solo morendo coda with runner-deceleration ritardando.
+tempo_map { 0: 84, 16: 88 (smooth), 24: 94 (smooth), 34: 86 -> 68 (exp) }
+scale "A minor"
+tuning "12edo"
+kth "orchestral"
+master { ceiling: -1.0, drive: 0.28 }
+stage { tape: 0.36, sympathetic_db: -22.0, room_preset: "hall" }
+
+harmony nocturne {
+  prog: "<Am9 Fmaj7 Dm9 E7 | Am9 G6 Fmaj7 E7 | Fmaj7 Cmaj7 Dm9 E7 | Am9 Fmaj7 G6 Cmaj7>"
+  cadence: "<Fmaj7 G6 Am9 Am>"
+  voicing: "open"
+  grammar: "ptgg"
+}
+
+harmony bridge_tnz {
+  prog: "<Cmaj7 Abmaj7 Emaj7 Cmaj7 | Fmaj7 Dbmaj7 E7 E7 | Am9 Fmaj7 Dm9 E7>"
+  voicing: "open"
+  grammar: "tonnetz"
+}
+
+motif dawn = note("<[e5:mp (d5 c5) b4. a4 c5-] [d5:mp (c5 b4) a4. g4 a4-] [c5:mf (d5 e5) d5. c5 b4-] [c5:mp (b4 a4) e4- ~]>")
+motif soar = note("<[e5:f (f5 g5) a5. g5 e5-] [g5:f (f5 e5) d5. c5 d5-] [e5:ff (d5 c5) b4. c5 d5-] [e5:f (d5 c5) a4- ~]>")
+
+track felt_solo = chords(nocturne).voicing("open").s("piano").body("felt").exciter("felt").coupled().lpf(sine.rangex(900, 3900).slow(10)).vintage(0.24).humanize(timing_ms: 6, vel: 0.10).stage("fg")
+track harp_shimmer = arp("0 1 2 3 2 1", over: nocturne).s("harp").body("grand").exciter("plectrum").coupled().pan(sine.range(0.32, 0.74).slow(12)).stage("mid")
+track cello_cantus = counterpoint(dawn, over: nocturne, species: 3, voice: "below").s("cello").body("cello").exciter("bow").lpf(sine.rangex(700, 2700).slow(8)).stage("mid")
+track sub_pedal = bass_root(nocturne).s("sub").lpf(ramp(140, 260, bars: 28)).stage("sub")
+track choir_pad = chords(nocturne).voicing("open").s("choir").wt(sine.range(0.08, 0.92).slow(12)).lpf(sine.rangex(520, 4200).slow(12)).chorus(0.30).vintage(0.30).stage("bg")
+track brass_tutti = chords(nocturne).voicing("open").s("brass").wt(ramp(0.15, 0.90, bars: 12)).lpf(sine.rangex(750, 4800).slow(8)).vintage(0.28).stage("bg")
+track tnz_bridge = tonnetz_arch(bars: 8, seed: 42).s("choir").wt(perlin2(8).range(0.15, 0.85)).lpf(sine.rangex(580, 3400).slow(8)).stage("bg")
+track lead_dawn = (dawn + dawn.diatonic(1)).s("cello").body("cello").exciter("bow").mod("lead").pan(perlin2(6).range(0.42, 0.58)).stage("fg")
+track lead_soar = (soar + dawn).s("cello").body("cello").exciter("bow").mod("lead").pan(perlin2(6).range(0.42, 0.58)).stage("fg")
+track kick_half = s("bd ~ ~ ~ ~ ~ bd ~").gain(0.76).stage("sub")
+track snare_half = s("~ ~ ~ ~ sd ~ ~ ~").gain(0.48).stage("mid")
+
+section intimate_dawn(8) {
+  felt_solo.dyn(mp),
+  lead_dawn.dyn(mp),
+  harp_shimmer.dyn(p)
+}
+section rising_chamber(8) {
+  felt_solo.dyn(mf),
+  lead_dawn.dyn(mf),
+  cello_cantus.dyn(mp),
+  sub_pedal.dyn(mp),
+  choir_pad.cresc(p, mf)
+}
+section tonnetz_wander(8) {
+  tnz_bridge.dyn(mp),
+  felt_solo.over(bridge_tnz).dyn(mp),
+  lead_dawn.dyn(mp),
+  cello_cantus.dyn(p)
+}
+section golden_climax(10) {
+  lead_soar.breath(beats: 1.5).dyn(ff),
+  felt_solo.dyn(f),
+  harp_shimmer.dyn(mf),
+  sub_pedal.dyn(ff),
+  choir_pad.cresc(mf, ff),
+  brass_tutti.cresc(mf, ff),
+  kick_half,
+  snare_half
+}
+section morendo_coda(6) {
+  felt_solo.over(nocturne.cadence).dim(mp, p).rit(0.24),
+  lead_dawn.over(nocturne.cadence).dim(mp, pp).rit(0.24),
+  choir_pad.over(nocturne.cadence).dim(mp, pp)
+}
+
+arrange [intimate_dawn, rising_chamber, tonnetz_wander, golden_climax, morendo_coda]
+

@@ -1,0 +1,6 @@
+name = "hoskinson/bachbit"
+version = "0.1.0"
+license = "MIT"
+description = "BachBit — Unified MoonBit 1.0 RC1 algorithmic music engine, adaptive Score IR v3, zero-eval live-coding DSL, and formally verified real-time DSP synthesizer"
+preferred_target = "native"
+source = "src"

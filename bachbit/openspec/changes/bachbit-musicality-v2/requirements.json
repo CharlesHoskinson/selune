@@ -1,0 +1,245 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "BB2-001",
+      "uid": "e58e6e12-d68d-4a72-ab99-2f8e996cbcaf",
+      "statement": "When the algebraic music kernel evaluates Polymorphic Temporal Media combinators and quadratic rubato stretch with stretch parameter strictly greater than negative one half, the algebraic music kernel shall satisfy the six PTM algebraic laws and preserve positive gapless event durations across every transformed phrase.",
+      "statement_digest": "sha256-ears-utf8-v1:4c2bb487a2a6b3a02478ab18da539b5deb3b8e49088bb5f5b2b2f7676b4a0641",
+      "specification": "specs/algebraic-media/spec.md#requirement-bb2-001-euterpea-ptm-algebra-and-laws",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/music"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-002",
+      "uid": "bad4a43f-6b3b-4203-8566-99bbc213efdf",
+      "statement": "When the pattern combinator library evaluates higher-order transforms and continuous signals over rational cycle spans, the pattern combinator library shall emit per-event ControlMap structures using structure-preserving left alignment and zero-discontinuity cyclic Perlin continuity without mutating track-wide scalars.",
+      "statement_digest": "sha256-ears-utf8-v1:01e14215b47544762cbc0ec0133ff90ea79c2d75bff62f9ab48510658c7da83a",
+      "specification": "specs/algebraic-media/spec.md#requirement-bb2-002-tidal-strudel-pat-controlmap-and-continuous-signals",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/music"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-003",
+      "uid": "4ca4f690-ef32-48a5-9c26-5ed6e9b42e63",
+      "statement": "When the stateful stream and OMN phrasing library compiles deterministic pull-streams, decoupled harmonic step streams, continuous segment envelopes, and circular rings across a cycle range, the stateful stream and OMN phrasing library shall produce reproducible articulated event sequences with zero cross-period seam duplication under heap mode.",
+      "statement_digest": "sha256-ears-utf8-v1:bfadde0cd2fd75a19c3bf926cb661f4cd93b7a4539cf03f1a01f39f09c777ae8",
+      "specification": "specs/algebraic-media/spec.md#requirement-bb2-003-supercollider-streams-and-omn-phrasing",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/music"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-004",
+      "uid": "fbda9cf4-7c57-457a-950c-49cdcccb2baf",
+      "statement": "When the harmonic grammar engine generates a multi-section progression from a target tension curve and style, the harmonic grammar engine shall emit a shared HarmonicSpan timeline containing asymmetric antecedent-consequent cadences, Let-bound thematic memory, recursive tonicization or Tonnetz bridges, and multi-role foreground realizations derived from that single harmonic spine.",
+      "statement_digest": "sha256-ears-utf8-v1:4cb199e8f6ed490d1a949ee708f016a3ba95e403d02659670bc151b587d171b0",
+      "specification": "specs/harmonic-counterpoint/spec.md#requirement-bb2-004-kulitta-ptgg-rohrmeier-and-tonnetz-harmony",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/harmony"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-005",
+      "uid": "32bdeae4-fcbc-448a-8a41-8fc196558aec",
+      "statement": "When the voice-leading solver voices a sequence of HarmonicSpans containing Let-bound repeating blocks and a target soprano arc, the voice-leading solver shall select the lowest-cost OPTIC voice-leading path while resolving tendency tones, avoiding parallel perfect fifths and octaves, breaking fixed-point loop limit cycles, and enforcing seam-continuous boundary transitions across repeating Let blocks.",
+      "statement_digest": "sha256-ears-utf8-v1:6b6080c0c14f3003da93b83fb3c669d4a09c33c9e9ad110556d9db8e6c556e99",
+      "specification": "specs/harmonic-counterpoint/spec.md#requirement-bb2-005-optic-quotient-and-seam-aware-circular-viterbi",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/harmony"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-006",
+      "uid": "b446370c-68ee-4bd3-bcd9-ca6ac940fbf7",
+      "statement": "When the counterpoint engine solves 1st-to-5th species polyphony, composes a baroque fugue, or constructs canons over diatonic SpelledPitch voices, the counterpoint engine shall eliminate illegal parallel perfect intervals and unprepared cross-relations, derive tonal answers for dominant-opening subjects, enforce invertible interval projections at the octave tenth or twelfth, and align phrase tension with Chew Spiral Array SPEAC roles within a strict fuel budget.",
+      "statement_digest": "sha256-ears-utf8-v1:13107859474571ea8488f46a73b698950cfd3fab1aba0ced95b670ec36928285",
+      "specification": "specs/harmonic-counterpoint/spec.md#requirement-bb2-006-species-counterpoint-fugue-and-speac-canon",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/counterpoint"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-007",
+      "uid": "f3da0bac-6616-4318-959b-45db1af75f07",
+      "statement": "When the narrative form planner compiles a multi-minute Sonata, Rondo, Theme and Variations, Passacaglia, or Through-Composed blueprint into GTTM prolongational phrases, the narrative form planner shall place the primary climax inside the golden-ratio band preceded by a contrastive breath, keep rolling novelty within the Berlyne Wundt window, and contrast antecedent and consequent phrase cadences.",
+      "statement_digest": "sha256-ears-utf8-v1:bf9e92fbb97ffed12c8920a2c8333e76c133734a063488b2782b63b7d6083040",
+      "specification": "specs/macro-form-generative/spec.md#requirement-bb2-007-narrative-form-wundt-novelty-and-golden-climax",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/form"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-008",
+      "uid": "103fa2c3-92af-4090-ba13-113cfcc286df",
+      "statement": "When the algorithmic orchestrator and adaptive director schedule concurrent instrument layers, coprime ambient loops, and section transitions, the algorithmic orchestrator and adaptive director shall enforce Bark-band register partitioning, traverse contrasting texture states, maintain coprime silence duty ratios, and fire beat-quantized stinger pickups at structural boundaries.",
+      "statement_digest": "sha256-ears-utf8-v1:b3c4d9f0f49fc60d5eb3743d206bf9414e999c36ef999d5bea828791a99f6fbc",
+      "specification": "specs/macro-form-generative/spec.md#requirement-bb2-008-bark-orchestration-and-eno-adaptive-director",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/form"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-009",
+      "uid": "ee6abc37-3cee-4159-9185-49e42e8aac58",
+      "statement": "When the generative composition engine synthesizes pink-noise fractal melodies, parametric L-systems, Factor Oracle improvisations, Xenakis sieves, or constrained Tonnetz beam paths, the generative composition engine shall conserve exact rational durations across L-system generations, bound Factor Oracle suffix invariants with anti-loop taboo masking, and maintain positive least-common-multiple sieve periods.",
+      "statement_digest": "sha256-ears-utf8-v1:2e219a0781c31d5d1d7d1514859c41cc0bad3b23a1515154b500aceef633f491",
+      "specification": "specs/macro-form-generative/spec.md#requirement-bb2-009-pink-fractal-lsystem-factor-oracle-and-sieves",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/compose"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-010",
+      "uid": "b9659331-b512-46c3-a621-cc7bd9a5560f",
+      "statement": "When the KTH expressive performance pipeline transforms nominal score events with phrase spans and rule weights, the KTH expressive performance pipeline shall apply monotonic runner-deceleration final ritardando, tonal melodic and harmonic charge shaping, leap breathing micropauses, and SyncOnMel polyphonic onset synchronization across all companion voices.",
+      "statement_digest": "sha256-ears-utf8-v1:b0abd3d5c40aca03c34b9450429014c4e7e5802156ae674a022d4d80f4cf8255",
+      "specification": "specs/expressive-performance/spec.md#requirement-bb2-010-kth-phrase-arch-final-ritardando-and-synconmel",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/perf"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-011",
+      "uid": "6fa1a109-8fd5-4b7f-b692-62f69eaa4d0c",
+      "statement": "When the groove engine and expressive player render rhythmic tracks and ornamented melodies across multiple loop passes, the groove engine and expressive player shall apply genre-calibrated non-isochronous grids, bounded 1/f pink-noise humanization, expanded dynamic range with multi-bar turnaround fills, and key-signature-aware ornament realizations emitting intra-note automation curves.",
+      "statement_digest": "sha256-ears-utf8-v1:fb22b77a00ed1bba3c40eab1101a25e98d6090d74a685dcfc200a836025eb878",
+      "specification": "specs/expressive-performance/spec.md#requirement-bb2-011-non-isochronous-groove-pink-humanizer-and-ornaments",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/perf"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-012",
+      "uid": "0603f7f9-9152-4898-bdef-cb304319e333",
+      "statement": "When the synthesizer engine modulates active voices across control sub-blocks, the synthesizer engine shall evaluate a zero-allocation 16-sample CtrRate ModMatrix driving enveloped LFOs, variance-normalized Ornstein-Uhlenbeck drift, stereo Lorenz chaos, analog voice tolerances, Chowning FM-index MSEGs, 2D wavetable morphing, and live MPE expressions with strictly finite linearly ramped audio output.",
+      "statement_digest": "sha256-ears-utf8-v1:885c9332e71f2f7c402a47dae353dfb400b4c48c4c27f8e5c9208ddbee6f1bd4",
+      "specification": "specs/living-timbre-stage/spec.md#requirement-bb2-012-ctrrate-modmatrix-2d-wavetable-and-mpe-wiring",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/synth"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-013",
+      "uid": "11cadf73-1902-4a17-aaf1-5321dab4e7d0",
+      "statement": "When the physical modeling engine excites string and acoustic voices, the physical modeling engine shall couple tactile exciters with passive energy-preserving dual-string pairs, velocity-scaled stiffness dispersion, odd-even stereo modal body resonators, and a shared sympathetic string bus producing measurable transient spectral brightness and two-stage acoustic decay.",
+      "statement_digest": "sha256-ears-utf8-v1:a50b85fe8e80c07a9240434de7f1f9c3fec9fe90a15bf53414681a55e1cd2e0e",
+      "specification": "specs/living-timbre-stage/spec.md#requirement-bb2-013-acoustic-body-exciter-coupled-strings-and-sympathetic-bus",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/physical"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-014",
+      "uid": "9589b935-03eb-49d6-a741-8f5217b554ed",
+      "statement": "When the audio engine and live runtime render multi-track scores through spatial buses and percussion pools, the audio engine and live runtime shall route tracks across parallel DepthPlane sends enforcing zero sub-bass reverb and ITDG pre-delay inversion, precede FDN reverb with stereo Early Reflections, reuse persistent per-track drum and modal pools, apply physical tape coloration and spectral ducking, and execute real synthesis inside RenderSession.",
+      "statement_digest": "sha256-ears-utf8-v1:7599c6dc0cc71a2addd7ee972a69a91db24bfaf44c05dfe3e8ac6773d8a026b5",
+      "specification": "specs/living-timbre-stage/spec.md#requirement-bb2-014-parallel-3d-depthplane-itdg-tape-and-persistent-pools",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/fx"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-015",
+      "uid": "21fe0e28-5b4a-4299-a61b-9fd1e1d83bc3",
+      "statement": "If a BachBit DSL v2 script contains cyclic motif bindings, unknown references, invalid signal ranges, or adversarial exponential expansion bombs exceeding the configured fuel budget, then the DSL v2 compiler shall reject the offending construct with structured typed diagnostics carrying exact byte spans while preserving lossless CST roundtrip fidelity and 100 percent backwards compatibility with all valid v1 scripts.",
+      "statement_digest": "sha256-ears-utf8-v1:8763cbb9195a2c10593c4cd3510dc23745c5fd0b6ca25d0637db3b788cc98823",
+      "specification": "specs/compositional-dsl-v2/spec.md#requirement-bb2-015-dsl-v2-lossless-cst-signals-and-fuel-safety",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/dsl"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "BB2-016",
+      "uid": "48cadca4-7b45-438a-97c3-b75a1d32bca4",
+      "statement": "When the dual-domain Musicality QA v2 gate evaluates a compiled ScoreV3 and its rendered 48 kHz stereo PCM buffers under a declared style profile, the dual-domain Musicality QA v2 gate shall combine Technical QA v1 safety checks with Mini-IDyOM information dynamics, bar self-similarity and Foote novelty segmentation, LZ76 and adjacent-phrase NCD, Chew Spiral Array tension arcs, counterpoint hygiene, syncopation, EBU R128 LRA, and spectral flux to pass evolving musical compositions and reject repetitive loop traps, random chromatic noise, and static parallel planing.",
+      "statement_digest": "sha256-ears-utf8-v1:710b6c08f50c936e184982aa32e5429d0b4a5bd18c04c5cdd58950621e15ba62",
+      "specification": "specs/musicality-qa-v2/spec.md#requirement-bb2-016-dual-domain-musicality-qa-v2-and-negative-controls",
+      "check": [
+        "moon",
+        "test",
+        "--target",
+        "native",
+        "src/verify_qa"
+      ],
+      "timeout": 120
+    }
+  ]
+}

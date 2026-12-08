@@ -1,0 +1,254 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/samples"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn clamp_end_fade(Double, Double, Double) -> Double
+
+pub fn classify_asset(String) -> FallbackClass
+
+pub fn crc16_flac(Bytes, Int32, Int32) -> UInt32
+
+pub fn crc8_flac(Bytes, Int32, Int32) -> UInt32
+
+pub fn decode_flac(Bytes) -> AudioSample raise CodecError
+
+pub fn decode_wav(Bytes) -> AudioSample raise CodecError
+
+pub fn encode_flac_pcm16(AudioSample) -> Bytes
+
+pub fn encode_wav_f32(AudioSample) -> Bytes
+
+pub fn encode_wav_pcm16(AudioSample, dither? : Bool) -> Bytes
+
+pub fn eval_hermite4(FixedArray[Double], Double, Int32, Int32, Bool) -> Double
+
+pub fn eval_windowed_sinc(FixedArray[Double], Double, Double, Int32, Int32, Bool, base_half_taps? : Int32) -> Double
+
+pub fn measure_loudness(AudioSample) -> LoudnessReport
+
+pub fn midi_to_hz(Double) -> Double
+
+pub fn parse_flac_streaminfo(Bytes) -> FlacStreamInfo raise CodecError
+
+pub fn permits_persistent_cache(LicenseTier) -> Bool
+
+pub fn render_fallback_sample(FallbackClass, Double, Double, Int32) -> AudioSample
+
+pub fn wrap_loop_index(Int32, Int32, Int32) -> Int32
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror CodecError {
+  InvalidMagic(expected~ : String)
+  TruncatedStream(offset~ : Int32)
+  UnsupportedFormat(detail~ : String)
+  Crc8Mismatch(frame~ : Int32, got~ : UInt32, expected~ : UInt32)
+  Crc16Mismatch(frame~ : Int32, got~ : UInt32, expected~ : UInt32)
+  InvalidBlockSize(size~ : Int32)
+  InvalidChannelCount(channels~ : Int32)
+  InvalidBitDepth(bits~ : Int32)
+  InvalidPartitionOrder(block_size~ : Int32, order~ : Int32, pred_order~ : Int32)
+  InvalidSubframe(detail~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AudioSample {
+  sample_rate : Int32
+  channels : Int32
+  frames : Int32
+  left : FixedArray[Double]
+  right : FixedArray[Double]?
+  loop_start : Int32?
+  loop_end : Int32?
+  root_midi : Double?
+}
+pub fn AudioSample::mono(Int32, FixedArray[Double]) -> Self
+pub fn AudioSample::peak(Self) -> Double
+pub fn AudioSample::rms(Self) -> Double
+pub fn AudioSample::stereo(Int32, FixedArray[Double], FixedArray[Double]) -> Self
+pub fn AudioSample::with_loop(Self, Int32, Int32) -> Self
+pub fn AudioSample::with_root(Self, Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FallbackClass {
+  DrumKick
+  DrumSnare
+  DrumHat
+  Piano
+  Bass
+  Pad
+  Bell
+  Plucked
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FlacStreamInfo {
+  min_block_size : Int32
+  max_block_size : Int32
+  min_frame_size : Int32
+  max_frame_size : Int32
+  sample_rate : Int32
+  channels : Int32
+  bits_per_sample : Int32
+  total_samples : Int64
+  first_frame_offset : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LicenseTier {
+  Permissive(spdx~ : String)
+  OptIn(pack~ : String)
+  Unverified
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LoopMode {
+  NoLoop
+  OneShot
+  ForwardLoop
+  SustainLoop
+  PingPong
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LoudnessReport {
+  integrated_lufs : Double
+  momentary_max_lufs : Double
+  true_peak_dbtp : Double
+  sample_peak_dbfs : Double
+  gated_blocks : Int32
+}
+
+pub struct LufsMeter {
+  sample_rate : Int32
+  channels : Int32
+  frames_100ms : Int32
+  mut hop_pos : Int32
+  mut ring_head : Int32
+  mut hops_filled : Int32
+  mut momentary_max_energy : Double
+  mut max_sample_peak : Double
+  // private fields
+}
+pub fn LufsMeter::ingest_frame(Self, Double, Double) -> Unit
+pub fn LufsMeter::ingest_sample(Self, AudioSample) -> Unit
+pub fn LufsMeter::integrated_lufs(Self) -> Double
+pub fn LufsMeter::new(Int32, channels? : Int32) -> Self
+pub fn LufsMeter::report(Self) -> LoudnessReport
+pub fn LufsMeter::true_peak_dbtp(Self) -> Double
+pub fn LufsMeter::true_peak_linear(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PeakBin {
+  min : Double
+  max : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PeakLevel {
+  samples_per_bin : Int32
+  bins : FixedArray[PeakBin]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ResampleMode {
+  Hermite4
+  WindowedSinc8
+  Adaptive
+}
+
+pub struct Resampler {
+  mut pos : Double
+  mut rate : Double
+  mut direction : Double
+  mut in_loop : Bool
+  mut finished : Bool
+  mode : ResampleMode
+  loop_mode : LoopMode
+  loop_start : Int32
+  loop_end : Int32
+  fade_frames : Double
+}
+pub fn Resampler::new(Double, mode? : ResampleMode, loop_mode? : LoopMode, loop_start? : Int32, loop_end? : Int32, fade_frames? : Double) -> Self
+pub fn Resampler::render_block(Self, AudioSample, FixedArray[Double], FixedArray[Double], Int32) -> Int32
+pub fn Resampler::seek(Self, Double) -> Unit
+pub fn Resampler::set_rate(Self, Double) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ResolvedPlayback {
+  SampleLayers(Array[(ZoneMatch, AudioSample)])
+  ProceduralFallback(cls~ : FallbackClass, freq_hz~ : Double, missing_asset~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SampleInstrument {
+  name : String
+  zones : Array[SampleZone]
+  fallback_class : FallbackClass
+  license : LicenseTier
+}
+pub fn SampleInstrument::match_zones(Self, Double, Int32, Int32) -> Array[ZoneMatch]
+pub fn SampleInstrument::new(String, Array[SampleZone], fallback_class? : FallbackClass, license? : LicenseTier) -> Self
+
+pub struct SampleRegistry {
+  // private fields
+}
+pub fn SampleRegistry::has_sample(Self, String) -> Bool
+pub fn SampleRegistry::new() -> Self
+pub fn SampleRegistry::register_instrument(Self, SampleInstrument) -> Unit
+pub fn SampleRegistry::register_sample(Self, String, AudioSample) -> Unit
+pub fn SampleRegistry::resolve_event(Self, String, Double, Int32) -> ResolvedPlayback
+pub fn SampleRegistry::resolve_or_synthesize(Self, String, Double, Int32, Double, Int32) -> AudioSample
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SampleZone {
+  asset_id : String
+  key_lo : Int32
+  key_hi : Int32
+  vel_lo : Int32
+  vel_hi : Int32
+  xfin_lo : Int32
+  xfin_hi : Int32
+  xfout_lo : Int32
+  xfout_hi : Int32
+  seq_pos : Int32
+  seq_len : Int32
+  root_midi : Double
+  fine_tune_cents : Double
+  loop_mode : LoopMode
+  loop_start : Int32
+  loop_end : Int32
+  choke_group : Int32
+  gain : Double
+}
+pub fn SampleZone::crossfade_gain(Self, Int32) -> Double
+pub fn SampleZone::matches(Self, Double, Int32, Int32) -> Bool
+pub fn SampleZone::new(String, Int32, Int32, vel_lo? : Int32, vel_hi? : Int32, xfin_lo? : Int32, xfin_hi? : Int32, xfout_lo? : Int32, xfout_hi? : Int32, seq_pos? : Int32, seq_len? : Int32, root_midi? : Double, fine_tune_cents? : Double, loop_mode? : LoopMode, loop_start? : Int32, loop_end? : Int32, choke_group? : Int32, gain? : Double) -> Self
+pub fn SampleZone::pitch_ratio(Self, Double) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WaveformPyramid {
+  sample_rate : Int32
+  total_frames : Int32
+  global_peak : Double
+  levels : Array[PeakLevel]
+}
+pub fn WaveformPyramid::build(AudioSample, base_samples_per_bin? : Int32) -> Self
+pub fn WaveformPyramid::query_level(Self, Int32) -> PeakLevel?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ZoneMatch {
+  zone_index : Int32
+  zone : SampleZone
+  crossfade_gain : Double
+  pitch_ratio : Double
+}
+
+// Type aliases
+
+// Traits

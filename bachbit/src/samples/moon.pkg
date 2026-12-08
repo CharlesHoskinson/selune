@@ -1,0 +1,11 @@
+pkgtype(kind: "library")
+
+import {
+  "moonbitlang/core/math",
+  "moonbitlang/core/double",
+}
+
+import {
+  "moonbitlang/core/math",
+  "moonbitlang/core/double",
+} for "test"

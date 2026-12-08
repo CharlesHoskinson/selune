@@ -1,0 +1,74 @@
+// Alpine Dawn Chamber (BachBit v2 — 5-Limit Just Intonation, 1/f Harp & Bowed Cello Canon)
+// Pure beatless 5:4 major thirds and 3:2 fifths rendered through coupled concert harp strings,
+// ClassicalGuitar & CelloBody resonators, BreathChiff flute canon, 1/f fractal melodic arcs,
+// generous negative-space breathing, and warm acoustic hall staging.
+tempo_map { 0: 96, 16: 100 (smooth), 34: 96 -> 74 (exp) }
+scale "G major"
+tuning "5limit"
+kth "orchestral"
+master { ceiling: -1.0, drive: 0.28 }
+stage { tape: 0.25, sympathetic_db: -23.0, room_preset: "wood" }
+
+harmony alpine {
+  prog: "<Gmaj7 D6 Em9 Cmaj7 | Gmaj7 Bm7 Cmaj7 D7 | Em9 Bm7 Cmaj7 Gmaj7 | Am7 D7 Gmaj7 Gmaj7>"
+  cadence: "<Cmaj7 D7 Gmaj7 G>"
+  voicing: "open"
+  grammar: "period"
+}
+
+harmony alpine_b {
+  prog: "<Em9 Cmaj7 Gmaj7 D7 | Bm7 Em9 Am7 D7 | Cmaj7 D7 Em9 Gmaj7 | Am7 Bm7 Cmaj7 D7>"
+  voicing: "open"
+  grammar: "tonnetz"
+}
+
+canon flute_canon {
+  subject: "g4 b4 d5 e5 d5 b4 a4 b4"
+  kind: "strict"
+  delay: 2.0
+  transpose: 0
+}
+
+motif folk_cf = note("<[g4:mp (a4 b4) d5. b4 a4-] [b4:mp (d5 e5) d5. b4 g4-] [a4:mf (b4 c5) d5. b4 a4-] [g4:mp (a4 b4) g4- ~]>")
+
+track harp_pink = pink_melody(bars: 12, alpha: 1.0, seed: 55, over: alpine).s("harp").body("guitar").exciter("plectrum").coupled().pan(perlin2(6).range(0.30, 0.70)).humanize(timing_ms: 6, vel: 0.10).stage("mid")
+track harp_arp = arp("0 1 2 3 2 1", over: alpine).s("harp").body("grand").exciter("plectrum").coupled().pan(0.38).stage("mid")
+track cello_counter = counterpoint(folk_cf, over: alpine, species: 3, voice: "below").s("cello").body("cello").exciter("bow").lpf(sine.rangex(680, 2600).slow(10)).stage("mid")
+track lead_alpine = (folk_cf + folk_cf.diatonic(1)).s("marimba").pan(0.56).humanize(timing_ms: 5, vel: 0.09).stage("fg")
+track bass_cello = bass_root(alpine).s("cello").body("cello").exciter("bow").lpf(ramp(240, 480, bars: 28)).stage("sub")
+track warm_choir = chords(alpine).voicing("open").s("choir").wt(sine.range(0.10, 0.80).slow(12)).lpf(sine.rangex(560, 3200).slow(12)).chorus(0.24).stage("bg")
+
+section mist_solo(8) {
+  lead_alpine.dyn(mp),
+  harp_arp.dyn(mp),
+  warm_choir.dyn(p)
+}
+section flute_duet(8) {
+  flute_canon,
+  harp_arp.dyn(mp),
+  cello_counter.dyn(mp),
+  bass_cello.dyn(mp)
+}
+section meadow_dance(8) {
+  lead_alpine.dyn(mf),
+  harp_pink.over(alpine_b).dyn(mf),
+  cello_counter.dyn(mp),
+  bass_cello.over(alpine_b).dyn(mp),
+  warm_choir.over(alpine_b).cresc(p, mf)
+}
+section summit_bloom(10) {
+  lead_alpine.breath(beats: 1.0).dyn(ff),
+  flute_canon.dyn(f),
+  harp_pink.over(alpine_b).dyn(mf),
+  cello_counter.dyn(f),
+  bass_cello.over(alpine_b).dyn(f),
+  warm_choir.over(alpine_b).cresc(mf, ff)
+}
+section valley_rest(6) {
+  lead_alpine.over(alpine.cadence).dim(mp, p).rit(0.24),
+  harp_arp.over(alpine.cadence).dim(mp, p).rit(0.24),
+  warm_choir.over(alpine.cadence).dim(mp, pp)
+}
+
+arrange [mist_solo, flute_duet, meadow_dance, summit_bloom, valley_rest]
+

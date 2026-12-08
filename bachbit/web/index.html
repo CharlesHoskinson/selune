@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:;" />
+  <title>BachBit · Zero-Eval Multi-Target Live Studio</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #121722;
+      --panel-alt: #182030;
+      --border: #253047;
+      --fg: #e6edf7;
+      --muted: #8a9bb8;
+      --accent: #5eead4;
+      --accent-2: #818cf8;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --mono: ui-monospace, "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top right, #162033 0%, var(--bg) 60%);
+      color: var(--fg);
+      font-family: var(--sans);
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.85rem 1.25rem;
+      background: rgba(18, 23, 34, 0.9);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+    }
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 0.65rem;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      letter-spacing: 0.04em;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .badge {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--muted);
+    }
+    .badge.ok { color: var(--accent); border-color: rgba(94, 234, 212, 0.35); }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    button, select {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--fg);
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.42rem 0.75rem;
+      cursor: pointer;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+    button:hover, select:hover { border-color: var(--accent); }
+    button.primary {
+      background: linear-gradient(135deg, #14b8a6, #6366f1);
+      border: none;
+      color: #061018;
+      font-weight: 700;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(320px, 1.35fr) minmax(280px, 1fr);
+      gap: 1rem;
+      padding: 1rem 1.25rem;
+    }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.6rem 0.9rem;
+      border-bottom: 1px solid var(--border);
+      background: rgba(24, 32, 48, 0.7);
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    textarea#score-editor {
+      flex: 1;
+      min-height: 360px;
+      width: 100%;
+      resize: none;
+      border: none;
+      outline: none;
+      padding: 1rem;
+      background: transparent;
+      color: var(--fg);
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      line-height: 1.55;
+      tab-size: 2;
+    }
+    .side {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    canvas#scope {
+      width: 100%;
+      height: 160px;
+      display: block;
+      background: #080b10;
+    }
+    .param-grid {
+      padding: 0.9rem;
+      display: grid;
+      gap: 0.75rem;
+    }
+    .param-row {
+      display: grid;
+      grid-template-columns: 96px 1fr 52px;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+    }
+    input[type="range"] {
+      accent-color: var(--accent);
+      width: 100%;
+    }
+    .log {
+      padding: 0.75rem 0.9rem;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--muted);
+      max-height: 150px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.55rem 1.25rem;
+      border-top: 1px solid var(--border);
+      background: var(--panel);
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>WALZER-MBT</h1>
+      <span class="badge ok" id="abi-badge">ABI v1.0 · WZR3</span>
+      <span class="badge" id="transport-badge">transport: idle</span>
+      <span class="badge" id="midi-badge">MIDI: off</span>
+    </div>
+    <div class="controls">
+      <select id="preset-select" aria-label="Score preset">
+        <option value="encounter">Preset: Encounter (132 BPM)</option>
+        <option value="ambient">Preset: Glass Pulse (96 BPM)</option>
+        <option value="euclid">Preset: Euclid Study (124 BPM)</option>
+      </select>
+      <button class="primary" id="btn-play">Play</button>
+      <button id="btn-pause">Pause</button>
+      <button id="btn-stop">Stop</button>
+      <button id="btn-midi">Connect Web MIDI</button>
+      <button id="btn-export-wav">Export WAV</button>
+      <button id="btn-export-smf">Export SMF</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="card-header">
+        <span>SCORE SOURCE (ZERO-EVAL MOONBIT DSL)</span>
+        <span id="compile-status">Ready · no eval()</span>
+      </div>
+      <textarea id="score-editor" spellcheck="false" aria-label="BachBit Score Editor">
+// BachBit declarative pattern score (parsed by MoonBit compiler_web, never eval'd)
+tempo 132
+seed 0x13579BDF2468ACE0
+
+track pad   gain 0.75 pan -0.25 : chord("Em7 Cmaj7 Gmaj7 Dsus2") |> wave("sine")
+track pulse gain 0.65 pan  0.30 : notes("e4 g4 b4 d5") |> wave("triangle")
+track bass  gain 0.85 pan  0.00 : euclid("e2 c2 g1 d2", 2, 4) |> wave("saw")
+      </textarea>
+    </section>
+
+    <section class="side">
+      <div class="card">
+        <div class="card-header">
+          <span>OSCILLOSCOPE · 48 kHz STEREO</span>
+          <span id="clock-readout">0.00 s</span>
+        </div>
+        <canvas id="scope" width="600" height="160"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span>REAL-TIME CONTROLS</span>
+          <span>WAIT-FREE SPSC / PORT</span>
+        </div>
+        <div class="param-grid">
+          <label class="param-row">
+            <span>Intensity</span>
+            <input id="ctrl-intensity" type="range" min="0" max="1" step="0.01" value="0.70" />
+            <span id="val-intensity">0.70</span>
+          </label>
+          <label class="param-row">
+            <span>BPM</span>
+            <input id="ctrl-bpm" type="range" min="60" max="180" step="1" value="132" />
+            <span id="val-bpm">132</span>
+          </label>
+          <label class="param-row">
+            <span>Track 0 Trim</span>
+            <input id="ctrl-trim0" type="range" min="0" max="2" step="0.05" value="1.00" />
+            <span id="val-trim0">1.00</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span>RUNTIME TELEMETRY</span>
+          <span id="isolation-badge">COOP/COEP: checking</span>
+        </div>
+        <div class="log" id="status-log">Booted zero-eval studio shell. Ready to attach MoonBit JS/WASM runtime.</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>BachBit · MoonBit 1.0 RC1 Multi-Target Runtime (Linear WASM · Wasm-GC · JS · Native C11 ABI)</span>
+    <span id="quantum-info">AudioWorklet quantum: 128 frames</span>
+  </footer>
+
+  <script type="module">
+    const EV_NOTE_ON = 1;
+    const EV_NOTE_OFF = 2;
+    const EV_INTENSITY = 6;
+    const EV_TRACK_TRIM = 7;
+    const SAB_CTRL_TAIL = 0;
+    const SAB_CTRL_HEAD = 16;
+    const SAB_SLOT_STRIDE_I32 = 8;
+    const RING_CAPACITY = 256;
+
+    const $ = (id) => document.getElementById(id);
+    const logEl = $("status-log");
+    const log = (msg) => {
+      const ts = new Date().toISOString().slice(11, 19);
+      logEl.textContent = `[${ts}] ${msg}\n` + logEl.textContent;
+    };
+
+    const PRESETS = {
+      encounter: `tempo 132\nseed 0x13579BDF2468ACE0\n\ntrack pad   gain 0.75 pan -0.25 : chord("Em7 Cmaj7 Gmaj7 Dsus2") |> wave("sine")\ntrack pulse gain 0.65 pan  0.30 : notes("e4 g4 b4 d5") |> wave("triangle")\ntrack bass  gain 0.85 pan  0.00 : euclid("e2 c2 g1 d2", 2, 4) |> wave("saw")`,
+      ambient: `tempo 96\nseed 0x00C0FFEE12345678\n\ntrack glass gain 0.70 pan -0.40 : notes("c4 g4 b4 e5") |> wave("sine")\ntrack drone gain 0.55 pan  0.40 : notes("c2 g2") |> wave("triangle")`,
+      euclid: `tempo 124\nseed 0xCAFEBABE00000003\n\ntrack lead  gain 0.80 pan  0.15 : euclid("a4 c5 e5 g5", 5, 8) |> wave("saw")\ntrack sub   gain 0.85 pan  0.00 : euclid("a1 e2", 3, 8) |> wave("sine")`,
+    };
+
+    const isolated = Boolean(window.crossOriginIsolated && typeof SharedArrayBuffer === "function");
+    $("isolation-badge").textContent = isolated ? "COOP/COEP: SAB ready" : "COOP/COEP: MessagePort fallback";
+
+    let audioCtx = null;
+    let workletNode = null;
+    let analyser = null;
+    let sabProducer = null;
+    let stepTimer = null;
+    let stepIndex = 0;
+
+    class SabSpscProducer {
+      constructor(capacity) {
+        this.capacity = capacity;
+        this.mask = capacity - 1;
+        this.ctrlSab = new SharedArrayBuffer(128);
+        this.slotsSab = new SharedArrayBuffer(capacity * 32);
+        this.ctrl = new Int32Array(this.ctrlSab);
+        this.slotsI32 = new Int32Array(this.slotsSab);
+        this.slotsF32 = new Float32Array(this.slotsSab);
+      }
+
+      push(sampleOffset, kind, channel, key, value, aux = 0) {
+        const tail = Atomics.load(this.ctrl, SAB_CTRL_TAIL) >>> 0;
+        const head = Atomics.load(this.ctrl, SAB_CTRL_HEAD) >>> 0;
+        if (((tail - head) >>> 0) >= this.capacity) return false;
+        const base = (tail & this.mask) * SAB_SLOT_STRIDE_I32;
+        this.slotsI32[base] = sampleOffset | 0;
+        this.slotsI32[base + 1] = (kind & 0xffff) | ((channel & 0xff) << 16) | ((key & 0xff) << 24);
+        this.slotsI32[base + 2] = -1;
+        this.slotsF32[base + 3] = value;
+        this.slotsI32[base + 4] = aux | 0;
+        Atomics.store(this.ctrl, SAB_CTRL_TAIL, ((tail + 1) >>> 0) | 0);
+        return true;
+      }
+    }
+
+    function sendRtEvent(sampleOffset, kind, channel, key, value, aux = 0) {
+      if (sabProducer && sabProducer.push(sampleOffset, kind, channel, key, value, aux)) {
+        return;
+      }
+      if (workletNode) {
+        workletNode.port.postMessage({
+          type: "events",
+          events: [{ sampleOffset, kind, channel, key, value, aux }],
+        });
+      }
+    }
+
+    async function ensureAudio() {
+      if (audioCtx && workletNode) return;
+      audioCtx = new AudioContext({ latencyHint: "interactive" });
+      await audioCtx.audioWorklet.addModule("./worklet.js");
+      const processorOptions = {};
+      if (isolated) {
+        sabProducer = new SabSpscProducer(RING_CAPACITY);
+        processorOptions.ctrlSab = sabProducer.ctrlSab;
+        processorOptions.slotsSab = sabProducer.slotsSab;
+        processorOptions.ringCapacity = RING_CAPACITY;
+      }
+      workletNode = new AudioWorkletNode(audioCtx, "walzer-mbt-processor", {
+        numberOfInputs: 0,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        processorOptions,
+      });
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      workletNode.connect(analyser);
+      analyser.connect(audioCtx.destination);
+      workletNode.port.onmessage = ({ data }) => {
+        if (data.type === "telemetry") {
+          $("clock-readout").textContent = `${data.seconds.toFixed(2)} s`;
+          $("transport-badge").textContent = `transport: ${data.transport}`;
+          $("transport-badge").classList.add("ok");
+        } else if (data.type === "error") {
+          log(`Worklet error: ${data.message}`);
+        }
+      };
+      $("transport-badge").textContent = isolated ? "transport: sab-spsc" : "transport: messageport";
+      $("transport-badge").classList.add("ok");
+      log(`AudioWorklet initialized at ${audioCtx.sampleRate} Hz (${isolated ? "SAB SPSC" : "MessagePort"}).`);
+      drawScope();
+    }
+
+    function drawScope() {
+      const canvas = $("scope");
+      const ctx = canvas.getContext("2d");
+      const bins = new Float32Array(analyser ? analyser.fftSize : 256);
+      const render = () => {
+        ctx.fillStyle = "#080b10";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = "#1e293b";
+        ctx.beginPath();
+        ctx.moveTo(0, canvas.height / 2);
+        ctx.lineTo(canvas.width, canvas.height / 2);
+        ctx.stroke();
+        if (analyser) {
+          analyser.getFloatTimeDomainData(bins);
+          ctx.strokeStyle = "#5eead4";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let i = 0; i < bins.length; i++) {
+            const x = (i / bins.length) * canvas.width;
+            const y = (0.5 - bins[i] * 0.42) * canvas.height;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        requestAnimationFrame(render);
+      };
+      requestAnimationFrame(render);
+    }
+
+    // Hook point for compiled MoonBit JS/Wasm-GC modules
+    window.walzerMbtBridge = {
+      sendRtEvent,
+      attachWasmModule: async (wasmModule, slabInfo) => {
+        await ensureAudio();
+        workletNode.port.postMessage({ type: "attach-wasm", module: wasmModule, slabInfo });
+        log("Attached MoonBit linear-memory Wasm kernel to AudioWorklet.");
+      },
+      exportWavHandler: null,
+      exportSmfHandler: null,
+    };
+
+    const DEMO_NOTES = [64, 67, 71, 74, 60, 67, 71, 76];
+
+    $("btn-play").onclick = async () => {
+      await ensureAudio();
+      await audioCtx.resume();
+      workletNode.port.postMessage({ type: "play" });
+      if (!stepTimer) {
+        stepTimer = setInterval(() => {
+          const note = DEMO_NOTES[stepIndex % DEMO_NOTES.length];
+          stepIndex++;
+          sendRtEvent(0, EV_NOTE_ON, 0, note, 0.85);
+        }, Math.round(60000 / Number($("ctrl-bpm").value) / 2));
+      }
+      log("Playback started.");
+    };
+
+    $("btn-pause").onclick = () => {
+      if (stepTimer) { clearInterval(stepTimer); stepTimer = null; }
+      if (workletNode) workletNode.port.postMessage({ type: "pause" });
+      log("Playback paused (10 ms click-free gate).");
+    };
+
+    $("btn-stop").onclick = () => {
+      if (stepTimer) { clearInterval(stepTimer); stepTimer = null; }
+      stepIndex = 0;
+      if (workletNode) workletNode.port.postMessage({ type: "stop" });
+      $("clock-readout").textContent = "0.00 s";
+      log("Playback stopped.");
+    };
+
+    $("ctrl-intensity").oninput = (e) => {
+      const v = Number(e.target.value);
+      $("val-intensity").textContent = v.toFixed(2);
+      sendRtEvent(0, EV_INTENSITY, 0, 0, v);
+    };
+
+    $("ctrl-bpm").oninput = (e) => {
+      $("val-bpm").textContent = e.target.value;
+    };
+
+    $("ctrl-trim0").oninput = (e) => {
+      const v = Number(e.target.value);
+      $("val-trim0").textContent = v.toFixed(2);
+      sendRtEvent(0, EV_TRACK_TRIM, 0, 0, v);
+    };
+
+    $("preset-select").onchange = (e) => {
+      const text = PRESETS[e.target.value];
+      if (text) {
+        $("score-editor").value = text;
+        log(`Loaded preset '${e.target.value}'.`);
+      }
+    };
+
+    $("btn-midi").onclick = async () => {
+      if (!navigator.requestMIDIAccess) {
+        log("Web MIDI API unavailable in this browser.");
+        return;
+      }
+      try {
+        await ensureAudio();
+        const access = await navigator.requestMIDIAccess({ sysex: false });
+        let count = 0;
+        for (const input of access.inputs.values()) {
+          count++;
+          input.onmidimessage = (ev) => {
+            if (!ev.data || ev.data.length < 2) return;
+            const status = ev.data[0];
+            const kind = status & 0xf0;
+            const ch = status & 0x0f;
+            const ts = audioCtx.getOutputTimestamp();
+            const deltaMs = ev.timeStamp - (ts.performanceTime || performance.now());
+            const rawOffset = Math.round((deltaMs / 1000) * audioCtx.sampleRate);
+            const offset = Math.max(0, Math.min(127, rawOffset));
+            if (kind === 0x90 && ev.data[2] > 0) {
+              sendRtEvent(offset, EV_NOTE_ON, ch, ev.data[1], ev.data[2] / 127);
+            } else if (kind === 0x80 || (kind === 0x90 && ev.data[2] === 0)) {
+              sendRtEvent(offset, EV_NOTE_OFF, ch, ev.data[1], 0);
+            }
+          };
+        }
+        $("midi-badge").textContent = `MIDI: ${count} input(s)`;
+        $("midi-badge").classList.add("ok");
+        log(`Connected Web MIDI (${count} input port(s)).`);
+      } catch (err) {
+        log(`Web MIDI permission error: ${err}`);
+      }
+    };
+
+    $("btn-export-wav").onclick = () => {
+      if (typeof window.walzerMbtBridge.exportWavHandler === "function") {
+        window.walzerMbtBridge.exportWavHandler($("score-editor").value);
+      } else {
+        log("Attach compiled MoonBit runtime via window.walzerMbtBridge.exportWavHandler to export WAV.");
+      }
+    };
+
+    $("btn-export-smf").onclick = () => {
+      if (typeof window.walzerMbtBridge.exportSmfHandler === "function") {
+        window.walzerMbtBridge.exportSmfHandler($("score-editor").value);
+      } else {
+        log("Attach compiled MoonBit runtime via window.walzerMbtBridge.exportSmfHandler to export SMF.");
+      }
+    };
+  </script>
+</body>
+</html>

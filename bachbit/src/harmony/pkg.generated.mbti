@@ -1,0 +1,527 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/harmony"
+
+import {
+  "hoskinson/bachbit/time",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const MIDI_0_FREQ : Double = 8.17579891564371
+
+pub const SPIRAL_H : Double = 0.3651483716701107
+
+pub const SPIRAL_R : Double = 1.0
+
+pub const TUNING_TABLE_OFFSET : Int32 = 256
+
+pub const TUNING_TABLE_SIZE : Int32 = 512
+
+pub fn all_24_triads() -> Array[Triad]
+
+pub fn apply_h(Triad) -> Triad
+
+pub fn apply_l(Triad) -> Triad
+
+pub fn apply_n(Triad) -> Triad
+
+pub fn apply_nro(Triad, NroOp) -> Triad
+
+pub fn apply_nro_seq(Triad, Array[NroOp]) -> Triad
+
+pub fn apply_p(Triad) -> Triad
+
+pub fn apply_r(Triad) -> Triad
+
+pub fn apply_s(Triad) -> Triad
+
+pub fn audit_harmonic_progression(Array[HarmonicSpan]) -> HarmonyAudit
+
+pub fn audit_voice_leading(Array[HarmonicSpan], Array[Array[Int32]], Array[Int32], max_voice_leap? : Int32) -> SeamVoiceAudit
+
+pub fn chord_root_midi_notes(ChordSymbol, octave? : Int32) -> Array[Int32]
+
+pub fn contrapuntal_vl_cost(HarmonicSpan, HarmonicSpan, Array[Int32], Array[Int32], Int32, Int32) -> Int32
+
+pub fn crt_edo_mirror(Int32, Int32, Int32) -> Int32
+
+pub fn default_kbm(ref_note? : Int32, ref_freq_hz? : Double, middle_note? : Int32) -> KeyboardMapping
+
+pub fn edo_scale(Int32, equave_num? : Int64, equave_den? : Int64) -> ScalaScale raise TuningError
+
+pub fn expand_ptgg(Array[PtggTerm], Int32, UInt64, style? : HarmonicStyle, tension_curve? : Array[Double]) -> Array[HarmonicSpan]
+
+pub fn floor_div(Int32, Int32) -> Int32
+
+pub fn gcd_i64(Int64, Int64) -> Int64
+
+pub fn generate_candidate_voicings(ChordSymbol, VoiceLeadConfig) -> Array[Array[Int32]]
+
+pub fn generate_constrained(MarkovModel, MarkovConstraints, EvalCtx) -> Array[Int32] raise GenError
+
+pub fn generate_harmonic_tree(Int32, Int32, String, style? : HarmonicStyle, tension_curve? : Array[Double], use_tonnetz_bridge? : Bool, use_lets? : Bool, seed? : UInt64) -> Array[HarmonicSpan]
+
+pub fn get_scale(String) -> ScaleDef raise HarmonyError
+
+pub fn hash_rational(UInt64, Int64, Int64) -> Double
+
+pub fn hash_rational_u64(UInt64, Int64, Int64, draw? : UInt64) -> UInt64
+
+pub fn idiom_candidate_voicings(HarmonicSpan, VoicingIdiom, min_midi? : Int32, max_midi? : Int32) -> Array[Array[Int32]]
+
+pub fn make_period_seed(Int32, Int32, String, use_tonnetz_bridge? : Bool, use_lets? : Bool) -> Array[PtggTerm]
+
+pub fn midi_to_note_name(Int32, use_sharps? : Bool) -> String
+
+pub fn mod_pos(Int32, Int32) -> Int32
+
+pub fn negative_harmony(Triad, Int32) -> Triad
+
+pub fn negative_harmony_pc(Int32, Int32) -> Int32
+
+pub fn norm_c(Array[Int32]) -> Array[Int32]
+
+pub fn norm_o(Array[Int32]) -> Array[Int32]
+
+pub fn norm_op(Array[Int32]) -> Array[Int32]
+
+pub fn norm_opc(Array[Int32]) -> Array[Int32]
+
+pub fn norm_opt(Array[Int32]) -> Array[Int32]
+
+pub fn norm_optic(Array[Int32]) -> Array[Int32]
+
+pub fn norm_p(Array[Int32]) -> Array[Int32]
+
+pub fn norm_t(Array[Int32]) -> Array[Int32]
+
+pub fn optic_equivalent(Array[Int32], Array[Int32], OpticMask) -> Bool
+
+pub fn optic_normalize(Array[Int32], OpticMask) -> Array[Int32]
+
+pub fn parse_chord_symbol(String) -> ChordSymbol raise HarmonyError
+
+pub fn parse_interval(String) -> Interval raise HarmonyError
+
+pub fn parse_kbm(String) -> KeyboardMapping raise TuningError
+
+pub fn parse_note(String, default_octave? : Int32) -> SpelledPitch raise HarmonyError
+
+pub fn parse_scl(String) -> ScalaScale raise TuningError
+
+pub fn pitch_to_name(SpelledPitch) -> String
+
+pub fn realize_foreground(Array[HarmonicSpan], Array[Array[Int32]], ForegroundStyle, UInt64) -> Array[ForegroundEvent]
+
+pub fn reharmonize_spans(Array[HarmonicSpan], HarmonicStyle, UInt64) -> Array[HarmonicSpan]
+
+pub fn scale_12_edo() -> ScalaScale
+
+pub fn scale_19_edo() -> ScalaScale
+
+pub fn scale_31_edo() -> ScalaScale
+
+pub fn scale_5_limit_ji() -> ScalaScale
+
+pub fn scale_bohlen_pierce() -> ScalaScale
+
+pub fn scale_degree(ScaleDef, Int32) -> SpelledPitch
+
+pub fn scale_midi_notes(ScaleDef, Array[Int32]) -> Array[Int32]
+
+pub fn scale_names() -> Array[String]
+
+pub fn score_progression_tension(Array[Array[Int32]], Int32, is_minor_key? : Bool) -> Array[TensionScore]
+
+pub fn score_spiral_tension(Array[Int32], Vec3?, Vec3) -> TensionScore
+
+pub fn solve_circular_let_block(Array[HarmonicSpan], Array[Int32], idiom? : VoicingIdiom, max_voice_leap? : Int32, min_midi? : Int32, max_midi? : Int32) -> Array[Array[Int32]]
+
+pub fn spiral_center_of_effect(Array[Int32]) -> Vec3
+
+pub fn spiral_chord_major(Int32) -> Vec3
+
+pub fn spiral_chord_minor(Int32) -> Vec3
+
+pub fn spiral_key_major(Int32) -> Vec3
+
+pub fn spiral_key_minor(Int32) -> Vec3
+
+pub fn spiral_pitch_point(Int32) -> Vec3
+
+pub fn splitmix64(UInt64) -> UInt64
+
+pub fn tonnetz_shortest_path(Triad, Triad) -> Array[NroOp]
+
+pub fn transpose_pitch(SpelledPitch, Interval) -> SpelledPitch
+
+pub fn vec3_dist(Vec3, Vec3) -> Double
+
+pub fn voice_chord_names(Array[String], min_midi? : Int32, max_midi? : Int32, voices? : Int32) -> Array[Array[Int32]] raise HarmonyError
+
+pub fn voice_leading_cost(Array[Int32], Array[Int32], VoiceLeadConfig) -> Int32
+
+pub fn voice_progression(Array[ChordSymbol], min_midi? : Int32, max_midi? : Int32, voices? : Int32) -> Array[Array[Int32]]
+
+pub fn voice_progression_with_config(Array[ChordSymbol], VoiceLeadConfig) -> Array[Array[Int32]]
+
+pub fn voice_spans_greedy_baseline(Array[HarmonicSpan], idiom? : VoicingIdiom, min_midi? : Int32, max_midi? : Int32) -> Array[Array[Int32]]
+
+pub fn voice_spans_with_lets(Array[HarmonicSpan], Array[Int32], idiom? : VoicingIdiom, max_voice_leap? : Int32, min_midi? : Int32, max_midi? : Int32) -> Array[Array[Int32]]
+
+// Errors
+pub suberror GenError {
+  Infeasible(String)
+  InvalidModel(String)
+}
+
+pub suberror HarmonyError {
+  InvalidNote(String)
+  InvalidScale(String)
+  InvalidChord(String)
+  InvalidInterval(String)
+}
+
+pub suberror TuningError {
+  InvalidSclHeader(String)
+  InvalidNoteCount(String)
+  InvalidPitchLine(line~ : Int32, msg~ : String)
+  ZeroOrNegativeRatio(line~ : Int32)
+  NegativeCents(line~ : Int32)
+  InvalidKbmLine(line~ : Int32, msg~ : String)
+  UnmappedReferenceKey(midi~ : Int32)
+  InvalidReferenceFreq(Double)
+  InvalidMidiRange(first~ : Int32, last~ : Int32)
+  EmptyScale
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CadenceKind {
+  CadHalf
+  CadAuth
+  CadDeceptive
+  CadPlagal
+  CadNone
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChordQuality {
+  Major
+  Minor
+  Dominant7
+  Major7
+  Minor7
+  MinorMajor7
+  Diminished
+  Diminished7
+  HalfDiminished7
+  Augmented
+  Augmented7
+  Sus2
+  Sus4
+  Dominant7Sus4
+  Major6
+  Minor6
+  Power5
+  Add9
+  MinorAdd9
+  Dominant9
+  Major9
+  Minor9
+  Dominant11
+  Minor11
+  Dominant13
+  Altered7
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChordSymbol {
+  root : SpelledPitch
+  root_pc : Int32
+  quality : ChordQuality
+  quality_raw : String
+  bass : SpelledPitch?
+  bass_pc : Int32?
+  tensions : Array[Int32]
+  intervals : Array[Int32]
+  pitch_classes : Array[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EvalCtx {
+  seed : UInt64
+  frozen : Bool
+  frozen_value : Double
+}
+pub fn EvalCtx::new(UInt64, frozen? : Bool, frozen_value? : Double) -> Self
+pub fn EvalCtx::permutation(Self, Int64, Int32) -> Array[Int32]
+pub fn EvalCtx::rand_at(Self, Int64, Int64, draw? : UInt64) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ForegroundEvent {
+  onset : @time.Rat
+  dur : @time.Rat
+  midi : Int32
+  role : VoiceRole
+  ornament : OrnamentKind
+  velocity : Double
+  span_index : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ForegroundStyle {
+  BaroqueChorale
+  JazzBossaCombo
+  CinematicPad
+  ArpMotoPerpetuo
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HarmFunc {
+  Tonic
+  Predominant
+  Dominant
+  Tonicize
+  Bridge
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HarmonicSpan {
+  onset : @time.Rat
+  dur : @time.Rat
+  symbol : String
+  chord : ChordSymbol
+  root_pc : Int32
+  quality : ChordQuality
+  pitch_classes : Array[Int32]
+  key_pc : Int32
+  mode : String
+  func : HarmFunc
+  cadence : CadenceKind
+  tension : Double
+  let_group : Int32?
+  is_secondary_dom : Bool
+  is_tonnetz_bridge : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HarmonicStyle {
+  Baroque
+  Classical
+  Jazz
+  RomanticFilm
+  ModalAmbient
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HarmonyAudit {
+  passed : Bool
+  verdict : String
+  has_cadential_asymmetry : Bool
+  secondary_dom_count : Int32
+  tonnetz_bridge_count : Int32
+  distinct_chords : Int32
+  tonal_connection_score : Double
+  is_static_loop : Bool
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Interval {
+  steps : Int32
+  semitones : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyboardMapping {
+  map_size : Int32
+  first_midi : Int32
+  last_midi : Int32
+  middle_note : Int32
+  ref_note : Int32
+  ref_freq_hz : Double
+  formal_octave : Int32
+  keys : FixedArray[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MarkovConstraints {
+  length : Int32
+  unary_allowed : Array[Array[Bool]]
+  terminal_allowed : Array[Bool]
+  state_tensions : Array[Double]?
+  target_tension_curve : Array[Double]?
+  tension_weight : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MarkovModel {
+  num_states : Int32
+  transitions : FixedArray[Double]
+  initial : FixedArray[Double]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MusicParam {
+  dur : @time.Rat
+  onset : @time.Rat
+  total : @time.Rat
+  key_pc : Int32
+  mode : String
+  tension : Double
+  is_phrase_final : Bool
+}
+pub fn MusicParam::new(@time.Rat, @time.Rat, @time.Rat, Int32, String, Double, is_phrase_final? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NroOp {
+  P
+  L
+  R
+  N
+  S
+  H
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OpticMask {
+  o : Bool
+  p : Bool
+  t : Bool
+  i : Bool
+  c : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OrnamentKind {
+  ChordTone
+  PassingTone
+  NeighborTone
+  Suspension
+  Anticipation
+  Appoggiatura
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PtggTerm {
+  Nt(func~ : HarmFunc, degree~ : Int32, cadence~ : CadenceKind, param~ : MusicParam)
+  Let(id~ : Int32, binding~ : Array[PtggTerm], body~ : Array[PtggTerm])
+  Var(id~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScalaScale {
+  description : String
+  tones : FixedArray[TuningPitch]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScaleDef {
+  name : String
+  root : SpelledPitch
+  intervals : FixedArray[Interval]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SeamVoiceAudit {
+  passed : Bool
+  verdict : String
+  max_seam_leap : Int32
+  parallel_perfect_count : Int32
+  crossing_count : Int32
+  tendency_resolutions : Int32
+  tendency_violations : Int32
+  is_periodic_orbit : Bool
+  soprano_arc_mae : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpelledPitch {
+  step : Int32
+  midi : Int32
+  fifths_k : Int32
+  has_octave : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TensionScore {
+  cloud_diameter : Double
+  cloud_momentum : Double
+  tensile_strain : Double
+  total : Double
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct Triad {
+  root : Int32
+  is_minor : Bool
+}
+pub fn Triad::new(Int32, Bool) -> Self
+pub fn Triad::pitch_classes(Self) -> FixedArray[Int32]
+pub fn Triad::same_pitch_class_set(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TuningPitch {
+  Ratio(num~ : Int64, den~ : Int64)
+  Cents(Double)
+}
+pub fn TuningPitch::to_cents(Self) -> Double
+pub fn TuningPitch::to_ratio(Self) -> Double
+
+pub struct TuningTable {
+  equave_ratio : Double
+  ref_note : Int32
+  ref_freq_hz : Double
+  // private fields
+}
+pub fn TuningTable::compile(ScalaScale, kbm? : KeyboardMapping) -> Self raise TuningError
+pub fn TuningTable::freq_hz(Self, Int32) -> Double
+pub fn TuningTable::from_scl_kbm(String, kbm_text? : String) -> Self raise TuningError
+pub fn TuningTable::is_mapped(Self, Int32) -> Bool
+pub fn TuningTable::log2_scaled(Self, Int32) -> Double
+pub fn TuningTable::retune_cents(Self, Int32) -> Double
+pub fn TuningTable::scale_degree(Self, Int32) -> Int32
+pub fn TuningTable::try_update(Self, String, kbm_text? : String) -> Self raise TuningError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec3 {
+  x : Double
+  y : Double
+  z : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VoiceLeadConfig {
+  min_midi : Int32
+  max_midi : Int32
+  voices : Int32
+  low_interval_limit_midi : Int32
+  parallel_perfect_penalty : Int32
+  leap_penalty_threshold : Int32
+  leap_penalty_weight : Int32
+  range_center_midi : Int32
+}
+pub fn VoiceLeadConfig::default(min_midi? : Int32, max_midi? : Int32, voices? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoiceRole {
+  Bass
+  InnerHarmony
+  Arpeggio
+  LeadMelody
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoicingIdiom {
+  SatbChorale
+  JazzRootlessA
+  JazzRootlessB
+  QuartalSoWhat
+  Drop2Open
+  UpperStructure
+}
+
+// Type aliases
+
+// Traits

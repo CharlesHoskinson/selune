@@ -1,0 +1,383 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/physical"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const ALLPASS_MAX_DELAY : Double = 1.1
+
+pub const ALLPASS_MIN_DELAY : Double = 0.1
+
+pub const BODY_MODE_COUNT : Int32 = 12
+
+pub const GRAIN_POOL_CAPACITY : Int32 = 32
+
+pub const MAX_DAMPING_GAIN : Double = 0.9995
+
+pub const MAX_MODAL_MODES : Int32 = 16
+
+pub const MAX_MODAL_POLE_RADIUS : Double = 0.999899
+
+pub const MAX_PASSIVE_COUPLING : Double = 0.45
+
+pub const SYMPATHETIC_DELAY_CAP : Int32 = 2048
+
+pub const SYMPATHETIC_STRING_COUNT : Int32 = 6
+
+pub const TAU : Double = 6.283185307179586476925286766559
+
+pub const WINDOW_LUT_SIZE : Int32 = 1024
+
+pub fn clamp_double(Double, Double, Double) -> Double
+
+pub fn clamp_wsola_lag(Int32, Int32) -> Int32
+
+pub fn diode_clip(Double) -> Double
+
+pub fn eval_bytebeat_bounded(BytebeatExpr, Int32, Int32) -> Int32
+
+pub fn eval_grain_window(GrainWindow, Double) -> Double
+
+pub fn hermite4(Double, Double, Double, Double, Double) -> Double
+
+pub fn is_finite(Double) -> Bool
+
+pub fn is_passive_coupling(Double) -> Bool
+
+pub fn midi_to_hz(Double) -> Double
+
+pub fn partition_thiran_delay(Double, Int32) -> (Int32, Double, Double)
+
+pub fn ring_back_index(Int32, Int32, Int32) -> Int32
+
+pub fn sanitize_coupling(Double) -> Double
+
+pub fn sanitize_damping_gain(Double) -> Double
+
+pub fn sanitize_finite(Double) -> Double
+
+pub fn sanitize_pole_radius(Double) -> Double
+
+pub fn sanitize_sample_rate(Double) -> Double
+
+pub fn soft_clip(Double) -> Double
+
+pub fn validate_bytebeat_depth(Int32) -> Int32 raise PhysicalError
+
+pub fn validate_capacity(Int32) -> Int32 raise PhysicalError
+
+pub fn validate_coupling(Double) -> Double raise PhysicalError
+
+pub fn validate_frequency(Double, Double) -> Double raise PhysicalError
+
+pub fn validate_sample_rate(Double) -> Double raise PhysicalError
+
+// Errors
+pub suberror PhysicalError {
+  InvalidSampleRate(sr~ : Double)
+  InvalidFrequency(freq~ : Double)
+  InvalidCapacity(cap~ : Int32)
+  InvalidExpression(msg~ : String)
+}
+
+// Types and methods
+pub struct AcousticBodyResonator {
+  // private fields
+}
+pub fn AcousticBodyResonator::load_preset(Self, BodyPreset) -> Unit
+pub fn AcousticBodyResonator::mode_count(Self) -> Int32
+pub fn AcousticBodyResonator::mode_freq(Self, Int32) -> Double
+pub fn AcousticBodyResonator::new(sample_rate? : Double, preset? : BodyPreset, dry_mix? : Double, body_mix? : Double) -> Self
+pub fn AcousticBodyResonator::preset(Self) -> BodyPreset
+pub fn AcousticBodyResonator::render_block(Self, FixedArray[Double], FixedArray[Double], FixedArray[Double], Int32) -> Unit
+pub fn AcousticBodyResonator::reset(Self) -> Unit
+pub fn AcousticBodyResonator::set_blend(Self, Double, Double) -> Unit
+pub fn AcousticBodyResonator::set_stereo_bleed(Self, Double) -> Unit
+pub fn AcousticBodyResonator::set_thump_gain(Self, Double) -> Unit
+pub fn AcousticBodyResonator::tick(Self, Double) -> (Double, Double)
+pub fn AcousticBodyResonator::tick_with_thump(Self, Double, Double) -> (Double, Double)
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BodyPreset {
+  FeltUprightPiano
+  ConcertGrandBoard
+  ClassicalGuitar
+  CelloBody
+  IntimateWoodBox
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BytebeatExpr {
+  VarT
+  Const(Int32)
+  Add(BytebeatExpr, BytebeatExpr)
+  Sub(BytebeatExpr, BytebeatExpr)
+  Mul(BytebeatExpr, BytebeatExpr)
+  SafeDiv(BytebeatExpr, BytebeatExpr)
+  SafeMod(BytebeatExpr, BytebeatExpr)
+  BitAnd(BytebeatExpr, BytebeatExpr)
+  BitOr(BytebeatExpr, BytebeatExpr)
+  BitXor(BytebeatExpr, BytebeatExpr)
+  Shl(BytebeatExpr, BytebeatExpr)
+  Shr(BytebeatExpr, BytebeatExpr)
+}
+pub fn BytebeatExpr::sierpinski() -> Self
+pub fn BytebeatExpr::viznut_classic() -> Self
+
+pub struct BytebeatSynth {
+  // private fields
+}
+pub fn BytebeatSynth::new(BytebeatExpr, sample_rate? : Double, clock_hz? : Double, max_depth? : Int32) -> Self
+pub fn BytebeatSynth::render_block(Self, FixedArray[Double], Int32) -> Unit
+pub fn BytebeatSynth::set_clock_hz(Self, Double) -> Unit
+pub fn BytebeatSynth::set_expr(Self, BytebeatExpr) -> Unit
+pub fn BytebeatSynth::skip_frames(Self, Int32) -> Unit
+pub fn BytebeatSynth::tick(Self) -> Double
+
+pub struct Clap909 {
+  // private fields
+}
+pub fn Clap909::new(sample_rate? : Double, seed? : UInt32) -> Self
+pub fn Clap909::render_block(Self, FixedArray[Double], Int32) -> Unit
+pub fn Clap909::resonator_energy(Self) -> Double
+pub fn Clap909::tick(Self) -> Double
+pub fn Clap909::trigger(Self, Double, decay? : Double, tone? : Double) -> Unit
+
+pub struct CoupledStringPair {
+  // private fields
+}
+pub fn CoupledStringPair::coupling(Self) -> Double
+pub fn CoupledStringPair::energy(Self) -> Double
+pub fn CoupledStringPair::flare_cents(Self) -> Double
+pub fn CoupledStringPair::new(sample_rate? : Double, max_delay? : Int32, detune_cents? : Double, gamma? : Double) -> Self
+pub fn CoupledStringPair::note_on(Self, Double, Double, damping? : Double) -> Unit
+pub fn CoupledStringPair::reset(Self) -> Unit
+pub fn CoupledStringPair::set_coupling(Self, Double) -> Unit
+pub fn CoupledStringPair::set_coupling_checked(Self, Double) -> Unit raise PhysicalError
+pub fn CoupledStringPair::set_damping(Self, Double) -> Unit
+pub fn CoupledStringPair::set_detune_cents(Self, Double) -> Unit
+pub fn CoupledStringPair::set_dispersion_scale(Self, Double) -> Unit
+pub fn CoupledStringPair::tick(Self, Double) -> Double
+
+pub struct ExciterBank {
+  // private fields
+}
+pub fn ExciterBank::contact_duration_ms(Self) -> Double
+pub fn ExciterBank::is_active(Self) -> Bool
+pub fn ExciterBank::kind(Self) -> ExciterKind
+pub fn ExciterBank::new(sample_rate? : Double, kind? : ExciterKind, seed? : UInt32) -> Self
+pub fn ExciterBank::reset(Self) -> Unit
+pub fn ExciterBank::set_kind(Self, ExciterKind) -> Unit
+pub fn ExciterBank::tick(Self) -> (Double, Double)
+pub fn ExciterBank::tick_bowed(Self, Double) -> (Double, Double)
+pub fn ExciterBank::trigger(Self, Double, hardness? : Double) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExciterKind {
+  Plectrum
+  FeltHammer
+  BowStickSlip
+  BreathChiff
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GrainWindow {
+  Hann
+  Tukey(alpha~ : Double)
+}
+
+pub struct GranularCloud {
+  // private fields
+}
+pub fn GranularCloud::active_grains(Self) -> Int32
+pub fn GranularCloud::dropped_count(Self) -> Int32
+pub fn GranularCloud::new(sample_rate? : Double, params? : GranularParams, seed? : UInt32) -> Self
+pub fn GranularCloud::pool_capacity(Self) -> Int32
+pub fn GranularCloud::render_block(Self, FixedArray[Double], FixedArray[Double], FixedArray[Double], Int32) -> Unit
+pub fn GranularCloud::reset(Self) -> Unit
+pub fn GranularCloud::set_params(Self, GranularParams) -> Unit
+pub fn GranularCloud::trigger_burst(Self, Int32, Int32) -> Int32
+pub fn GranularCloud::trigger_grain(Self, Int32, pre_delay? : Int32) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GranularParams {
+  grain_size_samples : Int32
+  density_hz : Double
+  pitch_ratio : Double
+  position : Double
+  pos_jitter : Double
+  pitch_jitter : Double
+  pan_spread : Double
+  window : GrainWindow
+}
+pub fn GranularParams::default(sample_rate? : Double) -> Self
+
+pub struct HiHatMetal {
+  // private fields
+}
+pub fn HiHatMetal::choke(Self) -> Unit
+pub fn HiHatMetal::envelope_level(Self) -> Double
+pub fn HiHatMetal::new(sample_rate? : Double, seed? : UInt32) -> Self
+pub fn HiHatMetal::render_block(Self, FixedArray[Double], Int32) -> Unit
+pub fn HiHatMetal::tick(Self) -> Double
+pub fn HiHatMetal::trigger(Self, Double, open? : Bool, decay? : Double, tone? : Double, pitch_hz? : Double) -> Unit
+
+pub struct Kick808 {
+  // private fields
+}
+pub fn Kick808::new(sample_rate? : Double, seed? : UInt32) -> Self
+pub fn Kick808::render_block(Self, FixedArray[Double], Int32) -> Unit
+pub fn Kick808::resonator_energy(Self) -> Double
+pub fn Kick808::tick(Self) -> Double
+pub fn Kick808::trigger(Self, Double, freq_hz? : Double, decay? : Double, tone? : Double, drive? : Double) -> Unit
+
+pub struct ModalBank {
+  // private fields
+}
+pub fn ModalBank::active_modes(Self) -> Int32
+pub fn ModalBank::base_freq(Self) -> Double
+pub fn ModalBank::load_preset(Self, ModalPreset, Double, decay_scale? : Double) -> Unit
+pub fn ModalBank::mode_radius(Self, Int32) -> Double
+pub fn ModalBank::new(sample_rate? : Double, preset? : ModalPreset, base_freq? : Double, seed? : UInt32) -> Self
+pub fn ModalBank::render_block(Self, FixedArray[Double], Int32) -> Unit
+pub fn ModalBank::reset(Self) -> Unit
+pub fn ModalBank::resonator_energy(Self) -> Double
+pub fn ModalBank::set_mode(Self, Int32, Double, Double, Double) -> Unit
+pub fn ModalBank::strike(Self, Double, hardness? : Double) -> Unit
+pub fn ModalBank::tick(Self, external_exc? : Double) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ModalPreset {
+  Marimba
+  Vibraphone
+  Bell
+  SteelDrum
+  Woodblock
+}
+
+pub struct Rng {
+  // private fields
+}
+pub fn Rng::new(UInt32) -> Self
+pub fn Rng::next_bipolar(Self) -> Double
+pub fn Rng::next_u32(Self) -> UInt32
+pub fn Rng::next_unipolar(Self) -> Double
+
+pub struct Snare909 {
+  // private fields
+}
+pub fn Snare909::new(sample_rate? : Double, seed? : UInt32) -> Self
+pub fn Snare909::render_block(Self, FixedArray[Double], Int32) -> Unit
+pub fn Snare909::resonator_energy(Self) -> Double
+pub fn Snare909::tick(Self) -> Double
+pub fn Snare909::trigger(Self, Double, freq_hz? : Double, decay? : Double, snappy? : Double, tone? : Double) -> Unit
+
+pub struct SympatheticBus {
+  // private fields
+}
+pub fn SympatheticBus::new(sample_rate? : Double, feed_db? : Double) -> Self
+pub fn SympatheticBus::render_block(Self, FixedArray[Double], FixedArray[Double], FixedArray[Double], Int32) -> Unit
+pub fn SympatheticBus::reset(Self) -> Unit
+pub fn SympatheticBus::set_feed_db(Self, Double) -> Unit
+pub fn SympatheticBus::string_freq(Self, Int32) -> Double
+pub fn SympatheticBus::tick(Self, Double) -> (Double, Double)
+pub fn SympatheticBus::tune_chord(Self, Array[Double]) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WaveguideConfig {
+  sample_rate : Double
+  max_delay : Int32
+  damping_gain : Double
+  brightness : Double
+  pluck_position : Double
+  pick_direction : Double
+  dispersion : Double
+}
+pub fn WaveguideConfig::default(sample_rate? : Double) -> Self
+
+pub struct WaveguideString {
+  // private fields
+}
+pub fn WaveguideString::allpass_delay(Self) -> Double
+pub fn WaveguideString::allpass_eta(Self) -> Double
+pub fn WaveguideString::delay_line_energy(Self) -> Double
+pub fn WaveguideString::from_config(WaveguideConfig, seed? : UInt32) -> Self
+pub fn WaveguideString::loop_gain(Self) -> Double
+pub fn WaveguideString::new(sample_rate? : Double, max_delay? : Int32, seed? : UInt32) -> Self
+pub fn WaveguideString::pick_direction(Self) -> Double
+pub fn WaveguideString::pluck(Self, Double, velocity? : Double, pluck_pos? : Double, pick_dir? : Double) -> Unit
+pub fn WaveguideString::pluck_position(Self) -> Double
+pub fn WaveguideString::render_block(Self, FixedArray[Double], Int32) -> Unit
+pub fn WaveguideString::reset(Self) -> Unit
+pub fn WaveguideString::set_brightness(Self, Double) -> Unit
+pub fn WaveguideString::set_damping(Self, Double) -> Unit
+pub fn WaveguideString::set_dispersion(Self, Double) -> Unit
+pub fn WaveguideString::set_frequency(Self, Double) -> Unit
+pub fn WaveguideString::set_midi(Self, Double) -> Unit
+pub fn WaveguideString::tick(Self) -> Double
+
+pub struct WsolaStretcher {
+  // private fields
+}
+pub fn WsolaStretcher::delta_max(Self) -> Int32
+pub fn WsolaStretcher::find_best_lag(Self, FixedArray[Double], Int32) -> Int32
+pub fn WsolaStretcher::last_lag(Self) -> Int32
+pub fn WsolaStretcher::new(frame_len? : Int32, delta_max? : Int32) -> Self
+pub fn WsolaStretcher::render_block(Self, FixedArray[Double], FixedArray[Double], Int32) -> Unit
+pub fn WsolaStretcher::reset(Self) -> Unit
+pub fn WsolaStretcher::set_stretch_ratio(Self, Double) -> Unit
+
+pub struct ZdfSvf {
+  // private fields
+}
+pub fn ZdfSvf::energy(Self) -> Double
+pub fn ZdfSvf::new() -> Self
+pub fn ZdfSvf::reset(Self) -> Unit
+pub fn ZdfSvf::set_freq_q(Self, Double, Double, Double) -> Unit
+pub fn ZdfSvf::tick_bp(Self, Double) -> Double
+pub fn ZdfSvf::tick_hp(Self, Double) -> Double
+pub fn ZdfSvf::tick_lp(Self, Double) -> Double
+pub fn ZdfSvf::tick_outputs(Self, Double) -> (Double, Double, Double)
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ZzfxParams {
+  volume : Double
+  randomness : Double
+  frequency : Double
+  attack : Double
+  sustain : Double
+  release : Double
+  shape : Int32
+  shape_curve : Double
+  slide : Double
+  delta_slide : Double
+  pitch_jump : Double
+  pitch_jump_time : Double
+  repeat_time : Double
+  noise : Double
+  modulation : Double
+  bit_crush : Double
+  delay : Double
+  sustain_volume : Double
+  decay : Double
+  tremolo : Double
+  filter_hz : Double
+}
+pub fn ZzfxParams::default() -> Self
+
+pub struct ZzfxSynth {
+  // private fields
+}
+pub fn ZzfxSynth::is_done(Self) -> Bool
+pub fn ZzfxSynth::length(Self) -> Int32
+pub fn ZzfxSynth::new(ZzfxParams, sample_rate? : Double, seed? : UInt32) -> Self
+pub fn ZzfxSynth::render_block(Self, FixedArray[Double], Int32) -> Unit
+pub fn ZzfxSynth::sample_rate(Self) -> Double
+pub fn ZzfxSynth::skip_frames(Self, Int32) -> Unit
+pub fn ZzfxSynth::tick(Self) -> Double
+
+// Type aliases
+
+// Traits

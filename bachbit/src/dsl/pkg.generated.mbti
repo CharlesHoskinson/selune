@@ -1,0 +1,589 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/dsl"
+
+import {
+  "hoskinson/bachbit/harmony",
+  "hoskinson/bachbit/music",
+  "hoskinson/bachbit/score",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const DEFAULT_V2_FUEL_LIMIT : Int32 = 100000
+
+pub const MAX_EVENT_CURVE_POINTS : Int32 = 64
+
+pub const MAX_TRACK_CURVE_POINTS : Int32 = 1024
+
+pub fn all_control_schemas() -> Array[ControlSchemaEntry]
+
+pub fn apply_text_edit(String, TextEdit) -> String
+
+pub fn apply_text_edits(String, Array[TextEdit]) -> String
+
+pub fn byte_offset_to_cu(String, Int32) -> Int32
+
+pub fn compile_wzr(String, fuel_limit? : Int32) -> CompileOutput
+
+pub fn compile_wzr_v2(String, seed? : UInt64) -> CompiledSongV2 raise DslError
+
+pub fn compute_doc_rev(String) -> String
+
+pub fn cst_print(CstNode) -> String
+
+pub fn euclid_hits(Int32, Int32, Int32) -> Array[Bool]
+
+pub fn eval_signal_at_bar(SignalExpr, Double) -> Double
+
+pub fn levenshtein_distance(String, String) -> Int32
+
+pub fn lex_wzr(String) -> (Array[CstToken], Array[Diagnostic])
+
+pub fn lookup_control_schema(String) -> ControlSchemaEntry?
+
+pub fn parse_and_expand_mini(String, Int32, Int32, EventKind, String, FuelMeter, Array[LiveSpan], Array[Diagnostic]) -> Array[ParsedEvent] raise FuelError
+
+pub fn parse_cst(String) -> ParseResult
+
+pub fn parse_double_str(String) -> Double?
+
+pub fn parse_signal_expr(CstNode, UInt64, Array[Diagnostic]) -> SignalExpr?
+
+pub fn read_track_control(String, String, String) -> String?
+
+pub fn remap_live_spans(LiveSpanTable, TextEdit) -> LiveSpanTable
+
+pub fn sample_signal_for_event(String, SignalExpr, Double, Double, FuelMeter) -> @score.AutoCurve raise FuelError
+
+pub fn sample_signal_to_auto_curve(String, SignalExpr, Int32, FuelMeter, points_per_bar? : Int32, max_points? : Int32) -> @score.AutoCurve raise FuelError
+
+pub fn slice_span(String, TextSpan) -> String
+
+pub fn suggest_control_name(String) -> String?
+
+pub fn update_track_control(String, String, String, String) -> TextEdit?
+
+pub fn utf8_byte_len(String) -> Int32
+
+pub fn validate_control_call(String, TextSpan, Array[ControlArg], Array[TextSpan], TextSpan) -> (ControlSchemaEntry?, Array[Diagnostic])
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror DslError {
+  CompileFailed(diagnostics~ : Array[Diagnostic], message~ : String)
+  CyclicBinding(name~ : String, cycle~ : Array[String], span~ : TextSpan)
+  FuelLimitExceeded(used~ : Int32, limit~ : Int32, span~ : TextSpan)
+  InvalidSignal(message~ : String, span~ : TextSpan)
+}
+
+pub suberror FuelError {
+  OutOfFuel(span~ : TextSpan)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Applicability {
+  MachineApplicable
+  MaybeIncorrect
+  HasPlaceholders
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompileOutput {
+  ok : Bool
+  program : CompiledProgram?
+  diagnostics : Array[Diagnostic]
+  fuel_used : Int32
+  fuel_limit : Int32
+  doc_rev : String
+}
+
+#alias(ParsedSong)
+#derive(Eq, @debug.Debug)
+pub(all) struct CompiledProgram {
+  header : SongHeader
+  tracks : Array[CompiledTrack]
+  span_table : LiveSpanTable
+  doc_rev : String
+  total_events : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompiledSongV2 {
+  song : CompiledProgram
+  tempo_map : @score.TempoMap
+  total_bars : Int32
+  total_sec : Double
+  section_arcs : Array[@score.SectionArc]
+  track_curves : Array[(String, Array[@score.AutoCurve])]
+  tape_amount : Double
+  sympathetic_db : Double
+  room_preset : String
+  events : Array[EventV2]
+  diagnostics : Array[Diagnostic]
+  has_v2_features : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompiledTrack {
+  name : String
+  label_span : TextSpan
+  chain_span : TextSpan
+  params : TrackParams
+  controls : Array[ControlCall]
+  events : Array[ParsedEvent]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ControlArg {
+  Num(Double)
+  Str(String)
+  Ident(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ControlCall {
+  name : String
+  canonical : String
+  args : Array[ControlArg]
+  span : TextSpan
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ControlKind {
+  NumRange(Double, Double)
+  IntRange(Int32, Int32)
+  TwoNumRange(Double, Double, Double, Double)
+  OneOrTwoNumRange(Double, Double, Double, Double)
+  StrPattern
+  EnumChoice(Array[String])
+  ZeroArgs
+  EuclidSpec
+  EverySpec
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ControlSchemaEntry {
+  canonical : String
+  aliases : Array[String]
+  kind : ControlKind
+  doc : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CstElement {
+  Tok(CstToken)
+  Node(CstNode)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CstNode {
+  kind : NodeKind
+  span : TextSpan
+  children : Array[CstElement]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CstToken {
+  kind : TokenKind
+  text : String
+  span : TextSpan
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Diagnostic {
+  code : DiagnosticCode
+  severity : Severity
+  message : String
+  primary_span : TextSpan
+  secondary_spans : Array[LabeledSpan]
+  notes : Array[String]
+  fixes : Array[SuggestedFix]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagnosticCode {
+  SyntaxError
+  UnterminatedString
+  UnexpectedToken
+  UnknownDirective
+  UnknownControl
+  ControlOutOfRange
+  InvalidArity
+  InvalidArgument
+  MiniNotationError
+  FuelExhausted
+  StaleRevision
+  EmptySong
+  DuplicateTrack
+  LensTargetNotFound
+  CyclicReference
+  UnknownMotif
+  UnknownHarmony
+  UnknownSection
+  InvalidDynamicMark
+  InvalidSignalRange
+  OrnamentFuelExceeded
+  CounterpointConstraintFailed
+}
+pub fn DiagnosticCode::code_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EditResult {
+  accepted : Bool
+  compiled_ok : Bool
+  doc_rev : String
+  generation : Int32
+  active_program : CompiledProgram?
+  diagnostics : Array[Diagnostic]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EventKind {
+  Sound
+  Note
+  Chord
+  Rest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EventV2 {
+  onset_sec : Double
+  dur_sec : Double
+  midi : Double
+  velocity : Double
+  gain : Double
+  pan : Double
+  lpf : Double
+  hpf : Double
+  resonance : Double
+  fm : Double
+  fmh : Double
+  wt_pos : Double
+  vibrato_depth : Double
+  vibrato_delay_ms : Double
+  glide_sec : Double
+  synth : String
+  ftype : String
+  sample_name : String
+  stage_plane : @score.DepthPlane
+  body_preset : String
+  exciter_kind : String
+  coupled : Bool
+  mod_preset : String
+  vintage : Double
+  room : Double
+  rt60 : Double
+  delay : Double
+  delayfb : Double
+  chorus : Double
+  cut_group : Int32
+  orbit : Int32
+  bar_index : Int32
+}
+pub fn EventV2::default() -> Self
+
+pub struct FuelMeter {
+  mut remaining : Int32
+  limit : Int32
+}
+pub fn FuelMeter::consume(Self, Int32, TextSpan) -> Unit raise FuelError
+pub fn FuelMeter::new(Int32) -> Self
+pub fn FuelMeter::used(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HarmonySpec {
+  name : String
+  spans : Array[@harmony.HarmonicSpan]
+  cadence_spans : Array[@harmony.HarmonicSpan]
+  voicings : Array[Array[Int32]]
+  cadence_voicings : Array[Array[Int32]]
+  idiom : @harmony.VoicingIdiom
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LabeledSpan {
+  span : TextSpan
+  label : String
+}
+
+pub struct LiveSession {
+  // private fields
+}
+pub fn LiveSession::active_program(Self) -> CompiledProgram?
+pub fn LiveSession::apply_edit(Self, String, String) -> EditResult
+pub fn LiveSession::apply_suggested_fix(Self, String, SuggestedFix) -> EditResult
+pub fn LiveSession::current_rev(Self) -> String
+pub fn LiveSession::current_source(Self) -> String
+pub fn LiveSession::generation(Self) -> Int32
+pub fn LiveSession::last_diagnostics(Self) -> Array[Diagnostic]
+pub fn LiveSession::last_good_source(Self) -> String?
+pub fn LiveSession::new(String, fuel_limit? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LiveSpan {
+  id : Int32
+  span : TextSpan
+  track : String
+  valid : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LiveSpanTable {
+  spans : Array[LiveSpan]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MasterConfig {
+  ceiling_db : Double
+  drive : Double
+  gain : Double
+  limiter : String
+}
+pub fn MasterConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NodeKind {
+  SourceFile
+  HeaderDirective
+  MasterBlock
+  MasterEntry
+  TrackDecl
+  ExprChain
+  CallExpr
+  MethodCall
+  ArgList
+  Arg
+  Literal
+  IdentRef
+  TempoMapBlock
+  HarmonyBlock
+  MotifDecl
+  LetDecl
+  FugueBlock
+  CanonBlock
+  SectionBlock
+  ArrangeStmt
+  StageBlock
+  NamedArg
+  BinaryExpr
+  ParenExpr
+  ArrayLit
+  BlockEntry
+  ErrorNode
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParseResult {
+  root : CstNode
+  diagnostics : Array[Diagnostic]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParsedEvent {
+  bar_start : Double
+  bar_end : Double
+  kind : EventKind
+  value : String
+  sample_index : Int32
+  span_id : Int32
+  source_span : TextSpan
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Severity {
+  Error
+  Warning
+  Info
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SignalExpr {
+  Const(Double)
+  Wave(kind~ : SignalWave, rate~ : Double, lo~ : Double, hi~ : Double, is_exp~ : Bool, phase~ : Double, loop_bars~ : Double, seed~ : UInt64, span~ : TextSpan)
+  Ramp(from~ : Double, to~ : Double, bars~ : Double, curve~ : @score.CurveKind, span~ : TextSpan)
+  Env(points~ : Array[(Double, Double)], curve~ : @score.CurveKind, span~ : TextSpan)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SignalWave {
+  SigSine
+  SigTri
+  SigSaw
+  SigCosine
+  SigPerlin
+  SigPerlin2
+  SigRand
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SongHeader {
+  tempo : Double
+  bars : Int32
+  scale : String
+  tuning : String
+  seed : Int32
+  title : String
+  master : MasterConfig
+}
+pub fn SongHeader::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StageConfig {
+  tape_amount : Double
+  sympathetic_db : Double
+  room_preset : String
+}
+pub fn StageConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SuggestedFix {
+  title : String
+  applicability : Applicability
+  edits : Array[TextEdit]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TextEdit {
+  span : TextSpan
+  replacement : String
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct TextSpan {
+  start : Int32
+  end : Int32
+}
+pub fn TextSpan::len(Self) -> Int32
+pub fn TextSpan::new(Int32, Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TokenKind {
+  Whitespace
+  Newline
+  LineComment
+  BlockComment
+  Ident
+  Number
+  StringLit
+  Colon
+  Dot
+  Comma
+  LParen
+  RParen
+  LBrace
+  RBrace
+  LBracket
+  RBracket
+  Plus
+  Pipe
+  Arrow
+  Equals
+  At
+  Semicolon
+  ErrorTok
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TrackParams {
+  sound : String
+  gain : Double
+  pan : Double
+  lpf : Double
+  hpf : Double
+  resonance : Double
+  ftype : String
+  fm : Double
+  fmh : Double
+  detune : Double
+  attack : Double
+  decay : Double
+  sustain : Double
+  release : Double
+  room : Double
+  rt60 : Double
+  delay : Double
+  delayfb : Double
+  duck : Double
+  orbit : Int32
+  cut : Int32
+  drive : Double
+  voicing : Bool
+  during_start : Double
+  during_end : Double
+  intensity_min : Double
+  intensity_max : Double
+}
+pub fn TrackParams::default(Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V2Event {
+  bar_start : Double
+  bar_end : Double
+  midi : Double
+  is_sound : Bool
+  sample_name : String
+  velocity : Double
+  gate_ratio : Double
+  glide_sec : Double
+  vibrato_depth : Double
+  vibrato_delay_ms : Double
+  ornament : @music.Ornament?
+  span : TextSpan
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V2PatternValue {
+  events : Array[V2Event]
+  bars : Int32
+  state : V2TrackState
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V2TrackState {
+  sound : String
+  ftype : String
+  gain : Double
+  pan : Double
+  lpf : Double
+  hpf : Double
+  resonance : Double
+  fm : Double
+  fmh : Double
+  wt_pos : Double
+  detune : Double
+  attack : Double
+  decay : Double
+  sustain : Double
+  release : Double
+  room : Double
+  rt60 : Double
+  delay : Double
+  delayfb : Double
+  chorus : Double
+  duck : Double
+  drive : Double
+  cut_group : Int32
+  orbit : Int32
+  stage_plane : @score.DepthPlane
+  body_preset : String
+  exciter_kind : String
+  coupled : Bool
+  mod_preset : String
+  vintage : Double
+  rit_amount : Double
+  humanize_ms : Double
+  humanize_vel : Double
+  breath_beats : Double
+  during_start : Double
+  during_end : Double
+  intensity_min : Double
+  intensity_max : Double
+  voicing : Bool
+  signals : Array[(String, SignalExpr)]
+}
+pub fn V2TrackState::default(Int32) -> Self
+
+// Type aliases
+
+// Traits

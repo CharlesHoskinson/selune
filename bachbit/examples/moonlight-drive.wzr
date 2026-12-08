@@ -1,0 +1,32 @@
+// Moonlight Drive — 80s Cyberpunk Synthwave (16 bars, 118 BPM, C minor, 12-EDO)
+// Structure:
+//   Bars 0-4:  Atmospheric ladder bass + warm FDN supersaw pad + subtle hats
+//   Bars 4-8:  Interlocking 4-op TZFM arpeggio + 909 snare groove enter
+//   Bars 8-14: Full synthwave drop — pumping 808 kick, wide JP-8000 chords, soaring lead, stereo delay
+//   Bars 14-16: Drums drop out, chords & echoes shimmer into the Hadamard FDN hall
+tempo 118
+bars 16
+scale "C minor"
+tuning "12edo"
+master { ceiling: -1.0, drive: 0.45 }
+
+// Rhythm section (orbit 0 — sidechain trigger for orbits 1 & 2)
+kick_main: s("bd ~ bd ~").gain(0.95).during(4, 14).orbit(0)
+kick_fill: s("bd ~ bd [bd bd]").gain(0.9).during(7, 8).orbit(0)
+snare: s("~ sd ~ sd").gain(0.82).during(4, 14).orbit(0)
+hats_intro: s("hh*4").gain(0.24).cut(1).during(0, 4).orbit(0)
+hats_drive: s("hh*8").gain(0.34).cut(1).during(4, 14).orbit(0)
+open_hat: s("~ ~ ~ oh").gain(0.28).cut(1).during(8, 14).orbit(0)
+clap_accent: s("~ ~ ~ cp").gain(0.55).during(8, 14).orbit(0)
+
+// Pumping nonlinear 4-pole Moog ladder bass (orbit 1)
+bass_pulse: note("<[c2 c2 c2 c2] [ab1 ab1 ab1 ab1] [f1 f1 f1 f1] [g1 g1 g1 g1]>").s("saw").ftype("ladder").lpf(480).resonance(1.5).attack(0.008).decay(0.16).sustain(0.45).release(0.12).drive(0.8).duck(0.6).gain(0.92).during(0, 14).orbit(1)
+sub_outro: note("<c2 g1>").s("sine").attack(0.08).sustain(0.8).release(0.9).gain(0.75).during(14, 16).orbit(1)
+
+// Viterbi-voiced JP-8000 7-oscillator supersaw pad & chords (orbit 2)
+pad_intro: chord("<Cm7 Abmaj7 Fm7 G7>").s("supersaw").voicing().detune(0.55).lpf(1600).attack(0.28).decay(0.4).sustain(0.75).release(0.8).room(0.48).rt60(3.2).gain(0.56).during(0, 8).orbit(2)
+chords_drop: chord("<Cm7 Abmaj7 Fm7 G7>").s("supersaw").voicing().detune(0.65).lpf(3200).resonance(0.6).attack(0.06).decay(0.3).sustain(0.72).release(0.65).room(0.42).rt60(2.8).duck(0.55).gain(0.68).during(8, 16).orbit(2)
+
+// Interlocking 4-op TZFM arpeggio & soaring drop melody (orbit 3)
+arp_tzfm: note("<[c4 eb4 g4 bb4 c5 g4 eb4 d4] [ab3 c4 eb4 g4 ab4 eb4 c4 bb3] [f3 ab3 c4 eb4 f4 c4 ab3 g3] [g3 b3 d4 f4 g4 d4 b3 d4]>").s("tzfm").fm(2.2).fmh(2.0).lpf(4200).attack(0.005).decay(0.14).sustain(0.22).release(0.18).delay(0.32).delayfb(0.42).room(0.32).duck(0.4).gain(0.48).during(4, 16).orbit(3)
+lead_hook: note("<[g5 ~ eb5 f5 g5 ~ bb5 g5] [ab5 ~ g5 eb5 c5 ~ ~ ~] [f5 ~ eb5 c5 f5 ~ g5 ab5] [g5 ~ f5 d5 b4 ~ d5 ~]>").s("pulse").ftype("ladder").lpf(4800).resonance(0.9).attack(0.015).decay(0.22).sustain(0.62).release(0.38).delay(0.36).delayfb(0.45).room(0.4).pan(0.6).gain(0.58).during(8, 14).orbit(3)

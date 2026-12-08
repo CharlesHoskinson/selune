@@ -1,0 +1,27 @@
+// Velvet Fractals — 19-EDO Microtonal IDM & Polymetric Electronica (16 bars, 126 BPM, D minor)
+// Showcases:
+//   - Scala 19-EDO tuning (sweeter minor thirds & crystalline microtonal harmonies!)
+//   - Euclidean polymetric rhythms: bd(3,8), cp(2,8), hh(11,16)
+//   - Liquid 4-op TZFM bass through nonlinear Sallen-Key resonant filter
+//   - Shimmering modal bells, plucked accents, and lush wide supersaw swells
+tempo 126
+bars 16
+scale "D minor"
+tuning "19edo"
+master { ceiling: -1.0, drive: 0.35 }
+
+// Euclidean polymetric drum kit (orbit 0)
+kick_euclid: s("bd(3,8)").gain(0.95).during(2, 14).orbit(0)
+snare_idm: s("~ sd ~ [sd ~]").gain(0.76).during(4, 14).orbit(0)
+clap_euclid: s("cp(2,8,1)").gain(0.56).during(6, 14).orbit(0)
+hats_poly: s("hh(11,16)").gain(0.32).cut(1).during(0, 14).orbit(0)
+
+// Liquid 4-op TZFM bass through Sallen-Key filter (orbit 1)
+bass_tzfm: note("<[d2 d2 ~ a1 d2 ~ f2 e2] [bb1 bb1 ~ f1 bb1 ~ d2 c2] [g1 g1 ~ d2 g1 ~ bb1 a1] [a1 a1 ~ e2 a1 ~ c2 cs2]>").s("tzfm").fm(2.6).fmh(1.5).ftype("sallenkey").lpf(760).resonance(1.1).attack(0.005).decay(0.14).sustain(0.38).release(0.12).drive(0.7).duck(0.58).gain(0.90).during(0, 15).orbit(1)
+
+// Wide 19-EDO JP-8000 supersaw chords (orbit 2)
+pad_19edo: chord("<Dm7 Bbmaj7 Gm7 A7>").s("supersaw").voicing().detune(0.58).lpf(3000).attack(0.14).decay(0.35).sustain(0.68).release(0.75).room(0.46).rt60(3.0).duck(0.5).gain(0.60).during(4, 16).orbit(2)
+
+// Microtonal modal bells & plucked fractal counterpoint (orbit 3)
+bells_poly: note("<[d5 ~ a4 f5 ~ e5 a5 ~] [bb4 ~ f5 d5 ~ c5 f5 ~] [g4 ~ d5 bb4 ~ a4 d5 ~] [a4 ~ e5 cs5 ~ d5 e5 ~]>").s("bell").delay(0.34).delayfb(0.46).room(0.45).rt60(3.0).pan(0.32).gain(0.46).during(0, 16).orbit(3)
+pluck_idm: note("<[f4 a4 d5 e5 f5 d5 a4 g4] [d4 f4 bb4 c5 d5 bb4 f4 e4] [bb3 d4 g4 a4 bb4 g4 d4 c4] [cs4 e4 a4 b4 cs5 a4 e4 d4]>").s("pluck").delay(0.28).delayfb(0.4).room(0.35).pan(0.68).gain(0.68).during(8, 15).orbit(3)

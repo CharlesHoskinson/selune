@@ -1,0 +1,298 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/graph"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn render_timeline_sliced(VoicePool, BlockSlicer, Array[TimedEvent], total_frames~ : Int32, block_size~ : Int32) -> (FixedArray[Double], FixedArray[Double]) raise GraphError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror GraphError {
+  ZeroDelayCycle
+  UnknownNode
+  InvalidBuffer
+}
+
+// Types and methods
+pub struct AudioGraphBuilder {
+  // private fields
+}
+pub fn AudioGraphBuilder::add_node(Self, key~ : NodeKey, name~ : String, inputs~ : Int32, outputs~ : Int32, latency_frames? : Int32, supports_in_place? : Bool) -> NodeId raise GraphError
+pub fn AudioGraphBuilder::compile(Self, block_frames? : Int32, version? : Int64) -> CompiledSchedule raise GraphError
+pub fn AudioGraphBuilder::connect(Self, src_node~ : NodeId, src_port~ : Int32, dst_node~ : NodeId, dst_port~ : Int32, kind? : EdgeKind) -> Unit raise GraphError
+pub fn AudioGraphBuilder::edge_count(Self) -> Int32
+pub fn AudioGraphBuilder::edges(Self) -> Array[EdgeSpec]
+pub fn AudioGraphBuilder::new() -> Self
+pub fn AudioGraphBuilder::node_count(Self) -> Int32
+
+pub struct BlockSlicer {
+  // private fields
+}
+pub fn BlockSlicer::max_block_frames(Self) -> Int32
+pub fn BlockSlicer::new(max_block_frames? : Int32) -> Self raise GraphError
+pub fn BlockSlicer::slice_block(Self, Int64, Int32, Array[TimedEvent]) -> Array[SliceSpan] raise GraphError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BufferState {
+  Silent
+  Constant(Double)
+  Active
+}
+
+pub struct CommandRing[T] {
+  // private fields
+}
+pub fn[T] CommandRing::available_write(Self[T]) -> Int32
+pub fn[T] CommandRing::capacity(Self[T]) -> Int32
+pub fn[T] CommandRing::drain(Self[T], Int32, (T) -> Unit) -> Int32
+pub fn[T] CommandRing::is_empty(Self[T]) -> Bool
+pub fn[T] CommandRing::is_full(Self[T]) -> Bool
+pub fn[T] CommandRing::len(Self[T]) -> Int32
+pub fn[T] CommandRing::new(Int32) -> Self[T] raise GraphError
+pub fn[T] CommandRing::try_pop(Self[T]) -> T?
+pub fn[T] CommandRing::try_push(Self[T], T) -> Bool
+
+pub struct CompiledSchedule {
+  // private fields
+}
+pub fn CompiledSchedule::arena_len(Self) -> Int32
+pub fn CompiledSchedule::block_frames(Self) -> Int32
+pub fn CompiledSchedule::buffer_offset(Self, Int32) -> Int32 raise GraphError
+pub fn CompiledSchedule::buffer_state(Self, Int32) -> BufferState raise GraphError
+pub fn CompiledSchedule::clear_buffer(Self, Int32, Int32) -> Unit raise GraphError
+pub fn CompiledSchedule::execute_sum_ops(Self, ScheduledNode, Int32) -> Unit raise GraphError
+pub fn CompiledSchedule::feedback_taps(Self) -> Array[FeedbackTap]
+pub fn CompiledSchedule::intervals(Self) -> Array[LiveInterval]
+pub fn CompiledSchedule::num_buffers(Self) -> Int32
+pub fn CompiledSchedule::read_sample(Self, Int32, Int32) -> Double raise GraphError
+pub fn CompiledSchedule::set_buffer_state(Self, Int32, BufferState) -> Unit raise GraphError
+pub fn CompiledSchedule::steps(Self) -> Array[ScheduledNode]
+pub fn CompiledSchedule::verify_non_aliasing(Self) -> Bool
+pub fn CompiledSchedule::verify_topological_order(Self, Array[EdgeSpec]) -> Bool
+pub fn CompiledSchedule::version(Self) -> Int64
+pub fn CompiledSchedule::write_sample(Self, Int32, Int32, Double) -> Unit raise GraphError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EdgeKind {
+  Direct
+  Feedback(delay_frames~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EdgeSpec {
+  src_node : NodeId
+  src_port : Int32
+  dst_node : NodeId
+  dst_port : Int32
+  kind : EdgeKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EventPayload {
+  NoteOn(note~ : Int32, channel~ : Int32, velocity~ : Double, freq_hz~ : Double, duration_frames~ : Int64, release_frames~ : Int32, priority~ : PriorityClass, cut_group~ : Int32, pan~ : Double)
+  NoteOff(note~ : Int32, channel~ : Int32)
+  ParamChange(node_key~ : NodeKey, param_id~ : Int32, value~ : Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FeedbackTap {
+  edge_index : Int32
+  src_node : NodeId
+  src_port : Int32
+  dst_node : NodeId
+  dst_port : Int32
+  src_buf : Int32
+  dst_buf : Int32
+  delay_frames : Int32
+}
+
+pub struct LiveGraphEngine {
+  // private fields
+}
+pub fn LiveGraphEngine::active_schedule(Self) -> CompiledSchedule
+pub fn LiveGraphEngine::active_version(Self) -> Int64
+pub fn LiveGraphEngine::advance_crossfade(Self, Int32) -> Unit
+pub fn LiveGraphEngine::apply_pending_commands(Self, max_cmds? : Int32) -> Int32
+pub fn LiveGraphEngine::crossfade_remaining(Self) -> Int32
+pub fn LiveGraphEngine::is_crossfading(Self) -> Bool
+pub fn LiveGraphEngine::new(CompiledSchedule, ring_capacity? : Int32, crossfade_frames? : Int32) -> Self raise GraphError
+pub fn LiveGraphEngine::node_state(Self, NodeKey) -> NodeStateSnapshot?
+pub fn LiveGraphEngine::reclaim_retired(Self, max_items? : Int32) -> Array[RtReclaim]
+pub fn LiveGraphEngine::rejected_submissions(Self) -> Int64
+pub fn LiveGraphEngine::set_node_state(Self, NodeStateSnapshot) -> Unit
+pub fn LiveGraphEngine::submit_gain(Self, key~ : NodeKey, gain~ : Double) -> Bool
+pub fn LiveGraphEngine::submit_graph(Self, AudioGraphBuilder, block_frames? : Int32) -> Int64 raise GraphError
+pub fn LiveGraphEngine::swap_count(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LiveInterval {
+  virtual_id : Int32
+  color : Int32
+  def_rank : Int32
+  last_use_rank : Int32
+  owner_node : NodeId
+  is_output : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationReport {
+  old_version : Int64
+  new_version : Int64
+  migrated_keys : Array[NodeKey]
+  dropped_keys : Array[NodeKey]
+  added_keys : Array[NodeKey]
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct NodeId(Int32)
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct NodeKey(UInt64)
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NodeSpec {
+  id : NodeId
+  key : NodeKey
+  name : String
+  inputs : Int32
+  outputs : Int32
+  latency_frames : Int32
+  supports_in_place : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NodeStateSnapshot {
+  key : NodeKey
+  state_tag : Int32
+  mut gain : Double
+  mut delay_cursor : Int32
+  mut preserved_energy : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PriorityClass {
+  BassRoot
+  MelodyTop
+  Percussion
+  Normal
+}
+
+pub(all) enum RtCommand {
+  SwapSchedule(CompiledSchedule)
+  SetNodeGain(key~ : NodeKey, gain~ : Double)
+  NoteEvent(TimedEvent)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RtReclaim {
+  RetiredSchedule(version~ : Int64, num_buffers~ : Int32)
+  SwapApplied(MigrationReport)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScheduledNode {
+  node_id : NodeId
+  key : NodeKey
+  name : String
+  topo_rank : Int32
+  in_buffers : Array[Int32]
+  in_clear_mask : Array[Bool]
+  out_buffers : Array[Int32]
+  sum_ops : Array[SumOp]
+  pdc_delay_frames : Int32
+  in_place : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SliceSpan {
+  offset : Int32
+  frames : Int32
+  start_frame : Int64
+  event_start : Int32
+  event_end : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StealPolicy {
+  prefer_releasing : Bool
+  prefer_quietest : Bool
+  protect_bass_root : Bool
+  protect_melody_top : Bool
+  retrigger_same_pitch : Bool
+  steal_fade_frames : Int32
+}
+pub fn StealPolicy::default(Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SumOp {
+  inputs : Array[Int32]
+  output : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TimedEvent {
+  frame : Int64
+  payload : EventPayload
+}
+
+pub struct VoicePool {
+  // private fields
+}
+pub fn VoicePool::active_voices(Self) -> Int32
+pub fn VoicePool::choke_group(Self, Int32, Int64) -> Unit
+pub fn VoicePool::fade_reserve(Self) -> Int32
+pub fn VoicePool::fading_voices(Self) -> Int32
+pub fn VoicePool::invariants_hold(Self) -> Bool
+pub fn VoicePool::max_polyphony(Self) -> Int32
+pub fn VoicePool::new(max_polyphony~ : Int32, fade_reserve~ : Int32, sample_rate~ : Double, policy? : StealPolicy) -> Self raise GraphError
+pub fn VoicePool::note_off(Self, frame~ : Int64, note~ : Int32, channel? : Int32) -> Unit
+pub fn VoicePool::note_on(Self, frame~ : Int64, note~ : Int32, channel? : Int32, velocity? : Double, freq_hz~ : Double, duration_frames? : Int64, attack_frames? : Int32, release_frames? : Int32, priority? : PriorityClass, cut_group? : Int32, pan? : Double) -> Int32
+pub fn VoicePool::peak_busy_voices(Self) -> Int32
+pub fn VoicePool::pool_capacity(Self) -> Int32
+pub fn VoicePool::raised_cosine_gain(Self, Int32) -> Double
+pub fn VoicePool::render_slice(Self, start_frame~ : Int64, out_left~ : FixedArray[Double], out_right~ : FixedArray[Double], offset~ : Int32, frames~ : Int32) -> Unit raise GraphError
+pub fn VoicePool::slot(Self, Int32) -> VoiceSlot raise GraphError
+pub fn VoicePool::steal_count(Self) -> Int64
+pub fn VoicePool::total_busy_voices(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VoiceSlot {
+  id : Int32
+  mut stage : VoiceStage
+  mut note : Int32
+  mut channel : Int32
+  mut velocity : Double
+  mut freq_hz : Double
+  mut phase : Double
+  mut pan_l : Double
+  mut pan_r : Double
+  mut onset_frame : Int64
+  mut gate_end_frame : Int64
+  mut attack_frames : Int32
+  mut release_frames : Int32
+  mut release_elapsed : Int32
+  mut age_frames : Int64
+  mut env_level : Double
+  mut release_start_level : Double
+  mut rms_est : Double
+  mut priority : PriorityClass
+  mut cut_group : Int32
+  mut steal_fade_pos : Int32
+  mut steal_fade_len : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoiceStage {
+  Free
+  Attack
+  Sustain
+  Release
+  StealFade
+}
+
+// Type aliases
+
+// Traits

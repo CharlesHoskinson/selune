@@ -1,0 +1,276 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/bachbit/form"
+
+import {
+  "hoskinson/bachbit/music",
+  "hoskinson/bachbit/score",
+  "hoskinson/bachbit/time",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const GOLDEN_RATIO : Double = 0.6180339887498949
+
+pub const MAX_SILENCE_DUTY : Double = 0.85
+
+pub const MIN_SILENCE_DUTY : Double = 0.35
+
+pub const WUNDT_OPTIMUM : Double = 0.3819660112501051
+
+pub fn apply_motivic_op(Array[MotifNote], MotivicOp, Array[Int32]) -> Array[MotifNote]
+
+pub fn audit_adaptive_graph(@score.AdaptiveGraph) -> Unit raise DirectorError
+
+pub fn audit_narrative_plan(NarrativePlan) -> Unit raise FormError
+
+pub fn bark_band_hz_range(BarkBand) -> (Double, Double)
+
+pub fn compute_jaccard_novelty(Array[Int32], Array[Int32]) -> Double
+
+pub fn default_eno_coprime_loops() -> Array[CoprimeVoiceLoop]
+
+pub fn hypermetric_weight(Int32, Double) -> Double
+
+pub fn validate_coprime_loop(CoprimeVoiceLoop) -> Unit raise DirectorError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror DirectorError {
+  InvalidSilenceDuty(id~ : String, duty~ : Double)
+  InvalidLoopPeriod(id~ : String, period_beats~ : Double)
+  EmptyPitchPool(id~ : String)
+  EmptyAdaptiveGraph
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror FormError {
+  InvalidTotalBars(bars~ : Int32)
+  InvalidBaseBpm(bpm~ : Double)
+  ClimaxOutOfGoldenBand(ratio~ : Double)
+  MissingPreClimaxBreath(beats~ : Double)
+  OutroTooLoud(outro_lufs~ : Double, climax_lufs~ : Double)
+  NoveltyOutOfWundtBand(index~ : Int32, novelty~ : Double)
+  MissingClimaxSection
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror OrchestrationError {
+  SubBandCollision(count~ : Int32)
+  SubBandNotMonoDry(track_id~ : Int32)
+  PadMissingBassClearance(track_id~ : Int32, hpf_hz~ : Double)
+  CoreMidMasking(active_count~ : Int32, max_allowed~ : Int32)
+  CriticalMidOverload(count_200_2000~ : Int32, max_allowed~ : Int32)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum BarkBand {
+  B0Sub
+  B1Bass
+  B2LowMid
+  B3CoreMid
+  B4Presence
+  B5Air
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CadenceKind {
+  None
+  HalfCadence
+  ImperfectAuth
+  PerfectAuth
+  Deceptive
+  Plagal
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompiledPhrase {
+  form : PhraseForm
+  bars : Int32
+  notes : Array[MotifNote]
+  antecedent_cadence : CadenceKind
+  consequent_cadence : CadenceKind
+  presentation_density : Double
+  continuation_density : Double
+}
+pub fn CompiledPhrase::to_music(Self) -> @music.Music[Int32]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CoprimeVoiceLoop {
+  id : String
+  period_beats : Double
+  phase_offset_beats : Double
+  silence_duty : Double
+  pitch_pool : Array[Int32]
+  track_id : Int32
+  orbit : Int32
+  synth : @score.SynthKind
+}
+pub fn CoprimeVoiceLoop::new(id~ : String, period_beats~ : Double, phase_offset_beats? : Double, silence_duty? : Double, pitch_pool~ : Array[Int32], track_id? : Int32, orbit? : Int32, synth? : @score.SynthKind) -> Self raise DirectorError
+
+pub struct EnoAdaptiveDirector {
+  // private fields
+}
+pub fn EnoAdaptiveDirector::build_adaptive_graph(Self, NarrativePlan) -> @score.AdaptiveGraph
+pub fn EnoAdaptiveDirector::mutate_passacaglia_pass(Self, Array[MotifNote], Int32) -> Array[MotifNote]
+pub fn EnoAdaptiveDirector::new(Array[CoprimeVoiceLoop], Array[Int32], UInt64) -> Self raise DirectorError
+pub fn EnoAdaptiveDirector::pass_count(Self) -> Int32
+pub fn EnoAdaptiveDirector::render_coprime_events(Self, Double, beats_per_cycle? : Int32) -> Array[@score.EventV3]
+pub fn EnoAdaptiveDirector::schedule_section_stinger(Self, @score.AdaptiveGraph, String, Int64, Double, Double) -> (Int64, Int64)?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FormTemplate {
+  Sonata
+  Rondo(Int32)
+  ThemeVariations(Int32)
+  Passacaglia(Int32)
+  ThroughComposed(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KlangfarbenHandoff {
+  phrase_index : Int32
+  from_track : Int32
+  to_track : Int32
+  handoff_bar : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MotifNote {
+  midi : Int32
+  dur_beats : @time.Rat
+  velocity : Double
+  is_rest : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MotivicOp {
+  DiatonicTranspose(Int32)
+  Sequence(Int32, Int32)
+  Fragment(Int32)
+  Liquidate
+  RhythmicScale(@time.Rat)
+  Invert(Int32)
+  Retrograde
+  IntervalExpand(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MotivicPhraseEngine {
+}
+pub fn MotivicPhraseEngine::compile_compound_period(Array[MotifNote], Int32, Array[Int32]) -> CompiledPhrase
+pub fn MotivicPhraseEngine::compile_period(Array[MotifNote], Int32, Array[Int32]) -> CompiledPhrase
+pub fn MotivicPhraseEngine::compile_sentence(Array[MotifNote], Int32, Array[Int32]) -> CompiledPhrase
+pub fn MotivicPhraseEngine::new() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NarrativeFormPlanner {
+}
+pub fn NarrativeFormPlanner::new() -> Self
+pub fn NarrativeFormPlanner::plan(FormTemplate, Int32, Double, UInt64) -> NarrativePlan raise FormError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NarrativePlan {
+  template : FormTemplate
+  total_bars : Int32
+  base_bpm : Double
+  nodes : Array[ProlongNode]
+  section_arcs : Array[@score.SectionArc]
+  tempo_map : @score.TempoMap
+  macro_curves : Array[@score.AutoCurve]
+  climax_bar : Int32
+  climax_pos_ratio : Double
+  wundt_novelty_trace : Array[Double]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Orchestrator {
+}
+pub fn Orchestrator::audit_assignments(Array[VoiceAssignment]) -> Unit raise OrchestrationError
+pub fn Orchestrator::build_expressive_meta(NarrativePlan, Array[SectionOrchestration]) -> @score.ExpressiveMeta
+pub fn Orchestrator::new() -> Self
+pub fn Orchestrator::orchestrate_plan(NarrativePlan, Array[(Int32, String, VoiceRole)]) -> Array[SectionOrchestration] raise OrchestrationError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PhraseForm {
+  Sentence
+  Period
+  CompoundPeriod
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProlongNode {
+  section_id : String
+  start_bar : Int32
+  bars : Int32
+  key_offset_semis : Int32
+  mode_shift : Int32
+  target_tension : Double
+  target_novelty : Double
+  target_lufs : Double
+  cadence : CadenceKind
+  pre_arrival_breath_beats : Double
+  rubato_end_ratio : Double
+  is_climax : Bool
+  children : Array[ProlongNode]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RegisterWedge {
+  start_bar : Int32
+  end_bar : Int32
+  bass_start_midi : Int32
+  bass_end_midi : Int32
+  soprano_start_midi : Int32
+  soprano_end_midi : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SectionOrchestration {
+  section_name : String
+  start_bar : Int32
+  end_bar : Int32
+  texture : TextureState
+  assignments : Array[VoiceAssignment]
+  handoffs : Array[KlangfarbenHandoff]
+  wedge : RegisterWedge?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TextureState {
+  Monophony
+  MelodyAccomp
+  Antiphony
+  Polyphony
+  Breakdown
+  TuttiClimax
+  Morendo
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VoiceAssignment {
+  track_id : Int32
+  voice_name : String
+  role : VoiceRole
+  band : BarkBand
+  plane : @score.DepthPlane
+  hpf_hz : Double
+  min_midi : Int32
+  max_midi : Int32
+  active : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoiceRole {
+  SubBass
+  Bass
+  PadSupport
+  ForegroundLead
+  CounterMelody
+  Percussion
+  Sparkle
+}
+
+// Type aliases
+
+// Traits

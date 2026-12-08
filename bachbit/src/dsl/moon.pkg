@@ -1,0 +1,12 @@
+pkgtype(kind: "library")
+
+import {
+  "hoskinson/bachbit/time" @time,
+  "hoskinson/bachbit/harmony" @harmony,
+  "hoskinson/bachbit/score" @score,
+  "hoskinson/bachbit/music" @music,
+  "hoskinson/bachbit/counterpoint" @counterpoint,
+  "hoskinson/bachbit/compose" @compose,
+  "hoskinson/bachbit/form" @form,
+  "hoskinson/bachbit/perf" @perf,
+}

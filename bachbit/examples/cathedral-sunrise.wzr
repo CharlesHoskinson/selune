@@ -1,0 +1,30 @@
+// Cathedral Sunrise — Widescreen Electronic & Chamber Anthem (16 bars, 92 BPM, A minor -> C major)
+// Structure:
+//   Bars 0-4:  Cathedral dawn — resonant formant choir pad, deep sub, harp & bell shimmer
+//   Bars 4-8:  Half-time 808/909 percussion enters, rich Viterbi supersaw swell opens
+//   Bars 8-14: Widescreen climax — full harmonic progression, soaring lead, sparkling harp & bells
+//   Bars 14-16: Serene resolution onto glowing C major / A minor hall decay
+tempo 92
+bars 16
+scale "A minor"
+tuning "12edo"
+master { ceiling: -1.0, drive: 0.25 }
+
+// Dramatic half-time percussion (bars 4-14, orbit 0)
+kick_epic: s("bd ~ ~ [~ bd]").gain(0.95).during(4, 14).orbit(0)
+snare_epic: s("~ ~ sd ~").gain(0.84).during(4, 14).orbit(0)
+hats_shimmer: s("hh*8").gain(0.24).cut(1).during(8, 14).orbit(0)
+
+// Deep cinematic sub bass (orbit 1)
+sub_bass: note("<a1 f1 c2 g1 d2 a1 f1 e1>").s("saw").ftype("ladder").lpf(280).resonance(0.8).attack(0.08).decay(0.4).sustain(0.8).release(0.6).duck(0.45).gain(0.92).during(0, 16).orbit(1)
+
+// Formant vowel choir swell (intro + climax, orbit 2)
+choir_pad: chord("<Am7 Fmaj7 Cmaj7 G Dm7 Am7 Fmaj7 E7>").s("supersaw").voicing().detune(0.62).ftype("formant").attack(0.35).decay(0.5).sustain(0.78).release(1.1).room(0.55).rt60(3.8).duck(0.4).gain(0.62).during(0, 16).orbit(2)
+
+// Bright wide supersaw brassy swell entering at bar 6 (orbit 2)
+brass_swell: chord("<Am7 Fmaj7 Cmaj7 G Dm7 Am7 Fmaj7 Cmaj7>").s("supersaw").voicing().detune(0.5).ftype("ladder").lpf(2800).resonance(0.7).attack(0.22).decay(0.4).sustain(0.75).release(0.9).room(0.45).rt60(3.2).duck(0.5).gain(0.58).during(6, 16).orbit(2)
+
+// Sparkling Karplus-Strong harp & cathedral bells (orbit 3)
+harp_dawn: note("<[a3 e4 a4 c5 e5 c5 a4 e4] [f3 c4 f4 a4 c5 a4 f4 c4] [c3 g3 c4 e4 g4 e4 c4 g3] [g3 d4 g4 b4 d5 b4 g4 d4]>").s("pluck").delay(0.3).delayfb(0.4).room(0.48).rt60(3.2).pan(0.35).gain(0.74).during(0, 16).orbit(3)
+cathedral_bells: note("<e5 ~ ~ ~ f5 ~ ~ ~ g5 ~ ~ ~ d5 ~ ~ ~>").s("bell").room(0.58).rt60(4.0).delay(0.35).delayfb(0.42).pan(0.68).gain(0.48).during(0, 16).orbit(3)
+soaring_lead: note("<[e5 ~ c5 d5 e5 ~ a5 g5] [f5 ~ e5 c5 a4 ~ c5 d5] [e5 ~ g5 ~ c6 ~ b5 g5] [d5 ~ e5 ~ g5 ~ ~ ~]>").s("tzfm").fm(1.8).fmh(2.0).lpf(4600).attack(0.03).decay(0.25).sustain(0.65).release(0.55).delay(0.38).delayfb(0.46).room(0.45).gain(0.56).during(8, 15).orbit(3)

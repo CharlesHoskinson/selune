@@ -1,0 +1,2125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self'; font-src 'self'; img-src 'self' data:;" />
+  <title>BachBit · Studio Listening Deck</title>
+  <style>
+    @font-face {
+      font-family: "Archivo";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+      src: url("/fonts/archivo-latin-ext.woff2") format("woff2");
+      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
+    @font-face {
+      font-family: "Archivo";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+      src: url("/fonts/archivo-latin.woff2") format("woff2");
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Azeret Mono";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+      src: url("/fonts/azeret-mono-latin-ext.woff2") format("woff2");
+      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
+    @font-face {
+      font-family: "Azeret Mono";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+      src: url("/fonts/azeret-mono-latin.woff2") format("woff2");
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+
+    :root {
+      --chassis: #12110f;
+      --deck: #1a1815;
+      --plate: #221f1b;
+      --plate-hover: #292620;
+      --cavity: #0d0c0a;
+      --seam: #2d2923;
+      --seam-strong: #3d3830;
+
+      --ink: #efeae0;
+      --ink-2: #c2bab0;
+      --ink-3: #a39a8d;
+
+      --amber: #e69b3a;
+      --amber-bright: #f2ae54;
+      --amber-dim: rgba(230, 155, 58, 0.16);
+      --amber-ink: #16110a;
+
+      --meter-ok: #4eb878;
+      --meter-hot: #e69b3a;
+      --meter-clip: #e0574a;
+
+      --font-sans: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "Azeret Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 12px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    ::selection {
+      background: var(--amber);
+      color: var(--amber-ink);
+    }
+
+    html {
+      color-scheme: dark;
+      background: var(--chassis);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--chassis);
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    /* Custom Scrollbars */
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--seam-strong) var(--chassis);
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: var(--chassis); }
+    ::-webkit-scrollbar-thumb {
+      background: var(--seam-strong);
+      border-radius: 4px;
+      border: 2px solid var(--chassis);
+    }
+    ::-webkit-scrollbar-thumb:hover { background: var(--ink-3); }
+
+    :focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: 2px;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top Hardware Rail */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.7rem 1.5rem;
+      background: var(--deck);
+      border-bottom: 1px solid var(--seam);
+    }
+
+    .brand {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.35rem 0.85rem;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--amber);
+      flex: none;
+    }
+
+    .brand-spec {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--ink-3);
+      letter-spacing: 0.02em;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+    }
+
+    .nav-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.38rem 0.72rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--seam-strong);
+      background: var(--plate);
+      color: var(--ink-2);
+      text-decoration: none;
+      font-size: 0.8rem;
+      font-weight: 500;
+      transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), background 140ms var(--ease-out);
+    }
+    .nav-link:hover {
+      border-color: var(--amber);
+      color: var(--ink);
+      background: var(--plate-hover);
+    }
+
+    /* Main Split Console */
+    .console {
+      display: grid;
+      grid-template-columns: minmax(0, 1.62fr) minmax(300px, 0.88fr);
+      min-height: 0;
+    }
+
+    @media (max-width: 1020px) {
+      .console {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .catalog-pane {
+        border-left: none;
+        border-top: 1px solid var(--seam);
+      }
+    }
+
+    @media (max-width: 640px) {
+      .topbar { padding: 0.7rem 1rem; }
+      .deck-pane { padding: 1rem 1rem 1.4rem; }
+      .catalog-head { padding: 1rem 1rem 0.8rem; }
+      .group-heading { padding: 0.75rem 1rem 0.35rem; }
+      .track-btn { padding: 0.75rem 1rem; }
+      .catalog-foot { padding: 0.75rem 1rem; }
+    }
+
+    /* Primary Deck Column */
+    .deck-pane {
+      padding: 1.35rem 1.6rem 1.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.15rem;
+      min-width: 0;
+    }
+
+    /* Now Playing Title Block */
+    .now-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+    }
+
+    .title-group {
+      min-width: 0;
+      flex: 1 1 340px;
+    }
+
+    .track-title {
+      margin: 0;
+      font-size: clamp(1.5rem, 2.3vw, 2.05rem);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.12;
+      color: var(--ink);
+      text-wrap: balance;
+    }
+
+    .track-subtitle {
+      margin: 0.35rem 0 0;
+      font-size: 0.92rem;
+      line-height: 1.45;
+      color: var(--ink-2);
+      max-width: 68ch;
+    }
+
+    .bar-clock {
+      display: flex;
+      align-items: baseline;
+      gap: 0.75rem;
+      padding: 0.45rem 0.8rem;
+      background: var(--cavity);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .bar-clock-main {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--amber);
+      letter-spacing: 0.02em;
+    }
+
+    .bar-clock-sub {
+      font-size: 0.78rem;
+      color: var(--ink-3);
+    }
+
+    /* Telemetry Strip */
+    .telemetry-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem 1.25rem;
+      padding: 0.6rem 0;
+      border-top: 1px solid var(--seam);
+      border-bottom: 1px solid var(--seam);
+    }
+
+    .metric {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.42rem;
+      font-size: 0.8rem;
+    }
+
+    .metric-label {
+      color: var(--ink-3);
+      font-size: 0.78rem;
+    }
+
+    .metric-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+      color: var(--ink);
+      font-size: 0.8rem;
+    }
+
+    /* Analyzer Cavity */
+    .monitor-shell {
+      background: var(--deck);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    .monitor-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.45rem 0.75rem;
+      border-bottom: 1px solid var(--seam);
+      background: var(--plate);
+    }
+
+    .mode-tabs {
+      display: inline-flex;
+      gap: 0.25rem;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-2);
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      font-weight: 500;
+      padding: 0.3rem 0.65rem;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: color 140ms var(--ease-out), background 140ms var(--ease-out), border-color 140ms var(--ease-out);
+    }
+    .seg-btn:hover {
+      color: var(--ink);
+      background: var(--plate-hover);
+    }
+    .seg-btn[aria-pressed="true"] {
+      background: var(--cavity);
+      border-color: var(--seam-strong);
+      color: var(--amber);
+    }
+
+    .monitor-status {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.78rem;
+      color: var(--ink-3);
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .monitor-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 86px;
+      background: var(--cavity);
+    }
+
+    @media (max-width: 640px) {
+      .monitor-body {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .vu-column {
+        display: none;
+      }
+    }
+
+    .analyzer-wrap {
+      position: relative;
+      height: 196px;
+      width: 100%;
+    }
+
+    canvas#analyzer {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Stereo Calibrated Peak / RMS Meter */
+    .vu-column {
+      border-left: 1px solid var(--seam);
+      background: #100f0d;
+      padding: 0.6rem 0.55rem 0.5rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem;
+    }
+
+    .vu-bars {
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
+      width: 100%;
+      flex: 1;
+      justify-content: center;
+    }
+
+    .vu-scale {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--ink-3);
+      line-height: 1;
+      text-align: right;
+      user-select: none;
+    }
+
+    .vu-track {
+      position: relative;
+      width: 11px;
+      background: #1b1916;
+      border: 1px solid var(--seam);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .vu-fill {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 0%;
+      background: linear-gradient(
+        to top,
+        var(--meter-ok) 0%,
+        var(--meter-ok) 72%,
+        var(--meter-hot) 88%,
+        var(--meter-clip) 98%
+      );
+      transition: height 45ms linear;
+    }
+
+    .vu-peak-cap {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0%;
+      height: 2px;
+      background: var(--ink);
+      opacity: 0;
+    }
+
+    .vu-readout {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.75rem;
+      color: var(--ink-2);
+      text-align: center;
+      width: 100%;
+    }
+
+    /* Full-Track Waveform Scrubber */
+    .scrubber-block {
+      background: var(--deck);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-lg);
+      padding: 0.7rem 0.9rem 0.65rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .scrubber-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.78rem;
+    }
+
+    .time-elapsed {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .section-now {
+      color: var(--amber);
+      font-family: var(--font-sans);
+      font-weight: 500;
+      font-size: 0.8rem;
+    }
+
+    .time-total {
+      color: var(--ink-3);
+    }
+
+    .waveform-stage {
+      position: relative;
+      height: 78px;
+      width: 100%;
+      background: var(--cavity);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      touch-action: none;
+      overflow: hidden;
+    }
+
+    canvas#waveform {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .section-rail {
+      display: grid;
+      gap: 4px;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    }
+
+    .section-pill {
+      appearance: none;
+      border: 1px solid var(--seam);
+      background: var(--plate);
+      color: var(--ink-2);
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      padding: 0.3rem 0.55rem;
+      border-radius: 4px;
+      text-align: left;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), background 140ms var(--ease-out);
+    }
+    .section-pill:hover {
+      border-color: var(--seam-strong);
+      color: var(--ink);
+      background: var(--plate-hover);
+    }
+    .section-pill.active {
+      border-color: var(--amber);
+      background: var(--amber-dim);
+      color: var(--ink);
+    }
+
+    /* Transport Bar */
+    .transport-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1rem;
+      padding: 0.75rem 0.95rem;
+      background: var(--deck);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-lg);
+    }
+
+    .transport-left, .transport-right {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+
+    .btn-play {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      min-width: 112px;
+      height: 40px;
+      padding: 0 1.05rem;
+      border: 1px solid var(--amber-bright);
+      border-radius: var(--radius-sm);
+      background: var(--amber);
+      color: var(--amber-ink);
+      font-family: var(--font-sans);
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 140ms var(--ease-out), transform 100ms var(--ease-out);
+    }
+    .btn-play:hover { background: var(--amber-bright); }
+    .btn-play:active { transform: translateY(1px); }
+
+    .btn-key {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.38rem;
+      height: 40px;
+      padding: 0 0.72rem;
+      border: 1px solid var(--seam-strong);
+      border-radius: var(--radius-sm);
+      background: var(--plate);
+      color: var(--ink-2);
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), background 140ms var(--ease-out);
+    }
+    .btn-key:hover {
+      border-color: var(--ink-3);
+      color: var(--ink);
+      background: var(--plate-hover);
+    }
+    .btn-key[aria-pressed="true"] {
+      border-color: var(--amber);
+      background: var(--amber-dim);
+      color: var(--amber-bright);
+    }
+
+    .btn-icon {
+      width: 40px;
+      padding: 0;
+    }
+
+    .volume-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0 0.55rem 0 0.25rem;
+      height: 40px;
+      background: var(--plate);
+      border: 1px solid var(--seam-strong);
+      border-radius: var(--radius-sm);
+    }
+
+    .btn-mute {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .btn-mute:hover { color: var(--ink); }
+
+    input[type="range"].fader {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 88px;
+      height: 4px;
+      background: var(--seam-strong);
+      border-radius: 2px;
+      cursor: pointer;
+    }
+    input[type="range"].fader::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 18px;
+      border-radius: 2px;
+      background: var(--ink);
+      border: 1px solid var(--chassis);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+    }
+    input[type="range"].fader::-moz-range-thumb {
+      width: 13px;
+      height: 18px;
+      border-radius: 2px;
+      background: var(--ink);
+      border: 1px solid var(--chassis);
+    }
+
+    .vol-readout {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.76rem;
+      color: var(--ink-3);
+      min-width: 36px;
+      text-align: right;
+    }
+
+    .rate-select {
+      height: 40px;
+      padding: 0 0.55rem;
+      background: var(--plate);
+      border: 1px solid var(--seam-strong);
+      border-radius: var(--radius-sm);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      cursor: pointer;
+    }
+
+    .error-banner {
+      display: none;
+      padding: 0.7rem 0.9rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--meter-clip);
+      background: rgba(224, 87, 74, 0.12);
+      color: var(--ink);
+      font-size: 0.84rem;
+    }
+    .error-banner.visible { display: block; }
+
+    /* Arrangement & Score Inspector */
+    .inspector {
+      background: var(--deck);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .inspector-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.45rem 0.75rem;
+      background: var(--plate);
+      border-bottom: 1px solid var(--seam);
+    }
+
+    .inspector-panel {
+      padding: 0.85rem 1rem;
+    }
+
+    .inspector-panel[hidden] { display: none; }
+
+    .part-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 0.42rem;
+    }
+
+    .part-row {
+      display: grid;
+      grid-template-columns: 150px 132px minmax(0, 1fr);
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.78rem;
+    }
+
+    @media (max-width: 640px) {
+      .part-row {
+        grid-template-columns: 120px 1fr;
+      }
+      .part-synth { display: none; }
+    }
+
+    .part-name {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--ink-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color 120ms ease;
+    }
+
+    .part-row.active .part-name {
+      color: var(--amber-bright);
+      font-weight: 600;
+    }
+
+    .part-synth {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--ink-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .part-lane {
+      position: relative;
+      height: 16px;
+      background: var(--cavity);
+      border: 1px solid var(--seam);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .part-span {
+      position: absolute;
+      top: 2px;
+      bottom: 2px;
+      border-radius: 2px;
+      background: #3a342c;
+      transition: background 120ms ease;
+    }
+
+    .part-row.active .part-span {
+      background: var(--amber);
+    }
+
+    .part-playhead {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1.5px;
+      background: var(--ink);
+      opacity: 0.8;
+      pointer-events: none;
+    }
+
+    .score-pre {
+      margin: 0;
+      max-height: 310px;
+      overflow: auto;
+      background: var(--cavity);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-sm);
+      padding: 0.85rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      line-height: 1.62;
+      color: var(--ink-2);
+      tab-size: 2;
+      white-space: pre;
+    }
+
+    .tok-comment { color: #9c9487; }
+    .tok-kw { color: var(--amber); font-weight: 600; }
+    .tok-part { color: #efeae0; font-weight: 600; }
+    .tok-str { color: #90c99e; }
+    .tok-method { color: #d5b482; }
+    .tok-num { color: #e2b874; }
+
+    /* Right Column: Catalog / Playlist */
+    .catalog-pane {
+      border-left: 1px solid var(--seam);
+      background: var(--deck);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .catalog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 1.15rem 1.25rem 0.9rem;
+      border-bottom: 1px solid var(--seam);
+    }
+
+    .catalog-head h2 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+    }
+
+    .catalog-summary {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.76rem;
+      color: var(--ink-3);
+      margin-top: 0.2rem;
+    }
+
+    .catalog-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0.5rem 0;
+    }
+
+    .group-heading {
+      padding: 0.85rem 1.25rem 0.4rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ink-3);
+      letter-spacing: 0.03em;
+    }
+
+    .track-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .track-item {
+      border-bottom: 1px solid var(--seam);
+    }
+    .track-item:last-child { border-bottom: none; }
+
+    .track-btn {
+      width: 100%;
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      padding: 0.78rem 1.25rem;
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0.75rem;
+      cursor: pointer;
+      transition: background 120ms var(--ease-out);
+    }
+    .track-btn:hover { background: var(--plate); }
+    .track-btn[aria-current="true"] {
+      background: var(--plate-hover);
+    }
+
+    .track-idx {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.76rem;
+      color: var(--ink-3);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .track-btn[aria-current="true"] .track-idx {
+      color: var(--amber);
+      font-weight: 700;
+    }
+
+    .track-row-main {
+      min-width: 0;
+    }
+
+    .track-row-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .track-btn[aria-current="true"] .track-row-title {
+      color: var(--amber-bright);
+    }
+
+    .track-row-meta {
+      margin-top: 0.22rem;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.76rem;
+      color: var(--ink-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .track-row-dur {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.78rem;
+      color: var(--ink-2);
+    }
+
+    /* Animated Playing Bars (pure CSS geometry) */
+    .eq-bars {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 13px;
+    }
+    .eq-bars span {
+      display: block;
+      width: 2.5px;
+      background: var(--amber);
+      border-radius: 1px;
+      animation: eqPulse 0.85s var(--ease-out) infinite alternate;
+    }
+    .eq-bars span:nth-child(1) { height: 5px; animation-delay: 0ms; }
+    .eq-bars span:nth-child(2) { height: 12px; animation-delay: 180ms; }
+    .eq-bars span:nth-child(3) { height: 8px; animation-delay: 340ms; }
+
+    @keyframes eqPulse {
+      from { transform: scaleY(0.3); }
+      to { transform: scaleY(1); }
+    }
+
+    .catalog-foot {
+      padding: 0.8rem 1.25rem;
+      border-top: 1px solid var(--seam);
+      background: var(--chassis);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem 0.95rem;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--ink-3);
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 0.08rem 0.34rem;
+      border: 1px solid var(--seam-strong);
+      border-radius: 3px;
+      background: var(--plate);
+      color: var(--ink-2);
+      font-size: 0.75rem;
+      margin-right: 0.25rem;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .eq-bars span { animation: none; }
+      * { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark"><span class="brand-dot" aria-hidden="true"></span>BachBit</span>
+      <span class="brand-spec">MoonBit 1.0 RC1 · 48 kHz Stereo PCM16</span>
+    </div>
+    <div class="topbar-actions">
+      <a class="nav-link" href="/studio" title="Open the Web AudioWorklet live synthesizer">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h3l2-6 4 12 3-8 2 2h6"/></svg>
+        Worklet Studio
+      </a>
+    </div>
+  </header>
+
+  <main class="console">
+    <section class="deck-pane" aria-label="Active Track Deck">
+      <div class="now-header">
+        <div class="title-group">
+          <h1 class="track-title" id="track-title">Loading catalog…</h1>
+          <p class="track-subtitle" id="track-subtitle">Connecting to local BachBit mastering server.</p>
+        </div>
+        <div class="bar-clock" aria-live="off">
+          <span class="bar-clock-main" id="bar-readout">BAR 01 / 16</span>
+          <span class="bar-clock-sub" id="beat-readout">BEAT 1</span>
+        </div>
+      </div>
+
+      <div class="telemetry-strip" id="telemetry-strip" aria-label="Track acoustic metrics"></div>
+
+      <div class="error-banner" id="error-banner" role="alert"></div>
+
+      <div class="monitor-shell">
+        <div class="monitor-bar">
+          <div class="mode-tabs" role="group" aria-label="Analyzer display mode">
+            <button class="seg-btn" data-mode="hybrid" aria-pressed="true">Spectrum + Scope</button>
+            <button class="seg-btn" data-mode="spectrum" aria-pressed="false">Spectrum</button>
+            <button class="seg-btn" data-mode="scope" aria-pressed="false">Oscilloscope</button>
+          </div>
+          <div class="monitor-status">
+            <span id="peak-hold-label">Peak −∞ dBFS</span>
+            <span id="audio-state-label">Standby</span>
+          </div>
+        </div>
+        <div class="monitor-body">
+          <div class="analyzer-wrap">
+            <canvas id="analyzer" aria-label="Real-time audio spectrum and oscilloscope"></canvas>
+          </div>
+          <div class="vu-column" aria-label="Stereo output level meter">
+            <div class="vu-bars">
+              <div class="vu-scale" aria-hidden="true">
+                <span>0</span>
+                <span>-6</span>
+                <span>-12</span>
+                <span>-24</span>
+                <span>-48</span>
+              </div>
+              <div class="vu-track" title="Left channel level">
+                <div class="vu-fill" id="vu-l"></div>
+                <div class="vu-peak-cap" id="vu-peak-l"></div>
+              </div>
+              <div class="vu-track" title="Right channel level">
+                <div class="vu-fill" id="vu-r"></div>
+                <div class="vu-peak-cap" id="vu-peak-r"></div>
+              </div>
+            </div>
+            <div class="vu-readout" id="vu-lr-label">L · R</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scrubber-block">
+        <div class="scrubber-meta">
+          <span class="time-elapsed" id="time-elapsed">0:00.0</span>
+          <span class="section-now" id="section-now">—</span>
+          <span class="time-total" id="time-total">0:00.0</span>
+        </div>
+        <div class="waveform-stage"
+             id="waveform-stage"
+             role="slider"
+             tabindex="0"
+             aria-label="Track playback position"
+             aria-valuemin="0"
+             aria-valuemax="100"
+             aria-valuenow="0">
+          <canvas id="waveform"></canvas>
+        </div>
+        <div class="section-rail" id="section-rail" aria-label="Jump to composition section"></div>
+      </div>
+
+      <div class="transport-bar" aria-label="Playback transport">
+        <div class="transport-left">
+          <button class="btn-key btn-icon" id="btn-prev" title="Previous track (K)" aria-label="Previous track">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+          </button>
+          <button class="btn-play" id="btn-play" title="Play or Pause (Space)">
+            <svg id="icon-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            <svg id="icon-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden><rect x="6" y="4" width="4.5" height="16" rx="1"/><rect x="13.5" y="4" width="4.5" height="16" rx="1"/></svg>
+            <span id="play-label">Play</span>
+          </button>
+          <button class="btn-key btn-icon" id="btn-next" title="Next track (J)" aria-label="Next track">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+          </button>
+          <button class="btn-key" id="btn-loop" aria-pressed="false" title="Loop current track (L)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            Loop
+          </button>
+          <button class="btn-key" id="btn-autonext" aria-pressed="true" title="Advance to next track automatically">
+            Auto-Next
+          </button>
+        </div>
+
+        <div class="transport-right">
+          <div class="volume-group">
+            <button class="btn-mute" id="btn-mute" title="Mute or unmute (M)" aria-label="Toggle mute">
+              <svg id="icon-vol" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              <svg id="icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            </button>
+            <input class="fader" id="vol-slider" type="range" min="0" max="1" step="0.01" value="0.90" aria-label="Output volume" />
+            <span class="vol-readout" id="vol-readout">90%</span>
+          </div>
+
+          <select class="rate-select" id="rate-select" aria-label="Playback speed">
+            <option value="0.75">0.75×</option>
+            <option value="1" selected>1.00×</option>
+            <option value="1.25">1.25×</option>
+          </select>
+
+          <a class="btn-key" id="btn-download" download title="Download uncompressed 48 kHz WAV">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            WAV
+          </a>
+        </div>
+      </div>
+
+      <div class="inspector">
+        <div class="inspector-bar">
+          <div class="mode-tabs" role="tablist" aria-label="Score view">
+            <button class="seg-btn" id="tab-arrangement" role="tab" aria-selected="true" aria-pressed="true">Arrangement Timeline</button>
+            <button class="seg-btn" id="tab-source" role="tab" aria-selected="false" aria-pressed="false">BachBit .wzr Source</button>
+          </div>
+          <button class="seg-btn" id="btn-copy-wzr" title="Copy .wzr source to clipboard">Copy .wzr</button>
+        </div>
+        <div class="inspector-panel" id="panel-arrangement">
+          <div class="part-grid" id="part-grid"></div>
+        </div>
+        <div class="inspector-panel" id="panel-source" hidden>
+          <pre class="score-pre" id="score-code">Loading score…</pre>
+        </div>
+      </div>
+    </section>
+
+    <aside class="catalog-pane" aria-label="BachBit Track Catalog">
+      <div class="catalog-head">
+        <div>
+          <h2>Compositions</h2>
+          <div class="catalog-summary" id="catalog-summary">Loading…</div>
+        </div>
+        <button class="btn-key" id="btn-play-all" style="height:34px;">Play All</button>
+      </div>
+      <div class="catalog-scroll" id="catalog-scroll"></div>
+      <div class="catalog-foot">
+        <span><span class="kbd">Space</span>Play</span>
+        <span><span class="kbd">←</span><span class="kbd">→</span>Seek 5s</span>
+        <span><span class="kbd">J</span><span class="kbd">K</span>Track</span>
+        <span><span class="kbd">L</span>Loop</span>
+        <span><span class="kbd">M</span>Mute</span>
+      </div>
+    </aside>
+  </main>
+
+  <audio id="audio-el" preload="metadata" crossorigin="anonymous"></audio>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+
+      const audioEl = $("audio-el");
+      const analyzerCanvas = $("analyzer");
+      const waveformCanvas = $("waveform");
+      const waveformStage = $("waveform-stage");
+      const errorBanner = $("error-banner");
+
+      const state = {
+        tracks: [],
+        currentIndex: 0,
+        playing: false,
+        loop: false,
+        autoNext: true,
+        mode: "hybrid",
+        waveform: null,
+        wzrText: "",
+        hoverRatio: null,
+        scrubbing: false,
+        peakHoldDb: -Infinity,
+        peakHoldL: 0,
+        peakHoldR: 0,
+        lastPeakDecayTs: 0,
+      };
+
+      // Lazy Web Audio graph (created strictly on user playback gesture for Brave autoplay compliance)
+      let audioCtx = null;
+      let mediaSource = null;
+      let splitter = null;
+      let analyserMix = null;
+      let analyserL = null;
+      let analyserR = null;
+      let freqBins = null;
+      let timeL = null;
+      let timeR = null;
+      let specPeaks = new Float32Array(64);
+      let rafId = null;
+
+      function ensureWebAudio() {
+        if (audioCtx) return;
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        audioCtx = new Ctx();
+        mediaSource = audioCtx.createMediaElementSource(audioEl);
+        analyserMix = audioCtx.createAnalyser();
+        analyserMix.fftSize = 2048;
+        analyserMix.smoothingTimeConstant = 0.78;
+
+        splitter = audioCtx.createChannelSplitter(2);
+        analyserL = audioCtx.createAnalyser();
+        analyserR = audioCtx.createAnalyser();
+        analyserL.fftSize = 1024;
+        analyserR.fftSize = 1024;
+
+        mediaSource.connect(analyserMix);
+        analyserMix.connect(audioCtx.destination);
+        mediaSource.connect(splitter);
+        splitter.connect(analyserL, 0);
+        splitter.connect(analyserR, 1);
+
+        freqBins = new Uint8Array(analyserMix.frequencyBinCount);
+        timeL = new Float32Array(analyserL.fftSize);
+        timeR = new Float32Array(analyserR.fftSize);
+      }
+
+      function fmtTime(sec) {
+        if (!Number.isFinite(sec) || sec < 0) return "0:00.0";
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        const tenths = Math.floor((sec - Math.floor(sec)) * 10);
+        return `${m}:${String(s).padStart(2, "0")}.${tenths}`;
+      }
+
+      function fmtDurShort(sec) {
+        if (!Number.isFinite(sec) || sec < 0) return "0:00";
+        const r = Math.round(sec);
+        const m = Math.floor(r / 60);
+        const s = r % 60;
+        return `${m}:${String(s).padStart(2, "0")}`;
+      }
+
+      function fmtSize(bytes) {
+        return `${(bytes / 1048576).toFixed(1)} MB`;
+      }
+
+      function showError(msg) {
+        if (!msg) {
+          errorBanner.classList.remove("visible");
+          errorBanner.textContent = "";
+          return;
+        }
+        errorBanner.textContent = msg;
+        errorBanner.classList.add("visible");
+      }
+
+      function escapeHtml(s) {
+        return s.replace(/[&<>"]/g, (ch) => (
+          ch === "&" ? "&amp;" : ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : "&quot;"
+        ));
+      }
+
+      function highlightWzr(src) {
+        return src.split("\n").map((line) => {
+          if (/^\s*\/\//.test(line)) {
+            return `<span class="tok-comment">${escapeHtml(line)}</span>`;
+          }
+          let out = escapeHtml(line);
+          out = out.replace(/^(\s*)(tempo_map|tempo|bars|scale|tuning|master|stage|groove|kth|harmony|motif|let|track|fugue|canon|section|arrange)\b/, '$1<span class="tok-kw">$2</span>');
+          out = out.replace(/^([a-zA-Z0-9_]+)(\s*:)/, '<span class="tok-part">$1</span>$2');
+          out = out.replace(/(&quot;[^&]*?&quot;)/g, '<span class="tok-str">$1</span>');
+          out = out.replace(/(\.[a-zA-Z_][a-zA-Z0-9_]*)(?=\()/g, '<span class="tok-method">$1</span>');
+          return out;
+        }).join("\n");
+      }
+
+      function currentTrack() {
+        return state.tracks[state.currentIndex] || null;
+      }
+
+      function renderTelemetry(t) {
+        const items = [
+          ["Tempo", `${t.tempo} BPM`],
+          ["Length", `${t.bars} bars`],
+          ["Key", t.scale],
+          ["Tuning", t.tuning],
+          ["Format", `${Math.round(t.sampleRate / 1000)} kHz · ${t.bitsPerSample}-bit`],
+          ["Parts", `${t.parts.length}`],
+        ];
+        if (t.musicalityScore !== null && t.musicalityScore !== undefined) {
+          items.push(["Musicality", `${t.musicalityScore.toFixed(1)} / 100`]);
+        }
+        if (t.lraLu !== null && t.lraLu !== undefined) {
+          items.push(["Dyn Range", `${t.lraLu.toFixed(1)} LU`]);
+        }
+        if (t.lufs !== null) items.push(["Loudness", `${t.lufs.toFixed(2)} LUFS`]);
+        if (t.truePeakDbtp !== null) {
+          items.push(["True Peak", `${t.truePeakDbtp.toFixed(2)} dBTP`]);
+        } else {
+          items.push(["Peak", `${t.peakDbfs.toFixed(2)} dBFS`]);
+        }
+        items.push(["File", fmtSize(t.bytes)]);
+
+        $("telemetry-strip").innerHTML = items.map(([k, v]) =>
+          `<div class="metric"><span class="metric-label">${escapeHtml(k)}</span><span class="metric-value">${escapeHtml(v)}</span></div>`
+        ).join("");
+      }
+
+      function renderSections(t) {
+        const rail = $("section-rail");
+        rail.innerHTML = t.sections.map((s, idx) =>
+          `<button class="section-pill" data-section-idx="${idx}" title="Jump to bar ${s.startBar + 1}">` +
+          `<span class="mono" style="color:var(--ink-3);margin-right:0.35rem;">${s.startBar}–${s.endBar}</span>${escapeHtml(s.label)}</button>`
+        ).join("");
+
+        rail.querySelectorAll(".section-pill").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.sectionIdx);
+            const sec = t.sections[idx];
+            if (!sec) return;
+            const targetSec = (sec.startBar * 4 * 60) / t.tempo;
+            seekToSeconds(targetSec);
+            if (!state.playing) togglePlay();
+          });
+        });
+      }
+
+      function renderArrangement(t) {
+        const grid = $("part-grid");
+        if (!t.parts || t.parts.length === 0) {
+          grid.innerHTML = `<div style="color:var(--ink-3);font-size:0.84rem;">No named parts parsed from score.</div>`;
+          return;
+        }
+        grid.innerHTML = t.parts.map((p, i) => {
+          const leftPct = (p.startBar / t.bars) * 100;
+          const widthPct = Math.max(2, ((p.endBar - p.startBar) / t.bars) * 100);
+          const detail = p.filter ? `${p.synth} · ${p.filter}` : p.synth;
+          return (
+            `<div class="part-row" data-part-idx="${i}">` +
+              `<span class="part-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>` +
+              `<span class="part-synth" title="${escapeHtml(detail)}">${escapeHtml(detail)}</span>` +
+              `<div class="part-lane">` +
+                `<div class="part-span" style="left:${leftPct.toFixed(2)}%;width:${widthPct.toFixed(2)}%;"></div>` +
+                `<div class="part-playhead" style="left:0%;"></div>` +
+              `</div>` +
+            `</div>`
+          );
+        }).join("");
+      }
+
+      function renderCatalog() {
+        const v2 = state.tracks.filter((t) => t.group === "v2");
+        const v1 = state.tracks.filter((t) => t.group === "v1");
+        const studies = state.tracks.filter((t) => t.group !== "v2" && t.group !== "v1");
+        const totalDur = state.tracks.reduce((acc, t) => acc + t.duration, 0);
+        const totalBytes = state.tracks.reduce((acc, t) => acc + t.bytes, 0);
+
+        $("catalog-summary").textContent = `${state.tracks.length} tracks · ${fmtDurShort(totalDur)} · ${fmtSize(totalBytes)}`;
+
+        const renderGroup = (label, list) => {
+          if (!list.length) return "";
+          const rows = list.map((t) => {
+            const idx = state.tracks.indexOf(t);
+            const active = idx === state.currentIndex;
+            const badge = active && state.playing
+              ? `<span class="eq-bars" aria-hidden="true"><span></span><span></span><span></span></span>`
+              : String(idx + 1).padStart(2, "0");
+            const extra = t.musicalityScore ? ` · Q ${t.musicalityScore.toFixed(0)}` : "";
+            return (
+              `<li class="track-item">` +
+                `<button class="track-btn" data-track-idx="${idx}" aria-current="${active ? "true" : "false"}">` +
+                  `<span class="track-idx">${badge}</span>` +
+                  `<span class="track-row-main">` +
+                    `<div class="track-row-title">${escapeHtml(t.title)}</div>` +
+                    `<div class="track-row-meta">${escapeHtml(t.tuning)} · ${escapeHtml(t.scale)} · ${t.tempo} BPM${extra}</div>` +
+                  `</span>` +
+                  `<span class="track-row-dur">${fmtDurShort(t.duration)}</span>` +
+                `</button>` +
+              `</li>`
+            );
+          }).join("");
+          return `<div class="group-heading">${escapeHtml(label)}</div><ul class="track-list">${rows}</ul>`;
+        };
+
+        const scroll = $("catalog-scroll");
+        scroll.innerHTML =
+          renderGroup(`BachBit v2 Compositions (${v2.length})`, v2) +
+          renderGroup(`BachBit v1 Baseline · A/B (${v1.length})`, v1) +
+          renderGroup(`Engine Studies (${studies.length})`, studies);
+
+        scroll.querySelectorAll(".track-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.trackIdx);
+            if (idx === state.currentIndex) {
+              togglePlay();
+            } else {
+              selectTrack(idx, true);
+            }
+          });
+        });
+      }
+
+      function updatePlayButton() {
+        $("icon-play").hidden = state.playing;
+        $("icon-pause").hidden = !state.playing;
+        $("play-label").textContent = state.playing ? "Pause" : "Play";
+        $("audio-state-label").textContent = state.playing ? "Playing · 48 kHz" : "Paused";
+        renderCatalog();
+      }
+
+      async function selectTrack(index, autoplay = false) {
+        if (!state.tracks.length) return;
+        state.currentIndex = (index + state.tracks.length) % state.tracks.length;
+        const t = currentTrack();
+        showError("");
+        state.peakHoldDb = -Infinity;
+        state.peakHoldL = 0;
+        state.peakHoldR = 0;
+        specPeaks.fill(0);
+        $("peak-hold-label").textContent = "Peak −∞ dBFS";
+
+        $("track-title").textContent = t.title;
+        $("track-subtitle").textContent = t.subtitle;
+        $("time-elapsed").textContent = "0:00.0";
+        $("time-total").textContent = fmtTime(t.duration);
+        $("bar-readout").textContent = `BAR 01 / ${String(t.bars).padStart(2, "0")}`;
+        $("beat-readout").textContent = "BEAT 1";
+        $("section-now").textContent = t.sections[0] ? t.sections[0].label : "—";
+
+        const dl = $("btn-download");
+        dl.href = t.audioUrl;
+        dl.download = `${t.id}.wav`;
+
+        renderTelemetry(t);
+        renderSections(t);
+        renderArrangement(t);
+        renderCatalog();
+
+        audioEl.src = t.audioUrl;
+        audioEl.loop = state.loop;
+        audioEl.playbackRate = Number($("rate-select").value) || 1;
+        audioEl.load();
+
+        // Fetch precomputed true PCM waveform + .wzr source in parallel
+        state.waveform = null;
+        drawWaveform();
+
+        fetch(`/api/waveform/${encodeURIComponent(t.id)}?bins=260`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((wf) => {
+            if (currentTrack() && currentTrack().id === t.id && wf) {
+              state.waveform = wf;
+              drawWaveform();
+            }
+          })
+          .catch(() => {});
+
+        if (t.wzrUrl) {
+          $("score-code").textContent = "Loading score…";
+          fetch(t.wzrUrl)
+            .then((r) => (r.ok ? r.text() : ""))
+            .then((txt) => {
+              if (currentTrack() && currentTrack().id === t.id) {
+                state.wzrText = txt;
+                $("score-code").innerHTML = highlightWzr(txt);
+              }
+            })
+            .catch(() => {
+              $("score-code").textContent = "// Could not fetch .wzr source.";
+            });
+        } else {
+          state.wzrText = "";
+          $("score-code").textContent = "// No .wzr source file paired with this WAV.";
+        }
+
+        if (autoplay) {
+          await playAudio();
+        } else {
+          state.playing = false;
+          updatePlayButton();
+          $("audio-state-label").textContent = "Standby";
+        }
+      }
+
+      async function playAudio() {
+        try {
+          showError("");
+          ensureWebAudio();
+          if (audioCtx && audioCtx.state === "suspended") {
+            await audioCtx.resume();
+          }
+          await audioEl.play();
+          state.playing = true;
+          updatePlayButton();
+          startLoop();
+        } catch (err) {
+          state.playing = false;
+          updatePlayButton();
+          showError(`Playback blocked or failed (${err.message || err}). Click Play again to resume audio.`);
+        }
+      }
+
+      function pauseAudio() {
+        audioEl.pause();
+        state.playing = false;
+        updatePlayButton();
+      }
+
+      function togglePlay() {
+        if (state.playing) pauseAudio();
+        else playAudio();
+      }
+
+      function seekToSeconds(sec) {
+        const t = currentTrack();
+        const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0
+          ? audioEl.duration
+          : (t ? t.duration : 0);
+        if (dur <= 0) return;
+        const clamped = Math.max(0, Math.min(dur - 0.01, sec));
+        audioEl.currentTime = clamped;
+        updateTransportUI();
+        drawWaveform();
+      }
+
+      function seekByRatio(ratio) {
+        const t = currentTrack();
+        const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0
+          ? audioEl.duration
+          : (t ? t.duration : 0);
+        if (dur <= 0) return;
+        seekToSeconds(Math.max(0, Math.min(1, ratio)) * dur);
+      }
+
+      // Canvas HiDPI sizing helper
+      function syncCanvasSize(canvas) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(1, Math.round(rect.width * dpr));
+        const h = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        return { w, h, dpr };
+      }
+
+      function drawWaveform() {
+        const { w, h, dpr } = syncCanvasSize(waveformCanvas);
+        const ctx = waveformCanvas.getContext("2d");
+        ctx.clearRect(0, 0, w, h);
+
+        const t = currentTrack();
+        const dur = (Number.isFinite(audioEl.duration) && audioEl.duration > 0)
+          ? audioEl.duration
+          : (t ? t.duration : 1);
+        const progress = Math.max(0, Math.min(1, (audioEl.currentTime || 0) / dur));
+
+        // Center zero-crossing reference line
+        const midY = h * 0.5;
+        ctx.strokeStyle = "#25221d";
+        ctx.lineWidth = Math.max(1, dpr * 0.75);
+        ctx.beginPath();
+        ctx.moveTo(0, midY);
+        ctx.lineTo(w, midY);
+        ctx.stroke();
+
+        // Bar grid lines
+        if (t && t.bars > 0 && t.tempo > 0) {
+          const secPerBar = (4 * 60) / t.tempo;
+          ctx.strokeStyle = "rgba(140, 132, 120, 0.14)";
+          ctx.lineWidth = Math.max(1, dpr * 0.75);
+          for (let b = 1; b <= t.bars; b++) {
+            const x = ((b * secPerBar) / dur) * w;
+            if (x >= w) break;
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, h);
+            ctx.stroke();
+          }
+        }
+
+        const wf = state.waveform;
+        if (wf && wf.peaksL && wf.peaksL.length) {
+          const n = wf.peaksL.length;
+          const barW = w / n;
+          const gap = Math.max(1, Math.floor(barW * 0.24));
+          const drawW = Math.max(1, barW - gap);
+          const maxAmp = h * 0.44;
+
+          for (let i = 0; i < n; i++) {
+            const x = i * barW;
+            const ratio = (i + 0.5) / n;
+            const played = ratio <= progress;
+            const peak = Math.max(wf.peaksL[i], wf.peaksR[i]);
+            const rms = wf.rms[i];
+
+            const pH = Math.max(dpr * 1.5, peak * maxAmp);
+            const rH = Math.max(dpr, rms * maxAmp);
+
+            // Outer peak envelope
+            ctx.fillStyle = played ? "rgba(230, 155, 58, 0.55)" : "rgba(184, 176, 163, 0.26)";
+            ctx.fillRect(x, midY - pH, drawW, pH * 2);
+
+            // Inner RMS body
+            ctx.fillStyle = played ? "#e69b3a" : "rgba(184, 176, 163, 0.52)";
+            ctx.fillRect(x, midY - rH, drawW, rH * 2);
+          }
+        }
+
+        // Hover cursor
+        if (state.hoverRatio !== null) {
+          const hx = state.hoverRatio * w;
+          ctx.strokeStyle = "rgba(239, 234, 224, 0.45)";
+          ctx.lineWidth = dpr;
+          ctx.beginPath();
+          ctx.moveTo(hx, 0);
+          ctx.lineTo(hx, h);
+          ctx.stroke();
+        }
+
+        // Playhead needle
+        const px = progress * w;
+        ctx.fillStyle = "#efeae0";
+        ctx.fillRect(px - dpr * 0.75, 0, dpr * 1.5, h);
+      }
+
+      function ampToMeterPct(amp) {
+        const db = 20 * Math.log10(Math.max(amp, 1e-6));
+        // Map -48 dBFS .. 0 dBFS linearly into 0..100%
+        return Math.max(0, Math.min(100, ((db + 48) / 48) * 100));
+      }
+
+      function drawAnalyzer(now) {
+        const { w, h, dpr } = syncCanvasSize(analyzerCanvas);
+        const ctx = analyzerCanvas.getContext("2d");
+        ctx.fillStyle = "#0d0c0a";
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle calibrated grid
+        ctx.strokeStyle = "rgba(140, 132, 120, 0.13)";
+        ctx.lineWidth = Math.max(1, dpr * 0.75);
+        for (let r = 1; r <= 3; r++) {
+          const y = (h * r) / 4;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+          ctx.stroke();
+        }
+
+        const hasAudio = Boolean(analyserMix && state.playing);
+
+        if (hasAudio) {
+          analyserMix.getByteFrequencyData(freqBins);
+          analyserL.getFloatTimeDomainData(timeL);
+          analyserR.getFloatTimeDomainData(timeR);
+        }
+
+        // Spectrum rendering (hybrid or spectrum mode)
+        if (state.mode === "hybrid" || state.mode === "spectrum") {
+          const bars = 64;
+          const padBottom = 20 * dpr;
+          const plotH = h - padBottom;
+          const sr = audioCtx ? audioCtx.sampleRate : 48000;
+          const nyquist = sr / 2;
+          const minHz = 28;
+          const maxHz = 18000;
+          const logMin = Math.log10(minHz);
+          const logMax = Math.log10(maxHz);
+          const slotW = w / bars;
+
+          for (let i = 0; i < bars; i++) {
+            let norm = 0;
+            if (hasAudio && freqBins) {
+              const f0 = Math.pow(10, logMin + (i / bars) * (logMax - logMin));
+              const f1 = Math.pow(10, logMin + ((i + 1) / bars) * (logMax - logMin));
+              const b0 = Math.max(0, Math.floor((f0 / nyquist) * freqBins.length));
+              const b1 = Math.min(freqBins.length - 1, Math.max(b0, Math.ceil((f1 / nyquist) * freqBins.length)));
+              let maxV = 0;
+              for (let b = b0; b <= b1; b++) {
+                if (freqBins[b] > maxV) maxV = freqBins[b];
+              }
+              norm = maxV / 255;
+            }
+            if (norm > specPeaks[i]) specPeaks[i] = norm;
+            else specPeaks[i] = Math.max(0, specPeaks[i] - 0.009);
+
+            const bh = norm * plotH * 0.92;
+            const x = i * slotW + dpr;
+            const bw = Math.max(1.5 * dpr, slotW - 2.2 * dpr);
+
+            if (bh > 0.5) {
+              ctx.fillStyle = state.mode === "hybrid"
+                ? "rgba(230, 155, 58, 0.34)"
+                : "rgba(230, 155, 58, 0.85)";
+              ctx.fillRect(x, plotH - bh, bw, bh);
+            }
+
+            if (specPeaks[i] > 0.02) {
+              const py = plotH - specPeaks[i] * plotH * 0.92;
+              ctx.fillStyle = state.mode === "hybrid"
+                ? "rgba(242, 174, 84, 0.65)"
+                : "#efeae0";
+              ctx.fillRect(x, py - 1.5 * dpr, bw, 1.5 * dpr);
+            }
+          }
+
+          // Frequency axis labels
+          ctx.fillStyle = "#8c8478";
+          ctx.font = `${Math.round(10 * dpr)}px "Azeret Mono", monospace`;
+          ctx.textAlign = "center";
+          const ticks = [
+            [60, "60"],
+            [125, "125"],
+            [250, "250"],
+            [500, "500"],
+            [1000, "1k"],
+            [2000, "2k"],
+            [4000, "4k"],
+            [8000, "8k"],
+            [16000, "16k"],
+          ];
+          for (const [hz, lbl] of ticks) {
+            const tx = ((Math.log10(hz) - logMin) / (logMax - logMin)) * w;
+            ctx.fillText(lbl, tx, h - 5 * dpr);
+          }
+        }
+
+        // Oscilloscope trace (hybrid or scope mode)
+        if (state.mode === "hybrid" || state.mode === "scope") {
+          const drawTrace = (samples, color, yCenter, ampScale, lineW) => {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lineW * dpr;
+            ctx.beginPath();
+            if (!hasAudio || !samples) {
+              ctx.moveTo(0, yCenter);
+              ctx.lineTo(w, yCenter);
+            } else {
+              // Rising zero-crossing trigger for rock-steady waveform lock
+              let start = 0;
+              const limit = Math.floor(samples.length / 2);
+              for (let i = 1; i < limit; i++) {
+                if (samples[i - 1] <= 0 && samples[i] > 0) {
+                  start = i;
+                  break;
+                }
+              }
+              const span = Math.floor(samples.length / 2);
+              for (let i = 0; i < span; i++) {
+                const x = (i / (span - 1)) * w;
+                const y = yCenter - samples[start + i] * ampScale;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+            }
+            ctx.stroke();
+          };
+
+          if (state.mode === "hybrid") {
+            const cy = (h - 20 * dpr) * 0.5;
+            drawTrace(timeR, "rgba(230, 155, 58, 0.42)", cy, h * 0.34, 1.2);
+            drawTrace(timeL, "#efeae0", cy, h * 0.34, 1.65);
+          } else {
+            drawTrace(timeL, "#efeae0", h * 0.31, h * 0.24, 1.65);
+            drawTrace(timeR, "#e69b3a", h * 0.69, h * 0.24, 1.55);
+            ctx.fillStyle = "#8c8478";
+            ctx.font = `${Math.round(10 * dpr)}px "Azeret Mono", monospace`;
+            ctx.textAlign = "left";
+            ctx.fillText("L", 8 * dpr, 16 * dpr);
+            ctx.fillText("R", 8 * dpr, h * 0.54 + 12 * dpr);
+          }
+        }
+
+        // Stereo VU meters + peak hold
+        let peakL = 0;
+        let peakR = 0;
+        if (hasAudio && timeL && timeR) {
+          for (let i = 0; i < timeL.length; i++) {
+            const al = Math.abs(timeL[i]);
+            const ar = Math.abs(timeR[i]);
+            if (al > peakL) peakL = al;
+            if (ar > peakR) peakR = ar;
+          }
+          const frameDb = 20 * Math.log10(Math.max(peakL, peakR, 1e-6));
+          if (frameDb > state.peakHoldDb) {
+            state.peakHoldDb = frameDb;
+            $("peak-hold-label").textContent = `Peak ${frameDb.toFixed(1)} dBFS`;
+          }
+        }
+
+        const pctL = hasAudio ? ampToMeterPct(peakL) : 0;
+        const pctR = hasAudio ? ampToMeterPct(peakR) : 0;
+
+        if (pctL >= state.peakHoldL) state.peakHoldL = pctL;
+        else state.peakHoldL = Math.max(0, state.peakHoldL - 0.55);
+
+        if (pctR >= state.peakHoldR) state.peakHoldR = pctR;
+        else state.peakHoldR = Math.max(0, state.peakHoldR - 0.55);
+
+        $("vu-l").style.height = `${pctL.toFixed(1)}%`;
+        $("vu-r").style.height = `${pctR.toFixed(1)}%`;
+
+        const capL = $("vu-peak-l");
+        const capR = $("vu-peak-r");
+        capL.style.bottom = `${Math.min(98, state.peakHoldL).toFixed(1)}%`;
+        capL.style.opacity = state.peakHoldL > 2 ? "1" : "0";
+        capR.style.bottom = `${Math.min(98, state.peakHoldR).toFixed(1)}%`;
+        capR.style.opacity = state.peakHoldR > 2 ? "1" : "0";
+      }
+
+      function updateTransportUI() {
+        const t = currentTrack();
+        if (!t) return;
+        const cur = audioEl.currentTime || 0;
+        const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : t.duration;
+
+        $("time-elapsed").textContent = fmtTime(cur);
+        $("time-total").textContent = fmtTime(dur);
+        const pct = dur > 0 ? Math.round((cur / dur) * 100) : 0;
+        waveformStage.setAttribute("aria-valuenow", String(pct));
+
+        // Synchronized Bar / Beat counter
+        const beatsPerSec = t.tempo / 60;
+        const totalBeats = cur * beatsPerSec;
+        const barFloat = totalBeats / 4;
+        const barIdx = Math.floor(barFloat);
+        const beatInBar = Math.floor(totalBeats % 4) + 1;
+
+        if (barIdx >= t.bars) {
+          $("bar-readout").textContent = `BAR ${String(t.bars).padStart(2, "0")} / ${String(t.bars).padStart(2, "0")}`;
+          $("beat-readout").textContent = "HALL TAIL";
+        } else {
+          $("bar-readout").textContent = `BAR ${String(barIdx + 1).padStart(2, "0")} / ${String(t.bars).padStart(2, "0")}`;
+          $("beat-readout").textContent = `BEAT ${beatInBar}`;
+        }
+
+        // Active section highlight
+        let activeSec = t.sections[t.sections.length - 1];
+        for (const s of t.sections) {
+          if (barFloat >= s.startBar && barFloat < s.endBar) {
+            activeSec = s;
+            break;
+          }
+        }
+        $("section-now").textContent = barIdx >= t.bars ? "FDN Hall Reverb Decay" : (activeSec ? activeSec.label : "—");
+
+        const secBtns = $("section-rail").querySelectorAll(".section-pill");
+        secBtns.forEach((btn, idx) => {
+          const s = t.sections[idx];
+          const isAct = s && barFloat >= s.startBar && barFloat < s.endBar;
+          btn.classList.toggle("active", Boolean(isAct));
+        });
+
+        // Update live arrangement timeline parts & playhead
+        const headPct = Math.min(100, (barFloat / Math.max(1, t.bars)) * 100);
+        const partRows = $("part-grid").querySelectorAll(".part-row");
+        partRows.forEach((row, idx) => {
+          const p = t.parts[idx];
+          const on = p && state.playing && barFloat >= p.startBar && barFloat < p.endBar;
+          row.classList.toggle("active", Boolean(on));
+          const needle = row.querySelector(".part-playhead");
+          if (needle) needle.style.left = `${headPct.toFixed(2)}%`;
+        });
+      }
+
+      function tick(now) {
+        drawAnalyzer(now);
+        updateTransportUI();
+        drawWaveform();
+        if (state.playing || state.peakHoldL > 0.5 || state.peakHoldR > 0.5 || specPeaks.some((v) => v > 0.01)) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          rafId = null;
+        }
+      }
+
+      function startLoop() {
+        if (!rafId) rafId = requestAnimationFrame(tick);
+      }
+
+      // Wire interactive waveform scrubbing (mouse + touch + keyboard)
+      function pointerRatio(ev) {
+        const rect = waveformStage.getBoundingClientRect();
+        return Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+      }
+
+      waveformStage.addEventListener("pointerdown", (ev) => {
+        waveformStage.setPointerCapture(ev.pointerId);
+        state.scrubbing = true;
+        seekByRatio(pointerRatio(ev));
+      });
+      waveformStage.addEventListener("pointermove", (ev) => {
+        const r = pointerRatio(ev);
+        state.hoverRatio = r;
+        if (state.scrubbing) seekByRatio(r);
+        else drawWaveform();
+      });
+      waveformStage.addEventListener("pointerup", () => { state.scrubbing = false; });
+      waveformStage.addEventListener("pointerleave", () => {
+        state.hoverRatio = null;
+        state.scrubbing = false;
+        drawWaveform();
+      });
+      waveformStage.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowRight") { ev.preventDefault(); seekToSeconds((audioEl.currentTime || 0) + 5); }
+        else if (ev.key === "ArrowLeft") { ev.preventDefault(); seekToSeconds((audioEl.currentTime || 0) - 5); }
+        else if (ev.key === "Home") { ev.preventDefault(); seekToSeconds(0); }
+      });
+
+      // Transport controls
+      $("btn-play").addEventListener("click", togglePlay);
+      $("btn-prev").addEventListener("click", () => selectTrack(state.currentIndex - 1, state.playing));
+      $("btn-next").addEventListener("click", () => selectTrack(state.currentIndex + 1, state.playing));
+      $("btn-play-all").addEventListener("click", () => {
+        state.autoNext = true;
+        $("btn-autonext").setAttribute("aria-pressed", "true");
+        selectTrack(0, true);
+      });
+
+      $("btn-loop").addEventListener("click", (e) => {
+        state.loop = !state.loop;
+        audioEl.loop = state.loop;
+        e.currentTarget.setAttribute("aria-pressed", String(state.loop));
+      });
+
+      $("btn-autonext").addEventListener("click", (e) => {
+        state.autoNext = !state.autoNext;
+        e.currentTarget.setAttribute("aria-pressed", String(state.autoNext));
+      });
+
+      const volSlider = $("vol-slider");
+      const updateVolumeUI = () => {
+        const v = audioEl.muted ? 0 : audioEl.volume;
+        $("vol-readout").textContent = `${Math.round(v * 100)}%`;
+        $("icon-vol").hidden = audioEl.muted || v === 0;
+        $("icon-muted").hidden = !(audioEl.muted || v === 0);
+      };
+      audioEl.volume = 0.9;
+      volSlider.addEventListener("input", () => {
+        audioEl.muted = false;
+        audioEl.volume = Number(volSlider.value);
+        updateVolumeUI();
+      });
+      $("btn-mute").addEventListener("click", () => {
+        audioEl.muted = !audioEl.muted;
+        updateVolumeUI();
+      });
+
+      $("rate-select").addEventListener("change", (e) => {
+        audioEl.playbackRate = Number(e.target.value) || 1;
+      });
+
+      // Analyzer mode switcher
+      document.querySelectorAll("[data-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.mode = btn.dataset.mode;
+          document.querySelectorAll("[data-mode]").forEach((b) =>
+            b.setAttribute("aria-pressed", String(b === btn))
+          );
+          drawAnalyzer(performance.now());
+        });
+      });
+
+      // Arrangement / Source tabs
+      const tabArr = $("tab-arrangement");
+      const tabSrc = $("tab-source");
+      tabArr.addEventListener("click", () => {
+        tabArr.setAttribute("aria-selected", "true");
+        tabArr.setAttribute("aria-pressed", "true");
+        tabSrc.setAttribute("aria-selected", "false");
+        tabSrc.setAttribute("aria-pressed", "false");
+        $("panel-arrangement").hidden = false;
+        $("panel-source").hidden = true;
+      });
+      tabSrc.addEventListener("click", () => {
+        tabSrc.setAttribute("aria-selected", "true");
+        tabSrc.setAttribute("aria-pressed", "true");
+        tabArr.setAttribute("aria-selected", "false");
+        tabArr.setAttribute("aria-pressed", "false");
+        $("panel-source").hidden = false;
+        $("panel-arrangement").hidden = true;
+      });
+
+      $("btn-copy-wzr").addEventListener("click", async () => {
+        if (!state.wzrText) return;
+        const btn = $("btn-copy-wzr");
+        try {
+          await navigator.clipboard.writeText(state.wzrText);
+          btn.textContent = "Copied";
+          setTimeout(() => { btn.textContent = "Copy .wzr"; }, 1400);
+        } catch {
+          btn.textContent = "Copy failed";
+          setTimeout(() => { btn.textContent = "Copy .wzr"; }, 1400);
+        }
+      });
+
+      // Native audio element lifecycle events
+      audioEl.addEventListener("ended", () => {
+        if (state.loop) return;
+        if (state.autoNext && state.tracks.length > 1) {
+          selectTrack(state.currentIndex + 1, true);
+        } else {
+          state.playing = false;
+          updatePlayButton();
+          drawWaveform();
+        }
+      });
+      audioEl.addEventListener("pause", () => {
+        if (!audioEl.ended && state.playing) {
+          state.playing = false;
+          updatePlayButton();
+        }
+      });
+      audioEl.addEventListener("play", () => {
+        if (!state.playing) {
+          state.playing = true;
+          updatePlayButton();
+          startLoop();
+        }
+      });
+      audioEl.addEventListener("error", () => {
+        showError("Audio stream error: verify the local BachBit server is running and the WAV file exists.");
+        state.playing = false;
+        updatePlayButton();
+      });
+
+      // Global keyboard shortcuts (ignore when typing in controls)
+      window.addEventListener("keydown", (ev) => {
+        const tag = (ev.target && ev.target.tagName) || "";
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        if (ev.code === "Space") {
+          ev.preventDefault();
+          togglePlay();
+        } else if (ev.key === "ArrowRight") {
+          ev.preventDefault();
+          seekToSeconds((audioEl.currentTime || 0) + 5);
+        } else if (ev.key === "ArrowLeft") {
+          ev.preventDefault();
+          seekToSeconds((audioEl.currentTime || 0) - 5);
+        } else if (ev.key === "j" || ev.key === "J") {
+          selectTrack(state.currentIndex + 1, state.playing);
+        } else if (ev.key === "k" || ev.key === "K") {
+          selectTrack(state.currentIndex - 1, state.playing);
+        } else if (ev.key === "l" || ev.key === "L") {
+          $("btn-loop").click();
+        } else if (ev.key === "m" || ev.key === "M") {
+          $("btn-mute").click();
+        }
+      });
+
+      window.addEventListener("resize", () => {
+        drawAnalyzer(performance.now());
+        drawWaveform();
+      });
+
+      // Boot
+      async function init() {
+        try {
+          const resp = await fetch("/api/tracks");
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const payload = await resp.json();
+          state.tracks = payload.tracks || [];
+          if (!state.tracks.length) {
+            $("track-title").textContent = "No rendered WAV tracks found";
+            $("track-subtitle").textContent = "Run the BachBit renderer to generate tracks in artifacts/.";
+            return;
+          }
+          await selectTrack(0, false);
+          drawAnalyzer(performance.now());
+        } catch (err) {
+          showError(`Could not load BachBit track catalog (${err.message || err}).`);
+        }
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

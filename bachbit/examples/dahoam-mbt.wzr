@@ -1,0 +1,14 @@
+// Dahoam-MBT: warm acoustic & physical-modeling theme in 5-limit Just Intonation
+// Exercises: Scala 5-limit JI tuning, modal marimba/vibraphone resonators,
+// extended Karplus-Strong plucked harp, Viterbi chords, and Hadamard FDN hall.
+tempo 104
+bars 4
+scale "G major"
+tuning "5limit"
+master { ceiling: -1.0, drive: 0.15 }
+
+kick: s("bd ~ ~ bd").gain(0.8).orbit(0)
+marimba: note("g4 b4 d5 g5 e5 d5 b4 a4").s("marimba").room(0.3).rt60(1.8).gain(0.85).orbit(1)
+harp: note("g3 d4 g4 b4 d4 a4 d5 fs5").s("pluck").delay(0.22).delayfb(0.3).room(0.35).gain(0.72).orbit(2)
+chords: chord("G Em C D").s("triangle").voicing().lpf(2400).room(0.28).gain(0.55).orbit(2)
+bass: note("g2 e2 c2 d2").s("sine").gain(0.75).orbit(1)
