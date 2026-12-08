@@ -78,6 +78,8 @@ pub fn encode_meshopt_index_buffer(Bytes, Int32, Int32, V4MeshoptMode) -> Result
 
 pub fn encode_meshopt_vertex_buffer(Bytes, Int32, Int32) -> Result[Bytes, V4GlbError]
 
+pub fn extract_v6_decoded_payload(V6NormalizedAsset) -> V6DecodedPayload
+
 pub fn open_route_eager_mutant(V4RouteManifest) -> V4AssetDemandController
 
 pub fn pack_and_stage_asset(V4NormalizedAsset, @arena.StagingArena, arena_offset? : Int32) -> Result[V4PackedStagingLayout, V4GlbError]
@@ -585,6 +587,147 @@ pub(all) struct V6ClearcoatMaterial {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct V6DecodedAnimChannel {
+  sampler_index : Int32
+  target_node : Int32
+  path : V4AnimPath
+  path_str : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6DecodedAnimSampler {
+  interpolation : V4Interpolation
+  interpolation_str : String
+  stride_floats : Int32
+  input_times : Array[Float]
+  input_times_f32_le : Bytes
+  output_values : Array[Float]
+  output_values_f32_le : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6DecodedAnimation {
+  clip_id : String
+  gltf_index : Int32
+  duration_sec : Float
+  samplers : Array[V6DecodedAnimSampler]
+  channels : Array[V6DecodedAnimChannel]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6DecodedBufferView {
+  index : Int32
+  buffer_index : Int32
+  byte_length : Int32
+  byte_stride : Int32
+  was_meshopt_decoded : Bool
+  data : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6DecodedImage {
+  index : Int32
+  name : String
+  mime_type : String
+  uri : String
+  buffer_view : Int32
+  byte_length : Int32
+  data : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6DecodedMesh {
+  name : String
+  default_morph_weights : Array[Float]
+  default_morph_weights_f32_le : Bytes
+  primitives : Array[V6DecodedPrimitive]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6DecodedMorphTarget {
+  position_deltas : Array[Float]
+  normal_deltas : Array[Float]
+  tangent_deltas : Array[Float]
+  position_deltas_f32_le : Bytes
+  normal_deltas_f32_le : Bytes
+  tangent_deltas_f32_le : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6DecodedNode {
+  index : Int32
+  name : String
+  parent : Int32
+  children : Array[Int32]
+  mesh : Int32
+  skin : Int32
+  light : Int32
+  has_explicit_matrix : Bool
+  trs : V4NodeTrs
+  matrix : Array[Float]
+  matrix_f32_le : Bytes
+  morph_weights : Array[Float]
+  instance_count : Int32
+  instance_transforms : Array[V4NodeTrs]
+  instance_matrices_f32_le : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6DecodedPayload {
+  canonical_digest : String
+  artifact_digest : String
+  root_nodes : Array[Int32]
+  topological_order : Array[Int32]
+  buffer_views : Array[V6DecodedBufferView]
+  meshes : Array[V6DecodedMesh]
+  nodes : Array[V6DecodedNode]
+  skins : Array[V6DecodedSkin]
+  animations : Array[V6DecodedAnimation]
+  images : Array[V6DecodedImage]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6DecodedPrimitive {
+  vertex_count : Int32
+  index_count : Int32
+  triangle_count : Int32
+  is_indexed : Bool
+  material_index : Int32
+  mode : Int32
+  is_skinned : Bool
+  bounds_min : V4Vec3
+  bounds_max : V4Vec3
+  positions : Array[Float]
+  normals : Array[Float]
+  tangents : Array[Float]
+  uv0 : Array[Float]
+  uv1 : Array[Float]
+  color0 : Array[Float]
+  joints0 : Array[Int32]
+  weights0 : Array[Float]
+  indices : Array[Int32]
+  positions_f32_le : Bytes
+  normals_f32_le : Bytes
+  tangents_f32_le : Bytes
+  uv0_f32_le : Bytes
+  uv1_f32_le : Bytes
+  color0_f32_le : Bytes
+  joints0_u16_le : Bytes
+  weights0_f32_le : Bytes
+  indices_u32_le : Bytes
+  morph_targets : Array[V6DecodedMorphTarget]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6DecodedSkin {
+  name : String
+  skeleton : Int32
+  joints : Array[Int32]
+  inverse_bind_matrices : Array[Float]
+  inverse_bind_matrices_f32_le : Bytes
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct V6GpuInstancing {
   instance_count : Int32
   transforms : Array[V4NodeTrs]
@@ -601,6 +744,7 @@ pub(all) struct V6Image {
   uri : String
   buffer_view : Int32
   byte_length : Int32
+  data : Bytes
 }
 
 #derive(Eq, @debug.Debug)
@@ -659,9 +803,11 @@ pub(all) struct V6NormalizedAsset {
   lights : Array[V6PunctualLight]
   skins : Array[V4NormalizedSkin]
   clips : Array[V4AnimClip]
+  buffer_views : Array[V6DecodedBufferView]
   total_vertices : Int32
   total_triangles : Int32
 }
+pub fn V6NormalizedAsset::decoded_payload(Self) -> V6DecodedPayload
 pub fn V6NormalizedAsset::to_v4_asset(Self) -> V4NormalizedAsset
 
 pub(all) struct V6NormalizedMesh {
@@ -692,6 +838,7 @@ pub(all) struct V6NormalizedPrimitive {
   triangle_count : Int32
   is_indexed : Bool
   material_index : Int32
+  mode : Int32
   positions : Array[Float]
   normals : Array[Float]
   tangents : Array[Float]

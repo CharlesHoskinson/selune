@@ -425,27 +425,38 @@ fn swizzle_result_type(
 }
 
 ///|
+fn stage_code(s : ShaderStage) -> Int {
+  match s {
+    VertexStage => 0
+    FragmentStage => 1
+    ComputeStage => 2
+  }
+}
+
+///|
 fn check_stage_edge(
   consumer_id : Int,
   consumer_stage : ShaderStage,
   producer_stage : ShaderStage,
 ) -> Result[Unit, NodeIrError] {
-  match (consumer_stage, producer_stage) {
-    (VertexStage, VertexStage) => Ok(())
-    (FragmentStage, FragmentStage) | (FragmentStage, VertexStage) => Ok(())
-    (ComputeStage, ComputeStage) => Ok(())
-    _ =>
-      Err(
-        IllegalStageDependency(
-          node_id=consumer_id,
-          consumer_stage~,
-          producer_stage~,
-          reason=stage_name(consumer_stage) +
-          " node cannot depend on " +
-          stage_name(producer_stage) +
-          " expression",
-        ),
-      )
+  if @v6p.shader_stage_dependency_valid(
+      stage_code(producer_stage),
+      stage_code(consumer_stage),
+      0,
+    ) {
+    Ok(())
+  } else {
+    Err(
+      IllegalStageDependency(
+        node_id=consumer_id,
+        consumer_stage~,
+        producer_stage~,
+        reason=stage_name(consumer_stage) +
+        " node cannot depend on " +
+        stage_name(producer_stage) +
+        " expression",
+      ),
+    )
   }
 }
 
@@ -819,7 +830,12 @@ fn validate_dag_nodes(
         }
       }
       Sample2D(sampler_node~, uv_node~) => {
-        if !allow_fragment_only_ops || n.stage != FragmentStage {
+        if !allow_fragment_only_ops ||
+          !@v6p.shader_stage_dependency_valid(
+            stage_code(n.stage),
+            stage_code(n.stage),
+            1,
+          ) {
           return Err(
             IllegalStageDependency(
               node_id=n.id,
@@ -859,7 +875,12 @@ fn validate_dag_nodes(
       }
       Dfdx(src~) | Dfdy(src~) => {
         // SWB6-038 negative control: fragment screen-space derivatives are strictly illegal outside FragmentStage!
-        if !allow_fragment_only_ops || n.stage != FragmentStage {
+        if !allow_fragment_only_ops ||
+          !@v6p.shader_stage_dependency_valid(
+            stage_code(n.stage),
+            stage_code(n.stage),
+            1,
+          ) {
           return Err(
             IllegalStageDependency(
               node_id=n.id,
@@ -1391,9 +1412,22 @@ pub fn validate_shader_node_graph(
         )
     }
     let (_, req_stage, req_ty, allow_srgb) = slot_hook_spec(h.slot)
-    match check_stage_edge(target.id, req_stage, target.stage) {
-      Ok(_) => ()
-      Err(e) => return Err(e)
+    if !@v6p.shader_stage_dependency_valid(
+        stage_code(target.stage),
+        stage_code(req_stage),
+        0,
+      ) {
+      return Err(
+        IllegalStageDependency(
+          node_id=target.id,
+          consumer_stage=req_stage,
+          producer_stage=target.stage,
+          reason=stage_name(req_stage) +
+          " node cannot depend on " +
+          stage_name(target.stage) +
+          " expression",
+        ),
+      )
     }
     if target.declared_type != req_ty {
       return Err(

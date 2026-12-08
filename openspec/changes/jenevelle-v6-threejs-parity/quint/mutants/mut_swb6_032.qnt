@@ -1,10 +1,13 @@
 // Single-fault mutant for SWB6-032 (Device and context loss recovery)
 // Fault: omits the renderer generation fence on async upload completion, allowing
 // a pre-loss upload ticket to mutate GPU state after context loss and recreation.
+// Sibling subsystems (envelope, backend) run unaltered to test cross-invariant isolation.
 
 module mut_swb6_032 {
   import renderer_lifecycle_core.* from "../renderer_lifecycle"
 
+  var envelope: EnvelopeState
+  var backend: BackendState
   var loss: LossState
 
   // FAULT: ignores t.ticketGen != s.gen when context is active
@@ -28,20 +31,62 @@ module mut_swb6_032 {
     }
   }
 
-  action init: bool = loss' = initLossState
+  action init: bool = all {
+    envelope' = initEnvelopeState,
+    backend' = initBackendState,
+    loss' = initLossState,
+  }
+
+  action submitFrameEnvelope: bool = {
+    nondet kind = 0.to(4).oneOf()
+    val env = makeEnvelope(kind, envelope.rendererGen)
+    all {
+      envelope' = submitEnvelopeAtomic(envelope, env, kind == 1),
+      backend' = backend,
+      loss' = loss,
+    }
+  }
+
+  action advanceEnvelopeGen: bool = all {
+    envelope' = { ...envelope, rendererGen: envelope.rendererGen + 1 },
+    backend' = backend,
+    loss' = loss,
+  }
+
+  action stepEnvelope: bool = any {
+    submitFrameEnvelope,
+    advanceEnvelopeGen,
+  }
+
+  action probeAndSelectBackend: bool = {
+    nondet idx = hostProbeCatalog.keys().oneOf()
+    all {
+      envelope' = envelope,
+      backend' = selectBackendValid(backend, hostProbeCatalog.get(idx)),
+      loss' = loss,
+    }
+  }
 
   action commitAsset: bool = {
     nondet aid = SCENE_ASSET_IDS.oneOf()
-    loss' = commitAndQueueAsset(loss, aid)
+    all {
+      envelope' = envelope,
+      backend' = backend,
+      loss' = commitAndQueueAsset(loss, aid),
+    }
   }
 
   action loseCtx: bool = all {
     not(loss.contextLost),
+    envelope' = envelope,
+    backend' = backend,
     loss' = triggerContextLoss(loss),
   }
 
   action restoreCtx: bool = all {
     loss.contextLost,
+    envelope' = envelope,
+    backend' = backend,
     loss' = restoreContextValid(loss),
   }
 
@@ -49,16 +94,28 @@ module mut_swb6_032 {
     loss.pendingUploads.size() > 0,
     {
       nondet t = loss.pendingUploads.oneOf()
-      loss' = completeAsyncUploadUnfenced(loss, t)
+      all {
+        envelope' = envelope,
+        backend' = backend,
+        loss' = completeAsyncUploadUnfenced(loss, t),
+      }
     }
   }
 
-  action step: bool = any {
+  action stepLossFaulty: bool = any {
     commitAsset,
     loseCtx,
     restoreCtx,
     deliverUploadFaulty,
   }
 
+  action step: bool = any {
+    stepEnvelope,
+    probeAndSelectBackend,
+    stepLossFaulty,
+  }
+
+  val inv_swb6_028: bool = inv_swb6_028_ok(envelope)
+  val inv_swb6_031: bool = inv_swb6_031_ok(backend)
   val inv_swb6_032: bool = inv_swb6_032_ok(loss)
 }

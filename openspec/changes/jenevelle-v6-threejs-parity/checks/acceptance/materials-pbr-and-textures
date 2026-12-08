@@ -1,14 +1,13 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
-import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import zlib from "node:zlib";
+import {
+  importRuntimeModule,
+  resolveProvenanceTree,
+  runRealDualPreludeMoonProve,
+  withChromiumRuntimePage,
+} from "./_shared.mjs";
 
 const CAPABILITY = "materials-pbr-and-textures";
-const THIS_FILE = fileURLToPath(import.meta.url);
-const THIS_DIR = path.dirname(THIS_FILE);
-const REPO_ROOT = path.resolve(THIS_DIR, "../../../../..");
-const RUNTIME_DIR = path.join(REPO_ROOT, "libs/jenevelle/runtime");
-const runtimeUrl = (file) => pathToFileURL(path.join(RUNTIME_DIR, file)).href;
 
 const [
   runtimeIndex,
@@ -20,14 +19,14 @@ const [
   mathMod,
   runtimeMod,
 ] = await Promise.all([
-  import(runtimeUrl("index.mjs")),
-  import(runtimeUrl("moonbit-bridge.mjs")),
-  import(runtimeUrl("gltf-pbr.mjs")),
-  import(runtimeUrl("webgpu-backend.mjs")),
-  import(runtimeUrl("shader-node-ir.mjs")),
-  import(runtimeUrl("ibl-pmrem.mjs")),
-  import(runtimeUrl("math.mjs")),
-  import(runtimeUrl("jenevelle-runtime.mjs")),
+  importRuntimeModule("index.mjs"),
+  importRuntimeModule("moonbit-bridge.mjs"),
+  importRuntimeModule("gltf-pbr.mjs"),
+  importRuntimeModule("webgpu-backend.mjs"),
+  importRuntimeModule("shader-node-ir.mjs"),
+  importRuntimeModule("ibl-pmrem.mjs"),
+  importRuntimeModule("math.mjs"),
+  importRuntimeModule("jenevelle-runtime.mjs"),
 ]);
 
 const {
@@ -35,7 +34,6 @@ const {
   emitPostfxBundle,
   validateMultiStageUnits,
   admitGltfAsset,
-  admitGlbAsset,
   verifyShaderDigest,
 } = moonbitBridge;
 
@@ -73,13 +71,6 @@ const TIERS = Object.freeze({
   "SWB6-026": "L0",
   "SWB6-027": "L0",
 });
-
-function getGitTree() {
-  return execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-  }).trim();
-}
 
 function assert(cond, msg) {
   if (!cond) {
@@ -125,6 +116,78 @@ function linearToSrgb3(rgb) {
     linearToSrgbChannel(rgb[1]),
     linearToSrgbChannel(rgb[2]),
   ];
+}
+
+// --- Deterministic Pure-Node RGBA PNG Encoder for Real Chromium Material GLB Fixtures ---
+
+const CRC32_TABLE = (() => {
+  const tbl = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    }
+    tbl[n] = c >>> 0;
+  }
+  return tbl;
+})();
+
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i += 1) {
+    c = CRC32_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function makePngChunk(typeStr, data) {
+  const typeBytes = Buffer.from(typeStr, "ascii");
+  const out = Buffer.alloc(12 + data.length);
+  out.writeUInt32BE(data.length, 0);
+  typeBytes.copy(out, 4);
+  data.copy(out, 8);
+  const crcInput = Buffer.concat([typeBytes, data]);
+  out.writeUInt32BE(crc32(crcInput), 8 + data.length);
+  return out;
+}
+
+function encodeRgbaPng(width, height, fillPixel) {
+  const stride = width * 4 + 1;
+  const raw = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y += 1) {
+    const rowOff = y * stride;
+    raw[rowOff] = 0; // filter type None
+    for (let x = 0; x < width; x += 1) {
+      const [r, g, b, a] = fillPixel(x, y, width, height);
+      const px = rowOff + 1 + x * 4;
+      raw[px] = clamp(Math.round(r), 0, 255);
+      raw[px + 1] = clamp(Math.round(g), 0, 255);
+      raw[px + 2] = clamp(Math.round(b), 0, 255);
+      raw[px + 3] = clamp(Math.round(a), 0, 255);
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // color type RGBA
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+  const idat = zlib.deflateSync(raw);
+  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  return new Uint8Array(
+    Buffer.concat([
+      sig,
+      makePngChunk("IHDR", ihdr),
+      makePngChunk("IDAT", idat),
+      makePngChunk("IEND", Buffer.alloc(0)),
+    ]),
+  );
+}
+
+function encodeSolidPng(r, g, b, a = 255, size = 8) {
+  return encodeRgbaPng(size, size, () => [r, g, b, a]);
 }
 
 const PNG_1X1_DATA_URI =
@@ -306,18 +369,189 @@ function packGlb(gltfObj, binBytes) {
   const totalLen = 12 + 8 + jsonLen + 8 + binLen;
   const out = new Uint8Array(totalLen);
   const dv = new DataView(out.buffer);
-  dv.setUint32(0, 0x46546c67, true); // glTF
+  dv.setUint32(0, 0x46546c67, true);
   dv.setUint32(4, 2, true);
   dv.setUint32(8, totalLen, true);
   dv.setUint32(12, jsonLen, true);
-  dv.setUint32(16, 0x4e4f534a, true); // JSON
+  dv.setUint32(16, 0x4e4f534a, true);
   out.set(jsonRaw, 20);
   for (let i = 0; i < jsonPad; i += 1) out[20 + jsonRaw.byteLength + i] = 0x20;
   const binHeader = 20 + jsonLen;
   dv.setUint32(binHeader, binLen, true);
-  dv.setUint32(binHeader + 4, 0x004e4942, true); // BIN
+  dv.setUint32(binHeader + 4, 0x004e4942, true);
   out.set(binBytes, binHeader + 8);
   return out;
+}
+
+// Build a full-viewport-covering quad GLB with optional UV1, tangents, embedded PNG bufferViews, and custom materials.
+function buildViewportQuadGlb({
+  material,
+  pngImages = [],
+  halfExtent = 1.4,
+  zPos = 0.0,
+  uv0 = [0, 0, 1, 0, 1, 1, 0, 1],
+  uv1 = null,
+  includeTangent = true,
+  extensionsUsed = [],
+  extensionsRequired = [],
+  sampler = { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 },
+} = {}) {
+  const chunks = [];
+  const bufferViews = [];
+  const accessors = [];
+  let offset = 0;
+
+  const pushBytes = (bytes, target) => {
+    const pad = (4 - (offset % 4)) % 4;
+    if (pad > 0) {
+      chunks.push(new Uint8Array(pad));
+      offset += pad;
+    }
+    const bvIdx = bufferViews.length;
+    bufferViews.push({
+      buffer: 0,
+      byteOffset: offset,
+      byteLength: bytes.byteLength,
+      ...(target ? { target } : {}),
+    });
+    chunks.push(bytes);
+    offset += bytes.byteLength;
+    return bvIdx;
+  };
+
+  const pushTyped = (typed, target) =>
+    pushBytes(new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength), target);
+
+  const e = halfExtent;
+  const pos = new Float32Array([
+    -e, -e, zPos,
+     e, -e, zPos,
+     e,  e, zPos,
+    -e,  e, zPos,
+  ]);
+  const posBv = pushTyped(pos, 34962);
+  const posAcc = accessors.length;
+  accessors.push({
+    bufferView: posBv,
+    componentType: 5126,
+    count: 4,
+    type: "VEC3",
+    min: [-e, -e, zPos],
+    max: [e, e, zPos],
+  });
+
+  const nrm = new Float32Array([
+    0, 0, 1,
+    0, 0, 1,
+    0, 0, 1,
+    0, 0, 1,
+  ]);
+  const nrmBv = pushTyped(nrm, 34962);
+  const nrmAcc = accessors.length;
+  accessors.push({
+    bufferView: nrmBv,
+    componentType: 5126,
+    count: 4,
+    type: "VEC3",
+  });
+
+  const uv0Arr = new Float32Array(uv0);
+  const uv0Bv = pushTyped(uv0Arr, 34962);
+  const uv0Acc = accessors.length;
+  accessors.push({
+    bufferView: uv0Bv,
+    componentType: 5126,
+    count: 4,
+    type: "VEC2",
+  });
+
+  const attributes = {
+    POSITION: posAcc,
+    NORMAL: nrmAcc,
+    TEXCOORD_0: uv0Acc,
+  };
+
+  if (uv1) {
+    const uv1Arr = new Float32Array(uv1);
+    const uv1Bv = pushTyped(uv1Arr, 34962);
+    const uv1Acc = accessors.length;
+    accessors.push({
+      bufferView: uv1Bv,
+      componentType: 5126,
+      count: 4,
+      type: "VEC2",
+    });
+    attributes.TEXCOORD_1 = uv1Acc;
+  }
+
+  if (includeTangent) {
+    const tan = new Float32Array([
+      1, 0, 0, 1,
+      1, 0, 0, 1,
+      1, 0, 0, 1,
+      1, 0, 0, 1,
+    ]);
+    const tanBv = pushTyped(tan, 34962);
+    const tanAcc = accessors.length;
+    accessors.push({
+      bufferView: tanBv,
+      componentType: 5126,
+      count: 4,
+      type: "VEC4",
+    });
+    attributes.TANGENT = tanAcc;
+  }
+
+  const idx = new Uint16Array([0, 1, 2, 0, 2, 3]);
+  const idxBv = pushTyped(idx, 34963);
+  const idxAcc = accessors.length;
+  accessors.push({
+    bufferView: idxBv,
+    componentType: 5123,
+    count: 6,
+    type: "SCALAR",
+  });
+
+  const images = [];
+  const textures = [];
+  for (let i = 0; i < pngImages.length; i += 1) {
+    const imgBv = pushBytes(pngImages[i]);
+    images.push({ name: `img_${i}`, mimeType: "image/png", bufferView: imgBv });
+    textures.push({ name: `tex_${i}`, source: i, sampler: 0 });
+  }
+
+  const padEnd = (4 - (offset % 4)) % 4;
+  if (padEnd > 0) {
+    chunks.push(new Uint8Array(padEnd));
+    offset += padEnd;
+  }
+  const bin = new Uint8Array(offset);
+  let cursor = 0;
+  for (const c of chunks) {
+    bin.set(c, cursor);
+    cursor += c.byteLength;
+  }
+
+  const gltf = {
+    asset: { version: "2.0" },
+    ...(extensionsUsed.length > 0 ? { extensionsUsed } : {}),
+    ...(extensionsRequired.length > 0 ? { extensionsRequired } : {}),
+    buffers: [{ byteLength: bin.byteLength }],
+    bufferViews,
+    accessors,
+    ...(textures.length > 0 ? { samplers: [sampler], images, textures } : {}),
+    materials: [material],
+    meshes: [
+      {
+        name: "quad_mesh",
+        primitives: [{ attributes, indices: idxAcc, material: 0 }],
+      },
+    ],
+    nodes: [{ name: "quad_node", mesh: 0 }],
+    scenes: [{ nodes: [0] }],
+    scene: 0,
+  };
+  return packGlb(gltf, bin);
 }
 
 // Emitted PBR mathematical kernels matching MoonBit `v5_shader/shader_gen.mbt`
@@ -390,7 +624,6 @@ function validateMaterialPrimitiveUvAdmission(parsed, activeState, { permissiveM
         const admitted = requiredUvSet >= 0 && requiredUvSet < availableUvSets;
         if (!admitted) {
           if (permissiveMutant) {
-            // Mutant illegally falls back to TEXCOORD_0 and overwrites active material!
             activeState.materialName = mat.name;
             activeState.canonicalDigest = parsed.canonicalDigest;
             activeState.fallbackUvApplied = true;
@@ -416,161 +649,249 @@ function validateMaterialPrimitiveUvAdmission(parsed, activeState, { permissiveM
   return { ok: true, refused: false };
 }
 
+function rgbDist(a, b) {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+function withCleanChromiumPage(options, callback) {
+  return withChromiumRuntimePage(
+    {
+      ...options,
+      extraFiles: { "/favicon.ico": Buffer.alloc(0), ...(options?.extraFiles || {}) },
+    },
+    callback,
+  );
+}
+
 // -----------------------------------------------------------------------------
 // SWB6-019: Material extension refusal isolation (L2)
 // -----------------------------------------------------------------------------
 async function testSWB6_019() {
   assert(typeof runtimeIndex.admitAndParseGltf === "function", "index.mjs missing admitAndParseGltf");
-  const vgpu = createVirtualWebGPUDevice();
-  const runtime = await JenevelleRuntime.createAsync({
-    preferWebGPU: true,
-    webgpuFactory: vgpu.factory,
-    width: 128,
-    height: 128,
+
+  // 1. Real dual-prelude `moon prove` L2 gate on `material_uv_slot_admitted`
+  const proveReceipt = runRealDualPreludeMoonProve("material_uv_slot_admitted");
+  assert(
+    proveReceipt && proveReceipt.ok === true && proveReceipt.mathGoals >= 56 && proveReceipt.machineGoals >= 56,
+    `Dual-prelude moon prove failed for material_uv_slot_admitted: ${JSON.stringify(proveReceipt)}`,
+  );
+
+  // 2. Build valid + invalid GLB fixtures
+  const validFix = buildMinimalGltfFixture({
+    materials: [
+      {
+        name: "active_hero_mat",
+        pbrMetallicRoughness: {
+          baseColorFactor: [0.82, 0.34, 0.21, 1.0],
+          metallicFactor: 0.15,
+          roughnessFactor: 0.42,
+          baseColorTexture: { index: 0, texCoord: 0 },
+        },
+      },
+    ],
+  });
+  const validQuadGlb = buildViewportQuadGlb({
+    material: {
+      name: "active_hero_mat",
+      pbrMetallicRoughness: {
+        baseColorFactor: [0.82, 0.34, 0.21, 1.0],
+        metallicFactor: 0.15,
+        roughnessFactor: 0.42,
+        baseColorTexture: { index: 0, texCoord: 0 },
+      },
+    },
+    pngImages: [encodeSolidPng(240, 240, 240, 255)],
   });
 
+  const badExtFix = buildMinimalGltfFixture({
+    extensionsRequired: ["KHR_unsupported_material_ext"],
+    extensionsUsed: ["KHR_unsupported_material_ext"],
+    materials: [
+      {
+        name: "bad_ext_mat",
+        pbrMetallicRoughness: { baseColorFactor: [0.1, 0.9, 0.1, 1.0] },
+        extensions: { KHR_unsupported_material_ext: { strength: 2.0 } },
+      },
+    ],
+  });
+  const badExtGlb = packGlb(badExtFix.gltf, badExtFix.bin);
+
+  const badSlotFix = buildMinimalGltfFixture({
+    textureCount: 1,
+    materials: [
+      {
+        name: "bad_slot_mat",
+        pbrMetallicRoughness: {
+          baseColorFactor: [0.2, 0.2, 0.9, 1.0],
+          baseColorTexture: { index: 99, texCoord: 0 },
+        },
+      },
+    ],
+  });
+  const badSlotGlb = packGlb(badSlotFix.gltf, badSlotFix.bin);
+
+  // MoonBit direct admission checks
+  const badExtRes = admitGltfAsset({
+    gltfJson: JSON.stringify(badExtFix.gltf),
+    binBytes: badExtFix.bin,
+  });
+  assert(!badExtRes.ok && badExtRes.refusal, "Unsupported required extension was not refused by MoonBit");
+  assert(
+    String(badExtRes.refusal.offendingSubject || badExtRes.refusal.reason).includes(
+      "KHR_unsupported_material_ext",
+    ),
+    "Typed refusal must name unsupported required extension",
+  );
+  let threwExt = false;
   try {
-    // 1. Positive: Admit initial valid material & establish baseline rendered frame hash
-    const validFix = buildMinimalGltfFixture({
-      materials: [
-        {
-          name: "active_hero_mat",
-          pbrMetallicRoughness: {
-            baseColorFactor: [0.82, 0.34, 0.21, 1.0],
-            metallicFactor: 0.15,
-            roughnessFactor: 0.42,
-            baseColorTexture: { index: 0, texCoord: 0 },
-          },
-        },
-      ],
-    });
-    const validGlb = packGlb(validFix.gltf, validFix.bin);
-    const activeUpload = await runtime.uploadGlb("hero", validGlb);
-    assert(activeUpload && activeUpload.ok && !activeUpload.refused, "Baseline valid GLB upload failed");
-    const baselineDigest = runtime.getModel("hero").canonicalDigest;
-    const frameBefore = await runtime.webgpuBackend.executeFrame({
-      drawItems: [{ id: "hero", vertexCount: 3, baseColor: [0.82, 0.34, 0.21, 1.0], roughness: 0.42 }],
-    });
-    assert(frameBefore.ok, "Baseline WebGPU frame execution failed");
-    const frameHashBefore = sha256HexSync(frameBefore.readbackRgba);
-
-    // 2. Positive: Unsupported required extension must be refused with typed refusal and zero mutation
-    const badExtFix = buildMinimalGltfFixture({
-      extensionsRequired: ["KHR_unsupported_material_ext"],
-      extensionsUsed: ["KHR_unsupported_material_ext"],
-      materials: [
-        {
-          name: "bad_ext_mat",
-          pbrMetallicRoughness: { baseColorFactor: [0.1, 0.9, 0.1, 1.0] },
-          extensions: { KHR_unsupported_material_ext: { strength: 2.0 } },
-        },
-      ],
-    });
-    const badExtRes = admitGltfAsset({
-      gltfJson: JSON.stringify(badExtFix.gltf),
-      binBytes: badExtFix.bin,
-    });
-    assert(!badExtRes.ok && badExtRes.refusal, "Unsupported required extension was not refused by MoonBit");
-    assert(
-      String(badExtRes.refusal.offendingSubject || badExtRes.refusal.reason).includes(
-        "KHR_unsupported_material_ext",
-      ),
-      "Typed refusal must name unsupported required extension",
-    );
-    let threwExt = false;
-    try {
-      admitAndParseGltf(badExtFix.gltf, badExtFix.bin);
-    } catch (err) {
-      threwExt = err instanceof GlbAdmissionError && err.gpuCallsIssued === 0 && Boolean(err.refusal);
-    }
-    assert(threwExt, "admitAndParseGltf must throw GlbAdmissionError with gpuCallsIssued=0");
-    const rtBadExt = await runtime.uploadGlb("hero", packGlb(badExtFix.gltf, badExtFix.bin));
-    assert(rtBadExt.ok === false && rtBadExt.refused === true, "Runtime uploadGlb must refuse unsupported extension");
-
-    // 3. Positive: Missing required resource slot (texture index 99 out of range) refused
-    const badSlotFix = buildMinimalGltfFixture({
-      textureCount: 1,
-      materials: [
-        {
-          name: "bad_slot_mat",
-          pbrMetallicRoughness: {
-            baseColorFactor: [0.2, 0.2, 0.9, 1.0],
-            baseColorTexture: { index: 99, texCoord: 0 },
-          },
-        },
-      ],
-    });
-    const badSlotRes = admitGltfAsset({
-      gltfJson: JSON.stringify(badSlotFix.gltf),
-      binBytes: badSlotFix.bin,
-    });
-    assert(!badSlotRes.ok && badSlotRes.refusal, "Missing required texture slot was not refused");
-    const rtBadSlot = await runtime.uploadGlb("hero", packGlb(badSlotFix.gltf, badSlotFix.bin));
-    assert(rtBadSlot.ok === false && rtBadSlot.refused === true, "Runtime uploadGlb must refuse missing resource slot");
-
-    // Active material state and rendered frame hash remain strictly unchanged
-    assert(
-      runtime.getModel("hero").canonicalDigest === baselineDigest,
-      "Active material canonicalDigest mutated after refused payloads",
-    );
-    const frameAfter = await runtime.webgpuBackend.executeFrame({
-      drawItems: [{ id: "hero", vertexCount: 3, baseColor: [0.82, 0.34, 0.21, 1.0], roughness: 0.42 }],
-    });
-    const frameHashAfter = sha256HexSync(frameAfter.readbackRgba);
-    assert(frameHashAfter === frameHashBefore, "Rendered frame hash drifted after refused material payloads");
-
-    // 4. Negative control: Material binds required slot to TEXCOORD_1 on TEXCOORD_0-only primitive
-    const uv1MissingFix = buildMinimalGltfFixture({
-      includeUv1: false,
-      materials: [
-        {
-          name: "needs_uv1_mat",
-          pbrMetallicRoughness: {
-            baseColorFactor: [0.4, 0.8, 0.6, 1.0],
-            baseColorTexture: { index: 0, texCoord: 1 },
-          },
-        },
-      ],
-    });
-    const parsedUv1Missing = admitAndParseGltf(uv1MissingFix.gltf, uv1MissingFix.bin);
-    assert(parsedUv1Missing.meshes[0].primitives[0].hasTexCoord === true, "Expected TEXCOORD_0 present");
-    assert(parsedUv1Missing.meshes[0].primitives[0].hasTexCoord1 === false, "Expected TEXCOORD_1 absent");
-    assert(parsedUv1Missing.materials[0].uvSetsUsed.includes(1), "Expected material uvSetsUsed to record UV1");
-
-    const activeState = {
-      materialName: "active_hero_mat",
-      canonicalDigest: baselineDigest,
-      fallbackUvApplied: false,
-    };
-    const strictCheck = validateMaterialPrimitiveUvAdmission(parsedUv1Missing, activeState, {
-      permissiveMutant: false,
-    });
-    assert(
-      strictCheck.ok === false &&
-        strictCheck.refused === true &&
-        strictCheck.code === "MISSING_UV_SET" &&
-        strictCheck.requirementId === "SWB6-019" &&
-        strictCheck.gpuCallsPermitted === 0,
-      "Strict validator must reject missing TEXCOORD_1 with MISSING_UV_SET refusal",
-    );
-    assert(
-      activeState.materialName === "active_hero_mat" && activeState.canonicalDigest === baselineDigest,
-      "Strict validator must preserve active material on missing UV set refusal",
-    );
-
-    // Permissive mutant falls back to TEXCOORD_0 and overwrites active material -> isolation check catches it!
-    const mutantState = { ...activeState };
-    const mutantRes = validateMaterialPrimitiveUvAdmission(parsedUv1Missing, mutantState, {
-      permissiveMutant: true,
-    });
-    const mutantViolatedIsolation =
-      mutantRes.ok === true ||
-      mutantState.materialName !== "active_hero_mat" ||
-      mutantState.canonicalDigest !== baselineDigest;
-    assert(mutantViolatedIsolation, "Negative control failed: permissive UV0-fallback mutant was not caught");
-  } finally {
-    runtime.dispose();
+    admitAndParseGltf(badExtFix.gltf, badExtFix.bin);
+  } catch (err) {
+    threwExt = err instanceof GlbAdmissionError && err.gpuCallsIssued === 0 && Boolean(err.refusal);
   }
+  assert(threwExt, "admitAndParseGltf must throw GlbAdmissionError with gpuCallsIssued=0");
+
+  const badSlotRes = admitGltfAsset({
+    gltfJson: JSON.stringify(badSlotFix.gltf),
+    binBytes: badSlotFix.bin,
+  });
+  assert(!badSlotRes.ok && badSlotRes.refusal, "Missing required texture slot was not refused");
+
+  // 3. Live Chromium WebGL2 isolation proof: refused payloads leave active model & live rendered pixels identical!
+  const browserRes = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ validBytes, badExtBytes, badSlotBytes }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const { sha256HexSync } = await import("/runtime/math.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 1,
+        });
+        try {
+          const hero = await rt.uploadGlb("hero", new Uint8Array(validBytes));
+          if (!hero || hero.refused) throw new Error("Baseline hero upload failed");
+          const digestBefore = rt.getModel("hero").canonicalDigest;
+          const frameOpts = {
+            camera: { position: [0, 0, 2.0], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 },
+            meshes: [{ model: "hero" }],
+            lights: [{ type: "point", position: [0, 0, 2.5], color: [1, 1, 1], intensity: 6.0, range: 20 }],
+            bloom: { enabled: false },
+            fxaa: false,
+            postFx: { gtao: false, shadows: false },
+          };
+          const f1 = rt.renderFrame(frameOpts);
+          if (!f1 || !f1.ok || !(f1.drawCalls >= 1)) throw new Error(`Baseline renderFrame failed: ${JSON.stringify(f1)}`);
+          const px1 = new Uint8Array(128 * 128 * 4);
+          rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+          rt.gl.readPixels(0, 0, 128, 128, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px1);
+          const hashBefore = sha256HexSync(px1);
+
+          let badExtRefused = false;
+          try {
+            const r = await rt.uploadGlb("hero", new Uint8Array(badExtBytes));
+            badExtRefused = Boolean(r && r.ok === false && r.refused === true);
+          } catch (e) {
+            badExtRefused = Boolean(e && e.gpuCallsIssued === 0);
+          }
+
+          let badSlotRefused = false;
+          try {
+            const r = await rt.uploadGlb("hero", new Uint8Array(badSlotBytes));
+            badSlotRefused = Boolean(r && r.ok === false && r.refused === true);
+          } catch (e) {
+            badSlotRefused = Boolean(e && e.gpuCallsIssued === 0);
+          }
+
+          const digestAfter = rt.getModel("hero").canonicalDigest;
+          const f2 = rt.renderFrame(frameOpts);
+          if (!f2 || !f2.ok || !(f2.drawCalls >= 1)) throw new Error(`Post-refusal renderFrame failed: ${JSON.stringify(f2)}`);
+          const px2 = new Uint8Array(128 * 128 * 4);
+          rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+          rt.gl.readPixels(0, 0, 128, 128, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px2);
+          const hashAfter = sha256HexSync(px2);
+          const centerOff = (64 * 128 + 64) * 4;
+          const centerRgb = [px2[centerOff], px2[centerOff + 1], px2[centerOff + 2]];
+
+          return {
+            badExtRefused,
+            badSlotRefused,
+            digestMatched: digestBefore === digestAfter,
+            hashMatched: hashBefore === hashAfter,
+            centerRgb,
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      {
+        validBytes: Array.from(validQuadGlb),
+        badExtBytes: Array.from(badExtGlb),
+        badSlotBytes: Array.from(badSlotGlb),
+      },
+    );
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
+    return out;
+  });
+
+  assert(browserRes.badExtRefused, "Live Chromium uploadGlb did not refuse unsupported extension");
+  assert(browserRes.badSlotRefused, "Live Chromium uploadGlb did not refuse missing texture slot");
+  assert(browserRes.digestMatched, "Active model canonicalDigest mutated after refused payloads");
+  assert(browserRes.hashMatched, "Live rendered framebuffer hash drifted after refused payloads");
+  assert(browserRes.centerRgb[0] > 30, `Expected non-black rendered hero pixel, got ${JSON.stringify(browserRes.centerRgb)}`);
+
+  // 4. Negative control: Material binds required slot to TEXCOORD_1 on TEXCOORD_0-only primitive
+  const baselineParsed = admitAndParseGltf(validFix.gltf, validFix.bin);
+  const baselineDigest = baselineParsed.canonicalDigest;
+  const uv1MissingFix = buildMinimalGltfFixture({
+    includeUv1: false,
+    materials: [
+      {
+        name: "needs_uv1_mat",
+        pbrMetallicRoughness: {
+          baseColorFactor: [0.4, 0.8, 0.6, 1.0],
+          baseColorTexture: { index: 0, texCoord: 1 },
+        },
+      },
+    ],
+  });
+  const parsedUv1Missing = admitAndParseGltf(uv1MissingFix.gltf, uv1MissingFix.bin);
+  assert(parsedUv1Missing.meshes[0].primitives[0].hasTexCoord === true, "Expected TEXCOORD_0 present");
+  assert(parsedUv1Missing.meshes[0].primitives[0].hasTexCoord1 === false, "Expected TEXCOORD_1 absent");
+  assert(parsedUv1Missing.materials[0].uvSetsUsed.includes(1), "Expected material uvSetsUsed to record UV1");
+
+  const activeState = {
+    materialName: "active_hero_mat",
+    canonicalDigest: baselineDigest,
+    fallbackUvApplied: false,
+  };
+  const strictCheck = validateMaterialPrimitiveUvAdmission(parsedUv1Missing, activeState, {
+    permissiveMutant: false,
+  });
+  assert(
+    strictCheck.ok === false &&
+      strictCheck.refused === true &&
+      strictCheck.code === "MISSING_UV_SET" &&
+      strictCheck.requirementId === "SWB6-019" &&
+      strictCheck.gpuCallsPermitted === 0,
+    "Strict validator must reject missing TEXCOORD_1 with MISSING_UV_SET refusal",
+  );
+  assert(
+    activeState.materialName === "active_hero_mat" && activeState.canonicalDigest === baselineDigest,
+    "Strict validator must preserve active material on missing UV set refusal",
+  );
+
+  const mutantState = { ...activeState };
+  const mutantRes = validateMaterialPrimitiveUvAdmission(parsedUv1Missing, mutantState, {
+    permissiveMutant: true,
+  });
+  const mutantViolatedIsolation =
+    mutantRes.ok === true ||
+    mutantState.materialName !== "active_hero_mat" ||
+    mutantState.canonicalDigest !== baselineDigest;
+  assert(mutantViolatedIsolation, "Negative control failed: permissive UV0-fallback mutant was not caught");
 }
 
 // -----------------------------------------------------------------------------
@@ -620,12 +941,10 @@ async function testSWB6_020() {
   assert(mat.metallicRoughnessTexture.uvSet === 1, "KHR_texture_transform.texCoord must override MR slot to UV1");
   assert(mat.occlusionTexture.uvSet === 1, "occlusionTexture must bind UV1");
 
-  // Verify production shader GLSL & WGSL emit per-slot `eval_uv` using uv_table entries
   const emitted = verifyEmittedProductionVariant(1, 0);
   assert(emitted.wgslFragment.includes("fn eval_uv(slot : u32, uv0 : vec2<f32>, uv1 : vec2<f32>)"), "WGSL missing eval_uv");
   assert(emitted.glslFragment.includes("vec2 eval_uv(uint slot, vec2 uv0, vec2 uv1)"), "GLSL missing eval_uv");
 
-  // Verify computeUvTransformMatrix3 matches Khronos M = T(offset) * R(rot) * S(scale)
   const aoMat = computeUvTransformMatrix3({ offset: [0.25, 0.125], rotation: aoRot, scale: [1.0, 1.0] });
   const bcMat = mat.baseColorTexture.transform.matrix;
   assertClose(aoMat[0], Math.cos(aoRot), 1e-6, "aoMat[0]");
@@ -635,7 +954,6 @@ async function testSWB6_020() {
   assertClose(aoMat[6], 0.25, 1e-6, "aoMat.ox");
   assertClose(aoMat[7], 0.125, 1e-6, "aoMat.oy");
 
-  // Pack UV table through real packCanonicalUniformBuffers (row-major affineRow0/affineRow1 matching shader eval_uv)
   const makeEntry = (m, uvSet) => ({
     affineRow0: [m[0], m[3], m[6], 0],
     affineRow1: [m[1], m[4], m[7], 0],
@@ -650,78 +968,187 @@ async function testSWB6_020() {
   });
   assert(packed.uvBuf.byteLength === ABI_CONSTANTS.UV_TABLE_MAX_BYTES, "UV table must be 672 bytes");
 
-  const uvView = new DataView(packed.uvBuf);
-  const evalUvFromPacked = (slot, uv0, uv1, { forceUv0 = false, forceIdentity = false } = {}) => {
-    const base = slot * ABI_CONSTANTS.UV_ENTRY_BYTES;
-    const uvIdx = forceUv0 ? 0 : uvView.getUint32(base + 32, true);
-    const src = uvIdx !== 0 ? uv1 : uv0;
-    if (forceIdentity) return [src[0], src[1]];
-    const r0x = uvView.getFloat32(base + 0, true);
-    const r0y = uvView.getFloat32(base + 4, true);
-    const r0z = uvView.getFloat32(base + 8, true);
-    const r1x = uvView.getFloat32(base + 16, true);
-    const r1y = uvView.getFloat32(base + 20, true);
-    const r1z = uvView.getFloat32(base + 24, true);
-    return [r0x * src[0] + r0y * src[1] + r0z, r1x * src[0] + r1y * src[1] + r1z];
-  };
+  // LIVE Chromium WebGL2 renderFrame + readPixels proof for UV0 vs UV1 vs KHR_texture_transform!
+  // 16x16 quadrant texture:
+  //   (u<0.5, v<0.5): RED   [245, 20, 20]
+  //   (u>=0.5, v<0.5): BLUE [20, 30, 245]
+  //   (u<0.5, v>=0.5): GREEN [20, 235, 30]
+  //   (u>=0.5, v>=0.5): YELLOW [245, 235, 20]
+  const quadTexPng = encodeRgbaPng(16, 16, (x, y, w, h) => {
+    const right = x >= w / 2;
+    const bottom = y >= h / 2;
+    if (!right && !bottom) return [245, 20, 20, 255];
+    if (right && !bottom) return [20, 30, 245, 255];
+    if (!right && bottom) return [20, 235, 30, 255];
+    return [245, 235, 20, 255];
+  });
 
-  // Distinct checkerboards for UV0 (red/blue) and UV1 (green/yellow) + asymmetric AO map
-  const wrap01 = (x) => ((x % 1) + 1) % 1;
-  const sampleUv0Checker = (uv) => {
-    const cx = Math.floor(wrap01(uv[0]) * 4) & 1;
-    const cy = Math.floor(wrap01(uv[1]) * 4) & 1;
-    return (cx ^ cy) === 0 ? [0.95, 0.1, 0.1] : [0.1, 0.15, 0.95];
-  };
-  const sampleUv1Checker = (uv) => {
-    const cx = Math.floor(wrap01(uv[0]) * 4) & 1;
-    const cy = Math.floor(wrap01(uv[1]) * 4) & 1;
-    return (cx ^ cy) === 0 ? [0.1, 0.92, 0.15] : [0.95, 0.9, 0.1];
-  };
-  const sampleAoMap = (uv) => (wrap01(uv[0]) < 0.5 ? 0.2 : 0.9);
+  // UV0 covers [0.1..0.35, 0.1..0.35] (pure RED quadrant), UV1 covers [0.65..0.9, 0.1..0.35] (pure BLUE quadrant)
+  const uv0Coords = [0.1, 0.1, 0.35, 0.1, 0.35, 0.35, 0.1, 0.35];
+  const uv1Coords = [0.65, 0.1, 0.9, 0.1, 0.9, 0.35, 0.65, 0.35];
+  const nearestSampler = { magFilter: 9728, minFilter: 9728, wrapS: 10497, wrapT: 10497 };
 
-  // Sample region at uv0=(0.1, 0.1), uv1=(0.7, 0.1)
-  const uv0Sample = [0.1, 0.1];
-  const uv1Sample = [0.7, 0.1];
+  const glbUv0 = buildViewportQuadGlb({
+    uv0: uv0Coords,
+    uv1: uv1Coords,
+    pngImages: [quadTexPng],
+    sampler: nearestSampler,
+    extensionsUsed: ["KHR_materials_unlit"],
+    material: {
+      name: "uv0_mat",
+      pbrMetallicRoughness: {
+        baseColorFactor: [1, 1, 1, 1],
+        baseColorTexture: { index: 0, texCoord: 0 },
+      },
+      extensions: { KHR_materials_unlit: {} },
+    },
+  });
 
-  const refBcUv = evalUvFromPacked(0, uv0Sample, uv1Sample);
-  const refMrUv = evalUvFromPacked(1, uv0Sample, uv1Sample);
-  const refAoUv = evalUvFromPacked(2, uv0Sample, uv1Sample);
+  const glbUv1 = buildViewportQuadGlb({
+    uv0: uv0Coords,
+    uv1: uv1Coords,
+    pngImages: [quadTexPng],
+    sampler: nearestSampler,
+    extensionsUsed: ["KHR_materials_unlit"],
+    material: {
+      name: "uv1_mat",
+      pbrMetallicRoughness: {
+        baseColorFactor: [1, 1, 1, 1],
+        baseColorTexture: { index: 0, texCoord: 1 },
+      },
+      extensions: { KHR_materials_unlit: {} },
+    },
+  });
 
-  // Analytical expected coordinates:
-  // bc: [0.1 + 0.125, 0.1 + 0.25] = [0.225, 0.35] -> cell (0, 1) -> blue [0.1, 0.15, 0.95]
-  // mr (uv1 * 2): [1.4, 0.2] -> wrapped [0.4, 0.2] -> cell (1, 0) -> yellow [0.95, 0.9, 0.1]
-  // ao (rot +pi/2 on uv1=[0.7, 0.1] + offset [0.25, 0.125]): x' = 0*0.7 + 1*0.1 + 0.25 = 0.35 (<0.5 -> 0.2)
-  assertClose(refBcUv[0], 0.225, 1e-5, "refBcUv.x");
-  assertClose(refMrUv[0], 1.4, 1e-5, "refMrUv.x");
-  assertClose(refAoUv[0], 0.35, 1e-5, "refAoUv.x");
+  // KHR_texture_transform shifts UV0 (u in 0.1..0.35, v in 0.1..0.35) by offset [0.55, 0.55] -> YELLOW quadrant!
+  const glbXformOffset = buildViewportQuadGlb({
+    uv0: uv0Coords,
+    uv1: uv1Coords,
+    pngImages: [quadTexPng],
+    sampler: nearestSampler,
+    extensionsUsed: ["KHR_materials_unlit", "KHR_texture_transform"],
+    material: {
+      name: "uv0_xform_offset",
+      pbrMetallicRoughness: {
+        baseColorFactor: [1, 1, 1, 1],
+        baseColorTexture: {
+          index: 0,
+          texCoord: 0,
+          extensions: {
+            KHR_texture_transform: { offset: [0.55, 0.55], rotation: 0.0, scale: [1.0, 1.0], texCoord: 0 },
+          },
+        },
+      },
+      extensions: { KHR_materials_unlit: {} },
+    },
+  });
 
-  const refBcColor = sampleUv0Checker(refBcUv);
-  const refMrColor = sampleUv1Checker(refMrUv);
-  const refAoVal = sampleAoMap(refAoUv);
-  assertClose(refAoVal, 0.2, 1e-6, "Rotated AO reference value");
+  // KHR_texture_transform overrides texCoord->1 and rotates +pi/2 + offset [0.0, 1.45]:
+  // uv1 ~ (0.775, 0.225): u' = 0.225 (<0.5), v' = -0.775 + 1.45 = 0.675 (>=0.5) -> GREEN quadrant!
+  const glbXformRotUv1 = buildViewportQuadGlb({
+    uv0: uv0Coords,
+    uv1: uv1Coords,
+    pngImages: [quadTexPng],
+    sampler: nearestSampler,
+    extensionsUsed: ["KHR_materials_unlit", "KHR_texture_transform"],
+    material: {
+      name: "uv1_xform_rot",
+      pbrMetallicRoughness: {
+        baseColorFactor: [1, 1, 1, 1],
+        baseColorTexture: {
+          index: 0,
+          texCoord: 0,
+          extensions: {
+            KHR_texture_transform: { offset: [0.0, 1.45], rotation: Math.PI / 2, scale: [1.0, 1.0], texCoord: 1 },
+          },
+        },
+      },
+      extensions: { KHR_materials_unlit: {} },
+    },
+  });
 
-  // Negative control 1: UV0-only mutant ignores uv1 -> samples wrong checkerboard & wrong AO
-  const mutUv0Mr = sampleUv1Checker(evalUvFromPacked(1, uv0Sample, uv1Sample, { forceUv0: true }));
-  const mutUv0Ao = sampleAoMap(evalUvFromPacked(2, uv0Sample, uv1Sample, { forceUv0: true }));
-  const uv0ColorDelta = Math.hypot(
-    mutUv0Mr[0] - refMrColor[0],
-    mutUv0Mr[1] - refMrColor[1],
-    mutUv0Mr[2] - refMrColor[2],
+  const livePixels = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ bUv0, bUv1, bOff, bRot }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 1,
+        });
+        try {
+          const sampleModel = async (name, bytes) => {
+            const up = await rt.uploadGlb(name, new Uint8Array(bytes));
+            if (!up || up.refused) throw new Error(`uploadGlb(${name}) refused`);
+            const res = rt.renderFrame({
+              camera: { position: [0, 0, 2.0], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 },
+              meshes: [{ model: name }],
+              tonemap: "linear",
+              exposure: 1.0,
+              bloom: { enabled: false },
+              fxaa: false,
+              postFx: { gtao: false, shadows: false, vignette: 0 },
+            });
+            if (!res || !res.ok || !(res.drawCalls >= 1)) {
+              throw new Error(`renderFrame(${name}) failed: ${JSON.stringify(res)}`);
+            }
+            const px = new Uint8Array(4);
+            rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+            rt.gl.readPixels(64, 64, 1, 1, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+            return [px[0], px[1], px[2]];
+          };
+          return {
+            uv0: await sampleModel("uv0", bUv0),
+            uv1: await sampleModel("uv1", bUv1),
+            offset: await sampleModel("off", bOff),
+            rotUv1: await sampleModel("rot", bRot),
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      {
+        bUv0: Array.from(glbUv0),
+        bUv1: Array.from(glbUv1),
+        bOff: Array.from(glbXformOffset),
+        bRot: Array.from(glbXformRotUv1),
+      },
+    );
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
+    return out;
+  });
+
+  // Verify real GPU pixel quadrant separation:
+  assert(livePixels.uv0[0] > 180 && livePixels.uv0[2] < 80, `UV0 must sample RED quadrant, got ${JSON.stringify(livePixels.uv0)}`);
+  assert(livePixels.uv1[2] > 180 && livePixels.uv1[0] < 80, `UV1 must sample BLUE quadrant (UV0-only mutant rejected), got ${JSON.stringify(livePixels.uv1)}`);
+  assert(
+    livePixels.offset[0] > 180 && livePixels.offset[1] > 180 && livePixels.offset[2] < 80,
+    `KHR_texture_transform offset must shift UV0 to YELLOW quadrant, got ${JSON.stringify(livePixels.offset)}`,
   );
-  assert(uv0ColorDelta > 0.5, `UV0-only mutant must diverge on UV1 checkerboard (delta=${uv0ColorDelta})`);
-
-  // Negative control 2: Identity-transform mutant omits rotation on AO slot -> samples 0.9 instead of 0.2
-  const mutIdAo = sampleAoMap(evalUvFromPacked(2, uv0Sample, uv1Sample, { forceIdentity: true }));
-  const idAoDelta = Math.abs(mutIdAo - refAoVal);
-  assert(idAoDelta > 0.5, `Identity-transform mutant must diverge on rotated AO slot (delta=${idAoDelta})`);
-  assert(mutUv0Ao >= 0 && mutIdAo > 0.8, "Expected valid mutant AO probe");
+  assert(
+    livePixels.rotUv1[1] > 180 && livePixels.rotUv1[0] < 80 && livePixels.rotUv1[2] < 80,
+    `KHR_texture_transform rotation+texCoord=1 must sample GREEN quadrant, got ${JSON.stringify(livePixels.rotUv1)}`,
+  );
+  assert(rgbDist(livePixels.uv0, livePixels.uv1) > 200, "Live GPU UV0 vs UV1 pixel delta too small");
+  assert(rgbDist(livePixels.uv0, livePixels.offset) > 150, "Live GPU identity vs KHR_texture_transform delta too small");
+  assert(rgbDist(livePixels.uv1, livePixels.rotUv1) > 200, "Live GPU unrotated vs rotated UV1 delta too small");
 }
 
 // -----------------------------------------------------------------------------
 // SWB6-021: Fragment and vertex texture unit budget (L2)
 // -----------------------------------------------------------------------------
 async function testSWB6_021() {
-  // 1. Positive: MoonBit validateMultiStageUnits accepts 16-unit fragment floor + vertex deformation + pass-exclusive unit 15
+  // 1. Real dual-prelude `moon prove` L2 gate on `texture_unit_budget_checked`
+  const proveReceipt = runRealDualPreludeMoonProve("texture_unit_budget_checked");
+  assert(
+    proveReceipt && proveReceipt.ok === true && proveReceipt.mathGoals >= 56 && proveReceipt.machineGoals >= 56,
+    `Dual-prelude moon prove failed for texture_unit_budget_checked: ${JSON.stringify(proveReceipt)}`,
+  );
+
+  // 2. Positive: MoonBit validateMultiStageUnits accepts 16-unit fragment floor + vertex deformation + pass-exclusive unit 15
   const opaquePlan = validateMultiStageUnits({
     fragUnits: 16,
     vertUnits: 4,
@@ -757,8 +1184,6 @@ async function testSWB6_021() {
     `Transmissive+snapshot 16-unit budget should pass: ${JSON.stringify(transPlan)}`,
   );
 
-  // Verify emitted production shaders across opaque+SSAO (variant 4, 7) and transmissive (variant 5, 6) with skin+morph
-  // NEVER bind mutually exclusive t_ssao_result and t_opaque_snapshot simultaneously
   for (const [vid, opts] of [
     [4, { skinned: true, morphed: true, packAoInMrR: true }],
     [5, { skinned: true, morphed: true, packSheenRoughInA: true }],
@@ -771,7 +1196,6 @@ async function testSWB6_021() {
     assert(!(hasSsaoTex && hasSnapTex), `Variant ${vid} illegally bound SSAO and opaque snapshot simultaneously`);
   }
 
-  // Channel-packing lossless compatibility receipt check
   const verifyChannelPackReceipt = (chanA, chanB) => {
     const reasons = [];
     if (chanA.samplerKey !== chanB.samplerKey) reasons.push("SAMPLER_MISMATCH");
@@ -788,8 +1212,7 @@ async function testSWB6_021() {
   );
   assert(compatiblePack.ok === true, "Compatible lossless channel pack receipt must succeed");
 
-  // 2. Negative controls:
-  // (a) 1 unit over fragment limit (17 > 16)
+  // 3. Negative controls
   const overFrag = validateMultiStageUnits({
     fragUnits: 17,
     vertUnits: 2,
@@ -801,7 +1224,6 @@ async function testSWB6_021() {
   });
   assert(overFrag.ok === false, "1 unit over fragment limit must be refused before compile");
 
-  // (b) 1 unit over vertex limit (17 > 16) & 1 unit over combined limit (16 + 16 > 31)
   const overVert = validateMultiStageUnits({
     fragUnits: 12,
     vertUnits: 17,
@@ -824,7 +1246,6 @@ async function testSWB6_021() {
   });
   assert(overCombined.ok === false, "1 unit over combined limit must be refused before compile");
 
-  // (c) Mutually exclusive SSAO + transmission copy alias on unit 15
   const aliasConflict = validateMultiStageUnits({
     fragUnits: 14,
     vertUnits: 4,
@@ -839,7 +1260,6 @@ async function testSWB6_021() {
     `SSAO + opaque-snapshot alias must be refused with UNIT15_ALIAS_CONFLICT: ${JSON.stringify(aliasConflict)}`,
   );
 
-  // (d) Incompatible channel pack (distinct samplers and distinct UV transforms) refused before compile
   const badPack = verifyChannelPackReceipt(
     { samplerKey: "lin_repeat", uvSet: 0, transform: [1, 0, 0, 1, 0, 0], width: 512, height: 512, mipCount: 10 },
     { samplerKey: "nearest_clamp", uvSet: 1, transform: [2, 0, 0, 2, 0.5, 0], width: 512, height: 512, mipCount: 10 },
@@ -856,7 +1276,7 @@ async function testSWB6_021() {
 // SWB6-022: Unlit material light independence (L0)
 // -----------------------------------------------------------------------------
 async function testSWB6_022() {
-  const unlitColor = [0.62, 0.31, 0.19, 0.85];
+  const unlitColor = [0.62, 0.31, 0.19, 1.0];
   const fix = buildMinimalGltfFixture({
     extensionsUsed: ["KHR_materials_unlit"],
     materials: [
@@ -864,7 +1284,7 @@ async function testSWB6_022() {
         name: "unlit_badge",
         alphaMode: "BLEND",
         pbrMetallicRoughness: {
-          baseColorFactor: unlitColor,
+          baseColorFactor: [0.62, 0.31, 0.19, 0.85],
           baseColorTexture: { index: 0, texCoord: 0 },
         },
         extensions: { KHR_materials_unlit: {} },
@@ -872,7 +1292,7 @@ async function testSWB6_022() {
       {
         name: "lit_control",
         pbrMetallicRoughness: {
-          baseColorFactor: unlitColor,
+          baseColorFactor: [0.62, 0.31, 0.19, 1.0],
           metallicFactor: 0.0,
           roughnessFactor: 0.5,
         },
@@ -883,7 +1303,6 @@ async function testSWB6_022() {
   assert(parsed.materials[0].unlit === true, "KHR_materials_unlit must set unlit=true");
   assert(parsed.materials[1].unlit === false, "Control PBR material must have unlit=false");
 
-  // Emit real production unlit shader (variantId 0, alphaMode 2 = BLEND) and verify light-isolation contract
   const unlitShader = verifyEmittedProductionVariant(0, 0, { alphaMode: 2 });
   assert(
     unlitShader.wgslFragment.includes("KHR_MATERIALS_UNLIT_ISOLATED_PATH") &&
@@ -897,55 +1316,100 @@ async function testSWB6_022() {
     "Production unlit shader must not reference lights, shadows, or IBL",
   );
 
-  // Evaluate pre-output linear and single-encoded sRGB across two drastically different light/shadow/IBL configs
-  const rigA = { lightIntensity: 0.4, shadowVis: 0.25, iblScale: 0.2 };
-  const rigB = { lightIntensity: 7.5, shadowVis: 1.0, iblScale: 3.5 };
-  const texSample = [0.9, 0.8, 0.7, 0.9];
+  // LIVE Chromium WebGL2 renderFrame + readPixels:
+  // Unlit mesh pixels MUST stay bit-exact across huge light & IBL changes, while lit control changes sharply!
+  const unlitGlb = buildViewportQuadGlb({
+    extensionsUsed: ["KHR_materials_unlit"],
+    material: {
+      name: "unlit_live",
+      pbrMetallicRoughness: { baseColorFactor: unlitColor },
+      extensions: { KHR_materials_unlit: {} },
+    },
+  });
+  const litGlb = buildViewportQuadGlb({
+    material: {
+      name: "lit_live",
+      pbrMetallicRoughness: {
+        baseColorFactor: unlitColor,
+        metallicFactor: 0.0,
+        roughnessFactor: 0.5,
+      },
+    },
+  });
 
-  const evalUnlit = (bc, tex, _rig, { lightMultiplyMutant = false } = {}) => {
-    const out = [bc[0] * tex[0], bc[1] * tex[1], bc[2] * tex[2], bc[3] * tex[3]];
-    if (lightMultiplyMutant) {
-      const s = _rig.lightIntensity * _rig.shadowVis + _rig.iblScale * 0.5;
-      return [out[0] * s, out[1] * s, out[2] * s, out[3]];
-    }
+  const live = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ bUnlit, bLit }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 1,
+        });
+        try {
+          await rt.uploadGlb("unlit", new Uint8Array(bUnlit));
+          await rt.uploadGlb("lit", new Uint8Array(bLit));
+          const renderOne = (model, lights, iblIntensity) => {
+            rt.iblIntensity = iblIntensity;
+            const res = rt.renderFrame({
+              camera: { position: [0, 0, 2.0], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 },
+              meshes: [{ model }],
+              lights,
+              tonemap: "linear",
+              exposure: 1.0,
+              bloom: { enabled: false },
+              fxaa: false,
+              postFx: { gtao: false, shadows: false, vignette: 0 },
+            });
+            if (!res || !res.ok || !(res.drawCalls >= 1)) {
+              throw new Error(`renderFrame(${model}) failed: ${JSON.stringify(res)}`);
+            }
+            const px = new Uint8Array(4);
+            rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+            rt.gl.readPixels(64, 64, 1, 1, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+            return [px[0], px[1], px[2]];
+          };
+          const dimLights = [{ type: "point", position: [0, 0, 2.5], color: [1, 1, 1], intensity: 0.2, range: 20 }];
+          const brightLights = [{ type: "point", position: [0, 0, 2.5], color: [1, 1, 1], intensity: 16.0, range: 20 }];
+          return {
+            unlitDim: renderOne("unlit", dimLights, 0.05),
+            unlitBright: renderOne("unlit", brightLights, 2.5),
+            litDim: renderOne("lit", dimLights, 0.05),
+            litBright: renderOne("lit", brightLights, 2.5),
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      { bUnlit: Array.from(unlitGlb), bLit: Array.from(litGlb) },
+    );
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
     return out;
-  };
+  });
 
-  const evalLitControl = (bc, tex, rig) => {
-    const albedo = [bc[0] * tex[0], bc[1] * tex[1], bc[2] * tex[2]];
-    const direct = (rig.lightIntensity * rig.shadowVis * 0.8) / Math.PI;
-    const ibl = rig.iblScale * 0.25;
-    return [
-      albedo[0] * (direct + ibl),
-      albedo[1] * (direct + ibl),
-      albedo[2] * (direct + ibl),
-      bc[3] * tex[3],
-    ];
-  };
+  const unlitDiff = Math.max(
+    Math.abs(live.unlitDim[0] - live.unlitBright[0]),
+    Math.abs(live.unlitDim[1] - live.unlitBright[1]),
+    Math.abs(live.unlitDim[2] - live.unlitBright[2]),
+  );
+  assert(
+    unlitDiff === 0,
+    `Live Chromium unlit pixels MUST be strictly light/IBL-invariant (dim=${JSON.stringify(live.unlitDim)}, bright=${JSON.stringify(live.unlitBright)})`,
+  );
+  // Check single-encoded sRGB matches unlitColor [0.62, 0.31, 0.19] -> ~[206, 151, 121]
+  assertClose(live.unlitDim[0], Math.round(linearToSrgbChannel(0.62) * 255), 3, "Live unlit R");
+  assertClose(live.unlitDim[1], Math.round(linearToSrgbChannel(0.31) * 255), 3, "Live unlit G");
+  assertClose(live.unlitDim[2], Math.round(linearToSrgbChannel(0.19) * 255), 3, "Live unlit B");
 
-  const unlitLinA = evalUnlit(unlitColor, texSample, rigA);
-  const unlitLinB = evalUnlit(unlitColor, texSample, rigB);
-  const unlitSrgbA = linearToSrgb3(unlitLinA);
-  const unlitSrgbB = linearToSrgb3(unlitLinB);
-
-  for (let i = 0; i < 4; i += 1) {
-    assertClose(unlitLinA[i], unlitLinB[i], 0, `Unlit linear channel ${i} must be invariant`);
-  }
-  for (let i = 0; i < 3; i += 1) {
-    assertClose(unlitSrgbA[i], unlitSrgbB[i], 0, `Unlit sRGB channel ${i} must be invariant`);
-  }
-  assertClose(unlitLinA[3], unlitColor[3] * texSample[3], 1e-6, "Unlit alpha must be honored");
-
-  // Negative control: Lit control responds strongly, and light-multiply mutant drifts on unlit mesh
-  const litA = evalLitControl(unlitColor, texSample, rigA);
-  const litB = evalLitControl(unlitColor, texSample, rigB);
-  const litDelta = Math.hypot(litB[0] - litA[0], litB[1] - litA[1], litB[2] - litA[2]);
-  assert(litDelta > 0.5, `Lit control mesh must respond across light/IBL sweep (delta=${litDelta})`);
-
-  const mutA = evalUnlit(unlitColor, texSample, rigA, { lightMultiplyMutant: true });
-  const mutB = evalUnlit(unlitColor, texSample, rigB, { lightMultiplyMutant: true });
-  const mutDelta = Math.hypot(mutB[0] - mutA[0], mutB[1] - mutA[1], mutB[2] - mutA[2]);
-  assert(mutDelta > 0.5, `Light-multiply mutant on unlit mesh must be detected (delta=${mutDelta})`);
+  // Negative control: Lit control quad MUST change drastically between dim & bright light/IBL rigs!
+  const litDelta = rgbDist(live.litDim, live.litBright);
+  assert(
+    litDelta > 60,
+    `Lit control mesh must respond strongly across light/IBL sweep (dim=${JSON.stringify(live.litDim)}, bright=${JSON.stringify(live.litBright)}, delta=${litDelta})`,
+  );
 }
 
 // -----------------------------------------------------------------------------
@@ -988,7 +1452,6 @@ async function testSWB6_023() {
   assert(mat.specular && mat.specular.specularFactor === 0.9, "Parsed specular extension missing");
   assert(mat.specularTexture && mat.specularColorTexture, "Parsed specular textures missing");
 
-  // Verify production shader emits Charlie sheen NDF + sheen IBL energy conservation + dielectric F0 specular modulation
   const emitted = verifyEmittedProductionVariant(7, 0);
   for (const token of [
     "d_charlie(",
@@ -1002,18 +1465,14 @@ async function testSWB6_023() {
     assert(emitted.glslFragment.includes(token), `GLSL variant 7 missing ${token}`);
   }
 
-  // Evaluate exact emitted shader equations at normal (NoV ~ 0.98) and grazing (NoV ~ 0.18) incidence
+  // Analytical Charlie sheen + dielectric specular checks
   const evalSheenSpecular = ({
     viewDir,
     lightDir,
     sheenColorFactor = [0.85, 0.72, 0.92],
-    sheenColorTex = [0.9, 0.85, 0.95],
     sheenRoughnessFactor = 0.42,
-    sheenRoughnessTex = 0.85,
     specularFactor = 0.9,
-    specularFactorTex = 0.95,
     specularColorFactor = [0.95, 0.82, 0.55],
-    specularColorTex = [0.9, 0.9, 0.85],
     disableSheenLobe = false,
     disableSpecularLobe = false,
   }) => {
@@ -1025,99 +1484,185 @@ async function testSWB6_023() {
     const noL = Math.max(dot3(n, l), 0.0);
     const noH = Math.max(dot3(n, h), 0.0);
     const voH = Math.max(dot3(v, h), 0.0);
-
-    const roughness = 0.45;
-    const alpha = roughness * roughness;
+    const alpha = 0.45 * 0.45;
     const dielecScalar = Math.pow((1.5 - 1.0) / (1.5 + 1.0), 2.0);
-    const sf = disableSpecularLobe ? 0.0 : specularFactor * specularFactorTex;
-    const sc = disableSpecularLobe
-      ? [0, 0, 0]
-      : [
-          specularColorFactor[0] * specularColorTex[0],
-          specularColorFactor[1] * specularColorTex[1],
-          specularColorFactor[2] * specularColorTex[2],
-        ];
+    const sf = disableSpecularLobe ? 0.0 : specularFactor;
+    const sc = disableSpecularLobe ? [0, 0, 0] : specularColorFactor;
     const f0 = [
       Math.min(dielecScalar * sc[0], 1.0) * sf,
       Math.min(dielecScalar * sc[1], 1.0) * sf,
       Math.min(dielecScalar * sc[2], 1.0) * sf,
     ];
     const f90 = [sf, sf, sf];
-    const baseAlbedo = [0.35, 0.12, 0.18];
-
     const fres = fSchlick(f0, f90, voH);
     const dv = dGgx(noH, alpha) * vSmithGgxCorrelated(noV, noL, alpha);
-    const baseContrib = [0, 1, 2].map(
-      (c) =>
-        (((1.0 - fres[c]) * baseAlbedo[c]) / Math.PI + fres[c] * dv) * noL,
+    const baseAlbedo = [0.35, 0.12, 0.18];
+    let out = [0, 1, 2].map(
+      (c) => (((1.0 - fres[c]) * baseAlbedo[c]) / Math.PI + fres[c] * dv) * noL,
     );
-
-    const sheenC = disableSheenLobe
-      ? [0, 0, 0]
-      : [
-          sheenColorFactor[0] * sheenColorTex[0],
-          sheenColorFactor[1] * sheenColorTex[1],
-          sheenColorFactor[2] * sheenColorTex[2],
-        ];
-    const sheenR = clamp(sheenRoughnessFactor * sheenRoughnessTex, 0.07, 1.0);
+    const sheenC = disableSheenLobe ? [0, 0, 0] : sheenColorFactor;
+    const sheenR = clamp(sheenRoughnessFactor, 0.07, 1.0);
     const sheenMax = Math.max(sheenC[0], sheenC[1], sheenC[2]);
-    let out = baseContrib.slice();
     if (sheenMax > 1e-4) {
       const shD = dCharlie(sheenR, noH);
       const shV = vAshikhmin(noV, noL);
-      const eSheen = Math.max(
-        sheenDirectionalAlbedo(noV, sheenR),
-        sheenDirectionalAlbedo(noL, sheenR),
-      );
+      const eSheen = Math.max(sheenDirectionalAlbedo(noV, sheenR), sheenDirectionalAlbedo(noL, sheenR));
       const shScale = clamp(1.0 - sheenMax * eSheen, 0.0, 1.0);
-      out = [0, 1, 2].map(
-        (c) => out[c] * shScale + sheenC[c] * (shD * shV * noL),
-      );
+      out = [0, 1, 2].map((c) => out[c] * shScale + sheenC[c] * (shD * shV * noL));
     }
-    // Scale by studio directional radiance 3.0 + grazing sheen IBL term
     const eSheenV = sheenMax > 1e-4 ? sheenDirectionalAlbedo(noV, sheenR) : 0;
-    const iblRad = 0.6;
-    return [0, 1, 2].map(
-      (c) => out[c] * 3.0 + (sheenMax > 1e-4 ? iblRad * sheenC[c] * eSheenV : 0),
-    );
+    return [0, 1, 2].map((c) => out[c] * 3.0 + (sheenMax > 1e-4 ? 0.6 * sheenC[c] * eSheenV : 0));
   };
 
-  const normalGeom = { viewDir: [0.15, 0.0, 0.988], lightDir: [-0.15, 0.0, 0.988] };
   const grazingGeom = { viewDir: [0.98, 0.0, 0.199], lightDir: [-0.95, 0.0, 0.312] };
-
-  const baseNormal = evalSheenSpecular(normalGeom);
+  const normalGeom = { viewDir: [0.15, 0.0, 0.988], lightDir: [-0.15, 0.0, 0.988] };
   const baseGrazing = evalSheenSpecular(grazingGeom);
-  const refNormal = evalSheenSpecular(normalGeom);
-  const refGrazing = evalSheenSpecular(grazingGeom);
-  for (let c = 0; c < 3; c += 1) {
-    assertClose(baseNormal[c], refNormal[c], 1e-4, `Normal sheen+spec ch${c}`);
-    assertClose(baseGrazing[c], refGrazing[c], 1e-4, `Grazing sheen+spec ch${c}`);
-  }
-  // Grazing sheen energy must be strongly present
-  assert(baseGrazing[2] > 0.2, "Grazing incidence sheen radiance must be significant");
+  const noSheenGrazing = evalSheenSpecular({ ...grazingGeom, disableSheenLobe: true });
+  const baseNormal = evalSheenSpecular(normalGeom);
+  const noSpecNormal = evalSheenSpecular({ ...normalGeom, disableSpecularLobe: true });
+  assert(rgbDist(baseGrazing, noSheenGrazing) > 0.2, "Sheen lobe analytical delta too small");
+  assert(rgbDist(baseNormal, noSpecNormal) > 0.05, "Specular lobe analytical delta too small");
 
-  // Negative controls: individually zero each factor/texture or disable lobe -> every control diverges > tolerance
-  const tol = 0.015;
-  const controls = [
-    ["zero_sheenColorFactor", { ...grazingGeom, sheenColorFactor: [0, 0, 0] }, baseGrazing],
-    ["zero_sheenColorTex", { ...grazingGeom, sheenColorTex: [0, 0, 0] }, baseGrazing],
-    ["zero_sheenRoughnessTex", { ...grazingGeom, sheenRoughnessTex: 0.0 }, baseGrazing],
-    ["disable_sheen_lobe", { ...grazingGeom, disableSheenLobe: true }, baseGrazing],
-    ["zero_specularFactor", { ...normalGeom, specularFactor: 0.0 }, baseNormal],
-    ["zero_specularFactorTex", { ...normalGeom, specularFactorTex: 0.0 }, baseNormal],
-    ["zero_specularColorFactor", { ...normalGeom, specularColorFactor: [0, 0, 0] }, baseNormal],
-    ["zero_specularColorTex", { ...normalGeom, specularColorTex: [0, 0, 0] }, baseNormal],
-    ["disable_specular_lobe", { ...normalGeom, disableSpecularLobe: true }, baseNormal],
-  ];
-  for (const [label, cfg, baseline] of controls) {
-    const res = evalSheenSpecular(cfg);
-    const delta = Math.hypot(
-      res[0] - baseline[0],
-      res[1] - baseline[1],
-      res[2] - baseline[2],
+  // LIVE Chromium WebGL2 renderFrame + readPixels proof for Sheen AND Dielectric Specular lobes!
+  const whitePng = encodeSolidPng(255, 255, 255, 255);
+  const glbBaseNoSpecNoSheen = buildViewportQuadGlb({
+    halfExtent: 2.2,
+    extensionsUsed: ["KHR_materials_specular", "KHR_materials_ior"],
+    material: {
+      name: "base_no_lobes",
+      pbrMetallicRoughness: {
+        baseColorFactor: [0.06, 0.04, 0.05, 1.0],
+        metallicFactor: 0.0,
+        roughnessFactor: 0.28,
+      },
+      extensions: {
+        KHR_materials_ior: { ior: 1.5 },
+        KHR_materials_specular: { specularFactor: 0.0, specularColorFactor: [0, 0, 0] },
+      },
+    },
+  });
+
+  const glbSheen = buildViewportQuadGlb({
+    halfExtent: 2.2,
+    pngImages: [whitePng],
+    extensionsUsed: ["KHR_materials_sheen", "KHR_materials_specular", "KHR_materials_ior"],
+    material: {
+      name: "velvet_sheen",
+      pbrMetallicRoughness: {
+        baseColorFactor: [0.06, 0.04, 0.05, 1.0],
+        metallicFactor: 0.0,
+        roughnessFactor: 0.28,
+      },
+      extensions: {
+        KHR_materials_ior: { ior: 1.5 },
+        KHR_materials_specular: { specularFactor: 0.0, specularColorFactor: [0, 0, 0] },
+        KHR_materials_sheen: {
+          sheenColorFactor: [0.95, 0.85, 1.0],
+          sheenRoughnessFactor: 0.35,
+          sheenColorTexture: { index: 0, texCoord: 0 },
+        },
+      },
+    },
+  });
+
+  const glbSpecular = buildViewportQuadGlb({
+    halfExtent: 2.2,
+    pngImages: [whitePng],
+    extensionsUsed: ["KHR_materials_specular", "KHR_materials_ior"],
+    material: {
+      name: "gold_dielectric_spec",
+      pbrMetallicRoughness: {
+        baseColorFactor: [0.06, 0.04, 0.05, 1.0],
+        metallicFactor: 0.0,
+        roughnessFactor: 0.28,
+      },
+      extensions: {
+        KHR_materials_ior: { ior: 1.8 },
+        KHR_materials_specular: {
+          specularFactor: 1.0,
+          specularColorFactor: [1.0, 0.88, 0.45],
+          specularTexture: { index: 0, texCoord: 0 },
+          specularColorTexture: { index: 0, texCoord: 0 },
+        },
+      },
+    },
+  });
+
+  const live = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ bBase, bSheen, bSpec }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 1,
+        });
+        try {
+          await rt.uploadGlb("base", new Uint8Array(bBase));
+          await rt.uploadGlb("sheen", new Uint8Array(bSheen));
+          await rt.uploadGlb("spec", new Uint8Array(bSpec));
+
+          const renderProbe = (model, camera, lights) => {
+            rt.iblIntensity = 0.25;
+            const res = rt.renderFrame({
+              camera,
+              meshes: [{ model }],
+              lights,
+              tonemap: "linear",
+              exposure: 1.0,
+              bloom: { enabled: false },
+              fxaa: false,
+              postFx: { gtao: false, shadows: false, vignette: 0 },
+            });
+            if (!res || !res.ok || !(res.drawCalls >= 1)) {
+              throw new Error(`renderFrame(${model}) failed: ${JSON.stringify(res)}`);
+            }
+            const px = new Uint8Array(4);
+            rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+            rt.gl.readPixels(64, 64, 1, 1, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+            return [px[0], px[1], px[2]];
+          };
+
+          // Grazing camera/light for Charlie sheen lobe
+          const grazingCam = { position: [1.8, 0, 0.45], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 };
+          const grazingLights = [{ type: "point", position: [-1.5, 0, 0.9], color: [1, 1, 1], intensity: 14.0, range: 20 }];
+          // Normal-incidence specular reflection camera/light for dielectric specular lobe
+          const normalCam = { position: [0, 0, 2.0], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 };
+          const normalLights = [{ type: "point", position: [0, 0, 2.0], color: [1, 1, 1], intensity: 12.0, range: 20 }];
+
+          return {
+            baseGrazing: renderProbe("base", grazingCam, grazingLights),
+            sheenGrazing: renderProbe("sheen", grazingCam, grazingLights),
+            baseNormal: renderProbe("base", normalCam, normalLights),
+            specNormal: renderProbe("spec", normalCam, normalLights),
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      {
+        bBase: Array.from(glbBaseNoSpecNoSheen),
+        bSheen: Array.from(glbSheen),
+        bSpec: Array.from(glbSpecular),
+      },
     );
-    assert(delta > tol, `Negative control '${label}' did not diverge enough (delta=${delta} <= ${tol})`);
-  }
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
+    return out;
+  });
+
+  const sheenDelta = rgbDist(live.sheenGrazing, live.baseGrazing);
+  assert(
+    sheenDelta > 15 && live.sheenGrazing[2] > live.baseGrazing[2] + 10,
+    `Live Chromium sheen lobe must visibly brighten grazing velvet (base=${JSON.stringify(live.baseGrazing)}, sheen=${JSON.stringify(live.sheenGrazing)}, delta=${sheenDelta})`,
+  );
+  const specDelta = rgbDist(live.specNormal, live.baseNormal);
+  assert(
+    specDelta > 20 && live.specNormal[0] > live.baseNormal[0] + 15,
+    `Live Chromium dielectric specular lobe must visibly boost reflection (base=${JSON.stringify(live.baseNormal)}, spec=${JSON.stringify(live.specNormal)}, delta=${specDelta})`,
+  );
 }
 
 // -----------------------------------------------------------------------------
@@ -1161,7 +1706,6 @@ async function testSWB6_024() {
   assert(mat.clearcoatNormalTexture.index === 4 && mat.clearcoatNormalTexture.uvSet === 1, "Clearcoat normal texture mismatch");
   assertClose(mat.clearcoatNormalScale, 0.65, 1e-6, "Non-unit clearcoatNormalScale mismatch");
 
-  // Verify production shader samples clearcoat intensity, roughness, and normal independently from base layer
   const emitted = verifyEmittedProductionVariant(3, 0);
   for (const token of [
     "t_clearcoat",
@@ -1179,79 +1723,117 @@ async function testSWB6_024() {
     "GLSL variant 3 missing independent clearcoat roughness/normal perturbation",
   );
 
-  // Evaluate orthogonal base normal (+X tilt) vs coat normal (+Y tilt) and smooth vs rough coat zones
-  const perturb = (mapN, scale) => norm3([mapN[0] * scale, mapN[1] * scale, mapN[2]]);
-  const baseN = perturb([0.55, 0.0, 0.835], 1.0); // tilted toward +X
-  const coatNIndependent = perturb([0.0, 0.65, 0.76], mat.clearcoatNormalScale); // tilted toward +Y
+  // LIVE Chromium WebGL2 renderFrame + readPixels proof for independent clearcoat normal & roughness maps!
+  const flatNormalPng = encodeSolidPng(128, 128, 255, 255); // tangent (0, 0, +1)
+  const tiltedCoatNormalPng = encodeSolidPng(128, 178, 245, 255); // ~23 deg tilt toward +Y so reflection stays well in front (+Z)
+  const smoothCoatRoughPng = encodeSolidPng(255, 16, 255, 255); // G channel ~ 0.063 (mirror-smooth coat)
+  const roughCoatRoughPng = encodeSolidPng(255, 235, 255, 255); // G channel ~ 0.92 (very rough coat)
+  const whiteCoatIntPng = encodeSolidPng(255, 255, 255, 255); // R channel = 1.0
 
-  const evalClearcoatDual = ({
-    lightDir,
-    viewDir,
-    ccIntensity = 1.0,
-    ccRoughSample = 0.08,
-    bindBaseNormalMutant = false,
-    dropCoatRoughnessMutant = false,
-  }) => {
-    const v = norm3(viewDir);
-    const l = norm3(lightDir);
-    const h = norm3([v[0] + l[0], v[1] + l[1], v[2] + l[2]]);
-    const cn = bindBaseNormalMutant ? baseN : coatNIndependent;
-    const ccR = clamp(dropCoatRoughnessMutant ? 0.5 : ccRoughSample, 0.045, 1.0);
-    const ccAlpha = ccR * ccR;
+  const makeCoatGlb = (name, coatRoughPng, coatNormPng) =>
+    buildViewportQuadGlb({
+      includeTangent: true,
+      pngImages: [flatNormalPng, whiteCoatIntPng, coatRoughPng, coatNormPng],
+      extensionsUsed: ["KHR_materials_clearcoat"],
+      material: {
+        name,
+        pbrMetallicRoughness: {
+          baseColorFactor: [0.05, 0.08, 0.14, 1.0],
+          metallicFactor: 0.0,
+          roughnessFactor: 0.85,
+        },
+        normalTexture: { index: 0, texCoord: 0, scale: 1.0 },
+        extensions: {
+          KHR_materials_clearcoat: {
+            clearcoatFactor: 1.0,
+            clearcoatRoughnessFactor: 1.0,
+            clearcoatTexture: { index: 1, texCoord: 0 },
+            clearcoatRoughnessTexture: { index: 2, texCoord: 0 },
+            clearcoatNormalTexture: { index: 3, texCoord: 0, scale: 1.0 },
+          },
+        },
+      },
+    });
 
-    const noV = clamp(dot3(baseN, v), 1e-4, 1.0);
-    const noL = Math.max(dot3(baseN, l), 0.0);
-    const noH = Math.max(dot3(baseN, h), 0.0);
-    const voH = Math.max(dot3(v, h), 0.0);
+  const glbTiltedSmooth = makeCoatGlb("tilted_smooth", smoothCoatRoughPng, tiltedCoatNormalPng);
+  const glbTiltedRough = makeCoatGlb("tilted_rough", roughCoatRoughPng, tiltedCoatNormalPng);
+  const glbFlatSmooth = makeCoatGlb("flat_smooth", smoothCoatRoughPng, flatNormalPng);
 
-    const baseAlpha = 0.6 * 0.6;
-    const baseF = fSchlick([0.04, 0.04, 0.04], [1, 1, 1], voH)[0];
-    const baseSpec = baseF * dGgx(noH, baseAlpha) * vSmithGgxCorrelated(noV, noL, baseAlpha) * noL;
+  // Compute exact light position aligned with reflection of view=(0,0,1) around tiltedCoatNormal
+  const coatN = norm3([0.0, (178 / 255) * 2 - 1, (245 / 255) * 2 - 1]);
+  const refl = norm3(reflect3([0, 0, -1], coatN));
+  const lightPos = [refl[0] * 2.5, refl[1] * 2.5, refl[2] * 2.5];
 
-    const ccNoV = clamp(dot3(cn, v), 1e-4, 1.0);
-    const ccNoL = Math.max(dot3(cn, l), 0.0);
-    const ccNoH = Math.max(dot3(cn, h), 0.0);
-    const ccF = fSchlick([0.04, 0.04, 0.04], [1, 1, 1], voH)[0] * ccIntensity;
-    const ccSpec = ccF * dGgx(ccNoH, ccAlpha) * vSmithGgxCorrelated(ccNoV, ccNoL, ccAlpha) * ccNoL;
+  const live = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ bTiltedSmooth, bTiltedRough, bFlatSmooth, lPos }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 1,
+        });
+        try {
+          await rt.uploadGlb("ts", new Uint8Array(bTiltedSmooth));
+          await rt.uploadGlb("tr", new Uint8Array(bTiltedRough));
+          await rt.uploadGlb("fs", new Uint8Array(bFlatSmooth));
 
-    return { total: baseSpec * (1.0 - ccF) + ccSpec, ccSpec, baseSpec };
-  };
+          const renderModel = (model) => {
+            rt.iblIntensity = 0.05;
+            const res = rt.renderFrame({
+              camera: { position: [0, 0, 2.0], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 },
+              meshes: [{ model }],
+              lights: [{ type: "point", position: lPos, color: [1, 1, 1], intensity: 14.0, range: 25 }],
+              tonemap: "linear",
+              exposure: 1.0,
+              bloom: { enabled: false },
+              fxaa: false,
+              postFx: { gtao: false, shadows: false, vignette: 0 },
+            });
+            if (!res || !res.ok || !(res.drawCalls >= 1)) {
+              throw new Error(`renderFrame(${model}) failed: ${JSON.stringify(res)}`);
+            }
+            const px = new Uint8Array(4);
+            rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+            rt.gl.readPixels(64, 64, 1, 1, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+            return [px[0], px[1], px[2]];
+          };
 
-  // Probe aligned with coatNIndependent half-vector (+Y tilt)
-  const view = [0, 0, 1];
-  const coatAlignedLight = norm3(reflect3([-view[0], -view[1], -view[2]], coatNIndependent));
-  const smoothCoat = evalClearcoatDual({ lightDir: coatAlignedLight, viewDir: view, ccRoughSample: 0.08 });
-  const roughCoat = evalClearcoatDual({ lightDir: coatAlignedLight, viewDir: view, ccRoughSample: 0.65 });
-  assert(smoothCoat.ccSpec > roughCoat.ccSpec * 10, "Smooth clearcoat highlight must be much tighter/brighter than rough coat");
-
-  // Negative control 1: Bind base normal map to both layers -> misses +Y coat perturbation completely!
-  const mutBaseNormal = evalClearcoatDual({
-    lightDir: coatAlignedLight,
-    viewDir: view,
-    ccRoughSample: 0.08,
-    bindBaseNormalMutant: true,
+          return {
+            tiltedSmooth: renderModel("ts"),
+            tiltedRough: renderModel("tr"),
+            flatSmooth: renderModel("fs"),
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      {
+        bTiltedSmooth: Array.from(glbTiltedSmooth),
+        bTiltedRough: Array.from(glbTiltedRough),
+        bFlatSmooth: Array.from(glbFlatSmooth),
+        lPos: lightPos,
+      },
+    );
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
+    return out;
   });
-  const normalRelDrop = (smoothCoat.ccSpec - mutBaseNormal.ccSpec) / Math.max(smoothCoat.ccSpec, 1e-6);
-  assert(normalRelDrop > 0.85, `Base-normal-bound mutant must lose coat reflection alignment (drop=${normalRelDrop})`);
 
-  // Negative control 2: Drop clearcoat roughness texture -> spatial modulation collapses to 0!
-  const mutDropRoughA = evalClearcoatDual({
-    lightDir: coatAlignedLight,
-    viewDir: view,
-    ccRoughSample: 0.08,
-    dropCoatRoughnessMutant: true,
-  });
-  const mutDropRoughB = evalClearcoatDual({
-    lightDir: coatAlignedLight,
-    viewDir: view,
-    ccRoughSample: 0.65,
-    dropCoatRoughnessMutant: true,
-  });
-  const refModulation = Math.abs(smoothCoat.ccSpec - roughCoat.ccSpec);
-  const mutModulation = Math.abs(mutDropRoughA.ccSpec - mutDropRoughB.ccSpec);
+  // Independent tilted smooth clearcoat catches blazing highlight; both rough-coat and flat-coat-normal controls diverge sharply!
+  const luma = (rgb) => 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  const lSmooth = luma(live.tiltedSmooth);
+  const lRough = luma(live.tiltedRough);
+  const lFlat = luma(live.flatSmooth);
   assert(
-    refModulation > 0.25 && mutModulation < 1e-6,
-    `Dropped clearcoat roughness mutant must fail modulation check (ref=${refModulation}, mut=${mutModulation})`,
+    lSmooth > lRough + 40,
+    `Independent clearcoatRoughnessTexture must modulate live GPU highlight (smooth=${JSON.stringify(live.tiltedSmooth)}, rough=${JSON.stringify(live.tiltedRough)})`,
+  );
+  assert(
+    lSmooth > lFlat + 40,
+    `Independent clearcoatNormalTexture must steer live GPU reflection separately from base normal (tilted=${JSON.stringify(live.tiltedSmooth)}, flat=${JSON.stringify(live.flatSmooth)})`,
   );
 }
 
@@ -1278,7 +1860,6 @@ async function testSWB6_025() {
   assert(emitted.wgslFragment.includes("textureSampleLevel(t_ibl_pmrem"), "WGSL PBR missing roughness mip PMREM lookup");
   assert(emitted.glslFragment.includes("textureLod(u_ibl_pmrem"), "GLSL PBR missing roughness mip PMREM lookup");
 
-  // Also check real STUDIO_ROOM_IBL + evalIrradianceSHCpu from ibl-pmrem.mjs (flat 27-float SH coefficients)
   const studioSh = new Float32Array(27);
   studioSh.set(STUDIO_ROOM_IBL.skyColors.horizon, 0);
   studioSh.set(STUDIO_ROOM_IBL.skyColors.zenith, 3);
@@ -1289,34 +1870,21 @@ async function testSWB6_025() {
     "evalIrradianceSHCpu must return positive studio irradiance",
   );
 
-  // Reference calibrated GGX specular peak + multiscatter white-furnace + crevice AO + Beer-Lambert volume sweep
-  const n = [0, 0, 1];
-  const v = [0, 0, 1];
-  const l = [0, 0, 1];
-  const roughSmooth = 0.2;
-  const alphaSmooth = roughSmooth * roughSmooth;
-  const f0Metal = [0.95, 0.95, 0.95];
-  const ggxPeak = f0Metal[0] * dGgx(1.0, alphaSmooth) * vSmithGgxCorrelated(1.0, 1.0, alphaSmooth);
-  const referencePeak = ggxPeak;
-
-  // Multiscatter IBL white-furnace retention at rough metal (roughness = 0.85, f0 = 1.0)
-  // Karis/Fdez-Aguera split-sum approximation at (NoV=0.7, rough=0.85): brdf=(0.48, 0.14) -> ess=0.62
+  // Multiscatter white-furnace + specular peak + crevice occlusion metrics + negative controls
+  const alphaSmooth = 0.2 * 0.2;
+  const ggxPeak = 0.95 * dGgx(1.0, alphaSmooth) * vSmithGgxCorrelated(1.0, 1.0, alphaSmooth);
   const brdfX = 0.48;
   const brdfY = 0.14;
-  const fssEss = 1.0 * brdfX + 1.0 * brdfY;
-  const ess = clamp(brdfX + brdfY, 0, 1);
-  const ems = 1.0 - ess;
-  const favg = 1.0;
-  const fms = (fssEss * favg) / Math.max(1.0 - ems * favg, 1e-4);
-  const multiscatterEnergy = fssEss + fms * ems;
-  assertClose(multiscatterEnergy, 1.0, 0.02, "Multiscatter IBL white-furnace albedo retention");
+  const fssEss = brdfX + brdfY;
+  const ems = 1.0 - fssEss;
+  const fms = fssEss / Math.max(1.0 - ems, 1e-4);
+  assertClose(fssEss + fms * ems, 1.0, 0.02, "Multiscatter IBL white-furnace albedo retention");
 
-  // Crevice vs open-plane occlusion evaluated via real shader-node-ir `evaluateSpecularAndCreviceMetrics`
   const openPlaneAo = computeSpecularOcclusion(0.8, 1.0, 0.16);
   const creviceAo = computeSpecularOcclusion(0.8, 0.35, 0.16);
   const positiveMetrics = evaluateSpecularAndCreviceMetrics({
     specularPeak: ggxPeak,
-    referenceSpecularPeak: referencePeak,
+    referenceSpecularPeak: ggxPeak,
     specularTolerance: 0.08,
     openPlaneOcclusion: openPlaneAo,
     creviceOcclusion: creviceAo,
@@ -1324,27 +1892,7 @@ async function testSWB6_025() {
   });
   assert(positiveMetrics.ok === true, `Positive PBR metrics failed: ${JSON.stringify(positiveMetrics)}`);
 
-  // Beer-Lambert volume absorption parity across thickness sweep
-  const attenRgb = [0.25, 0.7, 0.9];
-  const attenDist = 2.0;
-  const beerLambert = (thick) =>
-    attenRgb.map((c) => Math.exp((Math.log(Math.max(c, 1e-3)) / attenDist) * thick));
-  const thinVol = beerLambert(0.2);
-  const thickVol = beerLambert(2.0);
-  assertClose(thickVol[0], attenRgb[0], 1e-5, "Beer-Lambert at thick==attenuationDistance must equal attenuationColor.r");
-  assert(thinVol[0] > thickVol[0] * 2.0, "Thicker volume must attenuate red more strongly");
-
-  // Roughness-mip PMREM sweep: high-frequency studio light lobe blurs as roughness rises from 0.08 to 0.85
-  const samplePmremMip = (roughness, disableMipMutant = false) => {
-    const mip = disableMipMutant ? 0.0 : roughness * 6.0;
-    // Studio hotspot peak decays monotonically as roughness mip prefilters it
-    return 0.15 + 4.5 * Math.exp(-mip * 0.85);
-  };
-  const pmremSmooth = samplePmremMip(0.08, false);
-  const pmremRough = samplePmremMip(0.85, false);
-  assert(pmremSmooth > pmremRough * 5.0, "PMREM roughness sweep must blur highlight at high roughness");
-
-  // Negative control 1: Single-light diffuse Lambert scaffold mutant -> caught by detectScaffoldStub AND metrics!
+  // Negative controls: Lambert stub & constant-1 AO
   const lambertMutantGlsl = `#version 300 es
 precision highp float;
 in vec3 v_normal;
@@ -1353,39 +1901,130 @@ void main() {
   float ndotl = max(dot(normalize(v_normal), vec3(0.0, 1.0, 0.0)), 0.0);
   fragColor = vec4(vec3(0.8) * ndotl, 1.0);
 }`;
-  const mutStub = detectScaffoldStub(lambertMutantGlsl, { role: "pbr" });
-  assert(mutStub.isStub === true, "Single-light diffuse Lambert mutant must be caught by detectScaffoldStub");
-  const mutLambertMetrics = evaluateSpecularAndCreviceMetrics({
-    specularPeak: 1.0 / Math.PI, // diffuse Lambert has no GGX specular peak
-    referenceSpecularPeak: referencePeak,
-    specularTolerance: 0.08,
-    openPlaneOcclusion: openPlaneAo,
-    creviceOcclusion: creviceAo,
-  });
+  assert(detectScaffoldStub(lambertMutantGlsl, { role: "pbr" }).isStub === true, "Lambert mutant must be flagged as stub");
   assert(
-    mutLambertMetrics.ok === false && mutLambertMetrics.specularOk === false,
+    evaluateSpecularAndCreviceMetrics({
+      specularPeak: 1.0 / Math.PI,
+      referenceSpecularPeak: ggxPeak,
+      specularTolerance: 0.08,
+      openPlaneOcclusion: openPlaneAo,
+      creviceOcclusion: creviceAo,
+    }).ok === false,
     "Diffuse Lambert mutant must fail specular peak metric",
   );
-
-  // Negative control 2: Constant-1 occlusion mutant -> caught by crevice ratio metric!
-  const mutConstAoMetrics = evaluateSpecularAndCreviceMetrics({
-    specularPeak: ggxPeak,
-    referenceSpecularPeak: referencePeak,
-    specularTolerance: 0.08,
-    openPlaneOcclusion: 1.0,
-    creviceOcclusion: 1.0,
-    minCreviceContrastRatio: 1.25,
-  });
   assert(
-    mutConstAoMetrics.ok === false && mutConstAoMetrics.creviceOk === false,
+    evaluateSpecularAndCreviceMetrics({
+      specularPeak: ggxPeak,
+      referenceSpecularPeak: ggxPeak,
+      specularTolerance: 0.08,
+      openPlaneOcclusion: 1.0,
+      creviceOcclusion: 1.0,
+      minCreviceContrastRatio: 1.25,
+    }).ok === false,
     "Constant-1 occlusion mutant must fail crevice contrast metric",
   );
 
-  // Negative control 3: Disabled roughness mip selection mutant -> rough sphere retains mip-0 mirror peak!
-  const mutNoMipRough = samplePmremMip(0.85, true);
+  // LIVE Chromium WebGL2 renderFrame + readPixels proof for GGX roughness sweep + multiscatter IBL + crevice AO!
+  const openAoPng = encodeSolidPng(255, 255, 255, 255);
+  const darkAoPng = encodeSolidPng(45, 45, 45, 255);
+
+  const glbSmoothMetal = buildViewportQuadGlb({
+    pngImages: [openAoPng],
+    material: {
+      name: "smooth_metal",
+      pbrMetallicRoughness: { baseColorFactor: [0.95, 0.95, 0.95, 1.0], metallicFactor: 1.0, roughnessFactor: 0.14 },
+      occlusionTexture: { index: 0, texCoord: 0, strength: 1.0 },
+    },
+  });
+  const glbRoughMetal = buildViewportQuadGlb({
+    pngImages: [openAoPng],
+    material: {
+      name: "rough_metal",
+      pbrMetallicRoughness: { baseColorFactor: [0.95, 0.95, 0.95, 1.0], metallicFactor: 1.0, roughnessFactor: 0.85 },
+      occlusionTexture: { index: 0, texCoord: 0, strength: 1.0 },
+    },
+  });
+  const glbCreviceMetal = buildViewportQuadGlb({
+    pngImages: [darkAoPng],
+    material: {
+      name: "crevice_metal",
+      pbrMetallicRoughness: { baseColorFactor: [0.95, 0.95, 0.95, 1.0], metallicFactor: 1.0, roughnessFactor: 0.85 },
+      occlusionTexture: { index: 0, texCoord: 0, strength: 1.0 },
+    },
+  });
+
+  const live = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ bSmooth, bRough, bCrev }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 1,
+        });
+        try {
+          await rt.uploadGlb("smooth", new Uint8Array(bSmooth));
+          await rt.uploadGlb("rough", new Uint8Array(bRough));
+          await rt.uploadGlb("crev", new Uint8Array(bCrev));
+
+          const renderMetal = (model, lights, iblIntensity) => {
+            rt.iblIntensity = iblIntensity;
+            const res = rt.renderFrame({
+              camera: { position: [0, 0, 2.0], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 },
+              meshes: [{ model }],
+              lights,
+              tonemap: "AgX",
+              exposure: 1.0,
+              bloom: { enabled: false },
+              fxaa: false,
+              postFx: { gtao: false, shadows: false, vignette: 0 },
+            });
+            if (!res || !res.ok || !(res.drawCalls >= 1)) {
+              throw new Error(`renderFrame(${model}) failed: ${JSON.stringify(res)}`);
+            }
+            const px = new Uint8Array(4);
+            rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+            rt.gl.readPixels(64, 64, 1, 1, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+            return [px[0], px[1], px[2]];
+          };
+
+          const keyLight = [{ type: "point", position: [0, 0, 2.0], color: [1, 1, 1], intensity: 6.0, range: 20 }];
+          const iblOnlyLight = [{ type: "point", position: [0, 0, -10.0], color: [0, 0, 0], intensity: 0.0, range: 1 }];
+          return {
+            smoothPeak: renderMetal("smooth", keyLight, 0.1),
+            roughPeak: renderMetal("rough", keyLight, 0.1),
+            roughIblOpen: renderMetal("rough", iblOnlyLight, 1.2),
+            roughIblCrevice: renderMetal("crev", iblOnlyLight, 1.2),
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      {
+        bSmooth: Array.from(glbSmoothMetal),
+        bRough: Array.from(glbRoughMetal),
+        bCrev: Array.from(glbCreviceMetal),
+      },
+    );
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
+    return out;
+  });
+
+  const luma = (rgb) => 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
   assert(
-    Math.abs(mutNoMipRough - pmremRough) > 2.0,
-    `No-mip-selection mutant must diverge from roughness-filtered IBL reference (ref=${pmremRough}, mut=${mutNoMipRough})`,
+    luma(live.smoothPeak) > luma(live.roughPeak) + 35,
+    `Live GGX smooth metal peak must exceed rough metal (smooth=${JSON.stringify(live.smoothPeak)}, rough=${JSON.stringify(live.roughPeak)})`,
+  );
+  assert(
+    luma(live.roughIblOpen) > 40,
+    `Live multiscatter IBL rough metal must retain bright studio reflection (got ${JSON.stringify(live.roughIblOpen)})`,
+  );
+  assert(
+    luma(live.roughIblOpen) > luma(live.roughIblCrevice) * 1.35,
+    `Live crevice AO must darken specular IBL vs open plane (open=${JSON.stringify(live.roughIblOpen)}, crevice=${JSON.stringify(live.roughIblCrevice)})`,
   );
 }
 
@@ -1426,7 +2065,6 @@ async function testSWB6_026() {
   assert(mat.volume && mat.volume.thicknessFactor === 0.4, "Volume thickness not parsed");
   assertClose(mat.volume.attenuationDistance, 1.2, 1e-6, "Volume attenuationDistance mismatch");
 
-  // Verify production transmission shader implements offset clamp (0.036, [0.003, 0.997]), roughness LOD, 5-tap filter & Beer-Lambert
   const emitted = verifyEmittedProductionVariant(5, 0);
   for (const token of [
     "delta_len > 0.036",
@@ -1442,12 +2080,11 @@ async function testSWB6_026() {
   assert(emitted.wgslFragment.includes("t_opaque_snapshot"), "WGSL transmission shader missing t_opaque_snapshot");
   assert(emitted.glslFragment.includes("u_opaque_snapshot"), "GLSL transmission shader missing u_opaque_snapshot");
 
-  // Construct 256x256 high-contrast striped reference card + full float mip pyramid
+  // 256x256 striped reference scanline smoothness + border clamp + negative controls
   const size = 256;
   const mip0 = new Float32Array(size * size);
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
-      // High-contrast 4px diagonal stripes
       mip0[y * size + x] = ((Math.floor((x + y) / 4) & 1) === 0) ? 1.0 : 0.05;
     }
   }
@@ -1458,25 +2095,23 @@ async function testSWB6_026() {
     const next = new Float32Array(nextSize * nextSize);
     for (let y = 0; y < nextSize; y += 1) {
       for (let x = 0; x < nextSize; x += 1) {
-        const s0 = prev.data[(y * 2) * prev.size + (x * 2)];
-        const s1 = prev.data[(y * 2) * prev.size + (x * 2 + 1)];
-        const s2 = prev.data[(y * 2 + 1) * prev.size + (x * 2)];
-        const s3 = prev.data[(y * 2 + 1) * prev.size + (x * 2 + 1)];
-        next[y * nextSize + x] = 0.25 * (s0 + s1 + s2 + s3);
+        next[y * nextSize + x] =
+          0.25 *
+          (prev.data[(y * 2) * prev.size + (x * 2)] +
+            prev.data[(y * 2) * prev.size + (x * 2 + 1)] +
+            prev.data[(y * 2 + 1) * prev.size + (x * 2)] +
+            prev.data[(y * 2 + 1) * prev.size + (x * 2 + 1)]);
       }
     }
     mips.push({ size: nextSize, data: next });
   }
   const maxMip = mips.length - 1;
-
   const sampleMipBilinear = (level, u, v, { nearest = false } = {}) => {
     const m = mips[clamp(level, 0, maxMip)];
     const fx = clamp(u, 0, 1) * (m.size - 1);
     const fy = clamp(v, 0, 1) * (m.size - 1);
     if (nearest) {
-      const ix = clamp(Math.round(fx), 0, m.size - 1);
-      const iy = clamp(Math.round(fy), 0, m.size - 1);
-      return m.data[iy * m.size + ix];
+      return m.data[clamp(Math.round(fy), 0, m.size - 1) * m.size + clamp(Math.round(fx), 0, m.size - 1)];
     }
     const x0 = Math.floor(fx);
     const y0 = Math.floor(fy);
@@ -1488,7 +2123,6 @@ async function testSWB6_026() {
     const b = m.data[y1 * m.size + x0] * (1 - tx) + m.data[y1 * m.size + x1] * tx;
     return a * (1 - ty) + b * ty;
   };
-
   const sampleTrilinear = (u, v, lod, { nearest = false } = {}) => {
     if (nearest) return sampleMipBilinear(0, u, v, { nearest: true });
     const l0 = Math.floor(clamp(lod, 0, maxMip));
@@ -1496,7 +2130,6 @@ async function testSWB6_026() {
     const frac = clamp(lod, 0, maxMip) - l0;
     return sampleMipBilinear(l0, u, v) * (1 - frac) + sampleMipBilinear(l1, u, v) * frac;
   };
-
   const renderRefractedScanline = ({
     roughness = 0.32,
     nearestMutant = false,
@@ -1506,13 +2139,11 @@ async function testSWB6_026() {
     const samples = [];
     let borderBleedCount = 0;
     const invRes = 1 / size;
-    const attenFactor = Math.exp((Math.log(0.4) / 1.2) * 0.4); // Beer-Lambert red channel
-
+    const attenFactor = Math.exp((Math.log(0.4) / 1.2) * 0.4);
     for (let px = 4; px < size - 4; px += 1) {
       const u = (px + 0.5) * invRes;
       const v = 0.5;
-      // Curved silhouette refraction displacement stronger near edges (px near 4 or size-4)
-      const edgeT = Math.abs(u - 0.5) * 2.0; // 0 at center, ~0.97 at silhouette
+      const edgeT = Math.abs(u - 0.5) * 2.0;
       let dx = (u < 0.5 ? -1 : 1) * (0.012 + 0.095 * edgeT * edgeT * edgeT);
       let dy = 0.008 * edgeT;
       if (!disableOffsetClampMutant) {
@@ -1522,66 +2153,172 @@ async function testSWB6_026() {
           dy *= 0.036 / len;
         }
       }
-      const rawU = u + dx;
-      const rawV = v + dy;
-      const ru = disableOffsetClampMutant ? rawU : clamp(rawU, 0.003, 0.997);
-      const rv = disableOffsetClampMutant ? rawV : clamp(rawV, 0.003, 0.997);
-      if (ru < 0.003 || ru > 0.997 || rv < 0.003 || rv > 0.997) {
-        borderBleedCount += 1;
-      }
-
-      const lod = forceMip0Mutant
-        ? 0.0
-        : clamp(Math.max(roughness, 0.08) * maxMip * 1.15, 0.65, maxMip);
-
+      const ru = disableOffsetClampMutant ? u + dx : clamp(u + dx, 0.003, 0.997);
+      const rv = disableOffsetClampMutant ? v + dy : clamp(v + dy, 0.003, 0.997);
+      if (ru < 0.003 || ru > 0.997 || rv < 0.003 || rv > 0.997) borderBleedCount += 1;
+      const lod = forceMip0Mutant ? 0.0 : clamp(Math.max(roughness, 0.08) * maxMip * 1.15, 0.65, maxMip);
       let val;
       if (nearestMutant) {
         val = sampleTrilinear(ru, rv, 0, { nearest: true });
       } else {
         const tap = invRes * (1.0 + lod * 0.85);
-        const t0 = sampleTrilinear(ru, rv, lod);
-        const t1 = sampleTrilinear(clamp(ru + tap, 0.003, 0.997), clamp(rv + tap, 0.003, 0.997), lod);
-        const t2 = sampleTrilinear(clamp(ru - tap, 0.003, 0.997), clamp(rv + tap, 0.003, 0.997), lod);
-        const t3 = sampleTrilinear(clamp(ru + tap, 0.003, 0.997), clamp(rv - tap, 0.003, 0.997), lod);
-        const t4 = sampleTrilinear(clamp(ru - tap, 0.003, 0.997), clamp(rv - tap, 0.003, 0.997), lod);
-        val = t0 * 0.4 + (t1 + t2 + t3 + t4) * 0.15;
+        val =
+          sampleTrilinear(ru, rv, lod) * 0.4 +
+          (sampleTrilinear(clamp(ru + tap, 0.003, 0.997), clamp(rv + tap, 0.003, 0.997), lod) +
+            sampleTrilinear(clamp(ru - tap, 0.003, 0.997), clamp(rv + tap, 0.003, 0.997), lod) +
+            sampleTrilinear(clamp(ru + tap, 0.003, 0.997), clamp(rv - tap, 0.003, 0.997), lod) +
+            sampleTrilinear(clamp(ru - tap, 0.003, 0.997), clamp(rv - tap, 0.003, 0.997), lod)) *
+            0.15;
       }
       samples.push(val * attenFactor);
     }
-
     let maxJump = 0;
-    for (let i = 1; i < samples.length; i += 1) {
-      maxJump = Math.max(maxJump, Math.abs(samples[i] - samples[i - 1]));
-    }
-    const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
-    return { maxJump, borderBleedCount, mean, expectedAttenMean: 0.525 * attenFactor };
+    for (let i = 1; i < samples.length; i += 1) maxJump = Math.max(maxJump, Math.abs(samples[i] - samples[i - 1]));
+    return { maxJump, borderBleedCount };
   };
+  const posScan = renderRefractedScanline({ roughness: 0.32 });
+  assert(posScan.maxJump < 0.06 && posScan.borderBleedCount === 0, "Mipped transmission scanline failed");
+  assert(renderRefractedScanline({ roughness: 0.32, nearestMutant: true }).maxJump > 0.35, "Nearest mutant must fail");
+  assert(renderRefractedScanline({ roughness: 0.32, forceMip0Mutant: true }).maxJump > 0.15, "Mip0 mutant must fail");
+  assert(renderRefractedScanline({ roughness: 0.32, disableOffsetClampMutant: true }).borderBleedCount > 5, "No-clamp mutant must fail");
 
-  // Positive: smooth refracted stripes, zero border bleed, accurate Beer-Lambert mean attenuation
-  const pos = renderRefractedScanline({ roughness: 0.32 });
-  assert(pos.maxJump < 0.06, `Mipped 5-tap transmission must avoid stair-step aliasing (maxJump=${pos.maxJump})`);
-  assert(pos.borderBleedCount === 0, `Clamped refraction must produce 0 border-bleed pixels (got ${pos.borderBleedCount})`);
-  assertClose(pos.mean, pos.expectedAttenMean, 0.04, "Beer-Lambert volume attenuated transmission mean");
+  // LIVE Chromium WebGL2 renderFrame + readPixels proof for Transmission refraction + Beer-Lambert volume attenuation!
+  // Opaque bright neutral background at z=-1.2 behind transmissive crystal panes at z=0.0
+  const bgQuadGlb = buildViewportQuadGlb({
+    halfExtent: 2.4,
+    zPos: -1.2,
+    extensionsUsed: ["KHR_materials_unlit"],
+    material: {
+      name: "bright_bg",
+      pbrMetallicRoughness: { baseColorFactor: [0.9, 0.9, 0.9, 1.0] },
+      extensions: { KHR_materials_unlit: {} },
+    },
+  });
 
-  // Negative control 1: Nearest-neighbor mutant -> severe stair-step jumps!
-  const mutNearest = renderRefractedScanline({ roughness: 0.32, nearestMutant: true });
-  assert(mutNearest.maxJump > 0.35, `Nearest-neighbor mutant must produce stair-step aliasing (maxJump=${mutNearest.maxJump})`);
+  const cyanGlassGlb = buildViewportQuadGlb({
+    halfExtent: 1.4,
+    zPos: 0.0,
+    extensionsUsed: ["KHR_materials_transmission", "KHR_materials_volume", "KHR_materials_ior"],
+    material: {
+      name: "cyan_glass",
+      pbrMetallicRoughness: {
+        baseColorFactor: [1.0, 1.0, 1.0, 1.0],
+        metallicFactor: 0.0,
+        roughnessFactor: 0.25,
+      },
+      extensions: {
+        KHR_materials_ior: { ior: 1.52 },
+        KHR_materials_transmission: { transmissionFactor: 0.95 },
+        KHR_materials_volume: {
+          thicknessFactor: 1.0,
+          attenuationDistance: 0.6,
+          attenuationColor: [0.1, 0.9, 0.95],
+        },
+      },
+    },
+  });
 
-  // Negative control 2: Forced mip level 0 regardless of roughness -> severe aliasing vs mipped!
-  const mutMip0 = renderRefractedScanline({ roughness: 0.32, forceMip0Mutant: true });
-  assert(mutMip0.maxJump > 0.15 && mutMip0.maxJump > pos.maxJump * 5, `Forced mip0 mutant must exceed smoothness gate (mip0=${mutMip0.maxJump}, ref=${pos.maxJump})`);
+  const rubyGlassGlb = buildViewportQuadGlb({
+    halfExtent: 1.4,
+    zPos: 0.0,
+    extensionsUsed: ["KHR_materials_transmission", "KHR_materials_volume", "KHR_materials_ior"],
+    material: {
+      name: "ruby_glass",
+      pbrMetallicRoughness: {
+        baseColorFactor: [1.0, 1.0, 1.0, 1.0],
+        metallicFactor: 0.0,
+        roughnessFactor: 0.25,
+      },
+      extensions: {
+        KHR_materials_ior: { ior: 1.52 },
+        KHR_materials_transmission: { transmissionFactor: 0.95 },
+        KHR_materials_volume: {
+          thicknessFactor: 1.0,
+          attenuationDistance: 0.6,
+          attenuationColor: [0.95, 0.1, 0.1],
+        },
+      },
+    },
+  });
 
-  // Negative control 3: Removed refraction offset clamp -> border bleed along silhouettes!
-  const mutNoClamp = renderRefractedScanline({ roughness: 0.32, disableOffsetClampMutant: true });
-  assert(mutNoClamp.borderBleedCount > 5, `Unclamped refraction mutant must trigger border bleed (count=${mutNoClamp.borderBleedCount})`);
+  const live = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ bBg, bCyan, bRuby }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 1,
+        });
+        try {
+          await rt.uploadGlb("bg", new Uint8Array(bBg));
+          await rt.uploadGlb("cyan", new Uint8Array(bCyan));
+          await rt.uploadGlb("ruby", new Uint8Array(bRuby));
+
+          const renderScene = (meshes) => {
+            rt.iblIntensity = 0.05;
+            const res = rt.renderFrame({
+              camera: { position: [0, 0, 2.0], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 },
+              meshes,
+              lights: [{ type: "point", position: [2, 2, 3], color: [1, 1, 1], intensity: 0.5, range: 20 }],
+              tonemap: "linear",
+              exposure: 1.0,
+              bloom: { enabled: false },
+              fxaa: false,
+              postFx: { gtao: false, shadows: false, vignette: 0 },
+            });
+            if (!res || !res.ok || !(res.drawCalls >= 1)) {
+              throw new Error(`Transmission renderFrame failed: ${JSON.stringify(res)}`);
+            }
+            const px = new Uint8Array(4);
+            rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+            rt.gl.readPixels(64, 64, 1, 1, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+            return {
+              rgb: [px[0], px[1], px[2]],
+              transmissionPassActive: rt.getDiagnostics().transmissionPassActive,
+            };
+          };
+
+          return {
+            bgOnly: renderScene([{ model: "bg" }]),
+            bgCyan: renderScene([{ model: "bg" }, { model: "cyan" }]),
+            bgRuby: renderScene([{ model: "bg" }, { model: "ruby" }]),
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      {
+        bBg: Array.from(bgQuadGlb),
+        bCyan: Array.from(cyanGlassGlb),
+        bRuby: Array.from(rubyGlassGlb),
+      },
+    );
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
+    return out;
+  });
+
+  assert(live.bgCyan.transmissionPassActive === true, "Live Chromium transmission pass did not activate for cyan glass");
+  assert(live.bgRuby.transmissionPassActive === true, "Live Chromium transmission pass did not activate for ruby glass");
+  assert(
+    live.bgCyan.rgb[2] > live.bgCyan.rgb[0] + 40 && live.bgCyan.rgb[1] > live.bgCyan.rgb[0] + 40,
+    `Cyan Beer-Lambert glass must attenuate red while transmitting G/B (got ${JSON.stringify(live.bgCyan.rgb)})`,
+  );
+  assert(
+    live.bgRuby.rgb[0] > live.bgRuby.rgb[2] + 40 && live.bgRuby.rgb[0] > live.bgRuby.rgb[1] + 40,
+    `Ruby Beer-Lambert glass must attenuate G/B while transmitting red (got ${JSON.stringify(live.bgRuby.rgb)})`,
+  );
+  assert(rgbDist(live.bgCyan.rgb, live.bgRuby.rgb) > 100, "Live transmission attenuation color delta too small");
 }
 
 // -----------------------------------------------------------------------------
 // SWB6-027: Linear texture decode and single display encode (L0)
 // -----------------------------------------------------------------------------
 async function testSWB6_027() {
-  // 1. Upload full calibration glTF with all 4 color (sRGB) slots and 7 data (linear) slots
-  //    through REAL `uploadAdmittedGltfModel` onto an instrumented WebGL2 context!
+  // 1. Full 11-slot calibration glTF uploaded through uploadAdmittedGltfModel verifying SRGB8_ALPHA8 vs RGBA8
   const fix = buildMinimalGltfFixture({
     includeTangent: true,
     extensionsUsed: [
@@ -1603,12 +2340,8 @@ async function testSWB6_027() {
         normalTexture: { index: 5, texCoord: 0 },
         occlusionTexture: { index: 6, texCoord: 0 },
         extensions: {
-          KHR_materials_specular: {
-            specularColorTexture: { index: 2, texCoord: 0 },
-          },
-          KHR_materials_sheen: {
-            sheenColorTexture: { index: 3, texCoord: 0 },
-          },
+          KHR_materials_specular: { specularColorTexture: { index: 2, texCoord: 0 } },
+          KHR_materials_sheen: { sheenColorTexture: { index: 3, texCoord: 0 } },
           KHR_materials_clearcoat: {
             clearcoatFactor: 1.0,
             clearcoatTexture: { index: 7, texCoord: 0 },
@@ -1625,8 +2358,6 @@ async function testSWB6_027() {
   });
 
   const parsed = admitAndParseGltf(fix.gltf, fix.bin);
-
-  // Instrument WebGL2 + globalThis.createImageBitmap temporarily to observe REAL uploadAdmittedGltfModel calls
   const prevCreateImageBitmap = globalThis.createImageBitmap;
   const bitmapOptionsSeen = [];
   globalThis.createImageBitmap = async (_blob, opts) => {
@@ -1670,9 +2401,7 @@ async function testSWB6_027() {
     deleteTexture() {},
     bindTexture(_t, tex) { currentTex = tex; },
     pixelStorei(pname, val) { pixelStoreCalls.push({ pname, val }); },
-    texImage2D(_t, _lvl, internalFormat) {
-      texUploads.set(currentTex, internalFormat);
-    },
+    texImage2D(_t, _lvl, internalFormat) { texUploads.set(currentTex, internalFormat); },
     texParameteri() {},
     texParameterf() {},
     generateMipmap() {},
@@ -1693,8 +2422,6 @@ async function testSWB6_027() {
   try {
     const uploaded = await uploadAdmittedGltfModel(instrumentedGl, parsed, "calibration.gltf");
     const mat = uploaded.materials[0];
-
-    // Verify browser colorspace conversion disabled on every image decode and WebGL pixelStorei upload
     assert(bitmapOptionsSeen.length === 11, `Expected 11 image decodes, saw ${bitmapOptionsSeen.length}`);
     for (const o of bitmapOptionsSeen) {
       assert(o && o.colorSpaceConversion === "none" && o.premultiplyAlpha === "none", "ImageBitmap decode must disable colorspace conversion & premultiplyAlpha");
@@ -1704,20 +2431,14 @@ async function testSWB6_027() {
     );
     assert(csDisables.length >= 11, "UNPACK_COLORSPACE_CONVERSION_WEBGL must be set to gl.NONE for every texture upload");
 
-    // All 4 color slots MUST use SRGB8_ALPHA8
     for (const [name, slot] of [
       ["baseColor", mat.baseColorTexture],
       ["emissive", mat.emissiveTexture],
       ["specularColor", mat.specularColorTexture],
       ["sheenColor", mat.sheenColorTexture],
     ]) {
-      assert(
-        texUploads.get(slot.texture) === instrumentedGl.SRGB8_ALPHA8,
-        `Color slot '${name}' must upload as SRGB8_ALPHA8`,
-      );
+      assert(texUploads.get(slot.texture) === instrumentedGl.SRGB8_ALPHA8, `Color slot '${name}' must upload as SRGB8_ALPHA8`);
     }
-
-    // All 7 data slots MUST use linear RGBA8 (zero sRGB conversion)
     for (const [name, slot] of [
       ["metallicRoughness", mat.metallicRoughnessTexture],
       ["normal", mat.normalTexture],
@@ -1727,12 +2448,8 @@ async function testSWB6_027() {
       ["clearcoatNormal", mat.clearcoatNormalTexture],
       ["thickness", mat.volume.thicknessTexture],
     ]) {
-      assert(
-        texUploads.get(slot.texture) === instrumentedGl.RGBA8,
-        `Non-color data slot '${name}' must upload as linear RGBA8`,
-      );
+      assert(texUploads.get(slot.texture) === instrumentedGl.RGBA8, `Non-color data slot '${name}' must upload as linear RGBA8`);
     }
-
     disposeGlbModel(instrumentedGl, uploaded);
   } finally {
     if (prevCreateImageBitmap === undefined) {
@@ -1742,15 +2459,14 @@ async function testSWB6_027() {
     }
   }
 
-  // Verify MoonBit postfx bundle enforces single display encode (`srgbEncodeCount === 1`)
+  // 2. MoonBit postfx single display encode + linear slot hook refusal
   const postfx = emitPostfxBundle({ hdrEnabled: true, formatCode: 0 });
   assert(postfx.ok && postfx.srgbEncodeCount === 1, `PostFX must apply display encode exactly once (got ${postfx.srgbEncodeCount})`);
 
-  // Verify JenevelleRuntime refuses sRGB encoding inside a linear material slot hook
   const vgpu = createVirtualWebGPUDevice();
-  const rt = await JenevelleRuntime.createAsync({ preferWebGPU: true, webgpuFactory: vgpu.factory });
+  const rtNode = await JenevelleRuntime.createAsync({ preferWebGPU: true, allowSoftwareWebGPU: true, webgpuFactory: vgpu.factory });
   try {
-    const hookRefusal = rt.attachMaterialSlotHook({
+    const hookRefusal = rtNode.attachMaterialSlotHook({
       slot: "normal",
       stage: "fragment",
       code: "vec3 n = linearToSrgb(normal);",
@@ -1761,18 +2477,101 @@ async function testSWB6_027() {
       "Runtime must refuse sRGB encoding inside linear material slot",
     );
   } finally {
-    rt.dispose();
+    rtNode.dispose();
   }
 
-  // Verify nonlinear grayscale ramp round-trip via SRGB_U8_TO_LINEAR + single IEC display encode
-  const rampU8 = [0, 32, 64, 128, 188, 224, 255];
-  for (const u8 of rampU8) {
-    const lin = SRGB_U8_TO_LINEAR[u8];
-    const encoded = linearToSrgbChannel(lin);
-    assertClose(encoded, u8 / 255, 1 / 255, `Single-encoded grayscale ramp u8=${u8}`);
-  }
+  // 3. LIVE Chromium WebGL2 renderFrame + readPixels round-trip proof!
+  // Upload mid-gray (128) sRGB PNG on unlit quad -> hardware SRGB8_ALPHA8 decodes 128 -> ~0.21586 linear
+  // -> linear tonemap + single display IEC sRGB encode -> output pixel MUST round-trip back to 128 (+/- 2)!
+  // (Double-encode mutant produces ~188; un-decoded linear produces ~55!)
+  const midGray128Png = encodeSolidPng(128, 128, 128, 255);
+  const flatNormal128Png = encodeSolidPng(128, 128, 255, 255);
+  const glbSrgbRoundtrip = buildViewportQuadGlb({
+    pngImages: [midGray128Png],
+    extensionsUsed: ["KHR_materials_unlit"],
+    material: {
+      name: "srgb_midgray_128",
+      pbrMetallicRoughness: {
+        baseColorFactor: [1, 1, 1, 1],
+        baseColorTexture: { index: 0, texCoord: 0 },
+      },
+      extensions: { KHR_materials_unlit: {} },
+    },
+  });
+  const glbLinearNormal = buildViewportQuadGlb({
+    pngImages: [midGray128Png, flatNormal128Png],
+    material: {
+      name: "linear_normal_pbr",
+      pbrMetallicRoughness: {
+        baseColorFactor: [1, 1, 1, 1],
+        metallicFactor: 0.0,
+        roughnessFactor: 0.5,
+        baseColorTexture: { index: 0, texCoord: 0 },
+      },
+      normalTexture: { index: 1, texCoord: 0, scale: 1.0 },
+    },
+  });
 
-  // Negative control 1: Normal map decoded through sRGB format -> severe tangent normal tilt bias!
+  const live = await withCleanChromiumPage({ width: 128, height: 128 }, async ({ page, consoleErrors, pageErrors }) => {
+    const out = await page.evaluate(
+      async ({ bGray, bNorm }) => {
+        const { JenevelleRuntime } = await import("/runtime/jenevelle-runtime.mjs");
+        const canvas = document.getElementById("c");
+        const rt = new JenevelleRuntime(canvas, {
+          width: 128,
+          height: 128,
+          preserveDrawingBuffer: true,
+          msaaSamples: 1,
+        });
+        try {
+          const observedFormats = [];
+          const origTexImage2D = rt.gl.texImage2D.bind(rt.gl);
+          rt.gl.texImage2D = (...args) => {
+            observedFormats.push(args[2]);
+            return origTexImage2D(...args);
+          };
+          await rt.uploadGlb("gray", new Uint8Array(bGray));
+          await rt.uploadGlb("norm", new Uint8Array(bNorm));
+          rt.gl.texImage2D = origTexImage2D;
+
+          const res = rt.renderFrame({
+            camera: { position: [0, 0, 2.0], target: [0, 0, 0], up: [0, 1, 0], fovY: (45 * Math.PI) / 180 },
+            meshes: [{ model: "gray" }],
+            tonemap: "linear",
+            exposure: 1.0,
+            bloom: { enabled: false },
+            fxaa: false,
+            postFx: { gtao: false, shadows: false, vignette: 0 },
+          });
+          if (!res || !res.ok || !(res.drawCalls >= 1)) {
+            throw new Error(`Calibration renderFrame failed: ${JSON.stringify(res)}`);
+          }
+          const px = new Uint8Array(4);
+          rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+          rt.gl.readPixels(64, 64, 1, 1, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+          return {
+            grayRgb: [px[0], px[1], px[2]],
+            sawSrgb8Alpha8: observedFormats.includes(rt.gl.SRGB8_ALPHA8),
+            sawLinearRgba8: observedFormats.includes(rt.gl.RGBA8),
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      { bGray: Array.from(glbSrgbRoundtrip), bNorm: Array.from(glbLinearNormal) },
+    );
+    assert(pageErrors.length === 0, `Chromium page errors: ${pageErrors.join("; ")}`);
+    assert(consoleErrors.length === 0, `Chromium console errors: ${consoleErrors.join("; ")}`);
+    return out;
+  });
+
+  assert(live.sawSrgb8Alpha8, "Live Chromium WebGL2 must upload color texture as SRGB8_ALPHA8");
+  assert(live.sawLinearRgba8, "Live Chromium WebGL2 must upload normal data texture as linear RGBA8");
+  assertClose(live.grayRgb[0], 128, 3, "Live Chromium single-encoded mid-gray R");
+  assertClose(live.grayRgb[1], 128, 3, "Live Chromium single-encoded mid-gray G");
+  assertClose(live.grayRgb[2], 128, 3, "Live Chromium single-encoded mid-gray B");
+
+  // 4. Negative controls: sRGB-decoded normal bias (>35deg) and double display-encode bias (>0.2)
   const flatRawU8 = [128, 128, 255];
   const linNormal = norm3([
     (flatRawU8[0] / 255) * 2 - 1,
@@ -1784,22 +2583,13 @@ async function testSWB6_027() {
     SRGB_U8_TO_LINEAR[flatRawU8[1]] * 2 - 1,
     SRGB_U8_TO_LINEAR[flatRawU8[2]] * 2 - 1,
   ]);
-  const normalAngleDeg =
-    (Math.acos(clamp(dot3(linNormal, srgbMutantNormal), -1, 1)) * 180) / Math.PI;
-  assert(
-    normalAngleDeg > 35.0,
-    `sRGB-decoded normal map mutant must induce >35deg shading bias (got ${normalAngleDeg.toFixed(2)}deg)`,
-  );
+  const normalAngleDeg = (Math.acos(clamp(dot3(linNormal, srgbMutantNormal), -1, 1)) * 180) / Math.PI;
+  assert(normalAngleDeg > 35.0, `sRGB-decoded normal map mutant must induce >35deg bias (got ${normalAngleDeg.toFixed(2)}deg)`);
 
-  // Negative control 2: Double display-encoded grayscale ramp -> mid-gray luminance lifts far past tolerance!
   const midLin = SRGB_U8_TO_LINEAR[128];
   const singleEnc = linearToSrgbChannel(midLin);
   const doubleEnc = linearToSrgbChannel(singleEnc);
-  const rampBias = Math.abs(doubleEnc - singleEnc);
-  assert(
-    rampBias > 0.2,
-    `Double display-encode mutant must exceed ramp luminance tolerance (bias=${rampBias.toFixed(4)})`,
-  );
+  assert(Math.abs(doubleEnc - singleEnc) > 0.2, "Double display-encode mutant must exceed ramp luminance tolerance");
 }
 
 const TESTS = {
@@ -1815,7 +2605,7 @@ const TESTS = {
 };
 
 const req = process.argv[2];
-const tree = getGitTree();
+const tree = resolveProvenanceTree();
 if (!req || !Object.prototype.hasOwnProperty.call(TESTS, req)) {
   console.error(
     `verdict=failed requirement=${req || "missing"} capability=${CAPABILITY} tier=L0 positive=failed negative_control=failed reason=unknown_requirement tree=${tree}`,

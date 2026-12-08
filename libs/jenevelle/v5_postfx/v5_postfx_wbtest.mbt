@@ -1941,3 +1941,80 @@ test "SWB6-055, SWB6-056, SWB6-063 negative: composable post graph refuses cycle
     is Err(JitterCoherenceHazard(..)),
   )
 }
+
+///|
+test "S-05 regression: WGSL post shaders use textureSampleLevel in all branched/looped passes across HDR and LDR bundles" {
+  let probe = default_webgpu_hdr_probe(presentation_format=Bgra8UnormSrgb)
+  let hdr_plan = match
+    compile_post_plan(probe, PostPlanRequest::default_hdr_silhouette()) {
+    Ok(p) => p
+    Err(e) => abort("HDR plan failed: " + e.code())
+  }
+  let hdr_bundle = match
+    emit_post_shader_bundle(
+      hdr_plan,
+      config=PostShaderBundleConfig::full_production_hdr(),
+    ) {
+    Ok(b) => b
+    Err(e) => abort("HDR bundle failed: " + e.code())
+  }
+  assert_eq(hdr_bundle.variants.length(), 16)
+  assert_eq(hdr_bundle.enabled_variant_count(), 16)
+  assert_true(hdr_bundle.verify_all_digests())
+  let explicit_lod_kinds : Array[PostShaderVariantKind] = [
+    GtaoHorizonOcclusion,
+    BloomSeparableBlur,
+    SmaaBlendWeights,
+    SmaaNeighborhoodBlend,
+    TemporalReprojectionAa,
+    ScreenSpaceReflections,
+    DepthOfFieldBokeh,
+    StableIdOutline,
+    Fxaa311Quality,
+  ]
+  for kind in explicit_lod_kinds {
+    let v = hdr_bundle.find_variant(kind).unwrap()
+    assert_false(v.wgsl_source.contains("textureSample("))
+    assert_true(v.wgsl_source.contains("textureSampleLevel("))
+  }
+  // Verify direct emit_post_shaders paths share the same uniformity fix.
+  let direct = match emit_post_shaders(hdr_plan) {
+    Ok(s) => s
+    Err(e) => abort("emit_post_shaders failed: " + e.code())
+  }
+  assert_false(direct.wgsl_ssao.contains("textureSample("))
+  assert_true(direct.wgsl_ssao.contains("textureSampleLevel("))
+  assert_false(direct.wgsl_bloom_blur.contains("textureSample("))
+  assert_true(direct.wgsl_bloom_blur.contains("textureSampleLevel("))
+
+  // Verify LDR fallback bundle (12 variants, 0 bloom) also passes uniformity guard.
+  let ldr_probe = default_webgl2_no_float_probe(ldr_supported=true)
+  let ldr_req : PostPlanRequest = {
+    ..PostPlanRequest::default_hdr_silhouette(),
+    bloom_profile: BloomProfile::default_linear_hdr(enabled=false),
+  }
+  let ldr_plan = match compile_post_plan(ldr_probe, ldr_req) {
+    Ok(p) => p
+    Err(e) => abort("LDR plan failed: " + e.code())
+  }
+  let ldr_cfg : PostShaderBundleConfig = {
+    ..PostShaderBundleConfig::full_production_hdr(),
+    bloom_enabled: false,
+  }
+  let ldr_bundle = match emit_post_shader_bundle(ldr_plan, config=ldr_cfg) {
+    Ok(b) => b
+    Err(e) => abort("LDR bundle failed: " + e.code())
+  }
+  assert_eq(ldr_bundle.variants.length(), 12)
+  assert_eq(ldr_bundle.bloom_pass_count, 0)
+  assert_true(ldr_bundle.verify_all_digests())
+  for v in ldr_bundle.variants {
+    if v.kind != SmaaEdgeDetect &&
+      v.kind != DepthOfFieldCoc &&
+      v.kind != ColorGradingLut3d &&
+      v.kind != OutputToneMap {
+      assert_false(v.wgsl_source.contains("textureSample("))
+      assert_true(v.wgsl_source.contains("textureSampleLevel("))
+    }
+  }
+}

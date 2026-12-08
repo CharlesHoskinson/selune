@@ -1002,3 +1002,76 @@ test "SWB6-069: conservative posed world AABB encloses morphed and skinned exten
   // ...and OUTSIDE static bind-pose bounds (proving bind-pose control would clip it!).
   assert_false(posed.bind_world_aabb.contains_point(deformed_tip))
 }
+
+///|
+test "S-14 / SWB6-008/010/014: production v6_proofs callers for rational tick, vertex layout bounds, and procedural grid" {
+  // SWB6-008: checked rational tick advance positive and negative controls
+  assert_eq(
+    @v4_scene.advance_rational_tick_checked(1, 60, 2),
+    Ok(@v4_scene.RationalClock::new(1L, 20L)),
+  )
+  assert_true(
+    @v4_scene.advance_rational_tick_checked(0, 0, 1)
+    is Err(@v4_scene.InvalidClockDenominator(0L)),
+  )
+  assert_true(
+    @v4_scene.advance_rational_tick_checked(2147483647, 60, 1)
+    is Err(@v4_scene.NegativeSampleTime(_, _)),
+  )
+
+  // SWB6-010: checked interleaved vertex layout validation
+  let attrs : Array[@v4_scene.VertexAttributeDesc] = [
+    { name: "position", location: 0, offset: 0, elem_bytes: 12, divisor: 0 },
+    { name: "normal", location: 1, offset: 12, elem_bytes: 12, divisor: 0 },
+    { name: "uv", location: 2, offset: 24, elem_bytes: 8, divisor: 0 },
+    { name: "color", location: 3, offset: 32, elem_bytes: 4, divisor: 0 },
+  ]
+  match @v4_scene.validate_interleaved_vertex_layout(36, attrs, 16, 576) {
+    Ok(v) => {
+      assert_eq(v.max_end_byte, 576)
+      assert_eq(v.attribute_end_bytes, [552, 564, 572, 576])
+    }
+    Err(_) => fail("expected valid interleaved vertex layout to admit")
+  }
+  // Negative controls: truncated buffer and attribute exceeding stride
+  assert_true(
+    @v4_scene.validate_interleaved_vertex_layout(36, attrs, 16, 572)
+    is Err(@v4_scene.InvalidBounds(_)),
+  )
+  assert_true(
+    @v4_scene.validate_interleaved_vertex_layout(
+      32,
+      [{ name: "bad", location: 0, offset: 28, elem_bytes: 8, divisor: 0 }],
+      4,
+      256,
+    )
+    is Err(@v4_scene.InvalidBounds(_)),
+  )
+
+  // SWB6-014: checked procedural grid vertex budget and mesh generation
+  assert_eq(@v4_scene.validate_procedural_grid_budget(4, 3, max_verts=20), Ok(20))
+  assert_true(
+    @v4_scene.validate_procedural_grid_budget(4, 3, max_verts=19)
+    is Err(@v4_scene.InvalidBounds(_)),
+  )
+  assert_true(
+    @v4_scene.validate_procedural_grid_budget(65536, 65536, max_verts=2147483647)
+    is Err(@v4_scene.InvalidBounds(_)),
+  )
+  match @v4_scene.build_procedural_plane_grid(4.0, 2.0, 4, 3, max_verts=64) {
+    Ok(mesh) => {
+      assert_eq(mesh.vertex_count, 20)
+      assert_eq(mesh.index_count, 72)
+      assert_eq(mesh.positions.length(), 60)
+      assert_eq(mesh.normals.length(), 60)
+      assert_eq(mesh.uvs.length(), 40)
+      assert_eq(mesh.indices.length(), 72)
+      for idx in mesh.indices {
+        assert_true(idx >= 0 && idx < mesh.vertex_count)
+      }
+      assert_eq(mesh.bounds.min, @v4_scene.Vec3::new(-2.0, -1.0, 0.0))
+      assert_eq(mesh.bounds.max, @v4_scene.Vec3::new(2.0, 1.0, 0.0))
+    }
+    Err(_) => fail("expected valid procedural plane grid")
+  }
+}

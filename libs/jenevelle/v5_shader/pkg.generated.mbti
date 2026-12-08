@@ -338,6 +338,8 @@ pub fn identity_uv_entry(UInt32, UInt32, UInt32, UInt32) -> UvTableEntry
 
 pub fn is_in_clip_z_volume(BackendApi, Double) -> Bool
 
+pub fn light_record_offset_bytes(Int32) -> Result[Int32, AbiError]
+
 pub fn lower_shader_node_graph(ShaderNodeGraph, fragment_unit_limit? : Int32, options? : NodeIrLoweringOptions) -> Result[LoweredShaderNodeProgram, NodeIrError]
 
 pub fn mat4_mul(Mat4, Mat4) -> Mat4

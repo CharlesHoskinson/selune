@@ -2168,9 +2168,21 @@ pub(all) struct LightBufferHeader {
 }
 
 ///|
+/// Computes the canonical byte offset (`32 + light_index * 80`) for `light_index`
+/// inside the 5,152-byte `LightBuffer` via the formally verified
+/// `@v6p.light_ubo_record_offset_checked` kernel (`SWB6-034`).
+pub fn light_record_offset_bytes(light_index : Int) -> Result[Int, AbiError] {
+  let (ok, off) = @v6p.light_ubo_record_offset_checked(light_index)
+  if !ok {
+    return Err(OffsetOutOfBounds(reason="light record exceeds 5152 B buffer"))
+  }
+  Ok(off)
+}
+
+///|
 /// Packs the full canonical 5,152-byte `LightBuffer` (`32 B` header + `64 * 80 B` records)
 /// matching `v5_lighting` byte-for-byte for both WGSL and GLSL ES 3.00 (`SWB6-034`, `SWB6-046`).
-/// Every record span is bounds-checked via `@v5_proofs.checked_record_offset`.
+/// Every record span is bounds-checked via `@v6p.light_ubo_record_offset_checked`.
 pub fn pack_light_buffer_5152(
   header : LightBufferHeader,
   lights : Array[LightRecord],
@@ -2219,14 +2231,8 @@ pub fn pack_light_buffer_5152(
   put_u32_le(buf, 28, 0U)
   // 64 records starting at offset 32; final slot 63 starts at offset 5072
   for i = 0; i < count; i = i + 1 {
-    let (ok, off) = @v5_proofs.checked_record_offset(
-      LIGHT_HEADER_BYTES,
-      i,
-      LIGHT_RECORD_BYTES,
-      LIGHT_RECORD_BYTES,
-      LIGHT_BUFFER_TOTAL_BYTES,
-    )
-    if !ok {
+    let (v6_ok, off) = @v6p.light_ubo_record_offset_checked(i)
+    if !v6_ok {
       return Err(OffsetOutOfBounds(reason="light record exceeds 5152 B buffer"))
     }
     let rec = match pack_light_record(lights[i]) {
@@ -2289,7 +2295,10 @@ pub fn validate_light_buffer_5152(
   let count_i = active_count.reinterpret_as_int()
   let out : Array[LightRecord] = []
   for i = 0; i < count_i; i = i + 1 {
-    let off = LIGHT_HEADER_BYTES + i * LIGHT_RECORD_BYTES
+    let (v6_ok, off) = @v6p.light_ubo_record_offset_checked(i)
+    if !v6_ok {
+      return Err(OffsetOutOfBounds(reason="light record exceeds 5152 B buffer"))
+    }
     let slice = Bytes::makei(LIGHT_RECORD_BYTES, fn(k) { bytes[off + k] })
     match validate_light_record_bytes(slice) {
       Ok(rec) => out.push(rec)
@@ -2316,13 +2325,20 @@ pub fn verify_light_buffer_sentinels(
       ),
     )
   }
-  let first_id = get_u32_le(bytes, LIGHT_FIRST_RECORD_OFFSET + 68)
+  let (first_ok, first_off) = @v6p.light_ubo_record_offset_checked(0)
+  let (final_ok, final_off) = @v6p.light_ubo_record_offset_checked(
+    LIGHT_MAX_COUNT - 1,
+  )
+  if !first_ok || !final_ok {
+    return Err(OffsetOutOfBounds(reason="light sentinel offset out of bounds"))
+  }
+  let first_id = get_u32_le(bytes, first_off + 68)
   if first_id != expected_first_stable_id {
     return Err(
       SentinelMismatch(expected=expected_first_stable_id, actual=first_id),
     )
   }
-  let final_id = get_u32_le(bytes, LIGHT_FINAL_RECORD_OFFSET + 68)
+  let final_id = get_u32_le(bytes, final_off + 68)
   if final_id != expected_final_stable_id {
     return Err(
       SentinelMismatch(expected=expected_final_stable_id, actual=final_id),

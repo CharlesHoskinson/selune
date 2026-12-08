@@ -1,6 +1,15 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  RUNTIME_DIR,
+  buildMinimalIndexedTriangleGlb,
+  importRuntimeModule,
+  resolveProvenanceTree,
+  runRealDualPreludeMoonProve,
+  sha256Bytes,
+  withChromiumRuntimePage,
+} from "./_shared.mjs";
 
 const CAPABILITY = "shaders-node-ir-and-compute";
 const TIERS = Object.freeze({
@@ -15,16 +24,12 @@ const TIERS = Object.freeze({
   "SWB6-045": "L0",
 });
 
-const REPO_ROOT = fileURLToPath(new URL("../../../../..", import.meta.url));
-const runtimeUrl = (rel) =>
-  new URL(`../../../../../libs/jenevelle/runtime/${rel}`, import.meta.url).href;
-
 const [indexMod, bridgeMod, nodeIrMod, webgpuMod, runtimeMod] = await Promise.all([
-  import(runtimeUrl("index.mjs")),
-  import(runtimeUrl("moonbit-bridge.mjs")),
-  import(runtimeUrl("shader-node-ir.mjs")),
-  import(runtimeUrl("webgpu-backend.mjs")),
-  import(runtimeUrl("jenevelle-runtime.mjs")),
+  importRuntimeModule("index.mjs"),
+  importRuntimeModule("moonbit-bridge.mjs"),
+  importRuntimeModule("shader-node-ir.mjs"),
+  importRuntimeModule("webgpu-backend.mjs"),
+  importRuntimeModule("jenevelle-runtime.mjs"),
 ]);
 
 const { sha256HexSync } = indexMod;
@@ -63,17 +68,6 @@ const { JenevelleRuntime } = runtimeMod;
 function assert(cond, msg) {
   if (!cond) {
     throw new Error(msg);
-  }
-}
-
-function getGitTree() {
-  try {
-    return execFileSync("git", ["-C", REPO_ROOT, "rev-parse", "HEAD^{tree}"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-  } catch {
-    return "unknown";
   }
 }
 
@@ -151,175 +145,464 @@ function clamp01(x) {
 }
 
 // ---------------------------------------------------------------------------
-// SWB6-037: Emitted shader digest identity and stub rejection
+// SWB6-037: Live WebGL2 + Dawn WGSL compiler gate, external shader-digests.json
+//           SHA-256 identity on live rendered PBR program, and stub/tamper refusal
 // ---------------------------------------------------------------------------
 async function testSWB6_037() {
+  const externalManifestPath = path.join(RUNTIME_DIR, "generated/shader-digests.json");
+  assert(fs.existsSync(externalManifestPath), `Missing external shader-digests.json at ${externalManifestPath}`);
+  const externalManifest = JSON.parse(fs.readFileSync(externalManifestPath, "utf8"));
+  assert(
+    externalManifest.schema === "jenevelle-v6-shader-digests/1" &&
+      externalManifest.production &&
+      Object.keys(externalManifest.production).length >= 60 &&
+      externalManifest.postfx?.hdr &&
+      Object.keys(externalManifest.postfx.hdr).length === 16,
+    "External shader-digests.json missing expected production or 16 HDR postfx entries",
+  );
+
   const gate = new ShaderSourceGate({ strictStubCheck: true });
-  const rt = await JenevelleRuntime.createAsync({ preferWebGPU: false });
 
-  try {
-    // Positive: verify MoonBit production PBR shaders (variants 1, 2, 5)
-    const variants = [1, 2, 5];
-    let corePbr = null;
-    for (const vid of variants) {
-      const emitted = emitProductionShader({ variantId: vid, passKind: 0 });
-      assert(emitted.ok === true, `emitProductionShader(variantId=${vid}) failed`);
-      assert(typeof emitted.glslFragment === "string" && emitted.glslFragment.length > 1000, "empty glslFragment");
-      assert(typeof emitted.wgslFragment === "string" && emitted.wgslFragment.length > 1000, "empty wgslFragment");
-      if (vid === 1) corePbr = emitted;
+  // Positive 1: Emit ALL 8 MoonBit production PBR variants (0..7, explicitly covering 5, 6, 7)
+  // and verify every stage against BOTH MoonBit verifyShaderDigest AND external shader-digests.json.
+  const prodShaders = [];
+  let corePbr = null;
+  for (let vid = 0; vid <= 7; vid += 1) {
+    const emitted = emitProductionShader({ variantId: vid, passKind: 0 });
+    assert(emitted.ok === true, `emitProductionShader(variantId=${vid}) failed`);
+    assert(typeof emitted.glslVertex === "string" && emitted.glslVertex.length > 200, `empty glslVertex v${vid}`);
+    assert(typeof emitted.glslFragment === "string" && emitted.glslFragment.length > 400, `empty glslFragment v${vid}`);
+    assert(typeof emitted.wgslVertex === "string" && emitted.wgslVertex.length > 200, `empty wgslVertex v${vid}`);
+    assert(typeof emitted.wgslFragment === "string" && emitted.wgslFragment.length > 400, `empty wgslFragment v${vid}`);
+    if (vid === 1) corePbr = emitted;
 
-      // Verify all 4 emitted stages against MoonBit digest oracle + ShaderSourceGate
-      const pairs = [
-        [`pbr_v${vid}_glsl_vs`, emitted.glslVertex, emitted.glslVertexSha256, "vertex"],
-        [`pbr_v${vid}_glsl_fs`, emitted.glslFragment, emitted.glslFragmentSha256, "pbr"],
-        [`pbr_v${vid}_wgsl_vs`, emitted.wgslVertex, emitted.wgslVertexSha256, "vertex"],
-        [`pbr_v${vid}_wgsl_fs`, emitted.wgslFragment, emitted.wgslFragmentSha256, "pbr"],
-      ];
-      for (const [id, src, sha, role] of pairs) {
-        const mbVerify = verifyShaderDigest({ source: src, expectedSha256: sha });
-        assert(mbVerify.ok && mbVerify.valid, `MoonBit verifyShaderDigest failed for ${id}`);
-        gate.register(id, { sha256: sha, role });
-        const gateRes = gate.verify(id, src);
-        assert(gateRes.ok === true, `ShaderSourceGate rejected valid emitted ${id}: ${gateRes.code}`);
-        const rtRes = rt.verifyShaderSource(id, src, sha, { role });
-        assert(rtRes.ok === true && rtRes.bridgeVerified === true, `Runtime verifyShaderSource failed for ${id}`);
-      }
+    const pinned = externalManifest.production[emitted.variantKey];
+    assert(pinned, `Missing external shader-digests.json entry for ${emitted.variantKey}`);
+    const role = vid === 0 ? "unlit" : "pbr";
+    const stageChecks = [
+      [`pbr_v${vid}_glsl_vs`, emitted.glslVertex, emitted.glslVertexSha256, pinned.glslVertexSha256, "vertex"],
+      [`pbr_v${vid}_glsl_fs`, emitted.glslFragment, emitted.glslFragmentSha256, pinned.glslFragmentSha256, role],
+      [`pbr_v${vid}_wgsl_vs`, emitted.wgslVertex, emitted.wgslVertexSha256, pinned.wgslVertexSha256, "vertex"],
+      [`pbr_v${vid}_wgsl_fs`, emitted.wgslFragment, emitted.wgslFragmentSha256, pinned.wgslFragmentSha256, role],
+    ];
+    for (const [id, src, emittedSha, pinnedSha, stageRole] of stageChecks) {
+      const nodeSha = sha256Bytes(Buffer.from(src, "utf8"));
+      assert(
+        nodeSha === pinnedSha && emittedSha === pinnedSha,
+        `External shader-digests.json mismatch for ${id}: computed=${nodeSha} pinned=${pinnedSha}`,
+      );
+      const mbVerify = verifyShaderDigest({ source: src, expectedSha256: pinnedSha });
+      assert(mbVerify.ok && mbVerify.valid, `MoonBit verifyShaderDigest failed for ${id}`);
+      gate.register(id, { sha256: pinnedSha, role: stageRole });
+      const gateRes = gate.verify(id, src);
+      assert(gateRes.ok === true, `ShaderSourceGate rejected valid emitted ${id}: ${gateRes.code}`);
     }
 
-    // Positive: verify MoonBit PostFX bundle including GTAO horizon occlusion
-    const postBundle = emitPostfxBundle({ hdrEnabled: true, formatCode: 0 });
-    assert(postBundle.ok === true && postBundle.digestsVerified === true, "emitPostfxBundle failed");
-    const gtao = postBundle.shaders?.gtao_horizon_occlusion;
-    assert(gtao && typeof gtao.glslSource === "string" && typeof gtao.wgslSource === "string", "missing GTAO pass");
-
-    for (const [key, entry] of Object.entries(postBundle.shaders)) {
-      const role = key === "gtao_horizon_occlusion" ? "gtao" : "auto";
-      assert(
-        verifyShaderDigest({ source: entry.glslSource, expectedSha256: entry.glslSha256 }).valid,
-        `MoonBit digest mismatch on postfx GLSL ${key}`,
-      );
-      assert(
-        verifyShaderDigest({ source: entry.wgslSource, expectedSha256: entry.wgslSha256 }).valid,
-        `MoonBit digest mismatch on postfx WGSL ${key}`,
-      );
-      const glslGate = verifyShaderSourceDigest(entry.glslSource, entry.glslSha256, { role });
-      const wgslGate = verifyShaderSourceDigest(entry.wgslSource, entry.wgslSha256, { role });
-      assert(glslGate.ok, `PostFX GLSL gate failed for ${key}: ${glslGate.code}`);
-      assert(wgslGate.ok, `PostFX WGSL gate failed for ${key}: ${wgslGate.code}`);
-    }
-
-    // Positive: verify emitted PBR has real GGX specular & emitted GTAO has real horizon integration
-    assert(/\bd_ggx\b/.test(corePbr.glslFragment) && /\bv_smith_ggx_correlated\b/.test(corePbr.glslFragment), "PBR missing GGX");
-    assert(/\bgtao_integrate_slice\b/.test(gtao.glslSource) && /\bu_ssao_depth\b/.test(gtao.glslSource), "GTAO missing horizon integration");
-
-    const refSpecPeak = evalCanonicalGgxSpecularPeak(0.2, 0.92);
-    const openPlaneAo = gtaoIntegrateSlice(-Math.PI / 2, Math.PI / 2, 0.0); // ~1.0
-    const creviceAo = gtaoIntegrateSlice(-Math.PI / 6, Math.PI / 6, 0.0); // deeply occluded crevice
-    const posMetrics = evaluateSpecularAndCreviceMetrics({
-      specularPeak: refSpecPeak,
-      referenceSpecularPeak: refSpecPeak,
-      specularTolerance: 0.08,
-      openPlaneOcclusion: openPlaneAo,
-      creviceOcclusion: creviceAo,
-      minCreviceContrastRatio: 1.25,
+    prodShaders.push({
+      vid,
+      variantKey: emitted.variantKey,
+      glslVertex: emitted.glslVertex,
+      glslFragment: emitted.glslFragment,
+      wgslVertex: emitted.wgslVertex,
+      wgslFragment: emitted.wgslFragment,
+      glslVertexSha256: pinned.glslVertexSha256,
+      glslFragmentSha256: pinned.glslFragmentSha256,
     });
-    assert(posMetrics.ok && posMetrics.specularOk && posMetrics.creviceOk, "Positive specular/crevice metrics failed");
-
-    // Negative control 1: 1-character edited shader text refused on digest mismatch
-    const mutatedFrag =
-      corePbr.glslFragment.slice(0, 120) +
-      (corePbr.glslFragment[120] === " " ? "_" : " ") +
-      corePbr.glslFragment.slice(121);
-    assert(
-      verifyShaderDigest({ source: mutatedFrag, expectedSha256: corePbr.glslFragmentSha256 }).valid === false,
-      "MoonBit verifyShaderDigest failed to catch 1-char edit",
-    );
-    const mutGateRes = gate.verify("pbr_v1_glsl_fs", mutatedFrag);
-    assert(mutGateRes.ok === false && mutGateRes.code === "SHADER_DIGEST_MISMATCH", "Gate failed to refuse 1-char edit");
-    const mutRtRes = rt.verifyShaderSource("pbr_v1_glsl_fs", mutatedFrag, corePbr.glslFragmentSha256, { role: "pbr" });
-    assert(
-      mutRtRes.ok === false && mutRtRes.code === "SHADER_DIGEST_MISMATCH" && mutRtRes.gpuCallsPermitted === 0,
-      "Runtime failed to refuse 1-char edit with 0 GPU calls",
-    );
-
-    // Negative control 2: single-light diffuse scaffold substituted for production PBR
-    const diffuseScaffold = [
-      "#version 300 es",
-      "precision highp float;",
-      "uniform vec3 uBaseColor;",
-      "in vec3 vNormal;",
-      "out vec4 fragColor;",
-      "void main() {",
-      "  vec3 L = normalize(vec3(0.4, 0.8, 0.3));",
-      "  float ndl = max(dot(normalize(vNormal), L), 0.0);",
-      "  fragColor = vec4(uBaseColor * ndl, 1.0);",
-      "}",
-    ].join("\n");
-    const diffStubCheck = detectScaffoldStub(diffuseScaffold, { role: "pbr" });
-    assert(
-      diffStubCheck.isStub && diffStubCheck.stubs.some((s) => s.code === "SINGLE_LIGHT_DIFFUSE_SCAFFOLD"),
-      "detectScaffoldStub missed single-light diffuse scaffold",
-    );
-    // Even if attacker signs the scaffold with its own SHA-256, the gate MUST reject it!
-    const diffSignedRes = verifyShaderSourceDigest(diffuseScaffold, sha256HexSync(diffuseScaffold), { role: "pbr" });
-    assert(
-      diffSignedRes.ok === false && diffSignedRes.code === "SINGLE_LIGHT_DIFFUSE_SCAFFOLD",
-      "verifyShaderSourceDigest failed to reject signed single-light diffuse scaffold",
-    );
-    const diffSpecFail = evaluateSpecularAndCreviceMetrics({
-      specularPeak: 0.0,
-      referenceSpecularPeak: refSpecPeak,
-      specularTolerance: 0.08,
-      openPlaneOcclusion: openPlaneAo,
-      creviceOcclusion: creviceAo,
-      minCreviceContrastRatio: 1.25,
-    });
-    assert(
-      diffSpecFail.ok === false && diffSpecFail.specularOk === false,
-      "Diffuse scaffold did not fail specular highlight region check",
-    );
-
-    // Negative control 3: constant-1.0 occlusion stub substituted for GTAO
-    const constAoStub = [
-      "#version 300 es",
-      "precision highp float;",
-      "out vec4 fragColor;",
-      "void main() {",
-      "  float occlusion = 1.0;",
-      "  fragColor = vec4(occlusion, occlusion, occlusion, 1.0);",
-      "}",
-    ].join("\n");
-    const aoStubCheck = detectScaffoldStub(constAoStub, { role: "gtao" });
-    assert(
-      aoStubCheck.isStub && aoStubCheck.stubs.some((s) => s.code === "CONSTANT_OCCLUSION_STUB"),
-      "detectScaffoldStub missed constant-1.0 occlusion stub",
-    );
-    const aoSignedRes = verifyShaderSourceDigest(constAoStub, sha256HexSync(constAoStub), { role: "gtao" });
-    assert(
-      aoSignedRes.ok === false && aoSignedRes.code === "CONSTANT_OCCLUSION_STUB",
-      "verifyShaderSourceDigest failed to reject signed constant-1.0 occlusion stub",
-    );
-    const aoContrastFail = evaluateSpecularAndCreviceMetrics({
-      specularPeak: refSpecPeak,
-      referenceSpecularPeak: refSpecPeak,
-      specularTolerance: 0.08,
-      openPlaneOcclusion: 1.0,
-      creviceOcclusion: 1.0,
-      minCreviceContrastRatio: 1.25,
-    });
-    assert(
-      aoContrastFail.ok === false && aoContrastFail.creviceOk === false,
-      "Constant-1.0 occlusion stub did not fail crevice contrast ratio check",
-    );
-  } finally {
-    rt.dispose();
   }
+
+  // Positive 2: Emit ALL 16 HDR PostFX passes and verify against external shader-digests.json
+  const postBundle = emitPostfxBundle({ hdrEnabled: true, formatCode: 0 });
+  assert(postBundle.ok === true && postBundle.digestsVerified === true, "emitPostfxBundle failed");
+  const postEntries = Object.entries(postBundle.shaders || {});
+  assert(postEntries.length === 16, `Expected 16 HDR postfx shaders, got ${postEntries.length}`);
+  const gtao = postBundle.shaders.gtao_horizon_occlusion;
+  assert(gtao && typeof gtao.glslSource === "string" && typeof gtao.wgslSource === "string", "missing GTAO pass");
+
+  const postWgsl = [];
+  for (const [key, entry] of postEntries) {
+    const pinnedPost = externalManifest.postfx.hdr[key];
+    assert(pinnedPost, `Missing external shader-digests.json postfx.hdr entry for ${key}`);
+    const role = key === "gtao_horizon_occlusion" ? "gtao" : "auto";
+    assert(
+      sha256Bytes(Buffer.from(entry.glslSource, "utf8")) === pinnedPost.glslSha256 &&
+        entry.glslSha256 === pinnedPost.glslSha256,
+      `External shader-digests.json mismatch on postfx GLSL ${key}`,
+    );
+    assert(
+      sha256Bytes(Buffer.from(entry.wgslSource, "utf8")) === pinnedPost.wgslSha256 &&
+        entry.wgslSha256 === pinnedPost.wgslSha256,
+      `External shader-digests.json mismatch on postfx WGSL ${key}`,
+    );
+    assert(
+      verifyShaderDigest({ source: entry.glslSource, expectedSha256: pinnedPost.glslSha256 }).valid,
+      `MoonBit digest mismatch on postfx GLSL ${key}`,
+    );
+    assert(
+      verifyShaderDigest({ source: entry.wgslSource, expectedSha256: pinnedPost.wgslSha256 }).valid,
+      `MoonBit digest mismatch on postfx WGSL ${key}`,
+    );
+    const glslGate = verifyShaderSourceDigest(entry.glslSource, pinnedPost.glslSha256, { role });
+    const wgslGate = verifyShaderSourceDigest(entry.wgslSource, pinnedPost.wgslSha256, { role });
+    assert(glslGate.ok, `PostFX GLSL gate failed for ${key}: ${glslGate.code}`);
+    assert(wgslGate.ok, `PostFX WGSL gate failed for ${key}: ${wgslGate.code}`);
+    postWgsl.push({ key, wgslSource: entry.wgslSource });
+  }
+
+  // Positive 3: Emitted PBR has real GGX specular & emitted GTAO has real horizon integration
+  assert(/\bd_ggx\b/.test(corePbr.glslFragment) && /\bv_smith_ggx_correlated\b/.test(corePbr.glslFragment), "PBR missing GGX");
+  assert(/\bgtao_integrate_slice\b/.test(gtao.glslSource) && /\bu_ssao_depth\b/.test(gtao.glslSource), "GTAO missing horizon integration");
+
+  const refSpecPeak = evalCanonicalGgxSpecularPeak(0.2, 0.92);
+  const openPlaneAo = gtaoIntegrateSlice(-Math.PI / 2, Math.PI / 2, 0.0);
+  const creviceAo = gtaoIntegrateSlice(-Math.PI / 6, Math.PI / 6, 0.0);
+  const posMetrics = evaluateSpecularAndCreviceMetrics({
+    specularPeak: refSpecPeak,
+    referenceSpecularPeak: refSpecPeak,
+    specularTolerance: 0.08,
+    openPlaneOcclusion: openPlaneAo,
+    creviceOcclusion: creviceAo,
+    minCreviceContrastRatio: 1.25,
+  });
+  assert(posMetrics.ok && posMetrics.specularOk && posMetrics.creviceOk, "Positive specular/crevice metrics failed");
+
+  // Prepare negative control payloads (1-byte tamper, single-light diffuse stub, constant-1.0 occlusion stub)
+  const mutatedFrag =
+    corePbr.glslFragment.slice(0, 120) +
+    (corePbr.glslFragment[120] === " " ? "_" : " ") +
+    corePbr.glslFragment.slice(121);
+  const diffuseScaffold = [
+    "#version 300 es",
+    "precision highp float;",
+    "uniform vec3 uBaseColor;",
+    "in vec3 vNormal;",
+    "out vec4 fragColor;",
+    "void main() {",
+    "  vec3 L = normalize(vec3(0.4, 0.8, 0.3));",
+    "  float ndl = max(dot(normalize(vNormal), L), 0.0);",
+    "  fragColor = vec4(uBaseColor * ndl, 1.0);",
+    "}",
+  ].join("\n");
+  const constAoStub = [
+    "#version 300 es",
+    "precision highp float;",
+    "out vec4 fragColor;",
+    "void main() {",
+    "  float occlusion = 1.0;",
+    "  fragColor = vec4(occlusion, occlusion, occlusion, 1.0);",
+    "}",
+  ].join("\n");
+
+  const diffuseScaffoldSha = sha256HexSync(diffuseScaffold);
+  const constAoStubSha = sha256HexSync(constAoStub);
+  const triGlb = Array.from(
+    buildMinimalIndexedTriangleGlb({
+      baseColorFactor: [0.95, 0.3, 0.2, 1.0],
+      metallicFactor: 0.1,
+      roughnessFactor: 0.35,
+    }),
+  );
+
+  // Positive 4 & Live Negative Controls: REAL Chromium WebGL2 + Dawn WGSL Compiler + Live JenevelleRuntime Render Gate!
+  const browserRes = await withChromiumRuntimePage({ enableWebGPU: true }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(
+      async ({
+        prodShaders: pShaders,
+        postWgsl: pWgsl,
+        triGlb: glbArr,
+        corePbrFrag,
+        corePbrFragSha,
+        mutatedFragSrc,
+        diffuseScaffoldSrc,
+        diffuseScaffoldHash,
+        constAoStubSrc,
+        constAoStubHash,
+      }) => {
+        // A. Real WebGL2 shader compile & program link for all 8 production variants (explicitly 5, 6, 7!)
+        const off = document.createElement("canvas");
+        const gl = off.getContext("webgl2");
+        if (!gl) throw new Error("Chromium WebGL2 context unavailable");
+        const glErrors = [];
+        let glLinkedCount = 0;
+        for (const s of pShaders) {
+          const vs = gl.createShader(gl.VERTEX_SHADER);
+          gl.shaderSource(vs, s.glslVertex);
+          gl.compileShader(vs);
+          if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
+            glErrors.push(`v${s.vid} VS: ${gl.getShaderInfoLog(vs)}`);
+          }
+          const fs = gl.createShader(gl.FRAGMENT_SHADER);
+          gl.shaderSource(fs, s.glslFragment);
+          gl.compileShader(fs);
+          if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
+            glErrors.push(`v${s.vid} FS: ${gl.getShaderInfoLog(fs)}`);
+          }
+          const prog = gl.createProgram();
+          gl.attachShader(prog, vs);
+          gl.attachShader(prog, fs);
+          gl.linkProgram(prog);
+          if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+            glErrors.push(`v${s.vid} LINK: ${gl.getProgramInfoLog(prog)}`);
+          } else {
+            glLinkedCount += 1;
+          }
+          gl.deleteProgram(prog);
+          gl.deleteShader(vs);
+          gl.deleteShader(fs);
+        }
+
+        // B. Real Dawn WebGPU WGSL validation via getCompilationInfo() for variants 0..7 (incl. 5, 6, 7) + 16 HDR PostFX!
+        if (!navigator.gpu) throw new Error("Chromium WebGPU navigator.gpu unavailable");
+        let adapter = await navigator.gpu.requestAdapter();
+        if (!adapter) adapter = await navigator.gpu.requestAdapter({ forceFallbackAdapter: true });
+        if (!adapter) throw new Error("Chromium Dawn WebGPU adapter unavailable");
+        const device = await adapter.requestDevice();
+        const wgslErrors = [];
+        let wgslProdChecked = 0;
+        let wgslPostfxChecked = 0;
+        try {
+          const checkWgsl = async (label, code) => {
+            const mod = device.createShaderModule({ label, code });
+            const info = await mod.getCompilationInfo();
+            const errs = info.messages.filter((m) => m.type === "error");
+            if (errs.length > 0) {
+              wgslErrors.push(`${label}: ${errs.map((e) => `L${e.lineNum}:${e.message}`).join("; ")}`);
+            }
+          };
+          for (const s of pShaders) {
+            await checkWgsl(`prod_v${s.vid}_vs`, s.wgslVertex);
+            await checkWgsl(`prod_v${s.vid}_fs`, s.wgslFragment);
+            wgslProdChecked += 2;
+          }
+          for (const p of pWgsl) {
+            await checkWgsl(`postfx_${p.key}`, p.wgslSource);
+            wgslPostfxChecked += 1;
+          }
+        } finally {
+          device.destroy();
+        }
+
+        // C. Real JenevelleRuntime instantiation, GLB triangle upload, live renderFrame, readPixels, linked digest check!
+        const { JenevelleRuntime } = await import("/runtime/index.mjs");
+        const canvas = document.getElementById("c");
+        const rt = await JenevelleRuntime.createAsync(canvas, {
+          preferWebGPU: false,
+          width: 128,
+          height: 128,
+          pixelRatio: 1,
+          floor: { enabled: false },
+          bloom: { enabled: false },
+        });
+        try {
+          await rt.uploadGlb("tri", new Uint8Array(glbArr));
+          const frame = rt.renderFrame({
+            camera: { position: [0, 0, 2.5], target: [0, 0, 0], fovY: 0.8 },
+            meshes: [{ model: "tri" }],
+            floor: false,
+            lights: [
+              {
+                stableId: 1,
+                type: "directional",
+                color: [1, 1, 1],
+                intensity: 3.0,
+                direction: [0, 0, -1],
+                priority: 100,
+              },
+            ],
+          });
+          if (!frame || frame.ok !== true) {
+            throw new Error(`Live renderFrame failed: ${JSON.stringify(frame)}`);
+          }
+
+          const px = new Uint8Array(128 * 128 * 4);
+          rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+          rt.gl.readPixels(0, 0, 128, 128, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+          let nonBlackPixels = 0;
+          let maxRgb = 0;
+          let sumLuma = 0;
+          for (let i = 0; i < px.length; i += 4) {
+            const r = px[i];
+            const g = px[i + 1];
+            const b = px[i + 2];
+            const mx = Math.max(r, g, b);
+            if (mx > 12) nonBlackPixels += 1;
+            if (mx > maxRgb) maxRgb = mx;
+            sumLuma += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          }
+
+          const diag = rt.getDiagnostics();
+          const validVerify = rt.verifyShaderSource("pbr_v1_glsl_fs", corePbrFrag, corePbrFragSha, { role: "pbr" });
+          const tamperVerify = rt.verifyShaderSource("pbr_v1_glsl_fs", mutatedFragSrc, corePbrFragSha, { role: "pbr" });
+          const diffStubVerify = rt.verifyShaderSource("stub_diff_fs", diffuseScaffoldSrc, diffuseScaffoldHash, {
+            role: "pbr",
+          });
+          const aoStubVerify = rt.verifyShaderSource("stub_ao_fs", constAoStubSrc, constAoStubHash, { role: "gtao" });
+
+          return {
+            glLinkedCount,
+            glErrors,
+            wgslProdChecked,
+            wgslPostfxChecked,
+            wgslErrors,
+            frame,
+            nonBlackPixels,
+            maxRgb,
+            meanLuma: sumLuma / (128 * 128),
+            rtGlErrors: diag.glErrors,
+            validVerify,
+            tamperVerify,
+            diffStubVerify,
+            aoStubVerify,
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      {
+        prodShaders,
+        postWgsl,
+        triGlb,
+        corePbrFrag: corePbr.glslFragment,
+        corePbrFragSha: externalManifest.production[corePbr.variantKey].glslFragmentSha256,
+        mutatedFragSrc: mutatedFrag,
+        diffuseScaffoldSrc: diffuseScaffold,
+        diffuseScaffoldHash: diffuseScaffoldSha,
+        constAoStubSrc: constAoStub,
+        constAoStubHash: constAoStubSha,
+      },
+    );
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(
+    browserRes.pageErrors.length === 0,
+    `Uncaught page errors in Chromium: ${JSON.stringify(browserRes.pageErrors)}`,
+  );
+  assert(
+    browserRes.glLinkedCount === 8 && browserRes.glErrors.length === 0,
+    `Real WebGL2 compilation/linking failed (linked=${browserRes.glLinkedCount}): ${JSON.stringify(browserRes.glErrors)}`,
+  );
+  assert(
+    browserRes.wgslProdChecked === 16 &&
+      browserRes.wgslPostfxChecked === 16 &&
+      browserRes.wgslErrors.length === 0,
+    `Real Dawn WGSL validation failed (prod=${browserRes.wgslProdChecked}, postfx=${browserRes.wgslPostfxChecked}): ${JSON.stringify(browserRes.wgslErrors)}`,
+  );
+  assert(
+    browserRes.frame.ok === true &&
+      browserRes.frame.drawCalls > 0 &&
+      browserRes.frame.triangles > 0 &&
+      browserRes.rtGlErrors.length === 0,
+    `Live JenevelleRuntime renderFrame invalid: ${JSON.stringify({ frame: browserRes.frame, glErrors: browserRes.rtGlErrors })}`,
+  );
+  assert(
+    browserRes.nonBlackPixels > 200 && browserRes.maxRgb > 50 && browserRes.meanLuma > 5.0,
+    `Live renderFrame readPixels was black/empty: nonBlack=${browserRes.nonBlackPixels}, maxRgb=${browserRes.maxRgb}, meanLuma=${browserRes.meanLuma}`,
+  );
+
+  // Confirm live linked PBR program digest matches external shader-digests.json SHA-256!
+  const linkedList = Array.isArray(browserRes.frame.linkedShaders) ? browserRes.frame.linkedShaders : [];
+  const livePbr = linkedList.find((s) => s.passKind === 0);
+  assert(livePbr, `No live linked PBR pass (passKind=0) reported by renderFrame: ${JSON.stringify(linkedList)}`);
+  const extPbr = externalManifest.production[livePbr.variantKey];
+  assert(extPbr, `Live linked PBR variantKey '${livePbr.variantKey}' missing from external shader-digests.json`);
+  assert(
+    livePbr.manifestVerified === true &&
+      livePbr.glslVertexSha256 === extPbr.glslVertexSha256 &&
+      livePbr.glslFragmentSha256 === extPbr.glslFragmentSha256,
+    `Live linked PBR shader digest diverged from external shader-digests.json for ${livePbr.variantKey}`,
+  );
+  assert(
+    browserRes.validVerify.ok === true && browserRes.validVerify.bridgeVerified === true,
+    `Live Chromium runtime verifyShaderSource failed on valid core PBR: ${JSON.stringify(browserRes.validVerify)}`,
+  );
+
+  // Negative control 1: 1-byte edited shader text refused on digest mismatch (MoonBit + Gate + live Chromium runtime)
+  const corePinnedFsSha = externalManifest.production[corePbr.variantKey].glslFragmentSha256;
+  assert(
+    verifyShaderDigest({ source: mutatedFrag, expectedSha256: corePinnedFsSha }).valid === false,
+    "MoonBit verifyShaderDigest failed to catch 1-byte edit",
+  );
+  const mutGateRes = gate.verify("pbr_v1_glsl_fs", mutatedFrag);
+  assert(mutGateRes.ok === false && mutGateRes.code === "SHADER_DIGEST_MISMATCH", "Gate failed to refuse 1-byte edit");
+  assert(
+    browserRes.tamperVerify.ok === false &&
+      browserRes.tamperVerify.code === "SHADER_DIGEST_MISMATCH" &&
+      browserRes.tamperVerify.gpuCallsPermitted === 0,
+    `Live Chromium runtime failed to refuse 1-byte edit with 0 GPU calls: ${JSON.stringify(browserRes.tamperVerify)}`,
+  );
+
+  // Negative control 2: single-light diffuse scaffold substituted for production PBR (even self-signed!)
+  const diffStubCheck = detectScaffoldStub(diffuseScaffold, { role: "pbr" });
+  assert(
+    diffStubCheck.isStub && diffStubCheck.stubs.some((s) => s.code === "SINGLE_LIGHT_DIFFUSE_SCAFFOLD"),
+    "detectScaffoldStub missed single-light diffuse scaffold",
+  );
+  const diffSignedRes = verifyShaderSourceDigest(diffuseScaffold, diffuseScaffoldSha, { role: "pbr" });
+  assert(
+    diffSignedRes.ok === false && diffSignedRes.code === "SINGLE_LIGHT_DIFFUSE_SCAFFOLD",
+    "verifyShaderSourceDigest failed to reject signed single-light diffuse scaffold",
+  );
+  assert(
+    browserRes.diffStubVerify.ok === false &&
+      browserRes.diffStubVerify.code === "SINGLE_LIGHT_DIFFUSE_SCAFFOLD" &&
+      browserRes.diffStubVerify.gpuCallsPermitted === 0,
+    `Live Chromium runtime failed to reject single-light diffuse scaffold: ${JSON.stringify(browserRes.diffStubVerify)}`,
+  );
+  const diffSpecFail = evaluateSpecularAndCreviceMetrics({
+    specularPeak: 0.0,
+    referenceSpecularPeak: refSpecPeak,
+    specularTolerance: 0.08,
+    openPlaneOcclusion: openPlaneAo,
+    creviceOcclusion: creviceAo,
+    minCreviceContrastRatio: 1.25,
+  });
+  assert(
+    diffSpecFail.ok === false && diffSpecFail.specularOk === false,
+    "Diffuse scaffold did not fail specular highlight region check",
+  );
+
+  // Negative control 3: constant-1.0 occlusion stub substituted for GTAO (even self-signed!)
+  const aoStubCheck = detectScaffoldStub(constAoStub, { role: "gtao" });
+  assert(
+    aoStubCheck.isStub && aoStubCheck.stubs.some((s) => s.code === "CONSTANT_OCCLUSION_STUB"),
+    "detectScaffoldStub missed constant-1.0 occlusion stub",
+  );
+  const aoSignedRes = verifyShaderSourceDigest(constAoStub, constAoStubSha, { role: "gtao" });
+  assert(
+    aoSignedRes.ok === false && aoSignedRes.code === "CONSTANT_OCCLUSION_STUB",
+    "verifyShaderSourceDigest failed to reject signed constant-1.0 occlusion stub",
+  );
+  assert(
+    browserRes.aoStubVerify.ok === false &&
+      browserRes.aoStubVerify.code === "CONSTANT_OCCLUSION_STUB" &&
+      browserRes.aoStubVerify.gpuCallsPermitted === 0,
+    `Live Chromium runtime failed to reject constant-1.0 occlusion stub: ${JSON.stringify(browserRes.aoStubVerify)}`,
+  );
+  const aoContrastFail = evaluateSpecularAndCreviceMetrics({
+    specularPeak: refSpecPeak,
+    referenceSpecularPeak: refSpecPeak,
+    specularTolerance: 0.08,
+    openPlaneOcclusion: 1.0,
+    creviceOcclusion: 1.0,
+    minCreviceContrastRatio: 1.25,
+  });
+  assert(
+    aoContrastFail.ok === false && aoContrastFail.creviceOk === false,
+    "Constant-1.0 occlusion stub did not fail crevice contrast ratio check",
+  );
 }
 
 // ---------------------------------------------------------------------------
-// SWB6-038: Typed shader node graph validation (BOTH JS ShaderNodeGraph & MoonBit bridge)
+// SWB6-038: Typed shader node graph validation (L2 dual-prelude moon prove + JS + MoonBit bridge)
 // ---------------------------------------------------------------------------
 async function testSWB6_038() {
+  // Real L2 dual-prelude MoonBit kernel proof verification
+  const proveRes = runRealDualPreludeMoonProve("shader_stage_dependency_valid");
+  assert(
+    proveRes.ok === true && proveRes.mathGoals >= 56 && proveRes.machineGoals >= 56,
+    `Dual-prelude moon prove failed for shader_stage_dependency_valid: ${JSON.stringify(proveRes)}`,
+  );
+
   // Positive corpus (JS ShaderNodeGraph): vertex, fragment (with dFdx + sample2d), compute
   const validVert = new ShaderNodeGraph("valid_vert", { defaultStage: "vertex" });
   const vPos = validVert.stageInput("position", "vec3", "vertex");
@@ -858,9 +1141,16 @@ async function testSWB6_041() {
 }
 
 // ---------------------------------------------------------------------------
-// SWB6-042: Structural pipeline variant cache identity
+// SWB6-042: Structural pipeline variant cache identity (L2 dual-prelude moon prove)
 // ---------------------------------------------------------------------------
 async function testSWB6_042() {
+  // Real L2 dual-prelude MoonBit kernel proof verification
+  const proveRes = runRealDualPreludeMoonProve("pipeline_cache_key_match");
+  assert(
+    proveRes.ok === true && proveRes.mathGoals >= 56 && proveRes.machineGoals >= 56,
+    `Dual-prelude moon prove failed for pipeline_cache_key_match: ${JSON.stringify(proveRes)}`,
+  );
+
   const cache = new PipelineVariantCache({ activeGeneration: 1, maxEntries: 32 });
   let nextPipeId = 1;
   const makePipe = (desc) => ({ id: nextPipeId++, desc });
@@ -1259,7 +1549,7 @@ if (!req || !Object.prototype.hasOwnProperty.call(TESTS, req)) {
 }
 
 const tier = TIERS[req];
-const tree = getGitTree();
+const tree = resolveProvenanceTree();
 
 try {
   await TESTS[req]();

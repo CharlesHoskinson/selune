@@ -16,6 +16,10 @@ pub fn v6_classify_adapter_json(String, String, String, Bool, Bool) -> String
 
 pub fn v6_cull_and_sort_json(String, String) -> String
 
+pub fn v6_decode_glb_payload_json(Bytes) -> String
+
+pub fn v6_decode_gltf_payload_json(String, Bytes) -> String
+
 pub fn v6_decode_rgbe_hdr_json(Bytes) -> String
 
 pub fn v6_emit_postfx_bundle_json(Bool, Int32) -> String

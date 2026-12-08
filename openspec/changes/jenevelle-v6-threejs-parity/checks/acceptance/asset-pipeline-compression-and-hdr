@@ -4,19 +4,17 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  BUNDLER_PATH,
+  RUNTIME_DIR,
+  importRuntimeModule,
+  resolveProvenanceTree,
+  runRealDualPreludeMoonProve,
+  runRealQuintInvariant,
+  withChromiumRuntimePage,
+} from "./_shared.mjs";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const REPO_ROOT = path.resolve(__dirname, "../../../../..");
-const RUNTIME_DIR = path.join(REPO_ROOT, "libs/jenevelle/runtime");
-const BUNDLER_PATH = path.join(
-  os.homedir(),
-  "workflowskills/skills/animation-demo/scripts/bundle_file_demo.mjs",
-);
 const CAPABILITY = "asset-pipeline-compression-and-hdr";
-
-const runtimeUrl = (file) => pathToFileURL(path.join(RUNTIME_DIR, file)).href;
 
 const [
   bridgeMod,
@@ -25,11 +23,11 @@ const [
   assetMod,
   mathMod,
 ] = await Promise.all([
-  import(runtimeUrl("moonbit-bridge.mjs")),
-  import(runtimeUrl("gltf-pbr.mjs")),
-  import(runtimeUrl("ibl-pmrem.mjs")),
-  import(runtimeUrl("asset-pipeline.mjs")),
-  import(runtimeUrl("math-entry.mjs")),
+  importRuntimeModule("moonbit-bridge.mjs"),
+  importRuntimeModule("gltf-pbr.mjs"),
+  importRuntimeModule("ibl-pmrem.mjs"),
+  importRuntimeModule("asset-pipeline.mjs"),
+  importRuntimeModule("math-entry.mjs"),
 ]);
 
 const {
@@ -78,17 +76,6 @@ const {
   mat4FromTRS,
   sha256HexSync,
 } = mathMod;
-
-function getGitTree() {
-  try {
-    return execFileSync("git", ["rev-parse", "HEAD:"], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    }).trim();
-  } catch {
-    return "unknown";
-  }
-}
 
 function createGpuCallSpy() {
   const calls = [];
@@ -561,10 +548,343 @@ function buildExrFixture({
 }
 
 // ============================================================================
+// Shared Meshopt compressed-only quad twin & Live Chromium WebGL2 verifier
+// ============================================================================
+
+function buildMeshoptQuadTwins() {
+  const quadPositions = new Float32Array([
+    -0.85, -0.75, 0.0,
+     0.85, -0.75, 0.0,
+     0.85,  0.75, 0.0,
+    -0.85,  0.75, 0.0,
+  ]);
+  const quadNormals = new Float32Array([
+    0, 0, 1,
+    0, 0, 1,
+    0, 0, 1,
+    0, 0, 1,
+  ]);
+  const quadIndices = new Uint16Array([0, 1, 2, 0, 2, 3]);
+
+  const posRaw = new Uint8Array(quadPositions.buffer);
+  const normRaw = new Uint8Array(quadNormals.buffer);
+  const idxRaw = new Uint8Array(quadIndices.buffer);
+  const rawBin = concatBytes([posRaw, normRaw, idxRaw]);
+
+  const encPos = encodeMeshoptVertexV0(posRaw, 4, 12);
+  const encNorm = encodeMeshoptVertexV0(normRaw, 4, 12);
+  const encIdx = encodeMeshoptTrianglesE1(quadIndices);
+  const moBin = concatBytes([encPos, encNorm, encIdx]);
+
+  const sharedMaterials = [
+    {
+      name: "quad_pbr_mat",
+      pbrMetallicRoughness: {
+        baseColorFactor: [0.92, 0.32, 0.18, 1.0],
+        metallicFactor: 0.1,
+        roughnessFactor: 0.45,
+      },
+    },
+  ];
+
+  const uncompressedGltf = {
+    asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: "quad_node", mesh: 0 }],
+    meshes: [{ name: "quad_mesh", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, material: 0 }] }],
+    materials: sharedMaterials,
+    buffers: [{ byteLength: rawBin.byteLength }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: posRaw.byteLength },
+      { buffer: 0, byteOffset: posRaw.byteLength, byteLength: normRaw.byteLength },
+      { buffer: 0, byteOffset: posRaw.byteLength + normRaw.byteLength, byteLength: idxRaw.byteLength },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 4, type: "VEC3", min: [-0.85, -0.75, 0], max: [0.85, 0.75, 0] },
+      { bufferView: 1, componentType: 5126, count: 4, type: "VEC3" },
+      { bufferView: 2, componentType: 5123, count: 6, type: "SCALAR" },
+    ],
+  };
+
+  const makeCompressedQuadGltf = ({ posFilter = "NONE", posViewByteLength = posRaw.byteLength } = {}) => ({
+    asset: { version: "2.0" },
+    extensionsUsed: ["EXT_meshopt_compression"],
+    extensionsRequired: ["EXT_meshopt_compression"],
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: "quad_node", mesh: 0 }],
+    meshes: [{ name: "quad_mesh", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, material: 0 }] }],
+    materials: sharedMaterials,
+    buffers: [
+      { byteLength: moBin.byteLength },
+      { byteLength: rawBin.byteLength, extensions: { EXT_meshopt_compression: { fallback: true } } },
+    ],
+    bufferViews: [
+      {
+        buffer: 1,
+        byteOffset: 0,
+        byteLength: posViewByteLength,
+        extensions: {
+          EXT_meshopt_compression: {
+            buffer: 0,
+            byteOffset: 0,
+            byteLength: encPos.byteLength,
+            byteStride: 12,
+            count: 4,
+            mode: "ATTRIBUTES",
+            filter: posFilter,
+          },
+        },
+      },
+      {
+        buffer: 1,
+        byteOffset: posRaw.byteLength,
+        byteLength: normRaw.byteLength,
+        extensions: {
+          EXT_meshopt_compression: {
+            buffer: 0,
+            byteOffset: encPos.byteLength,
+            byteLength: encNorm.byteLength,
+            byteStride: 12,
+            count: 4,
+            mode: "ATTRIBUTES",
+            filter: "NONE",
+          },
+        },
+      },
+      {
+        buffer: 1,
+        byteOffset: posRaw.byteLength + normRaw.byteLength,
+        byteLength: idxRaw.byteLength,
+        extensions: {
+          EXT_meshopt_compression: {
+            buffer: 0,
+            byteOffset: encPos.byteLength + encNorm.byteLength,
+            byteLength: encIdx.byteLength,
+            byteStride: 2,
+            count: 6,
+            mode: "TRIANGLES",
+          },
+        },
+      },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 4, type: "VEC3", min: [-0.85, -0.75, 0], max: [0.85, 0.75, 0] },
+      { bufferView: 1, componentType: 5126, count: 4, type: "VEC3" },
+      { bufferView: 2, componentType: 5123, count: 6, type: "SCALAR" },
+    ],
+  });
+
+  const uncompressedGlb = packGlb(uncompressedGltf, rawBin);
+  const compressedGltf = makeCompressedQuadGltf();
+  const compressedGlb = packGlb(compressedGltf, moBin);
+
+  const corruptMoBin = new Uint8Array(moBin);
+  corruptMoBin[0] ^= 0x55;
+  const corruptCompressedGlb = packGlb(compressedGltf, corruptMoBin);
+
+  return {
+    quadPositions,
+    quadIndices,
+    rawBin,
+    moBin,
+    uncompressedGltf,
+    compressedGltf,
+    makeCompressedQuadGltf,
+    uncompressedGlb,
+    compressedGlb,
+    corruptCompressedGlb,
+  };
+}
+
+function assertByteIdenticalQuadDecode(uncompressedParsed, compressedParsed, label) {
+  assert.equal(compressedParsed.canonicalDigest, uncompressedParsed.canonicalDigest, `${label}: canonicalDigest mismatch`);
+  assert.equal(compressedParsed.meshoptDecoded, true, `${label}: meshoptDecoded must be true`);
+  assert.equal(compressedParsed.meshoptBufferViews.length, 3, `${label}: expected 3 decoded meshopt bufferViews`);
+
+  const refPrim = uncompressedParsed.meshes[0].primitives[0];
+  const moPrim = compressedParsed.meshes[0].primitives[0];
+
+  const refPosBytes = Buffer.from(refPrim.positions.buffer, refPrim.positions.byteOffset, refPrim.positions.byteLength);
+  const moPosBytes = Buffer.from(moPrim.positions.buffer, moPrim.positions.byteOffset, moPrim.positions.byteLength);
+  assert.equal(moPosBytes.equals(refPosBytes), true, `${label}: decoded Meshopt positions must be byte-identical to uncompressed twin`);
+
+  const refIdxBytes = Buffer.from(refPrim.indices.buffer, refPrim.indices.byteOffset, refPrim.indices.byteLength);
+  const moIdxBytes = Buffer.from(moPrim.indices.buffer, moPrim.indices.byteOffset, moPrim.indices.byteLength);
+  assert.equal(moIdxBytes.equals(refIdxBytes), true, `${label}: decoded Meshopt indices must be byte-identical to uncompressed twin`);
+  assert.deepEqual(Array.from(refPrim.indices), [0, 1, 2, 0, 2, 3], `${label}: uncompressed indices must equal [0,1,2,0,2,3]`);
+  assert.deepEqual(Array.from(moPrim.indices), [0, 1, 2, 0, 2, 3], `${label}: Meshopt indices must equal [0,1,2,0,2,3]`);
+}
+
+async function runLiveChromiumGlbTwinAndTransactionalCheck({
+  uncompressedGlb,
+  compressedGlb,
+  refusedReplacementGlb,
+  label,
+}) {
+  const result = await withChromiumRuntimePage(
+    {
+      width: 128,
+      height: 128,
+      extraFiles: {
+        "/favicon.ico": Buffer.alloc(0),
+        "/uncompressed.glb": Buffer.from(uncompressedGlb),
+        "/compressed.glb": Buffer.from(compressedGlb),
+        "/invalid.glb": Buffer.from(refusedReplacementGlb),
+      },
+    },
+    async ({ page, consoleErrors, pageErrors }) => {
+      const evalRes = await page.evaluate(async () => {
+        const { JenevelleRuntime, GlbAdmissionError } = await import("/runtime/index.mjs");
+        const canvas = document.getElementById("c");
+        const rt = JenevelleRuntime.create(canvas, {
+          width: 128,
+          height: 128,
+          pixelRatio: 1,
+          msaaSamples: 4,
+          tonemap: "AgX",
+          exposure: 1.1,
+          shadows: { enabled: false },
+          floor: { enabled: false },
+        });
+
+        const uncBytes = new Uint8Array(await (await fetch("/uncompressed.glb")).arrayBuffer());
+        const cmpBytes = new Uint8Array(await (await fetch("/compressed.glb")).arrayBuffer());
+        const invBytes = new Uint8Array(await (await fetch("/invalid.glb")).arrayBuffer());
+
+        const renderAndRead = (modelName) => {
+          const res = rt.renderFrame({
+            camera: { position: [0.0, 0.0, 3.0], target: [0.0, 0.0, 0.0], fovY: 0.72 },
+            meshes: [{ model: modelName }],
+            lights: [{ type: "directional", direction: [0.3, 0.5, 1.0], color: [1.0, 1.0, 1.0], intensity: 3.0 }],
+            time: 0.0,
+          });
+          if (!res || res.ok !== true) {
+            throw new Error(`renderFrame('${modelName}') failed: ${JSON.stringify(res)}`);
+          }
+          const gl = rt.gl;
+          gl.finish();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          const px = new Uint8Array(128 * 128 * 4);
+          gl.readPixels(0, 0, 128, 128, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          return px;
+        };
+
+        const comparePixels = (a, b) => {
+          let diffBytes = 0;
+          let sumAbs = 0;
+          for (let i = 0; i < a.length; i += 1) {
+            const d = Math.abs(a[i] - b[i]);
+            if (d !== 0) diffBytes += 1;
+            sumAbs += d;
+          }
+          return { diffBytes, mad: sumAbs / a.length };
+        };
+
+        await rt.uploadGlb("uncompressed", uncBytes);
+        const pxUnc = renderAndRead("uncompressed");
+
+        await rt.uploadGlb("compressed", cmpBytes);
+        const pxCmp = renderAndRead("compressed");
+
+        let visiblePixels = 0;
+        const bgR = pxUnc[0];
+        const bgG = pxUnc[1];
+        const bgB = pxUnc[2];
+        for (let i = 0; i < 128 * 128; i += 1) {
+          const o = i * 4;
+          if (pxUnc[o] !== bgR || pxUnc[o + 1] !== bgG || pxUnc[o + 2] !== bgB) {
+            visiblePixels += 1;
+          }
+        }
+        const twinCmp = comparePixels(pxUnc, pxCmp);
+
+        // S-12: Transactional same-name replacement refusal -> 0 GL deletes & 0.0 MAD live pixels unchanged
+        await rt.uploadGlb("hero", cmpBytes);
+        const pxBefore = renderAndRead("hero");
+        const prevModel = rt.getModel("hero");
+
+        const gl = rt.gl;
+        const deleteMethods = [
+          "deleteBuffer",
+          "deleteVertexArray",
+          "deleteTexture",
+          "deleteProgram",
+          "deleteFramebuffer",
+          "deleteRenderbuffer",
+          "deleteSampler",
+          "deleteShader",
+        ];
+        const originals = {};
+        let deleteCalls = 0;
+        for (const m of deleteMethods) {
+          if (typeof gl[m] === "function") {
+            originals[m] = gl[m].bind(gl);
+            gl[m] = (...args) => {
+              deleteCalls += 1;
+              return originals[m](...args);
+            };
+          }
+        }
+
+        let refused = false;
+        try {
+          const repRes = await rt.uploadGlb("hero", invBytes);
+          if (repRes && repRes.ok === false) refused = true;
+        } catch (err) {
+          if (err instanceof GlbAdmissionError || err?.name === "GlbAdmissionError") {
+            refused = true;
+          } else {
+            throw err;
+          }
+        } finally {
+          for (const m of Object.keys(originals)) gl[m] = originals[m];
+        }
+
+        const modelPreserved = rt.getModel("hero") === prevModel;
+        const pxAfter = renderAndRead("hero");
+        const replaceCmp = comparePixels(pxBefore, pxAfter);
+        const glErrors = rt.getDiagnostics().glErrors || [];
+        rt.dispose();
+
+        return {
+          visiblePixels,
+          twinDiffBytes: twinCmp.diffBytes,
+          twinMad: twinCmp.mad,
+          refused,
+          deleteCalls,
+          modelPreserved,
+          replaceDiffBytes: replaceCmp.diffBytes,
+          replaceMad: replaceCmp.mad,
+          glErrorCount: glErrors.length,
+        };
+      });
+      return { ...evalRes, consoleErrors, pageErrors };
+    },
+  );
+
+  assert.equal(result.consoleErrors.length, 0, `${label}: browser console errors: ${result.consoleErrors.join("; ")}`);
+  assert.equal(result.pageErrors.length, 0, `${label}: browser page errors: ${result.pageErrors.join("; ")}`);
+  assert.equal(result.glErrorCount, 0, `${label}: expected 0 WebGL2 errors, got ${result.glErrorCount}`);
+  assert.ok(result.visiblePixels > 500, `${label}: expected visible rendered quad pixels (>500), got ${result.visiblePixels}`);
+  assert.equal(result.twinDiffBytes, 0, `${label}: compressed-only Meshopt GLB must produce pixel-identical readPixels (diffBytes=${result.twinDiffBytes}, mad=${result.twinMad})`);
+  assert.equal(result.twinMad, 0, `${label}: twin MAD must be 0.0, got ${result.twinMad}`);
+  assert.equal(result.refused, true, `${label}: invalid same-name uploadGlb replacement must be refused`);
+  assert.equal(result.deleteCalls, 0, `${label}: refused same-name uploadGlb must issue 0 GL deletes, got ${result.deleteCalls}`);
+  assert.equal(result.modelPreserved, true, `${label}: refused same-name uploadGlb must preserve existing live model`);
+  assert.equal(result.replaceDiffBytes, 0, `${label}: live pixels must remain byte-identical after refused replacement`);
+  assert.equal(result.replaceMad, 0, `${label}: live pixel MAD must be 0.0 after refused replacement, got ${result.replaceMad}`);
+}
+
+// ============================================================================
 // Requirement checks: SWB6-073 .. SWB6-081
 // ============================================================================
 
 async function checkSWB6_073() {
+  // Real L2 dual-prelude moon prove gate for gltf_accessor_bounds_checked
+  const proveRes = runRealDualPreludeMoonProve("gltf_accessor_bounds_checked");
+  assert.equal(proveRes.ok, true, "Dual-prelude moon prove must succeed for gltf_accessor_bounds_checked");
+  assert.ok(proveRes.mathGoals >= 56 && proveRes.machineGoals >= 56, "Both preludes must prove >= 56 goals");
+
   // 1. Positive: Matrix vs TRS twins (GLB and external glTF)
   const triBin = makeTriangleBin();
   const T = [1.5, -0.5, 2.0];
@@ -703,120 +1023,37 @@ async function checkSWB6_073() {
     assert.ok(caught instanceof GlbAdmissionError, `${label}: must throw GlbAdmissionError`);
     assert.equal(spy.calls.length, 0, `${label}: GPU calls must be 0, got ${spy.calls.length}`);
   }
+
+  // Live Chromium WebGL2 verification (S-11, S-12, F-08):
+  // Byte-identical compressed-only Meshopt vs uncompressed quad decode + pixel-identical readPixels
+  // + refused same-name replacement issues 0 GL deletes and leaves live pixels 0.0 MAD unchanged.
+  const quadTwins = buildMeshoptQuadTwins();
+  assertByteIdenticalQuadDecode(
+    admitAndParseGlb(quadTwins.uncompressedGlb),
+    admitAndParseGlb(quadTwins.compressedGlb),
+    "SWB6-073",
+  );
+  await runLiveChromiumGlbTwinAndTransactionalCheck({
+    uncompressedGlb: quadTwins.uncompressedGlb,
+    compressedGlb: quadTwins.compressedGlb,
+    refusedReplacementGlb: idxOverflowGlb,
+    label: "SWB6-073",
+  });
 }
 
 async function checkSWB6_074() {
-  const rawBin = makeTriangleBin();
-  const posRaw = rawBin.subarray(0, 36);
-  const normRaw = rawBin.subarray(36, 72);
-  const idxU16 = new Uint16Array([0, 1, 2]);
-
-  const encPos = encodeMeshoptVertexV0(posRaw, 3, 12);
-  const encNorm = encodeMeshoptVertexV0(normRaw, 3, 12);
-  const encIdx = encodeMeshoptTrianglesE1(idxU16);
-
-  const off0 = 0;
-  const off1 = encPos.byteLength;
-  const off2 = off1 + encNorm.byteLength;
-  const moBin = concatBytes([encPos, encNorm, encIdx]);
-
-  const refGltf = {
-    asset: { version: "2.0" },
-    scenes: [{ nodes: [0] }],
-    nodes: [{ name: "m", mesh: 0 }],
-    meshes: [{ name: "mesh0", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2 }] }],
-    buffers: [{ byteLength: rawBin.byteLength }],
-    bufferViews: [
-      { buffer: 0, byteOffset: 0, byteLength: 36 },
-      { buffer: 0, byteOffset: 36, byteLength: 36 },
-      { buffer: 0, byteOffset: 72, byteLength: 6 },
-    ],
-    accessors: [
-      { bufferView: 0, componentType: 5126, count: 3, type: "VEC3" },
-      { bufferView: 1, componentType: 5126, count: 3, type: "VEC3" },
-      { bufferView: 2, componentType: 5123, count: 3, type: "SCALAR" },
-    ],
-  };
-
-  const makeMoGltf = ({ posFilter = "NONE", posViewByteLength = 36 } = {}) => ({
-    asset: { version: "2.0" },
-    extensionsUsed: ["EXT_meshopt_compression"],
-    extensionsRequired: ["EXT_meshopt_compression"],
-    scenes: [{ nodes: [0] }],
-    nodes: [{ name: "m", mesh: 0 }],
-    meshes: [{ name: "mesh0", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2 }] }],
-    buffers: [
-      { byteLength: moBin.byteLength },
-      { byteLength: 78, extensions: { EXT_meshopt_compression: { fallback: true } } },
-    ],
-    bufferViews: [
-      {
-        buffer: 1,
-        byteOffset: 0,
-        byteLength: posViewByteLength,
-        extensions: {
-          EXT_meshopt_compression: {
-            buffer: 0,
-            byteOffset: off0,
-            byteLength: encPos.byteLength,
-            byteStride: 12,
-            count: 3,
-            mode: "ATTRIBUTES",
-            filter: posFilter,
-          },
-        },
-      },
-      {
-        buffer: 1,
-        byteOffset: 36,
-        byteLength: 36,
-        extensions: {
-          EXT_meshopt_compression: {
-            buffer: 0,
-            byteOffset: off1,
-            byteLength: encNorm.byteLength,
-            byteStride: 12,
-            count: 3,
-            mode: "ATTRIBUTES",
-            filter: "NONE",
-          },
-        },
-      },
-      {
-        buffer: 1,
-        byteOffset: 72,
-        byteLength: 6,
-        extensions: {
-          EXT_meshopt_compression: {
-            buffer: 0,
-            byteOffset: off2,
-            byteLength: encIdx.byteLength,
-            byteStride: 2,
-            count: 3,
-            mode: "TRIANGLES",
-          },
-        },
-      },
-    ],
-    accessors: [
-      { bufferView: 0, componentType: 5126, count: 3, type: "VEC3" },
-      { bufferView: 1, componentType: 5126, count: 3, type: "VEC3" },
-      { bufferView: 2, componentType: 5123, count: 3, type: "SCALAR" },
-    ],
-  });
-
-  // Positive 1: Meshopt GLB and external glTF reproduce exact canonicalDigest of uncompressed twin!
-  const refParsed = admitAndParseGlb(packGlb(refGltf, rawBin));
-  const moGlb = packGlb(makeMoGltf(), moBin);
-  const moParsedGlb = admitAndParseGlb(moGlb);
-  const moParsedGltf = admitAndParseGltf(makeMoGltf(), moBin);
-
-  assert.equal(moParsedGlb.canonicalDigest, refParsed.canonicalDigest, "Meshopt GLB canonicalDigest must equal reference");
-  assert.equal(moParsedGltf.canonicalDigest, refParsed.canonicalDigest, "Meshopt glTF canonicalDigest must equal reference");
-  assert.equal(moParsedGlb.meshoptDecoded, true);
-  assert.equal(moParsedGlb.meshoptBufferViews.length, 3);
+  // Positive 1: Compressed-only Meshopt quad GLB & external glTF produce byte-identical positions & indices [0,1,2,0,2,3]
+  const quadTwins = buildMeshoptQuadTwins();
+  const refParsed = admitAndParseGlb(quadTwins.uncompressedGlb);
+  const moParsedGlb = admitAndParseGlb(quadTwins.compressedGlb);
+  const moParsedGltf = admitAndParseGltf(quadTwins.compressedGltf, quadTwins.moBin);
+  assertByteIdenticalQuadDecode(refParsed, moParsedGlb, "SWB6-074/GLB");
+  assertByteIdenticalQuadDecode(refParsed, moParsedGltf, "SWB6-074/glTF");
 
   // Positive 2: Upstream OCTAHEDRAL 4-byte filter fixture decoded via public loader
+  const triBin = makeTriangleBin();
+  const encPos = encodeMeshoptVertexV0(triBin.subarray(0, 36), 3, 12);
+  const encIdx = encodeMeshoptTrianglesE1(new Uint16Array([0, 1, 2]));
   const oct4Enc = Uint8Array.from([
     0xa0, 0x01, 0x3c, 0x00, 0x00, 0x00, 0xaf, 0x4d, 0x01, 0x3c, 0x00, 0x00, 0x00, 0xb0, 0x1b, 0x00,
     0x01, 0x30, 0x00, 0x00, 0x00, 0x91, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -896,13 +1133,11 @@ async function checkSWB6_074() {
 
   // Negative controls (all 3 required by spec, zero GPU calls):
   // 1. Altered filter tag (OCTAHEDRAL invalid on stride 12)
-  const badFilterGlb = packGlb(makeMoGltf({ posFilter: "OCTAHEDRAL" }), moBin);
+  const badFilterGlb = packGlb(quadTwins.makeCompressedQuadGltf({ posFilter: "OCTAHEDRAL" }), quadTwins.moBin);
   // 2. Corrupted single encoded byte
-  const corruptBin = new Uint8Array(moBin);
-  corruptBin[0] ^= 0x55;
-  const corruptGlb = packGlb(makeMoGltf(), corruptBin);
-  // 3. Exceeded decompressed byte cap (count * byteStride = 36 > declared bufferView byteLength = 24)
-  const capGlb = packGlb(makeMoGltf({ posViewByteLength: 24 }), moBin);
+  const corruptGlb = quadTwins.corruptCompressedGlb;
+  // 3. Exceeded decompressed byte cap (count * byteStride = 48 > declared bufferView byteLength = 24)
+  const capGlb = packGlb(quadTwins.makeCompressedQuadGltf({ posViewByteLength: 24 }), quadTwins.moBin);
 
   for (const [label, glbBytes] of [
     ["altered_filter_tag", badFilterGlb],
@@ -921,6 +1156,16 @@ async function checkSWB6_074() {
     assert.ok(caught instanceof GlbAdmissionError, `${label}: must throw GlbAdmissionError`);
     assert.equal(spy.calls.length, 0, `${label}: GPU calls must be 0`);
   }
+
+  // Live Chromium WebGL2 verification (S-11, S-12, F-08):
+  // Render compressed-only Meshopt quad vs uncompressed twin -> pixel-identical readPixels
+  // + refused corrupted Meshopt same-name replacement issues 0 GL deletes & leaves live pixels 0.0 MAD unchanged!
+  await runLiveChromiumGlbTwinAndTransactionalCheck({
+    uncompressedGlb: quadTwins.uncompressedGlb,
+    compressedGlb: quadTwins.compressedGlb,
+    refusedReplacementGlb: corruptGlb,
+    label: "SWB6-074",
+  });
 }
 
 async function checkSWB6_075() {
@@ -1562,6 +1807,19 @@ async function checkSWB6_080() {
   assert.equal(tamperedRes.published, false);
   assert.equal(tamperedRes.gpuUploads, 0);
   assert.equal(loader.getPublished("hero").ticketId, 2);
+
+  // Real Quint L1 safety invariant, reachable witness, and single-fault mutant kill for SWB6-080
+  const quintRes = runRealQuintInvariant(
+    "media_and_assets.qnt",
+    "media_and_assets",
+    "inv_swb6_080",
+    "not(witness_swb6_080)",
+    "mut_swb6_080.qnt",
+    "mut_swb6_080",
+  );
+  assert.equal(quintRes.ok, true, "Quint L1 check for SWB6-080 must pass");
+  assert.equal(quintRes.witnessReached, true, "Quint witness_swb6_080 must be reached");
+  assert.equal(quintRes.mutantKilled, true, "Quint mut_swb6_080 must be killed");
 }
 
 async function checkSWB6_081() {
@@ -1625,7 +1883,8 @@ async function checkSWB6_081() {
   assert.equal(guard.getViolations().length, 0, "Valid offline in-memory decode must record 0 CSP violations");
 
   // Also verify real offline single-file HTML bundle output has zero CSP/network/blob-worker violations
-  if (fs.existsSync(BUNDLER_PATH)) {
+  assert.ok(fs.existsSync(BUNDLER_PATH), `Hermetic offline bundler missing at ${BUNDLER_PATH}`);
+  {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "jenevelle-081-"));
     try {
       const htmlIn = path.join(tmpDir, "index.html");
@@ -1729,22 +1988,28 @@ const HANDLERS = {
   "SWB6-081": checkSWB6_081,
 };
 
+const TIER_BY_REQ = {
+  "SWB6-073": "L2",
+  "SWB6-080": "L1",
+};
+
 const req = process.argv[2];
+const tier = TIER_BY_REQ[req] || "L0";
 if (!req || !HANDLERS[req]) {
-  console.error(`verdict=failed requirement=${req || "unknown"} capability=${CAPABILITY} tier=L0 reason=unsupported_requirement`);
+  console.error(`verdict=failed requirement=${req || "unknown"} capability=${CAPABILITY} tier=${tier} reason=unsupported_requirement`);
   process.exit(1);
 }
 
 try {
   await HANDLERS[req]();
-  const tree = getGitTree();
+  const tree = resolveProvenanceTree();
   console.log(
-    `verdict=passed requirement=${req} capability=${CAPABILITY} tier=L0 positive=passed negative_control=passed tree=${tree}`,
+    `verdict=passed requirement=${req} capability=${CAPABILITY} tier=${tier} positive=passed negative_control=passed tree=${tree}`,
   );
   process.exit(0);
 } catch (err) {
   console.error(
-    `verdict=failed requirement=${req} capability=${CAPABILITY} tier=L0 reason=${err && err.message ? err.message : String(err)}`,
+    `verdict=failed requirement=${req} capability=${CAPABILITY} tier=${tier} reason=${err && err.message ? err.message : String(err)}`,
   );
   process.exit(1);
 }

@@ -991,3 +991,281 @@ test "SWB6-073/079: fail-closed refusals for unknown required extension vs optio
     is Err(@v4_gltf.NonFiniteFloat(_)),
   )
 }
+
+///|
+test "S-11 / SWB6-074: compressed-only Meshopt GLB exports byte-identical decoded payload buffers vs uncompressed twin" {
+  // 4-vertex quad with positions (48B), normals (48B), uv0 (32B), indices u16 (12B),
+  // joints0 u8 VEC4 (16B), weights0 f32 VEC4 (64B), morph delta VEC3 (48B),
+  // skin IBM 2xMAT4 (128B), anim input 2xSCALAR (8B), anim output 2xVEC3 (24B),
+  // and bufferView-backed PNG image (16B) -> total raw = 444B.
+  let pos_arr = FixedArray::make(48, b'\x00')
+  // v0=(-1,-1,0), v1=(1,-1,0), v2=(1,1,0.5), v3=(-1,1,-0.25)
+  v6t_write_f32_le(pos_arr, 0, -1.0)
+  v6t_write_f32_le(pos_arr, 4, -1.0)
+  v6t_write_f32_le(pos_arr, 8, 0.0)
+  v6t_write_f32_le(pos_arr, 12, 1.0)
+  v6t_write_f32_le(pos_arr, 16, -1.0)
+  v6t_write_f32_le(pos_arr, 20, 0.0)
+  v6t_write_f32_le(pos_arr, 24, 1.0)
+  v6t_write_f32_le(pos_arr, 28, 1.0)
+  v6t_write_f32_le(pos_arr, 32, 0.5)
+  v6t_write_f32_le(pos_arr, 36, -1.0)
+  v6t_write_f32_le(pos_arr, 40, 1.0)
+  v6t_write_f32_le(pos_arr, 44, -0.25)
+  let pos_raw = Bytes::from_array(pos_arr)
+
+  let norm_arr = FixedArray::make(48, b'\x00')
+  for v = 0; v < 4; v = v + 1 {
+    v6t_write_f32_le(norm_arr, v * 12 + 8, 1.0)
+  }
+  let norm_raw = Bytes::from_array(norm_arr)
+
+  let uv_arr = FixedArray::make(32, b'\x00')
+  v6t_write_f32_le(uv_arr, 0, 0.0)
+  v6t_write_f32_le(uv_arr, 4, 0.0)
+  v6t_write_f32_le(uv_arr, 8, 1.0)
+  v6t_write_f32_le(uv_arr, 12, 0.0)
+  v6t_write_f32_le(uv_arr, 16, 1.0)
+  v6t_write_f32_le(uv_arr, 20, 1.0)
+  v6t_write_f32_le(uv_arr, 24, 0.0)
+  v6t_write_f32_le(uv_arr, 28, 1.0)
+  let uv_raw = Bytes::from_array(uv_arr)
+
+  let idx_arr = FixedArray::make(12, b'\x00')
+  v6t_write_u16_le(idx_arr, 0, 0)
+  v6t_write_u16_le(idx_arr, 2, 1)
+  v6t_write_u16_le(idx_arr, 4, 2)
+  v6t_write_u16_le(idx_arr, 6, 0)
+  v6t_write_u16_le(idx_arr, 8, 2)
+  v6t_write_u16_le(idx_arr, 10, 3)
+  let idx_raw = Bytes::from_array(idx_arr)
+
+  // Shared uncompressed tail: joints0(16) + weights0(64) + morph(48) + ibm(128) + anim_t(8) + anim_v(24) + img0(16) = 304B
+  let tail_arr = FixedArray::make(304, b'\x00')
+  // joints0 @0..16: v0=(0,0,0,0), v1=(1,0,0,0), v2=(0,1,0,0), v3=(1,0,0,0)
+  tail_arr[4] = b'\x01'
+  tail_arr[9] = b'\x01'
+  tail_arr[12] = b'\x01'
+  // weights0 @16..80
+  v6t_write_f32_le(tail_arr, 16, 1.0)
+  v6t_write_f32_le(tail_arr, 32, 1.0)
+  v6t_write_f32_le(tail_arr, 48, 0.5)
+  v6t_write_f32_le(tail_arr, 52, 0.5)
+  v6t_write_f32_le(tail_arr, 64, 1.0)
+  // morph POSITION deltas @80..128 (v2 += (0, 0.25, 0.5))
+  v6t_write_f32_le(tail_arr, 80 + 24 + 4, 0.25)
+  v6t_write_f32_le(tail_arr, 80 + 24 + 8, 0.5)
+  // skin IBM 2x identity MAT4 @128..256 (joint 1 shifted by tx=-2.0)
+  for j = 0; j < 2; j = j + 1 {
+    let base = 128 + j * 64
+    v6t_write_f32_le(tail_arr, base + 0, 1.0)
+    v6t_write_f32_le(tail_arr, base + 20, 1.0)
+    v6t_write_f32_le(tail_arr, base + 40, 1.0)
+    v6t_write_f32_le(tail_arr, base + 60, 1.0)
+  }
+  v6t_write_f32_le(tail_arr, 128 + 64 + 48, -2.0)
+  // anim input times @256..264: [0.0, 1.5]
+  v6t_write_f32_le(tail_arr, 256, 0.0)
+  v6t_write_f32_le(tail_arr, 260, 1.5)
+  // anim output translations @264..288: [(0,0,0), (3,4,5)]
+  v6t_write_f32_le(tail_arr, 276, 3.0)
+  v6t_write_f32_le(tail_arr, 280, 4.0)
+  v6t_write_f32_le(tail_arr, 284, 5.0)
+  // bufferView image bytes @288..304 (PNG signature + minimal payload)
+  let img0_arr : FixedArray[Byte] = [
+    b'\x89', b'\x50', b'\x4E', b'\x47', b'\x0D', b'\x0A', b'\x1A', b'\x0A',
+    b'\x00', b'\x00', b'\x00', b'\x0D', b'\x49', b'\x48', b'\x44', b'\x52',
+  ]
+  for k = 0; k < 16; k = k + 1 {
+    tail_arr[288 + k] = img0_arr[k]
+  }
+  let img0_bytes = Bytes::from_array(img0_arr)
+  let img1_bytes = Bytes::from_array([
+    b'\x52', b'\x49', b'\x46', b'\x46', b'\x10', b'\x00', b'\x00', b'\x00',
+    b'\x57', b'\x45', b'\x42', b'\x50',
+  ])
+  let img1_uri = "data:image/webp;base64," + v6t_base64_encode(img1_bytes)
+  let tail_raw = Bytes::from_array(tail_arr)
+
+  // Pack uncompressed twin BIN (444B)
+  let raw_all = FixedArray::make(444, b'\x00')
+  for i = 0; i < 48; i = i + 1 {
+    raw_all[i] = pos_raw[i]
+    raw_all[48 + i] = norm_raw[i]
+  }
+  for i = 0; i < 32; i = i + 1 {
+    raw_all[96 + i] = uv_raw[i]
+  }
+  for i = 0; i < 12; i = i + 1 {
+    raw_all[128 + i] = idx_raw[i]
+  }
+  for i = 0; i < 304; i = i + 1 {
+    raw_all[140 + i] = tail_raw[i]
+  }
+  let raw_bin = Bytes::from_array(raw_all)
+
+  // Compress positions, normals, uv0, indices via Meshopt (compressed-only: buffer 1 is fallback-only!)
+  let enc_pos = match @v4_gltf.encode_meshopt_vertex_buffer(pos_raw, 4, 12) {
+    Ok(b) => b
+    Err(e) => fail("encode pos failed: \{@v4_gltf.classify_refusal(e).reason}")
+  }
+  let enc_norm = match @v4_gltf.encode_meshopt_vertex_buffer(norm_raw, 4, 12) {
+    Ok(b) => b
+    Err(e) => fail("encode norm failed: \{@v4_gltf.classify_refusal(e).reason}")
+  }
+  let enc_uv = match @v4_gltf.encode_meshopt_vertex_buffer(uv_raw, 4, 8) {
+    Ok(b) => b
+    Err(e) => fail("encode uv failed: \{@v4_gltf.classify_refusal(e).reason}")
+  }
+  let enc_idx = match
+    @v4_gltf.encode_meshopt_index_buffer(
+      idx_raw,
+      6,
+      2,
+      @v4_gltf.V4MeshoptMode::Triangles,
+    ) {
+    Ok(b) => b
+    Err(e) => fail("encode idx failed: \{@v4_gltf.classify_refusal(e).reason}")
+  }
+
+  // Align tail offset to 4 bytes inside compressed BIN so accessors on uncompressed tail stay aligned
+  let mo_off0 = 0
+  let mo_off1 = enc_pos.length()
+  let mo_off2 = mo_off1 + enc_norm.length()
+  let mo_off3 = mo_off2 + enc_uv.length()
+  let mo_comp_end = mo_off3 + enc_idx.length()
+  let tail_off = (mo_comp_end + 3) / 4 * 4
+  let mo_total = tail_off + tail_raw.length()
+  let mo_arr = FixedArray::make(mo_total, b'\x00')
+  for i = 0; i < enc_pos.length(); i = i + 1 {
+    mo_arr[mo_off0 + i] = enc_pos[i]
+  }
+  for i = 0; i < enc_norm.length(); i = i + 1 {
+    mo_arr[mo_off1 + i] = enc_norm[i]
+  }
+  for i = 0; i < enc_uv.length(); i = i + 1 {
+    mo_arr[mo_off2 + i] = enc_uv[i]
+  }
+  for i = 0; i < enc_idx.length(); i = i + 1 {
+    mo_arr[mo_off3 + i] = enc_idx[i]
+  }
+  for i = 0; i < tail_raw.length(); i = i + 1 {
+    mo_arr[tail_off + i] = tail_raw[i]
+  }
+  let mo_bin = Bytes::from_array(mo_arr)
+
+  let shared_tail_json = "\"images\":[{\"name\":\"png0\",\"mimeType\":\"image/png\",\"bufferView\":10},{\"name\":\"webp1\",\"uri\":\"\{img1_uri}\"}],\"scenes\":[{\"nodes\":[0,1]}],\"nodes\":[{\"name\":\"mesh_node\",\"mesh\":0,\"skin\":0,\"translation\":[1.0,2.0,3.0]},{\"name\":\"joint0\",\"children\":[2]},{\"name\":\"joint1\",\"translation\":[2.0,0.0,0.0]}],\"skins\":[{\"name\":\"rig0\",\"skeleton\":1,\"joints\":[1,2],\"inverseBindMatrices\":7}],\"animations\":[{\"name\":\"move_joint\",\"samplers\":[{\"input\":8,\"output\":9,\"interpolation\":\"LINEAR\"}],\"channels\":[{\"sampler\":0,\"target\":{\"node\":1,\"path\":\"translation\"}}]}],\"meshes\":[{\"name\":\"quad\",\"weights\":[0.5],\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2,\"JOINTS_0\":4,\"WEIGHTS_0\":5},\"indices\":3,\"targets\":[{\"POSITION\":6}]}]}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":4,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5126,\"count\":4,\"type\":\"VEC3\"},{\"bufferView\":2,\"componentType\":5126,\"count\":4,\"type\":\"VEC2\"},{\"bufferView\":3,\"componentType\":5123,\"count\":6,\"type\":\"SCALAR\"},{\"bufferView\":4,\"componentType\":5121,\"count\":4,\"type\":\"VEC4\"},{\"bufferView\":5,\"componentType\":5126,\"count\":4,\"type\":\"VEC4\"},{\"bufferView\":6,\"componentType\":5126,\"count\":4,\"type\":\"VEC3\"},{\"bufferView\":7,\"componentType\":5126,\"count\":2,\"type\":\"MAT4\"},{\"bufferView\":8,\"componentType\":5126,\"count\":2,\"type\":\"SCALAR\"},{\"bufferView\":9,\"componentType\":5126,\"count\":2,\"type\":\"VEC3\"}]"
+
+  let raw_json = "{\"asset\":{\"version\":\"2.0\"},\{shared_tail_json},\"buffers\":[{\"byteLength\":444}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":48},{\"buffer\":0,\"byteOffset\":48,\"byteLength\":48},{\"buffer\":0,\"byteOffset\":96,\"byteLength\":32},{\"buffer\":0,\"byteOffset\":128,\"byteLength\":12},{\"buffer\":0,\"byteOffset\":140,\"byteLength\":16},{\"buffer\":0,\"byteOffset\":156,\"byteLength\":64},{\"buffer\":0,\"byteOffset\":220,\"byteLength\":48},{\"buffer\":0,\"byteOffset\":268,\"byteLength\":128},{\"buffer\":0,\"byteOffset\":396,\"byteLength\":8},{\"buffer\":0,\"byteOffset\":404,\"byteLength\":24},{\"buffer\":0,\"byteOffset\":428,\"byteLength\":16}]}"
+
+  let mo_json = "{\"asset\":{\"version\":\"2.0\"},\"extensionsUsed\":[\"EXT_meshopt_compression\"],\"extensionsRequired\":[\"EXT_meshopt_compression\"],\{shared_tail_json},\"buffers\":[{\"byteLength\":\{mo_total}},{\"byteLength\":140,\"extensions\":{\"EXT_meshopt_compression\":{\"fallback\":true}}}],\"bufferViews\":[{\"buffer\":1,\"byteOffset\":0,\"byteLength\":48,\"extensions\":{\"EXT_meshopt_compression\":{\"buffer\":0,\"byteOffset\":\{mo_off0},\"byteLength\":\{enc_pos.length()},\"byteStride\":12,\"count\":4,\"mode\":\"ATTRIBUTES\",\"filter\":\"NONE\"}}},{\"buffer\":1,\"byteOffset\":48,\"byteLength\":48,\"extensions\":{\"EXT_meshopt_compression\":{\"buffer\":0,\"byteOffset\":\{mo_off1},\"byteLength\":\{enc_norm.length()},\"byteStride\":12,\"count\":4,\"mode\":\"ATTRIBUTES\",\"filter\":\"NONE\"}}},{\"buffer\":1,\"byteOffset\":96,\"byteLength\":32,\"extensions\":{\"EXT_meshopt_compression\":{\"buffer\":0,\"byteOffset\":\{mo_off2},\"byteLength\":\{enc_uv.length()},\"byteStride\":8,\"count\":4,\"mode\":\"ATTRIBUTES\",\"filter\":\"NONE\"}}},{\"buffer\":1,\"byteOffset\":128,\"byteLength\":12,\"extensions\":{\"EXT_meshopt_compression\":{\"buffer\":0,\"byteOffset\":\{mo_off3},\"byteLength\":\{enc_idx.length()},\"byteStride\":2,\"count\":6,\"mode\":\"TRIANGLES\"}}},{\"buffer\":0,\"byteOffset\":\{tail_off},\"byteLength\":16},{\"buffer\":0,\"byteOffset\":\{tail_off + 16},\"byteLength\":64},{\"buffer\":0,\"byteOffset\":\{tail_off + 80},\"byteLength\":48},{\"buffer\":0,\"byteOffset\":\{tail_off + 128},\"byteLength\":128},{\"buffer\":0,\"byteOffset\":\{tail_off + 256},\"byteLength\":8},{\"buffer\":0,\"byteOffset\":\{tail_off + 264},\"byteLength\":24},{\"buffer\":0,\"byteOffset\":\{tail_off + 288},\"byteLength\":16}]}"
+
+  let a_raw = match @v4_gltf.decode_glb_v6(v6t_pack_glb(raw_json, raw_bin)) {
+    Ok(a) => a
+    Err(e) => fail("uncompressed twin failed: \{@v4_gltf.classify_refusal(e).reason}")
+  }
+  let a_mo = match @v4_gltf.decode_glb_v6(v6t_pack_glb(mo_json, mo_bin)) {
+    Ok(a) => a
+    Err(e) => fail("compressed-only Meshopt GLB failed: \{@v4_gltf.classify_refusal(e).reason}")
+  }
+
+  let p_raw = @v4_gltf.extract_v6_decoded_payload(a_raw)
+  let p_mo = a_mo.decoded_payload()
+
+  // 1. Canonical digests match and ALL 11 bufferViews match byte-for-byte (with Meshopt decompressed, never raw/zeroed)
+  assert_eq(p_mo.canonical_digest, p_raw.canonical_digest)
+  assert_eq(p_mo.buffer_views.length(), 11)
+  assert_eq(p_raw.buffer_views.length(), 11)
+  for bv_i = 0; bv_i < 11; bv_i = bv_i + 1 {
+    assert_eq(p_mo.buffer_views[bv_i].data, p_raw.buffer_views[bv_i].data)
+    assert_eq(p_mo.buffer_views[bv_i].byte_length, p_raw.buffer_views[bv_i].byte_length)
+    assert_eq(p_mo.buffer_views[bv_i].was_meshopt_decoded, bv_i < 4)
+    assert_false(p_raw.buffer_views[bv_i].was_meshopt_decoded)
+  }
+  // Confirm compressed-only view bytes are genuine decompressed bytes, NOT compressed stream bytes
+  assert_true(p_mo.buffer_views[0].data != enc_pos)
+  assert_true(p_mo.buffer_views[3].data != enc_idx)
+
+  // 2. Primitive decoded typed arrays and raw LE byte buffers match byte-for-byte
+  let prim_raw = p_raw.meshes[0].primitives[0]
+  let prim_mo = p_mo.meshes[0].primitives[0]
+  assert_eq(prim_mo.mode, 4)
+  assert_eq(prim_mo.is_indexed, true)
+  assert_eq(prim_mo.positions, prim_raw.positions)
+  assert_eq(prim_mo.positions_f32_le, prim_raw.positions_f32_le)
+  assert_eq(prim_mo.positions_f32_le, pos_raw)
+  assert_eq(prim_mo.normals_f32_le, prim_raw.normals_f32_le)
+  assert_eq(prim_mo.normals_f32_le, norm_raw)
+  assert_eq(prim_mo.uv0_f32_le, prim_raw.uv0_f32_le)
+  assert_eq(prim_mo.uv0_f32_le, uv_raw)
+  assert_eq(prim_mo.indices, [0, 1, 2, 0, 2, 3])
+  assert_eq(prim_mo.indices_u32_le, prim_raw.indices_u32_le)
+  assert_eq(prim_mo.indices_u32_le.length(), 24)
+  assert_eq(prim_mo.joints0_u16_le, prim_raw.joints0_u16_le)
+  assert_eq(prim_mo.joints0_u16_le.length(), 32)
+  assert_eq(prim_mo.weights0_f32_le, prim_raw.weights0_f32_le)
+  assert_eq(prim_mo.morph_targets.length(), 1)
+  assert_eq(
+    prim_mo.morph_targets[0].position_deltas_f32_le,
+    prim_raw.morph_targets[0].position_deltas_f32_le,
+  )
+
+  // 3. Nodes (TRS + 4x4 matrix), skins (joints + IBM), animations (samplers + channels), and images (resolved bytes + mime)
+  assert_eq(p_mo.nodes[0].matrix_f32_le, p_raw.nodes[0].matrix_f32_le)
+  assert_eq(p_mo.nodes[0].matrix_f32_le.length(), 64)
+  assert_eq(p_mo.skins[0].joints, [1, 2])
+  assert_eq(
+    p_mo.skins[0].inverse_bind_matrices_f32_le,
+    p_raw.skins[0].inverse_bind_matrices_f32_le,
+  )
+  assert_eq(p_mo.skins[0].inverse_bind_matrices_f32_le.length(), 128)
+  assert_eq(p_mo.animations.length(), 1)
+  assert_eq(p_mo.animations[0].samplers[0].interpolation_str, "LINEAR")
+  assert_eq(
+    p_mo.animations[0].samplers[0].input_times_f32_le,
+    p_raw.animations[0].samplers[0].input_times_f32_le,
+  )
+  assert_eq(
+    p_mo.animations[0].samplers[0].output_values_f32_le,
+    p_raw.animations[0].samplers[0].output_values_f32_le,
+  )
+  assert_eq(p_mo.animations[0].channels[0].path_str, "translation")
+  assert_eq(p_mo.images.length(), 2)
+  assert_eq(p_mo.images[0].mime_type, "image/png")
+  assert_eq(p_mo.images[0].data, img0_bytes)
+  assert_eq(p_mo.images[1].mime_type, "image/webp")
+  assert_eq(p_mo.images[1].data, img1_bytes)
+}
+
+///|
+test "S-11 / SWB6-073: decoded payload materializes non-indexed triangles and bakes sparse accessor overrides" {
+  // Sparse triangle overriding vertex 2 to (0, 2, 0.5), non-indexed (no indices property)
+  let bin_arr = FixedArray::make(52, b'\x00')
+  // Base positions @0..36: (0,0,0), (1,0,0), (0,0,0)
+  v6t_write_f32_le(bin_arr, 12, 1.0)
+  // Sparse indices u16 @36..38: [2]
+  v6t_write_u16_le(bin_arr, 36, 2)
+  // Sparse values VEC3 @40..52: (0, 2, 0.5)
+  v6t_write_f32_le(bin_arr, 44, 2.0)
+  v6t_write_f32_le(bin_arr, 48, 0.5)
+
+  let dense_arr = FixedArray::make(36, b'\x00')
+  v6t_write_f32_le(dense_arr, 12, 1.0)
+  v6t_write_f32_le(dense_arr, 28, 2.0)
+  v6t_write_f32_le(dense_arr, 32, 0.5)
+  let dense_bytes = Bytes::from_array(dense_arr)
+
+  let sparse_json = "{\"asset\":{\"version\":\"2.0\"},\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"tri\",\"mesh\":0}],\"meshes\":[{\"name\":\"m\",\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],\"buffers\":[{\"byteLength\":52}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":2},{\"buffer\":0,\"byteOffset\":40,\"byteLength\":12}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":1,\"componentType\":5123},\"values\":{\"bufferView\":2}}}]}"
+  let asset = match
+    @v4_gltf.decode_glb_v6(v6t_pack_glb(sparse_json, Bytes::from_array(bin_arr))) {
+    Ok(a) => a
+    Err(e) => fail("sparse non-indexed decode failed: \{@v4_gltf.classify_refusal(e).reason}")
+  }
+  let payload = @v4_gltf.extract_v6_decoded_payload(asset)
+  let prim = payload.meshes[0].primitives[0]
+  assert_eq(prim.mode, 4)
+  assert_eq(prim.is_indexed, false)
+  assert_eq(prim.indices, [0, 1, 2])
+  assert_eq(prim.indices_u32_le.length(), 12)
+  assert_eq(prim.positions_f32_le, dense_bytes)
+}

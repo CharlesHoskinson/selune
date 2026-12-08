@@ -584,3 +584,87 @@ test "positive & negative: SWB6-042 structural PipelineVariantCache identity and
     Err(UnknownOrEvictedHandle(handle_id=1)),
   )
 }
+
+///|
+test "positive & negative: S-04/F-05 binding-plan-driven packed samplers across all variants and mismatched flags" {
+  let wgpu_lim = portable_webgpu_multistage_limits()
+  let gl2_lim = portable_webgl2_multistage_limits()
+  let variants : Array[FragmentVariantKind] = [
+    Unlit,
+    CoreMrIblShadow,
+    CoreMrIblShadowSsao,
+    ClearcoatSheenIblShadow,
+    ClearcoatSheenIblShadowSsao,
+    MixedClearcoatSheenTransmissionIblShadow,
+    ExtendedMixedSpecularTransmissionIblShadow,
+    ExtendedOpaqueClearcoatSheenSpecularIblShadowSsao,
+    PostOrSsaoPass,
+  ]
+  // Exercise BOTH all-false packing flags (the exact v6_bridge flags=0 reproducer for variants 5,6,7!)
+  // and all-true packing flags (opposite mismatch for variants 1..4) across all alpha/deform combos.
+  let pack_modes : Array[(Bool, Bool, Bool)] = [
+    (false, false, false),
+    (true, true, true),
+    (true, false, false),
+  ]
+  for vi = 0; vi < variants.length(); vi = vi + 1 {
+    let kind = variants[vi]
+    for pi = 0; pi < pack_modes.length(); pi = pi + 1 {
+      let (p_ao, p_sheen, p_spec) = pack_modes[pi]
+      let cfg : ShaderVariantConfig = {
+        ..default_variant_config(kind, alpha_mode=ALPHA_MODE_MASK, double_sided=true),
+        use_packed_ao_in_mr_r: p_ao,
+        use_packed_sheen_rough_in_a: p_sheen,
+        use_packed_specular_factor_in_a: p_spec,
+      }
+      let spec = production_shader_spec(
+        ColorPbr,
+        cfg,
+        default_deformation_config(skinned=true, morphed=true, instanced=true),
+      )
+      let entry = match emit_production_shader_entry(spec, wgpu_lim, gl2_lim) {
+        Ok(e) => e
+        Err(_) => fail("emit_production_shader_entry failed")
+      }
+      assert_eq(verify_production_shader_entry(entry), Ok(()))
+      // Clearcoat IBL BRDF LUT inside non-uniform if (cc > 0.001) must use textureSampleLevel(..., 0.0)
+      if has_clearcoat(kind) {
+        assert_true(
+          entry.wgsl_fragment.contains(
+            "textureSampleLevel(t_ibl_brdf_lut, s_ibl_brdf_lut, vec2<f32>(cc_ndotv, cc_rough), 0.0)",
+          ),
+        )
+        assert_false(
+          entry.wgsl_fragment.contains(
+            "textureSample(t_ibl_brdf_lut, s_ibl_brdf_lut, vec2<f32>(cc_ndotv, cc_rough))",
+          ),
+        )
+      }
+      // Variants 5, 6, 7 declare packed u_mr_ao / t_mr_ao only and MUST NEVER reference u_mr/t_mr/u_occlusion/t_occlusion
+      if vi == 5 || vi == 6 || vi == 7 {
+        assert_true(entry.glsl_fragment.contains("texture(u_mr_ao,"))
+        assert_true(entry.wgsl_fragment.contains("textureSample(t_mr_ao,"))
+        assert_false(entry.glsl_fragment.contains("texture(u_mr,"))
+        assert_false(entry.glsl_fragment.contains("texture(u_occlusion,"))
+        assert_false(entry.wgsl_fragment.contains("textureSample(t_mr,"))
+        assert_false(entry.wgsl_fragment.contains("textureSample(t_occlusion,"))
+      }
+      // Variant 6 declares packed sheen + specular only
+      if vi == 6 {
+        assert_true(entry.glsl_fragment.contains("texture(u_sheen_packed,"))
+        assert_true(entry.glsl_fragment.contains("texture(u_specular_packed,"))
+        assert_false(entry.glsl_fragment.contains("u_sheen_color"))
+        assert_false(entry.glsl_fragment.contains("u_specular_color"))
+        assert_true(entry.wgsl_fragment.contains("textureSample(t_sheen_packed,"))
+        assert_true(entry.wgsl_fragment.contains("textureSample(t_specular_packed,"))
+        assert_false(entry.wgsl_fragment.contains("t_sheen_color"))
+        assert_false(entry.wgsl_fragment.contains("t_specular_color"))
+      }
+    }
+  }
+  // Direct S-14/F-11 boundary verification on light_record_offset_bytes backed by v6_proofs
+  assert_eq(light_record_offset_bytes(0), Ok(32))
+  assert_eq(light_record_offset_bytes(63), Ok(5072))
+  assert_true(light_record_offset_bytes(-1) is Err(OffsetOutOfBounds(..)))
+  assert_true(light_record_offset_bytes(64) is Err(OffsetOutOfBounds(..)))
+}

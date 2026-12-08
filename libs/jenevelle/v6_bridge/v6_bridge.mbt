@@ -1006,6 +1006,49 @@ pub fn v6_admit_gltf_text_json(gltf_json : String, bin_bytes : Bytes) -> String 
 }
 
 ///|
+/// 10b. Decode a binary `.glb` payload via `v4_gltf::decode_glb_v6` +
+/// `v4_gltf::extract_v6_decoded_payload`, exporting all decoded Meshopt/sparse/
+/// skin/morph/instancing/animation/image byte buffers as base64 LE payloads.
+#export_name("v6_decode_glb_payload_json")
+pub fn v6_decode_glb_payload_json(glb_bytes : Bytes) -> String {
+  match
+    @v4g.decode_glb_v6(
+      glb_bytes,
+      profile=@v4g.V6Unified,
+      ext_profile=@v4g.V4ExtensionProfile::with_meshopt(),
+    ) {
+    Ok(asset) => serialize_gltf_decoded_payload(asset)
+    Err(e) => serialize_gltf_decoded_payload_refusal(e)
+  }
+}
+
+///|
+/// 10c. Decode a text `.gltf` + `.bin` payload via `v4_gltf::decode_gltf_v6` +
+/// `v4_gltf::extract_v6_decoded_payload`, exporting the exact same typed byte
+/// payloads and `canonicalDigest` as `v6_decode_glb_payload_json`.
+#export_name("v6_decode_gltf_payload_json")
+pub fn v6_decode_gltf_payload_json(
+  gltf_json : String,
+  bin_bytes : Bytes,
+) -> String {
+  let external_buffers : Array[Bytes] = if bin_bytes.length() > 0 {
+    [bin_bytes]
+  } else {
+    []
+  }
+  match
+    @v4g.decode_gltf_v6(
+      gltf_json,
+      external_buffers,
+      profile=@v4g.V6Unified,
+      ext_profile=@v4g.V4ExtensionProfile::with_meshopt(),
+    ) {
+    Ok(asset) => serialize_gltf_decoded_payload(asset)
+    Err(e) => serialize_gltf_decoded_payload_refusal(e)
+  }
+}
+
+///|
 /// 11. Decode a Radiance `.hdr` RGBE environment map via
 /// `v5_ibl::decode_rgbe_environment`.
 #export_name("v6_decode_rgbe_hdr_json")

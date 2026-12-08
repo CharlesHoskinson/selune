@@ -1046,3 +1046,514 @@ fn serialize_gltf_refusal(err : @v4g.V4GlbError) -> String {
     ),
   ]).stringify()
 }
+
+///|
+fn j_int_arr(xs : Array[Int]) -> @json.Json {
+  let out : Array[@json.Json] = Array(capacity=xs.length())
+  for x in xs {
+    out.push(j_int(x))
+  }
+  j_arr(out)
+}
+
+///|
+fn j_f32_arr(xs : Array[Float]) -> @json.Json {
+  let out : Array[@json.Json] = Array(capacity=xs.length())
+  for x in xs {
+    out.push(j_f32(x))
+  }
+  j_arr(out)
+}
+
+///|
+fn j_str_arr(xs : Array[String]) -> @json.Json {
+  let out : Array[@json.Json] = Array(capacity=xs.length())
+  for x in xs {
+    out.push(j_str(x))
+  }
+  j_arr(out)
+}
+
+///|
+fn j_v4_vec3(v : @v4g.V4Vec3) -> @json.Json {
+  j_arr([j_f32(v.x), j_f32(v.y), j_f32(v.z)])
+}
+
+///|
+fn j_v4_trs(trs : @v4g.V4NodeTrs) -> @json.Json {
+  j_obj([
+    ("translation", j_v4_vec3(trs.translation)),
+    (
+      "rotation",
+      j_arr([
+        j_f32(trs.rotation.x),
+        j_f32(trs.rotation.y),
+        j_f32(trs.rotation.z),
+        j_f32(trs.rotation.w),
+      ]),
+    ),
+    ("scale", j_v4_vec3(trs.scale)),
+  ])
+}
+
+///|
+fn j_v6_tex_transform(t : @v4g.V6TextureTransform?) -> @json.Json {
+  match t {
+    None => j_null()
+    Some(xf) =>
+      j_obj([
+        ("offset", j_arr([j_f32(xf.offset_u), j_f32(xf.offset_v)])),
+        ("rotation", j_f32(xf.rotation)),
+        ("scale", j_arr([j_f32(xf.scale_u), j_f32(xf.scale_v)])),
+        (
+          "texCoordOverride",
+          match xf.tex_coord_override {
+            Some(tc) => j_int(tc)
+            None => j_null()
+          },
+        ),
+      ])
+  }
+}
+
+///|
+fn j_v6_tex_ref(r : @v4g.V6TextureRef?) -> @json.Json {
+  match r {
+    None => j_null()
+    Some(tr) =>
+      j_obj([
+        ("textureIndex", j_int(tr.texture_index)),
+        ("texCoord", j_int(tr.tex_coord)),
+        ("baseTexCoord", j_int(tr.base_tex_coord)),
+        ("transform", j_v6_tex_transform(tr.transform)),
+      ])
+  }
+}
+
+///|
+fn serialize_gltf_material_full(mat : @v4g.V6Material) -> @json.Json {
+  let clearcoat_json = match mat.clearcoat {
+    None => j_null()
+    Some(cc) =>
+      j_obj([
+        ("factor", j_f32(cc.factor)),
+        ("texture", j_v6_tex_ref(cc.texture)),
+        ("roughnessFactor", j_f32(cc.roughness_factor)),
+        ("roughnessTexture", j_v6_tex_ref(cc.roughness_texture)),
+        ("normalTexture", j_v6_tex_ref(cc.normal_texture)),
+        ("normalScale", j_f32(cc.normal_scale)),
+      ])
+  }
+  let sheen_json = match mat.sheen {
+    None => j_null()
+    Some(sh) =>
+      j_obj([
+        ("colorFactor", j_v4_vec3(sh.color_factor)),
+        ("colorTexture", j_v6_tex_ref(sh.color_texture)),
+        ("roughnessFactor", j_f32(sh.roughness_factor)),
+        ("roughnessTexture", j_v6_tex_ref(sh.roughness_texture)),
+      ])
+  }
+  let specular_json = match mat.specular {
+    None => j_null()
+    Some(sp) =>
+      j_obj([
+        ("factor", j_f32(sp.factor)),
+        ("texture", j_v6_tex_ref(sp.texture)),
+        ("colorFactor", j_v4_vec3(sp.color_factor)),
+        ("colorTexture", j_v6_tex_ref(sp.color_texture)),
+      ])
+  }
+  let transmission_json = match mat.transmission {
+    None => j_null()
+    Some(tr) =>
+      j_obj([
+        ("factor", j_f32(tr.factor)),
+        ("texture", j_v6_tex_ref(tr.texture)),
+      ])
+  }
+  let volume_json = match mat.volume {
+    None => j_null()
+    Some(vol) =>
+      j_obj([
+        ("thicknessFactor", j_f32(vol.thickness_factor)),
+        ("thicknessTexture", j_v6_tex_ref(vol.thickness_texture)),
+        ("attenuationDistance", j_f32(vol.attenuation_distance)),
+        ("attenuationColor", j_v4_vec3(vol.attenuation_color)),
+      ])
+  }
+  j_obj([
+    ("index", j_int(mat.index)),
+    ("name", j_str(mat.name)),
+    (
+      "baseColor",
+      j_arr([
+        j_f32(mat.base_color_r),
+        j_f32(mat.base_color_g),
+        j_f32(mat.base_color_b),
+        j_f32(mat.base_color_a),
+      ]),
+    ),
+    ("metallicFactor", j_f32(mat.metallic_factor)),
+    ("roughnessFactor", j_f32(mat.roughness_factor)),
+    ("baseColorTexture", j_v6_tex_ref(mat.base_color_texture)),
+    ("metallicRoughnessTexture", j_v6_tex_ref(mat.metallic_roughness_texture)),
+    ("normalTexture", j_v6_tex_ref(mat.normal_texture)),
+    ("normalScale", j_f32(mat.normal_scale)),
+    ("occlusionTexture", j_v6_tex_ref(mat.occlusion_texture)),
+    ("occlusionStrength", j_f32(mat.occlusion_strength)),
+    ("emissiveFactor", j_v4_vec3(mat.emissive_factor)),
+    ("emissiveTexture", j_v6_tex_ref(mat.emissive_texture)),
+    ("emissiveStrength", j_f32(mat.emissive_strength)),
+    ("alphaMode", j_str(mat.alpha_mode.as_str())),
+    ("alphaCutoff", j_f32(mat.alpha_cutoff)),
+    ("doubleSided", j_bool(mat.double_sided)),
+    ("unlit", j_bool(mat.unlit)),
+    ("ior", j_f32(mat.ior)),
+    ("hasClearcoat", j_bool(mat.clearcoat is Some(_))),
+    ("hasSheen", j_bool(mat.sheen is Some(_))),
+    ("hasSpecular", j_bool(mat.specular is Some(_))),
+    ("hasTransmission", j_bool(mat.transmission is Some(_))),
+    ("hasVolume", j_bool(mat.volume is Some(_))),
+    ("clearcoat", clearcoat_json),
+    ("sheen", sheen_json),
+    ("specular", specular_json),
+    ("transmission", transmission_json),
+    ("volume", volume_json),
+  ])
+}
+
+///|
+fn serialize_gltf_decoded_payload(asset : @v4g.V6NormalizedAsset) -> String {
+  let payload = @v4g.extract_v6_decoded_payload(asset)
+  let mut instance_count = 0
+  let buffer_views_json : Array[@json.Json] = Array(
+    capacity=payload.buffer_views.length(),
+  )
+  for bv in payload.buffer_views {
+    buffer_views_json.push(
+      j_obj([
+        ("index", j_int(bv.index)),
+        ("bufferIndex", j_int(bv.buffer_index)),
+        ("byteLength", j_int(bv.byte_length)),
+        ("byteStride", j_int(bv.byte_stride)),
+        ("wasMeshoptDecoded", j_bool(bv.was_meshopt_decoded)),
+        ("dataB64", j_str(encode_base64(bv.data))),
+      ]),
+    )
+  }
+  let meshes_json : Array[@json.Json] = Array(
+    capacity=payload.meshes.length(),
+  )
+  for mesh in payload.meshes {
+    let prims_json : Array[@json.Json] = Array(
+      capacity=mesh.primitives.length(),
+    )
+    for prim in mesh.primitives {
+      let morphs_json : Array[@json.Json] = Array(
+        capacity=prim.morph_targets.length(),
+      )
+      for mt in prim.morph_targets {
+        morphs_json.push(
+          j_obj([
+            (
+              "positionDeltasF32B64",
+              j_str(encode_base64(mt.position_deltas_f32_le)),
+            ),
+            (
+              "normalDeltasF32B64",
+              j_str(encode_base64(mt.normal_deltas_f32_le)),
+            ),
+            (
+              "tangentDeltasF32B64",
+              j_str(encode_base64(mt.tangent_deltas_f32_le)),
+            ),
+          ]),
+        )
+      }
+      prims_json.push(
+        j_obj([
+          ("vertexCount", j_int(prim.vertex_count)),
+          ("indexCount", j_int(prim.index_count)),
+          ("triangleCount", j_int(prim.triangle_count)),
+          ("isIndexed", j_bool(prim.is_indexed)),
+          ("materialIndex", j_int(prim.material_index)),
+          ("mode", j_int(prim.mode)),
+          ("isSkinned", j_bool(prim.is_skinned)),
+          ("boundsMin", j_v4_vec3(prim.bounds_min)),
+          ("boundsMax", j_v4_vec3(prim.bounds_max)),
+          ("positionsF32B64", j_str(encode_base64(prim.positions_f32_le))),
+          ("normalsF32B64", j_str(encode_base64(prim.normals_f32_le))),
+          ("tangentsF32B64", j_str(encode_base64(prim.tangents_f32_le))),
+          ("uv0F32B64", j_str(encode_base64(prim.uv0_f32_le))),
+          ("uv1F32B64", j_str(encode_base64(prim.uv1_f32_le))),
+          ("color0F32B64", j_str(encode_base64(prim.color0_f32_le))),
+          ("joints0U16B64", j_str(encode_base64(prim.joints0_u16_le))),
+          ("weights0F32B64", j_str(encode_base64(prim.weights0_f32_le))),
+          ("indicesU32B64", j_str(encode_base64(prim.indices_u32_le))),
+          ("morphTargets", j_arr(morphs_json)),
+        ]),
+      )
+    }
+    meshes_json.push(
+      j_obj([
+        ("name", j_str(mesh.name)),
+        ("defaultMorphWeights", j_f32_arr(mesh.default_morph_weights)),
+        (
+          "defaultMorphWeightsF32B64",
+          j_str(encode_base64(mesh.default_morph_weights_f32_le)),
+        ),
+        ("primitives", j_arr(prims_json)),
+      ]),
+    )
+  }
+  let nodes_json : Array[@json.Json] = Array(
+    capacity=payload.nodes.length(),
+  )
+  for node in payload.nodes {
+    instance_count = instance_count + node.instance_count
+    let inst_trs_json : Array[@json.Json] = Array(
+      capacity=node.instance_transforms.length(),
+    )
+    for trs in node.instance_transforms {
+      inst_trs_json.push(j_v4_trs(trs))
+    }
+    nodes_json.push(
+      j_obj([
+        ("index", j_int(node.index)),
+        ("name", j_str(node.name)),
+        ("parent", j_int(node.parent)),
+        ("children", j_int_arr(node.children)),
+        ("mesh", j_int(node.mesh)),
+        ("skin", j_int(node.skin)),
+        ("light", j_int(node.light)),
+        ("hasExplicitMatrix", j_bool(node.has_explicit_matrix)),
+        ("trs", j_v4_trs(node.trs)),
+        ("matrixF32B64", j_str(encode_base64(node.matrix_f32_le))),
+        ("morphWeights", j_f32_arr(node.morph_weights)),
+        ("instanceCount", j_int(node.instance_count)),
+        ("instanceTransforms", j_arr(inst_trs_json)),
+        (
+          "instanceMatricesF32B64",
+          j_str(encode_base64(node.instance_matrices_f32_le)),
+        ),
+      ]),
+    )
+  }
+  let skins_json : Array[@json.Json] = Array(
+    capacity=payload.skins.length(),
+  )
+  for skin in payload.skins {
+    skins_json.push(
+      j_obj([
+        ("name", j_str(skin.name)),
+        ("skeleton", j_int(skin.skeleton)),
+        ("joints", j_int_arr(skin.joints)),
+        (
+          "inverseBindMatricesF32B64",
+          j_str(encode_base64(skin.inverse_bind_matrices_f32_le)),
+        ),
+      ]),
+    )
+  }
+  let anims_json : Array[@json.Json] = Array(
+    capacity=payload.animations.length(),
+  )
+  for anim in payload.animations {
+    let samplers_json : Array[@json.Json] = Array(
+      capacity=anim.samplers.length(),
+    )
+    for smp in anim.samplers {
+      samplers_json.push(
+        j_obj([
+          ("interpolation", j_str(smp.interpolation_str)),
+          ("strideFloats", j_int(smp.stride_floats)),
+          ("inputTimesF32B64", j_str(encode_base64(smp.input_times_f32_le))),
+          (
+            "outputValuesF32B64",
+            j_str(encode_base64(smp.output_values_f32_le)),
+          ),
+        ]),
+      )
+    }
+    let channels_json : Array[@json.Json] = Array(
+      capacity=anim.channels.length(),
+    )
+    for ch in anim.channels {
+      channels_json.push(
+        j_obj([
+          ("samplerIndex", j_int(ch.sampler_index)),
+          ("targetNode", j_int(ch.target_node)),
+          ("path", j_str(ch.path_str)),
+        ]),
+      )
+    }
+    anims_json.push(
+      j_obj([
+        ("clipId", j_str(anim.clip_id)),
+        ("gltfIndex", j_int(anim.gltf_index)),
+        ("durationSec", j_f32(anim.duration_sec)),
+        ("samplerCount", j_int(anim.samplers.length())),
+        ("channelCount", j_int(anim.channels.length())),
+        ("samplers", j_arr(samplers_json)),
+        ("channels", j_arr(channels_json)),
+      ]),
+    )
+  }
+  let images_json : Array[@json.Json] = Array(
+    capacity=payload.images.length(),
+  )
+  for img in payload.images {
+    images_json.push(
+      j_obj([
+        ("index", j_int(img.index)),
+        ("name", j_str(img.name)),
+        ("mimeType", j_str(img.mime_type)),
+        ("uri", j_str(img.uri)),
+        ("bufferView", j_int(img.buffer_view)),
+        ("byteLength", j_int(img.byte_length)),
+        ("dataB64", j_str(encode_base64(img.data))),
+      ]),
+    )
+  }
+  let mats_json : Array[@json.Json] = Array(
+    capacity=asset.materials.length(),
+  )
+  for mat in asset.materials {
+    mats_json.push(serialize_gltf_material_full(mat))
+  }
+  let textures_json : Array[@json.Json] = Array(
+    capacity=asset.textures.length(),
+  )
+  for tex in asset.textures {
+    textures_json.push(
+      j_obj([
+        ("index", j_int(tex.index)),
+        ("name", j_str(tex.name)),
+        ("sampler", j_int(tex.sampler)),
+        ("baseSource", j_int(tex.base_source)),
+        ("webpSource", j_int(tex.webp_source)),
+        ("avifSource", j_int(tex.avif_source)),
+        ("basisuSource", j_int(tex.basisu_source)),
+        ("resolvedSource", j_int(tex.resolved_source)),
+        ("resolvedSourceKind", j_str(tex.resolved_source_kind.as_str())),
+      ]),
+    )
+  }
+  let samplers_json : Array[@json.Json] = Array(
+    capacity=asset.samplers.length(),
+  )
+  for i = 0; i < asset.samplers.length(); i = i + 1 {
+    let smp = asset.samplers[i]
+    samplers_json.push(
+      j_obj([
+        ("index", j_int(i)),
+        ("magFilter", j_int(smp.mag_filter)),
+        ("minFilter", j_int(smp.min_filter)),
+        ("wrapS", j_int(smp.wrap_s)),
+        ("wrapT", j_int(smp.wrap_t)),
+      ]),
+    )
+  }
+  let lights_json : Array[@json.Json] = Array(
+    capacity=asset.lights.length(),
+  )
+  for lt in asset.lights {
+    let range_json = match lt.range {
+      Some(r) => j_f32(r)
+      None => j_null()
+    }
+    lights_json.push(
+      j_obj([
+        ("index", j_int(lt.index)),
+        ("name", j_str(lt.name)),
+        ("type", j_str(lt.light_type.as_str())),
+        ("color", j_v4_vec3(lt.color)),
+        ("intensity", j_f32(lt.intensity)),
+        ("range", range_json),
+        ("innerConeAngle", j_f32(lt.spot_inner_cone_angle)),
+        ("outerConeAngle", j_f32(lt.spot_outer_cone_angle)),
+      ]),
+    )
+  }
+  j_obj([
+    ("ok", j_bool(true)),
+    ("canonicalDigest", j_str(payload.canonical_digest)),
+    ("artifactDigest", j_str(payload.artifact_digest)),
+    ("profileName", j_str(asset.profile_name)),
+    ("sceneRevision", j_int(asset.scene_revision)),
+    ("extensionsUsed", j_str_arr(asset.extensions_used)),
+    ("extensionsRequired", j_str_arr(asset.extensions_required)),
+    ("rootNodes", j_int_arr(payload.root_nodes)),
+    ("topologicalOrder", j_int_arr(payload.topological_order)),
+    ("nodeCount", j_int(payload.nodes.length())),
+    ("meshCount", j_int(payload.meshes.length())),
+    ("materialCount", j_int(asset.materials.length())),
+    ("textureCount", j_int(asset.textures.length())),
+    ("imageCount", j_int(payload.images.length())),
+    ("samplerCount", j_int(asset.samplers.length())),
+    ("animationCount", j_int(payload.animations.length())),
+    ("skinCount", j_int(payload.skins.length())),
+    ("lightCount", j_int(asset.lights.length())),
+    ("instanceCount", j_int(instance_count)),
+    ("totalVertices", j_int(asset.total_vertices)),
+    ("totalTriangles", j_int(asset.total_triangles)),
+    ("bufferViews", j_arr(buffer_views_json)),
+    ("meshes", j_arr(meshes_json)),
+    ("nodes", j_arr(nodes_json)),
+    ("skins", j_arr(skins_json)),
+    ("animations", j_arr(anims_json)),
+    ("images", j_arr(images_json)),
+    ("materials", j_arr(mats_json)),
+    ("textures", j_arr(textures_json)),
+    ("samplers", j_arr(samplers_json)),
+    ("lights", j_arr(lights_json)),
+    ("refusal", j_null()),
+  ]).stringify()
+}
+
+///|
+fn serialize_gltf_decoded_payload_refusal(err : @v4g.V4GlbError) -> String {
+  let diag = @v4g.classify_refusal(err)
+  j_obj([
+    ("ok", j_bool(false)),
+    ("canonicalDigest", j_str("")),
+    ("artifactDigest", j_str("")),
+    ("rootNodes", j_arr([])),
+    ("topologicalOrder", j_arr([])),
+    ("nodeCount", j_int(0)),
+    ("meshCount", j_int(0)),
+    ("materialCount", j_int(0)),
+    ("textureCount", j_int(0)),
+    ("imageCount", j_int(0)),
+    ("samplerCount", j_int(0)),
+    ("animationCount", j_int(0)),
+    ("skinCount", j_int(0)),
+    ("lightCount", j_int(0)),
+    ("instanceCount", j_int(0)),
+    ("totalVertices", j_int(0)),
+    ("totalTriangles", j_int(0)),
+    ("bufferViews", j_arr([])),
+    ("meshes", j_arr([])),
+    ("nodes", j_arr([])),
+    ("skins", j_arr([])),
+    ("animations", j_arr([])),
+    ("images", j_arr([])),
+    ("materials", j_arr([])),
+    ("textures", j_arr([])),
+    ("samplers", j_arr([])),
+    ("lights", j_arr([])),
+    ("gpuCallsPermitted", j_int(0)),
+    (
+      "refusal",
+      j_obj([
+        ("requirementId", j_str(diag.requirement_id)),
+        ("verdict", j_str(diag.verdict.as_str())),
+        ("reason", j_str(diag.reason)),
+        ("offendingSubject", j_str(diag.offending_subject)),
+        ("recoveryAction", j_str(diag.recovery_action)),
+        ("error", j_str(repr(err))),
+      ]),
+    ),
+  ]).stringify()
+}

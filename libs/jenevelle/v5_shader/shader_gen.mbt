@@ -161,6 +161,126 @@ fn has_ssao(kind : FragmentVariantKind) -> Bool {
 }
 
 ///|
+fn plan_has_role(plan : FragmentVariantPlan, role : UnitRole) -> Bool {
+  for i = 0; i < plan.bindings.length(); i = i + 1 {
+    if plan.bindings[i].role == role {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn check_no_undeclared_packed_samplers(
+  wgsl_frag : String,
+  glsl_frag : String,
+) -> Result[Unit, ShaderGenError] {
+  if wgsl_frag.contains("var t_mr_ao ") &&
+    (wgsl_frag.contains("textureSample(t_mr,") ||
+    wgsl_frag.contains("textureSampleLevel(t_mr,") ||
+    wgsl_frag.contains("textureSample(t_occlusion,") ||
+    wgsl_frag.contains("textureSampleLevel(t_occlusion,")) {
+    return Err(
+      ProductionAuditFailed(
+        reason="S-04: WGSL fragment references undeclared t_mr/t_occlusion when only t_mr_ao is declared",
+      ),
+    )
+  }
+  if glsl_frag.contains("uniform sampler2D u_mr_ao;") &&
+    (glsl_frag.contains("texture(u_mr,") ||
+    glsl_frag.contains("textureLod(u_mr,") ||
+    glsl_frag.contains("texture(u_occlusion,") ||
+    glsl_frag.contains("textureLod(u_occlusion,")) {
+    return Err(
+      ProductionAuditFailed(
+        reason="F-05: GLSL fragment references undeclared u_mr/u_occlusion when only u_mr_ao is declared",
+      ),
+    )
+  }
+  if wgsl_frag.contains("var t_sheen_packed ") &&
+    (wgsl_frag.contains("t_sheen_color") || wgsl_frag.contains("t_sheen_rough")) {
+    return Err(
+      ProductionAuditFailed(
+        reason="S-04: WGSL fragment references undeclared unpacked sheen samplers when only t_sheen_packed is declared",
+      ),
+    )
+  }
+  if glsl_frag.contains("uniform sampler2D u_sheen_packed;") &&
+    (glsl_frag.contains("u_sheen_color") || glsl_frag.contains("u_sheen_rough")) {
+    return Err(
+      ProductionAuditFailed(
+        reason="F-05: GLSL fragment references undeclared unpacked sheen samplers when only u_sheen_packed is declared",
+      ),
+    )
+  }
+  if wgsl_frag.contains("var t_specular_packed ") &&
+    (wgsl_frag.contains("t_specular_color") ||
+    wgsl_frag.contains("t_specular_factor")) {
+    return Err(
+      ProductionAuditFailed(
+        reason="S-04: WGSL fragment references undeclared unpacked specular samplers when only t_specular_packed is declared",
+      ),
+    )
+  }
+  if glsl_frag.contains("uniform sampler2D u_specular_packed;") &&
+    (glsl_frag.contains("u_specular_color") ||
+    glsl_frag.contains("u_specular_factor")) {
+    return Err(
+      ProductionAuditFailed(
+        reason="F-05: GLSL fragment references undeclared unpacked specular samplers when only u_specular_packed is declared",
+      ),
+    )
+  }
+  if wgsl_frag.contains("var t_mr ") && wgsl_frag.contains("t_mr_ao") {
+    return Err(
+      ProductionAuditFailed(
+        reason="S-04: WGSL fragment references undeclared t_mr_ao when unpacked t_mr is declared",
+      ),
+    )
+  }
+  if glsl_frag.contains("uniform sampler2D u_mr;") && glsl_frag.contains("u_mr_ao") {
+    return Err(
+      ProductionAuditFailed(
+        reason="F-05: GLSL fragment references undeclared u_mr_ao when unpacked u_mr is declared",
+      ),
+    )
+  }
+  if wgsl_frag.contains("var t_sheen_color ") &&
+    wgsl_frag.contains("t_sheen_packed") {
+    return Err(
+      ProductionAuditFailed(
+        reason="S-04: WGSL fragment references undeclared t_sheen_packed when unpacked sheen samplers are declared",
+      ),
+    )
+  }
+  if glsl_frag.contains("uniform sampler2D u_sheen_color;") &&
+    glsl_frag.contains("u_sheen_packed") {
+    return Err(
+      ProductionAuditFailed(
+        reason="F-05: GLSL fragment references undeclared u_sheen_packed when unpacked sheen samplers are declared",
+      ),
+    )
+  }
+  if wgsl_frag.contains("var t_specular_color ") &&
+    wgsl_frag.contains("t_specular_packed") {
+    return Err(
+      ProductionAuditFailed(
+        reason="S-04: WGSL fragment references undeclared t_specular_packed when unpacked specular samplers are declared",
+      ),
+    )
+  }
+  if glsl_frag.contains("uniform sampler2D u_specular_color;") &&
+    glsl_frag.contains("u_specular_packed") {
+    return Err(
+      ProductionAuditFailed(
+        reason="F-05: GLSL fragment references undeclared u_specular_packed when unpacked specular samplers are declared",
+      ),
+    )
+  }
+  Ok(())
+}
+
+///|
 fn role_wgsl_names(
   role : UnitRole,
   unit_index : Int,
@@ -758,9 +878,11 @@ fn generate_wgsl_fragment(
   sb.write_string("  if (u_frame.env_yaw_and_clip_plane.w > 0.5 && in.world_pos.y < u_frame.env_yaw_and_clip_plane.z) {\n")
   sb.write_string("    discard;\n  }\n")
   sb.write_string("  var base_col = u_material.base_color_factor * in.color;\n")
-  sb.write_string("  if (u_material.slots_0.x != JENEVELLE_ABSENT_SLOT) {\n")
-  sb.write_string("    let bc_uv = eval_uv(u_material.slots_0.x, in.uv0, in.uv1);\n")
-  sb.write_string("    base_col = base_col * textureSample(t_base_color, s_base_color, bc_uv);\n  }\n")
+  if plan_has_role(plan, MaterialBaseColor) {
+    sb.write_string("  if (u_material.slots_0.x != JENEVELLE_ABSENT_SLOT) {\n")
+    sb.write_string("    let bc_uv = eval_uv(u_material.slots_0.x, in.uv0, in.uv1);\n")
+    sb.write_string("    base_col = base_col * textureSample(t_base_color, s_base_color, bc_uv);\n  }\n")
+  }
   if config.alpha_mode == ALPHA_MODE_MASK {
     sb.write_string("  if (base_col.a < u_material.alpha_ior_trans_thick.x) { discard; }\n")
   }
@@ -786,31 +908,39 @@ fn generate_wgsl_fragment(
     sb.write_string("  if (!in.front_facing) { geom_n = -geom_n; }\n")
   }
   sb.write_string("  var n = geom_n;\n")
-  sb.write_string("  if (u_material.slots_0.z != JENEVELLE_ABSENT_SLOT) {\n")
-  sb.write_string("    let nrm_uv = eval_uv(u_material.slots_0.z, in.uv0, in.uv1);\n")
-  sb.write_string("    let map_sample = textureSample(t_normal, s_normal, nrm_uv).xyz;\n")
-  sb.write_string("    n = perturb_normal(geom_n, in.world_tangent, in.front_facing, in.world_pos, nrm_uv, map_sample, u_material.pbr_params.z);\n  }\n")
+  if plan_has_role(plan, MaterialNormal) {
+    sb.write_string("  if (u_material.slots_0.z != JENEVELLE_ABSENT_SLOT) {\n")
+    sb.write_string("    let nrm_uv = eval_uv(u_material.slots_0.z, in.uv0, in.uv1);\n")
+    sb.write_string("    let map_sample = textureSample(t_normal, s_normal, nrm_uv).xyz;\n")
+    sb.write_string("    n = perturb_normal(geom_n, in.world_tangent, in.front_facing, in.world_pos, nrm_uv, map_sample, u_material.pbr_params.z);\n  }\n")
+  }
   sb.write_string("  let v_dir = normalize(u_frame.camera_pos_exposure.xyz - in.world_pos);\n")
   sb.write_string("  let ndotv = clamp(dot(n, v_dir), 0.0001, 1.0);\n")
   sb.write_string("  var metallic = clamp(u_material.pbr_params.x, 0.0, 1.0);\n")
   sb.write_string("  var roughness = clamp(u_material.pbr_params.y, 0.045, 1.0);\n")
   sb.write_string("  var tex_ao = 1.0;\n")
-  if config.use_packed_ao_in_mr_r {
+  if plan_has_role(plan, MaterialMetallicRoughnessPackedAo) {
     sb.write_string("  if (u_material.slots_0.y != JENEVELLE_ABSENT_SLOT) {\n")
     sb.write_string("    let mr_uv = eval_uv(u_material.slots_0.y, in.uv0, in.uv1);\n")
     sb.write_string("    let mrao = textureSample(t_mr_ao, s_mr_ao, mr_uv);\n")
     sb.write_string("    roughness = clamp(roughness * mrao.g, 0.045, 1.0);\n")
     sb.write_string("    metallic = clamp(metallic * mrao.b, 0.0, 1.0);\n")
-    sb.write_string("    tex_ao = mix(1.0, mrao.r, u_material.pbr_params.w);\n  }\n")
-  } else {
-    sb.write_string("  if (u_material.slots_0.y != JENEVELLE_ABSENT_SLOT) {\n")
-    sb.write_string("    let mr_uv = eval_uv(u_material.slots_0.y, in.uv0, in.uv1);\n")
-    sb.write_string("    let mr = textureSample(t_mr, s_mr, mr_uv);\n")
-    sb.write_string("    roughness = clamp(roughness * mr.g, 0.045, 1.0);\n")
-    sb.write_string("    metallic = clamp(metallic * mr.b, 0.0, 1.0);\n  }\n")
-    sb.write_string("  if (u_material.slots_0.w != JENEVELLE_ABSENT_SLOT) {\n")
+    sb.write_string("    tex_ao = mix(1.0, mrao.r, u_material.pbr_params.w);\n  } else if (u_material.slots_0.w != JENEVELLE_ABSENT_SLOT) {\n")
     sb.write_string("    let ao_uv = eval_uv(u_material.slots_0.w, in.uv0, in.uv1);\n")
-    sb.write_string("    tex_ao = mix(1.0, textureSample(t_occlusion, s_occlusion, ao_uv).r, u_material.pbr_params.w);\n  }\n")
+    sb.write_string("    tex_ao = mix(1.0, textureSample(t_mr_ao, s_mr_ao, ao_uv).r, u_material.pbr_params.w);\n  }\n")
+  } else {
+    if plan_has_role(plan, MaterialMetallicRoughness) {
+      sb.write_string("  if (u_material.slots_0.y != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    let mr_uv = eval_uv(u_material.slots_0.y, in.uv0, in.uv1);\n")
+      sb.write_string("    let mr = textureSample(t_mr, s_mr, mr_uv);\n")
+      sb.write_string("    roughness = clamp(roughness * mr.g, 0.045, 1.0);\n")
+      sb.write_string("    metallic = clamp(metallic * mr.b, 0.0, 1.0);\n  }\n")
+    }
+    if plan_has_role(plan, MaterialOcclusion) {
+      sb.write_string("  if (u_material.slots_0.w != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    let ao_uv = eval_uv(u_material.slots_0.w, in.uv0, in.uv1);\n")
+      sb.write_string("    tex_ao = mix(1.0, textureSample(t_occlusion, s_occlusion, ao_uv).r, u_material.pbr_params.w);\n  }\n")
+    }
   }
   sb.write_string("  let alpha_rough = roughness * roughness;\n")
   sb.write_string("  let ior = max(u_material.alpha_ior_trans_thick.y, 1.0);\n")
@@ -819,19 +949,25 @@ fn generate_wgsl_fragment(
   sb.write_string("  var spec_factor = u_material.coat_specular.w;\n")
   sb.write_string("  var spec_color = u_material.specular_color_sheen_rough.rgb;\n")
   if has_specular(config.kind) {
-    if config.use_packed_specular_factor_in_a {
+    if plan_has_role(plan, MaterialSpecularColorFactorPacked) {
       sb.write_string("  if (u_material.slots_2.w != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    let sp_uv = eval_uv(u_material.slots_2.w, in.uv0, in.uv1);\n")
       sb.write_string("    let sp = textureSample(t_specular_packed, s_specular_packed, sp_uv);\n")
       sb.write_string("    spec_color = spec_color * sp.rgb;\n")
-      sb.write_string("    spec_factor = spec_factor * sp.a;\n  }\n")
-    } else {
-      sb.write_string("  if (u_material.slots_2.w != JENEVELLE_ABSENT_SLOT) {\n")
-      sb.write_string("    let spc_uv = eval_uv(u_material.slots_2.w, in.uv0, in.uv1);\n")
-      sb.write_string("    spec_color = spec_color * textureSample(t_specular_color, s_specular_color, spc_uv).rgb;\n  }\n")
-      sb.write_string("  if (u_material.slots_2.z != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    spec_factor = spec_factor * sp.a;\n  } else if (u_material.slots_2.z != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    let spf_uv = eval_uv(u_material.slots_2.z, in.uv0, in.uv1);\n")
-      sb.write_string("    spec_factor = spec_factor * textureSample(t_specular_factor, s_specular_factor, spf_uv).a;\n  }\n")
+      sb.write_string("    spec_factor = spec_factor * textureSample(t_specular_packed, s_specular_packed, spf_uv).a;\n  }\n")
+    } else {
+      if plan_has_role(plan, MaterialSpecularColor) {
+        sb.write_string("  if (u_material.slots_2.w != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    let spc_uv = eval_uv(u_material.slots_2.w, in.uv0, in.uv1);\n")
+        sb.write_string("    spec_color = spec_color * textureSample(t_specular_color, s_specular_color, spc_uv).rgb;\n  }\n")
+      }
+      if plan_has_role(plan, MaterialSpecularFactor) {
+        sb.write_string("  if (u_material.slots_2.z != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    let spf_uv = eval_uv(u_material.slots_2.z, in.uv0, in.uv1);\n")
+        sb.write_string("    spec_factor = spec_factor * textureSample(t_specular_factor, s_specular_factor, spf_uv).a;\n  }\n")
+      }
     }
   }
   sb.write_string("  let dielec_f0 = min(vec3<f32>(dielec_f0_scalar) * spec_color, vec3<f32>(1.0)) * spec_factor;\n")
@@ -845,16 +981,22 @@ fn generate_wgsl_fragment(
   if has_clearcoat(config.kind) {
     sb.write_string("  cc = clamp(u_material.coat_specular.x, 0.0, 1.0);\n")
     sb.write_string("  cc_rough = clamp(u_material.coat_specular.y, 0.045, 1.0);\n")
-    sb.write_string("  if (u_material.slots_1.y != JENEVELLE_ABSENT_SLOT) {\n")
-    sb.write_string("    let cc_uv = eval_uv(u_material.slots_1.y, in.uv0, in.uv1);\n")
-    sb.write_string("    cc = clamp(cc * textureSample(t_clearcoat, s_clearcoat, cc_uv).r, 0.0, 1.0);\n  }\n")
-    sb.write_string("  if (u_material.slots_1.z != JENEVELLE_ABSENT_SLOT) {\n")
-    sb.write_string("    let ccr_uv = eval_uv(u_material.slots_1.z, in.uv0, in.uv1);\n")
-    sb.write_string("    cc_rough = clamp(cc_rough * textureSample(t_clearcoat_rough, s_clearcoat_rough, ccr_uv).g, 0.045, 1.0);\n  }\n")
-    sb.write_string("  if (u_material.slots_1.w != JENEVELLE_ABSENT_SLOT) {\n")
-    sb.write_string("    let ccn_uv = eval_uv(u_material.slots_1.w, in.uv0, in.uv1);\n")
-    sb.write_string("    let ccn_sample = textureSample(t_clearcoat_normal, s_clearcoat_normal, ccn_uv).xyz;\n")
-    sb.write_string("    coat_n = perturb_normal(geom_n, in.world_tangent, in.front_facing, in.world_pos, ccn_uv, ccn_sample, u_material.coat_specular.z);\n  }\n")
+    if plan_has_role(plan, MaterialClearcoat) {
+      sb.write_string("  if (u_material.slots_1.y != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    let cc_uv = eval_uv(u_material.slots_1.y, in.uv0, in.uv1);\n")
+      sb.write_string("    cc = clamp(cc * textureSample(t_clearcoat, s_clearcoat, cc_uv).r, 0.0, 1.0);\n  }\n")
+    }
+    if plan_has_role(plan, MaterialClearcoatRoughness) {
+      sb.write_string("  if (u_material.slots_1.z != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    let ccr_uv = eval_uv(u_material.slots_1.z, in.uv0, in.uv1);\n")
+      sb.write_string("    cc_rough = clamp(cc_rough * textureSample(t_clearcoat_rough, s_clearcoat_rough, ccr_uv).g, 0.045, 1.0);\n  }\n")
+    }
+    if plan_has_role(plan, MaterialClearcoatNormal) {
+      sb.write_string("  if (u_material.slots_1.w != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    let ccn_uv = eval_uv(u_material.slots_1.w, in.uv0, in.uv1);\n")
+      sb.write_string("    let ccn_sample = textureSample(t_clearcoat_normal, s_clearcoat_normal, ccn_uv).xyz;\n")
+      sb.write_string("    coat_n = perturb_normal(geom_n, in.world_tangent, in.front_facing, in.world_pos, ccn_uv, ccn_sample, u_material.coat_specular.z);\n  }\n")
+    }
   }
   sb.write_string("  let cc_alpha = cc_rough * cc_rough;\n")
   // KHR_materials_sheen (SWB6-023)
@@ -863,19 +1005,25 @@ fn generate_wgsl_fragment(
   if has_sheen(config.kind) {
     sb.write_string("  sheen_c = u_material.sheen_color_reserved.rgb;\n")
     sb.write_string("  sheen_r = clamp(u_material.specular_color_sheen_rough.w, 0.07, 1.0);\n")
-    if config.use_packed_sheen_rough_in_a {
+    if plan_has_role(plan, MaterialSheenColorRoughnessPacked) {
       sb.write_string("  if (u_material.slots_3.x != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    let sh_uv = eval_uv(u_material.slots_3.x, in.uv0, in.uv1);\n")
       sb.write_string("    let sh = textureSample(t_sheen_packed, s_sheen_packed, sh_uv);\n")
       sb.write_string("    sheen_c = sheen_c * sh.rgb;\n")
-      sb.write_string("    sheen_r = clamp(sheen_r * sh.a, 0.07, 1.0);\n  }\n")
-    } else {
-      sb.write_string("  if (u_material.slots_3.x != JENEVELLE_ABSENT_SLOT) {\n")
-      sb.write_string("    let shc_uv = eval_uv(u_material.slots_3.x, in.uv0, in.uv1);\n")
-      sb.write_string("    sheen_c = sheen_c * textureSample(t_sheen_color, s_sheen_color, shc_uv).rgb;\n  }\n")
-      sb.write_string("  if (u_material.slots_3.y != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    sheen_r = clamp(sheen_r * sh.a, 0.07, 1.0);\n  } else if (u_material.slots_3.y != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    let shr_uv = eval_uv(u_material.slots_3.y, in.uv0, in.uv1);\n")
-      sb.write_string("    sheen_r = clamp(sheen_r * textureSample(t_sheen_rough, s_sheen_rough, shr_uv).a, 0.07, 1.0);\n  }\n")
+      sb.write_string("    sheen_r = clamp(sheen_r * textureSample(t_sheen_packed, s_sheen_packed, shr_uv).a, 0.07, 1.0);\n  }\n")
+    } else {
+      if plan_has_role(plan, MaterialSheenColor) {
+        sb.write_string("  if (u_material.slots_3.x != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    let shc_uv = eval_uv(u_material.slots_3.x, in.uv0, in.uv1);\n")
+        sb.write_string("    sheen_c = sheen_c * textureSample(t_sheen_color, s_sheen_color, shc_uv).rgb;\n  }\n")
+      }
+      if plan_has_role(plan, MaterialSheenRoughness) {
+        sb.write_string("  if (u_material.slots_3.y != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    let shr_uv = eval_uv(u_material.slots_3.y, in.uv0, in.uv1);\n")
+        sb.write_string("    sheen_r = clamp(sheen_r * textureSample(t_sheen_rough, s_sheen_rough, shr_uv).a, 0.07, 1.0);\n  }\n")
+      }
     }
   }
   sb.write_string("  let sheen_max = max(sheen_c.r, max(sheen_c.g, sheen_c.b));\n")
@@ -883,12 +1031,16 @@ fn generate_wgsl_fragment(
   sb.write_string("  var trans = clamp(u_material.alpha_ior_trans_thick.z, 0.0, 1.0);\n")
   sb.write_string("  var thick = max(u_material.alpha_ior_trans_thick.w, 0.0);\n")
   if has_transmission(config.kind) {
-    sb.write_string("  if (u_material.slots_2.x != JENEVELLE_ABSENT_SLOT) {\n")
-    sb.write_string("    let tr_uv = eval_uv(u_material.slots_2.x, in.uv0, in.uv1);\n")
-    sb.write_string("    trans = clamp(trans * textureSample(t_transmission, s_transmission, tr_uv).r, 0.0, 1.0);\n  }\n")
-    sb.write_string("  if (u_material.slots_2.y != JENEVELLE_ABSENT_SLOT) {\n")
-    sb.write_string("    let th_uv = eval_uv(u_material.slots_2.y, in.uv0, in.uv1);\n")
-    sb.write_string("    thick = max(thick * textureSample(t_thickness, s_thickness, th_uv).g, 0.0);\n  }\n")
+    if plan_has_role(plan, MaterialTransmission) {
+      sb.write_string("  if (u_material.slots_2.x != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    let tr_uv = eval_uv(u_material.slots_2.x, in.uv0, in.uv1);\n")
+      sb.write_string("    trans = clamp(trans * textureSample(t_transmission, s_transmission, tr_uv).r, 0.0, 1.0);\n  }\n")
+    }
+    if plan_has_role(plan, MaterialThickness) {
+      sb.write_string("  if (u_material.slots_2.y != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    let th_uv = eval_uv(u_material.slots_2.y, in.uv0, in.uv1);\n")
+      sb.write_string("    thick = max(thick * textureSample(t_thickness, s_thickness, th_uv).g, 0.0);\n  }\n")
+    }
   }
   // Direct lighting across all 0..min(active_count, 64) lights (SWB6-046..052)
   sb.write_string("  var direct = vec3<f32>(0.0);\n")
@@ -978,26 +1130,26 @@ fn generate_wgsl_fragment(
   sb.write_string("  let ibl_max_mip = max(u_frame.viewport_inv_and_light_scale.w, 1.0);\n")
   sb.write_string("  let rot_n = rotate_env_yaw(n);\n")
   sb.write_string("  let rot_refl = rotate_env_yaw(reflect(-v_dir, n));\n")
-  sb.write_string("  let irr = textureSample(t_ibl_irradiance, s_ibl_irradiance, rot_n).rgb * ibl_scale;\n")
+  sb.write_string("  let irr = textureSampleLevel(t_ibl_irradiance, s_ibl_irradiance, rot_n, 0.0).rgb * ibl_scale;\n")
   sb.write_string("  let pmrem = textureSampleLevel(t_ibl_pmrem, s_ibl_pmrem, rot_refl, roughness * ibl_max_mip).rgb * ibl_scale;\n")
-  sb.write_string("  let brdf = textureSample(t_ibl_brdf_lut, s_ibl_brdf_lut, vec2<f32>(ndotv, roughness)).rg;\n")
+  sb.write_string("  let brdf = textureSampleLevel(t_ibl_brdf_lut, s_ibl_brdf_lut, vec2<f32>(ndotv, roughness), 0.0).rg;\n")
   sb.write_string("  let fss_ess = f0 * brdf.x + f90 * brdf.y;\n")
   sb.write_string("  let ess = clamp(brdf.x + brdf.y, 0.0, 1.0);\n")
   sb.write_string("  let ems = 1.0 - ess;\n")
   sb.write_string("  let favg = f0 + (vec3<f32>(1.0) - f0) / 21.0;\n")
   sb.write_string("  let fms = fss_ess * favg / max(vec3<f32>(1.0) - ems * favg, vec3<f32>(0.0001));\n")
   sb.write_string("  var ao = tex_ao;\n")
-  if has_ssao(config.kind) {
+  if has_ssao(config.kind) && plan_has_role(plan, SsaoResult) {
     // SPEC-R2-L01: unit 15 = SSAO result in opaque/masked variants; canonical top-left V direct; indirect ONLY
     sb.write_string("  // WEBGPU_RT_TOP_LEFT_DIRECT_V\n")
     sb.write_string("  let rt_uv = in.frag_coord.xy * u_frame.viewport_inv_and_light_scale.xy;\n")
-    sb.write_string("  let ssao_occ = textureSample(t_ssao_result, s_ssao_result, rt_uv).r;\n")
+    sb.write_string("  let ssao_occ = textureSampleLevel(t_ssao_result, s_ssao_result, rt_uv, 0.0).r;\n")
     sb.write_string("  ao = ao * ssao_occ;\n")
   }
   sb.write_string("  let spec_ao = compute_specular_occlusion(ndotv, ao, alpha_rough);\n")
   sb.write_string("  var spec_ibl = pmrem * (fss_ess + fms * ems) * spec_ao;\n")
   sb.write_string("  var diff_ibl = (irr + ambient_fill) * diffuse_albedo * (vec3<f32>(1.0) - fss_ess - fms * ems) * ao;\n")
-  if has_transmission(config.kind) {
+  if has_transmission(config.kind) && plan_has_role(plan, OpaqueSnapshot) {
     // Foreground transmissive/blended pass ONLY: unit 15 = mipped opaque snapshot, ZERO SSAO
     sb.write_string("  // WEBGPU_RT_TOP_LEFT_DIRECT_V\n")
     sb.write_string("  if (trans > 0.001) {\n")
@@ -1039,15 +1191,17 @@ fn generate_wgsl_fragment(
     sb.write_string("  if (cc > 0.001) {\n")
     sb.write_string("    let cc_ndotv = clamp(dot(coat_n, v_dir), 0.0001, 1.0);\n")
     sb.write_string("    let cc_rot_refl = rotate_env_yaw(reflect(-v_dir, coat_n));\n")
-    sb.write_string("    let cc_brdf = textureSample(t_ibl_brdf_lut, s_ibl_brdf_lut, vec2<f32>(cc_ndotv, cc_rough)).rg;\n")
+    sb.write_string("    let cc_brdf = textureSampleLevel(t_ibl_brdf_lut, s_ibl_brdf_lut, vec2<f32>(cc_ndotv, cc_rough), 0.0).rg;\n")
     sb.write_string("    let cc_pref = textureSampleLevel(t_ibl_pmrem, s_ibl_pmrem, cc_rot_refl, cc_rough * ibl_max_mip).rgb * ibl_scale;\n")
     sb.write_string("    let cc_f = f_schlick(vec3<f32>(0.04), vec3<f32>(1.0), cc_ndotv) * cc;\n")
     sb.write_string("    indirect = indirect * (vec3<f32>(1.0) - cc_f) + cc_pref * (0.04 * cc_brdf.x + cc_brdf.y) * cc * spec_ao;\n  }\n")
   }
   sb.write_string("  var emissive = u_material.emissive_rgb_strength.rgb * u_material.emissive_rgb_strength.w;\n")
-  sb.write_string("  if (u_material.slots_1.x != JENEVELLE_ABSENT_SLOT) {\n")
-  sb.write_string("    let em_uv = eval_uv(u_material.slots_1.x, in.uv0, in.uv1);\n")
-  sb.write_string("    emissive = emissive * textureSample(t_emissive, s_emissive, em_uv).rgb;\n  }\n")
+  if plan_has_role(plan, MaterialEmissive) {
+    sb.write_string("  if (u_material.slots_1.x != JENEVELLE_ABSENT_SLOT) {\n")
+    sb.write_string("    let em_uv = eval_uv(u_material.slots_1.x, in.uv0, in.uv1);\n")
+    sb.write_string("    emissive = emissive * textureSample(t_emissive, s_emissive, em_uv).rgb;\n  }\n")
+  }
   let alpha_out = if config.alpha_mode == ALPHA_MODE_OPAQUE {
     "1.0"
   } else {
@@ -1485,9 +1639,11 @@ fn generate_glsl_fragment(
   sb.write_string("  if (u_frame.env_yaw_and_clip_plane.w > 0.5 && v_world_pos.y < u_frame.env_yaw_and_clip_plane.z) {\n")
   sb.write_string("    discard;\n  }\n")
   sb.write_string("  vec4 base_col = u_material.base_color_factor * v_color;\n")
-  sb.write_string("  if (u_material.slots_0.x != JENEVELLE_ABSENT_SLOT) {\n")
-  sb.write_string("    vec2 bc_uv = eval_uv(u_material.slots_0.x, v_uv0, v_uv1);\n")
-  sb.write_string("    base_col *= texture(u_base_color, bc_uv);\n  }\n")
+  if plan_has_role(plan, MaterialBaseColor) {
+    sb.write_string("  if (u_material.slots_0.x != JENEVELLE_ABSENT_SLOT) {\n")
+    sb.write_string("    vec2 bc_uv = eval_uv(u_material.slots_0.x, v_uv0, v_uv1);\n")
+    sb.write_string("    base_col *= texture(u_base_color, bc_uv);\n  }\n")
+  }
   if config.alpha_mode == ALPHA_MODE_MASK {
     sb.write_string("  if (base_col.a < u_material.alpha_ior_trans_thick.x) { discard; }\n")
   }
@@ -1511,31 +1667,39 @@ fn generate_glsl_fragment(
     sb.write_string("  if (!gl_FrontFacing) { geom_n = -geom_n; }\n")
   }
   sb.write_string("  vec3 n = geom_n;\n")
-  sb.write_string("  if (u_material.slots_0.z != JENEVELLE_ABSENT_SLOT) {\n")
-  sb.write_string("    vec2 nrm_uv = eval_uv(u_material.slots_0.z, v_uv0, v_uv1);\n")
-  sb.write_string("    vec3 map_sample = texture(u_normal, nrm_uv).xyz;\n")
-  sb.write_string("    n = perturb_normal(geom_n, v_world_tangent, gl_FrontFacing, v_world_pos, nrm_uv, map_sample, u_material.pbr_params.z);\n  }\n")
+  if plan_has_role(plan, MaterialNormal) {
+    sb.write_string("  if (u_material.slots_0.z != JENEVELLE_ABSENT_SLOT) {\n")
+    sb.write_string("    vec2 nrm_uv = eval_uv(u_material.slots_0.z, v_uv0, v_uv1);\n")
+    sb.write_string("    vec3 map_sample = texture(u_normal, nrm_uv).xyz;\n")
+    sb.write_string("    n = perturb_normal(geom_n, v_world_tangent, gl_FrontFacing, v_world_pos, nrm_uv, map_sample, u_material.pbr_params.z);\n  }\n")
+  }
   sb.write_string("  vec3 v_dir = normalize(u_frame.camera_pos_exposure.xyz - v_world_pos);\n")
   sb.write_string("  float ndotv = clamp(dot(n, v_dir), 0.0001, 1.0);\n")
   sb.write_string("  float metallic = clamp(u_material.pbr_params.x, 0.0, 1.0);\n")
   sb.write_string("  float roughness = clamp(u_material.pbr_params.y, 0.045, 1.0);\n")
   sb.write_string("  float tex_ao = 1.0;\n")
-  if config.use_packed_ao_in_mr_r {
+  if plan_has_role(plan, MaterialMetallicRoughnessPackedAo) {
     sb.write_string("  if (u_material.slots_0.y != JENEVELLE_ABSENT_SLOT) {\n")
     sb.write_string("    vec2 mr_uv = eval_uv(u_material.slots_0.y, v_uv0, v_uv1);\n")
     sb.write_string("    vec4 mrao = texture(u_mr_ao, mr_uv);\n")
     sb.write_string("    roughness = clamp(roughness * mrao.g, 0.045, 1.0);\n")
     sb.write_string("    metallic = clamp(metallic * mrao.b, 0.0, 1.0);\n")
-    sb.write_string("    tex_ao = mix(1.0, mrao.r, u_material.pbr_params.w);\n  }\n")
-  } else {
-    sb.write_string("  if (u_material.slots_0.y != JENEVELLE_ABSENT_SLOT) {\n")
-    sb.write_string("    vec2 mr_uv = eval_uv(u_material.slots_0.y, v_uv0, v_uv1);\n")
-    sb.write_string("    vec4 mr = texture(u_mr, mr_uv);\n")
-    sb.write_string("    roughness = clamp(roughness * mr.g, 0.045, 1.0);\n")
-    sb.write_string("    metallic = clamp(metallic * mr.b, 0.0, 1.0);\n  }\n")
-    sb.write_string("  if (u_material.slots_0.w != JENEVELLE_ABSENT_SLOT) {\n")
+    sb.write_string("    tex_ao = mix(1.0, mrao.r, u_material.pbr_params.w);\n  } else if (u_material.slots_0.w != JENEVELLE_ABSENT_SLOT) {\n")
     sb.write_string("    vec2 ao_uv = eval_uv(u_material.slots_0.w, v_uv0, v_uv1);\n")
-    sb.write_string("    tex_ao = mix(1.0, texture(u_occlusion, ao_uv).r, u_material.pbr_params.w);\n  }\n")
+    sb.write_string("    tex_ao = mix(1.0, texture(u_mr_ao, ao_uv).r, u_material.pbr_params.w);\n  }\n")
+  } else {
+    if plan_has_role(plan, MaterialMetallicRoughness) {
+      sb.write_string("  if (u_material.slots_0.y != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    vec2 mr_uv = eval_uv(u_material.slots_0.y, v_uv0, v_uv1);\n")
+      sb.write_string("    vec4 mr = texture(u_mr, mr_uv);\n")
+      sb.write_string("    roughness = clamp(roughness * mr.g, 0.045, 1.0);\n")
+      sb.write_string("    metallic = clamp(metallic * mr.b, 0.0, 1.0);\n  }\n")
+    }
+    if plan_has_role(plan, MaterialOcclusion) {
+      sb.write_string("  if (u_material.slots_0.w != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    vec2 ao_uv = eval_uv(u_material.slots_0.w, v_uv0, v_uv1);\n")
+      sb.write_string("    tex_ao = mix(1.0, texture(u_occlusion, ao_uv).r, u_material.pbr_params.w);\n  }\n")
+    }
   }
   sb.write_string("  float alpha_rough = roughness * roughness;\n")
   sb.write_string("  float ior = max(u_material.alpha_ior_trans_thick.y, 1.0);\n")
@@ -1543,19 +1707,25 @@ fn generate_glsl_fragment(
   sb.write_string("  float spec_factor = u_material.coat_specular.w;\n")
   sb.write_string("  vec3 spec_color = u_material.specular_color_sheen_rough.rgb;\n")
   if has_specular(config.kind) {
-    if config.use_packed_specular_factor_in_a {
+    if plan_has_role(plan, MaterialSpecularColorFactorPacked) {
       sb.write_string("  if (u_material.slots_2.w != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    vec2 sp_uv = eval_uv(u_material.slots_2.w, v_uv0, v_uv1);\n")
       sb.write_string("    vec4 sp = texture(u_specular_packed, sp_uv);\n")
       sb.write_string("    spec_color *= sp.rgb;\n")
-      sb.write_string("    spec_factor *= sp.a;\n  }\n")
-    } else {
-      sb.write_string("  if (u_material.slots_2.w != JENEVELLE_ABSENT_SLOT) {\n")
-      sb.write_string("    vec2 spc_uv = eval_uv(u_material.slots_2.w, v_uv0, v_uv1);\n")
-      sb.write_string("    spec_color *= texture(u_specular_color, spc_uv).rgb;\n  }\n")
-      sb.write_string("  if (u_material.slots_2.z != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    spec_factor *= sp.a;\n  } else if (u_material.slots_2.z != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    vec2 spf_uv = eval_uv(u_material.slots_2.z, v_uv0, v_uv1);\n")
-      sb.write_string("    spec_factor *= texture(u_specular_factor, spf_uv).a;\n  }\n")
+      sb.write_string("    spec_factor *= texture(u_specular_packed, spf_uv).a;\n  }\n")
+    } else {
+      if plan_has_role(plan, MaterialSpecularColor) {
+        sb.write_string("  if (u_material.slots_2.w != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    vec2 spc_uv = eval_uv(u_material.slots_2.w, v_uv0, v_uv1);\n")
+        sb.write_string("    spec_color *= texture(u_specular_color, spc_uv).rgb;\n  }\n")
+      }
+      if plan_has_role(plan, MaterialSpecularFactor) {
+        sb.write_string("  if (u_material.slots_2.z != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    vec2 spf_uv = eval_uv(u_material.slots_2.z, v_uv0, v_uv1);\n")
+        sb.write_string("    spec_factor *= texture(u_specular_factor, spf_uv).a;\n  }\n")
+      }
     }
   }
   sb.write_string("  vec3 dielec_f0 = min(vec3(dielec_f0_scalar) * spec_color, vec3(1.0)) * spec_factor;\n")
@@ -1568,16 +1738,22 @@ fn generate_glsl_fragment(
   if has_clearcoat(config.kind) {
     sb.write_string("  cc = clamp(u_material.coat_specular.x, 0.0, 1.0);\n")
     sb.write_string("  cc_rough = clamp(u_material.coat_specular.y, 0.045, 1.0);\n")
-    sb.write_string("  if (u_material.slots_1.y != JENEVELLE_ABSENT_SLOT) {\n")
-    sb.write_string("    vec2 cc_uv = eval_uv(u_material.slots_1.y, v_uv0, v_uv1);\n")
-    sb.write_string("    cc = clamp(cc * texture(u_clearcoat, cc_uv).r, 0.0, 1.0);\n  }\n")
-    sb.write_string("  if (u_material.slots_1.z != JENEVELLE_ABSENT_SLOT) {\n")
-    sb.write_string("    vec2 ccr_uv = eval_uv(u_material.slots_1.z, v_uv0, v_uv1);\n")
-    sb.write_string("    cc_rough = clamp(cc_rough * texture(u_clearcoat_rough, ccr_uv).g, 0.045, 1.0);\n  }\n")
-    sb.write_string("  if (u_material.slots_1.w != JENEVELLE_ABSENT_SLOT) {\n")
-    sb.write_string("    vec2 ccn_uv = eval_uv(u_material.slots_1.w, v_uv0, v_uv1);\n")
-    sb.write_string("    vec3 ccn_sample = texture(u_clearcoat_normal, ccn_uv).xyz;\n")
-    sb.write_string("    coat_n = perturb_normal(geom_n, v_world_tangent, gl_FrontFacing, v_world_pos, ccn_uv, ccn_sample, u_material.coat_specular.z);\n  }\n")
+    if plan_has_role(plan, MaterialClearcoat) {
+      sb.write_string("  if (u_material.slots_1.y != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    vec2 cc_uv = eval_uv(u_material.slots_1.y, v_uv0, v_uv1);\n")
+      sb.write_string("    cc = clamp(cc * texture(u_clearcoat, cc_uv).r, 0.0, 1.0);\n  }\n")
+    }
+    if plan_has_role(plan, MaterialClearcoatRoughness) {
+      sb.write_string("  if (u_material.slots_1.z != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    vec2 ccr_uv = eval_uv(u_material.slots_1.z, v_uv0, v_uv1);\n")
+      sb.write_string("    cc_rough = clamp(cc_rough * texture(u_clearcoat_rough, ccr_uv).g, 0.045, 1.0);\n  }\n")
+    }
+    if plan_has_role(plan, MaterialClearcoatNormal) {
+      sb.write_string("  if (u_material.slots_1.w != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    vec2 ccn_uv = eval_uv(u_material.slots_1.w, v_uv0, v_uv1);\n")
+      sb.write_string("    vec3 ccn_sample = texture(u_clearcoat_normal, ccn_uv).xyz;\n")
+      sb.write_string("    coat_n = perturb_normal(geom_n, v_world_tangent, gl_FrontFacing, v_world_pos, ccn_uv, ccn_sample, u_material.coat_specular.z);\n  }\n")
+    }
   }
   sb.write_string("  float cc_alpha = cc_rough * cc_rough;\n")
   sb.write_string("  vec3 sheen_c = vec3(0.0);\n")
@@ -1585,31 +1761,41 @@ fn generate_glsl_fragment(
   if has_sheen(config.kind) {
     sb.write_string("  sheen_c = u_material.sheen_color_reserved.rgb;\n")
     sb.write_string("  sheen_r = clamp(u_material.specular_color_sheen_rough.w, 0.07, 1.0);\n")
-    if config.use_packed_sheen_rough_in_a {
+    if plan_has_role(plan, MaterialSheenColorRoughnessPacked) {
       sb.write_string("  if (u_material.slots_3.x != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    vec2 sh_uv = eval_uv(u_material.slots_3.x, v_uv0, v_uv1);\n")
       sb.write_string("    vec4 sh = texture(u_sheen_packed, sh_uv);\n")
       sb.write_string("    sheen_c *= sh.rgb;\n")
-      sb.write_string("    sheen_r = clamp(sheen_r * sh.a, 0.07, 1.0);\n  }\n")
-    } else {
-      sb.write_string("  if (u_material.slots_3.x != JENEVELLE_ABSENT_SLOT) {\n")
-      sb.write_string("    vec2 shc_uv = eval_uv(u_material.slots_3.x, v_uv0, v_uv1);\n")
-      sb.write_string("    sheen_c *= texture(u_sheen_color, shc_uv).rgb;\n  }\n")
-      sb.write_string("  if (u_material.slots_3.y != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    sheen_r = clamp(sheen_r * sh.a, 0.07, 1.0);\n  } else if (u_material.slots_3.y != JENEVELLE_ABSENT_SLOT) {\n")
       sb.write_string("    vec2 shr_uv = eval_uv(u_material.slots_3.y, v_uv0, v_uv1);\n")
-      sb.write_string("    sheen_r = clamp(sheen_r * texture(u_sheen_rough, shr_uv).a, 0.07, 1.0);\n  }\n")
+      sb.write_string("    sheen_r = clamp(sheen_r * texture(u_sheen_packed, shr_uv).a, 0.07, 1.0);\n  }\n")
+    } else {
+      if plan_has_role(plan, MaterialSheenColor) {
+        sb.write_string("  if (u_material.slots_3.x != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    vec2 shc_uv = eval_uv(u_material.slots_3.x, v_uv0, v_uv1);\n")
+        sb.write_string("    sheen_c *= texture(u_sheen_color, shc_uv).rgb;\n  }\n")
+      }
+      if plan_has_role(plan, MaterialSheenRoughness) {
+        sb.write_string("  if (u_material.slots_3.y != JENEVELLE_ABSENT_SLOT) {\n")
+        sb.write_string("    vec2 shr_uv = eval_uv(u_material.slots_3.y, v_uv0, v_uv1);\n")
+        sb.write_string("    sheen_r = clamp(sheen_r * texture(u_sheen_rough, shr_uv).a, 0.07, 1.0);\n  }\n")
+      }
     }
   }
   sb.write_string("  float sheen_max = max(sheen_c.r, max(sheen_c.g, sheen_c.b));\n")
   sb.write_string("  float trans = clamp(u_material.alpha_ior_trans_thick.z, 0.0, 1.0);\n")
   sb.write_string("  float thick = max(u_material.alpha_ior_trans_thick.w, 0.0);\n")
   if has_transmission(config.kind) {
-    sb.write_string("  if (u_material.slots_2.x != JENEVELLE_ABSENT_SLOT) {\n")
-    sb.write_string("    vec2 tr_uv = eval_uv(u_material.slots_2.x, v_uv0, v_uv1);\n")
-    sb.write_string("    trans = clamp(trans * texture(u_transmission, tr_uv).r, 0.0, 1.0);\n  }\n")
-    sb.write_string("  if (u_material.slots_2.y != JENEVELLE_ABSENT_SLOT) {\n")
-    sb.write_string("    vec2 th_uv = eval_uv(u_material.slots_2.y, v_uv0, v_uv1);\n")
-    sb.write_string("    thick = max(thick * texture(u_thickness, th_uv).g, 0.0);\n  }\n")
+    if plan_has_role(plan, MaterialTransmission) {
+      sb.write_string("  if (u_material.slots_2.x != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    vec2 tr_uv = eval_uv(u_material.slots_2.x, v_uv0, v_uv1);\n")
+      sb.write_string("    trans = clamp(trans * texture(u_transmission, tr_uv).r, 0.0, 1.0);\n  }\n")
+    }
+    if plan_has_role(plan, MaterialThickness) {
+      sb.write_string("  if (u_material.slots_2.y != JENEVELLE_ABSENT_SLOT) {\n")
+      sb.write_string("    vec2 th_uv = eval_uv(u_material.slots_2.y, v_uv0, v_uv1);\n")
+      sb.write_string("    thick = max(thick * texture(u_thickness, th_uv).g, 0.0);\n  }\n")
+    }
   }
   sb.write_string("  vec3 direct = vec3(0.0);\n")
   sb.write_string("  vec3 ambient_fill = vec3(0.0);\n")
@@ -1706,7 +1892,7 @@ fn generate_glsl_fragment(
   sb.write_string("  vec3 favg = f0 + (vec3(1.0) - f0) / 21.0;\n")
   sb.write_string("  vec3 fms = fss_ess * favg / max(vec3(1.0) - ems * favg, vec3(0.0001));\n")
   sb.write_string("  float ao = tex_ao;\n")
-  if has_ssao(config.kind) {
+  if has_ssao(config.kind) && plan_has_role(plan, SsaoResult) {
     // SPEC-R2-L01: unit 15 = SSAO result in opaque/masked variants; exact-once GL RT V-flip; indirect ONLY
     sb.write_string("  // WEBGL2_RT_SINGLE_V_FLIP\n")
     sb.write_string("  vec2 canon_rt_uv = vec2(gl_FragCoord.x * u_frame.viewport_inv_and_light_scale.x, 1.0 - gl_FragCoord.y * u_frame.viewport_inv_and_light_scale.y);\n")
@@ -1721,7 +1907,7 @@ fn generate_glsl_fragment(
   sb.write_string("  float spec_ao = compute_specular_occlusion(ndotv, ao, alpha_rough);\n")
   sb.write_string("  vec3 spec_ibl = pmrem * (fss_ess + fms * ems) * spec_ao;\n")
   sb.write_string("  vec3 diff_ibl = (irr + ambient_fill) * diffuse_albedo * (vec3(1.0) - fss_ess - fms * ems) * ao;\n")
-  if has_transmission(config.kind) {
+  if has_transmission(config.kind) && plan_has_role(plan, OpaqueSnapshot) {
     sb.write_string("  // WEBGL2_RT_SINGLE_V_FLIP\n")
     sb.write_string("  if (trans > 0.001) {\n")
     sb.write_string("    vec2 canon_rt_uv = vec2(gl_FragCoord.x * u_frame.viewport_inv_and_light_scale.x, 1.0 - gl_FragCoord.y * u_frame.viewport_inv_and_light_scale.y);\n")
@@ -1772,9 +1958,11 @@ fn generate_glsl_fragment(
     sb.write_string("    indirect = indirect * (vec3(1.0) - cc_f) + cc_pref * (0.04 * cc_brdf.x + cc_brdf.y) * cc * spec_ao;\n  }\n")
   }
   sb.write_string("  vec3 emissive = u_material.emissive_rgb_strength.rgb * u_material.emissive_rgb_strength.w;\n")
-  sb.write_string("  if (u_material.slots_1.x != JENEVELLE_ABSENT_SLOT) {\n")
-  sb.write_string("    vec2 em_uv = eval_uv(u_material.slots_1.x, v_uv0, v_uv1);\n")
-  sb.write_string("    emissive *= texture(u_emissive, em_uv).rgb;\n  }\n")
+  if plan_has_role(plan, MaterialEmissive) {
+    sb.write_string("  if (u_material.slots_1.x != JENEVELLE_ABSENT_SLOT) {\n")
+    sb.write_string("    vec2 em_uv = eval_uv(u_material.slots_1.x, v_uv0, v_uv1);\n")
+    sb.write_string("    emissive *= texture(u_emissive, em_uv).rgb;\n  }\n")
+  }
   let alpha_out = if config.alpha_mode == ALPHA_MODE_OPAQUE {
     "1.0"
   } else {
@@ -1919,6 +2107,10 @@ pub fn verify_generated_shader_program(
   }
   match prog.backend {
     WebGpu => {
+      match check_no_undeclared_packed_samplers(prog.fragment_source, "") {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
       if !prog.vertex_source.contains("@vertex") {
         return Err(
           SyntaxCheckFailed(stage="vertex", reason="missing @vertex entry"),
@@ -1967,6 +2159,10 @@ pub fn verify_generated_shader_program(
       }
     }
     WebGl2 => {
+      match check_no_undeclared_packed_samplers("", prog.fragment_source) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
       if !prog.vertex_source.contains("#version 300 es") {
         return Err(
           SyntaxCheckFailed(stage="vertex", reason="missing #version 300 es"),

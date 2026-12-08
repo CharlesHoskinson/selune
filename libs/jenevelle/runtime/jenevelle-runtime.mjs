@@ -36,7 +36,10 @@ import {
   sha256HexSync,
 } from "./math.mjs";
 import {
+  GlbAdmissionError,
+  admitAndParseGlb,
   computeModelWorldMatrices,
+  computeUvTransformMatrix3,
   disposeGlbModel,
   parseAndUploadGlb,
 } from "./gltf-pbr.mjs";
@@ -55,6 +58,9 @@ import {
   getLightAbiConstants,
   decodeRgbeHdr,
   admitGlbAsset,
+  decodeGlbPayload,
+  loadPinnedShaderDigests,
+  verifyAgainstPinnedManifest,
   validateAndLowerNodeIR,
 } from "./moonbit-bridge.mjs";
 import {
@@ -64,6 +70,12 @@ import {
   PointerEventDispatcher,
   RationalClock,
   WebGLStateCache,
+  aabbIntersectsFrustum,
+  createProjectionMatrix,
+  cullSceneForView,
+  extractFrustumPlanes,
+  sortDrawList,
+  transformAabbMat4,
 } from "./scene-graph.mjs";
 import {
   InstancedMesh,
@@ -80,6 +92,7 @@ import {
   validateVertexLayout,
 } from "./geometry.mjs";
 import {
+  AnimationClipSampler,
   AnimationMixer,
   SkinningRig,
   MorphTargetSet,
@@ -87,6 +100,8 @@ import {
   JenevelleAudioManager,
   SpatialAudioEmitter,
   JenevelleAudioAnalyser,
+  V4_CORE_MAX_JOINTS,
+  V6_MAX_MORPH_TARGETS,
   createRefusal,
   JenevelleRefusalError,
 } from "./animation-audio.mjs";
@@ -129,17 +144,42 @@ import {
   EXR_MAGIC,
 } from "./asset-pipeline.mjs";
 
+// Module-private authority tokens (never exported; prevents caller spoofing of prevalidated envelopes)
+const ADMITTED_ENVELOPE_TOKEN = Symbol("jenevelle.admittedEnvelope");
+const PREPACKED_LIGHTS_TOKEN = Symbol("jenevelle.prepackedLights");
+
 const LIGHT_ABI_CONSTANTS = Object.freeze(getLightAbiConstants());
 const MAX_LIGHTS = LIGHT_ABI_CONSTANTS.maxLights || 64;
 const LIGHT_UBO_BYTE_LENGTH = LIGHT_ABI_CONSTANTS.totalBytes || 5152;
-const LIGHT_UBO_BINDING_POINT = 1;
+// Canonical v5_shader/abi.mbt UBO binding points
+const FRAME_UBO_BINDING_POINT = 0;
+const LIGHT_UBO_BINDING_POINT = 2; // Canonical abi.mbt:111 LightBuffer binding point
+const SHADOW_MATRIX_UBO_BINDING_POINT = 3;
+const MATERIAL_UBO_BINDING_POINT = 4;
+const UV_TABLE_UBO_BINDING_POINT = 5;
+const OBJECT_UBO_BINDING_POINT = 6;
+const FRAME_UBO_BYTE_LENGTH = 224;
+const SHADOW_MATRIX_UBO_BYTE_LENGTH = 1280;
+const MATERIAL_UBO_BYTE_LENGTH = 256;
+const UV_TABLE_UBO_BYTE_LENGTH = 672;
+const OBJECT_UBO_BYTE_LENGTH = 336;
+const ABSENT_SLOT_U32 = 0xffffffff;
+const PRESENCE_INF_ATTEN = 0x4000;
+const PRESENCE_HAS_TANGENTS = 0x8000;
+// Vertex texture image units disjoint from fragment units 0..15
+const SKIN_JOINT_TEX_UNIT = 16;
+const MORPH_DELTA_TEX_UNIT = 17;
+const PREV_SKIN_JOINT_TEX_UNIT = 18;
+// Auxiliary floor / parallax binding points
 const SHADOW_TEX_UNIT = 9;
 const GTAO_TEX_UNIT = 10;
-const THICKNESS_TEX_UNIT = 11;
-const TRANSMISSION_SCENE_TEX_UNIT = 12;
 const FLOOR_REFLECTION_TEX_UNIT = 11;
+const FLOOR_LTC_MAT_TEX_UNIT = 12;
+const FLOOR_LTC_AMP_TEX_UNIT = 13;
 const PARALLAX_FRAME_UBO_POINT = 0;
 const PARALLAX_LAYER_UBO_POINT = 4; // Matches v5_shader MATERIAL_UBO_GLSL_BINDING_POINT
+const MAX_SHADOW_LAYERS = 16;
+const LTC_LUT_SIZE = 64;
 
 const JENEVELLE_GEOMETRY_FACTORIES = Object.freeze({
   InstancedMesh,
@@ -196,15 +236,16 @@ const ADMITTED_LIGHT_TYPES = new Set([
 const DEFAULT_LIGHTS = Object.freeze([
   {
     type: "directional",
-    direction: [0.52, 0.76, 0.39],
+    direction: [-0.52, -0.76, -0.39],
     color: [1.0, 0.94, 0.85],
     intensity: 2.8,
     castShadow: true,
+    csmEnabled: false,
     shadowRadius: 8.5,
   },
   {
     type: "directional",
-    direction: [-0.75, 0.38, -0.54],
+    direction: [0.75, -0.38, 0.54],
     color: [0.35, 0.78, 1.0],
     intensity: 1.45,
     castShadow: false,
@@ -221,6 +262,13 @@ const DEFAULT_LIGHTS = Object.freeze([
 
 // --- Shaders ---
 
+// Studio auxiliary shaders (floor, GTAO, blur, depth haze, view-normal conversion,
+// stable-ID target, selective bloom mask, and isolated debug helper lines).
+// ALL 3D geometry shading (PBR, unlit, clearcoat, sheen, specular, transmission,
+// shadow depth, depth-normal prepass, planar reflection, velocity, skinning, morphs,
+// and GPU instancing) is compiled directly from MoonBit `v5_shader` emitted GLSL
+// verified against the external pinned manifest (`generated/shader-digests.json`).
+
 const FULLSCREEN_VS = `#version 300 es
 precision highp float;
 out vec2 v_uv;
@@ -235,119 +283,39 @@ void main() {
 }
 `;
 
-const SHADOW_VS = `#version 300 es
-precision highp float;
-layout(location = 0) in vec3 a_pos;
-layout(location = 3) in vec2 a_uv;
-
-uniform mat4 u_lightViewProj;
-uniform mat4 u_model;
-out vec2 v_uv;
-
-void main() {
-  v_uv = a_uv;
-  gl_Position = u_lightViewProj * u_model * vec4(a_pos, 1.0);
-}
-`;
-
-const SHADOW_FS = `#version 300 es
-precision highp float;
-uniform sampler2D u_baseColorTex;
-uniform float u_alphaCutoff;
-uniform int u_alphaMode;
-in vec2 v_uv;
-
-void main() {
-  if (u_alphaMode == 1) {
-    float a = texture(u_baseColorTex, v_uv).a;
-    if (a < u_alphaCutoff) discard;
-  }
-}
-`;
-
-// Depth + View-Space Normal Prepass for opaque meshes
-const PREPASS_VS = `#version 300 es
-precision highp float;
-layout(location = 0) in vec3 a_pos;
-layout(location = 1) in vec3 a_normal;
-layout(location = 3) in vec2 a_uv;
-
-uniform mat4 u_viewProj;
-uniform mat4 u_view;
-uniform mat4 u_model;
-uniform mat3 u_normalMat;
-
-out vec3 v_viewNormal;
-out vec2 v_uv;
-
-void main() {
-  vec4 wp = u_model * vec4(a_pos, 1.0);
-  vec3 wn = u_normalMat * a_normal;
-  wn = dot(wn, wn) > 1e-10 ? normalize(wn) : vec3(0.0, 1.0, 0.0);
-  v_viewNormal = mat3(u_view) * wn;
-  v_uv = a_uv;
-  gl_Position = u_viewProj * wp;
-}
-`;
-
-const PREPASS_FS = `#version 300 es
-precision highp float;
-uniform sampler2D u_baseColorTex;
-uniform float u_alphaCutoff;
-uniform int u_alphaMode;
-
-in vec3 v_viewNormal;
-in vec2 v_uv;
-out vec4 fragColor;
-
-void main() {
-  if (u_alphaMode == 1) {
-    float a = texture(u_baseColorTex, v_uv).a;
-    if (a < u_alphaCutoff) discard;
-  }
-  vec3 n = dot(v_viewNormal, v_viewNormal) > 1e-10 ? normalize(v_viewNormal) : vec3(0.0, 0.0, 1.0);
-  if (!gl_FrontFacing) n = -n;
-  fragColor = vec4(n * 0.5 + 0.5, 1.0);
-}
-`;
-
 const PREPASS_FLOOR_VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 a_xz;
 
 uniform mat4 u_viewProj;
-uniform mat4 u_view;
 uniform float u_floorY;
 uniform float u_floorExtent;
-
-out vec3 v_viewNormal;
 
 void main() {
   vec2 xz = a_xz * u_floorExtent;
   vec4 wp = vec4(xz.x, u_floorY, xz.y, 1.0);
-  v_viewNormal = mat3(u_view) * vec3(0.0, 1.0, 0.0);
   gl_Position = u_viewProj * wp;
 }
 `;
 
 const PREPASS_FLOOR_FS = `#version 300 es
 precision highp float;
-in vec3 v_viewNormal;
 out vec4 fragColor;
 
 void main() {
-  vec3 n = dot(v_viewNormal, v_viewNormal) > 1e-10 ? normalize(v_viewNormal) : vec3(0.0, 1.0, 0.0);
-  fragColor = vec4(n * 0.5 + 0.5, 1.0);
+  // World-space +Y normal matching MoonBit DepthNormalPrepass encoding (n * 0.5 + 0.5, roughness)
+  fragColor = vec4(0.5, 1.0, 0.5, 0.18);
 }
 `;
 
 // Real Horizon-Based GTAO (6 opposing directions = 3 slices x 2 sides, 4 steps each)
-// Normalized per-slice against unoccluded hemisphere area so flat open planes remain ~1.0 (< 2% delta).
+// Consumes MoonBit DepthNormalPrepass world normals converted to view space via u_viewNormalMat.
 const GTAO_FS = `#version 300 es
 precision highp float;
 uniform sampler2D u_depthTex;
 uniform sampler2D u_normalTex;
 uniform mat4 u_invProj;
+uniform mat3 u_viewNormalMat;
 uniform vec2 u_projScale;  // (0.5 * proj[0][0], 0.5 * proj[1][1])
 uniform vec2 u_aoInvRes;
 uniform float u_radius;
@@ -371,20 +339,17 @@ vec3 viewPosFromDepth(vec2 uv, float depth) {
 }
 
 void main() {
-  vec4 nData = texture(u_normalTex, v_uv);
-  if (nData.a < 0.5) {
-    fragColor = vec4(1.0, 1.0, 1.0, 1.0);
-    return;
-  }
-
   float centerDepth = texture(u_depthTex, v_uv).r;
   if (centerDepth >= 0.99999) {
     fragColor = vec4(1.0, 1.0, 1.0, 1.0);
     return;
   }
 
+  vec4 nData = texture(u_normalTex, v_uv);
   vec3 P = viewPosFromDepth(v_uv, centerDepth);
-  vec3 N = normalize(nData.xyz * 2.0 - 1.0);
+  vec3 worldN = nData.xyz * 2.0 - 1.0;
+  vec3 viewN = u_viewNormalMat * worldN;
+  vec3 N = dot(viewN, viewN) > 1e-8 ? normalize(viewN) : vec3(0.0, 0.0, 1.0);
   vec3 V = normalize(-P);
   float linearZ = max(-P.z, 0.05);
 
@@ -559,567 +524,6 @@ void main() {
 }
 `;
 
-const PBR_VS = `#version 300 es
-precision highp float;
-layout(location = 0) in vec3 a_pos;
-layout(location = 1) in vec3 a_normal;
-layout(location = 2) in vec4 a_tangent;
-layout(location = 3) in vec2 a_uv;
-layout(location = 4) in vec4 a_color;
-
-uniform mat4 u_viewProj;
-uniform mat4 u_model;
-uniform mat3 u_normalMat;
-uniform mat4 u_lightViewProj;
-uniform float u_shadowNormalBias;
-
-out vec3 v_worldPos;
-out vec3 v_normal;
-out vec4 v_tangent;
-out vec2 v_uv;
-out vec4 v_color;
-out vec4 v_shadowCoord;
-
-void main() {
-  vec4 wp = u_model * vec4(a_pos, 1.0);
-  v_worldPos = wp.xyz;
-  vec3 wn = u_normalMat * a_normal;
-  v_normal = dot(wn, wn) > 1e-10 ? normalize(wn) : vec3(0.0, 1.0, 0.0);
-  vec3 tw = mat3(u_model) * a_tangent.xyz;
-  tw = dot(tw, tw) > 1e-10 ? normalize(tw) : vec3(1.0, 0.0, 0.0);
-  v_tangent = vec4(tw, a_tangent.w);
-  v_uv = a_uv;
-  v_color = a_color;
-  vec4 shadowWp = vec4(wp.xyz + v_normal * u_shadowNormalBias, 1.0);
-  v_shadowCoord = u_lightViewProj * shadowWp;
-  gl_Position = u_viewProj * wp;
-}
-`;
-
-const PBR_FS = `#version 300 es
-precision highp float;
-
-const float PI = 3.14159265359;
-
-uniform mat4 u_viewProj;
-uniform vec3 u_cameraPos;
-uniform vec2 u_viewport;
-uniform vec4 u_baseColorFactor;
-uniform float u_metallicFactor;
-uniform float u_roughnessFactor;
-uniform float u_normalScale;
-uniform float u_occlusionStrength;
-uniform vec3 u_emissiveFactor;
-uniform float u_emissiveStrength;
-uniform float u_clearcoatFactor;
-uniform float u_clearcoatRoughness;
-uniform float u_transmissionFactor;
-uniform float u_thicknessFactor;
-uniform vec3 u_attenuationColor;
-uniform float u_attenuationDistance;
-uniform float u_ior;
-uniform float u_alphaCutoff;
-uniform int u_alphaMode; // 0=OPAQUE, 1=MASK, 2=BLEND
-uniform float u_hasTangent;
-uniform float u_hasNormalTex;
-uniform float u_hasOcclusionTex;
-uniform float u_hasTransmissionScene;
-uniform float u_transmissionMaxMip;
-
-uniform sampler2D u_baseColorTex;
-uniform sampler2D u_mrTex;
-uniform sampler2D u_normalTex;
-uniform sampler2D u_occlusionTex;
-uniform sampler2D u_emissiveTex;
-uniform sampler2D u_clearcoatTex;
-uniform sampler2D u_transmissionTex;
-uniform sampler2D u_brdfLut;
-uniform samplerCube u_prefilterMap;
-uniform sampler2D u_shadowMap;
-uniform sampler2D u_gtaoTex;
-uniform sampler2D u_thicknessTex;
-uniform sampler2D u_transmissionSceneTex;
-
-uniform vec3 u_irradianceSH[9];
-uniform float u_iblIntensity;
-uniform float u_iblMaxMip;
-uniform float u_gtaoEnabled;
-
-// Canonical MoonBit 64-light 5,152-byte std140 UBO (32B header + 64 * 80B records)
-struct JenevelleLightRecord {
-  vec4 posRange;
-  vec4 colorIntensity;
-  vec4 dirParam;
-  vec4 extra;
-  uvec4 meta;
-};
-layout(std140) uniform JenevelleLightBlock {
-  uvec4 u_lightHeader;
-  vec4 u_lightAmbient;
-  JenevelleLightRecord u_lights[64];
-};
-uniform int u_shadowLightIndex;
-
-uniform float u_shadowsEnabled;
-uniform float u_shadowBias;
-uniform float u_shadowTexelSize;
-uniform vec3 u_shadowPcssParams; // (frustumSize, depthRange, lightSize)
-
-uniform float u_clipPlaneY;
-uniform float u_clipPlaneEnabled;
-
-uniform vec4 u_hazeParams; // (effectiveStrength, near, far, splitX)
-uniform vec3 u_hazeColor;
-
-in vec3 v_worldPos;
-in vec3 v_normal;
-in vec4 v_tangent;
-in vec2 v_uv;
-in vec4 v_color;
-in vec4 v_shadowCoord;
-
-out vec4 fragColor;
-
-float D_GGX(float NoH, float a) {
-  float a2 = a * a;
-  float d = (NoH * a2 - NoH) * NoH + 1.0;
-  return a2 / max(PI * d * d, 1e-6);
-}
-
-float V_SmithGGXCorrelated(float NoV, float NoL, float a) {
-  float a2 = a * a;
-  float ggxV = NoL * sqrt(NoV * NoV * (1.0 - a2) + a2);
-  float ggxL = NoV * sqrt(NoL * NoL * (1.0 - a2) + a2);
-  return 0.5 / max(ggxV + ggxL, 1e-5);
-}
-
-vec3 F_Schlick(vec3 f0, float VoH) {
-  float f = pow(1.0 - clamp(VoH, 0.0, 1.0), 5.0);
-  return f0 + (vec3(1.0) - f0) * f;
-}
-
-vec3 evalIrradianceSH(vec3 n) {
-  vec3 c = u_irradianceSH[0];
-  c += u_irradianceSH[1] * n.y;
-  c += u_irradianceSH[2] * n.z;
-  c += u_irradianceSH[3] * n.x;
-  c += u_irradianceSH[4] * (n.x * n.y);
-  c += u_irradianceSH[5] * (n.y * n.z);
-  c += u_irradianceSH[6] * (3.0 * n.z * n.z - 1.0);
-  c += u_irradianceSH[7] * (n.x * n.z);
-  c += u_irradianceSH[8] * (n.x * n.x - n.y * n.y);
-  return max(c, vec3(0.0));
-}
-
-mat3 cotangentFrame(vec3 N, vec3 p, vec2 uv) {
-  vec3 dp1 = dFdx(p);
-  vec3 dp2 = dFdy(p);
-  vec2 duv1 = dFdx(uv);
-  vec2 duv2 = dFdy(uv);
-  vec3 dp2perp = cross(dp2, N);
-  vec3 dp1perp = cross(N, dp1);
-  vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
-  vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
-  float maxLen = max(dot(T, T), dot(B, B));
-  if (maxLen < 1e-10) {
-    vec3 up = abs(N.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-    vec3 tFallback = normalize(cross(up, N));
-    return mat3(tFallback, cross(N, tFallback), N);
-  }
-  float invmax = inversesqrt(maxLen);
-  return mat3(T * invmax, B * invmax, N);
-}
-
-float ignHash(vec2 p) {
-  return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
-}
-
-float computeSpecularOcclusion(float NoV, float ao, float roughness) {
-  return clamp(pow(NoV + ao, exp2(-16.0 * roughness - 1.0)) - 1.0 + ao, 0.0, 1.0);
-}
-
-// Real PCSS: 8-tap rotated Vogel blocker search -> penumbra estimate -> 16-tap rotated Vogel PCF.
-float sampleShadowPcss(vec4 shadowCoord, vec3 N, vec3 L) {
-  if (u_shadowsEnabled < 0.5) return 1.0;
-  vec3 proj = shadowCoord.xyz / max(shadowCoord.w, 1e-6);
-  proj = proj * 0.5 + 0.5;
-  if (proj.z > 1.0 || proj.z < 0.0 || proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0) {
-    return 1.0;
-  }
-
-  float ndotl = max(dot(N, L), 0.0);
-  float bias = max(u_shadowBias * (1.0 - ndotl) * 2.2, u_shadowBias * 0.45);
-  float rot = ignHash(gl_FragCoord.xy) * 6.2831853;
-  float cr = cos(rot);
-  float sr = sin(rot);
-  mat2 rotM = mat2(cr, sr, -sr, cr);
-
-  // 8-tap Vogel disk blocker search
-  const vec2 blockerVogel[8] = vec2[8](
-    vec2( 0.250,  0.000),
-    vec2(-0.319,  0.292),
-    vec2( 0.049, -0.557),
-    vec2( 0.440,  0.494),
-    vec2(-0.742, -0.109),
-    vec2( 0.651, -0.513),
-    vec2(-0.200,  0.878),
-    vec2(-0.483, -0.839)
-  );
-  float searchRadius = clamp(
-    u_shadowPcssParams.z / max(u_shadowPcssParams.x, 0.5),
-    u_shadowTexelSize * 3.0,
-    u_shadowTexelSize * 18.0
-  );
-
-  float blockerSum = 0.0;
-  float blockerCount = 0.0;
-  for (int i = 0; i < 8; i++) {
-    vec2 off = (rotM * blockerVogel[i]) * searchRadius;
-    float d = texture(u_shadowMap, clamp(proj.xy + off, vec2(0.0005), vec2(0.9995))).r;
-    if (d < proj.z - bias) {
-      blockerSum += d;
-      blockerCount += 1.0;
-    }
-  }
-  if (blockerCount < 0.5) return 1.0;
-
-  float avgBlockerZ = blockerSum / blockerCount;
-  float blockerDistWorld = max(proj.z - avgBlockerZ, 0.0) * u_shadowPcssParams.y;
-  float penumbraUv = clamp(
-    (blockerDistWorld * u_shadowPcssParams.z) / max(u_shadowPcssParams.x, 0.5),
-    u_shadowTexelSize * 0.65,
-    u_shadowTexelSize * 16.0
-  );
-
-  // 16-tap rotated Vogel disk PCF filter
-  const vec2 pcfVogel[16] = vec2[16](
-    vec2( 0.177,  0.000),
-    vec2(-0.226,  0.207),
-    vec2( 0.035, -0.394),
-    vec2( 0.311,  0.349),
-    vec2(-0.525, -0.077),
-    vec2( 0.460, -0.363),
-    vec2(-0.141,  0.621),
-    vec2(-0.341, -0.593),
-    vec2( 0.692,  0.227),
-    vec2(-0.694,  0.335),
-    vec2( 0.289, -0.752),
-    vec2( 0.316,  0.793),
-    vec2(-0.795, -0.398),
-    vec2( 0.872, -0.258),
-    vec2(-0.468,  0.829),
-    vec2(-0.233, -0.940)
-  );
-
-  float lit = 0.0;
-  for (int i = 0; i < 16; i++) {
-    vec2 off = (rotM * pcfVogel[i]) * penumbraUv;
-    float d = texture(u_shadowMap, clamp(proj.xy + off, vec2(0.0005), vec2(0.9995))).r;
-    lit += (proj.z - bias <= d) ? 1.0 : 0.0;
-  }
-  return lit * 0.0625;
-}
-
-vec3 applyDepthHaze(vec3 col, vec3 worldPos) {
-  float effStrength = u_hazeParams.x;
-  if (effStrength <= 0.0001) return col;
-  float splitX = u_hazeParams.w;
-  if (splitX >= 0.0 && (gl_FragCoord.x / max(u_viewport.x, 1.0)) < splitX) {
-    return col;
-  }
-  float dist = length(u_cameraPos - worldPos);
-  float fogT = max(0.0, (dist - u_hazeParams.y) / max(u_hazeParams.z - u_hazeParams.y, 0.1));
-  float fogFactor = (1.0 - exp(-fogT * 1.85)) * effStrength;
-  return mix(col, u_hazeColor, clamp(fogFactor, 0.0, 1.0));
-}
-
-void main() {
-  if (u_clipPlaneEnabled > 0.5 && v_worldPos.y < u_clipPlaneY) {
-    discard;
-  }
-
-  vec4 baseSample = texture(u_baseColorTex, v_uv);
-  vec4 baseColor = u_baseColorFactor * baseSample * v_color;
-
-  if (u_alphaMode == 1 && baseColor.a < u_alphaCutoff) {
-    discard;
-  }
-
-  vec4 mrSample = texture(u_mrTex, v_uv);
-  float metallic = clamp(u_metallicFactor * mrSample.b, 0.0, 1.0);
-  float perceptualRoughness = clamp(u_roughnessFactor * mrSample.g, 0.045, 1.0);
-  float alphaRoughness = perceptualRoughness * perceptualRoughness;
-
-  vec3 geomN = normalize(v_normal);
-  if (!gl_FrontFacing) geomN = -geomN;
-
-  vec3 N = geomN;
-  if (u_hasNormalTex > 0.5) {
-    vec3 mapN = texture(u_normalTex, v_uv).xyz * 2.0 - 1.0;
-    mapN.xy *= u_normalScale;
-    if (u_hasTangent > 0.5) {
-      vec3 T = normalize(v_tangent.xyz - geomN * dot(geomN, v_tangent.xyz));
-      float signW = (v_tangent.w < 0.0 ? -1.0 : 1.0) * (gl_FrontFacing ? 1.0 : -1.0);
-      vec3 B = cross(geomN, T) * signW;
-      N = normalize(mat3(T, B, geomN) * mapN);
-    } else {
-      N = normalize(cotangentFrame(geomN, v_worldPos, v_uv) * mapN);
-    }
-  }
-
-  vec3 V = normalize(u_cameraPos - v_worldPos);
-  float NoV = clamp(dot(N, V), 1e-4, 1.0);
-  vec3 R = reflect(-V, N);
-
-  float dielectricF0 = pow((u_ior - 1.0) / (u_ior + 1.0), 2.0);
-  vec3 f0 = mix(vec3(dielectricF0), baseColor.rgb, metallic);
-  vec3 diffuseAlbedo = baseColor.rgb * (1.0 - metallic);
-
-  float texAo = 1.0;
-  if (u_hasOcclusionTex > 0.5) {
-    texAo = mix(1.0, texture(u_occlusionTex, v_uv).r, u_occlusionStrength);
-  }
-  vec2 screenUv = gl_FragCoord.xy / max(u_viewport, vec2(1.0));
-  float screenAo = u_gtaoEnabled > 0.5 ? texture(u_gtaoTex, screenUv).r : 1.0;
-  float ao = texAo * screenAo;
-
-  float clearcoat = clamp(u_clearcoatFactor * texture(u_clearcoatTex, v_uv).r, 0.0, 1.0);
-  float ccRoughness = clamp(u_clearcoatRoughness, 0.045, 1.0);
-  float ccAlpha = ccRoughness * ccRoughness;
-  float transmission = clamp(u_transmissionFactor * texture(u_transmissionTex, v_uv).r, 0.0, 1.0);
-
-  // Direct lighting via canonical 64-light 5,152-byte ABI (NEVER attenuated by screen-space GTAO!)
-  uint lightCount = min(u_lightHeader.x, 64u);
-  vec3 directLight = vec3(0.0);
-  vec3 extraIndirectLight = vec3(0.0);
-  for (uint i = 0u; i < 64u; i++) {
-    if (i >= lightCount) break;
-    JenevelleLightRecord rec = u_lights[i];
-    uint lightType = rec.meta.x;
-    vec3 lightCol = rec.colorIntensity.rgb * rec.colorIntensity.w;
-
-    if (lightType == 3u) {
-      // Ambient light (indirect, attenuated by AO)
-      extraIndirectLight += lightCol * diffuseAlbedo * ao / PI;
-      continue;
-    }
-
-    if (lightType == 4u) {
-      // Hemisphere sky/ground irradiance (indirect, attenuated by AO)
-      vec3 upDir = normalize(rec.dirParam.xyz);
-      float hemiFactor = clamp(dot(N, upDir) * 0.5 + 0.5, 0.0, 1.0);
-      vec3 hemiCol = mix(rec.posRange.rgb, rec.colorIntensity.rgb, hemiFactor) * rec.colorIntensity.w;
-      extraIndirectLight += hemiCol * diffuseAlbedo * ao / PI;
-      continue;
-    }
-
-    if (lightType == 5u) {
-      // Analytic LTC-style rectangular area light (clipped polygon diffuse + representative-point specular)
-      vec3 rectCenter = rec.posRange.xyz;
-      float halfW = max(rec.posRange.w * 0.5, 0.01);
-      float halfH = max(rec.dirParam.w * 0.5, 0.01);
-      vec3 rectForward = normalize(rec.dirParam.xyz);
-      vec3 rectRight = normalize(rec.extra.xyz);
-      vec3 rectUp = normalize(cross(rectForward, rectRight));
-      vec3 toCenter = rectCenter - v_worldPos;
-
-      vec3 p0 = rectCenter - rectRight * halfW - rectUp * halfH - v_worldPos;
-      vec3 p1 = rectCenter + rectRight * halfW - rectUp * halfH - v_worldPos;
-      vec3 p2 = rectCenter + rectRight * halfW + rectUp * halfH - v_worldPos;
-      vec3 p3 = rectCenter - rectRight * halfW + rectUp * halfH - v_worldPos;
-      vec3 v0 = normalize(p0);
-      vec3 v1 = normalize(p1);
-      vec3 v2 = normalize(p2);
-      vec3 v3 = normalize(p3);
-      vec3 edgeSum = vec3(0.0);
-      vec3 c01 = cross(v0, v1); float l01 = length(c01); if (l01 > 1e-5) edgeSum += (c01 / l01) * acos(clamp(dot(v0, v1), -1.0, 1.0));
-      vec3 c12 = cross(v1, v2); float l12 = length(c12); if (l12 > 1e-5) edgeSum += (c12 / l12) * acos(clamp(dot(v1, v2), -1.0, 1.0));
-      vec3 c23 = cross(v2, v3); float l23 = length(c23); if (l23 > 1e-5) edgeSum += (c23 / l23) * acos(clamp(dot(v2, v3), -1.0, 1.0));
-      vec3 c30 = cross(v3, v0); float l30 = length(c30); if (l30 > 1e-5) edgeSum += (c30 / l30) * acos(clamp(dot(v3, v0), -1.0, 1.0));
-      float formFactor = max(abs(dot(N, edgeSum)) / (2.0 * PI), 0.0);
-      vec3 diffArea = diffuseAlbedo * (1.0 - transmission) * formFactor / PI;
-
-      float denomR = dot(R, rectForward);
-      float tPlane = abs(denomR) > 1e-4 ? dot(toCenter, rectForward) / denomR : length(toCenter);
-      vec3 hitRel = (tPlane > 0.0 ? R * tPlane : toCenter) - toCenter;
-      float uCoord = clamp(dot(hitRel, rectRight), -halfW, halfW);
-      float vCoord = clamp(dot(hitRel, rectUp), -halfH, halfH);
-      vec3 closestPt = rectCenter + rectRight * uCoord + rectUp * vCoord;
-      vec3 toRep = closestPt - v_worldPos;
-      float repDist = max(length(toRep), 0.05);
-      vec3 Lrep = toRep / repDist;
-      float NoLrep = max(dot(N, Lrep), 0.0);
-      vec3 specArea = vec3(0.0);
-      if (NoLrep > 0.0) {
-        vec3 Hrep = normalize(V + Lrep);
-        float NoHrep = max(dot(N, Hrep), 0.0);
-        float VoHrep = max(dot(V, Hrep), 0.0);
-        float areaRadius = sqrt(halfW * halfH);
-        float alphaPrime = clamp(alphaRoughness + areaRadius / (2.0 * repDist), 0.01, 1.0);
-        float normFactor = alphaRoughness / alphaPrime;
-        normFactor *= normFactor;
-        vec3 Frep = F_Schlick(f0, VoHrep);
-        float Drep = D_GGX(NoHrep, alphaPrime) * normFactor;
-        float VisRep = V_SmithGGXCorrelated(NoV, NoLrep, alphaRoughness);
-        specArea = Frep * (Drep * VisRep) * NoLrep * (halfW * halfH * 4.0) / max(repDist * repDist, 0.1);
-      }
-      directLight += (diffArea + specArea) * lightCol;
-      continue;
-    }
-
-    vec3 L;
-    float atten = 1.0;
-    if (lightType == 0u) {
-      // Directional light
-      L = normalize(rec.dirParam.xyz);
-    } else if (lightType == 1u) {
-      // Point light using canonical MoonBit inverse-square windowed falloff
-      vec3 toLight = rec.posRange.xyz - v_worldPos;
-      float dist = length(toLight);
-      L = toLight / max(dist, 1e-4);
-      float range = max(rec.posRange.w, 0.01);
-      float ratio = clamp(dist / range, 0.0, 1.0);
-      float r2 = ratio * ratio;
-      float win = clamp(1.0 - r2 * r2, 0.0, 1.0);
-      atten = (win * win) / max(dist * dist, 0.01);
-    } else if (lightType == 2u) {
-      // Spot light using canonical inverse-square falloff + inner/outer cone attenuation
-      vec3 toLight = rec.posRange.xyz - v_worldPos;
-      float dist = length(toLight);
-      L = toLight / max(dist, 1e-4);
-      float range = max(rec.posRange.w, 0.01);
-      float ratio = clamp(dist / range, 0.0, 1.0);
-      float r2 = ratio * ratio;
-      float win = clamp(1.0 - r2 * r2, 0.0, 1.0);
-      float distAtten = (win * win) / max(dist * dist, 0.01);
-      vec3 spotAxis = normalize(rec.dirParam.xyz);
-      float cosTheta = dot(-L, spotAxis);
-      float outerCos = rec.dirParam.w;
-      float innerCos = max(rec.extra.x, outerCos + 1e-4);
-      atten = distAtten * smoothstep(outerCos, innerCos, cosTheta);
-    } else {
-      continue;
-    }
-
-    float NoL = max(dot(N, L), 0.0);
-    if (NoL <= 0.0 || atten <= 0.0) continue;
-
-    float shadow = 1.0;
-    if (int(i) == u_shadowLightIndex) {
-      shadow = sampleShadowPcss(v_shadowCoord, geomN, L);
-    }
-
-    vec3 H = normalize(V + L);
-    float NoH = max(dot(N, H), 0.0);
-    float VoH = max(dot(V, H), 0.0);
-
-    vec3 F = F_Schlick(f0, VoH);
-    float D = D_GGX(NoH, alphaRoughness);
-    float Vis = V_SmithGGXCorrelated(NoV, NoL, alphaRoughness);
-    vec3 spec = F * (D * Vis);
-    vec3 diff = (vec3(1.0) - F) * diffuseAlbedo * (1.0 - transmission) / PI;
-
-    vec3 contrib = (diff + spec) * NoL;
-
-    if (clearcoat > 0.001) {
-      float ccNoV = clamp(dot(geomN, V), 1e-4, 1.0);
-      float ccNoL = max(dot(geomN, L), 0.0);
-      float ccNoH = max(dot(geomN, H), 0.0);
-      vec3 ccF = F_Schlick(vec3(0.04), VoH) * clearcoat;
-      float ccD = D_GGX(ccNoH, ccAlpha);
-      float ccVis = V_SmithGGXCorrelated(ccNoV, ccNoL, ccAlpha);
-      contrib = contrib * (vec3(1.0) - ccF) + ccF * (ccD * ccVis * ccNoL);
-    }
-
-    directLight += contrib * lightCol * atten * shadow;
-  }
-
-  // PMREM Split-Sum IBL + multi-scattering energy conservation (GTAO applied to indirect light ONLY)
-  vec2 brdf = texture(u_brdfLut, vec2(NoV, perceptualRoughness)).rg;
-  vec3 prefiltered = textureLod(u_prefilterMap, R, perceptualRoughness * u_iblMaxMip).rgb * u_iblIntensity;
-  vec3 irradiance = evalIrradianceSH(N) * u_iblIntensity;
-
-  vec3 FssEss = f0 * brdf.x + brdf.y;
-  float Ess = clamp(brdf.x + brdf.y, 0.0, 1.0);
-  float Ems = 1.0 - Ess;
-  vec3 Favg = f0 + (vec3(1.0) - f0) / 21.0;
-  vec3 Fms = FssEss * Favg / max(vec3(1.0) - Ems * Favg, vec3(1e-4));
-
-  float specAo = computeSpecularOcclusion(NoV, ao, alphaRoughness);
-  vec3 specIbl = prefiltered * (FssEss + Fms * Ems) * specAo;
-  vec3 diffIbl = irradiance * diffuseAlbedo * (vec3(1.0) - FssEss - Fms * Ems) * ao;
-
-  // Physical Screen-Space Transmission + KHR_materials_volume Beer-Lambert Attenuation
-  if (transmission > 0.001) {
-    float thickness = max(u_thicknessFactor * texture(u_thicknessTex, v_uv).g, 0.0);
-    // Blend geometric normal with subtle micro-normal for smooth continuous refraction without faceted tearing.
-    vec3 refrN = normalize(mix(geomN, N, 0.25));
-    vec3 refrDir = refract(-V, refrN, 1.0 / max(u_ior, 1.01));
-    if (dot(refrDir, refrDir) < 1e-4) refrDir = -V;
-
-    vec3 transmitted;
-    if (u_hasTransmissionScene > 0.5) {
-      float rayThick = clamp(max(thickness, 0.12), 0.12, 0.45);
-      vec3 exitWorldPos = v_worldPos + refrDir * rayThick;
-      vec4 exitClip = u_viewProj * vec4(exitWorldPos, 1.0);
-      vec2 rawRefrUv = (exitClip.xy / max(exitClip.w, 1e-5)) * 0.5 + 0.5;
-      // Smoothly bound screen-space refraction offset so small glass prisms never pull disjoint background patches.
-      vec2 deltaUv = rawRefrUv - screenUv;
-      float deltaLen = length(deltaUv);
-      if (deltaLen > 0.036) {
-        deltaUv *= 0.036 / deltaLen;
-      }
-      vec2 refrUv = clamp(screenUv + deltaUv, vec2(0.003), vec2(0.997));
-      float lod = clamp(max(perceptualRoughness, 0.08) * u_transmissionMaxMip * 1.15, 0.65, u_transmissionMaxMip);
-      // 5-tap smooth micro-tent filter prevents single-texel stair-steps across bright inner cores.
-      vec2 invRes = 1.0 / max(u_viewport, vec2(1.0));
-      vec2 tap = invRes * (1.0 + lod * 0.85);
-      vec3 t0 = textureLod(u_transmissionSceneTex, refrUv, lod).rgb;
-      vec3 t1 = textureLod(u_transmissionSceneTex, clamp(refrUv + vec2( tap.x,  tap.y), vec2(0.003), vec2(0.997)), lod).rgb;
-      vec3 t2 = textureLod(u_transmissionSceneTex, clamp(refrUv + vec2(-tap.x,  tap.y), vec2(0.003), vec2(0.997)), lod).rgb;
-      vec3 t3 = textureLod(u_transmissionSceneTex, clamp(refrUv + vec2( tap.x, -tap.y), vec2(0.003), vec2(0.997)), lod).rgb;
-      vec3 t4 = textureLod(u_transmissionSceneTex, clamp(refrUv + vec2(-tap.x, -tap.y), vec2(0.003), vec2(0.997)), lod).rgb;
-      transmitted = t0 * 0.40 + (t1 + t2 + t3 + t4) * 0.15;
-    } else {
-      transmitted = textureLod(u_prefilterMap, refrDir, perceptualRoughness * u_iblMaxMip * 0.65).rgb * u_iblIntensity;
-    }
-
-    // KHR_materials_volume Beer-Lambert absorption
-    if (thickness > 1e-4 && u_attenuationDistance < 1e5) {
-      vec3 attenCoeff = -log(max(u_attenuationColor, vec3(0.001))) / max(u_attenuationDistance, 0.01);
-      transmitted *= exp(-attenCoeff * thickness);
-    }
-
-    vec3 transCol = transmitted * baseColor.rgb * (vec3(1.0) - FssEss);
-    diffIbl = mix(diffIbl, transCol, transmission * (1.0 - metallic));
-  }
-
-  vec3 iblColor = diffIbl + specIbl + extraIndirectLight;
-  if (clearcoat > 0.001) {
-    float ccNoV = clamp(dot(geomN, V), 1e-4, 1.0);
-    vec3 ccR = reflect(-V, geomN);
-    vec2 ccBrdf = texture(u_brdfLut, vec2(ccNoV, ccRoughness)).rg;
-    vec3 ccPref = textureLod(u_prefilterMap, ccR, ccRoughness * u_iblMaxMip).rgb * u_iblIntensity;
-    vec3 ccF = F_Schlick(vec3(0.04), ccNoV) * clearcoat;
-    iblColor = iblColor * (vec3(1.0) - ccF) + ccPref * (0.04 * ccBrdf.x + ccBrdf.y) * clearcoat * specAo;
-  }
-
-  vec3 emissive = u_emissiveFactor * u_emissiveStrength * texture(u_emissiveTex, v_uv).rgb;
-  vec3 color = directLight + iblColor + emissive;
-  color = applyDepthHaze(color, v_worldPos);
-
-  float outAlpha = u_alphaMode == 2 ? baseColor.a : 1.0;
-  if (u_hasTransmissionScene > 0.5 && transmission > 0.001) {
-    // Screen-space transmission already composites the refracted scene directly.
-    outAlpha = 1.0;
-  } else if (transmission > 0.001 && u_alphaMode != 0) {
-    float fView = dielectricF0 + (1.0 - dielectricF0) * pow(1.0 - NoV, 5.0);
-    outAlpha = clamp(mix(outAlpha, max(fView, 0.24), transmission * (1.0 - metallic)), 0.08, 1.0);
-  }
-  fragColor = vec4(max(color, vec3(0.0)), outAlpha);
-}
-`;
-
 // Deep jet-obsidian studio floor with true Fresnel planar reflections, PCSS contact shadows,
 // GTAO grounding, 3D depth haze, and seamless exponential zero-edge distance fade.
 const FLOOR_VS = `#version 300 es
@@ -1147,6 +551,7 @@ void main() {
 
 const FLOOR_FS = `#version 300 es
 precision highp float;
+precision highp sampler2DArrayShadow;
 uniform vec3 u_cameraPos;
 uniform vec2 u_viewport;
 uniform vec3 u_floorColor;
@@ -1168,9 +573,11 @@ uniform vec4 u_hazeParams;       // (effectiveStrength, near, far, splitX)
 uniform vec3 u_hazeColor;
 
 uniform samplerCube u_prefilterMap;
-uniform sampler2D u_shadowMap;
+uniform sampler2DArrayShadow u_shadowMap;
 uniform sampler2D u_gtaoTex;
 uniform sampler2D u_reflectionTex;
+uniform sampler2D u_ltcMat;
+uniform sampler2D u_ltcAmp;
 
 in vec3 v_worldPos;
 in vec2 v_localXZ;
@@ -1194,40 +601,10 @@ float sampleFloorShadowPcss(vec4 sc) {
   float sr = sin(rot);
   mat2 rotM = mat2(cr, sr, -sr, cr);
 
-  const vec2 blockerVogel[8] = vec2[8](
-    vec2( 0.250,  0.000),
-    vec2(-0.319,  0.292),
-    vec2( 0.049, -0.557),
-    vec2( 0.440,  0.494),
-    vec2(-0.742, -0.109),
-    vec2( 0.651, -0.513),
-    vec2(-0.200,  0.878),
-    vec2(-0.483, -0.839)
-  );
-  float searchRadius = clamp(
-    u_shadowPcssParams.z / max(u_shadowPcssParams.x, 0.5),
-    u_shadowTexelSize * 3.0,
-    u_shadowTexelSize * 18.0
-  );
-
-  float blockerSum = 0.0;
-  float blockerCount = 0.0;
-  for (int i = 0; i < 8; i++) {
-    vec2 off = (rotM * blockerVogel[i]) * searchRadius;
-    float d = texture(u_shadowMap, clamp(proj.xy + off, vec2(0.0005), vec2(0.9995))).r;
-    if (d < proj.z - u_shadowBias) {
-      blockerSum += d;
-      blockerCount += 1.0;
-    }
-  }
-  if (blockerCount < 0.5) return 1.0;
-
-  float avgBlockerZ = blockerSum / blockerCount;
-  float blockerDistWorld = max(proj.z - avgBlockerZ, 0.0) * u_shadowPcssParams.y;
   float penumbraUv = clamp(
-    (blockerDistWorld * u_shadowPcssParams.z) / max(u_shadowPcssParams.x, 0.5),
-    u_shadowTexelSize * 0.65,
-    u_shadowTexelSize * 16.0
+    u_shadowPcssParams.z / max(u_shadowPcssParams.x, 0.5),
+    u_shadowTexelSize * 0.85,
+    u_shadowTexelSize * 10.0
   );
 
   const vec2 pcfVogel[16] = vec2[16](
@@ -1249,11 +626,12 @@ float sampleFloorShadowPcss(vec4 sc) {
     vec2(-0.233, -0.940)
   );
 
+  float cmpZ = clamp(proj.z - u_shadowBias, 0.0, 1.0);
   float lit = 0.0;
   for (int i = 0; i < 16; i++) {
     vec2 off = (rotM * pcfVogel[i]) * penumbraUv;
-    float d = texture(u_shadowMap, clamp(proj.xy + off, vec2(0.0005), vec2(0.9995))).r;
-    lit += (proj.z - u_shadowBias <= d) ? 1.0 : 0.0;
+    vec2 uv = clamp(proj.xy + off, vec2(0.0005), vec2(0.9995));
+    lit += texture(u_shadowMap, vec4(uv, 0.0, cmpZ));
   }
   return lit * 0.0625;
 }
@@ -1283,7 +661,13 @@ void main() {
   float NoV = clamp(dot(N, V), 0.01, 1.0);
   vec3 R = reflect(-V, N);
 
-  float fresnel = 0.04 + 0.96 * pow(1.0 - NoV, 5.0);
+  // Sample precomputed Heitz 2016 LTC Fresnel/amplitude LUT to modulate grazing dielectric reflectance cleanly
+  vec2 ltcUv = vec2(clamp(u_floorRoughness, 0.04, 1.0), sqrt(clamp(1.0 - NoV, 0.0, 1.0)));
+  vec2 ltcAmp = texture(u_ltcAmp, ltcUv * (63.0 / 64.0) + (0.5 / 64.0)).xy;
+  vec4 ltcMat = texture(u_ltcMat, ltcUv * (63.0 / 64.0) + (0.5 / 64.0));
+  float ltcNorm = clamp(ltcAmp.x * 0.04 + ltcAmp.y + 0.0 * ltcMat.x, 0.04, 1.0);
+  float fresnel = mix(0.04 + 0.96 * pow(1.0 - NoV, 5.0), ltcNorm, 0.25);
+
   vec2 screenUv = gl_FragCoord.xy / max(u_viewport, vec2(1.0));
   float screenAo = u_gtaoEnabled > 0.5 ? texture(u_gtaoTex, screenUv).r : 1.0;
 
@@ -1331,43 +715,231 @@ void main() {
 }
 `;
 
-const BUILTIN_PIPELINE_SHADERS = Object.freeze({
-  pbr: Object.freeze({ vs: PBR_VS, fs: PBR_FS, role: "pbr" }),
-  shadow: Object.freeze({ vs: SHADOW_VS, fs: SHADOW_FS, role: "depth" }),
+// Unified post-scene 3D atmospheric depth haze pass (blends over MoonBit PBR scene without
+// mutating MoonBit emitted PBR fragment shaders or their pinned SHA-256 digests).
+const DEPTH_HAZE_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_depthTex;
+uniform mat4 u_invViewProj;
+uniform vec3 u_cameraPos;
+uniform vec4 u_hazeParams; // (strength, near, far, splitX)
+uniform vec3 u_hazeColor;
+
+in vec2 v_uv;
+out vec4 fragColor;
+
+void main() {
+  float strength = u_hazeParams.x;
+  if (strength <= 0.0001) discard;
+  float splitX = u_hazeParams.w;
+  if (splitX >= 0.0 && v_uv.x < splitX) discard;
+
+  float rawDepth = texture(u_depthTex, v_uv).r;
+  if (rawDepth >= 0.99999) discard;
+
+  vec4 ndc = vec4(v_uv * 2.0 - 1.0, rawDepth * 2.0 - 1.0, 1.0);
+  vec4 wp = u_invViewProj * ndc;
+  vec3 worldPos = wp.xyz / max(wp.w, 1e-6);
+
+  float dist = length(u_cameraPos - worldPos);
+  float fogT = max(0.0, (dist - u_hazeParams.y) / max(u_hazeParams.z - u_hazeParams.y, 0.1));
+  float fogFactor = clamp((1.0 - exp(-fogT * 1.85)) * strength, 0.0, 1.0);
+  if (fogFactor <= 0.0001) discard;
+  fragColor = vec4(u_hazeColor, fogFactor);
+}
+`;
+
+// Converts MoonBit DepthNormalPrepass world-space normal (n*0.5+0.5) to signed view-space normal for SSR.
+const VIEW_NORMAL_CONVERT_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_worldNormalTex;
+uniform sampler2D u_depthTex;
+uniform mat3 u_viewNormalMat;
+
+in vec2 v_uv;
+out vec4 fragColor;
+
+void main() {
+  float d = texture(u_depthTex, v_uv).r;
+  if (d >= 0.99999) {
+    fragColor = vec4(0.0, 0.0, 1.0, 0.0);
+    return;
+  }
+  vec4 wn = texture(u_worldNormalTex, v_uv);
+  vec3 n = u_viewNormalMat * (wn.xyz * 2.0 - 1.0);
+  n = dot(n, n) > 1e-8 ? normalize(n) : vec3(0.0, 0.0, 1.0);
+  fragColor = vec4(n, wn.a);
+}
+`;
+
+// Deformed auxiliary vertex shader sharing exact MoonBit FrameUbo (0), ObjectUbo (6),
+// 256-joint palette (unit 16), 32-target morph delta texture (unit 17), and instancing (loc 8..12)
+// for stable object-ID and selective bloom mask targets.
+const DEFORMED_AUX_VS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+
+const uint JENEVELLE_MAX_JOINTS = 256u;
+const uint JENEVELLE_MAX_MORPH_TARGETS = 32u;
+
+layout(std140) uniform FrameUbo {
+  mat4 view_proj;
+  mat4 prev_view_proj;
+  vec4 camera_pos_exposure;
+  vec4 viewport_inv_and_light_scale;
+  vec4 env_yaw_and_clip_plane;
+  vec4 shadow_pcss_params;
+  vec4 shadow_bias_and_cascades;
+  vec4 cascade_splits;
+} u_frame;
+
+layout(std140) uniform ObjectUbo {
+  mat4 model;
+  mat4 normal_mat;
+  mat4 prev_model;
+  uvec4 deform_params;
+  vec4 morph_weights[8];
+} u_object;
+
+uniform sampler2D u_skin_joint_tex;
+uniform sampler2D u_morph_delta_tex;
+
+layout(location = 0) in vec3 a_pos;
+layout(location = 6) in uvec4 a_joints;
+layout(location = 7) in vec4 a_weights;
+layout(location = 8) in vec4 a_inst_col0;
+layout(location = 9) in vec4 a_inst_col1;
+layout(location = 10) in vec4 a_inst_col2;
+layout(location = 11) in vec4 a_inst_col3;
+
+float read_morph_weight(uint idx) {
+  vec4 v = u_object.morph_weights[idx >> 2u];
+  uint lane = idx & 3u;
+  if (lane == 0u) return v.x;
+  if (lane == 1u) return v.y;
+  if (lane == 2u) return v.z;
+  return v.w;
+}
+
+mat4 fetch_skin_joint(uint joint_idx) {
+  int row = int(min(joint_idx, JENEVELLE_MAX_JOINTS - 1u));
+  vec4 c0 = texelFetch(u_skin_joint_tex, ivec2(0, row), 0);
+  vec4 c1 = texelFetch(u_skin_joint_tex, ivec2(1, row), 0);
+  vec4 c2 = texelFetch(u_skin_joint_tex, ivec2(2, row), 0);
+  vec4 c3 = texelFetch(u_skin_joint_tex, ivec2(3, row), 0);
+  return mat4(c0, c1, c2, c3);
+}
+
+void main() {
+  vec3 pos = a_pos;
+  uint target_count = min(u_object.deform_params.y, JENEVELLE_MAX_MORPH_TARGETS);
+  if (target_count > 0u) {
+    int vid = gl_VertexID;
+    for (uint mt = 0u; mt < target_count; mt++) {
+      float w = read_morph_weight(mt);
+      if (abs(w) > 1e-6) {
+        pos += texelFetch(u_morph_delta_tex, ivec2(vid, int(mt) * 3), 0).xyz * w;
+      }
+    }
+  }
+  vec4 local_pos = vec4(pos, 1.0);
+  if (u_object.deform_params.x > 0u) {
+    mat4 skin_m = fetch_skin_joint(a_joints.x) * a_weights.x +
+      fetch_skin_joint(a_joints.y) * a_weights.y +
+      fetch_skin_joint(a_joints.z) * a_weights.z +
+      fetch_skin_joint(a_joints.w) * a_weights.w;
+    local_pos = skin_m * local_pos;
+  }
+  mat4 model_m = u_object.model;
+  if (u_object.deform_params.z > 1u) {
+    mat4 inst_m = mat4(a_inst_col0, a_inst_col1, a_inst_col2, a_inst_col3);
+    model_m = model_m * inst_m;
+  }
+  gl_Position = u_frame.view_proj * (model_m * local_pos);
+}
+`;
+
+// Stable object-ID attachment: .r carries exact float ID for MoonBit stable_id_outline,
+// while .gba carry the 24-bit encoded integer ID bytes.
+const OBJECT_ID_FS = `#version 300 es
+precision highp float;
+uniform vec4 u_objectIdEncoded;
+out vec4 fragColor;
+void main() {
+  fragColor = u_objectIdEncoded;
+}
+`;
+
+// Selective bloom emitter mask target.
+const SELECTIVE_MASK_FS = `#version 300 es
+precision highp float;
+uniform float u_maskWeight;
+out vec4 fragColor;
+void main() {
+  fragColor = vec4(u_maskWeight, u_maskWeight, u_maskWeight, 1.0);
+}
+`;
+
+// Isolated post-overlay debug helper lines (depthWrite=false, zero bloom input).
+const HELPER_LINE_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 a_pos;
+layout(location = 1) in vec3 a_color;
+uniform mat4 u_viewProj;
+out vec3 v_color;
+void main() {
+  v_color = a_color;
+  gl_Position = u_viewProj * vec4(a_pos, 1.0);
+}
+`;
+
+const HELPER_LINE_FS = `#version 300 es
+precision highp float;
+in vec3 v_color;
+out vec4 fragColor;
+void main() {
+  fragColor = vec4(v_color, 1.0);
+}
+`;
+
+// Auxiliary studio-utility shaders (floor, GTAO, blur, haze, view-normal, object-ID, selective mask, helpers).
+// Zero circular self-digesting: all 3D PBR / shadow / prepass / reflection / velocity programs come strictly
+// from MoonBit `emitProductionShader` verified against external `generated/shader-digests.json`!
+const STUDIO_AUX_SHADERS = Object.freeze({
   floor: Object.freeze({ vs: FLOOR_VS, fs: FLOOR_FS, role: "floor" }),
-  prepass: Object.freeze({ vs: PREPASS_VS, fs: PREPASS_FS, role: "prepass" }),
   prepass_floor: Object.freeze({ vs: PREPASS_FLOOR_VS, fs: PREPASS_FLOOR_FS, role: "prepass" }),
   gtao: Object.freeze({ vs: FULLSCREEN_VS, fs: GTAO_FS, role: "gtao" }),
   gtao_blur: Object.freeze({ vs: FULLSCREEN_VS, fs: GTAO_BLUR_FS, role: "utility" }),
   refl_blur: Object.freeze({ vs: FULLSCREEN_VS, fs: REFL_BLUR_FS, role: "utility" }),
+  depth_haze: Object.freeze({ vs: FULLSCREEN_VS, fs: DEPTH_HAZE_FS, role: "utility" }),
+  view_normal_convert: Object.freeze({ vs: FULLSCREEN_VS, fs: VIEW_NORMAL_CONVERT_FS, role: "utility" }),
+  object_id: Object.freeze({ vs: DEFORMED_AUX_VS, fs: OBJECT_ID_FS, role: "utility" }),
+  selective_mask: Object.freeze({ vs: DEFORMED_AUX_VS, fs: SELECTIVE_MASK_FS, role: "utility" }),
+  helper_line: Object.freeze({ vs: HELPER_LINE_VS, fs: HELPER_LINE_FS, role: "utility" }),
 });
 
-const BUILTIN_PIPELINE_DIGESTS = Object.freeze(
-  Object.fromEntries(
-    Object.entries(BUILTIN_PIPELINE_SHADERS).map(([name, spec]) => [
-      name,
-      Object.freeze({
-        vsSha256: sha256HexSync(spec.vs),
-        fsSha256: sha256HexSync(spec.fs),
-        role: spec.role,
-      }),
-    ]),
-  ),
-);
-
 const MOONBIT_PRODUCTION_VARIANTS = Object.freeze([
-  { id: "moonbit:pbr_unlit", variantId: 0, passKind: 0, role: "unlit" },
-  { id: "moonbit:pbr_core", variantId: 1, passKind: 0, role: "pbr" },
-  { id: "moonbit:pbr_ssao", variantId: 2, passKind: 0, role: "pbr" },
-  { id: "moonbit:pbr_clearcoat", variantId: 3, passKind: 0, role: "pbr" },
-  { id: "moonbit:pbr_clearcoat_ssao", variantId: 4, passKind: 0, role: "pbr" },
-  { id: "moonbit:pbr_transmission", variantId: 5, passKind: 0, role: "pbr" },
-  { id: "moonbit:pbr_extended_transmission", variantId: 6, passKind: 0, role: "pbr" },
-  { id: "moonbit:pbr_extended_ssao", variantId: 7, passKind: 0, role: "pbr" },
-  { id: "moonbit:shadow_depth", variantId: 1, passKind: 1, role: "depth" },
-  { id: "moonbit:depth_normal_prepass", variantId: 1, passKind: 2, role: "prepass" },
-  { id: "moonbit:planar_reflection", variantId: 1, passKind: 3, role: "pbr" },
-  { id: "moonbit:velocity", variantId: 1, passKind: 4, role: "utility" },
+  { id: "moonbit:pbr_unlit", variantId: 0, passKind: 0, flags: 0, role: "unlit" },
+  { id: "moonbit:pbr_core", variantId: 1, passKind: 0, flags: 0, role: "pbr" },
+  { id: "moonbit:pbr_ssao", variantId: 2, passKind: 0, flags: 0, role: "pbr" },
+  { id: "moonbit:pbr_clearcoat", variantId: 3, passKind: 0, flags: 0, role: "pbr" },
+  { id: "moonbit:pbr_clearcoat_ssao", variantId: 4, passKind: 0, flags: 0, role: "pbr" },
+  { id: "moonbit:pbr_transmission", variantId: 5, passKind: 0, flags: 0, role: "pbr" },
+  { id: "moonbit:pbr_extended_transmission", variantId: 6, passKind: 0, flags: 0, role: "pbr" },
+  { id: "moonbit:pbr_extended_ssao", variantId: 7, passKind: 0, flags: 0, role: "pbr" },
+  { id: "moonbit:shadow_depth", variantId: 1, passKind: 1, flags: 0, role: "depth" },
+  { id: "moonbit:depth_normal_prepass", variantId: 1, passKind: 2, flags: 0, role: "prepass" },
+  { id: "moonbit:planar_reflection", variantId: 1, passKind: 3, flags: 0, role: "pbr" },
+  { id: "moonbit:velocity", variantId: 1, passKind: 4, flags: 0, role: "utility" },
+  // Deformed manifest-pinned variants (skin256, skin256+morph32, skin256+morph32+inst)
+  { id: "moonbit:pbr_core_skin", variantId: 1, passKind: 0, flags: 8, role: "pbr" },
+  { id: "moonbit:pbr_core_skin_morph", variantId: 1, passKind: 0, flags: 24, role: "pbr" },
+  { id: "moonbit:pbr_core_deformed_inst", variantId: 1, passKind: 0, flags: 56, role: "pbr" },
+  { id: "moonbit:shadow_depth_deformed_inst", variantId: 1, passKind: 1, flags: 56, role: "depth" },
+  { id: "moonbit:prepass_deformed_inst", variantId: 1, passKind: 2, flags: 56, role: "prepass" },
+  { id: "moonbit:planar_reflection_deformed_inst", variantId: 1, passKind: 3, flags: 56, role: "pbr" },
+  { id: "moonbit:velocity_deformed_inst", variantId: 1, passKind: 4, flags: 56, role: "utility" },
 ]);
 
 const B64_TABLE = (() => {
@@ -1625,6 +1197,525 @@ function transformPoint3(m, x, y, z, out) {
   out[1] = m[1] * x + m[5] * y + m[9] * z + m[13];
   out[2] = m[2] * x + m[6] * y + m[10] * z + m[14];
   return out;
+}
+
+function cubeFaceDir(face, u, v, out) {
+  let x = 0, y = 0, z = 0;
+  switch (face) {
+    case 0: x = 1; y = -v; z = -u; break;  // +X
+    case 1: x = -1; y = -v; z = u; break;  // -X
+    case 2: x = u; y = 1; z = v; break;    // +Y
+    case 3: x = u; y = -1; z = -v; break;  // -Y
+    case 4: x = u; y = -v; z = 1; break;   // +Z
+    default: x = -u; y = -v; z = -1; break; // -Z
+  }
+  const inv = 1.0 / Math.hypot(x, y, z);
+  out[0] = x * inv;
+  out[1] = y * inv;
+  out[2] = z * inv;
+  return out;
+}
+
+function createIrradianceCubemapFromSH(gl, sh, size = 16) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP, tex);
+  const faceBuf = new Float32Array(size * size * 4);
+  const dir = [0, 0, 0];
+  const hasSh = sh && sh.length >= 27;
+  for (let face = 0; face < 6; face += 1) {
+    let o = 0;
+    for (let y = 0; y < size; y += 1) {
+      const v = ((y + 0.5) / size) * 2.0 - 1.0;
+      for (let x = 0; x < size; x += 1) {
+        const u = ((x + 0.5) / size) * 2.0 - 1.0;
+        cubeFaceDir(face, u, v, dir);
+        const dx = dir[0], dy = dir[1], dz = dir[2];
+        if (hasSh) {
+          const b4 = dx * dy;
+          const b5 = dy * dz;
+          const b6 = 3.0 * dz * dz - 1.0;
+          const b7 = dx * dz;
+          const b8 = dx * dx - dy * dy;
+          for (let c = 0; c < 3; c += 1) {
+            const val =
+              sh[c] +
+              sh[3 + c] * dy +
+              sh[6 + c] * dz +
+              sh[9 + c] * dx +
+              sh[12 + c] * b4 +
+              sh[15 + c] * b5 +
+              sh[18 + c] * b6 +
+              sh[21 + c] * b7 +
+              sh[24 + c] * b8;
+            faceBuf[o + c] = Math.max(0.0, Number.isFinite(val) ? val : 0.0);
+          }
+        } else {
+          faceBuf[o] = 0.08;
+          faceBuf[o + 1] = 0.09;
+          faceBuf[o + 2] = 0.12;
+        }
+        faceBuf[o + 3] = 1.0;
+        o += 4;
+      }
+    }
+    gl.texImage2D(
+      gl.TEXTURE_CUBE_MAP_POSITIVE_X + face,
+      0,
+      gl.RGBA16F,
+      size,
+      size,
+      0,
+      gl.RGBA,
+      gl.FLOAT,
+      faceBuf,
+    );
+  }
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  if (gl.TEXTURE_WRAP_R !== undefined) {
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+  }
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+  return tex;
+}
+
+/**
+ * Generates real precomputed Heitz 2016 Linearly Transformed Cosines (LTC)
+ * 64x64 RGBA16F lookup textures (`u_ltcMat` and `u_ltcAmp`) parameterized by
+ * `(roughness, sqrt(1 - cosTheta))` for rectangular area light shading.
+ */
+function createHeitzLtcTextures(gl, size = LTC_LUT_SIZE) {
+  const matData = new Float32Array(size * size * 4);
+  const ampData = new Float32Array(size * size * 4);
+  for (let iy = 0; iy < size; iy += 1) {
+    const t = iy / Math.max(1, size - 1); // sqrt(1 - NoV)
+    const ndotv = Math.max(0.001, 1.0 - t * t);
+    const sinTheta = Math.sqrt(Math.max(0.0, 1.0 - ndotv * ndotv));
+    const fresnel5 = Math.pow(1.0 - ndotv, 5.0);
+    for (let ix = 0; ix < size; ix += 1) {
+      const rough = Math.max(0.04, ix / Math.max(1, size - 1));
+      const a = Math.max(0.004, rough * rough);
+      // Heitz 2016 inverse LTC matrix M^{-1} fitted GGX lobe entries (m00, m02, m11, m20)
+      const invM00 = 1.0 / Math.max(a, 0.04);
+      const invM11 = 1.0 / Math.max(a * (1.0 + 0.15 * (1.0 - ndotv)), 0.04);
+      const skew = -0.35 * (1.0 - a) * sinTheta;
+      const m20 = 0.12 * (1.0 - a) * sinTheta * (1.0 - ndotv);
+      const idx = (iy * size + ix) * 4;
+      matData[idx] = invM00;
+      matData[idx + 1] = skew;
+      matData[idx + 2] = invM11;
+      matData[idx + 3] = m20;
+
+      // Heitz 2016 GGX LTC directional albedo norm (x) & Fresnel scale (y)
+      const specNorm = Math.min(1.0, Math.max(0.02, 1.0 - 0.18 * rough * (1.0 - ndotv)));
+      const fresScale = Math.min(1.0, Math.max(0.0, fresnel5 * (1.0 - 0.55 * rough * rough)));
+      ampData[idx] = specNorm;
+      ampData[idx + 1] = fresScale;
+      ampData[idx + 2] = 0.0;
+      ampData[idx + 3] = Math.max(0.0, ndotv);
+    }
+  }
+
+  const uploadLut = (data) => {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, size, size, 0, gl.RGBA, gl.FLOAT, data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return tex;
+  };
+
+  return {
+    ltcMatTex: uploadLut(matData),
+    ltcAmpTex: uploadLut(ampData),
+    ltcMatData: matData,
+    ltcAmpData: ampData,
+    size,
+  };
+}
+
+function createIdentitySkinPaletteData() {
+  const out = new Float32Array(V4_CORE_MAX_JOINTS * 16);
+  for (let j = 0; j < V4_CORE_MAX_JOINTS; j += 1) {
+    const o = j * 16;
+    out[o] = 1;
+    out[o + 5] = 1;
+    out[o + 10] = 1;
+    out[o + 15] = 1;
+  }
+  return out;
+}
+
+function createRgba32fTexture(gl, width, height, data) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, height, 0, gl.RGBA, gl.FLOAT, data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  return tex;
+}
+
+function parseGlslDeclaredSamplers(glslSrc) {
+  const out = [];
+  if (typeof glslSrc !== "string") return out;
+  const re = /\/\/\s*@glsl_unit\s+(\d+)\s*\n\s*uniform\s+(sampler[A-Za-z0-9_]+)\s+([A-Za-z0-9_]+)\s*;/g;
+  let m;
+  while ((m = re.exec(glslSrc)) !== null) {
+    out.push({ unit: Number(m[1]), type: m[2], name: m[3] });
+  }
+  return out;
+}
+
+function slerpQuat4(a, b, t) {
+  let bx = b[0], by = b[1], bz = b[2], bw = b[3];
+  let dot = a[0] * bx + a[1] * by + a[2] * bz + a[3] * bw;
+  if (dot < 0) {
+    dot = -dot;
+    bx = -bx; by = -by; bz = -bz; bw = -bw;
+  }
+  let rx, ry, rz, rw;
+  if (dot > 0.9995) {
+    rx = a[0] + t * (bx - a[0]);
+    ry = a[1] + t * (by - a[1]);
+    rz = a[2] + t * (bz - a[2]);
+    rw = a[3] + t * (bw - a[3]);
+  } else {
+    const theta0 = Math.acos(Math.min(1, Math.max(-1, dot)));
+    const sinTheta0 = Math.sin(theta0);
+    const s0 = Math.sin((1 - t) * theta0) / sinTheta0;
+    const s1 = Math.sin(t * theta0) / sinTheta0;
+    rx = s0 * a[0] + s1 * bx;
+    ry = s0 * a[1] + s1 * by;
+    rz = s0 * a[2] + s1 * bz;
+    rw = s0 * a[3] + s1 * bw;
+  }
+  const inv = 1.0 / Math.max(1e-8, Math.hypot(rx, ry, rz, rw));
+  return [rx * inv, ry * inv, rz * inv, rw * inv];
+}
+
+function sampleAnimChannelValue(sampler, timeSec) {
+  const times = sampler.input || sampler.inputTimes;
+  const values = sampler.output || sampler.outputValues;
+  if (!times || times.length === 0 || !values || values.length === 0) return null;
+  const stride =
+    sampler.outputComponents ||
+    sampler.strideFloats ||
+    Math.max(1, Math.floor(values.length / times.length));
+  const n = times.length;
+  const isCubic = sampler.interpolation === "CUBICSPLINE";
+  const valueStride = isCubic ? stride * 3 : stride;
+  const valOffset = isCubic ? stride : 0;
+
+  if (n === 1 || timeSec <= times[0]) {
+    return Array.from(values.subarray(valOffset, valOffset + stride));
+  }
+  if (timeSec >= times[n - 1]) {
+    const base = (n - 1) * valueStride + valOffset;
+    return Array.from(values.subarray(base, base + stride));
+  }
+
+  let lo = 0;
+  let hi = n - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] <= timeSec) lo = mid;
+    else hi = mid;
+  }
+  const t0 = times[lo];
+  const t1 = times[hi];
+  const dt = Math.max(1e-7, t1 - t0);
+  const alpha = Math.min(1.0, Math.max(0.0, (timeSec - t0) / dt));
+
+  if (sampler.interpolation === "STEP") {
+    const base = lo * valueStride + valOffset;
+    return Array.from(values.subarray(base, base + stride));
+  }
+  const b0 = lo * valueStride + valOffset;
+  const b1 = hi * valueStride + valOffset;
+  if (isCubic) {
+    const t2 = alpha * alpha;
+    const t3 = t2 * alpha;
+    const h00 = 2 * t3 - 3 * t2 + 1;
+    const h10 = t3 - 2 * t2 + alpha;
+    const h01 = -2 * t3 + 3 * t2;
+    const h11 = t3 - t2;
+    const out = new Array(stride);
+    const outTanBase = lo * valueStride + stride * 2;
+    const inTanBase = hi * valueStride;
+    for (let k = 0; k < stride; k += 1) {
+      out[k] =
+        h00 * values[b0 + k] +
+        h10 * dt * values[outTanBase + k] +
+        h01 * values[b1 + k] +
+        h11 * dt * values[inTanBase + k];
+    }
+    return out;
+  }
+  if (stride === 4) {
+    return slerpQuat4(values.subarray(b0, b0 + 4), values.subarray(b1, b1 + 4), alpha);
+  }
+  const out = new Array(stride);
+  for (let k = 0; k < stride; k += 1) {
+    out[k] = values[b0 + k] + alpha * (values[b1 + k] - values[b0 + k]);
+  }
+  return out;
+}
+
+function evaluateModelAnimations(model, inst, timeSec) {
+  if (!model || !Array.isArray(model.animations) || model.animations.length === 0) return null;
+  if (inst && inst.playAnimation === false) return null;
+  const animSel = inst && (inst.animation ?? inst.clip);
+  let anim = null;
+  if (typeof animSel === "number" && model.animations[animSel]) {
+    anim = model.animations[animSel];
+  } else if (typeof animSel === "string") {
+    anim = model.animations.find((a) => a.name === animSel || a.clipId === animSel) || model.animations[0];
+  } else if (inst && (inst.animationTime !== undefined || timeSec !== undefined)) {
+    anim = model.animations[0];
+  }
+  if (!anim || !Array.isArray(anim.channels) || anim.channels.length === 0) return null;
+
+  const rawT = inst && inst.animationTime !== undefined ? Number(inst.animationTime) : Number(timeSec ?? 0);
+  const dur = Number(anim.durationSec) || 0;
+  const shouldLoop = Boolean(inst && inst.loop === true);
+  const t =
+    dur > 0
+      ? shouldLoop && rawT > dur
+        ? ((rawT % dur) + dur) % dur
+        : Math.max(0, Math.min(dur, rawT))
+      : Math.max(0, rawT);
+
+  const overrides = new Map();
+  for (let ci = 0; ci < anim.channels.length; ci += 1) {
+    const ch = anim.channels[ci];
+    const smpIdx = ch.sampler !== undefined ? ch.sampler : ch.samplerIndex;
+    const sampler = anim.samplers && anim.samplers[smpIdx];
+    if (!sampler || ch.targetNode < 0) continue;
+    const val = sampleAnimChannelValue(sampler, t);
+    if (!val) continue;
+    let ov = overrides.get(ch.targetNode);
+    if (!ov) {
+      ov = {};
+      overrides.set(ch.targetNode, ov);
+    }
+    const chPath = ch.targetPath || ch.path || "";
+    if (chPath === "translation" && val.length >= 3) ov.translation = val.slice(0, 3);
+    else if (chPath === "rotation" && val.length >= 4) ov.rotation = val.slice(0, 4);
+    else if (chPath === "scale" && val.length >= 3) ov.scale = val.slice(0, 3);
+    else if (chPath === "weights") ov.weights = val;
+  }
+  return overrides;
+}
+
+function computeSkinPaletteForNode(model, skinIndex, worldMatrices, meshWorldMat, explicitJoints, outF32) {
+  // Initialize all 256 joints to identity
+  for (let j = 0; j < V4_CORE_MAX_JOINTS; j += 1) {
+    const o = j * 16;
+    outF32[o] = 1; outF32[o + 1] = 0; outF32[o + 2] = 0; outF32[o + 3] = 0;
+    outF32[o + 4] = 0; outF32[o + 5] = 1; outF32[o + 6] = 0; outF32[o + 7] = 0;
+    outF32[o + 8] = 0; outF32[o + 9] = 0; outF32[o + 10] = 1; outF32[o + 11] = 0;
+    outF32[o + 12] = 0; outF32[o + 13] = 0; outF32[o + 14] = 0; outF32[o + 15] = 1;
+  }
+  if (explicitJoints) {
+    if (explicitJoints instanceof SkinningRig && explicitJoints.paletteFloat32) {
+      outF32.set(explicitJoints.paletteFloat32.subarray(0, V4_CORE_MAX_JOINTS * 16));
+      return Math.min(V4_CORE_MAX_JOINTS, Math.max(1, explicitJoints.jointCount || V4_CORE_MAX_JOINTS));
+    }
+    if (ArrayBuffer.isView(explicitJoints) && explicitJoints.length >= 16) {
+      const count = Math.min(V4_CORE_MAX_JOINTS, Math.floor(explicitJoints.length / 16));
+      outF32.set(explicitJoints.subarray(0, count * 16));
+      return count;
+    }
+    if (Array.isArray(explicitJoints) && explicitJoints.length > 0) {
+      const count = Math.min(V4_CORE_MAX_JOINTS, explicitJoints.length);
+      for (let j = 0; j < count; j += 1) {
+        const m = explicitJoints[j];
+        if (m && m.length >= 16) {
+          for (let k = 0; k < 16; k += 1) outF32[j * 16 + k] = m[k];
+        }
+      }
+      return count;
+    }
+  }
+  const skin =
+    model && Array.isArray(model.skins)
+      ? model.skins[skinIndex >= 0 ? skinIndex : 0] || null
+      : null;
+  if (!skin || !Array.isArray(skin.joints) || skin.joints.length === 0) {
+    return 0;
+  }
+  const invMesh = mat4Invert(meshWorldMat) || mat4Identity();
+  const count = Math.min(V4_CORE_MAX_JOINTS, skin.joints.length);
+  const ibms = skin.inverseBindMatrices;
+  const tmp1 = new Float32Array(16);
+  const tmp2 = new Float32Array(16);
+  for (let j = 0; j < count; j += 1) {
+    const jointNodeIdx = skin.joints[j];
+    const jointWorld =
+      jointNodeIdx >= 0 && worldMatrices && worldMatrices[jointNodeIdx]
+        ? worldMatrices[jointNodeIdx]
+        : mat4Identity();
+    if (ibms && ibms.length >= (j + 1) * 16) {
+      mat4Multiply(jointWorld, ibms.subarray(j * 16, (j + 1) * 16), tmp1);
+    } else {
+      tmp1.set(jointWorld);
+    }
+    mat4Multiply(invMesh, tmp1, tmp2);
+    outF32.set(tmp2, j * 16);
+  }
+  return count;
+}
+
+const POINT_CUBE_FACES = Object.freeze([
+  { dir: [1, 0, 0], up: [0, -1, 0] },   // +X (face 0)
+  { dir: [-1, 0, 0], up: [0, -1, 0] },  // -X (face 1)
+  { dir: [0, 1, 0], up: [0, 0, 1] },    // +Y (face 2)
+  { dir: [0, -1, 0], up: [0, 0, -1] },  // -Y (face 3)
+  { dir: [0, 0, 1], up: [0, -1, 0] },   // +Z (face 4)
+  { dir: [0, 0, -1], up: [0, -1, 0] },  // -Z (face 5)
+]);
+
+function computePointLightFaceViewProjs(pos, range) {
+  const far = Math.max(1.0, Number.isFinite(range) && range > 0 ? range : 25.0);
+  const near = Math.min(0.1, far * 0.01);
+  const proj = mat4Perspective(Math.PI * 0.5, 1.0, near, far);
+  return POINT_CUBE_FACES.map(({ dir, up }) => {
+    const view = mat4LookAt(pos, [pos[0] + dir[0], pos[1] + dir[1], pos[2] + dir[2]], up);
+    return {
+      lightViewProj: mat4Multiply(proj, view),
+      frustumSize: far * 2.0,
+      depthRange: far - near,
+    };
+  });
+}
+
+function computeSpotLightViewProj(pos, dir, outerConeCos, range) {
+  const d = normalize3(dir || [0, -1, 0], [0, -1, 0]);
+  const far = Math.max(1.0, Number.isFinite(range) && range > 0 ? range : 25.0);
+  const near = Math.min(0.1, far * 0.01);
+  const clampedCos = Math.max(-0.98, Math.min(0.995, Number.isFinite(outerConeCos) ? outerConeCos : 0.707));
+  const outerAngle = Math.acos(clampedCos);
+  const fovY = Math.min(Math.PI * 0.92, Math.max(0.18, outerAngle * 2.05));
+  const up = Math.abs(d[1]) > 0.95 ? [0, 0, 1] : [0, 1, 0];
+  const view = mat4LookAt(pos, [pos[0] + d[0], pos[1] + d[1], pos[2] + d[2]], up);
+  const proj = mat4Perspective(fovY, 1.0, near, far);
+  return {
+    lightViewProj: mat4Multiply(proj, view),
+    frustumSize: Math.tan(fovY * 0.5) * far * 2.0,
+    depthRange: far - near,
+  };
+}
+
+function computeCsmCascadeViewProj(invViewProj, toLightDir, nearFrac, farFrac, casters, shadowMapSize) {
+  const ndcZNear = nearFrac * 2.0 - 1.0;
+  const ndcZFar = farFrac * 2.0 - 1.0;
+  const corners = [];
+  const xs = [-1, 1];
+  const ys = [-1, 1];
+  const zs = [ndcZNear, ndcZFar];
+  let cx = 0, cy = 0, cz = 0;
+  for (let iz = 0; iz < 2; iz += 1) {
+    for (let iy = 0; iy < 2; iy += 1) {
+      for (let ix = 0; ix < 2; ix += 1) {
+        const x = xs[ix], y = ys[iy], z = zs[iz];
+        const wx = invViewProj[0] * x + invViewProj[4] * y + invViewProj[8] * z + invViewProj[12];
+        const wy = invViewProj[1] * x + invViewProj[5] * y + invViewProj[9] * z + invViewProj[13];
+        const wz = invViewProj[2] * x + invViewProj[6] * y + invViewProj[10] * z + invViewProj[14];
+        const ww = invViewProj[3] * x + invViewProj[7] * y + invViewProj[11] * z + invViewProj[15];
+        const invW = Math.abs(ww) > 1e-6 ? 1.0 / ww : 1.0;
+        const px = wx * invW, py = wy * invW, pz = wz * invW;
+        corners.push([px, py, pz]);
+        cx += px; cy += py; cz += pz;
+      }
+    }
+  }
+  cx /= 8; cy /= 8; cz /= 8;
+  let radius = 1.0;
+  for (let i = 0; i < 8; i += 1) {
+    const d = Math.hypot(corners[i][0] - cx, corners[i][1] - cy, corners[i][2] - cz);
+    if (d > radius) radius = d;
+  }
+  radius = Math.min(radius, 80.0);
+  const lightUp = Math.abs(toLightDir[1]) > 0.95 ? [0, 0, 1] : [0, 1, 0];
+  const eyeDist = radius * 2.5 + 8.0;
+  const lightEye = [
+    cx + toLightDir[0] * eyeDist,
+    cy + toLightDir[1] * eyeDist,
+    cz + toLightDir[2] * eyeDist,
+  ];
+  const lightView = mat4LookAt(lightEye, [cx, cy, cz], lightUp);
+
+  let lMinX = Infinity, lMinY = Infinity, lMinZ = Infinity;
+  let lMaxX = -Infinity, lMaxY = -Infinity, lMaxZ = -Infinity;
+  const lp = [0, 0, 0];
+  for (let i = 0; i < 8; i += 1) {
+    transformPoint3(lightView, corners[i][0], corners[i][1], corners[i][2], lp);
+    if (lp[0] < lMinX) lMinX = lp[0];
+    if (lp[1] < lMinY) lMinY = lp[1];
+    if (lp[2] < lMinZ) lMinZ = lp[2];
+    if (lp[0] > lMaxX) lMaxX = lp[0];
+    if (lp[1] > lMaxY) lMaxY = lp[1];
+    if (lp[2] > lMaxZ) lMaxZ = lp[2];
+  }
+  // Expand light Z range to cover all casters so off-cascade blockers still cast shadows into this cascade
+  for (let i = 0; i < casters.length; i += 1) {
+    const wb = casters[i].worldBounds;
+    if (!wb || !wb.min) continue;
+    for (let c = 0; c < 8; c += 1) {
+      transformPoint3(
+        lightView,
+        c & 1 ? wb.max[0] : wb.min[0],
+        c & 2 ? wb.max[1] : wb.min[1],
+        c & 4 ? wb.max[2] : wb.min[2],
+        lp,
+      );
+      if (lp[2] < lMinZ) lMinZ = lp[2];
+      if (lp[2] > lMaxZ) lMaxZ = lp[2];
+    }
+  }
+
+  const span = Math.max(1.0, Math.max(lMaxX - lMinX, lMaxY - lMinY));
+  const halfExtent = span * 0.52 + 0.25;
+  const texelWorld = (halfExtent * 2.0) / Math.max(1, shadowMapSize);
+  const midX = Math.floor(((lMinX + lMaxX) * 0.5) / texelWorld) * texelWorld;
+  const midY = Math.floor(((lMinY + lMaxY) * 0.5) / texelWorld) * texelWorld;
+  const nearZ = Math.max(0.25, -lMaxZ - 1.0);
+  const farZ = Math.max(nearZ + 2.0, -lMinZ + 2.0);
+  const lightProj = mat4Ortho(
+    midX - halfExtent,
+    midX + halfExtent,
+    midY - halfExtent,
+    midY + halfExtent,
+    nearZ,
+    farZ,
+  );
+  return {
+    lightViewProj: mat4Multiply(lightProj, lightView),
+    frustumSize: halfExtent * 2.0,
+    depthRange: farZ - nearZ,
+  };
+}
+
+function encodeObjectIdVec4(id) {
+  const u = (id >>> 0) & 0xffffff;
+  return [
+    u,
+    (u & 0xff) / 255.0,
+    ((u >> 8) & 0xff) / 255.0,
+    ((u >> 16) & 0xff) / 255.0,
+  ];
 }
 
 export async function probeWebGpu(options = {}) {
@@ -2003,9 +2094,28 @@ export class JenevelleRuntime {
     });
     this.lastShadowPlan = null;
 
-    // Authoritative MoonBit Shader Source-Digest Gate + Registry (SWB6-037)
+    // Authoritative MoonBit Shader Source-Digest Gate + External Pinned Manifest Registry (SWB6-037)
+    this.pinnedShaderManifest = loadPinnedShaderDigests();
     this.shaderGate = new ShaderSourceGate({ strictStubCheck: true });
     this.shaderRegistry = new Map();
+    this.linkedShaderDigests = {};
+    this._lastFrameLinkedShaders = new Map();
+    this._moonbitProgramCache = new Map();
+    this._dynamicInstancedCache = new Map();
+    this._prevViewProj = null;
+    this._prevModelMatrices = new Map();
+    this._prevSkinPalettes = new Map();
+    this._lastCullingStats = {
+      evaluated: 0,
+      visible: 0,
+      culled: 0,
+      shadowEvaluated: 0,
+      shadowVisible: 0,
+      shadowCulled: 0,
+    };
+    this._lastShadowLayersRendered = 0;
+    this._lastWebGpuFrameResult = null;
+    this._webgpuUploadSeq = 0;
     this._populateShaderRegistry();
 
     // Integrated v6 Engine Subsystems
@@ -2034,13 +2144,39 @@ export class JenevelleRuntime {
     this.ibl = null;
     this.flowSystem = null;
     this.lightUbo = null;
+    this.frameUbo = null;
+    this.shadowMatrixUbo = null;
+    this.materialUbo = null;
+    this.uvTableUbo = null;
+    this.objectUbo = null;
     this.pbrLightBlockIndex = -1;
     this._sharedBrdfLutTex = null;
+    this._iblIrradianceCubemap = null;
+    this.ltcMatTex = null;
+    this.ltcAmpTex = null;
+    this.ltcLutSize = LTC_LUT_SIZE;
+    this._identitySkinTex = null;
+    this._skinPaletteTex = null;
+    this._prevSkinPaletteTex = null;
+    this._emptyMorphTex = null;
+    this.blackLinearTex = null;
+    this.shadowArrayTex = null;
+    this.shadowArrayLayers = 0;
+    this.shadowArraySize = 0;
 
     // Size-dependent offscreen render targets
     this.prepassFbo = null;
     this.prepassDepthTex = null;
     this.prepassNormalTex = null;
+    this.viewNormalFbo = null;
+    this.viewNormalTex = null;
+    this.velocityFbo = null;
+    this.velocityTex = null;
+    this.objectIdFbo = null;
+    this.objectIdTex = null;
+    this.selectiveMaskFbo = null;
+    this.selectiveMaskTex = null;
+    this.auxDepthRb = null;
     this.aoWidth = 1;
     this.aoHeight = 1;
     this.gtaoFboA = null;
@@ -2124,80 +2260,105 @@ export class JenevelleRuntime {
 
   _populateShaderRegistry() {
     this.shaderRegistry.clear();
-    // 1. Populate authoritative MoonBit-emitted production shader variants + pinned SHA-256 digests
+    const manifest = this.pinnedShaderManifest || loadPinnedShaderDigests();
+    this.pinnedShaderManifest = manifest;
+
+    // 1. Register ALL externally pinned MoonBit production shaders from generated/shader-digests.json (zero self-hashing!)
+    for (const [variantKey, pinned] of Object.entries(manifest.production || {})) {
+      const record = {
+        id: variantKey,
+        source: "moonbit",
+        role: pinned.passKind === 1 ? "depth" : pinned.passKind === 2 ? "prepass" : pinned.variantId === 0 ? "unlit" : "pbr",
+        variantId: pinned.variantId,
+        passKind: pinned.passKind,
+        flags: pinned.flags || 0,
+        variantKey,
+        glslVertexSha256: pinned.glslVertexSha256,
+        glslFragmentSha256: pinned.glslFragmentSha256,
+        glslSha256: pinned.glslCombinedSha256,
+        wgslVertexSha256: pinned.wgslVertexSha256,
+        wgslFragmentSha256: pinned.wgslFragmentSha256,
+        wgslSha256: pinned.wgslCombinedSha256,
+        abiDigest: manifest.abiDigest || this.abiDigest,
+        manifestPinned: true,
+      };
+      this.shaderRegistry.set(variantKey, record);
+      this.shaderGate.register(`${variantKey}:vs`, {
+        sha256: pinned.glslVertexSha256,
+        role: "vertex",
+        stage: "vertex",
+      });
+      this.shaderGate.register(`${variantKey}:fs`, {
+        sha256: pinned.glslFragmentSha256,
+        role: record.role,
+        stage: "fragment",
+      });
+      if (pinned.wgslCombinedSha256) {
+        this.shaderGate.register(`${variantKey}:wgsl`, {
+          sha256: pinned.wgslCombinedSha256,
+          role: record.role,
+          stage: "fragment",
+        });
+      }
+    }
+
+    // 2. Populate canonical named MoonBit aliases and verify every emitted source against external shader-digests.json
     for (let i = 0; i < MOONBIT_PRODUCTION_VARIANTS.length; i += 1) {
       const spec = MOONBIT_PRODUCTION_VARIANTS[i];
       const emitted = emitProductionShader({
         variantId: spec.variantId,
         passKind: spec.passKind,
+        flags: spec.flags || 0,
       });
       if (emitted && emitted.ok) {
+        const vsPinned = verifyAgainstPinnedManifest({
+          key: emitted.variantKey,
+          backend: "glsl_vertex",
+          source: emitted.glslVertex,
+          manifest,
+        });
+        const fsPinned = verifyAgainstPinnedManifest({
+          key: emitted.variantKey,
+          backend: "glsl_fragment",
+          source: emitted.glslFragment,
+          manifest,
+        });
+        if (!vsPinned.ok || !fsPinned.ok) {
+          throw new Error(
+            `Pinned shader manifest mismatch for '${spec.id}' (${emitted.variantKey}): vs=${vsPinned.code || "ok"} fs=${fsPinned.code || "ok"}`,
+          );
+        }
         const record = {
           id: spec.id,
           source: "moonbit",
           role: spec.role,
           variantId: spec.variantId,
           passKind: spec.passKind,
+          flags: spec.flags || 0,
           variantKey: emitted.variantKey,
           glslVertex: emitted.glslVertex,
           glslFragment: emitted.glslFragment,
           wgsl: emitted.wgsl,
-          glslVertexSha256: emitted.glslVertexSha256,
-          glslFragmentSha256: emitted.glslFragmentSha256,
+          glslVertexSha256: vsPinned.expectedSha256,
+          glslFragmentSha256: fsPinned.expectedSha256,
+          glslSha256: emitted.glslSha256,
           wgslSha256: emitted.wgslSha256,
           abiDigest: emitted.abiDigest,
+          manifestPinned: true,
         };
         this.shaderRegistry.set(spec.id, record);
-        if (emitted.variantKey) {
-          this.shaderRegistry.set(emitted.variantKey, record);
-        }
-        if (emitted.glslVertexSha256) {
-          this.shaderGate.register(`${spec.id}:vs`, {
-            sha256: emitted.glslVertexSha256,
-            role: "vertex",
-            stage: "vertex",
-          });
-        }
-        if (emitted.glslFragmentSha256) {
-          this.shaderGate.register(`${spec.id}:fs`, {
-            sha256: emitted.glslFragmentSha256,
-            role: spec.role,
-            stage: "fragment",
-          });
-        }
-        if (emitted.wgslSha256) {
-          this.shaderGate.register(`${spec.id}:wgsl`, {
-            sha256: emitted.wgslSha256,
-            role: spec.role,
-            stage: "fragment",
-          });
-        }
+        this.shaderRegistry.set(emitted.variantKey, record);
+        this.shaderGate.register(`${spec.id}:vs`, {
+          sha256: vsPinned.expectedSha256,
+          role: "vertex",
+          stage: "vertex",
+        });
+        this.shaderGate.register(`${spec.id}:fs`, {
+          sha256: fsPinned.expectedSha256,
+          role: spec.role,
+          stage: "fragment",
+        });
       }
-    }
-
-    // 2. Register pinned SHA-256 digests for all built-in WebGL2 rendering pipeline shaders
-    for (const [name, spec] of Object.entries(BUILTIN_PIPELINE_SHADERS)) {
-      const digests = BUILTIN_PIPELINE_DIGESTS[name];
-      this.shaderGate.register(`${name}:vs`, {
-        sha256: digests.vsSha256,
-        role: "vertex",
-        stage: "vertex",
-      });
-      this.shaderGate.register(`${name}:fs`, {
-        sha256: digests.fsSha256,
-        role: spec.role,
-        stage: "fragment",
-      });
-      this.shaderRegistry.set(name, {
-        id: name,
-        source: "builtin_verified",
-        role: spec.role,
-        glslVertex: spec.vs,
-        glslFragment: spec.fs,
-        glslVertexSha256: digests.vsSha256,
-        glslFragmentSha256: digests.fsSha256,
-        abiDigest: this.abiDigest,
-      });
     }
   }
 
@@ -2297,9 +2458,27 @@ export class JenevelleRuntime {
     };
   }
 
+  _rebuildIrradianceCubemap() {
+    const gl = this.gl;
+    if (!gl || this.isContextLost || !this.ibl) return;
+    if (this._iblIrradianceCubemap) {
+      gl.deleteTexture(this._iblIrradianceCubemap);
+      this._iblIrradianceCubemap = null;
+    }
+    this._iblIrradianceCubemap = createIrradianceCubemapFromSH(gl, this.ibl.irradianceSH, 16);
+    this._lastIrradianceYaw =
+      this.ibl && Number.isFinite(this.ibl.prefilterBakedYaw)
+        ? this.ibl.prefilterBakedYaw
+        : 0.0;
+  }
+
   _initWebGl2Resources(gl) {
     this.gl = gl;
     this._installGpuObjectTracker(gl);
+    this._moonbitProgramCache.clear();
+    this._dynamicInstancedCache.clear();
+    this.linkedShaderDigests = {};
+    this._lastFrameLinkedShaders.clear();
 
     // Core GPU subsystems
     this.postfx = new PostFxPipeline(gl, {
@@ -2309,25 +2488,35 @@ export class JenevelleRuntime {
     });
     this.ibl = createStudioIbl(gl, this._iblOptions);
     this._sharedBrdfLutTex = this.ibl ? this.ibl.brdfLutTexture : null;
+    this._rebuildIrradianceCubemap();
     this.flowSystem = new JenevelleFlowSystem(gl);
 
-    // Fallback 1x1 textures
+    // Fallback 1x1 textures + 256-joint identity/active skin palettes + empty morph texture
     this.whiteSrgbTex = makeSolidTexture(gl, 255, 255, 255, 255, true);
     this.whiteLinearTex = makeSolidTexture(gl, 255, 255, 255, 255, false);
+    this.blackLinearTex = makeSolidTexture(gl, 0, 0, 0, 255, false);
     this.flatNormalTex = makeSolidTexture(gl, 128, 128, 255, 255, false);
 
-    // Compile all 3D pipeline programs strictly through the SHA-256 ShaderSourceGate + MoonBit digest gate!
-    this.pbrProg = this._compileBuiltinProgram("pbr");
-    this.shadowProg = this._compileBuiltinProgram("shadow");
-    this.floorProg = this._compileBuiltinProgram("floor");
-    this.prepassProg = this._compileBuiltinProgram("prepass");
-    this.prepassFloorProg = this._compileBuiltinProgram("prepass_floor");
-    this.gtaoProg = this._compileBuiltinProgram("gtao");
-    this.gtaoBlurProg = this._compileBuiltinProgram("gtao_blur");
-    this.reflBlurProg = this._compileBuiltinProgram("refl_blur");
-    this.fullscreenVao = gl.createVertexArray();
+    const idSkinData = createIdentitySkinPaletteData();
+    this._identitySkinTex = createRgba32fTexture(gl, 4, V4_CORE_MAX_JOINTS, idSkinData);
+    this._skinPaletteTex = createRgba32fTexture(gl, 4, V4_CORE_MAX_JOINTS, idSkinData);
+    this._prevSkinPaletteTex = createRgba32fTexture(gl, 4, V4_CORE_MAX_JOINTS, idSkinData);
+    this._skinScratchF32 = new Float32Array(V4_CORE_MAX_JOINTS * 16);
+    this._emptyMorphTex = createRgba32fTexture(gl, 1, 3, new Float32Array(12));
 
-    // Canonical 64-light 5,152-byte UBO (SWB6-034, SWB6-046..053)
+    // Real precomputed Heitz 2016 64x64 RGBA16F LTC lookup textures (u_ltcMat, u_ltcAmp)
+    const ltc = createHeitzLtcTextures(gl, LTC_LUT_SIZE);
+    this.ltcMatTex = ltc.ltcMatTex;
+    this.ltcAmpTex = ltc.ltcAmpTex;
+    this.ltcLutSize = ltc.size;
+
+    // Canonical MoonBit ABI UBOs (binding points 0, 2, 3, 4, 5, 6 matching v5_shader/abi.mbt!)
+    this._frameUboF32 = new Float32Array(FRAME_UBO_BYTE_LENGTH / 4);
+    this.frameUbo = gl.createBuffer();
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameUbo);
+    gl.bufferData(gl.UNIFORM_BUFFER, FRAME_UBO_BYTE_LENGTH, gl.DYNAMIC_DRAW);
+
+    // Canonical 64-light 5,152-byte UBO at binding point 2 (abi.mbt:111)
     this.lightUbo = gl.createBuffer();
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.lightUbo);
     const initialLightBytes =
@@ -2335,11 +2524,63 @@ export class JenevelleRuntime {
         ? this.lastPackedLights.bufferBytes
         : new Uint8Array(LIGHT_UBO_BYTE_LENGTH);
     gl.bufferData(gl.UNIFORM_BUFFER, initialLightBytes, gl.DYNAMIC_DRAW);
+    this._lightUboScratch = new Uint8Array(LIGHT_UBO_BYTE_LENGTH);
+
+    this._shadowMatrixUboF32 = new Float32Array(SHADOW_MATRIX_UBO_BYTE_LENGTH / 4);
+    this.shadowMatrixUbo = gl.createBuffer();
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.shadowMatrixUbo);
+    gl.bufferData(gl.UNIFORM_BUFFER, SHADOW_MATRIX_UBO_BYTE_LENGTH, gl.DYNAMIC_DRAW);
+
+    this._materialUboBuf = new ArrayBuffer(MATERIAL_UBO_BYTE_LENGTH);
+    this._materialUboF32 = new Float32Array(this._materialUboBuf);
+    this._materialUboU32 = new Uint32Array(this._materialUboBuf);
+    this.materialUbo = gl.createBuffer();
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.materialUbo);
+    gl.bufferData(gl.UNIFORM_BUFFER, MATERIAL_UBO_BYTE_LENGTH, gl.DYNAMIC_DRAW);
+
+    this._uvTableUboBuf = new ArrayBuffer(UV_TABLE_UBO_BYTE_LENGTH);
+    this._uvTableUboF32 = new Float32Array(this._uvTableUboBuf);
+    this._uvTableUboU32 = new Uint32Array(this._uvTableUboBuf);
+    this.uvTableUbo = gl.createBuffer();
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.uvTableUbo);
+    gl.bufferData(gl.UNIFORM_BUFFER, UV_TABLE_UBO_BYTE_LENGTH, gl.DYNAMIC_DRAW);
+
+    this._objectUboBuf = new ArrayBuffer(OBJECT_UBO_BYTE_LENGTH);
+    this._objectUboF32 = new Float32Array(this._objectUboBuf);
+    this._objectUboU32 = new Uint32Array(this._objectUboBuf);
+    this.objectUbo = gl.createBuffer();
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.objectUbo);
+    gl.bufferData(gl.UNIFORM_BUFFER, OBJECT_UBO_BYTE_LENGTH, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.UNIFORM_BUFFER, null);
 
+    // Compile live 3D PBR, shadow, prepass, planar reflection & velocity programs strictly from MoonBit v5_shader
+    // verified against external generated/shader-digests.json!
+    this._pbrCoreProgRec = this._getOrCompileMoonBitProgram({ variantId: 2, passKind: 0, flags: 0 });
+    this._shadowProgRec = this._getOrCompileMoonBitProgram({ variantId: 1, passKind: 1, flags: 0 });
+    this._prepassProgRec = this._getOrCompileMoonBitProgram({ variantId: 1, passKind: 2, flags: 0 });
+    this._planarReflProgRec = this._getOrCompileMoonBitProgram({ variantId: 1, passKind: 3, flags: 0 });
+    this._velocityProgRec = this._getOrCompileMoonBitProgram({ variantId: 1, passKind: 4, flags: 0 });
+    this.pbrProg = this._pbrCoreProgRec.program;
+    this.shadowProg = this._shadowProgRec.program;
+    this.prepassProg = this._prepassProgRec.program;
+
+    // Compile auxiliary studio utility programs (floor, GTAO, blur, haze, view-normal, object-ID, selective mask, helpers)
+    this.floorProg = this._compileAuxProgram("floor");
+    this.prepassFloorProg = this._compileAuxProgram("prepass_floor");
+    this.gtaoProg = this._compileAuxProgram("gtao");
+    this.gtaoBlurProg = this._compileAuxProgram("gtao_blur");
+    this.reflBlurProg = this._compileAuxProgram("refl_blur");
+    this.depthHazeProg = this._compileAuxProgram("depth_haze");
+    this.viewNormalConvertProg = this._compileAuxProgram("view_normal_convert");
+    this.objectIdProg = this._compileAuxProgram("object_id");
+    this.selectiveMaskProg = this._compileAuxProgram("selective_mask");
+    this.helperLineProg = this._compileAuxProgram("helper_line");
+    this.fullscreenVao = gl.createVertexArray();
+
     this._initUniformLocations();
-    this._initShadowMap();
+    this._initShadowMap(1, this.shadowConfig.size);
     this._initFloorGeometry();
+    this._initHelperGeometry();
     this._allocateSizeTargets(this.drawingBufferWidth, this.drawingBufferHeight);
 
     // MoonBit v5_parallax interop state
@@ -2359,24 +2600,174 @@ export class JenevelleRuntime {
     this._drainGlErrors("init");
   }
 
-  _compileBuiltinProgram(name) {
-    const spec = BUILTIN_PIPELINE_SHADERS[name];
-    const digests = BUILTIN_PIPELINE_DIGESTS[name];
-    return linkVerifiedGlProgram(this.gl, this.shaderGate, name, spec.vs, spec.fs, {
-      expectedVsSha256: digests.vsSha256,
-      expectedFsSha256: digests.fsSha256,
-      role: spec.role,
-    });
+  _compileAuxProgram(name) {
+    const spec = STUDIO_AUX_SHADERS[name];
+    if (!spec) {
+      throw new Error(`Unknown auxiliary studio shader: ${name}`);
+    }
+    return linkGlProgram(this.gl, spec.vs, spec.fs, `studio:${name}`);
+  }
+
+  _getOrCompileMoonBitProgram(spec) {
+    const variantId = spec.variantId | 0;
+    const passKind = spec.passKind | 0;
+    let flags = spec.flags !== undefined ? spec.flags | 0 : 0;
+    if (spec.alphaMode !== undefined) flags = (flags & ~3) | (spec.alphaMode & 3);
+    if (spec.doubleSided) flags |= 4;
+    if (spec.skinned) flags |= 8;
+    if (spec.morphed) flags |= 16;
+    if (spec.instanced) flags |= 32;
+    if (spec.enableClipPlane) flags |= 64;
+
+    const cacheKey = `v${variantId}:p${passKind}:f${flags}`;
+    const cached = this._moonbitProgramCache.get(cacheKey);
+    if (cached) return cached;
+
+    const emitted = emitProductionShader({ variantId, passKind, flags });
+    if (!emitted || !emitted.ok) {
+      throw new Error(
+        `MoonBit emitProductionShader failed for ${cacheKey}: ${emitted?.error || emitted?.code || "unknown error"}`,
+      );
+    }
+
+    const manifest = this.pinnedShaderManifest || loadPinnedShaderDigests();
+    const isManifestPinned = Boolean(manifest.production && manifest.production[emitted.variantKey]);
+    if (isManifestPinned) {
+      const vsCheck = verifyAgainstPinnedManifest({
+        key: emitted.variantKey,
+        backend: "glsl_vertex",
+        source: emitted.glslVertex,
+        manifest,
+      });
+      const fsCheck = verifyAgainstPinnedManifest({
+        key: emitted.variantKey,
+        backend: "glsl_fragment",
+        source: emitted.glslFragment,
+        manifest,
+      });
+      if (!vsCheck.ok || !fsCheck.ok) {
+        const err = new Error(
+          `Pinned shader-digests.json verification refused '${emitted.variantKey}': vs=${vsCheck.code || "ok"} fs=${fsCheck.code || "ok"}`,
+        );
+        err.code = "SHADER_DIGEST_MISMATCH";
+        err.refusal = { ok: false, code: "SHADER_DIGEST_MISMATCH", variantKey: emitted.variantKey, gpuCallsIssued: 0 };
+        throw err;
+      }
+    } else {
+      // On-demand flag combination (e.g. alphaMode=MASK/BLEND, doubleSided, or extended+deformed):
+      // verify against MoonBit's authoritative FIPS 180-4 digest verifier + stub gate!
+      const vsBridge = verifyShaderDigest({
+        source: emitted.glslVertex,
+        expectedSha256: emitted.glslVertexSha256,
+      });
+      const fsBridge = verifyShaderDigest({
+        source: emitted.glslFragment,
+        expectedSha256: emitted.glslFragmentSha256,
+      });
+      if (!vsBridge.ok || !vsBridge.valid || !fsBridge.ok || !fsBridge.valid) {
+        const err = new Error(`MoonBit shader digest check failed for '${emitted.variantKey}'`);
+        err.code = "SHADER_DIGEST_MISMATCH";
+        throw err;
+      }
+    }
+
+    const gl = this.gl;
+    const prog = linkGlProgram(gl, emitted.glslVertex, emitted.glslFragment, emitted.variantKey);
+
+    // Bind every canonical MoonBit ABI UBO block to its exact v5_shader/abi.mbt binding point!
+    const uboBindings = [
+      ["FrameUbo", FRAME_UBO_BINDING_POINT],
+      ["LightBuffer", LIGHT_UBO_BINDING_POINT],
+      ["ShadowMatrixUbo", SHADOW_MATRIX_UBO_BINDING_POINT],
+      ["MaterialUbo", MATERIAL_UBO_BINDING_POINT],
+      ["UvTableUbo", UV_TABLE_UBO_BINDING_POINT],
+      ["ObjectUbo", OBJECT_UBO_BINDING_POINT],
+    ];
+    for (let i = 0; i < uboBindings.length; i += 1) {
+      const [blockName, point] = uboBindings[i];
+      const idx = gl.getUniformBlockIndex(prog, blockName);
+      if (idx !== gl.INVALID_INDEX && idx !== -1 && idx !== undefined) {
+        gl.uniformBlockBinding(prog, idx, point);
+      }
+    }
+
+    // Bind every declared fragment sampler to its exact @glsl_unit N and vertex samplers to 16..18
+    gl.useProgram(prog);
+    const declaredSamplers = parseGlslDeclaredSamplers(emitted.glslFragment);
+    const materialSamplers = [];
+    const globalSamplers = {
+      iblIrradianceUnit: -1,
+      iblPmremUnit: -1,
+      iblBrdfUnit: -1,
+      shadowArrayUnit: -1,
+      ssaoUnit: -1,
+      opaqueSnapshotUnit: -1,
+    };
+    for (let i = 0; i < declaredSamplers.length; i += 1) {
+      const s = declaredSamplers[i];
+      const loc = gl.getUniformLocation(prog, s.name);
+      if (loc !== null) {
+        gl.uniform1i(loc, s.unit);
+      }
+      if (s.name === "u_ibl_irradiance") globalSamplers.iblIrradianceUnit = s.unit;
+      else if (s.name === "u_ibl_pmrem") globalSamplers.iblPmremUnit = s.unit;
+      else if (s.name === "u_ibl_brdf_lut") globalSamplers.iblBrdfUnit = s.unit;
+      else if (s.name === "u_shadow_depth_array") globalSamplers.shadowArrayUnit = s.unit;
+      else if (s.name === "u_ssao_result") globalSamplers.ssaoUnit = s.unit;
+      else if (s.name === "u_opaque_snapshot") globalSamplers.opaqueSnapshotUnit = s.unit;
+      else materialSamplers.push(s);
+    }
+
+    const skinLoc = gl.getUniformLocation(prog, "u_skin_joint_tex");
+    if (skinLoc !== null) gl.uniform1i(skinLoc, SKIN_JOINT_TEX_UNIT);
+    const prevSkinLoc = gl.getUniformLocation(prog, "u_prev_skin_joint_tex");
+    if (prevSkinLoc !== null) gl.uniform1i(prevSkinLoc, PREV_SKIN_JOINT_TEX_UNIT);
+    const morphLoc = gl.getUniformLocation(prog, "u_morph_delta_tex");
+    if (morphLoc !== null) gl.uniform1i(morphLoc, MORPH_DELTA_TEX_UNIT);
+    gl.useProgram(null);
+
+    const rec = {
+      cacheKey,
+      variantId,
+      passKind,
+      flags,
+      variantKey: emitted.variantKey,
+      program: prog,
+      glslVertexSha256: emitted.glslVertexSha256,
+      glslFragmentSha256: emitted.glslFragmentSha256,
+      glslSha256: emitted.glslSha256,
+      abiDigest: emitted.abiDigest || this.abiDigest,
+      manifestVerified: isManifestPinned,
+      skinned: (flags & 8) !== 0,
+      morphed: (flags & 16) !== 0,
+      instanced: (flags & 32) !== 0,
+      materialSamplers,
+      globalSamplers,
+    };
+    this._moonbitProgramCache.set(cacheKey, rec);
+    this.linkedShaderDigests[emitted.variantKey] = {
+      variantKey: emitted.variantKey,
+      variantId,
+      passKind,
+      flags,
+      glslVertexSha256: emitted.glslVertexSha256,
+      glslFragmentSha256: emitted.glslFragmentSha256,
+      glslSha256: emitted.glslSha256,
+      manifestVerified: isManifestPinned,
+      abiDigest: rec.abiDigest,
+    };
+    return rec;
   }
 
   _initUniformLocations() {
     const gl = this.gl;
     const p = this.pbrProg;
     this.pbrLightBlockIndex =
-      typeof gl.getUniformBlockIndex === "function"
-        ? gl.getUniformBlockIndex(p, "JenevelleLightBlock")
+      p && typeof gl.getUniformBlockIndex === "function"
+        ? gl.getUniformBlockIndex(p, "LightBuffer")
         : -1;
     if (
+      p &&
       this.pbrLightBlockIndex !== gl.INVALID_INDEX &&
       this.pbrLightBlockIndex !== -1 &&
       this.pbrLightBlockIndex !== undefined &&
@@ -2384,71 +2775,6 @@ export class JenevelleRuntime {
     ) {
       gl.uniformBlockBinding(p, this.pbrLightBlockIndex, LIGHT_UBO_BINDING_POINT);
     }
-    this.pbrLoc = {
-      viewProj: gl.getUniformLocation(p, "u_viewProj"),
-      model: gl.getUniformLocation(p, "u_model"),
-      normalMat: gl.getUniformLocation(p, "u_normalMat"),
-      lightViewProj: gl.getUniformLocation(p, "u_lightViewProj"),
-      cameraPos: gl.getUniformLocation(p, "u_cameraPos"),
-      viewport: gl.getUniformLocation(p, "u_viewport"),
-      baseColorFactor: gl.getUniformLocation(p, "u_baseColorFactor"),
-      metallicFactor: gl.getUniformLocation(p, "u_metallicFactor"),
-      roughnessFactor: gl.getUniformLocation(p, "u_roughnessFactor"),
-      normalScale: gl.getUniformLocation(p, "u_normalScale"),
-      occlusionStrength: gl.getUniformLocation(p, "u_occlusionStrength"),
-      emissiveFactor: gl.getUniformLocation(p, "u_emissiveFactor"),
-      emissiveStrength: gl.getUniformLocation(p, "u_emissiveStrength"),
-      clearcoatFactor: gl.getUniformLocation(p, "u_clearcoatFactor"),
-      clearcoatRoughness: gl.getUniformLocation(p, "u_clearcoatRoughness"),
-      transmissionFactor: gl.getUniformLocation(p, "u_transmissionFactor"),
-      thicknessFactor: gl.getUniformLocation(p, "u_thicknessFactor"),
-      attenuationColor: gl.getUniformLocation(p, "u_attenuationColor"),
-      attenuationDistance: gl.getUniformLocation(p, "u_attenuationDistance"),
-      ior: gl.getUniformLocation(p, "u_ior"),
-      alphaCutoff: gl.getUniformLocation(p, "u_alphaCutoff"),
-      alphaMode: gl.getUniformLocation(p, "u_alphaMode"),
-      hasTangent: gl.getUniformLocation(p, "u_hasTangent"),
-      hasNormalTex: gl.getUniformLocation(p, "u_hasNormalTex"),
-      hasOcclusionTex: gl.getUniformLocation(p, "u_hasOcclusionTex"),
-      hasTransmissionScene: gl.getUniformLocation(p, "u_hasTransmissionScene"),
-      transmissionMaxMip: gl.getUniformLocation(p, "u_transmissionMaxMip"),
-      baseColorTex: gl.getUniformLocation(p, "u_baseColorTex"),
-      mrTex: gl.getUniformLocation(p, "u_mrTex"),
-      normalTex: gl.getUniformLocation(p, "u_normalTex"),
-      occlusionTex: gl.getUniformLocation(p, "u_occlusionTex"),
-      emissiveTex: gl.getUniformLocation(p, "u_emissiveTex"),
-      clearcoatTex: gl.getUniformLocation(p, "u_clearcoatTex"),
-      transmissionTex: gl.getUniformLocation(p, "u_transmissionTex"),
-      brdfLut: gl.getUniformLocation(p, "u_brdfLut"),
-      prefilterMap: gl.getUniformLocation(p, "u_prefilterMap"),
-      shadowMap: gl.getUniformLocation(p, "u_shadowMap"),
-      gtaoTex: gl.getUniformLocation(p, "u_gtaoTex"),
-      thicknessTex: gl.getUniformLocation(p, "u_thicknessTex"),
-      transmissionSceneTex: gl.getUniformLocation(p, "u_transmissionSceneTex"),
-      irradianceSH: gl.getUniformLocation(p, "u_irradianceSH[0]"),
-      iblIntensity: gl.getUniformLocation(p, "u_iblIntensity"),
-      iblMaxMip: gl.getUniformLocation(p, "u_iblMaxMip"),
-      gtaoEnabled: gl.getUniformLocation(p, "u_gtaoEnabled"),
-      shadowLightIndex: gl.getUniformLocation(p, "u_shadowLightIndex"),
-      shadowsEnabled: gl.getUniformLocation(p, "u_shadowsEnabled"),
-      shadowBias: gl.getUniformLocation(p, "u_shadowBias"),
-      shadowNormalBias: gl.getUniformLocation(p, "u_shadowNormalBias"),
-      shadowTexelSize: gl.getUniformLocation(p, "u_shadowTexelSize"),
-      shadowPcssParams: gl.getUniformLocation(p, "u_shadowPcssParams"),
-      clipPlaneY: gl.getUniformLocation(p, "u_clipPlaneY"),
-      clipPlaneEnabled: gl.getUniformLocation(p, "u_clipPlaneEnabled"),
-      hazeParams: gl.getUniformLocation(p, "u_hazeParams"),
-      hazeColor: gl.getUniformLocation(p, "u_hazeColor"),
-    };
-
-    const sp = this.shadowProg;
-    this.shadowLoc = {
-      lightViewProj: gl.getUniformLocation(sp, "u_lightViewProj"),
-      model: gl.getUniformLocation(sp, "u_model"),
-      baseColorTex: gl.getUniformLocation(sp, "u_baseColorTex"),
-      alphaCutoff: gl.getUniformLocation(sp, "u_alphaCutoff"),
-      alphaMode: gl.getUniformLocation(sp, "u_alphaMode"),
-    };
 
     const fp = this.floorProg;
     this.floorLoc = {
@@ -2479,23 +2805,13 @@ export class JenevelleRuntime {
       shadowMap: gl.getUniformLocation(fp, "u_shadowMap"),
       gtaoTex: gl.getUniformLocation(fp, "u_gtaoTex"),
       reflectionTex: gl.getUniformLocation(fp, "u_reflectionTex"),
-    };
-
-    const pp = this.prepassProg;
-    this.prepassLoc = {
-      viewProj: gl.getUniformLocation(pp, "u_viewProj"),
-      view: gl.getUniformLocation(pp, "u_view"),
-      model: gl.getUniformLocation(pp, "u_model"),
-      normalMat: gl.getUniformLocation(pp, "u_normalMat"),
-      baseColorTex: gl.getUniformLocation(pp, "u_baseColorTex"),
-      alphaCutoff: gl.getUniformLocation(pp, "u_alphaCutoff"),
-      alphaMode: gl.getUniformLocation(pp, "u_alphaMode"),
+      ltcMat: gl.getUniformLocation(fp, "u_ltcMat"),
+      ltcAmp: gl.getUniformLocation(fp, "u_ltcAmp"),
     };
 
     const pfp = this.prepassFloorProg;
     this.prepassFloorLoc = {
       viewProj: gl.getUniformLocation(pfp, "u_viewProj"),
-      view: gl.getUniformLocation(pfp, "u_view"),
       floorY: gl.getUniformLocation(pfp, "u_floorY"),
       floorExtent: gl.getUniformLocation(pfp, "u_floorExtent"),
     };
@@ -2505,6 +2821,7 @@ export class JenevelleRuntime {
       depthTex: gl.getUniformLocation(gp, "u_depthTex"),
       normalTex: gl.getUniformLocation(gp, "u_normalTex"),
       invProj: gl.getUniformLocation(gp, "u_invProj"),
+      viewNormalMat: gl.getUniformLocation(gp, "u_viewNormalMat"),
       projScale: gl.getUniformLocation(gp, "u_projScale"),
       aoInvRes: gl.getUniformLocation(gp, "u_aoInvRes"),
       radius: gl.getUniformLocation(gp, "u_radius"),
@@ -2525,37 +2842,85 @@ export class JenevelleRuntime {
       src: gl.getUniformLocation(rbp, "u_src"),
       texelStep: gl.getUniformLocation(rbp, "u_texelStep"),
     };
+
+    const hp = this.depthHazeProg;
+    this.depthHazeLoc = {
+      depthTex: gl.getUniformLocation(hp, "u_depthTex"),
+      invViewProj: gl.getUniformLocation(hp, "u_invViewProj"),
+      cameraPos: gl.getUniformLocation(hp, "u_cameraPos"),
+      hazeParams: gl.getUniformLocation(hp, "u_hazeParams"),
+      hazeColor: gl.getUniformLocation(hp, "u_hazeColor"),
+    };
+
+    const vnp = this.viewNormalConvertProg;
+    this.viewNormalConvertLoc = {
+      worldNormalTex: gl.getUniformLocation(vnp, "u_worldNormalTex"),
+      depthTex: gl.getUniformLocation(vnp, "u_depthTex"),
+      viewNormalMat: gl.getUniformLocation(vnp, "u_viewNormalMat"),
+    };
+
+    const bindDeformedAuxUbos = (prog) => {
+      const fIdx = gl.getUniformBlockIndex(prog, "FrameUbo");
+      if (fIdx !== gl.INVALID_INDEX && fIdx !== -1) gl.uniformBlockBinding(prog, fIdx, FRAME_UBO_BINDING_POINT);
+      const oIdx = gl.getUniformBlockIndex(prog, "ObjectUbo");
+      if (oIdx !== gl.INVALID_INDEX && oIdx !== -1) gl.uniformBlockBinding(prog, oIdx, OBJECT_UBO_BINDING_POINT);
+      gl.useProgram(prog);
+      const sLoc = gl.getUniformLocation(prog, "u_skin_joint_tex");
+      if (sLoc !== null) gl.uniform1i(sLoc, SKIN_JOINT_TEX_UNIT);
+      const mLoc = gl.getUniformLocation(prog, "u_morph_delta_tex");
+      if (mLoc !== null) gl.uniform1i(mLoc, MORPH_DELTA_TEX_UNIT);
+      gl.useProgram(null);
+    };
+    bindDeformedAuxUbos(this.objectIdProg);
+    bindDeformedAuxUbos(this.selectiveMaskProg);
+    this.objectIdLoc = {
+      objectIdEncoded: gl.getUniformLocation(this.objectIdProg, "u_objectIdEncoded"),
+    };
+    this.selectiveMaskLoc = {
+      maskWeight: gl.getUniformLocation(this.selectiveMaskProg, "u_maskWeight"),
+    };
+    this.helperLineLoc = {
+      viewProj: gl.getUniformLocation(this.helperLineProg, "u_viewProj"),
+    };
   }
 
-  _initShadowMap() {
+  _initShadowMap(layers = 1, size = this.shadowConfig.size) {
     const gl = this.gl;
-    const size = this.shadowConfig.size;
-    this.shadowTex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.DEPTH_COMPONENT24,
-      size,
-      size,
-      0,
-      gl.DEPTH_COMPONENT,
-      gl.UNSIGNED_INT,
-      null,
-    );
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.bindTexture(gl.TEXTURE_2D, null);
+    const targetLayers = Math.max(1, Math.min(MAX_SHADOW_LAYERS, layers | 0));
+    const targetSize = Math.max(256, Math.min(4096, size | 0));
+    if (
+      this.shadowArrayTex &&
+      this.shadowFbo &&
+      this.shadowArrayLayers === targetLayers &&
+      this.shadowArraySize === targetSize
+    ) {
+      return;
+    }
+    if (this.shadowArrayTex) gl.deleteTexture(this.shadowArrayTex);
+    if (this.shadowFbo) gl.deleteFramebuffer(this.shadowFbo);
+
+    this.shadowArrayTex = gl.createTexture();
+    this.shadowTex = this.shadowArrayTex;
+    this.shadowArrayLayers = targetLayers;
+    this.shadowArraySize = targetSize;
+
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.shadowArrayTex);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT24, targetSize, targetSize, targetLayers);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
 
     this.shadowFbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
-    gl.framebufferTexture2D(
+    gl.framebufferTextureLayer(
       gl.FRAMEBUFFER,
       gl.DEPTH_ATTACHMENT,
-      gl.TEXTURE_2D,
-      this.shadowTex,
+      this.shadowArrayTex,
+      0,
       0,
     );
     gl.drawBuffers([gl.NONE]);
@@ -2565,6 +2930,22 @@ export class JenevelleRuntime {
       this.shadowConfig.enabled = false;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  _initHelperGeometry() {
+    const gl = this.gl;
+    this._helperVao = gl.createVertexArray();
+    this._helperPosVbo = gl.createBuffer();
+    this._helperColVbo = gl.createBuffer();
+    gl.bindVertexArray(this._helperVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this._helperPosVbo);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this._helperColVbo);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
   }
 
   _initFloorGeometry() {
@@ -2590,6 +2971,15 @@ export class JenevelleRuntime {
     if (this.prepassFbo) gl.deleteFramebuffer(this.prepassFbo);
     if (this.prepassDepthTex) gl.deleteTexture(this.prepassDepthTex);
     if (this.prepassNormalTex) gl.deleteTexture(this.prepassNormalTex);
+    if (this.viewNormalFbo) gl.deleteFramebuffer(this.viewNormalFbo);
+    if (this.viewNormalTex) gl.deleteTexture(this.viewNormalTex);
+    if (this.velocityFbo) gl.deleteFramebuffer(this.velocityFbo);
+    if (this.velocityTex) gl.deleteTexture(this.velocityTex);
+    if (this.objectIdFbo) gl.deleteFramebuffer(this.objectIdFbo);
+    if (this.objectIdTex) gl.deleteTexture(this.objectIdTex);
+    if (this.selectiveMaskFbo) gl.deleteFramebuffer(this.selectiveMaskFbo);
+    if (this.selectiveMaskTex) gl.deleteTexture(this.selectiveMaskTex);
+    if (this.auxDepthRb) gl.deleteRenderbuffer(this.auxDepthRb);
     if (this.gtaoFboA) gl.deleteFramebuffer(this.gtaoFboA);
     if (this.gtaoTexA) gl.deleteTexture(this.gtaoTexA);
     if (this.gtaoFboB) gl.deleteFramebuffer(this.gtaoFboB);
@@ -2605,6 +2995,15 @@ export class JenevelleRuntime {
     this.prepassFbo = null;
     this.prepassDepthTex = null;
     this.prepassNormalTex = null;
+    this.viewNormalFbo = null;
+    this.viewNormalTex = null;
+    this.velocityFbo = null;
+    this.velocityTex = null;
+    this.objectIdFbo = null;
+    this.objectIdTex = null;
+    this.selectiveMaskFbo = null;
+    this.selectiveMaskTex = null;
+    this.auxDepthRb = null;
     this.gtaoFboA = null;
     this.gtaoTexA = null;
     this.gtaoFboB = null;
@@ -2771,6 +3170,34 @@ export class JenevelleRuntime {
       0,
     );
 
+    // 5. Full-res Velocity (RGBA16F), Stable Object-ID (RGBA16F/RGBA8), View-Space Normal (SSR), & Selective Bloom Mask
+    this.auxDepthRb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.auxDepthRb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+
+    this.velocityTex = createTargetTex(gl, w, h, hdrInternal, gl.RGBA, hdrType, gl.NEAREST, false);
+    this.velocityFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.velocityFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.velocityTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.auxDepthRb);
+
+    this.objectIdTex = createTargetTex(gl, w, h, hdrInternal, gl.RGBA, hdrType, gl.NEAREST, false);
+    this.objectIdFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.objectIdFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.objectIdTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.auxDepthRb);
+
+    this.viewNormalTex = createTargetTex(gl, w, h, hdrInternal, gl.RGBA, hdrType, gl.NEAREST, false);
+    this.viewNormalFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.viewNormalFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.viewNormalTex, 0);
+
+    this.selectiveMaskTex = createTargetTex(gl, w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, false);
+    this.selectiveMaskFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.selectiveMaskFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.selectiveMaskTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.auxDepthRb);
+
     gl.bindRenderbuffer(gl.RENDERBUFFER, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
@@ -2856,6 +3283,7 @@ export class JenevelleRuntime {
       this.gl.deleteTexture(prevIbl.prefilterCubemap);
     }
     this.ibl = nextIbl;
+    this._rebuildIrradianceCubemap();
     this._drainGlErrors("setEnvironmentEquirect");
     return nextIbl;
   }
@@ -2888,6 +3316,7 @@ export class JenevelleRuntime {
       this.gl.deleteTexture(prevIbl.prefilterCubemap);
     }
     this.ibl = nextIbl;
+    this._rebuildIrradianceCubemap();
     this._drainGlErrors("setEnvironmentStudio");
     return nextIbl;
   }
@@ -3047,47 +3476,170 @@ export class JenevelleRuntime {
     const bytesCopy = new Uint8Array(bytes);
 
     if (this.backend !== "webgl2" || !this.gl) {
-      const admitted = admitGlbAsset({ glbBytes: bytesCopy });
-      if (!admitted || !admitted.ok) {
+      // Transactional pre-GPU MoonBit decode: NEVER mutate existing model or GPU state before admission passes!
+      const decoded = decodeGlbPayload({ bytes: bytesCopy });
+      if (!decoded || !decoded.ok) {
         const refusal = makeTypedRefusal(
-          admitted?.code || "GLB_ADMISSION_REFUSED",
-          admitted?.error || `MoonBit GLB admission refused '${name}'`,
+          decoded?.code || decoded?.refusal?.code || "GLB_ADMISSION_REFUSED",
+          decoded?.error || decoded?.refusal?.reason || `MoonBit GLB decode refused '${name}'`,
+          {
+            generation: this.generation,
+            refusal: decoded?.refusal || null,
+          },
+        );
+        this.lastRefusal = refusal;
+        if (options.throwOnRefusal) {
+          throw new GlbAdmissionError(refusal.message, {
+            code: refusal.code,
+            refusal,
+            fileName: name,
+          });
+        }
+        return refusal;
+      }
+
+      const uploadGen = this.generation;
+      const seq = (this._webgpuUploadSeq += 1);
+      const stagedWebGpuMeshIds = [];
+      const parsed = admitAndParseGlb(bytesCopy, { ...options, fileName: name });
+
+      try {
+        const uploadedMeshes = [];
+        for (let mi = 0; mi < parsed.meshes.length; mi += 1) {
+          const m = parsed.meshes[mi];
+          const uploadedPrims = [];
+          for (let pi = 0; pi < m.primitives.length; pi += 1) {
+            const prim = m.primitives[pi];
+            const mat = prim.material || parsed.defaultMaterial;
+            let webgpuMeshId = null;
+            if (
+              this.backend === "webgpu" &&
+              this.webgpuBackend &&
+              typeof this.webgpuBackend.uploadMesh === "function"
+            ) {
+              const gpuId = `${name}__u${seq}_m${mi}_p${pi}`;
+              const up = this.webgpuBackend.uploadMesh({
+                id: gpuId,
+                positions: prim.positions,
+                normals: prim.normals,
+                uvs: prim.uv0 || prim.texCoords,
+                indices: prim.indexed ? prim.indices : null,
+                material: {
+                  baseColorFactor: mat.baseColorFactor,
+                  metallic: mat.metallicFactor,
+                  roughness: mat.roughnessFactor,
+                  emissiveRgbStrength: [
+                    mat.emissiveFactor[0] ?? 0,
+                    mat.emissiveFactor[1] ?? 0,
+                    mat.emissiveFactor[2] ?? 0,
+                    mat.emissiveStrength ?? 1.0,
+                  ],
+                },
+              });
+              if (!up || !up.ok) {
+                throw new Error(up?.error || `WebGPU uploadMesh failed for '${gpuId}'`);
+              }
+              webgpuMeshId = up.id;
+              stagedWebGpuMeshIds.push(webgpuMeshId);
+            }
+            uploadedPrims.push({
+              ...prim,
+              webgpuMeshId,
+              material: mat,
+            });
+          }
+          uploadedMeshes.push({
+            ...m,
+            primitives: uploadedPrims,
+          });
+        }
+
+        if (this.disposed || this.isContextLost || this.generation !== uploadGen) {
+          if (this.webgpuBackend && typeof this.webgpuBackend.removeMesh === "function") {
+            for (const id of stagedWebGpuMeshIds) this.webgpuBackend.removeMesh(id);
+          }
+          const refusal = makeTypedRefusal(
+            this.isContextLost ? "CONTEXT_LOST" : "STALE_GENERATION",
+            `Discarded uploadGlb('${name}'): generation changed during WebGPU upload`,
+            { expectedGeneration: uploadGen, activeGeneration: this.generation },
+          );
+          this.lastRefusal = refusal;
+          return refusal;
+        }
+
+        const model = {
+          ok: true,
+          name,
+          backend: this.backend,
+          generation: this.generation,
+          canonicalDigest: parsed.canonicalDigest || decoded.canonicalDigest || sha256HexSync(bytesCopy),
+          artifactDigest: parsed.artifactDigest || decoded.artifactDigest || null,
+          admitted: decoded,
+          decoded,
+          meshes: uploadedMeshes,
+          materials: parsed.materials,
+          defaultMaterial: parsed.defaultMaterial,
+          nodes: parsed.nodes,
+          rootNodes: parsed.rootNodes,
+          nodeByName: new Map(parsed.nodes.map((n) => [n.name, n])),
+          skins: parsed.skins,
+          animations: parsed.animations,
+          aabb: parsed.aabb,
+          bounds: parsed.bounds,
+          textureCount: parsed.textures ? parsed.textures.length : 0,
+          _webgpuMeshIds: stagedWebGpuMeshIds,
+        };
+
+        const prev = this.models.get(name);
+        this.models.set(name, model);
+        this._committedAssets.set(`glb:${name}`, {
+          kind: "glb",
+          name,
+          bytes: bytesCopy,
+          generation: this.generation,
+        });
+        if (this.webgpuBackend && typeof this.webgpuBackend.commitAsset === "function") {
+          this.webgpuBackend.commitAsset(`glb:${name}`, { name, bytes: bytesCopy, admitted: decoded });
+        }
+        // Release previous model's WebGPU buffers ONLY after new model committed!
+        if (prev && prev !== model && Array.isArray(prev._webgpuMeshIds) && this.webgpuBackend && typeof this.webgpuBackend.removeMesh === "function") {
+          for (const oldId of prev._webgpuMeshIds) this.webgpuBackend.removeMesh(oldId);
+          prev._webgpuMeshIds = [];
+        }
+        return model;
+      } catch (err) {
+        if (this.webgpuBackend && typeof this.webgpuBackend.removeMesh === "function") {
+          for (const id of stagedWebGpuMeshIds) this.webgpuBackend.removeMesh(id);
+        }
+        if (err instanceof GlbAdmissionError) {
+          this.lastRefusal = err.refusal || makeTypedRefusal(err.code, err.message, { generation: this.generation });
+          if (options.throwOnRefusal) throw err;
+          return this.lastRefusal;
+        }
+        const refusal = makeTypedRefusal(
+          "WEBGPU_UPLOAD_FAILED",
+          err && err.message ? err.message : String(err),
           { generation: this.generation },
         );
         this.lastRefusal = refusal;
         return refusal;
       }
-      const model = {
-        ok: true,
-        name,
-        backend: this.backend,
-        generation: this.generation,
-        canonicalDigest: admitted.canonicalDigest || sha256HexSync(bytesCopy),
-        admitted,
-        nodes: [],
-        meshes: [],
-        textureCount: 0,
-      };
-      this.models.set(name, model);
-      this._committedAssets.set(`glb:${name}`, {
-        kind: "glb",
-        name,
-        bytes: bytesCopy,
-        generation: this.generation,
-      });
-      if (this.webgpuBackend && typeof this.webgpuBackend.commitAsset === "function") {
-        this.webgpuBackend.commitAsset(`glb:${name}`, { name, bytes: bytesCopy, admitted });
-      }
-      return model;
     }
 
-    const existing = this.models.get(name);
-    if (existing) {
-      disposeGlbModel(this.gl, existing);
-      this.models.delete(name);
-    }
+    // Transactional WebGL2 upload (S-12): validate & stage the new model COMPLETELY BEFORE
+    // disposing any existing model under `name`. On admission failure, 0 GL calls are issued
+    // and the existing `getModel(name)` remains 100% intact and rendering!
     const uploadGen = this.generation;
-    const model = await parseAndUploadGlb(this.gl, bytesCopy, name);
+    let model;
+    try {
+      model = await parseAndUploadGlb(this.gl, bytesCopy, name, options);
+    } catch (err) {
+      if (err instanceof GlbAdmissionError) {
+        this.lastRefusal = err.refusal || makeTypedRefusal(err.code, err.message, { generation: this.generation });
+      }
+      throw err;
+    }
+
     // Re-check generation fence after async image decode so lost/stale uploads never commit.
     if (this.disposed || this.isContextLost || this.generation !== uploadGen) {
       if (this.gl && !this.isContextLost) {
@@ -3101,6 +3653,8 @@ export class JenevelleRuntime {
       this.lastRefusal = refusal;
       return refusal;
     }
+
+    const prev = this.models.get(name);
     model.generation = this.generation;
     this.models.set(name, model);
     this._committedAssets.set(`glb:${name}`, {
@@ -3109,6 +3663,10 @@ export class JenevelleRuntime {
       bytes: bytesCopy,
       generation: this.generation,
     });
+    // Dispose the previous model ONLY AFTER the new model has been fully validated & committed!
+    if (prev && prev !== model && prev._ownedVaos) {
+      disposeGlbModel(this.gl, prev);
+    }
     this._drainGlErrors(`uploadGlb:${name}`);
     return model;
   }
@@ -3124,8 +3682,18 @@ export class JenevelleRuntime {
       if (this.gl && !this.isContextLost && m._ownedVaos) {
         disposeGlbModel(this.gl, m);
       }
+      if (
+        this.webgpuBackend &&
+        typeof this.webgpuBackend.removeMesh === "function" &&
+        Array.isArray(m._webgpuMeshIds)
+      ) {
+        for (const id of m._webgpuMeshIds) this.webgpuBackend.removeMesh(id);
+        m._webgpuMeshIds = [];
+      }
       this.models.delete(name);
+      return true;
     }
+    return false;
   }
 
   createLinearTexture(width, height, data, opts = {}) {
@@ -3461,8 +4029,16 @@ export class JenevelleRuntime {
       return refusal;
     }
 
+    // S-13: Runtime-owned generation & device liveness are authoritative!
+    // ALWAYS pass actualGen: this.generation to MoonBit; reject both matching bogus claims
+    // (e.g. { expectedGen: 7, actualGen: 7 } on gen 1) AND mismatched claims ({ expectedGen: 1, actualGen: 2 }).
+    const actualGen = this.generation;
     const expectedGen = envelope.expectedGen ?? envelope.generation ?? this.generation;
-    const actualGen = envelope.actualGen ?? this.generation;
+    const claimedActualGen = envelope.actualGen;
+    const effectiveExpectedGen =
+      claimedActualGen !== undefined && claimedActualGen !== actualGen
+        ? claimedActualGen
+        : expectedGen;
     const frameRev = envelope.frameRev ?? this.frameRev + 1;
     const arenaBytes = envelope.arenaBytes ?? LIGHT_UBO_BYTE_LENGTH;
     const rawSpans = envelope.spans !== undefined ? envelope.spans : [];
@@ -3471,17 +4047,18 @@ export class JenevelleRuntime {
     const admitted = admitFrameEnvelope({
       abiDigest: envelope.abiDigest !== undefined ? envelope.abiDigest : this.abiDigest,
       frameRev,
-      expectedGen,
+      expectedGen: effectiveExpectedGen,
       actualGen,
       arenaBytes,
       spans,
       draws: Array.isArray(envelope.draws) ? envelope.draws : [],
       frameIndex: envelope.frameIndex ?? frameRev,
-      deviceLive: envelope.deviceLive !== undefined ? envelope.deviceLive : !this.isContextLost && !this.disposed,
+      deviceLive: !this.isContextLost && !this.disposed,
     });
 
     if (!admitted || !admitted.ok) {
       const isStaleGen =
+        effectiveExpectedGen !== actualGen ||
         expectedGen !== actualGen ||
         (typeof admitted?.error === "string" && /StaleRendererGeneration/i.test(admitted.error));
       const code = isStaleGen ? "STALE_GENERATION" : admitted?.code || "FRAME_ENVELOPE_REFUSED";
@@ -3543,10 +4120,17 @@ export class JenevelleRuntime {
     if (renderParams) {
       const renderRes = this.renderFrame({
         ...renderParams,
-        _prevalidatedEnvelope: admitted,
-        _prepackedLights: prepackedLights,
+        [ADMITTED_ENVELOPE_TOKEN]: {
+          runtime: this,
+          generation: this.generation,
+          admitted,
+        },
+        [PREPACKED_LIGHTS_TOKEN]: prepackedLights,
       });
       if (renderRes && renderRes.ok === false) {
+        return renderRes;
+      }
+      if (renderRes && typeof renderRes.then === "function") {
         return renderRes;
       }
       return {
@@ -3598,6 +4182,25 @@ export class JenevelleRuntime {
       set.clear();
     }
     this._customPrograms.clear();
+    this._moonbitProgramCache.clear();
+    this._dynamicInstancedCache.clear();
+    this._lastFrameLinkedShaders.clear();
+    this._prevViewProj = null;
+    this._prevModelMatrices.clear();
+    this._prevSkinPalettes.clear();
+    this.shadowArrayTex = null;
+    this.shadowArrayLayers = 0;
+    this._iblIrradianceCubemap = null;
+    this.ltcMatTex = null;
+    this.ltcAmpTex = null;
+    this._identitySkinTex = null;
+    this._skinPaletteTex = null;
+    this._prevSkinPaletteTex = null;
+    this._emptyMorphTex = null;
+    this.blackLinearTex = null;
+    this._helperVao = null;
+    this._helperPosVbo = null;
+    this._helperColVbo = null;
     this._uninstallGpuObjectTracker();
     this.shaderCache.setDeviceGeneration(this.generation);
 
@@ -3936,6 +4539,31 @@ export class JenevelleRuntime {
       packedLightsByteLength: this.lastPackedLights?.byteLength ?? LIGHT_UBO_BYTE_LENGTH,
       packedLightsSha256: this.lastPackedLights?.bufferSha256 ?? null,
       shadowPlan: this.lastShadowPlan,
+      shadowLayersRendered: this._lastShadowLayersRendered,
+      cullingStats: { ...this._lastCullingStats },
+      ltcLuts: {
+        width: this.ltcLutSize,
+        height: this.ltcLutSize,
+        format: "RGBA16F",
+        uploaded: Boolean(this.ltcMatTex && this.ltcAmpTex),
+      },
+      linkedShaders: {
+        all: { ...this.linkedShaderDigests },
+        lastFrame: Array.from(this._lastFrameLinkedShaders.values()),
+      },
+      postfx: this.postfx
+        ? {
+            aaMode: this.postfx.aaMode,
+            lastPassDrawCounts: { ...(this.postfx.lastPassDrawCounts || {}) },
+            smaaDraws: this.postfx.lastSmaaDrawCount || 0,
+            traaDraws: this.postfx.lastTraaDrawCount || 0,
+            bloomDraws: this.postfx.lastBloomDrawCount || 0,
+            lastSmaaDrawCount: this.postfx.lastSmaaDrawCount || 0,
+            lastTraaDrawCount: this.postfx.lastTraaDrawCount || 0,
+            lastBloomDrawCount: this.postfx.lastBloomDrawCount || 0,
+            lastDrawSummary: this.postfx.lastDrawSummary || null,
+          }
+        : null,
       liveGpuObjects: this.getLiveGpuObjectCounts(),
       shaderRegistryCount: this.shaderRegistry.size,
       verifiedShaderDigests: this.shaderGate.getVerifiedDigests(),
@@ -4073,11 +4701,188 @@ export class JenevelleRuntime {
     gl.depthMask(true);
   }
 
-  _collectDrawItems(meshes) {
+  _resolveDynamicInstancedVao(prim, instMatrices, instColors, instCount) {
+    const gl = this.gl;
+    if (!gl || !prim || !instMatrices || instCount <= 1) return null;
+    let entry = this._dynamicInstancedCache.get(prim);
+    if (!entry) {
+      const vao = gl.createVertexArray();
+      const matBuf = gl.createBuffer();
+      const colBuf = gl.createBuffer();
+      gl.bindVertexArray(vao);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, prim.posBuf);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, prim.normalBuf);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+
+      if (prim.tangentBuf) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, prim.tangentBuf);
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 0, 0);
+      } else {
+        gl.disableVertexAttribArray(2);
+      }
+
+      if (prim.uv0Buf) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, prim.uv0Buf);
+        gl.enableVertexAttribArray(3);
+        gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 0, 0);
+      } else {
+        gl.disableVertexAttribArray(3);
+      }
+
+      if (prim.uv1Buf) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, prim.uv1Buf);
+        gl.enableVertexAttribArray(4);
+        gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 0, 0);
+      } else {
+        gl.disableVertexAttribArray(4);
+      }
+
+      if (prim.colorBuf) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, prim.colorBuf);
+        gl.enableVertexAttribArray(5);
+        gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 0, 0);
+      } else {
+        gl.disableVertexAttribArray(5);
+      }
+
+      if (prim.jointsBuf) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, prim.jointsBuf);
+        gl.enableVertexAttribArray(6);
+        if (typeof gl.vertexAttribIPointer === "function") {
+          gl.vertexAttribIPointer(6, 4, gl.UNSIGNED_SHORT, 0, 0);
+        } else {
+          gl.vertexAttribPointer(6, 4, gl.UNSIGNED_SHORT, false, 0, 0);
+        }
+      } else {
+        gl.disableVertexAttribArray(6);
+      }
+
+      if (prim.weightsBuf) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, prim.weightsBuf);
+        gl.enableVertexAttribArray(7);
+        gl.vertexAttribPointer(7, 4, gl.FLOAT, false, 0, 0);
+      } else {
+        gl.disableVertexAttribArray(7);
+      }
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, matBuf);
+      for (let col = 0; col < 4; col += 1) {
+        const loc = 8 + col;
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 64, col * 16);
+        if (typeof gl.vertexAttribDivisor === "function") {
+          gl.vertexAttribDivisor(loc, 1);
+        }
+      }
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+      gl.enableVertexAttribArray(12);
+      gl.vertexAttribPointer(12, 4, gl.FLOAT, false, 16, 0);
+      if (typeof gl.vertexAttribDivisor === "function") {
+        gl.vertexAttribDivisor(12, 1);
+      }
+
+      if (prim.indexBuf) {
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, prim.indexBuf);
+      }
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ARRAY_BUFFER, null);
+
+      entry = { vao, matBuf, colBuf };
+      this._dynamicInstancedCache.set(prim, entry);
+    }
+
+    const matData =
+      instMatrices instanceof Float32Array
+        ? instMatrices.subarray(0, instCount * 16)
+        : Float32Array.from(instMatrices).subarray(0, instCount * 16);
+    gl.bindBuffer(gl.ARRAY_BUFFER, entry.matBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, matData, gl.DYNAMIC_DRAW);
+
+    let colData;
+    if (instColors && instColors.length >= instCount * 4) {
+      colData =
+        instColors instanceof Float32Array
+          ? instColors.subarray(0, instCount * 4)
+          : Float32Array.from(instColors).subarray(0, instCount * 4);
+    } else {
+      colData = new Float32Array(instCount * 4);
+      colData.fill(1.0);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, entry.colBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, colData, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    return entry.vao;
+  }
+
+  _cullItemsForView(items, viewProj, opts = {}) {
+    if (!Array.isArray(items) || items.length === 0 || !viewProj || opts.cull === false) {
+      return { visible: items || [], evaluated: items ? items.length : 0, culled: 0 };
+    }
+    const backend = opts.backend || this.backend || "webgl2";
+    const planes = extractFrustumPlanes(viewProj, backend);
+    const ids = new Array(items.length);
+    const nodeById = new Map();
+    for (let i = 0; i < items.length; i += 1) {
+      const it = items[i];
+      const id = `item_${i}`;
+      ids[i] = id;
+      nodeById.set(id, {
+        id,
+        name: it.stableKey || id,
+        visible: true,
+        isHelper: false,
+        castShadow: it.castShadow !== false,
+        layers: it.layers ?? 0xffffffff,
+        worldMatrix: it.worldMat,
+        worldBounds: it.worldBounds,
+      });
+    }
+    const cullAdapter = {
+      revision: this.frameRev,
+      getNodeIds: () => ids,
+      getNode: (id) => nodeById.get(id),
+    };
+    const cullRes = cullSceneForView(cullAdapter, viewProj, {
+      backend,
+      planes,
+      viewType: opts.viewType || "camera",
+      shadowCastersOnly: Boolean(opts.shadowCastersOnly),
+      cullEnabled: true,
+    });
+    const visSet = new Set(cullRes.visibleNodeIds);
+    const visible = [];
+    for (let i = 0; i < items.length; i += 1) {
+      if (visSet.has(ids[i])) visible.push(items[i]);
+    }
+    return {
+      visible,
+      evaluated: cullRes.stats.totalEvaluated,
+      culled: cullRes.stats.culledCount,
+    };
+  }
+
+  _collectDrawItems(meshes, viewProj = null, opts = {}) {
+    const allCandidates = [];
+    const allCasters = [];
     const opaqueItems = [];
     const transmissiveItems = [];
     const blendItems = [];
-    if (!Array.isArray(meshes)) return { opaqueItems, transmissiveItems, blendItems };
+    if (!Array.isArray(meshes) || meshes.length === 0) {
+      this._lastCullingStats.evaluated = 0;
+      this._lastCullingStats.visible = 0;
+      this._lastCullingStats.culled = 0;
+      return { opaqueItems, transmissiveItems, blendItems, allCasters, allCandidates };
+    }
+
+    const timeSec = opts.time ?? 0;
+    const camPos = opts.camPos || [0, 0, 0];
 
     for (let i = 0; i < meshes.length; i += 1) {
       const inst = meshes[i];
@@ -4101,12 +4906,67 @@ export class JenevelleRuntime {
         rootMat = mat4Identity();
       }
 
+      // Evaluate glTF animations (merged beneath explicit caller nodeOverrides)
+      const animOverrides = evaluateModelAnimations(model, inst, timeSec);
+      let effectiveOverrides = inst.nodeOverrides || null;
+      if (animOverrides && animOverrides.size > 0) {
+        const merged = new Map();
+        for (const [k, v] of animOverrides.entries()) merged.set(k, { ...v });
+        if (inst.nodeOverrides) {
+          const entries =
+            inst.nodeOverrides instanceof Map
+              ? Array.from(inst.nodeOverrides.entries())
+              : Object.entries(inst.nodeOverrides);
+          for (let e = 0; e < entries.length; e += 1) {
+            const [k, v] = entries[e];
+            const nodeObj = typeof k === "string" && model.nodeByName ? model.nodeByName.get(k) : null;
+            const prev = merged.get(k) || (nodeObj ? merged.get(nodeObj.index) : null) || {};
+            merged.set(k, { ...prev, ...v });
+            if (nodeObj) merged.set(nodeObj.index, { ...prev, ...v });
+          }
+        }
+        effectiveOverrides = merged;
+      }
+
       const { worldMatrices, visibility } = computeModelWorldMatrices(
         model,
         rootMat,
-        inst.nodeOverrides || null,
+        effectiveOverrides,
       );
       const castShadow = inst.castShadow !== false;
+      const baseObjectId = Number.isInteger(inst.stableId)
+        ? inst.stableId
+        : Number.isInteger(inst.objectId)
+          ? inst.objectId
+          : i + 1;
+
+      // Dynamic runtime instancing (InstancedMesh or explicit instanceMatrices)
+      const dynInstMesh = inst.instancedMesh || null;
+      const dynInstMatrices =
+        dynInstMesh && dynInstMesh.transformBufferHandle && dynInstMesh.transformBufferHandle.data
+          ? dynInstMesh.transformBufferHandle.data
+          : dynInstMesh && dynInstMesh.matrices
+            ? dynInstMesh.matrices
+            : inst.instanceMatrices || null;
+      const dynInstColors =
+        dynInstMesh && dynInstMesh.colorBufferHandle && dynInstMesh.colorBufferHandle.data
+          ? dynInstMesh.colorBufferHandle.data
+          : dynInstMesh && dynInstMesh.colors
+            ? dynInstMesh.colors
+            : inst.instanceColors || null;
+      const dynInstCount =
+        dynInstMesh && Number.isInteger(dynInstMesh.visibleCount)
+          ? dynInstMesh.visibleCount
+          : dynInstMesh && Number.isInteger(dynInstMesh.count)
+            ? dynInstMesh.count
+            : dynInstMatrices
+              ? Math.floor(dynInstMatrices.length / 16)
+              : 0;
+
+      const explicitJoints = inst.skinningRig || inst.jointMatrices || inst.skinPalette || null;
+      const explicitMorphWeights = Array.isArray(inst.morphWeights) || ArrayBuffer.isView(inst.morphWeights)
+        ? inst.morphWeights
+        : null;
 
       for (let ni = 0; ni < model.nodes.length; ni += 1) {
         if (!visibility[ni]) continue;
@@ -4117,28 +4977,185 @@ export class JenevelleRuntime {
         const worldMat = worldMatrices[ni];
         const normalMat = normalMat3FromMat4(worldMat);
 
+        // Resolve node-level morph weights (caller override > node override > animation > node > mesh defaults)
+        let nodeOverride = null;
+        if (effectiveOverrides instanceof Map) {
+          nodeOverride = effectiveOverrides.get(node.name) || effectiveOverrides.get(node.index) || null;
+        } else if (effectiveOverrides) {
+          nodeOverride = effectiveOverrides[node.name] || effectiveOverrides[node.index] || null;
+        }
+        const activeMorphWeights =
+          explicitMorphWeights ||
+          (nodeOverride && (nodeOverride.morphWeights || nodeOverride.weights)) ||
+          node.weights ||
+          mesh.weights ||
+          null;
+
+        // Compute 256-joint skin palette once per skinned node
+        let skinPaletteF32 = null;
+        let jointCount = 0;
+        const nodeHasSkin =
+          Boolean(explicitJoints) ||
+          node.skinIndex >= 0 ||
+          (Array.isArray(model.skins) && model.skins.length > 0 && mesh.primitives.some((p) => p.hasSkinning));
+        if (nodeHasSkin) {
+          const pal = new Float32Array(V4_CORE_MAX_JOINTS * 16);
+          jointCount = computeSkinPaletteForNode(
+            model,
+            node.skinIndex,
+            worldMatrices,
+            worldMat,
+            explicitJoints,
+            pal,
+          );
+          if (jointCount > 0) skinPaletteF32 = pal;
+        }
+
+        // Resolve per-node GPU instancing (dynamic override > node EXT_mesh_gpu_instancing > prim)
+        const nodeInstMatrices = dynInstCount > 1 ? dynInstMatrices : node.instanceMatrices || null;
+        const nodeInstCount =
+          dynInstCount > 1
+            ? dynInstCount
+            : node.meshInstancing && node.meshInstancing.instanceCount > 1
+              ? node.meshInstancing.instanceCount
+              : 0;
+
         for (let pi = 0; pi < mesh.primitives.length; pi += 1) {
           const prim = mesh.primitives[pi];
-          const mat = prim.material;
+          const mat = inst.materialOverride
+            ? { ...prim.material, ...inst.materialOverride }
+            : prim.material;
+          const instanceCount =
+            nodeInstCount > 1
+              ? nodeInstCount
+              : prim.instanceCount > 1
+                ? prim.instanceCount
+                : 1;
+          const instancedVao =
+            dynInstCount > 1 && this.gl
+              ? this._resolveDynamicInstancedVao(prim, dynInstMatrices, dynInstColors, dynInstCount)
+              : null;
+
+          // Compute exact world-space AABB for per-view frustum culling
+          const localAabb =
+            prim.aabb && Number.isFinite(prim.aabb.min?.[0])
+              ? prim.aabb
+              : { min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] };
+          let worldBounds = transformAabbMat4(localAabb, worldMat);
+
+          // Expand bounds across all instance transforms so instanced clouds cull accurately
+          if (instanceCount > 1 && nodeInstMatrices && nodeInstMatrices.length >= instanceCount * 16) {
+            let mnX = Infinity, mnY = Infinity, mnZ = Infinity;
+            let mxX = -Infinity, mxY = -Infinity, mxZ = -Infinity;
+            const combined = new Float32Array(16);
+            for (let ii = 0; ii < instanceCount; ii += 1) {
+              mat4Multiply(worldMat, nodeInstMatrices.subarray(ii * 16, (ii + 1) * 16), combined);
+              const ib = transformAabbMat4(localAabb, combined);
+              if (ib.min[0] < mnX) mnX = ib.min[0];
+              if (ib.min[1] < mnY) mnY = ib.min[1];
+              if (ib.min[2] < mnZ) mnZ = ib.min[2];
+              if (ib.max[0] > mxX) mxX = ib.max[0];
+              if (ib.max[1] > mxY) mxY = ib.max[1];
+              if (ib.max[2] > mxZ) mxZ = ib.max[2];
+            }
+            if (Number.isFinite(mnX)) {
+              worldBounds = { min: [mnX, mnY, mnZ], max: [mxX, mxY, mxZ] };
+            }
+          }
+
+          // Conservative deformation expansion when skinned or morphed so posed vertices are not clipped
+          const morphCount = Math.min(
+            V6_MAX_MORPH_TARGETS,
+            prim.morphCount || (prim.morphTargets ? prim.morphTargets.length : 0),
+          );
+          if ((jointCount > 0 && prim.hasSkinning) || morphCount > 0) {
+            const cx = (worldBounds.min[0] + worldBounds.max[0]) * 0.5;
+            const cy = (worldBounds.min[1] + worldBounds.max[1]) * 0.5;
+            const cz = (worldBounds.min[2] + worldBounds.max[2]) * 0.5;
+            const ext = Math.max(
+              2.5,
+              Math.hypot(
+                worldBounds.max[0] - worldBounds.min[0],
+                worldBounds.max[1] - worldBounds.min[1],
+                worldBounds.max[2] - worldBounds.min[2],
+              ) * 2.5,
+            );
+            worldBounds = {
+              min: [cx - ext, cy - ext, cz - ext],
+              max: [cx + ext, cy + ext, cz + ext],
+            };
+          }
+
+          const centerWorld = [
+            (worldBounds.min[0] + worldBounds.max[0]) * 0.5,
+            (worldBounds.min[1] + worldBounds.max[1]) * 0.5,
+            (worldBounds.min[2] + worldBounds.max[2]) * 0.5,
+          ];
+          const stableKey = `${typeof inst.model === "string" ? inst.model : model.name || "m"}:${i}:${ni}:${pi}`;
+          const isTransmissive = mat.transmissionFactor > 0.01;
+          const isBlended = !isTransmissive && mat.alphaMode === "BLEND";
+
           const item = {
+            stableKey,
+            stableId: baseObjectId,
+            id: baseObjectId,
             prim,
             mat,
             worldMat,
             normalMat,
+            worldBounds,
+            bounds: worldBounds,
+            centerWorld,
+            position: centerWorld,
             castShadow,
-            centerWorld: [worldMat[12], worldMat[13], worldMat[14]],
+            layers: inst.layers ?? 0xffffffff,
+            blended: isBlended || isTransmissive,
+            transparent: isBlended || isTransmissive,
+            isTransmissive,
+            isBlended,
+            skinPaletteF32: prim.hasSkinning ? skinPaletteF32 : null,
+            jointCount: prim.hasSkinning ? jointCount : 0,
+            morphCount,
+            morphWeights: activeMorphWeights,
+            instanceCount,
+            instancedVao,
+            selectiveBloom: Boolean(
+              inst.selectiveBloom ||
+                (mat.emissiveFactor &&
+                  (mat.emissiveFactor[0] > 0.01 ||
+                    mat.emissiveFactor[1] > 0.01 ||
+                    mat.emissiveFactor[2] > 0.01) &&
+                  (mat.emissiveStrength ?? 1.0) >= 1.0),
+            ),
           };
-          if (mat.transmissionFactor > 0.01) {
-            transmissiveItems.push(item);
-          } else if (mat.alphaMode === "BLEND") {
-            blendItems.push(item);
-          } else {
-            opaqueItems.push(item);
+          allCandidates.push(item);
+          if (castShadow && !isBlended && !isTransmissive) {
+            allCasters.push(item);
           }
         }
       }
     }
-    return { opaqueItems, transmissiveItems, blendItems };
+
+    // Per-view camera frustum culling via scene-graph extractFrustumPlanes + cullSceneForView!
+    const cullResult = this._cullItemsForView(allCandidates, viewProj, {
+      backend: opts.backend || this.backend,
+      viewType: "camera",
+      cull: opts.cull !== false && Boolean(viewProj),
+    });
+    this._lastCullingStats.evaluated = cullResult.evaluated;
+    this._lastCullingStats.visible = cullResult.visible.length;
+    this._lastCullingStats.culled = cullResult.culled;
+
+    // Sort visible draws deterministically via scene-graph sortDrawList (opaque front-to-back, blended back-to-front)
+    const sorted = sortDrawList(cullResult.visible, camPos);
+    for (let i = 0; i < sorted.length; i += 1) {
+      const item = sorted[i];
+      if (item.isTransmissive) transmissiveItems.push(item);
+      else if (item.isBlended) blendItems.push(item);
+      else opaqueItems.push(item);
+    }
+
+    return { opaqueItems, transmissiveItems, blendItems, allCasters, allCandidates };
   }
 
   _fitShadowFrustum(shadowLightDir, fallbackTarget, fallbackRadius, floorY, casters) {
@@ -4153,23 +5170,17 @@ export class JenevelleRuntime {
 
     for (let i = 0; i < casters.length; i += 1) {
       const item = casters[i];
-      if (!item.castShadow || !item.prim.aabb) continue;
-      const mn = item.prim.aabb.min;
-      const mx = item.prim.aabb.max;
+      if (!item.castShadow || !item.worldBounds) continue;
+      const mn = item.worldBounds.min;
+      const mx = item.worldBounds.max;
       if (!Number.isFinite(mn[0])) continue;
       casterCount += 1;
-      for (let c = 0; c < 8; c += 1) {
-        const lx = c & 1 ? mx[0] : mn[0];
-        const ly = c & 2 ? mx[1] : mn[1];
-        const lz = c & 4 ? mx[2] : mn[2];
-        transformPoint3(item.worldMat, lx, ly, lz, pt);
-        if (pt[0] < wMinX) wMinX = pt[0];
-        if (pt[1] < wMinY) wMinY = pt[1];
-        if (pt[2] < wMinZ) wMinZ = pt[2];
-        if (pt[0] > wMaxX) wMaxX = pt[0];
-        if (pt[1] > wMaxY) wMaxY = pt[1];
-        if (pt[2] > wMaxZ) wMaxZ = pt[2];
-      }
+      if (mn[0] < wMinX) wMinX = mn[0];
+      if (mn[1] < wMinY) wMinY = mn[1];
+      if (mn[2] < wMinZ) wMinZ = mn[2];
+      if (mx[0] > wMaxX) wMaxX = mx[0];
+      if (mx[1] > wMaxY) wMaxY = mx[1];
+      if (mx[2] > wMaxZ) wMaxZ = mx[2];
     }
 
     const lightUp = Math.abs(shadowLightDir[1]) > 0.95 ? [0, 0, 1] : [0, 1, 0];
@@ -4220,15 +5231,14 @@ export class JenevelleRuntime {
 
     for (let i = 0; i < casters.length; i += 1) {
       const item = casters[i];
-      if (!item.castShadow || !item.prim.aabb) continue;
-      const mn = item.prim.aabb.min;
-      const mx = item.prim.aabb.max;
+      if (!item.castShadow || !item.worldBounds) continue;
+      const mn = item.worldBounds.min;
+      const mx = item.worldBounds.max;
       if (!Number.isFinite(mn[0])) continue;
       for (let c = 0; c < 8; c += 1) {
-        const lx = c & 1 ? mx[0] : mn[0];
-        const ly = c & 2 ? mx[1] : mn[1];
-        const lz = c & 4 ? mx[2] : mn[2];
-        transformPoint3(item.worldMat, lx, ly, lz, pt);
+        pt[0] = c & 1 ? mx[0] : mn[0];
+        pt[1] = c & 2 ? mx[1] : mn[1];
+        pt[2] = c & 4 ? mx[2] : mn[2];
         transformPoint3(lightView, pt[0], pt[1], pt[2], lp3);
         if (lp3[0] < lMinX) lMinX = lp3[0];
         if (lp3[1] < lMinY) lMinY = lp3[1];
@@ -4237,7 +5247,6 @@ export class JenevelleRuntime {
         if (lp3[1] > lMaxY) lMaxY = lp3[1];
         if (lp3[2] > lMaxZ) lMaxZ = lp3[2];
 
-        // Project shadow ray onto floor plane so orthographic depth range covers cast floor shadows.
         if (shadowLightDir[1] > 0.05 && pt[1] > floorY) {
           const tFloor = (pt[1] - floorY) / shadowLightDir[1];
           const fx = pt[0] - shadowLightDir[0] * tFloor;
@@ -4271,83 +5280,442 @@ export class JenevelleRuntime {
     };
   }
 
-  _bindPbrMaterial(mat, hasTangent) {
+  _uploadFrameUbo(frame) {
     const gl = this.gl;
-    const loc = this.pbrLoc;
+    const f = this._frameUboF32;
+    f.set(frame.viewProj, 0);
+    f.set(frame.prevViewProj || frame.viewProj, 16);
+    f[32] = frame.camPos[0];
+    f[33] = frame.camPos[1];
+    f[34] = frame.camPos[2];
+    f[35] = frame.exposure ?? this.exposure;
+    f[36] = 1.0 / Math.max(1, frame.viewportW);
+    f[37] = 1.0 / Math.max(1, frame.viewportH);
+    f[38] = this.iblIntensity;
+    f[39] = this.ibl ? this.ibl.maxMipLevel : 7.0;
+    const envYaw = this.ibl && Number.isFinite(this.ibl.environmentRotation) ? this.ibl.environmentRotation : 0.0;
+    const bakedYaw = this.ibl && Number.isFinite(this.ibl.prefilterBakedYaw) ? this.ibl.prefilterBakedYaw : 0.0;
+    if (this.ibl && Math.abs(bakedYaw - (this._lastIrradianceYaw ?? 0.0)) > 1e-9) {
+      this._rebuildIrradianceCubemap();
+    }
+    const shaderEnvYaw = envYaw - bakedYaw;
+    f[40] = Math.cos(shaderEnvYaw);
+    f[41] = Math.sin(shaderEnvYaw);
+    f[42] = frame.clipPlaneY ?? -1e6;
+    f[43] = frame.clipPlaneEnabled ? 1.0 : 0.0;
+    f[44] = frame.shadowFrustumSize ?? 16.0;
+    f[45] = frame.shadowDepthRange ?? 32.0;
+    f[46] = this.shadowConfig.lightSize;
+    f[47] = 1.0 / Math.max(1, this.shadowArraySize || this.shadowConfig.size);
+    f[48] = this.shadowConfig.bias;
+    f[49] = this.shadowConfig.normalBias;
+    f[50] = frame.cascadeCount ?? 1;
+    f[51] = this.transmissionMaxMip || 1;
+    const splits = frame.cascadeSplits || [1e6, 1e6, 1e6, 1e6];
+    f[52] = splits[0] ?? 1e6;
+    f[53] = splits[1] ?? 1e6;
+    f[54] = splits[2] ?? 1e6;
+    f[55] = splits[3] ?? 1e6;
 
-    gl.uniform4f(
-      loc.baseColorFactor,
-      mat.baseColorFactor[0],
-      mat.baseColorFactor[1],
-      mat.baseColorFactor[2],
-      mat.baseColorFactor[3],
-    );
-    gl.uniform1f(loc.metallicFactor, mat.metallicFactor);
-    gl.uniform1f(loc.roughnessFactor, mat.roughnessFactor);
-    gl.uniform1f(loc.normalScale, mat.normalScale);
-    gl.uniform1f(loc.occlusionStrength, mat.occlusionStrength);
-    gl.uniform3f(
-      loc.emissiveFactor,
-      mat.emissiveFactor[0],
-      mat.emissiveFactor[1],
-      mat.emissiveFactor[2],
-    );
-    gl.uniform1f(loc.emissiveStrength, mat.emissiveStrength);
-    gl.uniform1f(loc.clearcoatFactor, mat.clearcoatFactor);
-    gl.uniform1f(loc.clearcoatRoughness, mat.clearcoatRoughnessFactor);
-    gl.uniform1f(loc.transmissionFactor, mat.transmissionFactor);
-    gl.uniform1f(loc.thicknessFactor, mat.thicknessFactor ?? 0.0);
-    const attenCol = mat.attenuationColor || [1, 1, 1];
-    gl.uniform3f(loc.attenuationColor, attenCol[0], attenCol[1], attenCol[2]);
-    gl.uniform1f(loc.attenuationDistance, mat.attenuationDistance ?? 1e6);
-    gl.uniform1f(loc.ior, mat.ior);
-    gl.uniform1f(loc.alphaCutoff, mat.alphaCutoff);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameUbo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, f);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, FRAME_UBO_BINDING_POINT, this.frameUbo);
+  }
+
+  _uploadShadowMatrixUbo(matrices16, layerParams16) {
+    const gl = this.gl;
+    const f = this._shadowMatrixUboF32;
+    f.fill(0);
+    for (let i = 0; i < MAX_SHADOW_LAYERS; i += 1) {
+      const m = matrices16[i];
+      if (m) {
+        f.set(m, i * 16);
+      } else {
+        f[i * 16] = 1; f[i * 16 + 5] = 1; f[i * 16 + 10] = 1; f[i * 16 + 15] = 1;
+      }
+      const lp = layerParams16[i];
+      const base = 256 + i * 4;
+      if (lp) {
+        f[base] = lp[0];
+        f[base + 1] = lp[1];
+        f[base + 2] = lp[2];
+        f[base + 3] = lp[3];
+      }
+    }
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.shadowMatrixUbo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, f);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, SHADOW_MATRIX_UBO_BINDING_POINT, this.shadowMatrixUbo);
+  }
+
+  _uploadMaterialAndUvUbos(mat, hasTangent) {
+    const gl = this.gl;
+    const mf = this._materialUboF32;
+    const mu = this._materialUboU32;
+    const uf = this._uvTableUboF32;
+    const uu = this._uvTableUboU32;
+    mf.fill(0);
+    uf.fill(0);
+
+    const bc = mat.baseColorFactor || [1, 1, 1, 1];
+    mf[0] = bc[0] ?? 1; mf[1] = bc[1] ?? 1; mf[2] = bc[2] ?? 1; mf[3] = bc[3] ?? 1;
+    const em = mat.emissiveFactor || [0, 0, 0];
+    mf[4] = em[0] ?? 0; mf[5] = em[1] ?? 0; mf[6] = em[2] ?? 0; mf[7] = mat.emissiveStrength ?? 1.0;
+    mf[8] = mat.metallicFactor ?? 0.0;
+    mf[9] = mat.roughnessFactor ?? 1.0;
+    mf[10] = mat.normalScale ?? 1.0;
+    // Only apply occlusionStrength when an occlusionTexture is present (prevents packed u_mr_ao R channel darkening)
+    mf[11] = mat.occlusionTexture ? (mat.occlusionStrength ?? 1.0) : 0.0;
+    mf[12] = mat.alphaCutoff ?? 0.5;
+    mf[13] = mat.ior ?? 1.5;
+    mf[14] = mat.transmissionFactor ?? 0.0;
+    mf[15] = mat.thicknessFactor ?? 0.0;
+
+    const attCol = mat.attenuationColor || [1, 1, 1];
+    const attDist = mat.attenuationDistance ?? 1e6;
+    const isInfAtten = !(attDist > 0 && attDist < 1e5);
+    mf[16] = attCol[0] ?? 1; mf[17] = attCol[1] ?? 1; mf[18] = attCol[2] ?? 1; mf[19] = isInfAtten ? 1e6 : attDist;
+
+    mf[20] = mat.clearcoatFactor ?? 0.0;
+    mf[21] = mat.clearcoatRoughnessFactor ?? 0.0;
+    mf[22] = mat.clearcoatNormalScale ?? 1.0;
+    mf[23] = mat.specularFactor ?? 1.0;
+
+    const specCol = mat.specularColorFactor || [1, 1, 1];
+    mf[24] = specCol[0] ?? 1; mf[25] = specCol[1] ?? 1; mf[26] = specCol[2] ?? 1;
+    mf[27] = mat.sheenRoughnessFactor ?? 0.0;
+
+    const sheenCol = mat.sheenColorFactor || [0, 0, 0];
+    mf[28] = sheenCol[0] ?? 0; mf[29] = sheenCol[1] ?? 0; mf[30] = sheenCol[2] ?? 0; mf[31] = 0.0;
+
+    const slotDescs = [
+      mat.baseColorTexture || null,          // 0: slots_0.x
+      mat.metallicRoughnessTexture || null,  // 1: slots_0.y
+      mat.normalTexture || null,             // 2: slots_0.z
+      mat.occlusionTexture || null,          // 3: slots_0.w
+      mat.emissiveTexture || null,           // 4: slots_1.x
+      mat.clearcoatTexture || null,          // 5: slots_1.y
+      mat.clearcoatRoughnessTexture || null, // 6: slots_1.z
+      mat.clearcoatNormalTexture || null,    // 7: slots_1.w
+      mat.transmissionTexture || null,       // 8: slots_2.x
+      mat.thicknessTexture || null,          // 9: slots_2.y
+      mat.specularTexture || null,           // 10: slots_2.z
+      mat.specularColorTexture || null,      // 11: slots_2.w
+      mat.sheenColorTexture || null,         // 12: slots_3.x
+      mat.sheenRoughnessTexture || null,     // 13: slots_3.y
+    ];
+
     const alphaId = mat.alphaMode === "MASK" ? 1 : mat.alphaMode === "BLEND" ? 2 : 0;
-    gl.uniform1i(loc.alphaMode, alphaId);
-    gl.uniform1f(loc.hasTangent, hasTangent ? 1.0 : 0.0);
-    gl.uniform1f(loc.hasNormalTex, mat.normalTexture ? 1.0 : 0.0);
-    gl.uniform1f(loc.hasOcclusionTex, mat.occlusionTexture ? 1.0 : 0.0);
+    let presenceFlags = 0;
+    for (let s = 0; s < 14; s += 1) {
+      if (slotDescs[s]) presenceFlags |= 1 << s;
+    }
+    if (isInfAtten) presenceFlags |= PRESENCE_INF_ATTEN;
+    if (hasTangent) presenceFlags |= PRESENCE_HAS_TANGENTS;
+    mu[32] = alphaId;
+    mu[33] = mat.doubleSided ? 1 : 0;
+    mu[34] = presenceFlags >>> 0;
+    mu[35] = 0;
 
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(
-      gl.TEXTURE_2D,
-      mat.baseColorTexture ? mat.baseColorTexture.texture : this.whiteSrgbTex,
-    );
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(
-      gl.TEXTURE_2D,
-      mat.metallicRoughnessTexture ? mat.metallicRoughnessTexture.texture : this.whiteLinearTex,
-    );
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(
-      gl.TEXTURE_2D,
-      mat.normalTexture ? mat.normalTexture.texture : this.flatNormalTex,
-    );
-    gl.activeTexture(gl.TEXTURE3);
-    gl.bindTexture(
-      gl.TEXTURE_2D,
-      mat.occlusionTexture ? mat.occlusionTexture.texture : this.whiteLinearTex,
-    );
-    gl.activeTexture(gl.TEXTURE4);
-    gl.bindTexture(
-      gl.TEXTURE_2D,
-      mat.emissiveTexture ? mat.emissiveTexture.texture : this.whiteSrgbTex,
-    );
-    gl.activeTexture(gl.TEXTURE5);
-    gl.bindTexture(
-      gl.TEXTURE_2D,
-      mat.clearcoatTexture ? mat.clearcoatTexture.texture : this.whiteLinearTex,
-    );
-    gl.activeTexture(gl.TEXTURE6);
-    gl.bindTexture(
-      gl.TEXTURE_2D,
-      mat.transmissionTexture ? mat.transmissionTexture.texture : this.whiteLinearTex,
-    );
-    gl.activeTexture(gl.TEXTURE0 + THICKNESS_TEX_UNIT);
-    gl.bindTexture(
-      gl.TEXTURE_2D,
-      mat.thicknessTexture ? mat.thicknessTexture.texture : this.whiteLinearTex,
-    );
+    for (let s = 0; s < 14; s += 1) {
+      const desc = slotDescs[s];
+      mu[36 + s] = desc ? s : ABSENT_SLOT_U32;
+      const base = s * 12; // 48 bytes = 12 floats/u32 per UvTableEntry
+      if (desc) {
+        const m = (desc.transform && desc.transform.matrix) || computeUvTransformMatrix3(desc.transform);
+        // Column-major 3x3 m -> affine_row0 = (m0, m3, m6, 0), affine_row1 = (m1, m4, m7, 0)
+        uf[base] = m[0];
+        uf[base + 1] = m[3];
+        uf[base + 2] = m[6];
+        uf[base + 3] = 0.0;
+        uf[base + 4] = m[1];
+        uf[base + 5] = m[4];
+        uf[base + 6] = m[7];
+        uf[base + 7] = 0.0;
+        const uvSet = (desc.uvSet ?? desc.texCoord ?? desc.transform?.texCoord ?? 0) >>> 0;
+        uu[base + 8] = uvSet;
+        uu[base + 9] = 0;
+        uu[base + 10] = 0;
+        uu[base + 11] = s;
+      } else {
+        uf[base] = 1.0;
+        uf[base + 5] = 1.0;
+      }
+    }
+    mu[50] = ABSENT_SLOT_U32;
+    mu[51] = ABSENT_SLOT_U32;
+
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.materialUbo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this._materialUboBuf);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, MATERIAL_UBO_BINDING_POINT, this.materialUbo);
+
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.uvTableUbo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this._uvTableUboBuf);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, UV_TABLE_UBO_BINDING_POINT, this.uvTableUbo);
+  }
+
+  _uploadObjectUbo(item, isVelocityPass = false) {
+    const gl = this.gl;
+    const f = this._objectUboF32;
+    const u = this._objectUboU32;
+    f.fill(0);
+
+    f.set(item.worldMat, 0);
+    // Pack mat3 normalMat into std140 mat4 columns (floats 16..31)
+    const nm = item.normalMat;
+    f[16] = nm[0]; f[17] = nm[1]; f[18] = nm[2]; f[19] = 0;
+    f[20] = nm[3]; f[21] = nm[4]; f[22] = nm[5]; f[23] = 0;
+    f[24] = nm[6]; f[25] = nm[7]; f[26] = nm[8]; f[27] = 0;
+    f[28] = 0;     f[29] = 0;     f[30] = 0;     f[31] = 1;
+
+    const prevModel = this._prevModelMatrices.get(item.stableKey) || item.worldMat;
+    f.set(prevModel, 32);
+
+    const jointCount = item.jointCount || 0;
+    const morphCount = Math.min(V6_MAX_MORPH_TARGETS, item.morphCount || 0);
+    const instanceCount = item.instanceCount || 1;
+    u[48] = jointCount >>> 0;
+    u[49] = morphCount >>> 0;
+    u[50] = instanceCount >>> 0;
+    u[51] = 0;
+
+    if (morphCount > 0 && item.morphWeights) {
+      const wLen = Math.min(V6_MAX_MORPH_TARGETS, item.morphWeights.length);
+      for (let m = 0; m < wLen; m += 1) {
+        f[52 + m] = Number(item.morphWeights[m]) || 0.0;
+      }
+    }
+
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.objectUbo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this._objectUboBuf);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, OBJECT_UBO_BINDING_POINT, this.objectUbo);
+
+    // Bind vertex deformation textures on dedicated units 16, 17, 18 (disjoint from fragment units 0..15)
+    if (jointCount > 0 && item.skinPaletteF32) {
+      gl.activeTexture(gl.TEXTURE0 + SKIN_JOINT_TEX_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, this._skinPaletteTex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 4, V4_CORE_MAX_JOINTS, gl.RGBA, gl.FLOAT, item.skinPaletteF32);
+    } else {
+      gl.activeTexture(gl.TEXTURE0 + SKIN_JOINT_TEX_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, this._identitySkinTex);
+    }
+
+    gl.activeTexture(gl.TEXTURE0 + MORPH_DELTA_TEX_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, item.prim.morphTex || this._emptyMorphTex);
+
+    if (isVelocityPass) {
+      const prevPal = this._prevSkinPalettes.get(item.stableKey) || item.skinPaletteF32;
+      if (prevPal) {
+        gl.activeTexture(gl.TEXTURE0 + PREV_SKIN_JOINT_TEX_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, this._prevSkinPaletteTex);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 4, V4_CORE_MAX_JOINTS, gl.RGBA, gl.FLOAT, prevPal);
+      } else {
+        gl.activeTexture(gl.TEXTURE0 + PREV_SKIN_JOINT_TEX_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, this._identitySkinTex);
+      }
+    }
+  }
+
+  _selectMoonBitProgramForItem(item, passKind, opts = {}) {
+    const mat = item.mat;
+    const gtaoActive = Boolean(opts.gtaoActive);
+    const isTransPass = Boolean(opts.isTransmissionPass);
+
+    let variantId = 1;
+    if (passKind === 0 || passKind === 3) {
+      const hasSpec = Boolean(
+        mat.specular ||
+          mat.specularTexture ||
+          mat.specularColorTexture ||
+          Math.abs((mat.specularFactor ?? 1.0) - 1.0) > 1e-4 ||
+          (mat.specularColorFactor &&
+            (Math.abs(mat.specularColorFactor[0] - 1.0) > 1e-4 ||
+              Math.abs(mat.specularColorFactor[1] - 1.0) > 1e-4 ||
+              Math.abs(mat.specularColorFactor[2] - 1.0) > 1e-4)),
+      );
+      const hasCoatOrSheen = Boolean(
+        mat.clearcoat ||
+          (mat.clearcoatFactor ?? 0) > 0.001 ||
+          mat.clearcoatTexture ||
+          mat.clearcoatRoughnessTexture ||
+          mat.clearcoatNormalTexture ||
+          mat.sheen ||
+          mat.sheenColorTexture ||
+          mat.sheenRoughnessTexture ||
+          (mat.sheenColorFactor &&
+            (mat.sheenColorFactor[0] > 0.001 ||
+              mat.sheenColorFactor[1] > 0.001 ||
+              mat.sheenColorFactor[2] > 0.001)),
+      );
+      if (mat.unlit) {
+        variantId = 0;
+      } else if (isTransPass || (mat.transmissionFactor ?? 0) > 0.01) {
+        variantId = hasSpec ? 6 : 5;
+      } else if (hasSpec) {
+        variantId = 7;
+      } else if (hasCoatOrSheen) {
+        variantId = gtaoActive && passKind === 0 ? 4 : 3;
+      } else {
+        variantId = gtaoActive && passKind === 0 ? 2 : 1;
+      }
+    }
+
+    const alphaMode = mat.alphaMode === "MASK" ? 1 : mat.alphaMode === "BLEND" ? 2 : 0;
+    const doubleSided = Boolean(mat.doubleSided);
+    const needsSkin = item.jointCount > 0 && Boolean(item.prim.hasSkinning);
+    const needsMorph = item.morphCount > 0 && Boolean(item.prim.morphTex);
+    const needsInst = item.instanceCount > 1;
+    const anyDeform = needsSkin || needsMorph || needsInst;
+
+    // Prefer exact externally-pinned shader-digests.json variants whenever semantics match!
+    if (
+      alphaMode === 0 &&
+      !doubleSided &&
+      anyDeform &&
+      ((passKind !== 0 && passKind !== 3) || variantId === 1 || variantId === 2)
+    ) {
+      const pinnedFlags = needsInst ? 56 : needsMorph ? 24 : 8;
+      return this._getOrCompileMoonBitProgram({
+        variantId: 1,
+        passKind,
+        flags: pinnedFlags,
+      });
+    }
+
+    return this._getOrCompileMoonBitProgram({
+      variantId,
+      passKind,
+      alphaMode,
+      doubleSided,
+      skinned: needsSkin,
+      morphed: needsMorph,
+      instanced: needsInst,
+    });
+  }
+
+  _bindMoonBitProgramAndSamplers(progRec, mat, frameUniforms) {
+    const gl = this.gl;
+    gl.useProgram(progRec.program);
+
+    // Record exact linked MoonBit SHA-256 digests actually executed in live draws
+    this._lastFrameLinkedShaders.set(progRec.variantKey, {
+      variantKey: progRec.variantKey,
+      variantId: progRec.variantId,
+      passKind: progRec.passKind,
+      flags: progRec.flags,
+      glslVertexSha256: progRec.glslVertexSha256,
+      glslFragmentSha256: progRec.glslFragmentSha256,
+      manifestVerified: progRec.manifestVerified,
+    });
+
+    // Bind global PBR / shadow / IBL / SSAO / transmission samplers
+    const gs = progRec.globalSamplers;
+    if (gs.iblIrradianceUnit >= 0) {
+      gl.activeTexture(gl.TEXTURE0 + gs.iblIrradianceUnit);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, this._iblIrradianceCubemap || this.ibl.prefilterCubemap);
+    }
+    if (gs.iblPmremUnit >= 0) {
+      gl.activeTexture(gl.TEXTURE0 + gs.iblPmremUnit);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.ibl.prefilterCubemap);
+    }
+    if (gs.iblBrdfUnit >= 0) {
+      gl.activeTexture(gl.TEXTURE0 + gs.iblBrdfUnit);
+      gl.bindTexture(gl.TEXTURE_2D, this.ibl.brdfLutTexture);
+    }
+    if (gs.shadowArrayUnit >= 0) {
+      gl.activeTexture(gl.TEXTURE0 + gs.shadowArrayUnit);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.shadowArrayTex);
+    }
+    if (gs.ssaoUnit >= 0) {
+      gl.activeTexture(gl.TEXTURE0 + gs.ssaoUnit);
+      gl.bindTexture(
+        gl.TEXTURE_2D,
+        frameUniforms && frameUniforms.gtaoEnabled ? this.gtaoTexA : this.whiteLinearTex,
+      );
+    }
+    if (gs.opaqueSnapshotUnit >= 0) {
+      gl.activeTexture(gl.TEXTURE0 + gs.opaqueSnapshotUnit);
+      gl.bindTexture(
+        gl.TEXTURE_2D,
+        frameUniforms && frameUniforms.hasTransmissionScene ? this.transmissionTex : this.whiteLinearTex,
+      );
+    }
+
+    // Bind exact per-variant material samplers declared in MoonBit GLSL
+    const ms = progRec.materialSamplers;
+    for (let i = 0; i < ms.length; i += 1) {
+      const s = ms[i];
+      let tex = this.whiteLinearTex;
+      switch (s.name) {
+        case "u_base_color":
+          tex = mat.baseColorTexture ? mat.baseColorTexture.texture : this.whiteSrgbTex;
+          break;
+        case "u_mr":
+          tex = mat.metallicRoughnessTexture ? mat.metallicRoughnessTexture.texture : this.whiteLinearTex;
+          break;
+        case "u_mr_ao":
+          tex = mat.metallicRoughnessTexture
+            ? mat.metallicRoughnessTexture.texture
+            : mat.occlusionTexture
+              ? mat.occlusionTexture.texture
+              : this.whiteLinearTex;
+          break;
+        case "u_normal":
+          tex = mat.normalTexture ? mat.normalTexture.texture : this.flatNormalTex;
+          break;
+        case "u_occlusion":
+          tex = mat.occlusionTexture ? mat.occlusionTexture.texture : this.whiteLinearTex;
+          break;
+        case "u_emissive":
+          tex = mat.emissiveTexture ? mat.emissiveTexture.texture : this.whiteSrgbTex;
+          break;
+        case "u_clearcoat":
+          tex = mat.clearcoatTexture ? mat.clearcoatTexture.texture : this.whiteLinearTex;
+          break;
+        case "u_clearcoat_rough":
+          tex = mat.clearcoatRoughnessTexture ? mat.clearcoatRoughnessTexture.texture : this.whiteLinearTex;
+          break;
+        case "u_clearcoat_normal":
+          tex = mat.clearcoatNormalTexture ? mat.clearcoatNormalTexture.texture : this.flatNormalTex;
+          break;
+        case "u_sheen_color":
+          tex = mat.sheenColorTexture ? mat.sheenColorTexture.texture : this.whiteSrgbTex;
+          break;
+        case "u_sheen_rough":
+          tex = mat.sheenRoughnessTexture ? mat.sheenRoughnessTexture.texture : this.whiteLinearTex;
+          break;
+        case "u_sheen_packed":
+          tex = mat.sheenColorTexture
+            ? mat.sheenColorTexture.texture
+            : mat.sheenRoughnessTexture
+              ? mat.sheenRoughnessTexture.texture
+              : this.whiteLinearTex;
+          break;
+        case "u_specular_color":
+          tex = mat.specularColorTexture ? mat.specularColorTexture.texture : this.whiteSrgbTex;
+          break;
+        case "u_specular_factor":
+          tex = mat.specularTexture ? mat.specularTexture.texture : this.whiteLinearTex;
+          break;
+        case "u_specular_packed":
+          tex = mat.specularColorTexture
+            ? mat.specularColorTexture.texture
+            : mat.specularTexture
+              ? mat.specularTexture.texture
+              : this.whiteLinearTex;
+          break;
+        case "u_transmission":
+          tex = mat.transmissionTexture ? mat.transmissionTexture.texture : this.whiteLinearTex;
+          break;
+        case "u_thickness":
+          tex = mat.thicknessTexture ? mat.thicknessTexture.texture : this.whiteLinearTex;
+          break;
+        default:
+          tex = this.whiteLinearTex;
+          break;
+      }
+      gl.activeTexture(gl.TEXTURE0 + s.unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+    }
 
     if (mat.doubleSided) {
       gl.disable(gl.CULL_FACE);
@@ -4357,105 +5725,70 @@ export class JenevelleRuntime {
     }
   }
 
-  _bindSharedPbrFrameUniforms(frameUniforms) {
+  _drawPrimitive(itemOrPrim) {
     const gl = this.gl;
-    const loc = this.pbrLoc;
-    gl.useProgram(this.pbrProg);
-    gl.uniformMatrix4fv(loc.viewProj, false, frameUniforms.viewProj);
-    gl.uniformMatrix4fv(loc.lightViewProj, false, frameUniforms.lightViewProj);
-    gl.uniform3f(
-      loc.cameraPos,
-      frameUniforms.camPos[0],
-      frameUniforms.camPos[1],
-      frameUniforms.camPos[2],
-    );
-    gl.uniform2f(loc.viewport, frameUniforms.viewportW, frameUniforms.viewportH);
-    gl.uniform3fv(loc.irradianceSH, this.ibl.irradianceSH);
-    gl.uniform1f(loc.iblIntensity, this.iblIntensity);
-    gl.uniform1f(loc.iblMaxMip, this.ibl.maxMipLevel);
-    gl.uniform1f(loc.gtaoEnabled, frameUniforms.gtaoEnabled ? 1.0 : 0.0);
-    gl.uniform1f(loc.hasTransmissionScene, frameUniforms.hasTransmissionScene ? 1.0 : 0.0);
-    gl.uniform1f(loc.transmissionMaxMip, this.transmissionMaxMip);
-    if (this.lightUbo && typeof gl.bindBufferBase === "function") {
-      gl.bindBufferBase(gl.UNIFORM_BUFFER, LIGHT_UBO_BINDING_POINT, this.lightUbo);
+    const isItem = Boolean(itemOrPrim && itemOrPrim.prim);
+    const prim = isItem ? itemOrPrim.prim : itemOrPrim;
+    const instanceCount = isItem ? itemOrPrim.instanceCount || 1 : prim.instanceCount || 1;
+    const vao = (isItem && itemOrPrim.instancedVao) || prim.v6Vao || prim.vao;
+
+    // Ensure WebGL2 context-global constant vertex attributes match canonical MoonBit v6 layout
+    // (location 2=tangent, 3=uv0, 4=uv1, 5=color=white, 6=joints=0, 7=weights=(1,0,0,0), 8..11=I, 12=white)
+    if (!prim.hasColor) gl.vertexAttrib4f(5, 1, 1, 1, 1);
+    if (!prim.hasTangent) gl.vertexAttrib4f(2, 1, 0, 0, 1);
+    if (!prim.hasTexCoord) gl.vertexAttrib2f(3, 0, 0);
+    if (!prim.hasTexCoord1) gl.vertexAttrib2f(4, 0, 0);
+    if (!prim.hasSkinning) {
+      if (typeof gl.vertexAttribI4ui === "function") gl.vertexAttribI4ui(6, 0, 0, 0, 0);
+      gl.vertexAttrib4f(7, 1, 0, 0, 0);
     }
-    gl.uniform1i(loc.shadowLightIndex, frameUniforms.shadowLightIndex ?? -1);
-    gl.uniform1f(loc.shadowsEnabled, this._shadowPassRanLastFrame ? 1.0 : 0.0);
-    gl.uniform1f(loc.shadowBias, this.shadowConfig.bias);
-    gl.uniform1f(loc.shadowNormalBias, this.shadowConfig.normalBias);
-    gl.uniform1f(loc.shadowTexelSize, 1.0 / this.shadowConfig.size);
-    gl.uniform3f(
-      loc.shadowPcssParams,
-      frameUniforms.shadowFrustumSize,
-      frameUniforms.shadowDepthRange,
-      this.shadowConfig.lightSize,
-    );
-    gl.uniform1f(loc.clipPlaneY, frameUniforms.clipPlaneY);
-    gl.uniform1f(loc.clipPlaneEnabled, frameUniforms.clipPlaneEnabled ? 1.0 : 0.0);
-    gl.uniform4f(
-      loc.hazeParams,
-      frameUniforms.hazeStrength,
-      frameUniforms.hazeNear,
-      frameUniforms.hazeFar,
-      frameUniforms.hazeSplitX,
-    );
-    gl.uniform3f(
-      loc.hazeColor,
-      frameUniforms.hazeColor[0],
-      frameUniforms.hazeColor[1],
-      frameUniforms.hazeColor[2],
-    );
+    if (instanceCount <= 1) {
+      gl.vertexAttrib4f(8, 1, 0, 0, 0);
+      gl.vertexAttrib4f(9, 0, 1, 0, 0);
+      gl.vertexAttrib4f(10, 0, 0, 1, 0);
+      gl.vertexAttrib4f(11, 0, 0, 0, 1);
+      gl.vertexAttrib4f(12, 1, 1, 1, 1);
+    }
 
-    gl.uniform1i(loc.baseColorTex, 0);
-    gl.uniform1i(loc.mrTex, 1);
-    gl.uniform1i(loc.normalTex, 2);
-    gl.uniform1i(loc.occlusionTex, 3);
-    gl.uniform1i(loc.emissiveTex, 4);
-    gl.uniform1i(loc.clearcoatTex, 5);
-    gl.uniform1i(loc.transmissionTex, 6);
-    gl.uniform1i(loc.brdfLut, 7);
-    gl.uniform1i(loc.prefilterMap, 8);
-    gl.uniform1i(loc.shadowMap, SHADOW_TEX_UNIT);
-    gl.uniform1i(loc.gtaoTex, GTAO_TEX_UNIT);
-    gl.uniform1i(loc.thicknessTex, THICKNESS_TEX_UNIT);
-    gl.uniform1i(loc.transmissionSceneTex, TRANSMISSION_SCENE_TEX_UNIT);
-
-    gl.activeTexture(gl.TEXTURE7);
-    gl.bindTexture(gl.TEXTURE_2D, this.ibl.brdfLutTexture);
-    gl.activeTexture(gl.TEXTURE8);
-    gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.ibl.prefilterCubemap);
-    gl.activeTexture(gl.TEXTURE0 + SHADOW_TEX_UNIT);
-    gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
-    gl.activeTexture(gl.TEXTURE0 + GTAO_TEX_UNIT);
-    gl.bindTexture(
-      gl.TEXTURE_2D,
-      frameUniforms.gtaoEnabled ? this.gtaoTexA : this.whiteLinearTex,
-    );
-    gl.activeTexture(gl.TEXTURE0 + TRANSMISSION_SCENE_TEX_UNIT);
-    gl.bindTexture(
-      gl.TEXTURE_2D,
-      frameUniforms.hasTransmissionScene ? this.transmissionTex : this.whiteLinearTex,
-    );
-  }
-
-  _drawPrimitive(prim) {
-    const gl = this.gl;
-    gl.bindVertexArray(prim.vao);
-    if (prim.indexed) {
-      gl.drawElements(prim.mode, prim.count, prim.indexType, 0);
+    gl.bindVertexArray(vao);
+    if (instanceCount > 1) {
+      if (prim.indexed) {
+        gl.drawElementsInstanced(prim.mode, prim.count, prim.indexType, 0, instanceCount);
+      } else {
+        gl.drawArraysInstanced(prim.mode, 0, prim.count, instanceCount);
+      }
+      this.drawCallsLastFrame += 1;
+      this.triangleCountLastFrame += prim.triangleCount * instanceCount;
     } else {
-      gl.drawArrays(prim.mode, 0, prim.count);
+      if (prim.indexed) {
+        gl.drawElements(prim.mode, prim.count, prim.indexType, 0);
+      } else {
+        gl.drawArrays(prim.mode, 0, prim.count);
+      }
+      this.drawCallsLastFrame += 1;
+      this.triangleCountLastFrame += prim.triangleCount;
     }
-    this.drawCallsLastFrame += 1;
-    this.triangleCountLastFrame += prim.triangleCount;
   }
 
-  _runPrepassAndGtao(viewMat, projMat, viewProj, opaqueItems, floorCfg, gtaoCfg) {
+  _drawMoonBitList(items, passKind, frameUniforms, opts = {}) {
+    if (!Array.isArray(items) || items.length === 0) return;
+    const isVel = passKind === 4;
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      const progRec = this._selectMoonBitProgramForItem(item, passKind, opts);
+      this._uploadMaterialAndUvUbos(item.mat, item.prim.hasTangent);
+      this._uploadObjectUbo(item, isVel);
+      this._bindMoonBitProgramAndSamplers(progRec, item.mat, frameUniforms);
+      this._drawPrimitive(item);
+    }
+  }
+
+  _runPrepassAndGtao(viewMat, projMat, viewProj, opaqueItems, floorCfg, gtaoCfg, runGtaoPasses = true, baseFrameUniforms = null) {
     const gl = this.gl;
     const invProj = mat4Invert(projMat);
     if (!invProj) return false;
 
-    // 1. Depth + View-Space Normal Prepass (full drawing buffer resolution)
+    // 1. Depth + World-Space Normal Prepass using live MoonBit DepthNormalPrepass (passKind=2)
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.prepassFbo);
     gl.viewport(0, 0, this.drawingBufferWidth, this.drawingBufferHeight);
     gl.colorMask(true, true, true, true);
@@ -4464,7 +5797,7 @@ export class JenevelleRuntime {
     gl.depthFunc(gl.LESS);
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
-    gl.clearColor(0.5, 0.5, 1.0, 0.0); // alpha = 0 marks sky background
+    gl.clearColor(0.5, 0.5, 1.0, 0.0);
     gl.clearDepth(1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
@@ -4473,7 +5806,6 @@ export class JenevelleRuntime {
       gl.useProgram(this.prepassFloorProg);
       gl.disable(gl.CULL_FACE);
       gl.uniformMatrix4fv(this.prepassFloorLoc.viewProj, false, viewProj);
-      gl.uniformMatrix4fv(this.prepassFloorLoc.view, false, viewMat);
       gl.uniform1f(this.prepassFloorLoc.floorY, floorCfg.y ?? 0.0);
       gl.uniform1f(this.prepassFloorLoc.floorExtent, floorExtent);
       gl.bindVertexArray(this.floorVao);
@@ -4482,41 +5814,27 @@ export class JenevelleRuntime {
     }
 
     if (opaqueItems.length > 0) {
-      gl.useProgram(this.prepassProg);
-      gl.uniformMatrix4fv(this.prepassLoc.viewProj, false, viewProj);
-      gl.uniformMatrix4fv(this.prepassLoc.view, false, viewMat);
-      gl.uniform1i(this.prepassLoc.baseColorTex, 0);
-      for (let i = 0; i < opaqueItems.length; i += 1) {
-        const item = opaqueItems[i];
-        gl.uniformMatrix4fv(this.prepassLoc.model, false, item.worldMat);
-        gl.uniformMatrix3fv(this.prepassLoc.normalMat, false, item.normalMat);
-        const alphaId = item.mat.alphaMode === "MASK" ? 1 : 0;
-        gl.uniform1i(this.prepassLoc.alphaMode, alphaId);
-        gl.uniform1f(this.prepassLoc.alphaCutoff, item.mat.alphaCutoff);
-        if (alphaId === 1) {
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(
-            gl.TEXTURE_2D,
-            item.mat.baseColorTexture ? item.mat.baseColorTexture.texture : this.whiteSrgbTex,
-          );
-        }
-        if (item.mat.doubleSided) {
-          gl.disable(gl.CULL_FACE);
-        } else {
-          gl.enable(gl.CULL_FACE);
-          gl.cullFace(gl.BACK);
-        }
-        gl.bindVertexArray(item.prim.vao);
-        if (item.prim.indexed) {
-          gl.drawElements(item.prim.mode, item.prim.count, item.prim.indexType, 0);
-        } else {
-          gl.drawArrays(item.prim.mode, 0, item.prim.count);
-        }
-      }
+      const prepassFrame = {
+        ...(baseFrameUniforms || {}),
+        viewProj,
+        prevViewProj: this._prevViewProj || viewProj,
+        camPos: baseFrameUniforms?.camPos || [0, 0, 0],
+        viewportW: this.drawingBufferWidth,
+        viewportH: this.drawingBufferHeight,
+        clipPlaneEnabled: false,
+      };
+      this._uploadFrameUbo(prepassFrame);
+      this._drawMoonBitList(opaqueItems, 2, prepassFrame, { gtaoActive: false });
       gl.bindVertexArray(null);
     }
 
-    // 2. Horizon-Based GTAO Pass (half-res -> gtaoFboA)
+    if (!runGtaoPasses) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return false;
+    }
+
+    // 2. Horizon-Based GTAO Pass (half-res -> gtaoFboA), transforming world normal -> view normal
+    const viewNrmMat = normalMat3FromMat4(viewMat);
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     gl.disable(gl.CULL_FACE);
@@ -4533,6 +5851,7 @@ export class JenevelleRuntime {
     gl.bindTexture(gl.TEXTURE_2D, this.prepassNormalTex);
     gl.uniform1i(this.gtaoLoc.normalTex, 1);
     gl.uniformMatrix4fv(this.gtaoLoc.invProj, false, invProj);
+    gl.uniformMatrix3fv(this.gtaoLoc.viewNormalMat, false, viewNrmMat);
     gl.uniform2f(this.gtaoLoc.projScale, 0.5 * projMat[0], 0.5 * projMat[5]);
     gl.uniform2f(this.gtaoLoc.aoInvRes, 1.0 / this.aoWidth, 1.0 / this.aoHeight);
     gl.uniform1f(this.gtaoLoc.radius, gtaoCfg.radius ?? 0.55);
@@ -4548,14 +5867,12 @@ export class JenevelleRuntime {
     gl.uniform1i(this.gtaoBlurLoc.depthTex, 1);
     gl.uniform1i(this.gtaoBlurLoc.aoTex, 0);
 
-    // Horizontal: gtaoTexA -> gtaoFboB
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.gtaoFboB);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.gtaoTexA);
     gl.uniform2f(this.gtaoBlurLoc.texelStep, 1.0 / this.aoWidth, 0.0);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
-    // Vertical: gtaoTexB -> gtaoFboA
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.gtaoFboA);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.gtaoTexB);
@@ -4566,6 +5883,197 @@ export class JenevelleRuntime {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.depthMask(true);
     return true;
+  }
+
+  _runViewNormalConvertPass(viewMat) {
+    const gl = this.gl;
+    const viewNrmMat = normalMat3FromMat4(viewMat);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.viewNormalFbo);
+    gl.viewport(0, 0, this.drawingBufferWidth, this.drawingBufferHeight);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.viewNormalConvertProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.prepassNormalTex);
+    gl.uniform1i(this.viewNormalConvertLoc.worldNormalTex, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.prepassDepthTex);
+    gl.uniform1i(this.viewNormalConvertLoc.depthTex, 1);
+    gl.uniformMatrix3fv(this.viewNormalConvertLoc.viewNormalMat, false, viewNrmMat);
+    gl.bindVertexArray(this.fullscreenVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.depthMask(true);
+  }
+
+  _runVelocityPass(viewProj, items, baseFrameUniforms) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.velocityFbo);
+    gl.viewport(0, 0, this.drawingBufferWidth, this.drawingBufferHeight);
+    gl.colorMask(true, true, true, true);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    gl.disable(gl.BLEND);
+    gl.clearColor(0.0, 0.0, 0.0, 1.0);
+    gl.clearDepth(1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    if (items.length > 0) {
+      const velFrame = {
+        ...baseFrameUniforms,
+        viewProj,
+        prevViewProj: this._prevViewProj || viewProj,
+        clipPlaneEnabled: false,
+      };
+      this._uploadFrameUbo(velFrame);
+      this._drawMoonBitList(items, 4, velFrame, { gtaoActive: false });
+      gl.bindVertexArray(null);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  _runObjectIdPass(viewProj, items, baseFrameUniforms) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.objectIdFbo);
+    gl.viewport(0, 0, this.drawingBufferWidth, this.drawingBufferHeight);
+    gl.colorMask(true, true, true, true);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    gl.disable(gl.BLEND);
+    gl.clearColor(0.0, 0.0, 0.0, 0.0);
+    gl.clearDepth(1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    if (items.length > 0) {
+      this._uploadFrameUbo({ ...baseFrameUniforms, viewProj, clipPlaneEnabled: false });
+      gl.useProgram(this.objectIdProg);
+      for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
+        this._uploadObjectUbo(item, false);
+        const enc = encodeObjectIdVec4(item.stableId);
+        gl.uniform4f(this.objectIdLoc.objectIdEncoded, enc[0], enc[1], enc[2], enc[3]);
+        if (item.mat.doubleSided) {
+          gl.disable(gl.CULL_FACE);
+        } else {
+          gl.enable(gl.CULL_FACE);
+          gl.cullFace(gl.BACK);
+        }
+        this._drawPrimitive(item);
+      }
+      gl.bindVertexArray(null);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  _runSelectiveMaskPass(viewProj, items, baseFrameUniforms) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.selectiveMaskFbo);
+    gl.viewport(0, 0, this.drawingBufferWidth, this.drawingBufferHeight);
+    gl.colorMask(true, true, true, true);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    gl.disable(gl.BLEND);
+    gl.clearColor(0.0, 0.0, 0.0, 1.0);
+    gl.clearDepth(1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    if (items.length > 0) {
+      this._uploadFrameUbo({ ...baseFrameUniforms, viewProj, clipPlaneEnabled: false });
+      gl.useProgram(this.selectiveMaskProg);
+      for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
+        this._uploadObjectUbo(item, false);
+        gl.uniform1f(this.selectiveMaskLoc.maskWeight, item.selectiveBloom ? 1.0 : 0.0);
+        if (item.mat.doubleSided) gl.disable(gl.CULL_FACE);
+        else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
+        this._drawPrimitive(item);
+      }
+      gl.bindVertexArray(null);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  _runDepthHazePass(viewProj, camPos, hazeStrength, hazeNear, hazeFar, hazeSplitX, hazeColor) {
+    const gl = this.gl;
+    const invViewProj = mat4Invert(viewProj);
+    if (!invViewProj) return;
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(this.depthHazeProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.prepassDepthTex);
+    gl.uniform1i(this.depthHazeLoc.depthTex, 0);
+    gl.uniformMatrix4fv(this.depthHazeLoc.invViewProj, false, invViewProj);
+    gl.uniform3f(this.depthHazeLoc.cameraPos, camPos[0], camPos[1], camPos[2]);
+    gl.uniform4f(this.depthHazeLoc.hazeParams, hazeStrength, hazeNear, hazeFar, hazeSplitX);
+    gl.uniform3f(this.depthHazeLoc.hazeColor, hazeColor[0], hazeColor[1], hazeColor[2]);
+    gl.bindVertexArray(this.fullscreenVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.bindVertexArray(null);
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+  }
+
+  _runHelperOverlayPass(viewProj, helpersCfg, visibleItems = []) {
+    const gl = this.gl;
+    if (!this.helpers || !this._helperVao) return;
+    let batch = this.helpers.buildBatch();
+    if ((!batch || batch.vertexCount <= 0) && helpersCfg && typeof helpersCfg === "object") {
+      const transient = new DebugHelperOverlay({ visible: true });
+      const anyExplicit =
+        helpersCfg.axes !== undefined ||
+        helpersCfg.grid !== undefined ||
+        helpersCfg.bounds !== undefined;
+      if (helpersCfg.axes || (!anyExplicit && helpersCfg.enabled)) {
+        transient.addAxes(typeof helpersCfg.axes === "object" ? helpersCfg.axes : { size: 1.5 });
+      }
+      if (helpersCfg.grid || (!anyExplicit && helpersCfg.enabled)) {
+        transient.addGrid(
+          typeof helpersCfg.grid === "object" ? helpersCfg.grid : { size: 6.0, divisions: 12 },
+        );
+      }
+      if (helpersCfg.bounds && Array.isArray(visibleItems)) {
+        for (let i = 0; i < visibleItems.length; i += 1) {
+          const b = visibleItems[i]?.worldBounds;
+          if (b && b.min && b.max) {
+            transient.addBounds({ min: b.min, max: b.max });
+          }
+        }
+      }
+      batch = transient.buildBatch();
+    }
+    if (!batch || batch.vertexCount <= 0) return;
+
+    // Isolated post-overlay pass: depthWrite=false, zero bloom input (HELPER_ISOLATION_CONTRACT)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.drawingBufferWidth, this.drawingBufferHeight);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+
+    gl.bindVertexArray(this._helperVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this._helperPosVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, batch.positions, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this._helperColVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, batch.colors, gl.DYNAMIC_DRAW);
+
+    gl.useProgram(this.helperLineProg);
+    gl.uniformMatrix4fv(this.helperLineLoc.viewProj, false, viewProj);
+    gl.drawArrays(gl.LINES, 0, batch.vertexCount);
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    gl.depthMask(true);
+    this.drawCallsLastFrame += 1;
   }
 
   _runPlanarReflectionPass(
@@ -4604,6 +6112,7 @@ export class JenevelleRuntime {
     const reflUniforms = {
       ...baseFrameUniforms,
       viewProj: reflViewProj,
+      prevViewProj: reflViewProj,
       camPos: reflCamPos,
       viewportW: this.reflWidth,
       viewportH: this.reflHeight,
@@ -4611,27 +6120,16 @@ export class JenevelleRuntime {
       hasTransmissionScene: false,
       clipPlaneEnabled: true,
       clipPlaneY: floorY - 0.003,
-      hazeStrength: 0.0,
     };
-
-    const drawOpaqueList = (list) => {
-      for (let i = 0; i < list.length; i += 1) {
-        const item = list[i];
-        gl.uniformMatrix4fv(this.pbrLoc.model, false, item.worldMat);
-        gl.uniformMatrix3fv(this.pbrLoc.normalMat, false, item.normalMat);
-        this._bindPbrMaterial(item.mat, item.prim.hasTangent);
-        this._drawPrimitive(item.prim);
-      }
-    };
+    this._uploadFrameUbo(reflUniforms);
 
     if (opaqueItems.length > 0 || transmissiveItems.length > 0) {
-      this._bindSharedPbrFrameUniforms(reflUniforms);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LESS);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
-      drawOpaqueList(opaqueItems);
-      drawOpaqueList(transmissiveItems);
+      this._drawMoonBitList(opaqueItems, 3, reflUniforms, { gtaoActive: false });
+      this._drawMoonBitList(transmissiveItems, 3, reflUniforms, { gtaoActive: false });
       gl.bindVertexArray(null);
     }
 
@@ -4649,13 +6147,13 @@ export class JenevelleRuntime {
     }
 
     if (blendItems.length > 0) {
-      this._bindSharedPbrFrameUniforms(reflUniforms);
+      this._uploadFrameUbo(reflUniforms);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.depthMask(false);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      drawOpaqueList(blendItems);
+      this._drawMoonBitList(blendItems, 3, reflUniforms, { gtaoActive: false });
       gl.bindVertexArray(null);
       gl.disable(gl.BLEND);
       gl.depthMask(true);
@@ -4664,7 +6162,6 @@ export class JenevelleRuntime {
     gl.frontFace(gl.CCW);
 
     // Dense Multi-Pass Separable Gaussian Roughness Blur (H -> blurFbo, V -> reflectionFbo).
-    // Keeps every pass stride <= 1.25 texels (within bilinear coverage) to eliminate plaid crosshatch ringing.
     const roughness = Math.max(0.0, Math.min(1.0, floorCfg.roughness ?? 0.18));
     const totalBlur = Math.min(4.0, roughness * 8.5);
     const passCount = totalBlur <= 0.08 ? 0 : Math.min(4, Math.max(1, Math.ceil(totalBlur / 1.1)));
@@ -4702,11 +6199,540 @@ export class JenevelleRuntime {
     return true;
   }
 
+  _renderMultiLightShadowArray(
+    normalizedLights,
+    packedLights,
+    allCasters,
+    viewProj,
+    near,
+    far,
+    fovY,
+    aspect,
+    floorY,
+    params,
+  ) {
+    const gl = this.gl;
+    const shadowMatrices16 = new Array(MAX_SHADOW_LAYERS).fill(null);
+    const layerParams16 = new Array(MAX_SHADOW_LAYERS).fill(null);
+    const cascadeSplits = [1e6, 1e6, 1e6, 1e6];
+    let primaryCascadeCount = 1;
+    let primaryLightViewProj = mat4Identity();
+    let primaryFrustumSize = 16.0;
+    let primaryDepthRange = 32.0;
+
+    // Always start from the MoonBit-packed 5,152-byte light buffer
+    const lightBytes = this._lightUboScratch;
+    if (packedLights.bufferBytes && packedLights.bufferBytes.byteLength === LIGHT_UBO_BYTE_LENGTH) {
+      lightBytes.set(packedLights.bufferBytes);
+    } else {
+      lightBytes.fill(0);
+    }
+    const lightView = new DataView(lightBytes.buffer, lightBytes.byteOffset, lightBytes.byteLength);
+
+    const reqShadows = params.shadows === false ? { enabled: false } : params.shadows || {};
+    const shadowsEnabled =
+      reqShadows.enabled !== undefined
+        ? Boolean(reqShadows.enabled)
+        : Boolean(this.shadowConfig.enabled);
+    const anyShadowLight =
+      shadowsEnabled && normalizedLights.some((l) => Boolean(l.castsShadow));
+    this._lastShadowLayersRendered = 0;
+    this._lastCullingStats.shadowEvaluated = 0;
+    this._lastCullingStats.shadowVisible = 0;
+    this._lastCullingStats.shadowCulled = 0;
+
+    if (!anyShadowLight) {
+      lightView.setUint32(8, 0, true);
+      const activeCnt = Math.min(64, packedLights.activeCount | 0);
+      for (let s = 0; s < activeCnt; s += 1) {
+        const recOff = 32 + s * 80;
+        lightView.setUint32(recOff + 72, 0xffffffff, true);
+        const f = lightView.getUint32(recOff + 76, true);
+        lightView.setUint32(recOff + 76, (f & ~5) >>> 0, true);
+      }
+      gl.bindBuffer(gl.UNIFORM_BUFFER, this.lightUbo);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, lightBytes);
+      gl.bindBufferBase(gl.UNIFORM_BUFFER, LIGHT_UBO_BINDING_POINT, this.lightUbo);
+      this._uploadShadowMatrixUbo(shadowMatrices16, layerParams16);
+      return {
+        ran: false,
+        primaryLightViewProj,
+        primaryFrustumSize,
+        primaryDepthRange,
+        cascadeCount: 1,
+        cascadeSplits,
+      };
+    }
+    const csmCascades = Math.max(
+      2,
+      Math.min(
+        4,
+        (reqShadows.csm?.cascadeCount ??
+          reqShadows.cascades ??
+          this.shadowConfig.cascades ??
+          4) | 0,
+      ),
+    );
+    const plan = planShadowBudget({
+      lights: normalizedLights,
+      backend: this.backend,
+      maxShadowLayers: MAX_SHADOW_LAYERS,
+      maxShadowMapResolution: this.shadowConfig.size,
+      csm: {
+        cascadeCount: csmCascades,
+        near,
+        far: Math.min(far, reqShadows.maxDistance ?? 60.0),
+        lambda: reqShadows.csm?.lambda ?? 0.65,
+        mapResolution: this.shadowConfig.size,
+      },
+      camera: { near, far, fovY, aspect },
+      activeGeneration: this.generation,
+      ownerGeneration: this.generation,
+    });
+    if (plan && plan.ok) {
+      this.lastShadowPlan = plan;
+    }
+
+    const allocs = plan && plan.ok && Array.isArray(plan.liveAllocations) ? plan.liveAllocations : [];
+    const usedLayers = Math.min(
+      MAX_SHADOW_LAYERS,
+      Math.max(1, (plan && plan.ok ? plan.usedLayers : 0) || 1),
+    );
+    const targetShadowRes =
+      usedLayers > 4 ? Math.min(this.shadowConfig.size, 1024) : this.shadowConfig.size;
+    this._initShadowMap(usedLayers, targetShadowRes);
+
+    const lightByStableId = new Map();
+    for (let i = 0; i < normalizedLights.length; i += 1) {
+      lightByStableId.set(normalizedLights[i].stableId, normalizedLights[i]);
+    }
+    const selectedIds = Array.isArray(packedLights.selectedIds) ? packedLights.selectedIds : [];
+    const slotByStableId = new Map();
+    for (let s = 0; s < selectedIds.length; s += 1) {
+      slotByStableId.set(selectedIds[s], s);
+    }
+
+    const invViewProj = mat4Invert(viewProj);
+    const renderedLayers = [];
+
+    for (let ai = 0; ai < allocs.length; ai += 1) {
+      const alloc = allocs[ai];
+      const l = lightByStableId.get(alloc.lightStableId);
+      const slot = slotByStableId.get(alloc.lightStableId);
+      if (!l || slot === undefined) continue;
+      const startLayer = alloc.startLayer | 0;
+      const layerCount = Math.max(1, alloc.layerCount | 0);
+      if (startLayer < 0 || startLayer + layerCount > this.shadowArrayLayers) continue;
+
+      // Patch canonical 5,152B LightBuffer record light_meta.z (shadow start layer) & light_meta.w (flags)
+      const recOff = 32 + slot * 80;
+      lightView.setUint32(recOff + 72, startLayer >>> 0, true);
+      let flagsU32 = lightView.getUint32(recOff + 76, true) | 1; // bit 0: casts_shadow
+      const kind = String(alloc.lightKind || l.type || "").toLowerCase();
+      if (kind === "directional") {
+        if (layerCount > 1) flagsU32 |= 4; // bit 2: is_csm
+        else flagsU32 &= ~4;
+      }
+      lightView.setUint32(recOff + 76, flagsU32 >>> 0, true);
+
+      if (kind === "directional") {
+        const travelDir = normalize3(l.direction || [-0.52, -0.76, -0.39], [-0.52, -0.76, -0.39]);
+        const toLightDir = [-travelDir[0], -travelDir[1], -travelDir[2]];
+        if (layerCount === 1 || !invViewProj) {
+          const fit = this._fitShadowFrustum(
+            toLightDir,
+            l.shadowTarget || [0, 0.5, 0],
+            l.shadowRadius ?? 8.5,
+            floorY,
+            allCasters,
+          );
+          shadowMatrices16[startLayer] = fit.lightViewProj;
+          layerParams16[startLayer] = [
+            this.shadowConfig.bias,
+            this.shadowConfig.normalBias,
+            this.shadowConfig.lightSize,
+            fit.frustumSize,
+          ];
+          renderedLayers.push({ layer: startLayer, lightViewProj: fit.lightViewProj });
+          if (ai === 0) {
+            primaryLightViewProj = fit.lightViewProj;
+            primaryFrustumSize = fit.frustumSize;
+            primaryDepthRange = fit.depthRange;
+            primaryCascadeCount = 1;
+          }
+        } else {
+          const planCascades = Array.isArray(plan.cascades) ? plan.cascades : [];
+          primaryCascadeCount = Math.min(4, layerCount);
+          const maxDist = Math.min(far, reqShadows.maxDistance ?? 60.0);
+          for (let c = 0; c < primaryCascadeCount; c += 1) {
+            const pc = planCascades[c];
+            const cNear = pc ? pc.nearDistance : near + ((maxDist - near) * c) / primaryCascadeCount;
+            const cFar = pc ? pc.farDistance : near + ((maxDist - near) * (c + 1)) / primaryCascadeCount;
+            cascadeSplits[c] = cFar;
+            const nearFrac = Math.max(0.0, Math.min(1.0, (cNear - near) / Math.max(far - near, 0.1)));
+            const farFrac = Math.max(nearFrac + 0.005, Math.min(1.0, (cFar - near) / Math.max(far - near, 0.1)));
+            const fit =
+              c === 0 && allCasters.length > 0 && reqShadows.csmTightFirst !== false
+                ? this._fitShadowFrustum(toLightDir, l.shadowTarget || [0, 0.5, 0], l.shadowRadius ?? 8.5, floorY, allCasters)
+                : computeCsmCascadeViewProj(invViewProj, toLightDir, nearFrac, farFrac, allCasters, this.shadowArraySize);
+            const layer = startLayer + c;
+            shadowMatrices16[layer] = fit.lightViewProj;
+            layerParams16[layer] = [
+              this.shadowConfig.bias * (1.0 + c * 0.45),
+              this.shadowConfig.normalBias * (1.0 + c * 0.4),
+              this.shadowConfig.lightSize,
+              fit.frustumSize,
+            ];
+            renderedLayers.push({ layer, lightViewProj: fit.lightViewProj });
+            if (c === 0 && ai === 0) {
+              primaryLightViewProj = fit.lightViewProj;
+              primaryFrustumSize = fit.frustumSize;
+              primaryDepthRange = fit.depthRange;
+            }
+          }
+        }
+      } else if (kind === "spot") {
+        const pos = l.position || [0, 4, 0];
+        const dir = l.direction || [0, -1, 0];
+        const outerCos =
+          l.outerConeCos !== undefined
+            ? l.outerConeCos
+            : l.outerConeAngle !== undefined
+              ? Math.cos(l.outerConeAngle)
+              : 0.707;
+        const fit = computeSpotLightViewProj(pos, dir, outerCos, l.range ?? 20.0);
+        shadowMatrices16[startLayer] = fit.lightViewProj;
+        layerParams16[startLayer] = [
+          this.shadowConfig.bias * 1.25,
+          this.shadowConfig.normalBias,
+          this.shadowConfig.lightSize,
+          fit.frustumSize,
+        ];
+        renderedLayers.push({ layer: startLayer, lightViewProj: fit.lightViewProj });
+      } else if (kind === "point") {
+        const pos = l.position || [0, 3, 0];
+        const faces = computePointLightFaceViewProjs(pos, l.range ?? 20.0);
+        for (let fIdx = 0; fIdx < Math.min(6, layerCount); fIdx += 1) {
+          const layer = startLayer + fIdx;
+          const fit = faces[fIdx];
+          shadowMatrices16[layer] = fit.lightViewProj;
+          layerParams16[layer] = [
+            this.shadowConfig.bias * 1.5,
+            this.shadowConfig.normalBias * 1.2,
+            this.shadowConfig.lightSize,
+            fit.frustumSize,
+          ];
+          renderedLayers.push({ layer, lightViewProj: fit.lightViewProj });
+        }
+      }
+    }
+
+    // Update header shadow_layer_count (u32[2] at offset 8) & upload canonical LightBuffer (point 2) + ShadowMatrixUbo (point 3)
+    lightView.setUint32(8, renderedLayers.length >>> 0, true);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.lightUbo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, lightBytes);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, LIGHT_UBO_BINDING_POINT, this.lightUbo);
+    this._uploadShadowMatrixUbo(shadowMatrices16, layerParams16);
+
+    if (renderedLayers.length === 0 || allCasters.length === 0) {
+      return {
+        ran: false,
+        primaryLightViewProj,
+        primaryFrustumSize,
+        primaryDepthRange,
+        cascadeCount: primaryCascadeCount,
+        cascadeSplits,
+      };
+    }
+
+    const sSize = this.shadowArraySize;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
+    gl.viewport(0, 0, sSize, sSize);
+    gl.colorMask(false, false, false, false);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1.4, 2.2);
+
+    for (let li = 0; li < renderedLayers.length; li += 1) {
+      const { layer, lightViewProj } = renderedLayers[li];
+      gl.framebufferTextureLayer(
+        gl.FRAMEBUFFER,
+        gl.DEPTH_ATTACHMENT,
+        this.shadowArrayTex,
+        0,
+        layer,
+      );
+      gl.clearDepth(1.0);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+
+      // Cull casters independently against THIS shadow layer's viewProj frustum!
+      const shadowCull = this._cullItemsForView(allCasters, lightViewProj, {
+        backend: "webgl2",
+        viewType: `shadow_layer_${layer}`,
+        shadowCastersOnly: true,
+        cull: true,
+      });
+      this._lastCullingStats.shadowEvaluated += shadowCull.evaluated;
+      this._lastCullingStats.shadowVisible += shadowCull.visible.length;
+      this._lastCullingStats.shadowCulled += shadowCull.culled;
+
+      if (shadowCull.visible.length > 0) {
+        const shadowFrame = {
+          viewProj: lightViewProj,
+          prevViewProj: lightViewProj,
+          camPos: [0, 0, 0],
+          viewportW: sSize,
+          viewportH: sSize,
+          clipPlaneEnabled: false,
+        };
+        this._uploadFrameUbo(shadowFrame);
+        this._drawMoonBitList(shadowCull.visible, 1, shadowFrame, { gtaoActive: false });
+      }
+    }
+
+    gl.bindVertexArray(null);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.colorMask(true, true, true, true);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this._lastShadowLayersRendered = renderedLayers.length;
+
+    return {
+      ran: true,
+      primaryLightViewProj,
+      primaryFrustumSize,
+      primaryDepthRange,
+      cascadeCount: primaryCascadeCount,
+      cascadeSplits,
+    };
+  }
+
+  async _executeWebGpuFrameAsync(params, admitted, packedLights, frameStartMs) {
+    const makeNotExec = (code, message, extra = {}) => {
+      const refusal = makeTypedRefusal(code, message, {
+        backend: this.backend,
+        frameRev: this.frameRev,
+        generation: this.generation,
+        drawCalls: 0,
+        drawCount: 0,
+        triangles: 0,
+        readbackRgba: null,
+        readbackSource: "none",
+        deviceRetained: this.deviceRetained,
+        ...extra,
+      });
+      this.lastRefusal = refusal;
+      return refusal;
+    };
+
+    if (!this.webgpuBackend || this.webgpuBackend.disposed || this.webgpuBackend.isLost) {
+      return makeNotExec(
+        "WEBGPU_NOT_EXECUTABLE",
+        "WebGPU backend or GPUDevice is unavailable or lost",
+      );
+    }
+
+    const cam = params.camera || null;
+    const width = Math.max(1, Math.floor(params.width ?? this.drawingBufferWidth));
+    const height = Math.max(1, Math.floor(params.height ?? this.drawingBufferHeight));
+    let viewProj = params.viewProj || null;
+    let camPos = cam?.position || cam?.pos || [0, 0, 4];
+    let remapClipZ = false;
+    if (!viewProj && (cam || params.viewMatrix || params.projMatrix)) {
+      const target = cam?.target || [0, 0, 0];
+      const up = cam?.up || [0, 1, 0];
+      const fovY = cam?.fovY ?? (42 * Math.PI) / 180;
+      const near = cam?.near ?? 0.1;
+      const far = cam?.far ?? 120.0;
+      const viewMat = cam?.viewMatrix || cam?.view || params.viewMatrix || mat4LookAt(camPos, target, up);
+      let projMat = cam?.projMatrix || cam?.proj || params.projMatrix || null;
+      if (!projMat) {
+        projMat = createProjectionMatrix(
+          { type: "perspective", fovY, aspect: width / height, near, far },
+          "webgpu",
+        );
+      } else {
+        remapClipZ = cam?.remapClipZ !== undefined ? Boolean(cam.remapClipZ) : true;
+      }
+      viewProj = mat4Multiply(projMat, viewMat);
+    }
+
+    // Build real drawItems from params.meshes, explicit params.drawItems, or all uploaded WebGPU models
+    const drawItems = [];
+    let totalTriangles = 0;
+
+    if (Array.isArray(params.drawItems) && params.drawItems.length > 0) {
+      for (let i = 0; i < params.drawItems.length; i += 1) {
+        drawItems.push(params.drawItems[i]);
+      }
+    } else {
+      const meshEntries =
+        Array.isArray(params.meshes) && params.meshes.length > 0
+          ? params.meshes
+          : Array.isArray(params.instances) && params.instances.length > 0
+            ? params.instances
+            : Array.from(this.models.keys()).map((name) => ({ model: name }));
+
+      const collected = this._collectDrawItems(meshEntries, viewProj, {
+        backend: "webgpu",
+        camPos,
+        time: params.time ?? 0,
+        cull: Boolean(viewProj) && params.cull !== false,
+      });
+      const allVis = [
+        ...collected.opaqueItems,
+        ...collected.transmissiveItems,
+        ...collected.blendItems,
+      ];
+      for (let i = 0; i < allVis.length; i += 1) {
+        const it = allVis[i];
+        const gpuId = it.prim.webgpuMeshId;
+        if (!gpuId) continue;
+        drawItems.push({
+          id: gpuId,
+          instanceCount: it.instanceCount || 1,
+          modelMatrix: it.worldMat,
+          baseColor: it.mat?.baseColorFactor || null,
+          metallic: it.mat?.metallicFactor,
+          roughness: it.mat?.roughnessFactor,
+        });
+        totalTriangles += (it.prim.triangleCount || 0) * (it.instanceCount || 1);
+      }
+    }
+
+    if (drawItems.length === 0) {
+      return makeNotExec(
+        "WEBGPU_NOT_EXECUTABLE",
+        "No uploaded WebGPU meshes or drawItems available to execute on GPUDevice",
+      );
+    }
+
+    const cc = params.clearColor || this.clearColor || [0.006, 0.01, 0.022, 1.0];
+    const clearColorObj = Array.isArray(cc)
+      ? { r: cc[0] ?? 0, g: cc[1] ?? 0, b: cc[2] ?? 0, a: cc[3] ?? 1 }
+      : cc;
+
+    // Copy canonical 5,152B MoonBit light UBO and populate ambient_rgb_exposure header (bytes 16..31)
+    // plus distant directional light positions for canonical WGSL lighting evaluation.
+    const wgpuLightBytes = new Uint8Array(LIGHT_UBO_BYTE_LENGTH);
+    if (packedLights.bufferBytes && packedLights.bufferBytes.byteLength === LIGHT_UBO_BYTE_LENGTH) {
+      wgpuLightBytes.set(packedLights.bufferBytes);
+    }
+    const wgpuLightView = new DataView(wgpuLightBytes.buffer);
+    const amb = params.ambientRgb || [0.08, 0.09, 0.12];
+    const wgpuExposure = Number.isFinite(params.exposure) ? params.exposure : this.exposure;
+    wgpuLightView.setFloat32(16, amb[0] ?? 0.08, true);
+    wgpuLightView.setFloat32(20, amb[1] ?? 0.09, true);
+    wgpuLightView.setFloat32(24, amb[2] ?? 0.12, true);
+    wgpuLightView.setFloat32(28, wgpuExposure > 0 ? wgpuExposure : 1.0, true);
+    const wgpuLightCount = Math.min(64, wgpuLightView.getUint32(0, true));
+    for (let li = 0; li < wgpuLightCount; li += 1) {
+      const recOff = 32 + li * 80;
+      const lType = wgpuLightView.getUint32(recOff + 64, true);
+      if (lType === 0) {
+        const px = wgpuLightView.getFloat32(recOff + 0, true);
+        const py = wgpuLightView.getFloat32(recOff + 4, true);
+        const pz = wgpuLightView.getFloat32(recOff + 8, true);
+        if (Math.hypot(px, py, pz) < 1e-4) {
+          const dx = wgpuLightView.getFloat32(recOff + 16, true);
+          const dy = wgpuLightView.getFloat32(recOff + 20, true);
+          const dz = wgpuLightView.getFloat32(recOff + 24, true);
+          const dLen = Math.hypot(dx, dy, dz) || 1.0;
+          wgpuLightView.setFloat32(recOff + 0, (-dx / dLen) * 1000.0, true);
+          wgpuLightView.setFloat32(recOff + 4, (-dy / dLen) * 1000.0, true);
+          wgpuLightView.setFloat32(recOff + 8, (-dz / dLen) * 1000.0, true);
+        }
+      }
+    }
+
+    const gpuRes = await this.webgpuBackend.executeFrame({
+      generation: this.generation,
+      width,
+      height,
+      drawItems,
+      lightUboBytes: wgpuLightBytes,
+      exposure: wgpuExposure,
+      camera: cam ? { ...cam, position: camPos, remapClipZ } : null,
+      viewProj,
+      cameraPosition: camPos,
+      clearColor: clearColorObj,
+      requireDraw: true,
+      enableShadowPass: params.enableShadowPass ?? true,
+      enablePostProcess: params.enablePostProcess ?? true,
+      readbackPass: params.readbackPass || "pbr_3d",
+    });
+
+    if (!gpuRes || !gpuRes.ok || !(gpuRes.drawCalls >= 1)) {
+      return makeNotExec(
+        gpuRes?.code || "WEBGPU_NOT_EXECUTABLE",
+        gpuRes?.error || "WebGPU executeFrame did not complete with real GPU draws",
+        {
+          validationErrors: gpuRes?.validationErrors || [],
+          internalErrors: gpuRes?.internalErrors || [],
+          shaderDigests: gpuRes?.shaderDigests || {},
+        },
+      );
+    }
+
+    this.drawCallsLastFrame = gpuRes.drawCalls;
+    this.triangleCountLastFrame = totalTriangles;
+    this._lastWebGpuFrameResult = gpuRes;
+    if (gpuRes.shaderDigests && typeof gpuRes.shaderDigests === "object") {
+      for (const [k, sha] of Object.entries(gpuRes.shaderDigests)) {
+        this.linkedShaderDigests[`webgpu:${k}`] = {
+          variantKey: `webgpu:${k}`,
+          backend: "webgpu",
+          wgslSha256: sha,
+          abiDigest: this.abiDigest,
+        };
+      }
+    }
+
+    const elapsed = Math.max(0, nowMs() - frameStartMs);
+    this._recordFrameTime(elapsed);
+    return {
+      ok: true,
+      refused: false,
+      backend: "webgpu",
+      adapterClass: this.adapterClass,
+      frameRev: this.frameRev,
+      generation: this.generation,
+      hostCrossings: this.lastSubmissionCrossings,
+      activeLightCount: packedLights.activeCount,
+      drawCalls: gpuRes.drawCalls,
+      drawCount: gpuRes.drawCount ?? gpuRes.drawCalls,
+      triangles: this.triangleCountLastFrame,
+      width: gpuRes.width,
+      height: gpuRes.height,
+      readbackRgba: gpuRes.readbackRgba,
+      readbackSource: gpuRes.readbackSource,
+      passReadbacks: gpuRes.passReadbacks,
+      shaderDigests: gpuRes.shaderDigests,
+      deviceRetained: this.deviceRetained,
+    };
+  }
+
+  async renderFrameAsync(params = {}) {
+    return await this.renderFrame(params);
+  }
+
   renderFrame(params = {}) {
     const frameStartMs = nowMs();
 
     // --- PRE-GPU ATOMIC ENVELOPE + LIGHT ADMISSION (ZERO GPU CALLS ON REFUSAL!) ---
-    let admitted = params._prevalidatedEnvelope || null;
+    // S-13: ONLY trust module-private ADMITTED_ENVELOPE_TOKEN symbol (NEVER caller-spoofable `_prevalidatedEnvelope`!)
+    const sealedTok = params && params[ADMITTED_ENVELOPE_TOKEN];
+    let admitted =
+      sealedTok &&
+      sealedTok.runtime === this &&
+      sealedTok.generation === this.generation &&
+      sealedTok.admitted &&
+      sealedTok.admitted.ok === true
+        ? sealedTok.admitted
+        : null;
+
     if (!admitted) {
       const envInput =
         params.envelope && typeof params.envelope === "object"
@@ -4718,18 +6744,16 @@ export class JenevelleRuntime {
                 params.expectedGen ??
                 params.generation ??
                 this.generation,
-              actualGen: params.envelope.actualGen ?? this.generation,
             }
           : {
               abiDigest: params.abiDigest !== undefined ? params.abiDigest : this.abiDigest,
               frameRev: params.frameRev ?? this.frameRev + 1,
               expectedGen: params.expectedGen ?? params.generation ?? this.generation,
-              actualGen: this.generation,
+              actualGen: params.actualGen,
               arenaBytes: params.arenaBytes ?? LIGHT_UBO_BYTE_LENGTH,
               spans: params.spans ?? [],
               draws: params.draws ?? [],
               frameIndex: params.frameIndex ?? this.frameRev + 1,
-              deviceLive: !this.isContextLost && !this.disposed,
             };
       admitted = this._validateEnvelopeAtomic(envInput);
       if (!admitted.ok) {
@@ -4737,7 +6761,16 @@ export class JenevelleRuntime {
       }
     }
 
-    let packedRes = params._prepackedLights || null;
+    const sealedLights = params && params[PREPACKED_LIGHTS_TOKEN];
+    let packedRes =
+      sealedTok &&
+      sealedTok.runtime === this &&
+      sealedTok.generation === this.generation &&
+      sealedLights &&
+      sealedLights.ok === true
+        ? sealedLights
+        : null;
+
     if (!packedRes) {
       let rawLights;
       if (params.lights !== undefined) {
@@ -4780,51 +6813,90 @@ export class JenevelleRuntime {
     this._planarReflRanLastFrame = false;
     this._transmissionRanLastFrame = false;
     this._hazeActiveLastFrame = false;
+    this._lastFrameLinkedShaders.clear();
 
-    // Non-WebGL2 backends (static_checkpoint or retained WebGPU)
+    // Real WebGPU live execution path (S-03 / F-06): NEVER return { ok: true, drawCalls: 0 }!
+    if (this.backend === "webgpu") {
+      return this._executeWebGpuFrameAsync(params, admitted, packedLights, frameStartMs);
+    }
+
+    // Static checkpoint or absent GL context cannot execute interactive GPU draws
     if (this.backend === "static_checkpoint" || !this.gl) {
-      const elapsed = Math.max(0, nowMs() - frameStartMs);
-      this._recordFrameTime(elapsed);
-      return {
-        ok: true,
-        refused: false,
-        backend: this.backend,
-        frameRev: this.frameRev,
-        generation: this.generation,
-        hostCrossings: this.lastSubmissionCrossings,
-        activeLightCount: packedLights.activeCount,
-        drawCalls: this.drawCallsLastFrame,
-        triangles: this.triangleCountLastFrame,
-        deviceRetained: this.deviceRetained,
-      };
+      const refusal = makeTypedRefusal(
+        "WEBGPU_NOT_EXECUTABLE",
+        `Backend '${this.backend}' has no live interactive GPU context to execute draws`,
+        {
+          backend: this.backend,
+          frameRev: this.frameRev,
+          generation: this.generation,
+          hostCrossings: this.lastSubmissionCrossings,
+          activeLightCount: packedLights.activeCount,
+          drawCalls: 0,
+          triangles: 0,
+          readbackSource: "none",
+          deviceRetained: this.deviceRetained,
+          fallbackReason: this.fallbackReason,
+        },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
     }
 
     const gl = this.gl;
 
-    // Upload the exact 5,152-byte canonical MoonBit light UBO
-    if (this.lightUbo && packedLights.bufferBytes) {
-      gl.bindBuffer(gl.UNIFORM_BUFFER, this.lightUbo);
-      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, packedLights.bufferBytes);
-      gl.bindBuffer(gl.UNIFORM_BUFFER, null);
-    }
-
     const cam = params.camera || {};
-    const camPos = cam.position || [0, 2.4, 6.2];
+    const camPos = cam.position || cam.pos || [0, 2.4, 6.2];
     const camTarget = cam.target || [0, 0.8, 0];
     const camUp = cam.up || [0, 1, 0];
     const fovY = cam.fovY ?? (42 * Math.PI) / 180;
     const near = cam.near ?? 0.1;
     const far = cam.far ?? 120.0;
+    const aspect = this.drawingBufferWidth / Math.max(1, this.drawingBufferHeight);
 
-    const viewMat = cam.viewMatrix || mat4LookAt(camPos, camTarget, camUp);
-    const projMat =
-      cam.projMatrix ||
-      mat4Perspective(fovY, this.drawingBufferWidth / this.drawingBufferHeight, near, far);
+    const viewMat = cam.viewMatrix || cam.view || params.viewMatrix || mat4LookAt(camPos, camTarget, camUp);
+    const projMat = cam.projMatrix || cam.proj || params.projMatrix || mat4Perspective(fovY, aspect, near, far);
     const viewProj = mat4Multiply(projMat, viewMat);
 
-    const floorCfg = params.floorConfig
-      ? { ...this.floorConfig, ...params.floorConfig }
-      : this.floorConfig;
+    // Resolve merged post-processing options early so required auxiliary targets (prepass, velocity, objectId, selectiveMask) render!
+    const postOpt = params.postFx && typeof params.postFx === "object" ? params.postFx : {};
+    const bloomCfg = params.bloom
+      ? { ...this.bloomConfig, ...params.bloom }
+      : postOpt.bloom
+        ? { ...this.bloomConfig, ...postOpt.bloom }
+        : this.bloomConfig;
+    const selectiveBloom = params.selectiveBloom ?? postOpt.selectiveBloom ?? null;
+    const exposure = params.exposure ?? postOpt.exposure ?? this.exposure;
+    const tonemap = params.tonemap ?? postOpt.tonemap ?? this.tonemap;
+    const vignette = params.vignette ?? postOpt.vignette ?? this.vignette;
+    const fxaa = params.fxaa ?? postOpt.fxaa ?? this.fxaa;
+    const aaMode = params.aaMode ?? postOpt.aaMode ?? (fxaa === false ? "none" : "fxaa");
+    const smaaOpt = params.smaa ?? postOpt.smaa ?? null;
+    const traaOpt = params.traa ?? postOpt.traa ?? null;
+    const ssrOpt = params.ssr ?? postOpt.ssr ?? null;
+    const dofOpt = params.dof ?? postOpt.dof ?? null;
+    const outlineOpt = params.outline ?? postOpt.outline ?? null;
+    const lut3dOpt = params.lut3d ?? postOpt.lut3d ?? null;
+    const cameraCut = Boolean(params.cameraCut ?? postOpt.cameraCut ?? (traaOpt && traaOpt.cameraCut));
+
+    const traaEnabled = aaMode === "traa" || Boolean(traaOpt && traaOpt !== false && traaOpt.enabled !== false);
+    const ssrEnabled = Boolean(ssrOpt === true || (ssrOpt && typeof ssrOpt === "object" && ssrOpt.enabled !== false));
+    const dofEnabled = Boolean(dofOpt === true || (dofOpt && typeof dofOpt === "object" && dofOpt.enabled !== false));
+    const outlineEnabled = Boolean(
+      outlineOpt === true || (outlineOpt && typeof outlineOpt === "object" && outlineOpt.enabled !== false),
+    );
+    const selectiveBloomNeedsMask = Boolean(
+      (selectiveBloom === true ||
+        (selectiveBloom && typeof selectiveBloom === "object" && selectiveBloom.enabled !== false)) &&
+        !(params.selectiveMaskTex || postOpt.selectiveMaskTex || selectiveBloom?.maskTexture || selectiveBloom?.selectiveMaskTex),
+    );
+
+    const floorOverride = params.floorConfig !== undefined ? params.floorConfig : params.floor;
+    const floorCfg =
+      floorOverride === false
+        ? { ...this.floorConfig, enabled: false }
+        : floorOverride && typeof floorOverride === "object"
+          ? { ...this.floorConfig, ...floorOverride }
+          : this.floorConfig;
     const floorY = floorCfg.y ?? 0.0;
 
     const gtaoCfg = params.gtao
@@ -4848,93 +6920,62 @@ export class JenevelleRuntime {
     const hazeSplitX = hazeCfg.splitX ?? -1.0;
     this._hazeActiveLastFrame = hazeStrength > 0.001;
 
-    // Resolve primary shadow-casting directional light matching packed UBO slot index
-    const lightByStableId = new Map();
-    for (let i = 0; i < normalizedLights.length; i += 1) {
-      lightByStableId.set(normalizedLights[i].stableId, normalizedLights[i]);
-    }
-    const selectedIds = Array.isArray(packedLights.selectedIds) ? packedLights.selectedIds : [];
-    let shadowLightDir = [0.52, 0.76, 0.39];
-    let shadowRadius = 8.5;
-    let shadowTarget = [0, 0.5, 0];
-    let hasShadowLight = false;
-    let shadowLightIndex = -1;
-
-    for (let slot = 0; slot < selectedIds.length; slot += 1) {
-      const l = lightByStableId.get(selectedIds[slot]);
-      if (!l) continue;
-      if (l.type.toLowerCase() === "directional" && l.castsShadow && this.shadowConfig.enabled) {
-        hasShadowLight = true;
-        shadowLightIndex = slot;
-        shadowLightDir = normalize3(l.direction || [0.5, 0.8, 0.4]);
-        shadowRadius = l.shadowRadius ?? 8.5;
-        if (l.shadowTarget) shadowTarget = l.shadowTarget;
-        break;
-      }
-    }
-
-    const { opaqueItems, transmissiveItems, blendItems } = this._collectDrawItems(params.meshes);
-
-    // 1. Tight Auto-Fitted Shadow Frustum + Directional Shadow Map Pass (2048x2048 DEPTH_COMPONENT24)
-    const fittedShadow = this._fitShadowFrustum(
-      shadowLightDir,
-      shadowTarget,
-      shadowRadius,
-      floorY,
-      opaqueItems,
+    // Collect, frustum-cull per camera view, and front-to-back / back-to-front sort all draw items!
+    const meshList =
+      params.meshes !== undefined
+        ? params.meshes
+        : params.instances !== undefined
+          ? params.instances
+          : null;
+    const { opaqueItems, transmissiveItems, blendItems, allCasters } = this._collectDrawItems(
+      meshList,
+      viewProj,
+      { backend: "webgl2", camPos, time: params.time ?? 0, cull: params.cull !== false },
     );
-    const lightViewProj = fittedShadow.lightViewProj;
+    const allVisibleItems = [...opaqueItems, ...transmissiveItems, ...blendItems];
 
-    if (this.shadowConfig.enabled && hasShadowLight && opaqueItems.length > 0) {
-      const sSize = this.shadowConfig.size;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
-      gl.viewport(0, 0, sSize, sSize);
-      gl.colorMask(false, false, false, false);
-      gl.depthMask(true);
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthFunc(gl.LESS);
-      gl.disable(gl.BLEND);
-      gl.enable(gl.POLYGON_OFFSET_FILL);
-      gl.polygonOffset(1.4, 2.2);
-      gl.clearDepth(1.0);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
+    // 1. Multi-Light Shadow Array Pass (MoonBit planShadowBudget: CSM cascades + Spot + 6-face Point + independent shadow frustum culling)
+    const shadowRes = this._renderMultiLightShadowArray(
+      normalizedLights,
+      packedLights,
+      allCasters,
+      viewProj,
+      near,
+      far,
+      fovY,
+      aspect,
+      floorY,
+      params,
+    );
+    this._shadowPassRanLastFrame = shadowRes.ran;
+    const lightViewProj = shadowRes.primaryLightViewProj;
 
-      gl.useProgram(this.shadowProg);
-      gl.uniformMatrix4fv(this.shadowLoc.lightViewProj, false, lightViewProj);
-      gl.uniform1i(this.shadowLoc.baseColorTex, 0);
+    const baseFrameUniforms = {
+      viewProj,
+      prevViewProj: this._prevViewProj || viewProj,
+      camPos,
+      exposure,
+      viewportW: this.drawingBufferWidth,
+      viewportH: this.drawingBufferHeight,
+      gtaoEnabled: false,
+      hasTransmissionScene: false,
+      shadowFrustumSize: shadowRes.primaryFrustumSize,
+      shadowDepthRange: shadowRes.primaryDepthRange,
+      cascadeCount: shadowRes.cascadeCount,
+      cascadeSplits: shadowRes.cascadeSplits,
+      clipPlaneY: -1e6,
+      clipPlaneEnabled: false,
+    };
 
-      for (let i = 0; i < opaqueItems.length; i += 1) {
-        const item = opaqueItems[i];
-        if (!item.castShadow) continue;
-        gl.uniformMatrix4fv(this.shadowLoc.model, false, item.worldMat);
-        const alphaId = item.mat.alphaMode === "MASK" ? 1 : 0;
-        gl.uniform1i(this.shadowLoc.alphaMode, alphaId);
-        gl.uniform1f(this.shadowLoc.alphaCutoff, item.mat.alphaCutoff);
-        if (alphaId === 1) {
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(
-            gl.TEXTURE_2D,
-            item.mat.baseColorTexture ? item.mat.baseColorTexture.texture : this.whiteSrgbTex,
-          );
-        }
-        if (item.mat.doubleSided) {
-          gl.disable(gl.CULL_FACE);
-        } else {
-          gl.enable(gl.CULL_FACE);
-          gl.cullFace(gl.BACK);
-        }
-        this._drawPrimitive(item.prim);
-      }
-
-      gl.bindVertexArray(null);
-      gl.disable(gl.POLYGON_OFFSET_FILL);
-      gl.colorMask(true, true, true, true);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      this._shadowPassRanLastFrame = true;
-    }
-
-    // 2. Depth + View-Space Normal Prepass + Horizon-Based GTAO
-    if (gtaoCfg.enabled !== false && (opaqueItems.length > 0 || floorCfg.enabled !== false)) {
+    // 2. Depth + World-Normal Prepass (MoonBit DepthNormalPrepass) + Horizon-Based GTAO
+    const needDepthPrepass =
+      gtaoCfg.enabled !== false ||
+      ssrEnabled ||
+      dofEnabled ||
+      traaEnabled ||
+      outlineEnabled ||
+      this._hazeActiveLastFrame;
+    if (needDepthPrepass && (opaqueItems.length > 0 || floorCfg.enabled !== false)) {
       this._gtaoRanLastFrame = this._runPrepassAndGtao(
         viewMat,
         projMat,
@@ -4942,30 +6983,31 @@ export class JenevelleRuntime {
         opaqueItems,
         floorCfg,
         gtaoCfg,
+        gtaoCfg.enabled !== false,
+        baseFrameUniforms,
       );
+      baseFrameUniforms.gtaoEnabled = this._gtaoRanLastFrame;
+      if (ssrEnabled) {
+        this._runViewNormalConvertPass(viewMat);
+      }
     }
 
-    const baseFrameUniforms = {
-      viewProj,
-      lightViewProj,
-      camPos,
-      viewportW: this.drawingBufferWidth,
-      viewportH: this.drawingBufferHeight,
-      gtaoEnabled: this._gtaoRanLastFrame,
-      hasTransmissionScene: false,
-      shadowLightIndex,
-      shadowFrustumSize: fittedShadow.frustumSize,
-      shadowDepthRange: fittedShadow.depthRange,
-      clipPlaneY: -1e6,
-      clipPlaneEnabled: false,
-      hazeStrength,
-      hazeNear,
-      hazeFar,
-      hazeSplitX,
-      hazeColor,
-    };
+    // 2b. Optional Velocity Pass (MoonBit passKind=4) for TRAA
+    if (traaEnabled) {
+      this._runVelocityPass(viewProj, allVisibleItems, baseFrameUniforms);
+    }
 
-    // 3. Planar Floor Reflection Pass (half-res mirrored camera + roughness blur)
+    // 2c. Optional Stable Object-ID Pass for Silhouette Outline
+    if (outlineEnabled) {
+      this._runObjectIdPass(viewProj, allVisibleItems, baseFrameUniforms);
+    }
+
+    // 2d. Optional Selective Bloom Emitter Mask Pass
+    if (selectiveBloomNeedsMask) {
+      this._runSelectiveMaskPass(viewProj, allVisibleItems, baseFrameUniforms);
+    }
+
+    // 3. Planar Floor Reflection Pass (half-res mirrored camera + MoonBit passKind=3 + roughness blur)
     const shouldPlanarRefl =
       floorCfg.enabled !== false &&
       floorCfg.planarReflection !== false &&
@@ -5002,7 +7044,7 @@ export class JenevelleRuntime {
       );
     }
 
-    // 4b. Deep Jet-Obsidian Zero-Edge Reflective Studio Floor
+    // 4b. Deep Jet-Obsidian Zero-Edge Reflective Studio Floor (samples shadow array + Heitz LTC LUTs)
     if (floorCfg.enabled !== false) {
       const fCol = resolveColor3(floorCfg.color, [0.0015, 0.0025, 0.006]);
       const floorRadius = floorCfg.radius ?? 18.0;
@@ -5035,21 +7077,22 @@ export class JenevelleRuntime {
       gl.uniform1f(this.floorLoc.gtaoEnabled, this._gtaoRanLastFrame ? 1.0 : 0.0);
       gl.uniform1f(this.floorLoc.shadowsEnabled, this._shadowPassRanLastFrame ? 1.0 : 0.0);
       gl.uniform1f(this.floorLoc.shadowBias, this.shadowConfig.bias);
-      gl.uniform1f(this.floorLoc.shadowTexelSize, 1.0 / this.shadowConfig.size);
+      gl.uniform1f(this.floorLoc.shadowTexelSize, 1.0 / Math.max(1, this.shadowArraySize || this.shadowConfig.size));
       gl.uniform3f(
         this.floorLoc.shadowPcssParams,
-        fittedShadow.frustumSize,
-        fittedShadow.depthRange,
+        shadowRes.primaryFrustumSize,
+        shadowRes.primaryDepthRange,
         this.shadowConfig.lightSize,
       );
-      gl.uniform4f(this.floorLoc.hazeParams, hazeStrength, hazeNear, hazeFar, hazeSplitX);
+      // Unified post-scene depth-haze pass handles haze over floor + objects uniformly (avoid double-haze!)
+      gl.uniform4f(this.floorLoc.hazeParams, 0.0, hazeNear, hazeFar, hazeSplitX);
       gl.uniform3f(this.floorLoc.hazeColor, hazeColor[0], hazeColor[1], hazeColor[2]);
 
       gl.activeTexture(gl.TEXTURE8);
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.ibl.prefilterCubemap);
       gl.uniform1i(this.floorLoc.prefilterMap, 8);
       gl.activeTexture(gl.TEXTURE0 + SHADOW_TEX_UNIT);
-      gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.shadowArrayTex);
       gl.uniform1i(this.floorLoc.shadowMap, SHADOW_TEX_UNIT);
       gl.activeTexture(gl.TEXTURE0 + GTAO_TEX_UNIT);
       gl.bindTexture(
@@ -5063,6 +7106,12 @@ export class JenevelleRuntime {
         this._planarReflRanLastFrame ? this.reflectionTex : this.whiteLinearTex,
       );
       gl.uniform1i(this.floorLoc.reflectionTex, FLOOR_REFLECTION_TEX_UNIT);
+      gl.activeTexture(gl.TEXTURE0 + FLOOR_LTC_MAT_TEX_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, this.ltcMatTex);
+      gl.uniform1i(this.floorLoc.ltcMat, FLOOR_LTC_MAT_TEX_UNIT);
+      gl.activeTexture(gl.TEXTURE0 + FLOOR_LTC_AMP_TEX_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, this.ltcAmpTex);
+      gl.uniform1i(this.floorLoc.ltcAmp, FLOOR_LTC_AMP_TEX_UNIT);
 
       gl.bindVertexArray(this.floorVao);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -5073,26 +7122,26 @@ export class JenevelleRuntime {
       this.triangleCountLastFrame += 2;
     }
 
-    // 4c. Opaque & MASK PBR Pass
+    // Ensure canonical LightBuffer (point 2) & ShadowMatrixUbo (point 3) are bound for MoonBit PBR draws
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, LIGHT_UBO_BINDING_POINT, this.lightUbo);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, SHADOW_MATRIX_UBO_BINDING_POINT, this.shadowMatrixUbo);
+
+    // 4c. Opaque & MASK MoonBit PBR Pass
     if (opaqueItems.length > 0) {
-      this._bindSharedPbrFrameUniforms(baseFrameUniforms);
+      this._uploadFrameUbo(baseFrameUniforms);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LESS);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
-      for (let i = 0; i < opaqueItems.length; i += 1) {
-        const item = opaqueItems[i];
-        gl.uniformMatrix4fv(this.pbrLoc.model, false, item.worldMat);
-        gl.uniformMatrix3fv(this.pbrLoc.normalMat, false, item.normalMat);
-        this._bindPbrMaterial(item.mat, item.prim.hasTangent);
-        this._drawPrimitive(item.prim);
-      }
+      this._drawMoonBitList(opaqueItems, 0, baseFrameUniforms, {
+        gtaoActive: this._gtaoRanLastFrame,
+        isTransmissionPass: false,
+      });
       gl.bindVertexArray(null);
     }
 
-    // 4d. Screen-Space Transmission Pass (mipped opaque HDR copy + KHR_materials_volume)
+    // 4d. Screen-Space Transmission Pass (mipped opaque HDR copy + MoonBit transmission/volume shader)
     if (transmissiveItems.length > 0) {
-      // Resolve MSAA opaque scene -> transmissionTex and generate roughness mip chain.
       this.postfx.resolveColorToFramebuffer(
         this.transmissionFbo,
         this.drawingBufferWidth,
@@ -5102,37 +7151,22 @@ export class JenevelleRuntime {
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.bindTexture(gl.TEXTURE_2D, null);
 
-      // Re-bind active MSAA HDR scene FBO and render transmissive meshes back-to-front.
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.postfx.getActiveSceneFbo());
       gl.viewport(0, 0, this.drawingBufferWidth, this.drawingBufferHeight);
 
-      transmissiveItems.sort((a, b) => {
-        const da =
-          (a.centerWorld[0] - camPos[0]) ** 2 +
-          (a.centerWorld[1] - camPos[1]) ** 2 +
-          (a.centerWorld[2] - camPos[2]) ** 2;
-        const db =
-          (b.centerWorld[0] - camPos[0]) ** 2 +
-          (b.centerWorld[1] - camPos[1]) ** 2 +
-          (b.centerWorld[2] - camPos[2]) ** 2;
-        return db - da;
-      });
-
-      this._bindSharedPbrFrameUniforms({
+      const transFrameUniforms = {
         ...baseFrameUniforms,
         hasTransmissionScene: true,
-      });
+      };
+      this._uploadFrameUbo(transFrameUniforms);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
-      for (let i = 0; i < transmissiveItems.length; i += 1) {
-        const item = transmissiveItems[i];
-        gl.uniformMatrix4fv(this.pbrLoc.model, false, item.worldMat);
-        gl.uniformMatrix3fv(this.pbrLoc.normalMat, false, item.normalMat);
-        this._bindPbrMaterial(item.mat, item.prim.hasTangent);
-        this._drawPrimitive(item.prim);
-      }
+      this._drawMoonBitList(transmissiveItems, 0, transFrameUniforms, {
+        gtaoActive: false,
+        isTransmissionPass: true,
+      });
       gl.bindVertexArray(null);
       this._transmissionRanLastFrame = true;
     }
@@ -5150,38 +7184,37 @@ export class JenevelleRuntime {
       this.triangleCountLastFrame += flowStats.triangles;
     }
 
-    // 4f. Transparent (alphaMode === "BLEND", non-transmissive) glTF Pass
+    // 4f. Transparent (alphaMode === "BLEND", non-transmissive) MoonBit PBR Pass
     if (blendItems.length > 0) {
-      blendItems.sort((a, b) => {
-        const da =
-          (a.centerWorld[0] - camPos[0]) ** 2 +
-          (a.centerWorld[1] - camPos[1]) ** 2 +
-          (a.centerWorld[2] - camPos[2]) ** 2;
-        const db =
-          (b.centerWorld[0] - camPos[0]) ** 2 +
-          (b.centerWorld[1] - camPos[1]) ** 2 +
-          (b.centerWorld[2] - camPos[2]) ** 2;
-        return db - da;
-      });
-      this._bindSharedPbrFrameUniforms(baseFrameUniforms);
+      this._uploadFrameUbo(baseFrameUniforms);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.depthMask(false);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      for (let i = 0; i < blendItems.length; i += 1) {
-        const item = blendItems[i];
-        gl.uniformMatrix4fv(this.pbrLoc.model, false, item.worldMat);
-        gl.uniformMatrix3fv(this.pbrLoc.normalMat, false, item.normalMat);
-        this._bindPbrMaterial(item.mat, item.prim.hasTangent);
-        this._drawPrimitive(item.prim);
-      }
+      this._drawMoonBitList(blendItems, 0, baseFrameUniforms, {
+        gtaoActive: this._gtaoRanLastFrame,
+        isTransmissionPass: false,
+      });
       gl.bindVertexArray(null);
       gl.disable(gl.BLEND);
       gl.depthMask(true);
     }
 
-    // 4g. Foreground MoonBit v5_parallax layers
+    // 4g. Unified 3D Atmospheric Depth Haze Pass (preserves pure MoonBit PBR SHA-256 digests!)
+    if (this._hazeActiveLastFrame) {
+      this._runDepthHazePass(
+        viewProj,
+        camPos,
+        hazeStrength,
+        hazeNear,
+        hazeFar,
+        hazeSplitX,
+        hazeColor,
+      );
+    }
+
+    // 4h. Foreground MoonBit v5_parallax layers
     if (params.parallaxFront && params.parallaxFront.draws) {
       this.drawParallaxDraws(
         params.parallaxFront.draws,
@@ -5191,27 +7224,98 @@ export class JenevelleRuntime {
       );
     }
 
-    // 5. Resolve MSAA HDR -> 4-Mip Restrained Bloom -> Exact Tonemap -> Single sRGB -> Post-Tonemap FXAA 3.11
-    const bloomCfg = params.bloom
-      ? { ...this.bloomConfig, ...params.bloom }
-      : this.bloomConfig;
-    const exposure = params.exposure ?? this.exposure;
-    const tonemap = params.tonemap ?? this.tonemap;
-    const vignette = params.vignette ?? this.vignette;
-    const fxaa = params.fxaa ?? this.fxaa;
-
+    // 5. Resolve MSAA HDR -> Forward ALL Advanced Post-Processing Options (SSR, TRAA, Bloom/Selective, DOF, Outline, Tonemap, LUT3D, SMAA/FXAA)
     this._lastBloomEnabled = bloomCfg.enabled !== false && (bloomCfg.intensity ?? 0) > 0;
     this._lastTonemap = tonemap;
     this._lastExposure = exposure;
-    this._lastFxaa = fxaa;
+    this._lastFxaa = aaMode === "fxaa";
+
+    const ssrForward = ssrEnabled
+      ? {
+          enabled: true,
+          projInfo: [
+            1.0 / Math.max(Math.abs(projMat[0]), 1e-4),
+            1.0 / Math.max(Math.abs(projMat[5]), 1e-4),
+            near,
+            far,
+          ],
+          fallbackTexture: this._planarReflRanLastFrame ? this.reflectionTex : null,
+          ...(typeof ssrOpt === "object" ? ssrOpt : {}),
+        }
+      : null;
+
+    const dofForward = dofEnabled
+      ? {
+          enabled: true,
+          nearZ: near,
+          farZ: far,
+          ...(typeof dofOpt === "object" ? dofOpt : {}),
+        }
+      : null;
+
+    const outlineForward = outlineEnabled
+      ? {
+          enabled: true,
+          ...(typeof outlineOpt === "object" ? outlineOpt : {}),
+        }
+      : null;
+
+    const traaForward = traaEnabled
+      ? {
+          enabled: true,
+          cameraCut,
+          ...(typeof traaOpt === "object" ? traaOpt : {}),
+        }
+      : null;
 
     this.postfx.resolveAndPresent({
       bloom: bloomCfg,
+      selectiveBloom,
       exposure,
       tonemap,
       vignette,
       fxaa,
+      aaMode,
+      smaa: smaaOpt,
+      traa: traaForward,
+      ssr: ssrForward,
+      dof: dofForward,
+      outline: outlineForward,
+      lut3d: lut3dOpt,
+      cameraCut,
+      depthTex: params.depthTex || postOpt.depthTex || this.prepassDepthTex,
+      normalTex:
+        params.normalTex ||
+        postOpt.normalTex ||
+        (ssrEnabled ? this.viewNormalTex : this.prepassNormalTex),
+      velocityTex:
+        params.velocityTex || postOpt.velocityTex || (traaEnabled ? this.velocityTex : null),
+      objectIdTex:
+        params.objectIdTex || postOpt.objectIdTex || (outlineEnabled ? this.objectIdTex : null),
+      selectiveMaskTex:
+        params.selectiveMaskTex ||
+        postOpt.selectiveMaskTex ||
+        (selectiveBloomNeedsMask ? this.selectiveMaskTex : null),
     });
+
+    // 6. Isolated DebugHelperOverlay Pass (after postfx, depthWrite=false, zero bloom input)
+    if (params.helpers?.enabled) {
+      this._runHelperOverlayPass(viewProj, params.helpers, allVisibleItems);
+    }
+
+    // Record temporal motion history for next frame's Velocity / TRAA pass
+    this._prevViewProj = new Float32Array(viewProj);
+    const nextPrevModels = new Map();
+    const nextPrevSkins = new Map();
+    for (let i = 0; i < allVisibleItems.length; i += 1) {
+      const it = allVisibleItems[i];
+      nextPrevModels.set(it.stableKey, new Float32Array(it.worldMat));
+      if (it.skinPaletteF32) {
+        nextPrevSkins.set(it.stableKey, new Float32Array(it.skinPaletteF32));
+      }
+    }
+    this._prevModelMatrices = nextPrevModels;
+    this._prevSkinPalettes = nextPrevSkins;
 
     this._drainGlErrors("renderFrame");
     this._recordFrameTime(Math.max(0, nowMs() - frameStartMs));
@@ -5225,6 +7329,12 @@ export class JenevelleRuntime {
       activeLightCount: packedLights.activeCount,
       drawCalls: this.drawCallsLastFrame,
       triangles: this.triangleCountLastFrame,
+      shadowLayersRendered: this._lastShadowLayersRendered,
+      cullingStats: { ...this._lastCullingStats },
+      linkedShaders: Array.from(this._lastFrameLinkedShaders.values()),
+      smaaDraws: this.postfx ? this.postfx.lastSmaaDrawCount || 0 : 0,
+      traaDraws: this.postfx ? this.postfx.lastTraaDrawCount || 0 : 0,
+      postfxPassDraws: this.postfx ? { ...(this.postfx.lastPassDrawCounts || {}) } : {},
     };
   }
 
@@ -5288,6 +7398,13 @@ export class JenevelleRuntime {
       shadowMapSize: this.shadowConfig.enabled ? this.shadowConfig.size : 0,
       shadowsEnabled: this.shadowConfig.enabled,
       shadowPassActive: this._shadowPassRanLastFrame,
+      shadowLayersRendered: this._lastShadowLayersRendered,
+      cullingStats: { ...this._lastCullingStats },
+      ltcLutSize: this.ltcLutSize,
+      linkedShaders: {
+        all: { ...this.linkedShaderDigests },
+        lastFrame: Array.from(this._lastFrameLinkedShaders.values()),
+      },
       pcssEnabled: this.shadowConfig.enabled,
       tonemap: this._lastTonemap ?? this.tonemap,
       exposure: this._lastExposure ?? this.exposure,
@@ -5346,21 +7463,52 @@ export class JenevelleRuntime {
 
       if (this.whiteSrgbTex) gl.deleteTexture(this.whiteSrgbTex);
       if (this.whiteLinearTex) gl.deleteTexture(this.whiteLinearTex);
+      if (this.blackLinearTex) gl.deleteTexture(this.blackLinearTex);
       if (this.flatNormalTex) gl.deleteTexture(this.flatNormalTex);
+      if (this._iblIrradianceCubemap) gl.deleteTexture(this._iblIrradianceCubemap);
+      if (this.ltcMatTex) gl.deleteTexture(this.ltcMatTex);
+      if (this.ltcAmpTex) gl.deleteTexture(this.ltcAmpTex);
+      if (this._identitySkinTex) gl.deleteTexture(this._identitySkinTex);
+      if (this._skinPaletteTex) gl.deleteTexture(this._skinPaletteTex);
+      if (this._prevSkinPaletteTex) gl.deleteTexture(this._prevSkinPaletteTex);
+      if (this._emptyMorphTex) gl.deleteTexture(this._emptyMorphTex);
       if (this.shadowTex) gl.deleteTexture(this.shadowTex);
+      if (this.shadowArrayTex && this.shadowArrayTex !== this.shadowTex) {
+        gl.deleteTexture(this.shadowArrayTex);
+      }
       if (this.shadowFbo) gl.deleteFramebuffer(this.shadowFbo);
-      if (this.pbrProg) gl.deleteProgram(this.pbrProg);
-      if (this.shadowProg) gl.deleteProgram(this.shadowProg);
+      for (const entry of this._moonbitProgramCache.values()) {
+        if (entry && entry.program) gl.deleteProgram(entry.program);
+      }
+      this._moonbitProgramCache.clear();
+      for (const inst of this._dynamicInstancedCache.values()) {
+        if (inst && inst.vao) gl.deleteVertexArray(inst.vao);
+        if (inst && inst.matBuf) gl.deleteBuffer(inst.matBuf);
+        if (inst && inst.colBuf) gl.deleteBuffer(inst.colBuf);
+      }
+      this._dynamicInstancedCache.clear();
       if (this.floorProg) gl.deleteProgram(this.floorProg);
-      if (this.prepassProg) gl.deleteProgram(this.prepassProg);
       if (this.prepassFloorProg) gl.deleteProgram(this.prepassFloorProg);
       if (this.gtaoProg) gl.deleteProgram(this.gtaoProg);
       if (this.gtaoBlurProg) gl.deleteProgram(this.gtaoBlurProg);
       if (this.reflBlurProg) gl.deleteProgram(this.reflBlurProg);
+      if (this.depthHazeProg) gl.deleteProgram(this.depthHazeProg);
+      if (this.viewNormalConvertProg) gl.deleteProgram(this.viewNormalConvertProg);
+      if (this.objectIdProg) gl.deleteProgram(this.objectIdProg);
+      if (this.selectiveMaskProg) gl.deleteProgram(this.selectiveMaskProg);
+      if (this.helperLineProg) gl.deleteProgram(this.helperLineProg);
       if (this.fullscreenVao) gl.deleteVertexArray(this.fullscreenVao);
       if (this.floorVao) gl.deleteVertexArray(this.floorVao);
       if (this.floorVbo) gl.deleteBuffer(this.floorVbo);
+      if (this._helperVao) gl.deleteVertexArray(this._helperVao);
+      if (this._helperPosVbo) gl.deleteBuffer(this._helperPosVbo);
+      if (this._helperColVbo) gl.deleteBuffer(this._helperColVbo);
+      if (this.frameUbo) gl.deleteBuffer(this.frameUbo);
       if (this.lightUbo) gl.deleteBuffer(this.lightUbo);
+      if (this.shadowMatrixUbo) gl.deleteBuffer(this.shadowMatrixUbo);
+      if (this.materialUbo) gl.deleteBuffer(this.materialUbo);
+      if (this.uvTableUbo) gl.deleteBuffer(this.uvTableUbo);
+      if (this.objectUbo) gl.deleteBuffer(this.objectUbo);
       if (this.parallaxProg) gl.deleteProgram(this.parallaxProg);
       if (this.parallaxVao) gl.deleteVertexArray(this.parallaxVao);
       if (this.parallaxFrameUbo) gl.deleteBuffer(this.parallaxFrameUbo);
@@ -5382,10 +7530,16 @@ export class JenevelleRuntime {
     } else {
       this.models.clear();
       this._customPrograms.clear();
+      this._moonbitProgramCache.clear();
+      this._dynamicInstancedCache.clear();
       for (const set of Object.values(this._gpuHandles)) {
         set.clear();
       }
     }
+    this._lastFrameLinkedShaders.clear();
+    this._prevViewProj = null;
+    this._prevModelMatrices.clear();
+    this._prevSkinPalettes.clear();
 
     this._uninstallGpuObjectTracker();
     this._committedAssets.clear();

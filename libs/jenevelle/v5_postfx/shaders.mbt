@@ -110,13 +110,13 @@ fn emit_wgsl_gtao_shader() -> String {
   "  return max(v1 + v2, 0.0);\n" +
   "}\n" +
   "@fragment fn fs_ssao(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {\n" +
-  "  let raw_d = textureSample(u_ssao_depth, u_ssao_sampler, uv).r;\n" +
+  "  let raw_d = textureSampleLevel(u_ssao_depth, u_ssao_sampler, uv, 0.0).r;\n" +
   "  if (raw_d >= 0.9999) {\n" +
   "    return vec4<f32>(1.0, 1.0, 1.0, 1.0);\n" +
   "  }\n" +
   "  let view_pos = reconstruct_view_pos(uv, raw_d);\n" +
   "  let view_dir = normalize(-view_pos);\n" +
-  "  let raw_n = textureSample(u_ssao_normal, u_ssao_sampler, uv).xyz;\n" +
+  "  let raw_n = textureSampleLevel(u_ssao_normal, u_ssao_sampler, uv, 0.0).xyz;\n" +
   "  let view_normal = normalize(raw_n + vec3<f32>(0.0, 0.0, 1e-6));\n" +
   "  let radius = max(u_gtao.ao_params.x, 0.05);\n" +
   "  let bias = max(u_gtao.ao_params.y, 0.001);\n" +
@@ -144,14 +144,14 @@ fn emit_wgsl_gtao_shader() -> String {
   "      let frac = (f32(step_i) + 0.5 + 0.5 * noise.y) / f32(GTAO_STEPS);\n" +
   "      let step_uv = omega * (frac * frac * screen_radius_px) * inv_res;\n" +
   "      let uv_pos = clamp(uv + step_uv, vec2<f32>(0.001), vec2<f32>(0.999));\n" +
-  "      let d_pos = textureSample(u_ssao_depth, u_ssao_sampler, uv_pos).r;\n" +
+  "      let d_pos = textureSampleLevel(u_ssao_depth, u_ssao_sampler, uv_pos, 0.0).r;\n" +
   "      let h_vec_pos = reconstruct_view_pos(uv_pos, d_pos) - view_pos;\n" +
   "      let dist_pos = length(h_vec_pos);\n" +
   "      let fall_pos = clamp((radius - dist_pos) / max(radius - falloff_start, 1e-4), 0.0, 1.0);\n" +
   "      let cos_pos = dot(h_vec_pos / max(dist_pos, 1e-5), view_dir) - bias;\n" +
   "      max_cos_pos = max(max_cos_pos, mix(-1.0, cos_pos, fall_pos));\n" +
   "      let uv_neg = clamp(uv - step_uv, vec2<f32>(0.001), vec2<f32>(0.999));\n" +
-  "      let d_neg = textureSample(u_ssao_depth, u_ssao_sampler, uv_neg).r;\n" +
+  "      let d_neg = textureSampleLevel(u_ssao_depth, u_ssao_sampler, uv_neg, 0.0).r;\n" +
   "      let h_vec_neg = reconstruct_view_pos(uv_neg, d_neg) - view_pos;\n" +
   "      let dist_neg = length(h_vec_neg);\n" +
   "      let fall_neg = clamp((radius - dist_neg) / max(radius - falloff_start, 1e-4), 0.0, 1.0);\n" +
@@ -413,11 +413,11 @@ fn emit_wgsl_bloom_blur() -> String {
   "@group(3) @binding(2) var<uniform> u_blur: BlurParams;\n" +
   "@fragment fn fs_bloom_blur(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {\n" +
   "  let weights = array<f32, 5>(0.2270270270, 0.1945945946, 0.1216216216, 0.0540540541, 0.0162162162);\n" +
-  "  let c = textureSample(u_src, u_sampler, uv);\n" +
+  "  let c = textureSampleLevel(u_src, u_sampler, uv, 0.0);\n" +
   "  var acc = c.rgb * weights[0];\n" +
   "  for (var k = 1; k < 5; k = k + 1) {\n" +
   "    let off = u_blur.texel_step * f32(k);\n" +
-  "    acc = acc + (textureSample(u_src, u_sampler, uv + off).rgb + textureSample(u_src, u_sampler, uv - off).rgb) * weights[k];\n" +
+  "    acc = acc + (textureSampleLevel(u_src, u_sampler, uv + off, 0.0).rgb + textureSampleLevel(u_src, u_sampler, uv - off, 0.0).rgb) * weights[k];\n" +
   "  }\n" +
   "  return vec4<f32>(acc, c.a);\n" +
   "}\n"
@@ -590,20 +590,20 @@ fn emit_wgsl_smaa_blend_weights() -> String {
   "  let scale = vec2<f32>(0.5, -1.0);\n" +
   "  let off = vec2<f32>(bias, 1.0);\n" +
   "  let coord = (scale * e + off) * vec2<f32>(64.0 / 66.0, 16.0 / 33.0) + vec2<f32>(0.5 / 66.0, 0.5 / 33.0);\n" +
-  "  return 255.0 * textureSample(u_search_tex, u_sampler, clamp(coord, vec2<f32>(0.0), vec2<f32>(1.0))).r;\n" +
+  "  return 255.0 * textureSampleLevel(u_search_tex, u_sampler, clamp(coord, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r;\n" +
   "}\n" +
   "fn smaa_area(dist: vec2<f32>, e1: f32, e2: f32) -> vec2<f32> {\n" +
   "  let max_dist = max(u_w.area_max_dist, 16.0);\n" +
   "  let texcoord = vec2<f32>(max_dist, max_dist) * round(4.0 * vec2<f32>(e1, e2)) + dist;\n" +
   "  let uv = (texcoord + vec2<f32>(0.5)) / vec2<f32>(160.0, 560.0);\n" +
-  "  return textureSample(u_area_tex, u_sampler, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0))).rg;\n" +
+  "  return textureSampleLevel(u_area_tex, u_sampler, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rg;\n" +
   "}\n" +
   "fn search_x_span(start_uv: vec2<f32>, dir: f32, max_steps: i32) -> f32 {\n" +
   "  var p = start_uv;\n" +
   "  var steps: f32 = 0.0;\n" +
   "  for (var i: i32 = 0; i < 16; i = i + 1) {\n" +
   "    if (i >= max_steps) { break; }\n" +
-  "    let e = textureSample(u_edges, u_sampler, p).rg;\n" +
+  "    let e = textureSampleLevel(u_edges, u_sampler, p, 0.0).rg;\n" +
   "    if (e.g < 0.8281 || e.r > 0.0) {\n" +
   "      return steps + smaa_search_length(e, select(0.5, 0.0, dir < 0.0));\n" +
   "    }\n" +
@@ -617,7 +617,7 @@ fn emit_wgsl_smaa_blend_weights() -> String {
   "  var steps: f32 = 0.0;\n" +
   "  for (var i: i32 = 0; i < 16; i = i + 1) {\n" +
   "    if (i >= max_steps) { break; }\n" +
-  "    let e = textureSample(u_edges, u_sampler, p).rg;\n" +
+  "    let e = textureSampleLevel(u_edges, u_sampler, p, 0.0).rg;\n" +
   "    if (e.r < 0.8281 || e.g > 0.0) {\n" +
   "      return steps + smaa_search_length(e.gr, select(0.5, 0.0, dir < 0.0));\n" +
   "    }\n" +
@@ -628,14 +628,14 @@ fn emit_wgsl_smaa_blend_weights() -> String {
   "}\n" +
   "@fragment fn fs_smaa_weights(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {\n" +
   "  let px = u_w.inv_resolution;\n" +
-  "  let e = textureSample(u_edges, u_sampler, uv).rg;\n" +
+  "  let e = textureSampleLevel(u_edges, u_sampler, uv, 0.0).rg;\n" +
   "  let max_steps = i32(clamp(u_w.max_search_steps, 4.0, 16.0));\n" +
   "  var weights = vec4<f32>(0.0);\n" +
   "  if (e.g > 0.0) {\n" +
   "    let d_l = search_x_span(uv + vec2<f32>(-px.x, 0.0), -1.0, max_steps);\n" +
   "    let d_r = search_x_span(uv + vec2<f32>(px.x, 0.0), 1.0, max_steps);\n" +
-  "    let e1 = textureSample(u_edges, u_sampler, uv + vec2<f32>(-d_l * px.x, -0.25 * px.y)).r;\n" +
-  "    let e2 = textureSample(u_edges, u_sampler, uv + vec2<f32>((d_r + 1.0) * px.x, -0.25 * px.y)).r;\n" +
+  "    let e1 = textureSampleLevel(u_edges, u_sampler, uv + vec2<f32>(-d_l * px.x, -0.25 * px.y), 0.0).r;\n" +
+  "    let e2 = textureSampleLevel(u_edges, u_sampler, uv + vec2<f32>((d_r + 1.0) * px.x, -0.25 * px.y), 0.0).r;\n" +
   "    let area_rg = smaa_area(sqrt(vec2<f32>(d_l, d_r)), e1, e2);\n" +
   "    weights.r = area_rg.r;\n" +
   "    weights.g = area_rg.g;\n" +
@@ -643,8 +643,8 @@ fn emit_wgsl_smaa_blend_weights() -> String {
   "  if (e.r > 0.0) {\n" +
   "    let d_u = search_y_span(uv + vec2<f32>(0.0, -px.y), -1.0, max_steps);\n" +
   "    let d_d = search_y_span(uv + vec2<f32>(0.0, px.y), 1.0, max_steps);\n" +
-  "    let e1 = textureSample(u_edges, u_sampler, uv + vec2<f32>(-0.25 * px.x, -d_u * px.y)).g;\n" +
-  "    let e2 = textureSample(u_edges, u_sampler, uv + vec2<f32>(-0.25 * px.x, (d_d + 1.0) * px.y)).g;\n" +
+  "    let e1 = textureSampleLevel(u_edges, u_sampler, uv + vec2<f32>(-0.25 * px.x, -d_u * px.y), 0.0).g;\n" +
+  "    let e2 = textureSampleLevel(u_edges, u_sampler, uv + vec2<f32>(-0.25 * px.x, (d_d + 1.0) * px.y), 0.0).g;\n" +
   "    let area_ba = smaa_area(sqrt(vec2<f32>(d_u, d_d)), e1, e2);\n" +
   "    weights.b = area_ba.r;\n" +
   "    weights.a = area_ba.g;\n" +
@@ -738,20 +738,20 @@ fn emit_wgsl_smaa_neighborhood_blend() -> String {
   "@group(3) @binding(3) var<uniform> u_blend: SmaaBlendParams;\n" +
   "@fragment fn fs_smaa_blend(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {\n" +
   "  let px = u_blend.inv_resolution;\n" +
-  "  let w_right = textureSample(u_blend_weights, u_sampler, uv + vec2<f32>(px.x, 0.0)).a;\n" +
-  "  let w_bottom = textureSample(u_blend_weights, u_sampler, uv + vec2<f32>(0.0, px.y)).g;\n" +
-  "  let w_center = textureSample(u_blend_weights, u_sampler, uv).xz;\n" +
+  "  let w_right = textureSampleLevel(u_blend_weights, u_sampler, uv + vec2<f32>(px.x, 0.0), 0.0).a;\n" +
+  "  let w_bottom = textureSampleLevel(u_blend_weights, u_sampler, uv + vec2<f32>(0.0, px.y), 0.0).g;\n" +
+  "  let w_center = textureSampleLevel(u_blend_weights, u_sampler, uv, 0.0).xz;\n" +
   "  let a = vec4<f32>(w_right, w_bottom, w_center.x, w_center.y);\n" +
   "  if (dot(a, vec4<f32>(1.0)) < 1e-5) {\n" +
-  "    return textureSample(u_color, u_sampler, uv);\n" +
+  "    return textureSampleLevel(u_color, u_sampler, uv, 0.0);\n" +
   "  }\n" +
   "  let horiz = max(a.x, a.z) > max(a.y, a.w);\n" +
   "  let blending_offset = select(vec2<f32>(0.0, a.y), vec2<f32>(a.x, 0.0), horiz);\n" +
   "  let blending_offset_neg = select(vec2<f32>(0.0, a.w), vec2<f32>(a.z, 0.0), horiz);\n" +
   "  var bw = select(vec2<f32>(a.y, a.w), vec2<f32>(a.x, a.z), horiz);\n" +
   "  bw = bw / max(bw.x + bw.y, 1e-5);\n" +
-  "  let c_pos = textureSample(u_color, u_sampler, uv + blending_offset * px);\n" +
-  "  let c_neg = textureSample(u_color, u_sampler, uv - blending_offset_neg * px);\n" +
+  "  let c_pos = textureSampleLevel(u_color, u_sampler, uv + blending_offset * px, 0.0);\n" +
+  "  let c_neg = textureSampleLevel(u_color, u_sampler, uv - blending_offset_neg * px, 0.0);\n" +
   "  return c_pos * bw.x + c_neg * bw.y;\n" +
   "}\n"
 }
@@ -823,25 +823,25 @@ fn emit_wgsl_traa() -> String {
   "}\n" +
   "@fragment fn fs_traa(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {\n" +
   "  let px = u_traa.inv_resolution;\n" +
-  "  let cur = textureSample(u_current_color, u_sampler, uv);\n" +
+  "  let cur = textureSampleLevel(u_current_color, u_sampler, uv, 0.0);\n" +
   "  var closest_uv = uv;\n" +
-  "  var closest_depth = textureSample(u_depth, u_sampler, uv).r;\n" +
+  "  var closest_depth = textureSampleLevel(u_depth, u_sampler, uv, 0.0).r;\n" +
   "  var m1 = vec3<f32>(0.0);\n" +
   "  var m2 = vec3<f32>(0.0);\n" +
   "  for (var dy: i32 = -1; dy <= 1; dy = dy + 1) {\n" +
   "    for (var dx: i32 = -1; dx <= 1; dx = dx + 1) {\n" +
   "      let sample_uv = clamp(uv + vec2<f32>(f32(dx), f32(dy)) * px, vec2<f32>(0.0), vec2<f32>(1.0));\n" +
-  "      let s_d = textureSample(u_depth, u_sampler, sample_uv).r;\n" +
+  "      let s_d = textureSampleLevel(u_depth, u_sampler, sample_uv, 0.0).r;\n" +
   "      if (s_d < closest_depth) {\n" +
   "        closest_depth = s_d;\n" +
   "        closest_uv = sample_uv;\n" +
   "      }\n" +
-  "      let ycc = rgb_to_ycocg(textureSample(u_current_color, u_sampler, sample_uv).rgb);\n" +
+  "      let ycc = rgb_to_ycocg(textureSampleLevel(u_current_color, u_sampler, sample_uv, 0.0).rgb);\n" +
   "      m1 = m1 + ycc;\n" +
   "      m2 = m2 + ycc * ycc;\n" +
   "    }\n" +
   "  }\n" +
-  "  let vel = textureSample(u_velocity, u_sampler, closest_uv).xy;\n" +
+  "  let vel = textureSampleLevel(u_velocity, u_sampler, closest_uv, 0.0).xy;\n" +
   "  let prev_uv = uv - vel;\n" +
   "  let out_of_bounds = prev_uv.x < 0.0 || prev_uv.x > 1.0 || prev_uv.y < 0.0 || prev_uv.y > 1.0;\n" +
   "  if (u_traa.reset_history > 0.5 || out_of_bounds) {\n" +
@@ -852,7 +852,7 @@ fn emit_wgsl_traa() -> String {
   "  let gamma = max(u_traa.variance_gamma, 0.75);\n" +
   "  let box_min = mu - sigma * gamma;\n" +
   "  let box_max = mu + sigma * gamma;\n" +
-  "  let hist_raw = textureSample(u_history_color, u_sampler, prev_uv).rgb;\n" +
+  "  let hist_raw = textureSampleLevel(u_history_color, u_sampler, prev_uv, 0.0).rgb;\n" +
   "  let hist_ycc = rgb_to_ycocg(hist_raw);\n" +
   "  let clamped_ycc = clamp(hist_ycc, box_min, box_max);\n" +
   "  let clamped_hist = ycocg_to_rgb(clamped_ycc);\n" +
@@ -957,14 +957,14 @@ fn emit_wgsl_ssr() -> String {
   "  return vec2<f32>(ndc_x * 0.5 + 0.5, 0.5 - ndc_y * 0.5);\n" +
   "}\n" +
   "@fragment fn fs_ssr(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {\n" +
-  "  let fallback = textureSample(u_fallback_env, u_sampler, uv).rgb;\n" +
-  "  let raw_d = textureSample(u_scene_depth, u_sampler, uv).r;\n" +
+  "  let fallback = textureSampleLevel(u_fallback_env, u_sampler, uv, 0.0).rgb;\n" +
+  "  let raw_d = textureSampleLevel(u_scene_depth, u_sampler, uv, 0.0).r;\n" +
   "  if (raw_d >= 0.9999) {\n" +
   "    return vec4<f32>(fallback, 0.0);\n" +
   "  }\n" +
   "  let view_pos = ssr_reconstruct_view(uv, raw_d);\n" +
   "  let view_dir = normalize(-view_pos);\n" +
-  "  let normal_rough = textureSample(u_view_normal, u_sampler, uv);\n" +
+  "  let normal_rough = textureSampleLevel(u_view_normal, u_sampler, uv, 0.0);\n" +
   "  let view_n = normalize(normal_rough.xyz + vec3<f32>(0.0, 0.0, 1e-6));\n" +
   "  let refl_dir = normalize(reflect(-view_dir, view_n));\n" +
   "  let max_dist = max(u_ssr.ray_params.x, 1.0);\n" +
@@ -984,7 +984,7 @@ fn emit_wgsl_ssr() -> String {
   "    if (curr_pos.z >= -u_ssr.proj_info.z) { break; }\n" +
   "    let cand_uv = ssr_project_uv(curr_pos);\n" +
   "    if (cand_uv.x <= 0.0 || cand_uv.x >= 1.0 || cand_uv.y <= 0.0 || cand_uv.y >= 1.0) { break; }\n" +
-  "    let scene_z = ssr_linearize_depth(textureSample(u_scene_depth, u_sampler, cand_uv).r, u_ssr.proj_info.z, u_ssr.proj_info.w);\n" +
+  "    let scene_z = ssr_linearize_depth(textureSampleLevel(u_scene_depth, u_sampler, cand_uv, 0.0).r, u_ssr.proj_info.z, u_ssr.proj_info.w);\n" +
   "    let ray_z = -curr_pos.z;\n" +
   "    let dz = ray_z - scene_z;\n" +
   "    if (dz > 0.0 && dz < thickness) {\n" +
@@ -1003,7 +1003,7 @@ fn emit_wgsl_ssr() -> String {
   "  for (var b: i32 = 0; b < 6; b = b + 1) {\n" +
   "    let mid = (lo + hi) * 0.5;\n" +
   "    let mid_uv = clamp(ssr_project_uv(mid), vec2<f32>(0.0), vec2<f32>(1.0));\n" +
-  "    let mid_scene_z = ssr_linearize_depth(textureSample(u_scene_depth, u_sampler, mid_uv).r, u_ssr.proj_info.z, u_ssr.proj_info.w);\n" +
+  "    let mid_scene_z = ssr_linearize_depth(textureSampleLevel(u_scene_depth, u_sampler, mid_uv, 0.0).r, u_ssr.proj_info.z, u_ssr.proj_info.w);\n" +
   "    if (-mid.z > mid_scene_z) {\n" +
   "      hi = mid;\n" +
   "      hit_uv = mid_uv;\n" +
@@ -1015,7 +1015,7 @@ fn emit_wgsl_ssr() -> String {
   "  let edge_fade = smoothstep(0.0, edge_fade_band, border);\n" +
   "  let dist_fade = 1.0 - clamp(length(hi - view_pos) / max_dist, 0.0, 1.0);\n" +
   "  let confidence = clamp(edge_fade * dist_fade * back_fade, 0.0, 1.0);\n" +
-  "  let hit_color = textureSample(u_scene_color, u_sampler, hit_uv).rgb;\n" +
+  "  let hit_color = textureSampleLevel(u_scene_color, u_sampler, hit_uv, 0.0).rgb;\n" +
   "  return vec4<f32>(mix(fallback, hit_color, confidence), confidence);\n" +
   "}\n"
 }
@@ -1184,8 +1184,8 @@ fn emit_wgsl_dof_bokeh() -> String {
   "struct DofBokehParams { inv_resolution: vec2<f32>, max_coc_px: f32, sharp_eps: f32 };\n" +
   "@group(3) @binding(3) var<uniform> u_bokeh: DofBokehParams;\n" +
   "@fragment fn fs_dof_bokeh(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {\n" +
-  "  let center_c = textureSample(u_scene_color, u_sampler, uv);\n" +
-  "  let center_coc = textureSample(u_coc_tex, u_sampler, uv);\n" +
+  "  let center_c = textureSampleLevel(u_scene_color, u_sampler, uv, 0.0);\n" +
+  "  let center_coc = textureSampleLevel(u_coc_tex, u_sampler, uv, 0.0);\n" +
   "  let px = u_bokeh.inv_resolution;\n" +
   "  let max_r = max(u_bokeh.max_coc_px, 1.0);\n" +
   "  var bg_acc = center_c.rgb;\n" +
@@ -1199,8 +1199,8 @@ fn emit_wgsl_dof_bokeh() -> String {
   "    let tap_r = r_norm * max_r;\n" +
   "    let off = vec2<f32>(cos(ang), sin(ang)) * tap_r * px;\n" +
   "    let tap_uv = clamp(uv + off, vec2<f32>(0.0), vec2<f32>(1.0));\n" +
-  "    let tap_color = textureSample(u_scene_color, u_sampler, tap_uv).rgb;\n" +
-  "    let tap_coc = textureSample(u_coc_tex, u_sampler, tap_uv);\n" +
+  "    let tap_color = textureSampleLevel(u_scene_color, u_sampler, tap_uv, 0.0).rgb;\n" +
+  "    let tap_coc = textureSampleLevel(u_coc_tex, u_sampler, tap_uv, 0.0);\n" +
   "    let bg_r = min(tap_coc.b, center_coc.b);\n" +
   "    if (bg_r >= tap_r && bg_r > u_bokeh.sharp_eps) {\n" +
   "      let w_b = smoothstep(tap_r - 0.5, tap_r + 0.5, bg_r);\n" +
@@ -1297,9 +1297,9 @@ fn emit_wgsl_stable_id_outline(border_width_px : Int32) -> String {
   "  return select(0.0, 1.0, target_id > 0.0 && abs(id_val - target_id) < 0.5);\n" +
   "}\n" +
   "@fragment fn fs_stable_id_outline(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {\n" +
-  "  let base_color = textureSample(u_scene_color, u_sampler, uv);\n" +
-  "  let center_id = textureSample(u_stable_id, u_sampler, uv).r;\n" +
-  "  let center_depth = textureSample(u_scene_depth, u_sampler, uv).r;\n" +
+  "  let base_color = textureSampleLevel(u_scene_color, u_sampler, uv, 0.0);\n" +
+  "  let center_id = textureSampleLevel(u_stable_id, u_sampler, uv, 0.0).r;\n" +
+  "  let center_depth = textureSampleLevel(u_scene_depth, u_sampler, uv, 0.0).r;\n" +
   "  let center_sel = id_is_selected(center_id, u_outline.selected_id);\n" +
   "  let px = u_outline.inv_resolution;\n" +
   "  let width_i = clamp(i32(round(u_outline.border_width_px)), 1, 8);\n" +
@@ -1310,18 +1310,18 @@ fn emit_wgsl_stable_id_outline(border_width_px : Int32) -> String {
   "  for (var r: i32 = 1; r <= 8; r = r + 1) {\n" +
   "    if (r > width_i) { break; }\n" +
   "    let fr = f32(r);\n" +
-  "    let n_tl = id_is_selected(textureSample(u_stable_id, u_sampler, clamp(uv + vec2<f32>(-fr, -fr) * px, vec2<f32>(0.0), vec2<f32>(1.0))).r, u_outline.selected_id);\n" +
-  "    let n_tc = id_is_selected(textureSample(u_stable_id, u_sampler, clamp(uv + vec2<f32>( 0.0, -fr) * px, vec2<f32>(0.0), vec2<f32>(1.0))).r, u_outline.selected_id);\n" +
-  "    let n_tr = id_is_selected(textureSample(u_stable_id, u_sampler, clamp(uv + vec2<f32>( fr, -fr) * px, vec2<f32>(0.0), vec2<f32>(1.0))).r, u_outline.selected_id);\n" +
-  "    let n_ml = id_is_selected(textureSample(u_stable_id, u_sampler, clamp(uv + vec2<f32>(-fr,  0.0) * px, vec2<f32>(0.0), vec2<f32>(1.0))).r, u_outline.selected_id);\n" +
-  "    let n_mr = id_is_selected(textureSample(u_stable_id, u_sampler, clamp(uv + vec2<f32>( fr,  0.0) * px, vec2<f32>(0.0), vec2<f32>(1.0))).r, u_outline.selected_id);\n" +
-  "    let n_bl = id_is_selected(textureSample(u_stable_id, u_sampler, clamp(uv + vec2<f32>(-fr,  fr) * px, vec2<f32>(0.0), vec2<f32>(1.0))).r, u_outline.selected_id);\n" +
-  "    let n_bc = id_is_selected(textureSample(u_stable_id, u_sampler, clamp(uv + vec2<f32>( 0.0,  fr) * px, vec2<f32>(0.0), vec2<f32>(1.0))).r, u_outline.selected_id);\n" +
-  "    let n_br = id_is_selected(textureSample(u_stable_id, u_sampler, clamp(uv + vec2<f32>( fr,  fr) * px, vec2<f32>(0.0), vec2<f32>(1.0))).r, u_outline.selected_id);\n" +
+  "    let n_tl = id_is_selected(textureSampleLevel(u_stable_id, u_sampler, clamp(uv + vec2<f32>(-fr, -fr) * px, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r, u_outline.selected_id);\n" +
+  "    let n_tc = id_is_selected(textureSampleLevel(u_stable_id, u_sampler, clamp(uv + vec2<f32>( 0.0, -fr) * px, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r, u_outline.selected_id);\n" +
+  "    let n_tr = id_is_selected(textureSampleLevel(u_stable_id, u_sampler, clamp(uv + vec2<f32>( fr, -fr) * px, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r, u_outline.selected_id);\n" +
+  "    let n_ml = id_is_selected(textureSampleLevel(u_stable_id, u_sampler, clamp(uv + vec2<f32>(-fr,  0.0) * px, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r, u_outline.selected_id);\n" +
+  "    let n_mr = id_is_selected(textureSampleLevel(u_stable_id, u_sampler, clamp(uv + vec2<f32>( fr,  0.0) * px, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r, u_outline.selected_id);\n" +
+  "    let n_bl = id_is_selected(textureSampleLevel(u_stable_id, u_sampler, clamp(uv + vec2<f32>(-fr,  fr) * px, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r, u_outline.selected_id);\n" +
+  "    let n_bc = id_is_selected(textureSampleLevel(u_stable_id, u_sampler, clamp(uv + vec2<f32>( 0.0,  fr) * px, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r, u_outline.selected_id);\n" +
+  "    let n_br = id_is_selected(textureSampleLevel(u_stable_id, u_sampler, clamp(uv + vec2<f32>( fr,  fr) * px, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r, u_outline.selected_id);\n" +
   "    sobel_gx = sobel_gx + (-n_tl - 2.0 * n_ml - n_bl + n_tr + 2.0 * n_mr + n_br);\n" +
   "    sobel_gy = sobel_gy + (-n_tl - 2.0 * n_tc - n_tr + n_bl + 2.0 * n_bc + n_br);\n" +
   "    let neighbor_any_sel = max(max(max(n_tl, n_tc), max(n_tr, n_ml)), max(max(n_mr, n_bl), max(n_bc, n_br)));\n" +
-  "    let neighbor_min_d = min(min(textureSample(u_scene_depth, u_sampler, clamp(uv + vec2<f32>(-fr, 0.0) * px, vec2<f32>(0.0), vec2<f32>(1.0))).r, textureSample(u_scene_depth, u_sampler, clamp(uv + vec2<f32>(fr, 0.0) * px, vec2<f32>(0.0), vec2<f32>(1.0))).r), min(textureSample(u_scene_depth, u_sampler, clamp(uv + vec2<f32>(0.0, -fr) * px, vec2<f32>(0.0), vec2<f32>(1.0))).r, textureSample(u_scene_depth, u_sampler, clamp(uv + vec2<f32>(0.0, fr) * px, vec2<f32>(0.0), vec2<f32>(1.0))).r));\n" +
+  "    let neighbor_min_d = min(min(textureSampleLevel(u_scene_depth, u_sampler, clamp(uv + vec2<f32>(-fr, 0.0) * px, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r, textureSampleLevel(u_scene_depth, u_sampler, clamp(uv + vec2<f32>(fr, 0.0) * px, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r), min(textureSampleLevel(u_scene_depth, u_sampler, clamp(uv + vec2<f32>(0.0, -fr) * px, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r, textureSampleLevel(u_scene_depth, u_sampler, clamp(uv + vec2<f32>(0.0, fr) * px, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r));\n" +
   "    let outer_behind_selected = center_sel < 0.5 && neighbor_any_sel > 0.5 && center_depth > neighbor_min_d + depth_eps;\n" +
   "    if (outer_behind_selected) { edge_hit = 1.0; }\n" +
   "  }\n" +
@@ -1503,21 +1503,21 @@ fn emit_wgsl_fxaa_311() -> String {
   "}\n" +
   "@fragment fn fs_fxaa_311(@location(0) uv: vec2<f32>, @builtin(position) frag_coord: vec4<f32>) -> @location(0) vec4<f32> {\n" +
   "  let px = u_fxaa.inv_resolution;\n" +
-  "  let c_m = textureSample(u_srgb_luma, u_sampler, uv);\n" +
+  "  let c_m = textureSampleLevel(u_srgb_luma, u_sampler, uv, 0.0);\n" +
   "  let l_m = c_m.a;\n" +
-  "  let l_n = textureSample(u_srgb_luma, u_sampler, uv + vec2<f32>(0.0, -px.y)).a;\n" +
-  "  let l_s = textureSample(u_srgb_luma, u_sampler, uv + vec2<f32>(0.0,  px.y)).a;\n" +
-  "  let l_e = textureSample(u_srgb_luma, u_sampler, uv + vec2<f32>( px.x, 0.0)).a;\n" +
-  "  let l_w = textureSample(u_srgb_luma, u_sampler, uv + vec2<f32>(-px.x, 0.0)).a;\n" +
+  "  let l_n = textureSampleLevel(u_srgb_luma, u_sampler, uv + vec2<f32>(0.0, -px.y), 0.0).a;\n" +
+  "  let l_s = textureSampleLevel(u_srgb_luma, u_sampler, uv + vec2<f32>(0.0,  px.y), 0.0).a;\n" +
+  "  let l_e = textureSampleLevel(u_srgb_luma, u_sampler, uv + vec2<f32>( px.x, 0.0), 0.0).a;\n" +
+  "  let l_w = textureSampleLevel(u_srgb_luma, u_sampler, uv + vec2<f32>(-px.x, 0.0), 0.0).a;\n" +
   "  let l_max = max(l_m, max(max(l_n, l_s), max(l_e, l_w)));\n" +
   "  let l_min = min(l_m, min(min(l_n, l_s), min(l_e, l_w)));\n" +
   "  let l_range = l_max - l_min;\n" +
   "  var out_rgb = c_m.rgb;\n" +
   "  if (l_range >= max(0.0312, l_max * 0.125)) {\n" +
-  "    let l_nw = textureSample(u_srgb_luma, u_sampler, uv + vec2<f32>(-px.x, -px.y)).a;\n" +
-  "    let l_ne = textureSample(u_srgb_luma, u_sampler, uv + vec2<f32>( px.x, -px.y)).a;\n" +
-  "    let l_sw = textureSample(u_srgb_luma, u_sampler, uv + vec2<f32>(-px.x,  px.y)).a;\n" +
-  "    let l_se = textureSample(u_srgb_luma, u_sampler, uv + vec2<f32>( px.x,  px.y)).a;\n" +
+  "    let l_nw = textureSampleLevel(u_srgb_luma, u_sampler, uv + vec2<f32>(-px.x, -px.y), 0.0).a;\n" +
+  "    let l_ne = textureSampleLevel(u_srgb_luma, u_sampler, uv + vec2<f32>( px.x, -px.y), 0.0).a;\n" +
+  "    let l_sw = textureSampleLevel(u_srgb_luma, u_sampler, uv + vec2<f32>(-px.x,  px.y), 0.0).a;\n" +
+  "    let l_se = textureSampleLevel(u_srgb_luma, u_sampler, uv + vec2<f32>( px.x,  px.y), 0.0).a;\n" +
   "    let l_ns = l_n + l_s;\n" +
   "    let l_ew = l_e + l_w;\n" +
   "    let l_avg = (2.0 * (l_ns + l_ew) + l_nw + l_ne + l_sw + l_se) * (1.0 / 12.0);\n" +
@@ -1544,15 +1544,15 @@ fn emit_wgsl_fxaa_311() -> String {
   "    let offset = select(vec2<f32>(0.0, px.y), vec2<f32>(px.x, 0.0), is_horiz);\n" +
   "    var uv1 = cur_uv - offset;\n" +
   "    var uv2 = cur_uv + offset;\n" +
-  "    var l_end1 = textureSample(u_srgb_luma, u_sampler, uv1).a - l_local_avg;\n" +
-  "    var l_end2 = textureSample(u_srgb_luma, u_sampler, uv2).a - l_local_avg;\n" +
+  "    var l_end1 = textureSampleLevel(u_srgb_luma, u_sampler, uv1, 0.0).a - l_local_avg;\n" +
+  "    var l_end2 = textureSampleLevel(u_srgb_luma, u_sampler, uv2, 0.0).a - l_local_avg;\n" +
   "    var reached1 = abs(l_end1) >= grad_scaled;\n" +
   "    var reached2 = abs(l_end2) >= grad_scaled;\n" +
   "    let steps = array<f32, 7>(1.0, 1.5, 2.0, 2.0, 2.0, 4.0, 8.0);\n" +
   "    for (var i: i32 = 0; i < 7; i = i + 1) {\n" +
   "      if (reached1 && reached2) { break; }\n" +
-  "      if (!reached1) { uv1 = uv1 - offset * steps[i]; l_end1 = textureSample(u_srgb_luma, u_sampler, uv1).a - l_local_avg; reached1 = abs(l_end1) >= grad_scaled; }\n" +
-  "      if (!reached2) { uv2 = uv2 + offset * steps[i]; l_end2 = textureSample(u_srgb_luma, u_sampler, uv2).a - l_local_avg; reached2 = abs(l_end2) >= grad_scaled; }\n" +
+  "      if (!reached1) { uv1 = uv1 - offset * steps[i]; l_end1 = textureSampleLevel(u_srgb_luma, u_sampler, uv1, 0.0).a - l_local_avg; reached1 = abs(l_end1) >= grad_scaled; }\n" +
+  "      if (!reached2) { uv2 = uv2 + offset * steps[i]; l_end2 = textureSampleLevel(u_srgb_luma, u_sampler, uv2, 0.0).a - l_local_avg; reached2 = abs(l_end2) >= grad_scaled; }\n" +
   "    }\n" +
   "    let dist1 = select(uv.y - uv1.y, uv.x - uv1.x, is_horiz);\n" +
   "    let dist2 = select(uv2.y - uv.y, uv2.x - uv.x, is_horiz);\n" +
@@ -1562,7 +1562,7 @@ fn emit_wgsl_fxaa_311() -> String {
   "    let final_offset = max(select(0.0, pixel_offset, correct_var), subpix_blend);\n" +
   "    var final_uv = uv;\n" +
   "    if (is_horiz) { final_uv.y = final_uv.y + final_offset * step_len; } else { final_uv.x = final_uv.x + final_offset * step_len; }\n" +
-  "    out_rgb = textureSample(u_srgb_luma, u_sampler, final_uv).rgb;\n" +
+  "    out_rgb = textureSampleLevel(u_srgb_luma, u_sampler, final_uv, 0.0).rgb;\n" +
   "  }\n" +
   "  let d = (fxaa_ign_dither(frag_coord.xy) + fxaa_ign_dither(frag_coord.xy + vec2<f32>(17.0, 31.0)) - 1.0) / 255.0;\n" +
   "  return vec4<f32>(clamp(out_rgb + vec3<f32>(d), vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);\n" +

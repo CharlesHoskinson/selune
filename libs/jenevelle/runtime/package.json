@@ -3,7 +3,11 @@
   "version": "6.0.0",
   "description": "Jenevelle v6 browser 3D runtime (WebGL2/WebGPU PBR, scene graph, geometry, animation, spatial audio, shader node IR, asset pipeline, devtools, and MoonBit verification bridge).",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./generated/v6_bridge.mjs",
+    "./moonbit-bridge.mjs",
+    "./jenevelle-runtime.mjs"
+  ],
   "main": "./index.mjs",
   "types": "./index.d.ts",
   "license": "Apache-2.0",
@@ -16,47 +20,47 @@
       "import": "./index.mjs"
     },
     "./controllers": {
-      "types": "./index.d.ts",
+      "types": "./controllers.d.ts",
       "import": "./controllers.mjs"
     },
     "./math": {
-      "types": "./index.d.ts",
+      "types": "./math-entry.d.ts",
       "import": "./math-entry.mjs"
     },
     "./eager": {
-      "types": "./index.d.ts",
+      "types": "./eager-loader.d.ts",
       "import": "./eager-loader.mjs"
     },
     "./scene": {
-      "types": "./index.d.ts",
+      "types": "./scene-graph.d.ts",
       "import": "./scene-graph.mjs"
     },
     "./geometry": {
-      "types": "./index.d.ts",
+      "types": "./geometry.d.ts",
       "import": "./geometry.mjs"
     },
     "./animation": {
-      "types": "./index.d.ts",
+      "types": "./animation-audio.d.ts",
       "import": "./animation-audio.mjs"
     },
     "./webgpu": {
-      "types": "./index.d.ts",
+      "types": "./webgpu-backend.d.ts",
       "import": "./webgpu-backend.mjs"
     },
     "./shaders": {
-      "types": "./index.d.ts",
+      "types": "./shader-node-ir.d.ts",
       "import": "./shader-node-ir.mjs"
     },
     "./assets": {
-      "types": "./index.d.ts",
+      "types": "./asset-pipeline.d.ts",
       "import": "./asset-pipeline.mjs"
     },
     "./devtools": {
-      "types": "./index.d.ts",
+      "types": "./devtools-helpers.d.ts",
       "import": "./devtools-helpers.mjs"
     },
     "./bridge": {
-      "types": "./index.d.ts",
+      "types": "./moonbit-bridge.d.ts",
       "import": "./moonbit-bridge.mjs"
     }
   },
@@ -64,8 +68,11 @@
     "index.mjs",
     "index.d.ts",
     "controllers.mjs",
+    "controllers.d.ts",
     "math-entry.mjs",
+    "math-entry.d.ts",
     "eager-loader.mjs",
+    "eager-loader.d.ts",
     "camera-controller.mjs",
     "math.mjs",
     "jenevelle-runtime.mjs",
@@ -74,13 +81,21 @@
     "postfx-bloom-agx.mjs",
     "flow-system.mjs",
     "moonbit-bridge.mjs",
+    "moonbit-bridge.d.ts",
     "scene-graph.mjs",
+    "scene-graph.d.ts",
     "geometry.mjs",
+    "geometry.d.ts",
     "animation-audio.mjs",
+    "animation-audio.d.ts",
     "webgpu-backend.mjs",
+    "webgpu-backend.d.ts",
     "shader-node-ir.mjs",
+    "shader-node-ir.d.ts",
     "asset-pipeline.mjs",
+    "asset-pipeline.d.ts",
     "devtools-helpers.mjs",
+    "devtools-helpers.d.ts",
     "generated/v6_bridge.mjs"
   ]
 }

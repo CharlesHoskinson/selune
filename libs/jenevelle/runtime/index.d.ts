@@ -440,14 +440,35 @@ export interface RenderFrameParams {
   readonly viewMatrix?: Mat4Like;
   readonly projMatrix?: Mat4Like;
   readonly lights?: readonly LightDescriptor[];
+  readonly meshes?: readonly Readonly<Record<string, unknown>>[];
   readonly instances?: readonly Readonly<Record<string, unknown>>[];
+  readonly floorConfig?: Readonly<Record<string, unknown>> | boolean;
   readonly flows?: readonly FlowDescriptor[];
+  readonly helpers?: Readonly<Record<string, unknown>> | null;
   readonly time?: number;
+  readonly dt?: number;
   readonly exposure?: number;
   readonly tonemap?: TonemapModeName | string;
   readonly bloom?: BloomConfigOptions;
+  readonly selectiveBloom?: Readonly<Record<string, unknown>> | null;
+  readonly vignette?: number;
+  readonly fxaa?: boolean;
+  readonly aaMode?: "none" | "fxaa" | "smaa" | "traa" | string;
+  readonly smaa?: Readonly<Record<string, unknown>> | boolean | null;
+  readonly traa?: Readonly<Record<string, unknown>> | boolean | null;
+  readonly ssr?: Readonly<Record<string, unknown>> | boolean | null;
+  readonly dof?: Readonly<Record<string, unknown>> | boolean | null;
+  readonly outline?: Readonly<Record<string, unknown>> | boolean | null;
+  readonly lut3d?: Readonly<Record<string, unknown>> | null;
+  readonly shadows?: Readonly<Record<string, unknown>> | boolean;
+  readonly floor?: Readonly<Record<string, unknown>> | boolean;
+  readonly gtao?: Readonly<Record<string, unknown>> | boolean;
+  readonly haze?: Readonly<Record<string, unknown>> | boolean;
   readonly clearColor?: Vec4Like;
   readonly postFx?: Readonly<Record<string, unknown>>;
+  readonly envelope?: Readonly<Record<string, unknown>>;
+  readonly expectedGeneration?: number;
+  readonly [key: string]: unknown;
 }
 
 export interface GlbUploadedModel {
@@ -509,14 +530,29 @@ export interface PostFxPipelineOptions {
 export interface PostFxResolveOptions {
   readonly exposure?: number;
   readonly tonemap?: TonemapModeName | string;
+  readonly bloom?: BloomConfigOptions | boolean;
   readonly bloomEnabled?: boolean;
   readonly bloomThreshold?: number;
   readonly bloomKnee?: number;
   readonly bloomIntensity?: number;
   readonly bloomMaxLuminance?: number;
+  readonly selectiveBloom?: Readonly<Record<string, unknown>> | null;
   readonly vignette?: number;
   readonly fxaa?: boolean;
+  readonly aaMode?: "none" | "fxaa" | "smaa" | "traa" | string;
+  readonly smaa?: Readonly<Record<string, unknown>> | boolean | null;
+  readonly traa?: Readonly<Record<string, unknown>> | boolean | null;
+  readonly ssr?: Readonly<Record<string, unknown>> | boolean | null;
+  readonly dof?: Readonly<Record<string, unknown>> | boolean | null;
+  readonly outline?: Readonly<Record<string, unknown>> | boolean | null;
+  readonly lut3d?: Readonly<Record<string, unknown>> | null;
+  readonly depthTex?: unknown;
+  readonly normalTex?: unknown;
+  readonly velocityTex?: unknown;
+  readonly objectIdTex?: unknown;
+  readonly selectiveMaskTex?: unknown;
   readonly gamma?: number;
+  readonly [key: string]: unknown;
 }
 
 export interface FlowDescriptor {
@@ -647,7 +683,12 @@ export declare function probeWebGpu(
 
 export declare class JenevelleRuntime {
   readonly canvas: CanvasLike;
-  readonly gl: WebGL2ContextLike;
+  readonly gl: WebGL2ContextLike | null;
+  readonly backend: GraphicsBackendKind;
+  readonly webgpuBackend: JenevelleWebGPUBackend | null;
+  readonly generation: number;
+  readonly frameRev: number;
+  readonly linkedShaderDigests: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly width: number;
   readonly height: number;
   readonly cssWidth: number;
@@ -673,7 +714,16 @@ export declare class JenevelleRuntime {
     options?: StudioIblOptions,
   ): IblBundle;
   setEnvironmentStudio(options?: StudioIblOptions): IblBundle;
-  uploadGlb(name: string, uint8Array: BinaryInput): Promise<GlbUploadedModel>;
+  setLights(
+    lights: readonly LightDescriptor[],
+    options?: Readonly<Record<string, unknown>>,
+  ): Readonly<Record<string, unknown>>;
+  submitFrameEnvelope(envelope?: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
+  uploadGlb(
+    name: string,
+    uint8Array: BinaryInput,
+    options?: Readonly<Record<string, unknown>>,
+  ): Promise<GlbUploadedModel>;
   getModel(name: string): GlbUploadedModel | null | undefined;
   removeModel(name: string): boolean;
   createLinearTexture(
@@ -690,8 +740,10 @@ export declare class JenevelleRuntime {
     frameUboData?: ArrayBufferView | null,
   ): void;
   renderFrame(params?: RenderFrameParams): Readonly<Record<string, unknown>>;
+  renderFrameAsync(params?: RenderFrameParams): Promise<Readonly<Record<string, unknown>>>;
+  getTelemetry(): Readonly<Record<string, unknown>>;
   getDiagnostics(): Readonly<Record<string, unknown>>;
-  dispose(): void;
+  dispose(): Readonly<Record<string, number>> | void;
 }
 
 export default JenevelleRuntime;
@@ -928,6 +980,26 @@ export interface LightAbiConstantsRecord {
   readonly [key: string]: string | number | boolean;
 }
 
+export interface DecodeGlbPayloadOptions {
+  readonly bytes?: BinaryInput;
+  readonly glbBytes?: BinaryInput;
+}
+
+export interface DecodeGltfPayloadOptions {
+  readonly gltfJson: string;
+  readonly binBytes?: BinaryInput;
+}
+
+export interface VerifyAgainstPinnedManifestOptions {
+  readonly key: string;
+  readonly backend: string;
+  readonly source: string;
+  readonly stage?: "vertex" | "fragment" | "combined";
+  readonly profile?: "hdr" | "ldr";
+  readonly formatCode?: number;
+  readonly manifest?: Readonly<Record<string, unknown>>;
+}
+
 export declare function emitProductionShader(opts: EmitProductionShaderOptions): OperationResult;
 export declare function emitPostfxBundle(opts: EmitPostfxBundleOptions): OperationResult;
 export declare function verifyShaderDigest(opts: VerifyShaderDigestOptions): OperationResult;
@@ -938,6 +1010,8 @@ export declare function canonicalPointFalloff(opts: CanonicalPointFalloffOptions
 export declare function planShadowBudget(opts: PlanShadowBudgetOptions): OperationResult;
 export declare function admitGlbAsset(opts: AdmitGlbAssetOptions): OperationResult;
 export declare function admitGltfAsset(opts: AdmitGltfAssetOptions): OperationResult;
+export declare function decodeGlbPayload(opts: DecodeGlbPayloadOptions): OperationResult;
+export declare function decodeGltfPayload(opts: DecodeGltfPayloadOptions): OperationResult;
 export declare function decodeRgbeHdr(opts: DecodeRgbeHdrOptions): OperationResult;
 export declare function validatePostGraph(opts: ValidatePostGraphOptions): OperationResult;
 export declare function admitFrameEnvelope(opts: AdmitFrameEnvelopeOptions): OperationResult;
@@ -946,6 +1020,8 @@ export declare function cullAndSortDraws(opts: CullAndSortDrawsOptions): Operati
 export declare function classifyAdapter(opts: ClassifyBridgeAdapterOptions): OperationResult;
 export declare const classifyBridgeAdapter: typeof classifyAdapter;
 export declare function getLightAbiConstants(): OperationResult<LightAbiConstantsRecord>;
+export declare function loadPinnedShaderDigests(): Readonly<Record<string, unknown>>;
+export declare function verifyAgainstPinnedManifest(opts: VerifyAgainstPinnedManifestOptions): OperationResult;
 
 // ============================================================================
 // Scene Graph, Rational Clock, BVH, Raycaster & WebGL State Cache (`./scene-graph.mjs`)
@@ -1583,6 +1659,43 @@ export declare const GPU_MAP_MODE: Readonly<{
   readonly WRITE: 0x0002;
 }>;
 
+export declare const GPU_SHADER_STAGE: Readonly<{
+  readonly VERTEX: 0x1;
+  readonly FRAGMENT: 0x2;
+  readonly COMPUTE: 0x4;
+}>;
+
+export interface CpuReferencePixelOracleOptions {
+  readonly passKind?: string;
+  readonly baseColor?: Vec4Like;
+  readonly lights?: readonly Readonly<Record<string, unknown>>[];
+  readonly assetFactor?: number;
+  readonly clipDepthConvention?: string;
+  readonly renderTargetYOrientation?: string;
+  readonly width?: number;
+  readonly height?: number;
+}
+
+export interface WebGPUMeshUploadDescriptor {
+  readonly id?: string;
+  readonly meshId?: string;
+  readonly name?: string;
+  readonly vertices?: Float32Array | readonly number[];
+  readonly positions?: Float32Array | readonly number[];
+  readonly POSITION?: Float32Array | readonly number[];
+  readonly normals?: Float32Array | readonly number[];
+  readonly NORMAL?: Float32Array | readonly number[];
+  readonly uvs?: Float32Array | readonly number[];
+  readonly uv0?: Float32Array | readonly number[];
+  readonly TEXCOORD_0?: Float32Array | readonly number[];
+  readonly indices?: Uint32Array | Uint16Array | readonly number[];
+  readonly material?: Readonly<Record<string, unknown>>;
+  readonly baseColor?: readonly number[] | Float32Array;
+  readonly metallicFactor?: number;
+  readonly roughnessFactor?: number;
+  readonly emissiveFactor?: readonly number[] | Float32Array;
+}
+
 export declare const SUPPORTED_WEBGL2_COMPUTE_OPS: readonly [
   "ping_pong_stencil_2d",
   "ping_pong_reduction_2d",
@@ -1681,6 +1794,7 @@ export declare function validateComputeSynchronization(
   options?: Readonly<Record<string, unknown>>,
 ): OperationResult;
 export declare function createVirtualWebGL2Context(options?: Readonly<Record<string, unknown>>): WebGL2ContextLike;
+export declare function computeCpuReferencePixelOracle(options?: CpuReferencePixelOracleOptions): Uint8Array;
 
 export declare class JenevelleWebGPUBackend {
   readonly device: WebGPUDeviceLike;
@@ -1701,6 +1815,9 @@ export declare class JenevelleWebGPUBackend {
   negotiateRenderTargets(requirements?: Readonly<Record<string, unknown>>): Promise<OperationResult>;
   createCanonicalBuffers(): Readonly<Record<string, unknown>>;
   verifyUniformSentinels(options?: Readonly<Record<string, unknown>>): Promise<OperationResult>;
+  uploadMesh(meshDesc?: WebGPUMeshUploadDescriptor): OperationResult;
+  removeMesh(id: string): boolean;
+  getUploadedMeshes(): string[];
   executeFrame(options?: Readonly<Record<string, unknown>>): Promise<OperationResult>;
   dispose(): void;
 }

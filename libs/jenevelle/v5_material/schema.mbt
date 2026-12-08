@@ -1182,7 +1182,35 @@ pub fn validate_and_build_uv_binding(
       }
     }
   }
-  if effective_texcoord >= ctx.available_uv_set_count {
+  let slot_ext_supported = match spec.extension_name {
+    None => true
+    Some(ext_name) => is_supported_material_extension(ext_name)
+  }
+  let transform_ext_supported = if has_transform {
+    is_supported_material_extension(EXT_KHR_TEXTURE_TRANSFORM)
+  } else {
+    true
+  }
+  let ext_supported = slot_ext_supported && transform_ext_supported
+  if !@v6p.material_uv_slot_admitted(
+      effective_texcoord,
+      ctx.available_uv_set_count,
+      ext_supported,
+    ) {
+    if !ext_supported {
+      let ext_name = match spec.extension_name {
+        Some(name) => name
+        None => EXT_KHR_TEXTURE_TRANSFORM
+      }
+      return Err(
+        MaterialRefusal::new(
+          kind=UnsupportedRequiredExtension,
+          field_path~,
+          extension_name=Some(ext_name),
+          message="Material texture slot extension is not supported",
+        ),
+      )
+    }
     let tc_path = if texcoord_overridden {
       field_path + ".extensions.KHR_texture_transform.texCoord"
     } else {

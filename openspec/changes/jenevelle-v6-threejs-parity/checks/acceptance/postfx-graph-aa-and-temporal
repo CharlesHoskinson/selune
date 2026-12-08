@@ -3,17 +3,20 @@
 // Covers SWB6-055 through SWB6-063.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import {
+  buildMinimalIndexedTriangleGlb,
+  importRuntimeModule,
+  resolveProvenanceTree,
+  runRealQuintInvariant,
+  withChromiumRuntimePage,
+} from "./_shared.mjs";
 
 const CAPABILITY = "postfx-graph-aa-and-temporal";
-const REPO_ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
-const RUNTIME_DIR = new URL("../../../../../libs/jenevelle/runtime/", import.meta.url);
 
-const runtimeIndex = await import(new URL("index.mjs", RUNTIME_DIR).href);
-const bridge = await import(new URL("moonbit-bridge.mjs", RUNTIME_DIR).href);
-const postfx = await import(new URL("postfx-bloom-agx.mjs", RUNTIME_DIR).href);
-const sceneGraph = await import(new URL("scene-graph.mjs", RUNTIME_DIR).href);
+const runtimeIndex = await importRuntimeModule("index.mjs");
+const bridge = await importRuntimeModule("moonbit-bridge.mjs");
+const postfx = await importRuntimeModule("postfx-bloom-agx.mjs");
+const sceneGraph = await importRuntimeModule("scene-graph.mjs");
 
 const {
   PostFxPipeline,
@@ -39,7 +42,7 @@ const { mat4Identity, mat4Multiply, mat4Translate } = runtimeIndex;
 const { createProjectionMatrix, projectPointForBackend } = sceneGraph;
 
 const TIERS = Object.freeze({
-  "SWB6-055": "L3m",
+  "SWB6-055": "L1",
   "SWB6-056": "L0",
   "SWB6-057": "L0",
   "SWB6-058": "L0",
@@ -50,11 +53,124 @@ const TIERS = Object.freeze({
   "SWB6-063": "L0",
 });
 
-function getGitTree() {
-  return execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-  }).trim();
+function buildPostfxSceneGlb({
+  baseColorFactor = [0.95, 0.25, 0.2, 1.0],
+  emissiveFactor = null,
+  emissiveStrength = 1.0,
+  translateX = 0,
+  scale = 1.0,
+  unlit = false,
+} = {}) {
+  if (!emissiveFactor && scale === 1.0) {
+    return buildMinimalIndexedTriangleGlb({ baseColorFactor, translateX, unlit });
+  }
+  const positions = new Float32Array([
+    -0.8 * scale + translateX, -0.7 * scale, 0.0,
+     0.8 * scale + translateX, -0.7 * scale, 0.0,
+     0.0 * scale + translateX,  0.8 * scale, 0.0,
+  ]);
+  const normals = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]);
+  const uvs = new Float32Array([0, 0, 1, 0, 0.5, 1]);
+  const indices = new Uint16Array([0, 1, 2]);
+  const posBytes = Buffer.from(positions.buffer);
+  const normBytes = Buffer.from(normals.buffer);
+  const uvBytes = Buffer.from(uvs.buffer);
+  const idxBytes = Buffer.from(indices.buffer);
+  const idxPad = (4 - (idxBytes.length % 4)) % 4;
+  const binChunk = Buffer.concat([posBytes, normBytes, uvBytes, idxBytes, Buffer.alloc(idxPad)]);
+
+  const extensionsUsed = [];
+  const matExtensions = {};
+  if (unlit) {
+    extensionsUsed.push("KHR_materials_unlit");
+    matExtensions.KHR_materials_unlit = {};
+  }
+  if (emissiveFactor && emissiveStrength > 1.0) {
+    extensionsUsed.push("KHR_materials_emissive_strength");
+    matExtensions.KHR_materials_emissive_strength = { emissiveStrength };
+  }
+
+  const material = {
+    name: "postfx_mat",
+    doubleSided: true,
+    pbrMetallicRoughness: {
+      baseColorFactor,
+      metallicFactor: 0.05,
+      roughnessFactor: 0.35,
+    },
+    ...(emissiveFactor ? { emissiveFactor } : {}),
+    ...(Object.keys(matExtensions).length > 0 ? { extensions: matExtensions } : {}),
+  };
+
+  const gltf = {
+    asset: { version: "2.0" },
+    ...(extensionsUsed.length > 0 ? { extensionsUsed } : {}),
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: "tri", mesh: 0 }],
+    meshes: [
+      {
+        name: "tri_mesh",
+        primitives: [
+          {
+            attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 },
+            indices: 3,
+            material: 0,
+          },
+        ],
+      },
+    ],
+    materials: [material],
+    buffers: [{ byteLength: binChunk.length }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: posBytes.length, target: 34962 },
+      { buffer: 0, byteOffset: posBytes.length, byteLength: normBytes.length, target: 34962 },
+      { buffer: 0, byteOffset: posBytes.length + normBytes.length, byteLength: uvBytes.length, target: 34962 },
+      { buffer: 0, byteOffset: posBytes.length + normBytes.length + uvBytes.length, byteLength: idxBytes.length, target: 34963 },
+    ],
+    accessors: [
+      {
+        bufferView: 0,
+        componentType: 5126,
+        count: 3,
+        type: "VEC3",
+        min: [-0.8 * scale + translateX, -0.7 * scale, 0],
+        max: [0.8 * scale + translateX, 0.8 * scale, 0],
+      },
+      { bufferView: 1, componentType: 5126, count: 3, type: "VEC3" },
+      { bufferView: 2, componentType: 5126, count: 3, type: "VEC2" },
+      { bufferView: 3, componentType: 5123, count: 3, type: "SCALAR" },
+    ],
+  };
+
+  let jsonBuf = Buffer.from(JSON.stringify(gltf), "utf8");
+  const jsonPad = (4 - (jsonBuf.length % 4)) % 4;
+  if (jsonPad) jsonBuf = Buffer.concat([jsonBuf, Buffer.alloc(jsonPad, 0x20)]);
+  const totalLen = 12 + 8 + jsonBuf.length + 8 + binChunk.length;
+  const out = Buffer.alloc(totalLen);
+  out.writeUInt32LE(0x46546c67, 0);
+  out.writeUInt32LE(2, 4);
+  out.writeUInt32LE(totalLen, 8);
+  out.writeUInt32LE(jsonBuf.length, 12);
+  out.writeUInt32LE(0x4e4f534a, 16);
+  jsonBuf.copy(out, 20);
+  const binOff = 20 + jsonBuf.length;
+  out.writeUInt32LE(binChunk.length, binOff);
+  out.writeUInt32LE(0x004e4942, binOff + 4);
+  binChunk.copy(out, binOff + 8);
+  return new Uint8Array(out);
+}
+
+async function runLivePostfxCheck(extraFiles, pageFn, arg = {}, { width = 128, height = 128 } = {}) {
+  return withChromiumRuntimePage(
+    { width, height, extraFiles: { "/favicon.ico": Buffer.alloc(0), ...extraFiles } },
+    async ({ page, consoleErrors, pageErrors }) => {
+      const res = await page.evaluate(pageFn, arg);
+      assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join("; ")}`);
+      assert.equal(consoleErrors.length, 0, `Unexpected console errors: ${consoleErrors.join("; ")}`);
+      return res;
+    },
+  );
 }
 
 function clamp(v, lo, hi) {
@@ -294,7 +410,7 @@ function createRecordingWebGL2Context({ hdrFloatSupport = true, maxSamples = 4 }
 }
 
 // ---------------------------------------------------------------------------
-// SWB6-055: Composable post graph dependency admission (tier L3m)
+// SWB6-055: Composable post graph dependency admission (tier L1)
 // ---------------------------------------------------------------------------
 function checkSwb6055() {
   const gl = createRecordingWebGL2Context({ hdrFloatSupport: true });
@@ -429,6 +545,19 @@ function checkSwb6055() {
     "Refused post graphs must perform zero GPU target allocations",
   );
   pipeline.dispose();
+
+  // Real Quint L1 model-checked invariant + witness reachability + single-fault mutant kill
+  const qRes = runRealQuintInvariant(
+    "scene_and_postfx.qnt",
+    "scene_and_postfx",
+    "inv_swb6_055",
+    "witness_swb6_055",
+    "mut_swb6_055.qnt",
+    "mut_swb6_055",
+  );
+  assert.equal(qRes.ok, true, "Quint inv_swb6_055 must hold");
+  assert.equal(qRes.witnessReached, true, "Quint witness_swb6_055 must be reachable");
+  assert.equal(qRes.mutantKilled, true, "Quint mut_swb6_055 must be killed");
 }
 
 // ---------------------------------------------------------------------------
@@ -451,7 +580,7 @@ function evalBloomBrightPixel(hdrRgb, maskVal, { threshold = 1.05, knee = 0.35, 
   return [r * w, g * w, b * w];
 }
 
-function checkSwb6056() {
+async function checkSwb6056() {
   // Verify emitted MoonBit bloom_masked_bright shader digest + selective mask symbols
   const bundle = getEmittedPostfxShaders({ hdrEnabled: true, formatCode: 1, verifyDigests: true });
   assert.equal(bundle.ok, true);
@@ -584,6 +713,181 @@ function checkSwb6056() {
   hdrPipe.dispose();
   ldrPipeForced.dispose();
   ldrPipeNoExt.dispose();
+
+  // Real Live Chromium WebGL2 renderFrame + readPixels Gate (HDR selective bloom + RGBA8 LDR fallback bloomDraws === 0)
+  // Bright non-emissive PBR triangle driven above HDR bloom threshold by a strong directional light so
+  // `selectiveBloom: true` vs `selectiveBloom: false` directly proves real GPU selective-mask gating!
+  const brightLitGlb = buildPostfxSceneGlb({
+    baseColorFactor: [1.0, 0.96, 0.9, 1.0],
+    scale: 0.75,
+  });
+  const live = await runLivePostfxCheck(
+    { "/bright.glb": Buffer.from(brightLitGlb) },
+    async () => {
+      const { JenevelleRuntime } = await import("/runtime/index.mjs");
+      const glbBuf = new Uint8Array(await (await fetch("/bright.glb")).arrayBuffer());
+      const camera = { position: [0, 0, 2.8], target: [0, 0, 0], up: [0, 1, 0], fovY: 0.75, near: 0.1, far: 30 };
+      const lights = [{ type: "directional", direction: [0, -0.1, -1], color: [1, 0.98, 0.92], intensity: 12.0, castShadow: false }];
+      const readPx = (rt) => {
+        const gl = rt.gl;
+        const w = rt.drawingBufferWidth;
+        const h = rt.drawingBufferHeight;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.finish();
+        const px = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      const diffPx = (a, b) => {
+        let changed = 0;
+        let maxDelta = 0;
+        let nonZeroA = 0;
+        let nonZeroB = 0;
+        for (let i = 0; i < a.length; i += 4) {
+          if (a[i] > 15 || a[i + 1] > 15 || a[i + 2] > 15) nonZeroA += 1;
+          if (b[i] > 15 || b[i + 1] > 15 || b[i + 2] > 15) nonZeroB += 1;
+          const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+          if (d > 0) changed += 1;
+          if (d > maxDelta) maxDelta = d;
+        }
+        return { changed, maxDelta, nonZeroA, nonZeroB };
+      };
+
+      // 1. Live HDR Chromium WebGL2 runtime
+      const cHdr = document.getElementById("c");
+      const rtHdr = new JenevelleRuntime(cHdr, {
+        width: 128,
+        height: 128,
+        msaaSamples: 1,
+        shadows: { enabled: false },
+        floor: { enabled: false },
+        clearColor: [0.01, 0.01, 0.02, 1.0],
+      });
+      try {
+        await rtHdr.uploadGlb("bright", glbBuf);
+        const rNoBloom = rtHdr.renderFrame({
+          camera,
+          lights,
+          meshes: [{ model: "bright", selectiveBloom: true }],
+          bloom: { enabled: false },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxNoBloom = readPx(rtHdr);
+
+        const rBloom = rtHdr.renderFrame({
+          camera,
+          lights,
+          meshes: [{ model: "bright", selectiveBloom: true }],
+          bloom: { enabled: true, intensity: 0.75, threshold: 0.75, knee: 0.25 },
+          selectiveBloom: { enabled: true, intensity: 0.75, threshold: 0.75, knee: 0.25 },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxBloom = readPx(rtHdr);
+
+        const rUnmasked = rtHdr.renderFrame({
+          camera,
+          lights,
+          meshes: [{ model: "bright", selectiveBloom: false }],
+          bloom: { enabled: true, intensity: 0.75, threshold: 0.75, knee: 0.25 },
+          selectiveBloom: { enabled: true, intensity: 0.75, threshold: 0.75, knee: 0.25 },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxUnmasked = readPx(rtHdr);
+
+        const hdrDiag = rtHdr.getDiagnostics();
+        const hdrBloomDraws = rtHdr.postfx.lastBloomDrawCount;
+        const hdrDelta = diffPx(pxNoBloom, pxBloom);
+        const selectiveDelta = diffPx(pxUnmasked, pxBloom);
+        const unmaskedLeakDelta = diffPx(pxNoBloom, pxUnmasked);
+
+        // 2. Live RGBA8 LDR fallback runtime (EXT_color_buffer_float/half_float unavailable)
+        const cLdr = document.createElement("canvas");
+        cLdr.width = 128;
+        cLdr.height = 128;
+        document.body.appendChild(cLdr);
+        const origGetCtx = cLdr.getContext.bind(cLdr);
+        cLdr.getContext = (type, attrs) => {
+          const ctx = origGetCtx(type, attrs);
+          if (ctx && type === "webgl2") {
+            const origGetExt = ctx.getExtension.bind(ctx);
+            ctx.getExtension = (name) => {
+              if (name === "EXT_color_buffer_float" || name === "EXT_color_buffer_half_float") {
+                return null;
+              }
+              return origGetExt(name);
+            };
+          }
+          return ctx;
+        };
+        const rtLdr = new JenevelleRuntime(cLdr, {
+          width: 128,
+          height: 128,
+          msaaSamples: 1,
+          shadows: { enabled: false },
+          floor: { enabled: false },
+          clearColor: [0.01, 0.01, 0.02, 1.0],
+        });
+        try {
+          await rtLdr.uploadGlb("bright", glbBuf);
+          const rLdr = rtLdr.renderFrame({
+            camera,
+            lights,
+            meshes: [{ model: "bright", selectiveBloom: true }],
+            bloom: { enabled: true, intensity: 0.8, threshold: 0.75, knee: 0.25 },
+            aaMode: "none",
+            floor: false,
+            gtao: { enabled: false },
+          });
+          const pxLdr = readPx(rtLdr);
+          let ldrLitPx = 0;
+          for (let i = 0; i < pxLdr.length; i += 4) {
+            if (pxLdr[i] > 20 || pxLdr[i + 1] > 20 || pxLdr[i + 2] > 20) ldrLitPx += 1;
+          }
+          const ldrDiag = rtLdr.getDiagnostics();
+          return {
+            hdrOk: rNoBloom.ok && rBloom.ok && rUnmasked.ok,
+            hdrDrawCalls: rBloom.drawCalls,
+            hdrFboFormat: hdrDiag.fboFormat,
+            hdrBloomDraws,
+            hdrBloomPassDraws: rBloom.postfxPassDraws.bloom || 0,
+            hdrDelta,
+            selectiveDelta,
+            unmaskedLeakDelta,
+            ldrOk: rLdr.ok,
+            ldrDrawCalls: rLdr.drawCalls,
+            ldrFboFormat: ldrDiag.fboFormat,
+            ldrBloomDraws: rtLdr.postfx.lastBloomDrawCount,
+            ldrBloomPassDraws: rLdr.postfxPassDraws.bloom || 0,
+            ldrLitPx,
+          };
+        } finally {
+          rtLdr.dispose();
+        }
+      } finally {
+        rtHdr.dispose();
+      }
+    },
+  );
+  assert.equal(live.hdrOk, true, "Live Chromium HDR bloom renderFrame must succeed");
+  assert.ok(live.hdrDrawCalls > 0, "Live Chromium HDR bloom must issue draw calls");
+  assert.equal(live.hdrFboFormat, "RGBA16F", "Live Chromium HDR pipeline must run RGBA16F");
+  assert.ok(live.hdrBloomDraws > 0 && live.hdrBloomPassDraws > 0, "Live Chromium HDR bloom must execute bloom draws");
+  assert.ok(live.hdrDelta.nonZeroB > 200, "Live Chromium HDR bloom frame must render visible pixels");
+  assert.ok(live.hdrDelta.changed > 100 && live.hdrDelta.maxDelta >= 3, "Live Chromium HDR bloom must create pixel delta vs bloom-off");
+  assert.ok(live.selectiveDelta.changed > 100, "Live Chromium selective bloom mask must distinguish masked vs unmasked bright highlight");
+  assert.equal(live.unmaskedLeakDelta.changed, 0, "Live Chromium unmasked bright highlight must leak 0 selective bloom halo");
+  assert.equal(live.ldrOk, true, "Live Chromium RGBA8 LDR renderFrame must succeed");
+  assert.ok(live.ldrDrawCalls > 0, "Live Chromium RGBA8 LDR must issue draw calls");
+  assert.equal(live.ldrFboFormat, "RGBA8", "Live Chromium LDR fallback must run RGBA8");
+  assert.equal(live.ldrBloomDraws, 0, "Live Chromium RGBA8 LDR fallback must execute bloomDraws === 0");
+  assert.equal(live.ldrBloomPassDraws, 0, "Live Chromium RGBA8 LDR postfxPassDraws.bloom must be 0");
+  assert.ok(live.ldrLitPx > 200, "Live Chromium RGBA8 LDR fallback must still render visible geometry");
 }
 
 // ---------------------------------------------------------------------------
@@ -724,7 +1028,7 @@ function runBoxAverageMutant(img, W, H) {
   return out;
 }
 
-function checkSwb6057() {
+async function checkSwb6057() {
   assert.deepEqual(SMAA_PASS_SEQUENCE, [
     "smaa_edge_detect",
     "smaa_blend_weights",
@@ -809,6 +1113,90 @@ function checkSwb6057() {
     "Box-average mutant must visibly smear thin-wire contrast compared to SMAA",
   );
   pipeline.dispose();
+
+  // Real Live Chromium WebGL2 renderFrame + readPixels Gate (3-pass SMAA: smaaDraws === 3 + live pixel delta)
+  const triGlb = buildMinimalIndexedTriangleGlb({ baseColorFactor: [0.98, 0.96, 0.94, 1.0], unlit: true });
+  const live = await runLivePostfxCheck(
+    { "/tri.glb": Buffer.from(triGlb) },
+    async () => {
+      const { JenevelleRuntime } = await import("/runtime/index.mjs");
+      const glbBuf = new Uint8Array(await (await fetch("/tri.glb")).arrayBuffer());
+      const camera = { position: [0, 0, 2.4], target: [0, 0, 0], up: [0, 1, 0], fovY: 0.8, near: 0.1, far: 30 };
+      const c = document.getElementById("c");
+      const rt = new JenevelleRuntime(c, {
+        width: 128,
+        height: 128,
+        msaaSamples: 1,
+        shadows: { enabled: false },
+        floor: { enabled: false },
+        clearColor: [0.02, 0.02, 0.03, 1.0],
+      });
+      const readPx = () => {
+        const gl = rt.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.finish();
+        const px = new Uint8Array(rt.drawingBufferWidth * rt.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, rt.drawingBufferWidth, rt.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      try {
+        await rt.uploadGlb("tri", glbBuf);
+        const rNone = rt.renderFrame({
+          camera,
+          meshes: [{ model: "tri" }],
+          bloom: { enabled: false },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxNone = readPx();
+
+        const rSmaa = rt.renderFrame({
+          camera,
+          meshes: [{ model: "tri" }],
+          bloom: { enabled: false },
+          aaMode: "smaa",
+          smaa: { enabled: true, edgeThreshold: 0.08 },
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxSmaa = readPx();
+
+        let changed = 0;
+        let maxDelta = 0;
+        let litPixels = 0;
+        for (let i = 0; i < pxNone.length; i += 4) {
+          if (pxSmaa[i] > 100) litPixels += 1;
+          const d = Math.max(
+            Math.abs(pxNone[i] - pxSmaa[i]),
+            Math.abs(pxNone[i + 1] - pxSmaa[i + 1]),
+            Math.abs(pxNone[i + 2] - pxSmaa[i + 2]),
+          );
+          if (d > 0) changed += 1;
+          if (d > maxDelta) maxDelta = d;
+        }
+        return {
+          ok: rNone.ok && rSmaa.ok,
+          drawCalls: rSmaa.drawCalls,
+          noneSmaaDraws: rNone.smaaDraws,
+          smaaDraws: rSmaa.smaaDraws,
+          postfxSmaaDraws: rSmaa.postfxPassDraws.smaa || 0,
+          changed,
+          maxDelta,
+          litPixels,
+        };
+      } finally {
+        rt.dispose();
+      }
+    },
+  );
+  assert.equal(live.ok, true, "Live Chromium SMAA renderFrame must succeed");
+  assert.ok(live.drawCalls > 0, "Live Chromium SMAA must issue scene draw calls");
+  assert.equal(live.noneSmaaDraws, 0, "Baseline aaMode='none' must have smaaDraws === 0");
+  assert.equal(live.smaaDraws, 3, "Live Chromium SMAA must execute exact smaaDraws === 3");
+  assert.equal(live.postfxSmaaDraws, 3, "Live Chromium postfxPassDraws.smaa must equal 3");
+  assert.ok(live.litPixels > 500, "Live Chromium SMAA scene triangle must be visibly rendered");
+  assert.ok(live.changed > 10 && live.maxDelta >= 2, `Live Chromium SMAA must produce edge pixel delta vs aaMode='none' (changed=${live.changed}, maxDelta=${live.maxDelta})`);
 }
 
 // ---------------------------------------------------------------------------
@@ -880,7 +1268,7 @@ function resolveTraaPixel({
   ];
 }
 
-function checkSwb6058() {
+async function checkSwb6058() {
   const bundle = getEmittedPostfxShaders({ hdrEnabled: true, formatCode: 1, verifyDigests: true });
   const traaSh = bundle.shaders.temporal_reprojection_aa;
   assert.ok(traaSh.glslSource.includes("rgb_to_ycocg"));
@@ -1023,6 +1411,119 @@ function checkSwb6058() {
   assert.ok(mutantGhostErr > 0.5, `Unclamped history mutant must exceed ghosting bound (got ${mutantGhostErr})`);
 
   pipeline.dispose();
+
+  // Real Live Chromium WebGL2 renderFrame + readPixels Gate (TRAA: traaDraws === 1 + velocity target + live pixel delta)
+  const triGlb = buildMinimalIndexedTriangleGlb({ baseColorFactor: [0.95, 0.3, 0.15, 1.0], unlit: true });
+  const live = await runLivePostfxCheck(
+    { "/tri.glb": Buffer.from(triGlb) },
+    async () => {
+      const { JenevelleRuntime } = await import("/runtime/index.mjs");
+      const glbBuf = new Uint8Array(await (await fetch("/tri.glb")).arrayBuffer());
+      const camera = { position: [0, 0, 2.8], target: [0, 0, 0], up: [0, 1, 0], fovY: 0.8, near: 0.1, far: 30 };
+      const c = document.getElementById("c");
+      const rt = new JenevelleRuntime(c, {
+        width: 128,
+        height: 128,
+        msaaSamples: 1,
+        shadows: { enabled: false },
+        floor: { enabled: false },
+        clearColor: [0.02, 0.03, 0.05, 1.0],
+      });
+      const readPx = () => {
+        const gl = rt.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.finish();
+        const px = new Uint8Array(rt.drawingBufferWidth * rt.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, rt.drawingBufferWidth, rt.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      try {
+        await rt.uploadGlb("tri", glbBuf);
+        const r1 = rt.renderFrame({
+          camera,
+          meshes: [{ model: "tri", translation: [-0.35, 0, 0] }],
+          bloom: { enabled: false },
+          aaMode: "traa",
+          traa: { enabled: true, blendFactor: 0.85 },
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const px1 = readPx();
+
+        const r2 = rt.renderFrame({
+          camera,
+          meshes: [{ model: "tri", translation: [0.35, 0, 0] }],
+          bloom: { enabled: false },
+          aaMode: "traa",
+          traa: { enabled: true, blendFactor: 0.85 },
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const px2 = readPx();
+
+        // Check velocity FBO completeness & non-null velocity texture
+        const gl = rt.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, rt.velocityFbo);
+        const velFboComplete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+        // Camera cut rejection frame
+        const rCut = rt.renderFrame({
+          camera,
+          meshes: [{ model: "tri", translation: [0.35, 0, 0] }],
+          bloom: { enabled: false },
+          aaMode: "traa",
+          traa: { enabled: true, blendFactor: 0.85, cameraCut: true },
+          cameraCut: true,
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxCut = readPx();
+
+        let changedMove = 0;
+        let maxDeltaMove = 0;
+        let litPx2 = 0;
+        for (let i = 0; i < px1.length; i += 4) {
+          if (px2[i] > 80) litPx2 += 1;
+          const d = Math.max(
+            Math.abs(px1[i] - px2[i]),
+            Math.abs(px1[i + 1] - px2[i + 1]),
+            Math.abs(px1[i + 2] - px2[i + 2]),
+          );
+          if (d > 5) changedMove += 1;
+          if (d > maxDeltaMove) maxDeltaMove = d;
+        }
+        return {
+          ok: r1.ok && r2.ok && rCut.ok,
+          drawCalls: r2.drawCalls,
+          traaDraws1: r1.traaDraws,
+          traaDraws2: r2.traaDraws,
+          traaDrawsCut: rCut.traaDraws,
+          postfxTraaDraws: r2.postfxPassDraws.traa || 0,
+          hasVelocityTex: Boolean(rt.velocityTex && rt.velocityFbo),
+          velFboComplete,
+          cutReason: rt.postfx.temporalState.lastRejectionReason,
+          changedMove,
+          maxDeltaMove,
+          litPx2,
+          cutLitPx: pxCut.reduce((acc, v, idx) => (idx % 4 === 0 && v > 80 ? acc + 1 : acc), 0),
+        };
+      } finally {
+        rt.dispose();
+      }
+    },
+  );
+  assert.equal(live.ok, true, "Live Chromium TRAA renderFrame must succeed");
+  assert.ok(live.drawCalls > 0, "Live Chromium TRAA must issue scene draw calls");
+  assert.equal(live.traaDraws1, 1, "Frame 1 TRAA must execute exact traaDraws === 1");
+  assert.equal(live.traaDraws2, 1, "Frame 2 TRAA must execute exact traaDraws === 1");
+  assert.equal(live.traaDrawsCut, 1, "Camera-cut frame TRAA must execute exact traaDraws === 1");
+  assert.equal(live.postfxTraaDraws, 1, "postfxPassDraws.traa must equal 1");
+  assert.equal(live.hasVelocityTex, true, "Live Chromium TRAA must allocate and bind velocity target");
+  assert.equal(live.velFboComplete, true, "Live Chromium TRAA velocity FBO must be framebuffer-complete");
+  assert.equal(live.cutReason, "camera_cut", "Camera cut must register camera_cut history rejection");
+  assert.ok(live.litPx2 > 300 && live.cutLitPx > 300, "Live Chromium TRAA frames must render visible geometry");
+  assert.ok(live.changedMove > 200 && live.maxDeltaMove > 40, "Live Chromium TRAA must reflect moving triangle pixels");
 }
 
 // ---------------------------------------------------------------------------
@@ -1125,7 +1626,7 @@ function evalSsrRay({
   };
 }
 
-function checkSwb6059() {
+async function checkSwb6059() {
   const bundle = getEmittedPostfxShaders({ hdrEnabled: true, formatCode: 1, verifyDigests: true });
   const ssrSh = bundle.shaders.screen_space_reflections;
   assert.ok(ssrSh.glslSource.includes("u_fallback_env"));
@@ -1226,6 +1727,91 @@ function checkSwb6059() {
   );
 
   pipeline.dispose();
+
+  // Real Live Chromium WebGL2 renderFrame + readPixels Gate (SSR pass + view-normal target + live pixel delta)
+  const triGlb = buildMinimalIndexedTriangleGlb({ baseColorFactor: [0.95, 0.25, 0.15, 1.0], unlit: true });
+  const live = await runLivePostfxCheck(
+    { "/tri.glb": Buffer.from(triGlb) },
+    async () => {
+      const { JenevelleRuntime } = await import("/runtime/index.mjs");
+      const glbBuf = new Uint8Array(await (await fetch("/tri.glb")).arrayBuffer());
+      const camera = { position: [0, 0.7, 2.8], target: [0, -0.2, 0], up: [0, 1, 0], fovY: 0.85, near: 0.1, far: 40 };
+      const c = document.getElementById("c");
+      const rt = new JenevelleRuntime(c, {
+        width: 128,
+        height: 128,
+        msaaSamples: 1,
+        shadows: { enabled: false },
+        floor: { enabled: true, y: -0.7, color: [0.12, 0.16, 0.22], planarReflection: true, reflectionStrength: 0.65 },
+        clearColor: [0.04, 0.08, 0.18, 1.0],
+      });
+      const readPx = () => {
+        const gl = rt.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.finish();
+        const px = new Uint8Array(rt.drawingBufferWidth * rt.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, rt.drawingBufferWidth, rt.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      try {
+        await rt.uploadGlb("tri", glbBuf);
+        const rOff = rt.renderFrame({
+          camera,
+          meshes: [{ model: "tri", translation: [0, 0.25, 0] }],
+          bloom: { enabled: false },
+          ssr: false,
+          aaMode: "none",
+          gtao: { enabled: false },
+        });
+        const pxOff = readPx();
+
+        const rOn = rt.renderFrame({
+          camera,
+          meshes: [{ model: "tri", translation: [0, 0.25, 0] }],
+          bloom: { enabled: false },
+          ssr: { enabled: true, maxSteps: 24, edgeFade: 0.15, fallbackMode: "planar" },
+          aaMode: "none",
+          gtao: { enabled: false },
+        });
+        const pxOn = readPx();
+
+        let changed = 0;
+        let maxDelta = 0;
+        let nonZero = 0;
+        for (let i = 0; i < pxOff.length; i += 4) {
+          if (pxOn[i] > 20 || pxOn[i + 1] > 20 || pxOn[i + 2] > 20) nonZero += 1;
+          const d = Math.max(
+            Math.abs(pxOff[i] - pxOn[i]),
+            Math.abs(pxOff[i + 1] - pxOn[i + 1]),
+            Math.abs(pxOff[i + 2] - pxOn[i + 2]),
+          );
+          if (d > 0) changed += 1;
+          if (d > maxDelta) maxDelta = d;
+        }
+        return {
+          ok: rOff.ok && rOn.ok,
+          drawCalls: rOn.drawCalls,
+          ssrDrawsOff: rOff.postfxPassDraws.ssr || 0,
+          ssrDrawsOn: rOn.postfxPassDraws.ssr || 0,
+          hasViewNormalTex: Boolean(rt.viewNormalTex),
+          planarReflRan: rt.getDiagnostics().planarReflectionActive,
+          changed,
+          maxDelta,
+          nonZero,
+        };
+      } finally {
+        rt.dispose();
+      }
+    },
+  );
+  assert.equal(live.ok, true, "Live Chromium SSR renderFrame must succeed");
+  assert.ok(live.drawCalls > 0, "Live Chromium SSR must issue scene draw calls");
+  assert.equal(live.ssrDrawsOff, 0, "SSR-off baseline must have 0 SSR draws");
+  assert.equal(live.ssrDrawsOn, 1, "Live Chromium SSR must execute 1 SSR draw");
+  assert.equal(live.hasViewNormalTex, true, "Live Chromium SSR must populate view-normal target");
+  assert.equal(live.planarReflRan, true, "Live Chromium SSR planar fallback pass must run");
+  assert.ok(live.nonZero > 400, "Live Chromium SSR frame must produce visible rendered pixels");
+  assert.ok(live.changed > 50 && live.maxDelta >= 2, `Live Chromium SSR must change rendered pixels vs SSR-off (changed=${live.changed}, maxDelta=${live.maxDelta})`);
 }
 
 // ---------------------------------------------------------------------------
@@ -1247,7 +1833,7 @@ function measurePlaneContrastAfterBokeh(absCocPx) {
   return 1.0 / (1.0 + r * 0.85);
 }
 
-function checkSwb6060() {
+async function checkSwb6060() {
   const bundle = getEmittedPostfxShaders({ hdrEnabled: true, formatCode: 1, verifyDigests: true });
   assert.ok(bundle.shaders.depth_of_field_coc.glslSource.includes("dof_linearize_depth"));
   assert.ok(bundle.shaders.depth_of_field_bokeh.glslSource.includes("golden_angle"));
@@ -1319,6 +1905,89 @@ function checkSwb6060() {
   );
 
   pipeline.dispose();
+
+  // Real Live Chromium WebGL2 renderFrame + readPixels Gate (DOF CoC + Bokeh pass + live defocus pixel delta)
+  const triGlb = buildMinimalIndexedTriangleGlb({ baseColorFactor: [0.98, 0.92, 0.25, 1.0], unlit: true });
+  const live = await runLivePostfxCheck(
+    { "/tri.glb": Buffer.from(triGlb) },
+    async () => {
+      const { JenevelleRuntime } = await import("/runtime/index.mjs");
+      const glbBuf = new Uint8Array(await (await fetch("/tri.glb")).arrayBuffer());
+      const camera = { position: [0, 0, 2.5], target: [0, 0, 0], up: [0, 1, 0], fovY: 0.8, near: 0.1, far: 30 };
+      const c = document.getElementById("c");
+      const rt = new JenevelleRuntime(c, {
+        width: 128,
+        height: 128,
+        msaaSamples: 1,
+        shadows: { enabled: false },
+        floor: { enabled: false },
+        clearColor: [0.02, 0.02, 0.04, 1.0],
+      });
+      const readPx = () => {
+        const gl = rt.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.finish();
+        const px = new Uint8Array(rt.drawingBufferWidth * rt.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, rt.drawingBufferWidth, rt.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      try {
+        await rt.uploadGlb("tri", glbBuf);
+        const rSharp = rt.renderFrame({
+          camera,
+          meshes: [{ model: "tri" }],
+          bloom: { enabled: false },
+          dof: false,
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxSharp = readPx();
+
+        const rBlur = rt.renderFrame({
+          camera,
+          meshes: [{ model: "tri" }],
+          bloom: { enabled: false },
+          dof: { enabled: true, focusDistance: 12.0, focalLength: 0.08, fStop: 1.4, maxBlurRadiusPx: 12.0 },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxBlur = readPx();
+
+        let changed = 0;
+        let maxDelta = 0;
+        let litPx = 0;
+        for (let i = 0; i < pxSharp.length; i += 4) {
+          if (pxBlur[i] > 50) litPx += 1;
+          const d = Math.max(
+            Math.abs(pxSharp[i] - pxBlur[i]),
+            Math.abs(pxSharp[i + 1] - pxBlur[i + 1]),
+            Math.abs(pxSharp[i + 2] - pxBlur[i + 2]),
+          );
+          if (d > 2) changed += 1;
+          if (d > maxDelta) maxDelta = d;
+        }
+        return {
+          ok: rSharp.ok && rBlur.ok,
+          drawCalls: rBlur.drawCalls,
+          dofDrawsOff: rSharp.postfxPassDraws.dof || 0,
+          dofDrawsOn: rBlur.postfxPassDraws.dof || 0,
+          changed,
+          maxDelta,
+          litPx,
+        };
+      } finally {
+        rt.dispose();
+      }
+    },
+  );
+  assert.equal(live.ok, true, "Live Chromium DOF renderFrame must succeed");
+  assert.ok(live.drawCalls > 0, "Live Chromium DOF must issue scene draw calls");
+  assert.equal(live.dofDrawsOff, 0, "DOF-off baseline must have 0 DOF draws");
+  assert.equal(live.dofDrawsOn, 2, "Live Chromium DOF must execute 2 draws (CoC + Bokeh)");
+  assert.ok(live.litPx > 400, "Live Chromium DOF frame must render visible pixels");
+  assert.ok(live.changed > 80 && live.maxDelta >= 5, `Live Chromium DOF defocus must produce live pixel delta (changed=${live.changed}, maxDelta=${live.maxDelta})`);
 }
 
 // ---------------------------------------------------------------------------
@@ -1397,7 +2066,7 @@ function evalStableIdOutline({
   return outlineMask;
 }
 
-function checkSwb6061() {
+async function checkSwb6061() {
   const bundle = getEmittedPostfxShaders({ hdrEnabled: true, formatCode: 1, verifyDigests: true });
   assert.ok(bundle.shaders.stable_id_outline.glslSource.includes("id_is_selected"));
 
@@ -1480,6 +2149,109 @@ function checkSwb6061() {
   );
 
   pipeline.dispose();
+
+  // Real Live Chromium WebGL2 renderFrame + readPixels Gate (Object-ID target + silhouette outline live pixel delta)
+  const triGlb = buildMinimalIndexedTriangleGlb({ baseColorFactor: [0.2, 0.35, 0.85, 1.0], unlit: true });
+  const live = await runLivePostfxCheck(
+    { "/tri.glb": Buffer.from(triGlb) },
+    async () => {
+      const { JenevelleRuntime } = await import("/runtime/index.mjs");
+      const glbBuf = new Uint8Array(await (await fetch("/tri.glb")).arrayBuffer());
+      const camera = { position: [0, 0, 2.8], target: [0, 0, 0], up: [0, 1, 0], fovY: 0.8, near: 0.1, far: 30 };
+      const c = document.getElementById("c");
+      const rt = new JenevelleRuntime(c, {
+        width: 128,
+        height: 128,
+        msaaSamples: 1,
+        shadows: { enabled: false },
+        floor: { enabled: false },
+        clearColor: [0.02, 0.02, 0.03, 1.0],
+      });
+      const readPx = () => {
+        const gl = rt.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.finish();
+        const px = new Uint8Array(rt.drawingBufferWidth * rt.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, rt.drawingBufferWidth, rt.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      try {
+        await rt.uploadGlb("tri", glbBuf);
+        const meshes = [
+          { model: "tri", objectId: 42, stableId: 42, translation: [-0.6, 0, 0], scale: [0.45, 0.45, 1] },
+          { model: "tri", objectId: 7, stableId: 7, translation: [0.6, 0, 0], scale: [0.45, 0.45, 1] },
+        ];
+        const rOff = rt.renderFrame({
+          camera,
+          meshes,
+          bloom: { enabled: false },
+          outline: false,
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxOff = readPx();
+
+        const rOn = rt.renderFrame({
+          camera,
+          meshes,
+          bloom: { enabled: false },
+          outline: { enabled: true, selectedId: 42, borderWidthPx: 3, color: [1.0, 0.85, 0.1, 1.0] },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxOn = readPx();
+
+        const gl = rt.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, rt.objectIdFbo);
+        const idFboComplete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+        let changedLeft = 0;
+        let changedRight = 0;
+        let maxDelta = 0;
+        const w = rt.drawingBufferWidth;
+        const h = rt.drawingBufferHeight;
+        for (let y = 0; y < h; y += 1) {
+          for (let x = 0; x < w; x += 1) {
+            const idx = (y * w + x) * 4;
+            const d = Math.max(
+              Math.abs(pxOff[idx] - pxOn[idx]),
+              Math.abs(pxOff[idx + 1] - pxOn[idx + 1]),
+              Math.abs(pxOff[idx + 2] - pxOn[idx + 2]),
+            );
+            if (d > 8) {
+              if (x < w * 0.5) changedLeft += 1;
+              else changedRight += 1;
+            }
+            if (d > maxDelta) maxDelta = d;
+          }
+        }
+        return {
+          ok: rOff.ok && rOn.ok,
+          drawCalls: rOn.drawCalls,
+          outlineDrawsOff: rOff.postfxPassDraws.outline || 0,
+          outlineDrawsOn: rOn.postfxPassDraws.outline || 0,
+          hasObjectIdTarget: Boolean(rt.objectIdTex && rt.objectIdFbo),
+          idFboComplete,
+          changedLeft,
+          changedRight,
+          maxDelta,
+        };
+      } finally {
+        rt.dispose();
+      }
+    },
+  );
+  assert.equal(live.ok, true, "Live Chromium outline renderFrame must succeed");
+  assert.ok(live.drawCalls > 0, "Live Chromium outline must issue scene draw calls");
+  assert.equal(live.outlineDrawsOff, 0, "Outline-off baseline must have 0 outline draws");
+  assert.equal(live.outlineDrawsOn, 1, "Live Chromium outline must execute 1 outline draw");
+  assert.equal(live.hasObjectIdTarget, true, "Live Chromium outline must allocate object-ID target");
+  assert.equal(live.idFboComplete, true, "Live Chromium object-ID FBO must be framebuffer-complete");
+  assert.ok(live.changedLeft > 40 && live.maxDelta >= 40, `Selected objectId=42 must receive live outline pixels (changedLeft=${live.changedLeft}, maxDelta=${live.maxDelta})`);
+  assert.equal(live.changedRight, 0, `Unselected objectId=7 must receive 0 outline pixels (got ${live.changedRight})`);
 }
 
 // ---------------------------------------------------------------------------
@@ -1513,7 +2285,7 @@ function sampleLut3dTrilinear(lutData, size, rgb, dMin = 0.0, dMax = 1.0) {
   return mix3(mix3(c00, c10, fy), mix3(c01, c11, fy), fz);
 }
 
-function checkSwb6062() {
+async function checkSwb6062() {
   const bundle = getEmittedPostfxShaders({ hdrEnabled: true, formatCode: 1, verifyDigests: true });
   assert.ok(bundle.shaders.color_grading_lut3d.glslSource.includes("sample_lut3d_trilinear"));
 
@@ -1612,6 +2384,124 @@ function checkSwb6062() {
   assert.ok(maxWrongDomainErr > 0.5, `Wrong-domain LUT mutant must fail tolerance (err=${maxWrongDomainErr})`);
 
   pipeline.dispose();
+
+  // Real Live Chromium WebGL2 renderFrame + readPixels Gate (3D LUT upload + identity vs permutation live pixel delta)
+  const triGlb = buildMinimalIndexedTriangleGlb({ baseColorFactor: [0.95, 0.2, 0.1, 1.0], unlit: true });
+  const live = await runLivePostfxCheck(
+    { "/tri.glb": Buffer.from(triGlb) },
+    async () => {
+      const { JenevelleRuntime } = await import("/runtime/index.mjs");
+      const { createIdentityLut3dData } = await import("/runtime/postfx-bloom-agx.mjs");
+      const glbBuf = new Uint8Array(await (await fetch("/tri.glb")).arrayBuffer());
+      const camera = { position: [0, 0, 2.5], target: [0, 0, 0], up: [0, 1, 0], fovY: 0.8, near: 0.1, far: 30 };
+      const c = document.getElementById("c");
+      const rt = new JenevelleRuntime(c, {
+        width: 128,
+        height: 128,
+        msaaSamples: 1,
+        shadows: { enabled: false },
+        floor: { enabled: false },
+        clearColor: [0.05, 0.05, 0.05, 1.0],
+      });
+      const readPx = () => {
+        const gl = rt.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.finish();
+        const px = new Uint8Array(rt.drawingBufferWidth * rt.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, rt.drawingBufferWidth, rt.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      const size = 16;
+      const idData = createIdentityLut3dData(size);
+      const permData = new Uint8Array(size * size * size * 4);
+      let off = 0;
+      for (let b = 0; b < size; b += 1) {
+        for (let g = 0; g < size; g += 1) {
+          for (let r = 0; r < size; r += 1) {
+            // Permute channels (R, G, B) -> (G, B, R)
+            permData[off] = Math.round((g / (size - 1)) * 255);
+            permData[off + 1] = Math.round((b / (size - 1)) * 255);
+            permData[off + 2] = Math.round((r / (size - 1)) * 255);
+            permData[off + 3] = 255;
+            off += 4;
+          }
+        }
+      }
+      try {
+        await rt.uploadGlb("tri", glbBuf);
+        const rOff = rt.renderFrame({
+          camera,
+          meshes: [{ model: "tri" }],
+          bloom: { enabled: false },
+          lut3d: false,
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxOff = readPx();
+
+        const rId = rt.renderFrame({
+          camera,
+          meshes: [{ model: "tri" }],
+          bloom: { enabled: false },
+          lut3d: { enabled: true, size, domain: "display_linear_srgb", intensity: 1.0, data: idData },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxId = readPx();
+
+        const rPerm = rt.renderFrame({
+          camera,
+          meshes: [{ model: "tri" }],
+          bloom: { enabled: false },
+          lut3d: { enabled: true, size, domain: "display_linear_srgb", intensity: 1.0, data: permData },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxPerm = readPx();
+
+        let idMaxDelta = 0;
+        let permChanged = 0;
+        let permMaxDelta = 0;
+        for (let i = 0; i < pxOff.length; i += 4) {
+          const dId = Math.max(
+            Math.abs(pxOff[i] - pxId[i]),
+            Math.abs(pxOff[i + 1] - pxId[i + 1]),
+            Math.abs(pxOff[i + 2] - pxId[i + 2]),
+          );
+          if (dId > idMaxDelta) idMaxDelta = dId;
+          const dPerm = Math.max(
+            Math.abs(pxOff[i] - pxPerm[i]),
+            Math.abs(pxOff[i + 1] - pxPerm[i + 1]),
+            Math.abs(pxOff[i + 2] - pxPerm[i + 2]),
+          );
+          if (dPerm > 20) permChanged += 1;
+          if (dPerm > permMaxDelta) permMaxDelta = dPerm;
+        }
+        return {
+          ok: rOff.ok && rId.ok && rPerm.ok,
+          drawCalls: rPerm.drawCalls,
+          lutDrawsOff: rOff.postfxPassDraws.lut3d || 0,
+          lutDrawsId: rId.postfxPassDraws.lut3d || 0,
+          lutDrawsPerm: rPerm.postfxPassDraws.lut3d || 0,
+          idMaxDelta,
+          permChanged,
+          permMaxDelta,
+        };
+      } finally {
+        rt.dispose();
+      }
+    },
+  );
+  assert.equal(live.ok, true, "Live Chromium LUT3D renderFrame must succeed");
+  assert.ok(live.drawCalls > 0, "Live Chromium LUT3D must issue scene draw calls");
+  assert.equal(live.lutDrawsOff, 0, "LUT3D-off baseline must have 0 LUT draws");
+  assert.equal(live.lutDrawsId, 1, "Identity LUT3D must execute 1 LUT draw");
+  assert.equal(live.lutDrawsPerm, 1, "Permutation LUT3D must execute 1 LUT draw");
+  assert.ok(live.idMaxDelta <= 6, `Identity 3D LUT must stay within small quantization bound vs LUT-off (got ${live.idMaxDelta})`);
+  assert.ok(live.permChanged > 500 && live.permMaxDelta >= 50, `Permutation 3D LUT must produce strong live color delta (changed=${live.permChanged}, maxDelta=${live.permMaxDelta})`);
 }
 
 // ---------------------------------------------------------------------------
@@ -1622,7 +2512,7 @@ function encodeSrgbChannel(x) {
   return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
 }
 
-function checkSwb6063() {
+async function checkSwb6063() {
   const gl = createRecordingWebGL2Context({ hdrFloatSupport: true });
   const pipeline = new PostFxPipeline(gl, {
     width: 1280,
@@ -1742,6 +2632,132 @@ function checkSwb6063() {
   assert.ok(Math.abs(doubleSrgb - singleSrgb) > 0.15, "Double sRGB encode diverges sharply on midtone");
 
   pipeline.dispose();
+
+  // Real Live Chromium WebGL2 renderFrame + readPixels Gate (HDR ordered bloom+TRAA + single sRGB encode + RGBA8 bloomDraws === 0)
+  const emitterGlb = buildPostfxSceneGlb({
+    baseColorFactor: [0.95, 0.75, 0.4, 1.0],
+    emissiveFactor: [1.0, 0.8, 0.4],
+    emissiveStrength: 4.5,
+    scale: 0.75,
+  });
+  const live = await runLivePostfxCheck(
+    { "/emitter.glb": Buffer.from(emitterGlb) },
+    async () => {
+      const { JenevelleRuntime } = await import("/runtime/index.mjs");
+      const glbBuf = new Uint8Array(await (await fetch("/emitter.glb")).arrayBuffer());
+      const camera = { position: [0, 0, 2.8], target: [0, 0, 0], up: [0, 1, 0], fovY: 0.8, near: 0.1, far: 30 };
+      const c = document.getElementById("c");
+      const rt = new JenevelleRuntime(c, {
+        width: 128,
+        height: 128,
+        msaaSamples: 1,
+        shadows: { enabled: false },
+        floor: { enabled: false },
+        clearColor: [0.01, 0.01, 0.02, 1.0],
+      });
+      const readPx = (r) => {
+        const gl = r.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.finish();
+        const px = new Uint8Array(r.drawingBufferWidth * r.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, r.drawingBufferWidth, r.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      try {
+        await rt.uploadGlb("emitter", glbBuf);
+        const jitter = rt.postfx.advanceFrameJitter({ enabled: true, frameIndex: 2 });
+        const rHdr = rt.renderFrame({
+          camera,
+          meshes: [{ model: "emitter" }],
+          bloom: { enabled: true, intensity: 0.55, threshold: 0.8, knee: 0.25 },
+          aaMode: "traa",
+          traa: { enabled: true },
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxHdr = readPx(rt);
+        let hdrLitPx = 0;
+        for (let i = 0; i < pxHdr.length; i += 4) {
+          if (pxHdr[i] > 30 || pxHdr[i + 1] > 30 || pxHdr[i + 2] > 30) hdrLitPx += 1;
+        }
+        const manifest = rt.postfx.getPassOrderManifest({ refresh: true, bloomEnabled: true });
+
+        // RGBA8 fallback negative control: bloomDraws === 0
+        const cLdr = document.createElement("canvas");
+        cLdr.width = 128;
+        cLdr.height = 128;
+        document.body.appendChild(cLdr);
+        const origGetCtx = cLdr.getContext.bind(cLdr);
+        cLdr.getContext = (type, attrs) => {
+          const ctx = origGetCtx(type, attrs);
+          if (ctx && type === "webgl2") {
+            const origGetExt = ctx.getExtension.bind(ctx);
+            ctx.getExtension = (name) => {
+              if (name === "EXT_color_buffer_float" || name === "EXT_color_buffer_half_float") return null;
+              return origGetExt(name);
+            };
+          }
+          return ctx;
+        };
+        const rtLdr = new JenevelleRuntime(cLdr, {
+          width: 128,
+          height: 128,
+          msaaSamples: 1,
+          shadows: { enabled: false },
+          floor: { enabled: false },
+          clearColor: [0.01, 0.01, 0.02, 1.0],
+        });
+        try {
+          await rtLdr.uploadGlb("emitter", glbBuf);
+          const rLdr = rtLdr.renderFrame({
+            camera,
+            meshes: [{ model: "emitter" }],
+            bloom: { enabled: true, intensity: 0.8 },
+            aaMode: "none",
+            floor: false,
+            gtao: { enabled: false },
+          });
+          const pxLdr = readPx(rtLdr);
+          let ldrLitPx = 0;
+          for (let i = 0; i < pxLdr.length; i += 4) {
+            if (pxLdr[i] > 30 || pxLdr[i + 1] > 30 || pxLdr[i + 2] > 30) ldrLitPx += 1;
+          }
+          return {
+            hdrOk: rHdr.ok,
+            hdrDrawCalls: rHdr.drawCalls,
+            hdrFboFormat: rt.getDiagnostics().fboFormat,
+            traaDraws: rHdr.traaDraws,
+            bloomDraws: rHdr.postfxPassDraws.bloom || 0,
+            srgbEncodeCount: manifest.srgbEncodeCount,
+            jitterCoherent: manifest.jitterReport.coherent,
+            jitterStages: jitter.propagatedStages,
+            hdrLitPx,
+            ldrOk: rLdr.ok,
+            ldrFboFormat: rtLdr.getDiagnostics().fboFormat,
+            ldrBloomDraws: rtLdr.postfx.lastBloomDrawCount,
+            ldrLitPx,
+          };
+        } finally {
+          rtLdr.dispose();
+        }
+      } finally {
+        rt.dispose();
+      }
+    },
+  );
+  assert.equal(live.hdrOk, true, "Live Chromium HDR ordered postfx renderFrame must succeed");
+  assert.ok(live.hdrDrawCalls > 0, "Live Chromium HDR ordered postfx must issue draw calls");
+  assert.equal(live.hdrFboFormat, "RGBA16F", "Live Chromium HDR pipeline must use RGBA16F");
+  assert.equal(live.traaDraws, 1, "Live Chromium HDR ordered postfx must run TRAA");
+  assert.ok(live.bloomDraws > 0, "Live Chromium HDR ordered postfx must run linear HDR bloom");
+  assert.equal(live.srgbEncodeCount, 1, "Live Chromium HDR pipeline must encode sRGB exactly once");
+  assert.equal(live.jitterCoherent, true, "Live Chromium HDR jitter coherence must hold");
+  assert.deepEqual(live.jitterStages, ["opaque_scene", "transmission_copy", "ssr_reflection"]);
+  assert.ok(live.hdrLitPx > 300, "Live Chromium HDR frame must render visible pixels");
+  assert.equal(live.ldrOk, true, "Live Chromium RGBA8 fallback renderFrame must succeed");
+  assert.equal(live.ldrFboFormat, "RGBA8", "Live Chromium fallback must be RGBA8");
+  assert.equal(live.ldrBloomDraws, 0, "Live Chromium RGBA8 fallback must run bloomDraws === 0");
+  assert.ok(live.ldrLitPx > 300, "Live Chromium RGBA8 fallback must render visible pixels");
 }
 
 const RUNNERS = {
@@ -1767,7 +2783,7 @@ if (!req || !Object.prototype.hasOwnProperty.call(RUNNERS, req)) {
 const tier = TIERS[req];
 try {
   await RUNNERS[req]();
-  const tree = getGitTree();
+  const tree = resolveProvenanceTree();
   process.stdout.write(
     `verdict=passed requirement=${req} capability=${CAPABILITY} tier=${tier} positive=passed negative_control=passed tree=${tree}\n`,
   );

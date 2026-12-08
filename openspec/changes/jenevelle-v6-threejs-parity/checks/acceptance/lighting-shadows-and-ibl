@@ -1,6 +1,10 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import {
+  importRuntimeModule,
+  resolveProvenanceTree,
+  runRealDualPreludeMoonProve,
+  withChromiumRuntimePage,
+} from "./_shared.mjs";
 
 const CAPABILITY = "lighting-shadows-and-ibl";
 const TIERS = Object.freeze({
@@ -15,15 +19,11 @@ const TIERS = Object.freeze({
   "SWB6-054": "L0",
 });
 
-const REPO_ROOT = fileURLToPath(new URL("../../../../..", import.meta.url));
-const runtimeUrl = (rel) =>
-  new URL(`../../../../../libs/jenevelle/runtime/${rel}`, import.meta.url).href;
-
 const [indexMod, bridgeMod, iblMod, runtimeMod] = await Promise.all([
-  import(runtimeUrl("index.mjs")),
-  import(runtimeUrl("moonbit-bridge.mjs")),
-  import(runtimeUrl("ibl-pmrem.mjs")),
-  import(runtimeUrl("jenevelle-runtime.mjs")),
+  importRuntimeModule("index.mjs"),
+  importRuntimeModule("moonbit-bridge.mjs"),
+  importRuntimeModule("ibl-pmrem.mjs"),
+  importRuntimeModule("jenevelle-runtime.mjs"),
 ]);
 
 const { mat4Identity, mat4LookAt, mat4Multiply, mat4Perspective } = indexMod;
@@ -44,7 +44,6 @@ const {
 const { JenevelleRuntime } = runtimeMod;
 
 const PI = Math.PI;
-const ABSENT_SLOT = 0xffffffff;
 
 function assert(cond, msg) {
   if (!cond) {
@@ -52,15 +51,79 @@ function assert(cond, msg) {
   }
 }
 
-function getGitTree() {
-  try {
-    return execFileSync("git", ["-C", REPO_ROOT, "rev-parse", "HEAD^{tree}"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-  } catch {
-    return "unknown";
+// Deterministic indexed quad GLB builder for live Chromium WebGL2 lighting/shadow/IBL tests
+function buildQuadGlb({
+  positions,
+  normal,
+  baseColorFactor = [0.9, 0.9, 0.9, 1.0],
+  metallicFactor = 0.0,
+  roughnessFactor = 0.5,
+}) {
+  const pos = new Float32Array(positions);
+  const nrm = new Float32Array([...normal, ...normal, ...normal, ...normal]);
+  const uvs = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);
+  const idx = new Uint16Array([0, 1, 2, 0, 2, 3]);
+  const bPos = Buffer.from(pos.buffer);
+  const bNrm = Buffer.from(nrm.buffer);
+  const bUv = Buffer.from(uvs.buffer);
+  const bIdx = Buffer.from(idx.buffer);
+  const bin = Buffer.concat([bPos, bNrm, bUv, bIdx]);
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < 4; i += 1) {
+    for (let c = 0; c < 3; c += 1) {
+      min[c] = Math.min(min[c], pos[i * 3 + c]);
+      max[c] = Math.max(max[c], pos[i * 3 + c]);
+    }
   }
+  const gltf = {
+    asset: { version: "2.0" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: "quad", mesh: 0 }],
+    meshes: [
+      {
+        name: "quad_mesh",
+        primitives: [{ attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 }, indices: 3, material: 0 }],
+      },
+    ],
+    materials: [
+      {
+        name: "quad_mat",
+        doubleSided: true,
+        pbrMetallicRoughness: { baseColorFactor, metallicFactor, roughnessFactor },
+      },
+    ],
+    buffers: [{ byteLength: bin.length }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: bPos.length, target: 34962 },
+      { buffer: 0, byteOffset: bPos.length, byteLength: bNrm.length, target: 34962 },
+      { buffer: 0, byteOffset: bPos.length + bNrm.length, byteLength: bUv.length, target: 34962 },
+      { buffer: 0, byteOffset: bPos.length + bNrm.length + bUv.length, byteLength: bIdx.length, target: 34963 },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 4, type: "VEC3", min, max },
+      { bufferView: 1, componentType: 5126, count: 4, type: "VEC3" },
+      { bufferView: 2, componentType: 5126, count: 4, type: "VEC2" },
+      { bufferView: 3, componentType: 5123, count: 6, type: "SCALAR" },
+    ],
+  };
+  let jBuf = Buffer.from(JSON.stringify(gltf), "utf8");
+  const jPad = (4 - (jBuf.length % 4)) % 4;
+  if (jPad) jBuf = Buffer.concat([jBuf, Buffer.alloc(jPad, 0x20)]);
+  const total = 12 + 8 + jBuf.length + 8 + bin.length;
+  const out = Buffer.alloc(total);
+  out.writeUInt32LE(0x46546c67, 0);
+  out.writeUInt32LE(2, 4);
+  out.writeUInt32LE(total, 8);
+  out.writeUInt32LE(jBuf.length, 12);
+  out.writeUInt32LE(0x4e4f534a, 16);
+  jBuf.copy(out, 20);
+  const bo = 20 + jBuf.length;
+  out.writeUInt32LE(bin.length, bo);
+  out.writeUInt32LE(0x004e4942, bo + 4);
+  bin.copy(out, bo + 8);
+  return Array.from(new Uint8Array(out));
 }
 
 // Vector & matrix math helpers
@@ -218,7 +281,6 @@ function ltcEvalQuad(n, vDir, p, minvCols, pts) {
   const t1Raw = v3Sub(vDir, v3Scale(n, v3Dot(vDir, n)));
   const t1 = v3Len(t1Raw) > 1e-6 ? v3Norm(t1Raw) : Math.abs(n[1]) < 0.99 ? v3Norm(v3Cross([0, 1, 0], n)) : [1, 0, 0];
   const t2 = v3Cross(n, t1);
-  // Project (pt - p) into tangent basis (t1, t2, n) then multiply by minv (column-major)
   const toLocal = (pt) => {
     const d = v3Sub(pt, p);
     const tb = [v3Dot(t1, d), v3Dot(t2, d), v3Dot(n, d)];
@@ -247,7 +309,6 @@ function evalRectAreaLtcFromRecord(rec, worldPos, n, vDir, roughness, diffAlbedo
     v3Len(packedRight) > 0.5
       ? v3Norm(packedRight)
       : v3Norm(v3Cross(Math.abs(lNrm[1]) < 0.99 ? [0, 1, 0] : [1, 0, 0], lNrm));
-  // Wind polygon CCW as seen from illuminated hemisphere facing -lNrm (front-facing emitter)
   const upUnit = v3Cross(rightUnit, lNrm);
   const rightV = v3Scale(rightUnit, halfW);
   const upV = v3Scale(upUnit, halfH);
@@ -389,9 +450,16 @@ function selectCubeFace(dir) {
 }
 
 // ---------------------------------------------------------------------------
-// SWB6-046: Deterministic bounded light selection (64-light cap, priority + stableId, overflow)
+// SWB6-046: Deterministic bounded light selection (L2 dual-prelude moon prove)
 // ---------------------------------------------------------------------------
 async function testSWB6_046() {
+  // Real L2 dual-prelude MoonBit kernel proof verification
+  const proveRes = runRealDualPreludeMoonProve("light_selection_cap_checked");
+  assert(
+    proveRes.ok === true && proveRes.mathGoals >= 56 && proveRes.machineGoals >= 56,
+    `Dual-prelude moon prove failed for light_selection_cap_checked: ${JSON.stringify(proveRes)}`,
+  );
+
   const abi = getLightAbiConstants();
   assert(
     abi.ok && abi.headerBytes === 32 && abi.recordStride === 80 && abi.maxLights === 64 && abi.totalBytes === 5152,
@@ -508,7 +576,8 @@ async function testSWB6_046() {
 }
 
 // ---------------------------------------------------------------------------
-// SWB6-047: Canonical 6-type light execution (slot 64 sole contributor) + UNKNOWN_LIGHT_TYPE refusal + spot cone
+// SWB6-047: Canonical 6-type light execution + LIVE Chromium 64-light 5,152B UBO
+//           slot-64 sole contributor renderFrame + UNKNOWN_LIGHT_TYPE refusal
 // ---------------------------------------------------------------------------
 async function testSWB6_047() {
   // Verify emitted MoonBit production shader carries all 6 light-type branches and 64-light loop
@@ -552,7 +621,6 @@ async function testSWB6_047() {
   const packedSpot = packLights5152({ lights: [spotLight] });
   const spotUbo = decodeLightUbo5152(packedSpot.bufferBytes);
   const insideSpot = evaluatePackedLightUbo(spotUbo, { ...surface, worldPos: [0.1, 0.0, 0.0] });
-  // At x=3.0, y=0.0 from spot at (0,3,0), angle = 45 deg = 0.785 rad > outerConeAngle (0.45 rad)!
   const outsideSpot = evaluatePackedLightUbo(spotUbo, { ...surface, worldPos: [3.0, 0.0, 0.0] });
   assert(
     insideSpot.direct[1] > 0.15 &&
@@ -570,10 +638,10 @@ async function testSWB6_047() {
       stableId: i + 1,
       type: "point",
       color: [1, 1, 1],
-      intensity: 0.0, // silent filler light
+      intensity: 0.0,
       position: [100 + i, 50, 100],
       range: 5.0,
-      priority: 100 - i, // strictly higher priority than slot 64
+      priority: 100 - i,
     });
   }
   sixtyFourLights.push({
@@ -583,7 +651,7 @@ async function testSWB6_047() {
     intensity: 10.0,
     position: [0.0, 2.0, 0.0],
     range: 15.0,
-    priority: 1, // lands deterministically at slot index 63 (64th light)
+    priority: 1,
   });
 
   const packed64 = packLights5152({ lights: sixtyFourLights });
@@ -594,7 +662,6 @@ async function testSWB6_047() {
       packed64.selectedIds[63] === 6400,
     `Slot-64 sole emitter did not pack into index 63: finalId=${packed64.expectedFinalStableId}`,
   );
-  // Confirm byte offset 5072 holds stableId 6400 in packed binary UBO
   const dv64 = new DataView(packed64.bufferBytes.buffer, packed64.bufferBytes.byteOffset, packed64.bufferBytes.byteLength);
   assert(dv64.getUint32(abi.finalRecordOffset + 68, true) === 6400, "Slot 64 stableId not at finalRecordOffset 5072");
 
@@ -603,26 +670,148 @@ async function testSWB6_047() {
   const slot64Lum = slot64Lit.direct[0] + slot64Lit.direct[1] + slot64Lit.direct[2];
   assert(slot64Lum > 0.3, `Slot 64 sole emitter did not illuminate target visibly (${slot64Lum})`);
 
-  // Negative control 1: unknown light type refused strictly (no directional aliasing!)
+  // Positive 4 & Live Negative Control: REAL Chromium WebGL2 renderFrame + readPixels!
   const badLight = [{ stableId: 777, type: "projector_beam", color: [1, 1, 1], intensity: 5.0 }];
   const mbBad = packLights5152({ lights: badLight });
   assert(
     mbBad.ok === false && mbBad.code === "UNKNOWN_LIGHT_TYPE_TAG" && mbBad.rejectedTypeTag === "projector_beam",
     `MoonBit packLights5152 failed to refuse unknown light type: ${JSON.stringify(mbBad)}`,
   );
-  const rt = await JenevelleRuntime.createAsync({ preferWebGPU: false });
-  try {
-    const rtBad = rt.setLights(badLight);
-    assert(
-      rtBad.ok === false &&
-        rtBad.code === "UNKNOWN_LIGHT_TYPE" &&
-        rtBad.gpuCallsPermitted === 0 &&
-        rtBad.gpuCallsIssued === 0,
-      `Runtime failed to issue typed UNKNOWN_LIGHT_TYPE refusal with 0 GPU calls: ${JSON.stringify(rtBad)}`,
+
+  const frontQuadGlb = buildQuadGlb({
+    positions: [-1.5, -1.5, 0, 1.5, -1.5, 0, 1.5, 1.5, 0, -1.5, 1.5, 0],
+    normal: [0, 0, 1],
+    baseColorFactor: [0.9, 0.9, 0.9, 1.0],
+    metallicFactor: 0.0,
+    roughnessFactor: 0.45,
+  });
+
+  const live047 = await withChromiumRuntimePage({ enableWebGPU: false }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(
+      async ({ quadGlb, badLightsPayload }) => {
+        const { JenevelleRuntime } = await import("/runtime/index.mjs");
+        const rt = await JenevelleRuntime.createAsync(document.getElementById("c"), {
+          preferWebGPU: false,
+          width: 128,
+          height: 128,
+          pixelRatio: 1,
+          floor: { enabled: false },
+          bloom: { enabled: false },
+          gtao: { enabled: false },
+        });
+        try {
+          await rt.uploadGlb("quad", new Uint8Array(quadGlb));
+          rt.iblIntensity = 0.0;
+          const cam = { position: [0, 0, 2.8], target: [0, 0, 0], fovY: 0.8 };
+          const readCenterLuma = () => {
+            const px = new Uint8Array(128 * 128 * 4);
+            rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+            rt.gl.readPixels(0, 0, 128, 128, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+            let sum = 0;
+            let n = 0;
+            for (let y = 40; y < 88; y += 1) {
+              for (let x = 40; x < 88; x += 1) {
+                const o = (y * 128 + x) * 4;
+                sum += 0.2126 * px[o] + 0.7152 * px[o + 1] + 0.0722 * px[o + 2];
+                n += 1;
+              }
+            }
+            return sum / n;
+          };
+
+          const silent64 = Array.from({ length: 64 }, (_, i) => ({
+            stableId: i + 1,
+            type: "point",
+            color: [1, 1, 1],
+            intensity: 0.0,
+            position: [50 + i, 50, 50],
+            range: 5.0,
+            priority: 100 - i,
+          }));
+          const fOff = rt.renderFrame({
+            camera: cam,
+            meshes: [{ model: "quad" }],
+            floor: false,
+            shadows: { enabled: false },
+            lights: silent64,
+          });
+          if (!fOff || fOff.ok !== true) throw new Error(`Baseline renderFrame failed: ${JSON.stringify(fOff)}`);
+          const offLuma = readCenterLuma();
+
+          const slot64Sole = silent64.slice(0, 63);
+          slot64Sole.push({
+            stableId: 6400,
+            type: "point",
+            color: [1.0, 0.85, 0.6],
+            intensity: 14.0,
+            position: [0.0, 0.0, 1.5],
+            range: 15.0,
+            priority: 1,
+          });
+          const packRes = rt.setLights(slot64Sole);
+          const fOn = rt.renderFrame({
+            camera: cam,
+            meshes: [{ model: "quad" }],
+            floor: false,
+            shadows: { enabled: false },
+            lights: slot64Sole,
+          });
+          if (!fOn || fOn.ok !== true) throw new Error(`Slot-64 renderFrame failed: ${JSON.stringify(fOn)}`);
+          const onLuma = readCenterLuma();
+
+          const badSetLights = rt.setLights(badLightsPayload);
+          const badRenderFrame = rt.renderFrame({
+            camera: cam,
+            meshes: [{ model: "quad" }],
+            floor: false,
+            shadows: { enabled: false },
+            lights: badLightsPayload,
+          });
+          const glErrors = rt.getDiagnostics().glErrors;
+          return {
+            packRes,
+            fOff,
+            fOn,
+            offLuma,
+            onLuma,
+            badSetLights,
+            badRenderFrame,
+            glErrors,
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      { quadGlb: frontQuadGlb, badLightsPayload: badLight },
     );
-  } finally {
-    rt.dispose();
-  }
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(live047.pageErrors.length === 0 && live047.glErrors.length === 0, `Chromium errors in SWB6-047: ${JSON.stringify({ p: live047.pageErrors, g: live047.glErrors })}`);
+  assert(
+    live047.packRes.ok === true &&
+      live047.packRes.byteLength === 5152 &&
+      live047.packRes.activeCount === 64 &&
+      live047.packRes.selectedIds[63] === 6400 &&
+      live047.fOn.activeLightCount === 64 &&
+      live047.fOn.drawCalls > 0,
+    `Live 64-light 5,152B UBO pack/render mismatch: ${JSON.stringify({ pack: live047.packRes, frame: live047.fOn })}`,
+  );
+  assert(
+    live047.offLuma < 5.0 && live047.onLuma > 100.0,
+    `Live Chromium slot-64 sole contributor did not visibly light canvas: offLuma=${live047.offLuma}, onLuma=${live047.onLuma}`,
+  );
+  assert(
+    live047.badSetLights.ok === false &&
+      live047.badSetLights.code === "UNKNOWN_LIGHT_TYPE" &&
+      live047.badSetLights.gpuCallsPermitted === 0 &&
+      live047.badSetLights.gpuCallsIssued === 0 &&
+      live047.badRenderFrame.ok === false &&
+      live047.badRenderFrame.code === "UNKNOWN_LIGHT_TYPE" &&
+      live047.badRenderFrame.gpuCallsPermitted === 0 &&
+      live047.badRenderFrame.gpuCallsIssued === 0,
+    `Live Chromium runtime failed to refuse UNKNOWN_LIGHT_TYPE with 0 GPU calls: ${JSON.stringify({ set: live047.badSetLights, render: live047.badRenderFrame })}`,
+  );
 
   // Negative control 2: directional-alias mutant leaks light outside spot outer cone
   const aliasedOutside = evaluatePackedLightUbo(
@@ -644,10 +833,9 @@ async function testSWB6_047() {
 }
 
 // ---------------------------------------------------------------------------
-// SWB6-048: Point-light inverse-square falloff parity against MoonBit `canonicalPointFalloff`
+// SWB6-048: Point-light inverse-square falloff parity + LIVE Chromium renderFrame falloff
 // ---------------------------------------------------------------------------
 async function testSWB6_048() {
-  // Confirm emitted GLSL & WGSL carry canonical inverse-square + Frostbite windowing
   const prod = emitProductionShader({ variantId: 1, passKind: 0 });
   assert(
     prod.ok === true &&
@@ -685,7 +873,6 @@ async function testSWB6_048() {
       prevAtten = mb.attenuation;
     }
 
-    // Infinite-range check (range=0)
     const infMb = canonicalPointFalloff({ distance: 2.0, range: 0.0 });
     const infShader = distanceAttenuationCanonical(2.0, 0.0, true);
     assert(infMb.ok && Math.abs(infMb.attenuation - 0.25) < 1e-6 && Math.abs(infShader - 0.25) < 1e-6, "Infinite-range inverse-square failed");
@@ -712,10 +899,88 @@ async function testSWB6_048() {
   } finally {
     rt.dispose();
   }
+
+  // Live Chromium WebGL2 point-light inverse-square attenuation & range-cutoff render check
+  const frontQuadGlb = buildQuadGlb({
+    positions: [-1.5, -1.5, 0, 1.5, -1.5, 0, 1.5, 1.5, 0, -1.5, 1.5, 0],
+    normal: [0, 0, 1],
+    baseColorFactor: [0.9, 0.9, 0.9, 1.0],
+    metallicFactor: 0.0,
+    roughnessFactor: 0.45,
+  });
+
+  const live048 = await withChromiumRuntimePage({ enableWebGPU: false }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(async (quadGlb) => {
+      const { JenevelleRuntime } = await import("/runtime/index.mjs");
+      const rt = await JenevelleRuntime.createAsync(document.getElementById("c"), {
+        preferWebGPU: false,
+        width: 128,
+        height: 128,
+        pixelRatio: 1,
+        floor: { enabled: false },
+        bloom: { enabled: false },
+        gtao: { enabled: false },
+      });
+      try {
+        await rt.uploadGlb("quad", new Uint8Array(quadGlb));
+        rt.iblIntensity = 0.0;
+        const cam = { position: [0, 0, 2.8], target: [0, 0, 0], fovY: 0.8 };
+        const measureAt = (zDist) => {
+          const f = rt.renderFrame({
+            camera: cam,
+            meshes: [{ model: "quad" }],
+            floor: false,
+            shadows: { enabled: false },
+            lights: [
+              {
+                stableId: 1,
+                type: "point",
+                color: [1, 1, 1],
+                intensity: 14.0,
+                position: [0, 0, zDist],
+                range: 8.0,
+                priority: 100,
+              },
+            ],
+          });
+          if (!f || f.ok !== true || f.drawCalls <= 0) {
+            throw new Error(`Point falloff renderFrame failed at z=${zDist}: ${JSON.stringify(f)}`);
+          }
+          const px = new Uint8Array(128 * 128 * 4);
+          rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+          rt.gl.readPixels(0, 0, 128, 128, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+          let sum = 0;
+          let n = 0;
+          for (let y = 40; y < 88; y += 1) {
+            for (let x = 40; x < 88; x += 1) {
+              const o = (y * 128 + x) * 4;
+              sum += 0.2126 * px[o] + 0.7152 * px[o + 1] + 0.0722 * px[o + 2];
+              n += 1;
+            }
+          }
+          return sum / n;
+        };
+        const near = measureAt(1.2);
+        const mid = measureAt(3.5);
+        const cutoff = measureAt(10.0);
+        const glErrors = rt.getDiagnostics().glErrors;
+        return { near, mid, cutoff, glErrors };
+      } finally {
+        rt.dispose();
+      }
+    }, frontQuadGlb);
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(live048.pageErrors.length === 0 && live048.glErrors.length === 0, `Chromium errors in SWB6-048: ${JSON.stringify({ p: live048.pageErrors, g: live048.glErrors })}`);
+  assert(
+    live048.near > live048.mid + 25.0 && live048.mid > live048.cutoff + 25.0 && live048.cutoff < 5.0,
+    `Live point-light falloff pixels invalid: near=${live048.near}, mid=${live048.mid}, cutoff=${live048.cutoff}`,
+  );
 }
 
 // ---------------------------------------------------------------------------
-// SWB6-049: Rectangular area light LTC shading across width/height/orientation/roughness
+// SWB6-049: Rectangular area light LTC shading + LIVE Chromium real LTC LUT render
 // ---------------------------------------------------------------------------
 async function testSWB6_049() {
   const prod = emitProductionShader({ variantId: 1, passKind: 0 });
@@ -766,7 +1031,7 @@ async function testSWB6_049() {
     f90: [1, 1, 1],
   };
 
-  // Positive 1: Width sweep (monotonically increasing irradiance & wider horizontal highlight)
+  // Positive 1: Width sweep
   const widths = [0.5, 2.0, 6.0];
   const widthIrrs = widths.map((w) => {
     const rec = packRect({ width: w, height: 1.0 });
@@ -782,7 +1047,7 @@ async function testSWB6_049() {
   });
   assert(heightIrrs[0] < heightIrrs[1] && heightIrrs[1] < heightIrrs[2], `Height sweep not monotonic: ${heightIrrs}`);
 
-  // Positive 3: Orientation anisotropy sweep (wide along X vs rotated 90 deg along Z)
+  // Positive 3: Orientation anisotropy sweep
   const horizRec = packRect({ width: 6.0, height: 0.4, up: [0, 0, 1] });
   const vertRec = packRect({ width: 6.0, height: 0.4, up: [1, 0, 0] });
   const evalAt = (rec, pos, rough = 0.2) =>
@@ -808,8 +1073,99 @@ async function testSWB6_049() {
     metalRef.push(m[0]);
     dielRef.push(d[0]);
   }
-  // Sharp mirror reflection on metallic receiver has stronger direct specular lobe than rough diffuse-like scatter
   assert(metalRef[0] > metalRef[3], `Metallic specular peak should drop from rough 0.08 to 0.85: ${metalRef}`);
+
+  // Positive 5: LIVE Chromium WebGL2 rectArea render with real 64x64 RGBA16F LTC LUT textures!
+  const frontQuadGlb = buildQuadGlb({
+    positions: [-1.5, -1.5, 0, 1.5, -1.5, 0, 1.5, 1.5, 0, -1.5, 1.5, 0],
+    normal: [0, 0, 1],
+    baseColorFactor: [0.9, 0.9, 0.9, 1.0],
+    metallicFactor: 0.0,
+    roughnessFactor: 0.45,
+  });
+
+  const live049 = await withChromiumRuntimePage({ enableWebGPU: false }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(async (quadGlb) => {
+      const { JenevelleRuntime } = await import("/runtime/index.mjs");
+      const rt = await JenevelleRuntime.createAsync(document.getElementById("c"), {
+        preferWebGPU: false,
+        width: 128,
+        height: 128,
+        pixelRatio: 1,
+        floor: { enabled: false },
+        bloom: { enabled: false },
+        gtao: { enabled: false },
+      });
+      try {
+        await rt.uploadGlb("quad", new Uint8Array(quadGlb));
+        rt.iblIntensity = 0.0;
+        const cam = { position: [0, 0, 2.8], target: [0, 0, 0], fovY: 0.8 };
+        const hasLtcTextures = Boolean(rt.ltcMatTex && rt.ltcAmpTex);
+        const renderRect = (w, h, intensity) => {
+          const f = rt.renderFrame({
+            camera: cam,
+            meshes: [{ model: "quad" }],
+            floor: false,
+            shadows: { enabled: false },
+            lights: [
+              {
+                stableId: 49,
+                type: "rectArea",
+                color: [1.0, 0.9, 0.75],
+                intensity,
+                position: [0, 0, 1.8],
+                direction: [0, 0, 1],
+                width: w,
+                height: h,
+                priority: 100,
+              },
+            ],
+          });
+          if (!f || f.ok !== true || f.drawCalls <= 0) {
+            throw new Error(`LTC rectArea renderFrame failed (w=${w},h=${h}): ${JSON.stringify(f)}`);
+          }
+          const px = new Uint8Array(128 * 128 * 4);
+          rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+          rt.gl.readPixels(0, 0, 128, 128, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+          let sum = 0;
+          let n = 0;
+          for (let y = 40; y < 88; y += 1) {
+            for (let x = 40; x < 88; x += 1) {
+              const o = (y * 128 + x) * 4;
+              sum += 0.2126 * px[o] + 0.7152 * px[o + 1] + 0.0722 * px[o + 2];
+              n += 1;
+            }
+          }
+          return sum / n;
+        };
+        const zeroLuma = renderRect(1.0, 1.0, 0.0);
+        const smallLuma = renderRect(0.8, 0.6, 8.0);
+        const wideLuma = renderRect(4.0, 2.5, 8.0);
+        const diag = rt.getDiagnostics();
+        return {
+          hasLtcTextures,
+          ltcLutSize: diag.ltcLutSize,
+          zeroLuma,
+          smallLuma,
+          wideLuma,
+          glErrors: diag.glErrors,
+        };
+      } finally {
+        rt.dispose();
+      }
+    }, frontQuadGlb);
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(live049.pageErrors.length === 0 && live049.glErrors.length === 0, `Chromium errors in SWB6-049: ${JSON.stringify({ p: live049.pageErrors, g: live049.glErrors })}`);
+  assert(
+    live049.hasLtcTextures === true && live049.ltcLutSize === 64,
+    `Real 64x64 LTC LUT textures not uploaded: hasLtc=${live049.hasLtcTextures}, size=${live049.ltcLutSize}`,
+  );
+  assert(
+    live049.zeroLuma < 5.0 && live049.smallLuma > 40.0 && live049.wideLuma > live049.smallLuma + 40.0,
+    `Live LTC rectArea render pixels invalid: zero=${live049.zeroLuma}, small=${live049.smallLuma}, wide=${live049.wideLuma}`,
+  );
 
   // Negative control 1: Equal-flux point-light mutant diverges in highlight geometry & radiance
   const stripW = 6.0;
@@ -821,7 +1177,7 @@ async function testSWB6_049() {
         stableId: 50,
         type: "point",
         color: [1.0, 0.95, 0.9],
-        intensity: stripI * stripW * stripH, // exact equal flux
+        intensity: stripI * stripW * stripH,
         position: [0, 2.5, 0],
         range: 0.0,
         priority: 100,
@@ -860,7 +1216,7 @@ async function testSWB6_049() {
 }
 
 // ---------------------------------------------------------------------------
-// SWB6-050: Directional cascaded shadow map splits (3-4 cascades, split boundary, texel snapping)
+// SWB6-050: Directional cascaded shadow map splits + LIVE Chromium 4-cascade render
 // ---------------------------------------------------------------------------
 async function testSWB6_050() {
   const prod = emitProductionShader({ variantId: 1, passKind: 0 });
@@ -869,7 +1225,6 @@ async function testSWB6_050() {
     "Emitted shaders missing select_csm_cascade",
   );
 
-  // Positive 1: MoonBit planShadowBudget accepts 3 and 4 cascades (and rejects 2 or 5!)
   const dirLight = [{ stableId: 1, type: "directional", castsShadow: true, direction: [-0.4, -1.0, -0.3], priority: 100 }];
   const baseCam = { eye: [0, 4, 10], target: [0, 0, 0], up: [0, 1, 0], fovYRad: Math.PI / 4, aspect: 16 / 9, near: 0.1, far: 100 };
 
@@ -878,12 +1233,10 @@ async function testSWB6_050() {
   assert(plan3.ok === true && plan3.cascadeCount === 3 && plan3.cascades.length === 3, "3-cascade CSM plan failed");
   assert(plan4.ok === true && plan4.cascadeCount === 4 && plan4.cascades.length === 4, "4-cascade CSM plan failed");
 
-  // Confirm 2-cascade and 5-cascade requests are refused by v6 CSM planner
   const plan2 = planShadowBudget({ lights: dirLight, backend: "webgpu", maxShadowLayers: 16, csm: { cascadeCount: 2 }, camera: baseCam });
   const plan5 = planShadowBudget({ lights: dirLight, backend: "webgpu", maxShadowLayers: 16, csm: { cascadeCount: 5 }, camera: baseCam });
   assert(plan2.ok === false && plan5.ok === false, "CSM planner should only admit 3 or 4 cascades");
 
-  // Verify contiguous monotonic splits on 4-cascade plan
   const splits = plan4.cascades.map((c) => c.farDistance);
   for (let i = 0; i < plan4.cascades.length; i += 1) {
     const c = plan4.cascades[i];
@@ -893,12 +1246,11 @@ async function testSWB6_050() {
     }
   }
 
-  // Positive 2: Split-boundary coverage across every split boundary (caster straddling split z)
   const evalCascadeCoverage = (viewDepth, worldX, casterBounds, splitList, cascadeBounds) => {
     const ci = selectCsmCascade(viewDepth, splitList, splitList.length);
     const cb = cascadeBounds[ci];
     const inCascadeFrustum = viewDepth >= cb.zMin && viewDepth <= cb.zMax && Math.abs(worldX) <= cb.halfX;
-    if (!inCascadeFrustum) return 1.0; // outside shadow map -> unoccluded
+    if (!inCascadeFrustum) return 1.0;
     const hitCaster =
       worldX >= casterBounds.xMin &&
       worldX <= casterBounds.xMax &&
@@ -923,7 +1275,6 @@ async function testSWB6_050() {
     );
   }
 
-  // Positive 3: Texel-snapped cascade origin stability under sub-texel camera translation
   const texel = plan4.cascades[0].worldUnitsPerTexel;
   const staticWorldEdgeX = 1.234567;
   const subTexelShifts = [0.0, 0.15, 0.31, 0.44, 0.62, 0.79];
@@ -932,7 +1283,6 @@ async function testSWB6_050() {
     for (const frac of subTexelShifts) {
       const rawCenterX = frac * texel;
       const originX = snapOrigin ? Math.floor(rawCenterX / texel + 0.5) * texel : rawCenterX;
-      // Projected shadow-edge coordinate in texels relative to cascade origin
       const texelCoord = (staticWorldEdgeX - originX) / texel;
       const fracPhase = texelCoord - Math.floor(texelCoord);
       phases.push(fracPhase);
@@ -948,6 +1298,124 @@ async function testSWB6_050() {
 
   const snappedDrift = measureEdgeFractionalTexelDrift({ snapOrigin: true });
   assert(snappedDrift < 1e-9, `Texel-snapped cascade exhibited temporal shimmer drift=${snappedDrift}`);
+
+  // Positive 4: LIVE Chromium WebGL2 4-cascade directional shadow map visibly darkens shadow pixels!
+  const floorQuad = buildQuadGlb({
+    positions: [-4, 0, 4, 4, 0, 4, 4, 0, -4, -4, 0, -4],
+    normal: [0, 1, 0],
+    baseColorFactor: [0.85, 0.85, 0.85, 1.0],
+    metallicFactor: 0.0,
+    roughnessFactor: 0.6,
+  });
+  const blockerQuad = buildQuadGlb({
+    positions: [-1.2, 2.2, 1.6, 1.2, 2.2, 1.6, 1.2, 2.2, 0.0, -1.2, 2.2, 0.0],
+    normal: [0, 1, 0],
+    baseColorFactor: [0.4, 0.4, 0.4, 1.0],
+    metallicFactor: 0.0,
+    roughnessFactor: 0.6,
+  });
+
+  const live050 = await withChromiumRuntimePage({ enableWebGPU: false }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(
+      async ({ fGlb, bGlb }) => {
+        const { JenevelleRuntime } = await import("/runtime/index.mjs");
+        const rt = await JenevelleRuntime.createAsync(document.getElementById("c"), {
+          preferWebGPU: false,
+          width: 128,
+          height: 128,
+          pixelRatio: 1,
+          shadows: { enabled: true, size: 512 },
+          floor: { enabled: false },
+          bloom: { enabled: false },
+          gtao: { enabled: false },
+        });
+        try {
+          await rt.uploadGlb("floor", new Uint8Array(fGlb));
+          await rt.uploadGlb("blocker", new Uint8Array(bGlb));
+          rt.iblIntensity = 0.0;
+          const cam = { position: [0, 2.5, 4.2], target: [0, 0.0, -0.4], fovY: 0.78 };
+          const meshes = [{ model: "floor" }, { model: "blocker" }];
+          const lights = [
+            {
+              stableId: 10,
+              type: "directional",
+              color: [1, 1, 1],
+              intensity: 3.0,
+              direction: [0.0, -1.0, -0.55],
+              castsShadow: true,
+              priority: 100,
+            },
+          ];
+          const grab = () => {
+            const px = new Uint8Array(128 * 128 * 4);
+            rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+            rt.gl.readPixels(0, 0, 128, 128, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+            let sum = 0;
+            let n = 0;
+            for (let y = 40; y < 88; y += 1) {
+              for (let x = 40; x < 88; x += 1) {
+                const o = (y * 128 + x) * 4;
+                sum += 0.2126 * px[o] + 0.7152 * px[o + 1] + 0.0722 * px[o + 2];
+                n += 1;
+              }
+            }
+            return { px, luma: sum / n };
+          };
+          const fOn = rt.renderFrame({
+            camera: cam,
+            meshes,
+            floor: false,
+            shadows: { enabled: true, csm: { cascadeCount: 4 } },
+            lights,
+          });
+          if (!fOn || fOn.ok !== true || fOn.drawCalls <= 0) throw new Error(`CSM on renderFrame failed: ${JSON.stringify(fOn)}`);
+          const on = grab();
+          const diagOn = rt.getDiagnostics();
+          const fOff = rt.renderFrame({
+            camera: cam,
+            meshes,
+            floor: false,
+            shadows: { enabled: false },
+            lights,
+          });
+          if (!fOff || fOff.ok !== true || fOff.drawCalls <= 0) throw new Error(`CSM off renderFrame failed: ${JSON.stringify(fOff)}`);
+          const off = grab();
+          let diffSum = 0;
+          let maxDiff = 0;
+          for (let i = 0; i < on.px.length; i += 4) {
+            const d = (Math.abs(on.px[i] - off.px[i]) + Math.abs(on.px[i + 1] - off.px[i + 1]) + Math.abs(on.px[i + 2] - off.px[i + 2])) / 3;
+            diffSum += d;
+            if (d > maxDiff) maxDiff = d;
+          }
+          return {
+            layersOn: fOn.shadowLayersRendered,
+            layersOff: fOff.shadowLayersRendered,
+            shadowPassActive: diagOn.shadowPassActive,
+            onLuma: on.luma,
+            offLuma: off.luma,
+            meanDiff: diffSum / (128 * 128),
+            maxDiff,
+            glErrors: diagOn.glErrors,
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      { fGlb: floorQuad, bGlb: blockerQuad },
+    );
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(live050.pageErrors.length === 0 && live050.glErrors.length === 0, `Chromium errors in SWB6-050: ${JSON.stringify({ p: live050.pageErrors, g: live050.glErrors })}`);
+  assert(
+    live050.layersOn === 4 &&
+      live050.layersOff === 0 &&
+      live050.shadowPassActive === true &&
+      live050.offLuma > live050.onLuma + 10.0 &&
+      live050.meanDiff > 4.0 &&
+      live050.maxDiff > 80.0,
+    `Live 4-cascade CSM shadow pixels did not visibly darken receiver: ${JSON.stringify(live050)}`,
+  );
 
   // Negative control 1: Mismatched cascade split bounds causes coverage discontinuity across split boundary
   const mismatchedBounds = validCascadeBounds.map((b, i) => (i === 1 ? { ...b, zMin: b.zMin + 0.25 } : b));
@@ -966,7 +1434,7 @@ async function testSWB6_050() {
 }
 
 // ---------------------------------------------------------------------------
-// SWB6-051: Layered spot shadow projection within outer cone + layer-swap & zero-bias acne mutants
+// SWB6-051: Layered spot shadow projection + LIVE Chromium spot shadow render
 // ---------------------------------------------------------------------------
 async function testSWB6_051() {
   const spotA = {
@@ -996,7 +1464,6 @@ async function testSWB6_051() {
     priority: 90,
   };
 
-  // Positive 1: MoonBit allocates distinct disjoint depth-array layers for the two spot lights
   const plan = planShadowBudget({ lights: [spotA, spotB], backend: "webgpu", maxShadowLayers: 16 });
   assert(
     plan.ok === true &&
@@ -1008,7 +1475,6 @@ async function testSWB6_051() {
   const allocB = plan.liveAllocations.find((a) => a.lightStableId === 202);
   assert(allocA && allocB && allocA.layerCount === 1 && allocB.layerCount === 1 && allocA.startLayer !== allocB.startLayer, "Distinct spot depth layers not allocated");
 
-  // Build perspective light-space view-proj matrices for each spot's depth-array layer
   const buildSpotLayer = (spot, occluderSphere) => {
     const view = mat4LookAt(spot.position, v3Add(spot.position, spot.direction), [0, 0, -1]);
     const proj = mat4Perspective(spot.outerConeAngle * 2.0, 1.0, 0.2, spot.range);
@@ -1019,14 +1485,12 @@ async function testSWB6_051() {
       return [0.5 * (c[0] / c[3]) + 0.5, 0.5 * (c[1] / c[3]) + 0.5, 0.5 * (c[2] / c[3]) + 0.5];
     };
     const occProj = projectToUvZ(occluderSphere.center);
-    // Analytic depth map layer: returns occluder depth inside projected disk, else floor depth
     const sampleDepth = (uv, receiverDepthOnSlopedPlane) => {
       const du = uv[0] - occProj[0];
       const dv = uv[1] - occProj[1];
       if (Math.hypot(du, dv) <= occluderSphere.uvRadius) {
         return occProj[2];
       }
-      // Quantized discrete shadow texel offset on a sloped receiver (causes acne if bias == 0!)
       return receiverDepthOnSlopedPlane - 0.0012;
     };
     return { spot, projectToUvZ, sampleDepth };
@@ -1048,14 +1512,12 @@ async function testSWB6_051() {
       return { cone, vis: 1.0, lit: cone };
     }
     const ndotl = Math.max(v3Dot(geomN, lDir), 0.0);
-    // Canonical MoonBit slope-scaled shadow bias formula
     const bias = Math.max(baseBias * (1.0 - ndotl) * 2.2, baseBias * 0.45);
     const mapDepth = layer.sampleDepth([proj[0], proj[1]], proj[2]);
     const vis = proj[2] - bias <= mapDepth ? 1.0 : 0.0;
     return { cone, vis, lit: cone * vis };
   };
 
-  // Positive 2: Each spot casts accurate perspective shadow from its own layer, zero cone leakage, zero acne on sloped receiver
   const slopedN = v3Norm([0.5, 0.866, 0.0]);
   const aShadowed = sampleSpotShadow(spotA, allocA.startLayer, [-3.0, 0.0, 0.0], [0, 1, 0]);
   const aUnoccludedSloped = sampleSpotShadow(spotA, allocA.startLayer, [-2.2, 0.0, 0.0], slopedN);
@@ -1070,6 +1532,113 @@ async function testSWB6_051() {
       aOutsideCone.cone === 0.0 &&
       aOutsideCone.lit === 0.0,
     "Layered spot shadow positive assertions failed",
+  );
+
+  // Positive 3: LIVE Chromium WebGL2 layered spot shadow visibly darkens shadowed pixels!
+  const floorQuad = buildQuadGlb({
+    positions: [-4, 0, 4, 4, 0, 4, 4, 0, -4, -4, 0, -4],
+    normal: [0, 1, 0],
+    baseColorFactor: [0.85, 0.85, 0.85, 1.0],
+    metallicFactor: 0.0,
+    roughnessFactor: 0.6,
+  });
+  const blockerQuad = buildQuadGlb({
+    positions: [-0.8, 1.5, 0.8, 0.8, 1.5, 0.8, 0.8, 1.5, -0.8, -0.8, 1.5, -0.8],
+    normal: [0, 1, 0],
+    baseColorFactor: [0.4, 0.4, 0.4, 1.0],
+    metallicFactor: 0.0,
+    roughnessFactor: 0.6,
+  });
+
+  const live051 = await withChromiumRuntimePage({ enableWebGPU: false }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(
+      async ({ fGlb, bGlb }) => {
+        const { JenevelleRuntime } = await import("/runtime/index.mjs");
+        const rt = await JenevelleRuntime.createAsync(document.getElementById("c"), {
+          preferWebGPU: false,
+          width: 128,
+          height: 128,
+          pixelRatio: 1,
+          shadows: { enabled: true, size: 512 },
+          floor: { enabled: false },
+          bloom: { enabled: false },
+          gtao: { enabled: false },
+        });
+        try {
+          await rt.uploadGlb("floor", new Uint8Array(fGlb));
+          await rt.uploadGlb("blocker", new Uint8Array(bGlb));
+          rt.iblIntensity = 0.0;
+          const cam = { position: [0, 2.8, 4.6], target: [0, 0.2, 0], fovY: 0.85 };
+          const meshes = [{ model: "floor" }, { model: "blocker" }];
+          const lights = [
+            {
+              stableId: 20,
+              type: "spot",
+              color: [1, 0.95, 0.9],
+              intensity: 28.0,
+              position: [0, 4.0, 0.6],
+              direction: [0, -1, -0.15],
+              range: 16,
+              innerConeAngle: 0.4,
+              outerConeAngle: 0.75,
+              castsShadow: true,
+              priority: 90,
+            },
+          ];
+          const grab = () => {
+            const px = new Uint8Array(128 * 128 * 4);
+            rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+            rt.gl.readPixels(0, 0, 128, 128, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+            let sum = 0;
+            let n = 0;
+            for (let y = 40; y < 88; y += 1) {
+              for (let x = 40; x < 88; x += 1) {
+                const o = (y * 128 + x) * 4;
+                sum += 0.2126 * px[o] + 0.7152 * px[o + 1] + 0.0722 * px[o + 2];
+                n += 1;
+              }
+            }
+            return { px, luma: sum / n };
+          };
+          const fOn = rt.renderFrame({ camera: cam, meshes, floor: false, shadows: { enabled: true }, lights });
+          if (!fOn || fOn.ok !== true || fOn.drawCalls <= 0) throw new Error(`Spot shadow on renderFrame failed: ${JSON.stringify(fOn)}`);
+          const on = grab();
+          const fOff = rt.renderFrame({ camera: cam, meshes, floor: false, shadows: { enabled: false }, lights });
+          if (!fOff || fOff.ok !== true || fOff.drawCalls <= 0) throw new Error(`Spot shadow off renderFrame failed: ${JSON.stringify(fOff)}`);
+          const off = grab();
+          let diffSum = 0;
+          let maxDiff = 0;
+          for (let i = 0; i < on.px.length; i += 4) {
+            const d = (Math.abs(on.px[i] - off.px[i]) + Math.abs(on.px[i + 1] - off.px[i + 1]) + Math.abs(on.px[i + 2] - off.px[i + 2])) / 3;
+            diffSum += d;
+            if (d > maxDiff) maxDiff = d;
+          }
+          return {
+            layersOn: fOn.shadowLayersRendered,
+            layersOff: fOff.shadowLayersRendered,
+            onLuma: on.luma,
+            offLuma: off.luma,
+            meanDiff: diffSum / (128 * 128),
+            maxDiff,
+            glErrors: rt.getDiagnostics().glErrors,
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      { fGlb: floorQuad, bGlb: blockerQuad },
+    );
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(live051.pageErrors.length === 0 && live051.glErrors.length === 0, `Chromium errors in SWB6-051: ${JSON.stringify({ p: live051.pageErrors, g: live051.glErrors })}`);
+  assert(
+    live051.layersOn === 1 &&
+      live051.layersOff === 0 &&
+      live051.offLuma > live051.onLuma + 40.0 &&
+      live051.meanDiff > 10.0 &&
+      live051.maxDiff > 100.0,
+    `Live layered spot shadow pixels did not visibly darken receiver: ${JSON.stringify(live051)}`,
   );
 
   // Negative control 1: Swapping depth-array layers between spotA and spotB fails occlusion mask check
@@ -1089,7 +1658,8 @@ async function testSWB6_051() {
 }
 
 // ---------------------------------------------------------------------------
-// SWB6-052: Six-face point shadow occlusion across opposite faces & cube seams
+// SWB6-052: Six-face point shadow occlusion + LIVE Chromium 11-layer shadow array
+//           (4 CSM + 1 spot + 6-face point) & 6-face point shadow render
 // ---------------------------------------------------------------------------
 async function testSWB6_052() {
   const prod = emitProductionShader({ variantId: 1, passKind: 0 });
@@ -1117,20 +1687,18 @@ async function testSWB6_052() {
     `6-face point shadow plan failed: ${JSON.stringify(plan)}`,
   );
 
-  // Verify all 6 cardinal directions map bijectively to faces 0..5
   const faceDirs = [
-    [1, 0, 0],  // 0: +X
-    [-1, 0, 0], // 1: -X
-    [0, 1, 0],  // 2: +Y
-    [0, -1, 0], // 3: -Y
-    [0, 0, 1],  // 4: +Z
-    [0, 0, -1], // 5: -Z
+    [1, 0, 0],
+    [-1, 0, 0],
+    [0, 1, 0],
+    [0, -1, 0],
+    [0, 0, 1],
+    [0, 0, -1],
   ];
   for (let f = 0; f < 6; f += 1) {
     assert(selectCubeFace(faceDirs[f]) === f, `Face ${f} cardinal direction misrouted`);
   }
 
-  // Place 6 distinguishable blockers on all 6 faces + 1 seam blocker straddling +X / +Z (45 deg)
   const blockers = [
     { name: "+X", dir: [1, 0, 0], dist: 3.0, angRadius: 0.18 },
     { name: "-X", dir: [-1, 0, 0], dist: 3.2, angRadius: 0.18 },
@@ -1141,7 +1709,6 @@ async function testSWB6_052() {
     { name: "+X/+Z_seam", dir: v3Norm([1, 0, 1]), dist: 3.0, angRadius: 0.22 },
   ];
 
-  // Build 6 face depth layers (each 90-deg frustum stores blockers overlapping its face hemisphere)
   const faceMaps = Array.from({ length: 6 }, (_, faceIdx) => {
     const fAxis = faceDirs[faceIdx];
     const overlapping = blockers.filter((b) => v3Dot(b.dir, fAxis) > 0.35);
@@ -1164,33 +1731,170 @@ async function testSWB6_052() {
     const dist = v3Len(enclosurePos);
     const dir = v3Norm(enclosurePos);
     const face = singleFaceOnly ? 0 : selectCubeFace(dir);
-    if (face === omitFace) return 1.0; // omitted face -> unoccluded
+    if (face === omitFace) return 1.0;
     const blockerDist = faceMaps[face].sampleDepth(dir);
     return dist - 0.02 > blockerDist ? 0.0 : 1.0;
   };
 
-  // Positive 1: Every blocker on all 6 faces casts shadow on surrounding enclosure (radius=8.0), unblocked probes stay lit
   for (let f = 0; f < 6; f += 1) {
     const occPos = v3Scale(faceDirs[f], 8.0);
     assert(evalOmniShadow(occPos) === 0.0, `Missing blocker shadow on face ${f}`);
-    // Offset 30 deg from blocker center on the same face -> unoccluded
     const orth = f < 2 ? [0, 0.5, 0] : [0.5, 0, 0];
     const litPos = v3Scale(v3Norm(v3Add(faceDirs[f], orth)), 8.0);
     assert(evalOmniShadow(litPos) === 1.0, `False occlusion on unblocked region of face ${f}`);
   }
 
-  // Positive 2: Continuous occlusion across +X / +Z cube-face seam (42 deg .. 48 deg crossing 45 deg)
   const seamAnglesDeg = [42, 43.5, 44.9, 45.1, 46.5, 48];
   const seamVis = seamAnglesDeg.map((deg) => {
     const rad = (deg * PI) / 180;
     return evalOmniShadow([8.0 * Math.cos(rad), 0.0, 8.0 * Math.sin(rad)]);
   });
-  // Verify 44.9 deg (face 0, +X) and 45.1 deg (face 4, +Z) are BOTH occluded with zero seam step!
   assert(
     selectCubeFace([Math.cos((44.9 * PI) / 180), 0, Math.sin((44.9 * PI) / 180)]) === 0 &&
       selectCubeFace([Math.cos((45.1 * PI) / 180), 0, Math.sin((45.1 * PI) / 180)]) === 4 &&
       seamVis.every((v) => v === 0.0),
     `Cube-face seam discontinuity detected: ${JSON.stringify(seamVis)}`,
+  );
+
+  // Positive 3: LIVE Chromium WebGL2 11-layer shadow array (4 CSM + 1 spot + 6-face point) + standalone 6-face point shadow!
+  const floorQuad = buildQuadGlb({
+    positions: [-4, 0, 4, 4, 0, 4, 4, 0, -4, -4, 0, -4],
+    normal: [0, 1, 0],
+    baseColorFactor: [0.85, 0.85, 0.85, 1.0],
+    metallicFactor: 0.0,
+    roughnessFactor: 0.6,
+  });
+  const blockerHigh = buildQuadGlb({
+    positions: [-1.2, 2.2, 1.6, 1.2, 2.2, 1.6, 1.2, 2.2, 0.0, -1.2, 2.2, 0.0],
+    normal: [0, 1, 0],
+    baseColorFactor: [0.4, 0.4, 0.4, 1.0],
+    metallicFactor: 0.0,
+    roughnessFactor: 0.6,
+  });
+  const blockerMid = buildQuadGlb({
+    positions: [-0.8, 1.5, 0.8, 0.8, 1.5, 0.8, 0.8, 1.5, -0.8, -0.8, 1.5, -0.8],
+    normal: [0, 1, 0],
+    baseColorFactor: [0.4, 0.4, 0.4, 1.0],
+    metallicFactor: 0.0,
+    roughnessFactor: 0.6,
+  });
+
+  const live052 = await withChromiumRuntimePage({ enableWebGPU: false }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(
+      async ({ fGlb, bHighGlb, bMidGlb }) => {
+        const { JenevelleRuntime } = await import("/runtime/index.mjs");
+        const rt = await JenevelleRuntime.createAsync(document.getElementById("c"), {
+          preferWebGPU: false,
+          width: 128,
+          height: 128,
+          pixelRatio: 1,
+          shadows: { enabled: true, size: 512 },
+          floor: { enabled: false },
+          bloom: { enabled: false },
+          gtao: { enabled: false },
+        });
+        try {
+          await rt.uploadGlb("floor", new Uint8Array(fGlb));
+          await rt.uploadGlb("blockerHigh", new Uint8Array(bHighGlb));
+          await rt.uploadGlb("blockerMid", new Uint8Array(bMidGlb));
+          rt.iblIntensity = 0.0;
+
+          const grab = () => {
+            const px = new Uint8Array(128 * 128 * 4);
+            rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+            rt.gl.readPixels(0, 0, 128, 128, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+            let sum = 0;
+            let n = 0;
+            for (let y = 40; y < 88; y += 1) {
+              for (let x = 40; x < 88; x += 1) {
+                const o = (y * 128 + x) * 4;
+                sum += 0.2126 * px[o] + 0.7152 * px[o + 1] + 0.0722 * px[o + 2];
+                n += 1;
+              }
+            }
+            return { px, luma: sum / n };
+          };
+          const diffStats = (a, b) => {
+            let sum = 0;
+            let maxD = 0;
+            for (let i = 0; i < a.length; i += 4) {
+              const d = (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2])) / 3;
+              sum += d;
+              if (d > maxD) maxD = d;
+            }
+            return { meanDiff: sum / (128 * 128), maxDiff: maxD };
+          };
+
+          // A. 11-layer combined shadow array: 4 CSM + 1 spot + 6-face point = 11 layers!
+          const cam11 = { position: [0, 2.5, 4.2], target: [0, 0.0, -0.4], fovY: 0.78 };
+          const meshes11 = [{ model: "floor" }, { model: "blockerHigh" }];
+          const lights11 = [
+            { stableId: 10, type: "directional", color: [1, 1, 1], intensity: 3.0, direction: [0.0, -1.0, -0.55], castsShadow: true, priority: 100 },
+            { stableId: 20, type: "spot", color: [1, 0.95, 0.9], intensity: 28.0, position: [0, 4.5, 1.8], direction: [0, -1, -0.5], range: 18, innerConeAngle: 0.4, outerConeAngle: 0.8, castsShadow: true, priority: 90 },
+            { stableId: 30, type: "point", color: [0.95, 0.95, 1], intensity: 22.0, position: [0, 3.6, 1.4], range: 18, castsShadow: true, priority: 80 },
+          ];
+          const f11On = rt.renderFrame({ camera: cam11, meshes: meshes11, floor: false, shadows: { enabled: true, csm: { cascadeCount: 4 } }, lights: lights11 });
+          if (!f11On || f11On.ok !== true || f11On.drawCalls <= 0) throw new Error(`11-layer shadow on renderFrame failed: ${JSON.stringify(f11On)}`);
+          const plan11 = rt.lastShadowPlan;
+          const on11 = grab();
+          const f11Off = rt.renderFrame({ camera: cam11, meshes: meshes11, floor: false, shadows: { enabled: false }, lights: lights11 });
+          if (!f11Off || f11Off.ok !== true || f11Off.drawCalls <= 0) throw new Error(`11-layer shadow off renderFrame failed: ${JSON.stringify(f11Off)}`);
+          const off11 = grab();
+          const d11 = diffStats(on11.px, off11.px);
+
+          // B. Standalone 6-face point shadow
+          const camPt = { position: [0, 2.8, 4.6], target: [0, 0.2, 0], fovY: 0.85 };
+          const meshesPt = [{ model: "floor" }, { model: "blockerMid" }];
+          const ptOnly = [
+            { stableId: 30, type: "point", color: [0.95, 0.95, 1], intensity: 22.0, position: [0, 3.0, 0.5], range: 16, castsShadow: true, priority: 80 },
+          ];
+          const fPtOn = rt.renderFrame({ camera: camPt, meshes: meshesPt, floor: false, shadows: { enabled: true }, lights: ptOnly });
+          if (!fPtOn || fPtOn.ok !== true || fPtOn.drawCalls <= 0) throw new Error(`6-face point shadow on renderFrame failed: ${JSON.stringify(fPtOn)}`);
+          const onPt = grab();
+          const fPtOff = rt.renderFrame({ camera: camPt, meshes: meshesPt, floor: false, shadows: { enabled: false }, lights: ptOnly });
+          if (!fPtOff || fPtOff.ok !== true || fPtOff.drawCalls <= 0) throw new Error(`6-face point shadow off renderFrame failed: ${JSON.stringify(fPtOff)}`);
+          const offPt = grab();
+          const dPt = diffStats(onPt.px, offPt.px);
+
+          return {
+            layers11: f11On.shadowLayersRendered,
+            plan11Used: plan11?.usedLayers,
+            plan11Disjoint: plan11?.allocationsDisjoint,
+            on11Luma: on11.luma,
+            off11Luma: off11.luma,
+            ...d11,
+            layersPt: fPtOn.shadowLayersRendered,
+            onPtLuma: onPt.luma,
+            offPtLuma: offPt.luma,
+            meanDiffPt: dPt.meanDiff,
+            maxDiffPt: dPt.maxDiff,
+            glErrors: rt.getDiagnostics().glErrors,
+          };
+        } finally {
+          rt.dispose();
+        }
+      },
+      { fGlb: floorQuad, bHighGlb: blockerHigh, bMidGlb: blockerMid },
+    );
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(live052.pageErrors.length === 0 && live052.glErrors.length === 0, `Chromium errors in SWB6-052: ${JSON.stringify({ p: live052.pageErrors, g: live052.glErrors })}`);
+  assert(
+    live052.layers11 === 11 &&
+      live052.plan11Used === 11 &&
+      live052.plan11Disjoint === true &&
+      live052.off11Luma > live052.on11Luma + 15.0 &&
+      live052.meanDiff > 8.0 &&
+      live052.maxDiff > 100.0,
+    `Live 11-layer shadow array (CSM+spot+6-face point) did not visibly alter shadow pixels: ${JSON.stringify(live052)}`,
+  );
+  assert(
+    live052.layersPt === 6 &&
+      live052.offPtLuma > live052.onPtLuma + 50.0 &&
+      live052.meanDiffPt > 15.0 &&
+      live052.maxDiffPt > 120.0,
+    `Live 6-face point shadow did not visibly darken receiver: ${JSON.stringify(live052)}`,
   );
 
   // Negative control 1: Omitting opposite face (-X, face 1) fails opposite-face shadow check
@@ -1210,9 +1914,16 @@ async function testSWB6_052() {
 }
 
 // ---------------------------------------------------------------------------
-// SWB6-053: Deterministic shadow layer budget degradation (5 free layers + 6-face point request)
+// SWB6-053: Deterministic shadow layer budget degradation (L2 dual-prelude moon prove)
 // ---------------------------------------------------------------------------
 async function testSWB6_053() {
+  // Real L2 dual-prelude MoonBit kernel proof verification
+  const proveRes = runRealDualPreludeMoonProve("shadow_layer_span_alloc_checked");
+  assert(
+    proveRes.ok === true && proveRes.mathGoals >= 56 && proveRes.machineGoals >= 56,
+    `Dual-prelude moon prove failed for shadow_layer_span_alloc_checked: ${JSON.stringify(proveRes)}`,
+  );
+
   function verifyDisjointAndAtomic(plan) {
     if (!plan.ok || !plan.allocationsDisjoint) return { ok: false, reason: "plan_not_disjoint" };
     const used = new Set();
@@ -1236,12 +1947,12 @@ async function testSWB6_053() {
 
   // Positive: Over-budget mix (requested 24 layers > 16 budget) -> disjoint priority order + explicit degradation list
   const overBudgetLights = [
-    { stableId: 10, type: "directional", castsShadow: true, priority: 100 }, // 4 layers [0..3]
-    { stableId: 20, type: "spot", castsShadow: true, priority: 90 },         // 1 layer  [4]
-    { stableId: 30, type: "point", castsShadow: true, priority: 80 },        // 6 layers [5..10]
-    { stableId: 40, type: "point", castsShadow: true, priority: 70 },        // 6 layers -> degraded (5 free!)
-    { stableId: 50, type: "spot", castsShadow: true, priority: 60 },         // 1 layer  [11]
-    { stableId: 60, type: "point", castsShadow: true, priority: 50 },        // 6 layers -> degraded (4 free!)
+    { stableId: 10, type: "directional", castsShadow: true, priority: 100 },
+    { stableId: 20, type: "spot", castsShadow: true, priority: 90 },
+    { stableId: 30, type: "point", castsShadow: true, priority: 80 },
+    { stableId: 40, type: "point", castsShadow: true, priority: 70 },
+    { stableId: 50, type: "spot", castsShadow: true, priority: 60 },
+    { stableId: 60, type: "point", castsShadow: true, priority: 50 },
   ];
 
   const planOver = planShadowBudget({
@@ -1289,10 +2000,10 @@ async function testSWB6_053() {
 
   // Negative control (exact spec scenario): 5 free layers remaining + incoming 6-face point shadow request
   const fiveFreeLights = [
-    { stableId: 1, type: "directional", castsShadow: true, priority: 100 }, // 4 layers [0..3]
-    { stableId: 2, type: "spot", castsShadow: true, priority: 90 },         // 1 layer  [4]
-    { stableId: 3, type: "point", castsShadow: true, priority: 80 },        // 6 layers [5..10] => 11 used, 5 free!
-    { stableId: 4, type: "point", castsShadow: true, priority: 70 },        // requests 6 layers with only 5 free!
+    { stableId: 1, type: "directional", castsShadow: true, priority: 100 },
+    { stableId: 2, type: "spot", castsShadow: true, priority: 90 },
+    { stableId: 3, type: "point", castsShadow: true, priority: 80 },
+    { stableId: 4, type: "point", castsShadow: true, priority: 70 },
   ];
   const plan5Free = planShadowBudget({
     lights: fiveFreeLights,
@@ -1330,10 +2041,9 @@ async function testSWB6_053() {
 }
 
 // ---------------------------------------------------------------------------
-// SWB6-054: Rotated IBL irradiance, specular PMREM, and optional blurred skybox background
+// SWB6-054: Rotated IBL irradiance, specular PMREM, skybox + LIVE Chromium yaw reflection check
 // ---------------------------------------------------------------------------
 async function testSWB6_054() {
-  // Confirm emitted MoonBit shaders rotate both diffuse irradiance and specular PMREM identically
   const prod = emitProductionShader({ variantId: 1, passKind: 0 });
   assert(
     prod.ok &&
@@ -1356,18 +2066,16 @@ async function testSWB6_054() {
     lightCards: [
       {
         dir: [1.0, 0.0, 0.0],
-        halfW: 0.22,
-        halfH: 0.22,
+        width: 0.22,
+        height: 0.22,
         color: [24.0, 18.0, 12.0],
-        falloff: 2.0,
+        softness: 0.08,
       },
     ],
   };
 
   const ibl = new StudioIblPmrem(null, directionalEnvOpts);
 
-  // Measure horizontal azimuth peak (in degrees, [0, 360)) for any directional luminance sampler
-  // Convention: dir(theta) = (cos(theta), 0, -sin(theta)) so positive Y-rotation R_y(+yaw) maps +X to -Z (theta = +90 deg)
   function measureAzimuthPeakDeg(sampleLumFn, stepDeg = 1.0) {
     let sumSin = 0;
     let sumCos = 0;
@@ -1391,11 +2099,9 @@ async function testSWB6_054() {
   }
 
   function angularDiffDeg(a, b) {
-    let d = Math.abs(((a - b + 540) % 360) - 180);
-    return d;
+    return Math.abs(((a - b + 540) % 360) - 180);
   }
 
-  // Roughness-mipped PMREM directional convolution sampler using real StudioIblPmrem + rotateDirectionYawInv
   function samplePmremAtMip(iblInst, dx, dy, dz, roughness, extraYawFaultRad = 0) {
     const yaw = iblInst.environmentRotation + extraYawFaultRad;
     const spread = 0.05 + roughness * 0.55;
@@ -1417,7 +2123,6 @@ async function testSWB6_054() {
     return acc / wSum;
   }
 
-  // Measure baseline at yaw = 0 deg
   ibl.setEnvironmentRotation(0.0);
   ibl.setSkyboxBackground({ enabled: true, blurMip: 2, intensity: 1.0 });
 
@@ -1436,14 +2141,12 @@ async function testSWB6_054() {
   }
   assert(angularDiffDeg(sky0.centroid, 0) < 2.0, `Baseline skybox centroid off 0 deg: ${sky0.centroid}`);
 
-  // Positive: command 90-degree yaw rotation -> diffuse SH, all roughness mips, and skybox shift together by 90 deg
   const yaw90 = Math.PI / 2;
   const rotRes = ibl.setEnvironmentRotation(yaw90);
   assert(Math.abs(rotRes.yawRadians - yaw90) < 1e-9, "setEnvironmentRotation did not store yaw");
   const rotMat = makeEnvRotationMatrix3(yaw90);
   assert(Math.abs(rotMat[0]) < 1e-6 && Math.abs(rotMat[2] - 1.0) < 1e-6, "makeEnvRotationMatrix3(90deg) mismatch");
 
-  // Exact SH rotation identity check: eval(rotateSH(base, 90), n) === eval(base, R_y(-90) * n)
   const probeNormals = [
     [1, 0, 0],
     [0, 0, -1],
@@ -1457,7 +2160,7 @@ async function testSWB6_054() {
     const b = evalIrradianceSHCpu(ibl.baseIrradianceSH, nInv[0], nInv[1], nInv[2]);
     const c = evalIrradianceSHCpu(manualRotSh, n[0], n[1], n[2]);
     for (let ch = 0; ch < 3; ch += 1) {
-      assert(Math.abs(a[ch] - b[ch]) < 1e-4 && Math.abs(a[ch] - c[ch]) < 1e-6, `SH rotation identity mismatch`);
+      assert(Math.abs(a[ch] - b[ch]) < 1e-4 && Math.abs(a[ch] - c[ch]) < 1e-6, "SH rotation identity mismatch");
     }
   }
 
@@ -1493,7 +2196,133 @@ async function testSWB6_054() {
   );
   assert(posAlign.ok === true, `90-deg IBL alignment failed: ${JSON.stringify(posAlign)}`);
 
-  // Positive: Skybox background toggle ON draws, toggle OFF suppresses draw & preserves configured clear color
+  // LIVE Chromium WebGL2 environment yaw rotation reflection test (real JenevelleRuntime + readPixels!)
+  const mirrorQuadGlb = buildQuadGlb({
+    positions: [-1.5, -1.5, 0, 1.5, -1.5, 0, 1.5, 1.5, 0, -1.5, 1.5, 0],
+    normal: [0, 0, 1],
+    baseColorFactor: [0.95, 0.95, 0.95, 1.0],
+    metallicFactor: 0.95,
+    roughnessFactor: 0.1,
+  });
+
+  const live054 = await withChromiumRuntimePage({ enableWebGPU: false }, async ({ page, pageErrors }) => {
+    const evalRes = await page.evaluate(async (quadGlb) => {
+      const { JenevelleRuntime } = await import("/runtime/index.mjs");
+      const rt = await JenevelleRuntime.createAsync(document.getElementById("c"), {
+        preferWebGPU: false,
+        width: 128,
+        height: 128,
+        pixelRatio: 1,
+        floor: { enabled: false },
+        bloom: { enabled: false },
+        gtao: { enabled: false },
+      });
+      try {
+        await rt.uploadGlb("mirror", new Uint8Array(quadGlb));
+        // Strongly asymmetric equirect HDR environment: warm red-orange on one hemisphere, vivid blue on the opposite
+        const w = 64;
+        const h = 32;
+        const eq = new Float32Array(w * h * 4);
+        for (let y = 0; y < h; y += 1) {
+          for (let x = 0; x < w; x += 1) {
+            const o = (y * w + x) * 4;
+            if (x < w / 2) {
+              eq[o] = 3.5;
+              eq[o + 1] = 0.3;
+              eq[o + 2] = 0.05;
+              eq[o + 3] = 1.0;
+            } else {
+              eq[o] = 0.02;
+              eq[o + 1] = 0.15;
+              eq[o + 2] = 3.5;
+              eq[o + 3] = 1.0;
+            }
+          }
+        }
+        rt.setEnvironmentEquirect(eq, w, h, { cubemapSize: 64 });
+        rt.iblIntensity = 1.0;
+        const cam = { position: [2.4, 0.0, 1.8], target: [0, 0, 0], fovY: 0.8 };
+        const zeroLights = [{ stableId: 1, type: "ambient", color: [0, 0, 0], intensity: 0.0 }];
+        const renderAtYaw = (yaw) => {
+          rt.ibl.setEnvironmentRotation(yaw);
+          const f = rt.renderFrame({
+            camera: cam,
+            meshes: [{ model: "mirror" }],
+            floor: false,
+            shadows: { enabled: false },
+            lights: zeroLights,
+          });
+          if (!f || f.ok !== true || f.drawCalls <= 0) {
+            throw new Error(`IBL yaw renderFrame failed at yaw=${yaw}: ${JSON.stringify(f)}`);
+          }
+          const px = new Uint8Array(128 * 128 * 4);
+          rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
+          rt.gl.readPixels(0, 0, 128, 128, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
+          let rSum = 0;
+          let gSum = 0;
+          let bSum = 0;
+          let n = 0;
+          for (let y = 40; y < 88; y += 1) {
+            for (let x = 40; x < 88; x += 1) {
+              const o = (y * 128 + x) * 4;
+              rSum += px[o];
+              gSum += px[o + 1];
+              bSum += px[o + 2];
+              n += 1;
+            }
+          }
+          return { px, r: rSum / n, g: gSum / n, b: bSum / n };
+        };
+
+        const a0 = renderAtYaw(0.0);
+        const a180 = renderAtYaw(Math.PI);
+        let diffSum = 0;
+        let maxDiff = 0;
+        for (let i = 0; i < a0.px.length; i += 4) {
+          const d =
+            (Math.abs(a0.px[i] - a180.px[i]) +
+              Math.abs(a0.px[i + 1] - a180.px[i + 1]) +
+              Math.abs(a0.px[i + 2] - a180.px[i + 2])) /
+            3;
+          diffSum += d;
+          if (d > maxDiff) maxDiff = d;
+        }
+        // Also exercise real WebGL2 skybox background toggle ON vs OFF on live GL context!
+        rt.ibl.setSkyboxBackground({ enabled: true, blurMip: 2, intensity: 1.0 });
+        const skyOn = rt.ibl.renderSkyboxBackground(
+          new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+        );
+        rt.ibl.setSkyboxBackground({ enabled: false });
+        const skyOff = rt.ibl.renderSkyboxBackground(
+          new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+        );
+        return {
+          rgb0: [a0.r, a0.g, a0.b],
+          rgb180: [a180.r, a180.g, a180.b],
+          meanDiff: diffSum / (128 * 128),
+          maxDiff,
+          skyOn,
+          skyOff,
+          glErrors: rt.getDiagnostics().glErrors,
+        };
+      } finally {
+        rt.dispose();
+      }
+    }, mirrorQuadGlb);
+    return { ...evalRes, pageErrors };
+  });
+
+  assert(live054.pageErrors.length === 0 && live054.glErrors.length === 0, `Chromium errors in SWB6-054: ${JSON.stringify({ p: live054.pageErrors, g: live054.glErrors })}`);
+  assert(
+    live054.skyOn.drawn === true && live054.skyOn.drawCount === 1 && live054.skyOff.drawn === false && live054.skyOff.drawCount === 0,
+    `Live WebGL2 skybox background toggle failed: ${JSON.stringify({ skyOn: live054.skyOn, skyOff: live054.skyOff })}`,
+  );
+  assert(
+    live054.meanDiff > 15.0 && live054.maxDiff > 60.0,
+    `Live environment yaw rotation did not visibly alter reflections: rgb0=${JSON.stringify(live054.rgb0)}, rgb180=${JSON.stringify(live054.rgb180)}, meanDiff=${live054.meanDiff}, maxDiff=${live054.maxDiff}`,
+  );
+
+  // Positive: Skybox background toggle OFF preserves configured clear color
   const clearColor = [0.04, 0.06, 0.09, 1.0];
   let framebufferColor = clearColor.slice();
   let skyboxDrawCalls = 0;
@@ -1538,18 +2367,16 @@ async function testSWB6_054() {
     uniformMatrix4fv: () => {},
     drawArrays: () => {
       skyboxDrawCalls += 1;
-      framebufferColor = [0.42, 0.35, 0.28, 1.0]; // skybox overwrites clear color when drawn
+      framebufferColor = [0.42, 0.35, 0.28, 1.0];
     },
   };
   ibl.gl = mockSkyboxGl;
   ibl.prefilterCubemap = { id: "virtual_pmrem_cube" };
 
-  // Enabled -> draws skybox
   ibl.setSkyboxBackground({ enabled: true, blurMip: 2, intensity: 1.0 });
   const drawOn = ibl.renderSkyboxBackground(mat4Identity());
   assert(drawOn.drawn === true && drawOn.drawCount === 1 && skyboxDrawCalls === 1, "Skybox enabled did not draw");
 
-  // Disabled -> clears to configured clear color, issues 0 skybox draws, preserves clear color
   framebufferColor = clearColor.slice();
   skyboxDrawCalls = 0;
   ibl.setSkyboxBackground({ enabled: false });
@@ -1588,7 +2415,7 @@ async function testSWB6_054() {
 
   // Negative control 3: Skybox remains drawn when background rendering is disabled -> clear-color mismatch detected
   framebufferColor = clearColor.slice();
-  mockSkyboxGl.drawArrays(); // fault control draws skybox despite enabled===false
+  mockSkyboxGl.drawArrays();
   const clearColorDiff = Math.max(...framebufferColor.map((v, i) => Math.abs(v - clearColor[i])));
   assert(
     clearColorDiff > 0.1,
@@ -1617,7 +2444,7 @@ if (!req || !Object.prototype.hasOwnProperty.call(TESTS, req)) {
 }
 
 const tier = TIERS[req];
-const tree = getGitTree();
+const tree = resolveProvenanceTree();
 
 try {
   await TESTS[req]();

@@ -251,7 +251,21 @@ pub(all) struct V6Sampler {
 }
 
 ///|
-/// Validated glTF 2.0 image descriptor (bufferView-backed or URI-backed).
+/// Resolved uncompressed byte view for a glTF `bufferView` (`SWB6-073`, `SWB6-074`).
+/// When `EXT_meshopt_compression` was present, `data` contains the real decompressed
+/// bytes (never raw compressed bytes and never zero-filled fallback bytes).
+#derive(Debug, Eq)
+pub(all) struct V6DecodedBufferView {
+  index : Int
+  buffer_index : Int
+  byte_length : Int
+  byte_stride : Int
+  was_meshopt_decoded : Bool
+  data : Bytes
+}
+
+///|
+/// Validated glTF 2.0 image descriptor (bufferView-backed or URI-backed) with resolved bytes.
 #derive(Debug, Eq)
 pub(all) struct V6Image {
   index : Int
@@ -260,6 +274,7 @@ pub(all) struct V6Image {
   uri : String
   buffer_view : Int
   byte_length : Int
+  data : Bytes
 }
 
 ///|
@@ -320,6 +335,7 @@ pub(all) struct V6NormalizedPrimitive {
   triangle_count : Int
   is_indexed : Bool
   material_index : Int
+  mode : Int
   positions : Array[Float]
   normals : Array[Float]
   tangents : Array[Float]
@@ -394,8 +410,162 @@ pub(all) struct V6NormalizedAsset {
   lights : Array[V6PunctualLight]
   skins : Array[V4NormalizedSkin]
   clips : Array[V4AnimClip]
+  buffer_views : Array[V6DecodedBufferView]
   total_vertices : Int
   total_triangles : Int
+}
+
+///|
+/// Canonical decoded morph target deltas exported for zero-reparse GPU upload (`SWB6-073`, `SWB6-074`).
+#derive(Debug, Eq)
+pub(all) struct V6DecodedMorphTarget {
+  position_deltas : Array[Float]
+  normal_deltas : Array[Float]
+  tangent_deltas : Array[Float]
+  position_deltas_f32_le : Bytes
+  normal_deltas_f32_le : Bytes
+  tangent_deltas_f32_le : Bytes
+}
+
+///|
+/// Canonical decoded primitive payload with sparse overrides applied, Meshopt decompressed,
+/// and non-indexed triangles materialized, carrying both typed arrays and raw LE `Bytes` (`SWB6-073`, `SWB6-074`).
+#derive(Debug, Eq)
+pub(all) struct V6DecodedPrimitive {
+  vertex_count : Int
+  index_count : Int
+  triangle_count : Int
+  is_indexed : Bool
+  material_index : Int
+  mode : Int
+  is_skinned : Bool
+  bounds_min : V4Vec3
+  bounds_max : V4Vec3
+  positions : Array[Float]
+  normals : Array[Float]
+  tangents : Array[Float]
+  uv0 : Array[Float]
+  uv1 : Array[Float]
+  color0 : Array[Float]
+  joints0 : Array[Int]
+  weights0 : Array[Float]
+  indices : Array[Int]
+  positions_f32_le : Bytes
+  normals_f32_le : Bytes
+  tangents_f32_le : Bytes
+  uv0_f32_le : Bytes
+  uv1_f32_le : Bytes
+  color0_f32_le : Bytes
+  joints0_u16_le : Bytes
+  weights0_f32_le : Bytes
+  indices_u32_le : Bytes
+  morph_targets : Array[V6DecodedMorphTarget]
+}
+
+///|
+/// Canonical decoded mesh payload (`SWB6-073`, `SWB6-074`).
+#derive(Debug, Eq)
+pub(all) struct V6DecodedMesh {
+  name : String
+  default_morph_weights : Array[Float]
+  default_morph_weights_f32_le : Bytes
+  primitives : Array[V6DecodedPrimitive]
+}
+
+///|
+/// Canonical decoded scene node payload with TRS, exact 4x4 matrix, bindings, and instancing (`SWB6-073`, `SWB6-079`).
+#derive(Debug, Eq)
+pub(all) struct V6DecodedNode {
+  index : Int
+  name : String
+  parent : Int
+  children : Array[Int]
+  mesh : Int
+  skin : Int
+  light : Int
+  has_explicit_matrix : Bool
+  trs : V4NodeTrs
+  matrix : Array[Float]
+  matrix_f32_le : Bytes
+  morph_weights : Array[Float]
+  instance_count : Int
+  instance_transforms : Array[V4NodeTrs]
+  instance_matrices_f32_le : Bytes
+}
+
+///|
+/// Canonical decoded skin payload with joints and 16-float inverse bind matrices (`SWB6-073`).
+#derive(Debug, Eq)
+pub(all) struct V6DecodedSkin {
+  name : String
+  skeleton : Int
+  joints : Array[Int]
+  inverse_bind_matrices : Array[Float]
+  inverse_bind_matrices_f32_le : Bytes
+}
+
+///|
+/// Canonical decoded animation sampler payload (`SWB6-073`).
+#derive(Debug, Eq)
+pub(all) struct V6DecodedAnimSampler {
+  interpolation : V4Interpolation
+  interpolation_str : String
+  stride_floats : Int
+  input_times : Array[Float]
+  input_times_f32_le : Bytes
+  output_values : Array[Float]
+  output_values_f32_le : Bytes
+}
+
+///|
+/// Canonical decoded animation channel payload (`SWB6-073`).
+#derive(Debug, Eq)
+pub(all) struct V6DecodedAnimChannel {
+  sampler_index : Int
+  target_node : Int
+  path : V4AnimPath
+  path_str : String
+}
+
+///|
+/// Canonical decoded animation clip payload (`SWB6-073`).
+#derive(Debug, Eq)
+pub(all) struct V6DecodedAnimation {
+  clip_id : String
+  gltf_index : Int
+  duration_sec : Float
+  samplers : Array[V6DecodedAnimSampler]
+  channels : Array[V6DecodedAnimChannel]
+}
+
+///|
+/// Canonical decoded image payload carrying resolved bytes and MIME type (`SWB6-073`, `SWB6-079`).
+#derive(Debug, Eq)
+pub(all) struct V6DecodedImage {
+  index : Int
+  name : String
+  mime_type : String
+  uri : String
+  buffer_view : Int
+  byte_length : Int
+  data : Bytes
+}
+
+///|
+/// Complete canonical decoded asset payload exported by `v4_gltf` for `v6_bridge`
+/// and runtime GPU upload without re-parsing raw GLB bytes (`SWB6-073`, `SWB6-074`, `SWB6-079`).
+#derive(Debug, Eq)
+pub(all) struct V6DecodedPayload {
+  canonical_digest : String
+  artifact_digest : String
+  root_nodes : Array[Int]
+  topological_order : Array[Int]
+  buffer_views : Array[V6DecodedBufferView]
+  meshes : Array[V6DecodedMesh]
+  nodes : Array[V6DecodedNode]
+  skins : Array[V6DecodedSkin]
+  animations : Array[V6DecodedAnimation]
+  images : Array[V6DecodedImage]
 }
 
 ///|

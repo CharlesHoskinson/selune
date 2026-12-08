@@ -1,9 +1,12 @@
 // Single-fault mutant for SWB6-055 (Composable post-graph dependency admission)
 // Fault: validator omits the same-pass read/write attachment alias check before allocation.
+// Sibling subsystems (scene, lod) run unaltered to test cross-invariant isolation.
 
 module mut_swb6_055 {
   import scene_and_postfx_core.* from "../scene_and_postfx"
 
+  var scene: SceneState
+  var lod: LodState
   var postfx: PostFxState
 
   // FAULT: omits hasSamePassAlias(g) hazard check
@@ -38,12 +41,47 @@ module mut_swb6_055 {
     }
   }
 
-  action init: bool = postfx' = initPostFxState
-
-  action step: bool = {
-    nondet idx = postGraphCatalog.keys().oneOf()
-    postfx' = admitPostGraphFaulty(postfx, postGraphCatalog.get(idx))
+  action init: bool = all {
+    scene' = initSceneState,
+    lod' = initLodState,
+    postfx' = initPostFxState,
   }
 
+  action submitSceneBatch: bool = {
+    nondet idx = sceneBatchCatalog.keys().oneOf()
+    all {
+      scene' = applyBatchAtomic(scene, sceneBatchCatalog.get(idx)),
+      lod' = lod,
+      postfx' = postfx,
+    }
+  }
+
+  action evaluateLodSelection: bool = {
+    nondet dist = LOD_DISTANCES.oneOf()
+    nondet mask = LOD_MASKS.oneOf()
+    all {
+      scene' = scene,
+      lod' = stepLodEval(lod, dist, mask, selectLodTierValid(dist, mask)),
+      postfx' = postfx,
+    }
+  }
+
+  action submitPostGraphFaulty: bool = {
+    nondet idx = postGraphCatalog.keys().oneOf()
+    all {
+      scene' = scene,
+      lod' = lod,
+      postfx' = admitPostGraphFaulty(postfx, postGraphCatalog.get(idx)),
+    }
+  }
+
+  action step: bool = any {
+    submitSceneBatch,
+    evaluateLodSelection,
+    submitPostGraphFaulty,
+  }
+
+  val inv_swb6_001: bool = inv_swb6_001_ok(scene)
+  val inv_swb6_007: bool = inv_swb6_007_ok(lod)
   val inv_swb6_055: bool = inv_swb6_055_ok(postfx)
 }

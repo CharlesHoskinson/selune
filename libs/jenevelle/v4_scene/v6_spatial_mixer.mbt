@@ -325,6 +325,21 @@ pub fn SceneGraph::evaluate_dirty_transforms_detailed(
     self.topo_order,
     self.dirty,
   )
+  let mut dirty_count = 0
+  let mut clean_count = 0
+  for i = 0; i < n; i = i + 1 {
+    if self.dirty[i] {
+      dirty_count = dirty_count + 1
+    } else {
+      clean_count = clean_count + 1
+    }
+  }
+  let (budget_ok, expected_dirty_nodes, expected_clean_muls) = @v6p.dirty_subtree_mul_budget(
+    n, dirty_count, clean_count,
+  )
+  if !budget_ok {
+    return Err(NodeCountExceeded(n))
+  }
   let staged_world = copy_mat4_array(self.cached_world)
   let per_node_mul_counts = Array::make(n, 0)
   let recomputed_node_indices : Array[Int] = []
@@ -350,6 +365,17 @@ pub fn SceneGraph::evaluate_dirty_transforms_detailed(
     }
     staged_world[u] = world_m
     recomputed_node_indices.push(u)
+  }
+  if recomputed_node_indices.length() != expected_dirty_nodes ||
+    matrix_mul_count > expected_dirty_nodes {
+    return Err(ArrayLengthMismatch("dirty_subtree_mul_budget invariant violated"))
+  }
+  for i = 0; i < n; i = i + 1 {
+    if !self.dirty[i] && per_node_mul_counts[i] != expected_clean_muls {
+      return Err(
+        ArrayLengthMismatch("clean sibling incurred non-zero matrix multiplies"),
+      )
+    }
   }
   for i = 0; i < n; i = i + 1 {
     self.cached_world[i] = staged_world[i]
@@ -1626,6 +1652,29 @@ pub fn RationalTimelineClock::resume_clock(
 }
 
 ///|
+///|
+/// Checked deterministic rational tick advance delegating directly to the proved
+/// `v6_proofs::rational_tick_advance_checked` kernel (`SWB6-008`).
+pub fn advance_rational_tick_checked(
+  tick_num : Int,
+  tick_den : Int,
+  step : Int,
+) -> Result[RationalClock, AnimationError] {
+  let (ok, next_num, next_den) = @v6p.rational_tick_advance_checked(
+    tick_num, tick_den, step,
+  )
+  if !ok {
+    if tick_den <= 0 {
+      return Err(InvalidClockDenominator(tick_den.to_int64()))
+    }
+    return Err(NegativeSampleTime(tick_num.to_int64(), tick_den.to_int64()))
+  }
+  normalize_rational_clock(
+    RationalClock::new(next_num.to_int64(), next_den.to_int64()),
+  )
+}
+
+///|
 pub fn RationalTimelineClock::advance(
   self : RationalTimelineClock,
   dt : RationalClock,
@@ -1637,7 +1686,32 @@ pub fn RationalTimelineClock::advance(
   if self.paused {
     return Ok(self.current)
   }
-  let summed = RationalClock::add(self.current, ndt)
+  let g = gcd_i64(self.current.den, ndt.den)
+  let cur_scale = ndt.den / g
+  let dt_scale = self.current.den / g
+  let common_den = dt_scale * ndt.den
+  let cur_num_scaled = self.current.num * cur_scale
+  let step_scaled = ndt.num * dt_scale
+  let i32_max = 2147483647L
+  let summed = if cur_num_scaled >= 0L &&
+    cur_num_scaled <= i32_max &&
+    common_den > 0L &&
+    common_den <= i32_max &&
+    step_scaled >= 0L &&
+    step_scaled <= i32_max {
+    let (ok, next_num, next_den) = @v6p.rational_tick_advance_checked(
+      cur_num_scaled.to_int(),
+      common_den.to_int(),
+      step_scaled.to_int(),
+    )
+    if ok {
+      RationalClock::new(next_num.to_int64(), next_den.to_int64())
+    } else {
+      RationalClock::add(self.current, ndt)
+    }
+  } else {
+    RationalClock::add(self.current, ndt)
+  }
   let reduced = match normalize_rational_clock(summed) {
     Ok(v) => v
     Err(e) => return Err(e)
@@ -2833,4 +2907,218 @@ pub fn deform_vertex_morph_then_skin(
     pz = pz + d.z * w
   }
   skin_vertex(Vec3::new(px, py, pz), joint_slots, joint_weights, skin_palette)
+}
+
+///|
+// ============================================================================
+// SWB6-010 & SWB6-014: Checked Interleaved Vertex Layouts & Procedural Grids
+// ============================================================================
+
+///|
+/// Interleaved vertex attribute descriptor checked against a backing vertex buffer (`SWB6-010`).
+#derive(Eq, @debug.Debug)
+pub(all) struct VertexAttributeDesc {
+  name : String
+  location : Int
+  offset : Int
+  elem_bytes : Int
+  divisor : Int
+}
+
+///|
+/// Verified interleaved vertex buffer layout summary (`SWB6-010`).
+#derive(Eq, @debug.Debug)
+pub(all) struct VertexLayoutValidation {
+  stride : Int
+  vertex_count : Int
+  buffer_bytes : Int
+  max_end_byte : Int
+  attribute_end_bytes : Array[Int]
+}
+
+///|
+/// Validates an interleaved vertex attribute layout against `vertex_count` and `buffer_bytes`
+/// via the formally proved `v6_proofs::vertex_layout_bounds_checked` kernel (`SWB6-010`).
+pub fn validate_interleaved_vertex_layout(
+  stride : Int,
+  attributes : Array[VertexAttributeDesc],
+  vertex_count : Int,
+  buffer_bytes : Int,
+) -> Result[VertexLayoutValidation, SpatialError] {
+  if attributes.is_empty() {
+    return Err(InvalidBounds("vertex layout must declare at least one attribute"))
+  }
+  let seen_locations : Array[Int] = []
+  let attribute_end_bytes : Array[Int] = Array(capacity=attributes.length())
+  let mut max_end_byte = 0
+  for attr in attributes {
+    if attr.location < 0 {
+      return Err(
+        InvalidBounds(
+          "vertex attribute '\{attr.name}' has negative location \{attr.location}",
+        ),
+      )
+    }
+    if attr.divisor < 0 {
+      return Err(
+        InvalidBounds(
+          "vertex attribute '\{attr.name}' has negative divisor \{attr.divisor}",
+        ),
+      )
+    }
+    for prev in seen_locations {
+      if prev == attr.location {
+        return Err(
+          InvalidBounds("duplicate vertex attribute location \{attr.location}"),
+        )
+      }
+    }
+    seen_locations.push(attr.location)
+    let (ok, end_byte) = @v6p.vertex_layout_bounds_checked(
+      stride,
+      attr.offset,
+      attr.elem_bytes,
+      vertex_count,
+      buffer_bytes,
+    )
+    if !ok {
+      return Err(
+        InvalidBounds(
+          "vertex attribute '\{attr.name}' exceeds stride/buffer bounds (stride=\{stride}, offset=\{attr.offset}, elem=\{attr.elem_bytes}, count=\{vertex_count}, buf=\{buffer_bytes})",
+        ),
+      )
+    }
+    attribute_end_bytes.push(end_byte)
+    if end_byte > max_end_byte {
+      max_end_byte = end_byte
+    }
+  }
+  Ok({
+    stride,
+    vertex_count,
+    buffer_bytes,
+    max_end_byte,
+    attribute_end_bytes,
+  })
+}
+
+///|
+/// Indexed procedural grid mesh generated after passing `v6_proofs::procedural_mesh_budget_checked` (`SWB6-014`).
+#derive(Eq, @debug.Debug)
+pub(all) struct ProceduralGridMesh {
+  segments_u : Int
+  segments_v : Int
+  vertex_count : Int
+  index_count : Int
+  positions : Array[Double]
+  normals : Array[Double]
+  uvs : Array[Double]
+  indices : Array[Int]
+  bounds : Aabb
+}
+
+///|
+/// Validates a procedural grid's `(segments_u + 1) * (segments_v + 1)` vertex budget
+/// via the formally proved `v6_proofs::procedural_mesh_budget_checked` kernel (`SWB6-014`).
+pub fn validate_procedural_grid_budget(
+  segments_u : Int,
+  segments_v : Int,
+  max_verts? : Int = 65536,
+) -> Result[Int, SpatialError] {
+  let (ok, vertex_count) = @v6p.procedural_mesh_budget_checked(
+    segments_u, segments_v, max_verts,
+  )
+  if !ok {
+    return Err(
+      InvalidBounds(
+        "procedural mesh grid (\{segments_u}x\{segments_v}) exceeds or violates vertex budget \{max_verts}",
+      ),
+    )
+  }
+  Ok(vertex_count)
+}
+
+///|
+/// Generates an indexed CCW plane grid in the XY plane with unit `+Z` normals,
+/// `[0, 1]` UVs, and enclosing `Aabb`, gating allocation through `v6_proofs::procedural_mesh_budget_checked` (`SWB6-014`).
+pub fn build_procedural_plane_grid(
+  width : Double,
+  height : Double,
+  segments_u : Int,
+  segments_v : Int,
+  max_verts? : Int = 65536,
+) -> Result[ProceduralGridMesh, SpatialError] {
+  if !double_is_finite(width) ||
+    !double_is_finite(height) ||
+    width <= 0.0 ||
+    height <= 0.0 {
+    return Err(
+      InvalidBounds("procedural plane width and height must be finite and > 0"),
+    )
+  }
+  let vertex_count = match
+    validate_procedural_grid_budget(segments_u, segments_v, max_verts~) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let cols = segments_u + 1
+  let rows = segments_v + 1
+  let positions : Array[Double] = Array(capacity=vertex_count * 3)
+  let normals : Array[Double] = Array(capacity=vertex_count * 3)
+  let uvs : Array[Double] = Array(capacity=vertex_count * 2)
+  let half_w = width * 0.5
+  let half_h = height * 0.5
+  let inv_u = 1.0 / segments_u.to_double()
+  let inv_v = 1.0 / segments_v.to_double()
+  for iy = 0; iy < rows; iy = iy + 1 {
+    let v = iy.to_double() * inv_v
+    let y = half_h - v * height
+    for ix = 0; ix < cols; ix = ix + 1 {
+      let u = ix.to_double() * inv_u
+      let x = u * width - half_w
+      positions.push(x)
+      positions.push(y)
+      positions.push(0.0)
+      normals.push(0.0)
+      normals.push(0.0)
+      normals.push(1.0)
+      uvs.push(u)
+      uvs.push(1.0 - v)
+    }
+  }
+  let index_count = segments_u * segments_v * 6
+  let indices : Array[Int] = Array(capacity=index_count)
+  for iy = 0; iy < segments_v; iy = iy + 1 {
+    for ix = 0; ix < segments_u; ix = ix + 1 {
+      let a = iy * cols + ix
+      let b = (iy + 1) * cols + ix
+      let c = (iy + 1) * cols + (ix + 1)
+      let d = iy * cols + (ix + 1)
+      indices.push(a)
+      indices.push(b)
+      indices.push(d)
+      indices.push(b)
+      indices.push(c)
+      indices.push(d)
+    }
+  }
+  let bounds = match
+    Aabb::new(
+      Vec3::new(-half_w, -half_h, 0.0),
+      Vec3::new(half_w, half_h, 0.0),
+    ) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  Ok({
+    segments_u,
+    segments_v,
+    vertex_count,
+    index_count,
+    positions,
+    normals,
+    uvs,
+    indices,
+    bounds,
+  })
 }

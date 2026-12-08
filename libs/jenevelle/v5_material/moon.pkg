@@ -1,4 +1,5 @@
 import {
+  "hoskinson/jenevelle/v6_proofs" @v6p,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "moonbitlang/core/math",

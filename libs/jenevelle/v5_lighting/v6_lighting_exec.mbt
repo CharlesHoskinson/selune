@@ -551,7 +551,12 @@ fn pack_v6_ubo_bytes_5152(
     )
   }
   for i = 0; i < V6_MAX_LIGHTS; i = i + 1 {
-    let off_i = LIGHT_HEADER_BYTES + i * LIGHT_RECORD_BYTES
+    let (off_ok, off_i) = @v6p.light_ubo_record_offset_checked(i)
+    if !off_ok {
+      return Err(
+        ByteBudgetExceeded(off_i, LIGHT_RECORD_BYTES, V6_LIGHT_UBO_TOTAL_BYTES),
+      )
+    }
     if !@v5_proofs.owns_disjoint_slice(
       active_generation,
       owner_generation,
@@ -580,7 +585,14 @@ fn pack_v6_ubo_bytes_5152(
       Ok(b) => b
       Err(e) => return Err(e)
     }
-    let dst_base = LIGHT_HEADER_BYTES + i * LIGHT_RECORD_BYTES
+    let (dst_ok, dst_base) = @v6p.light_ubo_record_offset_checked(i)
+    if !dst_ok {
+      return Err(
+        ByteBudgetExceeded(
+          dst_base, LIGHT_RECORD_BYTES, V6_LIGHT_UBO_TOTAL_BYTES,
+        ),
+      )
+    }
     for b = 0; b < LIGHT_RECORD_BYTES; b = b + 1 {
       buf[dst_base + b] = rec[b]
     }
@@ -651,10 +663,18 @@ pub fn select_and_pack_v6_lights_5152b(
   }
   sort_v6_selected_lights(visible)
   let visible_count = visible.length()
-  let take_count = if visible_count > effective_capacity {
+  let (cap_ok, max64_selected, max64_overflow) = @v6p.light_selection_cap_checked(
+    visible_count,
+  )
+  if !cap_ok {
+    return Err(
+      InvalidRange("visible light candidate count failed 64-light cap kernel"),
+    )
+  }
+  let take_count = if max64_selected > effective_capacity {
     effective_capacity
   } else {
-    visible_count
+    max64_selected
   }
   let selected : Array[V6SelectedLight] = []
   let selected_ids : Array[UInt] = []
@@ -672,7 +692,7 @@ pub fn select_and_pack_v6_lights_5152b(
       _ => ()
     }
   }
-  let overflow_count = visible_count - take_count
+  let overflow_count = max64_overflow + (max64_selected - take_count)
   let packed_ubo = match
     pack_v6_ubo_bytes_5152(
       selected, overflow_count, 0, ambient_sum, active_generation, owner_generation,
@@ -715,8 +735,13 @@ pub fn unpack_v6_light_ubo_5152b(
   let ambient_b = get_f32_le(bytes, 24)
   let records : Array[PackedLightRecord] = []
   for i = 0; i < V6_MAX_LIGHTS; i = i + 1 {
-    let rec = match
-      unpack_light_record_80b(bytes, LIGHT_HEADER_BYTES + i * LIGHT_RECORD_BYTES) {
+    let (off_ok, off_i) = @v6p.light_ubo_record_offset_checked(i)
+    if !off_ok {
+      return Err(
+        ByteBudgetExceeded(off_i, LIGHT_RECORD_BYTES, V6_LIGHT_UBO_TOTAL_BYTES),
+      )
+    }
+    let rec = match unpack_light_record_80b(bytes, off_i) {
       Ok(r) => r
       Err(e) => return Err(e)
     }
@@ -1396,7 +1421,10 @@ pub fn plan_v6_shadow_budget(
       })
       continue
     }
-    if needed > remaining ||
+    let (span_ok, span_start, span_end) = @v6p.shadow_layer_span_alloc_checked(
+      next_layer, needed, layer_budget,
+    )
+    if !span_ok ||
       !@v5_proofs.fits_byte_budget(next_layer, needed, layer_budget) {
       degradations.push({
         light_stable_id: light_id,
@@ -1439,7 +1467,7 @@ pub fn plan_v6_shadow_budget(
       })
       continue
     }
-    if !span_disjoint_from_live(next_layer, needed) {
+    if !span_disjoint_from_live(span_start, needed) {
       degradations.push({
         light_stable_id: light_id,
         light_kind: kind,
@@ -1452,7 +1480,6 @@ pub fn plan_v6_shadow_budget(
       continue
     }
 
-    let span_start = next_layer
     match sel.light {
       Directional(l) => {
         let count = if l.csm_enabled { splits.length() } else { 1 }
@@ -1570,7 +1597,7 @@ pub fn plan_v6_shadow_budget(
       start_layer: span_start,
       layer_count: needed,
     })
-    next_layer = next_layer + needed
+    next_layer = span_end
     used_bytes = trial_bytes
   }
 

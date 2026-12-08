@@ -603,6 +603,21 @@ pub fn validate_v6_accessor(
       Err(e) => return Err(e)
       Ok(_) => ()
     }
+    let bv = buffer_views[base.buffer_view]
+    let (base_bounds_ok, _base_end) = @v6p.gltf_accessor_bounds_checked(
+      base.byte_offset,
+      bv.byte_stride,
+      base.count,
+      elem_size,
+      bv.byte_length,
+    )
+    if !base_bounds_ok {
+      return Err(
+        V4GlbError::ArithmeticOverflow(
+          "accessor span failed v6_proofs::gltf_accessor_bounds_checked (view_len=\{bv.byte_length}, off=\{base.byte_offset}, count=\{base.count}, elem=\{elem_size}, stride=\{bv.byte_stride})",
+        ),
+      )
+    }
   } else if base.byte_offset != 0 {
     return Err(
       V4GlbError::OutOfBounds(
@@ -670,7 +685,15 @@ pub fn validate_v6_accessor(
           ),
         )
       }
-      if !v4_accessor_span_fits(
+      let (idx_bounds_ok, _idx_end) = @v6p.gltf_accessor_bounds_checked(
+        sp.indices.byte_offset,
+        0,
+        sp.count,
+        idx_comp_size,
+        idx_bv.byte_length,
+      )
+      if !idx_bounds_ok ||
+        !v4_accessor_span_fits(
           idx_bv.byte_length,
           sp.indices.byte_offset,
           sp.count,
@@ -716,7 +739,15 @@ pub fn validate_v6_accessor(
           ),
         )
       }
-      if !v4_accessor_span_fits(
+      let (val_bounds_ok, _val_end) = @v6p.gltf_accessor_bounds_checked(
+        sp.values.byte_offset,
+        0,
+        sp.count,
+        elem_size,
+        val_bv.byte_length,
+      )
+      if !val_bounds_ok ||
+        !v4_accessor_span_fits(
           val_bv.byte_length,
           sp.values.byte_offset,
           sp.count,
@@ -1731,6 +1762,7 @@ fn parse_v6_samplers(
 fn parse_v6_images(
   root : Map[String, Json],
   buffer_views : Array[V4BufferView],
+  decoded_buffer_views : Array[V6DecodedBufferView],
 ) -> Result[Array[V6Image], V4GlbError] {
   let out : Array[V6Image] = []
   match root.get("images") {
@@ -1770,6 +1802,7 @@ fn parse_v6_images(
             }
         }
         let mut byte_length = 0
+        let mut data = Bytes::from_array([])
         if bv_idx >= 0 {
           if bv_idx >= buffer_views.length() {
             return Err(
@@ -1778,7 +1811,8 @@ fn parse_v6_images(
               ),
             )
           }
-          byte_length = buffer_views[bv_idx].byte_length
+          data = decoded_buffer_views[bv_idx].data
+          byte_length = data.length()
         } else if uri.length() >= 5 &&
           uri[0] == 'd' &&
           uri[1] == 'a' &&
@@ -1790,6 +1824,7 @@ fn parse_v6_images(
               if mime_type.is_empty() {
                 mime_type = data_mime
               }
+              data = data_bytes
               byte_length = data_bytes.length()
             }
             Err(e) => return Err(e)
@@ -1802,6 +1837,7 @@ fn parse_v6_images(
           uri,
           buffer_view: bv_idx,
           byte_length,
+          data,
         })
       }
       Ok(out)
@@ -3672,6 +3708,33 @@ fn decode_gltf_document_core(
     buffer_views.push(bv)
   }
 
+  let decoded_buffer_views : Array[V6DecodedBufferView] = Array(
+    capacity=buffer_views.length(),
+  )
+  for i = 0; i < buffer_views.length(); i = i + 1 {
+    let bv = buffer_views[i]
+    let (was_meshopt_decoded, data) = match bv.decoded_bytes {
+      Some(decoded) => (true, decoded)
+      None =>
+        (
+          false,
+          slice_bytes_checked(
+            buf_bytes[bv.buffer_index],
+            buf_offsets[bv.buffer_index] + bv.byte_offset,
+            bv.byte_length,
+          ),
+        )
+    }
+    decoded_buffer_views.push({
+      index: i,
+      buffer_index: bv.buffer_index,
+      byte_length: data.length(),
+      byte_stride: bv.byte_stride,
+      was_meshopt_decoded,
+      data,
+    })
+  }
+
   // 5. Accessors validation (with checked sparse accessors in V6Unified)
   let acc_json = match root.get("accessors") {
     Some(aj) =>
@@ -3920,7 +3983,7 @@ fn decode_gltf_document_core(
     []
   }
   let images : Array[V6Image] = if is_v6 {
-    match parse_v6_images(root, buffer_views) {
+    match parse_v6_images(root, buffer_views, decoded_buffer_views) {
       Ok(im) => im
       Err(e) => return Err(e)
     }
@@ -4754,6 +4817,7 @@ fn decode_gltf_document_core(
         triangle_count: tri_count,
         is_indexed,
         material_index,
+        mode,
         positions,
         normals,
         tangents,
@@ -5877,6 +5941,7 @@ fn decode_gltf_document_core(
     lights,
     skins,
     clips,
+    buffer_views: decoded_buffer_views,
     total_vertices,
     total_triangles,
   }
@@ -5976,4 +6041,280 @@ pub fn sample_normalized_clip_v6(
   time_sec : Float,
 ) -> Result[Array[V4SampledNodePose], V4GlbError] {
   sample_normalized_clip(asset.to_v4_asset(), clip_id, time_sec)
+}
+
+///|
+fn slice_bytes_checked(src : Bytes, start : Int, len : Int) -> Bytes {
+  if len <= 0 {
+    return Bytes::from_array([])
+  }
+  let out = FixedArray::make(len, b'\x00')
+  for i = 0; i < len; i = i + 1 {
+    out[i] = src[start + i]
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn pack_f32_array_le(vals : Array[Float]) -> Bytes {
+  let n = vals.length()
+  if n == 0 {
+    return Bytes::from_array([])
+  }
+  let out = FixedArray::make(n * 4, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    let bits = clean_zero_f32(vals[i]).reinterpret_as_uint()
+    let off = i * 4
+    out[off] = (bits & 0xFFU).to_byte()
+    out[off + 1] = ((bits >> 8) & 0xFFU).to_byte()
+    out[off + 2] = ((bits >> 16) & 0xFFU).to_byte()
+    out[off + 3] = ((bits >> 24) & 0xFFU).to_byte()
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn pack_u16_array_le(vals : Array[Int]) -> Bytes {
+  let n = vals.length()
+  if n == 0 {
+    return Bytes::from_array([])
+  }
+  let out = FixedArray::make(n * 2, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    let v = vals[i] & 0xFFFF
+    let off = i * 2
+    out[off] = (v & 0xFF).to_byte()
+    out[off + 1] = ((v >> 8) & 0xFF).to_byte()
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn pack_u32_array_le(vals : Array[Int]) -> Bytes {
+  let n = vals.length()
+  if n == 0 {
+    return Bytes::from_array([])
+  }
+  let out = FixedArray::make(n * 4, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    let bits = vals[i].reinterpret_as_uint()
+    let off = i * 4
+    out[off] = (bits & 0xFFU).to_byte()
+    out[off + 1] = ((bits >> 8) & 0xFFU).to_byte()
+    out[off + 2] = ((bits >> 16) & 0xFFU).to_byte()
+    out[off + 3] = ((bits >> 24) & 0xFFU).to_byte()
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn v4_interpolation_as_str(interp : V4Interpolation) -> String {
+  match interp {
+    V4Interpolation::Step => "STEP"
+    V4Interpolation::Linear => "LINEAR"
+    V4Interpolation::CubicSpline => "CUBICSPLINE"
+  }
+}
+
+///|
+fn v4_anim_path_as_str(path : V4AnimPath) -> String {
+  match path {
+    V4AnimPath::Translation => "translation"
+    V4AnimPath::Rotation => "rotation"
+    V4AnimPath::Scale => "scale"
+    V4AnimPath::Weights => "weights"
+  }
+}
+
+///|
+/// Exports the complete canonical decoded asset payload (decompressed Meshopt and raw
+/// bufferViews, sparse-applied and non-indexed-materialized primitive typed arrays and
+/// little-endian byte buffers, node TRS/4x4 matrices/instancing, skin inverseBindMatrices,
+/// animation sampler timelines/values, and resolved image byte slices) so `v6_bridge`
+/// and runtime GPU upload consume the exact MoonBit-admitted buffers without re-parsing
+/// raw GLB bytes (`SWB6-073`, `SWB6-074`, `SWB6-079`).
+pub fn extract_v6_decoded_payload(asset : V6NormalizedAsset) -> V6DecodedPayload {
+  let decoded_meshes : Array[V6DecodedMesh] = Array(
+    capacity=asset.meshes.length(),
+  )
+  for m in asset.meshes {
+    let decoded_prims : Array[V6DecodedPrimitive] = Array(
+      capacity=m.primitives.length(),
+    )
+    for p in m.primitives {
+      let decoded_morphs : Array[V6DecodedMorphTarget] = Array(
+        capacity=p.morph_targets.length(),
+      )
+      for mt in p.morph_targets {
+        decoded_morphs.push({
+          position_deltas: mt.position_deltas,
+          normal_deltas: mt.normal_deltas,
+          tangent_deltas: mt.tangent_deltas,
+          position_deltas_f32_le: pack_f32_array_le(mt.position_deltas),
+          normal_deltas_f32_le: pack_f32_array_le(mt.normal_deltas),
+          tangent_deltas_f32_le: pack_f32_array_le(mt.tangent_deltas),
+        })
+      }
+      decoded_prims.push({
+        vertex_count: p.vertex_count,
+        index_count: p.index_count,
+        triangle_count: p.triangle_count,
+        is_indexed: p.is_indexed,
+        material_index: p.material_index,
+        mode: p.mode,
+        is_skinned: p.is_skinned,
+        bounds_min: p.bounds_min,
+        bounds_max: p.bounds_max,
+        positions: p.positions,
+        normals: p.normals,
+        tangents: p.tangents,
+        uv0: p.texcoords,
+        uv1: p.texcoords_1,
+        color0: p.colors,
+        joints0: p.joints,
+        weights0: p.weights,
+        indices: p.indices,
+        positions_f32_le: pack_f32_array_le(p.positions),
+        normals_f32_le: pack_f32_array_le(p.normals),
+        tangents_f32_le: pack_f32_array_le(p.tangents),
+        uv0_f32_le: pack_f32_array_le(p.texcoords),
+        uv1_f32_le: pack_f32_array_le(p.texcoords_1),
+        color0_f32_le: pack_f32_array_le(p.colors),
+        joints0_u16_le: pack_u16_array_le(p.joints),
+        weights0_f32_le: pack_f32_array_le(p.weights),
+        indices_u32_le: pack_u32_array_le(p.indices),
+        morph_targets: decoded_morphs,
+      })
+    }
+    decoded_meshes.push({
+      name: m.name,
+      default_morph_weights: m.default_morph_weights,
+      default_morph_weights_f32_le: pack_f32_array_le(m.default_morph_weights),
+      primitives: decoded_prims,
+    })
+  }
+
+  let decoded_nodes : Array[V6DecodedNode] = Array(
+    capacity=asset.nodes.length(),
+  )
+  for n in asset.nodes {
+    let (instance_count, instance_transforms, instance_matrices_f32_le) = match
+      n.gpu_instancing {
+      None => (0, [], Bytes::from_array([]))
+      Some(gi) => {
+        let flat_mats : Array[Float] = Array(capacity=gi.instance_count * 16)
+        for trs in gi.transforms {
+          let mat = v6_trs_to_mat4(trs)
+          for k = 0; k < mat.length(); k = k + 1 {
+            flat_mats.push(mat[k])
+          }
+        }
+        (gi.instance_count, gi.transforms, pack_f32_array_le(flat_mats))
+      }
+    }
+    decoded_nodes.push({
+      index: n.index,
+      name: n.name,
+      parent: n.parent,
+      children: n.children,
+      mesh: n.mesh,
+      skin: n.skin,
+      light: n.light,
+      has_explicit_matrix: n.has_explicit_matrix,
+      trs: n.trs,
+      matrix: n.local_matrix,
+      matrix_f32_le: pack_f32_array_le(n.local_matrix),
+      morph_weights: n.morph_weights,
+      instance_count,
+      instance_transforms,
+      instance_matrices_f32_le,
+    })
+  }
+
+  let decoded_skins : Array[V6DecodedSkin] = Array(
+    capacity=asset.skins.length(),
+  )
+  for s in asset.skins {
+    decoded_skins.push({
+      name: s.name,
+      skeleton: s.skeleton,
+      joints: s.joints,
+      inverse_bind_matrices: s.inverse_bind_matrices,
+      inverse_bind_matrices_f32_le: pack_f32_array_le(s.inverse_bind_matrices),
+    })
+  }
+
+  let decoded_animations : Array[V6DecodedAnimation] = Array(
+    capacity=asset.clips.length(),
+  )
+  for clip in asset.clips {
+    let decoded_samplers : Array[V6DecodedAnimSampler] = Array(
+      capacity=clip.samplers.length(),
+    )
+    for smp in clip.samplers {
+      decoded_samplers.push({
+        interpolation: smp.interpolation,
+        interpolation_str: v4_interpolation_as_str(smp.interpolation),
+        stride_floats: smp.stride_floats,
+        input_times: smp.timestamps,
+        input_times_f32_le: pack_f32_array_le(smp.timestamps),
+        output_values: smp.values,
+        output_values_f32_le: pack_f32_array_le(smp.values),
+      })
+    }
+    let decoded_channels : Array[V6DecodedAnimChannel] = Array(
+      capacity=clip.channels.length(),
+    )
+    for ch in clip.channels {
+      decoded_channels.push({
+        sampler_index: ch.sampler_index,
+        target_node: ch.target_node,
+        path: ch.path,
+        path_str: v4_anim_path_as_str(ch.path),
+      })
+    }
+    decoded_animations.push({
+      clip_id: clip.clip_id,
+      gltf_index: clip.gltf_index,
+      duration_sec: clip.duration_sec,
+      samplers: decoded_samplers,
+      channels: decoded_channels,
+    })
+  }
+
+  let decoded_images : Array[V6DecodedImage] = Array(
+    capacity=asset.images.length(),
+  )
+  for img in asset.images {
+    decoded_images.push({
+      index: img.index,
+      name: img.name,
+      mime_type: img.mime_type,
+      uri: img.uri,
+      buffer_view: img.buffer_view,
+      byte_length: img.byte_length,
+      data: img.data,
+    })
+  }
+
+  {
+    canonical_digest: asset.canonical_digest,
+    artifact_digest: asset.artifact_digest,
+    root_nodes: asset.root_nodes,
+    topological_order: asset.topological_order,
+    buffer_views: asset.buffer_views,
+    meshes: decoded_meshes,
+    nodes: decoded_nodes,
+    skins: decoded_skins,
+    animations: decoded_animations,
+    images: decoded_images,
+  }
+}
+
+///|
+/// Convenience method returning the canonical decoded payload for `self` (`SWB6-073`, `SWB6-074`).
+pub fn V6NormalizedAsset::decoded_payload(
+  self : V6NormalizedAsset,
+) -> V6DecodedPayload {
+  extract_v6_decoded_payload(self)
 }

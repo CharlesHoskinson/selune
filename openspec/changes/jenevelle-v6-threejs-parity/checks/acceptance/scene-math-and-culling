@@ -1,16 +1,20 @@
 #!/usr/bin/env node
 // Acceptance runner for capability: scene-math-and-culling (SWB6-001..SWB6-009)
-// Exercises real production code in libs/jenevelle/runtime + MoonBit bridge + Quint + v6_proofs.
+// Exercises real production runtime + live Chromium WebGL2 + Quint L1 + dual-prelude moon prove L2.
 
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  buildMinimalIndexedTriangleGlb,
+  importRuntimeModule,
+  resolveProvenanceTree,
+  runRealDualPreludeMoonProve,
+  runRealQuintInvariant,
+  withChromiumRuntimePage,
+} from "./_shared.mjs";
 
 const CAPABILITY = "scene-math-and-culling";
 
 const TIERS = {
-  "SWB6-001": "L3m",
+  "SWB6-001": "L1",
   "SWB6-002": "L2",
   "SWB6-003": "L0",
   "SWB6-004": "L0",
@@ -20,11 +24,6 @@ const TIERS = {
   "SWB6-008": "L2",
   "SWB6-009": "L0",
 };
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const CHANGE_DIR = path.resolve(__dirname, "../..");
-const REPO_ROOT = path.resolve(CHANGE_DIR, "../../..");
 
 const reqId = process.argv[2] || "";
 const tier = TIERS[reqId] || "L0";
@@ -57,121 +56,213 @@ function bytesEqual(a, b) {
   return true;
 }
 
-function getGitTree() {
-  try {
-    return execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
-  } catch {
-    return "unknown";
-  }
-}
+async function verifyLiveChromiumFrustumAndPixels(mode) {
+  const visibleGlb = buildMinimalIndexedTriangleGlb({
+    baseColorFactor: [0.95, 0.25, 0.2, 1.0],
+    translateX: 0,
+    nodeName: "tri_origin",
+    unlit: true,
+  });
+  const sentinelGlb = buildMinimalIndexedTriangleGlb({
+    baseColorFactor: [0.2, 0.95, 0.25, 1.0],
+    translateX: 10000,
+    nodeName: "tri_off_frustum",
+    unlit: true,
+  });
+  const secondaryGlb = buildMinimalIndexedTriangleGlb({
+    baseColorFactor: [0.15, 0.45, 0.95, 1.0],
+    translateX: 0.25,
+    nodeName: "tri_secondary",
+    unlit: true,
+  });
 
-function makeEnvWithLocalBin() {
-  const home = process.env.HOME || "";
-  const localBin = home ? path.join(home, ".local/bin") : "";
-  const prevPath = process.env.PATH || "";
-  const nextPath = localBin && !prevPath.split(":").includes(localBin)
-    ? `${localBin}:${prevPath}`
-    : prevPath;
-  return { ...process.env, PATH: nextPath };
-}
-
-function runQuintCheck({ modelRel, moduleName, invariant, witness, mutantRel, mutantModule }) {
-  const quintDir = path.join(CHANGE_DIR, "quint");
-  const modelPath = path.join(quintDir, modelRel);
-  const mutantPath = path.join(quintDir, mutantRel);
-  assert(existsSync(modelPath), `missing_quint_model:${modelRel}`);
-  assert(existsSync(mutantPath), `missing_quint_mutant:${mutantRel}`);
-
-  const env = makeEnvWithLocalBin();
-  const maxSamples = process.env.QUINT_MAX_SAMPLES || "2000";
-  const maxSteps = process.env.QUINT_MAX_STEPS || "20";
-
-  const execQuint = (args) => {
-    try {
-      const stdout = execFileSync("quint", args, {
-        cwd: quintDir,
-        env,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-      return { ok: true, output: stdout };
-    } catch (err) {
-      const out = `${err.stdout || ""}\n${err.stderr || ""}`;
-      return { ok: false, status: err.status, output: out };
-    }
+  const extraFiles = {
+    "/favicon.ico": Buffer.alloc(0),
+    "/visible.glb": Buffer.from(visibleGlb),
+    "/sentinel.glb": Buffer.from(sentinelGlb),
+    "/secondary.glb": Buffer.from(secondaryGlb),
   };
 
-  const tcMain = execQuint(["typecheck", modelPath]);
-  assert(tcMain.ok, `quint_typecheck_main_failed:${modelRel}`);
-  const tcMut = execQuint(["typecheck", mutantPath]);
-  assert(tcMut.ok, `quint_typecheck_mutant_failed:${mutantRel}`);
+  const result = await withChromiumRuntimePage(
+    { width: 128, height: 128, extraFiles },
+    async ({ page, consoleErrors, pageErrors }) => {
+      const evalRes = await page.evaluate(async (runMode) => {
+        const mod = await import("/runtime/index.mjs");
+        const canvas = document.getElementById("c");
+        const rt = mod.JenevelleRuntime.create(canvas, {
+          width: 128,
+          height: 128,
+          pixelRatio: 1,
+          floor: { enabled: false },
+          shadows: { enabled: false },
+          gtao: { enabled: false },
+          bloom: { enabled: false },
+          fxaa: false,
+          msaaSamples: 0,
+          clearColor: [0, 0, 0, 1],
+          preserveDrawingBuffer: true,
+        });
 
-  const invRes = execQuint([
-    "run",
-    modelPath,
-    "--main",
-    moduleName,
-    "--invariant",
-    invariant,
-    `--max-samples=${maxSamples}`,
-    `--max-steps=${maxSteps}`,
-    "--verbosity=1",
-  ]);
-  assert(invRes.ok && invRes.output.includes("[ok]"), `quint_invariant_failed:${invariant}`);
+        try {
+          const fetchBytes = async (url) => new Uint8Array(await (await fetch(url)).arrayBuffer());
+          const upVis = await rt.uploadGlb("visible_tri", await fetchBytes("/visible.glb"));
+          const upSent = await rt.uploadGlb("sentinel_tri", await fetchBytes("/sentinel.glb"));
+          if (!upVis || upVis.ok === false) throw new Error("upload_visible_tri_failed");
+          if (!upSent || upSent.ok === false) throw new Error("upload_sentinel_tri_failed");
 
-  const witRes = execQuint([
-    "run",
-    modelPath,
-    "--main",
-    moduleName,
-    "--invariant",
-    `not(${witness})`,
-    `--max-samples=${maxSamples}`,
-    `--max-steps=${maxSteps}`,
-    "--verbosity=1",
-  ]);
-  assert(!witRes.ok && witRes.output.includes("[violation]"), `quint_witness_unreached:${witness}`);
+          const gl = rt.gl;
+          if (!gl) throw new Error("missing_webgl2_context");
 
-  const mutRes = execQuint([
-    "run",
-    mutantPath,
-    "--main",
-    mutantModule,
-    "--invariant",
-    invariant,
-    `--max-samples=${maxSamples}`,
-    `--max-steps=${maxSteps}`,
-    "--verbosity=1",
-  ]);
-  assert(!mutRes.ok && mutRes.output.includes("[violation]"), `quint_mutant_survived:${mutantRel}`);
-}
+          let indexedDraws = 0;
+          const origDrawElements = gl.drawElements.bind(gl);
+          gl.drawElements = (...args) => {
+            indexedDraws += 1;
+            return origDrawElements(...args);
+          };
 
-function verifyV6ProofKernel(kernelName, resultPredicateName) {
-  const proofsDir = path.join(REPO_ROOT, "libs/jenevelle/v6_proofs");
-  const kernelsFile = path.join(proofsDir, "v6_kernels.mbt");
-  const specFile = path.join(proofsDir, "v6_spec.mbtp");
-  const witnessFile = path.join(proofsDir, "v6_witnesses.mbt");
-  const mbtiFile = path.join(proofsDir, "pkg.generated.mbti");
+          const readStats = () => {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            const buf = new Uint8Array(128 * 128 * 4);
+            gl.readPixels(0, 0, 128, 128, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+            let nonBlank = 0;
+            for (let i = 0; i < buf.length; i += 4) {
+              if (buf[i] > 10 || buf[i + 1] > 10 || buf[i + 2] > 10) nonBlank += 1;
+            }
+            const centerIdx = (64 * 128 + 64) * 4;
+            return {
+              nonBlank,
+              centerRgb: [buf[centerIdx], buf[centerIdx + 1], buf[centerIdx + 2]],
+              pixels: buf,
+            };
+          };
 
-  for (const f of [kernelsFile, specFile, witnessFile, mbtiFile]) {
-    assert(existsSync(f), `missing_v6_proofs_file:${path.basename(f)}`);
-  }
+          const baseCamera = {
+            position: [0, 0, 3.0],
+            target: [0, 0, 0],
+            up: [0, 1, 0],
+            fovY: (60 * Math.PI) / 180,
+            near: 0.1,
+            far: 100,
+          };
 
-  const kernelsSrc = readFileSync(kernelsFile, "utf8");
-  const specSrc = readFileSync(specFile, "utf8");
-  const witnessSrc = readFileSync(witnessFile, "utf8");
-  const mbtiSrc = readFileSync(mbtiFile, "utf8");
+          // 1. Visible origin triangle + off-frustum sentinel at X = +10000
+          indexedDraws = 0;
+          const bothFrame = rt.renderFrame({
+            camera: baseCamera,
+            meshes: [{ model: "visible_tri" }, { model: "sentinel_tri" }],
+            cull: true,
+          });
+          if (!bothFrame || bothFrame.ok !== true) {
+            throw new Error(`both_renderFrame_failed:${bothFrame?.code || bothFrame?.reason || "unknown"}`);
+          }
+          const bothIndexedDraws = indexedDraws;
+          const bothPx = readStats();
 
-  assert(kernelsSrc.includes(`pub fn ${kernelName}(`), `missing_kernel_def:${kernelName}`);
-  assert(kernelsSrc.includes("proof_ensure:"), `missing_proof_ensure:${kernelName}`);
-  assert(kernelsSrc.includes(resultPredicateName), `missing_kernel_predicate_ref:${resultPredicateName}`);
-  assert(specSrc.includes(`predicate ${resultPredicateName}(`), `missing_spec_predicate:${resultPredicateName}`);
-  assert(witnessSrc.includes(kernelName), `missing_proof_witness:${kernelName}`);
-  assert(mbtiSrc.includes(`pub fn ${kernelName}(`), `missing_mbti_export:${kernelName}`);
+          // 2. Off-frustum sentinel ONLY at X = +10000 -> must emit 0 camera draw calls
+          indexedDraws = 0;
+          const sentinelFrame = rt.renderFrame({
+            camera: baseCamera,
+            meshes: [{ model: "sentinel_tri" }],
+            cull: true,
+          });
+          if (!sentinelFrame || sentinelFrame.ok !== true) {
+            throw new Error(`sentinel_renderFrame_failed:${sentinelFrame?.code || sentinelFrame?.reason || "unknown"}`);
+          }
+          const sentinelIndexedDraws = indexedDraws;
+          const sentinelPx = readStats();
+
+          let extraOk = true;
+          if (runMode === "projection") {
+            const orthoProj = mod.createProjectionMatrix(
+              { type: "orthographic", left: -1.5, right: 1.5, bottom: -1.5, top: 1.5, near: 0.1, far: 50 },
+              "webgl2",
+            );
+            const orthoFrame = rt.renderFrame({
+              camera: { ...baseCamera, projMatrix: orthoProj },
+              meshes: [{ model: "visible_tri" }, { model: "sentinel_tri" }],
+              cull: true,
+            });
+            const orthoPx = readStats();
+            extraOk =
+              Boolean(orthoFrame && orthoFrame.ok === true) &&
+              orthoFrame.cullingStats.culled >= 1 &&
+              orthoFrame.cullingStats.visible === 1 &&
+              orthoPx.nonBlank > 100;
+          } else if (runMode === "sorting") {
+            await rt.uploadGlb("secondary_tri", await fetchBytes("/secondary.glb"));
+            indexedDraws = 0;
+            const sortFrame = rt.renderFrame({
+              camera: baseCamera,
+              meshes: [
+                { model: "visible_tri", translation: [0, 0, -0.4] },
+                { model: "secondary_tri", translation: [0, 0, 0.2] },
+                { model: "sentinel_tri" },
+              ],
+              cull: true,
+            });
+            const sortPx = readStats();
+            let diffPixels = 0;
+            for (let i = 0; i < sortPx.pixels.length; i += 4) {
+              const d =
+                Math.abs(sortPx.pixels[i] - bothPx.pixels[i]) +
+                Math.abs(sortPx.pixels[i + 1] - bothPx.pixels[i + 1]) +
+                Math.abs(sortPx.pixels[i + 2] - bothPx.pixels[i + 2]);
+              if (d > 25) diffPixels += 1;
+            }
+            extraOk =
+              Boolean(sortFrame && sortFrame.ok === true) &&
+              sortFrame.drawCalls === 2 &&
+              indexedDraws === 2 &&
+              sortFrame.cullingStats.culled >= 1 &&
+              sortPx.nonBlank > 100 &&
+              diffPixels > 50;
+          }
+
+          return {
+            bothDrawCalls: bothFrame.drawCalls,
+            bothIndexedDraws,
+            bothCulling: bothFrame.cullingStats,
+            bothNonBlank: bothPx.nonBlank,
+            bothCenterRgb: bothPx.centerRgb,
+            sentinelDrawCalls: sentinelFrame.drawCalls,
+            sentinelIndexedDraws,
+            sentinelCulling: sentinelFrame.cullingStats,
+            sentinelNonBlank: sentinelPx.nonBlank,
+            extraOk,
+          };
+        } finally {
+          rt.dispose();
+        }
+      }, mode);
+
+      return { evalRes, consoleErrors, pageErrors };
+    },
+  );
+
+  assert(
+    result.consoleErrors.length === 0 && result.pageErrors.length === 0,
+    `chromium_runtime_errors:${[...result.consoleErrors, ...result.pageErrors].join("|")}`,
+  );
+  const r = result.evalRes;
+  assert(r.bothNonBlank > 100, `visible_triangle_blank_pixels:${r.bothNonBlank}`);
+  assert(
+    r.bothDrawCalls === 1 && r.bothIndexedDraws === 1,
+    `expected_1_visible_draw_got:${r.bothDrawCalls}/${r.bothIndexedDraws}`,
+  );
+  assert(
+    r.bothCulling && r.bothCulling.visible === 1 && r.bothCulling.culled >= 1,
+    `both_culling_mismatch:${JSON.stringify(r.bothCulling)}`,
+  );
+  assert(
+    r.sentinelDrawCalls === 0 && r.sentinelIndexedDraws === 0,
+    `sentinel_must_emit_0_draws_got:${r.sentinelDrawCalls}/${r.sentinelIndexedDraws}`,
+  );
+  assert(
+    r.sentinelCulling && r.sentinelCulling.visible === 0 && r.sentinelCulling.culled >= 1,
+    `sentinel_culling_mismatch:${JSON.stringify(r.sentinelCulling)}`,
+  );
+  assert(r.sentinelNonBlank === 0, `sentinel_only_must_be_blank_got:${r.sentinelNonBlank}`);
+  assert(r.extraOk === true, `chromium_mode_${mode}_check_failed`);
 }
 
 function makeSeededPrng(seed) {
@@ -311,8 +402,7 @@ async function main() {
     fail(`unknown_requirement:${reqId}`);
   }
 
-  const runtimeUrl = pathToFileURL(path.join(REPO_ROOT, "libs/jenevelle/runtime/index.mjs")).href;
-  const rt = await import(runtimeUrl);
+  const rt = await importRuntimeModule("index.mjs");
 
   const {
     DynamicBVH,
@@ -339,18 +429,19 @@ async function main() {
   } = rt;
 
   // =========================================================================
-  // SWB6-001: Atomic graph edit rejection (L3m)
+  // SWB6-001: Atomic graph edit rejection (L1)
   // =========================================================================
   if (reqId === "SWB6-001") {
     // 1. Formal Quint invariant + witness + single-fault mutant check
-    runQuintCheck({
-      modelRel: "scene_and_postfx.qnt",
-      moduleName: "scene_and_postfx",
-      invariant: "inv_swb6_001",
-      witness: "witness_swb6_001",
-      mutantRel: "mutants/mut_swb6_001.qnt",
-      mutantModule: "mut_swb6_001",
-    });
+    const qRes = runRealQuintInvariant(
+      "scene_and_postfx.qnt",
+      "scene_and_postfx",
+      "inv_swb6_001",
+      "not(witness_swb6_001)",
+      "mut_swb6_001.qnt",
+      "mut_swb6_001",
+    );
+    assert(qRes.ok && qRes.witnessReached && qRes.mutantKilled, "quint_swb6_001_failed");
 
     // 2. Positive acceptance on live JenevelleScene + MoonBit bridge
     const scene = new JenevelleScene();
@@ -460,7 +551,8 @@ async function main() {
   // SWB6-002: Dirty subtree matrix recomputation (L2)
   // =========================================================================
   else if (reqId === "SWB6-002") {
-    verifyV6ProofKernel("dirty_subtree_mul_budget", "dirty_subtree_mul_budget_result_valid");
+    const proveRes = runRealDualPreludeMoonProve("dirty_subtree_mul_budget");
+    assert(proveRes.ok && proveRes.mathGoals >= 56 && proveRes.machineGoals >= 56, "moon_prove_dirty_subtree_failed");
 
     const scene = new JenevelleScene();
     const rootId = scene.createNode({ name: "root", position: [0, 0, 0] });
@@ -638,6 +730,9 @@ async function main() {
       const swappedOnGl = verifyBackendProjection(wgpuProj, cam, "webgl2");
       assert(swappedOnGl.ok === false, `swapped_wgpu_on_gl_must_fail:${cam.type}`);
     }
+
+    // Live Chromium renderFrame + readPixels + off-frustum culling gate
+    await verifyLiveChromiumFrustumAndPixels("projection");
   }
 
   // =========================================================================
@@ -769,6 +864,9 @@ async function main() {
     });
     const neg2 = checkPerViewCulling(camCulled, reusedShadow);
     assert(neg2.ok === false && neg2.reason === "shadow_caster_missing_in_shadow_pass", "reused_camera_shadow_must_fail");
+
+    // Live Chromium renderFrame + readPixels + off-frustum culling gate
+    await verifyLiveChromiumFrustumAndPixels("culling");
   }
 
   // =========================================================================
@@ -1039,14 +1137,15 @@ async function main() {
   // =========================================================================
   else if (reqId === "SWB6-007") {
     // 1. Formal Quint invariant + witness + single-fault mutant check
-    runQuintCheck({
-      modelRel: "scene_and_postfx.qnt",
-      moduleName: "scene_and_postfx",
-      invariant: "inv_swb6_007",
-      witness: "witness_swb6_007",
-      mutantRel: "mutants/mut_swb6_007.qnt",
-      mutantModule: "mut_swb6_007",
-    });
+    const qRes = runRealQuintInvariant(
+      "scene_and_postfx.qnt",
+      "scene_and_postfx",
+      "inv_swb6_007",
+      "not(witness_swb6_007)",
+      "mut_swb6_007.qnt",
+      "mut_swb6_007",
+    );
+    assert(qRes.ok && qRes.witnessReached && qRes.mutantKilled, "quint_swb6_007_failed");
 
     // 2. Positive acceptance on live JenevelleScene.selectLod
     const MASK_BASE = 1 << 0;
@@ -1121,7 +1220,8 @@ async function main() {
   // SWB6-008: Deterministic rational frame time (L2)
   // =========================================================================
   else if (reqId === "SWB6-008") {
-    verifyV6ProofKernel("rational_tick_advance_checked", "rational_tick_advance_result_valid");
+    const proveRes = runRealDualPreludeMoonProve("rational_tick_advance_checked");
+    assert(proveRes.ok && proveRes.mathGoals >= 56 && proveRes.machineGoals >= 56, "moon_prove_rational_tick_failed");
 
     const sequence = [
       { num: 1, den: 60 },
@@ -1326,9 +1426,12 @@ async function main() {
     // Verify resync restores coherence
     cache.resyncFromDevice(gl);
     assert(cache.auditAgainstDevice(gl).synchronized === true, "resync_must_restore_coherence");
+
+    // Live Chromium renderFrame + readPixels + off-frustum culling gate
+    await verifyLiveChromiumFrustumAndPixels("sorting");
   }
 
-  const tree = getGitTree();
+  const tree = resolveProvenanceTree();
   process.stdout.write(
     `verdict=passed requirement=${reqId} capability=${CAPABILITY} tier=${tier} positive=passed negative_control=passed tree=${tree}\n`,
   );

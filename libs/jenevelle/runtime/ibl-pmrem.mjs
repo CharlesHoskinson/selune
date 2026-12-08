@@ -1550,6 +1550,7 @@ export class StudioIblPmrem {
       throw new RangeError(`setEnvironmentRotation requires a finite radian angle, got ${yawRadians}`);
     }
     this.environmentRotation = yawRadians;
+    this.prefilterBakedYaw = yawRadians;
     this.rotationMatrix3 = makeEnvRotationMatrix3(yawRadians);
     this.irradianceSH = rotateIrradianceSHYaw(this.baseIrradianceSH, yawRadians);
     this._rebakeActivePrefilter();
@@ -1672,6 +1673,7 @@ export function createStudioIbl(gl, options = {}) {
     cubemapSize: baseSize,
     source: "studio_room",
     environmentRotation: initialYaw,
+    prefilterBakedYaw: initialYaw,
     rotationMatrix3: makeEnvRotationMatrix3(initialYaw),
     skyboxBackground: {
       enabled: Boolean(options.skyboxBackground && options.skyboxBackground.enabled),
@@ -1693,6 +1695,7 @@ export function createStudioIbl(gl, options = {}) {
         throw new RangeError(`setEnvironmentRotation requires a finite radian angle, got ${yawRadians}`);
       }
       handle.environmentRotation = yawRadians;
+      handle.prefilterBakedYaw = yawRadians;
       handle.rotationMatrix3 = makeEnvRotationMatrix3(yawRadians);
       handle.irradianceSH = rotateIrradianceSHYaw(baseIrradianceSH, yawRadians);
       const next = bakeStudioPrefilterCubemap(
@@ -1776,6 +1779,7 @@ export function createEquirectIbl(gl, float32Rgba, width, height, options = {}) 
     cubemapSize: baseSize,
     source: options.source || "equirect",
     environmentRotation: initialYaw,
+    prefilterBakedYaw: initialYaw,
     rotationMatrix3: makeEnvRotationMatrix3(initialYaw),
     skyboxBackground: {
       enabled: Boolean(options.skyboxBackground && options.skyboxBackground.enabled),
@@ -1797,6 +1801,7 @@ export function createEquirectIbl(gl, float32Rgba, width, height, options = {}) 
         throw new RangeError(`setEnvironmentRotation requires a finite radian angle, got ${yawRadians}`);
       }
       handle.environmentRotation = yawRadians;
+      handle.prefilterBakedYaw = yawRadians;
       handle.rotationMatrix3 = makeEnvRotationMatrix3(yawRadians);
       handle.irradianceSH = rotateIrradianceSHYaw(baseIrradianceSH, yawRadians);
       const next = bakeEquirectPrefilterCubemap(

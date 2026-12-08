@@ -547,7 +547,19 @@ pub fn PipelineVariantCache::resolve_or_compile(
     Some(bucket) => {
       for i = 0; i < bucket.length(); i = i + 1 {
         let existing = bucket[i]
-        if existing.key == key && existing.active_generation == self.active_generation {
+        let core_match = @v6p.pipeline_cache_key_match(
+          existing.key.ir_descriptor_digest == key.ir_descriptor_digest,
+          existing.key.binding_layout_signature == key.binding_layout_signature,
+          existing.key.color_attachment_formats == key.color_attachment_formats &&
+          existing.key.depth_attachment_format == key.depth_attachment_format,
+          existing.key.sample_count == key.sample_count,
+          existing.active_generation == self.active_generation &&
+          existing.key.device_generation == key.device_generation,
+        )
+        if core_match &&
+          existing.key.specialization_constants == key.specialization_constants &&
+          existing.key.abi_sha256 == key.abi_sha256 &&
+          existing.key.backend == key.backend {
           self.hits = self.hits + 1
           return Ok(PipelineHit(existing))
         }
@@ -642,7 +654,22 @@ pub fn PipelineVariantCache::validate_pipeline_for_draw(
           ),
         )
       }
-      if entry.key != expected_key {
+      let core_match = @v6p.pipeline_cache_key_match(
+        entry.key.ir_descriptor_digest == expected_key.ir_descriptor_digest,
+        entry.key.binding_layout_signature ==
+        expected_key.binding_layout_signature,
+        entry.key.color_attachment_formats ==
+        expected_key.color_attachment_formats &&
+        entry.key.depth_attachment_format ==
+        expected_key.depth_attachment_format,
+        entry.key.sample_count == expected_key.sample_count,
+        entry.key.device_generation == expected_key.device_generation,
+      )
+      if !core_match ||
+        entry.key.specialization_constants !=
+        expected_key.specialization_constants ||
+        entry.key.abi_sha256 != expected_key.abi_sha256 ||
+        entry.key.backend != expected_key.backend {
         return Err(
           KeyFieldMismatch(
             reason="submitted pipeline_id structural descriptor does not match requested key",

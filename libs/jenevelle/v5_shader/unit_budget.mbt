@@ -1315,21 +1315,33 @@ pub fn validate_multistage_unit_plan(
       max_v_unit = b.unit_index
     }
   }
-  // 4. Validate combined fragment + vertex texture/sampler budgets
-  let combined_tex = frag_summary.texture_count + v_count
-  let combined_samp = frag_summary.sampler_count + v_count
-  if combined_tex > limits.combined_max_textures {
+  // 4. Validate combined fragment + vertex texture/sampler budgets via proved v6 kernel (SWB6-021)
+  let (tex_ok, combined_tex) = @v6p.texture_unit_budget_checked(
+    frag_summary.texture_count,
+    v_count,
+    limits.fragment_max_textures,
+    limits.vertex_max_textures,
+    limits.combined_max_textures,
+  )
+  if !tex_ok {
     return Err(
       CombinedTextureBudgetExceeded(
-        count=combined_tex,
+        count=frag_summary.texture_count + v_count,
         limit=limits.combined_max_textures,
       ),
     )
   }
-  if combined_samp > limits.combined_max_samplers {
+  let (samp_ok, combined_samp) = @v6p.texture_unit_budget_checked(
+    frag_summary.sampler_count,
+    v_count,
+    limits.fragment_max_samplers,
+    limits.vertex_max_samplers,
+    limits.combined_max_samplers,
+  )
+  if !samp_ok {
     return Err(
       CombinedSamplerBudgetExceeded(
-        count=combined_samp,
+        count=frag_summary.sampler_count + v_count,
         limit=limits.combined_max_samplers,
       ),
     )

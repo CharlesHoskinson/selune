@@ -36,10 +36,12 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const RUNTIME_DIR = path.dirname(__filename);
-const BUNDLER_PATH = path.join(
-  os.homedir(),
-  "workflowskills/skills/animation-demo/scripts/bundle_file_demo.mjs",
-);
+const BUNDLER_PATH =
+  process.env.JENEVELLE_BUNDLER_PATH ||
+  path.join(
+    os.homedir(),
+    "workflowskills/skills/animation-demo/scripts/bundle_file_demo.mjs",
+  );
 const STRICT_CSP =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'";
 

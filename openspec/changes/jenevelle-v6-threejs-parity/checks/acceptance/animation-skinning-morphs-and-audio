@@ -3,17 +3,19 @@
 // Covers SWB6-064 through SWB6-072.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import {
+  importRuntimeModule,
+  resolveProvenanceTree,
+  runRealQuintInvariant,
+  withChromiumRuntimePage,
+} from "./_shared.mjs";
 
 const CAPABILITY = "animation-skinning-morphs-and-audio";
-const REPO_ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
-const RUNTIME_DIR = new URL("../../../../../libs/jenevelle/runtime/", import.meta.url);
 
-const runtimeIndex = await import(new URL("index.mjs", RUNTIME_DIR).href);
-const bridge = await import(new URL("moonbit-bridge.mjs", RUNTIME_DIR).href);
-const animAudio = await import(new URL("animation-audio.mjs", RUNTIME_DIR).href);
-const sceneGraph = await import(new URL("scene-graph.mjs", RUNTIME_DIR).href);
+const runtimeIndex = await importRuntimeModule("index.mjs");
+const bridge = await importRuntimeModule("moonbit-bridge.mjs");
+const animAudio = await importRuntimeModule("animation-audio.mjs");
+const sceneGraph = await importRuntimeModule("scene-graph.mjs");
 
 const {
   AnimationClipSampler,
@@ -73,11 +75,217 @@ const TIERS = Object.freeze({
   "SWB6-072": "L0",
 });
 
-function getGitTree() {
-  return execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-  }).trim();
+function packGlbFromJsonAndBin(gltf, binChunks) {
+  const paddedChunks = [];
+  for (const chunk of binChunks) {
+    paddedChunks.push(chunk);
+    const pad = (4 - (chunk.length % 4)) % 4;
+    if (pad) paddedChunks.push(Buffer.alloc(pad));
+  }
+  const binBuf = Buffer.concat(paddedChunks);
+  gltf.buffers = [{ byteLength: binBuf.length }];
+  let jsonBuf = Buffer.from(JSON.stringify(gltf), "utf8");
+  const jsonPad = (4 - (jsonBuf.length % 4)) % 4;
+  if (jsonPad) jsonBuf = Buffer.concat([jsonBuf, Buffer.alloc(jsonPad, 0x20)]);
+  const totalLen = 12 + 8 + jsonBuf.length + 8 + binBuf.length;
+  const out = Buffer.alloc(totalLen);
+  out.writeUInt32LE(0x46546c67, 0);
+  out.writeUInt32LE(2, 4);
+  out.writeUInt32LE(totalLen, 8);
+  out.writeUInt32LE(jsonBuf.length, 12);
+  out.writeUInt32LE(0x4e4f534a, 16);
+  jsonBuf.copy(out, 20);
+  const binOff = 20 + jsonBuf.length;
+  out.writeUInt32LE(binBuf.length, binOff);
+  out.writeUInt32LE(0x004e4942, binOff + 4);
+  binBuf.copy(out, binOff + 8);
+  return new Uint8Array(out);
+}
+
+function vec3MinMax(arr) {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < arr.length; i += 3) {
+    for (let c = 0; c < 3; c += 1) {
+      if (arr[i + c] < min[c]) min[c] = arr[i + c];
+      if (arr[i + c] > max[c]) max[c] = arr[i + c];
+    }
+  }
+  return { min, max };
+}
+
+/**
+ * Builds a valid glTF 2.0 GLB with a 256-joint skin (binding vertices through joint 255)
+ * and optional 32 morph targets (activating slot 31 and normal-only slot 15).
+ */
+function buildDeformableGlb({
+  positions = new Float32Array([-0.55, -0.45, 0.0, 0.25, -0.45, 0.0, -0.15, 0.55, 0.0]),
+  normals = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+  joints0 = new Uint16Array([255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0]),
+  weights0 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]),
+  includeSkin256 = true,
+  includeMorph32 = false,
+  target31PosDelta = [1.05, 0.15, 0.0],
+  target15NormalDelta = [0.75, 0.35, -0.25],
+  baseColorFactor = [0.92, 0.32, 0.22, 1.0],
+  unlit = false,
+} = {}) {
+  const uvs = new Float32Array([0, 0, 1, 0, 0.5, 1]);
+  const indices = new Uint16Array([0, 1, 2]);
+  const vertCount = positions.length / 3;
+
+  const chunks = [];
+  const bufferViews = [];
+  const accessors = [];
+  let byteOffset = 0;
+
+  const appendView = (typedArr, target) => {
+    const raw = Buffer.from(typedArr.buffer, typedArr.byteOffset, typedArr.byteLength);
+    const pad = (4 - (raw.length % 4)) % 4;
+    const viewIdx = bufferViews.length;
+    bufferViews.push({
+      buffer: 0,
+      byteOffset,
+      byteLength: raw.length,
+      ...(target ? { target } : {}),
+    });
+    chunks.push(raw);
+    byteOffset += raw.length + pad;
+    return viewIdx;
+  };
+
+  const posView = appendView(positions, 34962);
+  const normView = appendView(normals, 34962);
+  const uvView = appendView(uvs, 34962);
+  const idxView = appendView(indices, 34963);
+
+  const posMM = vec3MinMax(positions);
+  const posAcc = accessors.length;
+  accessors.push({ bufferView: posView, componentType: 5126, count: vertCount, type: "VEC3", min: posMM.min, max: posMM.max });
+  const normAcc = accessors.length;
+  accessors.push({ bufferView: normView, componentType: 5126, count: vertCount, type: "VEC3" });
+  const uvAcc = accessors.length;
+  accessors.push({ bufferView: uvView, componentType: 5126, count: vertCount, type: "VEC2" });
+  const idxAcc = accessors.length;
+  accessors.push({ bufferView: idxView, componentType: 5123, count: indices.length, type: "SCALAR" });
+
+  const attributes = { POSITION: posAcc, NORMAL: normAcc, TEXCOORD_0: uvAcc };
+  const nodes = [{ name: "deformable_mesh", mesh: 0 }];
+  const sceneNodes = [0];
+  let skins;
+
+  if (includeSkin256) {
+    const jointsView = appendView(joints0, 34962);
+    const weightsView = appendView(weights0, 34962);
+    const jointsAcc = accessors.length;
+    accessors.push({ bufferView: jointsView, componentType: 5123, count: vertCount, type: "VEC4" });
+    const weightsAcc = accessors.length;
+    accessors.push({ bufferView: weightsView, componentType: 5126, count: vertCount, type: "VEC4" });
+    attributes.JOINTS_0 = jointsAcc;
+    attributes.WEIGHTS_0 = weightsAcc;
+
+    const ibms = new Float32Array(256 * 16);
+    for (let j = 0; j < 256; j += 1) {
+      const o = j * 16;
+      ibms[o] = 1; ibms[o + 5] = 1; ibms[o + 10] = 1; ibms[o + 15] = 1;
+    }
+    const ibmView = appendView(ibms, 0);
+    const ibmAcc = accessors.length;
+    accessors.push({ bufferView: ibmView, componentType: 5126, count: 256, type: "MAT4" });
+
+    const jointNodeIndices = [];
+    for (let j = 0; j < 256; j += 1) {
+      const nodeIdx = nodes.length;
+      nodes.push({ name: `joint_${j}` });
+      jointNodeIndices.push(nodeIdx);
+      sceneNodes.push(nodeIdx);
+    }
+    nodes[0].skin = 0;
+    skins = [{ name: "rig_256", joints: jointNodeIndices, inverseBindMatrices: ibmAcc }];
+  }
+
+  let targets;
+  let meshWeights;
+  if (includeMorph32) {
+    targets = [];
+    meshWeights = new Array(32).fill(0);
+    for (let t = 0; t < 32; t += 1) {
+      const pDelta = new Float32Array(vertCount * 3);
+      const nDelta = new Float32Array(vertCount * 3);
+      if (t === 31) {
+        for (let v = 0; v < vertCount; v += 1) {
+          pDelta[v * 3] = target31PosDelta[0];
+          pDelta[v * 3 + 1] = target31PosDelta[1];
+          pDelta[v * 3 + 2] = target31PosDelta[2];
+        }
+      } else if (t === 15) {
+        for (let v = 0; v < vertCount; v += 1) {
+          nDelta[v * 3] = target15NormalDelta[0];
+          nDelta[v * 3 + 1] = target15NormalDelta[1];
+          nDelta[v * 3 + 2] = target15NormalDelta[2];
+        }
+      }
+      const pView = appendView(pDelta, 34962);
+      const nView = appendView(nDelta, 34962);
+      const mm = vec3MinMax(pDelta);
+      const pAcc = accessors.length;
+      accessors.push({ bufferView: pView, componentType: 5126, count: vertCount, type: "VEC3", min: mm.min, max: mm.max });
+      const nAcc = accessors.length;
+      accessors.push({ bufferView: nView, componentType: 5126, count: vertCount, type: "VEC3" });
+      targets.push({ POSITION: pAcc, NORMAL: nAcc });
+    }
+  }
+
+  const material = {
+    name: "deform_mat",
+    doubleSided: true,
+    pbrMetallicRoughness: {
+      baseColorFactor,
+      metallicFactor: 0.05,
+      roughnessFactor: 0.45,
+    },
+    ...(unlit ? { extensions: { KHR_materials_unlit: {} } } : {}),
+  };
+
+  const gltf = {
+    asset: { version: "2.0" },
+    ...(unlit ? { extensionsUsed: ["KHR_materials_unlit"] } : {}),
+    scene: 0,
+    scenes: [{ nodes: sceneNodes }],
+    nodes,
+    ...(skins ? { skins } : {}),
+    meshes: [
+      {
+        name: "deformable_tri_mesh",
+        ...(meshWeights ? { weights: meshWeights } : {}),
+        primitives: [
+          {
+            attributes,
+            indices: idxAcc,
+            material: 0,
+            ...(targets ? { targets } : {}),
+          },
+        ],
+      },
+    ],
+    materials: [material],
+    bufferViews,
+    accessors,
+  };
+
+  return packGlbFromJsonAndBin(gltf, chunks);
+}
+
+async function runLiveDeformCheck(extraFiles, pageFn, arg = {}, { width = 128, height = 128 } = {}) {
+  return withChromiumRuntimePage(
+    { width, height, extraFiles: { "/favicon.ico": Buffer.alloc(0), ...extraFiles } },
+    async ({ page, consoleErrors, pageErrors }) => {
+      const res = await page.evaluate(pageFn, arg);
+      assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join("; ")}`);
+      assert.equal(consoleErrors.length, 0, `Unexpected console errors: ${consoleErrors.join("; ")}`);
+      return res;
+    },
+  );
 }
 
 function approxEq(a, b, tol = 1e-5, msg = "") {
@@ -375,12 +583,25 @@ function checkSwb6065() {
   assert.equal(badPlay.ok, false);
   assert.equal(badPlay.refused, true);
   assert.equal(badPlay.code, "UNDECLARED_TRANSITION");
+
+  // Real Quint L1 model-checked invariant + witness reachability + single-fault mutant kill
+  const qRes = runRealQuintInvariant(
+    "media_and_assets.qnt",
+    "media_and_assets",
+    "inv_swb6_065",
+    "witness_swb6_065",
+    "mut_swb6_065.qnt",
+    "mut_swb6_065",
+  );
+  assert.equal(qRes.ok, true, "Quint inv_swb6_065 must hold");
+  assert.equal(qRes.witnessReached, true, "Quint witness_swb6_065 must be reachable");
+  assert.equal(qRes.mutantKilled, true, "Quint mut_swb6_065 must be killed");
 }
 
 // ---------------------------------------------------------------------------
 // SWB6-066: Full capacity GPU joint palette skinning (256 joints) (tier L0)
 // ---------------------------------------------------------------------------
-function checkSwb6066() {
+async function checkSwb6066() {
   assert.equal(V4_CORE_MAX_JOINTS, 256);
   assert.equal(JOINT_PALETTE_BYTE_LENGTH, 16384);
 
@@ -493,12 +714,148 @@ function checkSwb6066() {
     (err) => err instanceof JenevelleRefusalError && err.code === "JOINT_INDEX_OUT_OF_RANGE",
   );
   assert.equal(glUploadCount, uploadsBeforeBad, "Out-of-range joint refusal must issue 0 GPU uploads");
+
+  // Real Live Chromium WebGL2 renderFrame + readPixels Gate (256-joint GLB, animating joint 255)
+  const skin256Glb = buildDeformableGlb({
+    includeSkin256: true,
+    includeMorph32: false,
+    baseColorFactor: [0.95, 0.35, 0.18, 1.0],
+    unlit: true,
+  });
+  const live = await runLiveDeformCheck(
+    { "/skin256.glb": Buffer.from(skin256Glb) },
+    async () => {
+      const { JenevelleRuntime, mat4Identity, mat4Translate } = await import("/runtime/index.mjs");
+      const { SkinningRig } = await import("/runtime/animation-audio.mjs");
+      const glbBuf = new Uint8Array(await (await fetch("/skin256.glb")).arrayBuffer());
+      const camera = { position: [0, 0, 3.2], target: [0, 0, 0], up: [0, 1, 0], fovY: 0.8, near: 0.1, far: 30 };
+      const c = document.getElementById("c");
+      const rt = new JenevelleRuntime(c, {
+        width: 128,
+        height: 128,
+        msaaSamples: 1,
+        shadows: { enabled: false },
+        floor: { enabled: false },
+        clearColor: [0.02, 0.02, 0.04, 1.0],
+      });
+      const readPx = () => {
+        const gl = rt.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.finish();
+        const px = new Uint8Array(rt.drawingBufferWidth * rt.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, rt.drawingBufferWidth, rt.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      const centroid = (px, w, h) => {
+        let count = 0;
+        let sumX = 0;
+        let sumY = 0;
+        for (let y = 0; y < h; y += 1) {
+          for (let x = 0; x < w; x += 1) {
+            const idx = (y * w + x) * 4;
+            if (px[idx] > 70) {
+              count += 1;
+              sumX += x;
+              sumY += y;
+            }
+          }
+        }
+        return { count, cx: count ? sumX / count : -1, cy: count ? sumY / count : -1 };
+      };
+      try {
+        await rt.uploadGlb("skin256", glbBuf);
+        const mdl = rt.getModel("skin256");
+        const uploadedJointCount = mdl?.skins?.[0]?.joints?.length || 0;
+        const primHasSkinning = Boolean(mdl?.meshes?.[0]?.primitives?.[0]?.hasSkinning);
+
+        const rigBind = new SkinningRig({ jointCount: 256 });
+        const matsBind = Array.from({ length: 256 }, () => mat4Identity());
+        rigBind.computeJointPalette(matsBind);
+
+        const rigMoved = new SkinningRig({ jointCount: 256 });
+        const matsMoved = Array.from({ length: 256 }, () => mat4Identity());
+        matsMoved[255] = mat4Translate(1.1, 0.25, 0.0);
+        rigMoved.computeJointPalette(matsMoved);
+
+        const rBind = rt.renderFrame({
+          camera,
+          meshes: [{ model: "skin256", skinningRig: rigBind }],
+          bloom: { enabled: false },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxBind = readPx();
+
+        const rMoved = rt.renderFrame({
+          camera,
+          meshes: [{ model: "skin256", skinningRig: rigMoved }],
+          bloom: { enabled: false },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxMoved = readPx();
+
+        // Bind-pose negative control: returning to bind pose reproduces exact bind pixels
+        const rBindAgain = rt.renderFrame({
+          camera,
+          meshes: [{ model: "skin256", skinningRig: rigBind }],
+          bloom: { enabled: false },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxBindAgain = readPx();
+
+        let changedMoved = 0;
+        let changedRepeatBind = 0;
+        for (let i = 0; i < pxBind.length; i += 4) {
+          const dM = Math.max(
+            Math.abs(pxBind[i] - pxMoved[i]),
+            Math.abs(pxBind[i + 1] - pxMoved[i + 1]),
+            Math.abs(pxBind[i + 2] - pxMoved[i + 2]),
+          );
+          if (dM > 20) changedMoved += 1;
+          const dR = Math.max(
+            Math.abs(pxBind[i] - pxBindAgain[i]),
+            Math.abs(pxBind[i + 1] - pxBindAgain[i + 1]),
+            Math.abs(pxBind[i + 2] - pxBindAgain[i + 2]),
+          );
+          if (dR > 0) changedRepeatBind += 1;
+        }
+        return {
+          ok: rBind.ok && rMoved.ok && rBindAgain.ok,
+          drawCalls: rMoved.drawCalls,
+          uploadedJointCount,
+          primHasSkinning,
+          cBind: centroid(pxBind, rt.drawingBufferWidth, rt.drawingBufferHeight),
+          cMoved: centroid(pxMoved, rt.drawingBufferWidth, rt.drawingBufferHeight),
+          changedMoved,
+          changedRepeatBind,
+        };
+      } finally {
+        rt.dispose();
+      }
+    },
+  );
+  assert.equal(live.ok, true, "Live Chromium 256-joint skinning renderFrame must succeed");
+  assert.ok(live.drawCalls > 0, "Live Chromium 256-joint skinning must issue draw calls");
+  assert.equal(live.uploadedJointCount, 256, "Uploaded skinned GLB must expose all 256 joints");
+  assert.equal(live.primHasSkinning, true, "Uploaded skinned GLB primitive must enable skinning");
+  assert.ok(live.cBind.count > 150 && live.cMoved.count > 150, "Both bind and joint-255 posed triangles must be visible");
+  assert.ok(
+    live.cMoved.cx - live.cBind.cx > 15,
+    `Animating joint 255 must shift live rendered centroid right (bind=${live.cBind.cx.toFixed(1)}, moved=${live.cMoved.cx.toFixed(1)})`,
+  );
+  assert.ok(live.changedMoved > 200, `Animating joint 255 must produce strong live pixel delta (got ${live.changedMoved})`);
+  assert.equal(live.changedRepeatBind, 0, "Bind-pose negative control must reproduce identical pixels");
 }
 
 // ---------------------------------------------------------------------------
 // SWB6-067: Inverse transpose normal skinning under nonuniform scale (tier L0)
 // ---------------------------------------------------------------------------
-function checkSwb6067() {
+async function checkSwb6067() {
   const sh = emitProductionShader({ variantId: 0, passKind: 0, skinned: true });
   assert.ok(sh.glslVertex.includes("mat3_inverse_transpose"));
   assert.ok(sh.wgslVertex.includes("mat3_inverse_transpose") || sh.wgslVertex.includes("skin_nrm_mat"));
@@ -563,12 +920,136 @@ function checkSwb6067() {
     Math.abs(mutShade.diff - oracleShade.diff) > 0.15,
     `Raw-matrix mutant must skew diffuse shading beyond tolerance (real=${oracleShade.diff}, mut=${mutShade.diff})`,
   );
+
+  // Real Live Chromium WebGL2 renderFrame + readPixels Gate (anisotropic nonuniform bone scale on joint 255)
+  const tiltedNormal = new Float32Array([
+    Math.SQRT1_2, 0, Math.SQRT1_2,
+    Math.SQRT1_2, 0, Math.SQRT1_2,
+    Math.SQRT1_2, 0, Math.SQRT1_2,
+  ]);
+  const anisoGlb = buildDeformableGlb({
+    positions: new Float32Array([-0.45, -0.45, 0.0, 0.45, -0.45, 0.0, 0.0, 0.55, 0.0]),
+    normals: tiltedNormal,
+    includeSkin256: true,
+    includeMorph32: false,
+    baseColorFactor: [0.85, 0.82, 0.78, 1.0],
+    unlit: false,
+  });
+  const live = await runLiveDeformCheck(
+    { "/aniso.glb": Buffer.from(anisoGlb) },
+    async () => {
+      const { JenevelleRuntime, mat4Identity, mat4Scale } = await import("/runtime/index.mjs");
+      const { SkinningRig } = await import("/runtime/animation-audio.mjs");
+      const glbBuf = new Uint8Array(await (await fetch("/aniso.glb")).arrayBuffer());
+      const camera = { position: [0, 0, 2.8], target: [0, 0, 0], up: [0, 1, 0], fovY: 0.8, near: 0.1, far: 30 };
+      const lights = [
+        { type: "directional", direction: [-0.85, -0.1, -0.52], color: [1.0, 0.96, 0.9], intensity: 3.2, castShadow: false },
+      ];
+      const c = document.getElementById("c");
+      const rt = new JenevelleRuntime(c, {
+        width: 128,
+        height: 128,
+        msaaSamples: 1,
+        shadows: { enabled: false },
+        floor: { enabled: false },
+        clearColor: [0.01, 0.01, 0.02, 1.0],
+      });
+      const readPx = () => {
+        const gl = rt.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.finish();
+        const px = new Uint8Array(rt.drawingBufferWidth * rt.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, rt.drawingBufferWidth, rt.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      try {
+        await rt.uploadGlb("aniso", glbBuf);
+        const rigBind = new SkinningRig({ jointCount: 256 });
+        rigBind.computeJointPalette(Array.from({ length: 256 }, () => mat4Identity()));
+
+        const rigScaled = new SkinningRig({ jointCount: 256 });
+        const matsScaled = Array.from({ length: 256 }, () => mat4Identity());
+        matsScaled[255] = mat4Scale(2.2, 0.55, 1.0);
+        rigScaled.computeJointPalette(matsScaled);
+
+        const rBind = rt.renderFrame({
+          camera,
+          lights,
+          meshes: [{ model: "aniso", skinningRig: rigBind }],
+          bloom: { enabled: false },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxBind = readPx();
+
+        const rScaled = rt.renderFrame({
+          camera,
+          lights,
+          meshes: [{ model: "aniso", skinningRig: rigScaled }],
+          bloom: { enabled: false },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxScaled = readPx();
+
+        // Bind-pose negative control: re-render bind pose
+        const rBind2 = rt.renderFrame({
+          camera,
+          lights,
+          meshes: [{ model: "aniso", skinningRig: rigBind }],
+          bloom: { enabled: false },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxBind2 = readPx();
+
+        let changedScaled = 0;
+        let maxDelta = 0;
+        let litScaled = 0;
+        let repeatDiff = 0;
+        for (let i = 0; i < pxBind.length; i += 4) {
+          if (pxScaled[i] > 30 || pxScaled[i + 1] > 30 || pxScaled[i + 2] > 30) litScaled += 1;
+          const d = Math.max(
+            Math.abs(pxBind[i] - pxScaled[i]),
+            Math.abs(pxBind[i + 1] - pxScaled[i + 1]),
+            Math.abs(pxBind[i + 2] - pxScaled[i + 2]),
+          );
+          if (d > 5) changedScaled += 1;
+          if (d > maxDelta) maxDelta = d;
+          const d2 = Math.max(
+            Math.abs(pxBind[i] - pxBind2[i]),
+            Math.abs(pxBind[i + 1] - pxBind2[i + 1]),
+            Math.abs(pxBind[i + 2] - pxBind2[i + 2]),
+          );
+          if (d2 > 0) repeatDiff += 1;
+        }
+        return {
+          ok: rBind.ok && rScaled.ok && rBind2.ok,
+          drawCalls: rScaled.drawCalls,
+          litScaled,
+          changedScaled,
+          maxDelta,
+          repeatDiff,
+        };
+      } finally {
+        rt.dispose();
+      }
+    },
+  );
+  assert.equal(live.ok, true, "Live Chromium nonuniform-scale normal skinning renderFrame must succeed");
+  assert.ok(live.drawCalls > 0, "Live Chromium nonuniform-scale normal skinning must issue draw calls");
+  assert.ok(live.litScaled > 200, "Anisotropically scaled skinned mesh must remain visibly lit");
+  assert.ok(live.changedScaled > 200 && live.maxDelta >= 20, `Nonuniform bone scale must visibly deform and reshade live pixels (changed=${live.changedScaled}, maxDelta=${live.maxDelta})`);
+  assert.equal(live.repeatDiff, 0, "Bind-pose negative control must reproduce identical lit pixels");
 }
 
 // ---------------------------------------------------------------------------
 // SWB6-068: Pre-skinning GPU morph target deformation up to 32 targets (tier L0)
 // ---------------------------------------------------------------------------
-function checkSwb6068() {
+async function checkSwb6068() {
   assert.equal(V6_MAX_MORPH_TARGETS, 32);
 
   // Verify MoonBit shaders run PRE-SKINNING morph loop strictly BEFORE skeletal skinning
@@ -656,12 +1137,148 @@ function checkSwb6068() {
     vec3Dist(ignoredMutant.positions.subarray(0, 3), slot31Out.positions.subarray(0, 3)) > 2.5,
     "Weight-ignoring mutant must diverge from morphed reference and fail verification",
   );
+
+  // Real Live Chromium WebGL2 renderFrame + readPixels Gate (32-target morphed GLB, activating target 31!)
+  const morph32Glb = buildDeformableGlb({
+    includeSkin256: true,
+    includeMorph32: true,
+    target31PosDelta: [1.1, 0.2, 0.0],
+    baseColorFactor: [0.22, 0.88, 0.45, 1.0],
+    unlit: true,
+  });
+  const live = await runLiveDeformCheck(
+    { "/morph32.glb": Buffer.from(morph32Glb) },
+    async () => {
+      const { JenevelleRuntime, mat4Identity } = await import("/runtime/index.mjs");
+      const { SkinningRig } = await import("/runtime/animation-audio.mjs");
+      const glbBuf = new Uint8Array(await (await fetch("/morph32.glb")).arrayBuffer());
+      const camera = { position: [0, 0, 3.2], target: [0, 0, 0], up: [0, 1, 0], fovY: 0.8, near: 0.1, far: 30 };
+      const c = document.getElementById("c");
+      const rt = new JenevelleRuntime(c, {
+        width: 128,
+        height: 128,
+        msaaSamples: 1,
+        shadows: { enabled: false },
+        floor: { enabled: false },
+        clearColor: [0.02, 0.02, 0.04, 1.0],
+      });
+      const readPx = () => {
+        const gl = rt.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.finish();
+        const px = new Uint8Array(rt.drawingBufferWidth * rt.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, rt.drawingBufferWidth, rt.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      const centroid = (px, w, h) => {
+        let count = 0;
+        let sumX = 0;
+        let sumY = 0;
+        for (let y = 0; y < h; y += 1) {
+          for (let x = 0; x < w; x += 1) {
+            const idx = (y * w + x) * 4;
+            if (px[idx + 1] > 70) {
+              count += 1;
+              sumX += x;
+              sumY += y;
+            }
+          }
+        }
+        return { count, cx: count ? sumX / count : -1, cy: count ? sumY / count : -1 };
+      };
+      try {
+        await rt.uploadGlb("morph32", glbBuf);
+        const mdl = rt.getModel("morph32");
+        const prim = mdl?.meshes?.[0]?.primitives?.[0];
+        const uploadedMorphCount = prim?.morphCount || 0;
+        const hasMorphTex = Boolean(prim?.morphTex);
+
+        const rigId = new SkinningRig({ jointCount: 256 });
+        rigId.computeJointPalette(Array.from({ length: 256 }, () => mat4Identity()));
+
+        const wZero = new Float32Array(32);
+        const w31 = new Float32Array(32);
+        w31[31] = 1.0;
+
+        const rZero = rt.renderFrame({
+          camera,
+          meshes: [{ model: "morph32", skinningRig: rigId, morphWeights: wZero }],
+          bloom: { enabled: false },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxZero = readPx();
+
+        const r31 = rt.renderFrame({
+          camera,
+          meshes: [{ model: "morph32", skinningRig: rigId, morphWeights: w31 }],
+          bloom: { enabled: false },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const px31 = readPx();
+
+        // Bind-pose negative control: zero weights returns exact base pixels
+        const rZeroAgain = rt.renderFrame({
+          camera,
+          meshes: [{ model: "morph32", skinningRig: rigId, morphWeights: wZero }],
+          bloom: { enabled: false },
+          aaMode: "none",
+          floor: false,
+          gtao: { enabled: false },
+        });
+        const pxZeroAgain = readPx();
+
+        let changed31 = 0;
+        let repeatZeroDiff = 0;
+        for (let i = 0; i < pxZero.length; i += 4) {
+          const d = Math.max(
+            Math.abs(pxZero[i] - px31[i]),
+            Math.abs(pxZero[i + 1] - px31[i + 1]),
+            Math.abs(pxZero[i + 2] - px31[i + 2]),
+          );
+          if (d > 20) changed31 += 1;
+          const d0 = Math.max(
+            Math.abs(pxZero[i] - pxZeroAgain[i]),
+            Math.abs(pxZero[i + 1] - pxZeroAgain[i + 1]),
+            Math.abs(pxZero[i + 2] - pxZeroAgain[i + 2]),
+          );
+          if (d0 > 0) repeatZeroDiff += 1;
+        }
+        return {
+          ok: rZero.ok && r31.ok && rZeroAgain.ok,
+          drawCalls: r31.drawCalls,
+          uploadedMorphCount,
+          hasMorphTex,
+          cZero: centroid(pxZero, rt.drawingBufferWidth, rt.drawingBufferHeight),
+          c31: centroid(px31, rt.drawingBufferWidth, rt.drawingBufferHeight),
+          changed31,
+          repeatZeroDiff,
+        };
+      } finally {
+        rt.dispose();
+      }
+    },
+  );
+  assert.equal(live.ok, true, "Live Chromium 32-target morph renderFrame must succeed");
+  assert.ok(live.drawCalls > 0, "Live Chromium 32-target morph must issue draw calls");
+  assert.equal(live.uploadedMorphCount, 32, "Uploaded morphed GLB must upload all 32 morph targets");
+  assert.equal(live.hasMorphTex, true, "Uploaded morphed GLB must create RGBA32F morph delta texture");
+  assert.ok(live.cZero.count > 150 && live.c31.count > 150, "Both base and target-31 morphed triangles must be visible");
+  assert.ok(
+    live.c31.cx - live.cZero.cx > 15,
+    `Activating morph target 31 must shift live rendered centroid right (zero=${live.cZero.cx.toFixed(1)}, m31=${live.c31.cx.toFixed(1)})`,
+  );
+  assert.ok(live.changed31 > 200, `Activating morph target 31 must produce strong live pixel delta (got ${live.changed31})`);
+  assert.equal(live.repeatZeroDiff, 0, "Zero-weight negative control must reproduce identical base pixels");
 }
 
 // ---------------------------------------------------------------------------
 // SWB6-069: Cross-pass posed bounds and deformation coherence (tier L0)
 // ---------------------------------------------------------------------------
-function checkSwb6069() {
+async function checkSwb6069() {
   assert.deepEqual(POSE_COHERENCE_PASSES, [
     "color",
     "shadow",
@@ -792,6 +1409,155 @@ function checkSwb6069() {
     shadowPosedProj.screenY - shadowBindProj.screenY,
   );
   assert.ok(shadowPxDisp > 100, `Bind-pose shadow silhouette displacement must exceed tolerance (got ${shadowPxDisp}px)`);
+
+  // Real Live Chromium WebGL2 renderFrame + readPixels Gate (cross-pass color + shadow + planar reflection + velocity coherence)
+  const coherentGlb = buildDeformableGlb({
+    positions: new Float32Array([-0.65, -0.25, 0.0, 0.15, -0.25, 0.0, -0.25, 0.75, 0.0]),
+    includeSkin256: true,
+    includeMorph32: true,
+    target31PosDelta: [0.55, 0.0, 0.0],
+    baseColorFactor: [0.95, 0.35, 0.15, 1.0],
+    unlit: false,
+  });
+  const live = await runLiveDeformCheck(
+    { "/coherent.glb": Buffer.from(coherentGlb) },
+    async () => {
+      const { JenevelleRuntime, mat4Identity, mat4Translate } = await import("/runtime/index.mjs");
+      const { SkinningRig } = await import("/runtime/animation-audio.mjs");
+      const glbBuf = new Uint8Array(await (await fetch("/coherent.glb")).arrayBuffer());
+      const camera = { position: [0, 0.9, 3.6], target: [0, -0.25, 0], up: [0, 1, 0], fovY: 0.85, near: 0.1, far: 40 };
+      const lights = [
+        {
+          type: "directional",
+          direction: [0.0, -0.85, -0.52],
+          color: [1.0, 0.98, 0.94],
+          intensity: 3.4,
+          castShadow: true,
+          csmEnabled: false,
+          shadowRadius: 4.5,
+        },
+      ];
+      const c = document.getElementById("c");
+      const rt = new JenevelleRuntime(c, {
+        width: 128,
+        height: 128,
+        msaaSamples: 1,
+        shadows: { enabled: true, size: 512 },
+        floor: { enabled: true, y: -0.65, color: [0.42, 0.44, 0.48], planarReflection: true, reflectionStrength: 0.45 },
+        clearColor: [0.02, 0.03, 0.05, 1.0],
+      });
+      const readPx = () => {
+        const gl = rt.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.finish();
+        const px = new Uint8Array(rt.drawingBufferWidth * rt.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, rt.drawingBufferWidth, rt.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      try {
+        await rt.uploadGlb("coherent", glbBuf);
+
+        const rigBind = new SkinningRig({ jointCount: 256 });
+        rigBind.computeJointPalette(Array.from({ length: 256 }, () => mat4Identity()));
+        const wZero = new Float32Array(32);
+
+        const rigPosed = new SkinningRig({ jointCount: 256 });
+        const matsPosed = Array.from({ length: 256 }, () => mat4Identity());
+        matsPosed[255] = mat4Translate(0.75, 0.0, 0.0);
+        rigPosed.computeJointPalette(matsPosed);
+        const w31 = new Float32Array(32);
+        w31[31] = 1.0;
+
+        // Frame 1: bind pose with color + shadow + planar reflection + velocity (TRAA)
+        const rBind = rt.renderFrame({
+          camera,
+          lights,
+          meshes: [{ model: "coherent", skinningRig: rigBind, morphWeights: wZero, castShadow: true }],
+          bloom: { enabled: false },
+          aaMode: "traa",
+          traa: { enabled: true, cameraCut: true },
+          cameraCut: true,
+          gtao: { enabled: false },
+        });
+        const pxBind = readPx();
+
+        // Frame 2: joint 255 + morph 31 deformed pose
+        const rPosed = rt.renderFrame({
+          camera,
+          lights,
+          meshes: [{ model: "coherent", skinningRig: rigPosed, morphWeights: w31, castShadow: true }],
+          bloom: { enabled: false },
+          aaMode: "traa",
+          traa: { enabled: true, cameraCut: true },
+          cameraCut: true,
+          gtao: { enabled: false },
+        });
+        const pxPosed = readPx();
+
+        // Frame 3: negative control — returning to bind pose matches Frame 1 (no stale shadow/color deformation)
+        const rBindCheck = rt.renderFrame({
+          camera,
+          lights,
+          meshes: [{ model: "coherent", skinningRig: rigBind, morphWeights: wZero, castShadow: true }],
+          bloom: { enabled: false },
+          aaMode: "traa",
+          traa: { enabled: true, cameraCut: true },
+          cameraCut: true,
+          gtao: { enabled: false },
+        });
+        const pxBindCheck = readPx();
+
+        const w = rt.drawingBufferWidth;
+        const h = rt.drawingBufferHeight;
+        let upperColorChanged = 0;
+        let lowerFloorChanged = 0;
+        let repeatBindDiff = 0;
+        for (let y = 0; y < h; y += 1) {
+          for (let x = 0; x < w; x += 1) {
+            const idx = (y * w + x) * 4;
+            const d = Math.max(
+              Math.abs(pxBind[idx] - pxPosed[idx]),
+              Math.abs(pxBind[idx + 1] - pxPosed[idx + 1]),
+              Math.abs(pxBind[idx + 2] - pxPosed[idx + 2]),
+            );
+            // WebGL readPixels y=0 is bottom (floor shadow/reflection), y>=h/2 is upper (main color silhouette)
+            if (d > 8) {
+              if (y >= h * 0.45) upperColorChanged += 1;
+              else lowerFloorChanged += 1;
+            }
+            const dCheck = Math.max(
+              Math.abs(pxBind[idx] - pxBindCheck[idx]),
+              Math.abs(pxBind[idx + 1] - pxBindCheck[idx + 1]),
+              Math.abs(pxBind[idx + 2] - pxBindCheck[idx + 2]),
+            );
+            if (dCheck > 0) repeatBindDiff += 1;
+          }
+        }
+        const diag = rt.getDiagnostics();
+        return {
+          ok: rBind.ok && rPosed.ok && rBindCheck.ok,
+          drawCalls: rPosed.drawCalls,
+          shadowLayersRendered: rPosed.shadowLayersRendered,
+          shadowPassActive: diag.shadowPassActive,
+          planarReflectionActive: diag.planarReflectionActive,
+          traaDraws: rPosed.traaDraws,
+          upperColorChanged,
+          lowerFloorChanged,
+          repeatBindDiff,
+        };
+      } finally {
+        rt.dispose();
+      }
+    },
+  );
+  assert.equal(live.ok, true, "Live Chromium cross-pass deformation coherence renderFrame must succeed");
+  assert.ok(live.drawCalls > 0, "Live Chromium cross-pass coherence must issue draw calls");
+  assert.ok(live.shadowLayersRendered >= 1 && live.shadowPassActive, "Live Chromium shadow pass must render deformed mesh");
+  assert.equal(live.planarReflectionActive, true, "Live Chromium planar reflection pass must render deformed mesh");
+  assert.equal(live.traaDraws, 1, "Live Chromium velocity/TRAA pass must execute");
+  assert.ok(live.upperColorChanged > 150, `Deformed pose must move live color silhouette pixels (got ${live.upperColorChanged})`);
+  assert.ok(live.lowerFloorChanged > 40, `Deformed pose must move live floor shadow/reflection pixels coherently (got ${live.lowerFloorChanged})`);
+  assert.equal(live.repeatBindDiff, 0, "Bind-pose shadow/color negative control must match baseline exactly");
 }
 
 // ---------------------------------------------------------------------------
@@ -893,6 +1659,19 @@ function checkSwb6070() {
   assert.equal(verifyAudioPolicy(active, clippedMutantTelemetry, 4), false, "Headroom-overflow mutant must fail policy check");
 
   mgr.dispose();
+
+  // Real Quint L1 model-checked invariant + witness reachability + single-fault mutant kill
+  const qRes = runRealQuintInvariant(
+    "media_and_assets.qnt",
+    "media_and_assets",
+    "inv_swb6_070",
+    "witness_swb6_070",
+    "mut_swb6_070.qnt",
+    "mut_swb6_070",
+  );
+  assert.equal(qRes.ok, true, "Quint inv_swb6_070 must hold");
+  assert.equal(qRes.witnessReached, true, "Quint witness_swb6_070 must be reachable");
+  assert.equal(qRes.mutantKilled, true, "Quint mut_swb6_070 must be killed");
 }
 
 // ---------------------------------------------------------------------------
@@ -1108,7 +1887,7 @@ if (!req || !Object.prototype.hasOwnProperty.call(RUNNERS, req)) {
 const tier = TIERS[req];
 try {
   await RUNNERS[req]();
-  const tree = getGitTree();
+  const tree = resolveProvenanceTree();
   process.stdout.write(
     `verdict=passed requirement=${req} capability=${CAPABILITY} tier=${tier} positive=passed negative_control=passed tree=${tree}\n`,
   );

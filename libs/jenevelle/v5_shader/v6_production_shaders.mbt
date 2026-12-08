@@ -224,6 +224,11 @@ fn emit_glsl_morph_helper(sb : StringBuilder) -> Unit {
 
 ///|
 fn emit_v6_wgsl_vertex(spec : ProductionShaderSpec) -> String {
+  match (spec.pass_kind, spec.variant_config.kind) {
+    (ColorPbr | PlanarReflection, PostOrSsaoPass) =>
+      return generate_wgsl_vertex(spec.variant_config)
+    _ => ()
+  }
   let sb = StringBuilder()
   let def = spec.deformation
   let is_vel = match spec.pass_kind {
@@ -384,6 +389,11 @@ fn emit_v6_wgsl_vertex(spec : ProductionShaderSpec) -> String {
 
 ///|
 fn emit_v6_glsl_vertex(spec : ProductionShaderSpec) -> String {
+  match (spec.pass_kind, spec.variant_config.kind) {
+    (ColorPbr | PlanarReflection, PostOrSsaoPass) =>
+      return generate_glsl_vertex(spec.variant_config)
+    _ => ()
+  }
   let sb = StringBuilder()
   let def = spec.deformation
   let is_vel = match spec.pass_kind {
@@ -1000,6 +1010,10 @@ pub fn verify_production_shader_entry(
         reason="GLSL ES 3.00 forbids layout(std140, binding = N)",
       ),
     )
+  }
+  match check_no_undeclared_packed_samplers(entry.wgsl_fragment, entry.glsl_fragment) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
   }
   Ok(())
 }

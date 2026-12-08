@@ -37,6 +37,8 @@ pub const V4_ASSET_STORAGE_NAMESPACE : String = "v4_assets"
 
 pub const V6_MAX_MORPH_TARGETS : Int32 = 32
 
+pub fn advance_rational_tick_checked(Int32, Int32, Int32) -> Result[RationalClock, AnimationError]
+
 pub fn apply_edit_batch(SceneGraph, Array[SceneEdit]) -> Result[Int32, SceneError]
 
 pub fn audit_animation_transition(String, String, Array[TransitionRule], Map[String, Bool]) -> Result[Unit, AnimationError]
@@ -44,6 +46,8 @@ pub fn audit_animation_transition(String, String, Array[TransitionRule], Map[Str
 pub fn blend_poses(Pose, Pose, Double, String, RationalClock) -> Result[Pose, AnimationError]
 
 pub fn blend_weighted_poses(Array[(Pose, Double)], String, RationalClock) -> Result[(Pose, Array[Double]), AnimationError]
+
+pub fn build_procedural_plane_grid(Double, Double, Int32, Int32, max_verts? : Int32) -> Result[ProceduralGridMesh, SpatialError]
 
 pub fn canonical_f32(Float) -> Float
 
@@ -184,6 +188,10 @@ pub fn v4_trs_valid(Trs) -> Bool
 pub fn validate_clip(AnimationClip, Int32) -> Result[Unit, AnimationError]
 
 pub fn validate_ik_profile(IkChainProfile) -> Result[Unit, AnimationError]
+
+pub fn validate_interleaved_vertex_layout(Int32, Array[VertexAttributeDesc], Int32, Int32) -> Result[VertexLayoutValidation, SpatialError]
+
+pub fn validate_procedural_grid_budget(Int32, Int32, max_verts? : Int32) -> Result[Int32, SpatialError]
 
 pub fn validate_sample_time(RationalClock) -> Result[Unit, AnimationError]
 
@@ -500,6 +508,19 @@ pub(all) struct PosedBoundsResult {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ProceduralGridMesh {
+  segments_u : Int32
+  segments_v : Int32
+  vertex_count : Int32
+  index_count : Int32
+  positions : Array[Double]
+  normals : Array[Double]
+  uvs : Array[Double]
+  indices : Array[Int32]
+  bounds : Aabb
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Quat {
   x : Double
   y : Double
@@ -786,6 +807,24 @@ pub(all) struct Vec3Track {
   mode : InterpolationMode
   times : Array[RationalClock]
   values : Array[Vec3]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VertexAttributeDesc {
+  name : String
+  location : Int32
+  offset : Int32
+  elem_bytes : Int32
+  divisor : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VertexLayoutValidation {
+  stride : Int32
+  vertex_count : Int32
+  buffer_bytes : Int32
+  max_end_byte : Int32
+  attribute_end_bytes : Array[Int32]
 }
 
 #derive(Eq, @debug.Debug)
