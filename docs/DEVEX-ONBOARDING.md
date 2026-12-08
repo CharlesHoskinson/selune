@@ -117,8 +117,8 @@ quint test spec/commit_queue_test.qnt
 |---|---|---|---|
 | **Tier 0**: Portable MoonBit `check`/`test`/`info` (`--target wasm-gc` / `--target js`), `examples/hello-selune` portable tests, SelûneCraft Wasm-GC | Native | Native | Native |
 | **Tier 1**: Native `./bin/selune test`, `libs/mars` native CLI, `agentic` CLI, `wiki-tool`, stateless MCP, SQLite-backed modules (`facts`, `cells`, `export`, `validate`, `knowledge`), Git object-store merge | Native | Native | Native |
-| **Tier 1**: `bwrap` hermetic sandbox (`--unshare-all --unshare-net`) | Native | Native (WSL2 kernel) | Linux-only (`doctor.sh` reports `SKIP`; use Linux VM/container for sandbox escape tests) |
-| **Tier 1**: `systemd-run --user --scope` memory cap & btrfs CoW `_build/` reflinks | Native (on btrfs/systemd) | Native (when `systemd=true` in `wsl.conf`) | Not used (`./bin/selune` falls back to direct execution & standard copies) |
+| **Tier 1**: `bwrap` hermetic sandbox (`--unshare-all --unshare-net`) | Native | Native (WSL2 kernel) | Linux-only (`doctor.sh` reports `SKIP`); run it in the Apple `container` VM from [`MACOS.md`](MACOS.md) |
+| **Tier 1**: `systemd-run --user --scope` memory cap & btrfs CoW `_build/` reflinks | Native (on btrfs/systemd) | Native (when `systemd=true` in `wsl.conf`) | Not available. `./bin/selune` falls back to direct execution, but `libs/cells` validation needs it: use [`MACOS.md`](MACOS.md) |
 | **Tier 2**: `moon prove` (Z3/CVC5), Quint 0.35, Veil 2.0, Lean 4.35 | Native | Native | Native |
 
 ---

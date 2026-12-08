@@ -1,0 +1,43 @@
+# =============================================================================
+# Selûne — macOS development image (Apple `container`)
+#
+# The Tier 2 image from ../../Containerfile plus a systemd user session.
+# libs/cells runs validation under `systemd-run --user --scope`, so the session
+# is required for cells, not optional. Kept in its own file because Apple
+# `container` rejects build files over 16 KiB (apple/container#735).
+#
+# Built and run by scripts/selune-macos.sh; see docs/MACOS.md. The container
+# runs with --cap-add ALL: the isolation boundary is its VM.
+# =============================================================================
+
+ARG TIER2_IMAGE=selune-toolchain:tier2
+FROM ${TIER2_IMAGE}
+
+USER root
+
+LABEL org.opencontainers.image.title="Selûne Agentic Platform Toolchain (macOS Development Image)" \
+      org.opencontainers.image.description="Tier 2 image with a systemd user session for bwrap cells and capped scopes under Apple container" \
+      selune.tier="2" \
+      selune.platform.host="macos"
+
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+      dbus \
+      dbus-user-session \
+      libpam-systemd \
+      rsync \
+      systemd \
+      systemd-sysv \
+      util-linux; \
+    rm -rf /var/lib/apt/lists/*; \
+    systemctl mask systemd-modules-load.service getty.target console-getty.service; \
+    mkdir -p /var/lib/systemd/linger; \
+    touch /var/lib/systemd/linger/selune; \
+    if command -v python3 >/dev/null 2>&1; then echo "Unexpected python3 in macos-dev image" >&2; exit 1; fi
+
+COPY --chmod=0755 scripts/macos/container-init.sh /usr/local/sbin/selune-container-init
+COPY --chmod=0755 scripts/macos/as-selune.sh /usr/local/bin/as-selune
+
+STOPSIGNAL SIGRTMIN+3
+CMD ["/usr/local/sbin/selune-container-init"]
