@@ -1,0 +1,2343 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "HFD-001",
+      "uid": "2e721c3a-12d8-4835-be80-a58703da320a",
+      "statement": "The Hearth math ops shall compute powf, exp, exp2, ln, log2, log10, cbrt, hypot, sin, cos, tan, asin, acos, atan, atan2, sin_cos, exp_m1, ln_1p, sinh, cosh, tanh, asinh, acosh and atanh on 32-bit floats with one shared implementation, so that MoonBit native and wasm-gc return bit-identical results for the same input.",
+      "statement_digest": "sha256-ears-utf8-v1:a5c3e8eb2094e3cfc2772977064a31c6bd8d23bd1ad05d922692739d76292ff2",
+      "specification": "specs/math-scalar/spec.md#requirement-hfd-001-deterministic-transcendental-float-functions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-scalar",
+        "HFD-001"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-002",
+      "uid": "b19fcee1-599f-4365-8325-dff3df495418",
+      "statement": "The Hearth math ops shall compute rem_euclid as the least nonnegative remainder, abs, sqrt, copysign, round with halves away from zero, floor, ceil, fract as x minus its truncation, and the squared and cubed extensions as plain products, each returning the correctly rounded IEEE 754 result.",
+      "statement_digest": "sha256-ears-utf8-v1:1eeda0d70360345de6477a31ea3a377dab0870250ef357400a6e79ed89de9547",
+      "specification": "specs/math-scalar/spec.md#requirement-hfd-002-exact-float-rounding-helpers",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-scalar",
+        "HFD-002"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-003",
+      "uid": "d99be1ec-d8e3-416e-9911-912418448f31",
+      "statement": "The Hearth float order wrapper shall order NaN below every number and equal to every other NaN, agree with float comparison for every pair that float comparison orders, hash all NaN values alike and both zeroes alike, and negate the wrapped value.",
+      "statement_digest": "sha256-ears-utf8-v1:d25deed24537fdd7ad77f21d928355a1070e5db14d19fd5995af1f0c27156604",
+      "specification": "specs/math-scalar/spec.md#requirement-hfd-003-total-order-wrapper-for-floats",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-scalar",
+        "HFD-003"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-004",
+      "uid": "b480aeff-b6a4-41e6-b7f8-0de476ed10ac",
+      "statement": "The Hearth aspect ratio shall compute width divided by height from a width and height, reject a zero, infinite or NaN side with the matching error, offer the 16:9, 4:3 and 21:9 constants, and report its inverse and whether it is landscape, portrait or square.",
+      "statement_digest": "sha256-ears-utf8-v1:59eae334e9d4d0752fafe5185020566308c150b384d080dacb1a1c9e7d582e47",
+      "specification": "specs/math-scalar/spec.md#requirement-hfd-004-aspect-ratio-construction-and-queries",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-scalar",
+        "HFD-004"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-005",
+      "uid": "861d76fe-a0a0-4ad7-b76d-14e1e566eb46",
+      "statement": "The Hearth math library shall convert a 3D affine transform to and from the transposed 3 by 4 layout used for GPU buffers, compute the inverse transpose of its 3 by 3 part with the determinant-derived scale, and build the Householder reflection matrix I minus 2 N N transposed for a plane normal N.",
+      "statement_digest": "sha256-ears-utf8-v1:455ec6105faa798cfa61eb97e16037171b03e783aeb2c5559b6b3e52b06d2da5",
+      "specification": "specs/math-scalar/spec.md#requirement-hfd-005-affine-transpose-packing-and-reflection-matrix",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-scalar",
+        "HFD-005"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-006",
+      "uid": "94636073-f117-4fee-b765-f5f558d64a5c",
+      "statement": "Where random sampling is enabled, the Hearth math library shall construct values uniformly at random from a caller supplied random source, giving directions uniformly distributed on the unit circle or sphere, rotations uniformly distributed over all angles, and a deterministic sequence for a seeded source.",
+      "statement_digest": "sha256-ears-utf8-v1:6fe38b42d093eb757a89046045b4ff91e3762d0fe95e2bb0c395f937b2bc19ae",
+      "specification": "specs/math-scalar/spec.md#requirement-hfd-006-uniform-random-construction",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-scalar",
+        "HFD-006"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-007",
+      "uid": "abcdde05-7462-4cfe-85c6-3d179853e6e9",
+      "statement": "The Hearth compass quadrant shall number North, East, South and West as 0 to 3 clockwise, return none for any other index, map each quadrant to its opposite and to the matching unit direction, and treat a candidate point as in its direction exactly for a positive dot product of the vector from the origin with that direction.",
+      "statement_digest": "sha256-ears-utf8-v1:03e5bb237e651bcccb9ecf5a0383aba97c43c0e97ec4e9716ecd72ec9fdc4c51",
+      "specification": "specs/math-direction/spec.md#requirement-hfd-007-compass-quadrant-indices-and-opposites",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-direction",
+        "HFD-007"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-008",
+      "uid": "de0a9f25-70c5-4b30-9b30-652ee11c1a8a",
+      "statement": "The Hearth compass octant shall number North, NorthEast, East, SouthEast, South, SouthWest, West and NorthWest as 0 to 7 clockwise, return none for any other index, map each octant to its opposite and to the matching unit direction, and apply the same positive dot product direction test as the quadrant.",
+      "statement_digest": "sha256-ears-utf8-v1:2ef6e4414db81bd1563466d7d284f265e494aeb01efcb093c1c5fe035afb811f",
+      "specification": "specs/math-direction/spec.md#requirement-hfd-008-compass-octant-indices-and-opposites",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-direction",
+        "HFD-008"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-009",
+      "uid": "3eb84906-82b7-4429-b260-cda22047a345",
+      "statement": "When a 2D direction is converted to a compass quadrant or octant, the Hearth compass shall pick the sector whose angular range in degrees contains the direction angle, with quadrant boundaries at minus 135, minus 45, 45 and 135 degrees and octant boundaries every 45 degrees offset by 22.5 degrees.",
+      "statement_digest": "sha256-ears-utf8-v1:b4559eb5258cc86c3dbf4364486b621b95f7773f162af05051de1071cd3395ba",
+      "specification": "specs/math-direction/spec.md#requirement-hfd-009-direction-to-compass-conversion",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-direction",
+        "HFD-009"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-010",
+      "uid": "0507705a-5b61-4de8-b251-23d7f1f10f1a",
+      "statement": "The Hearth direction types shall return the normalized vector and, for the and-length constructors, its original length for a finite nonzero input vector, and return the matching invalid direction error for a vector whose length is zero, infinite or NaN.",
+      "statement_digest": "sha256-ears-utf8-v1:3294de8f0dfb82e39653f7af51d2ee478f9cf8a4e6f8520a72d9be1c50202fb5",
+      "specification": "specs/math-direction/spec.md#requirement-hfd-010-direction-construction-and-validation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-direction",
+        "HFD-010"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-011",
+      "uid": "0d75d9a4-aa5a-4476-8842-54300891be05",
+      "statement": "The Hearth direction types shall offer unchecked constructors that wrap the given vector without normalizing it, with a debug-build check that the vector is normalized, and accessors that return the wrapped vector unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:ce049a60ada339412ba2684b475bf8e4c4fb5a759fc95a65d07629ed96685e67",
+      "specification": "specs/math-direction/spec.md#requirement-hfd-011-unchecked-direction-constructors",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-direction",
+        "HFD-011"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-012",
+      "uid": "36dd1ee6-4efe-4608-a124-5c8192949274",
+      "statement": "The Hearth direction types shall provide the unit axis constants and their negations for each dimension, the AXES list, the 2D compass constants, CARDINALS, DIAGONALS and ALL_NEIGHBORS lists, and the 3D CARDINALS, ALL_VERTICES, ALL_EDGES and ALL_NEIGHBORS lists of unit vectors to the cube faces, vertices and edges.",
+      "statement_digest": "sha256-ears-utf8-v1:1d98f485c9ecdd9f4162a05ced8c8d4f476c9096ec94f1a557e4e59001f94140",
+      "specification": "specs/math-direction/spec.md#requirement-hfd-012-direction-constants",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-direction",
+        "HFD-012"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-013",
+      "uid": "3689bd88-c64b-457c-bda1-ddbb586160f0",
+      "statement": "The Hearth direction types shall spherically interpolate between two directions by the shortest arc for a parameter s, return the rotation between two 2D directions and to and from the x and y axes, and return the counterclockwise perpendicular of a 2D direction.",
+      "statement_digest": "sha256-ears-utf8-v1:1f6ec78fb9094467c734bf929603663c0a73297424882e9b5bb3f98f9478e7d1",
+      "specification": "specs/math-direction/spec.md#requirement-hfd-013-direction-interpolation-and-rotation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-direction",
+        "HFD-013"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-014",
+      "uid": "45872619-422b-4cfd-b749-9edbbe0b043f",
+      "statement": "When fast_renormalize is called on a direction that has drifted from unit length by repeated operations, the Hearth direction types shall return a direction whose length is within 1e-5 of 1 using the first order approximation of the inverse square root.",
+      "statement_digest": "sha256-ears-utf8-v1:51f0db269d28c20847af05aab12ee9980a692b2905278e6f516f59d22f77d3bd",
+      "specification": "specs/math-direction/spec.md#requirement-hfd-014-fast-direction-renormalization",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-direction",
+        "HFD-014"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-015",
+      "uid": "73d036b4-55c1-4b54-8b88-bdc4d4926ff5",
+      "statement": "The Hearth 2D isometry shall compose a rotation and translation, provide the identity, inverse, inverse_mul, transform_point and inverse_transform_point operations, and satisfy that multiplying an isometry by its inverse gives the identity within float tolerance.",
+      "statement_digest": "sha256-ears-utf8-v1:e4550742bf2f0fcb4cb52da2a472f334685cbc128eceb9f23ef2a33ae04c1f01",
+      "specification": "specs/math-direction/spec.md#requirement-hfd-015-isometry-2d-composition",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-direction",
+        "HFD-015"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-016",
+      "uid": "9d9617d9-1bd3-46ae-9ff9-6b1eb104c4db",
+      "statement": "The Hearth 3D isometry shall compose a quaternion rotation and translation, provide the identity, inverse, inverse_mul, transform_point and inverse_transform_point operations, and satisfy that inverse_transform_point undoes transform_point within float tolerance.",
+      "statement_digest": "sha256-ears-utf8-v1:74b4c92b2760d8a9c43053a6e0bbb73746120e25eb6469861b1dff8cd34eb639",
+      "specification": "specs/math-direction/spec.md#requirement-hfd-016-isometry-3d-composition",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-direction",
+        "HFD-016"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-017",
+      "uid": "1757cd1c-2f13-494f-9997-9cf46b63cd1f",
+      "statement": "The Hearth 2D rotation shall construct itself from radians, degrees, a turn fraction or a sine and cosine pair, read back as radians in the range minus pi to pi, degrees and turn fraction, and provide the IDENTITY, PI and FRAC_PI constants.",
+      "statement_digest": "sha256-ears-utf8-v1:fbaf61e980dfadb6e46b6663dc092e5adecf5c85f124014452f7026e2cf042f7",
+      "specification": "specs/math-direction/spec.md#requirement-hfd-017-rot2-construction-and-constants",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-direction",
+        "HFD-017"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-018",
+      "uid": "9e27a61f-c82f-4fcc-b164-5acf86ac1d7f",
+      "statement": "The Hearth 2D rotation shall report its length, squared length and reciprocal length, normalize it or return none from try_normalize for a zero, infinite or NaN length, report finite, NaN, normalized and near-identity states, return the signed angle to another rotation and return the inverse rotation.",
+      "statement_digest": "sha256-ears-utf8-v1:b37c60afcf0809b8f92984aa66891b4a5210ab3c8e544f813b05b4c04ed74c6e",
+      "specification": "specs/math-direction/spec.md#requirement-hfd-018-rot2-normalization-and-queries",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-direction",
+        "HFD-018"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-019",
+      "uid": "b013cab0-4158-4f19-9533-75f3818ddea6",
+      "statement": "The Hearth 2D rotation shall interpolate with nlerp by normalized linear blend and with slerp at constant angular speed along the shortest arc for parameters between 0 and 1.",
+      "statement_digest": "sha256-ears-utf8-v1:0905d913d663bc7b9bb009258ab5c84b99297ffc8f6a7e442e1b2f0f3d8f34c0",
+      "specification": "specs/math-direction/spec.md#requirement-hfd-019-rot2-interpolation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-direction",
+        "HFD-019"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-020",
+      "uid": "b190d818-5147-4d71-b208-f08bc10ebe95",
+      "statement": "The Hearth Rect type shall store a 32-bit float min and max corner, build itself from corners in any order, from a center and size or half size, report empty, width, height, size, half size and center, test point containment including the edges, and compute union, union with a point, intersection, inflation, translate, clamp_point, normalize to a unit-square relative rect and area, and conversion to the other rect types.",
+      "statement_digest": "sha256-ears-utf8-v1:360ac6a8eec1aec2d0fb8a47f8c184842a2254e6220656c264b182a25806e118",
+      "specification": "specs/math-rect/spec.md#requirement-hfd-020-rect-geometry-operations",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-rect",
+        "HFD-020"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-021",
+      "uid": "4da92c79-ff71-4660-b420-8a4935d6a0f0",
+      "statement": "The Hearth IRect type shall store a signed integer min and max corner, build itself from corners in any order, from a center and size or half size, report empty, width, height, size, half size and center, test point containment including the edges, and compute union, union with a point, intersection, inflation, and conversion to the other rect types.",
+      "statement_digest": "sha256-ears-utf8-v1:573dc9cf6d0ec2094b33e898030ffc42831c827ef8665258ec82ff2e97a406ec",
+      "specification": "specs/math-rect/spec.md#requirement-hfd-021-irect-geometry-operations",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-rect",
+        "HFD-021"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-022",
+      "uid": "5eb2df9b-8909-4e72-8269-d3b3f88ee2f7",
+      "statement": "The Hearth URect type shall store a unsigned integer min and max corner, build itself from corners in any order, from a center and size or half size, report empty, width, height, size, half size and center, test point containment including the edges, and compute union, union with a point, intersection, inflation, and conversion to the other rect types.",
+      "statement_digest": "sha256-ears-utf8-v1:b5caee7ae2de7f4d486cf047cc20753b04d324fcb3ae34108e44eea7cf56e4d9",
+      "specification": "specs/math-rect/spec.md#requirement-hfd-022-urect-geometry-operations",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-rect",
+        "HFD-022"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-023",
+      "uid": "08cd0a46-c5a2-4a46-a7be-2fd0b79ad1cc",
+      "statement": "The Hearth vector space abstraction shall provide zero, addition, subtraction, negation, scalar multiplication and division, lerp as a plus t times b minus a, norm, squared norm, distance and squared distance for every float vector type, and the vector space operations for quaternions.",
+      "statement_digest": "sha256-ears-utf8-v1:60b0d848d5ea5f2ff1e6b437479100126fb323a48e8b8d0223c1de381f8fc84e",
+      "specification": "specs/math-traits/spec.md#requirement-hfd-023-vector-space-and-normed-space-operations",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-traits",
+        "HFD-023"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-024",
+      "uid": "0049dbac-ea68-4279-8278-29daacbf1147",
+      "statement": "The Hearth stable interpolation abstraction shall interpolate so that t 0 returns the start and t 1 returns the end exactly, provide smooth_nudge as exponential decay toward a target with a decay rate and delta time, apply elementwise to fixed and dynamic arrays, and return a mismatched length error for dynamic arrays of different lengths.",
+      "statement_digest": "sha256-ears-utf8-v1:6c185e2f8b8864c27152145db0c90fe1cd8b9137a7cd71f6b13c3a949312a370",
+      "specification": "specs/math-traits/spec.md#requirement-hfd-024-stable-interpolation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-traits",
+        "HFD-024"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-025",
+      "uid": "8309e769-91d6-40ef-844d-50c214060931",
+      "statement": "The Hearth math library shall pair a value with its first derivative or with its first and second derivatives, using the tangent type of the value space, so that curve samples can carry velocity and acceleration.",
+      "statement_digest": "sha256-ears-utf8-v1:82229860b86bf47a17c4e4e8854a51866622933e1ecd30221c7bff1e25e76ab7",
+      "specification": "specs/math-traits/spec.md#requirement-hfd-025-values-paired-with-derivatives",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "math-traits",
+        "HFD-025"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-026",
+      "uid": "ed3393ec-9d43-4741-b148-d9b9db4f0a12",
+      "statement": "The Hearth color enum shall hold one value in any of the thirteen supported color spaces, provide a constructor for each space with and without alpha, sRGB constructors from float arrays, 8-bit channels and packed 32-bit integers, conversions to linear RGB and sRGB, and the WHITE, BLACK and NONE constants.",
+      "statement_digest": "sha256-ears-utf8-v1:8eb1390c32d80c1c8a922b66c03a350594a04defb0f8bd89d0c206db7dd7a96a",
+      "specification": "specs/color-model/spec.md#requirement-hfd-026-color-enum-constructors-and-constants",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-026"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-027",
+      "uid": "938b67f9-429c-4cd6-8e2e-6455761e043b",
+      "statement": "When mix, luminance, hue, saturation or alpha operations are applied to a color enum value, the Hearth color enum shall convert the other operand into the space of the stored value, apply the operation in that space and keep the stored space.",
+      "statement_digest": "sha256-ears-utf8-v1:c77038330a1de69600880c059c1b99214c8762f15c48855fabdb9a262b5f515c",
+      "specification": "specs/color-model/spec.md#requirement-hfd-027-color-operations-act-in-the-stored-space",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-027"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-028",
+      "uid": "e4b8257b-639a-4eae-8f94-08e9f08980d6",
+      "statement": "The Hearth Srgba color shall store gamma-encoded sRGB with red, green, blue and alpha, construct with new and with the alpha 1 shorthand, replace single components with with_red, with_green and with_blue, and convert to and from sRGB and linear RGB so that every reference test color round-trips within 1e-3 per component.",
+      "statement_digest": "sha256-ears-utf8-v1:70d22407dab679244c6f8347f689347f0767026a31aef7a2fbe792318058882a",
+      "specification": "specs/color-model/spec.md#requirement-hfd-028-srgba-components-and-conversions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-028"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-029",
+      "uid": "58d43790-96f8-453d-8a4a-c95aaade1266",
+      "statement": "The Hearth LinearRgba color shall store linear RGB with red, green, blue and alpha, construct with new and with the alpha 1 shorthand, replace single components with with_red, with_green and with_blue, and convert to and from sRGB and linear RGB so that every reference test color round-trips within 1e-3 per component.",
+      "statement_digest": "sha256-ears-utf8-v1:6eeb20a320b897811ede2c2ad3ec77122addf99ff5a54cfc3e038301578b6a05",
+      "specification": "specs/color-model/spec.md#requirement-hfd-029-linearrgba-components-and-conversions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-029"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-030",
+      "uid": "91aac836-e593-410b-bdcf-9c5fc2718490",
+      "statement": "The Hearth Hsla color shall store hue in degrees, saturation, lightness and alpha, construct with new and with the alpha 1 shorthand, replace single components with with_saturation and with_lightness, and convert to and from sRGB and linear RGB so that every reference test color round-trips within 1e-3 per component.",
+      "statement_digest": "sha256-ears-utf8-v1:0bf40a54e005938c108813a8204af21e465ba95a7db815b29793e9703fa6f870",
+      "specification": "specs/color-model/spec.md#requirement-hfd-030-hsla-components-and-conversions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-030"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-031",
+      "uid": "f60ec56e-376e-4081-a9c0-40744b7ddbc7",
+      "statement": "The Hearth Hsva color shall store hue in degrees, saturation, value and alpha, construct with new and with the alpha 1 shorthand, replace single components with with_saturation and with_value, and convert to and from sRGB and linear RGB so that every reference test color round-trips within 1e-3 per component.",
+      "statement_digest": "sha256-ears-utf8-v1:f79e377ce6321290d54347872c4b3530a355e2bce69b93b837e909183e0ed6e9",
+      "specification": "specs/color-model/spec.md#requirement-hfd-031-hsva-components-and-conversions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-031"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-032",
+      "uid": "879c4ab7-570e-4e88-8e4f-4abfa371a548",
+      "statement": "The Hearth Hwba color shall store hue in degrees, whiteness, blackness and alpha, construct with new and with the alpha 1 shorthand, replace single components with with_whiteness and with_blackness, and convert to and from sRGB and linear RGB so that every reference test color round-trips within 1e-3 per component.",
+      "statement_digest": "sha256-ears-utf8-v1:7eec593d6e43f46daf46c6536095d4fafacfd5fd5e66165d5a37ad43c5598df3",
+      "specification": "specs/color-model/spec.md#requirement-hfd-032-hwba-components-and-conversions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-032"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-033",
+      "uid": "2a5e278e-8788-4450-8fe7-cebd889e34a1",
+      "statement": "The Hearth Laba color shall store CIE Lab lightness, a, b and alpha with the CIE epsilon and kappa constants, construct with new and with the alpha 1 shorthand, replace single components with with_lightness, and convert to and from sRGB and linear RGB so that every reference test color round-trips within 1e-3 per component.",
+      "statement_digest": "sha256-ears-utf8-v1:e79426ecba645ab1d44ed783913775453b2fa10ebe9ff74e8914986949e2db60",
+      "specification": "specs/color-model/spec.md#requirement-hfd-033-laba-components-and-conversions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-033"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-034",
+      "uid": "ed73166e-df3c-44cf-8602-3d8640e824ff",
+      "statement": "The Hearth Lcha color shall store CIE LCh lightness, chroma, hue in degrees and alpha, construct with new and with the alpha 1 shorthand, replace single components with with_chroma and with_lightness, and convert to and from sRGB and linear RGB so that every reference test color round-trips within 1e-3 per component.",
+      "statement_digest": "sha256-ears-utf8-v1:a2e7a78fb72f52858e026722e404eb2b60a2e4b70a0877f34806ffcb11b3edad",
+      "specification": "specs/color-model/spec.md#requirement-hfd-034-lcha-components-and-conversions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-034"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-035",
+      "uid": "09955129-3e9d-401d-a7bd-d3fc4d24ee58",
+      "statement": "The Hearth Oklaba color shall store Oklab lightness, a, b and alpha, construct with new and with the alpha 1 shorthand, replace single components with with_lightness, with_a and with_b, and convert to and from sRGB and linear RGB so that every reference test color round-trips within 1e-3 per component.",
+      "statement_digest": "sha256-ears-utf8-v1:8bbe8af8f04e529a94256e586c9c85929a74d9282a3911000d52b96307e1c741",
+      "specification": "specs/color-model/spec.md#requirement-hfd-035-oklaba-components-and-conversions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-035"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-036",
+      "uid": "2ea219f4-f8c0-418a-88d4-cf66a1117b2d",
+      "statement": "The Hearth Oklcha color shall store Oklch lightness, chroma, hue in degrees and alpha, construct with new and with the alpha 1 shorthand, replace single components with with_lightness and with_chroma, and convert to and from sRGB and linear RGB so that every reference test color round-trips within 1e-3 per component.",
+      "statement_digest": "sha256-ears-utf8-v1:3867cd22849022cb07820a76751c83eb4cd723e260b9a5443c94803cf74ba6ea",
+      "specification": "specs/color-model/spec.md#requirement-hfd-036-oklcha-components-and-conversions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-036"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-037",
+      "uid": "82c298e4-fae9-49e7-a06c-12b9c78fb24e",
+      "statement": "The Hearth Okhsla color shall store Okhsl hue, saturation, lightness and alpha, construct with new and with the alpha 1 shorthand, replace single components with with_saturation and with_lightness, and convert to and from sRGB and linear RGB so that every reference test color round-trips within 1e-3 per component.",
+      "statement_digest": "sha256-ears-utf8-v1:b179f0d25d8973fb459b7bd649fccbc4c7a013ce8968e2e9d84b914a5eba7b67",
+      "specification": "specs/color-model/spec.md#requirement-hfd-037-okhsla-components-and-conversions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-037"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-038",
+      "uid": "c2a85733-9ef5-42ba-b1b7-4b05bdf91876",
+      "statement": "The Hearth Okhsva color shall store Okhsv hue, saturation, value and alpha, construct with new and with the alpha 1 shorthand, replace single components with with_saturation and with_value, and convert to and from sRGB and linear RGB so that every reference test color round-trips within 1e-3 per component.",
+      "statement_digest": "sha256-ears-utf8-v1:a3c81252c34566cbd9ba427fe42352675742c1c3602ef9c9cce4c610f08e491a",
+      "specification": "specs/color-model/spec.md#requirement-hfd-038-okhsva-components-and-conversions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-038"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-039",
+      "uid": "97163919-130a-4aa8-8933-e5081f4906fc",
+      "statement": "The Hearth Okhwba color shall store Okhwb hue, whiteness, blackness and alpha, construct with new and with the alpha 1 shorthand, replace single components with with_whiteness and with_blackness, and convert to and from sRGB and linear RGB so that every reference test color round-trips within 1e-3 per component.",
+      "statement_digest": "sha256-ears-utf8-v1:aa290f5597dc09170e1d0cf4b26f969ac4a1a48e36ef2af5472a218a79f50b51",
+      "specification": "specs/color-model/spec.md#requirement-hfd-039-okhwba-components-and-conversions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-039"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-040",
+      "uid": "a6a90f94-c68f-46ad-bfd1-5fd8457ebee0",
+      "statement": "The Hearth Xyza color shall store CIE XYZ x, y, z and alpha under the D65 white point, construct with new and with the alpha 1 shorthand, replace single components with with_x, with_y and with_z, and convert to and from sRGB and linear RGB so that every reference test color round-trips within 1e-3 per component.",
+      "statement_digest": "sha256-ears-utf8-v1:a8950f73868d173f90291926e5050aaf068c62ae5413fc80ee096440e54e74f3",
+      "specification": "specs/color-model/spec.md#requirement-hfd-040-xyza-components-and-conversions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-040"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-041",
+      "uid": "33e6d509-7fe6-4e4d-a4a6-52c00bc75111",
+      "statement": "The Hearth sRGB color shall parse hex strings of 3, 4, 6 or 8 digits with an optional leading hash, return a length error for any other length and a parse error for non-hex digits, format to upper-case hex without alpha for alpha 255 and with alpha otherwise, and build from 8-bit channels divided by 255.",
+      "statement_digest": "sha256-ears-utf8-v1:976ef2811e25af39a7f26a8df63517c7e9bd8132118bcaa84e86ee252bd59e06",
+      "specification": "specs/color-model/spec.md#requirement-hfd-041-hex-and-byte-srgb-encodings",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-041"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-042",
+      "uid": "d5fa16a1-539a-47f8-85f7-7e25026e6922",
+      "statement": "The Hearth sRGB color shall map gamma-encoded values to linear with value over 12.92 at or below 0.04045 and ((value plus 0.055) over 1.055) to the power 2.4 above it, apply the exact inverse, and pass values at or below 0 through unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:9bc97f45f31f95116177b2d7ddbf7a6c3917c732b1b6eef8cea0b25d7bee62ec",
+      "specification": "specs/color-model/spec.md#requirement-hfd-042-srgb-transfer-function",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-042"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-043",
+      "uid": "dc5f26dd-87e4-4707-a15e-6debb8f6adc9",
+      "statement": "The Hearth linear RGB color shall pack its channels into a 32-bit integer with red in the least significant byte and alpha in the most significant byte after scaling to 8 bits, and provide the BLACK, WHITE, NONE, RED, GREEN, BLUE and NAN constants.",
+      "statement_digest": "sha256-ears-utf8-v1:633db9d58105e54fce08bb4b4d6637f39bf99ace74756ecfb46968cbb929e186",
+      "specification": "specs/color-model/spec.md#requirement-hfd-043-linear-rgb-packing-and-constants",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-043"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-044",
+      "uid": "9d9bea04-a191-4ad4-b115-42917ded7a91",
+      "statement": "The Hearth hue-based colors shall offer sequential_dispersed, which maps an index to a hue equal to the index times 2654435769 wrapping in 32 bits, scaled by 360 over the largest 32-bit value, so consecutive indices give well separated hues.",
+      "statement_digest": "sha256-ears-utf8-v1:8e913828d913b7e8d58574e99376532a7bfb449e8dec30c5412f881f7d7d78e6",
+      "specification": "specs/color-model/spec.md#requirement-hfd-044-dispersed-hue-sequence",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-model",
+        "HFD-044"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-045",
+      "uid": "8cf2351c-fb02-4a62-8f8a-d0bf73352caa",
+      "statement": "The Hearth color types shall report luminance, set a target luminance without clamping, and make a color darker or lighter by an absolute amount that is distributive, clamped at black and white, with sRGB and linear RGB working on linear luminance by mixing toward black or white.",
+      "statement_digest": "sha256-ears-utf8-v1:b61a91d33babc78b560831ab3528938080722f31857d84dc9b65758143b54391",
+      "specification": "specs/color-ops/spec.md#requirement-hfd-045-luminance-adjustment",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-ops",
+        "HFD-045"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-046",
+      "uid": "8e1d1d8f-02d0-4a3d-9984-0a7db6ddb289",
+      "statement": "The Hearth color types shall mix two colors of one space by linear interpolation of the components with hue components taken along the shortest arc, and build a gray of lightness l as black mixed with white by l.",
+      "statement_digest": "sha256-ears-utf8-v1:f98f89046df30344d0f6e21a880c49c98a0105efbe93b53e47a713b43d208892",
+      "specification": "specs/color-ops/spec.md#requirement-hfd-046-mix-and-gray",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-ops",
+        "HFD-046"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-047",
+      "uid": "ee04195c-4b95-47b0-b4f3-35b2742181d7",
+      "statement": "The Hearth color types shall read, replace and set alpha and report full transparency at alpha 0, read and replace hue with rotate_hue adding degrees wrapped into 0 to 360, and read and replace saturation in the spaces that have it.",
+      "statement_digest": "sha256-ears-utf8-v1:9b073734c36dff5514d88d12ee15bf787ae5fad630130cdcc6cda7aa40c466be",
+      "specification": "specs/color-ops/spec.md#requirement-hfd-047-alpha-hue-and-saturation-access",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-ops",
+        "HFD-047"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-048",
+      "uid": "9bf71e9b-0fba-43b1-b98b-a0345d37dc3f",
+      "statement": "The Hearth color types shall convert to and from arrays of four or three float components in field order, and convert the RGB types to and from arrays of four or three 8-bit channels with rounding and clamping to 0 to 255.",
+      "statement_digest": "sha256-ears-utf8-v1:6bc95cd1fbab62b4bac26a10c7a10d260c3fe4839a48fb000ae880461355d69f",
+      "specification": "specs/color-ops/spec.md#requirement-hfd-048-component-arrays-and-packed-bytes",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-ops",
+        "HFD-048"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-049",
+      "uid": "5f59ad1c-6f69-4f04-9c56-047d78ead011",
+      "statement": "The Hearth color types shall compute the Euclidean distance and squared distance between two colors over their color components, ignoring alpha.",
+      "statement_digest": "sha256-ears-utf8-v1:b22760cfdc7f76d8f22131b21cfc1627b1cc4604291899c61c4c8478900346db",
+      "specification": "specs/color-ops/spec.md#requirement-hfd-049-euclidean-color-distance",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-ops",
+        "HFD-049"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-050",
+      "uid": "dc83ad82-ffee-454d-8ec2-b74c181febfd",
+      "statement": "The Hearth color library shall sample a color range at a factor clamped to 0 to 1 by mixing start and end, and build a color curve from at least one color over the domain 0 to n minus 1 that mixes neighbouring colors and clamps samples outside the domain.",
+      "statement_digest": "sha256-ears-utf8-v1:5be04952aee43145c562d3461302a4ca0a14406e1266671f045b00533888e710",
+      "specification": "specs/color-ops/spec.md#requirement-hfd-050-color-ranges-and-curves",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-ops",
+        "HFD-050"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-051",
+      "uid": "eddb2d2b-493d-4f57-a550-19b00f04781b",
+      "statement": "The Hearth color library shall convert a chromaticity to XYZ at luminance 1, provide the D65 and D60 white points and the BT709, BT2020, DISPLAY P3 and ACES CG primaries, and compute the 3 by 3 matrix that converts linear RGB between two sets of primaries so that white maps to white and a round trip is the identity.",
+      "statement_digest": "sha256-ears-utf8-v1:15993389b19cef4c64087fef3ae55e65f90186231cd2e6d7a0e1dc8c3e605b17",
+      "specification": "specs/color-gamut/spec.md#requirement-hfd-051-chromaticity-and-rgb-primaries",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-gamut",
+        "HFD-051"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-052",
+      "uid": "dbef2a57-6394-4224-bf0a-50121eb7ff6f",
+      "statement": "The Hearth color library shall provide the 16 named sRGB constants of the basic palette with the same names and the same 8-bit channel values as Bevy.",
+      "statement_digest": "sha256-ears-utf8-v1:acce806fbb96066f88028bf8f00747f973d475f337102a6fd2b352da6ae671ad",
+      "specification": "specs/color-palettes/spec.md#requirement-hfd-052-basic-palette-constants",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-palettes",
+        "HFD-052"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-053",
+      "uid": "3027ce2b-d065-4626-bde1-07b385ca6002",
+      "statement": "The Hearth color library shall provide the 132 named sRGB constants of the CSS palette with the same names and the same 8-bit channel values as Bevy.",
+      "statement_digest": "sha256-ears-utf8-v1:1bef7954882fb19c68c1a6faaf8f98ffbd6b8a35772bd1b011a59cf89453590d",
+      "specification": "specs/color-palettes/spec.md#requirement-hfd-053-css-palette-constants",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-palettes",
+        "HFD-053"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-054",
+      "uid": "a865a629-63b2-449c-8f59-e6499ff82779",
+      "statement": "The Hearth color library shall provide the 242 named sRGB constants of the Tailwind palette with the same names and the same 8-bit channel values as Bevy.",
+      "statement_digest": "sha256-ears-utf8-v1:0361c591b8a6f57e4aeefaae724d88820ddd423886a4086236614a7949c1a528",
+      "specification": "specs/color-palettes/spec.md#requirement-hfd-054-tailwind-palette-constants",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "color-palettes",
+        "HFD-054"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-055",
+      "uid": "0c91bfb7-22e6-4a4e-9161-2e96dfdf6115",
+      "statement": "The Hearth interval shall store a closed range with finite or infinite endpoints, return the invalid interval error for start greater than end or a NaN endpoint, provide UNIT and EVERYWHERE, and report start, end, length, boundedness and finite start and end.",
+      "statement_digest": "sha256-ears-utf8-v1:88c57bd81317a815fca12703effa6438abf91ad7f05fa5cdc79b615c6f6cd0ab",
+      "specification": "specs/curve-interval/spec.md#requirement-hfd-055-interval-construction-and-queries",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-interval",
+        "HFD-055"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-056",
+      "uid": "095935d3-04f7-4ee8-8ec4-96a371f6285f",
+      "statement": "The Hearth interval shall test containment of a value and of another interval including the endpoints, clamp a value into the interval, and intersect two intervals, with the invalid interval error for intervals that do not overlap.",
+      "statement_digest": "sha256-ears-utf8-v1:c715508abca6e9cb227360e095822da15f783a8f2edce4f185b8d9ccdb2b7dbc",
+      "specification": "specs/curve-interval/spec.md#requirement-hfd-056-interval-containment-intersection-and-clamping",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-interval",
+        "HFD-056"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-057",
+      "uid": "31ec79dd-e488-4f0a-ad6d-b3f3344248fb",
+      "statement": "The Hearth interval shall yield n evenly spaced values from start to end inclusive for n at least 2, the start alone for n equal to 1 and nothing for n equal to 0, and return the spaced points error for an unbounded interval.",
+      "statement_digest": "sha256-ears-utf8-v1:aa9f000401950a4687f4cb8432b08665066dfe2f7ff381ca5b9ce9573f55bbd0",
+      "specification": "specs/curve-interval/spec.md#requirement-hfd-057-spaced-points-and-linear-maps",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-interval",
+        "HFD-057"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-058",
+      "uid": "72df1ae7-fce0-4acf-8ba4-aa33be01ddf3",
+      "statement": "The Hearth curve abstraction shall expose a domain interval and sample_unchecked, return a sample only for parameters inside the domain from sample, clamp the parameter into the domain in sample_clamped, and be usable as a type-erased curve object.",
+      "statement_digest": "sha256-ears-utf8-v1:8f29cd72258e5bf5e8707974f10b01106364040c7cdcc7b40ed1ca79a067daa9",
+      "specification": "specs/curve-core/spec.md#requirement-hfd-058-curve-sampling-contract",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-core",
+        "HFD-058"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-059",
+      "uid": "6995afb8-bda3-4e32-9e89-001d9fb449e1",
+      "statement": "The Hearth curve library shall build a constant curve that returns one value over its domain and a function curve that returns the value of a function of the parameter over its domain.",
+      "statement_digest": "sha256-ears-utf8-v1:7848c7990480412167416154c0cb915fbac5687f560098be4fe2c6d2b759af90",
+      "specification": "specs/curve-core/spec.md#requirement-hfd-059-constant-and-function-curves",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-core",
+        "HFD-059"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-060",
+      "uid": "139d62f0-43d1-48cf-a79d-ca8ef5175d87",
+      "statement": "The Hearth curve extension shall map sample values through a function, reparametrize by a function onto a new domain, reparametrize linearly onto a bounded target domain with the linear reparam error for an unbounded source or target domain, and reparametrize by another curve, composing in the stated order.",
+      "statement_digest": "sha256-ears-utf8-v1:cfc77246ea9d10b9b0a63dc430edc4888343d7980db89c9a59a077cde2644db1",
+      "specification": "specs/curve-core/spec.md#requirement-hfd-060-map-and-reparametrize-curves",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-core",
+        "HFD-060"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-061",
+      "uid": "b657893f-b53c-4658-9817-2cbdd59e1499",
+      "statement": "The Hearth curve extension shall build a graph curve that returns each parameter paired with its sample, and a zip curve over the intersection of two domains that returns the pair of both samples, with the invalid interval error for domains that do not overlap.",
+      "statement_digest": "sha256-ears-utf8-v1:e282a49246c26f7e1cc673f13d0c6e96af6816bee2f86b10a889d4579ac063f4",
+      "specification": "specs/curve-core/spec.md#requirement-hfd-061-graph-and-zip-curves",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-core",
+        "HFD-061"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-062",
+      "uid": "f7b54da9-4db9-4950-826d-a2e54ed13f79",
+      "statement": "The Hearth curve extension shall chain two curves by playing the first and then the second shifted to start at the end of the first, offset the second curve in chain_continue so it starts at the last value of the first, and return the chain error for a first curve with an infinite end or a second curve with an infinite start.",
+      "statement_digest": "sha256-ears-utf8-v1:abf46761d20ad178eeda8fb742fbed1ab18c86cb391626544c6ed77972f488a6",
+      "specification": "specs/curve-core/spec.md#requirement-hfd-062-chain-and-continuation-curves",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-core",
+        "HFD-062"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-063",
+      "uid": "feb6c6f0-1142-40da-b9e3-df02a6deb83d",
+      "statement": "The Hearth curve extension shall sample backwards for reverse, play the curve n plus 1 times for repeat, repeat over the whole line for forever and play forward then backward for ping pong, and return the matching reverse, repeat or ping pong error for a domain that is unbounded at the needed end.",
+      "statement_digest": "sha256-ears-utf8-v1:488ee20e064909f28518c110ce2e6fd9630284622e930b001ad05310dbd550f8",
+      "specification": "specs/curve-core/spec.md#requirement-hfd-063-reverse-repeat-and-ping-pong-curves",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-core",
+        "HFD-063"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-064",
+      "uid": "2d53e94c-0863-4acf-b0ab-1fb7557c9f8d",
+      "statement": "The Hearth curve resample extension shall sample a curve at evenly or explicitly given parameters and build a sample curve that interpolates those samples, and return the resampling error for fewer than two unique sample points or an unbounded domain.",
+      "statement_digest": "sha256-ears-utf8-v1:427b5d574dda824287adf4dabe5b641e186e01aee180a28cd3a53a961d3bbd78",
+      "specification": "specs/curve-core/spec.md#requirement-hfd-064-curve-resampling",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-core",
+        "HFD-064"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-065",
+      "uid": "4d4d79f4-5564-4ebb-b040-3f15f700d72a",
+      "statement": "The Hearth iterable curve abstraction shall sample a curve whose values are sequences, return an iterator over the interpolated elements at a parameter, and clamp the parameter into the domain for the clamped variant.",
+      "statement_digest": "sha256-ears-utf8-v1:9111120bb3bab3b2b474cb8110995f53ae8af82ba8566afd45f590c38ef526d5",
+      "specification": "specs/curve-core/spec.md#requirement-hfd-065-iterable-curves",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-core",
+        "HFD-065"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-066",
+      "uid": "e435fd6d-f824-4f4e-8a49-040db943b6e9",
+      "statement": "The Hearth interpolation datum shall describe a sample lookup as exact at one sample, before the first sample, after the last sample, or between two samples with a parameter between 0 and 1, and map the stored values with a function while keeping the case.",
+      "statement_digest": "sha256-ears-utf8-v1:07c22d881e427f82fd0bc97f36c5aabc6a06d5a0ea5856883ccbb24e990f640a",
+      "specification": "specs/curve-samples/spec.md#requirement-hfd-066-interpolation-datum",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-samples",
+        "HFD-066"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-067",
+      "uid": "4f0de1ec-2138-442b-b9fb-3eca0b28c425",
+      "statement": "The Hearth even core shall place its samples evenly over its domain, clamp parameters outside the domain, interpolate between the neighbouring samples with the supplied interpolation, and return the matching error for fewer than two samples or an unbounded domain.",
+      "statement_digest": "sha256-ears-utf8-v1:4d518face63a33573a5f5228ab3315df9c1c67220a5ef2284c2773c35bef69ae",
+      "specification": "specs/curve-samples/spec.md#requirement-hfd-067-even-core-sampling",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-samples",
+        "HFD-067"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-068",
+      "uid": "168fa399-b0b4-4c6a-99ca-047ecff09eeb",
+      "statement": "The Hearth uneven core shall sort its samples by time, drop samples with non-finite or duplicate times, interpolate by binary search, map sample times through a function, and return the not enough samples error for fewer than two finite sample times.",
+      "statement_digest": "sha256-ears-utf8-v1:50badbc544896c24aef392f192270d166c0485c17cf3947c2c6062d525cd2b55",
+      "specification": "specs/curve-samples/spec.md#requirement-hfd-068-uneven-core-sampling",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-samples",
+        "HFD-068"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-069",
+      "uid": "c39ab0f9-7cbd-4e6a-a864-daca26a3ea8e",
+      "statement": "The Hearth chunked uneven core shall return the chunk of width values interpolated between the neighbouring times, and return the matching error for width 0, fewer than two times, a value count other than times times width, or a value length not divisible by the time count.",
+      "statement_digest": "sha256-ears-utf8-v1:539a9c71794574d574d21f416030cd80ff4c29c6af4311aa39fdb14d2d9e0414",
+      "specification": "specs/curve-samples/spec.md#requirement-hfd-069-chunked-uneven-core-sampling",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-samples",
+        "HFD-069"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-070",
+      "uid": "d0126361-78ed-4371-ba0d-74851a52e59f",
+      "statement": "The Hearth sample curves shall build evenly and unevenly spaced curves from samples with an explicit interpolation function or with the automatic interpolation of the sample type, apply the matching core errors, sample through the core, and map the sample times of uneven curves.",
+      "statement_digest": "sha256-ears-utf8-v1:efcfb33313d32e0f15fbc748b70a6fff738f6b5e23eeea6af30b8284f715c308",
+      "specification": "specs/curve-samples/spec.md#requirement-hfd-070-sample-curves",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-samples",
+        "HFD-070"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-071",
+      "uid": "93373c01-b92e-4c54-a2a0-06eb7bd11cda",
+      "statement": "The Hearth easing functions shall provide linear, the quadratic, cubic, quartic and quintic, smoothstep and smootherstep, sine, circular, exponential, elastic, back and bounce families in in, out and in-out forms, each returning 0 at t 0 and 1 at t 1 and matching the Bevy formula at every tested point.",
+      "statement_digest": "sha256-ears-utf8-v1:a82c672734e2b67d12a1e69b2b661ff57972c48dfe4fd2b8f5049c940f1d34cc",
+      "specification": "specs/curve-easing/spec.md#requirement-hfd-071-easing-function-endpoints-and-shapes",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-easing",
+        "HFD-071"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-072",
+      "uid": "594c3bbf-7580-4d54-b433-b161dd06130e",
+      "statement": "The Hearth easing functions shall provide steps with n steps and a jump mode of start, end, none or both following the CSS steps rules, and an elastic easing with a caller supplied angular frequency.",
+      "statement_digest": "sha256-ears-utf8-v1:527e926694f074ae7dda839e92578f7c858ed8ca2eee1bfa1f01bfb66843c8fe",
+      "specification": "specs/curve-easing/spec.md#requirement-hfd-072-stepped-and-parametric-elastic-easing",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-easing",
+        "HFD-072"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-073",
+      "uid": "7d0a4c72-7df7-4658-a328-336db6afe15d",
+      "statement": "The Hearth easing curve shall interpolate from a start value to an end value of an easeable type over the unit domain by the chosen easing function, with vector spaces interpolated linearly, rotations by slerp, isometries by their parts, and each unit easing curve type sampling the same values as the matching easing function.",
+      "statement_digest": "sha256-ears-utf8-v1:33ee794528b4e8328e9bbd37e83f598f722eea0e1173ac90f028c369a22de740",
+      "specification": "specs/curve-easing/spec.md#requirement-hfd-073-easing-curves-between-values",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-easing",
+        "HFD-073"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-074",
+      "uid": "1c86c5f1-6306-481e-b7d0-4334b2db0890",
+      "statement": "The Hearth curve library shall let a curve report its first derivative, or first and second derivatives, alongside each sample, wrap a derivative-sampling curve as a curve of values with derivatives, and propagate derivatives through the constant, chain, continuation, repeat, forever, ping pong, zip, graph, reverse and reparametrized adaptors by the chain rule.",
+      "statement_digest": "sha256-ears-utf8-v1:2c2304d17a00a88f30cb55a4da6a6cc480c74c1ccf824fb8259388e141bccdac",
+      "specification": "specs/curve-derivatives/spec.md#requirement-hfd-074-curves-with-derivatives",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-derivatives",
+        "HFD-074"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-075",
+      "uid": "3057a222-2de1-4396-953f-9a2b813268c5",
+      "statement": "The Hearth spline library shall generate one cubic Bezier segment per set of four control points that passes through the first and last points, and return the Bezier error for an empty list of control point sets.",
+      "statement_digest": "sha256-ears-utf8-v1:9887f0ebdd6b128cd2615c477ac510550b1c7ec1c0b4517bd14a142aeccdf91f",
+      "specification": "specs/curve-splines/spec.md#requirement-hfd-075-cubic-bezier-splines",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-splines",
+        "HFD-075"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-076",
+      "uid": "46a7e745-99e3-4a3b-9f7a-2c81da709082",
+      "statement": "The Hearth spline library shall interpolate every control point of a Hermite spline with explicit tangents and of a cardinal spline with tangents derived from the tension, Catmull-Rom being tension 0.5, close the loop in the cyclic variants, and return the insufficient data error for fewer points than the spline needs.",
+      "statement_digest": "sha256-ears-utf8-v1:172bb75cb566501b450bfb4f0419046489ec1219ff77e4d01ebbb768094560f5",
+      "specification": "specs/curve-splines/spec.md#requirement-hfd-076-hermite-and-cardinal-splines",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-splines",
+        "HFD-076"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-077",
+      "uid": "5705de07-e9bb-41b9-8508-d44188851629",
+      "statement": "The Hearth spline library shall build uniform cubic B-splines that approximate the control points with C2 continuity and linear splines that connect consecutive points, with cyclic B-splines closing the loop.",
+      "statement_digest": "sha256-ears-utf8-v1:3404a75fa2228a15d588318dde4da37309a26e4e22f011f2f20a940302005b81",
+      "specification": "specs/curve-splines/spec.md#requirement-hfd-077-b-spline-and-linear-splines",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-splines",
+        "HFD-077"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-078",
+      "uid": "2f9e0989-20c6-4126-a0ed-8c8b9acc479a",
+      "statement": "The Hearth spline library shall build NURBS rational segments from control points, weights and knots, supply uniform and open uniform knot vectors, and return the matching NURBS error for fewer than 4 control points, a weight count different from the point count, a knot count other than points plus 4, a descending knot pair or all knots equal.",
+      "statement_digest": "sha256-ears-utf8-v1:4f1a168b5fbf77fc2de3145d2eddfc703409499f2e6b8277fa0e9b0f6d8b34fa",
+      "specification": "specs/curve-splines/spec.md#requirement-hfd-078-nurbs-splines",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-splines",
+        "HFD-078"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-079",
+      "uid": "2f5a594d-ecea-462a-a684-5a80fbc12593",
+      "statement": "The Hearth cubic segment shall evaluate position, velocity and acceleration from its polynomial coefficients, iterate samples, uniform parameters, positions, velocities and accelerations, and build a Bezier easing segment whose ease function solves for x and returns y.",
+      "statement_digest": "sha256-ears-utf8-v1:3a77f6318b662a1c349c8fd741f28d9afcbb5ac2192a050db74ef9169897f8dc",
+      "specification": "specs/curve-splines/spec.md#requirement-hfd-079-cubic-segment-evaluation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-splines",
+        "HFD-079"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-080",
+      "uid": "a4c7ad03-2a66-4d03-81ba-e20a9daf636b",
+      "statement": "The Hearth cubic curve shall map a parameter to the segment at its integer part, clamping to the first and last segment, evaluate position, velocity and acceleration there, iterate samples and positions, expose and append segments, and build from a segment list.",
+      "statement_digest": "sha256-ears-utf8-v1:918bb63a09bf06bbb92c447c8122c28502bb48000a0013ca298a1734581dc260",
+      "specification": "specs/curve-splines/spec.md#requirement-hfd-080-cubic-curve-evaluation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-splines",
+        "HFD-080"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-081",
+      "uid": "dbb5bd64-a7a4-406c-9a44-4d50fd698639",
+      "statement": "The Hearth rational segment and curve shall evaluate weighted position, velocity and acceleration with the quotient rule, convert from cubic segments with unit weights, map a parameter to the segment by knot span length, and report the curve length in parameter units.",
+      "statement_digest": "sha256-ears-utf8-v1:d65b9c5b3ffd92674de8f1ca49e8980124c2f83326dbcdcb3d35b1e144b25533",
+      "specification": "specs/curve-splines/spec.md#requirement-hfd-081-rational-curve-evaluation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "curve-splines",
+        "HFD-081"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-082",
+      "uid": "2ccdd161-5733-4548-aa1a-f20fffeb4394",
+      "statement": "The Hearth circle and annulus shall store a radius or an inner and outer circle, report diameter and thickness, area and perimeter, and return the closest point on the filled shape to a given point, which is the point itself for points inside.",
+      "statement_digest": "sha256-ears-utf8-v1:2187b6592b409512de3546c9bc6be397e47396bd7fc9475a82d7272d6a970a10",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-082-circle-and-annulus-measures",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-082"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-083",
+      "uid": "5f944fc6-9b9a-4979-a336-8d23f9eb0e09",
+      "statement": "The Hearth ellipse shall store two half sizes, build from a full size, report eccentricity, focal length, semi major and semi minor axes, area as pi times the half sizes, and perimeter by the Bevy series approximation within 1e-3 relative error of the exact value.",
+      "statement_digest": "sha256-ears-utf8-v1:c85d1580e5c00d58be41c7e56d8115648e4eef46647bb0d6b73387d3a1c2ed2b",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-083-ellipse-measures",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-083"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-084",
+      "uid": "0b500543-76ad-455f-8152-2ce762a34227",
+      "statement": "The Hearth 2D arc shall construct itself from a radius and a half angle given in radians, degrees or turns, and report angle, length, endpoints, midpoint, chord length and midpoint, apothem, sagitta and whether it is a minor or major arc, including the zero angle, zero radius, quarter, half and full circle cases.",
+      "statement_digest": "sha256-ears-utf8-v1:fd0c7f8ccdf31752e5648f5c053839943c82e3138844f9a9573cb51eff8b980a",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-084-circular-arc-geometry",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-084"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-085",
+      "uid": "35b6d108-0a0e-451b-8e85-77ea7fc8240b",
+      "statement": "The Hearth circular sector and circular segment shall wrap an arc, be built from radians, degrees or turns, report half angle, angle, radius, arc length, chord and midpoint, apothem and sagitta from the arc, and report sector area as half angle times radius squared and segment area as sector area minus the triangle.",
+      "statement_digest": "sha256-ears-utf8-v1:14d5be92aacc4e7c79a037b59680302527a294752e971f0a0814e32e4b0eec83",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-085-circular-sector-and-segment-geometry",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-085"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-086",
+      "uid": "0f2f8cfe-1aaa-4736-bba4-20507f9dbe2a",
+      "statement": "The Hearth rhombus shall store half diagonals, build from a side length or an inradius as a square, report side, circumradius and inradius, area and perimeter, and return the closest point on the filled rhombus.",
+      "statement_digest": "sha256-ears-utf8-v1:225df8b68b32fcf4472d470e690b696c4f1ba97411450a96634e8bab90791c56",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-086-rhombus-measures",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-086"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-087",
+      "uid": "83f6aa86-7e8a-4206-a1bd-f9883abcbad1",
+      "statement": "The Hearth 2D plane and line shall store a unit normal or a direction through the origin as unbounded primitives, normalizing the given vector and returning the direction error for a zero, infinite or NaN vector.",
+      "statement_digest": "sha256-ears-utf8-v1:7581fd5bd9ed5b0fdea726b9c6f6131cac05cfa6de46b98cc7a3f98f78ce3910",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-087-planes-and-lines-in-2d",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-087"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-088",
+      "uid": "40c25afc-ce04-40b4-85b4-ed87c8892c58",
+      "statement": "The Hearth 2D segment shall store two endpoints, build from a direction and length, a scaled direction, or a ray and length, and report its endpoints, center, length, squared length, direction and scaled direction, the left and right normals and their scaled forms, with try variants returning the direction error for a zero length segment.",
+      "statement_digest": "sha256-ears-utf8-v1:94e61e98e408929a2860bad6e1f154c5f6e0e800a1e2d39d76a30de06d0005ba",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-088-segment-2d-construction-and-queries",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-088"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-089",
+      "uid": "d9ea0def-b19f-4b20-9cac-b86d6c09828b",
+      "statement": "The Hearth 2D segment shall return copies transformed by an isometry, translated, rotated around the origin, a point or its center, centered at the origin, resized around its center, and reversed, and return the closest point on the segment to a given point.",
+      "statement_digest": "sha256-ears-utf8-v1:a376ae9f8aa7bf136b0eff03f351b62a79a70432de0c23ad65d90b2cc221f709",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-089-segment-2d-transforms-and-closest-point",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-089"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-090",
+      "uid": "7804f85b-2ddd-4291-9056-9c2213361a14",
+      "statement": "The Hearth 2D polyline shall store an ordered vertex list built from points and subdivide a segment into a polyline with a given number of interior points.",
+      "statement_digest": "sha256-ears-utf8-v1:55801735244b264ab377c9d974ea6071daf2a4fc80f1aafb784bdb7f47da41f2",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-090-polylines-in-2d",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-090"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-091",
+      "uid": "9b4e96d1-c597-4e1b-8baf-4d72d0dbae49",
+      "statement": "The Hearth 2D triangle shall report its winding order as clockwise, counterclockwise or invalid for degenerate input, its circumcircle and circumcenter, whether it is degenerate, acute or obtuse, area and perimeter, and reverse its winding.",
+      "statement_digest": "sha256-ears-utf8-v1:ce4f1aa7ce9377c2833b23254c275e4e5bd9eb4ca8459f4762a88076ecff4677",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-091-triangle-2d-queries",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-091"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-092",
+      "uid": "174d3bea-aa85-4c95-b3f7-0501430d8e5f",
+      "statement": "The Hearth rectangle shall store a half size, build from width and height, a full size, two corners or a side length, report size, area and perimeter, and return the closest point on the filled rectangle.",
+      "statement_digest": "sha256-ears-utf8-v1:1774ba9c0d36f883ed7bc9abf0cb40735805376b14f5f48ed51e2008a114b6fc",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-092-rectangle-measures",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-092"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-093",
+      "uid": "6c6ac2c5-528e-4f3c-9474-823df14a2418",
+      "statement": "The Hearth polygons shall store their vertices in order, report whether a general polygon has no self intersection, expose the vertices of a convex polygon, and return the concave error for a convex polygon built from vertices that are not convex.",
+      "statement_digest": "sha256-ears-utf8-v1:b15e6a5e51ac771f66c3fbad92f1814c7a1d6231808cc883be26089f086f261f",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-093-polygons-and-convex-polygons",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-093"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-094",
+      "uid": "0213e145-c522-4d27-9e12-a6f37fcd11d9",
+      "statement": "The Hearth regular polygon shall store a circumcircle and side count of at least 3, report circumradius, inradius, side length, internal and external angles in degrees and radians, area and perimeter, and generate vertices starting at a given rotation.",
+      "statement_digest": "sha256-ears-utf8-v1:6b9c89a5efda9bbec8c7d86f0f10555266181d3ce450624e3aef744b7d42364a",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-094-regular-polygon-measures",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-094"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-095",
+      "uid": "50cc239e-65d2-4db6-bf38-071cbb0fe40d",
+      "statement": "The Hearth 2D capsule shall store a radius and half length along the y axis, report area and perimeter, and convert to its inner rectangle.",
+      "statement_digest": "sha256-ears-utf8-v1:e13312d235d48ca1f7dc7418b7e84ef6d9b521ddc109230f0dd27acd76e961ad",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-095-capsule-2d-measures",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-095"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-096",
+      "uid": "8f006202-b46f-4ee8-b9c9-ade4b45fc8e3",
+      "statement": "The Hearth ring shall pair an outer shape with an inner shape of the same kind, build from a primitive and a thickness by insetting the primitive uniformly, and report area as outer minus inner and perimeter as outer plus inner.",
+      "statement_digest": "sha256-ears-utf8-v1:9e629edb31094fe5465c9f45cd38269d76c50d2dfa3db97747eeef11875f1cab",
+      "specification": "specs/shape-2d/spec.md#requirement-hfd-096-rings-and-insets",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-2d",
+        "HFD-096"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-097",
+      "uid": "e6a51575-1f79-45c6-8744-92f7516953e1",
+      "statement": "The Hearth sphere and cuboid shall store a radius or half size, build a cuboid from sizes, corners or a side length, report diameter or size, surface area and volume, and return the closest point on the filled shape.",
+      "statement_digest": "sha256-ears-utf8-v1:369403c6a677eeb5ba71f462fae3dfd95b8ecb90fd58ba6a27237674492cac5b",
+      "specification": "specs/shape-3d/spec.md#requirement-hfd-097-sphere-and-cuboid-measures",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-3d",
+        "HFD-097"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-098",
+      "uid": "05790e91-6628-4abf-87ff-ae3f1525b237",
+      "statement": "The Hearth 3D plane and infinite plane shall store a unit normal, construct from a normal or from three points with the normal oriented by their winding, report the signed distance of a point, project a point onto the plane and give isometries into and out of the xy plane.",
+      "statement_digest": "sha256-ears-utf8-v1:9eccedc2655d62168d46eb7c0707ac497f63c6cc40a89041f725f9a492648e6b",
+      "specification": "specs/shape-3d/spec.md#requirement-hfd-098-planes-in-3d",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-3d",
+        "HFD-098"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-099",
+      "uid": "18d1c61d-c218-4b17-92b0-9d2caa0fbcd6",
+      "statement": "The Hearth 3D segment shall store two endpoints, construct from a direction and length, a scaled direction or a ray and length, report endpoints, center, length and direction, return transformed, translated, rotated, centered, resized and reversed copies and the closest point on the segment, and the Hearth 3D line shares its direction type.",
+      "statement_digest": "sha256-ears-utf8-v1:e0fe94d84ede017d208bc70e9ed6a51110496ae0e9a0dfd0e88cdaec58553e9a",
+      "specification": "specs/shape-3d/spec.md#requirement-hfd-099-segment-3d-construction-and-transforms",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-3d",
+        "HFD-099"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-100",
+      "uid": "2caf57a2-2c16-4113-a59e-a25fad333b4a",
+      "statement": "The Hearth 3D polyline shall store an ordered vertex list built from points and subdivide a segment into a polyline with a given number of interior points.",
+      "statement_digest": "sha256-ears-utf8-v1:b97f5a09c9490010e769ab16a65f3a7b51871432c063a21de85f32676500e484",
+      "specification": "specs/shape-3d/spec.md#requirement-hfd-100-polylines-in-3d",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-3d",
+        "HFD-100"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-101",
+      "uid": "3ca4d4ee-ed5b-43c8-8561-aa212a5448e0",
+      "statement": "The Hearth shape library shall store the cylinder, 3D capsule and cone as a radius and a height or half length along the y axis, report their base circle, slant height, lateral area, base area, total surface area and volume, and convert a capsule to its inner cylinder.",
+      "statement_digest": "sha256-ears-utf8-v1:0045b1f692899b544f797b2f49a3f7535893cddcd28bed984e6cdf96309425ec",
+      "specification": "specs/shape-3d/spec.md#requirement-hfd-101-cylinder-capsule-and-cone-measures",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-3d",
+        "HFD-101"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-102",
+      "uid": "a46f96ef-428c-4768-8edf-c081514b3117",
+      "statement": "The Hearth shape library shall report for a conical frustum its bottom and top bases, slant height, lateral and base areas, surface area and volume, and for a torus of minor and major radius its inner and outer radius, its kind as ring, horn, spindle or invalid, surface area and volume.",
+      "statement_digest": "sha256-ears-utf8-v1:383693496cf8cca3fe3a6ad29e1d4c0970d4202d8dfcccfc1a96c025221b21f9",
+      "specification": "specs/shape-3d/spec.md#requirement-hfd-102-conical-frustum-and-torus-measures",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-3d",
+        "HFD-102"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-103",
+      "uid": "225e636c-6a6f-4c4c-9cd7-25f29d8a810b",
+      "statement": "The Hearth 3D triangle shall report its unit normal or the direction error for a degenerate triangle, whether it is degenerate, acute or obtuse, its centroid, largest side and circumcenter, area and perimeter, and reverse its winding.",
+      "statement_digest": "sha256-ears-utf8-v1:122bd4bbbae685813a8c8d3ebc7b52ef16c803786bdc1e596021e19145a6998e",
+      "specification": "specs/shape-3d/spec.md#requirement-hfd-103-triangle-3d-queries",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-3d",
+        "HFD-103"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-104",
+      "uid": "65d45fd3-2921-47eb-a2db-d0ac5142fccb",
+      "statement": "The Hearth tetrahedron shall store four vertices and report signed volume, volume, surface area, centroid and its four faces as triangles.",
+      "statement_digest": "sha256-ears-utf8-v1:2ea0cfd21be0f3a6aab9572a2f8f3151c26e297bf5bd2cf11a777f775ba19142",
+      "specification": "specs/shape-3d/spec.md#requirement-hfd-104-tetrahedron-measures",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-3d",
+        "HFD-104"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-105",
+      "uid": "40c81c1f-fa05-4e8a-ae65-e8aa98a4823c",
+      "statement": "The Hearth extrusion shall extrude a 2D primitive along z by a depth into a prism whose surface area is twice the base area plus the base perimeter times the depth and whose volume is the base area times the depth.",
+      "statement_digest": "sha256-ears-utf8-v1:645cc1b9ec2b15aa3ca2d942a6fd5de005f59124cccb4af992226afa9871c47c",
+      "specification": "specs/shape-3d/spec.md#requirement-hfd-105-extrusions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-3d",
+        "HFD-105"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-106",
+      "uid": "45954352-4a06-4674-bf8b-e1532f0550b1",
+      "statement": "The Hearth shape library shall mark 2D and 3D primitives with a primitive trait and provide perimeter and area for every 2D primitive with finite size and surface area and volume for every 3D primitive with finite size.",
+      "statement_digest": "sha256-ears-utf8-v1:9195ba64782a22074c68518dd58f1d0240a32b994cceb21b494f1a0eb19fcf53",
+      "specification": "specs/shape-3d/spec.md#requirement-hfd-106-primitive-and-measurement-traits",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-3d",
+        "HFD-106"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-107",
+      "uid": "0723283a-87aa-4c2f-b62e-701427d727a0",
+      "statement": "The Hearth 2D and 3D rays shall store an origin and direction, return the point at a distance, and return the distance and point where they meet a plane, or none for a ray parallel to the plane or a plane behind the origin.",
+      "statement_digest": "sha256-ears-utf8-v1:45ae826220fb5fd277d4e17586efc67b59e39c8c405bdd9fb0470cc620200c95",
+      "specification": "specs/shape-geometry/spec.md#requirement-hfd-107-rays-and-plane-intersection",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-geometry",
+        "HFD-107"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-108",
+      "uid": "9caba217-973e-4ac9-856e-a0bfdfccd516",
+      "statement": "The Hearth half space shall store a unit normal and signed distance, contain the points p with normal dot p plus distance greater than 0, and compute the intersection point of three half space planes or none for planes that do not meet in one point.",
+      "statement_digest": "sha256-ears-utf8-v1:9937faf0e8ca9fe5a88e17c147c39608fb8aab3202d3d205080f681dc17472aa",
+      "specification": "specs/shape-geometry/spec.md#requirement-hfd-108-half-spaces",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-geometry",
+        "HFD-108"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-109",
+      "uid": "08ebcea1-72f8-42e5-b720-565d01e92a9d",
+      "statement": "The Hearth view frustum shall derive six half spaces from a clip-from-world matrix with the near plane at index 4 and the far plane at index 5, optionally replace the far plane with a custom distance, and return its eight corners in near then far, top left clockwise order, or none for planes that do not meet or a NaN corner.",
+      "statement_digest": "sha256-ears-utf8-v1:53b613efad7093757694428ccf71b87eedc45d9c54e9022621b97afc2294282d",
+      "specification": "specs/shape-geometry/spec.md#requirement-hfd-109-view-frustum-from-projection",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-geometry",
+        "HFD-109"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-110",
+      "uid": "d5d3dd21-8b72-41e8-94f8-6c94ad147f7b",
+      "statement": "Where random sampling is enabled, the Hearth shape sampler shall draw points uniformly from the interior or the boundary of each supported 2D and 3D primitive centered on the origin, provide interior and boundary distributions, and return an error for a mesh sampler built from triangles with zero total area.",
+      "statement_digest": "sha256-ears-utf8-v1:2d509e92dabb861e56d3b888af1fca3a900bb6e244d913ccb42bdedc7e5b5aad",
+      "specification": "specs/shape-geometry/spec.md#requirement-hfd-110-shape-sampling",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-geometry",
+        "HFD-110"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-111",
+      "uid": "2afb6b25-2f7a-4ffc-9266-1397cb2e8906",
+      "statement": "The Hearth bounding volumes shall report center, half size and visible area, test containment of another volume, merge two volumes, grow and shrink by an amount, scale around the center, and translate, rotate and transform by an isometry, with rotation of an axis-aligned box giving the box that bounds the rotated box.",
+      "statement_digest": "sha256-ears-utf8-v1:bab6d1d820a2c053be071c1cb383fd65e79e46c6a32c450c1f25cadc21b41a5c",
+      "specification": "specs/shape-bounding/spec.md#requirement-hfd-111-bounding-volume-operations",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-bounding",
+        "HFD-111"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-112",
+      "uid": "79a68d2a-68d5-4bd6-9761-dcbdc0072989",
+      "statement": "The Hearth bounding volumes shall report intersection between two boxes, two circles or spheres, and a box with a circle or sphere, counting touching boundaries as intersecting.",
+      "statement_digest": "sha256-ears-utf8-v1:dd68e0362b3b7f7aebbd5232d5ed55ebbda9d89063b9d8fc9ee21f37248161b7",
+      "specification": "specs/shape-bounding/spec.md#requirement-hfd-112-volume-intersection-tests",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-bounding",
+        "HFD-112"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-113",
+      "uid": "472ca598-6e65-4dbb-a244-c2d039b7e24f",
+      "statement": "The Hearth 2D axis-aligned box shall build from a center and half size or from a point cloud under an isometry, return its bounding circle and the closest point inside it, and satisfy the bounding volume operations.",
+      "statement_digest": "sha256-ears-utf8-v1:ba47f90448c43c72ebaee31a16a066402d8b55e03a18602fadf06be992472f1f",
+      "specification": "specs/shape-bounding/spec.md#requirement-hfd-113-axis-aligned-box-2d",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-bounding",
+        "HFD-113"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-114",
+      "uid": "f5fea1a5-ef3f-405b-8dee-0c5c0c8b06e4",
+      "statement": "The Hearth bounding circle shall build from a center and radius or from a point cloud under an isometry as the circle around the center of the points that reaches the farthest point, report radius, return its bounding box and closest point, and satisfy the bounding volume operations.",
+      "statement_digest": "sha256-ears-utf8-v1:def0af537555fdd4fac4d2d4d22441ff4809fe33af325e6ad6d94cee8b189085",
+      "specification": "specs/shape-bounding/spec.md#requirement-hfd-114-bounding-circle",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-bounding",
+        "HFD-114"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-115",
+      "uid": "94924e47-5760-4710-82d5-fff183926301",
+      "statement": "The Hearth 3D axis-aligned box shall build from a center and half size, from a min and max corner or from a point cloud under an isometry, return its bounding sphere and the closest point inside it, and satisfy the bounding volume operations.",
+      "statement_digest": "sha256-ears-utf8-v1:49c1d3a4900f7602c96c965a5516bde2a19e6201a3a5010507158c7c24a4dfad",
+      "specification": "specs/shape-bounding/spec.md#requirement-hfd-115-axis-aligned-box-3d",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-bounding",
+        "HFD-115"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-116",
+      "uid": "81ac4a0f-55ba-42ec-8fb0-cb8f86dde22b",
+      "statement": "The Hearth bounding sphere shall build from a center and radius or from a point cloud under an isometry, report radius, return its bounding box and closest point, and satisfy the bounding volume operations.",
+      "statement_digest": "sha256-ears-utf8-v1:65135f0fb4836565644e3521e92355823ee8956f23b4c22a32925513bb5f1ab6",
+      "specification": "specs/shape-bounding/spec.md#requirement-hfd-116-bounding-sphere",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-bounding",
+        "HFD-116"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-117",
+      "uid": "d2050e57-7a59-419c-9ffe-3aa8c5fffdb7",
+      "statement": "The Hearth 2D primitives shall each return the tight axis-aligned box and a bounding circle under an isometry, as Bevy does for circle, arc, sector, segment, ellipse, annulus, rhombus, plane, line, polyline, triangles, rectangle, polygon, regular polygon and capsule.",
+      "statement_digest": "sha256-ears-utf8-v1:7ce03a8830add86a026e5b1c65dcf9bb47ddaa5c2c58ef50ee19730b333f2b08",
+      "specification": "specs/shape-bounding/spec.md#requirement-hfd-117-primitive-bounds-in-2d",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-bounding",
+        "HFD-117"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-118",
+      "uid": "18654080-54ef-458c-848d-c3927a588cf8",
+      "statement": "The Hearth 3D primitives and 2D extrusions shall each return the tight axis-aligned box and a bounding sphere under an isometry, as Bevy does for sphere, planes, lines, segments, polylines, cuboid, cylinder, capsule, cone, frusta, torus, triangle and every extruded 2D primitive.",
+      "statement_digest": "sha256-ears-utf8-v1:30f066730d83a0525a226e789904cb9c314acc5fefa6308ebe3f39bc0f9c3706",
+      "specification": "specs/shape-bounding/spec.md#requirement-hfd-118-primitive-bounds-in-3d",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-bounding",
+        "HFD-118"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-119",
+      "uid": "9c4bace6-20cf-4e01-9795-f2b7e154a800",
+      "statement": "The Hearth 2D ray cast shall store a ray, a maximum distance and the reciprocal direction, return the distance to the first hit with a box or circle, 0 for an origin inside, or none for a miss, and sweep a box or circle along the ray to return the collision distance.",
+      "statement_digest": "sha256-ears-utf8-v1:502e64275231f101e85e5e1c9dd088033a04fb34e813ddf0efbedc2d5e6a0d27",
+      "specification": "specs/shape-bounding/spec.md#requirement-hfd-119-ray-casts-in-2d",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-bounding",
+        "HFD-119"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-120",
+      "uid": "beb58987-16e8-4747-b6c6-4251d6fd0e61",
+      "statement": "The Hearth 3D ray cast shall store a ray, a maximum distance and the reciprocal direction, return the distance to the first hit with a box or sphere, 0 for an origin inside, or none for a miss, and sweep a box or sphere along the ray to return the collision distance.",
+      "statement_digest": "sha256-ears-utf8-v1:8cfe764f7f7fc1797c4ee84a6f4b604884f00dc447c3aff5eb76e0ec85f5d296",
+      "specification": "specs/shape-bounding/spec.md#requirement-hfd-120-ray-casts-in-3d",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "shape-bounding",
+        "HFD-120"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-121",
+      "uid": "2a989986-db9d-4fb5-8210-18132881c2dc",
+      "statement": "The Hearth transform component shall hold a translation, a rotation quaternion and a scale defaulting to the identity, build from xyz, a translation, a rotation, a scale, an isometry or a decomposed affine matrix, and replace one part with the with_ builders.",
+      "statement_digest": "sha256-ears-utf8-v1:287a032e2e1c7b821e702e14a1650c57b12741cd405a1ae6184bed3565581fa7",
+      "specification": "specs/transform-components/spec.md#requirement-hfd-121-transform-construction",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "transform-components",
+        "HFD-121"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-122",
+      "uid": "928ebb59-d0ee-4917-851e-e0358fa1726a",
+      "statement": "The Hearth transform component shall report its local x, y and z axes as the rotation applied to the unit axes, with right equal to local x, up equal to local y, back equal to local z, and left, down and forward their negations.",
+      "statement_digest": "sha256-ears-utf8-v1:de22eb023f1c6fe0647cba318395cfbeac59d3d2689265e8f6198e8204b27310",
+      "specification": "specs/transform-components/spec.md#requirement-hfd-122-transform-local-axes",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "transform-components",
+        "HFD-122"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-123",
+      "uid": "9f88f78d-f82a-471a-995f-336f26cd2884",
+      "statement": "The Hearth transform component shall rotate by a quaternion in world or local axes, rotate around an arbitrary axis or the x, y and z axes by an angle, and rotate or translate around a world point.",
+      "statement_digest": "sha256-ears-utf8-v1:f96956f4451de5968c432b482682c5ccbe6c5fc781ccdbf8d35c3dcfbc3ff1d1",
+      "specification": "specs/transform-components/spec.md#requirement-hfd-123-transform-rotation-operations",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "transform-components",
+        "HFD-123"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-124",
+      "uid": "911726ff-3c1b-40b4-919f-5e8f1b2ebef5",
+      "statement": "The Hearth transform component shall rotate so that forward points at a target or along a direction with up as close as possible to a given up direction, and align a local main and secondary axis with world directions, substituting the x axis, the y axis or an orthogonal vector for a zero or parallel input as Bevy does.",
+      "statement_digest": "sha256-ears-utf8-v1:2d79dc2e2e6d9024fd46a366beeff6d1579cc0a4d18e48485342a4d3fca86d41",
+      "specification": "specs/transform-components/spec.md#requirement-hfd-124-transform-look-and-align",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "transform-components",
+        "HFD-124"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-125",
+      "uid": "29da0c9b-1f69-402f-93a6-1f9ddf6bd21e",
+      "statement": "The Hearth transform component shall produce its 4 by 4 matrix and affine form, compose two transforms, transform a point by scale then rotation then translation and a vector without translation, convert to an isometry dropping scale, and report whether all parts are finite.",
+      "statement_digest": "sha256-ears-utf8-v1:1cfc08520e288595d24990919bf2cf8dc96ce44406a7cf52262d0402a87c52c7",
+      "specification": "specs/transform-components/spec.md#requirement-hfd-125-transform-matrices-and-point-mapping",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "transform-components",
+        "HFD-125"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-126",
+      "uid": "c000b404-44fb-46fa-ac82-c121e44018dc",
+      "statement": "The Hearth global transform component shall hold an affine transform defaulting to the identity, build from xyz, translation, rotation, scale and isometry, return its matrix, affine and isometry forms, decompose into scale, rotation and translation, report translation, rotation and scale, give an upper bound of the radius for given extents, transform points and vectors, and compose with a local transform.",
+      "statement_digest": "sha256-ears-utf8-v1:f7eb278c61e4d32c25a160be09feef6f56786d2e47ce164350212cec924fe0a2",
+      "specification": "specs/transform-components/spec.md#requirement-hfd-126-global-transform-queries",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "transform-components",
+        "HFD-126"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-127",
+      "uid": "d591e0e2-44e2-4449-b93e-0cbabc1b8772",
+      "statement": "The Hearth global transform component shall compute the local transform relative to itself, and the local transform that keeps a world placement unchanged under a new parent global transform.",
+      "statement_digest": "sha256-ears-utf8-v1:15472344fb71572693cac1c75771af600eee642c761d4ead4e1adc6336f6aa6f",
+      "specification": "specs/transform-components/spec.md#requirement-hfd-127-reparenting-a-global-transform",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "transform-components",
+        "HFD-127"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-128",
+      "uid": "61d61ed2-76a5-46df-b033-5fc4f38849bd",
+      "statement": "When transform propagation runs, the Hearth transform plugin shall set the global transform of every root entity to its local transform and of every child to its parent global transform composed with its local transform, including after a child is reparented, a parent is removed, or an entity index is reused.",
+      "statement_digest": "sha256-ears-utf8-v1:48de104c0739d7aeb01bed50156968628a59628143888fb3788c4e9ac84ae25a",
+      "specification": "specs/transform-propagation/spec.md#requirement-hfd-128-hierarchy-propagation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "transform-propagation",
+        "HFD-128"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-129",
+      "uid": "bc27840a-54a1-48ee-80a6-ccf55bca0565",
+      "statement": "If transform propagation meets a hierarchy in which an entity is its own ancestor, then the Hearth transform plugin shall stop with an error that names the malformed hierarchy instead of looping forever.",
+      "statement_digest": "sha256-ears-utf8-v1:539daecb60e04628d1b12af1afc587f70605d3b074f439ffad4f176350ace245",
+      "specification": "specs/transform-propagation/spec.md#requirement-hfd-129-hierarchy-cycles-are-rejected",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "transform-propagation",
+        "HFD-129"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-130",
+      "uid": "3d490819-0215-40d1-8745-3b57dcf4ef14",
+      "statement": "While static transform optimizations are enabled, which is the default, the Hearth transform plugin shall mark the tree changed on ancestors of every entity whose transform, parent or global transform changed and skip propagation into unmarked subtrees, with results equal to full propagation.",
+      "statement_digest": "sha256-ears-utf8-v1:1012b2757ed426128cdecec083c487627d03e6a8f63c5d725c6bc748026868ab",
+      "specification": "specs/transform-propagation/spec.md#requirement-hfd-130-static-subtree-optimization",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "transform-propagation",
+        "HFD-130"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-131",
+      "uid": "1d788947-5e37-4b9a-b1ec-22a3f0cc602a",
+      "statement": "The Hearth transform plugin shall run the propagation systems as one chained transform propagate set in PostStartup and PostUpdate, so that global transforms are current after startup and after every update.",
+      "statement_digest": "sha256-ears-utf8-v1:740e3d9f429f27f02ee5ac3f6486d8a94ad80e1fead61a0fdee1c8c98e1a91a2",
+      "specification": "specs/transform-propagation/spec.md#requirement-hfd-131-transform-plugin-schedule",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "transform-propagation",
+        "HFD-131"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-132",
+      "uid": "49081a0d-bf10-48fb-bc8d-8d87ecf260b5",
+      "statement": "The Hearth transform helper shall compose the transforms from the root down to compute the global transform of an entity on demand, and return the no such entity, missing transform or malformed hierarchy error for a missing entity, a missing transform or a missing ancestor.",
+      "statement_digest": "sha256-ears-utf8-v1:2f7b134021ae7a031344ea4f5fdb31328932639aedd1ab57e099eae2b0bb28c4",
+      "specification": "specs/transform-propagation/spec.md#requirement-hfd-132-on-demand-global-transform",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "transform-propagation",
+        "HFD-132"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-133",
+      "uid": "1d49fc87-c92e-4d59-831d-9824fb0d66d1",
+      "statement": "When an entity is given a new parent in place or has its parent removed in place, the Hearth transform commands shall change its local transform so that its global transform is unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:8fb16a158a39294d703954cd43682fa51c84242ccd66c1559d6fc74825904cfd",
+      "specification": "specs/transform-propagation/spec.md#requirement-hfd-133-reparent-keeping-world-placement",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "transform-propagation",
+        "HFD-133"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-134",
+      "uid": "45c17019-570d-4b2e-ba2e-49f17d8eb031",
+      "statement": "When a button is pressed or released, the Hearth button input shall update the pressed set, add a newly pressed button to the just pressed set, and add a released button that was pressed to the just released set.",
+      "statement_digest": "sha256-ears-utf8-v1:6a6ddd3a72fce644665fee97d052e0584bdd2c231213797dddb0cb7b2160e1c5",
+      "specification": "specs/input-core/spec.md#requirement-hfd-134-button-press-and-release-states",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-core",
+        "HFD-134"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-135",
+      "uid": "dbfd020e-4993-4c98-a04f-03786f16f369",
+      "statement": "The Hearth button input shall answer any and all pressed, any and all just pressed, and any and all just released for a set of buttons, and iterate the pressed, just pressed and just released buttons.",
+      "statement_digest": "sha256-ears-utf8-v1:02c921ed5eaf73a6eef9eb0680ded7d3732dbf6deb5e5ff7f10b169272999970",
+      "specification": "specs/input-core/spec.md#requirement-hfd-135-button-set-queries",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-core",
+        "HFD-135"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-136",
+      "uid": "be9510e4-ce4d-4afa-9f82-ffccb3eab462",
+      "statement": "The Hearth button input shall clear the just pressed or just released state of one button, reset one or all buttons to unpressed with no just state, release all pressed buttons, and clear every just state at the start of each frame while keeping pressed buttons.",
+      "statement_digest": "sha256-ears-utf8-v1:cc4c7e9274d1fff7b7bb804a820c0b20f7a1380d64cf1aecddff17868a467e58",
+      "specification": "specs/input-core/spec.md#requirement-hfd-136-button-clearing-and-reset",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-core",
+        "HFD-136"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-137",
+      "uid": "63dd2ce6-61bd-4057-92e2-07be4b48b384",
+      "statement": "The Hearth analog axis store shall set an axis value clamped to the range minus 1 to 1, return the clamped value from get and the raw value from get_unclamped, remove an axis, and iterate the stored axes and their values.",
+      "statement_digest": "sha256-ears-utf8-v1:77627ac74a12e7f911d8d53077d38fcae081f27850828d64d00fe59f2f0f39b8",
+      "specification": "specs/input-core/spec.md#requirement-hfd-137-analog-axis-store",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-core",
+        "HFD-137"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-138",
+      "uid": "41f95fa7-3c88-40d1-b719-33b28fce787d",
+      "statement": "The Hearth input run conditions shall report whether a given button is pressed, just pressed or just released, and provide a toggle condition that starts at a given state and flips in each frame the button is just pressed.",
+      "statement_digest": "sha256-ears-utf8-v1:792d0f51a91cccc15a0e2282c210f133f0342d89a0075b0026ac162fe5ae9726",
+      "specification": "specs/input-core/spec.md#requirement-hfd-138-input-run-conditions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-core",
+        "HFD-138"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-139",
+      "uid": "5e63bab3-3475-4dad-a775-935a79196723",
+      "statement": "The Hearth input plugin shall register the keyboard, mouse, touch, gesture and gamepad messages and resources, and run the input systems in the input systems set in PreUpdate so that input state is current before Update, with the button state enum reporting pressed for the pressed state.",
+      "statement_digest": "sha256-ears-utf8-v1:8fe5ed7ee4a6bc8cb74127177116d09a21e309457ff96f0af657c8a7ea61a32f",
+      "specification": "specs/input-core/spec.md#requirement-hfd-139-input-plugin-wiring",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-core",
+        "HFD-139"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-140",
+      "uid": "ec37f39c-fb64-4d0f-a346-537886fb0e89",
+      "statement": "When keyboard input or keyboard focus lost messages arrive, the Hearth keyboard system shall press or release the physical key code and the logical key in their button inputs for each input message, and release all keys for a focus lost message so that no key stays stuck.",
+      "statement_digest": "sha256-ears-utf8-v1:58677821e450be2fcb12236db2c0d74fb33c219e61ca1a2c919bc1fb92ec6dd5",
+      "specification": "specs/input-devices/spec.md#requirement-hfd-140-keyboard-input-to-button-state",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-devices",
+        "HFD-140"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-141",
+      "uid": "6479d381-62fc-48df-8b6a-860763174069",
+      "statement": "The Hearth keyboard model shall provide the physical key code set of the W3C UI Events code values with an unidentified variant carrying a native code, and the logical key set of the W3C key values with character keys, dead keys and an unidentified variant carrying a native key, mapping browser code and key strings one to one on wasm-gc.",
+      "statement_digest": "sha256-ears-utf8-v1:adec9ebbb0f27bd3127427b8fdd77c5b30540b55406f6451e82a828e2b75236f",
+      "specification": "specs/input-devices/spec.md#requirement-hfd-141-key-codes-and-logical-keys",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-devices",
+        "HFD-141"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-142",
+      "uid": "01f9bc49-64e7-4072-92f1-d764ac5dbfee",
+      "statement": "The Hearth mouse model shall provide mouse button messages for left, right, middle, back, forward and other buttons, feed them into the mouse button input, deliver raw motion deltas and wheel messages with line or pixel units, and convert scroll between lines and pixels with a default of 100 pixels per line.",
+      "statement_digest": "sha256-ears-utf8-v1:1a8062d13cb6e91396c7776b09c74cfcbd47a1384237c105b91581fb775fb6f7",
+      "specification": "specs/input-devices/spec.md#requirement-hfd-142-mouse-buttons-motion-and-wheel",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-devices",
+        "HFD-142"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-143",
+      "uid": "af6b03bc-7566-42bb-8629-106b02a39a6d",
+      "statement": "When mouse motion or wheel messages arrive in a frame, the Hearth mouse systems shall store their summed delta in the accumulated motion and accumulated scroll resources with the unit of the last wheel message, and reset the sums to zero in a frame without messages.",
+      "statement_digest": "sha256-ears-utf8-v1:00938b5155ce39674a82e12b2572e103fb1b05f1eaca7f9693406d3238f956d3",
+      "specification": "specs/input-devices/spec.md#requirement-hfd-143-accumulated-mouse-motion-and-scroll",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-devices",
+        "HFD-143"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-144",
+      "uid": "13428720-040d-41b5-a82b-34ab611a2c25",
+      "statement": "The Hearth touch model shall store per touch the id, start position and force, previous position and force, and current position and force, report the delta from the previous position and the distance from the start position, and carry in the touch input message the phase, position, optional calibrated or normalized force, id and window.",
+      "statement_digest": "sha256-ears-utf8-v1:2d97ab6e4d0053149e28573151a6674c4be8b992baa84ece06b652fc65c8ce26",
+      "specification": "specs/input-devices/spec.md#requirement-hfd-144-touch-records",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-devices",
+        "HFD-144"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-145",
+      "uid": "c53652d4-4f6f-4959-a754-2e1922452b49",
+      "statement": "When touch input messages arrive, the Hearth touches resource shall track pressed touches by id, record just pressed for started touches, update moved touches, move ended touches to just released and canceled touches to just canceled, clear the just states at the next frame, and offer queries, iterators, release, release all, clear and reset all.",
+      "statement_digest": "sha256-ears-utf8-v1:3504bd6106bd271c72496f6d1562e09ad89e9078b90210a6e0a44ca57e0658ff",
+      "specification": "specs/input-devices/spec.md#requirement-hfd-145-touches-resource-state",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-devices",
+        "HFD-145"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-146",
+      "uid": "3082bfcd-6a58-4f49-b022-706de3fd28da",
+      "statement": "The Hearth input model shall define pinch, rotation, double tap and pan gesture messages with their scalar or vector deltas, emitted for host gesture reports and never synthesized from touches.",
+      "statement_digest": "sha256-ears-utf8-v1:0e85d89576bcd781bea5a7be773a2b3d39a1722c05f3b3df41342946e91b8919",
+      "specification": "specs/input-devices/spec.md#requirement-hfd-146-gesture-messages",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-devices",
+        "HFD-146"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-147",
+      "uid": "9287ad22-d359-4abb-a6ad-7bb5e1945602",
+      "statement": "The Hearth gamepad model shall define the standard gamepad buttons, the standard axes and an other variant carrying a raw code for each, list all standard buttons and axes, and wrap a button or axis as a gamepad input.",
+      "statement_digest": "sha256-ears-utf8-v1:ebc184a71a026a2f6b7b80d938998a60bd4db05fcdefb147bc7b426345ceebf5",
+      "specification": "specs/input-gamepad/spec.md#requirement-hfd-147-gamepad-button-and-axis-identifiers",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-gamepad",
+        "HFD-147"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-148",
+      "uid": "d350a6c2-fd33-40a2-a903-5fb7cd15a73a",
+      "statement": "When a gamepad connection or disconnection event arrives, the Hearth gamepad system shall insert the gamepad state with name, vendor and product id on the gamepad entity for a connection, remove the gamepad state but keep the entity and its settings for a disconnection, and reuse the same entity for a reconnection, including both events in one frame.",
+      "statement_digest": "sha256-ears-utf8-v1:6f066d4e0180600d391ca2383f2c39cce10261f06fdac54906c3a5ac0e0464cb",
+      "specification": "specs/input-gamepad/spec.md#requirement-hfd-148-gamepad-connection-lifecycle",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-gamepad",
+        "HFD-148"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-149",
+      "uid": "bae24a4e-0562-4aca-931d-cb58cd8cd5ce",
+      "statement": "When raw gamepad button or axis events arrive, the Hearth gamepad system shall filter each through the gamepad settings, update the gamepad state with the scaled value, and emit processed button changed, button state changed and axis changed events only for changes the settings accept.",
+      "statement_digest": "sha256-ears-utf8-v1:70bcac362bc0cff2ed26ca9400ec38086bebb76a89dafa535c32f6f570f494ee",
+      "specification": "specs/input-gamepad/spec.md#requirement-hfd-149-gamepad-event-processing",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-gamepad",
+        "HFD-149"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-150",
+      "uid": "ffde227d-f817-482b-8f75-2fb3265d4d7a",
+      "statement": "The Hearth gamepad state shall report vendor and product ids, clamped and unclamped axis values, left and right stick and dpad vectors, pressed, just pressed and just released queries with any and all forms and iterators, and the digital and analog stores.",
+      "statement_digest": "sha256-ears-utf8-v1:0c2529245d8f5305de0fca70a7371548cd0dab380c67098d6098bd75d9cd9df8",
+      "specification": "specs/input-gamepad/spec.md#requirement-hfd-150-gamepad-state-queries",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-gamepad",
+        "HFD-150"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-151",
+      "uid": "26992786-83bb-422b-8b48-7b5e9fbea334",
+      "statement": "The Hearth button settings shall default to press 0.75 and release 0.65, report a value pressed at or above the press threshold and released at or below the release threshold, and return the matching error for a release threshold above the press threshold or a threshold outside 0 to 1.",
+      "statement_digest": "sha256-ears-utf8-v1:763320cd23702ff92da5fde4bf4f83633caad2230ebc62d672c0ce0bb3653c92",
+      "specification": "specs/input-gamepad/spec.md#requirement-hfd-151-button-press-thresholds",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-gamepad",
+        "HFD-151"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-152",
+      "uid": "b08bb310-8109-4bb3-8774-46536d3b5554",
+      "statement": "The Hearth axis settings shall default to live zone minus 1 to 1, dead zone minus 0.05 to 0.05 and threshold 0.01, map dead zone values to 0 and values beyond the live zone to plus or minus 1, rescale the rest linearly, ignore changes smaller than the threshold, and return the matching error for bounds out of order or outside minus 1 to 1 or a threshold outside 0 to 2.",
+      "statement_digest": "sha256-ears-utf8-v1:31e25898d94bcd0dd483a3dff626854af955346290bb340aedeb3c0c18bc1300",
+      "specification": "specs/input-gamepad/spec.md#requirement-hfd-152-axis-dead-and-live-zones",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-gamepad",
+        "HFD-152"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-153",
+      "uid": "20bf4601-4e2e-4b92-aab2-4be1e784cc9b",
+      "statement": "The Hearth gamepad settings shall default the button axis settings to high 0.95, low 0.05 and threshold 0.01, clamp analog button values to 0 at or below low and 1 at or above high, and return the per button and per axis override or the default settings.",
+      "statement_digest": "sha256-ears-utf8-v1:7651f7a4c1f5574fd9c4d5af003b2667955f001a0047843bc868dc7247e80aa0",
+      "specification": "specs/input-gamepad/spec.md#requirement-hfd-153-button-axis-settings-and-per-gamepad-overrides",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-gamepad",
+        "HFD-153"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-154",
+      "uid": "f5bd5c1c-2952-451e-b042-2b3dbe5c1afa",
+      "statement": "The Hearth gamepad rumble model shall define intensity with strong and weak motor strengths from 0 to 1 and MAX, WEAK MAX and STRONG MAX constants, and requests to add a rumble for a duration with an intensity or stop all rumbles for a gamepad entity.",
+      "statement_digest": "sha256-ears-utf8-v1:5fed05533e40d703df7fcbffad79351094d77c48325b9a419a7a38b0f4cc1df7",
+      "specification": "specs/input-gamepad/spec.md#requirement-hfd-154-rumble-requests",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-gamepad",
+        "HFD-154"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-155",
+      "uid": "8171a2aa-4e11-495c-900c-9374fa29b81d",
+      "statement": "When the host gamepad backend reports a connection, a button change or an axis change, the Hearth gamepad backend shall create or look up the gamepad entity for the host id, emit the connection event at startup for already connected pads, and emit raw button and axis events, mapping host buttons and axes one to one and dpad axes to none.",
+      "statement_digest": "sha256-ears-utf8-v1:8bcd72b2b7ef9e7c8244c58286b323648a7ab9209da5abde22c3e882a0ead85d",
+      "specification": "specs/input-gilrs/spec.md#requirement-hfd-155-host-gamepad-backend-events",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-gilrs",
+        "HFD-155"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-156",
+      "uid": "aa3ccd0f-cfaf-492e-ba5b-465d089e801f",
+      "statement": "The Hearth gamepad backend shall keep the host gamepad context in one place owned by the app, reachable only from the main schedule thread, so that the world holds no non transferable host state.",
+      "statement_digest": "sha256-ears-utf8-v1:8101c6459e106a89cd52dc1e5b4593365a5253becb6117fa58fc402173af5735",
+      "specification": "specs/input-gilrs/spec.md#requirement-hfd-156-host-gamepad-state-ownership",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-gilrs",
+        "HFD-156"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-157",
+      "uid": "2dc1d595-7f8c-4b21-aaae-52dd57e591a1",
+      "statement": "When a rumble request arrives, the Hearth gamepad backend shall convert motor strengths from 0 to 1 into the host 0 to 65535 range with clamping, play strong and weak motors as separate effects for the duration, stop all effects on a stop request, and log an error for an unknown gamepad.",
+      "statement_digest": "sha256-ears-utf8-v1:7856054c265cf9aeba0f680a12c4d6e5f4ba938b5695a0ea2b3ee2ac079c78ed",
+      "specification": "specs/input-gilrs/spec.md#requirement-hfd-157-rumble-playback",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "input-gilrs",
+        "HFD-157"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-158",
+      "uid": "da4a0c40-d8b9-445d-9a9e-7131d68fe396",
+      "statement": "The Hearth diagnostic path shall join components with slashes, compare by text with a precomputed FNV-1a hash, and in debug builds reject a path that is empty, starts or ends with a slash or has an empty component.",
+      "statement_digest": "sha256-ears-utf8-v1:2b3c3f63f72a4ff0aca8c73fc8c80588d9bb7a9685149242fd4fb2ddc480af72",
+      "specification": "specs/diagnostics/spec.md#requirement-hfd-158-diagnostic-paths",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "diagnostics",
+        "HFD-158"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-159",
+      "uid": "8e18cd9e-138e-481f-b85f-80811a9383d2",
+      "statement": "When a measurement is added, the Hearth diagnostic shall append it to a history capped at the maximum length of 120 by default, keep a running sum of finite values for the average, update the exponential moving average with alpha equal to the elapsed seconds over the smoothing factor clamped to 1, and skip NaN values in both.",
+      "statement_digest": "sha256-ears-utf8-v1:24287232646e29551c7f285b07cc1f21ffc01151102f350f399252986c081f6c",
+      "specification": "specs/diagnostics/spec.md#requirement-hfd-159-diagnostic-history-and-averages",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "diagnostics",
+        "HFD-159"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-160",
+      "uid": "6c869604-fff7-4c19-8335-89bf7d8eb56d",
+      "statement": "The Hearth diagnostics store shall hold diagnostics by path, add, get and iterate them, return the latest measurement, register a diagnostic from an app, and record a measurement given through the diagnostics system parameter for existing enabled diagnostics alone, computing the value lazily.",
+      "statement_digest": "sha256-ears-utf8-v1:04a222ac403fccd594a737f5c999f3292a7cfdb4e9bd755412a79b102abddb9a",
+      "specification": "specs/diagnostics/spec.md#requirement-hfd-160-diagnostics-store-and-registration",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "diagnostics",
+        "HFD-160"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-161",
+      "uid": "1cdb2ee1-88a7-4b42-8fbb-1a23e8786e42",
+      "statement": "The Hearth frame count plugin shall increase the frame count resource by one with 32-bit wrapping at the end of every update and serialize the count as a plain number.",
+      "statement_digest": "sha256-ears-utf8-v1:e9775ef03119f4b09fcd55ac182f28c501f7d772e3fcc756626655034fce39bd",
+      "specification": "specs/diagnostics/spec.md#requirement-hfd-161-frame-count",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "diagnostics",
+        "HFD-161"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-162",
+      "uid": "eb1f81d7-b319-4509-ad4c-2d024e3a55bd",
+      "statement": "The Hearth frame time diagnostics plugin shall record per update the frame time in milliseconds, the frames per second as the reciprocal of the delta, and the frame count, under the paths frame time, fps and frame count with the configured history length and smoothing factor.",
+      "statement_digest": "sha256-ears-utf8-v1:1e6c85e873e8484308ed9a80151070b5f6702d139639c46e30ff09b8639fe1e5",
+      "specification": "specs/diagnostics/spec.md#requirement-hfd-162-frame-time-diagnostics",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "diagnostics",
+        "HFD-162"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-163",
+      "uid": "aea4d6f4-8fdb-402b-836c-6d138c27d543",
+      "statement": "The Hearth entity count diagnostics plugin shall record the number of entities in the world each update under the path entity count with the configured history length.",
+      "statement_digest": "sha256-ears-utf8-v1:bffe8c1ed75de71de9b851177693c030e7bfb655e83a848f13b83477b2c0979e",
+      "specification": "specs/diagnostics/spec.md#requirement-hfd-163-entity-count-diagnostics",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "diagnostics",
+        "HFD-163"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-164",
+      "uid": "4fc191d8-c9ff-42ab-b975-ad492893810f",
+      "statement": "While the logging diagnostics plugin is active, the Hearth diagnostics logger shall log each enabled diagnostic, restricted to the filter for an enabled filter, every wait duration of 1 second by default, with its smoothed value, suffix and average or with its debug form in debug mode, and accept filter and timer changes at run time.",
+      "statement_digest": "sha256-ears-utf8-v1:f1008791e84f1cc6848395bc2e4cdaf1248aa1f167e3a63e76071b82dd4dee6a",
+      "specification": "specs/diagnostics/spec.md#requirement-hfd-164-logging-diagnostics",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "diagnostics",
+        "HFD-164"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-165",
+      "uid": "f9c02699-99d1-4ffe-b422-ff77fa4e49af",
+      "statement": "The Hearth system information plugin shall record system and process CPU and memory usage at most once per host minimum refresh interval under the system and process paths on MoonBit native for Linux, Windows and macOS, and log one platform not supported warning on wasm-gc as Bevy does on the web.",
+      "statement_digest": "sha256-ears-utf8-v1:0301e68f618475132db033e8deb6ee691f6be772258ef3176d208213b0720f35",
+      "specification": "specs/diagnostics/spec.md#requirement-hfd-165-system-information-diagnostics",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "diagnostics",
+        "HFD-165"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-166",
+      "uid": "c21989bc-bd6d-4541-a52c-87d3ea9ff24d",
+      "statement": "The Hearth log plugin shall install one global logger at the configured level, INFO by default, apply the filter string with the default filter that lowers wgpu, naga, symphonia and calloop noise, let an environment filter override both on native, and log a warning instead of failing for an already installed logger.",
+      "statement_digest": "sha256-ears-utf8-v1:d21725a8864368c2e58a893ae10181c9a705b889c9d9b261b9d07956aa1b42ab",
+      "specification": "specs/logging/spec.md#requirement-hfd-166-log-plugin-levels-and-filters",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "logging",
+        "HFD-166"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HFD-167",
+      "uid": "4435638c-0d65-4d02-828a-c5eb53a6d460",
+      "statement": "The Hearth log plugin shall accept a custom sink factory that adds a sink beside the default output and a formatter factory that replaces the default formatter, each called once with the app at build time.",
+      "statement_digest": "sha256-ears-utf8-v1:7648fad27301f2acb863e0ddc5f4df1b745a0e948b9c90effa0fc8d2abca8138",
+      "specification": "specs/logging/spec.md#requirement-hfd-167-custom-and-replacement-log-sinks",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "logging",
+        "HFD-167"
+      ],
+      "timeout": 180
+    }
+  ]
+}
