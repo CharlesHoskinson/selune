@@ -56,9 +56,11 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-093 Missing draw function
 
-If a binned phase item names a draw function id that is not registered for its phase item type, then the Hearth renderer shall skip that item without a draw call or error and continue with the next item.
+If a binned or sorted phase item names a draw function id that is not registered for its phase item type, then the Hearth renderer shall skip that item and the items its batch range covers without a draw call or error and continue with the next item.
 
 Source: Bevy v0.20.1 `crates/bevy_render/src/render_phase/mod.rs:1225`, `crates/bevy_render/src/render_phase/mod.rs:1365`, `crates/bevy_render/src/render_phase/mod.rs:1400`, `crates/bevy_render/src/render_phase/mod.rs:2003`.
+
+Deviation from Bevy v0.20.1: a sorted phase item with a non-empty batch range and an unregistered draw function id panics on unwrap and terminates the process, while binned items are skipped; Hearth skips the sorted item the same way and continues after its batch range, `crates/bevy_render/src/render_phase/mod.rs:2003`.
 
 Bridge ops: none (host-free).
 
@@ -70,9 +72,9 @@ Bridge ops: none (host-free).
 
 #### Scenario: Edge case
 
-- **GIVEN** a sorted phase item with a non-empty batch range that names an unregistered draw function id
+- **GIVEN** a sorted phase whose first item has a batch range of 2 and names an unregistered draw function id, followed by a third item with a registered draw function
 - **WHEN** the phase renders
-- **THEN** the render panics on the missing draw function instead of skipping the item
+- **THEN** no draw call is issued for the first two items, no error is returned and the third item draws
 
 #### Scenario: Negative control
 
@@ -102,9 +104,9 @@ Bridge ops: `gl_use_program`, `gl_bind_vertex_array`, `gl_bind_buffer`.
 
 ### Requirement: HRN-095 Tracked render pass draws
 
-The Hearth tracked render pass shall issue direct, indexed, instanced and indirect draw calls with the given vertex, index and instance ranges against the bound state.
+The Hearth tracked render pass shall issue direct and indexed draw calls with the given vertex, index, base vertex and instance ranges against the bound state.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_phase/draw_state.rs:275`, `crates/bevy_render/src/render_phase/draw_state.rs:398`, `crates/bevy_render/src/render_phase/draw_state.rs:426`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_phase/draw_state.rs:275`, `crates/bevy_render/src/render_phase/draw_state.rs:398`.
 
 Bridge ops: `gl_draw_arrays`, `gl_draw_elements`, `gl_draw_arrays_instanced`; bridge gaps: `gl_draw_elements_instanced`.
 
@@ -122,15 +124,15 @@ Bridge ops: `gl_draw_arrays`, `gl_draw_elements`, `gl_draw_arrays_instanced`; br
 
 ### Requirement: HRN-096 Indirect and multi-draw calls
 
-The Hearth tracked render pass shall forward indirect, multi-draw indirect and multi-draw indirect count calls to the GPU pass unchanged with their indirect buffer, offset, count, count buffer and maximum count.
+Where GPU preprocessing is available, the Hearth tracked render pass shall forward indirect, indexed indirect, multi-draw indirect and multi-draw indexed indirect calls to the GPU pass unchanged with their indirect buffer, offset and count.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_phase/draw_state.rs:479`, `crates/bevy_render/src/render_phase/draw_state.rs:518`, `crates/bevy_render/src/render_phase/draw_state.rs:563`, `crates/bevy_render/src/render_phase/draw_state.rs:604`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_phase/draw_state.rs:426`, `crates/bevy_render/src/render_phase/draw_state.rs:451`, `crates/bevy_render/src/render_phase/draw_state.rs:479`, `crates/bevy_render/src/render_phase/draw_state.rs:563`, `crates/bevy_pbr/src/render/mesh.rs:4793`, `crates/bevy_render/src/batching/gpu_preprocessing.rs:1583`.
 
 Bridge ops: none (host-free); bridge gaps: `native-gpu-host`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** an indirect buffer and a multi_draw_indirect call at offset 0 with count 3
+- **GIVEN** a native device with GPU preprocessing, an indirect buffer and a multi_draw_indirect call at offset 0 with count 3
 - **WHEN** the call runs
 - **THEN** the GPU pass receives one multi-draw indirect call with that buffer, offset 0 and count 3
 
@@ -142,9 +144,9 @@ Bridge ops: none (host-free); bridge gaps: `native-gpu-host`.
 
 ### Requirement: HRN-097 Mesh shader draws
 
-Where the device reports mesh shader support, the Hearth tracked render pass shall issue direct and indirect mesh-task draws with the given group counts.
+Where the device reports mesh shader support, the Hearth tracked render pass shall issue direct, indirect and multi-draw indirect mesh-task draws with the given group counts, indirect buffer, offset and count.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_phase/draw_state.rs:288`, `crates/bevy_render/src/render_phase/draw_state.rs:314`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_phase/draw_state.rs:288`, `crates/bevy_render/src/render_phase/draw_state.rs:314`, `crates/bevy_render/src/render_phase/draw_state.rs:337`, `examples/shader_advanced/mesh_shader_intro.rs:67`.
 
 Bridge ops: none (host-free); bridge gaps: `native-gpu-host`.
 
@@ -330,7 +332,7 @@ Bridge ops: none (host-free).
 
 Where GPU preprocessing is unavailable, the Hearth renderer shall write each phase item's instance data to one CPU-built instance buffer and merge into one instanced batch consecutive sorted items with equal pipeline, draw function, dynamic offset and batch compare data, and consecutive entities of a bin with equal dynamic offset.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/batching/no_gpu_preprocessing.rs:77`, `crates/bevy_render/src/batching/mod.rs:226`, `crates/bevy_render/src/batching/no_gpu_preprocessing.rs:108`, `crates/bevy_render/src/batching/no_gpu_preprocessing.rs:192`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/batching/no_gpu_preprocessing.rs:77`, `crates/bevy_render/src/batching/mod.rs:226`, `crates/bevy_render/src/batching/no_gpu_preprocessing.rs:108`, `crates/bevy_render/src/batching/no_gpu_preprocessing.rs:192`, `crates/bevy_pbr/src/render/mesh.rs:250`.
 
 Bridge ops: `gl_buffer_data_arena`, `gl_vertex_attrib_divisor`, `gl_draw_arrays_instanced`.
 
@@ -354,9 +356,9 @@ Bridge ops: `gl_buffer_data_arena`, `gl_vertex_attrib_divisor`, `gl_draw_arrays_
 
 ### Requirement: HRN-107 GPU preprocessing support level
 
-When the renderer initialises, the Hearth renderer shall set the GPU preprocessing support level to None for a device with zero compute workgroup size, an OpenGL backend or a blocked Android driver, to PreprocessingOnly when culling features, storage limits or compute downlevel support are missing, and to Culling otherwise, and cap each requested mode to that level.
+When the renderer initialises, the Hearth renderer shall set the GPU preprocessing support level to None for a device with zero compute workgroup size, an OpenGL backend or a blocked Android driver, to PreprocessingOnly when culling features, storage limits or compute downlevel support are missing or the driver is a Pixel 10 driver, and to Culling otherwise, and cap each requested mode to that level.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/batching/gpu_preprocessing.rs:1563`, `crates/bevy_render/src/batching/gpu_preprocessing.rs:1583`, `crates/bevy_render/src/batching/gpu_preprocessing.rs:130`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/batching/gpu_preprocessing.rs:1555`, `crates/bevy_render/src/batching/gpu_preprocessing.rs:1563`, `crates/bevy_render/src/batching/gpu_preprocessing.rs:1583`, `crates/bevy_render/src/batching/gpu_preprocessing.rs:130`.
 
 Bridge ops: none (host-free).
 
@@ -382,7 +384,7 @@ Bridge ops: none (host-free).
 
 Where GPU preprocessing is available, the Hearth renderer shall write per-instance input uniforms, preprocessing work items and indirect parameter slots for each phase on the CPU and build the indirect draw arguments on the GPU before the phase draws.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/batching/gpu_preprocessing.rs:2079`, `crates/bevy_render/src/batching/gpu_preprocessing.rs:2840`, `crates/bevy_render/src/batching/gpu_preprocessing.rs:3097`, `crates/bevy_pbr/src/render/gpu_preprocess.rs:790`, `crates/bevy_pbr/src/render/build_indirect_params.wesl:137`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/batching/gpu_preprocessing.rs:2079`, `crates/bevy_render/src/batching/gpu_preprocessing.rs:2840`, `crates/bevy_render/src/batching/gpu_preprocessing.rs:3097`, `crates/bevy_pbr/src/render/gpu_preprocess.rs:790`, `crates/bevy_pbr/src/render/build_indirect_params.wesl:137`, `crates/bevy_pbr/src/render/mesh.rs:250`.
 
 Bridge ops: none (host-free); bridge gaps: `native-gpu-host`, `compute-dispatch`.
 
@@ -426,20 +428,52 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-110 Occlusion culling
 
-Where a view holds the OcclusionCulling component and a depth prepass and lacks NoIndirectDrawing, the Hearth renderer shall draw the meshes visible last frame in an early depth prepass, skip meshes whose bounds are proven hidden by the depth pyramid built from it, and draw the other potentially visible meshes in a late prepass.
+Where the GPU preprocessing support level is Culling and a view holds the OcclusionCulling component and a depth prepass and lacks NoIndirectDrawing, the Hearth renderer shall draw the meshes visible last frame in an early depth prepass, skip meshes whose bounds are proven hidden by the depth pyramid built from it, and draw the other potentially visible meshes in a late prepass.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/occlusion_culling/mod.rs:73`, `crates/bevy_core_pipeline/src/prepass/node.rs:107`, `crates/bevy_core_pipeline/src/mip_generation/experimental/depth.rs:703`, `crates/bevy_pbr/src/render/gpu_preprocess.rs:1006`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/occlusion_culling/mod.rs:73`, `crates/bevy_core_pipeline/src/prepass/node.rs:107`, `crates/bevy_core_pipeline/src/mip_generation/experimental/depth.rs:703`, `crates/bevy_pbr/src/render/gpu_preprocess.rs:1006`, `crates/bevy_core_pipeline/src/mip_generation/experimental/depth.rs:331`, `crates/bevy_render/src/camera.rs:691`.
 
 Bridge ops: none (host-free); bridge gaps: `native-gpu-host`, `compute-dispatch`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a view with occlusion culling and a mesh fully behind a wall
+- **GIVEN** a device whose support level is Culling, a view with occlusion culling and a depth prepass, and a mesh fully behind a wall
 - **WHEN** two frames render
 - **THEN** the hidden mesh issues no draw in the second frame
+
+#### Scenario: Edge case
+
+- **GIVEN** a WebGL2 device, whose support level is None, and a view with OcclusionCulling and a depth prepass
+- **WHEN** a frame renders
+- **THEN** the view is marked NoIndirectDrawing, no late prepass runs and no depth pyramid is built
 
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRN-110 fails
+
+### Requirement: HRN-259 Multi-draw indirect count calls
+
+Where the device reports the multi-draw indirect count feature and the render backend is not DirectX 12, the Hearth tracked render pass shall forward multi-draw indirect count, multi-draw indexed indirect count and multi-draw mesh-task indirect count calls to the GPU pass unchanged with their indirect buffer, indirect offset, count buffer, count offset and maximum count.
+
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_phase/draw_state.rs:518`, `crates/bevy_render/src/render_phase/draw_state.rs:604`, `crates/bevy_render/src/render_phase/draw_state.rs:368`, `crates/bevy_render/src/render_phase/mod.rs:1202`, `crates/bevy_render/src/render_phase/mod.rs:1272`, `crates/bevy_pbr/src/render/mesh.rs:4784`.
+
+Bridge ops: none (host-free); bridge gaps: `native-gpu-host`.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a Vulkan device in Culling mode that reports MULTI_DRAW_INDIRECT_COUNT and a batch set of three multidrawable indexed bins
+- **WHEN** the phase renders
+- **THEN** one multi-draw indexed indirect count call with maximum count 3 is issued whose count buffer is the batch sets buffer at the offset of that batch set
+
+#### Scenario: Edge case
+
+- **GIVEN** a device in Culling mode without MULTI_DRAW_INDIRECT_COUNT and a batch set of three multidrawable indexed bins
+- **WHEN** the phase renders
+- **THEN** no count call is issued and one multi-draw indexed indirect call with count 3 is issued
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-259 fails

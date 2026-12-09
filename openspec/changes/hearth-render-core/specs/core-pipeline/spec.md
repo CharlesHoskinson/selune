@@ -24,9 +24,9 @@ Bridge ops: `gl_clear`, `gl_clear_color`.
 
 ### Requirement: HRN-186 Core 2D schedule and phases
 
-The Hearth core pipeline shall render each Camera2d view through the Core2d schedule with an opaque phase, an alpha-mask phase and a sorted transparent phase in that order, using a Depth32Float depth texture.
+The Hearth core pipeline shall render each Camera2d view through the Core2d schedule with an opaque phase, an alpha-mask phase and a transparent phase sorted ascending by sort key in that order, using a Depth32Float depth texture.
 
-Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/core_2d/mod.rs:84`, `crates/bevy_core_pipeline/src/core_2d/main_opaque_pass_2d_node.rs:62`, `crates/bevy_core_pipeline/src/core_2d/mod.rs:423`, `crates/bevy_core_pipeline/src/core_2d/mod.rs:453`.
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/core_2d/mod.rs:84`, `crates/bevy_core_pipeline/src/core_2d/main_opaque_pass_2d_node.rs:62`, `crates/bevy_core_pipeline/src/core_2d/main_transparent_pass_2d_node.rs:15`, `crates/bevy_core_pipeline/src/core_2d/mod.rs:369`, `crates/bevy_core_pipeline/src/core_2d/mod.rs:423`, `crates/bevy_core_pipeline/src/core_2d/mod.rs:453`.
 
 Bridge ops: `gl_enable`, `gl_depth_func`, `gl_depth_mask`, `gl_blend_func`; bridge gaps: `gl_clear_depth`.
 
@@ -46,7 +46,7 @@ Bridge ops: `gl_enable`, `gl_depth_func`, `gl_depth_mask`, `gl_blend_func`; brid
 
 The Hearth core pipeline shall render each Camera3d view through the Core3d schedule with its prepass and deferred prepass, then a main pass drawing the opaque and then alpha-mask phases, then a transparent phase sorted ascending by view-space z of the mesh centre plus depth bias so farther items draw first, giving always-on-top items a sort distance of negative infinity.
 
-Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/core_3d/mod.rs:149`, `crates/bevy_core_pipeline/src/core_3d/main_opaque_pass_3d_node.rs:83`, `crates/bevy_core_pipeline/src/core_3d/mod.rs:431`, `crates/bevy_core_pipeline/src/core_3d/mod.rs:490`.
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/core_3d/mod.rs:149`, `crates/bevy_core_pipeline/src/core_3d/main_opaque_pass_3d_node.rs:83`, `crates/bevy_core_pipeline/src/core_3d/main_transparent_pass_3d_node.rs:19`, `crates/bevy_core_pipeline/src/core_3d/mod.rs:431`, `crates/bevy_core_pipeline/src/core_3d/mod.rs:490`.
 
 Bridge ops: `gl_enable`, `gl_depth_func`, `gl_blend_func`, `gl_draw_elements`.
 
@@ -70,9 +70,9 @@ Bridge ops: `gl_enable`, `gl_depth_func`, `gl_blend_func`, `gl_draw_elements`.
 
 ### Requirement: HRN-188 Depth prepass texture support
 
-Where the target is WebGL2 (wasm32 without the webgpu feature), the Hearth core pipeline shall report depth prepass textures as unsupported and therefore skip extracting depth of field and screen-space reflections settings, logging a one-time info message for each.
+Where the render backend is WebGL2, the Hearth core pipeline shall report depth prepass textures as unsupported and therefore skip extracting depth of field and screen-space reflections settings, logging a one-time info message for each.
 
-Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/core_3d/mod.rs:18`, `crates/bevy_core_pipeline/src/core_3d/mod.rs:31`, `crates/bevy_post_process/src/dof/mod.rs:669`, `crates/bevy_pbr/src/ssr/mod.rs:461`.
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/core_3d/mod.rs:18`, `crates/bevy_core_pipeline/src/core_3d/mod.rs:31`, `crates/bevy_post_process/src/dof/mod.rs:669`, `crates/bevy_post_process/src/dof/mod.rs:682`, `crates/bevy_pbr/src/ssr/mod.rs:461`.
 
 Bridge ops: none (host-free); bridge gaps: `gl_tex_image_2d_depth`.
 
@@ -84,7 +84,7 @@ Bridge ops: none (host-free); bridge gaps: `gl_tex_image_2d_depth`.
 
 #### Scenario: Edge case
 
-- **GIVEN** a native build and a Camera3d with DepthOfField
+- **GIVEN** a native build and a Camera3d with a perspective projection and DepthOfField
 - **WHEN** extraction runs
 - **THEN** DEPTH_PREPASS_TEXTURE_SUPPORTED is true and the depth of field settings are extracted
 
@@ -98,7 +98,7 @@ Bridge ops: none (host-free); bridge gaps: `gl_tex_image_2d_depth`.
 
 If a camera holds both DeferredPrepass and an MSAA setting other than Off, then the Hearth core pipeline shall set its MSAA to Off and log a warning.
 
-Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/core_3d/mod.rs:755`.
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/core_3d/mod.rs:755`, `crates/bevy_core_pipeline/src/core_3d/mod.rs:110`.
 
 Bridge ops: none (host-free).
 
@@ -116,9 +116,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-190 Prepass textures
 
-Where a camera holds DepthPrepass, NormalPrepass, MotionVectorPrepass or DeferredPrepass, the Hearth core pipeline shall render the matching prepass and provide the depth, Rgb10a2Unorm normal, Rg16Float motion vector and Rgba32Uint deferred textures to later passes.
+Where a camera holds DepthPrepass, NormalPrepass, MotionVectorPrepass or DeferredPrepass, the Hearth core pipeline shall render the matching prepass and provide the Depth32Float depth, Rgb10a2Unorm normal, Rg16Float motion vector, Rgba32Uint deferred and R8Uint deferred lighting pass id textures to later passes, copying the view depth into the depth prepass texture after the prepass of a camera without DeferredPrepass.
 
-Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/core_3d/mod.rs:768`, `crates/bevy_core_pipeline/src/prepass/mod.rs:59`, `crates/bevy_core_pipeline/src/prepass/node.rs:137`, `crates/bevy_core_pipeline/src/prepass/node.rs:249`.
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/core_3d/mod.rs:768`, `crates/bevy_core_pipeline/src/prepass/mod.rs:59`, `crates/bevy_core_pipeline/src/prepass/node.rs:137`, `crates/bevy_core_pipeline/src/prepass/node.rs:249`, `crates/bevy_core_pipeline/src/deferred/mod.rs:17`.
 
 Bridge ops: `gl_create_framebuffer`, `gl_framebuffer_texture_2d`; bridge gaps: `gl_draw_buffers`.
 
@@ -138,7 +138,7 @@ Bridge ops: `gl_create_framebuffer`, `gl_framebuffer_texture_2d`; bridge gaps: `
 
 Where a camera holds DepthPrepassDoubleBuffer with DepthPrepass or DeferredPrepassDoubleBuffer with DeferredPrepass, the Hearth core pipeline shall allocate a second depth or deferred texture and swap the two by frame-count parity so the previous frame texture is available as the previous view.
 
-Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/core_3d/mod.rs:1041`, `crates/bevy_core_pipeline/src/core_3d/mod.rs:1013`, `crates/bevy_core_pipeline/src/prepass/mod.rs:153`, `crates/bevy_core_pipeline/src/prepass/mod.rs:175`.
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/core_3d/mod.rs:1041`, `crates/bevy_core_pipeline/src/core_3d/mod.rs:852`, `crates/bevy_core_pipeline/src/core_3d/mod.rs:1013`, `crates/bevy_core_pipeline/src/prepass/mod.rs:153`, `crates/bevy_core_pipeline/src/prepass/mod.rs:175`.
 
 Bridge ops: none (host-free).
 
@@ -366,17 +366,23 @@ Bridge ops: none (host-free); bridge gaps: `gl_tex_image_cube`.
 
 ### Requirement: HRN-201 Order-independent transparency support
 
-When the order-independent transparency plugin builds, the Hearth core pipeline shall load it only for a device with fragment-writable storage and at least 3 storage buffers per shader stage and otherwise log that it was not loaded.
+If the order-independent transparency resolve plugin finishes on a device that lacks the FRAGMENT_WRITABLE_STORAGE downlevel flag or allows fewer than 3 storage buffers per shader stage, then the Hearth core pipeline shall log one warning naming the first missing capability and leave the resolve pipeline and its queue and bind-group systems unloaded.
 
-Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/oit/resolve/mod.rs:35`, `crates/bevy_core_pipeline/src/oit/resolve/mod.rs:69`.
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/oit/resolve/mod.rs:44`, `crates/bevy_core_pipeline/src/oit/resolve/mod.rs:69`, `crates/bevy_core_pipeline/src/oit/resolve/mod.rs:83`, `crates/bevy_core_pipeline/src/oit/resolve/node.rs:42`.
 
 Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a WebGL2 device
-- **WHEN** the plugin builds
-- **THEN** it reports unsupported and logs one warning
+- **GIVEN** a device without the FRAGMENT_WRITABLE_STORAGE downlevel flag, such as WebGL2
+- **WHEN** the resolve plugin finishes
+- **THEN** one warning names FRAGMENT_WRITABLE_STORAGE, no resolve pipeline resource exists and the OIT resolve pass returns without drawing
+
+#### Scenario: Edge case
+
+- **GIVEN** a device with FRAGMENT_WRITABLE_STORAGE and a max_storage_buffers_per_shader_stage limit of 2
+- **WHEN** the resolve plugin finishes
+- **THEN** one warning names max_storage_buffers_per_shader_stage and the required count 3
 
 #### Scenario: Negative control
 
@@ -386,9 +392,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-202 Order-independent transparency
 
-Where order-independent transparency is supported and a camera holds its settings, the Hearth core pipeline shall store transparent fragments in per-pixel linked lists sized for fragments_per_pixel_average (default 4.0) fragments per pixel and, in a resolve pass after the main transparent pass, depth-sort up to sorted_fragment_max_count (default 8) fragments per pixel, merging the rest approximately, and blend them.
+Where the device has the FRAGMENT_WRITABLE_STORAGE downlevel flag and at least 3 storage buffers per shader stage and a camera holds OrderIndependentTransparencySettings, the Hearth core pipeline shall store transparent fragments in per-pixel linked lists sized for fragments_per_pixel_average (default 4.0) fragments per pixel and, in a resolve pass after the main transparent pass, keep up to sorted_fragment_max_count (default 8) fragments per pixel depth-sorted, blend out the nearest kept fragment to make room for each farther extra fragment, and blend the kept fragments back to front.
 
-Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/oit/mod.rs:58`, `crates/bevy_core_pipeline/src/oit/mod.rs:225`, `crates/bevy_core_pipeline/src/oit/resolve/node.rs:15`, `crates/bevy_core_pipeline/src/oit/resolve/oit_resolve.wesl:55`.
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/oit/mod.rs:58`, `crates/bevy_core_pipeline/src/oit/mod.rs:225`, `crates/bevy_core_pipeline/src/oit/mod.rs:281`, `crates/bevy_core_pipeline/src/oit/resolve/node.rs:14`, `crates/bevy_core_pipeline/src/oit/resolve/oit_resolve.wesl:55`, `crates/bevy_core_pipeline/src/oit/resolve/oit_resolve.wesl:88`.
 
 Bridge ops: none (host-free); bridge gaps: `native-gpu-host`, `storage-buffers`.
 
@@ -400,9 +406,9 @@ Bridge ops: none (host-free); bridge gaps: `native-gpu-host`, `storage-buffers`.
 
 #### Scenario: Edge case
 
-- **GIVEN** a camera with OIT settings and Msaa Sample4
-- **WHEN** the OIT MSAA check runs
-- **THEN** it panics because MSAA is not supported with order-independent transparency
+- **GIVEN** one camera with default OIT settings and a 1280 by 720 physical target
+- **WHEN** the OIT buffers are prepared
+- **THEN** the heads buffer reserves 921600 entries and the nodes capacity uniform holds 3686400
 
 #### Scenario: Negative control
 
@@ -412,15 +418,15 @@ Bridge ops: none (host-free); bridge gaps: `native-gpu-host`, `storage-buffers`.
 
 ### Requirement: HRN-203 Mip generation
 
-When a mip generation phase runs, the Hearth core pipeline shall generate the mip chain of each image queued for that phase whose format has a downsample shader, using two compute downsampling passes that average each 2 by 2 texel block.
+Where the render backend is not WebGL2, when a mip generation phase runs, the Hearth core pipeline shall generate the mip chain of each image queued for that phase whose format has a downsample shader, using two compute downsampling passes that average each 2 by 2 texel block.
 
 Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/mip_generation/mod.rs:414`, `crates/bevy_core_pipeline/src/mip_generation/mod.rs:494`, `crates/bevy_core_pipeline/src/mip_generation/mod.rs:192`, `crates/bevy_core_pipeline/src/mip_generation/downsample.wesl:688`.
 
-Bridge ops: none (host-free); bridge gaps: `gl_generate_mipmap`, `compute-dispatch`.
+Bridge ops: none (host-free); bridge gaps: `compute-dispatch`, `native-gpu-host`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** an 8 by 8 Rgba8Unorm texture with 4 mip levels queued for a phase
+- **GIVEN** a native device and an 8 by 8 Rgba8Unorm texture with 4 mip levels queued for a phase
 - **WHEN** the phase generates mips
 - **THEN** the 4, 2 and 1 texel levels each hold the 2 by 2 average of the level above
 
@@ -452,9 +458,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-204 Depth pyramid
 
-Where a view holds OcclusionCulling without NoIndirectDrawing and the platform supports GPU culling, the Hearth core pipeline shall build an R32Float depth pyramid sized to the previous power of two of the viewport with at most 12 mips, in an early pass after the early deferred prepass and a late pass in post-processing, keeping the minimum, farthest in reversed-Z, of each 2 by 2 block.
+Where a view holds OcclusionCulling without NoIndirectDrawing and the platform supports GPU culling, the Hearth core pipeline shall build an R32Float depth pyramid sized to the previous power of two of the viewport with its full mip chain, writing at most its first 12 mips, in an early pass after the early deferred prepass and a late pass in post-processing, keeping the minimum, farthest in reversed-Z, of each 2 by 2 block.
 
-Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/mip_generation/experimental/depth.rs:64`, `crates/bevy_core_pipeline/src/mip_generation/experimental/depth.rs:703`, `crates/bevy_core_pipeline/src/mip_generation/experimental/depth.rs:557`, `crates/bevy_core_pipeline/src/mip_generation/mod.rs:346`, `crates/bevy_core_pipeline/src/mip_generation/experimental/downsample_depth.wesl:382`.
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/mip_generation/experimental/depth.rs:64`, `crates/bevy_core_pipeline/src/mip_generation/experimental/depth.rs:703`, `crates/bevy_core_pipeline/src/mip_generation/experimental/depth.rs:557`, `crates/bevy_core_pipeline/src/mip_generation/experimental/depth.rs:50`, `crates/bevy_core_pipeline/src/mip_generation/experimental/depth.rs:331`, `crates/bevy_render/src/batching/gpu_preprocessing.rs:1582`, `crates/bevy_core_pipeline/src/mip_generation/mod.rs:346`, `crates/bevy_core_pipeline/src/mip_generation/experimental/downsample_depth.wesl:382`.
 
 Bridge ops: none (host-free); bridge gaps: `compute-dispatch`, `native-gpu-host`.
 
@@ -475,3 +481,163 @@ Bridge ops: none (host-free); bridge gaps: `compute-dispatch`, `native-gpu-host`
 - **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRN-204 fails
+
+### Requirement: HRN-272 WebGL2 viewport reset pass
+
+Where the render backend is WebGL2, when the 3D main transparent pass of a camera with a custom viewport ends without an early return or the 2D main transparent pass of such a camera draws a non-empty transparent phase, the Hearth core pipeline shall begin an empty render pass on the view colour target with no custom viewport.
+
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/core_2d/main_transparent_pass_2d_node.rs:79`, `crates/bevy_core_pipeline/src/core_2d/main_transparent_pass_2d_node.rs:34`, `crates/bevy_core_pipeline/src/core_3d/main_transparent_pass_3d_node.rs:104`, `crates/bevy_core_pipeline/src/core_3d/main_transparent_pass_3d_node.rs:61`.
+
+Bridge ops: `gl_bind_framebuffer`, `gl_viewport`.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a WebGL2 build and a Camera2d with a viewport covering the left half of the window and one transparent sprite
+- **WHEN** one frame renders
+- **THEN** an empty pass labelled reset_viewport_pass_2d, with no custom viewport, runs right after main_transparent_pass_2d
+
+#### Scenario: Edge case
+
+- **GIVEN** a WebGL2 build and a Camera2d with a custom viewport and an empty transparent phase
+- **WHEN** one frame renders
+- **THEN** no reset_viewport_pass_2d pass runs
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-272 fails
+
+### Requirement: HRN-273 WebGL2 deferred texture clear
+
+Where the render backend is WebGL2, when the early deferred prepass runs, the Hearth core pipeline shall clear the Rgba32Uint deferred texture with a separate clear-texture command and attach it with a load operation instead of a clear load operation.
+
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/deferred/node.rs:155`, `crates/bevy_core_pipeline/src/deferred/node.rs:173`, `crates/bevy_core_pipeline/src/deferred/node.rs:185`.
+
+Bridge ops: `gl_bind_framebuffer`; bridge gaps: `integer-render-targets`, `gl_draw_buffers`.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a WebGL2 build and a Camera3d with DeferredPrepass
+- **WHEN** the early deferred prepass runs
+- **THEN** the deferred texture is cleared to zero by a clear-texture command and its pass attachment uses LoadOp Load
+
+#### Scenario: Edge case
+
+- **GIVEN** a WebGL2 build and a Camera3d with DeferredPrepass
+- **WHEN** the late deferred prepass runs
+- **THEN** no clear-texture command is issued and the deferred texture uses its normal attachment
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-273 fails
+
+### Requirement: HRN-274 WebGL2 skybox uniform padding
+
+Where the render backend is WebGL2, the Hearth core pipeline shall append three zero-valued u32 padding fields after the brightness and transform of each skybox uniform and enable the matching SIXTEEN_BYTE_ALIGNMENT shader fields.
+
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/skybox/mod.rs:81`, `crates/bevy_core_pipeline/src/skybox/mod.rs:99`, `crates/bevy_core_pipeline/src/skybox/skybox.wesl:7`, `crates/bevy_render/src/render_resource/pipeline_cache.rs:253`.
+
+Bridge ops: `gl_buffer_sub_data_arena`; bridge gaps: `gl_uniform_block_binding`.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a WebGL2 build and a Camera3d with a Skybox
+- **WHEN** the skybox uniform is written
+- **THEN** it holds brightness, the 4 by 4 transform and three trailing zero u32 fields
+
+#### Scenario: Edge case
+
+- **GIVEN** a native build and a Camera3d with a Skybox
+- **WHEN** the skybox uniform is written
+- **THEN** it holds only brightness and the transform
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-274 fails
+
+### Requirement: HRN-275 Tonemapping lookup tables without the luts feature
+
+Where the tonemapping_luts feature is disabled, the Hearth core pipeline shall bind one 1 by 1 by 1 magenta Rgba8Unorm placeholder 3D texture for the AgX, TonyMcMapface and BlenderFilmic lookup tables and log an error on specializing a tonemapping pipeline for AgX, TonyMcMapface or BlenderFilmic.
+
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/tonemapping/mod.rs:73`, `crates/bevy_core_pipeline/src/tonemapping/mod.rs:417`, `crates/bevy_core_pipeline/src/tonemapping/mod.rs:226`, `crates/bevy_core_pipeline/src/tonemapping/mod.rs:238`, `crates/bevy_core_pipeline/src/tonemapping/mod.rs:247`.
+
+Bridge ops: none (host-free); bridge gaps: `gl_tex_image_3d`.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a build without the tonemapping_luts feature and an HDR camera with TonyMcMapface
+- **WHEN** the tonemapping pipeline is specialized
+- **THEN** one error says TonyMcMapFace tonemapping requires the tonemapping_luts feature and the bound lookup table is the magenta placeholder
+
+#### Scenario: Edge case
+
+- **GIVEN** a build without the tonemapping_luts feature and an HDR camera with Reinhard
+- **WHEN** the tonemapping pipeline is specialized
+- **THEN** no error is logged
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-275 fails
+
+### Requirement: HRN-276 Order-independent transparency with MSAA
+
+If a camera holds OrderIndependentTransparencySettings and an MSAA setting other than Off, then the Hearth core pipeline shall set its MSAA to Off and log a warning that MSAA is not supported with order-independent transparency.
+
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/oit/mod.rs:136`, `crates/bevy_core_pipeline/src/oit/mod.rs:95`.
+
+Deviation from Bevy v0.20.1: Bevy panics in this case, which terminates the process (council ruling Q5-rule); Hearth turns MSAA off with a warning as Bevy does for deferred views, `crates/bevy_core_pipeline/src/oit/mod.rs:139`.
+
+Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a camera with OIT settings and Msaa Sample4
+- **WHEN** the OIT MSAA check runs
+- **THEN** its Msaa is Off, one warning is logged and the app keeps running
+
+#### Scenario: Edge case
+
+- **GIVEN** a camera with OIT settings and Msaa Off
+- **WHEN** the OIT MSAA check runs
+- **THEN** no warning is logged
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-276 fails
+
+### Requirement: HRN-277 WebGL2 mip generation
+
+Where the render backend is WebGL2, when a mip generation phase runs, the Hearth core pipeline shall generate the mip chain of each image queued for that phase whose format has a downsample shader by calling generateMipmap on that texture.
+
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/mip_generation/mod.rs:414`, `crates/bevy_core_pipeline/src/mip_generation/mod.rs:494`, `crates/bevy_core_pipeline/src/mip_generation/mod.rs:569`, `crates/bevy_core_pipeline/src/mip_generation/downsample.wesl:688`.
+
+Deviation from Bevy v0.20.1: Bevy's mip generation has no WebGL2 or compute-shader gate and queues its two compute downsampling pipelines unconditionally, which WebGL2 cannot run; Hearth uses generateMipmap there (ruling Q1/EXC-HRN-002) and matches Bevy's 2 by 2 average only on power-of-two levels, `crates/bevy_core_pipeline/src/mip_generation/mod.rs:494`.
+
+Bridge ops: `gl_bind_texture`; bridge gaps: `gl_generate_mipmap`.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a WebGL2 build and an 8 by 8 Rgba8Unorm texture with 4 mip levels queued for a phase
+- **WHEN** the phase generates mips
+- **THEN** the 4, 2 and 1 texel levels each hold the 2 by 2 average of the level above, within 1 unit per channel
+
+#### Scenario: Edge case
+
+- **GIVEN** a WebGL2 build and a Depth32Float texture queued for mip generation
+- **WHEN** the phase generates mips
+- **THEN** no generateMipmap call is made and one error names the texture and format
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-277 fails

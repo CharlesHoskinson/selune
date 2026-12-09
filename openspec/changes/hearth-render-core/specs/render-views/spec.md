@@ -96,7 +96,7 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-115 Specialization dirty tracking
 
-The Hearth renderer shall clear its dirty-specialization sets of changed renderables, removed renderables and views during extraction before change checks, drop views that no longer exist from those sets, and keep per-view pending queues that retry not-yet-specializable entities next frame and are dropped for views that no longer exist.
+The Hearth renderer shall clear its dirty-specialization sets of changed renderables, removed renderables and views during extraction before change checks, drop views that no longer exist from its dirty view set, and keep per-view pending queues that retry not-yet-specializable entities next frame and are dropped for views that no longer exist.
 
 Source: Bevy v0.20.1 `crates/bevy_render/src/camera.rs:97`, `crates/bevy_render/src/camera.rs:1043`, `crates/bevy_render/src/camera.rs:1061`, `crates/bevy_render/src/camera.rs:1151`, `crates/bevy_render/src/camera.rs:1169`.
 
@@ -122,9 +122,11 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-116 MSAA setting
 
-The Hearth renderer shall give every camera an Msaa component defaulting to Sample4, map Off, Sample2, Sample4 and Sample8 to 1, 2, 4 and 8 samples, and panic on converting any other sample count to Msaa.
+The Hearth renderer shall give every camera an Msaa component defaulting to Sample4, map Off, Sample2, Sample4 and Sample8 to 1, 2, 4 and 8 samples, and reject converting any other sample count to Msaa with an unsupported MSAA sample count error.
 
 Source: Bevy v0.20.1 `crates/bevy_render/src/camera.rs:66`, `crates/bevy_render/src/view/mod.rs:251`, `crates/bevy_render/src/view/mod.rs:258`, `crates/bevy_render/src/view/mod.rs:262`.
+
+Deviation from Bevy v0.20.1: Msaa::from_samples panics on any other sample count and terminates the process; Hearth returns an unsupported MSAA sample count error instead, `crates/bevy_render/src/view/mod.rs:268`.
 
 Bridge ops: `gl_blit_framebuffer`; bridge gaps: `gl_renderbuffer_storage_multisample`.
 
@@ -138,7 +140,7 @@ Bridge ops: `gl_blit_framebuffer`; bridge gaps: `gl_renderbuffer_storage_multisa
 
 - **GIVEN** a sample count of 3
 - **WHEN** it is converted with from_samples
-- **THEN** the conversion panics with an unsupported MSAA sample count message
+- **THEN** the conversion returns an unsupported MSAA sample count error and the process keeps running
 
 #### Scenario: Negative control
 
@@ -378,9 +380,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-127 Render-side visibility ranges
 
-When any VisibilityRange changes or is removed, the Hearth renderer shall rebuild a table mapping each entity to a deduplicated, never-reused buffer index of its range margins and report crossfading for entities with non-abrupt ranges, padding or truncating a uniform-bound buffer to exactly 64 entries.
+When any VisibilityRange changes or is removed, the Hearth renderer shall rebuild a table mapping each entity to a deduplicated, never-reused buffer index of its range margins and report crossfading for entities with non-abrupt ranges.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/view/visibility/range.rs:118`, `crates/bevy_render/src/view/visibility/range.rs:157`, `crates/bevy_render/src/view/visibility/range.rs:188`, `crates/bevy_render/src/view/visibility/range.rs:203`, `crates/bevy_render/src/view/visibility/range.rs:221`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/view/visibility/range.rs:118`, `crates/bevy_render/src/view/visibility/range.rs:157`, `crates/bevy_render/src/view/visibility/range.rs:188`, `crates/bevy_render/src/view/visibility/range.rs:203`.
 
 Bridge ops: none (host-free); bridge gaps: `gl_bind_buffer_base`.
 
@@ -406,7 +408,7 @@ Bridge ops: none (host-free); bridge gaps: `gl_bind_buffer_base`.
 
 The Hearth renderer shall create and configure one surface per extracted window, reconfigure it after a change of physical size, clamped to at least 1, or of present mode, and acquire a swap-chain texture only for windows that a writing camera targets or that need their initial present, reusing an unpresented, unchanged texture.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/view/window/mod.rs:167`, `crates/bevy_render/src/view/window/mod.rs:270`, `crates/bevy_render/src/view/window/mod.rs:285`, `crates/bevy_render/src/view/window/mod.rs:368`, `crates/bevy_render/src/view/window/mod.rs:453`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/view/window/mod.rs:134`, `crates/bevy_render/src/view/window/mod.rs:167`, `crates/bevy_render/src/view/window/mod.rs:270`, `crates/bevy_render/src/view/window/mod.rs:285`, `crates/bevy_render/src/view/window/mod.rs:368`, `crates/bevy_render/src/view/window/mod.rs:453`.
 
 Bridge ops: `canvas_get_context_webgl2`, `canvas_set_size`, `gl_viewport`.
 
@@ -450,11 +452,11 @@ Bridge ops: none (host-free); bridge gaps: `gl_read_pixels_arena`, `gl_fence_syn
 
 ### Requirement: HRN-130 Screenshot save to disk
 
-When the save-to-disk observer receives a captured screenshot, the Hearth renderer shall pick the format from the path extension, drop alpha for 8-bit images, keep float values only for exr or clamped hdr, write the file to the path on native targets or start a browser download on the web target, and log an error for an unrecognised format or a failed write.
+When the save-to-disk observer receives a captured screenshot, the Hearth renderer shall pick the format from the path extension, drop alpha for 8-bit images, keep float values only for exr or clamped hdr and convert other float images to 8-bit sRGB with a warning, write the file to the path on native targets or, on the wasm-gc target, encode the image with the MoonBit PNG encoder and start a browser download through download-blob, and log an error for an unrecognised format or a failed write.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/view/window/screenshot.rs:145`, `crates/bevy_render/src/view/window/screenshot.rs:152`, `crates/bevy_render/src/view/window/screenshot.rs:202`, `crates/bevy_render/src/view/window/screenshot.rs:208`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/view/window/screenshot.rs:145`, `crates/bevy_render/src/view/window/screenshot.rs:152`, `crates/bevy_render/src/view/window/screenshot.rs:202`, `crates/bevy_render/src/view/window/screenshot.rs:208`, `crates/bevy_render/src/view/window/screenshot.rs:248`.
 
-Bridge ops: none (host-free); bridge gaps: `canvas2d-to-blob`, `download-blob`.
+Bridge ops: none (host-free); bridge gaps: `download-blob`.
 
 #### Scenario: Acceptance
 
@@ -473,3 +475,55 @@ Bridge ops: none (host-free); bridge gaps: `canvas2d-to-blob`, `download-blob`.
 - **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRN-130 fails
+
+### Requirement: HRN-260 Per-view GPU preprocessing mode
+
+When an active camera is extracted, the Hearth renderer shall mark its view NoIndirectDrawing for a camera holding NoIndirectDrawing or a GPU preprocessing support level below Culling, and prepare its 3D binned phases with the support level capped to PreprocessingOnly for a camera holding NoIndirectDrawing and to Culling otherwise.
+
+Source: Bevy v0.20.1 `crates/bevy_render/src/camera.rs:691`, `crates/bevy_core_pipeline/src/core_3d/mod.rs:518`, `crates/bevy_render/src/batching/gpu_preprocessing.rs:130`.
+
+Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a native device whose support level is Culling and an active Camera3d without NoIndirectDrawing
+- **WHEN** extraction runs
+- **THEN** the view has no NoIndirectDrawing and its Opaque3d phase mode is Culling
+
+#### Scenario: Edge case
+
+- **GIVEN** a WebGL2 device, whose support level is None, and an active Camera3d without NoIndirectDrawing
+- **WHEN** extraction runs
+- **THEN** the view is marked NoIndirectDrawing and its Opaque3d phase mode is None
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-260 fails
+
+### Requirement: HRN-261 Uniform-bound visibility range buffer
+
+Where the device supports fewer than 4 storage buffers per shader stage, the Hearth renderer shall pad or truncate the visibility range buffer to exactly 64 entries before writing it to the GPU after a visibility range change.
+
+Source: Bevy v0.20.1 `crates/bevy_render/src/view/visibility/range.rs:34`, `crates/bevy_render/src/view/visibility/range.rs:39`, `crates/bevy_render/src/view/visibility/range.rs:221`, `crates/bevy_render/src/renderer/render_device.rs:298`.
+
+Bridge ops: none (host-free); bridge gaps: `gl_bind_buffer_base`.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a WebGL2 device with zero storage buffers per shader stage and three distinct visibility ranges
+- **WHEN** visibility ranges are written
+- **THEN** the buffer holds 64 entries, the last 61 of them zero
+
+#### Scenario: Edge case
+
+- **GIVEN** a native device with at least 4 storage buffers per shader stage and three distinct visibility ranges
+- **WHEN** visibility ranges are written
+- **THEN** the buffer holds 3 entries
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-261 fails
