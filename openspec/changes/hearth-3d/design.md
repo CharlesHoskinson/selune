@@ -98,7 +98,7 @@ Ops or host capabilities that ABI v3 does not have. Proposed op names follow the
 | BG-15 | Native GPU host: MoonBit native has no GPU binding. Needs a C FFI host (wgpu-native or Vulkan) behind the same `RenderDevice` trait | native `extern "C"` device | HTD-009, HTD-011, HTD-014, HTD-018..HTD-021, HTD-023, HTD-025..HTD-027, HTD-031..HTD-037, HTD-039..HTD-042, HTD-045..HTD-046, HTD-051..HTD-054, HTD-057..HTD-058, HTD-060..HTD-061, HTD-064..HTD-066, HTD-069..HTD-083, HTD-087, HTD-089, HTD-091..HTD-093, HTD-098..HTD-101, HTD-115, HTD-125..HTD-131, HTD-135..HTD-136, HTD-138, HTD-143..HTD-151, HTD-153..HTD-156, HTD-158, HTD-162..HTD-163 |
 | BG-16 | Native-only extensions: Vulkan ray queries, BLAS/TLAS builds, 64-bit texture atomics, NVIDIA NGX (DLSS) | native `extern "C"` extensions; NGX per ruling Q6b only as an opt-in build against a user-supplied SDK, never bundled | HTD-098, HTD-130..HTD-131, HTD-150, HTD-153..HTD-154, HTD-156, HTD-158, HTD-163 |
 
-Canvas 2D (JWG-008, owner decision pending): none of the six crates rasterises glyphs or draws with canvas 2D, so no requirement here depends on JWG-008.
+Canvas 2D (JWG-008, dropped by council ruling Q4, run/council/DECISIONS.md): none of the six crates rasterises glyphs or draws with canvas 2D, so no requirement here depends on JWG-008.
 
 ## Council rulings applied (second correction pass, 2026-12-09)
 

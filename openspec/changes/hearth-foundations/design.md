@@ -103,7 +103,7 @@ Requirements not listed need no bridge op (host-free, native and wasm-gc). Op na
 
 ## Bridge gaps
 
-Ops the ABI v3 bridge does not have (WIRING-GAPS.md op table, 123 ops). The wiring change owns them; this change does not edit it. No requirement here needs 2D canvas ops (JWG-008 pending), so there is no JWG-008 dependency.
+Ops the ABI v3 bridge does not have (WIRING-GAPS.md op table, 123 ops). Council ruling Q3 (run/council/DECISIONS.md) moves them to the separate hearth-bridge-ops change (HBR); this change does not edit it. No requirement here needs 2D canvas ops, which ruling Q4 dropped (JWG-008).
 
 | Proposed op | Web API | Needed by | Notes |
 | --- | --- | --- | --- |
