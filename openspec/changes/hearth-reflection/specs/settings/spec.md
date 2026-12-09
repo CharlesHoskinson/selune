@@ -4,9 +4,9 @@
 
 ### Requirement: HRF-204 Settings load on plugin build
 
-When the settings plugin is built, the Hearth settings plugin shall load every registered settings group from its settings file and insert the loaded values as resources before any later plugin builds.
+When the settings plugin is built with an app type registry present, the Hearth settings plugin shall load each settings file of the registered settings groups during the build and apply its values to each group resource, starting from the default value for a group with no resource.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:131`, `crates/bevy_settings/src/lib.rs:138`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:152`, `crates/bevy_settings/src/lib.rs:159`, `crates/bevy_settings/src/lib.rs:164`, `crates/bevy_settings/src/lib.rs:588`, `crates/bevy_settings/src/lib.rs:611`.
 
 Host: native: filesystem read under the preferences directory through a C FFI host extern (no Jenevelle op); wasm-gc: local storage read, bridge gap local_storage_get.
 
@@ -16,6 +16,18 @@ Host: native: filesystem read under the preferences directory through a C FFI ho
 - **WHEN** the settings plugin for application name com.example.test is added
 - **THEN** the CounterSettings resource exists and its count is 5
 
+#### Scenario: Existing resource is updated in place
+
+- **GIVEN** a world that already holds CounterSettings with count 100 and a stored counter_settings section that sets count to 5
+- **WHEN** the settings plugin is built
+- **THEN** the existing CounterSettings resource now has count 5
+
+#### Scenario: No type registry
+
+- **GIVEN** a world without an app type registry resource
+- **WHEN** the settings plugin is built
+- **THEN** no settings file is read, no settings resource is inserted and no settings file registry is inserted
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-204
@@ -24,17 +36,23 @@ Host: native: filesystem read under the preferences directory through a C FFI ho
 
 ### Requirement: HRF-205 Missing settings file yields defaults
 
-If a settings file named by a registered settings group does not exist in storage, then the Hearth settings plugin shall insert the default value of each settings group of that file and log a warning that names the file.
+If the settings file of a registered settings group is not found in storage, then the Hearth settings plugin shall log a warning naming the file with its toml extension, insert the default value of each group of that file that has no resource, and leave existing resources unchanged.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:131`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:556`, `crates/bevy_settings/src/lib.rs:557`, `crates/bevy_settings/src/lib.rs:588`, `crates/bevy_settings/src/lib.rs:611`, `crates/bevy_settings/src/store_fs.rs:133`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a registered settings group AudioSettings with file audio and no stored audio file
+- **GIVEN** a registered settings group AudioSettings with file audio, no AudioSettings resource and no stored audio file
 - **WHEN** the settings plugin is built
-- **THEN** the AudioSettings resource holds its default value and one warning names audio.toml
+- **THEN** the AudioSettings resource holds its default value with volume 0.0 and one warning reads Filename audio.toml not found
+
+#### Scenario: Existing resource kept
+
+- **GIVEN** a world that already holds AudioSettings with volume 0.5 and no stored audio file
+- **WHEN** the settings plugin is built
+- **THEN** AudioSettings still has volume 0.5 and the warning names audio.toml
 
 #### Scenario: Negative control
 
@@ -44,9 +62,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-206 Settings group naming and file grouping
 
-The Hearth settings plugin shall store each settings group as a top-level TOML section named by its group name, in the file named by its settings source or, for a group without a source, in the file named settings.
+The Hearth settings plugin shall place each settings group in the file named by its settings source, or in the file named settings by default, as a top-level TOML section named by its group name, which defaults to the snake case type name.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:195`, `crates/bevy_settings/src/lib.rs:223`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:527`, `crates/bevy_settings/src/lib.rs:480`, `crates/bevy_ecs/macros/src/lib.rs:740`, `crates/bevy_settings/src/lib.rs:830`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -54,7 +72,13 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** settings groups CounterSettings with no file attribute and AudioSettings with file audio
 - **WHEN** the settings registry is built
-- **THEN** CounterSettings maps to file settings and section counter_settings, and AudioSettings maps to file audio
+- **THEN** the registry holds two files, CounterSettings maps to file settings and section counter_settings, and AudioSettings maps to file audio and section audio_settings
+
+#### Scenario: Group name override
+
+- **GIVEN** ExtraCounterSettings declared with group counter_settings
+- **WHEN** its section name is read
+- **THEN** the section name is counter_settings rather than extra_counter_settings
 
 #### Scenario: Negative control
 
@@ -64,17 +88,23 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-207 Settings groups sharing a section merge
 
-When two settings groups declare the same group name, the Hearth settings plugin shall write the fields of both groups into one merged TOML section and load each group from that section.
+When two settings groups declare the same group name and both serialize to tables, the Hearth settings plugin shall merge their keys into one TOML section and load each group from that shared section, ignoring keys that match none of its fields.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:850`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:467`, `crates/bevy_settings/src/lib.rs:473`, `crates/bevy_settings/src/lib.rs:596`, `crates/bevy_settings/src/lib.rs:850`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** CounterSettings with field count and ExtraCounterSettings with field enabled, both in group counter_settings
+- **GIVEN** CounterSettings with count 42, ExtraCounterSettings with enabled true and CounterRefreshRateSettings Fast with key refresh_rate, all in group counter_settings
 - **WHEN** the resources are written to TOML
-- **THEN** one counter_settings table holds both count and enabled
+- **THEN** one counter_settings table holds count 42, enabled true and refresh_rate Fast
+
+#### Scenario: Load from shared section
+
+- **GIVEN** a counter_settings section holding count 7 and enabled true
+- **WHEN** the section is applied to CounterSettings and ExtraCounterSettings
+- **THEN** CounterSettings has count 7 and ExtraCounterSettings has enabled true
 
 #### Scenario: Negative control
 
@@ -84,9 +114,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-208 Enum settings groups use a key
 
-Where a settings group is an enum with a settings key name, the Hearth settings plugin shall store the enum value as a single key-value pair under that key inside the group section.
+Where a settings group has a settings key name, the Hearth settings plugin shall save its serialized value as the single entry under that key inside the group section and load it from that key, or from the whole section for a section lacking that key.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:228`, `crates/bevy_settings/src/lib.rs:798`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:456`, `crates/bevy_settings/src/lib.rs:601`, `crates/bevy_ecs/macros/src/lib.rs:726`, `crates/bevy_ecs/macros/src/lib.rs:729`, `crates/bevy_settings/src/lib.rs:850`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -96,6 +126,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the settings are saved and then loaded into a fresh world
 - **THEN** the counter_settings section holds refresh_rate = Fast and the loaded resource equals Fast
 
+#### Scenario: Default key for enums and tuple structs
+
+- **GIVEN** an enum or tuple struct settings group named SingleFieldTupleStruct with no key attribute
+- **WHEN** its key name is read
+- **THEN** the key name is single_field_tuple_struct, while a struct with named fields has no key name
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-208
@@ -104,17 +140,23 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-209 Partial settings keep missing fields
 
-When a settings section omits a field of its settings group, the Hearth settings plugin shall keep the current value of that field and apply only the fields present in the section.
+When a settings section is applied to a struct settings group, the Hearth settings plugin shall set each field whose name appears in the section and deserializes, and keep the current value of every other field.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:1153`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:652`, `crates/bevy_settings/src/lib.rs:653`, `crates/bevy_settings/src/lib.rs:668`, `crates/bevy_settings/src/lib.rs:1153`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a settings group with fields a and b whose current values are 1 and 2, and a section that sets only a to 7
+- **GIVEN** CounterSettings with count 50, ExtraCounterSettings with enabled true and CounterRefreshRateSettings Fast, all in group counter_settings, and a counter_settings section that sets only count to 999
 - **WHEN** the section is applied
-- **THEN** a is 7 and b is still 2
+- **THEN** CounterSettings has count 999, ExtraCounterSettings still has enabled true and CounterRefreshRateSettings is still Fast
+
+#### Scenario: Value of wrong type is ignored
+
+- **GIVEN** CounterSettings with count 50 and a counter_settings section where count is the string abc
+- **WHEN** the section is applied
+- **THEN** count is still 50 and no error stops the load
 
 #### Scenario: Negative control
 
@@ -124,17 +166,17 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-210 Optional settings fields
 
-When a settings section holds an empty table for an optional field, the Hearth settings plugin shall set that field to none.
+When a settings section holds an empty table for an optional field of a struct settings group, the Hearth settings plugin shall set that field to none, matching the empty table it writes for a saved none value.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:1233`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:658`, `crates/bevy_settings/src/lib.rs:663`, `crates/bevy_settings/src/lib.rs:408`, `crates/bevy_settings/src/lib.rs:1233`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** OptionalSettings whose value is some 3 and a section where value is an empty table
-- **WHEN** the section is applied
-- **THEN** value is none
+- **GIVEN** OptionalSettings with value none saved to TOML, and a second world holding OptionalSettings with value some 12
+- **WHEN** the saved TOML is applied to the second world
+- **THEN** the saved section holds value as an empty table and the second world has value none
 
 #### Scenario: Negative control
 
@@ -144,17 +186,23 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-211 Settings round trip
 
-When settings resources are saved and the saved TOML is loaded into a world without those resources, the Hearth settings plugin shall recreate resources equal to the saved values.
+When settings resources are saved to TOML and that TOML is applied to a world, the Hearth settings plugin shall leave each settings resource equal to its saved value, whether the resource was absent or held another value.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:895`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:417`, `crates/bevy_settings/src/lib.rs:569`, `crates/bevy_settings/src/lib.rs:895`, `crates/bevy_settings/src/lib.rs:1118`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** CounterSettings with count 42 and AudioSettings with volume 0.5 in a world
-- **WHEN** the settings are saved to TOML and loaded into a new world
-- **THEN** the new world holds CounterSettings with count 42 and AudioSettings with volume 0.5
+- **GIVEN** CounterSettings with count 123, CounterRefreshRateSettings Fast and MultiFieldTupleStruct holding 2 and a nested struct with a 1 and b 2 in a world
+- **WHEN** the settings are saved to TOML and applied to a new empty world
+- **THEN** the new world holds CounterSettings with count 123, CounterRefreshRateSettings Fast and MultiFieldTupleStruct with the same values
+
+#### Scenario: Existing resources restored
+
+- **GIVEN** CounterSettings with count 100 saved to TOML and then changed to 999
+- **WHEN** the saved TOML is applied to the same world
+- **THEN** CounterSettings has count 100
 
 #### Scenario: Negative control
 
@@ -164,9 +212,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-212 Save only changed settings files
 
-When a save-if-changed command runs, the Hearth settings plugin shall write only the settings files that hold a settings resource changed since the last load or save.
+When a save-if-changed command runs, the Hearth settings plugin shall write only the settings files holding a resource changed since that file was last loaded or saved, and then mark every settings file as saved at the current tick.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:296`, `crates/bevy_settings/src/lib.rs:278`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:351`, `crates/bevy_settings/src/lib.rs:369`, `crates/bevy_settings/src/lib.rs:376`, `crates/bevy_settings/src/lib.rs:365`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -175,6 +223,18 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** two settings files settings and audio, where only a resource of audio changed since load
 - **WHEN** a save-if-changed command runs
 - **THEN** storage receives a write for audio and none for settings
+
+#### Scenario: Second save writes nothing
+
+- **GIVEN** the state right after the acceptance save, with no resource changed since
+- **WHEN** a second save-if-changed command runs
+- **THEN** storage receives no write
+
+#### Scenario: Plugin not installed
+
+- **GIVEN** a world without the settings file registry
+- **WHEN** a save-if-changed command runs
+- **THEN** a warning about the missing settings registry is logged and nothing is written
 
 #### Scenario: Negative control
 
@@ -186,7 +246,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 When a save-always command runs, the Hearth settings plugin shall write every settings file whether or not its resources changed.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:278`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:290`, `crates/bevy_settings/src/lib.rs:308`, `crates/bevy_settings/src/lib.rs:351`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -204,9 +264,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-214 Deferred save debounce
 
-When a deferred save command with delay D is issued, the Hearth settings plugin shall restart its one-shot save timer with duration D, measured on the unscaled app clock.
+When a deferred save command with delay D is issued, the Hearth settings plugin shall set its one-shot save timer to duration D, reset its elapsed time to zero and unpause it, with D defaulting to 1 second.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:316`, `crates/bevy_settings/src/lib.rs:1201`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:320`, `crates/bevy_settings/src/lib.rs:332`, `crates/bevy_settings/src/lib.rs:333`, `crates/bevy_settings/src/lib.rs:334`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -214,7 +274,13 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** a running deferred save timer with 0.6 seconds elapsed of 1 second
 - **WHEN** a second deferred save of 1 second is issued
-- **THEN** the timer restarts from zero with duration 1 second
+- **THEN** the timer restarts from zero with duration 1 second and is not paused
+
+#### Scenario: Plugin not installed
+
+- **GIVEN** a world without the settings file registry
+- **WHEN** a deferred save command is issued
+- **THEN** nothing happens and no error is raised
 
 #### Scenario: Negative control
 
@@ -224,17 +290,23 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-215 Deferred save timer fires a save
 
-When the deferred save timer finishes, the Hearth settings plugin shall run one save-if-changed command.
+When the deferred save timer, ticked in each PostUpdate run by the real-time clock delta, finishes, the Hearth settings plugin shall queue one asynchronous save-if-changed command.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:1201`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:172`, `crates/bevy_settings/src/lib.rs:729`, `crates/bevy_settings/src/lib.rs:731`, `crates/bevy_settings/src/lib.rs:1201`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a deferred save of 1 second issued while virtual time is paused
-- **WHEN** the unscaled app clock advances by more than 1 second across PostUpdate runs
-- **THEN** one save-if-changed command runs
+- **GIVEN** an unpaused one-shot save timer of 0.5 seconds while virtual time is paused
+- **WHEN** the real-time clock advances by 0.6 seconds and the delayed save system runs
+- **THEN** the timer reports just finished and one save-if-changed command is queued
+
+#### Scenario: Fires once
+
+- **GIVEN** a save timer that finished on the previous run
+- **WHEN** the delayed save system runs again
+- **THEN** no further save command is queued
 
 #### Scenario: Negative control
 
@@ -244,9 +316,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-216 Settings group without default is rejected
 
-If a registered type carries settings group type data without default type data, then the Hearth settings plugin shall stop building with an error that names every such type.
+If any registered type carries settings group type data without default type data, then the Hearth settings plugin shall abort the build with one error message holding one line per such type that names its type path.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:195`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:516`, `crates/bevy_settings/src/lib.rs:519`, `crates/bevy_settings/src/lib.rs:539`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -254,7 +326,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** two types registered with settings group type data and no default type data
 - **WHEN** the settings plugin is built
-- **THEN** the build stops with one error message naming both types
+- **THEN** the build stops with one error message of two newline-separated lines, each saying the type requires reflect Default in order to save or load
 
 #### Scenario: Negative control
 
@@ -264,9 +336,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-217 Native settings file location and atomic write
 
-Where the target is MoonBit native, the Hearth settings plugin shall write each settings file to a temporary file named after the file with suffix toml.new under the application directory of the preferences directory and then rename it over the settings file.
+Where the target is MoonBit native and a preferences directory exists, the Hearth settings plugin shall ensure the application directory under it exists, write each settings file to a sibling file with suffix toml.new, and rename that file over the file with suffix toml.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:131`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/store_fs.rs:19`, `crates/bevy_settings/src/store_fs.rs:40`, `crates/bevy_settings/src/store_fs.rs:46`, `crates/bevy_settings/src/store_fs.rs:53`, `crates/bevy_platform/src/dirs/linux.rs:23`.
 
 Host: native only: C FFI host extern for preferences_dir, write and rename; no Jenevelle op.
 
@@ -275,6 +347,18 @@ Host: native only: C FFI host extern for preferences_dir, write and rename; no J
 - **GIVEN** application name com.example.myapp on Linux with XDG_CONFIG_HOME unset
 - **WHEN** the settings file settings is saved
 - **THEN** the file ~/.config/com.example.myapp/settings.toml holds the new TOML and no settings.toml.new file remains
+
+#### Scenario: Directory creation fails
+
+- **GIVEN** an application directory that cannot be created
+- **WHEN** the settings file settings is saved
+- **THEN** a warning is logged and no file is written
+
+#### Scenario: No preferences directory
+
+- **GIVEN** a platform where the preferences directory is unknown
+- **WHEN** the settings file settings is saved
+- **THEN** a warning about missing user configuration directories is logged and nothing is written
 
 #### Scenario: Negative control
 
@@ -286,7 +370,7 @@ Host: native only: C FFI host extern for preferences_dir, write and rename; no J
 
 Where the target is wasm-gc, the Hearth settings plugin shall store each settings file as a TOML string in browser local storage under the key made of the application name, a hyphen and the file name.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/store_wasm.rs:15`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/store_wasm.rs:24`, `crates/bevy_settings/src/store_wasm.rs:36`, `crates/bevy_settings/src/store_wasm.rs:67`.
 
 Host: wasm-gc: bridge gap local_storage_get and local_storage_set (no ABI v3 op).
 
@@ -304,17 +388,23 @@ Host: wasm-gc: bridge gap local_storage_get and local_storage_set (no ABI v3 op)
 
 ### Requirement: HRF-219 Malformed settings text
 
-If stored settings text does not parse as a TOML table, then the Hearth settings plugin shall log an error and load the file as missing.
+If stored settings text does not parse as a TOML table, then the Hearth settings plugin shall log an error and treat the file as not found, so groups without a resource get defaults and existing resources keep their values.
 
-Source: Bevy v0.20.1 `crates/bevy_settings/src/store_wasm.rs:15`.
+Source: Bevy v0.20.1 `crates/bevy_settings/src/store_fs.rs:118`, `crates/bevy_settings/src/store_fs.rs:121`, `crates/bevy_settings/src/store_wasm.rs:71`, `crates/bevy_settings/src/store_wasm.rs:74`, `crates/bevy_settings/src/lib.rs:557`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a stored settings value that is not valid TOML
+- **GIVEN** a stored settings value that is not valid TOML and no settings resource in the world
 - **WHEN** the settings plugin is built
-- **THEN** an error is logged and every group of that file holds its default value
+- **THEN** an error about parsing the settings file is logged and every group of that file holds its default value
+
+#### Scenario: Existing resource kept
+
+- **GIVEN** a stored settings value that is not valid TOML and an existing CounterSettings with count 100
+- **WHEN** the settings plugin is built
+- **THEN** CounterSettings still has count 100
 
 #### Scenario: Negative control
 
