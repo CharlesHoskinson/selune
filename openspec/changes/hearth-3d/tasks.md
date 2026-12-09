@@ -2,11 +2,11 @@
 
 ## 1. Specification (this change)
 
-- [ ] 1.1 Write 166 EARS requirements (HTD-001..HTD-166) in requirements.json with uid and statement_digest, one spec.md per capability (13 capabilities). Lint each spec.md with the factory EARS linter `--openspec --require-ids`; run `drwatt --root openspec/changes/hearth-3d validate`. Counts and exit codes go to run/receipts/W2-08-3D.json.
+- [ ] 1.1 Write 178 EARS requirements (HTD-001..HTD-178; HTD-167..HTD-178 added by the second correction pass, W4-HTD-PASS2) in requirements.json with uid and statement_digest, one spec.md per capability (13 capabilities). Lint each spec.md with the factory EARS linter `--openspec --require-ids`; run `drwatt --root openspec/changes/hearth-3d validate`. Counts and exit codes go to run/receipts/W2-08-3D.json.
 - [ ] 1.2 Write libs/hearth/obligations_3d.mars, one open row per requirement with its covers line; run `./bin/selune mars check libs/hearth/obligations_3d.mars`.
 - [ ] 1.3 Write coverage.tsv (one row per row of the six coverage TSVs) and run `node checks/coverage_check.mjs`: 0 unmapped, 0 unknown ids.
 - [ ] 1.4 Positive controls: a copy of the change with one requirement deleted shows a count mismatch; a copy of coverage.tsv with one row deleted reports 1 unmapped row.
-- [ ] 1.5 Owner sign-off on EXC-HTD-001, EXC-HTD-002, EXC-HTD-003 (proposal.md "Parity exceptions").
+- [x] 1.5 Rulings on EXC-HTD-001 (accept), EXC-HTD-002 (accept), EXC-HTD-003 (modify) by the owner-delegated council of 2026-12-09 (run/council/DECISIONS.md; proposal.md "Parity exceptions").
 - [ ] 1.6 Owner rulings on BG-12 (fragment emulation or WebGPU bridge), BG-15 (native GPU host), BG-16 (native ray query and NGX host, NGX licence).
 
 ## 2. Implementation, one task per requirement
@@ -26,6 +26,9 @@
 - [ ] HTD-012 Photometric constants: implement in libs/hearth with a native test, wire `checks/requirement light-components HTD-012`. Spec: [specs/light-components/spec.md#requirement-htd-012-photometric-constants](specs/light-components/spec.md#requirement-htd-012-photometric-constants)
 - [ ] HTD-013 Light plugin registration: implement in libs/hearth with a native test, wire `checks/requirement light-components HTD-013`. Spec: [specs/light-components/spec.md#requirement-htd-013-light-plugin-registration](specs/light-components/spec.md#requirement-htd-013-light-plugin-registration)
 - [ ] HTD-014 Light gizmos: implement in libs/hearth with a native test, wire `checks/requirement light-components HTD-014`. Spec: [specs/light-components/spec.md#requirement-htd-014-light-gizmos](specs/light-components/spec.md#requirement-htd-014-light-gizmos)
+- [ ] HTD-167 Directional light shadow frusta: implement in libs/hearth with a native test, wire `checks/requirement light-components HTD-167`. Spec: [specs/light-components/spec.md#requirement-htd-167-directional-light-shadow-frusta](specs/light-components/spec.md#requirement-htd-167-directional-light-shadow-frusta)
+- [ ] HTD-168 Rectangular light uniform fallback: implement in libs/hearth with a native test, wire `checks/requirement light-components HTD-168`. Spec: [specs/light-components/spec.md#requirement-htd-168-rectangular-light-uniform-fallback](specs/light-components/spec.md#requirement-htd-168-rectangular-light-uniform-fallback)
+- [ ] HTD-169 Rectangular light lookup table warning: implement in libs/hearth with a native test, wire `checks/requirement light-components HTD-169`. Spec: [specs/light-components/spec.md#requirement-htd-169-rectangular-light-lookup-table-warning](specs/light-components/spec.md#requirement-htd-169-rectangular-light-lookup-table-warning)
 
 <!-- light-shadows -->
 - [ ] HTD-015 Cascade config builder defaults: implement in libs/hearth with a native test, wire `checks/requirement light-shadows HTD-015`. Spec: [specs/light-shadows/spec.md#requirement-htd-015-cascade-config-builder-defaults](specs/light-shadows/spec.md#requirement-htd-015-cascade-config-builder-defaults)
@@ -41,6 +44,8 @@
 - [ ] HTD-025 Shadow views and passes: implement in libs/hearth with a native test, wire `checks/requirement light-shadows HTD-025`. Spec: [specs/light-shadows/spec.md#requirement-htd-025-shadow-views-and-passes](specs/light-shadows/spec.md#requirement-htd-025-shadow-views-and-passes)
 - [ ] HTD-026 Shadow caster queueing: implement in libs/hearth with a native test, wire `checks/requirement light-shadows HTD-026`. Spec: [specs/light-shadows/spec.md#requirement-htd-026-shadow-caster-queueing](specs/light-shadows/spec.md#requirement-htd-026-shadow-caster-queueing)
 - [ ] HTD-027 Contact shadows: implement in libs/hearth with a native test, wire `checks/requirement light-shadows HTD-027`. Spec: [specs/light-shadows/spec.md#requirement-htd-027-contact-shadows](specs/light-shadows/spec.md#requirement-htd-027-contact-shadows)
+- [ ] HTD-170 WebGL2 default cascade count: implement in libs/hearth with a native test, wire `checks/requirement light-shadows HTD-170`. Spec: [specs/light-shadows/spec.md#requirement-htd-170-webgl2-default-cascade-count](specs/light-shadows/spec.md#requirement-htd-170-webgl2-default-cascade-count)
+- [ ] HTD-171 WebGL2 light and shadow limits: implement in libs/hearth with a native test, wire `checks/requirement light-shadows HTD-171`. Spec: [specs/light-shadows/spec.md#requirement-htd-171-webgl2-light-and-shadow-limits](specs/light-shadows/spec.md#requirement-htd-171-webgl2-light-and-shadow-limits)
 
 <!-- light-clustering -->
 - [ ] HTD-028 Default cluster configuration: implement in libs/hearth with a native test, wire `checks/requirement light-clustering HTD-028`. Spec: [specs/light-clustering/spec.md#requirement-htd-028-default-cluster-configuration](specs/light-clustering/spec.md#requirement-htd-028-default-cluster-configuration)
@@ -49,6 +54,8 @@
 - [ ] HTD-031 Clustered forward buffers: implement in libs/hearth with a native test, wire `checks/requirement light-clustering HTD-031`. Spec: [specs/light-clustering/spec.md#requirement-htd-031-clustered-forward-buffers](specs/light-clustering/spec.md#requirement-htd-031-clustered-forward-buffers)
 - [ ] HTD-032 CPU clustering fallback: implement in libs/hearth with a native test, wire `checks/requirement light-clustering HTD-032`. Spec: [specs/light-clustering/spec.md#requirement-htd-032-cpu-clustering-fallback](specs/light-clustering/spec.md#requirement-htd-032-cpu-clustering-fallback)
 - [ ] HTD-033 GPU clustering: implement in libs/hearth with a native test, wire `checks/requirement light-clustering HTD-033`. Spec: [specs/light-clustering/spec.md#requirement-htd-033-gpu-clustering](specs/light-clustering/spec.md#requirement-htd-033-gpu-clustering)
+- [ ] HTD-172 Cluster depth slicing: implement in libs/hearth with a native test, wire `checks/requirement light-clustering HTD-172`. Spec: [specs/light-clustering/spec.md#requirement-htd-172-cluster-depth-slicing](specs/light-clustering/spec.md#requirement-htd-172-cluster-depth-slicing)
+- [ ] HTD-173 Dynamic cluster resizing: implement in libs/hearth with a native test, wire `checks/requirement light-clustering HTD-173`. Spec: [specs/light-clustering/spec.md#requirement-htd-173-dynamic-cluster-resizing](specs/light-clustering/spec.md#requirement-htd-173-dynamic-cluster-resizing)
 
 <!-- environment-lighting -->
 - [ ] HTD-034 Environment map light on a view: implement in libs/hearth with a native test, wire `checks/requirement environment-lighting HTD-034`. Spec: [specs/environment-lighting/spec.md#requirement-htd-034-environment-map-light-on-a-view](specs/environment-lighting/spec.md#requirement-htd-034-environment-map-light-on-a-view)
@@ -129,6 +136,8 @@
 - [ ] HTD-099 Meshlet persistent GPU buffer: implement in libs/hearth with a native test, wire `checks/requirement pbr-meshlet HTD-099`. Spec: [specs/pbr-meshlet/spec.md#requirement-htd-099-meshlet-persistent-gpu-buffer](specs/pbr-meshlet/spec.md#requirement-htd-099-meshlet-persistent-gpu-buffer)
 - [ ] HTD-100 Meshlet plugin requirements: implement in libs/hearth with a native test, wire `checks/requirement pbr-meshlet HTD-100`. Spec: [specs/pbr-meshlet/spec.md#requirement-htd-100-meshlet-plugin-requirements](specs/pbr-meshlet/spec.md#requirement-htd-100-meshlet-plugin-requirements)
 - [ ] HTD-101 Meshlet plugin with MSAA: implement in libs/hearth with a native test, wire `checks/requirement pbr-meshlet HTD-101`. Spec: [specs/pbr-meshlet/spec.md#requirement-htd-101-meshlet-plugin-with-msaa](specs/pbr-meshlet/spec.md#requirement-htd-101-meshlet-plugin-with-msaa)
+- [ ] HTD-174 Meshlet assets and standard meshes without meshlet rendering: implement in libs/hearth with a native test, wire `checks/requirement pbr-meshlet HTD-174`. Spec: [specs/pbr-meshlet/spec.md#requirement-htd-174-meshlet-assets-and-standard-meshes-without-meshlet-rendering](specs/pbr-meshlet/spec.md#requirement-htd-174-meshlet-assets-and-standard-meshes-without-meshlet-rendering)
+- [ ] HTD-175 Meshlet cluster buffer slot limit: implement in libs/hearth with a native test, wire `checks/requirement pbr-meshlet HTD-175`. Spec: [specs/pbr-meshlet/spec.md#requirement-htd-175-meshlet-cluster-buffer-slot-limit](specs/pbr-meshlet/spec.md#requirement-htd-175-meshlet-cluster-buffer-slot-limit)
 
 <!-- gltf-loader -->
 - [ ] HTD-102 Gltf asset contents: implement in libs/hearth with a native test, wire `checks/requirement gltf-loader HTD-102`. Spec: [specs/gltf-loader/spec.md#requirement-htd-102-gltf-asset-contents](specs/gltf-loader/spec.md#requirement-htd-102-gltf-asset-contents)
@@ -183,6 +192,7 @@
 - [ ] HTD-147 Chromatic aberration: implement in libs/hearth with a native test, wire `checks/requirement post-processing HTD-147`. Spec: [specs/post-processing/spec.md#requirement-htd-147-chromatic-aberration](specs/post-processing/spec.md#requirement-htd-147-chromatic-aberration)
 - [ ] HTD-148 Lens distortion: implement in libs/hearth with a native test, wire `checks/requirement post-processing HTD-148`. Spec: [specs/post-processing/spec.md#requirement-htd-148-lens-distortion](specs/post-processing/spec.md#requirement-htd-148-lens-distortion)
 - [ ] HTD-149 Effect stack pass: implement in libs/hearth with a native test, wire `checks/requirement post-processing HTD-149`. Spec: [specs/post-processing/spec.md#requirement-htd-149-effect-stack-pass](specs/post-processing/spec.md#requirement-htd-149-effect-stack-pass)
+- [ ] HTD-178 Depth of field disabled on WebGL2: implement in libs/hearth with a native test, wire `checks/requirement post-processing HTD-178`. Spec: [specs/post-processing/spec.md#requirement-htd-178-depth-of-field-disabled-on-webgl2](specs/post-processing/spec.md#requirement-htd-178-depth-of-field-disabled-on-webgl2)
 
 <!-- solari -->
 - [ ] HTD-150 Solari plugin group and features: implement in libs/hearth with a native test, wire `checks/requirement solari HTD-150`. Spec: [specs/solari/spec.md#requirement-htd-150-solari-plugin-group-and-features](specs/solari/spec.md#requirement-htd-150-solari-plugin-group-and-features)
@@ -202,6 +212,8 @@
 - [ ] HTD-164 Scattering medium presets: implement in libs/hearth with a native test, wire `checks/requirement environment-lighting HTD-164`. Spec: [specs/environment-lighting/spec.md#requirement-htd-164-scattering-medium-presets](specs/environment-lighting/spec.md#requirement-htd-164-scattering-medium-presets)
 - [ ] HTD-165 Mesh re-extraction zero-bit iteration: implement in libs/hearth with a native test, wire `checks/requirement pbr-mesh-pipeline HTD-165`. Spec: [specs/pbr-mesh-pipeline/spec.md#requirement-htd-165-mesh-re-extraction-zero-bit-iteration](specs/pbr-mesh-pipeline/spec.md#requirement-htd-165-mesh-re-extraction-zero-bit-iteration)
 - [ ] HTD-166 Gltf scene entity rotation: implement in libs/hearth with a native test, wire `checks/requirement gltf-loader HTD-166`. Spec: [specs/gltf-loader/spec.md#requirement-htd-166-gltf-scene-entity-rotation](specs/gltf-loader/spec.md#requirement-htd-166-gltf-scene-entity-rotation)
+- [ ] HTD-176 Gltf skin joint outside scene: implement in libs/hearth with a native test, wire `checks/requirement gltf-loader HTD-176`. Spec: [specs/gltf-loader/spec.md#requirement-htd-176-gltf-skin-joint-outside-scene](specs/gltf-loader/spec.md#requirement-htd-176-gltf-skin-joint-outside-scene)
+- [ ] HTD-177 Gltf morph weight limit: implement in libs/hearth with a native test, wire `checks/requirement gltf-loader HTD-177`. Spec: [specs/gltf-loader/spec.md#requirement-htd-177-gltf-morph-weight-limit](specs/gltf-loader/spec.md#requirement-htd-177-gltf-morph-weight-limit)
 
 ## 3. Follow-ups
 

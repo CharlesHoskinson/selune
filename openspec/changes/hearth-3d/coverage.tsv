@@ -647,7 +647,7 @@ bevy_light	const	DEFAULT_SHADOW_NORMAL_BIAS	crates/bevy_light/src/directional_li
 bevy_light	struct	DirectionalLightTexture	crates/bevy_light/src/directional_light.rs:176	HTD-006
 bevy_light	struct	DirectionalLightShadowMap	crates/bevy_light/src/directional_light.rs:193	HTD-007
 bevy_light	fn	validate_shadow_map_size	crates/bevy_light/src/directional_light.rs:208	HTD-007
-bevy_light	fn	update_directional_light_frusta	crates/bevy_light/src/directional_light.rs:217	HTD-006
+bevy_light	fn	update_directional_light_frusta	crates/bevy_light/src/directional_light.rs:217	HTD-167
 bevy_light	struct	SunDisk	crates/bevy_light/src/directional_light.rs:268	HTD-008
 bevy_light	const	EARTH	crates/bevy_light/src/directional_light.rs:283	HTD-008
 bevy_light	const	MARS	crates/bevy_light/src/directional_light.rs:292	HTD-008
@@ -688,7 +688,7 @@ bevy_light	const	DEFAULT_SHADOW_DEPTH_BIAS	crates/bevy_light/src/point_light.rs:
 bevy_light	const	DEFAULT_SHADOW_NORMAL_BIAS	crates/bevy_light/src/point_light.rs:152	HTD-001
 bevy_light	const	DEFAULT_SHADOW_MAP_NEAR_Z	crates/bevy_light/src/point_light.rs:154	HTD-001
 bevy_light	struct	PointLightTexture	crates/bevy_light/src/point_light.rs:163	HTD-002
-bevy_light	struct	PointLightShadowMap	crates/bevy_light/src/point_light.rs:180	HTD-002
+bevy_light	struct	PointLightShadowMap	crates/bevy_light/src/point_light.rs:180	HTD-003
 bevy_light	fn	update_point_light_bounding_spheres	crates/bevy_light/src/point_light.rs:196	HTD-002
 bevy_light	fn	update_point_light_frusta	crates/bevy_light/src/point_light.rs:213	HTD-002
 bevy_light	struct	LightProbe	crates/bevy_light/src/probe.rs:75	HTD-037
@@ -720,7 +720,7 @@ bevy_light	struct	FogVolume	crates/bevy_light/src/volumetric.rs:78	HTD-088
 bevy_light	fn	sphere	crates/bevy_light/src/cluster/assign.rs:53	HTD-030
 bevy_light	enum	ClusterableObjectType	crates/bevy_light/src/cluster/assign.rs:64	HTD-030
 bevy_light	fn	ordering	crates/bevy_light/src/cluster/assign.rs:115	HTD-030
-bevy_light	fn	calculate_cluster_factors	crates/bevy_light/src/cluster/assign.rs:819	HTD-029
+bevy_light	fn	calculate_cluster_factors	crates/bevy_light/src/cluster/assign.rs:819	HTD-172
 bevy_light	struct	GlobalClusterSettings	crates/bevy_light/src/cluster/mod.rs:43	HTD-028
 bevy_light	struct	GlobalClusterGpuSettings	crates/bevy_light/src/cluster/mod.rs:56	HTD-028
 bevy_light	enum	ClusterFarZMode	crates/bevy_light/src/cluster/mod.rs:84	HTD-028
@@ -955,7 +955,7 @@ bevy_solari	const	LIGHT_TILE_SAMPLES_PER_BLOCK	crates/bevy_solari/src/realtime/p
 bevy_solari	const	WORLD_CACHE_SIZE	crates/bevy_solari/src/realtime/prepare.rs:46	HTD-153
 bevy_solari	const	WORLD_CACHE_ACTIVE_CELLS_COUNT_OFFSET	crates/bevy_solari/src/realtime/prepare.rs:52	HTD-153
 bevy_solari	const	WORLD_CACHE_BUFFER_SIZE	crates/bevy_solari/src/realtime/prepare.rs:55	HTD-153
-bevy_solari	fn	setup_raytracing_scene_needs_previous_frame_data	crates/bevy_solari/src/realtime/prepare.rs:100	HTD-153
+bevy_solari	fn	setup_raytracing_scene_needs_previous_frame_data	crates/bevy_solari/src/realtime/prepare.rs:100	HTD-163
 bevy_solari	struct	SolariLightingResources	crates/bevy_solari/src/realtime/prepare.rs:115	HTD-153
 bevy_solari	struct	SolariReservoirBuffers	crates/bevy_solari/src/realtime/prepare.rs:125	HTD-153
 bevy_solari	fn	prepare_solari_lighting_resources	crates/bevy_solari/src/realtime/prepare.rs:130	HTD-153

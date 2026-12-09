@@ -53,9 +53,9 @@ Versions are from each crate's `Cargo.toml` in `inputs/bevy-v0.20.1`. No externa
 | itertools | 0.14 | bevy_pbr, bevy_gltf | none directly | Replace with MoonBit iterators. |
 | half | 2.7.1 | bevy_light | HTD-044 | Port f16 conversion. |
 | nonmax, static_assertions | 0.5, 1 | bevy_pbr | none directly | Replace with `Option` and tests. |
-| thiserror, derive_more | 2, 2 | all | error requirements (HTD-016, HTD-095, HTD-097, HTD-108, HTD-110, HTD-112, HTD-122, HTD-140) | Replace with MoonBit `suberror` types carrying the same messages. |
-| tracing | 0.1 | all | warning and error requirements (HTD-007, HTD-079, HTD-100, HTD-128, HTD-151) | Replace with the `bevy_log` port. |
-| dlss_wgpu | 6.0.0 (optional, feature dlss) | bevy_anti_alias | HTD-130, HTD-131 | Native: host extern through a C shim to the NVIDIA NGX SDK (proprietary; licence and redistribution need an owner ruling). wasm-gc: EXC-HTD-002. Source not pinned. |
+| thiserror, derive_more | 2, 2 | all | error requirements (HTD-016, HTD-095, HTD-097, HTD-108, HTD-110, HTD-112, HTD-122, HTD-140, HTD-176, HTD-177) | Replace with MoonBit `suberror` types carrying the same messages. |
+| tracing | 0.1 | all | warning and error requirements (HTD-007, HTD-079, HTD-100, HTD-101, HTD-128, HTD-131, HTD-151, HTD-168, HTD-169, HTD-175, HTD-178) | Replace with the `bevy_log` port. |
+| dlss_wgpu | 6.0.0 (optional, feature dlss) | bevy_anti_alias | HTD-130, HTD-131 | Native: host extern through a C shim to the NVIDIA NGX SDK. Council ruling Q6b: an optional native-only feature, off by default, for supported Windows/Linux RTX Vulkan hosts, built only against an NGX SDK the user supplies; NGX stays out of distributed Hearth artifacts pending licence review, and support detection is required (HTD-131). wasm-gc: EXC-HTD-002. Source not pinned. |
 | uuid | 1.21.0 (optional, feature dlss) | bevy_anti_alias | HTD-130 | Port (parse and format the DLSS project id). |
 
 ## Bridge ops (ABI v3, `selune.web.v3`)
@@ -96,9 +96,36 @@ Ops or host capabilities that ABI v3 does not have. Proposed op names follow the
 | BG-13 | Network fetch for glTF buffers and images by URL (ABI v3 has OPFS only) | `fetch_into_arena`, `fetch_abort` | HTD-102, HTD-111 |
 | BG-14 | Image decode for glTF textures (PNG, JPEG, KTX2 transcoding); owned by the `bevy_image` port, recorded here as a dependency | `image_decode_arena` (createImageBitmap) | HTD-102, HTD-110 |
 | BG-15 | Native GPU host: MoonBit native has no GPU binding. Needs a C FFI host (wgpu-native or Vulkan) behind the same `RenderDevice` trait | native `extern "C"` device | HTD-009, HTD-011, HTD-014, HTD-018..HTD-021, HTD-023, HTD-025..HTD-027, HTD-031..HTD-037, HTD-039..HTD-042, HTD-045..HTD-046, HTD-051..HTD-054, HTD-057..HTD-058, HTD-060..HTD-061, HTD-064..HTD-066, HTD-069..HTD-083, HTD-087, HTD-089, HTD-091..HTD-093, HTD-098..HTD-101, HTD-115, HTD-125..HTD-131, HTD-135..HTD-136, HTD-138, HTD-143..HTD-151, HTD-153..HTD-156, HTD-158, HTD-162..HTD-163 |
-| BG-16 | Native-only extensions: Vulkan ray queries, BLAS/TLAS builds, 64-bit texture atomics, NVIDIA NGX (DLSS) | native `extern "C"` extensions | HTD-098, HTD-130..HTD-131, HTD-150, HTD-153..HTD-154, HTD-156, HTD-158, HTD-163 |
+| BG-16 | Native-only extensions: Vulkan ray queries, BLAS/TLAS builds, 64-bit texture atomics, NVIDIA NGX (DLSS) | native `extern "C"` extensions; NGX per ruling Q6b only as an opt-in build against a user-supplied SDK, never bundled | HTD-098, HTD-130..HTD-131, HTD-150, HTD-153..HTD-154, HTD-156, HTD-158, HTD-163 |
 
 Canvas 2D (JWG-008, owner decision pending): none of the six crates rasterises glyphs or draws with canvas 2D, so no requirement here depends on JWG-008.
+
+## Council rulings applied (second correction pass, 2026-12-09)
+
+Rulings from `run/council/DECISIONS.md`; each fix is written in its requirement as a "Deviation from Bevy v0.20.1" line with file:line, each copy as a "Known Bevy quirk" line.
+
+| Ruling | Decision | Requirements |
+| --- | --- | --- |
+| Q1/EXC-HTD-001 | accept | HTD-151 (warning and skip), exception row EXC-HTD-001 |
+| Q1/EXC-HTD-002 | accept | HTD-130, HTD-131, exception row EXC-HTD-002 |
+| Q1/EXC-HTD-003 | modify (narrowed to GPU meshlet rendering on WebGL2) | HTD-098, HTD-099, HTD-100, new HTD-174 |
+| Q5e, Q6d/D14 | fix: no process exit | HTD-100, HTD-101 |
+| Q6b | DLSS optional native-only feature | HTD-130 |
+| Q6c | WebGL2 limits as backend-keyed Where clauses | HTD-031..HTD-033, HTD-073, HTD-076, HTD-091, HTD-092, HTD-127, HTD-128, HTD-136, HTD-138, HTD-143, new HTD-170, HTD-171, HTD-173, HTD-178 |
+| Q6d/D01 | fix: ray reconstruction gated on its own support | HTD-131 |
+| Q6d/D02, Q6d/D13 | real ids (already HTD-164, HTD-165; no placeholder left) | HTD-164, HTD-165 |
+| Q6d/D03, D04, D05 | copy-bevy | HTD-040, HTD-046, HTD-047; HTD-039; HTD-040 |
+| Q6d/D06 | keep HTD-166 | HTD-166 |
+| Q6d/D07 | remap (coverage already on HTD-033) | HTD-033 |
+| Q6d/D08 | copy-bevy | HTD-022 |
+| Q6d/D09, D10, D11 | state precondition, follow code gate, add directional limit | HTD-092, HTD-091, HTD-089 |
+| Q6d/D12 | trim sentences (every requirement sentence is now under 500 UTF-16 units except where noted in corrections2.tsv) | all |
+| Q6d/D15 | fix: per-view deferred pass id | HTD-082 |
+| Q6d/D16 | copy-bevy | HTD-144 |
+| Q6d/D17 | keep scenario, map resource and setter | HTD-163 |
+| Q5-rule | further Bevy bugs found in this pass | see "Deviation" and "Known Bevy quirk" lines; listed in corrections2.tsv |
+
+No ruling for this change names a new bridge op, so the bridge-gap table above is unchanged apart from the BG-16 NGX note.
 
 ## Evidence ceiling
 
@@ -115,4 +142,4 @@ Each manifest record runs `bash checks/requirement <capability> <id>`, which pri
 
 ## MARS ledger
 
-`libs/hearth/obligations_3d.mars`, module `Hearth3d`, `source drwatt` bound to this change's `requirements.json`, one row per requirement, `status open`, `scope implementation`, `role gap`, with `covers "<uid>" digest "<digest>"`. Verbs: `REFUSE` for HTD-016, HTD-095, HTD-097, HTD-108, HTD-110, HTD-112, HTD-122, HTD-140; `PROVE` for the rest. Subjects: `hearth_light`, `hearth_pbr`, `hearth_gltf`, `hearth_anti_alias`, `hearth_post_process`, `hearth_solari`.
+`libs/hearth/obligations_3d.mars`, module `Hearth3d`, `source drwatt` bound to this change's `requirements.json`, one row per requirement, `status open`, `scope implementation`, `role gap`, with `covers "<uid>" digest "<digest>"`. Verbs: `REFUSE` for HTD-016, HTD-095, HTD-097, HTD-108, HTD-110, HTD-112, HTD-122, HTD-140, HTD-176, HTD-177; `PROVE` for the rest. Subjects: `hearth_light`, `hearth_pbr`, `hearth_gltf`, `hearth_anti_alias`, `hearth_post_process`, `hearth_solari`.
