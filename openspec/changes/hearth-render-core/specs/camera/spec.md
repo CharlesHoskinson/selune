@@ -6,7 +6,7 @@
 
 The Hearth camera system shall create a camera as active with order 0, no viewport, the default clear colour config, MSAA writeback Auto and culling not inverted, targeting the primary window.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/camera.rs:385`, `crates/bevy_camera/src/camera.rs:416`, `crates/bevy_camera/src/camera.rs:893`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/camera.rs:383`, `crates/bevy_camera/src/camera.rs:417`, `crates/bevy_camera/src/clear_color.rs:37`, `crates/bevy_camera/src/camera.rs:895`.
 
 Bridge ops: none (host-free).
 
@@ -24,9 +24,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-132 Computed camera values
 
-When a camera, its projection or its render target changes, the Hearth camera system shall recompute the target info, clip-from-view matrix and old viewport size of that camera in the CameraUpdateSystems set.
+When a camera is added, its projection changes, its viewport size or sub-camera view changes, or its target window is created, resized or rescaled or its target image is added or modified, the Hearth camera system shall recompute the target info of that camera in the CameraUpdateSystems set and, for a nonzero logical viewport size, update its projection and clip-from-view matrix.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/camera.rs:219`, `crates/bevy_camera/src/camera.rs:198`, `crates/bevy_camera/src/lib.rs:44`, `crates/bevy_render/src/camera.rs:354`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/camera.rs:74`, `crates/bevy_render/src/camera.rs:390`, `crates/bevy_render/src/camera.rs:427`, `crates/bevy_render/src/camera.rs:428`, `crates/bevy_render/src/camera.rs:440`.
 
 Bridge ops: none (host-free).
 
@@ -64,9 +64,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-134 Viewport clamping
 
-When a viewport is clamped to a target size, the Hearth camera system shall shrink the viewport to end at the target edge and move an origin outside the target to the last pixel inside it with size 1, or to 0 with size 0 for a zero-sized target.
+When a viewport is clamped to a target size, for each axis where viewport position plus size exceeds the target size, the Hearth camera system shall shrink the size to end at the target edge for a position inside the target, else move the position to the last pixel with size 1, or set both to 0 for a zero target size.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/camera.rs:92`, `crates/bevy_camera/src/camera.rs:63`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/camera.rs:92`, `crates/bevy_camera/src/camera.rs:95`, `crates/bevy_camera/src/camera.rs:106`.
 
 Bridge ops: none (host-free).
 
@@ -75,6 +75,12 @@ Bridge ops: none (host-free).
 - **GIVEN** a viewport at x 90 of width 20 and a target 100 wide
 - **WHEN** it is clamped
 - **THEN** its width is 10; at x 120 it moves to x 99 with width 1
+
+#### Scenario: Edge case
+
+- **GIVEN** a viewport at x 100 of width 0 and a target 100 wide
+- **WHEN** it is clamped
+- **THEN** it stays at x 100 with width 0, because position plus size does not exceed the target width
 
 #### Scenario: Negative control
 
@@ -104,9 +110,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-136 Viewport conversion errors
 
-If a viewport conversion runs for a camera without a computed viewport size, or the computed coordinate lies past the near or far plane or holds NaN, then the Hearth camera system shall return the matching NoViewportSize, PastNearPlane, PastFarPlane or InvalidData error.
+If a viewport conversion runs for a camera without a computed logical viewport rectangle, a world-to-viewport conversion yields an NDC depth above 1 or below 0, or a computed point or ray direction is NaN, then the Hearth camera system shall return the NoViewportSize, PastNearPlane, PastFarPlane or InvalidData error respectively.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/camera.rs:332`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/camera.rs:545`, `crates/bevy_camera/src/camera.rs:550`, `crates/bevy_camera/src/camera.rs:552`, `crates/bevy_camera/src/camera.rs:555`, `crates/bevy_camera/src/camera.rs:670`, `crates/bevy_camera/src/camera.rs:806`.
 
 Bridge ops: none (host-free).
 
@@ -164,9 +170,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-139 Render targets
 
-The Hearth camera system shall normalise a camera render target of the primary window, a window entity, an image or a manual texture view into a normalised render target, returning none for a primary-window target in a world without a primary window.
+The Hearth camera system shall normalise a camera render target of a window reference, an image, a manual texture view or no colour target with a size into the matching normalised render target, returning none for a primary-window target in a world without a primary window.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/camera.rs:893`, `crates/bevy_camera/src/camera.rs:924`, `crates/bevy_camera/src/camera.rs:944`, `crates/bevy_camera/src/camera.rs:1155`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/camera.rs:895`, `crates/bevy_camera/src/camera.rs:924`, `crates/bevy_window/src/window.rs:88`.
 
 Bridge ops: none (host-free).
 
@@ -175,6 +181,12 @@ Bridge ops: none (host-free).
 - **GIVEN** a camera with the default window target and a primary window entity 7
 - **WHEN** the target is normalised
 - **THEN** it is the window target for entity 7
+
+#### Scenario: Edge case
+
+- **GIVEN** a camera with the default window target and no primary window
+- **WHEN** the target is normalised
+- **THEN** the result is none
 
 #### Scenario: Negative control
 
@@ -186,7 +198,7 @@ Bridge ops: none (host-free).
 
 The Hearth camera system shall default the ClearColor resource to the sRGB colour 43, 44, 47 and apply a camera clear colour config of Default, Custom or None to choose the resource colour, the custom colour or no clear.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/clear_color.rs:13`, `crates/bevy_camera/src/clear_color.rs:56`, `crates/bevy_camera/src/clear_color.rs:59`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/clear_color.rs:15`, `crates/bevy_camera/src/clear_color.rs:61`, `crates/bevy_render/src/view/mod.rs:1434`.
 
 Bridge ops: `gl_clear_color`, `gl_clear`.
 
@@ -204,17 +216,17 @@ Bridge ops: `gl_clear_color`, `gl_clear`.
 
 ### Requirement: HRN-141 Camera kinds and HDR
 
-The Hearth camera system shall give entities with Camera2d or Camera3d the required camera components of their kind, default the 3D depth load op to a clear with 0 as the reverse-z far plane, and render a camera with Hdr to a floating-point main texture.
+The Hearth camera system shall give a Camera2d entity a Camera with the default 2D orthographic projection and a Camera3d entity a Camera with the default perspective projection, default the 3D depth load op to a clear with 0 as the reverse-z far plane, and select an Rgba16Float main texture for a camera with Hdr.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/components.rs:16`, `crates/bevy_camera/src/components.rs:25`, `crates/bevy_camera/src/components.rs:60`, `crates/bevy_camera/src/components.rs:89`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/components.rs:11`, `crates/bevy_camera/src/components.rs:24`, `crates/bevy_camera/src/components.rs:70`, `crates/bevy_render/src/camera.rs:619`.
 
 Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a Camera3d entity with Hdr
-- **WHEN** it spawns
-- **THEN** it has a camera with a 3D projection and its main texture format is a float format
+- **WHEN** it spawns and its camera is extracted
+- **THEN** it has a Camera, a perspective Projection, a depth load op of Clear(0.0) and an Rgba16Float main texture format
 
 #### Scenario: Negative control
 
@@ -244,17 +256,23 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-143 Perspective projection
 
-The Hearth camera system shall default a perspective projection to a vertical field of view of pi divided by 4, near 0.1, far 1000 and aspect ratio 1, and update the aspect ratio to width divided by height on a target resize.
+The Hearth camera system shall default a perspective projection to a vertical field of view of pi divided by 4, near 0.1, far 1000 and aspect ratio 1, and set the aspect ratio to the logical viewport width divided by height on each camera recompute with a nonzero logical viewport size.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/projection.rs:284`, `crates/bevy_camera/src/projection.rs:418`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/projection.rs:418`, `crates/bevy_camera/src/projection.rs:388`, `crates/bevy_render/src/camera.rs:428`.
 
 Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a default perspective projection on a 1600 by 900 target
-- **WHEN** the projection updates
+- **GIVEN** a camera without a viewport and a default perspective projection on a 1600 by 900 target
+- **WHEN** the camera update systems run
 - **THEN** fov is pi divided by 4, near 0.1, far 1000 and the aspect ratio is 16 to 9
+
+#### Scenario: Edge case
+
+- **GIVEN** a camera whose logical viewport size has a zero dimension
+- **WHEN** the camera update systems run
+- **THEN** the projection aspect ratio is left unchanged
 
 #### Scenario: Negative control
 
@@ -264,17 +282,23 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-144 Custom near clip plane
 
-Where a perspective projection holds a custom near clip plane, the Hearth camera system shall build its clip-from-view matrix with that oblique near plane.
+Where a perspective projection holds a near clip plane whose normal differs from 0, 0, -1, the Hearth camera system shall adjust its clip-from-view matrix to that oblique near plane, so that geometry on the side opposite the plane normal is clipped.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/projection.rs:424`, `crates/bevy_camera/src/projection.rs:801`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/projection.rs:338`, `crates/bevy_camera/src/projection.rs:437`, `crates/bevy_camera/src/projection.rs:439`, `crates/bevy_camera/src/projection.rs:493`.
 
 Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a perspective projection with a custom near plane
-- **WHEN** a point in front of that plane is projected
-- **THEN** its depth lies inside the clip range and a point behind the plane is clipped
+- **GIVEN** a perspective projection with a unit near clip plane normal other than 0, 0, -1
+- **WHEN** a view-space point on the normal side of the plane and one on the opposite side are projected
+- **THEN** the first has an NDC depth of at most 1 and the second an NDC depth above 1
+
+#### Scenario: Edge case
+
+- **GIVEN** a perspective projection whose near clip plane normal is 0, 0, -1 with any distance component
+- **WHEN** its clip-from-view matrix is built
+- **THEN** it equals the unadjusted infinite reverse-z perspective matrix
 
 #### Scenario: Negative control
 
@@ -286,7 +310,7 @@ Bridge ops: none (host-free).
 
 The Hearth camera system shall default a 2D orthographic projection to scale 1, near -1000, far 1000, viewport origin 0.5, 0.5 and scaling mode WindowSize, and a 3D one to the same values with near 0.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/projection.rs:580`, `crates/bevy_camera/src/projection.rs:771`, `crates/bevy_camera/src/projection.rs:782`, `crates/bevy_camera/src/projection.rs:533`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/projection.rs:771`, `crates/bevy_camera/src/projection.rs:782`, `crates/bevy_camera/src/projection.rs:533`, `crates/bevy_camera/src/projection.rs:693`.
 
 Bridge ops: none (host-free).
 
@@ -306,7 +330,7 @@ Bridge ops: none (host-free).
 
 The Hearth camera system shall default the Projection component to a perspective projection and dispatch a custom projection to its user-defined clip-from-view, far plane and frustum corner functions.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/projection.rs:217`, `crates/bevy_camera/src/projection.rs:276`, `crates/bevy_camera/src/projection.rs:112`, `crates/bevy_camera/src/projection.rs:44`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/projection.rs:276`, `crates/bevy_camera/src/projection.rs:256`, `crates/bevy_camera/src/projection.rs:71`, `crates/bevy_camera/src/visibility/mod.rs:634`.
 
 Bridge ops: none (host-free).
 
@@ -324,9 +348,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-147 Axis-aligned bounding boxes
 
-The Hearth camera system shall compute a mesh axis-aligned bounding box from its position attribute and build boxes from min and max points or as the box enclosing a set of points.
+The Hearth camera system shall take a mesh axis-aligned bounding box from its precomputed final bounds first, else enclose its Float32x3 position attribute, returning none for a missing or empty attribute, and build boxes from min and max points or as the box enclosing a set of points.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/primitives.rs:10`, `crates/bevy_camera/src/primitives.rs:62`, `crates/bevy_camera/src/primitives.rs:69`, `crates/bevy_camera/src/primitives.rs:93`, `crates/bevy_camera/src/primitives.rs:685`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/primitives.rs:20`, `crates/bevy_camera/src/primitives.rs:69`, `crates/bevy_camera/src/primitives.rs:93`.
 
 Bridge ops: none (host-free).
 
@@ -336,6 +360,12 @@ Bridge ops: none (host-free).
 - **WHEN** enclosing runs
 - **THEN** the box min is -1, 0, 3 and max is 1, 2, 5
 
+#### Scenario: Edge case
+
+- **GIVEN** an empty set of points
+- **WHEN** enclosing runs
+- **THEN** it returns none
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
@@ -344,9 +374,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-148 Frustum tests
 
-The Hearth camera system shall report whether a sphere, an oriented box or an axis-aligned box intersects a frustum, treating a shape on the inside of every plane as contained and a shape fully outside any plane as outside.
+The Hearth camera system shall report a sphere or oriented box lying fully outside any tested half-space as not intersecting a frustum, testing the near and far planes only on request, and report an axis-aligned box as contained only for a box inside every half-space.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/primitives.rs:247`, `crates/bevy_camera/src/primitives.rs:252`, `crates/bevy_camera/src/primitives.rs:269`, `crates/bevy_camera/src/primitives.rs:311`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/primitives.rs:252`, `crates/bevy_camera/src/primitives.rs:269`, `crates/bevy_camera/src/primitives.rs:296`, `crates/bevy_camera/src/primitives.rs:311`.
 
 Bridge ops: none (host-free).
 
@@ -364,17 +394,17 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-149 Cubemap and cascade frusta
 
-The Hearth camera system shall hold six frusta for cubemap views in the face order of CUBE_MAP_FACES, default the cubemap layout to CrossVertical and hold one frustum per shadow cascade.
+The Hearth camera system shall hold six frusta for cubemap views, name face indices 0 to 5 as +x, -x, +y, -y, +z and -z and any other index as invalid, default the cubemap layout to CrossVertical, and hold per view a list of shadow cascade frusta.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/primitives.rs:333`, `crates/bevy_camera/src/primitives.rs:345`, `crates/bevy_camera/src/primitives.rs:392`, `crates/bevy_camera/src/primitives.rs:407`, `crates/bevy_camera/src/primitives.rs:443`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/primitives.rs:345`, `crates/bevy_camera/src/primitives.rs:378`, `crates/bevy_camera/src/primitives.rs:393`, `crates/bevy_camera/src/primitives.rs:415`, `crates/bevy_camera/src/primitives.rs:444`.
 
 Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** cubemap frusta
-- **WHEN** face_index_to_name runs for face 0
-- **THEN** it returns the first face name of CUBE_MAP_FACES
+- **WHEN** face_index_to_name runs for face 0 and face 6
+- **THEN** it returns +x and invalid
 
 #### Scenario: Negative control
 
@@ -386,7 +416,7 @@ Bridge ops: none (host-free).
 
 The Hearth visibility system shall default Visibility to Inherited and toggle between the two named states of each toggle function, leaving a value outside that pair unchanged.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/visibility/mod.rs:83`, `crates/bevy_camera/src/visibility/mod.rs:102`, `crates/bevy_camera/src/visibility/mod.rs:1285`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/visibility/mod.rs:87`, `crates/bevy_camera/src/visibility/mod.rs:102`, `crates/bevy_camera/src/visibility/mod.rs:112`, `crates/bevy_camera/src/visibility/mod.rs:122`.
 
 Bridge ops: none (host-free).
 
@@ -404,9 +434,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-151 Inherited visibility propagation
 
-When visibility or parent links change, the Hearth visibility system shall set InheritedVisibility of each entity to visible only for an entity whose Visibility is Visible, or Inherited under a visible parent, treating an entity with a missing parent as a root.
+When visibility or parent links change, the Hearth visibility system shall set InheritedVisibility visible for an entity whose Visibility is Visible, or Inherited with no parent, a parent lacking visibility components or an inherited-visible parent, and hidden otherwise, propagating to descendants.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/visibility/mod.rs:164`, `crates/bevy_camera/src/visibility/mod.rs:950`, `crates/bevy_camera/src/visibility/mod.rs:1039`, `crates/bevy_camera/src/visibility/mod.rs:1267`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/visibility/mod.rs:651`, `crates/bevy_camera/src/visibility/mod.rs:678`, `crates/bevy_camera/src/visibility/mod.rs:712`, `crates/bevy_camera/src/visibility/mod.rs:1267`.
 
 Bridge ops: none (host-free).
 
@@ -424,9 +454,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-152 View visibility and culling
 
-When visibility checks run, the Hearth visibility system shall mark ViewVisibility visible for each inherited-visible entity whose render layers intersect a camera layers and whose bounds intersect that camera frustum, skipping the frustum test for entities with NoFrustumCulling.
+When visibility checks run for an active camera, the Hearth visibility system shall mark ViewVisibility visible for each inherited-visible entity without NoCpuCulling whose render layers intersect the camera layers, that is in visibility range, and whose Aabb or sphere intersects the frustum ignoring the far plane, skipping the frustum test for entities with NoFrustumCulling or neither bound and for NoCpuCulling cameras.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/visibility/mod.rs:226`, `crates/bevy_camera/src/visibility/mod.rs:318`, `crates/bevy_camera/src/visibility/mod.rs:748`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/visibility/mod.rs:780`, `crates/bevy_camera/src/visibility/mod.rs:804`, `crates/bevy_camera/src/visibility/mod.rs:809`, `crates/bevy_camera/src/visibility/mod.rs:814`, `crates/bevy_camera/src/visibility/mod.rs:823`, `crates/bevy_camera/src/visibility/mod.rs:846`.
 
 Bridge ops: none (host-free).
 
@@ -444,9 +474,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-153 Visible entity lists and classes
 
-The Hearth visibility system shall record per view the visible entities of each visibility class and add the component type to the class list of its entity through the visibility class hook, including on a cloned entity.
+The Hearth visibility system shall record per active view the sorted visible entities of each visibility class and, through the visibility class hook, add the component type to the VisibilityClass held by its entity, including on a cloned entity.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/visibility/mod.rs:211`, `crates/bevy_camera/src/visibility/mod.rs:344`, `crates/bevy_camera/src/visibility/mod.rs:933`, `crates/bevy_camera/src/visibility/mod.rs:1297`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/visibility/mod.rs:211`, `crates/bevy_camera/src/visibility/mod.rs:861`, `crates/bevy_camera/src/visibility/mod.rs:872`, `crates/bevy_camera/src/visibility/mod.rs:933`, `crates/bevy_camera/src/visibility/mod.rs:1297`.
 
 Bridge ops: none (host-free).
 
@@ -464,9 +494,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-154 Automatic bounds and frusta
 
-The Hearth visibility system shall compute an Aabb for each mesh entity without NoAutoAabb from its mesh and update the frustum of each camera from its projection and transform in the visibility systems.
+The Hearth visibility system shall insert an Aabb computed from the mesh for each Mesh3d entity without an Aabb, NoFrustumCulling or NoAutoAabb, recompute it on a mesh handle or asset change, and recompute the frustum of each entity with a projection whose GlobalTransform or Projection changed.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/visibility/mod.rs:551`, `crates/bevy_camera/src/visibility/mod.rs:557`, `crates/bevy_camera/src/visibility/mod.rs:627`, `crates/bevy_camera/src/visibility/mod.rs:469`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/visibility/mod.rs:557`, `crates/bevy_camera/src/visibility/mod.rs:577`, `crates/bevy_camera/src/visibility/mod.rs:585`, `crates/bevy_camera/src/visibility/mod.rs:627`, `crates/bevy_camera/src/projection.rs:24`.
 
 Bridge ops: none (host-free).
 
@@ -504,9 +534,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-156 Render layers
 
-The Hearth camera system shall default render layers to layer 0, treat two layer sets as intersecting only for a shared layer, and compute union, intersection and symmetric difference as bitwise set operations with trailing empty words dropped.
+The Hearth camera system shall default render layers to layer 0, treat two layer sets as intersecting only for a shared layer, and compute union, intersection and symmetric difference as bitwise block operations, dropping trailing zero blocks beyond the first from intersection and symmetric difference.
 
-Source: Bevy v0.20.1 `crates/bevy_camera/src/visibility/render_layers.rs:5`, `crates/bevy_camera/src/visibility/render_layers.rs:20`, `crates/bevy_camera/src/visibility/render_layers.rs:121`, `crates/bevy_camera/src/visibility/render_layers.rs:180`.
+Source: Bevy v0.20.1 `crates/bevy_camera/src/visibility/render_layers.rs:49`, `crates/bevy_camera/src/visibility/render_layers.rs:121`, `crates/bevy_camera/src/visibility/render_layers.rs:173`, `crates/bevy_camera/src/visibility/render_layers.rs:180`, `crates/bevy_camera/src/visibility/render_layers.rs:192`.
 
 Bridge ops: none (host-free).
 

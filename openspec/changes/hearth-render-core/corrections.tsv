@@ -1,0 +1,248 @@
+id	before	citation_before	change	note
+HRN-001	partial	wrong	statement,scenario,citation	sub-app only made when backends is Some (lib.rs:393, settings.rs:270); render order gated on RenderState Ready (lib.rs:464); old cites were type decls
+HRN-002	partial	partial	statement,scenario,citation	sets use chain_weak (lib.rs:346) so only conflicting systems are ordered (bevy_ecs config.rs:585); PrepareAssets chain at lib.rs:351 omitted; lib.rs:186 is enum decl
+HRN-003	correct	partial	citation	lib.rs:282 is struct decl; default order at lib.rs:290, run loop lib.rs:514
+HRN-004	correct	partial	citation	panic in insert_after lib.rs:302 and insert_before lib.rs:312; old cite was fn header only
+HRN-005	partial	partial	statement,scenario,citation	RenderStartup runs in the Initializing state (error_handler.rs:198) and reruns after each recovery; lib.rs:246 is a label decl; registration at lib.rs:269
+HRN-006	correct	correct	none	storage_buffers_are_unsupported at lib.rs:625 checks max_storage_buffers_per_shader_stage == 0
+HRN-007	wrong	partial	statement,scenario,citation	default priority Functionality takes adapter features/limits (renderer/mod.rs:322), so limits are not WebGL2 downlevel; settings.rs:39 is struct decl
+HRN-008	correct	partial	citation	Manual branch at settings.rs:266 and unpack_into settings.rs:184 at finish lib.rs:493; settings.rs:167/222/231 were decls/constructor
+HRN-009	partial	partial	statement,scenario,citation	render_system submits only screenshot/readback encoder (renderer/mod.rs:106); pending buffers submit lives in bevy_core_pipeline; present rule mod.rs:122
+HRN-010	partial	partial	statement,scenario,citation	StopRendering re-polls handler each frame (error_handler.rs:30); errors are device lost or uncaptured (poll :150); old cites were type decls
+HRN-011	correct	partial	scenario,citation	impl at pipelined_rendering.rs:143/156/219; :140 was struct decl; added render-thread panic edge (AppExit error at :236)
+HRN-012	partial	wrong	statement,citation	behaviour is Drop for RenderAppChannels (pipelined_rendering.rs:67), only while app is on render thread and waits for receive not thread end; old cites were tests
+HRN-013	partial	partial	statement,scenario,citation	wrap at Time wrap period, 3600 s only by default (bevy_time time.rs:207); runs in PrepareResources (globals.rs:26); frame wrap in frame_count.rs:38
+HRN-014	partial	partial	scenario,citation	limits() returns limits requested of the device (render_device.rs:49), not necessarily adapter limits; :20 was struct decl
+HRN-015	correct	correct	none	align_copy_bytes_per_row render_device.rs:287 and test :315 match 0,1,256,257 cases
+HRN-016	correct	correct	none	get_supported_read_only_binding_type render_device.rs:298 returns Uniform when max storage buffers < requested
+HRN-017	partial	partial	statement,scenario,citation	no current-view behaviour in RenderContext; one lazy encoder per system (render_context.rs:259), appended at deferred apply (:205), flush skips empty (:305)
+HRN-018	partial	partial	statement,scenario,citation	gated by raw_vulkan_init feature; device callbacks only for a Vulkan adapter (raw_vulkan_init.rs:109); old cites were struct decls
+HRN-019	partial	correct	statement,scenario	PowerVR parse only for exact name PowerVR D-Series DXT-48-1536 MC1 (lib.rs:614); Mali version between v1.r and p (lib.rs:598)
+HRN-020	partial	partial	statement,scenario,citation	Commands are not applied at extraction end: final apply_deferred is off (extract_plugin.rs:66) and apply_extract_commands runs in the extract set (:77,:113); entity sync runs first (:89).
+HRN-021	correct	partial	citation	Statement right; old cite :127 was the MainWorld type. Swap in/out is done in extract() at extract_plugin.rs:139-144.
+HRN-022	correct	partial	citation	Old cite :393 was a test; independence comes from per-label ExtractPlugin/SyncWorldPlugin and insert_sub_app (extract_plugin.rs:52,54,96).
+HRN-023	partial	partial	statement,citation	Trigger is Add of SyncToSubWorld (insert too, not only spawn), handled in entity sync before extraction (sync_world.rs:95,221,236,238); old cites were type decls and a test.
+HRN-024	partial	partial	statement,scenario,citation	despawn_temporary_entities runs in the despawn set of the base schedule (extract_plugin.rs:78); ExtractPlugin never sets update_schedule, so once per sub-app update is not guaranteed.
+HRN-025	correct	partial	statement,citation	Behaviour right; added timing (entity sync step, sync_world.rs:248-253). Old cites were struct, trait and a test; observer is sync_component.rs:66.
+HRN-026	correct	partial	citation	Statement right; old cites were trait/struct decls. System is extract_component.rs:101-115 (query over SubEntity, try_insert_batch).
+HRN-027	correct	partial	scenario,citation	Old cite :73 was the constructor; filter at extract_component.rs:126. Added edge: hidden entities are skipped, no removal, so a stale component stays.
+HRN-028	partial	wrong	statement,scenario,citation	Codex finding applied: map cleared each run (extract_instances.rs:121,136), entry only when extract returns Some (:123,:139), visible variant checks ViewVisibility (:138).
+HRN-029	partial	partial	statement,scenario,citation	Absent target is inserted via commands every run regardless of change; existing target overwritten only on is_changed; source absent leaves target (extract_resource.rs:67-82).
+HRN-030	partial	partial	statement,scenario,citation	Derive also emits SyncComponent per extract_app label and errors without extract_app (macros/src/extract_component.rs:23,84-97); lib.rs cites were thin wrappers.
+HRN-031	correct	partial	citation	Statement right; old cite :31 was the plugin struct. Required component registered at sync_component.rs:64.
+HRN-032	correct	wrong	statement,citation	Old cites were SyncWorldPlugin struct and a test; Remove observer pushes Removed (sync_world.rs:100-104), despawn at :243-245. Timing reworded to entity sync step.
+HRN-033	partial	partial	statement,scenario,citation	On None the system removes SyncComponent::Target, not the extracted Out (extract_component.rs:111,130); old cite :28 was the trait.
+HRN-034	partial	partial	statement,scenario,citation	Missed empty-vector no-op (buffer_vec.rs:176) and exact-size realloc; Source cited struct decl :40 instead of reserve/write_buffer
+HRN-035	partial	correct	statement,scenario,citation	Capacity is only set when a GPU buffer is created (buffer_vec.rs:156), so capacity 4 without a buffer is unreachable; missed NoValuesToUpload check first (:201)
+HRN-036	correct	partial	citation	Statement right (UninitBufferVec item_size = SHADER_SIZE, buffer_vec.rs:713); Source pointed at struct decls and a test
+HRN-037	partial	partial	statement,citation	Index-stability claim not a code guarantee; missed empty skip, grow-only realloc, debug_assert ordering (buffer_vec.rs:939); Source was struct decl
+HRN-038	correct	partial	citation	Statement right (set takes &self, buffer_vec.rs:370); Source lacked the AtomicRawBufferVec push/get/set code
+HRN-039	partial	partial	statement,scenario,citation	Missed storage-buffer limit <3, workgroup word cap and failed-scatter full-upload triggers (sparse_buffer_vec.rs:636, :385, :788); Source cited struct decl :425
+HRN-040	correct	wrong	citation	Statement and 4 to 70 gives 66 check out; all three cited lines were in the test module, not the grow/dirty-bit/count code
+HRN-041	partial	partial	statement,citation	Buffer is also recreated on label/usage change or storage growth and rewritten in place otherwise (uniform_buffer.rs:132, storage_buffer.rs:137); Source was struct decls
+HRN-042	partial	partial	statement,scenario,citation	push uses the scratch alignment set at construction (uniform_buffer.rs:199, Default at :188); device min alignment only applies in get_writer (:282)
+HRN-043	partial	correct	statement,scenario,citation	Batch size is an element count = min(limit, cap)/shader size (batched_uniform_buffer.rs:53); 4096 cap needs webgl feature AND wasm32 AND not webgpu (:30)
+HRN-044	correct	partial	citation	Statement right (gpu_array_buffer.rs:45); Source cited the enum decl :38 instead of push
+HRN-045	wrong	partial	statement,scenario,citation	Removal is swap-remove (gpu_component_array_buffer.rs:315, test :564 expects C at 0), not order-preserving; Source cited trait/struct and a test
+HRN-046	partial	partial	statement,scenario,citation	Runs in RenderSystems::PrepareResources on render-world entities (uniform.rs:48), not on extraction; uses get_writer device alignment; Source was struct decls
+HRN-047	correct	partial	citation	Statement right (upload_len = min(buffer_size, data), storage.rs:376); Source cited struct, constructors and a test, not prepare_asset
+HRN-048	partial	partial	statement,scenario,citation	Missed COPY_DST condition for reuse with data (storage.rs:350); scenario needed default asset usage to grow to 24 bytes; Source cited the resource struct and a test
+HRN-049	partial	wrong	statement,scenario,citation	take_gpu_data runs only for RENDER_WORLD-only usage (render_asset.rs:350); error is logged and asset skipped (:358); Source was a test line
+HRN-050	correct	partial	citation	Codex said citation correct; rejected: :43 and :243 are struct decls (BindGroup, DynamicBindGroupEntries); re-pointed to Codex evidence :101 plus :113, :254, render_device.rs:154
+HRN-051	correct	partial	citation	Statement right; Source re-pointed from AsBindGroup trait decl bind_group.rs:510 to its as_bind_group default :540; derive entry lib.rs:33 and as_bind_group.rs:63 kept
+HRN-052	partial	partial	statement,citation	Only missing images trigger retry; shader buffers fall back to the fallback buffer (bind_group.rs:869); Source was the error enum decl
+HRN-053	correct	wrong	citation	Default vertex_fragment confirmed (as_bind_group.rs:1631); cited bind_group.rs:910 is a compile test, not the macro code
+HRN-054	partial	partial	statement,scenario,citation	Arrays are created only for used resource types (bindless.rs:255), not one per type; per-slab index table not shown here; Source cited descriptor struct :94
+HRN-055	partial	partial	statement,scenario,citation	Missed duplicate-binding drop (combined_bind_group.rs:119), bindless only when both bindless and Custom-over-Auto limit rule (:22, :29); Source cited data struct :179
+HRN-056	partial	partial	statement,citation	Ids are unique per kind only (separate counters, atomic_id.rs:24), assigned on wrap; Source cited struct decls
+HRN-057	correct	partial	citation	Statement right (ImageSampler::Default uses DefaultImageSampler, gpu_image.rs:166); Source cited resource struct decls
+HRN-058	partial	partial	statement,scenario,citation	Creating state exists only for async task path (pipeline_cache.rs:1058 cfg); wasm32/macOS/sync go straight to Ok/Err; Source cited enum/struct decls
+HRN-059	partial	partial	statement,citation	Missing shader/import errors are retried automatically (pipeline_cache.rs:913); remove_shader also requeues (:527); Source :56 was an enum variant
+HRN-060	wrong	correct	statement,scenario	block_on_render_pipeline returns () and processes the queue at most once, only if id >= pipelines.len() (pipeline_cache.rs:388); no loop
+HRN-061	partial	partial	statement,citation	Mesh cache keys on (layout, key) with vertex-layout dedup (pipeline_specializer.rs:154, :245); Source cited struct decls :51 and :153
+HRN-062	correct	partial	citation	Statement right; Source cited the error enum (specialize.rs:50) instead of get_layout returning the error and map_err adding the pipeline type
+HRN-063	partial	partial	statement,scenario,citation	Variants holds one specializer (composed via derive) and keys first by key, then canonical key unless IS_CANONICAL (specializer.rs:322); Source cited trait/struct
+HRN-064	partial	partial	statement,scenario,citation	Derive implements the label trait, it does not emit a type; unions rejected (bevy_macro_utils label.rs:63); labels.rs:14 was only a type alias
+HRN-065	correct	partial	citation	Defaults 1 MiB, 512 MiB, 256 MiB, 1.5 confirmed (slab_allocator.rs:184); Source cited struct decls :56 and :150
+HRN-066	correct	wrong	citation	Statement right (refilled slabs kept, slab_allocator.rs:963); all three cited lines were test functions
+HRN-067	partial	partial	statement,scenario,citation	Missed usage condition: only assets whose usage includes RENDER_WORLD are extracted (render_asset.rs:349); old GPU form removed first (:452). Old cites were trait/struct decls.
+HRN-068	correct	partial	citation	Statement right; re-pointed from asset_usage default (:58) to the take_gpu_data path render_asset.rs:349-353 and gpu_image.rs:43.
+HRN-069	partial	partial	statement,scenario,citation	Removal is on AssetEvent::Unused (last handle dropped), not on Removed (render_asset.rs:333-335); unload at :444-445; :89 was trait decl.
+HRN-070	partial	partial	statement,citation	Queued retry is skipped if the asset was re-extracted or removed that update (render_asset.rs:403-408); retry pushes at :431,:470; old cites were enum/struct decls.
+HRN-071	correct	partial	citation	Statement right; re-pointed from struct/trait decls to register_system after(prepare_assets) render_asset.rs:148,169,181 and mesh/mod.rs:46.
+HRN-072	partial	partial	statement,citation	Count resets in render Cleanup set (lib.rs:472), not at extraction; assets without byte_len bypass limit (render_asset.rs:410-421). available_bytes (:549) is unused here.
+HRN-073	partial	partial	statement,scenario,citation	Removal is on last-handle drop (erased_render_asset.rs:322); render-world-only erased assets are removed from main Assets (:338) not take_gpu_data. Old cites were decls.
+HRN-074	partial	partial	statement,scenario,citation	Count read at extraction (render_asset_diagnostic_plugin.rs:70) and added in next PreUpdate (:60), so it lags; erased path is erased_render_asset/<type> (erased...:31).
+HRN-075	partial	partial	statement,scenario,citation	Allocation diagnostic is index_allocation_count (allocator.rs:357), counting only indexed meshes; read at extraction (:78), recorded in PreUpdate (:63).
+HRN-076	partial	partial	statement,scenario,citation	CPU time recorded without timestamp support; paths are render/<span>/elapsed_cpu and elapsed_gpu (internal.rs:515,523-532,636); synced in PreUpdate (:727).
+HRN-077	partial	partial	statement,citation	Codex said correct; morph presence is cfg(feature=morph) (mesh/mod.rs:265) and AABB center is also stored (:284). Old cites 132/157/183 were type decls, prepare is :236.
+HRN-078	partial	partial	statement,scenario,citation	Codex applied: sharing needs BASE_VERTEX (allocator.rs:459, not WebGL2) and data below large threshold (slab_allocator.rs:682); metadata conditional (:439), morph cfg-gated.
+HRN-079	correct	partial	citation	Codex applied: cited only tests; production is free_meshes (allocator.rs:629,640) called before allocate_meshes (:249-267), freeing all classes.
+HRN-080	correct	partial	citation	Statement matches tests; re-pointed to implementation: free_meshes allocator.rs:629 and empty-slab reclaim slab_allocator.rs:532,958, keeping test :1025.
+HRN-081	partial	partial	statement,scenario,citation	Image only when storage buffers unsupported (morph.rs:137), feature morph; R32Float 3D, both dims <=2048 (:58), no image if >256 targets (:54); else mesh allocator holds them.
+HRN-082	partial	partial	statement,citation	Codex applied: prepare_asset (gpu_image.rs:63) reuses prior texture (:70) and view (:149), uses custom view descriptor or default, own or default sampler (:165).
+HRN-083	partial	partial	statement,scenario,citation	Fallback used only when handle is None; a set but unloaded handle returns RetryNextUpdate (macros as_bind_group.rs:587-589). Cube views have 6 layers (fallback_image.rs:81).
+HRN-084	partial	partial	statement,scenario,citation	update in Cleanup (texture/mod.rs:42) increments age including frame of use and drops at >=3 (texture_cache.rs:99), so it goes after 2 idle frames.
+HRN-085	correct	partial	citation	Statement right; re-pointed to TextureView branches of render target lookup camera.rs:243,265,298 (size, format, scale 1).
+HRN-086	partial	partial	statement,scenario,citation	No clear colour means load (texture_attachment.rs:51-52); depth/stencil first flag consumed only by a Store use (:298) and reset by prepare_for_new_frame (:376).
+HRN-087	partial	partial	statement,scenario,citation	Codex applied: bindless tries slabs in order and pops free slot (material_bind_groups.rs:959,1100); non-bindless reuses freed group index with slot 0 (:2384).
+HRN-088	wrong	partial	statement,scenario,citation	Limit bounds resources not materials; an empty slab always admits (material_bind_groups.rs:1091); bindless needs support and slot count >1 (:2198). 4-limit/5-material scenario unfounded.
+HRN-089	correct	partial	citation	Codex applied: copy submitted after RenderGraph (renderer/mod.rs:94,104), requests in prepare_buffers (gpu_readback.rs:294), event in sync_readbacks at extraction (:275).
+HRN-090	wrong	partial	statement,scenario,citation	Codex applied: cleanup_readback_once runs in First (gpu_readback.rs:58,145) with no check; entity present before First (e.g. Startup) loses components before extraction.
+HRN-091	correct	partial	scenario,citation	Statement right; citations were trait decls (draw.rs:24, mod.rs:2035). Re-pointed to lookup+draw at mod.rs:2003, mod.rs:1225, draw.rs:322; added empty batch range skip (mod.rs:2000).
+HRN-092	correct	partial	scenario,citation	Tuple impl stops at Skip/Failure (draw.rs:252); Failure becomes DrawError::RenderCommandFailure (draw.rs:342). Old cites were trait/enum/struct decls. Added Failure edge.
+HRN-093	wrong	wrong	statement,scenario,citation	No draw error is reported: binned render does let-else continue (mod.rs:1225,1365,1400); sorted render_range unwraps and panics (mod.rs:2003). draw.rs:45 is just the DrawError enum.
+HRN-094	correct	partial	citation	Statement matches state checks; cites pointed at struct (draw_state.rs:132) and reset_tracking (111). Re-pointed to skip checks at draw_state.rs:168,188,226,256.
+HRN-095	correct	correct	none	draw, draw_indexed, draw_indirect forward ranges unchanged (draw_state.rs:275,398,426).
+HRN-096	wrong	partial	statement,scenario,citation	Bevy has no single-draw fallback; multi_draw_indirect and _count forward straight to the wgpu pass (draw_state.rs:492,535). Added indexed variants 563,604.
+HRN-097	correct	correct	none	draw_mesh_tasks and draw_mesh_tasks_indirect forward group counts and buffer (draw_state.rs:288,314); Bevy does no capability check itself.
+HRN-098	correct	partial	scenario,citation	Setters forward unchanged; cites missed immediates, debug markers, blend constant (draw_state.rs:651,700,753). Scenario now includes viewport depth range (686; default 0..1).
+HRN-099	partial	partial	statement,citation	Sort is per-item-type; default is sort_unstable_by_key (mod.rs:2217) after recalculate_sort_keys in sort_phase_system (mod.rs:2284); equal keys unordered, 2D overrides.
+HRN-100	correct	correct	none	Codex accepted: prepare_for_new_frame drains transient keys (mod.rs:1697); add_retained/add_transient at 1923,1930.
+HRN-101	partial	partial	statement,scenario,citation	Bins sorted by key each frame (batching/mod.rs:199); a bin splits when dynamic offset changes (no_gpu_preprocessing.rs:137); multi-draw is per batch set not per bin (HRN-103).
+HRN-102	partial	partial	statement,scenario,citation	Unbatchables draw after ALL batchable meshes and before non-meshes, not per key (mod.rs:1183-1185, 1313); one instance each (mod.rs:1359).
+HRN-103	partial	wrong	statement,scenario,citation	Gate is GPU mode Culling with view not PreprocessingOnly (mod.rs:2305,1073), not MDI support; count = bin count (gpu_preprocessing.rs:2572); count variant if supported (mesh.rs:4780).
+HRN-104	partial	wrong	statement,scenario,citation	Codex accepted: phases are per item type per retained view, created/pruned by camera extraction (core_2d/mod.rs:392,417); Camera2d leaves 3 entries. Old cites were struct/plugin decls.
+HRN-105	correct	partial	citation	Row 2 of inverse view matrix dot position (rangefinder.rs:10,20); test at 33 confirms 1 and 2. Line 4 was the struct decl.
+HRN-106	partial	partial	statement,scenario,citation	Merge key is pipeline, draw fn, dynamic offset, compare data and AUTOMATIC_BATCHING (batching/mod.rs:226-237); bins batch by dynamic offset (no_gpu_preprocessing.rs:137).
+HRN-107	partial	partial	statement,scenario,citation	None also for GL backend or blocked Android, keyed on max_compute_workgroup_size_x==0 (gpu_preprocessing.rs:1583); PreprocessingOnly also on storage limits/downlevel (1563-1579).
+HRN-108	partial	partial	statement,scenario,citation	CPU only reserves indirect slots; index counts are written on GPU by build_indirect_params.wesl:137, so prepare-stage scenario was wrong. Old cites were struct decls.
+HRN-109	correct	partial	scenario,citation	Codex accepted: add pops free list (gpu_preprocessing.rs:359), get returns None for freed index (379). Line 315 was struct decl; added removed-index edge.
+HRN-110	partial	wrong	statement,citation	Needs DepthPrepass and no NoIndirectDrawing (prepass/node.rs:107, depth.rs:708); pyramid built from this frame early prepass, not previous frame. Old cites were plugin/struct decls.
+HRN-111	partial	partial	statement,scenario,citation	No MSAA sample count in ExtractedCamera; extraction needs viewport and non-zero target size and removes components for inactive cameras camera.rs:546,568; cited struct only
+HRN-112	correct	partial	citation	Statement right; 1202 was a test, re-pointed to sort_cameras camera.rs:746 sort and :770 per-target index
+HRN-113	partial	partial	statement,citation	Warning is warn_once (at most once per run) listing (order,target) pairs camera.rs:777; 760 was a comment line
+HRN-114	partial	partial	statement,scenario,citation	Jitter adds offset*(2,-2)/viewport to z_axis x,y (ortho scaled) camera.rs:801,808; mip bias 0 when absent mod.rs:1298; cited struct decls
+HRN-115	partial	partial	statement,scenario,citation	DirtySpecializations is global not per view; clear in ExtractSchedule Clear set camera.rs:97,1043; scenario relied on unverified material respecialization
+HRN-116	correct	partial	statement,scenario,citation	Added Camera requires Msaa camera.rs:66 and from_samples panics on other counts mod.rs:262; enum decl citation replaced
+HRN-117	correct	correct	none	Defaults TonyMcMapface mod.rs:324, Disabled mod.rs:352, is_enabled != None mod.rs:339 match
+HRN-118	partial	partial	statement,citation	Grading is a field of the view uniform mod.rs:1297, not a separate uniform; From impl mod.rs:809 builds balance matrix plus shadow/mid/highlight vec3s
+HRN-119	correct	partial	citation	Statement matches prepare_view_uniforms; struct decls replaced by mod.rs:1175,1281,1303
+HRN-120	correct	correct	scenario	Encode/decode match mod.rs:108,141; added edge case: unlisted formats and codes return None
+HRN-121	partial	partial	statement,citation	View target skipped without target size or with no output and a clear colour mod.rs:1394; textures shared per main texture key mod.rs:1451
+HRN-122	wrong	partial	statement,scenario,citation	Cache creates two bind groups (a,b) mod.rs:1098; should_update checks both ids mod.rs:1112; scenario one bind group was wrong
+HRN-123	wrong	partial	statement,scenario,citation	Solo 2D view keeps its request, groups keyed by main texture key, stack needs fullscreen members above bottom composition.rs:188,204,256
+HRN-124	partial	wrong	statement,scenario,citation	Cited lines were tests; non-2D rule fires for any request in a group with a non-2D member composition.rs:285; mixed non-stack only warns :222; warn_once :121
+HRN-125	correct	partial	scenario,citation	Statement matches stores_signed_values composition.rs:58 and :299; added non-2D precedence edge; 559/539 were tests
+HRN-126	partial	partial	statement,scenario,citation	Visibility needs exact pair match or GPU-culled table hit visibility/mod.rs:263; sort at :419; 430 was a test, 46 a struct
+HRN-127	partial	partial	statement,scenario,citation	Buffer indexed by deduplicated range not entity range.rs:118; rebuild only on change :203; uniform path padded/truncated to 64 :221
+HRN-128	partial	partial	statement,citation	Alpha mode changes not detected, only size/present mode window/mod.rs:167,453; acquire only for camera-targeted windows :270
+HRN-129	partial	partial	statement,scenario,citation	Duplicate same-target screenshots despawned with warning screenshot.rs:270; Captured entities despawned in First :255; cited struct decls
+HRN-130	partial	partial	statement,scenario,citation	Alpha dropped for 8-bit, float kept only for exr/hdr screenshot.rs:145; native vs wasm32 cfg at :202,:208; unknown format logs error :152
+HRN-131	correct	partial	citation	Statement right; re-pointed to require RenderTarget camera.rs:383, Default body :417, MsaaWriteback #[default] clear_color.rs:37, RenderTarget #[default] :895.
+HRN-132	partial	partial	statement,citation	Old cites were struct decls. camera_system render camera.rs:390-395 also triggers on add, viewport/sub-view change, image events; projection only updated for nonzero logical size :428.
+HRN-133	correct	correct	none	Matches camera.rs:444-521; logical = physical / scale factor.
+HRN-134	partial	correct	statement,scenario,citation	Codex accepted: clamp only when pos+size exceeds target (camera.rs:95), so a zero-width viewport at x=target is left as is; added edge scenario.
+HRN-135	correct	correct	none	Cites camera.rs:580,648,710,737,1142 verified; perspective centre ray is forward per test :1142.
+HRN-136	partial	partial	statement,citation	Old cite was enum only. Near/far errors only in world_to_viewport via NDC z>1 / z<0 (camera.rs:552-556); NaN direction via Dir3::new :670; no rect -> NoViewportSize :806.
+HRN-137	correct	correct	none	EV100 9.7 default, exp2(-ev100)/1.2, presets 15/12/7 at camera.rs:256-283.
+HRN-138	correct	correct	none	ev100 = log2(N^2*100/(t*S)) camera.rs:309; f/1, 1 s, ISO 100 gives 0.
+HRN-139	partial	partial	statement,scenario,citation	Omitted RenderTarget::None {size} variant (camera.rs:931); :1155 was a bsn test. Re-pointed to normalize :924 and WindowRef::normalize window.rs:88.
+HRN-140	correct	partial	citation	Statement right; added application site view/mod.rs:1434 and ClearColorConfig #[default] clear_color.rs:15, srgb_u8(43,44,47) :61.
+HRN-141	partial	partial	statement,scenario,citation	Codex accepted: Camera2d requires ortho default_2d (components.rs:11), Camera3d default Projection :24, Clear(0.0) :70, Hdr selects Rgba16Float render camera.rs:619.
+HRN-142	correct	correct	none	CompositingSpace default Srgb, is_linear matches only Linear (components.rs:94,107).
+HRN-143	partial	correct	statement,scenario,citation	Codex accepted: camera_system passes logical viewport size and skips zero dims (render camera.rs:428-432); added zero-size edge scenario.
+HRN-144	partial	partial	statement,scenario,citation	projection.rs:801 test is about near distance, not clip plane. Adjustment skipped when normal is (0,0,-1) whatever w (:439); scenario made concrete.
+HRN-145	correct	partial	citation	Defaults right; struct decl :580 replaced by update body projection.rs:693 that yields the -400..400 area.
+HRN-146	correct	partial	citation	Decl cites replaced by Default :276, Deref dispatch :256, compute_frustum using far() :71, update_frusta visibility/mod.rs:634.
+HRN-147	partial	partial	statement,scenario,citation	get_aabb uses precomputed final_aabb first and returns None without Float32x3 positions (primitives.rs:20-32); enclosing of empty is None :93; edge scenario added.
+HRN-148	partial	partial	statement,citation	Intersection tests are conservative half-space rejection (<=0) with optional near/far (primitives.rs:252-291); containment only via contains_aabb :311. Struct cite dropped.
+HRN-149	partial	partial	statement,scenario,citation	Face order is filled by bevy_light, not CubemapFrusta; names +x..-z and invalid from face_index_to_name primitives.rs:378; cascades keyed per view :444.
+HRN-150	correct	partial	citation	Statement right; :1285 was an enum-size test. Re-pointed to #[default] visibility/mod.rs:87 and toggles :102,:112,:122.
+HRN-151	partial	partial	statement,citation	Root/missing-parent Inherited is visible (visibility/mod.rs:655-657, removed ChildOf :685); old cites mostly tests. Re-pointed to propagate system :651,:678,:712.
+HRN-152	partial	partial	statement,citation	Omitted active-camera check (visibility/mod.rs:780), visibility range :814, NoCpuCulling cameras :823, far plane ignored :831-835 and unbounded entities untested.
+HRN-153	partial	partial	statement,citation	Hook only pushes when VisibilityClass exists (visibility/mod.rs:939); per-class lists sorted :872. Added implementing cites.
+HRN-154	partial	correct	statement,citation	calculate_bounds also excludes NoFrustumCulling and Mesh3d only, recomputes on mesh change (visibility/mod.rs:557-591); update_frusta only on changed transform/projection :630.
+HRN-155	correct	correct	none	is_visible_at_all: d >= start_margin.start and d < end_margin.end (range.rs:160); abrupt 5..10 visible only at 5.
+HRN-156	partial	partial	statement,citation	shrink keeps at least one block and union is not shrunk (render_layers.rs:180-199); default via :49.
+HRN-157	correct	partial	statement,citation	Values match window.rs:481,911,1242; added base scale 1.0 and no-std App fallback (window.rs:37); window.rs:164 was struct decl, repointed to Default impl
+HRN-158	correct	partial	statement,citation	lib.rs:64 was a field decl; spawn is lib.rs:128-129 and also inserts RawHandleWrapperHolder and optional CursorOptions
+HRN-159	correct	partial	citation	Statement matches normalize window.rs:88; dropped enum/struct decl lines 72 and 113
+HRN-160	correct	correct	none	width/height/scale_factor at window.rs:939,976 divide physical size by override-or-base factor; struct decl 895 documents physical storage
+HRN-161	partial	partial	statement,scenario,citation	Bevy stores the position; physical_cursor_position window.rs:631 reports None for x<0,y<0,x>=w,y>=h; added edge scenario from test window.rs:1505/1533
+HRN-162	correct	partial	citation	check_constraints window.rs:710-730 matches; 683 was struct decl, repointed to 717 clamp and 719 max check
+HRN-163	partial	wrong	statement,scenario,citation	Placement is in bevy_winit winit_windows.rs:481: top-left = monitor pos + saturating (monitor - window)/2, ignores decorations; centre-equality overstated
+HRN-164	partial	partial	statement,citation	Grab applied by bevy_winit system.rs:597 via attempt_grab winit_windows.rs:433 with Locked->Confined and Confined->None fallback and restore on error
+HRN-165	partial	partial	statement,scenario,citation	Registration is lib.rs:107; list missed WindowEvent and backend scale factor message; WindowResized carries logical size (bevy_winit state.rs:1061)
+HRN-166	correct	correct	none	is_active at event.rs:479 matches exactly
+HRN-167	partial	partial	scenario,citation	exit_on_all_closed system.rs:18 writes AppExit::Success on every Last run with no Window, not once; lib.rs:160 was enum decl, now lib.rs:143
+HRN-168	correct	partial	statement,citation	close_when_requested system.rs:50 in Last before ExitSystems (lib.rs:151); try_insert at :64 skips despawned windows; window.rs:1470 was marker decl
+HRN-169	correct	partial	statement,citation	Implemented in bevy_winit create_monitors system.rs:185 (PrimaryMonitor :226, despawn of removed monitors) and OnMonitor link :486; old lines were decls
+HRN-170	partial	partial	statement,scenario,citation	Insert only if RawHandleWrapper::new succeeds (bevy_winit system.rs:94) and copied into holder; surface creation is not in bevy_window so removed from scenario
+HRN-171	partial	partial	statement,citation	bevy_winit cursor/mod.rs:111: custom cursors need custom_cursor feature, URL only on wasm else Default fallback (:191), unloaded image retried; old lines were type decls
+HRN-172	correct	correct	citation	Codex finding accepted: system.rs:33 queries Window+PrimaryWindow; lib.rs:139 is the match line, repointed to arm lib.rs:140
+HRN-173	correct	correct	none	cursor_position window.rs:620 divides physical_cursor_position (:631) by scale_factor
+HRN-174	partial	partial	statement,scenario,citation	Exit code is first error AppExit else Success (app.rs:1406), not first AppExit; wasm32 spawn_app returns Success at once (state.rs:1044). lib.rs:66 was the struct; now set_runner lib.rs:156.
+HRN-175	partial	partial	statement,scenario,citation	Omitted 5 forced startup updates and forced suspend/resume updates (state.rs:545,551,572); one-update-at-5s scenario unsound due to redraw cycle. winit_config.rs:84 was the enum decl.
+HRN-176	correct	partial	statement,citation	Preset values correct. Added game as Default (winit_config.rs:73) and any-window-focused rule (state.rs:540); citation lacked continuous() at :54, had struct :6.
+HRN-177	partial	correct	statement,scenario,citation	Creation happens on resume or WindowAdded wake (state.rs:198, lib.rs:171), skips existing windows, appends a canvas when no selector (winit_windows.rs:274,290), sends WindowCreated.
+HRN-178	wrong	wrong	statement,scenario,citation	Codex accepted: changed_windows system.rs:320 runs in Last (lib.rs:157); resize may finish via later OS event (system.rs:405); cursor options are a separate component (system.rs:597). Old cites wrong.
+HRN-179	wrong	partial	statement,scenario,citation	WindowResized and BackendScaleFactorChanged are sent even for unchanged values (tests state.rs:1186,1314); only WindowScaleFactorChanged is suppressed, also under override (state.rs:1096).
+HRN-180	partial	correct	statement,scenario,citation	Not one to one: unlisted key codes map to Unidentified (converters.rs:301), unlisted cursor icons to Default (:686); cursor/level/theme/buttons/resize convert Hearth to host.
+HRN-181	partial	partial	statement,scenario,citation	Releases only when no window gains focus in the same update (system.rs:158) and KeyboardFocusLost is also sent; :652 cited the struct, not the code.
+HRN-182	partial	partial	statement,scenario,citation	Sync runs in every about_to_wait (state.rs:478), not only startup/changes; PrimaryMonitor marker; nth returns a monitor handle not an entity (winit_monitors.rs:25). :15 was the struct.
+HRN-183	partial	wrong	statement,scenario,citation	custom_cursor feature-gated; only rgba8 or rgba32float (clamped, x255, rounded) accepted (custom_cursor.rs:91). Old cites were the cache struct and a test helper at :300.
+HRN-184	partial	wrong	statement,scenario,citation	Tree published only for primary window, gated on AccessibilityRequested, ManageAccessibilityUpdates and InputFocus (accessibility.rs:188,195); cites were struct and plugin decls.
+HRN-185	correct	partial	statement,scenario,citation	schedule.rs:126 is the RootNonCameraView struct; re-pointed to submit (270), uncovered-window clear (286), lib.rs:67; added zero-size window skip and ClearColor from schedule.rs:206
+HRN-186	correct	partial	citation	Codex accepted: opaque+alpha mask in one pass (main_opaque_pass_2d_node.rs:62), chain at core_2d/mod.rs:84 (not 82), Depth32Float at mod.rs:453
+HRN-187	wrong	partial	statement,scenario,citation	always-on-top items get NEG_INFINITY and sort first in the ascending sort, not last (core_3d/mod.rs:492,442); alpha mask shares the opaque pass (main_opaque_pass_3d_node.rs:91)
+HRN-188	partial	partial	statement,scenario,citation	constant only disables DoF and SSR extraction (dof/mod.rs:669, ssr/mod.rs:461); fallback-texture binding claim not in source; gate is wasm32 without webgpu (core_3d/mod.rs:17)
+HRN-189	correct	correct	none	check_msaa at core_3d/mod.rs:755 sets Msaa Off and warns for DeferredPrepass cameras
+HRN-190	correct	partial	citation	cited lines were constants and marker structs; re-pointed to prepare_prepass_textures core_3d/mod.rs:768 and run_prepass_system prepass/node.rs:137
+HRN-191	partial	partial	statement,scenario,citation	double buffer needs the base prepass too and swaps by frame parity (core_3d/mod.rs:1041,1013); without DepthPrepass no texture exists
+HRN-192	partial	partial	statement,scenario,citation	plugin needs INDEPENDENT_BLEND (background_motion_vectors.rs:114); writes only where depth==0 via GreaterEqual (:197); uses unjittered matrices (wesl)
+HRN-193	correct	partial	citation	formats verified deferred/mod.rs:17-19; re-pointed to run_deferred_prepass_system node.rs:109 and copy pass copy_lighting_id.rs:40,146
+HRN-194	partial	partial	statement,scenario,citation	pass runs only for HDR cameras (tonemapping/node.rs:50); non-LUT methods bind AgX LUT (mod.rs:374); citations were plugin/struct lines
+HRN-195	partial	correct	statement,scenario,citation	check only sees changed Tonemapping/DebandDither/ColorGrading (tonemapping/mod.rs:121-125) and logs separate warnings per condition (:134,:140)
+HRN-196	partial	partial	statement,citation	Skip output mode returns early (upscaling/node.rs:34); explicit blend_state overrides auto replace/blend (upscaling/mod.rs:67-80); mod.rs:16 was plugin struct
+HRN-197	partial	partial	statement,citation	key also has source_space converting Srgb/Oklab to linear (blit/mod.rs:92,100); sampler is non-filtering (:55); cited lines were structs
+HRN-198	correct	partial	citation	mod.rs:8 is the struct; added wesl entry fullscreen_vertex_shader.wesl:26 that builds the oversized triangle
+HRN-199	correct	partial	citation	mod.rs:49 is plugin struct; re-pointed to system registration :74, default schedule config :96 (Core3d PostProcess before tonemapping), system :293
+HRN-200	partial	partial	statement,scenario,citation	brightness is multiplied by exposure (skybox/mod.rs:79) so scenario omitting exposure was wrong; non-cube images skipped with warning (:261); drawn in opaque pass node.rs:99
+HRN-201	correct	correct	none	is_oit_supported resolve/mod.rs:69 checks FRAGMENT_WRITABLE_STORAGE and limit 3 (:35) and warns
+HRN-202	wrong	partial	statement,scenario,citation	storage is a linked list sized by fragments_per_pixel_average (oit/mod.rs:281); sorted_fragment_max_count bounds exact sorting in resolve, excess merged (oit_resolve.wesl:78-103)
+HRN-203	partial	partial	statement,scenario,citation,split	two compute SPD passes (mip_generation/mod.rs:414) averaging 2x2 (downsample.wesl:689); unsupported-format error path (mod.rs:534) split out
+HRN-204	partial	partial	statement,scenario,citation	needs OcclusionCulling without NoIndirectDrawing (depth.rs:708) and culling support (:331); size is previous power of two (:567); min filter downsample_depth.wesl:383
+HRN-205	correct	partial	statement,citation	Statement right; Source pointed at the struct and the panicking wrapper insert_attribute; re-pointed to try_insert_attribute mesh.rs:464 and the id constants 340/403/407.
+HRN-206	wrong	correct	statement,scenario	Bevy panics on a format mismatch, even in try_insert_attribute (mesh.rs:471-476, should_panic test mesh.rs:3239); it returns no error.
+HRN-207	partial	partial	statement,scenario,citation	Only try_ accessors return errors; the plain accessors panic and *_option accessors return None for absent data (mesh.rs:59-104). Cited only the enum at mesh.rs:37.
+HRN-208	correct	partial	statement,citation	Statement matches (index.rs:136 converts on index >= u16::MAX); citation 86 was the enum and 197 a test, re-pointed to iter, len, push and Extend.
+HRN-209	correct	partial	citation	Statement right (count_vertices takes the minimum with a warning, mesh.rs:985); 1358 is the allocating wrapper, re-pointed to write_packed_vertex_buffer_data mesh.rs:1375.
+HRN-210	partial	partial	statement,scenario,citation	Colour and joint weights are quantised from a list, not flags; indices only when vertex count <= 65535; MissingAttribute errors are ignored (mesh.rs:1273-1330). Cited types 274/325.
+HRN-211	partial	partial	statement,citation	Encoders and decoders are plain float functions; quantisation precision belongs to compression. Citation lacked the decoders vertex.rs:1216/1225 and cited test 1243.
+HRN-212	partial	partial	statement,scenario,citation	Missed IndicesAlreadySet error and the no-op for unindexed duplicate_vertices (mesh.rs:1423, 1523); 1408 was the panicking wrapper, 3634 a test.
+HRN-213	partial	partial	statement,scenario,citation	Code swaps indices b and c per triangle and reverses the whole line list, not each line (mesh.rs:1644-1660). Tests 3342/3321 dropped from Source.
+HRN-214	partial	partial	statement,citation	Default smooth weighting is by angle (mesh.rs:1811); other topologies panic; zero sums give zero (mesh.rs:2031). Cited panicking wrappers and vertex.rs:235.
+HRN-215	partial	partial	statement,citation	Feature-gated (mesh.rs:2173); wrong-format errors also returned (mikktspace.rs:91). Citation 64 was the enum; re-pointed to generate_tangents_for_mesh mikktspace.rs:79.
+HRN-216	partial	correct	statement	Attributes only in the other mesh are ignored and indices merge only when both have them (mesh.rs:2273-2277).
+HRN-217	partial	partial	statement,citation	Normals and tangents skipped for near-identity rotation and uniform scale (mesh.rs:2334); translate touches positions only. Cited panicking wrappers and test 3248.
+HRN-218	partial	partial	statement,scenario,citation	Missed negative clamp and all-zero fallback (mesh.rs:2592-2602); citation was the panicking wrapper 2580.
+HRN-219	partial	partial	statement,citation	Out-of-range triangles are skipped (mesh.rs:2641); strip winding swaps idx0 and idx1. Test 3544 dropped from Source.
+HRN-220	correct	partial	citation	Codex finding accepted: statement correct; added extract mesh.rs:105 and compute_aabb mesh.rs:1013 in place of test 3589.
+HRN-221	partial	partial	statement,scenario,citation	Feature-gated; unregistered attributes dropped with a warning (mesh.rs:3157-3163); morph data not serialised. Cited struct and test lines.
+HRN-222	wrong	partial	statement,citation	v0.20.1 stores morph targets as Vec<MorphAttributes> (mesh.rs:2874, morph.rs:136), not an image; MeshMorphWeights is Value or Reference (morph.rs:120).
+HRN-223	partial	partial	statement,scenario,citation	The 256 check is in MorphWeights::new (morph.rs:92); no morph image is built in v0.20.1.
+HRN-224	partial	partial	statement,citation	bevy_mesh does not skin vertices; it iterates influences with weight > 0 (skinning.rs:398). Cited test 530 replaced with the iterator code.
+HRN-225	partial	partial	statement,citation	Added NoSkinnedJoints (skinning.rs:154) and bind-pose transform (skinning.rs:224); cited struct lines 52/88 and test 458.
+HRN-226	partial	partial	statement,citation	The error names the variant and target Rust type, not two formats (conversions.rs:33); re-pointed to the From and TryFrom macros and len.
+HRN-227	partial	partial	statement,citation	Added MissingVertexAttributeError from get_layout (vertex.rs:144); cited type declarations, re-pointed to insert and get_layout.
+HRN-228	partial	partial	statement,citation	Only Modified events mark changes (components.rs:137); non-strip topologies get STRIP_INDEX_FORMAT_NONE (lib.rs:106). Cited struct lines.
+HRN-229	partial	partial	statement,scenario,citation	The type id is cfg(debug_assertions); release type_id_is always returns true (components.rs:291).
+HRN-230	partial	partial	statement,citation	Not every primitive yields a triangle list with normals and UVs: segments and polylines are LineList with positions only (dim2.rs:675). Cited the builder struct.
+HRN-231	partial	partial	statement,citation	Only sector and segment builders take a UV mode (dim2.rs:181, 319). Cited enum 105 and test 1557.
+HRN-232	partial	partial	statement,scenario,citation	Annulus is a triangle list with a duplicated seam, 2*(res+1) vertices (dim2.rs:784), not a quad strip; cited tests 1585/1624.
+HRN-233	partial	partial	statement,citation	Default 1 segment and zero depth gives caps only (extrusion.rs:232). Cited enum 8 and trait 81; build is at 178.
+HRN-234	correct	partial	scenario,citation	Statement right (sphere.rs:86); build panics on the error, so the scenario now calls ico. Cited the error enum; added ico, uv and build.
+HRN-235	partial	partial	statement,scenario,citation	Codex finding accepted: added frustum default conical_frustum.rs:23, cone cap cone.rs:143, capsule UV match capsule.rs:145; cone.rs:211 was a test.
+HRN-236	partial	partial	statement,citation	Segments and polylines are LineList with positions only (segment3d.rs:18); cited structs and test triangle3d.rs:110.
+HRN-237	partial	correct	statement,scenario,citation	The plugin does not register the vertex buffer layout registry; it adds the inverse bind pose asset, reflection and PostUpdate systems (lib.rs:65-74).
+HRN-238	correct	correct	statement,scenario	Right; added first-match on duplicate labels: get_shader uses iter().find, add_shader pushes (bevy_material lib.rs:102,110).
+HRN-239	correct	partial	citation	Statement right; Source pointed at enum decls, re-pointed to #[default] variants alpha.rs:11 opaque.rs:24 phase.rs:4 and MaterialProperties derive Default lib.rs:52.
+HRN-240	correct	correct	none	fragment_mut returns ok_or(NoFragmentStateError) descriptor.rs:58; render/compute/mesh descriptors fields match descriptor.rs:30,104,141.
+HRN-241	correct	correct	none	INVALID = usize::MAX for render and compute ids, descriptor.rs:196,215.
+HRN-242	partial	partial	statement,scenario,citation	Builder visibility overrides default (build unwrap_or, bind_group_layout_entries.rs:147); typed buffers set min_binding_size T::min_size (:376,:410).
+HRN-243	wrong	partial	statement,scenario,citation	Wrong-type downcast panics, never none: ErasedMeshPipelineKey::downcast assert_eq key.rs:27; ErasedMaterialKey::to_key debug_assert+unwrap key.rs:119.
+HRN-244	wrong	wrong	statement,scenario,citation	No sequential base->prepass->user chain: base is main pass (bevy_pbr material.rs:1167), prepass for prepass/shadow (prepass/mod.rs:1231); user runs after (material.rs:574).
+HRN-245	correct	partial	statement,citation	Index assignment is in DrawFunctionsInternal::add_with draw.rs:77 (len before push), not labels.rs:32 type decl; added type-to-id mapping.
+HRN-246	partial	partial	statement,citation	Bevy derive only re-exports encase implement! (bevy_encase_derive lib.rs:38); layout rules come from encase; cited write_buffer uniform_buffer.rs:130, storage_buffer.rs:132.
+HRN-247	partial	partial	split	split from HRN-203: unsupported format logs error and skips image (mip_generation/mod.rs:534, :192)
