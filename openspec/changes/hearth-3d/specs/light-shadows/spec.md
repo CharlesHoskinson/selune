@@ -4,9 +4,9 @@
 
 ### Requirement: HTD-015 Cascade config builder defaults
 
-When a cascade shadow config is built from default builder values, the Hearth light module shall use 4 cascades on native and 1 cascade on the WebGL2 path, a minimum distance of 0.1, a maximum distance of 150, a first cascade far bound of 10 and an overlap proportion of 0.2.
+When a cascade shadow config is built from default builder values, the Hearth light module shall use 4 cascades, or 1 cascade where the webgl feature is on, the target is wasm32 and the webgpu feature is off, with a minimum distance of 0.1, a maximum distance of 150, a first cascade far bound of 10, an overlap proportion of 0.2 and far bounds spaced geometrically from the first cascade far bound to the maximum distance.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/cascade.rs:136`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/cascade.rs:136`, `crates/bevy_light/src/cascade.rs:98`, `crates/bevy_light/src/cascade.rs:41`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -14,7 +14,13 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** a default cascade builder on native
 - **WHEN** it is built
-- **THEN** the config has 4 far bounds ending at 150 and overlap 0.2
+- **THEN** the config has far bounds 10, about 24.66, about 60.82 and 150, minimum distance 0.1 and overlap 0.2
+
+#### Scenario: Single cascade
+
+- **GIVEN** a default cascade builder with the cascade count set to 1
+- **WHEN** it is built
+- **THEN** the config has the single far bound 150 and the first cascade far bound is ignored
 
 #### Scenario: Negative control
 
@@ -24,9 +30,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-016 Cascade config validation
 
-If a cascade builder has zero cascades, a negative minimum distance, a maximum distance not above the minimum, or an overlap proportion outside 0 inclusive to 1 exclusive, then the Hearth light module shall reject the build with an error that names the invalid field.
+If a cascade builder has zero cascades, a negative minimum distance, more than one cascade with a minimum distance not below the first cascade far bound, a maximum distance not above the minimum distance, or an overlap proportion outside 0 inclusive to 1 exclusive, with NaN values counted as invalid, then the Hearth light module shall abort the build with a failed assertion and produce no config.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/cascade.rs:98`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/cascade.rs:98`, `crates/bevy_light/src/cascade.rs:104`, `crates/bevy_light/src/cascade.rs:109`, `crates/bevy_light/src/cascade.rs:119`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -34,7 +40,19 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** a cascade builder with overlap proportion 1.0
 - **WHEN** it is built
-- **THEN** the build is rejected naming overlap_proportion
+- **THEN** the build aborts with the assertion message overlap_proportion must be in [0.0, 1.0) but was 1 and no config is returned
+
+#### Scenario: First bound check
+
+- **GIVEN** a builder with 4 cascades, minimum distance 10 and first cascade far bound 10
+- **WHEN** it is built
+- **THEN** the build aborts; the same values with 1 cascade build without error
+
+#### Scenario: NaN overlap
+
+- **GIVEN** a cascade builder with overlap proportion NaN
+- **WHEN** it is built
+- **THEN** the build aborts
 
 #### Scenario: Negative control
 
@@ -44,17 +62,23 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-017 Cascades per view
 
-When the cascade system runs for a directional light with shadow maps enabled, the Hearth light module shall compute, for each active camera, one cascade per configured far bound whose near bound is the previous far bound scaled by one minus the overlap proportion.
+When the cascade system runs for a directional light with shadow maps enabled, the Hearth light module shall replace the light cascades with, for each active camera, one cascade per configured far bound whose near bound is the minimum distance for the first cascade and the previous far bound scaled by one minus the overlap proportion for each later cascade.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/cascade.rs:196`, `crates/bevy_light/src/cascade.rs:235`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/cascade.rs:196`, `crates/bevy_light/src/cascade.rs:209`, `crates/bevy_light/src/cascade.rs:218`, `crates/bevy_light/src/cascade.rs:235`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a light with far bounds 10 and 150, overlap 0.2 and one active camera
+- **GIVEN** a light with far bounds 10 and 150, minimum distance 0.1, overlap 0.2 and one active camera
 - **WHEN** cascades are built
 - **THEN** the camera has two cascades with near bounds 0.1 and 8
+
+#### Scenario: Inactive camera
+
+- **GIVEN** the same light and a second camera that is not active
+- **WHEN** cascades are built
+- **THEN** the light holds cascades for the active camera only
 
 #### Scenario: Negative control
 
@@ -66,15 +90,21 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 While a mesh holds the not-shadow-caster component, the Hearth PBR renderer shall leave the mesh out of every shadow map.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/lib.rs:264`, `crates/bevy_light/src/lib.rs:342`, `crates/bevy_light/src/lib.rs:517`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/lib.rs:365`, `crates/bevy_light/src/lib.rs:545`, `crates/bevy_pbr/src/render/mesh.rs:1180`, `crates/bevy_pbr/src/render/light.rs:2562`, `crates/bevy_pbr/src/render/light.rs:2744`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-08, BG-09, BG-15 (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a shadowed light and a cube with the not-shadow-caster component
-- **WHEN** shadow visibility is computed
-- **THEN** the cube is in no shadow view visible list
+- **WHEN** shadow visibility is computed and shadows are queued
+- **THEN** the cube is in no shadow view visible list and in no shadow phase
+
+#### Scenario: No CPU culling
+
+- **GIVEN** a cube with the not-shadow-caster and no-CPU-culling components
+- **WHEN** shadows are queued
+- **THEN** the cube is skipped because its render mesh instance lacks the shadow caster flag
 
 #### Scenario: Negative control
 
@@ -84,9 +114,9 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-019 Shadow receivers
 
-While a mesh holds the not-shadow-receiver component, the Hearth PBR renderer shall shade the mesh without shadow attenuation.
+While a mesh holds the not-shadow-receiver component, the Hearth PBR renderer shall shade the mesh without shadow map, transmitted shadow or contact shadow attenuation.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/lib.rs:272`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/lib.rs:272`, `crates/bevy_pbr/src/render/mesh.rs:774`, `crates/bevy_pbr/src/render/pbr_functions.wesl:478`, `crates/bevy_pbr/src/render/pbr_functions.wesl:484`, `crates/bevy_pbr/src/render/pbr_functions.wesl:505`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-09, BG-15 (groups and gaps are defined in design.md).
 
@@ -94,7 +124,7 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 - **GIVEN** a plane in shadow with the not-shadow-receiver component
 - **WHEN** the frame renders
-- **THEN** the plane shows no shadow
+- **THEN** the plane shows no shadow and its mesh flags lack the shadow receiver bit
 
 #### Scenario: Negative control
 
@@ -104,9 +134,9 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-020 Transmitted shadow receivers
 
-While a mesh with diffuse transmission holds the transmitted-shadow-receiver component, the Hearth PBR renderer shall attenuate light transmitted through the mesh by the shadow maps of the far side.
+While a mesh whose material has diffuse transmission above 0 holds the transmitted-shadow-receiver component and lacks the not-shadow-receiver component, the Hearth PBR renderer shall attenuate the transmitted light of each shadowed light by a shadow lookup at the fragment position moved inward by the material thickness along the inverted normal.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/lib.rs:282`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/lib.rs:282`, `crates/bevy_pbr/src/render/mesh.rs:785`, `crates/bevy_pbr/src/render/pbr_functions.wesl:378`, `crates/bevy_pbr/src/render/pbr_functions.wesl:505`, `crates/bevy_pbr/src/pbr_material.rs:1310`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-09, BG-15 (groups and gaps are defined in design.md).
 
@@ -116,6 +146,12 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **WHEN** the frame renders
 - **THEN** the light transmitted to the front face is shadowed
 
+#### Scenario: Receiver override
+
+- **GIVEN** the same plane that also holds the not-shadow-receiver component
+- **WHEN** the frame renders
+- **THEN** the transmitted light is not shadowed
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build: a build that ignores the component
@@ -124,9 +160,9 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-021 Shadow filtering method
 
-The Hearth PBR renderer shall filter shadow maps with the shadow filtering method held by the camera, one of hardware 2x2, Gaussian and temporal, with Gaussian as the default.
+The Hearth PBR renderer shall filter shadow maps with the shadow filtering method held by the camera, one of hardware 2x2, Gaussian and temporal, with Gaussian as the default for a camera without one.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/lib.rs:291`, `crates/bevy_pbr/src/render/light.rs:287`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/lib.rs:291`, `crates/bevy_pbr/src/render/mesh.rs:473`, `crates/bevy_pbr/src/render/mesh.rs:3689`, `crates/bevy_pbr/src/render/shadow_sampling.wesl:259`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-15 (groups and gaps are defined in design.md).
 
@@ -134,7 +170,7 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 - **GIVEN** a camera without a shadow filtering component
 - **WHEN** the view key is built
-- **THEN** the shadow filter key is Gaussian
+- **THEN** the shadow filter key is Gaussian and the shader def SHADOW_FILTER_METHOD_GAUSSIAN is set
 
 #### Scenario: Negative control
 
@@ -144,29 +180,41 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-022 Shadow level of detail origin
 
-When a camera selects a shadow level-of-detail origin, the Hearth light module shall choose mesh levels of detail for shadow views from that origin instead of the light position.
+The Hearth light module shall resolve visibility ranges for point and spot light shadow views from the shadow LOD origin, which is the lowest entity holding the shadow LOD origin component, else the lowest camera rendering to a window, else the lowest camera, and for directional light shadow views from the position of their associated camera.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/lib.rs:760`, `crates/bevy_pbr/src/render/light.rs:3145`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/lib.rs:760`, `crates/bevy_light/src/lib.rs:614`, `crates/bevy_pbr/src/render/light.rs:3145`, `crates/bevy_render/src/view/mod.rs:1244`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a camera with a shadow LOD origin and a mesh with two LOD levels
-- **WHEN** shadow views are queued
-- **THEN** the LOD is chosen by distance to the origin
+- **GIVEN** a camera rendering to a window, an entity with the shadow LOD origin component 50 units away and a mesh with a visibility range of 0 to 10 around that entity
+- **WHEN** point light shadow visibility is computed
+- **THEN** the mesh is in the point light shadow lists, judged from the origin entity
+
+#### Scenario: Window camera fallback
+
+- **GIVEN** no shadow LOD origin component, one camera rendering to an image and one rendering to a window
+- **WHEN** the origin is resolved
+- **THEN** the window camera is the origin
+
+#### Scenario: Directional view
+
+- **GIVEN** a directional light shadow cascade of a camera and a shadow LOD origin elsewhere
+- **WHEN** the cascade view uniform is prepared
+- **THEN** its LOD position is the camera position
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that measures from the light
+- **GIVEN** a fault-injected Hearth build: a build that measures point light shadow LOD from the light
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HTD-022 fails
 
 ### Requirement: HTD-023 Light limits per view
 
-The Hearth PBR renderer shall support at most 10 directional lights with 4 cascades each on native, at most 1 directional light with 1 cascade on the WebGL2 path, and at most 8 rectangular lights per view.
+The Hearth PBR renderer shall cap each view at 10 directional lights with 4 cascades each, or 1 directional light with 1 cascade where the webgl feature is on, the target is wasm32 and the webgpu feature is off, cap rectangular lights at 8 on the non-clustered uniform path for devices without storage buffers, and log one warning the first time each cap is exceeded.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:230`, `crates/bevy_pbr/src/render/light.rs:236`, `crates/bevy_pbr/src/render/light.rs:242`, `crates/bevy_pbr/src/render/light.rs:244`, `crates/bevy_pbr/src/render/light.rs:246`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:230`, `crates/bevy_pbr/src/render/light.rs:236`, `crates/bevy_pbr/src/render/light.rs:246`, `crates/bevy_pbr/src/render/light.rs:1182`, `crates/bevy_pbr/src/render/light.rs:1773`, `crates/bevy_pbr/src/render/light.rs:2072`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-01, BG-15 (groups and gaps are defined in design.md).
 
@@ -174,7 +222,13 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 - **GIVEN** 11 directional lights on native
 - **WHEN** the view lights are prepared
-- **THEN** 10 lights are uploaded and a warning is logged
+- **THEN** 10 lights are uploaded and one warning is logged
+
+#### Scenario: Clustered rect lights
+
+- **GIVEN** 9 rectangular lights with storage buffers available
+- **WHEN** the view lights are prepared
+- **THEN** no rectangular light warning is logged and the lights are clustered
 
 #### Scenario: Negative control
 
@@ -184,17 +238,17 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-024 Light extraction
 
-When the render world extracts lights, the Hearth PBR renderer shall copy every visible point, spot, rectangular and directional light with its colour scaled by intensity, its range, its shadow settings and its transform.
+When the render world extracts lights, the Hearth PBR renderer shall copy each changed point, spot, rectangular and directional light whose view visibility is set, with point and spot intensity divided by 4 pi, rectangular intensity divided by pi times its scaled area, and spot outer angles clamped below pi over 2, and remove the extracted data of each light that is not visible.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:81`, `crates/bevy_pbr/src/render/light.rs:333`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:333`, `crates/bevy_pbr/src/render/light.rs:482`, `crates/bevy_pbr/src/render/light.rs:574`, `crates/bevy_pbr/src/render/light.rs:690`, `crates/bevy_pbr/src/render/light.rs:926`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a visible point light and a hidden spot light
+- **GIVEN** a visible point light of 1000 lumens and a hidden spot light
 - **WHEN** extraction runs
-- **THEN** the render world holds one extracted point light
+- **THEN** the render world holds one extracted point light with intensity about 79.58 and no extracted spot light
 
 #### Scenario: Negative control
 
@@ -204,17 +258,29 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-025 Shadow views and passes
 
-When lights with shadow maps enabled are prepared, the Hearth PBR renderer shall create six cube-face shadow views per point light, one view per spot light and one view per directional cascade, and render shadow casters into them in an early and a late shadow pass.
+When lights with shadow maps enabled are prepared, the Hearth PBR renderer shall create six cube-face shadow views per shadowed point light and one shared view per shadowed spot light, within the texture array limits, plus one view per cascade of each shadowed directional light for each camera view, and render them in an early shadow pass followed by a late shadow pass that draws only views with occlusion culling.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:1051`, `crates/bevy_pbr/src/render/light.rs:2918`, `crates/bevy_pbr/src/render/light.rs:2924`, `crates/bevy_pbr/src/render/light.rs:2946`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:1582`, `crates/bevy_pbr/src/render/light.rs:1641`, `crates/bevy_pbr/src/render/light.rs:1678`, `crates/bevy_pbr/src/render/light.rs:1947`, `crates/bevy_pbr/src/render/light.rs:3038`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-04, BG-08, BG-09, BG-15 (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** one shadowed point light and one shadowed spot light
+- **GIVEN** one shadowed point light, one shadowed spot light and one camera
 - **WHEN** lights are prepared
 - **THEN** seven shadow views exist
+
+#### Scenario: Directional per camera
+
+- **GIVEN** one shadowed directional light with 4 cascades and two cameras
+- **WHEN** lights are prepared
+- **THEN** eight directional shadow views exist
+
+#### Scenario: Late pass skipped
+
+- **GIVEN** a shadow view without occlusion culling
+- **WHEN** the late shadow pass runs
+- **THEN** no render pass is recorded for that view
 
 #### Scenario: Negative control
 
@@ -224,9 +290,9 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-026 Shadow caster queueing
 
-When shadow views are queued, the Hearth PBR renderer shall queue each visible shadow-casting mesh with its material's shadow pipeline, reusing a specialised pipeline until the light key or the material changes.
+When shadow views are queued, the Hearth PBR renderer shall queue each visible mesh that is a shadow caster, whose material has shadows enabled and whose render layers intersect the light layers, with its material prepass pipeline specialised for the light key, reusing the cached pipeline until the light key changes or the mesh is marked for respecialisation.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:2370`, `crates/bevy_pbr/src/render/light.rs:2670`, `crates/bevy_pbr/src/render/light.rs:2800`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:2370`, `crates/bevy_pbr/src/render/light.rs:2441`, `crates/bevy_pbr/src/render/light.rs:2520`, `crates/bevy_pbr/src/render/light.rs:2556`, `crates/bevy_pbr/src/render/light.rs:2670`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-03, BG-08, BG-15 (groups and gaps are defined in design.md).
 
@@ -236,6 +302,12 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **WHEN** shadows are queued twice
 - **THEN** the pipeline is specialised once
 
+#### Scenario: Material without shadows
+
+- **GIVEN** a mesh whose material has shadows disabled
+- **WHEN** shadows are specialised and queued
+- **THEN** the mesh is in no shadow phase
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build: a build that respecialises every frame
@@ -244,9 +316,9 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-027 Contact shadows
 
-While a camera holds the contact shadows component, the Hearth PBR renderer shall ray-march the depth buffer from each fragment toward each light with contact shadows enabled using the configured step count, length and thickness.
+While a camera holds the contact shadows component, which requires the depth prepass, the Hearth PBR renderer shall ray-march the depth prepass from each shadow-receiving fragment toward each point, spot or directional light with contact shadows enabled and a shadow factor above 0, using the configured step count, length and thickness, which default to 16, 0.3 and 0.1, and multiply that shadow factor by the result.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/contact_shadows.rs:25`, `crates/bevy_pbr/src/contact_shadows.rs:37`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/contact_shadows.rs:36`, `crates/bevy_pbr/src/contact_shadows.rs:50`, `crates/bevy_pbr/src/render/pbr_functions.wesl:289`, `crates/bevy_pbr/src/render/pbr_functions.wesl:460`, `crates/bevy_pbr/src/render/pbr_functions.wesl:484`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-15 (groups and gaps are defined in design.md).
 
@@ -255,6 +327,12 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **GIVEN** a camera with contact shadows and a point light with contact shadows enabled
 - **WHEN** the frame renders
 - **THEN** fragments occluded within the ray length are darkened
+
+#### Scenario: Zero steps
+
+- **GIVEN** a camera with contact shadows set to 0 steps
+- **WHEN** the frame renders
+- **THEN** no contact shadow is applied
 
 #### Scenario: Negative control
 
