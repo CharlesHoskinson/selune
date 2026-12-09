@@ -6,7 +6,7 @@
 
 When an animation graph is created, the Hearth animation module shall hold exactly one node, a blend root with weight 1 and mask 0, and no mask groups.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:494`, `crates/bevy_animation/src/graph.rs:795`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:494`; `crates/bevy_animation/src/graph.rs:795`.
 
 Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -24,17 +24,17 @@ Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none
 
 ### Requirement: HXT-023 Adding graph nodes
 
-When a clip, blend or additive blend node is added under a parent with a weight, the Hearth animation module shall append a node of that kind with that weight and the given mask, add an edge from the parent to it, and return the index of the new node.
+When a clip, blend or additive blend node is added under a parent with a weight, the Hearth animation module shall append a node of that kind with that weight and mask 0, or the given mask for the forms that take a mask, add an edge from the parent to it, and return the index of the new node, which equals the node count before the call.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:537`, `crates/bevy_animation/src/graph.rs:641`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:543`; `crates/bevy_animation/src/graph.rs:563`; `crates/bevy_animation/src/graph.rs:602`; `crates/bevy_animation/src/graph.rs:625`; `crates/bevy_animation/src/graph.rs:646`; `crates/bevy_animation/src/graph.rs:669`.
 
 Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a new graph
-- **WHEN** a blend node of weight 0.5 is added under the root and a clip under the blend node
-- **THEN** the graph has 3 nodes and edges root to blend and blend to clip
+- **WHEN** a blend node of weight 0.5 with mask 4 is added under the root and a clip of weight 1 under the blend node
+- **THEN** the returned indices are 1 and 2, the graph has 3 nodes, the blend node has mask 4, the clip node has mask 0 and the edges are root to blend and blend to clip
 
 #### Scenario: Negative control
 
@@ -64,9 +64,9 @@ Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none
 
 ### Requirement: HXT-025 Mask bits
 
-When a target is added to mask group n or a node gains or loses mask group n, the Hearth animation module shall set or clear bit n of the 64-bit target mask or node mask accordingly.
+When a target is added to mask group n, or a node gains or loses mask group n, for n from 0 to 63, the Hearth animation module shall set bit n of the 64-bit target mask, keeping the bits already set, or set or clear bit n of the node mask accordingly.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:736`, `crates/bevy_animation/src/graph.rs:767`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:737`; `crates/bevy_animation/src/graph.rs:748`; `crates/bevy_animation/src/graph.rs:759`; `crates/bevy_animation/src/graph.rs:768`; `crates/bevy_animation/src/graph.rs:777`.
 
 Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -84,9 +84,9 @@ Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none
 
 ### Requirement: HXT-026 Masked clips skip a target
 
-While a target belongs to a mask group whose bit is set in the accumulated mask of a clip node, the accumulated mask being the union of the node masks on the path from the root to the node, the Hearth animation module shall leave that clip out of the evaluation of that target.
+While a target belongs to a mask group whose bit is set in the accumulated mask of a clip node, the accumulated mask being the union of the node masks on the path from the root to the node including its own, the Hearth animation module shall leave that clip, its curves and its targeted events, out of the evaluation of that target.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:1069`, `crates/bevy_animation/src/lib.rs:1230`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:1069`; `crates/bevy_animation/src/lib.rs:1230`.
 
 Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -106,7 +106,7 @@ Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none
 
 When an animation graph is saved, the Hearth animation module shall write it as RON in the serialized graph form, with each clip node naming the asset path of its clip and with weights, masks, edges, root and mask groups kept.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:722`, `crates/bevy_animation/src/graph.rs:869`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:726`; `crates/bevy_animation/src/graph.rs:727`; `crates/bevy_animation/src/graph.rs:881`; `crates/bevy_animation/src/graph.rs:898`.
 
 Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -126,7 +126,7 @@ Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none
 
 If a graph to be saved holds a clip handle that has no asset path, then the Hearth animation module shall refuse the save with a non-path handle error.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:888`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:886`; `crates/bevy_animation/src/graph.rs:888`; `crates/bevy_animation/src/graph.rs:727`.
 
 Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -134,7 +134,7 @@ Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none
 
 - **GIVEN** a graph with a clip added from memory
 - **WHEN** it is saved
-- **THEN** the save returns a non-path handle error and writes nothing
+- **THEN** the save fails with a conversion error that wraps the non-path handle error
 
 #### Scenario: Negative control
 
@@ -144,9 +144,9 @@ Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none
 
 ### Requirement: HXT-029 Graph asset loading
 
-When an asset with the extension animgraph or animgraph.ron is loaded, the Hearth animation module shall parse it as a RON serialized graph, load each referenced clip path as a dependency and build a graph with the same nodes, weights, masks, edges, root and mask groups.
+When an asset with the extension animgraph or animgraph.ron is loaded, the Hearth animation module shall parse it as a RON serialized graph, load each referenced clip path as a dependency and build a graph with the same nodes in the same index order, weights, masks, edges, root and mask groups.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:811`, `crates/bevy_animation/src/graph.rs:865`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:829`; `crates/bevy_animation/src/graph.rs:845`; `crates/bevy_animation/src/graph.rs:855`; `crates/bevy_animation/src/graph.rs:857`; `crates/bevy_animation/src/graph.rs:865`.
 
 Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -164,9 +164,9 @@ Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none
 
 ### Requirement: HXT-030 Graph loading errors
 
-If a graph asset cannot be read or parsed, then the Hearth animation module shall fail the load with an error that names the I/O, RON or spanned RON cause.
+If a graph asset cannot be read or parsed, then the Hearth animation module shall fail the load with an I/O error for a read failure and a spanned RON error, carrying the position, for a RON syntax or shape error.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:264`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:825`; `crates/bevy_animation/src/graph.rs:829`; `crates/bevy_animation/src/graph.rs:831`.
 
 Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -184,21 +184,21 @@ Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none
 
 ### Requirement: HXT-031 Threaded graph rebuild
 
-When an animation graph is added, modified or loaded with its dependencies, or a clip it uses changes, the Hearth animation module shall rebuild the graph evaluation order as a postorder traversal from the root with the children of each node sorted by node index.
+When an animation graph is added, modified or loaded with its dependencies, the Hearth animation module shall rebuild its evaluation order as a postorder traversal from the root that visits the children of each node in descending node index order and records the children of each node in ascending node index order.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:916`, `crates/bevy_animation/src/graph.rs:1076`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:937`; `crates/bevy_animation/src/graph.rs:965`; `crates/bevy_animation/src/graph.rs:1076`; `crates/bevy_animation/src/graph.rs:1084`; `crates/bevy_animation/src/graph.rs:1089`.
 
 Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a graph whose nodes were added in an arbitrary order
+- **GIVEN** a graph with root 0, children 1, 2 and 3 of the root and children 4 and 5 of node 1, added in the order 1, 2, 3, 4, 5
 - **WHEN** the graph is threaded
-- **THEN** each node appears after all its children and siblings appear in index order
+- **THEN** the evaluation order is 3, 2, 5, 4, 1, 0 and the recorded children are 1, 2, 3 for the root and 4, 5 for node 1
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that keeps insertion order of children
+- **GIVEN** a fault-injected Hearth build: a build that visits children in ascending node index order
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HXT-031 fails
 
@@ -224,9 +224,9 @@ Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none
 
 ### Requirement: HXT-033 Per-target subgraphs
 
-When a graph evaluation order is rebuilt, the Hearth animation module shall build for each animated target a subgraph in postorder that keeps the clip nodes whose clip has curves or events for that target and the blend and add nodes with at least one kept child, and only edges between kept nodes.
+When a graph evaluation order is rebuilt, or a clip that the graph uses is added, modified or loaded with its dependencies, the Hearth animation module shall build, for each target id with curves in a loaded clip of the graph, a subgraph in evaluation order that keeps the clip nodes whose loaded clip has curves or events for that target and the blend and add nodes with a kept child, and only edges to kept nodes.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:1148`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:1004`; `crates/bevy_animation/src/graph.rs:1125`; `crates/bevy_animation/src/graph.rs:1171`; `crates/bevy_animation/src/graph.rs:1188`; `crates/bevy_animation/src/graph.rs:1270`.
 
 Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none (groups and gaps are defined in design.md).
 

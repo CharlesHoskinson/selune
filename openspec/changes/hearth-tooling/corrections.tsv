@@ -1,0 +1,185 @@
+id	before	citation_before	change	note
+HXT-001	correct	partial	citation	Statement matches; cited fn headers, re-pointed to the is_finite guard and max at lib.rs:290 and :310.
+HXT-002	correct	partial	statement,scenario,citation	Made root list vs per-target list explicit; binary_search insert at lib.rs:454 keeps ascending order (equal-time order unspecified); duration max at :452.
+HXT-003	partial	partial	statement,scenario,citation	Codex: a match also needs the sample to downcast to the property type (lib.rs:391); time clamped to curve domain; scenario adds a time past the domain end.
+HXT-004	correct	partial	scenario,citation	Hash is correct (usize LE length then bytes, from_sha1_bytes sets v5 bits); cited fn header, re-pointed to lib.rs:1371/1375; Bevy test has no stored reference ids.
+HXT-005	partial	wrong	statement,scenario,citation	Cited the AnimatedBy struct decl; behaviour is players.get(player_id) at lib.rs:1115; missing player/graph handle or unloaded graph leaves the target unanimated.
+HXT-006	partial	partial	statement,citation,split	Fires only for unpaused active clips passing event time (lib.rs:1040, :1253); targeted events gated by weight, mask and subgraph, moved to HXT-171; cited struct decl at animation_event.rs:21.
+HXT-007	correct	partial	citation,scenario	Defaults match Default impl lib.rs:545; repeat default is the #[default] Never at lib.rs:485 (484 was the reflect attribute). Scenario now checks seek, last seek and paused.
+HXT-008	correct	correct	none	is_finished lib.rs:566: Forever false, Never completions>=1, Count(n) completions>=n. Scenario values recomputed and hold.
+HXT-009	partial	correct	statement,scenario,citation,split	update clears just_completed and sets last_seek_time even when already finished (lib.rs:577-581); elapsed/seek move only if unfinished; wrap moved to HXT-172.
+HXT-010	partial	correct	statement,scenario,citation	just_completed is cleared at the start of the next update (lib.rs:577), not per frame; a paused animation keeps it. Finished animations count nothing. Scenario uses repeat forever.
+HXT-011	partial	correct	statement,scenario	Zero-duration reset (lib.rs:594) runs only for an unfinished, unpaused animation (early return lib.rs:580); scenario now uses repeat forever.
+HXT-012	partial	partial	statement,citation	advance_animations skips update when paused (lib.rs:1073) so last seek and just_completed also stay; event triggers skip paused (lib.rs:1018, 1241). 631 was a doc line.
+HXT-013	partial	correct	statement,scenario,citation	replay (lib.rs:611) resets completions, elapsed, seek, last seek, just_completed only; weight, speed, repeat, paused are kept. start inserts default then replays (lib.rs:876).
+HXT-014	partial	correct	scenario,citation	Statement right (lib.rs:714), but the old scenario ran a frame whose update overwrites last_seek_time, so the negative control could not fail; now reads events before advance.
+HXT-015	wrong	correct	statement,scenario,citation	seek_to/rewind keep old seek as last (lib.rs:725,736) but advance_animations runs before event dispatch and overwrites it (lib.rs:578); seek_all_by does not clamp (lib.rs:982).
+HXT-016	partial	correct	statement	play uses entry().or_default() (lib.rs:883): it also inserts a default active animation for an inactive node; stop removes (lib.rs:889).
+HXT-017	correct	correct	citation	adjust_speeds multiplies each speed by the factor (lib.rs:967-968); citation moved from the signature to the body.
+HXT-018	correct	correct	statement,scenario,citation	Transition added only if the old main is active in the player and unpaused (transition.rs:84-88); retain cancels transitions to new node (98); start (100).
+HXT-019	correct	correct	statement,citation	Transitions whose animation is not active still decline but take no weight (transition.rs:129); main gets remaining only if active (136-140).
+HXT-020	correct	correct	statement,citation	Expiry tests current_weight <= 0 (transition.rs:152) and stops the animation (154); weight cannot go below 0 because of max(0).
+HXT-021	partial	partial	statement,scenario,citation	thread_animation_graphs also runs before AssetEventSystems (lib.rs:1325); chain, AnimationSystems set and before TransformSystems::Propagate at lib.rs:1338-1340.
+HXT-022	correct	correct	none	new() adds one default node: Blend, weight 1, mask 0; mask_groups empty (graph.rs:494-501, :795).
+HXT-023	partial	partial	statement,scenario,citation	Plain forms give mask 0, with_mask forms the given mask; index is next node index; cited only add_clip and add_additive_blend headers, now all six bodies.
+HXT-024	correct	correct	none	from_clips calls add_clips with weight 1 under root, indices 1..n in order (graph.rs:522-528).
+HXT-025	partial	partial	statement,citation	1<<n on u64 is valid only for n 0..63 (debug panic or wrap otherwise, not required); target mask ORs into existing bits (graph.rs:737); node add/remove at :748/:759.
+HXT-026	correct	correct	statement	Accumulated mask includes the node own mask (graph.rs:1069); masked clip skipped before events and curves (lib.rs:1228-1234), so its targeted events are skipped too.
+HXT-027	correct	partial	citation	Statement matches; cited save fn header and TryFrom impl header, re-pointed to serializer and conversion lines graph.rs:726-727, :881, :898.
+HXT-028	partial	partial	scenario,citation	Error is AnimationGraphSaveError::ConvertToSerialized wrapping NonPathHandleError (graph.rs:888, :727); "writes nothing" removed: serializer is built before conversion and ron source not checked.
+HXT-029	correct	partial	statement,citation	Nodes are re-added in serialized order so indices are kept (graph.rs:841-855); cited impl header, re-pointed to parse, load, edge, build and extension lines.
+HXT-030	partial	wrong	statement,citation	Cited the error enum decl; load produces Io from read (graph.rs:825) and SpannedRon via span_error (:831); Ron and legacy AssetId variants are not produced by this path.
+HXT-031	partial	partial	statement,scenario,citation	Postorder visits kids in descending index order (graph.rs:1084), records kids ascending (:1076); clip changes rebuild only subgraphs, moved to HXT-033.
+HXT-032	correct	correct	none	Removed event drops the threaded graph and its clip_to_graphs entries (graph.rs:981-989).
+HXT-033	partial	partial	statement,citation	Subgraphs only for target ids that are curve keys of loaded clips (graph.rs:1125); also rebuilt on clip Added/Modified/LoadedWithDependencies (:1004); edges only to kept nodes (:1270).
+HXT-034	partial	partial	citation,statement	Blend loops at animatable.rs:42/67/106 start from Default (colour defaults not zero: white, (1,0,0,1), (0,0,0,1)); only 5 colour types (92-96); unclamped lerp.
+HXT-035	partial	partial	statement,citation	Line 172/200 are impl headers. Additive inputs premultiply slerp(identity,input,w) onto running value; Rot2 slerp via angle_to is shortest path.
+HXT-036	partial	partial	statement,citation	max_by_key keeps the last of tied weights; FloatOrd ranks NaN lowest; empty gives false (animatable.rs:127).
+HXT-037	partial	partial	statement,citation	Blend starts translation and scale at zero and rotation at identity (animatable.rs:143); per-component vector/quaternion rules.
+HXT-038	partial	partial	scenario,citation	Old acceptance had zero derivatives so the no-duration fault passed. New: d0 1, duration 3 gives 0.875 (fault gives 0.625).
+HXT-039	correct	partial	citation	Line 250 is the fn signature; index lookup at 253/257 and key at 269.
+HXT-040	partial	partial	statement,citation	Bevy panics (no error value); also a non-decimal tuple field name aborts (parse expect at 259).
+HXT-041	partial	partial	statement,scenario,citation	commit_all stops at the first error (lib.rs:850 ?), so remaining properties of that target are not written that frame; other targets continue.
+HXT-042	partial	partial	statement,citation	First child seeds the register, later ones lerp by w/sum (506); push at 541 with node weight (lib.rs:1191); push_blend_register pushes nothing if no child pushed (541).
+HXT-043	partial	partial	statement,citation	Additive blend via Animatable (slerp composition for rotations), first child scaled by weight (522); nothing is pushed if no child pushed a value (541).
+HXT-044	partial	partial	statement,scenario,citation	Clip skipped when weight 0 or masked out (lib.rs:1228); seek time 2 needs clip duration over 2. Weight at 1268.
+HXT-045	correct	partial	scenario,citation	Old acceptance sampled at endpoints so unclamped fault passed; new uses function curve sampled at 2.
+HXT-046	partial	correct	statement,scenario,citation	Codex: checked Curve::sample returns None at 2; requirement now names clamped sampling (animation_curves.rs:739).
+HXT-047	correct	partial	citation	Line 27 covers single curves; wide stepped rule is at gltf_curves.rs:252.
+HXT-048	partial	partial	statement,scenario,citation	Only tangents are scaled by the interval (gltf_curves.rs:383). Zero-tangent acceptance could not catch a tangent swap; new case gives 0.75.
+HXT-049	correct	correct	none	Interpolates Vec4 and normalises at gltf_curves.rs:136; Codex agrees.
+HXT-050	correct	wrong	citation	Line 173 is the struct declaration; lerp at gltf_curves.rs:195, width inference at cores.rs:592.
+HXT-051	correct	partial	citation	Line 352 computes the divisor; the refusal is at gltf_curves.rs:354.
+HXT-052	partial	partial	statement,citation	Codex applied: sample at morph.rs:107, combine at 161, write at 212; zip writes only up to the shorter weight list.
+HXT-053	correct	partial	scenario,citation	Old acceptance had no event at the new seek time so the inclusion fault passed; new window 0.25 to 0.75.
+HXT-054	partial	partial	statement,citation,split	Statement covered only wrapping though titled reverse; non-wrapping reverse window moved to HXT-173. Looping arms at lib.rs:1516/1526.
+HXT-055	correct	correct	none	Early return when finished and not just completed (lib.rs:1474).
+HXT-056	correct	correct	statement,scenario	Made render layers concrete (only layer 0) and listed all defaults in THEN; Default impls config.rs:237 and :276 set the values.
+HXT-057	correct	partial	statement,scenario,citation	config.rs:99 is the struct; insert replaces the old pair (HashMap insert, :196) and typed lookups return None for absent types (:134). Scenario now checks replacement.
+HXT-058	correct	partial	citation	config.rs:120 is the fn signature; the panic naming the type path and init_gizmo_group is at :122 and :159.
+HXT-059	partial	partial	statement,scenario,citation	Guard is presence of GizmoStorage<Config,()> (lib.rs:144); register inserts a default config replacing any stored pair; slot reserved as None at :154.
+HXT-060	correct	partial	citation	lib.rs:185 is the signature; init_gizmo_group then store.insert at :190 and :194.
+HXT-061	correct	partial	citation	gizmos.rs:403 is the line() signature; enabled is cached at param fetch (:254) and every draw method returns early (:404, :502).
+HXT-062	partial	partial	statement,scenario,citation	Error is SystemParamValidationError::invalid (skipped=false), so it goes to the error handler (default panics); the old scenario said the system is skipped.
+HXT-063	partial	partial	statement,scenario,citation	update_gizmo_meshes reuses the asset in a filled slot (lib.rs:296-303) or adds a new enabled asset (:317); old scenario wrongly said the asset is emptied after frame 2.
+HXT-064	correct	correct	statement,scenario	IndexMap insert on an existing key keeps the slot position (lib.rs:295); added that ordering fact to the statement and scenario.
+HXT-065	partial	partial	statement,scenario,citation	Fixed storage is cleared at FixedFirst only when a step runs (lib.rs:266), so with several steps per frame only the last step survives; propagated in Last (:279).
+HXT-066	correct	correct	citation	Behaviour matches SystemBuffer::queue else branch; added gizmos.rs:345 (append when storage exists) next to :353.
+HXT-067	partial	partial	statement,scenario,citation	flush_global_gizmos (global.rs:20, :29) extends the default Gizmos buffer fields directly, bypassing the enabled flag; not limited to draws made outside systems.
+HXT-068	partial	partial	statement,citation	Render extract_linegizmos (retained.rs:35-77) uses entity RenderLayers or default and checks no group config; bevy_gizmos retained.rs:67 is only the struct.
+HXT-069	partial	partial	statement,scenario,citation	Made the colour concrete: Oklcha::lch(0.75, 0.1, hue) with hue = index wrapping_mul 2654435769 times 360/u32::MAX (oklcha.rs:102-103).
+HXT-070	partial	partial	statement,scenario,citation	SkinnedMeshBoundsGizmoPlugin is added only with the bevy_mesh feature (lib.rs:120-121); scenario now checks the frustum group too.
+HXT-071	correct	correct	statement,citation	Line/ray/2D/gradient append 2 list points and 2 colours (gizmos.rs:403-455,722,847); added 2D z=0 and enabled gate, cited gradient and 2D code.
+HXT-072	correct	correct	statement,citation	linestrip extends positions plus NaN and NaN colour (gizmos.rs:505,935); added gradient strip colours (583) and empty-strip case (separator only).
+HXT-073	wrong	partial	statement,scenario,citation	lineloop re-appends first AND second point (gizmos.rs:536) giving A,B,C,A,B; empty list still appends the NaN separator, not nothing.
+HXT-074	partial	partial	statement,scenario,citation	rect is lineloop of rect_inner corners; cube/aabb_3d take a transform and draw a 10-point strip plus 3 list segments (gizmos.rs:637-706); aabb was uncited.
+HXT-075	partial	partial	statement,scenario,citation	Codex applied: double-ended shaft is 2 segments from midpoint (arrows.rs:73); tips at 45 deg; scenario now length 20 so tip 2 differs from fixed-1 fault.
+HXT-076	partial	partial	statement,scenario,citation	axes: arrows with default tip, basic GREEN is sRGB (0,0.502,0); axes_2d draws only X,Y using xy of points (arrows.rs:229); cited basic.rs:19.
+HXT-077	partial	partial	statement,scenario,citation	2D arc starts at local +Y CCW (arcs.rs:110-113); 3D starts at +X around local Y with angle clamped to +-TAU (513); default res ceil(32|a|/TAU) (523).
+HXT-078	partial	partial	statement,scenario,citation	2D long = signed angle - TAU (arcs.rs:409) so a CW short angle yields -5/4 turn; 3D uses unsigned angle and TAU-angle, 0 stays 0 (276); radius=|from-centre|.
+HXT-079	partial	partial	statement,scenario,citation	Circle/ellipse are closed strips of res+1 points from local +Y (circles.rs:13), not loops; sphere = 3 circles rotated Z->each axis (348).
+HXT-080	correct	partial	citation	cross draws line(+axis*h, -axis*h) per local axis (cross.rs:40,73); old citation was the fn signature.
+HXT-081	partial	partial	statement,scenario,citation	Out-of-domain times are dropped (sample_iter flatten / filter_map, curves.rs:47,121); gradient colour is paired per time, not sampled from a curve.
+HXT-082	partial	partial	statement,scenario,citation	Line count per axis is cells-1 min 1 or cells+1 with outer edges (grid.rs:387); skew via tan; 2D grid passes z cells 0 with outer z on (164) giving zero-length segments.
+HXT-083	partial	partial	statement,citation	Radius clamped to min(|r|, half sizes) (rounded_box.rs:92-96); negative radius concave; zero area draws one line (103); cuboid = 6 rounded rects or cube at radius 0.
+HXT-084	wrong	partial	statement,scenario,citation,split	2D line spans +-100000 (total 200000, dim2.rs:494) not 100000; arcs/sectors/capsules use angle-based default res, only circles/ellipses/annuli 32. Lines moved to HXT-178.
+HXT-085	wrong	partial	statement,scenario,citation,split	Sphere primitive uses sphere() at 32 not 5 (dim3.rs:78); capsule caps circles use 32 (541); cone uses height_resolution only. Lines/planes moved to HXT-179.
+HXT-086	partial	partial	statement,scenario,citation	Tab goes to next multiple of 4 space advances (stroke_text.rs:363), not 4 spaces; non-ASCII advances space (16*scale); measure = widest line x lines*1.3*28*scale.
+HXT-087	partial	partial	statement,scenario,citation	Anchor offsets the measured bounds (stroke_text.rs:262), so "I" is centred in x only: (0,9.8)-(0,-11.2); strokes <2 points skipped, closed strokes repeat point 2 (139).
+HXT-088	partial	partial	statement,scenario,citation	Both draw systems skip entities whose ViewVisibility is absent or false (aabb.rs:113) and need GlobalTransform; shown entities draw regardless of draw_all; added visibility gate line.
+HXT-089	partial	correct	statement,scenario,citation	Frustum drawn as 12 edges only if Frustum::corners is Some (frustum.rs:134); no visibility check unlike AABB; citations moved to the loop bodies.
+HXT-090	partial	partial	statement,scenario,citation	Needs DynamicSkinnedMeshBounds, loaded mesh skinned bounds and inverse bindposes; each joint AABB placed by joint GlobalTransform times inverse bindpose, joints lacking either skipped (rs:94-109).
+HXT-091	correct	correct	none	Default settings (rs:164) and PostUpdate drag before / hover after TransformSystems::Propagate (rs:232) match.
+HXT-092	correct	correct	none	effective_space forces Local in Scale mode (rs:755); gizmo_rotation is identity in World and global rotation in Local (rs:764).
+HXT-093	partial	partial	statement,scenario,citation	Segments in translate/scale, 64-sample rings in rotate; size times cam distance*screen_scale_factor if >0; strict < keeps first of X,Y,Z and axis over view; needs focus, camera, cursor.
+HXT-094	partial	partial	statement,scenario,citation	resolve_gizmo_camera! expands in hover and drag, so warn_once fires once per call site; also warns once on two or more marked cameras; hover reaches it only with a focus and no active drag.
+HXT-095	partial	partial	statement,scenario,citation	Axis drag snaps the projected delta added to start translation (rs:540); view handle snaps each component of the absolute result (rs:521); updates every frame while Left held.
+HXT-096	partial	partial	statement,citation	Rotation axis is camera forward for the view ring (rs:549); delta quaternion premultiplies the start rotation (rs:569); atan2 angle snapped by round (rs:564).
+HXT-097	partial	partial	statement,scenario,citation	Axis factor is 1+(ratio-1)*sensitivity, 1 if start distance ~0 (rs:595); clamp 0.01 on changed components only; view snap sets all axes to snapped X, min increment (rs:637).
+HXT-098	partial	partial	statement,citation	Grab mode saved and set Confined at drag start (rs:481); restored on the first drag run with Left not pressed, not just_released (rs:651), only if confine_cursor is still on.
+HXT-099	correct	partial	citation	Defaults match; cites were impl Default lines, re-pointed to field values fps_overlay.rs:128-133,166-167.
+HXT-100	correct	partial	statement,citation	Plugins added only when missing (71,75), warn below 50 ms at build (79), z index i32::MAX-32 at Startup (200); cites were impl and const lines.
+HXT-101	partial	partial	statement,citation	update_text is not gated on enabled; timer interval fixed at build (100); text unchanged when smoothed() is None. Old cite 283 was toggle_display.
+HXT-102	partial	partial	statement,citation	Runs only on config change (97); Single on graph node fails on wasm32 without webgpu so the system is skipped and text never hides there.
+HXT-103	partial	correct	statement,citation	Change-driven; enabled graph resized to 6x and 2x evaluated font size (304-305); initial display set at spawn (229).
+HXT-104	partial	partial	statement,citation	Graph node skip is unconditional under cfg (213,221); warning only when graph enabled in config (215).
+HXT-105	partial	correct	statement,scenario	is_plugin_added check at build (mod.rs:37-38) needs the diagnostics plugin added earlier; only-graph app panics first in load_internal_asset (mod.rs:29-34); scenario adds asset+shader.
+HXT-106	partial	partial	statement,scenario,citation,split	dt_min/dt_max are linear (1/72,1/30), log2 kept separately; update skips if graph disabled or diagnostic missing; ms to s (119). Bounds moved to HXT-180.
+HXT-107	partial	partial	statement,scenario,citation	Suffix is appended after "No sample" too (323-324); Missing has none; cites were fn decls.
+HXT-108	partial	partial	statement,scenario,citation	Precision 4 and smoothed only for items from a path (208-209); default overlay has no items; fonts 12/10 px; plane PreStartup. Neg control now detectable.
+HXT-109	partial	partial	statement,scenario,citation	Trigger-to-effect mapping made explicit; press re-parents as last plane child (516, uncited before); acceptance now detects 400 ms fault.
+HXT-110	correct	partial	statement,citation	Exact OKLCH values added; defaults come via required component (92); major interval 0 treated as 1 (172).
+HXT-111	partial	partial	statement,scenario,citation	Draw only for visible grids in Transparent3d, no depth write, alpha blend, camera settings override (247); acceptance now has an in-plane camera.
+HXT-112	partial	partial	statement,scenario,citation	Keybindings off by default (144), keys configurable; opacity ladder uses < thresholds, >=1 goes to 0.5 (287-294); acceptance now detects default-on fault.
+HXT-113	partial	partial	statement,scenario,citation,split	From disabled picks first supported mode (224); pyramid mips step without support check (242); wrap disables (268). Support rules moved to HXT-181.
+HXT-114	correct	partial	citation	Logging set gated by is_enabled (114), noisy-only items (99,105,107,110); cites were impl and enum lines.
+HXT-115	correct	partial	scenario,citation	Offset is (pos - viewport.min + 5)/UiScale (287,296-297); GIVEN now fixes UI scale 1. Old cite 179 belongs to HXT-116.
+HXT-116	partial	partial	statement,scenario,citation	pointer_debug_visibility runs each PreUpdate in PostHover (92) and sets Hidden for Disabled, Visible for any other mode (184-188); old text omitted the visible case; cite was fn decl.
+HXT-117	partial	partial	statement,citation	Line 36 is Default. System at easy_screenshot.rs:50 needs a Single primary window and saves relative to the working directory on input_just_pressed.
+HXT-118	partial	partial	statement,scenario,citation	Line 137 is Default. Frames are screenshots taken when none pending, not one per app frame; pts = frame_time*n, fps = 1000/33 = 30; output_dir created.
+HXT-119	partial	partial	statement,scenario,citation	Observer advances virtual time by frame_time and copies it into Time<()> (line 329-330); a screenshot is re-requested when none is pending (321).
+HXT-120	partial	partial	statement,scenario,citation	Stop unpauses (316) and sends Stop; encoder thread flushes delayed frames asynchronously (219-228); no encoder means no data written.
+HXT-121	correct	correct	none	Windows build only logs the warning at line 183 and adds no message or systems.
+HXT-122	partial	partial	statement,citation	Line 29 is the impl header. Single query needs exactly one Camera with CameraMovement; smooth_nudge factor 1-exp(-decay*dt), Quat uses slerp.
+HXT-123	partial	partial	statement,citation	Any read error gives the default config (unwrap_or_default, line 44); wasm32 embeds ci_testing_config.ron; a pre-inserted resource is cloned (55).
+HXT-124	partial	correct	statement,citation	The embedded wasm config also panics with the same message (mod.rs:50).
+HXT-125	partial	partial	statement,scenario,citation	Counter is a Local starting at 0 incremented per run; due events removed and run in order; recording messages only under screenrecording; MoveCamera needs a single Camera.
+HXT-126	wrong	partial	statement,scenario,citation	ManualDuration drives Time<Real>; first update advances 0 (real.rs:100); 0.1 f32 is not exact so 10 frames gave 0.9 s, not 1 s; virtual clamps at 250 ms.
+HXT-127	partial	partial	statement,scenario,citation	Line 58 is the impl header. The running host schedule (Main) is out of Schedules and not exported; RON uses \n newlines (130); run_once before run_main.
+HXT-128	correct	correct	none	initialize returns None for a built schedule and the error is returned with Warning severity before any file is created.
+HXT-129	partial	partial	statement,citation	Line 176 is the signature. Sort is by priority then byte order of short names (195), only highest kept (200), duplicates not removed.
+HXT-130	partial	partial	statement,scenario,citation	Line 278 is LabelResolutionPlugin, not the registry. register uses HashMap insert so re-registration replaces the priority (246).
+HXT-131	correct	partial	citation	Line 10 is the signature; the last-message read, same-state suffix and info log are at states.rs:12, 21, 26.
+HXT-132	partial	partial	statement,citation	Entities with unloaded meshes or failing global transforms are skipped (24, 28) and merge errors are ignored (35).
+HXT-133	partial	correct	statement	Default also sets vertical_movement_axis World (world-aligned up/down); added. All other values match free_camera.rs:138.
+HXT-134	correct	correct	none	Default state: enabled, pitch/yaw 0, multiplier 1, velocity zero, no rotation curve (free_camera.rs:242).
+HXT-135	partial	partial	statement,citation	Clamp lower bound is f32::EPSILON (machine epsilon), not the smallest positive float; scroll converted to lines; only with exactly one free camera (single_mut).
+HXT-136	partial	partial	statement,citation	Velocity set from net axis input (opposing keys cancel) and translation along right, world Y (or local up) and forward times dt (free_camera.rs:375) was missing.
+HXT-137	partial	correct	statement,citation	Friction branch runs when net input is zero (incl. opposing keys); friction clamped to >=0 before smooth_nudge; zero below 1e-6 squared length.
+HXT-138	partial	wrong	statement,scenario,citation	Cited line was the RADIANS_PER_DOT const. Touch look applies without grab. 900 px up at 0.2 gives +1 rad, not the clamp; scenario now 1800 px. Rotation is yaw then pitch, no roll.
+HXT-139	partial	partial	statement,citation	Grab fires on just_pressed of button or toggle key (not while held), locks and hides only focused windows; unfocused windows untouched.
+HXT-140	partial	partial	statement,citation	Release also happens when the button is released or the camera is disabled while grabbed; releases every window regardless of focus (free_camera.rs:393, :298).
+HXT-141	partial	partial	statement,citation	Top uses up +Z (reverse -Y with up -Z); top beats right beats front; zero angle gives invalid Interval so no curve; yaw/pitch updated per sample in rotate_freecam_to.
+HXT-142	correct	correct	none	Defaults match pan_camera.rs:124 including zoom limits 0.1 and 5 (Codex agrees).
+HXT-143	partial	partial	statement,citation	Q rotates +speed*dt, E -speed*dt about Z; move vector is normalised right*x+up*y with only X,Y applied. Cited line was the fn signature.
+HXT-144	partial	partial	statement,citation	Zoom amount undefined before: keys add +-zoom_speed per frame (not dt-scaled), wheel lines*speed; cursor pan only when cursor over window; message ratio new/prev.
+HXT-145	correct	partial	citation	Behaviour matches handle_mouse_pan (pan_camera.rs:389); observer is installed per drag on the camera render-target window (pan_camera.rs:324).
+HXT-146	correct	partial	citation	Values match; delegated defaults for smoothing and zoom limits live in smoothing.rs:25 and zoom.rs:38, now cited too.
+HXT-147	partial	correct	statement	Fallback keeps a finite short anchor X,Y with Z=-|last depth| if that passes the check; length >= f32 epsilon (not longer); disabled kind is a no-op; zoom keeps zoom inputs.
+HXT-148	partial	partial	statement,scenario,citation	Window is 1 + queued samples within window (1 if none older); older remainders flushed fully; default queue is prefilled with zero entries, not empty; truncate at 255 then push.
+HXT-149	partial	partial	statement,scenario,citation	average_smoothed_value divides by count-1 (reduce counter), non-finite gives zero; speed floored at 0. Scenario restated on a known momentum velocity.
+HXT-150	correct	partial	citation	Statement matches is_moving and is_actively_controlled; momentum_duration (motion.rs:100) added to citation.
+HXT-151	partial	partial	statement,scenario,citation,split	Ortho pan/zoom moved to HXT-182, zoom-through-on zoom to HXT-183; pan now for all perspective cameras; zoom = smoothed input * zoom sensitivity (component.rs:390).
+HXT-152	partial	correct	statement	Yaw is -0.005 per horizontal unit (input x negated), angles <=1e-5 skipped, roll fixed to up or -up when upside down; sensitivity applies.
+HXT-153	partial	partial	statement,scenario,citation	Axis is camera-space (-y,-x,0) normalised; input (100,0) turns 0.5 rad about camera down axis, not up axis.
+HXT-154	partial	partial	statement,citation	Ortho far = pre-move anchor distance * (1+far multiplier), not twice the target; anchor depth shifted by same amount; near multiplier and far multiplier are settings.
+HXT-155	correct	partial	statement,citation	Feature names extension_anchor_indicator and extension_independent_skybox stated; systems chained position, ortho, perspective. Lines repointed to the add calls.
+HXT-156	partial	partial	statement,citation	No-op for same fov (<=f32 eps) or ortho to ortho; also kills momentum (Stationary); ortho start uses fov 0.001; end sets ortho scale; restores motions captured at first trigger.
+HXT-157	partial	partial	statement,citation	Slerp of look rotations about anchor; motion is set Stationary so pivot is the point at last anchor depth on the view axis; duration is a resource setting.
+HXT-158	correct	partial	citation	Logic matches; cited line was fn signature, now the constraint filter (look_to.rs:59) and nearest-axis fallback (:68).
+HXT-159	partial	partial	statement,citation	Circle is 8 screen px (scale=8/px per world unit), shifted toward camera by radius; rays start at 1.5 radii, length 0.6 radii; only user orbit motion.
+HXT-160	partial	partial	statement,citation	Order offset is a setting (-1000 default); skybox cam renders no layers; transform/viewport/projection copied only on change, perspective only; despawn when driver loses IndependentSkybox.
+HXT-161	partial	partial	statement,scenario,citation	Each pipeline is gated by a cargo feature and by is_plugin_added (lib.rs:110-122); warnings only for built features; nothing added without RenderApp (:124).
+HXT-162	correct	partial	statement,scenario,citation	lib.rs:143 is the signature; skip on disabled (:157) or empty slot (:168), once! per warning site (:184); retained.rs:22 moved to HXT-068.
+HXT-163	wrong	partial	statement,scenario,citation	No NaN skip in Bevy code: strip draws count-1 instances incl. NaN-separator pairs (lib.rs:424); each strip ends with NaN (gizmos.rs:937); list uses count/2 (:429).
+HXT-164	partial	partial	statement,scenario,citation	Joints draw strip count-2 instances over the whole buffer incl. NaN separators (lib.rs:500); a 4-point strip has 5 positions so 3 instances, not 2.
+HXT-165	partial	partial	statement,scenario,citation,split	3D lines get PERSPECTIVE only in fragment defs (pipeline_3d.rs:150), 2D never; perspective moved to HXT-174. 16-byte alignment needs webgl+wasm32+not webgpu (lib.rs:235).
+HXT-166	partial	partial	statement,scenario,citation	Views without RenderLayers use layer 0 (pipeline_3d.rs:299); depth bias formula in lines.wesl:119/128 applies in 3D; 2D uses CompareFunction::Always, no depth write.
+HXT-167	partial	partial	statement,scenario,citation,split	Spawn: 18 handles on layer 15 plus order-1 overlay camera (transform_gizmo_render.rs:233, :358); per-frame placement and colours split to HXT-175..234.
+HXT-168	partial	correct	statement,scenario,citation	List missed InputDispatchPlugin and DlssInitPlugin; schedule runner is gated on the window feature being off; Ctrl-C needs std and excludes Horizon; web asset needs http or https.
+HXT-169	correct	partial	citation,scenario	Order and CI gate match (default_plugins.rs:164-169); cite moved from struct line; acceptance now lists the plugin order and the negative control swaps time and frame count.
+HXT-170	partial	partial	statement,scenario,citation	OnceLock static (lib.rs:9) is set by #[bevy_main] android_main ignoring a second-set error; read by winit (panics if empty) and the Android asset reader, not by audio.
+HXT-171	partial	partial	split	Split from HXT-006: targeted events skipped when active weight is 0 or target masked (lib.rs:1228) or no clip has curves for the id so no subgraph exists (lib.rs:1140, graph.rs:1125).
+HXT-172	partial	correct	split	Wrap (lib.rs:598-606) is skipped when the advance finished the animation, so a final completion leaves seek past the end; one add of duration for negative seek.
+HXT-173	partial	partial	split	Reverse window: after new seek time and at or before last, descending (lib.rs:1504/1509, rev iter 1548).
+HXT-174	partial	partial	split	Perspective split from HXT-165: joints divide width by clip w (line_joints.wesl:63, defs in both stages at pipeline_3d.rs:201); 3D line vertex stage lacks the def; 2D has none.
+HXT-175	partial	partial	split	Placement split from HXT-167: root at focus, scale distance*screen_scale_factor or 1 (:446), mode filter (:464), overlay camera copies transform and viewport (:436).
+HXT-176	partial	partial	split	Hiding split from HXT-167: root hidden without single focus (:425) or resolved camera (:430); two unmarked cameras resolve to none (transform_gizmo.rs:274).
+HXT-177	partial	partial	split	Colours split from HXT-167: highlight x1.4 capped at 1 (:132), inactive x0.5 alpha 1 only during a drag (:142, :472); dragged axis wins over hovered.
+HXT-178	wrong	partial	split	Split from HXT-084: 2D line +-100000 with arrow -50..0 (dim2.rs:494-509), segment line/arrow (637), Dir2 arrow len 50 (61), Plane2d normal+line+dir arrows (540).
+HXT-179	wrong	partial	split	Split from HXT-085: Dir3 arrow len 1 (dim3.rs:56), Line3d arrow + segment +-10000 (198), Plane3d normal arrow + grid default 3x3 spacing 1 (144,160), cuboid/tetra edges.
+HXT-180	partial	partial	split	Uniform built once at spawn (fps_overlay.rs:245) via mod.rs:67-73; proportional width true (248); never updated after config change.
+HXT-181	partial	partial	split	Support: depth=depth|deferred, normal=normal|deferred, motion, deferred*, pyramid=depth&&occlusion on one camera (205-218).
+HXT-182	partial	partial	split	Split of HXT-151: ortho pan offset (-scale, scale), scale *= 1-0.0015*bounded zoom, X/Y shift by anchor dir*zoom*|z|*0.0015 (component.rs:446, :499).
+HXT-183	partial	partial	split	Split of HXT-151: zoom with zoom through objects on (component.rs:483, :516), which old HXT-151 excluded and no requirement covered; HXT-151 keeps pan for all perspective cameras.
+HXT-184	partial	partial	split	Split of HXT-113: update_overlay copies global settings to cameras without the component, and after a cycle message to cameras whose component differs (render_debug.rs:303-311).

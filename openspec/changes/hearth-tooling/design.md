@@ -68,18 +68,18 @@ Pointer events cover mouse, pen and touch, so the touch look of the free camera 
 
 | ID | Missing op or host | Needed by | Note |
 | --- | --- | --- | --- |
-| BG-01 | Uniform buffer objects: `gl_get_uniform_block_index_arena`, `gl_uniform_block_binding`, `gl_bind_buffer_base`, `gl_bind_buffer_range` (same ops as hearth-3d BG-01) | HXT-111, HXT-113, HXT-161, HXT-162, HXT-165 | The line gizmo uniform (`crates/bevy_gizmos_render/src/lib.rs:224`, with its WebGL 2 padding field at `:236`) and the grid and debug overlay uniforms are bound as uniform blocks. Workaround without the gap: plain `gl_uniform_f32v_arena` per field. |
+| BG-01 | Uniform buffer objects: `gl_get_uniform_block_index_arena`, `gl_uniform_block_binding`, `gl_bind_buffer_base`, `gl_bind_buffer_range` (same ops as hearth-3d BG-01) | HXT-111, HXT-113, HXT-161, HXT-162, HXT-165, HXT-174, HXT-181 | The line gizmo uniform (`crates/bevy_gizmos_render/src/lib.rs:224`, with its WebGL 2 padding field at `:236`) and the grid and debug overlay uniforms are bound as uniform blocks. Workaround without the gap: plain `gl_uniform_f32v_arena` per field. |
 | BG-02 | Wheel input: `canvas_add_wheel_listener` (deltaX, deltaY, deltaMode) | HXT-135, HXT-144 | ABI v3 has pointer and key listeners only (ops 14-16). Bevy reads `AccumulatedMouseScroll` converted to lines with `MouseScrollPixelsPerLine`. |
 | BG-03 | Confined cursor grab: `canvas_set_cursor_grab` with a confined mode | HXT-098 | Browsers offer pointer lock only, no confinement. Bevy itself falls back where the platform lacks Confined (`crates/bevy_window/src/window.rs:767`: "macOS doesn't support Confined and falls back to None"; `crates/bevy_winit/src/winit_windows.rs:445`). Bevy on the web takes the same path: `set_cursor_grab` tries winit's Confined mode and on failure sets grab mode None (`crates/bevy_winit/src/winit_windows.rs:445-447`), and browsers have no confinement, so Bevy on wasm32 runs the drag with an unconfined cursor. Until the gap closes, wasm-gc does the same; this is Bevy behaviour, so no exception is proposed. |
 | BG-04 | Pixel readback: `gl_read_pixels_arena` (same as hearth-3d BG-10) | HXT-117, HXT-118, HXT-125 | Screenshots and recorded frames read the rendered window. |
 | BG-05 | Browser download of a byte buffer: `host_download_arena` (file name, bytes) | HXT-117, HXT-125 | On `wasm32` Bevy's `save_to_disk` builds a Blob and clicks a download link (`crates/bevy_render/src/view/window/screenshot.rs:208`); OPFS ops cannot show a download. PNG, JPEG and BMP encoding is MoonBit code. |
-| BG-06 | Native GPU host (same as hearth-3d BG-15) | HXT-106, HXT-113, HXT-160, HXT-161, HXT-167, HXT-168 | Native rendering of gizmos, overlays, grid and skybox camera. |
+| BG-06 | Native GPU host (same as hearth-3d BG-15) | HXT-106, HXT-113, HXT-160, HXT-161, HXT-167, HXT-168, HXT-175, HXT-176, HXT-177, HXT-180, HXT-181 | Native rendering of gizmos, overlays, grid and skybox camera. |
 | BG-07 | Clocks: `host_monotonic_now_ns` and `host_wall_clock_ms` | HXT-117, HXT-118, HXT-148, HXT-149, HXT-150 | ABI v3 lists no clock op. The pan-orbit input queues use `bevy_platform::time::Instant` (`crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:11`); screenshot and recording names use milliseconds since the Unix epoch. If the Wave 1 time source already reads a monotonic clock, only the wall clock is missing. |
 | BG-08 | H.264 encoder on native: libx264 binding | HXT-118, HXT-120 | Native-only, as in Bevy (x264 0.5.0, not Windows). |
 | BG-09 | Text rasterisation through `bevy_text` and UI (canvas 2D path, JWG-008 pending) | HXT-100, HXT-101, HXT-107, HXT-109, HXT-115, HXT-168 | FPS text, diagnostics overlay rows and pointer debug panels are UI text; they depend on the hearth-2d-ui-text change and on JWG-008. |
 | BG-10 | Android NDK host | HXT-170 | `android-activity` 0.6 application handle. |
 | BG-11 | Multisampled render targets (same as hearth-3d BG-07) | HXT-161 | The line pipelines use the view MSAA sample count (`crates/bevy_gizmos_render/src/pipeline_3d.rs:143`). |
-| BG-12 | Storage buffers (WebGPU or native) | HXT-106 | The frame time graph material reads a storage buffer; Bevy skips it on WebGL 2 with a warning (HXT-104), so on wasm-gc the warning is the parity behaviour and the graph needs BG-06 on native. |
+| BG-12 | Storage buffers (WebGPU or native) | HXT-106, HXT-180 | The frame time graph material reads a storage buffer; Bevy skips it on WebGL 2 with a warning (HXT-104), so on wasm-gc the warning is the parity behaviour and the graph needs BG-06 on native. |
 
 ## Evidence ceiling
 
@@ -90,8 +90,8 @@ Pointer events cover mouse, pen and touch, so the touch look of the free camera 
 ## Checks
 
 1. `python3 -I /home/charl/code/software-factory/skills/ears/scripts/ears_lint.py --openspec --require-ids specs/<capability>/spec.md` for each of the 12 capabilities: 0 defects.
-2. `drwatt --root openspec/changes/hearth-tooling validate`: 170 requirements, equal to the number of `### Requirement:` headings.
-3. `./bin/selune mars check libs/hearth/obligations_tooling.mars`: OK with 170 rows.
+2. `drwatt --root openspec/changes/hearth-tooling validate`: 184 requirements, equal to the number of `### Requirement:` headings.
+3. `./bin/selune mars check libs/hearth/obligations_tooling.mars`: OK with 184 rows.
 4. `node checks/coverage_check.mjs coverage.tsv . <run/coverage> <selune-bevy-port/requirements.json> bevy_animation bevy_gizmos bevy_gizmos_render bevy_dev_tools bevy_camera_controller bevy_android bevy_dylib bevy_internal`: 0 unmapped, 0 unknown ids.
 
 ## MARS ledger
