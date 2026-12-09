@@ -6,7 +6,9 @@
 
 When the host window backend runs the app, the Hearth host window backend shall drive app updates from the host event loop (requestAnimationFrame on wasm-gc, the native window event loop on native) and exit the loop after an update that leaves AppExit messages, returning on native the first error AppExit among them or else Success, and on wasm-gc returning Success once the loop is spawned.
 
-Source: Bevy v0.20.1 `crates/bevy_winit/src/state.rs:1031`, `crates/bevy_winit/src/state.rs:760`, `crates/bevy_app/src/app.rs:1406`, `crates/bevy_winit/src/lib.rs:156`.
+Source: Bevy v0.20.1 `crates/bevy_winit/src/state.rs:1031`, `crates/bevy_winit/src/state.rs:1044`, `crates/bevy_winit/src/state.rs:1049`, `crates/bevy_winit/src/state.rs:760`, `crates/bevy_app/src/app.rs:1406`, `crates/bevy_winit/src/lib.rs:156`.
+
+External: wasm-gc event scheduling follows the winit 0.30 Web backend (external, not in the input tree).
 
 Bridge ops: `raf_request`, `raf_cancel`, `bridge_handshake_v3`, `bridge_dispose_v3`; bridge gaps: `native-window-host`.
 
@@ -30,9 +32,9 @@ Bridge ops: `raf_request`, `raf_cancel`, `bridge_handshake_v3`, `bridge_dispose_
 
 ### Requirement: HRN-175 Update modes
 
-While the lifecycle is active (running, will-suspend or will-resume), the Hearth host window backend shall run an app update in Continuous mode after a wait elapse or any event and in Reactive mode after a wait elapse or an event of an enabled kind (device, user or window), and in no other case outside the first five forced startup updates and the forced updates on suspend and resume transitions.
+While the lifecycle is active (running, will-suspend or will-resume), the Hearth host window backend shall run an app update in Continuous mode after a wait elapse or any event and in Reactive mode after a wait elapse or an event of an enabled kind (device, user or window), and in no other case outside the first five forced startup updates and the forced updates on suspend and resume transitions, running a decided update only if no update has run since the last host redraw or every window is invisible.
 
-Source: Bevy v0.20.1 `crates/bevy_winit/src/state.rs:767`, `crates/bevy_winit/src/state.rs:545`, `crates/bevy_winit/src/state.rs:166`, `crates/bevy_winit/src/winit_config.rs:127`.
+Source: Bevy v0.20.1 `crates/bevy_winit/src/state.rs:767`, `crates/bevy_winit/src/state.rs:788`, `crates/bevy_winit/src/state.rs:545`, `crates/bevy_winit/src/state.rs:551`, `crates/bevy_winit/src/state.rs:572`, `crates/bevy_winit/src/state.rs:638`, `crates/bevy_winit/src/state.rs:166`, `crates/bevy_winit/src/winit_config.rs:127`.
 
 Bridge ops: `raf_request`; bridge gaps: `host-timer`.
 
@@ -68,6 +70,12 @@ Bridge ops: none (host-free).
 - **WHEN** update_mode is read
 - **THEN** it is reactive low-power with a 60 second wait
 
+#### Scenario: Edge case
+
+- **GIVEN** the default settings and no focused window
+- **WHEN** update_mode is read
+- **THEN** it is reactive low-power with a 1/60 second wait, the game preset
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
@@ -76,9 +84,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-177 Window creation from components
 
-When the event loop resumes or is woken because a Window entity was added, the Hearth host window backend shall create a host window for each Window entity that has none, using its mode, position, size, title, level, theme and cursor options, binding the canvas matching the configured selector or appending a new canvas on the wasm-gc target, then insert the raw handle wrapper and send WindowCreated.
+When the event loop resumes or is woken because a Window entity was added, the Hearth host window backend shall create a host window for each Window entity added since the last creation pass that has no host window, using its mode, position, size, title, level, theme and cursor options, binding the canvas matching the configured selector or appending a new canvas on the wasm-gc target, then store the host scale factor, insert the raw handle wrapper only if both host handles are acquired, and send WindowCreated for every created window.
 
-Source: Bevy v0.20.1 `crates/bevy_winit/src/system.rs:62`, `crates/bevy_winit/src/winit_windows.rs:56`, `crates/bevy_winit/src/winit_windows.rs:274`, `crates/bevy_winit/src/lib.rs:171`, `crates/bevy_winit/src/state.rs:198`.
+Source: Bevy v0.20.1 `crates/bevy_winit/src/system.rs:62`, `crates/bevy_winit/src/system.rs:84`, `crates/bevy_winit/src/system.rs:94`, `crates/bevy_winit/src/system.rs:133`, `crates/bevy_winit/src/lib.rs:260`, `crates/bevy_winit/src/winit_windows.rs:56`, `crates/bevy_winit/src/winit_windows.rs:274`, `crates/bevy_winit/src/lib.rs:171`, `crates/bevy_winit/src/state.rs:180`, `crates/bevy_winit/src/state.rs:198`.
 
 Bridge ops: `canvas_set_size`, `canvas_get_rect`; bridge gaps: `document-set-title`, `native-window-host`.
 
@@ -102,9 +110,9 @@ Bridge ops: `canvas_set_size`, `canvas_get_rect`; bridge gaps: `document-set-tit
 
 ### Requirement: HRN-178 Window component changes reach the host
 
-When a Window component changes, the Hearth host window backend shall apply, in the Last schedule, to the host window each field that differs from its cached copy, including title, mode, position, size, decorations, level, theme and visibility, where a size change takes effect at once only if the host applies it immediately and otherwise through a later host resize event, and revert transparency changes with a warning.
+When a Window component changes, the Hearth host window backend shall apply, in the Last schedule, to the host window each field that differs from its cached copy, including title, mode, position, size, decorations, level, theme and visibility, where a size change takes effect at once only if the host applies it immediately and otherwise through a later host resize event, send WindowResized for a size the host applies at once and WindowScaleFactorChanged for a changed app-side scale factor, and revert transparency changes and, on the wasm-gc target, canvas selector changes, each with a warning.
 
-Source: Bevy v0.20.1 `crates/bevy_winit/src/system.rs:320`, `crates/bevy_winit/src/system.rs:404`, `crates/bevy_winit/src/system.rs:518`, `crates/bevy_winit/src/lib.rs:157`.
+Source: Bevy v0.20.1 `crates/bevy_winit/src/system.rs:320`, `crates/bevy_winit/src/system.rs:338`, `crates/bevy_winit/src/system.rs:404`, `crates/bevy_winit/src/system.rs:409`, `crates/bevy_winit/src/system.rs:417`, `crates/bevy_winit/src/system.rs:519`, `crates/bevy_winit/src/system.rs:525`, `crates/bevy_winit/src/system.rs:592`, `crates/bevy_winit/src/lib.rs:157`.
 
 Bridge ops: `canvas_set_size`; bridge gaps: `document-set-title`, `fullscreen-request`.
 
@@ -232,11 +240,11 @@ Bridge ops: none (host-free); bridge gaps: `screen-details`, `native-window-host
 
 ### Requirement: HRN-183 Custom cursor images
 
-Where the custom_cursor feature is enabled, the Hearth host window backend shall build a custom image window cursor by using rgba8 pixels as they are or converting rgba32float pixels to rgba8 by clamping to 0 to 1, scaling by 255 and rounding, rejecting other formats, cropping to the atlas or requested rectangle, applying the requested flips with the hotspot mirrored to match, and caching the host cursor by image, atlas, flips and rectangle.
+Where the custom_cursor feature is enabled, the Hearth host window backend shall build a custom image window cursor by using rgba8 pixels as they are or converting rgba32float pixels to rgba8 by clamping to 0 to 1, scaling by 255 and rounding, rejecting other formats, cropping to the atlas or requested rectangle, applying the requested flips with the hotspot mirrored to match, and caching the host cursor by image, atlas, flips and rectangle, handing a new image cursor to the wasm-gc canvas as a PNG data URL.
 
 Source: Bevy v0.20.1 `crates/bevy_winit/src/cursor/mod.rs:111`, `crates/bevy_winit/src/cursor/mod.rs:145`, `crates/bevy_winit/src/cursor/custom_cursor.rs:42`, `crates/bevy_winit/src/cursor/custom_cursor.rs:91`, `crates/bevy_winit/src/cursor/custom_cursor.rs:118`, `crates/bevy_winit/src/cursor/custom_cursor.rs:147`.
 
-Bridge ops: none (host-free); bridge gaps: `canvas-set-cursor`, `canvas2d-to-blob`.
+Bridge ops: none (host-free); bridge gaps: `canvas-set-cursor`.
 
 #### Scenario: Acceptance
 
@@ -281,3 +289,141 @@ Bridge ops: none (host-free); bridge gaps: `dom-aria-mirror`.
 - **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRN-184 fails
+
+### Requirement: HRN-266 Browser window operations without effect
+
+Where the target is wasm-gc, when the app requests a minimise, maximise, drag move, drag resize, window position change, window level change or fullscreen video mode on a window, the Hearth host window backend shall accept the request without error, log a warning only the first time each such operation kind is requested, and leave the canvas size, position and document stacking unchanged.
+
+Source: Bevy v0.20.1 `crates/bevy_winit/src/system.rs:376`, `crates/bevy_winit/src/system.rs:490`, `crates/bevy_winit/src/system.rs:494`, `crates/bevy_winit/src/system.rs:498`, `crates/bevy_winit/src/system.rs:503`, `crates/bevy_winit/src/system.rs:514`, `crates/bevy_winit/src/winit_windows.rs:362`.
+
+External: the per-operation Web behaviour follows the winit 0.30 Web backend (external, not in the input tree).
+
+Bridge ops: `canvas_get_rect`.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a wasm-gc window with a 640 by 480 canvas
+- **WHEN** set_maximized(true) is called in two successive updates and the Last schedule runs after each
+- **THEN** the canvas stays 640 by 480 and exactly one warning is logged
+
+#### Scenario: Edge case
+
+- **GIVEN** a wasm-gc window whose window level is set to AlwaysOnTop and which then calls start_drag_move
+- **WHEN** the Last schedule runs
+- **THEN** no error is returned, the canvas is unchanged and one warning per operation kind is logged
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-266 fails
+
+### Requirement: HRN-267 Browser fullscreen mapping
+
+Where the target is wasm-gc, when a window is created in or changes to a BorderlessFullscreen or Fullscreen mode, the Hearth host window backend shall request browser fullscreen for that window canvas through the Fullscreen API, ignoring the monitor selection and any video mode selection, and exit browser fullscreen for a change back to Windowed mode.
+
+Source: Bevy v0.20.1 `crates/bevy_winit/src/winit_windows.rs:73`, `crates/bevy_winit/src/winit_windows.rs:84`, `crates/bevy_winit/src/winit_windows.rs:381`, `crates/bevy_winit/src/system.rs:342`, `crates/bevy_winit/src/system.rs:359`, `crates/bevy_winit/src/system.rs:365`, `crates/bevy_winit/src/system.rs:368`.
+
+External: the Fullscreen API mapping follows the winit 0.30 Web backend (external, not in the input tree).
+
+Bridge ops: none (host-free); bridge gaps: `fullscreen-request`.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a wasm-gc window in Windowed mode
+- **WHEN** its mode is set to BorderlessFullscreen on the primary monitor and the Last schedule runs
+- **THEN** one browser fullscreen request targets that window canvas
+
+#### Scenario: Edge case
+
+- **GIVEN** a wasm-gc window in Fullscreen mode with a specific 1920 by 1080 video mode
+- **WHEN** its mode is set to Windowed and the Last schedule runs
+- **THEN** one browser fullscreen exit is requested and no video mode change is attempted
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-267 fails
+
+### Requirement: HRN-268 Browser canvas per window
+
+Where the target is wasm-gc, when the host creates a window, the Hearth host window backend shall back every Window entity, including each window after the first, with a canvas element and never an OS window, binding the element matched by that window canvas selector (windows with the same selector share that element) or else appending a new canvas element to the document, set the canvas style width and height to 100 percent for a window with fit_canvas_to_parent set, and suppress browser default event handling on the canvas for a window with prevent_default_event_handling set.
+
+Source: Bevy v0.20.1 `crates/bevy_winit/src/winit_windows.rs:274`, `crates/bevy_winit/src/winit_windows.rs:288`, `crates/bevy_winit/src/winit_windows.rs:290`, `crates/bevy_winit/src/system.rs:62`, `crates/bevy_winit/src/system.rs:103`, `crates/bevy_window/src/window.rs:251`, `crates/bevy_window/src/window.rs:266`.
+
+External: canvas append and default prevention follow the winit 0.30 Web backend (external, not in the input tree).
+
+Bridge ops: `canvas_set_size`, `canvas_get_rect`, `canvas_add_pointer_listener`, `canvas_add_key_listener`.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a wasm-gc app with a primary window bound to selector #game and a second Window entity with no selector
+- **WHEN** both windows are created
+- **THEN** the primary window uses the #game canvas, a second canvas is appended to the document and each entity holds its own raw handle wrapper
+
+#### Scenario: Edge case
+
+- **GIVEN** a wasm-gc window with fit_canvas_to_parent set
+- **WHEN** the window is created
+- **THEN** its canvas style width and height are both 100%
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-268 fails
+
+### Requirement: HRN-269 Missing browser canvas
+
+If a wasm-gc window canvas selector is invalid or matches no element when the host creates that window, then the Hearth host window backend shall log an error naming the selector and create no host window and send no WindowCreated message for that entity.
+
+Source: Bevy v0.20.1 `crates/bevy_winit/src/winit_windows.rs:277`, `crates/bevy_winit/src/winit_windows.rs:279`, `crates/bevy_winit/src/winit_windows.rs:284`.
+
+Deviation from Bevy v0.20.1: Bevy panics with Cannot query for canvas element or Cannot find element, terminating the app; Hearth logs and skips the window (council ruling Q5-rule), `crates/bevy_winit/src/winit_windows.rs:284`.
+
+Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a wasm-gc Window entity whose canvas selector is #missing and a document with no such element
+- **WHEN** the event loop handles the window-added wake
+- **THEN** an error naming #missing is logged, the app keeps running and no WindowCreated message names that entity
+
+#### Scenario: Edge case
+
+- **GIVEN** a wasm-gc Window entity whose canvas selector is the invalid selector [[
+- **WHEN** the event loop handles the window-added wake
+- **THEN** an error naming [[ is logged and no host window is created for that entity
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-269 fails
+
+### Requirement: HRN-270 Native window state requests
+
+Where the target is native, when the app calls set_maximized, set_minimized, start_drag_move or start_drag_resize on a window, the Hearth host window backend shall consume each pending request once in the next Last schedule and pass it to the native host window, logging a warning for each drag move or drag resize the host refuses.
+
+Source: Bevy v0.20.1 `crates/bevy_window/src/window.rs:531`, `crates/bevy_window/src/window.rs:538`, `crates/bevy_window/src/window.rs:546`, `crates/bevy_window/src/window.rs:554`, `crates/bevy_window/src/window.rs:1117`, `crates/bevy_window/src/window.rs:1132`, `crates/bevy_winit/src/system.rs:490`, `crates/bevy_winit/src/system.rs:498`, `crates/bevy_winit/src/system.rs:503`.
+
+Bridge ops: none (host-free); bridge gaps: `native-window-host`.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a native window on which set_maximized(true) is called
+- **WHEN** the Last schedule runs twice
+- **THEN** the host window is maximised once and the second run sends no maximise request
+
+#### Scenario: Edge case
+
+- **GIVEN** a native window whose host refuses drag moves and on which start_drag_move is called
+- **WHEN** the Last schedule runs
+- **THEN** one warning is logged and the pending move request is cleared
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-270 fails

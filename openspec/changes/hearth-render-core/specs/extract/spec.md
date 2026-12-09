@@ -79,8 +79,8 @@ Bridge ops: none (host-free).
 #### Scenario: Acceptance
 
 - **GIVEN** a main-world entity spawned with the sync marker
-- **WHEN** two updates run and then the main entity despawns
-- **THEN** the render world holds a linked entity after the first update and none after the despawn
+- **WHEN** one update runs, then the main entity despawns and a second update runs
+- **THEN** after the first update the render world holds one entity whose MainEntity is the main entity and the main entity holds SubEntity pointing to it, and after the second update that render entity no longer exists
 
 #### Scenario: Negative control
 
@@ -90,15 +90,15 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-024 Temporary sub-world entities
 
-When the despawn system set configured for the plugin runs in the plugin's base schedule, the Hearth extract plugin shall despawn every sub-world entity marked TemporaryEntity.
+When the despawn system set configured for the plugin runs in the schedule named by the plugin's schedule label, the Hearth extract plugin shall despawn every sub-world entity marked TemporaryEntity.
 
-Source: Bevy v0.20.1 `crates/bevy_extract/src/extract_plugin.rs:78`, `crates/bevy_extract/src/sync_world.rs:261`, `crates/bevy_extract/src/sync_world.rs:272`.
+Source: Bevy v0.20.1 `crates/bevy_extract/src/extract_plugin.rs:73`, `crates/bevy_extract/src/extract_plugin.rs:78`, `crates/bevy_extract/src/sync_world.rs:261`, `crates/bevy_extract/src/sync_world.rs:272`.
 
 Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a render-world entity spawned with TemporaryEntity and the sub-app update schedule set to the plugin's base schedule
+- **GIVEN** a render-world entity spawned with TemporaryEntity and a sub-app that runs the schedule named by the plugin's schedule label
 - **WHEN** the render sub-app update reaches the despawn set
 - **THEN** the entity no longer exists
 
@@ -228,9 +228,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-030 Extract derives
 
-The Hearth extract code generator shall emit, for each app label in the extract_app attribute, a SyncComponent implementation and an ExtractComponent implementation that returns a clone of the component, emit an ExtractResource implementation that returns a clone of the resource, and reject a type without an extract_app attribute at compile time.
+The Hearth extract code generator shall emit, for each app label in the extract_app attribute of a component, a SyncComponent implementation whose target is the extract_component_sync_target type or else the component, and an ExtractComponent implementation that returns a clone of the component under the extract_component_filter filter or else no filter, emit for the single extract_app label of a resource an ExtractResource implementation that returns a clone of the resource, and reject a type whose extract_app attribute is missing or, for a component, empty at compile time.
 
-Source: Bevy v0.20.1 `crates/bevy_extract/macros/src/extract_component.rs:23`, `crates/bevy_extract/macros/src/extract_component.rs:84`, `crates/bevy_extract/macros/src/extract_component.rs:97`, `crates/bevy_extract/macros/src/extract_resource.rs:18`, `crates/bevy_extract/macros/src/extract_resource.rs:38`.
+Source: Bevy v0.20.1 `crates/bevy_extract/macros/src/extract_component.rs:23`, `crates/bevy_extract/macros/src/extract_component.rs:34`, `crates/bevy_extract/macros/src/extract_component.rs:46`, `crates/bevy_extract/macros/src/extract_component.rs:65`, `crates/bevy_extract/macros/src/extract_component.rs:84`, `crates/bevy_extract/macros/src/extract_component.rs:97`, `crates/bevy_extract/macros/src/extract_resource.rs:18`, `crates/bevy_extract/macros/src/extract_resource.rs:38`.
 
 Bridge ops: none (host-free).
 

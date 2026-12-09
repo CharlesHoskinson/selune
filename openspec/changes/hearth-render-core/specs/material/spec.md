@@ -92,7 +92,7 @@ Bridge ops: none (host-free).
 
 The Hearth material library shall build bind group layout entries from typed binding builders for uniform and storage buffers, textures of each dimension and sample type, samplers, storage textures and acceleration structures, numbering sequential entries from 0, applying the default visibility to any entry without its own visibility, and setting a typed buffer's minimum binding size to the type's minimum size.
 
-Source: Bevy v0.20.1 `crates/bevy_material/src/bind_group_layout_entries.rs:147`, `crates/bevy_material/src/bind_group_layout_entries.rs:163`, `crates/bevy_material/src/bind_group_layout_entries.rs:376`, `crates/bevy_material/src/bind_group_layout_entries.rs:410`, `crates/bevy_material/src/bind_group_layout_entries.rs:435`.
+Source: Bevy v0.20.1 `crates/bevy_material/src/bind_group_layout_entries.rs:147`, `crates/bevy_material/src/bind_group_layout_entries.rs:163`, `crates/bevy_material/src/bind_group_layout_entries.rs:376`, `crates/bevy_material/src/bind_group_layout_entries.rs:410`, `crates/bevy_material/src/bind_group_layout_entries.rs:435`, `crates/bevy_material/src/bind_group_layout_entries.rs:539`, `crates/bevy_material/src/bind_group_layout_entries.rs:543`, `crates/bevy_material/src/bind_group_layout_entries.rs:579`.
 
 Bridge ops: none (host-free).
 
@@ -119,6 +119,8 @@ Bridge ops: none (host-free).
 The Hearth material library shall store a mesh pipeline key as its u64 bits with its type id and a material key as a boxed value with its type id and hash, treat two erased keys as equal only when their type ids and values match, return the typed key for a downcast to the stored type and panic for a downcast to any other type.
 
 Source: Bevy v0.20.1 `crates/bevy_material/src/key.rs:16`, `crates/bevy_material/src/key.rs:27`, `crates/bevy_material/src/key.rs:39`, `crates/bevy_material/src/key.rs:94`, `crates/bevy_material/src/key.rs:119`, `crates/bevy_material/src/key.rs:126`.
+
+Known Bevy quirk: downcasting an erased key to a type other than the stored one panics (a programmer-error assertion); kept as Bevy behaviour pending lead confirmation under council ruling Q5-rule, `crates/bevy_material/src/key.rs:27`.
 
 Bridge ops: none (host-free).
 
@@ -199,3 +201,29 @@ Bridge ops: none (host-free).
 - **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRN-246 fails
+
+### Requirement: HRN-256 Ray tracing feature gate
+
+Where the render device does not report every one of the EXPERIMENTAL_RAY_QUERY, BUFFER_BINDING_ARRAY, TEXTURE_BINDING_ARRAY, SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING and PARTIALLY_BOUND_BINDING_ARRAY features, as on WebGL2, the Hearth renderer shall log a warning naming the missing features and register none of the ray tracing scene, lighting or path tracer resources and systems, so that no acceleration structure binding or bind group layout entry is created.
+
+Source: Bevy v0.20.1 `crates/bevy_solari/src/lib.rs:51`, `crates/bevy_solari/src/scene/mod.rs:52`, `crates/bevy_solari/src/realtime/mod.rs:71`, `crates/bevy_solari/src/pathtracer/mod.rs:40`, `crates/bevy_solari/src/scene/binder/mod.rs:80`, `crates/bevy_material/src/bind_group_layout_entries.rs:579`.
+
+Bridge ops: none (host-free); bridge gaps: `native-gpu-host`.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a WebGL2 device, which reports none of the required ray tracing features, and the ray tracing scene plugin added
+- **WHEN** the app finishes plugin setup and one update runs
+- **THEN** a warning names the missing features and no ray tracing scene bindings resource or acceleration structure binding exists
+
+#### Scenario: Edge case
+
+- **GIVEN** a native device that reports every required feature except PARTIALLY_BOUND_BINDING_ARRAY
+- **WHEN** the app finishes plugin setup
+- **THEN** the warning names only PARTIALLY_BOUND_BINDING_ARRAY and no ray tracing resources or systems are registered
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-256 fails

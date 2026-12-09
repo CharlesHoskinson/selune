@@ -1,0 +1,280 @@
+id	before	change	ruling	note
+HRN-001	partial	citation	Q1/EXC-HRN-001	rechecked; matches lib.rs:393,461,514; added settings.rs:270 (no backends) and lib.rs:464 (ready gate); wasm-gc in-frame order is HRN-248
+HRN-002	correct	none	-	rechecked; matches lib.rs:327-351 chain_weak sets
+HRN-003	correct	none	-	rechecked; matches lib.rs:290,297,307,514
+HRN-004	correct	ruling	Q5-rule	rechecked; both inserts panic naming the label before changing order lib.rs:302,312 (Codex finding verified); lead: Known Bevy quirk line (documented panic kept)
+HRN-005	correct	none	-	rechecked; matches error_handler.rs:198-200, lib.rs:249,269; Recover path error_handler.rs:210-227
+HRN-006	correct	scenario	Q6c	code tests only the limit (lib.rs:626), no webgl cfg; added WebGL2 downlevel-limits edge case (max_storage_buffers_per_shader_stage 0)
+HRN-007	partial	statement,scenario,citation,split	Q6c	WebGL2 priority uses supplied limits and Functionality drops MAPPABLE_PRIMARY_BUFFERS on discrete GPUs renderer/mod.rs:322-333; backend/limit defaults split to HRN-251 (settings.rs:72,91)
+HRN-008	correct	none	-	rechecked; matches settings.rs:266,184, lib.rs:493
+HRN-009	correct	none	-	rechecked; matches renderer/mod.rs:94,106,122
+HRN-010	correct	none	-	rechecked; matches error_handler.rs:52-82,150,189
+HRN-011	partial	statement,citation	Q1/EXC-HRN-001	added after-render-plugin condition pipelined_rendering.rs:145; cited :162 channel and :181 thread; stays required, subject to the Q2 native thread probe
+HRN-012	correct	none	-	rechecked; matches pipelined_rendering.rs:67,75,86
+HRN-013	correct	none	Q6c	rechecked; matches globals.rs:26,65-75, time.rs:207 wrap 3600; WebGL2 padding gate globals.rs:55 written as HRN-249
+HRN-014	partial	citation	-	added shader module, buffer-with-data and sampler sites render_device.rs:62,224,257
+HRN-015	correct	none	-	rechecked; matches render_device.rs:287 and test :315
+HRN-016	correct	none	-	rechecked; matches render_device.rs:298-306
+HRN-017	partial	statement,citation	-	add_command_buffer closes the open encoder first so a system can hold several encoders render_context.rs:283,158; order kept on wasm32 sequential finish too render_context.rs:80
+HRN-018	partial	statement,scenario,citation	Q1/EXC-HRN-004	Where now feature AND native Vulkan backend (Cargo.toml:26, renderer/mod.rs:234); instance falls back to normal creation raw_vulkan_init.rs:96; wasm-gc never satisfies the Where
+HRN-019	partial	statement	-	Mali parse also needs adapter name containing Mali lib.rs:594; Adreno suffix ignored lib.rs:583, v1.r38p1 yields 38 (Codex finding verified)
+HRN-020	correct	none	-	rechecked; matches extract_plugin.rs:62-93,113,141, extract_param.rs:94
+HRN-021	correct	none	-	rechecked; matches extract_plugin.rs:136-146
+HRN-022	correct	none	-	rechecked; matches extract_plugin.rs:52-96, sync_world.rs:91
+HRN-023	partial	scenario	-	acceptance needed an update after the despawn; despawn applies in next sync step sync_world.rs:243
+HRN-024	partial	statement,scenario,citation	-	despawn system goes in the schedule named by schedule_label, not the base schedule extract_plugin.rs:73,78
+HRN-025	correct	none	-	rechecked; matches sync_component.rs:66,72, sync_world.rs:248-253
+HRN-026	correct	none	-	rechecked; matches extract_component.rs:87-116
+HRN-027	correct	none	-	rechecked; matches extract_component.rs:91,119-135
+HRN-028	correct	none	-	rechecked; matches extract_instances.rs:114-143
+HRN-029	correct	none	-	rechecked; matches extract_resource.rs:62-84
+HRN-030	partial	statement,citation	-	component derive honours extract_component_filter and extract_component_sync_target and rejects empty label list extract_component.rs:34,46,65; resource derive takes one label
+HRN-031	correct	none	-	rechecked; matches sync_component.rs:64
+HRN-032	correct	none	-	rechecked; matches sync_world.rs:99-105,243-246
+HRN-033	correct	none	-	rechecked; matches extract_component.rs:108-111,130
+HRN-034	partial	scenario	-	Acceptance said capacity 3 but a new vector has capacity 0; rewrote as create, keep, grow 12 to 16 bytes per reserve buffer_vec.rs:156-185.
+HRN-035	correct	none	-	rechecked; checks values, range vs item size times capacity, then buffer, buffer_vec.rs:196 and :649 (Codex agrees).
+HRN-036	partial	citation	-	rechecked; added BufferVec reserve at min_size buffer_vec.rs:608; UninitBufferVec uses SHADER_SIZE buffer_vec.rs:713.
+HRN-037	partial	citation	-	rechecked buffer_vec.rs:882-939; bridge ops line lacked the create/data ops the reserve path uses.
+HRN-038	correct	none	-	rechecked; set through shared ref writes the blob, atomic_pod.rs:29, buffer_vec.rs:370.
+HRN-039	partial	statement,scenario,citation	Q1/EXC-HRN-002	Storage-count gate (fewer than 3, all WebGL2) now explicit with edge scenario; never-scheduled scatter retry sparse_buffer_vec.rs:634, :756, :788.
+HRN-040	correct	none	-	rechecked; growth sets bits for new elements, count by popcount, sparse_buffer_vec.rs:600, :865, :954.
+HRN-041	correct	none	-	rechecked; uniform recreates on changed or missing, storage also on size, uniform_buffer.rs:129, storage_buffer.rs:131.
+HRN-042	correct	none	-	rechecked; recreate on capacity<size or changed with size>0, uniform_buffer.rs:327, storage_buffer.rs:258.
+HRN-043	partial	statement,scenario	Q1/EXC-HRN-003,Q6c	Gate restated as 0 storage buffers per stage plus WebGL2 backend 4096-byte cap Where clause; added offset 4096 and native 1024-element edge, batched_uniform_buffer.rs:18-31, :98.
+HRN-044	correct	scenario	Q1/EXC-HRN-003	rechecked gpu_array_buffer.rs:45; acceptance now pins index 0 and dynamic offset Some(0) (batched_uniform_buffer.rs:82); added storage-variant edge.
+HRN-045	partial	statement,scenario,ruling	Q5-rule	Bevy remove panics for an entity with no element (gpu_component_array_buffer.rs:153, :307, :314); Deviation line added, Hearth ignores it.
+HRN-046	correct	none	-	rechecked; get_writer at min_uniform_buffer_offset_alignment, try_insert_batch of DynamicUniformIndex, uniform.rs:89, uniform_buffer.rs:269.
+HRN-047	partial	statement,scenario,citation	-	Uninitialised path is not data-free when copy-on-resize applies (storage.rs:392); 047 now scoped to CPU-data path, copy moved to HRN-252; zero tail per storage.rs:372.
+HRN-048	correct	none	-	rechecked; reuse needs equal size, usage, label and no data or COPY_DST, storage.rs:346; matches test storage.rs:643.
+HRN-049	correct	none	-	rechecked; take_gpu_data rejects uninit when previous had data, storage.rs:316, logged at render_asset.rs:359.
+HRN-050	correct	none	-	rechecked; sequential numbers from 0, with_indices keeps given numbers, bind_group_entries.rs:101, :113.
+HRN-051	correct	none	-	rechecked; as_bind_group builds via build_bind_group, bind_group.rs:540, macro as_bind_group.rs:63.
+HRN-052	correct	none	-	rechecked; missing image returns RetryNextUpdate (as_bind_group.rs:587, :634, :742), requeued erased_render_asset.rs:409.
+HRN-053	correct	none	-	rechecked; texture visibility defaults vertex_fragment, as_bind_group.rs:1631, override :1657.
+HRN-054	partial	statement,scenario,citation	Q1/EXC-HRN-003	Support gate added (decision in HRN-253); index table binding defaults to 0 and is configurable (as_bind_group.rs:963); arrays only for used types bindless.rs:254.
+HRN-055	correct	none	-	rechecked; dedupe by binding, smaller custom limit, base wins, combined_bind_group.rs:29, :105, :135.
+HRN-056	partial	statement,citation,ruling	Q5-rule	Bind groups and compute pipelines also get ids (bind_group.rs:73, pipeline.rs:75); 32-bit wrap panic atomic_id.rs:26 made a Deviation (process terminates).
+HRN-057	correct	none	-	rechecked; default sampler from DefaultImageSamplerDescriptor texture.rs:195, used for ImageSampler::Default gpu_image.rs:165 (Codex agrees).
+HRN-058	partial	citation	Q1/EXC-HRN-004	lead kept Bevy's ungated statement: Bevy never checks mesh/compute support in the cache; gating lives in callers (HRN-097, new count-draw and ray-tracing gates); added pipeline_cache.rs:490, :1082
+HRN-059	correct	none	-	rechecked; process/module errors stay Err until set_shader/remove_shader requeue, missing/import retried, pipeline_cache.rs:911, :517.
+HRN-060	correct	none	-	rechecked; process_queue when id beyond cache, block_on Creating task, pipeline_cache.rs:387.
+HRN-061	correct	none	-	rechecked; entry caches by key, mesh by (layout,key) and buffers[0] dedupe, pipeline_specializer.rs:63, :195, :241.
+HRN-062	partial	statement,citation	-	Error also names the pipeline type and nothing is cached for the key, pipeline_specializer.rs:232-238; message vertex.rs:161.
+HRN-063	partial	citation	-	rechecked specializer.rs:290, :310; added derive body that applies field specializers in order, macros/src/specializer.rs:324.
+HRN-064	correct	scenario	-	rechecked; edge scenario now quotes the exact compile error, bevy_macro_utils label.rs:63.
+HRN-065	correct	none	-	rechecked; defaults 1 MiB, 512 MiB, 256 MiB, 1.5 (slab_allocator.rs:184), large check vs min(threshold,max) :681.
+HRN-066	partial	statement	-	Empty slabs freed at commit only if still empty (refill skip), slab_allocator.rs:472, :958-967.
+HRN-067	correct	none	-	rechecked; matches render_asset.rs:293,349,393,452
+HRN-068	correct	none	-	rechecked; matches render_asset.rs:349-356 and gpu_image.rs:43 take_gpu_data
+HRN-069	correct	none	-	rechecked; Unused event render_asset.rs:335, removal+unload_asset at :443-445
+HRN-070	correct	none	-	rechecked; queued copy skipped if removed or re-added render_asset.rs:405, retry push :431,:470
+HRN-071	correct	none	-	rechecked; RenderAssetDependency .after render_asset.rs:169,181; mesh/mod.rs:46
+HRN-072	correct	none	-	rechecked; exhausted() bytes_written>=max render_asset.rs:574, reset in Cleanup lib.rs:472
+HRN-073	correct	none	-	rechecked; erased_render_asset.rs:338 assets.remove for RENDER_WORLD-only
+HRN-074	correct	none	-	rechecked; Extract measure render_asset_diagnostic_plugin.rs:70, PreUpdate add :37
+HRN-075	correct	none	-	rechecked; mesh_allocator_diagnostic_plugin.rs:78, slab_count slab_allocator.rs:980
+HRN-076	partial	statement,scenario,citation	Q6c	GPU time needs TIMESTAMP_QUERY+INSIDE_ENCODERS (+INSIDE_PASSES in pass), max 256 internal.rs:248,330,334,338; added WebGL2 CPU-only edge case
+HRN-077	correct	none	-	rechecked; mesh/mod.rs:247-293, morph bit under cfg(feature=morph) :265
+HRN-078	partial	statement,scenario,citation	Q6c	gates made explicit: BASE_VERTEX downlevel allocator.rs:229,467; metadata own slab when no storage buffers :441; large threshold min max_slab_size slab_allocator.rs:682
+HRN-079	correct	none	-	rechecked; free_meshes removed+modified+added, all classes allocator.rs:640-651
+HRN-080	correct	none	-	rechecked; slab_allocator.rs:532,958 and test allocator.rs:1025
+HRN-081	partial	statement,citation	Q6c	gate is cargo feature morph plus max_storage_buffers_per_shader_stage==0 lib.rs:625, morph.rs:137; image D3 R32Float morph.rs:82-95; MAX_MORPH_WEIGHTS=256 bevy_mesh morph.rs:15
+HRN-082	correct	none	-	rechecked; gpu_image.rs:70-186
+HRN-083	partial	citation	-	as_bind_group.rs:589 is the storage-texture fallback; sampled texture fallback/retry at :634,:636 added; zero fallback fallback_image.rs:208
+HRN-084	correct	none	-	rechecked; texture_cache.rs:43-99, Cleanup texture/mod.rs:42
+HRN-085	correct	none	-	rechecked; camera.rs:243,265,298 (physical_size tex.size, scale 1.0)
+HRN-086	partial	statement	-	storing use itself still clears: fetch_and returns old flag texture_attachment.rs:298; now says up to and including
+HRN-087	partial	statement,scenario,citation	Q1/EXC-HRN-003	bindless vs non-bindless gate explicit: material_uses_bindless_resources material_bind_groups.rs:2198,2747, allocator choice :568; added WebGL2 non-bindless edge
+HRN-088	partial	statement,citation	Q1/EXC-HRN-003	Where gate = bindless_supported (TEXTURE_BINDING_ARRAY[+BUFFER_BINDING_ARRAY], storage buffers>0, sampler elems) as_bind_group.rs:990, slot count>1; 0xFFFF slot cap :1105
+HRN-089	partial	statement,scenario,citation	Q5-rule	readback repeats every frame while component held gpu_readback.rs:82, skipped if source unprepared :305,:335; Known Bevy quirk row padding :431; lead: DrWatt wording
+HRN-090	wrong	statement,scenario,citation	Q5-rule	code removes components in next First unconditionally gpu_readback.rs:145, contradicting doc :118 (despawn after first ReadbackComplete); Deviation line added
+HRN-091	correct	none	-	rechecked; matches render_phase/mod.rs:2003 and draw.rs:322; empty batch range skipped at mod.rs:2000
+HRN-092	correct	none	-	rechecked; matches draw.rs:252 (tuple stops on Skip/Failure) and draw.rs:342
+HRN-093	partial	statement,scenario	Q5-rule	sorted item with unregistered draw fn panics (unwrap) at render_phase/mod.rs:2003; Deviation line added, Hearth skips it like binned items (mod.rs:1225)
+HRN-094	correct	none	-	rechecked; matches draw_state.rs:168,188,226,256
+HRN-095	partial	statement,citation	Q1/EXC-HRN-004	indirect draws moved to HRN-096 (GPU-preprocessing gated); added base vertex; draw_state.rs:275,398
+HRN-096	partial	statement,citation,scenario,split,ruling	Q1/EXC-HRN-004	no capability gate; callers only under GPU preprocessing (mesh.rs:4793, gpu_preprocessing.rs:1583); count calls split to HRN-259 (mod.rs:1202)
+HRN-097	partial	statement,citation,ruling	Q1/EXC-HRN-004	multi_draw_mesh_tasks_indirect (draw_state.rs:337) missing; feature gate EXPERIMENTAL_MESH_SHADER per examples/shader_advanced/mesh_shader_intro.rs:67; count variant to HRN-259
+HRN-098	correct	none	-	rechecked; matches draw_state.rs:686 (physical viewport and depth range) and setters 633-753
+HRN-099	correct	none	-	rechecked; matches render_phase/mod.rs:2284 and default sort_unstable_by_key at mod.rs:2217
+HRN-100	correct	none	-	rechecked; matches render_phase/mod.rs:1697 (transient keys drained) and mod.rs:1923,1930
+HRN-101	correct	none	-	rechecked; matches batching/mod.rs:199 (sort keys) and no_gpu_preprocessing.rs:137 (split on dynamic offset)
+HRN-102	correct	none	-	rechecked; matches render_phase/mod.rs:1183-1185 order and mod.rs:1313
+HRN-103	correct	none	Q1/EXC-HRN-002	rechecked; Culling gate at render_phase/mod.rs:2305 and demotion at mod.rs:1073; count vs plain at mesh.rs:4780
+HRN-104	correct	none	-	rechecked; matches core_2d/mod.rs:392-420 (prepare and retain live views)
+HRN-105	correct	none	-	rechecked; matches rangefinder.rs:20 and test rangefinder.rs:33 (values 1 and 2)
+HRN-106	partial	citation	Q1/EXC-HRN-002	rechecked; CPU path chosen when GPU preprocessing unavailable (mesh.rs:250); WebGL2 uses it; no_gpu_preprocessing.rs:77,108
+HRN-107	partial	statement,citation	Q1/EXC-HRN-002	Pixel 10 driver forces PreprocessingOnly (gpu_preprocessing.rs:1559,1593) was missing; this is the per-device support decision
+HRN-108	partial	citation	Q1/EXC-HRN-002	rechecked; Where gate matches mesh.rs:250 and gpu_preprocess.rs:510; cites gpu_preprocessing.rs:2079,2840,3097
+HRN-109	correct	none	-	rechecked; matches gpu_preprocessing.rs:359-386 and test at 3187
+HRN-110	partial	statement,citation,scenario,ruling	Q1/EXC-HRN-002	no Culling capability gate; depth.rs:331 and camera.rs:691 (NoIndirectDrawing when not Culling) gate it; added WebGL2 edge case
+HRN-111	correct	none	-	rechecked; matches camera.rs:546-665
+HRN-112	correct	none	-	rechecked; matches camera.rs:746 sort and camera.rs:768 per-target index
+HRN-113	correct	none	-	rechecked; matches camera.rs:755 and warn_once at camera.rs:777
+HRN-114	correct	none	-	rechecked; matches camera.rs:801-809 and view/mod.rs:1222,1298 (MipBias 0 default)
+HRN-115	partial	statement	-	expiry drops dead views only from the views set (camera.rs:1067), not from all three sets
+HRN-116	partial	statement,scenario	Q5-rule	from_samples panics on other counts (view/mod.rs:268), terminating the process; Deviation line added, Hearth returns an error
+HRN-117	correct	none	-	rechecked; matches view/mod.rs:324,339,352
+HRN-118	correct	none	-	rechecked; matches view/mod.rs:666,809,1297
+HRN-119	correct	none	-	rechecked; matches view/mod.rs:1175-1303
+HRN-120	correct	none	-	rechecked; 23 codes 0-22 at view/mod.rs:108-167
+HRN-121	correct	none	-	rechecked; matches view/mod.rs:1414-1451 and post_process_write at 1034
+HRN-122	correct	none	-	rechecked; matches view/mod.rs:1098-1147
+HRN-123	correct	none	-	rechecked; matches composition.rs:52,204,256-308
+HRN-124	correct	none	-	rechecked; matches composition.rs:222,274,285 and warn_once per kind at 121-140
+HRN-125	correct	none	-	rechecked; matches composition.rs:58,299; non-2D clears space before storage check (285)
+HRN-126	correct	none	-	rechecked; matches camera.rs:583, visibility/mod.rs:419,263
+HRN-127	partial	statement,citation,split	Q6c	uniform padding is gated on storage buffer count (range.rs:232, render_device.rs:302); split to HRN-261 with that Where condition
+HRN-128	partial	citation	-	rechecked; clamp to 1 is at window/mod.rs:134 (cited now); acquire gate at 270-285, reconfigure at 453
+HRN-129	correct	none	-	rechecked; matches screenshot.rs:270-316, trigger at 259, despawn in First at 255,475
+HRN-130	partial	statement,citation,ruling	Q4	wasm path now MoonBit PNG encoder + download-blob; canvas2d-to-blob removed; float-to-8-bit warning added (screenshot.rs:179); error log at 248
+HRN-131	partial	statement,scenario,citation	-	Omitted output mode Write and sub-camera view none; target is the required RenderTarget component; added edge case. camera.rs:377, camera.rs:880
+HRN-132	partial	scenario,citation	-	rechecked; matches bevy_render camera.rs:390-437; added 397 and an edge case (no primary window leaves target info none)
+HRN-133	correct	scenario	-	rechecked; matches camera.rs:444-521; added viewport edge case
+HRN-134	correct	none	-	rechecked; matches camera.rs:92-116
+HRN-135	partial	scenario,citation	-	rechecked; matches camera.rs:540-812; replaced test line 1142 with viewport_to_ndc 800; edge from ortho 2D test camera.rs:1122
+HRN-136	correct	scenario	-	rechecked; matches camera.rs:545-556, 670, 806; added near-plane edge case (NDC depth 2)
+HRN-137	correct	scenario	-	rechecked; matches camera.rs:256-283; added sunlight edge
+HRN-138	partial	statement,scenario,citation	-	Default parameters f/1, 1/125 s, ISO 100 not stated; camera.rs:317
+HRN-139	correct	none	-	rechecked; matches camera.rs:924, window.rs:88
+HRN-140	partial	statement,scenario,citation	-	Codex recheck: renderer converts the chosen colour to Oklab, sRGB or linear per resolved compositing space; view/mod.rs:1434, 1442; enum at clear_color.rs:13
+HRN-141	correct	scenario	-	rechecked; matches components.rs:11, 24, 70 and bevy_render camera.rs:619; no webgl gate; added Camera2d edge
+HRN-142	correct	scenario	-	rechecked; matches components.rs:94-109; added Oklab edge
+HRN-143	correct	none	-	rechecked; matches projection.rs:388, 417 and bevy_render camera.rs:428
+HRN-144	correct	none	-	rechecked; matches projection.rs:337-500
+HRN-145	correct	scenario	-	rechecked; matches projection.rs:693-791; added default_3d edge
+HRN-146	partial	statement,scenario,citation	-	is_perspective for custom projections (w-axis w == 0) mapped here but not stated; projection.rs:244
+HRN-147	partial	statement,citation	-	None is also returned for a non-Float32x3 position attribute; primitives.rs:26
+HRN-148	wrong	statement,scenario,citation	-	Sphere test always includes the near plane (only far is optional); touching (<= 0) counts as outside; primitives.rs:254-260, view_frustum.rs:33
+HRN-149	correct	scenario	-	rechecked; matches primitives.rs:345-445; added face 5 edge
+HRN-150	correct	scenario	-	rechecked; matches visibility/mod.rs:87-128; added edge
+HRN-151	correct	scenario	-	rechecked; matches visibility/mod.rs:651-726; edge from test visibility/mod.rs:1267
+HRN-152	partial	statement,scenario,citation,split,ruling	Q1/EXC-HRN-002	Stated as on every backend incl WebGL2; NoCpuCulling camera skips only frustum test; Aabb uses sphere then OBB; NoCpuCulling entity path split to HRN-262; mod.rs:823-846
+HRN-153	correct	scenario	-	rechecked; matches visibility/mod.rs:861-874, 933, test 1297; added no-class edge (mod.rs:852)
+HRN-154	correct	scenario	-	rechecked; matches visibility/mod.rs:557-592, 627; added NoAutoAabb edge
+HRN-155	partial	statement,scenario,citation,ruling	Q5-rule	Missing 32-view cap, LOD origin views and use_aabb centre; quirk line added; range.rs:183, 248, 263
+HRN-156	partial	statement,scenario,ruling	Q5-rule	Same-storage fast path makes an empty set intersect itself against its doc; Deviation line added; render_layers.rs:119-125
+HRN-157	partial	citation,scenario	-	rechecked; matches window.rs:481, :911, :28 (App without std), :1242, :1340, :1398 defaults; cite moved off doc line :27; added Edge case
+HRN-158	partial	citation,scenario	-	rechecked (Codex HRN-158 correct); cite lib.rs:130 marker/holder insert and :134 cursor options; added Edge case
+HRN-159	correct	scenario	-	rechecked; matches window.rs:88; added Edge case
+HRN-160	partial	citation,scenario	-	rechecked; matches window.rs:939, :976, :985; dropped struct decl :895; added Edge case
+HRN-161	correct	none	-	rechecked; matches window.rs:631 and tests :1510, :1533
+HRN-162	correct	scenario	-	rechecked; matches window.rs:710-729; added Edge case
+HRN-163	partial	statement,citation,scenario	-	centring is half of (monitor size minus window size, saturating), Windowed only, override or monitor scale, warn on no monitor: winit_windows.rs:94, :492, :505, :514; dropped window.rs:807
+HRN-164	partial	statement,citation,scenario	-	grab applied on every CursorOptions change without cache check (system.rs:616), wasm no pointer lock = refused (winit_windows.rs:421, :438), revert+warn system.rs:624
+HRN-165	correct	scenario	-	rechecked; matches bevy_window lib.rs:107-126, state.rs:255, :1061; added Edge case
+HRN-166	partial	citation,scenario	-	rechecked; matches event.rs:479; dropped enum decl :461, added use site state.rs:788; added Edge case
+HRN-167	correct	scenario	-	rechecked; matches system.rs:18, lib.rs:143; added Edge case
+HRN-168	correct	scenario	-	rechecked; matches system.rs:50-65 (despawn then try_insert), lib.rs:151; added Edge case
+HRN-169	partial	split,citation,scenario	-	OnMonitor link is a separate trigger (Changed<Window> in Last, system.rs:472-487) vs monitor sync at about-to-wait: split to HRN-271
+HRN-170	correct	scenario	-	rechecked; matches system.rs:94-98, raw_handle.rs:66; added Edge case for failed handle acquisition
+HRN-171	partial	statement,citation,scenario,ruling	Q4	CursorIcon removal resets to Default (cursor/mod.rs:226); URL fallback logs error once (:210); dropped canvas2d-to-blob per Q4
+HRN-172	correct	scenario	-	rechecked; matches system.rs:33, lib.rs:140; added Edge case
+HRN-173	correct	scenario	-	rechecked; matches window.rs:620; added Edge case
+HRN-174	partial	citation	-	rechecked (Codex HRN-174: wasm scheduling external); cite state.rs:1044, :1049; External line for winit 0.30 Web backend
+HRN-175	partial	statement,citation	-	update also gated to once per redraw unless all windows invisible (state.rs:638); cite is_active gate :788 and transitions :551, :572
+HRN-176	correct	scenario	-	rechecked; matches winit_config.rs:18-76, state.rs:540; added Edge case
+HRN-177	partial	statement,citation	-	Codex HRN-177: query is Added<Window> (lib.rs:260); raw handle only on acquisition (system.rs:94); WindowCreated always (system.rs:133); scale factor stored (:84)
+HRN-178	partial	statement,citation	-	added WindowResized on immediate size (system.rs:409), WindowScaleFactorChanged on app-side scale change (:417), wasm canvas revert (:525)
+HRN-179	correct	none	-	rechecked; matches state.rs:1061, :1077-1104, tests :1186, :1314
+HRN-180	correct	none	-	rechecked; matches converters.rs:18-716, default cursor fallback :686
+HRN-181	correct	none	-	rechecked (Codex HRN-181 correct); matches system.rs:141-181
+HRN-182	correct	none	-	rechecked; matches state.rs:478, system.rs:185-249, winit_monitors.rs:25, :30
+HRN-183	partial	statement,ruling	Q4	added PNG data URL handoff on wasm-gc (MoonBit PNG encoder, canvas-set-cursor); dropped canvas2d-to-blob; rest matches custom_cursor.rs:42-170
+HRN-184	correct	none	-	rechecked; matches accessibility.rs:135-334
+HRN-185	correct	none	-	rechecked; matches schedule.rs:136-248 (aux views then SortedCameras, window size check) and schedule.rs:286-334 clear of uncovered swap chains
+HRN-186	partial	statement,citation	Q6c	transparent phase sort (ascending sort key mod.rs:369) and transparent pass node uncited; WebGL2 reset-viewport gate (main_transparent_pass_2d_node.rs:79) stated in HRN-272
+HRN-187	partial	citation	Q6c	added main_transparent_pass_3d_node.rs:19; WebGL2 reset-viewport gate (main_transparent_pass_3d_node.rs:104) stated in HRN-272
+HRN-188	partial	statement,scenario,citation	Q6c	condition reworded to WebGL2 backend (gate core_3d/mod.rs:17); codex: native DoF also needs perspective projection dof/mod.rs:682, edge fixture now perspective
+HRN-189	partial	citation	-	rechecked; matches core_3d/mod.rs:755; added registration in PostUpdate core_3d/mod.rs:110
+HRN-190	partial	statement,citation	-	added Depth32Float, R8Uint lighting id and depth copy (prepass/node.rs:245); unresolved: copy not WebGL2-gated though TODO says it fails (node.rs:248, issue 9710)
+HRN-191	partial	citation	-	rechecked; matches core_3d/mod.rs:1041,1013 parity swap; texture2 alloc at core_3d/mod.rs:852; edge case holds (texture1 none gives none)
+HRN-192	correct	none	-	rechecked; matches bg_motion_vectors.rs:107 INDEPENDENT_BLEND warn, :197 GreaterEqual no depth write, :246 filter, background_motion_vectors.wesl:28 unjittered matrices
+HRN-193	correct	none	Q6c	rechecked formats deferred/mod.rs:17-19 and copy_lighting_id.rs:40; WebGL2 manual deferred clear (deferred/node.rs:155) stated in HRN-273
+HRN-194	correct	none	-	rechecked node.rs:46-52 and get_lut_bindings mod.rs:364; tonemapping_luts cargo feature gate (mod.rs:73, mod.rs:226) stated in HRN-275
+HRN-195	correct	none	-	rechecked; matches tonemapping/mod.rs:111-145 (Changed filter, separate warnings naming camera), agrees with codex review
+HRN-196	correct	none	-	rechecked; matches upscaling/mod.rs:63-86 (Skip, explicit blend, index 0 replace else ALPHA_BLENDING) and camera.rs:768 bottom-to-top index
+HRN-197	correct	none	-	rechecked; matches blit/mod.rs:49-60 non-filtering sampler, key mod.rs:86, SRGB/OKLAB_TO_LINEAR defs mod.rs:100
+HRN-198	correct	none	-	rechecked; matches fullscreen_vertex_shader/mod.rs:36 (no buffers) and fullscreen_vertex_shader.wesl:26
+HRN-199	correct	none	-	rechecked; matches fullscreen_material.rs:74,96 (default Core3d PostProcess before tonemapping) and :293 post_process_write draw 0..3
+HRN-200	correct	none	Q6c	rechecked skybox/mod.rs:79-80,157-160,261-281; WebGL2 uniform padding (skybox/mod.rs:81,99) stated in HRN-274
+HRN-201	partial	statement,scenario,citation	Q1/EXC-HRN-003	gate is in OitResolvePlugin::finish (resolve/mod.rs:44-66); only resolve pipeline/systems skipped, oit_resolve returns early (node.rs:42); one warning per failed check
+HRN-202	partial	statement,scenario,citation,split	Q1/EXC-HRN-003,Q5-rule	support condition explicit (resolve/mod.rs:69); vague merge wording replaced (oit_resolve.wesl:88); panic edge case (oit/mod.rs:139) split to HRN-276; new edge pins mod.rs:269,281
+HRN-203	partial	statement,scenario,ruling,split	Q1/EXC-HRN-002,Q6c	Bevy has no WebGL2/compute gate and does not skip: compute pipelines queued unconditionally (mip_generation/mod.rs:494-581); native kept, WebGL2 generateMipmap split to HRN-277
+HRN-204	partial	statement,citation	Q1/EXC-HRN-002	"at most 12 mips" wrong: texture gets max_mips (depth.rs:574), only DEPTH_PYRAMID_MIP_COUNT=12 bound (depth.rs:50,592); culling gate depth.rs:331, gpu_preprocessing.rs:1582 cited
+HRN-205	partial	scenario,citation	-	rechecked; matches mesh.rs:238,464,340,403,407; added BTreeMap field cite and id-order edge case
+HRN-206	partial	scenario,citation,ruling	Q5-rule	Codex HRN-206 confirmed: panic at mesh.rs:471 before insertion; cite moved 464->471; acceptance de-duplicated; edge: format panic precedes ExtractedToRenderWorld
+HRN-207	correct	none	-	rechecked; matches mesh.rs:59,105,624,2701, try_indices NotFound vs try_indices_option Ok(None) mesh.rs:818,826
+HRN-208	partial	scenario,citation,ruling	Q5-rule	extend converts at 65535 index.rs:136 while push doc index.rs:116 says above 65535; Known Bevy quirk added; edge 65535
+HRN-209	partial	statement,scenario	-	rechecked mesh.rs:897,948,985,1375; stated truncation to smallest count (warn at mesh.rs:998); edge for unequal lengths
+HRN-210	partial	statement,scenario,citation	-	quantise accepts Float32, x2, x4 only mesh.rs:1203; acceptance now uses Bevy test values mesh.rs:3801 (Snorm16x2)
+HRN-211	partial	statement,scenario,citation	-	tangent y is remapped to 0..1 and biased to >=1/32767 vertex.rs:1201; scenarios use Bevy test values vertex.rs:1243
+HRN-212	correct	none	-	rechecked; matches mesh.rs:1418,1522,3194
+HRN-213	correct	none	-	rechecked; matches mesh.rs:1637 (triangle and line strips reversed), index.rs:51
+HRN-214	partial	statement,scenario,citation,ruling	Q5-rule	Codex HRN-214 confirmed area sum then normalise mesh.rs:1892; non-triangle-list panic mesh.rs:1708 (FIXME mesh.rs:1729 says glTF reaches it) fixed: return error, Deviation line
+HRN-215	partial	statement,scenario,citation	-	generated w sign is negated mikktspace.rs:128; edge UnsupportedTopology mikktspace.rs:84
+HRN-216	partial	statement,scenario,ruling	Q5-rule	merge match omits Float16/Float64/8/16-bit single/1010102/Bgra so equal formats fail mesh.rs:2260 vs doc mesh.rs:2202; Deviation added
+HRN-217	correct	scenario	-	rechecked; matches mesh.rs:2316,2403,2454,2527,3022; added rotation edge case
+HRN-218	correct	none	-	Codex HRN-218 confirmed; clamp then sum, zero sum sets weight 0 to 1 mesh.rs:2586
+HRN-219	partial	scenario,citation	-	rechecked mesh.rs:2619; out-of-range triangle skipped; added strip test cite mesh.rs:3544
+HRN-220	partial	scenario,citation	-	rechecked mesh.rs:2701,105; second take returns ExtractedToRenderWorld; test mesh.rs:3589 cited
+HRN-221	correct	none	-	rechecked; matches mesh.rs:3070,3106,3136,3148
+HRN-222	correct	scenario	-	rechecked; morph module gated lib.rs:12, mesh.rs:2874,2951, morph.rs:88,120; edge has_morph_targets
+HRN-223	correct	scenario	-	rechecked morph.rs:88,15; limit is > 256 so 256 succeeds
+HRN-224	partial	statement,scenario,citation	-	iterates over min of both lengths and returns MeshAttributeError for missing or wrong format skinning.rs:356,425
+HRN-225	wrong	statement,scenario,citation	-	no positive weight returns Ok(empty bounds) skinning.rs:128, NoSkinnedJoints only when no influence hits a position skinning.rs:154
+HRN-226	partial	scenario,citation	-	rechecked conversions.rs:51,97, vertex.rs:472,542; edge from test conversions.rs:444
+HRN-227	correct	scenario	-	rechecked vertex.rs:72,126,1135,1149; edge MissingVertexAttributeError vertex.rs:144
+HRN-228	correct	scenario	-	rechecked components.rs:131,160, lib.rs:93; non-strip topology gives STRIP_INDEX_FORMAT_NONE
+HRN-229	partial	scenario,citation,ruling	Q5-rule	type_is docs say true in debug components.rs:265,278 but code is true in release components.rs:291; Known Bevy quirk added
+HRN-230	correct	scenario	-	rechecked primitives/mod.rs:34,49, dim3/cuboid.rs:24; added size edge case
+HRN-231	correct	scenario	-	rechecked dim2.rs:29,137,592,1129; circle builds an ellipse fan of resolution-2 triangles
+HRN-232	correct	none	-	rechecked; matches dim2.rs:426,528,592,780
+HRN-233	partial	scenario,citation	-	rechecked extrusion.rs:86,178; depth 0 merges caps only extrusion.rs:232
+HRN-234	correct	scenario	-	rechecked sphere.rs:45,85,173,246; UV sphere has (stacks+1)(sectors+1) vertices
+HRN-235	correct	scenario	-	rechecked cylinder.rs:43, conical_frustum.rs:23, cone.rs:35,143, torus.rs:30, capsule.rs:41; tip normal zero cone.rs:96
+HRN-236	correct	scenario	-	rechecked plane.rs:143, segment3d.rs:14, triangle3d.rs:52, dim2.rs:671; edge from segment3d test
+HRN-237	partial	scenario,citation	-	plugin build is lib.rs:64 not 63; rechecked systems after AssetEventSystems
+HRN-238	correct	none	-	rechecked; lib.rs:102-112 find returns first match
+HRN-239	correct	none	-	rechecked; alpha.rs:11, opaque.rs:24, phase.rs:4
+HRN-240	correct	none	-	rechecked; descriptor.rs:30,58,104,141
+HRN-241	correct	none	-	rechecked; INVALID usize::MAX descriptor.rs:196,215
+HRN-242	partial	citation	Q1/EXC-HRN-004	Codex finding verified: sampler :539, storage texture :543, acceleration structure :579 added; builders are ungated, RT feature gate added as HRN-256
+HRN-243	correct	ruling	Q5-rule	rechecked; key.rs:27 assert panics on wrong type (contract assert, kept), eq :39,:126; lead: Known Bevy quirk line (documented panic kept)
+HRN-244	correct	none	-	rechecked; material.rs:1167,574; prepass/mod.rs:1231,380; light.rs:2617
+HRN-245	correct	none	-	rechecked; draw.rs:77 id = len, TypeId map :79; DrawFunctionId u32 labels.rs:32
+HRN-246	correct	none	-	rechecked; encase derive lib.rs:38, uniform_buffer.rs:130, storage_buffer.rs:132
+HRN-247	correct	none	-	rechecked; matches mip_generation/mod.rs:534-541; Depth32Float absent from texture_format_shader_def mod.rs:192-216
+HRN-248	new	new,ruling	Q1/EXC-HRN-001	wasm-gc runs render sub-app after main update same frame; pipelined module cfg-out lib.rs:68, default_plugins.rs:56, SubApps::update sub_app.rs:581-587
+HRN-249	new	new,ruling	Q6c	WebGL2 globals uniform padding field globals.rs:54-56
+HRN-250	new	new	-	wasm32 renderer creation is a detached local task and plugin ready() waits settings.rs:288-295, lib.rs:478,493
+HRN-251	new	new,split,ruling	Q6c	split from HRN-007: default backends and limits keyed on webgl without webgpu settings.rs:72-111,151
+HRN-252	new	new	-	Copy-on-resize of uninitialised shader buffers had no requirement, storage.rs:384-405.
+HRN-253	new	new	Q1/EXC-HRN-003	Bindless support decision: features, storage count, sampler elements, limit above 1, as_bind_group.rs:989, material_bind_groups.rs:2198.
+HRN-254	new	new	-	Global storage-count shader defs prepended on shader extract, pipeline_cache.rs:260, :956.
+HRN-255	new	new	Q6c	WebGL2-only global shader defs, cfg webgl wasm32 not webgpu, pipeline_cache.rs:249.
+HRN-256	new	new	Q1/EXC-HRN-004	RT acceleration structure gate: SolariPlugins::required_wgpu_features lib.rs:51, early return scene/mod.rs:52, realtime/mod.rs:71, pathtracer/mod.rs:40
+HRN-257	new	new	Q6c	pipeline statistics diagnostics, PIPELINE_STATISTICS_QUERY gate internal.rs:261,353,642,671; no requirement stated it
+HRN-258	new	new	Q5-rule	Bevy panics on range past buffer end gpu_readback.rs:341 and failed map :409; Deviation: log and skip
+HRN-259	new	new	Q1/EXC-HRN-004	multi-draw indirect count calls only with MULTI_DRAW_INDIRECT_COUNT and not DX12 (render_phase/mod.rs:1202,1272; mesh.rs:4784); split from HRN-096
+HRN-260	new	new	Q1/EXC-HRN-002	per-view mode: NoIndirectDrawing when not Culling (camera.rs:691) and phase mode cap (core_3d/mod.rs:518); target render-views
+HRN-261	new	new	Q6c	pad/truncate visibility ranges to 64 where fewer than 4 storage buffers (range.rs:232-249, render_device.rs:302); split from HRN-127
+HRN-262	new	new,split	Q1/EXC-HRN-002	NoCpuCulling entity ViewVisibility follows InheritedVisibility (GPU culling path); visibility/mod.rs:884
+HRN-263	new	new	-	Newly hidden pass and change-detection only on transition; visibility/mod.rs:908, 292, test 1314; lead: coverage row re-pointed here
+HRN-264	new	new	-	Sub-camera view clip-from-view; projection.rs:344, 650, bevy_render camera.rs:433
+HRN-265	new	new	-	Viewport rescale on window scale factor change; bevy_render camera.rs:406-419
+HRN-266	new	new,ruling	Q1/EXC-HRN-005	wasm-gc no-op ops (minimise, maximise, drag move/resize, position, level, video mode) logged once; system.rs:376-514, window.rs:242, :1380; winit Web external
+HRN-267	new	new,ruling	Q1/EXC-HRN-005	wasm-gc BorderlessFullscreen/Fullscreen to Fullscreen API (fullscreen-request); winit_windows.rs:84, :381, system.rs:342-368
+HRN-268	new	new,ruling	Q1/EXC-HRN-005	canvas per Window entity (selector or append), fit_canvas_to_parent, prevent default; winit_windows.rs:274-290, system.rs:103
+HRN-269	new	new,ruling	Q5-rule	missing or invalid canvas selector: Bevy panics (winit_windows.rs:279, :284); Hearth logs error and skips window (Deviation line)
+HRN-270	new	new	-	native maximise/minimise/drag requests consumed once in Last, drag refusal warns; window.rs:531-554, :1117-1132, system.rs:490-508; coverage rows remapped from HRN-157
+HRN-271	new	new,split	-	split from HRN-169: OnMonitor link set, replaced or removed on Changed<Window>; system.rs:472-487
+HRN-272	new	new	Q6c	WebGL2 reset_viewport pass; 2D skips it on empty phase (2d node.rs:34), 3D skips on OIT early return (3d node.rs:61); 2d node.rs:79, 3d node.rs:104
+HRN-273	new	new	Q6c	WebGL2 early deferred prepass clears deferred texture via clear_texture then LoadOp Load, deferred/node.rs:155-190
+HRN-274	new	new	Q6c	WebGL2 skybox uniform three u32 paddings + SIXTEEN_BYTE_ALIGNMENT, skybox/mod.rs:81,99, skybox.wesl:7, pipeline_cache.rs:253
+HRN-275	new	new	-	tonemapping_luts feature off: magenta 1x1x1 placeholder LUT (mod.rs:73,417) and error per LUT method on specialize (mod.rs:226,238,247); lead: coverage row re-pointed here
+HRN-276	new	new	Q5-rule	Bevy panics on OIT+MSAA (oit/mod.rs:139); fixed to MSAA Off + warning like core_3d check_msaa; lead please confirm chosen replacement behaviour
+HRN-277	new	new	Q1/EXC-HRN-002	WebGL2 generateMipmap per ruling; Bevy result to match exists only on native (downsample.wesl:688); lead: check 32-bit float formats not filterable on WebGL2 and generateMipmap acceptance tolerance
+HRN-278	new	new	-	try_disjoint_attributes_mut mesh.rs:2789 was mapped to HRN-205 but stated nowhere
+HRN-279	new	new,ruling	Q5-rule	RingMeshBuilder dim2.rs:1278,1387 was mapped to HRN-231 but stated nowhere; panic on mismatched shape meshes fixed: log error, empty mesh (Deviation line)
