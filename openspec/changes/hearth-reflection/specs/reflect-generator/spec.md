@@ -4,9 +4,9 @@
 
 ### Requirement: HRF-071 Generated reflection for structs and enums
 
-When the reflection generator processes a non-opaque struct, tuple struct, unit struct or enum marked for reflection, the Hearth reflection generator shall emit its kind operations, static type info, type path and type registration, and reject a union.
+When the reflection generator processes a non-opaque struct, tuple struct, unit struct or enum marked for reflection, the Hearth reflection generator shall emit its kind operations, static type info, type path and type registration.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/lib.rs:61`, `crates/bevy_reflect/derive/src/derive_data.rs:290`, `crates/bevy_reflect/derive/src/derive_data.rs:317`, `crates/bevy_reflect/derive/src/impls/structs.rs:10`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/lib.rs:61`, `crates/bevy_reflect/derive/src/derive_data.rs:290`, `crates/bevy_reflect/derive/src/derive_data.rs:294`, `crates/bevy_reflect/derive/src/impls/structs.rs:10`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -15,12 +15,6 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** a struct Foo, a tuple struct Bar, a unit struct Baz and an enum Qux marked for reflection
 - **WHEN** the generator runs and the output compiles
 - **THEN** Foo reflects as a struct, Bar as a tuple struct, Baz as a struct with no fields and Qux as an enum, and each reports its type info, its type path and a registration holding from pointer data
-
-#### Scenario: Union rejected
-
-- **GIVEN** a union marked for reflection
-- **WHEN** the generator runs
-- **THEN** generation fails with the error reflection not supported for unions
 
 #### Scenario: Opaque marker wins
 
@@ -36,9 +30,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-072 Ignored fields
 
-When a field is marked ignore, the Hearth reflection generator shall leave it out of field access, type info, equality and serialization, fill it with its default in from reflect, and, for a field and type with no declared clone behaviour, fail reflect clone with a field not cloneable error.
+When a field is marked ignore, the Hearth reflection generator shall leave it out of field access, type info, equality and serialization, and fill it in from reflect with its field default function or the default of its type, keeping the container default value for a container that lists Default.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/derive_data.rs:628`, `crates/bevy_reflect/derive/src/from_reflect.rs:220`, `crates/bevy_reflect/derive/src/derive_data.rs:718`, `crates/bevy_reflect/src/lib.rs:1116`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/derive_data.rs:628`, `crates/bevy_reflect/derive/src/from_reflect.rs:166`, `crates/bevy_reflect/derive/src/from_reflect.rs:220`, `crates/bevy_reflect/src/lib.rs:1116`, `crates/bevy_reflect/src/lib.rs:2352`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -50,15 +44,15 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: From reflect fills the ignored field
 
-- **GIVEN** a struct with field a and an ignored field b of type u32 with no default function
+- **GIVEN** a struct with field a and an ignored field b of type u32 with no default function, not listing Default
 - **WHEN** from reflect is called on a dynamic struct holding a = 5
 - **THEN** the result has a = 5 and b = 0
 
-#### Scenario: Reflect clone of an ignored field
+#### Scenario: Container default
 
-- **GIVEN** a struct with an ignored field b and no clone attribute on b or on the struct
-- **WHEN** reflect clone is called
-- **THEN** it fails with field not cloneable naming field b and the struct type path
+- **GIVEN** a struct listing Default whose default has b = 7, with field a and an ignored field b
+- **WHEN** from reflect is called on a dynamic struct holding a = 5
+- **THEN** the result has a = 5 and b = 7
 
 #### Scenario: Negative control
 
@@ -70,7 +64,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 Where a reflected type lists Hash, PartialEq, PartialOrd, Debug or Clone in its reflect attribute, the Hearth reflection generator shall implement the matching reflect operation with the type's own trait or with the function named in that attribute.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/container_attributes.rs:523`, `crates/bevy_reflect/derive/src/container_attributes.rs:546`, `crates/bevy_reflect/derive/src/container_attributes.rs:573`, `crates/bevy_reflect/derive/src/impls/common.rs:82`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/container_attributes.rs:523`, `crates/bevy_reflect/derive/src/container_attributes.rs:546`, `crates/bevy_reflect/derive/src/container_attributes.rs:573`, `crates/bevy_reflect/derive/src/container_attributes.rs:600`, `crates/bevy_reflect/derive/src/container_attributes.rs:616`, `crates/bevy_reflect/derive/src/impls/common.rs:82`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -100,9 +94,11 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-074 Custom where clauses
 
-Where a reflected type declares a custom where clause, the Hearth reflection generator shall add the declared predicates to the bounds of the generated code, after the default type parameter and generic field bounds; an empty custom where clause adds none.
+Where a reflected type declares custom where clauses, the Hearth reflection generator shall add the predicates of every declared clause to the bounds of the generated code, after the default type parameter and generic field bounds.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/where_clause_options.rs:148`, `crates/bevy_reflect/derive/src/container_attributes.rs:418`, `crates/bevy_reflect/src/lib.rs:3245`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/where_clause_options.rs:148`, `crates/bevy_reflect/derive/src/container_attributes.rs:418`, `crates/bevy_reflect/derive/src/lib.rs:279`, `crates/bevy_reflect/src/lib.rs:3245`, `crates/bevy_reflect/src/lib.rs:3273`.
+
+Deviation from Bevy v0.20.1: predicates of several custom where attributes are all kept; Bevy keeps only the last one, `crates/bevy_reflect/derive/src/container_attributes.rs:419`, contradicting its documentation that the attribute adds bounds, `crates/bevy_reflect/derive/src/lib.rs:281`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -123,6 +119,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** a struct Foo of T holding T::Assoc with a custom where clause requiring T::Assoc to be displayable
 - **WHEN** Foo of Bar with Assoc usize and Foo of Baz with Assoc a pair of floats are checked
 - **THEN** Foo of Bar reflects and Foo of Baz does not
+
+#### Scenario: Several where clauses
+
+- **GIVEN** a tuple struct Foo of T and U with a where clause requiring T to have a default and a second where clause requiring U to add T
+- **WHEN** Foo of i32 and i32, Foo of i32 and usize, and Foo of a type Nd with no default and a type adding Nd are checked
+- **THEN** only Foo of i32 and i32 reflects
 
 #### Scenario: Negative control
 
@@ -190,9 +192,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-077 Reflection of foreign types
 
-When reflection is declared for a foreign type through the external reflection form, the Hearth reflection generator shall emit the same reflection as for a local type from the declared definition, and reject a declaration with neither a custom type path nor a type path opt out.
+When reflection is declared for a foreign type through the external reflection form, the Hearth reflection generator shall emit the same reflection as for a local type from the declared definition.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/lib.rs:752`, `crates/bevy_reflect/derive/src/derive_data.rs:277`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/lib.rs:752`, `crates/bevy_reflect/src/lib.rs:4340`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -201,12 +203,6 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** a foreign struct Vec3 declared through the external reflection form with custom type path bevy::prelude and fields x, y and z
 - **WHEN** the generated reflection is used
 - **THEN** the struct reflects as a struct with fields x, y and z and type path bevy::prelude::Vec3
-
-#### Scenario: Missing type path
-
-- **GIVEN** a foreign struct declared through the external reflection form with no custom type path
-- **WHEN** the generator runs
-- **THEN** generation fails asking for a type path attribute
 
 #### Scenario: Negative control
 
@@ -250,7 +246,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 When the reflection generator emits a type path, the Hearth reflection generator shall use the declared custom path and name of a type that declares them and the defining module path and type name otherwise, followed by the type paths of generic arguments in angle brackets.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/derive_data.rs:1273`, `crates/bevy_reflect/derive/src/derive_data.rs:1355`, `crates/bevy_reflect/derive/src/lib.rs:495`, `crates/bevy_reflect/src/lib.rs:2534`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/derive_data.rs:1273`, `crates/bevy_reflect/derive/src/derive_data.rs:1355`, `crates/bevy_reflect/derive/src/lib.rs:495`, `crates/bevy_reflect/src/lib.rs:2534`, `crates/bevy_reflect/derive/src/derive_data.rs:263`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -270,7 +266,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** a type declaring a custom name but no custom path
 - **WHEN** the generator runs
-- **THEN** generation fails
+- **THEN** generation fails with an error that the type name attribute cannot be used without a type path attribute
 
 #### Scenario: Negative control
 
@@ -308,7 +304,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 When the reflection generator processes a type that does not declare from reflect false, the Hearth reflection generator shall emit a from reflect constructor for that type and register its from reflect type data.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/lib.rs:78`, `crates/bevy_reflect/derive/src/from_reflect.rs:118`, `crates/bevy_reflect/derive/src/registration.rs:30`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/lib.rs:78`, `crates/bevy_reflect/derive/src/from_reflect.rs:118`, `crates/bevy_reflect/derive/src/registration.rs:30`, `crates/bevy_reflect/derive/src/from_reflect.rs:170`, `crates/bevy_reflect/derive/src/from_reflect.rs:309`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -320,7 +316,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Missing field
 
-- **GIVEN** a struct Foo with fields a and b and no Default listed
+- **GIVEN** a struct Foo with fields a and b, no Default listed and no field default attribute
 - **WHEN** from reflect is called on a dynamic struct holding only a
 - **THEN** it returns none
 
@@ -329,6 +325,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** a struct Foo with fields a and b that lists Default
 - **WHEN** from reflect is called on a dynamic struct holding only a = 5
 - **THEN** the result has a = 5 and b at its default
+
+#### Scenario: Unconvertible field with Default
+
+- **GIVEN** a struct Foo with fields a of type u32 and b that lists Default
+- **WHEN** from reflect is called on a dynamic struct holding a as a string and b = 3
+- **THEN** the result has a at its default and b = 3
 
 #### Scenario: Wrong kind
 
@@ -346,7 +348,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 Where automatic registration is enabled, the Hearth reflection generator shall mark every reflected type that has no type or const parameters and does not declare no auto register so that register derived types registers it.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/impls/common.rs:175`, `crates/bevy_reflect/derive/src/impls/common.rs:197`, `crates/bevy_reflect/src/type_registry.rs:161`, `crates/bevy_reflect/src/type_registry.rs:207`, `crates/bevy_reflect/src/lib.rs:4141`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/impls/common.rs:175`, `crates/bevy_reflect/derive/src/impls/common.rs:197`, `crates/bevy_reflect/src/type_registry.rs:154`, `crates/bevy_reflect/src/type_registry.rs:161`, `crates/bevy_reflect/src/type_registry.rs:207`, `crates/bevy_reflect/src/lib.rs:4141`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -364,7 +366,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Generic types are not marked
 
-- **GIVEN** automatic registration enabled and a generic struct G of T
+- **GIVEN** automatic registration enabled and a generic struct G of T that is not a field of any marked type
 - **WHEN** register derived types is called
 - **THEN** no instantiation of G is registered
 
@@ -382,9 +384,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-083 Generated type data registration
 
-When a reflected type lists type data in its reflect attribute, the Hearth reflection generator shall insert each listed type data, created with any listed arguments, into the type registration of that type.
+When a reflected type lists type data in its reflect attribute, the Hearth reflection generator shall register each listed type data, created with any listed arguments, together with its type data dependencies, in the type registration of that type.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/registration.rs:47`, `crates/bevy_reflect/derive/src/container_attributes.rs:264`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/registration.rs:47`, `crates/bevy_reflect/derive/src/registration.rs:60`, `crates/bevy_reflect/src/type_registry.rs:706`, `crates/bevy_reflect/derive/src/container_attributes.rs:264`, `crates/bevy_reflect/src/lib.rs:4206`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -394,14 +396,98 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** Foo is registered
 - **THEN** its registration holds the default and the serialize type data besides the from pointer and from reflect data
 
+#### Scenario: Listed type data with a dependency
+
+- **GIVEN** a struct X listing ReflectA whose creator declares ReflectB as a dependency
+- **WHEN** X is registered
+- **THEN** the registration of X holds ReflectA and ReflectB
+
 #### Scenario: Duplicate type data
 
 - **GIVEN** a struct listing the same type data twice
 - **WHEN** the generator runs
-- **THEN** generation fails with a conflicting type data error
+- **THEN** generation fails with a conflicting type data registration error
 
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-083
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRF-083 fails
+
+### Requirement: HRF-224 Reject reflection of unions
+
+If the reflection generator processes a union that is not marked opaque, then the Hearth reflection generator shall fail generation with the error reflection not supported for unions.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/derive_data.rs:290`, `crates/bevy_reflect/derive/src/derive_data.rs:317`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a union marked for reflection
+- **WHEN** the generator runs
+- **THEN** generation fails with the error reflection not supported for unions
+
+#### Scenario: Opaque union
+
+- **GIVEN** a union marked for reflection and marked opaque
+- **WHEN** the generator runs
+- **THEN** generation succeeds and the union reflects with kind opaque
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-224
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-224 fails
+
+### Requirement: HRF-225 Reflect clone of ignored fields
+
+If reflect clone is called on a reflected value with an ignored field that has no declared clone behaviour and whose type declares no Clone, then the Hearth reflection generator shall return a field not cloneable error naming that field and the container type path.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/derive_data.rs:705`, `crates/bevy_reflect/derive/src/derive_data.rs:718`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a struct with an ignored field b and no clone attribute on b or on the struct
+- **WHEN** reflect clone is called
+- **THEN** it fails with field not cloneable naming field b and the struct type path
+
+#### Scenario: Container clone
+
+- **GIVEN** the same struct listing Clone in its reflect attribute
+- **WHEN** reflect clone is called
+- **THEN** it succeeds and returns a clone of the value
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-225
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-225 fails
+
+### Requirement: HRF-226 Foreign type without a type path
+
+If reflection is declared for a foreign type through the external reflection form with neither a custom type path nor a type path opt out, then the Hearth reflection generator shall fail generation asking for a type path attribute.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/derive_data.rs:277`, `crates/bevy_reflect/derive/src/derive_data.rs:283`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a foreign struct declared through the external reflection form with no custom type path
+- **WHEN** the generator runs
+- **THEN** generation fails asking for a type path attribute
+
+#### Scenario: Type path opt out
+
+- **GIVEN** a foreign struct declared through the external reflection form with type path false and a hand-written type path
+- **WHEN** the generator runs
+- **THEN** generation succeeds
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-226
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-226 fails

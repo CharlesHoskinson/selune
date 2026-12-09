@@ -112,11 +112,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRF-207 fails
 
-### Requirement: HRF-208 Enum settings groups use a key
+### Requirement: HRF-208 Keyed settings group serialization
 
 Where a settings group has a settings key name, the Hearth settings plugin shall save its serialized value as the single entry under that key inside the group section and load it from that key, or from the whole section for a section lacking that key.
 
 Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:456`, `crates/bevy_settings/src/lib.rs:601`, `crates/bevy_ecs/macros/src/lib.rs:726`, `crates/bevy_ecs/macros/src/lib.rs:729`, `crates/bevy_settings/src/lib.rs:850`.
+Known Bevy quirk: the docs say only enums have a key name, but the derive also gives tuple and unit structs one, and saved files depend on it, `crates/bevy_settings/src/lib.rs:216`, `crates/bevy_ecs/macros/src/lib.rs:726`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -247,6 +248,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 When a save-always command runs, the Hearth settings plugin shall write every settings file whether or not its resources changed.
 
 Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:290`, `crates/bevy_settings/src/lib.rs:308`, `crates/bevy_settings/src/lib.rs:351`.
+Known Bevy quirk: the asynchronous save spawns its writes in a task pool scope that waits for them, so it returns only after the writes finish, `crates/bevy_settings/src/store_fs.rs:66`, `crates/bevy_tasks/src/task_pool.rs:317`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -339,6 +341,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 Where the target is MoonBit native and a preferences directory exists, the Hearth settings plugin shall ensure the application directory under it exists, write each settings file to a sibling file with suffix toml.new, and rename that file over the file with suffix toml.
 
 Source: Bevy v0.20.1 `crates/bevy_settings/src/store_fs.rs:19`, `crates/bevy_settings/src/store_fs.rs:40`, `crates/bevy_settings/src/store_fs.rs:46`, `crates/bevy_settings/src/store_fs.rs:53`, `crates/bevy_platform/src/dirs/linux.rs:23`.
+Known Bevy quirk: if writing the toml.new file fails, an error is logged and the rename is still attempted, `crates/bevy_settings/src/store_fs.rs:47`.
 
 Host: native only: C FFI host extern for preferences_dir, write and rename; no Jenevelle op.
 
@@ -359,6 +362,12 @@ Host: native only: C FFI host extern for preferences_dir, write and rename; no J
 - **GIVEN** a platform where the preferences directory is unknown
 - **WHEN** the settings file settings is saved
 - **THEN** a warning about missing user configuration directories is logged and nothing is written
+
+#### Scenario: Temporary file write fails
+
+- **GIVEN** an application directory where writing settings.toml.new fails
+- **WHEN** the settings file settings is saved
+- **THEN** an error about saving the settings file is logged and a rename of settings.toml.new over settings.toml is still attempted
 
 #### Scenario: Negative control
 
@@ -411,3 +420,51 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-219
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRF-219 fails
+
+### Requirement: HRF-247 Unserializable settings value
+
+If a settings group value cannot be converted to TOML during a save, then the Hearth settings plugin shall log an error naming the group, leave that group out of the written file and keep running.
+
+Source: Bevy v0.20.1 `crates/bevy_settings/src/lib.rs:456`, `crates/bevy_settings/src/lib.rs:460`, `crates/bevy_settings/src/lib.rs:464`.
+Deviation from Bevy v0.20.1: Bevy unwraps the TOML conversion and panics, ending the process, on a value TOML cannot hold such as a u64 above the i64 maximum; Hearth logs and skips the group, citing `crates/bevy_settings/src/lib.rs:460` and `crates/bevy_settings/src/lib.rs:464`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a settings file holding CounterSettings with count 42 and a struct group BigSettings in group big_settings whose u64 field value holds 18446744073709551615
+- **WHEN** the settings file is saved
+- **THEN** an error naming big_settings is logged, the written TOML holds counter_settings with count 42 and no big_settings section, and the app keeps running
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-247
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-247 fails
+
+### Requirement: HRF-248 Browser settings storage failure
+
+If browser local storage is unavailable or rejects a settings write on wasm-gc, then the Hearth settings plugin shall log an error, write nothing and keep running.
+
+Source: Bevy v0.20.1 `crates/bevy_settings/src/store_wasm.rs:33`, `crates/bevy_settings/src/store_wasm.rs:37`, `crates/bevy_settings/src/store_wasm.rs:53`, `crates/bevy_settings/src/store_wasm.rs:65`.
+Deviation from Bevy v0.20.1: Bevy unwraps the window lookup and the local storage set_item result, so a missing window or a full storage panics and ends the app; Hearth logs and continues, citing `crates/bevy_settings/src/store_wasm.rs:33` and `crates/bevy_settings/src/store_wasm.rs:37`.
+
+Host: wasm-gc: bridge gap local_storage_get and local_storage_set (no ABI v3 op).
+
+#### Scenario: Acceptance
+
+- **GIVEN** application name com.example.myapp on wasm-gc with local storage full so that setting an item fails
+- **WHEN** the settings file settings is saved
+- **THEN** an error about saving the settings file is logged and the app keeps running
+
+#### Scenario: No window
+
+- **GIVEN** a wasm-gc context with no browser window
+- **WHEN** the settings file settings is loaded and then saved
+- **THEN** the load gives no settings, the save writes nothing, and neither panics
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-248
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-248 fails

@@ -62,9 +62,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-123 Static string and path reflection
 
-The Hearth reflect module shall reflect static strings, type identities and, where std is available, owned and static file paths as opaque values with equality and hash whose from reflect returns an equal value of the same type.
+The Hearth reflect module shall reflect static strings, type identities and, where std is available, owned, copy-on-write and static file paths as opaque values with equality and hash whose from reflect returns an equal value of the same type.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/impls/core/primitives.rs:320`, `crates/bevy_reflect/src/impls/core/primitives.rs:454`, `crates/bevy_reflect/src/impls/core/any.rs:3`, `crates/bevy_reflect/src/impls/std/path.rs:21`, `crates/bevy_reflect/src/impls/std/path.rs:165`, `crates/bevy_reflect/src/impls/std/mod.rs:27`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/impls/core/primitives.rs:320`, `crates/bevy_reflect/src/impls/core/primitives.rs:454`, `crates/bevy_reflect/src/impls/core/any.rs:3`, `crates/bevy_reflect/src/impls/std/path.rs:21`, `crates/bevy_reflect/src/impls/std/path.rs:165`, `crates/bevy_reflect/src/impls/std/path.rs:171`, `crates/bevy_reflect/src/impls/std/path.rs:307`, `crates/bevy_reflect/src/impls/std/mod.rs:27`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -76,9 +76,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Serialization support differs by type
 
-- **GIVEN** the registrations of the static string, the static path, the owned path and the type identity
+- **GIVEN** the registrations of the static string, the static path, the owned path, the copy-on-write path and the type identity
 - **WHEN** their type data are read
-- **THEN** the static string has serialize but no deserialize data, the owned path has both, and the static path and the type identity have neither
+- **THEN** the static string has serialize but no deserialize data, the owned and copy-on-write paths have both, and the static path and the type identity have neither
 
 #### Scenario: Negative control
 
@@ -122,7 +122,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 The Hearth reflect module shall reflect growable sequences and double-ended queues as lists, fixed-size arrays as arrays, hash maps and ordered maps as maps and hash sets as sets, with item, key and value type info, and ordered sets and binary heaps as opaque values with clone only.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/impls/alloc/vec.rs:10`, `crates/bevy_reflect/src/impls/alloc/collections/vec_deque.rs:10`, `crates/bevy_reflect/src/impls/core/primitives.rs:460`, `crates/bevy_reflect/src/impls/alloc/collections/btree/map.rs:16`, `crates/bevy_reflect/src/impls/std/collections/hash_map.rs:12`, `crates/bevy_reflect/src/impls/std/collections/hash_set.rs:9`, `crates/bevy_reflect/src/impls/alloc/collections/btree/set.rs:3`, `crates/bevy_reflect/src/impls/alloc/collections/binary_heap.rs:3`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/impls/alloc/vec.rs:10`, `crates/bevy_reflect/src/impls/alloc/collections/vec_deque.rs:10`, `crates/bevy_reflect/src/impls/core/primitives.rs:460`, `crates/bevy_reflect/src/impls/alloc/collections/btree/map.rs:16`, `crates/bevy_reflect/src/impls/std/collections/hash_map.rs:12`, `crates/bevy_reflect/src/impls/std/collections/hash_set.rs:9`, `crates/bevy_reflect/src/impls/bevy_platform/collections/hash_map.rs:12`, `crates/bevy_reflect/src/impls/bevy_platform/collections/hash_set.rs:9`, `crates/bevy_reflect/src/impls/hashbrown.rs:11`, `crates/bevy_reflect/src/impls/hashbrown.rs:22`, `crates/bevy_reflect/src/impls/alloc/collections/btree/set.rs:3`, `crates/bevy_reflect/src/impls/alloc/collections/binary_heap.rs:3`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -253,3 +253,191 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-129
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRF-129 fails
+
+### Requirement: HRF-231 Non-zero integer reflection
+
+The Hearth reflect module shall reflect every non-zero signed and unsigned integer type as an opaque value with clone, debug, hash, equality, ordering, serialization and from reflect, and without default type data.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/impls/core/num.rs:4`, `crates/bevy_reflect/src/impls/core/num.rs:31`, `crates/bevy_reflect/src/impls/core/num.rs:120`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** two reflected NonZero usize values 42
+- **WHEN** they are compared and the first is converted with from reflect
+- **THEN** equality returns true and from reflect returns NonZero usize 42
+
+#### Scenario: No default
+
+- **GIVEN** the registration of NonZero u8
+- **WHEN** its type data are read
+- **THEN** it has serialize and deserialize data and no default data
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-231
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-231 fails
+
+### Requirement: HRF-232 Result reflection
+
+The Hearth reflect module shall reflect a result value as an enum with type path core::result::Result and variants Ok and Err, each holding one tuple field.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/impls/core/result.rs:8`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a reflected Ok(5) of a result of i32 and String
+- **WHEN** its variant is read
+- **THEN** the variant name is Ok at index 0 with tuple field 0 equal to 5
+
+#### Scenario: Err variant
+
+- **GIVEN** a reflected Err(oops) of the same result type
+- **WHEN** its variant is read and from reflect is applied
+- **THEN** the variant name is Err at index 1 and from reflect returns Err(oops)
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-232
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-232 fails
+
+### Requirement: HRF-233 Clone-only opaque core types
+
+The Hearth reflect module shall reflect wrapping and saturating numbers, shared pointers, the range types Range, RangeInclusive, RangeFrom, RangeTo, RangeToInclusive and RangeFull, and range bounds as opaque values with clone only.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/impls/core/num.rs:112`, `crates/bevy_reflect/src/impls/core/num.rs:113`, `crates/bevy_reflect/src/impls/core/ops.rs:3`, `crates/bevy_reflect/src/impls/core/ops.rs:9`, `crates/bevy_reflect/src/impls/bevy_platform/sync.rs:3`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a reflected Range of f32 0.0..1.0
+- **WHEN** it is cloned through reflection and its kind is read
+- **THEN** the clone equals 0.0..1.0 and the kind is opaque
+
+#### Scenario: No equality or serialization
+
+- **GIVEN** a reflected Wrapping(3) of u8 and the registration of RangeInclusive of f32
+- **WHEN** equality is asked and the range type data are read
+- **THEN** equality returns no answer and the range has no serialize or deserialize data
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-233
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-233 fails
+
+### Requirement: HRF-234 Atomic reflection
+
+The Hearth reflect module shall reflect the atomic bool and integer types as opaque values that clone, apply and convert with from reflect by a sequentially consistent load, with debug and default type data, serialization type data only where std is available, and the 64-bit atomics only on targets with 64-bit atomics.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/impls/core/sync.rs:15`, `crates/bevy_reflect/src/impls/core/sync.rs:28`, `crates/bevy_reflect/src/impls/core/sync.rs:84`, `crates/bevy_reflect/src/impls/core/sync.rs:89`, `crates/bevy_reflect/src/impls/core/sync.rs:122`, `crates/bevy_reflect/src/impls/core/sync.rs:143`.
+
+Host: none; pure MoonBit on native and wasm-gc. Serialization type data follow the std availability of the target; 64-bit atomics follow the target atomic width.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a reflected AtomicU32 holding 7 and another holding 1
+- **WHEN** the first is applied onto the second and the second is converted with from reflect
+- **THEN** the second holds 7 and from reflect returns an AtomicU32 holding 7
+
+#### Scenario: Mismatched apply
+
+- **GIVEN** a reflected AtomicBool
+- **WHEN** an AtomicU8 value is applied to it
+- **THEN** an apply error for mismatched types names both type paths
+
+#### Scenario: No equality
+
+- **GIVEN** two reflected AtomicI32 values holding 3
+- **WHEN** equality is asked
+- **THEN** no answer is returned
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-234
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-234 fails
+
+### Requirement: HRF-235 Copy-on-write string and slice reflection
+
+The Hearth reflect module shall reflect a copy-on-write static string as an opaque value with clone, hash, equality, ordering, debug, serialization and from reflect, and a copy-on-write static slice as a list of its items.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/impls/alloc/borrow.rs:24`, `crates/bevy_reflect/src/impls/alloc/borrow.rs:124`, `crates/bevy_reflect/src/impls/alloc/borrow.rs:144`, `crates/bevy_reflect/src/impls/alloc/borrow.rs:203`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a reflected copy-on-write string Hello and a copy-on-write slice of i32 1, 2, 3
+- **WHEN** equality with an equal copy is asked and the slice kind is read
+- **THEN** both compare equal and the slice reports the list kind with length 3
+
+#### Scenario: Serialization data
+
+- **GIVEN** the registration of the copy-on-write string
+- **WHEN** its type data are read
+- **THEN** it has serialize, deserialize and from reflect data
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-235
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-235 fails
+
+### Requirement: HRF-236 Socket address and OS string reflection
+
+The Hearth reflect module shall reflect socket addresses as opaque values with clone, debug, hash, equality, ordering and serialization, and, where std is available, OS strings as opaque values with clone, debug, hash and equality plus ordering and serialization on Unix and Windows targets only.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/impls/core/net.rs:4`, `crates/bevy_reflect/src/impls/std/ffi.rs:8`, `crates/bevy_reflect/src/impls/std/ffi.rs:19`.
+
+Host: none; pure MoonBit on native and wasm-gc. OS string ordering and serialization exist only on Unix and Windows targets, so not on wasm.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a reflected socket address 127.0.0.1:8080 and a registry holding its type
+- **WHEN** it is serialized and read back
+- **THEN** the read value equals 127.0.0.1:8080
+
+#### Scenario: OS string on other targets
+
+- **GIVEN** a target that is neither Unix nor Windows
+- **WHEN** the OS string registration is read
+- **THEN** it has no serialize or deserialize data and ordering returns no answer
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-236
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-236 fails
+
+### Requirement: HRF-237 Source location and hashed value reflection
+
+The Hearth reflect module shall reflect static source code locations as opaque values with clone, hash, equality, ordering, debug and from reflect but no serialization, and precomputed hashed values as opaque values with no optional trait support.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/impls/core/panic.rs:26`, `crates/bevy_reflect/src/impls/core/panic.rs:150`, `crates/bevy_reflect/src/impls/core/panic.rs:159`, `crates/bevy_reflect/src/impls/bevy_platform/hash.rs:7`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a reflected static location of a call site and a second reflected copy of it
+- **WHEN** they are compared and from reflect is applied
+- **THEN** equality returns true and from reflect returns the same location
+
+#### Scenario: No serialization or clone support
+
+- **GIVEN** the registration of the static location and a reflected hashed value
+- **WHEN** their type data are read and the hashed value is cloned through reflection
+- **THEN** the location has no serialize or deserialize data and the hashed value clone fails as not supported
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-237
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-237 fails

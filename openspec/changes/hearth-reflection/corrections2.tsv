@@ -1,0 +1,249 @@
+id	before	change	ruling	note
+HRF-001	correct	none	-	kind() kind.rs:97 and Function variant gated by cfg(feature functions) kind.rs:56,108; views reflect.rs:236
+HRF-002	correct	none	-	cast returns ReflectKindMismatchError{expected,received} kind.rs:163, message kind.rs:139
+HRF-003	correct	none	-	downcast_ref via as_any reflect.rs:582; try_downcast_ref reflect.rs:502
+HRF-004	correct	none	-	codex applied: no change needed (finding correct/correct); try_downcast_ref None reflect.rs:502, downcast Err(self) reflect.rs:542
+HRF-005	correct	none	-	take = downcast then unbox reflect.rs:555; try_take reflect.rs:492
+HRF-006	correct	none	-	try_take maps try_downcast Err(self) reflect.rs:492,478
+HRF-007	correct	citation	-	added set_try_apply set.rs:483 (insert missing, retain); map retain map.rs:607; list push extra list.rs:469; struct ignores absent names derive structs.rs:153
+HRF-008	correct	none	-	ApplyError variants MismatchedKinds..CloneError reflect.rs:22-74; DifferentSize from/to array.rs:442
+HRF-009	correct	none	-	set = take then assign derive common.rs:71, impl_full_reflect reflect.rs:649
+HRF-010	correct	none	-	take? returns Err(value) before assignment common.rs:77, reflect.rs:655
+HRF-011	correct	none	-	defaults hash/eq/cmp None reflect.rs:344-359, debug reflect.rs:371, is_dynamic false reflect.rs:399
+HRF-012	correct	none	-	to_dynamic per kind, Opaque => reflect_clone()? reflect.rs:285-299; struct uses ? per field derive structs.rs:133
+HRF-013	partial	citation	-	removed test cite lib.rs:2933 from Source (kept as scenario value source); asserts at structs.rs:321, array.rs:196, list.rs:200
+HRF-014	correct	none	-	container clone wins derive_data.rs:705; field Default/Trait/Func derive_data.rs:715-748
+HRF-015	partial	citation	-	added enum variant FieldNotCloneable with Some(variant) enum_utility.rs:364; struct case derive_data.rs:722
+HRF-016	correct	citation	-	added registered eq downcast else Some(false) container_attributes.rs:552; struct_partial_eq structs.rs:605
+HRF-017	partial	statement,scenario,citation	Q5-rule	by-name compare for reordered fields structs.rs:662-730 (test lib.rs:1787); copy-bevy: variant names None helpers.rs:105 vs doc helpers.rs:96, pinned by lib.rs:1702
+HRF-018	correct	none	-	list_hash mixes TypeId, None via ? list.rs:425; Hash attr hashes TypeId container_attributes.rs:523
+HRF-019	correct	none	-	opaque writes Reflect(type_path) reflect.rs:385; struct name or _ structs.rs:753; custom debug container_attributes.rs:600
+HRF-020	partial	statement,scenario,citation	-	no type info gives <Unknown Struct> placeholder display.rs:110,424 (test display.rs:1039); two-space indent display.rs:432; opaque Debug display.rs:471
+HRF-021	partial	statement,scenario,citation	-	container Default fills every absent field from_reflect.rs:144,166 (test lib.rs:2069); field default from_reflect.rs:284
+HRF-022	correct	none	-	into_reflect returns self reflect.rs:637; try_into_reflect Ok(self) derive common.rs:133
+HRF-023	correct	none	-	DynamicStruct try_into_reflect Err(self) structs.rs:489
+HRF-024	partial	citation	-	added panic for unregistered target type_registry.rs:401; failed fn returns input convert.rs:136
+HRF-025	partial	citation	-	removed test cite convert.rs:256 from Source; None branch Err(input) convert.rs:79
+HRF-026	correct	none	-	name/index/name_at/index_of_name and pair iteration match structs.rs:419-465 and FieldIter structs.rs:228
+HRF-027	partial	scenario,citation	Q5-rule	fix: out-of-range remove_at returns none; Bevy returns Option but panics via expect at structs.rs:381; added remove_if structs.rs:390
+HRF-028	correct	none	-	field/len/iter match tuple_struct.rs:279-300 and iterator tuple_struct.rs:173
+HRF-029	correct	none	-	append clears represented type at tuple.rs:253-262; field none past end tuple.rs:267
+HRF-030	correct	none	-	insert/remove panics are documented in List trait list.rs:69-78, copied; get/pop none list.rs:223,243
+HRF-031	correct	none	-	list_try_apply list.rs:461-475 applies by index, pushes dynamic clones, keeps tail; list_apply panics as documented list.rs:442
+HRF-032	correct	none	-	array get none past end array.rs:296; array_try_apply array.rs:435-454 MismatchedKinds via as_array
+HRF-033	correct	none	-	DifferentSize from_size value len, to_size target len, checked before elements array.rs:441-446; plain apply panics array.rs:414
+HRF-034	correct	none	-	insert_boxed returns old value map.rs:314-315; remove returns value or none map.rs:327-336; hash table order
+HRF-035	correct	none	-	codex agreed: map_try_apply map.rs:598-611 matches; test values map.rs:638-652
+HRF-036	correct	none	-	codex agreed: insert/remove bools set.rs:224-254; set_try_apply set.rs:483-494; test set.rs:525
+HRF-037	correct	none	-	variant_path enum_trait.rs:139; name lookups struct-only dynamic_enum.rs:250-296; VariantFieldIter enum_trait.rs:285
+HRF-038	correct	citation	Q5-rule	copy-bevy: added Known Bevy quirk, set_variant keeps old index dynamic_enum.rs:140-143; new() index 0 dynamic_enum.rs:95
+HRF-039	partial	statement,scenario,citation	Q5-rule	fix: dynamic target switch takes value index; Bevy set_variant at dynamic_enum.rs:403 leaves stale index vs enum_trait.rs:123 contract
+HRF-040	partial	statement,scenario,citation,split	-	scoped to concrete targets (dynamic try_apply dynamic_enum.rs:361 never yields UnknownVariant); MismatchedTypes case enum_utility.rs:280 split to HRF-220
+HRF-041	correct	none	-	all index iterators increment only on Some: structs.rs:231-236, tuple_struct.rs:176-180, array.rs:377-381; test tuple_struct.rs:537
+HRF-042	correct	none	-	TypeInfo nine kinds and ty/type_path_table/kind/generics type_info.rs:72-172; item_info optional list.rs:166; set has value_ty only set.rs:141
+HRF-043	correct	none	-	impl_cast_method KindMismatch type_info.rs:175-201; test values type_info.rs:212-226
+HRF-044	correct	none	-	VariantInfo name/variant_type/custom attributes variants.rs:86-125; struct field/index_of variants.rs:205-217; tuple field_at variants.rs:290
+HRF-045	correct	none	-	TypeMismatch expected/received variants.rs:42-52,128-149; test variants.rs:366-381
+HRF-046	correct	none	-	NamedField name/type/attrs/lazy type_info fields.rs:11-69; FieldId Display fields.rs:143-150
+HRF-047	correct	none	-	Type eq/hash by TypeId ty.rs:135-151; ident/crate/module default None type_path.rs:108-128; Vec path impls/alloc/vec.rs:18
+HRF-048	correct	none	-	derive impl_type_path derive/src/impls/typed.rs:55-89; override and const-arg values from lib.rs:2534-2580
+HRF-049	correct	none	-	get_named generics.rs:37; order test generics.rs:263; defaults test generics.rs:323; type_path opt-out test generics.rs:344
+HRF-050	partial	scenario	-	codex applied: iteration fixture stores &str per attributes.rs:296; statement kept, lookup/last-wins/order match attributes.rs:71,227 and :531
+HRF-051	correct	none	-	doc_string joins lines with newline, no trailing derive/src/documentation.rs:43-62; test lib.rs:2963-2997
+HRF-052	partial	scenario,citation	-	codex applied: cite storage gates structs.rs:115, enum_trait.rs:160, fields.rs:16, variants.rs:160; fixture now enum with documented variant and field
+HRF-053	correct	none	-	NonGenericTypeCell get_or_init utility.rs:123; GenericTypeCell get_or_insert_by_type_id utility.rs:266-289; lazy field info fields.rs:25
+HRF-054	correct	scenario,citation	-	dropped unasserted String dep; recursion scenario from test type_registry.rs:202, lib.rs:2329, lib.rs:3367
+HRF-055	correct	ruling	Q6e/HRF-055	title renamed per ruling; add_registration and register_internal match, type_registry.rs:259, type_registry.rs:296
+HRF-056	partial	scenario,citation	Q5-rule	fix: own short path re-overwrite stays unambiguous; type_registry.rs:318 contradicts is_ambiguous doc type_registry.rs:514; no pinning test
+HRF-057	correct	citation	-	added get by type id type_registry.rs:448; path and short path lookups type_registry.rs:466, type_registry.rs:492
+HRF-058	partial	statement,scenario,citation	-	codex applied: len counts all type data type_registry.rs:790; by-kind read/test via data :720 and contains :773
+HRF-059	partial	statement,scenario,citation,split	Q5-rule	fix: registry-level form inserts deps (type_registry.rs:352 vs type_data.rs:136 doc); panic case split to HRF-221; values lib.rs:4206
+HRF-060	correct	none	-	shared handle read/write type_registry.rs:594, type_registry.rs:599; Clone derive type_registry.rs:42
+HRF-061	correct	scenario,citation	-	failure value qqqqq from test convert.rs:216; try_convert_from convert.rs:72
+HRF-062	wrong	statement,scenario,citation	Q5-rule	fix: Bevy panics (terminates) type_registry.rs:402, type_registry.rs:429; Hearth reports error, registry unchanged; no should_panic test pins it
+HRF-063	correct	citation	-	added arc form type_registry.rs:1052; as_reflect type_registry.rs:997
+HRF-064	correct	citation	-	added mutable and arc checks type_registry.rs:1015, type_registry.rs:1053
+HRF-065	correct	none	-	default fn std_traits.rs:18 and CreateTypeData impl std_traits.rs:23
+HRF-066	correct	citation	Q5-rule	copy-bevy quirk line: div/rem by zero is the type operator panic std_traits.rs:225, std_traits.rs:276; test primitives.rs:928
+HRF-067	partial	statement,scenario,citation,split	-	assigning forms split to HRF-222; value forms return Err((a,b)) std_traits.rs:72; test primitives.rs:952
+HRF-068	partial	scenario,citation	-	generic scenario limited to non-dependency (type_registry.rs:154); static backend lib.rs:845; generic skip common.rs:183
+HRF-069	partial	statement,scenario,citation,split,ruling	Q6e/HRF-069	title renamed per ruling; function type gated by functions feature lib.rs:603, split to HRF-223; test type is from_reflect=false tuple struct lib.rs:2306
+HRF-070	correct	none	-	get/get_mut/get_boxed trait_reflection.rs:62, CreateTypeData impl trait_reflection.rs:77
+HRF-071	partial	statement,scenario,citation,split	-	union rejection split to HRF-224; opaque check precedes union arm derive_data.rs:290, derive_data.rs:317
+HRF-072	partial	statement,scenario,citation,split	-	container Default keeps ignored value from_reflect.rs:166; field default fn from_reflect.rs:228; clone failure split to HRF-225
+HRF-073	correct	citation	-	added debug and clone impls container_attributes.rs:600, container_attributes.rs:616; hash container_attributes.rs:529
+HRF-074	partial	statement,scenario,citation	Q5-rule	fix: later where attr replaces earlier container_attributes.rs:419 vs doc derive lib.rs:281 adds bounds; empty clause moved to scenario
+HRF-075	correct	none	-	generic info derive generics.rs:10; defaults test src/generics.rs:323; lifetimes skipped generics.rs:62
+HRF-076	correct	none	-	opaque apply MismatchedTypes opaque.rs:107; from reflect clone from_reflect.rs:43; delegates none opaque.rs:42
+HRF-077	partial	statement,scenario,citation,split	-	missing type path rejection split to HRF-226 (derive_data.rs:277); impl_reflect derive lib.rs:752
+HRF-078	correct	none	-	remote wrapper remote.rs:21 repr transparent remote.rs:126; test lib.rs:3552
+HRF-079	partial	scenario,citation	-	name without path error cited derive_data.rs:263; values from test lib.rs:2575
+HRF-080	correct	none	-	no TypePath impl typed.rs:58; no bound where_clause_options.rs:246; no generics derive generics.rs:11
+HRF-081	partial	scenario,citation	-	missing field none only without field default attr from_reflect.rs:309; Default skips unconvertible field from_reflect.rs:170
+HRF-082	partial	scenario,citation	-	codex applied: generic instantiation can be registered as dependency type_registry.rs:154; generic skip common.rs:183
+HRF-083	partial	statement,scenario,citation	-	listed type data registered with deps via register_type_data_with registration.rs:60, type_registry.rs:706; test lib.rs:4206
+HRF-084	correct	none	-	offsets verified against parse.rs:111-113 and accept_leading_tokens path/mod.rs:936; hash index, dot/bare tuple index per parse.rs:130
+HRF-085	partial	statement,citation	-	offset is taken after the failing access leading token (parse.rs:113), not where parsing failed: w[0.a gives 2; parse_invalid parse.rs:186
+HRF-086	partial	scenario	-	fixture array is [86, 75, 309] and tuple (true, 1.23) per path/mod.rs:699; empty path and InvalidDowncast per path/mod.rs:69, mod.rs:88
+HRF-087	correct	none	-	kinds and offsets match access.rs:65-110 and reflect_path test path/mod.rs:874; AccessError Display lacks a space before (offset, error.rs:88, text not specified
+HRF-088	correct	none	-	push gives offset None (path/mod.rs:473-518), join clones offsets (mod.rs:562), Display .foo[2].bar per access.rs:32
+HRF-089	correct	none	-	key is represented type info type_path, ser/serializer.rs:104-122
+HRF-090	correct	none	-	dispatch ser/serializer.rs:267, newtype only for 1 field and no SerializationData tuple_structs.rs:47, Option some/none enums.rs:56; values ser/mod.rs:175
+HRF-091	correct	none	-	visit_map de/deserializer.rs:167-177 invalid_length 0 and 2; FromReflect fallback deserializer.rs:522
+HRF-092	correct	none	-	full path then short path de/registrations.rs:44-48; SomeType 17 per de/mod.rs:365
+HRF-093	correct	none	-	message de/registrations.rs:53 and test de/mod.rs:398 with full-path case
+HRF-094	correct	none	-	postcard bytes ser/mod.rs:348 (1-entry map) and de/mod.rs:517 round trip via FromReflect
+HRF-095	partial	statement,scenario,citation,split	-	two triggers: kept serialization (custom_serialization.rs:18,30,53; serializer.rs:318); deserialization moved to HRF-227, debug stack to HRF-228
+HRF-096	correct	none	-	functions feature: serializer.rs:317 message; de no registration for DynamicFunction de/mod.rs:855
+HRF-097	partial	scenario	-	processor output is the quoted string qux: "custom!" per ser/mod.rs:488; precedence serializer.rs:246, deserializer.rs:364
+HRF-098	correct	citation	Q5-rule	copy-bevy: no type check on processor value; contract de/processor.rs:147 warns later FromReflect fails; pinned by de/mod.rs:779; added Known Bevy quirk line
+HRF-099	partial	scenario,citation	-	invented values replaced by Bevy tests serde/mod.rs:23 and :92 (c=0, d=-1); TupleStructWithSkip has 2 fields so never newtype (serde/mod.rs:425)
+HRF-100	correct	none	-	ReflectSerialize before WithRegistry custom_serialization.rs:40-45, deserializer.rs:381; CustomSerialize 100/101 ser/mod.rs:111; f32 de/mod.rs:255
+HRF-101	correct	none	-	serialize_with_registry.rs:71, deserialize_with_registry.rs:73, Level/EnemyList values serde/mod.rs:361 and :384
+HRF-102	correct	none	-	untyped message ser/serializer.rs:109-112; typed cannot get type info ser/structs.rs:27; test serde/mod.rs:150
+HRF-103	correct	none	-	represented type key serializer.rs:107; round trip and reflect_partial_eq serde/mod.rs:161
+HRF-104	correct	none	-	call validates count then dispatches, dynamic_function.rs:279; reflect_fn.rs:101 count check; values match
+HRF-105	correct	none	-	validate_args dynamic_function_internal.rs:114 runs before get; {2,3} recv 4 per test dynamic_function.rs:525
+HRF-106	correct	none	-	ownership matched before downcast in take_owned/take_ref/take_mut args/arg.rs:85,120,159; ArgError args/error.rs:11
+HRF-107	correct	none	-	get dispatches by ArgListSignature only when overloaded dynamic_function_internal.rs:60; tests dynamic_function.rs:668,685
+HRF-108	correct	none	-	NoOverload test dynamic_function.rs:749; merge leaves self unchanged on DuplicateSignature dynamic_function_internal.rs:141, test at 320
+HRF-109	correct	none	-	codex applied: confirmed call and call_once share validation, dynamic_function_mut.rs:236,270; test at 407
+HRF-110	correct	none	-	create_info anonymous for {{closure}} and fn( names info.rs:737; into_function.rs:31; fn pointer test info.rs:776
+HRF-111	correct	none	-	FunctionInfo fields info.rs:25; ArgInfo::new sets name None args/info.rs:32; with_overload adds arg count info.rs:126
+HRF-112	correct	none	-	codex applied: confirmed, no change; Debug info.rs:433, overloaded set info.rs:448, four outputs test info.rs:832
+HRF-113	partial	split	-	overwrite_registration at registry.rs:233 and 268 was mapped here but unstated; split to HRF-229; register registry.rs:105, call 295
+HRF-114	correct	none	-	MissingName and DuplicateName from register registry.rs:105-119; tests registry.rs:432 and 501
+HRF-115	correct	none	-	lazy reindex on push args/list.rs:61, take sets flag list.rs:150, EmptyArgList list.rs:152 and 243; test list.rs:434
+HRF-116	partial	statement,scenario,citation	Q5-rule	codex applied: contains uses usize::BITS count.rs:94, false for 32-63 on 32-bit vs MAX 63 doc count.rs:11; fixed as deviation
+HRF-117	correct	none	-	unit is Owned(()) return_type.rs:22; is_unit only Owned return_type.rs:27; unwrap panics return_type.rs:39-67
+HRF-118	correct	none	-	Debug wrappers dynamic_function.rs:458 and dynamic_function_mut.rs:347; registry set registry.rs:331; tests dynamic_function.rs:784,791
+HRF-119	correct	none	-	new unwraps try_into dynamic_function.rs:109; MissingSignature info.rs:54; test should_panic at dynamic_function.rs:661
+HRF-120	correct	none	-	try_apply dynamic_function.rs:395, reflect_kind Function 408, reflect_call 357; apply test dynamic_function.rs:573
+HRF-121	correct	none	-	trait lists impls/core/primitives.rs:20-299, alloc/string.rs:7; NonZero test impls/core/num.rs:120 moved to HRF-231 (NonZero lacks Default, num.rs:94)
+HRF-122	correct	none	-	f32/f64 lack Hash, PartialOrd gives None for NaN primitives.rs:280, :755
+HRF-123	partial	statement,scenario,citation	-	Cow<static Path> was missing: impls/std/path.rs:171 with ReflectSerialize and ReflectDeserialize at path.rs:310-312
+HRF-124	correct	none	-	codex applied: confirmed correct; impls/core/option.rs:9 and tests option.rs:35 (Some(123) to 321, variant path) and :76 (apply pairs)
+HRF-125	partial	citation	-	Source lacked bevy_platform and hashbrown maps and sets: impls/bevy_platform/collections/hash_map.rs:12, hash_set.rs:9, impls/hashbrown.rs:11,22
+HRF-126	correct	none	-	Duration traits impls/core/time.rs:7, Instant Clone/Debug/Hash/PartialEq impls/bevy_platform/time.rs:3; add/sub values time.rs:42
+HRF-127	correct	none	-	codex applied: confirmed correct; lib.rs:4291 Vec3 (12.0, 3.0, -6.9) and impls/glam.rs:539 YXZ; IVec2 Hash glam.rs:21, Vec2 none glam.rs:251
+HRF-128	correct	none	-	SmolStr traits impls/smol_str.rs:4, test values smol_str.rs:21
+HRF-129	correct	none	-	Uuid/NonNilUuid uuid.rs:4,15; NodeIndex and Clone-only DiGraph petgraph.rs:3,12; wgpu_types.rs:3; IndexMap/IndexSet indexmap.rs:109,346
+HRF-130	correct	none	-	from_world_with extracts all archetype entities bypassing default filters, dynamic_world.rs:72-83; resource entity and DQF skips dynamic_world_builder.rs:305,381
+HRF-131	correct	none	-	BTreeMap order and duplicate skip dynamic_world_builder.rs:293-338; test extract_entity_order :509 gives D,C,B,A
+HRF-132	correct	none	-	retain non-empty entities dynamic_world_builder.rs:251-256; test :561
+HRF-133	correct	none	-	DQF skip, filter, ReflectResource and ReflectComponent checks dynamic_world_builder.rs:373-408
+HRF-134	correct	none	-	filters checked at extraction dynamic_world_builder.rs:317,391; test should_extract_allowed_components :615-635
+HRF-135	correct	none	-	Unset/Allowlist/Denylist transitions world_filter.rs:88-140,156; tests :236-274
+HRF-136	correct	none	-	two-pass spawn then apply_or_insert_mapped, Ignore skip, resources last dynamic_world.rs:100-200; test :272
+HRF-137	correct	none	-	test components_not_defined_in_dynamic_world dynamic_world.rs:313-389
+HRF-138	partial	statement,scenario,citation	Q5-rule	asset path checks Ignore before registry world_asset.rs:161 vs :168, error at :170; unwraps at :169 and :98 panic, fixed as deviation
+HRF-139	partial	statement,citation	-	serde module and serialize are behind serialize feature lib.rs:24, dynamic_world.rs:228; values match test serde.rs:672-725
+HRF-140	partial	statement,citation	-	serialize feature gate lib.rs:24; errors at serde.rs:292,311,518 and test :742-809 checked
+HRF-141	partial	statement,citation	-	serialize feature gate lib.rs:24; postcard and MessagePack vectors serde.rs:904-987
+HRF-142	partial	statement,scenario,citation	-	codex applied: registered non-Ignore components copied world_asset.rs:145-199, :161; resource copy bug at :82 recorded in HRF-238; child order test world_asset_spawner.rs:1093
+HRF-143	partial	statement,citation	-	AssetLoader impl and error enum gated by serialize world_asset_loader.rs:37,49; extensions :73; span error :70
+HRF-144	correct	none	-	requeue on missing asset world_asset_spawner.rs:461,490; parent filter :568-578; root attach :501-520; write errors moved to HRF-239
+HRF-145	partial	statement	-	statement: write errors propagate as themselves, not as non-existent world, world_asset_spawner.rs:280,:320; spawn_sync and spawn_dynamic_sync world_asset_spawner.rs:273-352; NonExistent errors ...
+HRF-146	partial	statement,scenario,citation	-	sync spawns also push instances_ready world_asset_spawner.rs:293,332, fired at :642 via trigger fn :522-540
+HRF-147	correct	none	-	despawn_instance_internal skips missing entities world_asset_spawner.rs:262-270; queued-instance gap recorded in HRF-240
+HRF-148	correct	none	-	unregister_instance removes the record only world_asset_spawner.rs:223-225
+HRF-149	partial	statement,scenario,split	-	debounce window is 3 runs not 2: age removed only when >2 world_asset_spawner.rs:644-658, insert before && at :596; debounce moved to HRF-244
+HRF-150	correct	none	-	Changed root without other root queues child spawn world_asset_spawner.rs:688-718; removal hook lib.rs:74-117; require Transform/Visibility components.rs:21
+HRF-151	partial	statement,scenario,citation,split	-	plugin body gated by serialize lib.rs:57, empty impl :121; chained systems in SpawnScene :64-69; feature-off case moved to HRF-241
+HRF-152	partial	citation	-	parse.rs:327 is BsnType::parse for nested values; entries parse at bevy_scene/macros/src/bsn/parse.rs:133 then codegen.rs:326 get_or_insert_from_template
+HRF-153	correct	none	-	checked bevy_scene/macros/src/bsn/parse.rs:232, codegen.rs:872 EntityScene wrap, scene_list.rs:97, resolved_scene.rs:126
+HRF-154	correct	none	-	checked codegen.rs:326 and :762 nested patch; values match test bevy_scene/src/lib.rs:2224 struct_patching
+HRF-155	correct	none	-	checked codegen.rs:309 insert_template for variants; values match test bevy_scene/src/lib.rs:2103 enum_patching
+HRF-156	partial	statement,scenario	-	codegen.rs:812 hoists and :932 adds into per expr, closure, ident and tuple element; ranges get no into; range scenario now from test lib.rs:1695
+HRF-157	partial	citation	-	added struct-update-in-enum bevy_scene/macros/src/bsn/codegen.rs:529 and prop-field check codegen.rs:606
+HRF-158	partial	statement,scenario,citation	-	codex applied: repeated hash name reuses the bound entity, resolved_scene.rs:370 and bevy_ecs/src/template.rs:100
+HRF-159	partial	scenario,citation	-	codex applied: fn args use BsnFnArg::EntityName at bevy_scene/macros/src/bsn/codegen.rs:916; values use :823; added test lib.rs:2778 case
+HRF-160	correct	none	-	checked bsn/mod.rs:29 per-invocation refs, codegen.rs:128 call counter; scenario matches lib.rs:1319 and lib.rs:2913
+HRF-161	correct	none	-	checked codegen.rs:164 one ctx for bsn_list and resolved_scene.rs:124 one reference map; matches lib.rs:1406
+HRF-162	partial	statement,citation	-	codex applied: only at-prefixed inclusions resolve in place (parse.rs:118, scene.rs:193); cached ones apply first per scene.rs:409; added lib.rs:1190
+HRF-163	correct	none	-	checked scene.rs:436 include_cached, resolved_scene.rs:491 copy-on-write and :254 cached applied first
+HRF-164	correct	none	-	checked bevy_scene/src/resolved_scene.rs:561 include_cached: MultipleCached names earlier handle, LateCached names new handle
+HRF-165	correct	none	-	checked bevy_asset/src/handle.rs:324 HandleTemplate::Path load and server/info.rs:265 existing path+type handle reuse
+HRF-166	correct	none	-	checked resolved_scene.rs:339 apply order, :732 build_template, bevy_ecs/src/template.rs:390 Clone template and :405 FromTemplate
+HRF-167	correct	none	-	only CachedSceneAsset registers deps at bevy_scene/src/scene.rs:445; scene_patch.rs:24 dependency field; spawn.rs:601 LoadedWithDependencies
+HRF-168	correct	none	-	checked bevy_scene/src/spawn.rs:185 world form and spawn.rs:366 commands form queue with error! log
+HRF-169	partial	statement,scenario	Q5-rule	codex applied, copy-bevy: root despawn per doc resolved_scene.rs:48; placeholder from bevy_ecs/src/template.rs:109 survives; Known Bevy quirk
+HRF-170	correct	none	-	checked spawn.rs:193 spawn_empty, spawn.rs:703 apply on LoadedWithDependencies, lib.rs:940, bevy_app main_schedule.rs:228
+HRF-171	correct	none	-	Ready triggered at resolved_scene.rs:315 after apply_related; order matches test bevy_scene/src/lib.rs:3476
+HRF-172	correct	none	-	checked spawn.rs:492 apply_scene, resolved_scene.rs:300 empty target insert, bevy_ecs relationship/mod.rs:325 on_discard
+HRF-173	correct	none	-	checked macros/src/scene_component.rs:60 scene tuple, codegen.rs:446 props; debug check is cfg(debug_assertions) at src/scene_component.rs:23
+HRF-174	correct	none	-	checked bevy_scene/src/scene.rs:549 observe in build_template and scene.rs:569 push_template
+HRF-175	partial	statement,ruling	Q6e/HRF-175	title renamed per ruling; coverage maps SpawnListSystem here too; bevy_scene/src/spawn_system.rs:31 spawns the list each run; statement now covers scene list functions
+HRF-176	correct	none	-	checked bevy_scene/src/lib.rs:934 plugin build: resources, assets, chained systems after WorldInstanceSpawn, observer
+HRF-177	correct	none	-	jsonrpc must be 2.0 (lib.rs:1114); null id flattened to None (lib.rs:1149); id omitted when None (lib.rs:1178); handler run lib.rs:1501
+HRF-178	partial	statement,scenario,citation	Q5-rule	fix: unknown method returns from drain loop (lib.rs:1496) contrary to doc that mailbox is drained each frame (lib.rs:1465); now continues
+HRF-179	partial	statement,scenario,citation	Q5-rule	codex agreed (correct) http.rs:391; fix: invalid JSON gets -32600 at http.rs:344 though PARSE_ERROR -32700 documented as invalid JSON (lib.rs:1391); now -32700
+HRF-180	correct	none	-	batch loop http.rs:322; watch entries in batch -32600 http.rs:329; empty array serializes [] http.rs:342
+HRF-181	correct	none	-	constructors lib.rs:1317-1383 and code table lib.rs:1409-1424 match
+HRF-182	correct	none	-	builtin_methods.rs:597 get_entity -23401 (1803); lenient/strict response 761-797; absent -23403 at 811
+HRF-183	correct	none	-	strict returns first error builtin_methods.rs:787; strict query get_component_ids fails at 1844 -> -23402 via 885
+HRF-184	partial	scenario	-	option all branch builtin_methods.rs:963 was untested; added scenario; non-strict empty response 913; has false for unregistered 1874
+HRF-185	partial	statement,scenario,citation	Q5-rule	fix: non-component type spawns empty entity then panics in insert_reflect (builtin_methods.rs:1070, bevy_ecs reflect/entity_commands.rs:376); now -23402, nothing spawned
+HRF-186	correct	none	-	builtin_methods.rs:1341 get_entity_mut -> -23401 (1811), then despawn
+HRF-187	partial	statement,scenario,citation	Q5-rule	fix: insert of type without ReflectComponent/Bundle panics (builtin_methods.rs:1129, entity_commands.rs:376); remove strict ids 1293 -23402
+HRF-188	partial	statement,scenario,citation	Q5-rule	fix: world.entity_mut panics for missing entity (builtin_methods.rs:1194); now -23401; absent component -23402 at 1196
+HRF-189	partial	statement,scenario,citation	Q5-rule	fix: add_child on missing listed entity panics via world.entity_mut (builtin_methods.rs:1364, related_methods.rs:46); now -23401; parent 1359
+HRF-190	correct	none	-	self check inside loop builtin_methods.rs:1361, earlier add_child applied; SELF_REPARENT lib.rs:1418
+HRF-191	correct	none	-	entity branch component_info.name builtin_methods.rs:1394; no params ReflectComponent filter 1400; sort 1408
+HRF-192	partial	scenario,citation	Q5-rule	copy-bevy quirk: never-inserted resource gives -23501 not -23502 (builtin_methods.rs:2020); insert needs component id (1157); added scenario
+HRF-193	correct	none	-	unknown/unreflectable/invalid all -23501 builtin_methods.rs:1491-1506; None value uses DynamicStruct 1510; test 2092
+HRF-194	correct	none	-	get watch changed/removed builtin_methods.rs:708-731; list watch added/removed 1449-1471; Ok(None) skips send lib.rs:1534
+HRF-195	correct	split	-	buffer drained per poll builtin_methods.rs:1648-1664; observer on first poll 1590; placeholder panic split to HRF-246 (1658) (Q5-rule deviation recorded on HRF-246)
+HRF-196	correct	none	-	crate and type filters builtin_methods.rs:1682-1713; struct required excludes Option json_schema.rs:106; component_info 79; test 469
+HRF-197	correct	none	-	list builtin_methods.rs:1722; graph -23501 at 1757, init 1765; test asserts 5/6/6/4/2/0 near 2412; list 1/2/1
+HRF-198	correct	none	-	codex agreed: servers only with HostAddress (builtin_methods.rs:1086-1104); openrpc 1.3.2 at 1109; names only open_rpc.rs:112
+HRF-199	correct	none	-	RemoteMethods::insert replaces lib.rs:976; plugin drains in order lib.rs:809; run failure -32603 lib.rs:1504
+HRF-200	partial	statement,citation	-	render RemoteLast only with bevy_render and a render app (lib.rs:855, lib.rs:859); main insert_after Last lib.rs:835
+HRF-201	correct	none	-	bounded(CHANNEL_SIZE=16) lib.rs:564,1472 at PreStartup lib.rs:840; BrpMessage has no id lib.rs:1446; cleanup lib.rs:1559
+HRF-202	partial	statement,scenario,citation	-	codex applied: configured headers inserted after content type replace it (http.rs:378); stream only for single watch request (http.rs:319, http.rs:329)
+HRF-203	correct	none	-	render listener gated by bevy_render and RenderApp http.rs:142-158; render_port fixed DEFAULT_RENDER_PORT http.rs:129, no setter
+HRF-204	correct	none	-	build returns without AppTypeRegistry lib.rs:152; load each file lib.rs:163; apply in place lib.rs:588 or default lib.rs:611
+HRF-205	correct	none	-	warn Filename {filename}.toml not found lib.rs:557; defaults only when absent lib.rs:609-631; store_fs.rs:133
+HRF-206	correct	none	-	default file settings lib.rs:527; group default snake case bevy_ecs/macros/src/lib.rs:740; test lib.rs:830
+HRF-207	correct	none	-	merge only when both tables lib.rs:467-481; unknown keys ignored by field loop lib.rs:652; test lib.rs:850
+HRF-208	correct	citation,ruling	Q6e/HRF-208,Q5-rule	title renamed per ruling; copy-bevy: doc lib.rs:216 says key only for enums but macro bevy_ecs/macros/src/lib.rs:726 keys tuple structs; saved format; quirk added
+HRF-209	correct	none	-	only fields present and deserializable applied lib.rs:652-672; test lib.rs:1153 values 50/999
+HRF-210	correct	none	-	None saved as empty map lib.rs:408; empty table applied as None lib.rs:658-665; test lib.rs:1233
+HRF-211	correct	none	-	round trip tests lib.rs:895 (new world) and lib.rs:1118 (existing restored); resources_to_toml lib.rs:417
+HRF-212	correct	none	-	has_settings_changed lib.rs:369-376; all manifests stamped lib.rs:363-366; missing registry warn lib.rs:341
+HRF-213	correct	citation	Q5-rule	copy-bevy: force path lib.rs:290,308,351; async save blocks via IoTaskPool scope store_fs.rs:66, task_pool.rs:317; quirk added
+HRF-214	correct	none	-	set_duration, reset, unpause lib.rs:332-334; default 1 s lib.rs:320; missing registry returns lib.rs:328
+HRF-215	correct	none	-	tick by Time<Real> delta and queue SaveSettings::IfChanged on just_finished lib.rs:729-731; PostUpdate lib.rs:172; test lib.rs:1201
+HRF-216	correct	none	-	errors collected lib.rs:516-522 and joined with newline in one panic lib.rs:539
+HRF-217	partial	scenario,citation	Q5-rule	copy-bevy: failed toml.new write logs error then still renames store_fs.rs:47-55; quirk and scenario added; dir create store_fs.rs:40
+HRF-218	partial	split	-	key format store_wasm.rs:24 correct; unwraps on window and set_item store_wasm.rs:33,37 unstated; split to HRF-248
+HRF-219	correct	none	-	parse error logged and None store_fs.rs:118-122 and store_wasm.rs:71-75; non-table also None store_fs.rs:129
+HRF-220	new	new	-	split from HRF-040: MismatchedTypes from construct_field enum_utility.rs:280 and in-place apply; test enums/mod.rs:325-353
+HRF-221	new	new	Q5-rule	from HRF-059: registry type data on unregistered type reports error instead of panic type_registry.rs:345, type_registry.rs:368
+HRF-222	new	new	-	from HRF-067: assigning forms Err(None) / Err(Some(b)) std_traits.rs:315, std_traits.rs:319
+HRF-223	new	new	-	from HRF-069: DynamicFunction skip under functions feature dynamic_function.rs:443, lib.rs:603
+HRF-224	new	new	-	from HRF-071: non-opaque union rejected derive_data.rs:317; opaque returns first derive_data.rs:290
+HRF-225	new	new	-	from HRF-072: FieldNotCloneable for ignored field derive_data.rs:718 unless container Clone derive_data.rs:705
+HRF-226	new	new	-	from HRF-077: impl_reflect needs custom type path unless opted out derive_data.rs:277
+HRF-227	new	new	-	split from HRF-095: try_get_registration de/registration_utils.rs:11, opaque without ReflectDeserialize de/deserializer.rs:513, test de/mod.rs:573
+HRF-228	new	new	Q5-rule	fix: ser skips pop on processor return (ser/serializer.rs:250,253 vs :322) against type_info_stack.rs:10; quirk kept: pop before custom ser custom_serialization.rs:42
+HRF-229	new	new	-	split from HRF-113: overwrite_registration registry.rs:233 returns previous via insert at 246; with_name 268; test registry.rs:459
+HRF-230	new	new	Q5-rule	try_from_iter TooManyArguments info.rs:56,65; Display passes literal 0 not the signature error.rs:60-64; fixed as deviation
+HRF-231	new	new	-	missing: NonZero ints opaque without Default impls/core/num.rs:4-103; takes test num.rs:120 from HRF-121
+HRF-232	new	new	-	missing: Result enum type_path core::result impls/core/result.rs:8
+HRF-233	new	new	-	missing: Wrapping/Saturating impls/core/num.rs:112-113, ranges/Bound impls/core/ops.rs:3-9, Arc impls/bevy_platform/sync.rs:3, opaque Clone only
+HRF-234	new	new	-	missing: atomics impls/core/sync.rs:15-176, SeqCst load clone/apply/from_reflect, serde only with std sync.rs:31, 64-bit gated sync.rs:143
+HRF-235	new	new	-	missing: Cow<static str> opaque with serde impls/alloc/borrow.rs:24,124; Cow<static [T]> list borrow.rs:144,235
+HRF-236	new	new	-	missing: SocketAddr impls/core/net.rs:4; OsString serde/ord only on unix and windows impls/std/ffi.rs:8,19
+HRF-237	new	new	-	missing: static Location impls/core/panic.rs:26,150 (clone/hash/eq/ord, no serde); Hashed impls/bevy_platform/hash.rs:7 no traits, clone default reflect.rs:320
+HRF-238	new	new	Q5-rule	fix: guard at world_asset.rs:82 checks destination world, spawn branch :115-120 dead, contradicting its comment
+HRF-239	new	new	Q5-rule	fix: panic at world_asset_spawner.rs:635 and unwraps :638,:641 terminate the app; queues taken at :444,:469
+HRF-240	new	new	Q5-rule	fix: despawn_instance_sync acts only on spawned instances world_asset_spawner.rs:257, contradicting doc :213; root change :702
+HRF-241	new	new	-	split from HRF-151: empty Plugin impl without serialize lib.rs:121-124
+HRF-242	new	new	Q5-rule	fix: unwrap of represented type info in WorldMapSerializer serde.rs:181 panics
+HRF-243	new	new	Q5-rule	fix: World::entity on a dead id panics at dynamic_world_builder.rs:304
+HRF-244	new	new	Q5-rule	split from HRF-149; copy-bevy quirk: debounce temp fix world_asset_spawner.rs:88,:593-626,:644; pinned by updates lib.rs:214-217
+HRF-245	new	new	-	macro rejects cached prefix after first entry (bevy_scene/macros/src/bsn/parse.rs:70, :81) and on non-asset scenes (parse.rs:108)
+HRF-246	new	new	Q5-rule	fix: placeholder {"event": path} pushed at builtin_methods.rs:1622 then expect panics at 1658 contrary to comment 1621
+HRF-247	new	new	Q5-rule	fix: toml::Value::try_from(...).unwrap() panics lib.rs:460,464 on values TOML cannot hold; Hearth logs and skips the group
+HRF-248	new	new	Q5-rule	split from HRF-218; fix: window().unwrap() and set_item(...).unwrap() store_wasm.rs:33,37,53 panic; Hearth logs and continues

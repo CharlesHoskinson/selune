@@ -6,14 +6,14 @@ Evidence ceiling for every requirement in this change: L0 (specification only; n
 
 | Package (libs/hearth) | Capabilities | Requirements |
 | --- | --- | --- |
-| reflect | reflect-core, reflect-containers, reflect-type-info, reflect-registry, reflect-path, reflect-impls | HRF-001..HRF-025, HRF-026..HRF-041, HRF-042..HRF-053, HRF-054..HRF-070, HRF-084..HRF-088, HRF-121..HRF-129 |
-| reflect_gen (pre-build generator) | reflect-generator, BSN half of scene | HRF-071..HRF-083; HRF-152, HRF-153, HRF-156, HRF-157 |
-| reflect_serde | reflect-serde | HRF-089..HRF-103 |
-| reflect_func | reflect-functions | HRF-104..HRF-120 |
-| world_serialization | world-serialization | HRF-130..HRF-151 |
-| scene | scene | HRF-152..HRF-176 |
-| remote | remote | HRF-177..HRF-203 |
-| settings | settings | HRF-204..HRF-219 |
+| reflect | reflect-core, reflect-containers, reflect-type-info, reflect-registry, reflect-path, reflect-impls | HRF-001..HRF-025, HRF-026..HRF-041, HRF-220, HRF-042..HRF-053, HRF-054..HRF-070, HRF-221..HRF-223, HRF-084..HRF-088, HRF-121..HRF-129, HRF-231..HRF-237 |
+| reflect_gen (pre-build generator) | reflect-generator, BSN half of scene | HRF-071..HRF-083, HRF-224..HRF-226; HRF-152, HRF-153, HRF-156, HRF-157, HRF-245 |
+| reflect_serde | reflect-serde | HRF-089..HRF-103, HRF-227..HRF-228 |
+| reflect_func | reflect-functions | HRF-104..HRF-120, HRF-229..HRF-230 |
+| world_serialization | world-serialization | HRF-130..HRF-151, HRF-238..HRF-244 |
+| scene | scene | HRF-152..HRF-176, HRF-245 |
+| remote | remote | HRF-177..HRF-203, HRF-246 |
+| settings | settings | HRF-204..HRF-219, HRF-247..HRF-248 |
 
 ## MoonBit strategy for Rust features without a counterpart
 
@@ -72,7 +72,7 @@ Op names come from docs/jenevelle-wasm-gc/WIRING-GAPS.md (ABI v3, 123 ops). Most
 
 | Requirement | Target | Needs |
 | --- | --- | --- |
-| HRF-218, HRF-204, HRF-219 | wasm-gc | local storage get and set: no ABI v3 op (gap G1) |
+| HRF-218, HRF-204, HRF-219, HRF-248 | wasm-gc | local storage get and set: no ABI v3 op (gap G1) |
 | HRF-217, HRF-204 | native | preferences directory, file read, write and rename: C FFI host extern, no Jenevelle op |
 | HRF-143, HRF-165, HRF-167 | wasm-gc | asset bytes through the bevy_asset reader; `opfs_get_root`, `opfs_get_file_arena`, `opfs_file_read_into_arena` for OPFS-stored assets; HTTP fetch of served assets is a bevy_asset gap owned by that cell |
 | HRF-144 (InstanceId is a v4 UUID) | wasm-gc | 16 random bytes: no ABI v3 op (gap G2) |
@@ -83,10 +83,12 @@ Op names come from docs/jenevelle-wasm-gc/WIRING-GAPS.md (ABI v3, 123 ops). Most
 
 | Gap | Needed by | Proposed op | Notes |
 | --- | --- | --- | --- |
-| G1 | HRF-218, HRF-204, HRF-219 | `local_storage_get_arena(key) -> string or null`, `local_storage_set_arena(key, value) -> status` (interface Storage) | Bevy uses window.localStorage (crates/bevy_settings/src/store_wasm.rs). OPFS (`opfs_*`) could stand in, but the observable key format of HRF parity is a localStorage key. |
-| G2 | HRF-144, HRF-129 | `crypto_get_random_values_arena(len)` (interface Crypto) | uuid with feature js draws from crypto.getRandomValues. |
+| G1 (Q3 op: storage) | HRF-218, HRF-204, HRF-219, HRF-248 | `local_storage_get_arena(key) -> string or null`, `local_storage_set_arena(key, value) -> status` (interface Storage) | Bevy uses window.localStorage (crates/bevy_settings/src/store_wasm.rs). OPFS (`opfs_*`) could stand in, but the observable key format of HRF parity is a localStorage key. |
+| G2 (Q3 op: crypto random) | HRF-144, HRF-129 | `crypto_get_random_values_arena(len)` (interface Crypto) | uuid with feature js draws from crypto.getRandomValues. |
 
-Canvas 2D (JWG-008, owner decision pending): none of these crates draw glyphs or use a 2D canvas, so this change has no dependency on JWG-008.
+Council ruling Q3 (run/council/DECISIONS.md, 2026-12-09): these gaps are not added to the JWG wiring change. They go to the separate Jenevelle bridge change for Hearth, in its second slice under the ruling's op names: G1 is "storage", G2 is "crypto random". The proposed op signatures above are this change's input to that bridge change, not ABI v3 ops.
+
+Canvas 2D: council ruling Q4 dropped JWG-008 and JWG-009. None of these crates draw glyphs or use a 2D canvas, so this change has no dependency on them.
 
 ## Quint
 

@@ -36,9 +36,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-085 Invalid path strings
 
-If a path string is not valid path syntax, then the Hearth reflect path parser shall return a parse error that gives the path, the byte offset just after the token where parsing failed, and the error kind of no identifier, expected identifier, invalid index, unclosed bracket, bad close or close before open.
+If a path string is not valid path syntax, then the Hearth reflect path parser shall return a parse error that gives the path, the byte offset just after the leading token of the access that failed to parse, and the error kind of no identifier, expected identifier, invalid index, unclosed bracket, bad close or close before open.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/path/parse.rs:17`, `crates/bevy_reflect/src/path/parse.rs:86`, `crates/bevy_reflect/src/path/parse.rs:111`, `crates/bevy_reflect/src/path/mod.rs:34`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/path/parse.rs:17`, `crates/bevy_reflect/src/path/parse.rs:86`, `crates/bevy_reflect/src/path/parse.rs:113`, `crates/bevy_reflect/src/path/mod.rs:34`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -82,7 +82,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Arrays, tuples and enum variants
 
-- **GIVEN** a value with fields array = [1, 2, 309], tuple = (0, 1.23) and tuple_variant = F::Tuple(123, 321)
+- **GIVEN** a value with fields array = [86, 75, 309], tuple = (true, 1.23) and tuple_variant = F::Tuple(123, 321)
 - **WHEN** the paths array[2], tuple.1 and tuple_variant.1 are read
 - **THEN** they give 309, 1.23 and 321
 

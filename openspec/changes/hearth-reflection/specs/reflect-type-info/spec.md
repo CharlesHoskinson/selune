@@ -244,9 +244,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Iteration order
 
-- **GIVEN** an attribute set built with 1 of type i32 and then string of type str
+- **GIVEN** an attribute set built with 1 of type i32 and then the string literal "string" of type &str
 - **WHEN** it is iterated
-- **THEN** it yields the i32 entry and then the str entry, and an empty set yields nothing
+- **THEN** it yields the i32 entry holding 1 and then the &str entry holding "string", and an empty set yields nothing
 
 #### Scenario: Absent attribute
 
@@ -296,15 +296,15 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 Where the reflect documentation feature is disabled, the Hearth reflect module shall store no documentation text in any type, field or variant info.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/fields.rs:16`, `crates/bevy_reflect/src/info/type_info.rs:128`, `crates/bevy_reflect/src/enums/variants.rs:98`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/structs.rs:115`, `crates/bevy_reflect/src/enums/enum_trait.rs:160`, `crates/bevy_reflect/src/fields.rs:16`, `crates/bevy_reflect/src/enums/variants.rs:160`, `crates/bevy_reflect/derive/src/derive_data.rs:60`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** the documentation feature disabled and a struct with doc comments on the type, a field and a variant
+- **GIVEN** the documentation feature disabled and an enum with a doc comment on the type, on its struct variant Foo and on field value of that variant
 - **WHEN** its type info is built
-- **THEN** no documentation text is stored in the type, field or variant info
+- **THEN** no documentation text is stored in the enum info, the variant info of Foo or the field info of value
 
 #### Scenario: Negative control
 
