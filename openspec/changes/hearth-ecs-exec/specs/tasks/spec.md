@@ -4,9 +4,9 @@
 
 ### Requirement: HEB-254 Scope results in spawn order
 
-When tasks are spawned in a task pool scope, the Hearth task pool shall return their outputs in the order the tasks were spawned.
+When tasks are spawned directly from a task pool scope closure, the Hearth task pool shall return their outputs in the order the tasks were spawned.
 
-Source: Bevy v0.20.1 `crates/bevy_tasks/src/task_pool.rs:317`, `crates/bevy_tasks/src/single_threaded_task_pool.rs:111`.
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/task_pool.rs:423`, `crates/bevy_tasks/src/single_threaded_task_pool.rs:305`.
 
 #### Scenario: Acceptance
 
@@ -22,9 +22,9 @@ Source: Bevy v0.20.1 `crates/bevy_tasks/src/task_pool.rs:317`, `crates/bevy_task
 
 ### Requirement: HEB-255 Single-threaded pool builder settings
 
-Where the single-threaded task pool is used, the Hearth task pool builder shall accept thread count, stack size, thread name and thread callback settings and build a pool that runs every task on the calling thread.
+Where the multi_threaded feature is disabled, the Hearth task pool builder shall accept and ignore thread count, stack size, thread name and thread callback settings and build a pool that runs every task on the calling thread and reports one thread.
 
-Source: Bevy v0.20.1 `crates/bevy_tasks/src/single_threaded_task_pool.rs:28`, `crates/bevy_tasks/src/single_threaded_task_pool.rs:51`.
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/single_threaded_task_pool.rs:52`, `crates/bevy_tasks/src/single_threaded_task_pool.rs:103`.
 
 #### Scenario: Acceptance
 
@@ -42,13 +42,13 @@ Source: Bevy v0.20.1 `crates/bevy_tasks/src/single_threaded_task_pool.rs:28`, `c
 
 When a task spawned in a scope opens a nested scope, the Hearth task pool shall complete every task of the nested scope before the nested scope returns.
 
-Source: Bevy v0.20.1 `crates/bevy_tasks/src/task_pool.rs:317`.
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/task_pool.rs:423`, `crates/bevy_tasks/src/task_pool.rs:958`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a scope whose task opens a nested scope that spawns 10 counting tasks
+- **GIVEN** a scope whose task opens a nested scope that spawns one task incrementing a counter
 - **WHEN** the outer scope returns
-- **THEN** the count is 10
+- **THEN** the count is 1
 
 #### Scenario: Negative control
 
@@ -60,7 +60,7 @@ Source: Bevy v0.20.1 `crates/bevy_tasks/src/task_pool.rs:317`.
 
 When a task is spawned with spawn_local, the Hearth task pool shall run it on the thread that spawned it.
 
-Source: Bevy v0.20.1 `crates/bevy_tasks/src/task_pool.rs:584`, `crates/bevy_tasks/src/single_threaded_task_pool.rs:217`.
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/task_pool.rs:588`, `crates/bevy_tasks/src/single_threaded_task_pool.rs:224`.
 
 #### Scenario: Acceptance
 
@@ -76,9 +76,9 @@ Source: Bevy v0.20.1 `crates/bevy_tasks/src/task_pool.rs:584`, `crates/bevy_task
 
 ### Requirement: HEB-258 Executor ticking
 
-When an executor is ticked, the Hearth executor shall run at most one ready task and report whether it ran a task.
+When an executor is ticked with try_tick, the Hearth executor shall poll at most one scheduled task once and return whether it found one.
 
-Source: Bevy v0.20.1 `crates/bevy_tasks/src/edge_executor.rs:117`, `crates/bevy_tasks/src/thread_executor.rs:44`.
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/edge_executor.rs:118`, `crates/bevy_tasks/src/thread_executor.rs:111`.
 
 #### Scenario: Acceptance
 
@@ -94,14 +94,14 @@ Source: Bevy v0.20.1 `crates/bevy_tasks/src/edge_executor.rs:117`, `crates/bevy_
 
 ### Requirement: HEB-259 Executor shutdown
 
-When an executor is shut down, the Hearth executor shall keep the output of each task that finished before the shutdown readable through its task handle.
+When an executor is dropped, the Hearth executor shall keep the output of each task that finished before the drop readable through its task handle.
 
-Source: Bevy v0.20.1 `crates/bevy_tasks/src/edge_executor.rs:568`.
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/edge_executor.rs:576`, `crates/bevy_tasks/src/edge_executor.rs:575`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** an executor whose task finished with output hello
-- **WHEN** the executor is shut down and the task handle is awaited
+- **GIVEN** an executor whose task was ticked to completion with output hello
+- **WHEN** the executor is dropped and the task handle is awaited
 - **THEN** the handle returns hello
 
 #### Scenario: Negative control
@@ -132,13 +132,13 @@ Source: Bevy v0.20.1 `crates/bevy_tasks/src/futures.rs:12`, `crates/bevy_tasks/s
 
 When a slice is mapped in parallel chunks, the Hearth task pool shall return one result per chunk in chunk order.
 
-Source: Bevy v0.20.1 `crates/bevy_tasks/src/slice.rs:5`.
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/slice.rs:45`, `crates/bevy_tasks/src/slice.rs:46`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a slice of 10 numbers and a chunk size of 3
+- **GIVEN** the slice 0 to 9 and a chunk size of 3
 - **WHEN** par_chunk_map sums each chunk
-- **THEN** the result has four sums in chunk order
+- **THEN** the result is [3, 12, 21, 9]
 
 #### Scenario: Negative control
 
@@ -148,9 +148,9 @@ Source: Bevy v0.20.1 `crates/bevy_tasks/src/slice.rs:5`.
 
 ### Requirement: HEB-262 Parallel iterator adapters
 
-When a parallel iterator is adapted, the Hearth parallel iterator shall produce the same items as the sequential iterator with the same adapter.
+When a parallel iterator adapted with map or filter is collected, the Hearth parallel iterator shall produce the same items in the same order as the sequential iterator with the same adapters.
 
-Source: Bevy v0.20.1 `crates/bevy_tasks/src/iter/mod.rs:15`.
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/iter/mod.rs:200`, `crates/bevy_tasks/src/iter/adapters.rs:43`.
 
 #### Scenario: Acceptance
 
@@ -168,7 +168,7 @@ Source: Bevy v0.20.1 `crates/bevy_tasks/src/iter/mod.rs:15`.
 
 When a global task pool is requested, the Hearth task pool registry shall return the pool created by its first initialization, or none from try_get before any initialization.
 
-Source: Bevy v0.20.1 `crates/bevy_tasks/src/usages.rs:15`, `crates/bevy_tasks/src/usages.rs:21`.
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/usages.rs:16`, `crates/bevy_tasks/src/usages.rs:22`.
 
 #### Scenario: Acceptance
 
@@ -184,15 +184,15 @@ Source: Bevy v0.20.1 `crates/bevy_tasks/src/usages.rs:15`, `crates/bevy_tasks/sr
 
 ### Requirement: HEB-264 Main-thread task ticking
 
-When the global task pools are ticked on the main thread, the Hearth task pool registry shall run at most 100 local tasks per pool executor in that tick.
+Where the target is not the web, when the global task pools are ticked on the main thread, the Hearth task pool registry shall call try_tick 100 times on the local executor of each of the three pools.
 
-Source: Bevy v0.20.1 `crates/bevy_tasks/src/usages.rs:86`.
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/usages.rs:99`, `crates/bevy_tasks/src/usages.rs:100`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a pool executor with 150 ready local tasks
+- **GIVEN** initialized compute, async compute and IO pools, with 150 single-poll local tasks on the compute local executor
 - **WHEN** the main-thread tick runs once
-- **THEN** exactly 100 tasks ran
+- **THEN** exactly 100 of those tasks ran
 
 #### Scenario: Negative control
 
@@ -202,9 +202,9 @@ Source: Bevy v0.20.1 `crates/bevy_tasks/src/usages.rs:86`.
 
 ### Requirement: HEB-265 Available parallelism
 
-The Hearth task pool shall report the available parallelism as the number of logical cores available to the process, or 1 on a host that cannot report it.
+The Hearth task pool shall report the available parallelism as the number of logical cores available to the process, falling back to 1 on a host that cannot report it or has no std.
 
-Source: Bevy v0.20.1 `crates/bevy_tasks/src/lib.rs:128`.
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/lib.rs:131`, `crates/bevy_tasks/src/lib.rs:133`, `crates/bevy_tasks/src/lib.rs:136`.
 
 #### Scenario: Acceptance
 

@@ -6,7 +6,7 @@
 
 When a spawn command is applied, the Hearth command queue shall create an entity whose identifier equals the identifier that the spawn call returned.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:268`, `crates/bevy_ecs/src/system/commands/mod.rs:216`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:269`, `crates/bevy_ecs/src/system/commands/mod.rs:274`.
 
 #### Scenario: Acceptance
 
@@ -22,15 +22,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:268`, `crates/b
 
 ### Requirement: HEB-072 Missing entity for a command handle
 
-If an entity command handle is requested for an entity that does not exist, then the Hearth command queue shall return an entity-does-not-exist error.
+If an entity command handle is requested through get_entity for an identifier whose generation is no longer valid, then the Hearth command queue shall return an invalid-entity error.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:360`, `crates/bevy_ecs/src/system/commands/mod.rs:414`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:361`, `crates/bevy_ecs/src/entity/mod.rs:876`, `crates/bevy_ecs/src/system/commands/mod.rs:418`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a despawned entity identifier E
+- **GIVEN** an identifier E of an entity that was despawned so its generation is stale
 - **WHEN** get_entity is called with E
-- **THEN** the call returns an entity-does-not-exist error
+- **THEN** the call returns an invalid-entity error
+
+#### Scenario: Valid but not spawned
+
+- **GIVEN** an identifier F reserved by the allocator and not yet spawned
+- **WHEN** get_entity is called with F, and get_spawned_entity is called with F
+- **THEN** get_entity returns a handle and get_spawned_entity returns an entity-not-spawned error
 
 #### Scenario: Negative control
 
@@ -42,7 +48,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:360`, `crates/b
 
 When an insert or remove command for an entity is applied, the Hearth command queue shall insert or remove the named components on that entity.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1411`, `crates/bevy_ecs/src/system/commands/entity_command.rs:146`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/entity_command.rs:150`, `crates/bevy_ecs/src/system/commands/entity_command.rs:227`, `crates/bevy_ecs/src/system/commands/mod.rs:1412`.
 
 #### Scenario: Acceptance
 
@@ -58,15 +64,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1411`, `crates/
 
 ### Requirement: HEB-074 Insert-if-new command
 
-When an insert-if-new command is applied to an entity that already holds the component, the Hearth command queue shall keep the existing component value.
+When an insert-if-new command is applied, the Hearth command queue shall insert each component of the bundle that the entity lacks and keep the existing value of each component that the entity already holds.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1459`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1460`, `crates/bevy_ecs/src/system/commands/entity_command.rs:150`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** an entity E holding A(1)
-- **WHEN** an insert-if-new command with A(2) is applied
-- **THEN** E still holds A(1)
+- **GIVEN** an entity E holding A(1) and no B
+- **WHEN** an insert-if-new command with A(2) and B(5) is applied
+- **THEN** E holds A(1) and B(5)
 
 #### Scenario: Negative control
 
@@ -76,15 +82,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1459`.
 
 ### Requirement: HEB-075 Insert-if-not-equal command
 
-When an insert-if-not-equal command carries a value equal to the current value, the Hearth command queue shall leave the component value and its change tick unchanged.
+When an insert-if-not-equal command is applied, the Hearth command queue shall insert the component on an entity that lacks it or holds an unequal value and leave an equal value and its change tick unchanged.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1483`, `crates/bevy_ecs/src/system/commands/mod.rs:808`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1489`, `crates/bevy_ecs/src/system/commands/mod.rs:1492`, `crates/bevy_ecs/src/system/commands/mod.rs:814`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** an entity E holding A(1) with change tick T
 - **WHEN** an insert-if-not-equal command with A(1) is applied at a later tick
 - **THEN** the change tick of A on E is still T
+
+#### Scenario: Absent component
+
+- **GIVEN** an entity F without A
+- **WHEN** an insert-if-not-equal command with A(1) is applied
+- **THEN** F holds A(1)
 
 #### Scenario: Negative control
 
@@ -94,9 +106,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1483`, `crates/
 
 ### Requirement: HEB-076 Entity command on a missing entity
 
-If an entity command is applied to an entity that does not exist, then the Hearth command queue shall pass an entity-not-found error to the error handler.
+If an entity command queued with the default handling is applied to an entity that is not spawned, then the Hearth command queue shall pass the entity fetch error to the fallback error handler.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/entity_command.rs:111`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/entity_command.rs:103`, `crates/bevy_ecs/src/system/commands/command.rs:95`.
 
 #### Scenario: Acceptance
 
@@ -112,9 +124,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/entity_command.rs:111`
 
 ### Requirement: HEB-077 Try variants ignore missing entities
 
-If a try-variant entity command is applied to an entity that does not exist, then the Hearth command queue shall drop the command without passing an error to the error handler.
+If a try-variant entity command is applied and fails, including on an entity that does not exist, then the Hearth command queue shall drop the error without passing it to any error handler.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1602`, `crates/bevy_ecs/src/system/commands/mod.rs:1897`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1603`, `crates/bevy_ecs/src/system/commands/mod.rs:1898`, `crates/bevy_ecs/src/system/commands/command.rs:112`.
 
 #### Scenario: Acceptance
 
@@ -132,7 +144,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1602`, `crates/
 
 When a command fails after it was queued with an explicit error handler, the Hearth command queue shall pass the error to that handler instead of the default error handler.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:611`, `crates/bevy_ecs/src/system/commands/mod.rs:620`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/command.rs:76`, `crates/bevy_ecs/src/system/commands/mod.rs:616`, `crates/bevy_ecs/src/system/commands/mod.rs:1980`.
 
 #### Scenario: Acceptance
 
@@ -148,15 +160,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:611`, `crates/b
 
 ### Requirement: HEB-079 Resource commands
 
-When a resource insert, init or remove command is applied, the Hearth command queue shall insert, initialize or remove the resource in the world.
+When a resource insert, init or remove command is applied, the Hearth command queue shall insert or overwrite the resource, initialize a missing resource from world without overwriting an existing one, or remove it.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:801`, `crates/bevy_ecs/src/system/commands/command.rs:174`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/command.rs:177`, `crates/bevy_ecs/src/world/mod.rs:2047`, `crates/bevy_ecs/src/system/commands/command.rs:184`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a world without resource R
 - **WHEN** commands insert R(1), then remove R, then init R and are applied
 - **THEN** R holds its default value
+
+#### Scenario: Init does not overwrite
+
+- **GIVEN** a world holding resource R(5)
+- **WHEN** an init command for R is applied
+- **THEN** R still holds 5
 
 #### Scenario: Negative control
 
@@ -168,7 +186,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:801`, `crates/b
 
 When a remove-with-requires command is applied, the Hearth command queue shall remove the component together with every component that it requires.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1835`, `crates/bevy_ecs/src/system/commands/entity_command.rs:234`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/entity_command.rs:237`, `crates/bevy_ecs/src/world/entity_access/world_mut.rs:1387`.
 
 #### Scenario: Acceptance
 
@@ -184,15 +202,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1835`, `crates/
 
 ### Requirement: HEB-081 Retain and clear commands
 
-When a retain command is applied, the Hearth command queue shall remove every component of the entity that is not in the retained bundle.
+When a retain or clear command is applied, the Hearth command queue shall remove every component of the entity that is not in the retained bundle, with clear retaining no component and keeping the entity alive.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:2026`, `crates/bevy_ecs/src/system/commands/entity_command.rs:262`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/world/entity_access/world_mut.rs:1447`, `crates/bevy_ecs/src/system/commands/entity_command.rs:265`, `crates/bevy_ecs/src/system/commands/entity_command.rs:255`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** an entity holding A, B and C
 - **WHEN** retain of (A) is applied
 - **THEN** the entity holds only A
+
+#### Scenario: Clear
+
+- **GIVEN** an entity E holding A and B
+- **WHEN** a clear command for E is applied
+- **THEN** E is still spawned and holds no component
 
 #### Scenario: Negative control
 
@@ -204,7 +228,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:2026`, `crates/
 
 When a despawn-all command with a filter is applied, the Hearth command queue shall despawn every entity that matches the filter and no other entity.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:483`, `crates/bevy_ecs/src/system/commands/mod.rs:505`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/command.rs:326`, `crates/bevy_ecs/src/world/mod.rs:1708`, `crates/bevy_ecs/src/world/mod.rs:1720`.
 
 #### Scenario: Acceptance
 
@@ -222,7 +246,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:483`, `crates/b
 
 When an entry command is applied, the Hearth command queue shall run the modify function on an existing component and insert the fallback value on an entity that lacks the component.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:2345`, `crates/bevy_ecs/src/system/commands/mod.rs:2377`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:2355`, `crates/bevy_ecs/src/system/commands/mod.rs:2378`.
 
 #### Scenario: Acceptance
 
@@ -238,15 +262,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:2345`, `crates/
 
 ### Requirement: HEB-084 Clone and move commands
 
-When a clone command is applied, the Hearth command queue shall copy the components that its allow and deny lists select from the source entity to the target entity.
+When a clone or move command is applied, the Hearth command queue shall copy the components that its configuration selects from the source entity to the target entity, removing them from the source for a move command.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:2088`, `crates/bevy_ecs/src/system/commands/entity_command.rs:337`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/entity_command.rs:314`, `crates/bevy_ecs/src/world/entity_access/world_mut.rs:2111`, `crates/bevy_ecs/src/world/entity_access/world_mut.rs:2310`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a source holding A and B and an opt-out clone that denies B
 - **WHEN** the clone command is applied
 - **THEN** the clone holds A and not B
+
+#### Scenario: Move
+
+- **GIVEN** a source S holding A and B and a target T
+- **WHEN** move_components of A from S to T is applied
+- **THEN** T holds A, S holds B and not A
 
 #### Scenario: Negative control
 
@@ -256,15 +286,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:2088`, `crates/
 
 ### Requirement: HEB-085 Batch commands
 
-When a batch spawn or batch insert command is applied, the Hearth command queue shall apply the bundle of each batch entry to its entity in batch order.
+When a batch spawn or batch insert command is applied, the Hearth command queue shall apply the bundle of each batch entry in batch order and report every batch-insert entity that is not spawned in one error to the fallback error handler.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:457`, `crates/bevy_ecs/src/system/commands/command.rs:133`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/command.rs:140`, `crates/bevy_ecs/src/world/mod.rs:2785`, `crates/bevy_ecs/src/system/commands/command.rs:158`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a batch of three bundles
 - **WHEN** spawn_batch is applied
 - **THEN** three entities exist holding the bundles in order
+
+#### Scenario: Insert batch with a missing entity
+
+- **GIVEN** spawned entities E1 and E3 and a despawned entity E2
+- **WHEN** insert_batch of (E1,A(1)), (E2,A(2)), (E3,A(3)) is applied
+- **THEN** E1 holds A(1), E3 holds A(3) and one error naming E2 reaches the fallback error handler
 
 #### Scenario: Negative control
 
@@ -276,7 +312,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:457`, `crates/b
 
 When a command that runs a system, runs a schedule, triggers an event or writes a message is applied, the Hearth command queue shall perform the same operation as the direct world call.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/command.rs:274`, `crates/bevy_ecs/src/system/commands/command.rs:285`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/command.rs:276`, `crates/bevy_ecs/src/system/commands/command.rs:288`, `crates/bevy_ecs/src/system/commands/command.rs:317`.
 
 #### Scenario: Acceptance
 
@@ -292,15 +328,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/command.rs:274`, `crat
 
 ### Requirement: HEB-087 Despawn command
 
-When a despawn command is applied, the Hearth command queue shall despawn the entity.
+When a despawn command is applied, the Hearth command queue shall despawn the entity and route a not-spawned error to the warn handler instead of the fallback error handler.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1882`, `crates/bevy_ecs/src/system/commands/entity_command.rs:278`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/entity_command.rs:281`, `crates/bevy_ecs/src/system/commands/mod.rs:1883`, `crates/bevy_ecs/src/error/handler.rs:171`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** an entity E
 - **WHEN** a despawn command for E is applied
 - **THEN** E is not spawned
+
+#### Scenario: Missing entity warns
+
+- **GIVEN** an entity E already despawned and a fallback error handler that panics
+- **WHEN** a despawn command for E is applied
+- **THEN** a warning is logged and no panic occurs
 
 #### Scenario: Negative control
 
@@ -310,15 +352,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:1882`, `crates/
 
 ### Requirement: HEB-088 Log components command
 
-Where component-name logging is enabled, when a log-components command is applied, the Hearth command queue shall log the entity identifier and the name of every component of the entity at info level.
+Where the debug feature is enabled, when a log-components command is applied, the Hearth command queue shall log at info level the entity identifier, any Name it holds, and the sorted names of all its components.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:2031`, `crates/bevy_ecs/src/system/commands/entity_command.rs:364`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/entity_command.rs:411`, `crates/bevy_ecs/src/system/commands/entity_command.rs:374`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** component-name logging enabled, an entity holding A and B and a log capture
+- **GIVEN** the debug feature enabled, an entity holding B and A and a log capture
 - **WHEN** log-components is applied
-- **THEN** one info record lists A and B
+- **THEN** one info record names the entity and lists A then B
 
 #### Scenario: Negative control
 
@@ -328,13 +370,13 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/mod.rs:2031`, `crates/
 
 ### Requirement: HEB-089 Log component count
 
-Where component-name logging is disabled, when a log-components command is applied, the Hearth command queue shall log the entity identifier and the number of its components at info level.
+Where the debug feature is disabled, when a log-components command is applied, the Hearth command queue shall log at info level the entity identifier, any Name it holds, and the number of its components.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/entity_command.rs:364`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/entity_command.rs:392`, `crates/bevy_ecs/src/system/commands/entity_command.rs:378`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** component-name logging disabled, an entity holding A and B and a log capture
+- **GIVEN** the debug feature disabled, an entity holding A and B and a log capture
 - **WHEN** log-components is applied
 - **THEN** one info record names the entity and the count 2
 
@@ -348,7 +390,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/entity_command.rs:364`
 
 When command queues are appended and applied, the Hearth command queue shall apply every command exactly once in queue order with appended commands after the existing commands.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/world/command_queue.rs:42`, `crates/bevy_ecs/src/world/command_queue.rs:193`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/world/command_queue.rs:194`, `crates/bevy_ecs/src/world/command_queue.rs:333`, `crates/bevy_ecs/src/world/command_queue.rs:183`.
 
 #### Scenario: Acceptance
 
@@ -366,7 +408,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/world/command_queue.rs:42`, `crates/be
 
 If a command queue that holds unapplied commands is discarded without a silenced warning, then the Hearth command queue shall log a warning that it discarded unapplied commands.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/world/command_queue.rs:214`, `crates/bevy_ecs/src/world/command_queue.rs:209`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/world/command_queue.rs:216`, `crates/bevy_ecs/src/world/command_queue.rs:210`.
 
 #### Scenario: Acceptance
 
@@ -384,7 +426,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/world/command_queue.rs:214`, `crates/b
 
 When commands are queued through parallel commands during parallel iteration, the Hearth command queue shall apply every queued command at the next apply-deferred point.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/parallel_scope.rs:53`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/parallel_scope.rs:65`, `crates/bevy_ecs/src/system/commands/parallel_scope.rs:74`, `crates/bevy_ecs/src/system/commands/parallel_scope.rs:84`.
 
 #### Scenario: Acceptance
 
@@ -402,7 +444,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/commands/parallel_scope.rs:53`.
 
 The Hearth deferred world shall give mutable access to existing components and resources and queue each structural change as a command.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/world/deferred_world.rs:28`, `crates/bevy_ecs/src/world/deferred_world.rs:77`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/world/deferred_world.rs:89`, `crates/bevy_ecs/src/world/deferred_world.rs:79`, `crates/bevy_ecs/src/world/deferred_world.rs:469`.
 
 #### Scenario: Acceptance
 

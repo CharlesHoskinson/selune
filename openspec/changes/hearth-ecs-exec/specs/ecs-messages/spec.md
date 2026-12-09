@@ -6,7 +6,7 @@
 
 When a message is written, the Hearth message store shall return a message identifier one greater than the identifier of the previous message of that type.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/messages.rs:125`, `crates/bevy_ecs/src/message/mod.rs:120`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/messages.rs:131`, `crates/bevy_ecs/src/message/messages.rs:144`, `crates/bevy_ecs/src/message/messages.rs:376`.
 
 #### Scenario: Acceptance
 
@@ -24,7 +24,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/messages.rs:125`, `crates/bevy
 
 When a message mutator reads a message, the Hearth message store shall let the system change that message in place so that readers that have not read it yet see the change.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_mutator.rs:57`, `crates/bevy_ecs/src/message/message_cursor.rs:84`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_mutator.rs:68`, `crates/bevy_ecs/src/message/mut_iterators.rs:72`.
 
 #### Scenario: Acceptance
 
@@ -42,7 +42,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_mutator.rs:57`, `crate
 
 If a reader falls behind so that messages it has not read are discarded, then the Hearth message store shall report the number of missed messages and resume from the oldest retained message.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_cursor.rs:132`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_cursor.rs:132`, `crates/bevy_ecs/src/message/iterators.rs:57`.
 
 #### Scenario: Acceptance
 
@@ -60,7 +60,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_cursor.rs:132`.
 
 When messages are drained, the Hearth message store shall return every retained message in write order and leave the store empty.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/messages.rs:247`, `crates/bevy_ecs/src/message/messages.rs:208`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/messages.rs:247`, `crates/bevy_ecs/src/message/messages.rs:251`.
 
 #### Scenario: Acceptance
 
@@ -112,15 +112,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_cursor.rs:120`, `crate
 
 ### Requirement: HEB-110 Parallel message reading
 
-When a reader reads in parallel, the Hearth message store shall call the given function exactly once for each unread message.
+Where the multi_threaded feature is enabled, when a reader reads in parallel, the Hearth message store shall call the given function exactly once for each unread message, in no guaranteed order, and then mark those messages read.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_cursor.rs:106`, `crates/bevy_ecs/src/message/iterators.rs:150`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/iterators.rs:221`, `crates/bevy_ecs/src/message/iterators.rs:246`, `crates/bevy_ecs/src/message/message_cursor.rs:105`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a reader with 100 unread messages
-- **WHEN** par_read calls a counting function
-- **THEN** the count is 100
+- **GIVEN** a reader with 100 unread messages holding the values 0 to 99
+- **WHEN** par_read calls a function that adds each value to a shared counter
+- **THEN** the counter is 4950 and the reader then has length 0
 
 #### Scenario: Negative control
 
@@ -130,9 +130,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_cursor.rs:106`, `crate
 
 ### Requirement: HEB-111 Message registry update
 
-When the message update system runs, the Hearth message store shall swap the buffers of every registered message type.
+When the message update system runs, the Hearth message store shall swap the buffers of each registered message type whose store changed since the previous run of that system or whose buffers that previous run swapped.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_registry.rs:66`, `crates/bevy_ecs/src/message/update.rs:27`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_registry.rs:73`, `crates/bevy_ecs/src/message/message_registry.rs:80`, `crates/bevy_ecs/src/message/update.rs:29`.
 
 #### Scenario: Acceptance
 
@@ -148,15 +148,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_registry.rs:66`, `crat
 
 ### Requirement: HEB-112 Message update waits for fixed main
 
-While a fixed main loop has not run since the previous message update, the Hearth message store shall not swap the message buffers.
+While the message update signal system has run at least once and has not run again since the previous message update, the Hearth message store shall not swap the message buffers.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_registry.rs:33`, `crates/bevy_ecs/src/message/update.rs:49`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/update.rs:53`, `crates/bevy_ecs/src/message/update.rs:36`, `crates/bevy_ecs/src/message/update.rs:22`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** an app with the time plugin whose fixed main did not run in this frame
+- **GIVEN** a message registry whose signal system ran before the previous message update and has not run since
 - **WHEN** the message update condition is evaluated
 - **THEN** it returns false and messages written in the frame stay readable
+
+#### Scenario: Never signalled
+
+- **GIVEN** a world without a message registry, or with a registry whose signal system never ran
+- **WHEN** the message update condition is evaluated
+- **THEN** it returns true
 
 #### Scenario: Negative control
 
@@ -204,13 +210,13 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/messages.rs:265`, `crates/bevy
 
 If a populated message reader has no unread message, then the Hearth scheduler shall skip the system without reporting an error.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_reader.rs:141`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_reader.rs:183`, `crates/bevy_ecs/src/system/system.rs:400`, `crates/bevy_ecs/src/schedule/executor/single_threaded.rs:138`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a system with a populated message reader and no message written
-- **WHEN** the schedule runs
-- **THEN** the system body does not run
+- **WHEN** the schedule runs, one message is written and the schedule runs again
+- **THEN** the system body does not run on the first run, no error reaches the error handler, and the body runs on the second run
 
 #### Scenario: Negative control
 

@@ -1,0 +1,266 @@
+id	before	citation_before	change	note
+HEB-001	correct	partial	citation	Statement matches; cites moved from QueryState::iter wrapper to the cursor loop that walks matched storages and applies filter_fetch per row.
+HEB-002	correct	partial	citation	Statement matches; cites moved to as_readonly/into_readonly bodies and the as_transmuted_state call that keeps the same matched archetypes.
+HEB-003	partial	partial	statement,scenario,citation	Bevy only adds new archetypes in update_archetypes, which query()/iter() call; *_manual methods skip uncached archetypes. Statement narrowed, manual scenario added.
+HEB-004	partial	partial	statement,scenario,citation	validate_world panics (Encountered a mismatched World); no error value is returned. Statement and scenario changed from error to panic; If-then form kept.
+HEB-005	correct	partial	scenario,citation	Statement matches; get_inner returns NotSpawned from get_spawned and QueryDoesNotMatch on archetype or filter miss; added that branch as a scenario.
+HEB-006	correct	partial	scenario,citation	codex applied: get_many_impl fills slots in input order (A(3), A(1)); read-only get_many skips the duplicate check, added as a scenario.
+HEB-007	correct	partial	citation	Statement matches; cite moved to the pairwise uniqueness loop in get_many_mut_inner that returns AliasedMutability(entity).
+HEB-008	correct	partial	citation	Statement matches; cites moved to Query::count, is_empty and contains bodies (iterate or as_nop with the same filters).
+HEB-009	correct	partial	scenario,citation	Statement matches; cites moved to the cursor-advance loop of QueryCombinationIter; K == 0 panics (assert), added as a scenario.
+HEB-010	correct	partial	citation	Statement matches; cites moved to fetch_next_aliased_unchecked_internal (NotSpawned via get_spawned, QueryDoesNotMatch) and the Iterator::next.
+HEB-011	correct	partial	citation	Statement matches; cite moved to QueryManyMatchedIter::next, which loops past Err results.
+HEB-012	correct	partial	citation	Statement matches; cite moved to QueryManyUnwrappedIter::next, which calls Result::unwrap and so panics with the error.
+HEB-013	partial	partial	statement,citation	sort uses Ord on the lens item, sort_by a caller comparator, sort_unstable* may reorder ties (NeutralOrd entity ties). Ascending only for sort; statement widened to comparator order.
+HEB-014	partial	partial	statement,scenario,citation	sort_impl panics (it is not valid to call sort() after next()) only when the cursor holds entities; empty queries do not panic (test empty_query_iter_sort_after_next_does_not_panic).
+HEB-015	correct	partial	citation	Statement matches; for_each_init folds each item once, sequentially on wasm32, without multi_threaded, or with one thread, else batched via par_fold_init.
+HEB-016	partial	wrong	statement,citation	QueryContiguousIter::next skips empty tables and fetches rows 0..len per table; old cite was the ContiguousQueryData trait declaration.
+HEB-017	correct	partial	citation	Statement matches; cite moved from the QueryNotDenseError struct to contiguous_iter_inner ok_or and the is_dense check in QueryContiguousIter::new.
+HEB-018	partial	partial	statement,scenario,citation	transmute copies matched archetypes/tables and uses the new filter; transmute_lens passes () so Added/Changed/Spawned of the original are dropped (doc at query.rs:2445).
+HEB-019	partial	correct	statement,scenario,citation	Rejection is an assert! panic (is_subset check); writes are cleared for read-only states first. reject changed to panic, If-then form kept.
+HEB-020	partial	partial	statement,scenario,citation	codex applied: join intersects matched tables/archetypes and uses NewF; dropped per-entity filters (Changed) can make the result wider than the intersection.
+HEB-021	partial	partial	statement,scenario,citation	Join rejection is an assert! panic on is_subset; it also panics when the two states come from different worlds. reject changed to panic, If-then form kept.
+HEB-022	correct	partial	citation	Statement matches; cites moved from the struct to with_id/without_id and from_builder, which takes the builder access as the query access.
+HEB-023	correct	partial	citation	Statement matches; cites moved to Option fetch (matches.then fetch), set_archetype and matches_component_set returning true.
+HEB-024	correct	partial	citation	Statement matches; cites moved to Has fetch Some(*fetch), set_archetype archetype.contains and matches_component_set true.
+HEB-025	correct	partial	citation	Statement matches; cites moved to AnyOf matches_component_set (OR of members) and fetch returning None only when all members are None.
+HEB-026	partial	partial	statement,scenario,citation	spawned_by is a MaybeLocation, only filled with the track_location feature; statement and scenario now gate the location.
+HEB-027	correct	partial	citation	Statement matches; cite moved to Spawned filter_fetch: spawn tick is_newer_than(last_run, this_run).
+HEB-028	correct	partial	citation	Statement matches; DefaultQueryFilters.modify_access adds Without only if the access does not contain the id; Allow adds archetypal access to it.
+HEB-029	partial	partial	statement,scenario,citation	NestedQuery is only for ReadOnlyQueryData, adds no component access (init_nested_access registers it), and matches_component_set is always true.
+HEB-030	correct	partial	citation	codex applied: derive fetch builds the record by fetching each field for the same entity with ?, so an entity matches only if every field fetch matches.
+HEB-031	correct	wrong	citation	Statement matches; cite moved from the struct to get_param returning skipped errors, which RunSystemError maps to Skipped (not sent to the error handler).
+HEB-032	correct	wrong	citation	Statement matches; cite moved from the struct to Populated get_param returning a skipped error when is_empty.
+HEB-033	correct	partial	citation	statement matches is_compatible (reads include writes via add_write); cites were the struct decl, re-pointed to is_compatible body and add_write
+HEB-034	partial	partial	statement,scenario,citation	conflicts are writes x other reads both ways; All only when that intersection is unbounded (both sides cover all), not whenever one side covers all; added scenario
+HEB-035	partial	partial	statement,scenario,citation	codex applied: compatibility needs every clause pair ruled out by a with/without clash; a clause contradicting itself is not treated as ruled out (line 947-953); scenario added
+HEB-036	correct	wrong	statement,citation	statement matches FilteredAccessSet coarse then pairwise check; some pair reworded to at least one pair (lint); cites were struct decl and getter, re-pointed to is_compatible/get_conflicts
+HEB-037	correct	partial	scenario,citation	InvertibleComponentIdSet ops handle complements correctly; cites were ComponentIdSet struct and enum decl; scenario given concrete results
+HEB-038	partial	partial	statement,scenario,citation	codex rejected: error arises whenever reads is an exclusion set, e.g. read_all then remove_read(A) stays unbounded, not only all components; error records reads/writes unbounded
+HEB-039	correct	wrong	citation	codex applied: access_iter.rs is the in-query check of one QueryData; between queries Access::get_conflicts intersects with excluded sets so except list removes the conflict
+HEB-040	wrong	partial	statement,scenario,citation	None access is compatible with all incl. exclusive; shared vs shared uses access sets, not every write; old shared-conflicts-with-every-write claim was wrong
+HEB-041	correct	partial	scenario,citation	require_shared panics on Exclusive, require_exclusive panics on Shared or Exclusive (B0002); cites re-pointed to panic arms; scenario added
+HEB-042	correct	partial	citation	Statement right; cites were IntoSystem trait and FunctionSystem struct decl; re-pointed to get_param fetch and func.run call in run_unsafe.
+HEB-043	partial	partial	statement,citation	Exclusive systems store world.increment_change_tick() after the run, not the start tick; added. Cites were getter and struct decl.
+HEB-044	partial	partial	statement,scenario,citation	Default name is DebugName::type_name of the fn (full path); without debug feature DebugName yields a placeholder. Cites re-pointed to name/with_name/into_system.
+HEB-045	partial	wrong	statement,citation	Added world.flush after the run. Cites were SystemParam and System trait decls; re-pointed to is_exclusive branch, executor can_run gate, &mut World exclusive access.
+HEB-046	correct	partial	citation	Statement right (deferred applied only when the run succeeds). Cite was trait decl; re-pointed to impl for &mut World and System::run apply_deferred.
+HEB-047	partial	partial	statement,scenario,citation	Bevy splits RunSystemError into Skipped (skip flag) and Failed (invalid); added both branches. Cite was enum decl.
+HEB-048	correct	partial	citation	Statement right. Cites were SystemInput trait and In struct decls; re-pointed to In wrap, from_inner and run with input.
+HEB-049	partial	partial	statement,scenario,citation	Not schedule-specific: any run passes &mut value (InMut). with_input_from builds the value via FromWorld at initialize. Scenario values from mod.rs tests.
+HEB-050	correct	partial	citation	Statement right. Cites were PipeSystem and IntoPipeSystem struct decls; re-pointed to run_unsafe a then b.
+HEB-051	wrong	partial	statement,scenario,citation	No up-front pipe validation in 0.20: params validate in get_param per system, so A runs before B fails. Statement rewritten; If-then form kept.
+HEB-052	partial	partial	statement,scenario,citation	CombinatorSystem::initialize also adds read of FallbackErrorHandler (failed subsystems go to it). Cites were struct and trait decls.
+HEB-053	partial	partial	statement,scenario,citation	Adapt for FnMut maps with run_system(input).map(self): errors pass through. Cites were struct and trait decls.
+HEB-054	partial	partial	statement,scenario,citation	Each member is checked vs prior params on a clone; all members validated eagerly in get_param; pN panics if refetch fails. Cite was struct decl.
+HEB-055	partial	wrong	statement,scenario,citation	Bevy panics in init_access (B0001 query, B0002 resource), no Result. Cites were a test helper and SystemParam trait decl.
+HEB-056	partial	partial	statement,citation	Executors also apply unapplied buffers at schedule end (apply_final_deferred). Cites were Deferred struct and SystemBuffer trait decls.
+HEB-057	partial	partial	statement,scenario,citation	Non-send systems spawn_on_external (schedule thread executor) and local_thread_running blocks a second one. Cites were NonSendMarker and NonSend struct decls.
+HEB-058	correct	partial	scenario,citation	Statement right: Skipped is dropped by executors. Cites were error struct and skipped ctor; re-pointed to executor match. Scenario made concrete.
+HEB-059	partial	partial	statement,scenario,citation	The error names the parameter; the ErrorContext::System names the system. Cite was the invalid ctor.
+HEB-060	correct	partial	citation	Statement right: If sets skipped=true on any inner error. Cite was If struct decl; re-pointed to get_param map_err.
+HEB-061	correct	partial	scenario,citation	Statement right. Cites included OptionBuilder/ResultBuilder (builders, not behaviour) and impl headers; re-pointed to get_param bodies.
+HEB-062	correct	partial	citation	Statement right (downcast also yields none if inner get_param fails). Cites were struct and method decl; re-pointed to downcast body and dyn_builder test.
+HEB-063	partial	wrong	statement,scenario,citation	derive(SystemParam) rewraps field errors with Self and field name, keeping skipped. Cites were SystemParam trait and unrelated StaticSystemParam.
+HEB-064	correct	partial	citation	Statement right: get increments tick, fetches, stores last_run on success. Cites were struct and get decl; re-pointed to fetch and test.
+HEB-065	correct	partial	citation	Statement right. Cites were trait and struct decls; re-pointed to BuilderSystem initialize build_state, LocalBuilder build, local_builder test.
+HEB-066	partial	wrong	statement,scenario,citation	Conflict is a B0002 panic in FilteredResources init_access (deprecated in 0.20); read+Res is accepted. Cites were deprecated builder struct decls.
+HEB-067	partial	partial	statement,citation	run_system_with initializes once, queues deferred and flushes the world after the run; added. Cites were fn decl and SystemId struct.
+HEB-068	correct	partial	citation	Statement right: SystemIdNotRegistered, IncorrectType, SystemMissing (running or panicked). Cite was enum decl; re-pointed to run_system_with checks.
+HEB-069	partial	partial	statement,citation	Cache is a CachedSystemId resource per system type; re-registers if the entity is gone. Cites were run fn decl and resource struct.
+HEB-070	correct	partial	citation	Statement right: Drop pushes entity to queue, cleanup system try_despawns via commands. Cites were struct and fn decls; re-pointed to bodies and test.
+HEB-071	correct	partial	citation	Statement right: id is allocated at call time and the queued closure spawns at it. Old cite 268 was the fn signature; moved to alloc and spawn_at lines.
+HEB-072	partial	partial	statement,scenario,citation	get_entity fails only for an invalid (stale generation) id; a valid unspawned id returns Ok (Entities::get). Narrowed statement, added unspawned scenario.
+HEB-073	correct	partial	citation	Insert/remove behaviour right. Cites moved from EntityCommands::insert wrapper and insert fn signature to the bodies doing insert_with_caller and remove_with_caller.
+HEB-074	partial	partial	statement,scenario,citation	insert_if_new is InsertMode::Keep: keeps held components and still inserts missing ones. Statement only covered the keep branch; added insert branch.
+HEB-075	partial	partial	statement,scenario,citation	Body inserts when component absent or unequal (is_none_or). Absent branch was missing. Second cite 808 was the resource variant fn sig; now cites its check at 814.
+HEB-076	partial	partial	statement,citation	with_entity fails via get_entity_mut on unspawned entity; queue() routes the error to world.fallback_error_handler (panic by default), not a named error handler.
+HEB-077	partial	partial	statement,citation	Try variants use queue_silenced -> ignore_error, which drops every error, not only missing-entity ones. Statement widened; cite added on ignore_error body.
+HEB-078	correct	partial	citation	queue_handled wraps with handle_error_with, which calls the given handler on error instead of the fallback. Cites moved from fn signatures to bodies.
+HEB-079	partial	partial	statement,scenario,citation	init_resource uses insert_resource_if_not_exists, so it never overwrites; insert overwrites. Added this branch and scenario; cites moved to command bodies.
+HEB-080	correct	partial	citation	remove_with_requires calls remove_with_requires_with_caller using the contributed bundle (component plus its required ones). Cites moved to bodies.
+HEB-081	partial	partial	statement,scenario,citation	Retain removes archetype components not contributed by the bundle; clear (title) was missing: removes all, entity stays. Added clear to statement and scenario.
+HEB-082	correct	partial	citation	despawn_all queries F and despawns every match. Second cite 505 was despawn_all_where, not this command; re-pointed to command body and world impl.
+HEB-083	correct	partial	citation	and_modify runs only if the component exists; or_insert is insert_if_new. Old first cite 2345 was the struct declaration.
+HEB-084	partial	partial	statement,scenario,citation	Title covers move but statement covered only clone. move_components uses the cloner with move_components(true), removing from source. Added move.
+HEB-085	partial	partial	statement,scenario,citation	spawn_batch spawns in iterator order; insert_batch skips unspawned entities, keeps going, returns one TryInsertBatchError to the fallback handler. Added.
+HEB-086	correct	partial	citation	Commands call try_run_schedule, trigger_ref_with_caller and Messages write, same as world calls. Cites moved from fn signatures to bodies.
+HEB-087	partial	partial	statement,scenario,citation	EntityCommands::despawn uses queue_handled(..., warn), so a missing entity warns instead of reaching the fallback handler. Added that branch.
+HEB-088	partial	partial	statement,scenario,citation	Gate is the debug cargo feature; names are sorted and Name is included if present. Statement vague on gate and ordering; fixed.
+HEB-089	partial	partial	statement,scenario,citation	Gate is not(feature debug); message logs id, optional Name and component count. Statement now names the feature.
+HEB-090	correct	partial	citation	append moves other.bytes to the end (other emptied); apply flushes then runs commands from cursor 0 in order. Old cite 42 was struct decl.
+HEB-091	correct	partial	citation	codex applied: statement correct (warn once when non-empty and warn_on_unapplied). Cite moved from impl Drop decl 214 to the check at 216 and silence at 210.
+HEB-092	correct	partial	citation	codex applied: apply drains every thread queue (61-66). Old cite 53 was the struct decl; re-pointed to apply/queue loops and command_scope.
+HEB-093	correct	partial	citation	DeferredWorld gives get_mut and resource_mut, and structural changes go through commands(). Old cite 28 was the struct decl.
+HEB-094	partial	partial	statement,scenario,citation	is_newer_than compares wrapping distances from this_run, each capped at MAX_CHANGE_AGE, strictly. Equal is not newer. Cite 23 was the struct. Scenario uses concrete ticks.
+HEB-095	correct	partial	citation	is_changed = changed.is_newer_than(last_run, this_run). Old cites were trait decl and Ref struct.
+HEB-096	correct	partial	citation	Cite was ComponentTicks::is_added signature; references use is_added_after(last_run) in traits.rs. Re-pointed to those body lines.
+HEB-097	partial	wrong	statement,scenario,citation	DerefMut calls set_changed, so a mutable dereference marks changed even without a write. Old cites were trait doc and Mut struct.
+HEB-098	correct	partial	citation	bypass_change_detection returns the value without touching ticks. traits.rs:127 was trait doc; main cite now the impl.
+HEB-099	partial	partial	statement,scenario,citation	Mapping copies ticks without marking; the mark happens on DerefMut of the mapped Mut, not on a write. Cites moved to bodies.
+HEB-100	partial	wrong	statement,citation	Same tracking overclaimed: untyped set_changed does not update the summary tick. Narrowed to tick updates. Old cites (has_changed_since) were not the behaviour.
+HEB-101	partial	partial	statement,scenario,citation	codex applied: track_location; set_changed/DerefMut assign caller even without a write; bypass leaves location. Old cites were the type and a slice getter.
+HEB-102	partial	partial	statement,citation	ContiguousMut DerefMut also calls mark_all_as_changed; mark sets each changed tick to this_run. Cite 1079 was the struct.
+HEB-103	partial	partial	statement,scenario,citation	No-false-negative overclaimed: untyped set_changed skips summary tick; column doc limits guarantee to dense queries. Insert/replace also update it. None without summary.
+HEB-104	correct	partial	citation	codex applied: ids come from message_count (+1 per write); batch ids run from pre-batch count, so 5 and 6 after 4. Old cite was write() and MessageId struct.
+HEB-105	correct	partial	citation	Old cite was the MessageMutator struct; read() hands out &mut over the shared buffers via read_mut, so unread readers see the edit.
+HEB-106	correct	partial	citation	missed = oldest_message_count - last_message_count; iterator start indices saturate so reading resumes at oldest retained. Added iterators.rs cite.
+HEB-107	correct	partial	citation	Second cite was update_drain (not drain); drain chains buffer a then b after resetting start counts.
+HEB-108	correct	correct	none	clear sets last_message_count to message_count, marking all retained messages read.
+HEB-109	correct	correct	none	len = message_count - last_message_count capped at messages.len().
+HEB-110	partial	partial	statement,scenario,citation	par_read exists only with multi_threaded; order not guaranteed (wasm runs sequentially); reader marked read after. Old cite was struct cfg. Scenario from Bevy doc 4950.
+HEB-111	partial	partial	statement,citation	run_updates swaps only stores changed since last run or swapped on the previous run (previously_updated), not every registered type.
+HEB-112	partial	partial	statement,scenario,citation	Condition is false only in Waiting (signal ran once, then update ran); with no registry or signal never run it is always true. Old cite was enum decl.
+HEB-113	correct	correct	none	deregister_messages retains registry entries of other ids and removes the Messages resource.
+HEB-114	correct	correct	none	iter_current_update_messages iterates messages_b only (written since last update).
+HEB-115	correct	partial	scenario,citation	Old cite was the struct; empty reader returns a skipped validation error, converted to RunSystemError::Skipped which executors do not pass to the error handler.
+HEB-116	correct	partial	citation	trigger_entity_internal runs global observers then entity_observers of the target only. Old cites were EntityTrigger impl and watch_entity.
+HEB-117	partial	partial	statement,citation	Component observers run only if global or watching the target; once-only comes from last_trigger_id dedup in the runner. Old cite was a doc field.
+HEB-118	partial	wrong	statement,scenario,citation	trigger_dynamic runs only global observers; _targets adds entity observers; _targets_components adds component observers. Old cite was EventKey struct.
+HEB-119	partial	partial	statement,scenario,citation	codex applied: unregister_observer retains other entries and removes ObservedBy when the list empties; removal is queued from Observer on_remove.
+HEB-120	partial	partial	statement,scenario,citation	Observer is despawned only when despawned_watched_entities equals its watched count (all watched entities gone), via ObservedBy remove hook.
+HEB-121	correct	partial	citation	codex applied (statement); citation re-pointed from ObserverWithCondition struct to runner AND-fold and skip; failing condition run counts false.
+HEB-122	correct	partial	scenario,citation	Main line is the propagate check in PropagateEntityTrigger loop; remaining observers on the current entity still run (added scenario).
+HEB-123	correct	partial	citation	trigger_ref passes the caller event pointer; each runner gets event.reborrow() of the same value.
+HEB-124	correct	partial	citation	Old cite was ObserverRunner type; runner passes Failed errors to state.error_handler or fallback_error_handler.
+HEB-125	partial	wrong	statement,scenario,citation	Registration is a queued command in hook_on_add that panics (assert !is_exclusive) naming the system. Old cite was a struct field.
+HEB-126	partial	wrong	statement,scenario,citation	get_param error aborts run_unsafe; non-skip errors go to observer or fallback handler (default panics, test observer_invalid_params); skip errors are dropped. Old cite was On struct.
+HEB-127	wrong	wrong	statement,scenario,citation	World::trigger does not flush: runner queue_deferred appends to the world queue; Bevy test calls world.flush() after trigger before asserting.
+HEB-128	partial	correct	statement,scenario,citation	codex applied: caller is real only with track_location. Note trigger_ref_with lacks #[track_caller], so its caller is inside Bevy.
+HEB-129	correct	partial	citation	add_observers(true) installs a custom ObservedBy clone that copies ObservedBy and pushes the clone into each observer descriptor and cache.
+HEB-130	partial	partial	statement,scenario,citation	match_severity maps Trace..Error to log levels; Panic severity with a payload resumes unwinding under std feature; scenario added for log line format
+HEB-131	correct	wrong	citation	From<E> sets Severity::Panic, as does bevy_error! without severity; old cites were struct and new()
+HEB-132	correct	partial	scenario,citation	downcast_ref delegates to inner error; still works after context (context_downcasting test); cite moved to body and test
+HEB-133	partial	partial	statement,scenario,citation	Display has 3 shapes: no context, ctx: err, or newest ctx + Caused by + older ctxs + err; values from Bevy context test
+HEB-134	correct	partial	citation	ErrorContext kind() gives system/command/observer/run condition and name(); cites re-pointed to fn bodies and executor call site
+HEB-135	correct	partial	citation	intern returns the stored static ref for equal values, equality is pointer ref_eq; cites re-pointed from struct/fn decl to body
+HEB-136	correct	wrong	citation	label equality is dyn_eq (same type then ==) when interning and type id plus pointer for interned values; old cites were a macro block and SystemTypeSet
+HEB-137	partial	partial	statement,citation	function systems (incl exclusive) get SystemTypeSet<F>; all instances equal; ordering only valid with one instance (ambiguity is HEB-146); cite re-pointed
+HEB-138	partial	partial	statement,scenario,citation	early return is any empty range (start >= end), not only fixed; thread_count 0 panics only after that check; div_ceil then clamp
+HEB-139	correct	partial	citation	Cite 51 was the Schedules struct; re-pointed to entry() or_insert_with and the add_systems/configure_sets callers. Statement matches.
+HEB-140	partial	partial	statement,scenario,citation	Only a held schedule becomes temporarily removed; an absent label goes to empty_labels. insert and reinsert both clear the mark. Added absent-label scenario.
+HEB-141	correct	wrong	citation	Cites were the Schedules wrapper and the policy enum; re-pointed to add_edges_for_transitive_dependencies calls (RemoveSetAndSystems and RemoveSystemsOnly).
+HEB-142	partial	partial	statement,scenario,citation	Cite was the ScheduleError enum; now the returns. Statement named vague cases; now maps label missing, set missing, graph changed to the three errors. Added missing-set scenario.
+HEB-143	partial	partial	statement,citation	codex applied: conflict collection skips exempt pairs and ignored components, build rejects remaining conflicts in Error mode; default is Ignore.
+HEB-144	partial	wrong	statement,scenario,citation	Component exemption is store-wide and filters only per-component conflicts (not exclusive/All); also ambiguous_with_all. Cites were Schedules helpers. Added exclusive scenario.
+HEB-145	correct	wrong	citation	Cite 1839 was the settings struct; re-pointed to the Error return and redundant-edge removal in build_schedule. Default level is Warn.
+HEB-146	partial	partial	statement,citation	Ambiguity relations (ambiguous_with) on the type set also trigger the error, not only before/after edges. Cites were the error struct and fn decl.
+HEB-147	partial	wrong	statement,citation	Weak edges are resolved over the transitive closure; conflict also counts run-condition access, exclusive systems and deferred buffers of the earlier system. Cite was the trait decl.
+HEB-148	correct	partial	citation	Cite was the IgnoreDeferred marker struct; re-pointed to the no_sync_edges check that skips non-exclusive targets and defers the pending sync.
+HEB-149	correct	partial	citation	Cite was the pass struct; re-pointed to the ApplyDeferred-target skip, explicit sync reuse by distance, and the unconditional check.
+HEB-150	correct	partial	citation	codex applied: built-in executors apply pending buffers at run end when the flag is set (default true); 694 was manual Schedule::apply_deferred.
+HEB-151	partial	wrong	statement,scenario,citation	Shuffle exists only with the debug cargo feature. Cite was the settings struct. Scenario now uses Bevy test values (seed 100000001 -> 0,10,20,21,11).
+HEB-152	partial	partial	statement,citation	Passes live in an IndexMap keyed by type: one per type, first-add order kept; run after set flattening, before the flat toposort. Cite was trait decl.
+HEB-153	partial	partial	statement,scenario,citation	Listing needs an initialized, unchanged schedule (ScheduleNotInitialized / Uninitialized otherwise). When->While form. Cite 759 was the struct. Added changed scenario.
+HEB-154	partial	correct	statement,scenario,citation	configure_schedules mutates only schedules present now, not ones added later (doc says so). Cite moved to the loop body. Added later-schedule scenario.
+HEB-155	partial	wrong	statement,scenario,citation	Chain adds edges only between successive members (densely chained nested groups link last to first); no edge outside the group was misleading. Cite was Chain enum.
+HEB-156	partial	partial	statement,scenario,citation	Bevy 0.20.1 has no executor kind: set_executor replaces the executor and re-inits it on next run; default is multi-threaded only on native with std+multi_threaded.
+HEB-157	partial	wrong	statement,scenario,citation	Skipped systems also signal dependents; scenario now from test skipped_systems_notify_dependents. Cite was the struct decl.
+HEB-158	partial	wrong	statement,citation	Applies only unapplied buffers of systems finished earlier in the run (set cleared after each apply); does nothing in a pipe or manual call. Cite was the struct.
+HEB-159	partial	wrong	statement,scenario,citation	Params are checked in run_unsafe; a fails -> neither runs, b fails -> a already ran; skip-flag errors never reach the handler. Cite was PipeSystem struct. Added scenario.
+HEB-160	wrong	wrong	statement,scenario,citation	Panic is caught (std) and passed to the error handler; run panics only if the handler panics (default does). MT keeps running others, resumes at end.
+HEB-161	correct	partial	citation	skipped_systems returns None when action is RunAll (or schedule not added), so all systems run. Old cites were the struct and enable fn. Gated on bevy_debug_stepping feature.
+HEB-162	correct	partial	citation	Waiting action skips all systems except AlwaysRun. Old cites were enable/always_run, which only queue updates. Gated on bevy_debug_stepping feature.
+HEB-163	partial	wrong	statement,scenario,citation	Needs stepping enabled (RunAll ignores step, stepping.rs:431; feature bevy_debug_stepping). Step runs system AT cursor, ignores breakpoints, keeps always-run, wraps (test step_breakpoint).
+HEB-164	partial	wrong	statement,scenario,citation	Needs stepping enabled (stepping.rs:431). Continue stops before a Break system not under the cursor but runs one under it (i == start). Old cites only queue updates.
+HEB-165	correct	partial	citation	NeverRun is skipped for every action. Old cite never_run only queues an update. Gated on bevy_debug_stepping feature.
+HEB-166	correct	partial	scenario,citation	clear_behavior/clear_behaviors remove entries; old cites only queue updates. Scenario follows Bevy test clear_breakpoint. Gated on bevy_debug_stepping feature.
+HEB-167	correct	partial	citation	Statement matches Local<bool> run_once. Cite was fn signature; re-pointed to the body.
+HEB-168	partial	partial	statement,scenario,citation	Absent resource: exists_and forms return false; resource_equals takes Res, whose validation fails (system_param.rs:713), so the error handler gets it (default panics) and the condition counts false.
+HEB-169	partial	partial	statement,scenario,citation	resource_changed takes Res: an absent resource is a param validation error sent to the error handler; added/changed variants return false; resource_removed uses a Local flag. Added scenario.
+HEB-170	correct	partial	citation	on_message consumes messages via reader.read().count() > 0, so each message triggers once. Cite moved from signature to body.
+HEB-171	correct	partial	citation	Bodies use !query.is_empty() and consume RemovedComponents events. Cites moved to the three bodies.
+HEB-172	correct	partial	citation	NotMarker::adapt maps the inner output through Not. Cite 1376 was a type alias; re-pointed to adapt and not body.
+HEB-173	correct	correct	scenario,citation	codex applied: prev Local starts false, sequence false,true,false holds; _to also needs new == to. Cites refined to pipe bodies; added condition_changed_to scenario.
+HEB-174	correct	partial	citation	AndThen uses &&, OrElse ||, NandThen !(&&); a failing condition counts as false. Cites were type aliases; moved to combine bodies.
+HEB-175	correct	partial	citation	Eager forms use & | ^ so both sides run; failure counts as false. Cites were type aliases; moved to combine bodies.
+HEB-176	partial	partial	statement,scenario,citation	codex applied: executor folds all condition results with AND; Bevy deliberately does not short-circuit and maps a failed condition to false. Added both; scenario checks second ran.
+HEB-177	correct	wrong	citation	config.rs:357 is the IntoScheduleConfigs trait decl. distributive_run_if_inner pushes a clone per config.
+HEB-178	correct	wrong	scenario,citation	node.rs cite was a struct decl. Each condition is its own system whose last_run is set after it runs; scenario now follows Bevy test system_conditions_and_change_detection.
+HEB-179	partial	partial	statement,scenario,citation	self-loop gives Loop(node) error; Cycle error holds simple cycles of each SCC with >1 node, not the SCCs; added self-loop scenario
+HEB-180	partial	partial	statement,scenario,citation	nodes IndexMap and adjacency Vec keep insertion order but removal uses swap_remove; edge set is a HashSet so all_edges order is not guaranteed; dropped that claim
+HEB-181	partial	partial	statement,scenario,citation	analyze sorts first (returns sort error) and also reports connected/disconnected pairs; cites moved from fn decl/struct to implementation
+HEB-182	partial	partial	statement,scenario,citation	any mutable borrow (graph_mut, deref_mut) sets dirty even with no change; get_toposort returns None while dirty; ensure_toposorted recomputes and clears
+HEB-183	partial	partial	statement,scenario,citation	groups include values of child keys transitively (bottom-up); flatten of an empty group links predecessors to successors; cites re-pointed
+HEB-184	correct	partial	citation	error for connected key pair with non-disjoint groups; cites were error struct and fn decl, re-pointed to the check
+HEB-185	partial	partial	statement,citation	Old cite on new(); Default impl also inits AppTypeRegistry under bevy_reflect; cite now the implementing lines in Default
+HEB-186	correct	partial	citation	Correct; cite moved from fn sig to body (SubApp::new main, run_once runner)
+HEB-187	correct	partial	citation	Correct (sub-app update also clears its own trackers; sub-app order is HashMap-unspecified); cite moved to SubApps::update
+HEB-188	correct	partial	citation	Correct; cite moved from fn sig to the extract call and body
+HEB-189	correct	partial	citation	Correct: extract is a no-op without set_extract; cite moved to the if-let body
+HEB-190	partial	partial	statement,scenario,citation	App::run does not finish/cleanup; it swaps in App::empty and calls the runner; run_once does finish/cleanup/update; added default-runner scenario from Bevy test (code 4)
+HEB-191	partial	partial	statement,citation	update also panics while a plugin is building, not only run; cite moved to the panic lines
+HEB-192	partial	partial	statement,citation	Overall state is the min over all sub-apps; cite moved from enum decl to the ready loop and state writes
+HEB-193	partial	partial	statement,scenario,citation	is_plugin_added uses names inserted after build returns; get_added_plugins skips the slot swapped out (HokeyPokey) for the plugin being finished/cleaned
+HEB-194	correct	partial	citation	Correct: uniqueness check only when is_unique; cite moved from trait decl to add_boxed_plugin
+HEB-195	correct	partial	citation	Correct; cite moved from fn sigs to delegating bodies
+HEB-196	correct	partial	citation	Correct (panicking variant; try_ variants return errors); cite moved to bodies
+HEB-197	partial	partial	statement,citation	Gated on bevy_reflect / reflect_functions features; register_function unwraps (panics on duplicate); added Where clause
+HEB-198	partial	partial	statement,scenario,citation	Handler is inserted as FallbackErrorHandler into sub-app worlds lacking one, incl. later insert_sub_app; second set_error_handler panics
+HEB-199	correct	partial	citation	Correct; cite moved from error() to from_code match
+HEB-200	partial	partial	statement,scenario,citation	Startup labels run only on the first Main run; missing anchor label panics (added scenario)
+HEB-201	correct	partial	citation	Correct (missing schedules skipped via try_run_schedule); cite on default labels and run loop
+HEB-202	partial	partial	statement,scenario,citation	bevy_app only chains the three sets (configure_sets chain); the repeated FixedMain run is bevy_time behaviour, covered by HEB-251, so the fixed-twice scenario moved there.
+HEB-203	partial	partial	statement,citation	Added SceneSpawnerSystems variants and TransformGizmoRenderStep configured in PostUpdate; cite adds that configure_sets line
+HEB-204	partial	wrong	statement,citation	Runner also finishes and cleans up plugins unless Cleaned; returns first error exit; old cite was the RunMode enum
+HEB-205	partial	wrong	statement,citation	Native loop sleeps wait minus update time; on wasm web it uses setTimeout and returns at once; old cite was run_loop constructor
+HEB-206	correct	partial	citation	Correct; cite moved from struct decl to finish loop
+HEB-207	partial	partial	statement,citation	try_add_before/after refuse a plugin already present; overwrite variants move it; cite moved to insert and dedup lines
+HEB-208	correct	partial	citation	Correct: try_ returns Err((self, plugin)), plain variant panics; cite moved to index_of else
+HEB-209	correct	partial	citation	Correct: disabled entries keep their place but are skipped in finish
+HEB-210	partial	partial	statement,citation	Inner entries replace outer ones (warn if enabled) and the earlier order slot is removed; cite moved into add_group loop
+HEB-211	partial	partial	statement,scenario,citation	Source entity itself gets C too (Bevy test_simple_propagate); filter F and own Propagate override; cite moved to insert lines
+HEB-212	partial	partial	statement,citation	Removed source falls back to an ancestor Inherited value if any; cite moved to removal lines
+HEB-213	correct	partial	citation	Correct: stop entity still gets C, children do not (test_propagate_stop)
+HEB-214	partial	partial	statement,scenario,citation	PropagateOver keeps the entity own C unchanged (test: C(2) kept, leaf C(1)); cite moved to output filter
+HEB-215	partial	wrong	statement,scenario,citation	Warning also names the parent; check runs in Last by default; old cite was the plugin struct
+HEB-216	partial	partial	statement,scenario,citation	Rounds half up, caps by remaining cores, compute min 1 even with none left (2 cores gives 1,1,1); added scenario
+HEB-217	partial	partial	statement,scenario,citation	Flag makes exit_on_flag write code 130 every Update; second Ctrl+C calls process::exit(130); added scenario
+HEB-218	correct	wrong	citation	Correct (wasm32+web only, hook set once via Once); old cite was the struct decl
+HEB-219	correct	partial	scenario,citation	Cite was the trait decl; insert_state overwrite branch at app.rs:141 clears old events and writes one initial event; scenario now from Bevy test
+HEB-220	wrong	partial	statement,scenario,citation	OnTransition still runs and an event is written on a set_if_different same-state transition; only OnExit/OnEnter are skipped (Bevy test counters 0,1,0)
+HEB-221	correct	correct	none	reset sets Unchanged; take_next_state maps Unchanged to None so no transition applies
+HEB-222	partial	partial	statement,scenario,citation	Cites were struct decls; PreviousState only exists after a transition exits a state (inserted at transitions.rs:169), NextState taken back to Unchanged
+HEB-223	correct	partial	citation	codex applied: evidence transitions.rs:194 (State removed when should_exist yields None); cite moved from SubStates trait decl to the should_exist call
+HEB-224	correct	partial	citation	Cite was ComputedStates trait doc; tuple source set recomputes when any source event is non-empty, reading all current sources
+HEB-225	partial	wrong	statement,scenario,citation	Cite was a struct; propagation writes dependent events, but sub-state OnEnter needs its own Pending NextState and tuple computed states pass false
+HEB-226	correct	partial	citation	Cites were SystemSet struct decls; order comes from before(ExitSchedules<source>) and after(EnterSchedules<source>) per dependency
+HEB-227	partial	partial	statement,scenario,citation	state_changed returns false when State is absent and uses change ticks since last run; cites moved from fn signatures to bodies
+HEB-228	correct	wrong	citation	Cite was the trait decl; set_state queues a command that calls NextState::set
+HEB-229	partial	partial	statement,citation	last_transition reads only unread messages of its reader and returns None if none; cite moved to body
+HEB-230	partial	wrong	statement,scenario,citation	Same-state despawn only when allow_same_state_transitions (set, not set_if_different); query includes Disabled; cites were struct decls
+HEB-231	partial	partial	statement,citation	Disallowed same-state events skip the predicate check (line 95); cite moved from struct to try_despawn
+HEB-232	partial	wrong	statement,scenario,citation	Disabled is inserted/removed recursively over Children; disallowed same-state transitions skipped; cites were struct decls
+HEB-233	correct	wrong	citation	Cite was the trait decl; clear_message_queue clears Messages<M> from an OnExit/OnEnter system
+HEB-234	partial	partial	statement,citation	Reflection access exists only with the bevy_reflect feature; cites were struct decls, now the reflect/set closures
+HEB-235	correct	correct	none	codex applied: advance_by sets delta and adds to elapsed; two 250 ms advances give delta 250 ms, elapsed 500 ms.
+HEB-236	correct	correct	none	advance_to asserts elapsed >= self.elapsed (panic = reject); cite on advance_to fn is the implementing fn.
+HEB-237	partial	partial	statement,scenario,citation	Wrapped value is computed in advance_by with the period at that advance; set_wrap_period applies on next update. Old cites were getters.
+HEB-238	correct	partial	citation	Statement right (first update only records instant; delta saturating_duration_since). Cite 45 was struct Real decl; repointed to update_with_instant body.
+HEB-239	correct	partial	scenario,citation	Cite 192 was set_relative_speed; repointed to advance_with_raw_delta. Added paused scenario (speed 0 gives zero delta).
+HEB-240	partial	partial	statement,scenario,citation	Bevy stores speed when unclamped (not delta/raw ratio; raw 0 gives speed, not NaN), max/raw when clamped, 0 when paused. Cite was getter.
+HEB-241	partial	correct	statement,scenario,citation	was_paused is effective_speed == 0.0 of last update, so relative speed 0 also reads true; not previous pause flag. Scenario made concrete.
+HEB-242	correct	correct	none	set_timestep assert_ne!(timestep, ZERO) panics; seconds/hz setters route through it.
+HEB-243	correct	correct	none	overstep_fraction divides overstep secs by timestep secs.
+HEB-244	correct	correct	none	discard_overstep uses saturating_sub so overstep floors at zero.
+HEB-245	partial	partial	statement,citation	tick uses saturating_add (added); cite 34 was struct decl, repointed to tick body and reset.
+HEB-246	partial	partial	statement,scenario,citation	fraction returns 1.0 for zero duration (missing branch); fraction_remaining is 1 - fraction. Cites moved to fn bodies.
+HEB-247	partial	partial	statement,scenario,citation	finish/almost_finish tick by remaining (so paused or repeating timers do not end at elapsed=duration); reset also clears finished. Scenario from Bevy test.
+HEB-248	partial	partial	statement,scenario,citation	repeating_after_delay returns is_finished (true every update after delay), missed; ticks by Res<Time> default clock. Cites to closure bodies.
+HEB-249	correct	correct	none	paused condition returns Time<Virtual>::is_paused.
+HEB-250	correct	correct	none	same implementing line; false when not paused.
+HEB-251	partial	partial	statement,scenario,citation	Missed ManualInstant; first update only records the instant (zero delta) so FixedMain runs 0 times on update 1 (Bevy test confirms).
+HEB-252	partial	correct	statement,citation	Channel uses try_recv: next queued instant (bounded 2), not the latest; falls back to Instant::now when empty or no receiver.
+HEB-253	correct	partial	scenario,citation	Statement right (submit_at <= elapsed; submit_at = delay + elapsed at submit). Cites were fn/struct decls. Scenario from Bevy test.
+HEB-254	partial	partial	statement,citation	Bevy doc: order is non-deterministic for tasks spawned from within tasks; order holds for spawns from the scope closure (queue pop / result index)
+HEB-255	partial	partial	statement,citation	Single-threaded builder settings are no-ops and thread_num returns 1; pool used when multi_threaded is off; cite moved from struct
+HEB-256	correct	partial	scenario,citation	get_results drains every spawned task before scope returns; scenario now from Bevy test_nested_scopes (count 1)
+HEB-257	correct	partial	citation	Cite was fn signature; spawn_local spawns on the thread-local LOCAL_EXECUTOR; single-threaded delegates to spawn
+HEB-258	partial	partial	statement,citation	try_tick polls one runnable once (not run to completion) and returns whether one was found; cites moved to bodies
+HEB-259	partial	partial	statement,scenario,citation	Bevy executor has no shutdown; behaviour is drop(ex) then awaiting a finished task yields its output (test await_task_after_dropping_executor)
+HEB-260	correct	correct	none	codex applied: now_or_never polls once with a noop waker mapping Ready to Some and Pending to None; check_ready delegates
+HEB-261	correct	partial	scenario,citation	Cite was the trait decl; one scope task per slice.chunks chunk, results in spawn order; concrete sums 3,12,21,9
+HEB-262	partial	partial	statement,citation	Overbroad: order equality holds for collect, which spawns batches in order and flattens; map/filter apply per batch
+HEB-263	correct	partial	citation	Cites moved from fn signatures to OnceLock get_or_init/get bodies
+HEB-264	partial	partial	statement,scenario,citation	Not on web; loop runs 100 try_tick calls on each of the three local executors and unwraps, so all pools must be initialized
+HEB-265	partial	partial	statement,citation	Without std it returns 1; with std available_parallelism().unwrap_or(1); cite moved from fn signature

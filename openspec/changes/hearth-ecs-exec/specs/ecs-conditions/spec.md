@@ -6,7 +6,7 @@
 
 The Hearth run_once condition shall return true on its first evaluation and false on every later evaluation.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:648`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:649`, `crates/bevy_ecs/src/schedule/condition.rs:650`.
 
 #### Scenario: Acceptance
 
@@ -22,15 +22,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:648`.
 
 ### Requirement: HEB-168 Resource presence conditions
 
-When a resource presence or value condition is evaluated, the Hearth resource conditions shall return whether the resource exists and, for the value forms, whether it equals the given value or satisfies the given predicate.
+When a resource presence or value condition is evaluated, the Hearth resource conditions shall return whether the resource exists and, for value forms, whether it equals the value or satisfies the predicate, with exists-and forms returning false and resource_equals failing with a missing-resource error for an absent resource.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:688`, `crates/bevy_ecs/src/schedule/condition.rs:728`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:692`, `crates/bevy_ecs/src/schedule/condition.rs:732`, `crates/bevy_ecs/src/schedule/condition.rs:775`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a resource R(3) and the conditions resource_exists, resource_equals(R(3)) and resource_exists_and_equals(R(4))
 - **WHEN** the conditions are evaluated
 - **THEN** they return true, true and false
+
+#### Scenario: Absent resource
+
+- **GIVEN** no resource R
+- **WHEN** resource_exists, resource_exists_and_equals(R(3)) and resource_exists_and with an always-true predicate are evaluated
+- **THEN** all three return false
 
 #### Scenario: Negative control
 
@@ -40,15 +46,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:688`, `crates/be
 
 ### Requirement: HEB-169 Resource change conditions
 
-When a resource change condition is evaluated, the Hearth resource conditions shall report whether the resource was added, changed or removed since the previous evaluation of that condition.
+When a resource change condition is evaluated, the Hearth resource conditions shall report whether the resource was added, added or mutably dereferenced, or removed since the previous evaluation of that condition, with resource_changed failing with a missing-resource error for an absent resource.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:921`, `crates/bevy_ecs/src/schedule/condition.rs:1095`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:925`, `crates/bevy_ecs/src/schedule/condition.rs:1099`, `crates/bevy_ecs/src/schedule/condition.rs:869`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a resource R changed between two evaluations of resource_changed
 - **WHEN** the condition is evaluated a second time
 - **THEN** it returns true, and false on a third evaluation without change
+
+#### Scenario: Removal
+
+- **GIVEN** a resource R present when resource_removed is first evaluated
+- **WHEN** R is removed and resource_removed is evaluated twice more
+- **THEN** the three evaluations return false, true and false
 
 #### Scenario: Negative control
 
@@ -60,7 +72,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:921`, `crates/be
 
 The Hearth on_message condition shall return true exactly in the case that a message of its type was written that the condition has not yet seen.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1148`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1153`.
 
 #### Scenario: Acceptance
 
@@ -78,7 +90,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1148`.
 
 When an entity condition is evaluated, the Hearth entity conditions shall return whether some entity holds the component, whether a component of the type was removed since the previous evaluation, or whether some entity matches the query filter.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1195`, `crates/bevy_ecs/src/schedule/condition.rs:1218`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1196`, `crates/bevy_ecs/src/schedule/condition.rs:1207`, `crates/bevy_ecs/src/schedule/condition.rs:1219`.
 
 #### Scenario: Acceptance
 
@@ -96,7 +108,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1195`, `crates/b
 
 The Hearth not condition shall return the negation of its inner condition.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1251`, `crates/bevy_ecs/src/schedule/condition.rs:1376`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1392`, `crates/bevy_ecs/src/schedule/condition.rs:1258`.
 
 #### Scenario: Acceptance
 
@@ -114,13 +126,19 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1251`, `crates/b
 
 When a condition_changed or condition_changed_to wrapper is evaluated, the Hearth condition wrapper shall return true only when the inner condition result differs from its previous result, and for condition_changed_to only when the new result equals the target.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1299`, `crates/bevy_ecs/src/schedule/condition.rs:1355`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1305`, `crates/bevy_ecs/src/schedule/condition.rs:1365`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** an inner condition returning false, true, true across three evaluations
 - **WHEN** condition_changed is evaluated three times
 - **THEN** it returns false, true, false
+
+#### Scenario: Changed to target
+
+- **GIVEN** an inner condition returning true, true, false, true across four evaluations
+- **WHEN** condition_changed_to with target true is evaluated four times
+- **THEN** it returns true, false, false, true
 
 #### Scenario: Negative control
 
@@ -132,7 +150,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1299`, `crates/b
 
 When a short-circuit combined condition can decide its result from the first condition, the Hearth condition combinator shall return that result without running the second condition.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1397`, `crates/bevy_ecs/src/schedule/condition.rs:1415`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1444`, `crates/bevy_ecs/src/schedule/condition.rs:1576`, `crates/bevy_ecs/src/schedule/condition.rs:1488`.
 
 #### Scenario: Acceptance
 
@@ -150,7 +168,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1397`, `crates/b
 
 When an eager combined condition is evaluated, the Hearth condition combinator shall run both conditions and return the boolean operation of their results.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1400`, `crates/bevy_ecs/src/schedule/condition.rs:1424`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1466`, `crates/bevy_ecs/src/schedule/condition.rs:1598`, `crates/bevy_ecs/src/schedule/condition.rs:1642`.
 
 #### Scenario: Acceptance
 
@@ -166,15 +184,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:1400`, `crates/b
 
 ### Requirement: HEB-176 Several run conditions
 
-When a system has several run conditions, the Hearth scheduler shall run the system only when every condition returns true.
+When a system has several run conditions, the Hearth scheduler shall evaluate every condition without short-circuit and run the system only when every condition returns true, counting a failed condition as false.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/config.rs:357`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/executor/single_threaded.rs:271`, `crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:842`, `crates/bevy_ecs/src/schedule/executor/single_threaded.rs:244`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a system with conditions returning true and false
+- **GIVEN** a system with a first condition returning false and a second condition returning true that counts its runs
 - **WHEN** the schedule runs
-- **THEN** the system does not run
+- **THEN** the system does not run and the second condition ran once
 
 #### Scenario: Negative control
 
@@ -186,7 +204,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/config.rs:357`.
 
 When a run condition is distributed over a group of systems, the Hearth scheduler shall evaluate a separate copy of the condition for each system of the group.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/config.rs:357`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/config.rs:228`, `crates/bevy_ecs/src/schedule/config.rs:232`.
 
 #### Scenario: Acceptance
 
@@ -204,13 +222,13 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/config.rs:357`.
 
 When a run condition reads change detection, the Hearth scheduler shall compare changes against the last-run tick of that condition rather than of the system it guards.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/node.rs:139`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/function_system.rs:741`, `crates/bevy_ecs/src/schedule/executor/single_threaded.rs:244`, `crates/bevy_ecs/src/schedule/mod.rs:475`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a condition resource_changed guarding a system that is itself skipped by a second condition
-- **WHEN** the resource changes once and the schedule runs twice
-- **THEN** the change is reported to the condition only in the first run
+- **GIVEN** a system guarded by a change condition on R1 and a change condition on R2, after a run in which neither resource changed
+- **WHEN** R1 changes before one run and R2 changes before the next run
+- **THEN** the system runs in neither run, because each condition consumed its own change in its own run
 
 #### Scenario: Negative control
 
