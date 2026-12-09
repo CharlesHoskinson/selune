@@ -1,0 +1,822 @@
+mars 1.0
+module HearthCore version 0.1.0
+source drwatt "../../openspec/changes/selune-bevy-port/requirements.json"
+
+-- Phase 1 (host-free core) of the MoonBit port of Bevy v0.20.1. Planned rows only: no Hearth code exists yet,
+-- so every row is status open with role gap. Bevy references are in each row note and in the spec.md Source line.
+
+requirement Hrt001SpawnCreatesTheBundle:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-world/spec.md#requirement-hrt-001-spawn-creates-the-bundle"
+  THE `hearth_world` SHALL PROVE "When a bundle is spawned, the Hearth world shall create one live entity that holds every component of the bundle."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/world/mod.rs:1245. Planned check: bash checks/requirement ecs-world HRT-001 (no runner yet)."
+  covers "bd934b28-4b9d-47b9-9659-e0d46e2e30f3" digest "sha256-ears-utf8-v1:1400d98c07059772e55c44d783cc87e2323cda4b7166017e3ef95ed709675430"
+end
+
+requirement Hrt002DespawnInvalidatesOldIdentifiers:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-world/spec.md#requirement-hrt-002-despawn-invalidates-old-identifiers"
+  THE `hearth_world` SHALL PROVE "When an entity is despawned, the Hearth world shall report the despawned identifier as not spawned, including after its index is reused."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/entity/mod.rs:74; crates/bevy_ecs/src/world/mod.rs:934. Planned check: bash checks/requirement ecs-world HRT-002 (no runner yet)."
+  covers "d499e831-a0f1-4e32-bd0a-1f6256357559" digest "sha256-ears-utf8-v1:9be13461a4364edbbff70e9f1757716db6b76f04e78856dc3c3301176660eadd"
+end
+
+requirement Hrt003DespawnOfADeadIdentifier:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-world/spec.md#requirement-hrt-003-despawn-of-a-dead-identifier"
+  THE `hearth_world` SHALL PROVE "If despawn is requested for an identifier that is not spawned, then the Hearth world shall return false and leave every live entity unchanged."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/world/mod.rs:1576. Planned check: bash checks/requirement ecs-world HRT-003 (no runner yet)."
+  covers "455d8e50-441c-4935-9fa5-dcf00ab094ce" digest "sha256-ears-utf8-v1:9c1a02b96ecb1d27ff8b9dbedebd41f257bb385484a4fbc4537c7ec55647ed0f"
+end
+
+requirement Hrt004ResourceInsertOverwrites:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-world/spec.md#requirement-hrt-004-resource-insert-overwrites"
+  THE `hearth_world` SHALL PROVE "When a resource is inserted for a type that already holds a resource, the Hearth world shall replace the stored value with the inserted value."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/world/mod.rs:2051; crates/bevy_ecs/src/world/mod.rs:2058. Planned check: bash checks/requirement ecs-world HRT-004 (no runner yet)."
+  covers "cc04b7dc-7085-4f62-8efc-61bf73c15cf8" digest "sha256-ears-utf8-v1:7d65e90c3ba678cc539d10355e2a1179dddaaa26d53abd2ab44ddf8132874eb5"
+end
+
+requirement Hrt005ResourceRemovalReturnsTheValue:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-world/spec.md#requirement-hrt-005-resource-removal-returns-the-value"
+  THE `hearth_world` SHALL PROVE "When a resource type is removed, the Hearth world shall return the stored value and report the type as absent."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/world/mod.rs:2136; crates/bevy_ecs/src/world/mod.rs:2345. Planned check: bash checks/requirement ecs-world HRT-005 (no runner yet)."
+  covers "8f4134ab-4cc0-4111-9678-21831425aa8b" digest "sha256-ears-utf8-v1:380bb376db243b71438f5275eb00db96fc01024740627de84f211d9035813d94"
+end
+
+requirement Hrt006RequiredComponentsAreInserted:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-world/spec.md#requirement-hrt-006-required-components-are-inserted"
+  THE `hearth_world` SHALL PROVE "When a component that requires another component is inserted on an entity that lacks the required component, the Hearth world shall insert the required component with its declared constructor value."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/component/mod.rs:103; crates/bevy_ecs/src/component/mod.rs:111. Planned check: bash checks/requirement ecs-world HRT-006 (no runner yet)."
+  covers "0fb2c021-740e-4ef2-9ed2-153302fd93d6" digest "sha256-ears-utf8-v1:ca0dcf75060fc1f0d7d9cc1f8e77bad530fd927b421f6925cf7b7089cbff860b"
+end
+
+requirement Hrt007WithFilter:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-query/spec.md#requirement-hrt-007-with-filter"
+  THE `hearth_query` SHALL PROVE "When a query with a With filter on a component runs, the Hearth query engine shall yield only entities that hold that component."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/query/filter.rs:142. Planned check: bash checks/requirement ecs-query HRT-007 (no runner yet)."
+  covers "7d65aa3a-4731-4855-a3d2-a491c3fb55f9" digest "sha256-ears-utf8-v1:3913c8a2b5367c9a9dec2fded4aa235adbf01b6c73100c9b7a3018527a7b3167"
+end
+
+requirement Hrt008WithoutFilter:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-query/spec.md#requirement-hrt-008-without-filter"
+  THE `hearth_query` SHALL PROVE "When a query with a Without filter on a component runs, the Hearth query engine shall yield only entities that lack that component."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/query/filter.rs:253. Planned check: bash checks/requirement ecs-query HRT-008 (no runner yet)."
+  covers "64b45fe4-886e-4ac7-9b98-21017e9aff73" digest "sha256-ears-utf8-v1:772d5bca8df2ddf4ec55abea2aac82ebfb52352345f759eb0f280ccf3ce283fb"
+end
+
+requirement Hrt009OrFilter:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-query/spec.md#requirement-hrt-009-or-filter"
+  THE `hearth_query` SHALL PROVE "When a query with an Or filter runs, the Hearth query engine shall yield each entity that matches at least one inner filter exactly once."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/query/filter.rs:370. Planned check: bash checks/requirement ecs-query HRT-009 (no runner yet)."
+  covers "83a3e92a-bd33-43ce-8108-b80173e099d2" digest "sha256-ears-utf8-v1:eef097035eb3f2d731f1981d323b355fb8ccd6d8ca745f9c844187345aeaf723"
+end
+
+requirement Hrt010SingleQueryErrors:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-query/spec.md#requirement-hrt-010-single-query-errors"
+  THE `hearth_query` SHALL PROVE "If a single-item query matches zero entities or more than one entity, then the Hearth query engine shall return the matching no-entities or multiple-entities error."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/query.rs:2213; crates/bevy_ecs/src/system/query.rs:2242. Planned check: bash checks/requirement ecs-query HRT-010 (no runner yet)."
+  covers "331ee444-cd4f-4397-87ff-14b75a0bb52e" digest "sha256-ears-utf8-v1:fd700758ad88ee2b03b6674bd98be573aeed84ed70f7bf6d27e14f84f92ff410"
+end
+
+requirement Hrt011GetOnANonMatchingEntity:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-query/spec.md#requirement-hrt-011-get-on-a-non-matching-entity"
+  THE `hearth_query` SHALL PROVE "If a query is asked for an entity that does not match it, then the Hearth query engine shall return an entity error instead of an item."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/query.rs:1722. Planned check: bash checks/requirement ecs-query HRT-011 (no runner yet)."
+  covers "fddc173a-0016-4508-a81b-305e1ab15d1c" digest "sha256-ears-utf8-v1:56aa64c1d599fd7e93e4a8e5bb345ad45120db1bfbc77b0f4103750652f81fc0"
+end
+
+requirement Hrt012ConflictingAccessIsRejected:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-query/spec.md#requirement-hrt-012-conflicting-access-is-rejected"
+  THE `hearth_query` SHALL REFUSE "If a query requests exclusive access to a component together with another access to the same component, then the Hearth system builder shall reject the query."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/query/fetch.rs:1953. Planned check: bash checks/requirement ecs-query HRT-012 (no runner yet)."
+  covers "9c507909-f813-4864-8af7-781fb4b443c0" digest "sha256-ears-utf8-v1:cccbd7e38faf9e0935d2666ce99c88da9ee3efff1cc612c2cdd5b0cdc735c191"
+end
+
+requirement Hrt013MissingResourceParameter:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-query/spec.md#requirement-hrt-013-missing-resource-parameter"
+  THE `hearth_query` SHALL PROVE "If a system parameter requires a resource that does not exist, then the Hearth scheduler shall report a parameter validation error instead of running the system."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/system_param.rs:713. Planned check: bash checks/requirement ecs-query HRT-013 (no runner yet)."
+  covers "cc186a76-a629-426a-9688-c84d54fc14fd" digest "sha256-ears-utf8-v1:b86233e2c2778b71e8451cea57035adb87ef63661e5df0efa51c0f13c4f30651"
+end
+
+requirement Hrt014LocalParameterState:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-query/spec.md#requirement-hrt-014-local-parameter-state"
+  THE `hearth_query` SHALL PROVE "The Hearth Local parameter shall keep one value per system across the runs of that system."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/system_param.rs:1004. Planned check: bash checks/requirement ecs-query HRT-014 (no runner yet)."
+  covers "5a5543fa-b809-40a2-a225-aa299984d4f4" digest "sha256-ears-utf8-v1:63a283644e7da5928571f65775c2780414357e41f1225e6c8187e32e98a9980c"
+end
+
+requirement Hrt015CommandsApplyInQueueOrder:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-commands/spec.md#requirement-hrt-015-commands-apply-in-queue-order"
+  THE `hearth_commands` SHALL PROVE "When a system queues commands, the Hearth command queue shall apply them in queue order at the next apply-deferred point."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/commands/mod.rs:41; crates/bevy_ecs/src/system/commands/mod.rs:57; crates/bevy_ecs/src/world/command_queue.rs:181. Planned check: bash checks/requirement ecs-commands HRT-015 (no runner yet)."
+  covers "e76cf4fb-c872-43cc-8e67-84f46db5f842" digest "sha256-ears-utf8-v1:48eb345ed583c6a370e79614d826b16d002884541392df812527446fd31dcd73"
+end
+
+requirement Hrt016AutomaticApplyDeferredInsertion:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-commands/spec.md#requirement-hrt-016-automatic-apply-deferred-insertion"
+  THE `hearth_commands` SHALL PROVE "While automatic apply-deferred insertion is enabled, when a system with deferred commands is ordered before another system, the Hearth schedule builder shall insert an apply-deferred point between the two systems."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:17; crates/bevy_ecs/src/schedule/schedule.rs:1904. Planned check: bash checks/requirement ecs-commands HRT-016 (no runner yet)."
+  covers "c0ed9676-00ae-43ac-a5f7-d831572bd1ad" digest "sha256-ears-utf8-v1:1f95bea2782c89199681f1e04cdb092e95b5e5128c99aec4072278c0554b4fff"
+end
+
+requirement Hrt017EachReaderReadsOnce:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-messages/spec.md#requirement-hrt-017-each-reader-reads-once"
+  THE `hearth_messages` SHALL PROVE "When a message reader reads, the Hearth message store shall yield each unread retained message once to that reader."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/message/message_cursor.rs:79; crates/bevy_ecs/src/message/message_cursor.rs:145. Planned check: bash checks/requirement ecs-messages HRT-017 (no runner yet)."
+  covers "9e5465d2-6f60-4337-b792-5c5e096f5c1f" digest "sha256-ears-utf8-v1:774cb8304231a414cd771690d3b0ccfb57a2e4238fe574cefc84af8716a81075"
+end
+
+requirement Hrt018ReadersAreIndependent:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-messages/spec.md#requirement-hrt-018-readers-are-independent"
+  THE `hearth_messages` SHALL PROVE "When one message reader reads a message, the Hearth message store shall keep that message readable by every other reader."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/message/messages.rs:22. Planned check: bash checks/requirement ecs-messages HRT-018 (no runner yet)."
+  covers "d3818221-0f2e-44c5-9fe8-ca8121cf4e1a" digest "sha256-ears-utf8-v1:0d897a7ffbaeb78ca96991e44d4c5367f8e3b3ae5d3ef398067f06a18ee26e17"
+end
+
+requirement Hrt019DoubleBufferedRetention:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-messages/spec.md#requirement-hrt-019-double-buffered-retention"
+  THE `hearth_messages` SHALL PROVE "When the message buffers are updated, the Hearth message store shall discard every message written before the previous update."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/message/messages.rs:71; crates/bevy_ecs/src/message/messages.rs:193. Planned check: bash checks/requirement ecs-messages HRT-019 (no runner yet)."
+  covers "566c6281-5037-4eeb-9077-851f7ca82e36" digest "sha256-ears-utf8-v1:54c70313dadef8ae636f7f117d4e6c9f8cd42402ab17a14ce798f33a54fd538c"
+end
+
+requirement Hrt020TriggerRunsObserversSynchronously:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-observers/spec.md#requirement-hrt-020-trigger-runs-observers-synchronously"
+  THE `hearth_observers` SHALL PROVE "When an event is triggered on the world, the Hearth observer runner shall run every observer of that event before the trigger call returns."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/observer/mod.rs:59; crates/bevy_ecs/src/observer/mod.rs:63. Planned check: bash checks/requirement ecs-observers HRT-020 (no runner yet)."
+  covers "9f0183e2-5b05-4db6-86d9-3129b4738dfa" digest "sha256-ears-utf8-v1:e5d1faa407e3232af19ce5f8dd1d37af39d912208a77210d53d794747eca913b"
+end
+
+requirement Hrt021AddRunsBeforeInsert:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-observers/spec.md#requirement-hrt-021-add-runs-before-insert"
+  THE `hearth_observers` SHALL PROVE "When a component is added to an entity that did not hold it, the Hearth observer runner shall run the Add handlers before the Insert handlers."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/lifecycle.rs:17; crates/bevy_ecs/src/lifecycle.rs:22; crates/bevy_ecs/src/bundle/insert.rs:459. Planned check: bash checks/requirement ecs-observers HRT-021 (no runner yet)."
+  covers "31154904-016c-4d0b-be5c-eca6ee70503f" digest "sha256-ears-utf8-v1:935fd2a61ea85b3a71cddaf447786cc2f4f244360785807990d7bdc0869f9e0d"
+end
+
+requirement Hrt022OverwriteRunsInsertOnly:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-observers/spec.md#requirement-hrt-022-overwrite-runs-insert-only"
+  THE `hearth_observers` SHALL PROVE "When a component overwrites an existing value of the same component, the Hearth observer runner shall run the Insert handlers without running the Add handlers."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/lifecycle.rs:19; crates/bevy_ecs/src/lifecycle.rs:20; crates/bevy_ecs/src/lifecycle.rs:33. Planned check: bash checks/requirement ecs-observers HRT-022 (no runner yet)."
+  covers "0cb6107e-71fe-49d5-8eef-eda5239f16fa" digest "sha256-ears-utf8-v1:22eede04779246604e587d53b3a93dadd7d9f61a02a6dd847673e56026755030"
+end
+
+requirement Hrt023DespawnHandlerOrder:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-observers/spec.md#requirement-hrt-023-despawn-handler-order"
+  THE `hearth_observers` SHALL PROVE "When an entity is despawned, the Hearth observer runner shall run the Despawn handlers, then the Discard handlers, then the Remove handlers for each component."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/lifecycle.rs:30; crates/bevy_ecs/src/lifecycle.rs:31; crates/bevy_ecs/src/world/entity_access/world_mut.rs:1737. Planned check: bash checks/requirement ecs-observers HRT-023 (no runner yet)."
+  covers "3efa96c4-5bb3-4f6d-9e41-11310e6bab69" digest "sha256-ears-utf8-v1:38371d0265e60649d33e0ea563ae3a3afbad19b5dda3bb91b4d584bd815bb0e3"
+end
+
+requirement Hrt024EntityEventPropagation:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-observers/spec.md#requirement-hrt-024-entity-event-propagation"
+  THE `hearth_observers` SHALL PROVE "When an observer of a propagating entity event leaves propagation enabled, the Hearth observer runner shall trigger the event on the next ancestor of the current target."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/event/trigger.rs:228; crates/bevy_ecs/src/event/trigger.rs:235; crates/bevy_ecs/src/event/trigger.rs:305. Planned check: bash checks/requirement ecs-observers HRT-024 (no runner yet)."
+  covers "d234e0da-28a8-4aaa-8e23-bd8cf560cdd8" digest "sha256-ears-utf8-v1:a07100da0458fa655b9556da2d5dcd5dec44ad1b2a266a93fc2b467cda3862b1"
+end
+
+requirement Hrt025AddedFilter:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-change-detection/spec.md#requirement-hrt-025-added-filter"
+  THE `hearth_change_detection` SHALL PROVE "When a system runs a query with an Added filter on a component, the Hearth change detector shall yield only entities whose component was added after the previous run of that system."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/query/filter.rs:757; crates/bevy_ecs/src/change_detection/tick.rs:57. Planned check: bash checks/requirement ecs-change-detection HRT-025 (no runner yet)."
+  covers "8194c1ee-dcbd-40b3-9858-db78014813e2" digest "sha256-ears-utf8-v1:60b5e251a89c9a4c7a3d2cfdcaacf3de1f25951c09ebceba8e1030565763ac36"
+end
+
+requirement Hrt026ChangedFilter:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-change-detection/spec.md#requirement-hrt-026-changed-filter"
+  THE `hearth_change_detection` SHALL PROVE "When a system runs a query with a Changed filter on a component, the Hearth change detector shall yield only entities whose component was added or mutably dereferenced after the previous run of that system."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/query/filter.rs:996; crates/bevy_ecs/src/change_detection/tick.rs:57. Planned check: bash checks/requirement ecs-change-detection HRT-026 (no runner yet)."
+  covers "c9553838-8505-46cf-b724-2bbc7c240970" digest "sha256-ears-utf8-v1:0cd7ec9e352be0361cecbf2794027b833f8d1d67d6d74e50e662426be8494699"
+end
+
+requirement Hrt027SetIfNotEqual:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-change-detection/spec.md#requirement-hrt-027-set-if-not-equal"
+  THE `hearth_change_detection` SHALL PROVE "When set_if_neq receives a value equal to the current value, the Hearth change detector shall leave the change tick unchanged and return false."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/change_detection/traits.rs:221. Planned check: bash checks/requirement ecs-change-detection HRT-027 (no runner yet)."
+  covers "f376f372-97f4-4992-920c-768a9236c099" digest "sha256-ears-utf8-v1:1c9ff46f00e2d6763ec8736cc42eb23c54028716bdba85ea82b885fe385e3c44"
+end
+
+requirement Hrt028ChangeTickClamping:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/ecs-change-detection/spec.md#requirement-hrt-028-change-tick-clamping"
+  THE `hearth_change_detection` SHALL PROVE "When the world change tick has advanced CHECK_TICK_THRESHOLD ticks since the last check, the Hearth world shall clamp every change tick older than MAX_CHANGE_AGE."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/world/mod.rs:3385; crates/bevy_ecs/src/world/mod.rs:3395; crates/bevy_ecs/src/change_detection/tick.rs:63. Planned check: bash checks/requirement ecs-change-detection HRT-028 (no runner yet)."
+  covers "406485a0-2f84-404e-b55b-985b7a4d0cb8" digest "sha256-ears-utf8-v1:92700f5f2149e31a718d414acdf16b57b909c031d74c38ac1be090d57de34533"
+end
+
+requirement Hrt029SystemOrder:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/schedule/spec.md#requirement-hrt-029-system-order"
+  THE `hearth_schedule` SHALL PROVE "When a system is ordered before another system in a schedule, the Hearth scheduler shall finish the first system before it starts the second system in every run."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/config.rs:377; crates/bevy_ecs/src/schedule/config.rs:404. Planned check: bash checks/requirement schedule HRT-029 (no runner yet)."
+  covers "0f97d935-ae9e-4602-bf87-fef452a23356" digest "sha256-ears-utf8-v1:d92284760c3c6debb3fddee15fc7adf96cf3294c25232031fe59378a9b8fddb6"
+end
+
+requirement Hrt030SystemSetOrder:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/schedule/spec.md#requirement-hrt-030-system-set-order"
+  THE `hearth_schedule` SHALL PROVE "When a system set is ordered before another system set, the Hearth scheduler shall run every system of the first set before any system of the second set."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/config.rs:377; crates/bevy_ecs/src/schedule/config.rs:404. Planned check: bash checks/requirement schedule HRT-030 (no runner yet)."
+  covers "d8a3242b-af94-43bc-adb4-360b9384daab" digest "sha256-ears-utf8-v1:9fbad7871b5f95c60161120b1b2aba5544826693c3c2058290bd810d3e6fe782"
+end
+
+requirement Hrt031ChainedSystems:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/schedule/spec.md#requirement-hrt-031-chained-systems"
+  THE `hearth_schedule` SHALL PROVE "When systems are chained, the Hearth scheduler shall run them in their listed order."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/config.rs:566. Planned check: bash checks/requirement schedule HRT-031 (no runner yet)."
+  covers "0858a6ce-391c-4b8d-9a8c-3bd0ffd27188" digest "sha256-ears-utf8-v1:5292169e90c3a2e7ebdd9f030ee6f0ac8fb37b47916a13a0c2d7d3ec2109b187"
+end
+
+requirement Hrt032DependencyCycle:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/schedule/spec.md#requirement-hrt-032-dependency-cycle"
+  THE `hearth_schedule` SHALL REFUSE "If the ordering constraints of a schedule form a cycle, then the Hearth schedule builder shall reject the schedule with a dependency cycle error."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/error.rs:99. Planned check: bash checks/requirement schedule HRT-032 (no runner yet)."
+  covers "ef7349d9-8f19-4727-ab64-093ebb629ebe" digest "sha256-ears-utf8-v1:859782b081e45e6e17f4dc72803c44cdfc468aa6dbb7c6d0002377550a8e10cf"
+end
+
+requirement Hrt033HierarchyCycle:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/schedule/spec.md#requirement-hrt-033-hierarchy-cycle"
+  THE `hearth_schedule` SHALL REFUSE "If the set membership of a schedule forms a cycle, then the Hearth schedule builder shall reject the schedule with a hierarchy cycle error."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/error.rs:93. Planned check: bash checks/requirement schedule HRT-033 (no runner yet)."
+  covers "313ef230-11cd-4977-ab36-0dfa1a68f604" digest "sha256-ears-utf8-v1:f0d7dc89c1b51c10e2087ceee1a260b40033ddf26f543d3c46b10df0c7a6486b"
+end
+
+requirement Hrt034CrossDependency:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/schedule/spec.md#requirement-hrt-034-cross-dependency"
+  THE `hearth_schedule` SHALL REFUSE "If two nodes of a schedule are related both by set membership and by ordering, then the Hearth schedule builder shall reject the schedule with a cross-dependency error."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/graph/dag.rs:434; crates/bevy_ecs/src/schedule/mod.rs:798. Planned check: bash checks/requirement schedule HRT-034 (no runner yet)."
+  covers "37ffa8f3-8efc-4e80-a183-afa8baf0669b" digest "sha256-ears-utf8-v1:64c8458060d4a6a622210d47746caf550b76975561b12c1d77d106cb7578f1d6"
+end
+
+requirement Hrt035OrderedSetsMustNotIntersect:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/schedule/spec.md#requirement-hrt-035-ordered-sets-must-not-intersect"
+  THE `hearth_schedule` SHALL REFUSE "If two system sets that are ordered relative to each other share a member, then the Hearth schedule builder shall reject the schedule with a sets-intersect error."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/mod.rs:813; crates/bevy_ecs/src/schedule/error.rs:37. Planned check: bash checks/requirement schedule HRT-035 (no runner yet)."
+  covers "97c0d218-6917-4a87-b8a8-4174d9ef9025" digest "sha256-ears-utf8-v1:464ed585612a8208e28411dc64dbe4e3db043b419fd7ab1dad834c2e326ea2b7"
+end
+
+requirement Hrt036SystemRunCondition:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/schedule/spec.md#requirement-hrt-036-system-run-condition"
+  THE `hearth_schedule` SHALL PROVE "If the run condition of a system evaluates to false, then the Hearth scheduler shall skip that system for the current run of the schedule."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/executor/single_threaded.rs:107; crates/bevy_ecs/src/schedule/executor/single_threaded.rs:128. Planned check: bash checks/requirement schedule HRT-036 (no runner yet)."
+  covers "5b6e8ae1-7217-4d7c-83f8-5333cd3cd01a" digest "sha256-ears-utf8-v1:74b259c815bfe34dbccfb69543719cd33a34d93de8c5ab36c5fcb3de7f706435"
+end
+
+requirement Hrt037SystemSetRunCondition:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/schedule/spec.md#requirement-hrt-037-system-set-run-condition"
+  THE `hearth_schedule` SHALL PROVE "When a system set with run conditions is first reached in a schedule run, the Hearth scheduler shall evaluate the set conditions exactly once for that run."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/executor/single_threaded.rs:84; crates/bevy_ecs/src/schedule/executor/single_threaded.rs:103. Planned check: bash checks/requirement schedule HRT-037 (no runner yet)."
+  covers "bf165103-e8ea-4280-b857-bec2b3b74d61" digest "sha256-ears-utf8-v1:81e701387e1d44d02cdb6b98072ae7c1f7e7320e9eaff14449ac2d9af244f5f1"
+end
+
+requirement Hrt038FalseSetConditionSkipsMembers:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/schedule/spec.md#requirement-hrt-038-false-set-condition-skips-members"
+  THE `hearth_schedule` SHALL PROVE "If a run condition of a system set evaluates to false, then the Hearth scheduler shall skip every member system of that set for the current run."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/executor/single_threaded.rs:97; crates/bevy_ecs/src/schedule/executor/single_threaded.rs:99. Planned check: bash checks/requirement schedule HRT-038 (no runner yet)."
+  covers "5a524be9-21cd-4efe-a05a-f2f646f8d86e" digest "sha256-ears-utf8-v1:aeb43b30eb2b1c1a5e9d1e78569520ea0995cc96d1eba1542a5979e8b7c59a1e"
+end
+
+requirement Hrt039StartupSchedulesRunFirst:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/schedule/spec.md#requirement-hrt-039-startup-schedules-run-first"
+  THE `hearth_schedule` SHALL PROVE "When the Main schedule runs for the first time, the Hearth app shall run the startup schedules in startup order before the frame schedules."
+  note "Bevy v0.20.1 reference: crates/bevy_app/src/main_schedule.rs:233; crates/bevy_app/src/main_schedule.rs:290. Planned check: bash checks/requirement schedule HRT-039 (no runner yet)."
+  covers "ee51cfe9-fb39-4413-9159-861ac14128a5" digest "sha256-ears-utf8-v1:f9e74e7c6f88007d19cd371e99232eb46208e0d7c4e7374fcc1abf8a5535dd93"
+end
+
+requirement Hrt040FrameScheduleOrder:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/schedule/spec.md#requirement-hrt-040-frame-schedule-order"
+  THE `hearth_schedule` SHALL PROVE "When the Main schedule runs, the Hearth app shall run First, PreUpdate, RunFixedMainLoop, Update, SpawnScene, PostUpdate and Last in that order."
+  note "Bevy v0.20.1 reference: crates/bevy_app/src/main_schedule.rs:224; crates/bevy_app/src/main_schedule.rs:301. Planned check: bash checks/requirement schedule HRT-040 (no runner yet)."
+  covers "f29699cb-14de-448c-a2f6-4e086eb1de40" digest "sha256-ears-utf8-v1:ca83b2df727b98a56907cd011b4f75a4b33ceb9fd7677ad42e0769b573ff2994"
+end
+
+requirement Hrt041DuplicateUniquePlugin:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/app-plugins/spec.md#requirement-hrt-041-duplicate-unique-plugin"
+  THE `hearth_app` SHALL REFUSE "If a unique plugin is added to an app that already holds a plugin of the same name, then the Hearth app shall reject the addition with a duplicate plugin error."
+  note "Bevy v0.20.1 reference: crates/bevy_app/src/app.rs:529; crates/bevy_app/src/plugin.rs:89. Planned check: bash checks/requirement app-plugins HRT-041 (no runner yet)."
+  covers "f5a956c9-665d-4960-9002-5234ea4f9458" digest "sha256-ears-utf8-v1:061f2bf70b6d7134fd214e68d0eac8da1d4340de2ec401345867b7a285a28711"
+end
+
+requirement Hrt042PluginFinishAndCleanup:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/app-plugins/spec.md#requirement-hrt-042-plugin-finish-and-cleanup"
+  THE `hearth_app` SHALL PROVE "When plugin setup completes, the Hearth app shall call finish on every plugin in registration order before it calls cleanup on any plugin."
+  note "Bevy v0.20.1 reference: crates/bevy_app/src/app.rs:261; crates/bevy_app/src/app.rs:281; crates/bevy_app/src/app.rs:1521. Planned check: bash checks/requirement app-plugins HRT-042 (no runner yet)."
+  covers "1ee24ea4-7bdc-484e-a9cb-72e6573cfc54" digest "sha256-ears-utf8-v1:6807f99f222a00cf4de189723582463a30cce6c77e5ceb1a3c81676010763985"
+end
+
+requirement Hrt043NoUpdateWhileBuilding:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/app-plugins/spec.md#requirement-hrt-043-no-update-while-building"
+  THE `hearth_app` SHALL REFUSE "If an update is requested while a plugin is building, then the Hearth app shall refuse the update."
+  note "Bevy v0.20.1 reference: crates/bevy_app/src/app.rs:158; crates/bevy_app/src/app.rs:159. Planned check: bash checks/requirement app-plugins HRT-043 (no runner yet)."
+  covers "436ee5bf-ff47-437c-8693-b0127376bdc1" digest "sha256-ears-utf8-v1:734e45b5bc845fd1a23d3720663262c2b1a90d272d9d66229252a2630b0c466c"
+end
+
+requirement Hrt044AppExitReportsTheFirstError:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/app-plugins/spec.md#requirement-hrt-044-app-exit-reports-the-first-error"
+  THE `hearth_app` SHALL PROVE "When AppExit messages that include an error exit were written since the last update, the Hearth app shall report the first error exit."
+  note "Bevy v0.20.1 reference: crates/bevy_app/src/app.rs:1401; crates/bevy_app/src/app.rs:1406. Planned check: bash checks/requirement app-plugins HRT-044 (no runner yet)."
+  covers "42ac7593-8ff1-4464-9068-c047632f7d02" digest "sha256-ears-utf8-v1:74cf45cb33bcb9496cba68c8b82fa11d85fea1733e5771bb29ba957ed12a984d"
+end
+
+requirement Hrt045AppExitReportsSuccess:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/app-plugins/spec.md#requirement-hrt-045-app-exit-reports-success"
+  THE `hearth_app` SHALL PROVE "When AppExit messages that are all success exits were written since the last update, the Hearth app shall report success."
+  note "Bevy v0.20.1 reference: crates/bevy_app/src/app.rs:1406; crates/bevy_app/src/app.rs:1417. Planned check: bash checks/requirement app-plugins HRT-045 (no runner yet)."
+  covers "c1322b67-76b2-414e-a40d-dc62a3182c24" digest "sha256-ears-utf8-v1:35e8b12702ef8d24d853bf505e19c6ec6c09afc4b9ac681a5f6c85c131e5f3ec"
+end
+
+requirement Hrt046TransitionScheduleOrder:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/states/spec.md#requirement-hrt-046-transition-schedule-order"
+  THE `hearth_state` SHALL PROVE "When a state transition is applied, the Hearth state machine shall run its exit schedules before its transition schedules and its transition schedules before its enter schedules."
+  note "Bevy v0.20.1 reference: crates/bevy_state/src/state/transitions.rs:225; crates/bevy_state/src/state/transitions.rs:230. Planned check: bash checks/requirement states HRT-046 (no runner yet)."
+  covers "6064747c-28eb-4e4d-b82d-a2e1245fc8a3" digest "sha256-ears-utf8-v1:24f3725c4f74f08de66bc75f205876d19100da937562e61103e84269e013adcd"
+end
+
+requirement Hrt047SameStateGuard:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/states/spec.md#requirement-hrt-047-same-state-guard"
+  THE `hearth_state` SHALL PROVE "If a transition targets the current state while same-state transitions are disallowed, then the Hearth state machine shall skip the OnExit and OnEnter schedules."
+  note "Bevy v0.20.1 reference: crates/bevy_state/src/state/transitions.rs:250; crates/bevy_state/src/state/transitions.rs:267. Planned check: bash checks/requirement states HRT-047 (no runner yet)."
+  covers "5837bfaf-1c20-4a1a-b93a-e232c2d3baab" digest "sha256-ears-utf8-v1:e61de236b6e11eca1e1e8e51dbbe9fb3ebacf7051fa6151453766b2af86c56e7"
+end
+
+requirement Hrt048SetReentersTheSameState:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/states/spec.md#requirement-hrt-048-set-reenters-the-same-state"
+  THE `hearth_state` SHALL PROVE "When NextState is set to the current state through set, the Hearth state machine shall run the OnExit and OnEnter schedules of that state."
+  note "Bevy v0.20.1 reference: crates/bevy_state/src/state/resources.rs:198; crates/bevy_state/src/state/resources.rs:224. Planned check: bash checks/requirement states HRT-048 (no runner yet)."
+  covers "f57d87cc-29f1-490d-aa52-fdbca5fa7df6" digest "sha256-ears-utf8-v1:5baa5a67929c058d9c7632c9fabcbe3744ffad78658ddf1d894ad7e8979081f9"
+end
+
+requirement Hrt049TransitionEvent:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/states/spec.md#requirement-hrt-049-transition-event"
+  THE `hearth_state` SHALL PROVE "When a state transition is applied, the Hearth state machine shall write one StateTransitionEvent, including for a transition to the same state."
+  note "Bevy v0.20.1 reference: crates/bevy_state/src/state/transitions.rs:158; crates/bevy_state/src/state/transitions.rs:160. Planned check: bash checks/requirement states HRT-049 (no runner yet)."
+  covers "c14f9bac-2afd-4286-b18f-705848cf5a71" digest "sha256-ears-utf8-v1:f97593a7396d2526e2ff6e9e92f23c4d5cb6ca7348bdedb5a4495375e5e536d5"
+end
+
+requirement Hrt050PreviousState:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/states/spec.md#requirement-hrt-050-previous-state"
+  THE `hearth_state` SHALL PROVE "When a state transition exits a state, the Hearth state machine shall store the exited state as the previous state."
+  note "Bevy v0.20.1 reference: crates/bevy_state/src/state/transitions.rs:166. Planned check: bash checks/requirement states HRT-050 (no runner yet)."
+  covers "ab0c321b-0f4d-45b5-b738-f7e76f23126f" digest "sha256-ears-utf8-v1:d0d6fcaa3d7133dddbd6a12eeb548feaa8bab9297668245e98353bb83cfe5246"
+end
+
+requirement Hrt051InStateConditionTrue:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/states/spec.md#requirement-hrt-051-in-state-condition-true"
+  THE `hearth_state` SHALL PROVE "While the current state equals the argument of an in_state run condition, the Hearth in_state run condition shall return true."
+  note "Bevy v0.20.1 reference: crates/bevy_state/src/condition.rs:103. Planned check: bash checks/requirement states HRT-051 (no runner yet)."
+  covers "ad1752d0-eb9c-4d42-affa-76bc2afabdae" digest "sha256-ears-utf8-v1:b859683fb6dea5e4d3ae214bb41c8d0d55148a444322367009337599d48f148d"
+end
+
+requirement Hrt052InStateConditionFalse:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/states/spec.md#requirement-hrt-052-in-state-condition-false"
+  THE `hearth_state` SHALL PROVE "While the current state differs from the argument of an in_state run condition, the Hearth in_state run condition shall return false."
+  note "Bevy v0.20.1 reference: crates/bevy_state/src/condition.rs:103. Planned check: bash checks/requirement states HRT-052 (no runner yet)."
+  covers "d2b1a9e2-4f69-4968-8899-dd5e56cec4e6" digest "sha256-ears-utf8-v1:79563f5203f6e33b682eacb49ce95f8a950c7ace5310e33cdbe61a723deddcf0"
+end
+
+requirement Hrt053StateTransitionPlacement:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/states/spec.md#requirement-hrt-053-state-transition-placement"
+  THE `hearth_state` SHALL PROVE "The Hearth app shall run the StateTransition schedule after PreUpdate in every frame and before PreStartup at startup."
+  note "Bevy v0.20.1 reference: crates/bevy_state/src/app.rs:335; crates/bevy_state/src/app.rs:336. Planned check: bash checks/requirement states HRT-053 (no runner yet)."
+  covers "34a61e49-73ac-4599-a107-00f8542e7ce4" digest "sha256-ears-utf8-v1:bc97b6e3cebd65a354e638128d7856dc6d8f72f449cab318283aa17eb9d333d8"
+end
+
+requirement Hrt054ComputedStateValue:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/states/spec.md#requirement-hrt-054-computed-state-value"
+  THE `hearth_state` SHALL PROVE "When a source state change makes the compute function of a computed state return a value, the Hearth state machine shall set the computed state to that value."
+  note "Bevy v0.20.1 reference: crates/bevy_state/src/state/computed_states.rs:81; crates/bevy_state/src/state/computed_states.rs:85. Planned check: bash checks/requirement states HRT-054 (no runner yet)."
+  covers "3f14f65f-98b6-45ce-b26b-54fd1693b09c" digest "sha256-ears-utf8-v1:d8418369473c3acd5ba3f9dc050721558f9ee147e3445f9f2a33a98e691558ba"
+end
+
+requirement Hrt055ComputedStateRemoval:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/states/spec.md#requirement-hrt-055-computed-state-removal"
+  THE `hearth_state` SHALL PROVE "When a source state change makes the compute function of a computed state return none, the Hearth state machine shall remove the computed state."
+  note "Bevy v0.20.1 reference: crates/bevy_state/src/state/computed_states.rs:84; crates/bevy_state/src/state/computed_states.rs:85. Planned check: bash checks/requirement states HRT-055 (no runner yet)."
+  covers "03721cba-2161-4f59-9cab-7aad01132db1" digest "sha256-ears-utf8-v1:8b56e549f98af5fae1a650ec3ab6b029c2bdc46bdd5965502612e8624fac3cbf"
+end
+
+requirement Hrt056DefaultFixedTimestep:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/time/spec.md#requirement-hrt-056-default-fixed-timestep"
+  THE `hearth_time` SHALL PROVE "The Hearth fixed clock shall use a default timestep of 15625 microseconds."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/fixed.rs:24; crates/bevy_time/src/fixed.rs:76. Planned check: bash checks/requirement time HRT-056 (no runner yet)."
+  covers "9a6e905b-777a-4d5f-9456-d68478a03bf6" digest "sha256-ears-utf8-v1:c2b67ec4ecfab2b9ca82762c4aed992931896da239d1a6523a0d0f7e5f1c2331"
+end
+
+requirement Hrt057FixedStepAccumulation:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/time/spec.md#requirement-hrt-057-fixed-step-accumulation"
+  THE `hearth_time` SHALL PROVE "When the fixed main loop runs, the Hearth fixed clock shall run FixedMain once for each whole timestep in the accumulated overstep and keep the remainder as overstep."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/fixed.rs:216; crates/bevy_time/src/fixed.rs:243; crates/bevy_time/src/fixed.rs:251. Planned check: bash checks/requirement time HRT-057 (no runner yet)."
+  covers "2c6548f9-bfff-47b7-b2e7-f1fbb3715f20" digest "sha256-ears-utf8-v1:bfb5f4edd5909802ab4676c08f09ba4af33b68705bb2aa7f6062b356dfd267c5"
+end
+
+requirement Hrt058TimeResourceInsideFixedMain:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/time/spec.md#requirement-hrt-058-time-resource-inside-fixedmain"
+  THE `hearth_time` SHALL PROVE "While FixedMain runs, the Hearth time resource shall hold the fixed clock value."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/fixed.rs:252. Planned check: bash checks/requirement time HRT-058 (no runner yet)."
+  covers "a9712137-f796-4200-8d23-98f30eb80d43" digest "sha256-ears-utf8-v1:f088bf9b51c388399da72ecfc88878669ee1a5490c620b4a2bfb10c14a0e7ed0"
+end
+
+requirement Hrt059TimeResourceAfterFixedMain:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/time/spec.md#requirement-hrt-059-time-resource-after-fixedmain"
+  THE `hearth_time` SHALL PROVE "When the fixed main loop ends, the Hearth time resource shall hold the virtual clock value."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/fixed.rs:257. Planned check: bash checks/requirement time HRT-059 (no runner yet)."
+  covers "4e6c1d44-7237-4222-997a-c092e7dfa675" digest "sha256-ears-utf8-v1:8bf24b408eed28ab15edf87729b048e9fa7a52950a308bef588e48972b048608"
+end
+
+requirement Hrt060VirtualDeltaClamp:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/time/spec.md#requirement-hrt-060-virtual-delta-clamp"
+  THE `hearth_time` SHALL PROVE "If a scaled frame delta exceeds the maximum delta, then the Hearth virtual clock shall advance by the maximum delta."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/virt.rs:255; crates/bevy_time/src/virt.rs:261. Planned check: bash checks/requirement time HRT-060 (no runner yet)."
+  covers "0cea7046-aa20-4121-8ff0-93208bc09a11" digest "sha256-ears-utf8-v1:d87ac904a5d0b05161ead6085a9d8cf747c908d4ea50bf47deb5544af5690a52"
+end
+
+requirement Hrt061DefaultMaximumDelta:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/time/spec.md#requirement-hrt-061-default-maximum-delta"
+  THE `hearth_time` SHALL PROVE "The Hearth virtual clock shall use a default maximum delta of 250 milliseconds."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/virt.rs:86. Planned check: bash checks/requirement time HRT-061 (no runner yet)."
+  covers "57f92ebb-0926-4987-a4de-38f0ce532f86" digest "sha256-ears-utf8-v1:2fc8f4b1aac6fef6e4ef49bde8cfd2960003a7a04b8b849c77c3c67f95b8e042"
+end
+
+requirement Hrt062PausedVirtualClock:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/time/spec.md#requirement-hrt-062-paused-virtual-clock"
+  THE `hearth_time` SHALL PROVE "While the virtual clock is paused, the Hearth virtual clock shall advance by zero on each update."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/virt.rs:244. Planned check: bash checks/requirement time HRT-062 (no runner yet)."
+  covers "9d2353e8-5e22-47c0-aef7-f3dd1e58f092" digest "sha256-ears-utf8-v1:ce22cab04fb686f71a5b754a16328dbd80f65e0d52ea71876eea6d13fca3e415"
+end
+
+requirement Hrt063RepeatingTimer:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/time/spec.md#requirement-hrt-063-repeating-timer"
+  THE `hearth_time` SHALL PROVE "When a repeating timer ticks past its duration, the Hearth timer shall report the number of whole durations elapsed as finishes for that tick and keep the remainder as elapsed time."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/timer.rs:298; crates/bevy_time/src/timer.rs:307. Planned check: bash checks/requirement time HRT-063 (no runner yet)."
+  covers "285f2b61-9cf3-49b8-9b55-48280cb474ca" digest "sha256-ears-utf8-v1:787fed29b227b53dcb80f0ffbbe9ad19b2e492bddadc05333bbf94874e54dcfb"
+end
+
+requirement Hrt064OnceTimer:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/time/spec.md#requirement-hrt-064-once-timer"
+  THE `hearth_time` SHALL PROVE "When a once timer reaches its duration, the Hearth timer shall report one finish and clamp elapsed time to the duration."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/timer.rs:312; crates/bevy_time/src/timer.rs:311. Planned check: bash checks/requirement time HRT-064 (no runner yet)."
+  covers "c8efc7f4-148f-4c1b-99e5-e37ad54c8b18" digest "sha256-ears-utf8-v1:551961a0b3fe178832bccb2844a3c571f44d6df8ccd0d3f7b24273e75a2fb2e8"
+end
+
+requirement Hrt065FinishedOnceTimer:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/time/spec.md#requirement-hrt-065-finished-once-timer"
+  THE `hearth_time` SHALL PROVE "When a finished once timer ticks again, the Hearth timer shall report zero finishes for that tick."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/timer.rs:289; crates/bevy_time/src/timer.rs:290. Planned check: bash checks/requirement time HRT-065 (no runner yet)."
+  covers "6ac97e3a-956d-4599-9b49-805c50e8bf65" digest "sha256-ears-utf8-v1:559d1f71c759a649f8ec094f3830660bbc3e8927293b974ac856df26050a1264"
+end
+
+requirement Hrt066PausedTimer:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/time/spec.md#requirement-hrt-066-paused-timer"
+  THE `hearth_time` SHALL PROVE "While a timer is paused, the Hearth timer shall report zero finishes on each tick."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/timer.rs:281; crates/bevy_time/src/timer.rs:282. Planned check: bash checks/requirement time HRT-066 (no runner yet)."
+  covers "fa1444d6-f93a-49fd-9efd-eb63c59618e0" digest "sha256-ears-utf8-v1:60042e09d157512f08f5f3dc4fe096c9d40ad3666bf7c74dfb375d456f97aaed"
+end
+
+requirement Hrt067ScopeCompletesItsTasks:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/tasks/spec.md#requirement-hrt-067-scope-completes-its-tasks"
+  THE `hearth_tasks` SHALL PROVE "Where the single-threaded task pool is used, the Hearth task pool shall complete every task spawned in a scope before the scope returns."
+  note "Bevy v0.20.1 reference: crates/bevy_tasks/src/single_threaded_task_pool.rs:108; crates/bevy_tasks/src/single_threaded_task_pool.rs:111. Planned check: bash checks/requirement tasks HRT-067 (no runner yet)."
+  covers "fa18c736-3572-4ec2-97c5-e72b447e35b4" digest "sha256-ears-utf8-v1:4bd6a7827e5bfda2ea339dbfc216cdea53aba8f80924b1e72f87b2c8a246e8ad"
+end
+
+requirement Hrt068SingleThreadCount:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/selune-bevy-port/specs/tasks/spec.md#requirement-hrt-068-single-thread-count"
+  THE `hearth_tasks` SHALL PROVE "Where the single-threaded task pool is used, the Hearth task pool shall report exactly one thread."
+  note "Bevy v0.20.1 reference: crates/bevy_tasks/src/single_threaded_task_pool.rs:102. Planned check: bash checks/requirement tasks HRT-068 (no runner yet)."
+  covers "9b820fda-eb30-42a3-bde3-78c40010b4b1" digest "sha256-ears-utf8-v1:fe90d767f193b99d8e34d4b1e1a2aaa54a27c7af07087fc62988d2f9011efcae"
+end
