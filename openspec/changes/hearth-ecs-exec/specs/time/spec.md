@@ -40,15 +40,21 @@ Source: Bevy v0.20.1 `crates/bevy_time/src/time.rs:244`.
 
 ### Requirement: HEB-237 Wrapped elapsed time
 
-The Hearth clock shall report its wrapped elapsed time as the elapsed time modulo the wrap period, with a default wrap period of 3600 seconds.
+The Hearth clock shall set its wrapped elapsed time on each advance to the elapsed time modulo the wrap period current at that advance, with a default wrap period of 3600 seconds.
 
-Source: Bevy v0.20.1 `crates/bevy_time/src/time.rs:256`, `crates/bevy_time/src/time.rs:319`.
+Source: Bevy v0.20.1 `crates/bevy_time/src/time.rs:230`, `crates/bevy_time/src/time.rs:207`, `crates/bevy_time/src/time.rs:391`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a clock with the default wrap period and elapsed time 3605 seconds
 - **WHEN** the wrapped elapsed time is read
 - **THEN** it is 5 seconds
+
+#### Scenario: Wrap period change takes effect on next advance
+
+- **GIVEN** a clock with elapsed time 5 seconds and wrapped elapsed time 5 seconds
+- **WHEN** its wrap period is set to 2 seconds and then it advances by 0 seconds
+- **THEN** the wrapped elapsed time reads 5 seconds before the advance and 1 second after it
 
 #### Scenario: Negative control
 
@@ -60,7 +66,7 @@ Source: Bevy v0.20.1 `crates/bevy_time/src/time.rs:256`, `crates/bevy_time/src/t
 
 When the real clock updates with an instant, the Hearth real clock shall set its delta to the time since the previous update, with a zero delta on the first update after startup.
 
-Source: Bevy v0.20.1 `crates/bevy_time/src/real.rs:45`, `crates/bevy_time/src/real.rs:99`.
+Source: Bevy v0.20.1 `crates/bevy_time/src/real.rs:106`, `crates/bevy_time/src/real.rs:100`.
 
 #### Scenario: Acceptance
 
@@ -78,13 +84,19 @@ Source: Bevy v0.20.1 `crates/bevy_time/src/real.rs:45`, `crates/bevy_time/src/re
 
 While the virtual clock is not paused, the Hearth virtual clock shall advance by the real delta multiplied by its relative speed, clamped to its maximum delta.
 
-Source: Bevy v0.20.1 `crates/bevy_time/src/virt.rs:192`, `crates/bevy_time/src/virt.rs:284`.
+Source: Bevy v0.20.1 `crates/bevy_time/src/virt.rs:249`, `crates/bevy_time/src/virt.rs:255`, `crates/bevy_time/src/virt.rs:286`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a virtual clock with relative speed 2 and maximum delta 250 milliseconds
 - **WHEN** the real clock advances by 100 milliseconds and then by 200 milliseconds
 - **THEN** the virtual deltas are 200 and 250 milliseconds
+
+#### Scenario: Paused clock
+
+- **GIVEN** a paused virtual clock with relative speed 2
+- **WHEN** the real clock advances by 100 milliseconds
+- **THEN** the virtual delta is zero
 
 #### Scenario: Negative control
 
@@ -94,15 +106,21 @@ Source: Bevy v0.20.1 `crates/bevy_time/src/virt.rs:192`, `crates/bevy_time/src/v
 
 ### Requirement: HEB-240 Virtual clock effective speed
 
-The Hearth virtual clock shall report as its effective speed the ratio of its last delta to the real delta, which is zero for an update in which the clock was paused.
+The Hearth virtual clock shall report as its effective speed zero for an update in which it was paused, the maximum delta divided by the real delta for an update whose scaled delta exceeded the maximum delta, and its relative speed for any other update.
 
-Source: Bevy v0.20.1 `crates/bevy_time/src/virt.rs:167`.
+Source: Bevy v0.20.1 `crates/bevy_time/src/virt.rs:255`, `crates/bevy_time/src/virt.rs:261`, `crates/bevy_time/src/virt.rs:263`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a virtual clock with relative speed 2 whose scaled delta was clamped from 400 to 250 milliseconds
 - **WHEN** the effective speed is read
 - **THEN** it is 1.25
+
+#### Scenario: Unclamped update
+
+- **GIVEN** a virtual clock with relative speed 2 and maximum delta 250 milliseconds
+- **WHEN** the real clock advances by 0 milliseconds
+- **THEN** the effective speed is 2
 
 #### Scenario: Negative control
 
@@ -112,15 +130,21 @@ Source: Bevy v0.20.1 `crates/bevy_time/src/virt.rs:167`.
 
 ### Requirement: HEB-241 Virtual clock pause state
 
-When the virtual clock is paused, unpaused or toggled, the Hearth virtual clock shall report the new pause state from is_paused and the state of the previous update from was_paused.
+When the virtual clock is paused, unpaused or toggled, the Hearth virtual clock shall report the new pause state from is_paused at once and report from was_paused whether the effective speed of its last update was zero.
 
-Source: Bevy v0.20.1 `crates/bevy_time/src/virt.rs:213`, `crates/bevy_time/src/virt.rs:237`.
+Source: Bevy v0.20.1 `crates/bevy_time/src/virt.rs:238`, `crates/bevy_time/src/virt.rs:214`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a running virtual clock
-- **WHEN** it is toggled and updated, then toggled again
-- **THEN** is_paused reads true then false and was_paused follows one update behind
+- **GIVEN** a running virtual clock with relative speed 1 that has updated once
+- **WHEN** it is toggled, updated by 100 milliseconds of real time, toggled again and updated again
+- **THEN** is_paused reads true, true, false, false and was_paused reads false, true, true, false after each step
+
+#### Scenario: Zero relative speed
+
+- **GIVEN** an unpaused virtual clock with relative speed 0
+- **WHEN** it updates by 100 milliseconds of real time
+- **THEN** is_paused is false and was_paused is true
 
 #### Scenario: Negative control
 
@@ -184,9 +208,9 @@ Source: Bevy v0.20.1 `crates/bevy_time/src/fixed.rs:197`.
 
 ### Requirement: HEB-245 Stopwatch
 
-While a stopwatch is not paused, the Hearth stopwatch shall add each ticked duration to its elapsed time.
+While a stopwatch is not paused, the Hearth stopwatch shall add each ticked duration to its elapsed time, saturating at the maximum duration.
 
-Source: Bevy v0.20.1 `crates/bevy_time/src/stopwatch.rs:34`, `crates/bevy_time/src/stopwatch.rs:134`.
+Source: Bevy v0.20.1 `crates/bevy_time/src/stopwatch.rs:136`, `crates/bevy_time/src/stopwatch.rs:208`.
 
 #### Scenario: Acceptance
 
@@ -202,15 +226,21 @@ Source: Bevy v0.20.1 `crates/bevy_time/src/stopwatch.rs:34`, `crates/bevy_time/s
 
 ### Requirement: HEB-246 Timer progress queries
 
-The Hearth timer shall report its fraction as elapsed divided by duration and its remaining time as duration minus elapsed.
+The Hearth timer shall report its fraction as elapsed divided by duration, or 1 for a zero duration, its fraction remaining as 1 minus the fraction, and its remaining time as duration minus elapsed.
 
-Source: Bevy v0.20.1 `crates/bevy_time/src/timer.rs:410`, `crates/bevy_time/src/timer.rs:461`.
+Source: Bevy v0.20.1 `crates/bevy_time/src/timer.rs:414`, `crates/bevy_time/src/timer.rs:412`, `crates/bevy_time/src/timer.rs:462`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a timer of 4 seconds with 1 second elapsed
 - **WHEN** fraction, fraction_remaining and remaining are read
 - **THEN** they are 0.25, 0.75 and 3 seconds
+
+#### Scenario: Zero duration
+
+- **GIVEN** a timer of zero duration
+- **WHEN** fraction and fraction_remaining are read
+- **THEN** they are 1 and 0
 
 #### Scenario: Negative control
 
@@ -220,15 +250,21 @@ Source: Bevy v0.20.1 `crates/bevy_time/src/timer.rs:410`, `crates/bevy_time/src/
 
 ### Requirement: HEB-247 Timer finish and reset
 
-When a timer is finished, almost finished or reset, the Hearth timer shall set its elapsed time to the duration, to the duration minus 1 nanosecond, or to zero.
+When a timer is finished, almost finished or reset, the Hearth timer shall tick itself by its remaining time, tick itself by its remaining time minus 1 nanosecond saturating at zero, or set its elapsed time to zero and clear its finished state, respectively.
 
-Source: Bevy v0.20.1 `crates/bevy_time/src/timer.rs:204`, `crates/bevy_time/src/timer.rs:225`.
+Source: Bevy v0.20.1 `crates/bevy_time/src/timer.rs:205`, `crates/bevy_time/src/timer.rs:226`, `crates/bevy_time/src/timer.rs:394`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a timer of 1.5 seconds
-- **WHEN** almost_finish is called and the timer ticks by 1 nanosecond
-- **THEN** the timer reports just finished
+- **GIVEN** a repeating timer of 10 seconds
+- **WHEN** almost_finish is called and then the timer ticks by 1 nanosecond
+- **THEN** after almost_finish it is not finished with 1 nanosecond remaining and 0 finishes this tick, and after the tick it is finished with 1 finish this tick
+
+#### Scenario: Finish on a paused timer
+
+- **GIVEN** a paused once timer of 1 second with zero elapsed
+- **WHEN** finish is called
+- **THEN** elapsed stays zero and the timer is not finished
 
 #### Scenario: Negative control
 
@@ -238,15 +274,21 @@ Source: Bevy v0.20.1 `crates/bevy_time/src/timer.rs:204`, `crates/bevy_time/src/
 
 ### Requirement: HEB-248 Timer run conditions
 
-When a time-based run condition is evaluated, the Hearth time conditions shall return true on the updates where its internal timer finishes, ticking the timer by virtual time or by real time for the real variants.
+When a time-based run condition is evaluated, the Hearth time conditions shall tick their timer by the default clock delta, or the real clock delta for real variants, returning true for on_timer and once_after_delay only on the tick that finishes the timer and for repeating_after_delay on every evaluation after the delay.
 
-Source: Bevy v0.20.1 `crates/bevy_time/src/common_conditions.rs:36`, `crates/bevy_time/src/common_conditions.rs:106`.
+Source: Bevy v0.20.1 `crates/bevy_time/src/common_conditions.rs:40`, `crates/bevy_time/src/common_conditions.rs:110`, `crates/bevy_time/src/common_conditions.rs:170`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a system with on_timer of 1 second and virtual updates of 0.4 seconds
 - **WHEN** the app updates five times
 - **THEN** the system runs in the third and the fifth update and in no other update
+
+#### Scenario: Repeating after delay
+
+- **GIVEN** a system with repeating_after_delay of 1 second and virtual updates of 0.4 seconds
+- **WHEN** the app updates five times
+- **THEN** the system runs in the third, fourth and fifth update
 
 #### Scenario: Negative control
 
@@ -292,15 +334,15 @@ Source: Bevy v0.20.1 `crates/bevy_time/src/common_conditions.rs:234`.
 
 ### Requirement: HEB-251 Manual time update strategies
 
-Where the time update strategy is manual duration or fixed timesteps, the Hearth time plugin shall advance the real clock by the given duration, or by the fixed timestep times the given count, on each update.
+Where the time update strategy is manual instant, manual duration or fixed timesteps, the Hearth time plugin shall update the real clock to the given instant, to its last update instant plus the given duration, or to its last update instant plus the fixed timestep times the given count, with a zero delta on the first update.
 
-Source: Bevy v0.20.1 `crates/bevy_time/src/lib.rs:113`, `crates/bevy_time/src/lib.rs:152`.
+Source: Bevy v0.20.1 `crates/bevy_time/src/lib.rs:186`, `crates/bevy_time/src/lib.rs:188`, `crates/bevy_time/src/lib.rs:185`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** the strategy FixedTimesteps(3) with a fixed timestep of 15625 microseconds
-- **WHEN** the app updates once
-- **THEN** FixedMain runs exactly 3 times
+- **WHEN** the app updates twice
+- **THEN** FixedMain runs 0 times in the first update and exactly 3 times in the second
 
 #### Scenario: Negative control
 
@@ -310,9 +352,9 @@ Source: Bevy v0.20.1 `crates/bevy_time/src/lib.rs:113`, `crates/bevy_time/src/li
 
 ### Requirement: HEB-252 Automatic time source
 
-Where the time update strategy is automatic, the Hearth time plugin shall advance the real clock to the latest instant received from the time channel, or to the host monotonic clock in the absence of a received instant.
+Where the time update strategy is automatic, the Hearth time plugin shall update the real clock with the next available instant from the time channel, falling back to the current host monotonic instant for an empty or absent channel.
 
-Source: Bevy v0.20.1 `crates/bevy_time/src/lib.rs:134`, `crates/bevy_time/src/lib.rs:143`.
+Source: Bevy v0.20.1 `crates/bevy_time/src/lib.rs:180`, `crates/bevy_time/src/lib.rs:163`.
 
 #### Scenario: Acceptance
 
@@ -330,13 +372,13 @@ Source: Bevy v0.20.1 `crates/bevy_time/src/lib.rs:134`, `crates/bevy_time/src/li
 
 When the elapsed time of the default clock reaches the submit time of a delayed command queue, the Hearth delayed command system shall append the queued commands to the world commands and despawn the queue entity.
 
-Source: Bevy v0.20.1 `crates/bevy_time/src/delayed_commands.rs:146`, `crates/bevy_time/src/delayed_commands.rs:15`.
+Source: Bevy v0.20.1 `crates/bevy_time/src/delayed_commands.rs:153`, `crates/bevy_time/src/delayed_commands.rs:55`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a command that spawns an entity, delayed by 1 second
-- **WHEN** the clock passes 0.5 and then 1.0 seconds
-- **THEN** the entity exists only after the second update
+- **GIVEN** a startup system that spawns one entity at once and delays spawns by 0.1, 0.5 and 1.0 seconds, the last one three times, under ManualDuration of 0.2 seconds
+- **WHEN** the app updates six times
+- **THEN** the entity counts after each update are 1, 2, 2, 3, 3 and 6
 
 #### Scenario: Negative control
 

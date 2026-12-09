@@ -6,7 +6,7 @@
 
 When a query is iterated, the Hearth query engine shall yield the item of each entity that matches the query data and filter exactly once.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:1176`, `crates/bevy_ecs/src/system/query.rs:678`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:3158`, `crates/bevy_ecs/src/query/iter.rs:3182`, `crates/bevy_ecs/src/system/query.rs:678`.
 
 #### Scenario: Acceptance
 
@@ -24,7 +24,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:1176`, `crates/bevy_ecs
 
 When a mutable query is converted to its read-only form, the Hearth query engine shall yield the same entities with read-only items.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/query.rs:547`, `crates/bevy_ecs/src/query/state.rs:124`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/query.rs:550`, `crates/bevy_ecs/src/system/query.rs:578`, `crates/bevy_ecs/src/query/state.rs:127`.
 
 #### Scenario: Acceptance
 
@@ -40,15 +40,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/query.rs:547`, `crates/bevy_ecs
 
 ### Requirement: HEB-003 Query state tracks new archetypes
 
-When an archetype that matches a query is created after the query state was built, the Hearth query engine shall include the entities of that archetype in the next iteration.
+When an archetype that matches a query is created after the query state was built, the Hearth query engine shall include the entities of that archetype from the next non-manual use of the query state, which refreshes its archetype cache.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:547`, `crates/bevy_ecs/src/query/state.rs:646`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:355`, `crates/bevy_ecs/src/query/state.rs:602`, `crates/bevy_ecs/src/query/state.rs:647`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a query state for A built while only archetype (A) exists
 - **WHEN** an entity with (A, B) is spawned and the query state is iterated again
 - **THEN** the new entity is yielded
+
+#### Scenario: Manual iteration without an archetype update
+
+- **GIVEN** a query state for A built while only archetype (A) exists and a new entity with (A, B)
+- **WHEN** the query state is iterated with a manual method before its archetypes are updated
+- **THEN** the new entity is not yielded
 
 #### Scenario: Negative control
 
@@ -58,15 +64,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:547`, `crates/bevy_ecs/
 
 ### Requirement: HEB-004 Query state bound to one world
 
-If a query state is used with a world other than the world that created it, then the Hearth query engine shall reject the access with a world mismatch error.
+If a query state is used with a world other than the world that created it, then the Hearth query engine shall panic with a mismatched world message.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:628`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:636`, `crates/bevy_ecs/src/query/state.rs:633`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a query state created from world W1
 - **WHEN** the query state is used to read world W2
-- **THEN** the read is rejected with a world mismatch error
+- **THEN** the read panics with a mismatched world message
 
 #### Scenario: Negative control
 
@@ -78,13 +84,19 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:628`.
 
 When a query is asked for an entity that matches it, the Hearth query engine shall return the item of that entity.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:932`, `crates/bevy_ecs/src/system/query.rs:1722`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/query.rs:1877`, `crates/bevy_ecs/src/system/query.rs:1915`, `crates/bevy_ecs/src/system/query.rs:1928`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** an entity E that holds A(7)
 - **WHEN** a query for A is asked for E
 - **THEN** the result is the item A(7)
+
+#### Scenario: Entity that does not match
+
+- **GIVEN** an entity E2 that lacks A and a despawned entity E3
+- **WHEN** a query for A is asked for E2 and then for E3
+- **THEN** E2 gives a query-does-not-match error and E3 gives a not-spawned error
 
 #### Scenario: Negative control
 
@@ -96,13 +108,19 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:932`, `crates/bevy_ecs/
 
 When a query is asked for several entities that all match it, the Hearth query engine shall return their items in the order of the requested entities.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:973`, `crates/bevy_ecs/src/system/query.rs:1770`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/query.rs:2177`, `crates/bevy_ecs/src/system/query.rs:1776`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** entities E1, E2 and E3 holding A(1), A(2) and A(3)
 - **WHEN** a query for A is asked for [E3, E1]
 - **THEN** the result is [A(3), A(1)]
+
+#### Scenario: Read-only get many with a repeated entity
+
+- **GIVEN** an entity E1 holding A(1)
+- **WHEN** a read-only query for A is asked for [E1, E1]
+- **THEN** the result is [A(1), A(1)] and no error is returned
 
 #### Scenario: Negative control
 
@@ -114,7 +132,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:973`, `crates/bevy_ecs/
 
 If a mutable query is asked for a list of entities that contains the same entity twice, then the Hearth query engine shall return an aliased mutability error.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:1070`, `crates/bevy_ecs/src/system/query.rs:2004`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/query.rs:2107`, `crates/bevy_ecs/src/system/query.rs:2108`.
 
 #### Scenario: Acceptance
 
@@ -132,7 +150,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:1070`, `crates/bevy_ecs
 
 When a query is asked for its count, its emptiness or whether it contains an entity, the Hearth query engine shall answer from the same entity set that iteration yields.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:500`, `crates/bevy_ecs/src/system/query.rs:2419`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/query.rs:2423`, `crates/bevy_ecs/src/system/query.rs:2356`, `crates/bevy_ecs/src/system/query.rs:2391`.
 
 #### Scenario: Acceptance
 
@@ -150,13 +168,19 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:500`, `crates/bevy_ecs/
 
 When the K-combinations of a query are iterated, the Hearth query engine shall yield each set of K distinct matching entities exactly once.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:1226`, `crates/bevy_ecs/src/query/iter.rs:2812`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:2878`, `crates/bevy_ecs/src/query/iter.rs:2831`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a query that matches four entities
 - **WHEN** the 2-combinations are iterated
 - **THEN** exactly six distinct pairs are yielded
+
+#### Scenario: Zero-size combinations
+
+- **GIVEN** a query that matches four entities
+- **WHEN** combinations of size 0 are requested
+- **THEN** the request panics
 
 #### Scenario: Negative control
 
@@ -168,7 +192,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:1226`, `crates/bevy_ecs
 
 When a query iterates a list of entities, the Hearth query engine shall yield one result per listed entity in list order, holding the item of each matching entity and a query entity error for each entity that does not match.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:1273`, `crates/bevy_ecs/src/query/iter.rs:1466`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:1568`, `crates/bevy_ecs/src/query/iter.rs:1523`, `crates/bevy_ecs/src/query/iter.rs:2237`.
 
 #### Scenario: Acceptance
 
@@ -186,7 +210,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:1273`, `crates/bevy_ecs
 
 When a matched entity-list iterator is advanced, the Hearth query engine shall yield the items of the listed entities that match the query in list order and skip the entities that do not match.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:1620`, `crates/bevy_ecs/src/query/iter.rs:2354`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:2408`, `crates/bevy_ecs/src/query/iter.rs:1620`.
 
 #### Scenario: Acceptance
 
@@ -204,7 +228,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:1620`, `crates/bevy_ecs/
 
 If an unwrapped entity-list iterator reaches an entity that does not match the query, then the Hearth query engine shall panic with the query entity error for that entity.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:1614`, `crates/bevy_ecs/src/query/iter.rs:2281`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:2308`, `crates/bevy_ecs/src/query/iter.rs:1614`.
 
 #### Scenario: Acceptance
 
@@ -220,9 +244,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:1614`, `crates/bevy_ecs/
 
 ### Requirement: HEB-013 Sorted query iteration
 
-When a query iterator that has not been advanced is sorted by a key, the Hearth query engine shall yield all items in ascending key order and keep the iteration order of equal keys for stable sorts.
+When a query iterator that has not been advanced is sorted with a key lens, the Hearth query engine shall yield every item in the order its key or comparator gives and, for the stable variants, keep the iteration order of items with equal keys.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:576`, `crates/bevy_ecs/src/query/iter.rs:1231`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:1026`, `crates/bevy_ecs/src/query/iter.rs:588`, `crates/bevy_ecs/src/query/iter.rs:730`.
 
 #### Scenario: Acceptance
 
@@ -238,15 +262,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:576`, `crates/bevy_ecs/s
 
 ### Requirement: HEB-014 Sort after advancing
 
-If a query iterator over a non-empty query is sorted after it has been advanced, then the Hearth query engine shall reject the sort.
+If a query iterator over a non-empty query is sorted after it has been advanced, then the Hearth query engine shall panic.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:576`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:1010`, `crates/bevy_ecs/src/query/iter.rs:1011`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a query over three entities whose iterator has yielded one item
 - **WHEN** sort is called on the iterator
 - **THEN** the sort is rejected with a panic
+
+#### Scenario: Sort after advancing an empty query
+
+- **GIVEN** a query that matches no entity whose iterator next was called once
+- **WHEN** sort is called on the iterator
+- **THEN** no panic occurs and the sorted iterator yields nothing
 
 #### Scenario: Negative control
 
@@ -258,7 +288,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:576`.
 
 When a query is iterated with par_iter, the Hearth query engine shall call the given function exactly once for each matching item.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:1423`, `crates/bevy_ecs/src/query/par_iter.rs:43`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/par_iter.rs:120`, `crates/bevy_ecs/src/query/par_iter.rs:100`, `crates/bevy_ecs/src/query/state.rs:1427`.
 
 #### Scenario: Acceptance
 
@@ -274,9 +304,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:1423`, `crates/bevy_ecs
 
 ### Requirement: HEB-016 Contiguous query iteration
 
-When a dense query is iterated contiguously, the Hearth query engine shall yield one column slice per matched table so that the slices together cover every matching entity once.
+When a dense query is iterated contiguously, the Hearth query engine shall yield one column slice per non-empty matched table so that the slices together cover every matching entity once.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:1485`, `crates/bevy_ecs/src/query/fetch.rs:409`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:1177`, `crates/bevy_ecs/src/query/iter.rs:1181`, `crates/bevy_ecs/src/query/iter.rs:1203`.
 
 #### Scenario: Acceptance
 
@@ -294,7 +324,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:1485`, `crates/bevy_ecs
 
 If contiguous iteration is requested for a query that is not dense, then the Hearth query engine shall return a query-not-dense error.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/error.rs:43`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/query.rs:1577`, `crates/bevy_ecs/src/query/iter.rs:1157`.
 
 #### Scenario: Acceptance
 
@@ -310,15 +340,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/error.rs:43`.
 
 ### Requirement: HEB-018 Query transmute to a subset
 
-When a query is transmuted to query data whose access is covered by the original access, the Hearth query engine shall yield the entities of the original query with items of the new shape.
+When a query is transmuted to query data whose access is covered by the original access, the Hearth query engine shall yield the entities of the archetypes the original query matched with items of the new shape, without applying the original non-archetypal filters.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:688`, `crates/bevy_ecs/src/system/query.rs:2610`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:758`, `crates/bevy_ecs/src/query/state.rs:729`, `crates/bevy_ecs/src/system/query.rs:2704`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a query for (Entity, A, B) over three entities
 - **WHEN** the query is transmuted to a lens over A and iterated
 - **THEN** three A items are yielded
+
+#### Scenario: Transmute drops a change filter
+
+- **GIVEN** a query for A with a Changed A filter, where only E1 of E1 and E2 changed since the last run
+- **WHEN** the query is transmuted to a lens over A without a filter and iterated
+- **THEN** both E1 and E2 are yielded
 
 #### Scenario: Negative control
 
@@ -328,15 +364,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:688`, `crates/bevy_ecs/
 
 ### Requirement: HEB-019 Query transmute beyond the original access
 
-If a transmute requests data or mutability that the original query does not have, then the Hearth query engine shall reject the transmute.
+If a transmute requests data or mutability that the original query does not have, then the Hearth query engine shall panic.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:699`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:729`, `crates/bevy_ecs/src/query/state.rs:715`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a read-only query for A
 - **WHEN** it is transmuted to mutable A, or to B
-- **THEN** the transmute is rejected
+- **THEN** the transmute panics
 
 #### Scenario: Negative control
 
@@ -346,15 +382,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:699`.
 
 ### Requirement: HEB-020 Query join
 
-When two queries are joined, the Hearth query engine shall yield exactly the entities that both queries match, with items of the joined data.
+When two queries are joined, the Hearth query engine shall yield the entities of the archetypes that both queries match, applying only the filter of the joined query and not the non-archetypal filters of the originals.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:793`, `crates/bevy_ecs/src/system/query.rs:2787`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:884`, `crates/bevy_ecs/src/query/state.rs:885`, `crates/bevy_ecs/src/system/query.rs:2864`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** query Q1 matching E1 and E2 and query Q2 matching E2 and E3
 - **WHEN** Q1 and Q2 are joined and iterated
 - **THEN** only E2 is yielded
+
+#### Scenario: Join drops a change filter
+
+- **GIVEN** query Q1 for A with a Changed A filter where only E1 changed, and query Q2 for B, with E1 and E2 holding A and B
+- **WHEN** Q1 and Q2 are joined without a filter and iterated
+- **THEN** both E1 and E2 are yielded
 
 #### Scenario: Negative control
 
@@ -364,15 +406,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:793`, `crates/bevy_ecs/
 
 ### Requirement: HEB-021 Query join beyond the combined access
 
-If a join requests data or a filter that neither joined query accesses, or mutable data after a read-only query, then the Hearth query engine shall reject the join.
+If a join requests data or a filter that neither joined query accesses, mutable data after a read-only query, or queries built on different worlds, then the Hearth query engine shall panic.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:807`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:868`, `crates/bevy_ecs/src/query/state.rs:843`, `crates/bevy_ecs/src/query/state.rs:818`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** two read-only queries for A and B
 - **WHEN** they are joined into a query that requests C or mutable A
-- **THEN** the join is rejected
+- **THEN** the join panics
 
 #### Scenario: Negative control
 
@@ -384,7 +426,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:807`.
 
 When a query is built from component identifiers with the query builder, the Hearth query builder shall produce a query that matches the same entities as the static query with the same terms.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/builder.rs:38`, `crates/bevy_ecs/src/query/builder.rs:271`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/builder.rs:151`, `crates/bevy_ecs/src/query/builder.rs:163`, `crates/bevy_ecs/src/query/state.rs:318`.
 
 #### Scenario: Acceptance
 
@@ -402,7 +444,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/builder.rs:38`, `crates/bevy_ecs
 
 When a query requests an optional component, the Hearth query engine shall yield none for each matching entity that lacks the component.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:3197`, `crates/bevy_ecs/src/query/fetch.rs:3318`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:3343`, `crates/bevy_ecs/src/query/fetch.rs:3249`, `crates/bevy_ecs/src/query/fetch.rs:3309`.
 
 #### Scenario: Acceptance
 
@@ -420,7 +462,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:3197`, `crates/bevy_ecs
 
 When a query requests Has of a component, the Hearth query engine shall yield true for entities that hold the component and false for the others without filtering any entity.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:3451`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:3557`, `crates/bevy_ecs/src/query/fetch.rs:3494`, `crates/bevy_ecs/src/query/fetch.rs:3531`.
 
 #### Scenario: Acceptance
 
@@ -438,7 +480,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:3451`.
 
 When a query requests AnyOf over a component tuple, the Hearth query engine shall yield every entity that holds at least one component of the tuple, with none for each absent member.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:3600`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:3851`, `crates/bevy_ecs/src/query/fetch.rs:3909`, `crates/bevy_ecs/src/query/fetch.rs:3901`.
 
 #### Scenario: Acceptance
 
@@ -454,15 +496,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:3600`.
 
 ### Requirement: HEB-026 Spawn details query data
 
-When a query requests spawn details, the Hearth query engine shall yield the tick and the source location at which each entity was spawned.
+When a query requests spawn details, the Hearth query engine shall yield the tick at which each entity was spawned and an optional spawn source location that only location tracking records.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:774`, `crates/bevy_ecs/src/query/fetch.rs:796`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:905`, `crates/bevy_ecs/src/query/fetch.rs:792`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** an entity spawned at tick T from source location L
 - **WHEN** a query for spawn details is iterated
-- **THEN** the item reports tick T, location L and is_spawned_after(T-1) true
+- **THEN** the item reports tick T, is_spawned_after(T-1) true, and location L when location tracking is enabled
 
 #### Scenario: Negative control
 
@@ -474,7 +516,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:774`, `crates/bevy_ecs/
 
 When a system runs a query with the Spawned filter, the Hearth query engine shall yield only entities spawned after the previous run of that system.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/filter.rs:1222`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/filter.rs:1311`, `crates/bevy_ecs/src/query/filter.rs:1308`.
 
 #### Scenario: Acceptance
 
@@ -492,7 +534,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/filter.rs:1222`.
 
 When a query includes Allow of a component that a default query filter excludes, the Hearth query engine shall yield the entities that hold that component.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/filter.rs:624`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/entity_disabling.rs:228`, `crates/bevy_ecs/src/query/filter.rs:651`.
 
 #### Scenario: Acceptance
 
@@ -508,15 +550,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/filter.rs:624`.
 
 ### Requirement: HEB-029 Nested query data
 
-When a query data item contains a nested query, the Hearth query engine shall give each item access to the nested query over the whole world with the nested query access added to the outer access.
+When a query data item contains a nested read-only query, the Hearth query engine shall give each outer item that query over the whole world, register its access with the system access, and never exclude an outer entity because of it.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:3037`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:3167`, `crates/bevy_ecs/src/query/fetch.rs:3102`, `crates/bevy_ecs/src/query/fetch.rs:3125`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a query whose item holds a nested query for B
-- **WHEN** the outer query is iterated and each item runs the nested query
-- **THEN** each nested query yields every entity holding B
+- **GIVEN** a query whose item holds a nested query for B, over E1 holding A and B and E2 holding only A
+- **WHEN** the outer query for A is iterated and each item runs the nested query
+- **THEN** both E1 and E2 are yielded and each nested query yields every entity holding B
 
 #### Scenario: Negative control
 
@@ -528,7 +570,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:3037`.
 
 The Hearth query engine shall accept a record type whose fields are query data terms as query data and yield one record per matching entity.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:324`, `crates/bevy_ecs/src/query/fetch.rs:467`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/macros/src/query_data.rs:549`, `crates/bevy_ecs/macros/src/query_data.rs:542`.
 
 #### Scenario: Acceptance
 
@@ -546,7 +588,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:324`, `crates/bevy_ecs/
 
 If a Single parameter matches zero entities or more than one entity, then the Hearth scheduler shall skip the system without reporting an error.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/query.rs:2995`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:382`, `crates/bevy_ecs/src/system/system_param.rs:385`, `crates/bevy_ecs/src/system/system.rs:400`.
 
 #### Scenario: Acceptance
 
@@ -564,7 +606,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/query.rs:2995`.
 
 If a Populated parameter matches no entity, then the Hearth scheduler shall skip the system without reporting an error.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/query.rs:3037`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:428`, `crates/bevy_ecs/src/system/system_param.rs:427`, `crates/bevy_ecs/src/system/system.rs:400`.
 
 #### Scenario: Acceptance
 

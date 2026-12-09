@@ -4,15 +4,21 @@
 
 ### Requirement: HEB-179 Topological sort
 
-When a directed graph is topologically sorted, the Hearth graph library shall return an order in which the source of every edge precedes its target, or a cycle error that lists the strongly connected components with more than one node.
+When a directed graph is topologically sorted, the Hearth graph library shall return an order in which the source of every edge precedes its target, a loop error naming the node of a self-loop, or a cycle error listing the simple cycles of every strongly connected component with more than one node.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/graph_map.rs:368`, `crates/bevy_ecs/src/schedule/graph/graph_map.rs:521`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/graph_map.rs:392`, `crates/bevy_ecs/src/schedule/graph/graph_map.rs:397`, `crates/bevy_ecs/src/schedule/graph/graph_map.rs:372`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a graph with edges a to b and b to c, and a second graph with a cycle a to b to a
 - **WHEN** both graphs are sorted
-- **THEN** the first yields a, b, c and the second yields a cycle error naming a and b
+- **THEN** the first yields a, b, c and the second yields a cycle error holding the one simple cycle over a and b
+
+#### Scenario: Self-loop
+
+- **GIVEN** a graph with edges a to b and b to b
+- **WHEN** the graph is sorted
+- **THEN** a loop error naming b is returned
 
 #### Scenario: Negative control
 
@@ -22,15 +28,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/graph_map.rs:368`, `cra
 
 ### Requirement: HEB-180 Graph node order
 
-The Hearth graph library shall list nodes, neighbours and edges in the order they were added.
+The Hearth graph library shall list nodes in insertion order and the neighbours of a node in edge insertion order, where removing a node or an edge moves the last entry of the affected list into the removed position.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/graph_map.rs:72`, `crates/bevy_ecs/src/schedule/graph/graph_map.rs:224`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/graph_map.rs:225`, `crates/bevy_ecs/src/schedule/graph/graph_map.rs:125`, `crates/bevy_ecs/src/schedule/graph/graph_map.rs:159`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** nodes c, a, b added in that order
 - **WHEN** the nodes are listed
 - **THEN** the list is c, a, b
+
+#### Scenario: Order after removal
+
+- **GIVEN** nodes 1, 2, 3, 4 added in that order
+- **WHEN** node 1 is removed and then node 4 is removed
+- **THEN** the node list is 4, 2, 3 after the first removal and 3, 2 after the second
 
 #### Scenario: Negative control
 
@@ -40,15 +52,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/graph_map.rs:72`, `crat
 
 ### Requirement: HEB-181 Directed acyclic graph analysis
 
-When a directed acyclic graph is analysed, the Hearth graph library shall report its reachability, its transitive reduction, its transitive closure and its redundant edges.
+When a directed acyclic graph is analysed, the Hearth graph library shall sort it and report its reachability, its connected and disconnected node pairs, its redundant edges, its transitive reduction and its transitive closure, or return the sort error.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/dag.rs:141`, `crates/bevy_ecs/src/schedule/graph/dag.rs:253`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/dag.rs:146`, `crates/bevy_ecs/src/schedule/graph/dag.rs:346`, `crates/bevy_ecs/src/schedule/graph/dag.rs:328`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a graph with edges a to b, b to c and a to c
 - **WHEN** it is analysed
-- **THEN** a to c is reported redundant and the reduction keeps a to b and b to c
+- **THEN** a to c is reported redundant, the pairs a and b, b and c, a and c are connected, and the reduction keeps a to b and b to c
 
 #### Scenario: Negative control
 
@@ -58,15 +70,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/dag.rs:141`, `crates/be
 
 ### Requirement: HEB-182 Dirty tracking of sorted graphs
 
-When an edge or node is added to a sorted directed acyclic graph, the Hearth graph library shall mark the graph dirty and sort it again before the next sorted read.
+When the underlying graph of a directed acyclic graph is borrowed mutably, including to add a node or an edge, the Hearth graph library shall mark it dirty so that a cached order read returns none until the next sorting read recomputes the order and clears the flag.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/dag.rs:62`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/dag.rs:55`, `crates/bevy_ecs/src/schedule/graph/dag.rs:80`, `crates/bevy_ecs/src/schedule/graph/dag.rs:92`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a sorted graph
-- **WHEN** an edge is added
-- **THEN** is_dirty is true until the next sorted read
+- **GIVEN** a graph with edge 1 to 2 that has been sorted
+- **WHEN** an edge 2 to 3 is added
+- **THEN** is_dirty is true and the cached order is none, and after the next sort the order is 1, 2, 3 and is_dirty is false
 
 #### Scenario: Negative control
 
@@ -76,15 +88,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/dag.rs:62`.
 
 ### Requirement: HEB-183 Node grouping
 
-When the nodes of a directed acyclic graph are grouped by key, the Hearth graph library shall return each group with its members, and flatten group nodes into edges between their members.
+When the nodes of a directed acyclic graph are grouped by key, the Hearth graph library shall give each key every value node reachable through it and its child keys, and flatten each key by redirecting its edges to its values or, for an empty group, by connecting its predecessors to its successors.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/dag.rs:175`, `crates/bevy_ecs/src/schedule/graph/dag.rs:506`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/dag.rs:535`, `crates/bevy_ecs/src/schedule/graph/dag.rs:547`, `crates/bevy_ecs/src/schedule/graph/dag.rs:587`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a graph where set S contains a and b, and S is before c
 - **WHEN** the groups are flattened
 - **THEN** edges a to c and b to c exist
+
+#### Scenario: Nested keys
+
+- **GIVEN** key K1 with values 10 and 11, and key K2 with value 20 and child key K1
+- **WHEN** the nodes are grouped by key
+- **THEN** K1 holds 10 and 11 and K2 holds 10, 11 and 20
 
 #### Scenario: Negative control
 
@@ -96,7 +114,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/dag.rs:175`, `crates/be
 
 If two groups of a directed acyclic graph that are ordered relative to each other share a member, then the Hearth graph library shall report an overlapping group error.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/dag.rs:725`, `crates/bevy_ecs/src/schedule/graph/dag.rs:456`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/dag.rs:471`, `crates/bevy_ecs/src/schedule/graph/dag.rs:472`.
 
 #### Scenario: Acceptance
 

@@ -6,7 +6,7 @@
 
 When two component accesses are compared, the Hearth access model shall report them as compatible exactly in the case that neither access writes a component that the other access reads or writes.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:227`, `crates/bevy_ecs/src/query/access.rs:430`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:433`, `crates/bevy_ecs/src/query/access.rs:295`.
 
 #### Scenario: Acceptance
 
@@ -22,15 +22,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:227`, `crates/bevy_ecs
 
 ### Requirement: HEB-034 Access conflict report
 
-When two accesses conflict, the Hearth access model shall report the set of conflicting component identifiers, or report all components for an access that covers every component.
+When two accesses are compared for conflicts, the Hearth access model shall report the components that one access writes and the other access reads or writes, or report all components for an unbounded conflict set.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:444`, `crates/bevy_ecs/src/query/access.rs:650`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:447`, `crates/bevy_ecs/src/query/access.rs:451`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** access X writing A and B and access Y reading B and C
 - **WHEN** the conflicts of X and Y are requested
 - **THEN** the report names exactly B
+
+#### Scenario: Unbounded conflict
+
+- **GIVEN** access X writing all components, access Y reading all components, and access Z reading only A
+- **WHEN** the conflicts of X with Y and of X with Z are requested
+- **THEN** X and Y report all components, since both sides are unbounded, and X and Z report exactly A
 
 #### Scenario: Negative control
 
@@ -40,15 +46,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:444`, `crates/bevy_ecs
 
 ### Requirement: HEB-035 Filter-disjoint accesses
 
-When two filtered accesses have filters that no single entity can satisfy together, the Hearth access model shall report them compatible even when their component accesses conflict.
+When two filtered accesses have conflicting component accesses, the Hearth access model shall report them compatible exactly in the case that every filter clause of one access is ruled out by every filter clause of the other through a component that one clause requires and the other clause excludes.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:609`, `crates/bevy_ecs/src/query/access.rs:916`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:804`, `crates/bevy_ecs/src/query/access.rs:953`, `crates/bevy_ecs/src/query/access.rs:793`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** query X writing A with B and query Y writing A without B
 - **WHEN** X and Y are compared
 - **THEN** they are reported compatible
+
+#### Scenario: Contradiction inside one clause
+
+- **GIVEN** query X writing A with B and without B in one clause, and query Y writing A with no filter
+- **WHEN** X and Y are compared
+- **THEN** they are reported incompatible, since a clause that contradicts itself is not treated as ruled out
 
 #### Scenario: Negative control
 
@@ -58,9 +70,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:609`, `crates/bevy_ecs
 
 ### Requirement: HEB-036 System access set
 
-When an access set is compared with another access set, the Hearth access model shall report a conflict exactly in the case that some pair of their filtered accesses conflicts.
+When an access set is compared with another access set, the Hearth access model shall report a conflict exactly in the case that at least one pair of their filtered accesses conflicts.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:965`, `crates/bevy_ecs/src/query/access.rs:996`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:1019`, `crates/bevy_ecs/src/query/access.rs:1024`, `crates/bevy_ecs/src/query/access.rs:1036`.
 
 #### Scenario: Acceptance
 
@@ -78,13 +90,13 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:965`, `crates/bevy_ecs
 
 The Hearth component set shall return for union, intersection, difference, subset and disjointness the same results as the operations on the mathematical sets it represents, including complemented sets.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:1140`, `crates/bevy_ecs/src/query/access.rs:13`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:140`, `crates/bevy_ecs/src/query/access.rs:180`, `crates/bevy_ecs/src/query/access.rs:206`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** set S = {1, 3} and the complement of {3}
-- **WHEN** union, intersection, difference, subset and disjointness are computed
-- **THEN** each result equals the result over the represented sets
+- **GIVEN** set S = {1, 3} and set T = the complement of {3}
+- **WHEN** union, intersection, difference S minus T, subset S of T and disjointness of S and T are computed
+- **THEN** the union is all components, the intersection is {1}, the difference is {3}, S is not a subset of T and S and T are not disjoint
 
 #### Scenario: Negative control
 
@@ -94,15 +106,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:1140`, `crates/bevy_ec
 
 ### Requirement: HEB-038 Unbounded access iteration
 
-If the components of an access that reads or writes all components are listed, then the Hearth access model shall return an unbounded access error.
+If the components of an access are listed while its read set covers all components except a finite exclusion list, then the Hearth access model shall return an unbounded access error that records whether its reads and its writes are unbounded.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:532`, `crates/bevy_ecs/src/query/access.rs:560`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:535`, `crates/bevy_ecs/src/query/access.rs:560`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** an access that writes all components
 - **WHEN** its component list is requested
 - **THEN** an unbounded access error is returned
+
+#### Scenario: Read all with an exception
+
+- **GIVEN** an access that reads all components and then removes its read of A
+- **WHEN** its component list is requested
+- **THEN** an unbounded access error with reads unbounded and writes bounded is returned
 
 #### Scenario: Negative control
 
@@ -114,7 +132,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:532`, `crates/bevy_ecs
 
 When an access that reads or writes whole entities is compared with a component access, the Hearth access model shall report a conflict for each component that one side writes and the other side can read, excluding components named in an except list.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access_iter.rs:20`, `crates/bevy_ecs/src/query/access_iter.rs:114`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:447`, `crates/bevy_ecs/src/query/access.rs:182`, `crates/bevy_ecs/src/query/access.rs:378`.
 
 #### Scenario: Acceptance
 
@@ -130,15 +148,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access_iter.rs:20`, `crates/bevy
 
 ### Requirement: HEB-040 System-level access
 
-When a system access is compared with another, the Hearth access model shall report exclusive world access as conflicting with every other access and shared world access as conflicting with every write.
+When two system accesses are compared, the Hearth access model shall report a system with no world access as compatible with every system, an exclusive system as conflicting with every system that has shared or exclusive access, and two shared systems as conflicting exactly in the case that their access sets conflict.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/access.rs:14`, `crates/bevy_ecs/src/system/access.rs:52`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/access.rs:54`, `crates/bevy_ecs/src/system/access.rs:58`, `crates/bevy_ecs/src/system/access.rs:55`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** one exclusive system access, one shared world access and one access writing A
+- **GIVEN** a system access N with no world access, an exclusive access X, and shared accesses S1 and S2 that each read A
 - **WHEN** the accesses are compared in pairs
-- **THEN** exclusive conflicts with both and shared conflicts with the write of A
+- **THEN** N is compatible with X, X conflicts with S1 and with another exclusive access, and S1 is compatible with S2
+
+#### Scenario: Shared write conflict
+
+- **GIVEN** a shared access reading A and a shared access writing A
+- **WHEN** the two are compared
+- **THEN** they conflict on A
 
 #### Scenario: Negative control
 
@@ -150,13 +174,19 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/access.rs:14`, `crates/bevy_ecs
 
 If a system requires shared world access while it holds exclusive access, or exclusive access while it holds any other access, then the Hearth access model shall reject the requirement.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/access.rs:173`, `crates/bevy_ecs/src/system/access.rs:205`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/access.rs:184`, `crates/bevy_ecs/src/system/access.rs:206`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a system access that is already exclusive
 - **WHEN** shared access is required
 - **THEN** the requirement is rejected
+
+#### Scenario: Exclusive after any access
+
+- **GIVEN** one system access that is already shared and another that is already exclusive
+- **WHEN** exclusive access is required on each
+- **THEN** both requirements are rejected with a B0002 conflict panic
 
 #### Scenario: Negative control
 
