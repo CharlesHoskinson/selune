@@ -6,7 +6,7 @@
 
 When BSN scene text lists components for one entity, the Hearth BSN generator shall produce a scene that inserts each listed component, named by a short or fully qualified type path, into the spawned entity, using the type default for fields the text does not write.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/parse.rs:327`, `crates/bevy_scene/macros/src/bsn/codegen.rs:326`, `crates/bevy_scene/src/lib.rs:994`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/parse.rs:133`, `crates/bevy_scene/macros/src/bsn/codegen.rs:326`, `crates/bevy_scene/src/resolved_scene.rs:416`, `crates/bevy_scene/src/lib.rs:994`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -108,7 +108,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-156 BSN expressions
 
-When BSN text uses a braced expression, a variable, a closure, a tuple or a range as a value, the Hearth BSN generator shall evaluate it once, at construction of the scene value, and convert the result into the target field type.
+When BSN text uses a braced expression, a variable, a closure, a tuple or a range as a value, the Hearth BSN generator shall evaluate it once at construction of the scene value, converting each braced expression, variable, closure and tuple element into its target type and building a range from its bounds without converting the range.
 
 Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/codegen.rs:819`, `crates/bevy_scene/macros/src/bsn/codegen.rs:52`, `crates/bevy_scene/macros/src/bsn/codegen.rs:932`, `crates/bevy_scene/src/lib.rs:1695`.
 
@@ -122,9 +122,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Range with non-literal bounds
 
-- **GIVEN** a BSN field value written as a range whose bounds are variables start = 2 and end = 5
+- **GIVEN** a component Span(Range of u32), a variable count = 5 and the BSN text Span(0..count)
 - **WHEN** the scene is spawned
-- **THEN** the field holds the range 2..5
+- **THEN** the entity holds Span(0..5)
 
 #### Scenario: Negative control
 
@@ -136,7 +136,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 If BSN text assigns one field twice in one value, leaves a non-shorthand field without a value, uses struct update syntax in an enum variant or sets a prop field on a normal component, then the Hearth BSN generator shall report a diagnostic there and still generate the rest.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/codegen.rs:623`, `crates/bevy_scene/macros/src/bsn/codegen.rs:540`, `crates/bevy_scene/macros/src/bsn/codegen.rs:773`, `crates/bevy_scene/macros/src/bsn/codegen.rs:122`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/codegen.rs:623`, `crates/bevy_scene/macros/src/bsn/codegen.rs:540`, `crates/bevy_scene/macros/src/bsn/codegen.rs:773`, `crates/bevy_scene/macros/src/bsn/codegen.rs:529`, `crates/bevy_scene/macros/src/bsn/codegen.rs:606`, `crates/bevy_scene/macros/src/bsn/codegen.rs:122`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -166,9 +166,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-158 Children and related scenes
 
-When BSN text writes a relationship target component followed by a bracketed scene list, the Hearth scene system shall spawn one related entity per listed scene, holding the relationship to the scene entity, in list order.
+When BSN text writes a relationship target component followed by a bracketed scene list, the Hearth scene system shall apply each listed scene in list order to a related entity holding the relationship to the scene entity, spawning a new entity for each listed scene except one whose hash name is already bound in the same scope, which reuses the bound entity.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/parse.rs:140`, `crates/bevy_scene/src/scene.rs:398`, `crates/bevy_scene/src/resolved_scene.rs:385`, `crates/bevy_scene/src/lib.rs:1237`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/parse.rs:140`, `crates/bevy_scene/src/scene.rs:398`, `crates/bevy_scene/src/resolved_scene.rs:370`, `crates/bevy_scene/src/resolved_scene.rs:385`, `crates/bevy_ecs/src/template.rs:100`, `crates/bevy_scene/src/lib.rs:1237`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -184,6 +184,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the scene is spawned
 - **THEN** A has children B then C, B has the single child X and C has the single child Y
 
+#### Scenario: Repeated hash name reuses the entity
+
+- **GIVEN** the BSN text #P Children [ #X A -- #X B ]
+- **WHEN** the scene is spawned
+- **THEN** both listed scenes are applied to one entity, which holds Name(X), A, B and the relationship to P
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-158
@@ -194,7 +200,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 When BSN text names an entity with a hash name, the Hearth scene system shall insert a name component with that text and resolve every use of that hash name in the same scope, including forward uses and scene function arguments, to that entity.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/codegen.rs:387`, `crates/bevy_scene/src/scene.rs:479`, `crates/bevy_scene/src/resolved_scene.rs:234`, `crates/bevy_scene/macros/src/bsn/codegen.rs:828`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/codegen.rs:387`, `crates/bevy_scene/src/scene.rs:479`, `crates/bevy_scene/src/resolved_scene.rs:234`, `crates/bevy_scene/macros/src/bsn/codegen.rs:823`, `crates/bevy_scene/macros/src/bsn/codegen.rs:916`, `crates/bevy_scene/src/lib.rs:2778`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -209,6 +215,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** the BSN text Reference(#Last) Children [ #First -- #Second -- #Last ]
 - **WHEN** the scene is spawned
 - **THEN** the root Reference holds the third child, whose name is Last
+
+#### Scenario: Hash name as a scene function argument
+
+- **GIVEN** a scene function widget(entity) that returns Reference(entity), and the BSN text #Name Children [ @widget(#Name) ]
+- **WHEN** the scene is spawned
+- **THEN** the child Reference holds the root entity
 
 #### Scenario: Negative control
 
@@ -270,9 +282,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-162 Scene composition
 
-When a scene includes another scene, the Hearth scene system shall apply the patches of the included scene at the position of the inclusion, so that later patches override the fields they set and its related scenes come before later ones.
+When a scene includes another scene with the at prefix, the Hearth scene system shall apply the patches of the included scene at the position of the inclusion, so that later patches override the fields they set and its related scenes come before later ones.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/codegen.rs:888`, `crates/bevy_scene/src/scene.rs:193`, `crates/bevy_scene/src/lib.rs:1076`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/parse.rs:118`, `crates/bevy_scene/macros/src/bsn/codegen.rs:888`, `crates/bevy_scene/src/scene.rs:193`, `crates/bevy_scene/src/lib.rs:1076`, `crates/bevy_scene/src/lib.rs:1190`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -464,9 +476,11 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-169 Immediate spawn with unloaded dependencies
 
-If an immediate world spawn cannot resolve the scene because an included cached scene asset is not loaded, or a template of the root scene fails to build, then the Hearth scene system shall return a spawn error and leave the entity count unchanged.
+If an immediate world spawn cannot resolve the scene because an included cached scene asset is not loaded, or a template of the root scene fails to build, then the Hearth scene system shall return a spawn error and despawn the root entity it spawned.
 
 Source: Bevy v0.20.1 `crates/bevy_scene/src/scene.rs:440`, `crates/bevy_scene/src/spawn.rs:185`, `crates/bevy_scene/src/resolved_scene.rs:55`, `crates/bevy_scene/src/lib.rs:2957`.
+
+Known Bevy quirk: only the root entity is despawned, as the doc comment at `crates/bevy_scene/src/resolved_scene.rs:48` states, so an empty entity that an earlier template spawned for a forward hash name reference at `crates/bevy_ecs/src/template.rs:109` stays in the world.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -481,6 +495,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** a scene with a template that fails to build
 - **WHEN** it is spawned with the immediate world call
 - **THEN** a spawn error is returned, the entity count is unchanged and already built component values are dropped
+
+#### Scenario: Forward reference placeholder survives
+
+- **GIVEN** the BSN text Reference(#Later) Fail Children [ #Later ], where Fail is a template that fails to build
+- **WHEN** it is spawned with the immediate world call
+- **THEN** a spawn error is returned and the entity count has grown by one, the empty entity spawned for Later
 
 #### Scenario: Negative control
 
@@ -618,9 +638,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRF-174 fails
 
-### Requirement: HRF-175 One-shot systems in scenes
+### Requirement: HRF-175 Spawn a scene on each system run
 
-When a spawn system built from a scene function runs, the Hearth scene system shall call the function and spawn the returned scene immediately into the world on each run, returning any spawn error as the system result.
+When a spawn system built from a scene function or a scene list function runs, the Hearth scene system shall call the function and spawn the returned scene or scene list immediately into the world on each run, returning any spawn error as the system result.
 
 Source: Bevy v0.20.1 `crates/bevy_scene/src/spawn_system.rs:15`, `crates/bevy_scene/src/spawn_system.rs:31`.
 
@@ -663,3 +683,29 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-176
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRF-176 fails
+
+### Requirement: HRF-245 Cached prefix diagnostics
+
+If BSN text puts the cached prefix on an entry that is not the first entry of an entity, or on a scene that is not an asset path, then the Hearth BSN generator shall reject the text with a diagnostic at that entry.
+
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/parse.rs:81`, `crates/bevy_scene/macros/src/bsn/parse.rs:70`, `crates/bevy_scene/macros/src/bsn/parse.rs:108`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** the BSN text Foo :"b.bsn"
+- **WHEN** the generator runs
+- **THEN** it reports that caching entries after the first is not supported
+
+#### Scenario: Cached prefix on a scene function
+
+- **GIVEN** the BSN text :a()
+- **WHEN** the generator runs
+- **THEN** it reports that caching is only supported for asset scenes
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-245
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-245 fails

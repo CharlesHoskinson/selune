@@ -218,9 +218,11 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-138 Unregistered types on write
 
-If a dynamic world or world asset being written holds a component or resource whose type is missing from the registry or lacks component or resource type data, then the Hearth world serializer shall stop and return the matching spawn error naming the type.
+If a dynamic world or world asset being written holds a component or resource whose type is missing from the registry or lacks component or resource type data, other than a world asset component whose clone behaviour is ignore, then the Hearth world serializer shall stop and return the matching spawn error naming the type.
 
-Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/dynamic_world.rs:118`, `crates/bevy_world_serialization/src/dynamic_world.rs:123`, `crates/bevy_world_serialization/src/dynamic_world.rs:129`, `crates/bevy_world_serialization/src/dynamic_world.rs:174`, `crates/bevy_world_serialization/src/world_asset.rs:101`, `crates/bevy_world_serialization/src/world_asset.rs:175`.
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/dynamic_world.rs:118`, `crates/bevy_world_serialization/src/dynamic_world.rs:123`, `crates/bevy_world_serialization/src/dynamic_world.rs:129`, `crates/bevy_world_serialization/src/dynamic_world.rs:174`, `crates/bevy_world_serialization/src/world_asset.rs:101`, `crates/bevy_world_serialization/src/world_asset.rs:161`, `crates/bevy_world_serialization/src/world_asset.rs:170`, `crates/bevy_world_serialization/src/world_asset.rs:175`.
+
+Deviation from Bevy v0.20.1: a world asset component or resource with no Rust type id returns the unregistered-type error instead of panicking, citing `crates/bevy_world_serialization/src/world_asset.rs:169` and `crates/bevy_world_serialization/src/world_asset.rs:98`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -254,6 +256,18 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** it is written into a world
 - **THEN** an unregistered-type error names the type name
 
+#### Scenario: World asset ignored component
+
+- **GIVEN** a world asset holding an unregistered component whose clone behaviour is ignore
+- **WHEN** it is written into a world
+- **THEN** no error is returned and that component is not copied
+
+#### Scenario: World asset component without type id
+
+- **GIVEN** a world asset holding a dynamically registered component with no Rust type id
+- **WHEN** it is written into a world
+- **THEN** an unregistered-type error names the component name
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-138
@@ -262,9 +276,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-139 World serialization format
 
-When a dynamic world is serialized, the Hearth world serializer shall write a struct whose resources field maps each resource type path to its value and whose entities field maps each entity identifier to a struct whose components field maps each component type path to its value, with type paths sorted.
+Where the serialize feature is enabled, when a dynamic world is serialized, the Hearth world serializer shall write a struct whose resources field maps each resource type path to its value and whose entities field maps each entity identifier to a struct whose components field maps each component type path to its value, with type paths sorted.
 
-Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/serde.rs:80`, `crates/bevy_world_serialization/src/serde.rs:112`, `crates/bevy_world_serialization/src/serde.rs:139`, `crates/bevy_world_serialization/src/serde.rs:186`, `crates/bevy_world_serialization/src/dynamic_world.rs:229`, `crates/bevy_world_serialization/src/serde.rs:672`.
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/serde.rs:80`, `crates/bevy_world_serialization/src/serde.rs:112`, `crates/bevy_world_serialization/src/serde.rs:139`, `crates/bevy_world_serialization/src/serde.rs:186`, `crates/bevy_world_serialization/src/dynamic_world.rs:229`, `crates/bevy_world_serialization/src/serde.rs:672`, `crates/bevy_world_serialization/src/dynamic_world.rs:228`, `crates/bevy_world_serialization/src/lib.rs:24`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -282,9 +296,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-140 World deserialization
 
-When world text is deserialized with a type registry, the Hearth world serializer shall build a dynamic world holding the listed resources and entities, and return an error for a missing or duplicate field, a duplicate type in one map, or an unregistered type path.
+Where the serialize feature is enabled, when world text is deserialized with a type registry, the Hearth world serializer shall build a dynamic world holding the listed resources and entities, and return an error for a missing or duplicate field, a duplicate type in one map, or an unregistered type path.
 
-Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/serde.rs:231`, `crates/bevy_world_serialization/src/serde.rs:282`, `crates/bevy_world_serialization/src/serde.rs:355`, `crates/bevy_world_serialization/src/serde.rs:508`, `crates/bevy_world_serialization/src/serde.rs:519`, `crates/bevy_world_serialization/src/serde.rs:742`.
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/serde.rs:231`, `crates/bevy_world_serialization/src/serde.rs:282`, `crates/bevy_world_serialization/src/serde.rs:355`, `crates/bevy_world_serialization/src/serde.rs:508`, `crates/bevy_world_serialization/src/serde.rs:519`, `crates/bevy_world_serialization/src/serde.rs:742`, `crates/bevy_world_serialization/src/lib.rs:24`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -314,9 +328,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-141 Binary world formats
 
-When a dynamic world is serialized to a non-self-describing binary format or to MessagePack and deserialized with the same format and registry, the Hearth world serializer shall reproduce the same entities with equal component values.
+Where the serialize feature is enabled, when a dynamic world is serialized to a non-self-describing binary format or to MessagePack and deserialized with the same format and registry, the Hearth world serializer shall reproduce the same entities with equal component values.
 
-Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/serde.rs:258`, `crates/bevy_world_serialization/src/serde.rs:415`, `crates/bevy_world_serialization/src/serde.rs:496`, `crates/bevy_world_serialization/src/serde.rs:904`, `crates/bevy_world_serialization/src/serde.rs:945`.
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/serde.rs:258`, `crates/bevy_world_serialization/src/serde.rs:415`, `crates/bevy_world_serialization/src/serde.rs:496`, `crates/bevy_world_serialization/src/serde.rs:904`, `crates/bevy_world_serialization/src/serde.rs:945`, `crates/bevy_world_serialization/src/lib.rs:24`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -340,17 +354,29 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-142 World asset
 
-The Hearth world serializer shall hold a world asset as an owned world that can be built from a dynamic world, cloned with a type registry and written into another world with an entity map.
+The Hearth world serializer shall hold a world asset as an owned world that can be built from a dynamic world, cloned with a type registry and written into another world with an entity map, copying onto each non-resource entity every registered component whose clone behaviour is not ignore and remapping entity references through the map.
 
-Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/world_asset.rs:23`, `crates/bevy_world_serialization/src/world_asset.rs:35`, `crates/bevy_world_serialization/src/world_asset.rs:50`, `crates/bevy_world_serialization/src/world_asset.rs:64`.
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/world_asset.rs:23`, `crates/bevy_world_serialization/src/world_asset.rs:35`, `crates/bevy_world_serialization/src/world_asset.rs:50`, `crates/bevy_world_serialization/src/world_asset.rs:64`, `crates/bevy_world_serialization/src/world_asset.rs:134`, `crates/bevy_world_serialization/src/world_asset.rs:161`, `crates/bevy_world_serialization/src/world_asset.rs:191`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:1093`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a dynamic world with one entity
+- **GIVEN** a dynamic world with one entity holding registered component A with value 42
 - **WHEN** a world asset is built from it, cloned and written into a new world
-- **THEN** the new world holds an entity with the same components
+- **THEN** the new world holds one new entity with A 42 and the entity map maps the source entity to it
+
+#### Scenario: Ignored component not copied
+
+- **GIVEN** a world asset entity holding registered component A and a component whose clone behaviour is ignore
+- **WHEN** the world asset is written into a world
+- **THEN** the written entity holds A only
+
+#### Scenario: Child order kept
+
+- **GIVEN** a world asset root whose children are child0 with ComponentF, child1 with ComponentA x 1.0 and child2 with ComponentA x 2.0, in that order, with child0 in a newer archetype
+- **WHEN** the world asset is spawned under an entity
+- **THEN** the spawned root lists its children in the order child0, child1, child2
 
 #### Scenario: Negative control
 
@@ -360,9 +386,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-143 World asset loader
 
-When an asset file with extension scn or scn.ron is loaded, the Hearth world serializer shall deserialize it as world RON text into a dynamic world asset and report a loader error for unreadable or malformed text.
+Where the serialize feature is enabled, when an asset file with extension scn or scn.ron is loaded, the Hearth world serializer shall deserialize it as world RON text into a dynamic world asset and report a loader error for unreadable or malformed text.
 
-Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/world_asset_loader.rs:55`, `crates/bevy_world_serialization/src/world_asset_loader.rs:73`, `crates/bevy_world_serialization/src/world_asset_loader.rs:40`.
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/world_asset_loader.rs:55`, `crates/bevy_world_serialization/src/world_asset_loader.rs:73`, `crates/bevy_world_serialization/src/world_asset_loader.rs:40`, `crates/bevy_world_serialization/src/world_asset_loader.rs:49`, `crates/bevy_world_serialization/src/lib.rs:62`.
 
 Host: native: file read through the asset reader host extern; wasm-gc: asset bytes through the bevy_asset reader (opfs_file_read_into_arena for OPFS paths; HTTP fetch is a bevy_asset bridge gap).
 
@@ -412,7 +438,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-145 Immediate instance spawning
 
-When a world asset or dynamic world is spawned synchronously, the Hearth world instance spawner shall write the instance into the world and record it before returning its instance identifier, or return the non-existent world error for a missing asset or any write error.
+When a world asset or dynamic world is spawned synchronously, the Hearth world instance spawner shall write the instance into the world and record it before returning its instance identifier, or return the non-existent world error for a missing asset and the write error itself for a failed write.
 
 Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/world_asset_spawner.rs:312`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:273`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:297`.
 
@@ -438,9 +464,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-146 Instance ready event
 
-When the spawner run spawns or respawns a world instance, the Hearth world instance spawner shall trigger one instance-ready event with the instance identifier on its parent entity, or on the placeholder entity for an instance without a parent.
+When a spawner run processes its queues, the Hearth world instance spawner shall trigger one instance-ready event with the instance identifier for each instance spawned or respawned since the previous run, synchronous spawns included, on its parent entity, or on the placeholder entity for an instance without a parent.
 
-Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/world_asset_spawner.rs:522`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:642`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:33`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:996`.
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/world_asset_spawner.rs:522`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:642`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:33`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:996`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:293`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:332`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -455,6 +481,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** an observer of instance-ready events
 - **WHEN** a dynamic world is spawned without a parent and the app updates
 - **THEN** one event with the instance identifier targets the placeholder entity
+
+#### Scenario: Synchronous spawn
+
+- **GIVEN** an observer of instance-ready events and a loaded dynamic world
+- **WHEN** the dynamic world is spawned synchronously and the spawner runs once
+- **THEN** no event fires before the run and one event with the instance identifier targets the placeholder entity during it
 
 #### Scenario: Negative control
 
@@ -510,7 +542,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-149 Respawn after asset change
 
-When a world asset or dynamic world with spawned instances is modified, the Hearth world instance spawner shall despawn the entities of each instance at the next spawner run and write the instance afresh under its parent, ignoring a modification within the debounce window of an earlier event for that asset.
+When a spawner run reads a modified event for a world asset or dynamic world with spawned instances and no earlier event for that asset in that run or the three runs before it, the Hearth world instance spawner shall despawn the entities of each instance and write the instance afresh under its parent.
 
 Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/world_asset_spawner.rs:358`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:388`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:593`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:644`, `crates/bevy_world_serialization/src/lib.rs:169`.
 
@@ -522,11 +554,11 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the asset is replaced by one whose root has a single Triangle child and the app updates
 - **THEN** R has one child root whose only child holds Triangle, and the Rectangle and Circle entities are gone
 
-#### Scenario: Debounced modification
+#### Scenario: Modification after the window
 
-- **GIVEN** a world asset added in the current spawner run
-- **WHEN** a modified event for it arrives within the next two spawner runs
-- **THEN** the instances are not rewritten for that event
+- **GIVEN** a spawned world asset whose added event was read in spawner run k and no other event for it
+- **WHEN** a modified event for it is read in run k plus 4
+- **THEN** each instance is despawned and written afresh in that run
 
 #### Scenario: Negative control
 
@@ -568,9 +600,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-151 World serialization plugin
 
-When the world serialization plugin is added, the Hearth world serializer shall register the world asset and dynamic world asset types, the world asset loader, the instance spawner resource, the root and spawner systems in that order, and root component removal hooks.
+Where the serialize feature is enabled, when the world serialization plugin is added, the Hearth world serializer shall register the world asset and dynamic world asset types, the world asset loader, the instance spawner resource, the root and spawner systems chained in that order in the scene spawn schedule, and root component removal hooks.
 
-Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/lib.rs:59`, `crates/bevy_world_serialization/src/lib.rs:64`, `crates/bevy_world_serialization/src/lib.rs:73`.
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/lib.rs:59`, `crates/bevy_world_serialization/src/lib.rs:64`, `crates/bevy_world_serialization/src/lib.rs:73`, `crates/bevy_world_serialization/src/lib.rs:57`, `crates/bevy_world_serialization/src/lib.rs:97`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -580,14 +612,178 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the world serialization plugin is added
 - **THEN** the asset types, the loader for scn files and the spawner resource are present
 
-#### Scenario: Serialize feature off
+#### Scenario: Root removal hook
 
-- **GIVEN** a build without the serialize feature
-- **WHEN** the plugin is added
-- **THEN** it registers nothing
+- **GIVEN** the plugin and an entity with a world asset root and a spawned instance
+- **WHEN** the root component is removed
+- **THEN** the removal hook drops the instance from the spawner records
 
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-151
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRF-151 fails
+
+### Requirement: HRF-238 World asset resource copy
+
+When a world asset is written into a world, the Hearth world serializer shall copy each resource of the asset world other than the default query filters resource into the destination world, overwriting any destination resource of the same type.
+
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/world_asset.rs:78`, `crates/bevy_world_serialization/src/world_asset.rs:82`, `crates/bevy_world_serialization/src/world_asset.rs:115`, `crates/bevy_world_serialization/src/world_asset.rs:123`.
+
+Deviation from Bevy v0.20.1: Bevy checks the destination world instead of the asset world for the source resource entity and looks the destination resource up by the asset world component id, so a resource is copied only when the destination already holds it at the same entity and the spawn branch is dead, contradicting the comment at `crates/bevy_world_serialization/src/world_asset.rs:115`, citing `crates/bevy_world_serialization/src/world_asset.rs:82`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a world asset whose world holds registered resource MyResource with foo 123
+- **WHEN** it is cloned with a type registry into a new world
+- **THEN** the new world holds MyResource with foo 123
+
+#### Scenario: Existing resource overwritten
+
+- **GIVEN** a destination world holding MyResource with foo 1 and a world asset holding MyResource with foo 123
+- **WHEN** the world asset is written into the destination world
+- **THEN** the destination world holds one MyResource with foo 123
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-238
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-238 fails
+
+### Requirement: HRF-239 Spawner write errors do not terminate
+
+If a queued spawn or a respawn in a spawner run fails with an error other than a missing asset, then the Hearth world instance spawner shall report the error, skip that instance and continue with the remaining requests of the run.
+
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/world_asset_spawner.rs:444`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:465`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:494`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:635`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:638`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:641`.
+
+Deviation from Bevy v0.20.1: Bevy panics on such an error and unwraps the respawn results, terminating the app, and drops the requests after the failing one because each queue was taken before the loop, citing `crates/bevy_world_serialization/src/world_asset_spawner.rs:635`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:638` and `crates/bevy_world_serialization/src/world_asset_spawner.rs:444`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** two loaded dynamic worlds queued for spawning, the first holding a component type registered without component type data and the second valid
+- **WHEN** the spawner runs
+- **THEN** an unregistered-component error is reported, the second instance is spawned and ready, the first never becomes ready, and the app keeps running
+
+#### Scenario: Respawn failure
+
+- **GIVEN** a spawned world asset replaced by one holding a component type missing from the registry
+- **WHEN** the spawner run reads its modified event
+- **THEN** an unregistered-type error is reported and the spawner run completes
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-239
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-239 fails
+
+### Requirement: HRF-240 Despawn of a queued instance
+
+When an instance is despawned while its spawn request is still queued, the Hearth world instance spawner shall remove that queued request so that the instance is never spawned.
+
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/world_asset_spawner.rs:213`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:218`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:257`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:702`.
+
+Deviation from Bevy v0.20.1: Bevy despawns an instance only once it is spawned, so a queued request stays and spawns later beside its replacement, contradicting the despawn_instance documentation at `crates/bevy_world_serialization/src/world_asset_spawner.rs:213`, citing `crates/bevy_world_serialization/src/world_asset_spawner.rs:257`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** an entity whose world asset root was set to handle H1 that is still loading, after one app update
+- **WHEN** the root is changed to loaded handle H2, the app updates, and H1 then finishes loading and the app updates again
+- **THEN** the entity has one child root, from H2, and no instance of H1 is spawned
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-240
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-240 fails
+
+### Requirement: HRF-241 Plugin without serialize feature
+
+Where the serialize feature is disabled, when the world serialization plugin is added, the Hearth world serializer shall register no asset type, asset loader, resource, system or component hook.
+
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/lib.rs:121`, `crates/bevy_world_serialization/src/lib.rs:24`, `crates/bevy_world_serialization/src/world_asset_loader.rs:49`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a build without the serialize feature and an app with the asset plugin
+- **WHEN** the world serialization plugin is added
+- **THEN** the app has no world asset type, no scn loader and no instance spawner resource
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-241
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-241 fails
+
+### Requirement: HRF-242 Serialize value without represented type
+
+If a dynamic world being serialized holds a component or resource with no represented type, then the Hearth world serializer shall return a serialization error naming the value type path.
+
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/serde.rs:175`, `crates/bevy_world_serialization/src/serde.rs:181`.
+
+Deviation from Bevy v0.20.1: Bevy unwraps the represented type info while sorting the entries and panics, citing `crates/bevy_world_serialization/src/serde.rs:181`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a dynamic world with one entity holding a dynamic struct value with no represented type
+- **WHEN** the dynamic world is serialized to RON
+- **THEN** a serialization error naming the dynamic struct type path is returned and no text is produced
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-242
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-242 fails
+
+### Requirement: HRF-243 Extract a missing entity
+
+If an entity given to the dynamic world builder for extraction does not exist in the world, then the Hearth world serializer shall skip that entity and add no dynamic entity for it.
+
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/dynamic_world_builder.rs:293`, `crates/bevy_world_serialization/src/dynamic_world_builder.rs:304`.
+
+Deviation from Bevy v0.20.1: Bevy looks the entity up with the panicking world entity accessor and terminates, citing `crates/bevy_world_serialization/src/dynamic_world_builder.rs:304`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a world where entity A was spawned and despawned and entity B holds a registered component
+- **WHEN** A and B are extracted and the builder is built
+- **THEN** the dynamic world holds B only
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-243
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-243 fails
+
+### Requirement: HRF-244 Debounced asset modification
+
+If a spawner run reads a modified event for a world asset or dynamic world while an earlier event for that asset was read in that run or in one of the three runs before it, then the Hearth world instance spawner shall leave the instances of that asset unchanged for that event and restart the debounce window.
+
+Source: Bevy v0.20.1 `crates/bevy_world_serialization/src/world_asset_spawner.rs:593`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:616`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:644`, `crates/bevy_world_serialization/src/lib.rs:214`.
+
+Known Bevy quirk: every added or modified event, ignored ones included, restarts a window that lasts until the age passes the threshold of 2, so a real change read in that window is never applied; a temporary fix for issue 12756, `crates/bevy_world_serialization/src/world_asset_spawner.rs:88`, `crates/bevy_world_serialization/src/world_asset_spawner.rs:644`, pinned by the extra updates at `crates/bevy_world_serialization/src/lib.rs:214`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a spawned world asset whose added event was read in spawner run k
+- **WHEN** a modified event for it is read in run k plus 3
+- **THEN** the instances are not rewritten for that event
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-244
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-244 fails

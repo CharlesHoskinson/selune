@@ -316,9 +316,10 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-116 Argument counts
 
-The Hearth function reflection shall represent accepted argument counts as a set of counts from 0 to 63, adding and removing counts idempotently, returning an out-of-bounds error for a count above 63 on create, add or remove, and reporting a count above 63 as not contained.
+The Hearth function reflection shall represent accepted argument counts as a set of counts from 0 to 63, adding and removing counts idempotently, returning an out-of-bounds error for a count above 63 on create, add or remove, and reporting every stored count as contained and a count above 63 as not contained on every target.
 
 Source: Bevy v0.20.1 `crates/bevy_reflect/src/func/args/count.rs:60`, `crates/bevy_reflect/src/func/args/count.rs:93`, `crates/bevy_reflect/src/func/args/count.rs:128`.
+Deviation from Bevy v0.20.1: contains bounds the count by usize::BITS, so on 32-bit targets a stored count from 32 to 63 reports false, contradicting the documented maximum of 63; Hearth checks against 63 on every target, citing `crates/bevy_reflect/src/func/args/count.rs:94` and `crates/bevy_reflect/src/func/args/count.rs:11`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -333,6 +334,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** an empty argument count set
 - **WHEN** it is tested for 64
 - **THEN** the test reports false and no error is returned
+
+#### Scenario: High stored count
+
+- **GIVEN** an argument count set holding 40, on native and on wasm-gc
+- **WHEN** it is tested for 40
+- **THEN** the test reports true on both targets
 
 #### Scenario: Negative control
 
@@ -437,3 +444,56 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-120
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRF-120 fails
+
+### Requirement: HRF-229 Function registration overwrite
+
+When a function is registered with overwrite, the Hearth function registry shall store it under its own name or a given name, replacing and returning any function already stored under that name, and return a missing name error for a function without a name.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/func/registry.rs:233`, `crates/bevy_reflect/src/func/registry.rs:268`, `crates/bevy_reflect/src/func/registry.rs:459`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a registry holding foo that returns 123
+- **WHEN** bar that returns 321 is registered with overwrite under the name of foo
+- **THEN** the overwrite returns the previous foo, the registry holds 1 function and calling the name returns owned 321
+
+#### Scenario: Unnamed closure
+
+- **GIVEN** an empty function registry
+- **WHEN** a closure returning 123 is registered with overwrite without a name
+- **THEN** the overwrite returns a missing name error and the registry stays empty
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-229
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-229 fails
+
+### Requirement: HRF-230 Too many function arguments
+
+If function info is built from a signature list that holds a signature with more than 63 arguments, then the Hearth function reflection shall return a too-many-arguments error whose message names that signature and the maximum of 63.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/func/info.rs:56`, `crates/bevy_reflect/src/func/info.rs:65`, `crates/bevy_reflect/src/func/error.rs:60`.
+Deviation from Bevy v0.20.1: the error message passes the literal 0 instead of the signature field, so it prints argument signature `0`; Hearth prints the signature, citing `crates/bevy_reflect/src/func/error.rs:60` and `crates/bevy_reflect/src/func/error.rs:62`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a signature list whose first signature takes 64 i32 arguments
+- **WHEN** function info is built from it
+- **THEN** the build returns a too-many-arguments error holding that 64-argument signature, and its message shows that signature and max 63
+
+#### Scenario: Overload over the limit
+
+- **GIVEN** a signature list of one signature taking two i32 arguments and a second taking 64 i32 arguments
+- **WHEN** function info is built from it
+- **THEN** the build returns a too-many-arguments error holding the second signature
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-230
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-230 fails

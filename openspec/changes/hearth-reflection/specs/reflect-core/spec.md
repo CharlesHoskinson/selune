@@ -144,7 +144,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 When a reflected value is applied to a target of the same kind, the Hearth reflect module shall update the target in place, applying matching fields and elements recursively, appending extra list elements and making map and set entries match the applied value.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/reflect.rs:211`, `crates/bevy_reflect/src/list.rs:461`, `crates/bevy_reflect/src/map.rs:599`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/reflect.rs:211`, `crates/bevy_reflect/src/list.rs:461`, `crates/bevy_reflect/src/map.rs:599`, `crates/bevy_reflect/src/set.rs:483`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -312,7 +312,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 If a dynamic value is given a represented type whose kind differs from the dynamic value kind, then the Hearth reflect module shall panic with a message that names the expected type info kind and the received type info.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/structs.rs:321`, `crates/bevy_reflect/src/array.rs:196`, `crates/bevy_reflect/src/list.rs:200`, `crates/bevy_reflect/src/lib.rs:2933`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/structs.rs:321`, `crates/bevy_reflect/src/array.rs:196`, `crates/bevy_reflect/src/list.rs:200`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -364,7 +364,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 If a reflected value cannot be cloned with reflect clone, then the Hearth reflect module shall return a not-implemented clone error with the type path, or for an ignored field without a clone attribute a field-not-cloneable error with field, optional variant and container type path.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/reflect.rs:320`, `crates/bevy_reflect/derive/src/derive_data.rs:722`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/reflect.rs:320`, `crates/bevy_reflect/derive/src/derive_data.rs:722`, `crates/bevy_reflect/derive/src/enum_utility.rs:364`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -390,7 +390,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 When two reflected values are compared for equality, the Hearth reflect module shall compare structured kinds part by part, return false for a different kind or size, use the registered equality of opaque values, and return no answer for any part without equality.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/structs.rs:605`, `crates/bevy_reflect/src/list.rs:486`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/structs.rs:605`, `crates/bevy_reflect/src/list.rs:486`, `crates/bevy_reflect/derive/src/container_attributes.rs:552`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -420,9 +420,11 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-017 Reflect partial ordering
 
-When two reflected values are ordered, the Hearth reflect module shall order sequences and maps lexicographically then by length, order structs, tuples and same-variant enums field by field, and give no ordering for mismatched kinds, sizes or variants, NaN, or values without ordering.
+When two reflected values are ordered, the Hearth reflect module shall order sequences and maps lexicographically then by length, order structs, tuples and same-variant enums field by field, comparing struct fields in differing orders by name, and give no ordering for mismatched kinds, struct or tuple sizes or variant names, NaN, values without ordering, or reordered fields whose comparisons disagree.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/list.rs:510`, `crates/bevy_reflect/src/enums/helpers.rs:98`, `crates/bevy_reflect/src/tuple.rs:468`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/list.rs:510`, `crates/bevy_reflect/src/map.rs:513`, `crates/bevy_reflect/src/structs.rs:633`, `crates/bevy_reflect/src/structs.rs:662`, `crates/bevy_reflect/src/enums/helpers.rs:98`, `crates/bevy_reflect/src/tuple.rs:468`.
+
+Known Bevy quirk: different variant names give no ordering although the doc comment at `crates/bevy_reflect/src/enums/helpers.rs:96` says variants order by index; the code at `crates/bevy_reflect/src/enums/helpers.rs:105` and the test at `crates/bevy_reflect/src/lib.rs:1702` pin no ordering.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -434,7 +436,13 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Different enum variants
 
-- **GIVEN** enum values A(1) and B of the same enum without an ordering attribute
+- **GIVEN** enum values Top and Center of the same enum without a reflect ordering attribute
+- **WHEN** they are ordered
+- **THEN** no ordering is returned
+
+#### Scenario: Reordered struct fields disagree
+
+- **GIVEN** a struct S with a = 1 and b = 0, and a dynamic struct with b = 1 inserted before a = 0
 - **WHEN** they are ordered
 - **THEN** no ordering is returned
 
@@ -510,9 +518,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-020 Reflect display formatting
 
-When a reflected value is display formatted, the Hearth reflect module shall prefix structs, tuple structs and enums with their full type path, write opaque values as debug text, indent two spaces per level, collapse empty containers and truncate a type repeated among its ancestors.
+When a reflected value is display formatted, the Hearth reflect module shall prefix structs, tuple structs and enums with their full type path or an unknown placeholder for a value with no represented type, write opaque values as debug text, indent two spaces per level, collapse empty containers and truncate a type repeated among its ancestors.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/display.rs:54`, `crates/bevy_reflect/src/display.rs:104`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/display.rs:54`, `crates/bevy_reflect/src/display.rs:104`, `crates/bevy_reflect/src/display.rs:424`, `crates/bevy_reflect/src/display.rs:432`, `crates/bevy_reflect/src/display.rs:471`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -528,6 +536,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** each is display formatted
 - **THEN** the outputs are the type path with {}, [] and {}
 
+#### Scenario: Struct without a represented type
+
+- **GIVEN** a dynamic struct with x = 1 and y = 2 and no represented type
+- **WHEN** it is display formatted
+- **THEN** the struct is prefixed with the Unknown Struct placeholder in angle brackets and x: 1 and y: 2 are written on their own lines indented two spaces
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-020
@@ -536,9 +550,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-021 From reflect constructs concrete values
 
-When from reflect is called for type T with a reflected value of the kind of T, the Hearth reflect module shall build a T from its fields, using defaults for ignored fields and for absent fields with a default, and return no value for another kind or an absent required field.
+When from reflect is called for type T with a reflected value of the kind of T, the Hearth reflect module shall build a T from its fields, using defaults for ignored fields, for absent fields with a field default and for every absent field of a type with a container default, and return no value for another kind or an absent required field.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/from_reflect.rs:203`, `crates/bevy_reflect/derive/src/from_reflect.rs:166`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/from_reflect.rs:203`, `crates/bevy_reflect/derive/src/from_reflect.rs:144`, `crates/bevy_reflect/derive/src/from_reflect.rs:166`, `crates/bevy_reflect/derive/src/from_reflect.rs:284`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -553,6 +567,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** a dynamic struct with no fields and a type whose field a has no default attribute
 - **WHEN** the type is built from the dynamic struct
 - **THEN** no value is returned
+
+#### Scenario: Container default fills absent fields
+
+- **GIVEN** a type MyStruct with a container default of foo = Hello and ignored bar = 123, and an empty dynamic struct
+- **WHEN** MyStruct is built from the dynamic struct
+- **THEN** the result has foo = Hello and bar = 123
 
 #### Scenario: Negative control
 
@@ -604,7 +624,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 When a conversion from type A to type B is registered and a reflected A is converted with the conversion type data of B, the Hearth reflect module shall return the converted B value, or the original A value as an error for a failed conversion.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/convert.rs:72`, `crates/bevy_reflect/src/convert.rs:136`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/convert.rs:72`, `crates/bevy_reflect/src/convert.rs:136`, `crates/bevy_reflect/src/type_registry.rs:401`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -636,7 +656,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 If a reflected value of a type without a registered conversion is converted with conversion type data, then the Hearth reflect module shall return the input value as an error.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/convert.rs:79`, `crates/bevy_reflect/src/convert.rs:256`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/convert.rs:79`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
