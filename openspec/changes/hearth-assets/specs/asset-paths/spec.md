@@ -48,7 +48,7 @@ Bevy tests as scenario evidence: `parse_asset_path` (crates/bevy_asset/src/path.
 
 ### Requirement: HAS-031 Asset path label and source editing
 
-When the label of an asset path is replaced, removed or taken, or its source is replaced, the Hearth asset module shall return a path that keeps every other part unchanged.
+When the label or source of an asset path is replaced, a copy without its label is requested, or its label is removed or taken in place, the Hearth asset module shall change only that part and keep every other part unchanged, returning a new path for a replacement or a copy, editing the path in place for a removal or a take, and returning the old label, or none, from a take.
 
 Source: Bevy v0.20.1 `crates/bevy_asset/src/path.rs:273`, `crates/bevy_asset/src/path.rs:283`, `crates/bevy_asset/src/path.rs:289`, `crates/bevy_asset/src/path.rs:296`, `crates/bevy_asset/src/path.rs:307`.
 
@@ -59,8 +59,8 @@ Bevy tests as scenario evidence: `test_with_source` (crates/bevy_asset/src/path.
 #### Scenario: Acceptance
 
 - **GIVEN** the path http://a#Foo
-- **WHEN** its source is set to ftp and, separately, its label is removed
-- **THEN** the results are ftp://a#Foo and http://a
+- **WHEN** its source is set to ftp, a copy without its label is requested, and, separately, its label is taken in place
+- **THEN** the results are ftp://a#Foo and http://a, and the take returns Foo and leaves the path as http://a
 
 #### Scenario: Negative control
 
@@ -92,9 +92,11 @@ Bevy tests as scenario evidence: `test_parent` (crates/bevy_asset/src/path.rs:77
 
 ### Requirement: HAS-033 Asset path resolution
 
-When a path is resolved against a base asset path, the Hearth asset module shall replace only the base label for a label-only path, and otherwise take the label of the resolved path, root a path that starts with / at the base source, root a path that names its own source at that source, append any other path, including ./ and ../ paths, to the full base path, and then remove . segments and each .. segment that has a preceding segment to remove, keeping the other .. segments.
+When a path is resolved against a base asset path, the Hearth asset module shall replace only the base label for a label-only path, and otherwise take the label of the resolved path, root a path that starts with / at the base source, root a path that names its own source at that source, append any other path, including ./ and ../ paths, to the full base path, and then remove . segments and each .. segment that has a preceding segment to remove, keeping the other .. segments, and resolve a string by first parsing it as an asset path, returning any parse error.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/path.rs:373`, `crates/bevy_asset/src/path.rs:433`, `crates/bevy_asset/src/path.rs:447`, `crates/bevy_asset/src/path.rs:691`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/path.rs:373`, `crates/bevy_asset/src/path.rs:433`, `crates/bevy_asset/src/path.rs:447`, `crates/bevy_asset/src/path.rs:488`, `crates/bevy_asset/src/path.rs:691`.
+
+Deviation from Bevy v0.20.1: resolve_str and resolve_embed_str are documented to parse the string as an asset path and return an error if parsing fails (`crates/bevy_asset/src/path.rs:428`), but the code treats any string that starts with # as a label-only path without parsing it (`crates/bevy_asset/src/path.rs:493`), so # resolves to an empty label instead of MissingLabel and #a://b to label a://b instead of InvalidSourceSyntax; Hearth parses first, as documented (council rule Q5-rule: code contradicts its own documentation).
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -104,7 +106,7 @@ Bevy tests as scenario evidence: `test_resolve_full` (crates/bevy_asset/src/path
 
 - **GIVEN** the base path alice/bob#carol
 - **WHEN** #dave, /martin/stephan, ./martin/stephan/..#dave, ../martin#dave and ../../joe/next are resolved against it
-- **THEN** the results are alice/bob#dave, martin/stephan, alice/bob/martin#dave, alice/martin#dave and joe/next
+- **THEN** the results are alice/bob#dave, martin/stephan, alice/bob/martin#dave, alice/martin#dave and joe/next, and resolving the string # fails with MissingLabel
 
 #### Scenario: Negative control
 
@@ -116,7 +118,7 @@ Bevy tests as scenario evidence: `test_resolve_full` (crates/bevy_asset/src/path
 
 When a path is resolved for embedding against a base asset path, the Hearth asset module shall resolve it as for plain resolution except that a path without a leading /, without its own source and not label-only is appended to the base path after removing the last segment of a base path that does not end with /.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/path.rs:410`, `crates/bevy_asset/src/path.rs:443`, `crates/bevy_asset/src/path.rs:447`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/path.rs:410`, `crates/bevy_asset/src/path.rs:443`, `crates/bevy_asset/src/path.rs:447`, `crates/bevy_asset/src/path.rs:455`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -136,7 +138,7 @@ Bevy tests as scenario evidence: `resolve_embed_relative_to_external_path` (crat
 
 ### Requirement: HAS-035 Asset path extensions
 
-When the extension of an asset path is requested, the Hearth asset module shall return as the full extension the text of the file name after its first dot up to any ?, and as the extension the part of the full extension after its last dot, and return none for a path with no file name or a file name without a dot.
+When the extension of an asset path is requested, the Hearth asset module shall return as the full extension the text of the file name after its first dot up to any ?, and as the extension the part of the full extension after its last dot, or the whole full extension for a full extension without a dot, and return none for a path with no file name or a file name without a dot.
 
 Source: Bevy v0.20.1 `crates/bevy_asset/src/path.rs:506`, `crates/bevy_asset/src/path.rs:525`.
 

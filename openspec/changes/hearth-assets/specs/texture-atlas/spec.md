@@ -76,9 +76,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-128 Atlas builder
 
-When a texture atlas is built, the Hearth image module shall pack the added textures plus padding starting at the initial size (default 256 by 256) and doubling each side up to the maximum size (default 2048 by 2048), copy them into an image of the atlas format (default Rgba8UnormSrgb) converting other formats, index sections in insertion order, and return a not enough space error for textures that do not fit at the maximum size and a wrong format error for a texture of another format with conversion off.
+When a texture atlas is built, the Hearth image module shall pack the added textures plus padding starting at the initial size (default 256 by 256) and doubling each side up to the maximum size (default 2048 by 2048), copy them into an image of the atlas format (default Rgba8UnormSrgb) converting other formats and leaving blank, with a logged error, the section of a texture that cannot be converted, index sections in insertion order without the padding, and return a not enough space error for textures that do not fit at the maximum size, a wrong format error for a texture of another format with conversion off and an uninitialized source texture error for a texture without pixel data.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/texture_atlas_builder.rs:58`, `crates/bevy_image/src/texture_atlas_builder.rs:221`, `crates/bevy_image/src/texture_atlas_builder.rs:261`, `crates/bevy_image/src/texture_atlas_builder.rs:272`, `crates/bevy_image/src/texture_atlas_builder.rs:287`, `crates/bevy_image/src/texture_atlas_builder.rs:153`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/texture_atlas_builder.rs:58`, `crates/bevy_image/src/texture_atlas_builder.rs:221`, `crates/bevy_image/src/texture_atlas_builder.rs:261`, `crates/bevy_image/src/texture_atlas_builder.rs:272`, `crates/bevy_image/src/texture_atlas_builder.rs:282`, `crates/bevy_image/src/texture_atlas_builder.rs:287`, `crates/bevy_image/src/texture_atlas_builder.rs:153`, `crates/bevy_image/src/texture_atlas_builder.rs:164`, `crates/bevy_image/src/texture_atlas_builder.rs:132`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -102,9 +102,11 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-129 Dynamic atlas builder
 
-When a texture is added to a dynamic atlas builder, the Hearth image module shall allocate a rectangle of the texture size plus padding inside the atlas size minus padding, place the texture after the top and left padding, copy it into the atlas image, add the section to the layout and return its index, or return a failed to allocate space error.
+When a texture is added to a dynamic atlas builder, the Hearth image module shall allocate a rectangle of the texture size plus padding inside the atlas size minus padding, place the texture after the top and left padding, copy it into the atlas image, add the section to the layout and return its index, or return a failed to allocate space error or an uninitialized atlas or source texture error for an image without pixel data, and panic for an atlas image without main-world usage once space is allocated.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/dynamic_texture_atlas_builder.rs:48`, `crates/bevy_image/src/dynamic_texture_atlas_builder.rs:72`, `crates/bevy_image/src/dynamic_texture_atlas_builder.rs:84`, `crates/bevy_image/src/dynamic_texture_atlas_builder.rs:88`, `crates/bevy_image/src/dynamic_texture_atlas_builder.rs:90`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/dynamic_texture_atlas_builder.rs:48`, `crates/bevy_image/src/dynamic_texture_atlas_builder.rs:72`, `crates/bevy_image/src/dynamic_texture_atlas_builder.rs:84`, `crates/bevy_image/src/dynamic_texture_atlas_builder.rs:88`, `crates/bevy_image/src/dynamic_texture_atlas_builder.rs:90`, `crates/bevy_image/src/dynamic_texture_atlas_builder.rs:105`.
+
+Known Bevy quirk (copied): Bevy asserts that the atlas image has the MAIN_WORLD usage and panics otherwise; the add method documents that usage as the caller's responsibility, so the panic marks misuse of a documented precondition and Hearth keeps it (council rule Q5-rule), citing `crates/bevy_image/src/dynamic_texture_atlas_builder.rs:56`, `crates/bevy_image/src/dynamic_texture_atlas_builder.rs:77`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -115,6 +117,12 @@ Bevy tests as scenario evidence: `allocate_textures` (crates/bevy_image/src/dyna
 - **GIVEN** a 12 by 12 dynamic atlas with padding 1
 - **WHEN** three 3 by 3 textures are added
 - **THEN** their sections are 1,1 to 4,4, then 5,1 to 8,4, then 1,5 to 4,8, as in the Bevy test allocate_textures_with_padding
+
+#### Scenario: Atlas without main-world usage
+
+- **GIVEN** a 12 by 12 dynamic atlas whose atlas image has only render-world usage
+- **WHEN** a 3 by 3 texture is added
+- **THEN** the call panics with a message that names the MAIN_WORLD usage flag, as in Bevy v0.20.1
 
 #### Scenario: Negative control
 

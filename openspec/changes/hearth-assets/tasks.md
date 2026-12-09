@@ -2,12 +2,12 @@
 
 ## 1. Specification (this change)
 
-- [ ] 1.1 157 EARS requirements (HAS-001..HAS-157) in requirements.json with uid and statement_digest, one spec.md per capability (13). Lint each spec.md with the factory EARS linter `--openspec --require-ids`; run `drwatt --root openspec/changes/hearth-assets validate`. Results in run/receipts/W2-05-ASSETS.json.
+- [ ] 1.1 161 EARS requirements (HAS-001..HAS-161) in requirements.json with uid and statement_digest, one spec.md per capability (13). Lint each spec.md with the factory EARS linter `--openspec --require-ids`; run `drwatt --root openspec/changes/hearth-assets validate`. Results in run/receipts/W2-05-ASSETS.json.
 - [ ] 1.2 libs/hearth/obligations_assets.mars, one open row per requirement; `./bin/selune mars check`.
 - [ ] 1.3 coverage.tsv (one row per row of the five coverage TSVs); `node checks/coverage_check.mjs`: 0 unmapped, 0 unknown ids.
 - [ ] 1.4 Positive controls: one requirement deleted shows a count mismatch; one coverage row deleted reports 1 unmapped row.
 - [ ] 1.5 Owner sign-off on EXC-HAS-001.
-- [ ] 1.6 Owner rulings on BG-01 (fetch op family shared with hearth-3d), BG-06, BG-09, and on mirroring the Bevy started-load counts pinned by issues 12756 and 20651.
+- [ ] 1.6 Owner rulings on BG-01 (fetch op family shared with hearth-3d), BG-06, BG-09. The started-load counts pinned by issues 12756 and 20651 are decided by the council (Q5b, Q5-rule): Hearth fixes both (HAS-077, HAS-158); owner sign-off pending.
 
 ## 2. Implementation, one task per requirement
 
@@ -27,6 +27,7 @@
 - [ ] HAS-012 Reflected asset access: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement asset-ids-handles HAS-012`.
 - [ ] HAS-013 Handle serialisation: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement asset-ids-handles HAS-013`.
 - [ ] HAS-014 Render asset usages: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement asset-ids-handles HAS-014`.
+- [ ] HAS-159 Reflected handle apply type check: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement asset-ids-handles HAS-159`.
 
 ### asset-storage
 
@@ -44,6 +45,7 @@
 - [ ] HAS-026 World asset shortcuts: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement asset-storage HAS-026`.
 - [ ] HAS-027 Asset dependency visiting: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement asset-storage HAS-027`.
 - [ ] HAS-028 Asset type registration: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement asset-storage HAS-028`.
+- [ ] HAS-160 Mutable iteration events: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement asset-storage HAS-160`.
 
 ### asset-paths
 
@@ -103,6 +105,7 @@
 - [ ] HAS-076 Default loader meta file: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement asset-server HAS-076`.
 - [ ] HAS-077 Labeled sub-asset loads: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement asset-server HAS-077`.
 - [ ] HAS-078 Missing handle provider: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement asset-server HAS-078`.
+- [ ] HAS-158 Reload guard for a still-alive asset: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement asset-server HAS-158`.
 
 ### asset-loading
 
@@ -206,6 +209,7 @@
 - [ ] HAS-155 Volume arithmetic: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement audio HAS-155`.
 - [ ] HAS-156 Audio sources and loader: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement audio HAS-156`.
 - [ ] HAS-157 Pitch tones: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement audio HAS-157`.
+- [ ] HAS-161 Undecodable audio source: implement in libs/hearth with tests on native and wasm-gc; wire `checks/requirement audio HAS-161`.
 
 ## 3. Follow-ups
 

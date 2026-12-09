@@ -88,7 +88,7 @@ Bevy tests as scenario evidence: `conversion` (crates/bevy_asset/src/id.rs:561).
 
 ### Requirement: HAS-005 Asset id equality order and hash
 
-The Hearth asset module shall treat a typed and an untyped asset id as equal only when their asset type ids and their index or UUID values match, hash a typed id like its untyped form, and order ids of one asset type with index ids before UUID ids, index ids by generation then slot, and UUID ids by UUID value.
+The Hearth asset module shall treat a typed and an untyped asset id as equal only when their asset type ids and their index or UUID values match, hash a typed id like its untyped form, and order ids of one asset type with index ids before UUID ids, index ids by generation then slot, and UUID ids by UUID value, and order untyped ids by asset type id before the index or UUID value.
 
 Source: Bevy v0.20.1 `crates/bevy_asset/src/id.rs:134`, `crates/bevy_asset/src/id.rs:142`, `crates/bevy_asset/src/id.rs:157`, `crates/bevy_asset/src/id.rs:293`, `crates/bevy_asset/src/id.rs:302`, `crates/bevy_asset/src/id.rs:310`, `crates/bevy_asset/src/id.rs:328`, `crates/bevy_asset/src/id.rs:358`, `crates/bevy_asset/src/id.rs:372`.
 
@@ -154,9 +154,9 @@ Bevy tests as scenario evidence: `equality` (crates/bevy_asset/src/handle.rs:731
 
 ### Requirement: HAS-008 Untyped handle conversion
 
-The Hearth asset module shall convert an untyped handle to a typed handle of its stored asset type with the same id, path and strength, and return a type id mismatch error that names the expected and the found type from the fallible conversion to a different asset type.
+The Hearth asset module shall convert an untyped handle to a typed handle of its stored asset type with the same id, path and strength, return a type id mismatch error that names the expected and the found type from the fallible conversion to a different asset type, panic on that mismatch in the panicking conversion, and check the type only in debug builds in the debug-checked conversion.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/handle.rs:548`, `crates/bevy_asset/src/handle.rs:652`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/handle.rs:524`, `crates/bevy_asset/src/handle.rs:535`, `crates/bevy_asset/src/handle.rs:548`, `crates/bevy_asset/src/handle.rs:652`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -178,7 +178,7 @@ Bevy tests as scenario evidence: `conversion` (crates/bevy_asset/src/handle.rs:7
 
 When the asset tracking system processes the drop of the last strong handle to an asset stored by index that neither the asset server nor an extra strong handle from the strong handle upgrade keeps alive, the Hearth asset module shall queue an Unused event for that id, remove a stored value with a Removed event, and recycle the index.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/handle.rs:90`, `crates/bevy_asset/src/assets.rs:570`, `crates/bevy_asset/src/assets.rs:492`, `crates/bevy_asset/src/assets.rs:171`, `crates/bevy_asset/src/server/info.rs:432`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/handle.rs:90`, `crates/bevy_asset/src/assets.rs:570`, `crates/bevy_asset/src/assets.rs:421`, `crates/bevy_asset/src/assets.rs:492`, `crates/bevy_asset/src/assets.rs:504`, `crates/bevy_asset/src/assets.rs:171`, `crates/bevy_asset/src/server/info.rs:432`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -198,7 +198,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 When a handle template is resolved during scene initialisation, the Hearth asset module shall produce a handle by loading the template path through the asset server for a path template, by cloning the stored handle for a handle template, or by adding the stored asset value once for a value template.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/handle.rs:322`, `crates/bevy_asset/src/handle.rs:324`, `crates/bevy_asset/src/handle.rs:326`, `crates/bevy_asset/src/handle.rs:346`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/handle.rs:322`, `crates/bevy_asset/src/handle.rs:324`, `crates/bevy_asset/src/handle.rs:325`, `crates/bevy_asset/src/handle.rs:326`, `crates/bevy_asset/src/handle.rs:337`, `crates/bevy_asset/src/handle.rs:346`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -240,7 +240,7 @@ Bevy tests as scenario evidence: `strong_handle_reflect_clone` (crates/bevy_asse
 
 When assets are accessed through the reflected asset type data, the Hearth asset module shall get, mutate, add, insert, remove, count and list the ids of assets of that type by delegating to the typed asset collection in the world, checking the id type only in debug builds and panicking on a value to add or insert that cannot be built from its reflected form.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/reflect.rs:159`, `crates/bevy_asset/src/reflect.rs:164`, `crates/bevy_asset/src/reflect.rs:177`, `crates/bevy_asset/src/reflect.rs:183`, `crates/bevy_asset/src/reflect.rs:189`, `crates/bevy_asset/src/reflect.rs:197`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/reflect.rs:159`, `crates/bevy_asset/src/reflect.rs:164`, `crates/bevy_asset/src/reflect.rs:169`, `crates/bevy_asset/src/reflect.rs:177`, `crates/bevy_asset/src/reflect.rs:183`, `crates/bevy_asset/src/reflect.rs:189`, `crates/bevy_asset/src/reflect.rs:193`, `crates/bevy_asset/src/reflect.rs:197`, `crates/bevy_asset/src/id.rs:223`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -260,9 +260,9 @@ Bevy tests as scenario evidence: `test_reflect_asset_operations` (crates/bevy_as
 
 ### Requirement: HAS-013 Handle serialisation
 
-When a handle is serialised through the handle serialisation processor, the Hearth asset module shall write its asset path for a strong handle with a path, its UUID for a UUID handle, and for a strong handle without a path either the default UUID silently, the default UUID with a logged warning, or a serialisation error according to the ephemeral handle behaviour, adding the asset type path for an untyped handle.
+When a handle is serialised through the handle serialisation processor, the Hearth asset module shall write its asset path for a strong handle with a path, its UUID for a UUID handle, and for a strong handle without a path either the default UUID silently, the default UUID with a logged warning, or a serialisation error according to the ephemeral handle behaviour, adding the asset type path for an untyped handle and returning a serialisation error for an untyped handle whose asset type is not registered.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/reflect.rs:317`, `crates/bevy_asset/src/reflect.rs:341`, `crates/bevy_asset/src/reflect.rs:381`, `crates/bevy_asset/src/reflect.rs:488`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/reflect.rs:288`, `crates/bevy_asset/src/reflect.rs:317`, `crates/bevy_asset/src/reflect.rs:333`, `crates/bevy_asset/src/reflect.rs:341`, `crates/bevy_asset/src/reflect.rs:342`, `crates/bevy_asset/src/reflect.rs:381`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -284,7 +284,7 @@ Bevy tests as scenario evidence: `roundtrip_reflect_serialize_handles` (crates/b
 
 The Hearth asset module shall default render asset usages to both the main world flag and the render world flag, with the main world flag as bit 0 and the render world flag as bit 1.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/render_asset.rs:32`, `crates/bevy_asset/src/render_asset.rs:40`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/render_asset.rs:34`, `crates/bevy_asset/src/render_asset.rs:36`, `crates/bevy_asset/src/render_asset.rs:49`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -299,3 +299,27 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 - **GIVEN** a fault-injected Hearth build: a build that defaults to the render world only
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-014 fails
+
+### Requirement: HAS-159 Reflected handle apply type check
+
+If a reflected handle of one asset type is applied to a typed handle of another asset type, then the Hearth asset module shall return an apply error and leave the target handle unchanged.
+
+Deviation from Bevy v0.20.1: the derived reflection apply of Handle does not check the stored asset type id, so a handle of asset type B can be overwritten with a handle of asset type A; Bevy's test handle_try_apply_verifies_type_id is ignored as a known failure tracked in issue 24111, citing `crates/bevy_asset/src/handle.rs:910`. Hearth checks the type (council rule Q5-rule: a Bevy test and issue mark it as a bug).
+
+Source: Bevy v0.20.1 `crates/bevy_asset/src/handle.rs:113`, `crates/bevy_asset/src/handle.rs:142`, `crates/bevy_asset/src/handle.rs:910`, `crates/bevy_asset/src/handle.rs:911`.
+
+Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
+
+Bevy tests as scenario evidence: `handle_try_apply_verifies_type_id` (crates/bevy_asset/src/handle.rs:911, ignored in Bevy as a known failure).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a strong handle to an asset of type A and a strong handle to an asset of type B
+- **WHEN** the reflected A handle is applied to the B handle
+- **THEN** an apply error is returned and the B handle still has its original id
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a build that skips the type id check on apply, as Bevy v0.20.1 does
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HAS-159 fails

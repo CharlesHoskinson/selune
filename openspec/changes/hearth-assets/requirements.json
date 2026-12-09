@@ -60,8 +60,8 @@
     {
       "id": "HAS-005",
       "uid": "e2bf0623-e8d1-41f7-8a60-0aa7665a1ba7",
-      "statement": "The Hearth asset module shall treat a typed and an untyped asset id as equal only when their asset type ids and their index or UUID values match, hash a typed id like its untyped form, and order ids of one asset type with index ids before UUID ids, index ids by generation then slot, and UUID ids by UUID value.",
-      "statement_digest": "sha256-ears-utf8-v1:a1943a0a9c2d393e905be393e2c9dd13724a26cff0f943fff13eaaf8d4ca1f91",
+      "statement": "The Hearth asset module shall treat a typed and an untyped asset id as equal only when their asset type ids and their index or UUID values match, hash a typed id like its untyped form, and order ids of one asset type with index ids before UUID ids, index ids by generation then slot, and UUID ids by UUID value, and order untyped ids by asset type id before the index or UUID value.",
+      "statement_digest": "sha256-ears-utf8-v1:81eb64d5d0a6f190c6c77fe26f27d74b91953ba60a6ce120bfde13c3f2a60f35",
       "specification": "specs/asset-ids-handles/spec.md#requirement-has-005-asset-id-equality-order-and-hash",
       "check": [
         "bash",
@@ -102,8 +102,8 @@
     {
       "id": "HAS-008",
       "uid": "ab662889-4a3e-4826-899e-a5294269cf15",
-      "statement": "The Hearth asset module shall convert an untyped handle to a typed handle of its stored asset type with the same id, path and strength, and return a type id mismatch error that names the expected and the found type from the fallible conversion to a different asset type.",
-      "statement_digest": "sha256-ears-utf8-v1:c0a0bb13d83386abd5e575a74f8baca1e400e95695d3aef72e5ca99cde518415",
+      "statement": "The Hearth asset module shall convert an untyped handle to a typed handle of its stored asset type with the same id, path and strength, return a type id mismatch error that names the expected and the found type from the fallible conversion to a different asset type, panic on that mismatch in the panicking conversion, and check the type only in debug builds in the debug-checked conversion.",
+      "statement_digest": "sha256-ears-utf8-v1:ae6fab3e29824b1a559712e966a3dd833736964c13234c1be3497a1295b463a3",
       "specification": "specs/asset-ids-handles/spec.md#requirement-has-008-untyped-handle-conversion",
       "check": [
         "bash",
@@ -172,8 +172,8 @@
     {
       "id": "HAS-013",
       "uid": "8877dadd-aa24-424d-82be-57a2ea841368",
-      "statement": "When a handle is serialised through the handle serialisation processor, the Hearth asset module shall write its asset path for a strong handle with a path, its UUID for a UUID handle, and for a strong handle without a path either the default UUID silently, the default UUID with a logged warning, or a serialisation error according to the ephemeral handle behaviour, adding the asset type path for an untyped handle.",
-      "statement_digest": "sha256-ears-utf8-v1:db8342a753d194899d3d5a9f6e1e3d646c7988ca8a9b6c849452ef1662df3ead",
+      "statement": "When a handle is serialised through the handle serialisation processor, the Hearth asset module shall write its asset path for a strong handle with a path, its UUID for a UUID handle, and for a strong handle without a path either the default UUID silently, the default UUID with a logged warning, or a serialisation error according to the ephemeral handle behaviour, adding the asset type path for an untyped handle and returning a serialisation error for an untyped handle whose asset type is not registered.",
+      "statement_digest": "sha256-ears-utf8-v1:c56177595d088d4e81feb4407c83abbad3e0b371d82c4f9fdfca30493e186275",
       "specification": "specs/asset-ids-handles/spec.md#requirement-has-013-handle-serialisation",
       "check": [
         "bash",
@@ -228,8 +228,8 @@
     {
       "id": "HAS-017",
       "uid": "092f7e1a-a928-4357-9024-9a6eda772ec7",
-      "statement": "If an asset is inserted at an index id whose slot was removed after its last handle dropped, or whose generation differs from the current generation of that slot, then the Hearth asset module shall return an invalid generation error (Removed for the removed slot, Occupied with the current generation for the mismatch), store nothing and queue no event.",
-      "statement_digest": "sha256-ears-utf8-v1:2871be1832ddd51a7cc011751a0c69ef777ddda6b8cad3b058dfe432919e8111",
+      "statement": "If an asset is inserted at an index id whose slot was removed after its last handle dropped, or whose generation differs from the current generation of that slot, then the Hearth asset module shall return an invalid generation error (Removed for the removed slot or for an index the allocator has never handed out, Occupied with the current generation for the mismatch), store nothing and queue no event.",
+      "statement_digest": "sha256-ears-utf8-v1:1ab35ef3482963980ff03db93bcd5494a4887a45aff5c062d3f3f0bd0089f398",
       "specification": "specs/asset-storage/spec.md#requirement-has-017-stale-generation-rejection",
       "check": [
         "bash",
@@ -242,8 +242,8 @@
     {
       "id": "HAS-018",
       "uid": "c1b05300-5eb2-4bfc-96bc-fda203a7a953",
-      "statement": "The Hearth asset module shall return the asset stored for an id whose generation matches, report whether an id is present, and list the ids and assets of a collection with index ids first and UUID ids after, with its length equal to the number of stored assets.",
-      "statement_digest": "sha256-ears-utf8-v1:baf4aa3d496c23425fba656215f8c5b0e1a5449334f6c42c054f2ccb328870ef",
+      "statement": "The Hearth asset module shall return the asset stored for an id whose generation matches, report whether an id is present, and list the ids and assets of a collection with index ids first in ascending index order and UUID ids after, with its length equal to the number of stored assets.",
+      "statement_digest": "sha256-ears-utf8-v1:c89f5cda25c7f71c3fcbb0822c9d5c85107935310fa68552cb4cbac068a4f211",
       "specification": "specs/asset-storage/spec.md#requirement-has-018-asset-lookup-and-iteration",
       "check": [
         "bash",
@@ -256,8 +256,8 @@
     {
       "id": "HAS-019",
       "uid": "5e891510-0cac-48e4-8f66-566c5dc9c4db",
-      "statement": "When a mutable borrow of an asset from the tracked accessor is mutably dereferenced or converted into its inner reference, the Hearth asset module shall queue one Modified event for its id at the end of the borrow, with no event for a borrow that is only read, for the untracked accessor or for the bypass and untracked conversions.",
-      "statement_digest": "sha256-ears-utf8-v1:000e07a86a2b83915eaf107470fe71c8c469f08cb5e121653d4066d439ebc72f",
+      "statement": "When a mutable borrow of an asset from the tracked accessor is mutably dereferenced or converted into its inner reference, the Hearth asset module shall queue one Modified event for its id at the drop of the borrow, or at the conversion itself for the inner reference conversion, with no event for a borrow that is only read, for a missing id, for the untracked accessor or for the bypass and untracked conversions.",
+      "statement_digest": "sha256-ears-utf8-v1:bafe32d7b51d97aa0e23f451ce8ce3631c801afd2d84de1b8d095c0727132b25",
       "specification": "specs/asset-storage/spec.md#requirement-has-019-tracked-mutable-access",
       "check": [
         "bash",
@@ -340,8 +340,8 @@
     {
       "id": "HAS-025",
       "uid": "b63d16f8-7ca6-47f4-8d5a-b9aa37869457",
-      "statement": "While a query uses the asset changed filter for a component that refers to an asset id, the Hearth asset module shall match an entity only when an Added, Modified or LoadedWithDependencies event for the referenced asset was recorded by the asset event system set since the system last ran, with no match for a component change alone or for a removed asset.",
-      "statement_digest": "sha256-ears-utf8-v1:ab7ee063910ee6fedb106171ace37047566f71a82917ad4580a75a8391e0aba4",
+      "statement": "While a query uses the asset changed filter for a component that refers to an asset id, the Hearth asset module shall match an entity only when an Added or Modified event for the referenced asset was recorded by the asset event system set since the system last ran and after the filter first created its change table, with no match for a component change alone, for a LoadedWithDependencies event, which is written by the asset server and never queued, or for an asset whose last queued event was Removed or Unused.",
+      "statement_digest": "sha256-ears-utf8-v1:d2275da3ca3ff75f50d4a2d4438842a3c9c695ac4bca76509c22ed1b0307bfe8",
       "specification": "specs/asset-storage/spec.md#requirement-has-025-asset-changed-filter",
       "check": [
         "bash",
@@ -354,8 +354,8 @@
     {
       "id": "HAS-026",
       "uid": "cb797d1f-5880-4321-b413-e308056d0b52",
-      "statement": "When an asset is added or loaded through the world extension methods, the Hearth asset module shall behave as an add to the asset collection or a load through the asset server of that world.",
-      "statement_digest": "sha256-ears-utf8-v1:b3e63e0fb0812c2afcba958880775e91bf2532f109c42f76f4532f77536fc946",
+      "statement": "When an asset is added or loaded, or a load builder is created, through the world extension methods, the Hearth asset module shall behave as an add to the asset collection, a load through the asset server or a load builder of the asset server of that world.",
+      "statement_digest": "sha256-ears-utf8-v1:82dc35b8e2314102eca78e3292630ad8a6f634f83c1b8cab2a02df806e3e9975",
       "specification": "specs/asset-storage/spec.md#requirement-has-026-world-asset-shortcuts",
       "check": [
         "bash",
@@ -382,8 +382,8 @@
     {
       "id": "HAS-028",
       "uid": "cc767e5b-309d-4862-ad41-cc44c6ee9a5c",
-      "statement": "When an asset type is initialised on an app, the Hearth asset module shall register the collection handle provider and the loaded and failed event senders with the asset server, insert its asset collection as an ambiguity-allowed resource, register its handle type, its asset event message and its typed load failure message, and add its event system in PostUpdate and its tracking system in PreUpdate.",
-      "statement_digest": "sha256-ears-utf8-v1:58f288ffb7f4ef7aee5f4470574edc62c079dd9f42e5f06da26aacbc007b6557",
+      "statement": "When an asset type is initialised on an app, the Hearth asset module shall register the collection handle provider and the loaded and failed event senders with the asset server, insert its asset collection as an ambiguity-allowed resource, register its handle type, its asset event message and its typed load failure message, and add its event system in PostUpdate and its tracking system in PreUpdate, and where an asset processor exists also register a separate handle provider with its own index allocator with the processor server.",
+      "statement_digest": "sha256-ears-utf8-v1:917e549d3b8d5cf6be86bb9add973f2718c11b33d1afacf965a1cbbdcd4aeb37",
       "specification": "specs/asset-storage/spec.md#requirement-has-028-asset-type-registration",
       "check": [
         "bash",
@@ -424,8 +424,8 @@
     {
       "id": "HAS-031",
       "uid": "b7207811-83a2-4d74-96e8-6be755c660e6",
-      "statement": "When the label of an asset path is replaced, removed or taken, or its source is replaced, the Hearth asset module shall return a path that keeps every other part unchanged.",
-      "statement_digest": "sha256-ears-utf8-v1:ac9f6a4358ca8a74afdc4da84899388f69b4886e37192de2b97b63359005edfd",
+      "statement": "When the label or source of an asset path is replaced, a copy without its label is requested, or its label is removed or taken in place, the Hearth asset module shall change only that part and keep every other part unchanged, returning a new path for a replacement or a copy, editing the path in place for a removal or a take, and returning the old label, or none, from a take.",
+      "statement_digest": "sha256-ears-utf8-v1:45acc1451a80f8835af84ede310545a4f2c4fed33f1acc2e804b0cef0b817157",
       "specification": "specs/asset-paths/spec.md#requirement-has-031-asset-path-label-and-source-editing",
       "check": [
         "bash",
@@ -452,8 +452,8 @@
     {
       "id": "HAS-033",
       "uid": "dcf6ecd4-553e-4fa8-bd4f-9003a8e60977",
-      "statement": "When a path is resolved against a base asset path, the Hearth asset module shall replace only the base label for a label-only path, and otherwise take the label of the resolved path, root a path that starts with / at the base source, root a path that names its own source at that source, append any other path, including ./ and ../ paths, to the full base path, and then remove . segments and each .. segment that has a preceding segment to remove, keeping the other .. segments.",
-      "statement_digest": "sha256-ears-utf8-v1:5aa0d5ad96cc106faffab22cb359de6dae759c2642873cb6d67169adc7de057d",
+      "statement": "When a path is resolved against a base asset path, the Hearth asset module shall replace only the base label for a label-only path, and otherwise take the label of the resolved path, root a path that starts with / at the base source, root a path that names its own source at that source, append any other path, including ./ and ../ paths, to the full base path, and then remove . segments and each .. segment that has a preceding segment to remove, keeping the other .. segments, and resolve a string by first parsing it as an asset path, returning any parse error.",
+      "statement_digest": "sha256-ears-utf8-v1:d6e6f22be3d1136dbb09e8a3f25409f63a833e610551596d8f59f402a0d99e6c",
       "specification": "specs/asset-paths/spec.md#requirement-has-033-asset-path-resolution",
       "check": [
         "bash",
@@ -480,8 +480,8 @@
     {
       "id": "HAS-035",
       "uid": "bbab9420-dd74-418a-936a-3b90e4f3dfac",
-      "statement": "When the extension of an asset path is requested, the Hearth asset module shall return as the full extension the text of the file name after its first dot up to any ?, and as the extension the part of the full extension after its last dot, and return none for a path with no file name or a file name without a dot.",
-      "statement_digest": "sha256-ears-utf8-v1:c4a0e07e017bed9b08d4708065f100b9bc07a59da6e0be5ba639ee226e24f2c4",
+      "statement": "When the extension of an asset path is requested, the Hearth asset module shall return as the full extension the text of the file name after its first dot up to any ?, and as the extension the part of the full extension after its last dot, or the whole full extension for a full extension without a dot, and return none for a path with no file name or a file name without a dot.",
+      "statement_digest": "sha256-ears-utf8-v1:24f3e48675734df9abd09f597bf80467326392ae77dbf07630f425f64db5c3df",
       "specification": "specs/asset-paths/spec.md#requirement-has-035-asset-path-extensions",
       "check": [
         "bash",
@@ -550,8 +550,8 @@
     {
       "id": "HAS-040",
       "uid": "8ba99683-ca6b-4315-90b1-d93de63b7388",
-      "statement": "When bytes are read through the vector reader or the slice reader, the Hearth asset module shall return the remaining bytes in order, seek from the start, the end or the current position to any position that is not negative, including past the end where reads return no bytes, and return an invalid input error for a seek before the start.",
-      "statement_digest": "sha256-ears-utf8-v1:9d5fe63c795fdcbd3b9efcfba201e39dfa737fb2339cc0599e64fd9aab15ffcf",
+      "statement": "When bytes are read through the vector reader or the slice reader, the Hearth asset module shall return the remaining bytes in order, seek from the start, the end or the current position to any target position that is not negative, including past the end where reads return no bytes, and return an invalid input error for a seek before the start, a start offset above the largest signed 64-bit value or a target position that overflows.",
+      "statement_digest": "sha256-ears-utf8-v1:170856b7f07b148ef4af04da34d5c2345b1cabbe562b27ea633a7b4e487dbf43",
       "specification": "specs/asset-io/spec.md#requirement-has-040-in-memory-byte-readers",
       "check": [
         "bash",
@@ -564,8 +564,8 @@
     {
       "id": "HAS-041",
       "uid": "94991027-da07-4e85-af1f-f91345a43f42",
-      "statement": "The Hearth asset module shall locate the meta file of an asset by appending .meta to the full asset file name.",
-      "statement_digest": "sha256-ears-utf8-v1:b969ea1aec6a79e4d1dde586ef836868738d38c870d1b36a3add5e88400f682f",
+      "statement": "The Hearth asset module shall locate the meta file of an asset by appending .meta to the full asset file name, except that a file name ending in a dot has that dot replaced, so foo. gives foo.meta.",
+      "statement_digest": "sha256-ears-utf8-v1:a42a1eb1316d6fcc570a45dc7b7b392e2a8be52cc95473f2ac6727d99a4915fd",
       "specification": "specs/asset-io/spec.md#requirement-has-041-meta-file-path",
       "check": [
         "bash",
@@ -634,8 +634,8 @@
     {
       "id": "HAS-046",
       "uid": "305a6953-98d7-4124-a381-a53a5e9d3d83",
-      "statement": "Where the target is wasm-gc, the Hearth asset module shall make the default source read assets over HTTP relative to the asset folder, give it no writer, and report the watch warning Web does not currently support watching assets.",
-      "statement_digest": "sha256-ears-utf8-v1:86b0551a15f4a7237f1fa61fae29c3303351a561c9e35996af19fc4b5af6ae61",
+      "statement": "Where the target is wasm-gc, the Hearth asset module shall make the default source read assets over HTTP relative to the asset folder, give it no writer, and, for a build with watching on, log that the source has no watcher with the watch warning Web does not currently support watching assets.",
+      "statement_digest": "sha256-ears-utf8-v1:b358a1305a8f47263da9028464a74bae6e8e15edb8817c528ce4e5f50d2c9e76",
       "specification": "specs/asset-io/spec.md#requirement-has-046-default-source-on-wasm-gc",
       "check": [
         "bash",
@@ -690,8 +690,8 @@
     {
       "id": "HAS-050",
       "uid": "3931366b-6397-4850-a939-6ec58c058992",
-      "statement": "When the test-support gated reader is asked to read an asset at a path, the Hearth asset module shall hold the read until the gate opener has opened that path, consume one opening per read, keep openings made before the read, and pass meta and directory requests to the wrapped reader without gating.",
-      "statement_digest": "sha256-ears-utf8-v1:072aa9bd58c03c921af784b7d08f48dd91e1981479dac9c1babc511da0163671",
+      "statement": "Where the build is a test build, when the test-support gated reader is asked to read an asset at a path, the Hearth asset module shall hold the read until the gate opener has opened that path, consume one opening per read, keep openings made before the read, and pass meta and directory requests to the wrapped reader without gating.",
+      "statement_digest": "sha256-ears-utf8-v1:3ae1c7b4a4538b997a81ee662373151d80457fba9ab9ee8ea31ad7b2c6aa2622",
       "specification": "specs/asset-io/spec.md#requirement-has-050-gated-reader",
       "check": [
         "bash",
@@ -704,8 +704,8 @@
     {
       "id": "HAS-051",
       "uid": "19eea4c4-7fa0-4578-8207-c56052b7d488",
-      "statement": "While the asset processor gates the processed readers, the Hearth asset module shall make asset and meta reads of a path wait until that path is processed, return NotFound for a path whose processing failed or that does not exist, hold the transaction lock of that path until the returned reader is dropped, and make directory requests wait until all processing finishes.",
-      "statement_digest": "sha256-ears-utf8-v1:6163be12b0c0596ec5356756203413ec0f1941c790e13016c85b272c8308a728",
+      "statement": "While the asset processor gates the processed readers, the Hearth asset module shall make asset and meta reads of a path wait until that path is processed, return NotFound for a path whose processing failed or that does not exist, hold the transaction lock of that path until the returned reader is dropped, and make directory listing and is-directory requests wait until all processing finishes.",
+      "statement_digest": "sha256-ears-utf8-v1:6fd8c5ac3f79bbf2f5b236f50732913458a1afd8bc5470f1251e9e71fb7801fa",
       "specification": "specs/asset-io/spec.md#requirement-has-051-processor-gated-reads",
       "check": [
         "bash",
@@ -718,8 +718,8 @@
     {
       "id": "HAS-052",
       "uid": "e93204fb-dca1-4692-8b0f-d17cd5dfaedd",
-      "statement": "When the web asset plugin is built, the Hearth asset module shall log a security warning for a plugin whose warning is not silenced, log an ordering warning for an asset plugin added before it, and register sources named http and https, each where its feature is on, whose readers read the URL formed from the scheme and the asset path and read meta files from that URL with .meta appended, with native reads returning NotFound for status 404 and HttpError for any other status of 400 or more.",
-      "statement_digest": "sha256-ears-utf8-v1:6587c78d96d87e16a8dc34b2fe896a39d3f1188d958e5bd0af2c1fb81ea05df6",
+      "statement": "When the web asset plugin is built, the Hearth asset module shall log a security warning for a plugin whose warning is not silenced, log an ordering warning for an asset plugin added before it, and register sources named http and https, each where its feature is on, whose readers read the URL formed from the scheme and the asset path and read meta files from that URL with .meta appended, with native reads returning NotFound with the URL for status 404 and HttpError for any other status of 400 or more, and wasm-gc reads returning NotFound for status 403 or 404 and HttpError for any other status than 200.",
+      "statement_digest": "sha256-ears-utf8-v1:56ac76d7a7d8d67e560f1d8350cf85987626f0c156b7a1fd6eed971cad0c918e",
       "specification": "specs/asset-io/spec.md#requirement-has-052-web-asset-sources",
       "check": [
         "bash",
@@ -732,8 +732,8 @@
     {
       "id": "HAS-053",
       "uid": "159275f0-9d05-43de-a269-6c46b044f0b2",
-      "statement": "Where the target is native and the web_asset_cache feature is on, the Hearth asset module shall save each successfully downloaded web asset in the .web-asset-cache folder of the working directory under a file named by the hex hash of the URL and serve every later read of that URL from that file without invalidation.",
-      "statement_digest": "sha256-ears-utf8-v1:fbb8b20f9e9c6ea493768d14c56b5c0ccc90b4d6994b217ce7600c546d355239",
+      "statement": "Where the target is native and the web_asset_cache feature is on, the Hearth asset module shall save each successfully downloaded web asset in the .web-asset-cache folder of the working directory under a file named by the hex hash of the URL and serve every later read of that URL from that file without invalidation, and fail with an Io error a read whose downloaded bytes cannot be written to the cache.",
+      "statement_digest": "sha256-ears-utf8-v1:17676f2612ac2f01efa737878ce2d739801b554dd96cf1e2ce62b2f28944e481",
       "specification": "specs/asset-io/spec.md#requirement-has-053-web-asset-cache",
       "check": [
         "bash",
@@ -746,8 +746,8 @@
     {
       "id": "HAS-054",
       "uid": "649a555f-8c5a-4303-ab04-b3c52e0c094a",
-      "statement": "The Hearth asset module shall provide an embedded asset source named embedded whose registry inserts asset and meta bytes by path and removes assets by path, and register that source, with memory readers over the registry as its reader and processed reader, before the asset sources are built.",
-      "statement_digest": "sha256-ears-utf8-v1:3db1fe16ba34dfaf72d41a849da96705caa4f27bbf994fc4a7a1fe019752ec9e",
+      "statement": "The Hearth asset module shall provide an embedded asset source named embedded whose registry inserts asset and meta bytes under an embedded asset path and removes the asset stored under the given embedded asset path, and register that source, with memory readers over the registry as its reader and processed reader, before the asset sources are built.",
+      "statement_digest": "sha256-ears-utf8-v1:dd4a1958870522afd45dbf0e8e80b9ac092bb0214d8efd980fb09bc71f0d8722",
       "specification": "specs/asset-io/spec.md#requirement-has-054-embedded-asset-registry",
       "check": [
         "bash",
@@ -760,8 +760,8 @@
     {
       "id": "HAS-055",
       "uid": "4c739b29-c751-4cdc-b73b-e588554ff6e8",
-      "statement": "When an embedded asset path is computed from a crate name, a source folder, the calling source file and an asset path, the Hearth asset module shall return the crate name joined with the folders of the calling file below the last occurrence of the source folder and the asset path, and fail for a calling file that does not contain the source folder.",
-      "statement_digest": "sha256-ears-utf8-v1:ba2d40a9d62a8885f9773649783712fa81514bd722af43654ec3007b0f6abeff",
+      "statement": "When an embedded asset path is computed from a crate name, a source folder, the calling source file and an asset path, the Hearth asset module shall return the crate name joined with the folders of the calling file below the last occurrence of the source folder and the asset path, after replacing backslashes in the calling file path with slashes on targets other than Windows, and panic with the message Failed to find src_prefix for a calling file that does not contain the source folder.",
+      "statement_digest": "sha256-ears-utf8-v1:15e853565864ec8c0807e1d11f06767b6603e1573309bf14f33c78b1c72cc1ea",
       "specification": "specs/asset-io/spec.md#requirement-has-055-embedded-asset-paths",
       "check": [
         "bash",
@@ -774,8 +774,8 @@
     {
       "id": "HAS-056",
       "uid": "5dc82e31-e70f-4e50-bc10-6917c17f9dc8",
-      "statement": "Where the target is native and the embedded_watcher feature and watching are on, the Hearth asset module shall map each embedded asset to the absolute path of its source file and, after a debounced modification of that file, replace the embedded bytes with the file contents and send a modified asset event, logging a warning for a changed meta file.",
-      "statement_digest": "sha256-ears-utf8-v1:b1914c19e3e9da8ac8ab81f7f37599f283fb8703351be8e49715350228518730",
+      "statement": "Where the target is native and the embedded_watcher feature and watching are on, the Hearth asset module shall map each embedded asset to the absolute path of its source file, watch the base path, and after a debounced modification of a mapped file under it, replace the embedded bytes with the contents of a readable file and send a modified asset event for the embedded path, forwarding other events of mapped files with the embedded path and logging a not-supported warning for a mapped meta file whose change is then handled as an asset change.",
+      "statement_digest": "sha256-ears-utf8-v1:ffd7dde02425fb6b412d11666aaea523f764bad4ab0e12de2cd586c2ac1919ad",
       "specification": "specs/asset-io/spec.md#requirement-has-056-embedded-asset-watching",
       "check": [
         "bash",
@@ -830,8 +830,8 @@
     {
       "id": "HAS-060",
       "uid": "1d5aae70-7e42-4612-83b6-586ce0bea4bf",
-      "statement": "If a load through load or the load builder requests an unapproved path, one that is absolute or climbs above its source root, and the unapproved path mode is Forbid, or Deny without the override, then the Hearth asset server shall log the error and start no load, returning the default handle of the requested type for a deferred load or an unapproved path error for an asynchronous untyped load.",
-      "statement_digest": "sha256-ears-utf8-v1:2dff931d4cd02823c6fc9b67b5653a7523f5ca7bc65c2a7eae751f72d265a18c",
+      "statement": "If a load through load or the load builder requests an unapproved path, one that is rooted, has a drive prefix or climbs above its source root, and the unapproved path mode is Forbid, or Deny without the override, then the Hearth asset server shall start no load and, for a deferred load, log the error and return the default handle of the requested type, or the default loaded untyped handle for an untyped load, and for an asynchronous untyped load return an unapproved path error without logging it.",
+      "statement_digest": "sha256-ears-utf8-v1:84d69ceaf3d9bf836a322e3b84fb2983da5dae3683a6cc38c0f4967c98620b62",
       "specification": "specs/asset-server/spec.md#requirement-has-060-unapproved-path-loading",
       "check": [
         "bash",
@@ -844,8 +844,8 @@
     {
       "id": "HAS-061",
       "uid": "44d3c69f-5ad3-4cf0-99bd-83ca7a71fec3",
-      "statement": "When a loader is looked up for a load, the Hearth asset server shall find no loader for a requested asset type that has none, pick the only loader of a requested type for an unlabeled path, and otherwise pick the most recently registered loader for the full extension and then for each shorter secondary extension, among loaders of the requested type for a typed unlabeled path, falling back to the most recently registered loader of that type.",
-      "statement_digest": "sha256-ears-utf8-v1:e5922131d321dabc199eacdec0a0da5ba01328b6a4aaae198a36b74c65610e3f",
+      "statement": "When a loader is looked up for a load, the Hearth asset server shall find no loader for a typed unlabeled path whose type has no loaders, pick the sole loader of the type for a typed unlabeled path whose type has exactly one, and otherwise pick the most recently registered loader for the full extension and then for each shorter secondary extension, among loaders of the requested type for a typed unlabeled path and among all loaders for an untyped or labeled path, falling back to the most recently registered loader of the requested type for a typed unlabeled path and finding none otherwise.",
+      "statement_digest": "sha256-ears-utf8-v1:7386daf9e81172c6df982090cc82e6a6d2890d1e80f05a9f50435dd19348a1e6",
       "specification": "specs/asset-server/spec.md#requirement-has-061-loader-registration-and-resolution",
       "check": [
         "bash",
@@ -928,8 +928,8 @@
     {
       "id": "HAS-067",
       "uid": "3ceb2043-92e1-4e66-a2ee-270488d16dd8",
-      "statement": "If a load through load or the load builder is requested for a path whose file part is empty, then the Hearth asset server shall start no load and return the default handle of the requested type, the default loaded untyped handle for an untyped load, or an empty path error for an asynchronous untyped load.",
-      "statement_digest": "sha256-ears-utf8-v1:8833ba6a895cb55b0fc311217f06a524a9ba84b3c034852ea6dd0308d753a379",
+      "statement": "If a load through load or the load builder is requested for a path whose file part is empty, then the Hearth asset server shall start no load, checking this before the unapproved path rule, and for a deferred load log the error and return the default handle of the requested type, or the default loaded untyped handle for an untyped load, and for an asynchronous untyped load return an empty path error for that path.",
+      "statement_digest": "sha256-ears-utf8-v1:84242889451a4f0c99d45a19c4b5f7f6dc30e9dec4bd0934f9528a9011ed4c82",
       "specification": "specs/asset-server/spec.md#requirement-has-067-empty-path-load",
       "check": [
         "bash",
@@ -942,8 +942,8 @@
     {
       "id": "HAS-068",
       "uid": "3c039b42-90d7-4370-82b1-81970dc32306",
-      "statement": "If a load fails, then the Hearth asset server shall report one of the asset load errors: an empty or unapproved path, a requested type mismatch, a missing loader for the requested type and path, a missing loader named by the meta file, a reader error, a missing source or processed reader, a meta deserialise error, an asset configured to be processed or ignored, a loader panic, a loader error carrying the path and loader name, an add async error or a missing label.",
-      "statement_digest": "sha256-ears-utf8-v1:4541ddd160390c7ea235b3a1f91cb37baa114b00d6578bc54d5f07b01f7b62bf",
+      "statement": "If a load fails, then the Hearth asset server shall report one of the asset load errors: an empty or unapproved path, a requested type mismatch, a missing loader for the requested type and path, a missing loader for an extension, for a type name named by the meta file or for a type id, a reader error, a missing source or processed reader, a meta read error, a meta deserialise error, an asset configured to be processed or ignored, a loader panic, a loader error carrying the path and loader name, an add async error or a missing label that lists the labels the file holds.",
+      "statement_digest": "sha256-ears-utf8-v1:1fd340634bbb25f11fd810358c9931a7239a919747f3c0a5041c88223fdccd77",
       "specification": "specs/asset-server/spec.md#requirement-has-068-load-errors",
       "check": [
         "bash",
@@ -984,8 +984,8 @@
     {
       "id": "HAS-071",
       "uid": "6d9dcdc1-60b3-4004-bd28-4c4999d83873",
-      "statement": "While the asset server watches for changes, when a source event reports an added, modified or meta-modified asset, the Hearth asset server shall reload into their existing ids the live assets at that path and the assets that used it as a loader dependency, and reload every live loaded folder above a path that was added, removed or renamed.",
-      "statement_digest": "sha256-ears-utf8-v1:951b8ec7cf502343b238dc265bdad10d2940c091e1907a3fb757c924c766a84e",
+      "statement": "While the asset server watches for changes, when a source event reports an added, modified or meta-modified asset, the Hearth asset server shall reload into their existing ids the live assets at that path and the assets that used it, directly or transitively, as a loader dependency, and reload every live loaded folder above a path whose asset or folder was added or removed or whose folder was renamed, counting each reload as a started load.",
+      "statement_digest": "sha256-ears-utf8-v1:112c4dcc110166819a0dd78252ee66ac63d838377160aba82cbc07cb112086fe",
       "specification": "specs/asset-server/spec.md#requirement-has-071-reload-and-hot-reload",
       "check": [
         "bash",
@@ -1012,8 +1012,8 @@
     {
       "id": "HAS-073",
       "uid": "82b8fd33-810b-4b78-9b46-3b9b6353fa32",
-      "statement": "When a folder path is loaded, the Hearth asset server shall load every file below it recursively as an untyped asset and produce a loaded folder asset that holds a handle to each loaded file, skipping a file whose meta names an unregistered loader and failing the folder load on any other file error.",
-      "statement_digest": "sha256-ears-utf8-v1:517a88b4743f156e2ee2da05b70c14e61461afeb2db4e9c4b41baaa5db92a5c0",
+      "statement": "When a folder path is loaded, the Hearth asset server shall return the existing handle for a folder already loading or loaded, otherwise load every file below it recursively as an asynchronous untyped load and produce a loaded folder asset that holds a handle to each loaded file, skipping a file for which no loader is found by its extension or by the loader name in its meta file and failing the folder load on any other file error.",
+      "statement_digest": "sha256-ears-utf8-v1:ec49538ab1faec8c715d76b9851dda99fbca4590104b180ef7012386b3e6ce7c",
       "specification": "specs/asset-server/spec.md#requirement-has-073-folder-loading",
       "check": [
         "bash",
@@ -1040,8 +1040,8 @@
     {
       "id": "HAS-075",
       "uid": "f4a27e8a-4384-4bb2-8d09-0f8680528f34",
-      "statement": "When a caller waits for an asset, the Hearth asset server shall resolve the wait once the asset and its recursive dependencies are loaded, end it with a failed error for a failed load or a dependency failed error for a failed dependency, and end it with a not loaded error for a UUID id or an id that is not tracked or not loading.",
-      "statement_digest": "sha256-ears-utf8-v1:8f002895f0d7209156d5535306c9abf772eccae9704556dde35f420a0a892624",
+      "statement": "When a caller waits for an asset, the Hearth asset server shall resolve the wait once the asset and its recursive dependencies are loaded, end it with a failed error for a failed load or a dependency failed error once a dependency failure reaches the asset, and end it with a not loaded error for a UUID id or an id that is not tracked or not loading.",
+      "statement_digest": "sha256-ears-utf8-v1:ba051073f771e58d8808e32b35ea7cde2842e749758fe6d0efca113fc497dd69",
       "specification": "specs/asset-server/spec.md#requirement-has-075-waiting-for-assets",
       "check": [
         "bash",
@@ -1054,8 +1054,8 @@
     {
       "id": "HAS-076",
       "uid": "2fb359d6-aa15-4016-9ddb-cf9031752787",
-      "statement": "When a default meta file is written for a path, the Hearth asset server shall write the default meta of the loader chosen by the path extension next to the asset through the source writer, or return a meta already exists error without changing an existing meta file.",
-      "statement_digest": "sha256-ears-utf8-v1:dd35e56a7b54d1817c33a797be2637889a3cbff88b787146fd306a012f486e01",
+      "statement": "When a default meta file is written for a path, the Hearth asset server shall write the default meta of the loader chosen by the path extension next to the asset through the source writer, return a missing loader for extension error for a path that no loader matches, or return a meta already exists error without changing an existing meta file.",
+      "statement_digest": "sha256-ears-utf8-v1:24632ce62ae654687bb4bc9cc522e80247755ad214eb76546a013fd9916acfec",
       "specification": "specs/asset-server/spec.md#requirement-has-076-default-loader-meta-file",
       "check": [
         "bash",
@@ -1068,8 +1068,8 @@
     {
       "id": "HAS-077",
       "uid": "2932e57c-ffbc-43c5-93d0-a0afc92a78f9",
-      "statement": "When a path with a label is loaded, the Hearth asset server shall load the root file with the loader chosen by its extension and return a handle that resolves to the labeled sub-asset, failing the load with a missing label error for a label the loader does not produce or a type mismatch error for a labeled asset of another type.",
-      "statement_digest": "sha256-ears-utf8-v1:cb578eb1dc093b3353f6626aa62fcc9a19a17de0c4f0e41859c199d42a335bc8",
+      "statement": "When a path with a label is loaded, the Hearth asset server shall load the root file with the loader chosen by its extension, starting no second load task for a root file whose load task is already running, and return a handle that resolves to the labeled sub-asset, failing the load with a missing label error for a label the loader does not produce or a type mismatch error for a labeled asset of another type.",
+      "statement_digest": "sha256-ears-utf8-v1:b5556a682b76782dac7765509413371e65732e27b12d80142606d914d5fcbd12",
       "specification": "specs/asset-server/spec.md#requirement-has-077-labeled-sub-asset-loads",
       "check": [
         "bash",
@@ -1096,8 +1096,8 @@
     {
       "id": "HAS-079",
       "uid": "5ede870d-7e72-4466-9cfa-00c7b132b6e3",
-      "statement": "When an asset loader runs, the Hearth asset module shall pass it a reader for the asset bytes, the loader settings from the meta file or else from the loader default meta, after any caller settings transform, and a load context for the asset path, finish the returned asset with that context, and report a loader error as an asset loader error that names the path and the loader, or a loader panic as a loader panic error.",
-      "statement_digest": "sha256-ears-utf8-v1:edc9fad9cfd2b74d3743bffcc9073889fba9df0ffe3027f760e2cc0570e50f8e",
+      "statement": "When an asset loader runs, the Hearth asset module shall pass it a reader for the asset bytes, the loader settings from a meta file that exists and that the meta check allows reading, or else from the loader default meta, after the settings transform stored with the handle and then any caller settings transform, and a load context for the asset path, finish the returned asset with that context, and report a loader error as an asset loader error that names the path and the loader, or a loader panic as a loader panic error that names the path and the loader.",
+      "statement_digest": "sha256-ears-utf8-v1:d7d5b6ad8890c926458953df591798843142f172c538b3909e185c59b6a17195",
       "specification": "specs/asset-loading/spec.md#requirement-has-079-asset-loader-contract",
       "check": [
         "bash",
@@ -1138,8 +1138,8 @@
     {
       "id": "HAS-082",
       "uid": "986aad5a-5281-4754-af7b-582a2f78a734",
-      "statement": "When a loader starts a deferred load of another path or reads the raw bytes of another asset through its load context, the Hearth asset module shall use that path as given from its asset source root without resolving it against the loading asset, record the handle of each started load as a dependency, and record a path whose bytes were read as a loader dependency.",
-      "statement_digest": "sha256-ears-utf8-v1:f58fdf632a180b18e6448186f4f4084b6fab643e27435260f01ea9610e40b16e",
+      "statement": "When a loader starts a deferred load of another path or reads the raw bytes of another asset through its load context, the Hearth asset module shall use that path as given from its asset source root without resolving it against the loading asset, record the handle of each deferred load as a dependency whether or not dependency loading is enabled, except a default handle returned for an empty or refused path, fail a byte read of an empty path with the empty path error, and record a path whose bytes were read as a loader dependency with its processed full hash in a hash-populating load and a default hash in any other load.",
+      "statement_digest": "sha256-ears-utf8-v1:984f93cff8445265b696691a2485cf8a31dfc2bda9711c40d027ab50b55bac11",
       "specification": "specs/asset-loading/spec.md#requirement-has-082-load-context-dependencies",
       "check": [
         "bash",
@@ -1152,8 +1152,8 @@
     {
       "id": "HAS-083",
       "uid": "3b61ff04-07ca-4bc3-bb54-b506307cb99e",
-      "statement": "When a loader performs an immediate nested load, the Hearth asset module shall fail with the empty path error for an empty path or the unsupported sub-asset error for a path with a label, and otherwise load the asset inside the current load with its meta settings after any settings override, return its value or fail on a type mismatch, and record the path as a loader dependency with its processed hash.",
-      "statement_digest": "sha256-ears-utf8-v1:6e02841c1e162ad920b2be060edc9016859ef87cc6a427ebf22d8199c4b25732",
+      "statement": "When a loader performs an immediate nested load, the Hearth asset module shall fail with the empty path error for an empty path or the unsupported sub-asset error for a path with a label, and otherwise load the asset inside the current load with the settings of its meta file, or of the loader default meta for a load from a supplied reader or without a read meta file, after any settings override, return its value or fail on a type mismatch, and record the path as a loader dependency with its processed hash.",
+      "statement_digest": "sha256-ears-utf8-v1:2c18536d62e7916654d528bbab76b01950303cb0a9aefe9079b8fce6a0cdadeb",
       "specification": "specs/asset-loading/spec.md#requirement-has-083-nested-immediate-loads",
       "check": [
         "bash",
@@ -1166,8 +1166,8 @@
     {
       "id": "HAS-084",
       "uid": "d3950e78-70b3-4fa8-bbaa-a3b29f7fb369",
-      "statement": "If a loader requests a deferred nested load, typed or untyped, of an unapproved path while dependencies are loaded and the mode is Deny without override or is Forbid, then the Hearth asset module shall log the unapproved path error, return the default handle without starting a load or recording a dependency, and still finish the outer load.",
-      "statement_digest": "sha256-ears-utf8-v1:415d48859ccaa8534b88619cda3117c7854b37cf0171f8f9855eb7671daaa10a",
+      "statement": "If a loader requests a deferred nested load, typed, erased or untyped, of an unapproved path while dependencies are loaded and the mode is Deny without override or is Forbid, then the Hearth asset module shall log the unapproved path error, return the default handle without starting a load or recording a dependency, and still finish the outer load.",
+      "statement_digest": "sha256-ears-utf8-v1:b1d538f4cf665b34f4b1eec75ad8a91ecaa7e10b1251046458c48d73efd8fb13",
       "specification": "specs/asset-loading/spec.md#requirement-has-084-unapproved-nested-loads",
       "check": [
         "bash",
@@ -1180,8 +1180,8 @@
     {
       "id": "HAS-085",
       "uid": "729c5c43-d253-412a-88da-053e93468288",
-      "statement": "The Hearth asset module shall write new asset meta files in RON with meta_format_version 1.0, an asset action of Load with a loader and settings, Process with a processor and settings, or Ignore, omitting absent processed info, and read meta files back from RON without checking the format version.",
-      "statement_digest": "sha256-ears-utf8-v1:69f74e8a5c93f718d16e4f425a7086f96c6b1e69d6bdab8e0744e897180c41ce",
+      "statement": "The Hearth asset module shall write new asset meta files in pretty-printed RON with LF line endings on every target and meta_format_version 1.0, an asset action of Load with a loader and settings, Process with a processor and settings, or Ignore, omitting absent processed info, and read meta files back from RON without checking the format version.",
+      "statement_digest": "sha256-ears-utf8-v1:a3e1885b0cf404771615ea68c1efecff7490bd76b6edf642cae9b10413719740",
       "specification": "specs/asset-loading/spec.md#requirement-has-085-asset-meta-files",
       "check": [
         "bash",
@@ -1222,8 +1222,8 @@
     {
       "id": "HAS-088",
       "uid": "d30998fe-9868-4722-8460-91fd1bb755a7",
-      "statement": "When the processor processes a source asset whose hash or process dependencies differ from its recorded processed info, the Hearth asset module shall follow the action in its meta file (run the named processor, copy the bytes for a load action, or skip the asset for an ignore action), else run the default processor for its full extension, else copy the bytes, and write the output and a meta file holding the new processed info through the processed writer of its source.",
-      "statement_digest": "sha256-ears-utf8-v1:6f99ff9284ae8392c9c9a3d0ea22fe3ec85b34d6362306da2a2c6c4fe4f010ae",
+      "statement": "When the processor processes a source asset whose hash or process dependencies differ from its recorded processed info, the Hearth asset module shall follow the action in its meta file (run the named processor, copy the bytes for a load action, or skip the asset for an ignore action), else run the default processor registered for its exact full extension, else copy the bytes under the default meta of the loader for its extension or, with no loader, an ignore meta, and write the output and a meta file holding the new processed info through the processed writer of its source.",
+      "statement_digest": "sha256-ears-utf8-v1:08db0e8b8964539c729cac00bf7cb55a3357aa2e5a8b05cf472a2c87da124333",
       "specification": "specs/asset-processing/spec.md#requirement-has-088-asset-processing",
       "check": [
         "bash",
@@ -1236,8 +1236,8 @@
     {
       "id": "HAS-089",
       "uid": "872ec53a-a1d0-479f-a757-d5757aa39e1b",
-      "statement": "When the load-transform-and-save processor runs, the Hearth asset module shall load the source with its loader and loader settings, record the load dependencies as process dependencies, transform the loaded asset and its labeled sub-assets with the transformer settings, save the result with the saver settings, and write a processed meta file whose load action names the saver output loader by full type path with the loader settings returned by the saver.",
-      "statement_digest": "sha256-ears-utf8-v1:bdb1b3441813ad44601da594d05907df4ce4da65e864058dc34f87bb303b51e3",
+      "statement": "When the load-transform-and-save processor runs, the Hearth asset module shall load the source with its loader and loader settings, record the load dependencies as process dependencies, pass the loaded asset with its labeled sub-assets and the transformer settings to the transformer, which decides whether to change the root value or any sub-asset, save the asset it returns with its labeled sub-assets using the saver settings, and write a processed meta file whose load action names the saver output loader by full type path with the loader settings returned by the saver.",
+      "statement_digest": "sha256-ears-utf8-v1:cf2c781159404c5a39f1865184d6bea609cb2ac059e02c0514d01eccb4a02d78",
       "specification": "specs/asset-processing/spec.md#requirement-has-089-load-transform-and-save",
       "check": [
         "bash",
@@ -1250,8 +1250,8 @@
     {
       "id": "HAS-090",
       "uid": "48cb1809-213e-4792-a07f-48746aaeeac7",
-      "statement": "When the processor starts or a source changes, the Hearth asset module shall hash the meta bytes followed by the source bytes, skip an asset whose hash equals its recorded hash and whose recorded process dependencies all keep their recorded full hashes, process it otherwise, and queue the dependents of each processed asset for processing.",
-      "statement_digest": "sha256-ears-utf8-v1:c479fc72f2cb063479e8af7b47ca4e3cd343e4975a82b6c92e2feda5368b8b4f",
+      "statement": "When the processor starts or a source changes, the Hearth asset module shall hash the meta bytes followed by the source bytes, skip an asset whose hash equals its recorded hash and whose recorded process dependencies all keep their recorded full hashes, process it otherwise, queue the dependents of each processed asset for processing, and run the processor of an asset at most once for one change of its source or process dependencies.",
+      "statement_digest": "sha256-ears-utf8-v1:c1c87724b87b8e4a44d6301b608e5156aac4b54cc3ceb787b3d98260cef5f4b7",
       "specification": "specs/asset-processing/spec.md#requirement-has-090-hash-based-reprocessing",
       "check": [
         "bash",
@@ -1278,8 +1278,8 @@
     {
       "id": "HAS-092",
       "uid": "0281bb2f-e4de-4fd0-9080-1b195ec59b5f",
-      "statement": "The Hearth asset module shall append a Begin entry for a path before writing its processed output and an End entry only after its output and meta are written, in the transaction log, by default imported_assets/log, under the asset base path on native targets, and at the next processor start treat a missing log as empty, delete the processed asset and meta of each path that began without ending, and delete all processed assets of every processed source for a log that cannot be read or holds an unrecoverable error entry, a duplicate Begin or an End without a Begin.",
-      "statement_digest": "sha256-ears-utf8-v1:07074ad5270d21324a6a15c3b8bced28a8a90bf51d15c50378c9841f0c3c8817",
+      "statement": "The Hearth asset module shall append a Begin entry for a path before writing its processed output and an End entry only after its output and meta are written, in the transaction log, by default imported_assets/log under the asset base path on native targets and as a relative path on wasm32, and at the next processor start treat a missing log as empty, delete the processed asset and meta of each path that began without ending, delete all processed assets of every processed source for a log that cannot be read or parsed, holds an unrecoverable error entry, a duplicate Begin or an End without a Begin, or has an unfinished path whose processed files cannot be removed, then replace the log with a new empty log, and stop the processor with an error, without terminating the process, for a failed deletion of all processed assets, a failed creation of the new log or a failed write of a log entry.",
+      "statement_digest": "sha256-ears-utf8-v1:f037904b983fbb4705cfe2027923cad27405720e601fd1ec98612eaa9fd86b4b",
       "specification": "specs/asset-processing/spec.md#requirement-has-092-processor-transaction-log",
       "check": [
         "bash",
@@ -1292,8 +1292,8 @@
     {
       "id": "HAS-093",
       "uid": "9e288051-e76e-4dfe-90cf-6c4bda7985f5",
-      "statement": "When a default meta file is written for a path through the processor, the Hearth asset module shall return a meta already exists error for a path whose unprocessed source already has a meta file, and otherwise write to the unprocessed source a process meta with default settings that names the default processor for its full extension by short type path for a short path that resolves to one processor and by full type path otherwise, or the default loader meta for an extension with no default processor.",
-      "statement_digest": "sha256-ears-utf8-v1:01981502a190fa8150026b2aae691f65b12d79541bdb92609217e53698477a77",
+      "statement": "When a default meta file is written for a path through the processor, the Hearth asset module shall return a meta already exists error for a path whose unprocessed source already has a meta file, and otherwise write to the unprocessed source a process meta with default settings that names the default processor for its full extension by short type path for a short path that resolves to one processor and by full type path otherwise, or the default loader meta for an extension with no default processor, and return a missing loader error for an extension with neither, an IO or HTTP error from a failed check for an existing meta, and a missing source or missing writer error.",
+      "statement_digest": "sha256-ears-utf8-v1:6e2278eb785a1f23de6533cc73dc50d13bc7404f2053a0a41248bbf432bb981d",
       "specification": "specs/asset-processing/spec.md#requirement-has-093-default-processor-meta-files",
       "check": [
         "bash",
@@ -1306,8 +1306,8 @@
     {
       "id": "HAS-094",
       "uid": "6a183f20-b5d9-464e-bd40-0adc5fb6e587",
-      "statement": "Where the asset mode is processed and the asset processor is enabled, the Hearth asset module shall make each asset or meta read through the processed reader of a source wait until that path is processed and each directory read wait until processing finishes, return a not found error for a path whose processing failed or that the processor does not know, hold the transaction lock of the path while reading, and read the bytes of the asset being processed from the unprocessed reader of its source.",
-      "statement_digest": "sha256-ears-utf8-v1:8b7b5ed29c08257b5fae01f9ed1500b7d972b416d0fbfa97fb3a3f1f1e120c94",
+      "statement": "Where the asset mode is processed and the asset processor is enabled (by default when the asset_processor cargo feature is on), the Hearth asset module shall make each asset or meta read through the processed reader of a source wait until that path is processed and each directory listing or directory check wait until processing finishes, return a not found error for a path whose processing failed or that the processor does not know, hold the transaction lock of the path while reading, read the bytes of the asset being processed from the unprocessed reader of its source, and serve nested loads made during processing from the processed reader.",
+      "statement_digest": "sha256-ears-utf8-v1:965384966ab26644ab383255edb12c524bb4e4132df3e65f25bc527732d32f68",
       "specification": "specs/asset-processing/spec.md#requirement-has-094-reading-processed-and-source-assets",
       "check": [
         "bash",
@@ -1376,8 +1376,8 @@
     {
       "id": "HAS-099",
       "uid": "3fd1884a-d1ff-4e15-b9b4-bf1941bd87a2",
-      "statement": "The Hearth image module shall construct an image from an extent, a texture dimension, data, a format and asset usages with one mip level, one sample and texture binding, copy source and copy destination usages, fill the data by repeating the given pixel bytes up to the byte size of the extent for a filled construction, leave the data absent for an uninitialised construction, and, only in builds with debug assertions, panic for raw data of a format with a per-pixel size whose length differs from the byte size of its extent and format.",
-      "statement_digest": "sha256-ears-utf8-v1:98973ac11da7df10d8b4f910543b86fbfb7b64c077c99dd163bd31911cd418aa",
+      "statement": "The Hearth image module shall construct an image from an extent, a texture dimension, data, a format and asset usages with one mip level, one sample and texture binding, copy source and copy destination usages, fill the data by repeating the given pixel bytes up to the byte size of the extent for a filled construction of a format with a non-zero per-pixel size and leave the data absent for a filled construction of any other format, leave the data absent for an uninitialised construction, and, only in builds with debug assertions, panic for raw data of a format with a per-pixel size whose length differs from the byte size of its extent and format or for fill bytes that are not a whole number of pixels or exceed that byte size.",
+      "statement_digest": "sha256-ears-utf8-v1:8b60c6400d481dca04797d71cd21a3a15b965e8dcc74932dbbbf6a051737f1c3",
       "specification": "specs/image-core/spec.md#requirement-has-099-image-construction",
       "check": [
         "bash",
@@ -1404,8 +1404,8 @@
     {
       "id": "HAS-101",
       "uid": "4031795f-9715-42cf-98ee-27fb52f64d18",
-      "statement": "When an image is resized, the Hearth image module shall set the new extent and truncate or zero-extend initialised data to its byte size, keep the pixels anchored at the top left with zero-filled new space for an in-place resize, and change only the extent for a reinterpretation, returning an incompatible sizes error for a new extent with a different pixel count.",
-      "statement_digest": "sha256-ears-utf8-v1:8fe48676a69cc0dd74dc81685bb4b8601c89f3691f0f56749cb606a99b1c1198",
+      "statement": "When an image is resized, the Hearth image module shall set the new extent and, for a format with a per-pixel size, truncate or zero-extend initialised data to its byte size, keep the pixels anchored at the top left with zero-filled new space for an in-place resize of initialised data, set the new extent and mark the image to copy on resize for an in-place resize of an image without data, leave an image of a format without a per-pixel size unchanged by an in-place resize, and change only the extent for a reinterpretation, returning an incompatible sizes error for a new extent with a different pixel count.",
+      "statement_digest": "sha256-ears-utf8-v1:518704ec4b8126e8c33194413544a49d8b601f018f9d5426c09da8058aaf469a",
       "specification": "specs/image-core/spec.md#requirement-has-101-image-resize-and-reinterpretation",
       "check": [
         "bash",
@@ -1418,8 +1418,8 @@
     {
       "id": "HAS-102",
       "uid": "1813ee8e-63e7-433b-8bfa-15370a6a70f4",
-      "statement": "When a two-dimensional single-layer image of vertically stacked layers or a grid of tiles is converted to an array texture, the Hearth image module shall produce one array layer per stacked image or per tile in row-major order, and return an error for fewer than two layers, a non two-dimensional or layered image, a height or width not divisible by the layer, row or column count, or a compressed format.",
-      "statement_digest": "sha256-ears-utf8-v1:8c31b96dde0faee80b7120d29b53d2f1abfc492b35187b791d1cfa736b91c6e0",
+      "statement": "When a two-dimensional single-layer image of vertically stacked layers or a grid of tiles is converted to an array texture, the Hearth image module shall produce one array layer per stacked image or per tile in row-major order, checking in this order and returning a not enough layers error for fewer than two layers, a wrong dimension error for a non two-dimensional image, an invalid layer count error for a layered image, a not divisible error for a height or width not divisible by the layer, row or column count, and, only for a grid conversion of an image with data, an invalid texture format error for a format without a per-pixel size such as a compressed format.",
+      "statement_digest": "sha256-ears-utf8-v1:c218e649aff27424d1cd4a764d97a0f5158126c747682dd55f2901d633ed2b88",
       "specification": "specs/image-core/spec.md#requirement-has-102-array-texture-from-stacked-images",
       "check": [
         "bash",
@@ -1446,8 +1446,8 @@
     {
       "id": "HAS-104",
       "uid": "6050e874-9ce6-49e9-b31d-48391f1cfb22",
-      "statement": "When an initialised image of a format with a non-zero per-pixel size is cleared with the bytes of one pixel, the Hearth image module shall write that pixel to every pixel of the image data, and leave an image without data unchanged.",
-      "statement_digest": "sha256-ears-utf8-v1:463e903de5fb4fb1988ce09e41a575eb0f05aa5f39e70387d737aad15ff80710",
+      "statement": "When an initialised image of a format with a non-zero per-pixel size is cleared with the bytes of one pixel, the Hearth image module shall write those bytes into every pixel of the image data, and leave an image without data unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:b2a57509ff758174c23bdd6cd4a0d859b5ac749b3c9e62587002e10ed1795da9",
       "specification": "specs/image-core/spec.md#requirement-has-104-image-clear",
       "check": [
         "bash",
@@ -1502,8 +1502,8 @@
     {
       "id": "HAS-108",
       "uid": "bc4dbff8-c3e4-431e-8357-c0f99adcb4f3",
-      "statement": "When the image plugin is added, the Hearth image module shall register the image asset, the EXR and HDR loaders where their features are enabled, the default image at the default handle and the transparent image at the transparent handle, and preregister the image loader for its supported extensions, with a linear default sampler for a plugin built with default values.",
-      "statement_digest": "sha256-ears-utf8-v1:d6d66f5a700dad8a0e34d0b834c04ce077098f2bd7849bbbbc3588a64e4d0cbd",
+      "statement": "When the image plugin is added, the Hearth image module shall register the EXR and HDR loaders where their features are enabled, the image asset, the default image at the default handle and the transparent image at the transparent handle, register the compressed image processor and make it the default processor for the configured extensions, png, jpeg and jpg by default, where a compressed image saver feature is enabled and an asset processor exists, and preregister the image loader for its supported extensions, with a linear default sampler for a plugin built with default values.",
+      "statement_digest": "sha256-ears-utf8-v1:fbe15e3d38ebd129faf0105a2c46267b88ed467a0eddd02dd003ee1ee42bbeb0",
       "specification": "specs/image-core/spec.md#requirement-has-108-image-plugin",
       "check": [
         "bash",
@@ -1530,8 +1530,8 @@
     {
       "id": "HAS-110",
       "uid": "7406b7c6-6786-4c55-a0f1-28c40d9e44da",
-      "statement": "When an image is decoded from a byte buffer, the Hearth image module shall resolve the format from the given MIME type, extension or format, decode it to the matching texture format with grayscale expanded to RGBA, apply the given sampler and asset usages, and return an invalid type error for an unknown or disabled MIME type or extension and a decoding error for bytes that are not a valid image of that format.",
-      "statement_digest": "sha256-ears-utf8-v1:74d379da775a508fc75202c9e82d8a7ec5d1a8fee80576b8ec968b0397b44af9",
+      "statement": "When an image is decoded from a byte buffer, the Hearth image module shall resolve the format from the given MIME type, extension or format, decode formats read by the image crate through the dynamic image conversion with grayscale expanded to RGBA, decode Basis, DDS and KTX2 buffers with their own readers for the given compressed format support without grayscale expansion, so that KTX2 can keep R8Unorm, apply the given sampler and asset usages, and return an invalid MIME type or invalid extension error for an unknown or disabled MIME type or extension, an image error for bytes that the image crate cannot decode, and the reader error, such as invalid data for a malformed KTX2 file, for Basis, DDS and KTX2 buffers.",
+      "statement_digest": "sha256-ears-utf8-v1:f39b7fc036c8e5c561659a3fd4524c1f9f8414cbde27bb32be969d54e983f568",
       "specification": "specs/image-core/spec.md#requirement-has-110-image-decode-from-buffer",
       "check": [
         "bash",
@@ -1544,8 +1544,8 @@
     {
       "id": "HAS-111",
       "uid": "901d6062-65d1-4d28-8d85-2c583d7fda95",
-      "statement": "When a decoded image is converted to an image and back, the Hearth image module shall expand 8-bit grayscale to Rgba8Unorm or Rgba8UnormSrgb and 16-bit grayscale to Rgba16Unorm for an expanding conversion, keep grayscale as R or RG formats for a non-expanding conversion, add an opaque alpha to RGB data, and convert Rgba16Float and Rgba32Float images back to 32-bit float data without loss.",
-      "statement_digest": "sha256-ears-utf8-v1:b51f6ebd66dffe880b13a3a4facc682e6ae28beb3381d2c2150b98a38d3af463",
+      "statement": "When a decoded image is converted to an image and back, the Hearth image module shall expand 8-bit grayscale to Rgba8Unorm or Rgba8UnormSrgb and 16-bit grayscale to Rgba16Unorm for an expanding conversion, keep grayscale as R or RG formats for a non-expanding conversion, add an opaque alpha to RGB data, convert back only R8Unorm, Rg8Unorm, Rgba8UnormSrgb, Bgra8Unorm, Bgra8UnormSrgb, Rgba16Float and Rgba32Float images, the two float formats to 32-bit float data without loss, and return an unsupported format error for any other format, including Rgba8Unorm and Rgba16Unorm, and an uninitialised image error for an image without data.",
+      "statement_digest": "sha256-ears-utf8-v1:69928762b8445ba71dd7ec422ef041d0ccbfbb08ffe2eddd88e7fe78f07c63a5",
       "specification": "specs/image-core/spec.md#requirement-has-111-dynamic-image-conversion",
       "check": [
         "bash",
@@ -1572,8 +1572,8 @@
     {
       "id": "HAS-113",
       "uid": "fa5dd7fa-ed9e-4f10-a8e8-774d61be6f0b",
-      "statement": "When an image is loaded with default loader settings, the Hearth image module shall take the format from the file extension, treat colour data as sRGB, use the default sampler, keep the image in both the main and render worlds and expand grayscale images to RGBA.",
-      "statement_digest": "sha256-ears-utf8-v1:61d8a3178f6d8d0e0af9e5d8933ec37fe5fd7c9bd4d19af7e8e9bf98073f5a07",
+      "statement": "When an image is loaded with default loader settings, the Hearth image module shall take the format from the file extension, treat colour data as sRGB, use the default sampler, keep the image in both the main and render worlds and expand grayscale images to RGBA, except under a texture_format override of at most 2 components, and relabel the decoded image with any texture_format override.",
+      "statement_digest": "sha256-ears-utf8-v1:d74970b6da2ed14980a9f7028c7f1579a0ed68191d408fb30a4e577d64df6c92",
       "specification": "specs/image-loaders/spec.md#requirement-has-113-image-loader-settings",
       "check": [
         "bash",
@@ -1600,8 +1600,8 @@
     {
       "id": "HAS-115",
       "uid": "68feb3cd-5ffa-4040-b644-04df66fde03b",
-      "statement": "When an image is loaded with an array layout, the Hearth image module shall make a 2D array texture whose layer count is the RowCount rows or the image height divided by RowHeight pixels for a vertical stack, or one layer per tile in row-major order for a GridCount of columns and rows or a GridSize whose columns and rows are the image width and height divided by the tile size, and return an array layout error for fewer than 2 layers, a height or width the row or column count does not divide, an already layered or non-2D image, or a grid over a block-compressed format.",
-      "statement_digest": "sha256-ears-utf8-v1:43b901d5e58bef530f863793a09294a96fa8b33045af395c4b3342d14ba2a6a7",
+      "statement": "When an image is loaded with an array layout, the Hearth image module shall make a 2D array texture whose layer count is the RowCount rows or the image height divided by RowHeight pixels rounded down for a vertical stack, or one layer per tile in row-major order for a GridCount of columns and rows or a GridSize whose columns and rows are the image width and height divided by the tile size rounded down, and return an array layout error for fewer than 2 layers, a height or width the row or column count does not divide, an already layered or non-2D image, or a grid over a block-compressed image with pixel data.",
+      "statement_digest": "sha256-ears-utf8-v1:d1c58adcde68a55138eefe1e066791de57bff0376f37dc1b505d4aa04c8f7a15",
       "specification": "specs/image-loaders/spec.md#requirement-has-115-array-layout-on-load",
       "check": [
         "bash",
@@ -1614,8 +1614,8 @@
     {
       "id": "HAS-116",
       "uid": "2e04121d-4f54-43b7-ade4-d5ee1b8b4070",
-      "statement": "When a Radiance HDR or OpenEXR file is loaded, the Hearth image module shall produce an Rgba32Float image with alpha 1 for HDR input and keep the asset usage from the loader settings.",
-      "statement_digest": "sha256-ears-utf8-v1:6e397c4585cbb1b30a3b9ff94f7f0833e89357ab57023958b89107bdaeaab83c",
+      "statement": "When a Radiance HDR file (hdr feature) or OpenEXR file (exr feature) is loaded, the Hearth image module shall produce an Rgba32Float image with alpha 1 for HDR input and an alpha channel always present for EXR input, keep the asset usage from the loader settings, and return an I/O error for unreadable bytes or an image decode error for undecodable data.",
+      "statement_digest": "sha256-ears-utf8-v1:6a7465b0758c90b397af94f2834a1f8c4a95dca680451b00b8b6b2095c084419",
       "specification": "specs/image-loaders/spec.md#requirement-has-116-hdr-and-exr-loading",
       "check": [
         "bash",
@@ -1628,8 +1628,8 @@
     {
       "id": "HAS-117",
       "uid": "b0b6a649-b17f-404e-b813-d91d38c359c8",
-      "statement": "When a KTX2 file is loaded, the Hearth image module shall take its size, layer, face and mip level counts from the header, decompress zlib (flate2 feature) or zstd (zstd_rust or zstd_c feature) supercompressed levels, take the format from the header format or else the first basic data format descriptor, and return an error for an unsupported supercompression scheme or a format the device does not support.",
-      "statement_digest": "sha256-ears-utf8-v1:39e750d8e4bfdc78e0b3bde3ff39ff8497ba7ba8fa0859d128ffabdedeb993e2",
+      "statement": "When a KTX2 file is loaded (ktx2 feature), the Hearth image module shall take its size, layer, face and mip level counts from the header, decompress zlib (zlib feature) or zstd (zstd_rust or zstd_c feature, zstd_c taking precedence) supercompressed levels, take the format from the header format or else the first basic data format descriptor, convert R8 and RG8 data loaded with is_srgb true from sRGB to linear R8Unorm or Rg8Unorm, expand RGB8 data to RGBA8, and return an error for an unsupported supercompression scheme or a format the device does not support.",
+      "statement_digest": "sha256-ears-utf8-v1:eaf2b0102695fa29d4ea6ebb8a86b856c3cf6e2fb3cd78147bbe90696d12728b",
       "specification": "specs/image-loaders/spec.md#requirement-has-117-ktx2-loading",
       "check": [
         "bash",
@@ -1642,8 +1642,8 @@
     {
       "id": "HAS-118",
       "uid": "7d2a2573-6c4f-432b-b1f5-60328966f395",
-      "statement": "When a Basis Universal file or a UASTC KTX2 texture is loaded, the Hearth image module shall transcode it to the first of ASTC 4x4, BC7, ETC2 RGBA8 and uncompressed RGBA8 that the device supports, choosing sRGB variants from is_srgb, except that a UASTC KTX2 texture with a red-only or red-green layout goes to BC4 or BC5, then EAC R11 or RG11, then R8Unorm or Rg8Unorm.",
-      "statement_digest": "sha256-ears-utf8-v1:0985bf0a533db70336fb5b5fb52b23a9ae8515b91f788b2c6778f7b061dc1e0f",
+      "statement": "When a Basis Universal file or a UASTC KTX2 texture is loaded (basis-universal feature), the Hearth image module shall transcode it to the first of ASTC 4x4, BC7, ETC2 RGBA8 and uncompressed RGBA8 that the device supports, choosing sRGB variants from is_srgb, except that a UASTC KTX2 texture with a red-only or red-green layout goes to BC4 or BC5, then EAC R11 or RG11, then R8Unorm or Rg8Unorm, and validate Basis file checksums only in debug builds.",
+      "statement_digest": "sha256-ears-utf8-v1:a0fabb905ef61b1f1e771ec131ff20139b8e81803ee833bacaeaa4780974cff1",
       "specification": "specs/image-loaders/spec.md#requirement-has-118-basis-universal-transcoding",
       "check": [
         "bash",
@@ -1656,8 +1656,8 @@
     {
       "id": "HAS-119",
       "uid": "4d17826d-bc45-4735-9610-ec686cc04478",
-      "statement": "When a DDS file is loaded, the Hearth image module shall map its D3D or DXGI pixel format to the matching texture format with the sRGB variant chosen by is_srgb, expand 24-bit RGB data to RGBA8, load its mip levels, array layers or depth slices and cube faces, and return an error for an unsupported format, a format the device does not support or an incomplete cube map.",
-      "statement_digest": "sha256-ears-utf8-v1:46423c8961b6e5eff48c1399db6f9951ba0be7b716acf2eb6ff24502a6e28fb9",
+      "statement": "When a DDS file is loaded (dds feature), the Hearth image module shall map its D3D or DXGI pixel format to the matching texture format with the sRGB variant chosen by is_srgb, expand 24-bit RGB data to RGBA8, load its mip levels (a count of 0 becoming 1), array layers or depth slices and cube faces, and return an error for an unsupported format, a format the device does not support or an incomplete cube map.",
+      "statement_digest": "sha256-ears-utf8-v1:c0b46a9867e4375bc9dd23cd820e152cfe3851c0be615bdea42f098c7ed71b70",
       "specification": "specs/image-loaders/spec.md#requirement-has-119-dds-loading",
       "check": [
         "bash",
@@ -1670,8 +1670,8 @@
     {
       "id": "HAS-120",
       "uid": "e3059518-61ad-46d1-a042-e04a41d445aa",
-      "statement": "When an image is saved with the image saver, the Hearth image module shall encode R8Unorm, Rgba8Unorm and Rgba8UnormSrgb images as PNG in the format from the settings or the file extension, return loader settings that restore the texture format, and return an error for a missing or unknown extension, an image without pixel data, a format other than PNG or any other texture format.",
-      "statement_digest": "sha256-ears-utf8-v1:25593181aa7c92acba5cd8553704808e96ec43ebb887a0afc89a8299ead7a715",
+      "statement": "When an image is saved with the image saver, the Hearth image module shall encode R8Unorm, Rgba8Unorm and Rgba8UnormSrgb images as PNG (png feature) in the format from the settings or the file extension, return loader settings that restore the texture format, and return an error for a missing or unknown extension, an image without pixel data, a format other than PNG or any other texture format, without converting the image.",
+      "statement_digest": "sha256-ears-utf8-v1:8bad1c113e2eff285f3ec905296d8be92ac13cf049ab6e2e72e5d97b6835b8a0",
       "specification": "specs/image-loaders/spec.md#requirement-has-120-image-saving",
       "check": [
         "bash",
@@ -1684,8 +1684,8 @@
     {
       "id": "HAS-121",
       "uid": "fc38ac86-1ff1-40e1-840a-cb62bb4ddbdd",
-      "statement": "The Hearth image module shall compress an image with the compressed image saver to a zstd-supercompressed KTX2 file with the ctt backend, which takes precedence, or else to a UASTC Basis file with the universal backend, return loader settings naming that file format and the input sRGB state, and return the NormalMapMustBeLinear error for an sRGB image marked as a normal map, the UninitializedImage error for an image without pixel data and, with ctt, a CompressionFailed error for a mip level count other than 1.",
-      "statement_digest": "sha256-ears-utf8-v1:c79ee97092e5a7e217a69f9df03332938404be145800aa6dde3312ea3da2ba69",
+      "statement": "The Hearth image module shall compress an image with the compressed image saver to a zstd-supercompressed KTX2 file with the ctt backend, which takes precedence, or else to a UASTC Basis file with the universal backend reading the pixel data as 4 channels, return loader settings naming that file format and the input sRGB state, and return the NormalMapMustBeLinear error for an sRGB image marked as a normal map, the UninitializedImage error for an image without pixel data and, with ctt, a CompressionFailed error for a mip level count other than 1.",
+      "statement_digest": "sha256-ears-utf8-v1:10d7c9cb4470830aa2719e552ac9390a1390b3742ee27587f7b9baa21ad63290",
       "specification": "specs/image-loaders/spec.md#requirement-has-121-compressed-image-saver",
       "check": [
         "bash",
@@ -1726,8 +1726,8 @@
     {
       "id": "HAS-124",
       "uid": "0584dcfa-0b12-4ad0-aa80-21f9f9776c5a",
-      "statement": "Where the ctt backend is used and the environment variable BEVY_COMPRESSED_IMAGE_SAVER_ASTC is not set, the Hearth image module shall compress normal maps and Rg8Unorm to BC5 unorm, R8Unorm to BC4 unorm, R8Snorm to BC4 snorm, Rg8Snorm to BC5 snorm, 16-bit float and packed float formats to BC6H ufloat, Rgba8Unorm, Bgra8Unorm, their sRGB variants and Rgb10a2Unorm to BC7, pass integer, Rgba8Snorm, 16-bit normalised and 32-bit float formats through uncompressed, and return an UnsupportedFormat error for depth, stencil, video and block-compressed input formats.",
-      "statement_digest": "sha256-ears-utf8-v1:a211c2bc52c1f107cfab3d4667d1c106f64b1843f6432ec39081f44e4a933f06",
+      "statement": "Where the ctt backend is used and the environment variable BEVY_COMPRESSED_IMAGE_SAVER_ASTC is not set, the Hearth image module shall compress normal maps and Rg8Unorm to BC5 unorm, R8Unorm to BC4 unorm, R8Snorm to BC4 snorm, Rg8Snorm to BC5 snorm, 16-bit float and packed float formats to BC6H ufloat, Rgba8Unorm, Bgra8Unorm, their sRGB variants and Rgb10a2Unorm to BC7, pass integer, Rgba8Snorm, 16-bit normalised and 32-bit float formats through uncompressed, re-encode block-compressed input formats to the same format, and return an UnsupportedFormat error for depth, stencil and video input formats.",
+      "statement_digest": "sha256-ears-utf8-v1:9b30907d797d326580c5c561bc6c09705c7ae45d5be89afb7a1abc16e85cccda",
       "specification": "specs/image-loaders/spec.md#requirement-has-124-compressed-bc-format-choice",
       "check": [
         "bash",
@@ -1782,8 +1782,8 @@
     {
       "id": "HAS-128",
       "uid": "3fff33f0-07f6-4db4-882d-976fd69cfa67",
-      "statement": "When a texture atlas is built, the Hearth image module shall pack the added textures plus padding starting at the initial size (default 256 by 256) and doubling each side up to the maximum size (default 2048 by 2048), copy them into an image of the atlas format (default Rgba8UnormSrgb) converting other formats, index sections in insertion order, and return a not enough space error for textures that do not fit at the maximum size and a wrong format error for a texture of another format with conversion off.",
-      "statement_digest": "sha256-ears-utf8-v1:90a8f39d9c729b125e7d6460a1e17a7ecfea9dfa62d8202dfe006c8d4a559399",
+      "statement": "When a texture atlas is built, the Hearth image module shall pack the added textures plus padding starting at the initial size (default 256 by 256) and doubling each side up to the maximum size (default 2048 by 2048), copy them into an image of the atlas format (default Rgba8UnormSrgb) converting other formats and leaving blank, with a logged error, the section of a texture that cannot be converted, index sections in insertion order without the padding, and return a not enough space error for textures that do not fit at the maximum size, a wrong format error for a texture of another format with conversion off and an uninitialized source texture error for a texture without pixel data.",
+      "statement_digest": "sha256-ears-utf8-v1:a19f167aae1526cf6ef995514288ac77ceff42d67969242b74d99e18b2d06e40",
       "specification": "specs/texture-atlas/spec.md#requirement-has-128-atlas-builder",
       "check": [
         "bash",
@@ -1796,8 +1796,8 @@
     {
       "id": "HAS-129",
       "uid": "ba643642-b625-49c3-97c4-a8894fe57ecc",
-      "statement": "When a texture is added to a dynamic atlas builder, the Hearth image module shall allocate a rectangle of the texture size plus padding inside the atlas size minus padding, place the texture after the top and left padding, copy it into the atlas image, add the section to the layout and return its index, or return a failed to allocate space error.",
-      "statement_digest": "sha256-ears-utf8-v1:71ce83ad54602ce4aabd890a3622723a59ba03c4519fc81c30a16ed3419d6853",
+      "statement": "When a texture is added to a dynamic atlas builder, the Hearth image module shall allocate a rectangle of the texture size plus padding inside the atlas size minus padding, place the texture after the top and left padding, copy it into the atlas image, add the section to the layout and return its index, or return a failed to allocate space error or an uninitialized atlas or source texture error for an image without pixel data, and panic for an atlas image without main-world usage once space is allocated.",
+      "statement_digest": "sha256-ears-utf8-v1:b8132f656813edf2d60f736360085e15b015a2d7e5e0af360c1d5e579262fc0d",
       "specification": "specs/texture-atlas/spec.md#requirement-has-129-dynamic-atlas-builder",
       "check": [
         "bash",
@@ -1824,8 +1824,8 @@
     {
       "id": "HAS-131",
       "uid": "f344ab67-8c6b-4b15-809a-73577947cfde",
-      "statement": "When a WESL shader is created, the Hearth shader module shall derive its import path from the path without its extension, as a custom path joining the non-empty folders with :: for an embedded:// path and as an asset path prefixed with / otherwise, and collect the absolute and package import candidates of its parsed source without duplicates.",
-      "statement_digest": "sha256-ears-utf8-v1:8f4f2a86a96fca3ce5d0b56ef56f8de72c11ccfb9cd6b3a2017778c2a69da00e",
+      "statement": "When a WESL shader is created, the Hearth shader module shall derive its import path from the path without its extension, as a custom path joining the non-empty folders with :: for an embedded:// path and as an asset path prefixed with / otherwise, and collect without duplicates the absolute and package import candidates of its parsed source, skipping relative imports, shortening a package name that contains / to its last segment, and collecting none for a source that does not parse.",
+      "statement_digest": "sha256-ears-utf8-v1:e2ebbea288252d9bb0fa9c20f9f8093e28f5693fc82c9dc422739f877158e306",
       "specification": "specs/shader/spec.md#requirement-has-131-wesl-import-paths",
       "check": [
         "bash",
@@ -1852,8 +1852,8 @@
     {
       "id": "HAS-133",
       "uid": "1a9d471d-0382-4848-a02c-ad99374a2e38",
-      "statement": "When a file with the extension spv, wgsl or wesl is loaded, the Hearth shader module shall create a shader of the matching kind, apply the shader definitions from its settings only to a WESL shader, add as file dependencies the asset path imports of a WESL shader whose wesl file can be read, and fail with a parse error for a wgsl or wesl file that is not UTF-8.",
-      "statement_digest": "sha256-ears-utf8-v1:9168c59bff45e8fb5add8c0a355de93c71319225bd19983e6c04c9f5594c9bd5",
+      "statement": "When a file with the extension spv, wgsl or wesl is loaded, the Hearth shader module shall create a shader of the matching kind, apply the shader definitions from its settings only to a WESL shader and log a warning for definitions given to another kind, add as file dependencies the asset path imports of a WESL shader whose wesl file can be read, fail with an I/O error for a file that cannot be read, and fail with a parse error for a wgsl or wesl file that is not UTF-8.",
+      "statement_digest": "sha256-ears-utf8-v1:7f7e6f21d30f64962349877001c6572c67fe4933d36c687662accd9c9ba3b3ee",
       "specification": "specs/shader/spec.md#requirement-has-133-shader-loader",
       "check": [
         "bash",
@@ -1880,8 +1880,8 @@
     {
       "id": "HAS-135",
       "uid": "c47a8351-347f-4f61-a271-9e4eecadeaff",
-      "statement": "When a pipeline requests a loaded shader with a list of definitions, the Hearth shader module shall record the pipeline as a user of that shader, compose a WESL shader with its imports and those definitions, pass WGSL and SPIR-V source through unchanged, and cache the loaded module per shader and ordered definition list.",
-      "statement_digest": "sha256-ears-utf8-v1:552250dbe823d483d2a297987028ce3c970ac76014e4bc0b6318aa34911825ba",
+      "statement": "When a pipeline requests a shader with a list of definitions, the Hearth shader module shall return the shader not loaded error for a shader that is not set, and otherwise record the pipeline as a user of that shader, compose a WESL shader with its imports and those definitions, turning boolean definitions into condition flags and integer definitions into true flags and constants of the virtual constants module, pass WGSL and SPIR-V source through unchanged, and cache the loaded module per shader and ordered definition list.",
+      "statement_digest": "sha256-ears-utf8-v1:a328b37a0d2720f61553765b7490b0454d3686ee0201d979ed5b306cda984fff",
       "specification": "specs/shader/spec.md#requirement-has-135-shader-cache-compilation",
       "check": [
         "bash",
@@ -1894,8 +1894,8 @@
     {
       "id": "HAS-136",
       "uid": "0ce2a11c-f265-4048-804c-92b4a3527afd",
-      "statement": "If a requested shader has an import that is not yet set in the cache, then the Hearth shader module shall return the shader import not yet available error, and compile the shader on a later request after the import is set.",
-      "statement_digest": "sha256-ears-utf8-v1:f98456e90214ecdcc49f6ab432f96d5cb612abbfc7510e68e52c2ac2c7f09e59",
+      "statement": "If a requested shader has an import that is not yet set in the cache, then the Hearth shader module shall return the shader import not yet available error, log one unresolved import warning per shader until the next shader is set, and compile the shader on a later request after the import is set.",
+      "statement_digest": "sha256-ears-utf8-v1:8b3317183498a9e050f7772b146e31b5bcd3562029151ff668189e596db2dce4",
       "specification": "specs/shader/spec.md#requirement-has-136-shader-import-availability",
       "check": [
         "bash",
@@ -1908,8 +1908,8 @@
     {
       "id": "HAS-137",
       "uid": "c69cba9b-45ff-49a9-81e4-a69274a7bb08",
-      "statement": "When a shader is set or removed in the shader cache, the Hearth shader module shall clear the cached modules of that shader and of every shader that imports it, including through cyclic imports, and return the ids of the pipelines that used them.",
-      "statement_digest": "sha256-ears-utf8-v1:84ed94cab67a0981057b2150f73cba4865a31a72a5b13916cef5a0de4220ed84",
+      "statement": "When a shader is set or removed in the shader cache, the Hearth shader module shall clear the cached modules of that shader, of every shader that imports it, including through cyclic imports, and, on set, of a different shader previously registered at the same WESL module path, and return the ids of the pipelines that used them.",
+      "statement_digest": "sha256-ears-utf8-v1:da1665395e5ab6ea9ea7a1f64169444959d9f3f4da93830aed1e00b3c267f450",
       "specification": "specs/shader/spec.md#requirement-has-137-shader-cache-invalidation",
       "check": [
         "bash",
@@ -1922,8 +1922,8 @@
     {
       "id": "HAS-138",
       "uid": "20e203a7-4b43-4c72-8acc-d6fd9a344ddd",
-      "statement": "When a WESL shader is composed, the Hearth shader module shall apply the shader definitions of every shader in its transitive import closure, then the requested definitions, then its own definitions, so that a library definition reaches only shaders that import that library.",
-      "statement_digest": "sha256-ears-utf8-v1:50276397901a8162f99fbc25015684a535b67e093d86737078388d866f00199b",
+      "statement": "When a WESL shader is composed, the Hearth shader module shall apply the shader definitions of every shader in its transitive import closure, then the requested definitions, then its own definitions, a later definition of the same name replacing an earlier one, so that a library definition reaches only shaders that import that library.",
+      "statement_digest": "sha256-ears-utf8-v1:94266c20f6ef6a4939454a70e1b642861576b48ad94f76283dda6ffc85d16247",
       "specification": "specs/shader/spec.md#requirement-has-138-library-definition-scoping",
       "check": [
         "bash",
@@ -1978,8 +1978,8 @@
     {
       "id": "HAS-142",
       "uid": "6320d4fc-d3f1-44e0-9e1d-3491e60866ba",
-      "statement": "The Hearth clipboard module shall write and read UTF-8 text through the system clipboard where the system_clipboard feature is enabled on native, returning clipboard not supported for a system clipboard that failed to open, through the browser clipboard on wasm-gc with a write that is not awaited and a pending read, and otherwise through an in-process buffer that returns the last written text with one warning on the first read and one on the first write on Windows and Unix.",
-      "statement_digest": "sha256-ears-utf8-v1:0eb77a212c27fcbe8132d785fefa26c9d7df61543c91a62a2b71c2341b2431d5",
+      "statement": "The Hearth clipboard module shall write and read UTF-8 text through the system clipboard where the system_clipboard feature is enabled on native, returning clipboard not supported for a system clipboard that failed to open, through the browser clipboard on wasm-gc, returning clipboard not supported without a browser window, with a write that is not awaited and whose browser rejection is logged as a warning, and a pending read that completes with content not available on a browser rejection, and otherwise through an in-process buffer that returns the last written text with one warning on the first read and one on the first write on Windows and Unix.",
+      "statement_digest": "sha256-ears-utf8-v1:ec02ec3436591fc15c7de4ffd124bb473d984d14b4dd3a33b45c0c81488ab53e",
       "specification": "specs/clipboard/spec.md#requirement-has-142-clipboard-text",
       "check": [
         "bash",
@@ -1992,8 +1992,8 @@
     {
       "id": "HAS-143",
       "uid": "a3de7594-6de5-47e8-88d1-dcb35f84a62f",
-      "statement": "Where the image feature is enabled on native, the Hearth clipboard module shall read clipboard images as Rgba8UnormSrgb images and write only packed RGBA8 images, returning clipboard not supported without a system clipboard and a conversion failure for an image that is not Rgba8Unorm or Rgba8UnormSrgb, has no data, or has data whose length is not width times height times 4.",
-      "statement_digest": "sha256-ears-utf8-v1:71cdccb32ad5e9d36aeb735b9cd1d5c8016df23749920cc8669b1311faed06e7",
+      "statement": "Where the image feature is enabled on native, the Hearth clipboard module shall read clipboard images as Rgba8UnormSrgb images and write only packed RGBA8 images, returning clipboard not supported without a system clipboard before any image check, a conversion failure for a read image whose width or height does not fit 32 bits, and a conversion failure for a written image that is not Rgba8Unorm or Rgba8UnormSrgb, has no data, or has data whose length is not width times height times 4.",
+      "statement_digest": "sha256-ears-utf8-v1:3481dca0577f9a5d7db5d8d7cb6257646ebccc340809f42448271d694eba896e",
       "specification": "specs/clipboard/spec.md#requirement-has-143-clipboard-images",
       "check": [
         "bash",
@@ -2020,8 +2020,8 @@
     {
       "id": "HAS-145",
       "uid": "0ddac3a4-44ed-4adf-ae7c-3aaa04a2a728",
-      "statement": "When the audio plugin is added, the Hearth audio module shall insert its global volume, default Linear 1.0, and its default spatial scale, default 1 on every axis, as resources, register the pitch source and, only where the mp3, flac, wav or vorbis feature is enabled, the audio source asset and its loader, and gate the playback, cleanup and position systems, run in PostUpdate after transform propagation, on an available audio output device.",
-      "statement_digest": "sha256-ears-utf8-v1:eac37b72047f967befbee38f2bdaee4c8a2666a4742221ec72eeae17f9e93763",
+      "statement": "When the audio plugin is added, the Hearth audio module shall insert its global volume, default Linear 1.0, and its default spatial scale, default 1 on every axis, as resources, open the default audio output device, logging a warning for a missing device, always register the pitch source, register the audio source asset and its loader only where the mp3, flac, wav, vorbis, symphonia-flac, symphonia-wav or symphonia-vorbis feature is enabled, and run the playback, cleanup and position systems in PostUpdate after transform propagation, gated on an available audio output device.",
+      "statement_digest": "sha256-ears-utf8-v1:a9bc3f8d8c5a321b953fadd1031e4b4007432109b655f9ea7dac260ab954f498",
       "specification": "specs/audio/spec.md#requirement-has-145-audio-plugin",
       "check": [
         "bash",
@@ -2062,8 +2062,8 @@
     {
       "id": "HAS-148",
       "uid": "8cd19e62-2769-41ec-b5e0-cd02bd8ac811",
-      "statement": "When an audio output device is available and an audio player entity has neither an audio sink nor a spatial audio sink and its source asset is loaded, the Hearth audio module shall append its decoder skipped to the start position, limited to the duration and repeated forever in Loop mode, then apply mute, speed, the settings volume multiplied by the global volume and pause in that order, and insert an audio sink, or a spatial audio sink for spatial settings, together with a despawn or remove marker in Despawn or Remove mode.",
-      "statement_digest": "sha256-ears-utf8-v1:a3dc5810423662cf8d8e768e14ca2d4e6c28cf11e928baa21a2a41d7108b79bb",
+      "statement": "When an audio output device is available and an audio player entity has neither an audio sink nor a spatial audio sink and its source asset is loaded, the Hearth audio module shall append its decoder skipped to the start position, limited to the duration and repeated forever in Loop mode, then apply mute, speed, the settings volume multiplied by the global volume and pause in that order, and insert an audio sink, or a spatial audio sink for spatial settings, together with a despawn or remove marker in Despawn or Remove mode, using the scaled emitter translation or, for a spatial player without a global transform, the origin with a warning.",
+      "statement_digest": "sha256-ears-utf8-v1:54f70ea9a425be25c23c11afcee1fb8d1a0461e94c8030474779337560043f2d",
       "specification": "specs/audio/spec.md#requirement-has-148-start-of-playback",
       "check": [
         "bash",
@@ -2076,8 +2076,8 @@
     {
       "id": "HAS-149",
       "uid": "b8ac7146-f1d5-4765-ae43-7ffd17e7b1b6",
-      "statement": "When the audio sink or spatial audio sink of an audio player that carries a despawn or remove marker is empty, the Hearth audio module shall despawn the entity for the despawn marker or remove the player, that sink, the playback settings and the remove marker for the remove marker.",
-      "statement_digest": "sha256-ears-utf8-v1:d64cc75bf3cf41569bd0edd0acb86faa8a6ad899349a45227454c6498bd29013",
+      "statement": "When the audio sink or spatial audio sink of an audio player that carries a despawn or remove marker is found empty in PostUpdate by the cleanup system for that player's source type, the Hearth audio module shall despawn the entity for the despawn marker or remove the player, that sink, the playback settings and the remove marker for the remove marker.",
+      "statement_digest": "sha256-ears-utf8-v1:0ca9a9f08691abd0c28fcbcb178a92cf16a8a2bb7740d6039fa39ba3da1b373a",
       "specification": "specs/audio/spec.md#requirement-has-149-end-of-playback-cleanup",
       "check": [
         "bash",
@@ -2104,8 +2104,8 @@
     {
       "id": "HAS-151",
       "uid": "ee5b66b1-18af-4f11-a999-eb79c4044dc6",
-      "statement": "When an audio sink or spatial audio sink is controlled, the Hearth audio module shall report the set volume and speed, pause, play and toggle playback, mute by setting the sink volume to 0 while keeping the volume held before muting, store a volume set on a muted sink without unmuting it, report that kept volume as the volume of a muted sink, and restore it on unmute.",
-      "statement_digest": "sha256-ears-utf8-v1:dbd7d961be009cf82efcb1a067e5ad471f6eeb43a77f42581a577f3e78acfa93",
+      "statement": "When an audio sink or spatial audio sink is controlled, the Hearth audio module shall report the set volume as a linear volume of its absolute linear value and the set speed, pause, play and toggle playback, mute by setting the sink volume to 0 while keeping the volume held before muting, store a volume set on a muted sink without unmuting it, report that kept volume unchanged as the volume of a muted sink, restore it on unmute, toggle mute, and pass stop, empty, position and seek to the underlying player.",
+      "statement_digest": "sha256-ears-utf8-v1:3800047b5df020ce410cb3e4e526b4eac9691af8791cee638e76a5c876f54f2e",
       "specification": "specs/audio/spec.md#requirement-has-151-sink-controls",
       "check": [
         "bash",
@@ -2118,8 +2118,8 @@
     {
       "id": "HAS-152",
       "uid": "11d09392-4107-4d50-830d-b153a0c88327",
-      "statement": "When a spatial audio sink is moved, the Hearth audio module shall set the emitter position and the ear positions, placing the ears of a listener transform at its translation plus its left and right axes times half the gap.",
-      "statement_digest": "sha256-ears-utf8-v1:364c3e61b912fd117a7712279aeb2d20688d631599dfd215c7a3d37a3dcb8e77",
+      "statement": "When a spatial audio sink is moved, the Hearth audio module shall set the emitter position and the ear positions, placing the ears of a listener transform at its translation plus its left and right axes times half the gap, and in PostUpdate reset the emitter position of each spatial sink whose global transform or playback settings changed and the ear positions of every spatial sink after a change to a listener, its global transform or the default spatial scale.",
+      "statement_digest": "sha256-ears-utf8-v1:0fdd2c7af4272b27360b8f9bfe1dbb462927f2f3303c0471fe7182eae22b7437",
       "specification": "specs/audio/spec.md#requirement-has-152-spatial-sink-positions",
       "check": [
         "bash",
@@ -2132,8 +2132,8 @@
     {
       "id": "HAS-153",
       "uid": "927e5545-9008-4032-bd15-bfd4d990c83b",
-      "statement": "The Hearth audio module shall convert a decibel volume d to a linear volume of 10 to the power d over 20, report a linear volume l as the absolute value of l and as 20 times log10 of the absolute value of l decibels, so that minus infinity decibels gives linear 0, a zero linear volume gives minus infinity decibels, infinite inputs give infinite outputs and NaN gives NaN, and compare two linear volumes by absolute value, two decibel volumes directly and mixed volumes in decibels.",
-      "statement_digest": "sha256-ears-utf8-v1:3240cc801dc55f90c9eeeda2df793932fe9a9aa161ee771eb02d5845b05b0bd4",
+      "statement": "The Hearth audio module shall convert a decibel volume d to a linear volume of 10 to the power d over 20, report a linear volume l as the absolute value of l and as 20 times log10 of the absolute value of l decibels, so that minus infinity decibels gives linear 0, a zero linear volume of either sign gives minus infinity decibels, plus infinity decibels and an infinite linear volume of either sign give infinite outputs and NaN gives NaN, test equality with float equality of the absolute linear values for two linear volumes, of the values for two decibel volumes and of the decibel values for mixed kinds, and order volumes on the same keys by the IEEE total order so that no pair is unordered.",
+      "statement_digest": "sha256-ears-utf8-v1:43859838b71b4272724e7accec1504323a45a8b34602a97f68fc76ead2cda112",
       "specification": "specs/audio/spec.md#requirement-has-153-volume-conversion",
       "check": [
         "bash",
@@ -2174,8 +2174,8 @@
     {
       "id": "HAS-156",
       "uid": "64206e8a-9338-41f5-badf-7ad61993ea6b",
-      "statement": "When a file with the extension mp3, flac, wav, oga, ogg or spx is loaded and the audio format feature for that extension is enabled, the Hearth audio module shall store its unmodified bytes as an audio source, decode those bytes with the rodio decoder at playback, and play it, and any decodable asset type registered as an audio source, through the same playback systems.",
-      "statement_digest": "sha256-ears-utf8-v1:0bea4891338717dec40874a54dcdac6e935636690a458ddc2d326d102718e208",
+      "statement": "When a file with the extension mp3, flac, wav, oga, ogg or spx is loaded and the audio format feature for that extension is enabled, mp3 for mp3, flac or symphonia-flac for flac, wav or symphonia-wav for wav and vorbis or symphonia-vorbis for oga, ogg and spx, the Hearth audio module shall store its unmodified bytes as an audio source, decode those bytes with the rodio decoder at playback, and play it, and any decodable asset type registered as an audio source, through the same playback systems.",
+      "statement_digest": "sha256-ears-utf8-v1:5b0a1de573441ca8a5a219fb687a16b488c393d2de8e52cf9d0dd594c9a8497d",
       "specification": "specs/audio/spec.md#requirement-has-156-audio-sources-and-loader",
       "check": [
         "bash",
@@ -2196,6 +2196,62 @@
         "checks/requirement",
         "audio",
         "HAS-157"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HAS-158",
+      "uid": "a0fcea0c-834b-4879-baa0-5cc7df607410",
+      "statement": "When a path is loaded whose asset of the requested type is still stored and held by a strong handle obtained from the asset collection, the Hearth asset server shall return a strong handle to that asset without starting a load task.",
+      "statement_digest": "sha256-ears-utf8-v1:2890328f0e33c4a3a8fddc9fb18b2da145a05adc42140728c15c4cc8ccec564c",
+      "specification": "specs/asset-server/spec.md#requirement-has-158-reload-guard-for-a-still-alive-asset",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "asset-server",
+        "HAS-158"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HAS-159",
+      "uid": "a33d33ec-b273-4179-b7c0-df3a81370e02",
+      "statement": "If a reflected handle of one asset type is applied to a typed handle of another asset type, then the Hearth asset module shall return an apply error and leave the target handle unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:77e2495b0d8016878497a00058d8c7dfcbaff07e881ed91523d034d0627506e0",
+      "specification": "specs/asset-ids-handles/spec.md#requirement-has-159-reflected-handle-apply-type-check",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "asset-ids-handles",
+        "HAS-159"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HAS-160",
+      "uid": "e205599e-6685-4098-88cf-ada9d71fbdb7",
+      "statement": "When the mutable iterator of an asset collection is advanced, the Hearth asset module shall queue one Modified event for every live index slot it passes, including reserved slots that hold no asset, and for every UUID asset it yields, whether or not the asset is written.",
+      "statement_digest": "sha256-ears-utf8-v1:6046ad68968e5668f212787b78ced8ead6218ca77c2ca45da27ff0afd6970dc1",
+      "specification": "specs/asset-storage/spec.md#requirement-has-160-mutable-iteration-events",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "asset-storage",
+        "HAS-160"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HAS-161",
+      "uid": "4b26f521-529b-4b06-9be5-25c8514672e3",
+      "statement": "If the bytes of a loaded audio source cannot be decoded when its playback starts, then the Hearth audio module shall log an error naming the entity, insert no sink and remove the audio player from that entity.",
+      "statement_digest": "sha256-ears-utf8-v1:e8a1ed97c8c7861ffc3fff03320c9c4c091683a9105e4761689a4a96ecd8acbb",
+      "specification": "specs/audio/spec.md#requirement-has-161-undecodable-audio-source",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "audio",
+        "HAS-161"
       ],
       "timeout": 180
     }
