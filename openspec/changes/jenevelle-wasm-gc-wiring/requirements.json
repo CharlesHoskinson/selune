@@ -1,0 +1,290 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "JWG-001",
+      "uid": "7483dd78-9272-42d3-9300-64eade9fbbd5",
+      "statement": "When the Jenevelle generator emits the ABI v3 bridge, the Jenevelle generator shall emit one MoonBit Wasm-GC import declaration for each operation in the v3 operation manifest.",
+      "statement_digest": "sha256-ears-utf8-v1:2a2a20ba8479f90ab602e502faab15ccdbaeb032d7d523c80ddca97a7cec7677",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-001-generated-v3-import-declarations",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-001"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-002",
+      "uid": "f2868ffd-2521-4d1b-ab6c-4feda476b6f5",
+      "statement": "If a committed v3 import declaration file differs from a fresh generation, then the Jenevelle generator check shall reject the tree.",
+      "statement_digest": "sha256-ears-utf8-v1:619e455719fd12622a0f82405f2f52deddbd6086e9e59a23f13b4b4117b46c56",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-002-declaration-drift-refusal",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-002"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-003",
+      "uid": "fe6e3d18-3983-4fa2-8a53-eb010f3f8021",
+      "statement": "The Jenevelle Wasm-GC packages shall declare selune.web.v3 imports only in generated declaration files.",
+      "statement_digest": "sha256-ears-utf8-v1:d72a62136e3ea6f8c83be60e88b4d000f1b6743d589a6bd825b2f18a4396598f",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-003-generated-import-ownership",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-003"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-004",
+      "uid": "78ef6900-263b-4a64-b937-ea5e35102268",
+      "statement": "When a Wasm-GC application calls the explicit browser bootstrap, the Jenevelle bridge shall attach the canvas, WebGL2 and Web Audio ports of that instance to its generated v3 imports.",
+      "statement_digest": "sha256-ears-utf8-v1:5c4cc7d17245b81bb080ceb9c5bd2b0c336a58f559fc0b2889b8e585d3fe5792",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-004-explicit-bootstrap-attachment",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-004"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-005",
+      "uid": "5eaefd39-d38c-4b28-a981-47f1c7379b9d",
+      "statement": "While a Wasm-GC WebGL2 port is attached to a live bridge, the Jenevelle WebGL2 port shall issue each port call through its generated v3 import.",
+      "statement_digest": "sha256-ears-utf8-v1:db8a3801a1979a5542048462808c53d1b4c1c3f92507364e787bd7cfd6fc932b",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-005-webgl2-operation-routing",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-005"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-006",
+      "uid": "d6f745ca-4375-422f-bfe1-af0d23775888",
+      "statement": "When a Wasm-GC application uploads texture bytes from a MoonBit buffer, the Jenevelle WebGL2 port shall pass the staging arena offset and length of those bytes to one texture upload import.",
+      "statement_digest": "sha256-ears-utf8-v1:698254d2da1b9a4a09e09a25367619740b9350db76c132585311202b71f193d9",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-006-arena-texture-upload",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-006"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-007",
+      "uid": "6e4f1e9f-c81e-40a0-8e58-09028bd627fa",
+      "statement": "When a Wasm-GC application presents a CPU framebuffer, the Jenevelle WebGL2 port shall issue exactly one texture upload for that frame.",
+      "statement_digest": "sha256-ears-utf8-v1:d866c3d5eff2c2443eff6538071b9f3ed4e645cb46b28d3952e6ebf271168e97",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-007-single-upload-per-presented-frame",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-007"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-008",
+      "uid": "be65bb59-edd8-4e6a-975f-a1bd72a76694",
+      "statement": "Where the canvas 2D capability is enabled, the Jenevelle generator shall admit the canvas 2D context and image data operations into the v3 operation manifest under a regenerated ABI digest.",
+      "statement_digest": "sha256-ears-utf8-v1:2f0135bed79d28c64cf4eb6b9892224b4b4abb6875682f8d70e4c82181311016",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-008-canvas-2d-operation-admission",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-008"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-009",
+      "uid": "dc5af3de-3802-4066-88ee-e37bd707f0b0",
+      "statement": "When a Wasm-GC application submits an RGBA pixel rectangle to a canvas 2D context, the Jenevelle canvas port shall draw the staging arena bytes of that rectangle with one image data operation.",
+      "statement_digest": "sha256-ears-utf8-v1:2233a07f66c18014caea5e39bdb424827eff68fbc297fbb84fb7c321431c096f",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-009-canvas-2d-pixel-blit",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-009"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-010",
+      "uid": "270b1a80-9708-4165-b5ba-a0a56f863b8b",
+      "statement": "While a Wasm-GC frame loop is running, the Jenevelle canvas port shall schedule each next frame through the generated animation frame import.",
+      "statement_digest": "sha256-ears-utf8-v1:4095c490536a42db91e7cef72033515404172d1b3de15b0da459b49f3c980637",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-010-frame-loop-scheduling",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-010"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-011",
+      "uid": "373e9454-7c49-4261-aeb3-2fd649c219da",
+      "statement": "When a Wasm-GC application stops its frame loop, the Jenevelle canvas port shall cancel the pending animation frame request.",
+      "statement_digest": "sha256-ears-utf8-v1:8af75a7c92d5a218cb5d944fe39059df32f7720f1de4fe95951fc109a986781d",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-011-frame-loop-stop",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-011"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-012",
+      "uid": "b2134d08-eca5-48ab-a829-3528a45e2880",
+      "statement": "When the browser dispatches a key event to a listener registered through the Wasm-GC canvas port, the Jenevelle canvas port shall deliver the key code and press state to the MoonBit input handler.",
+      "statement_digest": "sha256-ears-utf8-v1:bfb2df797bad46e603a57b333717ace1ca29858ff6fc5781d4b69d3ce00dc285",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-012-keyboard-delivery",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-012"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-013",
+      "uid": "8d99c9ce-8699-4f70-be88-8bf46f58caca",
+      "statement": "When the browser dispatches a pointer event to a listener registered through the Wasm-GC canvas port, the Jenevelle canvas port shall deliver the pointer position and button state to the MoonBit input handler.",
+      "statement_digest": "sha256-ears-utf8-v1:2a690f7636db090e89c474b53216c83789c19f6bc00906ea0f28da976a0d2543",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-013-pointer-delivery",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-013"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-014",
+      "uid": "7620ca5b-0169-4a0c-91b9-39562169a349",
+      "statement": "When a Wasm-GC application decodes encoded audio bytes from a MoonBit buffer, the Jenevelle Web Audio port shall pass the staging arena offset and length of those bytes to the audio decode import.",
+      "statement_digest": "sha256-ears-utf8-v1:d9c83b8c7af52bc0110a6189015b0f66deb65407415d70c11ede4af80fdf3d5b",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-014-arena-audio-decode",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-014"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-015",
+      "uid": "71679596-8639-43c3-b382-881e2727b3d2",
+      "statement": "When a Wasm-GC application plays a decoded sample, the Jenevelle Web Audio port shall start one buffer source through the generated v3 audio imports.",
+      "statement_digest": "sha256-ears-utf8-v1:8f1c343b9667ed552a8af8d00087a35311cffe23d0b8830ec622b962c2668ef5",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-015-sample-playback",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-015"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "JWG-016",
+      "uid": "b1cd6689-bd60-4f52-bfae-e0975e7a6024",
+      "statement": "When the generated Wasm-GC loader boots an application, the Jenevelle loader shall not import a JavaScript-target application bundle.",
+      "statement_digest": "sha256-ears-utf8-v1:a807eae87ff54ebc590b047d2682a3f7bae4aa5dac231587f05a41051d1cad0e",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-016-wasm-gc-only-loader",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-016"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "JWG-017",
+      "uid": "809269ea-1850-44b6-8338-543958affae1",
+      "statement": "When the release gate runs the interactive Wasm-GC frame loop fixture with a 320 by 200 indexed framebuffer in headless Chromium, the Jenevelle browser harness shall write a receipt bound to the tested Wasm module bytes.",
+      "statement_digest": "sha256-ears-utf8-v1:03cfea8804c910b17b407282c12f37da9104ac83c0f7e4ca4f69f9c3df554891",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-017-wasm-gc-frame-loop-exit-gate",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-017"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "JWG-018",
+      "uid": "882e99d3-df6d-4cc3-8a53-47b10a649dc2",
+      "statement": "When the frame loop fixture receives an injected key press, the Wasm-GC fixture application shall draw a framebuffer that differs from the framebuffer before the key press.",
+      "statement_digest": "sha256-ears-utf8-v1:11dbc137318252e3d7b7f9ece0368d7ac872fc74baf157b695aef6c5a0de8e23",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-018-fixture-key-response",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-018"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "JWG-019",
+      "uid": "39865ab7-02f9-42e9-a0f2-a77023df4623",
+      "statement": "If any frame of the Wasm-GC frame loop fixture runs in the JavaScript-target build, then the Jenevelle browser harness shall record the run as failed.",
+      "statement_digest": "sha256-ears-utf8-v1:a66104b4074e4d271079b202d4cb1b7c45451e935e653fd310b87893574759e2",
+      "specification": "specs/jenevelle-wasm-gc/spec.md#requirement-jwg-019-javascript-fallback-detection",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-wasm-gc-wiring.mjs\" --requirement \"$1\"",
+        "verify-wasm-gc-wiring",
+        "JWG-019"
+      ],
+      "timeout": 1800
+    }
+  ]
+}
