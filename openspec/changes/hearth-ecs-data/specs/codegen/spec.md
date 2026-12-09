@@ -24,17 +24,18 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-171 Invalid component annotations
 
-If a component annotation names an unsupported attribute, an invalid storage type, a duplicate required component, summary ticks together with sparse-set storage, or a clone behaviour on a relationship target, then the Hearth code generator shall reject the type with a compile error.
+If a component annotation names an unsupported attribute, an invalid storage type, a duplicate required component, summary ticks together with sparse-set storage whether declared or taken as the resource default, or a clone behaviour on a relationship target, then the Hearth code generator shall reject the type with a compile error.
 
 Source: Bevy v0.20.1 `bevy_ecs/macro_logic/src/component.rs:89` (behaviour); type or entry point `bevy_ecs/macro_logic/src/component.rs:60`.
+Deviation from Bevy v0.20.1: Bevy rejects summary ticks only with an explicitly declared sparse-set storage, so a resource (default sparse-set storage) with summary ticks compiles and then panics when it is registered, contradicting the documented rule that sparse-set components must not have summary ticks; Hearth rejects it at generation, citing bevy_ecs/macro_logic/src/component.rs:169, bevy_ecs/src/component/info.rs:266 and bevy_ecs/src/component/mod.rs:687.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a component annotation with storage set to Heap, and a second annotation that requires B twice
+- **GIVEN** a component annotation with storage set to Heap, a second annotation that requires B twice, and a resource annotation with summary ticks
 - **WHEN** the generator runs on each
-- **THEN** the first fails with an error that names Heap and the valid storage types Table and SparseSet, and the second fails with a duplicate required component error
+- **THEN** the first fails with an error that names Heap and the valid storage types Table and SparseSet, the second fails with a duplicate required component error, and the third fails with a summary tick storage error
 
 #### Scenario: Negative control
 
@@ -88,9 +89,10 @@ Bevy tests used as scenario evidence: `derive_resource_component_features`, `der
 
 ### Requirement: HEA-174 Event code generation
 
-Where a type carries an event or entity-event annotation, the Hearth code generator shall emit an event whose target is the marked event-target field, else the field named entity, else the sole tuple field, with the propagation traversal, by default the parent relationship, and auto propagation setting.
+Where a type carries an event or entity-event annotation, the Hearth code generator shall emit an event whose target is the first field in declaration order that is named entity or marked as event target, or for a tuple struct its sole field or else its first marked field, with the propagation traversal, by default the parent relationship, and auto propagation setting.
 
 Source: Bevy v0.20.1 `bevy_ecs/macros/src/event.rs:61` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:579`.
+Known Bevy quirk: for a named struct the target is whichever comes first of a field named entity and a field marked event_target, not the marked field by priority, bevy_ecs/macros/src/event.rs:177.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -148,9 +150,10 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-177 System parameter code generation
 
-Where a type carries a system-parameter annotation, the Hearth code generator shall emit a system parameter whose access is the union of the accesses of its fields and whose validation fails with the name of the first field that fails validation.
+Where a type carries a system-parameter annotation, the Hearth code generator shall emit a system parameter whose access is the union of the accesses of its fields and whose validation fails with the name of the first field in declaration order that fails validation and with that field's own message or its declared validation-message override.
 
-Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:454` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:248`.
+Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:482` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:248`.
+Access: the generated access initialisation delegates to the field tuple, bevy_ecs/macros/src/lib.rs:454; validation messages are chosen at bevy_ecs/macros/src/lib.rs:271.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -329,3 +332,24 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 - **GIVEN** a fault-injected Hearth build that accepts the annotation on a function not named main
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-185 fails
+
+### Requirement: HEA-240 Settings group rejects unsupported attributes
+
+If a settings-group annotation names an attribute other than group, key and file, or gives one of them a value that is not a string literal, then the Hearth code generator shall reject the type with a compile error that names the attribute.
+
+Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:705` (behaviour: the unsupported-attribute error); type or entry point `bevy_ecs/macros/src/lib.rs:671`.
+Deviation from Bevy v0.20.1: Bevy builds the unsupported-attribute error and then discards it with `.ok()`, so the attribute is ignored and any overrides parsed before it stay set, which contradicts the error the code itself raises (ruling Q5-rule), citing `bevy_ecs/macros/src/lib.rs:708`.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a settings type annotated with group set to my_group and an attribute colour set to blue, and a second settings type whose file attribute is the number 3
+- **WHEN** the generator runs on each type
+- **THEN** the first fails with an error that names colour, the second fails with an error that names file, and no settings group is emitted for either
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that ignores the unsupported attribute and emits the settings group
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-240 fails

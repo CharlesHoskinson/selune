@@ -13,9 +13,9 @@ requirement Hea001EntityBitRoundTrip:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-entity/spec.md#requirement-hea-001-entity-bit-round-trip"
-  THE `hearth_entity` SHALL PROVE "The Hearth entity type shall convert an entity to a 64-bit value whose low 32 bits are the bitwise complement of the index and whose high 32 bits are the generation, and convert that value back to an equal entity with the same index and generation."
+  THE `hearth_entity` SHALL PROVE "The Hearth entity type shall convert an entity to an opaque 64-bit value, meaningful only within the running app and not for saving or exchange between runs, whose low 32 bits are the bitwise complement of the index and whose high 32 bits are the generation, and convert that value back to an equal entity with the same index and generation."
   note "Bevy v0.20.1 reference: bevy_ecs/src/entity/mod.rs:566 (behaviour); type or entry point bevy_ecs/src/entity/mod.rs:578. Planned check: bash checks/requirement ecs-entity HEA-001 (no runner yet)."
-  covers "135d784b-b124-48c0-8b9b-2aec09473ad0" digest "sha256-ears-utf8-v1:903201e941b7d8c94f31832b9019584b654c4aa86017155df1cecdb92807479a"
+  covers "135d784b-b124-48c0-8b9b-2aec09473ad0" digest "sha256-ears-utf8-v1:52e915c857fd11ee539ddd788ed895295f6fe4f870b0ec29cc0d766bc9a6633f"
 end
 
 requirement Hea002CheckedEntityConstructionRejectsTheReservedIndex:
@@ -61,9 +61,9 @@ requirement Hea005EntityDisplayForm:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-entity/spec.md#requirement-hea-005-entity-display-form"
-  THE `hearth_entity` SHALL PROVE "The Hearth entity type shall format an entity for display and for debugging as its index, the letter v and its generation, except for the placeholder entity, which it formats as PLACEHOLDER."
+  THE `hearth_entity` SHALL PROVE "The Hearth entity type shall format an entity for display and for debugging as its index, the letter v and its generation, or as PLACEHOLDER for the placeholder entity, padded to any requested width and alignment."
   note "Bevy v0.20.1 reference: bevy_ecs/src/entity/mod.rs:675 (behaviour); type or entry point bevy_ecs/src/entity/mod.rs:662. Planned check: bash checks/requirement ecs-entity HEA-005 (no runner yet)."
-  covers "6c21bbf5-dcc2-4531-a13e-8506c7eb77a6" digest "sha256-ears-utf8-v1:c123e942ed159d313a08396bd4b0a9c49cea1cc7d05b5f748b27f922a9345477"
+  covers "6c21bbf5-dcc2-4531-a13e-8506c7eb77a6" digest "sha256-ears-utf8-v1:665708f969348488d034932b2cf1decfb4a9df9ad906fea99135bc3c9483a371"
 end
 
 requirement Hea006AllocatorNeverRepeatsALiveIdentifier:
@@ -169,9 +169,9 @@ requirement Hea014SpawnAndDespawnCallerLocations:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-entity/spec.md#requirement-hea-014-spawn-and-despawn-caller-locations"
-  THE `hearth_entity` SHALL PROVE "Where the bevy_ecs track_location feature is enabled, when an entity is spawned or despawned, the Hearth entity table shall record the source location of the spawning or despawning call after the despawn hooks and observers run."
-  note "Bevy v0.20.1 reference: bevy_ecs/src/entity/mod.rs:1017 (behaviour); type or entry point bevy_ecs/src/entity/mod.rs:1023. Planned check: bash checks/requirement ecs-entity HEA-014 (no runner yet)."
-  covers "ccc502fe-e4fb-46fb-9d93-dcb59f0c009e" digest "sha256-ears-utf8-v1:b030fbc0110a15f4fd056d7f2a9036e46e1f224c920b3ad0d42b57aacb6ddba9"
+  THE `hearth_entity` SHALL PROVE "Where caller location tracking is enabled, as by the Bevy track_location feature, when an entity is spawned or despawned, the Hearth entity table shall record the source location of the spawning call at spawn and of the despawning call once the despawn observers and hooks have run."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/world/entity_access/world_mut.rs:1804 (behaviour); type or entry point bevy_ecs/src/entity/mod.rs:1023. Planned check: bash checks/requirement ecs-entity HEA-014 (no runner yet)."
+  covers "ccc502fe-e4fb-46fb-9d93-dcb59f0c009e" digest "sha256-ears-utf8-v1:1539936eb383f0413bc4f8d501938f88407918c19beba0cb973fe59880651bc7"
 end
 
 requirement Hea015SpawnAtAGivenIdentifier:
@@ -193,9 +193,9 @@ requirement Hea016DespawnWithoutFree:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-entity/spec.md#requirement-hea-016-despawn-without-free"
-  THE `hearth_entity` SHALL PROVE "When an entity is despawned without freeing, the Hearth world shall return the identifier with the same index and the next generation without releasing it to the allocator, and return no identifier for an entity that is not spawned."
+  THE `hearth_entity` SHALL PROVE "When an entity is despawned without freeing, the Hearth world shall return the identifier with the same index and the next generation without releasing it to the allocator, and for an entity that is not spawned return no identifier from the plain form and an entity-not-spawned despawn error from the fallible form."
   note "Bevy v0.20.1 reference: bevy_ecs/src/world/entity_access/world_mut.rs:1868 (behaviour); type or entry point bevy_ecs/src/world/mod.rs:1655. Planned check: bash checks/requirement ecs-entity HEA-016 (no runner yet)."
-  covers "9f7346f2-82b4-4090-9b73-74ab1c1a1be8" digest "sha256-ears-utf8-v1:c78ba3f725cf51575cc46158cabe7e47aab709f5f33b5059b19ded6770074378"
+  covers "9f7346f2-82b4-4090-9b73-74ab1c1a1be8" digest "sha256-ears-utf8-v1:35085e493029a6c4f72d516bfa5496e22fac36d48a0ee2e00e0f4ccb534ff315"
 end
 
 requirement Hea017EntityHashSpreadsIndexBits:
@@ -241,9 +241,9 @@ requirement Hea020EntityIndexMapAndSetKeepInsertionOrder:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-entity-collections/spec.md#requirement-hea-020-entity-index-map-and-set-keep-insertion-order"
-  THE `hearth_entity_collections` SHALL PROVE "The Hearth entity index map and entity index set shall keep each entry at the position of its first insertion and return entries by position and by range, returning no slice for a range outside the entries."
+  THE `hearth_entity_collections` SHALL PROVE "While no entry is removed, the Hearth entity index map and entity index set shall keep each entry at the position of its first insertion and return entries by position and by range, returning no slice for a range outside the entries."
   note "Bevy v0.20.1 reference: bevy_ecs/src/entity/index_map.rs:97 (behaviour); type or entry point bevy_ecs/src/entity/index_map.rs:38. Planned check: bash checks/requirement ecs-entity-collections HEA-020 (no runner yet)."
-  covers "56e625bd-c287-413a-b7c4-28c53cfb92eb" digest "sha256-ears-utf8-v1:59c2d7a8c4f97a407efced7af9879bed876ee83ff5fcd2b6f94281dfe770fb42"
+  covers "56e625bd-c287-413a-b7c4-28c53cfb92eb" digest "sha256-ears-utf8-v1:8fdd3bdd4572c75e99586312e96b52b1d9766e352aeecf2215df5930dcc3948e"
 end
 
 requirement Hea021UniqueEntitySequencesStayUnique:
@@ -265,9 +265,9 @@ requirement Hea022EntitySetIteratorsYieldUniqueEntities:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-entity-collections/spec.md#requirement-hea-022-entity-set-iterators-yield-unique-entities"
-  THE `hearth_entity_collections` SHALL PROVE "The Hearth entity set iterator shall yield each entity at most once, including after filtering, fusing, inspecting, reversing, skipping, taking or stepping it."
+  THE `hearth_entity_collections` SHALL PROVE "The Hearth entity set iterator shall yield each entity at most once, including after filtering, fusing, inspecting, reversing, skipping, the skip-while adaptor, taking, the take-while adaptor, stepping, copying or cloning it."
   note "Bevy v0.20.1 reference: bevy_ecs/src/entity/entity_set.rs:289 (behaviour); type or entry point bevy_ecs/src/entity/entity_set.rs:171. Planned check: bash checks/requirement ecs-entity-collections HEA-022 (no runner yet)."
-  covers "05226c3e-4c2b-4779-b2f6-4d0d19122272" digest "sha256-ears-utf8-v1:495dea6e0a9cd29b6166fc733bafdc98f36137b843d7719dc1f92b76e0825895"
+  covers "05226c3e-4c2b-4779-b2f6-4d0d19122272" digest "sha256-ears-utf8-v1:a7301c09a4abd42de71d4dd897dff3664fa2a79703d0c614a0eeead697c5f0dd"
 end
 
 requirement Hea023EntityEquivalentValuesCompareAsEntities:
@@ -325,9 +325,9 @@ requirement Hea027QueuedComponentRegistration:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-component/spec.md#requirement-hea-027-queued-component-registration"
-  THE `hearth_components` SHALL PROVE "When a component is queued for registration through a shared registry view, the Hearth component registry shall return the id the component already has or reserve a new id at once, and register the component under that id at the next apply of queued registrations."
+  THE `hearth_components` SHALL PROVE "When a component is queued for registration through a shared registry view, the Hearth component registry shall return the id the component already has or reserve a new id at once, and register the component under that id no later than the next apply of queued registrations."
   note "Bevy v0.20.1 reference: bevy_ecs/src/component/register.rs:508 (behaviour); type or entry point bevy_ecs/src/component/register.rs:104. Planned check: bash checks/requirement ecs-component HEA-027 (no runner yet)."
-  covers "735b4119-ccc4-4961-a9f7-ad9c85d5efab" digest "sha256-ears-utf8-v1:f73c49e1f8351809d197e812d595dc3982541f03f1f2d1e3651671ed7b3c5f5a"
+  covers "735b4119-ccc4-4961-a9f7-ad9c85d5efab" digest "sha256-ears-utf8-v1:053c0b61865b5967c5cdfaf30810ffe584298a6914b9d061245bcf62484dfb70"
 end
 
 requirement Hea028UnknownComponentId:
@@ -542,7 +542,7 @@ requirement Hea045InvalidRuntimeRegistration:
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-required-components/spec.md#requirement-hea-045-invalid-runtime-registration"
   THE `hearth_required_components` SHALL REFUSE "If a runtime required-component registration repeats a direct requirement already registered or names a requiring component that already appears in an archetype, then the Hearth world shall return a required-components error and change no requirement."
-  note "Bevy v0.20.1 reference: bevy_ecs/src/world/mod.rs:580 (behaviour); type or entry point bevy_ecs/src/component/required.rs:526. Planned check: bash checks/requirement ecs-required-components HEA-045 (no runner yet)."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/world/mod.rs:580 and bevy_ecs/src/component/required.rs:389 (behaviour); type or entry point bevy_ecs/src/component/required.rs:526. Planned check: bash checks/requirement ecs-required-components HEA-045 (no runner yet)."
   covers "a7983c88-beed-4b69-aac0-1c26efda4a82" digest "sha256-ears-utf8-v1:8ec9f4105ab717330f6de41b2773a4bbf4449d3305bb53fb0d435ae7c33d9c2e"
 end
 
@@ -614,7 +614,7 @@ requirement Hea051ArchetypeTransitionsAreCached:
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-storage/spec.md#requirement-hea-051-archetype-transitions-are-cached"
   THE `hearth_storage` SHALL PROVE "When a bundle is inserted into, removed from or taken from an entity, the Hearth archetype graph shall reuse the target archetype recorded for the source archetype and bundle once that transition has been computed."
-  note "Bevy v0.20.1 reference: bevy_ecs/src/bundle/insert.rs:554 (behaviour); type or entry point bevy_ecs/src/archetype.rs:211. Planned check: bash checks/requirement ecs-storage HEA-051 (no runner yet)."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/bundle/insert.rs:554 (behaviour, insert edge), bevy_ecs/src/bundle/remove.rs:392 (behaviour, separate remove and take edges); type or entry point bevy_ecs/src/archetype.rs:211. Planned check: bash checks/requirement ecs-storage HEA-051 (no runner yet)."
   covers "7646a124-8fd8-4c39-984f-b803f7eaa5a3" digest "sha256-ears-utf8-v1:aa1e6e8cead1426e343065ddf45f7ce85c7d4d47fdb0b1b586317f5728c5fad1"
 end
 
@@ -626,7 +626,7 @@ requirement Hea052ArchetypeGenerationAdvances:
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-storage/spec.md#requirement-hea-052-archetype-generation-advances"
   THE `hearth_storage` SHALL PROVE "When a new archetype is created, the Hearth archetype store shall advance its archetype generation."
-  note "Bevy v0.20.1 reference: bevy_ecs/src/archetype.rs:823 (behaviour); type or entry point bevy_ecs/src/archetype.rs:757. Planned check: bash checks/requirement ecs-storage HEA-052 (no runner yet)."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/archetype.rs:823 (behaviour); type or entry point bevy_ecs/src/archetype.rs:752. Planned check: bash checks/requirement ecs-storage HEA-052 (no runner yet)."
   covers "8802bdd7-4e3d-4383-94ff-3a13b20da052" digest "sha256-ears-utf8-v1:69cdc0e2a77b50eab65211557fab6215f47e333729dbca55ebc1b1787a98f84a"
 end
 
@@ -709,9 +709,9 @@ requirement Hea059NonSendDataStaysOnItsThread:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-storage/spec.md#requirement-hea-059-non-send-data-stays-on-its-thread"
-  THE `hearth_storage` SHALL REFUSE "If non-send data is present and is touched on a thread other than the thread that inserted it, then the Hearth world shall panic on a read, write, replace or remove of it, and forget the value without running its drop behaviour on a world drop from that thread."
-  note "Bevy v0.20.1 reference: bevy_ecs/src/storage/non_send.rs:74 (behaviour); type or entry point bevy_ecs/src/storage/non_send.rs:34. Planned check: bash checks/requirement ecs-storage HEA-059 (no runner yet)."
-  covers "dc12ff1e-d8b1-4fe5-a0c2-9a3c69c99b39" digest "sha256-ears-utf8-v1:5aa941020da5eaefd4f5194b9b147409f0d45c426ddfc96a98c38220dcceb798"
+  THE `hearth_storage` SHALL REFUSE "If non-send data that is present is touched on a thread other than the thread that inserted it in a build that supports threads, then the Hearth world shall panic on a read, write, replace or remove of it, and forget the value without running its drop behaviour on a world drop from that thread."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/storage/non_send.rs:74 (behaviour, std-only access check), bevy_ecs/src/storage/non_send.rs:43 (behaviour, std-only forget on foreign-thread drop); type or entry point bevy_ecs/src/storage/non_send.rs:34. Planned check: bash checks/requirement ecs-storage HEA-059 (no runner yet)."
+  covers "dc12ff1e-d8b1-4fe5-a0c2-9a3c69c99b39" digest "sha256-ears-utf8-v1:b5b05ac1e3019a68152ecfde01593f53ecbd1254ac6143e77ed882ac5c6fb730"
 end
 
 requirement Hea060NonSendStorage:
@@ -722,7 +722,7 @@ requirement Hea060NonSendStorage:
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-storage/spec.md#requirement-hea-060-non-send-storage"
   THE `hearth_storage` SHALL PROVE "The Hearth world shall keep non-send data apart from resources and give insert, read, write, remove and presence checks for it by type and by component id."
-  note "Bevy v0.20.1 reference: bevy_ecs/src/world/mod.rs:3119 (behaviour); type or entry point bevy_ecs/src/world/mod.rs:2123. Planned check: bash checks/requirement ecs-storage HEA-060 (no runner yet)."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/world/mod.rs:3119 (behaviour, insert by id), bevy_ecs/src/world/mod.rs:3783 and bevy_ecs/src/world/mod.rs:3803 (behaviour, read and write by id), bevy_ecs/src/world/mod.rs:3838 (behaviour, remove by id), bevy_ecs/src/world/mod.rs:2186 and bevy_ecs/src/world/mod.rs:2195 (behaviour, presence checks); type or entry point bevy_ecs/src/world/mod.rs:2123. Planned check: bash checks/requirement ecs-storage HEA-060 (no runner yet)."
   covers "1b5d0921-cacc-4a94-a5c6-be0d475887a8" digest "sha256-ears-utf8-v1:7cf9e99e430c182347add19b749d2ecfd068ab505758977ac4ad8f3ab78b0069"
 end
 
@@ -758,7 +758,7 @@ requirement Hea063KeepModeInsert:
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-bundle/spec.md#requirement-hea-063-keep-mode-insert"
   THE `hearth_bundles` SHALL PROVE "When a bundle is inserted in keep mode, the Hearth world shall insert only the bundle components that the entity does not hold."
-  note "Bevy v0.20.1 reference: bevy_ecs/src/bundle/info.rs:285 (behaviour); type or entry point bevy_ecs/src/world/entity_access/world_mut.rs:1053. Planned check: bash checks/requirement ecs-bundle HEA-063 (no runner yet)."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/bundle/info.rs:285 and bevy_ecs/src/bundle/insert.rs:502 (behaviour); type or entry point bevy_ecs/src/world/entity_access/world_mut.rs:1053. Planned check: bash checks/requirement ecs-bundle HEA-063 (no runner yet)."
   covers "f82f0b43-fe21-43f1-b94e-2d6e5d419942" digest "sha256-ears-utf8-v1:b71e943c7add83cb94879b1771702b46a57bf5007a06b2f7e8060b968b49df40"
 end
 
@@ -1069,9 +1069,9 @@ requirement Hea088WorldScopeRefreshesTheEntityLocation:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-world-access/spec.md#requirement-hea-088-world-scope-refreshes-the-entity-location"
-  THE `hearth_world` SHALL PROVE "When a world scope run by an entity handle ends, by return or by unwinding, the Hearth world shall refresh the cached location of the entity."
+  THE `hearth_world` SHALL PROVE "When a world scope run by an entity handle ends, by return or by a raised error that the scope propagates, the Hearth world shall refresh the cached location of the entity."
   note "Bevy v0.20.1 reference: bevy_ecs/src/world/entity_access/world_mut.rs:1958 (behaviour); type or entry point bevy_ecs/src/world/entity_access/world_mut.rs:1950. Planned check: bash checks/requirement ecs-world-access HEA-088 (no runner yet)."
-  covers "0a2d158b-4a12-4374-ba89-866efdc51dd1" digest "sha256-ears-utf8-v1:56a78910c3b6308542f97e1b8443b1a6d2ec15d73f0309f60f12ad6c22ce3727"
+  covers "0a2d158b-4a12-4374-ba89-866efdc51dd1" digest "sha256-ears-utf8-v1:77e6d0f6acd33b1fdac9b3b85c2bd47cde616a5546fda8129bd20dfc6cc4382b"
 end
 
 requirement Hea089EntityViewsReadComponents:
@@ -1189,9 +1189,9 @@ requirement Hea098LastChangeTickScope:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-world-access/spec.md#requirement-hea-098-last-change-tick-scope"
-  THE `hearth_world` SHALL PROVE "When a last-change-tick scope ends, by return or by unwinding, the Hearth world shall restore the last change tick from before the scope."
+  THE `hearth_world` SHALL PROVE "When a last-change-tick scope ends, by return or by a raised error that the scope propagates, the Hearth world shall restore the last change tick from before the scope."
   note "Bevy v0.20.1 reference: bevy_ecs/src/world/mod.rs:3371 (behaviour); type or entry point bevy_ecs/src/world/mod.rs:3357. Planned check: bash checks/requirement ecs-world-access HEA-098 (no runner yet)."
-  covers "b95383cb-5467-480a-a438-05625ebc91cc" digest "sha256-ears-utf8-v1:67ed7690a1e436fcf6069658369f8ce6ce3b666dacdf7bcb05530949e11f0aca"
+  covers "b95383cb-5467-480a-a438-05625ebc91cc" digest "sha256-ears-utf8-v1:02d92e33139cab044106c7d9aec69063f53ba5efcaf01713157f5405a4d9abea"
 end
 
 requirement Hea099ClearTrackers:
@@ -1237,9 +1237,9 @@ requirement Hea102WriteMessagesThroughTheWorld:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-world-access/spec.md#requirement-hea-102-write-messages-through-the-world"
-  THE `hearth_world` SHALL PROVE "When messages are written through the world, the Hearth world shall return their message ids in write order, or return no ids and log an error for a message type that is not registered."
+  THE `hearth_world` SHALL PROVE "When messages are written through the world, the Hearth world shall return their message ids in write order, or, for a world without a message buffer resource for that message type, return no ids and log an error, whether or not the type was registered."
   note "Bevy v0.20.1 reference: bevy_ecs/src/world/mod.rs:3061 (behaviour); type or entry point bevy_ecs/src/world/mod.rs:3057. Planned check: bash checks/requirement ecs-world-access HEA-102 (no runner yet)."
-  covers "292f8d37-cfd2-4482-9705-ffaad6431538" digest "sha256-ears-utf8-v1:0373fe41475bad086354d28975a229e445e52fa15436ff370070a8517973e1c2"
+  covers "292f8d37-cfd2-4482-9705-ffaad6431538" digest "sha256-ears-utf8-v1:db15a2946052fd4e51cba32a2a1e83738b9bd760a9c2f5032b1620f60e91ff27"
 end
 
 requirement Hea103AmbiguityAllowances:
@@ -1297,9 +1297,9 @@ requirement Hea107ReadOnlyWorldCell:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-world-access/spec.md#requirement-hea-107-read-only-world-cell"
-  THE `hearth_world` SHALL REFUSE "Where debug assertions are enabled, the Hearth world cell shall panic with a forbidden-mutation message on each mutable world, resource or component access requested through a read-only world cell."
+  THE `hearth_world` SHALL REFUSE "Where debug assertions are enabled, the Hearth world cell shall panic with a forbidden-mutation message on each mutable world, resource or component access requested through a read-only world cell, except an assume-mutable typed resource access for an unregistered resource type, which returns no value."
   note "Bevy v0.20.1 reference: bevy_ecs/src/world/unsafe_world_cell.rs:190 (behaviour); type or entry point bevy_ecs/src/world/unsafe_world_cell.rs:249. Planned check: bash checks/requirement ecs-world-access HEA-107 (no runner yet)."
-  covers "dd1f8561-10fa-478a-9943-a50cfb27a9f0" digest "sha256-ears-utf8-v1:6bb1149552e662d44900de15d6dafd02fffb3956e9c45cd195c45a923af6a9f5"
+  covers "dd1f8561-10fa-478a-9943-a50cfb27a9f0" digest "sha256-ears-utf8-v1:f85f1cab5c230018ec395b3dca56b5cb5555380f9e459dd8128593c87f877d00"
 end
 
 requirement Hea108ResourceScope:
@@ -1309,9 +1309,9 @@ requirement Hea108ResourceScope:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-resources/spec.md#requirement-hea-108-resource-scope"
-  THE `hearth_resources` SHALL PROVE "When a resource scope runs, the Hearth world shall remove the resource for the duration of the closure and reinsert it on the same resource entity with the changes made by the closure, its added and changed ticks set to the change tick at reinsertion, after the closure returns."
-  note "Bevy v0.20.1 reference: bevy_ecs/src/world/mod.rs:2907 (behaviour); type or entry point bevy_ecs/src/world/mod.rs:2876. Planned check: bash checks/requirement ecs-resources HEA-108 (no runner yet)."
-  covers "a57a11f5-7ec1-4ab0-9a60-387456501c92" digest "sha256-ears-utf8-v1:4f40815fcb9703b8e90b7d1965b5a5351866d240da76c3e7e4fa5ae2b17f828f"
+  THE `hearth_resources` SHALL PROVE "When a resource scope runs, the Hearth world shall remove the resource for the duration of the closure and, after the closure returns, reinsert it on the same resource entity, provided that entity still exists, with the changes made by the closure and its added and changed ticks set to the change tick at reinsertion."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/world/mod.rs:2907 (behaviour, take), bevy_ecs/src/world/mod.rs:2975 (behaviour, reinsert at the current change tick); type or entry point bevy_ecs/src/world/mod.rs:2876. Planned check: bash checks/requirement ecs-resources HEA-108 (no runner yet)."
+  covers "a57a11f5-7ec1-4ab0-9a60-387456501c92" digest "sha256-ears-utf8-v1:f28601b13363d7cd547b699d0f469802a916e64cafdd4e5a1b188962ee512779"
 end
 
 requirement Hea109ResourceScopeOnAMissingResource:
@@ -1333,9 +1333,9 @@ requirement Hea110ResourceScopeOnAFailingClosure:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-resources/spec.md#requirement-hea-110-resource-scope-on-a-failing-closure"
-  THE `hearth_resources` SHALL REFUSE "If the closure of a resource scope fails by raising an error or panicking, then the Hearth world shall reinsert the resource with the changes made by the closure before the failure propagates."
+  THE `hearth_resources` SHALL PROVE "If the closure of a resource scope raises an error, then the Hearth world shall reinsert the resource with the changes made by the closure before the error propagates to the caller."
   note "Bevy v0.20.1 reference: bevy_ecs/src/world/mod.rs:2920 (behaviour); type or entry point bevy_ecs/src/world/mod.rs:2894. Planned check: bash checks/requirement ecs-resources HEA-110 (no runner yet)."
-  covers "acee404d-7390-4a2b-8506-e97fdd657f9e" digest "sha256-ears-utf8-v1:8abb0cf56d646ca424493f1bcc3d15a53376f22e572c691284018bfa260b42d3"
+  covers "acee404d-7390-4a2b-8506-e97fdd657f9e" digest "sha256-ears-utf8-v1:2128806421d8bf31fbc3419bdf684194063a9333b55a9e40c82e08672a6fa0ec"
 end
 
 requirement Hea111InitDoesNotOverwrite:
@@ -1393,9 +1393,9 @@ requirement Hea115ResourcesByComponentId:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-resources/spec.md#requirement-hea-115-resources-by-component-id"
-  THE `hearth_resources` SHALL PROVE "When a resource is inserted, fetched or removed by component id, the Hearth world shall give the same result as the typed call for the resource with that id, except that a mutable fetch by id of an immutable resource returns no value."
-  note "Bevy v0.20.1 reference: bevy_ecs/src/world/unsafe_world_cell.rs:520 (behaviour); type or entry point bevy_ecs/src/world/mod.rs:3554. Planned check: bash checks/requirement ecs-resources HEA-115 (no runner yet)."
-  covers "3d9249f6-f920-4006-925a-8c45ef6c79c3" digest "sha256-ears-utf8-v1:236450db54760f7005446448218473314e8a7373fb55c4b2c08a1b1d83a98a3c"
+  THE `hearth_resources` SHALL PROVE "When a resource is inserted, read, written or removed by component id, the Hearth world shall act on the same stored resource as the typed call for that id, report true for a removal that removed a value and false otherwise, and return no value for a mutable fetch by id of an immutable resource."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/world/unsafe_world_cell.rs:520 (behaviour, read by id), bevy_ecs/src/world/unsafe_world_cell.rs:611 (behaviour, mutable fetch by id of an immutable resource gives no value), bevy_ecs/src/world/mod.rs:3819 (behaviour, removal by id reports a bool); type or entry point bevy_ecs/src/world/mod.rs:3554. Planned check: bash checks/requirement ecs-resources HEA-115 (no runner yet)."
+  covers "3d9249f6-f920-4006-925a-8c45ef6c79c3" digest "sha256-ears-utf8-v1:a84c264f8a54421bf0b84611056e0eedac6d85b2ced03e5304c413edaf6aafa4"
 end
 
 requirement Hea116FilteredResources:
@@ -1405,9 +1405,9 @@ requirement Hea116FilteredResources:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-resources/spec.md#requirement-hea-116-filtered-resources"
-  THE `hearth_resources` SHALL PROVE "The Hearth filtered resources view shall return each resource that exists and that its access set grants the needed access to, and a not-registered, no-access or does-not-exist fetch error for any other request."
-  note "Bevy v0.20.1 reference: bevy_ecs/src/world/filtered_resource.rs:161 (behaviour); type or entry point bevy_ecs/src/world/filtered_resource.rs:122. Planned check: bash checks/requirement ecs-resources HEA-116 (no runner yet)."
-  covers "9da565dd-9d46-49e5-9f23-9eb3fe269978" digest "sha256-ears-utf8-v1:8ebc37005f3de02f4fcfc75e922740c8daad92d9ac775f36d225221820bb7ddf"
+  THE `hearth_resources` SHALL PROVE "The Hearth filtered resources view shall return each resource that exists and that its access set grants the needed access to, and a not-registered, no-access, does-not-exist or, for a mutable fetch of an immutable resource, immutable fetch error for any other request."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/world/filtered_resource.rs:161 (behaviour, read), bevy_ecs/src/world/filtered_resource.rs:495 (behaviour, mutable fetch with immutable error at 510); type or entry point bevy_ecs/src/world/filtered_resource.rs:122. Planned check: bash checks/requirement ecs-resources HEA-116 (no runner yet)."
+  covers "9da565dd-9d46-49e5-9f23-9eb3fe269978" digest "sha256-ears-utf8-v1:f06c529250aa0b0a9f25c8f0ab97aa6d4a27d7b987120322677bf7e04b4e77f7"
 end
 
 requirement Hea117RelationshipTargetsTrackSources:
@@ -1502,7 +1502,7 @@ requirement Hea124RelationshipHookMode:
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-relationships/spec.md#requirement-hea-124-relationship-hook-mode"
   THE `hearth_relationships` SHALL PROVE "When a relationship component is inserted with the skip hook mode, or with the run-if-not-linked hook mode on a linked-spawn relationship, the Hearth world shall leave the target collections of both the old and the new target unchanged."
-  note "Bevy v0.20.1 reference: bevy_ecs/src/relationship/mod.rs:159 (behaviour); type or entry point bevy_ecs/src/world/entity_access/world_mut.rs:1030. Planned check: bash checks/requirement ecs-relationships HEA-124 (no runner yet)."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/relationship/mod.rs:159 (behaviour, new target) and bevy_ecs/src/relationship/mod.rs:227 (behaviour, old target); type or entry point bevy_ecs/src/world/entity_access/world_mut.rs:1030. Planned check: bash checks/requirement ecs-relationships HEA-124 (no runner yet)."
   covers "1a24d811-87f4-4d76-9669-985720a25c5a" digest "sha256-ears-utf8-v1:6d83f752612c42afcf1cea14ee7f775113a1960f1d295251ca8a17dc4c1cd5fc"
 end
 
@@ -1561,9 +1561,9 @@ requirement Hea129InsertRelatedEntitiesAtAnIndex:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-relationships/spec.md#requirement-hea-129-insert-related-entities-at-an-index"
-  THE `hearth_relationships` SHALL PROVE "When related entities are inserted at an index into a vector collection, the Hearth world shall place each one at the index plus its list offset clamped to the collection length, moving the entity that held that slot to the end of the collection."
-  note "Bevy v0.20.1 reference: bevy_ecs/src/relationship/related_methods.rs:94 (behaviour); type or entry point bevy_ecs/src/relationship/relationship_source_collection.rs:190. Planned check: bash checks/requirement ecs-relationships HEA-129 (no runner yet)."
-  covers "b63f5278-c247-4c8e-87c3-3906da139cce" digest "sha256-ears-utf8-v1:7a178214a8a32b8bba623ce1ffa424005547950992f23c8d06fca0a4cebdc624"
+  THE `hearth_relationships` SHALL PROVE "When related entities are inserted at an index into an ordered collection, the Hearth world shall place each listed entity at the index plus its list offset clamped to the collection length, shifting the entities at and after that slot one place toward the end without changing their relative order."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/relationship/related_methods.rs:94 (behaviour); type or entry point bevy_ecs/src/relationship/related_methods.rs:87. Planned check: bash checks/requirement ecs-relationships HEA-129 (no runner yet)."
+  covers "b63f5278-c247-4c8e-87c3-3906da139cce" digest "sha256-ears-utf8-v1:d3a90f4391778eae79feac2a7121c89f31f33734e07b055e605f630686fd0c18"
 end
 
 requirement Hea130ReplaceRelatedEntities:
@@ -1777,9 +1777,9 @@ requirement Hea147CloningARelationshipSource:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-entity-cloning/spec.md#requirement-hea-147-cloning-relationship-components-without-linking"
-  THE `hearth_entity_cloner` SHALL PROVE "When an entity is cloned without linked cloning and without moving, the Hearth entity cloner shall register a cloned relationship source with its original target and give a cloned relationship target an empty source collection while copying its other data."
+  THE `hearth_entity_cloner` SHALL PROVE "When an entity is cloned without moving and the relationship is not linked-spawn or linked cloning is off, the Hearth entity cloner shall register a cloned relationship source with its original target and give a cloned relationship target an empty source collection while copying its other data."
   note "Bevy v0.20.1 reference: bevy_ecs/src/relationship/mod.rs:372 (behaviour); type or entry point bevy_ecs/src/relationship/mod.rs:150. Planned check: bash checks/requirement ecs-entity-cloning HEA-147 (no runner yet)."
-  covers "0ce84cee-c162-4c0e-a899-1831e3c96bef" digest "sha256-ears-utf8-v1:e2e8a00cfd75ba0374b95d48c1369d380091380117e1ed0be5b5d596cb9fe71c"
+  covers "0ce84cee-c162-4c0e-a899-1831e3c96bef" digest "sha256-ears-utf8-v1:34262259240a702ee4a0b598347ff850c82093622473629102537b77db9cd08a"
 end
 
 requirement Hea148DeferredCloneWork:
@@ -1813,9 +1813,9 @@ requirement Hea150ComponentsThatReflectionCannotClone:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-entity-cloning/spec.md#requirement-hea-150-components-that-reflection-cannot-clone"
-  THE `hearth_entity_cloner` SHALL PROVE "If the reflection clone function finds no type registry, no matching reflect-from-pointer data or no way to build the component, then the Hearth entity cloner shall skip that component without error and complete the clone of the other components."
+  THE `hearth_entity_cloner` SHALL PROVE "If the reflection clone function finds no type registry, no matching reflect-from-pointer data, no way to build the component, or a from-world source value that cannot be converted to a dynamic value, then the Hearth entity cloner shall skip that component without panicking and complete the clone of the other components."
   note "Bevy v0.20.1 reference: bevy_ecs/src/component/clone.rs:86 (behaviour); type or entry point bevy_ecs/src/entity/clone_entities.rs:64. Planned check: bash checks/requirement ecs-entity-cloning HEA-150 (no runner yet)."
-  covers "8777f8fc-b0dd-4360-ace1-8455e8baae12" digest "sha256-ears-utf8-v1:3abfeca64f8f7a92972fb5610ff81a1d91a3aef6920830d9f165b4e5688c9c21"
+  covers "8777f8fc-b0dd-4360-ace1-8455e8baae12" digest "sha256-ears-utf8-v1:8a32dd001243713d7cd379c852629be085b3510cdf285478d58bcb84832a4932"
 end
 
 requirement Hea151MappedCloneTargets:
@@ -1837,9 +1837,9 @@ requirement Hea152EntityMappingInComponents:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-entity-cloning/spec.md#requirement-hea-152-entity-mapping-in-components"
-  THE `hearth_entity_cloner` SHALL PROVE "When the entities of a value are mapped, the Hearth entity mapper shall replace each entity the value holds, including entities inside optional values and collections, with the result of the mapper for that entity."
+  THE `hearth_entity_cloner` SHALL PROVE "When the entities of a value are mapped, the Hearth entity mapper shall replace each entity held in a field marked as an entity field, including entities inside optional values and collections, with the result of the mapper for that entity and leave unmarked fields unchanged."
   note "Bevy v0.20.1 reference: bevy_ecs/src/entity/map_entities.rs:62 (behaviour); type or entry point bevy_ecs/src/entity/map_entities.rs:54. Planned check: bash checks/requirement ecs-entity-cloning HEA-152 (no runner yet)."
-  covers "e98279b6-4994-4110-96da-087e23da8d5b" digest "sha256-ears-utf8-v1:1d7c67202c41a6adbc9543c26ffc5817a1cca1855cb725d36abd0d0430a11e90"
+  covers "e98279b6-4994-4110-96da-087e23da8d5b" digest "sha256-ears-utf8-v1:df260ec1bb402e88bef4278ece0bdb60cc5174e23ed21e6dadc8a623003e312b"
 end
 
 requirement Hea153SceneEntityMapperReservations:
@@ -1861,9 +1861,9 @@ requirement Hea154DisabledEntitiesAreHiddenFromQueries:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-disabling/spec.md#requirement-hea-154-disabled-entities-are-hidden-from-queries"
-  THE `hearth_disabling` SHALL PROVE "While an entity holds a registered disabling component, the Hearth query engine shall exclude the entity from every query whose filters and archetypal access do not mention that disabling component, even when the query reads that component optionally."
-  note "Bevy v0.20.1 reference: bevy_ecs/src/entity_disabling.rs:228 (behaviour); type or entry point bevy_ecs/src/entity_disabling.rs:226. Planned check: bash checks/requirement ecs-disabling HEA-154 (no runner yet)."
-  covers "19a3d488-16dd-4ab1-84d6-433c46c8beff" digest "sha256-ears-utf8-v1:fcfa40e5b786279750d1736a2cc694ed55151e986db5430f481000683003965f"
+  THE `hearth_disabling` SHALL PROVE "While an entity holds a registered disabling component, the Hearth query engine shall exclude the entity from every query created during the presence of the default query filters whose filters and archetypal access do not mention that disabling component, even for a query that reads that component optionally."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/entity_disabling.rs:228 (behaviour), bevy_ecs/src/query/state.rs:280 (filters applied at query creation only when the default query filters resource exists); type or entry point bevy_ecs/src/entity_disabling.rs:226. Planned check: bash checks/requirement ecs-disabling HEA-154 (no runner yet)."
+  covers "19a3d488-16dd-4ab1-84d6-433c46c8beff" digest "sha256-ears-utf8-v1:4fb75826d0bc70271d228a84036c81bfbe229022e9f33d0c4f101c3d1bc52ea4"
 end
 
 requirement Hea155QueriesThatMentionTheDisablingComponent:
@@ -1909,9 +1909,9 @@ requirement Hea158ReflectedComponentOperations:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-reflect-integration/spec.md#requirement-hea-158-reflected-component-operations"
-  THE `hearth_reflect_ecs` SHALL PROVE "Where reflection is enabled, the Hearth reflected component data shall insert, apply, remove, take, test for, read and copy a registered component on an entity through reflected values, with apply panicking on an entity that lacks the component or on an immutable component."
+  THE `hearth_reflect_ecs` SHALL PROVE "Where reflection is enabled, the Hearth reflected component data shall insert, apply, remove, take, test for, read and copy a registered component on an entity through reflected values, with apply panicking on an entity that lacks the component or on an immutable component, mutable reads panicking on an immutable component and copy panicking on a source that lacks the component."
   note "Bevy v0.20.1 reference: bevy_ecs/src/reflect/component.rs:314 (behaviour); type or entry point bevy_ecs/src/reflect/component.rs:81. Planned check: bash checks/requirement ecs-reflect-integration HEA-158 (no runner yet)."
-  covers "9ea26cd7-cfb2-48c7-ac12-fad3da479233" digest "sha256-ears-utf8-v1:3ddd48b7bc18974e4aaea95f95549823bdeca0a5ece1b06ba872489304a5b22f"
+  covers "9ea26cd7-cfb2-48c7-ac12-fad3da479233" digest "sha256-ears-utf8-v1:560fe4be887ff04aabc2f242bd9d565737ce98b5faecd6f9ff6782d60df18ef2"
 end
 
 requirement Hea159ReflectedApplyWithEntityMapping:
@@ -1946,7 +1946,7 @@ requirement Hea161ReflectedResources:
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-reflect-integration/spec.md#requirement-hea-161-reflected-resources"
   THE `hearth_reflect_ecs` SHALL PROVE "Where reflection is enabled, when a reflected resource value is inserted, the Hearth world shall store it on the existing entity of that resource, overwriting the old value, or on a newly spawned entity for a resource that has none."
-  note "Bevy v0.20.1 reference: bevy_ecs/src/world/reflect.rs:202 (behaviour); type or entry point bevy_ecs/src/reflect/resource.rs:38. Planned check: bash checks/requirement ecs-reflect-integration HEA-161 (no runner yet)."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/world/reflect.rs:202 (behaviour); type or entry point bevy_ecs/src/world/reflect.rs:197. Planned check: bash checks/requirement ecs-reflect-integration HEA-161 (no runner yet)."
   covers "f9b09851-b192-4b24-9d32-23e1a6a303d5" digest "sha256-ears-utf8-v1:974e1dc1990dcf6387cbfb0db2a51805ec7e6957cd28ada6578208acd21a220f"
 end
 
@@ -1957,9 +1957,9 @@ requirement Hea162ReflectedEntityCommands:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-reflect-integration/spec.md#requirement-hea-162-reflected-entity-commands"
-  THE `hearth_reflect_ecs` SHALL PROVE "Where reflection is enabled, the Hearth reflected entity commands shall insert reflected components and bundles and remove them by type path through the application type registry or a given registry, panicking on insert of an unregistered type and ignoring unknown type paths on remove."
+  THE `hearth_reflect_ecs` SHALL PROVE "Where reflection is enabled, the Hearth reflected entity commands shall insert reflected components and bundles and remove them by type path through the application type registry or a given registry, panicking on insert of an unregistered type or of a type with neither component nor bundle reflection data, and ignoring unknown type paths on remove."
   note "Bevy v0.20.1 reference: bevy_ecs/src/reflect/entity_commands.rs:358 (behaviour); type or entry point bevy_ecs/src/reflect/entity_commands.rs:12. Planned check: bash checks/requirement ecs-reflect-integration HEA-162 (no runner yet)."
-  covers "8893fd11-9daf-4890-838e-bc4943ed7e11" digest "sha256-ears-utf8-v1:3c09a5b838592f9cc414a588d6c46909e51fe313459326ce36219f0338ca80c6"
+  covers "8893fd11-9daf-4890-838e-bc4943ed7e11" digest "sha256-ears-utf8-v1:2070ce68a9a187b289d31a31f15e6245852ce5ecf18125bbcdb45d99633fcdd0"
 end
 
 requirement Hea163ReflectedEventsAndMessages:
@@ -1981,9 +1981,9 @@ requirement Hea164ReflectedMessages:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-reflect-integration/spec.md#requirement-hea-164-reflected-messages"
-  THE `hearth_reflect_ecs` SHALL PROVE "Where reflection is enabled, the Hearth reflected message data shall write a registered message built from a reflected value."
+  THE `hearth_reflect_ecs` SHALL PROVE "Where reflection is enabled, the Hearth reflected message data shall write a message of a registered type built from a reflected value into the message buffer of that type, and for a world without a buffer for that type drop the message and log an error."
   note "Bevy v0.20.1 reference: bevy_ecs/src/reflect/message.rs:103 (behaviour); type or entry point bevy_ecs/src/reflect/message.rs:16. Planned check: bash checks/requirement ecs-reflect-integration HEA-164 (no runner yet)."
-  covers "96c2649e-4103-4447-9700-74f1d54dcaa7" digest "sha256-ears-utf8-v1:9e43468ff19bd5f01339c9723f3cbf4b6522e8b3c8d2616449dc5b3ccee7d017"
+  covers "96c2649e-4103-4447-9700-74f1d54dcaa7" digest "sha256-ears-utf8-v1:09560374e799e23c2c99f1e3a6941d893acfb52a4c6144d6e9b5a274df21505c"
 end
 
 requirement Hea165ReflectedFromWorldConstruction:
@@ -2017,9 +2017,9 @@ requirement Hea167ApplicationRegistries:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/ecs-reflect-integration/spec.md#requirement-hea-167-application-registries"
-  THE `hearth_reflect_ecs` SHALL PROVE "Where automatic reflection registration is enabled, when an application type registry is created with derived types, the Hearth application type registry shall register every type that derives reflection."
+  THE `hearth_reflect_ecs` SHALL PROVE "Where automatic reflection registration is enabled, when an application type registry is created with derived types, the Hearth application type registry shall register every non-generic type that derives reflection together with its type dependencies."
   note "Bevy v0.20.1 reference: bevy_ecs/src/reflect/mod.rs:61 (behaviour); type or entry point bevy_ecs/src/reflect/mod.rs:36. Planned check: bash checks/requirement ecs-reflect-integration HEA-167 (no runner yet)."
-  covers "df98eb8f-75bc-43fe-a613-ccb088186949" digest "sha256-ears-utf8-v1:6781b2b79e4a4a779c629061fb6993b25960172873d1ba1fb42e16e446cdb733"
+  covers "df98eb8f-75bc-43fe-a613-ccb088186949" digest "sha256-ears-utf8-v1:c0f7d142cb0eaf10165a66f777687728d3a5cdfa45f1a4aba1af132b3eff2acb"
 end
 
 requirement Hea168BuildingValuesFromReflectionWithFallbacks:
@@ -2065,9 +2065,9 @@ requirement Hea171InvalidComponentAnnotations:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/codegen/spec.md#requirement-hea-171-invalid-component-annotations"
-  THE `hearth_codegen` SHALL REFUSE "If a component annotation names an unsupported attribute, an invalid storage type, a duplicate required component, summary ticks together with sparse-set storage, or a clone behaviour on a relationship target, then the Hearth code generator shall reject the type with a compile error."
+  THE `hearth_codegen` SHALL REFUSE "If a component annotation names an unsupported attribute, an invalid storage type, a duplicate required component, summary ticks together with sparse-set storage whether declared or taken as the resource default, or a clone behaviour on a relationship target, then the Hearth code generator shall reject the type with a compile error."
   note "Bevy v0.20.1 reference: bevy_ecs/macro_logic/src/component.rs:89 (behaviour); type or entry point bevy_ecs/macro_logic/src/component.rs:60. Planned check: bash checks/requirement codegen HEA-171 (no runner yet)."
-  covers "8e8fa094-102a-4ad9-8342-72676f9af41a" digest "sha256-ears-utf8-v1:d11e2805902c433ede2e783c2469d40971c5550a4ef234065b1a61bd77631445"
+  covers "8e8fa094-102a-4ad9-8342-72676f9af41a" digest "sha256-ears-utf8-v1:9f0293d9fb51c1cc42994c91737adbdf3697f9fce7c40de68ae97da1ac997ea7"
 end
 
 requirement Hea172BundleCodeGeneration:
@@ -2101,9 +2101,9 @@ requirement Hea174EventCodeGeneration:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/codegen/spec.md#requirement-hea-174-event-code-generation"
-  THE `hearth_codegen` SHALL PROVE "Where a type carries an event or entity-event annotation, the Hearth code generator shall emit an event whose target is the marked event-target field, else the field named entity, else the sole tuple field, with the propagation traversal, by default the parent relationship, and auto propagation setting."
+  THE `hearth_codegen` SHALL PROVE "Where a type carries an event or entity-event annotation, the Hearth code generator shall emit an event whose target is the first field in declaration order that is named entity or marked as event target, or for a tuple struct its sole field or else its first marked field, with the propagation traversal, by default the parent relationship, and auto propagation setting."
   note "Bevy v0.20.1 reference: bevy_ecs/macros/src/event.rs:61 (behaviour); type or entry point bevy_ecs/macros/src/lib.rs:579. Planned check: bash checks/requirement codegen HEA-174 (no runner yet)."
-  covers "b6c2dbcd-72e8-4c43-99d0-1a9a120b0c81" digest "sha256-ears-utf8-v1:f8a29fa8dc6f3016f76793f86f28e702ef7deced308f59ca1e60fba7ce12817d"
+  covers "b6c2dbcd-72e8-4c43-99d0-1a9a120b0c81" digest "sha256-ears-utf8-v1:0bd1fa7e45131234addeee3f110553b77bc02184f7f49c42739a641141a2387c"
 end
 
 requirement Hea175MessageCodeGeneration:
@@ -2137,9 +2137,9 @@ requirement Hea177SystemParameterCodeGeneration:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/codegen/spec.md#requirement-hea-177-system-parameter-code-generation"
-  THE `hearth_codegen` SHALL PROVE "Where a type carries a system-parameter annotation, the Hearth code generator shall emit a system parameter whose access is the union of the accesses of its fields and whose validation fails with the name of the first field that fails validation."
-  note "Bevy v0.20.1 reference: bevy_ecs/macros/src/lib.rs:454 (behaviour); type or entry point bevy_ecs/macros/src/lib.rs:248. Planned check: bash checks/requirement codegen HEA-177 (no runner yet)."
-  covers "75b0a4d9-20ee-4704-9813-b1ab53a234b1" digest "sha256-ears-utf8-v1:008afe9a4fe768622e2558f9209cf5fc76e221b778c98f67bc36085797d5f52c"
+  THE `hearth_codegen` SHALL PROVE "Where a type carries a system-parameter annotation, the Hearth code generator shall emit a system parameter whose access is the union of the accesses of its fields and whose validation fails with the name of the first field in declaration order that fails validation and with that field's own message or its declared validation-message override."
+  note "Bevy v0.20.1 reference: bevy_ecs/macros/src/lib.rs:482 (behaviour); type or entry point bevy_ecs/macros/src/lib.rs:248. Planned check: bash checks/requirement codegen HEA-177 (no runner yet)."
+  covers "75b0a4d9-20ee-4704-9813-b1ab53a234b1" digest "sha256-ears-utf8-v1:30b174c380b6af8b857eb07b17989c784e68abc6938be03d90730f7da9070821"
 end
 
 requirement Hea178LabelCodeGeneration:
@@ -2282,7 +2282,7 @@ requirement Hea189PartialMovesOfErasedValues:
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/erased-pointers/spec.md#requirement-hea-189-partial-moves-of-erased-values"
   THE `hearth_erased_ptr` SHALL PROVE "When fields are moved out of a moving erased value, the Hearth moving value shall hand back the remainder as a possibly uninitialised value that runs no drop of its own, leaving each remaining field to be dropped by its own moving value after it is moved out."
-  note "Bevy v0.20.1 reference: bevy_ptr/src/lib.rs:546 (behaviour); type or entry point bevy_ptr/src/lib.rs:830. Planned check: bash checks/requirement erased-pointers HEA-189 (no runner yet)."
+  note "Bevy v0.20.1 reference: bevy_ptr/src/lib.rs:546 (behaviour); type or entry point bevy_ptr/src/lib.rs:353. Planned check: bash checks/requirement erased-pointers HEA-189 (no runner yet)."
   covers "ab5b5025-445c-45af-b704-5a76e312a05c" digest "sha256-ears-utf8-v1:68fa533dddfc91774231f42012f3925f814cd3b5e792ee3397e133dcfe02dd9f"
 end
 
@@ -2366,7 +2366,7 @@ requirement Hea196FixedHasherIsDeterministic:
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/platform/spec.md#requirement-hea-196-fixed-hasher-is-deterministic"
   THE `hearth_platform` SHALL PROVE "The Hearth fixed hasher shall return the same hash for equal values in every run of a program."
-  note "Bevy v0.20.1 reference: bevy_platform/src/hash.rs:29 (behaviour); type or entry point bevy_platform/src/hash.rs:18. Planned check: bash checks/requirement platform HEA-196 (no runner yet)."
+  note "Bevy v0.20.1 reference: bevy_platform/src/hash.rs:18 (behaviour); type or entry point bevy_platform/src/hash.rs:23. Planned check: bash checks/requirement platform HEA-196 (no runner yet)."
   covers "83cb39c8-78fa-4fb3-96d0-5321005fd7fc" digest "sha256-ears-utf8-v1:ccc8b69f21aa8f7ab7f50e8b76a8a47ce411b54e338e1e43a4bf7c707d9be09b"
 end
 
@@ -2426,7 +2426,7 @@ requirement Hea201Mutex:
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/platform/spec.md#requirement-hea-201-mutex"
   THE `hearth_platform` SHALL PROVE "While a mutex is locked, the Hearth mutex shall return a would-block result from every try-lock call."
-  note "Bevy v0.20.1 reference: bevy_platform/src/sync/mutex.rs:43 (behaviour); type or entry point bevy_platform/src/sync/mutex.rs:24. Planned check: bash checks/requirement platform HEA-201 (no runner yet)."
+  note "Bevy v0.20.1 reference: bevy_platform/src/sync/mutex.rs:43 (behaviour); type or entry point bevy_platform/src/sync/mutex.rs:16. Planned check: bash checks/requirement platform HEA-201 (no runner yet)."
   covers "e8f29959-ab28-4c44-a68f-7a3929b12b20" digest "sha256-ears-utf8-v1:58576c8f947c99eaa960d52db8e79ccd1444ecf66743c804423fb72f6f379290"
 end
 
@@ -2438,7 +2438,7 @@ requirement Hea202ReadWriteLock:
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/platform/spec.md#requirement-hea-202-read-write-lock"
   THE `hearth_platform` SHALL PROVE "While a read-write lock has a writer, the Hearth read-write lock shall return a would-block result from every try-read and try-write call."
-  note "Bevy v0.20.1 reference: bevy_platform/src/sync/rwlock.rs:59 (behaviour); type or entry point bevy_platform/src/sync/rwlock.rs:44. Planned check: bash checks/requirement platform HEA-202 (no runner yet)."
+  note "Bevy v0.20.1 reference: bevy_platform/src/sync/rwlock.rs:44 and bevy_platform/src/sync/rwlock.rs:59 (behaviour); type or entry point bevy_platform/src/sync/rwlock.rs:16. Planned check: bash checks/requirement platform HEA-202 (no runner yet)."
   covers "9220dba7-5a37-432a-b5f2-72af6b8d28ab" digest "sha256-ears-utf8-v1:f55a931a033da338d994e693bcb69c6148d988fa433b53cf4ef75ad10c7debac"
 end
 
@@ -2474,7 +2474,7 @@ requirement Hea205Barrier:
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/platform/spec.md#requirement-hea-205-barrier"
   THE `hearth_platform` SHALL PROVE "When the declared number of participants wait on a barrier, the Hearth barrier shall release all of them and mark exactly one of them as leader."
-  note "Bevy v0.20.1 reference: bevy_platform/src/sync/barrier.rs:33 (behaviour); type or entry point bevy_platform/src/sync/barrier.rs:22. Planned check: bash checks/requirement platform HEA-205 (no runner yet)."
+  note "Bevy v0.20.1 reference: bevy_platform/src/sync/barrier.rs:33 (behaviour); type or entry point bevy_platform/src/sync/barrier.rs:13. Planned check: bash checks/requirement platform HEA-205 (no runner yet)."
   covers "780a8dec-df3a-43e4-8d4f-696d38034661" digest "sha256-ears-utf8-v1:3348a39dae7625aaa225fa793aba95bd53292f3a0748c2cf073bdd897a753dc6"
 end
 
@@ -2641,9 +2641,9 @@ requirement Hea219MemorySizeUnits:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/utils/spec.md#requirement-hea-219-memory-size-units"
-  THE `hearth_utils` SHALL PROVE "The Hearth memory size shall choose the largest of bytes, kilobytes, megabytes, gigabytes and terabytes, each 1024 times the one before, in which the size is at least 1, using terabytes for every larger size."
-  note "Bevy v0.20.1 reference: bevy_utils/src/memory_size.rs:72. Planned check: bash checks/requirement utils HEA-219 (no runner yet)."
-  covers "843747e4-890c-46a5-9515-24a2855a50de" digest "sha256-ears-utf8-v1:bfeaeff4623e8aa4bdbbbb83d88ddcb0123ad428bc82ad76c13a410aad7ae105"
+  THE `hearth_utils` SHALL PROVE "The Hearth memory size shall choose terabytes for a size of at least 1099511627776 bytes, gigabytes for at least 1073741824 bytes, megabytes for at least 1048576 bytes, kilobytes for at least 1024 bytes and bytes for every smaller size including zero."
+  note "Bevy v0.20.1 reference: bevy_utils/src/memory_size.rs:73 (behaviour); type or entry point bevy_utils/src/memory_size.rs:72. Planned check: bash checks/requirement utils HEA-219 (no runner yet)."
+  covers "843747e4-890c-46a5-9515-24a2855a50de" digest "sha256-ears-utf8-v1:00590e74525efcd7a8db3fe6a2be75b2904cb0c0968c434f8bea9fefeb5dfb65"
 end
 
 requirement Hea220OnceFlag:
@@ -2701,9 +2701,9 @@ requirement Hea224GeneratedUniqueIdentifiers:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/utils/spec.md#requirement-hea-224-generated-unique-identifiers"
-  THE `hearth_utils` SHALL PROVE "The Hearth generated identifier type shall give each new identifier a nonzero value that differs from every earlier identifier of that type in the process, and fail once the 32-bit identifier space is exhausted."
-  note "Bevy v0.20.1 reference: bevy_utils/src/atomic_id.rs:21. Planned check: bash checks/requirement utils HEA-224 (no runner yet)."
-  covers "d7b11f92-c4ab-4d00-86f6-f7f81b966f4d" digest "sha256-ears-utf8-v1:bdf778f90b56e2951a68500749e738326798c1adf737aa199d67e4c01f04c6d6"
+  THE `hearth_utils` SHALL PROVE "The Hearth generated identifier type shall give the identifiers of each identifier type the values 1, 2, 3 and onwards in creation order within the process, and fail every creation after the identifier 4294967295."
+  note "Bevy v0.20.1 reference: bevy_utils/src/atomic_id.rs:26 (behaviour); type or entry point bevy_utils/src/atomic_id.rs:6. Planned check: bash checks/requirement utils HEA-224 (no runner yet)."
+  covers "d7b11f92-c4ab-4d00-86f6-f7f81b966f4d" digest "sha256-ears-utf8-v1:8fb75db702375de4825949dafe2b5e2be55792d8661d2f87c23e673c0a84aadb"
 end
 
 requirement Hea226DefaultShorthand:
@@ -2726,6 +2726,162 @@ requirement Hea227LockPoisonInterface:
   role gap
   trace "../../openspec/changes/hearth-ecs-data/specs/platform/spec.md#requirement-hea-227-lock-poison-interface"
   THE `hearth_platform` SHALL PROVE "The Hearth lock primitives shall report no poisoned state and give the poison error and lock result types of the Bevy no_std fallback."
-  note "Bevy v0.20.1 reference: bevy_platform/src/sync/mutex.rs:50 (behaviour); type or entry point bevy_platform/src/sync/poison.rs:13. Planned check: bash checks/requirement platform HEA-227 (no runner yet)."
+  note "Bevy v0.20.1 reference: bevy_platform/src/sync/mutex.rs:50, bevy_platform/src/sync/rwlock.rs:66 and bevy_platform/src/sync/once.rs:206 (behaviour); type or entry point bevy_platform/src/sync/poison.rs:13. Planned check: bash checks/requirement platform HEA-227 (no runner yet)."
   covers "a6132916-725e-4d21-b9f4-ad38c0681d3c" digest "sha256-ears-utf8-v1:6783808277e7f79e395c0b8311cfe2bb8cefedf9c90c5967a79b66e0353e7989"
+end
+
+requirement Hea228ReloadAnnouncesAHotPatchOnce:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-data/specs/ecs-world-access/spec.md#requirement-hea-228-reload-announces-a-hot-patch-once"
+  THE `hearth_world` SHALL PROVE "When the Hearth reload driver restarts an app after a rebuild, the Hearth world shall restore the world state from the scene snapshot taken before the restart, write exactly one HotPatched message and mark the HotPatchChanges resource as changed in the first update after the restart."
+  note "Bevy v0.20.1 reference: bevy_app/src/hotpatch.rs:44 (behaviour: one HotPatched message and HotPatchChanges set_changed per patch); type or entry point bevy_ecs/src/lib.rs:143 and bevy_ecs/src/lib.rs:155 (feature hotpatching). Planned check: bash checks/requirement ecs-world-access HEA-228 (no runner yet)."
+  covers "53d94e6d-0891-4f8f-8148-1a02ecb698a1" digest "sha256-ears-utf8-v1:caa9229a57e8c6c4b5a837b7bbcd99e4b4a8047ce85c5acd949e5eca2ab18fd5"
+end
+
+requirement Hea229EntityResourceScopeRestoresOnARaisedError:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-data/specs/ecs-world-access/spec.md#requirement-hea-229-entity-resource-scope-restores-on-a-raised-error"
+  THE `hearth_world` SHALL PROVE "If the closure of an entity resource scope raises an error, then the Hearth entity handle shall reinsert the resource with the changes made by the closure and refresh its cached entity location before the error propagates to the caller."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/world/entity_access/world_mut.rs:709 (behaviour: world scope around the world resource scope); type or entry point bevy_ecs/src/world/entity_access/world_mut.rs:704. Planned check: bash checks/requirement ecs-world-access HEA-229 (no runner yet)."
+  covers "f808e013-dc51-4a41-8a86-0e6872a791be" digest "sha256-ears-utf8-v1:d5f2d5bbfe5bfecfa16c3f455c4f2a89c92d6edd0044158cc87edbf590fb4c09"
+end
+
+requirement Hea230EntityReborrowScopeRestoresTheLocationOnARaisedError:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-data/specs/ecs-world-access/spec.md#requirement-hea-230-entity-reborrow-scope-restores-the-location-on-a-raised-error"
+  THE `hearth_world` SHALL PROVE "If the closure of an entity reborrow scope raises an error, then the Hearth entity handle shall refresh its cached entity location before the error propagates to the caller."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/world/entity_access/world_mut.rs:2346 (behaviour: reborrow runs inside the world scope guard); type or entry point bevy_ecs/src/world/entity_access/world_mut.rs:2342. Planned check: bash checks/requirement ecs-world-access HEA-230 (no runner yet)."
+  covers "e15bc2ef-c2d4-45ad-bf57-ffbf0174f645" digest "sha256-ears-utf8-v1:18399d9c97f16519c5ebc49572a139b183f7370ee3348dd61b784087e0060dbf"
+end
+
+requirement Hea231OverwriteWithAFailingDropClosure:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-data/specs/ecs-world-access/spec.md#requirement-hea-231-overwrite-with-a-failing-drop-closure"
+  THE `hearth_world` SHALL PROVE "If the drop closure of a stored component value raises an error while an insert overwrites that value, then the Hearth world shall run the drop closure of the new value once, run no drop closure a second time for either value, and propagate the error to the caller of the insert."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/storage/blob_array.rs:395 (behaviour: drop disabled during the old drop, new value dropped on unwind); type or entry point bevy_ecs/src/storage/blob_array.rs:387. Planned check: bash checks/requirement ecs-world-access HEA-231 (no runner yet)."
+  covers "1def8322-6a5d-461a-a905-3da20252024e" digest "sha256-ears-utf8-v1:3163058ac0a472d485c21d665f0251db9914900a7486e4226b38dac2a9053b8a"
+end
+
+requirement Hea232ImmediateCompletionsOnTheBrowserMainThread:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-data/specs/platform/spec.md#requirement-hea-232-immediate-completions-on-the-browser-main-thread"
+  THE `hearth_platform` SHALL PROVE "Where the target is wasm-gc on the browser main thread, the Hearth sync primitives shall return at once from a barrier wait with one participant, from a block on a future that is already ready, and from a blocking receive on a buffered channel that holds a flushed batch."
+  note "Bevy v0.20.1 reference: bevy_platform/src/sync/barrier.rs:31 (behaviour); bevy_platform/src/future.rs:14 and bevy_utils/src/buffered_channel.rs:72 (wasm builds receive through block_on, buffered_channel.rs:75); type or entry point bevy_platform/src/sync/barrier.rs:13. Planned check: bash checks/requirement platform HEA-232 (no runner yet)."
+  covers "0c5a9b9a-8964-425e-aa7d-60362171af8c" digest "sha256-ears-utf8-v1:438ec412b88186832af983d604362f53404a24cb2410b5d42dffd22cb6e1e8ae"
+end
+
+requirement Hea233CooperativeWaitsYieldToTheBrowser:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-data/specs/platform/spec.md#requirement-hea-233-cooperative-waits-yield-to-the-browser"
+  THE `hearth_platform` SHALL PROVE "Where the target is wasm-gc on the browser main thread, when a barrier wait, a block on a future or a blocking channel operation cannot complete at once, the Hearth sync primitives shall suspend the calling async task and return control to the browser event loop until another task makes the wait complete."
+  note "Bevy v0.20.1 reference: bevy_platform/src/sync/barrier.rs:31, bevy_platform/src/future.rs:14, bevy_utils/src/buffered_channel.rs:72 and bevy_utils/src/buffered_channel.rs:219 (behaviour: blocking waits); type or entry point bevy_platform/src/future.rs:14. Planned check: bash checks/requirement platform HEA-233 (no runner yet)."
+  covers "766fb5e1-5784-4c1a-997b-273b580eeecc" digest "sha256-ears-utf8-v1:fd133f876c28e3f6e838750a3b29db41784e57a80ec3762c48c854abb0392799"
+end
+
+requirement Hea234NativeBarrierAcrossOSThreads:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-data/specs/platform/spec.md#requirement-hea-234-native-barrier-across-os-threads"
+  THE `hearth_platform` SHALL PROVE "Where the target is MoonBit native, the Hearth barrier shall block each of n OS threads that call wait until n threads have called wait, then release all of them and report exactly one of them as the leader."
+  note "Bevy v0.20.1 reference: bevy_platform/src/sync/barrier.rs:31 (behaviour: std::sync::Barrier on std builds, barrier.rs:6); type or entry point bevy_platform/src/sync/barrier.rs:13. Planned check: bash checks/requirement platform HEA-234 (no runner yet)."
+  covers "a8ee5da9-7ed2-4443-a273-a14f41ce9a69" digest "sha256-ears-utf8-v1:0fae9b929d73b95285f446130d7cd9f65bc7da84c493ad40df3d43f85c992f8c"
+end
+
+requirement Hea235NativeBufferedChannelAcrossOSThreads:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-data/specs/utils/spec.md#requirement-hea-235-native-buffered-channel-across-os-threads"
+  THE `hearth_utils` SHALL PROVE "Where the target is MoonBit native, the Hearth buffered channel shall deliver each flushed batch of a sender on one OS thread to a blocking receive on another OS thread in flush order, and block the receiver until a batch arrives."
+  note "Bevy v0.20.1 reference: bevy_utils/src/buffered_channel.rs:72 (behaviour: recv_blocking on std non-wasm builds, buffered_channel.rs:73); type or entry point bevy_utils/src/buffered_channel.rs:16. Planned check: bash checks/requirement utils HEA-235 (no runner yet)."
+  covers "7ae0c56a-ca7f-4bf9-9c4f-30add4fb198b" digest "sha256-ears-utf8-v1:a66c69591c7789a725aad78203920da7ea5ab3729fece12d07277152f108478a"
+end
+
+requirement Hea236NativeBlockOnAFutureCompletedByAnotherThread:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-data/specs/platform/spec.md#requirement-hea-236-native-block-on-a-future-completed-by-another-thread"
+  THE `hearth_platform` SHALL PROVE "Where the target is MoonBit native, the Hearth block on shall block the calling OS thread until a future that another OS thread completes is ready, and return its output."
+  note "Bevy v0.20.1 reference: bevy_platform/src/future.rs:14 (behaviour: async-io or futures-lite block_on on std builds, future.rs:4); type or entry point bevy_platform/src/future.rs:14. Planned check: bash checks/requirement platform HEA-236 (no runner yet)."
+  covers "ccf2c3d7-0d68-4f83-b72f-a51c7dbc021b" digest "sha256-ears-utf8-v1:68aca496bc8860962fb6d54558b9b742e6cf0570b3d3d80186b66cc302812c92"
+end
+
+requirement Hea237NativeThreadAndGCProbe:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-data/specs/platform/spec.md#requirement-hea-237-native-thread-and-gc-probe"
+  THE `hearth_platform` SHALL PROVE "The Hearth native host shall run a probe that executes allocating MoonBit code with garbage collection on OS threads created by the C host, and record the probe verdict and any fault it observes."
+  note "Bevy v0.20.1 reference: bevy_platform/src/thread.rs:20 and bevy_platform/src/sync/barrier.rs:13 (behaviour that needs OS threads); type or entry point: none in Bevy (probe for the port). Planned check: bash checks/requirement platform HEA-237 (no runner yet)."
+  covers "f636ea19-da50-498a-8a18-b83df0717e1b" digest "sha256-ears-utf8-v1:7eaf8c8bf743dae907bcf4771c0a2e324a1b590ed401ebbda6d7b13cf53eccf7"
+end
+
+requirement Hea238ResourceInsertedInsideItsOwnScope:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-data/specs/ecs-resources/spec.md#requirement-hea-238-resource-inserted-inside-its-own-scope"
+  THE `hearth_resources` SHALL PROVE "If the closure of a resource scope inserts a value of the scoped resource, then the Hearth world shall stop with a panic in debug builds, and in release builds log a warning and overwrite the inserted value with the scoped value at the end of the scope."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/world/mod.rs:2934 (behaviour: debug panic at mod.rs:2946, release warning at mod.rs:2957); type or entry point bevy_ecs/src/world/mod.rs:2894. Planned check: bash checks/requirement ecs-resources HEA-238 (no runner yet)."
+  covers "80e40cde-d918-426c-9fdf-17db7f06ccfa" digest "sha256-ears-utf8-v1:130e6f32a54f220a1631ccf44e92fffa023dea7efe2ca7503703d5a9e866a0f7"
+end
+
+requirement Hea239EntityTableLengthCountsAllocatedIndices:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-data/specs/ecs-entity/spec.md#requirement-hea-239-entity-table-length-counts-allocated-indices"
+  THE `hearth_entity` SHALL PROVE "The Hearth entity table shall report as its length the number of entity indices that the allocator has handed out, without padding to the capacity of its storage."
+  note "Bevy v0.20.1 reference: bevy_ecs/src/entity/mod.rs:1079 (behaviour as documented: the count of currently allocated entity indices); type or entry point bevy_ecs/src/entity/mod.rs:1082. Planned check: bash checks/requirement ecs-entity HEA-239 (no runner yet)."
+  covers "6a46b85d-4d4d-4d38-b64c-2ca7f346b79d" digest "sha256-ears-utf8-v1:0ead8509efeeee4275555caafa224077383326d02275eaf142372486c03e06aa"
+end
+
+requirement Hea240SettingsGroupRejectsUnsupportedAttributes:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-data/specs/codegen/spec.md#requirement-hea-240-settings-group-rejects-unsupported-attributes"
+  THE `hearth_codegen` SHALL REFUSE "If a settings-group annotation names an attribute other than group, key and file, or gives one of them a value that is not a string literal, then the Hearth code generator shall reject the type with a compile error that names the attribute."
+  note "Bevy v0.20.1 reference: bevy_ecs/macros/src/lib.rs:705 (behaviour: the unsupported-attribute error); type or entry point bevy_ecs/macros/src/lib.rs:671. Planned check: bash checks/requirement codegen HEA-240 (no runner yet)."
+  covers "2c30754b-efed-4abf-adf2-cb9028ec74d8" digest "sha256-ears-utf8-v1:7c8a9f212ed272e407fee4400629c497183ee3d94770a3450527d0ff68a0f305"
 end

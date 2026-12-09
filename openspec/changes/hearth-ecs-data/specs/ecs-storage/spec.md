@@ -26,7 +26,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 When a bundle is inserted into, removed from or taken from an entity, the Hearth archetype graph shall reuse the target archetype recorded for the source archetype and bundle once that transition has been computed.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/bundle/insert.rs:554` (behaviour); type or entry point `bevy_ecs/src/archetype.rs:211`.
+Source: Bevy v0.20.1 `bevy_ecs/src/bundle/insert.rs:554` (behaviour, insert edge), `bevy_ecs/src/bundle/remove.rs:392` (behaviour, separate remove and take edges); type or entry point `bevy_ecs/src/archetype.rs:211`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -46,7 +46,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 When a new archetype is created, the Hearth archetype store shall advance its archetype generation.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/archetype.rs:823` (behaviour); type or entry point `bevy_ecs/src/archetype.rs:757`.
+Source: Bevy v0.20.1 `bevy_ecs/src/archetype.rs:823` (behaviour); type or entry point `bevy_ecs/src/archetype.rs:752`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -196,9 +196,9 @@ Bevy tests used as scenario evidence: `insert_overwrite_drop`, `insert_overwrite
 
 ### Requirement: HEA-059 Non-send data stays on its thread
 
-If non-send data is present and is touched on a thread other than the thread that inserted it, then the Hearth world shall panic on a read, write, replace or remove of it, and forget the value without running its drop behaviour on a world drop from that thread.
+If non-send data that is present is touched on a thread other than the thread that inserted it in a build that supports threads, then the Hearth world shall panic on a read, write, replace or remove of it, and forget the value without running its drop behaviour on a world drop from that thread.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/storage/non_send.rs:74` (behaviour); type or entry point `bevy_ecs/src/storage/non_send.rs:34`.
+Source: Bevy v0.20.1 `bevy_ecs/src/storage/non_send.rs:74` (behaviour, std-only access check), `bevy_ecs/src/storage/non_send.rs:43` (behaviour, std-only forget on foreign-thread drop); type or entry point `bevy_ecs/src/storage/non_send.rs:34`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -220,15 +220,17 @@ Bevy tests used as scenario evidence: `non_send_panic`, `non_send_drop_from_diff
 
 The Hearth world shall keep non-send data apart from resources and give insert, read, write, remove and presence checks for it by type and by component id.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3119` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:2123`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3119` (behaviour, insert by id), `bevy_ecs/src/world/mod.rs:3783` and `bevy_ecs/src/world/mod.rs:3803` (behaviour, read and write by id), `bevy_ecs/src/world/mod.rs:3838` (behaviour, remove by id), `bevy_ecs/src/world/mod.rs:2186` and `bevy_ecs/src/world/mod.rs:2195` (behaviour, presence checks); type or entry point `bevy_ecs/src/world/mod.rs:2123`.
+
+Deviation from Bevy v0.20.1: removal by component id of registered but absent non-send data returns no value; Bevy returns Some(()) because the storage entry exists, contradicting its own doc comment ("Otherwise returns None"), citing `bevy_ecs/src/world/mod.rs:3831`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a world with non-send value N of type T and resource R of type T
-- **WHEN** both are read, N is written by type and by component id, and N is removed
-- **THEN** N and R are distinct values, both writes reach N only, presence of N is true before removal and false after, and R is unchanged
+- **WHEN** both are read, N is written by type and by component id, N is removed by component id, and N is removed by component id a second time
+- **THEN** N and R are distinct values, both writes reach N only, the first removal returns a value and the second returns no value, presence of N by type and by id is true before removal and false after, and R is unchanged
 
 #### Scenario: Negative control
 

@@ -28,7 +28,7 @@ When a buffered sender reaches the channel chunk size, flushes or is dropped, th
 
 Source: Bevy v0.20.1 `bevy_utils/src/buffered_channel.rs:233` (behaviour); type or entry point `bevy_utils/src/buffered_channel.rs:150`.
 
-Targets: MoonBit native and wasm-gc. Bridge ops: worker_spawn_arena, worker_post_arena, worker_on_message (see design.md, bridge gaps).
+Targets: MoonBit native and wasm-gc. Under council ruling Q1/EXC-HEA-003, a wasm-gc main-thread blocking receive completes at once (HEA-232) or yields (HEA-233), and native delivery across OS threads is HEA-235. Bridge ops: worker_spawn_arena, worker_post_arena, worker_on_message (see design.md, bridge gaps).
 
 #### Scenario: Acceptance
 
@@ -84,17 +84,18 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-219 Memory size units
 
-The Hearth memory size shall choose the largest of bytes, kilobytes, megabytes, gigabytes and terabytes, each 1024 times the one before, in which the size is at least 1, using terabytes for every larger size.
+The Hearth memory size shall choose terabytes for a size of at least 1099511627776 bytes, gigabytes for at least 1073741824 bytes, megabytes for at least 1048576 bytes, kilobytes for at least 1024 bytes and bytes for every smaller size including zero.
 
-Source: Bevy v0.20.1 `bevy_utils/src/memory_size.rs:72`.
+Source: Bevy v0.20.1 `bevy_utils/src/memory_size.rs:73` (behaviour); type or entry point `bevy_utils/src/memory_size.rs:72`.
+Known Bevy quirk: a size of zero bytes selects bytes although its value in that unit is 0, below the documented at least 1, `bevy_utils/src/memory_size.rs:68` and `bevy_utils/src/memory_size.rs:82`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** sizes of 1023, 1024, 1048576 and 1099511627776 bytes
+- **GIVEN** sizes of 0, 1023, 1024, 1048576, 1073741824, 1099511627776 and 1125899906842624 bytes
 - **WHEN** the unit is chosen for each
-- **THEN** the units are bytes, kilobytes, megabytes and terabytes
+- **THEN** the units are bytes, bytes, kilobytes, megabytes, gigabytes, terabytes and terabytes
 
 #### Scenario: Negative control
 
@@ -186,17 +187,18 @@ Bevy tests used as scenario evidence: `fast_typeid_hash`, `stable_hash_within_sa
 
 ### Requirement: HEA-224 Generated unique identifiers
 
-The Hearth generated identifier type shall give each new identifier a nonzero value that differs from every earlier identifier of that type in the process, and fail once the 32-bit identifier space is exhausted.
+The Hearth generated identifier type shall give the identifiers of each identifier type the values 1, 2, 3 and onwards in creation order within the process, and fail every creation after the identifier 4294967295.
 
-Source: Bevy v0.20.1 `bevy_utils/src/atomic_id.rs:21`.
+Source: Bevy v0.20.1 `bevy_utils/src/atomic_id.rs:26` (behaviour); type or entry point `bevy_utils/src/atomic_id.rs:6`.
+Deviation from Bevy v0.20.1: Hearth fails every creation once the space is exhausted; Bevy's fetch_add counter wraps, so only the creation that reads 0 panics and later creations repeat 1, 2 and onwards, contradicting the documented global uniqueness at `bevy_utils/src/atomic_id.rs:8`, citing `bevy_utils/src/atomic_id.rs:26`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an identifier type
-- **WHEN** three identifiers are created
-- **THEN** they are pairwise different and none is zero
+- **GIVEN** a newly defined identifier type
+- **WHEN** three identifiers are created, then the counter is set to 4294967295 and three more are created
+- **THEN** the first three are 1, 2 and 3, the fourth is 4294967295, and the fifth and sixth creations fail
 
 #### Scenario: Negative control
 
@@ -223,3 +225,24 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 - **GIVEN** a fault-injected Hearth build that returns a zeroed value instead of the declared default
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-226 fails
+
+### Requirement: HEA-235 Native buffered channel across OS threads
+
+Where the target is MoonBit native, the Hearth buffered channel shall deliver each flushed batch of a sender on one OS thread to a blocking receive on another OS thread in flush order, and block the receiver until a batch arrives.
+
+Source: Bevy v0.20.1 `bevy_utils/src/buffered_channel.rs:72` (behaviour: recv_blocking on std non-wasm builds, `buffered_channel.rs:73`); type or entry point `bevy_utils/src/buffered_channel.rs:16`.
+Ruling Q1/EXC-HEA-003 (modify) and Q2: native parity stays required until the C-FFI thread probe HEA-237 runs.
+
+Targets: MoonBit native. Bridge ops: OS threads through the native C host (pthreads, council ruling Q2); gap until the probe HEA-237 passes.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a buffered channel, a receiver on OS thread R and a sender on OS thread S
+- **WHEN** R calls the blocking receive, then S sends 1 and 2, flushes, sends 3 and flushes
+- **THEN** R stays blocked until the first flush, then receives the batches [1, 2] and [3] in that order
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that lets the receive return before a batch is flushed
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-235 fails

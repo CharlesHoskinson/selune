@@ -86,7 +86,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 The Hearth fixed hasher shall return the same hash for equal values in every run of a program.
 
-Source: Bevy v0.20.1 `bevy_platform/src/hash.rs:29` (behaviour); type or entry point `bevy_platform/src/hash.rs:18`.
+Source: Bevy v0.20.1 `bevy_platform/src/hash.rs:18` (behaviour); type or entry point `bevy_platform/src/hash.rs:23`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -186,7 +186,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: arena_register (see design.md, 
 
 While a mutex is locked, the Hearth mutex shall return a would-block result from every try-lock call.
 
-Source: Bevy v0.20.1 `bevy_platform/src/sync/mutex.rs:43` (behaviour); type or entry point `bevy_platform/src/sync/mutex.rs:24`.
+Source: Bevy v0.20.1 `bevy_platform/src/sync/mutex.rs:43` (behaviour); type or entry point `bevy_platform/src/sync/mutex.rs:16`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -206,7 +206,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 While a read-write lock has a writer, the Hearth read-write lock shall return a would-block result from every try-read and try-write call.
 
-Source: Bevy v0.20.1 `bevy_platform/src/sync/rwlock.rs:59` (behaviour); type or entry point `bevy_platform/src/sync/rwlock.rs:44`.
+Source: Bevy v0.20.1 `bevy_platform/src/sync/rwlock.rs:44` and `bevy_platform/src/sync/rwlock.rs:59` (behaviour); type or entry point `bevy_platform/src/sync/rwlock.rs:16`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -266,9 +266,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 When the declared number of participants wait on a barrier, the Hearth barrier shall release all of them and mark exactly one of them as leader.
 
-Source: Bevy v0.20.1 `bevy_platform/src/sync/barrier.rs:33` (behaviour); type or entry point `bevy_platform/src/sync/barrier.rs:22`.
+Source: Bevy v0.20.1 `bevy_platform/src/sync/barrier.rs:33` (behaviour); type or entry point `bevy_platform/src/sync/barrier.rs:13`.
 
-Targets: MoonBit native and wasm-gc. Bridge ops: worker_spawn_arena, worker_post_arena, worker_on_message (see design.md, bridge gaps).
+Targets: MoonBit native and wasm-gc. Under council ruling Q1/EXC-HEA-003, a wasm-gc main-thread wait completes at once (HEA-232) or yields (HEA-233), and native waits across OS threads are HEA-234. Bridge ops: worker_spawn_arena, worker_post_arena, worker_on_message (see design.md, bridge gaps).
 
 #### Scenario: Acceptance
 
@@ -347,6 +347,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 When the current thread sleeps for a duration, the Hearth sleep call shall return no earlier than that duration after the call.
 
 Source: Bevy v0.20.1 `bevy_platform/src/thread.rs:23` (behaviour); type or entry point `bevy_platform/src/thread.rs:3`.
+Deviation from Bevy v0.20.1: Hearth measures the sleep with a real nanosecond clock; the Bevy no_std fallback spins on Instant, whose default getter returns raw TSC or cntvct_el0 tick counts as nanoseconds despite its nanosecond-counter comment, so it can return early, citing `bevy_platform/src/time/fallback.rs:165` and `bevy_platform/src/time/fallback.rs:174`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: perf_now (proposed, not in ABI v3) (see design.md, bridge gaps).
 
@@ -368,7 +369,7 @@ When a future is passed to the blocking runner, the Hearth blocking runner shall
 
 Source: Bevy v0.20.1 `bevy_platform/src/future.rs:24` (behaviour); type or entry point `bevy_platform/src/future.rs:14`.
 
-Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+Targets: MoonBit native and wasm-gc. Under council ruling Q1/EXC-HEA-003, a wasm-gc main-thread block completes at once (HEA-232) or yields (HEA-233), and a native block on a future completed by another OS thread is HEA-236. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
@@ -468,14 +469,14 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 The Hearth lock primitives shall report no poisoned state and give the poison error and lock result types of the Bevy no_std fallback.
 
-Source: Bevy v0.20.1 `bevy_platform/src/sync/mutex.rs:50` (behaviour); type or entry point `bevy_platform/src/sync/poison.rs:13`.
+Source: Bevy v0.20.1 `bevy_platform/src/sync/mutex.rs:50`, `bevy_platform/src/sync/rwlock.rs:66` and `bevy_platform/src/sync/once.rs:206` (behaviour); type or entry point `bevy_platform/src/sync/poison.rs:13`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a mutex, a read-write lock and a once cell that were used without error
-- **WHEN** is_poisoned and clear_poison are called and a poison error is built around a guard and unwrapped with into_inner
+- **WHEN** is_poisoned and clear_poison are called on the mutex and the read-write lock, call_once_force on the once cell reads is_poisoned from its once state, and a poison error is built around a guard and unwrapped with into_inner
 - **THEN** every is_poisoned call returns false, clear_poison changes nothing, and into_inner returns the guard
 
 #### Scenario: Negative control
@@ -483,3 +484,108 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 - **GIVEN** a fault-injected Hearth build that reports a lock as poisoned after a normal unlock
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-227 fails
+
+### Requirement: HEA-232 Immediate completions on the browser main thread
+
+Where the target is wasm-gc on the browser main thread, the Hearth sync primitives shall return at once from a barrier wait with one participant, from a block on a future that is already ready, and from a blocking receive on a buffered channel that holds a flushed batch.
+
+Source: Bevy v0.20.1 `bevy_platform/src/sync/barrier.rs:31` (behaviour); `bevy_platform/src/future.rs:14` and `bevy_utils/src/buffered_channel.rs:72` (wasm builds receive through block_on, `buffered_channel.rs:75`); type or entry point `bevy_platform/src/sync/barrier.rs:13`.
+Ruling Q1/EXC-HEA-003 (modify): the browser exception covers only cross-thread blocking on the main thread; immediate completions are required.
+
+Targets: MoonBit wasm-gc on the browser main thread. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a barrier for 1 participant, a future that is ready with 5, and a buffered channel whose sender sent 1 and 2 and flushed
+- **WHEN** the main thread waits on the barrier, blocks on the future, and calls the blocking receive
+- **THEN** the barrier wait returns with leader true, block on returns 5, and the receive returns the batch [1, 2], each without yielding to the browser
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that yields to the browser or reports an error for an operation that can complete at once
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-232 fails
+
+### Requirement: HEA-233 Cooperative waits yield to the browser
+
+Where the target is wasm-gc on the browser main thread, when a barrier wait, a block on a future or a blocking channel operation cannot complete at once, the Hearth sync primitives shall suspend the calling async task and return control to the browser event loop until another task makes the wait complete.
+
+Source: Bevy v0.20.1 `bevy_platform/src/sync/barrier.rs:31`, `bevy_platform/src/future.rs:14`, `bevy_utils/src/buffered_channel.rs:72` and `bevy_utils/src/buffered_channel.rs:219` (behaviour: blocking waits); type or entry point `bevy_platform/src/future.rs:14`.
+Ruling Q1/EXC-HEA-003 (modify): cross-thread blocking on the browser main thread is excepted; a cooperative wait that yields to the browser is required instead. A wait that no task on this thread can complete reports a typed error.
+
+Targets: MoonBit wasm-gc on the browser main thread. Bridge ops: a host resume callback outside animation frames (gap, see design.md bridge gaps; `raf_request` resumes once per frame only).
+
+#### Scenario: Acceptance
+
+- **GIVEN** two async tasks on the main thread, a barrier for 2 participants, and a buffered channel with no flushed batch
+- **WHEN** task A waits on the barrier and blocks on receive while task B, scheduled later, waits on the barrier and then sends 9 and flushes
+- **THEN** both barrier waits return with exactly one leader, task A receives the batch [9], and the browser event loop ran at least one turn between the first wait and its completion
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that spins the main thread instead of yielding while a wait cannot complete
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-233 fails
+
+### Requirement: HEA-234 Native barrier across OS threads
+
+Where the target is MoonBit native, the Hearth barrier shall block each of n OS threads that call wait until n threads have called wait, then release all of them and report exactly one of them as the leader.
+
+Source: Bevy v0.20.1 `bevy_platform/src/sync/barrier.rs:31` (behaviour: std::sync::Barrier on std builds, `barrier.rs:6`); type or entry point `bevy_platform/src/sync/barrier.rs:13`.
+Ruling Q1/EXC-HEA-003 (modify) and Q2: native parity stays required until the C-FFI thread probe HEA-237 runs; only a failed probe can reopen a native exception for owner sign-off.
+
+Targets: MoonBit native. Bridge ops: OS threads through the native C host (pthreads, council ruling Q2); gap until the probe HEA-237 passes.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a barrier for 3 participants and 3 OS threads created through the native C host
+- **WHEN** each thread calls wait, the third one 50 milliseconds after the others
+- **THEN** no thread returns before the third call, all 3 return, and exactly 1 result reports leader true
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that releases a waiting thread before all participants arrive
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-234 fails
+
+### Requirement: HEA-236 Native block on a future completed by another thread
+
+Where the target is MoonBit native, the Hearth block on shall block the calling OS thread until a future that another OS thread completes is ready, and return its output.
+
+Source: Bevy v0.20.1 `bevy_platform/src/future.rs:14` (behaviour: async-io or futures-lite block_on on std builds, `future.rs:4`); type or entry point `bevy_platform/src/future.rs:14`.
+Ruling Q1/EXC-HEA-003 (modify) and Q2: native parity stays required until the C-FFI thread probe HEA-237 runs.
+
+Targets: MoonBit native. Bridge ops: OS threads through the native C host (pthreads, council ruling Q2); gap until the probe HEA-237 passes.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a future backed by a one-shot slot and an OS thread T that fills the slot with 11 after 50 milliseconds
+- **WHEN** the main thread blocks on the future
+- **THEN** block on returns 11, and not before T filled the slot
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that returns before the other thread completes the future
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-236 fails
+
+### Requirement: HEA-237 Native thread and GC probe
+
+The Hearth native host shall run a probe that executes allocating MoonBit code with garbage collection on OS threads created by the C host, and record the probe verdict and any fault it observes.
+
+Source: Bevy v0.20.1 `bevy_platform/src/thread.rs:20` and `bevy_platform/src/sync/barrier.rs:13` (behaviour that needs OS threads); type or entry point: none in Bevy (probe for the port).
+Ruling Q2: before the native halves of EXC-HEA-003 and EXC-HEB-001 are decided, run this probe. Deadline: the probe verdict is recorded before any of HEA-234, HEA-235 and HEA-236 is implemented; a failed probe sends the native half back to the owner as an exception.
+
+Targets: MoonBit native. Bridge ops: pthreads through the native C host (council ruling Q2).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a native build of the C host and 4 OS threads created with pthreads, each running MoonBit code that allocates 100000 objects and forces a collection
+- **WHEN** the probe runs all 4 threads to completion and joins them
+- **THEN** the probe record holds a verdict from the 10-value vocabulary, the thread count 4, and the fault text for any crash, and passed only when every thread finished with its checksum intact
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that records passed without running the threads
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-237 fails

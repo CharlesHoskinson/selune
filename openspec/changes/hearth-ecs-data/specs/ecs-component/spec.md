@@ -66,7 +66,7 @@ Bevy tests used as scenario evidence: `custom_non_send_with_layout`.
 
 ### Requirement: HEA-027 Queued component registration
 
-When a component is queued for registration through a shared registry view, the Hearth component registry shall return the id the component already has or reserve a new id at once, and register the component under that id at the next apply of queued registrations.
+When a component is queued for registration through a shared registry view, the Hearth component registry shall return the id the component already has or reserve a new id at once, and register the component under that id no later than the next apply of queued registrations.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/component/register.rs:508` (behaviour); type or entry point `bevy_ecs/src/component/register.rs:104`.
 

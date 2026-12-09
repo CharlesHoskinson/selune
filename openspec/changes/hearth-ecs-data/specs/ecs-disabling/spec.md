@@ -4,16 +4,16 @@
 
 ### Requirement: HEA-154 Disabled entities are hidden from queries
 
-While an entity holds a registered disabling component, the Hearth query engine shall exclude the entity from every query whose filters and archetypal access do not mention that disabling component, even when the query reads that component optionally.
+While an entity holds a registered disabling component, the Hearth query engine shall exclude the entity from every query created during the presence of the default query filters whose filters and archetypal access do not mention that disabling component, even for a query that reads that component optionally.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/entity_disabling.rs:228` (behaviour); type or entry point `bevy_ecs/src/entity_disabling.rs:226`.
+Source: Bevy v0.20.1 `bevy_ecs/src/entity_disabling.rs:228` (behaviour), `bevy_ecs/src/query/state.rs:280` (filters applied at query creation only when the default query filters resource exists); type or entry point `bevy_ecs/src/entity_disabling.rs:226`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** entities E1 with A and E2 with A and the disabled marker in a new world
-- **WHEN** a query for A and a query for an optional read of the disabled marker filtered to A iterate, and the query for A iterates again after the default query filters resource is removed
+- **WHEN** a query for A and a query for an optional read of the disabled marker filtered to A iterate, and a new query for A is created and iterates after the default query filters resource is removed
 - **THEN** the first two queries yield only E1 and the last yields both entities
 
 #### Scenario: Negative control
