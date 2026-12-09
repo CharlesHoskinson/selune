@@ -68,4 +68,4 @@ Where Bevy's code contradicts its own documentation or comment, or terminates th
 
 - New: openspec/changes/hearth-foundations/, libs/hearth/obligations_foundations.mars.
 - Unchanged and frozen: openspec/changes/selune-bevy-port/, openspec/changes/jenevelle-wasm-gc-wiring/, libs/hearth/obligations.mars, docs/.
-- Bridge: the wasm-gc build needs the ops in design.md "Bridge gaps" (window focus, wheel, gamepad poll and vibration, console sink); the wiring change JWG owns them and is not edited here. No requirement here needs 2D canvas ops (JWG-008).
+- Bridge: the wasm-gc build needs the ops in design.md "Bridge gaps" (window focus, wheel, gamepad poll and vibration, console sink); council ruling Q3 places them in the separate hearth-bridge-ops change (HBR), not in the wiring change. No requirement here needs 2D canvas ops (JWG-008, dropped by ruling Q4).

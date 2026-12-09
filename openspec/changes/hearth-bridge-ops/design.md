@@ -466,6 +466,6 @@ Headless Chromium on WSL2 renders with SwiftShader only (docs/jenevelle-wasm-gc/
 - F3: ABI v3 `arena_register` does not state or check an arena base alignment (`libs/jenevelle/codegen/abi_v3.mbt:620`); HEA-191 and HEA-200 rely on the MoonBit caller choosing a 16-byte aligned base.
 - F4: The check script `scripts/verify-hearth-bridge-ops.mjs` named in every `check` argv does not exist; every acceptance check is NEEDS-RUN.
 - F5: ABI v3 `canvas_add_key_listener` delivers `keyCode` and `repeat` only (`selune_wasm_gc_bridge_v3.mjs`), while hearth-foundations HFD-140 lists KeyboardEvent code, key and text as v3 ops; not a gap row, so not mapped here.
-- F6: The frozen hearth-* design and proposal files still say "JWG-008 owner decision pending"; ruling Q4 settles it, and those files are not edited by this change.
+- F6 (resolved in the follow-up text pass): the hearth-* design and proposal files that said "JWG-008 owner decision pending" now cite ruling Q4.
 - F7: WEBGL_polygon_mode (HBR-009) is not in any bridge gap row; it is added from the Q3 brief and serves HTD-079 and the wireframe exception EXC-HUI-001 (HUI-034).
 - F8: The Web API URLs are cited, not fetched or pinned; their status was not checked in this pass.
