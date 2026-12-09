@@ -17,19 +17,19 @@ Crates: `bevy_pbr`, `bevy_light`, `bevy_gltf`, `bevy_anti_alias`, `bevy_post_pro
 | `light-components` (Light components) | bevy_light, bevy_pbr | HTD-001..HTD-014 | 14 |
 | `light-shadows` (Shadows) | bevy_light, bevy_pbr | HTD-015..HTD-027 | 13 |
 | `light-clustering` (Clustered lighting) | bevy_light, bevy_pbr | HTD-028..HTD-033 | 6 |
-| `environment-lighting` (Environment lighting, probes, lightmaps and atmosphere) | bevy_light, bevy_pbr | HTD-034..HTD-047 | 14 |
+| `environment-lighting` (Environment lighting, probes, lightmaps and atmosphere) | bevy_light, bevy_pbr | HTD-034..HTD-047, HTD-164 | 15 |
 | `pbr-materials` (PBR materials) | bevy_pbr | HTD-048..HTD-065 | 18 |
-| `pbr-mesh-pipeline` (Mesh pipeline, skinning, morphs and wireframes) | bevy_pbr | HTD-066..HTD-079 | 14 |
+| `pbr-mesh-pipeline` (Mesh pipeline, skinning, morphs and wireframes) | bevy_pbr | HTD-066..HTD-079, HTD-165 | 15 |
 | `pbr-prepass-deferred` (Prepass and deferred lighting) | bevy_pbr | HTD-080..HTD-083 | 4 |
 | `pbr-effects` (Fog, volumetrics and screen-space effects) | bevy_pbr, bevy_light | HTD-084..HTD-093 | 10 |
 | `pbr-meshlet` (Meshlets) | bevy_pbr | HTD-094..HTD-101 | 8 |
-| `gltf-loader` (glTF loading) | bevy_gltf | HTD-102..HTD-122 | 21 |
+| `gltf-loader` (glTF loading) | bevy_gltf | HTD-102..HTD-122, HTD-166 | 22 |
 | `anti-aliasing` (Anti-aliasing) | bevy_anti_alias | HTD-123..HTD-131 | 9 |
 | `post-processing` (Post-processing) | bevy_post_process | HTD-132..HTD-149 | 18 |
 | `solari` (Solari ray-traced lighting) | bevy_solari | HTD-150..HTD-163 | 14 |
-| Total | | HTD-001..HTD-163 | 163 |
+| Total | | HTD-001..HTD-166 | 166 |
 
-Coverage by mapped kind: 163 requirements receive 1056 rows; no row maps to an HRT id, to NOT-API or to an exception id (every item has behaviour on at least the native target, so each maps to the requirement that states it). 15 requirements state behaviour that no single public item carries (for example a fallback path or a warning) and receive no coverage row.
+Coverage by mapped kind: 166 requirements receive 1056 rows; no row maps to an HRT id, to NOT-API or to an exception id (every item has behaviour on at least the native target, so each maps to the requirement that states it). 15 requirements state behaviour that no single public item carries (for example a fallback path or a warning) and receive no coverage row.
 
 ## Targets
 

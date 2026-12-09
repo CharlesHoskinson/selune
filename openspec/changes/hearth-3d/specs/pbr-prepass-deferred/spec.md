@@ -4,9 +4,9 @@
 
 ### Requirement: HTD-080 Prepass outputs
 
-While a camera holds depth, normal, motion vector or deferred prepass components, the Hearth PBR renderer shall render opaque and alpha-masked meshes before the main pass into the matching depth, normal, motion vector and deferred textures.
+While a camera holds depth, normal, motion vector or deferred prepass components, the Hearth PBR renderer shall render each visible mesh whose material has the prepass enabled, an opaque, alpha-to-coverage or mask alpha mode and no view transmission read, in the prepass before the main pass, into the matching depth, normal, motion vector and deferred textures, with normals stored as the world normal times 0.5 plus 0.5.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/prepass/mod.rs:109`, `crates/bevy_pbr/src/prepass/mod.rs:1300`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/prepass/mod.rs:916`, `crates/bevy_pbr/src/prepass/mod.rs:1126`, `crates/bevy_pbr/src/prepass/mod.rs:1139`, `crates/bevy_pbr/src/prepass/mod.rs:1300`, `crates/bevy_pbr/src/prepass/prepass.wesl:181`, `crates/bevy_core_pipeline/src/core_3d/mod.rs:155`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-02, BG-08, BG-15 (groups and gaps are defined in design.md).
 
@@ -14,7 +14,13 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 - **GIVEN** a camera with depth and normal prepasses and one cube
 - **WHEN** the frame renders
-- **THEN** the normal texture holds the cube normals and the depth texture its depth
+- **THEN** the normal texture holds the cube normals encoded as normal times 0.5 plus 0.5, so a +Y face reads 0.5, 1, 0.5, and the depth texture holds its depth
+
+#### Scenario: Blended material
+
+- **GIVEN** a camera with a depth prepass and a cube with an alpha blend material
+- **WHEN** the frame renders
+- **THEN** the cube is in no prepass phase
 
 #### Scenario: Negative control
 
@@ -24,17 +30,29 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-081 Motion vectors from previous transforms
 
-When a motion vector prepass runs, the Hearth PBR renderer shall compute each fragment's motion from the mesh's previous global transform, the previous view matrices and the previous temporal jitter, all recorded at the end of the previous frame.
+When a motion vector prepass runs, the Hearth PBR renderer shall write each fragment motion as its current clip position minus its previous clip position, both from the unjittered view projection, using the mesh previous global transform captured in PreUpdate from the last frame, scaled by 0.5 in x and -0.5 in y.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/prepass/mod.rs:196`, `crates/bevy_pbr/src/prepass/mod.rs:220`, `crates/bevy_pbr/src/prepass/mod.rs:227`, `crates/bevy_pbr/src/prepass/mod.rs:826`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/prepass/mod.rs:132`, `crates/bevy_pbr/src/prepass/mod.rs:196`, `crates/bevy_pbr/src/prepass/mod.rs:227`, `crates/bevy_pbr/src/prepass/mod.rs:783`, `crates/bevy_pbr/src/prepass/prepass.wesl:187`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-02, BG-15 (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a cube that moves 1 unit right between frames and a static camera
+- **GIVEN** a cube that moves right between frames under a static camera
 - **WHEN** the second frame motion vectors are read
-- **THEN** the cube pixels hold a motion of one unit projected to screen space
+- **THEN** the cube pixels hold 0.5 times the clip-space x shift and 0 in y
+
+#### Scenario: New mesh
+
+- **GIVEN** a mesh spawned this frame
+- **WHEN** its first motion vectors are read
+- **THEN** its previous transform equals its current one, so a static camera gives zero motion
+
+#### Scenario: Temporal jitter
+
+- **GIVEN** a static scene under a camera with temporal jitter that changes between frames
+- **WHEN** motion vectors are read
+- **THEN** they are zero, because both sides use the unjittered matrices; the previous jitter only re-jitters the previous clip matrices
 
 #### Scenario: Negative control
 
@@ -46,7 +64,7 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 While a camera uses deferred rendering, the Hearth PBR renderer shall shade each G-buffer pixel in a full-screen lighting pass restricted by depth test to pixels whose deferred lighting pass id equals the pass id, which defaults to 1.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/deferred/mod.rs:32`, `crates/bevy_pbr/src/deferred/mod.rs:34`, `crates/bevy_pbr/src/deferred/mod.rs:123`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/deferred/mod.rs:34`, `crates/bevy_pbr/src/deferred/mod.rs:123`, `crates/bevy_pbr/src/deferred/mod.rs:372`, `crates/bevy_pbr/src/deferred/mod.rs:412`, `crates/bevy_pbr/src/deferred/deferred_lighting.wesl:43`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-02, BG-08, BG-15 (groups and gaps are defined in design.md).
 
@@ -56,6 +74,12 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **WHEN** the deferred lighting pass for id 1 runs
 - **THEN** only pixels of the first material are shaded
 
+#### Scenario: Default id
+
+- **GIVEN** a camera with a deferred prepass and no pass id component
+- **WHEN** the frame updates
+- **THEN** the camera receives pass id 1, drawn at depth 1 over 255 with an equal depth compare
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build: a build that shades all pixels
@@ -64,15 +88,15 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-083 Skip deferred lighting
 
-While a camera holds the skip-deferred-lighting component, the Hearth PBR renderer shall leave the deferred lighting pass out for that camera.
+While the render world camera entity holds the skip-deferred-lighting component, the Hearth PBR renderer shall remove that camera deferred lighting pipeline and leave the deferred lighting pass out for that camera.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/deferred/mod.rs:473`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/deferred/mod.rs:443`, `crates/bevy_pbr/src/deferred/mod.rs:473`, `crates/bevy_pbr/src/deferred/mod.rs:123`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-15 (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a deferred camera with the skip component
+- **GIVEN** a deferred camera with the skip component on its render world entity
 - **WHEN** the frame renders
 - **THEN** no deferred lighting draw is recorded
 
