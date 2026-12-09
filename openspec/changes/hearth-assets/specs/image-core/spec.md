@@ -4,9 +4,9 @@
 
 ### Requirement: HAS-098 Default image
 
-The Hearth image module shall create the default image as a 1 by 1 by 1 two-dimensional Rgba8UnormSrgb texture whose bytes are all 255, and the transparent image as the same texture with a zero alpha byte.
+The Hearth image module shall create the default image as a 1 by 1 by 1 two-dimensional Rgba8UnormSrgb texture with one mip level, one sample and data of four 255 bytes, and the transparent image as the same texture with the bytes 255, 255, 255 and 0.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1101`, `crates/bevy_image/src/image.rs:1174`, `crates/bevy_image/src/image.rs:1192`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1101`, `crates/bevy_image/src/image.rs:1174`, `crates/bevy_image/src/image.rs:1192`, `crates/bevy_image/src/image.rs:1143`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -14,9 +14,9 @@ Bevy tests as scenario evidence: `image_default_size` (crates/bevy_image/src/ima
 
 #### Scenario: Acceptance
 
-- **GIVEN** a default image
-- **WHEN** its size, format and bytes are read
-- **THEN** size is 1 by 1, format Rgba8UnormSrgb and bytes 255, 255, 255, 255
+- **GIVEN** a default image and a transparent image
+- **WHEN** their size, format and bytes are read
+- **THEN** both are 1 by 1 Rgba8UnormSrgb, the default bytes are 255, 255, 255, 255 and the transparent bytes are 255, 255, 255, 0
 
 #### Scenario: Negative control
 
@@ -26,29 +26,35 @@ Bevy tests as scenario evidence: `image_default_size` (crates/bevy_image/src/ima
 
 ### Requirement: HAS-099 Image construction
 
-The Hearth image module shall construct an image from an extent, a texture dimension, data, a format and asset usages, fill every pixel with the given pixel bytes for a filled construction, leave the data absent for an uninitialised construction, and reject raw data that does not hold exactly the byte size of its extent and format.
+The Hearth image module shall construct an image from an extent, a texture dimension, data, a format and asset usages with one mip level, one sample and texture binding, copy source and copy destination usages, fill the data by repeating the given pixel bytes up to the byte size of the extent for a filled construction, leave the data absent for an uninitialised construction, and, only in builds with debug assertions, panic for raw data of a format with a per-pixel size whose length differs from the byte size of its extent and format.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1123`, `crates/bevy_image/src/image.rs:1143`, `crates/bevy_image/src/image.rs:1206`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1123`, `crates/bevy_image/src/image.rs:1143`, `crates/bevy_image/src/image.rs:1206`, `crates/bevy_image/src/image.rs:2377`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a 2 by 2 Rgba8Unorm extent and 15 bytes of data
+- **GIVEN** a 2 by 2 Rgba8Unorm extent and the pixel bytes 1, 2, 3, 4
+- **WHEN** a filled image is constructed from them
+- **THEN** its data is 16 bytes repeating 1, 2, 3, 4 and an uninitialised image of the same extent has no data
+
+#### Scenario: Debug assertion
+
+- **GIVEN** a build with debug assertions, a 2 by 2 Rgba8Unorm extent and 15 bytes of raw data
 - **WHEN** an image is constructed from them
-- **THEN** construction is rejected
+- **THEN** construction panics
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that pads short data with zeros
+- **GIVEN** a fault-injected Hearth build: a build that pads short raw data with zeros under debug assertions
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-099 fails
 
 ### Requirement: HAS-100 Image size queries
 
-The Hearth image module shall report the width, height, size and floating point size of a two-dimensional image from its extent, and its aspect ratio as width divided by height for a non-zero extent.
+The Hearth image module shall report the width, height, unsigned size and floating point size of an image from the width and height of its extent, and its aspect ratio as width divided by height, panicking for a zero width or height.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1304`, `crates/bevy_image/src/image.rs:1316`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1304`, `crates/bevy_image/src/image.rs:1310`, `crates/bevy_image/src/image.rs:1316`, `crates/bevy_image/src/image.rs:1324`, `crates/bevy_image/src/image.rs:1330`, `crates/bevy_math/src/aspect_ratio.rs:36`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -58,7 +64,13 @@ Bevy tests as scenario evidence: `image_size` (crates/bevy_image/src/image.rs:25
 
 - **GIVEN** an image of 20 by 10 pixels
 - **WHEN** its size queries are read
-- **THEN** width 20, height 10, aspect ratio 2
+- **THEN** width 20, height 10, floating point size 20.0 by 10.0 and aspect ratio 2
+
+#### Scenario: Zero extent
+
+- **GIVEN** an image of 0 by 10 pixels
+- **WHEN** its aspect ratio is read
+- **THEN** the call panics
 
 #### Scenario: Negative control
 
@@ -68,9 +80,9 @@ Bevy tests as scenario evidence: `image_size` (crates/bevy_image/src/image.rs:25
 
 ### Requirement: HAS-101 Image resize and reinterpretation
 
-When an image is resized, the Hearth image module shall truncate or zero-extend its data to the new extent, keep the pixels anchored at the top left for an in-place resize, and change the extent without touching data for a reinterpretation only for an extent with the same pixel count.
+When an image is resized, the Hearth image module shall set the new extent and truncate or zero-extend initialised data to its byte size, keep the pixels anchored at the top left with zero-filled new space for an in-place resize, and change only the extent for a reinterpretation, returning an incompatible sizes error for a new extent with a different pixel count.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1338`, `crates/bevy_image/src/image.rs:1368`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1338`, `crates/bevy_image/src/image.rs:1349`, `crates/bevy_image/src/image.rs:1368`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -78,9 +90,15 @@ Bevy tests as scenario evidence: `resize_in_place_2d_grow_and_shrink` (crates/be
 
 #### Scenario: Acceptance
 
-- **GIVEN** a 2 by 2 image with a white pixel at 1,1
-- **WHEN** it is resized in place to 4 by 4 and back to 1 by 1
-- **THEN** the pixel stays at 1,1 after growing and reading 1,1 fails after shrinking
+- **GIVEN** a 2 by 2 Rgba8Unorm image with a green pixel at 1,1
+- **WHEN** it is resized in place to 4 by 4 and then to 1 by 1
+- **THEN** the pixel stays green at 1,1 and pixel 3,3 is all zero after growing, and reading 1,1 fails after shrinking
+
+#### Scenario: Reinterpretation
+
+- **GIVEN** a 4 by 4 image
+- **WHEN** its size is reinterpreted as 2 by 8 and then as 3 by 3
+- **THEN** the first succeeds with unchanged data and the second returns an incompatible sizes error
 
 #### Scenario: Negative control
 
@@ -90,7 +108,7 @@ Bevy tests as scenario evidence: `resize_in_place_2d_grow_and_shrink` (crates/be
 
 ### Requirement: HAS-102 Array texture from stacked images
 
-When a two-dimensional image of vertically stacked layers or a grid of tiles is converted to an array texture, the Hearth image module shall produce one array layer per stacked image or per tile in row order, and reject a layer count or tile size that does not divide the image.
+When a two-dimensional single-layer image of vertically stacked layers or a grid of tiles is converted to an array texture, the Hearth image module shall produce one array layer per stacked image or per tile in row-major order, and return an error for fewer than two layers, a non two-dimensional or layered image, a height or width not divisible by the layer, row or column count, or a compressed format.
 
 Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1416`, `crates/bevy_image/src/image.rs:1454`.
 
@@ -101,8 +119,14 @@ Bevy tests as scenario evidence: `create_array_from_2d_grid` (crates/bevy_image/
 #### Scenario: Acceptance
 
 - **GIVEN** a 4 by 4 image made of four 2 by 2 tiles
-- **WHEN** an array is created from the 2 by 2 grid
-- **THEN** the array has 4 layers of 2 by 2 in row order
+- **WHEN** an array is created from a grid of 2 rows and 2 columns
+- **THEN** the array has 4 layers of 2 by 2 in row-major order, left to right then top to bottom
+
+#### Scenario: Rejection
+
+- **GIVEN** a 6 by 5 image
+- **WHEN** an array is created from a grid of 2 rows and 2 columns
+- **THEN** a grid height not divisible error is returned
 
 #### Scenario: Negative control
 
@@ -112,9 +136,9 @@ Bevy tests as scenario evidence: `create_array_from_2d_grid` (crates/bevy_image/
 
 ### Requirement: HAS-103 Pixel access
 
-When a pixel is read or written by coordinates, the Hearth image module shall locate its bytes for the texture dimension and layer, or return an out of bounds error for coordinates outside the extent or an unsupported format error for compressed or unsupported formats.
+When a pixel is read or written by coordinates, the Hearth image module shall locate its bytes at the row-major offset for the texture dimension and layer, or return an out of bounds error for coordinates outside the extent, a wrong dimension error for an accessor that does not match the dimension, an unsupported format error for compressed or unsupported formats, and an uninitialised error for an image without data.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1687`, `crates/bevy_image/src/image.rs:1804`, `crates/bevy_image/src/image.rs:2272`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1687`, `crates/bevy_image/src/image.rs:1721`, `crates/bevy_image/src/image.rs:1804`, `crates/bevy_image/src/image.rs:1815`, `crates/bevy_image/src/image.rs:2022`, `crates/bevy_image/src/image.rs:2381`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -122,9 +146,15 @@ Bevy tests as scenario evidence: `on_edge_pixel_is_invalid` (crates/bevy_image/s
 
 #### Scenario: Acceptance
 
-- **GIVEN** a 5 by 10 black image
+- **GIVEN** a 5 by 10 Rgba8Unorm image filled with 0, 0, 0, 255
 - **WHEN** pixels 4,9 and 0,10 are read
 - **THEN** 4,9 is black and 0,10 gives out of bounds with x 0, y 10, z 0
+
+#### Scenario: Compressed format
+
+- **GIVEN** a 4 by 4 uninitialised Bc1RgbaUnorm image
+- **WHEN** pixel 0,0 is read and written
+- **THEN** both give an unsupported format error for Bc1RgbaUnorm
 
 #### Scenario: Negative control
 
@@ -134,9 +164,9 @@ Bevy tests as scenario evidence: `on_edge_pixel_is_invalid` (crates/bevy_image/s
 
 ### Requirement: HAS-104 Image clear
 
-When an image is cleared with a pixel value, the Hearth image module shall write that pixel to every pixel of the image data.
+When an initialised image of a format with a non-zero per-pixel size is cleared with the bytes of one pixel, the Hearth image module shall write that pixel to every pixel of the image data, and leave an image without data unchanged.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1746`, `crates/bevy_image/src/image.rs:2886`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1746`, `crates/bevy_image/src/image.rs:2377`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -144,8 +174,8 @@ Bevy tests as scenario evidence: `image_clear` (crates/bevy_image/src/image.rs:2
 
 #### Scenario: Acceptance
 
-- **GIVEN** an image filled with 0
-- **WHEN** it is cleared with a pixel of 255 bytes
+- **GIVEN** a 32 by 32 Rgba8Snorm image filled with 0
+- **WHEN** it is cleared with the pixel 255, 255, 255, 255
 - **THEN** every byte is 255
 
 #### Scenario: Negative control
@@ -156,9 +186,9 @@ Bevy tests as scenario evidence: `image_clear` (crates/bevy_image/src/image.rs:2
 
 ### Requirement: HAS-105 Image format conversion
 
-When an image is converted to another texture format, the Hearth image module shall convert through the decoded colour data and keep the channel count for single and two channel formats.
+When an image is converted to another texture format, the Hearth image module shall convert it through the decoded image data to R8Unorm, Rg8Unorm or Rgba8UnormSrgb without expanding grayscale to RGBA, and return no image for any other target, for a source format that cannot be decoded, for an image without data, and for Rgba16Float or Rgba32Float sources.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1556`, `crates/bevy_image/src/image.rs:2499`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1556`, `crates/bevy_image/src/image_texture_conversion.rs:19`, `crates/bevy_image/src/image_texture_conversion.rs:180`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -166,9 +196,15 @@ Bevy tests as scenario evidence: `convert_keeps_single_channel` (crates/bevy_ima
 
 #### Scenario: Acceptance
 
-- **GIVEN** a 2 by 2 R8Unorm image
+- **GIVEN** a 2 by 2 Rgba8UnormSrgb image filled with 10, 20, 30, 255
 - **WHEN** it is converted to R8Unorm and to Rg8Unorm
 - **THEN** the formats are R8Unorm with 4 bytes and Rg8Unorm with 8 bytes
+
+#### Scenario: Unsupported target
+
+- **GIVEN** the same image
+- **WHEN** it is converted to Rgba8Unorm
+- **THEN** no image is returned
 
 #### Scenario: Negative control
 
@@ -178,17 +214,17 @@ Bevy tests as scenario evidence: `convert_keeps_single_channel` (crates/bevy_ima
 
 ### Requirement: HAS-106 Compressed format support
 
-The Hearth image module shall report an image as compressed for formats that need the ASTC, ASTC HDR, BC or ETC2 texture compression features, and derive the supported compressed formats of a device from those features.
+The Hearth image module shall report an image as compressed for formats that need the ASTC, ASTC HDR, BC or ETC2 texture compression features, derive the supported compressed formats of a device from those features, and report uncompressed formats and formats whose compression family is in the supported set as supported, with ASTC HDR channels needing ASTC HDR support.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1665`, `crates/bevy_image/src/image.rs:2390`, `crates/bevy_image/src/image.rs:2431`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1665`, `crates/bevy_image/src/image.rs:2431`, `crates/bevy_image/src/image.rs:2452`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a device feature set with BC only
-- **WHEN** support for Bc7RgbaUnorm and Astc 4x4 is queried
-- **THEN** BC7 is supported and ASTC is not
+- **WHEN** support for Bc7RgbaUnorm, ASTC 4x4 with the unorm channel and Rgba8Unorm is queried
+- **THEN** BC7 and Rgba8Unorm are supported and ASTC is not
 
 #### Scenario: Negative control
 
@@ -200,7 +236,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 The Hearth image module shall default a sampler descriptor to ClampToEdge addressing, Nearest filters, a level of detail range of 0 to 32, no comparison, an anisotropy clamp of 1 and no border colour, and make anisotropic filtering set the clamp and switch all three filters to Linear.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:881`, `crates/bevy_image/src/image.rs:945`, `crates/bevy_image/src/image.rs:2924`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:881`, `crates/bevy_image/src/image.rs:945`, `crates/bevy_image/src/image.rs:722`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -210,7 +246,7 @@ Bevy tests as scenario evidence: `get_or_init_sampler_modifications` (crates/bev
 
 - **GIVEN** a default sampler that is initialised and given anisotropic filtering 8
 - **WHEN** its fields are read
-- **THEN** min filter is Linear and anisotropy clamp is 8
+- **THEN** min, mag and mipmap filters are Linear and anisotropy clamp is 8
 
 #### Scenario: Negative control
 
@@ -220,17 +256,17 @@ Bevy tests as scenario evidence: `get_or_init_sampler_modifications` (crates/bev
 
 ### Requirement: HAS-108 Image plugin
 
-When the image plugin is added, the Hearth image module shall register the image asset and the image loaders for the enabled formats, with a linear default sampler for a plugin built with default values.
+When the image plugin is added, the Hearth image module shall register the image asset, the EXR and HDR loaders where their features are enabled, the default image at the default handle and the transparent image at the transparent handle, and preregister the image loader for its supported extensions, with a linear default sampler for a plugin built with default values.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:163`, `crates/bevy_image/src/image.rs:178`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:178`, `crates/bevy_image/src/image.rs:204`, `crates/bevy_image/src/image.rs:209`, `crates/bevy_image/src/image.rs:215`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
 - **GIVEN** an app with the default image plugin
-- **WHEN** a png file is loaded
-- **THEN** it loads as an image with the linear default sampler
+- **WHEN** the image assets and the plugin default sampler are read
+- **THEN** the default handle holds the default image, the transparent handle holds the transparent image and the default sampler is the linear descriptor
 
 #### Scenario: Negative control
 
@@ -240,17 +276,17 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-109 Image file formats
 
-The Hearth image module shall map each image format to its file extensions and MIME types and back, including jpg and jpeg for JPEG, ff and farbfeld for Farbfeld, and pam, pbm, pgm and ppm for PNM.
+The Hearth image module shall map each image format enabled by its feature to its file extensions and MIME types and back, matching case-insensitively and returning no format for unknown or disabled names, including jpg and jpeg for JPEG, ff and farbfeld for Farbfeld with no MIME type, tif and tiff for TIFF, and pam, pbm, pgm and ppm for PNM.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:329`, `crates/bevy_image/src/image.rs:379`, `crates/bevy_image/src/image.rs:470`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:329`, `crates/bevy_image/src/image.rs:379`, `crates/bevy_image/src/image.rs:434`, `crates/bevy_image/src/image.rs:470`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** the extensions jpeg, ppm and ff
+- **GIVEN** the extensions JPEG, ppm and ff and the extension xyz
 - **WHEN** formats are looked up
-- **THEN** they map to Jpeg, Pnm and Farbfeld
+- **THEN** they map to Jpeg, Pnm and Farbfeld, and xyz maps to no format
 
 #### Scenario: Negative control
 
@@ -260,9 +296,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-110 Image decode from buffer
 
-When an image is decoded from a byte buffer, the Hearth image module shall detect or use the given format, decode it to the matching texture format, and report a decoding error for bytes that are not a valid image of that format.
+When an image is decoded from a byte buffer, the Hearth image module shall resolve the format from the given MIME type, extension or format, decode it to the matching texture format with grayscale expanded to RGBA, apply the given sampler and asset usages, and return an invalid type error for an unknown or disabled MIME type or extension and a decoding error for bytes that are not a valid image of that format.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1589`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/image.rs:1589`, `crates/bevy_image/src/image.rs:1608`, `crates/bevy_image/src/image.rs:2353`.
 
 Bridge ops: none (host-free); bridge gaps: BG-11 (groups and gaps are defined in design.md).
 
@@ -270,7 +306,7 @@ BG-11 is optional: the primary strategy decodes in MoonBit on both targets.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a valid PNG buffer and a truncated PNG buffer
+- **GIVEN** a valid PNG buffer and a truncated PNG buffer, both given with the extension png
 - **WHEN** both are decoded
 - **THEN** the first gives an image of its size and the second a decoding error
 
@@ -282,9 +318,9 @@ BG-11 is optional: the primary strategy decodes in MoonBit on both targets.
 
 ### Requirement: HAS-111 Dynamic image conversion
 
-When a decoded image is converted to an image and back, the Hearth image module shall expand grayscale to RGBA for an expanding conversion, keep single channel data for a non-expanding conversion, and keep 16-bit and 32-bit float data without loss.
+When a decoded image is converted to an image and back, the Hearth image module shall expand 8-bit grayscale to Rgba8Unorm or Rgba8UnormSrgb and 16-bit grayscale to Rgba16Unorm for an expanding conversion, keep grayscale as R or RG formats for a non-expanding conversion, add an opaque alpha to RGB data, and convert Rgba16Float and Rgba32Float images back to 32-bit float data without loss.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/image_texture_conversion.rs:11`, `crates/bevy_image/src/image_texture_conversion.rs:180`, `crates/bevy_image/src/image_texture_conversion.rs:296`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/image_texture_conversion.rs:11`, `crates/bevy_image/src/image_texture_conversion.rs:19`, `crates/bevy_image/src/image_texture_conversion.rs:180`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -293,8 +329,14 @@ Bevy tests as scenario evidence: `two_way_conversion` (crates/bevy_image/src/ima
 #### Scenario: Acceptance
 
 - **GIVEN** a Luma8 pixel of 77 and a LumaA8 pixel of 100 with alpha 50
-- **WHEN** they are converted with expansion
+- **WHEN** they are converted with expansion and without sRGB
 - **THEN** the bytes are 77, 77, 77, 255 and 100, 100, 100, 50 in Rgba8Unorm
+
+#### Scenario: Unexpanded
+
+- **GIVEN** a Luma8 pixel of 77 and a LumaA8 pixel of 100 with alpha 50
+- **WHEN** they are converted without expansion
+- **THEN** the results are R8Unorm with byte 77 and Rg8Unorm with bytes 100, 50
 
 #### Scenario: Negative control
 
@@ -304,9 +346,9 @@ Bevy tests as scenario evidence: `two_way_conversion` (crates/bevy_image/src/ima
 
 ### Requirement: HAS-112 Serialised image transfer
 
-When an image is serialised for short-term transfer and deserialised, the Hearth image module shall return an image equal to the original in data, extent, format, sampler and usage.
+Where serialisation is enabled, when an image is serialised for short-term transfer and deserialised, the Hearth image module shall restore its data, data order, extent, mip and sample counts, dimension, format, texture usages, sampler and view descriptor fields, drop the labels and view formats, and set the asset usages to the render world and copy on resize to false.
 
-Source: Bevy v0.20.1 `crates/bevy_image/src/serialized_image.rs:27`, `crates/bevy_image/src/serialized_image.rs:158`.
+Source: Bevy v0.20.1 `crates/bevy_image/src/serialized_image.rs:27`, `crates/bevy_image/src/serialized_image.rs:103`, `crates/bevy_image/src/serialized_image.rs:125`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -314,9 +356,15 @@ Bevy tests as scenario evidence: `serialize_deserialize_image` (crates/bevy_imag
 
 #### Scenario: Acceptance
 
-- **GIVEN** an image with custom sampler settings
-- **WHEN** it is serialised and deserialised
+- **GIVEN** a 3 by 1 Rgba8UnormSrgb image with render world asset usages
+- **WHEN** it is serialised to JSON and deserialised
 - **THEN** the result equals the original
+
+#### Scenario: Asset usage reset
+
+- **GIVEN** an image with main world asset usages
+- **WHEN** it is serialised and deserialised
+- **THEN** the result has render world asset usages
 
 #### Scenario: Negative control
 

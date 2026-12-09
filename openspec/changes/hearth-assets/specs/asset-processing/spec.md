@@ -4,29 +4,29 @@
 
 ### Requirement: HAS-086 Processor state
 
-The Hearth asset module shall report the asset processor state as Initializing, Processing or Finished and resolve waits for initialisation, for one path and for the end of processing as those states are reached.
+The Hearth asset module shall report the processor state as Initializing until initialisation ends, then Processing during pending processing tasks and Finished once no task is pending, resolve the initialisation wait on leaving Initializing and the finish wait on reaching Finished, and resolve the wait for one path with Processed or Failed once that path has a status, or with NonExistent for a path the processor does not know.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:98`, `crates/bevy_asset/src/processor/mod.rs:1809`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:1413`, `crates/bevy_asset/src/processor/mod.rs:965`, `crates/bevy_asset/src/processor/mod.rs:356`, `crates/bevy_asset/src/processor/mod.rs:406`, `crates/bevy_asset/src/processor/mod.rs:413`, `crates/bevy_asset/src/processor/mod.rs:1449`, `crates/bevy_asset/src/processor/mod.rs:1467`, `crates/bevy_asset/src/processor/mod.rs:1485`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a processor over a source with two files
+- **GIVEN** a processor over a source with two files and no other changes
 - **WHEN** it starts
-- **THEN** the state goes Initializing, Processing, Finished and the finish wait resolves
+- **THEN** the state goes Initializing, Processing, Finished, the finish wait resolves, the wait for each file resolves Processed and the wait for a path with no source file resolves NonExistent
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that reports Finished before the last file
+- **GIVEN** a fault-injected Hearth build: a build that reports Finished before the last pending task ends
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-086 fails
 
 ### Requirement: HAS-087 Processor registry
 
-When a processor is looked up by type name, the Hearth asset module shall find it by its full type path or by an unambiguous short type path, and return a missing processor error for an unknown name or an ambiguous error that lists the full paths for an ambiguous short path.
+When a processor is looked up by type name, the Hearth asset module shall resolve the name first as a short type path, returning the unique processor or an ambiguous error that lists the full type paths in registration order, then as a full type path, and otherwise return a missing processor error naming the requested name.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:806`, `crates/bevy_asset/src/processor/tests.rs:134`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:806`, `crates/bevy_asset/src/processor/mod.rs:747`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -34,21 +34,21 @@ Bevy tests as scenario evidence: `get_asset_processor_by_name` (crates/bevy_asse
 
 #### Scenario: Acceptance
 
-- **GIVEN** two registered processors whose short type paths are both MyProcessor<Marker>
-- **WHEN** MyProcessor<Marker> is looked up
-- **THEN** an ambiguous error is returned
+- **GIVEN** registered processors MyProcessor of Marker and MyProcessor of sneaky Marker, whose short type paths are both MyProcessor<Marker>
+- **WHEN** MyProcessor<Marker> is looked up, then each full type path is looked up
+- **THEN** an ambiguous error names MyProcessor<Marker> and lists bevy_asset::processor::tests::MyProcessor<bevy_asset::processor::tests::Marker> and bevy_asset::processor::tests::MyProcessor<bevy_asset::processor::tests::sneaky::Marker>, and each full path returns a different processor
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that returns the first match
+- **GIVEN** a fault-injected Hearth build: a build that returns the first match for an ambiguous short path
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-087 fails
 
 ### Requirement: HAS-088 Asset processing
 
-When the processor processes a source asset, the Hearth asset module shall run the processor named in its meta file, else the default processor for its extension, else a plain copy, and write the output and its meta to the processed source.
+When the processor processes a source asset whose hash or process dependencies differ from its recorded processed info, the Hearth asset module shall follow the action in its meta file (run the named processor, copy the bytes for a load action, or skip the asset for an ignore action), else run the default processor for its full extension, else copy the bytes, and write the output and a meta file holding the new processed info through the processed writer of its source.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:254`, `crates/bevy_asset/src/processor/process.rs:31`, `crates/bevy_asset/src/processor/tests.rs:457`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:1053`, `crates/bevy_asset/src/processor/mod.rs:1075`, `crates/bevy_asset/src/processor/mod.rs:1165`, `crates/bevy_asset/src/processor/mod.rs:1225`, `crates/bevy_asset/src/processor/mod.rs:1218`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -56,9 +56,15 @@ Bevy tests as scenario evidence: `no_meta_or_default_processor_copies_asset` (cr
 
 #### Scenario: Acceptance
 
-- **GIVEN** a source with a.txt, no meta and no default processor
+- **GIVEN** a source with abc.cool.ron, no meta file and no default processor
 - **WHEN** processing finishes
-- **THEN** the processed a.txt equals the source bytes
+- **THEN** the processed abc.cool.ron equals the source bytes
+
+#### Scenario: Meta names a processor
+
+- **GIVEN** abc.cool.ron with text abc and a meta file naming the load-transform-and-save processor that appends _def, by full or by short type path
+- **WHEN** processing finishes
+- **THEN** the processed abc.cool.ron holds text abc_def
 
 #### Scenario: Negative control
 
@@ -68,17 +74,19 @@ Bevy tests as scenario evidence: `no_meta_or_default_processor_copies_asset` (cr
 
 ### Requirement: HAS-089 Load transform and save
 
-When the load-transform-and-save processor runs, the Hearth asset module shall load the source with its loader settings, transform the asset with its transformer settings, and save it with the saver, whose output loader and settings become the meta of the processed asset.
+When the load-transform-and-save processor runs, the Hearth asset module shall load the source with its loader and loader settings, record the load dependencies as process dependencies, transform the loaded asset and its labeled sub-assets with the transformer settings, save the result with the saver settings, and write a processed meta file whose load action names the saver output loader by full type path with the loader settings returned by the saver.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/process.rs:66`, `crates/bevy_asset/src/processor/process.rs:93`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/process.rs:194`, `crates/bevy_asset/src/processor/process.rs:348`, `crates/bevy_asset/src/processor/process.rs:268`, `crates/bevy_asset/src/processor/mod.rs:1218`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
+Bevy tests as scenario evidence: `asset_processor_transforms_asset_default_processor` (crates/bevy_asset/src/processor/tests.rs:496).
+
 #### Scenario: Acceptance
 
-- **GIVEN** a processor that loads text, upper-cases it and saves it
-- **WHEN** a.txt with abc is processed
-- **THEN** the processed file holds ABC and its meta names the output loader
+- **GIVEN** a default processor for cool.ron that loads CoolText, appends _def to its text and saves it with CoolTextSaver
+- **WHEN** abc.cool.ron with text abc is processed
+- **THEN** the processed file holds text abc_def and its meta has a load action naming the CoolTextSaver output loader
 
 #### Scenario: Negative control
 
@@ -88,9 +96,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-090 Hash-based reprocessing
 
-When the processor starts or a source changes, the Hearth asset module shall reprocess an asset only for a hash of its source bytes, its meta or the processed info of its process dependencies that differs from the recorded processed info.
+When the processor starts or a source changes, the Hearth asset module shall hash the meta bytes followed by the source bytes, skip an asset whose hash equals its recorded hash and whose recorded process dependencies all keep their recorded full hashes, process it otherwise, and queue the dependents of each processed asset for processing.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/meta.rs:94`, `crates/bevy_asset/src/processor/tests.rs:1490`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:1108`, `crates/bevy_asset/src/meta.rs:285`, `crates/bevy_asset/src/processor/mod.rs:1125`, `crates/bevy_asset/src/processor/mod.rs:1641`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -98,9 +106,9 @@ Bevy tests as scenario evidence: `nested_loads_of_processed_asset_reprocesses_on
 
 #### Scenario: Acceptance
 
-- **GIVEN** a processed source where one asset has a stale recorded hash
+- **GIVEN** a processed source with no_deps, source_changed, dep_unchanged depending on no_deps and dep_changed depending on source_changed, then source_changed rewritten to DIFFERENT
 - **WHEN** the processor restarts
-- **THEN** only that asset is processed again
+- **THEN** only source_changed and dep_changed are transformed again (2 or 3 transformer runs), giving DIFFERENT processed and dep_changed processed DIFFERENT processed, and the other two keep their processed bytes
 
 #### Scenario: Negative control
 
@@ -110,9 +118,9 @@ Bevy tests as scenario evidence: `nested_loads_of_processed_asset_reprocesses_on
 
 ### Requirement: HAS-091 Processed folder cleanup
 
-When the processor initialises, the Hearth asset module shall delete processed files and meta files whose source asset no longer exists.
+When the processor initialises, the Hearth asset module shall delete the processed file and meta of each processed path whose source asset no longer exists or whose processed meta cannot be read or parsed, and remove empty processed directories, with every removal best-effort.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:1570`, `crates/bevy_asset/src/processor/tests.rs:1420`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:953`, `crates/bevy_asset/src/processor/mod.rs:940`, `crates/bevy_asset/src/processor/mod.rs:947`, `crates/bevy_asset/src/processor/mod.rs:909`, `crates/bevy_asset/src/processor/mod.rs:975`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -120,9 +128,9 @@ Bevy tests as scenario evidence: `clears_invalid_data_from_processed_dir` (crate
 
 #### Scenario: Acceptance
 
-- **GIVEN** a processed folder with a file whose source was deleted
-- **WHEN** the processor initialises
-- **THEN** that processed file and its meta are gone and the others remain
+- **GIVEN** a processed folder with missing1.cool.ron and its meta, dir/missing2.cool.ron and other_dir/missing3.cool.ron whose sources do not exist, a.cool.ron with no processed meta and an empty directory empty_dir/empty_subdir
+- **WHEN** the processor initialises and processing finishes
+- **THEN** the three missing files and the meta of missing1 are gone, both empty directories are gone, and a.cool.ron is processed again with a meta file
 
 #### Scenario: Negative control
 
@@ -132,17 +140,17 @@ Bevy tests as scenario evidence: `clears_invalid_data_from_processed_dir` (crate
 
 ### Requirement: HAS-092 Processor transaction log
 
-The Hearth asset module shall record a Begin entry before and an End entry after processing each path in the transaction log at imported_assets/log, and at the next processor start delete the processed assets of paths that began without ending, or delete all processed assets for a log that cannot be read or validated.
+The Hearth asset module shall append a Begin entry for a path before writing its processed output and an End entry only after its output and meta are written, in the transaction log, by default imported_assets/log, under the asset base path on native targets, and at the next processor start treat a missing log as empty, delete the processed asset and meta of each path that began without ending, and delete all processed assets of every processed source for a log that cannot be read or holds an unrecoverable error entry, a duplicate Begin or an End without a Begin.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/log.rs:54`, `crates/bevy_asset/src/processor/log.rs:119`, `crates/bevy_asset/src/processor/mod.rs:1247`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:1164`, `crates/bevy_asset/src/processor/mod.rs:1242`, `crates/bevy_asset/src/processor/log.rs:119`, `crates/bevy_asset/src/processor/log.rs:121`, `crates/bevy_asset/src/processor/log.rs:137`, `crates/bevy_asset/src/processor/log.rs:76`, `crates/bevy_asset/src/processor/mod.rs:1277`, `crates/bevy_asset/src/processor/mod.rs:1319`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a log with a begin entry for a.txt and no end entry
+- **GIVEN** a log with a Begin entry for a.txt and no End entry, and an existing source a.txt
 - **WHEN** the processor starts
-- **THEN** a.txt is processed again
+- **THEN** the processed a.txt and its meta are deleted and a.txt is processed again
 
 #### Scenario: Negative control
 
@@ -152,9 +160,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-093 Default processor meta files
 
-When a default meta file is written for a path through the processor, the Hearth asset module shall name the processor by its short type path for an unambiguous short path and by its full type path otherwise, or return a meta already exists error for an existing meta file.
+When a default meta file is written for a path through the processor, the Hearth asset module shall return a meta already exists error for a path whose unprocessed source already has a meta file, and otherwise write to the unprocessed source a process meta with default settings that names the default processor for its full extension by short type path for a short path that resolves to one processor and by full type path otherwise, or the default loader meta for an extension with no default processor.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:433`, `crates/bevy_asset/src/processor/tests.rs:1683`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:433`, `crates/bevy_asset/src/processor/mod.rs:448`, `crates/bevy_asset/src/processor/mod.rs:466`, `crates/bevy_asset/src/server/mod.rs:1659`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -162,9 +170,15 @@ Bevy tests as scenario evidence: `writes_short_default_meta_for_processor` (crat
 
 #### Scenario: Acceptance
 
-- **GIVEN** two processors with the same short type path
-- **WHEN** a default meta is written for one of them
-- **THEN** the meta names the processor by its full type path
+- **GIVEN** two registered processors with the same short type path, the first the default for cool.ron, and abc.cool.ron with no meta
+- **WHEN** a default meta is written for abc.cool.ron
+- **THEN** the meta names bevy_asset::processor::process::LoadTransformAndSave<bevy_asset::tests::CoolTextLoader, bevy_asset::processor::tests::RootAssetTransformer<bevy_asset::processor::tests::AddText, bevy_asset::tests::CoolText>, bevy_asset::saver::tests::CoolTextSaver>
+
+#### Scenario: Existing meta
+
+- **GIVEN** abc.cool.ron with the meta text hey i'm walkin here!
+- **WHEN** a default meta is written for abc.cool.ron
+- **THEN** a meta already exists error is returned and the meta text is unchanged
 
 #### Scenario: Negative control
 
@@ -174,9 +188,9 @@ Bevy tests as scenario evidence: `writes_short_default_meta_for_processor` (crat
 
 ### Requirement: HAS-094 Reading processed and source assets
 
-Where the asset mode is processed, the Hearth asset module shall load assets from the processed reader of each source after processing of that path finishes, and give processors their source assets from the unprocessed reader.
+Where the asset mode is processed and the asset processor is enabled, the Hearth asset module shall make each asset or meta read through the processed reader of a source wait until that path is processed and each directory read wait until processing finishes, return a not found error for a path whose processing failed or that the processor does not know, hold the transaction lock of the path while reading, and read the bytes of the asset being processed from the unprocessed reader of its source.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/tests.rs:811`, `crates/bevy_asset/src/processor/tests.rs:887`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/processor_gated.rs:49`, `crates/bevy_asset/src/io/processor_gated.rs:103`, `crates/bevy_asset/src/io/source.rs:580`, `crates/bevy_asset/src/processor/mod.rs:166`, `crates/bevy_asset/src/lib.rs:383`, `crates/bevy_asset/src/processor/mod.rs:1179`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -184,21 +198,21 @@ Bevy tests as scenario evidence: `asset_processor_loading_can_read_processed_ass
 
 #### Scenario: Acceptance
 
-- **GIVEN** a processed app where processing upper-cases text
-- **WHEN** a.txt is loaded through the server
-- **THEN** the loaded value is the upper-cased text
+- **GIVEN** abc.gltf processed into BSN and def.bsn whose parent is abc.gltf, with default processors for gltf and bsn
+- **WHEN** processing finishes
+- **THEN** the processed def.bsn has no parent and nodes color red, name thing and position 456, read from the processed abc.gltf
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that loads from the unprocessed reader
+- **GIVEN** a fault-injected Hearth build: a build whose nested loads during processing use the unprocessed reader
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-094 fails
 
 ### Requirement: HAS-095 Asset transformers
 
-When an asset transformer runs, the Hearth asset module shall give it the loaded asset with its labeled sub-assets, let it read, replace, insert and take sub-assets by label or id, and pass the result to the saver.
+When an asset transformer runs, the Hearth asset module shall give it the loaded asset with its labeled sub-assets, let it get and mutate the root value and a labeled sub-asset by label or by asset id, insert a labeled sub-asset that replaces any sub-asset with the same label, replace the root value while keeping the labeled sub-assets, and replace its labeled sub-assets with those of another transformed asset, and pass the returned asset with its labeled sub-assets to the saver.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/transformer.rs:28`, `crates/bevy_asset/src/transformer.rs:49`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/transformer.rs:75`, `crates/bevy_asset/src/transformer.rs:117`, `crates/bevy_asset/src/transformer.rs:148`, `crates/bevy_asset/src/transformer.rs:202`, `crates/bevy_asset/src/transformer.rs:88`, `crates/bevy_asset/src/transformer.rs:98`, `crates/bevy_asset/src/processor/process.rs:207`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -208,6 +222,12 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 - **WHEN** it transforms the asset
 - **THEN** the result equals the input and still has label x
 
+#### Scenario: Insert replaces
+
+- **GIVEN** a transformed asset with label x
+- **WHEN** a sub-asset is inserted under label x with a new handle
+- **THEN** label x resolves to the new sub-asset, the old handle id no longer resolves and the label count is unchanged
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build: a build that drops labeled sub-assets
@@ -216,17 +236,19 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-096 Asset savers
 
-When an asset saver saves an asset, the Hearth asset module shall give it the asset with its labeled sub-assets and their handles, write the bytes produced by the saver, and return the settings of the output loader for the meta file.
+When an asset is saved with save_using_saver, the Hearth asset module shall give the saver the asset with its labeled sub-assets and their handles, write and flush the bytes it produces at the path through the unprocessed writer of the path source, write a meta file whose load action names the saver output loader by full type path with the loader settings the saver returned, and return a missing source, missing writer, writer or saver error for a failed save.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/saver.rs:35`, `crates/bevy_asset/src/saver.rs:533`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/saver.rs:35`, `crates/bevy_asset/src/saver.rs:533`, `crates/bevy_asset/src/saver.rs:552`, `crates/bevy_asset/src/saver.rs:565`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
+Bevy tests as scenario evidence: `builds_saved_asset_for_new_asset` (crates/bevy_asset/src/saver.rs:638).
+
 #### Scenario: Acceptance
 
-- **GIVEN** a saver for text
-- **WHEN** an asset is saved with save_using_saver
-- **THEN** the written bytes come from the saver and the returned meta names its output loader
+- **GIVEN** CoolTextSaver and a CoolText with text wassup and sub-assets hiya, goodbye and idk
+- **WHEN** it is saved to some/target/path.cool.ron with save_using_saver and then loaded
+- **THEN** the written meta names the CoolTextLoader output loader and the loaded asset has sub texts that, sorted, are goodbye, hiya and idk
 
 #### Scenario: Negative control
 
@@ -236,9 +258,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-097 Saved asset builder
 
-When a saved asset is built from an asset and labeled sub-assets added with new or existing handles, the Hearth asset module shall list exactly the added labels and resolve each label and handle to its sub-asset.
+When a saved asset is built from an asset and labeled sub-assets added with new or existing handles, the Hearth asset module shall hold exactly one sub-asset per added label, reserve each new handle for the builder path with its label replaced by the added label, let a later addition under the same label replace the earlier one, and resolve each label and asset id to its sub-asset.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/saver.rs:344`, `crates/bevy_asset/src/saver.rs:638`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/saver.rs:367`, `crates/bevy_asset/src/saver.rs:388`, `crates/bevy_asset/src/saver.rs:457`, `crates/bevy_asset/src/saver.rs:486`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -248,10 +270,10 @@ Bevy tests as scenario evidence: `builds_saved_asset_for_new_asset` (crates/bevy
 
 - **GIVEN** a builder with sub-assets labeled hiya, goodbye and idk
 - **WHEN** it is built
-- **THEN** the sorted labels are goodbye, hiya and idk
+- **THEN** its labels, sorted, are goodbye, hiya and idk
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that keeps insertion order
+- **GIVEN** a fault-injected Hearth build: a build that drops the last added label
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-097 fails

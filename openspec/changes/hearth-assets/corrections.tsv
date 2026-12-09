@@ -1,0 +1,158 @@
+id	before	citation_before	change	note
+HAS-001	partial	correct	statement,scenario	Overstated: Bevy docs say to_bits output is opaque and only from_bits round trip is supported; now requires the round trip only. Citation verified.
+HAS-002	correct	correct	none	Verified reserve takes FIFO recycled slot with generation+1 before next_index at generation 0. codex: applied (confirms correct)
+HAS-003	partial	partial	statement,scenario,citation	Invalid UUID constant and invalid() are deprecated since 0.20.0; added AssetId Default and Handle Default as default UUID sources.
+HAS-004	partial	partial	statement,scenario,citation	id.rs:177 was the enum decl; logic is TryFrom at id.rs:406. Only the fallible path errors (typed panics); error holds expected=target, found=stored.
+HAS-005	partial	partial	statement,scenario,citation	Cited only tests. Ordering is Index before Uuid, AssetIndex by generation then slot; cross-type ids unequal and unordered. Re-pointed to impls.
+HAS-006	partial	partial	statement,citation	handle.rs:211 was Default, not accessors; re-pointed to StrongHandle, id, path, is_uuid, is_strong. Strong handle also holds type id.
+HAS-007	partial	partial	statement,scenario,citation	Cited only tests. Untyped handles have PartialOrd only: different asset types are unordered. Re-pointed to Hash/Ord/PartialEq impls.
+HAS-008	correct	partial	scenario,citation	handle.rs:456 was enum decl; re-pointed to TryFrom at 652. Strong count unchanged claim was wrong: try_typed consumes the handle; scenario now uses UUID handle.
+HAS-009	partial	partial	statement,scenario,citation	Removed only if a value was stored; skipped when asset server keeps it or duplicate get_strong_handle handles remain. Added drop sender and recycle lines.
+HAS-010	correct	partial	scenario,citation	Cited enum and value ctor; re-pointed to build_template at handle.rs:322. Value template caches handle shared across clone_template.
+HAS-011	partial	partial	statement,scenario,citation	try_apply does not check type (test ignored, #24111); dropped that test. Type check only on Strong variant in from_reflect; reflect.rs:232 was unrelated.
+HAS-012	partial	partial	statement,scenario,citation	Lists ids, not assets; id type checked only in debug; add/insert panic on failed from_reflect. Re-pointed to CreateTypeData closures; test line 541->540.
+HAS-013	partial	partial	statement,scenario,citation	Ephemeral means strong handle without path; untyped handle adds asset type path. Re-pointed from type decls to serialize/deserialize code. codex: applied
+HAS-014	correct	correct	none	Verified MAIN_WORLD=1<<0, RENDER_WORLD=1<<1, Default is both (bits 3).
+HAS-015	partial	correct	statement,citation	Verified add at assets.rs:401; added recycled-index reuse with incremented generation (allocator reserve at :73). No codex row.
+HAS-016	partial	partial	statement,citation	Insert of an index id can fail (generation check); UUID path at :372 and dense insert at :143 were not cited. No codex row.
+HAS-017	partial	partial	statement,scenario,citation	Scenario wrong: a recycled slot yields Occupied, not Removed; test drops handle and tracks with no re-reserve. Cited only the error enum; now cites check at :143. No codex row.
+HAS-018	partial	partial	statement,citation	Added generation match and index-then-UUID iteration order; citations now include contains, ids and iter bodies. No codex row.
+HAS-019	partial	correct	statement,citation	Event fires on DerefMut or into_inner, queued when the guard drops; into_inner_untracked and bypass_change_detection emit none. No codex row.
+HAS-020	partial	correct	statement	Verified; added the missing-id case (returns None, no event). No codex row.
+HAS-021	correct	correct	none	Verified get_strong_handle at assets.rs:412: contains check, UUID returns None, duplicate_handles count. No codex row.
+HAS-022	partial	partial	statement,scenario,citation	LoadedWithDependencies is written by the server sender, not the queue; cited lines were enum/set decls and a param line, now asset_events, run condition, init. No codex row.
+HAS-023	partial	partial	statement,scenario,citation	Cited only struct decls; now cites the send sites in handle_internal_asset_events (server/mod.rs:1920, :211). Added Failed load state and IO error. No codex row.
+HAS-024	correct	partial	citation	Cited set struct decl; now cites track_assets registration lib.rs:684 and the body assets.rs:570. No codex row.
+HAS-025	wrong	partial	statement,scenario,citation	Filter does not match on component change (docs say combine with Changed) and misses removals; re-pointed to filter_fetch and has_changed. No codex row.
+HAS-026	correct	partial	scenario,citation	Scenario wrong: add_asset allocates a new index so its handle cannot equal a separate collection add; cited the trait decl, now the impl bodies. No codex row.
+HAS-027	partial	partial	statement,citation	Missed untyped handles and ids, enum variants, VecDeque and BTree types; re-pointed to the macro body and the visit impls. No codex row.
+HAS-028	partial	partial	statement,citation	Missed register_asset with the server (handle provider and loaded and failed senders); lib.rs:571 was trait docs. No codex row.
+HAS-029	wrong	partial	statement,scenario,citation	Label is after the last # not the first; scenario now exercises first-:// and last-# cases; cited try_parse and parse_internal.
+HAS-030	partial	partial	statement,citation	InvalidSourceSyntax is a # before the first ://; MissingLabel is after the last #; checks run in order; cited parse_internal not only the enum.
+HAS-031	partial	correct	statement,citation	Source can only be replaced, not removed or taken; added remove_label, take_label, with_label citations.
+HAS-032	correct	correct	citation	Verified parent body; moved test line out of Source (already in test evidence).
+HAS-033	wrong	partial	statement,scenario,citation	resolve joins ./ and ../ to the full base path, not its directory; label comes from the resolved path; cited resolve_from_parts and normalize_path.
+HAS-034	partial	partial	statement,scenario,citation	Applies to ./ and ../ too and not when base ends with /; cited resolve_from_parts. codex: rejected because the trailing slash exception and scope were missing
+HAS-035	partial	correct	statement,scenario	Extension is text after first dot up to ?, so query dots can leak; none also for no file name; added asset.Custom case.
+HAS-036	correct	correct	none	Verified is_unapproved components loop.
+HAS-037	correct	partial	statement,citation	Wording only; Statement matches; Source cited only type declarations, re-pointed to From io error, read_meta_bytes default and memory reader NotFound.
+HAS-038	partial	partial	statement,scenario,citation	Missed flush/close storing and directory emptying; errors are Io only. Scenario adds second removal Io NotFound. Re-pointed to write_bytes, flush, remove, rename.
+HAS-039	partial	partial	statement,scenario,citation	Omitted RemovedUnknown and no folder-modified event; Bevy has no memory watcher, so scenario now drives a builder watcher via sender. Re-pointed to source.rs:196 and file_watcher.
+HAS-040	partial	partial	statement,scenario,citation	Missed seek past end allowed and InvalidInput error for seek before start; scenario adds that error. Re-pointed to slice_read, slice_seek, read_to_end.
+HAS-041	correct	partial	citation	Statement and scenario verified; Source cited only tests, added get_meta_path at mod.rs:777.
+HAS-042	correct	correct	citation	Verified; added as_str and name-based equality lines.
+HAS-043	correct	correct	citation	Verified build creates readers, watchers only when watch flags set, warning once. codex: applied (source.rs:170, 196).
+HAS-044	correct	partial	citation	Verified. codex: applied; writer and processed reader/writer errors come from AssetSource accessors source.rs:422, 430, 447.
+HAS-045	partial	partial	statement,citation	Android excluded by cfg (own reader, no writer); Target line updated. Re-pointed to the native cfg branches of default reader and writer.
+HAS-046	correct	partial	citation	Statement verified; Source cited struct and status match, re-pointed to wasm reader/writer branches, watch warning and wasm read.
+HAS-047	partial	partial	statement,scenario,citation	Only status 200 succeeds, NotFound carries mapped path, reader is wasm-only (native maps only 404); added Target line, mapped paths in scenario.
+HAS-048	partial	correct	statement,scenario,citation	Needs file_watcher, excludes Android, missing folder gives warning and no watcher, 300 ms batches with consecutive dedup. codex: applied; one-event-per-path dropped.
+HAS-049	correct	partial	citation	Statement and scenario verified; Source cited the struct only, re-pointed to insert, get_or_insert_dir, reader and writer impls.
+HAS-050	partial	partial	statement,scenario,citation	Only asset reads are gated (meta and directory pass through), openings before a read count, reader is cfg(test). Re-pointed to open, read, read_meta.
+HAS-051	partial	partial	statement,scenario,citation	Missed meta gating, NotFound for failed or nonexistent paths and directory waits for all processing; scenario adds NotFound. Re-pointed to reader impls and lock.
+HAS-052	partial	partial	statement,citation	Missed per-feature registration, ordering warning and native status mapping (only 404 to NotFound). Re-pointed to build, make_uri, make_meta_uri, native get.
+HAS-053	partial	partial	statement,citation	Clarified feature name, working-directory cache folder, hex hash and no invalidation; added cache read and save call sites.
+HAS-054	partial	partial	statement,citation	Registry has no meta removal; source uses memory readers as reader and processed reader, registered in AssetPlugin build. Re-pointed.
+HAS-055	correct	correct	none	Verified against _embedded_asset_path and its tests, nearest ancestor ending with the prefix wins; panic on missing prefix.
+HAS-056	partial	partial	statement,scenario,citation	Only modification events reload; 300 ms debounce; meta changes only warn; feature embedded_watcher. Re-pointed to watcher get_path and handle.
+HAS-057	partial	partial	statement,scenario,citation	Default has watch and processor overrides None (resolved at build), not the watch flag; citations moved from type decls to default impl and build lookup.
+HAS-058	partial	partial	statement,scenario,citation	Processed mode forces meta check Always; processor enabled by override or asset_processor feature; re-pointed from struct/new to AssetPlugin::build body.
+HAS-059	partial	partial	statement,scenario,citation	Settings override still applies to the default meta and loader is found by type and path; re-pointed from enum/constructor to get_meta_loader_and_reader.
+HAS-060	partial	partial	statement,scenario,citation	Defined unapproved path, scoped to load and load builder (load_folder is not validated), error logged; re-pointed from enum/tests to validate_path and callers.
+HAS-061	partial	partial	statement,scenario,citation	Missed single type loader wins, label disables type match, unknown type finds none, type fallback; loaders are not constructed lazily; re-pointed to AssetLoaders::find.
+HAS-062	partial	partial	statement,citation	Clarified loads resolve by extension, type or meta name; cited basic test was unrelated, re-pointed to reserve, push in-place replace and MaybeAssetLoader::get.
+HAS-063	partial	partial	statement,scenario,citation	Dedup keyed on tracked path and type in Loading or Loaded state (NotLoaded or Failed reloads), later settings ignored; scenario now from code and tests; re-pointed to info.rs.
+HAS-064	partial	partial	statement,scenario,citation	Added None for untracked or UUID ids and NotLoaded from plain getters; scenario now matches load_dependencies; re-pointed from enum decls to getters and state computation.
+HAS-065	partial	partial	statement,scenario,citation	Direct dependents get dependency Failed (first error kept), transitive dependents get recursive Failed, dependent load state stays Loaded; re-pointed from tests to process_asset_fail.
+HAS-066	partial	partial	statement,scenario,citation	Predicates check 1, 2 and 3 states; are_dependencies_loaded checks only recursive state, UUID ids count as loaded, untracked ids not; added direct variant lines.
+HAS-067	partial	partial	statement,scenario,citation	Async untyped load returns an empty path error and untyped load the default loaded untyped handle; re-pointed from test and enum to validate_path and callers.
+HAS-068	partial	partial	statement,scenario,citation	codex: applied. Normal loads give MissingAssetLoader not the extension error, and a sole loader for the type matches a.xyz; scenario now loaderless; meta read error dropped (never built).
+HAS-069	partial	partial	statement,scenario,citation	get_handle needs a live strong handle, UUID ids give none or false; cited tests used Assets::get_strong_handle not server lookup; scenario and evidence now load_folder get_handle.
+HAS-070	partial	partial	statement,scenario,citation	Cancel happens on the asset tracking pass and Unused events are still sent; re-pointed from tests to track_assets and process_handle_drop_internal.
+HAS-071	partial	partial	statement,scenario,citation	Only while watching; reload covers live assets and loader dependents, folders reload on add, remove or rename; previously failed path reload needs a live handle.
+HAS-072	partial	partial	statement,scenario,citation	Added dependency tracking and no load count; cited test added hello via Assets::add, not the server; scenario now the server-added asset with a gated dependency.
+HAS-073	wrong	partial	statement,scenario,citation	A file with no loader gives MissingAssetLoader, which is not skipped and fails the folder; only meta-named unregistered loaders are skipped; scenario now load_folder test.
+HAS-074	partial	partial	statement,scenario,citation	Guard is not passed to asynchronous untyped loads and only the last guard is kept; value 123 from test; re-pointed to builder methods and load paths.
+HAS-075	partial	correct	statement,citation	codex: applied. Wait checks recursive dependencies; UUID, untracked (dropped) or not loading ids end with a not loaded error; added poll fn lines.
+HAS-076	partial	partial	statement,scenario,citation	Loader is chosen by path extension and written through the source writer; added concrete meta content; re-pointed to loader lookup, meta check and write lines.
+HAS-077	partial	partial	statement,scenario,citation	Added missing label and type mismatch failures; each labeled load starts its own load (count 2, issue 12756); citation was only a test, re-pointed to load_internal.
+HAS-078	wrong	partial	statement,scenario,citation	A missing handle provider panics via unwrap_with_context naming the type or type id; no error is returned; re-pointed from error type to the panic.
+HAS-079	partial	partial	statement,citation	Cited only trait decls; added caller settings transform, loader name in error, panic case; re-pointed to erased load and server load path. codex: applied
+HAS-080	partial	partial	statement,scenario,citation	Downcast consumes the value so scenario now chains B then A; cited take/get/labeled/downcast bodies, not struct decls.
+HAS-081	partial	partial	statement,scenario,citation	Sub-asset is not dependency-free (finish visits held handles); same label replaces; lookup by id too; scenario matches test.txt#A/#B test.
+HAS-082	wrong	partial	statement,scenario,citation	Nested paths are not resolved against the loading asset; read_asset_bytes adds a loader dependency only; refused loads add no dependency.
+HAS-083	partial	partial	statement,scenario,citation	Nested value is a loader dependency with processed hash; added empty path and type mismatch errors; re-pointed to load_value_internal; added nested value scenario.
+HAS-084	partial	partial	statement,scenario,citation	Test path is ../a.cool.ron; Forbid too; no dependency recorded. codex: applied for deferred loads, rejected value-load error claim: load_value_internal never calls validate_path
+HAS-085	partial	partial	statement,scenario,citation	Bevy never checks meta_format_version on read, so the 2.0 negative control was invalid; processed_info skipped when None; scenario from writes_default_meta_for_loader.
+HAS-086	partial	partial	statement,citation,scenario	cited struct and enum only; added set_state, task-count transitions and per-path wait (Processed, Failed, NonExistent)
+HAS-087	partial	correct	statement,citation,scenario	verified get_processor; restated lookup order (short first, then full); added register_processor (ambiguous list in registration order)
+HAS-088	partial	partial	statement,citation,scenario	omitted load and ignore meta actions, hash skip and processed-info meta; start() and Process trait re-pointed to process_asset_internal
+HAS-089	partial	partial	statement,citation,scenario	re-pointed from struct to process impl and erased meta build; acceptance uses Bevy abc to abc_def; codex: applied
+HAS-090	partial	partial	statement,citation,scenario	deps compared by full hash, dependents requeued; meta.rs:94 is a struct; acceptance uses test values (2 or 3 runs); test evidence kept
+HAS-091	partial	wrong	statement,citation,scenario	also deletes data with unreadable or unparseable meta and empty dirs; mod.rs:1570 was ProcessorAssetInfos struct
+HAS-092	partial	correct	statement,citation,scenario	End only after successful writes; missing log empty; unfinished path removes asset and meta; invalid log wipes all; codex: applied
+HAS-093	partial	correct	statement,citation,scenario	omitted fallback to default loader meta and that meta goes to unprocessed source; added existing-meta scenario
+HAS-094	partial	partial	statement,citation,scenario	cited tests only; NotFound on Failed or NonExistent; dir reads wait for finish; nested source-asset loads unsupported (gltfx test asserts none)
+HAS-095	partial	partial	statement,citation,scenario	no take-by-label API; take_labeled_assets moves all labels and insert_labeled replaces same label; cites were declarations
+HAS-096	partial	correct	statement,citation,scenario	save_using_saver writes meta itself (load action, output loader full path) via unprocessed writer and returns errors, not settings
+HAS-097	partial	partial	statement,citation,scenario	labels kept in a HashMap so insertion order is not guaranteed: negative control was wrong; re-pointed to builder methods
+HAS-098	correct	correct	statement,scenario,citation	Wording only; Statement matched code; added new_uninit cite (mip/sample) and transparent bytes to acceptance.
+HAS-099	partial	partial	statement,scenario,citation	Length check is a debug_assert only (release accepts) and skipped for compressed formats; fill cycles pixel bytes. Acceptance now tests fill; debug panic split to own scenario.
+HAS-100	partial	partial	statement,scenario,citation	aspect_ratio panics on zero width/height (expect on try_from_pixels); size/size_f32/height were uncited; added zero-extent scenario.
+HAS-101	partial	partial	statement,scenario,citation	reinterpret_size (1349) uncited; it errors IncompatibleSizes on pixel count mismatch; resize only touches initialised data. Added reinterpretation scenario.
+HAS-102	partial	correct	statement,scenario	Errors are by layer/row/column count not tile size; also NotEnoughLayers (<2), WrongDimension, InvalidLayerCount, InvalidTextureFormat. Added rejection scenario.
+HAS-103	partial	partial	statement,scenario,citation	Missing WrongDimension and Uninitialized errors; 2272 was the enum decl, re-pointed to get_color_at_internal 2022 and pixel_size 2381; added compressed scenario.
+HAS-104	partial	partial	statement,scenario,citation	clear is a no-op without data or pixel size; pixel must be one pixel (copy_from_slice). Source cited the test 2886; re-pointed to pixel_size 2377.
+HAS-105	wrong	partial	statement,scenario,citation	convert targets only R8Unorm/Rg8Unorm/Rgba8UnormSrgb, None otherwise and for float sources; not channel-count keeping. Source cited test; re-pointed to try_into_dynamic/from_dynamic_inner.
+HAS-106	partial	partial	statement,scenario,citation	2390 is the bitflags decl; re-pointed to supports 2452. Added uncompressed-always-supported and ASTC HDR channel rule.
+HAS-107	correct	correct	scenario,citation	codex: applied (correct/correct confirmed). Added get_or_init_descriptor 722 cite and mag/mipmap filters to THEN.
+HAS-108	partial	partial	statement,scenario,citation	Plugin only preregisters ImageLoader (bevy_render registers it), registers EXR/HDR loaders by feature and inserts default/transparent images. PNG-load scenario not host-free; replaced.
+HAS-109	partial	partial	statement,scenario,citation	from_mime_type 434 uncited; lookup is case-insensitive, feature gated, Farbfeld has no MIME type, tif/tiff. Added unknown-extension case.
+HAS-110	partial	partial	statement,scenario,citation	Format is not detected from bytes: resolved from MIME/extension/format (to_image_format 2353); grayscale expanded; invalid type errors added.
+HAS-111	partial	correct	statement,scenario	Acceptance needs is_srgb false for Rgba8Unorm; 16-bit grayscale expands to Rgba16Unorm; float lossless is Rgba16Float/Rgba32Float to f32 via try_into_dynamic. Added unexpanded scenario.
+HAS-112	wrong	partial	statement,scenario,citation	Round trip drops labels/view formats and resets asset_usage to RENDER_WORLD; serialize feature gated; test has no custom sampler. Added from_image/into_image cites.
+HAS-113	correct	partial	statement,scenario,citation	Wording only; Wording clarified (main and render worlds); test uses serde_json not RON; added load path, grayscale expansion code and load_grayscale_png evidence (moved from HAS-120).
+HAS-114	partial	partial	statement,scenario,citation	Omitted ArrayLayout error variant; Source pointed at type declarations; re-pointed to read, guess, decode and layout error paths in load.
+HAS-115	partial	partial	statement,scenario,citation	RowHeight gives height/pixels layers; added Grid layouts (row-major tiles) and error cases (<2 layers, indivisible, compressed); grid scenarios. codex: applied.
+HAS-116	correct	correct	none	Verified HDR and EXR loaders produce Rgba32Float, HDR alpha 1.0, asset_usage from settings; 2x2 gives 64 bytes.
+HAS-117	partial	partial	statement,scenario,citation	Missed feature gates for zlib/zstd, unsupported-scheme and device-support errors, header-format-first rule; scenario now asserts R8Unorm, 3 mips, 21 bytes.
+HAS-118	wrong	partial	statement,scenario,citation	Basis files ignore channel layout; KTX2 UASTC Rrr/Rg layouts fall back to BC4/BC5, EAC, R8Unorm/Rg8Unorm not Rgba8; added basis.rs:122 and ktx2.rs:172.
+HAS-119	partial	partial	statement,scenario,citation	Missed sRGB-from-setting, RGB8 expansion and error cases; test needs BC support; scenario now asserts Bc3RgbaUnormSrgb, Cube view, 96 bytes.
+HAS-120	partial	partial	statement,scenario,citation	Only PNG with three texture formats is supported, other cases error; cited struct not save body; added unsupported-format scenario; grayscale test moved to HAS-113.
+HAS-121	partial	partial	statement,citation	Saver does not load; returns loader settings naming Ktx2 or Basis; ctt wins if both features on; added UninitializedImage and ctt mip-count errors; re-pointed to save bodies.
+HAS-122	correct	correct	none	Verified Default impl: false, Straight, Premultiplied, generate_mipmaps true.
+HAS-123	partial	partial	statement,scenario,citation	ctt-only; value trimmed; only 8-bit unorm/LDR and normal maps go to ASTC unorm, 16-bit/packed float to ASTC sfloat, snorm passes through; unknown size gives CompressionFailed.
+HAS-124	partial	partial	statement,scenario,citation	Rgba8 too loose (snorm/uint/sint pass through); depth, stencil, video error; block-compressed inputs fail pixel_size in ctt.rs:55 so are not kept; added ctt condition.
+HAS-125	partial	partial	statement,scenario,citation	layout size (tiles plus inner padding, no offset) and fourth rect missing; 133 was the fn decl, now loop body 145/155/167
+HAS-126	correct	partial	scenario,citation	verified; struct decl 214 replaced by body lines 224/225; added missing-layout scenario. codex: applied
+HAS-127	partial	partial	statement,scenario,citation	none for textures added without an asset id was missing; cites were struct/fn decls, now bodies 42/53/63/76
+HAS-128	partial	partial	statement,scenario,citation	missed doubling, padding, insertion order, WrongFormat; old scenario failed only because initial 256 exceeds max 64; added that edge case
+HAS-129	partial	partial	statement,scenario,citation	scenario wrong (Bevy test is 12x12 padding 1, three 3x3 rects); padding layout missing; 174 was a test, now 48/72/84/88/90
+HAS-130	partial	partial	statement,scenario,citation	only the WGSL with-defs constructor stores given defs; imports empty; shader.rs:95 was the ValidateShader enum, re-pointed to constructor bodies 135/150/162/176.
+HAS-131	partial	partial	statement,scenario,citation	non-embedded paths become /-prefixed asset paths; imports are deduped absolute and package candidates; 348 was the enum. codex: applied (shader.rs:204 import scan call, plus scan fn at :8).
+HAS-132	correct	partial	citation	statement verified (derive Default on Default variant); added From impls 367/379 as implementing code.
+HAS-133	partial	partial	statement,scenario,citation	settings defs apply only to wesl (warned and ignored otherwise); file deps only for readable wesl asset-path imports; 244 was the struct, re-pointed to load body.
+HAS-134	correct	correct	citation	verified Bool/Int/UInt, bare name to Bool true, value_as_string uses to_string; added String From impl 127.
+HAS-135	partial	partial	statement,scenario,citation	only WESL is composed; WGSL and SPIR-V pass through; cache keyed by ordered def slice; test root imports lighting and calls maths with BRIGHT true. codex: applied.
+HAS-136	partial	partial	statement,scenario,citation	compile happens on a later get, not automatically; 534 was the error enum, re-pointed to non-WESL count check 192 and module-not-found mapping 294/39.
+HAS-137	correct	correct	citation	verified clear walks dependents with a visited set; added clear 356 and import_resolution test (returns contain 0); cyclic test only checks termination. codex: applied.
+HAS-138	wrong	partial	statement,scenario,citation	test uses two libraries each with own BATCH_SIZE; mechanism is transitive closure defs then requested then own defs (get 230/249); 456 was resolver struct.
+HAS-139	partial	partial	statement,citation	only non-missing-module WESL failures give ProcessShaderError (missing gives not-yet-available); name comes from display_name 523; 610 was the test only.
+HAS-140	partial	partial	statement,citation	resource opens system clipboard only with system_clipboard feature on native, None on failed open, else empty buffer; cites now 59/218/223
+HAS-141	partial	partial	statement,scenario,citation	completed pending read returns once; clones share the read; cites were decls, now 100/101/105/110; added clone scenario
+HAS-142	partial	partial	statement,scenario,citation	fallback logs one read and one write warning (two total) on Windows/Unix only; wasm write not awaited; NotSupported if open failed
+HAS-143	partial	partial	statement,scenario,citation	gate is the image feature; missing-data and length checks added; 131 was a cfg attr. codex: applied evidence 132; statement widened past codex correct
+HAS-144	partial	partial	statement,citation	unknown error carries the backend description or a fixed text for unrecognized arboard variants; added mapping cites 417/422/238
+HAS-145	partial	partial	statement,scenario,citation	Omitted vorbis/mp3/flac/wav feature gate on AudioSource+loader, always-registered Pitch, and output-device run condition; cited struct decls, now build() and Default impls.
+HAS-146	correct	correct	citation	Verified against ONCE const and Default impl; added LOOP/DESPAWN/REMOVE const line.
+HAS-147	correct	correct	statement	Wording only; Builders verified; clarified paused/muted set true and spatial_scale/start/duration set to Some.
+HAS-148	partial	partial	statement,scenario,citation	Missing output-device precondition, mute-speed-volume-pause order, Loop repeat and Despawn/Remove markers; audio.rs:251 was the AudioPlayer decl, now play_queued_audio_system lines.
+HAS-149	correct	partial	statement,scenario,citation	Wording only; Behaviour right (marker-driven); :37 was marker decl, now despawn_all_where and remove loops; scenario names removed components.
+HAS-150	partial	partial	statement,scenario,citation	Omitted listener GlobalTransform and default-listener fallback. codex: applied (citation to audio_output.rs:126; statement judged partial, not correct, for those omissions).
+HAS-151	partial	partial	statement,citation	Omitted set_volume while muted storing managed volume without unmuting, play/toggle; cited trait decl and test helper, now impl bodies.
+HAS-152	correct	partial	citation	Verified left()/right() ear math; added set_emitter_position impl and its caller.
+HAS-153	partial	partial	statement,citation	Overstated: -inf dB gives linear 0 and Linear 0 gives -inf dB, not kept infinities; to_linear takes abs; :358 was a test, now PartialEq/PartialOrd and to_* impls.
+HAS-154	partial	partial	statement,citation	Verified; made explicit increase is unclamped and ops use abs linear value; added scale_to_factor line 218.
+HAS-155	partial	partial	statement,citation	Ops verified; :302 was a test comment and :481 a test, now mul/mul_assign/div/div_assign impls; added assign forms.
+HAS-156	partial	partial	statement,scenario,citation	Missing per-extension feature gates (symphonia variants too); cited struct and trait decls, now load, decoder and add_audio_source impl. Decoder unwrap panics on bad format.
+HAS-157	correct	partial	citation	Verified SineWave take_duration; re-pointed from struct/impl header to new() and decoder body plus lib.rs registration.

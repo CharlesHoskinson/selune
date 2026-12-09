@@ -4,9 +4,9 @@
 
 ### Requirement: HAS-057 Asset plugin defaults
 
-When the asset plugin is created with default values, the Hearth asset module shall use the asset folder assets, the processed folder imported_assets/Default, the unprocessed mode, the meta check Always and the unapproved path mode Forbid, and watch for changes only where the watch feature is on.
+When the asset plugin is created with default values, the Hearth asset module shall use the asset folder assets, the processed folder imported_assets/Default, the unprocessed mode, the meta check Always, the unapproved path mode Forbid and no watch or processor override, so that at build watching follows the watch feature and the processor follows the asset_processor feature.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:235`, `crates/bevy_asset/src/lib.rs:277`, `crates/bevy_asset/src/lib.rs:332`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:332`, `crates/bevy_asset/src/lib.rs:346`, `crates/bevy_asset/src/lib.rs:349`, `crates/bevy_asset/src/lib.rs:285`, `crates/bevy_asset/src/lib.rs:324`, `crates/bevy_asset/src/lib.rs:367`, `crates/bevy_asset/src/lib.rs:384`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -14,7 +14,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** a default asset plugin
 - **WHEN** its fields are read
-- **THEN** they equal assets, imported_assets/Default, Unprocessed, Always, Forbid and the watch feature flag
+- **THEN** they equal assets, imported_assets/Default, Unprocessed, Always, Forbid, and None for both the watch override and the processor override
 
 #### Scenario: Negative control
 
@@ -24,17 +24,17 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-058 Asset server construction
 
-When the asset plugin builds, the Hearth asset module shall insert an asset server in the plugin mode over the built sources, an embedded registry, and the loaded folder, loaded untyped and unit asset types, plus an asset processor that shares the server loaders and starts in Startup for processed mode with the processor enabled.
+When the asset plugin builds, the Hearth asset module shall insert an asset server over the built sources in the plugin mode, with the plugin meta check in unprocessed mode and meta check Always in processed mode, register the embedded registry and the loaded folder, loaded untyped and unit asset types, and, in processed mode with the processor enabled by override or the asset_processor feature, insert an asset processor that shares the server loaders and starts in Startup.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:352`, `crates/bevy_asset/src/server/mod.rs:66`, `crates/bevy_asset/src/server/mod.rs:97`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:353`, `crates/bevy_asset/src/lib.rs:375`, `crates/bevy_asset/src/lib.rs:391`, `crates/bevy_asset/src/lib.rs:400`, `crates/bevy_asset/src/lib.rs:404`, `crates/bevy_asset/src/lib.rs:415`, `crates/bevy_asset/src/server/mod.rs:132`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an app with the asset plugin in processed mode with the processor enabled
+- **GIVEN** an app with the asset plugin in processed mode with the processor override set to true
 - **WHEN** the app is built and started
-- **THEN** the server mode is Processed and an asset processor resource exists and starts in Startup
+- **THEN** the server mode is Processed, an asset processor resource exists and its start system runs in Startup
 
 #### Scenario: Negative control
 
@@ -44,17 +44,17 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-059 Meta check settings
 
-Where the meta check setting is Never or is a path set that excludes the requested path, the Hearth asset server shall load the asset with the default loader settings without reading its meta file.
+Where the asset server meta check is Never or is a path set that excludes the requested path, the Hearth asset server shall skip reading the meta file and load the asset with the loader found by asset type and path and that loader default meta, with any load builder settings override still applied.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:321`, `crates/bevy_asset/src/server/mod.rs:115`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1396`, `crates/bevy_asset/src/server/mod.rs:1464`, `crates/bevy_asset/src/server/mod.rs:581`, `crates/bevy_asset/src/lib.rs:321`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a source with a.txt and an a.txt.meta that selects other settings, and meta check Never
-- **WHEN** a.txt is loaded
-- **THEN** the asset is loaded with default settings and the meta file is never read
+- **GIVEN** an unprocessed-mode source with a.txt and an a.txt.meta that selects other settings, and meta check Never
+- **WHEN** a.txt is loaded without a settings override
+- **THEN** the asset is loaded with the default settings of the loader for txt and the meta file is never read
 
 #### Scenario: Negative control
 
@@ -64,9 +64,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-060 Unapproved path loading
 
-If a load requests an unapproved path while the unapproved path mode is Forbid, or Deny without the override, then the Hearth asset server shall start no load and return the default handle, or an unapproved path error for an asynchronous untyped load.
+If a load through load or the load builder requests an unapproved path, one that is absolute or climbs above its source root, and the unapproved path mode is Forbid, or Deny without the override, then the Hearth asset server shall log the error and start no load, returning the default handle of the requested type for a deferred load or an unapproved path error for an asynchronous untyped load.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:277`, `crates/bevy_asset/src/lib.rs:2210`, `crates/bevy_asset/src/lib.rs:2324`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:2075`, `crates/bevy_asset/src/server/mod.rs:2084`, `crates/bevy_asset/src/server/mod.rs:385`, `crates/bevy_asset/src/server/mod.rs:458`, `crates/bevy_asset/src/server/mod.rs:1856`, `crates/bevy_asset/src/path.rs:569`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -74,9 +74,9 @@ Bevy tests as scenario evidence: `unapproved_path_forbid_does_not_load_even_with
 
 #### Scenario: Acceptance
 
-- **GIVEN** a server in Deny mode and the path ../a.cool.ron
-- **WHEN** it is loaded without and then with the override, and in Forbid mode with the override
-- **THEN** only the Deny load with the override starts, the others return the default handle
+- **GIVEN** a server with a loader for cool.ron files and the path ../a.cool.ron
+- **WHEN** it is loaded in Deny mode without and then with the override, in Forbid mode with the override, and asynchronously untyped in Forbid mode
+- **THEN** only the Deny load with the override starts and reaches Loaded, the other deferred loads return the default handle, and the asynchronous load returns an unapproved path error for ../a.cool.ron
 
 #### Scenario: Negative control
 
@@ -86,19 +86,19 @@ Bevy tests as scenario evidence: `unapproved_path_forbid_does_not_load_even_with
 
 ### Requirement: HAS-061 Loader registration and resolution
 
-When a loader is looked up for a load, the Hearth asset server shall select by the requested asset type and the path extension where both are known, by the full extension and then by each shorter secondary extension where only the path is known, and among equal matches by the most recently registered loader.
+When a loader is looked up for a load, the Hearth asset server shall find no loader for a requested asset type that has none, pick the only loader of a requested type for an unlabeled path, and otherwise pick the most recently registered loader for the full extension and then for each shorter secondary extension, among loaders of the requested type for a typed unlabeled path, falling back to the most recently registered loader of that type.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:244`, `crates/bevy_asset/src/server/loaders.rs:558`, `crates/bevy_asset/src/server/loaders.rs:723`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/loaders.rs:155`, `crates/bevy_asset/src/server/loaders.rs:164`, `crates/bevy_asset/src/server/loaders.rs:177`, `crates/bevy_asset/src/server/loaders.rs:184`, `crates/bevy_asset/src/server/loaders.rs:204`, `crates/bevy_asset/src/server/loaders.rs:218`, `crates/bevy_asset/src/server/mod.rs:1465`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
-Bevy tests as scenario evidence: `basic` (crates/bevy_asset/src/server/loaders.rs:372), `type_resolution` (crates/bevy_asset/src/server/loaders.rs:400), `type_resolution_shadow` (crates/bevy_asset/src/server/loaders.rs:442), `extension_resolution` (crates/bevy_asset/src/server/loaders.rs:468), `path_resolution` (crates/bevy_asset/src/server/loaders.rs:510), `total_resolution` (crates/bevy_asset/src/server/loaders.rs:558), `ambiguity_resolution` (crates/bevy_asset/src/server/loaders.rs:723).
+Bevy tests as scenario evidence: `type_resolution_shadow` (crates/bevy_asset/src/server/loaders.rs:442), `path_resolution` (crates/bevy_asset/src/server/loaders.rs:510), `total_resolution` (crates/bevy_asset/src/server/loaders.rs:558), `ambiguity_resolution` (crates/bevy_asset/src/server/loaders.rs:723).
 
 #### Scenario: Acceptance
 
-- **GIVEN** three loaders for asset type A and extension a registered in order 1, 2, 3
-- **WHEN** asset.a is loaded as type A
-- **THEN** loader 3 is used and loaders 1 and 2 are never constructed
+- **GIVEN** three loaders for asset type A and extension a registered in order 1, 2, 3, and loaders for types B and C
+- **WHEN** a loader is found for type A with paths asset.a, asset.x and asset, and for type C with path asset.a where C has loaders for extensions a, b and c
+- **THEN** loader 3 is returned for all three type A lookups, loaders 1 and 2 are not invoked, and the type C loader for extension a is returned
 
 #### Scenario: Negative control
 
@@ -108,9 +108,9 @@ Bevy tests as scenario evidence: `basic` (crates/bevy_asset/src/server/loaders.r
 
 ### Requirement: HAS-062 Loader preregistration
 
-While a loader is preregistered for an extension and not yet registered, the Hearth asset server shall hold loads that need it and run them with that loader once it is registered.
+While a loader is preregistered for a set of extensions and not yet registered, the Hearth asset server shall hold every load that resolves to it by extension, asset type or meta loader name, and complete those loads with that loader once it is registered under the same type path.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1338`, `crates/bevy_asset/src/server/loaders.rs:372`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1338`, `crates/bevy_asset/src/server/loaders.rs:100`, `crates/bevy_asset/src/server/loaders.rs:141`, `crates/bevy_asset/src/server/loaders.rs:39`, `crates/bevy_asset/src/server/loaders.rs:79`, `crates/bevy_asset/src/server/loaders.rs:283`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -118,7 +118,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** a server with a loader preregistered for extension a
 - **WHEN** asset.a is loaded and the loader is registered afterwards
-- **THEN** the load completes with that loader
+- **THEN** the load waits and then completes with that loader
 
 #### Scenario: Negative control
 
@@ -128,19 +128,19 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-063 Path load deduplication
 
-When a path is loaded while a handle to that path and asset type is still alive, the Hearth asset server shall return a handle to the same asset without starting a second load, and count each started load in the started load count diagnostic.
+When a path is loaded with an asset type that the server already tracks for that path in the Loading or Loaded state, the Hearth asset server shall return a strong handle to the same id without starting a load task and ignore the settings override of the later load, and count every started load task, including a retry of a NotLoaded or Failed asset, in the started load count diagnostic.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:364`, `crates/bevy_asset/src/server/mod.rs:93`, `crates/bevy_asset/src/lib.rs:2787`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/info.rs:265`, `crates/bevy_asset/src/server/info.rs:267`, `crates/bevy_asset/src/server/info.rs:281`, `crates/bevy_asset/src/server/mod.rs:401`, `crates/bevy_asset/src/server/mod.rs:415`, `crates/bevy_asset/src/server/mod.rs:2069`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
-Bevy tests as scenario evidence: `load_dependencies` (crates/bevy_asset/src/lib.rs:1064), `same_asset_different_settings` (crates/bevy_asset/src/lib.rs:2787).
+Bevy tests as scenario evidence: `failure_load_states` (crates/bevy_asset/src/lib.rs:1375), `same_asset_different_settings` (crates/bevy_asset/src/lib.rs:2787).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a server with a loader for cool.ron files
-- **WHEN** a.cool.ron is loaded twice and then once with other settings
-- **THEN** all three handles are equal and the started load count is 1
+- **GIVEN** a server with a loader for u8 files whose asset value comes from its settings, and test.u8
+- **WHEN** test.u8 is loaded with settings value 1 and then with settings value 2 before the load completes
+- **THEN** both handles are equal, the loaded asset value is 1 and the started load count is 1
 
 #### Scenario: Negative control
 
@@ -150,41 +150,41 @@ Bevy tests as scenario evidence: `load_dependencies` (crates/bevy_asset/src/lib.
 
 ### Requirement: HAS-064 Load states
 
-The Hearth asset server shall report for each managed asset id a load state of NotLoaded, Loading, Loaded or Failed with the error, a dependency load state for its direct dependencies, and a recursive dependency load state for its whole dependency tree.
+The Hearth asset server shall report for each tracked asset id a load state of NotLoaded, Loading, Loaded or Failed with the error, a dependency load state for its direct dependencies and a recursive dependency load state for its whole dependency tree, returning none for an untracked or UUID id from the optional getters and NotLoaded from the plain getters.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:2114`, `crates/bevy_asset/src/server/mod.rs:2149`, `crates/bevy_asset/src/server/mod.rs:2184`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1053`, `crates/bevy_asset/src/server/mod.rs:1057`, `crates/bevy_asset/src/server/mod.rs:1123`, `crates/bevy_asset/src/server/info.rs:531`, `crates/bevy_asset/src/server/info.rs:537`, `crates/bevy_asset/src/server/info.rs:600`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
-Bevy tests as scenario evidence: `dependency_load_states` (crates/bevy_asset/src/lib.rs:1513).
+Bevy tests as scenario evidence: `load_dependencies` (crates/bevy_asset/src/lib.rs:1064).
 
 #### Scenario: Acceptance
 
-- **GIVEN** asset a with dependency b that depends on c, where c loads last
-- **WHEN** b finishes loading
-- **THEN** a reads Loaded, dependencies Loaded and recursive dependencies Loading
+- **GIVEN** asset a with dependencies b and c, each behind a gate
+- **WHEN** the gate of a is opened and then the gate of b
+- **THEN** after a loads, a reads Loaded with dependencies Loading and recursive dependencies Loading, and after b loads, a still reads dependencies Loading and recursive dependencies Loading
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that reports recursive Loaded when direct dependencies finish
+- **GIVEN** a fault-injected Hearth build: a build that reports dependencies Loaded when the root finishes
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-064 fails
 
 ### Requirement: HAS-065 Failure propagation
 
-If an asset or one of its dependencies fails to load, then the Hearth asset server shall set the load state of that asset to Failed and set the dependency or recursive dependency load state of every dependent asset to Failed with the same error.
+If an asset fails to load, then the Hearth asset server shall set all three of its load states to Failed with the error, set the dependency load state of each direct dependent to Failed, keeping an earlier failure already held there, and set the recursive dependency load state of every transitive dependent to Failed, leaving each dependent load state Loaded and not clearing a failure on a later dependency load.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:1375`, `crates/bevy_asset/src/lib.rs:3298`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/info.rs:685`, `crates/bevy_asset/src/server/info.rs:701`, `crates/bevy_asset/src/server/info.rs:713`, `crates/bevy_asset/src/server/info.rs:718`, `crates/bevy_asset/src/server/info.rs:661`, `crates/bevy_asset/src/server/info.rs:495`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
-Bevy tests as scenario evidence: `failure_load_states` (crates/bevy_asset/src/lib.rs:1375), `load_failure` (crates/bevy_asset/src/lib.rs:3298).
+Bevy tests as scenario evidence: `failure_load_states` (crates/bevy_asset/src/lib.rs:1375), `dependency_load_states` (crates/bevy_asset/src/lib.rs:1513).
 
 #### Scenario: Acceptance
 
-- **GIVEN** asset a that depends on b, where b fails to parse
+- **GIVEN** asset a that depends on b and c, where b fails to parse and c loads after b
 - **WHEN** loading settles
-- **THEN** b is Failed, and a is Loaded with dependency and recursive dependency states Failed
+- **THEN** b is Failed, and a is Loaded with dependency and recursive dependency states Failed even after c loads
 
 #### Scenario: Negative control
 
@@ -194,31 +194,31 @@ Bevy tests as scenario evidence: `failure_load_states` (crates/bevy_asset/src/li
 
 ### Requirement: HAS-066 Loaded predicates
 
-The Hearth asset server shall report an asset as loaded, loaded with direct dependencies or loaded with dependencies exactly for an asset whose load state, dependency state and recursive dependency state are Loaded, and report the dependencies of a value as loaded only for a value whose every visited id is loaded with dependencies.
+The Hearth asset server shall report an asset as loaded for a Loaded load state, as loaded with direct dependencies for Loaded load and dependency states, and as loaded with dependencies for all three states Loaded, and report the dependencies of a value as loaded only for a value whose every visited tracked id has a Loaded recursive dependency state, or a Loaded dependency state for the direct variant, counting UUID ids as loaded and untracked ids as not loaded.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1163`, `crates/bevy_asset/src/server/mod.rs:1177`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1149`, `crates/bevy_asset/src/server/mod.rs:1154`, `crates/bevy_asset/src/server/mod.rs:1163`, `crates/bevy_asset/src/server/mod.rs:1177`, `crates/bevy_asset/src/server/mod.rs:1202`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
-Bevy tests as scenario evidence: `asset_dependency_is_tracked_when_not_loaded` (crates/bevy_asset/src/lib.rs:3112), `resource_are_dependencies_loaded` (crates/bevy_asset/src/lib.rs:3426).
+Bevy tests as scenario evidence: `failure_load_states` (crates/bevy_asset/src/lib.rs:1375), `asset_dependency_is_tracked_when_not_loaded` (crates/bevy_asset/src/lib.rs:3112), `resource_are_dependencies_loaded` (crates/bevy_asset/src/lib.rs:3426).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a resource that holds handles to two assets, one still loading
-- **WHEN** its dependencies are checked before and after the second load finishes
-- **THEN** the check is false and then true
+- **GIVEN** a resource that holds handles to three assets that are still loading
+- **WHEN** its dependencies and direct dependencies are checked before and after all three loads finish
+- **THEN** both checks are false before and true after
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that checks only direct dependencies
+- **GIVEN** a fault-injected Hearth build: a build that reports a value as loaded while one of its handles is still loading
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-066 fails
 
 ### Requirement: HAS-067 Empty path load
 
-If a load is requested for an empty path, then the Hearth asset server shall start no load and return the default handle of the requested type.
+If a load through load or the load builder is requested for a path whose file part is empty, then the Hearth asset server shall start no load and return the default handle of the requested type, the default loaded untyped handle for an untyped load, or an empty path error for an asynchronous untyped load.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:3354`, `crates/bevy_asset/src/server/mod.rs:2239`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:2080`, `crates/bevy_asset/src/server/mod.rs:389`, `crates/bevy_asset/src/server/mod.rs:462`, `crates/bevy_asset/src/server/mod.rs:1856`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -227,8 +227,8 @@ Bevy tests as scenario evidence: `load_empty_path_returns_default` (crates/bevy_
 #### Scenario: Acceptance
 
 - **GIVEN** a server and the paths empty and no_path://#WithALabel
-- **WHEN** each is loaded through every load variant
-- **THEN** every variant returns the default handle
+- **WHEN** each is loaded through every load builder variant
+- **THEN** every deferred variant returns the default handle and the asynchronous untyped load returns an empty path error for that path
 
 #### Scenario: Negative control
 
@@ -238,51 +238,53 @@ Bevy tests as scenario evidence: `load_empty_path_returns_default` (crates/bevy_
 
 ### Requirement: HAS-068 Load errors
 
-If a load fails, then the Hearth asset server shall report one of the asset load errors, including an empty or unapproved path, a requested type mismatch, a missing loader for the type, extension or type name, a reader error, a missing source or processed reader, a meta read or meta deserialise error, and a loader error carrying the path.
+If a load fails, then the Hearth asset server shall report one of the asset load errors: an empty or unapproved path, a requested type mismatch, a missing loader for the requested type and path, a missing loader named by the meta file, a reader error, a missing source or processed reader, a meta deserialise error, an asset configured to be processed or ignored, a loader panic, a loader error carrying the path and loader name, an add async error or a missing label.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:2238`, `crates/bevy_asset/src/server/mod.rs:2299`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:2238`, `crates/bevy_asset/src/server/mod.rs:1452`, `crates/bevy_asset/src/server/mod.rs:1438`, `crates/bevy_asset/src/server/mod.rs:1419`, `crates/bevy_asset/src/server/mod.rs:1507`, `crates/bevy_asset/src/server/mod.rs:1512`, `crates/bevy_asset/src/server/mod.rs:737`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
+Bevy tests as scenario evidence: `load_failure` (crates/bevy_asset/src/lib.rs:3298).
+
 #### Scenario: Acceptance
 
-- **GIVEN** a server with no loader for the extension xyz
-- **WHEN** a.xyz is loaded
-- **THEN** the failure is a missing loader for extension xyz
+- **GIVEN** a server where asset type LoaderlessAsset is initialised but no loader produces it and no loader matches the path loaderless
+- **WHEN** loaderless is loaded as LoaderlessAsset
+- **THEN** the load state is Failed with a missing loader error for that type and path
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that reports an I/O error instead
+- **GIVEN** a fault-injected Hearth build: a build that reports a reader error instead
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-068 fails
 
 ### Requirement: HAS-069 Handle lookup by path and id
 
-When a handle or id is looked up by path or id, the Hearth asset server shall return the live handle or id of an asset whose load has started or whose handle is alive, report whether an id is managed by the server, and return the path of a managed id.
+When a handle, id or path is looked up, the Hearth asset server shall return a handle only for a tracked asset that still has a live strong handle, return the ids tracked for a path, report an id as managed only for an id the server tracks, and return the path of a tracked id, answering none or false for UUID ids.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1226`, `crates/bevy_asset/src/server/mod.rs:1255`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1226`, `crates/bevy_asset/src/server/info.rs:353`, `crates/bevy_asset/src/server/info.rs:405`, `crates/bevy_asset/src/server/mod.rs:1255`, `crates/bevy_asset/src/server/mod.rs:1269`, `crates/bevy_asset/src/server/mod.rs:1319`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
-Bevy tests as scenario evidence: `keep_gotten_strong_handles` (crates/bevy_asset/src/lib.rs:1622), `get_strong_handle_prevents_reload_when_asset_still_alive` (crates/bevy_asset/src/lib.rs:2912).
+Bevy tests as scenario evidence: `load_folder` (crates/bevy_asset/src/lib.rs:1769).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a loaded asset whose original handle was dropped after another strong handle was fetched by path
-- **WHEN** the asset tracking pass runs
-- **THEN** the asset is still present after the tracking pass
+- **GIVEN** a.cool.ron loaded as a cool text with its handle kept
+- **WHEN** a handle for a.cool.ron as cool text is looked up, and again after every handle is dropped and an update runs
+- **THEN** the first lookup returns a handle equal to the load handle, and the second returns none and the id is no longer managed
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that frees the asset when the original handle drops
+- **GIVEN** a fault-injected Hearth build: a build that keeps returning a handle after the asset is freed
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-069 fails
 
 ### Requirement: HAS-070 Load cancellation
 
-When every handle to an asset or sub-asset that is still loading is dropped, the Hearth asset server shall cancel that load, report no load state for its id and send no load event for it.
+When every handle to an asset or sub-asset that is still loading is dropped and the asset tracking pass runs, the Hearth asset server shall drop the pending load task, report no load state for its id, and add no asset and send no Added, Modified or LoadedWithDependencies event for it.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:2473`, `crates/bevy_asset/src/lib.rs:2531`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/assets.rs:579`, `crates/bevy_asset/src/server/info.rs:778`, `crates/bevy_asset/src/server/info.rs:782`, `crates/bevy_asset/src/server/info.rs:470`, `crates/bevy_asset/src/server/mod.rs:596`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -290,9 +292,9 @@ Bevy tests as scenario evidence: `dropping_handle_while_loading_cancels_load` (c
 
 #### Scenario: Acceptance
 
-- **GIVEN** a gated load of a.cool.ron
-- **WHEN** its only handle is dropped and the gate is opened
-- **THEN** no load state exists for the id and the asset is never added
+- **GIVEN** a gated load of abc.ron
+- **WHEN** its only handle is dropped, an update runs and the gate is opened
+- **THEN** no load state exists for the id, the asset is never added and only Unused events are sent
 
 #### Scenario: Negative control
 
@@ -302,9 +304,9 @@ Bevy tests as scenario evidence: `dropping_handle_while_loading_cancels_load` (c
 
 ### Requirement: HAS-071 Reload and hot reload
 
-When a source event reports a change to a loaded asset, its meta file, a previously failed path or a loaded folder, the Hearth asset server shall reload that asset, path or folder into the same id.
+While the asset server watches for changes, when a source event reports an added, modified or meta-modified asset, the Hearth asset server shall reload into their existing ids the live assets at that path and the assets that used it as a loader dependency, and reload every live loaded folder above a path that was added, removed or renamed.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:776`, `crates/bevy_asset/src/server/mod.rs:1890`, `crates/bevy_asset/src/lib.rs:3469`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1946`, `crates/bevy_asset/src/server/mod.rs:1989`, `crates/bevy_asset/src/server/mod.rs:1964`, `crates/bevy_asset/src/server/mod.rs:780`, `crates/bevy_asset/src/server/info.rs:419`.
 
 Bridge ops: none (host-free); bridge gaps: BG-03 (groups and gaps are defined in design.md).
 
@@ -312,9 +314,9 @@ Bevy tests as scenario evidence: `reloads_asset_after_source_event` (crates/bevy
 
 #### Scenario: Acceptance
 
-- **GIVEN** a watched memory source with folder f holding abc and def
-- **WHEN** a third file is added to f
-- **THEN** the folder asset lists 3 handles
+- **GIVEN** a watched memory source with folder dir holding abc.cool.ron and def.cool.ron, loaded as a folder
+- **WHEN** ghi.cool.ron is added to dir and an added asset event is sent
+- **THEN** the folder asset lists 3 handles and the handles for abc and def are unchanged
 
 #### Scenario: Negative control
 
@@ -324,9 +326,9 @@ Bevy tests as scenario evidence: `reloads_asset_after_source_event` (crates/bevy
 
 ### Requirement: HAS-072 Runtime asset add
 
-When an asset value is added through the asset server, the Hearth asset server shall return a strong handle and insert the value into its collection on the next internal event pass, or for an asynchronous add once the future resolves, reporting an add error for a failed future.
+When an asset value is added through the asset server, the Hearth asset server shall return a strong handle at once without counting a started load, insert the value and track its dependencies on the internal event pass that handles it, or for an asynchronous add after the future resolves, and mark the asset Failed with an add async error for a failed future.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:832`, `crates/bevy_asset/src/server/mod.rs:878`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:832`, `crates/bevy_asset/src/server/mod.rs:844`, `crates/bevy_asset/src/server/mod.rs:865`, `crates/bevy_asset/src/server/mod.rs:878`, `crates/bevy_asset/src/server/mod.rs:899`, `crates/bevy_asset/src/server/mod.rs:909`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -334,9 +336,9 @@ Bevy tests as scenario evidence: `manual_asset_management` (crates/bevy_asset/sr
 
 #### Scenario: Acceptance
 
-- **GIVEN** a server and a text asset hello
-- **WHEN** it is added through the server and one update runs
-- **THEN** the collection holds hello, an Added event and a LoadedWithDependencies event are sent and no load is counted
+- **GIVEN** a server-added cool text a that depends on a gated load of dep.cool.ron
+- **WHEN** two updates run, then the gate is opened
+- **THEN** an Added event is sent for a, LoadedWithDependencies for a follows only after dep loads, and the started load count stays 1
 
 #### Scenario: Negative control
 
@@ -346,9 +348,9 @@ Bevy tests as scenario evidence: `manual_asset_management` (crates/bevy_asset/sr
 
 ### Requirement: HAS-073 Folder loading
 
-When a folder path is loaded, the Hearth asset server shall load every file below it recursively that has a matching loader and produce a loaded folder asset that holds a handle to each loaded file.
+When a folder path is loaded, the Hearth asset server shall load every file below it recursively as an untyped asset and produce a loaded folder asset that holds a handle to each loaded file, skipping a file whose meta names an unregistered loader and failing the folder load on any other file error.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:947`, `crates/bevy_asset/src/server/mod.rs:990`, `crates/bevy_asset/src/folder.rs:12`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:947`, `crates/bevy_asset/src/server/mod.rs:973`, `crates/bevy_asset/src/server/mod.rs:989`, `crates/bevy_asset/src/server/mod.rs:992`, `crates/bevy_asset/src/server/mod.rs:1031`, `crates/bevy_asset/src/folder.rs:12`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -356,21 +358,21 @@ Bevy tests as scenario evidence: `load_folder` (crates/bevy_asset/src/lib.rs:176
 
 #### Scenario: Acceptance
 
-- **GIVEN** a folder with a.cool.ron and c.cool.ron and a file without a loader
-- **WHEN** the folder is loaded
-- **THEN** the loaded folder holds 2 handles, for a and c
+- **GIVEN** folder text with a.cool.ron and c.cool.ron, where a depends on b.cool.ron outside the folder
+- **WHEN** text is loaded as a folder and loading settles
+- **THEN** the loaded folder holds 2 handles, for a and c, and the started load count is 4
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that does not recurse into subfolders
+- **GIVEN** a fault-injected Hearth build: a build that also lists files loaded as dependencies from outside the folder
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-073 fails
 
 ### Requirement: HAS-074 Load builder
 
-When a load is started through the load builder, the Hearth asset server shall apply the settings override, the unapproved path override and the held guard to typed, type-id, untyped and asynchronous untyped loads with the same path deduplication.
+When a load is started through the load builder, the Hearth asset server shall apply the chained settings overrides and the unapproved path override to typed, type id, untyped and asynchronous untyped loads, and hold only the last guard, for typed, type id and untyped loads, until the started load task ends.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1705`, `crates/bevy_asset/src/server/mod.rs:1851`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1737`, `crates/bevy_asset/src/server/mod.rs:1757`, `crates/bevy_asset/src/server/mod.rs:1770`, `crates/bevy_asset/src/server/mod.rs:1834`, `crates/bevy_asset/src/server/mod.rs:1851`, `crates/bevy_asset/src/server/mod.rs:1878`, `crates/bevy_asset/src/server/mod.rs:434`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -378,9 +380,9 @@ Bevy tests as scenario evidence: `load_untyped_async_loads_with_settings` (crate
 
 #### Scenario: Acceptance
 
-- **GIVEN** a load builder with a settings closure that sets a flag
-- **WHEN** an asynchronous untyped load runs
-- **THEN** the loaded asset was produced with the flag set
+- **GIVEN** a load builder with a settings closure that sets the u8 loader value to 123
+- **WHEN** an asynchronous untyped load of abc.u8 runs
+- **THEN** the loaded asset holds the value 123
 
 #### Scenario: Negative control
 
@@ -390,9 +392,9 @@ Bevy tests as scenario evidence: `load_untyped_async_loads_with_settings` (crate
 
 ### Requirement: HAS-075 Waiting for assets
 
-When a caller waits for an asset, the Hearth asset server shall resolve the wait once the asset and its dependencies are loaded, or end it with an error for a failed load, a failed dependency or a dropped asset.
+When a caller waits for an asset, the Hearth asset server shall resolve the wait once the asset and its recursive dependencies are loaded, end it with a failed error for a failed load or a dependency failed error for a failed dependency, and end it with a not loaded error for a UUID id or an id that is not tracked or not loading.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1527`, `crates/bevy_asset/src/server/mod.rs:2376`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1527`, `crates/bevy_asset/src/server/mod.rs:1571`, `crates/bevy_asset/src/server/mod.rs:1583`, `crates/bevy_asset/src/server/mod.rs:1594`, `crates/bevy_asset/src/server/mod.rs:1640`, `crates/bevy_asset/src/server/mod.rs:2376`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -410,9 +412,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-076 Default loader meta file
 
-When a default meta file is written for a path, the Hearth asset server shall write the meta of the matching loader with its default settings next to the asset, or return a meta already exists error without changing an existing meta file.
+When a default meta file is written for a path, the Hearth asset server shall write the default meta of the loader chosen by the path extension next to the asset through the source writer, or return a meta already exists error without changing an existing meta file.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1659`, `crates/bevy_asset/src/lib.rs:3065`, `crates/bevy_asset/src/lib.rs:3089`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:1659`, `crates/bevy_asset/src/server/mod.rs:1664`, `crates/bevy_asset/src/server/mod.rs:1672`, `crates/bevy_asset/src/server/mod.rs:1685`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -420,9 +422,9 @@ Bevy tests as scenario evidence: `writes_default_meta_for_loader` (crates/bevy_a
 
 #### Scenario: Acceptance
 
-- **GIVEN** a writable source with a.cool.ron and no meta
+- **GIVEN** a writable source with abc.cool.ron and no meta, and the cool text loader registered
 - **WHEN** the default meta is written twice
-- **THEN** the first write creates a.cool.ron.meta and the second returns the exists error
+- **THEN** the first write creates a meta that loads with the cool text loader and unit settings, and the second returns the exists error and leaves that meta unchanged
 
 #### Scenario: Negative control
 
@@ -432,19 +434,19 @@ Bevy tests as scenario evidence: `writes_default_meta_for_loader` (crates/bevy_a
 
 ### Requirement: HAS-077 Labeled sub-asset loads
 
-When a path with a label is loaded, the Hearth asset server shall load the root file and return a handle that resolves to the labeled sub-asset produced by its loader.
+When a path with a label is loaded, the Hearth asset server shall load the root file with the loader chosen by its extension and return a handle that resolves to the labeled sub-asset, failing the load with a missing label error for a label the loader does not produce or a type mismatch error for a labeled asset of another type.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:2844`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/mod.rs:666`, `crates/bevy_asset/src/server/mod.rs:701`, `crates/bevy_asset/src/server/mod.rs:707`, `crates/bevy_asset/src/server/mod.rs:737`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
-Bevy tests as scenario evidence: `loading_two_subassets_does_not_start_two_loads` (crates/bevy_asset/src/lib.rs:2844).
+Bevy tests as scenario evidence: `load_failure` (crates/bevy_asset/src/lib.rs:3298), `loading_two_subassets_does_not_start_two_loads` (crates/bevy_asset/src/lib.rs:2844).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a root file that produces labeled sub-assets A and B
-- **WHEN** a.cool.ron#A and a.cool.ron#B are loaded
-- **THEN** both handles resolve to the sub-assets of the root file
+- **GIVEN** a root file test.txt whose loader produces labeled sub-assets A and B
+- **WHEN** test.txt#A and test.txt#B are loaded and one update runs
+- **THEN** both handles are for sub-assets of test.txt and the started load count is 2
 
 #### Scenario: Negative control
 
@@ -454,9 +456,9 @@ Bevy tests as scenario evidence: `loading_two_subassets_does_not_start_two_loads
 
 ### Requirement: HAS-078 Missing handle provider
 
-If a handle is requested for an asset type that was never initialised, then the Hearth asset server shall return a missing handle provider error naming that type.
+If a handle is requested for an asset type that was never initialised, then the Hearth asset server shall panic with a message that names the type name or, lacking one, the type id, and says the asset type has not been initialized.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/server/info.rs:844`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/server/info.rs:187`, `crates/bevy_asset/src/server/info.rs:863`, `crates/bevy_asset/src/server/info.rs:865`, `crates/bevy_asset/src/server/info.rs:869`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -464,7 +466,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** a server without the asset type T initialised
 - **WHEN** a handle for a path of type T is requested
-- **THEN** a missing handle provider error is returned
+- **THEN** the call panics with a message that names T
 
 #### Scenario: Negative control
 
