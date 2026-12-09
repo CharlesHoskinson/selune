@@ -60,9 +60,9 @@ requirement Has005AssetIdEqualityOrderAndHash:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-ids-handles/spec.md#requirement-has-005-asset-id-equality-order-and-hash"
-  THE `hearth_asset` SHALL PROVE "The Hearth asset module shall treat a typed and an untyped asset id as equal only when their asset type ids and their index or UUID values match, hash a typed id like its untyped form, and order ids of one asset type with index ids before UUID ids, index ids by generation then slot, and UUID ids by UUID value."
+  THE `hearth_asset` SHALL PROVE "The Hearth asset module shall treat a typed and an untyped asset id as equal only when their asset type ids and their index or UUID values match, hash a typed id like its untyped form, and order ids of one asset type with index ids before UUID ids, index ids by generation then slot, and UUID ids by UUID value, and order untyped ids by asset type id before the index or UUID value."
   note "Bevy v0.20.1 reference: crates/bevy_asset/src/id.rs:134; crates/bevy_asset/src/id.rs:142; crates/bevy_asset/src/id.rs:157; crates/bevy_asset/src/id.rs:293; crates/bevy_asset/src/id.rs:302; crates/bevy_asset/src/id.rs:310; crates/bevy_asset/src/id.rs:328; crates/bevy_asset/src/id.rs:358; crates/bevy_asset/src/id.rs:372. Planned check: bash checks/requirement asset-ids-handles HAS-005 (no runner yet)."
-  covers "e2bf0623-e8d1-41f7-8a60-0aa7665a1ba7" digest "sha256-ears-utf8-v1:a1943a0a9c2d393e905be393e2c9dd13724a26cff0f943fff13eaaf8d4ca1f91"
+  covers "e2bf0623-e8d1-41f7-8a60-0aa7665a1ba7" digest "sha256-ears-utf8-v1:81eb64d5d0a6f190c6c77fe26f27d74b91953ba60a6ce120bfde13c3f2a60f35"
 end
 
 requirement Has006HandleKindsAndAccessors:
@@ -96,9 +96,9 @@ requirement Has008UntypedHandleConversion:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-ids-handles/spec.md#requirement-has-008-untyped-handle-conversion"
-  THE `hearth_asset` SHALL PROVE "The Hearth asset module shall convert an untyped handle to a typed handle of its stored asset type with the same id, path and strength, and return a type id mismatch error that names the expected and the found type from the fallible conversion to a different asset type."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/handle.rs:548; crates/bevy_asset/src/handle.rs:652. Planned check: bash checks/requirement asset-ids-handles HAS-008 (no runner yet)."
-  covers "ab662889-4a3e-4826-899e-a5294269cf15" digest "sha256-ears-utf8-v1:c0a0bb13d83386abd5e575a74f8baca1e400e95695d3aef72e5ca99cde518415"
+  THE `hearth_asset` SHALL PROVE "The Hearth asset module shall convert an untyped handle to a typed handle of its stored asset type with the same id, path and strength, return a type id mismatch error that names the expected and the found type from the fallible conversion to a different asset type, panic on that mismatch in the panicking conversion, and check the type only in debug builds in the debug-checked conversion."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/handle.rs:524; crates/bevy_asset/src/handle.rs:535; crates/bevy_asset/src/handle.rs:548; crates/bevy_asset/src/handle.rs:652. Planned check: bash checks/requirement asset-ids-handles HAS-008 (no runner yet)."
+  covers "ab662889-4a3e-4826-899e-a5294269cf15" digest "sha256-ears-utf8-v1:ae6fab3e29824b1a559712e966a3dd833736964c13234c1be3497a1295b463a3"
 end
 
 requirement Has009StrongHandleDropAndAssetRelease:
@@ -109,7 +109,7 @@ requirement Has009StrongHandleDropAndAssetRelease:
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-ids-handles/spec.md#requirement-has-009-strong-handle-drop-and-asset-release"
   THE `hearth_asset` SHALL PROVE "When the asset tracking system processes the drop of the last strong handle to an asset stored by index that neither the asset server nor an extra strong handle from the strong handle upgrade keeps alive, the Hearth asset module shall queue an Unused event for that id, remove a stored value with a Removed event, and recycle the index."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/handle.rs:90; crates/bevy_asset/src/assets.rs:570; crates/bevy_asset/src/assets.rs:492; crates/bevy_asset/src/assets.rs:171; crates/bevy_asset/src/server/info.rs:432. Planned check: bash checks/requirement asset-ids-handles HAS-009 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/handle.rs:90; crates/bevy_asset/src/assets.rs:570; crates/bevy_asset/src/assets.rs:421; crates/bevy_asset/src/assets.rs:492; crates/bevy_asset/src/assets.rs:504; crates/bevy_asset/src/assets.rs:171; crates/bevy_asset/src/server/info.rs:432. Planned check: bash checks/requirement asset-ids-handles HAS-009 (no runner yet)."
   covers "b834a065-e8e4-4d67-bb69-ae3f4f212d72" digest "sha256-ears-utf8-v1:6022e018add1002dc2cb0a1d76dadb911df26e8d136bcec34632fdb9320bb85d"
 end
 
@@ -121,7 +121,7 @@ requirement Has010HandleTemplates:
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-ids-handles/spec.md#requirement-has-010-handle-templates"
   THE `hearth_asset` SHALL PROVE "When a handle template is resolved during scene initialisation, the Hearth asset module shall produce a handle by loading the template path through the asset server for a path template, by cloning the stored handle for a handle template, or by adding the stored asset value once for a value template."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/handle.rs:322; crates/bevy_asset/src/handle.rs:324; crates/bevy_asset/src/handle.rs:326; crates/bevy_asset/src/handle.rs:346. Planned check: bash checks/requirement asset-ids-handles HAS-010 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/handle.rs:322; crates/bevy_asset/src/handle.rs:324; crates/bevy_asset/src/handle.rs:325; crates/bevy_asset/src/handle.rs:326; crates/bevy_asset/src/handle.rs:337; crates/bevy_asset/src/handle.rs:346. Planned check: bash checks/requirement asset-ids-handles HAS-010 (no runner yet)."
   covers "fc8634ce-35fe-4b73-bcc3-0c307d504cf4" digest "sha256-ears-utf8-v1:e3313d744f325f56a890448456533a504648331cbfb1c78b5df7c751e011c82f"
 end
 
@@ -145,7 +145,7 @@ requirement Has012ReflectedAssetAccess:
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-ids-handles/spec.md#requirement-has-012-reflected-asset-access"
   THE `hearth_asset` SHALL PROVE "When assets are accessed through the reflected asset type data, the Hearth asset module shall get, mutate, add, insert, remove, count and list the ids of assets of that type by delegating to the typed asset collection in the world, checking the id type only in debug builds and panicking on a value to add or insert that cannot be built from its reflected form."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/reflect.rs:159; crates/bevy_asset/src/reflect.rs:164; crates/bevy_asset/src/reflect.rs:177; crates/bevy_asset/src/reflect.rs:183; crates/bevy_asset/src/reflect.rs:189; crates/bevy_asset/src/reflect.rs:197. Planned check: bash checks/requirement asset-ids-handles HAS-012 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/reflect.rs:159; crates/bevy_asset/src/reflect.rs:164; crates/bevy_asset/src/reflect.rs:169; crates/bevy_asset/src/reflect.rs:177; crates/bevy_asset/src/reflect.rs:183; crates/bevy_asset/src/reflect.rs:189; crates/bevy_asset/src/reflect.rs:193; crates/bevy_asset/src/reflect.rs:197; crates/bevy_asset/src/id.rs:223. Planned check: bash checks/requirement asset-ids-handles HAS-012 (no runner yet)."
   covers "8f6eaae6-49e6-4a99-834e-6134a24836a4" digest "sha256-ears-utf8-v1:30763979d9562fa818f1426b93745fcec9b233097bc3656bc83f1f8f28e23ea8"
 end
 
@@ -156,9 +156,9 @@ requirement Has013HandleSerialisation:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-ids-handles/spec.md#requirement-has-013-handle-serialisation"
-  THE `hearth_asset` SHALL PROVE "When a handle is serialised through the handle serialisation processor, the Hearth asset module shall write its asset path for a strong handle with a path, its UUID for a UUID handle, and for a strong handle without a path either the default UUID silently, the default UUID with a logged warning, or a serialisation error according to the ephemeral handle behaviour, adding the asset type path for an untyped handle."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/reflect.rs:317; crates/bevy_asset/src/reflect.rs:341; crates/bevy_asset/src/reflect.rs:381; crates/bevy_asset/src/reflect.rs:488. Planned check: bash checks/requirement asset-ids-handles HAS-013 (no runner yet)."
-  covers "8877dadd-aa24-424d-82be-57a2ea841368" digest "sha256-ears-utf8-v1:db8342a753d194899d3d5a9f6e1e3d646c7988ca8a9b6c849452ef1662df3ead"
+  THE `hearth_asset` SHALL PROVE "When a handle is serialised through the handle serialisation processor, the Hearth asset module shall write its asset path for a strong handle with a path, its UUID for a UUID handle, and for a strong handle without a path either the default UUID silently, the default UUID with a logged warning, or a serialisation error according to the ephemeral handle behaviour, adding the asset type path for an untyped handle and returning a serialisation error for an untyped handle whose asset type is not registered."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/reflect.rs:288; crates/bevy_asset/src/reflect.rs:317; crates/bevy_asset/src/reflect.rs:333; crates/bevy_asset/src/reflect.rs:341; crates/bevy_asset/src/reflect.rs:342; crates/bevy_asset/src/reflect.rs:381. Planned check: bash checks/requirement asset-ids-handles HAS-013 (no runner yet)."
+  covers "8877dadd-aa24-424d-82be-57a2ea841368" digest "sha256-ears-utf8-v1:c56177595d088d4e81feb4407c83abbad3e0b371d82c4f9fdfca30493e186275"
 end
 
 requirement Has014RenderAssetUsages:
@@ -169,7 +169,7 @@ requirement Has014RenderAssetUsages:
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-ids-handles/spec.md#requirement-has-014-render-asset-usages"
   THE `hearth_asset` SHALL PROVE "The Hearth asset module shall default render asset usages to both the main world flag and the render world flag, with the main world flag as bit 0 and the render world flag as bit 1."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/render_asset.rs:32; crates/bevy_asset/src/render_asset.rs:40. Planned check: bash checks/requirement asset-ids-handles HAS-014 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/render_asset.rs:34; crates/bevy_asset/src/render_asset.rs:36; crates/bevy_asset/src/render_asset.rs:49. Planned check: bash checks/requirement asset-ids-handles HAS-014 (no runner yet)."
   covers "22c45c0e-d59c-44a2-bf15-001e640e0e32" digest "sha256-ears-utf8-v1:60f16697f32c93b926c6c86b9a0510b72263958a61b83a2c63708177a9ebcab0"
 end
 
@@ -204,9 +204,9 @@ requirement Has017StaleGenerationRejection:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-storage/spec.md#requirement-has-017-stale-generation-rejection"
-  THE `hearth_asset` SHALL REFUSE "If an asset is inserted at an index id whose slot was removed after its last handle dropped, or whose generation differs from the current generation of that slot, then the Hearth asset module shall return an invalid generation error (Removed for the removed slot, Occupied with the current generation for the mismatch), store nothing and queue no event."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/assets.rs:143; crates/bevy_asset/src/assets.rs:383; crates/bevy_asset/src/assets.rs:732. Planned check: bash checks/requirement asset-storage HAS-017 (no runner yet)."
-  covers "092f7e1a-a928-4357-9024-9a6eda772ec7" digest "sha256-ears-utf8-v1:2871be1832ddd51a7cc011751a0c69ef777ddda6b8cad3b058dfe432919e8111"
+  THE `hearth_asset` SHALL REFUSE "If an asset is inserted at an index id whose slot was removed after its last handle dropped, or whose generation differs from the current generation of that slot, then the Hearth asset module shall return an invalid generation error (Removed for the removed slot or for an index the allocator has never handed out, Occupied with the current generation for the mismatch), store nothing and queue no event."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/assets.rs:143; crates/bevy_asset/src/assets.rs:383; crates/bevy_asset/src/assets.rs:732. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement asset-storage HAS-017 (no runner yet)."
+  covers "092f7e1a-a928-4357-9024-9a6eda772ec7" digest "sha256-ears-utf8-v1:1ab35ef3482963980ff03db93bcd5494a4887a45aff5c062d3f3f0bd0089f398"
 end
 
 requirement Has018AssetLookupAndIteration:
@@ -216,9 +216,9 @@ requirement Has018AssetLookupAndIteration:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-storage/spec.md#requirement-has-018-asset-lookup-and-iteration"
-  THE `hearth_asset` SHALL PROVE "The Hearth asset module shall return the asset stored for an id whose generation matches, report whether an id is present, and list the ids and assets of a collection with index ids first and UUID ids after, with its length equal to the number of stored assets."
+  THE `hearth_asset` SHALL PROVE "The Hearth asset module shall return the asset stored for an id whose generation matches, report whether an id is present, and list the ids and assets of a collection with index ids first in ascending index order and UUID ids after, with its length equal to the number of stored assets."
   note "Bevy v0.20.1 reference: crates/bevy_asset/src/assets.rs:430; crates/bevy_asset/src/assets.rs:365; crates/bevy_asset/src/assets.rs:520; crates/bevy_asset/src/assets.rs:525; crates/bevy_asset/src/assets.rs:533. Planned check: bash checks/requirement asset-storage HAS-018 (no runner yet)."
-  covers "c1b05300-5eb2-4bfc-96bc-fda203a7a953" digest "sha256-ears-utf8-v1:baf4aa3d496c23425fba656215f8c5b0e1a5449334f6c42c054f2ccb328870ef"
+  covers "c1b05300-5eb2-4bfc-96bc-fda203a7a953" digest "sha256-ears-utf8-v1:c89f5cda25c7f71c3fcbb0822c9d5c85107935310fa68552cb4cbac068a4f211"
 end
 
 requirement Has019TrackedMutableAccess:
@@ -228,9 +228,9 @@ requirement Has019TrackedMutableAccess:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-storage/spec.md#requirement-has-019-tracked-mutable-access"
-  THE `hearth_asset` SHALL PROVE "When a mutable borrow of an asset from the tracked accessor is mutably dereferenced or converted into its inner reference, the Hearth asset module shall queue one Modified event for its id at the end of the borrow, with no event for a borrow that is only read, for the untracked accessor or for the bypass and untracked conversions."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/assets.rs:440; crates/bevy_asset/src/assets.rs:635; crates/bevy_asset/src/assets.rs:665; crates/bevy_asset/src/assets.rs:681; crates/bevy_asset/src/assets.rs:460. Planned check: bash checks/requirement asset-storage HAS-019 (no runner yet)."
-  covers "5e891510-0cac-48e4-8f66-566c5dc9c4db" digest "sha256-ears-utf8-v1:000e07a86a2b83915eaf107470fe71c8c469f08cb5e121653d4066d439ebc72f"
+  THE `hearth_asset` SHALL PROVE "When a mutable borrow of an asset from the tracked accessor is mutably dereferenced or converted into its inner reference, the Hearth asset module shall queue one Modified event for its id at the drop of the borrow, or at the conversion itself for the inner reference conversion, with no event for a borrow that is only read, for a missing id, for the untracked accessor or for the bypass and untracked conversions."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/assets.rs:440; crates/bevy_asset/src/assets.rs:635; crates/bevy_asset/src/assets.rs:665; crates/bevy_asset/src/assets.rs:681; crates/bevy_asset/src/assets.rs:460; crates/bevy_asset/src/assets.rs:641; crates/bevy_asset/src/assets.rs:652. Planned check: bash checks/requirement asset-storage HAS-019 (no runner yet)."
+  covers "5e891510-0cac-48e4-8f66-566c5dc9c4db" digest "sha256-ears-utf8-v1:bafe32d7b51d97aa0e23f451ce8ce3631c801afd2d84de1b8d095c0727132b25"
 end
 
 requirement Has020AssetRemoval:
@@ -241,7 +241,7 @@ requirement Has020AssetRemoval:
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-storage/spec.md#requirement-has-020-asset-removal"
   THE `hearth_asset` SHALL PROVE "When an asset is removed from an asset collection, the Hearth asset module shall return the stored asset and queue a Removed event for its id, except for the untracked removal, which queues no event, and return nothing with no event for an id that holds no asset."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/assets.rs:470; crates/bevy_asset/src/assets.rs:483. Planned check: bash checks/requirement asset-storage HAS-020 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/assets.rs:470; crates/bevy_asset/src/assets.rs:483; crates/bevy_asset/src/assets.rs:185. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement asset-storage HAS-020 (no runner yet)."
   covers "8bd95a5e-b570-49f2-93e9-24d3e100dc6f" digest "sha256-ears-utf8-v1:05903d21490608030f82008f93e4da787f933f3f464b5b02706566cd3c1a52af"
 end
 
@@ -265,7 +265,7 @@ requirement Has022AssetEvents:
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-storage/spec.md#requirement-has-022-asset-events"
   THE `hearth_asset` SHALL PROVE "The Hearth asset module shall publish the queued Added, Modified, Removed and Unused events of each asset type as messages, in queue order, in PostUpdate within the asset event system set, and only on frames with a non-empty queue."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/assets.rs:592; crates/bevy_asset/src/assets.rs:617; crates/bevy_asset/src/lib.rs:678; crates/bevy_asset/src/event.rs:50. Planned check: bash checks/requirement asset-storage HAS-022 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/assets.rs:592; crates/bevy_asset/src/assets.rs:617; crates/bevy_asset/src/lib.rs:680; crates/bevy_asset/src/event.rs:50. Planned check: bash checks/requirement asset-storage HAS-022 (no runner yet)."
   covers "781ec680-1956-4f3e-89f0-7a9cf5572da4" digest "sha256-ears-utf8-v1:7a185ee1303cdaa3a8b42dd68701d0f10339f8ce2ba4f59ea9c09231cdf27b73"
 end
 
@@ -289,7 +289,7 @@ requirement Has024AssetTrackingPass:
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-storage/spec.md#requirement-has-024-asset-tracking-pass"
   THE `hearth_asset` SHALL PROVE "The Hearth asset module shall run the asset tracking pass of each asset type in PreUpdate after the internal asset server event handler, inside the asset tracking system set."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/lib.rs:684; crates/bevy_asset/src/lib.rs:420; crates/bevy_asset/src/assets.rs:570. Planned check: bash checks/requirement asset-storage HAS-024 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/lib.rs:686; crates/bevy_asset/src/lib.rs:422; crates/bevy_asset/src/assets.rs:570. Planned check: bash checks/requirement asset-storage HAS-024 (no runner yet)."
   covers "0cfe1bcd-940c-4218-9779-48efc94725c8" digest "sha256-ears-utf8-v1:e29a571a251e359b8aa9b3ddb3b4c7eb52be446860289875fad1e4390f67777a"
 end
 
@@ -300,9 +300,9 @@ requirement Has025AssetChangedFilter:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-storage/spec.md#requirement-has-025-asset-changed-filter"
-  THE `hearth_asset` SHALL PROVE "While a query uses the asset changed filter for a component that refers to an asset id, the Hearth asset module shall match an entity only when an Added, Modified or LoadedWithDependencies event for the referenced asset was recorded by the asset event system set since the system last ran, with no match for a component change alone or for a removed asset."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/asset_changed.rs:297; crates/bevy_asset/src/asset_changed.rs:83; crates/bevy_asset/src/asset_changed.rs:195; crates/bevy_asset/src/assets.rs:600. Planned check: bash checks/requirement asset-storage HAS-025 (no runner yet)."
-  covers "b63d16f8-7ca6-47f4-8d5a-b9aa37869457" digest "sha256-ears-utf8-v1:ab7ee063910ee6fedb106171ace37047566f71a82917ad4580a75a8391e0aba4"
+  THE `hearth_asset` SHALL PROVE "While a query uses the asset changed filter for a component that refers to an asset id, the Hearth asset module shall match an entity only when an Added or Modified event for the referenced asset was recorded by the asset event system set since the system last ran and after the filter first created its change table, with no match for a component change alone, for a LoadedWithDependencies event, which is written by the asset server and never queued, or for an asset whose last queued event was Removed or Unused."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/asset_changed.rs:297; crates/bevy_asset/src/asset_changed.rs:83; crates/bevy_asset/src/asset_changed.rs:195; crates/bevy_asset/src/asset_changed.rs:262; crates/bevy_asset/src/assets.rs:600; crates/bevy_asset/src/server/mod.rs:209. Planned check: bash checks/requirement asset-storage HAS-025 (no runner yet)."
+  covers "b63d16f8-7ca6-47f4-8d5a-b9aa37869457" digest "sha256-ears-utf8-v1:d2275da3ca3ff75f50d4a2d4438842a3c9c695ac4bca76509c22ed1b0307bfe8"
 end
 
 requirement Has026WorldAssetShortcuts:
@@ -312,9 +312,9 @@ requirement Has026WorldAssetShortcuts:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-storage/spec.md#requirement-has-026-world-asset-shortcuts"
-  THE `hearth_asset` SHALL PROVE "When an asset is added or loaded through the world extension methods, the Hearth asset module shall behave as an add to the asset collection or a load through the asset server of that world."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/direct_access_ext.rs:25; crates/bevy_asset/src/direct_access_ext.rs:33. Planned check: bash checks/requirement asset-storage HAS-026 (no runner yet)."
-  covers "cb797d1f-5880-4321-b413-e308056d0b52" digest "sha256-ears-utf8-v1:b3e63e0fb0812c2afcba958880775e91bf2532f109c42f76f4532f77536fc946"
+  THE `hearth_asset` SHALL PROVE "When an asset is added or loaded, or a load builder is created, through the world extension methods, the Hearth asset module shall behave as an add to the asset collection, a load through the asset server or a load builder of the asset server of that world."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/direct_access_ext.rs:25; crates/bevy_asset/src/direct_access_ext.rs:33; crates/bevy_asset/src/direct_access_ext.rs:41. Planned check: bash checks/requirement asset-storage HAS-026 (no runner yet)."
+  covers "cb797d1f-5880-4321-b413-e308056d0b52" digest "sha256-ears-utf8-v1:82dc35b8e2314102eca78e3292630ad8a6f634f83c1b8cab2a02df806e3e9975"
 end
 
 requirement Has027AssetDependencyVisiting:
@@ -325,7 +325,7 @@ requirement Has027AssetDependencyVisiting:
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-storage/spec.md#requirement-has-027-asset-dependency-visiting"
   THE `hearth_asset` SHALL PROVE "When the dependencies of a derived asset are visited, the Hearth asset module shall report the id of every handle, untyped handle or untyped asset id in the fields marked as dependencies of the struct or of the current enum variant, including those held in options, arrays, slices, boxes, vectors, deques, hash and btree sets, and hash and btree map values."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/macros/src/lib.rs:46; crates/bevy_asset/src/lib.rs:474; crates/bevy_asset/src/lib.rs:492; crates/bevy_asset/src/lib.rs:546. Planned check: bash checks/requirement asset-storage HAS-027 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/macros/src/lib.rs:46; crates/bevy_asset/src/lib.rs:474; crates/bevy_asset/src/lib.rs:492; crates/bevy_asset/src/lib.rs:546; crates/bevy_asset/src/lib.rs:562; crates/bevy_asset/macros/src/lib.rs:67. Planned check: bash checks/requirement asset-storage HAS-027 (no runner yet)."
   covers "b8ded806-71ed-4b83-9cf7-b9ec98f89992" digest "sha256-ears-utf8-v1:d78a0a3832e48c49c633264f7b098df4897710d99bf380693b5c43bc6520e60e"
 end
 
@@ -336,9 +336,9 @@ requirement Has028AssetTypeRegistration:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-storage/spec.md#requirement-has-028-asset-type-registration"
-  THE `hearth_asset` SHALL PROVE "When an asset type is initialised on an app, the Hearth asset module shall register the collection handle provider and the loaded and failed event senders with the asset server, insert its asset collection as an ambiguity-allowed resource, register its handle type, its asset event message and its typed load failure message, and add its event system in PostUpdate and its tracking system in PreUpdate."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/lib.rs:656; crates/bevy_asset/src/server/mod.rs:204. Planned check: bash checks/requirement asset-storage HAS-028 (no runner yet)."
-  covers "cc767e5b-309d-4862-ad41-cc44c6ee9a5c" digest "sha256-ears-utf8-v1:58f288ffb7f4ef7aee5f4470574edc62c079dd9f42e5f06da26aacbc007b6557"
+  THE `hearth_asset` SHALL PROVE "When an asset type is initialised on an app, the Hearth asset module shall register the collection handle provider and the loaded and failed event senders with the asset server, insert its asset collection as an ambiguity-allowed resource, register its handle type, its asset event message and its typed load failure message, and add its event system in PostUpdate and its tracking system in PreUpdate, and where an asset processor exists also register a separate handle provider with its own index allocator with the processor server."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/lib.rs:656; crates/bevy_asset/src/lib.rs:661; crates/bevy_asset/src/server/mod.rs:204. Planned check: bash checks/requirement asset-storage HAS-028 (no runner yet)."
+  covers "cc767e5b-309d-4862-ad41-cc44c6ee9a5c" digest "sha256-ears-utf8-v1:917e549d3b8d5cf6be86bb9add973f2718c11b33d1afacf965a1cbbdcd4aeb37"
 end
 
 requirement Has029AssetPathParsing:
@@ -372,9 +372,9 @@ requirement Has031AssetPathLabelAndSourceEditing:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-paths/spec.md#requirement-has-031-asset-path-label-and-source-editing"
-  THE `hearth_asset` SHALL PROVE "When the label of an asset path is replaced, removed or taken, or its source is replaced, the Hearth asset module shall return a path that keeps every other part unchanged."
+  THE `hearth_asset` SHALL PROVE "When the label or source of an asset path is replaced, a copy without its label is requested, or its label is removed or taken in place, the Hearth asset module shall change only that part and keep every other part unchanged, returning a new path for a replacement or a copy, editing the path in place for a removal or a take, and returning the old label, or none, from a take."
   note "Bevy v0.20.1 reference: crates/bevy_asset/src/path.rs:273; crates/bevy_asset/src/path.rs:283; crates/bevy_asset/src/path.rs:289; crates/bevy_asset/src/path.rs:296; crates/bevy_asset/src/path.rs:307. Planned check: bash checks/requirement asset-paths HAS-031 (no runner yet)."
-  covers "b7207811-83a2-4d74-96e8-6be755c660e6" digest "sha256-ears-utf8-v1:ac9f6a4358ca8a74afdc4da84899388f69b4886e37192de2b97b63359005edfd"
+  covers "b7207811-83a2-4d74-96e8-6be755c660e6" digest "sha256-ears-utf8-v1:45acc1451a80f8835af84ede310545a4f2c4fed33f1acc2e804b0cef0b817157"
 end
 
 requirement Has032AssetPathParent:
@@ -396,9 +396,9 @@ requirement Has033AssetPathResolution:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-paths/spec.md#requirement-has-033-asset-path-resolution"
-  THE `hearth_asset` SHALL PROVE "When a path is resolved against a base asset path, the Hearth asset module shall replace only the base label for a label-only path, and otherwise take the label of the resolved path, root a path that starts with / at the base source, root a path that names its own source at that source, append any other path, including ./ and ../ paths, to the full base path, and then remove . segments and each .. segment that has a preceding segment to remove, keeping the other .. segments."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/path.rs:373; crates/bevy_asset/src/path.rs:433; crates/bevy_asset/src/path.rs:447; crates/bevy_asset/src/path.rs:691. Planned check: bash checks/requirement asset-paths HAS-033 (no runner yet)."
-  covers "dcf6ecd4-553e-4fa8-bd4f-9003a8e60977" digest "sha256-ears-utf8-v1:5aa0d5ad96cc106faffab22cb359de6dae759c2642873cb6d67169adc7de057d"
+  THE `hearth_asset` SHALL PROVE "When a path is resolved against a base asset path, the Hearth asset module shall replace only the base label for a label-only path, and otherwise take the label of the resolved path, root a path that starts with / at the base source, root a path that names its own source at that source, append any other path, including ./ and ../ paths, to the full base path, and then remove . segments and each .. segment that has a preceding segment to remove, keeping the other .. segments, and resolve a string by first parsing it as an asset path, returning any parse error."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/path.rs:373; crates/bevy_asset/src/path.rs:433; crates/bevy_asset/src/path.rs:447; crates/bevy_asset/src/path.rs:488; crates/bevy_asset/src/path.rs:691. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement asset-paths HAS-033 (no runner yet)."
+  covers "dcf6ecd4-553e-4fa8-bd4f-9003a8e60977" digest "sha256-ears-utf8-v1:d6e6f22be3d1136dbb09e8a3f25409f63a833e610551596d8f59f402a0d99e6c"
 end
 
 requirement Has034EmbeddedPathResolution:
@@ -409,7 +409,7 @@ requirement Has034EmbeddedPathResolution:
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-paths/spec.md#requirement-has-034-embedded-path-resolution"
   THE `hearth_asset` SHALL PROVE "When a path is resolved for embedding against a base asset path, the Hearth asset module shall resolve it as for plain resolution except that a path without a leading /, without its own source and not label-only is appended to the base path after removing the last segment of a base path that does not end with /."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/path.rs:410; crates/bevy_asset/src/path.rs:443; crates/bevy_asset/src/path.rs:447. Planned check: bash checks/requirement asset-paths HAS-034 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/path.rs:410; crates/bevy_asset/src/path.rs:443; crates/bevy_asset/src/path.rs:447; crates/bevy_asset/src/path.rs:455. Planned check: bash checks/requirement asset-paths HAS-034 (no runner yet)."
   covers "89a0cd00-0d46-47f6-92f8-3c37c3d460c5" digest "sha256-ears-utf8-v1:fa8281bd88bd0e3181c611a1e2cc30e4d61a38cd1c30638e3c452c694efbd3e1"
 end
 
@@ -420,9 +420,9 @@ requirement Has035AssetPathExtensions:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-paths/spec.md#requirement-has-035-asset-path-extensions"
-  THE `hearth_asset` SHALL PROVE "When the extension of an asset path is requested, the Hearth asset module shall return as the full extension the text of the file name after its first dot up to any ?, and as the extension the part of the full extension after its last dot, and return none for a path with no file name or a file name without a dot."
+  THE `hearth_asset` SHALL PROVE "When the extension of an asset path is requested, the Hearth asset module shall return as the full extension the text of the file name after its first dot up to any ?, and as the extension the part of the full extension after its last dot, or the whole full extension for a full extension without a dot, and return none for a path with no file name or a file name without a dot."
   note "Bevy v0.20.1 reference: crates/bevy_asset/src/path.rs:506; crates/bevy_asset/src/path.rs:525. Planned check: bash checks/requirement asset-paths HAS-035 (no runner yet)."
-  covers "bbab9420-dd74-418a-936a-3b90e4f3dfac" digest "sha256-ears-utf8-v1:c4a0e07e017bed9b08d4708065f100b9bc07a59da6e0be5ba639ee226e24f2c4"
+  covers "bbab9420-dd74-418a-936a-3b90e4f3dfac" digest "sha256-ears-utf8-v1:24f3e48675734df9abd09f597bf80467326392ae77dbf07630f425f64db5c3df"
 end
 
 requirement Has036UnapprovedPathClassification:
@@ -445,7 +445,7 @@ requirement Has037AssetReaderContract:
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-io/spec.md#requirement-has-037-asset-reader-contract"
   THE `hearth_asset` SHALL PROVE "The Hearth asset module shall give each asset reader operations to read an asset, read its meta file, read its meta bytes, list a directory and report whether a path is a directory, returning NotFound with the missing path for a missing file, Io for I/O failures, HttpError with the code for unhandled HTTP status codes, and a not seekable error for a reader without seek support."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/mod.rs:81; crates/bevy_asset/src/io/mod.rs:232; crates/bevy_asset/src/io/memory.rs:402; crates/bevy_asset/src/io/memory.rs:412. Planned check: bash checks/requirement asset-io HAS-037 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/mod.rs:50; crates/bevy_asset/src/io/mod.rs:81; crates/bevy_asset/src/io/mod.rs:144; crates/bevy_asset/src/io/mod.rs:158; crates/bevy_asset/src/io/mod.rs:195; crates/bevy_asset/src/io/mod.rs:232; crates/bevy_asset/src/io/memory.rs:402; crates/bevy_asset/src/io/memory.rs:412. Planned check: bash checks/requirement asset-io HAS-037 (no runner yet)."
   covers "63e224d3-dd0c-4fe2-b7f0-24084931db5d" digest "sha256-ears-utf8-v1:221aa347a8e9d717a1d495ade947b376d00c71e07959d0f5705f586252499ddb"
 end
 
@@ -457,7 +457,7 @@ requirement Has038AssetWriterContract:
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-io/spec.md#requirement-has-038-asset-writer-contract"
   THE `hearth_asset` SHALL PROVE "When an asset writer writes, removes or renames an asset or its meta file or creates, removes or empties a directory, the Hearth asset module shall apply that change to the storage of the source, store written bytes on flush or close, and report failures as Io asset writer errors."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/mod.rs:396; crates/bevy_asset/src/io/memory.rs:464; crates/bevy_asset/src/io/memory.rs:508; crates/bevy_asset/src/io/memory.rs:523. Planned check: bash checks/requirement asset-io HAS-038 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/mod.rs:323; crates/bevy_asset/src/io/mod.rs:337; crates/bevy_asset/src/io/mod.rs:396; crates/bevy_asset/src/io/memory.rs:464; crates/bevy_asset/src/io/memory.rs:508; crates/bevy_asset/src/io/memory.rs:523. Planned check: bash checks/requirement asset-io HAS-038 (no runner yet)."
   covers "cdc9d38a-5aa8-4115-b52e-8ae2d87bdcc4" digest "sha256-ears-utf8-v1:60d099e21b4bc679baa1df997ee3994655f83a14b93b23ca1921e7f32fd66272"
 end
 
@@ -480,9 +480,9 @@ requirement Has040InMemoryByteReaders:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-io/spec.md#requirement-has-040-in-memory-byte-readers"
-  THE `hearth_asset` SHALL PROVE "When bytes are read through the vector reader or the slice reader, the Hearth asset module shall return the remaining bytes in order, seek from the start, the end or the current position to any position that is not negative, including past the end where reads return no bytes, and return an invalid input error for a seek before the start."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/mod.rs:713; crates/bevy_asset/src/io/mod.rs:724; crates/bevy_asset/src/io/mod.rs:757. Planned check: bash checks/requirement asset-io HAS-040 (no runner yet)."
-  covers "8ba99683-ca6b-4315-90b1-d93de63b7388" digest "sha256-ears-utf8-v1:9d5fe63c795fdcbd3b9efcfba201e39dfa737fb2339cc0599e64fd9aab15ffcf"
+  THE `hearth_asset` SHALL PROVE "When bytes are read through the vector reader or the slice reader, the Hearth asset module shall return the remaining bytes in order, seek from the start, the end or the current position to any target position that is not negative, including past the end where reads return no bytes, and return an invalid input error for a seek before the start, a start offset above the largest signed 64-bit value or a target position that overflows."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/mod.rs:610; crates/bevy_asset/src/io/mod.rs:664; crates/bevy_asset/src/io/mod.rs:713; crates/bevy_asset/src/io/mod.rs:724; crates/bevy_asset/src/io/mod.rs:757. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement asset-io HAS-040 (no runner yet)."
+  covers "8ba99683-ca6b-4315-90b1-d93de63b7388" digest "sha256-ears-utf8-v1:170856b7f07b148ef4af04da34d5c2345b1cabbe562b27ea633a7b4e487dbf43"
 end
 
 requirement Has041MetaFilePath:
@@ -492,9 +492,9 @@ requirement Has041MetaFilePath:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-io/spec.md#requirement-has-041-meta-file-path"
-  THE `hearth_asset` SHALL PROVE "The Hearth asset module shall locate the meta file of an asset by appending .meta to the full asset file name."
+  THE `hearth_asset` SHALL PROVE "The Hearth asset module shall locate the meta file of an asset by appending .meta to the full asset file name, except that a file name ending in a dot has that dot replaced, so foo. gives foo.meta."
   note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/mod.rs:777; crates/bevy_asset/src/io/mod.rs:806; crates/bevy_asset/src/io/mod.rs:814. Planned check: bash checks/requirement asset-io HAS-041 (no runner yet)."
-  covers "94991027-da07-4e85-af1f-f91345a43f42" digest "sha256-ears-utf8-v1:b969ea1aec6a79e4d1dde586ef836868738d38c870d1b36a3add5e88400f682f"
+  covers "94991027-da07-4e85-af1f-f91345a43f42" digest "sha256-ears-utf8-v1:a42a1eb1316d6fcc570a45dc7b7b392e2a8be52cc95473f2ac6727d99a4915fd"
 end
 
 requirement Has042AssetSourceIds:
@@ -552,9 +552,9 @@ requirement Has046DefaultSourceOnWasmGc:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-io/spec.md#requirement-has-046-default-source-on-wasm-gc"
-  THE `hearth_asset` SHALL PROVE "Where the target is wasm-gc, the Hearth asset module shall make the default source read assets over HTTP relative to the asset folder, give it no writer, and report the watch warning Web does not currently support watching assets."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/source.rs:482; crates/bevy_asset/src/io/source.rs:499; crates/bevy_asset/src/io/source.rs:506; crates/bevy_asset/src/io/wasm.rs:122. Planned check: bash checks/requirement asset-io HAS-046 (no runner yet)."
-  covers "305a6953-98d7-4124-a381-a53a5e9d3d83" digest "sha256-ears-utf8-v1:86b0551a15f4a7237f1fa61fae29c3303351a561c9e35996af19fc4b5af6ae61"
+  THE `hearth_asset` SHALL PROVE "Where the target is wasm-gc, the Hearth asset module shall make the default source read assets over HTTP relative to the asset folder, give it no writer, and, for a build with watching on, log that the source has no watcher with the watch warning Web does not currently support watching assets."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/source.rs:482; crates/bevy_asset/src/io/source.rs:499; crates/bevy_asset/src/io/source.rs:507; crates/bevy_asset/src/io/source.rs:205; crates/bevy_asset/src/io/wasm.rs:122. Planned check: bash checks/requirement asset-io HAS-046 (no runner yet)."
+  covers "305a6953-98d7-4124-a381-a53a5e9d3d83" digest "sha256-ears-utf8-v1:b358a1305a8f47263da9028464a74bae6e8e15edb8817c528ce4e5f50d2c9e76"
 end
 
 requirement Has047HTTPReaderStatusMapping:
@@ -577,7 +577,7 @@ requirement Has048DefaultFileWatcher:
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-io/spec.md#requirement-has-048-default-file-watcher"
   THE `hearth_asset` SHALL PROVE "Where the target is native and not Android and the file_watcher feature and watching are on, the Hearth asset module shall watch the existing asset folder of the default source, warn and build no watcher for a missing folder, and send source events from batches debounced over 300 ms, dropping an event equal to the one sent just before it in the same batch."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/source.rs:546; crates/bevy_asset/src/io/file/file_watcher.rs:88; crates/bevy_asset/src/io/file/file_watcher.rs:266. Planned check: bash checks/requirement asset-io HAS-048 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/source.rs:308; crates/bevy_asset/src/io/source.rs:546; crates/bevy_asset/src/io/source.rs:565; crates/bevy_asset/src/io/file/file_watcher.rs:88; crates/bevy_asset/src/io/file/file_watcher.rs:259; crates/bevy_asset/src/io/file/file_watcher.rs:266. Planned check: bash checks/requirement asset-io HAS-048 (no runner yet)."
   covers "cb4468e8-a58b-4562-8f96-eb879d9baa06" digest "sha256-ears-utf8-v1:dd3de992de339e111a890de825867968f1e32675c438e265105940014ba52bd2"
 end
 
@@ -600,9 +600,9 @@ requirement Has050GatedReader:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-io/spec.md#requirement-has-050-gated-reader"
-  THE `hearth_asset` SHALL PROVE "When the test-support gated reader is asked to read an asset at a path, the Hearth asset module shall hold the read until the gate opener has opened that path, consume one opening per read, keep openings made before the read, and pass meta and directory requests to the wrapped reader without gating."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/gated.rs:33; crates/bevy_asset/src/io/gated.rs:58; crates/bevy_asset/src/io/gated.rs:71. Planned check: bash checks/requirement asset-io HAS-050 (no runner yet)."
-  covers "3931366b-6397-4850-a939-6ec58c058992" digest "sha256-ears-utf8-v1:072aa9bd58c03c921af784b7d08f48dd91e1981479dac9c1babc511da0163671"
+  THE `hearth_asset` SHALL PROVE "Where the build is a test build, when the test-support gated reader is asked to read an asset at a path, the Hearth asset module shall hold the read until the gate opener has opened that path, consume one opening per read, keep openings made before the read, and pass meta and directory requests to the wrapped reader without gating."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/mod.rs:25; crates/bevy_asset/src/io/gated.rs:33; crates/bevy_asset/src/io/gated.rs:58; crates/bevy_asset/src/io/gated.rs:71. Planned check: bash checks/requirement asset-io HAS-050 (no runner yet)."
+  covers "3931366b-6397-4850-a939-6ec58c058992" digest "sha256-ears-utf8-v1:3ae1c7b4a4538b997a81ee662373151d80457fba9ab9ee8ea31ad7b2c6aa2622"
 end
 
 requirement Has051ProcessorGatedReads:
@@ -612,9 +612,9 @@ requirement Has051ProcessorGatedReads:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-io/spec.md#requirement-has-051-processor-gated-reads"
-  THE `hearth_asset` SHALL PROVE "While the asset processor gates the processed readers, the Hearth asset module shall make asset and meta reads of a path wait until that path is processed, return NotFound for a path whose processing failed or that does not exist, hold the transaction lock of that path until the returned reader is dropped, and make directory requests wait until all processing finishes."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/processor_gated.rs:49; crates/bevy_asset/src/io/processor_gated.rs:72; crates/bevy_asset/src/io/processor_gated.rs:95; crates/bevy_asset/src/io/processor_gated.rs:122; crates/bevy_asset/src/processor/mod.rs:1158. Planned check: bash checks/requirement asset-io HAS-051 (no runner yet)."
-  covers "19eea4c4-7fa0-4578-8207-c56052b7d488" digest "sha256-ears-utf8-v1:6163be12b0c0596ec5356756203413ec0f1941c790e13016c85b272c8308a728"
+  THE `hearth_asset` SHALL PROVE "While the asset processor gates the processed readers, the Hearth asset module shall make asset and meta reads of a path wait until that path is processed, return NotFound for a path whose processing failed or that does not exist, hold the transaction lock of that path until the returned reader is dropped, and make directory listing and is-directory requests wait until all processing finishes."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/processor_gated.rs:49; crates/bevy_asset/src/io/processor_gated.rs:72; crates/bevy_asset/src/io/processor_gated.rs:95; crates/bevy_asset/src/io/processor_gated.rs:109; crates/bevy_asset/src/io/processor_gated.rs:122; crates/bevy_asset/src/processor/mod.rs:166; crates/bevy_asset/src/processor/mod.rs:1158; crates/bevy_asset/src/processor/mod.rs:1431; crates/bevy_asset/src/processor/mod.rs:1449. Planned check: bash checks/requirement asset-io HAS-051 (no runner yet)."
+  covers "19eea4c4-7fa0-4578-8207-c56052b7d488" digest "sha256-ears-utf8-v1:6fd8c5ac3f79bbf2f5b236f50732913458a1afd8bc5470f1251e9e71fb7801fa"
 end
 
 requirement Has052WebAssetSources:
@@ -624,9 +624,9 @@ requirement Has052WebAssetSources:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-io/spec.md#requirement-has-052-web-asset-sources"
-  THE `hearth_asset` SHALL PROVE "When the web asset plugin is built, the Hearth asset module shall log a security warning for a plugin whose warning is not silenced, log an ordering warning for an asset plugin added before it, and register sources named http and https, each where its feature is on, whose readers read the URL formed from the scheme and the asset path and read meta files from that URL with .meta appended, with native reads returning NotFound for status 404 and HttpError for any other status of 400 or more."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/web.rs:68; crates/bevy_asset/src/io/web.rs:102; crates/bevy_asset/src/io/web.rs:111; crates/bevy_asset/src/io/web.rs:180; crates/bevy_asset/src/io/web.rs:198. Planned check: bash checks/requirement asset-io HAS-052 (no runner yet)."
-  covers "e93204fb-dca1-4692-8b0f-d17cd5dfaedd" digest "sha256-ears-utf8-v1:6587c78d96d87e16a8dc34b2fe896a39d3f1188d958e5bd0af2c1fb81ea05df6"
+  THE `hearth_asset` SHALL PROVE "When the web asset plugin is built, the Hearth asset module shall log a security warning for a plugin whose warning is not silenced, log an ordering warning for an asset plugin added before it, and register sources named http and https, each where its feature is on, whose readers read the URL formed from the scheme and the asset path and read meta files from that URL with .meta appended, with native reads returning NotFound with the URL for status 404 and HttpError for any other status of 400 or more, and wasm-gc reads returning NotFound for status 403 or 404 and HttpError for any other status than 200."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/web.rs:68; crates/bevy_asset/src/io/web.rs:102; crates/bevy_asset/src/io/web.rs:111; crates/bevy_asset/src/io/web.rs:117; crates/bevy_asset/src/io/web.rs:180; crates/bevy_asset/src/io/web.rs:198. Planned check: bash checks/requirement asset-io HAS-052 (no runner yet)."
+  covers "e93204fb-dca1-4692-8b0f-d17cd5dfaedd" digest "sha256-ears-utf8-v1:56ac76d7a7d8d67e560f1d8350cf85987626f0c156b7a1fd6eed971cad0c918e"
 end
 
 requirement Has053WebAssetCache:
@@ -636,9 +636,9 @@ requirement Has053WebAssetCache:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-io/spec.md#requirement-has-053-web-asset-cache"
-  THE `hearth_asset` SHALL PROVE "Where the target is native and the web_asset_cache feature is on, the Hearth asset module shall save each successfully downloaded web asset in the .web-asset-cache folder of the working directory under a file named by the hex hash of the URL and serve every later read of that URL from that file without invalidation."
+  THE `hearth_asset` SHALL PROVE "Where the target is native and the web_asset_cache feature is on, the Hearth asset module shall save each successfully downloaded web asset in the .web-asset-cache folder of the working directory under a file named by the hex hash of the URL and serve every later read of that URL from that file without invalidation, and fail with an Io error a read whose downloaded bytes cannot be written to the cache."
   note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/web.rs:145; crates/bevy_asset/src/io/web.rs:175; crates/bevy_asset/src/io/web.rs:240; crates/bevy_asset/src/io/web.rs:246; crates/bevy_asset/src/io/web.rs:264. Planned check: bash checks/requirement asset-io HAS-053 (no runner yet)."
-  covers "159275f0-9d05-43de-a269-6c46b044f0b2" digest "sha256-ears-utf8-v1:fbb8b20f9e9c6ea493768d14c56b5c0ccc90b4d6994b217ce7600c546d355239"
+  covers "159275f0-9d05-43de-a269-6c46b044f0b2" digest "sha256-ears-utf8-v1:17676f2612ac2f01efa737878ce2d739801b554dd96cf1e2ce62b2f28944e481"
 end
 
 requirement Has054EmbeddedAssetRegistry:
@@ -648,9 +648,9 @@ requirement Has054EmbeddedAssetRegistry:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-io/spec.md#requirement-has-054-embedded-asset-registry"
-  THE `hearth_asset` SHALL PROVE "The Hearth asset module shall provide an embedded asset source named embedded whose registry inserts asset and meta bytes by path and removes assets by path, and register that source, with memory readers over the registry as its reader and processed reader, before the asset sources are built."
+  THE `hearth_asset` SHALL PROVE "The Hearth asset module shall provide an embedded asset source named embedded whose registry inserts asset and meta bytes under an embedded asset path and removes the asset stored under the given embedded asset path, and register that source, with memory readers over the registry as its reader and processed reader, before the asset sources are built."
   note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/embedded/mod.rs:50; crates/bevy_asset/src/io/embedded/mod.rs:95; crates/bevy_asset/src/io/embedded/mod.rs:100; crates/bevy_asset/src/lib.rs:364; crates/bevy_asset/src/io/embedded/mod.rs:545. Planned check: bash checks/requirement asset-io HAS-054 (no runner yet)."
-  covers "649a555f-8c5a-4303-ab04-b3c52e0c094a" digest "sha256-ears-utf8-v1:3db1fe16ba34dfaf72d41a849da96705caa4f27bbf994fc4a7a1fe019752ec9e"
+  covers "649a555f-8c5a-4303-ab04-b3c52e0c094a" digest "sha256-ears-utf8-v1:dd4a1958870522afd45dbf0e8e80b9ac092bb0214d8efd980fb09bc71f0d8722"
 end
 
 requirement Has055EmbeddedAssetPaths:
@@ -660,9 +660,9 @@ requirement Has055EmbeddedAssetPaths:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-io/spec.md#requirement-has-055-embedded-asset-paths"
-  THE `hearth_asset` SHALL PROVE "When an embedded asset path is computed from a crate name, a source folder, the calling source file and an asset path, the Hearth asset module shall return the crate name joined with the folders of the calling file below the last occurrence of the source folder and the asset path, and fail for a calling file that does not contain the source folder."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/embedded/mod.rs:252; crates/bevy_asset/src/io/embedded/mod.rs:447; crates/bevy_asset/src/io/embedded/mod.rs:533. Planned check: bash checks/requirement asset-io HAS-055 (no runner yet)."
-  covers "4c739b29-c751-4cdc-b73b-e588554ff6e8" digest "sha256-ears-utf8-v1:ba2d40a9d62a8885f9773649783712fa81514bd722af43654ec3007b0f6abeff"
+  THE `hearth_asset` SHALL PROVE "When an embedded asset path is computed from a crate name, a source folder, the calling source file and an asset path, the Hearth asset module shall return the crate name joined with the folders of the calling file below the last occurrence of the source folder and the asset path, after replacing backslashes in the calling file path with slashes on targets other than Windows, and panic with the message Failed to find src_prefix for a calling file that does not contain the source folder."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/embedded/mod.rs:252; crates/bevy_asset/src/io/embedded/mod.rs:258; crates/bevy_asset/src/io/embedded/mod.rs:266; crates/bevy_asset/src/io/embedded/mod.rs:447; crates/bevy_asset/src/io/embedded/mod.rs:533. Planned check: bash checks/requirement asset-io HAS-055 (no runner yet)."
+  covers "4c739b29-c751-4cdc-b73b-e588554ff6e8" digest "sha256-ears-utf8-v1:15e853565864ec8c0807e1d11f06767b6603e1573309bf14f33c78b1c72cc1ea"
 end
 
 requirement Has056EmbeddedAssetWatching:
@@ -672,9 +672,9 @@ requirement Has056EmbeddedAssetWatching:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-io/spec.md#requirement-has-056-embedded-asset-watching"
-  THE `hearth_asset` SHALL PROVE "Where the target is native and the embedded_watcher feature and watching are on, the Hearth asset module shall map each embedded asset to the absolute path of its source file and, after a debounced modification of that file, replace the embedded bytes with the file contents and send a modified asset event, logging a warning for a changed meta file."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/embedded/mod.rs:370; crates/bevy_asset/src/io/embedded/mod.rs:124; crates/bevy_asset/src/io/embedded/embedded_watcher.rs:65; crates/bevy_asset/src/io/embedded/embedded_watcher.rs:79. Planned check: bash checks/requirement asset-io HAS-056 (no runner yet)."
-  covers "5dc82e31-e70f-4e50-bc10-6917c17f9dc8" digest "sha256-ears-utf8-v1:b1914c19e3e9da8ac8ab81f7f37599f283fb8703351be8e49715350228518730"
+  THE `hearth_asset` SHALL PROVE "Where the target is native and the embedded_watcher feature and watching are on, the Hearth asset module shall map each embedded asset to the absolute path of its source file, watch the base path, and after a debounced modification of a mapped file under it, replace the embedded bytes with the contents of a readable file and send a modified asset event for the embedded path, forwarding other events of mapped files with the embedded path and logging a not-supported warning for a mapped meta file whose change is then handled as an asset change."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/embedded/mod.rs:370; crates/bevy_asset/src/io/embedded/mod.rs:124; crates/bevy_asset/src/io/embedded/mod.rs:136; crates/bevy_asset/src/io/embedded/embedded_watcher.rs:34; crates/bevy_asset/src/io/embedded/embedded_watcher.rs:65; crates/bevy_asset/src/io/embedded/embedded_watcher.rs:79. Planned check: bash checks/requirement asset-io HAS-056 (no runner yet)."
+  covers "5dc82e31-e70f-4e50-bc10-6917c17f9dc8" digest "sha256-ears-utf8-v1:ffd7dde02425fb6b412d11666aaea523f764bad4ab0e12de2cd586c2ac1919ad"
 end
 
 requirement Has057AssetPluginDefaults:
@@ -720,9 +720,9 @@ requirement Has060UnapprovedPathLoading:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-server/spec.md#requirement-has-060-unapproved-path-loading"
-  THE `hearth_asset` SHALL REFUSE "If a load through load or the load builder requests an unapproved path, one that is absolute or climbs above its source root, and the unapproved path mode is Forbid, or Deny without the override, then the Hearth asset server shall log the error and start no load, returning the default handle of the requested type for a deferred load or an unapproved path error for an asynchronous untyped load."
+  THE `hearth_asset` SHALL REFUSE "If a load through load or the load builder requests an unapproved path, one that is rooted, has a drive prefix or climbs above its source root, and the unapproved path mode is Forbid, or Deny without the override, then the Hearth asset server shall start no load and, for a deferred load, log the error and return the default handle of the requested type, or the default loaded untyped handle for an untyped load, and for an asynchronous untyped load return an unapproved path error without logging it."
   note "Bevy v0.20.1 reference: crates/bevy_asset/src/server/mod.rs:2075; crates/bevy_asset/src/server/mod.rs:2084; crates/bevy_asset/src/server/mod.rs:385; crates/bevy_asset/src/server/mod.rs:458; crates/bevy_asset/src/server/mod.rs:1856; crates/bevy_asset/src/path.rs:569. Planned check: bash checks/requirement asset-server HAS-060 (no runner yet)."
-  covers "1d5aae70-7e42-4612-83b6-586ce0bea4bf" digest "sha256-ears-utf8-v1:2dff931d4cd02823c6fc9b67b5653a7523f5ca7bc65c2a7eae751f72d265a18c"
+  covers "1d5aae70-7e42-4612-83b6-586ce0bea4bf" digest "sha256-ears-utf8-v1:84d69ceaf3d9bf836a322e3b84fb2983da5dae3683a6cc38c0f4967c98620b62"
 end
 
 requirement Has061LoaderRegistrationAndResolution:
@@ -732,9 +732,9 @@ requirement Has061LoaderRegistrationAndResolution:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-server/spec.md#requirement-has-061-loader-registration-and-resolution"
-  THE `hearth_asset` SHALL PROVE "When a loader is looked up for a load, the Hearth asset server shall find no loader for a requested asset type that has none, pick the only loader of a requested type for an unlabeled path, and otherwise pick the most recently registered loader for the full extension and then for each shorter secondary extension, among loaders of the requested type for a typed unlabeled path, falling back to the most recently registered loader of that type."
+  THE `hearth_asset` SHALL PROVE "When a loader is looked up for a load, the Hearth asset server shall find no loader for a typed unlabeled path whose type has no loaders, pick the sole loader of the type for a typed unlabeled path whose type has exactly one, and otherwise pick the most recently registered loader for the full extension and then for each shorter secondary extension, among loaders of the requested type for a typed unlabeled path and among all loaders for an untyped or labeled path, falling back to the most recently registered loader of the requested type for a typed unlabeled path and finding none otherwise."
   note "Bevy v0.20.1 reference: crates/bevy_asset/src/server/loaders.rs:155; crates/bevy_asset/src/server/loaders.rs:164; crates/bevy_asset/src/server/loaders.rs:177; crates/bevy_asset/src/server/loaders.rs:184; crates/bevy_asset/src/server/loaders.rs:204; crates/bevy_asset/src/server/loaders.rs:218; crates/bevy_asset/src/server/mod.rs:1465. Planned check: bash checks/requirement asset-server HAS-061 (no runner yet)."
-  covers "44d3c69f-5ad3-4cf0-99bd-83ca7a71fec3" digest "sha256-ears-utf8-v1:e5922131d321dabc199eacdec0a0da5ba01328b6a4aaae198a36b74c65610e3f"
+  covers "44d3c69f-5ad3-4cf0-99bd-83ca7a71fec3" digest "sha256-ears-utf8-v1:7386daf9e81172c6df982090cc82e6a6d2890d1e80f05a9f50435dd19348a1e6"
 end
 
 requirement Has062LoaderPreregistration:
@@ -804,9 +804,9 @@ requirement Has067EmptyPathLoad:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-server/spec.md#requirement-has-067-empty-path-load"
-  THE `hearth_asset` SHALL REFUSE "If a load through load or the load builder is requested for a path whose file part is empty, then the Hearth asset server shall start no load and return the default handle of the requested type, the default loaded untyped handle for an untyped load, or an empty path error for an asynchronous untyped load."
+  THE `hearth_asset` SHALL REFUSE "If a load through load or the load builder is requested for a path whose file part is empty, then the Hearth asset server shall start no load, checking this before the unapproved path rule, and for a deferred load log the error and return the default handle of the requested type, or the default loaded untyped handle for an untyped load, and for an asynchronous untyped load return an empty path error for that path."
   note "Bevy v0.20.1 reference: crates/bevy_asset/src/server/mod.rs:2080; crates/bevy_asset/src/server/mod.rs:389; crates/bevy_asset/src/server/mod.rs:462; crates/bevy_asset/src/server/mod.rs:1856. Planned check: bash checks/requirement asset-server HAS-067 (no runner yet)."
-  covers "3ceb2043-92e1-4e66-a2ee-270488d16dd8" digest "sha256-ears-utf8-v1:8833ba6a895cb55b0fc311217f06a524a9ba84b3c034852ea6dd0308d753a379"
+  covers "3ceb2043-92e1-4e66-a2ee-270488d16dd8" digest "sha256-ears-utf8-v1:84242889451a4f0c99d45a19c4b5f7f6dc30e9dec4bd0934f9528a9011ed4c82"
 end
 
 requirement Has068LoadErrors:
@@ -816,9 +816,9 @@ requirement Has068LoadErrors:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-server/spec.md#requirement-has-068-load-errors"
-  THE `hearth_asset` SHALL REFUSE "If a load fails, then the Hearth asset server shall report one of the asset load errors: an empty or unapproved path, a requested type mismatch, a missing loader for the requested type and path, a missing loader named by the meta file, a reader error, a missing source or processed reader, a meta deserialise error, an asset configured to be processed or ignored, a loader panic, a loader error carrying the path and loader name, an add async error or a missing label."
+  THE `hearth_asset` SHALL REFUSE "If a load fails, then the Hearth asset server shall report one of the asset load errors: an empty or unapproved path, a requested type mismatch, a missing loader for the requested type and path, a missing loader for an extension, for a type name named by the meta file or for a type id, a reader error, a missing source or processed reader, a meta read error, a meta deserialise error, an asset configured to be processed or ignored, a loader panic, a loader error carrying the path and loader name, an add async error or a missing label that lists the labels the file holds."
   note "Bevy v0.20.1 reference: crates/bevy_asset/src/server/mod.rs:2238; crates/bevy_asset/src/server/mod.rs:1452; crates/bevy_asset/src/server/mod.rs:1438; crates/bevy_asset/src/server/mod.rs:1419; crates/bevy_asset/src/server/mod.rs:1507; crates/bevy_asset/src/server/mod.rs:1512; crates/bevy_asset/src/server/mod.rs:737. Planned check: bash checks/requirement asset-server HAS-068 (no runner yet)."
-  covers "3c039b42-90d7-4370-82b1-81970dc32306" digest "sha256-ears-utf8-v1:4541ddd160390c7ea235b3a1f91cb37baa114b00d6578bc54d5f07b01f7b62bf"
+  covers "3c039b42-90d7-4370-82b1-81970dc32306" digest "sha256-ears-utf8-v1:1fd340634bbb25f11fd810358c9931a7239a919747f3c0a5041c88223fdccd77"
 end
 
 requirement Has069HandleLookupByPathAndId:
@@ -852,9 +852,9 @@ requirement Has071ReloadAndHotReload:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-server/spec.md#requirement-has-071-reload-and-hot-reload"
-  THE `hearth_asset` SHALL PROVE "While the asset server watches for changes, when a source event reports an added, modified or meta-modified asset, the Hearth asset server shall reload into their existing ids the live assets at that path and the assets that used it as a loader dependency, and reload every live loaded folder above a path that was added, removed or renamed."
+  THE `hearth_asset` SHALL PROVE "While the asset server watches for changes, when a source event reports an added, modified or meta-modified asset, the Hearth asset server shall reload into their existing ids the live assets at that path and the assets that used it, directly or transitively, as a loader dependency, and reload every live loaded folder above a path whose asset or folder was added or removed or whose folder was renamed, counting each reload as a started load."
   note "Bevy v0.20.1 reference: crates/bevy_asset/src/server/mod.rs:1946; crates/bevy_asset/src/server/mod.rs:1989; crates/bevy_asset/src/server/mod.rs:1964; crates/bevy_asset/src/server/mod.rs:780; crates/bevy_asset/src/server/info.rs:419. Planned check: bash checks/requirement asset-server HAS-071 (no runner yet)."
-  covers "6d9dcdc1-60b3-4004-bd28-4c4999d83873" digest "sha256-ears-utf8-v1:951b8ec7cf502343b238dc265bdad10d2940c091e1907a3fb757c924c766a84e"
+  covers "6d9dcdc1-60b3-4004-bd28-4c4999d83873" digest "sha256-ears-utf8-v1:112c4dcc110166819a0dd78252ee66ac63d838377160aba82cbc07cb112086fe"
 end
 
 requirement Has072RuntimeAssetAdd:
@@ -876,9 +876,9 @@ requirement Has073FolderLoading:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-server/spec.md#requirement-has-073-folder-loading"
-  THE `hearth_asset` SHALL PROVE "When a folder path is loaded, the Hearth asset server shall load every file below it recursively as an untyped asset and produce a loaded folder asset that holds a handle to each loaded file, skipping a file whose meta names an unregistered loader and failing the folder load on any other file error."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/server/mod.rs:947; crates/bevy_asset/src/server/mod.rs:973; crates/bevy_asset/src/server/mod.rs:989; crates/bevy_asset/src/server/mod.rs:992; crates/bevy_asset/src/server/mod.rs:1031; crates/bevy_asset/src/folder.rs:12. Planned check: bash checks/requirement asset-server HAS-073 (no runner yet)."
-  covers "82b8fd33-810b-4b78-9b46-3b9b6353fa32" digest "sha256-ears-utf8-v1:517a88b4743f156e2ee2da05b70c14e61461afeb2db4e9c4b41baaa5db92a5c0"
+  THE `hearth_asset` SHALL PROVE "When a folder path is loaded, the Hearth asset server shall return the existing handle for a folder already loading or loaded, otherwise load every file below it recursively as an asynchronous untyped load and produce a loaded folder asset that holds a handle to each loaded file, skipping a file for which no loader is found by its extension or by the loader name in its meta file and failing the folder load on any other file error."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/server/mod.rs:947; crates/bevy_asset/src/server/mod.rs:973; crates/bevy_asset/src/server/mod.rs:989; crates/bevy_asset/src/server/mod.rs:992; crates/bevy_asset/src/server/mod.rs:1031; crates/bevy_asset/src/folder.rs:12. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement asset-server HAS-073 (no runner yet)."
+  covers "82b8fd33-810b-4b78-9b46-3b9b6353fa32" digest "sha256-ears-utf8-v1:ec49538ab1faec8c715d76b9851dda99fbca4590104b180ef7012386b3e6ce7c"
 end
 
 requirement Has074LoadBuilder:
@@ -900,9 +900,9 @@ requirement Has075WaitingForAssets:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-server/spec.md#requirement-has-075-waiting-for-assets"
-  THE `hearth_asset` SHALL PROVE "When a caller waits for an asset, the Hearth asset server shall resolve the wait once the asset and its recursive dependencies are loaded, end it with a failed error for a failed load or a dependency failed error for a failed dependency, and end it with a not loaded error for a UUID id or an id that is not tracked or not loading."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/server/mod.rs:1527; crates/bevy_asset/src/server/mod.rs:1571; crates/bevy_asset/src/server/mod.rs:1583; crates/bevy_asset/src/server/mod.rs:1594; crates/bevy_asset/src/server/mod.rs:1640; crates/bevy_asset/src/server/mod.rs:2376. Planned check: bash checks/requirement asset-server HAS-075 (no runner yet)."
-  covers "f4a27e8a-4384-4bb2-8d09-0f8680528f34" digest "sha256-ears-utf8-v1:8f002895f0d7209156d5535306c9abf772eccae9704556dde35f420a0a892624"
+  THE `hearth_asset` SHALL PROVE "When a caller waits for an asset, the Hearth asset server shall resolve the wait once the asset and its recursive dependencies are loaded, end it with a failed error for a failed load or a dependency failed error once a dependency failure reaches the asset, and end it with a not loaded error for a UUID id or an id that is not tracked or not loading."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/server/mod.rs:1527; crates/bevy_asset/src/server/mod.rs:1571; crates/bevy_asset/src/server/mod.rs:1583; crates/bevy_asset/src/server/mod.rs:1594; crates/bevy_asset/src/server/mod.rs:1640; crates/bevy_asset/src/server/mod.rs:2376. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement asset-server HAS-075 (no runner yet)."
+  covers "f4a27e8a-4384-4bb2-8d09-0f8680528f34" digest "sha256-ears-utf8-v1:ba051073f771e58d8808e32b35ea7cde2842e749758fe6d0efca113fc497dd69"
 end
 
 requirement Has076DefaultLoaderMetaFile:
@@ -912,9 +912,9 @@ requirement Has076DefaultLoaderMetaFile:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-server/spec.md#requirement-has-076-default-loader-meta-file"
-  THE `hearth_asset` SHALL PROVE "When a default meta file is written for a path, the Hearth asset server shall write the default meta of the loader chosen by the path extension next to the asset through the source writer, or return a meta already exists error without changing an existing meta file."
+  THE `hearth_asset` SHALL PROVE "When a default meta file is written for a path, the Hearth asset server shall write the default meta of the loader chosen by the path extension next to the asset through the source writer, return a missing loader for extension error for a path that no loader matches, or return a meta already exists error without changing an existing meta file."
   note "Bevy v0.20.1 reference: crates/bevy_asset/src/server/mod.rs:1659; crates/bevy_asset/src/server/mod.rs:1664; crates/bevy_asset/src/server/mod.rs:1672; crates/bevy_asset/src/server/mod.rs:1685. Planned check: bash checks/requirement asset-server HAS-076 (no runner yet)."
-  covers "2fb359d6-aa15-4016-9ddb-cf9031752787" digest "sha256-ears-utf8-v1:dd35e56a7b54d1817c33a797be2637889a3cbff88b787146fd306a012f486e01"
+  covers "2fb359d6-aa15-4016-9ddb-cf9031752787" digest "sha256-ears-utf8-v1:24632ce62ae654687bb4bc9cc522e80247755ad214eb76546a013fd9916acfec"
 end
 
 requirement Has077LabeledSubAssetLoads:
@@ -924,9 +924,9 @@ requirement Has077LabeledSubAssetLoads:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-server/spec.md#requirement-has-077-labeled-sub-asset-loads"
-  THE `hearth_asset` SHALL PROVE "When a path with a label is loaded, the Hearth asset server shall load the root file with the loader chosen by its extension and return a handle that resolves to the labeled sub-asset, failing the load with a missing label error for a label the loader does not produce or a type mismatch error for a labeled asset of another type."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/server/mod.rs:666; crates/bevy_asset/src/server/mod.rs:701; crates/bevy_asset/src/server/mod.rs:707; crates/bevy_asset/src/server/mod.rs:737. Planned check: bash checks/requirement asset-server HAS-077 (no runner yet)."
-  covers "2932e57c-ffbc-43c5-93d0-a0afc92a78f9" digest "sha256-ears-utf8-v1:cb578eb1dc093b3353f6626aa62fcc9a19a17de0c4f0e41859c199d42a335bc8"
+  THE `hearth_asset` SHALL PROVE "When a path with a label is loaded, the Hearth asset server shall load the root file with the loader chosen by its extension, starting no second load task for a root file whose load task is already running, and return a handle that resolves to the labeled sub-asset, failing the load with a missing label error for a label the loader does not produce or a type mismatch error for a labeled asset of another type."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/server/mod.rs:666; crates/bevy_asset/src/server/mod.rs:701; crates/bevy_asset/src/server/mod.rs:707; crates/bevy_asset/src/server/mod.rs:737; crates/bevy_asset/src/lib.rs:2881. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement asset-server HAS-077 (no runner yet)."
+  covers "2932e57c-ffbc-43c5-93d0-a0afc92a78f9" digest "sha256-ears-utf8-v1:b5556a682b76782dac7765509413371e65732e27b12d80142606d914d5fcbd12"
 end
 
 requirement Has078MissingHandleProvider:
@@ -948,9 +948,9 @@ requirement Has079AssetLoaderContract:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-loading/spec.md#requirement-has-079-asset-loader-contract"
-  THE `hearth_asset` SHALL PROVE "When an asset loader runs, the Hearth asset module shall pass it a reader for the asset bytes, the loader settings from the meta file or else from the loader default meta, after any caller settings transform, and a load context for the asset path, finish the returned asset with that context, and report a loader error as an asset loader error that names the path and the loader, or a loader panic as a loader panic error."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/loader.rs:85; crates/bevy_asset/src/server/mod.rs:581; crates/bevy_asset/src/server/mod.rs:1379; crates/bevy_asset/src/server/mod.rs:1481; crates/bevy_asset/src/server/mod.rs:1512. Planned check: bash checks/requirement asset-loading HAS-079 (no runner yet)."
-  covers "5ede870d-7e72-4466-9cfa-00c7b132b6e3" digest "sha256-ears-utf8-v1:edc9fad9cfd2b74d3743bffcc9073889fba9df0ffe3027f760e2cc0570e50f8e"
+  THE `hearth_asset` SHALL PROVE "When an asset loader runs, the Hearth asset module shall pass it a reader for the asset bytes, the loader settings from a meta file that exists and that the meta check allows reading, or else from the loader default meta, after the settings transform stored with the handle and then any caller settings transform, and a load context for the asset path, finish the returned asset with that context, and report a loader error as an asset loader error that names the path and the loader, or a loader panic as a loader panic error that names the path and the loader."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/loader.rs:85; crates/bevy_asset/src/server/mod.rs:581; crates/bevy_asset/src/server/mod.rs:1379; crates/bevy_asset/src/server/mod.rs:1396; crates/bevy_asset/src/server/mod.rs:1481; crates/bevy_asset/src/server/mod.rs:1507; crates/bevy_asset/src/server/mod.rs:1512. Planned check: bash checks/requirement asset-loading HAS-079 (no runner yet)."
+  covers "5ede870d-7e72-4466-9cfa-00c7b132b6e3" digest "sha256-ears-utf8-v1:d7d5b6ad8890c926458953df591798843142f172c538b3909e185c59b6a17195"
 end
 
 requirement Has080LoadedAssetValues:
@@ -984,9 +984,9 @@ requirement Has082LoadContextDependencies:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-loading/spec.md#requirement-has-082-load-context-dependencies"
-  THE `hearth_asset` SHALL PROVE "When a loader starts a deferred load of another path or reads the raw bytes of another asset through its load context, the Hearth asset module shall use that path as given from its asset source root without resolving it against the loading asset, record the handle of each started load as a dependency, and record a path whose bytes were read as a loader dependency."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/loader.rs:578; crates/bevy_asset/src/loader.rs:693; crates/bevy_asset/src/loader_builders.rs:113; crates/bevy_asset/src/loader_builders.rs:227. Planned check: bash checks/requirement asset-loading HAS-082 (no runner yet)."
-  covers "986aad5a-5281-4754-af7b-582a2f78a734" digest "sha256-ears-utf8-v1:f58fdf632a180b18e6448186f4f4084b6fab643e27435260f01ea9610e40b16e"
+  THE `hearth_asset` SHALL PROVE "When a loader starts a deferred load of another path or reads the raw bytes of another asset through its load context, the Hearth asset module shall use that path as given from its asset source root without resolving it against the loading asset, record the handle of each deferred load as a dependency whether or not dependency loading is enabled, except a default handle returned for an empty or refused path, fail a byte read of an empty path with the empty path error, and record a path whose bytes were read as a loader dependency with its processed full hash in a hash-populating load and a default hash in any other load."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/loader.rs:578; crates/bevy_asset/src/loader.rs:693; crates/bevy_asset/src/loader_builders.rs:113; crates/bevy_asset/src/loader_builders.rs:136; crates/bevy_asset/src/loader_builders.rs:227; crates/bevy_asset/src/loader_builders.rs:255. Planned check: bash checks/requirement asset-loading HAS-082 (no runner yet)."
+  covers "986aad5a-5281-4754-af7b-582a2f78a734" digest "sha256-ears-utf8-v1:984f93cff8445265b696691a2485cf8a31dfc2bda9711c40d027ab50b55bac11"
 end
 
 requirement Has083NestedImmediateLoads:
@@ -996,9 +996,9 @@ requirement Has083NestedImmediateLoads:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-loading/spec.md#requirement-has-083-nested-immediate-loads"
-  THE `hearth_asset` SHALL PROVE "When a loader performs an immediate nested load, the Hearth asset module shall fail with the empty path error for an empty path or the unsupported sub-asset error for a path with a label, and otherwise load the asset inside the current load with its meta settings after any settings override, return its value or fail on a type mismatch, and record the path as a loader dependency with its processed hash."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/loader_builders.rs:266; crates/bevy_asset/src/loader_builders.rs:338; crates/bevy_asset/src/loader.rs:651. Planned check: bash checks/requirement asset-loading HAS-083 (no runner yet)."
-  covers "3b61ff04-07ca-4bc3-bb54-b506307cb99e" digest "sha256-ears-utf8-v1:6e02841c1e162ad920b2be060edc9016859ef87cc6a427ebf22d8199c4b25732"
+  THE `hearth_asset` SHALL PROVE "When a loader performs an immediate nested load, the Hearth asset module shall fail with the empty path error for an empty path or the unsupported sub-asset error for a path with a label, and otherwise load the asset inside the current load with the settings of its meta file, or of the loader default meta for a load from a supplied reader or without a read meta file, after any settings override, return its value or fail on a type mismatch, and record the path as a loader dependency with its processed hash."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/loader_builders.rs:266; crates/bevy_asset/src/loader_builders.rs:277; crates/bevy_asset/src/loader_builders.rs:304; crates/bevy_asset/src/loader_builders.rs:338; crates/bevy_asset/src/loader.rs:651. Planned check: bash checks/requirement asset-loading HAS-083 (no runner yet)."
+  covers "3b61ff04-07ca-4bc3-bb54-b506307cb99e" digest "sha256-ears-utf8-v1:2c18536d62e7916654d528bbab76b01950303cb0a9aefe9079b8fce6a0cdadeb"
 end
 
 requirement Has084UnapprovedNestedLoads:
@@ -1008,9 +1008,9 @@ requirement Has084UnapprovedNestedLoads:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-loading/spec.md#requirement-has-084-unapproved-nested-loads"
-  THE `hearth_asset` SHALL REFUSE "If a loader requests a deferred nested load, typed or untyped, of an unapproved path while dependencies are loaded and the mode is Deny without override or is Forbid, then the Hearth asset module shall log the unapproved path error, return the default handle without starting a load or recording a dependency, and still finish the outer load."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/loader_builders.rs:113; crates/bevy_asset/src/loader_builders.rs:227; crates/bevy_asset/src/server/mod.rs:375; crates/bevy_asset/src/server/mod.rs:2075. Planned check: bash checks/requirement asset-loading HAS-084 (no runner yet)."
-  covers "d3950e78-70b3-4fa8-bbaa-a3b29f7fb369" digest "sha256-ears-utf8-v1:415d48859ccaa8534b88619cda3117c7854b37cf0171f8f9855eb7671daaa10a"
+  THE `hearth_asset` SHALL REFUSE "If a loader requests a deferred nested load, typed, erased or untyped, of an unapproved path while dependencies are loaded and the mode is Deny without override or is Forbid, then the Hearth asset module shall log the unapproved path error, return the default handle without starting a load or recording a dependency, and still finish the outer load."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/loader_builders.rs:113; crates/bevy_asset/src/loader_builders.rs:227; crates/bevy_asset/src/server/mod.rs:375; crates/bevy_asset/src/server/mod.rs:450; crates/bevy_asset/src/server/mod.rs:2075. Planned check: bash checks/requirement asset-loading HAS-084 (no runner yet)."
+  covers "d3950e78-70b3-4fa8-bbaa-a3b29f7fb369" digest "sha256-ears-utf8-v1:b1d538f4cf665b34f4b1eec75ad8a91ecaa7e10b1251046458c48d73efd8fb13"
 end
 
 requirement Has085AssetMetaFiles:
@@ -1020,9 +1020,9 @@ requirement Has085AssetMetaFiles:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-loading/spec.md#requirement-has-085-asset-meta-files"
-  THE `hearth_asset` SHALL PROVE "The Hearth asset module shall write new asset meta files in RON with meta_format_version 1.0, an asset action of Load with a loader and settings, Process with a processor and settings, or Ignore, omitting absent processed info, and read meta files back from RON without checking the format version."
+  THE `hearth_asset` SHALL PROVE "The Hearth asset module shall write new asset meta files in pretty-printed RON with LF line endings on every target and meta_format_version 1.0, an asset action of Load with a loader and settings, Process with a processor and settings, or Ignore, omitting absent processed info, and read meta files back from RON without checking the format version."
   note "Bevy v0.20.1 reference: crates/bevy_asset/src/meta.rs:31; crates/bevy_asset/src/meta.rs:54; crates/bevy_asset/src/meta.rs:63; crates/bevy_asset/src/meta.rs:188; crates/bevy_asset/src/loader.rs:106. Planned check: bash checks/requirement asset-loading HAS-085 (no runner yet)."
-  covers "729c5c43-d253-412a-88da-053e93468288" digest "sha256-ears-utf8-v1:69f74e8a5c93f718d16e4f425a7086f96c6b1e69d6bdab8e0744e897180c41ce"
+  covers "729c5c43-d253-412a-88da-053e93468288" digest "sha256-ears-utf8-v1:a3e1885b0cf404771615ea68c1efecff7490bd76b6edf642cae9b10413719740"
 end
 
 requirement Has086ProcessorState:
@@ -1056,9 +1056,9 @@ requirement Has088AssetProcessing:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-processing/spec.md#requirement-has-088-asset-processing"
-  THE `hearth_asset` SHALL PROVE "When the processor processes a source asset whose hash or process dependencies differ from its recorded processed info, the Hearth asset module shall follow the action in its meta file (run the named processor, copy the bytes for a load action, or skip the asset for an ignore action), else run the default processor for its full extension, else copy the bytes, and write the output and a meta file holding the new processed info through the processed writer of its source."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/processor/mod.rs:1053; crates/bevy_asset/src/processor/mod.rs:1075; crates/bevy_asset/src/processor/mod.rs:1165; crates/bevy_asset/src/processor/mod.rs:1225; crates/bevy_asset/src/processor/mod.rs:1218. Planned check: bash checks/requirement asset-processing HAS-088 (no runner yet)."
-  covers "d30998fe-9868-4722-8460-91fd1bb755a7" digest "sha256-ears-utf8-v1:6f99ff9284ae8392c9c9a3d0ea22fe3ec85b34d6362306da2a2c6c4fe4f010ae"
+  THE `hearth_asset` SHALL PROVE "When the processor processes a source asset whose hash or process dependencies differ from its recorded processed info, the Hearth asset module shall follow the action in its meta file (run the named processor, copy the bytes for a load action, or skip the asset for an ignore action), else run the default processor registered for its exact full extension, else copy the bytes under the default meta of the loader for its extension or, with no loader, an ignore meta, and write the output and a meta file holding the new processed info through the processed writer of its source."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/processor/mod.rs:1053; crates/bevy_asset/src/processor/mod.rs:1075; crates/bevy_asset/src/processor/mod.rs:1086; crates/bevy_asset/src/processor/mod.rs:1165; crates/bevy_asset/src/processor/mod.rs:1225; crates/bevy_asset/src/processor/mod.rs:1218. Planned check: bash checks/requirement asset-processing HAS-088 (no runner yet)."
+  covers "d30998fe-9868-4722-8460-91fd1bb755a7" digest "sha256-ears-utf8-v1:08db0e8b8964539c729cac00bf7cb55a3357aa2e5a8b05cf472a2c87da124333"
 end
 
 requirement Has089LoadTransformAndSave:
@@ -1068,9 +1068,9 @@ requirement Has089LoadTransformAndSave:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-processing/spec.md#requirement-has-089-load-transform-and-save"
-  THE `hearth_asset` SHALL PROVE "When the load-transform-and-save processor runs, the Hearth asset module shall load the source with its loader and loader settings, record the load dependencies as process dependencies, transform the loaded asset and its labeled sub-assets with the transformer settings, save the result with the saver settings, and write a processed meta file whose load action names the saver output loader by full type path with the loader settings returned by the saver."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/processor/process.rs:194; crates/bevy_asset/src/processor/process.rs:348; crates/bevy_asset/src/processor/process.rs:268; crates/bevy_asset/src/processor/mod.rs:1218. Planned check: bash checks/requirement asset-processing HAS-089 (no runner yet)."
-  covers "872ec53a-a1d0-479f-a757-d5757aa39e1b" digest "sha256-ears-utf8-v1:bdb1b3441813ad44601da594d05907df4ce4da65e864058dc34f87bb303b51e3"
+  THE `hearth_asset` SHALL PROVE "When the load-transform-and-save processor runs, the Hearth asset module shall load the source with its loader and loader settings, record the load dependencies as process dependencies, pass the loaded asset with its labeled sub-assets and the transformer settings to the transformer, which decides whether to change the root value or any sub-asset, save the asset it returns with its labeled sub-assets using the saver settings, and write a processed meta file whose load action names the saver output loader by full type path with the loader settings returned by the saver."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/processor/process.rs:194; crates/bevy_asset/src/processor/process.rs:348; crates/bevy_asset/src/processor/process.rs:207; crates/bevy_asset/src/processor/process.rs:268; crates/bevy_asset/src/processor/mod.rs:1218. Planned check: bash checks/requirement asset-processing HAS-089 (no runner yet)."
+  covers "872ec53a-a1d0-479f-a757-d5757aa39e1b" digest "sha256-ears-utf8-v1:cf2c781159404c5a39f1865184d6bea609cb2ac059e02c0514d01eccb4a02d78"
 end
 
 requirement Has090HashBasedReprocessing:
@@ -1080,9 +1080,9 @@ requirement Has090HashBasedReprocessing:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-processing/spec.md#requirement-has-090-hash-based-reprocessing"
-  THE `hearth_asset` SHALL PROVE "When the processor starts or a source changes, the Hearth asset module shall hash the meta bytes followed by the source bytes, skip an asset whose hash equals its recorded hash and whose recorded process dependencies all keep their recorded full hashes, process it otherwise, and queue the dependents of each processed asset for processing."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/processor/mod.rs:1108; crates/bevy_asset/src/meta.rs:285; crates/bevy_asset/src/processor/mod.rs:1125; crates/bevy_asset/src/processor/mod.rs:1641. Planned check: bash checks/requirement asset-processing HAS-090 (no runner yet)."
-  covers "48cb1809-213e-4792-a07f-48746aaeeac7" digest "sha256-ears-utf8-v1:c479fc72f2cb063479e8af7b47ca4e3cd343e4975a82b6c92e2feda5368b8b4f"
+  THE `hearth_asset` SHALL PROVE "When the processor starts or a source changes, the Hearth asset module shall hash the meta bytes followed by the source bytes, skip an asset whose hash equals its recorded hash and whose recorded process dependencies all keep their recorded full hashes, process it otherwise, queue the dependents of each processed asset for processing, and run the processor of an asset at most once for one change of its source or process dependencies."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/processor/mod.rs:1108; crates/bevy_asset/src/meta.rs:285; crates/bevy_asset/src/processor/mod.rs:1125; crates/bevy_asset/src/processor/mod.rs:1641. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement asset-processing HAS-090 (no runner yet)."
+  covers "48cb1809-213e-4792-a07f-48746aaeeac7" digest "sha256-ears-utf8-v1:c1c87724b87b8e4a44d6301b608e5156aac4b54cc3ceb787b3d98260cef5f4b7"
 end
 
 requirement Has091ProcessedFolderCleanup:
@@ -1104,9 +1104,9 @@ requirement Has092ProcessorTransactionLog:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-processing/spec.md#requirement-has-092-processor-transaction-log"
-  THE `hearth_asset` SHALL PROVE "The Hearth asset module shall append a Begin entry for a path before writing its processed output and an End entry only after its output and meta are written, in the transaction log, by default imported_assets/log, under the asset base path on native targets, and at the next processor start treat a missing log as empty, delete the processed asset and meta of each path that began without ending, and delete all processed assets of every processed source for a log that cannot be read or holds an unrecoverable error entry, a duplicate Begin or an End without a Begin."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/processor/mod.rs:1164; crates/bevy_asset/src/processor/mod.rs:1242; crates/bevy_asset/src/processor/log.rs:119; crates/bevy_asset/src/processor/log.rs:121; crates/bevy_asset/src/processor/log.rs:137; crates/bevy_asset/src/processor/log.rs:76; crates/bevy_asset/src/processor/mod.rs:1277; crates/bevy_asset/src/processor/mod.rs:1319. Planned check: bash checks/requirement asset-processing HAS-092 (no runner yet)."
-  covers "0281bb2f-e4de-4fd0-9080-1b195ec59b5f" digest "sha256-ears-utf8-v1:07074ad5270d21324a6a15c3b8bced28a8a90bf51d15c50378c9841f0c3c8817"
+  THE `hearth_asset` SHALL PROVE "The Hearth asset module shall append a Begin entry for a path before writing its processed output and an End entry only after its output and meta are written, in the transaction log, by default imported_assets/log under the asset base path on native targets and as a relative path on wasm32, and at the next processor start treat a missing log as empty, delete the processed asset and meta of each path that began without ending, delete all processed assets of every processed source for a log that cannot be read or parsed, holds an unrecoverable error entry, a duplicate Begin or an End without a Begin, or has an unfinished path whose processed files cannot be removed, then replace the log with a new empty log, and stop the processor with an error, without terminating the process, for a failed deletion of all processed assets, a failed creation of the new log or a failed write of a log entry."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/processor/mod.rs:1164; crates/bevy_asset/src/processor/mod.rs:1242; crates/bevy_asset/src/processor/log.rs:119; crates/bevy_asset/src/processor/log.rs:123; crates/bevy_asset/src/processor/log.rs:137; crates/bevy_asset/src/processor/log.rs:161; crates/bevy_asset/src/processor/log.rs:76; crates/bevy_asset/src/processor/log.rs:168; crates/bevy_asset/src/processor/mod.rs:1277; crates/bevy_asset/src/processor/mod.rs:1279; crates/bevy_asset/src/processor/mod.rs:1319. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement asset-processing HAS-092 (no runner yet)."
+  covers "0281bb2f-e4de-4fd0-9080-1b195ec59b5f" digest "sha256-ears-utf8-v1:f037904b983fbb4705cfe2027923cad27405720e601fd1ec98612eaa9fd86b4b"
 end
 
 requirement Has093DefaultProcessorMetaFiles:
@@ -1116,9 +1116,9 @@ requirement Has093DefaultProcessorMetaFiles:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-processing/spec.md#requirement-has-093-default-processor-meta-files"
-  THE `hearth_asset` SHALL PROVE "When a default meta file is written for a path through the processor, the Hearth asset module shall return a meta already exists error for a path whose unprocessed source already has a meta file, and otherwise write to the unprocessed source a process meta with default settings that names the default processor for its full extension by short type path for a short path that resolves to one processor and by full type path otherwise, or the default loader meta for an extension with no default processor."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/processor/mod.rs:433; crates/bevy_asset/src/processor/mod.rs:448; crates/bevy_asset/src/processor/mod.rs:466; crates/bevy_asset/src/server/mod.rs:1659. Planned check: bash checks/requirement asset-processing HAS-093 (no runner yet)."
-  covers "9e288051-e76e-4dfe-90cf-6c4bda7985f5" digest "sha256-ears-utf8-v1:01981502a190fa8150026b2aae691f65b12d79541bdb92609217e53698477a77"
+  THE `hearth_asset` SHALL PROVE "When a default meta file is written for a path through the processor, the Hearth asset module shall return a meta already exists error for a path whose unprocessed source already has a meta file, and otherwise write to the unprocessed source a process meta with default settings that names the default processor for its full extension by short type path for a short path that resolves to one processor and by full type path otherwise, or the default loader meta for an extension with no default processor, and return a missing loader error for an extension with neither, an IO or HTTP error from a failed check for an existing meta, and a missing source or missing writer error."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/processor/mod.rs:433; crates/bevy_asset/src/processor/mod.rs:448; crates/bevy_asset/src/processor/mod.rs:466; crates/bevy_asset/src/processor/mod.rs:471; crates/bevy_asset/src/server/mod.rs:1659; crates/bevy_asset/src/server/mod.rs:1664. Planned check: bash checks/requirement asset-processing HAS-093 (no runner yet)."
+  covers "9e288051-e76e-4dfe-90cf-6c4bda7985f5" digest "sha256-ears-utf8-v1:6e2278eb785a1f23de6533cc73dc50d13bc7404f2053a0a41248bbf432bb981d"
 end
 
 requirement Has094ReadingProcessedAndSourceAssets:
@@ -1128,9 +1128,9 @@ requirement Has094ReadingProcessedAndSourceAssets:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/asset-processing/spec.md#requirement-has-094-reading-processed-and-source-assets"
-  THE `hearth_asset` SHALL PROVE "Where the asset mode is processed and the asset processor is enabled, the Hearth asset module shall make each asset or meta read through the processed reader of a source wait until that path is processed and each directory read wait until processing finishes, return a not found error for a path whose processing failed or that the processor does not know, hold the transaction lock of the path while reading, and read the bytes of the asset being processed from the unprocessed reader of its source."
-  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/processor_gated.rs:49; crates/bevy_asset/src/io/processor_gated.rs:103; crates/bevy_asset/src/io/source.rs:580; crates/bevy_asset/src/processor/mod.rs:166; crates/bevy_asset/src/lib.rs:383; crates/bevy_asset/src/processor/mod.rs:1179. Planned check: bash checks/requirement asset-processing HAS-094 (no runner yet)."
-  covers "6a183f20-b5d9-464e-bd40-0adc5fb6e587" digest "sha256-ears-utf8-v1:8b7b5ed29c08257b5fae01f9ed1500b7d972b416d0fbfa97fb3a3f1f1e120c94"
+  THE `hearth_asset` SHALL PROVE "Where the asset mode is processed and the asset processor is enabled (by default when the asset_processor cargo feature is on), the Hearth asset module shall make each asset or meta read through the processed reader of a source wait until that path is processed and each directory listing or directory check wait until processing finishes, return a not found error for a path whose processing failed or that the processor does not know, hold the transaction lock of the path while reading, read the bytes of the asset being processed from the unprocessed reader of its source, and serve nested loads made during processing from the processed reader."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/io/processor_gated.rs:49; crates/bevy_asset/src/io/processor_gated.rs:72; crates/bevy_asset/src/io/processor_gated.rs:103; crates/bevy_asset/src/io/processor_gated.rs:114; crates/bevy_asset/src/io/source.rs:580; crates/bevy_asset/src/processor/mod.rs:166; crates/bevy_asset/src/lib.rs:386; crates/bevy_asset/src/processor/mod.rs:1179. Planned check: bash checks/requirement asset-processing HAS-094 (no runner yet)."
+  covers "6a183f20-b5d9-464e-bd40-0adc5fb6e587" digest "sha256-ears-utf8-v1:965384966ab26644ab383255edb12c524bb4e4132df3e65f25bc527732d32f68"
 end
 
 requirement Has095AssetTransformers:
@@ -1188,9 +1188,9 @@ requirement Has099ImageConstruction:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-core/spec.md#requirement-has-099-image-construction"
-  THE `hearth_image` SHALL PROVE "The Hearth image module shall construct an image from an extent, a texture dimension, data, a format and asset usages with one mip level, one sample and texture binding, copy source and copy destination usages, fill the data by repeating the given pixel bytes up to the byte size of the extent for a filled construction, leave the data absent for an uninitialised construction, and, only in builds with debug assertions, panic for raw data of a format with a per-pixel size whose length differs from the byte size of its extent and format."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/image.rs:1123; crates/bevy_image/src/image.rs:1143; crates/bevy_image/src/image.rs:1206; crates/bevy_image/src/image.rs:2377. Planned check: bash checks/requirement image-core HAS-099 (no runner yet)."
-  covers "3fd1884a-d1ff-4e15-b9b4-bf1941bd87a2" digest "sha256-ears-utf8-v1:98973ac11da7df10d8b4f910543b86fbfb7b64c077c99dd163bd31911cd418aa"
+  THE `hearth_image` SHALL PROVE "The Hearth image module shall construct an image from an extent, a texture dimension, data, a format and asset usages with one mip level, one sample and texture binding, copy source and copy destination usages, fill the data by repeating the given pixel bytes up to the byte size of the extent for a filled construction of a format with a non-zero per-pixel size and leave the data absent for a filled construction of any other format, leave the data absent for an uninitialised construction, and, only in builds with debug assertions, panic for raw data of a format with a per-pixel size whose length differs from the byte size of its extent and format or for fill bytes that are not a whole number of pixels or exceed that byte size."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/image.rs:1123; crates/bevy_image/src/image.rs:1131; crates/bevy_image/src/image.rs:1143; crates/bevy_image/src/image.rs:1206; crates/bevy_image/src/image.rs:1214; crates/bevy_image/src/image.rs:1218; crates/bevy_image/src/image.rs:2377. Planned check: bash checks/requirement image-core HAS-099 (no runner yet)."
+  covers "3fd1884a-d1ff-4e15-b9b4-bf1941bd87a2" digest "sha256-ears-utf8-v1:8b60c6400d481dca04797d71cd21a3a15b965e8dcc74932dbbbf6a051737f1c3"
 end
 
 requirement Has100ImageSizeQueries:
@@ -1212,9 +1212,9 @@ requirement Has101ImageResizeAndReinterpretation:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-core/spec.md#requirement-has-101-image-resize-and-reinterpretation"
-  THE `hearth_image` SHALL PROVE "When an image is resized, the Hearth image module shall set the new extent and truncate or zero-extend initialised data to its byte size, keep the pixels anchored at the top left with zero-filled new space for an in-place resize, and change only the extent for a reinterpretation, returning an incompatible sizes error for a new extent with a different pixel count."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/image.rs:1338; crates/bevy_image/src/image.rs:1349; crates/bevy_image/src/image.rs:1368. Planned check: bash checks/requirement image-core HAS-101 (no runner yet)."
-  covers "4031795f-9715-42cf-98ee-27fb52f64d18" digest "sha256-ears-utf8-v1:8fe48676a69cc0dd74dc81685bb4b8601c89f3691f0f56749cb606a99b1c1198"
+  THE `hearth_image` SHALL PROVE "When an image is resized, the Hearth image module shall set the new extent and, for a format with a per-pixel size, truncate or zero-extend initialised data to its byte size, keep the pixels anchored at the top left with zero-filled new space for an in-place resize of initialised data, set the new extent and mark the image to copy on resize for an in-place resize of an image without data, leave an image of a format without a per-pixel size unchanged by an in-place resize, and change only the extent for a reinterpretation, returning an incompatible sizes error for a new extent with a different pixel count."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/image.rs:1338; crates/bevy_image/src/image.rs:1349; crates/bevy_image/src/image.rs:1368; crates/bevy_image/src/image.rs:1374. Planned check: bash checks/requirement image-core HAS-101 (no runner yet)."
+  covers "4031795f-9715-42cf-98ee-27fb52f64d18" digest "sha256-ears-utf8-v1:518704ec4b8126e8c33194413544a49d8b601f018f9d5426c09da8058aaf469a"
 end
 
 requirement Has102ArrayTextureFromStackedImages:
@@ -1224,9 +1224,9 @@ requirement Has102ArrayTextureFromStackedImages:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-core/spec.md#requirement-has-102-array-texture-from-stacked-images"
-  THE `hearth_image` SHALL PROVE "When a two-dimensional single-layer image of vertically stacked layers or a grid of tiles is converted to an array texture, the Hearth image module shall produce one array layer per stacked image or per tile in row-major order, and return an error for fewer than two layers, a non two-dimensional or layered image, a height or width not divisible by the layer, row or column count, or a compressed format."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/image.rs:1416; crates/bevy_image/src/image.rs:1454. Planned check: bash checks/requirement image-core HAS-102 (no runner yet)."
-  covers "1813ee8e-63e7-433b-8bfa-15370a6a70f4" digest "sha256-ears-utf8-v1:8c31b96dde0faee80b7120d29b53d2f1abfc492b35187b791d1cfa736b91c6e0"
+  THE `hearth_image` SHALL PROVE "When a two-dimensional single-layer image of vertically stacked layers or a grid of tiles is converted to an array texture, the Hearth image module shall produce one array layer per stacked image or per tile in row-major order, checking in this order and returning a not enough layers error for fewer than two layers, a wrong dimension error for a non two-dimensional image, an invalid layer count error for a layered image, a not divisible error for a height or width not divisible by the layer, row or column count, and, only for a grid conversion of an image with data, an invalid texture format error for a format without a per-pixel size such as a compressed format."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/image.rs:1416; crates/bevy_image/src/image.rs:1454; crates/bevy_image/src/image.rs:1503. Planned check: bash checks/requirement image-core HAS-102 (no runner yet)."
+  covers "1813ee8e-63e7-433b-8bfa-15370a6a70f4" digest "sha256-ears-utf8-v1:c218e649aff27424d1cd4a764d97a0f5158126c747682dd55f2901d633ed2b88"
 end
 
 requirement Has103PixelAccess:
@@ -1248,9 +1248,9 @@ requirement Has104ImageClear:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-core/spec.md#requirement-has-104-image-clear"
-  THE `hearth_image` SHALL PROVE "When an initialised image of a format with a non-zero per-pixel size is cleared with the bytes of one pixel, the Hearth image module shall write that pixel to every pixel of the image data, and leave an image without data unchanged."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/image.rs:1746; crates/bevy_image/src/image.rs:2377. Planned check: bash checks/requirement image-core HAS-104 (no runner yet)."
-  covers "6050e874-9ce6-49e9-b31d-48391f1cfb22" digest "sha256-ears-utf8-v1:463e903de5fb4fb1988ce09e41a575eb0f05aa5f39e70387d737aad15ff80710"
+  THE `hearth_image` SHALL PROVE "When an initialised image of a format with a non-zero per-pixel size is cleared with the bytes of one pixel, the Hearth image module shall write those bytes into every pixel of the image data, and leave an image without data unchanged."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/image.rs:1746; crates/bevy_image/src/image.rs:1762; crates/bevy_image/src/image.rs:2377. Planned check: bash checks/requirement image-core HAS-104 (no runner yet)."
+  covers "6050e874-9ce6-49e9-b31d-48391f1cfb22" digest "sha256-ears-utf8-v1:b2a57509ff758174c23bdd6cd4a0d859b5ac749b3c9e62587002e10ed1795da9"
 end
 
 requirement Has105ImageFormatConversion:
@@ -1296,9 +1296,9 @@ requirement Has108ImagePlugin:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-core/spec.md#requirement-has-108-image-plugin"
-  THE `hearth_image` SHALL PROVE "When the image plugin is added, the Hearth image module shall register the image asset, the EXR and HDR loaders where their features are enabled, the default image at the default handle and the transparent image at the transparent handle, and preregister the image loader for its supported extensions, with a linear default sampler for a plugin built with default values."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/image.rs:178; crates/bevy_image/src/image.rs:204; crates/bevy_image/src/image.rs:209; crates/bevy_image/src/image.rs:215. Planned check: bash checks/requirement image-core HAS-108 (no runner yet)."
-  covers "bc4dbff8-c3e4-431e-8357-c0f99adcb4f3" digest "sha256-ears-utf8-v1:d6d66f5a700dad8a0e34d0b834c04ce077098f2bd7849bbbbc3588a64e4d0cbd"
+  THE `hearth_image` SHALL PROVE "When the image plugin is added, the Hearth image module shall register the EXR and HDR loaders where their features are enabled, the image asset, the default image at the default handle and the transparent image at the transparent handle, register the compressed image processor and make it the default processor for the configured extensions, png, jpeg and jpg by default, where a compressed image saver feature is enabled and an asset processor exists, and preregister the image loader for its supported extensions, with a linear default sampler for a plugin built with default values."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/image.rs:178; crates/bevy_image/src/image.rs:204; crates/bevy_image/src/image.rs:209; crates/bevy_image/src/image.rs:215; crates/bevy_image/src/image.rs:239; crates/bevy_image/src/image.rs:258. Planned check: bash checks/requirement image-core HAS-108 (no runner yet)."
+  covers "bc4dbff8-c3e4-431e-8357-c0f99adcb4f3" digest "sha256-ears-utf8-v1:fbe15e3d38ebd129faf0105a2c46267b88ed467a0eddd02dd003ee1ee42bbeb0"
 end
 
 requirement Has109ImageFileFormats:
@@ -1320,9 +1320,9 @@ requirement Has110ImageDecodeFromBuffer:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-core/spec.md#requirement-has-110-image-decode-from-buffer"
-  THE `hearth_image` SHALL PROVE "When an image is decoded from a byte buffer, the Hearth image module shall resolve the format from the given MIME type, extension or format, decode it to the matching texture format with grayscale expanded to RGBA, apply the given sampler and asset usages, and return an invalid type error for an unknown or disabled MIME type or extension and a decoding error for bytes that are not a valid image of that format."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/image.rs:1589; crates/bevy_image/src/image.rs:1608; crates/bevy_image/src/image.rs:2353. Planned check: bash checks/requirement image-core HAS-110 (no runner yet)."
-  covers "7406b7c6-6786-4c55-a0f1-28c40d9e44da" digest "sha256-ears-utf8-v1:74d379da775a508fc75202c9e82d8a7ec5d1a8fee80576b8ec968b0397b44af9"
+  THE `hearth_image` SHALL PROVE "When an image is decoded from a byte buffer, the Hearth image module shall resolve the format from the given MIME type, extension or format, decode formats read by the image crate through the dynamic image conversion with grayscale expanded to RGBA, decode Basis, DDS and KTX2 buffers with their own readers for the given compressed format support without grayscale expansion, so that KTX2 can keep R8Unorm, apply the given sampler and asset usages, and return an invalid MIME type or invalid extension error for an unknown or disabled MIME type or extension, an image error for bytes that the image crate cannot decode, and the reader error, such as invalid data for a malformed KTX2 file, for Basis, DDS and KTX2 buffers."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/image.rs:1589; crates/bevy_image/src/image.rs:1608; crates/bevy_image/src/image.rs:1629; crates/bevy_image/src/image.rs:1655; crates/bevy_image/src/image.rs:2353; crates/bevy_image/src/ktx2.rs:36; crates/bevy_image/src/ktx2.rs:1216. Planned check: bash checks/requirement image-core HAS-110 (no runner yet)."
+  covers "7406b7c6-6786-4c55-a0f1-28c40d9e44da" digest "sha256-ears-utf8-v1:f39b7fc036c8e5c561659a3fd4524c1f9f8414cbde27bb32be969d54e983f568"
 end
 
 requirement Has111DynamicImageConversion:
@@ -1332,9 +1332,9 @@ requirement Has111DynamicImageConversion:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-core/spec.md#requirement-has-111-dynamic-image-conversion"
-  THE `hearth_image` SHALL PROVE "When a decoded image is converted to an image and back, the Hearth image module shall expand 8-bit grayscale to Rgba8Unorm or Rgba8UnormSrgb and 16-bit grayscale to Rgba16Unorm for an expanding conversion, keep grayscale as R or RG formats for a non-expanding conversion, add an opaque alpha to RGB data, and convert Rgba16Float and Rgba32Float images back to 32-bit float data without loss."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/image_texture_conversion.rs:11; crates/bevy_image/src/image_texture_conversion.rs:19; crates/bevy_image/src/image_texture_conversion.rs:180. Planned check: bash checks/requirement image-core HAS-111 (no runner yet)."
-  covers "901d6062-65d1-4d28-8d85-2c583d7fda95" digest "sha256-ears-utf8-v1:b51f6ebd66dffe880b13a3a4facc682e6ae28beb3381d2c2150b98a38d3af463"
+  THE `hearth_image` SHALL PROVE "When a decoded image is converted to an image and back, the Hearth image module shall expand 8-bit grayscale to Rgba8Unorm or Rgba8UnormSrgb and 16-bit grayscale to Rgba16Unorm for an expanding conversion, keep grayscale as R or RG formats for a non-expanding conversion, add an opaque alpha to RGB data, convert back only R8Unorm, Rg8Unorm, Rgba8UnormSrgb, Bgra8Unorm, Bgra8UnormSrgb, Rgba16Float and Rgba32Float images, the two float formats to 32-bit float data without loss, and return an unsupported format error for any other format, including Rgba8Unorm and Rgba16Unorm, and an uninitialised image error for an image without data."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/image_texture_conversion.rs:11; crates/bevy_image/src/image_texture_conversion.rs:19; crates/bevy_image/src/image_texture_conversion.rs:180; crates/bevy_image/src/image_texture_conversion.rs:228. Planned check: bash checks/requirement image-core HAS-111 (no runner yet)."
+  covers "901d6062-65d1-4d28-8d85-2c583d7fda95" digest "sha256-ears-utf8-v1:69928762b8445ba71dd7ec422ef041d0ccbfbb08ffe2eddd88e7fe78f07c63a5"
 end
 
 requirement Has112SerialisedImageTransfer:
@@ -1356,9 +1356,9 @@ requirement Has113ImageLoaderSettings:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-loaders/spec.md#requirement-has-113-image-loader-settings"
-  THE `hearth_image` SHALL PROVE "When an image is loaded with default loader settings, the Hearth image module shall take the format from the file extension, treat colour data as sRGB, use the default sampler, keep the image in both the main and render worlds and expand grayscale images to RGBA."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/image_loader.rs:171; crates/bevy_image/src/image_loader.rs:212; crates/bevy_image/src/image_loader.rs:239; crates/bevy_image/src/image.rs:1656. Planned check: bash checks/requirement image-loaders HAS-113 (no runner yet)."
-  covers "fa5dd7fa-ed9e-4f10-a8e8-774d61be6f0b" digest "sha256-ears-utf8-v1:61d8a3178f6d8d0e0af9e5d8933ec37fe5fd7c9bd4d19af7e8e9bf98073f5a07"
+  THE `hearth_image` SHALL PROVE "When an image is loaded with default loader settings, the Hearth image module shall take the format from the file extension, treat colour data as sRGB, use the default sampler, keep the image in both the main and render worlds and expand grayscale images to RGBA, except under a texture_format override of at most 2 components, and relabel the decoded image with any texture_format override."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/image_loader.rs:171; crates/bevy_image/src/image_loader.rs:163; crates/bevy_image/src/image_loader.rs:212; crates/bevy_image/src/image_loader.rs:239; crates/bevy_image/src/image_loader.rs:255; crates/bevy_image/src/image_texture_conversion.rs:27; crates/bevy_image/src/image.rs:1656. Planned check: bash checks/requirement image-loaders HAS-113 (no runner yet)."
+  covers "fa5dd7fa-ed9e-4f10-a8e8-774d61be6f0b" digest "sha256-ears-utf8-v1:d74970b6da2ed14980a9f7028c7f1579a0ed68191d408fb30a4e577d64df6c92"
 end
 
 requirement Has114ImageLoaderErrors:
@@ -1380,9 +1380,9 @@ requirement Has115ArrayLayoutOnLoad:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-loaders/spec.md#requirement-has-115-array-layout-on-load"
-  THE `hearth_image` SHALL PROVE "When an image is loaded with an array layout, the Hearth image module shall make a 2D array texture whose layer count is the RowCount rows or the image height divided by RowHeight pixels for a vertical stack, or one layer per tile in row-major order for a GridCount of columns and rows or a GridSize whose columns and rows are the image width and height divided by the tile size, and return an array layout error for fewer than 2 layers, a height or width the row or column count does not divide, an already layered or non-2D image, or a grid over a block-compressed format."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/image_loader.rs:259; crates/bevy_image/src/image_loader.rs:266; crates/bevy_image/src/image_loader.rs:269; crates/bevy_image/src/image_loader.rs:275; crates/bevy_image/src/image.rs:1416; crates/bevy_image/src/image.rs:1454; crates/bevy_image/src/image.rs:1509. Planned check: bash checks/requirement image-loaders HAS-115 (no runner yet)."
-  covers "68feb3cd-5ffa-4040-b644-04df66fde03b" digest "sha256-ears-utf8-v1:43b901d5e58bef530f863793a09294a96fa8b33045af395c4b3342d14ba2a6a7"
+  THE `hearth_image` SHALL PROVE "When an image is loaded with an array layout, the Hearth image module shall make a 2D array texture whose layer count is the RowCount rows or the image height divided by RowHeight pixels rounded down for a vertical stack, or one layer per tile in row-major order for a GridCount of columns and rows or a GridSize whose columns and rows are the image width and height divided by the tile size rounded down, and return an array layout error for fewer than 2 layers, a height or width the row or column count does not divide, an already layered or non-2D image, or a grid over a block-compressed image with pixel data."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/image_loader.rs:259; crates/bevy_image/src/image_loader.rs:266; crates/bevy_image/src/image_loader.rs:269; crates/bevy_image/src/image_loader.rs:275; crates/bevy_image/src/image.rs:1416; crates/bevy_image/src/image.rs:1454; crates/bevy_image/src/image.rs:1503; crates/bevy_image/src/image.rs:1509. Planned check: bash checks/requirement image-loaders HAS-115 (no runner yet)."
+  covers "68feb3cd-5ffa-4040-b644-04df66fde03b" digest "sha256-ears-utf8-v1:d1c58adcde68a55138eefe1e066791de57bff0376f37dc1b505d4aa04c8f7a15"
 end
 
 requirement Has116HDRAndEXRLoading:
@@ -1392,9 +1392,9 @@ requirement Has116HDRAndEXRLoading:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-loaders/spec.md#requirement-has-116-hdr-and-exr-loading"
-  THE `hearth_image` SHALL PROVE "When a Radiance HDR or OpenEXR file is loaded, the Hearth image module shall produce an Rgba32Float image with alpha 1 for HDR input and keep the asset usage from the loader settings."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/hdr_texture_loader.rs:43; crates/bevy_image/src/exr_texture_loader.rs:46. Planned check: bash checks/requirement image-loaders HAS-116 (no runner yet)."
-  covers "2e04121d-4f54-43b7-ade4-d5ee1b8b4070" digest "sha256-ears-utf8-v1:6e397c4585cbb1b30a3b9ff94f7f0833e89357ab57023958b89107bdaeaab83c"
+  THE `hearth_image` SHALL PROVE "When a Radiance HDR file (hdr feature) or OpenEXR file (exr feature) is loaded, the Hearth image module shall produce an Rgba32Float image with alpha 1 for HDR input and an alpha channel always present for EXR input, keep the asset usage from the loader settings, and return an I/O error for unreadable bytes or an image decode error for undecodable data."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/hdr_texture_loader.rs:43; crates/bevy_image/src/hdr_texture_loader.rs:59; crates/bevy_image/src/hdr_texture_loader.rs:24; crates/bevy_image/src/exr_texture_loader.rs:46; crates/bevy_image/src/exr_texture_loader.rs:56; crates/bevy_image/src/exr_texture_loader.rs:26. Planned check: bash checks/requirement image-loaders HAS-116 (no runner yet)."
+  covers "2e04121d-4f54-43b7-ade4-d5ee1b8b4070" digest "sha256-ears-utf8-v1:6a7465b0758c90b397af94f2834a1f8c4a95dca680451b00b8b6b2095c084419"
 end
 
 requirement Has117KTX2Loading:
@@ -1404,9 +1404,9 @@ requirement Has117KTX2Loading:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-loaders/spec.md#requirement-has-117-ktx2-loading"
-  THE `hearth_image` SHALL PROVE "When a KTX2 file is loaded, the Hearth image module shall take its size, layer, face and mip level counts from the header, decompress zlib (flate2 feature) or zstd (zstd_rust or zstd_c feature) supercompressed levels, take the format from the header format or else the first basic data format descriptor, and return an error for an unsupported supercompression scheme or a format the device does not support."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/ktx2.rs:30; crates/bevy_image/src/ktx2.rs:53; crates/bevy_image/src/ktx2.rs:107; crates/bevy_image/src/ktx2.rs:248; crates/bevy_image/src/ktx2.rs:396; crates/bevy_image/src/ktx2.rs:1205. Planned check: bash checks/requirement image-loaders HAS-117 (no runner yet)."
-  covers "b0b6a649-b17f-404e-b813-d91d38c359c8" digest "sha256-ears-utf8-v1:39e750d8e4bfdc78e0b3bde3ff39ff8497ba7ba8fa0859d128ffabdedeb993e2"
+  THE `hearth_image` SHALL PROVE "When a KTX2 file is loaded (ktx2 feature), the Hearth image module shall take its size, layer, face and mip level counts from the header, decompress zlib (zlib feature) or zstd (zstd_rust or zstd_c feature, zstd_c taking precedence) supercompressed levels, take the format from the header format or else the first basic data format descriptor, convert R8 and RG8 data loaded with is_srgb true from sRGB to linear R8Unorm or Rg8Unorm, expand RGB8 data to RGBA8, and return an error for an unsupported supercompression scheme or a format the device does not support."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/ktx2.rs:30; crates/bevy_image/src/ktx2.rs:53; crates/bevy_image/src/ktx2.rs:55; crates/bevy_image/src/ktx2.rs:69; crates/bevy_image/src/ktx2.rs:85; crates/bevy_image/src/ktx2.rs:107; crates/bevy_image/src/ktx2.rs:112; crates/bevy_image/src/ktx2.rs:146; crates/bevy_image/src/ktx2.rs:248; crates/bevy_image/src/ktx2.rs:396; crates/bevy_image/src/ktx2.rs:1205. Planned check: bash checks/requirement image-loaders HAS-117 (no runner yet)."
+  covers "b0b6a649-b17f-404e-b813-d91d38c359c8" digest "sha256-ears-utf8-v1:eaf2b0102695fa29d4ea6ebb8a86b856c3cf6e2fb3cd78147bbe90696d12728b"
 end
 
 requirement Has118BasisUniversalTranscoding:
@@ -1416,9 +1416,9 @@ requirement Has118BasisUniversalTranscoding:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-loaders/spec.md#requirement-has-118-basis-universal-transcoding"
-  THE `hearth_image` SHALL PROVE "When a Basis Universal file or a UASTC KTX2 texture is loaded, the Hearth image module shall transcode it to the first of ASTC 4x4, BC7, ETC2 RGBA8 and uncompressed RGBA8 that the device supports, choosing sRGB variants from is_srgb, except that a UASTC KTX2 texture with a red-only or red-green layout goes to BC4 or BC5, then EAC R11 or RG11, then R8Unorm or Rg8Unorm."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/basis.rs:8; crates/bevy_image/src/basis.rs:122; crates/bevy_image/src/ktx2.rs:172; crates/bevy_image/src/ktx2.rs:310. Planned check: bash checks/requirement image-loaders HAS-118 (no runner yet)."
-  covers "7d2a2573-6c4f-432b-b1f5-60328966f395" digest "sha256-ears-utf8-v1:0985bf0a533db70336fb5b5fb52b23a9ae8515b91f788b2c6778f7b061dc1e0f"
+  THE `hearth_image` SHALL PROVE "When a Basis Universal file or a UASTC KTX2 texture is loaded (basis-universal feature), the Hearth image module shall transcode it to the first of ASTC 4x4, BC7, ETC2 RGBA8 and uncompressed RGBA8 that the device supports, choosing sRGB variants from is_srgb, except that a UASTC KTX2 texture with a red-only or red-green layout goes to BC4 or BC5, then EAC R11 or RG11, then R8Unorm or Rg8Unorm, and validate Basis file checksums only in debug builds."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/basis.rs:8; crates/bevy_image/src/basis.rs:15; crates/bevy_image/src/basis.rs:122; crates/bevy_image/src/ktx2.rs:172; crates/bevy_image/src/ktx2.rs:310. Planned check: bash checks/requirement image-loaders HAS-118 (no runner yet)."
+  covers "7d2a2573-6c4f-432b-b1f5-60328966f395" digest "sha256-ears-utf8-v1:a0fabb905ef61b1f1e771ec131ff20139b8e81803ee833bacaeaa4780974cff1"
 end
 
 requirement Has119DDSLoading:
@@ -1428,9 +1428,9 @@ requirement Has119DDSLoading:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-loaders/spec.md#requirement-has-119-dds-loading"
-  THE `hearth_image` SHALL PROVE "When a DDS file is loaded, the Hearth image module shall map its D3D or DXGI pixel format to the matching texture format with the sRGB variant chosen by is_srgb, expand 24-bit RGB data to RGBA8, load its mip levels, array layers or depth slices and cube faces, and return an error for an unsupported format, a format the device does not support or an incomplete cube map."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/dds.rs:20; crates/bevy_image/src/dds.rs:40; crates/bevy_image/src/dds.rs:52; crates/bevy_image/src/dds.rs:105; crates/bevy_image/src/dds.rs:134. Planned check: bash checks/requirement image-loaders HAS-119 (no runner yet)."
-  covers "4d17826d-bc45-4735-9610-ec686cc04478" digest "sha256-ears-utf8-v1:46423c8961b6e5eff48c1399db6f9951ba0be7b716acf2eb6ff24502a6e28fb9"
+  THE `hearth_image` SHALL PROVE "When a DDS file is loaded (dds feature), the Hearth image module shall map its D3D or DXGI pixel format to the matching texture format with the sRGB variant chosen by is_srgb, expand 24-bit RGB data to RGBA8, load its mip levels (a count of 0 becoming 1), array layers or depth slices and cube faces, and return an error for an unsupported format, a format the device does not support or an incomplete cube map."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/dds.rs:20; crates/bevy_image/src/dds.rs:30; crates/bevy_image/src/dds.rs:40; crates/bevy_image/src/dds.rs:52; crates/bevy_image/src/dds.rs:70; crates/bevy_image/src/dds.rs:105; crates/bevy_image/src/dds.rs:134. Planned check: bash checks/requirement image-loaders HAS-119 (no runner yet)."
+  covers "4d17826d-bc45-4735-9610-ec686cc04478" digest "sha256-ears-utf8-v1:c0b46a9867e4375bc9dd23cd820e152cfe3851c0be615bdea42f098c7ed71b70"
 end
 
 requirement Has120ImageSaving:
@@ -1440,9 +1440,9 @@ requirement Has120ImageSaving:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-loaders/spec.md#requirement-has-120-image-saving"
-  THE `hearth_image` SHALL PROVE "When an image is saved with the image saver, the Hearth image module shall encode R8Unorm, Rgba8Unorm and Rgba8UnormSrgb images as PNG in the format from the settings or the file extension, return loader settings that restore the texture format, and return an error for a missing or unknown extension, an image without pixel data, a format other than PNG or any other texture format."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/saver.rs:29; crates/bevy_image/src/saver.rs:36; crates/bevy_image/src/saver.rs:50; crates/bevy_image/src/saver.rs:96. Planned check: bash checks/requirement image-loaders HAS-120 (no runner yet)."
-  covers "e3059518-61ad-46d1-a042-e04a41d445aa" digest "sha256-ears-utf8-v1:25593181aa7c92acba5cd8553704808e96ec43ebb887a0afc89a8299ead7a715"
+  THE `hearth_image` SHALL PROVE "When an image is saved with the image saver, the Hearth image module shall encode R8Unorm, Rgba8Unorm and Rgba8UnormSrgb images as PNG (png feature) in the format from the settings or the file extension, return loader settings that restore the texture format, and return an error for a missing or unknown extension, an image without pixel data, a format other than PNG or any other texture format, without converting the image."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/saver.rs:29; crates/bevy_image/src/saver.rs:36; crates/bevy_image/src/saver.rs:45; crates/bevy_image/src/saver.rs:50; crates/bevy_image/src/saver.rs:60; crates/bevy_image/src/saver.rs:96. Planned check: bash checks/requirement image-loaders HAS-120 (no runner yet)."
+  covers "e3059518-61ad-46d1-a042-e04a41d445aa" digest "sha256-ears-utf8-v1:8bad1c113e2eff285f3ec905296d8be92ac13cf049ab6e2e72e5d97b6835b8a0"
 end
 
 requirement Has121CompressedImageSaver:
@@ -1452,9 +1452,9 @@ requirement Has121CompressedImageSaver:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-loaders/spec.md#requirement-has-121-compressed-image-saver"
-  THE `hearth_image` SHALL PROVE "The Hearth image module shall compress an image with the compressed image saver to a zstd-supercompressed KTX2 file with the ctt backend, which takes precedence, or else to a UASTC Basis file with the universal backend, return loader settings naming that file format and the input sRGB state, and return the NormalMapMustBeLinear error for an sRGB image marked as a normal map, the UninitializedImage error for an image without pixel data and, with ctt, a CompressionFailed error for a mip level count other than 1."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/compressed_image_saver/mod.rs:129; crates/bevy_image/src/compressed_image_saver/mod.rs:137; crates/bevy_image/src/compressed_image_saver/ctt.rs:19; crates/bevy_image/src/compressed_image_saver/ctt.rs:30; crates/bevy_image/src/compressed_image_saver/ctt.rs:85; crates/bevy_image/src/compressed_image_saver/universal.rs:14. Planned check: bash checks/requirement image-loaders HAS-121 (no runner yet)."
-  covers "fc38ac86-1ff1-40e1-840a-cb62bb4ddbdd" digest "sha256-ears-utf8-v1:c79ee97092e5a7e217a69f9df03332938404be145800aa6dde3312ea3da2ba69"
+  THE `hearth_image` SHALL PROVE "The Hearth image module shall compress an image with the compressed image saver to a zstd-supercompressed KTX2 file with the ctt backend, which takes precedence, or else to a UASTC Basis file with the universal backend reading the pixel data as 4 channels, return loader settings naming that file format and the input sRGB state, and return the NormalMapMustBeLinear error for an sRGB image marked as a normal map, the UninitializedImage error for an image without pixel data and, with ctt, a CompressionFailed error for a mip level count other than 1."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/compressed_image_saver/mod.rs:129; crates/bevy_image/src/compressed_image_saver/mod.rs:137; crates/bevy_image/src/compressed_image_saver/ctt.rs:19; crates/bevy_image/src/compressed_image_saver/ctt.rs:30; crates/bevy_image/src/compressed_image_saver/ctt.rs:26; crates/bevy_image/src/compressed_image_saver/ctt.rs:87; crates/bevy_image/src/compressed_image_saver/universal.rs:14; crates/bevy_image/src/compressed_image_saver/universal.rs:44; crates/bevy_image/src/compressed_image_saver/mod.rs:5. Planned check: bash checks/requirement image-loaders HAS-121 (no runner yet)."
+  covers "fc38ac86-1ff1-40e1-840a-cb62bb4ddbdd" digest "sha256-ears-utf8-v1:10d7c9cb4470830aa2719e552ac9390a1390b3742ee27587f7b9baa21ad63290"
 end
 
 requirement Has122CompressedImageSaverDefaults:
@@ -1488,9 +1488,9 @@ requirement Has124CompressedBCFormatChoice:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/image-loaders/spec.md#requirement-has-124-compressed-bc-format-choice"
-  THE `hearth_image` SHALL PROVE "Where the ctt backend is used and the environment variable BEVY_COMPRESSED_IMAGE_SAVER_ASTC is not set, the Hearth image module shall compress normal maps and Rg8Unorm to BC5 unorm, R8Unorm to BC4 unorm, R8Snorm to BC4 snorm, Rg8Snorm to BC5 snorm, 16-bit float and packed float formats to BC6H ufloat, Rgba8Unorm, Bgra8Unorm, their sRGB variants and Rgb10a2Unorm to BC7, pass integer, Rgba8Snorm, 16-bit normalised and 32-bit float formats through uncompressed, and return an UnsupportedFormat error for depth, stencil, video and block-compressed input formats."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/compressed_image_saver/ctt_helpers.rs:74; crates/bevy_image/src/compressed_image_saver/ctt_helpers.rs:92; crates/bevy_image/src/compressed_image_saver/ctt_helpers.rs:184; crates/bevy_image/src/compressed_image_saver/ctt_helpers.rs:221; crates/bevy_image/src/compressed_image_saver/ctt.rs:55. Planned check: bash checks/requirement image-loaders HAS-124 (no runner yet)."
-  covers "0584dcfa-0b12-4ad0-aa80-21f9f9776c5a" digest "sha256-ears-utf8-v1:a211c2bc52c1f107cfab3d4667d1c106f64b1843f6432ec39081f44e4a933f06"
+  THE `hearth_image` SHALL PROVE "Where the ctt backend is used and the environment variable BEVY_COMPRESSED_IMAGE_SAVER_ASTC is not set, the Hearth image module shall compress normal maps and Rg8Unorm to BC5 unorm, R8Unorm to BC4 unorm, R8Snorm to BC4 snorm, Rg8Snorm to BC5 snorm, 16-bit float and packed float formats to BC6H ufloat, Rgba8Unorm, Bgra8Unorm, their sRGB variants and Rgb10a2Unorm to BC7, pass integer, Rgba8Snorm, 16-bit normalised and 32-bit float formats through uncompressed, re-encode block-compressed input formats to the same format, and return an UnsupportedFormat error for depth, stencil and video input formats."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/compressed_image_saver/ctt_helpers.rs:74; crates/bevy_image/src/compressed_image_saver/ctt_helpers.rs:92; crates/bevy_image/src/compressed_image_saver/ctt_helpers.rs:184; crates/bevy_image/src/compressed_image_saver/ctt_helpers.rs:157; crates/bevy_image/src/compressed_image_saver/ctt_helpers.rs:184; crates/bevy_image/src/compressed_image_saver/ctt_helpers.rs:221; crates/bevy_image/src/compressed_image_saver/ctt.rs:55. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement image-loaders HAS-124 (no runner yet)."
+  covers "0584dcfa-0b12-4ad0-aa80-21f9f9776c5a" digest "sha256-ears-utf8-v1:9b30907d797d326580c5c561bc6c09705c7ae45d5be89afb7a1abc16e85cccda"
 end
 
 requirement Has125GridAtlasLayout:
@@ -1536,9 +1536,9 @@ requirement Has128AtlasBuilder:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/texture-atlas/spec.md#requirement-has-128-atlas-builder"
-  THE `hearth_image` SHALL PROVE "When a texture atlas is built, the Hearth image module shall pack the added textures plus padding starting at the initial size (default 256 by 256) and doubling each side up to the maximum size (default 2048 by 2048), copy them into an image of the atlas format (default Rgba8UnormSrgb) converting other formats, index sections in insertion order, and return a not enough space error for textures that do not fit at the maximum size and a wrong format error for a texture of another format with conversion off."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/texture_atlas_builder.rs:58; crates/bevy_image/src/texture_atlas_builder.rs:221; crates/bevy_image/src/texture_atlas_builder.rs:261; crates/bevy_image/src/texture_atlas_builder.rs:272; crates/bevy_image/src/texture_atlas_builder.rs:287; crates/bevy_image/src/texture_atlas_builder.rs:153. Planned check: bash checks/requirement texture-atlas HAS-128 (no runner yet)."
-  covers "3fff33f0-07f6-4db4-882d-976fd69cfa67" digest "sha256-ears-utf8-v1:90a8f39d9c729b125e7d6460a1e17a7ecfea9dfa62d8202dfe006c8d4a559399"
+  THE `hearth_image` SHALL PROVE "When a texture atlas is built, the Hearth image module shall pack the added textures plus padding starting at the initial size (default 256 by 256) and doubling each side up to the maximum size (default 2048 by 2048), copy them into an image of the atlas format (default Rgba8UnormSrgb) converting other formats and leaving blank, with a logged error, the section of a texture that cannot be converted, index sections in insertion order without the padding, and return a not enough space error for textures that do not fit at the maximum size, a wrong format error for a texture of another format with conversion off and an uninitialized source texture error for a texture without pixel data."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/texture_atlas_builder.rs:58; crates/bevy_image/src/texture_atlas_builder.rs:221; crates/bevy_image/src/texture_atlas_builder.rs:261; crates/bevy_image/src/texture_atlas_builder.rs:272; crates/bevy_image/src/texture_atlas_builder.rs:282; crates/bevy_image/src/texture_atlas_builder.rs:287; crates/bevy_image/src/texture_atlas_builder.rs:153; crates/bevy_image/src/texture_atlas_builder.rs:164; crates/bevy_image/src/texture_atlas_builder.rs:132. Planned check: bash checks/requirement texture-atlas HAS-128 (no runner yet)."
+  covers "3fff33f0-07f6-4db4-882d-976fd69cfa67" digest "sha256-ears-utf8-v1:a19f167aae1526cf6ef995514288ac77ceff42d67969242b74d99e18b2d06e40"
 end
 
 requirement Has129DynamicAtlasBuilder:
@@ -1548,9 +1548,9 @@ requirement Has129DynamicAtlasBuilder:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/texture-atlas/spec.md#requirement-has-129-dynamic-atlas-builder"
-  THE `hearth_image` SHALL PROVE "When a texture is added to a dynamic atlas builder, the Hearth image module shall allocate a rectangle of the texture size plus padding inside the atlas size minus padding, place the texture after the top and left padding, copy it into the atlas image, add the section to the layout and return its index, or return a failed to allocate space error."
-  note "Bevy v0.20.1 reference: crates/bevy_image/src/dynamic_texture_atlas_builder.rs:48; crates/bevy_image/src/dynamic_texture_atlas_builder.rs:72; crates/bevy_image/src/dynamic_texture_atlas_builder.rs:84; crates/bevy_image/src/dynamic_texture_atlas_builder.rs:88; crates/bevy_image/src/dynamic_texture_atlas_builder.rs:90. Planned check: bash checks/requirement texture-atlas HAS-129 (no runner yet)."
-  covers "ba643642-b625-49c3-97c4-a8894fe57ecc" digest "sha256-ears-utf8-v1:71ce83ad54602ce4aabd890a3622723a59ba03c4519fc81c30a16ed3419d6853"
+  THE `hearth_image` SHALL PROVE "When a texture is added to a dynamic atlas builder, the Hearth image module shall allocate a rectangle of the texture size plus padding inside the atlas size minus padding, place the texture after the top and left padding, copy it into the atlas image, add the section to the layout and return its index, or return a failed to allocate space error or an uninitialized atlas or source texture error for an image without pixel data, and panic for an atlas image without main-world usage once space is allocated."
+  note "Bevy v0.20.1 reference: crates/bevy_image/src/dynamic_texture_atlas_builder.rs:48; crates/bevy_image/src/dynamic_texture_atlas_builder.rs:72; crates/bevy_image/src/dynamic_texture_atlas_builder.rs:84; crates/bevy_image/src/dynamic_texture_atlas_builder.rs:88; crates/bevy_image/src/dynamic_texture_atlas_builder.rs:90; crates/bevy_image/src/dynamic_texture_atlas_builder.rs:105. Planned check: bash checks/requirement texture-atlas HAS-129 (no runner yet)."
+  covers "ba643642-b625-49c3-97c4-a8894fe57ecc" digest "sha256-ears-utf8-v1:b8132f656813edf2d60f736360085e15b015a2d7e5e0af360c1d5e579262fc0d"
 end
 
 requirement Has130ShaderConstructors:
@@ -1572,9 +1572,9 @@ requirement Has131WESLImportPaths:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/shader/spec.md#requirement-has-131-wesl-import-paths"
-  THE `hearth_shader` SHALL PROVE "When a WESL shader is created, the Hearth shader module shall derive its import path from the path without its extension, as a custom path joining the non-empty folders with :: for an embedded:// path and as an asset path prefixed with / otherwise, and collect the absolute and package import candidates of its parsed source without duplicates."
-  note "Bevy v0.20.1 reference: crates/bevy_shader/src/shader.rs:176; crates/bevy_shader/src/shader.rs:204; crates/bevy_shader/src/shader.rs:8; crates/bevy_shader/src/shader_cache.rs:11. Planned check: bash checks/requirement shader HAS-131 (no runner yet)."
-  covers "f344ab67-8c6b-4b15-809a-73577947cfde" digest "sha256-ears-utf8-v1:8f4f2a86a96fca3ce5d0b56ef56f8de72c11ccfb9cd6b3a2017778c2a69da00e"
+  THE `hearth_shader` SHALL PROVE "When a WESL shader is created, the Hearth shader module shall derive its import path from the path without its extension, as a custom path joining the non-empty folders with :: for an embedded:// path and as an asset path prefixed with / otherwise, and collect without duplicates the absolute and package import candidates of its parsed source, skipping relative imports, shortening a package name that contains / to its last segment, and collecting none for a source that does not parse."
+  note "Bevy v0.20.1 reference: crates/bevy_shader/src/shader.rs:176; crates/bevy_shader/src/shader.rs:204; crates/bevy_shader/src/shader.rs:8; crates/bevy_shader/src/shader.rs:31; crates/bevy_shader/src/shader.rs:60; crates/bevy_shader/src/shader.rs:76; crates/bevy_shader/src/shader_cache.rs:11. Planned check: bash checks/requirement shader HAS-131 (no runner yet)."
+  covers "f344ab67-8c6b-4b15-809a-73577947cfde" digest "sha256-ears-utf8-v1:e2ebbea288252d9bb0fa9c20f9f8093e28f5693fc82c9dc422739f877158e306"
 end
 
 requirement Has132ShaderReferences:
@@ -1596,9 +1596,9 @@ requirement Has133ShaderLoader:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/shader/spec.md#requirement-has-133-shader-loader"
-  THE `hearth_shader` SHALL PROVE "When a file with the extension spv, wgsl or wesl is loaded, the Hearth shader module shall create a shader of the matching kind, apply the shader definitions from its settings only to a WESL shader, add as file dependencies the asset path imports of a WESL shader whose wesl file can be read, and fail with a parse error for a wgsl or wesl file that is not UTF-8."
-  note "Bevy v0.20.1 reference: crates/bevy_shader/src/shader.rs:268; crates/bevy_shader/src/shader.rs:294; crates/bevy_shader/src/shader.rs:307; crates/bevy_shader/src/shader.rs:341. Planned check: bash checks/requirement shader HAS-133 (no runner yet)."
-  covers "1a9d471d-0382-4848-a02c-ad99374a2e38" digest "sha256-ears-utf8-v1:9168c59bff45e8fb5add8c0a355de93c71319225bd19983e6c04c9f5594c9bd5"
+  THE `hearth_shader` SHALL PROVE "When a file with the extension spv, wgsl or wesl is loaded, the Hearth shader module shall create a shader of the matching kind, apply the shader definitions from its settings only to a WESL shader and log a warning for definitions given to another kind, add as file dependencies the asset path imports of a WESL shader whose wesl file can be read, fail with an I/O error for a file that cannot be read, and fail with a parse error for a wgsl or wesl file that is not UTF-8."
+  note "Bevy v0.20.1 reference: crates/bevy_shader/src/shader.rs:268; crates/bevy_shader/src/shader.rs:287; crates/bevy_shader/src/shader.rs:288; crates/bevy_shader/src/shader.rs:294; crates/bevy_shader/src/shader.rs:307; crates/bevy_shader/src/shader.rs:341. Planned check: bash checks/requirement shader HAS-133 (no runner yet)."
+  covers "1a9d471d-0382-4848-a02c-ad99374a2e38" digest "sha256-ears-utf8-v1:7f7e6f21d30f64962349877001c6572c67fe4933d36c687662accd9c9ba3b3ee"
 end
 
 requirement Has134ShaderDefinitionValues:
@@ -1620,9 +1620,9 @@ requirement Has135ShaderCacheCompilation:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/shader/spec.md#requirement-has-135-shader-cache-compilation"
-  THE `hearth_shader` SHALL PROVE "When a pipeline requests a loaded shader with a list of definitions, the Hearth shader module shall record the pipeline as a user of that shader, compose a WESL shader with its imports and those definitions, pass WGSL and SPIR-V source through unchanged, and cache the loaded module per shader and ordered definition list."
-  note "Bevy v0.20.1 reference: crates/bevy_shader/src/shader_cache.rs:178; crates/bevy_shader/src/shader_cache.rs:208; crates/bevy_shader/src/shader_cache.rs:212; crates/bevy_shader/src/shader_cache.rs:249; crates/bevy_shader/src/shader_cache.rs:338. Planned check: bash checks/requirement shader HAS-135 (no runner yet)."
-  covers "c47a8351-347f-4f61-a271-9e4eecadeaff" digest "sha256-ears-utf8-v1:552250dbe823d483d2a297987028ce3c970ac76014e4bc0b6318aa34911825ba"
+  THE `hearth_shader` SHALL PROVE "When a pipeline requests a shader with a list of definitions, the Hearth shader module shall return the shader not loaded error for a shader that is not set, and otherwise record the pipeline as a user of that shader, compose a WESL shader with its imports and those definitions, turning boolean definitions into condition flags and integer definitions into true flags and constants of the virtual constants module, pass WGSL and SPIR-V source through unchanged, and cache the loaded module per shader and ordered definition list."
+  note "Bevy v0.20.1 reference: crates/bevy_shader/src/shader_cache.rs:178; crates/bevy_shader/src/shader_cache.rs:187; crates/bevy_shader/src/shader_cache.rs:208; crates/bevy_shader/src/shader_cache.rs:212; crates/bevy_shader/src/shader_cache.rs:256; crates/bevy_shader/src/shader_cache.rs:262; crates/bevy_shader/src/shader_cache.rs:280; crates/bevy_shader/src/shader_cache.rs:338; crates/bevy_shader/src/shader_cache.rs:485. Planned check: bash checks/requirement shader HAS-135 (no runner yet)."
+  covers "c47a8351-347f-4f61-a271-9e4eecadeaff" digest "sha256-ears-utf8-v1:a328b37a0d2720f61553765b7490b0454d3686ee0201d979ed5b306cda984fff"
 end
 
 requirement Has136ShaderImportAvailability:
@@ -1632,9 +1632,9 @@ requirement Has136ShaderImportAvailability:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/shader/spec.md#requirement-has-136-shader-import-availability"
-  THE `hearth_shader` SHALL REFUSE "If a requested shader has an import that is not yet set in the cache, then the Hearth shader module shall return the shader import not yet available error, and compile the shader on a later request after the import is set."
-  note "Bevy v0.20.1 reference: crates/bevy_shader/src/shader_cache.rs:192; crates/bevy_shader/src/shader_cache.rs:294; crates/bevy_shader/src/shader_cache.rs:39; crates/bevy_shader/src/shader_cache.rs:383. Planned check: bash checks/requirement shader HAS-136 (no runner yet)."
-  covers "0ce2a11c-f265-4048-804c-92b4a3527afd" digest "sha256-ears-utf8-v1:f98456e90214ecdcc49f6ab432f96d5cb612abbfc7510e68e52c2ac2c7f09e59"
+  THE `hearth_shader` SHALL REFUSE "If a requested shader has an import that is not yet set in the cache, then the Hearth shader module shall return the shader import not yet available error, log one unresolved import warning per shader until the next shader is set, and compile the shader on a later request after the import is set."
+  note "Bevy v0.20.1 reference: crates/bevy_shader/src/shader_cache.rs:192; crates/bevy_shader/src/shader_cache.rs:294; crates/bevy_shader/src/shader_cache.rs:295; crates/bevy_shader/src/shader_cache.rs:39; crates/bevy_shader/src/shader_cache.rs:379; crates/bevy_shader/src/shader_cache.rs:383. Planned check: bash checks/requirement shader HAS-136 (no runner yet)."
+  covers "0ce2a11c-f265-4048-804c-92b4a3527afd" digest "sha256-ears-utf8-v1:8b3317183498a9e050f7772b146e31b5bcd3562029151ff668189e596db2dce4"
 end
 
 requirement Has137ShaderCacheInvalidation:
@@ -1644,9 +1644,9 @@ requirement Has137ShaderCacheInvalidation:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/shader/spec.md#requirement-has-137-shader-cache-invalidation"
-  THE `hearth_shader` SHALL PROVE "When a shader is set or removed in the shader cache, the Hearth shader module shall clear the cached modules of that shader and of every shader that imports it, including through cyclic imports, and return the ids of the pipelines that used them."
-  note "Bevy v0.20.1 reference: crates/bevy_shader/src/shader_cache.rs:356; crates/bevy_shader/src/shader_cache.rs:378; crates/bevy_shader/src/shader_cache.rs:437. Planned check: bash checks/requirement shader HAS-137 (no runner yet)."
-  covers "c69cba9b-45ff-49a9-81e4-a69274a7bb08" digest "sha256-ears-utf8-v1:84ed94cab67a0981057b2150f73cba4865a31a72a5b13916cef5a0de4220ed84"
+  THE `hearth_shader` SHALL PROVE "When a shader is set or removed in the shader cache, the Hearth shader module shall clear the cached modules of that shader, of every shader that imports it, including through cyclic imports, and, on set, of a different shader previously registered at the same WESL module path, and return the ids of the pipelines that used them."
+  note "Bevy v0.20.1 reference: crates/bevy_shader/src/shader_cache.rs:356; crates/bevy_shader/src/shader_cache.rs:361; crates/bevy_shader/src/shader_cache.rs:349; crates/bevy_shader/src/shader_cache.rs:378; crates/bevy_shader/src/shader_cache.rs:411; crates/bevy_shader/src/shader_cache.rs:437. Planned check: bash checks/requirement shader HAS-137 (no runner yet)."
+  covers "c69cba9b-45ff-49a9-81e4-a69274a7bb08" digest "sha256-ears-utf8-v1:da1665395e5ab6ea9ea7a1f64169444959d9f3f4da93830aed1e00b3c267f450"
 end
 
 requirement Has138LibraryDefinitionScoping:
@@ -1656,9 +1656,9 @@ requirement Has138LibraryDefinitionScoping:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/shader/spec.md#requirement-has-138-library-definition-scoping"
-  THE `hearth_shader` SHALL PROVE "When a WESL shader is composed, the Hearth shader module shall apply the shader definitions of every shader in its transitive import closure, then the requested definitions, then its own definitions, so that a library definition reaches only shaders that import that library."
-  note "Bevy v0.20.1 reference: crates/bevy_shader/src/shader_cache.rs:230; crates/bevy_shader/src/shader_cache.rs:249; crates/bevy_shader/src/shader_cache.rs:479. Planned check: bash checks/requirement shader HAS-138 (no runner yet)."
-  covers "20e203a7-4b43-4c72-8acc-d6fd9a344ddd" digest "sha256-ears-utf8-v1:50276397901a8162f99fbc25015684a535b67e093d86737078388d866f00199b"
+  THE `hearth_shader` SHALL PROVE "When a WESL shader is composed, the Hearth shader module shall apply the shader definitions of every shader in its transitive import closure, then the requested definitions, then its own definitions, a later definition of the same name replacing an earlier one, so that a library definition reaches only shaders that import that library."
+  note "Bevy v0.20.1 reference: crates/bevy_shader/src/shader_cache.rs:230; crates/bevy_shader/src/shader_cache.rs:240; crates/bevy_shader/src/shader_cache.rs:249; crates/bevy_shader/src/shader_cache.rs:250; crates/bevy_shader/src/shader_cache.rs:485. Planned check: bash checks/requirement shader HAS-138 (no runner yet)."
+  covers "20e203a7-4b43-4c72-8acc-d6fd9a344ddd" digest "sha256-ears-utf8-v1:94266c20f6ef6a4939454a70e1b642861576b48ad94f76283dda6ffc85d16247"
 end
 
 requirement Has139ShaderCompileErrorNames:
@@ -1704,9 +1704,9 @@ requirement Has142ClipboardText:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/clipboard/spec.md#requirement-has-142-clipboard-text"
-  THE `hearth_clipboard` SHALL PROVE "The Hearth clipboard module shall write and read UTF-8 text through the system clipboard where the system_clipboard feature is enabled on native, returning clipboard not supported for a system clipboard that failed to open, through the browser clipboard on wasm-gc with a write that is not awaited and a pending read, and otherwise through an in-process buffer that returns the last written text with one warning on the first read and one on the first write on Windows and Unix."
-  note "Bevy v0.20.1 reference: crates/bevy_clipboard/src/lib.rs:235; crates/bevy_clipboard/src/lib.rs:238; crates/bevy_clipboard/src/lib.rs:258; crates/bevy_clipboard/src/lib.rs:315; crates/bevy_clipboard/src/lib.rs:270; crates/bevy_clipboard/src/lib.rs:274; crates/bevy_clipboard/src/lib.rs:329; crates/bevy_clipboard/src/lib.rs:333. Planned check: bash checks/requirement clipboard HAS-142 (no runner yet)."
-  covers "6320d4fc-d3f1-44e0-9e1d-3491e60866ba" digest "sha256-ears-utf8-v1:0eb77a212c27fcbe8132d785fefa26c9d7df61543c91a62a2b71c2341b2431d5"
+  THE `hearth_clipboard` SHALL PROVE "The Hearth clipboard module shall write and read UTF-8 text through the system clipboard where the system_clipboard feature is enabled on native, returning clipboard not supported for a system clipboard that failed to open, through the browser clipboard on wasm-gc, returning clipboard not supported without a browser window, with a write that is not awaited and whose browser rejection is logged as a warning, and a pending read that completes with content not available on a browser rejection, and otherwise through an in-process buffer that returns the last written text with one warning on the first read and one on the first write on Windows and Unix."
+  note "Bevy v0.20.1 reference: crates/bevy_clipboard/src/lib.rs:235; crates/bevy_clipboard/src/lib.rs:238; crates/bevy_clipboard/src/lib.rs:252; crates/bevy_clipboard/src/lib.rs:258; crates/bevy_clipboard/src/lib.rs:260; crates/bevy_clipboard/src/lib.rs:312; crates/bevy_clipboard/src/lib.rs:315; crates/bevy_clipboard/src/lib.rs:317; crates/bevy_clipboard/src/lib.rs:270; crates/bevy_clipboard/src/lib.rs:274; crates/bevy_clipboard/src/lib.rs:329; crates/bevy_clipboard/src/lib.rs:333. Planned check: bash checks/requirement clipboard HAS-142 (no runner yet)."
+  covers "6320d4fc-d3f1-44e0-9e1d-3491e60866ba" digest "sha256-ears-utf8-v1:ec02ec3436591fc15c7de4ffd124bb473d984d14b4dd3a33b45c0c81488ab53e"
 end
 
 requirement Has143ClipboardImages:
@@ -1716,9 +1716,9 @@ requirement Has143ClipboardImages:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/clipboard/spec.md#requirement-has-143-clipboard-images"
-  THE `hearth_clipboard` SHALL PROVE "Where the image feature is enabled on native, the Hearth clipboard module shall read clipboard images as Rgba8UnormSrgb images and write only packed RGBA8 images, returning clipboard not supported without a system clipboard and a conversion failure for an image that is not Rgba8Unorm or Rgba8UnormSrgb, has no data, or has data whose length is not width times height times 4."
-  note "Bevy v0.20.1 reference: crates/bevy_clipboard/src/lib.rs:283; crates/bevy_clipboard/src/lib.rs:126; crates/bevy_clipboard/src/lib.rs:348; crates/bevy_clipboard/src/lib.rs:136; crates/bevy_clipboard/src/lib.rs:149. Planned check: bash checks/requirement clipboard HAS-143 (no runner yet)."
-  covers "a3de7594-6de5-47e8-88d1-dcb35f84a62f" digest "sha256-ears-utf8-v1:71cdccb32ad5e9d36aeb735b9cd1d5c8016df23749920cc8669b1311faed06e7"
+  THE `hearth_clipboard` SHALL PROVE "Where the image feature is enabled on native, the Hearth clipboard module shall read clipboard images as Rgba8UnormSrgb images and write only packed RGBA8 images, returning clipboard not supported without a system clipboard before any image check, a conversion failure for a read image whose width or height does not fit 32 bits, and a conversion failure for a written image that is not Rgba8Unorm or Rgba8UnormSrgb, has no data, or has data whose length is not width times height times 4."
+  note "Bevy v0.20.1 reference: crates/bevy_clipboard/src/lib.rs:283; crates/bevy_clipboard/src/lib.rs:118; crates/bevy_clipboard/src/lib.rs:126; crates/bevy_clipboard/src/lib.rs:348; crates/bevy_clipboard/src/lib.rs:136; crates/bevy_clipboard/src/lib.rs:149. Planned check: bash checks/requirement clipboard HAS-143 (no runner yet)."
+  covers "a3de7594-6de5-47e8-88d1-dcb35f84a62f" digest "sha256-ears-utf8-v1:3481dca0577f9a5d7db5d8d7cb6257646ebccc340809f42448271d694eba896e"
 end
 
 requirement Has144ClipboardErrors:
@@ -1740,9 +1740,9 @@ requirement Has145AudioPlugin:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/audio/spec.md#requirement-has-145-audio-plugin"
-  THE `hearth_audio` SHALL PROVE "When the audio plugin is added, the Hearth audio module shall insert its global volume, default Linear 1.0, and its default spatial scale, default 1 on every axis, as resources, register the pitch source and, only where the mp3, flac, wav or vorbis feature is enabled, the audio source asset and its loader, and gate the playback, cleanup and position systems, run in PostUpdate after transform propagation, on an available audio output device."
-  note "Bevy v0.20.1 reference: crates/bevy_audio/src/lib.rs:82; crates/bevy_audio/src/lib.rs:97; crates/bevy_audio/src/lib.rs:108; crates/bevy_audio/src/audio_output.rs:326; crates/bevy_audio/src/volume.rs:96; crates/bevy_audio/src/audio.rs:220. Planned check: bash checks/requirement audio HAS-145 (no runner yet)."
-  covers "0ddac3a4-44ed-4adf-ae7c-3aaa04a2a728" digest "sha256-ears-utf8-v1:eac37b72047f967befbee38f2bdaee4c8a2666a4742221ec72eeae17f9e93763"
+  THE `hearth_audio` SHALL PROVE "When the audio plugin is added, the Hearth audio module shall insert its global volume, default Linear 1.0, and its default spatial scale, default 1 on every axis, as resources, open the default audio output device, logging a warning for a missing device, always register the pitch source, register the audio source asset and its loader only where the mp3, flac, wav, vorbis, symphonia-flac, symphonia-wav or symphonia-vorbis feature is enabled, and run the playback, cleanup and position systems in PostUpdate after transform propagation, gated on an available audio output device."
+  note "Bevy v0.20.1 reference: crates/bevy_audio/src/lib.rs:82; crates/bevy_audio/src/lib.rs:89; crates/bevy_audio/src/lib.rs:97; crates/bevy_audio/src/lib.rs:103; crates/bevy_audio/src/lib.rs:108; crates/bevy_audio/src/audio_output.rs:20; crates/bevy_audio/src/audio_output.rs:326; crates/bevy_audio/src/volume.rs:96; crates/bevy_audio/src/audio.rs:220. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement audio HAS-145 (no runner yet)."
+  covers "0ddac3a4-44ed-4adf-ae7c-3aaa04a2a728" digest "sha256-ears-utf8-v1:a9bc3f8d8c5a321b953fadd1031e4b4007432109b655f9ea7dac260ab954f498"
 end
 
 requirement Has146PlaybackPresets:
@@ -1753,7 +1753,7 @@ requirement Has146PlaybackPresets:
   role gap
   trace "../../openspec/changes/hearth-assets/specs/audio/spec.md#requirement-has-146-playback-presets"
   THE `hearth_audio` SHALL PROVE "The Hearth audio module shall define the playback presets ONCE, LOOP, DESPAWN and REMOVE with volume Linear 1.0, speed 1.0, not paused, not muted, not spatial, and no spatial scale, start position or duration, differing only in playback mode, with ONCE as the default."
-  note "Bevy v0.20.1 reference: crates/bevy_audio/src/audio.rs:73; crates/bevy_audio/src/audio.rs:87; crates/bevy_audio/src/audio.rs:100. Planned check: bash checks/requirement audio HAS-146 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_audio/src/audio.rs:73; crates/bevy_audio/src/audio.rs:87; crates/bevy_audio/src/audio.rs:100; crates/bevy_audio/src/audio.rs:106; crates/bevy_audio/src/audio.rs:112. Planned check: bash checks/requirement audio HAS-146 (no runner yet)."
   covers "3ed6eb3f-a65b-4ba4-8f04-0c0dd231431d" digest "sha256-ears-utf8-v1:df99476c73dfd30b130963fa354fbbc4cfefc9c87bd349ecb2b2fc424dd50396"
 end
 
@@ -1776,9 +1776,9 @@ requirement Has148StartOfPlayback:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/audio/spec.md#requirement-has-148-start-of-playback"
-  THE `hearth_audio` SHALL PROVE "When an audio output device is available and an audio player entity has neither an audio sink nor a spatial audio sink and its source asset is loaded, the Hearth audio module shall append its decoder skipped to the start position, limited to the duration and repeated forever in Loop mode, then apply mute, speed, the settings volume multiplied by the global volume and pause in that order, and insert an audio sink, or a spatial audio sink for spatial settings, together with a despawn or remove marker in Despawn or Remove mode."
-  note "Bevy v0.20.1 reference: crates/bevy_audio/src/audio_output.rs:84; crates/bevy_audio/src/audio_output.rs:103; crates/bevy_audio/src/audio_output.rs:144; crates/bevy_audio/src/audio_output.rs:188; crates/bevy_audio/src/audio_output.rs:214; crates/bevy_audio/src/audio_output.rs:258; crates/bevy_audio/src/audio_output.rs:269. Planned check: bash checks/requirement audio HAS-148 (no runner yet)."
-  covers "8cd19e62-2769-41ec-b5e0-cd02bd8ac811" digest "sha256-ears-utf8-v1:a3dc5810423662cf8d8e768e14ca2d4e6c28cf11e928baa21a2a41d7108b79bb"
+  THE `hearth_audio` SHALL PROVE "When an audio output device is available and an audio player entity has neither an audio sink nor a spatial audio sink and its source asset is loaded, the Hearth audio module shall append its decoder skipped to the start position, limited to the duration and repeated forever in Loop mode, then apply mute, speed, the settings volume multiplied by the global volume and pause in that order, and insert an audio sink, or a spatial audio sink for spatial settings, together with a despawn or remove marker in Despawn or Remove mode, using the scaled emitter translation or, for a spatial player without a global transform, the origin with a warning."
+  note "Bevy v0.20.1 reference: crates/bevy_audio/src/audio_output.rs:84; crates/bevy_audio/src/audio_output.rs:103; crates/bevy_audio/src/audio_output.rs:128; crates/bevy_audio/src/audio_output.rs:144; crates/bevy_audio/src/audio_output.rs:188; crates/bevy_audio/src/audio_output.rs:214; crates/bevy_audio/src/audio_output.rs:258; crates/bevy_audio/src/audio_output.rs:269. Planned check: bash checks/requirement audio HAS-148 (no runner yet)."
+  covers "8cd19e62-2769-41ec-b5e0-cd02bd8ac811" digest "sha256-ears-utf8-v1:54f70ea9a425be25c23c11afcee1fb8d1a0461e94c8030474779337560043f2d"
 end
 
 requirement Has149EndOfPlaybackCleanup:
@@ -1788,9 +1788,9 @@ requirement Has149EndOfPlaybackCleanup:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/audio/spec.md#requirement-has-149-end-of-playback-cleanup"
-  THE `hearth_audio` SHALL PROVE "When the audio sink or spatial audio sink of an audio player that carries a despawn or remove marker is empty, the Hearth audio module shall despawn the entity for the despawn marker or remove the player, that sink, the playback settings and the remove marker for the remove marker."
+  THE `hearth_audio` SHALL PROVE "When the audio sink or spatial audio sink of an audio player that carries a despawn or remove marker is found empty in PostUpdate by the cleanup system for that player's source type, the Hearth audio module shall despawn the entity for the despawn marker or remove the player, that sink, the playback settings and the remove marker for the remove marker."
   note "Bevy v0.20.1 reference: crates/bevy_audio/src/audio_output.rs:284; crates/bevy_audio/src/audio_output.rs:295; crates/bevy_audio/src/audio_output.rs:303; crates/bevy_audio/src/audio_output.rs:313. Planned check: bash checks/requirement audio HAS-149 (no runner yet)."
-  covers "b8ac7146-f1d5-4765-ae43-7ffd17e7b1b6" digest "sha256-ears-utf8-v1:d64cc75bf3cf41569bd0edd0acb86faa8a6ad899349a45227454c6498bd29013"
+  covers "b8ac7146-f1d5-4765-ae43-7ffd17e7b1b6" digest "sha256-ears-utf8-v1:0ca9a9f08691abd0c28fcbcb178a92cf16a8a2bb7740d6039fa39ba3da1b373a"
 end
 
 requirement Has150SpatialListenerAndScale:
@@ -1801,7 +1801,7 @@ requirement Has150SpatialListenerAndScale:
   role gap
   trace "../../openspec/changes/hearth-assets/specs/audio/spec.md#requirement-has-150-spatial-listener-and-scale"
   THE `hearth_audio` SHALL PROVE "The Hearth audio module shall place the ear offsets of a spatial listener created with gap g at minus g over 2 and plus g over 2 on the x axis, transform them by the global transform of the first listener or, with no listener, use the default gap 4 offsets, and multiply emitter and ear positions component-wise by the spatial scale of the settings or else the default spatial scale, where a two-dimensional scale s is s, s, 0."
-  note "Bevy v0.20.1 reference: crates/bevy_audio/src/audio.rs:191; crates/bevy_audio/src/audio.rs:215; crates/bevy_audio/src/audio_output.rs:53; crates/bevy_audio/src/audio_output.rs:126; crates/bevy_audio/src/audio_output.rs:339; crates/bevy_audio/src/audio_output.rs:370. Planned check: bash checks/requirement audio HAS-150 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_audio/src/audio.rs:191; crates/bevy_audio/src/audio.rs:215; crates/bevy_audio/src/audio_output.rs:53; crates/bevy_audio/src/audio_output.rs:126; crates/bevy_audio/src/audio_output.rs:138; crates/bevy_audio/src/audio_output.rs:339; crates/bevy_audio/src/audio_output.rs:370. Planned check: bash checks/requirement audio HAS-150 (no runner yet)."
   covers "6b815d17-3f24-47b9-a3ae-51e36be3d76e" digest "sha256-ears-utf8-v1:4f594e4bef70e62cf2bbb52cfa4a2d851e46e13ea422e8588dd676a52ba36bbe"
 end
 
@@ -1812,9 +1812,9 @@ requirement Has151SinkControls:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/audio/spec.md#requirement-has-151-sink-controls"
-  THE `hearth_audio` SHALL PROVE "When an audio sink or spatial audio sink is controlled, the Hearth audio module shall report the set volume and speed, pause, play and toggle playback, mute by setting the sink volume to 0 while keeping the volume held before muting, store a volume set on a muted sink without unmuting it, report that kept volume as the volume of a muted sink, and restore it on unmute."
-  note "Bevy v0.20.1 reference: crates/bevy_audio/src/sinks.rs:83; crates/bevy_audio/src/sinks.rs:119; crates/bevy_audio/src/sinks.rs:167; crates/bevy_audio/src/sinks.rs:172; crates/bevy_audio/src/sinks.rs:220; crates/bevy_audio/src/sinks.rs:225; crates/bevy_audio/src/sinks.rs:271. Planned check: bash checks/requirement audio HAS-151 (no runner yet)."
-  covers "ee5b66b1-18af-4f11-a999-eb79c4044dc6" digest "sha256-ears-utf8-v1:dbd7d961be009cf82efcb1a067e5ad471f6eeb43a77f42581a577f3e78acfa93"
+  THE `hearth_audio` SHALL PROVE "When an audio sink or spatial audio sink is controlled, the Hearth audio module shall report the set volume as a linear volume of its absolute linear value and the set speed, pause, play and toggle playback, mute by setting the sink volume to 0 while keeping the volume held before muting, store a volume set on a muted sink without unmuting it, report that kept volume unchanged as the volume of a muted sink, restore it on unmute, toggle mute, and pass stop, empty, position and seek to the underlying player."
+  note "Bevy v0.20.1 reference: crates/bevy_audio/src/sinks.rs:83; crates/bevy_audio/src/sinks.rs:119; crates/bevy_audio/src/sinks.rs:167; crates/bevy_audio/src/sinks.rs:169; crates/bevy_audio/src/sinks.rs:172; crates/bevy_audio/src/sinks.rs:220; crates/bevy_audio/src/sinks.rs:192; crates/bevy_audio/src/sinks.rs:196; crates/bevy_audio/src/sinks.rs:208; crates/bevy_audio/src/sinks.rs:212; crates/bevy_audio/src/sinks.rs:225; crates/bevy_audio/src/sinks.rs:271. Planned check: bash checks/requirement audio HAS-151 (no runner yet)."
+  covers "ee5b66b1-18af-4f11-a999-eb79c4044dc6" digest "sha256-ears-utf8-v1:3800047b5df020ce410cb3e4e526b4eac9691af8791cee638e76a5c876f54f2e"
 end
 
 requirement Has152SpatialSinkPositions:
@@ -1824,9 +1824,9 @@ requirement Has152SpatialSinkPositions:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/audio/spec.md#requirement-has-152-spatial-sink-positions"
-  THE `hearth_audio` SHALL PROVE "When a spatial audio sink is moved, the Hearth audio module shall set the emitter position and the ear positions, placing the ears of a listener transform at its translation plus its left and right axes times half the gap."
-  note "Bevy v0.20.1 reference: crates/bevy_audio/src/sinks.rs:338; crates/bevy_audio/src/sinks.rs:344; crates/bevy_audio/src/sinks.rs:352; crates/bevy_audio/src/audio_output.rs:342. Planned check: bash checks/requirement audio HAS-152 (no runner yet)."
-  covers "11d09392-4107-4d50-830d-b153a0c88327" digest "sha256-ears-utf8-v1:364c3e61b912fd117a7712279aeb2d20688d631599dfd215c7a3d37a3dcb8e77"
+  THE `hearth_audio` SHALL PROVE "When a spatial audio sink is moved, the Hearth audio module shall set the emitter position and the ear positions, placing the ears of a listener transform at its translation plus its left and right axes times half the gap, and in PostUpdate reset the emitter position of each spatial sink whose global transform or playback settings changed and the ear positions of every spatial sink after a change to a listener, its global transform or the default spatial scale."
+  note "Bevy v0.20.1 reference: crates/bevy_audio/src/sinks.rs:338; crates/bevy_audio/src/sinks.rs:344; crates/bevy_audio/src/sinks.rs:352; crates/bevy_audio/src/audio_output.rs:334; crates/bevy_audio/src/audio_output.rs:342; crates/bevy_audio/src/audio_output.rs:352; crates/bevy_audio/src/audio_output.rs:363; crates/bevy_audio/src/audio_output.rs:372. Planned check: bash checks/requirement audio HAS-152 (no runner yet)."
+  covers "11d09392-4107-4d50-830d-b153a0c88327" digest "sha256-ears-utf8-v1:0fdd2c7af4272b27360b8f9bfe1dbb462927f2f3303c0471fe7182eae22b7437"
 end
 
 requirement Has153VolumeConversion:
@@ -1836,9 +1836,9 @@ requirement Has153VolumeConversion:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/audio/spec.md#requirement-has-153-volume-conversion"
-  THE `hearth_audio` SHALL PROVE "The Hearth audio module shall convert a decibel volume d to a linear volume of 10 to the power d over 20, report a linear volume l as the absolute value of l and as 20 times log10 of the absolute value of l decibels, so that minus infinity decibels gives linear 0, a zero linear volume gives minus infinity decibels, infinite inputs give infinite outputs and NaN gives NaN, and compare two linear volumes by absolute value, two decibel volumes directly and mixed volumes in decibels."
-  note "Bevy v0.20.1 reference: crates/bevy_audio/src/volume.rs:103; crates/bevy_audio/src/volume.rs:115; crates/bevy_audio/src/volume.rs:127; crates/bevy_audio/src/volume.rs:132; crates/bevy_audio/src/volume.rs:138; crates/bevy_audio/src/volume.rs:149. Planned check: bash checks/requirement audio HAS-153 (no runner yet)."
-  covers "927e5545-9008-4032-bd15-bfd4d990c83b" digest "sha256-ears-utf8-v1:3240cc801dc55f90c9eeeda2df793932fe9a9aa161ee771eb02d5845b05b0bd4"
+  THE `hearth_audio` SHALL PROVE "The Hearth audio module shall convert a decibel volume d to a linear volume of 10 to the power d over 20, report a linear volume l as the absolute value of l and as 20 times log10 of the absolute value of l decibels, so that minus infinity decibels gives linear 0, a zero linear volume of either sign gives minus infinity decibels, plus infinity decibels and an infinite linear volume of either sign give infinite outputs and NaN gives NaN, test equality with float equality of the absolute linear values for two linear volumes, of the values for two decibel volumes and of the decibel values for mixed kinds, and order volumes on the same keys by the IEEE total order so that no pair is unordered."
+  note "Bevy v0.20.1 reference: crates/bevy_audio/src/volume.rs:103; crates/bevy_audio/src/volume.rs:115; crates/bevy_audio/src/volume.rs:119; crates/bevy_audio/src/volume.rs:127; crates/bevy_audio/src/volume.rs:132; crates/bevy_audio/src/volume.rs:138; crates/bevy_audio/src/volume.rs:149. Planned check: bash checks/requirement audio HAS-153 (no runner yet)."
+  covers "927e5545-9008-4032-bd15-bfd4d990c83b" digest "sha256-ears-utf8-v1:43859838b71b4272724e7accec1504323a45a8b34602a97f68fc76ead2cda112"
 end
 
 requirement Has154VolumeAdjustment:
@@ -1872,9 +1872,9 @@ requirement Has156AudioSourcesAndLoader:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-assets/specs/audio/spec.md#requirement-has-156-audio-sources-and-loader"
-  THE `hearth_audio` SHALL PROVE "When a file with the extension mp3, flac, wav, oga, ogg or spx is loaded and the audio format feature for that extension is enabled, the Hearth audio module shall store its unmodified bytes as an audio source, decode those bytes with the rodio decoder at playback, and play it, and any decodable asset type registered as an audio source, through the same playback systems."
-  note "Bevy v0.20.1 reference: crates/bevy_audio/src/audio_source.rs:46; crates/bevy_audio/src/audio_source.rs:59; crates/bevy_audio/src/audio_source.rs:96; crates/bevy_audio/src/lib.rs:97; crates/bevy_audio/src/lib.rs:108. Planned check: bash checks/requirement audio HAS-156 (no runner yet)."
-  covers "64206e8a-9338-41f5-badf-7ad61993ea6b" digest "sha256-ears-utf8-v1:0bea4891338717dec40874a54dcdac6e935636690a458ddc2d326d102718e208"
+  THE `hearth_audio` SHALL PROVE "When a file with the extension mp3, flac, wav, oga, ogg or spx is loaded and the audio format feature for that extension is enabled, mp3 for mp3, flac or symphonia-flac for flac, wav or symphonia-wav for wav and vorbis or symphonia-vorbis for oga, ogg and spx, the Hearth audio module shall store its unmodified bytes as an audio source, decode those bytes with the rodio decoder at playback, and play it, and any decodable asset type registered as an audio source, through the same playback systems."
+  note "Bevy v0.20.1 reference: crates/bevy_audio/src/audio_source.rs:46; crates/bevy_audio/src/audio_source.rs:59; crates/bevy_audio/src/audio_source.rs:96; crates/bevy_audio/src/lib.rs:97; crates/bevy_audio/src/lib.rs:108. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement audio HAS-156 (no runner yet)."
+  covers "64206e8a-9338-41f5-badf-7ad61993ea6b" digest "sha256-ears-utf8-v1:5b0a1de573441ca8a5a219fb687a16b488c393d2de8e52cf9d0dd594c9a8497d"
 end
 
 requirement Has157PitchTones:
@@ -1887,4 +1887,52 @@ requirement Has157PitchTones:
   THE `hearth_audio` SHALL PROVE "When a pitch asset with frequency f and duration t is played, the Hearth audio module shall play a sine wave of frequency f for duration t."
   note "Bevy v0.20.1 reference: crates/bevy_audio/src/pitch.rs:20; crates/bevy_audio/src/pitch.rs:31; crates/bevy_audio/src/lib.rs:103. Planned check: bash checks/requirement audio HAS-157 (no runner yet)."
   covers "85f61b63-5c41-4e74-a1f4-f01234e36d0d" digest "sha256-ears-utf8-v1:7dd120203bdcd1db7d91573b248eb138eef97cae1ec47db55338641a76558d6c"
+end
+
+requirement Has158ReloadGuardForAStillAliveAsset:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-assets/specs/asset-server/spec.md#requirement-has-158-reload-guard-for-a-still-alive-asset"
+  THE `hearth_asset` SHALL PROVE "When a path is loaded whose asset of the requested type is still stored and held by a strong handle obtained from the asset collection, the Hearth asset server shall return a strong handle to that asset without starting a load task."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/server/info.rs:245; crates/bevy_asset/src/server/info.rs:315; crates/bevy_asset/src/server/mod.rs:401; crates/bevy_asset/src/lib.rs:2912; crates/bevy_asset/src/lib.rs:2953. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement asset-server HAS-158 (no runner yet)."
+  covers "a0fcea0c-834b-4879-baa0-5cc7df607410" digest "sha256-ears-utf8-v1:2890328f0e33c4a3a8fddc9fb18b2da145a05adc42140728c15c4cc8ccec564c"
+end
+
+requirement Has159ReflectedHandleApplyTypeCheck:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-assets/specs/asset-ids-handles/spec.md#requirement-has-159-reflected-handle-apply-type-check"
+  THE `hearth_asset` SHALL REFUSE "If a reflected handle of one asset type is applied to a typed handle of another asset type, then the Hearth asset module shall return an apply error and leave the target handle unchanged."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/handle.rs:113; crates/bevy_asset/src/handle.rs:142; crates/bevy_asset/src/handle.rs:910; crates/bevy_asset/src/handle.rs:911. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement asset-ids-handles HAS-159 (no runner yet)."
+  covers "a33d33ec-b273-4179-b7c0-df3a81370e02" digest "sha256-ears-utf8-v1:77e2495b0d8016878497a00058d8c7dfcbaff07e881ed91523d034d0627506e0"
+end
+
+requirement Has160MutableIterationEvents:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-assets/specs/asset-storage/spec.md#requirement-has-160-mutable-iteration-events"
+  THE `hearth_asset` SHALL PROVE "When the mutable iterator of an asset collection is advanced, the Hearth asset module shall queue one Modified event for every live index slot it passes, including reserved slots that hold no asset, and for every UUID asset it yields, whether or not the asset is written."
+  note "Bevy v0.20.1 reference: crates/bevy_asset/src/assets.rs:560; crates/bevy_asset/src/assets.rs:696; crates/bevy_asset/src/assets.rs:713; crates/bevy_asset/src/assets.rs:722. Planned check: bash checks/requirement asset-storage HAS-160 (no runner yet)."
+  covers "e205599e-6685-4098-88cf-ada9d71fbdb7" digest "sha256-ears-utf8-v1:6046ad68968e5668f212787b78ced8ead6218ca77c2ca45da27ff0afd6970dc1"
+end
+
+requirement Has161UndecodableAudioSource:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-assets/specs/audio/spec.md#requirement-has-161-undecodable-audio-source"
+  THE `hearth_audio` SHALL PROVE "If the bytes of a loaded audio source cannot be decoded when its playback starts, then the Hearth audio module shall log an error naming the entity, insert no sink and remove the audio player from that entity."
+  note "Bevy v0.20.1 reference: crates/bevy_audio/src/audio_source.rs:18; crates/bevy_audio/src/audio_source.rs:96; crates/bevy_audio/src/audio_source.rs:101; crates/bevy_audio/src/audio_output.rs:142; crates/bevy_audio/src/audio_output.rs:212. Named deviation from Bevy v0.20.1 recorded in spec.md (council ruling; see the Deviation line). Planned check: bash checks/requirement audio HAS-161 (no runner yet)."
+  covers "4b26f521-529b-4b06-9be5-25c8514672e3" digest "sha256-ears-utf8-v1:e8a1ed97c8c7861ffc3fff03320c9c4c091683a9105e4761689a4a96ecd8acbb"
 end

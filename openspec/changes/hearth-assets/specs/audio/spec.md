@@ -4,9 +4,11 @@
 
 ### Requirement: HAS-145 Audio plugin
 
-When the audio plugin is added, the Hearth audio module shall insert its global volume, default Linear 1.0, and its default spatial scale, default 1 on every axis, as resources, register the pitch source and, only where the mp3, flac, wav or vorbis feature is enabled, the audio source asset and its loader, and gate the playback, cleanup and position systems, run in PostUpdate after transform propagation, on an available audio output device.
+When the audio plugin is added, the Hearth audio module shall insert its global volume, default Linear 1.0, and its default spatial scale, default 1 on every axis, as resources, open the default audio output device, logging a warning for a missing device, always register the pitch source, register the audio source asset and its loader only where the mp3, flac, wav, vorbis, symphonia-flac, symphonia-wav or symphonia-vorbis feature is enabled, and run the playback, cleanup and position systems in PostUpdate after transform propagation, gated on an available audio output device.
 
-Source: Bevy v0.20.1 `crates/bevy_audio/src/lib.rs:82`, `crates/bevy_audio/src/lib.rs:97`, `crates/bevy_audio/src/lib.rs:108`, `crates/bevy_audio/src/audio_output.rs:326`, `crates/bevy_audio/src/volume.rs:96`, `crates/bevy_audio/src/audio.rs:220`.
+Source: Bevy v0.20.1 `crates/bevy_audio/src/lib.rs:82`, `crates/bevy_audio/src/lib.rs:89`, `crates/bevy_audio/src/lib.rs:97`, `crates/bevy_audio/src/lib.rs:103`, `crates/bevy_audio/src/lib.rs:108`, `crates/bevy_audio/src/audio_output.rs:20`, `crates/bevy_audio/src/audio_output.rs:326`, `crates/bevy_audio/src/volume.rs:96`, `crates/bevy_audio/src/audio.rs:220`.
+
+Deviation from Bevy v0.20.1: Bevy registers the audio source and its loader only for the mp3, flac, wav and vorbis features, so a build with only symphonia-flac, symphonia-wav or symphonia-vorbis has no loader although the loader documentation and its extension list promise those formats; Hearth also registers them for the three symphonia features (council rule Q5-rule: the code contradicts its own documentation), citing `crates/bevy_audio/src/lib.rs:97`, `crates/bevy_audio/src/audio_source.rs:35`, `crates/bevy_audio/src/audio_source.rs:63`.
 
 Bridge ops: OP-LIFE, OP-AUDIO; bridge gaps: BG-05 (groups and gaps are defined in design.md).
 
@@ -26,15 +28,15 @@ Bridge ops: OP-LIFE, OP-AUDIO; bridge gaps: BG-05 (groups and gaps are defined i
 
 The Hearth audio module shall define the playback presets ONCE, LOOP, DESPAWN and REMOVE with volume Linear 1.0, speed 1.0, not paused, not muted, not spatial, and no spatial scale, start position or duration, differing only in playback mode, with ONCE as the default.
 
-Source: Bevy v0.20.1 `crates/bevy_audio/src/audio.rs:73`, `crates/bevy_audio/src/audio.rs:87`, `crates/bevy_audio/src/audio.rs:100`.
+Source: Bevy v0.20.1 `crates/bevy_audio/src/audio.rs:73`, `crates/bevy_audio/src/audio.rs:87`, `crates/bevy_audio/src/audio.rs:100`, `crates/bevy_audio/src/audio.rs:106`, `crates/bevy_audio/src/audio.rs:112`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
 - **GIVEN** the default playback settings
-- **WHEN** they are compared with ONCE
-- **THEN** they are equal
+- **WHEN** their fields are compared with those of ONCE
+- **THEN** both have mode Once, volume Linear 1.0, speed 1.0, paused false, muted false, spatial false and no spatial scale, start position or duration
 
 #### Scenario: Negative control
 
@@ -52,9 +54,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 #### Scenario: Acceptance
 
-- **GIVEN** ONCE settings
+- **GIVEN** ONCE settings with volume Linear 0.5
 - **WHEN** with_speed 2.0 is applied
-- **THEN** only the speed differs and equals 2.0
+- **THEN** the speed is 2.0, the volume is still Linear 0.5 and every other field is unchanged
 
 #### Scenario: Negative control
 
@@ -64,9 +66,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-148 Start of playback
 
-When an audio output device is available and an audio player entity has neither an audio sink nor a spatial audio sink and its source asset is loaded, the Hearth audio module shall append its decoder skipped to the start position, limited to the duration and repeated forever in Loop mode, then apply mute, speed, the settings volume multiplied by the global volume and pause in that order, and insert an audio sink, or a spatial audio sink for spatial settings, together with a despawn or remove marker in Despawn or Remove mode.
+When an audio output device is available and an audio player entity has neither an audio sink nor a spatial audio sink and its source asset is loaded, the Hearth audio module shall append its decoder skipped to the start position, limited to the duration and repeated forever in Loop mode, then apply mute, speed, the settings volume multiplied by the global volume and pause in that order, and insert an audio sink, or a spatial audio sink for spatial settings, together with a despawn or remove marker in Despawn or Remove mode, using the scaled emitter translation or, for a spatial player without a global transform, the origin with a warning.
 
-Source: Bevy v0.20.1 `crates/bevy_audio/src/audio_output.rs:84`, `crates/bevy_audio/src/audio_output.rs:103`, `crates/bevy_audio/src/audio_output.rs:144`, `crates/bevy_audio/src/audio_output.rs:188`, `crates/bevy_audio/src/audio_output.rs:214`, `crates/bevy_audio/src/audio_output.rs:258`, `crates/bevy_audio/src/audio_output.rs:269`.
+Source: Bevy v0.20.1 `crates/bevy_audio/src/audio_output.rs:84`, `crates/bevy_audio/src/audio_output.rs:103`, `crates/bevy_audio/src/audio_output.rs:128`, `crates/bevy_audio/src/audio_output.rs:144`, `crates/bevy_audio/src/audio_output.rs:188`, `crates/bevy_audio/src/audio_output.rs:214`, `crates/bevy_audio/src/audio_output.rs:258`, `crates/bevy_audio/src/audio_output.rs:269`.
 
 Bridge ops: OP-LIFE, OP-AUDIO, OP-AUDIO-DECODE; bridge gaps: BG-05, BG-06 (groups and gaps are defined in design.md).
 
@@ -84,7 +86,7 @@ Bridge ops: OP-LIFE, OP-AUDIO, OP-AUDIO-DECODE; bridge gaps: BG-05, BG-06 (group
 
 ### Requirement: HAS-149 End of playback cleanup
 
-When the audio sink or spatial audio sink of an audio player that carries a despawn or remove marker is empty, the Hearth audio module shall despawn the entity for the despawn marker or remove the player, that sink, the playback settings and the remove marker for the remove marker.
+When the audio sink or spatial audio sink of an audio player that carries a despawn or remove marker is found empty in PostUpdate by the cleanup system for that player's source type, the Hearth audio module shall despawn the entity for the despawn marker or remove the player, that sink, the playback settings and the remove marker for the remove marker.
 
 Source: Bevy v0.20.1 `crates/bevy_audio/src/audio_output.rs:284`, `crates/bevy_audio/src/audio_output.rs:295`, `crates/bevy_audio/src/audio_output.rs:303`, `crates/bevy_audio/src/audio_output.rs:313`.
 
@@ -106,7 +108,7 @@ Bridge ops: OP-AUDIO; bridge gaps: BG-05 (groups and gaps are defined in design.
 
 The Hearth audio module shall place the ear offsets of a spatial listener created with gap g at minus g over 2 and plus g over 2 on the x axis, transform them by the global transform of the first listener or, with no listener, use the default gap 4 offsets, and multiply emitter and ear positions component-wise by the spatial scale of the settings or else the default spatial scale, where a two-dimensional scale s is s, s, 0.
 
-Source: Bevy v0.20.1 `crates/bevy_audio/src/audio.rs:191`, `crates/bevy_audio/src/audio.rs:215`, `crates/bevy_audio/src/audio_output.rs:53`, `crates/bevy_audio/src/audio_output.rs:126`, `crates/bevy_audio/src/audio_output.rs:339`, `crates/bevy_audio/src/audio_output.rs:370`.
+Source: Bevy v0.20.1 `crates/bevy_audio/src/audio.rs:191`, `crates/bevy_audio/src/audio.rs:215`, `crates/bevy_audio/src/audio_output.rs:53`, `crates/bevy_audio/src/audio_output.rs:126`, `crates/bevy_audio/src/audio_output.rs:138`, `crates/bevy_audio/src/audio_output.rs:339`, `crates/bevy_audio/src/audio_output.rs:370`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -124,9 +126,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-151 Sink controls
 
-When an audio sink or spatial audio sink is controlled, the Hearth audio module shall report the set volume and speed, pause, play and toggle playback, mute by setting the sink volume to 0 while keeping the volume held before muting, store a volume set on a muted sink without unmuting it, report that kept volume as the volume of a muted sink, and restore it on unmute.
+When an audio sink or spatial audio sink is controlled, the Hearth audio module shall report the set volume as a linear volume of its absolute linear value and the set speed, pause, play and toggle playback, mute by setting the sink volume to 0 while keeping the volume held before muting, store a volume set on a muted sink without unmuting it, report that kept volume unchanged as the volume of a muted sink, restore it on unmute, toggle mute, and pass stop, empty, position and seek to the underlying player.
 
-Source: Bevy v0.20.1 `crates/bevy_audio/src/sinks.rs:83`, `crates/bevy_audio/src/sinks.rs:119`, `crates/bevy_audio/src/sinks.rs:167`, `crates/bevy_audio/src/sinks.rs:172`, `crates/bevy_audio/src/sinks.rs:220`, `crates/bevy_audio/src/sinks.rs:225`, `crates/bevy_audio/src/sinks.rs:271`.
+Source: Bevy v0.20.1 `crates/bevy_audio/src/sinks.rs:83`, `crates/bevy_audio/src/sinks.rs:119`, `crates/bevy_audio/src/sinks.rs:167`, `crates/bevy_audio/src/sinks.rs:169`, `crates/bevy_audio/src/sinks.rs:172`, `crates/bevy_audio/src/sinks.rs:220`, `crates/bevy_audio/src/sinks.rs:192`, `crates/bevy_audio/src/sinks.rs:196`, `crates/bevy_audio/src/sinks.rs:208`, `crates/bevy_audio/src/sinks.rs:212`, `crates/bevy_audio/src/sinks.rs:225`, `crates/bevy_audio/src/sinks.rs:271`.
 
 Bridge ops: OP-AUDIO; bridge gaps: BG-05 (groups and gaps are defined in design.md).
 
@@ -146,9 +148,9 @@ Bevy tests as scenario evidence: `test_audio_sink` (crates/bevy_audio/src/sinks.
 
 ### Requirement: HAS-152 Spatial sink positions
 
-When a spatial audio sink is moved, the Hearth audio module shall set the emitter position and the ear positions, placing the ears of a listener transform at its translation plus its left and right axes times half the gap.
+When a spatial audio sink is moved, the Hearth audio module shall set the emitter position and the ear positions, placing the ears of a listener transform at its translation plus its left and right axes times half the gap, and in PostUpdate reset the emitter position of each spatial sink whose global transform or playback settings changed and the ear positions of every spatial sink after a change to a listener, its global transform or the default spatial scale.
 
-Source: Bevy v0.20.1 `crates/bevy_audio/src/sinks.rs:338`, `crates/bevy_audio/src/sinks.rs:344`, `crates/bevy_audio/src/sinks.rs:352`, `crates/bevy_audio/src/audio_output.rs:342`.
+Source: Bevy v0.20.1 `crates/bevy_audio/src/sinks.rs:338`, `crates/bevy_audio/src/sinks.rs:344`, `crates/bevy_audio/src/sinks.rs:352`, `crates/bevy_audio/src/audio_output.rs:334`, `crates/bevy_audio/src/audio_output.rs:342`, `crates/bevy_audio/src/audio_output.rs:352`, `crates/bevy_audio/src/audio_output.rs:363`, `crates/bevy_audio/src/audio_output.rs:372`.
 
 Bridge ops: OP-AUDIO, OP-AUDIO-SPATIAL; bridge gaps: BG-05, BG-06 (groups and gaps are defined in design.md).
 
@@ -166,9 +168,9 @@ Bridge ops: OP-AUDIO, OP-AUDIO-SPATIAL; bridge gaps: BG-05, BG-06 (groups and ga
 
 ### Requirement: HAS-153 Volume conversion
 
-The Hearth audio module shall convert a decibel volume d to a linear volume of 10 to the power d over 20, report a linear volume l as the absolute value of l and as 20 times log10 of the absolute value of l decibels, so that minus infinity decibels gives linear 0, a zero linear volume gives minus infinity decibels, infinite inputs give infinite outputs and NaN gives NaN, and compare two linear volumes by absolute value, two decibel volumes directly and mixed volumes in decibels.
+The Hearth audio module shall convert a decibel volume d to a linear volume of 10 to the power d over 20, report a linear volume l as the absolute value of l and as 20 times log10 of the absolute value of l decibels, so that minus infinity decibels gives linear 0, a zero linear volume of either sign gives minus infinity decibels, plus infinity decibels and an infinite linear volume of either sign give infinite outputs and NaN gives NaN, test equality with float equality of the absolute linear values for two linear volumes, of the values for two decibel volumes and of the decibel values for mixed kinds, and order volumes on the same keys by the IEEE total order so that no pair is unordered.
 
-Source: Bevy v0.20.1 `crates/bevy_audio/src/volume.rs:103`, `crates/bevy_audio/src/volume.rs:115`, `crates/bevy_audio/src/volume.rs:127`, `crates/bevy_audio/src/volume.rs:132`, `crates/bevy_audio/src/volume.rs:138`, `crates/bevy_audio/src/volume.rs:149`.
+Source: Bevy v0.20.1 `crates/bevy_audio/src/volume.rs:103`, `crates/bevy_audio/src/volume.rs:115`, `crates/bevy_audio/src/volume.rs:119`, `crates/bevy_audio/src/volume.rs:127`, `crates/bevy_audio/src/volume.rs:132`, `crates/bevy_audio/src/volume.rs:138`, `crates/bevy_audio/src/volume.rs:149`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -176,9 +178,9 @@ Bevy tests as scenario evidence: `volume_conversion` (crates/bevy_audio/src/volu
 
 #### Scenario: Acceptance
 
-- **GIVEN** the volumes Decibels 20 and Linear 0
+- **GIVEN** the volumes Decibels 20, Linear 10 and Linear 0
 - **WHEN** they are converted
-- **THEN** they give Linear 10 and minus infinity decibels
+- **THEN** they give Linear 10, 20 decibels within 0.01 and minus infinity decibels
 
 #### Scenario: Negative control
 
@@ -232,9 +234,11 @@ Bevy tests as scenario evidence: `volume_ops_mul` (crates/bevy_audio/src/volume.
 
 ### Requirement: HAS-156 Audio sources and loader
 
-When a file with the extension mp3, flac, wav, oga, ogg or spx is loaded and the audio format feature for that extension is enabled, the Hearth audio module shall store its unmodified bytes as an audio source, decode those bytes with the rodio decoder at playback, and play it, and any decodable asset type registered as an audio source, through the same playback systems.
+When a file with the extension mp3, flac, wav, oga, ogg or spx is loaded and the audio format feature for that extension is enabled, mp3 for mp3, flac or symphonia-flac for flac, wav or symphonia-wav for wav and vorbis or symphonia-vorbis for oga, ogg and spx, the Hearth audio module shall store its unmodified bytes as an audio source, decode those bytes with the rodio decoder at playback, and play it, and any decodable asset type registered as an audio source, through the same playback systems.
 
 Source: Bevy v0.20.1 `crates/bevy_audio/src/audio_source.rs:46`, `crates/bevy_audio/src/audio_source.rs:59`, `crates/bevy_audio/src/audio_source.rs:96`, `crates/bevy_audio/src/lib.rs:97`, `crates/bevy_audio/src/lib.rs:108`.
+
+Deviation from Bevy v0.20.1: Bevy registers the audio source and its loader only for the mp3, flac, wav and vorbis features, so with only a symphonia-flac, symphonia-wav or symphonia-vorbis feature no file loads although the loader documentation and its extension gates promise those formats; Hearth also registers the loader for those three features (council rule Q5-rule: the code contradicts its own documentation), citing `crates/bevy_audio/src/lib.rs:97`, `crates/bevy_audio/src/audio_source.rs:35`, `crates/bevy_audio/src/audio_source.rs:63`.
 
 Bridge ops: OP-AUDIO, OP-AUDIO-DECODE; bridge gaps: BG-05, BG-06 (groups and gaps are defined in design.md).
 
@@ -246,7 +250,7 @@ Bridge ops: OP-AUDIO, OP-AUDIO-DECODE; bridge gaps: BG-05, BG-06 (groups and gap
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build with the vorbis feature that rejects the oga extension
+- **GIVEN** a fault-injected Hearth build: a build with the wav feature that rejects the wav extension
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-156 fails
 
@@ -269,3 +273,25 @@ Bridge ops: OP-AUDIO; bridge gaps: BG-05, BG-06 (groups and gaps are defined in 
 - **GIVEN** a fault-injected Hearth build: a build that plays a square wave
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-157 fails
+
+### Requirement: HAS-161 Undecodable audio source
+
+If the bytes of a loaded audio source cannot be decoded when its playback starts, then the Hearth audio module shall log an error naming the entity, insert no sink and remove the audio player from that entity.
+
+Deviation from Bevy v0.20.1: Bevy unwraps the decoder result and panics with an unrecognized format error inside the playback system, which terminates the app; Hearth logs the error and removes the player so the source is not retried every frame (council rule Q5-rule: the code terminates the process), citing `crates/bevy_audio/src/audio_source.rs:101`.
+
+Source: Bevy v0.20.1 `crates/bevy_audio/src/audio_source.rs:18`, `crates/bevy_audio/src/audio_source.rs:96`, `crates/bevy_audio/src/audio_source.rs:101`, `crates/bevy_audio/src/audio_output.rs:142`, `crates/bevy_audio/src/audio_output.rs:212`.
+
+Bridge ops: OP-AUDIO, OP-AUDIO-DECODE; bridge gaps: BG-05, BG-06 (groups and gaps are defined in design.md).
+
+#### Scenario: Acceptance
+
+- **GIVEN** an available audio output device, the wav feature, and an entity with an audio player of an audio source whose bytes are 16 zero bytes
+- **WHEN** the playback system runs twice
+- **THEN** the app does not panic, one error is logged, and the entity has no audio sink and no audio player
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a build that unwraps the decoder result, as Bevy v0.20.1 does
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HAS-161 fails

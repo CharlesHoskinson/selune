@@ -44,9 +44,11 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-017 Stale generation rejection
 
-If an asset is inserted at an index id whose slot was removed after its last handle dropped, or whose generation differs from the current generation of that slot, then the Hearth asset module shall return an invalid generation error (Removed for the removed slot, Occupied with the current generation for the mismatch), store nothing and queue no event.
+If an asset is inserted at an index id whose slot was removed after its last handle dropped, or whose generation differs from the current generation of that slot, then the Hearth asset module shall return an invalid generation error (Removed for the removed slot or for an index the allocator has never handed out, Occupied with the current generation for the mismatch), store nothing and queue no event.
 
 Source: Bevy v0.20.1 `crates/bevy_asset/src/assets.rs:143`, `crates/bevy_asset/src/assets.rs:383`, `crates/bevy_asset/src/assets.rs:732`.
+
+Deviation from Bevy v0.20.1: Bevy indexes its slot vector directly after the flush, so an index id at or past the next unallocated index (reachable through the public AssetIndex::from_bits or an id from another collection) panics; Hearth returns the Removed error instead, per Q5-rule (process termination) and the test comment "This should not panic", citing `crates/bevy_asset/src/assets.rs:149`, `crates/bevy_asset/src/assets.rs:38`, `crates/bevy_asset/src/lib.rs:2398`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -66,7 +68,7 @@ Bevy tests as scenario evidence: `insert_dropped_handle_returns_error` (crates/b
 
 ### Requirement: HAS-018 Asset lookup and iteration
 
-The Hearth asset module shall return the asset stored for an id whose generation matches, report whether an id is present, and list the ids and assets of a collection with index ids first and UUID ids after, with its length equal to the number of stored assets.
+The Hearth asset module shall return the asset stored for an id whose generation matches, report whether an id is present, and list the ids and assets of a collection with index ids first in ascending index order and UUID ids after, with its length equal to the number of stored assets.
 
 Source: Bevy v0.20.1 `crates/bevy_asset/src/assets.rs:430`, `crates/bevy_asset/src/assets.rs:365`, `crates/bevy_asset/src/assets.rs:520`, `crates/bevy_asset/src/assets.rs:525`, `crates/bevy_asset/src/assets.rs:533`.
 
@@ -86,9 +88,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-019 Tracked mutable access
 
-When a mutable borrow of an asset from the tracked accessor is mutably dereferenced or converted into its inner reference, the Hearth asset module shall queue one Modified event for its id at the end of the borrow, with no event for a borrow that is only read, for the untracked accessor or for the bypass and untracked conversions.
+When a mutable borrow of an asset from the tracked accessor is mutably dereferenced or converted into its inner reference, the Hearth asset module shall queue one Modified event for its id at the drop of the borrow, or at the conversion itself for the inner reference conversion, with no event for a borrow that is only read, for a missing id, for the untracked accessor or for the bypass and untracked conversions.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/assets.rs:440`, `crates/bevy_asset/src/assets.rs:635`, `crates/bevy_asset/src/assets.rs:665`, `crates/bevy_asset/src/assets.rs:681`, `crates/bevy_asset/src/assets.rs:460`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/assets.rs:440`, `crates/bevy_asset/src/assets.rs:635`, `crates/bevy_asset/src/assets.rs:665`, `crates/bevy_asset/src/assets.rs:681`, `crates/bevy_asset/src/assets.rs:460`, `crates/bevy_asset/src/assets.rs:641`, `crates/bevy_asset/src/assets.rs:652`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -110,7 +112,9 @@ Bevy tests as scenario evidence: `assets_mut_change_detection` (crates/bevy_asse
 
 When an asset is removed from an asset collection, the Hearth asset module shall return the stored asset and queue a Removed event for its id, except for the untracked removal, which queues no event, and return nothing with no event for an id that holds no asset.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/assets.rs:470`, `crates/bevy_asset/src/assets.rs:483`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/assets.rs:470`, `crates/bevy_asset/src/assets.rs:483`, `crates/bevy_asset/src/assets.rs:185`.
+
+Deviation from Bevy v0.20.1: Bevy indexes its slot vector directly after the flush, so removing an index id at or past the next unallocated index panics; Hearth returns nothing with no event, as for any id that holds no asset, per Q5-rule (process termination), citing `crates/bevy_asset/src/assets.rs:191`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -150,7 +154,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 The Hearth asset module shall publish the queued Added, Modified, Removed and Unused events of each asset type as messages, in queue order, in PostUpdate within the asset event system set, and only on frames with a non-empty queue.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/assets.rs:592`, `crates/bevy_asset/src/assets.rs:617`, `crates/bevy_asset/src/lib.rs:678`, `crates/bevy_asset/src/event.rs:50`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/assets.rs:592`, `crates/bevy_asset/src/assets.rs:617`, `crates/bevy_asset/src/lib.rs:680`, `crates/bevy_asset/src/event.rs:50`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -192,7 +196,7 @@ Bevy tests as scenario evidence: `load_error_events` (crates/bevy_asset/src/lib.
 
 The Hearth asset module shall run the asset tracking pass of each asset type in PreUpdate after the internal asset server event handler, inside the asset tracking system set.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:684`, `crates/bevy_asset/src/lib.rs:420`, `crates/bevy_asset/src/assets.rs:570`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:686`, `crates/bevy_asset/src/lib.rs:422`, `crates/bevy_asset/src/assets.rs:570`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -210,9 +214,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-025 Asset changed filter
 
-While a query uses the asset changed filter for a component that refers to an asset id, the Hearth asset module shall match an entity only when an Added, Modified or LoadedWithDependencies event for the referenced asset was recorded by the asset event system set since the system last ran, with no match for a component change alone or for a removed asset.
+While a query uses the asset changed filter for a component that refers to an asset id, the Hearth asset module shall match an entity only when an Added or Modified event for the referenced asset was recorded by the asset event system set since the system last ran and after the filter first created its change table, with no match for a component change alone, for a LoadedWithDependencies event, which is written by the asset server and never queued, or for an asset whose last queued event was Removed or Unused.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/asset_changed.rs:297`, `crates/bevy_asset/src/asset_changed.rs:83`, `crates/bevy_asset/src/asset_changed.rs:195`, `crates/bevy_asset/src/assets.rs:600`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/asset_changed.rs:297`, `crates/bevy_asset/src/asset_changed.rs:83`, `crates/bevy_asset/src/asset_changed.rs:195`, `crates/bevy_asset/src/asset_changed.rs:262`, `crates/bevy_asset/src/assets.rs:600`, `crates/bevy_asset/src/server/mod.rs:209`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -220,7 +224,7 @@ Bevy tests as scenario evidence: `should_conflict` (crates/bevy_asset/src/asset_
 
 #### Scenario: Acceptance
 
-- **GIVEN** an Update system that adds asset 0 on frame 2, assets 1 and 2 on frame 4 and asset 3 on frame 5, each spawned on an entity
+- **GIVEN** an Update system that adds asset 0 on frame 2, assets 1 and 2 on frame 4 and another asset 3 on every frame from frame 5, each spawned on an entity
 - **WHEN** a PostUpdate system after the asset event system set counts filter matches per asset over five frames
 - **THEN** the per-asset counts after each frame are 0000, 1000, 1000, 1110, 1111
 
@@ -232,9 +236,9 @@ Bevy tests as scenario evidence: `should_conflict` (crates/bevy_asset/src/asset_
 
 ### Requirement: HAS-026 World asset shortcuts
 
-When an asset is added or loaded through the world extension methods, the Hearth asset module shall behave as an add to the asset collection or a load through the asset server of that world.
+When an asset is added or loaded, or a load builder is created, through the world extension methods, the Hearth asset module shall behave as an add to the asset collection, a load through the asset server or a load builder of the asset server of that world.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/direct_access_ext.rs:25`, `crates/bevy_asset/src/direct_access_ext.rs:33`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/direct_access_ext.rs:25`, `crates/bevy_asset/src/direct_access_ext.rs:33`, `crates/bevy_asset/src/direct_access_ext.rs:41`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -254,7 +258,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 When the dependencies of a derived asset are visited, the Hearth asset module shall report the id of every handle, untyped handle or untyped asset id in the fields marked as dependencies of the struct or of the current enum variant, including those held in options, arrays, slices, boxes, vectors, deques, hash and btree sets, and hash and btree map values.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/macros/src/lib.rs:46`, `crates/bevy_asset/src/lib.rs:474`, `crates/bevy_asset/src/lib.rs:492`, `crates/bevy_asset/src/lib.rs:546`.
+Source: Bevy v0.20.1 `crates/bevy_asset/macros/src/lib.rs:46`, `crates/bevy_asset/src/lib.rs:474`, `crates/bevy_asset/src/lib.rs:492`, `crates/bevy_asset/src/lib.rs:546`, `crates/bevy_asset/src/lib.rs:562`, `crates/bevy_asset/macros/src/lib.rs:67`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -272,9 +276,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-028 Asset type registration
 
-When an asset type is initialised on an app, the Hearth asset module shall register the collection handle provider and the loaded and failed event senders with the asset server, insert its asset collection as an ambiguity-allowed resource, register its handle type, its asset event message and its typed load failure message, and add its event system in PostUpdate and its tracking system in PreUpdate.
+When an asset type is initialised on an app, the Hearth asset module shall register the collection handle provider and the loaded and failed event senders with the asset server, insert its asset collection as an ambiguity-allowed resource, register its handle type, its asset event message and its typed load failure message, and add its event system in PostUpdate and its tracking system in PreUpdate, and where an asset processor exists also register a separate handle provider with its own index allocator with the processor server.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:656`, `crates/bevy_asset/src/server/mod.rs:204`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:656`, `crates/bevy_asset/src/lib.rs:661`, `crates/bevy_asset/src/server/mod.rs:204`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -291,3 +295,25 @@ Bevy tests as scenario evidence: `ignore_system_ambiguities_on_assets` (crates/b
 - **GIVEN** a fault-injected Hearth build: a build that does not register the failure message
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-028 fails
+
+### Requirement: HAS-160 Mutable iteration events
+
+When the mutable iterator of an asset collection is advanced, the Hearth asset module shall queue one Modified event for every live index slot it passes, including reserved slots that hold no asset, and for every UUID asset it yields, whether or not the asset is written.
+
+Known Bevy quirk (copied): the Modified event for a reserved slot is queued before the value check, so an empty reserved slot also produces Modified; no Bevy comment, test or issue marks it as a bug, citing `crates/bevy_asset/src/assets.rs:713`.
+
+Source: Bevy v0.20.1 `crates/bevy_asset/src/assets.rs:560`, `crates/bevy_asset/src/assets.rs:696`, `crates/bevy_asset/src/assets.rs:713`, `crates/bevy_asset/src/assets.rs:722`.
+
+Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a collection with one added asset, one reserved handle with no stored asset, and one UUID asset
+- **WHEN** the mutable iterator is run to the end without writing
+- **THEN** 2 items are yielded and 3 Modified events are queued, for the added index, the reserved empty index and the UUID id
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a build that queues Modified only for slots that hold an asset
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HAS-160 fails

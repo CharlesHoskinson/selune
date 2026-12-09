@@ -16,11 +16,11 @@ GPU upload of images (render assets), shader module creation on a device and the
 
 | Capability | Bevy crates | Requirements | Count |
 | --- | --- | --- | --: |
-| `asset-ids-handles` (Asset ids and handles) | bevy_asset | HAS-001..HAS-014 | 14 |
-| `asset-storage` (Asset storage and events) | bevy_asset | HAS-015..HAS-028 | 14 |
+| `asset-ids-handles` (Asset ids and handles) | bevy_asset | HAS-001..HAS-014, HAS-159 | 15 |
+| `asset-storage` (Asset storage and events) | bevy_asset | HAS-015..HAS-028, HAS-160 | 15 |
 | `asset-paths` (Asset paths) | bevy_asset | HAS-029..HAS-036 | 8 |
 | `asset-io` (Asset I/O and sources) | bevy_asset | HAS-037..HAS-056 | 20 |
-| `asset-server` (Asset server) | bevy_asset | HAS-057..HAS-078 | 22 |
+| `asset-server` (Asset server) | bevy_asset | HAS-057..HAS-078, HAS-158 | 23 |
 | `asset-loading` (Asset loaders and meta) | bevy_asset | HAS-079..HAS-085 | 7 |
 | `asset-processing` (Asset processing, transformers and savers) | bevy_asset | HAS-086..HAS-097 | 12 |
 | `image-core` (Image data) | bevy_image | HAS-098..HAS-112 | 15 |
@@ -28,10 +28,10 @@ GPU upload of images (render assets), shader module creation on a device and the
 | `texture-atlas` (Texture atlases) | bevy_image | HAS-125..HAS-129 | 5 |
 | `shader` (Shader assets and cache) | bevy_shader | HAS-130..HAS-139 | 10 |
 | `clipboard` (Clipboard) | bevy_clipboard | HAS-140..HAS-144 | 5 |
-| `audio` (Audio) | bevy_audio | HAS-145..HAS-157 | 13 |
-| Total | | HAS-001..HAS-157 | 157 |
+| `audio` (Audio) | bevy_audio | HAS-145..HAS-157, HAS-161 | 14 |
+| Total | | HAS-001..HAS-161 | 161 |
 
-Coverage by mapped kind: 888 rows map to HAS requirements, 0 to HRT requirements, 20 to NOT-API (test fixtures inside `#[cfg(test)]` modules, the doc(hidden) `AssetChanged` query plumbing and a method of a private enum), and 1 to an exception. 2 requirements (HAS-122, HAS-124) state behaviour that no single public item carries and receive no coverage row.
+Coverage by mapped kind: 888 rows map to HAS requirements, 0 to HRT requirements, 20 to NOT-API (test fixtures inside `#[cfg(test)]` modules, the doc(hidden) `AssetChanged` query plumbing and a method of a private enum), and 1 to an exception. 3 requirements (HAS-122, HAS-124, HAS-161) state behaviour that no single public item carries and receive no coverage row. Second correction pass (W4): named deviations from Bevy v0.20.1 under council rulings Q5b and Q5-rule are recorded in the requirements themselves (Deviation lines); copied Bevy quirks carry a Known Bevy quirk line.
 
 ## Targets
 
@@ -44,12 +44,12 @@ Every exception waits for owner sign-off.
 
 | ID | Bevy file:line | Behaviour lost | Reason (measured host limit) | Proposed substitute | Owner sign-off |
 | --- | --- | --- | --- | --- | --- |
-| EXC-HAS-001 | `crates/bevy_asset/src/io/android.rs:19` | Reading assets from the APK through the Android `AAssetManager` (`AndroidAssetReader`, the Android default source, `io/source.rs:475`). | Hearth targets are MoonBit native and wasm-gc. `moon build --help` (moon 0.1.20261126, run 2026-12-09 in this cell) lists the targets wasm, wasm-gc, js, native, llvm; there is no Android target, and `AAssetManager` exists only inside an Android application process with the NDK, which no Hearth target links. | Native file reader (HAS-045); an Android target would be a native C cross-compile with an `AAssetManager` extern, a new target the owner may add later. | pending |
+| EXC-HAS-001 | `crates/bevy_asset/src/io/android.rs:19` | Reading assets from the APK through the Android `AAssetManager` (`AndroidAssetReader`, the Android default source, `io/source.rs:475`). | Hearth targets are MoonBit native and wasm-gc. `moon build --help` (moon 0.1.20261126, run 2026-12-09 in this cell) lists the targets wasm, wasm-gc, js, native, llvm; there is no Android target, and `AAssetManager` exists only inside an Android application process with the NDK, which no Hearth target links. | Native file reader (HAS-045); an Android target would be a native C cross-compile with an `AAssetManager` extern, a new target the owner may add later. | council accepted (ruling Q1/EXC-HAS-001, 2026-12-09, 2-1); owner sign-off pending |
 
 ## Owner decisions requested
 
-- EXC-HAS-001 sign-off.
-- Known Bevy bugs pinned by Bevy tests: `loading_two_subassets_does_not_start_two_loads` (`crates/bevy_asset/src/lib.rs:2844`, issue 12756) and `get_strong_handle_prevents_reload_when_asset_still_alive` (`lib.rs:2912`, issue 20651) assert a started load count of 2 where the intended count is 1. Since the W3 correction (faithful to Bevy source), the HAS-077 acceptance scenario mirrors the started load count of 2 that Bevy produces, and HAS-069 does not pin a count; the owner decides whether Hearth keeps the extra load or fixes it.
+- EXC-HAS-001 sign-off (the council accepted it as written, ruling Q1/EXC-HAS-001; no requirement added).
+- Known Bevy bugs pinned by Bevy tests, now decided by the council: `loading_two_subassets_does_not_start_two_loads` (`crates/bevy_asset/src/lib.rs:2844`, issue 12756) is fixed in HAS-077 (ruling Q5b: one root load, started load count 1), and `get_strong_handle_prevents_reload_when_asset_still_alive` (`lib.rs:2912`, issue 20651) is fixed in the new HAS-158 (rule Q5-rule: no second load while the asset is alive). Both are recorded as named deviations; owner sign-off pending.
 - Bridge gaps BG-01..BG-12 (design.md), in particular BG-01 (fetch, shared with hearth-3d BG-13) and BG-06 (PCM playback on wasm-gc).
 
 ## Not in this change

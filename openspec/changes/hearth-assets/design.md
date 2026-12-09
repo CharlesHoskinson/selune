@@ -64,8 +64,8 @@ Op names are those of `docs/jenevelle-wasm-gc/WIRING-GAPS.md`. Each spec entry l
 | Group | Ops | Requirements |
 | --- | --- | --- |
 | OP-LIFE | `bridge_handshake_v3`, `bridge_dispose_v3`, `handle_release_v3`, `arena_register` | HAS-046, HAS-047, HAS-052, HAS-142, HAS-145, HAS-148 |
-| OP-AUDIO | `audio_ctx_create`, `audio_ctx_resume`, `audio_ctx_suspend`, `audio_ctx_close`, `audio_ctx_state`, `audio_ctx_current_time`, `audio_create_gain`, `audio_create_buffer_source`, `audio_node_connect`, `audio_node_disconnect`, `audio_param_set_value`, `audio_param_set_value_at_time`, `audio_param_linear_ramp`, `audio_source_set_buffer`, `audio_source_set_loop`, `audio_source_start`, `audio_source_stop`, `audio_source_on_ended` | HAS-145, HAS-148, HAS-149, HAS-151, HAS-152, HAS-156, HAS-157 |
-| OP-AUDIO-DECODE | `audio_ctx_decode_arena` | HAS-148, HAS-156 |
+| OP-AUDIO | `audio_ctx_create`, `audio_ctx_resume`, `audio_ctx_suspend`, `audio_ctx_close`, `audio_ctx_state`, `audio_ctx_current_time`, `audio_create_gain`, `audio_create_buffer_source`, `audio_node_connect`, `audio_node_disconnect`, `audio_param_set_value`, `audio_param_set_value_at_time`, `audio_param_linear_ramp`, `audio_source_set_buffer`, `audio_source_set_loop`, `audio_source_start`, `audio_source_stop`, `audio_source_on_ended` | HAS-145, HAS-148, HAS-149, HAS-151, HAS-152, HAS-156, HAS-157, HAS-161 |
+| OP-AUDIO-DECODE | `audio_ctx_decode_arena` | HAS-148, HAS-156, HAS-161 |
 | OP-AUDIO-SPATIAL | `audio_create_panner`, `audio_listener_set_pose_arena` | HAS-152 |
 
 Only `handle_release_v3` and the OPFS and Web Locks ops have a MoonBit `extern` today (WIRING-GAPS.md summary); the audio ops need the wiring track before a wasm-gc audio requirement can run. Bevy decodes and mixes audio itself (rodio over cpal), so OP-AUDIO-DECODE and OP-AUDIO-SPATIAL are a fallback that would change decoded sample rates and panning; the parity path is MoonBit decoding and mixing plus BG-06.
@@ -80,8 +80,8 @@ Capabilities that ABI v3 or the MoonBit native runtime lacks. Proposed op names 
 | BG-02 | Browser clipboard text on wasm-gc (`navigator.clipboard.readText`, `writeText`) | `clipboard_read_text_start`, `clipboard_read_text_poll_arena`, `clipboard_write_text_arena` | HAS-142 |
 | BG-03 | Native file watching | native `extern "C"` watcher (inotify, kqueue, ReadDirectoryChangesW) | HAS-048, HAS-056, HAS-071 |
 | BG-04 | Native HTTP and HTTPS client with TLS | native `extern "C"` client | HAS-052, HAS-053 |
-| BG-05 | Native audio output device (PCM stream) | native `extern "C"` device | HAS-145, HAS-148, HAS-149, HAS-151, HAS-152, HAS-156, HAS-157 |
-| BG-06 | PCM playback of MoonBit-decoded and mixed samples on wasm-gc (ABI v3 plays only browser-decoded buffers) | `audio_buffer_from_pcm_arena`, or `audio_worklet_create` plus `audio_worklet_write_arena` | HAS-148, HAS-152, HAS-156, HAS-157 |
+| BG-05 | Native audio output device (PCM stream) | native `extern "C"` device | HAS-145, HAS-148, HAS-149, HAS-151, HAS-152, HAS-156, HAS-157, HAS-161 |
+| BG-06 | PCM playback of MoonBit-decoded and mixed samples on wasm-gc (ABI v3 plays only browser-decoded buffers) | `audio_buffer_from_pcm_arena`, or `audio_worklet_create` plus `audio_worklet_write_arena` | HAS-148, HAS-152, HAS-156, HAS-157, HAS-161 |
 | BG-07 | Native system clipboard, text and RGBA images | native `extern "C"` clipboard | HAS-140, HAS-142, HAS-143 |
 | BG-08 | Native environment variables and executable directory (`BEVY_ASSET_ROOT`, `CARGO_MANIFEST_DIR`, `current_exe`, `BEVY_COMPRESSED_IMAGE_SAVER_ASTC`) | `moonbitlang/x/sys` plus a native `extern "C"` for the executable path | HAS-045, HAS-123 |
 | BG-09 | Native texture encoders (BCn, ASTC, Basis Universal encode) | native `extern "C"` encoders | HAS-121, HAS-123, HAS-124 |

@@ -31,7 +31,7 @@ bevy_asset	fn	is_empty	crates/bevy_asset/src/assets.rs:515	HAS-018
 bevy_asset	fn	len	crates/bevy_asset/src/assets.rs:520	HAS-018
 bevy_asset	fn	ids	crates/bevy_asset/src/assets.rs:525	HAS-018
 bevy_asset	fn	iter	crates/bevy_asset/src/assets.rs:533	HAS-018
-bevy_asset	fn	iter_mut	crates/bevy_asset/src/assets.rs:560	HAS-019
+bevy_asset	fn	iter_mut	crates/bevy_asset/src/assets.rs:560	HAS-160
 bevy_asset	fn	track_assets	crates/bevy_asset/src/assets.rs:570	HAS-009
 bevy_asset	struct	AssetMut	crates/bevy_asset/src/assets.rs:628	HAS-019
 bevy_asset	fn	into_inner	crates/bevy_asset/src/assets.rs:635	HAS-019
@@ -82,7 +82,7 @@ bevy_asset	test	conversion	crates/bevy_asset/src/handle.rs:798	HAS-008
 bevy_asset	test	from_uuid	crates/bevy_asset/src/handle.rs:810	HAS-006
 bevy_asset	test	strong_handle_reflect_clone	crates/bevy_asset/src/handle.rs:820	HAS-011
 bevy_asset	test	handle_from_reflect_verifies_type_id	crates/bevy_asset/src/handle.rs:874	HAS-011
-bevy_asset	test	handle_try_apply_verifies_type_id	crates/bevy_asset/src/handle.rs:911	HAS-011
+bevy_asset	test	handle_try_apply_verifies_type_id	crates/bevy_asset/src/handle.rs:911	HAS-159
 bevy_asset	test	handle_from_reflect_and_try_apply	crates/bevy_asset/src/handle.rs:934	HAS-011
 bevy_asset	enum	AssetId	crates/bevy_asset/src/id.rs:23	HAS-003
 bevy_asset	const	DEFAULT_UUID	crates/bevy_asset/src/id.rs:49	HAS-003
@@ -149,7 +149,7 @@ bevy_asset	test	reloads_asset_after_source_event	crates/bevy_asset/src/lib.rs:26
 bevy_asset	test	added_asset_reloads_previously_missing_asset	crates/bevy_asset/src/lib.rs:2702	HAS-071
 bevy_asset	test	same_asset_different_settings	crates/bevy_asset/src/lib.rs:2787	HAS-063
 bevy_asset	test	loading_two_subassets_does_not_start_two_loads	crates/bevy_asset/src/lib.rs:2844	HAS-077
-bevy_asset	test	get_strong_handle_prevents_reload_when_asset_still_alive	crates/bevy_asset/src/lib.rs:2912	HAS-069
+bevy_asset	test	get_strong_handle_prevents_reload_when_asset_still_alive	crates/bevy_asset/src/lib.rs:2912	HAS-158
 bevy_asset	test	immediate_nested_asset_loads_dependency	crates/bevy_asset/src/lib.rs:2961	HAS-083
 bevy_asset	test	writes_default_meta_for_loader	crates/bevy_asset/src/lib.rs:3065	HAS-076
 bevy_asset	test	write_default_meta_does_not_overwrite	crates/bevy_asset/src/lib.rs:3089	HAS-076
