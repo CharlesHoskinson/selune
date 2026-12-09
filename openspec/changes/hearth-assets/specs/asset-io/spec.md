@@ -4,9 +4,9 @@
 
 ### Requirement: HAS-037 Asset reader contract
 
-The Hearth asset module shall give each asset reader operations to read an asset, read its meta file, read its meta bytes, list a directory and report whether a path is a directory, returning NotFound with the path for a missing file, Io for I/O failures, HttpError with the code for unhandled HTTP status codes, and a not seekable error for a reader without seek support.
+The Hearth asset module shall give each asset reader operations to read an asset, read its meta file, read its meta bytes, list a directory and report whether a path is a directory, returning NotFound with the missing path for a missing file, Io for I/O failures, HttpError with the code for unhandled HTTP status codes, and a not seekable error for a reader without seek support.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/mod.rs:50`, `crates/bevy_asset/src/io/mod.rs:195`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/mod.rs:81`, `crates/bevy_asset/src/io/mod.rs:232`, `crates/bevy_asset/src/io/memory.rs:402`, `crates/bevy_asset/src/io/memory.rs:412`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -24,17 +24,17 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-038 Asset writer contract
 
-When an asset writer writes, removes or renames an asset or its meta file or creates or removes a directory, the Hearth asset module shall apply that change to the storage of the source and report failures as asset writer errors.
+When an asset writer writes, removes or renames an asset or its meta file or creates, removes or empties a directory, the Hearth asset module shall apply that change to the storage of the source, store written bytes on flush or close, and report failures as Io asset writer errors.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/mod.rs:323`, `crates/bevy_asset/src/io/mod.rs:337`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/mod.rs:396`, `crates/bevy_asset/src/io/memory.rs:464`, `crates/bevy_asset/src/io/memory.rs:508`, `crates/bevy_asset/src/io/memory.rs:523`.
 
 Bridge ops: none (host-free); bridge gaps: BG-12 (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a memory writer
-- **WHEN** a file is written, renamed and removed
-- **THEN** the reader sees the file under the new path and then sees no file
+- **WHEN** a.txt is written with its bytes flushed, renamed to b.txt, removed, and then removed again
+- **THEN** the reader sees the bytes under b.txt and none under a.txt, then finds no b.txt, and the second removal fails with an Io NotFound error
 
 #### Scenario: Negative control
 
@@ -44,17 +44,17 @@ Bridge ops: none (host-free); bridge gaps: BG-12 (groups and gaps are defined in
 
 ### Requirement: HAS-039 Source change events and watchers
 
-While a source watcher is alive, the Hearth asset module shall report added, modified, removed and renamed assets, meta files and folders of that source as asset source events.
+While a watcher built for a source is alive, the Hearth asset module shall deliver its added, modified, removed and renamed asset and meta events, its added, removed and renamed folder events and its removed events of unknown type to the event receiver of that source.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/mod.rs:566`, `crates/bevy_asset/src/io/mod.rs:607`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/mod.rs:566`, `crates/bevy_asset/src/io/source.rs:196`, `crates/bevy_asset/src/io/file/file_watcher.rs:107`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a watched memory source
-- **WHEN** an asset is added and then modified
-- **THEN** an added event and a modified event for that path are received
+- **GIVEN** a source built with watching on whose watcher function sends on the given sender
+- **WHEN** the watcher sends an added asset event for a.txt and then a modified asset event for a.txt
+- **THEN** the event receiver of the source yields the added event and then the modified event for a.txt
 
 #### Scenario: Negative control
 
@@ -64,17 +64,17 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-040 In-memory byte readers
 
-When bytes are read through the vector reader or the slice reader, the Hearth asset module shall return the bytes in order and support seeking from the start, from the end and from the current position.
+When bytes are read through the vector reader or the slice reader, the Hearth asset module shall return the remaining bytes in order, seek from the start, the end or the current position to any position that is not negative, including past the end where reads return no bytes, and return an invalid input error for a seek before the start.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/mod.rs:610`, `crates/bevy_asset/src/io/mod.rs:664`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/mod.rs:713`, `crates/bevy_asset/src/io/mod.rs:724`, `crates/bevy_asset/src/io/mod.rs:757`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a vector reader over the bytes 0 to 9
-- **WHEN** it seeks 3 bytes from the end and reads 3 bytes
-- **THEN** the bytes read are 7, 8 and 9
+- **WHEN** it seeks 3 bytes from the end and reads 3 bytes, then seeks 11 bytes back from the current position
+- **THEN** the bytes read are 7, 8 and 9 and the second seek fails with an invalid input error
 
 #### Scenario: Negative control
 
@@ -86,7 +86,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 The Hearth asset module shall locate the meta file of an asset by appending .meta to the full asset file name.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/mod.rs:806`, `crates/bevy_asset/src/io/mod.rs:814`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/mod.rs:777`, `crates/bevy_asset/src/io/mod.rs:806`, `crates/bevy_asset/src/io/mod.rs:814`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -108,7 +108,7 @@ Bevy tests as scenario evidence: `get_meta_path_no_extension` (crates/bevy_asset
 
 The Hearth asset module shall identify an asset source either as the default source with no name or as a named source.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/source.rs:24`, `crates/bevy_asset/src/io/source.rs:43`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/source.rs:43`, `crates/bevy_asset/src/io/source.rs:52`, `crates/bevy_asset/src/io/source.rs:111`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -128,7 +128,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 When an asset source is built, the Hearth asset module shall create its reader and its optional writer, processed reader and processed writer from the registered builder functions, create watchers only for a build with watching on, and log the configured watch warning for a watched source without a watcher.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/source.rs:119`, `crates/bevy_asset/src/io/source.rs:170`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/source.rs:170`, `crates/bevy_asset/src/io/source.rs:196`, `crates/bevy_asset/src/io/source.rs:211`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -148,7 +148,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 The Hearth asset module shall return the source registered for a source id with its reader and its optional writer, processed reader and processed writer, and return the matching missing source, missing writer, missing processed reader or missing processed writer error for a source id that has none.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/source.rs:600`, `crates/bevy_asset/src/io/source.rs:653`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/source.rs:600`, `crates/bevy_asset/src/io/source.rs:422`, `crates/bevy_asset/src/io/source.rs:430`, `crates/bevy_asset/src/io/source.rs:447`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -166,13 +166,13 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-045 Default source on native
 
-Where the target is native, the Hearth asset module shall make the default source read and write files under the base path joined with the asset folder, taking as base path BEVY_ASSET_ROOT, else CARGO_MANIFEST_DIR, else the directory of the executable.
+Where the target is native and not Android, the Hearth asset module shall make the default source read and write files under the base path joined with the asset folder, taking as base path BEVY_ASSET_ROOT, else CARGO_MANIFEST_DIR, else the directory of the executable.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/source.rs:303`, `crates/bevy_asset/src/io/source.rs:475`, `crates/bevy_asset/src/io/file/mod.rs:25`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/source.rs:303`, `crates/bevy_asset/src/io/source.rs:479`, `crates/bevy_asset/src/io/source.rs:494`, `crates/bevy_asset/src/io/file/mod.rs:25`.
 
 Bridge ops: none (host-free); bridge gaps: BG-08, BG-12 (groups and gaps are defined in design.md).
 
-Target: native only.
+Target: native only; Android uses its own reader and has no default writer.
 
 #### Scenario: Acceptance
 
@@ -190,7 +190,7 @@ Target: native only.
 
 Where the target is wasm-gc, the Hearth asset module shall make the default source read assets over HTTP relative to the asset folder, give it no writer, and report the watch warning Web does not currently support watching assets.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/source.rs:505`, `crates/bevy_asset/src/io/wasm.rs:32`, `crates/bevy_asset/src/io/wasm.rs:115`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/source.rs:482`, `crates/bevy_asset/src/io/source.rs:499`, `crates/bevy_asset/src/io/source.rs:506`, `crates/bevy_asset/src/io/wasm.rs:122`.
 
 Bridge ops: OP-LIFE; bridge gaps: BG-01 (groups and gaps are defined in design.md).
 
@@ -210,17 +210,19 @@ Target: wasm-gc only; the native default source is a separate requirement.
 
 ### Requirement: HAS-047 HTTP reader status mapping
 
-When the HTTP asset reader receives a response, the Hearth asset module shall return the body for a success status, a NotFound error for status 403 or 404, and an HttpError carrying the status for any other status, after applying the configured request mapper to the URL.
+When the wasm-gc HTTP asset reader fetches a path, the Hearth asset module shall apply the configured request mapper to the path and return the body for status 200, NotFound with the mapped path for status 403 or 404, and HttpError carrying the status for any other status.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/wasm.rs:48`, `crates/bevy_asset/src/io/wasm.rs:115`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/wasm.rs:72`, `crates/bevy_asset/src/io/wasm.rs:100`, `crates/bevy_asset/src/io/wasm.rs:115`.
 
 Bridge ops: OP-LIFE; bridge gaps: BG-01 (groups and gaps are defined in design.md).
 
+Target: wasm-gc only; the native web reader maps only 404 to NotFound.
+
 #### Scenario: Acceptance
 
-- **GIVEN** a reader with a request mapper that appends ?v=2 and a server that returns 404 for a.png and 500 for b.png
+- **GIVEN** a reader for the asset folder with a request mapper that appends ?v=2 and a server that returns 404 for a.png and 500 for b.png
 - **WHEN** both files are read
-- **THEN** the requested URLs end in ?v=2, a.png gives NotFound and b.png gives HttpError 500
+- **THEN** the requested paths are assets/a.png?v=2 and assets/b.png?v=2, a.png gives NotFound with assets/a.png?v=2 and b.png gives HttpError 500
 
 #### Scenario: Negative control
 
@@ -230,9 +232,9 @@ Bridge ops: OP-LIFE; bridge gaps: BG-01 (groups and gaps are defined in design.m
 
 ### Requirement: HAS-048 Default file watcher
 
-Where the target is native and watching is on, the Hearth asset module shall watch the existing asset folder of the default source and send one source event per changed file after the debounce interval.
+Where the target is native and not Android and the file_watcher feature and watching are on, the Hearth asset module shall watch the existing asset folder of the default source, warn and build no watcher for a missing folder, and send source events from batches debounced over 300 ms, dropping an event equal to the one sent just before it in the same batch.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/source.rs:540`, `crates/bevy_asset/src/io/file/file_watcher.rs:27`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/source.rs:546`, `crates/bevy_asset/src/io/file/file_watcher.rs:88`, `crates/bevy_asset/src/io/file/file_watcher.rs:266`.
 
 Bridge ops: none (host-free); bridge gaps: BG-03 (groups and gaps are defined in design.md).
 
@@ -240,9 +242,9 @@ Target: native only; Bevy does not watch on wasm32 and reports the warning of th
 
 #### Scenario: Acceptance
 
-- **GIVEN** a native app with watching on and an assets folder
-- **WHEN** a file in that folder is modified
-- **THEN** a modified source event for that path arrives once after the debounce interval
+- **GIVEN** a native app with the file_watcher feature, watching on and an assets folder
+- **WHEN** a file in that folder is written twice within 300 ms
+- **THEN** modified asset events for that path arrive only after the debounce interval and no event in the batch repeats the event sent just before it
 
 #### Scenario: Negative control
 
@@ -254,7 +256,7 @@ Target: native only; Bevy does not watch on wasm32 and reports the warning of th
 
 The Hearth asset module shall provide an in-memory directory tree that stores asset bytes and meta bytes per path, creates intermediate directories on insert, returns stored data with its path, removes assets, meta files and directories, and serves as a reader and a writer source.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/memory.rs:41`, `crates/bevy_asset/src/io/memory.rs:623`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/memory.rs:70`, `crates/bevy_asset/src/io/memory.rs:147`, `crates/bevy_asset/src/io/memory.rs:401`, `crates/bevy_asset/src/io/memory.rs:486`, `crates/bevy_asset/src/io/memory.rs:623`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -274,17 +276,17 @@ Bevy tests as scenario evidence: `memory_dir` (crates/bevy_asset/src/io/memory.r
 
 ### Requirement: HAS-050 Gated reader
 
-When a gated reader is asked to read a path, the Hearth asset module shall hold the read until the gate opener opens that path once for each read.
+When the test-support gated reader is asked to read an asset at a path, the Hearth asset module shall hold the read until the gate opener has opened that path, consume one opening per read, keep openings made before the read, and pass meta and directory requests to the wrapped reader without gating.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/gated.rs:11`, `crates/bevy_asset/src/io/gated.rs:33`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/gated.rs:33`, `crates/bevy_asset/src/io/gated.rs:58`, `crates/bevy_asset/src/io/gated.rs:71`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a gated memory reader for a.txt
-- **WHEN** a read starts and then the gate for a.txt is opened
-- **THEN** the read completes only after the gate opens
+- **GIVEN** a gated memory reader holding a.txt and its meta
+- **WHEN** a read of a.txt starts and then the gate for a.txt is opened, and the meta of a.txt is read with no gate opened
+- **THEN** the asset read completes only after the gate opens and the meta read completes at once
 
 #### Scenario: Negative control
 
@@ -294,17 +296,17 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-051 Processor-gated reads
 
-While the asset processor is running, the Hearth asset module shall make reads of a processed asset wait until that path is processed and hold the transaction lock of that path until the returned reader is dropped.
+While the asset processor gates the processed readers, the Hearth asset module shall make asset and meta reads of a path wait until that path is processed, return NotFound for a path whose processing failed or that does not exist, hold the transaction lock of that path until the returned reader is dropped, and make directory requests wait until all processing finishes.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/processor_gated.rs:122`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/processor_gated.rs:49`, `crates/bevy_asset/src/io/processor_gated.rs:72`, `crates/bevy_asset/src/io/processor_gated.rs:95`, `crates/bevy_asset/src/io/processor_gated.rs:122`, `crates/bevy_asset/src/processor/mod.rs:1158`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a processor processing a.txt
-- **WHEN** the processed a.txt is read before processing finishes
-- **THEN** the read completes after processing and a reprocess of a.txt waits for the reader to drop
+- **GIVEN** a processor processing a.txt with gated processed readers
+- **WHEN** the processed a.txt is read before processing finishes and b.txt, which does not exist, is read
+- **THEN** the a.txt read completes after processing, a reprocess of a.txt waits for that reader to drop, and b.txt gives NotFound
 
 #### Scenario: Negative control
 
@@ -314,9 +316,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-052 Web asset sources
 
-When the web asset plugin is added before the asset plugin, the Hearth asset module shall register asset sources named http and https that read the URL formed from the scheme and the asset path and read meta files from that URL with .meta appended, and log a security warning for a plugin whose warning is not silenced.
+When the web asset plugin is built, the Hearth asset module shall log a security warning for a plugin whose warning is not silenced, log an ordering warning for an asset plugin added before it, and register sources named http and https, each where its feature is on, whose readers read the URL formed from the scheme and the asset path and read meta files from that URL with .meta appended, with native reads returning NotFound for status 404 and HttpError for any other status of 400 or more.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/web.rs:62`, `crates/bevy_asset/src/io/web.rs:96`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/web.rs:68`, `crates/bevy_asset/src/io/web.rs:102`, `crates/bevy_asset/src/io/web.rs:111`, `crates/bevy_asset/src/io/web.rs:180`, `crates/bevy_asset/src/io/web.rs:198`.
 
 Bridge ops: OP-LIFE; bridge gaps: BG-01, BG-04 (groups and gaps are defined in design.md).
 
@@ -336,9 +338,9 @@ Bevy tests as scenario evidence: `make_http_uri` (crates/bevy_asset/src/io/web.r
 
 ### Requirement: HAS-053 Web asset cache
 
-Where the target is native and the web asset cache is on, the Hearth asset module shall store downloaded web assets in the .web-asset-cache folder under a file named by the hash of the URL and serve later reads of that URL from the cached file.
+Where the target is native and the web_asset_cache feature is on, the Hearth asset module shall save each successfully downloaded web asset in the .web-asset-cache folder of the working directory under a file named by the hex hash of the URL and serve every later read of that URL from that file without invalidation.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/web.rs:238`, `crates/bevy_asset/src/io/web.rs:246`, `crates/bevy_asset/src/io/web.rs:264`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/web.rs:145`, `crates/bevy_asset/src/io/web.rs:175`, `crates/bevy_asset/src/io/web.rs:240`, `crates/bevy_asset/src/io/web.rs:246`, `crates/bevy_asset/src/io/web.rs:264`.
 
 Bridge ops: none (host-free); bridge gaps: BG-04 (groups and gaps are defined in design.md).
 
@@ -358,9 +360,9 @@ Target: native only; Bevy compiles the cache out on wasm32.
 
 ### Requirement: HAS-054 Embedded asset registry
 
-The Hearth asset module shall provide an embedded asset source named embedded whose registry inserts and removes asset and meta bytes by path and registers that source before the asset server is built.
+The Hearth asset module shall provide an embedded asset source named embedded whose registry inserts asset and meta bytes by path and removes assets by path, and register that source, with memory readers over the registry as its reader and processed reader, before the asset sources are built.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/embedded/mod.rs:31`, `crates/bevy_asset/src/io/embedded/mod.rs:545`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/embedded/mod.rs:50`, `crates/bevy_asset/src/io/embedded/mod.rs:95`, `crates/bevy_asset/src/io/embedded/mod.rs:100`, `crates/bevy_asset/src/lib.rs:364`, `crates/bevy_asset/src/io/embedded/mod.rs:545`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -402,19 +404,19 @@ Bevy tests as scenario evidence: `embedded_asset_path_from_local_crate` (crates/
 
 ### Requirement: HAS-056 Embedded asset watching
 
-Where the target is native and embedded watching is on, the Hearth asset module shall map each embedded asset to its source file path and reload the embedded bytes from that file after it changes.
+Where the target is native and the embedded_watcher feature and watching are on, the Hearth asset module shall map each embedded asset to the absolute path of its source file and, after a debounced modification of that file, replace the embedded bytes with the file contents and send a modified asset event, logging a warning for a changed meta file.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/embedded/mod.rs:370`, `crates/bevy_asset/src/io/embedded/embedded_watcher.rs:22`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/embedded/mod.rs:370`, `crates/bevy_asset/src/io/embedded/mod.rs:124`, `crates/bevy_asset/src/io/embedded/embedded_watcher.rs:65`, `crates/bevy_asset/src/io/embedded/embedded_watcher.rs:79`.
 
 Bridge ops: none (host-free); bridge gaps: BG-03 (groups and gaps are defined in design.md).
 
-Target: native only.
+Target: native only; the embedded_watcher feature needs the file watcher, which Bevy compiles out on wasm32.
 
 #### Scenario: Acceptance
 
-- **GIVEN** an embedded asset with a watched source file
-- **WHEN** the source file is edited
-- **THEN** the embedded registry holds the new bytes and a modified event is sent
+- **GIVEN** an embedded asset with the embedded_watcher feature and watching on
+- **WHEN** its source file is edited
+- **THEN** after the 300 ms debounce the embedded registry holds the new bytes and a modified asset event for its embedded path is sent
 
 #### Scenario: Negative control
 

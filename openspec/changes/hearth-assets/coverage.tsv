@@ -764,7 +764,7 @@ bevy_image	enum	SaveImageError	crates/bevy_image/src/saver.rs:127	HAS-120
 bevy_image	test	roundtrip_png_r8_unorm	crates/bevy_image/src/saver.rs:335	HAS-120
 bevy_image	test	roundtrip_png_rgba8_unorm_srgb	crates/bevy_image/src/saver.rs:339	HAS-120
 bevy_image	test	roundtrip_png_rgba8_unorm	crates/bevy_image/src/saver.rs:343	HAS-120
-bevy_image	test	load_grayscale_png	crates/bevy_image/src/saver.rs:348	HAS-120
+bevy_image	test	load_grayscale_png	crates/bevy_image/src/saver.rs:348	HAS-113
 bevy_image	struct	SerializedImage	crates/bevy_image/src/serialized_image.rs:27	HAS-112
 bevy_image	fn	from_image	crates/bevy_image/src/serialized_image.rs:103	HAS-112
 bevy_image	fn	into_image	crates/bevy_image/src/serialized_image.rs:125	HAS-112
