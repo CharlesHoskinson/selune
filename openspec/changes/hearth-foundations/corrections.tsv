@@ -1,0 +1,168 @@
+id	before	citation_before	change	note
+HFD-001	partial	partial	statement,scenario,citation	Bevy delegates to std (unspecified precision) or libm under the libm feature, ops.rs:33/243; bit-identity is a Hearth port property. Added atan2/sin_cos arg order, libm-path cites.
+HFD-002	partial	partial	statement,scenario,citation	cubed is x*x*x with two roundings (ops.rs:637) not correctly rounded; rem_euclid follows std (ops.rs:545) for negative divisor; cited libm no_std lines, now std lines.
+HFD-003	correct	partial	statement,scenario,citation	Behaviour matched; cite only covered struct. Now cites le/cmp/eq/hash/neg float_ord.rs:42-98; scenario adds NaN-bit hash and neg.
+HFD-004	partial	partial	statement,scenario,citation	try_new checks Zero then Infinite then NaN in order (aspect_ratio.rs:36); added try_from_pixels, ratio, is_square exact 1; cited inverse/is_* lines.
+HFD-005	partial	partial	statement,scenario,citation	Codex applied: inverse via glam Affine3A inverse, 9 elements column-major with zz as separate f32 (affine3.rs:37); no determinant scale. Normal not normalized (mat3.rs:21).
+HFD-006	partial	partial	statement,scenario,citation	Exact distributions from standard.rs:55,65,99 (theta in [0,TAU), z in [-1,1]); rand feature default; seed determinism marked port property. Mean-angle check replaced by mean vector.
+HFD-007	correct	partial	statement,scenario,citation	Behaviour right; added negation and Dir2 mapping, dot==0 edge in scenario; cited From/Neg impls compass.rs:244,305
+HFD-008	correct	partial	statement,scenario,citation	Behaviour right; added negation and Dir2 mapping and NE vector check; cited compass.rs:271,313
+HFD-009	partial	wrong	statement,scenario,citation	Cited tests only; impl is match-order closed ranges compass.rs:257,288 so boundary goes to earlier arm; added index round-trip tests mapped here
+HFD-010	partial	partial	statement,scenario,citation	Omitted from_angle, NaN-first precedence and overflow->Infinite (direction.rs:34,173); added Dir3/3A/4 new_and_length citations
+HFD-011	partial	partial	statement,scenario,citation	Debug check is panic >2e-2 or NaN, stderr warn >2e-4 (direction.rs:55-77); cited assert_is_normalized and Dir3A/Dir4 unchecked
+HFD-012	partial	partial	statement,scenario,citation	Cited only Dir2 lines; added list orders/counts (CARDINALS order, 26 = cardinals,edges,vertices) direction.rs:427,441,484,499; length within 1e-6 not exact
+HFD-013	partial	partial	statement,scenario,citation	Dir2 slerp is angle_to*s rotation, Dir3 uses Quat from_rotation_arc slerp, s unclamped (direction.rs:236,649); added rotation_to/x/y test values, cited 278,294
+HFD-014	wrong	correct	statement,scenario	No 1e-5 guarantee; code scales by 0.5*(3-len2) unvalidated (direction.rs:286); scenario now mirrors dir2_renorm (50 steps, is_normalized 2e-4)
+HFD-015	partial	partial	statement,scenario,citation	Composition formula from Mul isometry.rs:213 was unstated; added mul_2d values and cited inverse/transform impls 149-180
+HFD-016	partial	partial	statement,scenario,citation	Composition formula from isometry.rs:508 unstated; added mul_3d values; cited inverse/transform impls 427-458
+HFD-017	partial	partial	statement,scenario,citation	Omitted from_sin_cos debug assert, Mul/Vec2 rotate and Mat2 conversion tested here (rotation2d.rs:222,476,484,502); turn fraction exact -0.25 relaxed to 1e-6
+HFD-018	partial	correct	statement,scenario,citation	Scenario built (0,2) via checked ctor; added thresholds 2e-4 and 0.000049692047 (rotation2d.rs:353,362), fast_renormalize, test values; cited 339-379
+HFD-019	wrong	correct	statement,scenario	nlerp is not constant speed and falls back to start on zero blend (rotation2d.rs:424); s unclamped; opposite case turns positive (rotation2d.rs:462)
+HFD-020	partial	partial	statement,scenario,citation	Missing EMPTY, panics in from_center_size (rect.rs:100), is_empty on zero width, collapse in intersect/inflate (342,378), normalize formula; acceptance lacked contains for negative control.
+HFD-021	partial	partial	statement,scenario,citation	Integer halving truncates (irect.rs:105,223); negative size only debug_assert (104), half size assert (125); collapse; as-cast conversions; acceptance lacked contains.
+HFD-022	partial	partial	statement,scenario,citation	Center below half size panics (urect.rs:104,125); inflate takes signed i32 and saturates (333); collapse; acceptance lacked contains; grammar a unsigned fixed.
+HFD-023	wrong	partial	statement,scenario,citation	lerp is a*(1-t)+b*t (common_traits.rs:55) not a+t(b-a); Quat is not a VectorSpace in bevy_math; added f64 types, Sum formal sums (227), scalar norm abs (319).
+HFD-024	partial	partial	statement,scenario,citation	Endpoints are equivalent not exact (doc at common_traits.rs:426, Quat slerp); added slerp types, tuples, Inner error wrap (643), infallible impl (618); Bevy test values.
+HFD-025	partial	partial	statement,scenario,citation	Added tangent rules: VectorSpace tangent is itself, pair tangent is Sum (common_traits.rs:707,711); scenario covers second derivative.
+HFD-026	partial	partial	statement,scenario,citation	Missed unconverted storage, u32 byte order (0xRRGGBB/0xRRGGBBAA) and linear-RGB WHITE/BLACK/NONE; cited only 6 of the ctors. color.rs:189,208,609
+HFD-027	partial	wrong	statement,scenario,citation	Only mix converts the operand; hue/luminance go via Oklcha, saturation via Hsla/Okhsva (color.rs:1034,1080); mapped stable-interp test lib.rs:290 was uncovered
+HFD-028	partial	partial	statement,scenario,citation	Omitted the BLACK..BLUE/NONE constants; claimed an untested 1e-3 round-trip; no conversion impl cited. srgba.rs:51-67,382,394
+HFD-029	partial	partial	statement,scenario,citation	Scenario was incoherent (sRGB color linear rgb); untested 1e-3 claim; conversion impl uncited. srgba.rs:382 copies alpha, gamma on RGB
+HFD-030	partial	partial	statement,scenario,citation	Blanket 1e-3 claim; test uses sRGB dist 1e-6 and a white-minus-epsilon saturation exception (hsla.rs:400); conversion via Hsva hsla.rs:265,286
+HFD-031	partial	partial	statement,scenario,citation	Tolerances are sRGB dist 1e-5 and 1e-3 per Hsva component (hsva.rs:318); negative control swap not caught by red; conversion hsva.rs:157,174
+HFD-032	partial	partial	statement,scenario,citation	Added clamped min/max whiteness/blackness and hue 0 for grays (hwba.rs:204-218); dist 1e-5; old negative control not caught by red
+HFD-033	partial	partial	statement,scenario,citation	Lab tests allow a within 0.1 and b within 1.7 (laba.rs:373), not 1e-3; L/a/b scaled by 1/100 (laba.rs:283); swap a,b fault not caught by white
+HFD-034	partial	partial	statement,scenario,citation	Chroma within 0.1, hue within 1.7 (lcha.rs:336); wide_gamut_chroma_preserved test uncovered (lcha.rs:364); conversion lcha.rs:253,272
+HFD-035	partial	partial	statement,scenario,citation	Reference check is Euclidean dist 1e-4 (oklaba.rs:382), not 1e-3 per component; conversion oklaba.rs:236,259 uncited
+HFD-036	partial	partial	statement,scenario,citation	Reference check is dist 1e-4 (oklcha.rs:408); round-trip inputs differ per test; conversion oklcha.rs:257,275 uncited
+HFD-037	partial	partial	statement,scenario,citation	test_from_to_oklaba edge cases uncovered (okhsla.rs:414, L 0.5 gives 0.42114055); sRGB dist 1e-3; conversion okcolor_convert.rs:296,370
+HFD-038	partial	partial	statement,scenario,citation	test_from_oklaba edges uncovered (okhsva.rs:358); sRGB dist 1e-3; conversion okcolor_convert.rs:419,498
+HFD-039	partial	partial	statement,scenario,citation	test_from_okhsva/test_from_oklaba edges uncovered (okhwba.rs:371,430); conversion via Okhsva okhwba.rs:191,208
+HFD-040	partial	partial	statement,scenario,citation	D65_WHITE const uncovered (xyza.rs:87); sRGB dist 1e-5; conversion matrices xyza.rs:213,237 uncited
+HFD-041	partial	correct	statement,scenario,citation	Applied Codex: length in bytes, unsigned parser accepts leading + (srgba.rs:133); strips one # only (##fff Parse); to_hex clamps and rounds (srgba.rs:366)
+HFD-042	partial	correct	statement,scenario	Inverse is not exact: own threshold 0.0031308 and 1.055*v^(1/2.4)-0.055 (srgba.rs:217); f32 value 0.21404116; covered test_to_from_linear srgba.rs:453
+HFD-043	partial	partial	statement,scenario,citation	Missed clamp to 0..1 and round before packing (linear_rgba.rs:317) and the u8 array test; NAN and as_u32 not cited (linear_rgba.rs:98,163)
+HFD-044	partial	correct	statement,scenario,citation	Omitted fixed components: Hsla/Okhsla hsl(h,1,0.5), Lcha lch(0.75,0.35,h), Oklcha lch(0.75,0.1,h) (lcha.rs:108, oklcha.rs:103)
+HFD-045	partial	partial	statement,scenario,citation	Per-space rules: RGB darker/lighter via adjust_lightness clamp+mix (linear_rgba.rs:147); sRGB with_luminance decodes target (srgba.rs:236); lightness spaces floor 0 cap 1
+HFD-046	correct	partial	statement,scenario,citation	Codex applied: lerp_hue shortest arc rem_euclid (color_ops.rs:163); gray default fn color_ops.rs:54; alpha mixed too (hsla.rs:114); scenario from test_mix_wrap/test_gray
+HFD-047	partial	partial	statement,scenario,citation	Missed is_fully_opaque and alpha<=0 rule (color_ops.rs:71); rotate_hue rem_euclid (color_ops.rs:107); Color saturation via Hsla/Okhsva (color.rs:1080); test_rotate_hue values
+HFD-048	correct	partial	statement,scenario,citation	Codex applied: packing clamp 0..1, *255, round (srgba.rs:363, linear_rgba.rs:314); only Srgba/LinearRgba pack; 3-component sets alpha 1; added clamp scenario
+HFD-049	partial	partial	statement,scenario,citation	Only Srgba, LinearRgba, Oklaba, Oklcha, Color implement distance (srgba.rs:294, color.rs:1150); Color uses Oklch (color.rs:946) for others; scenario adds squared and red cases
+HFD-050	wrong	partial	statement,scenario,citation	Curve needs at least two colors not one (cores.rs:161, color_gradient.rs:43); sample() is None outside domain, only sample_clamped clamps (color_gradient.rs:64); test uses LIME
+HFD-051	correct	partial	statement,scenario,citation	to_xyza takes any luminance; matrix has no white adaptation, f64 then f32; round trip test tol 1e-6; added fn cites primaries.rs:49,61,143,149
+HFD-052	partial	correct	statement,scenario,citation	Constants are f32 Srgba::rgb values (basic.rs:9-39); require exact f32 channels plus 8-bit packing (GRAY 0.5019608 to 128). Codex finding applied
+HFD-053	partial	partial	statement,scenario,citation	CSS values are 3-decimal floats not 8-bit values (css.rs:10); css.rs:7 re-exports basic constants (AQUA redefined); require exact f32 channels
+HFD-054	partial	correct	statement,scenario	Tailwind 3.4.1 values are f32 Srgba::rgb (tailwind.rs:31); 22 hues x 11 shades; require exact f32 channels, AMBER_50 packs to 255,251,235
+HFD-055	partial	partial	statement,scenario,citation	new rejects start>=end (equal and -0.0,0.0 too), not only start>end (interval.rs:65; test interval.rs:219)
+HFD-056	partial	correct	statement,scenario	Intersection that is a single point is also invalid (interval.rs:98-101); contains(NaN) false (interval.rs:297)
+HFD-057	partial	partial	statement,scenario,citation	linear_maps test mapped here but linear map not stated (interval.rs:176-190); points are start+i*step (interval.rs:169)
+HFD-058	partial	partial	statement,scenario,citation	Codex confirmed (lib.rs:359,376,385); added sample iterators lib.rs:423-454 and dyn object impl lib.rs:391 required by mapped tests
+HFD-059	correct	partial	statement,scenario,citation	No clamping: sample_unchecked returns value outside domain (adaptors.rs:73,177; lib.rs:1069); cited sample bodies
+HFD-060	partial	partial	statement,scenario,citation	Scenario could not detect order fault (map and reparam commute); now checks chained reparam order lib.rs:1278; base-unbounded checked first lib.rs:530
+HFD-061	correct	partial	statement,scenario,citation	Zip also fails on single-point intersection (interval.rs:65 start>=end via lib.rs:589); cited zip/graph fns and bodies
+HFD-062	partial	partial	statement,scenario,citation	chain_continue offset = first(end) - second(first domain start), not second start (lib.rs:742-743); t==first end samples first (adaptors.rs:553)
+HFD-063	partial	partial	statement,scenario,citation	Reverse/repeat/forever need bounded domain, only ping pong needs finite end (lib.rs:633,707); multiples map to end (adaptors.rs:653)
+HFD-064	partial	partial	statement,scenario,citation	Uneven resampling filters non-finite/out-of-domain, sorts, dedups, allows unbounded domain (lib.rs:913-922); negative control was untested
+HFD-065	wrong	partial	statement,scenario,citation	bevy_curve IterableCurve has no interpolating impl, only ConstantCurve<Vec> (iterable.rs:46-56); sample_iter None outside domain (iterable.rs:36)
+HFD-066	correct	correct	statement,scenario	Statement matched cores.rs:26/47; added a tails/exact scenario (uneven core) since even cores never yield Exact (cores.rs:239).
+HFD-067	partial	partial	statement,scenario,citation	sample_interp returns a datum not a value; interior sample times give Between s=0 never Exact; error order; added even_interp cores.rs:239, timed :220 and Bevy test :734.
+HFD-068	partial	partial	statement,scenario,citation	Missing Exact hits, NaN query panic (partial_cmp unwrap cores.rs:676), map_sample_times re-sort/dedup cores.rs:444; added uneven_interp :675 and Bevy test :771.
+HFD-069	wrong	partial	statement,scenario,citation	Core returns a datum of chunk slices and does not interpolate (cores.rs:630); [5,10] was wrong; added error order and width inference (cores.rs:530,577) and Bevy test :804.
+HFD-070	correct	partial	statement,scenario,citation	Statement OK; citation lacked sample_clamped impls (sample_curves.rs:99,154,259,329) and map_sample_times :300,:360; added explicit-interp and error scenario.
+HFD-071	wrong	partial	statement,scenario,citation	Elastic/back/bounce not 0 at 0 (elastic_in(0)~-0.000488, easing.rs:1286); Bevy bounds are 1e-6 for 9 monotonic families only (easing.rs:1404-1500)
+HFD-072	partial	partial	statement,scenario,citation	CSS rules stated as Bevy formula floor(t*n)+a over max(n+b,1) clamped (easing.rs:407-421); elastic formula easing.rs:1335; values verified
+HFD-073	partial	partial	statement,scenario,citation	Quat uses shortest-arc axis-angle not slerp (easing.rs:140-149); Dir3 via rotation arc; tuples; unit structs match incl None outside domain
+HFD-074	partial	partial	statement,scenario,citation	No derivative impl for function ReparamCurve, only linear and curve reparam (adaptor_impls.rs:330,397); reverse keeps 2nd derivative (adaptor_impls.rs:318)
+HFD-075	correct	partial	statement,scenario,citation	Values verified; added to_curve mod.rs:75 and new_bezier :984, Bevy cubic test scenario, empty-input error scenario.
+HFD-076	partial	partial	statement,scenario,citation	Negative control (tension 1) not caught: positions interpolate for any tension; added velocity check per cardinal_control_pts mod.rs:1728; cyclic Hermite errs only on 0 points (:209).
+HFD-077	partial	partial	statement,scenario,citation	Errors missing: B-spline needs 4 points (mod.rs:480), linear 2 (:862), cyclic only fail on empty (circular windows); added to_curve citations.
+HFD-078	wrong	partial	statement,scenario,citation	Bevy arc test uses 4 points, weights 1,w,w,1, knots 0x4 1x4, tol 1e-7 (mod.rs:1807) not 9 points/1e-5; added defaults, check order, knot rescale (mod.rs:636-711), to_curve :791.
+HFD-079	partial	partial	statement,scenario,citation	Codex applied: ease clamps time, 8 Newton steps tol 1e-5 (mod.rs:1140,1147); ease(0.5)=0.8024 computed in f32, not a CSS claim; added Bevy overshoot/undershoot tests.
+HFD-080	wrong	partial	statement,scenario,citation	segment() clamps only the index, local t unclamped so position(5) on 2 segments extrapolates (mod.rs:1283); one-segment curve passes t as is; scenario fixed with computed values.
+HFD-081	partial	partial	statement,scenario,citation	Codex applied: derivatives in local t without 1/knot_span (mod.rs:1508,1585); old neg control not caught by unit weights, added weighted segment check (mod.rs:1360); From :1631.
+HFD-082	partial	partial	statement,scenario,citation	Statement omitted hole points projecting to inner circle (dim2.rs:1022); added test values circle_math/annulus_math; cited area/perimeter/closest_point bodies.
+HFD-083	partial	partial	statement,scenario,citation	1e-3 bound not a Bevy guarantee; Ramanujan negative control is within 3e-6 so would pass. Now circle/line shortcuts + 21-term series (dim2.rs:896-945).
+HFD-084	correct	partial	statement,scenario,citation	Values right; added endpoint layout, negative apothem for major arcs, minor/major overlap at pi/2 (dim2.rs:241,259,267); cited all fn bodies.
+HFD-085	partial	partial	statement,scenario,citation	Perimeters missing: sector capped at full circle for half angle >= pi, segment chord+arc (dim2.rs:313,465); added test values.
+HFD-086	correct	partial	statement,scenario,citation	Added inradius 0 for zero side and zero rhombus closest point origin (dim2.rs:1123,1143); test values from rhombus_math/closest_point.
+HFD-087	wrong	partial	statement,scenario,citation	Plane2d::new panics via expect, it returns no error (dim2.rs:1221); Line2d has no constructor.
+HFD-088	partial	partial	statement,scenario,citation	Missing: direction constructors center on origin (dim2.rs:1290,1302); plain direction/normals panic on zero length (1359).
+HFD-089	correct	partial	statement,scenario,citation	Values right; added endpoint clamping incl zero-length segment (dim2.rs:1529,1535) and segment_closest_point test; cited closest_point 1514.
+HFD-090	partial	correct	statement,scenario,citation	with_subdivisions takes start and end points, not a segment, giving n+2 vertices (dim2.rs:1608-1617).
+HFD-091	partial	partial	statement,scenario,citation	Added epsilon thresholds for winding (dim2.rs:1664) and degeneracy 1e-6 (1717), right triangle neither acute nor obtuse; Bevy test values.
+HFD-092	correct	partial	statement,scenario,citation	Correct; added from_corners and inside-point test values; cited closest_point/area/perimeter bodies (dim2.rs:1867,1876,1882).
+HFD-093	partial	partial	statement,scenario,citation	Convexity check is local winding vs (last,0,1) triple, collinear=Invalid (dim2.rs:1992-2002); is_simple rules polygon.rs:259; bow tie vertices given.
+HFD-094	partial	partial	statement,scenario,citation	new asserts sign-positive radius and sides>2, panics (dim2.rs:2070-2074); vertices ccw from top (2146); added regular_polygon_math values.
+HFD-095	correct	partial	statement,scenario,citation	Correct; added capsule_math values (dim2.rs:2439) and cited area/perimeter bodies 2229,2236.
+HFD-096	correct	partial	statement,scenario,citation	Codex finding agreed: circle inset gives inner radius 1, area 3pi (dim2.rs:2281, inset.rs:23); listed Inset impls and cited them.
+HFD-097	correct	partial	statement,scenario,citation	Cites pointed at struct decls; repointed to fn bodies dim3.rs:62,724,750,759. Added from_corners abs and inside-point-unchanged closest_point detail.
+HFD-098	partial	partial	statement,scenario,citation	Omitted centroid translation returned by from_points, isometry argument of signed_distance/project_point and collinear/zero-normal panics (dim3.rs:147,230,243).
+HFD-099	partial	partial	statement,scenario,citation	Line clause garbled; added origin-centered constructors, direction panic vs try_direction, resize around center (dim3.rs:412,481,492,548,573).
+HFD-100	partial	partial	statement,scenario,citation	with_subdivisions takes start,end,n and yields n+2 evenly spaced vertices, not a segment method (dim3.rs:665); scenario now lists exact vertices.
+HFD-101	partial	partial	statement,scenario,citation	Statement implied capsule has base/slant measures; only cylinder and cone do (dim3.rs:815-984); cited measure impls 839-998; added Bevy test values.
+HFD-102	correct	partial	statement,scenario,citation	Applied Codex: cites now torus fns dim3.rs:1176,1197,1219 and frustum measures 1087; added Invalid for non-positive/non-finite radius (1197).
+HFD-103	correct	partial	statement,scenario,citation	Cites were struct/new; added 1e-6 degeneracy threshold, right triangle neither acute nor obtuse, degenerate circumcenter (dim3.rs:1294,1303,1392).
+HFD-104	partial	partial	statement,scenario,citation	Scenario said magnitude only; signed volume is +0.16666667 there and -0.33333334 for default (dim3.rs:1477,1876); added area/volume impl cites 1515,1531.
+HFD-105	correct	partial	statement,scenario,citation	Cited struct; repointed to Measured3d impl dim3.rs:1567,1572; stores half depth (1557); added Bevy extrusion_math value.
+HFD-106	partial	correct	statement,scenario,citation	Overstated every finite primitive is measured; Bevy implements Measured2d/3d only for listed types (e.g. no Polygon); added Dir marker impls lib.rs:58.
+HFD-107	correct	partial	statement,scenario,citation	Made epsilon thresholds explicit (ray.rs:47,49) and normal sign independence; added intersect_plane_2d values; cited Ray3d fns.
+HFD-108	partial	correct	statement,scenario	new scales normal and d by 1/|normal| (half_space.rs:55); none when |det| < EPSILON (97); added normalization and parallel planes cases.
+HFD-109	wrong	partial	statement,scenario,citation	NaN corners are returned in Some, not none (view_frustum.rs:73, test frustum_with_some_nan_corners); plane rows per from_clip_from_world_no_far :92.
+HFD-110	partial	partial	statement,scenario,citation	Mesh sampler picks faces by area weight (mesh_sampling.rs:36); error for any invalid weights e.g. empty; cited sample fns; ChaCha8 counts not required.
+HFD-111	partial	partial	statement,scenario,citation	Cite was trait only; rotation is around the origin and circles/spheres only move center (bounded2d/mod.rs:242,614); visible area defs 126,155,601.
+HFD-112	correct	partial	statement,scenario,citation	Applied Codex: cites now the inclusive impls bounded2d/mod.rs:251,260,622,631 and bounded3d/mod.rs:277,284,674,683; added sphere test.
+HFD-113	partial	partial	statement,scenario,citation	Negative control (ignore rotation) not caught by identity acceptance; replaced and added rotated scenario; point cloud rotates then translates (bounded2d/mod.rs:72).
+HFD-114	correct	partial	statement,scenario,citation	Center is point mean not minimal circle (bounded2d/mod.rs:16,501); added mean-center scenario and BoundingVolume impl cite 543.
+HFD-115	correct	partial	statement,scenario,citation	Cited closest_point 124 and impl 139; added debug-only asserts (bounded3d/mod.rs:65,76) and Bevy closest_point test values.
+HFD-116	partial	partial	statement,scenario,citation	closest_point for outside point normalizes the point itself, not offset from center (bounded3d/mod.rs:568); parity scenario with off-center sphere added.
+HFD-117	partial	partial	statement,scenario,citation	Applied Codex: tightness overstated; infinite plane/line use f32::MAX/2 (primitive_impls.rs:218,241); cites now impls incl rectangle 333; Bevy rectangle test.
+HFD-118	partial	partial	statement,scenario,citation	Tightness and every-extrusion overstated; only BoundedExtrusion types (extrusion.rs:15-161), infinite shapes f32::MAX/2 (primitive_impls.rs:26,51); cites impls.
+HFD-119	correct	partial	statement,scenario,citation	Added cast cites raycast2d.rs:136,174 and behind-origin/beyond-max none cases (79); sweep is Minkowski sum relative to ray origin.
+HFD-120	correct	partial	statement,scenario,citation	Applied Codex: sweep cites raycast3d.rs:140,185 added with sweep scenario (result 3); behind-origin/beyond-max none (76).
+HFD-121	correct	partial	statement,scenario,citation	Statement ok but omitted from_matrix decomposition/isometry unit scale; cites missing from_scale/from_isometry/with_* (transform.rs:159,170,242-258,651).
+HFD-122	correct	partial	statement,citation	Statement and scenario match transform.rs:279-333; citations lacked local_z/forward/back (transform.rs:317,324,330).
+HFD-123	partial	partial	statement,scenario,citation	Added premultiply vs postmultiply order and debug-only axis panic (transform.rs:344,397,359; bevy_math direction.rs:55 panics at 2e-2); cited local rotations.
+HFD-124	partial	correct	statement,scenario	Fallbacks wrong: look_to uses NEG_Z for invalid direction, Y for up (transform.rs:476-477); align uses X/Y and only first arc rotation if parallel (transform.rs:536-566).
+HFD-125	correct	partial	statement,scenario,citation	Made mul_transform and is_finite exact (transform.rs:571,638); added doc example (-2,4,-6) for transform_vector; cited is_finite/to_isometry/Mul.
+HFD-126	partial	partial	statement,scenario,citation	Scale x sign follows determinant (global_transform.rs:240-247), From Transform/Mat4, unit axes missing; added scale test (global_transform.rs:422); cites full API.
+HFD-127	partial	correct	statement,scenario	compute_transform was misdescribed as relative to itself; it decomposes self; reparented_to is parent.inverse*self (global_transform.rs:129,185); added reparented_usecase.
+HFD-128	partial	partial	statement,scenario,citation	Omitted parentless sync conditions and propagate_transforms_for helper system (systems.rs:11,42); added reattach and index reuse tests (systems.rs:1166,1224).
+HFD-129	wrong	partial	statement,scenario,citation	Bevy panics on ChildOf/Children mismatch (assert systems.rs:358,458,714); a rootless 2-cycle is never visited so would not panic; test makes child its own parent (systems.rs:1100).
+HFD-130	partial	partial	statement,scenario,citation	Trigger is Added GlobalTransform plus removed ChildOf, not changed global (systems.rs:112,137); skip needs unmarked flag and unchanged parent global (systems.rs:524,707).
+HFD-131	partial	partial	statement,citation	Added chain order mark_dirty_trees, propagate_parent, sync_simple, StaticTransformOptimizations init and ValidateParentHasComponent (plugins.rs:23-47).
+HFD-132	correct	partial	statement,scenario,citation	Error mapping per map_error (helper.rs:52): MissingTransform covers ancestors too; added match_transform_propagation_systems test (helper.rs:98) and error scenario.
+HFD-133	partial	partial	statement,scenario,citation	Uses stored GlobalTransforms, skips local update if a global/transform missing, remove_parent_in_place uses compute_transform (commands.rs:46,68); deferred for commands.
+HFD-134	correct	correct	statement,scenario	Statement right; made ignore-cases explicit (button_input.rs:149,172) and added release-of-unpressed and same-frame press+release to scenario.
+HFD-135	partial	partial	statement,scenario,citation	Added empty-sequence any=false/all=true and arbitrary iteration order (button_input.rs:162,167,258); cited get_pressed/get_just_pressed/get_just_released.
+HFD-136	partial	correct	statement,scenario,citation	release_all moves pressed into just_released (button_input.rs:180); clear_just_* return bool; per-frame clear is done by device systems (keyboard.rs:177), not ButtonInput.
+HFD-137	partial	partial	statement,scenario,citation	Codex applied: set stores raw value and returns previous (axis.rs:48); only get clamps (axis.rs:55). Cited remove/all_axes fns instead of struct line 17.
+HFD-138	correct	correct	statement,scenario	Toggle flips per evaluation when just_pressed (common_conditions.rs:51 active ^= just_pressed); frame values verified.
+HFD-139	partial	partial	statement,citation	Registration is per cargo feature and gamepad event processing runs after connection system (lib.rs:111); cited build fn.
+HFD-140	partial	partial	statement,scenario,citation	Codex applied: focus loss releases only KeyCode input, logical Key stays pressed (keyboard.rs:200); system clears just states first (keyboard.rs:177).
+HFD-141	partial	correct	statement,scenario	KeyCode renames MetaLeft/Right to SuperLeft/Right and reports Super as Unidentified (keyboard.rs:250); web Dead is always None (keyboard.rs:834); dropped one-to-one claim.
+HFD-142	partial	partial	statement,scenario,citation	Button system clears just states each run (mouse.rs:235); to_pixels/to_lines leave target-unit values unchanged (mouse.rs:305,316); cited fn bodies and Default (mouse.rs:167).
+HFD-143	partial	partial	statement,scenario,citation	Codex statement check agreed; added unit resets to Line with no messages (mouse.rs:348 init Line, :294 Default) and scroll scenario; cited Default impl.
+HFD-144	partial	partial	statement,scenario,citation	previous_position updates once per frame with touch messages (touch.rs:449), not per event; scenario now fixes frames and adds same-frame case; cited From and system.
+HFD-145	partial	partial	statement,scenario,citation	Moved touch only updates if pressed; ended/canceled unpressed id uses message data (touch.rs:386); first_pressed_position falls back to just_pressed (touch.rs:355).
+HFD-146	correct	correct	statement	Clarified payloads: Pinch/Rotation f32, DoubleTap unit, Pan Vec2 (gestures.rs:33,55,74,92).
+HFD-147	correct	correct	none	Matches gamepad.rs:581-718: 19 buttons and 6 axes in order, Other(u32), GamepadInput wraps both. Codex finding agrees; no change.
+HFD-148	partial	partial	statement,scenario,citation	Same-frame connect+disconnect leaves no Gamepad (test 2419), missing-entity warn+skip (1523), settings via require (375), only Gamepad removed (1545).
+HFD-149	wrong	wrong	statement,scenario,citation	State stores raw value, events carry rescaled (1623,1625); raw 0.5 gives event 0.47368419. Added digital clear (1599), release-before-press (1647), cite system 1589.
+HFD-150	partial	partial	statement,scenario,citation	dpad reads analog values (434-439) not digital; get clamps via axis.rs:55; standard inputs start at 0 (545). Added clamp/unclamped scenario and cites.
+HFD-151	partial	partial	statement,scenario,citation	Added new() check order (863-871) and setter semantics: try_set errors, set_* keeps old value (912-972). Scenario names exact error variants.
+HFD-152	partial	partial	statement,scenario,citation	Bounds ranges are -1..0 and 0..1 (1046-1061), threshold compares clamped new to old raw (1300); 0.525 is 0.49999997 so used Bevy test vectors 1914-1988.
+HFD-153	partial	partial	statement,scenario,citation	Mid values rescaled low..high onto 0..1 (1497), not passed through; 0.5 scenario could not detect it. Used test vectors 1856-1889; threshold filter added.
+HFD-154	partial	partial	statement,scenario,citation	weak_motor/strong_motor do not clamp despite docs (1735-1749); removed 0..1 claim; added gamepad() accessor (1812) and request variants.
+HFD-155	partial	partial	statement,scenario,citation	Adds disconnect, dual raw+specific write, Unknown->Other(code), entity reuse (gilrs_system.rs:38, converter.rs:24,36); plugin logs error on start failure (lib.rs:113).
+HFD-156	wrong	partial	statement,scenario,citation	Codex applied: native holds context in Gilrs resource via SyncCell (lib.rs:98), wasm in thread_local GILRS (lib.rs:42) via Gilrs::with (lib.rs:53); world must stay Send (lib.rs:124).
+HFD-157	partial	wrong	statement,scenario,citation	Saturating truncating cast (rumble.rs:47, 0.5->32767), base effects only for motors >0 (rumble.rs:51), deadline expiry, unknown pad is warn not error (rumble.rs:164).
+HFD-158	partial	correct	statement,scenario,citation	Codex applied: const_new never validates (31), new/from_components use debug_assert only (42-54); eq needs hash and text (95).
+HFD-159	partial	partial	statement,scenario,citation	Codex applied: NaN pushed to history (171) so average is 50/11, history_len 11, smoothed 5; max length <=1 branch (162-169), clear (296).
+HFD-160	partial	partial	statement,scenario,citation	Measurements buffered, last per path wins (370,395); add replaces (314); plugin creates store (lib.rs:43). Added scenario for mapped test_clear_history (445).
+HFD-161	correct	correct	statement,scenario,citation	Increment in Last (frame_count.rs:30), reads 1 after first update (test 80); serde feature-gated with deserialize (43,50).
+HFD-162	partial	correct	statement,scenario,citation	Uses Time<Real> not virtual (75); zero delta skips frame_time and fps (81); frame_count history 0 smoothing 0 (54-56); smoothing 2/(n+1) (33).
+HFD-163	correct	correct	statement,scenario,citation	count_spawned counts all spawned entities (bevy_ecs entity/mod.rs:1096); GIVEN now includes an empty entity so the negative control is caught.
+HFD-164	partial	partial	statement,scenario,citation	Logs at info target bevy_diagnostic (157); skips empty history (147); no average for history<=1 (151); Real time timer (190); add/remove return bools (45,64).
+HFD-165	partial	partial	statement,scenario,citation	process/mem_usage is GiB not percent (38,160); unsupported targets register nothing, warn, SystemInfo Unknown (297-310). Bevy also supports android.
+HFD-166	partial	partial	statement,scenario,citation	Already-set logger gives error! not warning, no panic (410-416); env directives added on top, malformed env falls back (429-448); calloop::sources=debug.
+HFD-167	partial	partial	statement,scenario,citation	fmt_layer only called on non-wasm32 non-iOS targets (330,363); custom_layer always (323). Bridge line fixed: default formatter is native stderr.
