@@ -24,13 +24,19 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-148 Gamepad connection lifecycle
 
-When a gamepad connection or disconnection event arrives, the Hearth gamepad system shall insert the gamepad state with name, vendor and product id on the gamepad entity for a connection, remove the gamepad state but keep the entity and its settings for a disconnection, and reuse the same entity for a reconnection, including both events in one frame.
+When a gamepad connection event is processed, the Hearth gamepad system shall insert the name and a gamepad state with vendor and product ids on the event entity, adding default settings to an entity without settings, remove only the gamepad state on disconnection so that the entity and its settings survive a reconnection, apply the events in order, and log a warning and skip an event for an entity that no longer exists.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a gamepad entity that connects, disconnects and reconnects
-- **WHEN** the connection system runs after each event
-- **THEN** the gamepad state exists, is removed, and exists again on the same entity
+- **GIVEN** a connected gamepad entity whose default button settings are changed to press 0.7 and release 0.2
+- **WHEN** it disconnects, the connection system runs, it reconnects on the same entity and the connection system runs again
+- **THEN** the gamepad state is absent with the settings kept after the disconnection, and after the reconnection the gamepad state exists on the same entity with the settings still press 0.7 and release 0.2
+
+#### Scenario: Same frame connection and disconnection
+
+- **GIVEN** a new gamepad entity with a connection event and a disconnection event queued in the same frame
+- **WHEN** the connection system runs once
+- **THEN** no entity has a gamepad state and the entity still has its gamepad settings
 
 #### Scenario: Negative control
 
@@ -38,19 +44,25 @@ When a gamepad connection or disconnection event arrives, the Hearth gamepad sys
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-148 fails
 
-Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:160`, `crates/bevy_input/src/gamepad.rs:169`, `crates/bevy_input/src/gamepad.rs:177`, `crates/bevy_input/src/gamepad.rs:182`, `crates/bevy_input/src/gamepad.rs:1511`, `crates/bevy_input/src/gamepad.rs:1567`.
+Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:160`, `crates/bevy_input/src/gamepad.rs:169`, `crates/bevy_input/src/gamepad.rs:177`, `crates/bevy_input/src/gamepad.rs:182`, `crates/bevy_input/src/gamepad.rs:375`, `crates/bevy_input/src/gamepad.rs:1511`, `crates/bevy_input/src/gamepad.rs:1523`, `crates/bevy_input/src/gamepad.rs:1545`, `crates/bevy_input/src/gamepad.rs:1567`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-149 Gamepad event processing
 
-When raw gamepad button or axis events arrive, the Hearth gamepad system shall filter each through the gamepad settings, update the gamepad state with the scaled value, and emit processed button changed, button state changed and axis changed events only for changes the settings accept.
+When raw gamepad events are processed, the Hearth gamepad system shall first clear just pressed and just released state, forward connection events, filter axis and button values of gamepad entities against the stored raw value with the matching settings, store the raw value and emit changed events carrying the rescaled value for accepted changes alone, and emit a button state changed event for each pressed state transition, testing release before press.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a gamepad with default settings and a raw left stick x of 0.5
-- **WHEN** the event processing system runs
-- **THEN** the gamepad reports left stick x 0.5 and one axis changed event is emitted
+- **GIVEN** a connected gamepad with default settings and all standard inputs at 0
+- **WHEN** raw left stick y 0.5 and then raw left stick y 0.505 arrive in one frame and the event processing system runs
+- **THEN** the gamepad reports left stick y 0.5 (the raw value), and exactly one axis changed event is emitted with value (0.5 - 0.05) / 0.95, which is 0.47368419 in f32
+
+#### Scenario: Button hysteresis
+
+- **GIVEN** a connected gamepad with default settings (press 0.75, release 0.65, button axis threshold 0.01)
+- **WHEN** raw DPadDown values 0.75, 0.65, 0.65 - 0.0101, 0.65 - 0.015 and 0.65 - 0.0202 arrive in one frame and the event processing system runs
+- **THEN** 2 button state changed events (pressed, then released) and 4 button changed events are emitted
 
 #### Scenario: Negative control
 
@@ -58,19 +70,19 @@ When raw gamepad button or axis events arrive, the Hearth gamepad system shall f
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-149 fails
 
-Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:47`, `crates/bevy_input/src/gamepad.rs:74`, `crates/bevy_input/src/gamepad.rs:95`, `crates/bevy_input/src/gamepad.rs:106`, `crates/bevy_input/src/gamepad.rs:127`, `crates/bevy_input/src/gamepad.rs:138`.
+Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:47`, `crates/bevy_input/src/gamepad.rs:74`, `crates/bevy_input/src/gamepad.rs:95`, `crates/bevy_input/src/gamepad.rs:127`, `crates/bevy_input/src/gamepad.rs:199`, `crates/bevy_input/src/gamepad.rs:231`, `crates/bevy_input/src/gamepad.rs:266`, `crates/bevy_input/src/gamepad.rs:1589`, `crates/bevy_input/src/gamepad.rs:1598`, `crates/bevy_input/src/gamepad.rs:1617`, `crates/bevy_input/src/gamepad.rs:1623`, `crates/bevy_input/src/gamepad.rs:1647`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-150 Gamepad state queries
 
-The Hearth gamepad state shall report vendor and product ids, clamped and unclamped axis values, left and right stick and dpad vectors, pressed, just pressed and just released queries with any and all forms and iterators, and the digital and analog stores.
+The Hearth gamepad state shall start with every standard input at 0, report the optional vendor and product ids, return clamped or unclamped analog values, build the stick vectors from the stick axes and the dpad vector as right minus left and up minus down analog values, answer pressed, just pressed and just released queries in single, any and all forms with iterators, and expose the digital and analog stores.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a gamepad with dpad up pressed and left stick (0.5, -0.5)
-- **WHEN** left_stick, dpad and pressed for dpad up are read
-- **THEN** the results are (0.5, -0.5), (0, 1) and true
+- **GIVEN** a default gamepad with analog DPadUp 1, analog left stick (0.5, -0.5), analog right stick x 1.5 and DPadUp pressed in the digital store
+- **WHEN** left_stick, dpad, get and get_unclamped for right stick x, and pressed for DPadUp are read
+- **THEN** the results are (0.5, -0.5), (0, 1), 1, 1.5 and true
 
 #### Scenario: Negative control
 
@@ -78,19 +90,19 @@ The Hearth gamepad state shall report vendor and product ids, clamped and unclam
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-150 fails
 
-Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:376`, `crates/bevy_input/src/gamepad.rs:392`, `crates/bevy_input/src/gamepad.rs:399`, `crates/bevy_input/src/gamepad.rs:406`, `crates/bevy_input/src/gamepad.rs:413`, `crates/bevy_input/src/gamepad.rs:418`.
+Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:376`, `crates/bevy_input/src/gamepad.rs:392`, `crates/bevy_input/src/gamepad.rs:406`, `crates/bevy_input/src/gamepad.rs:413`, `crates/bevy_input/src/gamepad.rs:418`, `crates/bevy_input/src/gamepad.rs:434`, `crates/bevy_input/src/gamepad.rs:444`, `crates/bevy_input/src/gamepad.rs:461`, `crates/bevy_input/src/gamepad.rs:478`, `crates/bevy_input/src/gamepad.rs:501`, `crates/bevy_input/src/gamepad.rs:520`, `crates/bevy_input/src/gamepad.rs:525`, `crates/bevy_input/src/gamepad.rs:545`, `crates/bevy_input/src/axis.rs:55`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-151 Button press thresholds
 
-The Hearth button settings shall default to press 0.75 and release 0.65, report a value pressed at or above the press threshold and released at or below the release threshold, and return the matching error for a release threshold above the press threshold or a threshold outside 0 to 1.
+The Hearth button settings shall default to press 0.75 and release 0.65, treat values at or above press as pressed and at or below release as released, validate a new pair in the order release in 0 to 1, press in 0 to 1, release not above press, and reject a setter value outside that order with the matching error, the set forms keeping the old threshold and returning the current one.
 
 #### Scenario: Acceptance
 
-- **GIVEN** default button settings and the pair press 0.5, release 0.6
-- **WHEN** is_pressed(0.75), is_released(0.65) and ButtonSettings new(0.5, 0.6) are evaluated
-- **THEN** the results are true, true and the release threshold error
+- **GIVEN** default button settings
+- **WHEN** is_pressed(0.75), is_pressed(0.7), is_released(0.65), ButtonSettings new(0.5, 0.6), ButtonSettings new(1.1, 0.0) and set_release_threshold(0.8) are evaluated
+- **THEN** the results are true, false, true, the release threshold greater than press threshold error, the press threshold out of range error, and 0.65 with the release threshold unchanged
 
 #### Scenario: Negative control
 
@@ -98,19 +110,31 @@ The Hearth button settings shall default to press 0.75 and release 0.65, report 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-151 fails
 
-Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:324`, `crates/bevy_input/src/gamepad.rs:828`, `crates/bevy_input/src/gamepad.rs:859`, `crates/bevy_input/src/gamepad.rs:889`, `crates/bevy_input/src/gamepad.rs:896`, `crates/bevy_input/src/gamepad.rs:901`.
+Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:324`, `crates/bevy_input/src/gamepad.rs:833`, `crates/bevy_input/src/gamepad.rs:859`, `crates/bevy_input/src/gamepad.rs:889`, `crates/bevy_input/src/gamepad.rs:896`, `crates/bevy_input/src/gamepad.rs:912`, `crates/bevy_input/src/gamepad.rs:932`, `crates/bevy_input/src/gamepad.rs:949`, `crates/bevy_input/src/gamepad.rs:969`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-152 Axis dead and live zones
 
-The Hearth axis settings shall default to live zone minus 1 to 1, dead zone minus 0.05 to 0.05 and threshold 0.01, map dead zone values to 0 and values beyond the live zone to plus or minus 1, rescale the rest linearly, ignore changes smaller than the threshold, and return the matching error for bounds out of order or outside minus 1 to 1 or a threshold outside 0 to 2.
+The Hearth axis settings shall default to live zone minus 1 to 1, dead zone minus 0.05 to 0.05 and threshold 0.01, map the closed dead zone to 0 and values at or beyond a live zone bound to plus or minus 1, rescale other values linearly between the dead and live zone bounds, accept a first value or a change of at least the threshold from the previous raw value, and reject lower bounds outside minus 1 to 0, upper bounds outside 0 to 1, crossed bounds or a threshold outside 0 to 2.
 
 #### Scenario: Acceptance
 
+- **GIVEN** AxisSettings new(-0.95, -0.05, 0.05, 0.95, 0.01) and no previous value
+- **WHEN** raw values 0.43, 0.04, 0.96 and -0.84 are filtered
+- **THEN** the rescaled results are 0.42222223, 0, 1 and -0.87777776
+
+#### Scenario: Threshold against the previous raw value
+
+- **GIVEN** the same settings
+- **WHEN** raw 0.05 with previous 0.0 and raw 0.06 with previous 0.0 are filtered
+- **THEN** the first change is rejected and the second is accepted as 0.0111111095
+
+#### Scenario: Out of range setters
+
 - **GIVEN** default axis settings
-- **WHEN** raw values 0.03, 1.2 and 0.525 are filtered
-- **THEN** the results are 0, 1 and 0.5
+- **WHEN** try_set_livezone_lowerbound(-2.0) is called and clamp(0.5) is evaluated
+- **THEN** the result is the live zone lower bound out of range error for -2.0, the bound is unchanged, and clamp returns 0.5 unscaled
 
 #### Scenario: Negative control
 
@@ -118,19 +142,25 @@ The Hearth axis settings shall default to live zone minus 1 to 1, dead zone minu
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-152 fails
 
-Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:288`, `crates/bevy_input/src/gamepad.rs:992`, `crates/bevy_input/src/gamepad.rs:1039`, `crates/bevy_input/src/gamepad.rs:1090`, `crates/bevy_input/src/gamepad.rs:1101`, `crates/bevy_input/src/gamepad.rs:1122`.
+Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:288`, `crates/bevy_input/src/gamepad.rs:1005`, `crates/bevy_input/src/gamepad.rs:1039`, `crates/bevy_input/src/gamepad.rs:1101`, `crates/bevy_input/src/gamepad.rs:1177`, `crates/bevy_input/src/gamepad.rs:1251`, `crates/bevy_input/src/gamepad.rs:1270`, `crates/bevy_input/src/gamepad.rs:1284`, `crates/bevy_input/src/gamepad.rs:1295`, `crates/bevy_input/src/gamepad.rs:1311`, `crates/bevy_input/src/gamepad.rs:1337`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-153 Button axis settings and per gamepad overrides
 
-The Hearth gamepad settings shall default the button axis settings to high 0.95, low 0.05 and threshold 0.01, clamp analog button values to 0 at or below low and 1 at or above high, and return the per button and per axis override or the default settings.
+The Hearth gamepad settings shall return the per input override or else the default settings, with button axis settings defaulting to high 0.95, low 0.05 and threshold 0.01, mapping values at or below low to 0 and at or above high to 1, rescaling values between them linearly onto 0 to 1, and accepting a first value or a change of at least the threshold from the previous raw value.
 
 #### Scenario: Acceptance
 
-- **GIVEN** default button axis settings
-- **WHEN** raw values 0.02, 0.97 and 0.5 are filtered
-- **THEN** the results are 0, 1 and 0.5
+- **GIVEN** default button axis settings and no previous value
+- **WHEN** raw values 0.43, 0.9499, 0.95 and 0.05 are filtered, and raw 0.43 is filtered with previous 0.44
+- **THEN** the results are 0.42222223, 0.9998889, 1 and 0, and the change from 0.44 is rejected
+
+#### Scenario: Per button override
+
+- **GIVEN** gamepad settings with a button axis override for South only
+- **WHEN** get_button_axis_settings is read for South and for East
+- **THEN** South returns the override and East returns the default button axis settings
 
 #### Scenario: Negative control
 
@@ -138,19 +168,19 @@ The Hearth gamepad settings shall default the button axis settings to high 0.95,
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-153 fails
 
-Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:744`, `crates/bevy_input/src/gamepad.rs:772`, `crates/bevy_input/src/gamepad.rs:790`, `crates/bevy_input/src/gamepad.rs:808`, `crates/bevy_input/src/gamepad.rs:1420`.
+Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:744`, `crates/bevy_input/src/gamepad.rs:772`, `crates/bevy_input/src/gamepad.rs:790`, `crates/bevy_input/src/gamepad.rs:808`, `crates/bevy_input/src/gamepad.rs:1420`, `crates/bevy_input/src/gamepad.rs:1429`, `crates/bevy_input/src/gamepad.rs:1446`, `crates/bevy_input/src/gamepad.rs:1459`, `crates/bevy_input/src/gamepad.rs:1470`, `crates/bevy_input/src/gamepad.rs:1491`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-154 Rumble requests
 
-The Hearth gamepad rumble model shall define intensity with strong and weak motor strengths from 0 to 1 and MAX, WEAK MAX and STRONG MAX constants, and requests to add a rumble for a duration with an intensity or stop all rumbles for a gamepad entity.
+The Hearth gamepad rumble model shall define an intensity with strong and weak motor strengths, the constants MAX with both at 1, WEAK MAX with weak 1 and strong 0 and STRONG MAX with strong 1 and weak 0, single motor constructors that store the given strength without clamping and set the other motor to 0, and requests that either add a rumble with a duration and an intensity or stop all rumbles for a gamepad entity, each reporting its gamepad entity.
 
 #### Scenario: Acceptance
 
-- **GIVEN** the intensity weak_motor(0.5)
-- **WHEN** it is read
-- **THEN** weak is 0.5 and strong is 0
+- **GIVEN** the intensities weak_motor(0.5) and strong_motor(1.5) and a stop request for gamepad entity e
+- **WHEN** they are read and the request gamepad is queried
+- **THEN** weak_motor(0.5) has weak 0.5 and strong 0, strong_motor(1.5) has strong 1.5 and weak 0, and the request reports e
 
 #### Scenario: Negative control
 
@@ -158,6 +188,6 @@ The Hearth gamepad rumble model shall define intensity with strong and weak moto
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-154 fails
 
-Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:1696`, `crates/bevy_input/src/gamepad.rs:1715`, `crates/bevy_input/src/gamepad.rs:1721`, `crates/bevy_input/src/gamepad.rs:1727`, `crates/bevy_input/src/gamepad.rs:1735`, `crates/bevy_input/src/gamepad.rs:1745`.
+Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:1696`, `crates/bevy_input/src/gamepad.rs:1715`, `crates/bevy_input/src/gamepad.rs:1721`, `crates/bevy_input/src/gamepad.rs:1727`, `crates/bevy_input/src/gamepad.rs:1735`, `crates/bevy_input/src/gamepad.rs:1745`, `crates/bevy_input/src/gamepad.rs:1784`, `crates/bevy_input/src/gamepad.rs:1812`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
