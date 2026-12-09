@@ -177,9 +177,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-095 Missing registration or serialization data
 
-If serialization reaches an opaque value whose type is unregistered or lacks serialize type data, or deserialization needs an unregistered field type or an opaque type lacking deserialize type data, then the Hearth reflection serializer shall return an error that names the type path.
+If serialization reaches an opaque value whose type does not implement full reflection, is not registered, or lacks both serialize and registry-aware serialize type data, then the Hearth reflection serializer shall return an error that names the type path.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/serde/ser/custom_serialization.rs:31`, `crates/bevy_reflect/src/serde/ser/custom_serialization.rs:53`, `crates/bevy_reflect/src/serde/de/registration_utils.rs:11`, `crates/bevy_reflect/src/serde/de/deserializer.rs:513`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/serde/ser/custom_serialization.rs:18`, `crates/bevy_reflect/src/serde/ser/custom_serialization.rs:30`, `crates/bevy_reflect/src/serde/ser/custom_serialization.rs:53`, `crates/bevy_reflect/src/serde/ser/serializer.rs:318`, `crates/bevy_reflect/src/serde/ser/mod.rs:439`, `crates/bevy_reflect/src/serde/ser/mod.rs:464`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -191,27 +191,15 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Registered without type data
 
-- **GIVEN** a registry holding RangeInclusive<f32> without serialize or deserialize type data
-- **WHEN** the value is serialized, and the RON input {"core::ops::RangeInclusive<f32>":(start:0.0,end:1.0)} is deserialized
-- **THEN** serialization says the type did not register the ReflectSerialize or ReflectSerializeWithRegistry type data and deserialization says it did not register the ReflectDeserialize type data
-
-#### Scenario: Unregistered field type on deserialization
-
-- **GIVEN** a registered struct whose field type is not registered
-- **WHEN** input for the struct is deserialized
-- **THEN** the error says no registration found for type followed by the field type
+- **GIVEN** a registry holding RangeInclusive<f32> without serialize or registry-aware serialize type data
+- **WHEN** the value 0.0..=1.0 is serialized
+- **THEN** the error says type core::ops::RangeInclusive<f32> did not register the ReflectSerialize or ReflectSerializeWithRegistry type data, followed by the advice to register it manually using register_type_data
 
 #### Scenario: Unregistered struct still serializes
 
 - **GIVEN** an unregistered struct whose fields are all registered serializable types
 - **WHEN** it is serialized
 - **THEN** no error is raised, since struct-like kinds only need type info
-
-#### Scenario: Debug stack context
-
-- **GIVEN** the debug stack option on (Bevy default feature debug_stack) and nested types Foo, Bar, Baz, a Vec and a RangeInclusive<f32> leaf
-- **WHEN** the leaf fails
-- **THEN** the message ends with (stack: Foo -> Bar -> Baz -> Vec -> RangeInclusive), listing type paths from the root, not field names; with the option off no stack is appended
 
 #### Scenario: Negative control
 
@@ -257,7 +245,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** struct Foo with bar: i32 = 123 and qux: i64 = 456 and a serializer processor that writes every i64 as the string custom!
 - **WHEN** Foo is serialized with the untyped serializer
-- **THEN** the output is (bar: 123, qux: custom!) under the Foo type path key
+- **THEN** the output is (bar: 123, qux: "custom!") under the Foo type path key, the i64 written as the quoted string custom!
 
 #### Scenario: Deserializer processor
 
@@ -288,6 +276,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 If a deserializer processor returns a value of a type other than the requested type, then the Hearth reflection serializer shall still complete deserialization without an error and return a value whose from reflect conversion to the requested type fails.
 
 Source: Bevy v0.20.1 `crates/bevy_reflect/src/serde/de/deserializer.rs:366`, `crates/bevy_reflect/src/serde/de/deserializer.rs:522`, `crates/bevy_reflect/src/serde/de/mod.rs:779`.
+Known Bevy quirk: the deserializer does not check the type of a processor-returned value; the processor contract only warns that later reflection such as from reflect will fail, `crates/bevy_reflect/src/serde/de/processor.rs:147`, and the Bevy test pins success, `crates/bevy_reflect/src/serde/de/mod.rs:779`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -307,27 +296,27 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 When a field is marked to skip serialization, the Hearth reflection serializer shall omit it from the output and fill it on deserialization from its declared default or the default of its type.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/serde/ser/structs.rs:52`, `crates/bevy_reflect/src/serde/ser/tuple_structs.rs:61`, `crates/bevy_reflect/src/serde/de/struct_utils.rs:122`, `crates/bevy_reflect/src/serde/de/tuple_utils.rs:96`, `crates/bevy_reflect/derive/src/serialization.rs:84`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/serde/ser/structs.rs:52`, `crates/bevy_reflect/src/serde/ser/tuple_structs.rs:61`, `crates/bevy_reflect/src/serde/de/struct_utils.rs:122`, `crates/bevy_reflect/src/serde/de/tuple_utils.rs:96`, `crates/bevy_reflect/derive/src/serialization.rs:84`, `crates/bevy_reflect/src/serde/mod.rs:23`, `crates/bevy_reflect/src/serde/mod.rs:92`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a struct with fields a and b where b skips serialization with declared default 7
+- **GIVEN** struct TestStruct with a = 3, b = 4 ignored by reflection, c = 5 skipping serialization, d = 6 skipping serialization with declared default -1, and e = 7
+- **WHEN** it is serialized to RON with the untyped serializer and deserialized
+- **THEN** the output has only a and e, the read value has a = 3, c = 0, d = -1 and e = 7, and from reflect yields TestStruct with a = 3, b = 0, c = 0, d = -1 and e = 7
+
+#### Scenario: Tuple struct
+
+- **GIVEN** tuple struct TestStruct(3, 4, 5, 6, 7) whose field 1 is ignored by reflection, field 2 skips serialization and field 3 skips serialization with declared default -1
 - **WHEN** it is serialized and deserialized
-- **THEN** the output has no b and the read value has b = 7
+- **THEN** the read value holds 3, 0, -1 and 7, and from reflect yields TestStruct(3, 0, 0, -1, 7)
 
-#### Scenario: Type default
-
-- **GIVEN** a struct field that skips serialization without a declared default
-- **WHEN** the struct is deserialized
-- **THEN** the field is filled with the default of its type
-
-#### Scenario: Skipped field disables newtype form
+#### Scenario: Skipped field omitted from tuple form
 
 - **GIVEN** tuple struct TupleStructWithSkip(2, 3) whose second field skips serialization
-- **WHEN** it is serialized to JSON
-- **THEN** the output is the tuple struct form [2], not the newtype form
+- **WHEN** it is serialized to JSON with the typed serializer
+- **THEN** the output is the one-element tuple struct form [2], equal to serde_json output for the same Rust value
 
 #### Scenario: Negative control
 
@@ -438,3 +427,81 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-103
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRF-103 fails
+
+### Requirement: HRF-227 Missing deserialization registration or type data
+
+If deserialization needs the registration of a field or element type that is not registered, or reaches an opaque type without deserialize or registry-aware deserialize type data, then the Hearth reflection serializer shall return an error that names the type path.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/serde/de/registration_utils.rs:11`, `crates/bevy_reflect/src/serde/de/deserializer.rs:513`, `crates/bevy_reflect/src/serde/de/mod.rs:573`, `crates/bevy_reflect/src/serde/de/mod.rs:832`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a registry holding RangeInclusive<f32> without deserialize or registry-aware deserialize type data
+- **WHEN** the RON input {"core::ops::RangeInclusive<f32>":(start:0.0,end:1.0)} is deserialized with the untyped deserializer
+- **THEN** the error says type core::ops::RangeInclusive<f32> did not register the ReflectDeserialize type data, followed by the advice to register it manually using register_type_data
+
+#### Scenario: Unregistered field type
+
+- **GIVEN** a registered struct whose field type is not registered
+- **WHEN** input for the struct is deserialized
+- **THEN** the error says no registration found for type followed by the field type path
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-227
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-227 fails
+
+### Requirement: HRF-228 Error type stack
+
+Where the debug stack option is enabled, the Hearth reflection serializer shall end each custom serialization or deserialization error message it composes, including wrapped processor errors, with (stack: ...) listing the type paths of the values being processed from the root value to the failing value, each in backticks and joined by -> separators.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/serde/ser/error_utils.rs:23`, `crates/bevy_reflect/src/serde/de/error_utils.rs:23`, `crates/bevy_reflect/src/type_info_stack.rs:38`, `crates/bevy_reflect/src/serde/ser/serializer.rs:240`, `crates/bevy_reflect/src/serde/de/deserializer.rs:532`, `crates/bevy_reflect/src/serde/ser/mod.rs:695`, `crates/bevy_reflect/src/serde/de/mod.rs:879`.
+Deviation from Bevy v0.20.1: the Hearth serializer removes the entry it pushed on every exit; Bevy returns early from a processor-handled or processor-failed value without popping (`crates/bevy_reflect/src/serde/ser/serializer.rs:250`, `crates/bevy_reflect/src/serde/ser/serializer.rs:253`, pop only at `crates/bevy_reflect/src/serde/ser/serializer.rs:322`) and pops even when it pushed nothing (`crates/bevy_reflect/src/serde/ser/serializer.rs:239`), leaving stale or missing types in later stacks, which contradicts the stack's documented purpose of tracking the type hierarchy, citing `crates/bevy_reflect/src/type_info_stack.rs:10`.
+Known Bevy quirk: the serializer pops a type's entry before handing it to serialize or registry-aware serialize type data, so values serialized from inside that type do not list it, while the deserializer keeps it, `crates/bevy_reflect/src/serde/ser/custom_serialization.rs:42`, `crates/bevy_reflect/src/serde/ser/custom_serialization.rs:49`; entry-count errors use the plain serde invalid length error and carry no stack, `crates/bevy_reflect/src/serde/de/deserializer.rs:169`.
+
+Host: none; pure MoonBit on native and wasm-gc. In Bevy the option is the debug_stack cargo feature, on by default through the debug feature, and needs std.
+
+#### Scenario: Acceptance
+
+- **GIVEN** the debug stack option on, a struct Foo holding Bar holding Baz holding a Vec of RangeInclusive<f32>, and a registry without RangeInclusive<f32>
+- **WHEN** Foo is serialized
+- **THEN** the message is type core::ops::RangeInclusive<f32> is not registered in the type registry, followed by (stack: and the type paths bevy_reflect::serde::ser::tests::debug_stack::Foo, bevy_reflect::serde::ser::tests::debug_stack::Bar, bevy_reflect::serde::ser::tests::debug_stack::Baz, alloc::vec::Vec<core::ops::RangeInclusive<f32>> and core::ops::RangeInclusive<f32>, each in backticks, joined by -> and closed by )
+
+#### Scenario: Deserialization stack
+
+- **GIVEN** the debug stack option on and the matching deserialization types with RangeInclusive<f32> registered without deserialize type data
+- **WHEN** the RON input {"bevy_reflect::serde::de::tests::debug_stack::Foo":(bar:(some_other_field:Some(123),baz:(value:[(start:0.0,end:1.0)])))} is deserialized
+- **THEN** the did not register the ReflectDeserialize type data message ends with the stack Foo, Bar, Baz, the Vec and RangeInclusive<f32> by full type path
+
+#### Scenario: Empty and single-entry stacks
+
+- **GIVEN** the debug stack option on
+- **WHEN** an ambiguous short type path key Ambiguous is deserialized, and a processor fails with my custom serialize error on the value 123_i32
+- **THEN** the first message ends with (stack: ) and the second is my custom serialize error followed by the stack holding only i32 in backticks
+
+#### Scenario: No stale entry after a processor-handled value
+
+- **GIVEN** the debug stack option on, a struct Foo with field qux: i64 written by a serializer processor followed by field range: RangeInclusive<f32> that is not registered
+- **WHEN** Foo is serialized
+- **THEN** the stack lists only Foo then RangeInclusive<f32>, with no i64 entry left by the processor
+
+#### Scenario: Length errors carry no stack
+
+- **GIVEN** the debug stack option on
+- **WHEN** an empty map is deserialized with the untyped deserializer
+- **THEN** the invalid length 0 error expecting a single entry has no stack suffix
+
+#### Scenario: Option off
+
+- **GIVEN** the debug stack option off
+- **WHEN** the same failures occur
+- **THEN** the messages carry no stack suffix
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-228
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-228 fails

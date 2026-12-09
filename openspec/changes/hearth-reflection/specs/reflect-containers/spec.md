@@ -38,7 +38,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 When a field is inserted into a dynamic struct by name, or removed from it by name, by index or by predicate, the Hearth reflect module shall update the field values, names and name-to-index map so that every remaining field keeps its relative order and is reachable by name and index.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/structs.rs:335`, `crates/bevy_reflect/src/structs.rs:359`, `crates/bevy_reflect/src/structs.rs:407`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/structs.rs:335`, `crates/bevy_reflect/src/structs.rs:359`, `crates/bevy_reflect/src/structs.rs:390`, `crates/bevy_reflect/src/structs.rs:407`.
+
+Deviation from Bevy v0.20.1: removing an out-of-range index returns none and leaves the struct unchanged; Bevy's remove_at returns an Option yet panics through expect("Invalid index ...") and so terminates the process, citing `crates/bevy_reflect/src/structs.rs:381`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -68,9 +70,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Out-of-range index
 
-- **GIVEN** a dynamic struct with 2 fields
+- **GIVEN** a dynamic struct with fields a and b
 - **WHEN** the field at index 5 is removed
-- **THEN** the call aborts as a programming error (Bevy panics with Invalid index) and returns no value
+- **THEN** the removal returns none, the count stays 2 and a and b keep indices 0 and 1
 
 #### Scenario: Negative control
 
@@ -378,7 +380,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 When a dynamic enum is given a variant name and variant data, with or without a variant index, the Hearth reflect module shall hold that name and data, derive the variant type from the data, and take a given variant index or else leave the index as before.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/enums/dynamic_enum.rs:92`, `crates/bevy_reflect/src/enums/dynamic_enum.rs:108`, `crates/bevy_reflect/src/enums/dynamic_enum.rs:140`, `crates/bevy_reflect/src/enums/dynamic_enum.rs:146`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/enums/dynamic_enum.rs:92`, `crates/bevy_reflect/src/enums/dynamic_enum.rs:108`, `crates/bevy_reflect/src/enums/dynamic_enum.rs:140`, `crates/bevy_reflect/src/enums/dynamic_enum.rs:146`, `crates/bevy_reflect/src/enums/dynamic_enum.rs:318`.
+
+Known Bevy quirk: setting a variant by name without an index keeps the previous variant index, so the index can name a different variant than the name, `crates/bevy_reflect/src/enums/dynamic_enum.rs:140`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -408,9 +412,11 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-039 Enum apply switches variant
 
-When an enum value is applied to a reflected enum, the Hearth reflect module shall update the matching fields of the target in place for the same variant name and otherwise switch the target to the variant of the value built from its fields.
+When an enum value is applied to a reflected enum, the Hearth reflect module shall update the matching fields of the target in place for the same variant name and otherwise switch the target to the variant name, variant index and fields of the value.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/impls/enums.rs:192`, `crates/bevy_reflect/src/enums/dynamic_enum.rs:361`, `crates/bevy_reflect/src/enums/mod.rs:182`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/impls/enums.rs:192`, `crates/bevy_reflect/src/enums/dynamic_enum.rs:361`, `crates/bevy_reflect/src/enums/mod.rs:182`, `crates/bevy_reflect/src/enums/mod.rs:500`.
+
+Deviation from Bevy v0.20.1: a dynamic enum target that switches variant takes the variant index of the value; Bevy switches it with set_variant and keeps a stale index, contradicting the variant_index contract "The index of the current variant" at `crates/bevy_reflect/src/enums/enum_trait.rs:123`, citing `crates/bevy_reflect/src/enums/dynamic_enum.rs:403`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -432,6 +438,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the unit value A is applied
 - **THEN** the target holds A
 
+#### Scenario: Dynamic target takes the variant index
+
+- **GIVEN** a dynamic enum made from MyEnum::A, so variant A at index 0
+- **WHEN** the value MyEnum::B(123, 321), variant B at index 1, is applied
+- **THEN** the dynamic enum reports variant B, index 1, type tuple and fields 123 and 321
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-039
@@ -440,9 +452,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-040 Enum apply mismatch
 
-If an enum target gets a try apply value that is not an enum, names a variant the target type lacks, or lacks a field of the variant it switches to, then the Hearth reflect module shall return a mismatched-kinds, unknown-variant or missing-enum-field apply error respectively.
+If a concrete enum target gets a try apply value that is not an enum, names a variant the target type lacks, or lacks a field of the variant it switches to, then the Hearth reflect module shall return a mismatched-kinds, unknown-variant or missing-enum-field apply error respectively.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/impls/enums.rs:226`, `crates/bevy_reflect/derive/src/impls/enums.rs:236`, `crates/bevy_reflect/derive/src/enum_utility.rs:267`, `crates/bevy_reflect/derive/src/enum_utility.rs:280`, `crates/bevy_reflect/src/reflect.rs:25`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/impls/enums.rs:226`, `crates/bevy_reflect/derive/src/impls/enums.rs:236`, `crates/bevy_reflect/derive/src/enum_utility.rs:267`, `crates/bevy_reflect/src/reflect.rs:24`, `crates/bevy_reflect/src/reflect.rs:33`, `crates/bevy_reflect/src/reflect.rs:62`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -463,12 +475,6 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** a target holding MyEnum::A and a dynamic enum naming tuple variant B with only one of its two fields
 - **WHEN** the dynamic enum is applied with try apply
 - **THEN** a missing-enum-field error with variant B and field name .1 is returned
-
-#### Scenario: Field type mismatch
-
-- **GIVEN** a target MyEnumAnalogue::C { foo: 0.0, bar: 1 } with bar a u8, and a value MyEnum::C { foo: 1.0, bar: true }
-- **WHEN** the value is applied with try apply
-- **THEN** a mismatched-types error is returned after foo was already set to 1.0
 
 #### Scenario: Negative control
 
@@ -501,3 +507,29 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-041
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRF-041 fails
+
+### Requirement: HRF-220 Enum apply field type mismatch
+
+If a concrete enum target gets a try apply value with a field that cannot be applied to or converted into the type of the matching target field, then the Hearth reflect module shall return a mismatched-types apply error and keep the fields it already updated.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/derive/src/enum_utility.rs:280`, `crates/bevy_reflect/derive/src/impls/enums.rs:205`, `crates/bevy_reflect/src/reflect.rs:42`, `crates/bevy_reflect/src/enums/mod.rs:325`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a target MyEnumAnalogue::C { foo: 0.0, bar: 1 } with bar a u8, and a value MyEnum::C { foo: 1.0, bar: true }
+- **WHEN** the value is applied with try apply
+- **THEN** a mismatched-types error is returned and the target is MyEnumAnalogue::C { foo: 1.0, bar: 1 }, foo having been set before bar failed
+
+#### Scenario: Mismatch on variant switch
+
+- **GIVEN** a target MyEnumAnalogue::A(0) whose variant B holds (usize, usize), and the value MyEnum::B(0, 1) whose second field is an i32
+- **WHEN** the value is applied with try apply
+- **THEN** a mismatched-types error is returned
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-220
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-220 fails

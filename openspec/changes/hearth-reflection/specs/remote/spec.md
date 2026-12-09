@@ -30,9 +30,11 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-178 Unknown methods
 
-If a request names a method that is not registered in the receiving world, then the Hearth remote protocol server shall reply with error code -32601 and a message naming the method, and stop draining its request queue for that frame so that later queued requests wait for the next frame.
+If a request names a method that is not registered in the receiving world, then the Hearth remote protocol server shall reply with error code -32601 and a message naming the method and go on processing the later requests queued in the same frame.
 
 Source: Bevy v0.20.1 `crates/bevy_remote/src/lib.rs:1490`, `crates/bevy_remote/src/lib.rs:1496`.
+
+Deviation from Bevy v0.20.1: Bevy returns from the drain loop after an unknown method, so later queued requests wait for the next frame, contrary to its documentation that the system drains the mailbox every frame, citing `crates/bevy_remote/src/lib.rs:1465` and `crates/bevy_remote/src/lib.rs:1496`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -46,7 +48,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** requests world.unknown and then world.list_resources queued in the same frame
 - **WHEN** the frame runs
-- **THEN** only the -32601 reply is sent in that frame and world.list_resources is answered in the next frame
+- **THEN** both replies are sent in that frame, the -32601 error first and then the world.list_resources result
 
 #### Scenario: Negative control
 
@@ -56,9 +58,11 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-179 Malformed requests
 
-If a request body is not valid JSON, a request entry is not a valid request object, or a handler cannot parse its params, then the Hearth remote protocol server shall reply with error code -32600, -32600 or -32602 respectively, echoing the id member of an invalid entry object as sent and omitting the id for an unparseable body.
+If a request body is not valid JSON, a request entry is not a valid request object, or a handler cannot parse its params, then the Hearth remote protocol server shall reply with error code -32700, -32600 or -32602 respectively, echoing the id member of an invalid entry object as sent and omitting the id for an unparseable body.
 
 Source: Bevy v0.20.1 `crates/bevy_remote/src/http.rs:344`, `crates/bevy_remote/src/http.rs:391`, `crates/bevy_remote/src/http.rs:395`, `crates/bevy_remote/src/lib.rs:1145`, `crates/bevy_remote/src/builtin_methods.rs:577`, `crates/bevy_remote/src/builtin_methods.rs:586`.
+
+Deviation from Bevy v0.20.1: Bevy answers a body that is not valid JSON with INVALID_REQUEST -32600, although its error code table documents PARSE_ERROR -32700 as the code for invalid JSON and never uses it, citing `crates/bevy_remote/src/http.rs:344` and `crates/bevy_remote/src/lib.rs:1391`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -72,7 +76,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** a request body that is not valid JSON
 - **WHEN** the request is processed
-- **THEN** the response has error code -32600, not -32700, and no id member
+- **THEN** the response has error code -32700 and no id member
 
 #### Scenario: Wrong jsonrpc version keeps the id
 
@@ -228,6 +232,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** world.query requests Transform with has Name
 - **THEN** row A has Name true and row B has Name false
 
+#### Scenario: Option all
+
+- **GIVEN** entity A with Transform and Name, both registered with component reflection data
+- **WHEN** world.query requests Transform with option all
+- **THEN** the row for A holds both the Transform and the Name values
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-184
@@ -236,9 +246,11 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-185 Spawn entities
 
-When world.spawn_entity is called with component values, the Hearth remote protocol server shall deserialize every value before spawning one entity with those components and return its identifier, spawning nothing and failing with -23402 for an unknown type path or an invalid value.
+When world.spawn_entity is called with component values, the Hearth remote protocol server shall deserialize every value before spawning one entity with those components and return its identifier, spawning nothing and failing with -23402 for an unknown type path, an invalid value or a type without component or bundle reflection data.
 
 Source: Bevy v0.20.1 `crates/bevy_remote/src/builtin_methods.rs:1058`, `crates/bevy_remote/src/builtin_methods.rs:1068`, `crates/bevy_remote/src/builtin_methods.rs:1070`, `crates/bevy_remote/src/builtin_methods.rs:1908`.
+
+Deviation from Bevy v0.20.1: for a registered type without component or bundle reflection data Bevy spawns an empty entity and then panics in insert_reflect, terminating the process, citing `crates/bevy_remote/src/builtin_methods.rs:1070` and `crates/bevy_ecs/src/reflect/entity_commands.rs:376`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -252,6 +264,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** an empty world
 - **WHEN** world.spawn_entity is called with a value for game::Unknown
+- **THEN** the response error code is -23402 and no entity is spawned
+
+#### Scenario: Type without component reflection
+
+- **GIVEN** an empty world and a type game::Settings registered for reflection without component or bundle reflection data
+- **WHEN** world.spawn_entity is called with a value for game::Settings
 - **THEN** the response error code is -23402 and no entity is spawned
 
 #### Scenario: Negative control
@@ -288,9 +306,11 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-187 Insert and remove components
 
-When world.insert_components or world.remove_components is called for an entity, the Hearth remote protocol server shall insert the given reflected component values, including types registered for reflection only, or remove the named components.
+When world.insert_components or world.remove_components is called for an entity, the Hearth remote protocol server shall insert the given reflected component values, including types registered for reflection only, or remove the named components, failing with -23402 and changing nothing for a value whose type has no component or bundle reflection data.
 
 Source: Bevy v0.20.1 `crates/bevy_remote/src/builtin_methods.rs:1117`, `crates/bevy_remote/src/builtin_methods.rs:1284`.
+
+Deviation from Bevy v0.20.1: for a registered type without component or bundle reflection data Bevy panics in insert_reflect, terminating the process, citing `crates/bevy_remote/src/builtin_methods.rs:1129` and `crates/bevy_ecs/src/reflect/entity_commands.rs:376`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -306,6 +326,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** world.remove_components names Name and game::Unknown
 - **THEN** the response error code is -23402 and the entity still holds Name
 
+#### Scenario: Insert a type without component reflection
+
+- **GIVEN** an entity holding Name and a type game::Settings registered for reflection without component or bundle reflection data
+- **WHEN** world.insert_components inserts a value for game::Settings
+- **THEN** the response error code is -23402 and the entity holds only Name
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-187
@@ -314,9 +340,11 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-188 Mutate components
 
-When world.mutate_components is called with an entity, a component type path, a reflect path and a value, the Hearth remote protocol server shall set the element at that path of the component to the value.
+When world.mutate_components is called with an entity, a component type path, a reflect path and a value, the Hearth remote protocol server shall set the element at that path of the component to the value, failing with -23401 for a missing entity.
 
-Source: Bevy v0.20.1 `crates/bevy_remote/src/builtin_methods.rs:1168`.
+Source: Bevy v0.20.1 `crates/bevy_remote/src/builtin_methods.rs:1168`, `crates/bevy_remote/src/builtin_methods.rs:1194`, `crates/bevy_remote/src/builtin_methods.rs:1219`.
+
+Deviation from Bevy v0.20.1: Bevy calls world.entity_mut for the target entity, which panics for a missing entity and terminates the process, citing `crates/bevy_remote/src/builtin_methods.rs:1194`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -332,6 +360,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** world.mutate_components sets path .translation.x of Transform to 5
 - **THEN** the response error code is -23402
 
+#### Scenario: Missing entity
+
+- **GIVEN** an entity id that does not exist
+- **WHEN** world.mutate_components sets path .translation.x of Transform to 5 on it
+- **THEN** the response error code is -23401
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-188
@@ -340,9 +374,11 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-189 Reparent entities
 
-When world.reparent_entities is called with entities and an optional parent, the Hearth remote protocol server shall make each entity a child of the given parent or, for a request without a parent, remove its parent.
+When world.reparent_entities is called with entities and an optional parent, the Hearth remote protocol server shall make each entity a child of the given parent or, for a request without a parent, remove its parent, failing with -23401 for a missing parent or a missing listed entity.
 
-Source: Bevy v0.20.1 `crates/bevy_remote/src/builtin_methods.rs:1347`.
+Source: Bevy v0.20.1 `crates/bevy_remote/src/builtin_methods.rs:1347`, `crates/bevy_remote/src/builtin_methods.rs:1359`, `crates/bevy_remote/src/builtin_methods.rs:1370`.
+
+Deviation from Bevy v0.20.1: with a parent given, Bevy calls add_child for each listed entity, which panics for a missing entity and terminates the process, citing `crates/bevy_remote/src/builtin_methods.rs:1364` and `crates/bevy_ecs/src/relationship/related_methods.rs:46`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -362,6 +398,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** entity B and a parent id that does not exist
 - **WHEN** world.reparent_entities is called with B and that parent
+- **THEN** the response error code is -23401
+
+#### Scenario: Missing listed entity
+
+- **GIVEN** entity A and an entity id that does not exist
+- **WHEN** world.reparent_entities is called with that id and parent A
 - **THEN** the response error code is -23401
 
 #### Scenario: Negative control
@@ -432,7 +474,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 When world.get_resources, world.insert_resources, world.remove_resources, world.mutate_resources or world.list_resources is called, the Hearth remote protocol server shall read, insert, remove, mutate by reflect path or list the registered reflected resources.
 
-Source: Bevy v0.20.1 `crates/bevy_remote/src/builtin_methods.rs:618`, `crates/bevy_remote/src/builtin_methods.rs:1136`, `crates/bevy_remote/src/builtin_methods.rs:1229`, `crates/bevy_remote/src/builtin_methods.rs:1313`, `crates/bevy_remote/src/builtin_methods.rs:1414`.
+Source: Bevy v0.20.1 `crates/bevy_remote/src/builtin_methods.rs:618`, `crates/bevy_remote/src/builtin_methods.rs:1136`, `crates/bevy_remote/src/builtin_methods.rs:1229`, `crates/bevy_remote/src/builtin_methods.rs:1313`, `crates/bevy_remote/src/builtin_methods.rs:1414`, `crates/bevy_remote/src/builtin_methods.rs:2006`.
+
+Known Bevy quirk: a registered resource that was never inserted gives RESOURCE_ERROR -23501 rather than RESOURCE_NOT_PRESENT -23502 for get, mutate and remove, and world.insert_resources fails with -23501 for a resource type never initialized in the world, `crates/bevy_remote/src/builtin_methods.rs:2016`, `crates/bevy_remote/src/builtin_methods.rs:2020`, `crates/bevy_remote/src/builtin_methods.rs:1157`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -446,6 +490,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** no type registered at path game::Missing
 - **WHEN** world.get_resources reads game::Missing
+- **THEN** the response error code is -23501
+
+#### Scenario: Resource never inserted
+
+- **GIVEN** a registered reflected resource Score that was never inserted into the world
+- **WHEN** world.get_resources reads Score
 - **THEN** the response error code is -23501
 
 #### Scenario: Negative control
@@ -650,9 +700,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-200 Request processing schedule
 
-The Hearth remote protocol server shall process pending remote requests in the remote-last schedule, which runs after the Last schedule in the main app and after the Render schedule in the render app, with request processing ordered before cleanup of closed watchers.
+The Hearth remote protocol server shall process pending remote requests in the remote-last schedule, which runs after the Last schedule in the main app and after the Render schedule in any render app, with request processing ordered before cleanup of closed watchers.
 
-Source: Bevy v0.20.1 `crates/bevy_remote/src/lib.rs:832`, `crates/bevy_remote/src/lib.rs:835`, `crates/bevy_remote/src/lib.rs:842`, `crates/bevy_remote/src/lib.rs:885`.
+Source: Bevy v0.20.1 `crates/bevy_remote/src/lib.rs:832`, `crates/bevy_remote/src/lib.rs:835`, `crates/bevy_remote/src/lib.rs:842`, `crates/bevy_remote/src/lib.rs:855`, `crates/bevy_remote/src/lib.rs:885`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -696,9 +746,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-202 HTTP transport
 
-Where the target is MoonBit native and the HTTP transport plugin is added, the Hearth remote protocol server shall read each HTTP request body as JSON-RPC on 127.0.0.1 port 15702 by default, reply as application/json with the configured headers added, and stream watching responses as text/event-stream data events on the open connection.
+Where the target is MoonBit native and the HTTP transport plugin is added, the Hearth remote protocol server shall read each HTTP request body as JSON-RPC on 127.0.0.1 port 15702 by default and reply with content type application/json, or with text/event-stream data events on the open connection for a single watching request, setting each configured header after the content type so that a configured header of the same name replaces it.
 
-Source: Bevy v0.20.1 `crates/bevy_remote/src/http.rs:135`, `crates/bevy_remote/src/http.rs:304`, `crates/bevy_remote/src/http.rs:364`, `crates/bevy_remote/src/http.rs:378`, `crates/bevy_remote/src/http.rs:451`.
+Source: Bevy v0.20.1 `crates/bevy_remote/src/http.rs:135`, `crates/bevy_remote/src/http.rs:304`, `crates/bevy_remote/src/http.rs:364`, `crates/bevy_remote/src/http.rs:378`, `crates/bevy_remote/src/http.rs:419`, `crates/bevy_remote/src/http.rs:451`.
 
 Host: native only: TCP listener and HTTP/1 via a C FFI host extern, no Jenevelle op; Bevy has none on wasm (http.rs:11).
 
@@ -713,6 +763,12 @@ Host: native only: TCP listener and HTTP/1 via a C FFI host extern, no Jenevelle
 - **GIVEN** an app with the remote plugin and the HTTP transport plugin
 - **WHEN** a client posts a world.get_components+watch request and the component changes
 - **THEN** the response has content type text/event-stream and each change arrives as a data: line holding a JSON-RPC response
+
+#### Scenario: Configured content type replaces the default
+
+- **GIVEN** an app with the remote plugin and the HTTP transport plugin with header Content-Type: text/plain
+- **WHEN** a client posts a world.list_resources request
+- **THEN** the response has content type text/plain and a JSON-RPC response body
 
 #### Scenario: Negative control
 
@@ -745,3 +801,31 @@ Host: native only: same C FFI host extern as the HTTP transport.
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-203
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRF-203 fails
+
+### Requirement: HRF-246 Unserializable observed events
+
+If an event captured for a world.observe+watch request cannot be serialized, then the Hearth remote protocol server shall put in its place in the response array an object whose event member holds the event type path.
+
+Source: Bevy v0.20.1 `crates/bevy_remote/src/builtin_methods.rs:1619`, `crates/bevy_remote/src/builtin_methods.rs:1622`, `crates/bevy_remote/src/builtin_methods.rs:1653`.
+
+Deviation from Bevy v0.20.1: Bevy pushes this placeholder and then panics on expect("event keyed by its type path") when draining the buffer, terminating the process, contrary to its comment that the placeholder notifies the client, citing `crates/bevy_remote/src/builtin_methods.rs:1621` and `crates/bevy_remote/src/builtin_methods.rs:1658`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** an open world.observe+watch request for event game::Ping whose observer is registered and a Ping value that fails to serialize
+- **WHEN** Ping is triggered once in a frame
+- **THEN** one response carries an array holding the object {"event": "game::Ping"}
+
+#### Scenario: Serializable events keep their values
+
+- **GIVEN** an open world.observe+watch request for event game::Ping whose observer is registered
+- **WHEN** Ping is triggered with value 42
+- **THEN** one response carries an array holding the Ping value with value 42
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-246
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-246 fails

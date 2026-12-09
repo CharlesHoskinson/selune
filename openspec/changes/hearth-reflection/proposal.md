@@ -11,19 +11,19 @@ Parity here means observable behaviour, not Rust source or API names. Names foll
 | Capability | Bevy crate | Requirements | Count | Delivery |
 | --- | --- | --- | --- | --- |
 | reflect-core | bevy_reflect | HRF-001..HRF-025 | 25 | specs/reflect-core/spec.md |
-| reflect-containers | bevy_reflect | HRF-026..HRF-041 | 16 | specs/reflect-containers/spec.md |
+| reflect-containers | bevy_reflect | HRF-026..HRF-041, HRF-220 | 17 | specs/reflect-containers/spec.md |
 | reflect-type-info | bevy_reflect | HRF-042..HRF-053 | 12 | specs/reflect-type-info/spec.md |
-| reflect-registry | bevy_reflect | HRF-054..HRF-070 | 17 | specs/reflect-registry/spec.md |
-| reflect-generator | bevy_reflect (derive) | HRF-071..HRF-083 | 13 | specs/reflect-generator/spec.md |
+| reflect-registry | bevy_reflect | HRF-054..HRF-070, HRF-221..HRF-223 | 20 | specs/reflect-registry/spec.md |
+| reflect-generator | bevy_reflect (derive) | HRF-071..HRF-083, HRF-224..HRF-226 | 16 | specs/reflect-generator/spec.md |
 | reflect-path | bevy_reflect | HRF-084..HRF-088 | 5 | specs/reflect-path/spec.md |
-| reflect-serde | bevy_reflect | HRF-089..HRF-103 | 15 | specs/reflect-serde/spec.md |
-| reflect-functions | bevy_reflect | HRF-104..HRF-120 | 17 | specs/reflect-functions/spec.md |
-| reflect-impls | bevy_reflect | HRF-121..HRF-129 | 9 | specs/reflect-impls/spec.md |
-| world-serialization | bevy_world_serialization | HRF-130..HRF-151 | 22 | specs/world-serialization/spec.md |
-| scene | bevy_scene (and macros) | HRF-152..HRF-176 | 25 | specs/scene/spec.md |
-| remote | bevy_remote | HRF-177..HRF-203 | 27 | specs/remote/spec.md |
-| settings | bevy_settings | HRF-204..HRF-219 | 16 | specs/settings/spec.md |
-| total | | HRF-001..HRF-219 | 219 | requirements.json |
+| reflect-serde | bevy_reflect | HRF-089..HRF-103, HRF-227..HRF-228 | 17 | specs/reflect-serde/spec.md |
+| reflect-functions | bevy_reflect | HRF-104..HRF-120, HRF-229..HRF-230 | 19 | specs/reflect-functions/spec.md |
+| reflect-impls | bevy_reflect | HRF-121..HRF-129, HRF-231..HRF-237 | 16 | specs/reflect-impls/spec.md |
+| world-serialization | bevy_world_serialization | HRF-130..HRF-151, HRF-238..HRF-244 | 29 | specs/world-serialization/spec.md |
+| scene | bevy_scene (and macros) | HRF-152..HRF-176, HRF-245 | 26 | specs/scene/spec.md |
+| remote | bevy_remote | HRF-177..HRF-203, HRF-246 | 28 | specs/remote/spec.md |
+| settings | bevy_settings | HRF-204..HRF-219, HRF-247..HRF-248 | 18 | specs/settings/spec.md |
+| total | | HRF-001..HRF-248 | 248 | requirements.json |
 
 Coverage: openspec/changes/hearth-reflection/coverage.tsv maps each of the 1686 rows of run/coverage/{bevy_reflect,bevy_world_serialization,bevy_scene,bevy_remote,bevy_settings}.tsv (public items and #[test] functions) to an HRF requirement or a NOT-API reason. No row maps to an HRT requirement: Wave 1 has no reflection, scene, remote or settings requirement.
 

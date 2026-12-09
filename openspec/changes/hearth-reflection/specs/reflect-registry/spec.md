@@ -6,7 +6,7 @@
 
 When a type that is not yet registered is registered, the Hearth type registry shall add its registration with its declared type data and then register each type its registration declares as a dependency, skipping any type already registered.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:202`, `crates/bevy_reflect/src/type_registry.rs:296`, `crates/bevy_reflect/derive/src/registration.rs:18`, `crates/bevy_reflect/src/lib.rs:2234`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:202`, `crates/bevy_reflect/src/type_registry.rs:296`, `crates/bevy_reflect/derive/src/registration.rs:18`, `crates/bevy_reflect/src/lib.rs:2234`, `crates/bevy_reflect/src/lib.rs:2329`, `crates/bevy_reflect/src/lib.rs:3367`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -14,7 +14,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** a struct Foo deriving reflection with Default type data, a field of type Option of String and a field of type i32
 - **WHEN** Foo is registered in an empty registry
-- **THEN** the registry contains Foo, Option of String, String and i32, and the registration of Foo holds the default type data
+- **THEN** the registry contains Foo, Option of String and i32, and the registration of Foo holds the default type data
 
 #### Scenario: Existing dependency is kept
 
@@ -30,9 +30,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Recursive type
 
-- **GIVEN** a struct Node with a field of type Vec of Node
-- **WHEN** Node is registered
-- **THEN** registration terminates and the registry holds one registration of Node
+- **GIVEN** a struct SelfRecurse with a field of type Vec of SelfRecurse, and an enum RecurseA holding a RecurseB whose field is a Vec of RecurseA
+- **WHEN** SelfRecurse and RecurseA are registered
+- **THEN** registration terminates and the registry holds SelfRecurse, RecurseA and RecurseB
 
 #### Scenario: Negative control
 
@@ -40,7 +40,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRF-054 fails
 
-### Requirement: HRF-055 Add and overwrite registrations
+### Requirement: HRF-055 Add missing registrations
 
 When a registration is added, the Hearth type registry shall store it and report true for a type not yet registered, or keep the existing registration and report false, registering no dependencies.
 
@@ -70,7 +70,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 When a registration is overwritten, the Hearth type registry shall store it in place of any existing registration of its type and update its type path and short type path indexes, registering no dependencies.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:273`, `crates/bevy_reflect/src/type_registry.rs:311`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:273`, `crates/bevy_reflect/src/type_registry.rs:311`, `crates/bevy_reflect/src/type_registry.rs:514`.
+
+Deviation from Bevy v0.20.1: a short type path that already maps to the type being overwritten stays unambiguous; Bevy marks it ambiguous although it matches one type, contradicting the is_ambiguous documentation at `crates/bevy_reflect/src/type_registry.rs:514` (code at `crates/bevy_reflect/src/type_registry.rs:318`).
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -84,13 +86,19 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** an empty registry
 - **WHEN** a registration of Foo is overwritten
-- **THEN** Foo is registered
+- **THEN** Foo is registered and found by its short path Foo
 
 #### Scenario: Repeated short path
 
 - **GIVEN** a registry where Foo is registered and found by its short path Foo
 - **WHEN** a registration of Foo is overwritten
-- **THEN** the short path Foo is reported ambiguous and the short path lookup returns none, as in Bevy
+- **THEN** the short path Foo is not reported ambiguous and the short path lookup returns Foo
+
+#### Scenario: Ambiguous short path stays ambiguous
+
+- **GIVEN** a registry where a::Foo and b::Foo made the short path Foo ambiguous
+- **WHEN** a registration of a::Foo is overwritten
+- **THEN** the short path Foo is still reported ambiguous and its lookup returns none
 
 #### Scenario: Negative control
 
@@ -102,7 +110,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 The Hearth type registry shall return the registration of a type by its type identity, by its full type path and by its short type path, and return none for an unknown path or for a short type path that has matched more than one registration.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:466`, `crates/bevy_reflect/src/type_registry.rs:492`, `crates/bevy_reflect/src/type_registry.rs:318`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:448`, `crates/bevy_reflect/src/type_registry.rs:466`, `crates/bevy_reflect/src/type_registry.rs:492`, `crates/bevy_reflect/src/type_registry.rs:318`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -132,9 +140,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-058 Type data storage
 
-The Hearth type registry shall store at most one type data value per type data kind in each registration, replace it on insert, read, test and count it by kind, iterate it, and iterate the registrations that hold a given type data kind.
+The Hearth type registry shall store at most one type data value per type data kind in each registration, replace it on insert, read and test it by kind, count all type data values of the registration, iterate them, and iterate the registrations that hold a given type data kind.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:673`, `crates/bevy_reflect/src/type_registry.rs:720`, `crates/bevy_reflect/src/type_registry.rs:584`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:673`, `crates/bevy_reflect/src/type_registry.rs:681`, `crates/bevy_reflect/src/type_registry.rs:720`, `crates/bevy_reflect/src/type_registry.rs:773`, `crates/bevy_reflect/src/type_registry.rs:790`, `crates/bevy_reflect/src/type_registry.rs:806`, `crates/bevy_reflect/src/type_registry.rs:584`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -142,7 +150,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** a new registration of Foo holding no type data
 - **WHEN** type data A is inserted twice with different contents and type data B once
-- **THEN** the registration reports 2 type data values and A holds the second contents
+- **THEN** the registration reports 2 type data values in total, contains A and B, and A holds the second contents
 
 #### Scenario: Get or insert keeps existing
 
@@ -156,6 +164,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the registrations with type data A are iterated
 - **THEN** only Foo is yielded, paired with its A
 
+#### Scenario: Missing kind
+
+- **GIVEN** a registration of Foo holding only type data A
+- **WHEN** type data B is read and tested
+- **THEN** the read returns none and the test returns false
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-058
@@ -164,35 +178,31 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-059 Type data creation with dependencies
 
-When type data is registered on a registration, the Hearth type registry shall create that type data for the registered type and insert it together with every type data its creator declares as a dependency.
+When type data is registered on a registration or through the registry for a registered type, the Hearth type registry shall create that type data for the type and insert it together with every type data its creator declares as a dependency.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:695`, `crates/bevy_reflect/src/type_registry.rs:706`, `crates/bevy_reflect/src/type_data.rs:143`, `crates/bevy_reflect/derive/src/registration.rs:60`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:695`, `crates/bevy_reflect/src/type_registry.rs:706`, `crates/bevy_reflect/src/type_registry.rs:344`, `crates/bevy_reflect/src/type_registry.rs:364`, `crates/bevy_reflect/src/type_data.rs:136`, `crates/bevy_reflect/src/lib.rs:4206`.
+
+Deviation from Bevy v0.20.1: the registry-level forms also insert the declared type data dependencies; Bevy inserts only the created type data there, contradicting the CreateTypeData documentation that inserting A also inserts its dependency B, `crates/bevy_reflect/src/type_data.rs:136` (code at `crates/bevy_reflect/src/type_registry.rs:352` and `crates/bevy_reflect/src/type_registry.rs:376`).
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a type data X whose creator declares type data Y as a dependency
-- **WHEN** X is registered on the registration of Foo
-- **THEN** the registration of Foo holds both X and Y
+- **GIVEN** a type data ReflectA whose creator declares ReflectB as a dependency, and a struct X listing ReflectA
+- **WHEN** X is registered
+- **THEN** the registration of X holds both ReflectA and ReflectB
 
 #### Scenario: Plain insert has no dependencies
 
-- **GIVEN** the same type data X
-- **WHEN** a created X is inserted directly into the registration of Foo
-- **THEN** the registration holds X and not Y
+- **GIVEN** the same type data ReflectA
+- **WHEN** a created ReflectA is inserted directly into the registration of X
+- **THEN** the registration holds ReflectA and not ReflectB
 
 #### Scenario: Registry-level registration
 
-- **GIVEN** a registry holding Foo and the same type data X
-- **WHEN** X is registered for Foo through the registry rather than the registration
-- **THEN** the registration holds X and not Y, as in Bevy
-
-#### Scenario: Unregistered type
-
-- **GIVEN** an empty registry
-- **WHEN** type data X is registered for Foo through the registry
-- **THEN** the call panics and the message names the type path of Foo
+- **GIVEN** a registry holding Foo and the same type data ReflectA
+- **WHEN** ReflectA is registered for Foo through the registry
+- **THEN** the registration of Foo holds both ReflectA and ReflectB
 
 #### Scenario: Negative control
 
@@ -230,7 +240,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 When a type conversion or an into conversion from a source type A to a registered type B is registered, the Hearth type registry shall add or replace the conversion from A in the conversion type data of B, creating that type data for a B that has none.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:395`, `crates/bevy_reflect/src/type_registry.rs:423`, `crates/bevy_reflect/src/convert.rs:88`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:395`, `crates/bevy_reflect/src/type_registry.rs:423`, `crates/bevy_reflect/src/convert.rs:88`, `crates/bevy_reflect/src/convert.rs:72`, `crates/bevy_reflect/src/convert.rs:136`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -243,8 +253,8 @@ Host: none; pure MoonBit on native and wasm-gc.
 #### Scenario: Failed conversion returns input
 
 - **GIVEN** a registry holding i32 and String and a conversion from String to i32 that fails on text that is not a number
-- **WHEN** the string abc is converted to i32
-- **THEN** the conversion fails and returns the string abc
+- **WHEN** the strings 12345 and qqqqq are converted to i32
+- **THEN** 12345 gives the integer 12345, and the conversion of qqqqq fails and returns the string qqqqq
 
 #### Scenario: No conversion for source type
 
@@ -266,9 +276,11 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-062 Conversion to an unregistered type
 
-If a type conversion or an into conversion is registered for a target type that is not registered, then the Hearth type registry shall stop with a panic that names the target type path.
+If a type conversion or an into conversion is registered for a target type that is not registered, then the Hearth type registry shall leave the registry unchanged and report an error that names the target type path.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:402`, `crates/bevy_reflect/src/type_registry.rs:429`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:401`, `crates/bevy_reflect/src/type_registry.rs:428`.
+
+Deviation from Bevy v0.20.1: Bevy panics here, which stops the process (Q5-rule), `crates/bevy_reflect/src/type_registry.rs:402` and `crates/bevy_reflect/src/type_registry.rs:429`; Hearth reports an error instead.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -276,13 +288,13 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** an empty registry
 - **WHEN** a conversion from i32 to String is registered
-- **THEN** the call panics and the message names alloc::string::String
+- **THEN** the call reports an error naming alloc::string::String and the registry stays empty
 
 #### Scenario: Into conversion
 
 - **GIVEN** an empty registry
 - **WHEN** an into conversion from u8 to u32 is registered
-- **THEN** the call panics and the message names u32
+- **THEN** the call reports an error naming u32 and the registry stays empty
 
 #### Scenario: Negative control
 
@@ -294,7 +306,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 When the from-pointer type data of type T is given a shared, mutable, owned or reference-counted type-erased value whose runtime type is T, the Hearth type registry shall return that value as a reflected value of the same kind.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:997`, `crates/bevy_reflect/src/type_registry.rs:1014`, `crates/bevy_reflect/src/type_registry.rs:1033`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:997`, `crates/bevy_reflect/src/type_registry.rs:1014`, `crates/bevy_reflect/src/type_registry.rs:1033`, `crates/bevy_reflect/src/type_registry.rs:1052`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -320,7 +332,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 If the from-pointer type data of type T is given a type-erased value whose runtime type is not T, then the Hearth type registry shall return no reflected view, giving back the original value as the error for an owned or reference-counted value.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:998`, `crates/bevy_reflect/src/type_registry.rs:1034`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:998`, `crates/bevy_reflect/src/type_registry.rs:1015`, `crates/bevy_reflect/src/type_registry.rs:1034`, `crates/bevy_reflect/src/type_registry.rs:1053`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -374,6 +386,8 @@ When the add, subtract, multiply, divide or remainder type data of a type is cal
 
 Source: Bevy v0.20.1 `crates/bevy_reflect/src/std_traits.rs:59`, `crates/bevy_reflect/src/std_traits.rs:209`, `crates/bevy_reflect/src/std_traits.rs:310`, `crates/bevy_reflect/src/std_traits.rs:494`.
 
+Known Bevy quirk: the division and remainder forms call the type's own operator, so an integer division or remainder by zero stops with that operator's panic, `crates/bevy_reflect/src/std_traits.rs:225`, `crates/bevy_reflect/src/std_traits.rs:276`.
+
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
@@ -396,9 +410,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-067 Arithmetic type data operand mismatch
 
-If arithmetic type data is called with an operand of another type, then the Hearth type registry shall return both operands as an error, except that an assigning form returns an empty error for a mismatched first operand and the second operand for a mismatched second operand.
+If value-returning arithmetic type data is called with an operand of another type, then the Hearth type registry shall return both operands unchanged as the error.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/std_traits.rs:64`, `crates/bevy_reflect/src/std_traits.rs:310`, `crates/bevy_reflect/src/std_traits.rs:315`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/std_traits.rs:63`, `crates/bevy_reflect/src/std_traits.rs:72`, `crates/bevy_reflect/src/impls/core/primitives.rs:952`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -406,19 +420,13 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 - **GIVEN** the add type data of i32
 - **WHEN** it is called with 2 and a string
-- **THEN** both operands come back as an error
+- **THEN** both operands come back as the error, 2 first and the string second
 
-#### Scenario: Assigning form first operand
+#### Scenario: Mismatched first operand
 
-- **GIVEN** the add assigning type data of i32
-- **WHEN** it is called with a string target and 3
-- **THEN** the error carries no operand and the target is unchanged
-
-#### Scenario: Assigning form second operand
-
-- **GIVEN** the add assigning type data of i32 and a value 2
-- **WHEN** it is called with the value and a string
-- **THEN** the error carries the string and the value stays 2
+- **GIVEN** the divide type data of i32
+- **WHEN** it is called with a string and 3
+- **THEN** both operands come back as the error
 
 #### Scenario: Negative control
 
@@ -430,7 +438,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 Where automatic reflect registration is enabled, when register derived types is called, the Hearth type registry shall register, with their dependencies, every non-generic reflected type that was not marked to opt out of automatic registration.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/lib.rs:789`, `crates/bevy_reflect/derive/src/impls/common.rs:176`, `crates/bevy_reflect/derive/src/impls/common.rs:183`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/lib.rs:789`, `crates/bevy_reflect/src/lib.rs:845`, `crates/bevy_reflect/src/type_registry.rs:161`, `crates/bevy_reflect/derive/src/impls/common.rs:176`, `crates/bevy_reflect/derive/src/impls/common.rs:183`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -448,7 +456,7 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Generic type
 
-- **GIVEN** a generic reflected type Wrapper of T without an opt-out
+- **GIVEN** a generic reflected type Wrapper of T without an opt-out that is not a field of any type marked for automatic registration
 - **WHEN** register derived types is called on an empty registry
 - **THEN** no Wrapper type is registered
 
@@ -458,17 +466,17 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRF-068 fails
 
-### Requirement: HRF-069 Registering dynamic types is a no-op
+### Requirement: HRF-069 Skip dynamic type dependencies during registration
 
-When a type is registered whose dependencies include a dynamic enum, tuple struct, struct, map, list, array, tuple or function type, the Hearth type registry shall add no registration for that dynamic type.
+When a type is registered whose dependencies include a dynamic enum, tuple struct, struct, map, list, array or tuple type, the Hearth type registry shall add no registration for that dynamic type.
 
-Source: Bevy v0.20.1 `crates/bevy_reflect/src/lib.rs:748`, `crates/bevy_reflect/src/lib.rs:760`, `crates/bevy_reflect/src/func/dynamic_function.rs:443`, `crates/bevy_reflect/src/lib.rs:2304`.
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/lib.rs:748`, `crates/bevy_reflect/src/lib.rs:760`, `crates/bevy_reflect/src/lib.rs:2304`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a struct MyStruct with fields of the dynamic enum, tuple struct, struct, map, list, array and tuple types and a field of type i32
+- **GIVEN** a tuple struct MyStruct declaring from reflect false with fields of the dynamic enum, tuple struct, struct, map, list, array and tuple types and a field of type i32
 - **WHEN** MyStruct is registered in an empty registry
 - **THEN** the registry holds exactly 2 registrations, MyStruct and i32
 
@@ -503,3 +511,77 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-070
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRF-070 fails
+
+### Requirement: HRF-221 Registry type data for an unregistered type
+
+If type data is registered through the registry for a type that is not registered, then the Hearth type registry shall leave the registry unchanged and report an error that names the type path of that type.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/type_registry.rs:344`, `crates/bevy_reflect/src/type_registry.rs:364`.
+
+Deviation from Bevy v0.20.1: Bevy panics here, which stops the process (Q5-rule), `crates/bevy_reflect/src/type_registry.rs:345` and `crates/bevy_reflect/src/type_registry.rs:368`; Hearth reports an error instead.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** an empty registry and the default type data
+- **WHEN** the default type data is registered for Foo through the registry
+- **THEN** the call reports an error naming the type path of Foo and the registry stays empty
+
+#### Scenario: Form with input
+
+- **GIVEN** an empty registry
+- **WHEN** type data with an input is registered for Foo through the registry
+- **THEN** the call reports an error naming the type path of Foo and the registry stays empty
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-221
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-221 fails
+
+### Requirement: HRF-222 Arithmetic assigning type data operand mismatch
+
+If assigning arithmetic type data is called with an operand of another type, then the Hearth type registry shall leave the target unchanged and return an empty error for a mismatched target or the second operand for a mismatched second operand.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/std_traits.rs:310`, `crates/bevy_reflect/src/std_traits.rs:314`, `crates/bevy_reflect/src/std_traits.rs:319`, `crates/bevy_reflect/src/impls/core/primitives.rs:954`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** the add assigning type data of i32
+- **WHEN** it is called with a string target and 3
+- **THEN** the error carries no operand and the target is unchanged
+
+#### Scenario: Mismatched second operand
+
+- **GIVEN** the add assigning type data of i32 and a value 2
+- **WHEN** it is called with the value and a string
+- **THEN** the error carries the string and the value stays 2
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-222
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-222 fails
+
+### Requirement: HRF-223 Skip dynamic function dependencies during registration
+
+Where function reflection is enabled, the Hearth type registry shall add no registration for a dynamic function type that a registered type declares as a dependency.
+
+Source: Bevy v0.20.1 `crates/bevy_reflect/src/func/dynamic_function.rs:443`, `crates/bevy_reflect/src/lib.rs:603`.
+
+Host: none; pure MoonBit on native and wasm-gc.
+
+#### Scenario: Acceptance
+
+- **GIVEN** function reflection enabled and a struct Holder with a field of the dynamic function type and a field of type i32
+- **WHEN** Holder is registered in an empty registry
+- **THEN** the registry holds exactly 2 registrations, Holder and i32
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-223
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRF-223 fails
