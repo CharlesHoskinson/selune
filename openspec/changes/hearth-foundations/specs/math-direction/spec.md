@@ -44,7 +44,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-009 Direction to compass conversion
 
-When a 2D direction is converted to a compass quadrant or octant, the Hearth compass shall return the first sector in Bevy match order whose closed degree range contains the direction angle (quadrants South -135 to -45, East -45 to 45, North 45 to 135, else West; octants 45 degree sectors centred on South, SouthEast, East, NorthEast, North, NorthWest, West, SouthWest), so a boundary angle goes to the earlier sector, and keep indices and double opposites round-tripping.
+When a 2D direction is converted to a compass quadrant or octant, the Hearth compass shall return the first sector in Bevy match order whose closed degree range contains the direction angle (quadrants South -135 to -45, East -45 to 45, North 45 to 135, West 135 to 180 or -180 to -135; octants 45 degree sectors centred on South, SouthEast, East, NorthEast, North, NorthWest, West, SouthWest), so a boundary angle goes to the earlier sector, return West for a NaN angle such as that of Dir2 from_angle of NaN, and keep indices and double opposites round-tripping.
 
 #### Scenario: Acceptance
 
@@ -58,6 +58,12 @@ When a 2D direction is converted to a compass quadrant or octant, the Hearth com
 - **WHEN** from_index, to_index and opposite twice are applied
 - **THEN** each index round-trips, the double opposite equals the original, and quadrant index 4 and octant index 8 give none
 
+#### Scenario: NaN angle
+
+- **GIVEN** the direction Dir2 from_angle of NaN
+- **WHEN** it is converted to a compass quadrant and a compass octant
+- **THEN** both conversions return West without panicking
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that uses a boundary of 40 degrees between East and North
@@ -65,6 +71,8 @@ When a 2D direction is converted to a compass quadrant or octant, the Hearth com
 - **THEN** the requirement check for HFD-009 fails
 
 Source: Bevy v0.20.1 `crates/bevy_math/src/compass.rs:257`, `crates/bevy_math/src/compass.rs:288`, `crates/bevy_math/src/compass.rs:326`, `crates/bevy_math/src/compass.rs:424`, `crates/bevy_math/src/compass.rs:431`, `crates/bevy_math/src/compass.rs:439`, `crates/bevy_math/src/compass.rs:452`, `crates/bevy_math/src/compass.rs:632`.
+
+Deviation from Bevy v0.20.1: a NaN direction angle returns West instead of reaching unreachable!() and panicking, because Dir2 from_angle builds a NaN direction without validation, which keeps the earlier else West wording, citing `crates/bevy_math/src/compass.rs:265`, `crates/bevy_math/src/compass.rs:300`, `crates/bevy_math/src/direction.rs:201`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -96,7 +104,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-011 Unchecked direction constructors
 
-The Hearth direction types shall offer unchecked constructors that wrap the given vector without normalizing it, with a debug-only check that panics for a squared length more than 2e-2 from 1 or NaN and warns on stderr for one more than 2e-4 from 1, and accessors that return the wrapped vector unchanged.
+The Hearth direction types shall offer unchecked constructors that wrap the given vector without normalizing it, with a debug-only check that panics for a squared length more than 2e-2 from 1 or NaN and, where standard output is available (the std feature, on by default in Bevy), warns on stderr for one more than 2e-4 from 1, and accessors that return the wrapped vector unchanged.
 
 #### Scenario: Acceptance
 
@@ -240,7 +248,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-017 Rot2 construction and constants
 
-The Hearth 2D rotation shall store a cosine and sine, build itself from radians, degrees or a turn fraction via sin and cos or from a sine and cosine pair with a debug-only panic for an unnormalized pair, read back radians as atan2 of sine and cosine in -pi to pi plus degrees and turn fraction, compose by complex multiplication, rotate vectors, convert to the matrix with columns (cos, sin) and (-sin, cos), and provide IDENTITY, PI and FRAC_PI_2, 3, 4, 6 and 8.
+The Hearth 2D rotation shall store a cosine and sine, build itself from radians, degrees or a turn fraction via sin and cos or from a sine and cosine pair with a debug-only panic for a pair whose squared length is more than 2e-4 from 1 or NaN (so radians of a NaN or infinite angle also panics in debug builds), read back radians as atan2 of sine and cosine in -pi to pi plus degrees and turn fraction, compose by complex multiplication, rotate vectors, convert to the matrix with columns (cos, sin) and (-sin, cos), and provide IDENTITY, PI and FRAC_PI_2, 3, 4, 6 and 8.
 
 #### Scenario: Acceptance
 
@@ -262,11 +270,13 @@ The Hearth 2D rotation shall store a cosine and sine, build itself from radians,
 
 Source: Bevy v0.20.1 `crates/bevy_math/src/rotation2d.rs:78`, `crates/bevy_math/src/rotation2d.rs:147`, `crates/bevy_math/src/rotation2d.rs:179`, `crates/bevy_math/src/rotation2d.rs:210`, `crates/bevy_math/src/rotation2d.rs:222`, `crates/bevy_math/src/rotation2d.rs:233`, `crates/bevy_math/src/rotation2d.rs:239`, `crates/bevy_math/src/rotation2d.rs:245`, `crates/bevy_math/src/rotation2d.rs:476`, `crates/bevy_math/src/rotation2d.rs:484`, `crates/bevy_math/src/rotation2d.rs:502`.
 
+Known Bevy quirk: from_sin_cos documents a panic for sin times sin plus cos times cos other than exactly 1.0 under the glam_assert feature, but the code debug-asserts is_normalized (squared length within 2e-4 of 1) in every debug build; an exact float equality cannot serve as the contract and no Bevy test pins either reading, so Hearth copies the code, `crates/bevy_math/src/rotation2d.rs:220`, `crates/bevy_math/src/rotation2d.rs:224`.
+
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-018 Rot2 normalization and queries
 
-The Hearth 2D rotation shall report length, squared length and reciprocal length, normalize by scaling with the reciprocal, return none from try_normalize for a reciprocal that is not finite and positive, fast_renormalize by scaling with 0.5 times (3 minus squared length), report finite and NaN states, normalized for squared length within 2e-4 of 1, near identity for positive cos with absolute sin below 0.000049692047, angle_to as radians of other times inverse, and inverse by negating sin.
+The Hearth 2D rotation shall report length, squared length and reciprocal length, normalize by scaling with the reciprocal (panicking in debug builds through the from_sin_cos check for a zero, NaN or infinite length), return none from try_normalize for a reciprocal that is not finite and positive or for a rescaled pair that is not normalized (as for a subnormal squared length), fast_renormalize by scaling with 0.5 times (3 minus squared length), report finite and NaN states, normalized for squared length within 2e-4 of 1, near identity for positive cos with absolute sin below 0.000049692047, angle_to as radians of other times inverse, and inverse by negating sin.
 
 #### Scenario: Acceptance
 
@@ -280,6 +290,12 @@ The Hearth 2D rotation shall report length, squared length and reciprocal length
 - **WHEN** is_near_identity is read
 - **THEN** it is false for 0.1 and -0.1 and true for the others
 
+#### Scenario: Near-zero rotation
+
+- **GIVEN** the rotation with sin 1e-22 and cos 0 set through its fields
+- **WHEN** try_normalize is called
+- **THEN** it returns none, without panicking
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that treats a zero rotation as normalizable
@@ -288,11 +304,13 @@ The Hearth 2D rotation shall report length, squared length and reciprocal length
 
 Source: Bevy v0.20.1 `crates/bevy_math/src/rotation2d.rs:262`, `crates/bevy_math/src/rotation2d.rs:276`, `crates/bevy_math/src/rotation2d.rs:284`, `crates/bevy_math/src/rotation2d.rs:298`, `crates/bevy_math/src/rotation2d.rs:318`, `crates/bevy_math/src/rotation2d.rs:327`, `crates/bevy_math/src/rotation2d.rs:339`, `crates/bevy_math/src/rotation2d.rs:345`, `crates/bevy_math/src/rotation2d.rs:353`, `crates/bevy_math/src/rotation2d.rs:362`, `crates/bevy_math/src/rotation2d.rs:370`, `crates/bevy_math/src/rotation2d.rs:379`.
 
+Deviation from Bevy v0.20.1: try_normalize returns none when the rescaled pair is not normalized, as its doc promises none for a rotation very close to zero, while Bevy returns a pair with squared length 1.0194627 for sin 1e-22 in release builds and panics in debug builds, citing `crates/bevy_math/src/rotation2d.rs:288`, `crates/bevy_math/src/rotation2d.rs:301`.
+
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-019 Rot2 interpolation
 
-The Hearth 2D rotation shall nlerp by linearly interpolating sine and cosine then try_normalize, falling back to the start rotation for a blend that cannot be normalized, and slerp by multiplying the start by the rotation of s times angle_to the end, which takes the shortest arc and turns in the positive direction for exactly opposite rotations, without clamping s.
+The Hearth 2D rotation shall nlerp by linearly interpolating sine and cosine then try_normalize, falling back to the start rotation for a blend that cannot be normalized, and slerp by multiplying the start by the rotation of s times angle_to the end, which takes the shortest arc and, for exactly opposite rotations, turns in the positive direction for a plus zero sine of end times the inverse of start and in the negative direction for a minus zero sine (atan2 gives pi or minus pi), without clamping s.
 
 #### Scenario: Acceptance
 
@@ -305,6 +323,12 @@ The Hearth 2D rotation shall nlerp by linearly interpolating sine and cosine the
 - **GIVEN** the identity and the rotation with sin 0 and cos -1
 - **WHEN** slerp and nlerp at 0.5 are evaluated
 - **THEN** slerp gives 90 degrees within 1e-4 and nlerp falls back to the identity, 0 degrees
+
+#### Scenario: Opposite rotations turning negative
+
+- **GIVEN** the rotation with sin 1 and cos 0 and the rotation with sin -1 and cos 0
+- **WHEN** slerp at 0.5 is evaluated
+- **THEN** the result is 0 degrees within 1e-4 (a turn of minus 90 degrees, because angle_to gives minus pi), not 180 degrees
 
 #### Scenario: Negative control
 

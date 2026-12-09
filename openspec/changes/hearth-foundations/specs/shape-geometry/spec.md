@@ -30,7 +30,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-108 Half spaces
 
-The Hearth half space shall store a normal and signed distance scaled together by the reciprocal length of the given normal, contain the points p with normal dot p plus distance greater than 0, and compute the point where the bounding planes of three half spaces meet, returning none for an absolute determinant of their normals below the f32 epsilon.
+The Hearth half space shall store a normal and signed distance scaled together by the reciprocal length of the given normal (NaN normal components for a zero normal), contain the points p with normal dot p plus distance greater than 0, and compute the point where the bounding planes of three half spaces meet, returning none for an absolute determinant of their normals below the f32 epsilon.
 
 #### Scenario: Acceptance
 
@@ -42,7 +42,7 @@ The Hearth half space shall store a normal and signed distance scaled together b
 
 - **GIVEN** the half space built from (0, 0, 2, 4), and the planes (0, 0, -1, 3), (0, 1, 0, -2) and (0, 1, 0, -3)
 - **WHEN** normal, d and intersection_point are read
-- **THEN** the normal is (0, 0, 1) and d is 2, and the intersection of the two parallel planes with the third is none
+- **THEN** the normal is (0, 0, 1) and d is 2, and the intersection of the two parallel planes with the third is none, and the half space built from (0, 0, 0, infinity) has NaN normal components
 
 #### Scenario: Negative control
 
@@ -88,13 +88,13 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-110 Shape sampling
 
-Where random sampling is enabled, the Hearth shape sampler shall draw points uniformly from the interior or the boundary of each supported 2D and 3D primitive centered on the origin, provide interior and boundary distributions wrapping a shape, and provide a mesh sampler that picks a triangle with probability proportional to its area and samples its interior, returning an error for triangle areas that cannot form a distribution, such as an empty list or zero total area.
+Where random sampling is enabled, the Hearth shape sampler shall draw points uniformly from the interior or the boundary of the circle, circular sector, annulus, rhombus, rectangle, 2D capsule, sphere, cuboid, cylinder, 3D capsule, 2D and 3D triangles, tetrahedron and extrusion, provide interior and boundary distributions wrapping a shape, return the origin for the boundary of a zero size rectangle, cuboid or cylinder and for a zero size capsule, return the first vertex for the boundary of a zero area tetrahedron or of a triangle whose vertices coincide, sample an annulus with equal radii on its single circle and an extrusion of zero depth at depth 0 instead of aborting, and provide a mesh sampler that picks a triangle with probability proportional to its area and samples its interior, returning an error for triangle areas that cannot form a distribution, such as an empty list or zero total area.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a seeded random source and the circle of radius 1
+- **GIVEN** a seeded random source, the circle of radius 1 and the annulus with both radii 1
 - **WHEN** one thousand interior and boundary samples are drawn and a mesh sampler is built from one triangle with three equal vertices
-- **THEN** every interior sample has length at most 1, every boundary sample has length 1 within 1e-5, and the zero area mesh sampler returns an error
+- **THEN** every interior sample has length at most 1, every boundary sample has length 1 within 1e-5, and the zero area mesh sampler returns an error, and every interior sample of the annulus has length 1 within 1e-5
 
 #### Scenario: Uniform spread
 
@@ -109,5 +109,7 @@ Where random sampling is enabled, the Hearth shape sampler shall draw points uni
 - **THEN** the requirement check for HFD-110 fails
 
 Source: Bevy v0.20.1 `crates/bevy_shape/src/sampling/mesh_sampling.rs:30`, `crates/bevy_shape/src/sampling/mesh_sampling.rs:36`, `crates/bevy_shape/src/sampling/mesh_sampling.rs:49`, `crates/bevy_shape/src/sampling/shape_sampling.rs:54`, `crates/bevy_shape/src/sampling/shape_sampling.rs:105`, `crates/bevy_shape/src/sampling/shape_sampling.rs:128`, `crates/bevy_shape/src/sampling/shape_sampling.rs:139`, `crates/bevy_shape/src/sampling/shape_sampling.rs:144`, `crates/bevy_shape/src/sampling/shape_sampling.rs:161`, `crates/bevy_shape/src/sampling/shape_sampling.rs:170`.
+
+Deviation from Bevy v0.20.1: an annulus with equal radii and an extrusion of zero depth are sampled instead of panicking, because Bevy draws from the empty half-open ranges inner squared to outer squared and minus to plus half depth, which rand 0.10 random_range rejects with an assertion (src/rng.rs:164), and draws a NaN inner probability for zero radii, citing crates/bevy_shape/src/sampling/shape_sampling.rs:238, crates/bevy_shape/src/sampling/shape_sampling.rs:248 and crates/bevy_shape/src/sampling/shape_sampling.rs:610.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).

@@ -4,7 +4,7 @@
 
 ### Requirement: HFD-128 Hierarchy propagation
 
-When transform propagation runs, the Hearth transform plugin shall set the global transform of each changed or orphaned parentless childless entity and each root with children to its local transform, and of each descendant to its parent global transform composed with its local transform below any changed transform, parent link or global transform, including after parent removal and index reuse, and let a filtered system copy on demand helper results into global transforms, skipping failures.
+When transform propagation runs, the Hearth transform plugin shall set the global transform of each changed or orphaned parentless childless entity and each root with children to its local transform, and of each descendant to its parent global transform composed with its local transform, the multi_threaded build (in Bevy default_platform features) recomputing every root and descendant not skipped by the static subtree optimization and the serial build recomputing only a root whose transform changed, global transform was added or parent link was removed and the descendants below a changed transform, parent link or added global transform, including after parent removal and index reuse, and let a filtered system copy on demand helper results into global transforms, skipping failures.
 
 #### Scenario: Acceptance
 
@@ -36,13 +36,13 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-129 Hierarchy cycles are rejected
 
-If transform propagation visits a child whose parent link names a different entity than the parent whose children list holds it, as when an entity is made its own parent, then the Hearth transform plugin shall panic with the malformed hierarchy message before propagating into that child.
+If transform propagation visits a child whose parent link names a different entity than the parent whose children list holds it, as when an entity is made its own parent, then the Hearth transform plugin shall panic before propagating into that child, with the malformed hierarchy message in the serial build and a bare equality assertion in the multi_threaded build, which checks only the children it does not skip.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a root with a child and a grandchild, where the child parent link is forced to name the child itself while the root children list still holds the child
 - **WHEN** the propagation systems run
-- **THEN** propagation panics with the malformed hierarchy message
+- **THEN** propagation panics before writing the grandchild global transform
 
 #### Scenario: Negative control
 
@@ -56,7 +56,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-130 Static subtree optimization
 
-While static transform optimizations are enabled, which is the default, the Hearth transform plugin shall mark the tree changed flag of each entity with a changed transform or parent link, an added global transform or a removed parent link and of its ancestors, stopping at an ancestor already marked since the last run, and skip propagation only into a root or child with an unmarked flag and an unchanged parent global transform, giving the same global transforms as with the optimization disabled.
+While static transform optimizations are enabled, which is the default, the Hearth transform plugin shall mark the tree changed flag of each entity with a changed transform or parent link, an added global transform or a removed parent link and of its ancestors, stopping at an ancestor already handled (in the serial build one whose flag was changed since the last run other than by being added, in the multi_threaded build one already visited in this run), and, in the multi_threaded build only, skip propagation into a root with an unmarked flag and into a child with an unmarked flag whose parent global transform is unchanged, giving the same global transforms as with the optimization disabled.
 
 #### Scenario: Acceptance
 
@@ -118,7 +118,7 @@ The Hearth transform helper shall compute the global transform of an entity on d
 
 #### Scenario: Errors
 
-- **GIVEN** a despawned entity, an entity without a transform, and a child whose parent was despawned
+- **GIVEN** a despawned entity, an entity without a transform, and a child whose parent link is forced, bypassing the relationship hooks, to name a despawned entity
 - **WHEN** compute_global_transform is called for each
 - **THEN** it returns no such entity, missing transform naming that entity, and malformed hierarchy respectively
 
@@ -134,7 +134,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-133 Reparent keeping world placement
 
-When an entity is reparented in place, by setting a new parent or removing its parent, the Hearth transform commands shall make the hierarchy change as the commands are applied and set its local transform to its stored global transform made relative to the new parent stored global transform, or decomposed with no parent, leaving it unchanged for a missing global transform or transform, so that its world placement is unchanged.
+When an entity is reparented in place, by setting a new parent or removing its parent, the Hearth transform commands shall make the hierarchy change as the commands are applied and set its local transform to its stored global transform made relative to the new parent stored global transform, or decomposed with no parent, leaving the local transform unchanged for a missing needed global transform or a missing transform and making no change at all for a nonexistent new parent entity, so that its world placement is unchanged.
 
 #### Scenario: Acceptance
 

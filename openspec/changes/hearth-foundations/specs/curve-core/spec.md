@@ -84,13 +84,13 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-062 Chain and continuation curves
 
-The Hearth curve extension shall chain two curves over the first start to the first end plus the second length by sampling the first up to its end and the second at t minus the first end plus the second start, add to the second part of chain_continue the first value at its end minus the second value at the first domain start, and return the chain error for a first curve with an infinite end or a second with an infinite start.
+The Hearth curve extension shall chain two curves over the first start to the first end plus the second length by sampling the first up to its end and the second at t minus the first end plus the second start, add to the second part of chain_continue the first value at its end minus the second value at its own domain start, so the join has no jump, and return the chain error for a first curve with an infinite end or a second with an infinite start.
 
 #### Scenario: Acceptance
 
 - **GIVEN** the curves t over [0, 1] and t over [2, 3]
 - **WHEN** they are chained and continued and both are sampled at 1 and at 1.5
-- **THEN** the domain of both is [0, 2], the chain gives 1 and 2.5, and the continuation gives 1 and 3.5 since its offset is 1 minus the second curve at 0
+- **THEN** the domain of both is [0, 2], the chain gives 1 and 2.5, and the continuation gives 1 and 1.5 since its offset is 1 minus the second curve at its start 2
 
 #### Scenario: Negative control
 
@@ -99,6 +99,8 @@ The Hearth curve extension shall chain two curves over the first start to the fi
 - **THEN** the requirement check for HFD-062 fails
 
 Source: Bevy v0.20.1 `crates/bevy_curve/src/lib.rs:606`, `crates/bevy_curve/src/lib.rs:730`, `crates/bevy_curve/src/adaptors.rs:541`, `crates/bevy_curve/src/adaptors.rs:552`, `crates/bevy_curve/src/adaptors.rs:807`, `crates/bevy_curve/src/adaptors.rs:818`, `crates/bevy_curve/src/lib.rs:1022`.
+
+Deviation from Bevy v0.20.1: chain_continue computes its offset from the second curve sampled at the first curve domain start, which contradicts its doc that the second curve is translated so its start sample coincides with the first curve end sample; Hearth samples the second curve at its own domain start, citing crates/bevy_curve/src/lib.rs:743.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -124,7 +126,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-064 Curve resampling
 
-The Hearth curve resample extension shall build an interpolating sample curve from segments plus 1 evenly spaced samples, or for uneven resampling from the sorted, deduplicated, finite in-domain times over the first to last time, and return the not enough samples error with the count for fewer than two samples or times and the unbounded domain error for even resampling of an unbounded domain.
+The Hearth curve resample extension shall build an interpolating sample curve from segments plus 1 evenly spaced samples, or for uneven resampling from the sorted, deduplicated, finite in-domain times over the first to last time, and return the not enough samples error with the count for fewer than two samples or times, checked before boundedness, and the unbounded domain error for even resampling of an unbounded domain.
 
 #### Scenario: Acceptance
 

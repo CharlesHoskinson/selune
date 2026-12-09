@@ -44,7 +44,7 @@ The Hearth math ops shall compute rem_euclid(x, y) as Rust std does in the defau
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-002 fails
 
-Source: Bevy v0.20.1 `crates/bevy_math/src/ops.rs:545`, `crates/bevy_math/src/ops.rs:553`, `crates/bevy_math/src/ops.rs:562`, `crates/bevy_math/src/ops.rs:572`, `crates/bevy_math/src/ops.rs:580`, `crates/bevy_math/src/ops.rs:588`, `crates/bevy_math/src/ops.rs:596`, `crates/bevy_math/src/ops.rs:604`, `crates/bevy_math/src/ops.rs:630`, `crates/bevy_math/src/ops.rs:637`.
+Source: Bevy v0.20.1 `crates/bevy_math/src/ops.rs:545`, `crates/bevy_math/src/ops.rs:553`, `crates/bevy_math/src/ops.rs:562`, `crates/bevy_math/src/ops.rs:572`, `crates/bevy_math/src/ops.rs:580`, `crates/bevy_math/src/ops.rs:588`, `crates/bevy_math/src/ops.rs:596`, `crates/bevy_math/src/ops.rs:604`, `crates/bevy_math/src/ops.rs:639`, `crates/bevy_math/src/ops.rs:643`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -116,7 +116,7 @@ Where random sampling is enabled (the rand feature, on by default in Bevy), the 
 
 - **GIVEN** a seeded random source
 - **WHEN** one thousand 2D directions, one thousand 3D directions and one thousand 2D rotations are drawn with from_rng
-- **THEN** every direction has length 1 within 1e-5, the mean of the 2D directions and the mean of the 3D directions each have length below 0.1, every rotation angle lies in 0 to 2 pi, and a second run with the same seed gives the same sequence on native and wasm-gc
+- **THEN** every direction has length 1 within 1e-5, the mean of the 2D directions and the mean of the 3D directions each have length below 0.1, every rotation is normalized and its as_radians lies in -pi to pi (the angle drawn in 0 to 2 pi is stored only as its sine and cosine, so angles above pi read back negative), and a second run with the same seed gives the same sequence on native and wasm-gc
 
 #### Scenario: Negative control
 

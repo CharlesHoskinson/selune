@@ -30,7 +30,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-027 Color operations act in the stored space
 
-The Hearth color model shall keep the receiver space for color enum mix, luminance, hue and saturation operations, converting the mix operand into the stored space and routing hue and luminance through Oklcha and saturation through Hsla (Okhsva for Okhwba) for spaces lacking that component, and interpolate Srgba, LinearRgba, Xyza, Laba and Oklaba values stably by componentwise linear interpolation of all four channels.
+The Hearth color model shall keep the receiver space for color enum mix, luminance, hue and saturation operations, converting the mix operand into the stored space and routing hue and luminance through Oklcha and saturation through Hsla (Okhsva for Okhwba) for spaces lacking that component, interpolate color enum values stably by mixing for two values of the same space and return the mismatched units error for values of different spaces, and interpolate Srgba, LinearRgba, Xyza, Laba, Oklaba and Okhsla values stably by componentwise linear interpolation of all four channels (Okhsla hue included, without wrapping).
 
 #### Scenario: Acceptance
 
@@ -44,13 +44,21 @@ The Hearth color model shall keep the receiver space for color enum mix, luminan
 - **WHEN** interpolate_stable is applied from BLACK to WHITE at 0.5
 - **THEN** Srgba and LinearRgba give (0.5, 0.5, 0.5, 1), Laba gives (0.5, 0, 0, 1), and Xyza and Oklaba give their gray(0.5) values
 
+#### Scenario: Enum and Okhsla stable interpolation
+
+- **GIVEN** the color enum values srgb(0, 0, 0) and WHITE (a linear RGB value), and the Okhsla values (350, 0, 0.5, 1) and (10, 0, 0.5, 1)
+- **WHEN** try_interpolate_stable is applied to the enum pair at 0.5 and interpolate_stable to the Okhsla pair at 0.5
+- **THEN** the enum pair returns the mismatched units error and the Okhsla result has hue 180 (not 0), saturation 0, lightness 0.5 and alpha 1
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that returns the mix result in the space of the second operand
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-027 fails
 
-Source: Bevy v0.20.1 `crates/bevy_color/src/color.rs:948`, `crates/bevy_color/src/color.rs:1034`, `crates/bevy_color/src/color.rs:1080`, `crates/bevy_color/src/color.rs:1126`, `crates/bevy_color/src/lib.rs:290`, `crates/bevy_color/src/interpolate.rs:10`.
+Source: Bevy v0.20.1 `crates/bevy_color/src/color.rs:948`, `crates/bevy_color/src/color.rs:1034`, `crates/bevy_color/src/color.rs:1080`, `crates/bevy_color/src/color.rs:1126`, `crates/bevy_color/src/lib.rs:290`, `crates/bevy_color/src/interpolate.rs:10`, `crates/bevy_color/src/color.rs:1170`, `crates/bevy_color/src/okhsla.rs:44`.
+
+Known Bevy quirk: Okhsla takes the componentwise stable interpolation, so its hue is lerped linearly without the shortest-arc wrap that its mix uses, `crates/bevy_color/src/okhsla.rs:44`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -96,7 +104,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-030 Hsla components and conversions
 
-The Hearth Hsla color shall store hue in degrees, saturation, lightness and alpha, construct with new and hsl (alpha 1), replace components with with_saturation and with_lightness, and convert to and from sRGB and linear RGB through Hsva, giving saturation 0 at lightness 0 or 1, within the tolerances of the reference-color scenario.
+The Hearth Hsla color shall store hue in degrees, saturation, lightness and alpha, construct with new and hsl (alpha 1), replace components with with_saturation and with_lightness, and convert to and from sRGB and linear RGB through Hsva, giving saturation 0 for a derived lightness of exactly 0 or 1 and Hsva saturation 0 for a derived value of exactly 0, within the tolerances of the reference-color scenario.
 
 #### Scenario: Acceptance
 
@@ -122,7 +130,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-031 Hsva components and conversions
 
-The Hearth Hsva color shall store hue in degrees, saturation, value and alpha, construct with new and hsv (alpha 1), replace components with with_saturation and with_value, and convert to and from sRGB and linear RGB through Hwba within the tolerances of the reference-color scenario.
+The Hearth Hsva color shall store hue in degrees, saturation, value and alpha, construct with new and hsv (alpha 1), replace components with with_saturation and with_value, and convert to and from sRGB and linear RGB through Hwba (whiteness (1 - saturation) times value, blackness 1 - value, and back with saturation 0 for a value of exactly 0) within the tolerances of the reference-color scenario.
 
 #### Scenario: Acceptance
 
@@ -148,13 +156,19 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-032 Hwba components and conversions
 
-The Hearth Hwba color shall store hue in degrees, whiteness, blackness and alpha, construct with new and hwb (alpha 1), replace components with with_whiteness and with_blackness, convert from sRGB with whiteness as the smallest channel capped at 1, blackness as 1 minus the largest channel floored at 0 and hue 0 for grays, and convert back by the HWB sector formula, within the tolerances of the reference-color scenario.
+The Hearth Hwba color shall store hue in degrees, whiteness, blackness and alpha, construct with new and hwb (alpha 1), replace components with with_whiteness and with_blackness, convert from sRGB with whiteness as the smallest of 1 and the channels, blackness as 1 minus the largest of 0 and the channels and hue 0 for grays, and convert back by the HWB sector formula on the truncated remainder of hue by 360 divided by 60, where a negative sector index saturates to sector 0, within the tolerances of the reference-color scenario.
 
 #### Scenario: Acceptance
 
 - **GIVEN** the sRGB colors srgb(1, 0, 0) and srgb(0.5, 0.5, 0.5)
 - **WHEN** each is converted to Hwba and back
 - **THEN** red gives hue 0, whiteness 0, blackness 0, gray gives hue 0, whiteness 0.5, blackness 0.5, all within 1e-3, and both round trips return the input within 1e-3
+
+#### Scenario: Negative hue
+
+- **GIVEN** the Hwba values (-30, 0, 0, 1) and (330, 0, 0, 1)
+- **WHEN** each is converted to sRGB
+- **THEN** the first gives (1, 0.5, 0, 1) through sector 0 and the second gives (1, 0, 0.5, 1), each within 1e-6
 
 #### Scenario: Reference colors
 
@@ -169,6 +183,8 @@ The Hearth Hwba color shall store hue in degrees, whiteness, blackness and alpha
 - **THEN** the requirement check for HFD-032 fails
 
 Source: Bevy v0.20.1 `crates/bevy_color/src/hwba.rs:29`, `crates/bevy_color/src/hwba.rs:51`, `crates/bevy_color/src/hwba.rs:67`, `crates/bevy_color/src/hwba.rs:72`, `crates/bevy_color/src/hwba.rs:77`, `crates/bevy_color/src/hwba.rs:194`, `crates/bevy_color/src/hwba.rs:232`, `crates/bevy_color/src/hwba.rs:271`, `crates/bevy_color/src/hwba.rs:277`.
+
+Known Bevy quirk: the Hwba to sRGB conversion takes hue by truncated remainder and casts the floored sector to u8 with saturation, so a negative hue is drawn in sector 0 instead of wrapping (the documented hue range is 0 to 360), `crates/bevy_color/src/hwba.rs:245`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -284,7 +300,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-037 Okhsla components and conversions
 
-The Hearth Okhsla color shall store Okhsl hue in degrees, saturation, lightness and alpha, construct with new and hsl (alpha 1), replace components with with_saturation and with_lightness, and convert to and from Oklaba by the Okhsl transform, and through Oklaba to and from sRGB and linear RGB, within the tolerances of the reference-color scenario.
+The Hearth Okhsla color shall store Okhsl hue in degrees, saturation, lightness and alpha, construct with new and hsl (alpha 1), replace components with with_saturation and with_lightness, and convert to and from Oklaba by the Okhsl transform, giving hue, saturation and lightness (0, 0, 1) for Oklab lightness at least 1, (0, 0, 0) for Oklab lightness at most 0 and (0, 0, toe of the lightness) for zero chroma, and giving the Oklab value of linear white for Okhsl lightness at least 1 and of linear black for Okhsl lightness at most 0, and through Oklaba to and from sRGB and linear RGB, within the tolerances of the reference-color scenario.
 
 #### Scenario: Acceptance
 
@@ -310,7 +326,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-038 Okhsva components and conversions
 
-The Hearth Okhsva color shall store Okhsv hue in degrees, saturation, value and alpha, construct with new and hsv (alpha 1), replace components with with_saturation and with_value, and convert to and from Oklaba by the Okhsv transform, and through Oklaba to and from sRGB and linear RGB, within the tolerances of the reference-color scenario.
+The Hearth Okhsva color shall store Okhsv hue in degrees, saturation, value and alpha, construct with new and hsv (alpha 1), replace components with with_saturation and with_value, and convert to and from Oklaba by the Okhsv transform, giving hue, saturation and value (0, 0, 1) for Oklab lightness at least 1, (0, 0, 0) for Oklab lightness at most 0 and (0, 0, toe of the lightness) for zero chroma, and giving the Oklab value of linear black for Okhsv value at most 0 with no shortcut for value at least 1, and through Oklaba to and from sRGB and linear RGB, within the tolerances of the reference-color scenario.
 
 #### Scenario: Acceptance
 
@@ -336,7 +352,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-039 Okhwba components and conversions
 
-The Hearth Okhwba color shall store Okhwb hue in degrees, whiteness, blackness and alpha, construct with new and hwb (alpha 1), replace components with with_whiteness and with_blackness, and convert to and from Okhsva, and through it to and from Oklaba, sRGB and linear RGB, within the tolerances of the Okhsva-edge and reference-color scenarios.
+The Hearth Okhwba color shall store Okhwb hue in degrees, whiteness, blackness and alpha, construct with new and hwb (alpha 1), replace components with with_whiteness and with_blackness, and convert to and from Okhsva (whiteness (1 - saturation) times value, blackness 1 - value, and back with saturation 0 for a value of exactly 0), and through it to and from Oklaba, sRGB and linear RGB, within the tolerances of the Okhsva-edge and reference-color scenarios.
 
 #### Scenario: Acceptance
 
@@ -394,7 +410,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-041 Hex and byte sRGB encodings
 
-The Hearth Srgba color shall parse hex strings by stripping at most one leading hash and choosing the RGB, RGBA, RRGGBB or RRGGBBAA layout by remaining byte length 3, 4, 6 or 8 (short digits repeated), returning Length for other lengths and Parse on an unsigned base-16 parse failure (a leading plus is accepted), format to_hex as upper-case #RRGGBB for alpha byte 255 and #RRGGBBAA otherwise from clamped rounded bytes, and build rgb_u8 and rgba_u8 colors by dividing by 255.
+The Hearth Srgba color shall parse hex strings by stripping at most one leading hash and choosing the RGB, RGBA, RRGGBB or RRGGBBAA layout by remaining byte length 3, 4, 6 or 8 (short digits repeated), returning Length for other lengths and Parse on an unsigned base-16 parse failure (a leading plus is accepted), where the alloc feature is enabled (on by default in Bevy), format to_hex as upper-case #RRGGBB for alpha byte 255 and #RRGGBBAA otherwise from clamped rounded bytes, and build rgb_u8 and rgba_u8 colors by dividing by 255.
 
 #### Scenario: Acceptance
 
@@ -440,13 +456,19 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-043 Linear RGB packing and constants
 
-The Hearth LinearRgba color shall convert to 8-bit arrays with and without alpha by clamping each channel to 0 to 1, multiplying by 255 and rounding half away from zero, convert from 8-bit arrays by dividing by 255, pack with as_u32 into a 32-bit integer whose least significant byte is red and most significant byte is alpha, and provide the BLACK, WHITE, RED, GREEN and BLUE constants at alpha 1, NONE as black with alpha 0 and NAN with NaN in all four channels.
+The Hearth LinearRgba color shall convert to 8-bit arrays with and without alpha by clamping each channel to 0 to 1, multiplying by 255 and rounding half away from zero (a NaN channel gives 0), convert from 8-bit arrays by dividing by 255, pack with as_u32 into a 32-bit integer whose least significant byte is red and most significant byte is alpha, and provide the BLACK, WHITE, RED, GREEN and BLUE constants at alpha 1, NONE as black with alpha 0 and NAN with NaN in all four channels.
 
 #### Scenario: Acceptance
 
 - **GIVEN** the linear colors (1, 0, 0, 1) and rgb(0, 100, -100) and the byte array [255, 0, 0, 255]
 - **WHEN** as_u32 is called on the first, to_u8_array_no_alpha on the second and from_u8_array on the array
 - **THEN** the results are 0xFF0000FF, [0, 255, 0] and (1, 0, 0, 1)
+
+#### Scenario: NaN packing
+
+- **GIVEN** the NAN constant
+- **WHEN** as_u32 and to_u8_array are called on it
+- **THEN** the results are 0 and [0, 0, 0, 0]
 
 #### Scenario: Negative control
 

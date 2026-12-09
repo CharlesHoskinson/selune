@@ -4,7 +4,7 @@
 
 ### Requirement: HFD-111 Bounding volume operations
 
-The Hearth bounding volumes shall report center, half size and visible area (2D area, half the surface area of a 3D box, 2 pi r squared for a sphere), test inclusive containment, merge into the smallest enclosing volume of the same kind, grow, shrink and scale around the center (debug-asserting valid sizes), translate, and rotate around the origin, a rotated box becoming the box bounding the rotated box and a circle or sphere only moving its center, and transform by rotating then translating.
+The Hearth bounding volumes shall report center, half size and visible area (the area of a 2D box or half the surface area of a 3D box, inverted extents counting as zero, pi r squared for a circle and 2 pi r squared for a sphere), test inclusive containment, merge into the smallest enclosing volume of the same kind, grow, shrink and scale around the center (debug-asserting valid sizes), translate, and rotate around the origin, a rotated box becoming the box bounding the rotated box and a circle or sphere only moving its center, and transform by rotating then translating.
 
 #### Scenario: Acceptance
 
@@ -134,7 +134,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-116 Bounding sphere
 
-The Hearth bounding sphere shall build from a center and radius (debug-asserting a non-negative radius) or from a non-empty point cloud as the sphere centered on the mean of the points with the distance to the farthest point as radius and the center moved by the isometry, report radius, return its bounding box, return as closest point a point inside unchanged and otherwise the center plus the radius times the normalized point as Bevy computes it, and satisfy the bounding volume operations.
+The Hearth bounding sphere shall build from a center and radius (debug-asserting a non-negative radius) or from a non-empty point cloud as the sphere centered on the mean of the points with the distance to the farthest point as radius and the center moved by the isometry, report radius, return its bounding box, return as closest point a point inside or on the sphere unchanged and otherwise the center plus the radius times the normalized offset of the point from the center, and satisfy the bounding volume operations.
 
 #### Scenario: Acceptance
 
@@ -146,21 +146,23 @@ The Hearth bounding sphere shall build from a center and radius (debug-asserting
 
 - **GIVEN** the bounding sphere at (1, 0, 0) with radius 1
 - **WHEN** closest_point for (0, 3, 0) is read
-- **THEN** the result is (1, 0.9486833, 0), matching Bevy which normalizes the point itself rather than its offset from the center
+- **THEN** the result is (0.6837722, 0.9486833, 0) within 1e-6, the point on the sphere surface toward (0, 3, 0)
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that returns the center as the closest point
-- **WHEN** the acceptance scenario runs against it
+- **GIVEN** a fault-injected Hearth build that divides the point itself, not its offset from the center, by the distance (the Bevy v0.20.1 behaviour)
+- **WHEN** the off-center sphere scenario runs against it
 - **THEN** the requirement check for HFD-116 fails
 
 Source: Bevy v0.20.1 `crates/bevy_shape/src/bounding/bounded3d/mod.rs:23`, `crates/bevy_shape/src/bounding/bounded3d/mod.rs:515`, `crates/bevy_shape/src/bounding/bounded3d/mod.rs:528`, `crates/bevy_shape/src/bounding/bounded3d/mod.rs:550`, `crates/bevy_shape/src/bounding/bounded3d/mod.rs:556`, `crates/bevy_shape/src/bounding/bounded3d/mod.rs:568`, `crates/bevy_shape/src/bounding/bounded3d/mod.rs:585`.
+
+Deviation from Bevy v0.20.1: for a point outside the sphere, closest_point divides the point itself instead of its offset from the center by the distance, so for an off-center sphere the result is not on the surface its doc comment promises; Hearth normalizes the offset (council ruling Q5a), citing `crates/bevy_shape/src/bounding/bounded3d/mod.rs:579`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-117 Primitive bounds in 2D
 
-The Hearth 2D primitives shall each return an axis-aligned box and a bounding circle under an isometry as Bevy computes them for circle, arc, circular sector and segment, ellipse, annulus, rhombus, plane, line, segment, polyline, triangle, rectangle, polygon, convex polygon, regular polygon, capsule and ring, where an infinite plane or line uses the half extent f32::MAX / 2 on each axis it spans and a bounding circle of radius f32::MAX / 2 at the isometry translation.
+The Hearth 2D primitives shall each return an axis-aligned box and a bounding circle under an isometry as Bevy computes them for circle, arc, circular sector and segment, ellipse, annulus, rhombus, plane, line, segment, polyline, triangle, rectangle, polygon, convex polygon, regular polygon, capsule and ring, where an infinite plane or line uses a bounding circle of radius f32::MAX / 2 at the isometry translation and a half extent of zero on an axis that its rotated normal equals exactly in either sign (plane) or on which its rotated direction has an exactly zero component (line) and f32::MAX / 2 on the other axes, and where the polyline, polygon and convex polygon bounds exist only with the alloc feature.
 
 #### Scenario: Acceptance
 
@@ -174,6 +176,12 @@ The Hearth 2D primitives shall each return an axis-aligned box and a bounding ci
 - **WHEN** aabb_2d and the bounding circle are computed
 - **THEN** the box spans (2, -f32::MAX / 2) to (2, f32::MAX / 2) and the circle has radius f32::MAX / 2
 
+#### Scenario: Rotated plane uses an exact axis test
+
+- **GIVEN** the 2D plane with normal (1, 0) under the rotation Rot2 degrees(90) and translation (2, 1)
+- **WHEN** aabb_2d is computed
+- **THEN** the rotated normal (cos, sin) of the f32 angle is not exactly (0, 1) since its cosine is about -4.371139e-8, and the box spans (-f32::MAX / 2, -f32::MAX / 2) to (f32::MAX / 2, f32::MAX / 2)
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that ignores the rotation for rectangles
@@ -186,7 +194,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-118 Primitive bounds in 3D
 
-The Hearth 3D primitives and supported 2D extrusions shall each return an axis-aligned box and a bounding sphere under an isometry as Bevy computes them for sphere, infinite plane, line, segment, polyline, cuboid, cylinder, capsule, cone, conical frustum, torus, triangle and the extrusions of circle, ellipse, line, segment, polyline, triangle, rectangle, polygon, regular polygon, capsule and ring, an infinite plane or line using the half extent and sphere radius f32::MAX / 2.
+The Hearth 3D primitives and supported 2D extrusions shall each return an axis-aligned box and a bounding sphere under an isometry as Bevy computes them for sphere, infinite plane, line, segment, polyline, cuboid, cylinder, capsule, cone, conical frustum, torus, triangle and the extrusions of circle, ellipse, line, segment, polyline, triangle, rectangle, polygon, regular polygon, capsule and ring (the polyline and polygon variants only with the alloc feature), an infinite plane or line using the sphere radius f32::MAX / 2 and a half extent of zero (for an extruded line, the rotated half depth) on an axis that its rotated normal equals exactly in either sign (plane) or on which its rotated direction has an exactly zero component (line) and f32::MAX / 2 on the other axes, and the triangle bounding sphere center being rotated and then translated by the isometry.
 
 #### Scenario: Acceptance
 
@@ -200,6 +208,12 @@ The Hearth 3D primitives and supported 2D extrusions shall each return an axis-a
 - **WHEN** aabb_3d and bounding_sphere are computed
 - **THEN** the extrusion box has center (2, 1, 0) and half size (0.5, 0.5, 1) with sphere radius 1.118034, and the plane box spans (2, -f32::MAX / 2, -f32::MAX / 2) to (2, f32::MAX / 2, f32::MAX / 2)
 
+#### Scenario: Rotated triangle
+
+- **GIVEN** the obtuse triangle (0, 0, 0), (2, 0, 0), (1, 0.5, 0) under a rotation of 90 degrees about z
+- **WHEN** bounding_sphere is computed
+- **THEN** the sphere has center (0, 1, 0) within 1e-6 and radius 1, where Bevy v0.20.1 returns the unrotated center (1, 0, 0)
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that uses the full height as the half height
@@ -208,11 +222,13 @@ The Hearth 3D primitives and supported 2D extrusions shall each return an axis-a
 
 Source: Bevy v0.20.1 `crates/bevy_shape/src/bounding/bounded3d/primitive_impls.rs:14`, `crates/bevy_shape/src/bounding/bounded3d/primitive_impls.rs:26`, `crates/bevy_shape/src/bounding/bounded3d/primitive_impls.rs:51`, `crates/bevy_shape/src/bounding/bounded3d/primitive_impls.rs:73`, `crates/bevy_shape/src/bounding/bounded3d/primitive_impls.rs:86`, `crates/bevy_shape/src/bounding/bounded3d/primitive_impls.rs:96`, `crates/bevy_shape/src/bounding/bounded3d/primitive_impls.rs:119`, `crates/bevy_shape/src/bounding/bounded3d/primitive_impls.rs:145`, `crates/bevy_shape/src/bounding/bounded3d/primitive_impls.rs:170`, `crates/bevy_shape/src/bounding/bounded3d/primitive_impls.rs:211`, `crates/bevy_shape/src/bounding/bounded3d/primitive_impls.rs:297`, `crates/bevy_shape/src/bounding/bounded3d/primitive_impls.rs:320`, `crates/bevy_shape/src/bounding/bounded3d/extrusion.rs:176`, `crates/bevy_shape/src/bounding/bounded3d/extrusion.rs:193`, `crates/bevy_shape/src/bounding/bounded3d/extrusion.rs:195`, `crates/bevy_shape/src/bounding/bounded3d/extrusion.rs:230`.
 
+Deviation from Bevy v0.20.1: Triangle3d bounding_sphere adds the isometry translation to the unrotated largest-side midpoint or circumcenter and ignores the rotation, contradicting the Bounded3d doc that the sphere is for the shape translated and rotated by the isometry; Hearth rotates the center before translating it (Bevy tests use only the identity), citing `crates/bevy_shape/src/bounding/bounded3d/primitive_impls.rs:352`, `crates/bevy_shape/src/bounding/bounded3d/primitive_impls.rs:358` and `crates/bevy_shape/src/bounding/bounded3d/mod.rs:39`.
+
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-119 Ray casts in 2D
 
-The Hearth 2D ray cast shall store a ray, a maximum distance and the reciprocal direction, return the entry distance into a box or circle clamped to 0 for an origin inside, or none for a shape that is missed, behind the origin or entered beyond the maximum, and sweep a box or circle given relative to the ray origin by casting against the Minkowski sum to return the collision distance.
+The Hearth 2D ray cast shall store a ray, a maximum distance and the reciprocal direction, return the entry distance into a box or circle clamped to 0 for an origin inside, ignoring a NaN slab distance from a zero direction component so that a ray along a box edge hits, or none for a shape that is missed, behind the origin or entered beyond the maximum, and sweep a box or circle given relative to the ray origin by casting against the Minkowski sum to return the collision distance.
 
 #### Scenario: Acceptance
 
@@ -225,6 +241,12 @@ The Hearth 2D ray cast shall store a ray, a maximum distance and the reciprocal 
 - **GIVEN** the bounding circle cast of the circle at (0, 0) with radius 1 from (0, 0) along x with maximum 10
 - **WHEN** circle_collision_at for the circle at (5, 0) with radius 1 is evaluated
 - **THEN** the result is 3
+
+#### Scenario: Ray along a box edge
+
+- **GIVEN** the ray from (0, 0) along x with maximum 10 and the box from (2, 0) to (4, 1)
+- **WHEN** aabb_intersection_at is evaluated
+- **THEN** the result is 2
 
 #### Scenario: Negative control
 

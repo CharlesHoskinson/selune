@@ -60,6 +60,10 @@ Candidates considered and rejected as exceptions (each is a requirement instead)
 - Native key codes on wasm-gc. Browsers expose no native scan codes and Bevy on the web reports the unidentified variants; Hearth matches.
 - Tracing spans, tracy and chrome trace output of bevy_log. These are cargo features with no item in the coverage index; design.md lists them in the external boundary table as host externs for a later change.
 
+## Deviations from Bevy v0.20.1 (council rulings Q5a and Q5-rule)
+
+Where Bevy's code contradicts its own documentation or comment, or terminates the process, Hearth fixes the behaviour and the requirement carries a "Deviation from Bevy v0.20.1" line with the Bevy file:line: HFD-009, HFD-018, HFD-024, HFD-045, HFD-062, HFD-068, HFD-069, HFD-081, HFD-082, HFD-083, HFD-093, HFD-110, HFD-116, HFD-118, HFD-141, HFD-151, HFD-152, HFD-155, HFD-159 (HFD-116 under ruling Q5a, the others under Q5-rule). Quirks that a Bevy test or saved format pins, that match Bevy's documentation, or where Bevy's documents disagree among themselves (HFD-124: look_to documents the negative z fallback the code uses, the other three look methods document z) or state a contract no float code can meet (HFD-017: exact equality to 1.0) are copied and marked "Known Bevy quirk": HFD-017, HFD-027, HFD-032, HFD-045, HFD-049, HFD-055, HFD-067, HFD-069, HFD-072, HFD-079, HFD-080, HFD-081, HFD-124, HFD-157. None of these is a parity exception.
+
 ## Impact
 
 - New: openspec/changes/hearth-foundations/, libs/hearth/obligations_foundations.mars.

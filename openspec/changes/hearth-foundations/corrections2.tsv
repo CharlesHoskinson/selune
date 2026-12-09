@@ -1,0 +1,168 @@
+id	before	change	ruling	note
+HFD-001	correct	none	-	Std path ops.rs:33-232, libm path ops.rs:243-447 (atan2(y,x) ops.rs:372, sincosf ops.rs:381); acceptance values recomputed (atan2(1,-1)=2.3561945, powf(2,.5)=1.4142135).
+HFD-002	partial	citation	-	Behaviour right (std rem_euclid ops.rs:546, fract ops.rs:605; libm no_std adds y ops.rs:466). Cites 630/637 hit trait and impl headers; squared is ops.rs:639, cubed ops.rs:643.
+HFD-003	correct	none	-	le NaN-first float_ord.rs:43, eq float_ord.rs:71, hash NaN/zero canonical float_ord.rs:83-88, neg float_ord.rs:98; all values match.
+HFD-004	correct	none	-	Zero/Infinite/NaN order aspect_ratio.rs:38-40, inverse 1/r aspect_ratio.rs:60, is_square exact aspect_ratio.rs:78; 1920/1080=1.7777778, inverse 0.5625 recomputed.
+HFD-005	correct	none	-	Packing affine3.rs:41-48 gives ((0.5,0,0,0),(0.25,0,0,0)),0.125 for diag(2,4,8); to/from_transpose affine3.rs:16-34; Householder mat3.rs:21-29, no normalisation.
+HFD-006	partial	scenario	-	Rot2 keeps only sin/cos (standard.rs:100-101 via rotation2d.rs:147); as_radians is atan2 in -pi..pi (rotation2d.rs:233), so a drawn angle above pi reads back negative; scenario fixed.
+HFD-007	correct	none	-	from_index/to_index/opposite compass.rs:47-79, dot>0 compass.rs:112, Dir2 mapping compass.rs:244, Neg compass.rs:305; scenario values match.
+HFD-008	correct	none	-	Octant index/opposite compass.rs:162-206, dot>0 compass.rs:239, Dir2 mapping compass.rs:271, Neg compass.rs:313; NORTH_EAST = FRAC_1_SQRT_2 direction.rs:118.
+HFD-009	partial	statement,scenario,citation,ruling	Q5-rule	NaN angle matches no arm and hits unreachable!() (compass.rs:265,300); reachable via unvalidated Dir2::from_angle(NaN) (direction.rs:201). Process-killing panic: fix to West, deviation added.
+HFD-010	correct	none	-	new_and_length: finite and >0 test (direction.rs:174-178); from_length NaN, then non-finite, then Zero (direction.rs:34-44); (1e30,1e30) overflows to Infinite; from_angle unvalidated (201).
+HFD-011	partial	statement	-	assert_is_normalized is cfg(debug_assertions); panic >2e-2 or NaN, warn >2e-4 only under the std feature (direction.rs:54-77, eprintln at 69). Statement now names the std gate.
+HFD-012	correct	none	-	Lists and orders match direction.rs:105-141,425-560; vertices use FRAC_1_SQRT_3 direction.rs:439; Dir3A and Dir4 only AXES (direction.rs:828,1081).
+HFD-013	correct	none	-	Dir2 slerp Rot2::radians(angle_to*s) direction.rs:236-239, Dir3 Quat IDENTITY.slerp(from_rotation_arc) direction.rs:649-652, s unclamped; rotation helpers direction.rs:243-281; perp direction.rs:294.
+HFD-014	correct	none	-	Scale 0.5*(3-len2) direction.rs:286-290,681,932,1144; scenario mirrors test dir2_renorm direction.rs:1301-1323.
+HFD-015	correct	none	-	Mul isometry.rs:213-218, inverse isometry.rs:149-155, inverse_mul isometry.rs:162-166, transforms isometry.rs:170-182; (2,2) and composition (0,0),PI match code.
+HFD-016	correct	none	-	Mul isometry.rs:508-513, inverse isometry.rs:427-433, transforms isometry.rs:448-460; (1,3,3) and composition (1,0,1) match code.
+HFD-017	partial	statement,ruling	Q5-rule	Known Bevy quirk line added (doc exact-1 vs code 2e-4 debug assert, rotation2d.rs:220,224). EARS lint: trailing condition reworded. Debug check is is_normalized (2e-4) rotation2d.rs:224,357; doc at 22
+HFD-018	partial	statement,scenario,citation,ruling	Q5-rule	normalize via from_sin_cos panics in debug for zero/NaN/inf (rotation2d.rs:316,320). try_normalize(sin 1e-22) gives sq len 1.0194627 (release) or debug panic; doc at 288-290 says None: fixed.
+HFD-019	partial	statement,scenario	-	EARS lint: trailing condition reworded. Opposite case sign follows the zero sign of end*start.inverse (rotation2d.rs:370-371,486-487): from (sin 1,cos 0) to (sin -1,cos 0) sin is -0.0, atan2 gives ...
+HFD-020	correct	none	-	EMPTY rect.rs:41, NaN-rejecting asserts rect.rs:100,120, collapse rect.rs:349,385, normalize rect.rs:409-419; all scenario values match code.
+HFD-021	partial	statement,scenario	-	size -1 halves to 0 and passes in release (irect.rs:104-105,126), size<=-2 panics always. i32 ops panic on overflow in debug, wrap in release: EMPTY width MIN-MAX (irect.rs:41,160).
+HFD-022	partial	statement,scenario	-	u32 ops panic on overflow in debug, wrap in release: EMPTY width 0-MAX (urect.rs:41,157), center sum (221), origin+half (128). inflate saturates (336-341); other values match code.
+HFD-023	correct	none	-	lerp a*(1-t)+b*t common_traits.rs:56, impls f32/f64/Vec*/DVec* 60-99, Sum 160-234, distance (b-a) 259-267, f32 norm abs 319, f64 norm 362; values match code.
+HFD-024	partial	statement,scenario,citation,ruling	Q5-rule	EARS lint: trailing condition reworded. Trait doc says on failure self remains unchanged (common_traits.rs:594), but Vec assign override mutates earlier elements before an inner error (common_trait...
+HFD-025	correct	none	-	WithDerivative common_traits.rs:678, WithTwoDerivatives 693, VectorSpace tangent is itself 707, pair tangent Sum 711-719 (both tangents share one scalar field).
+HFD-026	correct	none	-	Ctors, u32 byte order, linear WHITE/BLACK/NONE and cites match color.rs:107-215,609-615; scenario values recomputed (128/255=0.5019608).
+HFD-027	partial	statement,scenario,citation,ruling	Q5-rule	EARS lint: trailing condition reworded. Okhsla also gets componentwise interpolate_stable (okhsla.rs:44, hue unwrapped); enum try_interpolate_stable errors on mismatched spaces (color.rs:1188), not...
+HFD-028	correct	none	-	Constants srgba.rs:51-67, with_* 103-113, transfer on RGB with alpha copied srgba.rs:382,394; gamma(0.5)=0.21404114 recomputed.
+HFD-029	correct	none	-	LinearRgba ctors/with_* linear_rgba.rs:106-142; inverse(0.5)=0.735357 recomputed; conversion srgba.rs:382,394.
+HFD-030	partial	statement	-	EARS lint: trailing condition reworded. Missed Hsla to Hsva guard: saturation 0 when derived value is exactly 0 (hsla.rs:276); existing clause is the Hsva to Hsla guard (hsla.rs:297).
+HFD-031	partial	statement	-	EARS lint: trailing condition reworded. Missed Hsva/Hwba formulas and the Hwba to Hsva guard: saturation 0 when value 1 - blackness is exactly 0 (hsva.rs:185).
+HFD-032	partial	statement,scenario,citation,ruling	Q5-rule	Back-conversion uses truncated % and a saturating u8 cast, so a negative hue lands in sector 0 (hwba.rs:245-249); unreachable at hwba.rs:262 cannot fire. Cap/floor wording clarified.
+HFD-033	correct	none	-	Lab via Xyza with D65, scaled 1/100 (laba.rs:224,283); test tolerances 1e-4 dist, a 0.1, b 1.7 gated on result L,a>0.01 (laba.rs:378-395) match.
+HFD-034	correct	none	-	hypot/atan2 with +360 for negative hue (lcha.rs:282-284), polar back (lcha.rs:264-266); wide_gamut test lcha.rs:364 matches.
+HFD-035	correct	none	-	Oklab matrices and signed cube root libm_cbrtf (oklaba.rs:246-280, okcolor_convert.rs:555); dist 1e-4 test oklaba.rs:382 matches.
+HFD-036	correct	none	-	Oklch via Oklaba hypot/atan2 +360 (oklcha.rs:266-269); tests oklcha.rs:397-438 match scenario inputs and tolerances.
+HFD-037	partial	statement	-	Early returns only in scenarios: L>=1 gives (0,0,1), L<=0 (0,0,0), chroma 0 (0,0,toe L) (okcolor_convert.rs:304-329); back: l>=1 linear white, l<=0 black (:379-382).
+HFD-038	partial	statement	-	Early returns only in scenarios: L>=1 (0,0,1), L<=0 (0,0,0), chroma 0 (0,0,toe L) (okcolor_convert.rs:427-453); back only v<=0 gives black, no v>=1 branch (:507).
+HFD-039	partial	statement	-	EARS lint: trailing condition reworded. Statement omits the Okhsva/Okhwba formulas and the guard: saturation 0 when value 1 - blackness is exactly 0 (okhwba.rs:219); the scenario already tests it.
+HFD-040	correct	none	-	D65_WHITE xyza.rs:87, matrices xyza.rs:229-244; sRGB white gives (0.95047,1.0000001,1.0888283); dist 1e-5 test xyza.rs:275.
+HFD-041	partial	statement	-	to_hex is gated on the alloc feature (srgba.rs:166; std enables alloc by default, Cargo.toml:27). Parse/length branches and scenario values recomputed and correct.
+HFD-042	correct	none	-	Branches value<=0 passthrough, 0.04045 and 0.0031308 thresholds (srgba.rs:205-227); values recomputed: 0.21404114, 0.0030959751, 0.735357, 0.03876.
+HFD-043	partial	statement,scenario	-	A NaN channel packs to 0 (clamp keeps NaN, saturating u8 cast gives 0; linear_rgba.rs:317), so NAN.as_u32() is 0; unpinned by the spec.
+HFD-044	correct	none	-	Constants and per-type components match hsla.rs:95-104, lcha.rs:108, okhsla.rs:111, oklcha.rs:103; u32::MAX as f32 ratio equals 360/4294967295 in f32; hues recomputed.
+HFD-045	partial	statement,scenario,citation,ruling	Q5-rule	Wrong caps: lighter is min(1) only, darker clamp(0,1) in Hsla/Okhsla/Xyza but max(0) in Laba/Lcha/Oklaba/Oklcha; black with_luminance is NaN (linear_rgba.rs:187); sRGB decode fix.
+HFD-046	partial	statement,scenario	-	EARS lint: trailing condition reworded. lerp_hue takes the decreasing direction for hues exactly 180 apart (color_ops.rs:164: lerp_hue(0,180,0.5)=270) and the factor is unclamped; both unstated.
+HFD-047	partial	statement,scenario	-	EARS lint: trailing condition reworded. "excluding 360" is false: rem_euclid of a tiny negative sum rounds to 360 on both paths (bevy_math ops.rs:462,545); hue 0 rotate -0.00001 gives 360.0.
+HFD-048	partial	statement,scenario	-	A NaN channel packs to 0 via clamp (NaN kept) and saturating u8 cast (srgba.rs:366, linear_rgba.rs:317); not pinned. Rest matches.
+HFD-049	partial	statement,scenario,citation,ruling	Q5-rule	Oklcha distance squares the raw hue difference in degrees with no wrap (oklcha.rs:199), and Color routes 8 spaces through it (color.rs:1155-1165); unstated and untested.
+HFD-050	partial	statement	-	ColorCurve module is gated on the alloc feature (lib.rs:108, on by default via std); domain, NotEnoughSamples, sample/clamp branches and values check out.
+HFD-051	correct	none	-	Cites ok (primaries.rs:25-158). Unguarded y=0 (primaries.rs:63) and singular inverse give non-finite (glam_assert off by default); white_maps_to_white_point test uncovered.
+HFD-052	correct	none	-	16 Srgba::rgb constants basic.rs:9-39; GRAY 0.5019608*255 rounds to 128, SILVER 0.7529412 to 192.
+HFD-053	correct	none	-	132 local constants in css.rs; glob re-export css.rs:7 with only AQUA redefined (css.rs:14), so 15 basic names come from basic.rs.
+HFD-054	correct	none	-	242 constants, 22 families x 11 shades, header says Tailwind 3.4.1 (tailwind.rs:4); every value packs to its doc-comment rgb byte triple.
+HFD-055	partial	citation,ruling	Q5-rule	Statement matches interval.rs:64-115. is_bounded tests finite length (interval.rs:115): finite endpoints with overflowing difference report unbounded. Quirk vs fix is a lead call.
+HFD-056	correct	none	-	Checked contains range incl. ends, NaN false (interval.rs:132), contains_interval :140, clamp :146, intersect via new start>=end (interval.rs:98-101); values recomputed.
+HFD-057	partial	statement,citation	-	EARS lint: trailing condition reworded. Points are start + i*step with step = length/(n-1) computed once (interval.rs:168-169); linear_map_to checks source unbounded before target (interval.rs:180-...
+HFD-058	correct	none	-	sample uses domain contains (lib.rs:376), clamped (lib.rs:385), Deref impl for boxed dyn (lib.rs:391), iterators on CurveExt (lib.rs:423,441,454); values recomputed.
+HFD-059	correct	none	-	ConstantCurve clones value (adaptors.rs:73), FunctionCurve calls f(t) unclamped (adaptors.rs:177); values recomputed.
+HFD-060	correct	none	-	Map (adaptors.rs:274), reparam f(t) (adaptors.rs:370), linear checks source then target (lib.rs:530-535), curve reparam (adaptors.rs:439); 4, 3, 0.5 recomputed.
+HFD-061	correct	none	-	Graph (t, sample) adaptors.rs:471; zip domain via intersect (lib.rs:589) so [0,1] with [1,2] fails start>=end (interval.rs:65); (1.5, 4.5) recomputed.
+HFD-062	partial	statement,scenario,citation,ruling	Q5-rule	Doc lib.rs:720-724: second start sample meets first end sample; code samples other at first domain start (lib.rs:743). Tests lib.rs:1234, adaptor_impls.rs:524 use start 0: FIX.
+HFD-063	correct	none	-	reverse/repeat/forever need is_bounded (lib.rs:633,657,690), ping_pong finite end (lib.rs:707); rem_euclid with whole multiples to end (adaptors.rs:649-656); values recomputed.
+HFD-064	partial	statement	-	samples() checks count < 2 before boundedness (lib.rs:760-765), so resample_auto(0) on an unbounded curve gives not enough samples; uneven filter/sort/dedup lib.rs:913-922 ok.
+HFD-065	correct	none	-	IterableCurve sample_iter None outside domain (iterable.rs:36), clamped (iterable.rs:29), only impl ConstantCurve<Vec> under alloc (iterable.rs:45-56).
+HFD-066	correct	none	-	Datum variants cores.rs:26-38, map keeps case and parameter cores.rs:47-53; even [0,2] at 1.5 Between(10,20,0.5), uneven tails/exact recomputed via cores.rs:675.
+HFD-067	partial	statement,scenario,citation,ruling	Q5-rule	NaN query: steps_taken NaN fails both tail tests, floor(NaN) as usize is 0, fract NaN, so Between(0,1,NaN) without panic (cores.rs:245-257). Statement silent on it.
+HFD-068	partial	statement,scenario,citation,ruling	Q5-rule	NaN query panics (cores.rs:676) though doc cores.rs:673 names only NaN times: FIX; the NaN datum chosen is a lead call. map_sample_times skips finite/count recheck (cores.rs:444).
+HFD-069	partial	statement,scenario,citation,ruling	Q5-rule	Shares uneven_interp NaN panic (cores.rs:631,676): same fix, datum a lead call. Times filtered/sorted/deduped without moving values (cores.rs:542): quirk.
+HFD-070	correct	none	-	Sample curves delegate to cores (sample_curves.rs:99,154,259,329), map_sample_times :300,:360; values 2, [0,6], 0.5, 2 recomputed. NaN query inherits HFD-068 fix.
+HFD-071	partial	statement	-	Bevy bounds are one-sided: eval(0) in [0,1e-6], eval(1) in [1-1e-6,1] (easing.rs:1431-1443); in(0.5)<0.5-1e-6 and out(0.5)>0.5+1e-6 also pinned (easing.rs:1478-1488).
+HFD-072	partial	statement,citation,ruling	Q5-rule	Steps formula and values verified (easing.rs:407-421, n=0 handled by max 1). Elastic(0) computes 2 sin(0)/0 = NaN (easing.rs:1336), unhandled and undocumented: quirk.
+HFD-073	correct	none	-	EasingCurve UNIT, eval then interp (easing.rs:362-370); Quat flip+axis-angle (:140-149). Quat*Dir3 debug-only norm panic (bevy_math direction.rs:748) unreachable for unit dirs.
+HFD-074	partial	statement	-	Graph derivative is Sum(1, d) and second Sum(0, d2) (adaptor_impls.rs:265,281), not stated; values 0.5625/-1.5/2 and 0.25/0.5/0.5 recomputed.
+HFD-075	correct	none	-	Bernstein char matrix mod.rs:988-994, empty error mod.rs:82; (1.5, 0.75) recomputed; Bevy cubic test uses <= 1e-5 (mod.rs:1679).
+HFD-076	correct	none	-	Mirror ends mod.rs:337, tension matrix :305, Catmull-Rom 0.5 :295; cyclic Hermite errs only when empty (:213); Bevy test mod.rs:1728-1755 matches (tension 0.2, 1e-5).
+HFD-077	correct	none	-	B-spline needs 4 (mod.rs:483,489), linear 2 (:865,873), cyclic fail only on empty; (1, 1.3333334) and (2, 0) recomputed.
+HFD-078	partial	statement,scenario,citation	-	EARS lint: trailing condition reworded. to_curve filters empty spans (mod.rs:797) and returns insufficient data when none remain (mod.rs:808-812); knots 0,0,0,1,1,1,1,1 with 4 points pass new() and...
+HFD-079	partial	statement,citation,ruling	Q5-rule	Up to 8 guesses, break before update, so 8th update discarded (mod.rs:1150-1160); 0 subdivisions: step inf, one NaN t (mod.rs:1033). Quirk vs fix for 0 subdivisions: lead call.
+HFD-080	partial	statement,citation,ruling	Q5-rule	segment() and (2,0),(9,0),(-1,0) verified (mod.rs:1283-1289; doc no clamp). 0 subdivisions: step inf, one NaN t (mod.rs:1244); quirk vs fix a lead call.
+HFD-081	partial	statement,scenario,citation,ruling	Q5-rule	Doc mod.rs:1583 promises clamped local t in [0,1] but 1-segment branch is unclamped (mod.rs:1589); docs mod.rs:1503,1513 define derivatives in curve t but no span scaling: FIX.
+HFD-082	partial	statement,scenario,ruling	Q5-rule	EARS lint: trailing condition reworded. Annulus hole center divides by sqrt(0) giving NaN (dim2.rs:1025), contradicting doc 1006 (point on inner perimeter); fix picks (inner radius, 0). Other value...
+HFD-083	partial	statement,scenario,ruling	Q5-rule	Zero ellipse: a/b=0/0 skips the circle branch and the series gives NaN perimeter, contradicting comment dim2.rs:900 (a == b is a circle); fix gives 0. Other values match tests 2482-2507.
+HFD-084	correct	none	-	All values recomputed; match arc tests dim2.rs:707-791 incl half/full circle, minor/major at pi/2 (259,267), negative apothem 242. Cites point at fns.
+HFD-085	correct	none	-	Sector area r^2*h uncapped, perimeter capped at h>=pi (313), segment 0.5r^2(angle-sin) and chord+arc (460,465); values match tests 731-791.
+HFD-086	correct	none	-	Values recomputed (closest (5,0)->(2,0)); zero side inradius 0 (1123), zero rhombus origin (1143); matches tests 2366,2460.
+HFD-087	correct	none	-	Plane2d::new expect panics on zero/inf/NaN via Dir2::new (dim2.rs:1221, direction.rs:175); default Dir2::Y 1207; Line2d 1240.
+HFD-088	correct	none	-	Centered constructors 1290,1302; plain direction/normals panic, try variants Err for zero length (1359,1369); normals (-dy,dx),(dy,-dx) 1408,1440.
+HFD-089	correct	none	-	Values match (dim2.rs:1489,1514, test 2385). Unspecified: resized on a zero length segment gives NaN endpoints (length/0 at 1492); lead may want a clause.
+HFD-090	correct	none	-	with_subdivisions(start,end,n) gives n+2 vertices step (end-start)/(n+1) (dim2.rs:1608-1617).
+HFD-091	partial	statement,scenario	-	EARS lint: trailing condition reworded. Collinear vertices give recip(0)=inf in circumcircle so center (NaN, inf) for (-1,0),(0,0),(1,0) (dim2.rs:1695); thresholds EPSILON 1664 and 10e-7 1717 confi...
+HFD-092	correct	none	-	from_corners abs/2 (1843), clamp closest point (1869), area/perimeter (1876,1882); values match test 2565.
+HFD-093	partial	statement,scenario,ruling	Q5-rule	ConvexPolygon::new panics for 0 or 1 vertices (len-1 at dim2.rs:1995, index 1 OOB) though doc 1989-1991 lists only Concave; 2 vertices return Ok. Fix chooses Concave error (lead may prefer Ok).
+HFD-094	correct	none	-	asserts is_sign_positive and sides>2 (dim2.rs:2070-2074); vertices from pi/2+rotation ccw (2148); values match tests 2576,2619.
+HFD-095	correct	none	-	Area pi r^2 + 4rh, perimeter 2pi r + 4h (2231,2238); test capsule_math 2439 values match.
+HFD-096	correct	none	-	Seven Inset impls inset.rs:23-88 match list; Ring area/perimeter 2289,2294; to_ring 2314; circle and rectangle values recomputed.
+HFD-097	correct	none	-	Sphere/cuboid fns dim3.rs:47-86,710-767; values recomputed (area 88, volume 48, from_corners size (2,1,4)).
+HFD-098	correct	none	-	from_points centroid and expect panics (dim3.rs:147,230); signed_distance uses isometry inverse 245; test 1696 values match.
+HFD-099	correct	none	-	Matches dim3.rs:402-601. Unspecified: resized on zero length segment yields NaN endpoints (length/0 at 551), same as 2D.
+HFD-100	correct	none	-	with_subdivisions n+2 vertices (dim3.rs:665-675); from_iter 641, new 658.
+HFD-101	correct	none	-	Values match tests cylinder 1771, capsule 1789, cone 1801 (area 70.49447, volume 37.699111); measure impls 839-998.
+HFD-102	correct	none	-	Torus new/kind/area (1162,1197,1219); new(-0.5,1) spindle, new(1.5,1) invalid; frustum values match test 1819; partial_cmp unwrap safe after finite checks.
+HFD-103	partial	statement,scenario,citation	-	EARS lint: trailing condition reworded. Codex confirmed: normal uses Dir3::new erroring only for zero/inf/NaN length (direction.rs:588-590) while is_degenerate is < 1e-6 (dim3.rs:1298); cross 1e-7 ...
+HFD-104	partial	statement	-	"ordered and wound as Bevy does" is not checkable; faces are (b,c,d),(a,c,d).reversed,(a,b,d),(a,b,c).reversed (dim3.rs:1501-1508, reverse swaps 0,2 at 1342). Values match test 1876.
+HFD-105	correct	none	-	new halves depth (dim3.rs:1560); area 2(A+h P), volume 2 A h (1568,1573); extrusion_math values match.
+HFD-106	correct	none	-	Measured2d/3d impl list matches rg of all impls (13 and 9); Dir2/Dir3/Dir3A markers lib.rs:58-60; sphere r4 values match test 1688.
+HFD-107	correct	none	-	None when |n.d| <= EPSILON or distance <= EPSILON (ray.rs:47,49,104,106); values match tests 132-211.
+HFD-108	partial	statement,scenario	-	new multiplies by length_recip (half_space.rs:55): zero normal gives NaN normal and inf d, which ViewFrustum INACTIVE_HALF_SPACE relies on (view_frustum.rs:39,105). Other values recomputed.
+HFD-109	correct	none	-	Rows/indices/order and NaN far corners via inactive half space match view_frustum.rs:43-108; identity corners and custom far (0,0,1,10) recomputed.
+HFD-110	partial	statement,scenario,ruling	Q5-rule	Unstated degeneracy branches (origin for zero size, first vertex) and panics: annulus equal radii empty range (shape_sampling.rs:238), NaN prob zero radii (248), zero depth extrusion (610).
+HFD-111	partial	statement	-	Box visible_area clamps inverted extents to zero via max(0) (bounded2d/mod.rs:127, bounded3d/mod.rs:156) and circle area is pi r^2 (bounded2d/mod.rs:559); statement omitted both.
+HFD-112	correct	none	-	All four impls inclusive (<=) at bounded2d/mod.rs:251,260,622 and bounded3d/mod.rs:277,284,674; sphere values 3.63<=4 and 4.32>4 recomputed.
+HFD-113	correct	none	-	Verified (bounded2d/mod.rs:58,72,94,104). Empty point cloud panics in release too (expect, 79): a process-terminating case under Q5-rule, left as a precondition; needs ruling.
+HFD-114	correct	none	-	Mean center (bounded2d/mod.rs:16), closest_point via offset (539), no Q5a defect in 2D. Empty cloud panics via assert! in release (17); left as precondition, needs ruling.
+HFD-115	correct	none	-	debug_assert in new/from_min_max (bounded3d/mod.rs:67,78), radius 1.7320508 (114), clamp matches test (447). Empty cloud expect panics in release (100); needs ruling.
+HFD-116	partial	statement,scenario,ruling	Q5a	Q5a FIX: divides point, not offset, by distance (bounded3d/mod.rs:579) against doc (565); f32 value (0.6837722,0.9486833,0). Empty cloud assert! panics (27), needs ruling.
+HFD-117	partial	statement,scenario	-	Zero extent only on exact float equality: plane normal == +-X/Y (primitive_impls.rs:223-224), line component == 0 (250-251); polyline/polygon/convex cfg alloc (277,354,365).
+HFD-118	partial	statement,scenario,ruling	Q5-rule	FIX: Triangle3d bounding_sphere ignores rotation (primitive_impls.rs:352,358) vs Bounded3d doc (mod.rs:39); exact axis tests (31-33,59-61); polyline/polygon cfg alloc (85; extrusion.rs:92,122).
+HFD-119	partial	statement,scenario	-	Zero direction component gives 0*inf=NaN slab times that f32 max/min ignore (raycast2d.rs:59-71), so a ray grazing a box edge hits; added. Values 4, none, 3 recomputed.
+HFD-120	correct	none	-	Values 4, none at max 3, sweep 3 recomputed (raycast3d.rs:50-73,140). Edge-grazing NaN handling uses Vec3A max_element/min_element (65-66); glam SIMD NaN order not verified.
+HFD-121	correct	none	-	IDENTITY (transform.rs:109), from_matrix decomposes (126), from_isometry keeps unit scale (170), with_* (242-258), Default (651); cites verified.
+HFD-122	correct	none	-	Axes are rotation * unit axis (transform.rs:279-333); 90 deg about y gives forward (-1,0,0), right (0,0,-1).
+HFD-123	partial	statement,citation	-	EARS lint: trailing condition reworded. Transform calls its own debug-only assert_is_normalized (transform.rs:16, used 360,411), not bevy_math direction.rs:55; it eprintln-warns for 2e-4 < error <=...
+HFD-124	correct	citation,ruling	Q5-rule	Code matches (look_to NEG_Z/Y transform.rs:476-477; align 535-566). Docs at 182,196,459 name Z; no test pins it; added Known Bevy quirk line (copy code), may need a ruling.
+HFD-125	correct	none	-	mul_transform (transform.rs:571), point order scale-rotate-translate (594), vector doc example (-2,4,-6) (627), is_finite (638); acceptance (1,2,0) recomputed.
+HFD-126	correct	citation	-	Statement matches global_transform.rs:60-315 incl. copysign(1,det) x scale (240); From<Mat4> and Mul impls (332,338,347) were not cited.
+HFD-127	correct	none	-	compute_transform decomposes self (global_transform.rs:129), reparented_to = parent.inverse()*self (185); usecase values and 0.01 tolerance match test (371,399).
+HFD-128	partial	statement	-	Two cfg paths: multi_threaded (Bevy default) recomputes every visited root/child (systems.rs:524-528,707-716); only serial gates on changed/added/orphaned (systems.rs:352,449).
+HFD-129	partial	statement,scenario	-	Malformed-hierarchy message only in serial build (systems.rs:358,458); multi_threaded uses bare assert_eq after the skip check (714). Bevy test is should_panic without message (1099).
+HFD-130	partial	statement	-	Serial marking stops at flag changed not just added (systems.rs:140); multi_threaded at entity visited this run (bitset, 217-223); skip only in multi_threaded (524,707), serial ignores flag.
+HFD-131	correct	none	-	plugins.rs:23-47: ValidateParentHasComponentPlugin<GlobalTransform>, init StaticTransformOptimizations (default Enabled, systems.rs:91), chained systems in PostStartup and PostUpdate.
+HFD-132	partial	scenario	-	Code matches (helper.rs:28-65), but a despawned parent despawns its children (linked_spawn, bevy_ecs hierarchy.rs:148), so MalformedHierarchy needs a ChildOf forced past the hooks.
+HFD-133	partial	statement	-	EARS lint: trailing condition reworded. set_parent_in_place changes nothing, hierarchy included, if the parent entity does not exist (get_entity_mut(parent).ok()? before add_child, commands.rs:50-57).
+HFD-134	correct	none	-	press/release ignore branches match button_input.rs:149-176; scenario values hold; all six cites point at the named items.
+HFD-135	correct	none	-	any/all over empty iterators give false/true (button_input.rs:162,167); HashSet iteration arbitrary (258); cites correct.
+HFD-136	correct	none	-	clear_just_* return remove result (200,229), release_all drains pressed into just_released (180), clear keeps pressed (252), keyboard.rs:177 clears per run.
+HFD-137	partial	statement	-	get maps a stored NaN through f32::clamp, which returns NaN (axis.rs:59); statement now pins that edge. Other clauses and cites verified (axis.rs:38-84).
+HFD-138	correct	none	-	active ^= just_pressed per evaluation (common_conditions.rs:60); frames 1,2 true, 3 false verified; cites 51,66,88,96 correct.
+HFD-139	correct	none	-	Per-feature registration and PreUpdate InputSystems placement (lib.rs:111-165), gamepad processing .after(connection) (157), is_pressed (190) verified.
+HFD-140	correct	none	-	Clear first (keyboard.rs:177-178), press/release both stores (187-196), focus lost releases KeyCode only (200-203); scenario verified.
+HFD-141	partial	statement,scenario,citation,ruling	Q5-rule	Codex applied: Bevy maps a parsed winit KeyEvent (converters.rs:18,101,307); browser parsing is winit, external. Fix: logical todo!() (634); reachable only if winit adds keys.
+HFD-142	correct	none	-	MouseButton variants with Other(u16) (mouse.rs:76), clear then press/release (239), default 100 px/line (167), to_pixels/to_lines identity in target unit (305,316); 2 lines -> 200.
+HFD-143	correct	none	-	Sums reset per run, unit = last message unit, Line when none (mouse.rs:334-356); mixed units summed unconverted as documented (287). Scenarios verified.
+HFD-144	correct	none	-	From copies position/force to start/previous/current (touch.rs:224); previous copied once per frame with messages (449); deltas (3,4)/(6,8)/(6,8) verified.
+HFD-145	correct	none	-	Clear then process (touch.rs:439-457); Moved only if pressed (393); unpressed Ended/Canceled built from message (408,417); first_pressed falls back (355). Scenarios hold.
+HFD-146	correct	none	-	PinchGesture(f32), RotationGesture(f32), DoubleTapGesture unit, PanGesture(Vec2) (gestures.rs:33,55,74,92); no synthesis in bevy_input.
+HFD-147	correct	none	-	19 buttons and 6 axes in order (gamepad.rs:633,698), Other(u32) on both enums (628,693), GamepadInput wraps both (718).
+HFD-148	correct	none	-	Connect inserts Name + Gamepad{ids, default} (gamepad.rs:1527), require adds settings (375), disconnect removes only Gamepad (1545), missing entity warn+continue (1523,1538).
+HFD-149	partial	statement,scenario	-	Filter compares settings-clamped new value with gamepad.get, the stored value clamped to -1..1 (gamepad.rs:1619,1640; axis.rs:59), not raw; no-Gamepad entities skipped (1614).
+HFD-150	correct	none	-	Default sets all 25 standard inputs to 0 (gamepad.rs:545); dpad uses clamped analog right-left, up-down (434); scenario (0.5,-0.5),(0,1),1,1.5,true verified.
+HFD-151	partial	statement,scenario,citation,ruling	Q5-rule	try_set_release_threshold(1.0) with press 0.75 returns ReleaseThresholdOutOfRange via half-open 0..1 (gamepad.rs:953) though 1.0 is in the documented range (326); fixed to ordering error.
+HFD-152	partial	statement,scenario,citation,ruling	Q5-rule	EARS lint: trailing condition reworded. Threshold uses clamp(new) (gamepad.rs:1300). Fix: NaN with no previous hits unreachable! (1331); ll=dl=0 or du=lu=0 gives 0/0 NaN for dead zone (1325,1337) a...
+HFD-153	partial	statement,scenario	-	Threshold compares clamped new value with previous (gamepad.rs:1475-1476), not raw; 0.42222223, 0.9998889, 1, 0 and |0.43-0.44|=0.00999999<0.01 checked in f32.
+HFD-154	correct	none	-	Constants and unclamped weak_motor/strong_motor (gamepad.rs:1715-1750), Add/Stop variants (1784), gamepad() accessor (1812) verified.
+HFD-155	partial	statement,scenario,citation,ruling	Q5-rule	Fix: unmapped host id .expect() panics (gilrs_system.rs:76,88,104), an invariant guard the lead may keep. Dpad axes become buttons in external gilrs filter (48); None arm catches leftovers.
+HFD-156	partial	statement	-	wasm32 GILRS slot is thread-wide and each later plugin build replaces it (lib.rs:103-105); statement now says so. Native SyncCell (98), Send test (124) fine.
+HFD-157	partial	statement,citation,ruling	Q5-rule	Expiry runs every PostUpdate (rumble.rs:141); real time (132); other host errors warn (158); NaN casts to 0 (48). Quirk: weak effect has no play_for (64 vs 71-77); test 194 pins only kinds.
+HFD-158	correct	none	-	const_new unchecked (diagnostic.rs:31), new debug_assert only (42-54), from_components joins with / then new (63), eq on hash+text (95), split on / (82).
+HFD-159	partial	statement,scenario,citation,ruling	Q5-rule	Fix: eviction subtracts any non-NaN (diagnostic.rs:154) but adds only finite (159), so an evicted inf leaves -inf; factor 0 with zero elapsed gives NaN alpha (145) against doc 218.
+HFD-160	partial	statement,citation	-	EARS lint: trailing condition reworded. Buffer apply drops measurements when no store exists (diagnostic.rs:384-393) and skips paths not in the store (396); register_diagnostic inits the store (425...
+HFD-161	correct	none	-	init at 0, Last schedule wrapping_add (frame_count.rs:29-38), test reads 1 after first update (80), serde u32 under serialize feature (41-53).
+HFD-162	correct	none	-	Time<Real> delta (frame_time_diagnostics_plugin.rs:75), zero delta returns after frame_count (81), 16 ms -> 16 and 62.5; frame_count smoothing 0 NaN case fixed under HFD-159.
+HFD-163	correct	none	-	count_spawned counts metas with a location, so every spawned entity incl. empty (bevy_ecs entity/mod.rs:1096); history per config (entity_count_diagnostics_plugin.rs:34); Update (36).
+HFD-164	partial	statement,scenario,citation	-	EARS lint: trailing condition reworded. Codex applied, settled at log_diagnostics_plugin.rs:146-208: info skips no-history (147), target bevy_diagnostic (157); debug logs {:#?} of every enabled fil...
+HFD-165	partial	statement,scenario,citation	-	EARS lint: trailing condition reworded. SystemInfo filled by DiagnosticsPlugin under sysinfo_plugin (lib.rs:46); first refresh immediate (system_information_diagnostics_plugin.rs:200); missing proc...
+HFD-166	partial	statement	-	Level and filter string use parse_lossy (lib.rs:426), so bad configured directives are dropped, unlike RUST_LOG which falls back as a whole (433-447).
+HFD-167	partial	statement	-	EARS lint: trailing condition reworded. Both factories return Option: custom None adds no layer (lib.rs:236,323); fmt None falls back to the stderr fmt layer (363-368); fmt factory only on non-wasm...

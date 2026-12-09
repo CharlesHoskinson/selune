@@ -30,7 +30,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-021 IRect geometry operations
 
-The Hearth IRect type shall store a signed 32-bit integer min and max corner with EMPTY as min at the largest and max at the smallest integer, build itself from two corners in any order, from a center and size (halving the size with integer division, rejecting a negative size only in debug builds) or from a center and half size (panicking on a negative half size), report as empty any rect whose min is greater than or equal to max on either axis, report width, height, size, half size as size divided by 2 and center as (min plus max) divided by 2 with integer division truncating toward zero, test point containment inclusive of both edges, compute union, union with a point, intersection and inflation by a signed amount (intersection and inflation collapse min onto max where it would exceed max), and convert to Rect and URect with Rust as-cast semantics.
+The Hearth IRect type shall store a signed 32-bit integer min and max corner with EMPTY as min at the largest and max at the smallest integer, build itself from two corners in any order, from a center and size (halving the size with integer division truncating toward zero, panicking in debug builds on any negative size and in every build on a size of -2 or less, whose half is negative, so a size of -1 gives a zero-size rect in release builds) or from a center and half size (panicking on a negative half size), report as empty any rect whose min is greater than or equal to max on either axis, report width, height, size, half size as size divided by 2 and center as (min plus max) divided by 2 with integer division truncating toward zero, test point containment inclusive of both edges, compute union, union with a point, intersection and inflation by a signed amount (intersection and inflation collapse min onto max where it would exceed max), and convert to Rect and URect with Rust as-cast semantics, with 32-bit arithmetic that panics on overflow in debug builds and wraps in release builds (so the width of EMPTY panics in debug builds and is 1 in release builds).
 
 #### Scenario: Acceptance
 
@@ -44,6 +44,12 @@ The Hearth IRect type shall store a signed 32-bit integer min and max corner wit
 - **WHEN** they are intersected and from_center_size is called
 - **THEN** the intersection is empty with width 0, and the odd size gives (-2, -2) to (2, 2)
 
+#### Scenario: Negative sizes and overflow
+
+- **GIVEN** a center (0, 0) with size (-3, -3), and IRect EMPTY
+- **WHEN** from_center_size is called and the width of EMPTY is read
+- **THEN** the call panics because the half size -1 is negative, and in a release build the width of EMPTY is 1 (wrapped) while in a debug build reading it panics
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that excludes the max edge from contains
@@ -56,7 +62,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-022 URect geometry operations
 
-The Hearth URect type shall store an unsigned 32-bit integer min and max corner with EMPTY as min at the largest and max at zero, build itself from two corners in any order, from a center and size (halving the size with integer division and panicking on a center below half the size on either axis) or from a center and half size (panicking on a center below the half size on either axis), report as empty any rect whose min is greater than or equal to max on either axis, report width, height, size, half size as size divided by 2 and center as (min plus max) divided by 2 with integer division, test point containment inclusive of both edges, compute union, union with a point, intersection, and inflation by a signed amount that saturates each coordinate at 0 and at the largest unsigned value (intersection and inflation collapse min onto max where it would exceed max), and convert to Rect and IRect with Rust as-cast semantics.
+The Hearth URect type shall store an unsigned 32-bit integer min and max corner with EMPTY as min at the largest and max at zero, build itself from two corners in any order, from a center and size (halving the size with integer division and panicking on a center below half the size on either axis) or from a center and half size (panicking on a center below the half size on either axis), report as empty any rect whose min is greater than or equal to max on either axis, report width, height, size, half size as size divided by 2 and center as (min plus max) divided by 2 with integer division, test point containment inclusive of both edges, compute union, union with a point, intersection, and inflation by a signed amount that saturates each coordinate at 0 and at the largest unsigned value (intersection and inflation collapse min onto max where it would exceed max), and convert to Rect and IRect with Rust as-cast semantics, with 32-bit arithmetic outside inflate that panics on overflow in debug builds and wraps in release builds (so the width of EMPTY panics in debug builds and is 1 in release builds).
 
 #### Scenario: Acceptance
 
@@ -69,6 +75,12 @@ The Hearth URect type shall store an unsigned 32-bit integer min and max corner 
 - **GIVEN** a center (1, 10) with size (4, 4)
 - **WHEN** from_center_size is called
 - **THEN** the call panics because the center x 1 is below the half size 2
+
+#### Scenario: Empty width overflow
+
+- **GIVEN** URect EMPTY
+- **WHEN** its width is read
+- **THEN** in a release build the width is 1 (0 minus the largest unsigned value, wrapped) and in a debug build reading it panics
 
 #### Scenario: Negative control
 

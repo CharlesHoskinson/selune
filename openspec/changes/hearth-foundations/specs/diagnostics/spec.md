@@ -30,7 +30,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-159 Diagnostic history and averages
 
-When a measurement is added, the Hearth diagnostic shall append it to a history capped at the maximum length, 120 by default, or at one entry for a maximum of 1 or less, sum finite values alone, average that sum over the history length, NaN entries included, and update the exponential moving average with alpha equal to the elapsed seconds over the smoothing factor, 2 over 21 by default, clamped to 0 to 1, seeded by the first value and left unchanged by NaN, all reset by clearing.
+When a measurement is added, the Hearth diagnostic shall append it to a history capped at the maximum length, 120 by default, or at one entry for a maximum of 1 or less, keep the sum of the finite values in the history for a maximum above 1 and of the single non-NaN value otherwise, average that sum over the history length, NaN entries included, and update the exponential moving average with alpha equal to the elapsed seconds over the smoothing factor, 2 over 21 by default, clamped to 0 to 1 and taken as 1 for a smoothing factor of 0, seeded by a non-NaN value added to an empty history and left unchanged by NaN, all reset by clearing.
 
 #### Scenario: Acceptance
 
@@ -38,19 +38,27 @@ When a measurement is added, the Hearth diagnostic shall append it to a history 
 - **WHEN** ten measurements are added and then a NaN measurement one second later
 - **THEN** after ten, average and smoothed are 5 and history_len is 10; after the NaN, history_len is 11, value is NaN, average is 50/11 (about 4.545) and smoothed is still 5
 
+#### Scenario: Infinity eviction and zero smoothing
+
+- **GIVEN** a diagnostic with maximum history 2, and a second diagnostic with smoothing factor 0
+- **WHEN** infinity, 1 and 3 are added to the first one second apart, and 5 and then 7 are added to the second at the same instant
+- **THEN** the first has history 1 and 3 and average 2, and the second has smoothed value 7
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that adds NaN values to the sum
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-159 fails
 
-Source: Bevy v0.20.1 `crates/bevy_diagnostic/src/diagnostic.rs:115`, `crates/bevy_diagnostic/src/diagnostic.rs:140`, `crates/bevy_diagnostic/src/diagnostic.rs:175`, `crates/bevy_diagnostic/src/diagnostic.rs:190`, `crates/bevy_diagnostic/src/diagnostic.rs:220`, `crates/bevy_diagnostic/src/diagnostic.rs:243`, `crates/bevy_diagnostic/src/diagnostic.rs:256`, `crates/bevy_diagnostic/src/diagnostic.rs:270`, `crates/bevy_diagnostic/src/diagnostic.rs:296`, `crates/bevy_diagnostic/src/lib.rs:51`.
+Source: Bevy v0.20.1 `crates/bevy_diagnostic/src/diagnostic.rs:115`, `crates/bevy_diagnostic/src/diagnostic.rs:140`, `crates/bevy_diagnostic/src/diagnostic.rs:175`, `crates/bevy_diagnostic/src/diagnostic.rs:190`, `crates/bevy_diagnostic/src/diagnostic.rs:220`, `crates/bevy_diagnostic/src/diagnostic.rs:243`, `crates/bevy_diagnostic/src/diagnostic.rs:256`, `crates/bevy_diagnostic/src/diagnostic.rs:270`, `crates/bevy_diagnostic/src/diagnostic.rs:296`, `crates/bevy_diagnostic/src/lib.rs:51`, `crates/bevy_diagnostic/src/diagnostic.rs:218`.
+
+Deviation from Bevy v0.20.1: eviction subtracts only finite values and a smoothing factor of 0 gives alpha 1, because Bevy adds only finite values but subtracts every non-NaN evicted value, so an evicted infinity leaves the average at minus infinity (diagnostic.rs:154), and computes 0/0 = NaN for zero elapsed time with factor 0, so the smoothed value becomes NaN for good although its doc says a factor of 0.0 disables smoothing, citing crates/bevy_diagnostic/src/diagnostic.rs:145.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-160 Diagnostics store and registration
 
-The Hearth diagnostics store shall hold one diagnostic per path with replacing add, lookup, iteration and the latest measurement of enabled diagnostics, be created by the diagnostics plugin or by app registration, and through the diagnostics system parameter evaluate the value closure for registered enabled diagnostics alone, buffering the measurement until the deferred apply point with the last one per path winning.
+The Hearth diagnostics store shall hold one diagnostic per path with replacing add, lookup, iteration and the latest measurement of enabled diagnostics, be created by the diagnostics plugin or by app registration, and through the diagnostics system parameter evaluate the value closure for registered enabled diagnostics alone, buffering the measurement until the deferred apply point with the last one per path winning, where the buffer is applied to paths still in the store and dropped in the absence of a store.
 
 #### Scenario: Acceptance
 
@@ -70,7 +78,7 @@ The Hearth diagnostics store shall hold one diagnostic per path with replacing a
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-160 fails
 
-Source: Bevy v0.20.1 `crates/bevy_diagnostic/src/diagnostic.rs:305`, `crates/bevy_diagnostic/src/diagnostic.rs:313`, `crates/bevy_diagnostic/src/diagnostic.rs:318`, `crates/bevy_diagnostic/src/diagnostic.rs:323`, `crates/bevy_diagnostic/src/diagnostic.rs:328`, `crates/bevy_diagnostic/src/diagnostic.rs:336`, `crates/bevy_diagnostic/src/diagnostic.rs:357`, `crates/bevy_diagnostic/src/diagnostic.rs:378`, `crates/bevy_diagnostic/src/diagnostic.rs:404`, `crates/bevy_diagnostic/src/lib.rs:39`.
+Source: Bevy v0.20.1 `crates/bevy_diagnostic/src/diagnostic.rs:305`, `crates/bevy_diagnostic/src/diagnostic.rs:313`, `crates/bevy_diagnostic/src/diagnostic.rs:318`, `crates/bevy_diagnostic/src/diagnostic.rs:323`, `crates/bevy_diagnostic/src/diagnostic.rs:328`, `crates/bevy_diagnostic/src/diagnostic.rs:336`, `crates/bevy_diagnostic/src/diagnostic.rs:357`, `crates/bevy_diagnostic/src/diagnostic.rs:378`, `crates/bevy_diagnostic/src/diagnostic.rs:404`, `crates/bevy_diagnostic/src/lib.rs:39`, `crates/bevy_diagnostic/src/diagnostic.rs:384`, `crates/bevy_diagnostic/src/diagnostic.rs:433`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -148,7 +156,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-164 Logging diagnostics
 
-When its repeating real-time timer finishes, every 1 second by default, the Hearth diagnostics logger shall log at info level with target bevy_diagnostic every enabled diagnostic that has a history, limited to the filter paths for a set filter, as its smoothed value and suffix plus the average for a maximum history above 1, or its debug form at debug level in debug mode, with the timer duration and the filter adjustable at run time through its state.
+When its repeating real-time timer finishes in PostUpdate, every 1 second by default and at most one logging pass per update, the Hearth diagnostics logger shall visit every enabled diagnostic, or only the enabled diagnostics named in the filter for a set filter, and log at info level with target bevy_diagnostic the smoothed value and suffix, plus the average for a maximum history above 1, of each visited diagnostic that has a history, or in debug mode log at debug level with the default module target the pretty debug form of every visited diagnostic, with or without history, with the timer duration, whose change resets the elapsed time, and the filter adjustable at run time through its state.
 
 #### Scenario: Acceptance
 
@@ -162,23 +170,29 @@ When its repeating real-time timer finishes, every 1 second by default, the Hear
 - **WHEN** add_filter(fps) is called twice and remove_filter(fps) is called twice
 - **THEN** the calls return true, false, true and false
 
+#### Scenario: Debug mode without history
+
+- **GIVEN** the logger in debug mode with no filter and one enabled diagnostic with no measurements
+- **WHEN** one logging pass occurs
+- **THEN** one debug line with the debug form of that diagnostic is written and no info line is written
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that logs every diagnostic despite the filter
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-164 fails
 
-Source: Bevy v0.20.1 `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:17`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:31`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:38`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:45`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:55`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:64`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:73`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:80`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:85`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:90`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:117`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:124`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:146`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:188`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:198`.
+Source: Bevy v0.20.1 `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:17`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:31`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:38`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:45`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:55`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:64`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:73`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:80`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:85`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:90`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:117`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:124`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:146`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:188`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:198`, `crates/bevy_diagnostic/src/log_diagnostics_plugin.rs:203`.
 
 Bridge ops: none in ABI v3 for the wasm-gc console sink: console logging is a bridge gap (design.md).
 
 ### Requirement: HFD-165 System information diagnostics
 
-The Hearth system information plugin shall register on MoonBit native for Linux, Windows and macOS the CPU and memory usage diagnostics for system and process, in percent except process memory in GiB, refresh them at most once per host minimum CPU refresh interval with process CPU divided by the CPU count, and fill a system information resource, and on wasm-gc, as Bevy does on unsupported targets, register no diagnostics, log one platform not supported warning and fill that resource with Unknown.
+The Hearth system information plugin shall register on MoonBit native for Linux, Windows and macOS the CPU and memory usage diagnostics for system and process, in percent except process memory in GiB, refresh them on the first poll and then at most once per host minimum CPU refresh interval with process CPU divided by the CPU count and both process values 0 for a process that is not found, with the system information resource filled at diagnostics plugin build time, and on wasm-gc, as Bevy does on unsupported targets, register no diagnostics, log one platform not supported warning and fill that resource with Unknown.
 
 #### Scenario: Acceptance
 
-- **GIVEN** the plugin on MoonBit native and on wasm-gc
+- **GIVEN** the diagnostics plugin and the system information plugin on MoonBit native and on wasm-gc
 - **WHEN** one second of updates runs
 - **THEN** native records the four paths with the three percent values between 0 and 100 and process/mem_usage as a non-negative GiB value, and wasm-gc records none, logs one warning and reports Unknown for every system information field
 
@@ -188,6 +202,6 @@ The Hearth system information plugin shall register on MoonBit native for Linux,
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-165 fails
 
-Source: Bevy v0.20.1 `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:23`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:32`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:34`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:36`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:38`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:48`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:106`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:146`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:213`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:229`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:297`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:301`.
+Source: Bevy v0.20.1 `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:23`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:32`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:34`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:36`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:38`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:48`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:106`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:146`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:213`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:229`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:297`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:301`, `crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs:200`, `crates/bevy_diagnostic/src/lib.rs:46`.
 
 Bridge ops: none: native uses a host extern for process and memory statistics; wasm-gc needs only the console sink gap.
