@@ -24,9 +24,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-131 WESL import paths
 
-When a WESL shader is created, the Hearth shader module shall derive its import path from the path without its extension, as a custom path joining the non-empty folders with :: for an embedded:// path and as an asset path prefixed with / otherwise, and collect the absolute and package import candidates of its parsed source without duplicates.
+When a WESL shader is created, the Hearth shader module shall derive its import path from the path without its extension, as a custom path joining the non-empty folders with :: for an embedded:// path and as an asset path prefixed with / otherwise, and collect without duplicates the absolute and package import candidates of its parsed source, skipping relative imports, shortening a package name that contains / to its last segment, and collecting none for a source that does not parse.
 
-Source: Bevy v0.20.1 `crates/bevy_shader/src/shader.rs:176`, `crates/bevy_shader/src/shader.rs:204`, `crates/bevy_shader/src/shader.rs:8`, `crates/bevy_shader/src/shader_cache.rs:11`.
+Source: Bevy v0.20.1 `crates/bevy_shader/src/shader.rs:176`, `crates/bevy_shader/src/shader.rs:204`, `crates/bevy_shader/src/shader.rs:8`, `crates/bevy_shader/src/shader.rs:31`, `crates/bevy_shader/src/shader.rs:60`, `crates/bevy_shader/src/shader.rs:76`, `crates/bevy_shader/src/shader_cache.rs:11`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -41,6 +41,12 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 - **GIVEN** a WESL shader at shaders/root.wesl
 - **WHEN** it is created
 - **THEN** its import path is the asset path /shaders/root
+
+#### Scenario: Item import candidates
+
+- **GIVEN** a WESL shader at shaders/root.wesl whose source holds import bevy_pbr::render::lighting::brighten;
+- **WHEN** it is created
+- **THEN** its imports are the custom paths bevy_pbr::render::lighting and bevy_pbr::render::lighting::brighten, in that order
 
 #### Scenario: Negative control
 
@@ -70,9 +76,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-133 Shader loader
 
-When a file with the extension spv, wgsl or wesl is loaded, the Hearth shader module shall create a shader of the matching kind, apply the shader definitions from its settings only to a WESL shader, add as file dependencies the asset path imports of a WESL shader whose wesl file can be read, and fail with a parse error for a wgsl or wesl file that is not UTF-8.
+When a file with the extension spv, wgsl or wesl is loaded, the Hearth shader module shall create a shader of the matching kind, apply the shader definitions from its settings only to a WESL shader and log a warning for definitions given to another kind, add as file dependencies the asset path imports of a WESL shader whose wesl file can be read, fail with an I/O error for a file that cannot be read, and fail with a parse error for a wgsl or wesl file that is not UTF-8.
 
-Source: Bevy v0.20.1 `crates/bevy_shader/src/shader.rs:268`, `crates/bevy_shader/src/shader.rs:294`, `crates/bevy_shader/src/shader.rs:307`, `crates/bevy_shader/src/shader.rs:341`.
+Source: Bevy v0.20.1 `crates/bevy_shader/src/shader.rs:268`, `crates/bevy_shader/src/shader.rs:287`, `crates/bevy_shader/src/shader.rs:288`, `crates/bevy_shader/src/shader.rs:294`, `crates/bevy_shader/src/shader.rs:307`, `crates/bevy_shader/src/shader.rs:341`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -116,9 +122,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-135 Shader cache compilation
 
-When a pipeline requests a loaded shader with a list of definitions, the Hearth shader module shall record the pipeline as a user of that shader, compose a WESL shader with its imports and those definitions, pass WGSL and SPIR-V source through unchanged, and cache the loaded module per shader and ordered definition list.
+When a pipeline requests a shader with a list of definitions, the Hearth shader module shall return the shader not loaded error for a shader that is not set, and otherwise record the pipeline as a user of that shader, compose a WESL shader with its imports and those definitions, turning boolean definitions into condition flags and integer definitions into true flags and constants of the virtual constants module, pass WGSL and SPIR-V source through unchanged, and cache the loaded module per shader and ordered definition list.
 
-Source: Bevy v0.20.1 `crates/bevy_shader/src/shader_cache.rs:178`, `crates/bevy_shader/src/shader_cache.rs:208`, `crates/bevy_shader/src/shader_cache.rs:212`, `crates/bevy_shader/src/shader_cache.rs:249`, `crates/bevy_shader/src/shader_cache.rs:338`.
+Source: Bevy v0.20.1 `crates/bevy_shader/src/shader_cache.rs:178`, `crates/bevy_shader/src/shader_cache.rs:187`, `crates/bevy_shader/src/shader_cache.rs:208`, `crates/bevy_shader/src/shader_cache.rs:212`, `crates/bevy_shader/src/shader_cache.rs:256`, `crates/bevy_shader/src/shader_cache.rs:262`, `crates/bevy_shader/src/shader_cache.rs:280`, `crates/bevy_shader/src/shader_cache.rs:338`, `crates/bevy_shader/src/shader_cache.rs:485`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -130,6 +136,12 @@ Bevy tests as scenario evidence: `import_resolution` (crates/bevy_shader/src/sha
 - **WHEN** the root shader is requested with the definition BRIGHT true
 - **THEN** the composed source contains fn fragment, * 2.0 and + 0.1
 
+#### Scenario: Constants module
+
+- **GIVEN** a WESL shader at shaders/constants_user.wesl with its own definition UInt BATCH_SIZE 4 that reads constants::MATERIAL_BIND_GROUP and constants::BATCH_SIZE
+- **WHEN** it is requested with the definition UInt MATERIAL_BIND_GROUP 2
+- **THEN** the composed source contains = 2; and = 4;
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build: a build that leaves imports unresolved
@@ -138,9 +150,9 @@ Bevy tests as scenario evidence: `import_resolution` (crates/bevy_shader/src/sha
 
 ### Requirement: HAS-136 Shader import availability
 
-If a requested shader has an import that is not yet set in the cache, then the Hearth shader module shall return the shader import not yet available error, and compile the shader on a later request after the import is set.
+If a requested shader has an import that is not yet set in the cache, then the Hearth shader module shall return the shader import not yet available error, log one unresolved import warning per shader until the next shader is set, and compile the shader on a later request after the import is set.
 
-Source: Bevy v0.20.1 `crates/bevy_shader/src/shader_cache.rs:192`, `crates/bevy_shader/src/shader_cache.rs:294`, `crates/bevy_shader/src/shader_cache.rs:39`, `crates/bevy_shader/src/shader_cache.rs:383`.
+Source: Bevy v0.20.1 `crates/bevy_shader/src/shader_cache.rs:192`, `crates/bevy_shader/src/shader_cache.rs:294`, `crates/bevy_shader/src/shader_cache.rs:295`, `crates/bevy_shader/src/shader_cache.rs:39`, `crates/bevy_shader/src/shader_cache.rs:379`, `crates/bevy_shader/src/shader_cache.rs:383`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -160,9 +172,9 @@ Bevy tests as scenario evidence: `import_retry` (crates/bevy_shader/src/shader_c
 
 ### Requirement: HAS-137 Shader cache invalidation
 
-When a shader is set or removed in the shader cache, the Hearth shader module shall clear the cached modules of that shader and of every shader that imports it, including through cyclic imports, and return the ids of the pipelines that used them.
+When a shader is set or removed in the shader cache, the Hearth shader module shall clear the cached modules of that shader, of every shader that imports it, including through cyclic imports, and, on set, of a different shader previously registered at the same WESL module path, and return the ids of the pipelines that used them.
 
-Source: Bevy v0.20.1 `crates/bevy_shader/src/shader_cache.rs:356`, `crates/bevy_shader/src/shader_cache.rs:378`, `crates/bevy_shader/src/shader_cache.rs:437`.
+Source: Bevy v0.20.1 `crates/bevy_shader/src/shader_cache.rs:356`, `crates/bevy_shader/src/shader_cache.rs:361`, `crates/bevy_shader/src/shader_cache.rs:349`, `crates/bevy_shader/src/shader_cache.rs:378`, `crates/bevy_shader/src/shader_cache.rs:411`, `crates/bevy_shader/src/shader_cache.rs:437`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -182,9 +194,9 @@ Bevy tests as scenario evidence: `import_resolution` (crates/bevy_shader/src/sha
 
 ### Requirement: HAS-138 Library definition scoping
 
-When a WESL shader is composed, the Hearth shader module shall apply the shader definitions of every shader in its transitive import closure, then the requested definitions, then its own definitions, so that a library definition reaches only shaders that import that library.
+When a WESL shader is composed, the Hearth shader module shall apply the shader definitions of every shader in its transitive import closure, then the requested definitions, then its own definitions, a later definition of the same name replacing an earlier one, so that a library definition reaches only shaders that import that library.
 
-Source: Bevy v0.20.1 `crates/bevy_shader/src/shader_cache.rs:230`, `crates/bevy_shader/src/shader_cache.rs:249`, `crates/bevy_shader/src/shader_cache.rs:479`.
+Source: Bevy v0.20.1 `crates/bevy_shader/src/shader_cache.rs:230`, `crates/bevy_shader/src/shader_cache.rs:240`, `crates/bevy_shader/src/shader_cache.rs:249`, `crates/bevy_shader/src/shader_cache.rs:250`, `crates/bevy_shader/src/shader_cache.rs:485`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 

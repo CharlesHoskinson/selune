@@ -46,9 +46,9 @@ Bevy tests as scenario evidence: `get_asset_processor_by_name` (crates/bevy_asse
 
 ### Requirement: HAS-088 Asset processing
 
-When the processor processes a source asset whose hash or process dependencies differ from its recorded processed info, the Hearth asset module shall follow the action in its meta file (run the named processor, copy the bytes for a load action, or skip the asset for an ignore action), else run the default processor for its full extension, else copy the bytes, and write the output and a meta file holding the new processed info through the processed writer of its source.
+When the processor processes a source asset whose hash or process dependencies differ from its recorded processed info, the Hearth asset module shall follow the action in its meta file (run the named processor, copy the bytes for a load action, or skip the asset for an ignore action), else run the default processor registered for its exact full extension, else copy the bytes under the default meta of the loader for its extension or, with no loader, an ignore meta, and write the output and a meta file holding the new processed info through the processed writer of its source.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:1053`, `crates/bevy_asset/src/processor/mod.rs:1075`, `crates/bevy_asset/src/processor/mod.rs:1165`, `crates/bevy_asset/src/processor/mod.rs:1225`, `crates/bevy_asset/src/processor/mod.rs:1218`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:1053`, `crates/bevy_asset/src/processor/mod.rs:1075`, `crates/bevy_asset/src/processor/mod.rs:1086`, `crates/bevy_asset/src/processor/mod.rs:1165`, `crates/bevy_asset/src/processor/mod.rs:1225`, `crates/bevy_asset/src/processor/mod.rs:1218`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -74,9 +74,9 @@ Bevy tests as scenario evidence: `no_meta_or_default_processor_copies_asset` (cr
 
 ### Requirement: HAS-089 Load transform and save
 
-When the load-transform-and-save processor runs, the Hearth asset module shall load the source with its loader and loader settings, record the load dependencies as process dependencies, transform the loaded asset and its labeled sub-assets with the transformer settings, save the result with the saver settings, and write a processed meta file whose load action names the saver output loader by full type path with the loader settings returned by the saver.
+When the load-transform-and-save processor runs, the Hearth asset module shall load the source with its loader and loader settings, record the load dependencies as process dependencies, pass the loaded asset with its labeled sub-assets and the transformer settings to the transformer, which decides whether to change the root value or any sub-asset, save the asset it returns with its labeled sub-assets using the saver settings, and write a processed meta file whose load action names the saver output loader by full type path with the loader settings returned by the saver.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/process.rs:194`, `crates/bevy_asset/src/processor/process.rs:348`, `crates/bevy_asset/src/processor/process.rs:268`, `crates/bevy_asset/src/processor/mod.rs:1218`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/process.rs:194`, `crates/bevy_asset/src/processor/process.rs:348`, `crates/bevy_asset/src/processor/process.rs:207`, `crates/bevy_asset/src/processor/process.rs:268`, `crates/bevy_asset/src/processor/mod.rs:1218`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -84,7 +84,7 @@ Bevy tests as scenario evidence: `asset_processor_transforms_asset_default_proce
 
 #### Scenario: Acceptance
 
-- **GIVEN** a default processor for cool.ron that loads CoolText, appends _def to its text and saves it with CoolTextSaver
+- **GIVEN** a default processor for cool.ron that loads CoolText, appends _def to the root asset text only, leaving sub-assets untouched, and saves it with CoolTextSaver
 - **WHEN** abc.cool.ron with text abc is processed
 - **THEN** the processed file holds text abc_def and its meta has a load action naming the CoolTextSaver output loader
 
@@ -96,9 +96,11 @@ Bevy tests as scenario evidence: `asset_processor_transforms_asset_default_proce
 
 ### Requirement: HAS-090 Hash-based reprocessing
 
-When the processor starts or a source changes, the Hearth asset module shall hash the meta bytes followed by the source bytes, skip an asset whose hash equals its recorded hash and whose recorded process dependencies all keep their recorded full hashes, process it otherwise, and queue the dependents of each processed asset for processing.
+When the processor starts or a source changes, the Hearth asset module shall hash the meta bytes followed by the source bytes, skip an asset whose hash equals its recorded hash and whose recorded process dependencies all keep their recorded full hashes, process it otherwise, queue the dependents of each processed asset for processing, and run the processor of an asset at most once for one change of its source or process dependencies.
 
 Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:1108`, `crates/bevy_asset/src/meta.rs:285`, `crates/bevy_asset/src/processor/mod.rs:1125`, `crates/bevy_asset/src/processor/mod.rs:1641`.
+
+Deviation from Bevy v0.20.1: Bevy can process an asset twice when its startup task and the task queued by a reprocessed dependency both pass the hash check, so dep_changed runs the transformer twice; its own test accepts 2 or 3 runs only until double processing is prevented (`crates/bevy_asset/src/processor/tests.rs:1658`, `crates/bevy_asset/src/processor/mod.rs:1125`, `crates/bevy_asset/src/processor/mod.rs:1641`). Hearth processes each changed asset once (Q5-rule).
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -108,7 +110,7 @@ Bevy tests as scenario evidence: `nested_loads_of_processed_asset_reprocesses_on
 
 - **GIVEN** a processed source with no_deps, source_changed, dep_unchanged depending on no_deps and dep_changed depending on source_changed, then source_changed rewritten to DIFFERENT
 - **WHEN** the processor restarts
-- **THEN** only source_changed and dep_changed are transformed again (2 or 3 transformer runs), giving DIFFERENT processed and dep_changed processed DIFFERENT processed, and the other two keep their processed bytes
+- **THEN** only source_changed and dep_changed are transformed again (exactly 2 transformer runs), giving DIFFERENT processed and dep_changed processed DIFFERENT processed, and the other two keep their processed bytes
 
 #### Scenario: Negative control
 
@@ -140,9 +142,11 @@ Bevy tests as scenario evidence: `clears_invalid_data_from_processed_dir` (crate
 
 ### Requirement: HAS-092 Processor transaction log
 
-The Hearth asset module shall append a Begin entry for a path before writing its processed output and an End entry only after its output and meta are written, in the transaction log, by default imported_assets/log, under the asset base path on native targets, and at the next processor start treat a missing log as empty, delete the processed asset and meta of each path that began without ending, and delete all processed assets of every processed source for a log that cannot be read or holds an unrecoverable error entry, a duplicate Begin or an End without a Begin.
+The Hearth asset module shall append a Begin entry for a path before writing its processed output and an End entry only after its output and meta are written, in the transaction log, by default imported_assets/log under the asset base path on native targets and as a relative path on wasm32, and at the next processor start treat a missing log as empty, delete the processed asset and meta of each path that began without ending, delete all processed assets of every processed source for a log that cannot be read or parsed, holds an unrecoverable error entry, a duplicate Begin or an End without a Begin, or has an unfinished path whose processed files cannot be removed, then replace the log with a new empty log, and stop the processor with an error, without terminating the process, for a failed deletion of all processed assets, a failed creation of the new log or a failed write of a log entry.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:1164`, `crates/bevy_asset/src/processor/mod.rs:1242`, `crates/bevy_asset/src/processor/log.rs:119`, `crates/bevy_asset/src/processor/log.rs:121`, `crates/bevy_asset/src/processor/log.rs:137`, `crates/bevy_asset/src/processor/log.rs:76`, `crates/bevy_asset/src/processor/mod.rs:1277`, `crates/bevy_asset/src/processor/mod.rs:1319`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:1164`, `crates/bevy_asset/src/processor/mod.rs:1242`, `crates/bevy_asset/src/processor/log.rs:119`, `crates/bevy_asset/src/processor/log.rs:123`, `crates/bevy_asset/src/processor/log.rs:137`, `crates/bevy_asset/src/processor/log.rs:161`, `crates/bevy_asset/src/processor/log.rs:76`, `crates/bevy_asset/src/processor/log.rs:168`, `crates/bevy_asset/src/processor/mod.rs:1277`, `crates/bevy_asset/src/processor/mod.rs:1279`, `crates/bevy_asset/src/processor/mod.rs:1319`.
+
+Deviation from Bevy v0.20.1: Bevy panics when removing all processed assets fails, when the new log cannot be created and when a Begin or End entry cannot be written, which terminates processing (`crates/bevy_asset/src/processor/mod.rs:1329`, `crates/bevy_asset/src/processor/mod.rs:1337`, `crates/bevy_asset/src/processor/mod.rs:237`, `crates/bevy_asset/src/processor/mod.rs:250`). Hearth stops the processor with an error instead (Q5-rule).
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -160,9 +164,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-093 Default processor meta files
 
-When a default meta file is written for a path through the processor, the Hearth asset module shall return a meta already exists error for a path whose unprocessed source already has a meta file, and otherwise write to the unprocessed source a process meta with default settings that names the default processor for its full extension by short type path for a short path that resolves to one processor and by full type path otherwise, or the default loader meta for an extension with no default processor.
+When a default meta file is written for a path through the processor, the Hearth asset module shall return a meta already exists error for a path whose unprocessed source already has a meta file, and otherwise write to the unprocessed source a process meta with default settings that names the default processor for its full extension by short type path for a short path that resolves to one processor and by full type path otherwise, or the default loader meta for an extension with no default processor, and return a missing loader error for an extension with neither, an IO or HTTP error from a failed check for an existing meta, and a missing source or missing writer error.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:433`, `crates/bevy_asset/src/processor/mod.rs:448`, `crates/bevy_asset/src/processor/mod.rs:466`, `crates/bevy_asset/src/server/mod.rs:1659`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/processor/mod.rs:433`, `crates/bevy_asset/src/processor/mod.rs:448`, `crates/bevy_asset/src/processor/mod.rs:466`, `crates/bevy_asset/src/processor/mod.rs:471`, `crates/bevy_asset/src/server/mod.rs:1659`, `crates/bevy_asset/src/server/mod.rs:1664`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -188,9 +192,11 @@ Bevy tests as scenario evidence: `writes_short_default_meta_for_processor` (crat
 
 ### Requirement: HAS-094 Reading processed and source assets
 
-Where the asset mode is processed and the asset processor is enabled, the Hearth asset module shall make each asset or meta read through the processed reader of a source wait until that path is processed and each directory read wait until processing finishes, return a not found error for a path whose processing failed or that the processor does not know, hold the transaction lock of the path while reading, and read the bytes of the asset being processed from the unprocessed reader of its source.
+Where the asset mode is processed and the asset processor is enabled (by default when the asset_processor cargo feature is on), the Hearth asset module shall make each asset or meta read through the processed reader of a source wait until that path is processed and each directory listing or directory check wait until processing finishes, return a not found error for a path whose processing failed or that the processor does not know, hold the transaction lock of the path while reading, read the bytes of the asset being processed from the unprocessed reader of its source, and serve nested loads made during processing from the processed reader.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/io/processor_gated.rs:49`, `crates/bevy_asset/src/io/processor_gated.rs:103`, `crates/bevy_asset/src/io/source.rs:580`, `crates/bevy_asset/src/processor/mod.rs:166`, `crates/bevy_asset/src/lib.rs:383`, `crates/bevy_asset/src/processor/mod.rs:1179`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/io/processor_gated.rs:49`, `crates/bevy_asset/src/io/processor_gated.rs:72`, `crates/bevy_asset/src/io/processor_gated.rs:103`, `crates/bevy_asset/src/io/processor_gated.rs:114`, `crates/bevy_asset/src/io/source.rs:580`, `crates/bevy_asset/src/processor/mod.rs:166`, `crates/bevy_asset/src/lib.rs:386`, `crates/bevy_asset/src/processor/mod.rs:1179`.
+
+Known Bevy quirk (copied): a processor whose loader makes nested loads of source files that have themselves been processed into another format reads the processed bytes, so xyz.gltfx listing abc.gltf and def.gltf gets no processed output; Bevy tracks this as issue 21269 (`crates/bevy_asset/src/processor/tests.rs:1061`, `crates/bevy_asset/src/processor/tests.rs:1078`).
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 

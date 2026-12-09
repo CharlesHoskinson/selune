@@ -4,9 +4,9 @@
 
 ### Requirement: HAS-079 Asset loader contract
 
-When an asset loader runs, the Hearth asset module shall pass it a reader for the asset bytes, the loader settings from the meta file or else from the loader default meta, after any caller settings transform, and a load context for the asset path, finish the returned asset with that context, and report a loader error as an asset loader error that names the path and the loader, or a loader panic as a loader panic error.
+When an asset loader runs, the Hearth asset module shall pass it a reader for the asset bytes, the loader settings from a meta file that exists and that the meta check allows reading, or else from the loader default meta, after the settings transform stored with the handle and then any caller settings transform, and a load context for the asset path, finish the returned asset with that context, and report a loader error as an asset loader error that names the path and the loader, or a loader panic as a loader panic error that names the path and the loader.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/loader.rs:85`, `crates/bevy_asset/src/server/mod.rs:581`, `crates/bevy_asset/src/server/mod.rs:1379`, `crates/bevy_asset/src/server/mod.rs:1481`, `crates/bevy_asset/src/server/mod.rs:1512`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/loader.rs:85`, `crates/bevy_asset/src/server/mod.rs:581`, `crates/bevy_asset/src/server/mod.rs:1379`, `crates/bevy_asset/src/server/mod.rs:1396`, `crates/bevy_asset/src/server/mod.rs:1481`, `crates/bevy_asset/src/server/mod.rs:1507`, `crates/bevy_asset/src/server/mod.rs:1512`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -48,6 +48,8 @@ When a loader adds a labeled sub-asset to its load context, the Hearth asset mod
 
 Source: Bevy v0.20.1 `crates/bevy_asset/src/loader.rs:467`, `crates/bevy_asset/src/loader.rs:488`, `crates/bevy_asset/src/loader.rs:502`, `crates/bevy_asset/src/loader.rs:546`, `crates/bevy_asset/src/loader.rs:635`.
 
+Known Bevy quirk (copied): adding a second sub-asset under an existing label silently replaces the first, which a TODO says should probably be an error, citing `crates/bevy_asset/src/loader.rs:519`.
+
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 Bevy tests as scenario evidence: `load_dependencies` (crates/bevy_asset/src/lib.rs:1064), `loading_two_subassets_does_not_start_two_loads` (crates/bevy_asset/src/lib.rs:2844).
@@ -66,9 +68,9 @@ Bevy tests as scenario evidence: `load_dependencies` (crates/bevy_asset/src/lib.
 
 ### Requirement: HAS-082 Load context dependencies
 
-When a loader starts a deferred load of another path or reads the raw bytes of another asset through its load context, the Hearth asset module shall use that path as given from its asset source root without resolving it against the loading asset, record the handle of each started load as a dependency, and record a path whose bytes were read as a loader dependency.
+When a loader starts a deferred load of another path or reads the raw bytes of another asset through its load context, the Hearth asset module shall use that path as given from its asset source root without resolving it against the loading asset, record the handle of each deferred load as a dependency whether or not dependency loading is enabled, except a default handle returned for an empty or refused path, fail a byte read of an empty path with the empty path error, and record a path whose bytes were read as a loader dependency with its processed full hash in a hash-populating load and a default hash in any other load.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/loader.rs:578`, `crates/bevy_asset/src/loader.rs:693`, `crates/bevy_asset/src/loader_builders.rs:113`, `crates/bevy_asset/src/loader_builders.rs:227`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/loader.rs:578`, `crates/bevy_asset/src/loader.rs:693`, `crates/bevy_asset/src/loader_builders.rs:113`, `crates/bevy_asset/src/loader_builders.rs:136`, `crates/bevy_asset/src/loader_builders.rs:227`, `crates/bevy_asset/src/loader_builders.rs:255`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -88,9 +90,9 @@ Bevy tests as scenario evidence: `load_dependencies` (crates/bevy_asset/src/lib.
 
 ### Requirement: HAS-083 Nested immediate loads
 
-When a loader performs an immediate nested load, the Hearth asset module shall fail with the empty path error for an empty path or the unsupported sub-asset error for a path with a label, and otherwise load the asset inside the current load with its meta settings after any settings override, return its value or fail on a type mismatch, and record the path as a loader dependency with its processed hash.
+When a loader performs an immediate nested load, the Hearth asset module shall fail with the empty path error for an empty path or the unsupported sub-asset error for a path with a label, and otherwise load the asset inside the current load with the settings of its meta file, or of the loader default meta for a load from a supplied reader or without a read meta file, after any settings override, return its value or fail on a type mismatch, and record the path as a loader dependency with its processed hash.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/loader_builders.rs:266`, `crates/bevy_asset/src/loader_builders.rs:338`, `crates/bevy_asset/src/loader.rs:651`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/loader_builders.rs:266`, `crates/bevy_asset/src/loader_builders.rs:277`, `crates/bevy_asset/src/loader_builders.rs:304`, `crates/bevy_asset/src/loader_builders.rs:338`, `crates/bevy_asset/src/loader.rs:651`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -116,9 +118,9 @@ Bevy tests as scenario evidence: `error_on_nested_immediate_load_of_subasset` (c
 
 ### Requirement: HAS-084 Unapproved nested loads
 
-If a loader requests a deferred nested load, typed or untyped, of an unapproved path while dependencies are loaded and the mode is Deny without override or is Forbid, then the Hearth asset module shall log the unapproved path error, return the default handle without starting a load or recording a dependency, and still finish the outer load.
+If a loader requests a deferred nested load, typed, erased or untyped, of an unapproved path while dependencies are loaded and the mode is Deny without override or is Forbid, then the Hearth asset module shall log the unapproved path error, return the default handle without starting a load or recording a dependency, and still finish the outer load.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/loader_builders.rs:113`, `crates/bevy_asset/src/loader_builders.rs:227`, `crates/bevy_asset/src/server/mod.rs:375`, `crates/bevy_asset/src/server/mod.rs:2075`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/loader_builders.rs:113`, `crates/bevy_asset/src/loader_builders.rs:227`, `crates/bevy_asset/src/server/mod.rs:375`, `crates/bevy_asset/src/server/mod.rs:450`, `crates/bevy_asset/src/server/mod.rs:2075`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -138,7 +140,7 @@ Bevy tests as scenario evidence: `unapproved_path_deny_does_not_panic_in_nested_
 
 ### Requirement: HAS-085 Asset meta files
 
-The Hearth asset module shall write new asset meta files in RON with meta_format_version 1.0, an asset action of Load with a loader and settings, Process with a processor and settings, or Ignore, omitting absent processed info, and read meta files back from RON without checking the format version.
+The Hearth asset module shall write new asset meta files in pretty-printed RON with LF line endings on every target and meta_format_version 1.0, an asset action of Load with a loader and settings, Process with a processor and settings, or Ignore, omitting absent processed info, and read meta files back from RON without checking the format version.
 
 Source: Bevy v0.20.1 `crates/bevy_asset/src/meta.rs:31`, `crates/bevy_asset/src/meta.rs:54`, `crates/bevy_asset/src/meta.rs:63`, `crates/bevy_asset/src/meta.rs:188`, `crates/bevy_asset/src/loader.rs:106`.
 

@@ -1,0 +1,162 @@
+id	before	change	ruling	note
+HAS-001	correct	none	-	Verified to_bits/from_bits at assets.rs:32,38 and test asset_index_round_trip at 755; scenario values round-trip; citations correct.
+HAS-002	correct	none	-	Verified reserve takes recycled queue first and increments generation (assets.rs:73-77), else next index with generation 0; recycle at 89; scenario values hold.
+HAS-003	correct	none	-	Verified DEFAULT_UUID id.rs:49, INVALID_UUID deprecated since 0.20.0 id.rs:57, invalid() 65, Default 89, Handle default handle.rs:212; citations correct.
+HAS-004	correct	none	-	Verified try_typed id.rs:252 and TryFrom 406-418 returns TypeIdMismatch{expected,found}; conversion test at 561; citations correct.
+HAS-005	partial	statement	-	Untyped Ord compares type id first (id.rs:310-315) was not stated; added it. Verified cross-type partial_cmp None, hash includes TypeId, InternalAssetId derive order.
+HAS-006	correct	none	-	Verified StrongHandle fields handle.rs:81, Handle enum 115, id/path/is_uuid/is_strong 171-198, from_uuid test 810; citations correct.
+HAS-007	correct	none	-	Verified Handle hash/ord/eq by id (380-410), UntypedHandle eq/hash/partial_cmp (553-594), cross ops 605-628; tests 731,752,781 match scenario values 123/456.
+HAS-008	partial	statement,citation	-	Added panicking typed() (handle.rs:535) and debug-only check of typed_debug_checked (524) to statement and Source; verified try_from 652 mismatch error.
+HAS-009	partial	citation	-	Behaviour verified; added citations for duplicate_handles increment in get_strong_handle (assets.rs:421) and remove_dropped existence check and events (504).
+HAS-010	partial	citation	-	Behaviour verified (Path load, Handle clone, Value add once then cached, clone_template shares Arc); added citations handle.rs:325 and 337.
+HAS-011	correct	none	-	Verified from_reflect type check handle.rs:142 and strong counts in the test at 820. try_apply type check (ignored test 910, #24111) is new HAS-159.
+HAS-012	partial	citation	-	Behaviour verified incl. typed_debug_checked and from_reflect expect panics; added citations for get_mut 169, ids 193 and id.rs:223 debug-only check.
+HAS-013	partial	statement,citation	-	Added error for untyped handle with unregistered asset type (reflect.rs:342); replaced deserializer cite 488 with enum 288 and DEFAULT_UUID write 333.
+HAS-014	partial	citation	-	Values verified (MAIN_WORLD 1<<0, RENDER_WORLD 1<<1, default both = 3); citations moved to the flag lines 34,36 and default fn 49.
+HAS-015	correct	none	-	Verified reserve (recycled gen+1 or new gen 0), insert, Added queue and strong handle at assets.rs:73 and :401; citations exact.
+HAS-016	correct	none	-	Verified UUID and same-generation index insert with Modified on replace and Added otherwise (assets.rs:143,372,383); scenario order matches.
+HAS-017	partial	statement,ruling	Q5-rule	Bevy panics for an index past the allocated range (assets.rs:149, test comment lib.rs:2398); added deviation returning Removed and named that case in the statement.
+HAS-018	correct	statement	-	Verified get, contains, len, ids, iter; added that index ids come in ascending index order (dense storage enumeration, assets.rs:256,533).
+HAS-019	partial	statement,citation,split	-	into_inner queues Modified at the conversion, not at borrow end; added missing-id case and cites 641,652. Mutable iterator events split to HAS-160.
+HAS-020	partial	citation,ruling	Q5-rule	Statement says no-asset ids return nothing, but Bevy panics for out-of-range index ids (assets.rs:191); added deviation line and cite remove_internal :185.
+HAS-021	correct	none	-	Verified contains check, UUID returns none, duplicate_handles count (assets.rs:412-424). Duplicate count is u16 (assets.rs:295), unbounded overflow not specified.
+HAS-022	correct	citation	-	Verified queue drain, run condition and PostUpdate AssetEventSystems; moved lib.rs:678 to the system line :680.
+HAS-023	correct	none	-	Verified Failed state via process_asset_fail, untyped batch and typed sender in handle_internal_asset_events (server/mod.rs:1920); test values match.
+HAS-024	partial	citation	-	lib.rs:420 pointed at configure_sets, moved to :422 (.after line) and :684 to :686. Drop processing is owned by asset-ids-handles spec.
+HAS-025	wrong	statement,scenario,citation	-	LoadedWithDependencies is never queued (only written at server/mod.rs:209) so it never matches; removed it, added change-table init (asset_changed.rs:262); asset 3 added every frame from 5.
+HAS-026	partial	statement,citation	-	World extension also has load_builder (direct_access_ext.rs:41); added it to statement and citation.
+HAS-027	correct	citation	-	Verified derive for struct and enum variants and container impls; added BTreeMap (lib.rs:562) and enum macro arm (macros lib.rs:67) citations.
+HAS-028	partial	statement,citation	-	init_asset also registers a separate handle provider with the processor server when an AssetProcessor exists (lib.rs:661); added to statement and citation.
+HAS-029	correct	none	-	Verified first :// split, last # label, default source, s://x://y and a#b#c values against parse_internal and parse_asset_path test; citations 125 and 138 correct.
+HAS-030	correct	none	-	Verified four error kinds and check order (InvalidSourceSyntax raised during scan, then label, source, label checks) and test_serialize; enum citation 84 correct.
+HAS-031	partial	statement,scenario	-	Codex finding applied: remove_label and take_label edit in place, take returns the old label, without_label returns a copy; scenario now checks take returns Foo.
+HAS-032	correct	none	-	Verified parent drops label and last segment, keeps source, none when no segment left, against test_parent values; citation 316 correct.
+HAS-033	partial	statement,scenario,citation,ruling	Q5-rule	resolve_str skips parsing for strings starting with # despite doc saying it parses (path.rs:428 vs 493); added deviation, parse-first statement, # fails MissingLabel; cited 488.
+HAS-034	correct	citation	-	Verified pop of base file segment unless base ends with / and test values; added citation path.rs:455 for the pop.
+HAS-035	partial	statement	-	Extension with no dot in the full extension returns the whole full extension; statement now says so. Test values tar.bz2, bz2, Custom, none verified.
+HAS-036	correct	none	-	Verified is_unapproved: Prefix or RootDir, or .. underflow; CurDir ignored; acceptance values match; citation 569 correct.
+HAS-037	partial	citation	-	Statement and scenarios verified; Source cited the io::Error conversion only, added the AssetReaderError enum (mod.rs:50), seekable/not-seekable error (144,158) and AssetReader trait (195).
+HAS-038	partial	citation	-	Behaviour verified against MemoryAssetWriter (flush stores bytes, rename/remove NotFound Io). Source cited write_bytes; added AssetWriterError (mod.rs:323) and AssetWriter trait (337).
+HAS-039	correct	none	-	Verified AssetSourceEvent variants (mod.rs:566), receiver set only when the watcher builds (source.rs:196) and file watcher event mapping.
+HAS-040	partial	statement,citation,ruling	Q5-rule	Seek also fails for Start above i64 max and overflow; unchecked i64 add at mod.rs:746 panics in debug. Narrowed statement, added VecReader/SliceReader cites and overflow deviation.
+HAS-041	partial	statement,scenario,citation	-	Applied Codex: empty extension is replaced, so foo. gives foo.meta (verified with rustc). Added to statement, scenario and a copied-quirk line citing mod.rs:779.
+HAS-042	correct	none	-	Verified AssetSourceId Default/Name, new and as_str and name-based equality (source.rs:43,52,111).
+HAS-043	correct	none	-	Verified build creates reader, writers, processed reader, watchers only when watch flags are on and logs the configured warning (source.rs:170-224).
+HAS-044	correct	none	-	Verified AssetSources::get and writer/processed reader/processed writer errors (source.rs:600,422,430,447); scenario values match.
+HAS-045	correct	none	-	Verified cfg branches for FileAssetReader/Writer and get_base_path order BEVY_ASSET_ROOT, CARGO_MANIFEST_DIR, exe dir (file/mod.rs:25).
+HAS-046	partial	statement,citation	-	Warning string is at source.rs:507 (506 is the cfg) and is logged with the no-watcher prefix at source.rs:205 only when watching is on; fixed citation and statement wording.
+HAS-047	correct	none	-	Verified request mapper, 200 body, 403|404 NotFound with mapped path, other status HttpError (wasm.rs:72-116); scenario values match.
+HAS-048	partial	citation	-	Behaviour verified; added 300 ms value (source.rs:308), missing-path warn (565) and per-batch reset (file_watcher.rs:259); Target now notes the wasm32 compile_error at mod.rs:6.
+HAS-049	correct	none	-	Verified Dir insert creates intermediate dirs, get returns Data with path, memory_dir test values, reader/writer impls.
+HAS-050	partial	statement,citation	-	GatedReader module is cfg(test) only (mod.rs:25-26); added the test-build condition and citation. Gating, one opening per read, buffered openings verified.
+HAS-051	partial	statement,citation	-	is_directory also waits for all processing (processor_gated.rs:109); added it and cites for gate_on_processor (processor/mod.rs:166), get_transaction_lock (1431), wait_until_processed (1449).
+HAS-052	partial	statement,citation	-	wasm32 reads go through fetch_bytes (web.rs:117) so 403|404 give NotFound and other non-200 give HttpError; added that branch and that native NotFound carries the URL.
+HAS-053	partial	statement	-	Cache write failure after a successful download fails the read with Io via save_to_cache ? (web.rs:175); added. Cache dir relative to CWD and no invalidation verified.
+HAS-054	partial	statement,citation	-	remove_asset doc says full path but code removes by embedded asset path; macro passes empty full path without embedded_watcher, so no data for a fix. Copied as quirk, not Q5 fix.
+HAS-055	partial	statement,citation	-	Added non-Windows backslash-to-slash rewrite (issue 14246, mod.rs:259) and the panic message; ambiguity test comment recorded as copied quirk. should_panic tests pin the panic.
+HAS-056	partial	statement,citation	-	Watch root is base path; bytes replaced only for readable ModifiedAsset; other events forwarded; mapped meta change overwrites asset bytes after warning (copied quirk). Target now cites compile_error.
+HAS-057	correct	none	-	Verified defaults assets, imported_assets/Default, Unprocessed, Always, Forbid, None overrides and watch/asset_processor feature fallbacks at lib.rs:332-386.
+HAS-058	correct	none	-	Verified per-mode server construction, Always meta check in processed mode, shared loaders, Startup processor start and registered asset types at lib.rs:353-418.
+HAS-059	correct	none	-	Verified Never and Paths meta check skip the meta read and use loader default meta, with meta transform still applied (mod.rs:1396-1476, 581).
+HAS-060	partial	statement	-	Async untyped load returns the error without logging and untyped deferred load returns the default loaded untyped handle; statement now says so; unapproved defined as rooted, prefix or climbing.
+HAS-061	partial	statement	-	Type candidates apply only to unlabeled typed paths; untyped or labeled paths use all loaders by extension and find none without a match; statement rewritten to match loaders.rs:155-237.
+HAS-062	correct	none	-	Verified reserve creates a pending loader under the type path and push under the same type path broadcasts it to waiting loads (loaders.rs:39-145, 283).
+HAS-063	correct	citation	-	Behaviour verified; added Known Bevy quirk line for ignored settings on a tracked path (info.rs:267 issue 11111, lib.rs:2814 PR 21564); copied since docs and comment match code.
+HAS-064	correct	none	-	Verified getters, None for UUID or untracked ids, NotLoaded fallback and load_dependencies scenario values (mod.rs:1053-1146, lib.rs:1142-1181).
+HAS-065	correct	none	-	Verified failure sets all three states, keeps first direct failure, propagates recursive failure and scenario from dependency_load_states (info.rs:661-727).
+HAS-066	correct	none	-	Verified predicates, UUID counted loaded and untracked not loaded, and resource_are_dependencies_loaded scenario (mod.rs:1149-1222, lib.rs:3426).
+HAS-067	partial	statement	-	Deferred loads log the error, the empty path check runs before the unapproved check; statement now states logging and ordering (mod.rs:2080-2091, 385-389, 458-462).
+HAS-068	partial	statement	-	Error list missed missing loader for extension and for type id, and the meta read error; statement now lists every AssetLoadError variant at mod.rs:2238-2294.
+HAS-069	correct	none	-	Verified get_handle needs a live strong handle, path ids, is_managed and get_path with UUID handling (mod.rs:1226-1327,  Test lib.rs:2912 (issue 20651) moved to HAS-158.
+HAS-070	correct	none	-	Verified handle drop removes pending task and info, and late load results are discarded; tests at lib.rs:2473 and 2531 match.
+HAS-071	partial	statement	-	Loader dependents are reloaded transitively (queue_ancestors) and each reload counts as a started load; statement now says so (mod.rs:1950-2047, 797, 1978).
+HAS-072	correct	none	-	Verified add and add_async: immediate strong handle, no started count, Loaded event, AddAsyncError on failure; manual_asset_management values match.
+HAS-073	partial	statement,ruling	Q5-rule	Skip arm for missing loader by extension is dead since untyped loads report MissingAssetLoader (mod.rs:991-995, 1465); added deviation to skip such files; noted same handle on reload.
+HAS-074	correct	none	-	Verified chained settings, override_unapproved, last guard kept and dropped after the load task (mod.rs:1737-1886, 434); async untyped settings test matches 123.
+HAS-075	partial	statement,scenario,ruling	Q5-rule	Waiters are not woken when a dependency failure propagates (info.rs:670 vs 704, mod.rs:1915), so the wait hangs against its docs; added deviation and dependency-failure scenario.
+HAS-076	partial	statement,scenario	-	Added the missing loader for extension error and pinned the saved meta text (format 1.0, CoolTextLoader, settings ()) from lib.rs:3076-3084.
+HAS-077	correct	statement,scenario,ruling	Q5b	Matched Bevy (count 2, issue 12756). Ruling Q5b fix: one root load for labeled loads, count 1; Deviation line cites lib.rs:2881; added negative control for the Bevy double load.
+HAS-078	correct	none	-	Verified panic messages naming type name or type id and init_asset hint at info.rs:863-870 from MissingHandleProviderError at info.rs:187.
+HAS-079	partial	statement,citation	-	Meta file read only if meta check allows; handle-stored transform applies before caller transform; panic error also names path and loader; cited mod.rs:1396 and 1507.
+HAS-080	correct	none	-	Verified LoadedAsset and ErasedLoadedAsset accessors, type id and name, downcast returns erased asset on mismatch, take and get return none; citations correct.
+HAS-081	correct	citation	-	Verified label handle, scope dependencies, silent replacement of a same-label sub-asset; added Known Bevy quirk line for the TODO at loader.rs:519.
+HAS-082	partial	statement,citation	-	Dependency recorded even without dependency loading, not for default handles; empty byte read fails; loader dependency hash is processed or default; cited builders 136 and 255.
+HAS-083	partial	statement,citation	-	Reader-supplied nested loads use loader default meta, not the meta file; cited builders 277 (subasset error) and 304; error message value verified against test.
+HAS-084	partial	statement,citation	-	Erased deferred loads also go through load_internal; untyped refusal path at server/mod.rs:450 was not cited; added. Deny and Forbid conditions verified at 2075.
+HAS-085	partial	statement	-	Meta serialisation is pretty RON with LF forced on every target (meta.rs:188); added to statement. Default meta test text verified.
+HAS-086	correct	none	-	Verified state transitions (mod.rs:965,356,406,413), set_state broadcasts and the three waits incl. NonExistent; citations exact.
+HAS-087	correct	none	-	Verified short-path-first lookup, Ambiguous list in registration order (mod.rs:771,774), Missing error; scenario values match tests.rs:134.
+HAS-088	partial	statement,citation	-	Copy case meta was unstated: default loader meta or Ignore meta with no loader (mod.rs:1086); default processor uses exact full extension. Added that and mod.rs:1086.
+HAS-089	partial	statement,scenario,citation	-	Applied Codex: transformer receives labeled sub-assets and decides what to change; acceptance transformer changes root only (tests.rs:442). Added process.rs:207.
+HAS-090	partial	statement,scenario,ruling	Q5-rule	Test accepts 2 or 3 runs only until double processing is prevented (tests.rs:1658): added deviation, at most one run per change; scenario now exactly 2 runs.
+HAS-091	correct	none	-	Verified orphan, unreadable and unparsable meta deletion, best-effort empty dir removal and ancestor cleanup; values match tests.rs:1420.
+HAS-092	partial	statement,citation,ruling	Q5-rule	Added wasm32 relative log path, invalid line, failed unfinished removal full wipe, new log; deviation for panics at mod.rs:1329,1337,237,250. Fixed log.rs:121 to 123.
+HAS-093	partial	statement,citation	-	Error kinds understated: added missing loader, IO/HTTP meta-check, missing source/writer errors (mod.rs:471, server/mod.rs:1664). Scenarios match tests.rs:1738,1795.
+HAS-094	partial	statement,citation	-	Added asset_processor feature default (lib.rs:386), is_directory gate, nested loads use processed reader as known quirk (issue 21269, tests.rs:1061). lib.rs:383 to 386.
+HAS-095	correct	none	-	Verified from_loaded, get/mutate by label and id, insert_labeled replace semantics, replace_asset, take_labeled_assets and process.rs:207; citations exact.
+HAS-096	correct	none	-	Verified save_using_saver write, flush, Load meta with OutputLoader full type path and SaveAssetError kinds; scenario matches saver.rs:638.
+HAS-097	correct	none	-	Verified builder label removal, reserved handles with substituted label, replace on same label and build; scenario matches saver.rs:680.
+HAS-098	correct	none	-	Verified 1x1x1 Rgba8UnormSrgb default (four 255 bytes) and transparent 255,255,255,0 against image.rs:1101-1199 and test image_default_size; citations correct.
+HAS-099	partial	statement,citation	-	Added new_fill debug asserts and absent data for formats without pixel size; Known Bevy quirk: docs say panics but checks are debug_assert only; added cites 1131,1214,1218.
+HAS-100	correct	none	-	Verified width/height/size/size_f32 and aspect_ratio expect panic on zero via AspectRatio::try_new; scenario values consistent with image_size test; citations correct.
+HAS-101	partial	statement,citation	-	Added uninitialised in-place resize (sets extent and copy_on_resize) and no-op for formats without pixel size; cited image.rs:1374. Scenarios match resize_in_place tests.
+HAS-102	partial	statement,citation	-	Compressed-format error only arises for grid conversion of an image with data (InvalidTextureFormat); stated named errors and check order; cited image.rs:1503.
+HAS-103	correct	none	-	Verified offset math, OutOfBounds before Uninitialized, WrongDimension per accessor, UnsupportedTextureFormat for Bc1 via pixel_size; tests at 2549/2573/2601 match.
+HAS-104	partial	statement,scenario,citation,ruling	Q5-rule	Statement now one pixel per the doc comment; Q5-rule copy: bytes of other length panic in copy_from_slice (image.rs:1763), misuse of a documented precondition; scenario pins it.
+HAS-105	correct	none	-	Verified convert targets R8Unorm/Rg8Unorm/Rgba8UnormSrgb without grayscale expansion, None for float sources, no data, other targets; convert_keeps_single_channel values match.
+HAS-106	correct	none	-	Verified is_compressed feature checks, from_features mapping and supports() incl ASTC HDR channel and uncompressed true at image.rs:1665,2431,2452.
+HAS-107	correct	none	-	Verified default ClampToEdge/Nearest, lod 0..32, clamp 1, set_anisotropic_filter sets Linear filters; tests 2907/2924 match; citations correct.
+HAS-108	partial	statement,citation	-	Added feature-gated compressed image processor registration and default processor extensions png,jpeg,jpg; fixed registration order; cited image.rs:239 and 258.
+HAS-109	correct	none	-	Verified extension and MIME maps incl jpg/jpeg, ff/farbfeld no MIME, tif/tiff, pam/pbm/pgm/ppm, lowercase matching and feature-gated None at image.rs:329-497.
+HAS-110	partial	statement,scenario,citation	-	Applied Codex: grayscale expansion only on image-crate path; Basis/DDS/KTX2 readers keep R8Unorm and return own errors (InvalidData ktx2.rs:36); named error kinds; added cites.
+HAS-111	partial	statement,scenario,citation	-	Applied Codex: reverse path supports only R8,Rg8,Rgba8Srgb,Bgra8(Srgb),Rgba16F,Rgba32F; Rgba8Unorm/Rgba16Unorm rejected; Known quirk per test note :267; added scenario, cite :228.
+HAS-112	correct	none	-	Verified SerializedImage keeps data, order, descriptor fields, sampler, view fields; drops labels and view formats; sets RENDER_WORLD and copy_on_resize false; test matches.
+HAS-113	partial	statement,citation	-	Added that expansion is skipped under a texture_format override of at most 2 components and the override relabels the image (image_loader.rs:239,255); added serde default and conversion citations.
+HAS-114	correct	none	-	Verified Io, FileTexture with path and ArrayLayout errors and citations; a missing extension panics but the asset server catches it as a loader panic, so no deviation.
+HAS-115	partial	statement,scenario,citation	-	RowHeight and GridSize divide with rounding down; block-format error needs pixel data (image.rs:1503); Grid count scenario now loads PNG as Rgba8Snorm with 72 bytes.
+HAS-116	partial	statement,citation	-	Added hdr and exr feature gates, EXR always-RGBA alpha preference and the Io and image decode errors; citations extended.
+HAS-117	partial	statement,citation	-	Zlib feature is zlib not flate2; zstd_c wins over zstd_rust; added sRGB R8/RG8 to linear and RGB8 to RGBA8 transcodes (ktx2.rs:112,146); test values 4x4 R8Unorm 3 mips 21 bytes verified.
+HAS-118	wrong	statement,scenario,citation	-	KTX2 UASTC uncompressed fallback slices by target format size and panics in Bevy (ktx2.rs:193,209); scenarios moved to Basis RGBA8 and KTX2 BC5 paths; added feature and debug-only checksum.
+HAS-119	partial	statement,citation	-	Added dds feature gate and that a mip count of 0 becomes 1 (dds.rs:70); skybox scenario Bc3RgbaUnormSrgb Cube 96 bytes verified.
+HAS-120	partial	statement,citation	-	Added png feature gate, the no-conversion behaviour and a Known Bevy quirk line: doc says it converts in some cases but code converts nothing (saver.rs:17,60).
+HAS-121	partial	statement,citation	-	Universal backend reads pixel data as 4 channels (universal.rs:44); ctt container citation moved 85 to 87; added UninitializedImage and backend precedence cfg citations.
+HAS-122	correct	none	-	Verified defaults false, Straight, Premultiplied, true at compressed_image_saver/mod.rs:182.
+HAS-123	correct	none	-	Verified env var parsing, trimmed values, empty or 1 gives 4x4, ASTC unorm and sfloat choice, snorm passthrough and CompressionFailed for unknown sizes.
+HAS-124	wrong	statement,scenario,citation,ruling	Q5-rule	Bevy doc and comment say block-compressed input is re-encoded to the same format but ctt.rs:55 rejects it; fixed as deviation, added scenario, depth and video keep UnsupportedFormat.
+HAS-125	correct	none	-	Verified grid rects, padding only between cells, offset excluded from size; scenario 19,1 1,19 19,19 and 34 by 34 matches code.
+HAS-126	correct	none	-	Verified texture_rect returns none for a missing layout or out-of-range index (texture_atlas.rs:223-225).
+HAS-127	correct	none	-	Verified texture_index, handle, texture_rect and uv_rect divided by layout size; ids only recorded for textures added with an asset id.
+HAS-128	partial	statement,citation	-	Added that unconvertible textures leave a blank section with an error log (builder.rs:164), sections exclude padding, and the uninitialized source texture error.
+HAS-129	partial	statement,scenario,citation,ruling	Q5-rule	Added uninitialized errors; Q5-rule copy: MAIN_WORLD assert panic (builder:77) kept, as the add doc makes that usage the caller duty (builder:56); scenario pins the panic.
+HAS-130	correct	none	-	Verified from_wgsl/with_defs/spirv/wesl fields, Disabled validation, AssetPath import path and empty imports at shader.rs:135-217.
+HAS-131	partial	statement,scenario,citation	-	Added skipping of relative imports, package name shortened to last / segment, no imports on parse failure; added item import candidates scenario; cited shader.rs:31,60,76.
+HAS-132	correct	none	-	Verified ShaderRef Default/Handle/Path variants and From impls at shader.rs:357-383.
+HAS-133	partial	statement,citation	-	Added I/O error for unreadable file and warning for defs on non-WESL file; cited shader.rs:287,288.
+HAS-134	correct	none	-	Verified Bool/Int/UInt variants, bare name as Bool true, value_as_string decimal/true/false at shader_cache.rs:115-141.
+HAS-135	partial	statement,scenario,citation	-	Added shader not loaded error, bool defs as flags and int defs as true flags plus constants module; added constants_module scenario (= 2; = 4;); fixed and added citations.
+HAS-136	partial	statement,citation	-	Added one unresolved-import warning per shader until next set_shader (missing_import_logged); cited shader_cache.rs:295,379.
+HAS-137	partial	statement,citation	-	Added clearing of a different shader previously registered at the same WESL module path on set; cited visited loop 361, compile dependents 349 and 411.
+HAS-138	partial	statement,citation	-	Added later-definition-wins rule (flags and BTreeMap insert); fixed citation 479 to constants module at 485, added 240 and 250.
+HAS-139	correct	none	-	Verified ProcessShaderError with render_plain naming module by shader path via display_name; test compile_error_display_names at 610.
+HAS-140	correct	none	-	Verified init_resource, arboard Clipboard::new().ok() under unix/windows plus system_clipboard, String buffer otherwise, no field on wasm32.
+HAS-141	correct	none	-	Verified poll_result Pending take then Taken, Ready replaced by Taken, shared Arc clone sees None at lib.rs:97-112.
+HAS-142	partial	statement,citation	-	Added wasm branches: no window gives not supported, rejected read gives content not available, failed write logged; cited lib.rs:252,260,312,317.
+HAS-143	partial	statement,scenario,citation	-	Not supported is checked before image validation, so scenarios now require an opened clipboard; added read conversion failure for width/height over u32; cited lib.rs:118.
+HAS-144	correct	none	-	Verified five error kinds and arboard mapping incl. Unknown description kept and fallback text Unknown arboard error variant at lib.rs:413-426.
+HAS-145	partial	statement,citation,ruling	Q5-rule	Added device open/warn, always-registered pitch, symphonia feature fix for loader gate (lib.rs:97 vs audio_source.rs:35-36); cited lib.rs:89,103 and audio_output.rs:20.
+HAS-146	partial	scenario,citation	-	PlaybackSettings has no PartialEq; THEN now lists field values. Added DESPAWN and REMOVE citations audio.rs:106,112.
+HAS-147	partial	scenario	-	Negative control (resets volume) was invisible from ONCE volume 1.0; GIVEN now uses volume Linear 0.5 and THEN checks it is kept.
+HAS-148	partial	statement,citation	-	Added scaled emitter translation and origin-with-warning for a spatial player lacking GlobalTransform (audio_output.rs:128). Volume 0.25 scenario verified.
+HAS-149	partial	statement	-	Added PostUpdate and same-source-type condition (With AudioPlayer<T>); despawn and remove sets and citations verified.
+HAS-150	correct	citation	-	Verified gap offsets, first-listener and default gap 4 fallback, component-wise scale and 2D scale; added audio_output.rs:138 ear scaling citation.
+HAS-151	partial	statement,citation	-	Unmuted volume reads back as Linear of the absolute linear value; added toggle mute and stop, empty, position, seek pass-through with citations.
+HAS-152	partial	statement,citation	-	Added PostUpdate change-detection triggers for emitter and ear updates (audio_output.rs:334,352-363); left/right ear scenario verified.
+HAS-153	partial	statement,scenario,citation	-	Infinite claim was wrong for minus infinity dB; split equality (float ==) from total_cmp ordering; scenario adds Linear 10 to 20 dB so the 10log10 fault fails.
+HAS-154	correct	none	-	Verified percentage formulas, clamp on decrease only, scale and clamped fade; scenario values match tests at volume.rs:411 and 435.
+HAS-155	correct	none	-	Verified mul/div rules, compound forms and left-operand conversion; Decibels 6 times 6 gives 12 per volume_ops_mul.
+HAS-156	partial	statement,scenario,ruling,split	Q5-rule	Feature-to-extension map added incl. symphonia; deviation registers loader for symphonia features; negative control now hits wav. Decoder unwrap panic split to HAS-161.
+HAS-157	correct	none	-	Verified SineWave of frequency taken for duration, registered without feature gate at lib.rs:103; citations correct.
+HAS-158	new	new,ruling	Q5-rule	New: no second load while an asset from get_strong_handle is alive; fixes Bevy issue 20651 (lib.rs:2953). Coverage row lib.rs:2912 moved here from HAS-069.
+HAS-159	new	new,ruling	Q5-rule	New: reflected handle apply rejects another asset type; fixes Bevy ignored test handle.rs:910 (issue 24111). Coverage row handle.rs:911 moved here from HAS-011.
+HAS-160	new	new	-	New (split of HAS-019): mutable iterator queues Modified per live slot incl. reserved empty ones; copied quirk at assets.rs:713. Coverage row assets.rs:560 moved from HAS-019.
+HAS-161	new	new,ruling	Q5-rule	New (split of HAS-156): undecodable audio bytes log an error and remove the player; Bevy unwraps and panics at audio_source.rs:101.
