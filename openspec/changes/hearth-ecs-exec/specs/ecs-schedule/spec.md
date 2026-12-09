@@ -6,7 +6,7 @@
 
 When systems or sets are added to a schedule label that has no schedule, the Hearth schedule store shall create a schedule for that label and add the systems or sets to it.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:51`, `crates/bevy_ecs/src/schedule/schedule.rs:225`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:144`, `crates/bevy_ecs/src/schedule/schedule.rs:230`, `crates/bevy_ecs/src/schedule/schedule.rs:257`.
 
 #### Scenario: Acceptance
 
@@ -22,15 +22,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:51`, `crates/bevy
 
 ### Requirement: HEB-140 Temporarily removed schedules
 
-When a schedule is removed temporarily, the Hearth schedule store shall report its label as temporarily removed until the schedule is reinserted under the same label.
+When a schedule held in the store is removed temporarily, the Hearth schedule store shall report its label as temporarily removed until a schedule with that label is inserted or reinserted.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:94`, `crates/bevy_ecs/src/schedule/schedule.rs:82`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:98`, `crates/bevy_ecs/src/schedule/schedule.rs:83`, `crates/bevy_ecs/src/schedule/schedule.rs:102`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a schedule store holding S
 - **WHEN** S is removed temporarily and later reinserted
 - **THEN** between the two calls S is listed as temporarily removed and after reinsert S is present
+
+#### Scenario: Absent label
+
+- **GIVEN** a schedule store without label T
+- **WHEN** T is removed temporarily
+- **THEN** the call returns nothing, T is recorded as an empty label and T is not listed as temporarily removed
 
 #### Scenario: Negative control
 
@@ -42,7 +48,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:94`, `crates/bevy
 
 When systems are removed with a cleanup policy that keeps transitive order, the Hearth schedule builder shall order each predecessor of the removed nodes before each of their successors.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:238`, `crates/bevy_ecs/src/schedule/schedule.rs:1721`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1093`, `crates/bevy_ecs/src/schedule/schedule.rs:1105`, `crates/bevy_ecs/src/schedule/schedule.rs:1042`.
 
 #### Scenario: Acceptance
 
@@ -58,15 +64,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:238`, `crates/bev
 
 ### Requirement: HEB-142 Schedule errors
 
-If a schedule operation needs an uninitialized schedule, a missing set or a missing schedule, then the Hearth schedule store shall return the matching schedule error.
+If a set removal runs on a schedule label the store lacks, names a set the schedule lacks, or queries a schedule graph changed since its last initialization, then the Hearth schedule store shall return the schedule-not-found, set-not-found or uninitialized error respectively.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/error.rs:284`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:246`, `crates/bevy_ecs/src/schedule/schedule.rs:1028`, `crates/bevy_ecs/src/schedule/schedule.rs:1023`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a schedule store without label S
 - **WHEN** systems in a set of S are removed
 - **THEN** a schedule-not-found error is returned
+
+#### Scenario: Missing set
+
+- **GIVEN** an initialized schedule S without set X
+- **WHEN** systems in set X of S are removed
+- **THEN** a set-not-found error is returned and S is unchanged
 
 #### Scenario: Negative control
 
@@ -76,9 +88,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/error.rs:284`.
 
 ### Requirement: HEB-143 Ambiguity detection
 
-Where ambiguity detection is set to error, the Hearth schedule builder shall reject a schedule that holds two systems with conflicting access and no order between them.
+Where ambiguity detection is set to error, the Hearth schedule builder shall reject a schedule that holds two systems with no order between them whose accesses conflict after ambiguity exemptions are applied.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1839`, `crates/bevy_ecs/src/schedule/node.rs:666`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1367`, `crates/bevy_ecs/src/schedule/node.rs:605`, `crates/bevy_ecs/src/schedule/node.rs:615`.
 
 #### Scenario: Acceptance
 
@@ -94,15 +106,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1839`, `crates/be
 
 ### Requirement: HEB-144 Ambiguity exemptions
 
-When a system is declared ambiguous with another system, a set or a component, the Hearth schedule builder shall report no ambiguity for conflicts covered by that declaration.
+When a pair of systems is exempted by an ambiguity declaration between them or their sets, by an ambiguous-with-all declaration on either system, or by store-wide ignored components that cover every component they conflict on, the Hearth schedule builder shall report no ambiguity for that pair.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:193`, `crates/bevy_ecs/src/schedule/schedule.rs:269`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/node.rs:606`, `crates/bevy_ecs/src/schedule/node.rs:623`, `crates/bevy_ecs/src/schedule/schedule.rs:1353`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** two unordered systems that both write A, declared ambiguous with each other, with ambiguity detection set to error
 - **WHEN** the schedule is built
 - **THEN** the build succeeds
+
+#### Scenario: Ignored component does not cover exclusive access
+
+- **GIVEN** an exclusive system and a system writing A, unordered, with A ignored store-wide and ambiguity detection set to error
+- **WHEN** the schedule is built
+- **THEN** the build fails with an ambiguity error for that pair
 
 #### Scenario: Negative control
 
@@ -114,7 +132,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:193`, `crates/bev
 
 Where hierarchy redundancy detection is set to error, the Hearth schedule builder shall reject a schedule whose set hierarchy holds a membership edge implied by other membership edges.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1839`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1243`, `crates/bevy_ecs/src/schedule/schedule.rs:1249`.
 
 #### Scenario: Acceptance
 
@@ -130,9 +148,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1839`.
 
 ### Requirement: HEB-146 System type set ambiguity
 
-If an ordering constraint names the system type set of a function that is added more than once to the schedule, then the Hearth schedule builder shall reject the schedule with a system type set ambiguity error.
+If an ordering constraint or an ambiguity declaration names the system type set of a function that is added more than once to the schedule, then the Hearth schedule builder shall reject the schedule with a system type set ambiguity error.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/node.rs:910`, `crates/bevy_ecs/src/schedule/node.rs:870`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/node.rs:884`, `crates/bevy_ecs/src/schedule/schedule.rs:1269`.
 
 #### Scenario: Acceptance
 
@@ -148,9 +166,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/node.rs:910`, `crates/bevy_ec
 
 ### Requirement: HEB-147 Weak ordering
 
-When two systems or sets are ordered with a weak ordering, the Hearth schedule builder shall add the ordering edge only between members whose accesses conflict.
+When systems or sets are ordered with a weak ordering, the Hearth schedule builder shall keep an ordering only between system pairs it orders directly or transitively whose accesses or run condition accesses conflict, where either is exclusive, or where the earlier one has deferred buffers.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/config.rs:357`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1411`, `crates/bevy_ecs/src/schedule/schedule.rs:1421`, `crates/bevy_ecs/src/schedule/schedule.rs:1521`.
 
 #### Scenario: Acceptance
 
@@ -168,7 +186,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/config.rs:357`.
 
 When an ordering edge is marked to ignore deferred buffers, the Hearth schedule builder shall insert no apply-deferred point for that edge before a system that is not exclusive.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:34`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:156`, `crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:165`.
 
 #### Scenario: Acceptance
 
@@ -186,7 +204,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs
 
 When an unconditional apply-deferred system already lies between two ordered systems, the Hearth schedule builder shall insert no additional apply-deferred point between them.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:27`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:201`, `crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:207`, `crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:111`.
 
 #### Scenario: Acceptance
 
@@ -204,7 +222,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs
 
 Where final apply-deferred is enabled for a schedule, the Hearth scheduler shall apply every pending deferred buffer at the end of each run of that schedule.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:565`, `crates/bevy_ecs/src/schedule/schedule.rs:694`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:294`, `crates/bevy_ecs/src/schedule/executor/single_threaded.rs:165`, `crates/bevy_ecs/src/schedule/schedule.rs:566`.
 
 #### Scenario: Acceptance
 
@@ -220,15 +238,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:565`, `crates/bev
 
 ### Requirement: HEB-151 Seeded shuffle
 
-Where a shuffle seed is set, the Hearth schedule builder shall produce a system order that satisfies every ordering constraint and is the same for every build with that seed.
+Where the debug feature is enabled and a shuffle seed is set, the Hearth schedule builder shall produce a system order that satisfies every ordering constraint and is the same for every build of the same schedule with that seed.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1839`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1306`, `crates/bevy_ecs/src/schedule/schedule.rs:1312`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a schedule with ten unordered systems and two ordering constraints, built twice with seed 7
-- **WHEN** the two orders are compared
-- **THEN** they are equal and both satisfy the constraints
+- **GIVEN** conflicting systems s0, s10, s11, s20 and s21 with s10 and s11 after s0 and s20 and s21 after s10, built with seed 100000001
+- **WHEN** the schedule runs
+- **THEN** the systems run in the order s0, s10, s20, s21, s11, and the same order results on every build with that seed
 
 #### Scenario: Negative control
 
@@ -238,9 +256,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1839`.
 
 ### Requirement: HEB-152 Schedule build passes
 
-When build passes are added to a schedule, the Hearth schedule builder shall run each pass on the dependency graph before the topological sort in the order the passes were added.
+When build passes are added to a schedule, the Hearth schedule builder shall run each pass on the flattened dependency graph before the final topological sort in the order the pass types were first added, keeping one pass per pass type.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/pass.rs:22`, `crates/bevy_ecs/src/schedule/schedule.rs:516`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1289`, `crates/bevy_ecs/src/schedule/schedule.rs:517`.
 
 #### Scenario: Acceptance
 
@@ -256,15 +274,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/pass.rs:22`, `crates/bevy_ecs
 
 ### Requirement: HEB-153 Schedule graph inspection
 
-When a schedule is initialized, the Hearth schedule builder shall list each system with a stable key, its name and its access, and list the system keys of each set.
+While a schedule is initialized and unchanged since, the Hearth schedule builder shall list each system with its key, its name and its access, and list the system keys of each set.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:759`, `crates/bevy_ecs/src/schedule/schedule.rs:1018`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:730`, `crates/bevy_ecs/src/schedule/schedule.rs:1022`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a schedule with systems a and b in set S and system c outside S
 - **WHEN** the system keys of S are listed
 - **THEN** the list holds exactly the keys of a and b
+
+#### Scenario: Changed schedule
+
+- **GIVEN** an initialized schedule to which a system was then added
+- **WHEN** the system keys of a set are listed
+- **THEN** an uninitialized error is returned
 
 #### Scenario: Negative control
 
@@ -274,15 +298,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:759`, `crates/bev
 
 ### Requirement: HEB-154 Schedule-wide settings
 
-When build settings are configured for all schedules, the Hearth schedule store shall apply those settings to every schedule it holds.
+When build settings are configured for all schedules, the Hearth schedule store shall apply those settings to every schedule it holds at that time and not to schedules added later.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:186`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:188`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a store with schedules S1 and S2
 - **WHEN** ambiguity detection is set to error for all schedules
 - **THEN** both schedules report ambiguity detection as error
+
+#### Scenario: Later schedule
+
+- **GIVEN** a store with schedule S1 configured with ambiguity detection set to error
+- **WHEN** schedule S3 is then added
+- **THEN** S3 reports the default ambiguity detection ignore
 
 #### Scenario: Negative control
 
@@ -292,15 +322,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:186`.
 
 ### Requirement: HEB-155 Chain configuration
 
-When a group of systems is configured as chained, the Hearth schedule builder shall add an ordering edge from each member to the next member and no edge outside the group.
+When a group of systems or sets is configured as chained, the Hearth schedule builder shall add an ordering edge from each member to the next member of the group and no other edge for the chain.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:293`, `crates/bevy_ecs/src/schedule/schedule.rs:304`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:940`, `crates/bevy_ecs/src/schedule/schedule.rs:924`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a group (a, b) chained and added after system x
+- **GIVEN** a group (a, b, c) configured as chained
 - **WHEN** the schedule is built
-- **THEN** edges a to b and x to a and x to b exist and no edge orders b before x
+- **THEN** edges a to b and b to c exist and the chain adds no edge from a to c
 
 #### Scenario: Negative control
 

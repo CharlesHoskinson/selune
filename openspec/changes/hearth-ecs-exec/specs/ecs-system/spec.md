@@ -6,7 +6,7 @@
 
 When a function system runs, the Hearth system runtime shall fetch every declared parameter from the world and call the function with those parameters.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/mod.rs:183`, `crates/bevy_ecs/src/system/function_system.rs:497`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/function_system.rs:718`, `crates/bevy_ecs/src/system/function_system.rs:733`.
 
 #### Scenario: Acceptance
 
@@ -22,9 +22,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/mod.rs:183`, `crates/bevy_ecs/s
 
 ### Requirement: HEB-043 System last-run tick
 
-When a system finishes a run, the Hearth system runtime shall store the change tick of that run as the last-run tick of the system.
+When a function system finishes a run, the Hearth system runtime shall store as its last-run tick the change tick taken at the start of that run, or for an exclusive system a change tick newly incremented after the run.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/function_system.rs:88`, `crates/bevy_ecs/src/system/system_param.rs:1600`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/function_system.rs:741`, `crates/bevy_ecs/src/system/function_system.rs:739`, `crates/bevy_ecs/src/system/system_param.rs:1645`.
 
 #### Scenario: Acceptance
 
@@ -40,15 +40,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/function_system.rs:88`, `crates
 
 ### Requirement: HEB-044 System names
 
-The Hearth system runtime shall report the name of a function system as the explicitly set name, or as the name of its function for a system without an explicit name.
+Where the debug feature is enabled, the Hearth system runtime shall report the name of a function system as the name set by with_name, or otherwise as the full type path of its function.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_name.rs:39`, `crates/bevy_ecs/src/system/function_system.rs:62`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/function_system.rs:653`, `crates/bevy_ecs/src/system/function_system.rs:548`, `crates/bevy_ecs/src/system/function_system.rs:585`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a function system made from function move_player and one renamed to custom
+- **GIVEN** a function system made from function move_player and a closure system renamed with with_name to custom, with the debug feature enabled
 - **WHEN** their names are read
-- **THEN** the names are move_player and custom
+- **THEN** the first name ends with move_player as part of its full type path and the second name is custom
 
 #### Scenario: Negative control
 
@@ -58,9 +58,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_name.rs:39`, `crates/bev
 
 ### Requirement: HEB-045 Exclusive systems
 
-When an exclusive system runs, the Hearth system runtime shall give it mutable access to the whole world and run no other system during its run.
+When an exclusive system runs, the Hearth system runtime shall give it mutable access to the whole world, run no other system concurrently with it, and flush the world after it returns.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:219`, `crates/bevy_ecs/src/system/system.rs:45`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/function_system.rs:695`, `crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:533`, `crates/bevy_ecs/src/system/system_param.rs:837`.
 
 #### Scenario: Acceptance
 
@@ -78,7 +78,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:219`, `crates/b
 
 When a system is run once on a world, the Hearth system runtime shall initialize the system, run it, apply its deferred commands and return its output.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system.rs:331`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system.rs:362`, `crates/bevy_ecs/src/system/system.rs:363`, `crates/bevy_ecs/src/system/system.rs:111`.
 
 #### Scenario: Acceptance
 
@@ -94,15 +94,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system.rs:331`.
 
 ### Requirement: HEB-047 Run once with invalid parameters
 
-If a system that is run once has a parameter that fails validation, then the Hearth system runtime shall return a run-system error that carries the validation error instead of running the system.
+If a parameter of a system that is run once fails validation, then the Hearth system runtime shall return without running the system body a skipped run-system error for a skip result, or a failed run-system error carrying the validation error otherwise.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system.rs:369`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system.rs:404`, `crates/bevy_ecs/src/system/system.rs:402`, `crates/bevy_ecs/src/system/system.rs:477`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a system that requires resource R on a world without R
 - **WHEN** the system is run once
-- **THEN** the call returns a run-system error and the system body does not run
+- **THEN** the call returns a failed run-system error whose message contains Resource does not exist and the system body does not run
+
+#### Scenario: Skipped validation
+
+- **GIVEN** a system with a Single of A parameter on a world with no entity holding A
+- **WHEN** the system is run once
+- **THEN** the call returns a skipped run-system error and the system body does not run
 
 #### Scenario: Negative control
 
@@ -114,7 +120,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system.rs:369`.
 
 When a system that takes an input is run with a value, the Hearth system runtime shall pass that value to the input parameter of the system.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/input.rs:41`, `crates/bevy_ecs/src/system/input.rs:114`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/input.rs:121`, `crates/bevy_ecs/src/system/function_system.rs:690`, `crates/bevy_ecs/src/system/function_system.rs:977`.
 
 #### Scenario: Acceptance
 
@@ -130,15 +136,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/input.rs:41`, `crates/bevy_ecs/
 
 ### Requirement: HEB-049 Stored system input
 
-When a system that carries a stored input value is added to a schedule, the Hearth system runtime shall pass the stored value as the input of the system on each run and keep changes the system makes to it.
+When a system that carries a stored input value runs, the Hearth system runtime shall pass the stored value by mutable reference as the system input and keep changes the system makes to it across runs.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/schedule_system.rs:13`, `crates/bevy_ecs/src/system/schedule_system.rs:104`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/schedule_system.rs:69`, `crates/bevy_ecs/src/system/schedule_system.rs:160`, `crates/bevy_ecs/src/system/schedule_system.rs:179`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a counting system wrapped with stored input 0 that increments its input
-- **WHEN** the schedule runs three times
-- **THEN** the stored value is 3
+- **GIVEN** a system wrapped with stored input 42 that increments its input
+- **WHEN** the system is initialized and run once
+- **THEN** the stored value is 43
+
+#### Scenario: Input built from the world
+
+- **GIVEN** a system wrapped with an input built from the world as 5 that increments its input
+- **WHEN** the system is initialized and run once
+- **THEN** the stored value is absent before initialization and 6 after the run
 
 #### Scenario: Negative control
 
@@ -150,7 +162,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/schedule_system.rs:13`, `crates
 
 When two systems are piped, the Hearth system runtime shall pass the output of the first system as the input of the second system and return the output of the second system.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/combinator.rs:470`, `crates/bevy_ecs/src/system/combinator.rs:294`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/combinator.rs:513`, `crates/bevy_ecs/src/system/combinator.rs:514`.
 
 #### Scenario: Acceptance
 
@@ -166,15 +178,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/combinator.rs:470`, `crates/bev
 
 ### Requirement: HEB-051 Piped system validation
 
-If either system of a pipe has a parameter that fails validation, then the Hearth system runtime shall apply that validation result to the whole pipe before the first system runs.
+If a system of a pipe fails parameter validation as it runs, then the Hearth system runtime shall end the pipe run with that skipped or failed result, so a failure of the first system leaves the second system unrun.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/combinator.rs:470`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/combinator.rs:513`, `crates/bevy_ecs/src/schedule/executor/mod.rs:713`, `crates/bevy_ecs/src/schedule/executor/mod.rs:728`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a pipe whose second system requires a missing resource
-- **WHEN** the pipe runs in a schedule
-- **THEN** neither system body runs and the validation outcome is reported for the pipe
+- **GIVEN** a pipe whose first system counts its runs and whose second system requires a missing resource R
+- **WHEN** the pipe is run once
+- **THEN** the first system body ran once, the second body did not run, and the result is a failed run-system error
+
+#### Scenario: Skip in the first system
+
+- **GIVEN** a pipe whose first system has a Single of A parameter on a world with no entity holding A
+- **WHEN** the pipe is run once
+- **THEN** neither system body runs and the result is a skipped run-system error
 
 #### Scenario: Negative control
 
@@ -184,15 +202,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/combinator.rs:470`.
 
 ### Requirement: HEB-052 Combined systems
 
-When two systems are combined into one system, the Hearth system runtime shall give the combined system the union of the accesses of both systems.
+When two systems are combined into one system, the Hearth system runtime shall give the combined system the union of the accesses of both systems plus read access to the fallback error handler resource.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/combinator.rs:115`, `crates/bevy_ecs/src/system/combinator.rs:93`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/combinator.rs:236`, `crates/bevy_ecs/src/system/combinator.rs:243`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** system X reading A and system Y writing B combined into one system
 - **WHEN** the access of the combined system is read
-- **THEN** it reads A and writes B
+- **THEN** it reads A, writes B and reads the fallback error handler resource
 
 #### Scenario: Negative control
 
@@ -202,15 +220,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/combinator.rs:115`, `crates/bev
 
 ### Requirement: HEB-053 Adapter systems
 
-When a system wrapped by an adapter runs, the Hearth system runtime shall return the adapter mapping of the inner system output.
+When a system wrapped by an adapter runs, the Hearth system runtime shall return the adapter mapping of the inner system output, or pass a skipped or failed inner result through without calling the adapter.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/adapter_system.rs:103`, `crates/bevy_ecs/src/system/adapter_system.rs:52`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/adapter_system.rs:144`, `crates/bevy_ecs/src/system/adapter_system.rs:207`, `crates/bevy_ecs/src/schedule/executor/mod.rs:684`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a system returning true wrapped by a negating adapter
 - **WHEN** the adapter system runs
 - **THEN** the result is false
+
+#### Scenario: Inner system skipped
+
+- **GIVEN** a system with a Single of A parameter on a world with no entity holding A, wrapped by a mapping adapter
+- **WHEN** the adapter system is run once
+- **THEN** the result is a skipped run-system error and the adapter function is not called
 
 #### Scenario: Negative control
 
@@ -220,15 +244,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/adapter_system.rs:103`, `crates
 
 ### Requirement: HEB-054 Param set access
 
-When a system declares a param set, the Hearth system runtime shall give the system access to one member parameter at a time and accept members whose accesses conflict with each other.
+When a system declares a param set, the Hearth system runtime shall accept members whose accesses conflict with each other but not with other parameters, validate every member before the run, and give the system access to one member at a time.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:558`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:603`, `crates/bevy_ecs/src/system/system_param.rs:637`, `crates/bevy_ecs/src/system/system_param.rs:663`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a system with a param set of two queries that both write A
 - **WHEN** the system is built and runs
 - **THEN** the system is accepted and each member query can mutate A in turn
+
+#### Scenario: Conflict outside the set
+
+- **GIVEN** a system with a Query of mutable A and a param set holding a Query of mutable A
+- **WHEN** the system is initialized
+- **THEN** initialization fails with an access conflict error
 
 #### Scenario: Negative control
 
@@ -238,15 +268,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:558`.
 
 ### Requirement: HEB-055 Conflicting system parameters
 
-If two parameters of one system have conflicting access, then the Hearth system builder shall reject the system with an access conflict error.
+If two parameters of one system have conflicting access, then the Hearth system builder shall abort system initialization with an access conflict error, B0001 for queries and B0002 for resources.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/mod.rs:396`, `crates/bevy_ecs/src/system/system_param.rs:219`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:216`, `crates/bevy_ecs/src/system/system_param.rs:701`, `crates/bevy_ecs/src/system/mod.rs:862`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a system with Query of mutable A and Query of A without disjoint filters
+- **GIVEN** a system with two Query of mutable A parameters without disjoint filters
 - **WHEN** the system is initialized
-- **THEN** initialization fails with an access conflict error
+- **THEN** initialization fails with a B0001 access conflict error
 
 #### Scenario: Negative control
 
@@ -256,9 +286,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/mod.rs:396`, `crates/bevy_ecs/s
 
 ### Requirement: HEB-056 Deferred system buffers
 
-When a system with a deferred buffer parameter has run, the Hearth system runtime shall apply that buffer to the world at the next apply-deferred point.
+When a system with a deferred buffer parameter has run, the Hearth system runtime shall apply that buffer to the world at the next apply-deferred point or at the end of the schedule run.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:1215`, `crates/bevy_ecs/src/system/system_param.rs:1083`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:1263`, `crates/bevy_ecs/src/system/function_system.rs:759`, `crates/bevy_ecs/src/schedule/executor/single_threaded.rs:166`.
 
 #### Scenario: Acceptance
 
@@ -274,15 +304,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:1215`, `crates/
 
 ### Requirement: HEB-057 Non-send resources
 
-The Hearth system runtime shall run every system that accesses a non-send resource on the main thread.
+The Hearth system runtime shall run every system that accesses a non-send resource on the thread that runs the schedule, with at most one such system running at a time.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:1282`, `crates/bevy_ecs/src/change_detection/params.rs:677`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:671`, `crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:537`, `crates/bevy_ecs/src/system/system_param.rs:1334`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a system that reads a non-send resource
-- **WHEN** the schedule runs with the multi-threaded executor kind
-- **THEN** the system runs on the main thread
+- **GIVEN** two systems that read the same non-send resource
+- **WHEN** the schedule runs with the multi-threaded executor
+- **THEN** both systems run on the thread that runs the schedule and their runs do not overlap
 
 #### Scenario: Negative control
 
@@ -294,11 +324,11 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:1282`, `crates/
 
 If a system parameter fails validation with a skip result, then the Hearth scheduler shall skip the system for that run without passing an error to the error handler.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:2755`, `crates/bevy_ecs/src/system/system_param.rs:2787`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/executor/single_threaded.rs:138`, `crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:877`, `crates/bevy_ecs/src/system/system.rs:402`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a system with a parameter whose validation returns skipped
+- **GIVEN** a system with a Single of A parameter on a world with no entity holding A
 - **WHEN** the schedule runs
 - **THEN** the system body does not run and the error handler receives nothing
 
@@ -310,15 +340,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:2755`, `crates/
 
 ### Requirement: HEB-059 Parameter validation failure
 
-If a system parameter fails validation with an invalid result, then the Hearth scheduler shall pass a parameter validation error that names the system to the error handler instead of running the system.
+If a system parameter fails validation with an invalid result, then the Hearth scheduler shall pass the validation error to the error handler with an error context that names the system instead of running the system.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:2793`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/executor/single_threaded.rs:141`, `crates/bevy_ecs/src/system/system.rs:404`, `crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:867`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a system with a parameter whose validation returns invalid
 - **WHEN** the schedule runs with an error handler that records errors
-- **THEN** one validation error naming the system is recorded and the system body does not run
+- **THEN** one validation error is recorded with a system error context naming the system and the system body does not run
 
 #### Scenario: Negative control
 
@@ -330,7 +360,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:2793`.
 
 If the inner parameter of an If parameter fails validation, then the Hearth scheduler shall skip the system without reporting an error.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:1754`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:1818`.
 
 #### Scenario: Acceptance
 
@@ -348,13 +378,19 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:1754`.
 
 When a system declares an optional or result-typed parameter whose inner parameter fails validation, the Hearth system runtime shall run the system with none or with the validation error in place of the parameter.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/builder.rs:900`, `crates/bevy_ecs/src/system/builder.rs:913`, `crates/bevy_ecs/src/system/system_param.rs:1652`, `crates/bevy_ecs/src/system/system_param.rs:1694`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:1678`, `crates/bevy_ecs/src/system/system_param.rs:1720`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a system with an optional Res R on a world without R
 - **WHEN** the system runs
 - **THEN** the body runs with none for the parameter
+
+#### Scenario: Result-typed parameter
+
+- **GIVEN** a system with a result-typed Res R parameter on a world without R
+- **WHEN** the system runs
+- **THEN** the body runs with a validation error for the parameter
 
 #### Scenario: Negative control
 
@@ -366,7 +402,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/builder.rs:900`, `crates/bevy_e
 
 When a dynamic system parameter is downcast, the Hearth system runtime shall return the parameter value for the type it was built with and none for any other type.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:2424`, `crates/bevy_ecs/src/system/system_param.rs:2464`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:2532`, `crates/bevy_ecs/src/system/system_param.rs:2538`, `crates/bevy_ecs/src/system/builder.rs:1249`.
 
 #### Scenario: Acceptance
 
@@ -382,15 +418,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:2424`, `crates/
 
 ### Requirement: HEB-063 Record system parameters
 
-The Hearth system runtime shall accept a record type whose fields are system parameters as a system parameter with the combined access of its fields.
+The Hearth system runtime shall accept a record type whose fields are system parameters as a system parameter with the combined access of its fields, and report a field that fails validation as a validation error of the record that names the field and keeps its skip flag.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:219`, `crates/bevy_ecs/src/system/system_param.rs:2205`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/macros/src/lib.rs:460`, `crates/bevy_ecs/macros/src/lib.rs:482`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a record parameter with fields Res of R and Query of A
 - **WHEN** a system using the record runs
 - **THEN** both fields are filled and the system access lists R and A
+
+#### Scenario: Field validation failure
+
+- **GIVEN** a record parameter with a field Res of R on a world without R
+- **WHEN** a system using the record is run once
+- **THEN** the result is a failed run-system error whose validation error names the record and the field
 
 #### Scenario: Negative control
 
@@ -402,7 +444,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:219`, `crates/b
 
 When parameters are fetched through a system state, the Hearth system runtime shall return the declared parameters with change detection relative to the previous fetch from that system state.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/function_system.rs:233`, `crates/bevy_ecs/src/system/function_system.rs:367`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/function_system.rs:458`, `crates/bevy_ecs/src/system/function_system.rs:439`, `crates/bevy_ecs/src/system/mod.rs:1347`.
 
 #### Scenario: Acceptance
 
@@ -420,7 +462,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/function_system.rs:233`, `crate
 
 When a system is built from parameter builders, the Hearth system builder shall initialize each parameter state from its builder instead of from the default state.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/builder.rs:134`, `crates/bevy_ecs/src/system/builder.rs:304`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/builder.rs:438`, `crates/bevy_ecs/src/system/builder.rs:800`, `crates/bevy_ecs/src/system/builder.rs:984`.
 
 #### Scenario: Acceptance
 
@@ -436,15 +478,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/builder.rs:134`, `crates/bevy_e
 
 ### Requirement: HEB-066 Filtered resource parameters
 
-If a filtered resource parameter declares access that conflicts with another resource parameter of the same system, then the Hearth system builder shall reject the system.
+If a filtered resource parameter declares access that conflicts with another resource parameter of the same system, then the Hearth system builder shall abort system initialization with a B0002 access conflict error.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/builder.rs:808`, `crates/bevy_ecs/src/system/builder.rs:855`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:2688`, `crates/bevy_ecs/src/system/system_param.rs:2733`, `crates/bevy_ecs/src/system/builder.rs:1349`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a system with filtered resources that read all resources and a ResMut of R
 - **WHEN** the system is built
 - **THEN** the build is rejected with an access conflict
+
+#### Scenario: Shared reads accepted
+
+- **GIVEN** a system with filtered resources that read R and a Res of R
+- **WHEN** the system is built
+- **THEN** the build succeeds
 
 #### Scenario: Negative control
 
@@ -454,9 +502,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/builder.rs:808`, `crates/bevy_e
 
 ### Requirement: HEB-067 Registered system run
 
-When a registered system is run by its identifier, the Hearth system registry shall run the system with the local state retained from its earlier runs and return its output.
+When a registered system is run by its identifier, the Hearth system registry shall initialize it on its first run, run it with the local state retained from earlier runs, apply its deferred commands, and return its output.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:641`, `crates/bevy_ecs/src/system/system_registry.rs:236`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:725`, `crates/bevy_ecs/src/system/system_registry.rs:711`, `crates/bevy_ecs/src/system/system_registry.rs:737`.
 
 #### Scenario: Acceptance
 
@@ -474,7 +522,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:641`, `crate
 
 If a system identifier names no registered system, names a system with another input or output type, or names a system that is already running, then the Hearth system registry shall return the matching registered-system error instead of running a system.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:842`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:686`, `crates/bevy_ecs/src/system/system_registry.rs:696`, `crates/bevy_ecs/src/system/system_registry.rs:707`.
 
 #### Scenario: Acceptance
 
@@ -490,9 +538,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:842`.
 
 ### Requirement: HEB-069 Cached systems
 
-When a cached system is run, the Hearth system registry shall register the system on its first run and reuse that registration with its retained state on later runs.
+When a cached system is run, the Hearth system registry shall register the system on its first run keyed by its type, reuse that registration with its retained state on later runs, and replace a registration whose entity was removed.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:814`, `crates/bevy_ecs/src/system/system_registry.rs:428`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:775`, `crates/bevy_ecs/src/system/system_registry.rs:787`, `crates/bevy_ecs/src/system/system_registry.rs:806`.
 
 #### Scenario: Acceptance
 
@@ -510,7 +558,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:814`, `crate
 
 When the last strong handle of a tracked registered system is released, the Hearth system registry shall despawn the registered system entity at the next run of the cleanup system.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:220`, `crates/bevy_ecs/src/system/system_registry.rs:105`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:228`, `crates/bevy_ecs/src/system/system_registry.rs:113`, `crates/bevy_ecs/src/system/system_registry.rs:1391`.
 
 #### Scenario: Acceptance
 

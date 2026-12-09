@@ -6,7 +6,7 @@
 
 When two equal labels are interned, the Hearth label interner shall return interned values that compare equal and refer to one stored instance.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/intern.rs:138`, `crates/bevy_ecs/src/intern.rs:153`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/intern.rs:157`, `crates/bevy_ecs/src/intern.rs:169`, `crates/bevy_ecs/src/intern.rs:76`.
 
 #### Scenario: Acceptance
 
@@ -24,7 +24,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/intern.rs:138`, `crates/bevy_ecs/src/i
 
 The Hearth label model shall treat two schedule labels or two system set labels as the same label exactly in the case that their types and values are equal.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/set.rs:174`, `crates/bevy_ecs/src/schedule/set.rs:184`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/label.rs:30`, `crates/bevy_ecs/src/label.rs:235`, `crates/bevy_ecs/src/schedule/set.rs:216`.
 
 #### Scenario: Acceptance
 
@@ -40,9 +40,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/set.rs:174`, `crates/bevy_ecs
 
 ### Requirement: HEB-137 System type sets
 
-The Hearth label model shall place each function system in the system type set of its function so that ordering against the function orders the system.
+The Hearth label model shall place each function system, exclusive or not, in the system type set of its function and treat every system type set of one function as the same set, so that ordering against the function orders that system.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/set.rs:184`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/function_system.rs:803`, `crates/bevy_ecs/src/schedule/set.rs:293`, `crates/bevy_ecs/src/schedule/set.rs:216`.
 
 #### Scenario: Acceptance
 

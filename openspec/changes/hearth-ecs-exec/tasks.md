@@ -7,6 +7,7 @@
 - [x] `drwatt --root openspec/changes/hearth-ecs-exec validate`: count equals the heading count; output in the receipt.
 - [x] Ledger `libs/hearth/obligations_ecs_exec.mars` with one open row per requirement; `./bin/selune mars check` output in the receipt.
 - [x] `coverage.tsv` and `checks/coverage_check.mjs`; run `node checks/coverage_check.mjs coverage.tsv ../../../../../run/coverage . ../selune-bevy-port/requirements.json` from this folder (or with absolute paths); output and positive controls in the receipt.
+- [x] W3-HEB-CORRECT: every requirement rechecked against Bevy v0.20.1 source; statements, scenarios and Source lines corrected with stable ids; `corrections.tsv` has one row per requirement (`node checks/corrections_check.mjs .`); commands and counts in `run/receipts/W3-HEB-CORRECT.json`.
 - [ ] Owner sign-off on EXC-HEB-001..EXC-HEB-004 (proposal.md, Parity exceptions).
 - [ ] Owner decision on the bridge gaps in design.md (perf_now, timer_set_timeout, console_log, navigator_hardware_concurrency).
 

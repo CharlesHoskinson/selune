@@ -4,15 +4,15 @@
 
 ### Requirement: HEB-094 Wrapping tick comparison
 
-When two change ticks are compared against a current tick, the Hearth change detector shall order them by their wrapping distance back from the current tick.
+When a tick is compared with a last-run tick relative to a current tick, the Hearth change detector shall order the two by their wrapping distance back from the current tick, each capped at the maximum change age, and report the tick newer only for a strictly smaller distance.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/tick.rs:57`, `crates/bevy_ecs/src/change_detection/tick.rs:23`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/tick.rs:66`, `crates/bevy_ecs/src/change_detection/tick.rs:63`, `crates/bevy_ecs/src/change_detection/tick.rs:64`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a current tick just past the 32-bit wrap, a tick T1 before the wrap and a tick T2 after it
-- **WHEN** T2 is compared with T1
-- **THEN** T2 is reported newer than T1
+- **GIVEN** a current tick 5, a last-run tick 4294967290 before the 32-bit wrap and a tick 2 after it
+- **WHEN** tick 2 and tick 4294967290 are each compared with the last-run tick
+- **THEN** tick 2 is reported newer and tick 4294967290 is not, since equal distances are not newer
 
 #### Scenario: Negative control
 
@@ -24,7 +24,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/tick.rs:57`, `crates/
 
 When a change-detecting reference is inspected, the Hearth change detector shall report it as changed exactly in the case that its change tick is newer than the last-run tick of the inspecting system.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:27`, `crates/bevy_ecs/src/change_detection/params.rs:752`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:377`, `crates/bevy_ecs/src/change_detection/traits.rs:391`, `crates/bevy_ecs/src/change_detection/tick.rs:66`.
 
 #### Scenario: Acceptance
 
@@ -42,7 +42,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:27`, `crate
 
 When a change-detecting reference is inspected, the Hearth change detector shall report it as added exactly in the case that its added tick is newer than the last-run tick of the inspecting system.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/tick.rs:211`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:372`, `crates/bevy_ecs/src/change_detection/traits.rs:384`, `crates/bevy_ecs/src/change_detection/tick.rs:66`.
 
 #### Scenario: Acceptance
 
@@ -58,14 +58,20 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/tick.rs:211`.
 
 ### Requirement: HEB-097 Mutation marks changed
 
-When a component is mutated through a change-detecting mutable reference, the Hearth change detector shall set its change tick to the tick of the current system run.
+When a change-detecting mutable reference to a component or resource is mutably dereferenced or receives set_changed, the Hearth change detector shall set the change tick to the tick of the current system run, also for a dereference that writes no value.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:127`, `crates/bevy_ecs/src/change_detection/params.rs:1018`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:497`, `crates/bevy_ecs/src/change_detection/traits.rs:448`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a component A unchanged since tick 2
 - **WHEN** a system running at tick 8 writes A through a mutable reference
+- **THEN** the change tick of A is 8
+
+#### Scenario: Dereference without write
+
+- **GIVEN** a component A with change tick 2
+- **WHEN** a system running at tick 8 mutably dereferences A without writing a value
 - **THEN** the change tick of A is 8
 
 #### Scenario: Negative control
@@ -78,7 +84,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:127`, `crat
 
 When a component is mutated through bypass_change_detection, the Hearth change detector shall leave its change tick unchanged.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:127`, `crates/bevy_ecs/src/change_detection/params.rs:1093`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:489`, `crates/bevy_ecs/src/change_detection/params.rs:1545`, `crates/bevy_ecs/src/change_detection/params.rs:1094`.
 
 #### Scenario: Acceptance
 
@@ -94,15 +100,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:127`, `crat
 
 ### Requirement: HEB-099 Mapped mutable references
 
-When a mutable reference is mapped with map_unchanged, filter_map_unchanged or try_map_unchanged, the Hearth change detector shall mark the original component changed only when the mapped reference is mutated.
+When a mutable reference is mapped with map_unchanged, filter_map_unchanged or try_map_unchanged, the Hearth change detector shall share the original ticks with the mapped reference, leave the change tick unchanged by the mapping, and set it to the current run tick on a mutable dereference of the mapped reference.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:565`, `crates/bevy_ecs/src/change_detection/traits.rs:576`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:568`, `crates/bevy_ecs/src/change_detection/traits.rs:567`, `crates/bevy_ecs/src/change_detection/traits.rs:592`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a mutable reference to A mapped to its field x
-- **WHEN** the field is read and then written
-- **THEN** the read leaves the change tick unchanged and the write sets it
+- **GIVEN** a mutable reference to A with change tick 2, mapped to its field x by a system running at tick 8
+- **WHEN** the mapped field is read and then written through the mapped reference
+- **THEN** the read leaves the change tick at 2 and the write sets it to 8
 
 #### Scenario: Negative control
 
@@ -112,9 +118,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:565`, `crat
 
 ### Requirement: HEB-100 Untyped mutable references
 
-When an untyped mutable reference is converted to a typed reference or mutated, the Hearth change detector shall apply the same change tracking as a typed mutable reference.
+When an untyped mutable reference is accessed with as_mut or set_changed, or a typed reference made from it by with_type or map_unchanged is mutably dereferenced, the Hearth change detector shall set the change tick of the component to the current run tick.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/params.rs:1367`, `crates/bevy_ecs/src/change_detection/params.rs:1401`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/params.rs:1410`, `crates/bevy_ecs/src/change_detection/params.rs:1515`, `crates/bevy_ecs/src/change_detection/params.rs:1457`.
 
 #### Scenario: Acceptance
 
@@ -130,15 +136,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/params.rs:1367`, `cra
 
 ### Requirement: HEB-101 Change source locations
 
-Where change-location tracking is enabled, the Hearth change detector shall record the source location of the most recent addition or mutation of each component and resource.
+Where change-location tracking is enabled, the Hearth change detector shall record, for each component and resource, the caller location of its most recent insertion or tracked mutable access, including a mutable dereference without a write and excluding access through bypass_change_detection.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/maybe_location.rs:22`, `crates/bevy_ecs/src/change_detection/params.rs:143`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:498`, `crates/bevy_ecs/src/change_detection/traits.rs:449`, `crates/bevy_ecs/src/change_detection/traits.rs:489`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** change-location tracking enabled and a mutation of A at source location L
 - **WHEN** changed_by of A is read
 - **THEN** it returns L
+
+#### Scenario: Dereference and bypass
+
+- **GIVEN** change-location tracking enabled and a component A last changed at location L
+- **WHEN** A is mutably dereferenced without a write at location L2 and then mutated through bypass_change_detection at location L3
+- **THEN** changed_by of A returns L2
 
 #### Scenario: Negative control
 
@@ -148,9 +160,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/maybe_location.rs:22`
 
 ### Requirement: HEB-102 Contiguous change ticks
 
-When a contiguous query yields a column, the Hearth change detector shall expose the added and changed ticks of that column as slices aligned with the component slice, and mark every row changed on mark_all_as_changed.
+When a contiguous query yields a column, the Hearth change detector shall expose the added and changed ticks of that column as slices aligned with the component slice, and set every changed tick of the column to the current run tick on mark_all_as_changed or a mutable dereference of the component slice.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/params.rs:1079`, `crates/bevy_ecs/src/change_detection/params.rs:471`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/params.rs:481`, `crates/bevy_ecs/src/change_detection/params.rs:1275`, `crates/bevy_ecs/src/change_detection/params.rs:1106`.
 
 #### Scenario: Acceptance
 
@@ -166,15 +178,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/params.rs:1079`, `cra
 
 ### Requirement: HEB-103 Summary ticks
 
-Where a component enables summary ticks, the Hearth change detector shall report for each column whether any instance in that column changed after the previous run of the query, with no false negative.
+Where a table component enables summary ticks, the Hearth change detector shall report for each column whether its summary tick, the latest change tick written to the column by insertion, replacement or typed change tracking, is newer than the last-run tick of the query, and report no summary for other components.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/params.rs:234`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/params.rs:238`, `crates/bevy_ecs/src/change_detection/traits.rs:451`, `crates/bevy_ecs/src/storage/table/column.rs:203`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a component with summary ticks enabled in a table of 10 rows, one of which changed
 - **WHEN** a query reads the summary tick of the column
 - **THEN** the summary reports true, and false after a run with no change
+
+#### Scenario: No summary tick
+
+- **GIVEN** a table component without summary ticks read contiguously
+- **WHEN** the summary tick of the column is read
+- **THEN** no summary value is returned
 
 #### Scenario: Negative control
 
