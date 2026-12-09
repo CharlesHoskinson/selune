@@ -1,0 +1,544 @@
+{
+  "schema": "jenevelle-v5-browserstack-matrix-plan/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "owner": "N08",
+  "cell": "worker-08",
+  "wave": 1,
+  "base_commit": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "requirements": [
+    "SWB5-101",
+    "SWB5-102",
+    "SWB5-103",
+    "SWB5-104",
+    "SWB5-105",
+    "SWB5-106"
+  ],
+  "policy": {
+    "host_agnostic": true,
+    "credential_source": "injected_process_env_only",
+    "credential_env_vars": [
+      "BROWSERSTACK_USERNAME",
+      "BROWSERSTACK_ACCESS_KEY"
+    ],
+    "forbidden_credential_sources": [
+      "argv",
+      "credential_file",
+      "repository_config",
+      "builtin_credential_daemon"
+    ],
+    "provider_auth_scheme": "https_basic_header_only",
+    "provider_webdriver_hub_url": "https://hub-cloud.browserstack.com/wd/hub",
+    "provider_playwright_cdp_url": "wss://cdp.browserstack.com/playwright",
+    "capability_generator_reference": "https://www.browserstack.com/automate/capabilities",
+    "local_serving_policy": "scoped_approved_tunnel_public_fixture_only",
+    "capability_semantics": "requested_only_never_observed_qualification",
+    "wave1_live_sessions_allowed": false
+  },
+  "verdict_vocabulary": [
+    "proved",
+    "passed",
+    "failed",
+    "disproved",
+    "counterexample",
+    "timeout",
+    "unknown",
+    "unsupported",
+    "cancelled",
+    "tool-error"
+  ],
+  "l0_allowed_row_verdicts": [
+    "passed",
+    "failed",
+    "timeout",
+    "unknown",
+    "unsupported",
+    "cancelled",
+    "tool-error"
+  ],
+  "observed_renderer_classes": [
+    "hardware_webgpu",
+    "software_webgpu",
+    "webgl2_fallback",
+    "unknown",
+    "unsupported"
+  ],
+  "required_stable_row_ids": [
+    "win11-chrome-wgpu",
+    "win11-chrome-gl",
+    "win11-edge-wgpu",
+    "win11-edge-gl",
+    "macos-safari-wgpu",
+    "macos-chrome-wgpu",
+    "ios-safari-real",
+    "android-chrome-real"
+  ],
+  "rows": [
+    {
+      "row_id": "win11-chrome-wgpu",
+      "required": true,
+      "row_kind": "primary_matrix",
+      "device_class": "desktop",
+      "real_device": false,
+      "emulated_mobile": false,
+      "client": "playwright",
+      "protocol": "browserstack_playwright_tls",
+      "w3c_webdriver_capable": true,
+      "os": "Windows",
+      "os_version": "11",
+      "browser": "chrome",
+      "browser_version": "latest",
+      "browser_engine": "chromium",
+      "device_name": null,
+      "requested_rendering_mode": "hardware_webgpu",
+      "fallback_mode": false,
+      "can_settle_hardware_row": true,
+      "viewport": {
+        "width": 1280,
+        "height": 720,
+        "device_scale_factor": 1
+      },
+      "requested_capabilities": {
+        "browserName": "Chrome",
+        "browserVersion": "latest",
+        "bstack:options": {
+          "os": "Windows",
+          "osVersion": "11",
+          "resolution": "1920x1080",
+          "local": true,
+          "networkLogs": false,
+          "consoleLogs": "errors",
+          "seleniumVersion": "4.27.0"
+        },
+        "goog:chromeOptions": {
+          "args": [
+            "--enable-unsafe-webgpu"
+          ]
+        }
+      },
+      "csp_capture_profile": "playwright_chromium_strict_csp",
+      "qualification_rule": "SWB5-081_and_SWB5-104_corroborated_hardware_or_unknown"
+    },
+    {
+      "row_id": "win11-chrome-gl",
+      "required": true,
+      "row_kind": "primary_matrix",
+      "device_class": "desktop",
+      "real_device": false,
+      "emulated_mobile": false,
+      "client": "playwright",
+      "protocol": "browserstack_playwright_tls",
+      "w3c_webdriver_capable": true,
+      "os": "Windows",
+      "os_version": "11",
+      "browser": "chrome",
+      "browser_version": "latest",
+      "browser_engine": "chromium",
+      "device_name": null,
+      "requested_rendering_mode": "forced_webgl2",
+      "fallback_mode": true,
+      "can_settle_hardware_row": false,
+      "viewport": {
+        "width": 1280,
+        "height": 720,
+        "device_scale_factor": 1
+      },
+      "requested_capabilities": {
+        "browserName": "Chrome",
+        "browserVersion": "latest",
+        "bstack:options": {
+          "os": "Windows",
+          "osVersion": "11",
+          "resolution": "1920x1080",
+          "local": true,
+          "networkLogs": false,
+          "consoleLogs": "errors",
+          "seleniumVersion": "4.27.0"
+        },
+        "goog:chromeOptions": {
+          "args": [
+            "--disable-webgpu"
+          ]
+        },
+        "fixture_query_params": {
+          "backend": "webgl2",
+          "forceWebGL2": "1"
+        }
+      },
+      "csp_capture_profile": "playwright_chromium_strict_csp",
+      "qualification_rule": "forced_webgl2_requires_actual_webgl2_pixels"
+    },
+    {
+      "row_id": "win11-edge-wgpu",
+      "required": true,
+      "row_kind": "primary_matrix",
+      "device_class": "desktop",
+      "real_device": false,
+      "emulated_mobile": false,
+      "client": "playwright",
+      "protocol": "browserstack_playwright_tls",
+      "w3c_webdriver_capable": true,
+      "os": "Windows",
+      "os_version": "11",
+      "browser": "edge",
+      "browser_version": "latest",
+      "browser_engine": "chromium",
+      "device_name": null,
+      "requested_rendering_mode": "hardware_webgpu",
+      "fallback_mode": false,
+      "can_settle_hardware_row": true,
+      "viewport": {
+        "width": 1280,
+        "height": 720,
+        "device_scale_factor": 1
+      },
+      "requested_capabilities": {
+        "browserName": "Edge",
+        "browserVersion": "latest",
+        "bstack:options": {
+          "os": "Windows",
+          "osVersion": "11",
+          "resolution": "1920x1080",
+          "local": true,
+          "networkLogs": false,
+          "consoleLogs": "errors",
+          "seleniumVersion": "4.27.0"
+        },
+        "ms:edgeOptions": {
+          "args": [
+            "--enable-unsafe-webgpu"
+          ]
+        }
+      },
+      "csp_capture_profile": "playwright_chromium_strict_csp",
+      "qualification_rule": "SWB5-081_and_SWB5-104_corroborated_hardware_or_unknown"
+    },
+    {
+      "row_id": "win11-edge-gl",
+      "required": true,
+      "row_kind": "primary_matrix",
+      "device_class": "desktop",
+      "real_device": false,
+      "emulated_mobile": false,
+      "client": "playwright",
+      "protocol": "browserstack_playwright_tls",
+      "w3c_webdriver_capable": true,
+      "os": "Windows",
+      "os_version": "11",
+      "browser": "edge",
+      "browser_version": "latest",
+      "browser_engine": "chromium",
+      "device_name": null,
+      "requested_rendering_mode": "forced_webgl2",
+      "fallback_mode": true,
+      "can_settle_hardware_row": false,
+      "viewport": {
+        "width": 1280,
+        "height": 720,
+        "device_scale_factor": 1
+      },
+      "requested_capabilities": {
+        "browserName": "Edge",
+        "browserVersion": "latest",
+        "bstack:options": {
+          "os": "Windows",
+          "osVersion": "11",
+          "resolution": "1920x1080",
+          "local": true,
+          "networkLogs": false,
+          "consoleLogs": "errors",
+          "seleniumVersion": "4.27.0"
+        },
+        "ms:edgeOptions": {
+          "args": [
+            "--disable-webgpu"
+          ]
+        },
+        "fixture_query_params": {
+          "backend": "webgl2",
+          "forceWebGL2": "1"
+        }
+      },
+      "csp_capture_profile": "playwright_chromium_strict_csp",
+      "qualification_rule": "forced_webgl2_requires_actual_webgl2_pixels"
+    },
+    {
+      "row_id": "macos-safari-wgpu",
+      "required": true,
+      "row_kind": "primary_matrix",
+      "device_class": "desktop",
+      "real_device": false,
+      "emulated_mobile": false,
+      "client": "webdriver",
+      "protocol": "w3c_webdriver_https",
+      "w3c_webdriver_capable": true,
+      "os": "OS X",
+      "os_version": "Tahoe",
+      "browser": "safari",
+      "browser_version": "26.4",
+      "browser_engine": "webkit_safari",
+      "device_name": null,
+      "requested_rendering_mode": "webgpu_metal_hardware",
+      "fallback_mode": false,
+      "can_settle_hardware_row": true,
+      "viewport": {
+        "width": 1280,
+        "height": 720,
+        "device_scale_factor": 1
+      },
+      "requested_capabilities": {
+        "browserName": "Safari",
+        "browserVersion": "26.4",
+        "bstack:options": {
+          "os": "OS X",
+          "osVersion": "Tahoe",
+          "resolution": "1920x1080",
+          "local": true,
+          "networkLogs": false,
+          "seleniumVersion": "4.27.0"
+        }
+      },
+      "csp_capture_profile": "safari_webdriver_spec_r2_l02",
+      "qualification_rule": "SWB5-081_and_SWB5-104_metal_hardware_or_observed_class"
+    },
+    {
+      "row_id": "macos-chrome-wgpu",
+      "required": true,
+      "row_kind": "primary_matrix",
+      "device_class": "desktop",
+      "real_device": false,
+      "emulated_mobile": false,
+      "client": "playwright",
+      "protocol": "browserstack_playwright_tls",
+      "w3c_webdriver_capable": true,
+      "os": "OS X",
+      "os_version": "Sequoia",
+      "browser": "chrome",
+      "browser_version": "latest",
+      "browser_engine": "chromium",
+      "device_name": null,
+      "requested_rendering_mode": "preferred_webgpu_observed_classification",
+      "fallback_mode": false,
+      "can_settle_hardware_row": true,
+      "viewport": {
+        "width": 1280,
+        "height": 720,
+        "device_scale_factor": 1
+      },
+      "requested_capabilities": {
+        "browserName": "Chrome",
+        "browserVersion": "latest",
+        "bstack:options": {
+          "os": "OS X",
+          "osVersion": "Sequoia",
+          "resolution": "1920x1080",
+          "local": true,
+          "networkLogs": false,
+          "consoleLogs": "errors",
+          "seleniumVersion": "4.27.0"
+        },
+        "goog:chromeOptions": {
+          "args": [
+            "--enable-unsafe-webgpu"
+          ]
+        }
+      },
+      "csp_capture_profile": "playwright_chromium_strict_csp",
+      "qualification_rule": "SWB5-081_and_SWB5-104_corroborated_hardware_or_observed_class"
+    },
+    {
+      "row_id": "ios-safari-real",
+      "required": true,
+      "row_kind": "primary_matrix",
+      "device_class": "mobile_real_ios",
+      "real_device": true,
+      "emulated_mobile": false,
+      "client": "webdriver",
+      "protocol": "w3c_webdriver_https",
+      "w3c_webdriver_capable": true,
+      "os": "ios",
+      "os_version": "18",
+      "browser": "safari",
+      "browser_version": "latest",
+      "browser_engine": "webkit_safari",
+      "device_name": "iPhone 16 Pro",
+      "requested_rendering_mode": "preferred_webgpu_with_explicit_fallback",
+      "fallback_mode": true,
+      "can_settle_hardware_row": true,
+      "viewport": {
+        "width": 393,
+        "height": 852,
+        "device_scale_factor": 3,
+        "orientation": "portrait"
+      },
+      "requested_capabilities": {
+        "browserName": "safari",
+        "bstack:options": {
+          "deviceName": "iPhone 16 Pro",
+          "osVersion": "18",
+          "realMobile": true,
+          "local": true,
+          "networkLogs": false,
+          "deviceOrientation": "portrait"
+        }
+      },
+      "csp_capture_profile": "safari_webdriver_spec_r2_l02",
+      "qualification_rule": "preferred_webgpu_or_explicit_observed_fallback_real_ios"
+    },
+    {
+      "row_id": "android-chrome-real",
+      "required": true,
+      "row_kind": "primary_matrix",
+      "device_class": "mobile_real_android",
+      "real_device": true,
+      "emulated_mobile": false,
+      "client": "webdriver",
+      "protocol": "w3c_webdriver_https",
+      "w3c_webdriver_capable": true,
+      "client_rationale": "Real mobile Android devices on BrowserStack Automate execute via HTTPS W3C WebDriver with bstack:options.realMobile=true; desktop Chromium rows and the WebKit CSP comparison control use playwright.",
+      "os": "android",
+      "os_version": "14.0",
+      "browser": "chrome",
+      "browser_version": "latest",
+      "browser_engine": "chromium",
+      "device_name": "Samsung Galaxy S24",
+      "requested_rendering_mode": "preferred_webgpu_with_explicit_fallback",
+      "fallback_mode": true,
+      "can_settle_hardware_row": true,
+      "viewport": {
+        "width": 360,
+        "height": 780,
+        "device_scale_factor": 3,
+        "orientation": "portrait"
+      },
+      "requested_capabilities": {
+        "browserName": "chrome",
+        "bstack:options": {
+          "deviceName": "Samsung Galaxy S24",
+          "osVersion": "14.0",
+          "realMobile": true,
+          "local": true,
+          "networkLogs": false,
+          "deviceOrientation": "portrait"
+        }
+      },
+      "csp_capture_profile": "webdriver_chromium_bootstrap_strict_csp",
+      "qualification_rule": "preferred_webgpu_or_explicit_observed_fallback_real_android"
+    }
+  ],
+  "comparison_control_rows": [
+    {
+      "row_id": "macos-webkit-csp-control",
+      "required": false,
+      "row_kind": "csp_comparison_control",
+      "replaces_primary_safari_rows": false,
+      "device_class": "desktop",
+      "real_device": false,
+      "emulated_mobile": false,
+      "client": "playwright",
+      "protocol": "browserstack_playwright_tls",
+      "os": "OS X",
+      "os_version": "Sequoia",
+      "browser": "playwright-webkit",
+      "browser_version": "latest",
+      "browser_engine": "webkit",
+      "device_name": null,
+      "requested_rendering_mode": "csp_screenshot_comparison_control",
+      "fallback_mode": true,
+      "can_settle_hardware_row": false,
+      "viewport": {
+        "width": 1280,
+        "height": 720,
+        "device_scale_factor": 1
+      },
+      "requested_capabilities": {
+        "browser": "playwright-webkit",
+        "os": "osx",
+        "os_version": "Sequoia",
+        "browserstack.local": true
+      },
+      "csp_capture_profile": "playwright_webkit_csp_comparison",
+      "qualification_rule": "SWB5-105_playwright_webkit_tool_injected_style_separation_control"
+    }
+  ],
+  "terminal_status_schema": {
+    "schema_id": "jenevelle-v5-browserstack-row-terminal/1",
+    "evidence_tier": "L0",
+    "required_fields": [
+      "row_id",
+      "client",
+      "verdict",
+      "evidence_tier",
+      "blocked",
+      "started",
+      "reason",
+      "launcher_exit_code",
+      "session_id_sanitized",
+      "requested_rendering_mode",
+      "observed_renderer_class",
+      "adapter_observation",
+      "provider_graphics_corroboration",
+      "native_wgsl_execution",
+      "unit_allocation_limits",
+      "csp_and_diagnostics",
+      "pixel_evidence",
+      "timing_evidence",
+      "teardown",
+      "provenance"
+    ],
+    "blocked_settlement_reasons": {
+      "credential_launcher_locked": {
+        "trigger": "external_launcher_exit_75_before_start_ack",
+        "verdict": "unknown",
+        "blocked": true,
+        "session_requests": 0,
+        "retries": 0,
+        "secret_prompts": 0
+      },
+      "credential_launcher_error": {
+        "trigger": "external_launcher_spawn_error_or_other_nonzero_exit_before_start_ack",
+        "verdict": "unknown",
+        "blocked": true,
+        "session_requests": 0,
+        "retries": 0,
+        "secret_prompts": 0
+      },
+      "credential_environment_missing": {
+        "trigger": "child_start_ack_received_then_missing_or_empty_env_var",
+        "verdict": "unknown",
+        "blocked": true,
+        "session_requests": 0,
+        "retries": 0,
+        "secret_prompts": 0
+      }
+    },
+    "teardown_statuses": [
+      "closed",
+      "close_failed",
+      "skipped_unstarted"
+    ],
+    "timing_contract": {
+      "required_percentiles": [
+        "p50_ms",
+        "p95_ms",
+        "p99_ms"
+      ],
+      "required_fields": [
+        "sample_count",
+        "clock_source",
+        "cpu_staging_interval_ms",
+        "gpu_timestamp_available",
+        "gpu_timing_ms",
+        "frame_interval_is_not_gpu_timestamp"
+      ],
+      "browser_frame_interval_counts_as_gpu_timestamp": false
+    },
+    "completeness_invariants": [
+      "every_required_stable_row_id_present_once",
+      "every_row_has_exact_10_value_vocabulary_verdict",
+      "every_started_session_has_explicit_teardown_outcome",
+      "zero_silent_row_omissions_on_timeout_cancel_or_provider_denial",
+      "launcher_stderr_withheld_from_evidence",
+      "zero_raw_or_derived_credentials_in_receipt"
+    ]
+  }
+}

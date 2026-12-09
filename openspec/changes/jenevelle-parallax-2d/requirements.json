@@ -1,0 +1,649 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "SWBP-001",
+      "uid": "b4213d90-5a2a-497e-b11c-3ffaa796fbc9",
+      "statement": "When the camera commits a frame, the Jenevelle parallax planner shall derive layer placement from that frame snapshot.",
+      "statement_digest": "sha256-ears-utf8-v1:3bf8ba57de0b92cf43bc6bab946a3930eda83c1b717d5b04677095dff3fd1615",
+      "specification": "specs/scroll-factor-and-camera-sync/spec.md#requirement-swbp-001-committed-camera-snapshot",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "scroll-factor-and-camera-sync",
+        "SWBP-001"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-002",
+      "uid": "06548143-46ce-4785-b1d9-758feaadd6d7",
+      "statement": "The Jenevelle parallax planner shall compute each layer offset from the scroll factor of its axis.",
+      "statement_digest": "sha256-ears-utf8-v1:e0d679e43ee7f9e040ec69ea49808186b532fecede2a7455f58a7c5db274dc11",
+      "specification": "specs/scroll-factor-and-camera-sync/spec.md#requirement-swbp-002-independent-axis-displacement",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "scroll-factor-and-camera-sync",
+        "SWBP-002"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-003",
+      "uid": "3683d216-88c4-47f3-9a71-47e17ab7c2d9",
+      "statement": "When the camera moves right by the profile distance, the Jenevelle parallax planner shall match the SpriteCook slide vector.",
+      "statement_digest": "sha256-ears-utf8-v1:55cb2944db5799b7fb2524d4ab2863417825610b00b3adbb40eaa7d7c4fc08e7",
+      "specification": "specs/scroll-factor-and-camera-sync/spec.md#requirement-swbp-003-camera-slide-vector",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "scroll-factor-and-camera-sync",
+        "SWBP-003"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-004",
+      "uid": "7d618931-61bc-49a1-aa94-116e027d878c",
+      "statement": "The Jenevelle parallax planner shall preserve the reference transforms for zero and unit scroll.",
+      "statement_digest": "sha256-ears-utf8-v1:2514312ce88e23a21033f4f18657d9a96fbf7c47d0c0ddf04a3289dda52e21ad",
+      "specification": "specs/scroll-factor-and-camera-sync/spec.md#requirement-swbp-004-camera-and-world-locks",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "scroll-factor-and-camera-sync",
+        "SWBP-004"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-005",
+      "uid": "b983ee32-ec3e-4969-a7d3-f06527d41b41",
+      "statement": "Where the pixel art profile uses an integer art scale, the Jenevelle parallax renderer shall rasterize the layer at screen resolution.",
+      "statement_digest": "sha256-ears-utf8-v1:089b9174db5c1230855b2b863e8b4b6c05355f98a2a1b31dffbe8d91f76bf17b",
+      "specification": "specs/scroll-factor-and-camera-sync/spec.md#requirement-swbp-005-screen-resolution-sampling",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "scroll-factor-and-camera-sync",
+        "SWBP-005"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-006",
+      "uid": "59b6ded8-a86c-42fc-904b-32a2c645abb8",
+      "statement": "If a layer scrolls faster than the world on either axis at gameplay depth or behind it, then the Jenevelle parallax planner shall refuse the layer configuration.",
+      "statement_digest": "sha256-ears-utf8-v1:3961b6ff453fa1dd9a5e5d4a2d95f696d099ceee9700a351d0179f54e7bb42bd",
+      "specification": "specs/foreground-layers-and-depth-order/spec.md#requirement-swbp-006-foreground-depth-admission",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "foreground-layers-and-depth-order",
+        "SWBP-006"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-007",
+      "uid": "56241ea7-2fde-43fd-b94b-2e525f8803cb",
+      "statement": "The Jenevelle parallax compositor shall order draws by the profiled back-to-front depth order.",
+      "statement_digest": "sha256-ears-utf8-v1:670466153384582465c40c3579753f0258f86f8a480f63c8536656a768e58aa0",
+      "specification": "specs/foreground-layers-and-depth-order/spec.md#requirement-swbp-007-stable-compositing-order",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "foreground-layers-and-depth-order",
+        "SWBP-007"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-008",
+      "uid": "6dbe2af2-8ad9-406a-be48-63bc31a2f6ea",
+      "statement": "When a foreground texel overlaps gameplay, the Jenevelle parallax compositor shall apply source-over coverage from the texel alpha.",
+      "statement_digest": "sha256-ears-utf8-v1:2889139431e8e5fc2d99e2d006bcb10de4be914163c1aac183e30db8c178a9e0",
+      "specification": "specs/foreground-layers-and-depth-order/spec.md#requirement-swbp-008-foreground-alpha-occlusion",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "foreground-layers-and-depth-order",
+        "SWBP-008"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-009",
+      "uid": "fba80d71-6d43-4d66-8912-53d8870554f6",
+      "statement": "When a foreground configuration uses faster-than-world scroll, the Jenevelle parallax planner shall reserve its configured elevated coverage margin.",
+      "statement_digest": "sha256-ears-utf8-v1:adc9dd08a8835f7b15f16b466d8bfc65d7badf81cf1ca23e5c370e41ea95c287",
+      "specification": "specs/foreground-layers-and-depth-order/spec.md#requirement-swbp-009-elevated-foreground-margin",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "foreground-layers-and-depth-order",
+        "SWBP-009"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-010",
+      "uid": "5d068b90-4be4-4c2a-9ef1-7d314ef278af",
+      "statement": "Where a layer enables repeat, the Jenevelle parallax renderer shall cover the enabled repeat axes across the viewport.",
+      "statement_digest": "sha256-ears-utf8-v1:719b858a7944b0c7356099fc04a6374c2d9efa62be482ae98b581c5f85a5c6dd",
+      "specification": "specs/seamless-tiling-and-repeat/spec.md#requirement-swbp-010-continuous-repeat-axes",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "seamless-tiling-and-repeat",
+        "SWBP-010"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-011",
+      "uid": "cc86fa22-f83b-4bc8-9182-c9c7f8ae9245",
+      "statement": "The Jenevelle parallax phase kernel shall return the Euclidean phase for each signed position and positive period.",
+      "statement_digest": "sha256-ears-utf8-v1:bb823ac859023927de9f49d854ea5261d6a1b2fd1e68eb919ed02033bb5ba6cf",
+      "specification": "specs/seamless-tiling-and-repeat/spec.md#requirement-swbp-011-euclidean-phase",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "seamless-tiling-and-repeat",
+        "SWBP-011"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-012",
+      "uid": "b050b5ae-de92-4c44-b9fd-55c0245c723d",
+      "statement": "When a camera returns to a previously sampled position, the Jenevelle parallax planner shall reproduce the same local repeat phase.",
+      "statement_digest": "sha256-ears-utf8-v1:89dde2aacead418fcc99c6e9627badc62dad4672e626a3340c44f5f95729a867",
+      "specification": "specs/seamless-tiling-and-repeat/spec.md#requirement-swbp-012-travel-independent-phase",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "seamless-tiling-and-repeat",
+        "SWBP-012"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-013",
+      "uid": "fd226146-c5d4-451a-ab97-44ecf0cca63e",
+      "statement": "When the same strip is drawn by repeat and by chunks, the Jenevelle parallax renderer shall match their wrapped positions within the profiled tolerance.",
+      "statement_digest": "sha256-ears-utf8-v1:eb9d0f95093a7afcb372fe0a6133311a85e62fa65f7f53209ac839314492e972",
+      "specification": "specs/seamless-tiling-and-repeat/spec.md#requirement-swbp-013-repeat-and-chunk-phase-parity",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "seamless-tiling-and-repeat",
+        "SWBP-013"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-014",
+      "uid": "61723480-3c86-40bf-8c25-bba0113ba395",
+      "statement": "If a repeat period or chunk dimension is nonpositive or a chunk width does not divide its strip width, then the Jenevelle parallax planner shall refuse the layer configuration.",
+      "statement_digest": "sha256-ears-utf8-v1:f11ece79baf64172636889754517f79a4be877c8d06ce1cd0b0231e7fdc9c21d",
+      "specification": "specs/seamless-tiling-and-repeat/spec.md#requirement-swbp-014-invalid-dimension-refusal",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "seamless-tiling-and-repeat",
+        "SWBP-014"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-015",
+      "uid": "e0c27939-254e-46e5-a892-3b2ab200dc2b",
+      "statement": "If a parallax transform input is nonfinite, then the Jenevelle parallax planner shall refuse the frame update.",
+      "statement_digest": "sha256-ears-utf8-v1:e1a1c167a3e66a241a16a104af13d24b7573ae8f6e93aec24dc7554c3f49a8cc",
+      "specification": "specs/seamless-tiling-and-repeat/spec.md#requirement-swbp-015-nonfinite-input-refusal",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "seamless-tiling-and-repeat",
+        "SWBP-015"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-016",
+      "uid": "9733e3a1-20b5-41e9-b518-6b5576e3c3dc",
+      "statement": "The Jenevelle parallax chunk planner shall construct the exact inclusive window for the visible layer interval.",
+      "statement_digest": "sha256-ears-utf8-v1:fd5559a9048e979c695423749052625a4a93731dc2df396bf30c9831506ca623",
+      "specification": "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-016-inclusive-chunk-window",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "chunk-recycling-and-sparse-props",
+        "SWBP-016"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-017",
+      "uid": "47e91b6d-4885-4c32-a638-a9029ff4c5ab",
+      "statement": "The Jenevelle parallax chunk planner shall bound active capacity by the admitted viewport profile.",
+      "statement_digest": "sha256-ears-utf8-v1:b45d70381b33d1fa1570fbc09f30965f0e52b34927efa54d0622a43597915fd6",
+      "specification": "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-017-bounded-active-capacity",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "chunk-recycling-and-sparse-props",
+        "SWBP-017"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-018",
+      "uid": "7669dde7-5911-49bd-9159-7cca16fa88e4",
+      "statement": "When a viewport update changes a chunk window, the Jenevelle parallax chunk planner shall reconcile the active slots to the new window.",
+      "statement_digest": "sha256-ears-utf8-v1:f70b4c3512a58006f62fb56858fbdf95937658eae95296cf9fbc0182fdf8a9da",
+      "specification": "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-018-bidirectional-recycling",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "chunk-recycling-and-sparse-props",
+        "SWBP-018"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-019",
+      "uid": "7b0047ff-2f75-4992-a5a3-39efed502e24",
+      "statement": "Where a layer uses sparse props, the Jenevelle parallax chunk planner shall map each chunk index to its deterministic piece or empty slot.",
+      "statement_digest": "sha256-ears-utf8-v1:a4c563b95d1e07acdf8f2841c3ff98dc64151a2b1ac72d2bdbe8448c4f4dc1b4",
+      "specification": "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-019-sparse-deterministic-mapping",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "chunk-recycling-and-sparse-props",
+        "SWBP-019"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-020",
+      "uid": "ee967597-252a-4d3e-b2f4-42709031ff32",
+      "statement": "When the camera follows the SpriteCook recycling trace, the Jenevelle parallax chunk planner shall match the profiled coverage and spawn counts.",
+      "statement_digest": "sha256-ears-utf8-v1:9f4f32921048b4e5c027078f08003d31f5e543334bc1db64672965ab7642faf9",
+      "specification": "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-020-recycling-distance-vector",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "chunk-recycling-and-sparse-props",
+        "SWBP-020"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-021",
+      "uid": "92fc7e2d-fc00-4ee0-9a36-3bef34e23410",
+      "statement": "When the camera completes the SpriteCook return trace, the Jenevelle parallax chunk planner shall restore the initial set of live indices.",
+      "statement_digest": "sha256-ears-utf8-v1:b6471593b7dbb75e2f5190c824b047a1b30dbcae9932f519f1ad58332964732e",
+      "specification": "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-021-return-lifetime-balance",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "chunk-recycling-and-sparse-props",
+        "SWBP-021"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-022",
+      "uid": "d3e907a2-992d-4849-9ba2-55c23819a232",
+      "statement": "When camera zoom changes, the Jenevelle parallax planner shall apply the profiled depth-coupled layer growth.",
+      "statement_digest": "sha256-ears-utf8-v1:950d38d38e1c1fb7c81027786c60e4b81772b1dfa416c78a22a8e7ed13fcc8d1",
+      "specification": "specs/zoom-parallax-and-pivot-stability/spec.md#requirement-swbp-022-depth-coupled-growth",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "zoom-parallax-and-pivot-stability",
+        "SWBP-022"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-023",
+      "uid": "d4321831-c075-43af-a727-d1f841d5420d",
+      "statement": "When only zoom changes, the Jenevelle parallax planner shall keep the same layer point at the screen center.",
+      "statement_digest": "sha256-ears-utf8-v1:95918340cd305064850a1d7a79e5df7bc9cf03453efb494f4a936da8bc6f465a",
+      "specification": "specs/zoom-parallax-and-pivot-stability/spec.md#requirement-swbp-023-screen-center-pivot",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "zoom-parallax-and-pivot-stability",
+        "SWBP-023"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-024",
+      "uid": "2ebf0907-4ed8-4c9c-a542-5994e70e062b",
+      "statement": "When a valid zoom changes the visible layer interval, the Jenevelle parallax planner shall cover the zoom-adjusted viewport.",
+      "statement_digest": "sha256-ears-utf8-v1:3e0a87b8a287757d68cf80328b8185d1a7c0d7736d0bd9c011751d0dc1520292",
+      "specification": "specs/zoom-parallax-and-pivot-stability/spec.md#requirement-swbp-024-zoom-adjusted-coverage",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "zoom-parallax-and-pivot-stability",
+        "SWBP-024"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-025",
+      "uid": "a14b60aa-d04a-40bd-8d70-1c32e8ee9839",
+      "statement": "When the camera uses the profiled zoom factor, the Jenevelle parallax planner shall match the exact SpriteCook growth vector.",
+      "statement_digest": "sha256-ears-utf8-v1:b873060739ec6d80b6db3c9c4379fc7752a30ef06ea6405649b8e0dbb79347a9",
+      "specification": "specs/zoom-parallax-and-pivot-stability/spec.md#requirement-swbp-025-zoom-growth-vector",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "zoom-parallax-and-pivot-stability",
+        "SWBP-025"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-026",
+      "uid": "8d399a3d-9963-416d-8765-f036b492b8df",
+      "statement": "If camera zoom or computed layer growth is nonpositive, then the Jenevelle parallax planner shall refuse the zoom update.",
+      "statement_digest": "sha256-ears-utf8-v1:20adbdea2412ffa885578e7748171e476a86d80300ac5b05edcd726381d9245a",
+      "specification": "specs/zoom-parallax-and-pivot-stability/spec.md#requirement-swbp-026-invalid-zoom-refusal",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "zoom-parallax-and-pivot-stability",
+        "SWBP-026"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-027",
+      "uid": "249fd452-4f8b-41dc-86a7-0efc0ef9d851",
+      "statement": "The Jenevelle haze planner shall build a nearest-filtered sky row-average lookup texture.",
+      "statement_digest": "sha256-ears-utf8-v1:d070a368d4162d27dd447eb42fb1e9a6b77c682596a2e9a904db75be587af286",
+      "specification": "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-027-sky-row-lookup-texture",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "atmospheric-perspective-haze",
+        "SWBP-027"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-028",
+      "uid": "e82a839c-1ee9-41c5-b7f3-cba2dc763ce9",
+      "statement": "When a layer contains visible art, the Jenevelle haze planner shall derive its vertical bounds from alpha coverage.",
+      "statement_digest": "sha256-ears-utf8-v1:1356cd94ada00cc9d64855e69c84410de6f2b9d1637f8961a842cf4299262eec",
+      "specification": "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-028-vertical-alpha-bounds",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "atmospheric-perspective-haze",
+        "SWBP-028"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-029",
+      "uid": "5ab217cb-b887-45b8-8f37-3f6ab9f44743",
+      "statement": "Where a layer enables haze, the Jenevelle haze shader shall blend source color toward the selected sky row using the profiled mist weight.",
+      "statement_digest": "sha256-ears-utf8-v1:888b21eb15ffd2ff74403fc03df6f58e1e7776d18311d6cdc3b96136f7280c0a",
+      "specification": "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-029-linear-sky-blend",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "atmospheric-perspective-haze",
+        "SWBP-029"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-030",
+      "uid": "2a00ec7d-0c33-4cbd-9be2-592458741fd1",
+      "statement": "The Jenevelle haze shader shall preserve the input alpha bits through the haze operation.",
+      "statement_digest": "sha256-ears-utf8-v1:25a570e1d068342e53114d50d7a9f38d90963a2f59926f4326c8520ceecb279d",
+      "specification": "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-030-bit-exact-alpha-plane",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "atmospheric-perspective-haze",
+        "SWBP-030"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-031",
+      "uid": "613c8b2f-6303-4c39-9a64-8e041fb13ce4",
+      "statement": "Where a layer is cropped or atlas-packed or displaced vertically, the Jenevelle haze shader shall select its sky lookup row from screen position.",
+      "statement_digest": "sha256-ears-utf8-v1:4ff3bec2f84584096db1de6080ef102d8adb3555313f3e347e6f50e5b174d629",
+      "specification": "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-031-screen-row-lookup",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "atmospheric-perspective-haze",
+        "SWBP-031"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-032",
+      "uid": "0a32e354-5f3e-4092-b7bc-b1cd273ed75d",
+      "statement": "When two layers share source art, the Jenevelle haze planner shall retain independent haze parameters for each layer.",
+      "statement_digest": "sha256-ears-utf8-v1:b15cbb823c801e0214971ca0af76cb16dd393592905bdd214199cc335405c52c",
+      "specification": "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-032-independent-layer-parameters",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "atmospheric-perspective-haze",
+        "SWBP-032"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-033",
+      "uid": "034b7ae6-ae83-4fe4-8bc9-c308642c9598",
+      "statement": "Where haze weight is zero, the Jenevelle haze shader shall return the source pixel bit for bit.",
+      "statement_digest": "sha256-ears-utf8-v1:0c83c822c727357674c4c3fbf19f48bc6eb96e907f24866c75c59432d19678e4",
+      "specification": "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-033-zero-haze-identity",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "atmospheric-perspective-haze",
+        "SWBP-033"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-034",
+      "uid": "acfa53c7-4d2e-4d26-8bb5-c1136d7e3831",
+      "statement": "Where strength and amount equal one, the Jenevelle haze shader shall return the selected sky row color.",
+      "statement_digest": "sha256-ears-utf8-v1:180628b672958ed540a40ba71b1fabcfecc751e7514a46b6f2bde935edd41256",
+      "specification": "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-034-full-haze-sky-identity",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "atmospheric-perspective-haze",
+        "SWBP-034"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-035",
+      "uid": "758f2831-fcad-4cf8-aa85-b4ff761b41ab",
+      "statement": "When the profiled mountain top row is shaded, the Jenevelle haze shader shall match the SpriteCook reference blend within the profiled tolerance.",
+      "statement_digest": "sha256-ears-utf8-v1:94f8fb1a6100037a1f51427d1ad7e8dc046f6c01e846d2708a538d6e31b6436a",
+      "specification": "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-035-mountain-top-blend-vector",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "atmospheric-perspective-haze",
+        "SWBP-035"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-036",
+      "uid": "749c3b49-a976-4a43-ad83-6842af81e511",
+      "statement": "When the scene toggles atmospheric haze, the Jenevelle compositor shall preserve the ground and player pixel data.",
+      "statement_digest": "sha256-ears-utf8-v1:a4e8c3be3f8f2318980618ea8208d67f13dc5ffbd94876bb7f92e1eeddf75c1c",
+      "specification": "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-036-gameplay-haze-bypass",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "atmospheric-perspective-haze",
+        "SWBP-036"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-037",
+      "uid": "1811a4f0-8a2b-486b-ac3a-013491195584",
+      "statement": "The Jenevelle post-processing pipeline shall encode the hazed linear output to sRGB exactly once.",
+      "statement_digest": "sha256-ears-utf8-v1:a4ebb0b12fde4f5eb58073540e1917f154a1dec2afed6abb83979490f7fad8d6",
+      "specification": "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-037-single-display-encode",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "atmospheric-perspective-haze",
+        "SWBP-037"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-038",
+      "uid": "a431b89a-68dc-4dee-88a7-aceb360fc6e5",
+      "statement": "The Jenevelle parallax packages shall expose byte-identical public interfaces across the supported MoonBit targets.",
+      "statement_digest": "sha256-ears-utf8-v1:175e53d1b957947037897d2578d2d49853537ba6248e808869562897eb862b86",
+      "specification": "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-038-cross-target-interface-parity",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "jenevelle-integration-and-proofs",
+        "SWBP-038"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-039",
+      "uid": "7e82e648-6919-461a-97ec-656fe5982468",
+      "statement": "The Jenevelle shader emitter shall encode the parallax pass for WGSL and GLSL ES 300 under the v5 render ABI.",
+      "statement_digest": "sha256-ears-utf8-v1:8af905b02db92692eb44c7f66f9d9c620f51af1a61a2c06dc31f2b39bcff7852",
+      "specification": "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-039-dual-backend-shader-abi",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "jenevelle-integration-and-proofs",
+        "SWBP-039"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-040",
+      "uid": "30ce43eb-4c96-4359-903f-375817d66996",
+      "statement": "The Jenevelle browser shell shall run parallax under the carried-forward strict content security policy.",
+      "statement_digest": "sha256-ears-utf8-v1:e04ebe06a65e411e2e6de4c0fcd63dae1c2be55b859f5db68355a89293edd7ac",
+      "specification": "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-040-strict-browser-content-policy",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "jenevelle-integration-and-proofs",
+        "SWBP-040"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-041",
+      "uid": "f5fb3a97-5dc2-43bd-b1fc-648546be5ebf",
+      "statement": "When the initial loader closure is measured, the Jenevelle budget verifier shall enforce the carried-forward Brotli budget.",
+      "statement_digest": "sha256-ears-utf8-v1:4f0a577d895904190f6ead2752a570afd529bebd2c6ed096091209b5a5f54cb0",
+      "specification": "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-041-initial-loader-budget",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "jenevelle-integration-and-proofs",
+        "SWBP-041"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-042",
+      "uid": "d33c2ca0-8dfa-4e31-8ef3-af495bb83c6c",
+      "statement": "When the semantic shell has hydrated, the Jenevelle browser shell shall activate parallax assets through the verified deferred manifest.",
+      "statement_digest": "sha256-ears-utf8-v1:9a5466fc7292b336bbf922d1c313eff44fea3741de955cfe1e538603f1d12ec7",
+      "specification": "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-042-deferred-parallax-activation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "jenevelle-integration-and-proofs",
+        "SWBP-042"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-043",
+      "uid": "9c0b7afe-ad87-4e17-ba2a-ab16d2cefb19",
+      "statement": "The Jenevelle parallax proof runner shall discharge the chunk window and modulo kernel obligations under both supported proof preludes.",
+      "statement_digest": "sha256-ears-utf8-v1:8977870bdcbf5d1fb777b7b03ac91ffbe1d281698882dfece795b09b701d9883",
+      "specification": "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-043-dual-prelude-kernel-obligations",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "jenevelle-integration-and-proofs",
+        "SWBP-043"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-044",
+      "uid": "0356ab56-b223-4809-8d8a-8b2cf13d871d",
+      "statement": "The Jenevelle parallax model checker shall distinguish the profiled chunk and zoom invariants from their single-fault mutants.",
+      "statement_digest": "sha256-ears-utf8-v1:941984875cd9a85f4f8312d169a86b39c419ac964b60b6dd264832f1119a96fa",
+      "specification": "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-044-chunk-and-zoom-model-controls",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "jenevelle-integration-and-proofs",
+        "SWBP-044"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-045",
+      "uid": "085c71ee-b8e8-4867-8d29-9e69ac61dad5",
+      "statement": "When Chromium renders the parallax fixtures, the Jenevelle browser harness shall verify the live pixels for each required backend.",
+      "statement_digest": "sha256-ears-utf8-v1:78d976acfde29855d62d3c4cba79b1c0bd8d11fb709289902d75d6f77e89db98",
+      "specification": "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-045-live-chromium-pixel-verification",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "jenevelle-integration-and-proofs",
+        "SWBP-045"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "SWBP-046",
+      "uid": "1617f81a-c17d-40b5-8d16-3de79b26445a",
+      "statement": "When a browser verification result is admitted, the Jenevelle render evidence gate shall bind it to the current candidate generation.",
+      "statement_digest": "sha256-ears-utf8-v1:798b753be01c08491e1ec5a4570aaae72229cbf9dda2fcd612f520ba3f6b462c",
+      "specification": "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-046-current-generation-evidence",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "jenevelle-integration-and-proofs",
+        "SWBP-046"
+      ],
+      "timeout": 180
+    }
+  ]
+}

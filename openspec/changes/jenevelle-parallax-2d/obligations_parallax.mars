@@ -1,0 +1,613 @@
+mars 1.0
+module JenevelleParallax2D version 0.1.0
+source drwatt "requirements.json"
+
+policy NoSorry:
+  THE MODULE SHALL NOT USE `sorryAx`
+end
+
+policy NoCustomAxioms:
+  THE MODULE SHALL NOT DECLARE axioms
+end
+
+-- Geometry and haze constants come from the pinned SpriteCook profiles in design.md.
+-- The loader cap and eager delta come from the pinned v5 render interface.
+constants ParallaxProfileConstants:
+  math 0, 1, 2, 7, 8, 10, 27, 60, 64, 100, 124, 128, 145, 147, 180, 255, 320, 1144, 3997, 16384
+end
+
+-- Model rows are distinct from implementation obligations. Each carries one source binding.
+requirement SWBP_001 "Committed camera snapshot":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/scroll-factor-and-camera-sync/spec.md#requirement-swbp-001-committed-camera-snapshot"
+  THE `v5_parallax` SHALL PROVE "When the camera commits a frame, the Jenevelle parallax planner shall derive layer placement from that frame snapshot."
+  covers "b4213d90-5a2a-497e-b11c-3ffaa796fbc9" digest "sha256-ears-utf8-v1:3bf8ba57de0b92cf43bc6bab946a3930eda83c1b717d5b04677095dff3fd1615"
+end
+
+requirement SWBP_002 "Independent axis displacement":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/scroll-factor-and-camera-sync/spec.md#requirement-swbp-002-independent-axis-displacement"
+  THE `v5_parallax` SHALL PROVE "The Jenevelle parallax planner shall compute each layer offset from the scroll factor of its axis."
+  covers "06548143-46ce-4785-b1d9-758feaadd6d7" digest "sha256-ears-utf8-v1:e0d679e43ee7f9e040ec69ea49808186b532fecede2a7455f58a7c5db274dc11"
+end
+
+requirement SWBP_003 "Camera slide vector":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/scroll-factor-and-camera-sync/spec.md#requirement-swbp-003-camera-slide-vector"
+  THE `v5_parallax` SHALL PROVE "When the camera moves right by the profile distance, the Jenevelle parallax planner shall match the SpriteCook slide vector."
+  covers "3683d216-88c4-47f3-9a71-47e17ab7c2d9" digest "sha256-ears-utf8-v1:55cb2944db5799b7fb2524d4ab2863417825610b00b3adbb40eaa7d7c4fc08e7"
+end
+
+requirement SWBP_004 "Camera and world locks":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/scroll-factor-and-camera-sync/spec.md#requirement-swbp-004-camera-and-world-locks"
+  THE `v5_parallax` SHALL PROVE "The Jenevelle parallax planner shall preserve the reference transforms for zero and unit scroll."
+  covers "7d618931-61bc-49a1-aa94-116e027d878c" digest "sha256-ears-utf8-v1:2514312ce88e23a21033f4f18657d9a96fbf7c47d0c0ddf04a3289dda52e21ad"
+end
+
+requirement SWBP_005 "Screen resolution sampling":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/scroll-factor-and-camera-sync/spec.md#requirement-swbp-005-screen-resolution-sampling"
+  THE `v5_parallax` SHALL PROVE "Where the pixel art profile uses an integer art scale, the Jenevelle parallax renderer shall rasterize the layer at screen resolution."
+  covers "b983ee32-ec3e-4969-a7d3-f06527d41b41" digest "sha256-ears-utf8-v1:089b9174db5c1230855b2b863e8b4b6c05355f98a2a1b31dffbe8d91f76bf17b"
+end
+
+requirement SWBP_006 "Foreground depth admission":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/foreground-layers-and-depth-order/spec.md#requirement-swbp-006-foreground-depth-admission"
+  THE `v5_parallax` SHALL REFUSE "If a layer scrolls faster than the world on either axis at gameplay depth or behind it, then the Jenevelle parallax planner shall refuse the layer configuration."
+  covers "59b6ded8-a86c-42fc-904b-32a2c645abb8" digest "sha256-ears-utf8-v1:3961b6ff453fa1dd9a5e5d4a2d95f696d099ceee9700a351d0179f54e7bb42bd"
+end
+
+requirement SWBP_007 "Stable compositing order":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/foreground-layers-and-depth-order/spec.md#requirement-swbp-007-stable-compositing-order"
+  THE `v5_parallax` SHALL PROVE "The Jenevelle parallax compositor shall order draws by the profiled back-to-front depth order."
+  covers "56241ea7-2fde-43fd-b94b-2e525f8803cb" digest "sha256-ears-utf8-v1:670466153384582465c40c3579753f0258f86f8a480f63c8536656a768e58aa0"
+end
+
+requirement SWBP_008 "Foreground alpha occlusion":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/foreground-layers-and-depth-order/spec.md#requirement-swbp-008-foreground-alpha-occlusion"
+  THE `v5_parallax` SHALL PROVE "When a foreground texel overlaps gameplay, the Jenevelle parallax compositor shall apply source-over coverage from the texel alpha."
+  covers "6dbe2af2-8ad9-406a-be48-63bc31a2f6ea" digest "sha256-ears-utf8-v1:2889139431e8e5fc2d99e2d006bcb10de4be914163c1aac183e30db8c178a9e0"
+end
+
+requirement SWBP_009 "Elevated foreground margin":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/foreground-layers-and-depth-order/spec.md#requirement-swbp-009-elevated-foreground-margin"
+  THE `v5_parallax` SHALL PROVE "When a foreground configuration uses faster-than-world scroll, the Jenevelle parallax planner shall reserve its configured elevated coverage margin."
+  covers "fba80d71-6d43-4d66-8912-53d8870554f6" digest "sha256-ears-utf8-v1:adc9dd08a8835f7b15f16b466d8bfc65d7badf81cf1ca23e5c370e41ea95c287"
+end
+
+requirement SWBP_010 "Continuous repeat axes":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/seamless-tiling-and-repeat/spec.md#requirement-swbp-010-continuous-repeat-axes"
+  THE `v5_parallax` SHALL PROVE "Where a layer enables repeat, the Jenevelle parallax renderer shall cover the enabled repeat axes across the viewport."
+  covers "5d068b90-4be4-4c2a-9ef1-7d314ef278af" digest "sha256-ears-utf8-v1:719b858a7944b0c7356099fc04a6374c2d9efa62be482ae98b581c5f85a5c6dd"
+end
+
+requirement SWBP_011 "Euclidean phase":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax kernel maintainers"
+  trace "specs/seamless-tiling-and-repeat/spec.md#requirement-swbp-011-euclidean-phase"
+  THE `v5_parallax_proofs` SHALL PROVE "The Jenevelle parallax phase kernel shall return the Euclidean phase for each signed position and positive period."
+  covers "cc86fa22-f83b-4bc8-9182-c9c7f8ae9245" digest "sha256-ears-utf8-v1:bb823ac859023927de9f49d854ea5261d6a1b2fd1e68eb919ed02033bb5ba6cf"
+end
+
+requirement SWBP_012 "Travel independent phase":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/seamless-tiling-and-repeat/spec.md#requirement-swbp-012-travel-independent-phase"
+  THE `v5_parallax` SHALL PROVE "When a camera returns to a previously sampled position, the Jenevelle parallax planner shall reproduce the same local repeat phase."
+  covers "b050b5ae-de92-4c44-b9fd-55c0245c723d" digest "sha256-ears-utf8-v1:89dde2aacead418fcc99c6e9627badc62dad4672e626a3340c44f5f95729a867"
+end
+
+requirement SWBP_013 "Repeat and chunk phase parity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/seamless-tiling-and-repeat/spec.md#requirement-swbp-013-repeat-and-chunk-phase-parity"
+  THE `v5_parallax` SHALL PROVE "When the same strip is drawn by repeat and by chunks, the Jenevelle parallax renderer shall match their wrapped positions within the profiled tolerance."
+  covers "fd226146-c5d4-451a-ab97-44ecf0cca63e" digest "sha256-ears-utf8-v1:eb9d0f95093a7afcb372fe0a6133311a85e62fa65f7f53209ac839314492e972"
+end
+
+requirement SWBP_014 "Invalid dimension refusal":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/seamless-tiling-and-repeat/spec.md#requirement-swbp-014-invalid-dimension-refusal"
+  THE `v5_parallax` SHALL REFUSE "If a repeat period or chunk dimension is nonpositive or a chunk width does not divide its strip width, then the Jenevelle parallax planner shall refuse the layer configuration."
+  covers "61723480-3c86-40bf-8c25-bba0113ba395" digest "sha256-ears-utf8-v1:f11ece79baf64172636889754517f79a4be877c8d06ce1cd0b0231e7fdc9c21d"
+end
+
+requirement SWBP_015 "Nonfinite input refusal":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/seamless-tiling-and-repeat/spec.md#requirement-swbp-015-nonfinite-input-refusal"
+  THE `v5_parallax` SHALL REFUSE "If a parallax transform input is nonfinite, then the Jenevelle parallax planner shall refuse the frame update."
+  covers "e0c27939-254e-46e5-a892-3b2ab200dc2b" digest "sha256-ears-utf8-v1:e1a1c167a3e66a241a16a104af13d24b7573ae8f6e93aec24dc7554c3f49a8cc"
+end
+
+requirement SWBP_016_Model "Inclusive chunk window model":
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Parallax model maintainers"
+  trace "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-016-inclusive-chunk-window"
+  THE `inv_inclusive_window` SHALL PROVE "Every reachable admitted window has its exact inclusive signed bounds."
+  covers "9733e3a1-20b5-41e9-b518-6b5576e3c3dc" digest "sha256-ears-utf8-v1:fd5559a9048e979c695423749052625a4a93731dc2df396bf30c9831506ca623"
+end
+
+requirement SWBP_016 "Inclusive chunk window":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax kernel maintainers"
+  trace "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-016-inclusive-chunk-window"
+  THE `v5_parallax_proofs` SHALL PROVE "The Jenevelle parallax chunk planner shall construct the exact inclusive window for the visible layer interval."
+  covers "9733e3a1-20b5-41e9-b518-6b5576e3c3dc" digest "sha256-ears-utf8-v1:fd5559a9048e979c695423749052625a4a93731dc2df396bf30c9831506ca623"
+end
+
+requirement SWBP_017_Model "Bounded active capacity model":
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Parallax model maintainers"
+  trace "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-017-bounded-active-capacity"
+  THE `inv_bounded_live_window` SHALL PROVE "Every reachable active window fits the viewport-derived capacity during complete reconciliation."
+  covers "47e91b6d-4885-4c32-a638-a9029ff4c5ab" digest "sha256-ears-utf8-v1:b45d70381b33d1fa1570fbc09f30965f0e52b34927efa54d0622a43597915fd6"
+end
+
+requirement SWBP_017 "Bounded active capacity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax kernel maintainers"
+  trace "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-017-bounded-active-capacity"
+  THE `v5_parallax_proofs` SHALL PROVE "The Jenevelle parallax chunk planner shall bound active capacity by the admitted viewport profile."
+  covers "47e91b6d-4885-4c32-a638-a9029ff4c5ab" digest "sha256-ears-utf8-v1:b45d70381b33d1fa1570fbc09f30965f0e52b34927efa54d0622a43597915fd6"
+end
+
+requirement SWBP_018_Model "Bidirectional recycling model":
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Parallax model maintainers"
+  trace "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-018-bidirectional-recycling"
+  THE `inv_bidirectional_live_set` SHALL PROVE "Every reachable accepted movement leaves one live slot per required index and releases each exiting slot once."
+  covers "7669dde7-5911-49bd-9159-7cca16fa88e4" digest "sha256-ears-utf8-v1:f70b4c3512a58006f62fb56858fbdf95937658eae95296cf9fbc0182fdf8a9da"
+end
+
+requirement SWBP_018 "Bidirectional recycling":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-018-bidirectional-recycling"
+  THE `v5_parallax` SHALL PROVE "When a viewport update changes a chunk window, the Jenevelle parallax chunk planner shall reconcile the active slots to the new window."
+  covers "7669dde7-5911-49bd-9159-7cca16fa88e4" digest "sha256-ears-utf8-v1:f70b4c3512a58006f62fb56858fbdf95937658eae95296cf9fbc0182fdf8a9da"
+end
+
+requirement SWBP_019 "Sparse deterministic mapping":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-019-sparse-deterministic-mapping"
+  THE `v5_parallax` SHALL PROVE "Where a layer uses sparse props, the Jenevelle parallax chunk planner shall map each chunk index to its deterministic piece or empty slot."
+  covers "7b0047ff-2f75-4992-a5a3-39efed502e24" digest "sha256-ears-utf8-v1:a4c563b95d1e07acdf8f2841c3ff98dc64151a2b1ac72d2bdbe8448c4f4dc1b4"
+end
+
+requirement SWBP_020 "Recycling distance vector":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-020-recycling-distance-vector"
+  THE `v5_parallax` SHALL PROVE "When the camera follows the SpriteCook recycling trace, the Jenevelle parallax chunk planner shall match the profiled coverage and spawn counts."
+  covers "ee967597-252a-4d3e-b2f4-42709031ff32" digest "sha256-ears-utf8-v1:9f4f32921048b4e5c027078f08003d31f5e543334bc1db64672965ab7642faf9"
+end
+
+requirement SWBP_021_Model "Return lifetime balance model":
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Parallax model maintainers"
+  trace "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-021-return-lifetime-balance"
+  THE `inv_return_lifetime_balance` SHALL PROVE "A completed profiled reversal restores the initial live index set and discharges all outbound allocation identities."
+  covers "92fc7e2d-fc00-4ee0-9a36-3bef34e23410" digest "sha256-ears-utf8-v1:b6471593b7dbb75e2f5190c824b047a1b30dbcae9932f519f1ad58332964732e"
+end
+
+requirement SWBP_021 "Return lifetime balance":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/chunk-recycling-and-sparse-props/spec.md#requirement-swbp-021-return-lifetime-balance"
+  THE `v5_parallax` SHALL PROVE "When the camera completes the SpriteCook return trace, the Jenevelle parallax chunk planner shall restore the initial set of live indices."
+  covers "92fc7e2d-fc00-4ee0-9a36-3bef34e23410" digest "sha256-ears-utf8-v1:b6471593b7dbb75e2f5190c824b047a1b30dbcae9932f519f1ad58332964732e"
+end
+
+requirement SWBP_022 "Depth coupled growth":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/zoom-parallax-and-pivot-stability/spec.md#requirement-swbp-022-depth-coupled-growth"
+  THE `v5_parallax` SHALL PROVE "When camera zoom changes, the Jenevelle parallax planner shall apply the profiled depth-coupled layer growth."
+  covers "d3e907a2-992d-4849-9ba2-55c23819a232" digest "sha256-ears-utf8-v1:950d38d38e1c1fb7c81027786c60e4b81772b1dfa416c78a22a8e7ed13fcc8d1"
+end
+
+requirement SWBP_023 "Screen center pivot":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/zoom-parallax-and-pivot-stability/spec.md#requirement-swbp-023-screen-center-pivot"
+  THE `v5_parallax` SHALL PROVE "When only zoom changes, the Jenevelle parallax planner shall keep the same layer point at the screen center."
+  covers "d4321831-c075-43af-a727-d1f841d5420d" digest "sha256-ears-utf8-v1:95918340cd305064850a1d7a79e5df7bc9cf03453efb494f4a936da8bc6f465a"
+end
+
+requirement SWBP_024_Model "Zoom adjusted coverage model":
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Parallax model maintainers"
+  trace "specs/zoom-parallax-and-pivot-stability/spec.md#requirement-swbp-024-zoom-adjusted-coverage"
+  THE `inv_zoom_adjusted_coverage` SHALL PROVE "Every admitted positive zoom has a planned repeat or chunk span covering its adjusted viewport."
+  covers "2ebf0907-4ed8-4c9c-a542-5994e70e062b" digest "sha256-ears-utf8-v1:3e0a87b8a287757d68cf80328b8185d1a7c0d7736d0bd9c011751d0dc1520292"
+end
+
+requirement SWBP_024 "Zoom adjusted coverage":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/zoom-parallax-and-pivot-stability/spec.md#requirement-swbp-024-zoom-adjusted-coverage"
+  THE `v5_parallax` SHALL PROVE "When a valid zoom changes the visible layer interval, the Jenevelle parallax planner shall cover the zoom-adjusted viewport."
+  covers "2ebf0907-4ed8-4c9c-a542-5994e70e062b" digest "sha256-ears-utf8-v1:3e0a87b8a287757d68cf80328b8185d1a7c0d7736d0bd9c011751d0dc1520292"
+end
+
+requirement SWBP_025 "Zoom growth vector":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/zoom-parallax-and-pivot-stability/spec.md#requirement-swbp-025-zoom-growth-vector"
+  THE `v5_parallax` SHALL PROVE "When the camera uses the profiled zoom factor, the Jenevelle parallax planner shall match the exact SpriteCook growth vector."
+  covers "a14b60aa-d04a-40bd-8d70-1c32e8ee9839" digest "sha256-ears-utf8-v1:b873060739ec6d80b6db3c9c4379fc7752a30ef06ea6405649b8e0dbb79347a9"
+end
+
+requirement SWBP_026 "Invalid zoom refusal":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax runtime maintainers"
+  trace "specs/zoom-parallax-and-pivot-stability/spec.md#requirement-swbp-026-invalid-zoom-refusal"
+  THE `v5_parallax` SHALL REFUSE "If camera zoom or computed layer growth is nonpositive, then the Jenevelle parallax planner shall refuse the zoom update."
+  covers "8d399a3d-9963-416d-8765-f036b492b8df" digest "sha256-ears-utf8-v1:20adbdea2412ffa885578e7748171e476a86d80300ac5b05edcd726381d9245a"
+end
+
+requirement SWBP_027 "Sky row lookup texture":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-027-sky-row-lookup-texture"
+  THE `v5_parallax` SHALL PROVE "The Jenevelle haze planner shall build a nearest-filtered sky row-average lookup texture."
+  covers "249fd452-4f8b-41dc-86a7-0efc0ef9d851" digest "sha256-ears-utf8-v1:d070a368d4162d27dd447eb42fb1e9a6b77c682596a2e9a904db75be587af286"
+end
+
+requirement SWBP_028 "Vertical alpha bounds":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-028-vertical-alpha-bounds"
+  THE `v5_parallax` SHALL PROVE "When a layer contains visible art, the Jenevelle haze planner shall derive its vertical bounds from alpha coverage."
+  covers "e82a839c-1ee9-41c5-b7f3-cba2dc763ce9" digest "sha256-ears-utf8-v1:1356cd94ada00cc9d64855e69c84410de6f2b9d1637f8961a842cf4299262eec"
+end
+
+requirement SWBP_029 "Linear sky blend":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-029-linear-sky-blend"
+  THE `v5_parallax` SHALL PROVE "Where a layer enables haze, the Jenevelle haze shader shall blend source color toward the selected sky row using the profiled mist weight."
+  covers "5ab217cb-b887-45b8-8f37-3f6ab9f44743" digest "sha256-ears-utf8-v1:888b21eb15ffd2ff74403fc03df6f58e1e7776d18311d6cdc3b96136f7280c0a"
+end
+
+requirement SWBP_030 "Bit exact alpha plane":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-030-bit-exact-alpha-plane"
+  THE `v5_parallax` SHALL PROVE "The Jenevelle haze shader shall preserve the input alpha bits through the haze operation."
+  covers "2a00ec7d-0c33-4cbd-9be2-592458741fd1" digest "sha256-ears-utf8-v1:25a570e1d068342e53114d50d7a9f38d90963a2f59926f4326c8520ceecb279d"
+end
+
+requirement SWBP_031 "Screen row lookup":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-031-screen-row-lookup"
+  THE `v5_parallax` SHALL PROVE "Where a layer is cropped or atlas-packed or displaced vertically, the Jenevelle haze shader shall select its sky lookup row from screen position."
+  covers "613c8b2f-6303-4c39-9a64-8e041fb13ce4" digest "sha256-ears-utf8-v1:4ff3bec2f84584096db1de6080ef102d8adb3555313f3e347e6f50e5b174d629"
+end
+
+requirement SWBP_032 "Independent layer parameters":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-032-independent-layer-parameters"
+  THE `v5_parallax` SHALL PROVE "When two layers share source art, the Jenevelle haze planner shall retain independent haze parameters for each layer."
+  covers "0a32e354-5f3e-4092-b7bc-b1cd273ed75d" digest "sha256-ears-utf8-v1:b15cbb823c801e0214971ca0af76cb16dd393592905bdd214199cc335405c52c"
+end
+
+requirement SWBP_033 "Zero haze identity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-033-zero-haze-identity"
+  THE `v5_parallax` SHALL PROVE "Where haze weight is zero, the Jenevelle haze shader shall return the source pixel bit for bit."
+  covers "034b7ae6-ae83-4fe4-8bc9-c308642c9598" digest "sha256-ears-utf8-v1:0c83c822c727357674c4c3fbf19f48bc6eb96e907f24866c75c59432d19678e4"
+end
+
+requirement SWBP_034 "Full haze sky identity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-034-full-haze-sky-identity"
+  THE `v5_parallax` SHALL PROVE "Where strength and amount equal one, the Jenevelle haze shader shall return the selected sky row color."
+  covers "acfa53c7-4d2e-4d26-8bb5-c1136d7e3831" digest "sha256-ears-utf8-v1:180628b672958ed540a40ba71b1fabcfecc751e7514a46b6f2bde935edd41256"
+end
+
+requirement SWBP_035 "Mountain top blend vector":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-035-mountain-top-blend-vector"
+  THE `v5_parallax` SHALL PROVE "When the profiled mountain top row is shaded, the Jenevelle haze shader shall match the SpriteCook reference blend within the profiled tolerance."
+  covers "758f2831-fcad-4cf8-aa85-b4ff761b41ab" digest "sha256-ears-utf8-v1:94f8fb1a6100037a1f51427d1ad7e8dc046f6c01e846d2708a538d6e31b6436a"
+end
+
+requirement SWBP_036 "Gameplay haze bypass":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-036-gameplay-haze-bypass"
+  THE `v5_parallax` SHALL PROVE "When the scene toggles atmospheric haze, the Jenevelle compositor shall preserve the ground and player pixel data."
+  covers "749c3b49-a976-4a43-ad83-6842af81e511" digest "sha256-ears-utf8-v1:a4e8c3be3f8f2318980618ea8208d67f13dc5ffbd94876bb7f92e1eeddf75c1c"
+end
+
+requirement SWBP_037 "Single display encode":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax render maintainers"
+  trace "specs/atmospheric-perspective-haze/spec.md#requirement-swbp-037-single-display-encode"
+  THE `v5_postfx` SHALL PROVE "The Jenevelle post-processing pipeline shall encode the hazed linear output to sRGB exactly once."
+  covers "1811a4f0-8a2b-486b-ac3a-013491195584" digest "sha256-ears-utf8-v1:a4ebb0b12fde4f5eb58073540e1917f154a1dec2afed6abb83979490f7fad8d6"
+end
+
+requirement SWBP_038 "Cross target interface parity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax integration maintainers"
+  trace "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-038-cross-target-interface-parity"
+  THE `v5_parallax` SHALL PROVE "The Jenevelle parallax packages shall expose byte-identical public interfaces across the supported MoonBit targets."
+  covers "a431b89a-68dc-4dee-88a7-aceb360fc6e5" digest "sha256-ears-utf8-v1:175e53d1b957947037897d2578d2d49853537ba6248e808869562897eb862b86"
+end
+
+requirement SWBP_039 "Dual backend shader ABI":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax integration maintainers"
+  trace "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-039-dual-backend-shader-abi"
+  THE `v5_shader` SHALL PROVE "The Jenevelle shader emitter shall encode the parallax pass for WGSL and GLSL ES 300 under the v5 render ABI."
+  covers "7e82e648-6919-461a-97ec-656fe5982468" digest "sha256-ears-utf8-v1:8af905b02db92692eb44c7f66f9d9c620f51af1a61a2c06dc31f2b39bcff7852"
+end
+
+requirement SWBP_040 "Strict browser content policy":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax integration maintainers"
+  trace "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-040-strict-browser-content-policy"
+  THE `v5_browser` SHALL PROVE "The Jenevelle browser shell shall run parallax under the carried-forward strict content security policy."
+  covers "30ce43eb-4c96-4359-903f-375817d66996" digest "sha256-ears-utf8-v1:e04ebe06a65e411e2e6de4c0fcd63dae1c2be55b859f5db68355a89293edd7ac"
+end
+
+requirement SWBP_041 "Initial loader budget":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax integration maintainers"
+  trace "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-041-initial-loader-budget"
+  THE `v5_browser` SHALL PROVE "When the initial loader closure is measured, the Jenevelle budget verifier shall enforce the carried-forward Brotli budget."
+  covers "f5fb3a97-5dc2-43bd-b1fc-648546be5ebf" digest "sha256-ears-utf8-v1:4f0a577d895904190f6ead2752a570afd529bebd2c6ed096091209b5a5f54cb0"
+end
+
+requirement SWBP_042 "Deferred parallax activation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax integration maintainers"
+  trace "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-042-deferred-parallax-activation"
+  THE `v5_browser` SHALL PROVE "When the semantic shell has hydrated, the Jenevelle browser shell shall activate parallax assets through the verified deferred manifest."
+  covers "d33c2ca0-8dfa-4e31-8ef3-af495bb83c6c" digest "sha256-ears-utf8-v1:9a5466fc7292b336bbf922d1c313eff44fea3741de955cfe1e538603f1d12ec7"
+end
+
+requirement SWBP_043 "Dual prelude kernel obligations":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax kernel maintainers"
+  trace "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-043-dual-prelude-kernel-obligations"
+  THE `v5_parallax_proofs` SHALL PROVE "The Jenevelle parallax proof runner shall discharge the chunk window and modulo kernel obligations under both supported proof preludes."
+  covers "9c0b7afe-ad87-4e17-ba2a-ab16d2cefb19" digest "sha256-ears-utf8-v1:8977870bdcbf5d1fb777b7b03ac91ffbe1d281698882dfece795b09b701d9883"
+end
+
+requirement SWBP_044 "Chunk and zoom model controls":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax model maintainers"
+  trace "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-044-chunk-and-zoom-model-controls"
+  THE `parallax_quint_checks` SHALL PROVE "The Jenevelle parallax model checker shall distinguish the profiled chunk and zoom invariants from their single-fault mutants."
+  covers "0356ab56-b223-4809-8d8a-8b2cf13d871d" digest "sha256-ears-utf8-v1:941984875cd9a85f4f8312d169a86b39c419ac964b60b6dd264832f1119a96fa"
+end
+
+requirement SWBP_045 "Live Chromium pixel verification":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax integration maintainers"
+  trace "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-045-live-chromium-pixel-verification"
+  THE `parallax_browser_harness` SHALL PROVE "When Chromium renders the parallax fixtures, the Jenevelle browser harness shall verify the live pixels for each required backend."
+  covers "085c71ee-b8e8-4867-8d29-9e69ac61dad5" digest "sha256-ears-utf8-v1:78d976acfde29855d62d3c4cba79b1c0bd8d11fb709289902d75d6f77e89db98"
+end
+
+requirement SWBP_046 "Current generation evidence":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Parallax integration maintainers"
+  trace "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-046-current-generation-evidence"
+  THE `v5_render` SHALL PROVE "When a browser verification result is admitted, the Jenevelle render evidence gate shall bind it to the current candidate generation."
+  covers "1617f81a-c17d-40b5-8d16-3de79b26445a" digest "sha256-ears-utf8-v1:798b753be01c08491e1ec5a4570aaae72229cbf9dda2fcd612f520ba3f6b462c"
+end
+
+requirement ChunkZoomLifecycleAll "Chunk and zoom lifecycle aggregate conjunction":
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Parallax model maintainers"
+  trace "specs/jenevelle-integration-and-proofs/spec.md#requirement-swbp-044-chunk-and-zoom-model-controls"
+  THE `inv_all` SHALL PROVE "All five chunk recycling and zoom coverage invariants hold simultaneously across bounded simulation."
+  covers "0356ab56-b223-4809-8d8a-8b2cf13d871d" digest "sha256-ears-utf8-v1:941984875cd9a85f4f8312d169a86b39c419ac964b60b6dd264832f1119a96fa"
+end
+
+quint ChunkZoomLifecycle:
+  file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/chunk_zoom_lifecycle.qnt" sha256 "b50a75dc047e8e1b1978b69e015e28aa9b99d196d909294d2b82bc76170a0f13"
+  main chunk_zoom_lifecycle
+  version "0.35.0"
+  checks inv_inclusive_window, inv_bounded_live_window, inv_bidirectional_live_set, inv_return_lifetime_balance, inv_zoom_adjusted_coverage, inv_all
+  ir "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/chunk_zoom_lifecycle.ir.json" sha256 "c73d6019a429e4cf18d91df29ba7a9e3eb38699098a808dfd404f82a41f4c2c8"
+  witness wit_chunk_zoom_lifecycle
+  mode simulation
+  bounds { max-steps = 12, max-samples = 2000, seed = 556360983 }
+  mutant "Drop inclusive last chunk slot" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/drop_inclusive_last.qnt" sha256 "4e1147020e57b07a64cf34eeab538f5fbcb854651dae3b17dee863d5de46edce" expect violates inv_inclusive_window, inv_all
+  mutant "Allocate traversed intervening indices on disjoint jump" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/allocate_traversed_jump.qnt" sha256 "5b2fbf3e7487ad9ebe1074a8ad8717017a85de348df011f3e9e9650a11057830" expect violates inv_bounded_live_window, inv_all
+  mutant "Skip releasing exiting slot on reversal" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/skip_exit_on_reversal.qnt" sha256 "b03b39c69a4f17a478b017383f0918412a62ebb8172819eacd96e93ce473fa71" expect violates inv_bidirectional_live_set, inv_all
+  mutant "Retain outbound allocation identity on completed return" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/retain_outbound_on_return.qnt" sha256 "1d28492748ace7b8552198607f395eb16cf53ab6621f11d92d123ee945bc2cd8" expect violates inv_return_lifetime_balance, inv_all
+  mutant "Keep unzoomed viewport extent on zoom out" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/keep_unzoomed_extent.qnt" sha256 "04bed5ad255b009aa85c68462419d61ea4a55896ed17cd765cf012a764f968d2" expect violates inv_zoom_adjusted_coverage, inv_all
+  models inv_inclusive_window SWBP_016_Model
+  models inv_bounded_live_window SWBP_017_Model
+  models inv_bidirectional_live_set SWBP_018_Model
+  models inv_return_lifetime_balance SWBP_021_Model
+  models inv_zoom_adjusted_coverage SWBP_024_Model
+  models inv_all ChunkZoomLifecycleAll
+  conjunction inv_all = inv_inclusive_window, inv_bounded_live_window, inv_bidirectional_live_set, inv_return_lifetime_balance, inv_zoom_adjusted_coverage
+end

@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v5_lookdev/js_export"
+
+// Values
+pub fn js_compute_roi_metrics_json(String, String, String, Int32, Int32, FixedArray[Double], FixedArray[Double], FixedArray[Double], FixedArray[Double], FixedArray[Int32]) -> String
+
+pub fn js_evaluate_envelope_score_json(String, String, String, String, String, String, Int32, Int32, String, String, String, String, String, String, String, String, String, FixedArray[Double], String, String, String, Double, Double, Double) -> String
+
+pub fn js_replay_candidate_contamination_json(String, String, String, String, String, Bool) -> String
+
+pub fn js_seal_envelope_json(String, String, String, String, String, String, Int32, Int32, String, String, String, String, String, String, String, String, String, FixedArray[Double], FixedArray[String], FixedArray[String], FixedArray[String], FixedArray[Double], FixedArray[Double]) -> String
+
+pub fn js_validate_identity_pair_json(String, String, String, String, String, String, Int32, Int32, String, Int32, Int32, String, String, Double, String, String, String, String, String, String, String, String, Int32, Int32, String, Int32, Int32, String, String, Double, String, String, String) -> String
+
+pub fn js_verify_rc4_round_trip_json(Int32, Int32, String, String, String, String, Int32, Int32, Double, Double, Double, Double, Double, Bool) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

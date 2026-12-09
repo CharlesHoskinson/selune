@@ -1,0 +1,6 @@
+pkgtype(kind: "executable")
+
+import {
+  "hoskinson/jenevelle/v5_shader" @v5_shader,
+  "moonbitlang/core/json",
+}

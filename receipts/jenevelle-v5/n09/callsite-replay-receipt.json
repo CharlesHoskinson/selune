@@ -1,0 +1,821 @@
+{
+  "schema": "jenevelle-v5-wd-sf-008-callsite-replay/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "task_id": "N09-B2",
+  "worker": "worker-09",
+  "check_id": "WD-SF-008",
+  "observed_at_utc": "2026-12-07T08:07:22.128Z",
+  "git_head": "b8e569af08d91c5354ae8dccd6f3b9a2c3b8c680",
+  "git_tree": "8bda7b48474d1308ce8537cbcf314fa6b670d291",
+  "working_tree_dirty": true,
+  "evidence_tier": "L2",
+  "verdict": "passed",
+  "proof_package": {
+    "package": "hoskinson/jenevelle/v5_proofs",
+    "v5_kernels_mbt": "libs/jenevelle/v5_proofs/v5_kernels.mbt",
+    "v5_kernels_mbt_sha256": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19",
+    "pkg_generated_mbti": "libs/jenevelle/v5_proofs/pkg.generated.mbti",
+    "pkg_generated_mbti_sha256": "0795149d96ab5c1865920a390b8fe0e50dcb7f9a07bf3eff9d8108140120783e",
+    "v5_spec_mbtp": "libs/jenevelle/v5_proofs/v5_spec.mbtp",
+    "v5_spec_mbtp_sha256": "773b3c65e4fe130173b1074f5d728fc1f6feab801a6ca2fc965354323ab600ba",
+    "v5_witnesses_mbt": "libs/jenevelle/v5_proofs/v5_witnesses.mbt",
+    "v5_witnesses_mbt_sha256": "d6cbe1873a6a3377836c3c4532b2f9cebce2095bb693de0ec98cb5b8a439d4c7",
+    "moon_ide_analyze_unused_exports": 0,
+    "moon_ide_analyze_output": "package \"hoskinson/jenevelle/v5_proofs\"\n\n// Values\npub fn align_up_checked(Int32, Int32, Int32) -> (Bool, Int32)                                                                                          // usage: 23 (13 in test)\n\npub fn can_attach_evidence(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool                                                             // usage: 10 (9 in test)\n\npub fn capture_identity_equal(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool  // usage: 13 (12 in test)\n\npub fn checked_record_offset(Int32, Int32, Int32, Int32, Int32) -> (Bool, Int32)                                                                       // usage: 27 (15 in test)\n\npub fn fits_byte_budget(Int32, Int32, Int32) -> Bool                                                                                                   // usage: 24 (9 in test)\n\npub fn generation_equal(Int32, Int32) -> Bool                                                                                                          // usage: 22 (5 in test)\n\npub fn graph_admissible(Bool, Int32, Int32, Bool, Bool, Bool, Bool, Bool, Int32, Int32, Int32, Int32, Int32, Bool, Bool, Bool, Bool) -> Bool           // usage: 12 (11 in test)\n\npub fn owns_disjoint_slice(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool                                                             // usage: 23 (11 in test)\n\n// Errors\n\n// Types and methods\n\n// Type aliases\n\n// Traits"
+  },
+  "consumer_moon_pkg_imports": {
+    "libs/jenevelle/v5_shader/moon.pkg": {
+      "imports_v5_proofs": true,
+      "sha256": "d59ef7bf9c0f084fc763c6e71c1e9c805a5b08ade79345f7aa20f05bdbf98f04"
+    },
+    "libs/jenevelle/v5_lighting/moon.pkg": {
+      "imports_v5_proofs": true,
+      "sha256": "69995a8c0bfe8857f85e6a749faca493de70abf674350313ec0cf992294f9d32"
+    },
+    "libs/jenevelle/v5_ibl/moon.pkg": {
+      "imports_v5_proofs": true,
+      "sha256": "d5f68f01fb0fd983134cc306f85117197ec2df099d3a7d2e47dc098d933a385a"
+    },
+    "libs/jenevelle/v5_postfx/moon.pkg": {
+      "imports_v5_proofs": true,
+      "sha256": "326d9d3581d0c2e43f5daaa8d3d40856d23acb8b8b863889acec4f321c0f9230"
+    },
+    "libs/jenevelle/v5_lookdev/moon.pkg": {
+      "imports_v5_proofs": true,
+      "sha256": "42f34d4eaed8444bef5810e116fa686286b84e739c3f8ccc3f0f9e896f2e10dd"
+    },
+    "libs/jenevelle/v5_webgpu_hw/moon.pkg": {
+      "imports_v5_proofs": true,
+      "sha256": "beec5999e62de353545868d379d823df99b133aaafebae0dc77b2da1c346376f"
+    },
+    "libs/jenevelle/v5_render/moon.pkg": {
+      "imports_v5_proofs": true,
+      "sha256": "1af040e56fb350a93d1d507910e72b9adcae7e47f41ae245c35c04235db0e08d"
+    }
+  },
+  "summary": {
+    "kernels_verified": 8,
+    "total_production_non_test_callsites": 69,
+    "consumer_packages_verified": 7,
+    "fault_controls_passed": 8,
+    "fault_controls_total": 8,
+    "consumer_fault_checks_detected": 14,
+    "consumer_fault_checks_total": 14
+  },
+  "kernels": [
+    {
+      "symbol": "align_up_checked",
+      "declaration_loc": "libs/jenevelle/v5_proofs/v5_kernels.mbt:21:8",
+      "production_non_test_ref_count": 10,
+      "production_packages": [
+        "v5_render",
+        "v5_shader"
+      ],
+      "production_references": [
+        {
+          "file": "libs/jenevelle/v5_render/orchestration.mbt",
+          "package": "v5_render",
+          "range": "73:37-73:53"
+        },
+        {
+          "file": "libs/jenevelle/v5_render/orchestration.mbt",
+          "package": "v5_render",
+          "range": "159:46-159:62"
+        },
+        {
+          "file": "libs/jenevelle/v5_render/orchestration.mbt",
+          "package": "v5_render",
+          "range": "210:41-210:57"
+        },
+        {
+          "file": "libs/jenevelle/v5_render/orchestration.mbt",
+          "package": "v5_render",
+          "range": "225:45-225:61"
+        },
+        {
+          "file": "libs/jenevelle/v5_render/orchestration.mbt",
+          "package": "v5_render",
+          "range": "275:44-275:60"
+        },
+        {
+          "file": "libs/jenevelle/v5_shader/abi.mbt",
+          "package": "v5_shader",
+          "range": "1504:37-1504:53"
+        },
+        {
+          "file": "libs/jenevelle/v5_shader/abi.mbt",
+          "package": "v5_shader",
+          "range": "1668:42-1668:58"
+        },
+        {
+          "file": "libs/jenevelle/v5_shader/abi.mbt",
+          "package": "v5_shader",
+          "range": "1753:48-1753:64"
+        },
+        {
+          "file": "libs/jenevelle/v5_shader/abi.mbt",
+          "package": "v5_shader",
+          "range": "1766:46-1766:62"
+        },
+        {
+          "file": "libs/jenevelle/v5_shader/abi.mbt",
+          "package": "v5_shader",
+          "range": "1802:50-1802:66"
+        }
+      ],
+      "fault_control": {
+        "mutation": "Force align_up_checked to always return (false, 0)",
+        "consumer_runs": [
+          {
+            "package": "v5_shader",
+            "clean_baseline": {
+              "rc": 0,
+              "total": 15,
+              "passed": 15,
+              "failed": 0,
+              "summary_line": "Total tests: 15, passed: 15, failed: 0"
+            },
+            "fault_run": {
+              "rc": 2,
+              "total": 15,
+              "passed": 11,
+              "failed": 4,
+              "summary_line": "Total tests: 15, passed: 11, failed: 4"
+            },
+            "fault_detected": true,
+            "verdict": "passed"
+          },
+          {
+            "package": "v5_render",
+            "clean_baseline": {
+              "rc": 0,
+              "total": 9,
+              "passed": 9,
+              "failed": 0,
+              "summary_line": "Total tests: 9, passed: 9, failed: 0"
+            },
+            "fault_run": {
+              "rc": 2,
+              "total": 9,
+              "passed": 7,
+              "failed": 2,
+              "summary_line": "Total tests: 9, passed: 7, failed: 2"
+            },
+            "fault_detected": true,
+            "verdict": "passed"
+          }
+        ],
+        "all_consumers_detected": true,
+        "verdict": "passed"
+      }
+    },
+    {
+      "symbol": "checked_record_offset",
+      "declaration_loc": "libs/jenevelle/v5_proofs/v5_kernels.mbt:62:8",
+      "production_non_test_ref_count": 12,
+      "production_packages": [
+        "v5_render",
+        "v5_shader"
+      ],
+      "production_references": [
+        {
+          "file": "libs/jenevelle/v5_render/orchestration.mbt",
+          "package": "v5_render",
+          "range": "102:36-102:57"
+        },
+        {
+          "file": "libs/jenevelle/v5_render/orchestration.mbt",
+          "package": "v5_render",
+          "range": "175:38-175:59"
+        },
+        {
+          "file": "libs/jenevelle/v5_render/orchestration.mbt",
+          "package": "v5_render",
+          "range": "241:38-241:59"
+        },
+        {
+          "file": "libs/jenevelle/v5_render/orchestration.mbt",
+          "package": "v5_render",
+          "range": "291:38-291:59"
+        },
+        {
+          "file": "libs/jenevelle/v5_shader/abi.mbt",
+          "package": "v5_shader",
+          "range": "1527:36-1527:57"
+        },
+        {
+          "file": "libs/jenevelle/v5_shader/abi.mbt",
+          "package": "v5_shader",
+          "range": "1609:36-1609:57"
+        },
+        {
+          "file": "libs/jenevelle/v5_shader/abi.mbt",
+          "package": "v5_shader",
+          "range": "1791:48-1791:69"
+        },
+        {
+          "file": "libs/jenevelle/v5_shader/abi.mbt",
+          "package": "v5_shader",
+          "range": "1812:46-1812:67"
+        },
+        {
+          "file": "libs/jenevelle/v5_shader/abi.mbt",
+          "package": "v5_shader",
+          "range": "1828:36-1828:57"
+        },
+        {
+          "file": "libs/jenevelle/v5_shader/abi.mbt",
+          "package": "v5_shader",
+          "range": "1847:36-1847:57"
+        },
+        {
+          "file": "libs/jenevelle/v5_shader/abi.mbt",
+          "package": "v5_shader",
+          "range": "1895:40-1895:61"
+        },
+        {
+          "file": "libs/jenevelle/v5_shader/abi.mbt",
+          "package": "v5_shader",
+          "range": "1909:32-1909:53"
+        }
+      ],
+      "fault_control": {
+        "mutation": "Force checked_record_offset to always return (false, 0)",
+        "consumer_runs": [
+          {
+            "package": "v5_shader",
+            "clean_baseline": {
+              "rc": 0,
+              "total": 15,
+              "passed": 15,
+              "failed": 0,
+              "summary_line": "Total tests: 15, passed: 15, failed: 0"
+            },
+            "fault_run": {
+              "rc": 2,
+              "total": 15,
+              "passed": 11,
+              "failed": 4,
+              "summary_line": "Total tests: 15, passed: 11, failed: 4"
+            },
+            "fault_detected": true,
+            "verdict": "passed"
+          },
+          {
+            "package": "v5_render",
+            "clean_baseline": {
+              "rc": 0,
+              "total": 9,
+              "passed": 9,
+              "failed": 0,
+              "summary_line": "Total tests: 9, passed: 9, failed: 0"
+            },
+            "fault_run": {
+              "rc": 2,
+              "total": 9,
+              "passed": 7,
+              "failed": 2,
+              "summary_line": "Total tests: 9, passed: 7, failed: 2"
+            },
+            "fault_detected": true,
+            "verdict": "passed"
+          }
+        ],
+        "all_consumers_detected": true,
+        "verdict": "passed"
+      }
+    },
+    {
+      "symbol": "owns_disjoint_slice",
+      "declaration_loc": "libs/jenevelle/v5_proofs/v5_kernels.mbt:112:8",
+      "production_non_test_ref_count": 12,
+      "production_packages": [
+        "v5_lighting",
+        "v5_webgpu_hw"
+      ],
+      "production_references": [
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "1431:20-1431:39"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "1446:22-1446:41"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "1460:24-1460:43"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "2211:20-2211:39"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "2224:22-2224:41"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "2464:20-2464:39"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "2482:22-2482:41"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "2565:22-2565:41"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/runtime.mbt",
+          "package": "v5_lighting",
+          "range": "40:20-40:39"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/runtime.mbt",
+          "package": "v5_lighting",
+          "range": "54:22-54:41"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/runtime.mbt",
+          "package": "v5_lighting",
+          "range": "127:20-127:39"
+        },
+        {
+          "file": "libs/jenevelle/v5_webgpu_hw/lifecycle.mbt",
+          "package": "v5_webgpu_hw",
+          "range": "43:18-43:37"
+        }
+      ],
+      "fault_control": {
+        "mutation": "Force owns_disjoint_slice to always return false",
+        "consumer_runs": [
+          {
+            "package": "v5_lighting",
+            "clean_baseline": {
+              "rc": 0,
+              "total": 26,
+              "passed": 26,
+              "failed": 0,
+              "summary_line": "Total tests: 26, passed: 26, failed: 0"
+            },
+            "fault_run": {
+              "rc": 2,
+              "total": 26,
+              "passed": 15,
+              "failed": 11,
+              "summary_line": "Total tests: 26, passed: 15, failed: 11"
+            },
+            "fault_detected": true,
+            "verdict": "passed"
+          },
+          {
+            "package": "v5_webgpu_hw",
+            "clean_baseline": {
+              "rc": 0,
+              "total": 12,
+              "passed": 12,
+              "failed": 0,
+              "summary_line": "Total tests: 12, passed: 12, failed: 0"
+            },
+            "fault_run": {
+              "rc": 2,
+              "total": 12,
+              "passed": 11,
+              "failed": 1,
+              "summary_line": "Total tests: 12, passed: 11, failed: 1"
+            },
+            "fault_detected": true,
+            "verdict": "passed"
+          }
+        ],
+        "all_consumers_detected": true,
+        "verdict": "passed"
+      }
+    },
+    {
+      "symbol": "fits_byte_budget",
+      "declaration_loc": "libs/jenevelle/v5_proofs/v5_kernels.mbt:152:8",
+      "production_non_test_ref_count": 15,
+      "production_packages": [
+        "v5_ibl",
+        "v5_lighting"
+      ],
+      "production_references": [
+        {
+          "file": "libs/jenevelle/v5_ibl/cache.mbt",
+          "package": "v5_ibl",
+          "range": "208:18-208:34"
+        },
+        {
+          "file": "libs/jenevelle/v5_ibl/types.mbt",
+          "package": "v5_ibl",
+          "range": "1319:18-1319:34"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "1303:18-1303:34"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "1304:17-1304:33"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "1314:16-1314:32"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "1315:16-1315:32"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "1401:20-1401:36"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "1406:19-1406:35"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "2115:17-2115:33"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "2127:18-2127:34"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "2143:20-2143:36"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/profile.mbt",
+          "package": "v5_lighting",
+          "range": "2148:19-2148:35"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/runtime.mbt",
+          "package": "v5_lighting",
+          "range": "36:20-36:36"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/runtime.mbt",
+          "package": "v5_lighting",
+          "range": "91:18-91:34"
+        },
+        {
+          "file": "libs/jenevelle/v5_lighting/runtime.mbt",
+          "package": "v5_lighting",
+          "range": "96:17-96:33"
+        }
+      ],
+      "fault_control": {
+        "mutation": "Force fits_byte_budget to always return false",
+        "consumer_runs": [
+          {
+            "package": "v5_lighting",
+            "clean_baseline": {
+              "rc": 0,
+              "total": 26,
+              "passed": 26,
+              "failed": 0,
+              "summary_line": "Total tests: 26, passed: 26, failed: 0"
+            },
+            "fault_run": {
+              "rc": 2,
+              "total": 26,
+              "passed": 15,
+              "failed": 11,
+              "summary_line": "Total tests: 26, passed: 15, failed: 11"
+            },
+            "fault_detected": true,
+            "verdict": "passed"
+          },
+          {
+            "package": "v5_ibl",
+            "clean_baseline": {
+              "rc": 0,
+              "total": 19,
+              "passed": 19,
+              "failed": 0,
+              "summary_line": "Total tests: 19, passed: 19, failed: 0"
+            },
+            "fault_run": {
+              "rc": 2,
+              "total": 19,
+              "passed": 13,
+              "failed": 6,
+              "summary_line": "Total tests: 19, passed: 13, failed: 6"
+            },
+            "fault_detected": true,
+            "verdict": "passed"
+          }
+        ],
+        "all_consumers_detected": true,
+        "verdict": "passed"
+      }
+    },
+    {
+      "symbol": "graph_admissible",
+      "declaration_loc": "libs/jenevelle/v5_proofs/v5_kernels.mbt:170:8",
+      "production_non_test_ref_count": 1,
+      "production_packages": [
+        "v5_postfx"
+      ],
+      "production_references": [
+        {
+          "file": "libs/jenevelle/v5_postfx/graph_schema.mbt",
+          "package": "v5_postfx",
+          "range": "2206:36-2206:52"
+        }
+      ],
+      "fault_control": {
+        "mutation": "Force graph_admissible to always return false",
+        "consumer_runs": [
+          {
+            "package": "v5_postfx",
+            "clean_baseline": {
+              "rc": 0,
+              "total": 18,
+              "passed": 18,
+              "failed": 0,
+              "summary_line": "Total tests: 18, passed: 18, failed: 0"
+            },
+            "fault_run": {
+              "rc": 2,
+              "total": 18,
+              "passed": 3,
+              "failed": 15,
+              "summary_line": "Total tests: 18, passed: 3, failed: 15"
+            },
+            "fault_detected": true,
+            "verdict": "passed"
+          }
+        ],
+        "all_consumers_detected": true,
+        "verdict": "passed"
+      }
+    },
+    {
+      "symbol": "capture_identity_equal",
+      "declaration_loc": "libs/jenevelle/v5_proofs/v5_kernels.mbt:220:8",
+      "production_non_test_ref_count": 1,
+      "production_packages": [
+        "v5_lookdev"
+      ],
+      "production_references": [
+        {
+          "file": "libs/jenevelle/v5_lookdev/calibration_schema.mbt",
+          "package": "v5_lookdev",
+          "range": "615:29-615:51"
+        }
+      ],
+      "fault_control": {
+        "mutation": "Force capture_identity_equal to always return false",
+        "consumer_runs": [
+          {
+            "package": "v5_lookdev",
+            "clean_baseline": {
+              "rc": 0,
+              "total": 14,
+              "passed": 14,
+              "failed": 0,
+              "summary_line": "Total tests: 14, passed: 14, failed: 0"
+            },
+            "fault_run": {
+              "rc": 2,
+              "total": 14,
+              "passed": 9,
+              "failed": 5,
+              "summary_line": "Total tests: 14, passed: 9, failed: 5"
+            },
+            "fault_detected": true,
+            "verdict": "passed"
+          }
+        ],
+        "all_consumers_detected": true,
+        "verdict": "passed"
+      }
+    },
+    {
+      "symbol": "generation_equal",
+      "declaration_loc": "libs/jenevelle/v5_proofs/v5_kernels.mbt:268:8",
+      "production_non_test_ref_count": 17,
+      "production_packages": [
+        "v5_ibl",
+        "v5_postfx",
+        "v5_webgpu_hw"
+      ],
+      "production_references": [
+        {
+          "file": "libs/jenevelle/v5_ibl/cache.mbt",
+          "package": "v5_ibl",
+          "range": "188:18-188:34"
+        },
+        {
+          "file": "libs/jenevelle/v5_ibl/cache.mbt",
+          "package": "v5_ibl",
+          "range": "241:22-241:38"
+        },
+        {
+          "file": "libs/jenevelle/v5_ibl/cache.mbt",
+          "package": "v5_ibl",
+          "range": "271:20-271:36"
+        },
+        {
+          "file": "libs/jenevelle/v5_ibl/types.mbt",
+          "package": "v5_ibl",
+          "range": "948:14-948:30"
+        },
+        {
+          "file": "libs/jenevelle/v5_ibl/types.mbt",
+          "package": "v5_ibl",
+          "range": "1434:18-1434:34"
+        },
+        {
+          "file": "libs/jenevelle/v5_postfx/graph_schema.mbt",
+          "package": "v5_postfx",
+          "range": "1627:20-1627:36"
+        },
+        {
+          "file": "libs/jenevelle/v5_postfx/graph_schema.mbt",
+          "package": "v5_postfx",
+          "range": "1638:20-1638:36"
+        },
+        {
+          "file": "libs/jenevelle/v5_postfx/graph_schema.mbt",
+          "package": "v5_postfx",
+          "range": "2660:20-2660:36"
+        },
+        {
+          "file": "libs/jenevelle/v5_postfx/graph_schema.mbt",
+          "package": "v5_postfx",
+          "range": "2661:19-2661:35"
+        },
+        {
+          "file": "libs/jenevelle/v5_postfx/graph_schema.mbt",
+          "package": "v5_postfx",
+          "range": "2724:18-2724:34"
+        },
+        {
+          "file": "libs/jenevelle/v5_postfx/graph_schema.mbt",
+          "package": "v5_postfx",
+          "range": "2747:20-2747:36"
+        },
+        {
+          "file": "libs/jenevelle/v5_postfx/graph_schema.mbt",
+          "package": "v5_postfx",
+          "range": "2748:19-2748:35"
+        },
+        {
+          "file": "libs/jenevelle/v5_postfx/graph_schema.mbt",
+          "package": "v5_postfx",
+          "range": "2894:18-2894:34"
+        },
+        {
+          "file": "libs/jenevelle/v5_postfx/graph_schema.mbt",
+          "package": "v5_postfx",
+          "range": "2898:17-2898:33"
+        },
+        {
+          "file": "libs/jenevelle/v5_postfx/graph_schema.mbt",
+          "package": "v5_postfx",
+          "range": "2923:20-2923:36"
+        },
+        {
+          "file": "libs/jenevelle/v5_postfx/graph_schema.mbt",
+          "package": "v5_postfx",
+          "range": "2927:19-2927:35"
+        },
+        {
+          "file": "libs/jenevelle/v5_webgpu_hw/qualification.mbt",
+          "package": "v5_webgpu_hw",
+          "range": "529:18-529:34"
+        }
+      ],
+      "fault_control": {
+        "mutation": "Force generation_equal to always return false",
+        "consumer_runs": [
+          {
+            "package": "v5_ibl",
+            "clean_baseline": {
+              "rc": 0,
+              "total": 19,
+              "passed": 19,
+              "failed": 0,
+              "summary_line": "Total tests: 19, passed: 19, failed: 0"
+            },
+            "fault_run": {
+              "rc": 2,
+              "total": 19,
+              "passed": 14,
+              "failed": 5,
+              "summary_line": "Total tests: 19, passed: 14, failed: 5"
+            },
+            "fault_detected": true,
+            "verdict": "passed"
+          },
+          {
+            "package": "v5_postfx",
+            "clean_baseline": {
+              "rc": 0,
+              "total": 18,
+              "passed": 18,
+              "failed": 0,
+              "summary_line": "Total tests: 18, passed: 18, failed: 0"
+            },
+            "fault_run": {
+              "rc": 2,
+              "total": 18,
+              "passed": 3,
+              "failed": 15,
+              "summary_line": "Total tests: 18, passed: 3, failed: 15"
+            },
+            "fault_detected": true,
+            "verdict": "passed"
+          },
+          {
+            "package": "v5_webgpu_hw",
+            "clean_baseline": {
+              "rc": 0,
+              "total": 12,
+              "passed": 12,
+              "failed": 0,
+              "summary_line": "Total tests: 12, passed: 12, failed: 0"
+            },
+            "fault_run": {
+              "rc": 2,
+              "total": 12,
+              "passed": 9,
+              "failed": 3,
+              "summary_line": "Total tests: 12, passed: 9, failed: 3"
+            },
+            "fault_detected": true,
+            "verdict": "passed"
+          }
+        ],
+        "all_consumers_detected": true,
+        "verdict": "passed"
+      }
+    },
+    {
+      "symbol": "can_attach_evidence",
+      "declaration_loc": "libs/jenevelle/v5_proofs/v5_kernels.mbt:285:8",
+      "production_non_test_ref_count": 1,
+      "production_packages": [
+        "v5_render"
+      ],
+      "production_references": [
+        {
+          "file": "libs/jenevelle/v5_render/evidence_gate.mbt",
+          "package": "v5_render",
+          "range": "181:23-181:42",
+          "sha256": "f2947f68701592765b78e4b955f229325e55b769e0f9ecbbacbac4316b2488b1"
+        }
+      ],
+      "fault_control": {
+        "mutation": "Force can_attach_evidence to always return false",
+        "consumer_runs": [
+          {
+            "package": "v5_render",
+            "clean_baseline": {
+              "rc": 0,
+              "total": 9,
+              "passed": 9,
+              "failed": 0,
+              "summary_line": "Total tests: 9, passed: 9, failed: 0"
+            },
+            "fault_run": {
+              "rc": 2,
+              "total": 9,
+              "passed": 8,
+              "failed": 1,
+              "summary_line": "Total tests: 9, passed: 8, failed: 1"
+            },
+            "fault_detected": true,
+            "verdict": "passed"
+          }
+        ],
+        "all_consumers_detected": true,
+        "verdict": "passed"
+      }
+    }
+  ]
+}

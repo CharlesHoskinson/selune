@@ -1,0 +1,299 @@
+{
+  "schema": "jenevelle-v5-native-webgpu-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "task_id": "N07-C",
+  "execution_id": "exec-win11-brave-w3-1796622532079-2854544",
+  "timestamp_utc": "2026-12-07T05:48:56.302Z",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "evidence_class": "hardware_webgpu",
+  "hardware_verdict": "passed",
+  "host": "windows-11-native-brave-via-wsl2-cdp",
+  "browser_executable": "C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",
+  "browser_version": "Chrome/158.0.8127.108",
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "protocol_version": "1.3",
+  "disposable_profile": {
+    "user_data_dir": "C:\\Users\\Public\\jenevelle-v5-webgpu-qa-w3-1796622532079-2854544",
+    "isolated_profile_used": true,
+    "owner_profile_touched": false,
+    "cdp_browser_close_sent": true,
+    "disposable_profile_removed": true
+  },
+  "compiled_v5_candidate_bridge": {
+    "url_path": "/assets/v5/compiled/v5_browser_bridge.5e23490ea4c2196e85e1334058e6f12b45075ee70c30ca27c3823df3e6046989.mjs",
+    "sha256": "5e23490ea4c2196e85e1334058e6f12b45075ee70c30ca27c3823df3e6046989",
+    "raw_bytes": 947116
+  },
+  "abi_descriptor_sha256": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146",
+  "harness_module_sha256": "11c15f793039cdcb55019e9b4676f523230c121eec9ec5fcbc91f38235b9cc36",
+  "verbatim_adapter_observation": {
+    "has_gpu_api": true,
+    "adapter_present": true,
+    "is_fallback_adapter": false,
+    "vendor": "nvidia",
+    "architecture": "blackwell",
+    "device": "",
+    "description": ""
+  },
+  "adapter_probe_limits": {
+    "maxBufferSize": 2147483648,
+    "maxTextureDimension2D": 16384,
+    "maxBindGroups": 4,
+    "maxSampledTexturesPerShaderStage": 48,
+    "maxSamplersPerShaderStage": 16
+  },
+  "preferred_canvas_format": "bgra8unorm",
+  "host_graphics_record": {
+    "source": "native_host_probe",
+    "execution_id": "exec-win11-brave-w3-1796622532079-2854544",
+    "gpu_model": "NVIDIA GeForce RTX 5090",
+    "driver": "32.0.16.1692",
+    "graphics_backend": "D3D12 (Dawn WebGPU: enabled; ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.1692))"
+  },
+  "system_info_gpu": {
+    "model_name": "",
+    "active_device": {
+      "vendor_id_hex": "0x10de",
+      "device_id_hex": "0x2b85",
+      "active": false,
+      "vendor_string": "",
+      "device_string": "NVIDIA GeForce RTX 5090",
+      "driver_vendor": "NVIDIA",
+      "driver_version": "32.0.16.1692"
+    },
+    "device_count": 3,
+    "gl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.1692)",
+    "gl_version": "OpenGL ES 3.0 (ANGLE 2.1.29279 git hash: 5325970247c1)",
+    "direct_composition": true,
+    "webgpu_feature_status": "enabled"
+  },
+  "astral_midnight_native_webgpu": {
+    "classification": {
+      "evidence_class": "hardware_webgpu",
+      "hardware_verdict": "passed",
+      "primary_reason": "QualifiedHardwareWebGpu",
+      "failed_conditions": [],
+      "observed_adapter": {
+        "has_gpu_api": true,
+        "adapter_present": true,
+        "is_fallback_adapter": false,
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "device": "",
+        "description": ""
+      },
+      "corroborated_graphics": {
+        "source": "native_host_probe",
+        "execution_id": "exec-win11-brave-w3-1796622532079-2854544",
+        "gpu_model": "NVIDIA GeForce RTX 5090",
+        "driver": "32.0.16.1692",
+        "graphics_backend": "D3D12 (Dawn WebGPU: enabled; ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.1692))"
+      }
+    },
+    "bridge_assembly": {
+      "ok": true,
+      "backend": "webgpu",
+      "material_digest_sha256": "ac7a24d12bae64317956b1cf84a83d4e966e7eef0e01d22f4fe29acc26e6666e",
+      "material_ubo_bytes": 256,
+      "fragment_unit_count": 9,
+      "upload_arena_bytes_used": 592,
+      "selected_light_count": 1,
+      "environment_mode": "analytic_hemisphere_fallback",
+      "post_pass_count": 18,
+      "lookdev_fixture_count": 5,
+      "hardware_evidence_class": "webgl2_fallback",
+      "opaque_draw_count": 2,
+      "blend_draw_count": 1
+    },
+    "pre_import_compiled_requests": 0,
+    "wgsl_execution": {
+      "realGpuDevice": true,
+      "wgslSubmissionsSucceeded": 4,
+      "readbacksSucceeded": 2,
+      "pbrPassVerified": true,
+      "shadowPassVerified": true,
+      "postPassVerified": true,
+      "submitAndWorkDoneMs": 68.4
+    },
+    "readback": {
+      "width": 512,
+      "height": 288,
+      "totalPixels": 147456,
+      "nonBgPixels": 32386,
+      "bgRgb": [
+        20,
+        36,
+        67
+      ],
+      "readbackSha256": "ebcad0454c841c75b122b7034d76f59cf68890a04b27fd6e5221364472a848f1",
+      "abiSentinelReadback": {
+        "slots0X": 4294967295,
+        "slots0Y": 4294967295,
+        "reserved0X": 0,
+        "materialUboBytes": 256,
+        "absentSlotSentinelMatched": true
+      }
+    },
+    "screenshot_path": "receipts/jenevelle-v5/n07/captures/win_brave_v5_midnight_webgpu.png",
+    "screenshot_sha256": "abc2073c05e4dcba15faac62316a1def4006df9740902ebc2235cf2ccb46fafc",
+    "console_errors": [],
+    "page_errors": [],
+    "application_csp_violations": []
+  },
+  "celestial_vellum_native_webgpu": {
+    "classification": {
+      "evidence_class": "hardware_webgpu",
+      "hardware_verdict": "passed",
+      "primary_reason": "QualifiedHardwareWebGpu",
+      "failed_conditions": [],
+      "observed_adapter": {
+        "has_gpu_api": true,
+        "adapter_present": true,
+        "is_fallback_adapter": false,
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "device": "",
+        "description": ""
+      },
+      "corroborated_graphics": {
+        "source": "native_host_probe",
+        "execution_id": "exec-win11-brave-w3-1796622532079-2854544",
+        "gpu_model": "NVIDIA GeForce RTX 5090",
+        "driver": "32.0.16.1692",
+        "graphics_backend": "D3D12 (Dawn WebGPU: enabled; ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.1692))"
+      }
+    },
+    "bridge_assembly": {
+      "ok": true,
+      "backend": "webgpu",
+      "material_digest_sha256": "ac7a24d12bae64317956b1cf84a83d4e966e7eef0e01d22f4fe29acc26e6666e",
+      "material_ubo_bytes": 256,
+      "fragment_unit_count": 9,
+      "upload_arena_bytes_used": 592,
+      "selected_light_count": 1,
+      "environment_mode": "analytic_hemisphere_fallback",
+      "post_pass_count": 18,
+      "lookdev_fixture_count": 5,
+      "hardware_evidence_class": "webgl2_fallback",
+      "opaque_draw_count": 2,
+      "blend_draw_count": 1
+    },
+    "pre_import_compiled_requests": 0,
+    "wgsl_execution": {
+      "realGpuDevice": true,
+      "wgslSubmissionsSucceeded": 4,
+      "readbacksSucceeded": 2,
+      "pbrPassVerified": true,
+      "shadowPassVerified": true,
+      "postPassVerified": true,
+      "submitAndWorkDoneMs": 78.8
+    },
+    "readback": {
+      "width": 512,
+      "height": 288,
+      "totalPixels": 147456,
+      "nonBgPixels": 32386,
+      "bgRgb": [
+        221,
+        224,
+        228
+      ],
+      "readbackSha256": "f0ddcd13eda7c82ad79db231b23c38297b8e705eb8280a932978a7926b2555d1",
+      "abiSentinelReadback": {
+        "slots0X": 4294967295,
+        "slots0Y": 4294967295,
+        "reserved0X": 0,
+        "materialUboBytes": 256,
+        "absentSlotSentinelMatched": true
+      }
+    },
+    "screenshot_path": "receipts/jenevelle-v5/n07/captures/win_brave_v5_vellum_webgpu.png",
+    "screenshot_sha256": "135cf1483388aedd6c312b46b2deb1c0804457c4734e7b772fa45f218f1a2db4",
+    "console_errors": [],
+    "page_errors": [],
+    "application_csp_violations": []
+  },
+  "native_device_loss_recovery": {
+    "recovery": {
+      "triggeredByRealDeviceDestroy": true,
+      "nativeDeviceLostReason": "destroyed",
+      "nativeDeviceLostMessage": "Device was destroyed.",
+      "retiredGeneration": 1,
+      "activeGeneration": 2,
+      "staleGen1Refused": true,
+      "oldGenSubmissionsAfterCleanup": 0,
+      "oldCanvasWebgl2ReuseAcquired": false,
+      "oldContextUnconfigured": true,
+      "canvasSwapped": true,
+      "backendAfterLoss": "webgl2",
+      "webgl2AfterLoss": {
+        "width": 512,
+        "height": 288,
+        "totalPixels": 147456,
+        "nonBgPixels": 20234,
+        "bgRgb": [
+          15,
+          23,
+          38
+        ],
+        "glRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "maxTextureImageUnits": 16,
+        "readbackSha256": "376e4cc82c18921b31a446d09698adf0410511f52a91451b43d7d169f1ac8f69"
+      },
+      "preLossSnapshot": {
+        "sceneId": "asymmetric_rig_v5",
+        "sceneRevision": 1,
+        "clipId": "walk_cycle_01",
+        "rationalTime": {
+          "numerator": 1,
+          "denominator": 2
+        },
+        "frameIndex": 12,
+        "selectedBone": "spine_upper",
+        "camera": {
+          "name": "MainShotCam (50mm)",
+          "yawDeg": 31,
+          "pitchDeg": 16,
+          "distanceCm": 420
+        },
+        "focusElementId": "btn-step-next",
+        "themeId": "midnight"
+      },
+      "postLossSnapshot": {
+        "sceneId": "asymmetric_rig_v5",
+        "sceneRevision": 1,
+        "clipId": "walk_cycle_01",
+        "rationalTime": {
+          "numerator": 1,
+          "denominator": 2
+        },
+        "frameIndex": 12,
+        "selectedBone": "spine_upper",
+        "camera": {
+          "name": "MainShotCam (50mm)",
+          "yawDeg": 31,
+          "pitchDeg": 16,
+          "distanceCm": 420
+        },
+        "focusElementId": "btn-step-next",
+        "themeId": "midnight"
+      },
+      "snapshotPreserved": true
+    },
+    "screenshot_path": "receipts/jenevelle-v5/n07/captures/win_brave_v5_after_device_loss_webgl2.png",
+    "screenshot_sha256": "cf3ccd7b94882b5c25ffe0b2776e3459a5c57513b8fb35402e6827a2433665e7",
+    "console_errors": [],
+    "page_errors": [],
+    "application_csp_violations": []
+  },
+  "controls_summary": {
+    "shaded_ok": true,
+    "recovery_ok": true,
+    "all_zero_browser_and_csp_errors": true,
+    "spec_r1_c01_empty_device_desc_preserved": true
+  }
+}

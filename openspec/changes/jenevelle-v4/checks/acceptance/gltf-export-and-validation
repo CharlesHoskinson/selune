@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.moon/bin:$HOME/.local/bin:$PATH"
+export LC_ALL=C TZ=UTC
+
+if [[ $# -ne 1 ]]; then
+  printf 'Usage: %s SWB4-221|SWB4-222|SWB4-223|SWB4-224|SWB4-225\n' "$0" >&2
+  exit 64
+fi
+
+REQ_ID="$1"
+case "$REQ_ID" in
+  SWB4-221|SWB4-222|SWB4-223|SWB4-224|SWB4-225) ;;
+  *)
+    printf 'Unknown gltf-export-and-validation requirement ID: %s\n' "$REQ_ID" >&2
+    exit 64
+    ;;
+esac
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
+PIPELINE="$REPO_ROOT/tools/jenevelle-v4-blender/export/pipeline.mjs"
+
+if [[ ! -f "$PIPELINE" ]]; then
+  printf 'Missing export pipeline script: %s\n' "$PIPELINE" >&2
+  exit 69
+fi
+
+WORK_BASE="/home/charl/.cache/ai-scratch/v4-check-gltf-export-and-validation"
+RUN_DIR="$WORK_BASE/${REQ_ID}-$$"
+mkdir -p "$RUN_DIR"
+trap 'rm -rf "${RUN_DIR:?}"' EXIT
+
+OUT_JSON="$RUN_DIR/result.json"
+set +e
+node "$PIPELINE" --req "$REQ_ID" --work-dir "$RUN_DIR" --out "$OUT_JSON"
+rc=$?
+set -e
+
+if [[ $rc -ne 0 ]]; then
+  printf 'FAIL: %s pipeline exited with code %d\n' "$REQ_ID" "$rc" >&2
+  exit "$rc"
+fi
+
+verdict=$(jq -r '.verdict // "unknown"' "$OUT_JSON")
+req_verdict=$(jq -r --arg id "$REQ_ID" '.results[] | select(.requirement == $id) | .verdict' "$OUT_JSON")
+
+if [[ "$verdict" != "passed" || "$req_verdict" != "passed" ]]; then
+  printf 'FAIL: %s verdict=%s req_verdict=%s\n' "$REQ_ID" "$verdict" "$req_verdict" >&2
+  exit 1
+fi
+
+printf 'PASS: %s (verdict=%s)\n' "$REQ_ID" "$req_verdict"
+exit 0

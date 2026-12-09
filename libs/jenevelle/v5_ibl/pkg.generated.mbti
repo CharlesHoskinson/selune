@@ -1,0 +1,557 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v5_ibl"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const V5_HALF_FLOAT_MAX : Double = 65504.0
+
+pub const V5_HALF_FLOAT_MAX_BITS : UInt32 = 0x7BFF
+
+pub const V5_HALF_FLOAT_MIN : Double = -65504.0
+
+pub const V5_HALF_FLOAT_MIN_BITS : UInt32 = 0xFBFF
+
+pub const V5_HALF_FLOAT_ONE_BITS : UInt32 = 0x3C00
+
+pub const V5_HALF_FLOAT_ZERO_BITS : UInt32 = 0x0000
+
+pub const V5_IBL_CUBE_FACES : Int32 = 6
+
+pub const V5_IBL_DEFAULT_MAX_DECODED_LINEAR_BYTES : Int64 = 134217728
+
+pub const V5_IBL_DEFAULT_MAX_DIMENSION : Int32 = 8192
+
+pub const V5_IBL_DEFAULT_MAX_ENCODED_BYTES : Int32 = 67108864
+
+pub const V5_IBL_DEFAULT_MAX_HALF_FLOAT_BYTES : Int64 = 67108864
+
+pub const V5_IBL_DEFAULT_MAX_HEADER_BYTES : Int32 = 65536
+
+pub const V5_IBL_UNIT_BRDF_LUT : Int32 = 13
+
+pub const V5_IBL_UNIT_IRRADIANCE : Int32 = 11
+
+pub const V5_IBL_UNIT_SPECULAR_PMREM : Int32 = 12
+
+pub const V5_THREEJS_DATAUTILS_PIN : String = "mrdoob/three.js@fd2bd09ef84abb6c80d825066d193812aed1e1e4:src/extras/DataUtils.js:147-156"
+
+pub const V5_THREEJS_HDRLOADER_PIN : String = "mrdoob/three.js@fd2bd09ef84abb6c80d825066d193812aed1e1e4:examples/jsm/loaders/HDRLoader.js"
+
+pub fn audit_active_environment_not_blank(EnvironmentMode, (Double, Double, Double)) -> Result[Unit, V5IblError]
+
+pub fn audit_brdf_lut_sweep(BrdfLutTable, swap_axes_mutant? : Bool, tol? : Double) -> Result[Unit, V5IblError]
+
+pub fn audit_deferred_chunk_request_order(EnvironmentChunkManifest, Array[ChunkRequestEvent]) -> Result[Unit, V5IblError]
+
+pub fn audit_diffuse_irradiance_constant(DiffuseIrradianceMap, (Double, Double, Double), tol? : Double) -> Result[Unit, V5IblError]
+
+pub fn audit_diffuse_irradiance_impulse(DiffuseIrradianceMap, CubeFace, min_ratio? : Double) -> Result[Unit, V5IblError]
+
+pub fn audit_environment_plan_mip_accounting(EnvironmentPlan) -> Result[Unit, V5IblError]
+
+pub fn audit_half_float_upload(Array[Float], HalfFloatUpload) -> Result[Unit, V5IblError]
+
+pub fn audit_pmrem_impulse_orientation(SpecularPmremMap, CubeFace, roughness? : Double, flip_vertical_mutant? : Bool, min_ratio? : Double) -> Result[Unit, V5IblError]
+
+pub fn audit_pmrem_roughness_ramp(SpecularPmremMap, (Double, Double, Double), force_mip_zero_mutant? : Bool) -> Result[Array[(Double, Double, Double)], V5IblError]
+
+pub fn audit_pmrem_uniform_energy(SpecularPmremMap, (Double, Double, Double), tol? : Double) -> Result[Unit, V5IblError]
+
+pub fn bake_diffuse_irradiance(CubeMapLevel, Int32, extra_pi_mutant? : Bool, flip_vertical_mutant? : Bool) -> Result[DiffuseIrradianceMap, V5IblError]
+
+pub fn bake_source_cubemap_from_equirect(DecodedRgbeImage, Int32, flip_vertical_mutant? : Bool) -> Result[CubeMapLevel, V5IblError]
+
+pub fn bake_specular_pmrem(CubeMapLevel, Int32, GgxSampleTable, sampling_mode? : CubeSamplingMode) -> Result[SpecularPmremMap, V5IblError]
+
+pub fn bake_split_sum_brdf_lut(resolution? : Int32, sample_count? : Int32) -> Result[BrdfLutTable, V5IblError]
+
+pub fn build_constant_cubemap(Int32, (Double, Double, Double)) -> Result[CubeMapLevel, V5IblError]
+
+pub fn build_directional_impulse_cubemap(Int32, (Double, Double, Double), (Double, Double, Double), min_cos? : Double) -> Result[CubeMapLevel, V5IblError]
+
+pub fn build_fixture_neg_malformed_axis() -> Bytes
+
+pub fn build_fixture_neg_malformed_magic() -> Bytes
+
+pub fn build_fixture_neg_malformed_rle_width() -> Bytes
+
+pub fn build_fixture_neg_nonfinite_exposure() -> Bytes
+
+pub fn build_fixture_neg_truncated_rle_scanline() -> Bytes
+
+pub fn build_fixture_neg_truncated_uncompressed() -> Bytes
+
+pub fn build_fixture_outdoor_sun_single_clamp() -> Bytes
+
+pub fn build_fixture_valid_rle_plus_y_minus_x() -> Bytes
+
+pub fn build_fixture_valid_rle_standard() -> Bytes
+
+pub fn build_fixture_valid_uncompressed_legacy() -> Bytes
+
+pub fn build_ggx_sample_table(Int32) -> Result[GgxSampleTable, V5IblError]
+
+pub fn build_source_cubemap_mip_chain(CubeMapLevel, Int32) -> Result[Array[CubeMapLevel], V5IblError]
+
+pub fn canonical_cube_face_order() -> Array[CubeFace]
+
+pub fn canonical_finite_double_bits(Double) -> UInt64
+
+pub fn compute_sha256_bytes(Bytes) -> String
+
+pub fn compute_sha256_utf8(String) -> String
+
+pub fn constant_scan_hex_equal(String, String) -> Bool
+
+pub fn decode_rgbe_environment(String, Bytes, limits? : RgbeDecodeLimits) -> Result[DecodedRgbeImage, V5IblError]
+
+pub fn direction_to_cube_face_st(Double, Double, Double) -> (Int32, Double, Double)
+
+pub fn encode_linear_rgba_to_half_float(Array[Float]) -> Result[HalfFloatUpload, V5IblError]
+
+pub fn equirect_uv_for_direction(Double, Double, Double, flip_vertical_mutant? : Bool) -> (Double, Double)
+
+pub fn evaluate_diffuse_ibl_brdf((Double, Double, Double), (Double, Double, Double)) -> (Double, Double, Double)
+
+pub fn evaluate_ibl_specular_split_sum((Double, Double, Double), (Double, Double, Double), Double, Double) -> (Double, Double, Double)
+
+pub fn fp32_bits_to_half_bits_datautils(UInt32) -> UInt32
+
+pub fn from_half_float_bits(UInt32) -> Float
+
+pub fn integrate_brdf_split_sum(Double, Double, sample_count? : Int32) -> (Double, Double)
+
+pub fn is_valid_sha256_hex(String) -> Bool
+
+pub fn measure_pmrem_highlight_width(SpecularPmremMap, (Double, Double, Double), Double, force_mip_zero_mutant? : Bool) -> (Double, Double)
+
+pub fn parse_rgbe_orientation(String, String) -> Result[RgbeOrientation, V5IblError]
+
+pub fn radical_inverse_base2(UInt32) -> Double
+
+pub fn rgbe_bytes_to_linear_rgb(Byte, Byte, Byte, Byte) -> (Float, Float, Float)
+
+pub fn sample_brdf_lut(BrdfLutTable, Double, Double, swap_axes_mutant? : Bool) -> (Double, Double)
+
+pub fn sample_cubemap_level(CubeMapLevel, Double, Double, Double) -> (Double, Double, Double)
+
+pub fn sample_diffuse_irradiance(DiffuseIrradianceMap, Double, Double, Double) -> (Double, Double, Double)
+
+pub fn sample_equirect_linear(DecodedRgbeImage, Double, Double, Double, flip_vertical_mutant? : Bool) -> (Double, Double, Double)
+
+pub fn sample_ggx_vndf(Double, Double, Double, Double, Double, Double) -> (Double, Double, Double)
+
+pub fn sample_pmrem_specular(SpecularPmremMap, Double, Double, Double, Double, force_mip_zero_mutant? : Bool, flip_vertical_mutant? : Bool) -> ((Double, Double, Double), PmremSampleTrace)
+
+pub fn to_half_float_checked(Float, component_index? : Int32) -> Result[(UInt32, Int32), V5IblError]
+
+pub fn v5_rgbe_fixture_catalog() -> Array[RgbeFixtureSpec]
+
+pub fn validate_chunk_manifest(EnvironmentChunkManifest) -> Result[Unit, V5IblError]
+
+pub fn verify_deferred_chunk_bytes(EnvironmentChunkManifest, Bytes) -> Result[VerifiedEnvironmentChunk, V5IblError]
+
+pub fn verify_n10_deferred_ibl_manifest_entry(manifest_schema~ : String, entry_kind~ : String, entry_path~ : String, expected_sha256~ : String, expected_size_bytes~ : Int32, payload~ : Bytes) -> Result[String, V5IblError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ActiveEnvironmentBinding {
+  mode : EnvironmentMode
+  active_key : EnvironmentGenerationKey?
+  active_ticket : Int32?
+  fallback : AnalyticHemisphereProfile
+  last_refusal_digest : String?
+  last_refusal_reason : String?
+}
+pub fn ActiveEnvironmentBinding::initial(fallback? : AnalyticHemisphereProfile) -> Self
+pub fn ActiveEnvironmentBinding::publish_staged(Self, StagedEnvironmentRecord, active_device_generation~ : Int32, current_scene_ticket~ : Int32) -> Result[Self, V5IblError]
+pub fn ActiveEnvironmentBinding::with_refusal(Self, String, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AnalyticHemisphereProfile {
+  profile_id : String
+  sky_color_linear : (Double, Double, Double)
+  ground_color_linear : (Double, Double, Double)
+  intensity : Double
+  up_axis : (Double, Double, Double)
+  canonical_sha256 : String
+}
+pub fn AnalyticHemisphereProfile::default_profile() -> Self
+pub fn AnalyticHemisphereProfile::evaluate_diffuse(Self, Double, Double, Double) -> Result[(Double, Double, Double), V5IblError]
+pub fn AnalyticHemisphereProfile::new(profile_id~ : String, sky_color_linear~ : (Double, Double, Double), ground_color_linear~ : (Double, Double, Double), intensity~ : Double, up_axis? : (Double, Double, Double)) -> Result[Self, V5IblError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BakedEnvironmentBundle {
+  key : EnvironmentGenerationKey
+  plan : EnvironmentPlan
+  source : EnvironmentSource
+  irradiance : DiffuseIrradianceMap
+  pmrem : SpecularPmremMap
+  brdf_lut : BrdfLutTable
+  abi_unit_irradiance : Int32
+  abi_unit_pmrem : Int32
+  abi_unit_brdf_lut : Int32
+  bundle_sha256 : String
+}
+pub fn BakedEnvironmentBundle::new(key~ : EnvironmentGenerationKey, plan~ : EnvironmentPlan, source~ : EnvironmentSource, irradiance~ : DiffuseIrradianceMap, pmrem~ : SpecularPmremMap, brdf_lut~ : BrdfLutTable) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BrdfLutTable {
+  resolution : Int32
+  sample_count : Int32
+  scale_bias_linear : Array[Float]
+  half_float_rg : Array[UInt32]
+  upload_bytes : Bytes
+  lut_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChunkRequestEvent {
+  chunk_id : String
+  filename : String
+  phase : ChunkRequestPhase
+  seq : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChunkRequestPhase {
+  InitialSsrResponse
+  InitialShellHydration
+  DeferredEnvironmentRequest
+}
+pub fn ChunkRequestPhase::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CubeFace {
+  PosX
+  NegX
+  PosY
+  NegY
+  PosZ
+  NegZ
+}
+pub fn CubeFace::as_str(Self) -> String
+pub fn CubeFace::direction_for_st(Self, Double, Double) -> (Double, Double, Double)
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CubeMapLevel {
+  resolution : Int32
+  face_order : Array[CubeFace]
+  rgba : Array[Float]
+  upload : HalfFloatUpload
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CubeSamplingMode {
+  HardwareLinearFilter
+  ManualBilinearFilter
+}
+pub fn CubeSamplingMode::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DecodedRgbeImage {
+  source : EnvironmentSource
+  linear_rgba : Array[Float]
+  upload : HalfFloatUpload
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DiffuseIrradianceMap {
+  resolution : Int32
+  face_order : Array[CubeFace]
+  pi_normalization_shared : Bool
+  sh_l2_coeffs : Array[(Double, Double, Double)]
+  cube : CubeMapLevel
+  irradiance_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EnvironmentCache {
+  active_device_generation : Int32
+  current_scene_ticket : Int32
+  active_mode : EnvironmentMode
+  active_bundle : BakedEnvironmentBundle?
+  fallback : AnalyticHemisphereProfile
+  used_budget_bytes : Int64
+  memory_budget_bytes : Int64
+  last_refusal_digest : String?
+  last_refusal_reason : String?
+  retired_generations : Array[Int32]
+}
+pub fn EnvironmentCache::admit_and_bake_deferred_chunk(Self, manifest~ : EnvironmentChunkManifest, events~ : Array[ChunkRequestEvent], payload~ : Bytes, capabilities~ : EnvironmentCapabilities, backend~ : IblBackend, cube_resolution~ : Int32, irradiance_resolution~ : Int32, specular_mip_count~ : Int32, brdf_lut_resolution~ : Int32, sample_count? : Int32, lut_sample_count? : Int32, limits? : RgbeDecodeLimits) -> Result[(Self, BakedEnvironmentBundle), V5IblError]
+pub fn EnvironmentCache::lookup_active_bundle(Self, requested_device_generation~ : Int32) -> Result[BakedEnvironmentBundle?, V5IblError]
+pub fn EnvironmentCache::new(device_generation~ : Int32, scene_ticket~ : Int32, memory_budget_bytes~ : Int64, fallback? : AnalyticHemisphereProfile) -> Result[Self, V5IblError]
+pub fn EnvironmentCache::on_device_replaced(Self, new_device_generation~ : Int32, new_scene_ticket~ : Int32) -> Result[Self, V5IblError]
+pub fn EnvironmentCache::publish_complete_bundle(Self, bundle~ : BakedEnvironmentBundle, staged~ : StagedEnvironmentRecord) -> Result[Self, V5IblError]
+pub fn EnvironmentCache::record_refusal(Self, input_digest~ : String, reason~ : String) -> Self
+pub fn EnvironmentCache::resolve_active_diffuse_lighting(Self, Double, Double, Double) -> Result[(EnvironmentMode, (Double, Double, Double)), V5IblError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EnvironmentCapabilities {
+  color_renderable : Bool
+  float_linear_filterable : Bool
+  storage_write_supported : Bool
+  max_cube_resolution : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EnvironmentChunkManifest {
+  chunk_id : String
+  filename : String
+  expected_sha256 : String
+  expected_byte_length : Int32
+  deferred_only : Bool
+  required_after_phase : ChunkRequestPhase
+  orientation : RgbeOrientation
+  exposure : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EnvironmentGenerationKey {
+  hdr_sha256 : String
+  orientation : RgbeOrientation
+  exposure : Double
+  exposure_bits : UInt64
+  cube_resolution : Int32
+  sample_table_sha256 : String
+  brdf_lut_sha256 : String
+  backend : IblBackend
+  device_generation : Int32
+}
+pub fn EnvironmentGenerationKey::canonical_digest(Self) -> String
+pub fn EnvironmentGenerationKey::matches_device_generation(Self, Int32) -> Bool
+pub fn EnvironmentGenerationKey::new(hdr_sha256~ : String, orientation~ : RgbeOrientation, exposure~ : Double, cube_resolution~ : Int32, sample_table_sha256~ : String, brdf_lut_sha256~ : String, backend~ : IblBackend, device_generation~ : Int32) -> Result[Self, V5IblError]
+pub fn EnvironmentGenerationKey::validate(Self) -> Result[Unit, V5IblError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EnvironmentMode {
+  BakedHdr
+  AnalyticHemisphereFallback
+}
+pub fn EnvironmentMode::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EnvironmentPlan {
+  key : EnvironmentGenerationKey
+  scene_ticket : Int32
+  irradiance_resolution : Int32
+  specular_base_resolution : Int32
+  specular_mip_count : Int32
+  brdf_lut_resolution : Int32
+  cube_bytes_per_texel : Int32
+  lut_bytes_per_texel : Int32
+  sampling_mode : CubeSamplingMode
+  color_renderable : Bool
+  float_linear_filterable : Bool
+  storage_write_supported : Bool
+  irradiance_bytes : Int64
+  specular_mip_bytes : Array[Int64]
+  specular_total_bytes : Int64
+  brdf_lut_bytes : Int64
+  total_allocation_bytes : Int64
+  used_budget_bytes : Int64
+  memory_budget_bytes : Int64
+  face_order : Array[CubeFace]
+  required_staged_faces : Int32
+  pi_normalization_shared : Bool
+}
+pub fn EnvironmentPlan::preflight(key~ : EnvironmentGenerationKey, scene_ticket~ : Int32, capabilities~ : EnvironmentCapabilities, irradiance_resolution~ : Int32, specular_mip_count~ : Int32, brdf_lut_resolution~ : Int32, used_budget_bytes~ : Int64, memory_budget_bytes~ : Int64, cube_bytes_per_texel? : Int32, lut_bytes_per_texel? : Int32) -> Result[Self, V5IblError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EnvironmentSource {
+  source_id : String
+  hdr_sha256 : String
+  encoded_byte_length : Int32
+  program_type : String
+  format : String
+  encoding_form : RgbeEncodingForm
+  orientation : RgbeOrientation
+  exposure : Double
+  gamma : Double
+  width : Int32
+  height : Int32
+  linear_byte_length : Int64
+  half_float_byte_length : Int64
+  clamp_stats : HalfFloatClampStats
+  linear_sha256 : String
+  half_float_sha256 : String
+}
+pub fn EnvironmentSource::validate(Self) -> Result[Unit, V5IblError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GgxSampleTable {
+  sample_count : Int32
+  pairs : Array[(Double, Double)]
+  sample_table_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HalfFloatClampStats {
+  total_components : Int32
+  clamped_count : Int32
+  clamped_high_count : Int32
+  clamped_low_count : Int32
+  first_clamped_index : Int32?
+  clamp_min : Double
+  clamp_max : Double
+  min_input : Double
+  max_input : Double
+  max_abs_input : Double
+}
+pub fn HalfFloatClampStats::reference_pin() -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HalfFloatUpload {
+  half_rgba : Array[UInt32]
+  upload_bytes : Bytes
+  upload_sha256 : String
+  clamp_stats : HalfFloatClampStats
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IblBackend {
+  WebGpu
+  WebGl2
+}
+pub fn IblBackend::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PmremSampleTrace {
+  roughness : Double
+  requested_lod : Double
+  mip_low : Int32
+  mip_high : Int32
+  mip_blend : Double
+  sampling_mode : CubeSamplingMode
+  forced_mip_zero : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RgbeDecodeLimits {
+  max_encoded_bytes : Int32
+  max_header_bytes : Int32
+  max_dimension : Int32
+  max_decoded_linear_bytes : Int64
+  max_half_float_bytes : Int64
+}
+pub fn RgbeDecodeLimits::default() -> Self
+pub fn RgbeDecodeLimits::validate(Self) -> Result[Unit, V5IblError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RgbeEncodingForm {
+  UncompressedFlat
+  RunLengthEncoded
+}
+pub fn RgbeEncodingForm::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RgbeFixtureSpec {
+  fixture_id : String
+  filename : String
+  expect_valid : Bool
+  expected_width : Int32
+  expected_height : Int32
+  expected_orientation : RgbeOrientation?
+  expected_encoding : RgbeEncodingForm?
+  expected_exposure : Double
+  expected_clamped_count : Int32
+  payload : Bytes
+  payload_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RgbeOrientation {
+  MinusYPlusX
+  MinusYMinusX
+  PlusYPlusX
+  PlusYMinusX
+  PlusXMinusY
+  PlusXPlusY
+  MinusXMinusY
+  MinusXPlusY
+}
+pub fn RgbeOrientation::as_str(Self) -> String
+pub fn RgbeOrientation::is_column_major(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpecularPmremMap {
+  base_resolution : Int32
+  mip_count : Int32
+  roughness_levels : Array[Double]
+  mips : Array[CubeMapLevel]
+  sample_table_sha256 : String
+  sampling_mode : CubeSamplingMode
+  pmrem_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StagedEnvironmentRecord {
+  plan : EnvironmentPlan
+  staged_faces : Int32
+  staged_specular_mips : Int32
+  irradiance_staged : Bool
+  brdf_lut_staged : Bool
+}
+pub fn StagedEnvironmentRecord::is_complete(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V5EvidenceVerdict {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+pub fn V5EvidenceVerdict::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V5IblError {
+  EmptyInput
+  EncodedSizeExceeded(actual~ : Int32, limit~ : Int32)
+  MalformedHeader(String)
+  UnsupportedFormat(String)
+  InvalidAxisOrientation(String)
+  InvalidDimensions(width~ : Int32, height~ : Int32, reason~ : String)
+  DecodedBytesBudgetExceeded(required_bytes~ : Int64, limit_bytes~ : Int64)
+  ArithmeticOverflow(String)
+  TruncatedScanline(scanline~ : Int32, expected_bytes~ : Int32, actual_bytes~ : Int32)
+  MalformedScanline(scanline~ : Int32, reason~ : String)
+  TrailingData(extra_bytes~ : Int32)
+  NonFiniteComponent(component_index~ : Int32, bits~ : UInt32)
+  InvalidExposure(String)
+  InvalidGamma(String)
+  InvalidProfile(String)
+  InvalidBudget(String)
+  MipAllocationBudgetExceeded(required_bytes~ : Int64, budget_bytes~ : Int64)
+  UnsupportedCapability(String)
+  InvalidGenerationKey(String)
+  StaleGeneration(expected~ : Int32, actual~ : Int32)
+  IncompleteBake(String)
+  InvalidChunkManifest(String)
+  ChunkDigestMismatch(expected~ : String, actual~ : String)
+  ChunkSizeMismatch(expected~ : Int32, actual~ : Int32)
+  UnexpectedEagerChunkRequest(chunk_id~ : String, phase~ : String)
+  ClampAuditMismatch(String)
+}
+pub impl Show for V5IblError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VerifiedEnvironmentChunk {
+  manifest : EnvironmentChunkManifest
+  verified_sha256 : String
+  payload : Bytes
+}
+
+// Type aliases
+
+// Traits

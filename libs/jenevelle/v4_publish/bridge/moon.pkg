@@ -1,0 +1,19 @@
+pkgtype(kind: "foreign_library")
+
+import {
+  "hoskinson/jenevelle/v4_gltf" @v4_gltf,
+  "hoskinson/jenevelle/v4_publish" @v4_publish,
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+options(
+  targets: {
+    "bridge.mbt": [ "js", "native", "wasm-gc" ],
+    "js_exports.mbt": [ "js" ],
+    "other_exports.mbt": [ "native", "wasm-gc" ],
+  },
+  link: {
+    "js": { "format": "esm" },
+  },
+)

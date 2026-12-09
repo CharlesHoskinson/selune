@@ -1,0 +1,283 @@
+{
+  "schema": "jenevelle-v5-rgbe-fixtures/1",
+  "task_id": "N04-A",
+  "requirement_ids": [
+    "SWB5-041",
+    "SWB5-045",
+    "SWB5-046",
+    "SWB5-047",
+    "SWB5-048"
+  ],
+  "threejs_reference": {
+    "repo": "mrdoob/three.js",
+    "commit": "fd2bd09ef84abb6c80d825066d193812aed1e1e4",
+    "data_utils_path": "src/extras/DataUtils.js",
+    "data_utils_lines": "147-156",
+    "data_utils_sha256": "f081f6d9ae54b9391c6a497df6b56657aedb4db902e903d6178150e1fb10c595",
+    "hdr_loader_path": "examples/jsm/loaders/HDRLoader.js",
+    "hdr_loader_sha256": "0986b578f9acd14cec74e5ee85e07f45e681b40bcd229a601a0391201f9b5ff1"
+  },
+  "half_float_clamp_contract": {
+    "inclusive_min": -65504,
+    "inclusive_max": 65504,
+    "max_fp16_hex": "0x7bff",
+    "min_fp16_hex": "0xfbff",
+    "nonfinite_policy": "refuse_before_clamp",
+    "boundary_vectors": [
+      {
+        "value": 0,
+        "expected_hex": "0x0000",
+        "clamped": false
+      },
+      {
+        "value": 1,
+        "expected_hex": "0x3c00",
+        "clamped": false
+      },
+      {
+        "value": -1,
+        "expected_hex": "0xbc00",
+        "clamped": false
+      },
+      {
+        "value": 65504,
+        "expected_hex": "0x7bff",
+        "clamped": false
+      },
+      {
+        "value": -65504,
+        "expected_hex": "0xfbff",
+        "clamped": false
+      },
+      {
+        "value": 65536,
+        "expected_hex": "0x7bff",
+        "clamped": true
+      },
+      {
+        "value": 102801.57,
+        "expected_hex": "0x7bff",
+        "clamped": true
+      },
+      {
+        "value": -70000,
+        "expected_hex": "0xfbff",
+        "clamped": true
+      }
+    ]
+  },
+  "negative_controls": {
+    "binary_hdr_refusals": [
+      "neg_truncated_rle_scanline",
+      "neg_truncated_uncompressed",
+      "neg_malformed_magic",
+      "neg_malformed_axis",
+      "neg_malformed_rle_width",
+      "neg_nonfinite_exposure"
+    ],
+    "nonfinite_float_components": [
+      "NaN (0x7fc00000)",
+      "+Infinity (0x7f800000)",
+      "-Infinity (0xff800000)"
+    ],
+    "sun_clamp_mutants": [
+      "mutant_reject_legal_outdoor_sun_fixture",
+      "mutant_omit_half_float_clamp_emits_0x7c00_inf",
+      "mutant_report_zero_clamped_channels"
+    ]
+  },
+  "fixtures": [
+    {
+      "fixture_id": "valid_uncompressed_legacy",
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/valid_uncompressed_legacy.hdr",
+      "kind": "positive",
+      "description": "Valid 4x2 small legacy uncompressed flat RGBE fixture (-Y 2 +X 4)",
+      "expect_valid": true,
+      "byte_length": 100,
+      "hdr_sha256": "8222180b50ed006154347de5300087f4ab2651654964a7533f41e372e265a019",
+      "encoding": "uncompressed_flat",
+      "orientation": "-Y +X",
+      "width": 4,
+      "height": 2,
+      "exposure": 1,
+      "gamma": 1,
+      "linear_byte_length": 128,
+      "linear_sha256": "2c6631e3baf63265cc810921eb6063d25dafb35ace0a7ba417fffb6f63158786",
+      "half_float_byte_length": 64,
+      "half_float_sha256": "e62ba1fea9df2ab05264cb155942a2b27f191edf949e1075bb1957f0629f5381",
+      "clamp_stats": {
+        "total_components": 32,
+        "clamped_count": 0,
+        "clamped_high_count": 0,
+        "clamped_low_count": 0,
+        "first_clamped_index": null,
+        "clamp_min": -65504,
+        "clamp_max": 65504,
+        "min_input": 0,
+        "max_input": 128,
+        "max_abs_input": 128
+      },
+      "threejs_hdrloader_verified": true,
+      "threejs_hdrloader_note": "Verified bit-exact against pinned Three.js HDRLoader (FloatType + HalfFloatType) and DataUtils.toHalfFloat"
+    },
+    {
+      "fixture_id": "valid_rle_standard",
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/valid_rle_standard.hdr",
+      "kind": "positive",
+      "description": "Valid 8x4 RLE RGBE fixture (-Y 4 +X 8, EXPOSURE=1.25, >128B header line)",
+      "expect_valid": true,
+      "byte_length": 305,
+      "hdr_sha256": "ec4111f8f5380a5ecee6ba67859f13127cca70f595b6cb276f8beb5f6899e928",
+      "encoding": "rle",
+      "orientation": "-Y +X",
+      "width": 8,
+      "height": 4,
+      "exposure": 1.25,
+      "gamma": 1,
+      "linear_byte_length": 512,
+      "linear_sha256": "b8ab02af953029b242f539538e13b20ff5cbd841f7464f5efb11fe8af9b46952",
+      "half_float_byte_length": 256,
+      "half_float_sha256": "07c3586a22e2b77f038b20e7f735a2e56e01a80a42d607838ac61049bf71807f",
+      "clamp_stats": {
+        "total_components": 128,
+        "clamped_count": 0,
+        "clamped_high_count": 0,
+        "clamped_low_count": 0,
+        "first_clamped_index": null,
+        "clamp_min": -65504,
+        "clamp_max": 65504,
+        "min_input": 0.062745101749897,
+        "max_input": 2.760784387588501,
+        "max_abs_input": 2.760784387588501
+      },
+      "threejs_hdrloader_verified": true,
+      "threejs_hdrloader_note": "Verified bit-exact against pinned Three.js HDRLoader (FloatType + HalfFloatType) and DataUtils.toHalfFloat"
+    },
+    {
+      "fixture_id": "valid_rle_plus_y_minus_x",
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/valid_rle_plus_y_minus_x.hdr",
+      "kind": "positive",
+      "description": "Valid 8x2 RLE RGBE fixture with alternate legal Radiance axis (+Y 2 -X 8)",
+      "expect_valid": true,
+      "byte_length": 118,
+      "hdr_sha256": "dc6087f51caca5c61c576e1447d09885afef1d3cfdde14d09675319e00fd1326",
+      "encoding": "rle",
+      "orientation": "+Y -X",
+      "width": 8,
+      "height": 2,
+      "exposure": 1,
+      "gamma": 1,
+      "linear_byte_length": 256,
+      "linear_sha256": "96247e07ee0d92b3a21621b670b4b2b131a1a3db1c309af92cf49edf64c0a051",
+      "half_float_byte_length": 128,
+      "half_float_sha256": "9e02ab38c1a65c4a795caa3fed160bb2c8f11f65018030080b5200f2bdbc4e93",
+      "clamp_stats": {
+        "total_components": 64,
+        "clamped_count": 0,
+        "clamped_high_count": 0,
+        "clamped_low_count": 0,
+        "first_clamped_index": null,
+        "clamp_min": -65504,
+        "clamp_max": 65504,
+        "min_input": 0,
+        "max_input": 2,
+        "max_abs_input": 2
+      },
+      "threejs_hdrloader_verified": false,
+      "threejs_hdrloader_note": "Three.js HDRLoader regex accepts only -Y +X; verified via canonical Radiance orientation remapping and Three.js DataUtils.toHalfFloat"
+    },
+    {
+      "fixture_id": "outdoor_sun_single_clamp",
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/outdoor_sun_single_clamp.hdr",
+      "kind": "positive",
+      "description": "SWB5-041 outdoor sun RLE fixture (8x4, -Y 4 +X 8) with exactly 1 finite component > 65504 at component index 44",
+      "expect_valid": true,
+      "byte_length": 217,
+      "hdr_sha256": "6b4c05829bf9cebe4da28f087d8e9c4d0a4e077e6f7d7db63739053830dfda62",
+      "encoding": "rle",
+      "orientation": "-Y +X",
+      "width": 8,
+      "height": 4,
+      "exposure": 1,
+      "gamma": 1,
+      "linear_byte_length": 512,
+      "linear_sha256": "9597f3f62fe69e7533f507d27ebd185649de1514cde9b8ab20ef37e4d103897d",
+      "half_float_byte_length": 256,
+      "half_float_sha256": "b4086eb80d106bdaa076e5a1ad22e6d49cb0c6ecd9648e4e599c2e602d8e6411",
+      "clamp_stats": {
+        "total_components": 128,
+        "clamped_count": 1,
+        "clamped_high_count": 1,
+        "clamped_low_count": 0,
+        "first_clamped_index": 44,
+        "clamp_min": -65504,
+        "clamp_max": 65504,
+        "min_input": 0.07058823853731155,
+        "max_input": 102801.5703125,
+        "max_abs_input": 102801.5703125
+      },
+      "threejs_hdrloader_verified": true,
+      "threejs_hdrloader_note": "Verified bit-exact against pinned Three.js HDRLoader (FloatType + HalfFloatType) and DataUtils.toHalfFloat"
+    },
+    {
+      "fixture_id": "neg_truncated_rle_scanline",
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/neg_truncated_rle_scanline.hdr",
+      "kind": "negative",
+      "description": "Negative control: outdoor sun RLE fixture truncated by 10 bytes mid-scanline",
+      "expect_valid": false,
+      "byte_length": 207,
+      "hdr_sha256": "c89cade6de8a824e940673514ea52f6943b7de5fd26aa39f764c60d885d31900",
+      "expected_refusal": "TruncatedScanline"
+    },
+    {
+      "fixture_id": "neg_truncated_uncompressed",
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/neg_truncated_uncompressed.hdr",
+      "kind": "negative",
+      "description": "Negative control: uncompressed legacy fixture truncated by 4 bytes (1 missing pixel)",
+      "expect_valid": false,
+      "byte_length": 96,
+      "hdr_sha256": "12d9a882cfced4773a4c88149bb04b99e566eef5cabd29c291b5420fb099531f",
+      "expected_refusal": "TruncatedScanline"
+    },
+    {
+      "fixture_id": "neg_malformed_magic",
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/neg_malformed_magic.hdr",
+      "kind": "negative",
+      "description": "Negative control: missing Radiance '#?' magic token",
+      "expect_valid": false,
+      "byte_length": 79,
+      "hdr_sha256": "7f222197d94da3b0feadecf800f2a390f9617525dfb92035005e08ce48800858",
+      "expected_refusal": "MalformedHeader"
+    },
+    {
+      "fixture_id": "neg_malformed_axis",
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/neg_malformed_axis.hdr",
+      "kind": "negative",
+      "description": "Negative control: illegal duplicate Radiance axis specifier (-Y 2 +Y 4)",
+      "expect_valid": false,
+      "byte_length": 77,
+      "hdr_sha256": "fa62481f34b53338bedff853dfd33bf83f922c3786a6c4a193afa55dd7820cfe",
+      "expected_refusal": "InvalidAxisOrientation"
+    },
+    {
+      "fixture_id": "neg_malformed_rle_width",
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/neg_malformed_rle_width.hdr",
+      "kind": "negative",
+      "description": "Negative control: RLE scanline width 16 disagrees with header width 8",
+      "expect_valid": false,
+      "byte_length": 81,
+      "hdr_sha256": "91fcfa5a2a5fb78e07adcd30f0d2bad3ef6000574d3c632e5d220907d34eb46f",
+      "expected_refusal": "MalformedScanline"
+    },
+    {
+      "fixture_id": "neg_nonfinite_exposure",
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/neg_nonfinite_exposure.hdr",
+      "kind": "negative",
+      "description": "Negative control: non-finite EXPOSURE=NaN header directive",
+      "expect_valid": false,
+      "byte_length": 90,
+      "hdr_sha256": "287e3fd478a3e90f5a450ec04058152c994709794869a50077c5695748e9fcf8",
+      "expected_refusal": "InvalidExposure"
+    }
+  ]
+}

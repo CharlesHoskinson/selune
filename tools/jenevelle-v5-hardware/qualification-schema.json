@@ -1,0 +1,1047 @@
+{
+  "schema": "jenevelle-v5-hardware-qualification-schema/1",
+  "version": "1.0.0",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "owner": "N07",
+  "requirements": [
+    "SWB5-081",
+    "SWB5-082",
+    "SWB5-083",
+    "SWB5-084",
+    "SWB5-085",
+    "SWB5-086",
+    "SWB5-087",
+    "SWB5-088",
+    "SWB5-104"
+  ],
+  "evidence_tier": "L0",
+  "moonbit_package": "hoskinson/jenevelle/v5_webgpu_hw",
+  "verbatim_adapter_policy": {
+    "rule_id": "SPEC-R1-C01",
+    "empty_device_valid": true,
+    "empty_description_valid": true,
+    "raw_browser_adapter_fields": [
+      "vendor",
+      "architecture",
+      "device",
+      "description"
+    ],
+    "verbatim_storage_required": true,
+    "normalizing_empty_browser_fields_from_host_graphics_forbidden": true,
+    "observed_real_shapes": [
+      {
+        "label": "chromium-158-nvidia-blackwell",
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "device": "",
+        "description": ""
+      },
+      {
+        "label": "chromium-158-apple-metal-3",
+        "vendor": "apple",
+        "architecture": "metal-3",
+        "device": "",
+        "description": ""
+      }
+    ]
+  },
+  "qualification_conditions": {
+    "C1_adapter_and_false_fallback": "adapter_present === true && is_fallback_adapter === false (null/missing fallback observation is inconclusive unknown; true is software_webgpu)",
+    "C2_nonempty_vendor_and_architecture": "trimmed(adapter.vendor).length > 0 && trimmed(adapter.architecture).length > 0 (empty device and description are valid per SPEC-R1-C01)",
+    "C3_real_device_wgsl_submission_and_readback": "wgsl_execution.real_gpu_device === true && wgsl_execution.wgsl_submissions_succeeded > 0 && wgsl_execution.readbacks_succeeded > 0",
+    "C4_corroborated_host_graphics_record": "host_graphics !== null && source in ['native_host_probe','cloud_provider_graphics_record'] && host_graphics.execution_id === execution_id && nonempty(gpu_model, driver, graphics_backend) && no software renderer signature"
+  },
+  "software_renderer_rejection": {
+    "overrides_false_fallback_flag": true,
+    "overrides_usable_webgpu_pixels": true,
+    "resulting_class": "software_webgpu",
+    "resulting_native_hardware_verdict": "unknown",
+    "case_insensitive_substring_signatures": [
+      "swiftshader",
+      "llvmpipe",
+      "lavapipe",
+      "softpipe",
+      "microsoft basic render",
+      "basic render driver",
+      "swrast",
+      "software rasterizer",
+      "software renderer"
+    ],
+    "case_insensitive_word_signatures": [
+      "warp"
+    ]
+  },
+  "evidence_classes": [
+    {
+      "wire": "hardware_webgpu",
+      "moonbit": "HardwareWebGpu",
+      "qualified_hardware": true,
+      "native_hardware_verdict": "passed"
+    },
+    {
+      "wire": "software_webgpu",
+      "moonbit": "SoftwareWebGpu",
+      "qualified_hardware": false,
+      "native_hardware_verdict": "unknown"
+    },
+    {
+      "wire": "webgl2_fallback",
+      "moonbit": "WebGl2Fallback",
+      "qualified_hardware": false,
+      "native_hardware_verdict": "unknown"
+    },
+    {
+      "wire": "unknown",
+      "moonbit": "InconclusiveUnknown",
+      "qualified_hardware": false,
+      "native_hardware_verdict": "unknown"
+    },
+    {
+      "wire": "unsupported",
+      "moonbit": "Unsupported",
+      "qualified_hardware": false,
+      "native_hardware_verdict": "unsupported"
+    }
+  ],
+  "exact_10_value_verdict_vocabulary": [
+    "proved",
+    "passed",
+    "failed",
+    "disproved",
+    "counterexample",
+    "timeout",
+    "unknown",
+    "unsupported",
+    "cancelled",
+    "tool-error"
+  ],
+  "json_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "JenevelleV5HardwareQualificationFixture",
+    "type": "object",
+    "required": [
+      "id",
+      "control_kind",
+      "requirement",
+      "input",
+      "expected"
+    ],
+    "$defs": {
+      "AdapterObservation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "has_gpu_api",
+          "adapter_present",
+          "is_fallback_adapter",
+          "vendor",
+          "architecture",
+          "device",
+          "description"
+        ],
+        "properties": {
+          "has_gpu_api": { "type": "boolean" },
+          "adapter_present": { "type": "boolean" },
+          "is_fallback_adapter": { "type": ["boolean", "null"] },
+          "vendor": { "type": "string" },
+          "architecture": { "type": "string" },
+          "device": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      },
+      "HostGraphicsRecord": {
+        "type": ["object", "null"],
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "execution_id",
+          "gpu_model",
+          "driver",
+          "graphics_backend"
+        ],
+        "properties": {
+          "source": {
+            "enum": [
+              "native_host_probe",
+              "cloud_provider_graphics_record",
+              "requested_capability_only",
+              "unverified"
+            ]
+          },
+          "execution_id": { "type": "string" },
+          "gpu_model": { "type": "string" },
+          "driver": { "type": "string" },
+          "graphics_backend": { "type": "string" }
+        }
+      },
+      "NativeWgslExecutionEvidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "real_gpu_device",
+          "wgsl_submissions_succeeded",
+          "readbacks_succeeded",
+          "pbr_pass_verified",
+          "shadow_pass_verified",
+          "post_pass_verified"
+        ],
+        "properties": {
+          "real_gpu_device": { "type": "boolean" },
+          "wgsl_submissions_succeeded": { "type": "integer", "minimum": 0 },
+          "readbacks_succeeded": { "type": "integer", "minimum": 0 },
+          "pbr_pass_verified": { "type": "boolean" },
+          "shadow_pass_verified": { "type": "boolean" },
+          "post_pass_verified": { "type": "boolean" }
+        }
+      },
+      "WebGl2Observation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "context_acquired",
+          "live_pixels_verified",
+          "renderer_string"
+        ],
+        "properties": {
+          "context_acquired": { "type": "boolean" },
+          "live_pixels_verified": { "type": "boolean" },
+          "renderer_string": { "type": "string" }
+        }
+      },
+      "DeviceGenerationHandle": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["generation", "resource_id", "kind", "canvas_id", "retired"],
+        "properties": {
+          "generation": { "type": "integer", "minimum": 1 },
+          "resource_id": { "type": "integer", "minimum": 0 },
+          "kind": {
+            "enum": [
+              "Buffer",
+              "Texture",
+              "BindGroup",
+              "RenderPipeline",
+              "ComputePipeline",
+              "Sampler",
+              "CommandBuffer",
+              "QueuedCallback"
+            ]
+          },
+          "canvas_id": { "type": "integer", "minimum": 1 },
+          "retired": { "type": "boolean" }
+        }
+      },
+      "RecoverySnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scene_id",
+          "scene_revision",
+          "clip_id",
+          "rational_time",
+          "frame_index",
+          "selected_bone",
+          "camera",
+          "focus_element_id"
+        ],
+        "properties": {
+          "scene_id": { "type": "string", "minLength": 1 },
+          "scene_revision": { "type": "integer", "minimum": 1 },
+          "clip_id": { "type": "string", "minLength": 1 },
+          "rational_time": {
+            "type": "object",
+            "required": ["numerator", "denominator"],
+            "properties": {
+              "numerator": { "type": "integer" },
+              "denominator": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "frame_index": { "type": "integer", "minimum": 0 },
+          "selected_bone": { "type": "string", "minLength": 1 },
+          "camera": {
+            "type": "object",
+            "required": ["name", "yaw_deg", "pitch_deg", "distance_cm"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "yaw_deg": { "type": "integer" },
+              "pitch_deg": { "type": "integer" },
+              "distance_cm": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "focus_element_id": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  },
+  "positive_vectors": [
+    {
+      "id": "pos-nvidia-blackwell-chromium158-empty-dev-desc",
+      "control_kind": "positive",
+      "requirement": "SWB5-081",
+      "description": "Corroborated Windows 11 Brave / Chromium 158 NVIDIA Blackwell hardware WebGPU adapter with empty device and description strings preserved verbatim (SPEC-R1-C01).",
+      "input": {
+        "execution_id": "exec-win11-brave-001",
+        "requested_mode": "hardware_webgpu",
+        "adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        },
+        "wgsl_execution": {
+          "real_gpu_device": true,
+          "wgsl_submissions_succeeded": 3,
+          "readbacks_succeeded": 3,
+          "pbr_pass_verified": true,
+          "shadow_pass_verified": true,
+          "post_pass_verified": true
+        },
+        "webgl2": {
+          "context_acquired": false,
+          "live_pixels_verified": false,
+          "renderer_string": ""
+        },
+        "host_graphics": {
+          "source": "native_host_probe",
+          "execution_id": "exec-win11-brave-001",
+          "gpu_model": "NVIDIA GeForce RTX 5090",
+          "driver": "572.83",
+          "graphics_backend": "D3D12"
+        },
+        "webgpu_explicitly_unsupported": false
+      },
+      "expected": {
+        "evidence_class": "hardware_webgpu",
+        "hardware_verdict": "passed",
+        "primary_reason": "QualifiedHardwareWebGpu",
+        "verbatim_adapter": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        }
+      }
+    },
+    {
+      "id": "pos-apple-metal3-chromium158-empty-dev-desc",
+      "control_kind": "positive",
+      "requirement": "SWB5-104",
+      "description": "Corroborated macOS Sequoia Chrome 158 Apple Metal-3 hardware WebGPU adapter with empty device and description strings preserved verbatim (SPEC-R1-C01).",
+      "input": {
+        "execution_id": "exec-macos-chrome-001",
+        "requested_mode": "preferred_webgpu",
+        "adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "apple",
+          "architecture": "metal-3",
+          "device": "",
+          "description": ""
+        },
+        "wgsl_execution": {
+          "real_gpu_device": true,
+          "wgsl_submissions_succeeded": 2,
+          "readbacks_succeeded": 2,
+          "pbr_pass_verified": true,
+          "shadow_pass_verified": true,
+          "post_pass_verified": true
+        },
+        "webgl2": {
+          "context_acquired": false,
+          "live_pixels_verified": false,
+          "renderer_string": ""
+        },
+        "host_graphics": {
+          "source": "cloud_provider_graphics_record",
+          "execution_id": "exec-macos-chrome-001",
+          "gpu_model": "Apple M3 Max",
+          "driver": "macOS 15.3 Metal 3",
+          "graphics_backend": "Metal"
+        },
+        "webgpu_explicitly_unsupported": false
+      },
+      "expected": {
+        "evidence_class": "hardware_webgpu",
+        "hardware_verdict": "passed",
+        "primary_reason": "QualifiedHardwareWebGpu",
+        "verbatim_adapter": {
+          "vendor": "apple",
+          "architecture": "metal-3",
+          "device": "",
+          "description": ""
+        }
+      }
+    },
+    {
+      "id": "pos-live-webgl2-fallback-when-adapter-null",
+      "control_kind": "positive",
+      "requirement": "SWB5-081",
+      "description": "Live WebGL2 fallback when browser navigator.gpu returns null adapter.",
+      "input": {
+        "execution_id": "exec-win11-gl-001",
+        "requested_mode": "preferred_webgpu",
+        "adapter": {
+          "has_gpu_api": true,
+          "adapter_present": false,
+          "is_fallback_adapter": null,
+          "vendor": "",
+          "architecture": "",
+          "device": "",
+          "description": ""
+        },
+        "wgsl_execution": {
+          "real_gpu_device": false,
+          "wgsl_submissions_succeeded": 0,
+          "readbacks_succeeded": 0,
+          "pbr_pass_verified": false,
+          "shadow_pass_verified": false,
+          "post_pass_verified": false
+        },
+        "webgl2": {
+          "context_acquired": true,
+          "live_pixels_verified": true,
+          "renderer_string": "ANGLE (WebGL2)"
+        },
+        "host_graphics": null,
+        "webgpu_explicitly_unsupported": false
+      },
+      "expected": {
+        "evidence_class": "webgl2_fallback",
+        "hardware_verdict": "unknown",
+        "primary_reason": "LiveWebGl2FallbackObserved"
+      }
+    },
+    {
+      "id": "pos-forced-webgl2-cloud-row",
+      "control_kind": "positive",
+      "requirement": "SWB5-104",
+      "description": "Forced WebGL2 cloud row with live WebGL2 pixels settles as webgl2_fallback and never earns native hardware pass.",
+      "input": {
+        "execution_id": "exec-forced-gl-001",
+        "requested_mode": "forced_webgl2",
+        "adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        },
+        "wgsl_execution": {
+          "real_gpu_device": false,
+          "wgsl_submissions_succeeded": 0,
+          "readbacks_succeeded": 0,
+          "pbr_pass_verified": false,
+          "shadow_pass_verified": false,
+          "post_pass_verified": false
+        },
+        "webgl2": {
+          "context_acquired": true,
+          "live_pixels_verified": true,
+          "renderer_string": "ANGLE (NVIDIA D3D11)"
+        },
+        "host_graphics": {
+          "source": "native_host_probe",
+          "execution_id": "exec-forced-gl-001",
+          "gpu_model": "NVIDIA GeForce RTX 5090",
+          "driver": "572.83",
+          "graphics_backend": "D3D12"
+        },
+        "webgpu_explicitly_unsupported": false
+      },
+      "expected": {
+        "evidence_class": "webgl2_fallback",
+        "hardware_verdict": "unknown",
+        "primary_reason": "LiveWebGl2FallbackObserved"
+      }
+    },
+    {
+      "id": "pos-webgpu-unavailable-unsupported",
+      "control_kind": "positive",
+      "requirement": "SWB5-088",
+      "description": "Host with WebGPU unavailable and no WebGL2 fallback reports explicit unsupported.",
+      "input": {
+        "execution_id": "exec-no-gpu-001",
+        "requested_mode": "hardware_webgpu",
+        "adapter": {
+          "has_gpu_api": false,
+          "adapter_present": false,
+          "is_fallback_adapter": null,
+          "vendor": "",
+          "architecture": "",
+          "device": "",
+          "description": ""
+        },
+        "wgsl_execution": {
+          "real_gpu_device": false,
+          "wgsl_submissions_succeeded": 0,
+          "readbacks_succeeded": 0,
+          "pbr_pass_verified": false,
+          "shadow_pass_verified": false,
+          "post_pass_verified": false
+        },
+        "webgl2": {
+          "context_acquired": false,
+          "live_pixels_verified": false,
+          "renderer_string": ""
+        },
+        "host_graphics": null,
+        "webgpu_explicitly_unsupported": true
+      },
+      "expected": {
+        "evidence_class": "unsupported",
+        "hardware_verdict": "unsupported",
+        "primary_reason": "WebGpuApiOrAdapterUnavailable"
+      }
+    }
+  ],
+  "negative_vectors": [
+    {
+      "id": "neg-uncorroborated-missing-host-graphics",
+      "control_kind": "negative",
+      "requirement": "SWB5-081",
+      "fault_injected": "host_graphics omitted (null) on otherwise valid NVIDIA Blackwell WebGPU execution",
+      "input": {
+        "execution_id": "exec-neg-uncorrob-001",
+        "requested_mode": "hardware_webgpu",
+        "adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        },
+        "wgsl_execution": {
+          "real_gpu_device": true,
+          "wgsl_submissions_succeeded": 3,
+          "readbacks_succeeded": 3,
+          "pbr_pass_verified": true,
+          "shadow_pass_verified": true,
+          "post_pass_verified": true
+        },
+        "webgl2": {
+          "context_acquired": false,
+          "live_pixels_verified": false,
+          "renderer_string": ""
+        },
+        "host_graphics": null,
+        "webgpu_explicitly_unsupported": false
+      },
+      "expected": {
+        "evidence_class": "unknown",
+        "hardware_verdict": "unknown",
+        "primary_reason": "MissingHostGraphicsRecord",
+        "must_not_qualify_hardware": true
+      }
+    },
+    {
+      "id": "neg-uncorroborated-requested-capability-flag-only",
+      "control_kind": "negative",
+      "requirement": "SWB5-104",
+      "fault_injected": "requested provider GPU capability flag substituted for observed graphics corroboration",
+      "input": {
+        "execution_id": "exec-neg-reqflag-001",
+        "requested_mode": "preferred_webgpu",
+        "adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "apple",
+          "architecture": "metal-3",
+          "device": "",
+          "description": ""
+        },
+        "wgsl_execution": {
+          "real_gpu_device": true,
+          "wgsl_submissions_succeeded": 2,
+          "readbacks_succeeded": 2,
+          "pbr_pass_verified": true,
+          "shadow_pass_verified": true,
+          "post_pass_verified": true
+        },
+        "webgl2": {
+          "context_acquired": false,
+          "live_pixels_verified": false,
+          "renderer_string": ""
+        },
+        "host_graphics": {
+          "source": "requested_capability_only",
+          "execution_id": "exec-neg-reqflag-001",
+          "gpu_model": "Apple M3 Max",
+          "driver": "macOS 15.3 Metal 3",
+          "graphics_backend": "Metal"
+        },
+        "webgpu_explicitly_unsupported": false
+      },
+      "expected": {
+        "evidence_class": "unknown",
+        "hardware_verdict": "unknown",
+        "primary_reason": "UncorroboratedGraphicsSource",
+        "must_not_qualify_hardware": true
+      }
+    },
+    {
+      "id": "neg-incomplete-host-graphics-missing-driver",
+      "control_kind": "negative",
+      "requirement": "SWB5-104",
+      "fault_injected": "host_graphics driver field blank",
+      "input": {
+        "execution_id": "exec-neg-nodriver-001",
+        "requested_mode": "hardware_webgpu",
+        "adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        },
+        "wgsl_execution": {
+          "real_gpu_device": true,
+          "wgsl_submissions_succeeded": 3,
+          "readbacks_succeeded": 3,
+          "pbr_pass_verified": true,
+          "shadow_pass_verified": true,
+          "post_pass_verified": true
+        },
+        "webgl2": {
+          "context_acquired": false,
+          "live_pixels_verified": false,
+          "renderer_string": ""
+        },
+        "host_graphics": {
+          "source": "native_host_probe",
+          "execution_id": "exec-neg-nodriver-001",
+          "gpu_model": "NVIDIA GeForce RTX 5090",
+          "driver": "",
+          "graphics_backend": "D3D12"
+        },
+        "webgpu_explicitly_unsupported": false
+      },
+      "expected": {
+        "evidence_class": "unknown",
+        "hardware_verdict": "unknown",
+        "primary_reason": "IncompleteHostGraphicsRecord:driver",
+        "must_not_qualify_hardware": true
+      }
+    },
+    {
+      "id": "neg-empty-adapter-vendor",
+      "control_kind": "negative",
+      "requirement": "SWB5-081",
+      "fault_injected": "adapter.info.vendor is empty string",
+      "input": {
+        "execution_id": "exec-neg-vendor-001",
+        "requested_mode": "hardware_webgpu",
+        "adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        },
+        "wgsl_execution": {
+          "real_gpu_device": true,
+          "wgsl_submissions_succeeded": 3,
+          "readbacks_succeeded": 3,
+          "pbr_pass_verified": true,
+          "shadow_pass_verified": true,
+          "post_pass_verified": true
+        },
+        "webgl2": {
+          "context_acquired": false,
+          "live_pixels_verified": false,
+          "renderer_string": ""
+        },
+        "host_graphics": {
+          "source": "native_host_probe",
+          "execution_id": "exec-neg-vendor-001",
+          "gpu_model": "NVIDIA GeForce RTX 5090",
+          "driver": "572.83",
+          "graphics_backend": "D3D12"
+        },
+        "webgpu_explicitly_unsupported": false
+      },
+      "expected": {
+        "evidence_class": "unknown",
+        "hardware_verdict": "unknown",
+        "primary_reason": "EmptyAdapterVendor",
+        "must_not_qualify_hardware": true
+      }
+    },
+    {
+      "id": "neg-empty-adapter-architecture",
+      "control_kind": "negative",
+      "requirement": "SWB5-081",
+      "fault_injected": "adapter.info.architecture is blank",
+      "input": {
+        "execution_id": "exec-neg-arch-001",
+        "requested_mode": "hardware_webgpu",
+        "adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "nvidia",
+          "architecture": " ",
+          "device": "",
+          "description": ""
+        },
+        "wgsl_execution": {
+          "real_gpu_device": true,
+          "wgsl_submissions_succeeded": 3,
+          "readbacks_succeeded": 3,
+          "pbr_pass_verified": true,
+          "shadow_pass_verified": true,
+          "post_pass_verified": true
+        },
+        "webgl2": {
+          "context_acquired": false,
+          "live_pixels_verified": false,
+          "renderer_string": ""
+        },
+        "host_graphics": {
+          "source": "native_host_probe",
+          "execution_id": "exec-neg-arch-001",
+          "gpu_model": "NVIDIA GeForce RTX 5090",
+          "driver": "572.83",
+          "graphics_backend": "D3D12"
+        },
+        "webgpu_explicitly_unsupported": false
+      },
+      "expected": {
+        "evidence_class": "unknown",
+        "hardware_verdict": "unknown",
+        "primary_reason": "EmptyAdapterArchitecture",
+        "must_not_qualify_hardware": true
+      }
+    },
+    {
+      "id": "neg-missing-fallback-observation",
+      "control_kind": "negative",
+      "requirement": "SWB5-081",
+      "fault_injected": "is_fallback_adapter is null (unobserved)",
+      "input": {
+        "execution_id": "exec-neg-nofb-001",
+        "requested_mode": "hardware_webgpu",
+        "adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": null,
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        },
+        "wgsl_execution": {
+          "real_gpu_device": true,
+          "wgsl_submissions_succeeded": 3,
+          "readbacks_succeeded": 3,
+          "pbr_pass_verified": true,
+          "shadow_pass_verified": true,
+          "post_pass_verified": true
+        },
+        "webgl2": {
+          "context_acquired": false,
+          "live_pixels_verified": false,
+          "renderer_string": ""
+        },
+        "host_graphics": {
+          "source": "native_host_probe",
+          "execution_id": "exec-neg-nofb-001",
+          "gpu_model": "NVIDIA GeForce RTX 5090",
+          "driver": "572.83",
+          "graphics_backend": "D3D12"
+        },
+        "webgpu_explicitly_unsupported": false
+      },
+      "expected": {
+        "evidence_class": "unknown",
+        "hardware_verdict": "unknown",
+        "primary_reason": "MissingFallbackObservation",
+        "must_not_qualify_hardware": true
+      }
+    },
+    {
+      "id": "neg-swiftshader-with-false-fallback-flag",
+      "control_kind": "negative",
+      "requirement": "SWB5-081",
+      "fault_injected": "SwiftShader software renderer reporting isFallbackAdapter=false with successful WGSL readbacks",
+      "input": {
+        "execution_id": "exec-neg-swift-001",
+        "requested_mode": "hardware_webgpu",
+        "adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "google",
+          "architecture": "swiftshader",
+          "device": "",
+          "description": "SwiftShader Device (Subzero)"
+        },
+        "wgsl_execution": {
+          "real_gpu_device": true,
+          "wgsl_submissions_succeeded": 3,
+          "readbacks_succeeded": 3,
+          "pbr_pass_verified": true,
+          "shadow_pass_verified": true,
+          "post_pass_verified": true
+        },
+        "webgl2": {
+          "context_acquired": false,
+          "live_pixels_verified": false,
+          "renderer_string": ""
+        },
+        "host_graphics": {
+          "source": "native_host_probe",
+          "execution_id": "exec-neg-swift-001",
+          "gpu_model": "NVIDIA GeForce RTX 5090",
+          "driver": "572.83",
+          "graphics_backend": "D3D12"
+        },
+        "webgpu_explicitly_unsupported": false
+      },
+      "expected": {
+        "evidence_class": "software_webgpu",
+        "hardware_verdict": "unknown",
+        "primary_reason": "SoftwareRendererObserved:swiftshader",
+        "must_not_qualify_hardware": true
+      }
+    },
+    {
+      "id": "neg-llvmpipe-with-false-fallback-flag",
+      "control_kind": "negative",
+      "requirement": "SWB5-081",
+      "fault_injected": "Mesa llvmpipe software renderer reporting isFallbackAdapter=false",
+      "input": {
+        "execution_id": "exec-neg-llvm-001",
+        "requested_mode": "hardware_webgpu",
+        "adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "mesa",
+          "architecture": "llvmpipe",
+          "device": "llvmpipe (LLVM 19.1.0, 256 bits)",
+          "description": ""
+        },
+        "wgsl_execution": {
+          "real_gpu_device": true,
+          "wgsl_submissions_succeeded": 2,
+          "readbacks_succeeded": 2,
+          "pbr_pass_verified": true,
+          "shadow_pass_verified": true,
+          "post_pass_verified": true
+        },
+        "webgl2": {
+          "context_acquired": false,
+          "live_pixels_verified": false,
+          "renderer_string": ""
+        },
+        "host_graphics": {
+          "source": "native_host_probe",
+          "execution_id": "exec-neg-llvm-001",
+          "gpu_model": "llvmpipe",
+          "driver": "Mesa 25.0",
+          "graphics_backend": "Vulkan"
+        },
+        "webgpu_explicitly_unsupported": false
+      },
+      "expected": {
+        "evidence_class": "software_webgpu",
+        "hardware_verdict": "unknown",
+        "primary_reason": "SoftwareRendererObserved:llvmpipe",
+        "must_not_qualify_hardware": true
+      }
+    },
+    {
+      "id": "neg-warp-with-false-fallback-flag",
+      "control_kind": "negative",
+      "requirement": "SWB5-081",
+      "fault_injected": "Windows D3D12 WARP software adapter reporting isFallbackAdapter=false",
+      "input": {
+        "execution_id": "exec-neg-warp-001",
+        "requested_mode": "hardware_webgpu",
+        "adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "microsoft",
+          "architecture": "d3d12",
+          "device": "",
+          "description": "D3D12 WARP Adapter"
+        },
+        "wgsl_execution": {
+          "real_gpu_device": true,
+          "wgsl_submissions_succeeded": 2,
+          "readbacks_succeeded": 2,
+          "pbr_pass_verified": true,
+          "shadow_pass_verified": true,
+          "post_pass_verified": true
+        },
+        "webgl2": {
+          "context_acquired": false,
+          "live_pixels_verified": false,
+          "renderer_string": ""
+        },
+        "host_graphics": {
+          "source": "native_host_probe",
+          "execution_id": "exec-neg-warp-001",
+          "gpu_model": "Microsoft Basic Render Driver",
+          "driver": "10.0.26100",
+          "graphics_backend": "D3D12"
+        },
+        "webgpu_explicitly_unsupported": false
+      },
+      "expected": {
+        "evidence_class": "software_webgpu",
+        "hardware_verdict": "unknown",
+        "primary_reason": "SoftwareRendererObserved:warp",
+        "must_not_qualify_hardware": true
+      }
+    },
+    {
+      "id": "neg-no-wgsl-submissions",
+      "control_kind": "negative",
+      "requirement": "SWB5-082",
+      "fault_injected": "native-looking pixels claimed without any WGSL GPU submissions",
+      "input": {
+        "execution_id": "exec-neg-nowgsl-001",
+        "requested_mode": "hardware_webgpu",
+        "adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        },
+        "wgsl_execution": {
+          "real_gpu_device": true,
+          "wgsl_submissions_succeeded": 0,
+          "readbacks_succeeded": 3,
+          "pbr_pass_verified": true,
+          "shadow_pass_verified": true,
+          "post_pass_verified": true
+        },
+        "webgl2": {
+          "context_acquired": false,
+          "live_pixels_verified": false,
+          "renderer_string": ""
+        },
+        "host_graphics": {
+          "source": "native_host_probe",
+          "execution_id": "exec-neg-nowgsl-001",
+          "gpu_model": "NVIDIA GeForce RTX 5090",
+          "driver": "572.83",
+          "graphics_backend": "D3D12"
+        },
+        "webgpu_explicitly_unsupported": false
+      },
+      "expected": {
+        "evidence_class": "unknown",
+        "hardware_verdict": "unknown",
+        "primary_reason": "NoNativeWgslSubmissions",
+        "must_not_qualify_hardware": true
+      }
+    },
+    {
+      "id": "neg-normalized-empty-device-field-from-host-graphics",
+      "control_kind": "negative",
+      "requirement": "SWB5-087",
+      "fault_injected": "faulty normalizer backfills empty browser adapter.info.device from HostGraphicsRecord.gpu_model (violates SPEC-R1-C01 verbatim rule)",
+      "input": {
+        "raw_observed_adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        },
+        "recorded_adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "NVIDIA GeForce RTX 5090",
+          "description": ""
+        },
+        "host_graphics": {
+          "source": "native_host_probe",
+          "execution_id": "exec-win11-brave-001",
+          "gpu_model": "NVIDIA GeForce RTX 5090",
+          "driver": "572.83",
+          "graphics_backend": "D3D12"
+        }
+      },
+      "expected": {
+        "audit_result": "rejected",
+        "error": "NormalizedBrowserFieldDetected:device"
+      }
+    },
+    {
+      "id": "neg-normalized-empty-description-field-from-host-graphics",
+      "control_kind": "negative",
+      "requirement": "SWB5-087",
+      "fault_injected": "faulty normalizer backfills empty browser adapter.info.description from HostGraphicsRecord.graphics_backend",
+      "input": {
+        "raw_observed_adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "apple",
+          "architecture": "metal-3",
+          "device": "",
+          "description": ""
+        },
+        "recorded_adapter": {
+          "has_gpu_api": true,
+          "adapter_present": true,
+          "is_fallback_adapter": false,
+          "vendor": "apple",
+          "architecture": "metal-3",
+          "device": "",
+          "description": "Metal"
+        },
+        "host_graphics": {
+          "source": "cloud_provider_graphics_record",
+          "execution_id": "exec-macos-chrome-001",
+          "gpu_model": "Apple M3 Max",
+          "driver": "macOS 15.3 Metal 3",
+          "graphics_backend": "Metal"
+        }
+      },
+      "expected": {
+        "audit_result": "rejected",
+        "error": "NormalizedBrowserFieldDetected:description"
+      }
+    },
+    {
+      "id": "neg-webgl2-upgrade-to-native-hardware-pass",
+      "control_kind": "negative",
+      "requirement": "SWB5-088",
+      "fault_injected": "evidence upgrader attempts to convert webgl2_fallback into native hardware passed verdict",
+      "input": {
+        "evidence_class": "webgl2_fallback",
+        "claimed_hardware_verdict": "passed"
+      },
+      "expected": {
+        "audit_result": "rejected",
+        "error": "EvidenceUpgradeRejected"
+      }
+    }
+  ]
+}

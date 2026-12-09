@@ -1,0 +1,12 @@
+import {
+  "hoskinson/jenevelle/v5_proofs" @v5_proofs,
+}
+
+options(
+  targets: {
+    "types.mbt": [ "native", "js", "wasm-gc" ],
+    "qualification.mbt": [ "native", "js", "wasm-gc" ],
+    "lifecycle.mbt": [ "native", "js", "wasm-gc" ],
+    "v5_webgpu_hw_wbtest.mbt": [ "native", "js", "wasm-gc" ],
+  },
+)

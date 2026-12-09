@@ -1,0 +1,193 @@
+{
+  "schema": "jenevelle-v5-wave1-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "task_id": "N08-A",
+  "owner": "N08",
+  "cell": "worker-08",
+  "wave": 1,
+  "timestamp_utc": "2026-12-07T04:09:09Z",
+  "base_commit": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "base_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "scope": "wave1_interface_and_offline_seam_unit_controls",
+  "requirements_covered_at_wave1_contract": [
+    "SWB5-101",
+    "SWB5-102",
+    "SWB5-103",
+    "SWB5-104",
+    "SWB5-105",
+    "SWB5-106"
+  ],
+  "resolves_audit_items": [
+    "SPEC-R2-L02",
+    "OR-05"
+  ],
+  "tool_versions": {
+    "node": "v26.13.1"
+  },
+  "host_agnostic_or05": {
+    "compliant": true,
+    "credential_source": "injected_process_env_only",
+    "credential_env_vars": [
+      "BROWSERSTACK_USERNAME",
+      "BROWSERSTACK_ACCESS_KEY"
+    ],
+    "forbidden_host_coupling_hits": 0,
+    "python_files_under_grant": 0,
+    "ai_attribution_hits": 0
+  },
+  "spec_r2_l02_resolution": {
+    "safari_webdriver_mechanism": "early_same_origin_external_bootstrap_listener_drained_via_webdriver_execute_script_before_screenshot",
+    "buffered_event_types": [
+      "securitypolicyviolation",
+      "error",
+      "unhandledrejection"
+    ],
+    "optional_fixture_server_endpoint": "POST /csp-report",
+    "webdriver_console_text_sentinel": "unavailable_webdriver",
+    "playwright_webkit_comparison_tag": "tool_injected_style",
+    "playwright_webkit_replaces_primary_safari": false,
+    "strict_csp_unchanged": true,
+    "pixel_verification_decoupled_from_csp_handling": true
+  },
+  "matrix_summary": {
+    "primary_row_count": 8,
+    "primary_row_ids": [
+      "win11-chrome-wgpu",
+      "win11-chrome-gl",
+      "win11-edge-wgpu",
+      "win11-edge-gl",
+      "macos-safari-wgpu",
+      "macos-chrome-wgpu",
+      "ios-safari-real",
+      "android-chrome-real"
+    ],
+    "safari_webdriver_rows": [
+      "macos-safari-wgpu",
+      "ios-safari-real"
+    ],
+    "playwright_desktop_chromium_rows": [
+      "win11-chrome-wgpu",
+      "win11-chrome-gl",
+      "win11-edge-wgpu",
+      "win11-edge-gl",
+      "macos-chrome-wgpu"
+    ],
+    "real_mobile_webdriver_rows": [
+      "ios-safari-real",
+      "android-chrome-real"
+    ],
+    "comparison_control_rows": [
+      "macos-webkit-csp-control"
+    ]
+  },
+  "artifacts": [
+    {
+      "path": "tools/jenevelle-v5-browserstack/matrix-plan.json",
+      "bytes": 16409,
+      "sha256": "8b1feb37bb74db6cecd5df0c8de0275ba68af33bcb4491b292be5e55e34a45ac"
+    },
+    {
+      "path": "tools/jenevelle-v5-browserstack/csp-capture-contract.json",
+      "bytes": 10923,
+      "sha256": "ada944ec58fbbc64ac46f89e454c6568fa5871417df2b930c84e0a3f859136db"
+    },
+    {
+      "path": "tools/jenevelle-v5-browserstack/launcher-seam.mjs",
+      "bytes": 69375,
+      "sha256": "6504d1bdcb5362c62d48b8056cc1afac5cfa988f840a87912a2a67cadcdfa1d1"
+    },
+    {
+      "path": "openspec/changes/jenevelle-v5/checks/acceptance/browserstack-cross-os-gpu-matrix",
+      "bytes": 1909,
+      "sha256": "f5186d03c7fc715f713dc5fe154a4cb265ec847606ced2c3291fc83c7e781935"
+    }
+  ],
+  "self_test": {
+    "command": "node tools/jenevelle-v5-browserstack/launcher-seam.mjs --self-test",
+    "memory_scope": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G",
+    "offline_only": true,
+    "live_browserstack_sessions": 0,
+    "exit_code": 0,
+    "total_tests": 10,
+    "passed_tests": 10,
+    "failed_tests": 0,
+    "verdict": "passed",
+    "cases": [
+      {
+        "id": "T01-positive-env-injection",
+        "requirement": "SWB5-101",
+        "kind": "positive",
+        "verdict": "passed"
+      },
+      {
+        "id": "T05-poisoned-source-refusal",
+        "requirement": "SWB5-101",
+        "kind": "negative",
+        "verdict": "passed"
+      },
+      {
+        "id": "T06-redaction-and-mutant-catch",
+        "requirement": "SWB5-101",
+        "kind": "negative",
+        "verdict": "passed"
+      },
+      {
+        "id": "T02-launcher-exit-75-locked",
+        "requirement": "SWB5-102",
+        "kind": "negative",
+        "verdict": "passed"
+      },
+      {
+        "id": "T03-launcher-enoent-and-exit2",
+        "requirement": "SWB5-102",
+        "kind": "negative",
+        "verdict": "passed"
+      },
+      {
+        "id": "T04-missing-and-empty-env-vars",
+        "requirement": "SWB5-102",
+        "kind": "negative",
+        "verdict": "passed"
+      },
+      {
+        "id": "T07a-matrix-plan-and-emulated-ios-rejection",
+        "requirement": "SWB5-103",
+        "kind": "positive_and_negative",
+        "verdict": "passed"
+      },
+      {
+        "id": "T09-observed-renderer-classification",
+        "requirement": "SWB5-104",
+        "kind": "positive_and_negative",
+        "verdict": "passed"
+      },
+      {
+        "id": "T08-spec-r2-l02-csp-and-pixel-controls",
+        "requirement": "SWB5-105",
+        "kind": "positive_and_negative",
+        "verdict": "passed"
+      },
+      {
+        "id": "T07b-matrix-completeness-and-teardown",
+        "requirement": "SWB5-106",
+        "kind": "positive_and_negative",
+        "verdict": "passed"
+      }
+    ]
+  },
+  "requirement_runner_contract": {
+    "command_pattern": "bash openspec/changes/jenevelle-v5/checks/requirement browserstack-cross-os-gpu-matrix SWB5-10N",
+    "note": "WD-SF-003 / WD-SF-015 honest Wave 1 contract: executes Wave 1 contract verification (passed) then reports unknown with nonzero exit 69 pending Wave 2 cloud runner (N08-B/B2) and Wave 3 live BrowserStack matrix (N08-C).",
+    "results": {
+      "SWB5-101": { "exit_code": 69, "verdict": "unknown", "wave1_contract_verdict": "passed" },
+      "SWB5-102": { "exit_code": 69, "verdict": "unknown", "wave1_contract_verdict": "passed" },
+      "SWB5-103": { "exit_code": 69, "verdict": "unknown", "wave1_contract_verdict": "passed" },
+      "SWB5-104": { "exit_code": 69, "verdict": "unknown", "wave1_contract_verdict": "passed" },
+      "SWB5-105": { "exit_code": 69, "verdict": "unknown", "wave1_contract_verdict": "passed" },
+      "SWB5-106": { "exit_code": 69, "verdict": "unknown", "wave1_contract_verdict": "passed" }
+    }
+  },
+  "verdict": "passed",
+  "evidence_tier": "L0"
+}

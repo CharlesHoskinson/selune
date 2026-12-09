@@ -1,0 +1,49 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v6_bridge"
+
+// Values
+pub fn v6_admit_frame_envelope_json(String, Int32, Int32, Int32, Int32, String) -> String
+
+pub fn v6_admit_glb_bytes_json(Bytes) -> String
+
+pub fn v6_admit_gltf_text_json(String, Bytes) -> String
+
+pub fn v6_apply_scene_edit_batch_json(String, String) -> String
+
+pub fn v6_canonical_point_falloff(Double, Double) -> Double
+
+pub fn v6_classify_adapter_json(String, String, String, Bool, Bool) -> String
+
+pub fn v6_cull_and_sort_json(String, String) -> String
+
+pub fn v6_decode_glb_payload_json(Bytes) -> String
+
+pub fn v6_decode_gltf_payload_json(String, Bytes) -> String
+
+pub fn v6_decode_rgbe_hdr_json(Bytes) -> String
+
+pub fn v6_emit_postfx_bundle_json(Bool, Int32) -> String
+
+pub fn v6_emit_production_shader_json(Int32, Int32, Int32) -> String
+
+pub fn v6_light_abi_constants_json() -> String
+
+pub fn v6_pack_lights_5152_json(String) -> String
+
+pub fn v6_plan_shadow_budget_json(String) -> String
+
+pub fn v6_validate_and_lower_node_ir_json(String) -> String
+
+pub fn v6_validate_multistage_units_json(Int32, Int32, Int32, Int32, Int32, Bool, Bool) -> String
+
+pub fn v6_validate_post_graph_json(String) -> String
+
+pub fn v6_verify_shader_digest(String, String) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

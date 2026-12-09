@@ -1,0 +1,13 @@
+{
+  "name": "jenevelle-v4-browser-qa",
+  "version": "4.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-external-network strict-CSP multi-browser visual QA and CDP trace harness for Jenevelle v4.",
+  "scripts": {
+    "server": "node server.mjs",
+    "case": "node run-case.mjs",
+    "matrix": "node run-matrix.mjs",
+    "cdp-trace": "node run-cdp-trace.mjs"
+  }
+}

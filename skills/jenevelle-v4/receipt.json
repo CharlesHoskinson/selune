@@ -1,0 +1,617 @@
+{
+  "schema_version": "jenevelle-v4-worker-receipt/1.0.0",
+  "run_id": "jenevelle-v4-impl-20261206",
+  "task_id": "V4-N06-SKILLS",
+  "cell_id": "worker-06",
+  "generated_at_utc": "2026-12-06T21:03:48.444Z",
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "fixture_scope": "16 portable animator skill packages + frozen shot-brief-01.json + pinned 10s review fixture (SWB4-101..SWB4-105)",
+  "requirements_verified": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103",
+    "SWB4-104",
+    "SWB4-105"
+  ],
+  "python_files_under_skills_jenevelle_v4": 0,
+  "frozen_interfaces": {
+    "shot_brief_01": {
+      "path": "skills/jenevelle-v4/fixtures/shot-brief-01.json",
+      "sha256": "8a635dbe5ad738eef9ec87677f3d0cf4b9d328732b961b8ed92c01e2867eebaf",
+      "consumers": [
+        "N07",
+        "N08"
+      ],
+      "scene_revision": "rev-0001",
+      "clip_id": "walk_cycle_01",
+      "sample_rate": {
+        "num": 24,
+        "den": 1
+      },
+      "frame_count": 24,
+      "criteria_version": "1.0.0"
+    }
+  },
+  "commands_run": [
+    {
+      "command": "bash checks/requirement animator-skill-library SWB4-101",
+      "cwd": "openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "bash checks/requirement animator-skill-library SWB4-102",
+      "cwd": "openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "bash checks/requirement animator-skill-library SWB4-103",
+      "cwd": "openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "bash checks/requirement animator-skill-library SWB4-104",
+      "cwd": "openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "bash checks/requirement animator-skill-library SWB4-105",
+      "cwd": "openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "bash checks/requirement animator-skill-library SWB4-999",
+      "cwd": "openspec/changes/jenevelle-v4",
+      "exit_code": 64,
+      "verdict": "passed"
+    }
+  ],
+  "positive_controls": [
+    {
+      "requirement": "SWB4-101",
+      "verdict": "passed",
+      "summary": "16/16 portable skill packages validated; 0 .py files"
+    },
+    {
+      "requirement": "SWB4-102",
+      "verdict": "passed",
+      "summary": "shot-brief-01 routed to primary=anim-locomotion + 6 supporting skills; all 16 primary triggers unique"
+    },
+    {
+      "requirement": "SWB4-103",
+      "verdict": "passed",
+      "summary": "16/16 declared skill technique checks executed and linked to criteria"
+    },
+    {
+      "requirement": "SWB4-104",
+      "verdict": "passed",
+      "summary": "enabled provider stub local-normalized-mocap-stub returned normalized schema jenevelle-v4-interchange-clip/1.0.0"
+    },
+    {
+      "requirement": "SWB4-105",
+      "verdict": "passed",
+      "summary": "pinned 10s shot workflow verified (3 stage approvals, 2 interventions, L0 scope)"
+    }
+  ],
+  "negative_controls": [
+    {
+      "requirement": "SWB4-101",
+      "id": "neg-mismatched-name",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-101",
+      "id": "neg-missing-frontmatter",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-101",
+      "id": "neg-missing-script",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-101",
+      "id": "neg-broken-local-ref",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-101",
+      "id": "neg-path-escape-ref",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-101",
+      "id": "neg-disallowed-python",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-102",
+      "id": "neg-route-ambiguous-unranked",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-102",
+      "id": "neg-route-unknown-trigger",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-anim-director",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-anim-principles",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-anim-spacing-curves",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-anim-blocking-to-polish",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-anim-locomotion",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-anim-secondary-physics",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-anim-camera-cinematography",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-anim-lighting-lookdev",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-rig-and-skin",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-mocap-cleanup-retarget",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-facial-lipsync",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-voxel-stylized-anim",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-vfx-particles-tsl",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-blender-pipeline",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-web-runtime-capture",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-103",
+      "id": "neg-moonbit-webgpu-engine",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-104",
+      "id": "neg-unconfigured-rigging-service",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-104",
+      "id": "neg-unregistered-provider",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-105",
+      "id": "neg-missing-manual-repair",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-105",
+      "id": "neg-ungrounded-proof-claim",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-105",
+      "id": "neg-invalid-verdict-vocabulary",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-105",
+      "id": "neg-missing-fixture-scope",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-105",
+      "id": "neg-unattributed-intervention",
+      "verdict": "passed"
+    }
+  ],
+  "control_counts": {
+    "positive_requirements": 5,
+    "positive_skill_packages": 16,
+    "negative_controls_total": 31,
+    "negative_controls_passed": 31
+  },
+  "files_written_count": 87,
+  "files_written": [
+    {
+      "path": "skills/jenevelle-v4/anim-blocking-to-polish/SKILL.md",
+      "sha256": "a9c68badabf5ef3f3739411b831d6890571aa83086b26f5349cc3a6bba870e93"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-blocking-to-polish/assets/fixture.json",
+      "sha256": "f49967630d9646cf3e9d1a1cdc14463061c7953216f5bff387ff4d16f6382adc"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-blocking-to-polish/references/criteria.json",
+      "sha256": "43d834d7043d546329b4d807c8cd1ac5233a5579eb7eca0c20fef02b909d59bb"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-blocking-to-polish/references/rubric.md",
+      "sha256": "58d5206f45d763c4521a43e44faae9ded2ef0e1e2546172aea2ce869c4e06e1d"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-blocking-to-polish/scripts/check.mjs",
+      "sha256": "778d294522f4b3713162f92dbb6d79d703aeb51013aec2928394b507781872bb"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-camera-cinematography/SKILL.md",
+      "sha256": "37e4391c983d8ccf78d085dcacd04f29cc951f4b6657afe3acebefdcd0cbd537"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-camera-cinematography/assets/fixture.json",
+      "sha256": "00402cf0942d3de499b1ef2cb3a06e6dd8df19f9cdde97ec69768cdbea1187d7"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-camera-cinematography/references/criteria.json",
+      "sha256": "4bc864498180b084766e3aca94b6bf63ceaa24bdaa8391fc6a212329c936c140"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-camera-cinematography/references/rubric.md",
+      "sha256": "2b5132716030edf4bf68740b117e40491fc106373e4fe8c3df256da0f484843d"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-camera-cinematography/scripts/check.mjs",
+      "sha256": "47c5c4fcfe2f0657be40345d0d77eded495ef39f6c78120eacde35d1741a1156"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-director/SKILL.md",
+      "sha256": "2ebf4b15182797ad59012785fb3aac03596628fd17d8d07c8f686c8b36778f1b"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-director/assets/fixture.json",
+      "sha256": "cf1e9d5513452731f90524a8eab5a7d7d329888fd883fc6fa228d6021a6ab365"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-director/references/criteria.json",
+      "sha256": "87d44f941e230631b54868f91798abd52400eca3c59119139e8981dc69cc292b"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-director/references/rubric.md",
+      "sha256": "908addc74bc688ef73bdfb9d01d40c1db20a0001b8eb6563b12684edfe3a3f56"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-director/scripts/check.mjs",
+      "sha256": "57746478da2d0611abfbc60e4bce8035581d4b0e5b1edd638352e12813cf241d"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-lighting-lookdev/SKILL.md",
+      "sha256": "c0500ddbf2ac80d0e69755cff220a374088ebb9fa0b5fa8ff4b58c47b20b93f7"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-lighting-lookdev/assets/fixture.json",
+      "sha256": "df557d8298054062d4cc13a008166d6fd83e3f63d49fe8e1d098b12f58ad07a8"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-lighting-lookdev/references/criteria.json",
+      "sha256": "99e4febec2628e9572a3cbf425c5251dd6bc15827ccdb633ee8d621d85744d08"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-lighting-lookdev/references/rubric.md",
+      "sha256": "ab4a584a35bf3c189dcbebb8f741a3d166195226fb328bc58e912e160ff7fc7b"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-lighting-lookdev/scripts/check.mjs",
+      "sha256": "0c8fd05bcc0a28c0fe8a0c343d717359e8d3e6529c8d7bb11dc419b10aa82f63"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-locomotion/SKILL.md",
+      "sha256": "2b9eb49906e22404f510c79f4a6793a9bb434a92cefb6cce74c224ad367ab9de"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-locomotion/assets/fixture.json",
+      "sha256": "9cef0394ff03b17f71fdfdd56da9b105a9446ce423bdbbfb3319bc0f76c29272"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-locomotion/references/criteria.json",
+      "sha256": "0a8d9ecf2fe428f4df7d13e5839c58119d9d2477fce1bf2480f6069f4fa7c989"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-locomotion/references/rubric.md",
+      "sha256": "2effeb1fe64d8639ac1442418a44d93206df386e09aae3260a7f8ff3156ba643"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-locomotion/scripts/check.mjs",
+      "sha256": "ad85c8d9e51535116f2f51b0dc2c9fc65d81a6a5f32e2f3eefa001e3fc8f96ae"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-principles/SKILL.md",
+      "sha256": "24c223fd3fe4b74bc2685778404edfb1f032144e5c265e1db379778d664170ef"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-principles/assets/fixture.json",
+      "sha256": "591687cd00e92d38433e5d5a7df903a9a19f760fcadf1f5c087c551671419c89"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-principles/references/criteria.json",
+      "sha256": "2209930b824b2bb71181072f7404762fa207952146ba7847019cd2a539e763a9"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-principles/references/rubric.md",
+      "sha256": "ab16733e5602fb3eda49c0c8fae262abe9345810ff071ba199d9800bdeac5004"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-principles/scripts/check.mjs",
+      "sha256": "fd7fea58ab89cb0a791e1b370820b3116bbf9028f9a202b843c87326268065d3"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-secondary-physics/SKILL.md",
+      "sha256": "2b972f6649afc51826304c537af167f0910ea90b6a16790a42028b348f8a5b55"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-secondary-physics/assets/fixture.json",
+      "sha256": "c0e20f2e41111babaf61c2796ad793067602393d6d67c866f71da516ad2a6080"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-secondary-physics/references/criteria.json",
+      "sha256": "6a1b75bae66035a6fd600184f8ea5b7eae0b985083bcf333e3342f25a0a6f683"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-secondary-physics/references/rubric.md",
+      "sha256": "82cf32396d5585849db07df604e246dd03d0a2dab318211c98301e5233fcbdc1"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-secondary-physics/scripts/check.mjs",
+      "sha256": "bb5eb7739bf56bb95f3bcd4600d4fb7ed53eccdaf92da1e249437d366163a7b0"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-spacing-curves/SKILL.md",
+      "sha256": "6a3d89a07b7d872936ff22e6d2f39222faf9d2dadeb4091d6b2f2971ef0a1826"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-spacing-curves/assets/fixture.json",
+      "sha256": "383f40007b96d7c44b9e7e3c676464862ac30a505d27bf4307e1bd7213abf762"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-spacing-curves/references/criteria.json",
+      "sha256": "8b87b1a7a53eecb96a6b8c0c776a4841f2d7499c109543a927d6b376f1f212c2"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-spacing-curves/references/rubric.md",
+      "sha256": "05dfd84a190844a1b44417afde850a8e8f3332e69c7e7d559242d265be5d5a7b"
+    },
+    {
+      "path": "skills/jenevelle-v4/anim-spacing-curves/scripts/check.mjs",
+      "sha256": "2ff5a5d17c4aafa1eec5c0c0554f8bdc8541989623f97f13bd5cae5b89a78d97"
+    },
+    {
+      "path": "skills/jenevelle-v4/blender-pipeline/SKILL.md",
+      "sha256": "781405d424b01d92e5a8729b54e7e34da90ed1abc7a9f05f943cd20caf0fb580"
+    },
+    {
+      "path": "skills/jenevelle-v4/blender-pipeline/assets/fixture.json",
+      "sha256": "1a03443efb6bd45fbd9256a896a90bb9025475a0df83c54c6597baf804df2f72"
+    },
+    {
+      "path": "skills/jenevelle-v4/blender-pipeline/references/criteria.json",
+      "sha256": "d7d11b9c4c09185e0fe6d64c57096fba3f6c371d2c5c973af363841dfaf900d7"
+    },
+    {
+      "path": "skills/jenevelle-v4/blender-pipeline/references/rubric.md",
+      "sha256": "0dbd0c8868e968ca52d0c496663716fff51a38c60f5c3a70158a1abcddc854bf"
+    },
+    {
+      "path": "skills/jenevelle-v4/blender-pipeline/scripts/check.mjs",
+      "sha256": "9596df2ee3114ea1a54b59ddf61350137aa210a8987796aa85e18083f9e7e03c"
+    },
+    {
+      "path": "skills/jenevelle-v4/catalog.json",
+      "sha256": "c617f126856a68f2046954949f7af67c5adb937e874be5cd5c725ebf0277567f"
+    },
+    {
+      "path": "skills/jenevelle-v4/facial-lipsync/SKILL.md",
+      "sha256": "68b24e8394468f699ae04b4b4095f74a5e1ee5f38926c08be79c79d47eb5dee0"
+    },
+    {
+      "path": "skills/jenevelle-v4/facial-lipsync/assets/fixture.json",
+      "sha256": "7fdd948ff8bb7d16deb3c4b424a5e9f4040142d651df80b11f18f6f31ee2ea61"
+    },
+    {
+      "path": "skills/jenevelle-v4/facial-lipsync/references/criteria.json",
+      "sha256": "53203a5208da58058412845b7906b6d79e77b9fa693ab24a57b2809e30e2e8f5"
+    },
+    {
+      "path": "skills/jenevelle-v4/facial-lipsync/references/rubric.md",
+      "sha256": "59b247f6ef23f846124c78e13ff3567f192d1ea123c137477f3b31141726cade"
+    },
+    {
+      "path": "skills/jenevelle-v4/facial-lipsync/scripts/check.mjs",
+      "sha256": "fd085d8f9d06905fd7b5bf6f3815c9b54b94192b60a03d741a99b9cd6aca9359"
+    },
+    {
+      "path": "skills/jenevelle-v4/fixtures/provider-interchange-fixture.json",
+      "sha256": "63fe4519da9f4e406b97ea6298ff24f8b8af97406a48f912dd9e713b934c89b8"
+    },
+    {
+      "path": "skills/jenevelle-v4/fixtures/route-negative-controls.json",
+      "sha256": "f0b316b85d1bb81ce49e0e422ccaf8f342a56487cd3716e69808286e27a7f428"
+    },
+    {
+      "path": "skills/jenevelle-v4/fixtures/shot-brief-01.json",
+      "sha256": "8a635dbe5ad738eef9ec87677f3d0cf4b9d328732b961b8ed92c01e2867eebaf"
+    },
+    {
+      "path": "skills/jenevelle-v4/fixtures/ten-second-review-01.json",
+      "sha256": "809fa03c151ed4ce1b452added8efef0a7c833756cb1410673694aad9eeae1c5"
+    },
+    {
+      "path": "skills/jenevelle-v4/mocap-cleanup-retarget/SKILL.md",
+      "sha256": "bda90b5f516c06c210a0bedde3fde654678dfb7efe539e6f8533a4e331bf083d"
+    },
+    {
+      "path": "skills/jenevelle-v4/mocap-cleanup-retarget/assets/fixture.json",
+      "sha256": "544adea0c5f637ccd98109f2e5a660b1bdf9a6792b706b6fb1bfee04ba7a504b"
+    },
+    {
+      "path": "skills/jenevelle-v4/mocap-cleanup-retarget/references/criteria.json",
+      "sha256": "d3c74e63025ea0cc0ed0b7537ccee2294dcee969ccf7b9064e2b7696a9625792"
+    },
+    {
+      "path": "skills/jenevelle-v4/mocap-cleanup-retarget/references/rubric.md",
+      "sha256": "3a254555152d672fcb2b7f606ab00265f9d0b30fb612757c11c99c0e0f99f3b3"
+    },
+    {
+      "path": "skills/jenevelle-v4/mocap-cleanup-retarget/scripts/check.mjs",
+      "sha256": "8dcc4f864f09fe0ea08848bcca7be1425bfe1187a099b062ef090519a642983a"
+    },
+    {
+      "path": "skills/jenevelle-v4/moonbit-webgpu-engine/SKILL.md",
+      "sha256": "0d35b7be9be91f23934f6fcd8f2aa8c31d235095a2e7fdd6492668049f4b5828"
+    },
+    {
+      "path": "skills/jenevelle-v4/moonbit-webgpu-engine/assets/fixture.json",
+      "sha256": "febf46436bbe0de7ae241f42bbf026388ca4aebd2f4f188c362ad408624685cf"
+    },
+    {
+      "path": "skills/jenevelle-v4/moonbit-webgpu-engine/references/criteria.json",
+      "sha256": "c753b488ffe024eeab749809bf464f944e3071168fc4410ce7fb0c52379d014e"
+    },
+    {
+      "path": "skills/jenevelle-v4/moonbit-webgpu-engine/references/rubric.md",
+      "sha256": "ac8d1fe95df2635547ae505e83119d5b13ba007094e8186d35c3b185d71a0450"
+    },
+    {
+      "path": "skills/jenevelle-v4/moonbit-webgpu-engine/scripts/check.mjs",
+      "sha256": "4a524fcf3f2885b2d91d1d87145ab00b06cabd086d238f9437e93a42e406e8e8"
+    },
+    {
+      "path": "skills/jenevelle-v4/rig-and-skin/SKILL.md",
+      "sha256": "40827c6b4f0b0ce2f000d24daa172348537ebac491044374dcf16587e958f523"
+    },
+    {
+      "path": "skills/jenevelle-v4/rig-and-skin/assets/fixture.json",
+      "sha256": "19c1c9712257e8b303012957e8c0b93dbba4e0b5a4f277eb1ee3faf0a19e883b"
+    },
+    {
+      "path": "skills/jenevelle-v4/rig-and-skin/references/criteria.json",
+      "sha256": "721ab9531f5a4cff839a1f8818b99dce7ee434aa50749ef322750d12b13a601b"
+    },
+    {
+      "path": "skills/jenevelle-v4/rig-and-skin/references/rubric.md",
+      "sha256": "b04ca018e88c1b185e6462230f97a9d5628406ada80ae0fc361b92a46b729e6b"
+    },
+    {
+      "path": "skills/jenevelle-v4/rig-and-skin/scripts/check.mjs",
+      "sha256": "fcc797fef802549bfba85fb8e14e4fe21bb247b1f4a70ddd2e786c1927a40d54"
+    },
+    {
+      "path": "skills/jenevelle-v4/validate_skills.mjs",
+      "sha256": "8003960b4c5019d63c10cabe46fac80471ba78eeeafcbdf65f9f6f8171baed68"
+    },
+    {
+      "path": "skills/jenevelle-v4/vfx-particles-tsl/SKILL.md",
+      "sha256": "e2a6cef0931e22d54bcef20df9628fa77843cfe1a3bb375f33f21aedd39c7bc5"
+    },
+    {
+      "path": "skills/jenevelle-v4/vfx-particles-tsl/assets/fixture.json",
+      "sha256": "6d256fc78613ed81569d69c80047d55a8a907a4a0bcdf3860bdec477e1aa7e9f"
+    },
+    {
+      "path": "skills/jenevelle-v4/vfx-particles-tsl/references/criteria.json",
+      "sha256": "455d6b47893c3d3fb054df1399053f71ae4fa01c6f38c6493abc21f22dbb0f98"
+    },
+    {
+      "path": "skills/jenevelle-v4/vfx-particles-tsl/references/rubric.md",
+      "sha256": "bead39ed94134ce7be55ad4866e1b973480df50d8135a4cfe5322532bc20f68b"
+    },
+    {
+      "path": "skills/jenevelle-v4/vfx-particles-tsl/scripts/check.mjs",
+      "sha256": "7699148ba6a658a0a23c78d15604a747b9548b26158c089d7dc04e6541b2d954"
+    },
+    {
+      "path": "skills/jenevelle-v4/voxel-stylized-anim/SKILL.md",
+      "sha256": "2e275e0b1706fe6999b14c72c6f937b44b176f669db88ea2192ad548492c37c0"
+    },
+    {
+      "path": "skills/jenevelle-v4/voxel-stylized-anim/assets/fixture.json",
+      "sha256": "565de75382476a36c771ae5653ea210c48bb77286f8fd585b8cddee41bf15dd2"
+    },
+    {
+      "path": "skills/jenevelle-v4/voxel-stylized-anim/references/criteria.json",
+      "sha256": "f73d125d42082bf9922817a3f6b0a2429f1c633000d649a8b5bc600233358d74"
+    },
+    {
+      "path": "skills/jenevelle-v4/voxel-stylized-anim/references/rubric.md",
+      "sha256": "a492850e5daad0f98eeeb8a318df06ea22ae154c0332c3758a3e71a9abc7a956"
+    },
+    {
+      "path": "skills/jenevelle-v4/voxel-stylized-anim/scripts/check.mjs",
+      "sha256": "f4c6fde10357b6af4cacfb9faac429663e4b4d17f3aa2fa77044ce024fdc0943"
+    },
+    {
+      "path": "skills/jenevelle-v4/web-runtime-capture/SKILL.md",
+      "sha256": "a41c70ec627cebd65df1d73318bb92083f3a811878a905527073435d620442b7"
+    },
+    {
+      "path": "skills/jenevelle-v4/web-runtime-capture/assets/fixture.json",
+      "sha256": "5fcd36a6f7fa3e62139eb87fa3636f086c742fc7f9eeabde77073ecbf08dc4ef"
+    },
+    {
+      "path": "skills/jenevelle-v4/web-runtime-capture/references/criteria.json",
+      "sha256": "7a5ccaee479ff88562f0f54da6cfb65ea8121eb7880c6187257e25f20ae22183"
+    },
+    {
+      "path": "skills/jenevelle-v4/web-runtime-capture/references/rubric.md",
+      "sha256": "5864cf3b09c7f010dbf42c7c6469ffddabb131f43ab2848fbf18f056a0ed7303"
+    },
+    {
+      "path": "skills/jenevelle-v4/web-runtime-capture/scripts/check.mjs",
+      "sha256": "45d6dd31a989e6fecb19c16161a813de37dba514ae2a26388226789a1ba70b03"
+    },
+    {
+      "path": "openspec/changes/jenevelle-v4/checks/acceptance/animator-skill-library",
+      "sha256": "e0df119bfddc21aedb937ba7da573eff8289e087f644f488f61a452c3b70de77"
+    }
+  ],
+  "open_items": [],
+  "blockers": []
+}

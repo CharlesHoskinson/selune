@@ -1,0 +1,54 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "facial-lipsync",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "facial-lipsync-timing"
+    ],
+    "supporting_triggers": [
+      "viseme-sync",
+      "morph-target-speech"
+    ],
+    "domain": "facial",
+    "stage": "polish",
+    "rank": 55
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "sample_rate",
+    "paired_cues"
+  ],
+  "outputs": [
+    "facial-lipsync-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-FACE-01",
+      "metric": "max_viseme_phoneme_offset_ms",
+      "unit": "ms",
+      "operator": "<=",
+      "threshold": 41.67,
+      "description": "Maximum absolute offset between paired viseme and phoneme onset stays within 1 frame (41.67 ms at 24 fps)."
+    },
+    {
+      "criterion_id": "CRIT-FACE-02",
+      "metric": "paired_phoneme_coverage_ratio",
+      "unit": "ratio",
+      "operator": "==",
+      "threshold": 1,
+      "description": "Every phoneme cue pairs with a valid viseme name and finite morph weight in [0, 1]."
+    }
+  ]
+}

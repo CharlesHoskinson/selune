@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 1 ]]; then
+  printf 'Usage: %s SWB4-041..SWB4-048\n' "$0" >&2
+  exit 64
+fi
+
+req_id="$1"
+case "$req_id" in
+  SWB4-041|SWB4-042|SWB4-043|SWB4-044|SWB4-045|SWB4-046|SWB4-047|SWB4-048)
+    ;;
+  *)
+    printf 'Unknown requirement ID for runtime-asset-loading: %s\n' "$req_id" >&2
+    exit 64
+    ;;
+esac
+
+export PATH="$HOME/.moon/bin:$HOME/.local/bin:$PATH"
+export LC_ALL=C
+export TZ=UTC
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+repo_root=$(cd -- "$script_dir/../../../../.." && pwd)
+pkg_root="$repo_root/libs/jenevelle"
+target_dir="/home/charl/.cache/ai-scratch/v4-check-runtime-asset-loading"
+
+if [[ ! -d "$pkg_root/v4_gltf" ]]; then
+  printf 'Missing package directory: %s/v4_gltf\n' "$pkg_root" >&2
+  exit 69
+fi
+
+run_scoped() {
+  if command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -- "$@"
+  else
+    "$@"
+  fi
+}
+
+cd "$pkg_root"
+
+for target in js native wasm-gc; do
+  set +e
+  output=$(run_scoped moon test --frozen --deny-warn --target "$target" --target-dir "$target_dir" -p hoskinson/jenevelle/v4_gltf -f "${req_id}:*" 2>&1)
+  rc=$?
+  set -e
+  if [[ $rc -ne 0 ]]; then
+    printf '[%s][%s] FAILED (exit %d)\n%s\n' "$req_id" "$target" "$rc" "$output" >&2
+    exit "$rc"
+  fi
+  summary=$(printf '%s\n' "$output" | grep -E 'Total tests: [0-9]+, passed: [0-9]+, failed: [0-9]+\.' | tail -n 1 || true)
+  if [[ -z "$summary" ]]; then
+    printf '[%s][%s] Missing moon test summary line\n%s\n' "$req_id" "$target" "$output" >&2
+    exit 1
+  fi
+  total=$(printf '%s' "$summary" | sed -E 's/.*Total tests: ([0-9]+), passed: ([0-9]+), failed: ([0-9]+)\..*/\1/')
+  passed=$(printf '%s' "$summary" | sed -E 's/.*Total tests: ([0-9]+), passed: ([0-9]+), failed: ([0-9]+)\..*/\2/')
+  failed=$(printf '%s' "$summary" | sed -E 's/.*Total tests: ([0-9]+), passed: ([0-9]+), failed: ([0-9]+)\..*/\3/')
+  if [[ "$total" -lt 2 || "$passed" -ne "$total" || "$failed" -ne 0 ]]; then
+    printf '[%s][%s] Invalid test count (need >=2 acceptance+negative, 0 failed): %s\n' "$req_id" "$target" "$summary" >&2
+    exit 1
+  fi
+  printf '[%s][%s] %s\n' "$req_id" "$target" "$summary"
+done
+
+exit 0

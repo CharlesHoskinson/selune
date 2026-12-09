@@ -1,0 +1,116 @@
+{
+  "schema": "jenevelle-v5-deferred-manifest/1",
+  "flavor": "app_baseline",
+  "wasm_options": {},
+  "entries": [
+    {
+      "path": "/assets/v5/deferred/generation-host.eb3a47022d13ab3fd0a55c01b6851ff92877ebb367b5546058928c6a22aa619b.mjs",
+      "source_file": "tools/jenevelle-v5-qa/integration/deferred/generation-host.mjs",
+      "sha256": "eb3a47022d13ab3fd0a55c01b6851ff92877ebb367b5546058928c6a22aa619b",
+      "feature_profile": "app_baseline",
+      "kind": "generation_host",
+      "size_bytes": 32827,
+      "dependencies": []
+    },
+    {
+      "path": "/assets/v5/deferred/capability-probe.17136edd18baf98cb1a28f2f9837d31cc30fca2ef9ca2d4b07fbbffedf281e90.mjs",
+      "source_file": "tools/jenevelle-v5-qa/integration/deferred/capability-probe.mjs",
+      "sha256": "17136edd18baf98cb1a28f2f9837d31cc30fca2ef9ca2d4b07fbbffedf281e90",
+      "feature_profile": "app_baseline",
+      "kind": "capability_probe",
+      "size_bytes": 2075,
+      "dependencies": []
+    },
+    {
+      "path": "/assets/v5/deferred/recovery-controller.1f834a3f3066686e5b6ce945f2a610c8f4b983e204a0a8f896b0457f4e71332b.mjs",
+      "source_file": "tools/jenevelle-v5-qa/integration/deferred/recovery-controller.mjs",
+      "sha256": "1f834a3f3066686e5b6ce945f2a610c8f4b983e204a0a8f896b0457f4e71332b",
+      "feature_profile": "app_baseline",
+      "kind": "recovery",
+      "size_bytes": 842,
+      "dependencies": [
+        "/assets/v5/deferred/generation-host.eb3a47022d13ab3fd0a55c01b6851ff92877ebb367b5546058928c6a22aa619b.mjs"
+      ]
+    },
+    {
+      "path": "/assets/v5/deferred/shader-wgsl-glsl.d55f0d403850a3837dddf89a5bb8692ab0913ce4d55bac505d5cf385b1ef7188.mjs",
+      "source_file": "tools/jenevelle-v5-qa/integration/deferred/shader-wgsl-glsl.mjs",
+      "sha256": "d55f0d403850a3837dddf89a5bb8692ab0913ce4d55bac505d5cf385b1ef7188",
+      "feature_profile": "app_baseline",
+      "kind": "shader_payload",
+      "size_bytes": 22993,
+      "dependencies": [
+        "/assets/v5/deferred/generation-host.eb3a47022d13ab3fd0a55c01b6851ff92877ebb367b5546058928c6a22aa619b.mjs"
+      ]
+    },
+    {
+      "path": "/assets/v5/deferred/ibl-pmrem.9aacf4b6bda790e7ce5422401413ea2236a93fb108257d3cb443d450ba731dfb.mjs",
+      "source_file": "tools/jenevelle-v5-qa/integration/deferred/ibl-pmrem.mjs",
+      "sha256": "9aacf4b6bda790e7ce5422401413ea2236a93fb108257d3cb443d450ba731dfb",
+      "feature_profile": "app_baseline",
+      "kind": "ibl_pmrem",
+      "size_bytes": 398,
+      "dependencies": [
+        "/assets/v5/deferred/generation-host.eb3a47022d13ab3fd0a55c01b6851ff92877ebb367b5546058928c6a22aa619b.mjs"
+      ]
+    },
+    {
+      "path": "/assets/v5/deferred/material-lighting.83f1cd4dc23120bc1815da2f968d1a7439fbd0c3454303eece6409a74bd8014f.mjs",
+      "source_file": "tools/jenevelle-v5-qa/integration/deferred/material-lighting.mjs",
+      "sha256": "83f1cd4dc23120bc1815da2f968d1a7439fbd0c3454303eece6409a74bd8014f",
+      "feature_profile": "app_baseline",
+      "kind": "material_lighting",
+      "size_bytes": 628,
+      "dependencies": [
+        "/assets/v5/deferred/generation-host.eb3a47022d13ab3fd0a55c01b6851ff92877ebb367b5546058928c6a22aa619b.mjs",
+        "/assets/v5/deferred/shader-wgsl-glsl.d55f0d403850a3837dddf89a5bb8692ab0913ce4d55bac505d5cf385b1ef7188.mjs"
+      ]
+    },
+    {
+      "path": "/assets/v5/deferred/postfx-graph.e06231cf0c3d3852d9f611bc126dd7024f88beb76dc36a2b0ea372e506d3745c.mjs",
+      "source_file": "tools/jenevelle-v5-qa/integration/deferred/postfx-graph.mjs",
+      "sha256": "e06231cf0c3d3852d9f611bc126dd7024f88beb76dc36a2b0ea372e506d3745c",
+      "feature_profile": "app_baseline",
+      "kind": "post_pass",
+      "size_bytes": 532,
+      "dependencies": [
+        "/assets/v5/deferred/generation-host.eb3a47022d13ab3fd0a55c01b6851ff92877ebb367b5546058928c6a22aa619b.mjs",
+        "/assets/v5/deferred/shader-wgsl-glsl.d55f0d403850a3837dddf89a5bb8692ab0913ce4d55bac505d5cf385b1ef7188.mjs"
+      ]
+    },
+    {
+      "path": "/assets/v5/deferred/v5-browser-bridge.e7e786f9e449481f6ccd4584f42f9af688eeabc33958fc3da4bb2cb0649698e2.mjs",
+      "source_file": "tools/jenevelle-v5-qa/integration/deferred/v5-browser-bridge.mjs",
+      "sha256": "e7e786f9e449481f6ccd4584f42f9af688eeabc33958fc3da4bb2cb0649698e2",
+      "feature_profile": "app_baseline",
+      "kind": "compiled_bridge",
+      "size_bytes": 984730,
+      "dependencies": [
+        "/assets/v5/deferred/generation-host.eb3a47022d13ab3fd0a55c01b6851ff92877ebb367b5546058928c6a22aa619b.mjs"
+      ]
+    },
+    {
+      "path": "/assets/v5/deferred/parallax-2d-bridge.a22213834b9d8f3f0668cd19896dc3bf449cf98d1c544f14685c8c0c83502cd2.mjs",
+      "source_file": "tools/jenevelle-v5-qa/integration/deferred/parallax-2d-bridge.mjs",
+      "sha256": "a22213834b9d8f3f0668cd19896dc3bf449cf98d1c544f14685c8c0c83502cd2",
+      "feature_profile": "app_baseline",
+      "kind": "parallax_2d",
+      "size_bytes": 435960,
+      "dependencies": [
+        "/assets/v5/deferred/generation-host.eb3a47022d13ab3fd0a55c01b6851ff92877ebb367b5546058928c6a22aa619b.mjs"
+      ]
+    },
+    {
+      "path": "/assets/v5/deferred/parallax-2d-renderer.cad3dfc42b8d0b9f29ae1f12320d3cd349cedb1af9fdcb2b99d9d484d1a875ac.mjs",
+      "source_file": "tools/jenevelle-v5-qa/integration/deferred/parallax-2d-renderer.mjs",
+      "sha256": "cad3dfc42b8d0b9f29ae1f12320d3cd349cedb1af9fdcb2b99d9d484d1a875ac",
+      "feature_profile": "app_baseline",
+      "kind": "parallax_renderer",
+      "size_bytes": 36448,
+      "dependencies": [
+        "/assets/v5/deferred/generation-host.eb3a47022d13ab3fd0a55c01b6851ff92877ebb367b5546058928c6a22aa619b.mjs",
+        "/assets/v5/deferred/parallax-2d-bridge.a22213834b9d8f3f0668cd19896dc3bf449cf98d1c544f14685c8c0c83502cd2.mjs"
+      ]
+    }
+  ]
+}

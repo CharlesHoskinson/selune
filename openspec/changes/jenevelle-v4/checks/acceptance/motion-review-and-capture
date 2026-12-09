@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 1 ]]; then
+  printf 'Usage: %s SWB4-121..127\n' "$0" >&2
+  exit 64
+fi
+
+req_id="$1"
+case "$req_id" in
+  SWB4-121|SWB4-122|SWB4-123|SWB4-124|SWB4-125|SWB4-126|SWB4-127)
+    ;;
+  *)
+    printf 'Unknown motion-review-and-capture requirement ID: %s\n' "$req_id" >&2
+    exit 64
+    ;;
+esac
+
+export PATH="$HOME/.moon/bin:$HOME/.local/bin:$PATH"
+export LC_ALL=C TZ=UTC
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+repo_root=$(cd -- "$script_dir/../../../../.." && pwd)
+moon_root="$repo_root/libs/jenevelle"
+target_dir="/home/charl/.cache/ai-scratch/v4-check-motion-review-and-capture"
+brief_path="$repo_root/skills/jenevelle-v4/fixtures/shot-brief-01.json"
+
+mkdir -p "$target_dir"
+
+# 1. Run exact MoonBit positive + negative blackbox tests for this requirement ID.
+test_out=$(
+  cd "$moon_root"
+  moon test --frozen --deny-warn --target js \
+    --target-dir "$target_dir" \
+    -p hoskinson/jenevelle/v4_review \
+    -f "${req_id}:*" 2>&1
+) || {
+  printf '%s\n' "$test_out" >&2
+  exit 1
+}
+
+printf '%s\n' "$test_out"
+
+# Guard against zero-test filter passes (`moon test -f` exits 0 when 0 tests match).
+total_tests=$(printf '%s\n' "$test_out" | sed -n 's/.*Total tests: \([0-9][0-9]*\), passed: \([0-9][0-9]*\), failed: \([0-9][0-9]*\).*/\1/p' | tail -n 1)
+failed_tests=$(printf '%s\n' "$test_out" | sed -n 's/.*Total tests: \([0-9][0-9]*\), passed: \([0-9][0-9]*\), failed: \([0-9][0-9]*\).*/\3/p' | tail -n 1)
+if [[ -z "$total_tests" || "$total_tests" -le 0 || "$failed_tests" -ne 0 ]]; then
+  printf 'Requirement %s matched zero tests or reported failures (total=%s, failed=%s)\n' \
+    "$req_id" "${total_tests:-0}" "${failed_tests:-unknown}" >&2
+  exit 1
+fi
+
+# 2. Run compiled MoonBit JS + HTML/SVG CLI positive & negative controls for this requirement ID.
+node "$repo_root/tools/jenevelle-v4-review/review-cli.mjs" verify "$req_id" \
+  --brief "$brief_path" \
+  --target-dir "$target_dir"

@@ -1,0 +1,964 @@
+{
+  "schema": "jenevelle-v5-material-fixture-schema/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "task_id": "N01-A",
+  "owner": "N01",
+  "package": "hoskinson/jenevelle/v5_material",
+  "material_schema_version": "jenevelle-v5-material-schema/1",
+  "design_authority": {
+    "design_doc": "openspec/changes/jenevelle-v5/design.md",
+    "design_lines": "32-66",
+    "spec_doc": "openspec/changes/jenevelle-v5/specs/pbr-materials-and-extensions/spec.md",
+    "requirements_owned": [
+      "SWB5-001",
+      "SWB5-002",
+      "SWB5-003",
+      "SWB5-005",
+      "SWB5-006",
+      "SWB5-007",
+      "SWB5-008",
+      "SWB5-010"
+    ],
+    "shared_material_requirements": [
+      "SWB5-004",
+      "SWB5-009",
+      "SWB5-011",
+      "SWB5-012"
+    ],
+    "khronos_gltf_spec": "glTF 2.0",
+    "threejs_reference_commit": "mrdoob/three.js@fd2bd09ef84abb6c80d825066d193812aed1e1e4",
+    "threejs_reference_files": [
+      "examples/jsm/loaders/GLTFLoader.js",
+      "src/materials/MeshPhysicalMaterial.js",
+      "src/nodes/functions/PhysicalLightingModel.js",
+      "examples/jsm/libs/mikktspace.module.js"
+    ]
+  },
+  "canonical_abi": {
+    "material_ubo_bytes": 256,
+    "material_ubo_align_bytes": 16,
+    "material_ubo_row_count": 16,
+    "portable_dynamic_offset_align_bytes": 256,
+    "uv_entry_bytes": 48,
+    "max_uv_entries_per_material": 14,
+    "max_uv_table_bytes_per_material": 672,
+    "absent_slot_sentinel_u32": 4294967295,
+    "absent_slot_sentinel_hex": "0xFFFFFFFF",
+    "reserved_u32": 0,
+    "reserved_f32": 0.0,
+    "canonicalize_negative_zero_f32": true,
+    "wgsl_bindings": {
+      "group": 1,
+      "material_ubo_binding": 0,
+      "uv_ubo_binding": 1
+    },
+    "glsl_bindings": {
+      "material_ubo_binding_point": 4,
+      "uv_ubo_binding_point": 5
+    },
+    "ubo_row_offsets": [
+      { "offset": 0, "record": "base_color_factor RGBA (f32 vec4)" },
+      { "offset": 16, "record": "emissive_factor RGB + emissive_strength (f32 vec4)" },
+      { "offset": 32, "record": "metallic, roughness, normal_scale, occlusion_strength (f32 vec4)" },
+      { "offset": 48, "record": "alpha_cutoff, ior, transmission_factor, thickness_factor (f32 vec4)" },
+      { "offset": 64, "record": "attenuation_color RGB + finite attenuation_distance (f32 vec4)" },
+      { "offset": 80, "record": "clearcoat_factor, clearcoat_roughness, clearcoat_normal_scale, specular_factor (f32 vec4)" },
+      { "offset": 96, "record": "specular_color RGB + sheen_roughness (f32 vec4)" },
+      { "offset": 112, "record": "sheen_color RGB + reserved 0.0 (f32 vec4)" },
+      { "offset": 128, "record": "feature_flags, alpha_mode, presence_flags, uv_table_base (u32 vec4)" },
+      { "offset": 144, "record": "base_color, metallic_roughness, normal, occlusion local UV slot indices (u32 vec4)" },
+      { "offset": 160, "record": "emissive, clearcoat, clearcoat_roughness, clearcoat_normal local UV slot indices (u32 vec4)" },
+      { "offset": 176, "record": "transmission, thickness, specular_factor, specular_color local UV slot indices (u32 vec4)" },
+      { "offset": 192, "record": "sheen_color, sheen_roughness, reserved_0 (0), reserved_1 (0) (u32 vec4)" },
+      { "offset": 208, "record": "reserved vec4 (all zeros)" },
+      { "offset": 224, "record": "reserved vec4 (all zeros)" },
+      { "offset": 240, "record": "reserved vec4 (all zeros)" }
+    ],
+    "presence_flags": {
+      "slot_bits": "bits 0..13 map 1:1 to TextureSlot ordinals 0..13",
+      "infinite_attenuation_distance_bit": 14,
+      "infinite_attenuation_distance_mask": 16384
+    },
+    "feature_flags": {
+      "extension_bits": "bits 0..8",
+      "double_sided_bit": 9,
+      "double_sided_mask": 512
+    }
+  },
+  "supported_extensions": [
+    { "name": "KHR_texture_transform", "flag_bit": 0, "mask": 1 },
+    { "name": "KHR_materials_clearcoat", "flag_bit": 1, "mask": 2 },
+    { "name": "KHR_materials_transmission", "flag_bit": 2, "mask": 4 },
+    { "name": "KHR_materials_volume", "flag_bit": 3, "mask": 8 },
+    { "name": "KHR_materials_ior", "flag_bit": 4, "mask": 16 },
+    { "name": "KHR_materials_specular", "flag_bit": 5, "mask": 32 },
+    { "name": "KHR_materials_sheen", "flag_bit": 6, "mask": 64 },
+    { "name": "KHR_materials_emissive_strength", "flag_bit": 7, "mask": 128 },
+    { "name": "KHR_materials_unlit", "flag_bit": 8, "mask": 256 }
+  ],
+  "enums": {
+    "alphaMode": {
+      "OPAQUE": 0,
+      "MASK": 1,
+      "BLEND": 2
+    },
+    "samplerWrapMode": {
+      "CLAMP_TO_EDGE": 33071,
+      "MIRRORED_REPEAT": 33648,
+      "REPEAT": 10497
+    },
+    "samplerMagFilter": {
+      "NEAREST": 9728,
+      "LINEAR": 9729
+    },
+    "samplerMinFilter": {
+      "NEAREST": 9728,
+      "LINEAR": 9729,
+      "NEAREST_MIPMAP_NEAREST": 9984,
+      "LINEAR_MIPMAP_NEAREST": 9985,
+      "NEAREST_MIPMAP_LINEAR": 9986,
+      "LINEAR_MIPMAP_LINEAR": 9987
+    }
+  },
+  "defaults": {
+    "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+    "emissiveFactor": [0.0, 0.0, 0.0],
+    "emissiveStrength": 1.0,
+    "metallicFactor": 1.0,
+    "roughnessFactor": 1.0,
+    "normalScale": 1.0,
+    "occlusionStrength": 1.0,
+    "alphaMode": "OPAQUE",
+    "alphaCutoff": 0.5,
+    "doubleSided": false,
+    "ior": 1.5,
+    "dielectricF0": 0.04,
+    "clearcoatFactor": 0.0,
+    "clearcoatRoughnessFactor": 0.0,
+    "clearcoatNormalScale": 1.0,
+    "transmissionFactor": 0.0,
+    "thicknessFactor": 0.0,
+    "attenuationColor": [1.0, 1.0, 1.0],
+    "attenuationDistance": null,
+    "specularFactor": 1.0,
+    "specularColorFactor": [1.0, 1.0, 1.0],
+    "sheenColorFactor": [0.0, 0.0, 0.0],
+    "sheenRoughnessFactor": 0.0,
+    "uvOffset": [0.0, 0.0],
+    "uvRotation": 0.0,
+    "uvScale": [1.0, 1.0],
+    "texCoord": 0
+  },
+  "texture_slots": [
+    {
+      "ordinal": 0,
+      "slot": "BaseColor",
+      "gltf_field": "pbrMetallicRoughness.baseColorTexture",
+      "rgb_transfer": "srgb",
+      "alpha_transfer": "linear",
+      "channels": "RGBA",
+      "ubo_slot_byte_offset": 144,
+      "extension": null
+    },
+    {
+      "ordinal": 1,
+      "slot": "MetallicRoughness",
+      "gltf_field": "pbrMetallicRoughness.metallicRoughnessTexture",
+      "rgb_transfer": "linear",
+      "alpha_transfer": "linear",
+      "channels": "GB",
+      "channel_semantics": { "metallic": "B", "roughness": "G", "ignored_in_core": "R" },
+      "ubo_slot_byte_offset": 148,
+      "extension": null
+    },
+    {
+      "ordinal": 2,
+      "slot": "Normal",
+      "gltf_field": "normalTexture",
+      "rgb_transfer": "linear",
+      "alpha_transfer": "linear",
+      "channels": "RGB",
+      "ubo_slot_byte_offset": 152,
+      "extension": null
+    },
+    {
+      "ordinal": 3,
+      "slot": "Occlusion",
+      "gltf_field": "occlusionTexture",
+      "rgb_transfer": "linear",
+      "alpha_transfer": "linear",
+      "channels": "R",
+      "affects_indirect_light_only": true,
+      "ubo_slot_byte_offset": 156,
+      "extension": null
+    },
+    {
+      "ordinal": 4,
+      "slot": "Emissive",
+      "gltf_field": "emissiveTexture",
+      "rgb_transfer": "srgb",
+      "alpha_transfer": "linear",
+      "channels": "RGB",
+      "ubo_slot_byte_offset": 160,
+      "extension": null
+    },
+    {
+      "ordinal": 5,
+      "slot": "Clearcoat",
+      "gltf_field": "extensions.KHR_materials_clearcoat.clearcoatTexture",
+      "rgb_transfer": "linear",
+      "alpha_transfer": "linear",
+      "channels": "R",
+      "ubo_slot_byte_offset": 164,
+      "extension": "KHR_materials_clearcoat"
+    },
+    {
+      "ordinal": 6,
+      "slot": "ClearcoatRoughness",
+      "gltf_field": "extensions.KHR_materials_clearcoat.clearcoatRoughnessTexture",
+      "rgb_transfer": "linear",
+      "alpha_transfer": "linear",
+      "channels": "G",
+      "ubo_slot_byte_offset": 168,
+      "extension": "KHR_materials_clearcoat"
+    },
+    {
+      "ordinal": 7,
+      "slot": "ClearcoatNormal",
+      "gltf_field": "extensions.KHR_materials_clearcoat.clearcoatNormalTexture",
+      "rgb_transfer": "linear",
+      "alpha_transfer": "linear",
+      "channels": "RGB",
+      "ubo_slot_byte_offset": 172,
+      "extension": "KHR_materials_clearcoat"
+    },
+    {
+      "ordinal": 8,
+      "slot": "Transmission",
+      "gltf_field": "extensions.KHR_materials_transmission.transmissionTexture",
+      "rgb_transfer": "linear",
+      "alpha_transfer": "linear",
+      "channels": "R",
+      "ubo_slot_byte_offset": 176,
+      "extension": "KHR_materials_transmission"
+    },
+    {
+      "ordinal": 9,
+      "slot": "Thickness",
+      "gltf_field": "extensions.KHR_materials_volume.thicknessTexture",
+      "rgb_transfer": "linear",
+      "alpha_transfer": "linear",
+      "channels": "G",
+      "ubo_slot_byte_offset": 180,
+      "extension": "KHR_materials_volume"
+    },
+    {
+      "ordinal": 10,
+      "slot": "SpecularFactor",
+      "gltf_field": "extensions.KHR_materials_specular.specularTexture",
+      "rgb_transfer": "linear",
+      "alpha_transfer": "linear",
+      "channels": "A",
+      "ubo_slot_byte_offset": 184,
+      "extension": "KHR_materials_specular"
+    },
+    {
+      "ordinal": 11,
+      "slot": "SpecularColor",
+      "gltf_field": "extensions.KHR_materials_specular.specularColorTexture",
+      "rgb_transfer": "srgb",
+      "alpha_transfer": "linear",
+      "channels": "RGB",
+      "ubo_slot_byte_offset": 188,
+      "extension": "KHR_materials_specular"
+    },
+    {
+      "ordinal": 12,
+      "slot": "SheenColor",
+      "gltf_field": "extensions.KHR_materials_sheen.sheenColorTexture",
+      "rgb_transfer": "srgb",
+      "alpha_transfer": "linear",
+      "channels": "RGB",
+      "ubo_slot_byte_offset": 192,
+      "extension": "KHR_materials_sheen"
+    },
+    {
+      "ordinal": 13,
+      "slot": "SheenRoughness",
+      "gltf_field": "extensions.KHR_materials_sheen.sheenRoughnessTexture",
+      "rgb_transfer": "linear",
+      "alpha_transfer": "linear",
+      "channels": "A",
+      "ubo_slot_byte_offset": 196,
+      "extension": "KHR_materials_sheen"
+    }
+  ],
+  "tangent_basis_contract": {
+    "prefer_supplied_gltf_tangents": true,
+    "fallback_generator": "MikkTSpace",
+    "use_normal_texture_effective_uv_set": true,
+    "split_mirrored_handedness_seams": true,
+    "rebuild_signed_orthonormal_basis_after_skin_and_model": true,
+    "supplied_tangent_handedness_values": [-1.0, 1.0],
+    "supplied_tangent_handedness_tolerance": 0.0001,
+    "min_length_sq": 1e-12,
+    "neutral_fallback_tangent": [1.0, 0.0, 0.0, 1.0],
+    "neutral_fallback_alt_tangent": [0.0, 0.0, 1.0, 1.0],
+    "degenerate_uv_emits_diagnostic": "degenerate_uv_neutral_tangent"
+  },
+  "uv_transform_contract": {
+    "extension": "KHR_texture_transform",
+    "order": "T * R * S",
+    "formula": "offset + R(rotation) * (scale * uv)",
+    "row0": "[scale_u * cos(rotation), scale_v * sin(rotation), offset_u, 0.0]",
+    "row1": "[-scale_u * sin(rotation), scale_v * cos(rotation), offset_v, 0.0]",
+    "texcoord_override_takes_precedence": true
+  },
+  "field_validation_rules": [
+    { "field_path": "extensionsRequired[i]", "rule": "must belong to supported_extensions; resolve before allocation", "refusal_kind": "unsupported_required_extension" },
+    { "field_path": "materials[i].extensions.<known>", "rule": "known extension with malformed structure or fields must refuse (never fall back to core)", "refusal_kind": "malformed_known_extension" },
+    { "field_path": "materials[i].alphaMode", "rule": "enum in {OPAQUE, MASK, BLEND}", "refusal_kind": "invalid_enum_value" },
+    { "field_path": "materials[i].alphaCutoff", "rule": "finite >= 0.0", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].pbrMetallicRoughness.baseColorFactor[0..3]", "rule": "finite in [0.0, 1.0]", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].pbrMetallicRoughness.metallicFactor", "rule": "finite in [0.0, 1.0]", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].pbrMetallicRoughness.roughnessFactor", "rule": "finite in [0.0, 1.0]", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].normalTexture.scale", "rule": "finite f64/f32", "refusal_kind": "non_finite_number" },
+    { "field_path": "materials[i].occlusionTexture.strength", "rule": "finite in [0.0, 1.0]", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].emissiveFactor[0..2]", "rule": "finite in [0.0, 1.0]", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].extensions.KHR_materials_emissive_strength.emissiveStrength", "rule": "finite >= 0.0 (unbounded above for HDR)", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].extensions.KHR_materials_ior.ior", "rule": "finite and (ior == 0.0 || ior >= 1.0)", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].extensions.KHR_materials_clearcoat.clearcoatFactor", "rule": "finite in [0.0, 1.0]", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].extensions.KHR_materials_clearcoat.clearcoatRoughnessFactor", "rule": "finite in [0.0, 1.0]", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].extensions.KHR_materials_clearcoat.clearcoatNormalTexture.scale", "rule": "finite f64/f32", "refusal_kind": "non_finite_number" },
+    { "field_path": "materials[i].extensions.KHR_materials_transmission.transmissionFactor", "rule": "finite in [0.0, 1.0]", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].extensions.KHR_materials_volume.thicknessFactor", "rule": "finite >= 0.0", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].extensions.KHR_materials_volume.attenuationColor[0..2]", "rule": "finite in [0.0, 1.0]", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].extensions.KHR_materials_volume.attenuationDistance", "rule": "absent (infinite) OR finite > 0.0 (exclusive minimum)", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].extensions.KHR_materials_specular.specularFactor", "rule": "finite in [0.0, 1.0]", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].extensions.KHR_materials_specular.specularColorFactor[0..2]", "rule": "finite >= 0.0 (unbounded above per Khronos schema)", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].extensions.KHR_materials_sheen.sheenColorFactor[0..2]", "rule": "finite in [0.0, 1.0]", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].extensions.KHR_materials_sheen.sheenRoughnessFactor", "rule": "finite in [0.0, 1.0]", "refusal_kind": "out_of_range_value" },
+    { "field_path": "materials[i].<slot>.index", "rule": "integer >= 0 and < texture_count", "refusal_kind": "missing_texture_resource" },
+    { "field_path": "materials[i].<slot>.sampler", "rule": "integer >= 0 and < sampler_count", "refusal_kind": "missing_sampler_resource" },
+    { "field_path": "materials[i].<slot>.texCoord", "rule": "effective integer >= 0 and < available_uv_set_count", "refusal_kind": "missing_uv_set" },
+    { "field_path": "materials[i].textures", "rule": "distinct TextureSlot entries and total count <= 14", "refusal_kind": "uv_table_limit_exceeded" }
+  ],
+  "positive_fixtures": [
+    {
+      "id": "pos_core_default_only",
+      "requirement": "SWB5-001",
+      "description": "Empty glTF 2.0 material object verifies all core and extension schema defaults",
+      "context": { "texture_count": 0, "sampler_count": 0, "available_uv_set_count": 1, "has_valid_gltf_tangents": false, "normal_uv_degenerate": false },
+      "material": {},
+      "expected": {
+        "admitted": true,
+        "alphaMode": "OPAQUE",
+        "alphaCutoff": 0.5,
+        "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+        "metallicFactor": 1.0,
+        "roughnessFactor": 1.0,
+        "ior": 1.5,
+        "dielectricF0": 0.04,
+        "extension_flags": 0,
+        "presence_flags": 16384,
+        "uv_binding_count": 0
+      }
+    },
+    {
+      "id": "pos_core_metallic_roughness_full",
+      "requirement": "SWB5-001",
+      "description": "Core PBR metallic-roughness with sRGB baseColor/emissive, linear MR(B/G, R ignored), AO(R), normal(RGB)",
+      "context": { "texture_count": 5, "sampler_count": 2, "available_uv_set_count": 2, "has_valid_gltf_tangents": true, "normal_uv_degenerate": false },
+      "material": {
+        "name": "core-pbr-full",
+        "alphaMode": "MASK",
+        "alphaCutoff": 0.4,
+        "doubleSided": true,
+        "pbrMetallicRoughness": {
+          "baseColorFactor": [0.9, 0.6, 0.3, 0.85],
+          "metallicFactor": 0.75,
+          "roughnessFactor": 0.25,
+          "baseColorTexture": { "index": 0, "texCoord": 0 },
+          "metallicRoughnessTexture": { "index": 1, "texCoord": 0 }
+        },
+        "normalTexture": { "index": 2, "texCoord": 0, "scale": 1.2 },
+        "occlusionTexture": { "index": 3, "texCoord": 0, "strength": 0.8 },
+        "emissiveFactor": [0.2, 0.4, 0.6],
+        "emissiveTexture": { "index": 4, "texCoord": 0 }
+      },
+      "expected": {
+        "admitted": true,
+        "uv_binding_count": 5,
+        "feature_flags_double_sided": true,
+        "srgb_0p5_linear_reference": 0.21404114
+      }
+    },
+    {
+      "id": "pos_normal_tangent_mikktspace_uv1",
+      "requirement": "SWB5-002",
+      "description": "Mirrored UV1 normal map without supplied tangents selects MikkTSpace on effective UV set 1; degenerate UV triggers neutral fallback diagnostic",
+      "context": { "texture_count": 2, "sampler_count": 1, "available_uv_set_count": 2, "has_valid_gltf_tangents": false, "normal_uv_degenerate": false },
+      "material": {
+        "normalTexture": {
+          "index": 0,
+          "texCoord": 0,
+          "extensions": { "KHR_texture_transform": { "texCoord": 1 } }
+        }
+      },
+      "expected": {
+        "admitted": true,
+        "tangent_source": "MikkTSpaceGenerated(effective_uv_set=1)",
+        "degenerate_uv_tangent_source": "NeutralTangentFallback",
+        "degenerate_uv_diagnostic": "degenerate_uv_neutral_tangent"
+      }
+    },
+    {
+      "id": "pos_khr_texture_transform_trs_override",
+      "requirement": "SWB5-003",
+      "description": "KHR_texture_transform non-uniform scale [2.0, 0.5], rotation pi/4, offset [0.125, 0.25], texCoord override 0 -> 1",
+      "context": { "texture_count": 4, "sampler_count": 2, "available_uv_set_count": 2, "has_valid_gltf_tangents": true, "normal_uv_degenerate": false },
+      "material": {
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 1,
+            "texCoord": 0,
+            "extensions": {
+              "KHR_texture_transform": {
+                "offset": [0.125, 0.25],
+                "rotation": 0.7853981633974483,
+                "scale": [2.0, 0.5],
+                "texCoord": 1
+              }
+            }
+          }
+        }
+      },
+      "sample_uv": [0.6, 0.4],
+      "expected": {
+        "admitted": true,
+        "effective_uv_set": 1,
+        "transformed_uv_trs": [1.11494949, -0.45710678],
+        "tolerance": 0.00001
+      }
+    },
+    {
+      "id": "pos_clearcoat_dedicated_normal",
+      "requirement": "SWB5-005",
+      "description": "KHR_materials_clearcoat with separate linear coat normal slot distinct from base normal",
+      "context": { "texture_count": 8, "sampler_count": 2, "available_uv_set_count": 2, "has_valid_gltf_tangents": true, "normal_uv_degenerate": false },
+      "material": {
+        "normalTexture": { "index": 2, "scale": 1.0 },
+        "extensions": {
+          "KHR_materials_clearcoat": {
+            "clearcoatFactor": 0.85,
+            "clearcoatRoughnessFactor": 0.15,
+            "clearcoatTexture": { "index": 5 },
+            "clearcoatRoughnessTexture": { "index": 6 },
+            "clearcoatNormalTexture": { "index": 7, "scale": 0.75 }
+          }
+        }
+      },
+      "expected": {
+        "admitted": true,
+        "clearcoat_flag_set": true,
+        "base_and_coat_normal_slots_distinct": true
+      }
+    },
+    {
+      "id": "pos_transmission_volume_ior_finite_and_infinite",
+      "requirement": "SWB5-006",
+      "description": "KHR_materials_transmission + KHR_materials_volume + KHR_materials_ior with finite distance and absent/infinite distance sibling",
+      "context": { "texture_count": 10, "sampler_count": 2, "available_uv_set_count": 1, "has_valid_gltf_tangents": true, "normal_uv_degenerate": false },
+      "material": {
+        "extensions": {
+          "KHR_materials_transmission": {
+            "transmissionFactor": 0.9,
+            "transmissionTexture": { "index": 8 }
+          },
+          "KHR_materials_volume": {
+            "thicknessFactor": 0.4,
+            "thicknessTexture": { "index": 9 },
+            "attenuationColor": [0.7, 0.9, 0.85],
+            "attenuationDistance": 2.5
+          },
+          "KHR_materials_ior": { "ior": 1.52 }
+        }
+      },
+      "expected": {
+        "admitted": true,
+        "has_infinite_attenuation_distance": false,
+        "row4_attenuation_w": 2.5,
+        "ior_0_f0": 1.0,
+        "ior_1_f0": 0.0,
+        "ior_1p5_f0": 0.04
+      }
+    },
+    {
+      "id": "pos_specular_and_sheen_combined",
+      "requirement": "SWB5-007",
+      "description": "KHR_materials_specular (factor A, color RGB sRGB, specularColorFactor > 1.0 legal) and KHR_materials_sheen (color RGB sRGB, roughness A linear)",
+      "context": { "texture_count": 14, "sampler_count": 2, "available_uv_set_count": 1, "has_valid_gltf_tangents": true, "normal_uv_degenerate": false },
+      "material": {
+        "extensions": {
+          "KHR_materials_specular": {
+            "specularFactor": 0.95,
+            "specularColorFactor": [1.25, 1.0, 0.8],
+            "specularTexture": { "index": 10 },
+            "specularColorTexture": { "index": 11 }
+          },
+          "KHR_materials_sheen": {
+            "sheenColorFactor": [0.6, 0.2, 0.9],
+            "sheenRoughnessFactor": 0.55,
+            "sheenColorTexture": { "index": 12 },
+            "sheenRoughnessTexture": { "index": 13 }
+          }
+        }
+      },
+      "expected": {
+        "admitted": true,
+        "specular_flag_set": true,
+        "sheen_flag_set": true
+      }
+    },
+    {
+      "id": "pos_emissive_strength_hdr",
+      "requirement": "SWB5-008",
+      "description": "KHR_materials_emissive_strength > 1.0 preserves unclamped scene-linear HDR emissive energy",
+      "context": { "texture_count": 1, "sampler_count": 1, "available_uv_set_count": 1, "has_valid_gltf_tangents": false, "normal_uv_degenerate": false },
+      "material": {
+        "emissiveFactor": [0.8, 0.4, 0.2],
+        "extensions": {
+          "KHR_materials_emissive_strength": { "emissiveStrength": 4.5 }
+        }
+      },
+      "expected": {
+        "admitted": true,
+        "effective_emissive_linear": [3.6, 1.8, 0.9]
+      }
+    },
+    {
+      "id": "pos_unlit_coverage",
+      "requirement": "SWB5-009",
+      "description": "KHR_materials_unlit preserves base color and BLEND coverage",
+      "context": { "texture_count": 0, "sampler_count": 0, "available_uv_set_count": 1, "has_valid_gltf_tangents": false, "normal_uv_degenerate": false },
+      "material": {
+        "alphaMode": "BLEND",
+        "extensions": { "KHR_materials_unlit": {} }
+      },
+      "expected": {
+        "admitted": true,
+        "unlit_flag_set": true,
+        "alphaMode": "BLEND"
+      }
+    },
+    {
+      "id": "pos_unknown_optional_extension_degrades",
+      "requirement": "SWB5-010",
+      "description": "Unknown optional extension not in extensionsRequired degrades cleanly to core with observable degradation note",
+      "context": { "texture_count": 0, "sampler_count": 0, "available_uv_set_count": 1, "has_valid_gltf_tangents": false, "normal_uv_degenerate": false },
+      "extensionsUsed": ["KHR_materials_unimplemented_v99"],
+      "extensionsRequired": [],
+      "material": {
+        "extensions": { "KHR_materials_unimplemented_v99": { "mode": "experimental" } }
+      },
+      "expected": {
+        "admitted": true,
+        "degradation_kind": "unknown_optional_extension",
+        "degradation_extension_name": "KHR_materials_unimplemented_v99",
+        "degradation_field_path": "materials[0].extensions.KHR_materials_unimplemented_v99"
+      }
+    },
+    {
+      "id": "pos_all_14_slots_canonical_order",
+      "requirement": "SWB5-011",
+      "description": "All 14 logical texture slots in forward and reversed input orders yield identical canonical MaterialIR and 672 B UV table",
+      "context": { "texture_count": 14, "sampler_count": 4, "available_uv_set_count": 2, "has_valid_gltf_tangents": true, "normal_uv_degenerate": false },
+      "expected": {
+        "admitted": true,
+        "uv_binding_count": 14,
+        "uv_table_bytes": 672,
+        "permuted_input_byte_equal": true,
+        "reserved_words_all_zero": true
+      }
+    }
+  ],
+  "negative_fixtures": [
+    {
+      "id": "neg_unsupported_required_extension",
+      "requirement": "SWB5-010",
+      "category": "unsupported_required_extension",
+      "extensionsRequired": ["KHR_materials_clearcoat", "KHR_materials_unimplemented_v99"],
+      "expected_refusal": {
+        "kind": "unsupported_required_extension",
+        "field_path": "extensionsRequired[1]",
+        "extension_name": "KHR_materials_unimplemented_v99"
+      }
+    },
+    {
+      "id": "neg_malformed_known_extension_no_fallback",
+      "requirement": "SWB5-010",
+      "category": "malformed_known_extension",
+      "material": {
+        "extensions": { "KHR_materials_clearcoat": { "clearcoatFactor": "invalid_string" } }
+      },
+      "expected_refusal": {
+        "kind": "malformed_known_extension",
+        "field_path": "materials[0].extensions.KHR_materials_clearcoat",
+        "extension_name": "KHR_materials_clearcoat"
+      }
+    },
+    {
+      "id": "neg_nan_base_color_factor",
+      "requirement": "SWB5-010",
+      "category": "non_finite_number",
+      "injected_non_finite": { "field": "baseColorFactor[1]", "value": "NaN" },
+      "expected_refusal": {
+        "kind": "non_finite_number",
+        "field_path": "materials[0].pbrMetallicRoughness.baseColorFactor[1]"
+      }
+    },
+    {
+      "id": "neg_pos_inf_emissive_strength",
+      "requirement": "SWB5-010",
+      "category": "non_finite_number",
+      "injected_non_finite": { "field": "emissiveStrength", "value": "+Infinity" },
+      "expected_refusal": {
+        "kind": "non_finite_number",
+        "field_path": "materials[0].extensions.KHR_materials_emissive_strength.emissiveStrength",
+        "extension_name": "KHR_materials_emissive_strength"
+      }
+    },
+    {
+      "id": "neg_neg_inf_uv_rotation",
+      "requirement": "SWB5-010",
+      "category": "non_finite_number",
+      "injected_non_finite": { "field": "KHR_texture_transform.rotation", "value": "-Infinity" },
+      "expected_refusal": {
+        "kind": "non_finite_number",
+        "field_path": "materials[0].pbrMetallicRoughness.baseColorTexture.extensions.KHR_texture_transform.rotation",
+        "extension_name": "KHR_texture_transform"
+      }
+    },
+    {
+      "id": "neg_nan_supplied_tangent",
+      "requirement": "SWB5-002",
+      "category": "non_finite_number",
+      "injected_non_finite": { "field": "primitives[0].TANGENT", "value": "[NaN, 0.0, 0.0, 1.0]" },
+      "expected_refusal": {
+        "kind": "non_finite_number",
+        "field_path": "primitives[0].TANGENT"
+      }
+    },
+    {
+      "id": "neg_out_of_range_metallic_above_one",
+      "requirement": "SWB5-010",
+      "category": "out_of_range_value",
+      "field": "metallicFactor",
+      "value": 1.25,
+      "expected_refusal": {
+        "kind": "out_of_range_value",
+        "field_path": "materials[0].pbrMetallicRoughness.metallicFactor"
+      }
+    },
+    {
+      "id": "neg_out_of_range_roughness_negative",
+      "requirement": "SWB5-010",
+      "category": "out_of_range_value",
+      "field": "roughnessFactor",
+      "value": -0.05,
+      "expected_refusal": {
+        "kind": "out_of_range_value",
+        "field_path": "materials[0].pbrMetallicRoughness.roughnessFactor"
+      }
+    },
+    {
+      "id": "neg_out_of_range_alpha_cutoff_negative",
+      "requirement": "SWB5-010",
+      "category": "out_of_range_value",
+      "field": "alphaCutoff",
+      "value": -0.1,
+      "expected_refusal": {
+        "kind": "out_of_range_value",
+        "field_path": "materials[0].alphaCutoff"
+      }
+    },
+    {
+      "id": "neg_out_of_range_ior_fractional",
+      "requirement": "SWB5-010",
+      "category": "out_of_range_value",
+      "field": "ior",
+      "value": 0.5,
+      "expected_refusal": {
+        "kind": "out_of_range_value",
+        "field_path": "materials[0].extensions.KHR_materials_ior.ior",
+        "extension_name": "KHR_materials_ior"
+      }
+    },
+    {
+      "id": "neg_out_of_range_ior_negative",
+      "requirement": "SWB5-010",
+      "category": "out_of_range_value",
+      "field": "ior",
+      "value": -1.5,
+      "expected_refusal": {
+        "kind": "out_of_range_value",
+        "field_path": "materials[0].extensions.KHR_materials_ior.ior",
+        "extension_name": "KHR_materials_ior"
+      }
+    },
+    {
+      "id": "neg_out_of_range_attenuation_distance_zero",
+      "requirement": "SWB5-010",
+      "category": "out_of_range_value",
+      "field": "attenuationDistance",
+      "value": 0.0,
+      "expected_refusal": {
+        "kind": "out_of_range_value",
+        "field_path": "materials[0].extensions.KHR_materials_volume.attenuationDistance",
+        "extension_name": "KHR_materials_volume"
+      }
+    },
+    {
+      "id": "neg_out_of_range_emissive_strength_negative",
+      "requirement": "SWB5-010",
+      "category": "out_of_range_value",
+      "field": "emissiveStrength",
+      "value": -1.0,
+      "expected_refusal": {
+        "kind": "out_of_range_value",
+        "field_path": "materials[0].extensions.KHR_materials_emissive_strength.emissiveStrength",
+        "extension_name": "KHR_materials_emissive_strength"
+      }
+    },
+    {
+      "id": "neg_out_of_range_clearcoat_factor",
+      "requirement": "SWB5-010",
+      "category": "out_of_range_value",
+      "field": "clearcoatFactor",
+      "value": 1.5,
+      "expected_refusal": {
+        "kind": "out_of_range_value",
+        "field_path": "materials[0].extensions.KHR_materials_clearcoat.clearcoatFactor",
+        "extension_name": "KHR_materials_clearcoat"
+      }
+    },
+    {
+      "id": "neg_out_of_range_sheen_roughness",
+      "requirement": "SWB5-010",
+      "category": "out_of_range_value",
+      "field": "sheenRoughnessFactor",
+      "value": 2.0,
+      "expected_refusal": {
+        "kind": "out_of_range_value",
+        "field_path": "materials[0].extensions.KHR_materials_sheen.sheenRoughnessFactor",
+        "extension_name": "KHR_materials_sheen"
+      }
+    },
+    {
+      "id": "neg_out_of_range_occlusion_strength",
+      "requirement": "SWB5-010",
+      "category": "out_of_range_value",
+      "field": "occlusionTexture.strength",
+      "value": 1.1,
+      "expected_refusal": {
+        "kind": "out_of_range_value",
+        "field_path": "materials[0].occlusionTexture.strength"
+      }
+    },
+    {
+      "id": "neg_out_of_range_specular_color_negative",
+      "requirement": "SWB5-010",
+      "category": "out_of_range_value",
+      "field": "specularColorFactor[0]",
+      "value": -0.01,
+      "expected_refusal": {
+        "kind": "out_of_range_value",
+        "field_path": "materials[0].extensions.KHR_materials_specular.specularColorFactor[0]",
+        "extension_name": "KHR_materials_specular"
+      }
+    },
+    {
+      "id": "neg_invalid_alpha_mode_enum",
+      "requirement": "SWB5-010",
+      "category": "invalid_enum_value",
+      "field": "alphaMode",
+      "value": "TRANSLUCENT",
+      "expected_refusal": {
+        "kind": "invalid_enum_value",
+        "field_path": "materials[0].alphaMode"
+      }
+    },
+    {
+      "id": "neg_invalid_alpha_mode_u32_ordinal",
+      "requirement": "SWB5-010",
+      "category": "invalid_enum_value",
+      "field": "ubo.alpha_mode",
+      "value": 99,
+      "expected_refusal": {
+        "kind": "invalid_enum_value",
+        "field_path": "ubo.alpha_mode"
+      }
+    },
+    {
+      "id": "neg_invalid_sampler_wrap_enum",
+      "requirement": "SWB5-010",
+      "category": "invalid_enum_value",
+      "field": "samplers[0].wrapS",
+      "value": 99999,
+      "expected_refusal": {
+        "kind": "invalid_enum_value",
+        "field_path": "samplers[0].wrapS"
+      }
+    },
+    {
+      "id": "neg_invalid_sampler_filter_enums",
+      "requirement": "SWB5-010",
+      "category": "invalid_enum_value",
+      "fields": ["samplers[0].magFilter", "samplers[0].minFilter"],
+      "value": 1234,
+      "expected_refusal": {
+        "kind": "invalid_enum_value",
+        "field_path": "samplers[0].minFilter"
+      }
+    },
+    {
+      "id": "neg_invalid_negative_ordinals",
+      "requirement": "SWB5-010",
+      "category": "invalid_ordinal",
+      "cases": [
+        { "field": "material_index", "value": -1 },
+        { "field": "baseColorTexture.index", "value": -1 },
+        { "field": "KHR_texture_transform.texCoord", "value": -1 },
+        { "field": "TextureSlot.from_u32", "value": 14 }
+      ],
+      "expected_refusal": {
+        "kind": "invalid_ordinal"
+      }
+    },
+    {
+      "id": "neg_missing_texture_resource_oob",
+      "requirement": "SWB5-010",
+      "category": "missing_texture_resource",
+      "context": { "texture_count": 4, "sampler_count": 2, "available_uv_set_count": 2 },
+      "field": "baseColorTexture.index",
+      "value": 99,
+      "expected_refusal": {
+        "kind": "missing_texture_resource",
+        "field_path": "materials[0].pbrMetallicRoughness.baseColorTexture.index"
+      }
+    },
+    {
+      "id": "neg_missing_sampler_resource_oob",
+      "requirement": "SWB5-010",
+      "category": "missing_sampler_resource",
+      "context": { "texture_count": 4, "sampler_count": 2, "available_uv_set_count": 2 },
+      "field": "baseColorTexture.sampler",
+      "value": 12,
+      "expected_refusal": {
+        "kind": "missing_sampler_resource",
+        "field_path": "materials[0].pbrMetallicRoughness.baseColorTexture.sampler"
+      }
+    },
+    {
+      "id": "neg_missing_uv_set",
+      "requirement": "SWB5-003",
+      "category": "missing_uv_set",
+      "context": { "texture_count": 4, "sampler_count": 2, "available_uv_set_count": 2 },
+      "field": "KHR_texture_transform.texCoord",
+      "value": 2,
+      "expected_refusal": {
+        "kind": "missing_uv_set",
+        "field_path": "materials[0].pbrMetallicRoughness.baseColorTexture.extensions.KHR_texture_transform.texCoord",
+        "extension_name": "KHR_texture_transform"
+      }
+    },
+    {
+      "id": "neg_duplicate_texture_slot",
+      "requirement": "SWB5-010",
+      "category": "duplicate_required_slot",
+      "field": "normalTexture",
+      "expected_refusal": {
+        "kind": "duplicate_required_slot",
+        "field_path": "materials[0].normalTexture"
+      }
+    },
+    {
+      "id": "neg_uv_table_15_entries_overflow",
+      "requirement": "SWB5-011",
+      "category": "uv_table_limit_exceeded",
+      "slot_count": 15,
+      "max_allowed": 14,
+      "expected_refusal": {
+        "kind": "uv_table_limit_exceeded",
+        "field_path": "materials[0].textures"
+      }
+    },
+    {
+      "id": "neg_invalid_tangent_handedness_and_degenerate",
+      "requirement": "SWB5-002",
+      "category": "invalid_tangent_basis",
+      "cases": [
+        { "tangent": [1.0, 0.0, 0.0, 0.0], "reason": "discarded handedness sign" },
+        { "tangent": [0.0, 0.0, 0.0, 1.0], "reason": "zero-length tangent" }
+      ],
+      "expected_refusal": {
+        "kind": "invalid_tangent_basis",
+        "field_path": "primitives[0].TANGENT"
+      }
+    },
+    {
+      "id": "neg_reserved_extension_flag_bits",
+      "requirement": "SWB5-011",
+      "category": "invalid_reserved_bits",
+      "bits_hex": "0x8000",
+      "expected_refusal": {
+        "kind": "invalid_reserved_bits",
+        "field_path": "flags"
+      }
+    }
+  ],
+  "semantic_mutant_controls": [
+    {
+      "id": "mut_swb5_001_linear_base_color_and_metallic_r",
+      "requirement": "SWB5-001",
+      "fault": "Treat baseColor texel 0.5 as linear (0.5 instead of 0.214041) or read metallic from R instead of B",
+      "expected_detection": "delta > 0.28 on transfer and R bit absent from MetallicRoughness encoding flags"
+    },
+    {
+      "id": "mut_swb5_002_uv0_fallback_for_uv1_normal",
+      "requirement": "SWB5-002",
+      "fault": "Ignore KHR_texture_transform.texCoord=1 and generate MikkTSpace on UV0, or discard tangent w sign",
+      "expected_detection": "effective_uv_set=1 != 0 and w=0.0 refused with invalid_tangent_basis"
+    },
+    {
+      "id": "mut_swb5_003_reversed_tsr_order",
+      "requirement": "SWB5-003",
+      "fault": "Apply T * S * R instead of Khronos T * R * S on scale=[2.0, 0.5], rotation=pi/4, uv=[0.6, 0.4]",
+      "expected_detection": "UV error > 0.35 in U and > 0.50 in V against pinned Khronos sample"
+    },
+    {
+      "id": "mut_swb5_005_clearcoat_normal_aliased_to_base",
+      "requirement": "SWB5-005",
+      "fault": "Alias clearcoatNormalTexture to base normalTexture slot",
+      "expected_detection": "ClearcoatNormal slot ordinal 7 (offset 172) != Normal slot ordinal 2 (offset 152)"
+    },
+    {
+      "id": "mut_swb5_007_sheen_linear_color_or_r_roughness",
+      "requirement": "SWB5-007",
+      "fault": "Treat sheenColorTexture as linear or read sheenRoughnessTexture from R instead of A",
+      "expected_detection": "SheenColor rgb_transfer == srgb and SheenRoughness channel_mask == A != R"
+    },
+    {
+      "id": "mut_swb5_008_hdr_emissive_clamped_to_one",
+      "requirement": "SWB5-008",
+      "fault": "Clamp emissive_factor * emissive_strength to 1.0 before bloom",
+      "expected_detection": "effective_emissive_linear.x == 3.6 > 1.0"
+    },
+    {
+      "id": "mut_swb5_010_required_treated_as_optional",
+      "requirement": "SWB5-010",
+      "fault": "Treat unknown extension in extensionsRequired as optional degradation",
+      "expected_detection": "validate_and_build_material refuses with unsupported_required_extension at extensionsRequired[1]"
+    }
+  ]
+}

@@ -1,0 +1,175 @@
+{
+  "schema_version": "jenevelle.v5.wave1-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 1,
+  "task_id": "N05-A",
+  "owner": "worker-05",
+  "generated_at_utc": "2026-12-07T04:31:42Z",
+  "verdict": "passed",
+  "evidence_tier": "L0",
+  "scope": "wave1_interface_freeze_and_unit_controls",
+  "git_provenance": {
+    "branch": "jenevelle-v5-dev",
+    "base_commit": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+    "base_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+    "working_tree_dirty": true,
+    "note": "Working-tree Wave 1 deliverables bound by exact per-file SHA-256 digests prior to coordinator commit."
+  },
+  "toolchain": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "memory_cap": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G"
+  },
+  "exclusive_write_grants": [
+    "libs/jenevelle/v5_postfx/",
+    "tools/jenevelle-v5-qa/postfx/",
+    "openspec/changes/jenevelle-v5/checks/acceptance/hdr-post-processing-and-lookdev",
+    "receipts/jenevelle-v5/n05/"
+  ],
+  "requirements_covered": [
+    "SWB5-061",
+    "SWB5-062",
+    "SWB5-063",
+    "SWB5-064",
+    "SWB5-065",
+    "SWB5-066",
+    "SWB5-067",
+    "SWB5-072"
+  ],
+  "pinned_input_digests": {
+    "openspec/changes/jenevelle-v5/design.md": "94b703f639a8b0fb30c4902cbe754b084f34734fef07ea2548402532e33c94a0",
+    "openspec/changes/jenevelle-v5/specs/hdr-post-processing-and-lookdev/spec.md": "72cd14d9549ece2cff889ea66da66f88db949a5169a3b42e707867e963763a63",
+    "openspec/changes/jenevelle-v5/obligations_v5.mars": "d8aa6286a496010edfc76dce5942f1bddcbc6ba7f1643501d692960ed88ffa60"
+  },
+  "deliverable_digests": {
+    "libs/jenevelle/v5_postfx/moon.pkg": "4cb01cf081b69ea909598aed058ac196fad0ae6f5abd1a57c0aafb1119c57f75",
+    "libs/jenevelle/v5_postfx/types.mbt": "439319b12bcb0d2d9b6dd2f8867ba6aaf2e328fe197159fcb91dea40923ce279",
+    "libs/jenevelle/v5_postfx/graph_schema.mbt": "525085ead9faaee191683a0d446a15d70e3f791149548aec56e36d90c79d3dac",
+    "libs/jenevelle/v5_postfx/v5_postfx_wbtest.mbt": "c31c6ecc541f9038fbca988d575969c7b9f0dab6e0a110d30a7e130e9342789b",
+    "libs/jenevelle/v5_postfx/pkg.generated.mbti": "73902c6668e7bada43b6497e3dfdfe9b30dd6346b43abff9f7fbfb718957aafc",
+    "tools/jenevelle-v5-qa/postfx/post-fixture-schema.json": "85b93616fefabff2ce0f8bc85f92b7e4f1901261071db3fd638a381014e7bb2f",
+    "openspec/changes/jenevelle-v5/checks/acceptance/hdr-post-processing-and-lookdev": "75507fff7d99f1c67347a386910fbd9aabc1f325284de025695e2891a0d6b1e2"
+  },
+  "verification": {
+    "package": "hoskinson/jenevelle/v5_postfx",
+    "commands": [
+      "moon check --frozen --deny-warn --no-mbti --target js --target-dir /home/charl/.cache/ai-scratch/v5-w1-n05 v5_postfx",
+      "moon check --frozen --deny-warn --no-mbti --target native --target-dir /home/charl/.cache/ai-scratch/v5-w1-n05 v5_postfx",
+      "moon check --frozen --deny-warn --no-mbti --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v5-w1-n05 v5_postfx",
+      "moon test -v --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v5-w1-n05 v5_postfx",
+      "moon test -v --frozen --deny-warn --target native --target-dir /home/charl/.cache/ai-scratch/v5-w1-n05 v5_postfx",
+      "moon test -v --frozen --deny-warn --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v5-w1-n05 v5_postfx",
+      "moon info --frozen --target-dir /home/charl/.cache/ai-scratch/v5-w1-n05 v5_postfx",
+      "moon info --frozen --target js --target-dir /home/charl/.cache/ai-scratch/v5-w1-n05 v5_postfx",
+      "moon info --frozen --target native --target-dir /home/charl/.cache/ai-scratch/v5-w1-n05 v5_postfx",
+      "moon info --frozen --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v5-w1-n05 v5_postfx"
+    ],
+    "targets": {
+      "js": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "mbti_parity_verdict": "passed",
+        "total_tests": 17,
+        "passed_tests": 17,
+        "failed_tests": 0
+      },
+      "native": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "mbti_parity_verdict": "passed",
+        "total_tests": 17,
+        "passed_tests": 17,
+        "failed_tests": 0
+      },
+      "wasm-gc": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "mbti_parity_verdict": "passed",
+        "total_tests": 17,
+        "passed_tests": 17,
+        "failed_tests": 0
+      }
+    },
+    "total_unit_tests_per_target": 17,
+    "total_target_test_executions": 51,
+    "total_failures": 0,
+    "runner_contract_check": {
+      "path": "openspec/changes/jenevelle-v5/checks/acceptance/hdr-post-processing-and-lookdev",
+      "wd_sf_003_status": "passed",
+      "sample_SWB5-061_verdict": "unknown",
+      "sample_SWB5-061_exit_code": 69,
+      "sample_SWB5-068_verdict": "unknown",
+      "sample_SWB5-068_exit_code": 69,
+      "invalid_id_exit_code": 64
+    }
+  },
+  "controls_summary": {
+    "fixture_schema_positive_vectors": 12,
+    "fixture_schema_negative_vectors": 23,
+    "unit_positive_tests": 9,
+    "unit_negative_tests": 8,
+    "by_requirement": [
+      {
+        "requirement": "SWB5-061",
+        "positive_control": "WebGPU rgba16float and WebGL2 RGBA16F+HALF_FLOAT HDR admission; WebGL2 no-float LDR degradation disabling HDR bloom; static checkpoint preservation without blank frame.",
+        "negative_control": "WebGL2 incomplete FBO refused from HDR (IncompleteFramebufferRefused), missing blending refused (CapabilityMismatch), and missing checkpoint refuses blank frame (NoAdmissibleTargetProfile).",
+        "unit_verdict": "passed"
+      },
+      {
+        "requirement": "SWB5-062",
+        "positive_control": "Canonical silhouette-edge MSAA 4x pass order on WebGPU and WebGL2 (SSAO single-sample replay -> SSAO occlusion -> opaque MSAA -> opaque snapshot resolve -> foreground keeping original MSAA color+depth -> final color resolve -> bloom -> tone mapping -> SDR AA -> sRGB presentation) plus 1x distinct snapshot copy path.",
+        "negative_control": "Early final resolve before foreground (EarlyResolveHazard), post read of opaque snapshot (EarlyResolveHazard), MSAA depth blit or MSAA SceneDepth fed to SSAO (MsaaDepthBlitRefused), unresolved MSAA post read (UnresolvedMsaaPostRead), and lost foreground MSAA depth (ForegroundMsaaDepthLost).",
+        "unit_verdict": "passed"
+      },
+      {
+        "requirement": "SWB5-063",
+        "positive_control": "PostGraphController admits valid acyclic, feedback-free ordered graph on both WebGPU and WebGL2.",
+        "negative_control": "Read/write attachment feedback (ReadWriteFeedbackHazard), cyclic pass dependency (CyclicDependency), unknown and acyclic unproduced reads (UnknownHandleReference, UnresolvedRead), ping-pong handle alias (PingPongAliasHazard), and post descriptor texture budget overrun > 4 (PassDescriptorTextureBudgetExceeded) all refused while preserving active graph.",
+        "unit_verdict": "passed"
+      },
+      {
+        "requirement": "SWB5-064",
+        "positive_control": "Scene-linear HDR 4-level disjoint bloom pyramid ordered strictly after final_color_resolve and before tone_mapping with pinned horizontal_then_vertical separable order.",
+        "negative_control": "Post-tonemap bloom threshold (BloomAfterToneMapHazard) and swapped separable axis order (BloomPyramidHazard) refused.",
+        "unit_verdict": "passed"
+      },
+      {
+        "requirement": "SWB5-065",
+        "positive_control": "All four pinned ToneMapOperator profiles (AgX, ACESFilmic, Neutral, Reinhard) validated against Three.js commit fd2bd09ef84abb6c80d825066d193812aed1e1e4 with single exposure application and linear-srgb-rec709 working space.",
+        "negative_control": "Double exposure (DuplicateExposureHazard), non-positive exposure (InvalidToneMapConfig), and wrong working space (InvalidToneMapConfig) refused.",
+        "unit_verdict": "passed"
+      },
+      {
+        "requirement": "SWB5-066",
+        "positive_control": "Hardware sRGB target (Bgra8UnormSrgb, shader_encodes_srgb=false) and explicit shader sRGB target (Rgba8Unorm, shader_encodes_srgb=true) both encode sRGB exactly once.",
+        "negative_control": "Shader sRGB encode on hardware sRGB target (DoubleSrgbEncodingHazard) and linear target without shader sRGB encode (MissingSrgbEncodingHazard) refused.",
+        "unit_verdict": "passed"
+      },
+      {
+        "requirement": "SWB5-067",
+        "positive_control": "Explicit OptionalPassDecision emitted for SSAO, LinearBloom, and SdrAntiAliasing across depth-enabled, no-depth-sampling (SSAO omitted with missing_single_sample_depth_sampling, FXAA kept), and reduced-feature profiles.",
+        "negative_control": "Disabled FXAA presented as Enabled (OptionalPassDecisionMismatch) and SSAO enabled without single_sample_depth_sampling (DisabledOptionalPassSampled) refused.",
+        "unit_verdict": "passed"
+      },
+      {
+        "requirement": "SWB5-072",
+        "positive_control": "TargetPoolState publishes generation-compatible target sets across resize (1280x720 gen 1 -> 1920x1080 gen 2) and device-loss recovery (dev_gen 2, tgt_gen 3) and retires prior handles cleanly at fence completion.",
+        "negative_control": "Late old-generation publish (StaleGenerationRefused), old-generation plan submission (StaleGenerationRefused), old-size handle smuggled under unchanged effect name (DimensionMismatchRefused), and incomplete target set (IncompleteTargetSetRefused) refused before submission.",
+        "unit_verdict": "passed"
+      }
+    ]
+  },
+  "claim_boundaries": {
+    "mars_implementation_rows_status": "open",
+    "non_upgrading_note": "Wave 1 receipt credits L0 interface freeze and positive/negative unit controls only. MARS implementation rows SWB5-061..SWB5-067 and SWB5-072 remain open pending Wave 2 (N05-B GPU pass execution and v5_proofs::graph_admissible / v5_proofs::generation_equal wiring; N05-B2 silhouette/post parity capture)."
+  },
+  "hygiene": {
+    "python_files_added": 0,
+    "moon_pkg_json_files_added": 0,
+    "attribution_token_hits": 0,
+    "scratch_dir_cleaned": "/home/charl/.cache/ai-scratch/v5-w1-n05",
+    "scratch_kib_freed": 21608,
+    "scratch_mib_freed": 21.10,
+    "scratch_gib_freed": 0.021
+  }
+}

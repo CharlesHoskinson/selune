@@ -1,0 +1,331 @@
+{
+  "schema": "jenevelle-v5-shadow-profile/1",
+  "profile_version": "selune.jenevelle.v5.lighting/1",
+  "owner": "N03",
+  "task_id": "N03-A",
+  "requirements": [
+    "SWB5-021",
+    "SWB5-022",
+    "SWB5-023",
+    "SWB5-024",
+    "SWB5-025",
+    "SWB5-026",
+    "SWB5-027",
+    "SWB5-028",
+    "SWB5-029"
+  ],
+  "reference_authority": {
+    "threejs_repo": "mrdoob/three.js",
+    "threejs_commit": "fd2bd09ef84abb6c80d825066d193812aed1e1e4",
+    "files": [
+      "src/nodes/lighting/LightUtils.js",
+      "examples/jsm/csm/CSM.js",
+      "examples/jsm/csm/CSMFrustum.js",
+      "src/renderers/shaders/ShaderChunk/lights_pars_begin.glsl.js"
+    ]
+  },
+  "light_record_abi": {
+    "endianness": "little",
+    "header_bytes": 32,
+    "record_bytes": 80,
+    "vec4_count": 5,
+    "alignment_bytes": 16,
+    "shadow_array_texture_unit": 14,
+    "shadow_slot_none_u32": 4294967295,
+    "rows": [
+      { "row": 0, "byte_offset": 0, "type": "vec4<f32>", "fields": ["position.x / ground.r", "position.y / ground.g", "position.z / ground.b", "range"] },
+      { "row": 1, "byte_offset": 16, "type": "vec4<f32>", "fields": ["color_linear.r / sky.r", "color_linear.g / sky.g", "color_linear.b / sky.b", "intensity"] },
+      { "row": 2, "byte_offset": 32, "type": "vec4<f32>", "fields": ["emission_dir.x / up.x", "emission_dir.y / up.y", "emission_dir.z / up.z", "outer_cone_cos"] },
+      { "row": 3, "byte_offset": 48, "type": "vec4<f32>", "fields": ["inner_cone_cos", "reserved0_zero", "reserved1_zero", "reserved2_zero"] },
+      { "row": 4, "byte_offset": 64, "type": "vec4<u32>", "fields": ["light_type_u32", "stable_id_u32", "shadow_slot_u32", "flags_u32"] }
+    ],
+    "type_discriminators": {
+      "directional": 0,
+      "point": 1,
+      "spot": 2,
+      "ambient": 3,
+      "hemisphere": 4
+    },
+    "selection_tie_break_order": [
+      "frustum_and_range_cull_first",
+      "declared_priority_desc",
+      "quantized_importance_desc_scale_65536",
+      "stable_id_asc"
+    ],
+    "shadow_allocation_order": [
+      "light_stable_id_asc",
+      "cascade_or_cube_face_index_asc"
+    ]
+  },
+  "punctual_math_profile": {
+    "color_space": "scene_linear",
+    "decay_exponent": 2.0,
+    "distance_attenuation_min_dist_sq": 0.01,
+    "range_window_formula": "pow2(clamp(1.0 - pow4(distance / range), 0.0, 1.0))",
+    "spot_cone_formula": "smoothstep(outer_cone_cos, inner_cone_cos, dot(normalize(sample - light_pos), emission_dir))",
+    "hemisphere_formula": "mix(ground_color_linear, sky_color_linear, clamp(0.5 * dot(normal, up) + 0.5, 0.0, 1.0)) * intensity"
+  },
+  "csm_profile": {
+    "cascade_count": 3,
+    "split_mode": "practical",
+    "split_lambda": 0.5,
+    "camera_near": 0.1,
+    "camera_far": 100.0,
+    "max_shadow_distance": 50.0,
+    "blend_region_fraction": 0.1,
+    "light_margin": 20.0,
+    "pcf_footprint_texels": 3,
+    "texel_origin_snapping": "floor(center_light_xy / world_units_per_texel) * world_units_per_texel",
+    "reference_splits_near0p1_maxfar50": [
+      { "cascade_index": 0, "near_distance": 0.1, "far_distance": 8.7635169297, "break_fraction": 0.1752703386 },
+      { "cascade_index": 1, "near_distance": 8.7635169297, "far_distance": 19.833135958, "break_fraction": 0.3966627192 },
+      { "cascade_index": 2, "near_distance": 19.833135958, "far_distance": 50.0, "break_fraction": 1.0 }
+    ]
+  },
+  "canonical_cube_orientation": {
+    "coordinate_system": "right_handed",
+    "camera_looks_down": "-Z",
+    "s_axis": "right_in_minus1_to_plus1",
+    "t_axis": "down_in_minus1_to_plus1",
+    "face_order": [
+      { "index": 0, "label": "+X", "direction": ["1", "-t", "-s"] },
+      { "index": 1, "label": "-X", "direction": ["-1", "-t", "s"] },
+      { "index": 2, "label": "+Y", "direction": ["s", "1", "t"] },
+      { "index": 3, "label": "-Y", "direction": ["s", "-1", "-t"] },
+      { "index": 4, "label": "+Z", "direction": ["s", "-t", "1"] },
+      { "index": 5, "label": "-Z", "direction": ["-s", "-t", "-1"] }
+    ],
+    "seam_adjacency_checks": [
+      { "a": { "face": "+X", "s": -1.0, "t": 0.0 }, "b": { "face": "+Z", "s": 1.0, "t": 0.0 }, "world_dir": [1.0, 0.0, 1.0] },
+      { "a": { "face": "+X", "s": 1.0, "t": 0.0 }, "b": { "face": "-Z", "s": -1.0, "t": 0.0 }, "world_dir": [1.0, 0.0, -1.0] },
+      { "a": { "face": "+X", "s": 0.0, "t": -1.0 }, "b": { "face": "+Y", "s": 1.0, "t": 0.0 }, "world_dir": [1.0, 1.0, 0.0] },
+      { "a": { "face": "-X", "s": 0.0, "t": 1.0 }, "b": { "face": "-Y", "s": -1.0, "t": 0.0 }, "world_dir": [-1.0, -1.0, 0.0] }
+    ]
+  },
+  "pcf_kernel": {
+    "kernel_id": "pcf_3x3_box_fixed",
+    "footprint_texels": 3,
+    "radius_texels": 1.5,
+    "tap_count": 9,
+    "tap_weight": 0.1111111111111111,
+    "tap_offsets_texels": [
+      [-1.0, -1.0],
+      [0.0, -1.0],
+      [1.0, -1.0],
+      [-1.0, 0.0],
+      [0.0, 0.0],
+      [1.0, 0.0],
+      [-1.0, 1.0],
+      [0.0, 1.0],
+      [1.0, 1.0]
+    ]
+  },
+  "backend_depth_profiles": {
+    "webgpu_depth32float": {
+      "profile_id": "webgpu_depth32float",
+      "backend": "webgpu",
+      "shader_language": "wgsl",
+      "depth_format": "depth32float",
+      "depth_bits": 32,
+      "aligned_bytes_per_texel": 4,
+      "clip_z_range": [0.0, 1.0],
+      "depth_clear": 1.0,
+      "depth_compare": "less-equal",
+      "render_target_origin": "top_left",
+      "flip_render_target_v_once": false,
+      "map_resolution": 2048,
+      "max_lights": 64,
+      "max_ubo_bytes": 65536,
+      "max_shadow_layers": 24,
+      "max_shadow_bytes": 402653184,
+      "depth_bias": 0.0005,
+      "normal_offset_slope_bias": 0.015,
+      "slope_normal_bias_texels": 1.5,
+      "min_ndotl_clamp": 0.05,
+      "pcf_kernel_id": "pcf_3x3_box_fixed",
+      "edge_band_exclusion_mask": {
+        "kind": "analytic_projected_pcf_footprint",
+        "exclusion_texels": 2.0,
+        "pcf_radius_texels": 1.5,
+        "conservative_margin_texels": 0.5
+      },
+      "classification_thresholds": {
+        "acne_shadow_threshold": 0.5,
+        "peter_panning_lit_threshold": 0.5,
+        "allowed_acne_outside_edge_band": 0,
+        "allowed_peter_panning_outside_edge_band": 0
+      },
+      "negative_controls": {
+        "forced_zero_bias": {
+          "control_id": "webgpu_depth32float_forced_zero_bias_acne",
+          "requirement": "SWB5-026",
+          "fault_kind": "acne",
+          "forced_depth_bias": 0.0,
+          "forced_normal_offset_slope_bias": 0.0,
+          "forced_slope_normal_bias_texels": 0.0,
+          "target_roi": "lit_plane_and_grazing_receiver_outside_edge_band",
+          "min_expected_violations": 1,
+          "expected_detection": "acne_violations >= 1 && within_profile_bounds == false"
+        },
+        "forced_excess_bias": {
+          "control_id": "webgpu_depth32float_forced_excess_bias_peter_panning",
+          "requirement": "SWB5-026",
+          "fault_kind": "peter_panning",
+          "forced_depth_bias": 0.05,
+          "forced_normal_offset_slope_bias": 0.35,
+          "forced_slope_normal_bias_texels": 16.0,
+          "target_roi": "contact_wedge_shadow_outside_edge_band",
+          "min_expected_violations": 1,
+          "expected_detection": "peter_panning_violations >= 1 && within_profile_bounds == false"
+        },
+        "gl_clip_z_unchanged": {
+          "control_id": "webgpu_gl_minus1_to_1_projection_mutant",
+          "requirement": "SWB5-029",
+          "fault_kind": "near_plane_clip_z_mismatch",
+          "injection": "use GL [-1,1] perspective projection unchanged on WebGPU [0,1]",
+          "expected_detection": "near occluder clip z/w < 0.0 rejected by WebGPU [0,1] frustum"
+        }
+      }
+    },
+    "webgl2_depth_component24": {
+      "profile_id": "webgl2_depth_component24",
+      "backend": "webgl2",
+      "shader_language": "glsl_es_300",
+      "depth_format": "DEPTH_COMPONENT24",
+      "depth_bits": 24,
+      "aligned_bytes_per_texel": 4,
+      "clip_z_range": [-1.0, 1.0],
+      "window_depth_range": [0.0, 1.0],
+      "depth_clear": 1.0,
+      "depth_compare": "LEQUAL",
+      "render_target_origin": "lower_left",
+      "flip_render_target_v_once": true,
+      "do_not_flip_material_uvs": true,
+      "map_resolution": 1024,
+      "max_lights": 64,
+      "max_ubo_bytes": 16384,
+      "max_shadow_layers": 16,
+      "max_shadow_bytes": 67108864,
+      "depth_bias": 0.0008,
+      "normal_offset_slope_bias": 0.025,
+      "slope_normal_bias_texels": 1.75,
+      "min_ndotl_clamp": 0.05,
+      "pcf_kernel_id": "pcf_3x3_box_fixed",
+      "edge_band_exclusion_mask": {
+        "kind": "analytic_projected_pcf_footprint",
+        "exclusion_texels": 2.5,
+        "pcf_radius_texels": 1.5,
+        "conservative_margin_texels": 1.0
+      },
+      "classification_thresholds": {
+        "acne_shadow_threshold": 0.5,
+        "peter_panning_lit_threshold": 0.5,
+        "allowed_acne_outside_edge_band": 0,
+        "allowed_peter_panning_outside_edge_band": 0
+      },
+      "negative_controls": {
+        "forced_zero_bias": {
+          "control_id": "webgl2_depth_component24_forced_zero_bias_acne",
+          "requirement": "SWB5-026",
+          "fault_kind": "acne",
+          "forced_depth_bias": 0.0,
+          "forced_normal_offset_slope_bias": 0.0,
+          "forced_slope_normal_bias_texels": 0.0,
+          "target_roi": "lit_plane_and_grazing_receiver_outside_edge_band",
+          "min_expected_violations": 1,
+          "expected_detection": "acne_violations >= 1 && within_profile_bounds == false"
+        },
+        "forced_excess_bias": {
+          "control_id": "webgl2_depth_component24_forced_excess_bias_peter_panning",
+          "requirement": "SWB5-026",
+          "fault_kind": "peter_panning",
+          "forced_depth_bias": 0.06,
+          "forced_normal_offset_slope_bias": 0.45,
+          "forced_slope_normal_bias_texels": 20.0,
+          "target_roi": "contact_wedge_shadow_outside_edge_band",
+          "min_expected_violations": 1,
+          "expected_detection": "peter_panning_violations >= 1 && within_profile_bounds == false"
+        },
+        "extra_rt_v_flip": {
+          "control_id": "webgl2_extra_render_target_v_flip_mutant",
+          "requirement": "SWB5-029",
+          "fault_kind": "vertical_shadow_sample_inversion",
+          "injection": "apply 1 - V a second time on WebGL2 render-target shadow lookup",
+          "expected_detection": "off-center shadow sample V inverted by > 0.75 across canonical top/bottom ROI"
+        }
+      }
+    }
+  },
+  "degraded_capability_profiles": {
+    "degraded_no_shadow": {
+      "max_lights": 16,
+      "max_ubo_bytes": 4096,
+      "max_shadow_layers": 0,
+      "max_shadow_map_resolution": 0,
+      "max_shadow_bytes": 0,
+      "retained_lighting_mode": "direct_punctual_and_hemisphere_unshadowed"
+    },
+    "degraded_reduced_shadow": {
+      "max_lights": 32,
+      "max_ubo_bytes": 8192,
+      "max_shadow_layers": 4,
+      "max_shadow_map_resolution": 512,
+      "max_shadow_bytes": 4194304,
+      "retained_lighting_mode": "direct_punctual_and_hemisphere_unshadowed"
+    }
+  },
+  "caster_test_contract": {
+    "fixtures": {
+      "lit_plane_receiver": {
+        "requirement": "SWB5-026",
+        "surface_normal": [0.0, 1.0, 0.0],
+        "expected_class": "LitReceiver",
+        "expected_acne_outside_edge_band": 0
+      },
+      "grazing_receiver": {
+        "requirement": "SWB5-026",
+        "ndotl": 0.1,
+        "expected_class": "LitReceiver",
+        "expected_acne_outside_edge_band": 0
+      },
+      "contact_wedge": {
+        "requirement": "SWB5-026",
+        "analytic_shadow_mask": true,
+        "expected_class": "ContactShadow",
+        "expected_peter_panning_outside_edge_band": 0
+      },
+      "animated_skinned_masked_rig": {
+        "requirement": "SWB5-024",
+        "static_platform_caster_id": 10,
+        "skinned_rig_caster_id": 2,
+        "alpha_mask_enabled": true,
+        "alpha_cutoff": 0.5,
+        "rational_samples": [
+          { "num": 1, "den": 60 },
+          { "num": 15, "den": 60 }
+        ],
+        "negative_controls": [
+          "bind_pose_reused_at_sample_15_60",
+          "alpha_mask_cutoff_skipped_in_shadow_pass"
+        ]
+      },
+      "punctual_spot_and_asymmetric_point_occluders": {
+        "requirement": "SWB5-029",
+        "spot_inner_cone_rad": 0.2,
+        "spot_outer_cone_rad": 0.5,
+        "spot_shadow_near": 0.5,
+        "spot_range": 10.0,
+        "point_shadow_near": 0.5,
+        "point_range": 20.0,
+        "near_clip_probe_distance": 0.6,
+        "far_clip_probe_distance": 19.5,
+        "cross_seam_face_pairs": [
+          ["+X", "+Z"],
+          ["+X", "-Z"],
+          ["+X", "+Y"],
+          ["-X", "-Y"]
+        ]
+      }
+    }
+  }
+}

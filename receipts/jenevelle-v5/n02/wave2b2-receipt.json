@@ -1,0 +1,235 @@
+{
+  "schema": "jenevelle-v5-worker-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 2,
+  "task_id": "N02-B2",
+  "cell_id": "worker-02",
+  "worker_role": "N02",
+  "priority": "Q1",
+  "generated_utc": "2026-12-07T04:55:35Z",
+  "git_branch": "jenevelle-v5-dev",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_commit": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "verdict": "passed",
+  "evidence_tier": "L0",
+  "scope_note": "Wave 2 N02-B2 live headless Chromium 156 WebGL2 (ANGLE/SwiftShader) + WebGPU (Dawn/SwiftShader, honestly classified as software_webgpu) GPU verification across SWB5-009, SWB5-011, SWB5-012, SWB5-121, SWB5-122. Live GPU compilation caught and fixed two real shader compiler bugs in shader_gen.mbt (reserved GLSL ES 3.00 gl_ prefix in gl_rt_uv -> rt_uv_gl; reserved WGSL keyword meta -> light_meta). All 9/9 MoonBit-generated GLSL ES 3.00 shaders and 9/9 MoonBit-generated WGSL shaders compile cleanly, real GPU readbacks of the 256 B MaterialUbo and 672 B UvTableUbo match MoonBit & abi-vectors.json bit-for-bit on both backends, real WebGPU validation refuses 17-unit over-budget layouts and unaligned 128 B dynamic offsets, real GPU 4-quadrant parity achieves 0 max channel diff between WebGPU [0,1] Z / top-left V and WebGL2 [-1,1] Z / exact-once RT V-flip while independently detecting wrong-Z clipping (diff=219) and extra-V-flip swap (diff=178). Delivered tools/jenevelle-v5-qa/shader/run-shader-req.mjs and check-abi-parity.mjs; all 5 live openspec checks/requirement commands pass.",
+  "spec_rulings_applied": [
+    "SPEC-R2-L01"
+  ],
+  "requirements_covered": [
+    "SWB5-009",
+    "SWB5-011",
+    "SWB5-012",
+    "SWB5-121",
+    "SWB5-122"
+  ],
+  "exclusive_write_grants": [
+    "libs/jenevelle/v5_shader",
+    "tools/jenevelle-v5-qa/shader",
+    "receipts/jenevelle-v5/n02"
+  ],
+  "files_sha256": {
+    "libs/jenevelle/v5_shader/moon.pkg": "d59ef7bf9c0f084fc763c6e71c1e9c805a5b08ade79345f7aa20f05bdbf98f04",
+    "libs/jenevelle/v5_shader/abi.mbt": "b33fd7dee7f97ad2c314473c6fb2fa51b5eeea28ec5d4043f73418002552de6e",
+    "libs/jenevelle/v5_shader/unit_budget.mbt": "ef1fc308101f0bf67cb3744ac5d2c17f1eb99226cbb4a0b00c5fcdf03d4954dd",
+    "libs/jenevelle/v5_shader/conventions.mbt": "2dcea60d0b4538e24f09acf328b4b2baaafa0b61748bd84e87d2a07440cc2489",
+    "libs/jenevelle/v5_shader/binding_cache.mbt": "1bcdb37a396773321ed1c7842a23f60935d60f18f76f659e02629e5718c174a7",
+    "libs/jenevelle/v5_shader/shader_gen.mbt": "31bf984a82e1719257b5080ce62a63870fd0ba38c2b2e4eb915358e8b6ad4cda",
+    "libs/jenevelle/v5_shader/v5_shader_wbtest.mbt": "6395fa603b4ef2d4e6fc257783a501c26d3697bf60ebd856ddfe372a8a91757e",
+    "libs/jenevelle/v5_shader/pkg.generated.mbti": "2657b743212cd37fe557934ed455ab1e3b592cce1aeb0e41cfdd07a129c42026",
+    "libs/jenevelle/v5_shader/dump/moon.pkg": "8ab0a178f03d7dd6a861696a9f400821f30b7a1eb88bced8a93eddd2f4d87b40",
+    "libs/jenevelle/v5_shader/dump/main.mbt": "0018df0a1f318a97880fc3916f982088babf0929e85e20491eef1f549c907b75",
+    "tools/jenevelle-v5-qa/shader/abi-descriptor.json": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146",
+    "tools/jenevelle-v5-qa/shader/abi-vectors.json": "48a3db5e3a3e1a2dde4ef4fc47b364f55239e099b1205b48de39c6d580494f1c",
+    "tools/jenevelle-v5-qa/shader/verify-shader-abi.mjs": "628deddf550708a5e11c95039c72a9184c4ef8a4998386bff1715b9dfbbf820f",
+    "tools/jenevelle-v5-qa/shader/run-shader-req.mjs": "8c5aac25d19dfd163dae8978bcc60c5111b9e8431274a42a50ffdbad1a50359d",
+    "tools/jenevelle-v5-qa/shader/check-abi-parity.mjs": "6485354c6d21886e4e438cdd36e52977311dabc27fd2bd17fcd6c9d438df5f17"
+  },
+  "wd_sf_008_kernel_call_sites": {
+    "imported_package": "hoskinson/jenevelle/v5_proofs",
+    "import_location": "libs/jenevelle/v5_shader/moon.pkg:3",
+    "duplicate_inline_arithmetic_hits": 0,
+    "align_up_checked_call_sites": [
+      "libs/jenevelle/v5_shader/abi.mbt:1504",
+      "libs/jenevelle/v5_shader/abi.mbt:1668",
+      "libs/jenevelle/v5_shader/abi.mbt:1753",
+      "libs/jenevelle/v5_shader/abi.mbt:1766",
+      "libs/jenevelle/v5_shader/abi.mbt:1802"
+    ],
+    "checked_record_offset_call_sites": [
+      "libs/jenevelle/v5_shader/abi.mbt:1527",
+      "libs/jenevelle/v5_shader/abi.mbt:1609",
+      "libs/jenevelle/v5_shader/abi.mbt:1791",
+      "libs/jenevelle/v5_shader/abi.mbt:1812",
+      "libs/jenevelle/v5_shader/abi.mbt:1828",
+      "libs/jenevelle/v5_shader/abi.mbt:1847",
+      "libs/jenevelle/v5_shader/abi.mbt:1895",
+      "libs/jenevelle/v5_shader/abi.mbt:1909"
+    ],
+    "verdict": "passed"
+  },
+  "live_gpu_environment": {
+    "browser": "Chromium 156.0.8078.4",
+    "shared_harness": "tools/jenevelle-v5-qa/browser-harness.mjs + server.mjs (read-only)",
+    "webgpu_classification": {
+      "classification": "software_webgpu",
+      "reason": "known_software_renderer",
+      "adapterInfo": {
+        "vendor": "google",
+        "architecture": "swiftshader",
+        "device": "",
+        "description": ""
+      }
+    },
+    "observed_stage_limits": {
+      "webgl2": {
+        "maxSampledTexturesPerShaderStage": null,
+        "maxSamplersPerShaderStage": null,
+        "MAX_TEXTURE_IMAGE_UNITS": 32,
+        "UNIFORM_BUFFER_OFFSET_ALIGNMENT": 256,
+        "null_reason": "maxSampledTexturesPerShaderStage and maxSamplersPerShaderStage are WebGPU-only limits unavailable in WebGL2",
+        "renderer": "WebKit WebGL",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)"
+      },
+      "webgpu": {
+        "available": true,
+        "maxSampledTexturesPerShaderStage": 16,
+        "maxSamplersPerShaderStage": 16,
+        "minUniformBufferOffsetAlignment": 256,
+        "MAX_TEXTURE_IMAGE_UNITS": null,
+        "null_reason": "MAX_TEXTURE_IMAGE_UNITS is a WebGL2-only parameter unavailable in WebGPU"
+      }
+    }
+  },
+  "live_gpu_evidence": {
+    "shader_compilation": {
+      "moonbit_glsl_es_300_variants_compiled": 9,
+      "moonbit_glsl_es_300_variants_total": 9,
+      "moonbit_wgsl_variants_compiled": 9,
+      "moonbit_wgsl_variants_total": 9,
+      "webgpu_16_unit_layout_admitted": true,
+      "webgpu_17_unit_overbudget_refused": true,
+      "webgpu_unaligned_128_dynamic_offset_refused": true,
+      "live_bugs_caught_and_fixed": [
+        "Renamed GLSL ES 3.00 local variable gl_rt_uv -> rt_uv_gl (reserved gl_ prefix rejected by ANGLE)",
+        "Renamed WGSL LightRecord field meta -> light_meta (reserved WGSL keyword rejected by Dawn)"
+      ]
+    },
+    "abi_sentinel_readback": {
+      "expected_extended_material_256b_sha256": "05ef3fcbd2251bdc12556a7f7cd8959b8859bfdb15b9a0bb0534bd03e5bc62fb",
+      "webgl2_readback_material_256b_sha256": "05ef3fcbd2251bdc12556a7f7cd8959b8859bfdb15b9a0bb0534bd03e5bc62fb",
+      "webgpu_readback_material_256b_sha256": "05ef3fcbd2251bdc12556a7f7cd8959b8859bfdb15b9a0bb0534bd03e5bc62fb",
+      "expected_uv_table_14_672b_sha256": "42cdc957d79a7a84daece234a3b5493c8e48a403fc75047da71503c5ab1dd2c4",
+      "webgl2_readback_uv_table_14_672b_sha256": "42cdc957d79a7a84daece234a3b5493c8e48a403fc75047da71503c5ab1dd2c4",
+      "webgpu_readback_uv_table_14_672b_sha256": "42cdc957d79a7a84daece234a3b5493c8e48a403fc75047da71503c5ab1dd2c4",
+      "webgl2_reflected_material_block_bytes": 256,
+      "webgl2_reflected_uv_block_bytes": 672,
+      "webgl2_reflected_16_row_offsets_exact": true
+    },
+    "unlit_gpu_isolation_swb5_009": {
+      "unlit_dark_rgba": [204, 102, 51, 255],
+      "unlit_bright_rgba": [204, 102, 51, 255],
+      "unlit_max_diff": 0,
+      "lit_control_max_diff": 204,
+      "negative_mutant_max_diff": 204,
+      "moonbit_unlit_glsl_compiled": true,
+      "moonbit_unlit_wgsl_compiled": true
+    },
+    "backend_parity_and_zv_mutants_swb5_122": {
+      "webgl2_clean_quadrants": {
+        "topLeft": [219, 41, 41, 255],
+        "topRight": [41, 219, 41, 255],
+        "bottomLeft": [41, 41, 219, 255],
+        "bottomRight": [219, 219, 41, 255]
+      },
+      "webgpu_clean_quadrants": {
+        "topLeft": [219, 41, 41, 255],
+        "topRight": [41, 219, 41, 255],
+        "bottomLeft": [41, 41, 219, 255],
+        "bottomRight": [219, 219, 41, 255]
+      },
+      "parity_max_channel_diff": 0,
+      "negative_wrong_gl_z_on_webgpu_max_diff": 219,
+      "negative_extra_v_flip_on_webgl2_max_diff": 178
+    }
+  },
+  "openspec_requirement_checks": {
+    "SWB5-009": {
+      "command": "bash openspec/changes/jenevelle-v5/checks/requirement pbr-materials-and-extensions SWB5-009",
+      "verdict": "passed",
+      "tier": "L0"
+    },
+    "SWB5-011": {
+      "command": "bash openspec/changes/jenevelle-v5/checks/requirement pbr-materials-and-extensions SWB5-011",
+      "verdict": "passed",
+      "tier": "L0"
+    },
+    "SWB5-012": {
+      "command": "bash openspec/changes/jenevelle-v5/checks/requirement pbr-materials-and-extensions SWB5-012",
+      "verdict": "passed",
+      "tier": "L0"
+    },
+    "SWB5-121": {
+      "command": "bash openspec/changes/jenevelle-v5/checks/requirement render-contracts-and-release SWB5-121",
+      "verdict": "passed",
+      "tier": "L0"
+    },
+    "SWB5-122": {
+      "command": "bash openspec/changes/jenevelle-v5/checks/requirement render-contracts-and-release SWB5-122",
+      "verdict": "passed",
+      "tier": "L0"
+    }
+  },
+  "verification_matrix": {
+    "js": {
+      "moon_check_frozen_deny_warn": "passed",
+      "moon_test_frozen_deny_warn": "passed",
+      "tests_total": 15,
+      "tests_passed": 15,
+      "tests_failed": 0,
+      "mbti_parity": "passed"
+    },
+    "native": {
+      "moon_check_frozen_deny_warn": "passed",
+      "moon_test_frozen_deny_warn": "passed",
+      "tests_total": 15,
+      "tests_passed": 15,
+      "tests_failed": 0,
+      "mbti_parity": "passed"
+    },
+    "wasm-gc": {
+      "moon_check_frozen_deny_warn": "passed",
+      "moon_test_frozen_deny_warn": "passed",
+      "tests_total": 15,
+      "tests_passed": 15,
+      "tests_failed": 0,
+      "mbti_parity": "passed"
+    },
+    "verify_shader_abi_mjs": {
+      "checks_total": 8,
+      "checks_passed": 8,
+      "verdict": "passed"
+    },
+    "run_shader_req_all": {
+      "command": "node tools/jenevelle-v5-qa/shader/run-shader-req.mjs --all --all-targets --json",
+      "requirements_total": 5,
+      "requirements_passed": 5,
+      "verdict": "passed"
+    }
+  },
+  "scratch_cleanup": {
+    "scratch_dir": "/home/charl/.cache/ai-scratch/v5-w2b2-n02",
+    "freed_kib": 64820,
+    "freed_mib": 63.30,
+    "cleaned": true
+  },
+  "hygiene": {
+    "py_files_added": 0,
+    "moon_pkg_json_count": 0,
+    "ai_attribution_lines": 0,
+    "wd_attr_002_hits": 0,
+    "out_of_grant_writes": 0
+  }
+}

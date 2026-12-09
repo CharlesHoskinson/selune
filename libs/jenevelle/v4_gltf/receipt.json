@@ -1,0 +1,390 @@
+{
+  "run_id": "jenevelle-v4-impl-20261206",
+  "task_id": "R2-N05-MESHOPT",
+  "parent_task_id": "V4-N05-GLTF",
+  "cell_id": "worker-05",
+  "timestamp_utc": "2026-12-06T22:27:37Z",
+  "git_head": "ed8495c0bc1aa73f46a584754c4e1aef15c41ed2",
+  "toolchain": {
+    "moon": "0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "blender_oracle": "Blender 5.3.0 (libbf_intern_meshopt_bridge.so)",
+    "targets_verified": ["js", "native", "wasm-gc"]
+  },
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "requirements_covered": [
+    "SWB4-041",
+    "SWB4-042",
+    "SWB4-043",
+    "SWB4-044",
+    "SWB4-045",
+    "SWB4-046",
+    "SWB4-047",
+    "SWB4-048"
+  ],
+  "r2_meshopt_fixes": [
+    "Aligned vertexcodec decode/encode in extensions.mbt with upstream zeux/meshoptimizer v0 (0xA0) and v1 (0xA1): 16-byte group escape literals (3 for 2-bit MSB-first, 15 for 4-bit MSB-first, 1 for 1-bit LSB-first), kTailMinSizeV0=32 / kTailMinSizeV1=24 trailer padding with initial vertex in final stride bytes, v1 per-block control bytes, and v1 channel modes (u8 delta, u16 delta, u32 rotate+XOR).",
+    "Replaced TRIANGLES (0xE0/0xE1) decoder with exact upstream meshopt_decodeIndexBuffer (16-entry edge/vertex FIFOs, 16-byte codeaux table, fast/table/slow paths) and aligned INDICES (0xD0/0xD1) with upstream meshopt_decodeIndexSequence.",
+    "Aligned OCTAHEDRAL (4B/8B), QUATERNION (8B sf=input3|3), EXPONENTIAL (exact IEEE-754 biased exponent ldexpf), and COLOR (4B/8B) filters with upstream vertexfilter.cpp.",
+    "Updated EXT_meshopt_compression bufferView sizing (decoded length = count * byteStride <= declared fallback bufferView.byteLength) and added glTF-normalized integer animation output decoding (SHORT/BYTE/USHORT/UBYTE) for QUATERNION-filtered i16 rotation tracks."
+  ],
+  "blender_native_meshopt_interop": {
+    "meshopt_fixture": "tools/jenevelle-v4-blender/export/fixtures/blender_meshopt.glb",
+    "meshopt_sha256": "247226191354178818ce8612e090bcbe9015d1c9596926385f3e7b4d00791b93",
+    "core_fixture": "tools/jenevelle-v4-blender/export/fixtures/blender_core.glb",
+    "core_sha256": "38496773bdd7d123422893d9187cd73cb4249eb212597a8fec85a9d579d88799",
+    "compressed_buffer_views_decoded": 43,
+    "native_oracle_bit_exact_sha256": {
+      "bv0_positions_exponential": "7bcc57297adc5a472083f47ea8164c0dd0bfc3c5b39858cf6561159e98be5943",
+      "bv1_normals_exponential": "60527b9172a8c4d65fed93cc9f9074f000f1bdb669754ae25369b2f36eef0633",
+      "bv4_indices_triangles_e1": "0d3b0958b56fbae9b2f126d322a18df73280f3b06ec51e353c10964b91e3b93c",
+      "bv8_rotations_quaternion_i16": "ad4a3d224d85632992b216e5f4d0dc1222c17e314b1e99251c88aca841a69b61",
+      "upstream_v1_vertex_a1": "4a0428f203e4676ecba854f2007e1f6c7af9ff448d79bb630b38577b94ccc0b0",
+      "upstream_v1_indices_d1": "e0f36d5dd7bf1e89ebd5e7aae545bfa268e30aa4b01fd6c897f0525c6536c7f7",
+      "upstream_octahedral_4b": "552bca9adb1db54ee908804122bb247a3559d0615e0f998f02eec2ce163f510d",
+      "upstream_octahedral_8b": "f08eedcc087f7358664a6582976a4df269635ee33f269a6efa41c69dda39a878"
+    },
+    "core_vs_meshopt_parity": {
+      "nodes_exact": true,
+      "skins_and_ibms_exact": true,
+      "indices_joints_weights_exact": true,
+      "positions_max_abs_err": "< 0.001 (measured 0.000488)",
+      "normals_max_abs_err": "< 0.001 (measured 0.000241)",
+      "clips_sampled": ["clip.hero.walk.primary", "clip.hero.walk.combat"]
+    }
+  },
+  "commands_run": [
+    {
+      "cmd": "moon check --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-05 v4_gltf",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "moon check --frozen --deny-warn --target native --no-mbti --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-05 v4_gltf",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "moon check --frozen --deny-warn --target wasm-gc --no-mbti --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-05 v4_gltf",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "moon info --frozen --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-05 v4_gltf",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle",
+      "exit_code": 0,
+      "summary": "pkg.generated.mbti mtime strictly newer than all *.mbt",
+      "verdict": "passed"
+    },
+    {
+      "cmd": "moon test --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-05 -p hoskinson/jenevelle/v4_gltf",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle",
+      "exit_code": 0,
+      "summary": "Total tests: 17, passed: 17, failed: 0.",
+      "verdict": "passed"
+    },
+    {
+      "cmd": "moon test --frozen --deny-warn --target native --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-05 -p hoskinson/jenevelle/v4_gltf",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle",
+      "exit_code": 0,
+      "summary": "Total tests: 17, passed: 17, failed: 0.",
+      "verdict": "passed"
+    },
+    {
+      "cmd": "moon test --frozen --deny-warn --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-05 -p hoskinson/jenevelle/v4_gltf",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle",
+      "exit_code": 0,
+      "summary": "Total tests: 17, passed: 17, failed: 0.",
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement runtime-asset-loading SWB4-041",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "summary": "js: 2/2, native: 2/2, wasm-gc: 2/2",
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement runtime-asset-loading SWB4-042",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "summary": "js: 2/2, native: 2/2, wasm-gc: 2/2",
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement runtime-asset-loading SWB4-043",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "summary": "js: 2/2, native: 2/2, wasm-gc: 2/2",
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement runtime-asset-loading SWB4-044",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "summary": "js: 3/3, native: 3/3, wasm-gc: 3/3 (includes real Blender 5.3.0 native EXT_meshopt_compression GLB parity)",
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement runtime-asset-loading SWB4-045",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "summary": "js: 2/2, native: 2/2, wasm-gc: 2/2",
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement runtime-asset-loading SWB4-046",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "summary": "js: 2/2, native: 2/2, wasm-gc: 2/2",
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement runtime-asset-loading SWB4-047",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "summary": "js: 2/2, native: 2/2, wasm-gc: 2/2",
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement runtime-asset-loading SWB4-048",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "summary": "js: 2/2, native: 2/2, wasm-gc: 2/2",
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement runtime-asset-loading SWB4-999",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 64,
+      "summary": "Unknown requirement ID rejected with exit 64",
+      "verdict": "passed"
+    }
+  ],
+  "positive_controls": [
+    {
+      "requirement_id": "SWB4-041",
+      "test": "SWB4-041: acceptance bounded GLB 2.0 envelope admission",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-042",
+      "test": "SWB4-042: acceptance interleaved aligned exact-fit accessor bounds and N04 pure arithmetic kernels",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-043",
+      "test": "SWB4-043: acceptance core skinned GLB with TRS, 4 influences, morph targets, and STEP/LINEAR/CUBICSPLINE sampling oracle",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-044",
+      "test": "SWB4-044: acceptance pinned extension support matrix and audited EXT_meshopt_compression reference geometry parity",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-044",
+      "test": "SWB4-044: acceptance real Blender 5.3.0 native EXT_meshopt_compression GLB admission and core-vs-meshopt parity",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-045",
+      "test": "SWB4-045: acceptance active asset demand loads core clip first and secondary resources only on explicit request",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-046",
+      "test": "SWB4-046: acceptance worker preparation through StagingArena checked slices and atomic frame-boundary activation",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-047",
+      "test": "SWB4-047: acceptance publication manifest and SHA-256 identity admission keeps digest and clip_map bound",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-048",
+      "test": "SWB4-048: acceptance static refusal presentation preserves checkpoint and exposes typed reason in HTML, viewport, and workbench",
+      "verdict": "passed"
+    }
+  ],
+  "negative_controls": [
+    {
+      "requirement_id": "SWB4-041",
+      "test": "SWB4-041: negative control truncated, bad magic, wrong version, duplicate JSON, bad chunk order, invalid padding",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-042",
+      "test": "SWB4-042: negative control +1 element overflow mutant, stride overrun, and Int32 multiplication/addition overflow",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-043",
+      "test": "SWB4-043: negative control out-of-range joint, >4 influences, inverseBindMatrices mismatch, unnormalized weights, cycle, preserving active scene",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-044",
+      "test": "SWB4-044: negative control required Draco, KTX2/Basis, KHR_animation_pointer, and disabled meshopt name exact extension",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-045",
+      "test": "SWB4-045: negative control eager-load mutant detected in network log",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-046",
+      "test": "SWB4-046: negative control stale/late/cancelled decode reply after clip replacement and stale-overwrite mutant detection",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-047",
+      "test": "SWB4-047: negative control substituted payload same filename digest mismatch rejected before decode preserving active asset",
+      "verdict": "passed"
+    },
+    {
+      "requirement_id": "SWB4-048",
+      "test": "SWB4-048: negative control scene-clearing generic-error mutant detects both loss of checkpoint and loss of diagnostic",
+      "verdict": "passed"
+    }
+  ],
+  "exported_pure_arithmetic_helpers_for_n04": [
+    {
+      "name": "v4_glb_header_valid",
+      "signature": "pub fn v4_glb_header_valid(UInt32, UInt32, Int32, Int32) -> Bool",
+      "file": "libs/jenevelle/v4_gltf/bounds.mbt",
+      "requirement": "SWB4-041"
+    },
+    {
+      "name": "v4_glb_chunk_fits",
+      "signature": "pub fn v4_glb_chunk_fits(Int32, Int32, Int32) -> Bool",
+      "file": "libs/jenevelle/v4_gltf/bounds.mbt",
+      "requirement": "SWB4-041"
+    },
+    {
+      "name": "v4_bin_padding_valid",
+      "signature": "pub fn v4_bin_padding_valid(Int32, Int32) -> Bool",
+      "file": "libs/jenevelle/v4_gltf/bounds.mbt",
+      "requirement": "SWB4-041"
+    },
+    {
+      "name": "v4_buffer_view_fits",
+      "signature": "pub fn v4_buffer_view_fits(Int32, Int32, Int32) -> Bool",
+      "file": "libs/jenevelle/v4_gltf/bounds.mbt",
+      "requirement": "SWB4-042"
+    },
+    {
+      "name": "v4_accessor_elem_size",
+      "signature": "pub fn v4_accessor_elem_size(Int32, Int32) -> Int32",
+      "file": "libs/jenevelle/v4_gltf/bounds.mbt",
+      "requirement": "SWB4-042"
+    },
+    {
+      "name": "v4_accessor_span_fits",
+      "signature": "pub fn v4_accessor_span_fits(Int32, Int32, Int32, Int32, Int32, Int32) -> Bool",
+      "file": "libs/jenevelle/v4_gltf/bounds.mbt",
+      "requirement": "SWB4-042"
+    },
+    {
+      "name": "v4_accessor_element_offset",
+      "signature": "pub fn v4_accessor_element_offset(Int32, Int32, Int32, Int32, Int32, Int32) -> Int32",
+      "file": "libs/jenevelle/v4_gltf/bounds.mbt",
+      "requirement": "SWB4-042"
+    },
+    {
+      "name": "v4_meshopt_decompressed_len_valid",
+      "signature": "pub fn v4_meshopt_decompressed_len_valid(Int32, Int32, Int32, Int32) -> Bool",
+      "file": "libs/jenevelle/v4_gltf/bounds.mbt",
+      "requirement": "SWB4-044"
+    },
+    {
+      "name": "v4_staging_slice_fits",
+      "signature": "pub fn v4_staging_slice_fits(Int32, Int32, Int32, Int32) -> Bool",
+      "file": "libs/jenevelle/v4_gltf/bounds.mbt",
+      "requirement": "SWB4-046"
+    },
+    {
+      "name": "v4_worker_ticket_matches",
+      "signature": "pub fn v4_worker_ticket_matches(Int32, Int32, Int32, Int32) -> Bool",
+      "file": "libs/jenevelle/v4_gltf/bounds.mbt",
+      "requirement": "SWB4-046"
+    },
+    {
+      "name": "v4_worker_slot_admit",
+      "signature": "pub fn v4_worker_slot_admit(Int32) -> (Bool, Int32)",
+      "file": "libs/jenevelle/v4_gltf/bounds.mbt",
+      "requirement": "SWB4-046"
+    }
+  ],
+  "files_written": [
+    {
+      "path": "libs/jenevelle/v4_gltf/moon.pkg",
+      "sha256": "671e56fd88cb030bb5ee1ae3f0e96ae3a4cbb8f8feb21d13e0aa073a2c758c20"
+    },
+    {
+      "path": "libs/jenevelle/v4_gltf/pkg.generated.mbti",
+      "sha256": "1f3c70d0d4d9993d783a472ab10b3833ff349f6c70d2afab9904a300f4585b46"
+    },
+    {
+      "path": "libs/jenevelle/v4_gltf/bounds.mbt",
+      "sha256": "18bc99209f759356a605402df6be40a08c9097ce63b9afb34673e6de731bcdd9"
+    },
+    {
+      "path": "libs/jenevelle/v4_gltf/types.mbt",
+      "sha256": "d1e868ad6fdc24c7b9b4a9837cc41f30a9fe0efddfe8b6acb47420d41662d4ef"
+    },
+    {
+      "path": "libs/jenevelle/v4_gltf/envelope.mbt",
+      "sha256": "788535fa22f5e249583e72270e6dad0e01ba19ae73773640996dffa8cb493484"
+    },
+    {
+      "path": "libs/jenevelle/v4_gltf/accessor.mbt",
+      "sha256": "3b9180d258fd2c2f87a4e84f824c214813670b64825273adfe9bf5b068a9e07c"
+    },
+    {
+      "path": "libs/jenevelle/v4_gltf/extensions.mbt",
+      "sha256": "3a6259e8fe6b54333ccf16413cf37a19e2d4a52bfa46b40b0ecc078c570d704a"
+    },
+    {
+      "path": "libs/jenevelle/v4_gltf/decoder.mbt",
+      "sha256": "073e29b4c59c807c3ed0683f5256a09c75ac0f00386e7cd4935f978128b53c08"
+    },
+    {
+      "path": "libs/jenevelle/v4_gltf/identity.mbt",
+      "sha256": "db6bbf682ed693bd66a068047809443f4bf9098e69531a33ad3211b8da1c4ca70"
+    },
+    {
+      "path": "libs/jenevelle/v4_gltf/demand.mbt",
+      "sha256": "69bd2188793ca627145b89a28f8cab75c5e94b5a925ed9e0c31fbab9f200b3e5"
+    },
+    {
+      "path": "libs/jenevelle/v4_gltf/worker_staging.mbt",
+      "sha256": "6c6d69dfab82edf9cf1cf9f1e2ed8c47c979aeccf29f737cf36098c48d1642fc"
+    },
+    {
+      "path": "libs/jenevelle/v4_gltf/refusal.mbt",
+      "sha256": "23ad2aea72745330ce004dfd1c566161ec8a4626ec9e05c6209d54c018914b26"
+    },
+    {
+      "path": "libs/jenevelle/v4_gltf/v4_gltf_test.mbt",
+      "sha256": "0de1b22c57d8d28dcef5cbd907a8421e6230a916d86c4dee79c38c749bbdb94a"
+    },
+    {
+      "path": "libs/jenevelle/v4_gltf/v4_gltf_blender_meshopt_test.mbt",
+      "sha256": "28e6ed598a638908b8f4a873a6f3030c82836237e5350c9e9c8449905bbb388a"
+    },
+    {
+      "path": "openspec/changes/jenevelle-v4/checks/acceptance/runtime-asset-loading",
+      "sha256": "b4c28c84dc6dedc18a35db7a38dcd3c95d9fe88dff2437bfe7beb27229b1cdc2"
+    }
+  ],
+  "open_items": [
+    "L1-L3 formal proof closure (dual-prelude moon prove in v4_proofs, Lean 4 theorems in JenevelleV4Kernels.lean, and MARS obligation binding) is owned by worker N04 consuming exported_pure_arithmetic_helpers_for_n04."
+  ]
+}
