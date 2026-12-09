@@ -4,17 +4,17 @@
 
 ### Requirement: HAS-079 Asset loader contract
 
-When an asset loader runs, the Hearth asset module shall pass it a reader for the asset bytes, the settings from the meta file or the loader defaults, and a load context, and store the returned asset or report the loader error with the path.
+When an asset loader runs, the Hearth asset module shall pass it a reader for the asset bytes, the loader settings from the meta file or else from the loader default meta, after any caller settings transform, and a load context for the asset path, finish the returned asset with that context, and report a loader error as an asset loader error that names the path and the loader, or a loader panic as a loader panic error.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/loader.rs:32`, `crates/bevy_asset/src/loader.rs:55`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/loader.rs:85`, `crates/bevy_asset/src/server/mod.rs:581`, `crates/bevy_asset/src/server/mod.rs:1379`, `crates/bevy_asset/src/server/mod.rs:1481`, `crates/bevy_asset/src/server/mod.rs:1512`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a loader that parses text
+- **GIVEN** a loader that parses text and no meta file for a.txt
 - **WHEN** a.txt is loaded
-- **THEN** the loader receives the file bytes and default settings and its asset is stored
+- **THEN** the loader receives the bytes of a.txt and its default settings and its returned asset is stored for a.txt
 
 #### Scenario: Negative control
 
@@ -24,17 +24,17 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-080 Loaded asset values
 
-The Hearth asset module shall give a loaded asset access to its value, its labeled sub-assets by label and by id, its label list and its type, and downcast a type-erased loaded asset only to its stored type.
+The Hearth asset module shall give a loaded asset access to its value, its labeled sub-assets by label and by id and its label list, report the stored type of a type-erased loaded asset, and downcast, take or get a type-erased loaded asset only as its stored type, returning the erased asset from a failed downcast and none from a failed take or get.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/loader.rs:144`, `crates/bevy_asset/src/loader.rs:220`, `crates/bevy_asset/src/loader.rs:302`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/loader.rs:180`, `crates/bevy_asset/src/loader.rs:190`, `crates/bevy_asset/src/loader.rs:201`, `crates/bevy_asset/src/loader.rs:251`, `crates/bevy_asset/src/loader.rs:261`, `crates/bevy_asset/src/loader.rs:302`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
 - **GIVEN** an erased loaded asset of type A with label x
-- **WHEN** it is downcast to A and to B
-- **THEN** the downcast to A succeeds with label x and the downcast to B returns the erased asset
+- **WHEN** it is downcast to B and the returned erased asset is then downcast to A
+- **THEN** the downcast to B returns the erased asset unchanged and the downcast to A succeeds with label x
 
 #### Scenario: Negative control
 
@@ -44,17 +44,19 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-081 Labeled assets in a load context
 
-When a loader adds a labeled sub-asset to its load context, the Hearth asset module shall give it a handle for the root path with that label, record it as a dependency-free sub-asset of the root, and make it available by label to later steps of the same load.
+When a loader adds a labeled sub-asset to its load context, the Hearth asset module shall return the handle for the root path with that label, store the sub-asset with the dependencies of its own nested context, replace any earlier sub-asset with the same label, and make it available by label and by id for the rest of the load.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/loader.rs:377`, `crates/bevy_asset/src/loader.rs:488`, `crates/bevy_asset/src/loader.rs:622`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/loader.rs:467`, `crates/bevy_asset/src/loader.rs:488`, `crates/bevy_asset/src/loader.rs:502`, `crates/bevy_asset/src/loader.rs:546`, `crates/bevy_asset/src/loader.rs:635`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
+Bevy tests as scenario evidence: `load_dependencies` (crates/bevy_asset/src/lib.rs:1064), `loading_two_subassets_does_not_start_two_loads` (crates/bevy_asset/src/lib.rs:2844).
+
 #### Scenario: Acceptance
 
-- **GIVEN** a loader that adds sub-assets A and B to a.cool.ron
-- **WHEN** the load finishes
-- **THEN** a.cool.ron#A and a.cool.ron#B resolve to those assets
+- **GIVEN** a loader for test.txt that adds sub-assets A and B to its load context
+- **WHEN** test.txt#A and test.txt#B are loaded
+- **THEN** the handles for test.txt#A and test.txt#B resolve to the assets the loader added under those labels
 
 #### Scenario: Negative control
 
@@ -64,29 +66,31 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HAS-082 Load context dependencies
 
-When a loader loads another path or reads raw bytes of another asset through its load context, the Hearth asset module shall record that path as a dependency of the asset being loaded and resolve the path relative to the loading asset.
+When a loader starts a deferred load of another path or reads the raw bytes of another asset through its load context, the Hearth asset module shall use that path as given from its asset source root without resolving it against the loading asset, record the handle of each started load as a dependency, and record a path whose bytes were read as a loader dependency.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/loader.rs:578`, `crates/bevy_asset/src/loader.rs:693`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/loader.rs:578`, `crates/bevy_asset/src/loader.rs:693`, `crates/bevy_asset/src/loader_builders.rs:113`, `crates/bevy_asset/src/loader_builders.rs:227`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
+Bevy tests as scenario evidence: `load_dependencies` (crates/bevy_asset/src/lib.rs:1064).
+
 #### Scenario: Acceptance
 
-- **GIVEN** a loader for a that loads b through its context
-- **WHEN** a finishes loading
-- **THEN** b is a dependency of a and the recursive state of a waits for b
+- **GIVEN** a.cool.ron that lists foo/b.cool.ron and c.cool.ron as dependencies
+- **WHEN** a.cool.ron is loaded
+- **THEN** its handles point to foo/b.cool.ron and c.cool.ron at the source root and the recursive load state of a.cool.ron waits for them
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that does not record read bytes as a dependency
+- **GIVEN** a fault-injected Hearth build: a build that does not record the deferred handle as a dependency
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-082 fails
 
 ### Requirement: HAS-083 Nested immediate loads
 
-When a loader performs an immediate nested load, the Hearth asset module shall load the dependency inside the current load, return its value and record it as a dependency, or fail that load with the unsupported sub-asset error for a nested path with a label.
+When a loader performs an immediate nested load, the Hearth asset module shall fail with the empty path error for an empty path or the unsupported sub-asset error for a path with a label, and otherwise load the asset inside the current load with its meta settings after any settings override, return its value or fail on a type mismatch, and record the path as a loader dependency with its processed hash.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/loader_builders.rs:32`, `crates/bevy_asset/src/lib.rs:2026`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/loader_builders.rs:266`, `crates/bevy_asset/src/loader_builders.rs:338`, `crates/bevy_asset/src/loader.rs:651`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -98,6 +102,12 @@ Bevy tests as scenario evidence: `error_on_nested_immediate_load_of_subasset` (c
 - **WHEN** the load runs
 - **THEN** it fails with a message that contains Requested to load an asset path (a.cool.ron#A) with a subasset, but this is unsupported
 
+#### Scenario: Nested value
+
+- **GIVEN** a.immediate whose loader immediately loads b.defer, whose loader defers a load of c.txt
+- **WHEN** a.immediate is loaded
+- **THEN** the value of b.defer is returned inside the load and the handle to c.txt it holds becomes loaded
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build: a build that returns the root asset
@@ -106,9 +116,9 @@ Bevy tests as scenario evidence: `error_on_nested_immediate_load_of_subasset` (c
 
 ### Requirement: HAS-084 Unapproved nested loads
 
-If a loader requests a nested load of an unapproved path while the mode is Deny, then the Hearth asset module shall give that dependency the default handle and still finish the outer load.
+If a loader requests a deferred nested load, typed or untyped, of an unapproved path while dependencies are loaded and the mode is Deny without override or is Forbid, then the Hearth asset module shall log the unapproved path error, return the default handle without starting a load or recording a dependency, and still finish the outer load.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/lib.rs:2256`, `crates/bevy_asset/src/lib.rs:2285`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/loader_builders.rs:113`, `crates/bevy_asset/src/loader_builders.rs:227`, `crates/bevy_asset/src/server/mod.rs:375`, `crates/bevy_asset/src/server/mod.rs:2075`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -116,9 +126,9 @@ Bevy tests as scenario evidence: `unapproved_path_deny_does_not_panic_in_nested_
 
 #### Scenario: Acceptance
 
-- **GIVEN** a loader whose asset depends on ../dep.cool.ron in Deny mode
-- **WHEN** the asset is loaded
-- **THEN** it is Loaded and its dependency field holds the default handle
+- **GIVEN** dependent.cool.ron that depends on ../a.cool.ron in Deny mode
+- **WHEN** dependent.cool.ron is loaded
+- **THEN** it is Loaded and its dependency list holds only the default handle
 
 #### Scenario: Negative control
 
@@ -128,20 +138,22 @@ Bevy tests as scenario evidence: `unapproved_path_deny_does_not_panic_in_nested_
 
 ### Requirement: HAS-085 Asset meta files
 
-The Hearth asset module shall read and write asset meta files in RON with the meta format version 1.0 and an asset action of Load with a loader and settings, Process with a processor and settings, or Ignore, plus processed info for processed assets.
+The Hearth asset module shall write new asset meta files in RON with meta_format_version 1.0, an asset action of Load with a loader and settings, Process with a processor and settings, or Ignore, omitting absent processed info, and read meta files back from RON without checking the format version.
 
-Source: Bevy v0.20.1 `crates/bevy_asset/src/meta.rs:31`, `crates/bevy_asset/src/meta.rs:70`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/meta.rs:31`, `crates/bevy_asset/src/meta.rs:54`, `crates/bevy_asset/src/meta.rs:63`, `crates/bevy_asset/src/meta.rs:188`, `crates/bevy_asset/src/loader.rs:106`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
+Bevy tests as scenario evidence: `writes_default_meta_for_loader` (crates/bevy_asset/src/lib.rs:3065).
+
 #### Scenario: Acceptance
 
-- **GIVEN** a meta file with meta_format_version 1.0 and a Load action
-- **WHEN** it is deserialised
-- **THEN** the action names the loader and holds its settings
+- **GIVEN** a registered loader CoolTextLoader with unit settings
+- **WHEN** the default meta file for abc.cool.ron is written
+- **THEN** the file holds meta_format_version 1.0 and a Load action naming bevy_asset::tests::CoolTextLoader with settings () and no processed info
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that accepts format version 2.0 without error
+- **GIVEN** a fault-injected Hearth build: a build that writes meta_format_version 2.0
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HAS-085 fails

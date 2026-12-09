@@ -49,7 +49,7 @@ Every exception waits for owner sign-off.
 ## Owner decisions requested
 
 - EXC-HAS-001 sign-off.
-- Known Bevy bugs pinned by Bevy tests: `loading_two_subassets_does_not_start_two_loads` (`crates/bevy_asset/src/lib.rs:2844`, issue 12756) and `get_strong_handle_prevents_reload_when_asset_still_alive` (`lib.rs:2912`, issue 20651) assert a started load count of 2 where the intended count is 1. HAS-077 and HAS-069 state the intended handle behaviour and do not pin the count; the owner decides whether Hearth mirrors the extra load.
+- Known Bevy bugs pinned by Bevy tests: `loading_two_subassets_does_not_start_two_loads` (`crates/bevy_asset/src/lib.rs:2844`, issue 12756) and `get_strong_handle_prevents_reload_when_asset_still_alive` (`lib.rs:2912`, issue 20651) assert a started load count of 2 where the intended count is 1. Since the W3 correction (faithful to Bevy source), the HAS-077 acceptance scenario mirrors the started load count of 2 that Bevy produces, and HAS-069 does not pin a count; the owner decides whether Hearth keeps the extra load or fixes it.
 - Bridge gaps BG-01..BG-12 (design.md), in particular BG-01 (fetch, shared with hearth-3d BG-13) and BG-06 (PCM playback on wasm-gc).
 
 ## Not in this change
