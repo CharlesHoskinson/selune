@@ -2,7 +2,7 @@
 
 ## 1. Specification (this change)
 
-- [ ] 1.1 Write 163 EARS requirements (HTD-001..HTD-163) in requirements.json with uid and statement_digest, one spec.md per capability (13 capabilities). Lint each spec.md with the factory EARS linter `--openspec --require-ids`; run `drwatt --root openspec/changes/hearth-3d validate`. Counts and exit codes go to run/receipts/W2-08-3D.json.
+- [ ] 1.1 Write 166 EARS requirements (HTD-001..HTD-166) in requirements.json with uid and statement_digest, one spec.md per capability (13 capabilities). Lint each spec.md with the factory EARS linter `--openspec --require-ids`; run `drwatt --root openspec/changes/hearth-3d validate`. Counts and exit codes go to run/receipts/W2-08-3D.json.
 - [ ] 1.2 Write libs/hearth/obligations_3d.mars, one open row per requirement with its covers line; run `./bin/selune mars check libs/hearth/obligations_3d.mars`.
 - [ ] 1.3 Write coverage.tsv (one row per row of the six coverage TSVs) and run `node checks/coverage_check.mjs`: 0 unmapped, 0 unknown ids.
 - [ ] 1.4 Positive controls: a copy of the change with one requirement deleted shows a count mismatch; a copy of coverage.tsv with one row deleted reports 1 unmapped row.
@@ -199,6 +199,9 @@
 - [ ] HTD-161 Light index per source: implement in libs/hearth with a native test, wire `checks/requirement solari HTD-161`. Spec: [specs/solari/spec.md#requirement-htd-161-light-index-per-source](specs/solari/spec.md#requirement-htd-161-light-index-per-source)
 - [ ] HTD-162 Ray tracing scene lights: implement in libs/hearth with a native test, wire `checks/requirement solari HTD-162`. Spec: [specs/solari/spec.md#requirement-htd-162-ray-tracing-scene-lights](specs/solari/spec.md#requirement-htd-162-ray-tracing-scene-lights)
 - [ ] HTD-163 Ray tracing scene bindings: implement in libs/hearth with a native test, wire `checks/requirement solari HTD-163`. Spec: [specs/solari/spec.md#requirement-htd-163-ray-tracing-scene-bindings](specs/solari/spec.md#requirement-htd-163-ray-tracing-scene-bindings)
+- [ ] HTD-164 Scattering medium presets: implement in libs/hearth with a native test, wire `checks/requirement environment-lighting HTD-164`. Spec: [specs/environment-lighting/spec.md#requirement-htd-164-scattering-medium-presets](specs/environment-lighting/spec.md#requirement-htd-164-scattering-medium-presets)
+- [ ] HTD-165 Mesh re-extraction zero-bit iteration: implement in libs/hearth with a native test, wire `checks/requirement pbr-mesh-pipeline HTD-165`. Spec: [specs/pbr-mesh-pipeline/spec.md#requirement-htd-165-mesh-re-extraction-zero-bit-iteration](specs/pbr-mesh-pipeline/spec.md#requirement-htd-165-mesh-re-extraction-zero-bit-iteration)
+- [ ] HTD-166 Gltf scene entity rotation: implement in libs/hearth with a native test, wire `checks/requirement gltf-loader HTD-166`. Spec: [specs/gltf-loader/spec.md#requirement-htd-166-gltf-scene-entity-rotation](specs/gltf-loader/spec.md#requirement-htd-166-gltf-scene-entity-rotation)
 
 ## 3. Follow-ups
 

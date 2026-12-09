@@ -190,8 +190,8 @@ bevy_pbr	struct	ViewGpuClusteringPipelineIds	crates/bevy_pbr/src/cluster/gpu.rs:
 bevy_pbr	fn	extract_clusters_for_gpu_clustering	crates/bevy_pbr/src/cluster/gpu.rs:1559	HTD-033
 bevy_pbr	const	MAX_UNIFORM_BUFFER_CLUSTERABLE_OBJECTS	crates/bevy_pbr/src/cluster/mod.rs:31	HTD-031
 bevy_pbr	const	CLUSTERED_FORWARD_STORAGE_BUFFER_COUNT	crates/bevy_pbr/src/cluster/mod.rs:39	HTD-031
-bevy_pbr	const	GPU_CLUSTERING_INITIAL_Z_SLICE_LIST_CAPACITY	crates/bevy_pbr/src/cluster/mod.rs:52	HTD-032
-bevy_pbr	const	GPU_CLUSTERING_INITIAL_INDEX_LIST_CAPACITY	crates/bevy_pbr/src/cluster/mod.rs:58	HTD-032
+bevy_pbr	const	GPU_CLUSTERING_INITIAL_Z_SLICE_LIST_CAPACITY	crates/bevy_pbr/src/cluster/mod.rs:52	HTD-033
+bevy_pbr	const	GPU_CLUSTERING_INITIAL_INDEX_LIST_CAPACITY	crates/bevy_pbr/src/cluster/mod.rs:58	HTD-033
 bevy_pbr	struct	GpuClusteredLight	crates/bevy_pbr/src/cluster/mod.rs:112	HTD-031
 bevy_pbr	struct	GlobalClusterableObjectMeta	crates/bevy_pbr/src/cluster/mod.rs:139	HTD-031
 bevy_pbr	struct	GpuClusteredLights	crates/bevy_pbr/src/cluster/mod.rs:161	HTD-031
@@ -248,7 +248,7 @@ bevy_pbr	struct	DeferredLightingPipeline	crates/bevy_pbr/src/deferred/mod.rs:199
 bevy_pbr	fn	init_deferred_lighting_layout	crates/bevy_pbr/src/deferred/mod.rs:390	HTD-082
 bevy_pbr	fn	insert_deferred_lighting_pass_id_component	crates/bevy_pbr/src/deferred/mod.rs:412	HTD-082
 bevy_pbr	fn	prepare_deferred_lighting_pipelines	crates/bevy_pbr/src/deferred/mod.rs:423	HTD-082
-bevy_pbr	struct	SkipDeferredLighting	crates/bevy_pbr/src/deferred/mod.rs:473	HTD-082
+bevy_pbr	struct	SkipDeferredLighting	crates/bevy_pbr/src/deferred/mod.rs:473	HTD-083
 bevy_pbr	struct	EnvironmentMapIds	crates/bevy_pbr/src/light_probe/environment_map.rs:79	HTD-034
 bevy_pbr	struct	EnvironmentMapViewLightProbeInfo	crates/bevy_pbr/src/light_probe/environment_map.rs:127	HTD-034
 bevy_pbr	struct	GeneratorBindGroupLayouts	crates/bevy_pbr/src/light_probe/generate.rs:72	HTD-040
@@ -524,7 +524,7 @@ bevy_pbr	struct	SetMeshViewEmptyBindGroup	crates/bevy_pbr/src/render/mesh.rs:447
 bevy_pbr	struct	SetMeshBindGroup	crates/bevy_pbr/src/render/mesh.rs:4496	HTD-070
 bevy_pbr	struct	DrawMesh	crates/bevy_pbr/src/render/mesh.rs:4657	HTD-070
 bevy_pbr	test	mesh_key_msaa_samples	crates/bevy_pbr/src/render/mesh.rs:4882	HTD-068
-bevy_pbr	test	atomic_u64_zero_bit_iter	crates/bevy_pbr/src/render/mesh.rs:4890	HTD-067
+bevy_pbr	test	atomic_u64_zero_bit_iter	crates/bevy_pbr/src/render/mesh.rs:4890	HTD-165
 bevy_pbr	const	MORPH_BUFFER_SIZE	crates/bevy_pbr/src/render/mesh_bindings.rs:21	HTD-071
 bevy_pbr	struct	MeshLayouts	crates/bevy_pbr/src/render/mesh_bindings.rs:207	HTD-071
 bevy_pbr	fn	new	crates/bevy_pbr/src/render/mesh_bindings.rs:246	HTD-071
@@ -623,8 +623,8 @@ bevy_light	struct	ScatteringMedium	crates/bevy_light/src/atmosphere.rs:135	HTD-0
 bevy_light	fn	new	crates/bevy_light/src/atmosphere.rs:159	HTD-044
 bevy_light	fn	with_label	crates/bevy_light/src/atmosphere.rs:173	HTD-044
 bevy_light	fn	with_density_multiplier	crates/bevy_light/src/atmosphere.rs:182	HTD-044
-bevy_light	fn	earth	crates/bevy_light/src/atmosphere.rs:197	HTD-043
-bevy_light	fn	mars	crates/bevy_light/src/atmosphere.rs:240	HTD-043
+bevy_light	fn	earth	crates/bevy_light/src/atmosphere.rs:197	HTD-164
+bevy_light	fn	mars	crates/bevy_light/src/atmosphere.rs:240	HTD-164
 bevy_light	struct	ScatteringTerm	crates/bevy_light/src/atmosphere.rs:285	HTD-044
 bevy_light	enum	Falloff	crates/bevy_light/src/atmosphere.rs:322	HTD-044
 bevy_light	fn	from_curve	crates/bevy_light/src/atmosphere.rs:380	HTD-044
