@@ -66,7 +66,8 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 When fields are moved out of a moving erased value, the Hearth moving value shall hand back the remainder as a possibly uninitialised value that runs no drop of its own, leaving each remaining field to be dropped by its own moving value after it is moved out.
 
-Source: Bevy v0.20.1 `bevy_ptr/src/lib.rs:546` (behaviour); type or entry point `bevy_ptr/src/lib.rs:830`.
+Source: Bevy v0.20.1 `bevy_ptr/src/lib.rs:546` (behaviour); type or entry point `bevy_ptr/src/lib.rs:353`.
+Field drop: a moving value drops its pointee when it is dropped, bevy_ptr/src/lib.rs:830.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 

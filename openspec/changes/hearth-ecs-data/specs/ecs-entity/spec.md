@@ -4,7 +4,7 @@
 
 ### Requirement: HEA-001 Entity bit round trip
 
-The Hearth entity type shall convert an entity to a 64-bit value whose low 32 bits are the bitwise complement of the index and whose high 32 bits are the generation, and convert that value back to an equal entity with the same index and generation.
+The Hearth entity type shall convert an entity to an opaque 64-bit value, meaningful only within the running app and not for saving or exchange between runs, whose low 32 bits are the bitwise complement of the index and whose high 32 bits are the generation, and convert that value back to an equal entity with the same index and generation.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/entity/mod.rs:566` (behaviour); type or entry point `bevy_ecs/src/entity/mod.rs:578`.
 
@@ -88,7 +88,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-005 Entity display form
 
-The Hearth entity type shall format an entity for display and for debugging as its index, the letter v and its generation, except for the placeholder entity, which it formats as PLACEHOLDER.
+The Hearth entity type shall format an entity for display and for debugging as its index, the letter v and its generation, or as PLACEHOLDER for the placeholder entity, padded to any requested width and alignment.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/entity/mod.rs:675` (behaviour); type or entry point `bevy_ecs/src/entity/mod.rs:662`.
 
@@ -97,8 +97,8 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 #### Scenario: Acceptance
 
 - **GIVEN** an entity with index 42 and the first generation, and the placeholder entity
-- **WHEN** both are formatted for display and for debugging
-- **THEN** the text is 42v0 for the first in both forms and PLACEHOLDER for the second in both forms
+- **WHEN** both are formatted for display and for debugging, and the first is also formatted left-aligned to width 5 and right-aligned to width 6
+- **THEN** the text is 42v0 for the first in both forms and PLACEHOLDER for the second in both forms, and the padded forms are 42v0 followed by one space and two spaces followed by 42v0
 
 #### Scenario: Negative control
 
@@ -280,9 +280,9 @@ Bevy tests used as scenario evidence: `entity_spawn_despawn_tracking`.
 
 ### Requirement: HEA-014 Spawn and despawn caller locations
 
-Where the bevy_ecs track_location feature is enabled, when an entity is spawned or despawned, the Hearth entity table shall record the source location of the spawning or despawning call after the despawn hooks and observers run.
+Where caller location tracking is enabled, as by the Bevy track_location feature, when an entity is spawned or despawned, the Hearth entity table shall record the source location of the spawning call at spawn and of the despawning call once the despawn observers and hooks have run.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/entity/mod.rs:1017` (behaviour); type or entry point `bevy_ecs/src/entity/mod.rs:1023`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1804` (behaviour); type or entry point `bevy_ecs/src/entity/mod.rs:1023`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -324,7 +324,7 @@ Bevy tests used as scenario evidence: `spawning_with_manual_entity_allocation`.
 
 ### Requirement: HEA-016 Despawn without free
 
-When an entity is despawned without freeing, the Hearth world shall return the identifier with the same index and the next generation without releasing it to the allocator, and return no identifier for an entity that is not spawned.
+When an entity is despawned without freeing, the Hearth world shall return the identifier with the same index and the next generation without releasing it to the allocator, and for an entity that is not spawned return no identifier from the plain form and an entity-not-spawned despawn error from the fallible form.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1868` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:1655`.
 
@@ -334,7 +334,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 - **GIVEN** a live entity E and an entity F allocated but not spawned
 - **WHEN** E and F are despawned without freeing and 100 entities are allocated
-- **THEN** the result for E has the index of E and the next generation, no allocation returns it, and the result for F is no identifier
+- **THEN** the result for E has the index of E and the next generation, no allocation returns it, the plain form returns no identifier for F, and the fallible form returns the valid-but-not-spawned despawn error for F
 
 #### Scenario: Negative control
 
@@ -387,3 +387,24 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 - **THEN** the requirement check for HEA-018 fails
 
 Bevy tests used as scenario evidence: `world_ids_unique`.
+
+### Requirement: HEA-239 Entity table length counts allocated indices
+
+The Hearth entity table shall report as its length the number of entity indices that the allocator has handed out, without padding to the capacity of its storage.
+
+Source: Bevy v0.20.1 `bevy_ecs/src/entity/mod.rs:1079` (behaviour as documented: the count of currently allocated entity indices); type or entry point `bevy_ecs/src/entity/mod.rs:1082`.
+Deviation from Bevy v0.20.1: Bevy returns the length of its metadata table, which grows only when an index gets a location or is freed and is then padded to the vector capacity, so the result contradicts its own documentation; Hearth returns the documented count (ruling Q5-rule), citing `bevy_ecs/src/entity/mod.rs:972` and `bevy_ecs/src/entity/mod.rs:974`. No Bevy test pins the padded value.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a new entity table and its allocator
+- **WHEN** 3 entity indices are allocated, then the first one is spawned
+- **THEN** the length is 3 after the allocation and still 3 after the spawn
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that reports the storage capacity as the length
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-239 fails

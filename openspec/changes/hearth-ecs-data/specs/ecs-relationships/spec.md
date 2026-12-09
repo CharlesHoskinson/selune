@@ -154,7 +154,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 When a relationship component is inserted with the skip hook mode, or with the run-if-not-linked hook mode on a linked-spawn relationship, the Hearth world shall leave the target collections of both the old and the new target unchanged.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:159` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:1030`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:159` (behaviour, new target) and `bevy_ecs/src/relationship/mod.rs:227` (behaviour, old target); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:1030`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -260,9 +260,10 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-129 Insert related entities at an index
 
-When related entities are inserted at an index into a vector collection, the Hearth world shall place each one at the index plus its list offset clamped to the collection length, moving the entity that held that slot to the end of the collection.
+When related entities are inserted at an index into an ordered collection, the Hearth world shall place each listed entity at the index plus its list offset clamped to the collection length, shifting the entities at and after that slot one place toward the end without changing their relative order.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:94` (behaviour); type or entry point `bevy_ecs/src/relationship/relationship_source_collection.rs:190`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:94` (behaviour); type or entry point `bevy_ecs/src/relationship/related_methods.rs:87`.
+Method resolution: `place` and `place_most_recent` call `self.insert` on a `Vec<Entity>`, which resolves to the inherent stable `Vec::insert`, not the swapping trait method at `relationship_source_collection.rs:190`, citing `bevy_ecs/src/relationship/relationship_source_collection.rs:226` and `bevy_ecs/src/relationship/relationship_source_collection.rs:234`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -270,11 +271,11 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 - **GIVEN** a parent with children A, B and C
 - **WHEN** D is inserted at index 0 and then E at index 10
-- **THEN** the children read D, B, C, A, E
+- **THEN** the children read D, A, B, C, E
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that shifts B, C and A right instead of moving A to the end
+- **GIVEN** a fault-injected Hearth build that moves the displaced entity A to the end of the collection
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-129 fails
 

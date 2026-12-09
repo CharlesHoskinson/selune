@@ -4,8 +4,8 @@
     {
       "id": "HEA-001",
       "uid": "135d784b-b124-48c0-8b9b-2aec09473ad0",
-      "statement": "The Hearth entity type shall convert an entity to a 64-bit value whose low 32 bits are the bitwise complement of the index and whose high 32 bits are the generation, and convert that value back to an equal entity with the same index and generation.",
-      "statement_digest": "sha256-ears-utf8-v1:903201e941b7d8c94f31832b9019584b654c4aa86017155df1cecdb92807479a",
+      "statement": "The Hearth entity type shall convert an entity to an opaque 64-bit value, meaningful only within the running app and not for saving or exchange between runs, whose low 32 bits are the bitwise complement of the index and whose high 32 bits are the generation, and convert that value back to an equal entity with the same index and generation.",
+      "statement_digest": "sha256-ears-utf8-v1:52e915c857fd11ee539ddd788ed895295f6fe4f870b0ec29cc0d766bc9a6633f",
       "specification": "specs/ecs-entity/spec.md#requirement-hea-001-entity-bit-round-trip",
       "check": [
         "bash",
@@ -60,8 +60,8 @@
     {
       "id": "HEA-005",
       "uid": "6c21bbf5-dcc2-4531-a13e-8506c7eb77a6",
-      "statement": "The Hearth entity type shall format an entity for display and for debugging as its index, the letter v and its generation, except for the placeholder entity, which it formats as PLACEHOLDER.",
-      "statement_digest": "sha256-ears-utf8-v1:c123e942ed159d313a08396bd4b0a9c49cea1cc7d05b5f748b27f922a9345477",
+      "statement": "The Hearth entity type shall format an entity for display and for debugging as its index, the letter v and its generation, or as PLACEHOLDER for the placeholder entity, padded to any requested width and alignment.",
+      "statement_digest": "sha256-ears-utf8-v1:665708f969348488d034932b2cf1decfb4a9df9ad906fea99135bc3c9483a371",
       "specification": "specs/ecs-entity/spec.md#requirement-hea-005-entity-display-form",
       "check": [
         "bash",
@@ -186,8 +186,8 @@
     {
       "id": "HEA-014",
       "uid": "ccc502fe-e4fb-46fb-9d93-dcb59f0c009e",
-      "statement": "Where the bevy_ecs track_location feature is enabled, when an entity is spawned or despawned, the Hearth entity table shall record the source location of the spawning or despawning call after the despawn hooks and observers run.",
-      "statement_digest": "sha256-ears-utf8-v1:b030fbc0110a15f4fd056d7f2a9036e46e1f224c920b3ad0d42b57aacb6ddba9",
+      "statement": "Where caller location tracking is enabled, as by the Bevy track_location feature, when an entity is spawned or despawned, the Hearth entity table shall record the source location of the spawning call at spawn and of the despawning call once the despawn observers and hooks have run.",
+      "statement_digest": "sha256-ears-utf8-v1:1539936eb383f0413bc4f8d501938f88407918c19beba0cb973fe59880651bc7",
       "specification": "specs/ecs-entity/spec.md#requirement-hea-014-spawn-and-despawn-caller-locations",
       "check": [
         "bash",
@@ -214,8 +214,8 @@
     {
       "id": "HEA-016",
       "uid": "9f7346f2-82b4-4090-9b73-74ab1c1a1be8",
-      "statement": "When an entity is despawned without freeing, the Hearth world shall return the identifier with the same index and the next generation without releasing it to the allocator, and return no identifier for an entity that is not spawned.",
-      "statement_digest": "sha256-ears-utf8-v1:c78ba3f725cf51575cc46158cabe7e47aab709f5f33b5059b19ded6770074378",
+      "statement": "When an entity is despawned without freeing, the Hearth world shall return the identifier with the same index and the next generation without releasing it to the allocator, and for an entity that is not spawned return no identifier from the plain form and an entity-not-spawned despawn error from the fallible form.",
+      "statement_digest": "sha256-ears-utf8-v1:35085e493029a6c4f72d516bfa5496e22fac36d48a0ee2e00e0f4ccb534ff315",
       "specification": "specs/ecs-entity/spec.md#requirement-hea-016-despawn-without-free",
       "check": [
         "bash",
@@ -270,8 +270,8 @@
     {
       "id": "HEA-020",
       "uid": "56e625bd-c287-413a-b7c4-28c53cfb92eb",
-      "statement": "The Hearth entity index map and entity index set shall keep each entry at the position of its first insertion and return entries by position and by range, returning no slice for a range outside the entries.",
-      "statement_digest": "sha256-ears-utf8-v1:59c2d7a8c4f97a407efced7af9879bed876ee83ff5fcd2b6f94281dfe770fb42",
+      "statement": "While no entry is removed, the Hearth entity index map and entity index set shall keep each entry at the position of its first insertion and return entries by position and by range, returning no slice for a range outside the entries.",
+      "statement_digest": "sha256-ears-utf8-v1:8fdd3bdd4572c75e99586312e96b52b1d9766e352aeecf2215df5930dcc3948e",
       "specification": "specs/ecs-entity-collections/spec.md#requirement-hea-020-entity-index-map-and-set-keep-insertion-order",
       "check": [
         "bash",
@@ -298,8 +298,8 @@
     {
       "id": "HEA-022",
       "uid": "05226c3e-4c2b-4779-b2f6-4d0d19122272",
-      "statement": "The Hearth entity set iterator shall yield each entity at most once, including after filtering, fusing, inspecting, reversing, skipping, taking or stepping it.",
-      "statement_digest": "sha256-ears-utf8-v1:495dea6e0a9cd29b6166fc733bafdc98f36137b843d7719dc1f92b76e0825895",
+      "statement": "The Hearth entity set iterator shall yield each entity at most once, including after filtering, fusing, inspecting, reversing, skipping, the skip-while adaptor, taking, the take-while adaptor, stepping, copying or cloning it.",
+      "statement_digest": "sha256-ears-utf8-v1:a7301c09a4abd42de71d4dd897dff3664fa2a79703d0c614a0eeead697c5f0dd",
       "specification": "specs/ecs-entity-collections/spec.md#requirement-hea-022-entity-set-iterators-yield-unique-entities",
       "check": [
         "bash",
@@ -368,8 +368,8 @@
     {
       "id": "HEA-027",
       "uid": "735b4119-ccc4-4961-a9f7-ad9c85d5efab",
-      "statement": "When a component is queued for registration through a shared registry view, the Hearth component registry shall return the id the component already has or reserve a new id at once, and register the component under that id at the next apply of queued registrations.",
-      "statement_digest": "sha256-ears-utf8-v1:f73c49e1f8351809d197e812d595dc3982541f03f1f2d1e3651671ed7b3c5f5a",
+      "statement": "When a component is queued for registration through a shared registry view, the Hearth component registry shall return the id the component already has or reserve a new id at once, and register the component under that id no later than the next apply of queued registrations.",
+      "statement_digest": "sha256-ears-utf8-v1:053c0b61865b5967c5cdfaf30810ffe584298a6914b9d061245bcf62484dfb70",
       "specification": "specs/ecs-component/spec.md#requirement-hea-027-queued-component-registration",
       "check": [
         "bash",
@@ -816,8 +816,8 @@
     {
       "id": "HEA-059",
       "uid": "dc12ff1e-d8b1-4fe5-a0c2-9a3c69c99b39",
-      "statement": "If non-send data is present and is touched on a thread other than the thread that inserted it, then the Hearth world shall panic on a read, write, replace or remove of it, and forget the value without running its drop behaviour on a world drop from that thread.",
-      "statement_digest": "sha256-ears-utf8-v1:5aa941020da5eaefd4f5194b9b147409f0d45c426ddfc96a98c38220dcceb798",
+      "statement": "If non-send data that is present is touched on a thread other than the thread that inserted it in a build that supports threads, then the Hearth world shall panic on a read, write, replace or remove of it, and forget the value without running its drop behaviour on a world drop from that thread.",
+      "statement_digest": "sha256-ears-utf8-v1:b5b05ac1e3019a68152ecfde01593f53ecbd1254ac6143e77ed882ac5c6fb730",
       "specification": "specs/ecs-storage/spec.md#requirement-hea-059-non-send-data-stays-on-its-thread",
       "check": [
         "bash",
@@ -1236,8 +1236,8 @@
     {
       "id": "HEA-088",
       "uid": "0a2d158b-4a12-4374-ba89-866efdc51dd1",
-      "statement": "When a world scope run by an entity handle ends, by return or by unwinding, the Hearth world shall refresh the cached location of the entity.",
-      "statement_digest": "sha256-ears-utf8-v1:56a78910c3b6308542f97e1b8443b1a6d2ec15d73f0309f60f12ad6c22ce3727",
+      "statement": "When a world scope run by an entity handle ends, by return or by a raised error that the scope propagates, the Hearth world shall refresh the cached location of the entity.",
+      "statement_digest": "sha256-ears-utf8-v1:77e6d0f6acd33b1fdac9b3b85c2bd47cde616a5546fda8129bd20dfc6cc4382b",
       "specification": "specs/ecs-world-access/spec.md#requirement-hea-088-world-scope-refreshes-the-entity-location",
       "check": [
         "bash",
@@ -1376,8 +1376,8 @@
     {
       "id": "HEA-098",
       "uid": "b95383cb-5467-480a-a438-05625ebc91cc",
-      "statement": "When a last-change-tick scope ends, by return or by unwinding, the Hearth world shall restore the last change tick from before the scope.",
-      "statement_digest": "sha256-ears-utf8-v1:67ed7690a1e436fcf6069658369f8ce6ce3b666dacdf7bcb05530949e11f0aca",
+      "statement": "When a last-change-tick scope ends, by return or by a raised error that the scope propagates, the Hearth world shall restore the last change tick from before the scope.",
+      "statement_digest": "sha256-ears-utf8-v1:02d92e33139cab044106c7d9aec69063f53ba5efcaf01713157f5405a4d9abea",
       "specification": "specs/ecs-world-access/spec.md#requirement-hea-098-last-change-tick-scope",
       "check": [
         "bash",
@@ -1432,8 +1432,8 @@
     {
       "id": "HEA-102",
       "uid": "292f8d37-cfd2-4482-9705-ffaad6431538",
-      "statement": "When messages are written through the world, the Hearth world shall return their message ids in write order, or return no ids and log an error for a message type that is not registered.",
-      "statement_digest": "sha256-ears-utf8-v1:0373fe41475bad086354d28975a229e445e52fa15436ff370070a8517973e1c2",
+      "statement": "When messages are written through the world, the Hearth world shall return their message ids in write order, or, for a world without a message buffer resource for that message type, return no ids and log an error, whether or not the type was registered.",
+      "statement_digest": "sha256-ears-utf8-v1:db15a2946052fd4e51cba32a2a1e83738b9bd760a9c2f5032b1620f60e91ff27",
       "specification": "specs/ecs-world-access/spec.md#requirement-hea-102-write-messages-through-the-world",
       "check": [
         "bash",
@@ -1502,8 +1502,8 @@
     {
       "id": "HEA-107",
       "uid": "dd1f8561-10fa-478a-9943-a50cfb27a9f0",
-      "statement": "Where debug assertions are enabled, the Hearth world cell shall panic with a forbidden-mutation message on each mutable world, resource or component access requested through a read-only world cell.",
-      "statement_digest": "sha256-ears-utf8-v1:6bb1149552e662d44900de15d6dafd02fffb3956e9c45cd195c45a923af6a9f5",
+      "statement": "Where debug assertions are enabled, the Hearth world cell shall panic with a forbidden-mutation message on each mutable world, resource or component access requested through a read-only world cell, except an assume-mutable typed resource access for an unregistered resource type, which returns no value.",
+      "statement_digest": "sha256-ears-utf8-v1:f85f1cab5c230018ec395b3dca56b5cb5555380f9e459dd8128593c87f877d00",
       "specification": "specs/ecs-world-access/spec.md#requirement-hea-107-read-only-world-cell",
       "check": [
         "bash",
@@ -1516,8 +1516,8 @@
     {
       "id": "HEA-108",
       "uid": "a57a11f5-7ec1-4ab0-9a60-387456501c92",
-      "statement": "When a resource scope runs, the Hearth world shall remove the resource for the duration of the closure and reinsert it on the same resource entity with the changes made by the closure, its added and changed ticks set to the change tick at reinsertion, after the closure returns.",
-      "statement_digest": "sha256-ears-utf8-v1:4f40815fcb9703b8e90b7d1965b5a5351866d240da76c3e7e4fa5ae2b17f828f",
+      "statement": "When a resource scope runs, the Hearth world shall remove the resource for the duration of the closure and, after the closure returns, reinsert it on the same resource entity, provided that entity still exists, with the changes made by the closure and its added and changed ticks set to the change tick at reinsertion.",
+      "statement_digest": "sha256-ears-utf8-v1:f28601b13363d7cd547b699d0f469802a916e64cafdd4e5a1b188962ee512779",
       "specification": "specs/ecs-resources/spec.md#requirement-hea-108-resource-scope",
       "check": [
         "bash",
@@ -1544,8 +1544,8 @@
     {
       "id": "HEA-110",
       "uid": "acee404d-7390-4a2b-8506-e97fdd657f9e",
-      "statement": "If the closure of a resource scope fails by raising an error or panicking, then the Hearth world shall reinsert the resource with the changes made by the closure before the failure propagates.",
-      "statement_digest": "sha256-ears-utf8-v1:8abb0cf56d646ca424493f1bcc3d15a53376f22e572c691284018bfa260b42d3",
+      "statement": "If the closure of a resource scope raises an error, then the Hearth world shall reinsert the resource with the changes made by the closure before the error propagates to the caller.",
+      "statement_digest": "sha256-ears-utf8-v1:2128806421d8bf31fbc3419bdf684194063a9333b55a9e40c82e08672a6fa0ec",
       "specification": "specs/ecs-resources/spec.md#requirement-hea-110-resource-scope-on-a-failing-closure",
       "check": [
         "bash",
@@ -1614,8 +1614,8 @@
     {
       "id": "HEA-115",
       "uid": "3d9249f6-f920-4006-925a-8c45ef6c79c3",
-      "statement": "When a resource is inserted, fetched or removed by component id, the Hearth world shall give the same result as the typed call for the resource with that id, except that a mutable fetch by id of an immutable resource returns no value.",
-      "statement_digest": "sha256-ears-utf8-v1:236450db54760f7005446448218473314e8a7373fb55c4b2c08a1b1d83a98a3c",
+      "statement": "When a resource is inserted, read, written or removed by component id, the Hearth world shall act on the same stored resource as the typed call for that id, report true for a removal that removed a value and false otherwise, and return no value for a mutable fetch by id of an immutable resource.",
+      "statement_digest": "sha256-ears-utf8-v1:a84c264f8a54421bf0b84611056e0eedac6d85b2ced03e5304c413edaf6aafa4",
       "specification": "specs/ecs-resources/spec.md#requirement-hea-115-resources-by-component-id",
       "check": [
         "bash",
@@ -1628,8 +1628,8 @@
     {
       "id": "HEA-116",
       "uid": "9da565dd-9d46-49e5-9f23-9eb3fe269978",
-      "statement": "The Hearth filtered resources view shall return each resource that exists and that its access set grants the needed access to, and a not-registered, no-access or does-not-exist fetch error for any other request.",
-      "statement_digest": "sha256-ears-utf8-v1:8ebc37005f3de02f4fcfc75e922740c8daad92d9ac775f36d225221820bb7ddf",
+      "statement": "The Hearth filtered resources view shall return each resource that exists and that its access set grants the needed access to, and a not-registered, no-access, does-not-exist or, for a mutable fetch of an immutable resource, immutable fetch error for any other request.",
+      "statement_digest": "sha256-ears-utf8-v1:f06c529250aa0b0a9f25c8f0ab97aa6d4a27d7b987120322677bf7e04b4e77f7",
       "specification": "specs/ecs-resources/spec.md#requirement-hea-116-filtered-resources",
       "check": [
         "bash",
@@ -1810,8 +1810,8 @@
     {
       "id": "HEA-129",
       "uid": "b63f5278-c247-4c8e-87c3-3906da139cce",
-      "statement": "When related entities are inserted at an index into a vector collection, the Hearth world shall place each one at the index plus its list offset clamped to the collection length, moving the entity that held that slot to the end of the collection.",
-      "statement_digest": "sha256-ears-utf8-v1:7a178214a8a32b8bba623ce1ffa424005547950992f23c8d06fca0a4cebdc624",
+      "statement": "When related entities are inserted at an index into an ordered collection, the Hearth world shall place each listed entity at the index plus its list offset clamped to the collection length, shifting the entities at and after that slot one place toward the end without changing their relative order.",
+      "statement_digest": "sha256-ears-utf8-v1:d3a90f4391778eae79feac2a7121c89f31f33734e07b055e605f630686fd0c18",
       "specification": "specs/ecs-relationships/spec.md#requirement-hea-129-insert-related-entities-at-an-index",
       "check": [
         "bash",
@@ -2062,8 +2062,8 @@
     {
       "id": "HEA-147",
       "uid": "0ce84cee-c162-4c0e-a899-1831e3c96bef",
-      "statement": "When an entity is cloned without linked cloning and without moving, the Hearth entity cloner shall register a cloned relationship source with its original target and give a cloned relationship target an empty source collection while copying its other data.",
-      "statement_digest": "sha256-ears-utf8-v1:e2e8a00cfd75ba0374b95d48c1369d380091380117e1ed0be5b5d596cb9fe71c",
+      "statement": "When an entity is cloned without moving and the relationship is not linked-spawn or linked cloning is off, the Hearth entity cloner shall register a cloned relationship source with its original target and give a cloned relationship target an empty source collection while copying its other data.",
+      "statement_digest": "sha256-ears-utf8-v1:34262259240a702ee4a0b598347ff850c82093622473629102537b77db9cd08a",
       "specification": "specs/ecs-entity-cloning/spec.md#requirement-hea-147-cloning-relationship-components-without-linking",
       "check": [
         "bash",
@@ -2104,8 +2104,8 @@
     {
       "id": "HEA-150",
       "uid": "8777f8fc-b0dd-4360-ace1-8455e8baae12",
-      "statement": "If the reflection clone function finds no type registry, no matching reflect-from-pointer data or no way to build the component, then the Hearth entity cloner shall skip that component without error and complete the clone of the other components.",
-      "statement_digest": "sha256-ears-utf8-v1:3abfeca64f8f7a92972fb5610ff81a1d91a3aef6920830d9f165b4e5688c9c21",
+      "statement": "If the reflection clone function finds no type registry, no matching reflect-from-pointer data, no way to build the component, or a from-world source value that cannot be converted to a dynamic value, then the Hearth entity cloner shall skip that component without panicking and complete the clone of the other components.",
+      "statement_digest": "sha256-ears-utf8-v1:8a32dd001243713d7cd379c852629be085b3510cdf285478d58bcb84832a4932",
       "specification": "specs/ecs-entity-cloning/spec.md#requirement-hea-150-components-that-reflection-cannot-clone",
       "check": [
         "bash",
@@ -2132,8 +2132,8 @@
     {
       "id": "HEA-152",
       "uid": "e98279b6-4994-4110-96da-087e23da8d5b",
-      "statement": "When the entities of a value are mapped, the Hearth entity mapper shall replace each entity the value holds, including entities inside optional values and collections, with the result of the mapper for that entity.",
-      "statement_digest": "sha256-ears-utf8-v1:1d7c67202c41a6adbc9543c26ffc5817a1cca1855cb725d36abd0d0430a11e90",
+      "statement": "When the entities of a value are mapped, the Hearth entity mapper shall replace each entity held in a field marked as an entity field, including entities inside optional values and collections, with the result of the mapper for that entity and leave unmarked fields unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:df260ec1bb402e88bef4278ece0bdb60cc5174e23ed21e6dadc8a623003e312b",
       "specification": "specs/ecs-entity-cloning/spec.md#requirement-hea-152-entity-mapping-in-components",
       "check": [
         "bash",
@@ -2160,8 +2160,8 @@
     {
       "id": "HEA-154",
       "uid": "19a3d488-16dd-4ab1-84d6-433c46c8beff",
-      "statement": "While an entity holds a registered disabling component, the Hearth query engine shall exclude the entity from every query whose filters and archetypal access do not mention that disabling component, even when the query reads that component optionally.",
-      "statement_digest": "sha256-ears-utf8-v1:fcfa40e5b786279750d1736a2cc694ed55151e986db5430f481000683003965f",
+      "statement": "While an entity holds a registered disabling component, the Hearth query engine shall exclude the entity from every query created during the presence of the default query filters whose filters and archetypal access do not mention that disabling component, even for a query that reads that component optionally.",
+      "statement_digest": "sha256-ears-utf8-v1:4fb75826d0bc70271d228a84036c81bfbe229022e9f33d0c4f101c3d1bc52ea4",
       "specification": "specs/ecs-disabling/spec.md#requirement-hea-154-disabled-entities-are-hidden-from-queries",
       "check": [
         "bash",
@@ -2216,8 +2216,8 @@
     {
       "id": "HEA-158",
       "uid": "9ea26cd7-cfb2-48c7-ac12-fad3da479233",
-      "statement": "Where reflection is enabled, the Hearth reflected component data shall insert, apply, remove, take, test for, read and copy a registered component on an entity through reflected values, with apply panicking on an entity that lacks the component or on an immutable component.",
-      "statement_digest": "sha256-ears-utf8-v1:3ddd48b7bc18974e4aaea95f95549823bdeca0a5ece1b06ba872489304a5b22f",
+      "statement": "Where reflection is enabled, the Hearth reflected component data shall insert, apply, remove, take, test for, read and copy a registered component on an entity through reflected values, with apply panicking on an entity that lacks the component or on an immutable component, mutable reads panicking on an immutable component and copy panicking on a source that lacks the component.",
+      "statement_digest": "sha256-ears-utf8-v1:560fe4be887ff04aabc2f242bd9d565737ce98b5faecd6f9ff6782d60df18ef2",
       "specification": "specs/ecs-reflect-integration/spec.md#requirement-hea-158-reflected-component-operations",
       "check": [
         "bash",
@@ -2272,8 +2272,8 @@
     {
       "id": "HEA-162",
       "uid": "8893fd11-9daf-4890-838e-bc4943ed7e11",
-      "statement": "Where reflection is enabled, the Hearth reflected entity commands shall insert reflected components and bundles and remove them by type path through the application type registry or a given registry, panicking on insert of an unregistered type and ignoring unknown type paths on remove.",
-      "statement_digest": "sha256-ears-utf8-v1:3c09a5b838592f9cc414a588d6c46909e51fe313459326ce36219f0338ca80c6",
+      "statement": "Where reflection is enabled, the Hearth reflected entity commands shall insert reflected components and bundles and remove them by type path through the application type registry or a given registry, panicking on insert of an unregistered type or of a type with neither component nor bundle reflection data, and ignoring unknown type paths on remove.",
+      "statement_digest": "sha256-ears-utf8-v1:2070ce68a9a187b289d31a31f15e6245852ce5ecf18125bbcdb45d99633fcdd0",
       "specification": "specs/ecs-reflect-integration/spec.md#requirement-hea-162-reflected-entity-commands",
       "check": [
         "bash",
@@ -2300,8 +2300,8 @@
     {
       "id": "HEA-164",
       "uid": "96c2649e-4103-4447-9700-74f1d54dcaa7",
-      "statement": "Where reflection is enabled, the Hearth reflected message data shall write a registered message built from a reflected value.",
-      "statement_digest": "sha256-ears-utf8-v1:9e43468ff19bd5f01339c9723f3cbf4b6522e8b3c8d2616449dc5b3ccee7d017",
+      "statement": "Where reflection is enabled, the Hearth reflected message data shall write a message of a registered type built from a reflected value into the message buffer of that type, and for a world without a buffer for that type drop the message and log an error.",
+      "statement_digest": "sha256-ears-utf8-v1:09560374e799e23c2c99f1e3a6941d893acfb52a4c6144d6e9b5a274df21505c",
       "specification": "specs/ecs-reflect-integration/spec.md#requirement-hea-164-reflected-messages",
       "check": [
         "bash",
@@ -2342,8 +2342,8 @@
     {
       "id": "HEA-167",
       "uid": "df98eb8f-75bc-43fe-a613-ccb088186949",
-      "statement": "Where automatic reflection registration is enabled, when an application type registry is created with derived types, the Hearth application type registry shall register every type that derives reflection.",
-      "statement_digest": "sha256-ears-utf8-v1:6781b2b79e4a4a779c629061fb6993b25960172873d1ba1fb42e16e446cdb733",
+      "statement": "Where automatic reflection registration is enabled, when an application type registry is created with derived types, the Hearth application type registry shall register every non-generic type that derives reflection together with its type dependencies.",
+      "statement_digest": "sha256-ears-utf8-v1:c0f7d142cb0eaf10165a66f777687728d3a5cdfa45f1a4aba1af132b3eff2acb",
       "specification": "specs/ecs-reflect-integration/spec.md#requirement-hea-167-application-registries",
       "check": [
         "bash",
@@ -2398,8 +2398,8 @@
     {
       "id": "HEA-171",
       "uid": "8e8fa094-102a-4ad9-8342-72676f9af41a",
-      "statement": "If a component annotation names an unsupported attribute, an invalid storage type, a duplicate required component, summary ticks together with sparse-set storage, or a clone behaviour on a relationship target, then the Hearth code generator shall reject the type with a compile error.",
-      "statement_digest": "sha256-ears-utf8-v1:d11e2805902c433ede2e783c2469d40971c5550a4ef234065b1a61bd77631445",
+      "statement": "If a component annotation names an unsupported attribute, an invalid storage type, a duplicate required component, summary ticks together with sparse-set storage whether declared or taken as the resource default, or a clone behaviour on a relationship target, then the Hearth code generator shall reject the type with a compile error.",
+      "statement_digest": "sha256-ears-utf8-v1:9f0293d9fb51c1cc42994c91737adbdf3697f9fce7c40de68ae97da1ac997ea7",
       "specification": "specs/codegen/spec.md#requirement-hea-171-invalid-component-annotations",
       "check": [
         "bash",
@@ -2440,8 +2440,8 @@
     {
       "id": "HEA-174",
       "uid": "b6c2dbcd-72e8-4c43-99d0-1a9a120b0c81",
-      "statement": "Where a type carries an event or entity-event annotation, the Hearth code generator shall emit an event whose target is the marked event-target field, else the field named entity, else the sole tuple field, with the propagation traversal, by default the parent relationship, and auto propagation setting.",
-      "statement_digest": "sha256-ears-utf8-v1:f8a29fa8dc6f3016f76793f86f28e702ef7deced308f59ca1e60fba7ce12817d",
+      "statement": "Where a type carries an event or entity-event annotation, the Hearth code generator shall emit an event whose target is the first field in declaration order that is named entity or marked as event target, or for a tuple struct its sole field or else its first marked field, with the propagation traversal, by default the parent relationship, and auto propagation setting.",
+      "statement_digest": "sha256-ears-utf8-v1:0bd1fa7e45131234addeee3f110553b77bc02184f7f49c42739a641141a2387c",
       "specification": "specs/codegen/spec.md#requirement-hea-174-event-code-generation",
       "check": [
         "bash",
@@ -2482,8 +2482,8 @@
     {
       "id": "HEA-177",
       "uid": "75b0a4d9-20ee-4704-9813-b1ab53a234b1",
-      "statement": "Where a type carries a system-parameter annotation, the Hearth code generator shall emit a system parameter whose access is the union of the accesses of its fields and whose validation fails with the name of the first field that fails validation.",
-      "statement_digest": "sha256-ears-utf8-v1:008afe9a4fe768622e2558f9209cf5fc76e221b778c98f67bc36085797d5f52c",
+      "statement": "Where a type carries a system-parameter annotation, the Hearth code generator shall emit a system parameter whose access is the union of the accesses of its fields and whose validation fails with the name of the first field in declaration order that fails validation and with that field's own message or its declared validation-message override.",
+      "statement_digest": "sha256-ears-utf8-v1:30b174c380b6af8b857eb07b17989c784e68abc6938be03d90730f7da9070821",
       "specification": "specs/codegen/spec.md#requirement-hea-177-system-parameter-code-generation",
       "check": [
         "bash",
@@ -3070,8 +3070,8 @@
     {
       "id": "HEA-219",
       "uid": "843747e4-890c-46a5-9515-24a2855a50de",
-      "statement": "The Hearth memory size shall choose the largest of bytes, kilobytes, megabytes, gigabytes and terabytes, each 1024 times the one before, in which the size is at least 1, using terabytes for every larger size.",
-      "statement_digest": "sha256-ears-utf8-v1:bfeaeff4623e8aa4bdbbbb83d88ddcb0123ad428bc82ad76c13a410aad7ae105",
+      "statement": "The Hearth memory size shall choose terabytes for a size of at least 1099511627776 bytes, gigabytes for at least 1073741824 bytes, megabytes for at least 1048576 bytes, kilobytes for at least 1024 bytes and bytes for every smaller size including zero.",
+      "statement_digest": "sha256-ears-utf8-v1:00590e74525efcd7a8db3fe6a2be75b2904cb0c0968c434f8bea9fefeb5dfb65",
       "specification": "specs/utils/spec.md#requirement-hea-219-memory-size-units",
       "check": [
         "bash",
@@ -3140,8 +3140,8 @@
     {
       "id": "HEA-224",
       "uid": "d7b11f92-c4ab-4d00-86f6-f7f81b966f4d",
-      "statement": "The Hearth generated identifier type shall give each new identifier a nonzero value that differs from every earlier identifier of that type in the process, and fail once the 32-bit identifier space is exhausted.",
-      "statement_digest": "sha256-ears-utf8-v1:bdf778f90b56e2951a68500749e738326798c1adf737aa199d67e4c01f04c6d6",
+      "statement": "The Hearth generated identifier type shall give the identifiers of each identifier type the values 1, 2, 3 and onwards in creation order within the process, and fail every creation after the identifier 4294967295.",
+      "statement_digest": "sha256-ears-utf8-v1:8fb75db702375de4825949dafe2b5e2be55792d8661d2f87c23e673c0a84aadb",
       "specification": "specs/utils/spec.md#requirement-hea-224-generated-unique-identifiers",
       "check": [
         "bash",
@@ -3176,6 +3176,188 @@
         "checks/requirement",
         "platform",
         "HEA-227"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEA-228",
+      "uid": "53d94e6d-0891-4f8f-8148-1a02ecb698a1",
+      "statement": "When the Hearth reload driver restarts an app after a rebuild, the Hearth world shall restore the world state from the scene snapshot taken before the restart, write exactly one HotPatched message and mark the HotPatchChanges resource as changed in the first update after the restart.",
+      "statement_digest": "sha256-ears-utf8-v1:caa9229a57e8c6c4b5a837b7bbcd99e4b4a8047ce85c5acd949e5eca2ab18fd5",
+      "specification": "specs/ecs-world-access/spec.md#requirement-hea-228-reload-announces-a-hot-patch-once",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-world-access",
+        "HEA-228"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEA-229",
+      "uid": "f808e013-dc51-4a41-8a86-0e6872a791be",
+      "statement": "If the closure of an entity resource scope raises an error, then the Hearth entity handle shall reinsert the resource with the changes made by the closure and refresh its cached entity location before the error propagates to the caller.",
+      "statement_digest": "sha256-ears-utf8-v1:d5f2d5bbfe5bfecfa16c3f455c4f2a89c92d6edd0044158cc87edbf590fb4c09",
+      "specification": "specs/ecs-world-access/spec.md#requirement-hea-229-entity-resource-scope-restores-on-a-raised-error",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-world-access",
+        "HEA-229"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEA-230",
+      "uid": "e15bc2ef-c2d4-45ad-bf57-ffbf0174f645",
+      "statement": "If the closure of an entity reborrow scope raises an error, then the Hearth entity handle shall refresh its cached entity location before the error propagates to the caller.",
+      "statement_digest": "sha256-ears-utf8-v1:18399d9c97f16519c5ebc49572a139b183f7370ee3348dd61b784087e0060dbf",
+      "specification": "specs/ecs-world-access/spec.md#requirement-hea-230-entity-reborrow-scope-restores-the-location-on-a-raised-error",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-world-access",
+        "HEA-230"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEA-231",
+      "uid": "1def8322-6a5d-461a-a905-3da20252024e",
+      "statement": "If the drop closure of a stored component value raises an error while an insert overwrites that value, then the Hearth world shall run the drop closure of the new value once, run no drop closure a second time for either value, and propagate the error to the caller of the insert.",
+      "statement_digest": "sha256-ears-utf8-v1:3163058ac0a472d485c21d665f0251db9914900a7486e4226b38dac2a9053b8a",
+      "specification": "specs/ecs-world-access/spec.md#requirement-hea-231-overwrite-with-a-failing-drop-closure",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-world-access",
+        "HEA-231"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEA-232",
+      "uid": "0c5a9b9a-8964-425e-aa7d-60362171af8c",
+      "statement": "Where the target is wasm-gc on the browser main thread, the Hearth sync primitives shall return at once from a barrier wait with one participant, from a block on a future that is already ready, and from a blocking receive on a buffered channel that holds a flushed batch.",
+      "statement_digest": "sha256-ears-utf8-v1:438ec412b88186832af983d604362f53404a24cb2410b5d42dffd22cb6e1e8ae",
+      "specification": "specs/platform/spec.md#requirement-hea-232-immediate-completions-on-the-browser-main-thread",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "platform",
+        "HEA-232"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEA-233",
+      "uid": "766fb5e1-5784-4c1a-997b-273b580eeecc",
+      "statement": "Where the target is wasm-gc on the browser main thread, when a barrier wait, a block on a future or a blocking channel operation cannot complete at once, the Hearth sync primitives shall suspend the calling async task and return control to the browser event loop until another task makes the wait complete.",
+      "statement_digest": "sha256-ears-utf8-v1:fd133f876c28e3f6e838750a3b29db41784e57a80ec3762c48c854abb0392799",
+      "specification": "specs/platform/spec.md#requirement-hea-233-cooperative-waits-yield-to-the-browser",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "platform",
+        "HEA-233"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEA-234",
+      "uid": "a8ee5da9-7ed2-4443-a273-a14f41ce9a69",
+      "statement": "Where the target is MoonBit native, the Hearth barrier shall block each of n OS threads that call wait until n threads have called wait, then release all of them and report exactly one of them as the leader.",
+      "statement_digest": "sha256-ears-utf8-v1:0fae9b929d73b95285f446130d7cd9f65bc7da84c493ad40df3d43f85c992f8c",
+      "specification": "specs/platform/spec.md#requirement-hea-234-native-barrier-across-os-threads",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "platform",
+        "HEA-234"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEA-235",
+      "uid": "7ae0c56a-ca7f-4bf9-9c4f-30add4fb198b",
+      "statement": "Where the target is MoonBit native, the Hearth buffered channel shall deliver each flushed batch of a sender on one OS thread to a blocking receive on another OS thread in flush order, and block the receiver until a batch arrives.",
+      "statement_digest": "sha256-ears-utf8-v1:a66c69591c7789a725aad78203920da7ea5ab3729fece12d07277152f108478a",
+      "specification": "specs/utils/spec.md#requirement-hea-235-native-buffered-channel-across-os-threads",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "utils",
+        "HEA-235"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEA-236",
+      "uid": "ccf2c3d7-0d68-4f83-b72f-a51c7dbc021b",
+      "statement": "Where the target is MoonBit native, the Hearth block on shall block the calling OS thread until a future that another OS thread completes is ready, and return its output.",
+      "statement_digest": "sha256-ears-utf8-v1:68aca496bc8860962fb6d54558b9b742e6cf0570b3d3d80186b66cc302812c92",
+      "specification": "specs/platform/spec.md#requirement-hea-236-native-block-on-a-future-completed-by-another-thread",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "platform",
+        "HEA-236"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEA-237",
+      "uid": "f636ea19-da50-498a-8a18-b83df0717e1b",
+      "statement": "The Hearth native host shall run a probe that executes allocating MoonBit code with garbage collection on OS threads created by the C host, and record the probe verdict and any fault it observes.",
+      "statement_digest": "sha256-ears-utf8-v1:7eaf8c8bf743dae907bcf4771c0a2e324a1b590ed401ebbda6d7b13cf53eccf7",
+      "specification": "specs/platform/spec.md#requirement-hea-237-native-thread-and-gc-probe",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "platform",
+        "HEA-237"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEA-238",
+      "uid": "80e40cde-d918-426c-9fdf-17db7f06ccfa",
+      "statement": "If the closure of a resource scope inserts a value of the scoped resource, then the Hearth world shall stop with a panic in debug builds, and in release builds log a warning and overwrite the inserted value with the scoped value at the end of the scope.",
+      "statement_digest": "sha256-ears-utf8-v1:130e6f32a54f220a1631ccf44e92fffa023dea7efe2ca7503703d5a9e866a0f7",
+      "specification": "specs/ecs-resources/spec.md#requirement-hea-238-resource-inserted-inside-its-own-scope",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-resources",
+        "HEA-238"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEA-239",
+      "uid": "6a46b85d-4d4d-4d38-b64c-2ca7f346b79d",
+      "statement": "The Hearth entity table shall report as its length the number of entity indices that the allocator has handed out, without padding to the capacity of its storage.",
+      "statement_digest": "sha256-ears-utf8-v1:0ead8509efeeee4275555caafa224077383326d02275eaf142372486c03e06aa",
+      "specification": "specs/ecs-entity/spec.md#requirement-hea-239-entity-table-length-counts-allocated-indices",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-entity",
+        "HEA-239"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEA-240",
+      "uid": "2c30754b-efed-4abf-adf2-cb9028ec74d8",
+      "statement": "If a settings-group annotation names an attribute other than group, key and file, or gives one of them a value that is not a string literal, then the Hearth code generator shall reject the type with a compile error that names the attribute.",
+      "statement_digest": "sha256-ears-utf8-v1:7c8a9f212ed272e407fee4400629c497183ee3d94770a3450527d0ff68a0f305",
+      "specification": "specs/codegen/spec.md#requirement-hea-240-settings-group-rejects-unsupported-attributes",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "codegen",
+        "HEA-240"
       ],
       "timeout": 180
     }

@@ -492,7 +492,7 @@ Bevy tests used as scenario evidence: `location_on_despawned_entity_panics`, `co
 
 ### Requirement: HEA-088 World scope refreshes the entity location
 
-When a world scope run by an entity handle ends, by return or by unwinding, the Hearth world shall refresh the cached location of the entity.
+When a world scope run by an entity handle ends, by return or by a raised error that the scope propagates, the Hearth world shall refresh the cached location of the entity.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1958` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:1950`.
 
@@ -501,8 +501,8 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 #### Scenario: Acceptance
 
 - **GIVEN** an entity handle for E with A
-- **WHEN** a world scope inserts B on E
-- **THEN** after the scope the handle reads B
+- **WHEN** a world scope inserts B on E and returns, and a second world scope removes B from E and then raises an error
+- **THEN** after the first scope the handle reads B, and after the second scope the error reaches the caller and the handle reads no B
 
 #### Scenario: Negative control
 
@@ -708,7 +708,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-098 Last change tick scope
 
-When a last-change-tick scope ends, by return or by unwinding, the Hearth world shall restore the last change tick from before the scope.
+When a last-change-tick scope ends, by return or by a raised error that the scope propagates, the Hearth world shall restore the last change tick from before the scope.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3371` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:3357`.
 
@@ -717,8 +717,8 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 #### Scenario: Acceptance
 
 - **GIVEN** a world whose last change tick is L
-- **WHEN** a scope with last change tick 0 runs
-- **THEN** inside the scope the tick reads 0 and afterwards it reads L
+- **WHEN** a scope with last change tick 0 runs and returns, and a second scope with last change tick 0 raises an error
+- **THEN** inside each scope the tick reads 0, after the first it reads L, and after the second the error reaches the caller and the tick reads L
 
 #### Scenario: Negative control
 
@@ -751,6 +751,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 When the world is flushed, the Hearth world shall complete the queued component registrations and then apply the queued commands in queue order.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3218` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:3217`.
+Known Bevy quirk: the doc comment of flush says queued entities are spawned, but v0.20.1 has no entity queue and flush only completes queued component registrations then applies commands, `bevy_ecs/src/world/mod.rs:3214`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -790,7 +791,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-102 Write messages through the world
 
-When messages are written through the world, the Hearth world shall return their message ids in write order, or return no ids and log an error for a message type that is not registered.
+When messages are written through the world, the Hearth world shall return their message ids in write order, or, for a world without a message buffer resource for that message type, return no ids and log an error, whether or not the type was registered.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3061` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:3057`.
 
@@ -798,9 +799,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a world with a registered message type M and an unregistered message type N
+- **GIVEN** a world that holds a message buffer for M inserted directly as a resource without message registration, and holds no message buffer for N
 - **WHEN** a batch of three M messages is written and then one N message is written
-- **THEN** three M ids in write order are returned, a reader reads three messages in that order, and the N write returns no id
+- **THEN** three M ids in write order are returned, a reader reads three messages in that order, and the N write returns no id and logs an error
 
 #### Scenario: Negative control
 
@@ -890,17 +891,18 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-107 Read-only world cell
 
-Where debug assertions are enabled, the Hearth world cell shall panic with a forbidden-mutation message on each mutable world, resource or component access requested through a read-only world cell.
+Where debug assertions are enabled, the Hearth world cell shall panic with a forbidden-mutation message on each mutable world, resource or component access requested through a read-only world cell, except an assume-mutable typed resource access for an unregistered resource type, which returns no value.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/world/unsafe_world_cell.rs:190` (behaviour); type or entry point `bevy_ecs/src/world/unsafe_world_cell.rs:249`.
+Known Bevy quirk: get_resource_mut_assume_mutable looks up the component id before any mutable-access check, so an unregistered resource type returns no value instead of panicking, `bevy_ecs/src/world/unsafe_world_cell.rs:621`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a debug build and a read-only world cell
-- **WHEN** mutable world, resource and component access is requested
-- **THEN** each request panics with a forbidden-mutation message
+- **GIVEN** a debug build, a world with resource R and an entity with C, and a read-only world cell, and an unregistered resource type U
+- **WHEN** mutable world access, mutable access to R, mutable access to C, and assume-mutable typed access to U are requested in separate runs
+- **THEN** each of the first three requests panics with a forbidden-mutation message and the request for U returns no value
 
 #### Scenario: Negative control
 
@@ -909,3 +911,93 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 - **THEN** the requirement check for HEA-107 fails
 
 Bevy tests used as scenario evidence: `as_unsafe_world_cell_readonly_world_mut_forbidden`, `as_unsafe_world_cell_readonly_resource_mut_forbidden`, `as_unsafe_world_cell_readonly_component_mut_forbidden`.
+
+### Requirement: HEA-228 Reload announces a hot patch once
+
+When the Hearth reload driver restarts an app after a rebuild, the Hearth world shall restore the world state from the scene snapshot taken before the restart, write exactly one HotPatched message and mark the HotPatchChanges resource as changed in the first update after the restart.
+
+Source: Bevy v0.20.1 `bevy_app/src/hotpatch.rs:44` (behaviour: one HotPatched message and HotPatchChanges set_changed per patch); type or entry point `bevy_ecs/src/lib.rs:143` and `bevy_ecs/src/lib.rs:155` (feature `hotpatching`).
+Exception substitute: council ruling Q1/EXC-HEA-001 (accept) keeps EXC-HEA-001; running code is not patched in place. This requirement states the substitute: rebuild, scene snapshot, restart, one HotPatched-equivalent message.
+
+Targets: MoonBit native and wasm-gc, when the app is built with the hot-reload option (the counterpart of feature `hotpatching`). Bridge ops: wasm-gc needs the host page to reinstantiate the rebuilt module (no ABI v3 op; see design.md bridge gaps); native restarts the process.
+
+#### Scenario: Acceptance
+
+- **GIVEN** an app with a hot-reload option, an entity with component A(7), and a system that counts HotPatched messages and runs when HotPatchChanges changed
+- **WHEN** the app module is rebuilt and the reload driver restarts the app and runs one update
+- **THEN** the entity with A(7) is present, the system read exactly 1 HotPatched message, HotPatchChanges reports changed in that update and not in the next one
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that writes the HotPatched message on every update after a restart
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-228 fails
+
+### Requirement: HEA-229 Entity resource scope restores on a raised error
+
+If the closure of an entity resource scope raises an error, then the Hearth entity handle shall reinsert the resource with the changes made by the closure and refresh its cached entity location before the error propagates to the caller.
+
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:709` (behaviour: world scope around the world resource scope); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:704`.
+Ruling Q1/EXC-HEA-002: recovery after a fatal MoonBit panic or trap stays excepted; scope restoration and error propagation are required for a raised MoonBit error.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a world with resource R(0) and a mutable entity handle for an empty entity E with cached location L0
+- **WHEN** an entity resource scope for R sets R to 1, inserts TestComponent(0) on E and then raises error X
+- **THEN** the caller receives error X, R(1) is present in the world, and the handle reports a location different from L0 that equals the world's location of E
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that loses R or keeps the stale location when the closure raises
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-229 fails
+
+Bevy tests used as scenario evidence: `entity_mut_resource_scope_panic` (error variant).
+
+### Requirement: HEA-230 Entity reborrow scope restores the location on a raised error
+
+If the closure of an entity reborrow scope raises an error, then the Hearth entity handle shall refresh its cached entity location before the error propagates to the caller.
+
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:2346` (behaviour: reborrow runs inside the world scope guard); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:2342`.
+Ruling Q1/EXC-HEA-002: recovery after a fatal MoonBit panic or trap stays excepted; scope restoration and error propagation are required for a raised MoonBit error.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a world and a mutable entity handle for an empty entity E with cached location L0
+- **WHEN** a reborrow scope inserts TestComponent(0) through the reborrowed handle and then raises error X
+- **THEN** the caller receives error X and the outer handle reports a location different from L0 that equals the world's location of E
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that keeps the stale location after a raised error in a reborrow scope
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-230 fails
+
+Bevy tests used as scenario evidence: `entity_mut_reborrow_scope_panic` (error variant).
+
+### Requirement: HEA-231 Overwrite with a failing drop closure
+
+If the drop closure of a stored component value raises an error while an insert overwrites that value, then the Hearth world shall run the drop closure of the new value once, run no drop closure a second time for either value, and propagate the error to the caller of the insert.
+
+Source: Bevy v0.20.1 `bevy_ecs/src/storage/blob_array.rs:395` (behaviour: drop disabled during the old drop, new value dropped on unwind); type or entry point `bevy_ecs/src/storage/blob_array.rs:387`.
+Ruling Q1/EXC-HEA-002: a drop closure that panics stays excepted (fatal in MoonBit); the same cleanup is required when the drop closure raises a MoonBit error.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a drop log and a component type whose value 0 has a drop closure that logs and then raises error X, and whose value 1 has a drop closure that logs
+- **WHEN** an entity is spawned with value 0, value 1 is inserted on it, and the world is dropped afterwards
+- **THEN** the insert raises error X to its caller and the drop log is exactly create 0, create 1, drop 0, drop 1
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops the new value twice or never when the old drop closure raises
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-231 fails
+
+Bevy tests used as scenario evidence: `panic_while_overwriting_component` (error variant).

@@ -48,7 +48,7 @@ Bevy tests used as scenario evidence: `duplicate_components_panic`.
 
 When a bundle is inserted in keep mode, the Hearth world shall insert only the bundle components that the entity does not hold.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/bundle/info.rs:285` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:1053`.
+Source: Bevy v0.20.1 `bevy_ecs/src/bundle/info.rs:285` and `bevy_ecs/src/bundle/insert.rs:502` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:1053`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 

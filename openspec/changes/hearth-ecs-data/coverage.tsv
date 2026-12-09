@@ -155,8 +155,8 @@ bevy_ecs	test	replace_diff_invariant_overlapping_unrelate_with_relate	crates/bev
 bevy_ecs	test	replace_diff_invariant_overlapping_unrelate_with_newly	crates/bevy_ecs/src/hierarchy.rs:1119	HEA-130
 bevy_ecs	test	replace_diff_invariant_newly_not_subset	crates/bevy_ecs/src/hierarchy.rs:1144	HEA-130
 bevy_ecs	test	child_replace_hook_skip	crates/bevy_ecs/src/hierarchy.rs:1160	HEA-124
-bevy_ecs	struct	HotPatched	crates/bevy_ecs/src/lib.rs:143	EXC-HEA-001
-bevy_ecs	struct	HotPatchChanges	crates/bevy_ecs/src/lib.rs:155	EXC-HEA-001
+bevy_ecs	struct	HotPatched	crates/bevy_ecs/src/lib.rs:143	HEA-228
+bevy_ecs	struct	HotPatchChanges	crates/bevy_ecs/src/lib.rs:155	HEA-228
 bevy_ecs	test	random_access	crates/bevy_ecs/src/lib.rs:219	HEA-089
 bevy_ecs	test	bundle_derive	crates/bevy_ecs/src/lib.rs:241	HEA-172
 bevy_ecs	test	spawning_with_manual_entity_allocation	crates/bevy_ecs/src/lib.rs:373	HEA-015
@@ -215,7 +215,7 @@ bevy_ecs	test	filtered_query_access	crates/bevy_ecs/src/lib.rs:1538	HRT-012
 bevy_ecs	test	multiple_worlds_same_query_get	crates/bevy_ecs/src/lib.rs:1557	HEA-095
 bevy_ecs	test	multiple_worlds_same_query_for_each	crates/bevy_ecs/src/lib.rs:1567	HEA-095
 bevy_ecs	test	resource_scope	crates/bevy_ecs/src/lib.rs:1576	HEA-108
-bevy_ecs	test	resource_scope_unwind	crates/bevy_ecs/src/lib.rs:1589	EXC-HEA-002
+bevy_ecs	test	resource_scope_unwind	crates/bevy_ecs/src/lib.rs:1589	HEA-110
 bevy_ecs	test	resource_scope_resources_cleared	crates/bevy_ecs/src/lib.rs:1608	HEA-108
 bevy_ecs	test	non_send_drop_from_different_thread	crates/bevy_ecs/src/lib.rs:1621	HEA-059
 bevy_ecs	test	non_send_drop_from_same_thread	crates/bevy_ecs/src/lib.rs:1644	HEA-059
@@ -824,7 +824,7 @@ bevy_ecs	fn	contains_spawned	crates/bevy_ecs/src/entity/mod.rs:913	HEA-010
 bevy_ecs	fn	check_can_spawn_at	crates/bevy_ecs/src/entity/mod.rs:922	HEA-015
 bevy_ecs	fn	entity_get_spawned_or_despawned_by	crates/bevy_ecs/src/entity/mod.rs:1023	HEA-014
 bevy_ecs	fn	entity_get_spawn_or_despawn_tick	crates/bevy_ecs/src/entity/mod.rs:1036	HEA-013
-bevy_ecs	fn	len	crates/bevy_ecs/src/entity/mod.rs:1082	HEA-012
+bevy_ecs	fn	len	crates/bevy_ecs/src/entity/mod.rs:1082	HEA-239
 bevy_ecs	fn	is_empty	crates/bevy_ecs/src/entity/mod.rs:1089	HEA-012
 bevy_ecs	fn	count_spawned	crates/bevy_ecs/src/entity/mod.rs:1096	HEA-012
 bevy_ecs	fn	any_spawned	crates/bevy_ecs/src/entity/mod.rs:1105	HEA-012
@@ -1543,7 +1543,7 @@ bevy_ecs	trait	FromWorld	crates/bevy_ecs/src/world/mod.rs:4074	HEA-105
 bevy_ecs	fn	new	crates/bevy_ecs/src/world/mod.rs:4181	NOT-API:drop-test helper declared inside the world test module
 bevy_ecs	fn	make_component	crates/bevy_ecs/src/world/mod.rs:4188	NOT-API:drop-test helper declared inside the world test module
 bevy_ecs	fn	finish	crates/bevy_ecs/src/world/mod.rs:4192	NOT-API:drop-test helper declared inside the world test module
-bevy_ecs	test	panic_while_overwriting_component	crates/bevy_ecs/src/world/mod.rs:4208	EXC-HEA-002
+bevy_ecs	test	panic_while_overwriting_component	crates/bevy_ecs/src/world/mod.rs:4208	HEA-231
 bevy_ecs	test	get_resource_by_id	crates/bevy_ecs/src/world/mod.rs:4244	HEA-115
 bevy_ecs	test	get_resource_mut_by_id	crates/bevy_ecs/src/world/mod.rs:4260	HEA-115
 bevy_ecs	test	iter_resources	crates/bevy_ecs/src/world/mod.rs:4284	HEA-115
@@ -1782,9 +1782,9 @@ bevy_ecs	test	entity_mut_get_by_id	crates/bevy_ecs/src/world/entity_access/mod.r
 bevy_ecs	test	entity_ref_get_by_id_invalid_component_id	crates/bevy_ecs/src/world/entity_access/mod.rs:101	HEA-090
 bevy_ecs	test	entity_mut_get_by_id_invalid_component_id	crates/bevy_ecs/src/world/entity_access/mod.rs:110	HEA-090
 bevy_ecs	test	entity_mut_resource_scope	crates/bevy_ecs/src/world/entity_access/mod.rs:122	HEA-108
-bevy_ecs	test	entity_mut_resource_scope_panic	crates/bevy_ecs/src/world/entity_access/mod.rs:137	EXC-HEA-002
-bevy_ecs	test	entity_mut_world_scope_panic	crates/bevy_ecs/src/world/entity_access/mod.rs:160	EXC-HEA-002
-bevy_ecs	test	entity_mut_reborrow_scope_panic	crates/bevy_ecs/src/world/entity_access/mod.rs:183	EXC-HEA-002
+bevy_ecs	test	entity_mut_resource_scope_panic	crates/bevy_ecs/src/world/entity_access/mod.rs:137	HEA-229
+bevy_ecs	test	entity_mut_world_scope_panic	crates/bevy_ecs/src/world/entity_access/mod.rs:160	HEA-088
+bevy_ecs	test	entity_mut_reborrow_scope_panic	crates/bevy_ecs/src/world/entity_access/mod.rs:183	HEA-230
 bevy_ecs	test	removing_sparse_updates_archetype_row	crates/bevy_ecs/src/world/entity_access/mod.rs:206	HEA-055
 bevy_ecs	test	removing_dense_updates_table_row	crates/bevy_ecs/src/world/entity_access/mod.rs:224	HEA-055
 bevy_ecs	test	retain_nothing	crates/bevy_ecs/src/world/entity_access/mod.rs:242	HEA-085
