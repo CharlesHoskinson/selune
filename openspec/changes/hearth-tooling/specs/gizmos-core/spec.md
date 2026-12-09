@@ -146,7 +146,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 When gizmo meshes update in the Last schedule and the frame storage of a group holds list or strip positions, the Hearth gizmo module shall move all its positions and colours into the gizmo asset of the group handle slot, or, for an empty slot, into a new enabled asset stored in that slot, and leave the frame storage empty.
 
-Source: Bevy v0.20.1 `crates/bevy_gizmos/src/lib.rs:296`; `crates/bevy_gizmos/src/lib.rs:300`; `crates/bevy_gizmos/src/lib.rs:317`.
+Source: Bevy v0.20.1 `crates/bevy_gizmos/src/lib.rs:175`; `crates/bevy_gizmos/src/lib.rs:296`; `crates/bevy_gizmos/src/lib.rs:300`; `crates/bevy_gizmos/src/lib.rs:317`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -244,9 +244,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-068 Retained gizmo component
 
-While an entity holds a gizmo component, the Hearth gizmo module shall extract it every frame for drawing with the gizmo asset of its handle, its line config and depth bias, the entity global transform as world-from-local and the entity render layers or else layer 0, independent of any gizmo group config.
+Where the PBR or sprite render feature is built, while an entity holds a gizmo component, the Hearth gizmo module shall extract it every frame for drawing with the gizmo asset of its handle, its line config and depth bias, the entity global transform as world-from-local and the entity render layers or else layer 0, independent of any gizmo group config.
 
-Source: Bevy v0.20.1 `crates/bevy_gizmos_render/src/retained.rs:35`; `crates/bevy_gizmos_render/src/retained.rs:60`; `crates/bevy_gizmos_render/src/retained.rs:75`.
+Source: Bevy v0.20.1 `crates/bevy_gizmos_render/src/lib.rs:108`; `crates/bevy_gizmos_render/src/retained.rs:35`; `crates/bevy_gizmos_render/src/retained.rs:60`; `crates/bevy_gizmos_render/src/retained.rs:70`; `crates/bevy_gizmos_render/src/retained.rs:75`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 

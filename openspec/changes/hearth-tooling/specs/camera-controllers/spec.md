@@ -124,9 +124,9 @@ Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.m
 
 ### Requirement: HXT-139 Free camera cursor grab
 
-When the grab mouse button or the grab toggle key of the single enabled free camera is just pressed and either grab is on afterwards, the Hearth camera controller module shall lock and hide the cursor of every focused window and leave unfocused windows unchanged.
+When the grab mouse button of the single enabled free camera is just pressed or just released or its grab toggle key is just pressed and either grab is on afterwards, the Hearth camera controller module shall lock and hide the cursor of every focused window and leave unfocused windows unchanged.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:337`; `crates/bevy_camera_controller/src/free_camera.rs:342`; `crates/bevy_camera_controller/src/free_camera.rs:388`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:337`; `crates/bevy_camera_controller/src/free_camera.rs:342`; `crates/bevy_camera_controller/src/free_camera.rs:345`; `crates/bevy_camera_controller/src/free_camera.rs:388`.
 
 Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -266,7 +266,7 @@ Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.m
 
 When a pan-orbit camera is created with default values, the Hearth camera controller module shall use a fixed Y-up orbit constraint without passing the poles, sensitivity 1, all motions enabled, smoothing of 10 milliseconds for pan, 30 for orbit and 60 for zoom, momentum damping 160, friction 0.2, momentum windows of 40 and 60 milliseconds, zoom limits of 0.000001 and 10 to the power 27 per pixel, an input debounce of 80 milliseconds and an anchor depth of -2.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:85`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/momentum.rs:29`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:25`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/zoom.rs:38`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:85`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:685`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:704`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:725`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/momentum.rs:29`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:25`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/zoom.rs:38`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -304,9 +304,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-148 Pan-orbit input smoothing
 
-When an input sample enters a pan-orbit input queue, the Hearth camera controller module shall set its smoothed value to the sample over n, n being one plus the number of queued samples no older than the smoothing window, plus from each such sample the smaller of its remaining fraction and 1 over n, plus the whole remaining fraction of each older sample, leave 1 minus 1 over n of the new sample for later, and keep at most 256 entries.
+When an input sample enters a pan-orbit input queue, the Hearth camera controller module shall set its smoothed value to the sample over n, n being one plus the number of queued samples no older than the smoothing window, or 1 for a queue holding no sample older than the window, plus from each such sample the smaller of its remaining fraction and 1 over n, plus the whole remaining fraction of each older sample, leave 1 minus 1 over n of the new sample for later, and keep at most 256 entries.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:108`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:139`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:108`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:113`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:139`.
 
 Bridge ops: none (host-free); bridge gaps: BG-07 (groups and gaps are defined in design.md).
 
@@ -324,9 +324,11 @@ Bridge ops: none (host-free); bridge gaps: BG-07 (groups and gaps are defined in
 
 ### Requirement: HXT-149 Pan-orbit motion end and momentum
 
-When a pan-orbit motion ends, the Hearth camera controller module shall enter momentum with the sum of the smoothed orbit or pan samples younger than the orbit or pan momentum window divided by one less than their count, zero for a non-finite result and none for zoom-only motion, and each update reduce the speed by the damping over 256 times the speed times 10 plus the friction times 40, times the frame time, floored at 0, ending momentum at a speed of 0.001 or less.
+When a pan-orbit motion ends, the Hearth camera controller module shall enter momentum with the mean of the smoothed orbit or pan samples younger than the orbit or pan momentum window, zero for an empty window or a non-finite result and none for zoom-only motion, and each update reduce the speed by the damping over 256 times the speed times 10 plus the friction times 40, times the frame time, floored at 0, ending momentum at a speed of 0.001 or less.
 
 Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:290`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:166`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/momentum.rs:43`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/momentum.rs:86`.
+
+Deviation from Bevy v0.20.1 (council ruling Q5-rule, fix): Bevy documents average_smoothed_value as the smoothed average over the window, but its count is raised only inside reduce, so it divides the sum by one less than the number of samples, overstating momentum and turning a single sample into an infinite and then zero velocity; Hearth divides by the sample count, citing `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:165` and `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:178`.
 
 Bridge ops: none (host-free); bridge gaps: BG-07 (groups and gaps are defined in design.md).
 
@@ -464,9 +466,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-154 Pan-orbit projection clipping
 
-When the pan-orbit projection systems run, the Hearth camera controller module shall set a perspective near plane to the absolute last anchor depth times the near clip multiplier, 0.05 by default, clamped to the near clip limits, and for an orthographic projection move the camera along its view axis so the anchor lies at the scale times 1000000 clamped to 1 to 1000000, shift the anchor depth by the same amount, set near to 0 and set far to the anchor distance before the move times 1 plus the far clip multiplier, 1 by default.
+When the pan-orbit projection systems run, the Hearth camera controller module shall set a perspective near plane to the absolute last anchor depth times the near clip multiplier, 0.05 by default, clamped to the perspective near clip limits, 0.000000001 to infinity by default, and for an orthographic projection move the camera along its view axis so the anchor lies at the scale times the scale-to-near-clip factor, 1000000 by default, clamped to the orthographic near clip limits, 1 to 1000000 by default, shift the anchor depth by the same amount, set near to 0 and set far to the anchor distance before the move times 1 plus the far clip multiplier, 1 by default.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:53`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:107`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:129`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:36`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:53`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:83`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:107`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:129`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 

@@ -184,7 +184,7 @@ Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.m
 
 ### Requirement: HXT-097 Transform gizmo scale drag
 
-While a scale drag is active and the left mouse button stays pressed, the Hearth gizmo module shall scale the drag-start scale of the dragged axis by 1 plus the sensitivity times the start-relative change of the projected cursor distance, or all axes by e to the view-handle drag distance times the sensitivity, keep changed components at 0.01 or more, and with a scale snap round the dragged axis, or every axis to the rounded X for the view handle, to at least the increment.
+While a scale drag is active and the left mouse button stays pressed, the Hearth gizmo module shall scale the drag-start scale of the dragged axis by 1 plus the sensitivity times the start-relative change of the projected cursor distance, or all axes by e to the view-handle drag distance times the sensitivity, keep changed components at 0.01 or more before any snap, and with a scale snap round the dragged axis, or every axis to the rounded X for the view handle, to at least the increment.
 
 Source: Bevy v0.20.1 `crates/bevy_gizmos/src/transform_gizmo.rs:591`; `crates/bevy_gizmos/src/transform_gizmo.rs:595`; `crates/bevy_gizmos/src/transform_gizmo.rs:602`; `crates/bevy_gizmos/src/transform_gizmo.rs:606`; `crates/bevy_gizmos/src/transform_gizmo.rs:623`; `crates/bevy_gizmos/src/transform_gizmo.rs:637`.
 
@@ -204,9 +204,9 @@ Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.m
 
 ### Requirement: HXT-098 Cursor confinement during drags
 
-Where cursor confinement is on, when a transform gizmo drag starts, the Hearth gizmo module shall save the primary window cursor grab mode and set it to confined, and restore the saved mode on the first later drag system run that finds the left mouse button not pressed.
+Where cursor confinement is on, when a transform gizmo drag starts, the Hearth gizmo module shall save the primary window cursor grab mode and set it to confined, and restore the saved mode on the first later drag system run that resolves a camera and a cursor position and finds the left mouse button not pressed.
 
-Source: Bevy v0.20.1 `crates/bevy_gizmos/src/transform_gizmo.rs:481`; `crates/bevy_gizmos/src/transform_gizmo.rs:651`.
+Source: Bevy v0.20.1 `crates/bevy_gizmos/src/transform_gizmo.rs:418`; `crates/bevy_gizmos/src/transform_gizmo.rs:422`; `crates/bevy_gizmos/src/transform_gizmo.rs:481`; `crates/bevy_gizmos/src/transform_gizmo.rs:651`.
 
 Bridge ops: OP-INPUT; bridge gaps: BG-03 (groups and gaps are defined in design.md).
 

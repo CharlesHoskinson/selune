@@ -2,7 +2,7 @@
 
 ## 1. Specification (this change)
 
-- [ ] 1.1 Write 184 EARS requirements (HXT-001..HXT-184) in requirements.json with uid and statement_digest, one spec.md per capability (12 capabilities). Lint each spec.md with the factory EARS linter `--openspec --require-ids`; run `drwatt --root openspec/changes/hearth-tooling validate`. Counts and exit codes go to run/receipts/W2-09-TOOLING.json.
+- [ ] 1.1 Write 185 EARS requirements (HXT-001..HXT-185) in requirements.json with uid and statement_digest, one spec.md per capability (12 capabilities). Lint each spec.md with the factory EARS linter `--openspec --require-ids`; run `drwatt --root openspec/changes/hearth-tooling validate`. Counts and exit codes go to run/receipts/W2-09-TOOLING.json.
 - [ ] 1.2 Write libs/hearth/obligations_tooling.mars, one open row per requirement with its covers line; run `./bin/selune mars check libs/hearth/obligations_tooling.mars`.
 - [ ] 1.3 Write coverage.tsv (one row per row of the eight coverage TSVs) and run `node checks/coverage_check.mjs`: 0 unmapped, 0 unknown ids.
 - [ ] 1.4 Positive controls: a copy of the change with one requirement deleted shows a count mismatch; a copy of coverage.tsv with one row deleted reports 1 unmapped row.
@@ -37,6 +37,7 @@
 - [ ] HXT-020 Completed transitions stop their animation: implement in libs/hearth with a native test, wire `checks/requirement animation-playback HXT-020`. Spec: [specs/animation-playback/spec.md#requirement-hxt-020-completed-transitions-stop-their-animation](specs/animation-playback/spec.md#requirement-hxt-020-completed-transitions-stop-their-animation)
 - [ ] HXT-021 Animation plugin schedule: implement in libs/hearth with a native test, wire `checks/requirement animation-playback HXT-021`. Spec: [specs/animation-playback/spec.md#requirement-hxt-021-animation-plugin-schedule](specs/animation-playback/spec.md#requirement-hxt-021-animation-plugin-schedule)
 - [ ] HXT-172 Seek time wraps for an unfinished animation: implement in libs/hearth with a native test, wire `checks/requirement animation-playback HXT-172`. Spec: [specs/animation-playback/spec.md#requirement-hxt-172-seek-time-wraps-for-an-unfinished-animation](specs/animation-playback/spec.md#requirement-hxt-172-seek-time-wraps-for-an-unfinished-animation)
+- [ ] HXT-185 Seek time clamps for a finished animation: implement in libs/hearth with a native test, wire `checks/requirement animation-playback HXT-185`. Spec: [specs/animation-playback/spec.md#requirement-hxt-185-seek-time-clamps-for-a-finished-animation](specs/animation-playback/spec.md#requirement-hxt-185-seek-time-clamps-for-a-finished-animation)
 
 <!-- animation-graph -->
 - [ ] HXT-022 New graph has one blend root: implement in libs/hearth with a native test, wire `checks/requirement animation-graph HXT-022`. Spec: [specs/animation-graph/spec.md#requirement-hxt-022-new-graph-has-one-blend-root](specs/animation-graph/spec.md#requirement-hxt-022-new-graph-has-one-blend-root)

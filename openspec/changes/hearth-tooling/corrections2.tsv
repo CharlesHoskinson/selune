@@ -1,0 +1,186 @@
+id	before	change	ruling	note
+HXT-001	correct	none	-	add_curve_to_target and add_variable_curve_to_target take max of finite domain end (lib.rs:290-292, 310-312); scenario recomputed: 5.
+HXT-002	correct	none	-	binary_search insert keeps ascending order per target, duration max with time (lib.rs:452-455); scenario recomputed.
+HXT-003	correct	none	-	matches sample_clamped (lib.rs:388-393) and test_sample_at_time (lib.rs:1876-1895); clamped value at 2 is (1,0,0).
+HXT-004	correct	none	-	usize length le bytes then UTF-8 (lib.rs:1371-1372), first 16 BLAKE3 bytes, from_sha1_bytes v5 (lib.rs:1374-1375); 14 paths at lib.rs:1835.
+HXT-005	correct	none	-	also unanimated when the target id has no threaded subgraph (lib.rs:1133-1149); not a statement change.
+HXT-006	correct	none	-	untargeted system uses return not continue when a graph is unloaded, skipping later players (lib.rs:1013-1014); no doc or test conflict, lead to decide.
+HXT-007	partial	citation	-	default at lib.rs:545-557; repeat default citation moved from doc comment lib.rs:485 to #[default] lib.rs:486.
+HXT-008	correct	none	-	is_finished lib.rs:566-571; scenario recomputed: completions 1 then 2, finished only after second.
+HXT-009	correct	none	-	update lib.rs:577-585, gated by unpaused and loaded clip lib.rs:1073-1077; 0.2+0.1*2=0.4; finished one keeps 1.2.
+HXT-010	correct	none	-	lib.rs:587-593; 0.1-0.2=-0.1 wraps to 0.9, completions 1, flag cleared at lib.rs:577 next advance.
+HXT-011	correct	none	-	lib.rs:594-596; 0.3>=0 counts a completion, seek time reset to 0.
+HXT-012	correct	none	-	advance skips paused lib.rs:1073; untargeted lib.rs:1018 and targeted lib.rs:1241 skip paused events.
+HXT-013	correct	none	-	start = or_default then replay (lib.rs:876-877, lib.rs:611-617); weight, speed, repeat, paused kept.
+HXT-014	partial	scenario	-	lib.rs:714-715; just-completed set selects looping branch lib.rs:1479, so GIVEN now states unfinished, flag off; window 0.9..0.9 empty.
+HXT-015	partial	statement,scenario,ruling	Q5-rule	fix: start>end slice panic lib.rs:1493-1509 reports none (rewind step added), window owned by HXT-053/173; quirks: lib.rs:578 drops seek window (pinned 1817), seek_all_by no clamp lib.rs:976
+HXT-016	correct	none	-	play = entry or_default lib.rs:883, stop = remove lib.rs:889.
+HXT-017	correct	none	-	lib.rs:967-968; 1*0.5=0.5, -2*0.5=-1.
+HXT-018	correct	none	-	transition.rs:84-100; 1/0.25=4 per second; retain cancels transition away from new node.
+HXT-019	partial	citation	-	citation transition.rs:129 (comment) to 130, added 134; 1-4*0.125=0.5, main gets 0.5.
+HXT-020	correct	none	-	transition.rs:151-156 stops and removes at weight <= 0.
+HXT-021	correct	none	-	lib.rs:1316-1340; graph threading is also first in the chain; six systems in order before TransformSystems::Propagate.
+HXT-022	correct	none	-	Checked graph.rs:494 and graph.rs:795; AnimationNodeType defaults to Blend at graph.rs:223.
+HXT-023	correct	none	-	All six add forms checked at graph.rs:543-669; indices 1 and 2 recomputed.
+HXT-024	partial	scenario	-	A reversed-order build also returned 1, 2, 3 under the root; THEN now pins each node to its clip (graph.rs:522, graph.rs:579).
+HXT-025	correct	none	-	Mask 8 recomputed. Group 64 or above: 1<<group panics in debug and wraps in release (graph.rs:737, graph.rs:768); outside the 0 to 63 range stated.
+HXT-026	correct	none	-	Accumulated mask graph.rs:1069; the check at lib.rs:1228 also runs before the node events fire.
+HXT-027	partial	scenario	-	With mask 0 a build that drops masks passed; GIVEN now uses mask 2 (graph.rs:884).
+HXT-028	correct	none	-	Checked graph.rs:888 and the ConvertToSerialized wrap at graph.rs:259.
+HXT-029	partial	scenario	-	The file was named .animgraph.ron, so a build that registers only animgraph.ron passed; now walk.animgraph (graph.rs:865).
+HXT-030	correct	none	-	Checked graph.rs:825, graph.rs:829 and graph.rs:831.
+HXT-031	correct	none	-	Order 3,2,5,4,1,0 recomputed from graph.rs:1076, graph.rs:1084 and graph.rs:1089.
+HXT-032	correct	none	-	Checked graph.rs:981.
+HXT-033	partial	statement,ruling	Q5-rule	Fix: subgraphs only for curve targets (graph.rs:1125) against relevance filter (graph.rs:1169) and lib.rs:337; now also for targeted-event targets, as HXT-171.
+HXT-034	partial	scenario	-	A build that starts from the first input also gave 3; the first weight is now 0.5, giving 2.5 against 3 (animatable.rs:42).
+HXT-035	partial	statement	-	The blend interpolates a running value that starts at identity, not from identity for each input (animatable.rs:182, animatable.rs:191).
+HXT-036	partial	scenario	-	The last input was also the heaviest, so a last-input build passed; the order is now swapped (animatable.rs:128).
+HXT-037	partial	scenario	-	A matrix lerp also gives translation 1 and 45 degrees; the scenario now checks scale 1, where the matrix lerp gives 0.707 (animatable.rs:134).
+HXT-038	correct	none	-	0.875 recomputed from animatable.rs:262 and animatable.rs:277.
+HXT-039	partial	scenario	-	A build keyed by name hash passed with one type; a second type with the same field name is added (animation_curves.rs:269).
+HXT-040	correct	none	-	The panics are documented at animation_curves.rs:248 and the code matches, so no Q5 fix.
+HXT-041	correct	none	-	Checked animation_curves.rs:235, lib.rs:850 and lib.rs:1304.
+HXT-042	correct	none	-	3 recomputed; the first child is the lowest index (lib.rs:1184, graph.rs:1084).
+HXT-043	correct	none	-	2 recomputed from animation_curves.rs:490 and animation_curves.rs:522.
+HXT-044	correct	none	-	Weight 0.25 and the clamp to 1 recomputed (lib.rs:1268, animation_curves.rs:381).
+HXT-045	correct	none	-	Checked animation_curves.rs:357 and animation_curves.rs:394.
+HXT-046	correct	none	-	4500.5 recomputed (animation_curves.rs:739).
+HXT-047	correct	none	-	Checked gltf_curves.rs:27 and gltf_curves.rs:252.
+HXT-048	partial	statement,scenario,citation,ruling	Q5-rule	The wide cubic slice panics (gltf_curves.rs:305) and the in-tangent and value args are swapped (gltf_curves.rs:401), Bevy issue 26646; statement widened to wide curves; 0.75 recomputed.
+HXT-049	correct	none	-	Checked gltf_curves.rs:136; the result has length 1.
+HXT-050	correct	none	-	Checked gltf_curves.rs:195 and cores.rs:592.
+HXT-051	partial	statement,ruling	Q5-rule	The doc at gltf_curves.rs:343 counts the times after dedup, but gltf_curves.rs:352 uses the raw count; the divisor now uses distinct finite times.
+HXT-052	correct	none	-	Checked morph.rs:107, morph.rs:169 and morph.rs:219.
+HXT-053	correct	none	-	Window recomputed from lib.rs:1493 and lib.rs:1498.
+HXT-054	partial	citation	-	lib.rs:1594 is the match arm; the citations now point at the forward and reverse wrap order (lib.rs:1595, lib.rs:1598).
+HXT-055	correct	none	-	Checked lib.rs:1474.
+HXT-056	correct	none	-	Defaults at config.rs:237 and :276 match; RenderLayers default is layer 0.
+HXT-057	correct	none	-	register (config.rs:201) calls insert (:196), which replaces; get_config_dyn :108 gives None when absent; iter :179.
+HXT-058	correct	none	-	Panic messages at config.rs:122 and :159 name T::type_path and init_gizmo_group.
+HXT-059	correct	none	-	Early return on existing storage lib.rs:144 keeps width 5; register :150, slot :154, storages and systems :159-178.
+HXT-060	correct	none	-	lib.rs:190 init then :194 insert replaces config and group value.
+HXT-061	correct	none	-	enabled cached at gizmos.rs:254; line :404 and linestrip :502 return early; scenario holds.
+HXT-062	correct	none	-	gizmos.rs:250 uses SystemParamValidationError::invalid, skipped=false at system_param.rs:2793.
+HXT-063	partial	citation	-	Added lib.rs:175 (update_gizmo_meshes in Last). lib.rs:300 mem::take moves buffers into the existing handle asset, so frame 2 reuses frame 1 asset; scenario 2 then 4 list positions holds.
+HXT-064	correct	none	-	lib.rs:294-295 inserts None for an existing key, keeping index-map position.
+HXT-065	correct	none	-	Recomputed: step 2 FixedFirst clears A (lib.rs:266), FixedLast keeps B (:256); frame 2 has no FixedFirst, propagate :279 re-adds B.
+HXT-066	correct	none	-	gizmos.rs:345 checks storage; else branch :353 clears all four vectors.
+HXT-067	correct	none	-	global.rs:20 Last before GizmoMeshSystems; :29-32 extend buffer fields directly, bypassing the enabled check.
+HXT-068	partial	statement,citation	-	Handle and render layers are only extracted with bevy_pbr or bevy_sprite_render (retained.rs:70); added that condition and cited render lib.rs:108 and retained.rs:70.
+HXT-069	correct	none	-	oklcha.rs:102-103: index 1 gives 2654435769*360/4294967295 = 222.49 degrees; index 0 gives 0.
+HXT-070	correct	none	-	lib.rs:109-121; aabb.rs:29, frustum.rs:62, skinned_mesh_bounds.rs:34 init groups; skinned gated by bevy_mesh at lib.rs:120.
+HXT-071	correct	none	-	Rechecked gizmos.rs:403,434,451,722,847: ray end start+vector, 2D z 0, 2 colours per segment; scenario 4 positions, ray to (0,2,0) recomputed.
+HXT-072	correct	none	-	Rechecked gizmos.rs:505-509 (colour resize len-1, NaN colour), 583-590 gradient, 935-937 NaN push; 2x3-point strips give 8 positions, NaN at 4 and 8.
+HXT-073	correct	none	-	Rechecked gizmos.rs:536 lineloop chains first,second,rest,first,second; single point twice, empty gives only separator; A,B,C,A,B plus separator.
+HXT-074	correct	none	-	Rechecked gizmos.rs:614,637-655 cube 10-point strip + 6 list points at +-0.5, aabb 682, rect_2d 907, rect_inner 941; 12 edges covered.
+HXT-075	correct	none	-	Rechecked arrows.rs:73-108,142: tip length 20/10=2, tip x 20-2/sqrt2=18.586, double end shafts from midpoint (10,0,0); 2D arrow extends z 0 (arrows.rs:165).
+HXT-076	correct	none	-	Rechecked arrows.rs:198-205,229-235 and basic.rs:19 GREEN 0.5019608; 2D keeps xy; base 2 gives tip 0.2.
+HXT-077	correct	none	-	Rechecked arcs.rs:100,110,488,513,523: quarter turn ceil(8)=8, 9 points (0,1) to (-1,0); 3D clamp to +-TAU.
+HXT-078	correct	none	-	Rechecked arcs.rs:276-283,298,409,423; f32 recompute: res 8, 24, 40 so 9, 25, 41 points; long 3D: TAU-a or -TAU-a, 0 stays 0.
+HXT-079	correct	none	-	Rechecked circles.rs:13 (sin,cos start +Y, res+1 points), 258, 301, 348 sphere circles rotated Z to each axis; 33 points default.
+HXT-080	correct	none	-	Rechecked cross.rs:40,73: +-half size per axis under isometry; half size 1 gives length 2.
+HXT-081	correct	none	-	Rechecked curves.rs:47,83 sample_iter flatten and 121,166 filter_map drop out-of-domain; 3 points + separator.
+HXT-082	partial	statement,scenario,ruling	Q5d	Lead edit kept; Source grid.rs:164,368,387,408,437 and Deviation cites 168,170,435,439 re-checked; 2x2 2D grid: Bevy 2+9 zero-length segs (dz=0, grid.rs:377,420), Hearth 2.
+HXT-083	correct	none	-	Rechecked rounded_box.rs:92-160,176-230,273,280 (radius min*0.1, arc res 8, swap for negative, line/rect/cube collapse); 2x4 gives 0.2, 9-point corners.
+HXT-084	partial	statement,citation	-	Codex HXT-084 applied: cite circles.rs:11,100,178, arcs.rs:102,523, dim2.rs:671 polyline strip plus each primitive call; arc default ceil(|a|/TAU*32) stated; 33/9 points rechecked.
+HXT-085	partial	statement,citation,ruling	Q5-rule	Cone base_resolution unused, drop uses height_resolution (dim3.rs:578 vs 657): Q5-rule fix. Statement now lists per-shape defaults; torus first cross-section twice (dim3.rs:858,892).
+HXT-086	correct	none	-	Rechecked stroke_text.rs:34-45,93-120,363 and font consts (cap 21, height 28, space 16, A 18, B 21); A\nB 21x72.8, A\tB 85x36.4.
+HXT-087	correct	none	-	Rechecked stroke_text.rs:132-155 (skip <2 points, join start+1), 262, 346; I glyph (4,21)-(4,0), adv 8, margin 8.4 gives (0,9.8)-(0,-11.2).
+HXT-088	correct	none	-	aabb.rs:81/:101 skip unless ViewVisibility present and true (:113); colour chain :85-88 and :105-108.
+HXT-089	correct	none	-	No visibility filter (frustum.rs:106,:120); 10-point strip (9 edges) plus 3 lines = 12; corners() None skips (:134).
+HXT-090	correct	none	-	skinned_mesh_bounds.rs:94-110 and :126; default white :70. Whole module is cfg bevy_mesh (lib.rs:43), covered by HXT-070.
+HXT-091	correct	none	-	Defaults transform_gizmo.rs:164-178 with consts :40, :46, :63 and enum defaults :105, :117; systems :244-245.
+HXT-092	correct	none	-	effective_space :755 forces Local in scale mode; gizmo_rotation :764 uses global rotation; scenario holds.
+HXT-093	correct	none	-	Strict < at :354 and :401 keeps first axis and axis over view; scale :316; 64 ring samples :725.
+HXT-094	correct	none	-	Macro :257-283; warn_once is once per call site (once.rs:28), so one warning per system.
+HXT-095	correct	none	-	Recomputed: snap_value(1.3,0.5)=1.5 at :543, plus start 0.1 gives 1.6; view handle snaps each component :521-526.
+HXT-096	correct	none	-	Recomputed: round(40/15)=3 gives 45 degrees (:565); premultiplied at :569.
+HXT-097	partial	statement	-	Floor 0.01 (transform_gizmo.rs:609) precedes snap (:623): inc 0.003 snaps 0.01 to 0.009, so statement now says before any snap. Scenario X: 0.05 floor-ok, snap 0, max 0.25.
+HXT-098	partial	statement,citation	-	Drag system returns before the end-drag check without a camera (:418) or cursor position (:422); statement now requires both; cited :418, :422.
+HXT-099	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-100	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-101	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-102	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-103	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-104	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-105	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-106	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-107	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-108	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-109	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-110	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-111	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-112	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-113	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-114	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-115	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-116	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-117	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-118	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-119	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-120	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-121	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-122	partial	scenario	-	Scenario fixed: one 1 s frame is clamped to 250 ms by virtual max_delta (bevy_time virt.rs:86,255); now 10 frames of 100 ms, x=10(1-e^-1). Default decay 1 at easy_camera.rs:16.
+HXT-123	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-124	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-125	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-126	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-127	partial	statement,citation	-	Codex finding accepted: plugin.rs:103-104 returns Err when a stored schedule yields no build metadata (already built, schedule.rs:617), so no file is written; added proviso and :104 cite.
+HXT-128	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-129	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-130	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-131	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-132	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-133	correct	none	-	Defaults match free_camera.rs:138-162.
+HXT-134	correct	none	-	Defaults match free_camera.rs:242-253.
+HXT-135	correct	none	-	free_camera.rs:311,313; scenario 10*0.04879016=0.4879016 rechecked.
+HXT-136	correct	none	-	free_camera.rs:353-377; W+D normalised gives length 5.
+HXT-137	correct	none	-	free_camera.rs:360-364; 5*e^-40 squared is below 1e-6 so velocity is 0.
+HXT-138	correct	none	-	free_camera.rs:59 RADIANS_PER_DOT=1/180, 400-416; 1800*0.2/180=2 rad clamped to pi/2.
+HXT-139	partial	statement,citation	-	A just-released grab button also sets the grab change, relocking while the toggle grab is on: free_camera.rs:345-347,381-390.
+HXT-140	correct	none	-	free_camera.rs:293-300,391-395.
+HXT-141	correct	none	-	free_camera.rs:421-453 (top key assigned last wins), zero angle fails Interval::new (bevy_curve interval.rs:65), 476-482.
+HXT-142	correct	none	-	pan_camera.rs:129-151.
+HXT-143	correct	none	-	pan_camera.rs:260-279; 500*0.1=50.
+HXT-144	correct	none	-	pan_camera.rs:283-315,205-207; (1-0.5)*10=5.
+HXT-145	correct	none	-	pan_camera.rs:383-397.
+HXT-146	partial	citation	-	Codex finding applied: values match; constraint, sensitivity, motion flags come from Default impls at component.rs:685,704,725, now cited.
+HXT-147	correct	none	-	component.rs:143-161,207-255.
+HXT-148	partial	statement,citation	-	With no queued entry older than the window, find returns None and window size is 1: smoothing.rs:108-114.
+HXT-149	partial	statement,ruling	Q5-rule	average_smoothed_value counts only reduce merges, dividing by n-1 against its doc (smoothing.rs:165,174,178); fixed to mean. Scenario 89.872 rechecked (momentum.rs:43-48).
+HXT-150	correct	none	-	motion.rs:41-50,100-107; component.rs:195-203.
+HXT-151	correct	none	-	component.rs:436-494, zoom.rs:52.
+HXT-152	correct	none	-	component.rs:529,537-595.
+HXT-153	correct	none	-	component.rs:529-535,597-604; axis (-oy,-ox,0), 100*0.005=0.5 rad about camera down.
+HXT-154	partial	statement,citation	-	Codex finding applied: ortho distance uses scale_to_near_clip and near_clip_limits, defaults 1e6 and 1..1e6 (projections.rs:83-90,107); perspective limits default 1e-9..inf (36-42).
+HXT-155	correct	none	-	pan_orbit_camera/mod.rs:198-209; controller/mod.rs:21-33.
+HXT-156	correct	none	-	dolly_zoom.rs:68-141,166-173,186-256.
+HXT-157	correct	none	-	look_to.rs:118-140,166-173,213-249.
+HXT-158	correct	none	-	look_to.rs:58-91.
+HXT-159	correct	none	-	anchor_indicator.rs:54-107; rays start 1.5 radii, length 1.5*0.4=0.6 radii.
+HXT-160	correct	none	-	independent_skybox.rs:86-97,132-172,177-225.
+HXT-161	correct	none	-	Rechecked lib.rs:100-125 cfg(feature) sprite/pbr branches, warnings at 114,121, RenderApp warning 124; scenario holds.
+HXT-162	correct	none	-	Rechecked lib.rs:152-220: disabled and empty-handle groups skipped, once! warnings, defaults 0 and 1, identity transform, WebGL padding cfg.
+HXT-163	correct	none	-	Rechecked lib.rs:401-432: <2 skip, strip count-1, list count/2, 6 vertices; 7 positions give 6 instances, 3 finite.
+HXT-164	correct	none	-	Rechecked lib.rs:467-507, pipeline_3d.rs:401: <=2 skip, count-2 instances, 6/3n/3 vertices; 5 positions, round 8 gives 3x24.
+HXT-165	partial	citation,ruling	Q5-rule	Fix: 3D line pipeline sets 16-byte alignment in fragment stage only (pipeline_3d.rs:148), against lines.wesl:15; Hearth pads both stages of every gizmo program.
+HXT-166	correct	none	-	Rechecked pipeline_3d.rs:299,306, pipeline_2d.rs:309,313 (unwrap_or_default layer 0), lines.wesl:118-128, pipeline_2d.rs:149-150 no depth write/test.
+HXT-167	correct	none	-	Rechecked transform_gizmo_render.rs:84,120-127 (unlit, cull None),160-358: 7+4+7 handles, layer 15, camera order 1; COLOR_X srgb(1,0,0.49) transform_gizmo.rs:51.
+HXT-168	correct	none	-	default_plugins.rs:5-106; wasm-gc default features lack multi_threaded target, unix/windows and http (Cargo.toml:136-199).
+HXT-169	correct	none	-	default_plugins.rs:163-170.
+HXT-170	partial	statement,citation	-	The asset reader also panics on an empty cell: bevy_asset/src/io/android.rs:23-26, like bevy_winit/src/lib.rs:132.
+HXT-171	partial	statement,scenario,citation,ruling	Q5-rule	fix: events-only targets get a subgraph (graph.rs:1125 vs 1169, lib.rs:337, 470); third condition dropped; U now gets one event; conflicts with HXT-033 (animation-graph) copy
+HXT-172	partial	scenario,split,ruling	Q5-rule	Scenario finished animation now ends at seek time 1, not 1.3; the finished-animation clamp (fix per lib.rs:533, :704 vs :598) split out to HXT-185.
+HXT-173	correct	none	-	Recomputed 0.75 then 0.5 (lib.rs:1504, lib.rs:1509, lib.rs:1548).
+HXT-174	correct	ruling,citation	Q5c	Lead edit kept; pipeline_3d.rs:150 frag-only PERSPECTIVE, :201 joints, line_joints.wesl:63 width/clip_b.w (quirk cite 62 to 63), lines.wesl:75,92,165 match; no perspective in pipeline_2d.rs.
+HXT-175	correct	none	-	Rechecked transform_gizmo_render.rs:413-470: requires materials, settings, state; scale dist*factor else 1 (20*0.1=2); mode filter; overlay copy.
+HXT-176	correct	none	-	Rechecked transform_gizmo_render.rs:421-431, transform_gizmo.rs:257-285: two unmarked cameras resolve to None (overlay excluded), root hidden.
+HXT-177	correct	none	-	Rechecked transform_gizmo_render.rs:129-147,456-476, INACTIVE_ALPHA 0.5 (transform_gizmo.rs:59): hover X 0.49*1.4=0.686, Y keeps (0,1,0.49).
+HXT-178	correct	none	-	Rechecked dim2.rs:17-20 (50, 25, 100000), 61, 494-506, 540-560 plane normal segment of length 50 offset 25, 637; scenario values hold.
+HXT-179	correct	none	-	Rechecked dim3.rs:17 (10000), 56, 144-170 plane grid 3x3 spacing 1, 198-205, 343, 923; segment line, polyline strip, triangle loop.
+HXT-180	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-181	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-182	correct	none	-	component.rs:444,473-479,496-506; 1-0.0015*100=0.85.
+HXT-183	correct	none	-	component.rs:483-492,516-522.
+HXT-184	correct	none	-	Statement, scenario values, cfg gates and Source lines match Bevy v0.20.1 code.
+HXT-185	new	new,ruling	Q5-rule	Split from HXT-172: a finished animation has its seek time clamped to [0, duration], fixing the overshoot against the docs at lib.rs:533 and :704.
