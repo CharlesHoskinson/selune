@@ -1,0 +1,3715 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "HEB-001",
+      "uid": "458f1fab-195a-490c-90d7-d8ca2141037a",
+      "statement": "When a query is iterated, the Hearth query engine shall yield the item of each entity that matches the query data and filter exactly once.",
+      "statement_digest": "sha256-ears-utf8-v1:1461e8dba2431f97781ec611fed1802dcdf9d8aabd0c3c679edaf3477161a7fa",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-001-query-iteration-visits-each-match-once",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-001"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-002",
+      "uid": "1fe49019-994b-4a64-8b83-e325e9f3ee1d",
+      "statement": "When a mutable query is converted to its read-only form, the Hearth query engine shall yield the same entities with read-only items.",
+      "statement_digest": "sha256-ears-utf8-v1:925da1ba825ca9c039b4dff14d1a07a86874e8a2f8dff8aad14c8f2b5c37e70d",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-002-read-only-query-view",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-002"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-003",
+      "uid": "57f201f1-1d9d-4b15-bb37-9c46c172e52c",
+      "statement": "When an archetype that matches a query is created after the query state was built, the Hearth query engine shall include the entities of that archetype in the next iteration.",
+      "statement_digest": "sha256-ears-utf8-v1:511459278bb179f942994b77d27e75bb596b01445c8a3ac29d77be287a7fc46c",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-003-query-state-tracks-new-archetypes",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-003"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-004",
+      "uid": "71106f7a-23ba-42ca-9e2a-570d2773eb13",
+      "statement": "If a query state is used with a world other than the world that created it, then the Hearth query engine shall reject the access with a world mismatch error.",
+      "statement_digest": "sha256-ears-utf8-v1:66703a49f167fa8966e111a63c00e473d99ae287f99a63fc0e8b49c641ad5d34",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-004-query-state-bound-to-one-world",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-004"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-005",
+      "uid": "46e2c3c7-bf4c-4f59-879b-01ca678c7190",
+      "statement": "When a query is asked for an entity that matches it, the Hearth query engine shall return the item of that entity.",
+      "statement_digest": "sha256-ears-utf8-v1:819b5fc905dd87660847da02b5c1b4e603852100e91af57205d79708e40c0e69",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-005-query-get-on-a-matching-entity",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-005"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-006",
+      "uid": "6034cd12-d22c-4567-bfd8-45c0b5d1c487",
+      "statement": "When a query is asked for several entities that all match it, the Hearth query engine shall return their items in the order of the requested entities.",
+      "statement_digest": "sha256-ears-utf8-v1:e00e6de31682cca63fecaa62a72efefa70d3a69f2b71f2f8cd5b6277e96847a6",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-006-query-get-many-in-input-order",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-006"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-007",
+      "uid": "9c8e851f-a02b-43cb-895e-f956db7c7495",
+      "statement": "If a mutable query is asked for a list of entities that contains the same entity twice, then the Hearth query engine shall return an aliased mutability error.",
+      "statement_digest": "sha256-ears-utf8-v1:0a3f8fb8ef8f0b0bf36eef72ce4f673dfc41bd953f46e9b5f05a74d529843966",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-007-mutable-get-many-rejects-duplicates",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-007"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-008",
+      "uid": "1f2a2a0e-6b53-4be9-84dd-f02410e83ef8",
+      "statement": "When a query is asked for its count, its emptiness or whether it contains an entity, the Hearth query engine shall answer from the same entity set that iteration yields.",
+      "statement_digest": "sha256-ears-utf8-v1:4f5a8d4f712b67bd6618808d8c4b3d02579223e7c35f432d48cdc350da020f31",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-008-query-count-emptiness-and-membership",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-008"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-009",
+      "uid": "c7d35f81-d7b9-4f17-a34d-77031d58688c",
+      "statement": "When the K-combinations of a query are iterated, the Hearth query engine shall yield each set of K distinct matching entities exactly once.",
+      "statement_digest": "sha256-ears-utf8-v1:eb1e9388996bd8edbffcc76b11e59b2f086a131e25857b45c0be0d8d9a129ded",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-009-query-combinations",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-009"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-010",
+      "uid": "ea46932f-21c8-412e-a13c-b3e431c295b9",
+      "statement": "When a query iterates a list of entities, the Hearth query engine shall yield one result per listed entity in list order, holding the item of each matching entity and a query entity error for each entity that does not match.",
+      "statement_digest": "sha256-ears-utf8-v1:b299b93c2f45b6c0cbc6f1b0f6d35931d50b5323fee64d0c8addf1ef4b5ed6b0",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-010-query-over-an-entity-list",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-010"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-011",
+      "uid": "8f239239-0fd4-4694-a16c-3605ccccbb32",
+      "statement": "When a matched entity-list iterator is advanced, the Hearth query engine shall yield the items of the listed entities that match the query in list order and skip the entities that do not match.",
+      "statement_digest": "sha256-ears-utf8-v1:89683abb4325779584824d2dc40eb670b27277a7180e2a1da142fdd0adb68bae",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-011-matched-entity-list-iteration",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-011"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-012",
+      "uid": "181b929f-97d3-4898-9d11-fe58d3d36a54",
+      "statement": "If an unwrapped entity-list iterator reaches an entity that does not match the query, then the Hearth query engine shall panic with the query entity error for that entity.",
+      "statement_digest": "sha256-ears-utf8-v1:48d6300bd2d9e995430edcca8943102d0ba393e6768c32192c0735af23f6717d",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-012-unwrapped-entity-list-iteration",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-012"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-013",
+      "uid": "97a911fd-e09c-401a-9670-cf530ad05d88",
+      "statement": "When a query iterator that has not been advanced is sorted by a key, the Hearth query engine shall yield all items in ascending key order and keep the iteration order of equal keys for stable sorts.",
+      "statement_digest": "sha256-ears-utf8-v1:88c020b51c6667da6f8bf218c56cd27848268c098ab49376a32d7c1f1b562654",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-013-sorted-query-iteration",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-013"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-014",
+      "uid": "69ae4bb4-a3fb-4392-8098-f476bfcaaf79",
+      "statement": "If a query iterator over a non-empty query is sorted after it has been advanced, then the Hearth query engine shall reject the sort.",
+      "statement_digest": "sha256-ears-utf8-v1:f328c61294c14db51229249c6605b9a3c7bea574433fa44cb5bb3a18f7a50220",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-014-sort-after-advancing",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-014"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-015",
+      "uid": "adab0480-04a5-4891-95ce-2a2eec5d28c3",
+      "statement": "When a query is iterated with par_iter, the Hearth query engine shall call the given function exactly once for each matching item.",
+      "statement_digest": "sha256-ears-utf8-v1:54044b411c989a244643c12c5dff883b424d137a38d39393dbc8bef95d6c2142",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-015-parallel-query-iteration",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-015"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-016",
+      "uid": "1f711a4a-7d45-44ba-a570-b06a3bc75dc1",
+      "statement": "When a dense query is iterated contiguously, the Hearth query engine shall yield one column slice per matched table so that the slices together cover every matching entity once.",
+      "statement_digest": "sha256-ears-utf8-v1:45535e163060c73625569361c343b91aa7cbf110cb2d847191ba44c4007a176d",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-016-contiguous-query-iteration",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-016"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-017",
+      "uid": "2e630ae5-c76a-44e0-a252-f4a6fc5f7f2d",
+      "statement": "If contiguous iteration is requested for a query that is not dense, then the Hearth query engine shall return a query-not-dense error.",
+      "statement_digest": "sha256-ears-utf8-v1:0693f0951d2c67e8c0617a416786a38ba511481c1a02dcd88a3cd143b98f4689",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-017-contiguous-iteration-of-a-sparse-query",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-017"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-018",
+      "uid": "11482d0a-cded-4237-92dd-c6e6d444bc0b",
+      "statement": "When a query is transmuted to query data whose access is covered by the original access, the Hearth query engine shall yield the entities of the original query with items of the new shape.",
+      "statement_digest": "sha256-ears-utf8-v1:4f79790ce7a9817b1c7ad80560165a598058e089b58a783459abefca5c861856",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-018-query-transmute-to-a-subset",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-018"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-019",
+      "uid": "6c3d87fb-e1ee-4494-9883-2a351107eb76",
+      "statement": "If a transmute requests data or mutability that the original query does not have, then the Hearth query engine shall reject the transmute.",
+      "statement_digest": "sha256-ears-utf8-v1:fb964bd23c41ea2361817b640213986376b0b68fc016c48d81df67febaacf083",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-019-query-transmute-beyond-the-original-access",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-019"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-020",
+      "uid": "8f1240fc-b9e6-42c4-babe-607e7919f348",
+      "statement": "When two queries are joined, the Hearth query engine shall yield exactly the entities that both queries match, with items of the joined data.",
+      "statement_digest": "sha256-ears-utf8-v1:1fd3627dddaecee89746ad562dfd8d7bcd1884b9a52d6f980688d977511dada5",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-020-query-join",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-020"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-021",
+      "uid": "8dc2322c-c522-4ded-a4a4-98b07eee2f3c",
+      "statement": "If a join requests data or a filter that neither joined query accesses, or mutable data after a read-only query, then the Hearth query engine shall reject the join.",
+      "statement_digest": "sha256-ears-utf8-v1:ce5e508a3f4db557cb8ef7cb9c7bf98e9d0914b1334321b0cf78ea79b1e384cf",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-021-query-join-beyond-the-combined-access",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-021"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-022",
+      "uid": "7d1d317d-42cd-4f91-b2c1-1684ec4d2afa",
+      "statement": "When a query is built from component identifiers with the query builder, the Hearth query builder shall produce a query that matches the same entities as the static query with the same terms.",
+      "statement_digest": "sha256-ears-utf8-v1:d5ebdab11656070dd4c469b97a2017443a7f9cc3c636b31edd644d9904aeb122",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-022-dynamic-query-builder",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-022"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-023",
+      "uid": "25ee6525-52ed-4eac-bac4-30d0919974f7",
+      "statement": "When a query requests an optional component, the Hearth query engine shall yield none for each matching entity that lacks the component.",
+      "statement_digest": "sha256-ears-utf8-v1:08ecaeb82bf311b93e86d62e8fc99df33a8bf8afdb756b319fec66e568745bac",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-023-optional-query-data",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-023"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-024",
+      "uid": "abcf3f39-9502-42ee-a85f-96002c26743a",
+      "statement": "When a query requests Has of a component, the Hearth query engine shall yield true for entities that hold the component and false for the others without filtering any entity.",
+      "statement_digest": "sha256-ears-utf8-v1:26fe3f2101f5ae982363acac8d591cb3216c1341e39aa6c66dc2955e393ac399",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-024-has-query-data",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-024"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-025",
+      "uid": "900531f2-f8cf-4d56-a76c-4d8b70864380",
+      "statement": "When a query requests AnyOf over a component tuple, the Hearth query engine shall yield every entity that holds at least one component of the tuple, with none for each absent member.",
+      "statement_digest": "sha256-ears-utf8-v1:3bde2ecfbea89bd6cd6eaf8621d88131f99acce29d6060e1c6684dabded54e28",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-025-anyof-query-data",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-025"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-026",
+      "uid": "4f70314a-033f-40d5-b6d6-9c00ba9b8d10",
+      "statement": "When a query requests spawn details, the Hearth query engine shall yield the tick and the source location at which each entity was spawned.",
+      "statement_digest": "sha256-ears-utf8-v1:9933a67c0a547fb5aaeb4b918fd9d11f47b7276a0d0132bc0899b2d438c87cf7",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-026-spawn-details-query-data",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-026"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-027",
+      "uid": "4c164acf-95b9-4688-8cd5-b7e16af60118",
+      "statement": "When a system runs a query with the Spawned filter, the Hearth query engine shall yield only entities spawned after the previous run of that system.",
+      "statement_digest": "sha256-ears-utf8-v1:4ca96de1a84b2826792fd6223c450b6ab745d2b748c217fab8b0a2ef30f611c2",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-027-spawned-filter",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-027"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-028",
+      "uid": "fe02a7f2-fd9a-470c-8831-0c559e783d32",
+      "statement": "When a query includes Allow of a component that a default query filter excludes, the Hearth query engine shall yield the entities that hold that component.",
+      "statement_digest": "sha256-ears-utf8-v1:35206a9cb719365ef135e3d97a6876a70ba9032f6e20ff009cfddfb5cf56c27e",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-028-allow-filter-bypasses-default-filters",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-028"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-029",
+      "uid": "dacf69a1-6fa2-4a21-af14-73e7b37cfb4c",
+      "statement": "When a query data item contains a nested query, the Hearth query engine shall give each item access to the nested query over the whole world with the nested query access added to the outer access.",
+      "statement_digest": "sha256-ears-utf8-v1:7a6e42d2cfe2cc8aff1780183fd7def6fbb37ba1ab365eabfe72fcbbd0d6eae2",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-029-nested-query-data",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-029"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-030",
+      "uid": "f894726a-12a1-4020-bb57-48f978045dde",
+      "statement": "The Hearth query engine shall accept a record type whose fields are query data terms as query data and yield one record per matching entity.",
+      "statement_digest": "sha256-ears-utf8-v1:e39659da48e02b7b2fc2fc5792f3ff69253d1a4dbcd172a13fa5d7e9699e9d8f",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-030-query-data-records",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-030"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-031",
+      "uid": "19e9916a-8f5f-449b-9017-a8643af984e1",
+      "statement": "If a Single parameter matches zero entities or more than one entity, then the Hearth scheduler shall skip the system without reporting an error.",
+      "statement_digest": "sha256-ears-utf8-v1:511839d862edcad51295ddabd3d2f82e6ca2d3e15d520ed85205b65727086c8b",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-031-single-parameter",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-031"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-032",
+      "uid": "573e6c1e-b4db-4aa4-bf1a-5df53b4319b5",
+      "statement": "If a Populated parameter matches no entity, then the Hearth scheduler shall skip the system without reporting an error.",
+      "statement_digest": "sha256-ears-utf8-v1:1b218cc2a9075196943802b13d3c65b8b42d8ef2ddfcb06abe1ae54dee1b19c7",
+      "specification": "specs/ecs-query/spec.md#requirement-heb-032-populated-parameter",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-query",
+        "HEB-032"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-033",
+      "uid": "1791601a-4fb0-4c58-9783-c968c3897583",
+      "statement": "When two component accesses are compared, the Hearth access model shall report them as compatible exactly in the case that neither access writes a component that the other access reads or writes.",
+      "statement_digest": "sha256-ears-utf8-v1:ad9cc1afa02aa2719937e4ec0929fb18253fc61abadbd49a9ad87a88b9fd3878",
+      "specification": "specs/ecs-access/spec.md#requirement-heb-033-read-and-write-compatibility",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-access",
+        "HEB-033"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-034",
+      "uid": "43a21c87-4cff-4f67-952c-9cc5d1b53a3f",
+      "statement": "When two accesses conflict, the Hearth access model shall report the set of conflicting component identifiers, or report all components for an access that covers every component.",
+      "statement_digest": "sha256-ears-utf8-v1:a501faa7f182f77d79cc41032b3b3eaf1722b661f8c1d637d74c8fa6ac7debea",
+      "specification": "specs/ecs-access/spec.md#requirement-heb-034-access-conflict-report",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-access",
+        "HEB-034"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-035",
+      "uid": "61440e8b-7298-468c-86d0-da132dc9392c",
+      "statement": "When two filtered accesses have filters that no single entity can satisfy together, the Hearth access model shall report them compatible even when their component accesses conflict.",
+      "statement_digest": "sha256-ears-utf8-v1:62e317c6378aa2f71c34b04650e24e93d94656f16c751ef1a5c50d4cc52b344c",
+      "specification": "specs/ecs-access/spec.md#requirement-heb-035-filter-disjoint-accesses",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-access",
+        "HEB-035"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-036",
+      "uid": "c2deef5e-dce4-49bb-8519-058095233565",
+      "statement": "When an access set is compared with another access set, the Hearth access model shall report a conflict exactly in the case that some pair of their filtered accesses conflicts.",
+      "statement_digest": "sha256-ears-utf8-v1:4833de84aeb9b9a9ab44769d916a0c5b8a27a1ea8b696c1167a414b7be09ec45",
+      "specification": "specs/ecs-access/spec.md#requirement-heb-036-system-access-set",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-access",
+        "HEB-036"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-037",
+      "uid": "3539bff4-cca9-4dc4-b25f-6c934511d104",
+      "statement": "The Hearth component set shall return for union, intersection, difference, subset and disjointness the same results as the operations on the mathematical sets it represents, including complemented sets.",
+      "statement_digest": "sha256-ears-utf8-v1:df31e38306493437ba7264902c6c94ec2b160e5c517768ee776bab8150f1157d",
+      "specification": "specs/ecs-access/spec.md#requirement-heb-037-component-identifier-sets",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-access",
+        "HEB-037"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-038",
+      "uid": "20cb2edf-8766-43bb-95b1-9d91ad950239",
+      "statement": "If the components of an access that reads or writes all components are listed, then the Hearth access model shall return an unbounded access error.",
+      "statement_digest": "sha256-ears-utf8-v1:e6cb1b6b5782f01c351496e83d494c0d47b961d980f71c41f17d48b5940ae5e2",
+      "specification": "specs/ecs-access/spec.md#requirement-heb-038-unbounded-access-iteration",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-access",
+        "HEB-038"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-039",
+      "uid": "f3ba2fca-4269-4692-9770-ca82cc5be044",
+      "statement": "When an access that reads or writes whole entities is compared with a component access, the Hearth access model shall report a conflict for each component that one side writes and the other side can read, excluding components named in an except list.",
+      "statement_digest": "sha256-ears-utf8-v1:f64b796cc7f7c2c3ddf850e7053834b7971468c35e4588f824f30e7f4e5f36f7",
+      "specification": "specs/ecs-access/spec.md#requirement-heb-039-whole-entity-access-conflicts",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-access",
+        "HEB-039"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-040",
+      "uid": "4af551a7-5823-4b36-acea-9293b253e954",
+      "statement": "When a system access is compared with another, the Hearth access model shall report exclusive world access as conflicting with every other access and shared world access as conflicting with every write.",
+      "statement_digest": "sha256-ears-utf8-v1:d0bebeb19ca0073ccfcb5f9146edb35e7f651270da6152092617d99d8d9ffc60",
+      "specification": "specs/ecs-access/spec.md#requirement-heb-040-system-level-access",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-access",
+        "HEB-040"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-041",
+      "uid": "a86b70d7-6126-4d14-9c0e-d2169b93d12d",
+      "statement": "If a system requires shared world access while it holds exclusive access, or exclusive access while it holds any other access, then the Hearth access model shall reject the requirement.",
+      "statement_digest": "sha256-ears-utf8-v1:76090210c198f0b5562e6e1b7b9a04a1d226715dc95d8b13ec443258d6dc1a26",
+      "specification": "specs/ecs-access/spec.md#requirement-heb-041-required-shared-or-exclusive-access",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-access",
+        "HEB-041"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-042",
+      "uid": "291a334e-7c4b-4133-9ba4-6732400e5df3",
+      "statement": "When a function system runs, the Hearth system runtime shall fetch every declared parameter from the world and call the function with those parameters.",
+      "statement_digest": "sha256-ears-utf8-v1:6c5cecfcd8886850de79b1e2dea2cdb983663548073f50e7f4e78d7b578cdcaa",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-042-function-system-run",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-042"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-043",
+      "uid": "b99d6fa1-6908-4bcc-b5a2-e798359c025b",
+      "statement": "When a system finishes a run, the Hearth system runtime shall store the change tick of that run as the last-run tick of the system.",
+      "statement_digest": "sha256-ears-utf8-v1:500dad09facd2d1e4824075354440d5ef49ac681a493dc1343963339df3455ff",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-043-system-last-run-tick",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-043"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-044",
+      "uid": "89f2448c-0b9b-41a7-b71b-79311b473cfa",
+      "statement": "The Hearth system runtime shall report the name of a function system as the explicitly set name, or as the name of its function for a system without an explicit name.",
+      "statement_digest": "sha256-ears-utf8-v1:e5ca44ec6d98b07453de6dcbdb3db5039439864f28526d0d4d5f770e36ecc392",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-044-system-names",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-044"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-045",
+      "uid": "153fbcf8-c145-4cc5-b45b-ad45debf3795",
+      "statement": "When an exclusive system runs, the Hearth system runtime shall give it mutable access to the whole world and run no other system during its run.",
+      "statement_digest": "sha256-ears-utf8-v1:aa8c62caf2eaeea5b7f35a0796cab9ff0a875ff07f9e32c10d7536f0c588b898",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-045-exclusive-systems",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-045"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-046",
+      "uid": "d13c8e1f-8782-41bf-9a7f-a8fcc6fcf3c2",
+      "statement": "When a system is run once on a world, the Hearth system runtime shall initialize the system, run it, apply its deferred commands and return its output.",
+      "statement_digest": "sha256-ears-utf8-v1:9cf60f56408dc680fa6f8041016b1b51f8614344612868354b8528e4b8ae0215",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-046-run-a-system-once",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-046"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-047",
+      "uid": "9a596370-2bdf-4fe5-b775-f3593c7ba8b6",
+      "statement": "If a system that is run once has a parameter that fails validation, then the Hearth system runtime shall return a run-system error that carries the validation error instead of running the system.",
+      "statement_digest": "sha256-ears-utf8-v1:16f3e62b1945b9615942a0c09e9eadafc43ea4f8962f6390177a0c75bb1b3967",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-047-run-once-with-invalid-parameters",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-047"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-048",
+      "uid": "860b2901-3042-4820-998d-ea0744029e97",
+      "statement": "When a system that takes an input is run with a value, the Hearth system runtime shall pass that value to the input parameter of the system.",
+      "statement_digest": "sha256-ears-utf8-v1:6a39201f6a982485d573cff313f7deecef4d28ab3dd66c3c0fec34b14d5ee4a1",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-048-system-input",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-048"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-049",
+      "uid": "73eb90d7-ab7f-4261-b4fd-6544bfa751ed",
+      "statement": "When a system that carries a stored input value is added to a schedule, the Hearth system runtime shall pass the stored value as the input of the system on each run and keep changes the system makes to it.",
+      "statement_digest": "sha256-ears-utf8-v1:c3c22bfd635f23c8ffe2fc5a6a8b2a1af1bc7a4b7dc0ac7263290c1e13f6beba",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-049-stored-system-input",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-049"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-050",
+      "uid": "415bedb3-cf97-4d21-b7e1-8481a862c5ad",
+      "statement": "When two systems are piped, the Hearth system runtime shall pass the output of the first system as the input of the second system and return the output of the second system.",
+      "statement_digest": "sha256-ears-utf8-v1:7c283c05fcd41e427ad0c9b7fa813fa312373762e8652d8f56a74ebebf3d5110",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-050-piped-systems",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-050"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-051",
+      "uid": "fac58e19-82f4-458f-91bc-7971a2ad6f0a",
+      "statement": "If either system of a pipe has a parameter that fails validation, then the Hearth system runtime shall apply that validation result to the whole pipe before the first system runs.",
+      "statement_digest": "sha256-ears-utf8-v1:a1b4eeff9c37bceb9d427405df2205d72e4384fc37fde3d8f54d8b77965420db",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-051-piped-system-validation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-051"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-052",
+      "uid": "c1ffea17-fc9a-4547-ad0c-6256d3891947",
+      "statement": "When two systems are combined into one system, the Hearth system runtime shall give the combined system the union of the accesses of both systems.",
+      "statement_digest": "sha256-ears-utf8-v1:b6a906515ba83c3e3a831341e32a2ad6d05c47b4bf81d3e989e7649f09a3577e",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-052-combined-systems",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-052"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-053",
+      "uid": "265ec558-cca8-41bb-ade3-d3a2691e0d55",
+      "statement": "When a system wrapped by an adapter runs, the Hearth system runtime shall return the adapter mapping of the inner system output.",
+      "statement_digest": "sha256-ears-utf8-v1:aa11bef6b4783567374b60cae704e99074d07678d31ef4c2a95853bb30434c15",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-053-adapter-systems",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-053"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-054",
+      "uid": "9a45c2c6-2e6b-4c48-bc36-c81415414730",
+      "statement": "When a system declares a param set, the Hearth system runtime shall give the system access to one member parameter at a time and accept members whose accesses conflict with each other.",
+      "statement_digest": "sha256-ears-utf8-v1:eaf3c066f50c14fb8a37626e095d50cfd94402d3001a99f472e9ba3d8e31262e",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-054-param-set-access",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-054"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-055",
+      "uid": "e64759b9-dcfd-47a4-988f-3b6612a90122",
+      "statement": "If two parameters of one system have conflicting access, then the Hearth system builder shall reject the system with an access conflict error.",
+      "statement_digest": "sha256-ears-utf8-v1:263b564dd0f225f8b822e3acc67edf6d2ef208905f1b2a4747bfc7c5c056b1ef",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-055-conflicting-system-parameters",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-055"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-056",
+      "uid": "21ba4c81-8149-4e0e-90ab-b244ccf7bf12",
+      "statement": "When a system with a deferred buffer parameter has run, the Hearth system runtime shall apply that buffer to the world at the next apply-deferred point.",
+      "statement_digest": "sha256-ears-utf8-v1:21d43ac33d3a8ccce45504371056cfc3e94d9b06dda3303cf4d65a73c3df8f98",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-056-deferred-system-buffers",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-056"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-057",
+      "uid": "da692305-0c71-46c7-9e12-18e9eec8a591",
+      "statement": "The Hearth system runtime shall run every system that accesses a non-send resource on the main thread.",
+      "statement_digest": "sha256-ears-utf8-v1:3a45bc65b26af111d0564f52822a3448841f676433a3731e5217c4fd304fe60f",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-057-non-send-resources",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-057"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-058",
+      "uid": "2982281a-b761-4e93-8565-45551a877a24",
+      "statement": "If a system parameter fails validation with a skip result, then the Hearth scheduler shall skip the system for that run without passing an error to the error handler.",
+      "statement_digest": "sha256-ears-utf8-v1:71b88db58fc75be195a8080a981bc5539fe77204341122ecc2f73af44acee34c",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-058-parameter-validation-skip",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-058"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-059",
+      "uid": "88b66da0-d73e-435d-b6d1-85e3b5ba854f",
+      "statement": "If a system parameter fails validation with an invalid result, then the Hearth scheduler shall pass a parameter validation error that names the system to the error handler instead of running the system.",
+      "statement_digest": "sha256-ears-utf8-v1:9570a33be39abddd44c4e24baea55a5e0f4daea59a9407913039814b31da3d83",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-059-parameter-validation-failure",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-059"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-060",
+      "uid": "69e38f38-d11d-4071-b2ef-978943942ee5",
+      "statement": "If the inner parameter of an If parameter fails validation, then the Hearth scheduler shall skip the system without reporting an error.",
+      "statement_digest": "sha256-ears-utf8-v1:17ecdc49987fa937604ed64adfcd121e30e47b7b647e37db708a7de140311b02",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-060-if-parameter",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-060"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-061",
+      "uid": "049f66e0-5992-49d0-9577-45fb4d452864",
+      "statement": "When a system declares an optional or result-typed parameter whose inner parameter fails validation, the Hearth system runtime shall run the system with none or with the validation error in place of the parameter.",
+      "statement_digest": "sha256-ears-utf8-v1:a400a5ad1747493cfa4dd2e7fe924e48f4b4eb1ab250cfecca23c028c6052d82",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-061-optional-and-fallible-parameters",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-061"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-062",
+      "uid": "371e83c1-3323-4e73-8d60-2f02cdbb8bd0",
+      "statement": "When a dynamic system parameter is downcast, the Hearth system runtime shall return the parameter value for the type it was built with and none for any other type.",
+      "statement_digest": "sha256-ears-utf8-v1:c14b63e7dfe84e3e1a938506c9a8727a35b3c4aecb9e37aaea3dc2f3f6fa20fd",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-062-dynamic-system-parameters",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-062"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-063",
+      "uid": "fda12b32-d93c-4e1d-8d3a-18b1b0137840",
+      "statement": "The Hearth system runtime shall accept a record type whose fields are system parameters as a system parameter with the combined access of its fields.",
+      "statement_digest": "sha256-ears-utf8-v1:6bd61c463fc9ada4aa2255d9bff200a9978e280afb03c3d1bc88d9619ba73664",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-063-record-system-parameters",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-063"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-064",
+      "uid": "33ec99c1-e407-4a34-808d-dc8793759a67",
+      "statement": "When parameters are fetched through a system state, the Hearth system runtime shall return the declared parameters with change detection relative to the previous fetch from that system state.",
+      "statement_digest": "sha256-ears-utf8-v1:d23d60029dd1b342599f372d1f1b09b2e2147ea66ab746cd8a0eb4a4931bf2e9",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-064-system-state-outside-a-schedule",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-064"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-065",
+      "uid": "d7699ac7-aa83-4922-b167-af10962b2ec3",
+      "statement": "When a system is built from parameter builders, the Hearth system builder shall initialize each parameter state from its builder instead of from the default state.",
+      "statement_digest": "sha256-ears-utf8-v1:4ef5cdbc2514f58fc632f8edbe19261a6f96f8e630a0f69570f5681415c1e4d4",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-065-parameter-builders",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-065"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-066",
+      "uid": "aa4bd81f-5432-47d7-b361-04d3f1677d50",
+      "statement": "If a filtered resource parameter declares access that conflicts with another resource parameter of the same system, then the Hearth system builder shall reject the system.",
+      "statement_digest": "sha256-ears-utf8-v1:51534e7df9f69ddc04e6ffe128b60c6693e3f7082ce113f37df5f2c1275bac64",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-066-filtered-resource-parameters",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-066"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-067",
+      "uid": "e4b94ba3-1075-4721-9d47-5bca0e3b22bf",
+      "statement": "When a registered system is run by its identifier, the Hearth system registry shall run the system with the local state retained from its earlier runs and return its output.",
+      "statement_digest": "sha256-ears-utf8-v1:ab2951145e6d473a6b97eca23023f447731521c79e15e73a972572679f4fed00",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-067-registered-system-run",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-067"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-068",
+      "uid": "5e42fe74-c5cc-4457-a4cc-73e2260da946",
+      "statement": "If a system identifier names no registered system, names a system with another input or output type, or names a system that is already running, then the Hearth system registry shall return the matching registered-system error instead of running a system.",
+      "statement_digest": "sha256-ears-utf8-v1:b4fef8f8ae4e8bba40b775c47212cbcf87c2c66325aa746cde2b13837d836816",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-068-registered-system-errors",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-068"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-069",
+      "uid": "bf759641-56ef-48d4-b820-172483332565",
+      "statement": "When a cached system is run, the Hearth system registry shall register the system on its first run and reuse that registration with its retained state on later runs.",
+      "statement_digest": "sha256-ears-utf8-v1:65b0ae32cf846790989aa697a5265f828234fb42e14a8985b7370a54b18a59f2",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-069-cached-systems",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-069"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-070",
+      "uid": "16ffdad4-2753-4201-87fd-c048144c46fe",
+      "statement": "When the last strong handle of a tracked registered system is released, the Hearth system registry shall despawn the registered system entity at the next run of the cleanup system.",
+      "statement_digest": "sha256-ears-utf8-v1:22dbe97438de1615419bc9cb05c8e3c7906c253a3ff0d984b12ef7fa8df66f62",
+      "specification": "specs/ecs-system/spec.md#requirement-heb-070-tracked-system-handle-release",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-system",
+        "HEB-070"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-071",
+      "uid": "a4bba90b-d346-468b-a760-da78fc6ce69e",
+      "statement": "When a spawn command is applied, the Hearth command queue shall create an entity whose identifier equals the identifier that the spawn call returned.",
+      "statement_digest": "sha256-ears-utf8-v1:d54dab20002cd8b76d44dfd0c475a182b248db93de025539139a50f4aa79a3f4",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-071-spawn-command-identity",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-071"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-072",
+      "uid": "33ce38e6-1e2b-47a3-a86e-e8dd78543e18",
+      "statement": "If an entity command handle is requested for an entity that does not exist, then the Hearth command queue shall return an entity-does-not-exist error.",
+      "statement_digest": "sha256-ears-utf8-v1:04726c60b6cd40ef449bb3c5b33094a0be7c20922aa96d38e107ff810a279681",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-072-missing-entity-for-a-command-handle",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-072"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-073",
+      "uid": "4b00ec91-c2a8-425c-ba89-26551db1de39",
+      "statement": "When an insert or remove command for an entity is applied, the Hearth command queue shall insert or remove the named components on that entity.",
+      "statement_digest": "sha256-ears-utf8-v1:10283554e8069ddbc203380445127898ca4053dbfdd18babc59be9febe722350",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-073-insert-and-remove-commands",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-073"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-074",
+      "uid": "7b9794c7-984b-49f2-a48c-606dfb036df4",
+      "statement": "When an insert-if-new command is applied to an entity that already holds the component, the Hearth command queue shall keep the existing component value.",
+      "statement_digest": "sha256-ears-utf8-v1:642a67c1a3b94433e63f60cd4cfbc1738bcb05c3c5cbd3bb4d160cd266b31b3b",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-074-insert-if-new-command",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-074"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-075",
+      "uid": "7ecd8629-6194-476d-beba-51f550221f86",
+      "statement": "When an insert-if-not-equal command carries a value equal to the current value, the Hearth command queue shall leave the component value and its change tick unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:183825e21eaabe8bc88ce4f42514fd1cf618b5826e227f2316b5d5ae0de31ea8",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-075-insert-if-not-equal-command",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-075"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-076",
+      "uid": "a2aa1379-8c8c-409f-a599-e3cfdae08099",
+      "statement": "If an entity command is applied to an entity that does not exist, then the Hearth command queue shall pass an entity-not-found error to the error handler.",
+      "statement_digest": "sha256-ears-utf8-v1:3a68e18b63ae62b66cd7f8623b36a7594e44518518a63c0ad4d41183491cf5d2",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-076-entity-command-on-a-missing-entity",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-076"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-077",
+      "uid": "81d5f3d7-3c89-4816-8078-c3b34ec261e0",
+      "statement": "If a try-variant entity command is applied to an entity that does not exist, then the Hearth command queue shall drop the command without passing an error to the error handler.",
+      "statement_digest": "sha256-ears-utf8-v1:13077d8eb10fa553da4676eff715db531f851b303cd3f0ecaceaba513682fe2f",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-077-try-variants-ignore-missing-entities",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-077"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-078",
+      "uid": "d9df9de6-f609-49a0-bbb3-bb362eb5e789",
+      "statement": "When a command fails after it was queued with an explicit error handler, the Hearth command queue shall pass the error to that handler instead of the default error handler.",
+      "statement_digest": "sha256-ears-utf8-v1:bf7f5f32b24aec2341ff3963648bfcd14c278bc90a38313420cdbb5b7192907b",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-078-command-error-handlers",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-078"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-079",
+      "uid": "4a40d307-21fb-40e8-a16a-014d1913a5af",
+      "statement": "When a resource insert, init or remove command is applied, the Hearth command queue shall insert, initialize or remove the resource in the world.",
+      "statement_digest": "sha256-ears-utf8-v1:56b14a5ef558a9607a1626b2ab2e4ae1060241c640dd049acfb8372926b4647e",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-079-resource-commands",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-079"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-080",
+      "uid": "d35f68d5-20fc-4d9e-907d-15e0169d42a0",
+      "statement": "When a remove-with-requires command is applied, the Hearth command queue shall remove the component together with every component that it requires.",
+      "statement_digest": "sha256-ears-utf8-v1:cce1282b64a01b01562f5661bf64706466b871d0fcf59f4e1c7429d46a280c02",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-080-remove-with-required-components",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-080"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-081",
+      "uid": "d93257c5-dde9-4828-bb8f-f22297015e83",
+      "statement": "When a retain command is applied, the Hearth command queue shall remove every component of the entity that is not in the retained bundle.",
+      "statement_digest": "sha256-ears-utf8-v1:892be9a7a15976a9656b8b49b9f896c0c05f7abc2eb7bddcbd47489a3e3ce5c8",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-081-retain-and-clear-commands",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-081"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-082",
+      "uid": "c23dbc7f-182d-4dc6-9648-7dfe0ecc7e13",
+      "statement": "When a despawn-all command with a filter is applied, the Hearth command queue shall despawn every entity that matches the filter and no other entity.",
+      "statement_digest": "sha256-ears-utf8-v1:ee02189bd4cc9c9428ed964cf2b09c1cc71e17ba558117ccfeb93a43e1abc792",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-082-despawn-all-commands",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-082"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-083",
+      "uid": "1653aa1a-f304-4000-81a9-380f785c2224",
+      "statement": "When an entry command is applied, the Hearth command queue shall run the modify function on an existing component and insert the fallback value on an entity that lacks the component.",
+      "statement_digest": "sha256-ears-utf8-v1:815573739e1f8774fbe3f9d6d9707188e59bc1aa4d53836068cec3c5dc985208",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-083-entry-commands",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-083"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-084",
+      "uid": "c4c57c3a-120c-47d5-a6e3-a2feb0e5b3ae",
+      "statement": "When a clone command is applied, the Hearth command queue shall copy the components that its allow and deny lists select from the source entity to the target entity.",
+      "statement_digest": "sha256-ears-utf8-v1:2d3d44e78c9651b5362cbef04ec9ccd41d6ddd1702f81ef67ebd302f2cd99c32",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-084-clone-and-move-commands",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-084"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-085",
+      "uid": "1b5b9368-59dd-44b5-8393-67138248184f",
+      "statement": "When a batch spawn or batch insert command is applied, the Hearth command queue shall apply the bundle of each batch entry to its entity in batch order.",
+      "statement_digest": "sha256-ears-utf8-v1:b08535862c77a1f6249cd976f7f7e3a6ea51e5a2be07b569229d2a042a38d762",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-085-batch-commands",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-085"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-086",
+      "uid": "120df0ad-69f3-422e-8626-dce6eba1b9d1",
+      "statement": "When a command that runs a system, runs a schedule, triggers an event or writes a message is applied, the Hearth command queue shall perform the same operation as the direct world call.",
+      "statement_digest": "sha256-ears-utf8-v1:edb30b92e980c879217839ea2e514c63f7429f993a3191ee44f1c5c66924c236",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-086-world-operation-commands",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-086"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-087",
+      "uid": "e42f43da-93ad-443f-a29f-1d7903a1e7a2",
+      "statement": "When a despawn command is applied, the Hearth command queue shall despawn the entity.",
+      "statement_digest": "sha256-ears-utf8-v1:29dbb3169854e0290e9fc42c2b517c68bad941d54bbdd226cf061b597c7c3ac4",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-087-despawn-command",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-087"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-088",
+      "uid": "9bd096b5-5b72-48fe-978b-702d17bf0019",
+      "statement": "Where component-name logging is enabled, when a log-components command is applied, the Hearth command queue shall log the entity identifier and the name of every component of the entity at info level.",
+      "statement_digest": "sha256-ears-utf8-v1:b9f636f153687f2ff91f1a65bc1580aa92e5490ebfeb495e8f77727425eef683",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-088-log-components-command",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-088"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-089",
+      "uid": "ebd618b2-86f3-43d1-a96f-cf7e748fb662",
+      "statement": "Where component-name logging is disabled, when a log-components command is applied, the Hearth command queue shall log the entity identifier and the number of its components at info level.",
+      "statement_digest": "sha256-ears-utf8-v1:f7a6570639bdbdab9cd9b55489ccde659ee9e0d165312c484a9801c97f111917",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-089-log-component-count",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-089"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-090",
+      "uid": "dfdfa811-6cb6-4d1a-9d02-5d9344d997c6",
+      "statement": "When command queues are appended and applied, the Hearth command queue shall apply every command exactly once in queue order with appended commands after the existing commands.",
+      "statement_digest": "sha256-ears-utf8-v1:aaba1b431e1934514346a7be1036ab9a50a225fd2aa50178b77e6c4ce0d99d39",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-090-command-queue-order",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-090"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-091",
+      "uid": "338fa5fe-b461-4b33-90a7-93d1fe6ff44c",
+      "statement": "If a command queue that holds unapplied commands is discarded without a silenced warning, then the Hearth command queue shall log a warning that it discarded unapplied commands.",
+      "statement_digest": "sha256-ears-utf8-v1:f93ef1e0601822253aabc51a1bea953accbe55e00b391c42ec53c451784dc907",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-091-unapplied-command-queue-warning",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-091"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-092",
+      "uid": "4b5b4f0d-34e7-4437-8338-2dc6fe843110",
+      "statement": "When commands are queued through parallel commands during parallel iteration, the Hearth command queue shall apply every queued command at the next apply-deferred point.",
+      "statement_digest": "sha256-ears-utf8-v1:a4ef3605320784e39fc579cf0164b7ad3c9e233ca63a546a4d3476a0d32a3ce8",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-092-parallel-commands",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-092"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-093",
+      "uid": "4809638a-e010-42a5-9061-d9ae86263d5d",
+      "statement": "The Hearth deferred world shall give mutable access to existing components and resources and queue each structural change as a command.",
+      "statement_digest": "sha256-ears-utf8-v1:be7902baef546cfeaf168c888c365b5dbea2665ef59761c3a5faa6c236030fbd",
+      "specification": "specs/ecs-commands/spec.md#requirement-heb-093-deferred-world",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-commands",
+        "HEB-093"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-094",
+      "uid": "a94fec46-83a2-401e-a8b1-3224d9f558bc",
+      "statement": "When two change ticks are compared against a current tick, the Hearth change detector shall order them by their wrapping distance back from the current tick.",
+      "statement_digest": "sha256-ears-utf8-v1:35fc0448e127e266b91b93acf6754f1fe754459309310b5090135605090ecc7c",
+      "specification": "specs/ecs-change-detection/spec.md#requirement-heb-094-wrapping-tick-comparison",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-change-detection",
+        "HEB-094"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-095",
+      "uid": "e45056d7-54b5-458d-a6ef-86f3c2a13415",
+      "statement": "When a change-detecting reference is inspected, the Hearth change detector shall report it as changed exactly in the case that its change tick is newer than the last-run tick of the inspecting system.",
+      "statement_digest": "sha256-ears-utf8-v1:15fd7fffe210ebc9f20530764ac3baf108bc1416520c2c720de6cfee4b5b54be",
+      "specification": "specs/ecs-change-detection/spec.md#requirement-heb-095-change-detecting-references",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-change-detection",
+        "HEB-095"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-096",
+      "uid": "b2e0abff-39e2-4543-8b0f-1f81e2799e78",
+      "statement": "When a change-detecting reference is inspected, the Hearth change detector shall report it as added exactly in the case that its added tick is newer than the last-run tick of the inspecting system.",
+      "statement_digest": "sha256-ears-utf8-v1:b5d154033bed070fd8194c39ab428f3cd363792b02aa9e049dc75d4cbcba2cf2",
+      "specification": "specs/ecs-change-detection/spec.md#requirement-heb-096-added-detection",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-change-detection",
+        "HEB-096"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-097",
+      "uid": "1f7ebed8-a87d-4a3d-9b2e-81ddb78d4156",
+      "statement": "When a component is mutated through a change-detecting mutable reference, the Hearth change detector shall set its change tick to the tick of the current system run.",
+      "statement_digest": "sha256-ears-utf8-v1:5d870d24157d7431bb924989d5e0eeddbe8cdd6dace14acb9ede34779bdfe925",
+      "specification": "specs/ecs-change-detection/spec.md#requirement-heb-097-mutation-marks-changed",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-change-detection",
+        "HEB-097"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-098",
+      "uid": "3cd4814e-b31c-483e-a671-8eb11a87e104",
+      "statement": "When a component is mutated through bypass_change_detection, the Hearth change detector shall leave its change tick unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:4ce2a6b98b9e457d9c59db24c766f45af47d57547c4b78a84faecf71b1e5ff51",
+      "specification": "specs/ecs-change-detection/spec.md#requirement-heb-098-bypass-change-detection",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-change-detection",
+        "HEB-098"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-099",
+      "uid": "3e660e87-8724-4b9e-a472-bd34f0f87378",
+      "statement": "When a mutable reference is mapped with map_unchanged, filter_map_unchanged or try_map_unchanged, the Hearth change detector shall mark the original component changed only when the mapped reference is mutated.",
+      "statement_digest": "sha256-ears-utf8-v1:a19f8b2dbe01d382b0167e88eceb21c138b1926c817b013b9985207104d88703",
+      "specification": "specs/ecs-change-detection/spec.md#requirement-heb-099-mapped-mutable-references",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-change-detection",
+        "HEB-099"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-100",
+      "uid": "458d7497-f3ed-4663-8a17-30c9b36a0377",
+      "statement": "When an untyped mutable reference is converted to a typed reference or mutated, the Hearth change detector shall apply the same change tracking as a typed mutable reference.",
+      "statement_digest": "sha256-ears-utf8-v1:ad78dc6984dd65d7ad5fca97b8f0964519518cba472025a8c15e030e9131593a",
+      "specification": "specs/ecs-change-detection/spec.md#requirement-heb-100-untyped-mutable-references",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-change-detection",
+        "HEB-100"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-101",
+      "uid": "bf388df8-506a-42b2-9231-1f39f1d3271e",
+      "statement": "Where change-location tracking is enabled, the Hearth change detector shall record the source location of the most recent addition or mutation of each component and resource.",
+      "statement_digest": "sha256-ears-utf8-v1:6fb5281039cb92a5a10f1834b75db4d4b603b77a19fd18781b7023838b70a65c",
+      "specification": "specs/ecs-change-detection/spec.md#requirement-heb-101-change-source-locations",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-change-detection",
+        "HEB-101"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-102",
+      "uid": "18822267-8e01-4db3-9ff3-e8b873ae00cd",
+      "statement": "When a contiguous query yields a column, the Hearth change detector shall expose the added and changed ticks of that column as slices aligned with the component slice, and mark every row changed on mark_all_as_changed.",
+      "statement_digest": "sha256-ears-utf8-v1:8a4fe6023f7ca64490e62b00e954e31cb4f2b9ad4d7c3b912b39319abf27aec2",
+      "specification": "specs/ecs-change-detection/spec.md#requirement-heb-102-contiguous-change-ticks",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-change-detection",
+        "HEB-102"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-103",
+      "uid": "b48b0b6f-c7bd-4198-aafd-266e89007805",
+      "statement": "Where a component enables summary ticks, the Hearth change detector shall report for each column whether any instance in that column changed after the previous run of the query, with no false negative.",
+      "statement_digest": "sha256-ears-utf8-v1:09413db1f410b8afd4be311a9bea5b2d3704fd1e64bf784361534720c2dff99c",
+      "specification": "specs/ecs-change-detection/spec.md#requirement-heb-103-summary-ticks",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-change-detection",
+        "HEB-103"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-104",
+      "uid": "10a596d3-96a1-493c-9b05-b6e7d4fc0465",
+      "statement": "When a message is written, the Hearth message store shall return a message identifier one greater than the identifier of the previous message of that type.",
+      "statement_digest": "sha256-ears-utf8-v1:d631d321bbdb42cb88f6f5aec7b1843d267e3756c3a0d7a52e776c53bcc1f1ba",
+      "specification": "specs/ecs-messages/spec.md#requirement-heb-104-message-identifiers",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-messages",
+        "HEB-104"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-105",
+      "uid": "54df9b72-f8a2-4ebd-8bf4-91f7beaaf2d5",
+      "statement": "When a message mutator reads a message, the Hearth message store shall let the system change that message in place so that readers that have not read it yet see the change.",
+      "statement_digest": "sha256-ears-utf8-v1:e2bec92fbb82b91332fc62a454af839fc9774b2e93b5723eab1a52cbcf154977",
+      "specification": "specs/ecs-messages/spec.md#requirement-heb-105-message-mutation-in-place",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-messages",
+        "HEB-105"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-106",
+      "uid": "4d56d03d-d5a0-4f95-b6e1-8e9b44ab3846",
+      "statement": "If a reader falls behind so that messages it has not read are discarded, then the Hearth message store shall report the number of missed messages and resume from the oldest retained message.",
+      "statement_digest": "sha256-ears-utf8-v1:50771861c1ab3aa48c0bfe0bdc4ee541c39f85d10f68811f5acb250d646f0696",
+      "specification": "specs/ecs-messages/spec.md#requirement-heb-106-missed-messages",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-messages",
+        "HEB-106"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-107",
+      "uid": "c8f4aed7-29b7-499c-8657-4ea6592d8d52",
+      "statement": "When messages are drained, the Hearth message store shall return every retained message in write order and leave the store empty.",
+      "statement_digest": "sha256-ears-utf8-v1:2b87296b9b89314737aed074a4e9c3c419837ed77de14c5d56df6168b4560a67",
+      "specification": "specs/ecs-messages/spec.md#requirement-heb-107-drain-messages",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-messages",
+        "HEB-107"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-108",
+      "uid": "d6fe9818-36c9-434e-88c5-45a0088ffa1f",
+      "statement": "When a reader is cleared, the Hearth message store shall mark every retained message as read for that reader.",
+      "statement_digest": "sha256-ears-utf8-v1:2bf5f118c93b0cdafb79b40de149559d05fb1902b7242f5bc668e08b09e265a0",
+      "specification": "specs/ecs-messages/spec.md#requirement-heb-108-clear-messages",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-messages",
+        "HEB-108"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-109",
+      "uid": "f33f06f4-44dd-4a2d-a4f5-0e406ba16f62",
+      "statement": "The Hearth message reader shall report as its length the number of retained messages it has not read.",
+      "statement_digest": "sha256-ears-utf8-v1:60d8e22732ad6e5349a87c82b0c3a7aaae08e4a97e3a9ae2326c03eed74eb7a0",
+      "specification": "specs/ecs-messages/spec.md#requirement-heb-109-unread-message-count",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-messages",
+        "HEB-109"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-110",
+      "uid": "b61a9ea1-3a89-492c-b4e0-e274f0a12917",
+      "statement": "When a reader reads in parallel, the Hearth message store shall call the given function exactly once for each unread message.",
+      "statement_digest": "sha256-ears-utf8-v1:8bc848074e0936aa9b985a4b10bbdbaee0ffcd027bf266e6179562df51f18f9f",
+      "specification": "specs/ecs-messages/spec.md#requirement-heb-110-parallel-message-reading",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-messages",
+        "HEB-110"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-111",
+      "uid": "ce88e099-0aa0-4def-9456-b7b0eab98169",
+      "statement": "When the message update system runs, the Hearth message store shall swap the buffers of every registered message type.",
+      "statement_digest": "sha256-ears-utf8-v1:2dcefc9782853b5c1698013db825c452c23536abf86e517ea20b50de36eadc3d",
+      "specification": "specs/ecs-messages/spec.md#requirement-heb-111-message-registry-update",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-messages",
+        "HEB-111"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-112",
+      "uid": "e666d216-b576-4604-aa9f-edd3e13cc3bb",
+      "statement": "While a fixed main loop has not run since the previous message update, the Hearth message store shall not swap the message buffers.",
+      "statement_digest": "sha256-ears-utf8-v1:3fc9b9ed7d81fed6d6aae825b086b95bd1213e07e07ebfc2b2e7ce663691222a",
+      "specification": "specs/ecs-messages/spec.md#requirement-heb-112-message-update-waits-for-fixed-main",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-messages",
+        "HEB-112"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-113",
+      "uid": "ac466ced-9f2f-4d8c-b993-9b6175510847",
+      "statement": "When a message type is deregistered, the Hearth message store shall remove the store of that type and stop updating it.",
+      "statement_digest": "sha256-ears-utf8-v1:6acb2a92ee460e47231ef7d91b649b6bfa67ecd6318e3ba3cd318f804ec2af58",
+      "specification": "specs/ecs-messages/spec.md#requirement-heb-113-message-type-deregistration",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-messages",
+        "HEB-113"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-114",
+      "uid": "be7fd594-f62e-40f4-aded-cf34c6445210",
+      "statement": "When the messages of the current update are listed, the Hearth message store shall yield only the messages written since the last buffer swap.",
+      "statement_digest": "sha256-ears-utf8-v1:d53c897325b7e244afd529969074748e115ddbddbd0fb8fff4e76da8d889f129",
+      "specification": "specs/ecs-messages/spec.md#requirement-heb-114-current-update-messages",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-messages",
+        "HEB-114"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-115",
+      "uid": "1d33e0a8-0c62-4a13-9c91-182fb35352a0",
+      "statement": "If a populated message reader has no unread message, then the Hearth scheduler shall skip the system without reporting an error.",
+      "statement_digest": "sha256-ears-utf8-v1:a7eec4869b9435d575085a06ec60de5bb12c0a00d6c659ee60653275c63c4405",
+      "specification": "specs/ecs-messages/spec.md#requirement-heb-115-populated-message-reader",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-messages",
+        "HEB-115"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-116",
+      "uid": "8da7fa7a-aefe-409e-b2d6-cb3e2690c6a1",
+      "statement": "When an entity event is triggered for a target entity, the Hearth observer runner shall run the global observers of the event and the observers that watch that target, and no observer that watches only other entities.",
+      "statement_digest": "sha256-ears-utf8-v1:816e74da5620aa735bda3f7106c541d7e449a897422dcc25469abad19e887221",
+      "specification": "specs/ecs-observers/spec.md#requirement-heb-116-entity-observer-routing",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-observers",
+        "HEB-116"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-117",
+      "uid": "042ee93a-af54-4e1c-bf84-0955cc3ae45a",
+      "statement": "When a lifecycle event is triggered for a list of components, the Hearth observer runner shall run each observer registered for at least one of those components exactly once.",
+      "statement_digest": "sha256-ears-utf8-v1:f99b9e449e5acb3aeee7538323dd21142c4b4c731c67159ee96b69239b9afd7f",
+      "specification": "specs/ecs-observers/spec.md#requirement-heb-117-component-scoped-observers",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-observers",
+        "HEB-117"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-118",
+      "uid": "7c6a2c12-9df3-4259-9096-e09f40d69ae5",
+      "statement": "When an event is triggered by event key with optional entity and component targets, the Hearth observer runner shall run the observers registered for that key and those targets.",
+      "statement_digest": "sha256-ears-utf8-v1:e2e901a45c6230dd54f4a4880c9b3cc3a9be0275e39c9bd04c6bc39bcbb8cd29",
+      "specification": "specs/ecs-observers/spec.md#requirement-heb-118-dynamic-triggers",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-observers",
+        "HEB-118"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-119",
+      "uid": "3e401612-61ba-4817-bd1f-900bd55285db",
+      "statement": "When an observer entity is despawned, the Hearth observer runner shall stop running that observer and remove it from the observed-by list of each watched entity.",
+      "statement_digest": "sha256-ears-utf8-v1:cef72710c7898b0e1802ec9f9ad045245aad71ff3ed450702d66659d6569f9e9",
+      "specification": "specs/ecs-observers/spec.md#requirement-heb-119-observer-removal",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-observers",
+        "HEB-119"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-120",
+      "uid": "76eac9e9-67fc-49c9-be95-a367709ca3bf",
+      "statement": "When an entity that an entity observer watches is despawned, the Hearth observer runner shall despawn each observer that watched only that entity.",
+      "statement_digest": "sha256-ears-utf8-v1:96a2d19fda0bedca3bfe46d80237e0300fcfd26c30ad541f51d237a1fada0454",
+      "specification": "specs/ecs-observers/spec.md#requirement-heb-120-despawn-of-a-watched-entity",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-observers",
+        "HEB-120"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-121",
+      "uid": "068b224f-8bd0-4f16-bb13-a8f78a31dcbc",
+      "statement": "If a run condition of an observer evaluates to false for a trigger, then the Hearth observer runner shall skip that observer for that trigger.",
+      "statement_digest": "sha256-ears-utf8-v1:a960fbcc57adcb6b37181e79547d06546749d97489a5fb84add2a721cc13d5f2",
+      "specification": "specs/ecs-observers/spec.md#requirement-heb-121-observer-run-conditions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-observers",
+        "HEB-121"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-122",
+      "uid": "dcea8fde-bf67-4ea8-9e81-03cc1a2e7a6b",
+      "statement": "When an observer of a propagating entity event disables propagation, the Hearth observer runner shall not trigger that event on any further ancestor of the current target.",
+      "statement_digest": "sha256-ears-utf8-v1:30db5949c168ea2554a1649d2fcb78de12f92bdbb25d5b242bf4a811edb6bfa0",
+      "specification": "specs/ecs-observers/spec.md#requirement-heb-122-propagation-halt",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-observers",
+        "HEB-122"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-123",
+      "uid": "63059099-89fd-4353-87cb-c340225aa063",
+      "statement": "When an event is triggered by mutable reference, the Hearth observer runner shall pass the same event value to every observer so that later observers see the changes of earlier observers.",
+      "statement_digest": "sha256-ears-utf8-v1:09e42f0ac2beaf1f0e1c09f363c9e970de0c0bc22d89dfb6cf039cadfe56b324",
+      "specification": "specs/ecs-observers/spec.md#requirement-heb-123-trigger-by-reference",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-observers",
+        "HEB-123"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-124",
+      "uid": "487dd558-3053-4ad4-9d2e-cecbe48ef6f0",
+      "statement": "If an observer system returns an error, then the Hearth observer runner shall pass the error to the error handler of that observer, or to the fallback error handler for an observer without its own handler.",
+      "statement_digest": "sha256-ears-utf8-v1:891d6eadcbe7300c70bf8231a239a0650e934b569cb268b8f99bf69d20f73953",
+      "specification": "specs/ecs-observers/spec.md#requirement-heb-124-fallible-observers",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-observers",
+        "HEB-124"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-125",
+      "uid": "2acb39ac-55c0-41d9-bf52-2ba1eaef65e3",
+      "statement": "If an exclusive system is registered as an observer, then the Hearth observer builder shall reject the registration.",
+      "statement_digest": "sha256-ears-utf8-v1:cf1feb876066167cf0b7092d5ea40fca7ea6a8ba99a50fb6c1e295cff82a0c4c",
+      "specification": "specs/ecs-observers/spec.md#requirement-heb-125-exclusive-systems-are-not-observers",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-observers",
+        "HEB-125"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-126",
+      "uid": "1c3b79e2-7460-48a0-84b1-838be8180136",
+      "statement": "If a parameter of an observer system fails validation, then the Hearth observer runner shall skip that observer for the trigger and apply the same error reporting as for a scheduled system.",
+      "statement_digest": "sha256-ears-utf8-v1:97f54f0d65697ae97cb861881431796637a2b3b854522411886ab92f6a090819",
+      "specification": "specs/ecs-observers/spec.md#requirement-heb-126-observer-parameter-validation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-observers",
+        "HEB-126"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-127",
+      "uid": "4573ae97-fc03-49df-85e1-42c447dec8f2",
+      "statement": "When an observer queues commands during a world trigger, the Hearth observer runner shall apply those commands before the trigger call returns.",
+      "statement_digest": "sha256-ears-utf8-v1:7d8fa9bd4eb809d5f34fa57afc6364923c0a6072b207361da5405e9c3c753e07",
+      "specification": "specs/ecs-observers/spec.md#requirement-heb-127-observer-commands-flush",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-observers",
+        "HEB-127"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-128",
+      "uid": "5394d698-a5c7-4468-93f6-847bccf71d9f",
+      "statement": "When an observer runs, the Hearth observer runner shall give it the source location of the call that triggered the event.",
+      "statement_digest": "sha256-ears-utf8-v1:a099f605f39dca21da28e8b003f48e7382befb195ec66fdde2c7d7a0c5c096aa",
+      "specification": "specs/ecs-observers/spec.md#requirement-heb-128-trigger-source-location",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-observers",
+        "HEB-128"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-129",
+      "uid": "84ad2431-e0ab-42d4-a10b-b67063103428",
+      "statement": "When an entity watched by observers is cloned with observer cloning enabled, the Hearth world shall make those observers also watch the clone.",
+      "statement_digest": "sha256-ears-utf8-v1:57f526cc6764985e45f6267691abdd3adc5cdb2453662683610aae6b822e76a1",
+      "specification": "specs/ecs-observers/spec.md#requirement-heb-129-observers-follow-cloned-entities",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-observers",
+        "HEB-129"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-130",
+      "uid": "cb17604c-7a45-4c01-8d6f-c6c3a60873eb",
+      "statement": "When an error reaches the default fallback error handler, the Hearth error handler shall ignore it, log it at the matching level or panic according to the severity of the error.",
+      "statement_digest": "sha256-ears-utf8-v1:e57ff0a573b3ad8e65931a865d5d7ff3056e56bf52260ef62f065f7e64c8be2c",
+      "specification": "specs/ecs-errors/spec.md#requirement-heb-130-severity-driven-fallback-handling",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-errors",
+        "HEB-130"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-131",
+      "uid": "7b90cdd1-48cd-4065-8a10-7302ab3e71e6",
+      "statement": "When an ordinary error value is converted into a Hearth error, the Hearth error type shall assign it the Panic severity.",
+      "statement_digest": "sha256-ears-utf8-v1:f33753cb673f594cfab012dd987358e72eee4b2f06646d76900d28975a54a07b",
+      "specification": "specs/ecs-errors/spec.md#requirement-heb-131-default-error-severity",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-errors",
+        "HEB-131"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-132",
+      "uid": "feb061d8-aedc-44f3-8d4b-00b037bd7569",
+      "statement": "When a Hearth error that wraps a typed error is downcast, the Hearth error type shall return the typed error for its own type and none for any other type.",
+      "statement_digest": "sha256-ears-utf8-v1:6b484ec9e6e87ef8735ce112dd0209a99a706a0a541c9625f33fd8855173c3ed",
+      "specification": "specs/ecs-errors/spec.md#requirement-heb-132-error-downcasting",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-errors",
+        "HEB-132"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-133",
+      "uid": "1a0f98a8-c204-48e2-8436-fab4e8de7918",
+      "statement": "When context is added to a Hearth error, the Hearth error type shall include each context message together with the original error message in its display text.",
+      "statement_digest": "sha256-ears-utf8-v1:79ef9bf9784192fd33d1b98189a07b797a55deabd6a0bde3a9fa17b954e9d426",
+      "specification": "specs/ecs-errors/spec.md#requirement-heb-133-error-context",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-errors",
+        "HEB-133"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-134",
+      "uid": "d0d1418d-5c15-4581-aa80-57292ed64225",
+      "statement": "When an error handler is called, the Hearth error handler shall receive the kind and the name of the system, run condition, command or observer that produced the error.",
+      "statement_digest": "sha256-ears-utf8-v1:f66aadc388af0208cda6d03c46fd87184507588ac64f942205f6deb3c18d87b7",
+      "specification": "specs/ecs-errors/spec.md#requirement-heb-134-error-context-for-handlers",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-errors",
+        "HEB-134"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-135",
+      "uid": "f5da591a-57fe-4a36-942a-9a440528b35c",
+      "statement": "When two equal labels are interned, the Hearth label interner shall return interned values that compare equal and refer to one stored instance.",
+      "statement_digest": "sha256-ears-utf8-v1:b1d1a5276d630c74c8f2765e2a19d5d270a5067be7ac3e29c39b82158c00ffe4",
+      "specification": "specs/ecs-labels/spec.md#requirement-heb-135-label-interning",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-labels",
+        "HEB-135"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-136",
+      "uid": "0c8edfc6-748c-498d-8a11-caa2883d846c",
+      "statement": "The Hearth label model shall treat two schedule labels or two system set labels as the same label exactly in the case that their types and values are equal.",
+      "statement_digest": "sha256-ears-utf8-v1:f7be712582b55b7ebe3f5f1c2737ff7a41d709caa6dcc45e6ee05794cddc581d",
+      "specification": "specs/ecs-labels/spec.md#requirement-heb-136-schedule-and-system-set-labels",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-labels",
+        "HEB-136"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-137",
+      "uid": "1b44d229-9281-4c9b-907e-a77b2ca7edfc",
+      "statement": "The Hearth label model shall place each function system in the system type set of its function so that ordering against the function orders the system.",
+      "statement_digest": "sha256-ears-utf8-v1:cdab30dd3b7a1153ec38879b44827dcad524a1aabe1cbd8ca9eeb4505517a26f",
+      "specification": "specs/ecs-labels/spec.md#requirement-heb-137-system-type-sets",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-labels",
+        "HEB-137"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-138",
+      "uid": "aee3b517-ef01-40a9-94e6-0037fc086d0a",
+      "statement": "When a batch size is calculated for a thread count and an item count, the Hearth batching strategy shall return the fixed batch size of a strategy that has one, and otherwise the item count divided by the thread count times the batches per thread, rounded up and clamped to the minimum and maximum batch sizes.",
+      "statement_digest": "sha256-ears-utf8-v1:c101181aa5f1fdbef0bc9ca2ac3d73dfa15f997f879dce9a3b67afd378101758",
+      "specification": "specs/ecs-batching/spec.md#requirement-heb-138-batch-size-calculation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-batching",
+        "HEB-138"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-139",
+      "uid": "5acf451a-9fb8-45d4-8ff0-b1debd955e6d",
+      "statement": "When systems or sets are added to a schedule label that has no schedule, the Hearth schedule store shall create a schedule for that label and add the systems or sets to it.",
+      "statement_digest": "sha256-ears-utf8-v1:77393f97bd29bd102791fd423099e17c9777c538863fd41a2e994408b652b5d2",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-139-schedule-creation-on-first-use",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-139"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-140",
+      "uid": "937f5090-374c-44a2-afcb-f44349610452",
+      "statement": "When a schedule is removed temporarily, the Hearth schedule store shall report its label as temporarily removed until the schedule is reinserted under the same label.",
+      "statement_digest": "sha256-ears-utf8-v1:d3a2de6b9034a278cbe5ff328a6d220ef4040f09de8b26eec5a563ee919b4493",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-140-temporarily-removed-schedules",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-140"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-141",
+      "uid": "6d48e655-bb48-47bf-8a50-27ad6a5c71f5",
+      "statement": "When systems are removed with a cleanup policy that keeps transitive order, the Hearth schedule builder shall order each predecessor of the removed nodes before each of their successors.",
+      "statement_digest": "sha256-ears-utf8-v1:5f20a849d3f6e86f2a76b45495544c62034b2f5cc8576a7d40290efa4699be3b",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-141-system-removal-keeps-order",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-141"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-142",
+      "uid": "bfe63c24-dc27-4098-8e74-d3c5db87eea5",
+      "statement": "If a schedule operation needs an uninitialized schedule, a missing set or a missing schedule, then the Hearth schedule store shall return the matching schedule error.",
+      "statement_digest": "sha256-ears-utf8-v1:b1e1ff8b0ddf61108c378d6c64ba168e9ad32c6d3da3cacd2c18f8739e051ac6",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-142-schedule-errors",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-142"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-143",
+      "uid": "40963893-9108-4eae-93f8-c3a1aa9d9c03",
+      "statement": "Where ambiguity detection is set to error, the Hearth schedule builder shall reject a schedule that holds two systems with conflicting access and no order between them.",
+      "statement_digest": "sha256-ears-utf8-v1:c93cdc657b1e69492a4f60862449e9aa4ddcd6b99104ac2bf2dbe321bfdbb3c7",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-143-ambiguity-detection",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-143"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-144",
+      "uid": "7cf31f8d-e4fd-49cc-a01e-928704fa9f30",
+      "statement": "When a system is declared ambiguous with another system, a set or a component, the Hearth schedule builder shall report no ambiguity for conflicts covered by that declaration.",
+      "statement_digest": "sha256-ears-utf8-v1:c905977ee53f5229d2f9f6df0387df0eb954b5b11a7eb48d532e98ba35e37b13",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-144-ambiguity-exemptions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-144"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-145",
+      "uid": "75b0cd7e-6af6-4607-99df-e9d73319a1d4",
+      "statement": "Where hierarchy redundancy detection is set to error, the Hearth schedule builder shall reject a schedule whose set hierarchy holds a membership edge implied by other membership edges.",
+      "statement_digest": "sha256-ears-utf8-v1:6256f7166e5d7fe18fbc3d9d887017a9547251c7abcc5bbf887a3093bb900183",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-145-hierarchy-redundancy-detection",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-145"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-146",
+      "uid": "4ebb5f80-1462-4e7d-952a-0f96539dd025",
+      "statement": "If an ordering constraint names the system type set of a function that is added more than once to the schedule, then the Hearth schedule builder shall reject the schedule with a system type set ambiguity error.",
+      "statement_digest": "sha256-ears-utf8-v1:478479e087a128f7d91c28c9b9710565ce7dfd195f854b1bc75d8805a1be9d39",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-146-system-type-set-ambiguity",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-146"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-147",
+      "uid": "93d5cb48-df15-4e72-849f-866740dd4294",
+      "statement": "When two systems or sets are ordered with a weak ordering, the Hearth schedule builder shall add the ordering edge only between members whose accesses conflict.",
+      "statement_digest": "sha256-ears-utf8-v1:eef5f84a378157d78f6696452e210fa120d1ea645259e0f4967bf7dd33655b9a",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-147-weak-ordering",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-147"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-148",
+      "uid": "a3293df3-05c7-439a-85fe-b9ab0478e4b3",
+      "statement": "When an ordering edge is marked to ignore deferred buffers, the Hearth schedule builder shall insert no apply-deferred point for that edge before a system that is not exclusive.",
+      "statement_digest": "sha256-ears-utf8-v1:fc1714e6725fd9e0daba0ab5ea705710193d5355c0461c84be5fff4dd1a05415",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-148-ignore-deferred-edges",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-148"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-149",
+      "uid": "2580920d-c14e-484c-aab7-a649abbadc64",
+      "statement": "When an unconditional apply-deferred system already lies between two ordered systems, the Hearth schedule builder shall insert no additional apply-deferred point between them.",
+      "statement_digest": "sha256-ears-utf8-v1:cebbe5e35b3601393c41ed72dcdf6231a694d0cfe6ff9f31f0a2dbccc504661e",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-149-explicit-sync-point-reuse",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-149"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-150",
+      "uid": "5c3cc2a4-7cbf-4178-b0ee-c68d229c9204",
+      "statement": "Where final apply-deferred is enabled for a schedule, the Hearth scheduler shall apply every pending deferred buffer at the end of each run of that schedule.",
+      "statement_digest": "sha256-ears-utf8-v1:31ddf27ccb791db7a74fa165d23d7d2bf92c46046476982e28745524b6459f7c",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-150-final-apply-deferred",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-150"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-151",
+      "uid": "73a869d6-2b54-4896-8631-e0a944f4351d",
+      "statement": "Where a shuffle seed is set, the Hearth schedule builder shall produce a system order that satisfies every ordering constraint and is the same for every build with that seed.",
+      "statement_digest": "sha256-ears-utf8-v1:282d35470f646d53003dc63549dd8dcfdc166b36fe8c8a1fcccec8b93412b9bb",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-151-seeded-shuffle",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-151"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-152",
+      "uid": "e511be45-e456-4c65-a115-261aa6698b3d",
+      "statement": "When build passes are added to a schedule, the Hearth schedule builder shall run each pass on the dependency graph before the topological sort in the order the passes were added.",
+      "statement_digest": "sha256-ears-utf8-v1:106a8c545b3930b66f7c6e297ae03c7d0e0ec3465b2b0771bd607216aec89215",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-152-schedule-build-passes",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-152"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-153",
+      "uid": "75773c5a-bb07-406b-8f82-9c20d23f4aac",
+      "statement": "When a schedule is initialized, the Hearth schedule builder shall list each system with a stable key, its name and its access, and list the system keys of each set.",
+      "statement_digest": "sha256-ears-utf8-v1:37601f35a4f4e1b64955dfcc75b1ba85ddc5b3bee2a5ee06bf1e4c1523eaf493",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-153-schedule-graph-inspection",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-153"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-154",
+      "uid": "92d7c036-389c-4dcf-86bc-7fe3e709a610",
+      "statement": "When build settings are configured for all schedules, the Hearth schedule store shall apply those settings to every schedule it holds.",
+      "statement_digest": "sha256-ears-utf8-v1:d386e394ecc96591f5c825eb97455bdcb5d9d97e8bc29ff5e47883246e5b6c94",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-154-schedule-wide-settings",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-154"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-155",
+      "uid": "13db89a4-6e3f-4b11-8156-a76f6f5767ed",
+      "statement": "When a group of systems is configured as chained, the Hearth schedule builder shall add an ordering edge from each member to the next member and no edge outside the group.",
+      "statement_digest": "sha256-ears-utf8-v1:f9576660574ee4589d8d3aea0e71d86758019e256cbd78afb5684d464ad4b872",
+      "specification": "specs/ecs-schedule/spec.md#requirement-heb-155-chain-configuration",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-schedule",
+        "HEB-155"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-156",
+      "uid": "dc20c81f-e4cd-421f-85ae-69600067dbff",
+      "statement": "When an executor kind is set on a schedule, the Hearth scheduler shall run that schedule with the selected executor from its next run.",
+      "statement_digest": "sha256-ears-utf8-v1:c91488cb9c8b50f8422712cf0fef5c18bf4abcdfa0dab722d1648e85a903f9e3",
+      "specification": "specs/ecs-executor/spec.md#requirement-heb-156-executor-selection",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-executor",
+        "HEB-156"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-157",
+      "uid": "a5432a34-ad28-497c-bed4-7690dbead050",
+      "statement": "Where the multi-threaded executor kind is selected, the Hearth scheduler shall start each system at most once per run and only after every system ordered before it has finished.",
+      "statement_digest": "sha256-ears-utf8-v1:8326b49e311a27c542042624ee5b191d35a15dc16b7426bc705f09ed7ba12d49",
+      "specification": "specs/ecs-executor/spec.md#requirement-heb-157-multi-threaded-executor-ordering",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-executor",
+        "HEB-157"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-158",
+      "uid": "67779498-191e-4960-97b0-78a5738d7358",
+      "statement": "When an apply-deferred system runs, the Hearth scheduler shall apply the deferred buffers of every system that ran before it in that run of the schedule.",
+      "statement_digest": "sha256-ears-utf8-v1:9a1e4b584d71b1c681b4ab3cc0283b1378faf50d8da40974ec6c2a1c2267c4ab",
+      "specification": "specs/ecs-executor/spec.md#requirement-heb-158-apply-deferred-system",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-executor",
+        "HEB-158"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-159",
+      "uid": "95da9696-1341-4ae6-bc0a-d28b2fb798b7",
+      "statement": "If a system of a pipe has a parameter that fails validation with an invalid result, then the Hearth scheduler shall pass a parameter validation error to the error handler and run neither system of the pipe.",
+      "statement_digest": "sha256-ears-utf8-v1:b9b23aef7f38d4c676214ed76b308cc659eea105bb98eb1bfe307ac69cb0f878",
+      "specification": "specs/ecs-executor/spec.md#requirement-heb-159-pipe-parameter-failure",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-executor",
+        "HEB-159"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-160",
+      "uid": "0dec5652-e5e6-4862-a19c-3085b0bd3c86",
+      "statement": "If a system panics during a schedule run, then the Hearth scheduler shall stop that run and propagate the panic to the caller of the run.",
+      "statement_digest": "sha256-ears-utf8-v1:a0a1f25718dac4af5b7339b24e32e9e7f2e7fa1cca8d3889e29831213253023e",
+      "specification": "specs/ecs-executor/spec.md#requirement-heb-160-system-panic-propagation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-executor",
+        "HEB-160"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-161",
+      "uid": "22ce044b-fecf-477a-ad3b-bdef8a875c4b",
+      "statement": "While stepping is disabled, the Hearth scheduler shall run every system of a stepped schedule, including systems marked never-run.",
+      "statement_digest": "sha256-ears-utf8-v1:ddec7555eda1bbc96413aff2431fa9f82cc0d870806775a56367953616e67ca0",
+      "specification": "specs/ecs-stepping/spec.md#requirement-heb-161-stepping-disabled",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-stepping",
+        "HEB-161"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-162",
+      "uid": "8524b465-0d2b-4277-ac37-17911f2763d7",
+      "statement": "While stepping is enabled and no step or continue is pending, the Hearth scheduler shall run only the systems marked always-run in a stepped schedule.",
+      "statement_digest": "sha256-ears-utf8-v1:bda1b2ed860b6127784baa7434924524c40a8e3edc6000237b58513c0c361ce0",
+      "specification": "specs/ecs-stepping/spec.md#requirement-heb-162-stepping-waits",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-stepping",
+        "HEB-162"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-163",
+      "uid": "456a7e1d-03e7-4762-a405-065097f4146f",
+      "statement": "When a step is requested, the Hearth scheduler shall run the next steppable system after the stepping cursor and advance the cursor to it.",
+      "statement_digest": "sha256-ears-utf8-v1:527c52135624151da04a8728b643051b13ca2f231eee8e1e4497b3bf66c50dbd",
+      "specification": "specs/ecs-stepping/spec.md#requirement-heb-163-step-frame",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-stepping",
+        "HEB-163"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-164",
+      "uid": "391c9042-bbc5-497a-8769-316c3d9fbcfb",
+      "statement": "When continue is requested, the Hearth scheduler shall run the remaining steppable systems of the frame up to the next breakpoint.",
+      "statement_digest": "sha256-ears-utf8-v1:b1f4c020800e5c064d87a9c7fc37e447122775e45e9ebae27511f984127c210b",
+      "specification": "specs/ecs-stepping/spec.md#requirement-heb-164-continue-frame",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-stepping",
+        "HEB-164"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-165",
+      "uid": "4a8dad9c-335e-4dcd-9243-6d6de025ae33",
+      "statement": "While stepping is enabled, the Hearth scheduler shall skip each system marked never-run in every run of a stepped schedule.",
+      "statement_digest": "sha256-ears-utf8-v1:97f3c8e65420ba3ecf34e08dfa51712d89ec9231a9accbd20dde44d90c4de9c0",
+      "specification": "specs/ecs-stepping/spec.md#requirement-heb-165-never-run-systems",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-stepping",
+        "HEB-165"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-166",
+      "uid": "4b13c9fc-604a-48bd-a3b4-20e35d32262e",
+      "statement": "When the stepping marks of a system or schedule are cleared, the Hearth scheduler shall treat the affected systems as plain steppable systems.",
+      "statement_digest": "sha256-ears-utf8-v1:496249f09978abc365c02d2f0bb4ca103f97fdca04ca8a721c0efac5994363be",
+      "specification": "specs/ecs-stepping/spec.md#requirement-heb-166-clearing-stepping-marks",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-stepping",
+        "HEB-166"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-167",
+      "uid": "1a3af746-566b-440b-9b31-4f6af6f6d3e7",
+      "statement": "The Hearth run_once condition shall return true on its first evaluation and false on every later evaluation.",
+      "statement_digest": "sha256-ears-utf8-v1:7e089d1be9738f364ec4f801385da81a5d786450060093144b49cf4c7abb6f22",
+      "specification": "specs/ecs-conditions/spec.md#requirement-heb-167-run-once-condition",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-conditions",
+        "HEB-167"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-168",
+      "uid": "0496041a-1fd8-4662-afcd-ee200147e7b6",
+      "statement": "When a resource presence or value condition is evaluated, the Hearth resource conditions shall return whether the resource exists and, for the value forms, whether it equals the given value or satisfies the given predicate.",
+      "statement_digest": "sha256-ears-utf8-v1:b72a89ff03b2e44dcdbbfa652dd16ac51b8961ba4df5d1aa21f36f1cce405123",
+      "specification": "specs/ecs-conditions/spec.md#requirement-heb-168-resource-presence-conditions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-conditions",
+        "HEB-168"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-169",
+      "uid": "d1c1ab11-f868-4cde-9b90-c77bc876229a",
+      "statement": "When a resource change condition is evaluated, the Hearth resource conditions shall report whether the resource was added, changed or removed since the previous evaluation of that condition.",
+      "statement_digest": "sha256-ears-utf8-v1:6c5b5defeb64ebe8f6cd756a609a2ca09f314a393484e5904898c5b74cb554ff",
+      "specification": "specs/ecs-conditions/spec.md#requirement-heb-169-resource-change-conditions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-conditions",
+        "HEB-169"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-170",
+      "uid": "3923f8bc-3458-45dd-a6bc-4680ef4aaaf7",
+      "statement": "The Hearth on_message condition shall return true exactly in the case that a message of its type was written that the condition has not yet seen.",
+      "statement_digest": "sha256-ears-utf8-v1:0621ea5dfc8eccad0d53de88df87e6696e4dff04f061b1ba499189a74d4bfb49",
+      "specification": "specs/ecs-conditions/spec.md#requirement-heb-170-message-condition",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-conditions",
+        "HEB-170"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-171",
+      "uid": "832c679b-b833-42c1-a0c5-aa527fe7f370",
+      "statement": "When an entity condition is evaluated, the Hearth entity conditions shall return whether some entity holds the component, whether a component of the type was removed since the previous evaluation, or whether some entity matches the query filter.",
+      "statement_digest": "sha256-ears-utf8-v1:b0fd9adf3b9f33bfd740416f152576d87dccdf026702ab068970704b69d27113",
+      "specification": "specs/ecs-conditions/spec.md#requirement-heb-171-entity-conditions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-conditions",
+        "HEB-171"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-172",
+      "uid": "f97ea7cf-e5ec-4c2d-890a-0768b241dc83",
+      "statement": "The Hearth not condition shall return the negation of its inner condition.",
+      "statement_digest": "sha256-ears-utf8-v1:3b3326ee7e285fee73d38427d0605fe33da1e57e846f76003b20d1fea213ec12",
+      "specification": "specs/ecs-conditions/spec.md#requirement-heb-172-negated-condition",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-conditions",
+        "HEB-172"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-173",
+      "uid": "bceb8c8d-e895-4765-9cf3-499d4d8c7c1b",
+      "statement": "When a condition_changed or condition_changed_to wrapper is evaluated, the Hearth condition wrapper shall return true only when the inner condition result differs from its previous result, and for condition_changed_to only when the new result equals the target.",
+      "statement_digest": "sha256-ears-utf8-v1:efb415fd266d7bdc7796a558a7e04f4f403e3c7822e534751fe6360225a3c842",
+      "specification": "specs/ecs-conditions/spec.md#requirement-heb-173-condition-edge-detection",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-conditions",
+        "HEB-173"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-174",
+      "uid": "3ae023d0-554f-4ae4-b106-448e8c5d863b",
+      "statement": "When a short-circuit combined condition can decide its result from the first condition, the Hearth condition combinator shall return that result without running the second condition.",
+      "statement_digest": "sha256-ears-utf8-v1:e530dfc670e9a502da9ed981071b83a4a317ef5732c687eb514763e2e493c06a",
+      "specification": "specs/ecs-conditions/spec.md#requirement-heb-174-short-circuit-combinators",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-conditions",
+        "HEB-174"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-175",
+      "uid": "3e777204-0088-48ad-b241-e396b3313604",
+      "statement": "When an eager combined condition is evaluated, the Hearth condition combinator shall run both conditions and return the boolean operation of their results.",
+      "statement_digest": "sha256-ears-utf8-v1:2ff4c3332fe5ebdaf2b60c78f745ccca81cd1e6d8c47e7b0cf28a9c391f059c1",
+      "specification": "specs/ecs-conditions/spec.md#requirement-heb-175-eager-combinators",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-conditions",
+        "HEB-175"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-176",
+      "uid": "6dd53efc-c7b8-4a9b-ae9c-70049614aff5",
+      "statement": "When a system has several run conditions, the Hearth scheduler shall run the system only when every condition returns true.",
+      "statement_digest": "sha256-ears-utf8-v1:b9cdb9c7339c60a96817b2fc8b224d6e9b8dc2eb30a5f1b335a9a7e5dec1a88f",
+      "specification": "specs/ecs-conditions/spec.md#requirement-heb-176-several-run-conditions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-conditions",
+        "HEB-176"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-177",
+      "uid": "6e9f2271-8325-4ec3-acb5-0bf3e8246dcf",
+      "statement": "When a run condition is distributed over a group of systems, the Hearth scheduler shall evaluate a separate copy of the condition for each system of the group.",
+      "statement_digest": "sha256-ears-utf8-v1:e6fda968ae38c41a01fe288fc5a6ce3af6371881234cafdd31e20dc826a869bf",
+      "specification": "specs/ecs-conditions/spec.md#requirement-heb-177-distributed-run-conditions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-conditions",
+        "HEB-177"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-178",
+      "uid": "02f56fe0-ef4c-4e08-8d51-62cac8955873",
+      "statement": "When a run condition reads change detection, the Hearth scheduler shall compare changes against the last-run tick of that condition rather than of the system it guards.",
+      "statement_digest": "sha256-ears-utf8-v1:2298fdd07d4ff076e3db07ca460ead0cf224c33f4aeb77a72b80e3ca29063467",
+      "specification": "specs/ecs-conditions/spec.md#requirement-heb-178-condition-change-ticks",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-conditions",
+        "HEB-178"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-179",
+      "uid": "3b90359f-0987-46ef-90b7-99e61d429bba",
+      "statement": "When a directed graph is topologically sorted, the Hearth graph library shall return an order in which the source of every edge precedes its target, or a cycle error that lists the strongly connected components with more than one node.",
+      "statement_digest": "sha256-ears-utf8-v1:ff48aaa719cae4ecceca69b78b8091d344ffa75986b6283864a639ba77ddd3b2",
+      "specification": "specs/ecs-graph/spec.md#requirement-heb-179-topological-sort",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-graph",
+        "HEB-179"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-180",
+      "uid": "cd2eed97-5220-4431-82b7-7714195a1e16",
+      "statement": "The Hearth graph library shall list nodes, neighbours and edges in the order they were added.",
+      "statement_digest": "sha256-ears-utf8-v1:c52cec83aaef0ee8bf7c9115ccd73761687a3b06e75b53ac6c8b0328f26d58a2",
+      "specification": "specs/ecs-graph/spec.md#requirement-heb-180-graph-node-order",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-graph",
+        "HEB-180"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-181",
+      "uid": "4b9efb37-10e0-47bd-8d43-5986b21f0f2d",
+      "statement": "When a directed acyclic graph is analysed, the Hearth graph library shall report its reachability, its transitive reduction, its transitive closure and its redundant edges.",
+      "statement_digest": "sha256-ears-utf8-v1:4425a2314efe8e427e35cadc81fb2304fcb4d20615f63ca78b136010bd2eae31",
+      "specification": "specs/ecs-graph/spec.md#requirement-heb-181-directed-acyclic-graph-analysis",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-graph",
+        "HEB-181"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-182",
+      "uid": "aef71161-1d18-49a5-aa87-12a6d1174a7c",
+      "statement": "When an edge or node is added to a sorted directed acyclic graph, the Hearth graph library shall mark the graph dirty and sort it again before the next sorted read.",
+      "statement_digest": "sha256-ears-utf8-v1:e54121ef09a6c4f38afea37f596a9f3f87535f45212a33a342b03ebd45295c6c",
+      "specification": "specs/ecs-graph/spec.md#requirement-heb-182-dirty-tracking-of-sorted-graphs",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-graph",
+        "HEB-182"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-183",
+      "uid": "a920bc05-564e-480f-9aa0-70ff7e656de4",
+      "statement": "When the nodes of a directed acyclic graph are grouped by key, the Hearth graph library shall return each group with its members, and flatten group nodes into edges between their members.",
+      "statement_digest": "sha256-ears-utf8-v1:f5261e9cc36bc4b8d7bc77f9e327854899f58ebdd0587e02979922367393a15b",
+      "specification": "specs/ecs-graph/spec.md#requirement-heb-183-node-grouping",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-graph",
+        "HEB-183"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-184",
+      "uid": "6b332466-2aab-4b78-ac67-7f15673d4031",
+      "statement": "If two groups of a directed acyclic graph that are ordered relative to each other share a member, then the Hearth graph library shall report an overlapping group error.",
+      "statement_digest": "sha256-ears-utf8-v1:2e5d955bc1b074f708dc83bc9603c2605d70e7f908323449122e3d7944774c81",
+      "specification": "specs/ecs-graph/spec.md#requirement-heb-184-overlapping-ordered-groups",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "ecs-graph",
+        "HEB-184"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-185",
+      "uid": "a1a259e5-39b4-4a6e-8b86-42a852092c02",
+      "statement": "When an app is created with new, the Hearth app shall set Main as the update schedule, add the main schedule plugin, register the AppExit message and schedule the cleanup of unused registered systems in Last.",
+      "statement_digest": "sha256-ears-utf8-v1:e3fdbb3b435653d478200aec10e07f1b8b40180714aa46872fc6f8cb6d8d7db6",
+      "specification": "specs/app/spec.md#requirement-heb-185-default-app-structure",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-185"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-186",
+      "uid": "c62c69b9-9583-4064-add5-88e842091484",
+      "statement": "When an app is created with empty, the Hearth app shall hold one main sub-app with no update schedule, no plugins and the run-once runner.",
+      "statement_digest": "sha256-ears-utf8-v1:fda64635c38cd15ba394a9b60e7f485ff1210163478929dc71e1f4607db896eb",
+      "specification": "specs/app/spec.md#requirement-heb-186-empty-app",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-186"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-187",
+      "uid": "433f49b6-082e-49b0-85c1-db9d2931c100",
+      "statement": "When an app updates, the Hearth app shall run the default schedule of the main sub-app, then extract into and update each other sub-app, then clear the change trackers of the main world.",
+      "statement_digest": "sha256-ears-utf8-v1:aaf163fde67232ac511f4edd118ba09008d9ab139354107ad9a849621170ec83",
+      "specification": "specs/app/spec.md#requirement-heb-187-app-update-order",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-187"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-188",
+      "uid": "d63e2a9c-45a0-4616-b68b-9f261f78f1dc",
+      "statement": "When a sub-app with an extract function is updated, the Hearth app shall call the extract function with the main world before the update of that sub-app.",
+      "statement_digest": "sha256-ears-utf8-v1:777bfc3b173331b46ad332a1d03fcb1280df818191b2d2e112aa788536829ebc",
+      "specification": "specs/app/spec.md#requirement-heb-188-sub-app-extraction",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-188"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-189",
+      "uid": "2c0e1446-bc9a-4747-8f9f-97b19b3668b0",
+      "statement": "When a sub-app without an extract function is updated, the Hearth app shall update it without changing its world from the main world.",
+      "statement_digest": "sha256-ears-utf8-v1:3a27ba76af4c227d9f7fd4d40bc6152b3c02937808c186775f3482dd73d8870a",
+      "specification": "specs/app/spec.md#requirement-heb-189-sub-app-without-extract-function",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-189"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-190",
+      "uid": "5b43b295-ac3b-475b-a920-05ee7ffce880",
+      "statement": "When an app is run, the Hearth app shall finish and clean up its plugins, pass the app to its runner and return the exit value that the runner returns.",
+      "statement_digest": "sha256-ears-utf8-v1:4c38e9e86403f4b52e1590156f1f55a0fe4ef007ca32884c8479e84a73222a1b",
+      "specification": "specs/app/spec.md#requirement-heb-190-app-run-and-runner",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-190"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-191",
+      "uid": "4b160f84-8cf8-40ab-99da-65625cf1f5cc",
+      "statement": "If an app is run while a plugin is building, then the Hearth app shall refuse the run.",
+      "statement_digest": "sha256-ears-utf8-v1:ba59e8cfeb4dfaab56b5f3c59c617962834d36e1ef1369ae7d454e38a938790b",
+      "specification": "specs/app/spec.md#requirement-heb-191-run-refused-during-plugin-build",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-191"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-192",
+      "uid": "404dd569-a740-44d0-844f-190646d592c8",
+      "statement": "The Hearth app shall report the plugin state as Adding until every plugin is ready, then Ready, then Finished after finish and Cleaned after cleanup.",
+      "statement_digest": "sha256-ears-utf8-v1:8a3526790e13d6c19cdcfc108fd837096c4ca8693d7f6658f1767b0d7d7c3b73",
+      "specification": "specs/app/spec.md#requirement-heb-192-plugin-lifecycle-state",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-192"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-193",
+      "uid": "8355046c-654b-4d74-96c8-096702d4eee7",
+      "statement": "When a plugin asks whether a plugin is added or lists added plugins during finish or cleanup, the Hearth app shall answer from every plugin added so far, excluding the plugin whose build is still running.",
+      "statement_digest": "sha256-ears-utf8-v1:419fc2617108e734315d4bdd6bf8e6d1be52a100457680ba3cdf6e8a5a8b8929",
+      "specification": "specs/app/spec.md#requirement-heb-193-plugin-queries-during-setup",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-193"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-194",
+      "uid": "9942d890-ccbe-4efb-b63d-db5ff8e70e78",
+      "statement": "When a plugin that is not unique is added twice, the Hearth app shall build both instances.",
+      "statement_digest": "sha256-ears-utf8-v1:3563b58b62d74ca75ba85500c76111309da3c66f04276c0d444ff13b110c74c3",
+      "specification": "specs/app/spec.md#requirement-heb-194-non-unique-plugins",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-194"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-195",
+      "uid": "06d0efaf-b752-4f8d-99e2-3fbd3fb43423",
+      "statement": "When systems, sets, resources, non-send resources, observers, messages or schedules are added through the app, the Hearth app shall add them to the world and schedules of the main sub-app.",
+      "statement_digest": "sha256-ears-utf8-v1:07a5ca6d482e324a9e5887b93de14028534e05494b826561823a73584114de2d",
+      "specification": "specs/app/spec.md#requirement-heb-195-app-world-delegation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-195"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-196",
+      "uid": "14a4c70e-ac94-4bf5-a2c0-40d392d67b9a",
+      "statement": "When required components or a disabling component are registered through the app, the Hearth app shall register them in the main world with the same effect as the world calls.",
+      "statement_digest": "sha256-ears-utf8-v1:432f56b0181fc1c2d0e1a76d23ae12259720400ca83882cb44426f15fa90c498",
+      "specification": "specs/app/spec.md#requirement-heb-196-required-and-disabling-component-registration",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-196"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-197",
+      "uid": "b6ef6779-1354-495d-bf03-6e1dfab3d4f2",
+      "statement": "When a type, type data, type conversion or function is registered through the app, the Hearth app shall add it to the type registry or function registry of the main world.",
+      "statement_digest": "sha256-ears-utf8-v1:97429e98c76707234c0dbe5c59cbc6cea5c89a6b952425edd42ee9d09f521a80",
+      "specification": "specs/app/spec.md#requirement-heb-197-type-registration",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-197"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-198",
+      "uid": "215f11a6-ce65-401a-8e20-cdafaff423cc",
+      "statement": "When a fallback error handler is set on an app, the Hearth app shall use that handler for errors from every schedule of the app that has no handler of its own.",
+      "statement_digest": "sha256-ears-utf8-v1:7ac8c00b7d5a747197b3c18c41b8dd56fdfed1a2eda392661a237557dd7b97ee",
+      "specification": "specs/app/spec.md#requirement-heb-198-app-error-handler",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-198"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-199",
+      "uid": "12516a35-46c6-4c2c-bf99-8a4e475f78eb",
+      "statement": "When an app exit value is created from a code, the Hearth app shall create a success exit for code 0 and an error exit that carries the code for any other value.",
+      "statement_digest": "sha256-ears-utf8-v1:2488ee4d64488ad5c2fbb880bd3799b39fbd57586215562e8c2fbcb07b1cae84",
+      "specification": "specs/app/spec.md#requirement-heb-199-exit-codes",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-199"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-200",
+      "uid": "8ce7ccb3-4615-4431-a4a6-bcaa6084ce7a",
+      "statement": "When a schedule label is inserted after or before another label in the main or startup schedule order, the Hearth app shall run the inserted schedule directly after or before that label in each run of Main.",
+      "statement_digest": "sha256-ears-utf8-v1:9672d76206667bd8a589a87a151fa4a31df4ea176320188d3745561b5f309ffa",
+      "specification": "specs/app/spec.md#requirement-heb-200-main-schedule-order-editing",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-200"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-201",
+      "uid": "42553e55-4e85-43c9-a52f-c5b4ef9b959f",
+      "statement": "When FixedMain runs, the Hearth app shall run FixedFirst, FixedPreUpdate, FixedUpdate, FixedPostUpdate and FixedLast in that order.",
+      "statement_digest": "sha256-ears-utf8-v1:506331446150c00c7278254469d19eea32609559673085748b78b2bdd706d1c3",
+      "specification": "specs/app/spec.md#requirement-heb-201-fixed-main-order",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-201"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-202",
+      "uid": "9a5e8a19-70d3-4131-a46b-42d4618f470b",
+      "statement": "When RunFixedMainLoop runs, the Hearth app shall run the BeforeFixedMainLoop set once, then the fixed main loop set, then the AfterFixedMainLoop set once.",
+      "statement_digest": "sha256-ears-utf8-v1:b74762c7acaeab6f93b566bc7049785cc4c2223deb68d7801acb6d22643a47b5",
+      "specification": "specs/app/spec.md#requirement-heb-202-fixed-main-loop-sets",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-202"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-203",
+      "uid": "7dc29b29-c3c9-46e7-a826-db4eb1a408a9",
+      "statement": "The Hearth app shall define the AnimationSystems, SceneSpawnerSystems and TransformGizmoRenderStep system set labels so that other crates can order systems against them.",
+      "statement_digest": "sha256-ears-utf8-v1:b8865592e54ef1f86e069b3bdb1469c4d8ba2ab048a9491454ade257fedd167e",
+      "specification": "specs/app/spec.md#requirement-heb-203-shared-system-set-labels",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-203"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-204",
+      "uid": "189065e0-a1c8-4d98-8d31-38b9cd8b3e82",
+      "statement": "Where the schedule runner is in once mode, the Hearth schedule runner shall update the app one time and return the exit value that the app reports after that update, or a success exit in the absence of a reported exit value.",
+      "statement_digest": "sha256-ears-utf8-v1:2c7e3458b559051e95db61de990f26141b1ebd2db54fe9dc15f96771d8312936",
+      "specification": "specs/app/spec.md#requirement-heb-204-schedule-runner-once",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-204"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-205",
+      "uid": "819f4430-120c-40e0-a6fb-9bb231d2e779",
+      "statement": "Where the schedule runner is in loop mode with a wait duration, the Hearth schedule runner shall start updates at most once per wait duration until an exit message is written.",
+      "statement_digest": "sha256-ears-utf8-v1:f437b4f9270c64bc4cb62256c33a4d414e087f4d0b047f21f78bf5025d0a565e",
+      "specification": "specs/app/spec.md#requirement-heb-205-schedule-runner-loop",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-205"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-206",
+      "uid": "ac0060f8-2b7d-46ea-8742-23c0d2811128",
+      "statement": "When a plugin group is finished, the Hearth plugin group builder shall add its enabled plugins to the app in builder order.",
+      "statement_digest": "sha256-ears-utf8-v1:1a19d019744ffaf763598de0e6dd5acf6bf207cc5606c546d009a90ba12a35e9",
+      "specification": "specs/app/spec.md#requirement-heb-206-plugin-group-order",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-206"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-207",
+      "uid": "acefd055-bab9-4de5-8710-b4ef037a7485",
+      "statement": "When a plugin is added before or after a target plugin in a group, the Hearth plugin group builder shall place it directly before or after the target and remove it from any earlier position.",
+      "statement_digest": "sha256-ears-utf8-v1:8b87a724cc25ea75aff820b23755ce41614ed2469bf10ee49531ec68c88781bf",
+      "specification": "specs/app/spec.md#requirement-heb-207-plugin-group-positions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-207"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-208",
+      "uid": "7644a33e-b42a-458e-bfb3-54733d2a600e",
+      "statement": "If a plugin is added before or after a target plugin that is not in the group, then the Hearth plugin group builder shall refuse the addition.",
+      "statement_digest": "sha256-ears-utf8-v1:3617237680752b7c4a54d38a7c5c1bbec31e9b54b9217bfeb89d22f6d4c26b7f",
+      "specification": "specs/app/spec.md#requirement-heb-208-plugin-group-missing-target",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-208"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-209",
+      "uid": "ea0eb5bc-5eba-431b-ba66-41caad3ee6d4",
+      "statement": "When a plugin group in which a plugin is disabled is added to an app, the Hearth plugin group builder shall build every enabled plugin of the group and skip the disabled plugin.",
+      "statement_digest": "sha256-ears-utf8-v1:095454975086be2bb1797ba081744a59e4f87d137f5939a47e532e6c84b65a7c",
+      "specification": "specs/app/spec.md#requirement-heb-209-plugin-group-disable",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-209"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-210",
+      "uid": "de64e72f-7cc8-48ec-88ac-2a0c620084bd",
+      "statement": "When a plugin group is added to another plugin group, the Hearth plugin group builder shall insert the plugins of the inner group in their order and move plugins that appear in both groups to the later position.",
+      "statement_digest": "sha256-ears-utf8-v1:440dc4d9f90fddf41640a5e46659fc1c072962a5f28c23f9b97e280444238251",
+      "specification": "specs/app/spec.md#requirement-heb-210-nested-plugin-groups",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-210"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-211",
+      "uid": "1f350906-c362-406b-aab5-0437a926fd13",
+      "statement": "When an entity holds a Propagate component, the Hearth propagation plugin shall insert the propagated value as an inherited component on every descendant reachable through the relationship.",
+      "statement_digest": "sha256-ears-utf8-v1:fcb6bf7dcba529d90e1799f748936f1cf33f1d7871baca3676372f0dbed54ef2",
+      "specification": "specs/app/spec.md#requirement-heb-211-hierarchy-propagation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-211"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-212",
+      "uid": "d96deb4d-3096-4fc5-aafb-bba92b2995ae",
+      "statement": "When a Propagate source is removed or a descendant leaves the propagating tree, the Hearth propagation plugin shall remove the inherited component from the entities that no longer receive it.",
+      "statement_digest": "sha256-ears-utf8-v1:fa58a224079cd15e0db92c1d0399b41f3cb71a621379601bd49c4d4a04cd0120",
+      "specification": "specs/app/spec.md#requirement-heb-212-propagation-removal",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-212"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-213",
+      "uid": "ee917505-a3c6-4ecb-a596-9df697c8f594",
+      "statement": "While an entity holds PropagateStop, the Hearth propagation plugin shall not propagate the value to the descendants of that entity.",
+      "statement_digest": "sha256-ears-utf8-v1:a229cf72b5e2e84163cdf19918c607e2fd003fed81671ee806e834898df05294",
+      "specification": "specs/app/spec.md#requirement-heb-213-propagation-stop",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-213"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-214",
+      "uid": "4e9dba45-1777-4bf9-a6cd-d3e978b191bf",
+      "statement": "While an entity holds PropagateOver, the Hearth propagation plugin shall leave that entity without the propagated component and propagate the value to its descendants.",
+      "statement_digest": "sha256-ears-utf8-v1:a0239957af4f03cc2e125d535531f9a022a33c3b961fad80ad654249ad16c080",
+      "specification": "specs/app/spec.md#requirement-heb-214-propagation-over",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-214"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-215",
+      "uid": "91ab43ca-ab82-4da5-9728-7fbdecab9287",
+      "statement": "If an entity receives a component that its parent lacks and the parent still lacks it at the later check, then the Hearth validation plugin shall log a warning that names the entity and the component.",
+      "statement_digest": "sha256-ears-utf8-v1:5a670834939dc0941dd9d0349604994c9d2b9899767c094383e4bf08ce489b16",
+      "specification": "specs/app/spec.md#requirement-heb-215-parent-component-validation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-215"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-216",
+      "uid": "a605d16c-6fe5-4afd-a508-a0fe03e3b751",
+      "statement": "When the default task pools are created, the Hearth task pool plugin shall give the IO and async compute pools 25 percent of the available cores each, at least 1 and at most 4 threads, and give the compute pool the remaining cores with at least 1 thread.",
+      "statement_digest": "sha256-ears-utf8-v1:0fd6c482c75a3e093198540687db56d75acdd1c4e885eff276509561691cbaeb",
+      "specification": "specs/app/spec.md#requirement-heb-216-default-task-pool-sizing",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-216"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-217",
+      "uid": "e9b3fe36-fe29-4e0a-acec-59e1efbe27e3",
+      "statement": "Where the native target is used, when the process receives an interrupt signal, the Hearth interrupt plugin shall write an AppExit error with code 130 at the next update.",
+      "statement_digest": "sha256-ears-utf8-v1:8b70d04f59aac337440b670bbf3bf5a77535f8742925b2e9570692efe23e7efa",
+      "specification": "specs/app/spec.md#requirement-heb-217-interrupt-signal-exit",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-217"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-218",
+      "uid": "2ba5bb8e-aaf1-4723-85dc-358a04283cdd",
+      "statement": "Where the wasm-gc target is used, the Hearth panic handler plugin shall write the message of a panic to the browser console before the module stops.",
+      "statement_digest": "sha256-ears-utf8-v1:f97459c7b07e49343a35db88228ac3226220e6175bec642c8c1603d0285b40c3",
+      "specification": "specs/app/spec.md#requirement-heb-218-panic-reporting-on-the-web",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "app",
+        "HEB-218"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-219",
+      "uid": "086cf24a-fddd-4797-be6f-195038c21d3a",
+      "statement": "When a state is inserted for a state type that was already initialized or inserted, the Hearth app shall use the last inserted value as the initial state.",
+      "statement_digest": "sha256-ears-utf8-v1:b21119dbf51e7e9e2a0ed2d5260455a02c0aa5d8a37674e03f9f6a406e7d53cd",
+      "specification": "specs/states/spec.md#requirement-heb-219-insert-state-overrides-init-state",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-219"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-220",
+      "uid": "ed8fa728-23a9-49e7-bfe8-c71cd5cdb498",
+      "statement": "When NextState is set with set_if_different to the current state and no plain set to that state happened in the same frame, the Hearth state machine shall run no transition schedules.",
+      "statement_digest": "sha256-ears-utf8-v1:9441435a7a975e7437bad6b337b0e5f0f850b490982275428ba5f4d6a30b8d98",
+      "specification": "specs/states/spec.md#requirement-heb-220-set-if-different",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-220"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-221",
+      "uid": "9818a0a9-0872-4ec3-92ef-cf9b35ef79d9",
+      "statement": "When the pending NextState is reset, the Hearth state machine shall apply no transition in the next transition run.",
+      "statement_digest": "sha256-ears-utf8-v1:2fe7a07e4c48163616a0b1e5d3c44d7814fedf7ad23a08ec6e668cf82ea81468",
+      "specification": "specs/states/spec.md#requirement-heb-221-reset-pending-state",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-221"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-222",
+      "uid": "18a4b322-3bf8-4911-9d36-e527d42ec09e",
+      "statement": "The Hearth state machine shall expose the current state, the previous state and the pending next state as readable resources.",
+      "statement_digest": "sha256-ears-utf8-v1:dcd1122ab671a60e1dc653bd44be03f22fd6f840052690a375b5db7912c36b39",
+      "specification": "specs/states/spec.md#requirement-heb-222-state-resources",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-222"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-223",
+      "uid": "38523d87-50a2-46fa-b502-3a117b238938",
+      "statement": "While the source state of a sub-state has a value outside the allowed source values, the Hearth state machine shall hold no value for that sub-state.",
+      "statement_digest": "sha256-ears-utf8-v1:3b2c74438b627b3aebb05b54779499a9470e756476b37dde797f418eae6bea18",
+      "specification": "specs/states/spec.md#requirement-heb-223-sub-state-existence",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-223"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-224",
+      "uid": "56cc17d2-a3ab-42f8-ae79-471b58a87be3",
+      "statement": "When any source state of a computed state or sub-state changes, the Hearth state machine shall recompute the dependent state from the current values of all its sources.",
+      "statement_digest": "sha256-ears-utf8-v1:767c137a9ede73306db8e1f44454ecde0757c99d6980a9e6c912eb42bd3843a4",
+      "specification": "specs/states/spec.md#requirement-heb-224-multiple-source-states",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-224"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-225",
+      "uid": "affaf63c-e6c4-4889-b13b-38e3458d905c",
+      "statement": "When a same-state transition is applied to a source state, the Hearth state machine shall apply a same-state transition to its dependent sub-states and computed states.",
+      "statement_digest": "sha256-ears-utf8-v1:7c806a16449948a8a1c04caa6d7dd2b812f7820f42e2a210dbcb24be5a845921",
+      "specification": "specs/states/spec.md#requirement-heb-225-same-state-transitions-propagate",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-225"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-226",
+      "uid": "1a328c21-c184-4955-8d34-ed400589186b",
+      "statement": "When dependent states transition in one run, the Hearth state machine shall run the exit schedules from the most dependent state to the root state and the enter schedules from the root state to the most dependent state.",
+      "statement_digest": "sha256-ears-utf8-v1:2c418b3aa6ef538f85d8c03c7a3074c49b036792aad2ac5349319ddd69cd967d",
+      "specification": "specs/states/spec.md#requirement-heb-226-dependent-transition-order",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-226"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-227",
+      "uid": "5358daee-bac5-4678-9c8f-f199d011b8bd",
+      "statement": "When the state_exists or state_changed condition is evaluated, the Hearth state conditions shall report whether the state resource exists or whether it changed since the previous evaluation.",
+      "statement_digest": "sha256-ears-utf8-v1:66557391884f52703740817139330607847660cbf26c4a748da9cee658695407",
+      "specification": "specs/states/spec.md#requirement-heb-227-state-conditions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-227"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-228",
+      "uid": "09fe246a-90c3-4ec5-ba3a-7ee1e163cb88",
+      "statement": "When a set-state command is applied, the Hearth state machine shall set the pending next state to the given value.",
+      "statement_digest": "sha256-ears-utf8-v1:fe64029ecd5bbc8713e3a4189c0d9dea765d933520200840d76eecaf5604174c",
+      "specification": "specs/states/spec.md#requirement-heb-228-set-state-command",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-228"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-229",
+      "uid": "29c8ae4e-8336-4816-bb44-1cd4e28dc751",
+      "statement": "When the last transition of a state type is requested, the Hearth state machine shall return the most recent transition event of that type.",
+      "statement_digest": "sha256-ears-utf8-v1:d217bd8753452b918b904f8689dffd4274d6353eb01be058a4ab1e999a1ff4e3",
+      "specification": "specs/states/spec.md#requirement-heb-229-last-transition",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-229"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-230",
+      "uid": "ce0d2aad-6588-47fd-813b-0e64d761b46f",
+      "statement": "When a state transition exits or enters the state named by an entity despawn marker, the Hearth state machine shall despawn that entity, including on a same-state transition.",
+      "statement_digest": "sha256-ears-utf8-v1:40d54af9ff6d70ce5f8666477ce2f331620e7cb6eee33636d340314168c79fc2",
+      "specification": "specs/states/spec.md#requirement-heb-230-despawn-on-state-exit-or-enter",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-230"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-231",
+      "uid": "d6ca03ae-382b-46cf-81f7-660e358e9f59",
+      "statement": "When a state transition event satisfies the predicate of an entity DespawnWhen marker, the Hearth state machine shall despawn that entity.",
+      "statement_digest": "sha256-ears-utf8-v1:8db350b61f517d7ceabfa8cd705251bdb0d38df899a44a51bbbac7e4fd8897a0",
+      "specification": "specs/states/spec.md#requirement-heb-231-despawn-by-transition-predicate",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-231"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-232",
+      "uid": "3742df11-bc78-4729-a103-93e941edf2b0",
+      "statement": "When a state transition matches the state or predicate of an entity disable or enable marker, the Hearth state machine shall add or remove the disabled marker on that entity.",
+      "statement_digest": "sha256-ears-utf8-v1:1b188bcf13fa229859f3e8c2c51674313e8977db4d5ac805abeb6a2616395653",
+      "specification": "specs/states/spec.md#requirement-heb-232-disable-and-enable-by-state",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-232"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-233",
+      "uid": "d08eca55-82c2-445c-98af-462a33465395",
+      "statement": "When a state transition exits or enters the state that scopes a message type, the Hearth state machine shall clear every stored message of that type.",
+      "statement_digest": "sha256-ears-utf8-v1:d11517fb0b24c08a9512e87e78ee0d5585d35253ca0e628ae3d1b1abb9f32e40",
+      "specification": "specs/states/spec.md#requirement-heb-233-state-scoped-messages",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-233"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-234",
+      "uid": "3d0697dc-9963-4778-b2f2-e52150b88a92",
+      "statement": "When a state is accessed through the type registry, the Hearth state machine shall read the current state and set the next state with the same effect as the typed calls.",
+      "statement_digest": "sha256-ears-utf8-v1:0ab3aadd4053b558a30c01c6a09d253cb659ad2d32c8ec80948460944ffb1e0f",
+      "specification": "specs/states/spec.md#requirement-heb-234-reflected-state-access",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "states",
+        "HEB-234"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-235",
+      "uid": "c7958588-8ef5-4873-88fd-62995b643b7f",
+      "statement": "When a clock advances by a duration, the Hearth clock shall set its delta to that duration and add the duration to its elapsed time.",
+      "statement_digest": "sha256-ears-utf8-v1:732797aeff8ddb1331d0aa9b0df7e830addfa7b85fd5a9dacd50fc376d2e5aef",
+      "specification": "specs/time/spec.md#requirement-heb-235-clock-advance",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-235"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-236",
+      "uid": "4e02d5c3-0b5d-42b7-934f-e3bf1f1487a5",
+      "statement": "If a clock is advanced to a time earlier than its elapsed time, then the Hearth clock shall reject the advance.",
+      "statement_digest": "sha256-ears-utf8-v1:6b419e220b131fdef1deda987a514f899d9b481520235f305589ab2ade85024f",
+      "specification": "specs/time/spec.md#requirement-heb-236-clock-advance-backwards",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-236"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-237",
+      "uid": "29635d4b-5cc9-4fa4-8a87-7b93a0fd4bc8",
+      "statement": "The Hearth clock shall report its wrapped elapsed time as the elapsed time modulo the wrap period, with a default wrap period of 3600 seconds.",
+      "statement_digest": "sha256-ears-utf8-v1:55576822e53be13a87118b27657119fb5f7aa9fe96bfdece83ba971cf5189335",
+      "specification": "specs/time/spec.md#requirement-heb-237-wrapped-elapsed-time",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-237"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-238",
+      "uid": "ca9b2369-5a96-4c7e-a646-86ee101163e5",
+      "statement": "When the real clock updates with an instant, the Hearth real clock shall set its delta to the time since the previous update, with a zero delta on the first update after startup.",
+      "statement_digest": "sha256-ears-utf8-v1:32ee0996af794f21e65427f9e791df5f7289a764a1dd80637df2e55ee289fd3b",
+      "specification": "specs/time/spec.md#requirement-heb-238-real-clock-updates",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-238"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-239",
+      "uid": "0e5e43a1-7755-480c-9466-058f6444ce88",
+      "statement": "While the virtual clock is not paused, the Hearth virtual clock shall advance by the real delta multiplied by its relative speed, clamped to its maximum delta.",
+      "statement_digest": "sha256-ears-utf8-v1:e9f53e093487e4357ad53d810bc4abb07f86737ca27a5f8c267930221503cc50",
+      "specification": "specs/time/spec.md#requirement-heb-239-virtual-clock-speed",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-239"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-240",
+      "uid": "f7dcda49-3107-41e3-81aa-ae66025a465e",
+      "statement": "The Hearth virtual clock shall report as its effective speed the ratio of its last delta to the real delta, which is zero for an update in which the clock was paused.",
+      "statement_digest": "sha256-ears-utf8-v1:a2481995512bc87b022984799c7fa46036781b45f776200bb95adbcd8af82238",
+      "specification": "specs/time/spec.md#requirement-heb-240-virtual-clock-effective-speed",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-240"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-241",
+      "uid": "7988b37b-4c4d-4655-b512-938d642e7415",
+      "statement": "When the virtual clock is paused, unpaused or toggled, the Hearth virtual clock shall report the new pause state from is_paused and the state of the previous update from was_paused.",
+      "statement_digest": "sha256-ears-utf8-v1:35734b15e66b4e5069be3660227ca78b8bc1028c8c72f0460acbfcd6bdc92f2d",
+      "specification": "specs/time/spec.md#requirement-heb-241-virtual-clock-pause-state",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-241"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-242",
+      "uid": "f10fbb76-c0f5-4d43-8c1c-eaa748b73101",
+      "statement": "If a fixed timestep of zero is set, then the Hearth fixed clock shall reject the timestep.",
+      "statement_digest": "sha256-ears-utf8-v1:e293c38936d1477c2f3407b981b977c7067aa5d2317560e2495fba35c4880cb4",
+      "specification": "specs/time/spec.md#requirement-heb-242-zero-fixed-timestep",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-242"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-243",
+      "uid": "25275c1f-6f88-4d6f-9734-ad3720a098cf",
+      "statement": "The Hearth fixed clock shall report its overstep fraction as the accumulated overstep divided by the timestep.",
+      "statement_digest": "sha256-ears-utf8-v1:065df83e71f6eb2e36ce7f0fbdccd77d0a26185bac7e6f83b0717383aa748c22",
+      "specification": "specs/time/spec.md#requirement-heb-243-fixed-overstep-fraction",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-243"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-244",
+      "uid": "678df335-5d27-45db-91fb-b7e92b3a3708",
+      "statement": "When overstep is discarded from the fixed clock, the Hearth fixed clock shall reduce the overstep by the discarded amount and not below zero.",
+      "statement_digest": "sha256-ears-utf8-v1:f6bfbfe00d141be0de23e33313d9d6773bd946a3c41cdb03ebb4e07f42c1ab5f",
+      "specification": "specs/time/spec.md#requirement-heb-244-discard-fixed-overstep",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-244"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-245",
+      "uid": "00abe1de-d747-492f-9bd6-35bbc86bc2bb",
+      "statement": "While a stopwatch is not paused, the Hearth stopwatch shall add each ticked duration to its elapsed time.",
+      "statement_digest": "sha256-ears-utf8-v1:f9f7060589f7bb0046318fe3de2c4ded54ad075a2b3b754a580de88e3fbec11b",
+      "specification": "specs/time/spec.md#requirement-heb-245-stopwatch",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-245"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-246",
+      "uid": "fc49ebc8-dff5-415b-bbb3-5a0c489d1307",
+      "statement": "The Hearth timer shall report its fraction as elapsed divided by duration and its remaining time as duration minus elapsed.",
+      "statement_digest": "sha256-ears-utf8-v1:77bbd186a22fc1c68399fb3cabaf5d45a7f480e2717706110ae1934b0ffb2cad",
+      "specification": "specs/time/spec.md#requirement-heb-246-timer-progress-queries",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-246"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-247",
+      "uid": "dccbac1e-97de-4374-a90d-37341f3d6f5f",
+      "statement": "When a timer is finished, almost finished or reset, the Hearth timer shall set its elapsed time to the duration, to the duration minus 1 nanosecond, or to zero.",
+      "statement_digest": "sha256-ears-utf8-v1:f6e7a4538e1e9566a06b27abb7691adffeb7e155d63e646992bb5c1cf41aaf30",
+      "specification": "specs/time/spec.md#requirement-heb-247-timer-finish-and-reset",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-247"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-248",
+      "uid": "8de98a0b-dd9a-4ed4-b29c-a8071c12fb0e",
+      "statement": "When a time-based run condition is evaluated, the Hearth time conditions shall return true on the updates where its internal timer finishes, ticking the timer by virtual time or by real time for the real variants.",
+      "statement_digest": "sha256-ears-utf8-v1:8c7079757f4ca77c145528a548cb0acb9e295be4e21760b29a3d58c382eced78",
+      "specification": "specs/time/spec.md#requirement-heb-248-timer-run-conditions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-248"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-249",
+      "uid": "7dbf70aa-b096-424e-bea0-908144e88aa7",
+      "statement": "While the virtual clock is paused, the Hearth paused condition shall return true.",
+      "statement_digest": "sha256-ears-utf8-v1:715112c6ba93d4bbd54dc3b43f7bcb1fb4cb18123a9ea993e0db77695ae0c251",
+      "specification": "specs/time/spec.md#requirement-heb-249-paused-condition",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-249"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-250",
+      "uid": "66dbf534-1155-43ed-ab90-c11c4dbd50ec",
+      "statement": "While the virtual clock is not paused, the Hearth paused condition shall return false.",
+      "statement_digest": "sha256-ears-utf8-v1:21a9e7bd6a5f6a4cba64fd50852cb4e79fb67614b12272e186fbfdadd92bce62",
+      "specification": "specs/time/spec.md#requirement-heb-250-paused-condition-while-running",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-250"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-251",
+      "uid": "2fa6b5de-6052-40a5-9724-8398f9e03cdb",
+      "statement": "Where the time update strategy is manual duration or fixed timesteps, the Hearth time plugin shall advance the real clock by the given duration, or by the fixed timestep times the given count, on each update.",
+      "statement_digest": "sha256-ears-utf8-v1:81b62e433206141626d4e7a49871835b75f03289e53b8030c6fa8a468eac5dde",
+      "specification": "specs/time/spec.md#requirement-heb-251-manual-time-update-strategies",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-251"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-252",
+      "uid": "894467a4-1882-4b43-a552-36222e0d9ff9",
+      "statement": "Where the time update strategy is automatic, the Hearth time plugin shall advance the real clock to the latest instant received from the time channel, or to the host monotonic clock in the absence of a received instant.",
+      "statement_digest": "sha256-ears-utf8-v1:435e82fe06f361c521aea419b49f6c752942d70fb74787e45dec2fe6be174e28",
+      "specification": "specs/time/spec.md#requirement-heb-252-automatic-time-source",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-252"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-253",
+      "uid": "72aa56a2-c6dd-4ca0-a711-91076c0dae17",
+      "statement": "When the elapsed time of the default clock reaches the submit time of a delayed command queue, the Hearth delayed command system shall append the queued commands to the world commands and despawn the queue entity.",
+      "statement_digest": "sha256-ears-utf8-v1:9bfb9201ff5561708ea938346fb3fbc6157378389a45ff1f44c563f151c2c574",
+      "specification": "specs/time/spec.md#requirement-heb-253-delayed-commands",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "time",
+        "HEB-253"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-254",
+      "uid": "e0d5d3f1-2bbf-4d8c-a7aa-20abc0c66e66",
+      "statement": "When tasks are spawned in a task pool scope, the Hearth task pool shall return their outputs in the order the tasks were spawned.",
+      "statement_digest": "sha256-ears-utf8-v1:0610087f114f2066634a146fedc68806382822dcbc674fa3d643f10edf7fad12",
+      "specification": "specs/tasks/spec.md#requirement-heb-254-scope-results-in-spawn-order",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "tasks",
+        "HEB-254"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-255",
+      "uid": "4cfb9404-7946-4d39-9364-0fda97694936",
+      "statement": "Where the single-threaded task pool is used, the Hearth task pool builder shall accept thread count, stack size, thread name and thread callback settings and build a pool that runs every task on the calling thread.",
+      "statement_digest": "sha256-ears-utf8-v1:ef72c15e9e2d168f9cdba721568cfc273604393dd324369bb294307a6b2765dd",
+      "specification": "specs/tasks/spec.md#requirement-heb-255-single-threaded-pool-builder-settings",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "tasks",
+        "HEB-255"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-256",
+      "uid": "291dda7a-a622-456b-a821-a8a8d685a5e1",
+      "statement": "When a task spawned in a scope opens a nested scope, the Hearth task pool shall complete every task of the nested scope before the nested scope returns.",
+      "statement_digest": "sha256-ears-utf8-v1:0d8fe0370a4e53e61db84cb6ef71dc0cb3a779be968a15cc5e2badd5dc2d5257",
+      "specification": "specs/tasks/spec.md#requirement-heb-256-nested-scopes",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "tasks",
+        "HEB-256"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-257",
+      "uid": "be380469-acc9-4366-aa0b-63abd0e8e372",
+      "statement": "When a task is spawned with spawn_local, the Hearth task pool shall run it on the thread that spawned it.",
+      "statement_digest": "sha256-ears-utf8-v1:afd16a8b81f82b582e6f436aa8c47f38e61e60bb9dfdc175d2f3a6f87ecb9917",
+      "specification": "specs/tasks/spec.md#requirement-heb-257-local-tasks",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "tasks",
+        "HEB-257"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-258",
+      "uid": "a594872a-0c4b-414b-adad-4b37ec5e1b1b",
+      "statement": "When an executor is ticked, the Hearth executor shall run at most one ready task and report whether it ran a task.",
+      "statement_digest": "sha256-ears-utf8-v1:c903e8a0e10c00076cac68d2bf9fc9d75437f59db16884dadc8072ba4e8671f7",
+      "specification": "specs/tasks/spec.md#requirement-heb-258-executor-ticking",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "tasks",
+        "HEB-258"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-259",
+      "uid": "bd61eb69-f78a-4dd4-a85d-634063085bfa",
+      "statement": "When an executor is shut down, the Hearth executor shall keep the output of each task that finished before the shutdown readable through its task handle.",
+      "statement_digest": "sha256-ears-utf8-v1:cd618620ed0dc4d557355c0b0bda90e9b81e3bc580f52e7889fba24c082e0645",
+      "specification": "specs/tasks/spec.md#requirement-heb-259-executor-shutdown",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "tasks",
+        "HEB-259"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-260",
+      "uid": "16e5fb66-4e1b-4cad-a539-afecd2e5f97c",
+      "statement": "When a future is polled once with now_or_never or check_ready, the Hearth futures helper shall return the output of a ready future and none for a pending future.",
+      "statement_digest": "sha256-ears-utf8-v1:ee1460cb9e57d9c6ccca35bc9517451af8677a66fafabf6daff705de71191718",
+      "specification": "specs/tasks/spec.md#requirement-heb-260-poll-a-future-once",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "tasks",
+        "HEB-260"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-261",
+      "uid": "b0541d05-95ba-46ed-b84e-6c9b1731edfa",
+      "statement": "When a slice is mapped in parallel chunks, the Hearth task pool shall return one result per chunk in chunk order.",
+      "statement_digest": "sha256-ears-utf8-v1:07a0322360cea2658d9abd00a12fffbbf7e42bf83469548a19ce602bc291e9e3",
+      "specification": "specs/tasks/spec.md#requirement-heb-261-parallel-slice-mapping",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "tasks",
+        "HEB-261"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-262",
+      "uid": "3602da85-0993-4b37-b587-8314057dedf0",
+      "statement": "When a parallel iterator is adapted, the Hearth parallel iterator shall produce the same items as the sequential iterator with the same adapter.",
+      "statement_digest": "sha256-ears-utf8-v1:29db9365d0bb5c56c71f8d66127150e1e4bf989e8745f519245979da27399f55",
+      "specification": "specs/tasks/spec.md#requirement-heb-262-parallel-iterator-adapters",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "tasks",
+        "HEB-262"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-263",
+      "uid": "a43bc1ba-d7ba-475e-935b-7efff1775f65",
+      "statement": "When a global task pool is requested, the Hearth task pool registry shall return the pool created by its first initialization, or none from try_get before any initialization.",
+      "statement_digest": "sha256-ears-utf8-v1:745e8bd6ad862ed230f52c4941001bb368e7c71b604b889dc1d9b9caabc2c7b5",
+      "specification": "specs/tasks/spec.md#requirement-heb-263-global-task-pools",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "tasks",
+        "HEB-263"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-264",
+      "uid": "c7f08edb-be08-4cad-b935-0edfb11dd135",
+      "statement": "When the global task pools are ticked on the main thread, the Hearth task pool registry shall run at most 100 local tasks per pool executor in that tick.",
+      "statement_digest": "sha256-ears-utf8-v1:c3908b7c0f6af5b575d0fef71f947e375ff6013dfdbeb587b6cbf6abc01a6daf",
+      "specification": "specs/tasks/spec.md#requirement-heb-264-main-thread-task-ticking",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "tasks",
+        "HEB-264"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HEB-265",
+      "uid": "5fd01db2-ca3d-4a52-a874-5207ed73c925",
+      "statement": "The Hearth task pool shall report the available parallelism as the number of logical cores available to the process, or 1 on a host that cannot report it.",
+      "statement_digest": "sha256-ears-utf8-v1:8775cce579f93b552d69182297bd0fc391261b90a94e48c283ba61bef26c1e9b",
+      "specification": "specs/tasks/spec.md#requirement-heb-265-available-parallelism",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "tasks",
+        "HEB-265"
+      ],
+      "timeout": 180
+    }
+  ]
+}
