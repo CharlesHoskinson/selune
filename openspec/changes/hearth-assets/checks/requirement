@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Requirement check entry point for openspec/changes/hearth-assets.
+# Usage: bash checks/requirement <capability> <requirement-id>
+# No Hearth asset implementation exists yet, so every check reports unsupported and exits 69.
+# The implementation wave replaces this body with a call to the libs/hearth test runner.
+set -euo pipefail
+export LC_ALL=C TZ=UTC
+printf 'verdict=unsupported requirement=%s capability=%s tier=L0 reason=libs_hearth_assets_not_implemented\n' "${2:-unknown}" "${1:-unknown}" >&2
+exit 69
