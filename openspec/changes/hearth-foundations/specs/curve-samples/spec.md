@@ -30,13 +30,13 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-067 Even core sampling
 
-The Hearth even core shall reject fewer than two samples (checked first) and an unbounded domain with the matching error, space the samples evenly over the domain with the outer samples at its ends, return the end sample for parameters at or beyond either domain end, and otherwise interpolate between the neighbouring samples with the supplied interpolation, reporting a between datum (never exact) and sample times in the timed lookup.
+The Hearth even core shall reject fewer than two samples (checked first) and an unbounded domain with the matching error, space the samples evenly over the domain with the outer samples at its ends, return the end sample for parameters at or beyond either domain end, and otherwise interpolate between the neighbouring samples with the supplied interpolation, reporting a between datum (never exact) and sample times in the timed lookup, and report a NaN query as between the first two samples with a NaN parameter.
 
 #### Scenario: Acceptance
 
 - **GIVEN** an even core over [0, 1] with samples 0, 10 and 20 sampled with linear interpolation, and a core built from one sample
-- **WHEN** the core is sampled at 0.75, 2 and -1, sample_interp is taken at 0.5, and the second core is built
-- **THEN** the samples are 15, 20 and 0, the datum at 0.5 is between 10 and 20 at parameter 0, and the second build returns the not enough samples error with 1 sample
+- **WHEN** the core is sampled at 0.75, 2 and -1, sample_interp is taken at 0.5 and at NaN, and the second core is built
+- **THEN** the samples are 15, 20 and 0, the datum at 0.5 is between 10 and 20 at parameter 0, the datum at NaN is between 0 and 10 with a NaN parameter, and the second build returns the not enough samples error with 1 sample
 
 #### Scenario: Bevy even_sample_interp test
 
@@ -52,11 +52,13 @@ The Hearth even core shall reject fewer than two samples (checked first) and an 
 
 Source: Bevy v0.20.1 `crates/bevy_curve/src/cores.rs:123`, `crates/bevy_curve/src/cores.rs:141`, `crates/bevy_curve/src/cores.rs:161`, `crates/bevy_curve/src/cores.rs:180`, `crates/bevy_curve/src/cores.rs:191`, `crates/bevy_curve/src/cores.rs:212`, `crates/bevy_curve/src/cores.rs:220`, `crates/bevy_curve/src/cores.rs:239`.
 
+Known Bevy quirk: a NaN query fails both tail tests and the float to index cast saturates to 0, so the datum is between the first two samples with a NaN parameter, crates/bevy_curve/src/cores.rs:252.
+
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-068 Uneven core sampling
 
-The Hearth uneven core shall drop non-finite sample times, sort by time, keep one sample per distinct time, return the not enough samples error with the remaining count below two, report the domain from the first to the last time, locate a query by binary search as exact, left tail, right tail or between with parameter (t - t0) / (t1 - t0) (with the timed lookup adding sample times), sample by interpolating between neighbours with the supplied function, abort on a NaN query as Bevy panics, and re-sort and deduplicate the times mapped through a function.
+The Hearth uneven core shall drop non-finite sample times, sort by time, keep one sample per distinct time, return the not enough samples error with the remaining count below two, report the domain from the first to the last time, locate a query by binary search as exact, left tail, right tail or between with parameter (t - t0) / (t1 - t0) (with the timed lookup adding sample times), sample by interpolating between neighbours with the supplied function, report a NaN query as between the first two samples with a NaN parameter instead of failing, and re-sort and deduplicate the times mapped through a function.
 
 #### Scenario: Acceptance
 
@@ -67,8 +69,8 @@ The Hearth uneven core shall drop non-finite sample times, sort by time, keep on
 #### Scenario: Errors and time mapping
 
 - **GIVEN** timed samples (0, 1), (NaN, 2) and (infinity, 3), and the core of the acceptance scenario
-- **WHEN** the first core is built and the second has its times mapped by negation
-- **THEN** the first build returns the not enough samples error with 1 sample, and the mapped core has times -2, -1 and 0 with values 20, 10 and 0
+- **WHEN** the first core is built, sample_interp is taken at NaN on the second, and the second has its times mapped by negation
+- **THEN** the first build returns the not enough samples error with 1 sample, the NaN lookup is between 0 and 10 with a NaN parameter, and the mapped core has times -2, -1 and 0 with values 20, 10 and 0
 
 #### Scenario: Bevy uneven_sample_interp test
 
@@ -84,17 +86,19 @@ The Hearth uneven core shall drop non-finite sample times, sort by time, keep on
 
 Source: Bevy v0.20.1 `crates/bevy_curve/src/cores.rs:327`, `crates/bevy_curve/src/cores.rs:345`, `crates/bevy_curve/src/cores.rs:361`, `crates/bevy_curve/src/cores.rs:388`, `crates/bevy_curve/src/cores.rs:401`, `crates/bevy_curve/src/cores.rs:422`, `crates/bevy_curve/src/cores.rs:430`, `crates/bevy_curve/src/cores.rs:444`, `crates/bevy_curve/src/cores.rs:675`.
 
+Deviation from Bevy v0.20.1: uneven_interp panics on a NaN query through partial_cmp unwrap, which terminates the process and contradicts its doc that names only NaN in times as a panic cause; Hearth returns a between datum of the first two samples with a NaN parameter, matching the even core NaN path at crates/bevy_curve/src/cores.rs:245, citing crates/bevy_curve/src/cores.rs:676.
+
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-069 Chunked uneven core sampling
 
-The Hearth chunked uneven core shall drop non-finite times, sort and deduplicate the rest, report the domain from the first to the last time and the width as values per time, return lookups (plain and timed) as an interpolation datum over the width-sized value chunks without interpolating them, and fail with the zero width, not enough samples and mismatched lengths errors in that order, or with inferred width the not enough samples, non-divisible lengths and zero width (no values) errors in that order.
+The Hearth chunked uneven core shall drop non-finite times, sort and deduplicate the rest, report the domain from the first to the last time and the width as values per time, keep the values in their given order without moving or dropping them with the times, return lookups (plain and timed) as an interpolation datum over the width-sized value chunks without interpolating them, report a NaN query as between the first two chunks with a NaN parameter, and fail with the zero width, not enough samples and mismatched lengths errors in that order, or with inferred width the not enough samples, non-divisible lengths and zero width (no values) errors in that order.
 
 #### Scenario: Acceptance
 
 - **GIVEN** times 0, 2 and 8, width 2 and values 0, 1, 2, 3, 4 and 5
-- **WHEN** sample_interp is taken at -1, 0, 1, 2, 3 and 10, and a core with times 0 and 1, width 2 and 3 values is built
-- **THEN** the data are left tail, exact [0, 1], between [0, 1] and [2, 3] at 0.5, exact [2, 3], between [2, 3] and [4, 5] at 1/6 within 1e-6 and right tail, and the second build returns the mismatched lengths error expecting 4 and given 3
+- **WHEN** sample_interp is taken at -1, 0, 1, 2, 3, 10 and NaN, and a core with times 0 and 1, width 2 and 3 values is built
+- **THEN** the data are left tail, exact [0, 1], between [0, 1] and [2, 3] at 0.5, exact [2, 3], between [2, 3] and [4, 5] at 1/6 within 1e-6, right tail and between [0, 1] and [2, 3] with a NaN parameter, and the second build returns the mismatched lengths error expecting 4 and given 3
 
 #### Scenario: Width inference
 
@@ -109,6 +113,10 @@ The Hearth chunked uneven core shall drop non-finite times, sort and deduplicate
 - **THEN** the requirement check for HFD-069 fails
 
 Source: Bevy v0.20.1 `crates/bevy_curve/src/cores.rs:468`, `crates/bevy_curve/src/cores.rs:486`, `crates/bevy_curve/src/cores.rs:530`, `crates/bevy_curve/src/cores.rs:577`, `crates/bevy_curve/src/cores.rs:611`, `crates/bevy_curve/src/cores.rs:619`, `crates/bevy_curve/src/cores.rs:630`, `crates/bevy_curve/src/cores.rs:638`, `crates/bevy_curve/src/cores.rs:675`.
+
+Deviation from Bevy v0.20.1: lookups go through uneven_interp, which panics on a NaN query and so terminates the process, contrary to its doc; Hearth returns a between datum of the first two chunks with a NaN parameter, citing crates/bevy_curve/src/cores.rs:676.
+
+Known Bevy quirk: the times are filtered, sorted and deduplicated without moving the values, so unsorted or duplicate input times pair chunks with the wrong times, crates/bevy_curve/src/cores.rs:542.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

@@ -64,7 +64,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-137 Analog axis store
 
-The Hearth analog axis store shall store the raw value given to set and return the previous value of that axis or none, return the value clamped to the range minus 1 to 1 from get and the raw value from get_unclamped, remove an axis returning its stored value, and iterate the stored axes and their raw values, returning none for an axis that was never set.
+The Hearth analog axis store shall store the raw value given to set and return the previous value of that axis or none, return the value clamped to the range minus 1 to 1 from get, with a stored NaN returned as NaN, and the raw value from get_unclamped, remove an axis returning its stored value, and iterate the stored axes and their raw values, returning none for an axis that was never set.
 
 #### Scenario: Acceptance
 

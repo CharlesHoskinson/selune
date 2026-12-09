@@ -4,7 +4,7 @@
 
 ### Requirement: HFD-166 Log plugin levels and filters
 
-The Hearth log plugin shall build its filter from the configured level, INFO by default, then the filter string, by default wgpu=error, naga=warn, symphonia demuxers at warn, calloop::loop_logic=error and calloop::sources=debug, on native add each directive of a well-formed RUST_LOG value on top and fall back to the defaults with a stderr message for a malformed one, install one global logger, and log an error without failing for an already installed logger or subscriber.
+The Hearth log plugin shall build its filter from the configured level, INFO by default, then the filter string, by default wgpu=error, naga=warn, symphonia demuxers at warn, calloop::loop_logic=error and calloop::sources=debug, dropping malformed directives of either, on native add each directive of a well-formed RUST_LOG value on top and fall back to the defaults with a stderr message for a malformed one, install one global logger, and log an error without failing for an already installed logger or subscriber.
 
 #### Scenario: Acceptance
 
@@ -30,7 +30,7 @@ Bridge ops: none in ABI v3 for the wasm-gc console sink: console logging is a br
 
 ### Requirement: HFD-167 Custom and replacement log sinks
 
-The Hearth log plugin shall call a custom sink factory once at build time with the app and add the returned sink beside the default output, and on native call a formatter factory likewise and use the returned formatter instead of the default stderr formatter, never calling it on wasm-gc as Bevy does on wasm32.
+The Hearth log plugin shall call a custom sink factory once at build time with the app and add any returned sink beside the default output, and on native call a formatter factory likewise and use the returned formatter, or the default stderr formatter for a factory that returns none, never calling it on wasm-gc as Bevy does on wasm32.
 
 #### Scenario: Acceptance
 

@@ -154,7 +154,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-103 Triangle 3D queries
 
-The Hearth 3D triangle shall report its unit normal (b - a) x (c - a) or the direction error for a degenerate triangle, report whether it is degenerate (that cross product shorter than 1e-6), acute or obtuse by comparing squared side lengths (a right triangle being neither), its centroid, largest side, circumcenter (the midpoint of the largest side for a degenerate triangle), area and perimeter, and reverse its winding by swapping the first and last vertex.
+The Hearth 3D triangle shall report its unit normal (b - a) x (c - a) or the invalid direction error for a cross product of zero, infinite or NaN length, report whether it is degenerate (that cross product shorter than 1e-6, so a degenerate triangle with a small nonzero cross product still has a normal), acute or obtuse by comparing squared side lengths (a right triangle being neither), its centroid, largest side, circumcenter (the midpoint of the largest side for a degenerate triangle), area and perimeter, and reverse its winding by swapping the first and last vertex.
 
 #### Scenario: Acceptance
 
@@ -164,9 +164,9 @@ The Hearth 3D triangle shall report its unit normal (b - a) x (c - a) or the dir
 
 #### Scenario: Degenerate triangle
 
-- **GIVEN** the triangle (0, 0, 0), (1, 0, 0), (2, 0, 0)
+- **GIVEN** the triangle (0, 0, 0), (1, 0, 0), (2, 0, 0) and the triangle (0, 0, 0), (0.001, 0, 0), (0, 0.0001, 0)
 - **WHEN** is_degenerate, normal and circumcenter are read
-- **THEN** it is degenerate, normal returns the direction error and the circumcenter is (1, 0, 0)
+- **THEN** the first is degenerate, its normal returns the direction error and its circumcenter is (1, 0, 0), and the second is degenerate while its normal is (0, 0, 1)
 
 #### Scenario: Negative control
 
@@ -174,13 +174,13 @@ The Hearth 3D triangle shall report its unit normal (b - a) x (c - a) or the dir
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-103 fails
 
-Source: Bevy v0.20.1 `crates/bevy_shape/src/dim3.rs:1282`, `crates/bevy_shape/src/dim3.rs:1294`, `crates/bevy_shape/src/dim3.rs:1303`, `crates/bevy_shape/src/dim3.rs:1322`, `crates/bevy_shape/src/dim3.rs:1341`, `crates/bevy_shape/src/dim3.rs:1359`, `crates/bevy_shape/src/dim3.rs:1367`, `crates/bevy_shape/src/dim3.rs:1392`, `crates/bevy_shape/src/dim3.rs:1413`, `crates/bevy_shape/src/dim3.rs:1422`.
+Source: Bevy v0.20.1 `crates/bevy_shape/src/dim3.rs:1282`, `crates/bevy_shape/src/dim3.rs:1294`, `crates/bevy_shape/src/dim3.rs:1303`, `crates/bevy_shape/src/dim3.rs:1322`, `crates/bevy_shape/src/dim3.rs:1341`, `crates/bevy_shape/src/dim3.rs:1359`, `crates/bevy_shape/src/dim3.rs:1367`, `crates/bevy_shape/src/dim3.rs:1392`, `crates/bevy_shape/src/dim3.rs:1413`, `crates/bevy_shape/src/dim3.rs:1422`, `crates/bevy_math/src/direction.rs:588`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-104 Tetrahedron measures
 
-The Hearth tetrahedron shall store four vertices and report the signed volume as the determinant of the edge vectors from the first vertex divided by 6, the volume as its absolute value, the surface area as the sum of the four face areas, the centroid as the vertex mean and its four faces as triangles ordered and wound as Bevy does.
+The Hearth tetrahedron shall store four vertices and report the signed volume as the determinant of the edge vectors from the first vertex divided by 6, the volume as its absolute value, the surface area as the sum of the four face areas, the centroid as the vertex mean and its four faces as the triangles (b, c, d), (d, c, a), (a, b, d) and (c, b, a) for vertices a, b, c and d.
 
 #### Scenario: Acceptance
 

@@ -4,13 +4,13 @@
 
 ### Requirement: HFD-082 Circle and annulus measures
 
-The Hearth circle and annulus shall store a radius or an inner and outer circle, report diameter, thickness as outer minus inner radius, area and perimeter as the sum of both circumferences for the annulus, and return the closest point on the filled shape: the point itself inside the shape, its projection onto the outer circle beyond the outer radius, and for the annulus its projection onto the inner circle inside the hole.
+The Hearth circle and annulus shall store a radius or an inner and outer circle, report diameter, thickness as outer minus inner radius, area and perimeter as the sum of both circumferences for the annulus, and return the closest point on the filled shape: the point itself inside the shape, its projection onto the outer circle beyond the outer radius, and for the annulus its projection onto the inner circle inside the hole and the point (inner radius, 0) for the hole center of an annulus with a positive inner radius.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a circle of radius 2 and an annulus with inner radius 1 and outer radius 2
-- **WHEN** area, perimeter and closest_point for (4, 0), (1, 1) and (0.5, 0) are evaluated
-- **THEN** the circle area is 12.566371 and perimeter 12.566371, the circle returns (2, 0) for (4, 0) and (1, 1) unchanged, and the annulus returns (2, 0) for (4, 0), (1, 1) unchanged and (1, 0) for (0.5, 0)
+- **WHEN** area, perimeter and closest_point for (4, 0), (1, 1), (0.5, 0) and (0, 0) are evaluated
+- **THEN** the circle area is 12.566371 and perimeter 12.566371, the circle returns (2, 0) for (4, 0) and (1, 1) unchanged, and the annulus returns (2, 0) for (4, 0), (1, 1) unchanged and (1, 0) for both (0.5, 0) and (0, 0)
 
 #### Scenario: Bevy reference values
 
@@ -26,17 +26,19 @@ The Hearth circle and annulus shall store a radius or an inner and outer circle,
 
 Source: Bevy v0.20.1 `crates/bevy_shape/src/dim2.rs:35`, `crates/bevy_shape/src/dim2.rs:52`, `crates/bevy_shape/src/dim2.rs:58`, `crates/bevy_shape/src/dim2.rs:67`, `crates/bevy_shape/src/dim2.rs:85`, `crates/bevy_shape/src/dim2.rs:92`, `crates/bevy_shape/src/dim2.rs:984`, `crates/bevy_shape/src/dim2.rs:993`, `crates/bevy_shape/src/dim2.rs:999`, `crates/bevy_shape/src/dim2.rs:1009`, `crates/bevy_shape/src/dim2.rs:1034`, `crates/bevy_shape/src/dim2.rs:1042`.
 
+Deviation from Bevy v0.20.1: the hole center of an annulus with positive inner radius maps to (inner radius, 0) instead of NaN, because Bevy divides the zero vector by its zero length although its doc promises a point on the inner perimeter, citing crates/bevy_shape/src/dim2.rs:1025 and crates/bevy_shape/src/dim2.rs:1006.
+
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-083 Ellipse measures
 
-The Hearth ellipse shall store two half sizes, build from a full size by halving it, take the semi major and semi minor axes as the larger and smaller half size, report eccentricity, focal length, area as pi times both half sizes, and perimeter as pi times the axis sum for an axis ratio below 1 plus 1e-5, four times the semi major axis for an axis ratio above 1e4, and otherwise the Gauss-Kummer series truncated after 21 terms.
+The Hearth ellipse shall store two half sizes, build from a full size by halving it, take the semi major and semi minor axes as the larger and smaller half size, report eccentricity, focal length, area as pi times both half sizes, and perimeter as pi times the axis sum for equal semi axes (0 for the zero ellipse) or an axis ratio below 1 plus 1e-5, four times the semi major axis for an axis ratio above 1e4, and otherwise the Gauss-Kummer series truncated after 21 terms.
 
 #### Scenario: Acceptance
 
-- **GIVEN** the ellipse with half sizes 2 and 1
+- **GIVEN** the ellipse with half sizes 2 and 1 and the ellipse with half sizes 0 and 0
 - **WHEN** eccentricity, focal_length, area and perimeter are read
-- **THEN** the results are 0.8660254, 1.7320508, 6.2831855 and 9.688448, each within a relative error of 1e-5
+- **THEN** the results for the first are 0.8660254, 1.7320508, 6.2831855 and 9.688448, each within a relative error of 1e-5, and the zero ellipse has perimeter 0
 
 #### Scenario: Bevy reference values
 
@@ -51,6 +53,8 @@ The Hearth ellipse shall store two half sizes, build from a full size by halving
 - **THEN** the requirement check for HFD-083 fails
 
 Source: Bevy v0.20.1 `crates/bevy_shape/src/dim2.rs:810`, `crates/bevy_shape/src/dim2.rs:833`, `crates/bevy_shape/src/dim2.rs:843`, `crates/bevy_shape/src/dim2.rs:854`, `crates/bevy_shape/src/dim2.rs:865`, `crates/bevy_shape/src/dim2.rs:874`, `crates/bevy_shape/src/dim2.rs:880`, `crates/bevy_shape/src/dim2.rs:888`, `crates/bevy_shape/src/dim2.rs:896`.
+
+Deviation from Bevy v0.20.1: the zero ellipse has perimeter 0 instead of NaN, because a / b is 0 / 0 there and skips the branch the comment reserves for equal axes, citing crates/bevy_shape/src/dim2.rs:900.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -238,7 +242,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-091 Triangle 2D queries
 
-The Hearth 2D triangle shall report its winding order from the sign of the cross product of its edges with values within the f32 epsilon as invalid, its circumcircle and circumcenter, degenerate for a cross product length below 1e-6, acute or obtuse by comparing the largest squared side with the sum of the other two so that a right triangle is neither, area, perimeter, and reverse its winding by swapping the first and third vertices.
+The Hearth 2D triangle shall report its winding order from the sign of the cross product of its edges with values within the f32 epsilon as invalid, its circumcircle and circumcenter (non-finite for collinear vertices), degenerate for a cross product length below 1e-6, acute or obtuse by comparing the largest squared side with the sum of the other two so that a right triangle is neither, area, perimeter, and reverse its winding by swapping the first and third vertices.
 
 #### Scenario: Acceptance
 
@@ -250,7 +254,7 @@ The Hearth 2D triangle shall report its winding order from the sign of the cross
 
 - **GIVEN** the triangles of the Bevy triangle tests
 - **WHEN** area, perimeter, circumcircle, degeneracy and winding are read
-- **THEN** (-2, -1), (1, 4), (7, 0) has area 21 and perimeter 22.097439, (10, 2), (-5, -3), (2, -1) has circumcenter (-28.5, 92.5) and radius 98.34887, (-1, 0), (0, 0), (1, 0) is degenerate, and (0, 2), (0, -1), (0, -1.2) has the invalid winding order
+- **THEN** (-2, -1), (1, 4), (7, 0) has area 21 and perimeter 22.097439, (10, 2), (-5, -3), (2, -1) has circumcenter (-28.5, 92.5) and radius 98.34887, (-1, 0), (0, 0), (1, 0) is degenerate with a non-finite circumcenter, and (0, 2), (0, -1), (0, -1.2) has the invalid winding order
 
 #### Scenario: Negative control
 
@@ -290,13 +294,13 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-093 Polygons and convex polygons
 
-The Hearth polygons shall store their vertices in order, treat a polygon as simple for fewer than 3 vertices, for 3 vertices with nonzero area, or for no crossing or touching of non adjacent edges, and build a convex polygon exposing its vertices that returns the concave error for any consecutive vertex triple whose winding order, collinear counting as invalid, differs from that of the last, first and second vertices, with an unchecked constructor skipping this check.
+The Hearth polygons shall store their vertices in order, treat a polygon as simple for fewer than 3 vertices, for 3 vertices with nonzero area, or for no crossing or touching of non adjacent edges, and build a convex polygon exposing its vertices that returns the concave error for any consecutive vertex triple whose winding order, collinear counting as invalid, differs from that of the last, first and second vertices, with an unchecked constructor skipping this check, and return the concave error for an empty or single vertex list instead of aborting.
 
 #### Scenario: Acceptance
 
 - **GIVEN** the square (0, 0), (1, 0), (1, 1), (0, 1) and the bow tie (0, 0), (1, 0), (0, 1), (1, 1)
 - **WHEN** ConvexPolygon new and Polygon is_simple are called on each
-- **THEN** the square is simple and accepted with its vertices in order, and the bow tie is not simple and is rejected with the concave error
+- **THEN** the square is simple and accepted with its vertices in order, and the bow tie is not simple and is rejected with the concave error, and ConvexPolygon new on the empty list returns the concave error
 
 #### Scenario: Bevy reference values
 
@@ -311,6 +315,8 @@ The Hearth polygons shall store their vertices in order, treat a polygon as simp
 - **THEN** the requirement check for HFD-093 fails
 
 Source: Bevy v0.20.1 `crates/bevy_shape/src/dim2.rs:1920`, `crates/bevy_shape/src/dim2.rs:1929`, `crates/bevy_shape/src/dim2.rs:1967`, `crates/bevy_shape/src/dim2.rs:1992`, `crates/bevy_shape/src/dim2.rs:2008`, `crates/bevy_shape/src/dim2.rs:2016`, `crates/bevy_shape/src/polygon.rs:259`.
+
+Deviation from Bevy v0.20.1: ConvexPolygon new returns the concave error for an empty or single vertex list instead of panicking on the vertex index len - 1 or 1, which its documented errors do not allow, citing crates/bevy_shape/src/dim2.rs:1995 and crates/bevy_shape/src/dim2.rs:1991.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

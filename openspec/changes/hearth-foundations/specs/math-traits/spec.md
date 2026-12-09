@@ -24,13 +24,19 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-024 Stable interpolation
 
-The Hearth stable interpolation abstraction shall interpolate f32 normed vector spaces by lerp and Rot2, Quat, Dir2, Dir3 and Dir3A by slerp so that t 0 and t 1 recover values equivalent to the start and end, interpolate tuples of 1 to 11 elements and fixed-length arrays elementwise, implement smooth_nudge and try_smooth_nudge as interpolation toward the target at t equal to 1 minus exp(minus decay_rate times delta), make the fallible form infallible for every stably interpolable type, and return the mismatched length error for dynamic arrays of different lengths and wrap an element error of dynamic arrays as the inner error.
+The Hearth stable interpolation abstraction shall interpolate f32 normed vector spaces by lerp and Rot2, Quat, Dir2, Dir3 and Dir3A by slerp so that t 0 and t 1 recover values equivalent to the start and end, interpolate tuples of 1 to 11 elements and fixed-length arrays elementwise, implement smooth_nudge and try_smooth_nudge as interpolation toward the target at t equal to 1 minus exp(minus decay_rate times delta), make the fallible form infallible for every stably interpolable type, and, for dynamic arrays (the alloc feature in Bevy), return the mismatched length error for different lengths, wrap an element error as the inner error and keep the array unchanged in the failing in-place form.
 
 #### Scenario: Acceptance
 
 - **GIVEN** the arrays [0, 1] and [1, 0], a dynamic array [0, 1] interpolated in place toward [1, 0], a dynamic array of length 2 against one of length 3, and nested dynamic arrays whose second inner arrays have lengths 2 and 3
 - **WHEN** interpolate_stable at 0.25, try_interpolate_stable_assign at 0.25, then 0.5, then 0.75, and try_interpolate_stable at 0.5 on the mismatched and nested pairs are evaluated
 - **THEN** the first result is [0.25, 0.75], the in-place array becomes [0.25, 0.75], then [0.625, 0.375], then [0.90625, 0.09375], the mismatched pair returns the mismatched length error and the nested pair returns the inner error wrapping the mismatched length error
+
+#### Scenario: Failed in-place interpolation leaves the array unchanged
+
+- **GIVEN** the nested dynamic arrays [[0, 1], [1, 0]] and [[1, 0], [0, 1, 0]]
+- **WHEN** try_interpolate_stable_assign at 0.5 is called on the first toward the second
+- **THEN** it returns the inner error wrapping the mismatched length error and the first array is still [[0, 1], [1, 0]]
 
 #### Scenario: Smooth nudge decay
 
@@ -44,7 +50,9 @@ The Hearth stable interpolation abstraction shall interpolate f32 normed vector 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-024 fails
 
-Source: Bevy v0.20.1 `crates/bevy_math/src/common_traits.rs:426`, `crates/bevy_math/src/common_traits.rs:469`, `crates/bevy_math/src/common_traits.rs:482`, `crates/bevy_math/src/common_traits.rs:489`, `crates/bevy_math/src/common_traits.rs:496`, `crates/bevy_math/src/common_traits.rs:526`, `crates/bevy_math/src/common_traits.rs:546`, `crates/bevy_math/src/common_traits.rs:554`, `crates/bevy_math/src/common_traits.rs:585`, `crates/bevy_math/src/common_traits.rs:605`, `crates/bevy_math/src/common_traits.rs:618`, `crates/bevy_math/src/common_traits.rs:631`, `crates/bevy_math/src/common_traits.rs:643`.
+Source: Bevy v0.20.1 `crates/bevy_math/src/common_traits.rs:426`, `crates/bevy_math/src/common_traits.rs:469`, `crates/bevy_math/src/common_traits.rs:482`, `crates/bevy_math/src/common_traits.rs:489`, `crates/bevy_math/src/common_traits.rs:496`, `crates/bevy_math/src/common_traits.rs:526`, `crates/bevy_math/src/common_traits.rs:546`, `crates/bevy_math/src/common_traits.rs:554`, `crates/bevy_math/src/common_traits.rs:585`, `crates/bevy_math/src/common_traits.rs:605`, `crates/bevy_math/src/common_traits.rs:618`, `crates/bevy_math/src/common_traits.rs:631`, `crates/bevy_math/src/common_traits.rs:643`, `crates/bevy_math/src/common_traits.rs:654`.
+
+Deviation from Bevy v0.20.1: try_interpolate_stable_assign on a dynamic array leaves it unchanged on failure, as the trait doc promises, while the Bevy override has already interpolated the elements before the failing one, citing `crates/bevy_math/src/common_traits.rs:594`, `crates/bevy_math/src/common_traits.rs:654`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

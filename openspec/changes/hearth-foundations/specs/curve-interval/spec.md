@@ -20,6 +20,8 @@ The Hearth interval shall store a closed range with finite or infinite endpoints
 
 Source: Bevy v0.20.1 `crates/bevy_curve/src/interval.rs:30`, `crates/bevy_curve/src/interval.rs:38`, `crates/bevy_curve/src/interval.rs:64`, `crates/bevy_curve/src/interval.rs:73`, `crates/bevy_curve/src/interval.rs:79`, `crates/bevy_curve/src/interval.rs:86`, `crates/bevy_curve/src/interval.rs:92`, `crates/bevy_curve/src/interval.rs:106`, `crates/bevy_curve/src/interval.rs:114`, `crates/bevy_curve/src/interval.rs:120`, `crates/bevy_curve/src/interval.rs:126`, `crates/bevy_curve/src/interval.rs:202`.
 
+Known Bevy quirk: is_bounded tests for a finite length, so an interval with finite endpoints whose difference overflows f32, such as [-3e38, 3e38], reports unbounded although the doc also says both endpoints are finite, crates/bevy_curve/src/interval.rs:114.
+
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-056 Interval containment intersection and clamping
@@ -44,7 +46,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-057 Spaced points and linear maps
 
-The Hearth interval shall yield n evenly spaced points start plus i times length over n minus 1 for n of at least 2, the start alone for n of 1 and nothing for n of 0, return the spaced points error for an unbounded interval, and build the linear map of a bounded interval onto another bounded interval, returning an error for an unbounded one.
+The Hearth interval shall yield n evenly spaced points start plus i times a step equal to the length over n minus 1, computed once, so the last point is start plus (n minus 1) times that step and not necessarily exactly end, for n of at least 2, the start alone for n of 1 and nothing for n of 0, return the spaced points error for an unbounded interval, and build the linear map (x minus start) times the length ratio plus the other start from a bounded interval onto another bounded interval, returning the source unbounded error for an unbounded source before checking the target and the target unbounded error for an unbounded target.
 
 #### Scenario: Acceptance
 
@@ -58,6 +60,6 @@ The Hearth interval shall yield n evenly spaced points start plus i times length
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-057 fails
 
-Source: Bevy v0.20.1 `crates/bevy_curve/src/interval.rs:43`, `crates/bevy_curve/src/interval.rs:154`, `crates/bevy_curve/src/interval.rs:176`.
+Source: Bevy v0.20.1 `crates/bevy_curve/src/interval.rs:43`, `crates/bevy_curve/src/interval.rs:49`, `crates/bevy_curve/src/interval.rs:154`, `crates/bevy_curve/src/interval.rs:168`, `crates/bevy_curve/src/interval.rs:176`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).

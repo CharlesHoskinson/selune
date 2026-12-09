@@ -24,19 +24,19 @@ Bridge ops: canvas_add_key_listener (KeyboardEvent code, key, repeat and text), 
 
 ### Requirement: HFD-141 Key codes and logical keys
 
-The Hearth keyboard model shall provide the physical key code set following the W3C UI Events code values, with MetaLeft and MetaRight named SuperLeft and SuperRight and an unidentified variant carrying a native code, and the logical key set of the W3C key values with character keys, dead keys carrying an optional character and an unidentified variant carrying a native key, converting browser code and key strings to these variants on wasm-gc with dead keys carrying no character.
+The Hearth keyboard model shall provide the physical key code set following the W3C UI Events code values, with MetaLeft and MetaRight named SuperLeft and SuperRight and an unidentified variant carrying a native code, and the logical key set of the W3C key values with character keys, dead keys carrying an optional character and an unidentified variant carrying a native key, and convert a host key event that the host layer has already parsed into a keyboard input message by mapping its physical key and logical key to the variants of the same name, an unidentified host key to an unidentified variant with the converted native code, any other unmapped host key code to an unidentified key code with an unidentified native code, any other unmapped host logical key to an unidentified key with an unidentified native key, and copying its state, text and repeat flag.
 
 #### Scenario: Acceptance
 
-- **GIVEN** the browser key event with code "KeyQ" and key "a" on a French layout
+- **GIVEN** a parsed host key event with physical key KeyQ, logical key the character "a", state pressed and repeat false
 - **WHEN** it is converted
 - **THEN** the key code is KeyQ and the logical key is the character "a"
 
-#### Scenario: Meta key naming
+#### Scenario: Unidentified physical key
 
-- **GIVEN** the browser key event with code "MetaLeft"
+- **GIVEN** a parsed host key event whose physical key is unidentified with the Windows native code 91
 - **WHEN** it is converted
-- **THEN** the key code is SuperLeft
+- **THEN** the key code is Unidentified carrying the Windows native code 91
 
 #### Scenario: Negative control
 
@@ -44,7 +44,9 @@ The Hearth keyboard model shall provide the physical key code set following the 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-141 fails
 
-Source: Bevy v0.20.1 `crates/bevy_input/src/keyboard.rs:228`, `crates/bevy_input/src/keyboard.rs:275`, `crates/bevy_input/src/keyboard.rs:766`, `crates/bevy_input/src/keyboard.rs:816`.
+Source: Bevy v0.20.1 `crates/bevy_input/src/keyboard.rs:228`, `crates/bevy_input/src/keyboard.rs:275`, `crates/bevy_input/src/keyboard.rs:766`, `crates/bevy_input/src/keyboard.rs:816`, `crates/bevy_winit/src/converters.rs:18`, `crates/bevy_winit/src/converters.rs:101`, `crates/bevy_winit/src/converters.rs:307`.
+
+Deviation from Bevy v0.20.1: an unmapped host logical key becomes an unidentified key, because Bevy ends its logical key conversion with a todo!() arm that terminates the process, citing crates/bevy_winit/src/converters.rs:634.
 
 Bridge ops: canvas_add_key_listener (KeyboardEvent code and key strings).
 

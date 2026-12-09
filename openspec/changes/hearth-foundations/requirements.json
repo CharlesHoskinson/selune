@@ -116,8 +116,8 @@
     {
       "id": "HFD-009",
       "uid": "3eb84906-82b7-4429-b260-cda22047a345",
-      "statement": "When a 2D direction is converted to a compass quadrant or octant, the Hearth compass shall return the first sector in Bevy match order whose closed degree range contains the direction angle (quadrants South -135 to -45, East -45 to 45, North 45 to 135, else West; octants 45 degree sectors centred on South, SouthEast, East, NorthEast, North, NorthWest, West, SouthWest), so a boundary angle goes to the earlier sector, and keep indices and double opposites round-tripping.",
-      "statement_digest": "sha256-ears-utf8-v1:1bdff35380c1ea5e5d1c4cc27b6a792aa76417f7b5630675e9efaaa0bbc80c4e",
+      "statement": "When a 2D direction is converted to a compass quadrant or octant, the Hearth compass shall return the first sector in Bevy match order whose closed degree range contains the direction angle (quadrants South -135 to -45, East -45 to 45, North 45 to 135, West 135 to 180 or -180 to -135; octants 45 degree sectors centred on South, SouthEast, East, NorthEast, North, NorthWest, West, SouthWest), so a boundary angle goes to the earlier sector, return West for a NaN angle such as that of Dir2 from_angle of NaN, and keep indices and double opposites round-tripping.",
+      "statement_digest": "sha256-ears-utf8-v1:a36a80485bc54226fa31e1ce74065680c9fe7788953c265306bafc0176b67729",
       "specification": "specs/math-direction/spec.md#requirement-hfd-009-direction-to-compass-conversion",
       "check": [
         "bash",
@@ -144,8 +144,8 @@
     {
       "id": "HFD-011",
       "uid": "0d75d9a4-aa5a-4476-8842-54300891be05",
-      "statement": "The Hearth direction types shall offer unchecked constructors that wrap the given vector without normalizing it, with a debug-only check that panics for a squared length more than 2e-2 from 1 or NaN and warns on stderr for one more than 2e-4 from 1, and accessors that return the wrapped vector unchanged.",
-      "statement_digest": "sha256-ears-utf8-v1:2fdfad4ceab8d6d41fffdceb466cd3c1d5ef168ce20ab88ba41ec4c643617228",
+      "statement": "The Hearth direction types shall offer unchecked constructors that wrap the given vector without normalizing it, with a debug-only check that panics for a squared length more than 2e-2 from 1 or NaN and, where standard output is available (the std feature, on by default in Bevy), warns on stderr for one more than 2e-4 from 1, and accessors that return the wrapped vector unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:9a0ec8f63c291d31f1312dd30ab61664c04330b29608321e9c963f49279d988a",
       "specification": "specs/math-direction/spec.md#requirement-hfd-011-unchecked-direction-constructors",
       "check": [
         "bash",
@@ -228,8 +228,8 @@
     {
       "id": "HFD-017",
       "uid": "1757cd1c-2f13-494f-9997-9cf46b63cd1f",
-      "statement": "The Hearth 2D rotation shall store a cosine and sine, build itself from radians, degrees or a turn fraction via sin and cos or from a sine and cosine pair with a debug-only panic for an unnormalized pair, read back radians as atan2 of sine and cosine in -pi to pi plus degrees and turn fraction, compose by complex multiplication, rotate vectors, convert to the matrix with columns (cos, sin) and (-sin, cos), and provide IDENTITY, PI and FRAC_PI_2, 3, 4, 6 and 8.",
-      "statement_digest": "sha256-ears-utf8-v1:4d2be4a27f4fc281d352c254e24c1e96c9b139a84a68cf74a6137165b56664ad",
+      "statement": "The Hearth 2D rotation shall store a cosine and sine, build itself from radians, degrees or a turn fraction via sin and cos or from a sine and cosine pair with a debug-only panic for a pair whose squared length is more than 2e-4 from 1 or NaN (so radians of a NaN or infinite angle also panics in debug builds), read back radians as atan2 of sine and cosine in -pi to pi plus degrees and turn fraction, compose by complex multiplication, rotate vectors, convert to the matrix with columns (cos, sin) and (-sin, cos), and provide IDENTITY, PI and FRAC_PI_2, 3, 4, 6 and 8.",
+      "statement_digest": "sha256-ears-utf8-v1:7f79679ff24463bbf074977b3461b40cfaeaf4115bff907e1e6a805ded4d4f32",
       "specification": "specs/math-direction/spec.md#requirement-hfd-017-rot2-construction-and-constants",
       "check": [
         "bash",
@@ -242,8 +242,8 @@
     {
       "id": "HFD-018",
       "uid": "9e27a61f-c82f-4fcc-b164-5acf86ac1d7f",
-      "statement": "The Hearth 2D rotation shall report length, squared length and reciprocal length, normalize by scaling with the reciprocal, return none from try_normalize for a reciprocal that is not finite and positive, fast_renormalize by scaling with 0.5 times (3 minus squared length), report finite and NaN states, normalized for squared length within 2e-4 of 1, near identity for positive cos with absolute sin below 0.000049692047, angle_to as radians of other times inverse, and inverse by negating sin.",
-      "statement_digest": "sha256-ears-utf8-v1:4eef7e1b1ec86993427d8e2945ea7b7a25c288da7c23f86020c1a4e774ad12cc",
+      "statement": "The Hearth 2D rotation shall report length, squared length and reciprocal length, normalize by scaling with the reciprocal (panicking in debug builds through the from_sin_cos check for a zero, NaN or infinite length), return none from try_normalize for a reciprocal that is not finite and positive or for a rescaled pair that is not normalized (as for a subnormal squared length), fast_renormalize by scaling with 0.5 times (3 minus squared length), report finite and NaN states, normalized for squared length within 2e-4 of 1, near identity for positive cos with absolute sin below 0.000049692047, angle_to as radians of other times inverse, and inverse by negating sin.",
+      "statement_digest": "sha256-ears-utf8-v1:951ab74c2f144bd8041f541c3ade0ceef9fc16813b2152443a0592218dfcaf8f",
       "specification": "specs/math-direction/spec.md#requirement-hfd-018-rot2-normalization-and-queries",
       "check": [
         "bash",
@@ -256,8 +256,8 @@
     {
       "id": "HFD-019",
       "uid": "b013cab0-4158-4f19-9533-75f3818ddea6",
-      "statement": "The Hearth 2D rotation shall nlerp by linearly interpolating sine and cosine then try_normalize, falling back to the start rotation for a blend that cannot be normalized, and slerp by multiplying the start by the rotation of s times angle_to the end, which takes the shortest arc and turns in the positive direction for exactly opposite rotations, without clamping s.",
-      "statement_digest": "sha256-ears-utf8-v1:7aea33fc99740cccfd3124d8ce34fd354b91ca2fac53ac0bc588aa3d7fc9e33e",
+      "statement": "The Hearth 2D rotation shall nlerp by linearly interpolating sine and cosine then try_normalize, falling back to the start rotation for a blend that cannot be normalized, and slerp by multiplying the start by the rotation of s times angle_to the end, which takes the shortest arc and, for exactly opposite rotations, turns in the positive direction for a plus zero sine of end times the inverse of start and in the negative direction for a minus zero sine (atan2 gives pi or minus pi), without clamping s.",
+      "statement_digest": "sha256-ears-utf8-v1:b90b1f67abe8da59abdd436519b4cbebaad45ddb8167022c262d5e1856f1627a",
       "specification": "specs/math-direction/spec.md#requirement-hfd-019-rot2-interpolation",
       "check": [
         "bash",
@@ -284,8 +284,8 @@
     {
       "id": "HFD-021",
       "uid": "4da92c79-ff71-4660-b420-8a4935d6a0f0",
-      "statement": "The Hearth IRect type shall store a signed 32-bit integer min and max corner with EMPTY as min at the largest and max at the smallest integer, build itself from two corners in any order, from a center and size (halving the size with integer division, rejecting a negative size only in debug builds) or from a center and half size (panicking on a negative half size), report as empty any rect whose min is greater than or equal to max on either axis, report width, height, size, half size as size divided by 2 and center as (min plus max) divided by 2 with integer division truncating toward zero, test point containment inclusive of both edges, compute union, union with a point, intersection and inflation by a signed amount (intersection and inflation collapse min onto max where it would exceed max), and convert to Rect and URect with Rust as-cast semantics.",
-      "statement_digest": "sha256-ears-utf8-v1:8e1e1db85a53f9dae03bfb16d3d28b1b0e3c50dbf2ce5189405f96eca3e73b64",
+      "statement": "The Hearth IRect type shall store a signed 32-bit integer min and max corner with EMPTY as min at the largest and max at the smallest integer, build itself from two corners in any order, from a center and size (halving the size with integer division truncating toward zero, panicking in debug builds on any negative size and in every build on a size of -2 or less, whose half is negative, so a size of -1 gives a zero-size rect in release builds) or from a center and half size (panicking on a negative half size), report as empty any rect whose min is greater than or equal to max on either axis, report width, height, size, half size as size divided by 2 and center as (min plus max) divided by 2 with integer division truncating toward zero, test point containment inclusive of both edges, compute union, union with a point, intersection and inflation by a signed amount (intersection and inflation collapse min onto max where it would exceed max), and convert to Rect and URect with Rust as-cast semantics, with 32-bit arithmetic that panics on overflow in debug builds and wraps in release builds (so the width of EMPTY panics in debug builds and is 1 in release builds).",
+      "statement_digest": "sha256-ears-utf8-v1:9b9079c244c3a3a8a0ed9de7b0a9b7560d025cdd1953011bea8e81e11b777624",
       "specification": "specs/math-rect/spec.md#requirement-hfd-021-irect-geometry-operations",
       "check": [
         "bash",
@@ -298,8 +298,8 @@
     {
       "id": "HFD-022",
       "uid": "5eb2df9b-8909-4e72-8269-d3b3f88ee2f7",
-      "statement": "The Hearth URect type shall store an unsigned 32-bit integer min and max corner with EMPTY as min at the largest and max at zero, build itself from two corners in any order, from a center and size (halving the size with integer division and panicking on a center below half the size on either axis) or from a center and half size (panicking on a center below the half size on either axis), report as empty any rect whose min is greater than or equal to max on either axis, report width, height, size, half size as size divided by 2 and center as (min plus max) divided by 2 with integer division, test point containment inclusive of both edges, compute union, union with a point, intersection, and inflation by a signed amount that saturates each coordinate at 0 and at the largest unsigned value (intersection and inflation collapse min onto max where it would exceed max), and convert to Rect and IRect with Rust as-cast semantics.",
-      "statement_digest": "sha256-ears-utf8-v1:902318effd7ce5680b4dbf691d0d3a9bb8f4c883150e10e108a64ea7672be8c1",
+      "statement": "The Hearth URect type shall store an unsigned 32-bit integer min and max corner with EMPTY as min at the largest and max at zero, build itself from two corners in any order, from a center and size (halving the size with integer division and panicking on a center below half the size on either axis) or from a center and half size (panicking on a center below the half size on either axis), report as empty any rect whose min is greater than or equal to max on either axis, report width, height, size, half size as size divided by 2 and center as (min plus max) divided by 2 with integer division, test point containment inclusive of both edges, compute union, union with a point, intersection, and inflation by a signed amount that saturates each coordinate at 0 and at the largest unsigned value (intersection and inflation collapse min onto max where it would exceed max), and convert to Rect and IRect with Rust as-cast semantics, with 32-bit arithmetic outside inflate that panics on overflow in debug builds and wraps in release builds (so the width of EMPTY panics in debug builds and is 1 in release builds).",
+      "statement_digest": "sha256-ears-utf8-v1:69f42cd0e704a9a85ffce8151a7346865459524038e45f895643b6bb765e95f9",
       "specification": "specs/math-rect/spec.md#requirement-hfd-022-urect-geometry-operations",
       "check": [
         "bash",
@@ -326,8 +326,8 @@
     {
       "id": "HFD-024",
       "uid": "0049dbac-ea68-4279-8278-29daacbf1147",
-      "statement": "The Hearth stable interpolation abstraction shall interpolate f32 normed vector spaces by lerp and Rot2, Quat, Dir2, Dir3 and Dir3A by slerp so that t 0 and t 1 recover values equivalent to the start and end, interpolate tuples of 1 to 11 elements and fixed-length arrays elementwise, implement smooth_nudge and try_smooth_nudge as interpolation toward the target at t equal to 1 minus exp(minus decay_rate times delta), make the fallible form infallible for every stably interpolable type, and return the mismatched length error for dynamic arrays of different lengths and wrap an element error of dynamic arrays as the inner error.",
-      "statement_digest": "sha256-ears-utf8-v1:8776879c80bd556e71aac35bf5ccb58e646b01f4fce1ee80d1e7c91bfc653b43",
+      "statement": "The Hearth stable interpolation abstraction shall interpolate f32 normed vector spaces by lerp and Rot2, Quat, Dir2, Dir3 and Dir3A by slerp so that t 0 and t 1 recover values equivalent to the start and end, interpolate tuples of 1 to 11 elements and fixed-length arrays elementwise, implement smooth_nudge and try_smooth_nudge as interpolation toward the target at t equal to 1 minus exp(minus decay_rate times delta), make the fallible form infallible for every stably interpolable type, and, for dynamic arrays (the alloc feature in Bevy), return the mismatched length error for different lengths, wrap an element error as the inner error and keep the array unchanged in the failing in-place form.",
+      "statement_digest": "sha256-ears-utf8-v1:1e44ff6b693ca72622efd257381f594aa792bf29e318e6fed9c55e89955267b0",
       "specification": "specs/math-traits/spec.md#requirement-hfd-024-stable-interpolation",
       "check": [
         "bash",
@@ -368,8 +368,8 @@
     {
       "id": "HFD-027",
       "uid": "938b67f9-429c-4cd6-8e2e-6455761e043b",
-      "statement": "The Hearth color model shall keep the receiver space for color enum mix, luminance, hue and saturation operations, converting the mix operand into the stored space and routing hue and luminance through Oklcha and saturation through Hsla (Okhsva for Okhwba) for spaces lacking that component, and interpolate Srgba, LinearRgba, Xyza, Laba and Oklaba values stably by componentwise linear interpolation of all four channels.",
-      "statement_digest": "sha256-ears-utf8-v1:98281db6e73aaf5a843f6feda10b783ddb8b630ce387458ab5d8a8979a144cfd",
+      "statement": "The Hearth color model shall keep the receiver space for color enum mix, luminance, hue and saturation operations, converting the mix operand into the stored space and routing hue and luminance through Oklcha and saturation through Hsla (Okhsva for Okhwba) for spaces lacking that component, interpolate color enum values stably by mixing for two values of the same space and return the mismatched units error for values of different spaces, and interpolate Srgba, LinearRgba, Xyza, Laba, Oklaba and Okhsla values stably by componentwise linear interpolation of all four channels (Okhsla hue included, without wrapping).",
+      "statement_digest": "sha256-ears-utf8-v1:59f3b35584c2d6d80fddee847acb80201c9e81d00d6a9b9e14a4c8494738747e",
       "specification": "specs/color-model/spec.md#requirement-hfd-027-color-operations-act-in-the-stored-space",
       "check": [
         "bash",
@@ -410,8 +410,8 @@
     {
       "id": "HFD-030",
       "uid": "91aac836-e593-410b-bdcf-9c5fc2718490",
-      "statement": "The Hearth Hsla color shall store hue in degrees, saturation, lightness and alpha, construct with new and hsl (alpha 1), replace components with with_saturation and with_lightness, and convert to and from sRGB and linear RGB through Hsva, giving saturation 0 at lightness 0 or 1, within the tolerances of the reference-color scenario.",
-      "statement_digest": "sha256-ears-utf8-v1:708001abaacf45618e85736ddf104673c4ae4eda9b7b04ca367301f9562a6397",
+      "statement": "The Hearth Hsla color shall store hue in degrees, saturation, lightness and alpha, construct with new and hsl (alpha 1), replace components with with_saturation and with_lightness, and convert to and from sRGB and linear RGB through Hsva, giving saturation 0 for a derived lightness of exactly 0 or 1 and Hsva saturation 0 for a derived value of exactly 0, within the tolerances of the reference-color scenario.",
+      "statement_digest": "sha256-ears-utf8-v1:92e104d8eebf3c2574bd0414fcf2a446fc96aa4fdd2cca2d09ab9ae4620ae9d8",
       "specification": "specs/color-model/spec.md#requirement-hfd-030-hsla-components-and-conversions",
       "check": [
         "bash",
@@ -424,8 +424,8 @@
     {
       "id": "HFD-031",
       "uid": "f60ec56e-376e-4081-a9c0-40744b7ddbc7",
-      "statement": "The Hearth Hsva color shall store hue in degrees, saturation, value and alpha, construct with new and hsv (alpha 1), replace components with with_saturation and with_value, and convert to and from sRGB and linear RGB through Hwba within the tolerances of the reference-color scenario.",
-      "statement_digest": "sha256-ears-utf8-v1:ee1f010ffb731defd3957e8cea988f3bf6c3b777d8c7fbd4048d341f97d7d2b1",
+      "statement": "The Hearth Hsva color shall store hue in degrees, saturation, value and alpha, construct with new and hsv (alpha 1), replace components with with_saturation and with_value, and convert to and from sRGB and linear RGB through Hwba (whiteness (1 - saturation) times value, blackness 1 - value, and back with saturation 0 for a value of exactly 0) within the tolerances of the reference-color scenario.",
+      "statement_digest": "sha256-ears-utf8-v1:fb8c51d39f47ad0c0792bde3a32bcf48ab031d7576d6a69ac0297530bd84f7a4",
       "specification": "specs/color-model/spec.md#requirement-hfd-031-hsva-components-and-conversions",
       "check": [
         "bash",
@@ -438,8 +438,8 @@
     {
       "id": "HFD-032",
       "uid": "879c4ab7-570e-4e88-8e4f-4abfa371a548",
-      "statement": "The Hearth Hwba color shall store hue in degrees, whiteness, blackness and alpha, construct with new and hwb (alpha 1), replace components with with_whiteness and with_blackness, convert from sRGB with whiteness as the smallest channel capped at 1, blackness as 1 minus the largest channel floored at 0 and hue 0 for grays, and convert back by the HWB sector formula, within the tolerances of the reference-color scenario.",
-      "statement_digest": "sha256-ears-utf8-v1:8fb2403cbfdd8d57c0e121e407a048bd087a7d1f70aac64b0b19b6d8448e7b25",
+      "statement": "The Hearth Hwba color shall store hue in degrees, whiteness, blackness and alpha, construct with new and hwb (alpha 1), replace components with with_whiteness and with_blackness, convert from sRGB with whiteness as the smallest of 1 and the channels, blackness as 1 minus the largest of 0 and the channels and hue 0 for grays, and convert back by the HWB sector formula on the truncated remainder of hue by 360 divided by 60, where a negative sector index saturates to sector 0, within the tolerances of the reference-color scenario.",
+      "statement_digest": "sha256-ears-utf8-v1:206cba1bf40ab25b4c0428b3d1fa14fe42257bf9a60ffc5c29392a85e93943ce",
       "specification": "specs/color-model/spec.md#requirement-hfd-032-hwba-components-and-conversions",
       "check": [
         "bash",
@@ -508,8 +508,8 @@
     {
       "id": "HFD-037",
       "uid": "82c298e4-fae9-49e7-a06c-12b9c78fb24e",
-      "statement": "The Hearth Okhsla color shall store Okhsl hue in degrees, saturation, lightness and alpha, construct with new and hsl (alpha 1), replace components with with_saturation and with_lightness, and convert to and from Oklaba by the Okhsl transform, and through Oklaba to and from sRGB and linear RGB, within the tolerances of the reference-color scenario.",
-      "statement_digest": "sha256-ears-utf8-v1:60e1ec86079a8e5c4f9b376bdb8cc0b51ee34b9597480be1fc91a360d6b423e6",
+      "statement": "The Hearth Okhsla color shall store Okhsl hue in degrees, saturation, lightness and alpha, construct with new and hsl (alpha 1), replace components with with_saturation and with_lightness, and convert to and from Oklaba by the Okhsl transform, giving hue, saturation and lightness (0, 0, 1) for Oklab lightness at least 1, (0, 0, 0) for Oklab lightness at most 0 and (0, 0, toe of the lightness) for zero chroma, and giving the Oklab value of linear white for Okhsl lightness at least 1 and of linear black for Okhsl lightness at most 0, and through Oklaba to and from sRGB and linear RGB, within the tolerances of the reference-color scenario.",
+      "statement_digest": "sha256-ears-utf8-v1:ce933919f2d3b3a4c3a09992e74c1123ab6250db389aacb7019b277f909a1f2d",
       "specification": "specs/color-model/spec.md#requirement-hfd-037-okhsla-components-and-conversions",
       "check": [
         "bash",
@@ -522,8 +522,8 @@
     {
       "id": "HFD-038",
       "uid": "c2a85733-9ef5-42ba-b1b7-4b05bdf91876",
-      "statement": "The Hearth Okhsva color shall store Okhsv hue in degrees, saturation, value and alpha, construct with new and hsv (alpha 1), replace components with with_saturation and with_value, and convert to and from Oklaba by the Okhsv transform, and through Oklaba to and from sRGB and linear RGB, within the tolerances of the reference-color scenario.",
-      "statement_digest": "sha256-ears-utf8-v1:c026f63cc637c73f14d2a16e6a8e6ce7c69c38a30664f8a8d752e6c7605c5320",
+      "statement": "The Hearth Okhsva color shall store Okhsv hue in degrees, saturation, value and alpha, construct with new and hsv (alpha 1), replace components with with_saturation and with_value, and convert to and from Oklaba by the Okhsv transform, giving hue, saturation and value (0, 0, 1) for Oklab lightness at least 1, (0, 0, 0) for Oklab lightness at most 0 and (0, 0, toe of the lightness) for zero chroma, and giving the Oklab value of linear black for Okhsv value at most 0 with no shortcut for value at least 1, and through Oklaba to and from sRGB and linear RGB, within the tolerances of the reference-color scenario.",
+      "statement_digest": "sha256-ears-utf8-v1:ae8eb6a479ee55cbf0aebb16ba453eb40f770812c01f41f591c5d8606c934268",
       "specification": "specs/color-model/spec.md#requirement-hfd-038-okhsva-components-and-conversions",
       "check": [
         "bash",
@@ -536,8 +536,8 @@
     {
       "id": "HFD-039",
       "uid": "97163919-130a-4aa8-8933-e5081f4906fc",
-      "statement": "The Hearth Okhwba color shall store Okhwb hue in degrees, whiteness, blackness and alpha, construct with new and hwb (alpha 1), replace components with with_whiteness and with_blackness, and convert to and from Okhsva, and through it to and from Oklaba, sRGB and linear RGB, within the tolerances of the Okhsva-edge and reference-color scenarios.",
-      "statement_digest": "sha256-ears-utf8-v1:52336085ce6c19de1baf0ffd99f7548344b458d7c05ba3d417814bcc9bf24e0a",
+      "statement": "The Hearth Okhwba color shall store Okhwb hue in degrees, whiteness, blackness and alpha, construct with new and hwb (alpha 1), replace components with with_whiteness and with_blackness, and convert to and from Okhsva (whiteness (1 - saturation) times value, blackness 1 - value, and back with saturation 0 for a value of exactly 0), and through it to and from Oklaba, sRGB and linear RGB, within the tolerances of the Okhsva-edge and reference-color scenarios.",
+      "statement_digest": "sha256-ears-utf8-v1:4db897d5438e1863ef83e00454b12665c076bfde7a9c2b0330da22716f278944",
       "specification": "specs/color-model/spec.md#requirement-hfd-039-okhwba-components-and-conversions",
       "check": [
         "bash",
@@ -564,8 +564,8 @@
     {
       "id": "HFD-041",
       "uid": "33e6d509-7fe6-4e4d-a4a6-52c00bc75111",
-      "statement": "The Hearth Srgba color shall parse hex strings by stripping at most one leading hash and choosing the RGB, RGBA, RRGGBB or RRGGBBAA layout by remaining byte length 3, 4, 6 or 8 (short digits repeated), returning Length for other lengths and Parse on an unsigned base-16 parse failure (a leading plus is accepted), format to_hex as upper-case #RRGGBB for alpha byte 255 and #RRGGBBAA otherwise from clamped rounded bytes, and build rgb_u8 and rgba_u8 colors by dividing by 255.",
-      "statement_digest": "sha256-ears-utf8-v1:566ce77830019d01fcc20f90be17a8db1ba8bbac7fc4a29959895bbdf203c41a",
+      "statement": "The Hearth Srgba color shall parse hex strings by stripping at most one leading hash and choosing the RGB, RGBA, RRGGBB or RRGGBBAA layout by remaining byte length 3, 4, 6 or 8 (short digits repeated), returning Length for other lengths and Parse on an unsigned base-16 parse failure (a leading plus is accepted), where the alloc feature is enabled (on by default in Bevy), format to_hex as upper-case #RRGGBB for alpha byte 255 and #RRGGBBAA otherwise from clamped rounded bytes, and build rgb_u8 and rgba_u8 colors by dividing by 255.",
+      "statement_digest": "sha256-ears-utf8-v1:96eadbcd59ecb37068e45b4b17fd92aee15017523514414ccf9a0a6aedbc14e8",
       "specification": "specs/color-model/spec.md#requirement-hfd-041-hex-and-byte-srgb-encodings",
       "check": [
         "bash",
@@ -592,8 +592,8 @@
     {
       "id": "HFD-043",
       "uid": "dc5f26dd-87e4-4707-a15e-6debb8f6adc9",
-      "statement": "The Hearth LinearRgba color shall convert to 8-bit arrays with and without alpha by clamping each channel to 0 to 1, multiplying by 255 and rounding half away from zero, convert from 8-bit arrays by dividing by 255, pack with as_u32 into a 32-bit integer whose least significant byte is red and most significant byte is alpha, and provide the BLACK, WHITE, RED, GREEN and BLUE constants at alpha 1, NONE as black with alpha 0 and NAN with NaN in all four channels.",
-      "statement_digest": "sha256-ears-utf8-v1:4aa3d51f3d94648d9f67a6ac298cf5d52f9abf792f00404d4d67c3ab8e7fd92a",
+      "statement": "The Hearth LinearRgba color shall convert to 8-bit arrays with and without alpha by clamping each channel to 0 to 1, multiplying by 255 and rounding half away from zero (a NaN channel gives 0), convert from 8-bit arrays by dividing by 255, pack with as_u32 into a 32-bit integer whose least significant byte is red and most significant byte is alpha, and provide the BLACK, WHITE, RED, GREEN and BLUE constants at alpha 1, NONE as black with alpha 0 and NAN with NaN in all four channels.",
+      "statement_digest": "sha256-ears-utf8-v1:de26ad02a7cf46df68f216ca07d17639579d830e14a5762de98709d316c379a7",
       "specification": "specs/color-model/spec.md#requirement-hfd-043-linear-rgb-packing-and-constants",
       "check": [
         "bash",
@@ -620,8 +620,8 @@
     {
       "id": "HFD-045",
       "uid": "8cf2351c-fb02-4a62-8f8a-d0bf73352caa",
-      "statement": "The Hearth color types shall report luminance (0.2126 R + 0.7152 G + 0.0722 B in linear RGB, else the lightness or Y component), set a target luminance unclamped (linear RGB scales R, G, B by target over current; sRGB does so in linear RGB after decoding the target with the sRGB curve), and darken or lighten by an absolute amount: RGB clamps the target luminance to 0 to 1 and mixes toward black or white in linear RGB, other spaces floor lightness at 0 and cap it at 1.",
-      "statement_digest": "sha256-ears-utf8-v1:7ec620985f1fb93f1961a8fb1aff45500af7d87b96d20935ee4146e5b2964ddc",
+      "statement": "The Hearth color types shall report luminance (0.2126 R + 0.7152 G + 0.0722 B in linear RGB, which sRGB reports after decoding, else the lightness or Y component), set a target luminance unclamped (linear RGB scales R, G, B by target over current with no zero guard, so black gives NaN channels; sRGB scales in linear RGB with the target unchanged so that the result reports the target), and darken or lighten by an absolute amount: RGB clamps the target luminance to 0 to 1 and mixes toward black or white in linear RGB keeping alpha, darker clamps lightness to 0 to 1 in Hsla, Okhsla and Xyza and floors it at 0 only in Laba, Lcha, Oklaba and Oklcha, and lighter caps lightness at 1 only.",
+      "statement_digest": "sha256-ears-utf8-v1:cba7fa8585b4dc70b939ef35a6998dbb29ceeccef365a2491fb78c99940e4798",
       "specification": "specs/color-ops/spec.md#requirement-hfd-045-luminance-adjustment",
       "check": [
         "bash",
@@ -634,8 +634,8 @@
     {
       "id": "HFD-046",
       "uid": "8e1d1d8f-02d0-4a3d-9984-0a7db6ddb289",
-      "statement": "The Hearth color types shall mix two colors of one space as self times (1 - factor) plus other times factor for every component including alpha, with hue components interpolated along the shortest arc and wrapped into 0 to 360, and build a gray of lightness l as the space's black mixed with its white by l.",
-      "statement_digest": "sha256-ears-utf8-v1:ab121775e28691ca98b9a2229081216f3a4575d96c265e0535fb061ecfba9206",
+      "statement": "The Hearth color types shall mix two colors of one space as self times (1 - factor) plus other times factor for every component including alpha, with the factor unclamped and hue components interpolated along the shortest arc (the decreasing direction for hues exactly 180 apart) and wrapped into 0 to 360, and build a gray of lightness l as the space's black mixed with its white by l.",
+      "statement_digest": "sha256-ears-utf8-v1:85a2634d33062b860ba113ee1d75db35c8f4334243bb7fc4f56d8543ab3f77b8",
       "specification": "specs/color-ops/spec.md#requirement-hfd-046-mix-and-gray",
       "check": [
         "bash",
@@ -648,8 +648,8 @@
     {
       "id": "HFD-047",
       "uid": "ee04195c-4b95-47b0-b4f3-35b2742181d7",
-      "statement": "The Hearth color types shall read, replace and set alpha, report full transparency for alpha at most 0 and full opacity for alpha at least 1, read, replace and set hue in the hue-based spaces with rotate_hue returning the hue plus the degrees under Euclidean remainder 360 (a result in 0 to 360 excluding 360), and read, replace and set saturation in the spaces that have it, with the Color enum going through Hsla or Okhsva for spaces without a native saturation.",
-      "statement_digest": "sha256-ears-utf8-v1:8f6a8846e0fe8518bc2f4bdec862522e18c77939d8271f6e8dc77e4176ee33cb",
+      "statement": "The Hearth color types shall read, replace and set alpha, report full transparency for alpha at most 0 and full opacity for alpha at least 1, read, replace and set hue in the hue-based spaces with rotate_hue returning the hue plus the degrees under Euclidean remainder 360 (a result in 0 to 360 that equals 360 for a tiny negative sum that rounds up), and read, replace and set saturation in the spaces that have it, with the Color enum going through Hsla or Okhsva for spaces without a native saturation.",
+      "statement_digest": "sha256-ears-utf8-v1:5d258d0997c3bf273da77ea1dad54355485e899ea38bc6824ff776d50e15a79a",
       "specification": "specs/color-ops/spec.md#requirement-hfd-047-alpha-hue-and-saturation-access",
       "check": [
         "bash",
@@ -662,8 +662,8 @@
     {
       "id": "HFD-048",
       "uid": "9bf71e9b-0fba-43b1-b98b-a0345d37dc3f",
-      "statement": "The Hearth color types shall convert to and from arrays and vectors of four or three float components in field order, with alpha 1.0 for colors built from three components, and convert sRGB and linear RGB to 8-bit channels by clamping each component to 0 to 1, multiplying by 255 and rounding half away from zero, and from 8-bit channels by dividing by 255.",
-      "statement_digest": "sha256-ears-utf8-v1:eb929a2a3b55e559b23f6fecdeba9dc66d489cf1abef3808490651fa1c2d597d",
+      "statement": "The Hearth color types shall convert to and from arrays and vectors of four or three float components in field order, with alpha 1.0 for colors built from three components, and convert sRGB and linear RGB to 8-bit channels by clamping each component to 0 to 1, multiplying by 255 and rounding half away from zero (a NaN channel gives 0), and from 8-bit channels by dividing by 255.",
+      "statement_digest": "sha256-ears-utf8-v1:968646afe8c841e4040f263d57d418b2c85ac3ee821a752da64dcf80597845a1",
       "specification": "specs/color-ops/spec.md#requirement-hfd-048-component-arrays-and-packed-bytes",
       "check": [
         "bash",
@@ -676,8 +676,8 @@
     {
       "id": "HFD-049",
       "uid": "5f59ad1c-6f69-4f04-9c56-047d78ead011",
-      "statement": "The Hearth color types shall compute, for sRGB, linear RGB, Oklab, Oklch and Color, the squared distance as the sum of squared differences of the three color components ignoring alpha and the distance as its square root, with Color converting the other color into its own space for sRGB, linear RGB, Oklab and Oklch and converting both colors to Oklch for the other spaces.",
-      "statement_digest": "sha256-ears-utf8-v1:366ca13ca4547f9ccd99330dfaa61630c228adaeac3bf676e9d85aea980c0ae9",
+      "statement": "The Hearth color types shall compute, for sRGB, linear RGB, Oklab, Oklch and Color, the squared distance as the sum of squared differences of the three color components ignoring alpha (for Oklch the hue as a raw degree difference without wrapping) and the distance as its square root, with Color converting the other color into its own space for sRGB, linear RGB, Oklab and Oklch and converting both colors to Oklch for the other spaces.",
+      "statement_digest": "sha256-ears-utf8-v1:502904d05037af67cc9ada4694a9c2e366819719343f29d2a3e0ca543140f7a0",
       "specification": "specs/color-ops/spec.md#requirement-hfd-049-euclidean-color-distance",
       "check": [
         "bash",
@@ -690,8 +690,8 @@
     {
       "id": "HFD-050",
       "uid": "dc83ad82-ffee-454d-8ec2-b74c181febfd",
-      "statement": "The Hearth color library shall sample a color range at a factor clamped to 0 to 1 by mixing start and end, and build a color curve from at least two colors (a not-enough-samples error for fewer) over the domain 0 to n minus 1 that gives color i at t equal to i, mixes neighbouring colors by the fractional position between them, returns none for t outside the domain, and clamps t to the domain in clamped sampling.",
-      "statement_digest": "sha256-ears-utf8-v1:6fda7f5af6cdc902ecfbc2c227df2eb5dd12a9eaf4deee27e282957456338e57",
+      "statement": "The Hearth color library shall sample a color range at a factor clamped to 0 to 1 by mixing start and end, and, where the alloc feature is enabled (on by default in Bevy), build a color curve from at least two colors (a not-enough-samples error for fewer) over the domain 0 to n minus 1 that gives color i at t equal to i, mixes neighbouring colors by the fractional position between them, returns none for t outside the domain, and clamps t to the domain in clamped sampling.",
+      "statement_digest": "sha256-ears-utf8-v1:dd54267618f9b36b164574736645aadd73a48ff72e75b865167a5cd5f22651ad",
       "specification": "specs/color-ops/spec.md#requirement-hfd-050-color-ranges-and-curves",
       "check": [
         "bash",
@@ -788,8 +788,8 @@
     {
       "id": "HFD-057",
       "uid": "31ec79dd-e488-4f0a-ad6d-b3f3344248fb",
-      "statement": "The Hearth interval shall yield n evenly spaced points start plus i times length over n minus 1 for n of at least 2, the start alone for n of 1 and nothing for n of 0, return the spaced points error for an unbounded interval, and build the linear map of a bounded interval onto another bounded interval, returning an error for an unbounded one.",
-      "statement_digest": "sha256-ears-utf8-v1:b7689769006c5c9fc951cfec53e14da487f07cb519ac65c93ed8258f5e003ba0",
+      "statement": "The Hearth interval shall yield n evenly spaced points start plus i times a step equal to the length over n minus 1, computed once, so the last point is start plus (n minus 1) times that step and not necessarily exactly end, for n of at least 2, the start alone for n of 1 and nothing for n of 0, return the spaced points error for an unbounded interval, and build the linear map (x minus start) times the length ratio plus the other start from a bounded interval onto another bounded interval, returning the source unbounded error for an unbounded source before checking the target and the target unbounded error for an unbounded target.",
+      "statement_digest": "sha256-ears-utf8-v1:d9bdc912171b0661be274662b4f15b2df7fa482753613b371de475d70ad2faef",
       "specification": "specs/curve-interval/spec.md#requirement-hfd-057-spaced-points-and-linear-maps",
       "check": [
         "bash",
@@ -858,8 +858,8 @@
     {
       "id": "HFD-062",
       "uid": "f7b54da9-4db9-4950-826d-a2e54ed13f79",
-      "statement": "The Hearth curve extension shall chain two curves over the first start to the first end plus the second length by sampling the first up to its end and the second at t minus the first end plus the second start, add to the second part of chain_continue the first value at its end minus the second value at the first domain start, and return the chain error for a first curve with an infinite end or a second with an infinite start.",
-      "statement_digest": "sha256-ears-utf8-v1:cd61a975ee4124fc54c58b3276832a85252616eb08212475eeb88f38692780f9",
+      "statement": "The Hearth curve extension shall chain two curves over the first start to the first end plus the second length by sampling the first up to its end and the second at t minus the first end plus the second start, add to the second part of chain_continue the first value at its end minus the second value at its own domain start, so the join has no jump, and return the chain error for a first curve with an infinite end or a second with an infinite start.",
+      "statement_digest": "sha256-ears-utf8-v1:e86e5a0606f230cc94f52fbae7cf1bfbd6d97d56a467bd28081dbe6bdc0cee66",
       "specification": "specs/curve-core/spec.md#requirement-hfd-062-chain-and-continuation-curves",
       "check": [
         "bash",
@@ -886,8 +886,8 @@
     {
       "id": "HFD-064",
       "uid": "2d53e94c-0863-4acf-b0ab-1fb7557c9f8d",
-      "statement": "The Hearth curve resample extension shall build an interpolating sample curve from segments plus 1 evenly spaced samples, or for uneven resampling from the sorted, deduplicated, finite in-domain times over the first to last time, and return the not enough samples error with the count for fewer than two samples or times and the unbounded domain error for even resampling of an unbounded domain.",
-      "statement_digest": "sha256-ears-utf8-v1:f2f7680a494b6e54b36daa471e10ccf6c753dea76b80688eef9b25b109d92cfe",
+      "statement": "The Hearth curve resample extension shall build an interpolating sample curve from segments plus 1 evenly spaced samples, or for uneven resampling from the sorted, deduplicated, finite in-domain times over the first to last time, and return the not enough samples error with the count for fewer than two samples or times, checked before boundedness, and the unbounded domain error for even resampling of an unbounded domain.",
+      "statement_digest": "sha256-ears-utf8-v1:688404db63e17a71a55509bd2082f6fe30f3b472d6f5be6c6203d21592c63e87",
       "specification": "specs/curve-core/spec.md#requirement-hfd-064-curve-resampling",
       "check": [
         "bash",
@@ -928,8 +928,8 @@
     {
       "id": "HFD-067",
       "uid": "4f0de1ec-2138-442b-b9fb-3eca0b28c425",
-      "statement": "The Hearth even core shall reject fewer than two samples (checked first) and an unbounded domain with the matching error, space the samples evenly over the domain with the outer samples at its ends, return the end sample for parameters at or beyond either domain end, and otherwise interpolate between the neighbouring samples with the supplied interpolation, reporting a between datum (never exact) and sample times in the timed lookup.",
-      "statement_digest": "sha256-ears-utf8-v1:7366cdb3a5e27cb022a9128e72d9f5a5cdd928280641238e2d084395cf20536f",
+      "statement": "The Hearth even core shall reject fewer than two samples (checked first) and an unbounded domain with the matching error, space the samples evenly over the domain with the outer samples at its ends, return the end sample for parameters at or beyond either domain end, and otherwise interpolate between the neighbouring samples with the supplied interpolation, reporting a between datum (never exact) and sample times in the timed lookup, and report a NaN query as between the first two samples with a NaN parameter.",
+      "statement_digest": "sha256-ears-utf8-v1:0dbaa211c265c8e5f4132cab20b056a360d29bb8428e5f13d1051668f33dcad0",
       "specification": "specs/curve-samples/spec.md#requirement-hfd-067-even-core-sampling",
       "check": [
         "bash",
@@ -942,8 +942,8 @@
     {
       "id": "HFD-068",
       "uid": "168fa399-b0b4-4c6a-99ca-047ecff09eeb",
-      "statement": "The Hearth uneven core shall drop non-finite sample times, sort by time, keep one sample per distinct time, return the not enough samples error with the remaining count below two, report the domain from the first to the last time, locate a query by binary search as exact, left tail, right tail or between with parameter (t - t0) / (t1 - t0) (with the timed lookup adding sample times), sample by interpolating between neighbours with the supplied function, abort on a NaN query as Bevy panics, and re-sort and deduplicate the times mapped through a function.",
-      "statement_digest": "sha256-ears-utf8-v1:8b793708dd52a7763dfbcad2bf9f8390eb0c45de4a94f89b0cef879a4611815f",
+      "statement": "The Hearth uneven core shall drop non-finite sample times, sort by time, keep one sample per distinct time, return the not enough samples error with the remaining count below two, report the domain from the first to the last time, locate a query by binary search as exact, left tail, right tail or between with parameter (t - t0) / (t1 - t0) (with the timed lookup adding sample times), sample by interpolating between neighbours with the supplied function, report a NaN query as between the first two samples with a NaN parameter instead of failing, and re-sort and deduplicate the times mapped through a function.",
+      "statement_digest": "sha256-ears-utf8-v1:63246bbf7ae3e4039b58ff6caf4b2e4138ec833c01ba9a08268bb38695976322",
       "specification": "specs/curve-samples/spec.md#requirement-hfd-068-uneven-core-sampling",
       "check": [
         "bash",
@@ -956,8 +956,8 @@
     {
       "id": "HFD-069",
       "uid": "c39ab0f9-7cbd-4e6a-a864-daca26a3ea8e",
-      "statement": "The Hearth chunked uneven core shall drop non-finite times, sort and deduplicate the rest, report the domain from the first to the last time and the width as values per time, return lookups (plain and timed) as an interpolation datum over the width-sized value chunks without interpolating them, and fail with the zero width, not enough samples and mismatched lengths errors in that order, or with inferred width the not enough samples, non-divisible lengths and zero width (no values) errors in that order.",
-      "statement_digest": "sha256-ears-utf8-v1:7cf30e75fed7bd9cfada1af94ac64f4f40f7b67ba07c19fc3a03f59d7fd2c178",
+      "statement": "The Hearth chunked uneven core shall drop non-finite times, sort and deduplicate the rest, report the domain from the first to the last time and the width as values per time, keep the values in their given order without moving or dropping them with the times, return lookups (plain and timed) as an interpolation datum over the width-sized value chunks without interpolating them, report a NaN query as between the first two chunks with a NaN parameter, and fail with the zero width, not enough samples and mismatched lengths errors in that order, or with inferred width the not enough samples, non-divisible lengths and zero width (no values) errors in that order.",
+      "statement_digest": "sha256-ears-utf8-v1:d53e0bb736e4f8414f813d58282eedb27ae9fe558fc3627dd5d1cb657cd26f10",
       "specification": "specs/curve-samples/spec.md#requirement-hfd-069-chunked-uneven-core-sampling",
       "check": [
         "bash",
@@ -984,8 +984,8 @@
     {
       "id": "HFD-071",
       "uid": "93373c01-b92e-4c54-a2a0-06eb7bd11cda",
-      "statement": "The Hearth easing functions shall provide linear and the quadratic, cubic, quartic, quintic, smoothstep, smootherstep, sine, circular, exponential, elastic, back and bounce families in in, out and in-out forms with the Bevy formulas, each as a curve over the unit domain, with the quadratic through exponential families within 1e-6 of 0 at 0 and of 1 at 1 and their in-out forms within 1e-6 of 0.5 at the midpoint.",
-      "statement_digest": "sha256-ears-utf8-v1:066f6de3d9fe9b63bb9d7e981866edaaa4387c79b56067295f5d4275d11f1591",
+      "statement": "The Hearth easing functions shall provide linear and the quadratic, cubic, quartic, quintic, smoothstep, smootherstep, sine, circular, exponential, elastic, back and bounce families in in, out and in-out forms with the Bevy formulas, each as a curve over the unit domain, with the quadratic through exponential families between 0 and 1e-6 at 0 and between 1 minus 1e-6 and 1 at 1, their in forms below 0.5 minus 1e-6 and out forms above 0.5 plus 1e-6 at 0.5, and their in-out forms within 1e-6 of 0.5 at the midpoint.",
+      "statement_digest": "sha256-ears-utf8-v1:29170e30a218dabc9a4d8c6bf3df88183736ec40e319e64b113f74c2c25011ff",
       "specification": "specs/curve-easing/spec.md#requirement-hfd-071-easing-function-endpoints-and-shapes",
       "check": [
         "bash",
@@ -998,8 +998,8 @@
     {
       "id": "HFD-072",
       "uid": "594c3bbf-7580-4d54-b433-b161dd06130e",
-      "statement": "The Hearth easing functions shall provide steps with n steps and a jump mode of start, end (the default), none or both that returns floor(t times n) plus 1 for start and both or plus 0 otherwise, divided by the larger of 1 and n, n plus 1 for both or n minus 1 for none, clamped to [0, 1], and an elastic easing with angular frequency omega returning 1 minus (1 - t) squared times (2 sin(omega t) / omega plus cos(omega t)), each also as a curve over the unit domain.",
-      "statement_digest": "sha256-ears-utf8-v1:726b301a271ae8dc37f33de9710958e263642da9b0811a41d0b3fdecb0ca3545",
+      "statement": "The Hearth easing functions shall provide steps with n steps and a jump mode of start, end (the default), none or both that returns floor(t times n) plus 1 for start and both or plus 0 otherwise, divided by the larger of 1 and n, n plus 1 for both or n minus 1 for none, clamped to [0, 1], and an elastic easing with angular frequency omega returning 1 minus (1 - t) squared times (2 sin(omega t) / omega plus cos(omega t)) with no special case for omega 0, which yields NaN, each also as a curve over the unit domain.",
+      "statement_digest": "sha256-ears-utf8-v1:ffcf46747a2af0b08f4c7985059f08f481151a827f5fde8749498aa4050edc0a",
       "specification": "specs/curve-easing/spec.md#requirement-hfd-072-stepped-and-parametric-elastic-easing",
       "check": [
         "bash",
@@ -1026,8 +1026,8 @@
     {
       "id": "HFD-074",
       "uid": "1c86c5f1-6306-481e-b7d0-4334b2db0890",
-      "statement": "The Hearth curve library shall sample first or first and second derivatives with each value in checked, unchecked and clamped forms, wrap such a curve as a curve of values with derivatives, and propagate derivatives as zero for constant curves, from the sampled part for chain, continuation, repeat and forever, with the first derivative negated for reverse and the mirrored ping pong part, as pairs for zip and graph, and by the chain rule for linear and curve reparametrization.",
-      "statement_digest": "sha256-ears-utf8-v1:bd75969d7e9fb70f792686119a8537cd62471404b763ec01d5400e2732348892",
+      "statement": "The Hearth curve library shall sample first or first and second derivatives with each value in checked, unchecked and clamped forms, wrap such a curve as a curve of values with derivatives, and propagate derivatives as zero for constant curves, from the sampled part for chain, continuation, repeat and forever, with the first derivative negated for reverse and the mirrored ping pong part, as pairs for zip, as the pairs of 1 with the derivative and 0 with the second derivative for graph, and by the chain rule for linear and curve reparametrization.",
+      "statement_digest": "sha256-ears-utf8-v1:39e91f37c5b2c0530b81f82f081b19a44aac35deb6efa52c37524e6a0964cc11",
       "specification": "specs/curve-derivatives/spec.md#requirement-hfd-074-curves-with-derivatives",
       "check": [
         "bash",
@@ -1082,8 +1082,8 @@
     {
       "id": "HFD-078",
       "uid": "2f9e0989-20c6-4126-a0ed-8c8b9acc479a",
-      "statement": "The Hearth spline library shall build NURBS curves from control points, optional weights (default 1) and optional knots (default open uniform), return the not enough points, knot count (points plus 4), descending knots, constant knots and weight count errors in that check order, rescale the knots to [0, points - 3], emit one rational segment per non-empty knot span from the weighted points, and give uniform and open uniform knots, absent below 4 points.",
-      "statement_digest": "sha256-ears-utf8-v1:ff085fed828d7982e99a95af92a30e0bfb3962e0c3ec755037cf0341eee59255",
+      "statement": "The Hearth spline library shall build NURBS curves from control points, optional weights (default 1) and optional knots (default open uniform), return the not enough points, knot count (points plus 4), descending knots, constant knots and weight count errors in that check order, rescale the knots to [0, points - 3], emit one rational segment per non-empty interior knot span from the weighted points and return the insufficient data error from to_curve for a curve with no such span, and give uniform and open uniform knots, absent below 4 points.",
+      "statement_digest": "sha256-ears-utf8-v1:2565dd4a1e9b222c7cfaa99baabeb72755933b285048804398f759897b795b46",
       "specification": "specs/curve-splines/spec.md#requirement-hfd-078-nurbs-splines",
       "check": [
         "bash",
@@ -1096,8 +1096,8 @@
     {
       "id": "HFD-079",
       "uid": "2f5a594d-ecea-462a-a684-5a80fbc12593",
-      "statement": "The Hearth cubic segment shall evaluate position, velocity and acceleration from its coefficients, iterate subdivisions plus 1 uniform parameters over [0, 1] and the samples, positions, velocities and accelerations there, and build a Bezier easing segment from (0, 0) via two controls to (1, 1) whose ease clamps time to [0, 1] and returns the y found by at most 8 Newton steps on x to tolerance 1e-5, allowing y outside [0, 1].",
-      "statement_digest": "sha256-ears-utf8-v1:282bf54b59411bc8873f2966f4c49f3389787914a8342b63f8db88fe462eb117",
+      "statement": "The Hearth cubic segment shall evaluate position, velocity and acceleration from its coefficients, iterate subdivisions plus 1 uniform parameters over [0, 1] (a single NaN parameter for 0 subdivisions) and the samples, positions, velocities and accelerations there, and build a Bezier easing segment from (0, 0) via two controls to (1, 1) whose ease clamps time to [0, 1] and returns the y of the last of at most 8 evaluated guesses, stopping once the x error is within 1e-5 and otherwise taking a Newton step on x, so at most 7 steps affect the result, allowing y outside [0, 1].",
+      "statement_digest": "sha256-ears-utf8-v1:928ef9a7c0fdca017eaaa0594104cb8c476deda7458cae55bf90a5270166c11d",
       "specification": "specs/curve-splines/spec.md#requirement-hfd-079-cubic-segment-evaluation",
       "check": [
         "bash",
@@ -1110,8 +1110,8 @@
     {
       "id": "HFD-080",
       "uid": "a4c7ad03-2a66-4d03-81ba-e20a9daf636b",
-      "statement": "The Hearth cubic curve shall evaluate position, velocity and acceleration of a one-segment curve at the parameter unchanged and of a longer curve on segment floor(t) clamped to the segment index range at t minus that index, unclamped so the end segments extrapolate, iterate samples, positions, velocities and accelerations at subdivisions plus 1 uniform parameters from 0 to the segment count, expose and append segments, and build from a segment list, returning none for an empty list.",
-      "statement_digest": "sha256-ears-utf8-v1:e94cacc5ac38daf1b13d9e56b0b493881bac111e08298d05ce3abdd9480ad12c",
+      "statement": "The Hearth cubic curve shall evaluate position, velocity and acceleration of a one-segment curve at the parameter unchanged and of a longer curve on segment floor(t) clamped to the segment index range at t minus that index, unclamped so the end segments extrapolate, iterate samples, positions, velocities and accelerations at subdivisions plus 1 uniform parameters from 0 to the segment count (a single NaN parameter for 0 subdivisions), expose and append segments, and build from a segment list, returning none for an empty list.",
+      "statement_digest": "sha256-ears-utf8-v1:1f54388cc11c96c371a35f722462b5e4837cb7a2d6020ccb13becbaa26e48f7f",
       "specification": "specs/curve-splines/spec.md#requirement-hfd-080-cubic-curve-evaluation",
       "check": [
         "bash",
@@ -1124,8 +1124,8 @@
     {
       "id": "HFD-081",
       "uid": "dbb5bd64-a7a4-406c-9a44-4d50fd698639",
-      "statement": "The Hearth rational segment and curve shall evaluate position as the weighted point polynomial divided by the weight polynomial and velocity and acceleration by the quotient rule in the segment-local parameter without knot span scaling, convert cubic segments and curves with unit weights and span 1, map t at or below 0 to the first segment at 0, divide t by the span for one segment, else walk the spans and map t past the end to the last segment at 1, iterate samples, positions, velocities and accelerations at uniform parameters from 0 to the length, expose and append segments, build from a non-empty segment list (none for an empty one), and report the sum of spans as length.",
-      "statement_digest": "sha256-ears-utf8-v1:47f3581b574a51adb31714ee515fb0ce8222aed3429c99a76308ff1dfaa8b4de",
+      "statement": "The Hearth rational segment and curve shall evaluate segment position as the weighted point polynomial divided by the weight polynomial and segment velocity and acceleration by the quotient rule in the segment-local parameter, give curve velocity and acceleration with respect to the curve parameter by dividing the segment values by the knot span and by its square, convert cubic segments and curves with unit weights and span 1, map t at or below 0 to the first segment at 0, divide t by the span for one segment and cap the local parameter at 1, else walk the spans and map t at or past the end or NaN to the last segment at 1, iterate samples, positions, velocities and accelerations at uniform parameters from 0 to the length (a single NaN parameter for 0 subdivisions), expose and append segments, build from a non-empty segment list (none for an empty one), and report the sum of spans as length.",
+      "statement_digest": "sha256-ears-utf8-v1:fcfc7fa5f43b00aad0a16320c47eaf6570a8a01cf249bb4254fa5971c00b0d70",
       "specification": "specs/curve-splines/spec.md#requirement-hfd-081-rational-curve-evaluation",
       "check": [
         "bash",
@@ -1138,8 +1138,8 @@
     {
       "id": "HFD-082",
       "uid": "2ccdd161-5733-4548-aa1a-f20fffeb4394",
-      "statement": "The Hearth circle and annulus shall store a radius or an inner and outer circle, report diameter, thickness as outer minus inner radius, area and perimeter as the sum of both circumferences for the annulus, and return the closest point on the filled shape: the point itself inside the shape, its projection onto the outer circle beyond the outer radius, and for the annulus its projection onto the inner circle inside the hole.",
-      "statement_digest": "sha256-ears-utf8-v1:fb84b68282bf783726718a490d8483e42c4fe4e2e92977758e7c437aef5be584",
+      "statement": "The Hearth circle and annulus shall store a radius or an inner and outer circle, report diameter, thickness as outer minus inner radius, area and perimeter as the sum of both circumferences for the annulus, and return the closest point on the filled shape: the point itself inside the shape, its projection onto the outer circle beyond the outer radius, and for the annulus its projection onto the inner circle inside the hole and the point (inner radius, 0) for the hole center of an annulus with a positive inner radius.",
+      "statement_digest": "sha256-ears-utf8-v1:3365c6df5ae71a6b19e8057149c80670a7f221a6773eca5a821d4e14e5cad5d2",
       "specification": "specs/shape-2d/spec.md#requirement-hfd-082-circle-and-annulus-measures",
       "check": [
         "bash",
@@ -1152,8 +1152,8 @@
     {
       "id": "HFD-083",
       "uid": "5f944fc6-9b9a-4979-a336-8d23f9eb0e09",
-      "statement": "The Hearth ellipse shall store two half sizes, build from a full size by halving it, take the semi major and semi minor axes as the larger and smaller half size, report eccentricity, focal length, area as pi times both half sizes, and perimeter as pi times the axis sum for an axis ratio below 1 plus 1e-5, four times the semi major axis for an axis ratio above 1e4, and otherwise the Gauss-Kummer series truncated after 21 terms.",
-      "statement_digest": "sha256-ears-utf8-v1:5d4d178cf9603ba0f7acdeb9a9a926f3973d46ede6480ffb9a837100cca6b5a6",
+      "statement": "The Hearth ellipse shall store two half sizes, build from a full size by halving it, take the semi major and semi minor axes as the larger and smaller half size, report eccentricity, focal length, area as pi times both half sizes, and perimeter as pi times the axis sum for equal semi axes (0 for the zero ellipse) or an axis ratio below 1 plus 1e-5, four times the semi major axis for an axis ratio above 1e4, and otherwise the Gauss-Kummer series truncated after 21 terms.",
+      "statement_digest": "sha256-ears-utf8-v1:dddc9dabb9c1544a4d360c28d2e08a50317836bd8b441c60c4caea7585626371",
       "specification": "specs/shape-2d/spec.md#requirement-hfd-083-ellipse-measures",
       "check": [
         "bash",
@@ -1264,8 +1264,8 @@
     {
       "id": "HFD-091",
       "uid": "9b4e96d1-c597-4e1b-8baf-4d72d0dbae49",
-      "statement": "The Hearth 2D triangle shall report its winding order from the sign of the cross product of its edges with values within the f32 epsilon as invalid, its circumcircle and circumcenter, degenerate for a cross product length below 1e-6, acute or obtuse by comparing the largest squared side with the sum of the other two so that a right triangle is neither, area, perimeter, and reverse its winding by swapping the first and third vertices.",
-      "statement_digest": "sha256-ears-utf8-v1:b5f26074adab581b91afecf625c41b59c011b74b38c5b0d8cadd7de26ffb8cd3",
+      "statement": "The Hearth 2D triangle shall report its winding order from the sign of the cross product of its edges with values within the f32 epsilon as invalid, its circumcircle and circumcenter (non-finite for collinear vertices), degenerate for a cross product length below 1e-6, acute or obtuse by comparing the largest squared side with the sum of the other two so that a right triangle is neither, area, perimeter, and reverse its winding by swapping the first and third vertices.",
+      "statement_digest": "sha256-ears-utf8-v1:9d5041c7510bf8a9bb7f2f6909dde487542b1823f1561836e399aff2d06db275",
       "specification": "specs/shape-2d/spec.md#requirement-hfd-091-triangle-2d-queries",
       "check": [
         "bash",
@@ -1292,8 +1292,8 @@
     {
       "id": "HFD-093",
       "uid": "6c6ac2c5-528e-4f3c-9474-823df14a2418",
-      "statement": "The Hearth polygons shall store their vertices in order, treat a polygon as simple for fewer than 3 vertices, for 3 vertices with nonzero area, or for no crossing or touching of non adjacent edges, and build a convex polygon exposing its vertices that returns the concave error for any consecutive vertex triple whose winding order, collinear counting as invalid, differs from that of the last, first and second vertices, with an unchecked constructor skipping this check.",
-      "statement_digest": "sha256-ears-utf8-v1:b9305d019678ee298f34f775b4bd8676f564dcf65e576784bdbf4ae1eacaf835",
+      "statement": "The Hearth polygons shall store their vertices in order, treat a polygon as simple for fewer than 3 vertices, for 3 vertices with nonzero area, or for no crossing or touching of non adjacent edges, and build a convex polygon exposing its vertices that returns the concave error for any consecutive vertex triple whose winding order, collinear counting as invalid, differs from that of the last, first and second vertices, with an unchecked constructor skipping this check, and return the concave error for an empty or single vertex list instead of aborting.",
+      "statement_digest": "sha256-ears-utf8-v1:290472c30dff7da4f8a1f53d02950f70b195bfba6b905b57bbfeab3ebb6d7638",
       "specification": "specs/shape-2d/spec.md#requirement-hfd-093-polygons-and-convex-polygons",
       "check": [
         "bash",
@@ -1432,8 +1432,8 @@
     {
       "id": "HFD-103",
       "uid": "225e636c-6a6f-4c4c-9cd7-25f29d8a810b",
-      "statement": "The Hearth 3D triangle shall report its unit normal (b - a) x (c - a) or the direction error for a degenerate triangle, report whether it is degenerate (that cross product shorter than 1e-6), acute or obtuse by comparing squared side lengths (a right triangle being neither), its centroid, largest side, circumcenter (the midpoint of the largest side for a degenerate triangle), area and perimeter, and reverse its winding by swapping the first and last vertex.",
-      "statement_digest": "sha256-ears-utf8-v1:9f79f927aca128c9088723a717263f1435bd234d894a744b7b06d25d8d86f7ca",
+      "statement": "The Hearth 3D triangle shall report its unit normal (b - a) x (c - a) or the invalid direction error for a cross product of zero, infinite or NaN length, report whether it is degenerate (that cross product shorter than 1e-6, so a degenerate triangle with a small nonzero cross product still has a normal), acute or obtuse by comparing squared side lengths (a right triangle being neither), its centroid, largest side, circumcenter (the midpoint of the largest side for a degenerate triangle), area and perimeter, and reverse its winding by swapping the first and last vertex.",
+      "statement_digest": "sha256-ears-utf8-v1:6a6870138ed106313ed01675355b262fb5c6e7d40bb26c201ddf37722e898e96",
       "specification": "specs/shape-3d/spec.md#requirement-hfd-103-triangle-3d-queries",
       "check": [
         "bash",
@@ -1446,8 +1446,8 @@
     {
       "id": "HFD-104",
       "uid": "65d45fd3-2921-47eb-a2db-d0ac5142fccb",
-      "statement": "The Hearth tetrahedron shall store four vertices and report the signed volume as the determinant of the edge vectors from the first vertex divided by 6, the volume as its absolute value, the surface area as the sum of the four face areas, the centroid as the vertex mean and its four faces as triangles ordered and wound as Bevy does.",
-      "statement_digest": "sha256-ears-utf8-v1:9385a5458204d1c0b0cc3b1c754e205776da8dd38d69b5d2dd0620780bbab150",
+      "statement": "The Hearth tetrahedron shall store four vertices and report the signed volume as the determinant of the edge vectors from the first vertex divided by 6, the volume as its absolute value, the surface area as the sum of the four face areas, the centroid as the vertex mean and its four faces as the triangles (b, c, d), (d, c, a), (a, b, d) and (c, b, a) for vertices a, b, c and d.",
+      "statement_digest": "sha256-ears-utf8-v1:c5ec1fb5998bc0ac4f63c89c021b30da8a25cc53a5ac2413d5dad51199120638",
       "specification": "specs/shape-3d/spec.md#requirement-hfd-104-tetrahedron-measures",
       "check": [
         "bash",
@@ -1502,8 +1502,8 @@
     {
       "id": "HFD-108",
       "uid": "9caba217-973e-4ac9-856e-a0bfdfccd516",
-      "statement": "The Hearth half space shall store a normal and signed distance scaled together by the reciprocal length of the given normal, contain the points p with normal dot p plus distance greater than 0, and compute the point where the bounding planes of three half spaces meet, returning none for an absolute determinant of their normals below the f32 epsilon.",
-      "statement_digest": "sha256-ears-utf8-v1:f3ee869ed021023de5fdc5150109c38e43304113ab9024614e9dd40ebed1f3ca",
+      "statement": "The Hearth half space shall store a normal and signed distance scaled together by the reciprocal length of the given normal (NaN normal components for a zero normal), contain the points p with normal dot p plus distance greater than 0, and compute the point where the bounding planes of three half spaces meet, returning none for an absolute determinant of their normals below the f32 epsilon.",
+      "statement_digest": "sha256-ears-utf8-v1:8071b762a64cec3f9dd3f5f814f79348bafad04365ed99358e15def90d14cd75",
       "specification": "specs/shape-geometry/spec.md#requirement-hfd-108-half-spaces",
       "check": [
         "bash",
@@ -1530,8 +1530,8 @@
     {
       "id": "HFD-110",
       "uid": "d5d3dd21-8b72-41e8-94f8-6c94ad147f7b",
-      "statement": "Where random sampling is enabled, the Hearth shape sampler shall draw points uniformly from the interior or the boundary of each supported 2D and 3D primitive centered on the origin, provide interior and boundary distributions wrapping a shape, and provide a mesh sampler that picks a triangle with probability proportional to its area and samples its interior, returning an error for triangle areas that cannot form a distribution, such as an empty list or zero total area.",
-      "statement_digest": "sha256-ears-utf8-v1:98e3db11a66e211cd64b7dfa85ca384df629369fec62bf6271ac2001098c1f9b",
+      "statement": "Where random sampling is enabled, the Hearth shape sampler shall draw points uniformly from the interior or the boundary of the circle, circular sector, annulus, rhombus, rectangle, 2D capsule, sphere, cuboid, cylinder, 3D capsule, 2D and 3D triangles, tetrahedron and extrusion, provide interior and boundary distributions wrapping a shape, return the origin for the boundary of a zero size rectangle, cuboid or cylinder and for a zero size capsule, return the first vertex for the boundary of a zero area tetrahedron or of a triangle whose vertices coincide, sample an annulus with equal radii on its single circle and an extrusion of zero depth at depth 0 instead of aborting, and provide a mesh sampler that picks a triangle with probability proportional to its area and samples its interior, returning an error for triangle areas that cannot form a distribution, such as an empty list or zero total area.",
+      "statement_digest": "sha256-ears-utf8-v1:60d8bfba8d0e2c6b8c5ce022454f58178ef734eb38e34e83f2528133992955ff",
       "specification": "specs/shape-geometry/spec.md#requirement-hfd-110-shape-sampling",
       "check": [
         "bash",
@@ -1544,8 +1544,8 @@
     {
       "id": "HFD-111",
       "uid": "2afb6b25-2f7a-4ffc-9266-1397cb2e8906",
-      "statement": "The Hearth bounding volumes shall report center, half size and visible area (2D area, half the surface area of a 3D box, 2 pi r squared for a sphere), test inclusive containment, merge into the smallest enclosing volume of the same kind, grow, shrink and scale around the center (debug-asserting valid sizes), translate, and rotate around the origin, a rotated box becoming the box bounding the rotated box and a circle or sphere only moving its center, and transform by rotating then translating.",
-      "statement_digest": "sha256-ears-utf8-v1:00035921e4da5faebf70dc3f297857994e653dc1282f959532729bed7f0e1cea",
+      "statement": "The Hearth bounding volumes shall report center, half size and visible area (the area of a 2D box or half the surface area of a 3D box, inverted extents counting as zero, pi r squared for a circle and 2 pi r squared for a sphere), test inclusive containment, merge into the smallest enclosing volume of the same kind, grow, shrink and scale around the center (debug-asserting valid sizes), translate, and rotate around the origin, a rotated box becoming the box bounding the rotated box and a circle or sphere only moving its center, and transform by rotating then translating.",
+      "statement_digest": "sha256-ears-utf8-v1:3280bc461425877cbd4051121f14c79484d277d247e4411cd373790fd7de047e",
       "specification": "specs/shape-bounding/spec.md#requirement-hfd-111-bounding-volume-operations",
       "check": [
         "bash",
@@ -1614,8 +1614,8 @@
     {
       "id": "HFD-116",
       "uid": "81ac4a0f-55ba-42ec-8fb0-cb8f86dde22b",
-      "statement": "The Hearth bounding sphere shall build from a center and radius (debug-asserting a non-negative radius) or from a non-empty point cloud as the sphere centered on the mean of the points with the distance to the farthest point as radius and the center moved by the isometry, report radius, return its bounding box, return as closest point a point inside unchanged and otherwise the center plus the radius times the normalized point as Bevy computes it, and satisfy the bounding volume operations.",
-      "statement_digest": "sha256-ears-utf8-v1:e61995ea5d0e26c8b630a25642cae1fadab4d16c557553c86f4be9032ffe6966",
+      "statement": "The Hearth bounding sphere shall build from a center and radius (debug-asserting a non-negative radius) or from a non-empty point cloud as the sphere centered on the mean of the points with the distance to the farthest point as radius and the center moved by the isometry, report radius, return its bounding box, return as closest point a point inside or on the sphere unchanged and otherwise the center plus the radius times the normalized offset of the point from the center, and satisfy the bounding volume operations.",
+      "statement_digest": "sha256-ears-utf8-v1:2e952f39e27bdcee191e29cb8a505bc3e4eb1ae48554c87408be07b8014f5f30",
       "specification": "specs/shape-bounding/spec.md#requirement-hfd-116-bounding-sphere",
       "check": [
         "bash",
@@ -1628,8 +1628,8 @@
     {
       "id": "HFD-117",
       "uid": "d2050e57-7a59-419c-9ffe-3aa8c5fffdb7",
-      "statement": "The Hearth 2D primitives shall each return an axis-aligned box and a bounding circle under an isometry as Bevy computes them for circle, arc, circular sector and segment, ellipse, annulus, rhombus, plane, line, segment, polyline, triangle, rectangle, polygon, convex polygon, regular polygon, capsule and ring, where an infinite plane or line uses the half extent f32::MAX / 2 on each axis it spans and a bounding circle of radius f32::MAX / 2 at the isometry translation.",
-      "statement_digest": "sha256-ears-utf8-v1:84f0f330fc3c8a99b1efe928bf8a5c837e3b686913876f1c0bb09ac67553464c",
+      "statement": "The Hearth 2D primitives shall each return an axis-aligned box and a bounding circle under an isometry as Bevy computes them for circle, arc, circular sector and segment, ellipse, annulus, rhombus, plane, line, segment, polyline, triangle, rectangle, polygon, convex polygon, regular polygon, capsule and ring, where an infinite plane or line uses a bounding circle of radius f32::MAX / 2 at the isometry translation and a half extent of zero on an axis that its rotated normal equals exactly in either sign (plane) or on which its rotated direction has an exactly zero component (line) and f32::MAX / 2 on the other axes, and where the polyline, polygon and convex polygon bounds exist only with the alloc feature.",
+      "statement_digest": "sha256-ears-utf8-v1:dca1ceeddcbe9138eaff4b237502b1758c25cab65121cb88b11d0a87da16a735",
       "specification": "specs/shape-bounding/spec.md#requirement-hfd-117-primitive-bounds-in-2d",
       "check": [
         "bash",
@@ -1642,8 +1642,8 @@
     {
       "id": "HFD-118",
       "uid": "18654080-54ef-458c-848d-c3927a588cf8",
-      "statement": "The Hearth 3D primitives and supported 2D extrusions shall each return an axis-aligned box and a bounding sphere under an isometry as Bevy computes them for sphere, infinite plane, line, segment, polyline, cuboid, cylinder, capsule, cone, conical frustum, torus, triangle and the extrusions of circle, ellipse, line, segment, polyline, triangle, rectangle, polygon, regular polygon, capsule and ring, an infinite plane or line using the half extent and sphere radius f32::MAX / 2.",
-      "statement_digest": "sha256-ears-utf8-v1:17c93304b210c75a09e1a04f10f0ecedd8070d84cac196a427e336ab71ad06d9",
+      "statement": "The Hearth 3D primitives and supported 2D extrusions shall each return an axis-aligned box and a bounding sphere under an isometry as Bevy computes them for sphere, infinite plane, line, segment, polyline, cuboid, cylinder, capsule, cone, conical frustum, torus, triangle and the extrusions of circle, ellipse, line, segment, polyline, triangle, rectangle, polygon, regular polygon, capsule and ring (the polyline and polygon variants only with the alloc feature), an infinite plane or line using the sphere radius f32::MAX / 2 and a half extent of zero (for an extruded line, the rotated half depth) on an axis that its rotated normal equals exactly in either sign (plane) or on which its rotated direction has an exactly zero component (line) and f32::MAX / 2 on the other axes, and the triangle bounding sphere center being rotated and then translated by the isometry.",
+      "statement_digest": "sha256-ears-utf8-v1:c4fd11cb80b920f3e0139d6af484ab2765bea76615fe2728d513755a73662421",
       "specification": "specs/shape-bounding/spec.md#requirement-hfd-118-primitive-bounds-in-3d",
       "check": [
         "bash",
@@ -1656,8 +1656,8 @@
     {
       "id": "HFD-119",
       "uid": "9c4bace6-20cf-4e01-9795-f2b7e154a800",
-      "statement": "The Hearth 2D ray cast shall store a ray, a maximum distance and the reciprocal direction, return the entry distance into a box or circle clamped to 0 for an origin inside, or none for a shape that is missed, behind the origin or entered beyond the maximum, and sweep a box or circle given relative to the ray origin by casting against the Minkowski sum to return the collision distance.",
-      "statement_digest": "sha256-ears-utf8-v1:b0d8d0c0539df69148fe0fd20f283a768f7169940a8744d1739760bf49361b84",
+      "statement": "The Hearth 2D ray cast shall store a ray, a maximum distance and the reciprocal direction, return the entry distance into a box or circle clamped to 0 for an origin inside, ignoring a NaN slab distance from a zero direction component so that a ray along a box edge hits, or none for a shape that is missed, behind the origin or entered beyond the maximum, and sweep a box or circle given relative to the ray origin by casting against the Minkowski sum to return the collision distance.",
+      "statement_digest": "sha256-ears-utf8-v1:e49aca128893d46c1b836941f7a6cee3541b81c60f5ccfee36b938a2b56b7f29",
       "specification": "specs/shape-bounding/spec.md#requirement-hfd-119-ray-casts-in-2d",
       "check": [
         "bash",
@@ -1712,8 +1712,8 @@
     {
       "id": "HFD-123",
       "uid": "9f88f78d-f82a-471a-995f-336f26cd2884",
-      "statement": "The Hearth transform component shall rotate in parent axes by premultiplying its rotation by a quaternion and in local axes by postmultiplying it, rotate around a given axis or the x, y or z axis by an angle in radians in parent or local axes, translate around a point by rotating its offset from that point, and rotate around a point by translating around it and then rotating, with a debug-build panic for a given axis whose squared length is NaN or differs from 1 by more than 2e-2.",
-      "statement_digest": "sha256-ears-utf8-v1:abb1de178b9eed99b26e16d7de44a73826fd57720c0979c1666e634396ee717d",
+      "statement": "The Hearth transform component shall rotate in parent axes by premultiplying its rotation by a quaternion and in local axes by postmultiplying it, rotate around a given axis or the x, y or z axis by an angle in radians in parent or local axes, translate around a point by rotating its offset from that point, and rotate around a point by translating around it and then rotating, and, in debug builds only, panic for a given axis whose squared length is NaN or differs from 1 by more than 2e-2 and, with the std feature, print a warning to standard error for an axis whose squared length differs from 1 by more than 2e-4 but at most 2e-2.",
+      "statement_digest": "sha256-ears-utf8-v1:98253c91fb08bca8b1d65daa391c9f5eab9fbdbf62d44e2b310e5f5ea6f9f5f5",
       "specification": "specs/transform-components/spec.md#requirement-hfd-123-transform-rotation-operations",
       "check": [
         "bash",
@@ -1782,8 +1782,8 @@
     {
       "id": "HFD-128",
       "uid": "61d61ed2-76a5-46df-b033-5fc4f38849bd",
-      "statement": "When transform propagation runs, the Hearth transform plugin shall set the global transform of each changed or orphaned parentless childless entity and each root with children to its local transform, and of each descendant to its parent global transform composed with its local transform below any changed transform, parent link or global transform, including after parent removal and index reuse, and let a filtered system copy on demand helper results into global transforms, skipping failures.",
-      "statement_digest": "sha256-ears-utf8-v1:9d732e280984b334fb559aaf77dac9c0756d9d1f94348962d13768896724844a",
+      "statement": "When transform propagation runs, the Hearth transform plugin shall set the global transform of each changed or orphaned parentless childless entity and each root with children to its local transform, and of each descendant to its parent global transform composed with its local transform, the multi_threaded build (in Bevy default_platform features) recomputing every root and descendant not skipped by the static subtree optimization and the serial build recomputing only a root whose transform changed, global transform was added or parent link was removed and the descendants below a changed transform, parent link or added global transform, including after parent removal and index reuse, and let a filtered system copy on demand helper results into global transforms, skipping failures.",
+      "statement_digest": "sha256-ears-utf8-v1:0516ea22f27ff810288ad65f7eb622f4ff53920e6c0b21ad42d1330ac92c4024",
       "specification": "specs/transform-propagation/spec.md#requirement-hfd-128-hierarchy-propagation",
       "check": [
         "bash",
@@ -1796,8 +1796,8 @@
     {
       "id": "HFD-129",
       "uid": "bc27840a-54a1-48ee-80a6-ccf55bca0565",
-      "statement": "If transform propagation visits a child whose parent link names a different entity than the parent whose children list holds it, as when an entity is made its own parent, then the Hearth transform plugin shall panic with the malformed hierarchy message before propagating into that child.",
-      "statement_digest": "sha256-ears-utf8-v1:49f7c40848a40c7209992a93238c5bcd6e1230036c7093187a2bd453d9c28a91",
+      "statement": "If transform propagation visits a child whose parent link names a different entity than the parent whose children list holds it, as when an entity is made its own parent, then the Hearth transform plugin shall panic before propagating into that child, with the malformed hierarchy message in the serial build and a bare equality assertion in the multi_threaded build, which checks only the children it does not skip.",
+      "statement_digest": "sha256-ears-utf8-v1:9188b990b99722e07da3d9374ecdbc9cfde2a9d7c1de0c719430b9111902817b",
       "specification": "specs/transform-propagation/spec.md#requirement-hfd-129-hierarchy-cycles-are-rejected",
       "check": [
         "bash",
@@ -1810,8 +1810,8 @@
     {
       "id": "HFD-130",
       "uid": "3d490819-0215-40d1-8745-3b57dcf4ef14",
-      "statement": "While static transform optimizations are enabled, which is the default, the Hearth transform plugin shall mark the tree changed flag of each entity with a changed transform or parent link, an added global transform or a removed parent link and of its ancestors, stopping at an ancestor already marked since the last run, and skip propagation only into a root or child with an unmarked flag and an unchanged parent global transform, giving the same global transforms as with the optimization disabled.",
-      "statement_digest": "sha256-ears-utf8-v1:256d98e8a1c19c8e57ea80624eff5fd274e28b2905c718dee3a71a4acc399c97",
+      "statement": "While static transform optimizations are enabled, which is the default, the Hearth transform plugin shall mark the tree changed flag of each entity with a changed transform or parent link, an added global transform or a removed parent link and of its ancestors, stopping at an ancestor already handled (in the serial build one whose flag was changed since the last run other than by being added, in the multi_threaded build one already visited in this run), and, in the multi_threaded build only, skip propagation into a root with an unmarked flag and into a child with an unmarked flag whose parent global transform is unchanged, giving the same global transforms as with the optimization disabled.",
+      "statement_digest": "sha256-ears-utf8-v1:275bad331d9b4d77c35d9cc12d82c784068df52ecaf2a5222e547ffbf5ee2904",
       "specification": "specs/transform-propagation/spec.md#requirement-hfd-130-static-subtree-optimization",
       "check": [
         "bash",
@@ -1852,8 +1852,8 @@
     {
       "id": "HFD-133",
       "uid": "1d49fc87-c92e-4d59-831d-9824fb0d66d1",
-      "statement": "When an entity is reparented in place, by setting a new parent or removing its parent, the Hearth transform commands shall make the hierarchy change as the commands are applied and set its local transform to its stored global transform made relative to the new parent stored global transform, or decomposed with no parent, leaving it unchanged for a missing global transform or transform, so that its world placement is unchanged.",
-      "statement_digest": "sha256-ears-utf8-v1:0eca9c757301d36f17e8e8685f3d4ffabd8a1905333810daccc177c5ab965b17",
+      "statement": "When an entity is reparented in place, by setting a new parent or removing its parent, the Hearth transform commands shall make the hierarchy change as the commands are applied and set its local transform to its stored global transform made relative to the new parent stored global transform, or decomposed with no parent, leaving the local transform unchanged for a missing needed global transform or a missing transform and making no change at all for a nonexistent new parent entity, so that its world placement is unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:6f22085873c7336b5322a1b254584ea2f39a5f6677b6c76bf316bfdfd73753e1",
       "specification": "specs/transform-propagation/spec.md#requirement-hfd-133-reparent-keeping-world-placement",
       "check": [
         "bash",
@@ -1908,8 +1908,8 @@
     {
       "id": "HFD-137",
       "uid": "63dd2ce6-61bd-4057-92e2-07be4b48b384",
-      "statement": "The Hearth analog axis store shall store the raw value given to set and return the previous value of that axis or none, return the value clamped to the range minus 1 to 1 from get and the raw value from get_unclamped, remove an axis returning its stored value, and iterate the stored axes and their raw values, returning none for an axis that was never set.",
-      "statement_digest": "sha256-ears-utf8-v1:cb8e312d9470193d04d5d45240bacd2f3d5df291c2f69318bdb1721da12cd67f",
+      "statement": "The Hearth analog axis store shall store the raw value given to set and return the previous value of that axis or none, return the value clamped to the range minus 1 to 1 from get, with a stored NaN returned as NaN, and the raw value from get_unclamped, remove an axis returning its stored value, and iterate the stored axes and their raw values, returning none for an axis that was never set.",
+      "statement_digest": "sha256-ears-utf8-v1:8ef2939ada8e0059c07a9dd9d33c3f0f575c5ac2b84cc2ccfa5a76b9fcf1f220",
       "specification": "specs/input-core/spec.md#requirement-hfd-137-analog-axis-store",
       "check": [
         "bash",
@@ -1964,8 +1964,8 @@
     {
       "id": "HFD-141",
       "uid": "6479d381-62fc-48df-8b6a-860763174069",
-      "statement": "The Hearth keyboard model shall provide the physical key code set following the W3C UI Events code values, with MetaLeft and MetaRight named SuperLeft and SuperRight and an unidentified variant carrying a native code, and the logical key set of the W3C key values with character keys, dead keys carrying an optional character and an unidentified variant carrying a native key, converting browser code and key strings to these variants on wasm-gc with dead keys carrying no character.",
-      "statement_digest": "sha256-ears-utf8-v1:780c74e53585f0597d0f6f46192f72d3c9c06f95b7055fbf8b1e1b0b4749330e",
+      "statement": "The Hearth keyboard model shall provide the physical key code set following the W3C UI Events code values, with MetaLeft and MetaRight named SuperLeft and SuperRight and an unidentified variant carrying a native code, and the logical key set of the W3C key values with character keys, dead keys carrying an optional character and an unidentified variant carrying a native key, and convert a host key event that the host layer has already parsed into a keyboard input message by mapping its physical key and logical key to the variants of the same name, an unidentified host key to an unidentified variant with the converted native code, any other unmapped host key code to an unidentified key code with an unidentified native code, any other unmapped host logical key to an unidentified key with an unidentified native key, and copying its state, text and repeat flag.",
+      "statement_digest": "sha256-ears-utf8-v1:8510bbb306063be6af78e2958e6c3d0ad09e89b897794ed60c1af65d45b64a07",
       "specification": "specs/input-devices/spec.md#requirement-hfd-141-key-codes-and-logical-keys",
       "check": [
         "bash",
@@ -2076,8 +2076,8 @@
     {
       "id": "HFD-149",
       "uid": "bae24a4e-0562-4aca-931d-cb58cd8cd5ce",
-      "statement": "When raw gamepad events are processed, the Hearth gamepad system shall first clear just pressed and just released state, forward connection events, filter axis and button values of gamepad entities against the stored raw value with the matching settings, store the raw value and emit changed events carrying the rescaled value for accepted changes alone, and emit a button state changed event for each pressed state transition, testing release before press.",
-      "statement_digest": "sha256-ears-utf8-v1:7dd6a7a9dc49a31a9bbcb76ba74dcc558f90d761930dd1d375f0ae5411f9b5ba",
+      "statement": "When raw gamepad events are processed, the Hearth gamepad system shall first clear just pressed and just released state, forward connection events, skip axis and button values for entities without a gamepad state, filter the others with the matching settings by comparing the settings-clamped new value with the stored value read through the clamping get, store the raw value and emit changed events carrying the rescaled value for accepted changes alone, and emit a button state changed event for each pressed state transition, testing release before press.",
+      "statement_digest": "sha256-ears-utf8-v1:a91b0c81de9ba2a01d9049283261ead8524cc7c7cf526d373695e0edd55d4594",
       "specification": "specs/input-gamepad/spec.md#requirement-hfd-149-gamepad-event-processing",
       "check": [
         "bash",
@@ -2104,8 +2104,8 @@
     {
       "id": "HFD-151",
       "uid": "26992786-83bb-422b-8b48-7b5e9fbea334",
-      "statement": "The Hearth button settings shall default to press 0.75 and release 0.65, treat values at or above press as pressed and at or below release as released, validate a new pair in the order release in 0 to 1, press in 0 to 1, release not above press, and reject a setter value outside that order with the matching error, the set forms keeping the old threshold and returning the current one.",
-      "statement_digest": "sha256-ears-utf8-v1:b72f3a0388ce809677020fc251f7072a41cd2c392b8d87d64d3eecb61e132c3c",
+      "statement": "The Hearth button settings shall default to press 0.75 and release 0.65, treat values at or above press as pressed and at or below release as released, validate a new pair in the order release in 0 to 1, press in 0 to 1, release not above press, and make the try setters reject a press value outside release to 1 or a release value outside 0 to press with the out of range error for a value outside the closed range 0 to 1 and the ordering error otherwise, the set forms keeping the old threshold and returning the current one.",
+      "statement_digest": "sha256-ears-utf8-v1:9efcb3e8193642d72432abb5e9c0fbbad017b6a551fec45801d9563f75bd0e35",
       "specification": "specs/input-gamepad/spec.md#requirement-hfd-151-button-press-thresholds",
       "check": [
         "bash",
@@ -2118,8 +2118,8 @@
     {
       "id": "HFD-152",
       "uid": "b08bb310-8109-4bb3-8774-46536d3b5554",
-      "statement": "The Hearth axis settings shall default to live zone minus 1 to 1, dead zone minus 0.05 to 0.05 and threshold 0.01, map the closed dead zone to 0 and values at or beyond a live zone bound to plus or minus 1, rescale other values linearly between the dead and live zone bounds, accept a first value or a change of at least the threshold from the previous raw value, and reject lower bounds outside minus 1 to 0, upper bounds outside 0 to 1, crossed bounds or a threshold outside 0 to 2.",
-      "statement_digest": "sha256-ears-utf8-v1:279d696249852e3909fd6627e475a49858e2fc56277fa9c2b2dc2e88598a9448",
+      "statement": "The Hearth axis settings shall default to live zone minus 1 to 1, dead zone minus 0.05 to 0.05 and threshold 0.01, map the closed dead zone to 0, also for a live zone bound equal to its dead zone bound, and values at or beyond a live zone bound to plus or minus 1, rescale other values linearly between the dead and live zone bounds, reject a NaN raw value as no change, accept a first value or a change of the clamped new value of at least the threshold from the previous value, and reject lower bounds outside minus 1 to 0, upper bounds outside 0 to 1, crossed bounds or a threshold outside 0 to 2.",
+      "statement_digest": "sha256-ears-utf8-v1:495b334df56b5072248487b95bea6e6639e877004e5910515717eee2dfdab492",
       "specification": "specs/input-gamepad/spec.md#requirement-hfd-152-axis-dead-and-live-zones",
       "check": [
         "bash",
@@ -2132,8 +2132,8 @@
     {
       "id": "HFD-153",
       "uid": "20bf4601-4e2e-4b92-aab2-4be1e784cc9b",
-      "statement": "The Hearth gamepad settings shall return the per input override or else the default settings, with button axis settings defaulting to high 0.95, low 0.05 and threshold 0.01, mapping values at or below low to 0 and at or above high to 1, rescaling values between them linearly onto 0 to 1, and accepting a first value or a change of at least the threshold from the previous raw value.",
-      "statement_digest": "sha256-ears-utf8-v1:57b167bd57d6eb6542287b4c57c760f5e489cc3797bf805480357e5cd72835f9",
+      "statement": "The Hearth gamepad settings shall return the per input override or else the default settings, with button axis settings defaulting to high 0.95, low 0.05 and threshold 0.01, mapping values at or below low to 0 and at or above high to 1, rescaling values between them linearly onto 0 to 1, and accepting a first value or a change of the clamped new value of at least the threshold from the previous value.",
+      "statement_digest": "sha256-ears-utf8-v1:78d81cb3a77c375b84db16b8bc0543ba77ad119002f3c78f6d152f61de6934fb",
       "specification": "specs/input-gamepad/spec.md#requirement-hfd-153-button-axis-settings-and-per-gamepad-overrides",
       "check": [
         "bash",
@@ -2160,8 +2160,8 @@
     {
       "id": "HFD-155",
       "uid": "8171a2aa-4e11-495c-900c-9374fa29b81d",
-      "statement": "When the host gamepad backend reports a connection, disconnection, button change or axis change, the Hearth gamepad backend shall map the host id to a gamepad entity spawned on first connection and reused later, emit a connection event at startup per connected pad, and write each change as a raw gamepad event and as its specific event, mapping known buttons and axes to their variants, unknown ones to Other with the host code, and dpad axes to no event.",
-      "statement_digest": "sha256-ears-utf8-v1:271613aee1351710b30a70719e1aea0246146a60d315bad0ffa4490f7608a338",
+      "statement": "When the host gamepad backend reports a connection, disconnection, button change or axis change, the Hearth gamepad backend shall map the host id to a gamepad entity spawned on first connection and reused later, emit a connection event at startup per connected pad, write each change as a raw gamepad event and as its specific event, mapping known buttons and axes to their variants, unknown ones to Other with the host code, and dpad axes that the host dpad filter left as axes to no event, and log a warning and skip a disconnection or change for a host id with no gamepad entity.",
+      "statement_digest": "sha256-ears-utf8-v1:7fd20ca065422c255e4c78f136d70592085d2d4f8827a035e78fe555cea5f930",
       "specification": "specs/input-gilrs/spec.md#requirement-hfd-155-host-gamepad-backend-events",
       "check": [
         "bash",
@@ -2174,8 +2174,8 @@
     {
       "id": "HFD-156",
       "uid": "aa3ccd0f-cfaf-492e-ba5b-465d089e801f",
-      "statement": "The Hearth gamepad backend shall reach the host gamepad context only through the accessor of its backend resource, which holds the context inside the resource on native and in one per-thread slot shared by every app on that thread on wasm-gc, so that a world holding the backend can still be moved out of its app and dropped.",
-      "statement_digest": "sha256-ears-utf8-v1:7011221a1407e2fea4f327512ee2abe854192e0a92750fb954d8f79a1818b4a7",
+      "statement": "The Hearth gamepad backend shall reach the host gamepad context only through the accessor of its backend resource, which holds the context inside the resource on native and in one per-thread slot shared by every app on that thread and replaced by each later backend start on wasm-gc, so that a world holding the backend can still be moved out of its app and dropped.",
+      "statement_digest": "sha256-ears-utf8-v1:610073a3a6c7a78732ada372a2c061ecf79f48d8afef13c76fae7d8054a12583",
       "specification": "specs/input-gilrs/spec.md#requirement-hfd-156-host-gamepad-state-ownership",
       "check": [
         "bash",
@@ -2188,8 +2188,8 @@
     {
       "id": "HFD-157",
       "uid": "2dc1d595-7f8c-4b21-aaae-52dd57e591a1",
-      "statement": "When rumble requests arrive in PostUpdate, the Hearth gamepad backend shall drop expired effects, convert each motor strength from 0 to 1 to the host 0 to 65535 range by saturating truncation, play strong and weak base effects only for motors above 0 for the requested duration, drop all running effects of the gamepad on a stop request, and log a warning for an unknown gamepad and a debug message for a pad without force feedback.",
-      "statement_digest": "sha256-ears-utf8-v1:6a0976fef565e030e3c07cb2b43517d69ae23d5fb000a01c60357983319e7bd6",
+      "statement": "When the rumble system runs in PostUpdate, the Hearth gamepad backend shall first drop effects whose real-time deadline has passed, then for each rumble request convert each motor strength from 0 to 1 to the host 0 to 65535 range by saturating truncation with NaN as 0, build a base effect only for each motor above 0, the strong one scheduled to play for the requested duration and the weak one with the default schedule, repeat the effect for the duration with a deadline of the current real time plus the duration, drop all running effects of the gamepad on a stop request, and log a warning for an unknown gamepad or another host error and a debug message for a pad without force feedback.",
+      "statement_digest": "sha256-ears-utf8-v1:ef4530028c3c34dd49c1bce2025015e8a34d0cb573a6a4aa572b854c696d59b6",
       "specification": "specs/input-gilrs/spec.md#requirement-hfd-157-rumble-playback",
       "check": [
         "bash",
@@ -2216,8 +2216,8 @@
     {
       "id": "HFD-159",
       "uid": "8e18cd9e-138e-481f-b85f-80811a9383d2",
-      "statement": "When a measurement is added, the Hearth diagnostic shall append it to a history capped at the maximum length, 120 by default, or at one entry for a maximum of 1 or less, sum finite values alone, average that sum over the history length, NaN entries included, and update the exponential moving average with alpha equal to the elapsed seconds over the smoothing factor, 2 over 21 by default, clamped to 0 to 1, seeded by the first value and left unchanged by NaN, all reset by clearing.",
-      "statement_digest": "sha256-ears-utf8-v1:1dcfb98b433b99279bcb735b9953b5d99e1584ab3a5f85ca4935ced38f3eac84",
+      "statement": "When a measurement is added, the Hearth diagnostic shall append it to a history capped at the maximum length, 120 by default, or at one entry for a maximum of 1 or less, keep the sum of the finite values in the history for a maximum above 1 and of the single non-NaN value otherwise, average that sum over the history length, NaN entries included, and update the exponential moving average with alpha equal to the elapsed seconds over the smoothing factor, 2 over 21 by default, clamped to 0 to 1 and taken as 1 for a smoothing factor of 0, seeded by a non-NaN value added to an empty history and left unchanged by NaN, all reset by clearing.",
+      "statement_digest": "sha256-ears-utf8-v1:cef03bc781fafe13552d12fdf26cebc5983b30a15f339a1ee650e7a2aeefceee",
       "specification": "specs/diagnostics/spec.md#requirement-hfd-159-diagnostic-history-and-averages",
       "check": [
         "bash",
@@ -2230,8 +2230,8 @@
     {
       "id": "HFD-160",
       "uid": "6c869604-fff7-4c19-8335-89bf7d8eb56d",
-      "statement": "The Hearth diagnostics store shall hold one diagnostic per path with replacing add, lookup, iteration and the latest measurement of enabled diagnostics, be created by the diagnostics plugin or by app registration, and through the diagnostics system parameter evaluate the value closure for registered enabled diagnostics alone, buffering the measurement until the deferred apply point with the last one per path winning.",
-      "statement_digest": "sha256-ears-utf8-v1:d3ce866022d1aeab4acc27d72c5bf26a895d2ff424e2fc147528f5d9d1823263",
+      "statement": "The Hearth diagnostics store shall hold one diagnostic per path with replacing add, lookup, iteration and the latest measurement of enabled diagnostics, be created by the diagnostics plugin or by app registration, and through the diagnostics system parameter evaluate the value closure for registered enabled diagnostics alone, buffering the measurement until the deferred apply point with the last one per path winning, where the buffer is applied to paths still in the store and dropped in the absence of a store.",
+      "statement_digest": "sha256-ears-utf8-v1:2354d7c40170afd0b907c7e940edad9d8616e015ebef39cdccfe5488b1541191",
       "specification": "specs/diagnostics/spec.md#requirement-hfd-160-diagnostics-store-and-registration",
       "check": [
         "bash",
@@ -2286,8 +2286,8 @@
     {
       "id": "HFD-164",
       "uid": "4fc191d8-c9ff-42ab-b975-ad492893810f",
-      "statement": "When its repeating real-time timer finishes, every 1 second by default, the Hearth diagnostics logger shall log at info level with target bevy_diagnostic every enabled diagnostic that has a history, limited to the filter paths for a set filter, as its smoothed value and suffix plus the average for a maximum history above 1, or its debug form at debug level in debug mode, with the timer duration and the filter adjustable at run time through its state.",
-      "statement_digest": "sha256-ears-utf8-v1:9b3479a5741e18eedb0f68ad449e6e1bb0b9e1677dcd073ad82be618e31d0dfc",
+      "statement": "When its repeating real-time timer finishes in PostUpdate, every 1 second by default and at most one logging pass per update, the Hearth diagnostics logger shall visit every enabled diagnostic, or only the enabled diagnostics named in the filter for a set filter, and log at info level with target bevy_diagnostic the smoothed value and suffix, plus the average for a maximum history above 1, of each visited diagnostic that has a history, or in debug mode log at debug level with the default module target the pretty debug form of every visited diagnostic, with or without history, with the timer duration, whose change resets the elapsed time, and the filter adjustable at run time through its state.",
+      "statement_digest": "sha256-ears-utf8-v1:f9dc46af4f453c549646dcdbd44c354a5b3a6490dda14762b07dabfb8273bd6a",
       "specification": "specs/diagnostics/spec.md#requirement-hfd-164-logging-diagnostics",
       "check": [
         "bash",
@@ -2300,8 +2300,8 @@
     {
       "id": "HFD-165",
       "uid": "f9c02699-99d1-4ffe-b422-ff77fa4e49af",
-      "statement": "The Hearth system information plugin shall register on MoonBit native for Linux, Windows and macOS the CPU and memory usage diagnostics for system and process, in percent except process memory in GiB, refresh them at most once per host minimum CPU refresh interval with process CPU divided by the CPU count, and fill a system information resource, and on wasm-gc, as Bevy does on unsupported targets, register no diagnostics, log one platform not supported warning and fill that resource with Unknown.",
-      "statement_digest": "sha256-ears-utf8-v1:55b166cfce3b020ec034dda0bfab86934c2d6d740db29d9eb7ec7134fb5d9cff",
+      "statement": "The Hearth system information plugin shall register on MoonBit native for Linux, Windows and macOS the CPU and memory usage diagnostics for system and process, in percent except process memory in GiB, refresh them on the first poll and then at most once per host minimum CPU refresh interval with process CPU divided by the CPU count and both process values 0 for a process that is not found, with the system information resource filled at diagnostics plugin build time, and on wasm-gc, as Bevy does on unsupported targets, register no diagnostics, log one platform not supported warning and fill that resource with Unknown.",
+      "statement_digest": "sha256-ears-utf8-v1:aacf3a1541d52a87b4bca9c5032eb068598430ccfce65f14fe2b0d6832a16f7f",
       "specification": "specs/diagnostics/spec.md#requirement-hfd-165-system-information-diagnostics",
       "check": [
         "bash",
@@ -2314,8 +2314,8 @@
     {
       "id": "HFD-166",
       "uid": "c21989bc-bd6d-4541-a52c-87d3ea9ff24d",
-      "statement": "The Hearth log plugin shall build its filter from the configured level, INFO by default, then the filter string, by default wgpu=error, naga=warn, symphonia demuxers at warn, calloop::loop_logic=error and calloop::sources=debug, on native add each directive of a well-formed RUST_LOG value on top and fall back to the defaults with a stderr message for a malformed one, install one global logger, and log an error without failing for an already installed logger or subscriber.",
-      "statement_digest": "sha256-ears-utf8-v1:7f1e9ff1faff5fd4b4c9850da9a7d696c21ea851403935f619942ff74f24bbae",
+      "statement": "The Hearth log plugin shall build its filter from the configured level, INFO by default, then the filter string, by default wgpu=error, naga=warn, symphonia demuxers at warn, calloop::loop_logic=error and calloop::sources=debug, dropping malformed directives of either, on native add each directive of a well-formed RUST_LOG value on top and fall back to the defaults with a stderr message for a malformed one, install one global logger, and log an error without failing for an already installed logger or subscriber.",
+      "statement_digest": "sha256-ears-utf8-v1:932f5ad7b83fd8448229ba8993e330481c87f50fd2f62ff95e5e5ddd7be7e08c",
       "specification": "specs/logging/spec.md#requirement-hfd-166-log-plugin-levels-and-filters",
       "check": [
         "bash",
@@ -2328,8 +2328,8 @@
     {
       "id": "HFD-167",
       "uid": "4435638c-0d65-4d02-828a-c5eb53a6d460",
-      "statement": "The Hearth log plugin shall call a custom sink factory once at build time with the app and add the returned sink beside the default output, and on native call a formatter factory likewise and use the returned formatter instead of the default stderr formatter, never calling it on wasm-gc as Bevy does on wasm32.",
-      "statement_digest": "sha256-ears-utf8-v1:9b23792066f3bd28bc43550c2747bf542e739ff23a042d2b0b42c46380f10f53",
+      "statement": "The Hearth log plugin shall call a custom sink factory once at build time with the app and add any returned sink beside the default output, and on native call a formatter factory likewise and use the returned formatter, or the default stderr formatter for a factory that returns none, never calling it on wasm-gc as Bevy does on wasm32.",
+      "statement_digest": "sha256-ears-utf8-v1:6ed615b8ed68a2c609dc171d0ee8789e98c8df7ffb0b63b0ac35822cb204085a",
       "specification": "specs/logging/spec.md#requirement-hfd-167-custom-and-replacement-log-sinks",
       "check": [
         "bash",

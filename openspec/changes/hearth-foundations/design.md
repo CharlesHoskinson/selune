@@ -77,6 +77,7 @@ Diagnostics are pure MoonBit over the HRT time and app layers. The system inform
 | tracing-chrome | 0.7.0 (bevy_log, optional feature) | none in the coverage index | Host extern in a later change (file output on native) |
 | tracing-tracy, tracy-client | 0.12.0, 0.19.0 (bevy_log, optional feature) | none in the coverage index | Host extern in a later change (native only) |
 | tracing-error | 0.2.0 (bevy_log, optional feature) | none in the coverage index | Replace in a later change |
+| winit (key event parsing) | Bevy bevy_winit dependency, not a bevy_input item | Key codes and logical keys (HFD-141) | External boundary: the host (browser KeyboardEvent code and key strings on wasm-gc, SDL3 or the native host on native) parses raw key events; HFD-141 states only the bevy_winit conversion of an already parsed event (crates/bevy_winit/src/converters.rs:18). Not pinned here |
 | sysinfo | 0.39.5 (bevy_diagnostic, optional) | System information diagnostics | Host extern on native (C FFI over /proc, Win32, mach); none on wasm-gc |
 | const-fnv1a-hash | 1.1.0 (bevy_diagnostic) | Diagnostic paths | Port in MoonBit (FNV-1a 64) |
 | atomic-waker | 1 (bevy_diagnostic) | none observable | Replace (single thread) |

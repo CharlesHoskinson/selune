@@ -56,7 +56,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-123 Transform rotation operations
 
-The Hearth transform component shall rotate in parent axes by premultiplying its rotation by a quaternion and in local axes by postmultiplying it, rotate around a given axis or the x, y or z axis by an angle in radians in parent or local axes, translate around a point by rotating its offset from that point, and rotate around a point by translating around it and then rotating, with a debug-build panic for a given axis whose squared length is NaN or differs from 1 by more than 2e-2.
+The Hearth transform component shall rotate in parent axes by premultiplying its rotation by a quaternion and in local axes by postmultiplying it, rotate around a given axis or the x, y or z axis by an angle in radians in parent or local axes, translate around a point by rotating its offset from that point, and rotate around a point by translating around it and then rotating, and, in debug builds only, panic for a given axis whose squared length is NaN or differs from 1 by more than 2e-2 and, with the std feature, print a warning to standard error for an axis whose squared length differs from 1 by more than 2e-4 but at most 2e-2.
 
 #### Scenario: Acceptance
 
@@ -76,7 +76,7 @@ The Hearth transform component shall rotate in parent axes by premultiplying its
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-123 fails
 
-Source: Bevy v0.20.1 `crates/bevy_transform/src/components/transform.rs:344`, `crates/bevy_transform/src/components/transform.rs:359`, `crates/bevy_transform/src/components/transform.rs:373`, `crates/bevy_transform/src/components/transform.rs:381`, `crates/bevy_transform/src/components/transform.rs:389`, `crates/bevy_transform/src/components/transform.rs:397`, `crates/bevy_transform/src/components/transform.rs:410`, `crates/bevy_transform/src/components/transform.rs:422`, `crates/bevy_transform/src/components/transform.rs:428`, `crates/bevy_transform/src/components/transform.rs:434`, `crates/bevy_transform/src/components/transform.rs:442`, `crates/bevy_transform/src/components/transform.rs:450`, `crates/bevy_math/src/direction.rs:55`.
+Source: Bevy v0.20.1 `crates/bevy_transform/src/components/transform.rs:344`, `crates/bevy_transform/src/components/transform.rs:359`, `crates/bevy_transform/src/components/transform.rs:373`, `crates/bevy_transform/src/components/transform.rs:381`, `crates/bevy_transform/src/components/transform.rs:389`, `crates/bevy_transform/src/components/transform.rs:397`, `crates/bevy_transform/src/components/transform.rs:410`, `crates/bevy_transform/src/components/transform.rs:422`, `crates/bevy_transform/src/components/transform.rs:428`, `crates/bevy_transform/src/components/transform.rs:434`, `crates/bevy_transform/src/components/transform.rs:442`, `crates/bevy_transform/src/components/transform.rs:450`, `crates/bevy_transform/src/components/transform.rs:16`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -109,6 +109,8 @@ The Hearth transform component shall point forward along a direction, or from it
 - **THEN** the requirement check for HFD-124 fails
 
 Source: Bevy v0.20.1 `crates/bevy_transform/src/components/transform.rs:187`, `crates/bevy_transform/src/components/transform.rs:201`, `crates/bevy_transform/src/components/transform.rs:223`, `crates/bevy_transform/src/components/transform.rs:463`, `crates/bevy_transform/src/components/transform.rs:475`, `crates/bevy_transform/src/components/transform.rs:529`.
+
+Known Bevy quirk: the looking_at, looking_to and look_at docs name Z as the fallback for a zero direction or a target at the translation, but all call look_to, which falls back to negative z (as its own doc says), so forward becomes negative z; Hearth copies the code, `crates/bevy_transform/src/components/transform.rs:182`, `crates/bevy_transform/src/components/transform.rs:196`, `crates/bevy_transform/src/components/transform.rs:459`, `crates/bevy_transform/src/components/transform.rs:476`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -172,7 +174,7 @@ The Hearth global transform component shall hold an affine defaulting to the ide
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-126 fails
 
-Source: Bevy v0.20.1 `crates/bevy_transform/src/components/global_transform.rs:60`, `crates/bevy_transform/src/components/global_transform.rs:80`, `crates/bevy_transform/src/components/global_transform.rs:84`, `crates/bevy_transform/src/components/global_transform.rs:90`, `crates/bevy_transform/src/components/global_transform.rs:96`, `crates/bevy_transform/src/components/global_transform.rs:102`, `crates/bevy_transform/src/components/global_transform.rs:108`, `crates/bevy_transform/src/components/global_transform.rs:114`, `crates/bevy_transform/src/components/global_transform.rs:120`, `crates/bevy_transform/src/components/global_transform.rs:147`, `crates/bevy_transform/src/components/global_transform.rs:200`, `crates/bevy_transform/src/components/global_transform.rs:210`, `crates/bevy_transform/src/components/global_transform.rs:229`, `crates/bevy_transform/src/components/global_transform.rs:240`, `crates/bevy_transform/src/components/global_transform.rs:252`, `crates/bevy_transform/src/components/global_transform.rs:290`, `crates/bevy_transform/src/components/global_transform.rs:308`, `crates/bevy_transform/src/components/global_transform.rs:315`, `crates/bevy_transform/src/components/global_transform.rs:326`.
+Source: Bevy v0.20.1 `crates/bevy_transform/src/components/global_transform.rs:60`, `crates/bevy_transform/src/components/global_transform.rs:80`, `crates/bevy_transform/src/components/global_transform.rs:84`, `crates/bevy_transform/src/components/global_transform.rs:90`, `crates/bevy_transform/src/components/global_transform.rs:96`, `crates/bevy_transform/src/components/global_transform.rs:102`, `crates/bevy_transform/src/components/global_transform.rs:108`, `crates/bevy_transform/src/components/global_transform.rs:114`, `crates/bevy_transform/src/components/global_transform.rs:120`, `crates/bevy_transform/src/components/global_transform.rs:147`, `crates/bevy_transform/src/components/global_transform.rs:200`, `crates/bevy_transform/src/components/global_transform.rs:210`, `crates/bevy_transform/src/components/global_transform.rs:229`, `crates/bevy_transform/src/components/global_transform.rs:240`, `crates/bevy_transform/src/components/global_transform.rs:252`, `crates/bevy_transform/src/components/global_transform.rs:290`, `crates/bevy_transform/src/components/global_transform.rs:308`, `crates/bevy_transform/src/components/global_transform.rs:315`, `crates/bevy_transform/src/components/global_transform.rs:326`, `crates/bevy_transform/src/components/global_transform.rs:332`, `crates/bevy_transform/src/components/global_transform.rs:338`, `crates/bevy_transform/src/components/global_transform.rs:347`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
