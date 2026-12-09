@@ -1,0 +1,607 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "HNH-001",
+      "uid": "d5e301b2-7218-41f3-8ce9-b3eb97280dad",
+      "statement": "When a Hearth app starts on the native target, the Hearth native host shall initialise the SDL3 video, events and gamepad subsystems on the process main thread before any window or GPU call, and on app exit release every window, surface, device and gamepad handle it created and shut SDL3 down once.",
+      "statement_digest": "sha256-ears-utf8-v1:9c442a187c542ceee971dc9b19f7a408372fd81bd5d58b889b13044b9810624d",
+      "specification": "specs/native-host-loop/spec.md#requirement-hnh-001-host-start-and-shutdown",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-host-loop",
+        "HNH-001"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-002",
+      "uid": "826ff8f9-91ea-4f34-bf16-6930f184e098",
+      "statement": "While a native Hearth app runs, the Hearth native host shall make every SDL3 video, window, event, cursor and clipboard call on the thread that initialised SDL3.",
+      "statement_digest": "sha256-ears-utf8-v1:46360f6978ebde715dccd3e39fae686bf9124a0893341a2a741b42e6932d5ee4",
+      "specification": "specs/native-host-loop/spec.md#requirement-hnh-002-main-thread-confinement",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-host-loop",
+        "HNH-002"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-003",
+      "uid": "ffb97bc4-fbf2-4763-ab3d-fad179b2380c",
+      "statement": "When the host event loop wakes, the Hearth native host shall drain the SDL3 event queue and pass each event, translated to Hearth window, input, monitor and lifecycle messages, to the host window backend in the order SDL3 reported it before the backend makes its update decision.",
+      "statement_digest": "sha256-ears-utf8-v1:a48953c0e48b7ba7478adb0210255e1fe73638da8a2bc78713d3d8db2ef19b7e",
+      "specification": "specs/native-host-loop/spec.md#requirement-hnh-003-event-pump-order",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-host-loop",
+        "HNH-003"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-004",
+      "uid": "d18993f2-5f3a-4da2-ae4c-c8ba0aa11808",
+      "statement": "While the host window backend is in a reactive update mode, the Hearth native host shall block in SDL3 event waiting for at most the remaining wait duration and return as soon as any SDL3 event or a Hearth user wake-up event arrives.",
+      "statement_digest": "sha256-ears-utf8-v1:c9f53def1c4463b783dbbe8b823b333fc2e32f7f5603d11548e5b4d7dcf4be5d",
+      "specification": "specs/native-host-loop/spec.md#requirement-hnh-004-reactive-wait",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-host-loop",
+        "HNH-004"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-005",
+      "uid": "3aff966a-6d8c-4599-82c8-969fcde0432f",
+      "statement": "When SDL3 reports a quit request or a window close request, the Hearth native host shall send a WindowCloseRequested message for each affected window and leave the closing of windows and the app exit to the window plugin systems.",
+      "statement_digest": "sha256-ears-utf8-v1:049f0e0850f7de493966dff6bc34e09347ff78ced0472737668b70cdf3c007d1",
+      "specification": "specs/native-host-loop/spec.md#requirement-hnh-005-quit-and-close-requests",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-host-loop",
+        "HNH-005"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-006",
+      "uid": "0e4d27e9-a339-4fe8-b861-642f578e34bf",
+      "statement": "When SDL3 reports that the app will enter or has entered the background, or will enter or has entered the foreground, the Hearth native host shall send the matching app lifecycle message WillSuspend, Suspended, WillResume or Running in the order SDL3 reported the events.",
+      "statement_digest": "sha256-ears-utf8-v1:d31f25333149cc78d7b770fc5663c5a82c38f3e21713815ae9257171a80bd2b6",
+      "specification": "specs/native-host-loop/spec.md#requirement-hnh-006-app-lifecycle-events",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-host-loop",
+        "HNH-006"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-007",
+      "uid": "bb34b572-2988-41de-8e84-5638b11028a2",
+      "statement": "When the host window backend asks for a window, the Hearth native host shall create an SDL3 window with the requested title, logical size, position, decorations, resizability, transparency, visibility and window mode, with the Vulkan and high pixel density flags set, and return its SDL3 window id.",
+      "statement_digest": "sha256-ears-utf8-v1:5c63c5bb1680219f62ff3a405473aacf27ba925a7ce248efd7b1be3b867ca213",
+      "specification": "specs/native-window/spec.md#requirement-hnh-007-window-creation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-window",
+        "HNH-007"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-008",
+      "uid": "487cd2e4-d198-4b9b-84bb-0f2bb35006cb",
+      "statement": "When an SDL3 window is created, the Hearth native host shall read the platform window and display handles (X11 window number and display, Wayland surface and display, or Win32 window and instance handles) from the SDL3 window properties and return them as the raw handle pair of that window.",
+      "statement_digest": "sha256-ears-utf8-v1:368cbbfea089a45f6f3511bfa6d17711566600fd82b80165e501f8a2982b87b2",
+      "specification": "specs/native-window/spec.md#requirement-hnh-008-raw-window-and-display-handles",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-window",
+        "HNH-008"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-009",
+      "uid": "670e736e-efbe-4c5f-aa77-4cb7ce4f8f9b",
+      "statement": "When SDL3 reports a pixel size change or a display scale change for a window, the Hearth native host shall report to the host window backend the physical size read from the SDL3 window size in pixels and the backend scale factor read from the SDL3 window display scale.",
+      "statement_digest": "sha256-ears-utf8-v1:15542dccbcddbcf08a559b525acf85963dbb873a6525562782751aa51be336c9",
+      "specification": "specs/native-window/spec.md#requirement-hnh-009-physical-size-and-scale-factor-reports",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-window",
+        "HNH-009"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-010",
+      "uid": "57edfd0c-8b46-4ed6-8c84-7ae82a705cd7",
+      "statement": "When the host window backend applies a changed window field, the Hearth native host shall make the matching SDL3 call for title, size, position, minimum and maximum size, decorations, window level, visibility, minimise, maximise and focus, and report whether SDL3 applied the change at once.",
+      "statement_digest": "sha256-ears-utf8-v1:b3d85fda094676d7aa4184d973a011425167d8f474e075ea7b6bfc9f8d628dae",
+      "specification": "specs/native-window/spec.md#requirement-hnh-010-window-changes-applied-through-sdl3",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-window",
+        "HNH-010"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-011",
+      "uid": "4a28e21e-a0e3-4366-a3d8-aaff2f4bd467",
+      "statement": "When the window mode changes, the Hearth native host shall map Windowed to SDL3 windowed mode, BorderlessFullscreen to SDL3 desktop fullscreen on the selected monitor, and Fullscreen to SDL3 exclusive fullscreen with the current display mode for the Current selection or the display mode matching the specified physical size, refresh rate and bit depth for a Specific selection.",
+      "statement_digest": "sha256-ears-utf8-v1:7ceb42597058582de59ac88b66ac2feaac6f2a5cd3cf55b13e207b2a9910f9d1",
+      "specification": "specs/native-window/spec.md#requirement-hnh-011-window-modes-and-fullscreen",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-window",
+        "HNH-011"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-012",
+      "uid": "1ad91535-0e53-4cb5-ae6b-f834ea591957",
+      "statement": "When cursor options or the cursor icon of a window change, the Hearth native host shall set cursor visibility, apply grab mode Confined as SDL3 mouse grab and Locked as SDL3 relative mouse mode, set system icons through SDL3 system cursors and image icons through SDL3 color cursors with the given hotspot, and report a grab that SDL3 refuses to the window plugin.",
+      "statement_digest": "sha256-ears-utf8-v1:317cf442a741b56fae42a346daad037daefeb3ff7b9648d39e84e1d134e238c1",
+      "specification": "specs/native-window/spec.md#requirement-hnh-012-cursor-visibility-grab-and-icons",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-window",
+        "HNH-012"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-013",
+      "uid": "26719d5e-6ab0-4b2f-88ef-f6346974a76f",
+      "statement": "When the host window backend asks for monitors, the Hearth native host shall return every SDL3 display with its name, physical size, position, refresh rate in millihertz, content scale and fullscreen video modes, flag the SDL3 primary display, and on each SDL3 display added, removed or moved event send a monitor change notice.",
+      "statement_digest": "sha256-ears-utf8-v1:0279b4f58e1c39f647606889b46960cbe56405e2a264920274c611779f6042f8",
+      "specification": "specs/native-window/spec.md#requirement-hnh-013-monitor-reports",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-window",
+        "HNH-013"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-014",
+      "uid": "68056b09-f114-4fee-b3c1-f5a5bbc961eb",
+      "statement": "When SDL3 reports a key down or key up event, the Hearth native host shall emit one keyboard input message with the physical key code mapped from the SDL3 scancode, the logical key mapped from the SDL3 key code and text, the pressed or released state, the repeat flag and the window, mapping scancodes it does not list to an unidentified key code carrying the native scancode.",
+      "statement_digest": "sha256-ears-utf8-v1:9ecd95c2ed40adb99e822cbcae10247e456f66385a88b17f13d0f1d9f061b47b",
+      "specification": "specs/native-input/spec.md#requirement-hnh-014-keyboard-events",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-input",
+        "HNH-014"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-015",
+      "uid": "cf8dd198-65a5-4266-9d05-73d5c94d7965",
+      "statement": "When SDL3 reports text editing or text input for a window, the Hearth native host shall emit an IME preedit message with the composition text and cursor range or an IME commit message with the committed text, for that window.",
+      "statement_digest": "sha256-ears-utf8-v1:922c604a3f870692e2064cf34ecd713da37b240cf6e772d12ff200afb14c2043",
+      "specification": "specs/native-input/spec.md#requirement-hnh-015-text-input-and-ime",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-input",
+        "HNH-015"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-016",
+      "uid": "620cfba4-c96f-413d-8cc0-475178891935",
+      "statement": "When SDL3 reports mouse motion, button or wheel events, the Hearth native host shall emit cursor moved messages with the position in physical pixels, raw mouse motion deltas, mouse button messages for left, right, middle, back, forward and other numbered buttons, and mouse wheel messages in line units.",
+      "statement_digest": "sha256-ears-utf8-v1:c9c207714d07d3f96a3a89829eb25a337ff4d32453b4e32b46a5096e62e3fc6c",
+      "specification": "specs/native-input/spec.md#requirement-hnh-016-mouse-events",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-input",
+        "HNH-016"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-017",
+      "uid": "3325c512-5bce-490c-8021-d438ccb37ac4",
+      "statement": "When SDL3 reports finger down, motion, up or cancel events, the Hearth native host shall emit touch input messages with phase Started, Moved, Ended or Canceled, the finger id, the position in window physical pixels and the normalized pressure as force.",
+      "statement_digest": "sha256-ears-utf8-v1:58c1ae35beb427925c34e9440d6e0abb52c1f9ebe91ae04ce43aa7eecc9609ad",
+      "specification": "specs/native-input/spec.md#requirement-hnh-017-touch-events",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-input",
+        "HNH-017"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-018",
+      "uid": "1d87496f-e2cd-4237-b510-cbf0c764d529",
+      "statement": "When SDL3 reports that a window gained or lost keyboard focus, the Hearth native host shall emit a window focused message with the new focus state before any later keyboard message for that window.",
+      "statement_digest": "sha256-ears-utf8-v1:54e79373b9191def28b38bf4c97b4a5895beb3026be0f82fd73870cc063f3bc1",
+      "specification": "specs/native-input/spec.md#requirement-hnh-018-keyboard-focus-reports",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-input",
+        "HNH-018"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-019",
+      "uid": "30c010ab-9455-4331-bbf8-fda453b16832",
+      "statement": "When SDL3 reports a gamepad added, removed, button or axis event, the Hearth native host shall report to the gamepad backend, keyed by the SDL3 joystick instance id, a connection with name, vendor id and product id, a disconnection, a button value of 0 or 1, or an axis value equal to the SDL3 value divided by 32767 and clamped to the range -1 to 1.",
+      "statement_digest": "sha256-ears-utf8-v1:13700268b759b4c1edaab20197cf9bc9139b7f67a8a2642d3630d0e4e1fd48b6",
+      "specification": "specs/native-input/spec.md#requirement-hnh-019-gamepad-events",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-input",
+        "HNH-019"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-020",
+      "uid": "47ae6cb9-bf3b-47ae-8a82-133f9ea6e66c",
+      "statement": "When the gamepad backend plays a rumble effect, the Hearth native host shall call SDL3 gamepad rumble with the strong and weak motor intensities in the 0 to 65535 range and the duration in milliseconds, and report a pad for which SDL3 rumble fails as lacking force feedback.",
+      "statement_digest": "sha256-ears-utf8-v1:f5466e64207a9a3664bd29bf82a2296258f37e9e6fb2e61cca0b082d8177f443",
+      "specification": "specs/native-input/spec.md#requirement-hnh-020-gamepad-rumble",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-input",
+        "HNH-020"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-021",
+      "uid": "daf38d9a-e682-426b-b4e4-c7a8464aaced",
+      "statement": "Where the system clipboard is enabled, when Hearth requests a clipboard read or write, the Hearth native host shall read or replace the SDL3 clipboard text as UTF-8 on the main thread and complete the read handle in the frame of the request.",
+      "statement_digest": "sha256-ears-utf8-v1:ad205c4c238dc89b57c12a2164a4a355749750ebcab2cb0d6388e53dbd1c4f93",
+      "specification": "specs/native-input/spec.md#requirement-hnh-021-system-clipboard",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-input",
+        "HNH-021"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-022",
+      "uid": "f7f3a78f-14fa-43ff-830a-8cfed8028dc2",
+      "statement": "When the renderer initialises on the native target, the Hearth native host shall create a wgpu-native instance whose backends are limited to Vulkan, and create the surface of the primary window from its raw handle pair before it requests an adapter.",
+      "statement_digest": "sha256-ears-utf8-v1:ab92a6fe58ac6e6e0cfd847b69b85ad41b92abe45013ae8d03fc0de749b3bae6",
+      "specification": "specs/native-gpu/spec.md#requirement-hnh-022-instance-and-primary-surface",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-gpu",
+        "HNH-022"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-023",
+      "uid": "98ffb2e3-babb-4946-ad17-adaa855847f0",
+      "statement": "When the renderer requests an adapter, the Hearth native host shall take the first enumerated adapter that supports the compatible surface and whose lowercased name contains the lowercased adapter name from WGPU_ADAPTER_NAME or the settings, and otherwise request an adapter with the configured power preference and the fallback flag of WGPU_FORCE_FALLBACK_ADAPTER or the settings, logging a warning for a CPU adapter.",
+      "statement_digest": "sha256-ears-utf8-v1:49bd17a759cb91ac9410088b8e2eaece13fe8d08bcf32e2199f52698f0fde957",
+      "specification": "specs/native-gpu/spec.md#requirement-hnh-023-adapter-selection",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-gpu",
+        "HNH-023"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-024",
+      "uid": "73e72b5f-c65a-4b36-9259-60b8197e63cc",
+      "statement": "When the renderer requests a device, the Hearth native host shall start from the adapter features and limits under the Functionality priority, without mappable primary buffers on a discrete GPU, or from no features and the configured limits otherwise, then remove the disabled features, add the configured features and lower each limit to any constrained limit before calling wgpu-native device request.",
+      "statement_digest": "sha256-ears-utf8-v1:9c7b840a5d215a6f16d4144b69d60db09c8c5535bd9dc297cc5d8598db25f0da",
+      "specification": "specs/native-gpu/spec.md#requirement-hnh-024-device-feature-and-limit-checks",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-gpu",
+        "HNH-024"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-025",
+      "uid": "6cabb447-ee1f-46d0-9287-1d96d339e1fd",
+      "statement": "The Hearth native host shall map each Hearth device feature flag to the wgpu-native feature of the same meaning in the pinned headers and report a flag with no wgpu-native counterpart as absent from the device.",
+      "statement_digest": "sha256-ears-utf8-v1:ff6f54a4d41ea0f239653e77b1abe2fbddf8f8752332fbf98e6b58365c5ab2ee",
+      "specification": "specs/native-gpu/spec.md#requirement-hnh-025-feature-name-mapping",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-gpu",
+        "HNH-025"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-026",
+      "uid": "8a2989c9-751a-4b50-8beb-014acfc67f4b",
+      "statement": "When wgpu-native reports a lost device or an uncaptured validation, out-of-memory or internal error, the Hearth native host shall pass the error kind and message to the render error handler of HRN-010 on the next render frame.",
+      "statement_digest": "sha256-ears-utf8-v1:6421fbb5c1294355e20a00f6f81012190a1411fa90452a0e07a35f4431292392",
+      "specification": "specs/native-gpu/spec.md#requirement-hnh-026-device-loss-and-uncaptured-errors",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-gpu",
+        "HNH-026"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-027",
+      "uid": "1ff8d4d7-d2e5-4ed8-a32c-109a7f4189ae",
+      "statement": "When the renderer configures a window surface, the Hearth native host shall configure the wgpu-native surface with the physical size clamped to at least 1 in each dimension, the chosen texture format, present mode, alpha mode and view formats, and reconfigure it after any physical size or present mode change.",
+      "statement_digest": "sha256-ears-utf8-v1:fe71c7513af04f86e426f2c9ecb90bfa26e5f36e734c0309534e524e814d3689",
+      "specification": "specs/native-gpu/spec.md#requirement-hnh-027-surface-configuration",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-gpu",
+        "HNH-027"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-028",
+      "uid": "0d72d00d-a3af-4c36-b9d9-e4cf181dd0ed",
+      "statement": "When the renderer acquires a swap chain texture, the Hearth native host shall return the texture on a success or suboptimal status, reconfigure the surface and try once more on an outdated status, skip the window for the frame on an occluded status or a second failure, and log an error for any other status.",
+      "statement_digest": "sha256-ears-utf8-v1:edfa786124ecb5c2f40ee9b5d5fd12bb93a07928ee96a50bb7959fc422eb35a9",
+      "specification": "specs/native-gpu/spec.md#requirement-hnh-028-swap-chain-texture-acquire",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-gpu",
+        "HNH-028"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-029",
+      "uid": "478ea647-9176-4bd8-a78e-d1f4fbfb4c0d",
+      "statement": "When a frame has written a swap chain texture, the Hearth native host shall present that window surface once, after the queue submission of the command buffers of that frame.",
+      "statement_digest": "sha256-ears-utf8-v1:9ffcaa9091c0491f9b6f6f8148ec16596624bdbacad089c94a8bdc4ee0248d65",
+      "specification": "specs/native-gpu/spec.md#requirement-hnh-029-present-after-submit",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-gpu",
+        "HNH-029"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-030",
+      "uid": "63d12a74-63cc-4616-a800-a1a2da6c10a3",
+      "statement": "The Hearth native host shall expose each wgpu-native call that the Hearth render device, render context and tracked render pass use, covering resource and pipeline creation, buffer mapping, queue writes, command encoding, render and compute passes, direct, indirect and multi-draw calls and submission, as one C function that forwards the same arguments and keeps no state of its own.",
+      "statement_digest": "sha256-ears-utf8-v1:8b308368ec92b7db7bf956c7d203147e388d9720c83556f11d95fe2404d87cb6",
+      "specification": "specs/native-gpu/spec.md#requirement-hnh-030-thin-gpu-call-binding",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-gpu",
+        "HNH-030"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-031",
+      "uid": "da80c576-2e55-4700-8a5d-abffd7d39957",
+      "statement": "When a MoonBit handle to a wgpu-native object becomes unreachable, the Hearth native host shall release that object once through the finalizer of its MoonBit external object.",
+      "statement_digest": "sha256-ears-utf8-v1:9104d844a4d05c51468e7bf76450759d8320504d61c1dc78a96e12e897fdeadb",
+      "specification": "specs/native-gpu/spec.md#requirement-hnh-031-gpu-handle-release",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-gpu",
+        "HNH-031"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-032",
+      "uid": "8c2934e9-871f-49c2-a286-d9e37c02e5e5",
+      "statement": "Where the adapter backend is Vulkan, the Hearth native host shall return the Vulkan instance, physical device, device, graphics queue and queue family index behind the wgpu-native device and run the registered Vulkan instance and device creation callbacks with the extensions and features they add.",
+      "statement_digest": "sha256-ears-utf8-v1:11b55842867899ee7f54c73d24494c0b048dade989a290e3847bc091e7d643d2",
+      "specification": "specs/native-gpu/spec.md#requirement-hnh-032-raw-vulkan-objects",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-gpu",
+        "HNH-032"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-033",
+      "uid": "348d70e9-fee2-45c2-9fe2-50e71f5a34c5",
+      "statement": "Where the device reports ray query support, the Hearth native host shall create, build and compact bottom-level acceleration structures, create and build top-level acceleration structures, and bind them in bind groups.",
+      "statement_digest": "sha256-ears-utf8-v1:60d4b74fbededc59d18e669616582b4536655222ee5ace669098cb418f147b2d",
+      "specification": "specs/native-gpu/spec.md#requirement-hnh-033-acceleration-structures",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-gpu",
+        "HNH-033"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-034",
+      "uid": "c1dcd5be-bea4-4ffb-8831-74f6cfcb96cb",
+      "statement": "When Hearth asks for an OS thread, the Hearth native host shall create a pthread with the requested name and stack size, run the given MoonBit entry on it and return a join handle.",
+      "statement_digest": "sha256-ears-utf8-v1:8ab6a1b52546f77e9c50d13e6d77b5db2c4380f2d39665b800154eb0144a4016",
+      "specification": "specs/native-threads/spec.md#requirement-hnh-034-thread-spawn",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-threads",
+        "HNH-034"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-035",
+      "uid": "84c9e002-1426-4677-a0b6-9ff450887f78",
+      "statement": "When a host thread starts and when it ends, the Hearth native host shall run the spawn callback on that thread before its first task and the destroy callback on that thread after its last task, and return from join only after the destroy callback has returned.",
+      "statement_digest": "sha256-ears-utf8-v1:ffc14f451c55b63ee18a17e71b40a2b9ff2bb03a491dd6c6e99389738225f6e0",
+      "specification": "specs/native-threads/spec.md#requirement-hnh-035-thread-callbacks-and-join",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-threads",
+        "HNH-035"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-036",
+      "uid": "f0a0032e-8443-4611-bb57-c8931ee48bf2",
+      "statement": "The Hearth native host shall provide a bounded channel, a barrier and a wake-up event built on pthread mutexes and condition variables that block the calling OS thread until the peer thread sends, arrives or signals.",
+      "statement_digest": "sha256-ears-utf8-v1:b6b1fc3687500ed9c763c7122b0865ca24ab52421f1f9dd3735dcc4d554664a8",
+      "specification": "specs/native-threads/spec.md#requirement-hnh-036-cross-thread-channel-barrier-and-wake",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-threads",
+        "HNH-036"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-037",
+      "uid": "2aa99db8-84cf-406f-9677-49b0debd34e4",
+      "statement": "When the thread probe runs on a native build, the Hearth thread probe shall run each probe case 10 times and record per case the run count, crash count, ThreadSanitizer report count, wrong-result count and external-object finalizer mismatch count, marking the case clean only when all four failure counts are 0.",
+      "statement_digest": "sha256-ears-utf8-v1:33273e0534ebdd014c6e0fdd6ddd211bc2bd4e055e0f832eb7c62c2bb9002cfe",
+      "specification": "specs/native-threads/spec.md#requirement-hnh-037-thread-probe",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-threads",
+        "HNH-037"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-038",
+      "uid": "45b4ec7f-8c53-4d7c-8de4-5672a042dac4",
+      "statement": "If no thread probe receipt exists for the current tree or any probe case in it is not clean, then the Hearth native host shall refuse to run MoonBit code on any thread it creates and report the unclean cases as the measured scope of the native halves of EXC-HEA-003 and EXC-HEB-001.",
+      "statement_digest": "sha256-ears-utf8-v1:18e49d6cf7d4aea3ee01bdc4f654f9db7a74f7e795ac678f3890a5570074d9d1",
+      "specification": "specs/native-threads/spec.md#requirement-hnh-038-probe-gate-on-host-threads",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-threads",
+        "HNH-038"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-039",
+      "uid": "05d9fc43-e03d-4b08-93ba-0a0e6158258d",
+      "statement": "The Hearth native host build shall compile the host as one C library linked through MoonBit native stubs, with every SDL3, wgpu-native and pthread call made from that library and no MoonBit extern declaration naming an SDL3 or wgpu-native symbol.",
+      "statement_digest": "sha256-ears-utf8-v1:4868ee3481c1bcf30eb7ea4e8ddf59160e69f0e88b49479a543b155997fd073a",
+      "specification": "specs/native-build/spec.md#requirement-hnh-039-one-c-host-library",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-build",
+        "HNH-039"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-040",
+      "uid": "ab67bcc0-86a9-429a-ab02-afc4c3f2106f",
+      "statement": "The Hearth native host build shall link SDL3 3.4.22 from tag release-3.4.22 at commit 4efb4a0d95e8187a77f2574d197e6843e483c5bf and wgpu-native 29.0.1.1 from tag v29.0.1.1 at commit 6aed50955d934ac36049ba8d002034841633ae02 with webgpu-headers at commit 673658bc2bd70ec39fc55ebe6bb0173cf6d0a603.",
+      "statement_digest": "sha256-ears-utf8-v1:3348274b8b76c74e50d0e0e1c2d99366ba029030b1a8209b7ae46890ea1d9191",
+      "specification": "specs/native-build/spec.md#requirement-hnh-040-pinned-sdl3-and-wgpu-native-versions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-build",
+        "HNH-040"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-041",
+      "uid": "3c667da9-5364-473e-8033-41bce37facca",
+      "statement": "If the SDL3 version from SDL_GetVersion or the wgpu-native version from wgpuGetVersion at host start differs from the pinned version, then the Hearth native host shall stop with an error that names the found and the pinned version.",
+      "statement_digest": "sha256-ears-utf8-v1:d30e41169627d9013fb4dc98ac5626fd1737eb5d511cc503e5bca37bb5d33de2",
+      "specification": "specs/native-build/spec.md#requirement-hnh-041-version-check-at-start",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-build",
+        "HNH-041"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-042",
+      "uid": "83090f68-fc9f-44d3-9de1-4c4ff29351a5",
+      "statement": "The Hearth native host build shall ship the SDL3 zlib licence text and the wgpu-native MIT and Apache-2.0 licence texts with every native binary and list both libraries with their pinned versions and licences in THIRD_PARTY_NOTICES.md.",
+      "statement_digest": "sha256-ears-utf8-v1:755672d9a062fb501dbfdecd9c69e1f5dbb1610c07314781137e07c9f2820ac8",
+      "specification": "specs/native-build/spec.md#requirement-hnh-042-third-party-licence-notices",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-build",
+        "HNH-042"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HNH-043",
+      "uid": "c61fec84-5cfc-4904-9006-d734a421f74d",
+      "statement": "If a Fullscreen window mode names no monitor that SDL3 reports or a video mode that the monitor does not offer, then the Hearth native host shall put the window in SDL3 desktop fullscreen and log a warning that names the monitor or video mode selection.",
+      "statement_digest": "sha256-ears-utf8-v1:f2fc917264e2da513b8eea1abe3d54952e786b0eb3723be336693e99d0e7e258",
+      "specification": "specs/native-window/spec.md#requirement-hnh-043-exclusive-fullscreen-fallback",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "native-window",
+        "HNH-043"
+      ],
+      "timeout": 180
+    }
+  ]
+}
