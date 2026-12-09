@@ -66,7 +66,7 @@ Source: Bevy v0.20.1 `crates/bevy_state/src/state/resources.rs:213`.
 
 The Hearth state machine shall expose the current state and the pending next state as readable resources, and the previous state as a readable resource once a transition has exited a state.
 
-Source: Bevy v0.20.1 `crates/bevy_state/src/state/transitions.rs:169`, `crates/bevy_state/src/state/transitions.rs:155`, `crates/bevy_state/src/state/resources.rs:226`.
+Source: Bevy v0.20.1 `crates/bevy_state/src/state/transitions.rs:169`, `crates/bevy_state/src/state/transitions.rs:155`, `crates/bevy_state/src/state/resources.rs:223`.
 
 #### Scenario: Acceptance
 
@@ -106,9 +106,9 @@ Source: Bevy v0.20.1 `crates/bevy_state/src/state/state_set.rs:195`, `crates/bev
 
 ### Requirement: HEB-224 Multiple-source states
 
-When any source state of a computed state or sub-state changes, the Hearth state machine shall recompute the dependent state from the current values of all its sources.
+When any source state of a computed state or sub-state writes a transition event, the Hearth state machine shall recompute the computed state, or re-evaluate whether the sub-state exists, from the current values of all its sources.
 
-Source: Bevy v0.20.1 `crates/bevy_state/src/state/state_set.rs:285`, `crates/bevy_state/src/state/state_set.rs:278`, `crates/bevy_state/src/state/state_set.rs:325`.
+Source: Bevy v0.20.1 `crates/bevy_state/src/state/state_set.rs:285`, `crates/bevy_state/src/state/state_set.rs:279`, `crates/bevy_state/src/state/state_set.rs:325`.
 
 #### Scenario: Acceptance
 
@@ -154,7 +154,7 @@ Source: Bevy v0.20.1 `crates/bevy_state/src/state/state_set.rs:132`, `crates/bev
 
 #### Scenario: Acceptance
 
-- **GIVEN** a root state, a sub-state and a computed state that all change in one transition
+- **GIVEN** a root state R, a sub-state of R and a computed state derived from that sub-state, all changing in one transition
 - **WHEN** the transition runs
 - **THEN** exits run computed, sub, root and enters run root, sub, computed
 
@@ -166,9 +166,9 @@ Source: Bevy v0.20.1 `crates/bevy_state/src/state/state_set.rs:132`, `crates/bev
 
 ### Requirement: HEB-227 State conditions
 
-When the state_exists or state_changed condition is evaluated, the Hearth state conditions shall report whether the state resource exists, or whether it exists and its value changed since the condition last ran.
+When the state_exists or state_changed condition is evaluated, the Hearth state conditions shall report whether the state resource exists, or whether it exists and was inserted or had its value replaced since the condition last ran.
 
-Source: Bevy v0.20.1 `crates/bevy_state/src/condition.rs:48`, `crates/bevy_state/src/condition.rs:169`.
+Source: Bevy v0.20.1 `crates/bevy_state/src/condition.rs:48`, `crates/bevy_state/src/condition.rs:169`, `crates/bevy_state/src/state/transitions.rs:153`.
 
 #### Scenario: Acceptance
 
@@ -182,6 +182,12 @@ Source: Bevy v0.20.1 `crates/bevy_state/src/condition.rs:48`, `crates/bevy_state
 - **WHEN** state_changed is evaluated
 - **THEN** it returns false
 
+#### Scenario: Same-state transition is not a change
+
+- **GIVEN** current state A, state_changed already evaluated after A was set, and NextState set to A with a plain set
+- **WHEN** the transition runs and state_changed is evaluated
+- **THEN** it returns false
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks HEB-227
@@ -192,7 +198,7 @@ Source: Bevy v0.20.1 `crates/bevy_state/src/condition.rs:48`, `crates/bevy_state
 
 When a set-state command is applied, the Hearth state machine shall set the pending next state to the given value.
 
-Source: Bevy v0.20.1 `crates/bevy_state/src/commands.rs:34`, `crates/bevy_state/src/commands.rs:46`.
+Source: Bevy v0.20.1 `crates/bevy_state/src/commands.rs:29`, `crates/bevy_state/src/commands.rs:34`.
 
 #### Scenario: Acceptance
 

@@ -3,13 +3,15 @@
 ## Specification
 
 - [x] Write 265 EARS requirements in 19 capability specs (HEB-001..HEB-265); command and counts in `run/receipts/W2-02-ECS-EXEC.json`.
+- [x] Second correction pass (W4-HEB-PASS2): council rulings Q1/EXC-HEB-001..004, Q2 and Q5-rule applied, HEB-266..HEB-279 added (279 requirements); per-requirement log in `corrections2.tsv`, command outputs in `run/receipts/W4-HEB-PASS2.json`.
 - [x] Lint each spec.md with the factory EARS linter (`--openspec --require-ids`): 0 defects; command and output in the receipt.
 - [x] `drwatt --root openspec/changes/hearth-ecs-exec validate`: count equals the heading count; output in the receipt.
 - [x] Ledger `libs/hearth/obligations_ecs_exec.mars` with one open row per requirement; `./bin/selune mars check` output in the receipt.
 - [x] `coverage.tsv` and `checks/coverage_check.mjs`; run `node checks/coverage_check.mjs coverage.tsv ../../../../../run/coverage . ../selune-bevy-port/requirements.json` from this folder (or with absolute paths); output and positive controls in the receipt.
 - [x] W3-HEB-CORRECT: every requirement rechecked against Bevy v0.20.1 source; statements, scenarios and Source lines corrected with stable ids; `corrections.tsv` has one row per requirement (`node checks/corrections_check.mjs .`); commands and counts in `run/receipts/W3-HEB-CORRECT.json`.
-- [ ] Owner sign-off on EXC-HEB-001..EXC-HEB-004 (proposal.md, Parity exceptions).
-- [ ] Owner decision on the bridge gaps in design.md (perf_now, timer_set_timeout, console_log, navigator_hardware_concurrency).
+- [x] Council rulings (owner-delegated) on EXC-HEB-001..EXC-HEB-004 applied in W4-HEB-PASS2 (proposal.md, Parity exceptions).
+- [ ] Run the Q2 C FFI thread and GC probe; record measured failures under EXC-HEB-001 or close it.
+- [ ] Bridge gaps in design.md (perf_now, timer_set_timeout, timer_clear_timeout, console_log, error_stack, navigator_hardware_concurrency) go to the separate Jenevelle bridge change ruled by council Q3.
 
 ## Implementation (one task per requirement)
 
@@ -49,6 +51,7 @@ Each task links its requirement anchor. A task is done when `bash checks/require
 - [ ] HEB-030 [Query data records](specs/ecs-query/spec.md#requirement-heb-030-query-data-records)
 - [ ] HEB-031 [Single parameter](specs/ecs-query/spec.md#requirement-heb-031-single-parameter)
 - [ ] HEB-032 [Populated parameter](specs/ecs-query/spec.md#requirement-heb-032-populated-parameter)
+- [ ] HEB-268 [Native parallel query batches](specs/ecs-query/spec.md#requirement-heb-268-native-parallel-query-batches)
 
 ### ecs-access
 
@@ -119,6 +122,7 @@ Each task links its requirement anchor. A task is done when `bash checks/require
 - [ ] HEB-091 [Unapplied command queue warning](specs/ecs-commands/spec.md#requirement-heb-091-unapplied-command-queue-warning)
 - [ ] HEB-092 [Parallel commands](specs/ecs-commands/spec.md#requirement-heb-092-parallel-commands)
 - [ ] HEB-093 [Deferred world](specs/ecs-commands/spec.md#requirement-heb-093-deferred-world)
+- [ ] HEB-276 [Recoverable command panic errors](specs/ecs-commands/spec.md#requirement-heb-276-recoverable-command-panic-errors)
 
 ### ecs-change-detection
 
@@ -172,6 +176,10 @@ Each task links its requirement anchor. A task is done when `bash checks/require
 - [ ] HEB-132 [Error downcasting](specs/ecs-errors/spec.md#requirement-heb-132-error-downcasting)
 - [ ] HEB-133 [Error context](specs/ecs-errors/spec.md#requirement-heb-133-error-context)
 - [ ] HEB-134 [Error context for handlers](specs/ecs-errors/spec.md#requirement-heb-134-error-context-for-handlers)
+- [ ] HEB-272 [Opt-in error stack capture](specs/ecs-errors/spec.md#requirement-heb-272-opt-in-error-stack-capture)
+- [ ] HEB-273 [Filtered error stack printing](specs/ecs-errors/spec.md#requirement-heb-273-filtered-error-stack-printing)
+- [ ] HEB-274 [Error panic hook after a printed stack](specs/ecs-errors/spec.md#requirement-heb-274-error-panic-hook-after-a-printed-stack)
+- [ ] HEB-275 [Error location fallback](specs/ecs-errors/spec.md#requirement-heb-275-error-location-fallback)
 
 ### ecs-labels
 
@@ -210,6 +218,9 @@ Each task links its requirement anchor. A task is done when `bash checks/require
 - [ ] HEB-158 [Apply-deferred system](specs/ecs-executor/spec.md#requirement-heb-158-apply-deferred-system)
 - [ ] HEB-159 [Pipe parameter failure](specs/ecs-executor/spec.md#requirement-heb-159-pipe-parameter-failure)
 - [ ] HEB-160 [System panic propagation](specs/ecs-executor/spec.md#requirement-heb-160-system-panic-propagation)
+- [ ] HEB-266 [Native concurrent system execution](specs/ecs-executor/spec.md#requirement-heb-266-native-concurrent-system-execution)
+- [ ] HEB-267 [Native main thread executor for non-send systems](specs/ecs-executor/spec.md#requirement-heb-267-native-main-thread-executor-for-non-send-systems)
+- [ ] HEB-277 [Fatal panics stop the app](specs/ecs-executor/spec.md#requirement-heb-277-fatal-panics-stop-the-app)
 
 ### ecs-stepping
 
@@ -280,6 +291,8 @@ Each task links its requirement anchor. A task is done when `bash checks/require
 - [ ] HEB-216 [Default task pool sizing](specs/app/spec.md#requirement-heb-216-default-task-pool-sizing)
 - [ ] HEB-217 [Interrupt signal exit](specs/app/spec.md#requirement-heb-217-interrupt-signal-exit)
 - [ ] HEB-218 [Panic reporting on the web](specs/app/spec.md#requirement-heb-218-panic-reporting-on-the-web)
+- [ ] HEB-278 [Error panic hook on native targets](specs/app/spec.md#requirement-heb-278-error-panic-hook-on-native-targets)
+- [ ] HEB-279 [Schedule runner loop on the web](specs/app/spec.md#requirement-heb-279-schedule-runner-loop-on-the-web)
 
 ### states
 
@@ -336,6 +349,9 @@ Each task links its requirement anchor. A task is done when `bash checks/require
 - [ ] HEB-263 [Global task pools](specs/tasks/spec.md#requirement-heb-263-global-task-pools)
 - [ ] HEB-264 [Main-thread task ticking](specs/tasks/spec.md#requirement-heb-264-main-thread-task-ticking)
 - [ ] HEB-265 [Available parallelism](specs/tasks/spec.md#requirement-heb-265-available-parallelism)
+- [ ] HEB-269 [Native task pool threads](specs/tasks/spec.md#requirement-heb-269-native-task-pool-threads)
+- [ ] HEB-270 [Native task pool thread callbacks and shutdown](specs/tasks/spec.md#requirement-heb-270-native-task-pool-thread-callbacks-and-shutdown)
+- [ ] HEB-271 [Native thread executor ownership](specs/tasks/spec.md#requirement-heb-271-native-thread-executor-ownership)
 
 ## Follow-up: candidate Quint models
 

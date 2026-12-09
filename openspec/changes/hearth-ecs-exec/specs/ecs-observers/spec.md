@@ -4,15 +4,21 @@
 
 ### Requirement: HEB-116 Entity observer routing
 
-When an entity event is triggered for a target entity, the Hearth observer runner shall run the global observers of the event and the observers that watch that target, and no observer that watches only other entities.
+When an entity event is triggered for a target entity, the Hearth observer runner shall run the global observers of the event and the observers that watch that target, repeat both for each entity a propagating event moves on to as its new target, and run no observer that watches only entities the event never targets.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/event/trigger.rs:191`, `crates/bevy_ecs/src/event/trigger.rs:208`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/event/trigger.rs:191`, `crates/bevy_ecs/src/event/trigger.rs:208`, `crates/bevy_ecs/src/event/trigger.rs:317`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** observer O1 watching E1, observer O2 watching E2 and a global observer G
 - **WHEN** the event is triggered for E1
 - **THEN** O1 and G run and O2 does not
+
+#### Scenario: Propagating event retargets
+
+- **GIVEN** a parent P with observer OP, its child C and a global observer G for an auto-propagating event
+- **WHEN** the event is triggered for C
+- **THEN** G runs twice, once with target C and once with target P, and OP runs once
 
 #### Scenario: Negative control
 
@@ -22,9 +28,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/event/trigger.rs:191`, `crates/bevy_ec
 
 ### Requirement: HEB-117 Component-scoped observers
 
-When a lifecycle event is triggered for an entity and a list of components, the Hearth observer runner shall run, at most once per trigger, each observer registered for at least one of those components that is global or watches that entity.
+When a lifecycle event is triggered for an entity and components, the Hearth observer runner shall run each observer of any of those components that is global or watches that entity, at most once per trigger for a system observer and once per matching component for a dynamic runner.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/event/trigger.rs:482`, `crates/bevy_ecs/src/observer/runner.rs:51`, `crates/bevy_ecs/src/event/trigger.rs:501`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/event/trigger.rs:482`, `crates/bevy_ecs/src/observer/runner.rs:51`, `crates/bevy_ecs/src/event/trigger.rs:501`, `crates/bevy_ecs/src/observer/distributed_storage.rs:239`.
 
 #### Scenario: Acceptance
 

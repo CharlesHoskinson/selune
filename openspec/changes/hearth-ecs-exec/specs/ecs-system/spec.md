@@ -220,7 +220,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/combinator.rs:236`, `crates/bev
 
 ### Requirement: HEB-053 Adapter systems
 
-When a system wrapped by an adapter runs, the Hearth system runtime shall return the adapter mapping of the inner system output, or pass a skipped or failed inner result through without calling the adapter.
+When a system wrapped by a mapping function adapter runs, the Hearth system runtime shall return the function applied to the inner system output, or pass a skipped or failed inner result through without calling the function.
 
 Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/adapter_system.rs:144`, `crates/bevy_ecs/src/system/adapter_system.rs:207`, `crates/bevy_ecs/src/schedule/executor/mod.rs:684`.
 
@@ -286,9 +286,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/state.rs:216`, `crates/bevy_ecs/
 
 ### Requirement: HEB-056 Deferred system buffers
 
-When a system with a deferred buffer parameter has run, the Hearth system runtime shall apply that buffer to the world at the next apply-deferred point or at the end of the schedule run.
+When a system with a deferred buffer parameter has run, the Hearth system runtime shall apply that buffer to the world at the next apply-deferred point or at the final apply step that ends the schedule run by default.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:1263`, `crates/bevy_ecs/src/system/function_system.rs:759`, `crates/bevy_ecs/src/schedule/executor/single_threaded.rs:166`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:1263`, `crates/bevy_ecs/src/system/function_system.rs:759`, `crates/bevy_ecs/src/schedule/executor/single_threaded.rs:165`, `crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:294`.
 
 #### Scenario: Acceptance
 
@@ -304,13 +304,13 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:1263`, `crates/
 
 ### Requirement: HEB-057 Non-send resources
 
-The Hearth system runtime shall run every system that accesses a non-send resource on the thread that runs the schedule, with at most one such system running at a time.
+The Hearth system runtime shall run systems that access non-send resources one at a time on the schedule thread, or for the multi-threaded executor with a main-thread executor resource on that executor's thread.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:671`, `crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:537`, `crates/bevy_ecs/src/system/system_param.rs:1334`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:671`, `crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:537`, `crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:267`, `crates/bevy_ecs/src/system/system_param.rs:1334`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** two systems that read the same non-send resource
+- **GIVEN** two systems that read the same non-send resource and a world without a main-thread executor resource
 - **WHEN** the schedule runs with the multi-threaded executor
 - **THEN** both systems run on the thread that runs the schedule and their runs do not overlap
 
@@ -400,7 +400,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:1678`, `crates/
 
 ### Requirement: HEB-062 Dynamic system parameters
 
-When a dynamic system parameter is downcast, the Hearth system runtime shall return the parameter value for the type it was built with and none for any other type.
+When a dynamic system parameter is downcast, the Hearth system runtime shall return none for any type other than the one it was built with or for an inner parameter that fails validation, and the parameter value otherwise.
 
 Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:2532`, `crates/bevy_ecs/src/system/system_param.rs:2538`, `crates/bevy_ecs/src/system/builder.rs:1249`.
 
@@ -520,9 +520,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:725`, `crate
 
 ### Requirement: HEB-068 Registered system errors
 
-If a system identifier names no registered system, names a system with another input or output type, or names a system that is already running, then the Hearth system registry shall return the matching registered-system error instead of running a system.
+If a system identifier names no registered system, a system of another input or output type, an entity missing its registered-system component, or a system that is running or lost to a panic, then the Hearth system registry shall return the matching error.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:686`, `crates/bevy_ecs/src/system/system_registry.rs:696`, `crates/bevy_ecs/src/system/system_registry.rs:707`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:686`, `crates/bevy_ecs/src/system/system_registry.rs:696`, `crates/bevy_ecs/src/system/system_registry.rs:701`, `crates/bevy_ecs/src/system/system_registry.rs:707`.
 
 #### Scenario: Acceptance
 
@@ -538,9 +538,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:686`, `crate
 
 ### Requirement: HEB-069 Cached systems
 
-When a cached system is run, the Hearth system registry shall register the system on its first run keyed by its type, reuse that registration with its retained state on later runs, and replace a registration whose entity was removed.
+When a cached system is run, the Hearth system registry shall register the system on its first run keyed by its type, reuse that registration with its retained state on later runs, and restore a registration whose entity or registered-system component was removed.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:775`, `crates/bevy_ecs/src/system/system_registry.rs:787`, `crates/bevy_ecs/src/system/system_registry.rs:806`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_registry.rs:775`, `crates/bevy_ecs/src/system/system_registry.rs:782`, `crates/bevy_ecs/src/system/system_registry.rs:787`, `crates/bevy_ecs/src/system/system_registry.rs:806`.
 
 #### Scenario: Acceptance
 

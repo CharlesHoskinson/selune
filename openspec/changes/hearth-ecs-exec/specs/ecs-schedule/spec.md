@@ -64,9 +64,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1093`, `crates/be
 
 ### Requirement: HEB-142 Schedule errors
 
-If a set removal runs on a schedule label the store lacks, names a set the schedule lacks, or queries a schedule graph changed since its last initialization, then the Hearth schedule store shall return the schedule-not-found, set-not-found or uninitialized error respectively.
+If a set removal names a schedule label the store lacks, names a set the schedule lacks, or finds the schedule changed since its last initialization and the rebuild it then runs fails, then the Hearth schedule store shall return the schedule-not-found error, the set-not-found error or the wrapped schedule build error respectively.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:246`, `crates/bevy_ecs/src/schedule/schedule.rs:1028`, `crates/bevy_ecs/src/schedule/schedule.rs:1023`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:246`, `crates/bevy_ecs/src/schedule/schedule.rs:1028`, `crates/bevy_ecs/src/schedule/schedule.rs:479`.
 
 #### Scenario: Acceptance
 
@@ -166,7 +166,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/node.rs:884`, `crates/bevy_ec
 
 ### Requirement: HEB-147 Weak ordering
 
-When systems or sets are ordered with a weak ordering, the Hearth schedule builder shall keep an ordering only between system pairs it orders directly or transitively whose accesses or run condition accesses conflict, where either is exclusive, or where the earlier one has deferred buffers.
+When systems or sets are ordered with a weak ordering, the Hearth schedule builder shall keep an ordering, direct or transitive, only between weakly ordered system pairs where one's access conflicts with the other's access or run-condition access, either is exclusive, the earlier has deferred buffers, or the pair is also ordered strictly.
 
 Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1411`, `crates/bevy_ecs/src/schedule/schedule.rs:1421`, `crates/bevy_ecs/src/schedule/schedule.rs:1521`.
 
@@ -184,15 +184,21 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1411`, `crates/be
 
 ### Requirement: HEB-148 Ignore-deferred edges
 
-When an ordering edge is marked to ignore deferred buffers, the Hearth schedule builder shall insert no apply-deferred point for that edge before a system that is not exclusive.
+When an ordering edge to a non-exclusive system is marked to ignore deferred buffers, the Hearth schedule builder shall add no sync distance for that edge and carry the source's pending buffers to the target's outgoing edges, though another path that raises the target's sync distance still puts a sync point on that edge.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:156`, `crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:165`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:156`, `crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:165`, `crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:196`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** system A with commands ordered before system B through an ignore-deferred edge
 - **WHEN** the schedule is built
 - **THEN** no apply-deferred system lies between A and B
+
+#### Scenario: Another path raises the distance
+
+- **GIVEN** system A with commands ordered before system B through an ignore-deferred edge and before system C through a plain edge, with C ordered before B
+- **WHEN** the schedule is built
+- **THEN** one apply-deferred system runs after A and before both C and B
 
 #### Scenario: Negative control
 
@@ -256,7 +262,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1306`, `crates/be
 
 ### Requirement: HEB-152 Schedule build passes
 
-When build passes are added to a schedule, the Hearth schedule builder shall run each pass on the flattened dependency graph before the final topological sort in the order the pass types were first added, keeping one pass per pass type.
+When build passes are added to a schedule, the Hearth schedule builder shall run each pass on the flattened dependency graph before the final topological sort in the order the pass types were first added, keeping for each pass type only the most recently added pass.
 
 Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1289`, `crates/bevy_ecs/src/schedule/schedule.rs:517`.
 
@@ -274,9 +280,9 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:1289`, `crates/be
 
 ### Requirement: HEB-153 Schedule graph inspection
 
-While a schedule is initialized and unchanged since, the Hearth schedule builder shall list each system with its key, its name and its access, and list the system keys of each set.
+While a schedule's executor is initialized, the Hearth schedule builder shall list each system of the schedule's last build with its key, its name and its access, and list the system keys of each set of a schedule unchanged since its last initialization.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:730`, `crates/bevy_ecs/src/schedule/schedule.rs:1022`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/schedule.rs:730`, `crates/bevy_ecs/src/schedule/schedule.rs:708`, `crates/bevy_ecs/src/schedule/schedule.rs:1022`.
 
 #### Scenario: Acceptance
 

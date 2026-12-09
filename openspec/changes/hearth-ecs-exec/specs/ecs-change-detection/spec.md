@@ -136,9 +136,11 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/params.rs:1410`, `cra
 
 ### Requirement: HEB-101 Change source locations
 
-Where change-location tracking is enabled, the Hearth change detector shall record, for each component and resource, the caller location of its most recent insertion or tracked mutable access, including a mutable dereference without a write and excluding access through bypass_change_detection.
+Where the track_location cargo feature is enabled, the Hearth change detector shall record, for each component and resource, the caller location of its most recent insertion or tracked mutable access, including a mutable dereference without a write and excluding access through bypass_change_detection.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:498`, `crates/bevy_ecs/src/change_detection/traits.rs:449`, `crates/bevy_ecs/src/change_detection/traits.rs:489`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:498`, `crates/bevy_ecs/src/change_detection/traits.rs:449`, `crates/bevy_ecs/src/change_detection/traits.rs:489`, `crates/bevy_ecs/src/change_detection/maybe_location.rs:25`, `crates/bevy_ecs/src/change_detection/params.rs:476`.
+
+Deviation from Bevy v0.20.1: contiguous mark_all_as_changed lacks #[track_caller] and records its own line, against the changed_by doc; Hearth records the caller, citing `crates/bevy_ecs/src/change_detection/params.rs:471`, `crates/bevy_ecs/src/change_detection/traits.rs:91`.
 
 #### Scenario: Acceptance
 
@@ -151,6 +153,12 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/traits.rs:498`, `crat
 - **GIVEN** change-location tracking enabled and a component A last changed at location L
 - **WHEN** A is mutably dereferenced without a write at location L2 and then mutated through bypass_change_detection at location L3
 - **THEN** changed_by of A returns L2
+
+#### Scenario: Contiguous mark
+
+- **GIVEN** the track_location feature enabled and a contiguous mutable column of A
+- **WHEN** mark_all_as_changed is called at source location L4
+- **THEN** changed_by of every row of the column returns L4
 
 #### Scenario: Negative control
 
@@ -178,9 +186,13 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/params.rs:481`, `crat
 
 ### Requirement: HEB-103 Summary ticks
 
-Where a table component enables summary ticks, the Hearth change detector shall report for each column whether its summary tick, the latest change tick written to the column by insertion, replacement or typed change tracking, is newer than the last-run tick of the query, and report no summary for other components.
+Where a table component enables summary ticks, the Hearth change detector shall set the summary tick of its column to the current run tick on every insertion, replacement and typed or untyped change-tick write to a row, including set_last_changed and set_last_added with an older row tick, raise it to the newer change tick of a row moved into the column, report for each column whether its summary tick is newer than the last-run tick of the query, and report no summary for other components.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/params.rs:238`, `crates/bevy_ecs/src/change_detection/traits.rs:451`, `crates/bevy_ecs/src/storage/table/column.rs:203`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/params.rs:238`, `crates/bevy_ecs/src/change_detection/traits.rs:451`, `crates/bevy_ecs/src/change_detection/traits.rs:472`, `crates/bevy_ecs/src/storage/table/column.rs:203`, `crates/bevy_ecs/src/storage/table/column.rs:228`, `crates/bevy_ecs/src/storage/table/column.rs:268`.
+
+Deviation from Bevy v0.20.1: MutUntyped tick writers skip the summary tick, against the column doc that it stores the latest change to any row; Hearth updates it, citing `crates/bevy_ecs/src/change_detection/params.rs:1514`, `crates/bevy_ecs/src/storage/table/column.rs:498`.
+
+Known Bevy quirk: set_last_changed stamps the summary with the run tick, not the row tick, `crates/bevy_ecs/src/change_detection/traits.rs:468`.
 
 #### Scenario: Acceptance
 
@@ -193,6 +205,18 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/change_detection/params.rs:238`, `crat
 - **GIVEN** a table component without summary ticks read contiguously
 - **WHEN** the summary tick of the column is read
 - **THEN** no summary value is returned
+
+#### Scenario: Manual tick setter
+
+- **GIVEN** a component A with summary ticks enabled in a table, and a system running at tick 8
+- **WHEN** the system calls set_last_changed with tick 3 on one row of A
+- **THEN** the change tick of that row is 3 and the summary tick of the column is 8
+
+#### Scenario: Untyped write
+
+- **GIVEN** a component A with summary ticks enabled in a table whose summary tick is 2
+- **WHEN** a system running at tick 8 calls set_changed on an untyped mutable reference to one row of A
+- **THEN** the summary tick of the column is 8
 
 #### Scenario: Negative control
 
