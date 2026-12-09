@@ -86,10 +86,10 @@ Capabilities that ABI v3 or the MoonBit native runtime lacks. Proposed op names 
 | BG-08 | Native environment variables and executable directory (`BEVY_ASSET_ROOT`, `CARGO_MANIFEST_DIR`, `current_exe`, `BEVY_COMPRESSED_IMAGE_SAVER_ASTC`) | `moonbitlang/x/sys` plus a native `extern "C"` for the executable path | HAS-045, HAS-123 |
 | BG-09 | Native texture encoders (BCn, ASTC, Basis Universal encode) | native `extern "C"` encoders | HAS-121, HAS-123, HAS-124 |
 | BG-10 | Basis Universal and UASTC transcoder | MoonBit port, or native `extern "C"` plus `basis_transcode_arena` on wasm-gc | HAS-117, HAS-118 |
-| BG-11 | Optional browser image decode through `createImageBitmap` and 2D canvas `getImageData`; depends on JWG-008 (canvas 2D ops, owner decision pending). The primary strategy decodes in MoonBit and needs no op. | `image_decode_arena` plus canvas 2D readback | HAS-110 |
+| BG-11 | Optional browser image decode through `createImageBitmap` and 2D canvas `getImageData`; depended on JWG-008 (canvas 2D ops), which council ruling Q4 dropped; this optional path is therefore not available, and the primary strategy decodes in MoonBit and needs no op. | `image_decode_arena` plus canvas 2D readback | HAS-110 |
 | BG-12 | Native rename and seekable reads: `moonbitlang/x/fs` (read_file_to_bytes, write_bytes_to_file, read_dir, create_dir, remove_dir, remove_file, path_exists, is_dir, is_file) has no rename and no seek | native `extern "C"` `rename` and `fseek` | HAS-038, HAS-045 |
 
-Canvas 2D (JWG-008): only the optional BG-11 path depends on it.
+Canvas 2D (JWG-008): only the optional BG-11 path depended on it; council ruling Q4 dropped JWG-008, so BG-11 is not pursued.
 
 ## Evidence ceiling
 
