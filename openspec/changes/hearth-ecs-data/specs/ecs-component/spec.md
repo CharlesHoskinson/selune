@@ -6,7 +6,7 @@
 
 When a component type is registered more than once, the Hearth component registry shall return the component id from the first registration.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:328`.
+Source: Bevy v0.20.1 `bevy_ecs/src/component/register.rs:180` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:328`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -24,9 +24,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-025 Component metadata
 
-The Hearth component registry shall record for each component the name, storage type, mutability, clone behaviour, hooks and required components given at its registration.
+The Hearth component registry shall record for each component the storage type, mutability, clone behaviour, hooks and required components given at its registration, and a debug name that holds the type name only where the debug feature is enabled.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/component/info.rs:43` (behaviour); type or entry point `bevy_ecs/src/component/info.rs:31`.
+Source: Bevy v0.20.1 `bevy_ecs/src/component/register.rs:216` (behaviour); type or entry point `bevy_ecs/src/component/info.rs:31`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -34,7 +34,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 - **GIVEN** a component A declared sparse-set, immutable and with an on_add hook
 - **WHEN** the component info of A is read
-- **THEN** it reports the name of A, sparse-set storage, immutable, the declared clone behaviour and the hook
+- **THEN** it reports sparse-set storage, immutable, the declared clone behaviour and the hook, and its name is the type name of A with the debug feature enabled and a fixed placeholder text with it disabled
 
 #### Scenario: Negative control
 
@@ -46,7 +46,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 When a component is registered from a runtime descriptor, the Hearth component registry shall assign a component id that differs from every existing component id.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:615`.
+Source: Bevy v0.20.1 `bevy_ecs/src/component/register.rs:285` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:615`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -66,9 +66,9 @@ Bevy tests used as scenario evidence: `custom_non_send_with_layout`.
 
 ### Requirement: HEA-027 Queued component registration
 
-When a component is queued for registration through a shared registry view, the Hearth component registry shall reserve a component id for it at once and register the component under that id at the next apply of queued registrations.
+When a component is queued for registration through a shared registry view, the Hearth component registry shall return the id the component already has or reserve a new id at once, and register the component under that id at the next apply of queued registrations.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/component/register.rs:508`.
+Source: Bevy v0.20.1 `bevy_ecs/src/component/register.rs:508` (behaviour); type or entry point `bevy_ecs/src/component/register.rs:104`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -88,7 +88,7 @@ Bevy tests used as scenario evidence: `queue_register_component_toctou`.
 
 ### Requirement: HEA-028 Unknown component id
 
-If a component id that was never registered is looked up, then the Hearth component registry shall return no component information.
+If a component id that is not registered, or is only queued for registration, is looked up, then the Hearth component registry shall return no component information.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/component/info.rs:476`.
 
@@ -98,7 +98,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 - **GIVEN** a registry with 3 components
 - **WHEN** component id 99 is looked up
-- **THEN** the lookup returns no information
+- **THEN** the lookup returns no information, and the lookup of an id that is only queued also returns no information
 
 #### Scenario: Negative control
 
@@ -108,17 +108,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-029 Immutable components refuse typed mutable access
 
-If mutable access to a component declared immutable is requested through a typed accessor, then the Hearth world shall reject the request.
+If mutable access to a component declared immutable is requested through a safe typed or component-id accessor, then the Hearth world shall reject the request.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/entity_mut.rs:377` (behaviour); type or entry point `bevy_ecs/src/world/unsafe_world_cell.rs:620`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/unsafe_world_cell.rs:1180` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/entity_mut.rs:377`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** an entity holding an immutable component A
-- **WHEN** a typed mutable accessor for A is requested
-- **THEN** the request is rejected and A keeps its value
+- **WHEN** a typed mutable accessor and a component-id mutable accessor for A are requested
+- **THEN** the typed request is rejected, the component-id request returns a component-is-immutable error, and A keeps its value
 
 #### Scenario: Negative control
 
@@ -130,7 +130,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 Where a component declares sparse-set storage, the Hearth world shall store its values in the sparse set of that component instead of in the archetype table.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/component/mod.rs:763`.
+Source: Bevy v0.20.1 `bevy_ecs/src/bundle/info.rs:293` (behaviour); type or entry point `bevy_ecs/src/component/mod.rs:763`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -148,9 +148,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-031 Name keeps its hash current
 
-The Hearth name component shall keep a precomputed hash of its text that matches the text after every set and mutate call.
+The Hearth name component shall keep a precomputed fixed hash of its text that matches the text after creation and after every set and mutate call.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/name.rs:79` (behaviour); type or entry point `bevy_ecs/src/name.rs:50`.
+Source: Bevy v0.20.1 `bevy_platform/src/hash.rs:61` (behaviour); type or entry point `bevy_ecs/src/name.rs:96`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -172,7 +172,7 @@ Bevy tests used as scenario evidence: `test_name_hash_is_fixed`.
 
 While an entity holds a name, the Hearth name-or-entity query item shall display that name for the entity.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/name.rs:294` (behaviour); type or entry point `bevy_ecs/src/name.rs:157`.
+Source: Bevy v0.20.1 `bevy_ecs/src/name.rs:168` (behaviour); type or entry point `bevy_ecs/src/name.rs:157`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -192,9 +192,9 @@ Bevy tests used as scenario evidence: `test_display_of_debug_name`.
 
 ### Requirement: HEA-033 Name or entity display for unnamed entities
 
-While an entity holds no name, the Hearth name-or-entity query item shall display the entity identifier.
+While an entity holds no name, the Hearth name-or-entity query item shall display the entity identifier as its index, the letter v and its generation.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/name.rs:164` (behaviour); type or entry point `bevy_ecs/src/name.rs:157`.
+Source: Bevy v0.20.1 `bevy_ecs/src/name.rs:169` (behaviour); type or entry point `bevy_ecs/src/name.rs:157`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -212,9 +212,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-034 Name serialization
 
-Where serialization is enabled, the Hearth name component shall serialize to its plain text and deserialize from plain text.
+Where the serialize feature is enabled, the Hearth name component shall serialize to its text as a plain string and deserialize from a plain string.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/name.rs:321` (behaviour); type or entry point `bevy_ecs/src/name.rs:50`.
+Source: Bevy v0.20.1 `bevy_ecs/src/name.rs:253` (behaviour); type or entry point `bevy_ecs/src/name.rs:50`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 

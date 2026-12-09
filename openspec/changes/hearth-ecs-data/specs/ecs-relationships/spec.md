@@ -4,9 +4,9 @@
 
 ### Requirement: HEA-117 Relationship targets track sources
 
-When a relationship component that points at a target entity is inserted on a source entity, the Hearth world shall add the source to the relationship target collection of the target entity.
+When a relationship component that points at a live target entity, and not at its own entity unless self reference is allowed, is inserted on a source entity, the Hearth world shall append the source to the target collection of the target, inserting a target component on a target that lacks one.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:150` (behaviour); type or entry point `bevy_ecs/src/hierarchy.rs:112`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:194` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:150`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -26,9 +26,9 @@ Bevy tests used as scenario evidence: `hierarchy`, `reinsert_same_parent`, `cust
 
 ### Requirement: HEA-118 Removing a relationship updates the target
 
-When a relationship component is removed from a source entity, the Hearth world shall remove the source from the target collection and remove the target component once the collection is empty.
+When a relationship component is removed from a source entity or replaced on it, the Hearth world shall remove the source from the collection of the old target and remove the target component once that collection is empty.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:219` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:270`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:241` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:219`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -48,7 +48,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 If a relationship component points at its own entity and the relationship does not allow self reference, then the Hearth world shall remove the relationship component from the entity.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:731`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:169` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:127`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -70,7 +70,7 @@ Bevy tests used as scenario evidence: `self_parenting_invalid`, `self_relationsh
 
 Where a relationship type allows self reference, the Hearth world shall keep a relationship that points at its own entity and list the entity in its own target collection.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:731` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:679`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:194` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:127`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -90,9 +90,9 @@ Bevy tests used as scenario evidence: `self_relationship_succeeds_with_allow_sel
 
 ### Requirement: HEA-121 Relationships to missing targets
 
-If a relationship component points at an entity that is not spawned, then the Hearth world shall remove the relationship component from the source.
+If a relationship component points at an entity that does not exist, then the Hearth world shall remove the relationship component from the source and create no target component.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/hierarchy.rs:758` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:111`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:206` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:150`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -112,9 +112,9 @@ Bevy tests used as scenario evidence: `missing_parent_invalid`, `relationship_wi
 
 ### Requirement: HEA-122 Linked spawn despawns sources
 
-Where a relationship target is declared linked-spawn, when the target entity is despawned, the Hearth world shall despawn every source entity in its collection.
+Where a relationship target is declared linked-spawn, when the target entity is despawned, the Hearth world shall despawn every source entity in its collection, so that despawning repeats down the relationship tree.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:723`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:335` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:278`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -134,7 +134,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 Where a relationship target is not declared linked-spawn, when the target entity is despawned, the Hearth world shall remove the relationship component from every source entity and keep the sources spawned.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:307` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:270`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:322` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:307`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -152,17 +152,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-124 Relationship hook mode
 
-When a relationship component is inserted with the skip hook mode, the Hearth world shall leave the target collection of the target entity unchanged.
+When a relationship component is inserted with the skip hook mode, or with the run-if-not-linked hook mode on a linked-spawn relationship, the Hearth world shall leave the target collections of both the old and the new target unchanged.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1030` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:403`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:159` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:1030`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a target T with source S1
-- **WHEN** a relationship from S2 to T is inserted with the skip hook mode
-- **THEN** T lists only S1
+- **GIVEN** a target T with source S1 and another entity Q
+- **WHEN** S1 receives a relationship to Q with the skip hook mode
+- **THEN** T still lists S1 and Q holds no target component
 
 #### Scenario: Negative control
 
@@ -170,21 +170,21 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-124 fails
 
-Bevy tests used as scenario evidence: `child_replace_hook_skip`, `component_hooks_compatibility`.
+Bevy tests used as scenario evidence: `child_replace_hook_skip`.
 
 ### Requirement: HEA-125 Relationship accessors
 
-The Hearth component registry shall report for each relationship component and each relationship target component the component id of its counterpart and an accessor for the entities that it stores.
+When both components of a relationship are registered, the Hearth component registry shall report for the relationship component its counterpart id, entity field offset, linked-spawn flag and self-reference flag, and for the target component its counterpart id, source iterator and both flags.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:606` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:746`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:616` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:679`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** the parent relationship registered in a world
+- **GIVEN** the parent relationship registered in a world and a child C of parent P
 - **WHEN** the accessor of the relationship component and of the target component is read by component id
-- **THEN** each reports the other as counterpart and reads the stored entities of a sample entity
+- **THEN** each reports the other as counterpart, the field offset of C reads P, the iterator of P yields C, and both report linked-spawn true and self-reference false
 
 #### Scenario: Negative control
 
@@ -196,21 +196,21 @@ Bevy tests used as scenario evidence: `dynamically_traverse_hierarchy`, `relatio
 
 ### Requirement: HEA-126 Relationship source collections
 
-The Hearth relationship target shall store its sources in any supported source collection with the same add, remove, length and iteration results.
+The Hearth relationship target shall store its sources in its declared collection kind, where vector kinds append and keep insertion order on removal, set kinds ignore a duplicate add, and the single entity kind holds at most one source.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/relationship_source_collection.rs:592` (behaviour); type or entry point `bevy_ecs/src/relationship/relationship_source_collection.rs:14`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/relationship_source_collection.rs:151` (behaviour); type or entry point `bevy_ecs/src/relationship/relationship_source_collection.rs:14`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** target collections of vector, small vector, entity index set and single entity kinds
-- **WHEN** sources are added, one is removed and the rest are iterated
-- **THEN** each kind reports the same remaining sources
+- **WHEN** sources A, B and A again are added and B is removed
+- **THEN** the vector kinds hold A, A, the index set holds A, and the single entity kind holds A
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that lets the index set keep a removed source
+- **GIVEN** a fault-injected Hearth build that lets the index set keep a duplicate source
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-126 fails
 
@@ -220,7 +220,7 @@ Bevy tests used as scenario evidence: `vec_relationship_source_collection`, `sma
 
 When a second source points a one-to-one relationship at a target that already has a source, the Hearth world shall remove the relationship component from the earlier source.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/relationship_source_collection.rs:701` (behaviour); type or entry point `bevy_ecs/src/relationship/relationship_source_collection.rs:85`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:180` (behaviour); type or entry point `bevy_ecs/src/relationship/relationship_source_collection.rs:389`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -240,17 +240,17 @@ Bevy tests used as scenario evidence: `one_to_one_relationships`, `one_to_one_re
 
 ### Requirement: HEA-128 Relationship traversal queries
 
-The Hearth relationship queries shall return the ancestors, the descendants in breadth-first order, the descendants in depth-first order, the siblings, the leaves and the root ancestor of an entity.
+The Hearth relationship queries shall return the ancestors nearest first, the descendants breadth-first, the descendants depth-first, the siblings except the entity, the depth-first leaves and the root ancestor, defaulting to the entity itself.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/relationship_query.rs:101`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/relationship_query.rs:181` (behaviour); type or entry point `bevy_ecs/src/relationship/relationship_query.rs:101`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a tree root R with children A and B, where A has child C
-- **WHEN** each traversal runs from R and from C
-- **THEN** breadth-first gives A, B, C, depth-first gives A, C, B, ancestors of C are A then R, and the root of C is R
+- **WHEN** each traversal runs from R, A and C
+- **THEN** breadth-first from R gives A, B, C, depth-first gives A, C, B, leaves of R are C then B, siblings of A are B, ancestors of C are A then R, and the root of C and of R is R
 
 #### Scenario: Negative control
 
@@ -260,21 +260,21 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-129 Insert related entities at an index
 
-When related entities are inserted at an index, the Hearth world shall place them at that index of the target collection, clamping the index to the collection length.
+When related entities are inserted at an index into a vector collection, the Hearth world shall place each one at the index plus its list offset clamped to the collection length, moving the entity that held that slot to the end of the collection.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:87`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:94` (behaviour); type or entry point `bevy_ecs/src/relationship/relationship_source_collection.rs:190`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a parent with children A and B
-- **WHEN** C is inserted at index 1 and D at index 10
-- **THEN** the children read A, C, B, D
+- **GIVEN** a parent with children A, B and C
+- **WHEN** D is inserted at index 0 and then E at index 10
+- **THEN** the children read D, B, C, A, E
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that appends C at the end
+- **GIVEN** a fault-injected Hearth build that shifts B, C and A right instead of moving A to the end
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-129 fails
 
@@ -282,17 +282,17 @@ Bevy tests used as scenario evidence: `add_children`, `insert_children`, `insert
 
 ### Requirement: HEA-130 Replace related entities
 
-When the related entities of a target are replaced with a list, the Hearth world shall make the target collection equal to the list in list order and remove the relationship from every former source that the list omits.
+When the related entities of a target are replaced by a list, the Hearth world shall set the target collection to the list deduplicated by first occurrence, relate each listed entity, unrelate each omitted former source, and for an empty list remove the target component.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:144`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:175` (behaviour); type or entry point `bevy_ecs/src/relationship/related_methods.rs:144`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a parent with children A, B and C
-- **WHEN** the children are replaced with C, D
-- **THEN** the parent lists C then D, and A and B hold no relationship
+- **WHEN** the children are replaced with C, D, C and later with an empty list
+- **THEN** the parent first lists C then D while A and B hold no relationship, and after the empty list the parent holds no target component and C and D hold no relationship
 
 #### Scenario: Negative control
 
@@ -304,17 +304,17 @@ Bevy tests used as scenario evidence: `replace_children`, `replace_children_with
 
 ### Requirement: HEA-131 Detach related entities
 
-When related entities are detached from a target, the Hearth world shall remove their relationship components and keep them spawned.
+When related entities are detached from a target, the Hearth world shall remove the relationship component from each listed entity whose relationship points at that target, leave other listed entities unchanged and keep all of them spawned.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:125`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:129` (behaviour); type or entry point `bevy_ecs/src/relationship/related_methods.rs:125`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a parent with children A and B
-- **WHEN** A is detached
-- **THEN** A is spawned without a parent and the parent lists only B
+- **GIVEN** a parent P with children A and B, and an entity C that is a child of another parent Q
+- **WHEN** A and C are detached from P
+- **THEN** A is spawned without a parent, P lists only B, and C is still a child of Q
 
 #### Scenario: Negative control
 
@@ -326,9 +326,9 @@ Bevy tests used as scenario evidence: `detach_children`, `detach_child`, `remove
 
 ### Requirement: HEA-132 Despawn related entities
 
-When the related entities of a target are despawned, the Hearth world shall despawn each source entity and keep the target entity spawned.
+When the related entities of a target are despawned, the Hearth world shall despawn each source entity that is still spawned and keep the target entity spawned.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:305`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:311` (behaviour); type or entry point `bevy_ecs/src/relationship/related_methods.rs:305`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -348,17 +348,17 @@ Bevy tests used as scenario evidence: `despawn_related_observers_can_access_rela
 
 ### Requirement: HEA-133 Recursive insert and remove
 
-When a bundle is inserted or removed recursively along a relationship, the Hearth world shall apply the change to the entity and to every descendant along that relationship.
+When a bundle is inserted or removed recursively along a relationship, the Hearth world shall apply the change to the entity and then to every entity still listed in its relationship target collection after that change, repeating down the tree.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:339`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:343` (behaviour); type or entry point `bevy_ecs/src/relationship/related_methods.rs:365`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a tree of depth three
-- **WHEN** component A is inserted recursively at the root and later removed recursively
-- **THEN** every node holds A after the insert and none after the removal
+- **GIVEN** a root A with children B and C, where B has child D
+- **WHEN** component X is inserted recursively at A, removed recursively at B, and then the relationship target component itself is removed recursively at A
+- **THEN** A, B, C and D hold X after the insert, only A and C hold X after the removal at B, and the last removal stops at A because A no longer has a target collection to walk
 
 #### Scenario: Negative control
 
@@ -370,17 +370,17 @@ Bevy tests used as scenario evidence: `insert_and_remove_recursive`.
 
 ### Requirement: HEA-134 Relationship data is kept
 
-When related entities that already hold a relationship with data fields are added, inserted or replaced again with the same target, the Hearth world shall keep the data fields of their relationship components.
+When related entities are added, inserted or replaced on a target, the Hearth world shall keep the non-target data fields of each existing source relationship component and of the target component, changing only the stored target entity.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:41`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:385` (behaviour); type or entry point `bevy_ecs/src/relationship/related_methods.rs:379`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a child whose relationship component carries a weight of 5
-- **WHEN** the child is added again to the same parent
-- **THEN** its relationship component still carries weight 5
+- **GIVEN** a child X of parent P1 whose relationship component carries data 42, and a parent P2 with child K whose target component carries data 7
+- **WHEN** X is added to P2 and the children of P2 are then replaced with K and X
+- **THEN** the relationship component of X points at P2 and still carries 42, P1 holds no target component, and the target component of P2 lists K then X and still carries 7
 
 #### Scenario: Negative control
 
@@ -388,13 +388,13 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-134 fails
 
-Bevy tests used as scenario evidence: `relationship_with_multiple_non_target_fields_compiles`, `relationship_target_with_multiple_non_target_fields_compiles`, `relationship_with_multiple_unnamed_non_target_fields_compiles`, `add_related_keeps_relationship_data`, `insert_related_keeps_relationship_data`, `replace_related_keeps_relationship_data`, `replace_related_keeps_relationship_target_data`.
+Bevy tests used as scenario evidence: `add_related_keeps_relationship_data`, `insert_related_keeps_relationship_data`, `replace_related_keeps_relationship_data`, `replace_related_keeps_relationship_target_data`.
 
 ### Requirement: HEA-135 Sorting children
 
 When the children collection of an entity is sorted or two children are swapped, the Hearth world shall reorder only that collection and keep every relationship.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/hierarchy.rs:186`.
+Source: Bevy v0.20.1 `bevy_ecs/src/hierarchy.rs:191` (behaviour); type or entry point `bevy_ecs/src/hierarchy.rs:152`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -414,7 +414,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 When entities are spawned through a related spawner, the Hearth world shall spawn each entity with a relationship to the target entity of the spawner, in spawn order.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:18` (behaviour); type or entry point `bevy_ecs/src/relationship/related_methods.rs:571`.
+Source: Bevy v0.20.1 `bevy_ecs/src/relationship/related_methods.rs:590` (behaviour); type or entry point `bevy_ecs/src/relationship/related_methods.rs:571`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -436,7 +436,7 @@ Bevy tests used as scenario evidence: `with_children`, `spawn_children`, `spawn_
 
 When an entity is spawned with a list of already spawned related entities, the Hearth world shall give each listed entity a relationship to the new entity.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/spawn.rs:199` (behaviour); type or entry point `bevy_ecs/src/spawn.rs:195`.
+Source: Bevy v0.20.1 `bevy_ecs/src/spawn.rs:207` (behaviour); type or entry point `bevy_ecs/src/spawn.rs:195`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 

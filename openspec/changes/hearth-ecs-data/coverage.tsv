@@ -781,7 +781,7 @@ bevy_ecs	fn	get_map_mut	crates/bevy_ecs/src/entity/map_entities.rs:336	HEA-153
 bevy_ecs	fn	new	crates/bevy_ecs/src/entity/map_entities.rs:341	HEA-153
 bevy_ecs	fn	finish	crates/bevy_ecs/src/entity/map_entities.rs:352	HEA-153
 bevy_ecs	fn	world_scope	crates/bevy_ecs/src/entity/map_entities.rs:368	HEA-153
-bevy_ecs	test	entity_mapper	crates/bevy_ecs/src/entity/map_entities.rs:389	HEA-152
+bevy_ecs	test	entity_mapper	crates/bevy_ecs/src/entity/map_entities.rs:389	HEA-153
 bevy_ecs	test	world_scope_reserves_generations	crates/bevy_ecs/src/entity/map_entities.rs:418	HEA-153
 bevy_ecs	struct	EntityIndex	crates/bevy_ecs/src/entity/mod.rs:151	HEA-001
 bevy_ecs	fn	new	crates/bevy_ecs/src/entity/mod.rs:157	HEA-001
