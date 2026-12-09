@@ -19,7 +19,7 @@ Crates owned by this change, with their coverage rows (`run/coverage/<crate>.tsv
 | `bevy_dylib` | 0 | platform-integration (no rows, see below) |
 | `bevy_internal` | 2 | platform-integration |
 
-Total: 602 coverage rows, all mapped in `coverage.tsv` (593 to HXT requirements, 9 NOT-API, 0 HRT, 0 exceptions).
+Total: 184 requirements, HXT-001..HXT-184 (HXT-171..HXT-184 were split out of earlier requirements by the W3-HXT-CORRECT pass; see corrections.tsv).
 
 `bevy_dylib` has no public items and no coverage rows: it only forces Bevy to link as a Rust dynamic library (`crates/bevy_dylib/src/lib.rs`). MoonBit has no Rust dylib form, so there is no behaviour to port; the crate is listed for completeness and needs no requirement and no exception.
 
@@ -27,20 +27,20 @@ Total: 602 coverage rows, all mapped in `coverage.tsv` (593 to HXT requirements,
 
 | Capability | Title | Crates | Requirements | Count | Coverage rows |
 | --- | --- | --- | --- | --- | --- |
-| animation-clips | Animation clips, targets and events | `bevy_animation` | HXT-001..HXT-006 | 6 | 27 |
-| animation-playback | Animation playback, players and transitions | `bevy_animation` | HXT-007..HXT-021 | 15 | 50 |
+| animation-clips | Animation clips, targets and events | `bevy_animation` | HXT-001..HXT-006, HXT-171 | 7 | 27 |
+| animation-playback | Animation playback, players and transitions | `bevy_animation` | HXT-007..HXT-021, HXT-172 | 16 | 50 |
 | animation-graph | Animation graphs | `bevy_animation` | HXT-022..HXT-033 | 12 | 43 |
-| animation-evaluation | Animation curves, blending and evaluation | `bevy_animation` | HXT-034..HXT-055 | 22 | 45 |
+| animation-evaluation | Animation curves, blending and evaluation | `bevy_animation` | HXT-034..HXT-055, HXT-173 | 23 | 45 |
 | gizmos-core | Gizmo configuration, buffers and contexts | `bevy_gizmos` | HXT-056..HXT-070 | 15 | 48 |
-| gizmos-shapes | Gizmo drawing primitives | `bevy_gizmos` | HXT-071..HXT-087 | 17 | 118 |
+| gizmos-shapes | Gizmo drawing primitives | `bevy_gizmos` | HXT-071..HXT-087, HXT-178..HXT-179 | 19 | 118 |
 | gizmos-overlays | Bounds, frustum and transform gizmos | `bevy_gizmos` | HXT-088..HXT-098 | 11 | 47 |
-| dev-overlays | Developer overlays | `bevy_dev_tools` | HXT-099..HXT-116 | 18 | 48 |
+| dev-overlays | Developer overlays | `bevy_dev_tools` | HXT-099..HXT-116, HXT-180..HXT-181, HXT-184 | 21 | 48 |
 | dev-diagnostics | Developer capture, testing and inspection tools | `bevy_dev_tools` | HXT-117..HXT-132 | 16 | 64 |
-| camera-controllers | Camera controllers | `bevy_camera_controller` | HXT-133..HXT-160 | 28 | 94 |
-| gizmos-render | Gizmo line rendering | `bevy_gizmos_render` | HXT-161..HXT-167 | 7 | 6 |
+| camera-controllers | Camera controllers | `bevy_camera_controller` | HXT-133..HXT-160, HXT-182..HXT-183 | 30 | 94 |
+| gizmos-render | Gizmo line rendering | `bevy_gizmos_render` | HXT-161..HXT-167, HXT-174..HXT-177 | 11 | 6 |
 | platform-integration | Plugin groups and platform glue | `bevy_internal`, `bevy_android`, `bevy_dylib` | HXT-168..HXT-170 | 3 | 3 |
 
-Total: 170 requirements, HXT-001..HXT-170.
+Total: 183 requirements, HXT-001..HXT-183 (HXT-171..HXT-182 were split out of earlier requirements and HXT-183 was added for an uncovered branch by the W3-HXT-CORRECT pass; see corrections.tsv).
 
 ## Targets
 
