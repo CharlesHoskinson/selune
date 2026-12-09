@@ -44,9 +44,9 @@ Bridge ops: OP-FRAME; bridge gaps: none (groups and gaps are defined in design.m
 
 ### Requirement: HXT-170 Android application handle
 
-Where the host is Android, the Hearth platform glue shall store the Android application handle once at the Android entry point in a process-wide set-once cell, ignoring a refused second set, as the single handle read by the windowing plugin, which panics on an empty cell, and by the asset reader.
+Where the host is Android, the Hearth platform glue shall store the Android application handle once at the Android entry point in a process-wide set-once cell, ignoring a refused second set, as the single handle read by the windowing plugin and the asset reader, each of which panics on an empty cell.
 
-Source: Bevy v0.20.1 `crates/bevy_android/src/lib.rs:9`; `crates/bevy_derive/src/bevy_main.rs:19`; `crates/bevy_winit/src/lib.rs:132`; `crates/bevy_asset/src/io/android.rs:23`.
+Source: Bevy v0.20.1 `crates/bevy_android/src/lib.rs:9`; `crates/bevy_derive/src/bevy_main.rs:19`; `crates/bevy_winit/src/lib.rs:132`; `crates/bevy_asset/src/io/android.rs:23`; `crates/bevy_asset/src/io/android.rs:25`.
 
 Bridge ops: none (host-free); bridge gaps: BG-10 (groups and gaps are defined in design.md).
 

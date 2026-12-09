@@ -113,7 +113,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 #### Scenario: Acceptance
 
 - **GIVEN** a camera at the origin with target translation (10, 0, 0) and decay rate 1
-- **WHEN** 1 second passes
+- **WHEN** 10 frames of 100 milliseconds pass
 - **THEN** the camera x lies at 10 times (1 minus e to the power -1)
 
 #### Scenario: Negative control
@@ -204,9 +204,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-127 Schedule data export
 
-When the schedule data plugin runs for the first time in its host schedule, Main by default, ahead of the main schedule body, the Hearth dev tools module shall initialise every schedule stored in the world, which excludes the running host schedule, collect for each its systems, system sets with conditions, hierarchy and dependency edges, components with required components and system conflicts, and write them as pretty RON with newline line endings to the file path resource, app_data.ron by default.
+When the schedule data plugin runs for the first time in its host schedule, Main by default, ahead of the main schedule body, the Hearth dev tools module shall initialise every schedule stored in the world, which excludes the running host schedule, and, provided each initialisation yields build metadata, collect for each its systems, system sets with conditions, hierarchy and dependency edges, components with required components and system conflicts, and write them as pretty RON with newline line endings to the file path resource, app_data.ron by default.
 
-Source: Bevy v0.20.1 `crates/bevy_dev_tools/src/schedule_data/plugin.rs:62`; `crates/bevy_dev_tools/src/schedule_data/plugin.rs:68`; `crates/bevy_dev_tools/src/schedule_data/plugin.rs:103`; `crates/bevy_dev_tools/src/schedule_data/plugin.rs:114`; `crates/bevy_dev_tools/src/schedule_data/plugin.rs:130`; `crates/bevy_dev_tools/src/schedule_data/serde.rs:31`.
+Source: Bevy v0.20.1 `crates/bevy_dev_tools/src/schedule_data/plugin.rs:62`; `crates/bevy_dev_tools/src/schedule_data/plugin.rs:68`; `crates/bevy_dev_tools/src/schedule_data/plugin.rs:103`; `crates/bevy_dev_tools/src/schedule_data/plugin.rs:104`; `crates/bevy_dev_tools/src/schedule_data/plugin.rs:114`; `crates/bevy_dev_tools/src/schedule_data/plugin.rs:130`; `crates/bevy_dev_tools/src/schedule_data/serde.rs:31`.
 
 Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
 

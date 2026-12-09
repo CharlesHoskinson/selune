@@ -85,7 +85,7 @@ requirement Hxt007ActiveAnimationDefaults:
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/animation-playback/spec.md#requirement-hxt-007-active-animation-defaults"
   THE `hearth_animation` SHALL PROVE "When an active animation is created, the Hearth animation module shall set weight 1, speed 1, repeat mode never, elapsed time 0, seek time 0, no last seek time, 0 completions, the just-completed flag off and paused off."
-  note "Bevy v0.20.1 reference: crates/bevy_animation/src/lib.rs:545; crates/bevy_animation/src/lib.rs:485. Planned check: bash checks/requirement animation-playback HXT-007 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_animation/src/lib.rs:545; crates/bevy_animation/src/lib.rs:486. Planned check: bash checks/requirement animation-playback HXT-007 (no runner yet)."
   covers "273ea4ac-5c36-46ad-a43b-32434c3ec4e5" digest "sha256-ears-utf8-v1:6d6856fb0fac8006f1351c293d962518c245e8de67eab4d677764b816e3a8325"
 end
 
@@ -132,7 +132,7 @@ requirement Hxt011ZeroDurationClipsStayAtTime0:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/animation-playback/spec.md#requirement-hxt-011-zero-duration-clips-stay-at-time-0"
-  THE `hearth_animation` SHALL REFUSE "If the clip of an advancing active animation has duration 0, then the Hearth animation module shall set the seek time to 0 after the advance."
+  THE `hearth_animation` SHALL REFUSE "If the clip of an unpaused, unfinished active animation has duration 0, then the Hearth animation module shall set the seek time to 0 after the advance."
   note "Bevy v0.20.1 reference: crates/bevy_animation/src/lib.rs:594; crates/bevy_animation/src/lib.rs:595. Planned check: bash checks/requirement animation-playback HXT-011 (no runner yet)."
   covers "2662ecf3-04ea-4d54-a2e3-2a84a60b8a61" digest "sha256-ears-utf8-v1:fc1aa3ebf7cf288fe07276f86fd0db306040b9067e282a29859de42a2392da89"
 end
@@ -180,9 +180,9 @@ requirement Hxt015SeekToAndRewindFireSkippedEvents:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/animation-playback/spec.md#requirement-hxt-015-seek-to-and-rewind-keep-the-old-time-for-events"
-  THE `hearth_animation` SHALL PROVE "When an active animation is moved with seek_to, rewind, rewind_all or seek_all_by, the Hearth animation module shall store the old seek time as the last seek time and set the seek time to the target without clamping, so that the events between the two times are reported by a read before the next advance."
+  THE `hearth_animation` SHALL PROVE "When an active animation is moved with seek_to, rewind, rewind_all or seek_all_by, the Hearth animation module shall store the old seek time as the last seek time and set the seek time to the target without clamping, so that, for an unfinished animation with the just-completed flag off, a read before the next advance reports the events between the two times for a move in the playback direction and none for a move against it."
   note "Bevy v0.20.1 reference: crates/bevy_animation/src/lib.rs:725; crates/bevy_animation/src/lib.rs:736; crates/bevy_animation/src/lib.rs:958; crates/bevy_animation/src/lib.rs:982. Planned check: bash checks/requirement animation-playback HXT-015 (no runner yet)."
-  covers "67aab37b-3fa8-4288-a33c-f6f433c2ea57" digest "sha256-ears-utf8-v1:f22cef58a7117bcbd5d0a8e6953a38e9a4e9bc8afa7972bdcebbde943ae6ac2c"
+  covers "67aab37b-3fa8-4288-a33c-f6f433c2ea57" digest "sha256-ears-utf8-v1:8d7a74c0d47b7a20797af01b2878ea69b4a3974a78c6a46fc815962713882258"
 end
 
 requirement Hxt016PlayerPlayKeepsStateAndStopRemoves:
@@ -229,7 +229,7 @@ requirement Hxt019TransitionWeightsAreLayered:
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/animation-playback/spec.md#requirement-hxt-019-transition-weights-are-layered"
   THE `hearth_animation` SHALL PROVE "When animation transitions advance by a frame delta, the Hearth animation module shall lower each transition weight by its decline times the delta to no less than 0, give each active transitioning animation from newest to oldest its transition weight times the remaining weight, and give an active main animation the weight that remains."
-  note "Bevy v0.20.1 reference: crates/bevy_animation/src/transition.rs:123; crates/bevy_animation/src/transition.rs:125; crates/bevy_animation/src/transition.rs:129; crates/bevy_animation/src/transition.rs:133; crates/bevy_animation/src/transition.rs:140. Planned check: bash checks/requirement animation-playback HXT-019 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_animation/src/transition.rs:123; crates/bevy_animation/src/transition.rs:125; crates/bevy_animation/src/transition.rs:130; crates/bevy_animation/src/transition.rs:133; crates/bevy_animation/src/transition.rs:134; crates/bevy_animation/src/transition.rs:140. Planned check: bash checks/requirement animation-playback HXT-019 (no runner yet)."
   covers "4c9b7432-29f5-459e-ba83-eb82425726f1" digest "sha256-ears-utf8-v1:a93905f6fa121b3f42bae51dd604f9793313ce066ed153b8e443cbd4c8f3b209"
 end
 
@@ -360,7 +360,7 @@ requirement Hxt030GraphLoadingErrors:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/animation-graph/spec.md#requirement-hxt-030-graph-loading-errors"
-  THE `hearth_animation` SHALL REFUSE "If a graph asset cannot be read or parsed, then the Hearth animation module shall fail the load with an error that names the I/O, RON or spanned RON cause."
+  THE `hearth_animation` SHALL REFUSE "If a graph asset cannot be read or parsed, then the Hearth animation module shall fail the load with an I/O error for a read failure and a spanned RON error, carrying the position, for a RON syntax or shape error."
   note "Bevy v0.20.1 reference: crates/bevy_animation/src/graph.rs:825; crates/bevy_animation/src/graph.rs:829; crates/bevy_animation/src/graph.rs:831. Planned check: bash checks/requirement animation-graph HXT-030 (no runner yet)."
   covers "7280700e-dc01-4605-ac9b-02d09c3f2bbe" digest "sha256-ears-utf8-v1:5a34f9b6bc0a1cb746b0353973d60dba786211c730128282187037605173b1ff"
 end
@@ -396,9 +396,9 @@ requirement Hxt033PerTargetSubgraphs:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/animation-graph/spec.md#requirement-hxt-033-per-target-subgraphs"
-  THE `hearth_animation` SHALL PROVE "When a graph evaluation order is rebuilt, or a clip that the graph uses is added, modified or loaded with its dependencies, the Hearth animation module shall build, for each target id with curves in a loaded clip of the graph, a subgraph in evaluation order that keeps the clip nodes whose loaded clip has curves or events for that target and the blend and add nodes with a kept child, and only edges to kept nodes."
+  THE `hearth_animation` SHALL PROVE "When a graph evaluation order is rebuilt, or a clip that the graph uses is added, modified or loaded with its dependencies, the Hearth animation module shall build, for each target id with curves or targeted events in a loaded clip of the graph, a subgraph in evaluation order that keeps the clip nodes whose loaded clip has curves or events for that target and the blend and add nodes with a kept child, and only edges to kept nodes."
   note "Bevy v0.20.1 reference: crates/bevy_animation/src/graph.rs:1004; crates/bevy_animation/src/graph.rs:1125; crates/bevy_animation/src/graph.rs:1171; crates/bevy_animation/src/graph.rs:1188; crates/bevy_animation/src/graph.rs:1270. Planned check: bash checks/requirement animation-graph HXT-033 (no runner yet)."
-  covers "81b3afe2-1b56-4d78-888a-68bc1379a1a6" digest "sha256-ears-utf8-v1:0e72f70be2801a3e0f68f325d8eb144e7be7e2d1037d20a500aef7e20e6c828b"
+  covers "81b3afe2-1b56-4d78-888a-68bc1379a1a6" digest "sha256-ears-utf8-v1:8531adc3dddbbd58ffe073589eccffc43d89c5d929f02999e83762c9803cae92"
 end
 
 requirement Hxt034VectorAndColourBlending:
@@ -420,9 +420,9 @@ requirement Hxt035RotationInterpolationAndBlending:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/animation-evaluation/spec.md#requirement-hxt-035-rotation-interpolation-and-blending"
-  THE `hearth_animation` SHALL PROVE "When quaternion or 2D rotation values are interpolated or blended, the Hearth animation module shall use shortest-path spherical interpolation, blending from the identity toward each non-additive input by its weight and premultiplying by the identity-to-input interpolation by weight for each additive input."
+  THE `hearth_animation` SHALL PROVE "When quaternion or 2D rotation values are interpolated or blended, the Hearth animation module shall use shortest-path spherical interpolation and, starting from the identity, interpolate the running value toward each non-additive input by its weight and premultiply it by the identity-to-input interpolation by weight for each additive input."
   note "Bevy v0.20.1 reference: crates/bevy_animation/src/animatable.rs:178; crates/bevy_animation/src/animatable.rs:191; crates/bevy_animation/src/animatable.rs:219; crates/bevy_math/src/rotation2d.rs:463. Planned check: bash checks/requirement animation-evaluation HXT-035 (no runner yet)."
-  covers "fe65342a-207f-4235-825f-11ffbcad2caa" digest "sha256-ears-utf8-v1:a895559fce9f89045cf0fc66b4da642c5962619d6a9d2d67643675ba01f93e25"
+  covers "fe65342a-207f-4235-825f-11ffbcad2caa" digest "sha256-ears-utf8-v1:49ced768171e42f851dc65e13a6665e32e009ce21b4d5194ddd0de3db7198b90"
 end
 
 requirement Hxt036BooleanBlending:
@@ -480,7 +480,7 @@ requirement Hxt040InvalidAnimatedFieldNames:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/animation-evaluation/spec.md#requirement-hxt-040-invalid-animated-field-names"
-  THE `hearth_animation` SHALL REFUSE "If an animated field names a field that its struct component lacks, a tuple index at or past the field count, or a component that is not a struct, then the Hearth animation module shall abort the construction with an error."
+  THE `hearth_animation` SHALL REFUSE "If an animated field names a field its struct component lacks, a tuple field name that is not a decimal index below the field count, or a component that is not a struct or tuple struct, then the Hearth animation module shall abort the construction."
   note "Bevy v0.20.1 reference: crates/bevy_animation/src/animation_curves.rs:255; crates/bevy_animation/src/animation_curves.rs:259; crates/bevy_animation/src/animation_curves.rs:261; crates/bevy_animation/src/animation_curves.rs:264. Planned check: bash checks/requirement animation-evaluation HXT-040 (no runner yet)."
   covers "d7c08525-bd47-4d01-b93d-260632201396" digest "sha256-ears-utf8-v1:9fd732f2a177dc444c8f550b6f14d5cf7d0910521f2343398d0bc8ca900832b5"
 end
@@ -492,7 +492,7 @@ requirement Hxt041MissingAnimatedComponent:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/animation-evaluation/spec.md#requirement-hxt-041-missing-animated-component"
-  THE `hearth_animation` SHALL REFUSE "If a target lacks the component of an animated property when the evaluated value is written, then the Hearth animation module shall log a component-not-present warning and continue with the other properties and targets."
+  THE `hearth_animation` SHALL REFUSE "If a target lacks the component of an animated property when evaluated values are written, then the Hearth animation module shall log an animation-application-failed warning, stop writing to that target for the frame, and continue with the other targets."
   note "Bevy v0.20.1 reference: crates/bevy_animation/src/animation_curves.rs:235; crates/bevy_animation/src/lib.rs:850; crates/bevy_animation/src/lib.rs:1304. Planned check: bash checks/requirement animation-evaluation HXT-041 (no runner yet)."
   covers "a7d99d58-1bf7-48a8-8ae2-9d08b10f77a3" digest "sha256-ears-utf8-v1:94bae243e60295e9cf7501838ce0faa0389c26e1feffc1e6ed54af875e4bf601"
 end
@@ -576,9 +576,9 @@ requirement Hxt048CubicSplineKeyframeCurves:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/animation-evaluation/spec.md#requirement-hxt-048-cubic-spline-keyframe-curves"
-  THE `hearth_animation` SHALL PROVE "When a cubic keyframe curve is sampled, the Hearth animation module shall apply glTF cubic Hermite interpolation from the earlier value and out-tangent to the later in-tangent and value, tangents multiplied by the keyframe interval, and return the keyframe value at or outside the keyframe times."
-  note "Bevy v0.20.1 reference: crates/bevy_animation/src/gltf_curves.rs:69; crates/bevy_animation/src/gltf_curves.rs:72; crates/bevy_animation/src/gltf_curves.rs:383. Planned check: bash checks/requirement animation-evaluation HXT-048 (no runner yet)."
-  covers "7ce1d7c0-646b-4855-b7db-a612a5962270" digest "sha256-ears-utf8-v1:51be2cd1f5ce0f660e1e3763442f4ea914cf2a359434a5df7080c1c8db518b5c"
+  THE `hearth_animation` SHALL PROVE "When a single or wide cubic keyframe curve is sampled, the Hearth animation module shall apply glTF cubic Hermite interpolation from the earlier value and out-tangent to the later in-tangent and value, tangents multiplied by the keyframe interval, element by element for a wide curve, and return the keyframe value, the middle third of each wide keyframe, at or outside the keyframe times."
+  note "Bevy v0.20.1 reference: crates/bevy_animation/src/gltf_curves.rs:69; crates/bevy_animation/src/gltf_curves.rs:72; crates/bevy_animation/src/gltf_curves.rs:383; crates/bevy_animation/src/gltf_curves.rs:297; crates/bevy_animation/src/gltf_curves.rs:309; crates/bevy_animation/src/gltf_curves.rs:390. Planned check: bash checks/requirement animation-evaluation HXT-048 (no runner yet)."
+  covers "7ce1d7c0-646b-4855-b7db-a612a5962270" digest "sha256-ears-utf8-v1:61012d4a847e247f7bfd782aab69405f289cf96b26078737d26babaf4f2522b3"
 end
 
 requirement Hxt049CubicRotationCurvesNormalise:
@@ -612,9 +612,9 @@ requirement Hxt051WideCubicLengthCheck:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/animation-evaluation/spec.md#requirement-hxt-051-wide-cubic-length-check"
-  THE `hearth_animation` SHALL REFUSE "If the value count of a wide cubic keyframe curve is not a multiple of 3 times the keyframe count, then the Hearth animation module shall refuse the construction with a length mismatch error naming the value count and that divisor."
+  THE `hearth_animation` SHALL REFUSE "If the value count of a wide cubic keyframe curve is not a multiple of 3 times the number of distinct finite keyframe times, then the Hearth animation module shall refuse the construction with a length mismatch error naming the value count and that divisor."
   note "Bevy v0.20.1 reference: crates/bevy_animation/src/gltf_curves.rs:352; crates/bevy_animation/src/gltf_curves.rs:354. Planned check: bash checks/requirement animation-evaluation HXT-051 (no runner yet)."
-  covers "88db87b7-f2b7-4d9d-9698-c88f07fae530" digest "sha256-ears-utf8-v1:e04a819b718820d7d8627a3526bf1877275b602ec14098326e9ac6e23821b844"
+  covers "88db87b7-f2b7-4d9d-9698-c88f07fae530" digest "sha256-ears-utf8-v1:044786b3d634e201a490f40003a5f78020a249ff72e747d833a84acfdca83ce5"
 end
 
 requirement Hxt052MorphWeightCurves:
@@ -649,7 +649,7 @@ requirement Hxt054WrappingAndReverseEventWindows:
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/animation-evaluation/spec.md#requirement-hxt-054-wrapping-and-reverse-event-windows"
   THE `hearth_animation` SHALL PROVE "When an unpaused animation wraps past a clip end within a frame, the Hearth animation module shall fire the events from the last seek time to that end and then the events from the opposite end to the new seek time, in playback direction order."
-  note "Bevy v0.20.1 reference: crates/bevy_animation/src/lib.rs:1516; crates/bevy_animation/src/lib.rs:1526; crates/bevy_animation/src/lib.rs:1594. Planned check: bash checks/requirement animation-evaluation HXT-054 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_animation/src/lib.rs:1516; crates/bevy_animation/src/lib.rs:1526; crates/bevy_animation/src/lib.rs:1595; crates/bevy_animation/src/lib.rs:1598. Planned check: bash checks/requirement animation-evaluation HXT-054 (no runner yet)."
   covers "ec47bee7-abb8-4639-948d-d18f6d26f27c" digest "sha256-ears-utf8-v1:d793c3862c1dbb35bedc404ed99b057c6e991284690e0a4afb75815cb5476490"
 end
 
@@ -696,7 +696,7 @@ requirement Hxt058UnregisteredConfigGroupLookup:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/gizmos-core/spec.md#requirement-hxt-058-unregistered-config-group-lookup"
-  THE `hearth_gizmos` SHALL REFUSE "If config or config_mut is called for a group that is not registered, then the Hearth gizmo module shall abort with an error naming the group and telling the caller to call init_gizmo_group."
+  THE `hearth_gizmos` SHALL REFUSE "If config or config_mut is called for a group that is not in the config store, then the Hearth gizmo module shall abort with an error naming the group type path and telling the caller to call init_gizmo_group."
   note "Bevy v0.20.1 reference: crates/bevy_gizmos/src/config.rs:122; crates/bevy_gizmos/src/config.rs:159. Planned check: bash checks/requirement gizmos-core HXT-058 (no runner yet)."
   covers "bd48cb8b-1092-4bd7-a27f-30dc41013182" digest "sha256-ears-utf8-v1:018efb68d7b9382725dc30d8177019e37c32e4bee98cabe1f50d6f120af31052"
 end
@@ -744,7 +744,7 @@ requirement Hxt062UnregisteredGroupParameter:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/gizmos-core/spec.md#requirement-hxt-062-unregistered-group-parameter"
-  THE `hearth_gizmos` SHALL REFUSE "If a system requests the gizmo system parameter of a group that is not registered, then the Hearth gizmo module shall fail parameter validation with a message naming the group."
+  THE `hearth_gizmos` SHALL REFUSE "If a system requests the gizmo system parameter of a group whose config is not in the config store, then the Hearth gizmo module shall fail parameter validation with a non-skip error naming the group and init_gizmo_group, so the system does not run and the error goes to the error handler, which panics by default."
   note "Bevy v0.20.1 reference: crates/bevy_gizmos/src/gizmos.rs:250; crates/bevy_ecs/src/system/system_param.rs:2793. Planned check: bash checks/requirement gizmos-core HXT-062 (no runner yet)."
   covers "01bf95ce-be1d-4689-b2bc-55b2353fe504" digest "sha256-ears-utf8-v1:3aa119ab692dcb95fea7be044561f8ef4eab6e1399543cb6ca4066f306bbd06c"
 end
@@ -757,7 +757,7 @@ requirement Hxt063ImmediateModeGizmosLastOneFrame:
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/gizmos-core/spec.md#requirement-hxt-063-immediate-mode-gizmos-last-one-frame"
   THE `hearth_gizmos` SHALL PROVE "When gizmo meshes update in the Last schedule and the frame storage of a group holds list or strip positions, the Hearth gizmo module shall move all its positions and colours into the gizmo asset of the group handle slot, or, for an empty slot, into a new enabled asset stored in that slot, and leave the frame storage empty."
-  note "Bevy v0.20.1 reference: crates/bevy_gizmos/src/lib.rs:296; crates/bevy_gizmos/src/lib.rs:300; crates/bevy_gizmos/src/lib.rs:317. Planned check: bash checks/requirement gizmos-core HXT-063 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_gizmos/src/lib.rs:175; crates/bevy_gizmos/src/lib.rs:296; crates/bevy_gizmos/src/lib.rs:300; crates/bevy_gizmos/src/lib.rs:317. Planned check: bash checks/requirement gizmos-core HXT-063 (no runner yet)."
   covers "f26e11f2-0487-433d-8ec1-bda96cc75fe2" digest "sha256-ears-utf8-v1:5de80c280b4524f1540f3e97d8c89934e91c71e1f8cf8149af0bcdb79ae02466"
 end
 
@@ -768,7 +768,7 @@ requirement Hxt064EmptyFramesClearTheGroupHandle:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/gizmos-core/spec.md#requirement-hxt-064-empty-frames-clear-the-group-handle"
-  THE `hearth_gizmos` SHALL REFUSE "If a gizmo group drew no lines and no strips in a frame, then the Hearth gizmo module shall clear the handle slot of that group for that frame."
+  THE `hearth_gizmos` SHALL REFUSE "If the frame storage of a gizmo group holds no list and no strip positions when gizmo meshes update, then the Hearth gizmo module shall empty the handle slot of that group for that frame, keeping the slot at its registration position."
   note "Bevy v0.20.1 reference: crates/bevy_gizmos/src/lib.rs:294; crates/bevy_gizmos/src/lib.rs:295. Planned check: bash checks/requirement gizmos-core HXT-064 (no runner yet)."
   covers "0ff4dcac-feb6-4176-86e7-3ead6656e632" digest "sha256-ears-utf8-v1:c31988ace453e54b4c62026245f9afe4787c50dac224725b63034eb4a6a0a941"
 end
@@ -816,9 +816,9 @@ requirement Hxt068RetainedGizmoComponent:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/gizmos-core/spec.md#requirement-hxt-068-retained-gizmo-component"
-  THE `hearth_gizmos` SHALL PROVE "While an entity holds a gizmo component, the Hearth gizmo module shall extract it every frame for drawing with the gizmo asset of its handle, its line config and depth bias, the entity global transform as world-from-local and the entity render layers or else layer 0, independent of any gizmo group config."
-  note "Bevy v0.20.1 reference: crates/bevy_gizmos_render/src/retained.rs:35; crates/bevy_gizmos_render/src/retained.rs:60; crates/bevy_gizmos_render/src/retained.rs:75. Planned check: bash checks/requirement gizmos-core HXT-068 (no runner yet)."
-  covers "8dbc4c76-fc6d-49e4-9589-8ed661347cd5" digest "sha256-ears-utf8-v1:57bfe2e629c4477aa92bb46e88398c4fb0e8ced91b9c1a115f06f9bfe9f1e969"
+  THE `hearth_gizmos` SHALL PROVE "Where the PBR or sprite render feature is built, while an entity holds a gizmo component, the Hearth gizmo module shall extract it every frame for drawing with the gizmo asset of its handle, its line config and depth bias, the entity global transform as world-from-local and the entity render layers or else layer 0, independent of any gizmo group config."
+  note "Bevy v0.20.1 reference: crates/bevy_gizmos_render/src/lib.rs:108; crates/bevy_gizmos_render/src/retained.rs:35; crates/bevy_gizmos_render/src/retained.rs:60; crates/bevy_gizmos_render/src/retained.rs:70; crates/bevy_gizmos_render/src/retained.rs:75. Planned check: bash checks/requirement gizmos-core HXT-068 (no runner yet)."
+  covers "8dbc4c76-fc6d-49e4-9589-8ed661347cd5" digest "sha256-ears-utf8-v1:c0885afe039f5cc74791037104e4edfe22ab1386514d9fa1a1b2db69f8610764"
 end
 
 requirement Hxt069DebugColourFromEntity:
@@ -984,9 +984,9 @@ requirement Hxt082Grids:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/gizmos-shapes/spec.md#requirement-hxt-082-grids"
-  THE `hearth_gizmos` SHALL PROVE "When a grid is drawn with cell counts, spacing, skew and per-axis outer edge switches, the Hearth gizmo module shall draw segments along each axis centred on the isometry, the cell count minus 1 but at least 1 per perpendicular axis, or the cell count plus 1 where that axis has outer edges on, spaced by the spacing offset by the tangents of the skew angles, a 2D grid treating its third axis as 0 cells with outer edges on."
+  THE `hearth_gizmos` SHALL PROVE "When a grid is drawn with cell counts, spacing, skew and per-axis outer edge switches, the Hearth gizmo module shall draw segments along each axis whose cell count is not 0, centred on the isometry, the cell count minus 1 but at least 1 per perpendicular axis, or the cell count plus 1 where that axis has outer edges on, spaced by the spacing offset by the tangents of the skew angles, a 2D grid treating its third axis as 0 cells with outer edges on and drawing no segment along it."
   note "Bevy v0.20.1 reference: crates/bevy_gizmos/src/grid.rs:164; crates/bevy_gizmos/src/grid.rs:368; crates/bevy_gizmos/src/grid.rs:387; crates/bevy_gizmos/src/grid.rs:408; crates/bevy_gizmos/src/grid.rs:437. Planned check: bash checks/requirement gizmos-shapes HXT-082 (no runner yet)."
-  covers "66de7e28-e1fa-4ee2-ad19-c4c3db1ef4e9" digest "sha256-ears-utf8-v1:b5e17dfcf4edffc0d945ec5287306066a77256182b750daff2d356f6cd24b753"
+  covers "66de7e28-e1fa-4ee2-ad19-c4c3db1ef4e9" digest "sha256-ears-utf8-v1:e70a3424d948126ac60db2e1468d3c7545d3b9f563fedcb0fff7b077d719700a"
 end
 
 requirement Hxt083RoundedRectanglesAndCuboids:
@@ -1008,9 +1008,9 @@ requirement Hxt0842DPrimitives:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/gizmos-shapes/spec.md#requirement-hxt-084-2d-primitives"
-  THE `hearth_gizmos` SHALL PROVE "When a 2D circle, ellipse, annulus, arc, circular sector, circular segment, capsule, rectangle, rhombus, triangle, polygon, regular polygon or polyline primitive is drawn at an isometry, the Hearth gizmo module shall draw its outline, circles, ellipses and both annulus circles at the set resolutions, 32 by default, arcs at the default arc resolution, rectangles, rhombi, triangles, polygons and regular polygons as line loops with a repeated closing polygon vertex dropped, and a polyline as an open strip."
-  note "Bevy v0.20.1 reference: crates/bevy_gizmos/src/primitives/dim2.rs:89; crates/bevy_gizmos/src/primitives/dim2.rs:118; crates/bevy_gizmos/src/primitives/dim2.rs:147; crates/bevy_gizmos/src/primitives/dim2.rs:293; crates/bevy_gizmos/src/primitives/dim2.rs:409; crates/bevy_gizmos/src/primitives/dim2.rs:744; crates/bevy_gizmos/src/primitives/dim2.rs:772. Planned check: bash checks/requirement gizmos-shapes HXT-084 (no runner yet)."
-  covers "a9065e65-8074-4c77-97ed-b691a219e4fa" digest "sha256-ears-utf8-v1:83ca677d2f1a343f52defcfc357557d14fa8e561ffe089662574d4048b9c8642"
+  THE `hearth_gizmos` SHALL PROVE "When a 2D circle, ellipse, annulus, arc, circular sector, circular segment, capsule, rectangle, rhombus, triangle, polygon, regular polygon or polyline primitive is drawn at an isometry, the Hearth gizmo module shall draw its outline, circles, ellipses and both annulus circles at the set resolutions, 32 by default, arcs, including sector, segment and capsule arcs, at the set resolution or by default the arc angle over a full turn times 32 rounded up, rectangles, rhombi, triangles, polygons and regular polygons as line loops with a repeated closing polygon vertex dropped, and a polyline as an open strip."
+  note "Bevy v0.20.1 reference: crates/bevy_gizmos/src/circles.rs:11; crates/bevy_gizmos/src/circles.rs:100; crates/bevy_gizmos/src/circles.rs:178; crates/bevy_gizmos/src/arcs.rs:102; crates/bevy_gizmos/src/arcs.rs:523; crates/bevy_gizmos/src/primitives/dim2.rs:91; crates/bevy_gizmos/src/primitives/dim2.rs:118; crates/bevy_gizmos/src/primitives/dim2.rs:152; crates/bevy_gizmos/src/primitives/dim2.rs:195; crates/bevy_gizmos/src/primitives/dim2.rs:225; crates/bevy_gizmos/src/primitives/dim2.rs:293; crates/bevy_gizmos/src/primitives/dim2.rs:359; crates/bevy_gizmos/src/primitives/dim2.rs:413; crates/bevy_gizmos/src/primitives/dim2.rs:671; crates/bevy_gizmos/src/primitives/dim2.rs:708; crates/bevy_gizmos/src/primitives/dim2.rs:744; crates/bevy_gizmos/src/primitives/dim2.rs:779; crates/bevy_gizmos/src/primitives/dim2.rs:810. Planned check: bash checks/requirement gizmos-shapes HXT-084 (no runner yet)."
+  covers "a9065e65-8074-4c77-97ed-b691a219e4fa" digest "sha256-ears-utf8-v1:13fa085be99ec16af178e38e3539717210bcfd1c977743f7acda56368ce6b5d2"
 end
 
 requirement Hxt0853DPrimitives:
@@ -1020,9 +1020,9 @@ requirement Hxt0853DPrimitives:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/gizmos-shapes/spec.md#requirement-hxt-085-3d-primitives"
-  THE `hearth_gizmos` SHALL PROVE "When a 3D sphere, cylinder, cone, conical frustum, capsule or torus primitive is drawn at an isometry, the Hearth gizmo module shall draw its outline with the set resolution, by default 32 segments per sphere circle, 5 segments per circle for cylinders, cones, conical frusta and tori, and 4 cross-section segments for capsules, whose two cap circles keep 32 segments."
-  note "Bevy v0.20.1 reference: crates/bevy_gizmos/src/primitives/dim3.rs:78; crates/bevy_gizmos/src/primitives/dim3.rs:412; crates/bevy_gizmos/src/primitives/dim3.rs:498; crates/bevy_gizmos/src/primitives/dim3.rs:541; crates/bevy_gizmos/src/primitives/dim3.rs:657; crates/bevy_gizmos/src/primitives/dim3.rs:754; crates/bevy_gizmos/src/primitives/dim3.rs:858. Planned check: bash checks/requirement gizmos-shapes HXT-085 (no runner yet)."
-  covers "9f0bdb3d-653c-47cd-80f5-c86a1c926d77" digest "sha256-ears-utf8-v1:e6630faafaa4e9d52a14c989e9ae415f778f0989a2be2addc73a535d9c91a35e"
+  THE `hearth_gizmos` SHALL PROVE "When a 3D sphere, cylinder, cone, conical frustum, capsule or torus primitive is drawn at an isometry, the Hearth gizmo module shall draw its outline with the set resolutions, by default 3 circles of 32 segments for a sphere, 2 circles of 5 segments joined by 5 side lines for a cylinder or conical frustum, a base circle of the base resolution with lines to the apex from the height resolution, 5 each, for a cone, 4 circles of 5 segments joined at each of their 6 closed-circle points, the first one twice, by 4 quarter arcs of 5 segments for a torus, and 2 cap circles of 32 segments, 4 side lines and 4 meridian quarter arcs per cap at the default arc resolution for a capsule."
+  note "Bevy v0.20.1 reference: crates/bevy_gizmos/src/primitives/dim3.rs:78; crates/bevy_gizmos/src/primitives/dim3.rs:412; crates/bevy_gizmos/src/primitives/dim3.rs:428; crates/bevy_gizmos/src/primitives/dim3.rs:498; crates/bevy_gizmos/src/primitives/dim3.rs:522; crates/bevy_gizmos/src/primitives/dim3.rs:541; crates/bevy_gizmos/src/primitives/dim3.rs:657; crates/bevy_gizmos/src/primitives/dim3.rs:754; crates/bevy_gizmos/src/primitives/dim3.rs:858; crates/bevy_gizmos/src/primitives/dim3.rs:892; crates/bevy_gizmos/src/primitives/helpers.rs:36. Planned check: bash checks/requirement gizmos-shapes HXT-085 (no runner yet)."
+  covers "9f0bdb3d-653c-47cd-80f5-c86a1c926d77" digest "sha256-ears-utf8-v1:b09a1759ffb3ce26864538a048cd8509ae09cd22584cac576d2fe49690032eff"
 end
 
 requirement Hxt086StrokeTextLayout:
@@ -1164,9 +1164,9 @@ requirement Hxt097TransformGizmoScaleDrag:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/gizmos-overlays/spec.md#requirement-hxt-097-transform-gizmo-scale-drag"
-  THE `hearth_gizmos` SHALL PROVE "While a scale drag is active and the left mouse button stays pressed, the Hearth gizmo module shall scale the drag-start scale of the dragged axis by 1 plus the sensitivity times the start-relative change of the projected cursor distance, or all axes by e to the view-handle drag distance times the sensitivity, keep changed components at 0.01 or more, and with a scale snap round the dragged axis, or every axis to the rounded X for the view handle, to at least the increment."
+  THE `hearth_gizmos` SHALL PROVE "While a scale drag is active and the left mouse button stays pressed, the Hearth gizmo module shall scale the drag-start scale of the dragged axis by 1 plus the sensitivity times the start-relative change of the projected cursor distance, or all axes by e to the view-handle drag distance times the sensitivity, keep changed components at 0.01 or more before any snap, and with a scale snap round the dragged axis, or every axis to the rounded X for the view handle, to at least the increment."
   note "Bevy v0.20.1 reference: crates/bevy_gizmos/src/transform_gizmo.rs:591; crates/bevy_gizmos/src/transform_gizmo.rs:595; crates/bevy_gizmos/src/transform_gizmo.rs:602; crates/bevy_gizmos/src/transform_gizmo.rs:606; crates/bevy_gizmos/src/transform_gizmo.rs:623; crates/bevy_gizmos/src/transform_gizmo.rs:637. Planned check: bash checks/requirement gizmos-overlays HXT-097 (no runner yet)."
-  covers "1889a606-e63f-45fe-abdf-9fc4ea2d51d9" digest "sha256-ears-utf8-v1:2e87db51ebee1d240bab0f9549aaa721a9d2503d712d327dcb1fc2347a5e0a39"
+  covers "1889a606-e63f-45fe-abdf-9fc4ea2d51d9" digest "sha256-ears-utf8-v1:31f074d430b9140ad9a6833c4add9a0da6d5201c39fa8f995c334553c123695b"
 end
 
 requirement Hxt098CursorConfinementDuringDrags:
@@ -1176,9 +1176,9 @@ requirement Hxt098CursorConfinementDuringDrags:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/gizmos-overlays/spec.md#requirement-hxt-098-cursor-confinement-during-drags"
-  THE `hearth_gizmos` SHALL PROVE "Where cursor confinement is on, when a transform gizmo drag starts, the Hearth gizmo module shall save the primary window cursor grab mode and set it to confined, and restore the saved mode on the first later drag system run that finds the left mouse button not pressed."
-  note "Bevy v0.20.1 reference: crates/bevy_gizmos/src/transform_gizmo.rs:481; crates/bevy_gizmos/src/transform_gizmo.rs:651. Planned check: bash checks/requirement gizmos-overlays HXT-098 (no runner yet)."
-  covers "50327a7e-d3b7-4ea0-a0ce-3221880f3024" digest "sha256-ears-utf8-v1:b62818e0422c255247a15137afe48a9b4e78beca93697aa550d9e69937a3989f"
+  THE `hearth_gizmos` SHALL PROVE "Where cursor confinement is on, when a transform gizmo drag starts, the Hearth gizmo module shall save the primary window cursor grab mode and set it to confined, and restore the saved mode on the first later drag system run that resolves a camera and a cursor position and finds the left mouse button not pressed."
+  note "Bevy v0.20.1 reference: crates/bevy_gizmos/src/transform_gizmo.rs:418; crates/bevy_gizmos/src/transform_gizmo.rs:422; crates/bevy_gizmos/src/transform_gizmo.rs:481; crates/bevy_gizmos/src/transform_gizmo.rs:651. Planned check: bash checks/requirement gizmos-overlays HXT-098 (no runner yet)."
+  covers "50327a7e-d3b7-4ea0-a0ce-3221880f3024" digest "sha256-ears-utf8-v1:936f422c2f4cab64b6df34a7b32e997ab7bb23b402505060367feeb1eae53337"
 end
 
 requirement Hxt099FPSOverlayDefaults:
@@ -1260,7 +1260,7 @@ requirement Hxt105FrameTimeGraphPluginRequirement:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/dev-overlays/spec.md#requirement-hxt-105-frame-time-graph-plugin-requirement"
-  THE `hearth_dev_tools` SHALL REFUSE "If the frame time graph plugin is added without the frame time diagnostics plugin, then the Hearth dev tools module shall abort the app build with the message \"Requires FrameTimeDiagnosticsPlugin\"."
+  THE `hearth_dev_tools` SHALL REFUSE "If the frame time graph plugin is built in an app to which the frame time diagnostics plugin has not yet been added, then the Hearth dev tools module shall panic with the message \"Requires FrameTimeDiagnosticsPlugin\"."
   note "Bevy v0.20.1 reference: crates/bevy_dev_tools/src/frame_time_graph/mod.rs:37; crates/bevy_dev_tools/src/frame_time_graph/mod.rs:38. Planned check: bash checks/requirement dev-overlays HXT-105 (no runner yet)."
   covers "ff8f195d-a6d0-4d45-aa93-bf9d01642010" digest "sha256-ears-utf8-v1:eda58bb4f38d6c31622943fc4550457583860952b632a3e3f37528348718400d"
 end
@@ -1488,7 +1488,7 @@ requirement Hxt124MalformedCITestingConfig:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/dev-diagnostics/spec.md#requirement-hxt-124-malformed-ci-testing-config"
-  THE `hearth_dev_tools` SHALL REFUSE "If a CI testing config file exists but is not valid RON for the config, then the Hearth dev tools module shall abort the app build with the error \"error deserializing CI testing configuration file\"."
+  THE `hearth_dev_tools` SHALL REFUSE "If a CI testing config file that was read, or the config embedded for the wasm target, is not valid RON for the config, then the Hearth dev tools module shall abort the plugin build with the panic message \"error deserializing CI testing configuration file\"."
   note "Bevy v0.20.1 reference: crates/bevy_dev_tools/src/ci_testing/mod.rs:42; crates/bevy_dev_tools/src/ci_testing/mod.rs:50. Planned check: bash checks/requirement dev-diagnostics HXT-124 (no runner yet)."
   covers "aeb382b1-05f9-41a3-8b49-66e2a987b31f" digest "sha256-ears-utf8-v1:d43eadeef163fafb3788f4aa13355646ab630916d7b4d8b9737e48d319b4f155"
 end
@@ -1524,9 +1524,9 @@ requirement Hxt127ScheduleDataExport:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/dev-diagnostics/spec.md#requirement-hxt-127-schedule-data-export"
-  THE `hearth_dev_tools` SHALL PROVE "When the schedule data plugin runs for the first time in its host schedule, Main by default, ahead of the main schedule body, the Hearth dev tools module shall initialise every schedule stored in the world, which excludes the running host schedule, collect for each its systems, system sets with conditions, hierarchy and dependency edges, components with required components and system conflicts, and write them as pretty RON with newline line endings to the file path resource, app_data.ron by default."
-  note "Bevy v0.20.1 reference: crates/bevy_dev_tools/src/schedule_data/plugin.rs:62; crates/bevy_dev_tools/src/schedule_data/plugin.rs:68; crates/bevy_dev_tools/src/schedule_data/plugin.rs:103; crates/bevy_dev_tools/src/schedule_data/plugin.rs:114; crates/bevy_dev_tools/src/schedule_data/plugin.rs:130; crates/bevy_dev_tools/src/schedule_data/serde.rs:31. Planned check: bash checks/requirement dev-diagnostics HXT-127 (no runner yet)."
-  covers "fbc8aa72-2f20-4b5c-9a47-06d9f3b66c75" digest "sha256-ears-utf8-v1:caac8e9d1ff8a3ced52431a74cb133be9f25eda543c2fbe180970a7dfc564233"
+  THE `hearth_dev_tools` SHALL PROVE "When the schedule data plugin runs for the first time in its host schedule, Main by default, ahead of the main schedule body, the Hearth dev tools module shall initialise every schedule stored in the world, which excludes the running host schedule, and, provided each initialisation yields build metadata, collect for each its systems, system sets with conditions, hierarchy and dependency edges, components with required components and system conflicts, and write them as pretty RON with newline line endings to the file path resource, app_data.ron by default."
+  note "Bevy v0.20.1 reference: crates/bevy_dev_tools/src/schedule_data/plugin.rs:62; crates/bevy_dev_tools/src/schedule_data/plugin.rs:68; crates/bevy_dev_tools/src/schedule_data/plugin.rs:103; crates/bevy_dev_tools/src/schedule_data/plugin.rs:104; crates/bevy_dev_tools/src/schedule_data/plugin.rs:114; crates/bevy_dev_tools/src/schedule_data/plugin.rs:130; crates/bevy_dev_tools/src/schedule_data/serde.rs:31. Planned check: bash checks/requirement dev-diagnostics HXT-127 (no runner yet)."
+  covers "fbc8aa72-2f20-4b5c-9a47-06d9f3b66c75" digest "sha256-ears-utf8-v1:5eeb953d6dc967bfa48d9c42a7d8858e9ad3ed6c427f39ba11c2077174547e41"
 end
 
 requirement Hxt128ScheduleDataForBuiltSchedules:
@@ -1668,9 +1668,9 @@ requirement Hxt139FreeCameraCursorGrab:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/camera-controllers/spec.md#requirement-hxt-139-free-camera-cursor-grab"
-  THE `hearth_camera_controller` SHALL PROVE "When the grab mouse button or the grab toggle key of the single enabled free camera is just pressed and either grab is on afterwards, the Hearth camera controller module shall lock and hide the cursor of every focused window and leave unfocused windows unchanged."
-  note "Bevy v0.20.1 reference: crates/bevy_camera_controller/src/free_camera.rs:337; crates/bevy_camera_controller/src/free_camera.rs:342; crates/bevy_camera_controller/src/free_camera.rs:388. Planned check: bash checks/requirement camera-controllers HXT-139 (no runner yet)."
-  covers "21927a23-735a-40ae-8554-8a2218aa416f" digest "sha256-ears-utf8-v1:ad570eef247614bfc934367d96aa9e3ee7cf4a21bece87e5e0a68438516bfdf6"
+  THE `hearth_camera_controller` SHALL PROVE "When the grab mouse button of the single enabled free camera is just pressed or just released or its grab toggle key is just pressed and either grab is on afterwards, the Hearth camera controller module shall lock and hide the cursor of every focused window and leave unfocused windows unchanged."
+  note "Bevy v0.20.1 reference: crates/bevy_camera_controller/src/free_camera.rs:337; crates/bevy_camera_controller/src/free_camera.rs:342; crates/bevy_camera_controller/src/free_camera.rs:345; crates/bevy_camera_controller/src/free_camera.rs:388. Planned check: bash checks/requirement camera-controllers HXT-139 (no runner yet)."
+  covers "21927a23-735a-40ae-8554-8a2218aa416f" digest "sha256-ears-utf8-v1:9fe5794be5ebe9d0358e1fe1941c626eb84fd3b6caaed90871d4e0e10db41456"
 end
 
 requirement Hxt140FreeCameraCursorRelease:
@@ -1753,7 +1753,7 @@ requirement Hxt146PanOrbitCameraDefaults:
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/camera-controllers/spec.md#requirement-hxt-146-pan-orbit-camera-defaults"
   THE `hearth_camera_controller` SHALL PROVE "When a pan-orbit camera is created with default values, the Hearth camera controller module shall use a fixed Y-up orbit constraint without passing the poles, sensitivity 1, all motions enabled, smoothing of 10 milliseconds for pan, 30 for orbit and 60 for zoom, momentum damping 160, friction 0.2, momentum windows of 40 and 60 milliseconds, zoom limits of 0.000001 and 10 to the power 27 per pixel, an input debounce of 80 milliseconds and an anchor depth of -2."
-  note "Bevy v0.20.1 reference: crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:85; crates/bevy_camera_controller/src/pan_orbit_camera/controller/momentum.rs:29; crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:25; crates/bevy_camera_controller/src/pan_orbit_camera/controller/zoom.rs:38. Planned check: bash checks/requirement camera-controllers HXT-146 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:85; crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:685; crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:704; crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:725; crates/bevy_camera_controller/src/pan_orbit_camera/controller/momentum.rs:29; crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:25; crates/bevy_camera_controller/src/pan_orbit_camera/controller/zoom.rs:38. Planned check: bash checks/requirement camera-controllers HXT-146 (no runner yet)."
   covers "70e3be56-ac90-4741-91f8-ca3a5edab125" digest "sha256-ears-utf8-v1:bea22a6ae014d7a72639320fa8929794a3bd6a84a9e7226ad5d774fe5ccce7ac"
 end
 
@@ -1776,9 +1776,9 @@ requirement Hxt148PanOrbitInputSmoothing:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/camera-controllers/spec.md#requirement-hxt-148-pan-orbit-input-smoothing"
-  THE `hearth_camera_controller` SHALL PROVE "When an input sample enters a pan-orbit input queue, the Hearth camera controller module shall set its smoothed value to the sample over n, n being one plus the number of queued samples no older than the smoothing window, plus from each such sample the smaller of its remaining fraction and 1 over n, plus the whole remaining fraction of each older sample, leave 1 minus 1 over n of the new sample for later, and keep at most 256 entries."
-  note "Bevy v0.20.1 reference: crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:108; crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:139. Planned check: bash checks/requirement camera-controllers HXT-148 (no runner yet)."
-  covers "ac68dee5-bd8b-4361-9b3c-538d1d2bcb91" digest "sha256-ears-utf8-v1:4cc90f28943c6228196c8defa12d560e4471f5f5db830a95257b95a6744e8c46"
+  THE `hearth_camera_controller` SHALL PROVE "When an input sample enters a pan-orbit input queue, the Hearth camera controller module shall set its smoothed value to the sample over n, n being one plus the number of queued samples no older than the smoothing window, or 1 for a queue holding no sample older than the window, plus from each such sample the smaller of its remaining fraction and 1 over n, plus the whole remaining fraction of each older sample, leave 1 minus 1 over n of the new sample for later, and keep at most 256 entries."
+  note "Bevy v0.20.1 reference: crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:108; crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:113; crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:139. Planned check: bash checks/requirement camera-controllers HXT-148 (no runner yet)."
+  covers "ac68dee5-bd8b-4361-9b3c-538d1d2bcb91" digest "sha256-ears-utf8-v1:7c5930babd368f96f419bcb910d05bc954c6e185859044780a0a5515f8cea4e0"
 end
 
 requirement Hxt149PanOrbitMotionEndAndMomentum:
@@ -1788,9 +1788,9 @@ requirement Hxt149PanOrbitMotionEndAndMomentum:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/camera-controllers/spec.md#requirement-hxt-149-pan-orbit-motion-end-and-momentum"
-  THE `hearth_camera_controller` SHALL PROVE "When a pan-orbit motion ends, the Hearth camera controller module shall enter momentum with the sum of the smoothed orbit or pan samples younger than the orbit or pan momentum window divided by one less than their count, zero for a non-finite result and none for zoom-only motion, and each update reduce the speed by the damping over 256 times the speed times 10 plus the friction times 40, times the frame time, floored at 0, ending momentum at a speed of 0.001 or less."
+  THE `hearth_camera_controller` SHALL PROVE "When a pan-orbit motion ends, the Hearth camera controller module shall enter momentum with the mean of the smoothed orbit or pan samples younger than the orbit or pan momentum window, zero for an empty window or a non-finite result and none for zoom-only motion, and each update reduce the speed by the damping over 256 times the speed times 10 plus the friction times 40, times the frame time, floored at 0, ending momentum at a speed of 0.001 or less."
   note "Bevy v0.20.1 reference: crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:290; crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:166; crates/bevy_camera_controller/src/pan_orbit_camera/controller/momentum.rs:43; crates/bevy_camera_controller/src/pan_orbit_camera/controller/momentum.rs:86. Planned check: bash checks/requirement camera-controllers HXT-149 (no runner yet)."
-  covers "b613af86-c893-4b2c-9b5b-f1b84a080424" digest "sha256-ears-utf8-v1:e39203b278622d4a3017d137859355d2feb34076c623861014e10e952e5bdf09"
+  covers "b613af86-c893-4b2c-9b5b-f1b84a080424" digest "sha256-ears-utf8-v1:b0a51a599a163935393653914fa5f908e0552e6b54e1deaf874f99593404f067"
 end
 
 requirement Hxt150PanOrbitMotionStateQueries:
@@ -1848,9 +1848,9 @@ requirement Hxt154PanOrbitProjectionClipping:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/camera-controllers/spec.md#requirement-hxt-154-pan-orbit-projection-clipping"
-  THE `hearth_camera_controller` SHALL PROVE "When the pan-orbit projection systems run, the Hearth camera controller module shall set a perspective near plane to the absolute last anchor depth times the near clip multiplier, 0.05 by default, clamped to the near clip limits, and for an orthographic projection move the camera along its view axis so the anchor lies at the scale times 1000000 clamped to 1 to 1000000, shift the anchor depth by the same amount, set near to 0 and set far to the anchor distance before the move times 1 plus the far clip multiplier, 1 by default."
-  note "Bevy v0.20.1 reference: crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:53; crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:107; crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:129. Planned check: bash checks/requirement camera-controllers HXT-154 (no runner yet)."
-  covers "8ef961f9-f617-4b85-a6e9-1dc65cca46b4" digest "sha256-ears-utf8-v1:9048e3192c5374c3c75f793a17616c307e08c9095d0ee666b83b1d3a0af12ae3"
+  THE `hearth_camera_controller` SHALL PROVE "When the pan-orbit projection systems run, the Hearth camera controller module shall set a perspective near plane to the absolute last anchor depth times the near clip multiplier, 0.05 by default, clamped to the perspective near clip limits, 0.000000001 to infinity by default, and for an orthographic projection move the camera along its view axis so the anchor lies at the scale times the scale-to-near-clip factor, 1000000 by default, clamped to the orthographic near clip limits, 1 to 1000000 by default, shift the anchor depth by the same amount, set near to 0 and set far to the anchor distance before the move times 1 plus the far clip multiplier, 1 by default."
+  note "Bevy v0.20.1 reference: crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:36; crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:53; crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:83; crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:107; crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:129. Planned check: bash checks/requirement camera-controllers HXT-154 (no runner yet)."
+  covers "8ef961f9-f617-4b85-a6e9-1dc65cca46b4" digest "sha256-ears-utf8-v1:8c0b73e78222537abbfb901b84f7738d49c68a500c5d723cfff338168d388d5c"
 end
 
 requirement Hxt155PanOrbitPluginGroups:
@@ -1981,7 +1981,7 @@ requirement Hxt165LineStylesAndPerspective:
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/gizmos-render/spec.md#requirement-hxt-165-line-styles-and-webgl-uniform-alignment"
   THE `hearth_gizmos_render` SHALL PROVE "The Hearth gizmo render module shall shade solid, dotted and dashed gizmo lines with the solid, dotted and dashed fragment programs in 2D and 3D, and, on WebGL 2 builds without the WebGPU feature, pad the line uniform with 8 bytes and enable 16-byte uniform alignment in the gizmo shaders."
-  note "Bevy v0.20.1 reference: crates/bevy_gizmos_render/src/pipeline_3d.rs:156; crates/bevy_gizmos_render/src/pipeline_2d.rs:121; crates/bevy_gizmos_render/src/lib.rs:236. Planned check: bash checks/requirement gizmos-render HXT-165 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_gizmos_render/src/pipeline_3d.rs:148; crates/bevy_gizmos_render/src/pipeline_3d.rs:156; crates/bevy_gizmos_render/src/pipeline_3d.rs:196; crates/bevy_gizmos_render/src/pipeline_2d.rs:111; crates/bevy_gizmos_render/src/pipeline_2d.rs:121; crates/bevy_gizmos_render/src/lib.rs:236; crates/bevy_gizmos_render/src/lines.wesl:15; crates/bevy_gizmos_render/src/line_joints.wesl:11. Planned check: bash checks/requirement gizmos-render HXT-165 (no runner yet)."
   covers "e82db406-0c52-470a-8cfd-f5b2121411bc" digest "sha256-ears-utf8-v1:57d13eb6b2c492b82ed754a378536aee6ecab1e53321771c7bd1bf95865dbf71"
 end
 
@@ -2040,9 +2040,9 @@ requirement Hxt170AndroidApplicationHandle:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/platform-integration/spec.md#requirement-hxt-170-android-application-handle"
-  THE `hearth_android` SHALL PROVE "Where the host is Android, the Hearth platform glue shall store the Android application handle once at the Android entry point in a process-wide set-once cell, ignoring a refused second set, as the single handle read by the windowing plugin, which panics on an empty cell, and by the asset reader."
-  note "Bevy v0.20.1 reference: crates/bevy_android/src/lib.rs:9; crates/bevy_derive/src/bevy_main.rs:19; crates/bevy_winit/src/lib.rs:132; crates/bevy_asset/src/io/android.rs:23. Planned check: bash checks/requirement platform-integration HXT-170 (no runner yet)."
-  covers "0b3f8b4d-fe1f-436d-a78a-55d7ebeafb04" digest "sha256-ears-utf8-v1:727892f51b77e64eb5631a083c0340d59267fa3050dcc4143cbdf24a377a06f0"
+  THE `hearth_android` SHALL PROVE "Where the host is Android, the Hearth platform glue shall store the Android application handle once at the Android entry point in a process-wide set-once cell, ignoring a refused second set, as the single handle read by the windowing plugin and the asset reader, each of which panics on an empty cell."
+  note "Bevy v0.20.1 reference: crates/bevy_android/src/lib.rs:9; crates/bevy_derive/src/bevy_main.rs:19; crates/bevy_winit/src/lib.rs:132; crates/bevy_asset/src/io/android.rs:23; crates/bevy_asset/src/io/android.rs:25. Planned check: bash checks/requirement platform-integration HXT-170 (no runner yet)."
+  covers "0b3f8b4d-fe1f-436d-a78a-55d7ebeafb04" digest "sha256-ears-utf8-v1:0f1c28504ef0213b9d6ccbcb3957d3ab31cacdd447b834404369b9a6577a3422"
 end
 
 requirement Hxt171TargetedEventsSkipSilentTargets:
@@ -2052,9 +2052,9 @@ requirement Hxt171TargetedEventsSkipSilentTargets:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-tooling/specs/animation-clips/spec.md#requirement-hxt-171-targeted-events-skip-silent-targets"
-  THE `hearth_animation` SHALL PROVE "If the active weight of a clip is 0, the target entity is masked out of the clip node, or no loaded clip of the player graph has curves for the target id, then the Hearth animation module shall not trigger the events added to that clip for that target id on that entity."
-  note "Bevy v0.20.1 reference: crates/bevy_animation/src/lib.rs:1228; crates/bevy_animation/src/lib.rs:1140; crates/bevy_animation/src/graph.rs:1125. Planned check: bash checks/requirement animation-clips HXT-171 (no runner yet)."
-  covers "095501a1-b877-47ad-8046-5100122a45e7" digest "sha256-ears-utf8-v1:75477d38fbafd177a2a9943ed53f8332fab1007fcee27e4a0fd29bf10d979169"
+  THE `hearth_animation` SHALL PROVE "If the active weight of a clip is 0 or the target entity is masked out of the clip node, then the Hearth animation module shall not trigger the events added to that clip for that target id on that entity."
+  note "Bevy v0.20.1 reference: crates/bevy_animation/src/lib.rs:1228; crates/bevy_animation/src/lib.rs:1229. Planned check: bash checks/requirement animation-clips HXT-171 (no runner yet)."
+  covers "095501a1-b877-47ad-8046-5100122a45e7" digest "sha256-ears-utf8-v1:b54980a793387e9d4376180ada11ef572ce00b4ee61178c8611a69802876cba1"
 end
 
 requirement Hxt172SeekTimeWrapsForAnUnfinishedAnimation:
@@ -2211,4 +2211,16 @@ requirement Hxt184RenderDebugOverlayCameraSettings:
   THE `hearth_dev_tools` SHALL PROVE "When the render debug overlay update runs in Update after the key handling, the Hearth dev tools module shall insert a copy of the global overlay settings (enabled, mode and opacity) on every camera that has no render debug overlay component and, in a run that read a cycle-mode or cycle-opacity message, on every camera whose component differs from the global settings."
   note "Bevy v0.20.1 reference: crates/bevy_dev_tools/src/render_debug.rs:85; crates/bevy_dev_tools/src/render_debug.rs:278; crates/bevy_dev_tools/src/render_debug.rs:296; crates/bevy_dev_tools/src/render_debug.rs:308. Planned check: bash checks/requirement dev-overlays HXT-184 (no runner yet)."
   covers "7ad2e457-fc33-4129-a523-20cf6b9bd300" digest "sha256-ears-utf8-v1:f55176b22dea1b4cffea6c5785057f32bbb53425ce0007672123813e374b5cc4"
+end
+
+requirement Hxt185SeekTimeClampsForAFinishedAnimation:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-tooling/specs/animation-playback/spec.md#requirement-hxt-185-seek-time-clamps-for-a-finished-animation"
+  THE `hearth_animation` SHALL PROVE "When an advance finishes an active animation on a clip of nonzero duration, the Hearth animation module shall clamp its seek time to the range from 0 to the clip duration."
+  note "Bevy v0.20.1 reference: crates/bevy_animation/src/lib.rs:533; crates/bevy_animation/src/lib.rs:598; crates/bevy_animation/src/lib.rs:704. Planned check: bash checks/requirement animation-playback HXT-185 (no runner yet)."
+  covers "d49161c0-9ea6-4aa5-b0a3-3632af666ccd" digest "sha256-ears-utf8-v1:c09d42f7b58776323a8a76db424679c1c04dafbf5f7eb576d193ce1cffc84718"
 end

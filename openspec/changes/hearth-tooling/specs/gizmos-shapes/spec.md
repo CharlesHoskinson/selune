@@ -224,9 +224,11 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-082 Grids
 
-When a grid is drawn with cell counts, spacing, skew and per-axis outer edge switches, the Hearth gizmo module shall draw segments along each axis centred on the isometry, the cell count minus 1 but at least 1 per perpendicular axis, or the cell count plus 1 where that axis has outer edges on, spaced by the spacing offset by the tangents of the skew angles, a 2D grid treating its third axis as 0 cells with outer edges on.
+When a grid is drawn with cell counts, spacing, skew and per-axis outer edge switches, the Hearth gizmo module shall draw segments along each axis whose cell count is not 0, centred on the isometry, the cell count minus 1 but at least 1 per perpendicular axis, or the cell count plus 1 where that axis has outer edges on, spaced by the spacing offset by the tangents of the skew angles, a 2D grid treating its third axis as 0 cells with outer edges on and drawing no segment along it.
 
 Source: Bevy v0.20.1 `crates/bevy_gizmos/src/grid.rs:164`; `crates/bevy_gizmos/src/grid.rs:368`; `crates/bevy_gizmos/src/grid.rs:387`; `crates/bevy_gizmos/src/grid.rs:408`; `crates/bevy_gizmos/src/grid.rs:437`.
+
+Deviation from Bevy v0.20.1 (council ruling Q5d, fix): Bevy draws the lines along an axis with 0 cells as zero-length segments, so a 2D grid, which passes 0 third-axis cells with outer edges on (`crates/bevy_gizmos/src/grid.rs:168`, `crates/bevy_gizmos/src/grid.rs:170`), adds (x cells + 1) times (y cells + 1) lattice-point segments to the buffer through its third-axis lines (`crates/bevy_gizmos/src/grid.rs:435`, `crates/bevy_gizmos/src/grid.rs:439`). Hearth emits no segment along an axis with 0 cells, for 2D and 3D grids alike; every emitted segment has distinct endpoints and the visible drawing is unchanged.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -234,11 +236,11 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** an enabled group
 - **WHEN** a 2D grid of 2 by 2 cells with spacing 1 is drawn at the identity without outer edges
-- **THEN** its only segments of nonzero length run from (-1, 0) to (1, 0) and from (0, -1) to (0, 1)
+- **THEN** the buffer holds exactly 2 segments, from (-1, 0, 0) to (1, 0, 0) and from (0, -1, 0) to (0, 1, 0), and no segment with equal endpoints
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that always draws outer edges
+- **GIVEN** a fault-injected Hearth build: a build that emits the 9 zero-length third-axis segments of the 2D grid, as Bevy v0.20.1 does
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HXT-082 fails
 
@@ -264,9 +266,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-084 2D primitives
 
-When a 2D circle, ellipse, annulus, arc, circular sector, circular segment, capsule, rectangle, rhombus, triangle, polygon, regular polygon or polyline primitive is drawn at an isometry, the Hearth gizmo module shall draw its outline, circles, ellipses and both annulus circles at the set resolutions, 32 by default, arcs at the default arc resolution, rectangles, rhombi, triangles, polygons and regular polygons as line loops with a repeated closing polygon vertex dropped, and a polyline as an open strip.
+When a 2D circle, ellipse, annulus, arc, circular sector, circular segment, capsule, rectangle, rhombus, triangle, polygon, regular polygon or polyline primitive is drawn at an isometry, the Hearth gizmo module shall draw its outline, circles, ellipses and both annulus circles at the set resolutions, 32 by default, arcs, including sector, segment and capsule arcs, at the set resolution or by default the arc angle over a full turn times 32 rounded up, rectangles, rhombi, triangles, polygons and regular polygons as line loops with a repeated closing polygon vertex dropped, and a polyline as an open strip.
 
-Source: Bevy v0.20.1 `crates/bevy_gizmos/src/primitives/dim2.rs:89`; `crates/bevy_gizmos/src/primitives/dim2.rs:118`; `crates/bevy_gizmos/src/primitives/dim2.rs:147`; `crates/bevy_gizmos/src/primitives/dim2.rs:293`; `crates/bevy_gizmos/src/primitives/dim2.rs:409`; `crates/bevy_gizmos/src/primitives/dim2.rs:744`; `crates/bevy_gizmos/src/primitives/dim2.rs:772`.
+Source: Bevy v0.20.1 `crates/bevy_gizmos/src/circles.rs:11`; `crates/bevy_gizmos/src/circles.rs:100`; `crates/bevy_gizmos/src/circles.rs:178`; `crates/bevy_gizmos/src/arcs.rs:102`; `crates/bevy_gizmos/src/arcs.rs:523`; `crates/bevy_gizmos/src/primitives/dim2.rs:91`; `crates/bevy_gizmos/src/primitives/dim2.rs:118`; `crates/bevy_gizmos/src/primitives/dim2.rs:152`; `crates/bevy_gizmos/src/primitives/dim2.rs:195`; `crates/bevy_gizmos/src/primitives/dim2.rs:225`; `crates/bevy_gizmos/src/primitives/dim2.rs:293`; `crates/bevy_gizmos/src/primitives/dim2.rs:359`; `crates/bevy_gizmos/src/primitives/dim2.rs:413`; `crates/bevy_gizmos/src/primitives/dim2.rs:671`; `crates/bevy_gizmos/src/primitives/dim2.rs:708`; `crates/bevy_gizmos/src/primitives/dim2.rs:744`; `crates/bevy_gizmos/src/primitives/dim2.rs:779`; `crates/bevy_gizmos/src/primitives/dim2.rs:810`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -304,9 +306,11 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-085 3D primitives
 
-When a 3D sphere, cylinder, cone, conical frustum, capsule or torus primitive is drawn at an isometry, the Hearth gizmo module shall draw its outline with the set resolution, by default 32 segments per sphere circle, 5 segments per circle for cylinders, cones, conical frusta and tori, and 4 cross-section segments for capsules, whose two cap circles keep 32 segments.
+When a 3D sphere, cylinder, cone, conical frustum, capsule or torus primitive is drawn at an isometry, the Hearth gizmo module shall draw its outline with the set resolutions, by default 3 circles of 32 segments for a sphere, 2 circles of 5 segments joined by 5 side lines for a cylinder or conical frustum, a base circle of the base resolution with lines to the apex from the height resolution, 5 each, for a cone, 4 circles of 5 segments joined at each of their 6 closed-circle points, the first one twice, by 4 quarter arcs of 5 segments for a torus, and 2 cap circles of 32 segments, 4 side lines and 4 meridian quarter arcs per cap at the default arc resolution for a capsule.
 
-Source: Bevy v0.20.1 `crates/bevy_gizmos/src/primitives/dim3.rs:78`; `crates/bevy_gizmos/src/primitives/dim3.rs:412`; `crates/bevy_gizmos/src/primitives/dim3.rs:498`; `crates/bevy_gizmos/src/primitives/dim3.rs:541`; `crates/bevy_gizmos/src/primitives/dim3.rs:657`; `crates/bevy_gizmos/src/primitives/dim3.rs:754`; `crates/bevy_gizmos/src/primitives/dim3.rs:858`.
+Source: Bevy v0.20.1 `crates/bevy_gizmos/src/primitives/dim3.rs:78`; `crates/bevy_gizmos/src/primitives/dim3.rs:412`; `crates/bevy_gizmos/src/primitives/dim3.rs:428`; `crates/bevy_gizmos/src/primitives/dim3.rs:498`; `crates/bevy_gizmos/src/primitives/dim3.rs:522`; `crates/bevy_gizmos/src/primitives/dim3.rs:541`; `crates/bevy_gizmos/src/primitives/dim3.rs:657`; `crates/bevy_gizmos/src/primitives/dim3.rs:754`; `crates/bevy_gizmos/src/primitives/dim3.rs:858`; `crates/bevy_gizmos/src/primitives/dim3.rs:892`; `crates/bevy_gizmos/src/primitives/helpers.rs:36`.
+
+Deviation from Bevy v0.20.1 (council ruling Q5-rule, fix): Bevy documents the cone base resolution as the number of lines for the cone base (`crates/bevy_gizmos/src/primitives/dim3.rs:578`) and sets it through `resolution` and `base_resolution` (`crates/bevy_gizmos/src/primitives/dim3.rs:592`, `crates/bevy_gizmos/src/primitives/dim3.rs:602`), but draws both the base circle and the apex lines from the height resolution alone (`crates/bevy_gizmos/src/primitives/dim3.rs:657`), so a set base resolution has no effect. Hearth draws the base circle with the base resolution and the apex lines from the height resolution; with both at the default of 5 the drawing is unchanged.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
