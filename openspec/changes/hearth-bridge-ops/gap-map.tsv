@@ -1,0 +1,139 @@
+change	key	target	hearth_ids	reason
+hearth-2d-ui-text	Instanced indexed draw (drawElementsInstanced)	HBR-003	HUI-019 HUI-032	-
+hearth-2d-ui-text	Separate color and alpha blend factors (blendFuncSeparate)	HBR-005	HUI-016 HUI-029	-
+hearth-2d-ui-text	Uniform buffer objects (bindBufferRange, uniformBlockBinding, getUniformBlockIndex)	HBR-001	HUI-021 HUI-025 HUI-032	-
+hearth-2d-ui-text	2D array texture upload (texImage3D or texStorage3D, texSubImage3D)	HBR-006	HUI-036 HUI-037	-
+hearth-2d-ui-text	Unsigned integer texture formats (RGBA16UI with RGBA_INTEGER)	v3-covered	HUI-037	ABI v3 gl_tex_image_2d_arena passes internalformat, format and type to texImage2D unchanged (libs/jenevelle/wasm_bridge/glue/selune_wasm_gc_bridge_v3.mjs:159; libs/jenevelle/codegen/abi_v3.mbt:686), so RGBA16UI with RGBA_INTEGER needs no new op.
+hearth-2d-ui-text	System clipboard read and write for copy, cut and paste (async read on wasm)	HBR-022	HUI-083	-
+hearth-2d-ui-text	IME preedit and commit events from the host	HBR-029	HUI-088 HUI-091	-
+hearth-2d-ui-text	System font enumeration for generic families on wasm-gc	HBR-031	HUI-064 HUI-065	-
+hearth-2d-ui-text	Host locale for sys-locale	HBR-032	-	navigator.language read; no Hearth requirement depends on it today (design row says none).
+hearth-2d-ui-text	Canvas 2D text drawing as an alternative glyph rasteriser	canvas2d-dropped	-	Council ruling Q4 dropped canvas 2D (JWG-008); glyphs are rasterised in MoonBit (swash port), the chosen strategy of hearth-2d-ui-text.
+hearth-2d-ui-text	accessibility tree delivery to the host (disabled, toggled and selected node properties)	HBR-030	HUI-157 HUI-159 HUI-160	-
+hearth-2d-ui-text	accessibility tree publication to the host (screen readers)	HBR-030	HUI-206 HUI-207 HUI-208	-
+hearth-2d-ui-text	system font enumeration for editable text digit advance and text measurement	host-free	HUI-188 HUI-192	The row itself records that Hearth ships fonts as assets and reads the digit advance from the bundled font through the MoonBit swash port; no op is needed.
+hearth-2d-ui-text	Separate color and alpha blend factors (wgpu BlendState::ALPHA_BLENDING is color src-alpha/one-minus-src-alpha, alpha one/one-minus-src-alpha)	HBR-005	HUI-225 HUI-226 HUI-229 HUI-231 HUI-232 HUI-238	-
+hearth-2d-ui-text	Uniform buffer objects with dynamic offset for the view uniform bind group	HBR-001	HUI-213 HUI-226	-
+hearth-2d-ui-text	host OS detection on wasm (navigator.platform or user agent) to choose Super or Control as the command key	HBR-032	HUI-312 HUI-313	-
+hearth-2d-ui-text	IME enable flag, IME cursor position and IME preedit/commit events from the browser	HBR-029	HUI-319 HUI-320	-
+hearth-2d-ui-text	system clipboard read and write for copy, cut and paste edits	HBR-022	HUI-312	-
+hearth-2d-ui-text	set the host pointer cursor shape (pointer, not allowed, text, east west resize, column resize, default)	HBR-026	HUI-344 HUI-354 HUI-357 HUI-358 HUI-359 HUI-360 HUI-365 HUI-367	-
+hearth-2d-ui-text	glyph rasterisation for the embedded Fira Sans and Fira Mono fonts	host-free	HUI-330 HUI-334 HUI-350 HUI-356 HUI-366 HUI-378	Glyph rasterisation runs in MoonBit (swash/parley port) and uploads through ABI v3 gl_tex_sub_image_2d_arena; the canvas 2D alternative was dropped by council ruling Q4.
+hearth-2d-ui-text	IME composition state for text and number inputs	HBR-029	HUI-365 HUI-395	-
+hearth-2d-ui-text	publish accessibility roles (ListBox, ListItem, Switch) to the host accessibility tree	HBR-030	HUI-359 HUI-367 HUI-368	-
+hearth-2d-ui-text	Set the CSS cursor style of the canvas from the window cursor icon	HBR-026	HUI-432	-
+hearth-2d-ui-text	Wheel events with delta mode (pixel or line) from the canvas	HBR-014	HUI-411 HUI-428	-
+hearth-2d-ui-text	Touch pointer identity and phases (pointerId, pointerType touch, pointercancel)	HBR-028	HUI-412 HUI-413	ABI v3 canvas_add_pointer_listener already listens to pointercancel (selune_wasm_gc_bridge_v3.mjs:114) but delivers no pointerId, pointerType or pressure.
+hearth-2d-ui-text	Monotonic clock for click duration and multi-click interval	HBR-017	HUI-426	-
+hearth-2d-ui-text	Publish the accessibility node tree to the browser assistive technology layer (ARIA or DOM mirror) and receive action requests	HBR-030	HUI-443 HUI-444	-
+hearth-3d	BG-01	HBR-001	HTD-009 HTD-011 HTD-023 HTD-031 HTD-032 HTD-051 HTD-052 HTD-054 HTD-060 HTD-066 HTD-070 HTD-071 HTD-072 HTD-073 HTD-076 HTD-087 HTD-149	-
+hearth-3d	BG-02	HBR-002	HTD-080 HTD-081 HTD-082 HTD-092 HTD-127 HTD-143 HTD-144	-
+hearth-3d	BG-03	HBR-003	HTD-026 HTD-058 HTD-066 HTD-070	-
+hearth-3d	BG-04	HBR-006	HTD-025 HTD-037 HTD-039 HTD-041 HTD-045 HTD-053 HTD-065 HTD-072 HTD-074 HTD-089	-
+hearth-3d	BG-05	HBR-007	HTD-034 HTD-035 HTD-036 HTD-037 HTD-040 HTD-046 HTD-093 HTD-135 HTD-136	-
+hearth-3d	BG-06	HBR-010	HTD-009 HTD-034 HTD-052 HTD-053 HTD-126	-
+hearth-3d	BG-07	HBR-011	HTD-101 HTD-128 HTD-145	-
+hearth-3d	BG-08	HBR-005	HTD-014 HTD-018 HTD-025 HTD-026 HTD-058 HTD-064 HTD-077 HTD-078 HTD-080 HTD-082 HTD-135	-
+hearth-3d	BG-09	HBR-004	HTD-018 HTD-019 HTD-020 HTD-025 HTD-072 HTD-115	-
+hearth-3d	BG-10	HBR-008	-	Needed by the acceptance harness of every render requirement; the row names no single id.
+hearth-3d	BG-11	HBR-012	-	The row states HTD-063 is CPU-side; the timer queries serve the bevy_render diagnostics owner (hearth-render-core HRN-076).
+hearth-3d	BG-12	webgpu-deferred	HTD-033 HTD-040 HTD-045 HTD-046 HTD-075 HTD-091 HTD-098 HTD-099 HTD-138 HTD-153 HTD-154 HTD-158 HTD-162	Compute shaders and storage buffers do not exist in WebGL2; a WebGPU op family is deferred to its own change by council ruling Q3. Native: native GPU host (BG-15).
+hearth-3d	BG-13	HBR-020	HTD-102 HTD-111	-
+hearth-3d	BG-14	host-free	HTD-102 HTD-110	Image decode is owned by the bevy_image port, whose primary strategy decodes PNG, JPEG and KTX2 in MoonBit (hearth-assets design.md BG-11); no browser op is needed.
+hearth-3d	BG-15	native-host	HTD-009 HTD-011 HTD-014 HTD-018 HTD-019 HTD-020 HTD-021 HTD-023 HTD-025 HTD-026 HTD-027 HTD-031 HTD-032 HTD-033 HTD-034 HTD-035 HTD-036 HTD-037 HTD-039 HTD-040 HTD-041 HTD-042 HTD-045 HTD-046 HTD-051 HTD-052 HTD-053 HTD-054 HTD-057 HTD-058 HTD-060 HTD-061 HTD-064 HTD-065 HTD-066 HTD-069 HTD-070 HTD-071 HTD-072 HTD-073 HTD-074 HTD-075 HTD-076 HTD-077 HTD-078 HTD-079 HTD-080 HTD-081 HTD-082 HTD-083 HTD-087 HTD-089 HTD-091 HTD-092 HTD-093 HTD-098 HTD-099 HTD-100 HTD-101 HTD-115 HTD-125 HTD-126 HTD-127 HTD-128 HTD-129 HTD-130 HTD-131 HTD-135 HTD-136 HTD-138 HTD-143 HTD-144 HTD-145 HTD-146 HTD-147 HTD-148 HTD-149 HTD-150 HTD-151 HTD-153 HTD-154 HTD-155 HTD-156 HTD-158 HTD-162 HTD-163	Native GPU host: a C FFI host on MoonBit native, not a Jenevelle browser op.
+hearth-3d	BG-16	native-host	HTD-098 HTD-130 HTD-131 HTD-150 HTD-153 HTD-154 HTD-156 HTD-158 HTD-163	Native-only GPU extensions (ray queries, BLAS/TLAS, 64-bit atomics, DLSS); not a Jenevelle browser op.
+hearth-assets	BG-01	HBR-020	HAS-046 HAS-047 HAS-052	-
+hearth-assets	BG-02	HBR-022	HAS-142	-
+hearth-assets	BG-03	native-host	HAS-048 HAS-056 HAS-071	Native host capability (MoonBit native C FFI), not a Jenevelle browser op.
+hearth-assets	BG-04	native-host	HAS-052 HAS-053	Native host capability (MoonBit native C FFI), not a Jenevelle browser op.
+hearth-assets	BG-05	native-host	HAS-145 HAS-148 HAS-149 HAS-151 HAS-152 HAS-156 HAS-157	Native host capability (MoonBit native C FFI), not a Jenevelle browser op.
+hearth-assets	BG-06	HBR-024	HAS-148 HAS-152 HAS-156 HAS-157	-
+hearth-assets	BG-07	native-host	HAS-140 HAS-142 HAS-143	Native host capability (MoonBit native C FFI), not a Jenevelle browser op.
+hearth-assets	BG-08	native-host	HAS-045 HAS-123	Native host capability (MoonBit native C FFI), not a Jenevelle browser op.
+hearth-assets	BG-09	native-host	HAS-121 HAS-123 HAS-124	Native host capability (MoonBit native C FFI), not a Jenevelle browser op.
+hearth-assets	BG-10	host-free	HAS-117 HAS-118	The row allows a MoonBit port of the Basis Universal and UASTC transcoder; that path needs no browser op.
+hearth-assets	BG-11	canvas2d-dropped	HAS-110	Optional browser decode through canvas 2D getImageData; council ruling Q4 dropped canvas 2D, and the primary strategy decodes in MoonBit.
+hearth-assets	BG-12	native-host	HAS-038 HAS-045	Native host capability (MoonBit native C FFI), not a Jenevelle browser op.
+hearth-ecs-data	HEA-207, HEA-208, HEA-209 (wasm-gc)	HBR-017	HEA-207 HEA-208 HEA-209	-
+hearth-ecs-data	HEA-191, HEA-200 (wasm-gc)	caller-owned	HEA-191 HEA-200	ABI v3 arena_register takes the arena base from the MoonBit caller (libs/jenevelle/codegen/abi_v3.mbt:620), so the caller chooses a 16-byte aligned base; no op is needed. Finding: the alignment is not stated in the ABI.
+hearth-ecs-data	HEA-222, HEA-205, HEA-216 (wasm-gc, more than one thread)	by-design-exception	HEA-222 HEA-205 HEA-216	Gap by design: workers exchange arena bytes only (EXC-HEA-003 in hearth-ecs-data).
+hearth-ecs-data	Canvas 2D (JWG-008)	no-dependency	-	The row records no requirement and no op.
+hearth-ecs-exec	`perf_now`	HBR-017	HEB-252 HEB-238	-
+hearth-ecs-exec	`timer_set_timeout`, `timer_clear_timeout`	HBR-018	HEB-279	-
+hearth-ecs-exec	`console_log` (levels error, warn, info, debug)	HBR-019	HEB-218 HEB-130 HEB-088 HEB-215	-
+hearth-ecs-exec	`error_stack`	HBR-033	HEB-272 HEB-273 HEB-275	-
+hearth-ecs-exec	`navigator_hardware_concurrency`	HBR-032	HEB-265 HEB-216	-
+hearth-foundations	window_add_focus_listener	HBR-015	HFD-140	ABI v3 canvas_add_key_listener already delivers window blur (event code 2); the focus regain event is missing.
+hearth-foundations	canvas_add_wheel_listener	HBR-014	HFD-142 HFD-143	-
+hearth-foundations	gamepad_poll_arena	HBR-025	HFD-155 HFD-148	-
+hearth-foundations	gamepad_vibrate	exceeds-parity	HFD-157	The row states Bevy on the web logs an error for rumble, so an op would exceed parity and needs owner approval; no HBR requirement is written.
+hearth-foundations	console_log_arena	HBR-019	HFD-164 HFD-165 HFD-166	-
+hearth-foundations	none (check only)	HBR-028	HFD-144 HFD-145	ABI v3 forwards pointercancel but not pressure.
+hearth-reflection	G1	HBR-021	HRF-218 HRF-204 HRF-219	-
+hearth-reflection	G2	HBR-023	HRF-144 HRF-129	-
+hearth-render-core	`binding-arrays`	webgpu-deferred	HRN-054 HRN-088	WebGL2 has no binding arrays (EXC-HRN-003); deferred WebGPU family, council ruling Q3. Native: native GPU host.
+hearth-render-core	`canvas-set-cursor`	HBR-026	HRN-171 HRN-183	-
+hearth-render-core	`canvas2d-to-blob`	HBR-026,HBR-027	HRN-130 HRN-171 HRN-183	Council ruling Q4: RGBA pixels are encoded to PNG by a MoonBit encoder, then handed to the cursor image op (HRN-171, HRN-183) or the download blob op (HRN-130); no canvas 2D op.
+hearth-render-core	`compute-dispatch`	webgpu-deferred	HRN-039 HRN-108 HRN-110 HRN-203 HRN-204	Compute does not exist on WebGL2 (EXC-HRN-002); deferred WebGPU family, council ruling Q3. Native: native GPU host.
+hearth-render-core	`document-set-title`	HBR-034	HRN-157 HRN-177 HRN-178	-
+hearth-render-core	`dom-aria-mirror`	HBR-030	HRN-184	-
+hearth-render-core	`download-blob`	HBR-027	HRN-130	-
+hearth-render-core	`drag-drop-listener`	HBR-038	HRN-165	-
+hearth-render-core	`fullscreen-request`	HBR-016	HRN-178	-
+hearth-render-core	`gl_bind_buffer_base`	HBR-001	HRN-013 HRN-041 HRN-050 HRN-118 HRN-127	-
+hearth-render-core	`gl_bind_buffer_range`	HBR-001	HRN-042 HRN-043 HRN-046 HRN-087 HRN-119	-
+hearth-render-core	`gl_blend_color`	HBR-005	HRN-098	-
+hearth-render-core	`gl_blend_func_separate`	HBR-005	HRN-058	-
+hearth-render-core	`gl_clear_depth`	HBR-005,HBR-002	HRN-186	clearDepth is a raster state op; clearBufferfv and clearBufferiv per attachment are render target ops.
+hearth-render-core	`gl_color_mask`	HBR-005	HRN-058	-
+hearth-render-core	`gl_copy_buffer_sub_data`	HBR-001	HRN-065	-
+hearth-render-core	`gl_create_query`	HBR-012	HRN-076	-
+hearth-render-core	`gl_create_sampler`	HBR-004	HRN-014 HRN-057	-
+hearth-render-core	`gl_cull_face`	HBR-005	HRN-058	-
+hearth-render-core	`gl_draw_buffers`	HBR-002	HRN-190 HRN-193	-
+hearth-render-core	`gl_draw_elements_instanced`	HBR-003	HRN-095 HRN-101	-
+hearth-render-core	`gl_fence_sync`	HBR-008	HRN-089 HRN-129	-
+hearth-render-core	`gl_front_face`	HBR-005	HRN-058	-
+hearth-render-core	`gl_generate_mipmap`	HBR-007	HRN-203	-
+hearth-render-core	`gl_get_buffer_sub_data_arena`	HBR-008	HRN-089	-
+hearth-render-core	`gl_get_parameter`	HBR-009	HRN-006 HRN-019	-
+hearth-render-core	`gl_get_shader_info_log`	HBR-013	HRN-058 HRN-059	-
+hearth-render-core	`gl_invalidate_framebuffer`	HBR-002	HRN-086	-
+hearth-render-core	`gl_polygon_offset`	HBR-005	HRN-058	-
+hearth-render-core	`gl_query_timestamp`	HBR-012	HRN-076	-
+hearth-render-core	`gl_read_pixels_arena`	HBR-008	HRN-089 HRN-129	-
+hearth-render-core	`gl_renderbuffer_storage_multisample`	HBR-011	HRN-116	-
+hearth-render-core	`gl_scissor`	HBR-005	HRN-098	-
+hearth-render-core	`gl_stencil_func`	HBR-005	HRN-098	-
+hearth-render-core	`gl_tex_image_2d_depth`	HBR-007	HRN-188	-
+hearth-render-core	`gl_tex_image_3d`	HBR-006	HRN-081 HRN-083 HRN-194	-
+hearth-render-core	`gl_tex_image_cube`	HBR-007	HRN-200	-
+hearth-render-core	`gl_uniform_block_binding`	HBR-001	HRN-058	-
+hearth-render-core	`host-timer`	HBR-018	HRN-175	-
+hearth-render-core	`ime-composition-listener`	HBR-029	HRN-165	-
+hearth-render-core	`integer-render-targets`	HBR-002	HRN-193	-
+hearth-render-core	`native-channel`	native-host	HRN-011	No native host is defined (hearth-render-core finding F-1); native host, not a Jenevelle browser op.
+hearth-render-core	`native-gpu-host`	native-host	HRN-007 HRN-008 HRN-018 HRN-096 HRN-097 HRN-103 HRN-108 HRN-110 HRN-202 HRN-204	No native host is defined (hearth-render-core finding F-1); native host, not a Jenevelle browser op.
+hearth-render-core	`native-thread-spawn`	native-host	HRN-011 HRN-012	No native host is defined (hearth-render-core finding F-1); native host, not a Jenevelle browser op.
+hearth-render-core	`native-window-host`	native-host	HRN-163 HRN-170 HRN-174 HRN-177 HRN-182	No native host is defined (hearth-render-core finding F-1); native host, not a Jenevelle browser op.
+hearth-render-core	`page-visibility-listener`	HBR-037	HRN-166	-
+hearth-render-core	`screen-details`	HBR-036	HRN-169 HRN-182	-
+hearth-render-core	`storage-buffers`	webgpu-deferred	HRN-202	Storage buffers do not exist on WebGL2 (EXC-HRN-003); deferred WebGPU family, council ruling Q3. Native: native GPU host.
+hearth-render-core	`window-device-pixel-ratio`	HBR-035	HRN-160 HRN-179	-
+hearth-render-core	`window-focus-listener`	HBR-015	HRN-165 HRN-181	-
+hearth-render-core	`window-resize-listener`	HBR-035	HRN-165 HRN-179	-
+hearth-tooling	BG-01	HBR-001	HXT-111 HXT-113 HXT-161 HXT-162 HXT-165 HXT-174 HXT-181	-
+hearth-tooling	BG-02	HBR-014	HXT-135 HXT-144	-
+hearth-tooling	BG-03	bevy-parity-no-op	HXT-098	Browsers offer pointer lock only; Bevy on wasm32 falls back to grab mode None (crates/bevy_winit/src/winit_windows.rs:445-447, per the row), so no op is needed for parity.
+hearth-tooling	BG-04	HBR-008	HXT-117 HXT-118 HXT-125	-
+hearth-tooling	BG-05	HBR-027	HXT-117 HXT-125	-
+hearth-tooling	BG-06	native-host	HXT-106 HXT-113 HXT-160 HXT-161 HXT-167 HXT-168 HXT-175 HXT-176 HXT-177 HXT-180 HXT-181	Native GPU host (same as hearth-3d BG-15), not a Jenevelle browser op.
+hearth-tooling	BG-07	HBR-017	HXT-117 HXT-118 HXT-148 HXT-149 HXT-150	-
+hearth-tooling	BG-08	native-host	HXT-118 HXT-120	Native libx264 binding; Bevy builds no recorder for wasm32.
+hearth-tooling	BG-09	canvas2d-dropped	HXT-100 HXT-101 HXT-107 HXT-109 HXT-115 HXT-168	Council ruling Q4 dropped the canvas 2D path; UI text is rasterised in MoonBit by the hearth-2d-ui-text text group.
+hearth-tooling	BG-10	native-host	HXT-170	Android NDK host, not a Jenevelle browser op.
+hearth-tooling	BG-11	HBR-011	HXT-161	-
+hearth-tooling	BG-12	webgpu-deferred	HXT-106 HXT-180	Storage buffers need WebGPU (deferred by council ruling Q3) or the native GPU host; on WebGL2 Bevy skips the graph with a warning (HXT-104).
+hearth-2d-ui-text	mention:HUI-158	no-dependency	HUI-158	design.md:124 (accesskit row) names HUI-158 in its range; HUI-158 states the pressed marker has no accessibility effect, so no host publication is needed.
+hearth-2d-ui-text	mention:HUI-282	HBR-030	HUI-282	design.md:124 (accesskit row): widget roles and slider values reach the host only through the accessibility mirror.
+hearth-foundations	mention:HFD-146	bevy-parity-no-op	HFD-146	design.md:95: gesture events are a bridge gap, but wasm-gc emits no gesture messages, as Bevy on the web; no op is needed for parity.

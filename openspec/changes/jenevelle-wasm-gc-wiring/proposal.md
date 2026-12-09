@@ -11,7 +11,6 @@ A MoonBit program compiled to Wasm-GC cannot yet draw with WebGL2, read input, r
 | Generated MoonBit v3 import declarations | JWG-001 .. JWG-003 | `libs/jenevelle/codegen/abi_v3.mbt` emits the declarations; a check refuses drift |
 | Explicit bootstrap and WebGL2 routing | JWG-004, JWG-005 | ports of one instance attach to the generated imports |
 | Texture upload and presentation | JWG-006, JWG-007 | staging arena upload, one upload per presented frame |
-| Canvas 2D | JWG-008, JWG-009 | new allowlist entries under a regenerated ABI digest |
 | Frame loop | JWG-010, JWG-011 | requestAnimationFrame through the v3 import |
 | Input | JWG-012, JWG-013 | key and pointer listeners through the v3 imports |
 | Web Audio | JWG-014, JWG-015 | arena decode and buffer source playback |
@@ -40,11 +39,14 @@ These `selune-web-v3` requirements already cover a need of this change. This cha
 
 ## Non-goals
 
-Porting SelûneCraft to the Wasm-GC frame loop, the worker, OPFS and IndexedDB Wasm-GC paths, the v6 runtime, and new WebGL2 calls beyond the current manifest. JWG-008 is the one manifest extension in scope.
+Porting SelûneCraft to the Wasm-GC frame loop, the worker, OPFS and IndexedDB Wasm-GC paths, the v6 runtime, and new WebGL2 calls beyond the current manifest. No manifest extension is in scope: the ABI v3 operation manifest and its digest stay unchanged.
+
+## Removed requirements
+
+JWG-008 (canvas 2D operation admission) and JWG-009 (canvas 2D pixel blit, which depends on it) are removed: Council ruling Q4, /home/charl/code/selune-cells-bevy/run/council/DECISIONS.md. The bridge ops Hearth needs beyond ABI v3, including the cursor image and download blob ops that replace the canvas 2D path, are specified in the separate change openspec/changes/hearth-bridge-ops (council ruling Q3).
 
 ## Milestones
 
 1. Generator emits declarations and the drift check (JWG-001 .. JWG-003).
 2. Ports attach at bootstrap; WebGL2, input, frame loop and audio routing (JWG-004 .. JWG-015).
-3. Canvas 2D admission (JWG-008, JWG-009), after an owner ruling on the ABI digest change.
-4. Wasm-GC only loader and the exit-gate receipt (JWG-016 .. JWG-019).
+3. Wasm-GC only loader and the exit-gate receipt (JWG-016 .. JWG-019).

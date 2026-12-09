@@ -2,6 +2,8 @@ mars 1.0
 module JenevelleWasmGcWiring version 0.1.0
 source drwatt "../../openspec/changes/jenevelle-wasm-gc-wiring/requirements.json"
 
+-- Rows JWG_008 and JWG_009 were removed by the delta REMOVED section with reason "Council ruling Q4, /home/charl/code/selune-cells-bevy/run/council/DECISIONS.md"; the ABI v3 digest stays unchanged.
+
 requirement JWG_001 "Generated v3 import declarations":
   status open
   scope implementation
@@ -91,32 +93,6 @@ requirement JWG_007 "Single upload per presented frame":
   intent "Presentation costs one upload per frame, whatever the framebuffer content."
   note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-007. Negative control: A present mutant that uploads the framebuffer row by row."
   covers "6e4f1e9f-c81e-40a0-8e58-09028bd627fa" digest "sha256-ears-utf8-v1:d866c3d5eff2c2443eff6538071b9f3ed4e645cb46b28d3952e6ebf271168e97"
-end
-
-requirement JWG_008 "Canvas 2D operation admission":
-  status open
-  scope implementation
-  priority MUST
-  role gap
-  owner "Jenevelle host and bridge maintainers"
-  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-008-canvas-2d-operation-admission"
-  THE `jenevelle_wasm_gc` SHALL PROVE "Where the canvas 2D capability is enabled, the Jenevelle generator shall admit the canvas 2D context and image data operations into the v3 operation manifest under a regenerated ABI digest."
-  intent "The current v3 manifest has no canvas 2D operation; adding one changes the ABI digest."
-  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-008. Negative control: A generation that adds the operations but keeps the old digest."
-  covers "be65bb59-edd8-4e6a-975f-a1bd72a76694" digest "sha256-ears-utf8-v1:2f0135bed79d28c64cf4eb6b9892224b4b4abb6875682f8d70e4c82181311016"
-end
-
-requirement JWG_009 "Canvas 2D pixel blit":
-  status open
-  scope implementation
-  priority MUST
-  role gap
-  owner "Jenevelle host and bridge maintainers"
-  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-009-canvas-2d-pixel-blit"
-  THE `jenevelle_wasm_gc` SHALL PROVE "When a Wasm-GC application submits an RGBA pixel rectangle to a canvas 2D context, the Jenevelle canvas port shall draw the staging arena bytes of that rectangle with one image data operation."
-  intent "A 2D frame draws with one image data call over arena bytes."
-  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-009. Negative control: A port mutant that swaps the width and height arguments."
-  covers "dc5af3de-3802-4066-88ee-e37bd707f0b0" digest "sha256-ears-utf8-v1:2233a07f66c18014caea5e39bdb424827eff68fbc297fbb84fb7c321431c096f"
 end
 
 requirement JWG_010 "Frame loop scheduling":

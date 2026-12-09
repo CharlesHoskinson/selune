@@ -1,0 +1,63 @@
+# Tasks: Hearth bridge ops (ABI v4 candidate)
+
+## 1. Spec
+
+- [x] Write HBR-001 .. HBR-038 in `requirements.json` and `specs/<capability>/spec.md` (4 capabilities), one requirement per op group, in the order of council ruling Q3.
+- [x] Lint: factory EARS linter `--openspec --require-ids` gives webgl2-slice 13, host-slice 6, web-services 8, platform-extras 11 requirements, 0 defects each (25 openspec-length warnings), total 38, equal to the manifest length 38 and to 38 `### Requirement` headings; `drwatt --root openspec/changes/hearth-bridge-ops validate` gives `Validated 38 requirements.`; `drwatt ... ears --strict` gives 0 defects (receipt run/receipts/W4-HBR-BRIDGE.json).
+- [x] Ledger `libs/hearth/obligations_bridge_ops.mars`: `./bin/selune mars check ... --fresh` gives `OK module=HearthBridgeOps rows=38 diagnostics=0 stale_sources=0`.
+- [x] Gap map: `node checks/gap_map_check.mjs gap-map.tsv <repo root>` gives 135 design rows and 34 out-of-table mention ids, 0 unmapped, 0 unmapped mentions, 0 problems (138 map rows: 102 to HBR ids, 36 typed dispositions); positive controls with one map row removed report 1 unmapped (or 1 unmapped mention) and exit 1.
+- [ ] Owner decision on the dispositions in design.md "Gap map" and findings F1, F2.
+- [ ] Owner decision to promote the candidate to ABI v4 (module name, digest).
+
+## 2. Implementation, one task per requirement
+
+<!-- webgl2-slice -->
+- [ ] [HBR-001](specs/webgl2-slice/spec.md#requirement-hbr-001-uniform-buffer-binding-and-buffer-copy) Uniform buffer binding and buffer copy: add `gl_get_uniform_block_index_arena`, `gl_uniform_block_binding`, `gl_bind_buffer_base`, `gl_bind_buffer_range`, `gl_copy_buffer_sub_data` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-001`.
+- [ ] [HBR-002](specs/webgl2-slice/spec.md#requirement-hbr-002-multiple-render-targets-and-attachment-clears) Multiple render targets and attachment clears: add `gl_draw_buffers_arena`, `gl_read_buffer`, `gl_invalidate_framebuffer_arena`, `gl_clear_buffer_fv_arena`, `gl_clear_buffer_iv_arena`, `gl_clear_buffer_uiv_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-002`.
+- [ ] [HBR-003](specs/webgl2-slice/spec.md#requirement-hbr-003-instanced-indexed-draws) Instanced indexed draws: add `gl_draw_elements_instanced`, `gl_draw_range_elements` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-003`.
+- [ ] [HBR-004](specs/webgl2-slice/spec.md#requirement-hbr-004-sampler-objects) Sampler objects: add `gl_create_sampler`, `gl_sampler_parameter_i`, `gl_sampler_parameter_f`, `gl_bind_sampler`, `gl_delete_sampler` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-004`.
+- [ ] [HBR-005](specs/webgl2-slice/spec.md#requirement-hbr-005-raster-state) Raster state: add `gl_cull_face`, `gl_front_face`, `gl_polygon_offset`, `gl_color_mask`, `gl_blend_func_separate`, `gl_blend_equation_separate`, `gl_blend_color`, `gl_stencil_func`, `gl_stencil_op`, `gl_stencil_mask`, `gl_scissor`, `gl_clear_depth` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-005`.
+- [ ] [HBR-006](specs/webgl2-slice/spec.md#requirement-hbr-006-3d-and-array-textures) 3D and array textures: add `gl_tex_image_3d_arena`, `gl_tex_sub_image_3d_arena`, `gl_tex_storage_3d`, `gl_framebuffer_texture_layer` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-006`.
+- [ ] [HBR-007](specs/webgl2-slice/spec.md#requirement-hbr-007-texture-storage-and-mipmaps) Texture storage and mipmaps: add `gl_tex_storage_2d`, `gl_generate_mipmap`, `gl_tex_parameter_f`, `gl_copy_tex_sub_image_2d` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-007`.
+- [ ] [HBR-008](specs/webgl2-slice/spec.md#requirement-hbr-008-pixel-and-buffer-readback-with-fences) Pixel and buffer readback with fences: add `gl_read_pixels_arena`, `gl_get_buffer_sub_data_arena`, `gl_fence_sync`, `gl_client_wait_sync`, `gl_delete_sync` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-008`.
+- [ ] [HBR-009](specs/webgl2-slice/spec.md#requirement-hbr-009-capability-probes-and-polygon-mode) Capability probes and polygon mode: add `gl_get_parameter_arena`, `gl_polygon_mode_webgl` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-009`.
+- [ ] [HBR-010](specs/webgl2-slice/spec.md#requirement-hbr-010-compressed-textures) Compressed textures: add `gl_compressed_tex_image_2d_arena`, `gl_compressed_tex_image_3d_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-010`.
+- [ ] [HBR-011](specs/webgl2-slice/spec.md#requirement-hbr-011-multisampled-renderbuffers) Multisampled renderbuffers: add `gl_create_renderbuffer`, `gl_bind_renderbuffer`, `gl_renderbuffer_storage_multisample`, `gl_framebuffer_renderbuffer`, `gl_delete_renderbuffer` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-011`.
+- [ ] [HBR-012](specs/webgl2-slice/spec.md#requirement-hbr-012-gpu-timer-queries) GPU timer queries: add `gl_create_query`, `gl_begin_query`, `gl_end_query`, `gl_query_counter`, `gl_get_query_result_arena`, `gl_delete_query` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-012`.
+- [ ] [HBR-013](specs/webgl2-slice/spec.md#requirement-hbr-013-shader-and-program-diagnostics) Shader and program diagnostics: add `gl_get_shader_parameter`, `gl_get_program_parameter`, `gl_get_shader_info_log_arena`, `gl_get_program_info_log_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-013`.
+
+<!-- host-slice -->
+- [ ] [HBR-014](specs/host-slice/spec.md#requirement-hbr-014-wheel-input) Wheel input: add `canvas_add_wheel_listener` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-014`.
+- [ ] [HBR-015](specs/host-slice/spec.md#requirement-hbr-015-window-focus) Window focus: add `window_add_focus_listener` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-015`.
+- [ ] [HBR-016](specs/host-slice/spec.md#requirement-hbr-016-fullscreen) Fullscreen: add `canvas_request_fullscreen`, `document_exit_fullscreen`, `fullscreen_active` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-016`.
+- [ ] [HBR-017](specs/host-slice/spec.md#requirement-hbr-017-monotonic-and-wall-clocks) Monotonic and wall clocks: add `perf_now`, `date_now_ms` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-017`.
+- [ ] [HBR-018](specs/host-slice/spec.md#requirement-hbr-018-host-timer) Host timer: add `timer_set_timeout`, `timer_clear_timeout` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-018`.
+- [ ] [HBR-019](specs/host-slice/spec.md#requirement-hbr-019-console-sink) Console sink: add `console_log_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-019`.
+
+<!-- web-services -->
+- [ ] [HBR-020](specs/web-services/spec.md#requirement-hbr-020-network-fetch) Network fetch: add `fetch_start_arena`, `fetch_read_into_arena`, `fetch_abort`, `fetch_release` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-020`.
+- [ ] [HBR-021](specs/web-services/spec.md#requirement-hbr-021-local-storage) Local storage: add `local_storage_get_arena`, `local_storage_set_arena`, `local_storage_remove_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-021`.
+- [ ] [HBR-022](specs/web-services/spec.md#requirement-hbr-022-clipboard-text) Clipboard text: add `clipboard_write_text_arena`, `clipboard_read_text_start`, `clipboard_read_text_poll_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-022`.
+- [ ] [HBR-023](specs/web-services/spec.md#requirement-hbr-023-crypto-random-bytes) Crypto random bytes: add `crypto_get_random_values_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-023`.
+- [ ] [HBR-024](specs/web-services/spec.md#requirement-hbr-024-pcm-audio-playback) PCM audio playback: add `audio_buffer_from_pcm_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-024`.
+- [ ] [HBR-025](specs/web-services/spec.md#requirement-hbr-025-gamepad-polling) Gamepad polling: add `gamepad_poll_arena`, `gamepad_add_connection_listener` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-025`.
+- [ ] [HBR-026](specs/web-services/spec.md#requirement-hbr-026-cursor-image) Cursor image: add `canvas_set_cursor_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-026`.
+- [ ] [HBR-027](specs/web-services/spec.md#requirement-hbr-027-download-blob) Download blob: add `host_download_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-027`.
+
+<!-- platform-extras -->
+- [ ] [HBR-028](specs/platform-extras/spec.md#requirement-hbr-028-pointer-identity-and-pressure) Pointer identity and pressure: add `canvas_add_pointer_detail_listener` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-028`.
+- [ ] [HBR-029](specs/platform-extras/spec.md#requirement-hbr-029-ime-composition) IME composition: add `ime_attach_input`, `ime_set_cursor_area`, `ime_add_composition_listener` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-029`.
+- [ ] [HBR-030](specs/platform-extras/spec.md#requirement-hbr-030-accessibility-mirror) Accessibility mirror: add `a11y_tree_update_arena`, `a11y_add_action_listener` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-030`.
+- [ ] [HBR-031](specs/platform-extras/spec.md#requirement-hbr-031-local-font-access) Local font access: add `local_fonts_query_start`, `local_font_read_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-031`.
+- [ ] [HBR-032](specs/platform-extras/spec.md#requirement-hbr-032-navigator-information) Navigator information: add `navigator_platform_arena`, `navigator_language_arena`, `navigator_hardware_concurrency` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-032`.
+- [ ] [HBR-033](specs/platform-extras/spec.md#requirement-hbr-033-error-stack-capture) Error stack capture: add `error_stack_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-033`.
+- [ ] [HBR-034](specs/platform-extras/spec.md#requirement-hbr-034-document-title) Document title: add `document_set_title_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-034`.
+- [ ] [HBR-035](specs/platform-extras/spec.md#requirement-hbr-035-display-metrics-and-resize) Display metrics and resize: add `window_device_pixel_ratio`, `canvas_add_metrics_listener` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-035`.
+- [ ] [HBR-036](specs/platform-extras/spec.md#requirement-hbr-036-screen-details) Screen details: add `screen_details_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-036`.
+- [ ] [HBR-037](specs/platform-extras/spec.md#requirement-hbr-037-page-visibility) Page visibility: add `document_add_visibility_listener` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-037`.
+- [ ] [HBR-038](specs/platform-extras/spec.md#requirement-hbr-038-file-drag-and-drop) File drag and drop: add `canvas_add_drop_listener`, `drop_file_read_arena` to the candidate allowlist and glue; wire `scripts/verify-hearth-bridge-ops.mjs --requirement HBR-038`.
+
+## 3. Exit gate
+
+- [ ] Headless Chromium receipt for each slice, bound to the candidate manifest, glue and module SHA-256 and the tree.
+- [ ] Regression: ABI v3 digest `53f9f56ef69046de266225634df7b70c90a01b874f35e39f51c3e94f87f28846` unchanged after the candidate generator lands.
