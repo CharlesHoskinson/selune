@@ -14,7 +14,7 @@ Today `BrowserWebGL2Port::attach_host_bridge` (`webgl2/webgl2_wasm_gc.mbt:59`) a
 
 WebGL2: every port call maps to one manifest operation (JWG-005). Texture bytes cross through the staging arena (`wasm_bridge/arena`): the port copies the MoonBit buffer into the bulk region and passes offset and length to `gl_tex_image_2d_arena` or `gl_tex_sub_image_2d_arena` (JWG-006). An indexed framebuffer can be expanded to RGBA8 in MoonBit, or uploaded as one byte per pixel with a palette texture; either way one upload per presented frame (JWG-007).
 
-Canvas 2D: the manifest has `canvas_get_context_webgl2` and no 2D context or image data operation. JWG-008 adds them to the allowlist; that regenerates the ABI digest and the glue. This conflicts with the brief's "through the 123 existing operations" and needs an owner ruling (see Findings).
+Canvas 2D: the manifest has `canvas_get_context_webgl2` and no 2D context or image data operation, and this change adds none. JWG-008 and JWG-009 are removed (Council ruling Q4, /home/charl/code/selune-cells-bevy/run/council/DECISIONS.md), so the allowlist, the manifest, the glue and the ABI v3 digest stay unchanged.
 
 ## Frame loop and input
 
@@ -32,12 +32,12 @@ The generated loader imports `selunecraft_app_mbt.mjs` after boot without condit
 
 | Ids | Ceiling | Why |
 | --- | --- | --- |
-| JWG-001, JWG-002, JWG-003, JWG-008 | L1 | generator output is a pure function of the allowlist; a MoonBit proof or exhaustive comparison is possible |
-| JWG-004 .. JWG-007, JWG-009 .. JWG-019 | L0 | browser behaviour; evidence is a headless Chromium run and its receipt |
+| JWG-001, JWG-002, JWG-003 | L1 | generator output is a pure function of the allowlist; a MoonBit proof or exhaustive comparison is possible |
+| JWG-004 .. JWG-007, JWG-010 .. JWG-019 | L0 | browser behaviour; evidence is a headless Chromium run and its receipt |
 
 ## Findings
 
-- F1: ABI v3 has no canvas 2D operation. Canvas 2D through Wasm-GC needs JWG-008, a manifest extension with a new ABI digest. Owner ruling needed.
+- F1 (closed): ABI v3 has no canvas 2D operation. Council ruling Q4 dropped JWG-008 and JWG-009, so no manifest extension is made and the ABI v3 digest stays unchanged. Cursor images and screenshot downloads go to the separate change hearth-bridge-ops (ruling Q3).
 - F2: `gl_pixel_store_i` and `gl_read_pixels` are absent from the manifest. A one-byte-per-pixel upload of a row length not divisible by four needs UNPACK_ALIGNMENT 1; 320 is divisible by four, so the exit gate does not need it. Pixel readback for the receipt uses the uploaded arena bytes, not `readPixels`.
 - F3: The check script `scripts/verify-wasm-gc-wiring.mjs` named in every `check` argv does not exist yet; all checks are NEEDS-RUN.
 - F4: The brief points at generator line 1233 as the generator of `src/web_api_wasm_gc.mbt`; that is the v2 bridge. The v3 declarations need a new emitter in `abi_v3.mbt`.
