@@ -4,13 +4,13 @@
 
 ### Requirement: HUI-081 Editable text defaults
 
-The Hearth editable text shall default to cursor margins of 0.2, cursor width 0.2, a blink period of 1 second, no character limit, 1 visible line, no visible width, newlines disallowed, an editable read write mode and a cursor style of slate 700 caret, sky 300 selection, sky 400 unfocused selection and radius 0.
+The Hearth editable text shall default to cursor margins of 0.2 on both axes, cursor width 0.2, a blink period of 1 second, no character limit, 1 visible line, no visible width, newlines disallowed, no pending edits or pending paste, the Editable read write mode and a cursor style of slate 700 caret, sky 300 selection, sky 400 unfocused selection, no selected text color override and selection radius 0.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a default editable text and cursor style
 - **WHEN** their fields are read
-- **THEN** they match the listed defaults and the read write mode reads editable
+- **THEN** they match the listed defaults, selected text color reads none and the read write mode reads Editable
 
 #### Scenario: Negative control
 
@@ -18,7 +18,7 @@ The Hearth editable text shall default to cursor margins of 0.2, cursor width 0.
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-081 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/editing.rs:159`, `crates/bevy_text/src/editing.rs:100`, `crates/bevy_text/src/editing.rs:319`, `crates/bevy_text/src/cursor.rs:32`, `crates/bevy_text/src/editing.rs:189`, `crates/bevy_text/src/editing.rs:195`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/editing.rs:159`, `crates/bevy_text/src/editing.rs:100`, `crates/bevy_text/src/editing.rs:318`, `crates/bevy_text/src/cursor.rs:32`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -44,13 +44,13 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-083 Pending edits applied in order
 
-When pending edits are applied, the Hearth editable text shall apply them in first in first out order and keep an unresolved clipboard paste together with all later edits queued for the next frame.
+When pending edits are applied, the Hearth editable text shall first poll a parked paste read, then apply the queued edits in first in first out order, and on a paste whose clipboard read has not resolved, which occurs only on wasm32 targets, park that read and keep all later edits queued in order for the next application.
 
 #### Scenario: Acceptance
 
-- **GIVEN** editable text with edits insert a, paste with a pending clipboard read, insert b
-- **WHEN** pending edits are applied
-- **THEN** the value reads a, the pending paste is kept and insert b stays queued
+- **GIVEN** a wasm32 target and editable text with edits insert a, paste whose clipboard read stays pending, insert b
+- **WHEN** pending edits are applied twice with the read still pending
+- **THEN** after each application the value reads a, the pending paste is set and pending edits hold exactly insert b
 
 #### Scenario: Negative control
 
@@ -58,7 +58,7 @@ When pending edits are applied, the Hearth editable text shall apply them in fir
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-083 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/editing.rs:207`, `crates/bevy_text/src/editing.rs:220`, `crates/bevy_text/src/editing.rs:242`, `crates/bevy_text/src/editing.rs:259`, `crates/bevy_text/src/editing.rs:265`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/editing.rs:220`, `crates/bevy_text/src/editing.rs:242`, `crates/bevy_text/src/editing.rs:257`, `crates/bevy_text/src/editing.rs:262`, `crates/bevy_clipboard/src/lib.rs:232`, `crates/bevy_clipboard/src/lib.rs:243`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
@@ -84,13 +84,13 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-085 Text edit change event per generation
 
-When the editor generation differs from the stored editable text generation after edits are applied, the Hearth editable text shall trigger one text edit change event for that entity.
+When the apply text edits system visits an editable text entity whose editor generation differs from its stored editable text generation, the Hearth editable text shall trigger one text edit change event for that entity, whether or not any edit was queued.
 
 #### Scenario: Acceptance
 
-- **GIVEN** an editable text entity with a queued move right edit
-- **WHEN** the apply text edits system runs
-- **THEN** one text edit change event targets that entity even though the value is unchanged
+- **GIVEN** an editable text entity with a queued move right edit, and a newly spawned default editable text entity with no queued edits whose stored generation is still the default
+- **WHEN** the apply text edits system runs before the text input layout system stores the new generations
+- **THEN** each entity gets exactly one text edit change event, although neither value changed
 
 #### Scenario: Negative control
 
@@ -98,13 +98,13 @@ When the editor generation differs from the stored editable text generation afte
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-085 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/editing.rs:338`, `crates/bevy_text/src/editing.rs:365`, `crates/bevy_text/src/editing.rs:375`, `crates/bevy_text/src/editing.rs:308`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/editing.rs:338`, `crates/bevy_text/src/editing.rs:353`, `crates/bevy_text/src/editing.rs:365`, `crates/bevy_text/src/editing.rs:304`, `crates/bevy_ui/src/widget/text_input_layout.rs:357`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-086 Insert filter and character limit
 
-If an insert contains a character rejected by the filter, or would make the text exceed the character limit after removing the selection, then the Hearth editable text shall not change the text.
+If an insert or paste edit contains a character rejected by the filter, or would make the character count exceed the character limit after removing the selected characters, then the Hearth editable text shall leave the text unchanged.
 
 #### Scenario: Acceptance
 
@@ -118,7 +118,7 @@ If an insert contains a character rejected by the filter, or would make the text
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-086 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/text_edit.rs:583`, `crates/bevy_text/src/text_edit.rs:589`, `crates/bevy_text/src/text_edit.rs:599`, `crates/bevy_text/src/editing.rs:314`, `crates/bevy_text/src/editing.rs:332`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/text_edit.rs:583`, `crates/bevy_text/src/text_edit.rs:589`, `crates/bevy_text/src/text_edit.rs:599`, `crates/bevy_text/src/text_edit.rs:312`, `crates/bevy_text/src/text_edit.rs:620`, `crates/bevy_text/src/editing.rs:313`, `crates/bevy_text/src/editing.rs:358`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -158,19 +158,19 @@ When an IME compose edit with a non-empty value is applied, the Hearth editable 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-088 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/text_edit.rs:21`, `crates/bevy_text/src/text_edit.rs:452`, `crates/bevy_text/src/editing.rs:299`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/text_edit.rs:187`, `crates/bevy_text/src/text_edit.rs:452`, `crates/bevy_text/src/editing.rs:299`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
 ### Requirement: HUI-089 Keyboard edits reveal the caret
 
-When a text or keyboard edit is applied, the Hearth editable text shall reveal the caret in the viewport and leave the viewport unchanged for pointer edits.
+When an edit is applied from the pending edit queue, the Hearth editable text shall reveal the caret after each cut, insert, delete, IME, keyboard movement and keyboard selection edit, even one that leaves the editor unchanged, and after a paste that changed the editor generation, but not after copy, pointer or scroll edits.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a 40 by 40 viewport over a long Fira Mono line scrolled right by 1000
-- **WHEN** text start is applied
-- **THEN** the horizontal offset reads 0; after text end then scroll by minus 1000 and plus 1000 the offset returns to the text end reveal offset
+- **GIVEN** a 40 by 40 viewport with zero margins over the 20 px Fira Mono line A long line of text that can be scrolled horizontally.
+- **WHEN** scroll by plus 1000 x, then copy, then text start are applied
+- **THEN** the offset x is above 0 after the scroll, unchanged after the copy and 0 after text start; after text end then scroll by minus 1000 x and plus 1000 x the offset returns to the text end reveal offset
 
 #### Scenario: Negative control
 
@@ -178,13 +178,13 @@ When a text or keyboard edit is applied, the Hearth editable text shall reveal t
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-089 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/text_edit.rs:276`, `crates/bevy_text/src/text_edit.rs:332`, `crates/bevy_text/src/text_edit.rs:442`, `crates/bevy_text/src/text_edit.rs:486`, `crates/bevy_text/src/text_edit.rs:707`, `crates/bevy_text/src/text_edit.rs:678`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/text_edit.rs:286`, `crates/bevy_text/src/text_edit.rs:300`, `crates/bevy_text/src/text_edit.rs:356`, `crates/bevy_text/src/text_edit.rs:442`, `crates/bevy_text/src/text_edit.rs:472`, `crates/bevy_text/src/editing.rs:268`, `crates/bevy_text/src/text_edit.rs:707`, `crates/bevy_text/src/text_edit.rs:678`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-090 Caret reveal rectangle uses zero advance
 
-The Hearth editable text shall extend the caret rectangle by the advance of the 0 glyph of the focused run font, or by 0.6 times the font size where no 0 glyph exists, and keep that extended caret inside the viewport after reveal.
+The Hearth editable text shall widen the caret rectangle used for reveal and scroll extent to the advance of the 0 glyph in the font of the cluster at the caret, to 0.6 times that run font size where the font has no 0 glyph, and to 0.6 times the editor scale times the editor font size style where the caret has no cluster.
 
 #### Scenario: Acceptance
 
@@ -198,26 +198,26 @@ The Hearth editable text shall extend the caret rectangle by the advance of the 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-090 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/text_edit.rs:501`, `crates/bevy_text/src/text_edit.rs:517`, `crates/bevy_text/src/text_edit.rs:524`, `crates/bevy_text/src/text_edit.rs:729`, `crates/bevy_text/src/text_edit.rs:758`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/text_edit.rs:501`, `crates/bevy_text/src/text_edit.rs:511`, `crates/bevy_text/src/text_edit.rs:524`, `crates/bevy_text/src/text_edit.rs:526`, `crates/bevy_text/src/text_edit.rs:494`, `crates/bevy_text/src/text_edit.rs:550`, `crates/bevy_text/src/text_edit.rs:757`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-091 IME commit and clear compose
 
-When an IME commit edit is applied, the Hearth editable text shall clear the preedit and insert the committed value only for a value that passes the filter and keeps the text within the character limit.
+When an IME commit edit is applied, the Hearth editable text shall clear the preedit and insert the committed value, replacing any selection, only for a value whose characters all pass the filter and whose character count added to the whole current count, selection included, stays within the character limit.
 
 #### Scenario: Acceptance
 
 - **GIVEN** editable text ab composing ka with a limit of 4
-- **WHEN** IME commit ka is applied, then IME commit xyz
-- **THEN** the value reads abka after the first commit and stays abka after the second, and is composing is false
+- **WHEN** IME commit ka, then IME commit xyz, then select ab and IME commit xy are applied
+- **THEN** the value reads abka after the first commit and stays abka after the second and third, and is composing is false
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that inserts a commit that exceeds the limit
+- **GIVEN** a fault-injected Hearth build that subtracts the selection length in the IME commit limit check
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-091 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/text_edit.rs:218`, `crates/bevy_text/src/text_edit.rs:453`, `crates/bevy_text/src/text_edit.rs:461`, `crates/bevy_text/src/text_edit.rs:463`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/text_edit.rs:202`, `crates/bevy_text/src/text_edit.rs:461`, `crates/bevy_text/src/text_edit.rs:463`, `crates/bevy_text/src/text_edit.rs:464`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.

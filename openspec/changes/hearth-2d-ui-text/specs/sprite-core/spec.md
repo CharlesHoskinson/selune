@@ -4,7 +4,7 @@
 
 ### Requirement: HUI-001 Sprite constructors and defaults
 
-The Hearth sprite component shall default to a white tint, no flips, no custom size, no rect, the auto image mode and the blend alpha mode, with each constructor changing only the fields it names.
+The Hearth sprite component shall default to the default image handle, no texture atlas, a white tint, no flips, no custom size, no rect, the auto image mode and the blend alpha mode, with each constructor changing only the fields it names.
 
 #### Scenario: Acceptance
 
@@ -44,7 +44,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-003 Pixel space point mapping
 
-When a point in sprite local space is mapped to pixel space, the Hearth sprite component shall subtract the anchor centre, flip the y axis, scale by the texture rect size divided by the sprite size, add the texture rect centre, and return success exactly for points inside the texture rect.
+When a point in sprite local space is mapped to pixel space, the Hearth sprite component shall take the texture rect from the sprite rect offset by any atlas rect minimum, else the atlas rect, else the whole image with a 1 by 1 size for an unloaded image, subtract the anchor centre, flip the y axis, scale by the texture rect size divided by the sprite size, add the texture rect centre, and return Ok exactly for results inside the texture rect with its edges included.
 
 #### Scenario: Acceptance
 
@@ -58,7 +58,7 @@ When a point in sprite local space is mapped to pixel space, the Hearth sprite c
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-003 fails
 
-Source: Bevy v0.20.1 `crates/bevy_sprite/src/sprite.rs:85`, `crates/bevy_sprite/src/sprite.rs:103`, `crates/bevy_sprite/src/sprite.rs:115`, `crates/bevy_sprite/src/sprite.rs:140`, `crates/bevy_sprite/src/sprite.rs:145`.
+Source: Bevy v0.20.1 `crates/bevy_sprite/src/sprite.rs:92`, `crates/bevy_sprite/src/sprite.rs:102`, `crates/bevy_sprite/src/sprite.rs:114`, `crates/bevy_sprite/src/sprite.rs:124`, `crates/bevy_sprite/src/sprite.rs:140`, `crates/bevy_sprite/src/sprite.rs:145`, `crates/bevy_math/src/rects/rect.rs:249`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -84,7 +84,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-005 Zero sized sprite never contains points
 
-If the sprite size has a zero width or zero height, then the Hearth sprite component shall return an error carrying the centred and y flipped local point.
+If the sprite size has a zero width or zero height, then the Hearth sprite component shall return an error carrying the local point relative to the sprite centre after negating x for a flip x sprite and negating y for a sprite without flip y.
 
 #### Scenario: Acceptance
 
@@ -98,19 +98,19 @@ If the sprite size has a zero width or zero height, then the Hearth sprite compo
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-005 fails
 
-Source: Bevy v0.20.1 `crates/bevy_sprite/src/sprite.rs:128`, `crates/bevy_sprite/src/sprite.rs:618`.
+Source: Bevy v0.20.1 `crates/bevy_sprite/src/sprite.rs:114`, `crates/bevy_sprite/src/sprite.rs:119`, `crates/bevy_sprite/src/sprite.rs:124`, `crates/bevy_sprite/src/sprite.rs:128`, `crates/bevy_sprite/src/sprite.rs:618`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-006 Image mode helper queries
 
-The Hearth sprite image mode shall report slice use only for the sliced and tiled modes, return the scaling mode only for the scale mode, and report the slice border as out of bounds exactly for borders whose min inset plus max inset reaches the image size on an axis.
+The Hearth sprite image mode shall report slice use only for the sliced and tiled modes, return the scaling mode only for the scale mode, and report the slice border as out of bounds exactly for a sliced mode whose min inset plus max inset is greater than or equal to the image size on at least one axis.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a sliced image mode with border all 10
-- **WHEN** slice_border_out_of_bounds is asked for image sizes 20 by 40 and 21 by 40
-- **THEN** the answers are true and false
+- **WHEN** slice_border_out_of_bounds is asked for image sizes 20 by 40, 40 by 20 and 21 by 40, and a tiled mode is asked for 1 by 1
+- **THEN** the answers are true, true, false and false
 
 #### Scenario: Negative control
 
@@ -144,7 +144,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-008 Sprite bounds from size and anchor
 
-When a sprite without a frustum culling opt out is added or its sprite or anchor changes, the Hearth sprite plugin shall set its bounding box centre to minus anchor times size and its half extents to half the size with zero depth, taking size from custom size, then rect, then atlas rect or image size.
+When a sprite with neither a frustum culling opt out nor an automatic bounds opt out is added without bounds or has its sprite or anchor changed, the Hearth sprite plugin shall set its bounding box centre to minus anchor times size and its half extents to half the size with zero depth, taking size from custom size, then rect size, then the atlas rect for atlas sprites or the loaded image size otherwise, and leave the bounds of a sprite with no available size unset or unchanged.
 
 #### Scenario: Acceptance
 
@@ -158,7 +158,7 @@ When a sprite without a frustum culling opt out is added or its sprite or anchor
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-008 fails
 
-Source: Bevy v0.20.1 `crates/bevy_sprite/src/lib.rs:64`, `crates/bevy_sprite/src/lib.rs:107`, `crates/bevy_sprite/src/lib.rs:166`, `crates/bevy_sprite/src/lib.rs:186`.
+Source: Bevy v0.20.1 `crates/bevy_sprite/src/lib.rs:71`, `crates/bevy_sprite/src/lib.rs:130`, `crates/bevy_sprite/src/lib.rs:138`, `crates/bevy_sprite/src/lib.rs:166`, `crates/bevy_sprite/src/lib.rs:181`, `crates/bevy_sprite/src/lib.rs:196`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

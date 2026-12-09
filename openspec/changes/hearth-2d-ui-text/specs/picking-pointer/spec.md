@@ -24,7 +24,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-405 Pointer map tracks pointer entities
 
-When a pointer identifier is inserted on or removed from an entity, the Hearth picking pointer shall add or delete the matching identifier to entity entry in the pointer map, so that a map lookup of that identifier returns the entity only for identifiers present on a live entity.
+When a pointer identifier is inserted on or removed from an entity, the Hearth picking pointer shall set the pointer map entry of that identifier to that entity on insertion, replacing any earlier entity, and delete the pointer map entry of that identifier on removal regardless of which entity the entry names.
 
 #### Scenario: Acceptance
 
@@ -44,7 +44,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-406 Press state follows pointer input
 
-When the pointer input receiver reads a press, release or move message, the Hearth picking pointer shall set the matching button flag to true on press, clear it on release, and store the message location as the pointer location on move, only on the entity whose identifier matches the message.
+When the pointer input receiver reads a pointer input message, the Hearth picking pointer shall update only the entities whose identifier matches the message by setting the matching button flag to true for a press, clearing it for a release, storing the message location as the pointer location for a move, and leaving the press state and location unchanged for scroll and cancel messages.
 
 #### Scenario: Acceptance
 
@@ -58,7 +58,7 @@ When the pointer input receiver reads a press, release or move message, the Hear
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-406 fails
 
-Source: Bevy v0.20.1 `crates/bevy_picking/src/pointer.rs:129`, `crates/bevy_picking/src/pointer.rs:147`, `crates/bevy_picking/src/pointer.rs:155`, `crates/bevy_picking/src/pointer.rs:176`, `crates/bevy_picking/src/pointer.rs:326`.
+Source: Bevy v0.20.1 `crates/bevy_picking/src/pointer.rs:326`, `crates/bevy_picking/src/pointer.rs:332`, `crates/bevy_picking/src/pointer.rs:345`, `crates/bevy_picking/src/pointer.rs:358`, `crates/bevy_picking/src/pointer.rs:365`, `crates/bevy_picking/src/pointer.rs:147`, `crates/bevy_picking/src/pointer.rs:176`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -84,7 +84,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-408 Location viewport containment
 
-The Hearth picking pointer shall report a location as inside a camera viewport only for a location whose render target equals the camera target normalised against the single primary window and whose position lies in the camera logical viewport rectangle, reporting false for every location in a world without exactly one primary window.
+The Hearth picking pointer shall report a location as inside a camera viewport only for a location whose render target equals the camera render target normalised against the single primary window and whose position lies in the camera logical viewport rectangle with its edges included, reporting false in a world without exactly one primary window and for a camera without a logical viewport.
 
 #### Scenario: Acceptance
 
@@ -98,7 +98,7 @@ The Hearth picking pointer shall report a location as inside a camera viewport o
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-408 fails
 
-Source: Bevy v0.20.1 `crates/bevy_picking/src/pointer.rs:193`, `crates/bevy_picking/src/pointer.rs:201`, `crates/bevy_picking/src/pointer.rs:228`.
+Source: Bevy v0.20.1 `crates/bevy_picking/src/pointer.rs:228`, `crates/bevy_picking/src/pointer.rs:234`, `crates/bevy_picking/src/pointer.rs:245`, `crates/bevy_math/src/rects/rect.rs:249`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

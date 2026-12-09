@@ -84,7 +84,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-248 Focus cause and autofocus
 
-When an entity with the autofocus component is spawned or gains that component, the Hearth input focus plugin shall set input focus to that entity with cause Auto.
+When the autofocus component is added to an entity while the input focus resource exists, the Hearth input focus plugin shall set input focus to that entity with cause Auto.
 
 #### Scenario: Acceptance
 
@@ -98,7 +98,7 @@ When an entity with the autofocus component is spawned or gains that component, 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-248 fails
 
-Source: Bevy v0.20.1 `crates/bevy_input_focus/src/autofocus.rs:26`, `crates/bevy_input_focus/src/gained_and_lost.rs:16`.
+Source: Bevy v0.20.1 `crates/bevy_input_focus/src/autofocus.rs:23`, `crates/bevy_input_focus/src/autofocus.rs:26`, `crates/bevy_input_focus/src/gained_and_lost.rs:16`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -124,7 +124,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-250 Focused input dispatch and bubbling
 
-When a keyboard, gamepad button or mouse wheel message arrives in PreUpdate, the Hearth input dispatch plugin shall trigger a focused-input event on the focused entity, or on the primary window for an empty focus, that bubbles through parents and then to the window.
+When a keyboard, gamepad button or mouse wheel message whose Cargo feature is enabled arrives in PreUpdate while exactly one primary window exists, the Hearth input dispatch plugin shall trigger a focused-input event on the focused entity, or on the primary window for an empty focus, that bubbles through parents and then to the window.
 
 #### Scenario: Acceptance
 
@@ -138,7 +138,7 @@ When a keyboard, gamepad button or mouse wheel message arrives in PreUpdate, the
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-250 fails
 
-Source: Bevy v0.20.1 `crates/bevy_input_focus/src/lib.rs:394`, `crates/bevy_input_focus/src/lib.rs:243`, `crates/bevy_input_focus/src/lib.rs:347`.
+Source: Bevy v0.20.1 `crates/bevy_input_focus/src/lib.rs:394`, `crates/bevy_input_focus/src/lib.rs:401`, `crates/bevy_input_focus/src/lib.rs:243`, `crates/bevy_input_focus/src/lib.rs:347`.
 
 Bridge ops: `canvas_add_key_listener`.
 
@@ -204,7 +204,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-254 Acquire focus selects tab index target
 
-When an acquire-focus request reaches an entity with a tab index that is not a window, the Hearth input focus plugin shall stop the request and set input focus to that entity with cause Navigated.
+When an acquire-focus request reaches an entity with a tab index that is not a window, the Hearth tab navigation observer shall stop the request and set input focus to that entity with cause Navigated, leaving an entity that already holds focus unchanged.
 
 #### Scenario: Acceptance
 
@@ -218,13 +218,13 @@ When an acquire-focus request reaches an entity with a tab index that is not a w
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-254 fails
 
-Source: Bevy v0.20.1 `crates/bevy_input_focus/src/tab_navigation.rs:389`, `crates/bevy_input_focus/src/pointer_focus.rs:94`, `crates/bevy_input_focus/src/pointer_focus.rs:29`.
+Source: Bevy v0.20.1 `crates/bevy_input_focus/src/tab_navigation.rs:389`, `crates/bevy_input_focus/src/tab_navigation.rs:399`, `crates/bevy_input_focus/src/tab_navigation.rs:411`, `crates/bevy_input_focus/src/pointer_focus.rs:98`.
 
 Bridge ops: `canvas_add_pointer_listener`.
 
 ### Requirement: HUI-255 Pointer press acquires focus
 
-When a pointer press reaches the entity it originally targeted, the Hearth pointer focus plugin shall set focus-visible to false and trigger one acquire-focus request on that entity with the primary window.
+Where the bevy_picking feature is enabled, the Hearth pointer focus plugin shall respond to a pointer press at its original target by setting focus-visible to false and triggering one acquire-focus request on that entity with the primary window, sending no request for zero or several primary windows.
 
 #### Scenario: Acceptance
 
@@ -238,6 +238,6 @@ When a pointer press reaches the entity it originally targeted, the Hearth point
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-255 fails
 
-Source: Bevy v0.20.1 `crates/bevy_input_focus/src/pointer_focus.rs:39`, `crates/bevy_input_focus/src/pointer_focus.rs:41`, `crates/bevy_input_focus/src/pointer_focus.rs:46`.
+Source: Bevy v0.20.1 `crates/bevy_input_focus/src/pointer_focus.rs:39`, `crates/bevy_input_focus/src/pointer_focus.rs:41`, `crates/bevy_input_focus/src/pointer_focus.rs:45`, `crates/bevy_input_focus/src/lib.rs:32`.
 
 Bridge ops: `canvas_add_pointer_listener`.

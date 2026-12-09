@@ -24,13 +24,13 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-324 Unknown theme token yields fuchsia
 
-If a design token has no semantic assignment or its semantic token has no color, then the Hearth feathers theme shall return the basic fuchsia color and log one warning per message.
+If a design token has no semantic assignment, or its semantic token has neither an override at the requested surface level nor a base color, then the Hearth feathers theme shall return the basic fuchsia color and log a warning at most once per process for each of the two cases, not once per token.
 
 #### Scenario: Acceptance
 
 - **GIVEN** an empty default UI theme
-- **WHEN** the color of design token feathers.window.bg is looked up
-- **THEN** the result equals the basic palette fuchsia color
+- **WHEN** the colors of design tokens feathers.window.bg and then feathers.text.main are looked up
+- **THEN** both results equal the basic palette fuchsia color and exactly one missing-token warning is logged
 
 #### Scenario: Negative control
 
@@ -38,7 +38,7 @@ If a design token has no semantic assignment or its semantic token has no color,
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-324 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/theme.rs:147`, `crates/bevy_feathers/src/theme.rs:150`, `crates/bevy_feathers/src/theme.rs:162`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/theme.rs:147`, `crates/bevy_feathers/src/theme.rs:148`, `crates/bevy_feathers/src/theme.rs:162`, `crates/bevy_log/src/once.rs:35`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -124,41 +124,43 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-329 Theme change recolors themed entities
 
-When the UI theme resource changes or an entity surface context changes, the Hearth feathers theme shall recompute the background, border and text colors of the affected themed entities in the prepare UI set of post update.
+When the UI theme resource changes or an entity surface context changes, the Hearth feathers theme shall recompute, in the prepare UI set of post update, the theme background color, theme border color and direct theme text color of every themed entity or of the changed entity, and on a UI theme change also the propagated text color of every inheritable theme text color.
+
+Deviation from Bevy v0.20.1: Bevy update_theme never recomputes colors from an inheritable theme text color, which are resolved once at insert, so inherited text keeps the old theme after a swap, contradicting the UiTheme doc that overwriting the resource changes the theme; Hearth re-resolves and re-propagates them on a theme change, citing `crates/bevy_feathers/src/theme.rs:167`, `crates/bevy_feathers/src/theme.rs:244`, `crates/bevy_feathers/src/theme.rs:334` (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an entity with theme background color window.bg under an empty theme, showing fuchsia
-- **WHEN** the UI theme resource is replaced with the dark theme and one update runs
-- **THEN** the background color equals GRAY_0
+- **GIVEN** an entity with theme background color window.bg and a parent with inheritable theme text color text.main over a themed text child, all under an empty theme and showing fuchsia
+- **WHEN** the UI theme resource is replaced with the dark theme and two updates run
+- **THEN** the background color equals GRAY_0 and the themed text child color equals LIGHT_GRAY_1
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that keeps the stale fuchsia color until the component is reinserted
+- **GIVEN** a fault-injected Hearth build that reproduces Bevy and leaves the inherited text color fuchsia after the theme swap
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-329 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/theme.rs:233`, `crates/bevy_feathers/src/theme.rs:244`, `crates/bevy_feathers/src/theme.rs:265`, `crates/bevy_feathers/src/lib.rs:107`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/theme.rs:233`, `crates/bevy_feathers/src/theme.rs:244`, `crates/bevy_feathers/src/theme.rs:258`, `crates/bevy_feathers/src/theme.rs:265`, `crates/bevy_feathers/src/lib.rs:107`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-330 Inherited text color and font
 
-When an inheritable theme text color or an inheritable font is inserted on an entity, the Hearth feathers theme shall propagate the resolved text color or the text font with that font, size and weight to every descendant marked as themed text in the propagate UI set.
+When an inheritable theme text color or an inheritable font is inserted on an entity, the Hearth feathers theme shall propagate, in the propagate UI set of post update, the text color resolved at insert time from the entity surface level, or a text font with that font, size and weight and default other fields, to each descendant reached through an unbroken chain of themed text entities, skipping the source entity itself.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a parent with inheritable font REGULAR size 14 weight normal and a themed text child
+- **GIVEN** a parent with inheritable font REGULAR size 14 weight normal, a themed text child, and a text grandchild under a plain node child that lacks the themed text marker
 - **WHEN** one update runs
-- **THEN** the child text font has size 14 and the regular Fira Sans handle
+- **THEN** the themed child text font has size 14 and the regular Fira Sans handle, and the grandchild under the plain node keeps its default text font
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that applies the font to the parent only
+- **GIVEN** a fault-injected Hearth build that propagates the font through nodes lacking the themed text marker
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-330 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/theme.rs:213`, `crates/bevy_feathers/src/theme.rs:231`, `crates/bevy_feathers/src/font_styles.rs:22`, `crates/bevy_feathers/src/font_styles.rs:33`, `crates/bevy_feathers/src/lib.rs:82`, `crates/bevy_feathers/src/lib.rs:93`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/theme.rs:334`, `crates/bevy_feathers/src/font_styles.rs:33`, `crates/bevy_feathers/src/lib.rs:82`, `crates/bevy_feathers/src/lib.rs:91`, `crates/bevy_app/src/propagate.rs:35`, `crates/bevy_app/src/propagate.rs:346`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
@@ -264,7 +266,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-336 Window text and button tokens
 
-The Hearth feathers token table shall key each window, focus, text and button design token by its Bevy dotted string under the feathers prefix and assign it in the dark theme to it to the same semantic token as Bevy.
+The Hearth feathers token table shall key each window, focus, text and button design token by its Bevy dotted string under the feathers prefix, each assigned in the dark theme to the same semantic token as Bevy.
 
 #### Scenario: Acceptance
 
@@ -278,13 +280,13 @@ The Hearth feathers token table shall key each window, focus, text and button de
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-336 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/tokens.rs:38`, `crates/bevy_feathers/src/dark_theme.rs:109`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/tokens.rs:10`, `crates/bevy_feathers/src/tokens.rs:38`, `crates/bevy_feathers/src/dark_theme.rs:99`, `crates/bevy_feathers/src/dark_theme.rs:109`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-337 Slider and scrollbar tokens
 
-The Hearth feathers token table shall key each slider and scrollbar design token by its Bevy dotted string under the feathers prefix and assign it in the dark theme to it to the same semantic token as Bevy.
+The Hearth feathers token table shall key each slider and scrollbar design token by its Bevy dotted string under the feathers prefix, each assigned in the dark theme to the same semantic token as Bevy.
 
 #### Scenario: Acceptance
 
@@ -298,13 +300,13 @@ The Hearth feathers token table shall key each slider and scrollbar design token
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-337 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/tokens.rs:79`, `crates/bevy_feathers/src/dark_theme.rs:137`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/tokens.rs:71`, `crates/bevy_feathers/src/tokens.rs:95`, `crates/bevy_feathers/src/dark_theme.rs:133`, `crates/bevy_feathers/src/dark_theme.rs:144`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-338 Checkbox tokens
 
-The Hearth feathers token table shall key each checkbox design token by its Bevy dotted string under the feathers prefix and assign it in the dark theme to it to the same semantic token as Bevy.
+The Hearth feathers token table shall key each checkbox design token by its Bevy dotted string under the feathers prefix, each assigned in the dark theme to the same semantic token as Bevy.
 
 #### Scenario: Acceptance
 
@@ -318,13 +320,13 @@ The Hearth feathers token table shall key each checkbox design token by its Bevy
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-338 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/tokens.rs:114`, `crates/bevy_feathers/src/dark_theme.rs:152`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/tokens.rs:105`, `crates/bevy_feathers/src/dark_theme.rs:148`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-339 Radio button tokens
 
-The Hearth feathers token table shall key each radio button design token by its Bevy dotted string under the feathers prefix and assign it in the dark theme to it to the same semantic token as Bevy.
+The Hearth feathers token table shall key each radio button design token by its Bevy dotted string under the feathers prefix, each assigned in the dark theme to the same semantic token as Bevy.
 
 #### Scenario: Acceptance
 
@@ -338,13 +340,15 @@ The Hearth feathers token table shall key each radio button design token by its 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-339 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/tokens.rs:202`, `crates/bevy_feathers/src/dark_theme.rs:218`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/tokens.rs:161`, `crates/bevy_feathers/src/dark_theme.rs:193`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-340 Toggle switch tokens
 
-The Hearth feathers token table shall key each toggle switch design token by its Bevy dotted string under the feathers prefix and assign it in the dark theme to it to the same semantic token as Bevy.
+The Hearth feathers token table shall key each toggle switch design token by its Bevy dotted string under the feathers prefix, each assigned in the dark theme to the same semantic token as Bevy.
+
+Known Bevy quirk, copied (council rule Q5-rule): the switch border pressed token is keyed feathers.switch.border.hover.pressed, `crates/bevy_feathers/src/tokens.rs:240`, and the checked pressed switch background maps to fill.solid.pressed rather than fill.accent.pressed, `crates/bevy_feathers/src/dark_theme.rs:231`.
 
 #### Scenario: Acceptance
 
@@ -358,13 +362,13 @@ The Hearth feathers token table shall key each toggle switch design token by its
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-340 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/tokens.rs:240`, `crates/bevy_feathers/src/dark_theme.rs:241`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/tokens.rs:217`, `crates/bevy_feathers/src/tokens.rs:240`, `crates/bevy_feathers/src/dark_theme.rs:225`, `crates/bevy_feathers/src/dark_theme.rs:241`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-341 Color plane menu and text input tokens
 
-The Hearth feathers token table shall key each color plane, menu and text input design token by its Bevy dotted string under the feathers prefix and assign it in the dark theme to it to the same semantic token as Bevy.
+The Hearth feathers token table shall key each color plane, menu and text input design token by its Bevy dotted string under the feathers prefix, each assigned in the dark theme to the same semantic token as Bevy.
 
 #### Scenario: Acceptance
 
@@ -378,13 +382,13 @@ The Hearth feathers token table shall key each color plane, menu and text input 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-341 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/tokens.rs:323`, `crates/bevy_feathers/src/dark_theme.rs:300`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/tokens.rs:308`, `crates/bevy_feathers/src/tokens.rs:313`, `crates/bevy_feathers/src/tokens.rs:333`, `crates/bevy_feathers/src/dark_theme.rs:293`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-342 Pane group list and dialog tokens
 
-The Hearth feathers token table shall key each pane, subpane, group, list row and dialog design token by its Bevy dotted string under the feathers prefix and assign it in the dark theme to it to the same semantic token as Bevy.
+The Hearth feathers token table shall key each pane, subpane, group, list row and dialog design token by its Bevy dotted string under the feathers prefix, each assigned in the dark theme to the same semantic token as Bevy.
 
 #### Scenario: Acceptance
 
@@ -398,13 +402,13 @@ The Hearth feathers token table shall key each pane, subpane, group, list row an
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-342 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/tokens.rs:360`, `crates/bevy_feathers/src/dark_theme.rs:316`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/tokens.rs:360`, `crates/bevy_feathers/src/tokens.rs:410`, `crates/bevy_feathers/src/dark_theme.rs:316`, `crates/bevy_feathers/src/dark_theme.rs:343`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-343 Semantic token names
 
-The Hearth feathers token table shall define the 33 semantic tokens with the Bevy dotted names for surfaces, borders, text, the accent, solid, item and field fill tiers, axes and the focus ring.
+The Hearth feathers token table shall define the 33 semantic tokens with the Bevy dotted names: 8 surfaces, border.default, 4 text tokens, the accent and solid fill tiers of 4, the item and field fill tiers of 3, fill.none, 4 axes and focus.ring.
 
 #### Scenario: Acceptance
 

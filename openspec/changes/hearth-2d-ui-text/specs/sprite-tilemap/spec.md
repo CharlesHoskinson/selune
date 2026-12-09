@@ -24,13 +24,13 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-036 Tilemap chunk mesh material and updates
 
-When a tilemap chunk is inserted with tile data of length width times height, the Hearth tilemap chunk shall attach a rectangle mesh of chunk size times tile size shared per size together with a tilemap material that is rewritten on each tile data change.
+When a tilemap chunk is inserted while its tile data length equals chunk width times height, the Hearth tilemap chunk shall attach a rectangle mesh of chunk size times tile display size taken from a per size mesh cache and a new tilemap material holding the tileset, a new tile data image of the packed tiles and the chunk alpha mode.
 
 #### Scenario: Acceptance
 
 - **GIVEN** two chunks of 4 by 4 tiles with display size 8 by 8 and tile data of length 16
-- **WHEN** the chunks are inserted and the tile data of the first is then changed
-- **THEN** both share one 32 by 32 mesh handle and the first chunk tile data image holds the new packed tiles
+- **WHEN** the chunks are inserted
+- **THEN** both share one 32 by 32 mesh handle and each holds its own tilemap material and tile data image
 
 #### Scenario: Negative control
 
@@ -38,7 +38,7 @@ When a tilemap chunk is inserted with tile data of length width times height, th
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-036 fails
 
-Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:37`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:152`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:169`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:199`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:251`.
+Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:137`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:152`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:164`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:169`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:171`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:187`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
@@ -124,20 +124,42 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-041 Tilemap chunk rejects wrong tile data length
 
-If tilemap chunk tile data length differs from chunk width times height, then the Hearth tilemap chunk shall not build or update the chunk mesh, material or tile data image.
+If tilemap chunk tile data length differs from chunk width times height, then the Hearth tilemap chunk shall skip building or updating the chunk mesh, material and tile data image and log a warning that names the expected length before the actual length.
+
+Deviation from Bevy v0.20.1: on tile data updates Bevy formats its "Expected {}, got {}" warning with the actual length first and the expected length second (`crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:215`), unlike its insert hook (`crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:154`); Hearth reports expected then actual on both paths (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a 4 by 4 chunk inserted with tile data of length 15
-- **WHEN** the chunk is inserted
-- **THEN** no mesh or material is attached and a warning naming the expected length 16 and the actual length 15 is logged
+- **GIVEN** a 4 by 4 chunk inserted with tile data of length 15, and a second valid 4 by 4 chunk
+- **WHEN** the first chunk is inserted, and the tile data of the second is then replaced with data of length 17 and one update runs
+- **THEN** the first chunk gets no mesh or material and a warning says expected 16, got 15, and the second chunk image is unchanged and a warning says expected 16, got 17
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that accepts tile data of the wrong length
+- **GIVEN** a fault-injected Hearth build that reproduces Bevy and logs expected 17, got 16 on the update path
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-041 fails
 
-Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:152`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:213`.
+Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:152`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:161`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:213`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:222`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
+
+### Requirement: HUI-449 Tilemap chunk tile data updates
+
+When the tile data of a tilemap chunk that holds a tilemap material changes and its length equals chunk width times height, the Hearth tilemap chunk shall replace the bytes of the material tile data image with the newly packed tiles and mark the material changed while keeping its fields.
+
+#### Scenario: Acceptance
+
+- **GIVEN** an inserted 4 by 4 chunk with tile data of length 16 whose first tile has tileset index 0
+- **WHEN** the first tile is set to tileset index 7 and one update runs
+- **THEN** the chunk keeps the same material and tile data image handles, the first packed u16 of the image is 7, and the material reports a change
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that ignores tile data changes after insertion
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HUI-449 fails
+
+Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:199`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:207`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:229`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:236`, `crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:250`.
+
+Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.

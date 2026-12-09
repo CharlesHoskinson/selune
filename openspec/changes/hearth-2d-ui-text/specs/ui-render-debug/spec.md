@@ -4,7 +4,7 @@
 
 ### Requirement: HUI-240 Debug options defaults and toggle
 
-The Hearth UI debug overlay shall default its global and per-node options to disabled, line width 1, border box outline on, padding, content and scrollbar outlines off, no color override and hidden, clipped and sharp-corner display off, and invert the enabled flag on toggle.
+Where the bevy_ui_debug feature is enabled, the Hearth UI debug overlay shall default its global and per-node options to disabled, line width 1, border box outline on, padding, content and scrollbar outlines off, no color override and hidden, clipped and sharp-corner display off, and invert the enabled flag on toggle.
 
 #### Scenario: Acceptance
 
@@ -18,13 +18,13 @@ The Hearth UI debug overlay shall default its global and per-node options to dis
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-240 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_render/src/debug_overlay.rs:41`, `crates/bevy_ui_render/src/debug_overlay.rs:65`, `crates/bevy_ui_render/src/debug_overlay.rs:70`, `crates/bevy_ui_render/src/debug_overlay.rs:109`, `crates/bevy_ui_render/src/debug_overlay.rs:133`, `crates/bevy_ui_render/src/debug_overlay.rs:138`.
+Source: Bevy v0.20.1 `crates/bevy_ui_render/src/lib.rs:22`, `crates/bevy_ui_render/src/debug_overlay.rs:41`, `crates/bevy_ui_render/src/debug_overlay.rs:65`, `crates/bevy_ui_render/src/debug_overlay.rs:70`, `crates/bevy_ui_render/src/debug_overlay.rs:109`, `crates/bevy_ui_render/src/debug_overlay.rs:133`, `crates/bevy_ui_render/src/debug_overlay.rs:138`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-241 Debug outlines draw above all UI
 
-While the effective debug options of a visible UI node are enabled, the Hearth UI debug overlay shall extract outlines with sort key equal to the UI stack length plus the node stack index, in the override color or else a per-entity dispersed hue, with the node clip removed for options with clipped display on.
+Where the bevy_ui_debug feature is enabled, the Hearth UI debug overlay shall extract outlines for each changed node whose per-node debug options, or else the global options, are enabled, with sort key equal to the UI stack length plus the node stack index, in the override color or else a per-entity dispersed hue, with the node clip removed for options with clipped display on.
 
 #### Scenario: Acceptance
 
@@ -38,7 +38,7 @@ While the effective debug options of a visible UI node are enabled, the Hearth U
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-241 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_render/src/debug_overlay.rs:172`, `crates/bevy_ui_render/src/debug_overlay.rs:200`, `crates/bevy_ui_render/src/debug_overlay.rs:212`, `crates/bevy_ui_render/src/debug_overlay.rs:215`, `crates/bevy_ui_render/src/debug_overlay.rs:234`.
+Source: Bevy v0.20.1 `crates/bevy_ui_render/src/debug_overlay.rs:172`, `crates/bevy_ui_render/src/lib.rs:283`, `crates/bevy_ui_render/src/debug_overlay.rs:200`, `crates/bevy_ui_render/src/debug_overlay.rs:212`, `crates/bevy_ui_render/src/debug_overlay.rs:215`, `crates/bevy_ui_render/src/debug_overlay.rs:234`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -64,20 +64,22 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-243 Debug outlines follow selected boxes
 
-Where debug outlines are enabled for a UI node, the Hearth UI debug overlay shall outline the border box with the node radii, the padding box with the inner radii, the content box with square corners and each scrollbar gutter and thumb with square corners for each box option that is on, with line width divided by the node inverse scale factor.
+Where debug outlines are enabled for a UI node, the Hearth UI debug overlay shall outline each non-empty border box with the node radii, padding box with the inner radii, content box with square corners and scrollbar gutter and thumb with square corners for each box option that is on, drawing every outline with square corners for options with sharp-corner display (ignore border radius) on, with line width divided by the node inverse scale factor.
+
+Deviation from Bevy v0.20.1: Bevy never reads ignore_border_radius and always draws the border box with the node radii and the padding box with the inner radii, although the field is documented to draw sharp corners; Hearth honours the documented contract and uses zero radii when the option is on, citing `crates/bevy_ui_render/src/debug_overlay.rs:60`, `crates/bevy_ui_render/src/debug_overlay.rs:128`, `crates/bevy_ui_render/src/debug_overlay.rs:257` (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a 100 by 40 node with border 5, padding 5, scale factor 2 and border, padding and content outlines on with line width 1
 - **WHEN** the debug overlay is extracted
-- **THEN** three outlines of sizes 100 by 40, 90 by 30 and 80 by 20 exist with line thickness 2
+- **THEN** three outlines of sizes 100 by 40, 90 by 30 and 80 by 20 exist with line thickness 2, and with a node border radius of 8 and ignore border radius on, all three outlines have corner radius 0
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that outlines only the border box when padding outlines are on
+- **GIVEN** a fault-injected Hearth build that, like Bevy v0.20.1, ignores the ignore border radius option and draws the border box outline with radius 8
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-243 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_render/src/debug_overlay.rs:216`, `crates/bevy_ui_render/src/debug_overlay.rs:254`, `crates/bevy_ui_render/src/debug_overlay.rs:260`, `crates/bevy_ui_render/src/debug_overlay.rs:267`, `crates/bevy_ui_render/src/debug_overlay.rs:275`.
+Source: Bevy v0.20.1 `crates/bevy_ui_render/src/debug_overlay.rs:216`, `crates/bevy_ui_render/src/debug_overlay.rs:220`, `crates/bevy_ui_render/src/debug_overlay.rs:254`, `crates/bevy_ui_render/src/debug_overlay.rs:260`, `crates/bevy_ui_render/src/debug_overlay.rs:267`, `crates/bevy_ui_render/src/debug_overlay.rs:275`, `crates/bevy_ui_render/src/debug_overlay.rs:60`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).

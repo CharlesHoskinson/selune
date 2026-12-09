@@ -24,7 +24,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-162 Node style maps onto taffy style
 
-When a UI node is converted for layout, the Hearth UI layout shall copy display, box sizing, overflow, position, flex, alignment, inset, margin, padding, border, size, min and max size, aspect ratio, gap and grid fields into the taffy style, scale the scrollbar width by the scale factor, and set item-is-table to false and text align to auto.
+When a UI node is converted for layout, the Hearth UI layout shall copy display, box sizing, overflow, position, direction, flex, alignment, inset, margin, padding, border, size, min and max size, aspect ratio, gap and grid fields into the taffy style, scale the scrollbar width by the scale factor, and set item-is-table to false and text align to auto.
 
 #### Scenario: Acceptance
 
@@ -44,7 +44,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-163 Layout context default values
 
-The Hearth UI layout shall define the default layout context as scale factor 1, physical size 0 by 0 and em and rem sizes of 20 pixels, and the test layout context as the default with physical size 1000 by 1000.
+The Hearth UI layout shall define the default layout context as scale factor 1, physical size 0 by 0 and em and rem sizes of 20 pixels, and in test builds a test layout context equal to the default with physical size 1000 by 1000.
 
 #### Scenario: Acceptance
 
@@ -58,7 +58,7 @@ The Hearth UI layout shall define the default layout context as scale factor 1, 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-163 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/layout/mod.rs:40`, `crates/bevy_ui/src/layout/mod.rs:65`, `crates/bevy_ui/src/layout/mod.rs:71`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/layout/mod.rs:40`, `crates/bevy_ui/src/layout/mod.rs:65`, `crates/bevy_ui/src/layout/mod.rs:71`, `crates/bevy_text/src/text.rs:868`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -124,7 +124,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-167 Children sync mirrors UI children
 
-When the UI children of a node change or a child gains a node, the Hearth UI layout shall set the taffy children of that node to the taffy nodes of its non-fixed UI children in order and remove the viewport nodes of children that were roots.
+When the UI children of a node that has a taffy node change, that node is newly added, or one of its UI children gains a node or gains or loses the fixed node marker, the Hearth UI layout shall set the taffy children of that node to the taffy nodes of its non-fixed UI children in order, skipping children without a taffy node, and remove the viewport nodes of children that were roots.
 
 #### Scenario: Acceptance
 
@@ -138,7 +138,7 @@ When the UI children of a node change or a child gains a node, the Hearth UI lay
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-167 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/layout/ui_surface.rs:158`, `crates/bevy_ui/src/layout/ui_surface.rs:178`, `crates/bevy_ui/src/layout/mod.rs:216`, `crates/bevy_ui/src/layout/mod.rs:235`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/layout/mod.rs:224`, `crates/bevy_ui/src/layout/mod.rs:233`, `crates/bevy_ui/src/layout/ui_surface.rs:158`, `crates/bevy_ui/src/layout/ui_surface.rs:290`, `crates/bevy_ui/src/layout/mod.rs:204`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -244,7 +244,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-173 Content size measures leaf nodes
 
-While a UI node has a content size measure, the Hearth UI layout shall size the content box of the node from the measure result plus padding and border, and size a node whose content size was cleared at 0 by 0 with no measure.
+When a UI node is laid out as a taffy leaf, the Hearth UI layout shall size its content box from the result of its content size measure, or 0 by 0 for a node with no measure or a cleared measure, and add its padding and border.
 
 #### Scenario: Acceptance
 
@@ -258,7 +258,7 @@ While a UI node has a content size measure, the Hearth UI layout shall size the 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-173 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/measurement.rs:141`, `crates/bevy_ui/src/measurement.rs:149`, `crates/bevy_ui/src/measurement.rs:154`, `crates/bevy_ui/src/measurement.rs:159`, `crates/bevy_ui/src/measurement.rs:127`, `crates/bevy_ui/src/layout/mod.rs:163`, `crates/bevy_ui/src/layout/ui_surface.rs:150`, `crates/bevy_ui/src/layout/ui_surface.rs:185`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/layout/ui_surface.rs:249`, `crates/bevy_ui/src/layout/ui_surface.rs:281`, `crates/bevy_ui/src/layout/mod.rs:163`, `crates/bevy_ui/src/measurement.rs:127`, `crates/bevy_ui/src/measurement.rs:149`, `crates/bevy_ui/src/measurement.rs:154`, `crates/bevy_ui/src/measurement.rs:159`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -284,7 +284,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-175 Layout values are pixel rounded
 
-While a UI node has no layout config or a layout config with rounding enabled, the Hearth UI layout shall store taffy rounded sizes and positions in the computed node, and store unrounded values for nodes whose layout config disables rounding, with the unrounded size recorded in both cases.
+The Hearth UI layout shall store taffy rounded sizes and positions in the computed node of each node whose own layout config enables rounding or that has no layout config and inherits rounding from its parent, with rounding on for a root without a layout config, store unrounded values otherwise, and record the unrounded size in both cases.
 
 #### Scenario: Acceptance
 
@@ -298,33 +298,33 @@ While a UI node has no layout config or a layout config with rounding enabled, t
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-175 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/layout/ui_surface.rs:309`, `crates/bevy_ui/src/layout/mod.rs:338`, `crates/bevy_ui/src/layout/mod.rs:361`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/layout/mod.rs:338`, `crates/bevy_ui/src/layout/ui_surface.rs:309`, `crates/bevy_ui/src/layout/mod.rs:2529`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-176 Node geometry is written back
 
-When the layout is computed, the Hearth UI layout shall write each node size, content size, border, padding, scrollbar size, em size and rem size to its computed node and set its global transform to the parent transform times its UI transform translated to the node center relative to the parent center.
+When the layout is computed, the Hearth UI layout shall write each node size, unrounded size, inverse scale factor, content size, border, padding, scrollbar size, em size and rem size to its computed node and set its global transform to the parent transform times its UI transform translated to the node center relative to the parent center less the parent scroll position on axes the node does not ignore.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a block layout parent holding A of height 50 with bottom margin 100 and B of height 50 with top margin 50
+- **GIVEN** a root node of 100 by 100 pixels at scale factor 1 with an absolutely positioned 20 by 20 child at left 10 and top 10
 - **WHEN** the layout runs
-- **THEN** the top of B is 100 pixels below the bottom of A
+- **THEN** the root global translation is 50, 50, the child global translation is 20, 20 and the child size is 20 by 20
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that sums collapsed margins to 150
+- **GIVEN** a fault-injected Hearth build that translates each node to its center relative to the parent top left corner
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-176 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/layout/mod.rs:104`, `crates/bevy_ui/src/layout/mod.rs:296`, `crates/bevy_ui/src/layout/mod.rs:357`, `crates/bevy_ui/src/layout/mod.rs:400`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/layout/mod.rs:357`, `crates/bevy_ui/src/layout/mod.rs:365`, `crates/bevy_ui/src/layout/mod.rs:400`, `crates/bevy_ui/src/layout/mod.rs:408`, `crates/bevy_ui/src/layout/mod.rs:272`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-177 Scroll offsets clamp and shift children
 
-When a node with scroll overflow has a scroll position, the Hearth UI layout shall scale it to physical pixels, clamp it between zero and the scrollable extent of the padding box, floor it, store it in the computed node and shift the children by it on scroll axes not ignored by the child.
+When a node has a scroll position, the Hearth UI layout shall scale it to physical pixels on axes whose overflow is scroll and use zero on other axes, clamp it between zero and the scrollable extent of the padding box, floor it, store it in the computed node and shift the children by it on axes not ignored by the child.
 
 #### Scenario: Acceptance
 
@@ -338,7 +338,7 @@ When a node with scroll overflow has a scroll position, the Hearth UI layout sha
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-177 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/layout/mod.rs:352`, `crates/bevy_ui/src/layout/mod.rs:476`, `crates/bevy_ui/src/layout/mod.rs:493`, `crates/bevy_ui/src/layout/mod.rs:498`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/layout/mod.rs:476`, `crates/bevy_ui/src/layout/mod.rs:480`, `crates/bevy_ui/src/layout/mod.rs:493`, `crates/bevy_ui/src/layout/mod.rs:498`, `crates/bevy_ui/src/layout/mod.rs:352`, `crates/bevy_ui/src/layout/mod.rs:2387`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -364,7 +364,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-179 Em and rem sizes drive font relative units
 
-When the text font, the render target or the rem size of a node changes, the Hearth UI layout shall set the node em size from the resolved font size and relayout Em and Rem sized nodes with the new em and rem sizes.
+When the text font or render target of a node with a text font changes, or the rem size changes, the Hearth UI layout shall set the em size of that node to its font size resolved in pixels and relayout the nodes whose em size, rem size or target changed with the new em and rem sizes.
 
 #### Scenario: Acceptance
 
@@ -384,7 +384,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-180 Clip rectangles propagate to descendants
 
-When clipping is updated, the Hearth UI layout shall give each descendant of a node with non-visible overflow the clip rectangle of that node, mark descendants of a display none node as fully clipped, discard the inherited clip at nodes with the override clip or fixed node marker, and remove the clip component from nodes with no inherited clip.
+When clipping is updated, the Hearth UI layout shall give each descendant of a node with non-visible overflow the inherited clip plus the resolved clip rectangle of that node, or a fully clipped value for a node whose transform is not invertible, give a display none node and all its descendants a fully clipped value, discard the inherited clip at nodes with the override clip or fixed node marker, and remove the clip component from nodes with no inherited clip.
 
 #### Scenario: Acceptance
 
@@ -398,19 +398,19 @@ When clipping is updated, the Hearth UI layout shall give each descendant of a n
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-180 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/layout/clipping.rs:13`, `crates/bevy_ui/src/layout/clipping.rs:64`, `crates/bevy_ui/src/layout/clipping.rs:69`, `crates/bevy_ui/src/layout/clipping.rs:82`, `crates/bevy_ui/src/layout/clipping.rs:90`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/layout/clipping.rs:13`, `crates/bevy_ui/src/layout/clipping.rs:64`, `crates/bevy_ui/src/layout/clipping.rs:69`, `crates/bevy_ui/src/layout/clipping.rs:74`, `crates/bevy_ui/src/layout/clipping.rs:90`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-181 Roots propagate target camera and scale
 
-When UI target cameras are propagated, the Hearth UI layout shall give each UI root and all its UI descendants the root target camera or the default UI camera, a scale factor equal to the camera target scaling factor times the UI scale and the camera physical viewport size, use scale 1 with size 0 by 0 for a root without a camera, and remove the root propagation markers from entities that gained a UI parent.
+When UI target cameras are propagated, the Hearth UI layout shall give each UI root and its descendants the root target camera or else the default UI camera, a scale factor equal to the camera target scaling factor, defaulting to 1, times the UI scale and the camera physical viewport size, defaulting to 0 by 0, use scale 1 with size 0 by 0 for a root without a camera, and remove the root propagation markers from entities that have a UI parent.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a camera with target scale factor 10 and physical size 1000 by 500, and a UI root with a great grandchild node
+- **GIVEN** a camera with target scale factor 10 and physical viewport size 1000 by 500, a UI scale of 2, and a UI root with a great grandchild node
 - **WHEN** the propagation runs
-- **THEN** the root and the great grandchild both have that camera as computed target camera and render target info scale 10 with size 1000 by 500
+- **THEN** the root and the great grandchild both have that camera as computed target camera and render target info scale 20 with size 1000 by 500
 
 #### Scenario: Negative control
 
@@ -418,13 +418,13 @@ When UI target cameras are propagated, the Hearth UI layout shall give each UI r
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-181 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/update.rs:19`, `crates/bevy_ui/src/update.rs:46`, `crates/bevy_ui/src/update.rs:57`, `crates/bevy_ui/src/update.rs:37`, `crates/bevy_ui/src/lib.rs:132`, `crates/bevy_ui/src/lib.rs:134`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/update.rs:19`, `crates/bevy_ui/src/update.rs:37`, `crates/bevy_ui/src/update.rs:46`, `crates/bevy_ui/src/update.rs:57`, `crates/bevy_ui/src/lib.rs:173`, `crates/bevy_ui/src/lib.rs:180`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-182 UI plugin resources and system sets
 
-When the UI plugin is added, the Hearth UI layout shall initialise the layout surface, a UI scale of 1 and an empty UI stack, run the focus system in the focus set of the pre update schedule following input, chain the prepare, propagate, content, layout and post layout sets in the post update schedule, and run the stack system in the stack set of the post update schedule.
+When the UI plugin is added, the Hearth UI layout shall initialise the layout surface, a UI scale of 1 and an empty UI stack, run the focus system in the focus set of the pre update schedule after input, weakly chain the camera update, prepare, propagate, content, layout and post layout sets in the post update schedule with prepare after animation, and run the stack system in the stack set and clipping in the post layout set of the post update schedule.
 
 #### Scenario: Acceptance
 
@@ -438,13 +438,13 @@ When the UI plugin is added, the Hearth UI layout shall initialise the layout su
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-182 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/lib.rs:97`, `crates/bevy_ui/src/lib.rs:101`, `crates/bevy_ui/src/lib.rs:148`, `crates/bevy_ui/src/lib.rs:157`, `crates/bevy_ui/src/lib.rs:183`, `crates/bevy_ui/src/lib.rs:204`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/lib.rs:150`, `crates/bevy_ui/src/lib.rs:167`, `crates/bevy_ui/src/lib.rs:185`, `crates/bevy_ui/src/lib.rs:198`, `crates/bevy_ui/src/lib.rs:204`, `crates/bevy_ui/src/lib.rs:205`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-183 Layout tree debug print
 
-When the layout tree print is requested, the Hearth UI layout shall log for each root entity one line per taffy node with the display kind of NONE, LEAF, FLEX, GRID, BLOCK or FLOWROOT, the x, y, width and height, the entity and a measured flag for nodes with a measure.
+When the layout tree print is requested, the Hearth UI layout shall log one info message per root entity with one line per taffy node from its viewport node down, giving the display kind NONE for display none, else LEAF for a node without children, else FLEX, GRID, BLOCK or FLOWROOT, then the x, y, width and height, the entity and a measured flag for nodes with a measure.
 
 #### Scenario: Acceptance
 

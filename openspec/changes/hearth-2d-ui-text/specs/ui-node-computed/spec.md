@@ -64,21 +64,23 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-139 Inner corner radius clamp
 
-The Hearth UI computed node shall compute each inner corner radius as the outer corner radius clamped per axis to half the size inside the border plus the border insets adjacent to that corner.
+The Hearth UI computed node shall compute each inner corner radius as the outer corner radius clamped per axis to half the size inside the border plus the border insets of that corner's own sides, left and top for top-left, right and top for top-right, right and bottom for bottom-right, and left and bottom for bottom-left.
+
+Deviation from Bevy v0.20.1: Bevy clamps bottom-right with the left and bottom insets and bottom-left with the right and bottom insets, contradicting its doc that inner_radius returns the inner radius for each corner; Hearth uses each corner's own side insets, citing `crates/bevy_ui/src/ui_node.rs:180` (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a node 100 by 100 with a 10 px border on every side and corner radii 60 60 and 30 30
+- **GIVEN** a node 100 by 100 with border left 10, top 10, right 30 and bottom 10, and corner radius 60 60 on every corner
 - **WHEN** inner_radius is computed
-- **THEN** the 60 corner becomes 50 50 and the 30 corner stays 30 30
+- **THEN** top-left is 40 50, top-right is 60 50, bottom-right is 60 50 and bottom-left is 40 50
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that returns the outer radius unclamped
+- **GIVEN** a fault-injected Hearth build that reproduces Bevy's swapped bottom insets, giving bottom-right 40 50 and bottom-left 60 50
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-139 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_node.rs:171`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_node.rs:171`, `crates/bevy_ui/src/ui_node.rs:175`, `crates/bevy_ui/src/ui_node.rs:178`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -104,7 +106,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-141 Scrollbar gutter and thumb
 
-When a scrollbar is queried for a computed node, the Hearth UI computed node shall return None for a zero bar thickness and otherwise a gutter along the far edge inside the content inset with a thumb of gutter length squared over content length starting at the gutter start plus scroll position times gutter over content length, the thumb filling the gutter for content no longer than the gutter.
+When a scrollbar is queried for a computed node, the Hearth UI computed node shall return None for a bar thickness of 0 or less, the horizontal bar using the scrollbar height and the vertical bar the width, and otherwise a gutter along the far edge inside the content inset with a thumb of gutter length squared over content length starting at the gutter start plus scroll position times gutter over content length, the thumb filling the gutter for content no longer than the gutter.
 
 #### Scenario: Acceptance
 
@@ -138,7 +140,7 @@ When a point is tested against a computed node with a global transform, the Hear
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-142 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_node.rs:211`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_node.rs:211`, `crates/bevy_ui/src/ui_node.rs:229`, `crates/bevy_ui/src/ui_node.rs:233`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

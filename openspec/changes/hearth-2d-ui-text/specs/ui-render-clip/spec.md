@@ -4,7 +4,7 @@
 
 ### Requirement: HUI-228 Polygon clipping against clip rectangles
 
-When a UI polygon is clipped, the Hearth UI clipper shall return the input unchanged for no clip, an empty list for fewer than 3 vertices or a fully clipped node, and otherwise the Sutherland-Hodgman intersection with every clip rectangle in that rectangle local space with attributes interpolated at new vertices.
+When a UI polygon is clipped, the Hearth UI clipper shall return an empty list for fewer than 3 input vertices, the input unchanged for no clip, an empty list for a fully clipped node, and otherwise the Sutherland-Hodgman intersection with the finite edges of every clip rectangle in that rectangle local space, counting points on an edge as inside, with attributes interpolated at new vertices and an empty list for a result below 3 vertices.
 
 #### Scenario: Acceptance
 

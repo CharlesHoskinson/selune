@@ -24,7 +24,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-416 Ray map rebuilt from active cameras
 
-When the ray map repopulates, the Hearth picking backend shall clear the map and insert one world ray keyed by camera and pointer for each active camera and each pointer whose location lies inside that camera viewport.
+When the ray map repopulates, the Hearth picking backend shall clear the map and insert one world ray keyed by camera and pointer for each active camera and each pointer whose location lies inside that camera viewport and for which the camera viewport to world conversion succeeds.
 
 #### Scenario: Acceptance
 
@@ -38,7 +38,7 @@ When the ray map repopulates, the Hearth picking backend shall clear the map and
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-416 fails
 
-Source: Bevy v0.20.1 `crates/bevy_picking/src/backend.rs:247`, `crates/bevy_picking/src/backend.rs:256`, `crates/bevy_picking/src/backend.rs:293`, `crates/bevy_picking/src/backend.rs:300`, `crates/bevy_picking/src/backend.rs:330`.
+Source: Bevy v0.20.1 `crates/bevy_picking/src/backend.rs:300`, `crates/bevy_picking/src/backend.rs:306`, `crates/bevy_picking/src/backend.rs:309`, `crates/bevy_picking/src/backend.rs:313`, `crates/bevy_picking/src/backend.rs:337`, `crates/bevy_picking/src/backend.rs:341`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
