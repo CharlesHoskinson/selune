@@ -19,7 +19,7 @@ Crates owned by this change, with their coverage rows (`run/coverage/<crate>.tsv
 | `bevy_dylib` | 0 | platform-integration (no rows, see below) |
 | `bevy_internal` | 2 | platform-integration |
 
-Total: 184 requirements, HXT-001..HXT-184 (HXT-171..HXT-184 were split out of earlier requirements by the W3-HXT-CORRECT pass; see corrections.tsv).
+Total: 185 requirements, HXT-001..HXT-185 (HXT-171..HXT-184 were split out of or added to earlier requirements by the W3-HXT-CORRECT pass, see corrections.tsv; HXT-185 was split out of HXT-172 by the W4-HXT-PASS2 pass, see corrections2.tsv).
 
 `bevy_dylib` has no public items and no coverage rows: it only forces Bevy to link as a Rust dynamic library (`crates/bevy_dylib/src/lib.rs`). MoonBit has no Rust dylib form, so there is no behaviour to port; the crate is listed for completeness and needs no requirement and no exception.
 
@@ -28,7 +28,7 @@ Total: 184 requirements, HXT-001..HXT-184 (HXT-171..HXT-184 were split out of ea
 | Capability | Title | Crates | Requirements | Count | Coverage rows |
 | --- | --- | --- | --- | --- | --- |
 | animation-clips | Animation clips, targets and events | `bevy_animation` | HXT-001..HXT-006, HXT-171 | 7 | 27 |
-| animation-playback | Animation playback, players and transitions | `bevy_animation` | HXT-007..HXT-021, HXT-172 | 16 | 50 |
+| animation-playback | Animation playback, players and transitions | `bevy_animation` | HXT-007..HXT-021, HXT-172, HXT-185 | 17 | 50 |
 | animation-graph | Animation graphs | `bevy_animation` | HXT-022..HXT-033 | 12 | 43 |
 | animation-evaluation | Animation curves, blending and evaluation | `bevy_animation` | HXT-034..HXT-055, HXT-173 | 23 | 45 |
 | gizmos-core | Gizmo configuration, buffers and contexts | `bevy_gizmos` | HXT-056..HXT-070 | 15 | 48 |
@@ -40,7 +40,7 @@ Total: 184 requirements, HXT-001..HXT-184 (HXT-171..HXT-184 were split out of ea
 | gizmos-render | Gizmo line rendering | `bevy_gizmos_render` | HXT-161..HXT-167, HXT-174..HXT-177 | 11 | 6 |
 | platform-integration | Plugin groups and platform glue | `bevy_internal`, `bevy_android`, `bevy_dylib` | HXT-168..HXT-170 | 3 | 3 |
 
-Total: 183 requirements, HXT-001..HXT-183 (HXT-171..HXT-182 were split out of earlier requirements and HXT-183 was added for an uncovered branch by the W3-HXT-CORRECT pass; see corrections.tsv).
+Total: 185 requirements, HXT-001..HXT-185.
 
 ## Targets
 
@@ -55,6 +55,8 @@ Every row below waits for owner sign-off. This change proposes no exception: eve
 | ID | Bevy file:line | Behaviour lost | Reason (measured host limit, source) | Proposed substitute | Owner sign-off |
 | --- | --- | --- | --- | --- | --- |
 | (none) | n/a | n/a | n/a | n/a | n/a |
+
+Bevy bugs are not exceptions. Under council rulings Q5-rule, Q5c and Q5d (`run/council/DECISIONS.md`), each requirement that departs from a Bevy v0.20.1 bug says so in a "Deviation from Bevy v0.20.1" paragraph (HXT-015, HXT-033, HXT-048, HXT-051, HXT-082, HXT-085, HXT-149, HXT-165, HXT-171, HXT-185), and each that keeps a Bevy quirk says so in a "Known Bevy quirk" paragraph (HXT-015, HXT-174).
 
 ## Non-goals
 

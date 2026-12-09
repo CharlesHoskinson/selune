@@ -86,7 +86,9 @@ Bridge ops: OP-GL-LINES; bridge gaps: none (groups and gaps are defined in desig
 
 The Hearth gizmo render module shall shade solid, dotted and dashed gizmo lines with the solid, dotted and dashed fragment programs in 2D and 3D, and, on WebGL 2 builds without the WebGPU feature, pad the line uniform with 8 bytes and enable 16-byte uniform alignment in the gizmo shaders.
 
-Source: Bevy v0.20.1 `crates/bevy_gizmos_render/src/pipeline_3d.rs:156`; `crates/bevy_gizmos_render/src/pipeline_2d.rs:121`; `crates/bevy_gizmos_render/src/lib.rs:236`.
+Source: Bevy v0.20.1 `crates/bevy_gizmos_render/src/pipeline_3d.rs:148`; `crates/bevy_gizmos_render/src/pipeline_3d.rs:156`; `crates/bevy_gizmos_render/src/pipeline_3d.rs:196`; `crates/bevy_gizmos_render/src/pipeline_2d.rs:111`; `crates/bevy_gizmos_render/src/pipeline_2d.rs:121`; `crates/bevy_gizmos_render/src/lib.rs:236`; `crates/bevy_gizmos_render/src/lines.wesl:15`; `crates/bevy_gizmos_render/src/line_joints.wesl:11`.
+
+Deviation from Bevy v0.20.1 (council ruling Q5-rule, fix): the line shader states that WebGL 2 structs must be 16-byte aligned (`crates/bevy_gizmos_render/src/lines.wesl:15`), and the 2D line pipelines and the 3D joint pipeline set the alignment def in both stages (`crates/bevy_gizmos_render/src/pipeline_2d.rs:111`, `crates/bevy_gizmos_render/src/pipeline_3d.rs:196`), but the 3D line pipeline sets it only in the fragment stage (`crates/bevy_gizmos_render/src/pipeline_3d.rs:148`), so its vertex stage reads the uniform without the padding field; Hearth uses the padded 16-byte layout in both stages of every gizmo line and joint program.
 
 Bridge ops: OP-GL-LINES; bridge gaps: BG-01 (groups and gaps are defined in design.md).
 
@@ -107,6 +109,8 @@ Bridge ops: OP-GL-LINES; bridge gaps: BG-01 (groups and gaps are defined in desi
 Where line perspective is on for a gizmo, the Hearth gizmo render module shall divide the screen width of its 3D joints by the clip w of the joint, use the perspective dot and dash phase in the fragment stage of its 3D lines, keep the screen width of 3D line segments unscaled, and ignore perspective for 2D gizmos.
 
 Source: Bevy v0.20.1 `crates/bevy_gizmos_render/src/pipeline_3d.rs:150`; `crates/bevy_gizmos_render/src/pipeline_3d.rs:201`; `crates/bevy_gizmos_render/src/line_joints.wesl:63`; `crates/bevy_gizmos_render/src/lines.wesl:165`.
+
+Known Bevy quirk (council ruling Q5c, copy-bevy): Bevy v0.20.1 adds the PERSPECTIVE shader def only to the fragment stage of the 3D line pipeline (`crates/bevy_gizmos_render/src/pipeline_3d.rs:150`), so the line vertex stage never takes its perspective branch (`crates/bevy_gizmos_render/src/lines.wesl:75`): the segment width is not divided by clip w and the dash phase comes from the non-perspective branch (`crates/bevy_gizmos_render/src/lines.wesl:92`), while the fragment stage uses that phase without multiplying it by the fragment w (`crates/bevy_gizmos_render/src/lines.wesl:165`) and the joint pipeline divides the joint width by clip w (`crates/bevy_gizmos_render/src/line_joints.wesl:63`). Hearth keeps this behaviour.
 
 Bridge ops: OP-GL-LINES; bridge gaps: BG-01 (groups and gaps are defined in design.md).
 

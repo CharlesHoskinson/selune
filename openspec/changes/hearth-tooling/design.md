@@ -90,8 +90,8 @@ Pointer events cover mouse, pen and touch, so the touch look of the free camera 
 ## Checks
 
 1. `python3 -I /home/charl/code/software-factory/skills/ears/scripts/ears_lint.py --openspec --require-ids specs/<capability>/spec.md` for each of the 12 capabilities: 0 defects.
-2. `drwatt --root openspec/changes/hearth-tooling validate`: 184 requirements, equal to the number of `### Requirement:` headings.
-3. `./bin/selune mars check libs/hearth/obligations_tooling.mars`: OK with 184 rows.
+2. `drwatt --root openspec/changes/hearth-tooling validate`: 185 requirements, equal to the number of `### Requirement:` headings.
+3. `./bin/selune mars check libs/hearth/obligations_tooling.mars`: OK with 185 rows.
 4. `node checks/coverage_check.mjs coverage.tsv . <run/coverage> <selune-bevy-port/requirements.json> bevy_animation bevy_gizmos bevy_gizmos_render bevy_dev_tools bevy_camera_controller bevy_android bevy_dylib bevy_internal`: 0 unmapped, 0 unknown ids.
 
 ## MARS ledger

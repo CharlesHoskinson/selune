@@ -6,7 +6,7 @@
 
 When an active animation is created, the Hearth animation module shall set weight 1, speed 1, repeat mode never, elapsed time 0, seek time 0, no last seek time, 0 completions, the just-completed flag off and paused off.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:545`; `crates/bevy_animation/src/lib.rs:485`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:545`; `crates/bevy_animation/src/lib.rs:486`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -74,13 +74,35 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** an animation with repeat forever at seek time 0.8 and an animation with repeat never at seek time 0.8, both with speed 1 on a clip of duration 1
 - **WHEN** both advance by 0.5
-- **THEN** the first has seek time 0.3 and last seek time 0.8, and the second has seek time 1.3 with 1 completion
+- **THEN** the first has seek time 0.3 and last seek time 0.8, and the second has seek time 1 with 1 completion
 
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build: a build that clamps the seek time to the clip duration instead of wrapping
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HXT-172 fails
+
+### Requirement: HXT-185 Seek time clamps for a finished animation
+
+When an advance finishes an active animation on a clip of nonzero duration, the Hearth animation module shall clamp its seek time to the range from 0 to the clip duration.
+
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:533`; `crates/bevy_animation/src/lib.rs:598`; `crates/bevy_animation/src/lib.rs:704`.
+
+Deviation from Bevy v0.20.1 (council ruling Q5-rule, fix): when an advance finishes an animation, Bevy returns before the wrap and leaves the seek time above the clip duration or below 0 (1.3 on a clip of duration 1), against the field and getter docs that keep it in [0, duration]; Hearth clamps the seek time of an animation that finishes in an advance to that range, and no Bevy test asserts the overshoot, citing `crates/bevy_animation/src/lib.rs:533`; `crates/bevy_animation/src/lib.rs:598`; `crates/bevy_animation/src/lib.rs:704`.
+
+Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a clip of duration 1 and an active animation that plays once with speed 1 at seek time 0.8
+- **WHEN** it advances by 0.5
+- **THEN** it has 1 completion and seek time 1
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a build that leaves the seek time of a finished animation unclamped, as Bevy v0.20.1 does
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HXT-185 fails
 
 ### Requirement: HXT-010 Completion is counted on crossing the clip end
 
@@ -172,7 +194,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 #### Scenario: Acceptance
 
-- **GIVEN** a clip with an event at 0.5 and an animation at seek time 0
+- **GIVEN** a clip with an event at 0.5 and an unfinished animation with the just-completed flag off at seek time 0
 - **WHEN** set_seek_time(0.9) is called and the triggered events are computed before the next advance
 - **THEN** the seek time and the last seek time are 0.9 and no event is reported
 
@@ -184,17 +206,23 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-015 Seek to and rewind keep the old time for events
 
-When an active animation is moved with seek_to, rewind, rewind_all or seek_all_by, the Hearth animation module shall store the old seek time as the last seek time and set the seek time to the target without clamping, so that the events between the two times are reported by a read before the next advance.
+When an active animation is moved with seek_to, rewind, rewind_all or seek_all_by, the Hearth animation module shall store the old seek time as the last seek time and set the seek time to the target without clamping, so that, for an unfinished animation with the just-completed flag off, a read before the next advance reports the events between the two times for a move in the playback direction and none for a move against it.
 
 Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:725`; `crates/bevy_animation/src/lib.rs:736`; `crates/bevy_animation/src/lib.rs:958`; `crates/bevy_animation/src/lib.rs:982`.
+
+Deviation from Bevy v0.20.1 (council ruling Q5-rule, fix): when the event window runs against the playback direction and an event lies between the new and the old time, Bevy slices the event list with a start above its end and panics, which the frame pipeline also reaches at speed 0 after seek_to past the clip end because the wrap sets no just-completed flag; Hearth reports no events for such a window, citing `crates/bevy_animation/src/lib.rs:1493`; `crates/bevy_animation/src/lib.rs:1498`; `crates/bevy_animation/src/lib.rs:1504`; `crates/bevy_animation/src/lib.rs:1509`; `crates/bevy_animation/src/lib.rs:601`.
+
+Known Bevy quirk (council ruling Q5-rule, copy-bevy): the frame advance overwrites the last seek time with the moved-to time before the event systems run, so the events between the old and the new time do not fire in the frame pipeline although the seek_to and rewind docs promise them on the next update, and the test that seeks to 11 then advances pins this, citing `crates/bevy_animation/src/lib.rs:578`; `crates/bevy_animation/src/lib.rs:721`; `crates/bevy_animation/src/lib.rs:732`; `crates/bevy_animation/src/lib.rs:1817`.
+
+Known Bevy quirk (council ruling Q5-rule, copy-bevy): seek_all_by moves each animation with seek_to and does not clamp although its doc says it clamps, matching the unclamped seek_to that the test seeking to 11 pins, citing `crates/bevy_animation/src/lib.rs:976`; `crates/bevy_animation/src/lib.rs:982`; `crates/bevy_animation/src/lib.rs:1814`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a looping clip of duration 1 with events at 0.2 and 0.6, an animation at seek time 0.4
-- **WHEN** seek_to(0.8) is called and the triggered events are computed before the next advance
-- **THEN** the last seek time is 0.4, the seek time is 0.8 and only the event at 0.6 is reported
+- **GIVEN** a looping clip of duration 1 with events at 0.2 and 0.6, an unfinished animation with speed 1 and the just-completed flag off at seek time 0.4
+- **WHEN** seek_to(0.8) is called and the triggered events are computed, then rewind is called and they are computed again, both before the next advance
+- **THEN** the last seek time is 0.4, the seek time is 0.8 and only the event at 0.6 is reported, and after rewind the last seek time is 0.8, the seek time is 0 and no event is reported
 
 #### Scenario: Negative control
 
@@ -266,7 +294,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 When animation transitions advance by a frame delta, the Hearth animation module shall lower each transition weight by its decline times the delta to no less than 0, give each active transitioning animation from newest to oldest its transition weight times the remaining weight, and give an active main animation the weight that remains.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/transition.rs:123`; `crates/bevy_animation/src/transition.rs:125`; `crates/bevy_animation/src/transition.rs:129`; `crates/bevy_animation/src/transition.rs:133`; `crates/bevy_animation/src/transition.rs:140`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/transition.rs:123`; `crates/bevy_animation/src/transition.rs:125`; `crates/bevy_animation/src/transition.rs:130`; `crates/bevy_animation/src/transition.rs:133`; `crates/bevy_animation/src/transition.rs:134`; `crates/bevy_animation/src/transition.rs:140`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 

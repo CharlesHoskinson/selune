@@ -12,9 +12,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 #### Scenario: Acceptance
 
-- **GIVEN** inputs 2 with weight 1 and 4 with weight 0.5, both not additive
+- **GIVEN** inputs 2 with weight 0.5 and 4 with weight 0.5, both not additive
 - **WHEN** they are blended as floats
-- **THEN** the result is 3
+- **THEN** the result is 2.5
 
 #### Scenario: Negative control
 
@@ -24,7 +24,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-035 Rotation interpolation and blending
 
-When quaternion or 2D rotation values are interpolated or blended, the Hearth animation module shall use shortest-path spherical interpolation, blending from the identity toward each non-additive input by its weight and premultiplying by the identity-to-input interpolation by weight for each additive input.
+When quaternion or 2D rotation values are interpolated or blended, the Hearth animation module shall use shortest-path spherical interpolation and, starting from the identity, interpolate the running value toward each non-additive input by its weight and premultiply it by the identity-to-input interpolation by weight for each additive input.
 
 Source: Bevy v0.20.1 `crates/bevy_animation/src/animatable.rs:178`; `crates/bevy_animation/src/animatable.rs:191`; `crates/bevy_animation/src/animatable.rs:219`; `crates/bevy_math/src/rotation2d.rs:463`.
 
@@ -52,7 +52,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 #### Scenario: Acceptance
 
-- **GIVEN** inputs true with weight 0.2 and false with weight 0.7
+- **GIVEN** inputs false with weight 0.7 and then true with weight 0.2
 - **WHEN** they are blended
 - **THEN** the result is false
 
@@ -72,9 +72,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 #### Scenario: Acceptance
 
-- **GIVEN** two transforms with translations 0 and 2 and rotations of 0 and 90 degrees about Y
+- **GIVEN** two transforms with translations 0 and 2, rotations of 0 and 90 degrees about Y and scales 1
 - **WHEN** they are interpolated at 0.5
-- **THEN** the translation is 1 and the rotation is 45 degrees about Y
+- **THEN** the translation is 1, the rotation is 45 degrees about Y and the scale is 1
 
 #### Scenario: Negative control
 
@@ -112,9 +112,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 #### Scenario: Acceptance
 
-- **GIVEN** a tuple struct B with 3 fields
-- **WHEN** fields 0, 1 and 2 are named
-- **THEN** three distinct evaluator ids result and two curves on field 1 share one id
+- **GIVEN** a tuple struct B with 3 fields and a tuple struct C with 2 fields
+- **WHEN** fields 0, 1 and 2 of B and field 1 of C are named
+- **THEN** three distinct evaluator ids result for B, field 1 of C has an id distinct from field 1 of B, and two curves on field 1 of B share one id
 
 #### Scenario: Negative control
 
@@ -284,17 +284,19 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-048 Cubic spline keyframe curves
 
-When a cubic keyframe curve is sampled, the Hearth animation module shall apply glTF cubic Hermite interpolation from the earlier value and out-tangent to the later in-tangent and value, tangents multiplied by the keyframe interval, and return the keyframe value at or outside the keyframe times.
+When a single or wide cubic keyframe curve is sampled, the Hearth animation module shall apply glTF cubic Hermite interpolation from the earlier value and out-tangent to the later in-tangent and value, tangents multiplied by the keyframe interval, element by element for a wide curve, and return the keyframe value, the middle third of each wide keyframe, at or outside the keyframe times.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/gltf_curves.rs:69`; `crates/bevy_animation/src/gltf_curves.rs:72`; `crates/bevy_animation/src/gltf_curves.rs:383`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/gltf_curves.rs:69`; `crates/bevy_animation/src/gltf_curves.rs:72`; `crates/bevy_animation/src/gltf_curves.rs:383`; `crates/bevy_animation/src/gltf_curves.rs:297`; `crates/bevy_animation/src/gltf_curves.rs:309`; `crates/bevy_animation/src/gltf_curves.rs:390`.
+
+Deviation from Bevy v0.20.1 (council ruling Q5-rule, fix): the wide cubic curve contradicts its own comment and panics: at or outside the keyframe times it takes the slice from the core width to twice the core width, but the core width is the whole keyframe of 3 times the element count, so the slice runs past the keyframe and the process panics instead of returning the middle third the comment names, and between keyframes it passes the later value as the in-tangent and the later in-tangent as the value; Bevy issue 26646 reports both as bugs; Hearth returns the middle third and passes the later in-tangent and value in glTF order, citing `crates/bevy_animation/src/gltf_curves.rs:302`, `crates/bevy_animation/src/gltf_curves.rs:305`, `crates/bevy_curve/src/cores.rs:620` and `crates/bevy_animation/src/gltf_curves.rs:401`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** keyframes at times 0 and 2 with values 0 and 1, an out-tangent of 1 on the first keyframe and all other tangents 0
-- **WHEN** the curve is sampled at time 1
-- **THEN** the value is 0.75
+- **GIVEN** keyframes at times 0 and 2 with values 0 and 1, an out-tangent of 1 on the first keyframe and all other tangents 0, built as a cubic curve and as a wide cubic curve of width 1
+- **WHEN** both curves are sampled at time 1 and at time 0
+- **THEN** both values at time 1 are 0.75 and both values at time 0 are 0, with no failure
 
 #### Scenario: Negative control
 
@@ -344,9 +346,11 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-051 Wide cubic length check
 
-If the value count of a wide cubic keyframe curve is not a multiple of 3 times the keyframe count, then the Hearth animation module shall refuse the construction with a length mismatch error naming the value count and that divisor.
+If the value count of a wide cubic keyframe curve is not a multiple of 3 times the number of distinct finite keyframe times, then the Hearth animation module shall refuse the construction with a length mismatch error naming the value count and that divisor.
 
 Source: Bevy v0.20.1 `crates/bevy_animation/src/gltf_curves.rs:352`; `crates/bevy_animation/src/gltf_curves.rs:354`.
+
+Deviation from Bevy v0.20.1 (council ruling Q5-rule, fix): the constructor documents the divisor as 3 times the keyframe time count once sorted, filtered to finite times and deduplicated, but computes it from the raw time count before that step; Hearth counts the distinct finite times, as the documentation and the core it builds do, citing `crates/bevy_animation/src/gltf_curves.rs:343`, `crates/bevy_animation/src/gltf_curves.rs:352` and `crates/bevy_curve/src/cores.rs:584`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -406,7 +410,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 When an unpaused animation wraps past a clip end within a frame, the Hearth animation module shall fire the events from the last seek time to that end and then the events from the opposite end to the new seek time, in playback direction order.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:1516`; `crates/bevy_animation/src/lib.rs:1526`; `crates/bevy_animation/src/lib.rs:1594`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:1516`; `crates/bevy_animation/src/lib.rs:1526`; `crates/bevy_animation/src/lib.rs:1595`; `crates/bevy_animation/src/lib.rs:1598`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 

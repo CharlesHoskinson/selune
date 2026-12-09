@@ -54,7 +54,7 @@ Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none
 
 - **GIVEN** three clip handles
 - **WHEN** a graph is built from them
-- **THEN** the returned indices are 1, 2 and 3 and each is a child of the root
+- **THEN** the returned indices are 1, 2 and 3, each is a child of the root and nodes 1, 2 and 3 hold the first, second and third clip
 
 #### Scenario: Negative control
 
@@ -112,7 +112,7 @@ Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none
 
 #### Scenario: Acceptance
 
-- **GIVEN** a graph with a clip node whose handle has the path walk.anim
+- **GIVEN** a graph with a clip node of mask 2 whose handle has the path walk.anim
 - **WHEN** it is saved and loaded back
 - **THEN** the loaded graph has the same nodes, weights, masks and edges and the clip path walk.anim
 
@@ -152,7 +152,7 @@ Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none
 
 #### Scenario: Acceptance
 
-- **GIVEN** a file walk.animgraph.ron with a root and two clip nodes
+- **GIVEN** a file walk.animgraph with a root and two clip nodes
 - **WHEN** it is loaded
 - **THEN** the graph has 3 nodes and both clip paths are requested
 
@@ -224,9 +224,11 @@ Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none
 
 ### Requirement: HXT-033 Per-target subgraphs
 
-When a graph evaluation order is rebuilt, or a clip that the graph uses is added, modified or loaded with its dependencies, the Hearth animation module shall build, for each target id with curves in a loaded clip of the graph, a subgraph in evaluation order that keeps the clip nodes whose loaded clip has curves or events for that target and the blend and add nodes with a kept child, and only edges to kept nodes.
+When a graph evaluation order is rebuilt, or a clip that the graph uses is added, modified or loaded with its dependencies, the Hearth animation module shall build, for each target id with curves or targeted events in a loaded clip of the graph, a subgraph in evaluation order that keeps the clip nodes whose loaded clip has curves or events for that target and the blend and add nodes with a kept child, and only edges to kept nodes.
 
 Source: Bevy v0.20.1 `crates/bevy_animation/src/graph.rs:1004`; `crates/bevy_animation/src/graph.rs:1125`; `crates/bevy_animation/src/graph.rs:1171`; `crates/bevy_animation/src/graph.rs:1188`; `crates/bevy_animation/src/graph.rs:1270`.
+
+Deviation from Bevy v0.20.1 (council ruling Q5-rule, fix): Bevy creates subgraphs only for the target ids in the curve maps of the loaded clips (`crates/bevy_animation/src/graph.rs:1125`), although its subgraph filter keeps clips with curves or events for the target (`crates/bevy_animation/src/graph.rs:1169`) and add_event_to_target promises the event on the target (`crates/bevy_animation/src/lib.rs:337`), so an event on a target without curves never fires; Hearth also builds a subgraph for every target id with targeted events (HXT-171).
 
 Bridge ops: OP-IO (asset bytes through the Wave 1 asset path); bridge gaps: none (groups and gaps are defined in design.md).
 

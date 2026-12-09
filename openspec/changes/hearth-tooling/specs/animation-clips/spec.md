@@ -124,9 +124,11 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-171 Targeted events skip silent targets
 
-If the active weight of a clip is 0, the target entity is masked out of the clip node, or no loaded clip of the player graph has curves for the target id, then the Hearth animation module shall not trigger the events added to that clip for that target id on that entity.
+If the active weight of a clip is 0 or the target entity is masked out of the clip node, then the Hearth animation module shall not trigger the events added to that clip for that target id on that entity.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:1228`; `crates/bevy_animation/src/lib.rs:1140`; `crates/bevy_animation/src/graph.rs:1125`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:1228`; `crates/bevy_animation/src/lib.rs:1229`.
+
+Deviation from Bevy v0.20.1 (council ruling Q5-rule, fix): Bevy builds a target subgraph only for target ids that have curves in a loaded clip, so events added to a target with no curves never fire, against the add_event_to_target doc and the relevance comments that count events; Hearth builds the subgraph for every target id with curves or targeted events in a loaded clip, citing `crates/bevy_animation/src/graph.rs:1125`; `crates/bevy_animation/src/graph.rs:1169`; `crates/bevy_animation/src/lib.rs:337`; `crates/bevy_animation/src/lib.rs:470`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -134,7 +136,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** player P with clip C1 at weight 0 holding an event and a curve for target T, and clip C2 at weight 1 holding only an event for target U, with T and U animated by P
 - **WHEN** playback of both clips passes the event times
-- **THEN** no observer on the entity of T or of U receives an event
+- **THEN** no observer on the entity of T receives an event and one observer on the entity of U receives one event
 
 #### Scenario: Negative control
 
