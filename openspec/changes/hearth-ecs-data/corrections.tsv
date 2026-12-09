@@ -1,0 +1,228 @@
+id	before	citation_before	change	note
+HEA-001	correct	correct	statement,scenario	Added Bevy bit layout (low 32 bits = complemented index, high = generation) asserted by entity_const mod.rs:1257; dropped niche test (Rust layout only).
+HEA-002	correct	partial	statement,scenario,citation	Cited try_from_bits only; behaviour is from_raw_u32 NonMaxU32 check mod.rs:553; added try_from_bits rejecting zero low bits mod.rs:596.
+HEA-003	partial	correct	statement,scenario,citation	Ordering only holds within 2^31: cmp_approx diff 1..DIFF_MAX greater else less mod.rs:329-332; scenario from entity_generation_is_approximately_ordered.
+HEA-004	correct	correct	statement,scenario,citation	Made wrap value explicit (overflowing_add mod.rs:289); concrete values 0->1 no alias, 4294967295->0 alias.
+HEA-005	correct	partial	statement,scenario,citation	Debug equals Display (mod.rs:662); behaviour at mod.rs:675; scenario values from entity_debug/entity_display (42v0).
+HEA-006	partial	partial	statement,scenario,citation	Real alloc is SharedAllocator::alloc remote_allocator.rs:857 (free list then fresh index, freed value returned unchanged); scenario from allocator test.
+HEA-007	partial	partial	statement,scenario,citation	Any count, reused-first then fresh (remote_allocator.rs:868-871, 1013); freed entities reusable only after flush to shared list (remote_allocator.rs:957).
+HEA-008	correct	partial	citation,scenario	codex finding applied: behaviour at remote_allocator.rs:877 remote_alloc; chunk/buffer tests do not exercise remote uniqueness, evidence trimmed to uniqueness.
+HEA-009	partial	partial	statement,scenario,citation	Closed via Allocator Drop remote_allocator.rs:988, also on World::clear_entities restart world/mod.rs:3447.
+HEA-010	correct	partial	citation	Validity is contains via resolve_from_index mod.rs:907; contains_spawned mod.rs:913 kept as entry point.
+HEA-011	correct	correct	statement,scenario,citation	Added Invalid vs ValidButNotSpawned variants per get_spawned mod.rs:849-861.
+HEA-012	partial	partial	statement,scenario,citation	len is meta length padded to capacity, not allocated count (mod.rs:972-974); allocation does not extend table; count_spawned mod.rs:1097; world has resource entities.
+HEA-013	partial	partial	statement,scenario,citation	Recorded at mark_spawned_or_despawned mod.rs:1017; lookup accepts current or previous gen when no location mod.rs:1051; none after index respawned (world/mod.rs:4725).
+HEA-014	partial	partial	statement,scenario,citation	Gated by bevy_ecs track_location feature (maybe_location.rs:9); despawn site written after hooks/observers world_mut.rs:1804.
+HEA-015	correct	partial	scenario,citation	Behaviour is check_can_spawn_at mod.rs:923 called at world/mod.rs:1093; added stale-generation Invalid case.
+HEA-016	partial	partial	statement,scenario,citation	Next generation via mark_free(index,1) world_mut.rs:1868; not-spawned returns None/error world/mod.rs:1621-1672.
+HEA-017	partial	wrong	statement,scenario,citation	Cited a test; behaviour is wrapping_mul by 0x9e3779b900000001 hash.rs:76; bit-flip property only tested for index 0xC0FFEE, not any index.
+HEA-018	partial	partial	statement,scenario,citation	WorldId::new returns None on exhaustion via checked_add identifier.rs:36; system-param tests do not exercise uniqueness.
+HEA-019	correct	partial	statement,scenario,citation	Behaviour is HashMap::with_hasher(EntityHash) hash_map.rs:35; insert replaces value (entity_equivalent_map_test).
+HEA-020	partial	partial	statement,scenario,citation	Re-insert keeps original position, out-of-range get_range returns None; behaviour index_map.rs:97.
+HEA-021	wrong	partial	statement,scenario,citation	push/insert/append are unsafe, caller-guaranteed (unique_vec.rs:329,255); only safe ops and Extend/FromIterator dedup (unique_vec.rs:956).
+HEA-022	partial	partial	statement,scenario,citation	Uniqueness kept through filter/fuse/inspect/rev/skip/take/step_by impls entity_set.rs:289-327; scenario from preserving_uniqueness.
+HEA-023	partial	wrong	statement,scenario,citation	Cited a test; contract is EntityEquivalent entity_set.rs:40-69; test keys map by wrapper, no lookup of E by wrapper.
+HEA-024	correct	partial	citation	Source moved from World::register_component to the dedup branch register.rs:180 (also respects queued id, register.rs:193).
+HEA-025	partial	partial	statement,scenario,citation	codex finding applied: name is the type name only with the debug feature (bevy_utils debug_info.rs:79); recording happens in register.rs:216.
+HEA-026	correct	partial	citation	Fresh id per descriptor is assigned at register.rs:285 (ids.next_mut, no dedup); world/mod.rs:615 only forwards.
+HEA-027	correct	partial	statement,citation	Queue returns an existing id when already registered or queued (register.rs:508); apply step cited at register.rs:104.
+HEA-028	correct	correct	statement,scenario	codex finding agreed (correct); added that queued-only ids also return none per info.rs:472-477.
+HEA-029	partial	partial	statement,scenario,citation	Typed get_mut is refused by its Mutable bound (entity_mut.rs:377); by-id access returns ComponentIsImmutable at unsafe_world_cell.rs:1180.
+HEA-030	correct	partial	citation	Cited enum only; sparse-set write branch is bundle/info.rs:293 (archetype split at bundle/insert.rs:579).
+HEA-031	correct	partial	statement,citation	Hash recompute happens in Hashed::mutate bevy_platform/src/hash.rs:61 (set calls Name::new, name.rs:88); hash is FixedHasher.
+HEA-032	correct	partial	citation	Cited the test; Display branch is name.rs:168.
+HEA-033	partial	partial	statement,citation	Entity shown as index v generation (name.rs:154,169); Display branch is name.rs:169 not 164.
+HEA-034	correct	partial	statement,citation	Cited the test; Serialize impl under feature serialize at name.rs:253.
+HEA-035	correct	correct	none	try_on_* returns None when a hook of that kind exists, lifecycle.rs:260; on_* panics.
+HEA-036	partial	wrong	statement,citation	All on_add run before any on_insert (bundle/insert.rs:459,481); evidence tests replaced, recursive ones test deferred command order.
+HEA-037	partial	wrong	statement,scenario,citation	on_discard runs before overwrite at bundle/insert.rs:182 only in Replace mode; keep-mode insert runs neither (bundle/tests.rs:136).
+HEA-038	correct	partial	citation	codex finding applied: discard at bundle/remove.rs:185 then remove at 206, before pre_remove drops values.
+HEA-039	partial	wrong	statement,scenario,citation	Despawn runs all on_despawn, then all on_discard, then all on_remove (world_mut.rs:1737,1758,1780). No Bevy test registers on_despawn.
+HEA-040	partial	partial	statement,scenario,citation	Mode is the caller mode only for on_insert/on_discard, Run for add/remove/despawn (deferred_world.rs:623,655,718); caller needs track_location.
+HEA-041	correct	partial	citation	Per-reader cursor read at lifecycle.rs:651 over double-buffered Messages.
+HEA-042	correct	correct	none	update swaps buffers per component, lifecycle.rs:524 and message/messages.rs:193; two updates drop a message.
+HEA-043	correct	partial	citation	Required component added only if absent at bundle/insert.rs:585; dropped required_components_insert_existing_hooks (tests hook counts, not no-overwrite).
+HEA-044	correct	partial	citation	Propagation to requirees is in Components::register_required_components required.rs:361-471; world/mod.rs:411 just unwraps.
+HEA-045	partial	partial	statement,scenario,citation	Duplicate means already a direct requirement (required.rs:389); archetype check at world/mod.rs:580.
+HEA-046	wrong	partial	statement,scenario,citation	Not shortest path: direct requirement overrides, else first in depth-first order wins (required.rs:282-303, info.rs:121-130; test required_components_depth_first_3v1). Title changed.
+HEA-047	correct	partial	statement,scenario,citation	Runtime cycle error at required.rs:376 (line 375 was a comment); static recursion panics via required.rs:538; scenario matches runtime_required_components_cyclic.
+HEA-048	correct	correct	none	iter_ids returns all (direct and inherited), iter_direct_ids direct only, required.rs:307-313.
+HEA-049	partial	partial	statement,scenario,citation	Removes only the contributed components present (require_all false, world_mut.rs:1387-1397); other components kept.
+HEA-050	correct	partial	citation	archetype.rs:388 is the struct; dedup by component set is get_id_or_insert archetype.rs:924
+HEA-051	partial	partial	statement,scenario,citation	take path also cached (bundle/remove.rs:395); cache lookup is bundle/insert.rs:554, 224 only a getter
+HEA-052	correct	correct	none	generation() = archetypes.len() archetype.rs:823; tests count ArchetypeCreated
+HEA-053	partial	partial	statement,scenario,citation	flags set at archetype.rs:415, set/cleared per watched component observer/mod.rs:357,457; old test checked location not flags
+HEA-054	correct	partial	citation	955 is a getter; index filled in Archetype::new archetype.rs:426
+HEA-055	correct	wrong	scenario,citation	cited a test; swap_remove + location fix at bundle/remove.rs:259-274 and archetype.rs:628
+HEA-056	partial	partial	statement,scenario,citation	tables keyed by sorted ids with one empty table table/mod.rs:670-676; changed_by under track_location column.rs:31
+HEA-057	correct	partial	scenario,citation	tests use SparseSet; overwrite in place sparse_set.rs:668, swap-remove 713
+HEA-058	partial	partial	statement,scenario,citation	column.rs:491 is a getter; drop on replace blob_array.rs:395-414; world drop also drops (lib.rs:1669)
+HEA-059	wrong	partial	statement,scenario,citation	access panics (non_send.rs:74, std only); foreign-thread world drop forgets value, no refusal (non_send.rs:42-54)
+HEA-060	correct	partial	scenario,citation	codex finding applied: storage write is insert_non_send_by_id world/mod.rs:3119 via 2123
+HEA-061	partial	partial	statement,scenario,citation	Typed bundles keyed by TypeId (info.rs:464), runtime bundles by ordered id slice (info.rs:562), not by component set.
+HEA-062	correct	wrong	statement,scenario,citation	Cited the test; duplicate check panics in BundleInfo::new info.rs:100 during registration; no-entity claim softened.
+HEA-063	correct	partial	scenario,citation	Keep branch drops the new value at bundle/info.rs:285 (sparse 303); on_insert only for added components bundle/insert.rs:505.
+HEA-064	partial	partial	statement,scenario,citation	Runtime insert uses InsertMode::Replace via one BundleInserter at world_mut.rs:1219-1255; overwrite was unstated.
+HEA-065	partial	wrong	statement,scenario,citation	Cited the trait; effect applied after write and command-queue flush at world/mod.rs:1123-1134 and world_mut.rs:1097-1102.
+HEA-066	correct	partial	citation	insert body delegates; replace-mode insert happens in insert_with_caller world_mut.rs:1065
+HEA-067	partial	partial	statement,scenario,citation	spawning happens in SpawnBatchIter::next spawn_batch.rs:77; Drop at :57 spawns unconsumed bundles, so an unread batch still spawns all
+HEA-068	correct	partial	citation,scenario	spawn_empty delegates; empty-archetype allocation and mark_spawned at world/mod.rs:1158
+HEA-069	partial	partial	statement,scenario,citation	missed replace vs if-new mode (mod.rs:2547/2572) and the B0003 panic on an unspawned entity (mod.rs:2604,2663); loop in insert_batch_with_caller mod.rs:2581
+HEA-070	correct	partial	statement,scenario,citation	invalid entities collected in batch order in try_insert_batch_with_caller world/mod.rs:2727 (pushes at 2785,2826); test uses an unspawned raw id
+HEA-071	correct	partial	statement,scenario,citation	codex finding applied: mutable path returns EntityMutableFetchError::NotSpawned (mod.rs:975, entity_fetch.rs:214); error names first missing; fixing_panicking_entity_commands dropped
+HEA-072	partial	partial	statement,scenario,citation	duplicate check check_duplicate_entities entity_fetch.rs:433 runs before spawn checks, only on mutable list fetch; read-only lists allow duplicates (entity_fetch.rs:341)
+HEA-073	correct	partial	statement,citation	ordered per-entity loop is in slice fetch_ref entity_fetch.rs:341; trait decl at :123 is not behaviour; any missing entity makes the whole call fail
+HEA-074	correct	correct	statement,scenario	codex finding agreed (mod.rs:895); added that the entity must be spawned (get_spawned at mod.rs:899) and made B sparse-set to match the negative control
+HEA-075	partial	correct	statement,scenario	iter_entities includes resource entities (mod.rs:991); iterate_entities test expects 2 entities after one spawn (mod.rs:4528), so 5 distinct was wrong
+HEA-076	partial	partial	statement,scenario,citation	matching uses query_filtered (mod.rs:1717) which applies DefaultQueryFilters, so Disabled entities are skipped (query/state.rs:280); behaviour in mod.rs:1712
+HEA-077	partial	correct	statement	clear_entities clears storages directly (mod.rs:3443-3447) with no despawn hooks or observers
+HEA-078	correct	correct	none	codex finding agreed: clear_all calls clear_entities and clear_non_send (world/mod.rs:3429)
+HEA-079	partial	partial	statement,scenario,citation	behaviour in deferred_world.rs:144: discard hooks, closure, insert hooks; returns None if component absent (:153) and NotSpawned error (:151)
+HEA-080	correct	partial	statement,citation	codex finding applied: or_insert vacant branch entry.rs:100/103 inserts via VacantComponentEntry::insert entry.rs:327; enum decl at :13 is not behaviour
+HEA-081	correct	correct	none	and_modify occupied branch entry.rs:37-41 and or_insert occupied branch entry.rs:102 keep the stored value
+HEA-082	correct	correct	none	take body world_mut.rs:1279 removes via BundleRemover and returns values; required components stay (component/required.rs:823)
+HEA-083	correct	partial	citation	None comes from BundleRemover::new with require_all at world_mut.rs:1286, which returns None at bundle/remove.rs:85 when a component is missing
+HEA-084	correct	partial	citation	first location was the remove entry; behaviour is remove_with_caller world_mut.rs:1347 (no-op remover when nothing held)
+HEA-085	correct	partial	citation	behaviour is the to_remove filter over contributed (incl. required) components world_mut.rs:1445
+HEA-086	correct	partial	citation	behaviour is clear_with_caller collecting all archetype components world_mut.rs:1627
+HEA-087	partial	partial	statement,scenario,citation	despawned handle: try_location gives None (not an error) and location panics world_mut.rs:188,211; tests are *_panics
+HEA-088	partial	partial	statement,citation,scenario	refresh is in the Guard drop so it also runs on unwind world_mut.rs:1958; added test entity_mut_world_scope_panic
+HEA-089	partial	partial	statement,citation	changed-by only real with track_location (maybe_location.rs:25); unregistered type gives None unsafe_world_cell.rs:888
+HEA-090	correct	wrong	citation,scenario	cited a test; behaviour component_fetch.rs:110 MissingComponent; test uses a registered id the entity lacks, not an unregistered id
+HEA-091	partial	partial	statement,scenario,citation	codex finding applied: required miss gives EntityDoesNotMatch, optional gives None, unregistered gives ComponentNotRegistered unsafe_world_cell.rs:1093,1121
+HEA-092	correct	partial	citation	codex finding applied: duplicate check before any fetch at component_fetch.rs:194; entry entity_mut.rs:608
+HEA-093	correct	partial	statement,citation	behaviour is the bundle_contains_component exclusion in get except.rs:73, not into_filtered
+HEA-094	correct	partial	citation	behaviour is access.has_read gate in get filtered.rs:147, not try_into_all
+HEA-095	correct	partial	citation	world query only delegates; archetype matching is QueryState::new_archetype query/state.rs:647
+HEA-096	correct	partial	citation	behaviour is QueryState::try_new returning None from get_state query/state.rs:237
+HEA-097	partial	correct	statement,scenario,citation	increment uses wrapping_add, so max tick wraps to zero world/mod.rs:3232
+HEA-098	partial	partial	statement,citation	restore runs in LastTickGuard drop so it also holds on unwind world/mod.rs:3371
+HEA-099	correct	correct	none	codex finding agreed (correct/correct): removed_components.update then last_change_tick = increment world/mod.rs:1797
+HEA-100	wrong	partial	statement,scenario,citation	flush applies queued component registrations then FIFO commands world/mod.rs:3218,3153; no reserved-entity spawning in v0.20.1 (doc stale)
+HEA-101	correct	partial	citation	behaviour is try_schedule_scope returning TryRunScheduleError(label) world/mod.rs:3913
+HEA-102	partial	partial	statement,scenario,citation	unregistered message type logs an error and returns None world/mod.rs:3061
+HEA-103	correct	partial	citation	filtering of ignored ids happens in conflict detection schedule/node.rs:623; world fn only records the id
+HEA-104	partial	partial	statement,citation	default fallback is match_severity error/handler.rs:121; command path command.rs:95 matches the scenario, cited observer path
+HEA-105	partial	partial	statement,scenario,citation	init_resource calls from_world only when absent, keeps existing world/mod.rs:2047,2015
+HEA-106	correct	partial	citation	entry pointed at as_ptr_mut; type UnsafeWorldCell is unsafe_world_cell.rs:85
+HEA-107	partial	partial	statement,scenario,citation	refusal is a debug_assert panic only with debug_assertions unsafe_world_cell.rs:189-190
+HEA-108	partial	partial	statement,scenario,citation	scope takes value at world/mod.rs:2907, reinserts on same entity with fresh ticks (test resource_scope_ticks mod.rs:4817)
+HEA-109	correct	partial	citation	2894 is the signature; absence returns None at world/mod.rs:2901-2907 before f runs
+HEA-110	partial	partial	statement,citation	reinsert is a Drop guard (world/mod.rs:2920) so it covers panics/unwind; evidence test resource_scope_unwind lib.rs:1589
+HEA-111	correct	partial	statement,scenario,citation	existing check skips from_world at world/mod.rs:2015-2017
+HEA-112	partial	partial	statement,scenario,citation	absent resource reports false; ticks compared at world/mod.rs:2247-2249
+HEA-113	partial	partial	statement,scenario,citation	codex finding applied: same entity reused at world/mod.rs:3087, also after remove (resource.rs:265-274); lookup 2450
+HEA-114	correct	wrong	scenario,citation	2167 is contains_resource, not an accessor; None path is unsafe_world_cell.rs:520-525
+HEA-115	partial	partial	statement,scenario,citation	mutable fetch by id of immutable resource gives None (unsafe_world_cell.rs:611); remove_by_id returns bool mod.rs:3819
+HEA-116	partial	partial	statement,scenario,citation	errors are NotRegistered, NoResourceAccess or DoesNotExist (filtered_resource.rs:161-173); 149 is a getter
+HEA-117	correct	partial	statement,citation	cite moved to on_insert add branch mod.rs:194; entry was ChildOf::parent; statement now states live non-self target and target component creation (mod.rs:169,201)
+HEA-118	correct	partial	statement,citation	on_discard also runs on replacement; behaviour at mod.rs:241 (remove then empty check 242-257); entry re-pointed from RelationshipTarget trait to mod.rs:219
+HEA-119	correct	wrong	citation	mod.rs:731 is the accessor flag getter; refusal is the on_insert self check mod.rs:169-177
+HEA-120	correct	wrong	citation	mod.rs:731 is the accessor flag getter; allowed self relation passes mod.rs:169 and is added at mod.rs:194; flag at mod.rs:127
+HEA-121	correct	partial	statement,citation	hierarchy.rs:758 is a test; behaviour is on_insert else branch mod.rs:206-213; added no target component (test mod.rs:897)
+HEA-122	correct	wrong	statement,citation	mod.rs:723 is the accessor getter; despawn is RelationshipTarget::on_despawn mod.rs:332-337 (try_despawn per source), cascading per child
+HEA-123	correct	partial	citation	behaviour is RelationshipTarget::on_discard loop mod.rs:322-325 removing Relationship from each source
+HEA-124	partial	partial	statement,scenario,citation	skip also covers on_discard and RunIfNotLinked on linked relations (mod.rs:159-167,227-235); scenario now child_replace_hook_skip; dropped component_hooks_compatibility (tests user hooks)
+HEA-125	partial	partial	statement,scenario,citation	accessor exists only after both components register (mod.rs:616-626); also reports field offset, linked_spawn and self flags (mod.rs:679-707)
+HEA-126	wrong	partial	statement,scenario,citation	codex finding applied: kinds differ, Vec appends (rsc.rs:151), sets dedupe (rsc.rs:510), Entity replaces (rsc.rs:347); scenario rewritten
+HEA-127	correct	wrong	citation	cited a test and the ordered trait; behaviour is on_insert source_to_remove_before_add try_remove mod.rs:180-192 with Entity impl rsc.rs:389
+HEA-128	partial	partial	statement,scenario,citation	added siblings exclude self, leaves are depth-first, root defaults to entity (relationship_query.rs:49-50,68,91); cite DescendantIter::next :181
+HEA-129	partial	partial	statement,scenario,citation	Vec insert swaps the displaced entity to the end (rsc.rs:190-195), index+offset clamped (related_methods.rs:95, rsc.rs:225); scenario D,B,C,A,E
+HEA-130	partial	partial	statement,scenario,citation	added dedupe first occurrence (related_methods.rs:143,170) and empty list removes target component (:148-151); cite :175
+HEA-131	partial	partial	statement,scenario,citation	remove_related only detaches entities whose relation points at this target (related_methods.rs:129-134); scenario adds child of other parent
+HEA-132	correct	partial	statement,citation	cite loop related_methods.rs:311-314 which despawns only sources still spawned (get_entity_mut check)
+HEA-133	partial	partial	statement,scenario,citation	codex finding applied: descent walks the target collection after the change, so removing the target component stops descent (related_methods.rs:366-367); cite :343
+HEA-134	wrong	partial	statement,scenario,citation	data kept also when retargeting (test add_related_keeps_relationship_data, related_methods.rs:385-405) and target data kept; dropped 3 compile-only tests
+HEA-135	correct	partial	citation	cite sort_by_key body hierarchy.rs:191 and Children Vec at :152
+HEA-136	correct	partial	citation	cite RelatedSpawner::spawn body related_methods.rs:590 (spawns with R::from(target))
+HEA-137	correct	partial	citation	spawn.rs:199 is WithRelated::new; behaviour is SpawnableList::spawn add_related spawn.rs:207
+HEA-138	correct	partial	citation,statement,scenario	494 is entry; OptOut filter clone_entities.rs:1134 and handler match :622 do it; clarified ignore and no-write skip
+HEA-139	correct	partial	citation,scenario	behaviour is filter_deny clone_entities.rs:1157; scenario aligned to test clone_entity_with_deny_filter (B requires C, deny C)
+HEA-140	partial	partial	statement,scenario,citation	scenario wrong: denied B is rebuilt by required ctor B(5) on target (test :1821); behaviour clone_entities.rs:1159
+HEA-141	partial	partial	statement,citation,scenario	required comps cloned only if source has them, target lacks them and a requiring allowed comp was cloned (clone_entities.rs:1249); cite :1202
+HEA-142	wrong	partial	statement,scenario,citation	target gets B from required ctor, not absent (test clone_entity_with_default_required_components :2013); behaviour :1283
+HEA-143	correct	partial	statement,scenario,citation	codex finding applied: Keep branch clone_entities.rs:1142; allow overrides allow_if_new (:1303, test :1879); added test clone_entity_with_deny_filter_if_new
+HEA-144	partial	partial	statement,scenario,citation	cloner overrides take priority over component behaviour (clone_entities.rs:622); type decl clone.rs:11 kept as entry
+HEA-145	partial	partial	statement,citation	Ignore comps stay on source; removal done in clone_entities.rs:696, world_mut.rs:2305 is only the opt-in entry
+HEA-146	partial	wrong	statement,scenario,citation	171 is a getter; linked spawn in relationship/mod.rs:377 via queue_entity_clone :291; recursive and originals unchanged (recursive_clone)
+HEA-147	partial	partial	statement,scenario,citation	cited code and test are target side: cloned target gets empty collection (relationship/mod.rs:372, test :2402); title changed, source side via on_insert :150
+HEA-148	correct	partial	statement,scenario,citation	deferred run is at clone_entities.rs:688 before target write; scenario aligned to move_with_deferred
+HEA-149	partial	partial	statement,scenario,citation	only Default-behaviour comps under bevy_reflect global default fn (clone.rs:36); fallback order clone.rs:98-137
+HEA-150	partial	wrong	statement,scenario,citation	1670 is a test; skip logic clone.rs:86-92 and read_reflect clone_entities.rs:64; listed the skip causes
+HEA-151	wrong	partial	statement,scenario,citation	cloner does not record mapping; uses mapper.get_mapped and spawn_empty_at (clone_entities.rs:577)
+HEA-152	correct	partial	citation,scenario	behaviour impls map_entities.rs:62,172; test entity_mapper tests SceneEntityMapper so replaced by map_struct_entities/map_enum_entities; entity_mapper row fits HEA-153
+HEA-153	partial	partial	statement,scenario,citation	finish frees base index with generations advanced (map_entities.rs:352); entry 331 get_map replaced by world_scope :368; added entity_mapper test
+HEA-154	partial	partial	statement,scenario,citation	Mention means with/without filter or archetypal access, not reads (access.rs:903, entity_disabling.rs:359-362); behaviour entity_disabling.rs:228.
+HEA-155	partial	wrong	statement,scenario,citation	Cited register fn; other unmentioned disabling components still exclude (multiple_disabling_components entity_disabling.rs:341-357); behaviour entity_disabling.rs:228.
+HEA-156	partial	partial	statement,scenario,citation	Errors propagate (template.rs:550,578); entry build_template world_mut.rs:1696; scenario adds option_template.
+HEA-157	correct	wrong	scenario,citation	Cited TemplateContext::new; behaviour SceneEntityReferences::get template.rs:100; set keeps first entry template.rs:124.
+HEA-158	partial	partial	statement,scenario,citation	behaviour is create_type_data closures component.rs:314; apply panics on missing or immutable comp (component.rs:320)
+HEA-159	correct	partial	statement,scenario,citation	behaviour closure component.rs:331: apply then map existing mutable comp, else build, map, insert
+HEA-160	partial	partial	statement,scenario,citation	take is all-or-nothing (bundle.rs:110); behaviour create_type_data bundle.rs:152
+HEA-161	partial	partial	statement,scenario,citation	insert overwrites on existing resource entity or spawns one (world/reflect.rs:202); ReflectResource implies ReflectComponent resource.rs:38
+HEA-162	partial	partial	statement,scenario,citation	commands have no take (entity_commands.rs:87-193); insert panics on unregistered type :368, remove ignores unknown path :387
+HEA-163	partial	partial	statement,scenario,citation	title claimed messages; behaviour event.rs:131 trigger and :135 create_observer
+HEA-164	correct	partial	citation	behaviour write_message closure message.rs:103
+HEA-165	correct	partial	citation	behaviour from_world closure from_world.rs:84
+HEA-166	correct	partial	statement,citation	behaviour reflect/map_entities.rs:31 via from_reflect then apply; panics on type mismatch :32
+HEA-167	wrong	partial	statement,scenario,citation	gated on reflect_auto_register feature (reflect/mod.rs:58); default registry is empty
+HEA-168	correct	partial	statement,citation	from-reflect falls through on failure, panics if none (reflect/mod.rs:124-144)
+HEA-169	partial	partial	statement,scenario,citation	four error kinds (world/reflect.rs:74-100); unregistered Bar gives MissingReflectFromPtrTypeData per test :272
+HEA-170	partial	partial	statement,scenario,citation	missed table default, on_despawn, entity mapping, summary tick; behaviour is impl_component macro_logic/src/component.rs:182 (default storage at :238)
+HEA-171	wrong	partial	statement,scenario,citation	unsupported-attribute error does not name the attribute (component.rs:134); storage error names the value and Table/SparseSet (:89); added duplicate require, summary tick checks
+HEA-172	partial	partial	statement,scenario,citation	bundle(ignore) fields are skipped and default-filled on from_components (macros/src/lib.rs:120, :204)
+HEA-173	partial	partial	statement,scenario,citation	resource is a SparseSet component with hooks/immutable/require plus IsResource requirement, storage attr disallowed (macros/src/resource.rs:7, :24)
+HEA-174	partial	partial	statement,scenario,citation	added target field selection and ChildOf default traversal, trigger+propagate error (macros/src/event.rs:61, :133, :168)
+HEA-175	correct	partial	citation	behaviour is message::derive_message (macros/src/message.rs:6)
+HEA-176	partial	partial	statement,scenario,citation	added read-only check unless mutable and AND-combined filter_fetch (query_data.rs:126, :611; query_filter.rs:87)
+HEA-177	partial	partial	statement,scenario,citation	added validation error naming the field; access delegated to field tuple init_access (macros/src/lib.rs:454, :482)
+HEA-178	partial	partial	statement,scenario,citation	equality is downcast then value eq, hash is value then TypeId (bevy_ecs/src/label.rs:29, :51); unions rejected (bevy_macro_utils/src/label.rs:63)
+HEA-179	partial	partial	statement,scenario,citation	enums use first #[from_world] variant, error if none (macros/src/lib.rs:903, :912); fields built at :931
+HEA-180	partial	partial	statement,citation	template builds each field template and propagates the first error (macros/src/template.rs:311, :47)
+HEA-181	correct	partial	citation	behaviour is macro_logic/src/map_entities.rs:13
+HEA-182	partial	partial	statement,scenario,citation	named-field structs get no key name (macros/src/lib.rs:724); behaviour at :714
+HEA-183	partial	partial	statement,scenario,citation	multi-field structs need exactly one #[deref] field; field-less and enums rejected (bevy_derive/src/derefs.rs:53)
+HEA-184	correct	partial	citation	behaviour is bevy_derive/src/enum_variant_meta.rs:5; indices 0-based declaration order
+HEA-185	wrong	partial	statement,scenario,citation	bevy_main asserts fn named main and only adds an android_main wrapper on Android, main otherwise unchanged (bevy_derive/src/bevy_main.rs:5)
+HEA-186	correct	partial	citation	type was ConstNonNull::new lib.rs:183; Ptr is lib.rs:291, deref lib.rs:878
+HEA-187	correct	partial	citation	codex finding applied: type PtrMut lib.rs:307, not promote lib.rs:924
+HEA-188	partial	partial	statement,scenario,citation	codex finding applied: OwningPtr has no Drop; drop_as lib.rs:1047 drops, read 1023 hands over
+HEA-189	wrong	partial	statement,scenario,citation	codex finding applied: remainder is MovingPtr<MaybeUninit> dropping nothing (lib.rs:546-555); MovingPtr Drop drops all lib.rs:830
+HEA-190	partial	correct	statement,scenario	debug builds bounds-check and panic at lib.rs:1131-1132
+HEA-191	partial	correct	statement,citation	unaligned read exists only on owned values OwningPtr::read_unaligned lib.rs:1084; Unaligned::read_ptr lib.rs:115
+HEA-192	correct	partial	scenario,citation	Source pointed at insert decl; behaviour is hash_map.rs:1105 delegating to hashbrown insert, which returns the previous value; scenario now checks that.
+HEA-193	correct	partial	citation	Entry point was new(); now union body hash_set.rs:717 and type hash_set.rs:43.
+HEA-194	partial	partial	statement,scenario,citation	Overlapping keys panic (hashbrown 0.16.1 map.rs:1475), not a refusal; absent keys give no value. Behaviour hash_map.rs:1056.
+HEA-195	correct	partial	statement,scenario,citation	OccupiedError carries the offered value (hashbrown map.rs:1972); citation moved to body hash_map.rs:1125.
+HEA-196	correct	partial	citation	Determinism comes from the constant seed hash.rs:18 used by build_hasher hash.rs:29; fixed_hash_one is only a wrapper.
+HEA-197	correct	partial	citation	Rehash on mutate is hash.rs:63; new() at 52 was cited instead.
+HEA-198	partial	partial	statement,scenario,citation	Non-u64 input panics (hash.rs:154); repeated write_u64 keeps the last integer (hash.rs:159), so single was wrong.
+HEA-199	partial	partial	statement,scenario,citation	Byte writes are folded with rotate_left(8)+byte (hash.rs:188), start 0 (hash.rs:171); integer write at hash.rs:195.
+HEA-200	partial	wrong	statement,scenario,citation	AlignedVec is a byte vector with power-of-two alignment (aligned_vec.rs:109); alignment kept by realloc with layout at aligned_vec.rs:208, not alignment() getter.
+HEA-201	correct	partial	citation	Would-block comes from try_lock body mutex.rs:43 (std and spin both).
+HEA-202	correct	partial	citation	Behaviour lines are try_write rwlock.rs:59 and try_read rwlock.rs:44; 58 was the fn decl.
+HEA-203	correct	partial	citation	call_once body once.rs:161; entry point was OnceLock::new (once.rs:25), now Once type once.rs:140.
+HEA-204	correct	partial	statement,scenario,citation	set returns Err(value) via call_once at once.rs:51; statement and scenario now say error.
+HEA-205	correct	partial	citation	Behaviour is wait body barrier.rs:33; 31 was the fn decl.
+HEA-206	wrong	partial	statement,citation	read() gives shared access when T is Sync (sync_cell.rs:37), so exclusive-only was false. SyncUnsafeCell items in coverage not separately specified.
+HEA-207	correct	partial	citation	Instant source chosen in time/mod.rs:5 (web_time, std, fallback getter fallback.rs:41); fallback monotonicity depends on the getter.
+HEA-208	partial	correct	statement,scenario,citation	Plain difference also saturates (fallback.rs:60,141) and +/- Duration operators panic on overflow (fallback.rs:110,125).
+HEA-209	correct	partial	citation	Fallback spin loop thread.rs:23; std builds use std::thread::sleep (thread.rs:3).
+HEA-210	correct	partial	citation	Poll loop future.rs:24 (fallback when neither async-io nor futures-lite feature); 14 is the fn decl.
+HEA-211	correct	partial	citation	Behaviour is env lookup plus absolute check linux.rs:23-24.
+HEA-212	partial	partial	statement,citation	Returns None when home_dir is unknown (linux.rs:25); empty value covered by empty_is_not_absolute.
+HEA-213	partial	partial	statement,citation	Concrete folders: macos.rs:5 Library/Preferences, windows.rs:33 FOLDERID_LocalAppData; None on lookup failure (windows.rs:26).
+HEA-214	correct	partial	citation	None returned at dirs/mod.rs:27; dirs module exists only with std (lib.rs:12).
+HEA-215	correct	correct	none	contains at bloom_filter.rs:52 checks all K bits set by insert :42
+HEA-216	partial	partial	statement,scenario,citation	chunk sent when chunk_size reached (:205) or on flush/drop (:233, :261); empty buffer not sent; default chunk 1024 so scenario sets 4
+HEA-217	correct	partial	citation	entry re-pointed to type_name debug_info.rs:79; behaviour shortname :102
+HEA-218	partial	partial	statement,scenario,citation	placeholder is FEATURE_DISABLED debug_info.rs:11 returned by deref :125 and shortname :106
+HEA-219	partial	correct	statement,scenario	unit wording unclear; thresholds are 1024 powers with terabytes as cap (memory_size.rs:72)
+HEA-220	correct	correct	none	swap(false) returns prior true once (once.rs:15)
+HEA-221	correct	correct	none	Drop takes and calls callback once (bevy_utils/src/lib.rs:124)
+HEA-222	partial	partial	statement,scenario,citation	values created on first use, drain order not guaranteed (parallel_queue.rs:27, :70); entry re-pointed to struct :8
+HEA-223	partial	wrong	statement,scenario,citation	cited line was a test; behaviour is insert_type map.rs:162 on TypeIdHashMap :52 (NoOpHash); insert returns previous value
+HEA-224	partial	correct	statement,scenario	counter starts at 1 and panics when NonZero u32 is exhausted (atomic_id.rs:21)
+HEA-225	correct	partial	citation,scenario	World::new only delegates; behaviour is Default at world/mod.rs:130 which bootstraps the DefaultQueryFilters resource entity (mod.rs:185)
+HEA-226	correct	correct	none	returns Default::default (default.rs:29)
+HEA-227	correct	partial	citation	mutex.rs:48 was a doc comment; is_poisoned body is mutex.rs:50. Std-feature Bevy locks can poison; statement models the no_std fallback.

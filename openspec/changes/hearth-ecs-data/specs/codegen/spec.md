@@ -4,17 +4,17 @@
 
 ### Requirement: HEA-170 Component code generation
 
-Where a type carries a component annotation, the Hearth code generator shall emit a component implementation with the declared storage type, hooks, required components, mutability, relationship settings and clone behaviour.
+Where a type carries a component annotation, the Hearth code generator shall emit a component implementation with the declared storage type, table by default, lifecycle hooks, required components, immutability, relationships, clone behaviour, entity mapping and summary tick.
 
-Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:876`.
+Source: Bevy v0.20.1 `bevy_ecs/macro_logic/src/component.rs:182` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:876`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a type annotated as a sparse-set immutable component requiring B with an on_add hook
-- **WHEN** the generator runs and the type is registered
-- **THEN** the registered component info matches each annotation
+- **GIVEN** a type annotated as a sparse-set immutable component requiring B with an on_add hook, and a second type with a plain component annotation
+- **WHEN** the generator runs and both types are registered
+- **THEN** the first registered component info has sparse-set storage, is immutable, requires B and runs the on_add hook, and the second has table storage and is mutable
 
 #### Scenario: Negative control
 
@@ -24,17 +24,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-171 Invalid component annotations
 
-If a component annotation names an unknown attribute or an unknown storage type, then the Hearth code generator shall reject the annotation with an error that names the attribute.
+If a component annotation names an unsupported attribute, an invalid storage type, a duplicate required component, summary ticks together with sparse-set storage, or a clone behaviour on a relationship target, then the Hearth code generator shall reject the type with a compile error.
 
-Source: Bevy v0.20.1 `bevy_ecs/macro_logic/src/component.rs:60`.
+Source: Bevy v0.20.1 `bevy_ecs/macro_logic/src/component.rs:89` (behaviour); type or entry point `bevy_ecs/macro_logic/src/component.rs:60`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a component annotation with storage set to Heap
-- **WHEN** the generator runs
-- **THEN** it fails with an error that names the storage attribute
+- **GIVEN** a component annotation with storage set to Heap, and a second annotation that requires B twice
+- **WHEN** the generator runs on each
+- **THEN** the first fails with an error that names Heap and the valid storage types Table and SparseSet, and the second fails with a duplicate required component error
 
 #### Scenario: Negative control
 
@@ -44,17 +44,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-172 Bundle code generation
 
-Where a type carries a bundle annotation, the Hearth code generator shall emit a bundle implementation whose components are the fields of the type in declaration order.
+Where a type carries a bundle annotation, the Hearth code generator shall emit a bundle implementation whose components are those of its fields in declaration order, skipping fields marked as ignored, which are set to their default value on a rebuild from components.
 
-Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:59`.
+Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:120` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:59`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a bundle type with fields A and B
+- **GIVEN** a bundle type with fields A and B and a field C marked as ignored
 - **WHEN** the generator runs and the bundle is spawned
-- **THEN** the entity holds A and B with the field values
+- **THEN** the entity holds A and B with the field values and does not hold C
 
 #### Scenario: Negative control
 
@@ -66,17 +66,17 @@ Bevy tests used as scenario evidence: `bundle_derive`.
 
 ### Requirement: HEA-173 Resource code generation
 
-Where a type carries a resource annotation, the Hearth code generator shall emit a resource implementation with the declared required components.
+Where a type carries a resource annotation, the Hearth code generator shall emit a resource implementation backed by a sparse-set component that carries the declared hooks, immutability and required components and also requires the resource marker.
 
-Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:614`.
+Source: Bevy v0.20.1 `bevy_ecs/macros/src/resource.rs:7` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:614`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a resource type annotated with a required component B
-- **WHEN** the generator runs and the resource is inserted
-- **THEN** the resource entity holds B
+- **GIVEN** a resource type annotated with a required component B, and an immutable resource type with an on_add hook
+- **WHEN** the generator runs and each resource is inserted
+- **THEN** the first resource entity holds B, and the on_add hook of the second has run and the resource is readable
 
 #### Scenario: Negative control
 
@@ -88,17 +88,17 @@ Bevy tests used as scenario evidence: `derive_resource_component_features`, `der
 
 ### Requirement: HEA-174 Event code generation
 
-Where a type carries an event or entity-event annotation, the Hearth code generator shall emit an event implementation with the declared target field, propagation traversal and auto propagation setting.
+Where a type carries an event or entity-event annotation, the Hearth code generator shall emit an event whose target is the marked event-target field, else the field named entity, else the sole tuple field, with the propagation traversal, by default the parent relationship, and auto propagation setting.
 
-Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:579`.
+Source: Bevy v0.20.1 `bevy_ecs/macros/src/event.rs:61` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:579`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an entity event annotated with auto propagation along the parent relationship
-- **WHEN** the generator runs and the event is triggered on a child
-- **THEN** the parent observer runs as well
+- **GIVEN** an entity event annotated with auto propagation and no traversal, and an entity event annotated with both a trigger and propagation
+- **WHEN** the generator runs and the first event is triggered on a child
+- **THEN** the parent observer runs as well, and generation of the second event fails with an error
 
 #### Scenario: Negative control
 
@@ -110,7 +110,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 Where a type carries a message annotation, the Hearth code generator shall emit a message implementation for the type.
 
-Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:587`.
+Source: Bevy v0.20.1 `bevy_ecs/macros/src/message.rs:6` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:587`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -128,17 +128,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-176 Query data and filter code generation
 
-Where a type carries a query-data or query-filter annotation, the Hearth code generator shall emit a query implementation whose items and filters are the fields of the type.
+Where a type carries a query-data or query-filter annotation, the Hearth code generator shall emit a query whose item holds each field fetched by that field query, rejecting mutable fields on a type not marked mutable, or a filter that matches exactly the entities that every field filter matches.
 
-Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:504`.
+Source: Bevy v0.20.1 `bevy_ecs/macros/src/query_data.rs:126` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:504`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a query-data type with fields for A and optional B
-- **WHEN** a query of that type iterates entities with A, and with A and B
-- **THEN** each item holds A and the optional B as present or absent
+- **GIVEN** a query-data type with fields for A and optional B, and a query-filter type with fields With A and Without B
+- **WHEN** a query of the data type iterates entities with A, and with A and B, and the filter runs on the same entities
+- **THEN** each item holds A and the optional B as present or absent, and the filter matches only the entity without B
 
 #### Scenario: Negative control
 
@@ -148,17 +148,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-177 System parameter code generation
 
-Where a type carries a system-parameter annotation, the Hearth code generator shall emit a system parameter whose access is the union of the accesses of its fields.
+Where a type carries a system-parameter annotation, the Hearth code generator shall emit a system parameter whose access is the union of the accesses of its fields and whose validation fails with the name of the first field that fails validation.
 
-Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:248`.
+Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:454` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:248`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a system parameter type with a resource field and a query field
-- **WHEN** a system using the parameter is initialised
-- **THEN** the declared access contains the resource and the query access
+- **WHEN** a system using the parameter is initialised, and then run while the resource is missing
+- **THEN** the declared access contains the resource and the query access, and the validation error names the resource field
 
 #### Scenario: Negative control
 
@@ -168,17 +168,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-178 Label code generation
 
-Where a type carries a schedule-label, system-set or app-label annotation, the Hearth code generator shall emit a label implementation that compares and hashes labels by type and value.
+Where a struct or enum carries a schedule-label, system-set or app-label annotation, the Hearth code generator shall emit a label implementation whose labels compare equal for equal type and value, unequal otherwise, and hash by value and type.
 
-Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:522`.
+Source: Bevy v0.20.1 `bevy_ecs/src/label.rs:29` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:522`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** two label enum values A and B of one type and value A of another type
-- **WHEN** the labels are compared
-- **THEN** only equal values of the same type compare equal
+- **WHEN** the labels are compared and hashed
+- **THEN** only equal values of the same type compare equal, and values A of the two types hash differently
 
 #### Scenario: Negative control
 
@@ -188,17 +188,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-179 From-world code generation
 
-Where a type carries a from-world annotation, the Hearth code generator shall emit a constructor that builds each field from the world.
+Where a struct or an enum variant carries a from-world annotation, the Hearth code generator shall emit a constructor that builds each field of the struct or of the first marked variant from the world, and reject an enum with no marked variant.
 
-Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:895`.
+Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:931` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:895`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a type with a field whose from-world constructor reads resource R
-- **WHEN** the generated constructor runs
-- **THEN** the field holds the value derived from R
+- **GIVEN** a type with a field whose from-world constructor reads resource R, and an enum with no variant marked as from-world
+- **WHEN** the generated constructor runs, and the generator runs on the enum
+- **THEN** the field holds the value derived from R, and generation for the enum fails
 
 #### Scenario: Negative control
 
@@ -208,9 +208,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-180 From-template code generation
 
-Where a type carries a from-template annotation, the Hearth code generator shall emit a template whose build produces the type from the templates of its fields.
+Where a type carries a from-template annotation, the Hearth code generator shall emit a template whose build produces the type by building the template of each field and fails with the first field build error.
 
-Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:956`.
+Source: Bevy v0.20.1 `bevy_ecs/macros/src/template.rs:311` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:956`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -230,7 +230,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 Where a type carries a map-entities annotation, the Hearth code generator shall emit an entity mapping that maps every field marked as an entity field, including fields inside enum variants.
 
-Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:220`.
+Source: Bevy v0.20.1 `bevy_ecs/macro_logic/src/map_entities.rs:13` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:220`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -250,17 +250,17 @@ Bevy tests used as scenario evidence: `map_struct_entities`, `map_enum_entities`
 
 ### Requirement: HEA-182 Settings group code generation
 
-Where a type carries a settings-group annotation, the Hearth code generator shall emit a settings group whose group name defaults to the snake-case form of the type name and whose key name, for an enum or a tuple or unit struct, defaults to the same snake-case form.
+Where a type carries a settings-group annotation, the Hearth code generator shall emit a settings group whose group name defaults to the snake-case form of the type name and whose key name defaults to the same snake-case form for an enum or a tuple or unit struct and is absent for a struct with named fields.
 
-Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:740`.
+Source: Bevy v0.20.1 `bevy_ecs/macros/src/lib.rs:714` (behaviour); type or entry point `bevy_ecs/macros/src/lib.rs:671`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an enum settings type named VSyncMode without name overrides
+- **GIVEN** an enum settings type named VSyncMode without name overrides, and a struct settings type named WindowSettings with named fields
 - **WHEN** the generator runs
-- **THEN** the group name is v_sync_mode and the key name is v_sync_mode
+- **THEN** the enum group name is v_sync_mode and its key name is v_sync_mode, and the struct group name is window_settings with no key name
 
 #### Scenario: Negative control
 
@@ -272,17 +272,17 @@ Bevy tests used as scenario evidence: `test_pascal_to_snake_case`.
 
 ### Requirement: HEA-183 Deref code generation
 
-Where a single-field wrapper type carries a deref annotation, the Hearth code generator shall emit read and write accessors that forward to the wrapped field.
+Where a struct carries a deref annotation, the Hearth code generator shall emit read and write accessors that forward to its only field or to the one field marked as deref target, and reject field-less structs, non-structs and multi-field structs without exactly one marked field.
 
-Source: Bevy v0.20.1 `bevy_derive/src/lib.rs:100`.
+Source: Bevy v0.20.1 `bevy_derive/src/derefs.rs:53` (behaviour); type or entry point `bevy_derive/src/lib.rs:100`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a wrapper type around an integer
-- **WHEN** the wrapper is read and written through the generated accessors
-- **THEN** the wrapped integer changes as written
+- **GIVEN** a wrapper type around an integer, and a two-field struct with no marked field
+- **WHEN** the wrapper is read and written through the generated accessors, and the generator runs on the two-field struct
+- **THEN** the wrapped integer changes as written, and generation for the two-field struct fails
 
 #### Scenario: Negative control
 
@@ -294,7 +294,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 Where an enum carries an enum-variant-metadata annotation, the Hearth code generator shall emit functions that return the index and the name of the variant of a value.
 
-Source: Bevy v0.20.1 `bevy_derive/src/lib.rs:221`.
+Source: Bevy v0.20.1 `bevy_derive/src/enum_variant_meta.rs:5` (behaviour); type or entry point `bevy_derive/src/lib.rs:221`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -312,20 +312,20 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-185 Application entry point
 
-Where a function carries the main-entry annotation, the Hearth code generator shall emit the entry point of the target platform that calls the function.
+Where a function carries the main-entry annotation, the Hearth code generator shall reject the annotation on a function not named main and keep a function named main unchanged as the program entry point.
 
-Source: Bevy v0.20.1 `bevy_derive/src/lib.rs:194`.
+Source: Bevy v0.20.1 `bevy_derive/src/bevy_main.rs:5` (behaviour); type or entry point `bevy_derive/src/lib.rs:194`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an application function marked as main entry
-- **WHEN** the program is built for native and for wasm-gc
-- **THEN** each build starts by calling the marked function
+- **GIVEN** an application function named main marked as main entry, and a function named start marked as main entry
+- **WHEN** the program is built for native and for wasm-gc, and the generator runs on start
+- **THEN** each build starts by calling main, and generation for start fails with an error
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that emits no entry point for wasm-gc
+- **GIVEN** a fault-injected Hearth build that accepts the annotation on a function not named main
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-185 fails

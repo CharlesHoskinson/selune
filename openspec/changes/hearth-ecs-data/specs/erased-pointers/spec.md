@@ -6,7 +6,7 @@
 
 The Hearth erased value reference shall read the referenced value as the type from which the reference was created.
 
-Source: Bevy v0.20.1 `bevy_ptr/src/lib.rs:878` (behaviour); type or entry point `bevy_ptr/src/lib.rs:183`.
+Source: Bevy v0.20.1 `bevy_ptr/src/lib.rs:878` (behaviour); type or entry point `bevy_ptr/src/lib.rs:291`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -26,7 +26,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 When a value is written through an erased mutable reference, the Hearth erased mutable reference shall make the written value visible to later reads of the referenced storage.
 
-Source: Bevy v0.20.1 `bevy_ptr/src/lib.rs:937` (behaviour); type or entry point `bevy_ptr/src/lib.rs:924`.
+Source: Bevy v0.20.1 `bevy_ptr/src/lib.rs:937` (behaviour); type or entry point `bevy_ptr/src/lib.rs:307`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -44,17 +44,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-188 Erased owned values
 
-When an owned erased value is read out or dropped, the Hearth owned erased value shall hand over or drop the value exactly once.
+When an owned erased value is read out or dropped as its type, the Hearth owned erased value shall hand over the value or run its drop behaviour exactly once, and run no drop for a value discarded without either call.
 
-Source: Bevy v0.20.1 `bevy_ptr/src/lib.rs:560` (behaviour); type or entry point `bevy_ptr/src/lib.rs:329`.
+Source: Bevy v0.20.1 `bevy_ptr/src/lib.rs:1047` (behaviour); type or entry point `bevy_ptr/src/lib.rs:329`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an owned erased value whose drop behaviour counts calls
-- **WHEN** the value is read out once, and a second owned value is dropped
-- **THEN** the first is never dropped by the owner and the second is dropped once
+- **GIVEN** three owned erased values whose drop behaviour counts calls
+- **WHEN** the first is read out, the second is dropped as its type, and the third is discarded without either call
+- **THEN** the first is handed over undropped, the second is dropped once, and the third is never dropped
 
 #### Scenario: Negative control
 
@@ -64,27 +64,27 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-189 Partial moves of erased values
 
-When a moving erased value is dropped after fields were moved out of it, the Hearth moving value shall drop only the fields that were not moved out.
+When fields are moved out of a moving erased value, the Hearth moving value shall hand back the remainder as a possibly uninitialised value that runs no drop of its own, leaving each remaining field to be dropped by its own moving value after it is moved out.
 
-Source: Bevy v0.20.1 `bevy_ptr/src/lib.rs:461` (behaviour); type or entry point `bevy_ptr/src/lib.rs:353`.
+Source: Bevy v0.20.1 `bevy_ptr/src/lib.rs:546` (behaviour); type or entry point `bevy_ptr/src/lib.rs:830`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a moving value of a struct with fields A and B whose drops count calls
-- **WHEN** field A is moved out and the moving value is dropped
-- **THEN** A is handed over undropped and B is dropped once
+- **WHEN** field A is moved out and handed to a consumer, the remainder is dropped, then a second run moves B out of the remainder as its own moving value and drops it
+- **THEN** A is handed over undropped, dropping the remainder drops neither field, and B is dropped once only when its own moving value is dropped
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that drops A as well as B
+- **GIVEN** a fault-injected Hearth build whose remainder drops the whole struct, dropping A as well as B
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-189 fails
 
 ### Requirement: HEA-190 Erased column slices
 
-The Hearth erased column slice shall return the element at a row index of the column that it views.
+The Hearth erased column slice shall return the element at a row index of the column that it views and, in debug builds, panic on an out-of-bounds index.
 
 Source: Bevy v0.20.1 `bevy_ptr/src/lib.rs:1128` (behaviour); type or entry point `bevy_ptr/src/lib.rs:1114`.
 
@@ -93,8 +93,8 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 #### Scenario: Acceptance
 
 - **GIVEN** a column of 4 elements and an erased slice over it
-- **WHEN** elements 0 and 3 are read
-- **THEN** they equal the column elements 0 and 3
+- **WHEN** elements 0 and 3 are read, and in a debug build element 4 is read
+- **THEN** elements 0 and 3 equal the column elements 0 and 3, and the read of element 4 panics
 
 #### Scenario: Negative control
 
@@ -104,9 +104,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-191 Unaligned erased references
 
-The Hearth erased value reference shall read a value through an unaligned reference with the same result as through an aligned reference to the same bytes.
+The Hearth erased value reference shall read a value out of an unaligned owned erased value with the same result as an aligned read of the same bytes.
 
-Source: Bevy v0.20.1 `bevy_ptr/src/lib.rs:1084`.
+Source: Bevy v0.20.1 `bevy_ptr/src/lib.rs:1084` (behaviour); type or entry point `bevy_ptr/src/lib.rs:115`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: arena_register (see design.md, bridge gaps).
 

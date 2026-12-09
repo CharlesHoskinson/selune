@@ -24,17 +24,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-216 Buffered channel
 
-When a buffered sender flushes, the Hearth buffered channel shall deliver the buffered items to the receiver in send order.
+When a buffered sender reaches the channel chunk size, flushes or is dropped, the Hearth buffered channel shall deliver the buffered items to the receiver as one chunk in send order, sending nothing for an empty buffer.
 
-Source: Bevy v0.20.1 `bevy_utils/src/buffered_channel.rs:61` (behaviour); type or entry point `bevy_utils/src/buffered_channel.rs:16`.
+Source: Bevy v0.20.1 `bevy_utils/src/buffered_channel.rs:233` (behaviour); type or entry point `bevy_utils/src/buffered_channel.rs:150`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: worker_spawn_arena, worker_post_arena, worker_on_message (see design.md, bridge gaps).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a buffered sender and its receiver
-- **WHEN** items 1, 2 and 3 are sent and the sender flushes
-- **THEN** the receiver gets 1, 2, 3 in that order, and nothing before the flush
+- **GIVEN** a buffered channel with chunk size 4, a buffered sender and its receiver
+- **WHEN** items 1, 2 and 3 are sent and the sender flushes, and then flushes again with nothing sent
+- **THEN** the receiver gets one chunk 1, 2, 3 in that order, nothing before the flush and nothing for the second flush
 
 #### Scenario: Negative control
 
@@ -46,7 +46,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: worker_spawn_arena, worker_post
 
 Where debug names are enabled, the Hearth debug name shall hold the full type name and a short name without module paths.
 
-Source: Bevy v0.20.1 `bevy_utils/src/debug_info.rs:102` (behaviour); type or entry point `bevy_utils/src/debug_info.rs:50`.
+Source: Bevy v0.20.1 `bevy_utils/src/debug_info.rs:102` (behaviour); type or entry point `bevy_utils/src/debug_info.rs:79`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -64,17 +64,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-218 Debug names when disabled
 
-Where debug names are disabled, the Hearth debug name shall hold a fixed placeholder text for every type.
+Where debug names are disabled, the Hearth debug name shall hold the fixed placeholder text Enable the debug feature to see the name, enclosed in angle brackets, as both its name and its short name for every type.
 
-Source: Bevy v0.20.1 `bevy_utils/src/debug_info.rs:18`.
+Source: Bevy v0.20.1 `bevy_utils/src/debug_info.rs:125` (behaviour); type or entry point `bevy_utils/src/debug_info.rs:11`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a build with debug names disabled and types A and B
-- **WHEN** their debug names are built
-- **THEN** both hold the same placeholder text
+- **WHEN** their debug names and short names are built
+- **THEN** all four hold the same placeholder text
 
 #### Scenario: Negative control
 
@@ -84,7 +84,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-219 Memory size units
 
-The Hearth memory size shall choose the largest of bytes, kilobytes, megabytes, gigabytes and terabytes in which the size is at least one unit of 1024 of the next smaller unit.
+The Hearth memory size shall choose the largest of bytes, kilobytes, megabytes, gigabytes and terabytes, each 1024 times the one before, in which the size is at least 1, using terabytes for every larger size.
 
 Source: Bevy v0.20.1 `bevy_utils/src/memory_size.rs:72`.
 
@@ -92,9 +92,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** sizes of 1023, 1024 and 1048576 bytes
+- **GIVEN** sizes of 1023, 1024, 1048576 and 1099511627776 bytes
 - **WHEN** the unit is chosen for each
-- **THEN** the units are bytes, kilobytes and megabytes
+- **THEN** the units are bytes, kilobytes, megabytes and terabytes
 
 #### Scenario: Negative control
 
@@ -144,9 +144,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-222 Per-thread values
 
-The Hearth parallel queue shall keep one value per thread and drain every per-thread value into one collection.
+The Hearth parallel queue shall keep one value per thread, created on first use, and drain every per-thread value into one collection in an unspecified order.
 
-Source: Bevy v0.20.1 `bevy_utils/src/parallel_queue.rs:70` (behaviour); type or entry point `bevy_utils/src/parallel_queue.rs:14`.
+Source: Bevy v0.20.1 `bevy_utils/src/parallel_queue.rs:70` (behaviour); type or entry point `bevy_utils/src/parallel_queue.rs:8`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: worker_spawn_arena, worker_post_arena, worker_on_message (see design.md, bridge gaps).
 
@@ -154,7 +154,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: worker_spawn_arena, worker_post
 
 - **GIVEN** a parallel queue of lists filled from every available thread
 - **WHEN** the queue is drained
-- **THEN** the drained collection holds every item pushed by every thread
+- **THEN** the drained collection holds every item pushed by every thread, compared as a multiset
 
 #### Scenario: Negative control
 
@@ -164,9 +164,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: worker_spawn_arena, worker_post
 
 ### Requirement: HEA-223 Type-keyed maps
 
-The Hearth type-keyed map shall hold at most one value per type identifier and give each type identifier the same hash within one program run.
+The Hearth type-keyed map shall hold at most one value per type identifier, return the previous value on a repeated insert of a type, and give each type identifier the same hash within one program run.
 
-Source: Bevy v0.20.1 `bevy_utils/src/map.rs:198` (behaviour); type or entry point `bevy_utils/src/map.rs:63`.
+Source: Bevy v0.20.1 `bevy_utils/src/map.rs:162` (behaviour); type or entry point `bevy_utils/src/map.rs:52`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -174,7 +174,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 - **GIVEN** a type-keyed map
 - **WHEN** values are inserted for types A and B and A is inserted again
-- **THEN** the map holds two entries and the hash of A is stable across calls
+- **THEN** the second insert of A returns the first value of A, the map holds two entries and the hash of A is stable across calls
 
 #### Scenario: Negative control
 
@@ -186,7 +186,7 @@ Bevy tests used as scenario evidence: `fast_typeid_hash`, `stable_hash_within_sa
 
 ### Requirement: HEA-224 Generated unique identifiers
 
-The Hearth generated identifier type shall give each new identifier a value that differs from every earlier identifier of that type.
+The Hearth generated identifier type shall give each new identifier a nonzero value that differs from every earlier identifier of that type in the process, and fail once the 32-bit identifier space is exhausted.
 
 Source: Bevy v0.20.1 `bevy_utils/src/atomic_id.rs:21`.
 
@@ -196,7 +196,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 - **GIVEN** an identifier type
 - **WHEN** three identifiers are created
-- **THEN** they are pairwise different
+- **THEN** they are pairwise different and none is zero
 
 #### Scenario: Negative control
 

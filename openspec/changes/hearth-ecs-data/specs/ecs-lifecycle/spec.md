@@ -24,9 +24,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-036 Add hook runs before insert hook
 
-When a component is added to an entity that did not hold it, the Hearth world shall run the on_add hook of that component before its on_insert hook.
+When a bundle adds components that the entity did not hold, the Hearth world shall run the on_add hooks of all added components before any on_insert hook of the bundle.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/lifecycle.rs:189`.
+Source: Bevy v0.20.1 `bevy_ecs/src/bundle/insert.rs:459` (behaviour); type or entry point `bevy_ecs/src/lifecycle.rs:153`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -42,21 +42,21 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-036 fails
 
-Bevy tests used as scenario evidence: `component_hook_order_recursive`, `component_hook_order_recursive_multiple`, `with_component_activates_hooks`.
+Bevy tests used as scenario evidence: `component_hook_order_insert_remove`, `component_hook_order_spawn_despawn`, `with_component_activates_hooks`.
 
 ### Requirement: HEA-037 Replace runs discard before insert
 
-When an insert replaces an existing component value, the Hearth world shall run the on_discard hook with the old value in place before it runs the on_insert hook with the new value.
+When a replacing insert overwrites a component of an entity, the Hearth world shall run the on_discard hook before the old value is overwritten and the on_insert hook after it, with no on_add hook.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/lifecycle.rs:229`.
+Source: Bevy v0.20.1 `bevy_ecs/src/bundle/insert.rs:182` (behaviour); type or entry point `bevy_ecs/src/lifecycle.rs:229`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** an entity holding component A with value 1 and hooks that log the value they see
-- **WHEN** A with value 2 is inserted
-- **THEN** the log reads discard 1 then insert 2, and no add entry appears
+- **WHEN** A with value 2 is inserted and then A with value 3 is inserted in keep mode
+- **THEN** the log reads discard 1 then insert 2, no add entry appears, and the keep-mode insert adds no entry
 
 #### Scenario: Negative control
 
@@ -70,7 +70,7 @@ Bevy tests used as scenario evidence: `component_hook_order_replace`.
 
 When a component is removed from an entity, the Hearth world shall run its on_discard hook and then its on_remove hook before it drops the component value.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/lifecycle.rs:240`.
+Source: Bevy v0.20.1 `bevy_ecs/src/bundle/remove.rs:185` (behaviour); type or entry point `bevy_ecs/src/lifecycle.rs:240`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -90,17 +90,17 @@ Bevy tests used as scenario evidence: `component_hook_order_insert_remove`.
 
 ### Requirement: HEA-039 Despawn runs the despawn hook first
 
-When an entity is despawned, the Hearth world shall run the on_despawn hook of each component before the on_discard and on_remove hooks of that component.
+When an entity is despawned, the Hearth world shall run the on_despawn hooks of all its components, then their on_discard hooks, then their on_remove hooks, before it drops the component values.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/lifecycle.rs:250`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1737` (behaviour); type or entry point `bevy_ecs/src/lifecycle.rs:250`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an entity holding component A with all three hooks logging
+- **GIVEN** an entity holding components A and B, each with on_despawn, on_discard and on_remove hooks logging
 - **WHEN** the entity is despawned
-- **THEN** the log reads despawn, discard, remove
+- **THEN** every despawn entry precedes every discard entry, and every discard entry precedes every remove entry
 
 #### Scenario: Negative control
 
@@ -112,17 +112,17 @@ Bevy tests used as scenario evidence: `component_hook_order_spawn_despawn`, `com
 
 ### Requirement: HEA-040 Hook context
 
-The Hearth world shall pass the entity, the component id and the relationship hook mode to every lifecycle hook.
+The Hearth world shall pass to every lifecycle hook the entity, the component id, the caller location where location tracking is enabled, and a relationship hook mode that is the mode of the operation for on_insert and on_discard and Run for on_add, on_remove and on_despawn.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/lifecycle.rs:88`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/deferred_world.rs:636` (behaviour); type or entry point `bevy_ecs/src/lifecycle.rs:88`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a component A with an on_insert hook that records its context
-- **WHEN** A is inserted on entity E
-- **THEN** the recorded context names E and the id of A
+- **GIVEN** a component A with on_add and on_insert hooks that record their context
+- **WHEN** A is inserted on entity E with relationship hook mode Skip
+- **THEN** both contexts name E and the id of A, the on_insert context has mode Skip and the on_add context has mode Run
 
 #### Scenario: Negative control
 
@@ -134,7 +134,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 When a component is removed from an entity or the entity is despawned, the Hearth removed-components reader shall yield that entity once to each reader that reads before the second following buffer update.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/lifecycle.rs:618` (behaviour); type or entry point `bevy_ecs/src/lifecycle.rs:584`.
+Source: Bevy v0.20.1 `bevy_ecs/src/lifecycle.rs:651` (behaviour); type or entry point `bevy_ecs/src/lifecycle.rs:584`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 

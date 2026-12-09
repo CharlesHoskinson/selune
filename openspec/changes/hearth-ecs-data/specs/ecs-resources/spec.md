@@ -4,17 +4,17 @@
 
 ### Requirement: HEA-108 Resource scope
 
-When a resource scope runs, the Hearth world shall remove the resource for the duration of the closure and reinsert it with the changes made by the closure after the closure returns.
+When a resource scope runs, the Hearth world shall remove the resource for the duration of the closure and reinsert it on the same resource entity with the changes made by the closure, its added and changed ticks set to the change tick at reinsertion, after the closure returns.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2876`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2907` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:2876`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a world with resource R(0)
-- **WHEN** a scope sets R to 1 and checks R inside the scope
-- **THEN** R is absent inside the scope and R(1) is present afterwards
+- **WHEN** a scope sets R to 1, checks R inside the scope and advances the change tick
+- **THEN** R is absent inside the scope, R(1) is present afterwards, and its added and last-changed ticks equal the world change tick after the scope
 
 #### Scenario: Negative control
 
@@ -28,7 +28,7 @@ Bevy tests used as scenario evidence: `resource_scope`, `resource_scope_resource
 
 If a resource scope is requested through the fallible call for an absent resource, then the Hearth world shall return no value without running the closure.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2894`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2901` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:2894`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -46,9 +46,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-110 Resource scope on a failing closure
 
-If the closure of a resource scope fails with an error, then the Hearth world shall reinsert the resource before it propagates the error.
+If the closure of a resource scope fails by raising an error or panicking, then the Hearth world shall reinsert the resource with the changes made by the closure before the failure propagates.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2876`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2920` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:2894`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -66,17 +66,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-111 Init does not overwrite
 
-When a resource is initialised while a value of that resource already exists, the Hearth world shall keep the existing value.
+If a resource is initialised while a value of that resource already exists, then the Hearth world shall keep the existing value without constructing a default.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2045`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2015` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:2045`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a world with resource R(5) whose default is R(0)
+- **GIVEN** a world with resource R(5) whose default is R(0) and whose default constructor counts calls
 - **WHEN** R is initialised
-- **THEN** R holds 5
+- **THEN** R holds 5 and the default constructor was not called
 
 #### Scenario: Negative control
 
@@ -88,17 +88,17 @@ Bevy tests used as scenario evidence: `init_resource_does_not_overwrite`, `init_
 
 ### Requirement: HEA-112 Resource change detection
 
-The Hearth world shall report whether a resource was added or changed after the last change tick of the world.
+The Hearth world shall report as added or changed exactly those existing resources whose added or changed tick is newer than the last change tick of the world.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2234`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2247` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:2234`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** resource R inserted before the last change tick and resource S mutated after it
+- **GIVEN** resource R inserted before the last change tick, resource S mutated after it, and resource type T registered but absent
 - **WHEN** added and changed states are read
-- **THEN** R reports neither and S reports changed
+- **THEN** R reports neither, S reports changed, and T reports neither
 
 #### Scenario: Negative control
 
@@ -108,17 +108,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-113 Resources live on resource entities
 
-When a resource is inserted, the Hearth world shall store the resource on one resource entity that holds the resource marker, and return that entity for the resource type.
+When a resource is inserted, the Hearth world shall store it on the one resource entity that holds the resource marker for that resource, reusing that entity after the resource is removed and reinserted, and return that entity from the resource-entity lookup.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/resource.rs:99` (behaviour); type or entry point `bevy_ecs/src/resource.rs:124`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3087` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:2450`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** an empty world
-- **WHEN** resource R is inserted twice
-- **THEN** one entity holds R and the resource marker, and the resource-entity lookup of R returns it
+- **WHEN** resource R is inserted twice, then removed and inserted again, and only registered resource type S is looked up
+- **THEN** one entity holds R and the resource marker throughout, the spawned entity count rises by one only, the resource-entity lookup of R returns that entity, and the lookup of S returns no entity
 
 #### Scenario: Negative control
 
@@ -132,15 +132,15 @@ Bevy tests used as scenario evidence: `unique_resource_entities`, `is_resource_p
 
 If a resource is absent, then the Hearth world shall return no value or a resource-fetch error from each fallible resource accessor.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2167` (behaviour); type or entry point `bevy_ecs/src/world/error.rs:66`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/unsafe_world_cell.rs:520` (behaviour); type or entry point `bevy_ecs/src/world/error.rs:66`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a world without resource R
-- **WHEN** R is fetched through the fallible read and write accessors
-- **THEN** both return no value
+- **GIVEN** a world where resource type R was never registered and resource type S was inserted and then removed
+- **WHEN** R and S are fetched through the fallible read and write accessors
+- **THEN** all four calls return no value
 
 #### Scenario: Negative control
 
@@ -150,17 +150,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-115 Resources by component id
 
-When a resource is inserted, fetched or removed by component id, the Hearth world shall give the same result as the typed call for the resource with that id.
+When a resource is inserted, fetched or removed by component id, the Hearth world shall give the same result as the typed call for the resource with that id, except that a mutable fetch by id of an immutable resource returns no value.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3554`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/unsafe_world_cell.rs:520` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:3554`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a resource R inserted by type
-- **WHEN** R is read by its component id, mutated by id and removed by id
-- **THEN** each call sees the same value as the typed calls
+- **WHEN** R is read by its component id, mutated by id and removed by id, and removed by id a second time
+- **THEN** each call sees the same value as the typed calls, the first removal reports true and the second reports false
 
 #### Scenario: Negative control
 
@@ -172,17 +172,17 @@ Bevy tests used as scenario evidence: `get_multiple_dynamic_resources`, `get_res
 
 ### Requirement: HEA-116 Filtered resources
 
-The Hearth filtered resources view shall return the resources that its access set declares and an access error for every other resource.
+The Hearth filtered resources view shall return each resource that exists and that its access set grants the needed access to, and a not-registered, no-access or does-not-exist fetch error for any other request.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/filtered_resource.rs:149` (behaviour); type or entry point `bevy_ecs/src/world/filtered_resource.rs:122`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/filtered_resource.rs:161` (behaviour); type or entry point `bevy_ecs/src/world/filtered_resource.rs:122`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** resources R and S and a filtered view that declares read access to R
-- **WHEN** R and S are read through the view
-- **THEN** R is returned and S gives an access error
+- **GIVEN** resources R and S, a resource type U never registered, a removed resource type T, and a filtered view that declares read access to R and T
+- **WHEN** R, S, T and U are read through the view
+- **THEN** R is returned, S gives a no-access error, T gives a does-not-exist error, and U gives a not-registered error
 
 #### Scenario: Negative control
 
