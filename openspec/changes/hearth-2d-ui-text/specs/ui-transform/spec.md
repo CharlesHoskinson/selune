@@ -18,7 +18,7 @@ The Hearth UI transform shall make Val2 default and ZERO equal Px 0 on both axes
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-153 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_transform.rs:23`, `crates/bevy_ui/src/ui_transform.rs:35`, `crates/bevy_ui/src/ui_transform.rs:64`, `crates/bevy_ui/src/ui_transform.rs:94`, `crates/bevy_ui/src/ui_transform.rs:113`, `crates/bevy_ui/src/ui_transform.rs:121`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_transform.rs:23`, `crates/bevy_ui/src/ui_transform.rs:35`, `crates/bevy_ui/src/ui_transform.rs:64`, `crates/bevy_ui/src/ui_transform.rs:94`, `crates/bevy_ui/src/ui_transform.rs:113`, `crates/bevy_ui/src/ui_transform.rs:121`, `crates/bevy_ui/src/geometry.rs:495`, `crates/bevy_ui/src/geometry.rs:342`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -58,7 +58,7 @@ When the affine of a UiTransform is computed, the Hearth UI transform shall retu
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-155 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_transform.rs:194`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_transform.rs:194`, `crates/bevy_ui/src/ui_transform.rs:202`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

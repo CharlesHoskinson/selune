@@ -4,7 +4,7 @@
 
 ### Requirement: HUI-423 Pointer event bubbling path
 
-When a propagating pointer event is triggered on an entity, the Hearth picking events shall deliver it next to the parent of that entity, or to the window of the pointer target for a root entity that is not a window, and end propagation for leave events and at a window entity.
+When a propagating pointer event is triggered on an entity, the Hearth picking events shall deliver it next to the parent of that entity, or to the window entity of the pointer target for a root entity that is not a window and whose pointer target is a window, and end propagation at any other root, at a window entity, and for enter and leave events, which are sent without propagation.
 
 #### Scenario: Acceptance
 
@@ -24,7 +24,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-424 Over and out on hover changes
 
-When pointer events dispatch, the Hearth picking events shall send one out event for each entity hovered by a pointer last frame and not this frame, and one over event for each entity hovered this frame and not last frame, all before the events of that frame pointer inputs.
+When pointer events dispatch, the Hearth picking events shall send for each pointer that has a location one out event for each entity hovered by that pointer last frame and not this frame and one over event for each entity hovered this frame and not last frame, with all out events before all over events and both before the events of that frame pointer inputs.
 
 #### Scenario: Acceptance
 
@@ -38,23 +38,25 @@ When pointer events dispatch, the Hearth picking events shall send one out event
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-424 fails
 
-Source: Bevy v0.20.1 `crates/bevy_picking/src/events.rs:816`, `crates/bevy_picking/src/events.rs:847`, `crates/bevy_picking/src/events.rs:868`, `crates/bevy_picking/src/events.rs:936`, `crates/bevy_picking/src/events.rs:1026`, `crates/bevy_picking/src/events.rs:1045`.
+Source: Bevy v0.20.1 `crates/bevy_picking/src/events.rs:816`, `crates/bevy_picking/src/events.rs:847`, `crates/bevy_picking/src/events.rs:857`, `crates/bevy_picking/src/events.rs:868`, `crates/bevy_picking/src/events.rs:936`, `crates/bevy_picking/src/events.rs:941`, `crates/bevy_picking/src/events.rs:1026`, `crates/bevy_picking/src/events.rs:1045`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-425 Enter and leave over ancestor subsets
 
-When pointer events dispatch, the Hearth picking events shall send enter events to a newly hovered entity and its ancestors that were not hovered and not ancestors of hovered entities last frame, and leave events to an unhovered entity and its ancestors that are not hovered and not ancestors of hovered entities this frame, each at most once per pointer and entity, with the in bounds flag true only for directly hovered entities.
+When pointer events dispatch, the Hearth picking events shall send enter events without propagation to a newly hovered entity and its ancestors that were not hovered and not ancestors of hovered entities last frame, and leave events without propagation to an unhovered entity and its ancestors that are not hovered and not ancestors of hovered entities this frame, each at most once per pointer and entity, with the in bounds flag true only for directly hovered entities.
+
+Deviation from Bevy v0.20.1: Bevy builds enter events with a propagating pointer at `crates/bevy_picking/src/events.rs:1013`, so they also bubble to ancestors, although its comment at `crates/bevy_picking/src/events.rs:1010` says enter events send without propagation and its test at `crates/bevy_picking/src/events.rs:1493` expects no in bounds enter on the parent; Hearth sends enter events without propagation, like leave events at `crates/bevy_picking/src/events.rs:904`; the Bevy test was not run here, so whether upstream observably bubbles enter events is inferred from the code, not measured (tasks.md 3.35) (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
 - **GIVEN** parent P with children C1 and C2, and an empty hover map
 - **WHEN** the hover sets over five frames are C1, then C2 and P, then P, then C2, then empty
-- **THEN** the enter and leave message totals after each frame are 2 and 0, 3 and 1, 3 and 2, 4 and 2, then 4 and 4, and P receives one out of bounds enter and one out of bounds leave in total
+- **THEN** the enter and leave message totals after each frame are 2 and 0, 3 and 1, 3 and 2, 4 and 2, then 4 and 4, P is the target of one out of bounds enter message and one out of bounds leave message in total, and observers on P see exactly one out of bounds enter, one out of bounds leave and no in bounds enter or leave
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that sends a leave event to a shared ancestor that stays hovered
+- **GIVEN** a fault-injected Hearth build that lets enter events propagate to ancestors, as Bevy does
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-425 fails
 
@@ -64,7 +66,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-426 Press release and click with counts
 
-When pointer events process a press or release input, the Hearth picking events shall send a press with a click count to every entity hovered this frame, and on release send a click with the press duration and count to each entity hovered last frame that was pressed, send a release to every entity hovered last frame, and increment the count only for presses within the multi-click interval of the previous click.
+When pointer events process a press or release input, the Hearth picking events shall first drop click history entries older than the multi-click interval, on press send a press to every entity hovered by that pointer this frame with a click count one above its retained count saturating at 255 or 1 without one, and on release send a click with the press duration and retained count to each entity hovered last frame that this pointer and button pressed, then a release to every entity hovered last frame, then clear the press and drag state of that button.
 
 #### Scenario: Acceptance
 
@@ -78,7 +80,7 @@ When pointer events process a press or release input, the Hearth picking events 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-426 fails
 
-Source: Bevy v0.20.1 `crates/bevy_picking/src/events.rs:316`, `crates/bevy_picking/src/events.rs:335`, `crates/bevy_picking/src/events.rs:353`, `crates/bevy_picking/src/events.rs:1053`, `crates/bevy_picking/src/events.rs:1068`, `crates/bevy_picking/src/events.rs:1085`, `crates/bevy_picking/src/events.rs:1098`, `crates/bevy_picking/src/events.rs:1116`.
+Source: Bevy v0.20.1 `crates/bevy_picking/src/events.rs:1053`, `crates/bevy_picking/src/events.rs:1055`, `crates/bevy_picking/src/events.rs:1068`, `crates/bevy_picking/src/events.rs:1085`, `crates/bevy_picking/src/events.rs:1092`, `crates/bevy_picking/src/events.rs:1098`, `crates/bevy_picking/src/events.rs:1116`, `crates/bevy_picking/src/events.rs:1164`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
@@ -184,20 +186,22 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-432 Cursor icon from hovered entity
 
-When the cursor update runs, the Hearth picking cursor shall choose the override cursor first, then the entity cursor of a mouse hovered entity or of its nearest ancestor holding one, then the default cursor, and insert the chosen cursor as the cursor icon of each window whose current icon differs from it.
+When the cursor update runs, the Hearth picking cursor shall choose the override cursor first, then the entity cursor of the first mouse hovered entity found that holds one or has an ancestor holding one, taking the nearest such ancestor and ignoring cursors on window entities, then the default cursor, and insert the chosen cursor as the cursor icon of each window that has no cursor icon or whose icon differs from it, with the cursor icon plugin initialising a missing default cursor and a missing override cursor each on its own.
+
+Deviation from Bevy v0.20.1: Bevy initialises the override cursor only when the default cursor is also missing, `crates/bevy_picking/src/cursor.rs:126`, so an app that inserts a default cursor first has no override cursor and `update_cursor` fails its resource validation and panics under the default error handler; Hearth always initialises the override cursor to none so the update never fails (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a window with the default system cursor, entity C with no cursor whose parent P holds a pointer cursor, and the mouse hovering C
 - **WHEN** the cursor update runs, then runs again unchanged, then an override of the text cursor is set and it runs
-- **THEN** the window holds the pointer cursor after the first run, the second run inserts nothing, and the third run sets the text cursor
+- **THEN** the window holds the pointer cursor after the first run, the second run inserts nothing, and the third run sets the text cursor; and in a second app that inserts a default cursor before adding the cursor icon plugin, the override cursor resource exists as none and the cursor update runs without fault
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that re-inserts the cursor icon when it is unchanged
+- **GIVEN** a fault-injected Hearth build that skips initialising the override cursor when a default cursor exists, as Bevy does
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-432 fails
 
-Source: Bevy v0.20.1 `crates/bevy_picking/src/cursor.rs:25`, `crates/bevy_picking/src/cursor.rs:49`, `crates/bevy_picking/src/cursor.rs:54`, `crates/bevy_picking/src/cursor.rs:64`, `crates/bevy_picking/src/cursor.rs:78`, `crates/bevy_picking/src/cursor.rs:96`, `crates/bevy_picking/src/cursor.rs:111`, `crates/bevy_picking/src/cursor.rs:126`.
+Source: Bevy v0.20.1 `crates/bevy_picking/src/cursor.rs:87`, `crates/bevy_picking/src/cursor.rs:96`, `crates/bevy_picking/src/cursor.rs:99`, `crates/bevy_picking/src/cursor.rs:111`, `crates/bevy_picking/src/cursor.rs:64`, `crates/bevy_picking/src/cursor.rs:126`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.

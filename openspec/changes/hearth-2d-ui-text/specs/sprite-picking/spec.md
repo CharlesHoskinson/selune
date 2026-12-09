@@ -24,12 +24,12 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-011 Sprite picking hit order and blocking
 
-When a pointer ray from an active orthographic camera is tested, the Hearth sprite picking backend shall test visible sprites from highest to lowest z, report a hit only for pixels with alpha strictly above the cutoff or for sprites with no loaded image, and stop after the first hit on a sprite that blocks lower entities.
+When a pointer ray from an active orthographic camera that meets the marker requirement, matches the pointer render target and lies inside the camera viewport is tested, the Hearth sprite picking backend shall test view visible pickable sprites with finite transforms and render layers intersecting the camera from highest to lowest world z, report a hit for a point inside the sprite rect only if the bounding box mode is set, the sprite image is not loaded, or the pixel alpha is strictly above the alpha threshold cutoff, and stop testing after a hit on a sprite that blocks lower entities.
 
 #### Scenario: Acceptance
 
-- **GIVEN** two overlapping pickable sprites at z 1 and z 2 with opaque pixels, both blocking lower entities
-- **WHEN** the pointer is over both
+- **GIVEN** the default alpha threshold 0.1, two overlapping pickable sprites at z 1 and z 2 with opaque pixels, both blocking lower entities, and a third overlapping sprite at z 3 with an Rgba32Float image whose pixel under the pointer has alpha exactly 0.1
+- **WHEN** the pointer is over all three
 - **THEN** exactly one hit is reported, for the z 2 sprite
 
 #### Scenario: Negative control
@@ -38,6 +38,6 @@ When a pointer ray from an active orthographic camera is tested, the Hearth spri
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-011 fails
 
-Source: Bevy v0.20.1 `crates/bevy_sprite/src/picking_backend.rs:36`, `crates/bevy_sprite/src/picking_backend.rs:78`, `crates/bevy_sprite/src/picking_backend.rs:128`, `crates/bevy_sprite/src/picking_backend.rs:142`, `crates/bevy_sprite/src/picking_backend.rs:244`, `crates/bevy_sprite/src/picking_backend.rs:265`, `crates/bevy_sprite/src/picking_backend.rs:271`.
+Source: Bevy v0.20.1 `crates/bevy_sprite/src/picking_backend.rs:118`, `crates/bevy_sprite/src/picking_backend.rs:128`, `crates/bevy_sprite/src/picking_backend.rs:150`, `crates/bevy_sprite/src/picking_backend.rs:170`, `crates/bevy_sprite/src/picking_backend.rs:193`, `crates/bevy_sprite/src/picking_backend.rs:241`, `crates/bevy_sprite/src/picking_backend.rs:265`, `crates/bevy_sprite/src/picking_backend.rs:267`, `crates/bevy_sprite/src/picking_backend.rs:271`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).

@@ -4,7 +4,7 @@
 
 ### Requirement: HUI-312 Text editing shortcuts follow host layout
 
-When a focused text input receives a command-modified A, C, X or V key, the Hearth text input widget shall queue select-all, copy, cut or paste, using Super as the command key on macOS hosts and Control elsewhere, matching the logical character for ASCII keys and the physical key for other characters.
+When a focused text input receives a key whose only held modifier is the command key and whose character matches A, C, X or V, the Hearth text input widget shall queue select-all, copy, cut or paste, matching an ASCII logical character case-insensitively and a non-ASCII character by physical key, with Super as the command key where the host is macOS (target_os macos on native targets, a navigator platform starting with Mac or iP or a Mac user agent on wasm32) and Control elsewhere.
 
 #### Scenario: Acceptance
 
@@ -18,13 +18,13 @@ When a focused text input receives a command-modified A, C, X or V key, the Hear
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-312 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/text_input.rs:99`, `crates/bevy_ui_widgets/src/text_input.rs:156`, `crates/bevy_ui_widgets/src/text_input.rs:179`, `crates/bevy_ui_widgets/src/text_input.rs:46`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/text_input.rs:46`, `crates/bevy_ui_widgets/src/text_input.rs:99`, `crates/bevy_ui_widgets/src/text_input.rs:156`, `crates/bevy_ui_widgets/src/text_input.rs:179`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
 ### Requirement: HUI-313 Text navigation and deletion keys
 
-When a focused text input receives arrow, Home, End, Backspace or Delete keys with or without Shift and word modifiers, the Hearth text input widget shall queue the matching caret move, selection extension, word move or deletion edit and stop propagation.
+When a focused text input with no active IME composition receives an arrow, Home, End, Backspace or Delete key with a modifier combination its host layout maps, the Hearth text input widget shall queue the matching caret move, selection extension, word, line or text-boundary move, line scroll or deletion edit on key press and stop the key event from propagating.
 
 #### Scenario: Acceptance
 
@@ -38,13 +38,13 @@ When a focused text input receives arrow, Home, End, Backspace or Delete keys wi
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-313 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/text_input.rs:199`, `crates/bevy_ui_widgets/src/text_input.rs:215`, `crates/bevy_ui_widgets/src/text_input.rs:235`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/text_input.rs:136`, `crates/bevy_ui_widgets/src/text_input.rs:164`, `crates/bevy_ui_widgets/src/text_input.rs:199`, `crates/bevy_ui_widgets/src/text_input.rs:215`, `crates/bevy_ui_widgets/src/text_input.rs:263`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
 ### Requirement: HUI-314 Produced text is inserted
 
-When a focused editable text input receives a character, Space or unidentified key with non-empty produced text, the Hearth text input widget shall queue an insert of that text, and queue a newline insert for Enter where newlines are allowed.
+When a focused text input in Editable mode with no active IME composition receives a key press producing non-empty text from a character or unidentified key with no modifier or Shift only, or from an unmodified Space, the Hearth text input widget shall queue an insert of that text, and queue a newline insert for an unmodified Enter where newlines are allowed.
 
 #### Scenario: Acceptance
 
@@ -58,23 +58,25 @@ When a focused editable text input receives a character, Space or unidentified k
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-314 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/text_input.rs:249`, `crates/bevy_ui_widgets/src/text_input.rs:256`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/text_input.rs:165`, `crates/bevy_ui_widgets/src/text_input.rs:248`, `crates/bevy_ui_widgets/src/text_input.rs:249`, `crates/bevy_ui_widgets/src/text_input.rs:255`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-315 Read only input refuses edits
 
-If a text input is not in the Editable read-write mode, then the Hearth text input widget shall not queue destructive keyboard edits.
+If a text input is not in the Editable read-write mode, then the Hearth text input widget shall queue no destructive keyboard edit in ReadOnly mode and no keyboard edit of any kind in Static mode.
+
+Deviation from Bevy v0.20.1: Bevy lets a Static text input without InteractionDisabled queue non-destructive keyboard edits such as caret moves, select-all and copy, although the Static doc says all interactions including cursor movement and selection are disallowed; Hearth queues no keyboard edit in Static mode as the doc states, citing `crates/bevy_ui_widgets/src/text_input.rs:166`, `crates/bevy_text/src/editing.rs:325` (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a read-only text input with content
-- **WHEN** Backspace and then the command-C shortcut are pressed
-- **THEN** no edit is queued for Backspace and one copy edit is queued
+- **GIVEN** a ReadOnly text input and a Static text input, both with content and not disabled
+- **WHEN** Backspace, ArrowLeft and the command-C shortcut are pressed on each
+- **THEN** the ReadOnly input queues a left move and one copy edit and nothing for Backspace, and the Static input queues no edit
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that deletes text in a read-only input
+- **GIVEN** a fault-injected Hearth build that queues the left move and copy edits for the Static input, as Bevy v0.20.1 does
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-315 fails
 
@@ -104,7 +106,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-317 Pointer press positions the caret
 
-When a primary press lands inside the content box of a non-static text input, the Hearth text input widget shall queue move-to-point for one click or shift-click extension, select-word for two clicks and select-all for three or more clicks.
+When a primary press lands inside the content box of a non-static text input with no active IME composition, the Hearth text input widget shall stop propagation and queue move-to-point for one click or shift-click extension with Shift held, select-word-at-point for two clicks and select-all for any other click count.
 
 #### Scenario: Acceptance
 
@@ -118,13 +120,13 @@ When a primary press lands inside the content box of a non-static text input, th
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-317 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/text_input.rs:299`, `crates/bevy_ui_widgets/src/text_input.rs:320`, `crates/bevy_ui_widgets/src/text_input.rs:330`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/text_input.rs:285`, `crates/bevy_ui_widgets/src/text_input.rs:299`, `crates/bevy_ui_widgets/src/text_input.rs:303`, `crates/bevy_ui_widgets/src/text_input.rs:305`, `crates/bevy_ui_widgets/src/text_input.rs:320`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-318 Autoscroll speed ramps and caps
 
-The Hearth text input widget shall compute autoscroll displacement as the overflow sign times view size times a speed that ramps from 0.75 to 2.0 over half the view size of overflow, times the frame delta, and zero for no overflow.
+The Hearth text input widget shall compute autoscroll displacement as the overflow sign times view size times a speed that ramps linearly from 0.75 to 2.0 as overflow grows to half the view size, times the frame delta, and return zero for a zero overflow or a zero view size.
 
 #### Scenario: Acceptance
 
@@ -138,13 +140,13 @@ The Hearth text input widget shall compute autoscroll displacement as the overfl
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-318 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/text_input.rs:76`, `crates/bevy_ui_widgets/src/text_input.rs:77`, `crates/bevy_ui_widgets/src/text_input.rs:80`, `crates/bevy_ui_widgets/src/text_input.rs:489`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/text_input.rs:76`, `crates/bevy_ui_widgets/src/text_input.rs:77`, `crates/bevy_ui_widgets/src/text_input.rs:80`, `crates/bevy_ui_widgets/src/text_input.rs:490`, `crates/bevy_ui_widgets/src/text_input.rs:493`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-319 Drag autoscroll lifecycle
 
-While a primary drag that started on the focused text input lies outside its content box, the Hearth text input widget shall queue a scroll-by edit clamped to the scrollable layout and an extend-selection edit each frame, and queue nothing after release, cancellation, focus loss, re-entry or an active IME composition.
+While a primary-button drag that started on the focused text input has its pointer outside the content box and no IME composition is active or queued, the Hearth text input widget shall each frame queue a scroll-by edit, using real time and clamped so the viewport offset stays within the scrollable layout, followed by an extend-selection edit, and queue neither edit for a zero clamped scroll.
 
 #### Scenario: Acceptance
 
@@ -158,13 +160,13 @@ While a primary drag that started on the focused text input lies outside its con
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-319 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/text_input.rs:387`, `crates/bevy_ui_widgets/src/text_input.rs:419`, `crates/bevy_ui_widgets/src/text_input.rs:441`, `crates/bevy_ui_widgets/src/text_input.rs:481`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/text_input.rs:401`, `crates/bevy_ui_widgets/src/text_input.rs:404`, `crates/bevy_ui_widgets/src/text_input.rs:419`, `crates/bevy_ui_widgets/src/text_input.rs:442`, `crates/bevy_ui_widgets/src/text_input.rs:471`, `crates/bevy_ui_widgets/src/text_input.rs:477`, `crates/bevy_ui_widgets/src/text_input.rs:481`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
 ### Requirement: HUI-320 IME composition reaches focused input
 
-When IME preedit, commit, enable or disable messages arrive, the Hearth text input widget shall queue set-compose, commit or clear-compose edits on the focused editable enabled text input, set the window IME-enabled flag to true exactly for a focused editable text input, and place the IME cursor area in window coordinates after layout.
+When IME preedit, commit, enable or disable messages arrive, the Hearth text input widget shall queue set-compose, commit or clear-compose edits on the focused text input only if it is in Editable mode and not interaction-disabled, set the window IME-enabled flag to true exactly for a focused text input in Editable mode, and after layout place the window IME position at the bottom-left of the IME cursor area in window coordinates.
 
 #### Scenario: Acceptance
 
@@ -178,7 +180,7 @@ When IME preedit, commit, enable or disable messages arrive, the Hearth text inp
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-320 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/text_input.rs:506`, `crates/bevy_ui_widgets/src/text_input.rs:541`, `crates/bevy_ui_widgets/src/text_input.rs:649`, `crates/bevy_ui_widgets/src/text_input.rs:612`, `crates/bevy_ui_widgets/src/text_input.rs:739`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/text_input.rs:533`, `crates/bevy_ui_widgets/src/text_input.rs:541`, `crates/bevy_ui_widgets/src/text_input.rs:552`, `crates/bevy_ui_widgets/src/text_input.rs:643`, `crates/bevy_ui_widgets/src/text_input.rs:649`, `crates/bevy_ui_widgets/src/text_input.rs:610`, `crates/bevy_ui_widgets/src/text_input.rs:612`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 

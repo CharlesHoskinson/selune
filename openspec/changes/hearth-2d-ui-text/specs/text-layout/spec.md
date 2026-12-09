@@ -44,7 +44,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-069 Rerender detection marks root blocks
 
-When a root text font, layout, line height, letter spacing or children change, or a descendant span or inline box changes, the Hearth text layout shall set needs rerender on the nearest ancestor computed text block.
+When a text root with a text font and text layout changes its text font, layout, line height, letter spacing or children, or a text span or inline box changes its span, box, text font, line height, letter spacing, children or parent or gains a text layout, the Hearth text layout shall set needs rerender on the root computed text block or on the nearest ancestor computed text block reached through text span ancestors.
 
 #### Scenario: Acceptance
 
@@ -58,7 +58,7 @@ When a root text font, layout, line height, letter spacing or children change, o
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-069 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/text.rs:1562`, `crates/bevy_text/src/text.rs:1610`, `crates/bevy_text/src/text.rs:1637`, `crates/bevy_text/src/text.rs:117`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/text.rs:1562`, `crates/bevy_text/src/text.rs:1577`, `crates/bevy_text/src/text.rs:1604`, `crates/bevy_text/src/text.rs:1637`, `crates/bevy_text/src/text.rs:1644`, `crates/bevy_text/src/text.rs:1648`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -78,33 +78,35 @@ The Hearth text layout shall report a computed text block as needing rerender ex
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-070 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/text.rs:96`, `crates/bevy_text/src/text.rs:112`, `crates/bevy_text/src/text.rs:107`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/text.rs:96`, `crates/bevy_text/src/text.rs:101`, `crates/bevy_text/src/text.rs:117`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-071 Text spans and inline boxes in layout
 
-When a text block contains inline boxes, the Hearth text layout shall reserve each box at its text position scaled by the scale factor, defaulting box kind to out of flow, and report each box entity, kind and rectangle in the layout info.
+When a text block contains inline boxes, the Hearth text layout shall reserve each box at the byte offset of the text before it with its size multiplied by the scale factor, report each in flow or out of flow box entity, kind and laid out rectangle in the layout info, log an error for and omit from the layout info each laid out box of any other kind, and use out of flow as the default box kind.
+
+Deviation from Bevy v0.20.1: Bevy converts a laid out custom out of flow box kind with unimplemented!, which terminates the process; Hearth logs an error, skips that box and keeps running, citing `crates/bevy_text/src/inline_box.rs:45` (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
 - **GIVEN** text ab with an in-flow inline box of 10 by 10 after a
 - **WHEN** layout runs at scale factor 2
-- **THEN** the layout info lists the box entity as in flow with a 20 by 20 rectangle; a default inline box reads out of flow
+- **THEN** the layout info lists the box entity as in flow with a 20 by 20 rectangle, a default inline box reads out of flow, and a laid out box of custom out of flow kind is left out of the layout info with one error logged while the app keeps running
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that defaults inline box kind to in flow
+- **GIVEN** a fault-injected Hearth build that reproduces Bevy and terminates on a laid out custom out of flow box
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-071 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/inline_box.rs:9`, `crates/bevy_text/src/inline_box.rs:27`, `crates/bevy_text/src/pipeline.rs:270`, `crates/bevy_text/src/pipeline.rs:458`, `crates/bevy_text/src/pipeline.rs:50`, `crates/bevy_text/src/parley_context.rs:25`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/inline_box.rs:27`, `crates/bevy_text/src/pipeline.rs:163`, `crates/bevy_text/src/pipeline.rs:270`, `crates/bevy_text/src/pipeline.rs:275`, `crates/bevy_text/src/pipeline.rs:458`, `crates/bevy_text/src/inline_box.rs:40`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-072 Text measure min and max sizes
 
-When text is measured, the Hearth text layout shall report the min size as the ceiled layout size at width 0, the max size as the ceiled unbounded layout size, and a computed size for given bounds as the ceiled layout size or zero for non-finite sizes.
+When text is measured, the Hearth text layout shall report the min size as the layout size broken at width 0, the max size as the layout size with no width bound, and a computed size as the layout size broken at the given bounds width with start alignment, each size ceiled, with a non-finite size reported as zero.
 
 #### Scenario: Acceptance
 
@@ -118,19 +120,19 @@ When text is measured, the Hearth text layout shall report the min size as the c
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-072 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/pipeline.rs:298`, `crates/bevy_text/src/pipeline.rs:311`, `crates/bevy_text/src/pipeline.rs:332`, `crates/bevy_text/src/pipeline.rs:600`, `crates/bevy_text/src/pipeline.rs:621`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/pipeline.rs:311`, `crates/bevy_text/src/pipeline.rs:330`, `crates/bevy_text/src/pipeline.rs:332`, `crates/bevy_text/src/pipeline.rs:609`, `crates/bevy_text/src/pipeline.rs:610`, `crates/bevy_text/src/pipeline.rs:621`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-073 Positioned glyphs and layout size
 
-When the layout info is updated, the Hearth text layout shall emit one positioned glyph per shaped glyph at the glyph position plus atlas offset plus half the atlas rectangle, floor the position for unsmoothed fonts, and set the size to the ceiled layout width and height.
+When the layout info is updated, the Hearth text layout shall emit one positioned glyph per shaped glyph whose id fits in 16 bits at half the atlas rectangle size plus the pen position, floored for no font smoothing, plus the atlas offset, with its section and line index, and set the size to the ceiled full layout width and height.
 
 #### Scenario: Acceptance
 
 - **GIVEN** one line of text with font smoothing none
 - **WHEN** the layout info is updated
-- **THEN** each glyph position equals floor of its pen position plus offset plus half its rectangle size, and the size is ceiled
+- **THEN** each glyph position equals half its atlas rectangle size plus the floor of its pen position plus its atlas offset, and the size equals the ceiled full layout width and height
 
 #### Scenario: Negative control
 
@@ -138,7 +140,7 @@ When the layout info is updated, the Hearth text layout shall emit one positione
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-073 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/pipeline.rs:343`, `crates/bevy_text/src/pipeline.rs:355`, `crates/bevy_text/src/pipeline.rs:429`, `crates/bevy_text/src/pipeline.rs:473`, `crates/bevy_text/src/glyph.rs:15`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/pipeline.rs:390`, `crates/bevy_text/src/pipeline.rs:429`, `crates/bevy_text/src/pipeline.rs:431`, `crates/bevy_text/src/pipeline.rs:359`, `crates/bevy_text/src/pipeline.rs:473`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -164,7 +166,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-075 Run decoration geometry
 
-The Hearth text layout shall record one run geometry per glyph run with its section index and line bounds, and place strikethrough and underline centres at the run centre x and the line y plus half the thickness, with width equal to the run width.
+The Hearth text layout shall record one run geometry per glyph run with its section index, bounds from the run offset to the offset plus advance across the line block extent, and decoration y values equal to the baseline minus the font strikethrough or underline offset, and place each decoration centre at the bounds centre x and its y plus half its thickness with a width equal to the bounds width.
 
 #### Scenario: Acceptance
 
@@ -178,13 +180,13 @@ The Hearth text layout shall record one run geometry per glyph run with its sect
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-075 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/pipeline.rs:443`, `crates/bevy_text/src/pipeline.rs:559`, `crates/bevy_text/src/pipeline.rs:567`, `crates/bevy_text/src/pipeline.rs:572`, `crates/bevy_text/src/pipeline.rs:580`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/pipeline.rs:443`, `crates/bevy_text/src/pipeline.rs:451`, `crates/bevy_text/src/pipeline.rs:454`, `crates/bevy_text/src/pipeline.rs:559`, `crates/bevy_text/src/pipeline.rs:567`, `crates/bevy_text/src/pipeline.rs:572`, `crates/bevy_text/src/pipeline.rs:580`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-076 Text span iteration order
 
-When a text root is iterated, the Hearth text reader shall yield the root at index 0 and depth 0 and then each descendant text span or inline box depth first in child order with its stack depth, skip children that are neither, and return from get the item at the given index of that order.
+When a text root is iterated, the Hearth text reader shall yield the root at index 0 and depth 0 and then each descendant text span or inline box depth first in child order with its stack depth, treat inline boxes as leaves, skip children that are neither together with their subtrees, and return from get the item at the given index of that order.
 
 #### Scenario: Acceptance
 
@@ -198,7 +200,7 @@ When a text root is iterated, the Hearth text reader shall yield the root at ind
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-076 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/text_access.rs:76`, `crates/bevy_text/src/text_access.rs:90`, `crates/bevy_text/src/text_access.rs:140`, `crates/bevy_text/src/text_access.rs:163`, `crates/bevy_text/src/text_access.rs:171`, `crates/bevy_text/src/text.rs:198`, `crates/bevy_text/src/text.rs:194`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/text_access.rs:90`, `crates/bevy_text/src/text_access.rs:140`, `crates/bevy_text/src/text_access.rs:163`, `crates/bevy_text/src/text_access.rs:171`, `crates/bevy_text/src/text_access.rs:174`, `crates/bevy_text/src/text_access.rs:181`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

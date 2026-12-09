@@ -24,7 +24,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-223 Items batch while textures agree
 
-While consecutive sorted UI items share a texture or have no texture, the Hearth UI renderer shall merge them into one draw batch.
+While preparing sorted UI items, the Hearth UI renderer shall add an untextured item to the current batch, add a textured item to a current batch that is untextured (adopting its texture) or has the same texture, and skip any item whose texture is not loaded.
 
 #### Scenario: Acceptance
 
@@ -84,7 +84,7 @@ Bridge ops: `gl_create_program`, `gl_compile_shader`, `gl_link_program`, `gl_ena
 
 ### Requirement: HUI-226 UI pass draws after post processing
 
-While a UI camera view has a non-empty transparent UI phase, the Hearth UI renderer shall draw that phase in one pass after the 2D or 3D post processing and before upscaling, keeping existing color, using no depth or stencil attachment and restricting drawing to the camera viewport rectangle.
+While a UI camera view has a non-empty transparent UI phase, the Hearth UI renderer shall draw that phase in one pass after the 2D or 3D post processing and before upscaling, keeping existing color, using no depth or stencil attachment and restricting drawing to any viewport rectangle set on the camera.
 
 #### Scenario: Acceptance
 
@@ -118,6 +118,6 @@ If a sorted UI item has a texture different from the non-default texture of the 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-227 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_render/src/lib.rs:2112`, `crates/bevy_ui_render/src/lib.rs:2180`, `crates/bevy_ui_render/src/lib.rs:2190`.
+Source: Bevy v0.20.1 `crates/bevy_ui_render/src/lib.rs:2186`, `crates/bevy_ui_render/src/lib.rs:2180`, `crates/bevy_ui_render/src/lib.rs:2190`.
 
 Bridge ops: `gl_bind_texture`.

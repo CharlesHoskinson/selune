@@ -4,7 +4,7 @@
 
 ### Requirement: HUI-283 Tab click requests selection
 
-When a primary click lands on an enabled unselected tab of an enabled tab list, the Hearth tabs widget shall emit one final value-change naming that tab from the tab list without changing the selected-tab state.
+When a primary click lands on an enabled tab, or on a descendant of one, that is a direct child of an enabled tab list and is not its selected tab, the Hearth tabs widget shall stop the click from propagating and emit one final value-change from the tab list naming that tab without changing the selected-tab state.
 
 #### Scenario: Acceptance
 
@@ -18,13 +18,13 @@ When a primary click lands on an enabled unselected tab of an enabled tab list, 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-283 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/tabs.rs:128`, `crates/bevy_ui_widgets/src/tabs.rs:153`, `crates/bevy_ui_widgets/src/tabs.rs:158`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/tabs.rs:128`, `crates/bevy_ui_widgets/src/tabs.rs:136`, `crates/bevy_ui_widgets/src/tabs.rs:150`, `crates/bevy_ui_widgets/src/tabs.rs:157`, `crates/bevy_ui_widgets/src/tabs.rs:158`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-284 Tab clicks without effect
 
-If a click uses a non-primary button, targets the selected tab, or targets a disabled tab or a disabled tab list, then the Hearth tabs widget shall not emit a selection request.
+If a tab click uses a non-primary button, or a tab click or Enter or Space activation targets the selected tab, a disabled tab or a tab of a disabled tab list, then the Hearth tabs widget shall not emit a selection request.
 
 #### Scenario: Acceptance
 
@@ -38,7 +38,7 @@ If a click uses a non-primary button, targets the selected tab, or targets a dis
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-284 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/tabs.rs:128`, `crates/bevy_ui_widgets/src/tabs.rs:153`, `crates/bevy_ui_widgets/src/tabs.rs:185`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/tabs.rs:128`, `crates/bevy_ui_widgets/src/tabs.rs:153`, `crates/bevy_ui_widgets/src/tabs.rs:158`, `crates/bevy_ui_widgets/src/tabs.rs:185`, `crates/bevy_ui_widgets/src/tabs.rs:221`, `crates/bevy_ui_widgets/src/tabs.rs:228`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -64,7 +64,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-286 Tab keyboard navigation wraps
 
-When a focused tab receives an arrow key along the list orientation, Home or End, the Hearth tabs widget shall move focus to the previous, next, first or last enabled tab with wrap, set focus-visible to true, and request selection of that tab under Automatic activation.
+When a focused tab of an enabled tab list receives a non-repeated press of an arrow key along the list orientation, Home or End, the Hearth tabs widget shall stop propagation, move focus with cause Navigated to the previous, next, first or last enabled tab with wrap, set focus-visible to true, and, under Automatic activation, request selection of a target tab that differs from the selected tab.
 
 #### Scenario: Acceptance
 
@@ -78,13 +78,13 @@ When a focused tab receives an arrow key along the list orientation, Home or End
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-286 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/tabs.rs:201`, `crates/bevy_ui_widgets/src/tabs.rs:256`, `crates/bevy_ui_widgets/src/tabs.rs:269`, `crates/bevy_ui_widgets/src/tabs.rs:270`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/tabs.rs:189`, `crates/bevy_ui_widgets/src/tabs.rs:201`, `crates/bevy_ui_widgets/src/tabs.rs:237`, `crates/bevy_ui_widgets/src/tabs.rs:256`, `crates/bevy_ui_widgets/src/tabs.rs:267`, `crates/bevy_ui_widgets/src/tabs.rs:269`, `crates/bevy_ui_widgets/src/tabs.rs:270`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-287 Manual tabs select on Enter or Space
 
-When a focused enabled unselected tab receives Enter or Space, the Hearth tabs widget shall request selection of that tab.
+When a focused enabled unselected tab of an enabled tab list receives a non-repeated press of Enter or Space, the Hearth tabs widget shall stop propagation and request selection of that tab under both Manual and Automatic activation.
 
 #### Scenario: Acceptance
 
@@ -98,13 +98,13 @@ When a focused enabled unselected tab receives Enter or Space, the Hearth tabs w
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-287 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/tabs.rs:216`, `crates/bevy_ui_widgets/src/tabs.rs:228`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/tabs.rs:189`, `crates/bevy_ui_widgets/src/tabs.rs:216`, `crates/bevy_ui_widgets/src/tabs.rs:227`, `crates/bevy_ui_widgets/src/tabs.rs:228`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-288 Tab derived selected and roving index
 
-When focus, tab lists or tabs change, the Hearth tabs widget shall mark only the valid selected tab as selected and give tab index 0 to the focused enabled tab, else the selected tab, else the first enabled tab, and tab index minus 1 to the rest.
+When focus, a selected-tab state, tab-list children, an added tab or the disabled state of a tab changes, the Hearth tabs widget shall in PostUpdate mark as selected only a selected tab that is an enabled direct child of its list, and give tab index 0 to the focused enabled child tab, else that selected tab, else the first enabled tab, and tab index minus 1 to the rest.
 
 #### Scenario: Acceptance
 
@@ -118,47 +118,49 @@ When focus, tab lists or tabs change, the Hearth tabs widget shall mark only the
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-288 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/tabs.rs:289`, `crates/bevy_ui_widgets/src/tabs.rs:317`, `crates/bevy_ui_widgets/src/tabs.rs:335`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/tabs.rs:298`, `crates/bevy_ui_widgets/src/tabs.rs:301`, `crates/bevy_ui_widgets/src/tabs.rs:307`, `crates/bevy_ui_widgets/src/tabs.rs:317`, `crates/bevy_ui_widgets/src/tabs.rs:335`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-289 List keyboard moves active descendant
 
-When a focused list box receives an arrow, Home or End key, the Hearth list widget shall move the active descendant to the previous, next, first or last row with wrap, set focus-visible to true, and trigger a scroll-into-view request for that row.
+When a focused list box receives a non-repeated press of ArrowUp, ArrowLeft, ArrowDown, ArrowRight, Home or End, the Hearth list widget shall stop propagation, move the active descendant to the previous, next, first or last enabled list item descendant with wrap, skipping disabled items and starting from the active descendant or else the first selected enabled item, set focus-visible to true only when the active descendant changes, and trigger a scroll-into-view request for the resulting row.
+
+Deviation from Bevy v0.20.1: Bevy keeps disabled list items in the keyboard navigation list although its comment says it gathers only descendants that are not disabled, so the active descendant can land on a disabled row; Hearth skips disabled items as the comment states, citing `crates/bevy_ui_widgets/src/list.rs:107`, `crates/bevy_ui_widgets/src/list.rs:110` (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a focused list box with rows A, B and C and active descendant C
+- **GIVEN** a focused list box with rows A, disabled B and C and active descendant A
 - **WHEN** ArrowDown is pressed
-- **THEN** the active descendant is A
+- **THEN** the active descendant is C
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that stops at the last row
+- **GIVEN** a fault-injected Hearth build that moves the active descendant onto the disabled row B, as Bevy v0.20.1 does
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-289 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/list.rs:129`, `crates/bevy_ui_widgets/src/list.rs:190`, `crates/bevy_ui_widgets/src/list.rs:198`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/list.rs:90`, `crates/bevy_ui_widgets/src/list.rs:105`, `crates/bevy_ui_widgets/src/list.rs:120`, `crates/bevy_ui_widgets/src/list.rs:129`, `crates/bevy_ui_widgets/src/list.rs:190`, `crates/bevy_ui_widgets/src/list.rs:198`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-290 List selection requests and reselect
 
-When a list row is clicked, activated with Space or Enter, or named in a set-selected request, the Hearth list widget shall emit a final entity value-change naming an unselected row or a reselect-row event for an already selected row, which the update-selection observer applies by marking only that row selected.
+When an enabled list row is clicked, is the active row when Space or Enter is pressed, or is named in a set-selected request, the Hearth list widget shall emit from the list box a final entity value-change naming an unselected row, or a reselect-row event naming an already selected row.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a list box with rows A and B, A selected, and a list box multi-select marker
-- **WHEN** B is clicked with the update-selection observer attached
-- **THEN** B is selected and A is not
+- **GIVEN** a list box with enabled rows A and B and A selected
+- **WHEN** B is clicked and then A is clicked
+- **THEN** one value-change names B, then one reselect-row event names A and no value-change names A
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that keeps A selected next to B
+- **GIVEN** a fault-injected Hearth build that emits a value-change when the selected row A is clicked
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-290 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/list.rs:278`, `crates/bevy_ui_widgets/src/list.rs:268`, `crates/bevy_ui_widgets/src/list.rs:361`, `crates/bevy_ui_widgets/src/list.rs:389`, `crates/bevy_ui_widgets/src/list.rs:427`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/list.rs:161`, `crates/bevy_ui_widgets/src/list.rs:242`, `crates/bevy_ui_widgets/src/list.rs:268`, `crates/bevy_ui_widgets/src/list.rs:278`, `crates/bevy_ui_widgets/src/list.rs:358`, `crates/bevy_ui_widgets/src/list.rs:361`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -184,7 +186,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-292 Menu button opens menu
 
-When an enabled menu button is activated or receives ArrowUp, ArrowLeft, ArrowDown or ArrowRight, the Hearth menu widget shall emit a menu event with Toggle, Open Last or Open First from the button.
+When an enabled menu button is activated or a focused enabled menu button receives a non-repeated press of ArrowUp, ArrowLeft, ArrowDown or ArrowRight, the Hearth menu widget shall emit from the button a menu event with Toggle for activation, Open Last for ArrowUp or ArrowLeft, and Open First for ArrowDown or ArrowRight.
 
 #### Scenario: Acceptance
 
@@ -198,13 +200,13 @@ When an enabled menu button is activated or receives ArrowUp, ArrowLeft, ArrowDo
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-292 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/menu.rs:429`, `crates/bevy_ui_widgets/src/menu.rs:457`, `crates/bevy_ui_widgets/src/menu.rs:466`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/menu.rs:434`, `crates/bevy_ui_widgets/src/menu.rs:454`, `crates/bevy_ui_widgets/src/menu.rs:457`, `crates/bevy_ui_widgets/src/menu.rs:466`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-293 Opening menu focuses first or last item
 
-While a menu popup is in the Opening state, the Hearth menu widget shall focus the first or last focusable item of the popup with cause Navigated and switch the state to Open in PostUpdate.
+While a menu popup is in the Opening state, the Hearth menu widget shall in PostUpdate set the state to Open and focus with cause Navigated the first or last focusable entity of the popup tab group as the opening action names, and leave a popup with no focusable entity in Opening with a logged warning.
 
 #### Scenario: Acceptance
 
@@ -218,7 +220,7 @@ While a menu popup is in the Opening state, the Hearth menu widget shall focus t
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-293 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/menu.rs:163`, `crates/bevy_ui_widgets/src/menu.rs:171`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/menu.rs:171`, `crates/bevy_ui_widgets/src/menu.rs:172`, `crates/bevy_ui_widgets/src/menu.rs:174`, `crates/bevy_ui_widgets/src/menu.rs:178`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -244,7 +246,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-295 Menu item activation closes menu
 
-When an enabled menu item is clicked while pressed or receives Enter or Space, the Hearth menu widget shall trigger activate on the item followed by FocusRoot and CloseAll menu events.
+When an enabled menu item is clicked while it holds the pressed state, or receives a non-repeated press of Enter or Space while focused, the Hearth menu widget shall stop propagation and trigger activate on the item followed by FocusRoot and CloseAll menu events.
 
 #### Scenario: Acceptance
 
@@ -258,23 +260,25 @@ When an enabled menu item is clicked while pressed or receives Enter or Space, t
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-295 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/menu.rs:237`, `crates/bevy_ui_widgets/src/menu.rs:348`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/menu.rs:234`, `crates/bevy_ui_widgets/src/menu.rs:237`, `crates/bevy_ui_widgets/src/menu.rs:347`, `crates/bevy_ui_widgets/src/menu.rs:348`, `crates/bevy_ui_widgets/src/menu.rs:373`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-296 Menu popup keyboard navigation
 
-When a focused menu popup receives Escape, a layout-matching arrow key, Home or End, the Hearth menu widget shall emit CloseAll and FocusRoot for Escape, move focus to the previous, next, first or last item for the other keys with focus cleared on a failed move except for Row ArrowRight, and clear focus after a successful Row ArrowRight move.
+When a focused menu popup receives a non-repeated press of Escape, an arrow key matching its Column or Row layout, Home or End, the Hearth menu widget shall stop propagation, emit CloseAll then FocusRoot for Escape, and otherwise move focus with cause Navigated to the previous, next, first or last item, clearing focus on a failed move.
+
+Deviation from Bevy v0.20.1: for a Row popup on ArrowRight Bevy sets focus to the next item and then clears it at once, and leaves focus unchanged when the move fails, which contradicts its own comment "Focus the adjacent item in the right direction" and closes the menu through focus loss; Hearth keeps focus on the next item and clears focus on a failed move like the other arrow keys, citing `crates/bevy_ui_widgets/src/menu.rs:306`, `crates/bevy_ui_widgets/src/menu.rs:310` (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a Row menu popup with items X and Y and X focused
 - **WHEN** ArrowRight is pressed
-- **THEN** focus is set to Y and then cleared in the same handler, so input focus reads none
+- **THEN** Y is focused and the popup stays Open
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that keeps Y focused after ArrowRight in a Row layout
+- **GIVEN** a fault-injected Hearth build that clears focus right after the Row ArrowRight move, as Bevy v0.20.1 does
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-296 fails
 
@@ -304,7 +308,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-298 Dialog stack z ordering
 
-When a dialog is added or pressed, the Hearth dialog widget shall move it to the top of the dialog stack and assign each stacked dialog a global z index of 50 plus its stack position, capped at 89.
+When a non-modal dialog is added or a pointer press lands on it or its descendant, the Hearth dialog widget shall move it to the top of the dialog stack, drop it from the stack on removal of its dialog component, and in Update after a stack change give each stacked dialog a global z index of 50 plus its stack position, capped at 89.
 
 #### Scenario: Acceptance
 
@@ -318,7 +322,7 @@ When a dialog is added or pressed, the Hearth dialog widget shall move it to the
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-298 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/dialog.rs:51`, `crates/bevy_ui_widgets/src/dialog.rs:77`, `crates/bevy_ui_widgets/src/dialog.rs:116`, `crates/bevy_ui_widgets/src/dialog.rs:139`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/dialog.rs:51`, `crates/bevy_ui_widgets/src/dialog.rs:95`, `crates/bevy_ui_widgets/src/dialog.rs:107`, `crates/bevy_ui_widgets/src/dialog.rs:129`, `crates/bevy_ui_widgets/src/dialog.rs:116`, `crates/bevy_ui_widgets/src/dialog.rs:232`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -344,21 +348,23 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-300 Modal barrier requests close
 
-When the barrier of a modal dialog is clicked or receives Escape without repeat, the Hearth modal dialog widget shall stop propagation and emit one request-close event from the barrier.
+When a pointer press of any button reaches a modal dialog barrier entity, or a barrier on the focused-input propagation path receives a non-repeated Escape key event in either press or release state, the Hearth modal dialog widget shall stop propagation and emit one request-close event from the barrier.
+
+Known Bevy quirk, copied (council rule Q5-rule): the barrier Escape handler checks only that the event is not a repeat, not that the key is pressed, so an Escape press and its release each emit a request-close event, `crates/bevy_ui_widgets/src/modal.rs:74`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a modal dialog with a barrier
-- **WHEN** the barrier is clicked
+- **WHEN** the barrier is pressed
 - **THEN** one request-close event names the barrier
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that closes on a click inside the dialog
+- **GIVEN** a fault-injected Hearth build that requests close on a press inside the dialog
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-300 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/modal.rs:55`, `crates/bevy_ui_widgets/src/modal.rs:74`, `crates/bevy_ui_widgets/src/modal.rs:61`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/modal.rs:50`, `crates/bevy_ui_widgets/src/modal.rs:55`, `crates/bevy_ui_widgets/src/modal.rs:57`, `crates/bevy_ui_widgets/src/modal.rs:58`, `crates/bevy_ui_widgets/src/modal.rs:74`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -424,7 +430,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-304 Scroll area wheel scrolling clamps
 
-When a mouse wheel event reaches a scroll area, the Hearth scroll area widget shall subtract the pixel delta from the scroll position on each axis whose overflow is Scroll, clamped between 0 and content size minus visible size.
+When a pointer scroll event reaches a scroll area, the Hearth scroll area widget shall stop propagation, convert the delta to pixels using the mouse-scroll pixels-per-line resource for line units, and subtract it from the scroll position on each axis whose overflow is Scroll, clamped between 0 and the larger of 0 and content size minus visible size.
 
 #### Scenario: Acceptance
 
@@ -438,13 +444,13 @@ When a mouse wheel event reaches a scroll area, the Hearth scroll area widget sh
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-304 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/scrollarea.rs:41`, `crates/bevy_ui_widgets/src/scrollarea.rs:44`, `crates/bevy_ui_widgets/src/scrollarea.rs:48`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/scrollarea.rs:31`, `crates/bevy_ui_widgets/src/scrollarea.rs:38`, `crates/bevy_ui_widgets/src/scrollarea.rs:41`, `crates/bevy_ui_widgets/src/scrollarea.rs:44`, `crates/bevy_ui_widgets/src/scrollarea.rs:48`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-305 Scroll into view reveals target
 
-When a scroll-into-view request names a descendant of a scroll area, the Hearth scroll area widget shall change the scroll position by the least amount that places the target inside the visible region, clamped to the scroll range.
+When a scroll-into-view request names a UI node, the Hearth scroll area widget shall stop propagation and, on each axis of its nearest scroll area ancestor whose overflow is Scroll, move the scroll position by the least amount that brings the target fully into view, aligning the leading edge for a target that starts before the view, clamped to the scroll range.
 
 #### Scenario: Acceptance
 
@@ -458,13 +464,13 @@ When a scroll-into-view request names a descendant of a scroll area, the Hearth 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-305 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/scrollarea.rs:88`, `crates/bevy_ui_widgets/src/scrollarea.rs:103`, `crates/bevy_ui_widgets/src/scrollarea.rs:115`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/scrollarea.rs:60`, `crates/bevy_ui_widgets/src/scrollarea.rs:66`, `crates/bevy_ui_widgets/src/scrollarea.rs:99`, `crates/bevy_ui_widgets/src/scrollarea.rs:103`, `crates/bevy_ui_widgets/src/scrollarea.rs:115`, `crates/bevy_ui_widgets/src/scrollarea.rs:118`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-306 Scrollbar thumb size and position
 
-The Hearth scrollbar widget shall size the thumb as track length times visible size over content size, bounded below by the minimum thumb length and above by the track length, offset it by scroll position times free track over scroll range, and fill the track for content that fits.
+The Hearth scrollbar widget shall size the thumb as track length times visible size over content size, with visible size excluding the scrollbar gutter, bounded below by the minimum thumb length and above by the track length, offset it by the scroll position clamped to the scroll range times free track over scroll range, and fill the track at offset 0 for content that does not exceed the visible size.
 
 #### Scenario: Acceptance
 
@@ -478,13 +484,13 @@ The Hearth scrollbar widget shall size the thumb as track length times visible s
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-306 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/scrollbar.rs:324`, `crates/bevy_ui_widgets/src/scrollbar.rs:341`, `crates/bevy_ui_widgets/src/scrollbar.rs:121`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/scrollbar.rs:308`, `crates/bevy_ui_widgets/src/scrollbar.rs:324`, `crates/bevy_ui_widgets/src/scrollbar.rs:336`, `crates/bevy_ui_widgets/src/scrollbar.rs:342`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-307 Scrollbar track click and thumb drag
 
-When a pointer presses the scrollbar track outside the thumb, the Hearth scrollbar widget shall move the scroll position one visible size toward the click, clamped to the scroll range.
+When a pointer press of any button lands on a scrollbar track rather than its thumb, the Hearth scrollbar widget shall stop propagation and move the scroll position one visible size forward for a press point, mapped into content coordinates, beyond the current scroll position and one visible size backward otherwise, clamped to the scroll range.
 
 #### Scenario: Acceptance
 
@@ -498,7 +504,7 @@ When a pointer presses the scrollbar track outside the thumb, the Hearth scrollb
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-307 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/scrollbar.rs:181`, `crates/bevy_ui_widgets/src/scrollbar.rs:188`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/scrollbar.rs:153`, `crates/bevy_ui_widgets/src/scrollbar.rs:159`, `crates/bevy_ui_widgets/src/scrollbar.rs:176`, `crates/bevy_ui_widgets/src/scrollbar.rs:181`, `crates/bevy_ui_widgets/src/scrollbar.rs:192`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -544,7 +550,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-310 Scrollbar thumb drag maps to content
 
-When a primary drag moves a scrollbar thumb, the Hearth scrollbar widget shall set the scroll position to the position at drag start plus drag distance times content size over track length, clamped to the scroll range.
+When a drag of any pointer button moves a scrollbar thumb whose drag began on it, the Hearth scrollbar widget shall set the scroll position to the position at drag start plus the drag distance divided by UI scale times content size over track length, clamped to the scroll range.
 
 #### Scenario: Acceptance
 
@@ -558,26 +564,46 @@ When a primary drag moves a scrollbar thumb, the Hearth scrollbar widget shall s
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-310 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/scrollbar.rs:210`, `crates/bevy_ui_widgets/src/scrollbar.rs:246`, `crates/bevy_ui_widgets/src/scrollbar.rs:267`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/scrollbar.rs:210`, `crates/bevy_ui_widgets/src/scrollbar.rs:235`, `crates/bevy_ui_widgets/src/scrollbar.rs:241`, `crates/bevy_ui_widgets/src/scrollbar.rs:252`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-311 Modal dialog body keeps clicks
 
-When a click lands on a modal dialog body, the Hearth modal dialog widget shall stop the click from propagating and emit no request-close event.
+When a pointer press reaches a modal dialog entity, the Hearth modal dialog widget shall stop the press from propagating and emit no request-close event.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a modal dialog with a barrier
-- **WHEN** the dialog body is clicked
-- **THEN** no request-close event fires and the barrier receives no click
+- **WHEN** the dialog body is pressed
+- **THEN** no request-close event fires and the barrier receives no press
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that closes the dialog on a body click
+- **GIVEN** a fault-injected Hearth build that requests close on a dialog body press
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-311 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/modal.rs:61`.
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/modal.rs:55`, `crates/bevy_ui_widgets/src/modal.rs:61`, `crates/bevy_ui_widgets/src/modal.rs:63`.
+
+Bridge ops: none (host-free behaviour, native and wasm-gc).
+
+### Requirement: HUI-452 List update selection observer marks one row
+
+When the list update-selection observer receives an entity value-change, the Hearth list widget shall add the selected marker to the named row and remove it from every other enabled list item descendant of the source list box, or, for a non-list-box source, of the nearest list box ancestor of the row, leaving disabled rows unchanged.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a list box with enabled rows A and B, A selected, a list box multi-select marker and the update-selection observer
+- **WHEN** a value-change from the list box naming B fires
+- **THEN** B is selected and A is not
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that keeps A selected next to B
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HUI-452 fails
+
+Source: Bevy v0.20.1 `crates/bevy_ui_widgets/src/list.rs:389`, `crates/bevy_ui_widgets/src/list.rs:402`, `crates/bevy_ui_widgets/src/list.rs:424`, `crates/bevy_ui_widgets/src/list.rs:427`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).

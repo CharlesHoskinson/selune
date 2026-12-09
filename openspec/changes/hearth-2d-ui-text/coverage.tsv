@@ -107,7 +107,7 @@ bevy_sprite_render	fn	mark_2d_meshes_as_changed_if_their_materials_changed	crate
 bevy_sprite_render	struct	Mesh2dRenderPlugin	crates/bevy_sprite_render/src/mesh2d/mesh.rs:74	HUI-029
 bevy_sprite_render	struct	ViewKeyCache	crates/bevy_sprite_render/src/mesh2d/mesh.rs:135	HUI-031
 bevy_sprite_render	fn	check_views_need_specialization	crates/bevy_sprite_render/src/mesh2d/mesh.rs:137	HUI-031
-bevy_sprite_render	fn	init_batched_instance_buffer	crates/bevy_sprite_render/src/mesh2d/mesh.rs:180	HUI-032
+bevy_sprite_render	fn	init_batched_instance_buffer	crates/bevy_sprite_render/src/mesh2d/mesh.rs:180	HUI-448
 bevy_sprite_render	struct	Mesh2dTransforms	crates/bevy_sprite_render/src/mesh2d/mesh.rs:219	HUI-032
 bevy_sprite_render	struct	Mesh2dUniform	crates/bevy_sprite_render/src/mesh2d/mesh.rs:225	HUI-032
 bevy_sprite_render	fn	from_components	crates/bevy_sprite_render/src/mesh2d/mesh.rs:243	HUI-032
@@ -189,8 +189,8 @@ bevy_sprite_render	struct	SetSpriteViewBindGroup	crates/bevy_sprite_render/src/r
 bevy_sprite_render	struct	SetSpriteTextureBindGroup	crates/bevy_sprite_render/src/render/mod.rs:772	HUI-019
 bevy_sprite_render	struct	DrawSpriteBatch	crates/bevy_sprite_render/src/render/mod.rs:802	HUI-019
 bevy_sprite_render	struct	SpriteMeshPlugin	crates/bevy_sprite_render/src/sprite_mesh/mod.rs:37	HUI-020
-bevy_sprite_render	test	sprite_material_cache	crates/bevy_sprite_render/src/sprite_mesh/mod.rs:255	HUI-020
-bevy_sprite_render	test	sprite_material_cache_replaces_dropped_material	crates/bevy_sprite_render/src/sprite_mesh/mod.rs:293	HUI-020
+bevy_sprite_render	test	sprite_material_cache	crates/bevy_sprite_render/src/sprite_mesh/mod.rs:255	HUI-447
+bevy_sprite_render	test	sprite_material_cache_replaces_dropped_material	crates/bevy_sprite_render/src/sprite_mesh/mod.rs:293	HUI-447
 bevy_sprite_render	struct	SpriteMaterialPlugin	crates/bevy_sprite_render/src/sprite_mesh/sprite_extended_material.rs:43	HUI-024
 bevy_sprite_render	struct	SpriteMaterial	crates/bevy_sprite_render/src/sprite_mesh/sprite_extended_material.rs:218	HUI-024
 bevy_sprite_render	test	reused_handles	crates/bevy_sprite_render/src/sprite_mesh/sprite_extended_material.rs:472	HUI-024
@@ -209,7 +209,7 @@ bevy_sprite_render	fn	calculate_tile_transform	crates/bevy_sprite_render/src/til
 bevy_sprite_render	struct	TileData	crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:97	HUI-037
 bevy_sprite_render	fn	from_tileset_index	crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:110	HUI-037
 bevy_sprite_render	struct	TilemapChunkTileData	crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:135	HUI-041
-bevy_sprite_render	fn	update_tilemap_chunk_indices	crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:199	HUI-036
+bevy_sprite_render	fn	update_tilemap_chunk_indices	crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:199	HUI-449
 bevy_sprite_render	fn	tile_data_from_tile_pos	crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:256	HUI-038
 bevy_sprite_render	fn	from_y_down_tiles	crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:267	HUI-038
 bevy_sprite_render	test	test_from_y_down_tiles_with_odd_chunk_height	crates/bevy_sprite_render/src/tilemap_chunk/mod.rs:289	HUI-038
@@ -1123,7 +1123,7 @@ bevy_ui	struct	EditableTextContentSizeState	crates/bevy_ui/src/widget/text_input
 bevy_ui	fn	update_editable_text_content_size	crates/bevy_ui/src/widget/text_input_layout.rs:81	HUI-192
 bevy_ui	fn	update_editable_text_styles	crates/bevy_ui/src/widget/text_input_layout.rs:192	HUI-193
 bevy_ui	fn	sync_editable_text_viewports	crates/bevy_ui/src/widget/text_input_layout.rs:288	HUI-194
-bevy_ui	fn	update_editable_text_layout	crates/bevy_ui/src/widget/text_input_layout.rs:301	HUI-194
+bevy_ui	fn	update_editable_text_layout	crates/bevy_ui/src/widget/text_input_layout.rs:301	HUI-450
 bevy_ui	struct	ViewportNode	crates/bevy_ui/src/widget/viewport.rs:43	HUI-196
 bevy_ui	fn	new	crates/bevy_ui/src/widget/viewport.rs:58	HUI-196
 bevy_ui	fn	viewport_picking	crates/bevy_ui/src/widget/viewport.rs:69	HUI-205
@@ -1302,7 +1302,7 @@ bevy_ui_widgets	struct	ActiveDescendant	crates/bevy_ui_widgets/src/list.rs:60	HU
 bevy_ui_widgets	struct	ReselectListRow	crates/bevy_ui_widgets/src/list.rs:68	HUI-290
 bevy_ui_widgets	struct	SetSelected	crates/bevy_ui_widgets/src/list.rs:339	HUI-290
 bevy_ui_widgets	struct	ListBoxPlugin	crates/bevy_ui_widgets/src/list.rs:376	HUI-289
-bevy_ui_widgets	fn	listbox_update_selection	crates/bevy_ui_widgets/src/list.rs:389	HUI-290
+bevy_ui_widgets	fn	listbox_update_selection	crates/bevy_ui_widgets/src/list.rs:389	HUI-452
 bevy_ui_widgets	enum	MenuAction	crates/bevy_ui_widgets/src/menu.rs:65	HUI-292
 bevy_ui_widgets	struct	MenuEvent	crates/bevy_ui_widgets/src/menu.rs:84	HUI-292
 bevy_ui_widgets	enum	MenuLayout	crates/bevy_ui_widgets/src/menu.rs:95	HUI-297
@@ -1831,7 +1831,7 @@ bevy_feathers	fn	label_dim	crates/bevy_feathers/src/display/label.rs:36	HUI-350
 bevy_feathers	fn	label_small	crates/bevy_feathers/src/display/label.rs:50	HUI-350
 bevy_input_focus	struct	AutoFocus	crates/bevy_input_focus/src/autofocus.rs:24	HUI-248
 bevy_input_focus	struct	DirectionalNavigationPlugin	crates/bevy_input_focus/src/directional_navigation.rs:74	HUI-264
-bevy_input_focus	struct	AutoNavigationConfig	crates/bevy_input_focus/src/directional_navigation.rs:93	HUI-265
+bevy_input_focus	struct	AutoNavigationConfig	crates/bevy_input_focus/src/directional_navigation.rs:93	HUI-451
 bevy_input_focus	enum	NavNeighbor	crates/bevy_input_focus/src/directional_navigation.rs:162	HUI-263
 bevy_input_focus	fn	get	crates/bevy_input_focus/src/directional_navigation.rs:174	HUI-263
 bevy_input_focus	struct	NavNeighbors	crates/bevy_input_focus/src/directional_navigation.rs:190	HUI-263

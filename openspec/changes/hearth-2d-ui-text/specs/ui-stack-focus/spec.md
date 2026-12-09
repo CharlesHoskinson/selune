@@ -4,7 +4,7 @@
 
 ### Requirement: HUI-198 Stack orders nodes by Z index
 
-When the UI stack is rebuilt, the Hearth UI stack shall order stack roots by global Z index, then local Z index, then unchanged before new or changed, then previous order, walk each root depth first with children sorted stably by Z index, and set each computed stack index to its stack position.
+When the UI stack is rebuilt, the Hearth UI stack shall take the UI roots and the nodes with a global Z index as stack roots, order them by global Z index, then local Z index, then unchanged before new or changed, then previous order, walk each stack root depth first through its children without a global Z index sorted stably by Z index, record one partition per stack root, and set each computed stack index to its stack position.
 
 #### Scenario: Acceptance
 
@@ -18,7 +18,7 @@ When the UI stack is rebuilt, the Hearth UI stack shall order stack roots by glo
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-198 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/stack.rs:22`, `crates/bevy_ui/src/stack.rs:30`, `crates/bevy_ui/src/stack.rs:52`, `crates/bevy_ui/src/stack.rs:115`, `crates/bevy_ui/src/stack.rs:159`, `crates/bevy_ui/src/stack.rs:130`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/stack.rs:52`, `crates/bevy_ui/src/stack.rs:79`, `crates/bevy_ui/src/stack.rs:94`, `crates/bevy_ui/src/stack.rs:115`, `crates/bevy_ui/src/stack.rs:130`, `crates/bevy_ui/src/stack.rs:159`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -44,7 +44,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-200 Interaction state follows pointer
 
-When the focus system runs, the Hearth UI stack shall walk the hovered visible nodes from top to bottom, set pressed on a left button or touch press and hovered on a none state, stop at the first node whose focus policy is block or absent, set the lower hovered nodes that are not pressed to none, reset pressed nodes to none on release, and set hidden nodes and hovered nodes the cursor left to none.
+When the focus system runs, the Hearth UI stack shall walk the hovered visible nodes of cameras that render to a window from top to bottom, set pressed on a left button or touch press and hovered on a none state, stop at the first node whose focus policy is block or absent, set the lower hovered nodes that are not pressed to none, reset pressed nodes to none on release, and set to none the hidden nodes and the unhovered nodes that are hovered or have no normalised cursor position.
 
 #### Scenario: Acceptance
 
@@ -58,13 +58,13 @@ When the focus system runs, the Hearth UI stack shall walk the hovered visible n
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-200 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/focus.rs:50`, `crates/bevy_ui/src/focus.rs:65`, `crates/bevy_ui/src/focus.rs:72`, `crates/bevy_ui/src/focus.rs:121`, `crates/bevy_ui/src/focus.rs:129`, `crates/bevy_ui/src/focus.rs:140`, `crates/bevy_ui/src/focus.rs:147`, `crates/bevy_ui/src/focus.rs:167`, `crates/bevy_ui/src/focus.rs:193`, `crates/bevy_ui/src/focus.rs:310`, `crates/bevy_ui/src/focus.rs:325`, `crates/bevy_ui/src/focus.rs:342`, `crates/bevy_ui/src/focus.rs:351`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/focus.rs:167`, `crates/bevy_ui/src/focus.rs:191`, `crates/bevy_ui/src/focus.rs:206`, `crates/bevy_ui/src/focus.rs:265`, `crates/bevy_ui/src/focus.rs:310`, `crates/bevy_ui/src/focus.rs:325`, `crates/bevy_ui/src/focus.rs:343`, `crates/bevy_ui/src/focus.rs:349`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-201 Relative cursor position per node
 
-When the focus system runs, the Hearth UI stack shall set the relative cursor position of each node to the cursor position normalised to the node with the center at 0, 0 and corners at plus or minus 0.5, and mark the cursor as over only inside the unclipped node area.
+When the focus system runs, the Hearth UI stack shall set the relative cursor position of each visible node to the cursor position mapped by the inverse node transform and divided by the node size, with no position for a node with a zero axis, and mark the cursor as over only inside the rounded node area and its clip.
 
 #### Scenario: Acceptance
 
@@ -78,13 +78,13 @@ When the focus system runs, the Hearth UI stack shall set the relative cursor po
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-201 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/focus.rs:98`, `crates/bevy_ui/src/focus.rs:108`, `crates/bevy_ui/src/focus.rs:285`, `crates/bevy_ui/src/focus.rs:294`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/focus.rs:275`, `crates/bevy_ui/src/focus.rs:289`, `crates/bevy_ui/src/ui_node.rs:211`, `crates/bevy_ui/src/ui_node.rs:237`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-202 Auto directional navigation fallback
 
-When directional navigation is requested, the Hearth UI stack shall use the manual edge from the focused entity, or else move focus to the highest scoring candidate in that direction among visible non-empty auto navigation nodes on the same camera, and return a no-focus error with no focused entity.
+When directional navigation is requested, the Hearth UI stack shall use the manual edge from the focused entity, or else move focus to the highest scoring candidate in that direction among visible non-empty auto navigation nodes on the camera of the focused entity, return a no-neighbor error for a direction with no candidate, and return a no-focus error with no focused entity.
 
 #### Scenario: Acceptance
 

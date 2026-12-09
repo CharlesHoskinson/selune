@@ -4,7 +4,7 @@
 
 ### Requirement: HUI-206 Widget accessibility roles and labels
 
-When a button, image or label component changes, the Hearth UI accessibility shall set the accessibility role to button, image or label, use the space-joined text spans of the last UI child that has text as the label of buttons and images, and use the space-joined own text spans as the value of labels.
+When a button, image node or label component changes, the Hearth UI accessibility shall set the accessibility role to button, image for an image node that is not a button, or label, set the label of buttons and images to the space-joined text spans of the last UI child that has text and clear it for a button or image with no text child, and set the value of labels to their own space-joined text spans.
 
 #### Scenario: Acceptance
 
@@ -44,11 +44,11 @@ Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
 ### Requirement: HUI-208 Accessibility bounds and transforms
 
-When the computed node or transform of an accessible UI node changes, the Hearth UI accessibility shall set its bounds to a rectangle centred on the origin with the node size, and set its transform relative to the nearest accessible parent, clearing it for an identity or non-finite transform.
+When the computed node or global transform of an accessible UI node or the global transform of its accessible parent changes, the Hearth UI accessibility shall set its bounds to a rectangle centred on the origin with the node size, and set its transform to its global transform relative to an accessible direct parent, or to its global transform for a node without one, clearing it for an identity or non-finite transform.
 
 #### Scenario: Acceptance
 
-- **GIVEN** an accessible root node of size 100 by 40 with an identity transform
+- **GIVEN** an accessible node without a parent, of size 100 by 40 with an identity UI global transform
 - **WHEN** the accessibility systems run
 - **THEN** the bounds are minus 50, minus 20 to 50, 20 and no transform is set
 
@@ -58,6 +58,6 @@ When the computed node or transform of an accessible UI node changes, the Hearth
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-208 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/accessibility.rs:53`, `crates/bevy_ui/src/accessibility.rs:73`, `crates/bevy_ui/src/accessibility.rs:81`, `crates/bevy_ui/src/accessibility.rs:86`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/accessibility.rs:53`, `crates/bevy_ui/src/accessibility.rs:63`, `crates/bevy_ui/src/accessibility.rs:73`, `crates/bevy_ui/src/accessibility.rs:81`, `crates/bevy_ui/src/accessibility.rs:86`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.

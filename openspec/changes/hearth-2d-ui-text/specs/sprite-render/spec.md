@@ -24,17 +24,19 @@ Bridge ops: `gl_bind_buffer`, `gl_buffer_data_arena`, `gl_bind_vertex_array`, `g
 
 ### Requirement: HUI-017 Sprite pipeline key round trips
 
-The Hearth sprite renderer shall encode the sample count as its base 2 logarithm in the top 3 key bits, the target format code from bit 4, and the sRGB or Oklab compositing space as bits 2 and 3, with decoding returning the encoded sample count and format.
+The Hearth sprite renderer shall encode the trailing zero count of the sample count masked to 3 bits in the top 3 key bits, the target format code from bit 4, and the sRGB or Oklab compositing space as bit 2 or bit 3 with neither bit for linear or no compositing space, decode the sample count as 2 raised to those 3 bits and the format from its code, and log an error and skip a view whose target format has no code.
+
+Deviation from Bevy v0.20.1: Bevy panics through expect when a view target format has no code (`crates/bevy_sprite_render/src/render/mod.rs:143`, `crates/bevy_sprite_render/src/render/mod.rs:155`); Hearth logs an error, queues no sprites for that view and keeps running (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
 - **GIVEN** no key
-- **WHEN** a key is built from 4 samples and the Oklab compositing space
-- **THEN** msaa_samples returns 4 and the Oklab compositing bit is set
+- **WHEN** a key is built from 4 samples and the Oklab compositing space, another from 4 samples and the linear compositing space, and text sprites are queued for a view whose target format has no code
+- **THEN** msaa_samples returns 4 for both keys, bits 29 to 31 hold 2, bit 3 is set only in the first key and bit 2 is set in neither, and the view gets an error log, no sprite items and the app keeps running
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that stores the raw sample count instead of its logarithm
+- **GIVEN** a fault-injected Hearth build that reproduces Bevy and terminates on the unsupported target format
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-017 fails
 
@@ -64,7 +66,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-019 Text sprite batching by image
 
-When the sorted transparent phase is prepared, the Hearth sprite renderer shall merge consecutive text sprites sharing one image into one instanced batch over a 6 index quad 2, 0, 1, 1, 3, 2, start a new batch at any non sprite item or image change, and drop the cached image binding for modified, removed or unused images.
+When the sorted transparent phase is prepared, the Hearth sprite renderer shall merge consecutive text sprites sharing one image into one instanced batch over the 6 index quad 2, 0, 1, 1, 3, 2, start a new batch at any non sprite item or image change, skip sprites whose image has no GPU image, and drop the cached image binding for modified, removed or unused images.
 
 #### Scenario: Acceptance
 
@@ -78,47 +80,49 @@ When the sorted transparent phase is prepared, the Hearth sprite renderer shall 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-019 fails
 
-Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/render/mod.rs:553`, `crates/bevy_sprite_render/src/render/mod.rs:574`, `crates/bevy_sprite_render/src/render/mod.rs:609`, `crates/bevy_sprite_render/src/render/mod.rs:613`, `crates/bevy_sprite_render/src/render/mod.rs:734`.
+Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/render/mod.rs:568`, `crates/bevy_sprite_render/src/render/mod.rs:601`, `crates/bevy_sprite_render/src/render/mod.rs:613`, `crates/bevy_sprite_render/src/render/mod.rs:614`, `crates/bevy_sprite_render/src/render/mod.rs:714`, `crates/bevy_sprite_render/src/render/mod.rs:734`.
 
 Bridge ops: `gl_bind_buffer`, `gl_buffer_data_arena`, `gl_bind_vertex_array`, `gl_vertex_attrib_pointer`, `gl_vertex_attrib_divisor`, `gl_use_program`, `gl_bind_texture`, `gl_active_texture`, `gl_uniform_f32v_arena`, `gl_blend_func`, `gl_enable`, `gl_depth_func`, `gl_depth_mask`, `gl_draw_elements`; plus a host capability that ABI v3 lacks, see design.md Bridge gaps.
 
 ### Requirement: HUI-020 Sprites draw as shared quad meshes
 
-When a sprite is added, the Hearth sprite renderer shall give it the shared unit quad mesh and a sprite mesh material that is reused for every sprite with an equal sprite value and anchor and evicted from the cache once no handle to it remains.
+When a sprite is added, the Hearth sprite renderer shall give it a 2D mesh component holding one shared 1 by 1 rectangle mesh without normals that is created on first use and reused for every later sprite.
 
 #### Scenario: Acceptance
 
-- **GIVEN** an empty sprite material cache
-- **WHEN** the same default sprite and anchor request a material twice, then all handles are dropped and eviction runs
-- **THEN** both requests return the same handle and the cache then holds 0 buckets
+- **GIVEN** an app with the sprite mesh plugin
+- **WHEN** one sprite is spawned and updated, then a second sprite is spawned and updated
+- **THEN** both entities hold the same mesh handle, and that mesh is a 1 by 1 rectangle with no normal attribute
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that creates a new material per sprite
+- **GIVEN** a fault-injected Hearth build that creates a new quad mesh per sprite
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-020 fails
 
-Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:37`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:61`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:130`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:137`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:255`.
+Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:37`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:47`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:61`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:67`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:77`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-021 Sprite material flags and alpha
 
-The Hearth sprite renderer shall encode flip x as flag 1, flip y as 2, tile x as 4, tile y as 8 and the alpha mode as 0, 1 or 2 in the top 2 flag bits, with a mask cutoff equal to the mask mode value and 0.5 for other modes.
+The Hearth sprite renderer shall encode flip x as flag 1, flip y as 2, tile x as 4 and tile y as 8 for the tiled mode with a custom size, and the alpha mode as 0, 1 or 2 in the top 2 flag bits, with a mask cutoff equal to the mask mode value and 0.5 for other modes, write an all zero uniform for a sprite whose image has no GPU image, and log an error and skip drawing a sprite whose texture atlas layout holds no textures.
+
+Deviation from Bevy v0.20.1: Bevy computes textures.len() - 1 for an empty atlas layout, which panics on subtraction overflow in debug builds and on the out of range index in release (`crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:134`); Hearth logs an error, skips that sprite and keeps running (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a sprite with flip_x true and alpha mode mask 0.3
-- **WHEN** its material uniform is built
-- **THEN** flags equal 1 plus 1 shifted left by 30 and the alpha cutoff is 0.3
+- **GIVEN** a sprite with a loaded image, flip_x true, alpha mode mask 0.3, and a second sprite with a loaded image, tiled mode with tile_x true and no custom size
+- **WHEN** their material uniforms are built, and a third sprite whose texture atlas layout holds no textures is rendered
+- **THEN** the first has flags 1 plus 1 shifted left by 30 and alpha cutoff 0.3, the second has flags 2 shifted left by 30 with the tile x bit clear and alpha cutoff 0.5, and the third logs an error, is not drawn and the app keeps running
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that stores the mask mode in the low flag bits
+- **GIVEN** a fault-injected Hearth build that reproduces Bevy and terminates on the empty atlas layout
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-021 fails
 
-Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:36`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:56`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:75`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:108`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:337`.
+Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:56`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:103`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:108`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:118`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:244`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:337`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
@@ -138,13 +142,13 @@ While a sprite uses a scale image mode with a custom size, the Hearth sprite ren
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-022 fails
 
-Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:181`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:200`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:223`, `crates/bevy_sprite/src/sprite.rs:262`.
+Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:172`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:177`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:181`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:200`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:223`, `crates/bevy_sprite/src/sprite.rs:262`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-023 Sprite slicing and tiling
 
-If a sliced sprite border does not fit the image, then the Hearth sprite renderer shall draw the sprite unsliced at its custom size, and a fitting border scales corners by the smaller of the custom to image size ratio and the maximum corner scale.
+While a sprite uses the sliced image mode with a custom size, the Hearth sprite renderer shall slice a border whose insets sum below the image size on both axes with corners scaled by the smallest custom to image size ratio clamped to at most the maximum corner scale and at least f32 epsilon, and draw any other border unsliced at the custom size after logging an error.
 
 #### Scenario: Acceptance
 
@@ -154,17 +158,17 @@ If a sliced sprite border does not fit the image, then the Hearth sprite rendere
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that scales corners above the maximum corner scale
+- **GIVEN** a fault-injected Hearth build that scales corners above the maximum corner scale, giving corner scale 2.0 and scale vector (1.5, 1)
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-023 fails
 
-Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:255`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:259`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:273`, `crates/bevy_sprite_render/src/sprite_mesh/functions.wesl:232`, `crates/bevy_sprite/src/texture_slice/slicer.rs:28`.
+Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:258`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:264`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:266`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:271`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs:275`, `crates/bevy_sprite_render/src/sprite_mesh/functions.wesl:232`, `crates/bevy_sprite/src/texture_slice/slicer.rs:28`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-024 Custom sprite materials replace the default
 
-While an entity holds one or more custom sprite materials, the Hearth sprite renderer shall attach one extended mesh material per custom material type instead of the default sprite material, share handles between equal sprites, and restore the default material after the last custom material is removed.
+While an entity holds one or more custom sprite materials whose assets are loaded, the Hearth sprite renderer shall attach one extended mesh material per custom material type in place of the default sprite material, share handles between equal sprites, and restore the default material after the last custom material is removed.
 
 #### Scenario: Acceptance
 
@@ -178,6 +182,26 @@ While an entity holds one or more custom sprite materials, the Hearth sprite ren
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-024 fails
 
-Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/sprite_mesh/sprite_extended_material.rs:43`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_extended_material.rs:218`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_extended_material.rs:228`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_extended_material.rs:253`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:194`.
+Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/sprite_mesh/sprite_extended_material.rs:87`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_extended_material.rs:113`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_extended_material.rs:128`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_extended_material.rs:228`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_extended_material.rs:243`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:194`, `crates/bevy_sprite_render/src/sprite_mesh/sprite_extended_material.rs:509`.
+
+Bridge ops: none (host-free behaviour, native and wasm-gc).
+
+### Requirement: HUI-447 Sprite mesh material cache
+
+When a sprite whose custom sprite material count is absent or zero gains its 2D mesh or has its sprite, anchor or custom material count changed, the Hearth sprite renderer shall assign it the cached sprite mesh material of an equal sprite value and anchor whose strong handle is still alive, or else a newly added one, after evicting cache entries whose handles have all been dropped.
+
+#### Scenario: Acceptance
+
+- **GIVEN** an empty sprite material cache
+- **WHEN** the same default sprite and anchor request a material twice, then all handles are dropped and eviction runs
+- **THEN** both requests return the same handle and the cache then holds 0 buckets
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that creates a new material per sprite
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HUI-447 fails
+
+Source: Bevy v0.20.1 `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:130`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:137`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:176`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:191`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:194`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:255`, `crates/bevy_sprite_render/src/sprite_mesh/mod.rs:293`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).

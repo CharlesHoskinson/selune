@@ -44,7 +44,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-094 Scroll by visual lines
 
-When the viewport scrolls by lines, the Hearth text viewport shall move by the distance between visual line starts, interpolate fractional amounts across the next line interval in the scroll direction, and clamp to the last line bottom.
+When the viewport scrolls by lines, the Hearth text viewport shall move by the distance between visual line starts, interpolate a fractional amount across the next line interval in the scroll direction, clamp the offset between 0 and the last line bottom minus the viewport height, and leave the offset unchanged for a layout with no lines.
 
 #### Scenario: Acceptance
 
@@ -58,27 +58,29 @@ When the viewport scrolls by lines, the Hearth text viewport shall move by the d
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-094 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/scroll.rs:144`, `crates/bevy_text/src/scroll.rs:210`, `crates/bevy_text/src/scroll.rs:219`, `crates/bevy_text/src/scroll.rs:224`, `crates/bevy_text/src/scroll.rs:299`, `crates/bevy_text/src/scroll.rs:314`, `crates/bevy_text/src/scroll.rs:339`, `crates/bevy_text/src/scroll.rs:355`, `crates/bevy_text/src/scroll.rs:369`, `crates/bevy_text/src/scroll.rs:383`, `crates/bevy_text/src/scroll.rs:394`, `crates/bevy_text/src/scroll.rs:409`, `crates/bevy_text/src/scroll.rs:424`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/scroll.rs:144`, `crates/bevy_text/src/scroll.rs:151`, `crates/bevy_text/src/scroll.rs:155`, `crates/bevy_text/src/scroll.rs:162`, `crates/bevy_text/src/scroll.rs:171`, `crates/bevy_text/src/scroll.rs:186`, `crates/bevy_text/src/scroll.rs:204`, `crates/bevy_text/src/scroll.rs:394`, `crates/bevy_text/src/scroll.rs:369`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-095 Caret reveal with margins and lines
 
-When the caret leaves the margin-inset reveal region, the Hearth text viewport shall scroll each axis by the distance that returns it to the region, centre a caret larger than the region, align vertical moves to the next line start in the scroll direction, and clamp to the layout bounds.
+When a caret is revealed, the Hearth text viewport shall leave the offset unchanged for a caret inside the region inset from each viewport edge by the margin fraction of the viewport size, using 0 for a non-finite margin and a clamp to 0 to 0.5 for a finite one, and otherwise move each axis by the least distance that brings the caret into the region, centre a caret larger than the region, snap a vertical move to the line start at or beyond the target in the scroll direction, and clamp the offset to the layout size extended to the caret far corner.
+
+Deviation from Bevy v0.20.1: Bevy clamps the margin with clamp(0, 0.5), so a +inf margin becomes 0.5 (NaN and -inf become 0), which contradicts the EditableText cursor_margin doc saying non-finite values are treated as zero; Hearth treats every non-finite margin component as 0 and clamps finite ones to 0 to 0.5, citing `crates/bevy_text/src/scroll.rs:104` and `crates/bevy_text/src/editing.rs:138` (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a 100 by 100 viewport at 50,50 over 15 lines of 20 in content 300 by 300 with margins 0.2
-- **WHEN** the caret 140,80 to 142,100 is revealed
-- **THEN** the offset reads 62,50, and a caret 95,0 to 110,20 in content 100 by 20 with a 50 by 20 viewport gives 60,0
+- **GIVEN** a 100 by 100 viewport at 50,50 over 15 lines of 20 in content 300 by 300
+- **WHEN** the caret 140,80 to 142,100 is revealed with margins 0.2 and, from 50,50 again, with margins +inf
+- **THEN** the offset reads 62,50 with margins 0.2 and stays 50,50 with margins +inf, and a caret 95,0 to 110,20 in content 100 by 20 with a 50 by 20 viewport and margins 0 gives 60,0
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that ignores the reveal margins
+- **GIVEN** a fault-injected Hearth build that clamps a +inf margin to 0.5 as Bevy v0.20.1 does
 - **WHEN** the acceptance scenario runs against it
-- **THEN** the requirement check for HUI-095 fails
+- **THEN** the +inf reveal moves the offset to 91,40 and the requirement check for HUI-095 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/scroll.rs:92`, `crates/bevy_text/src/scroll.rs:104`, `crates/bevy_text/src/scroll.rs:129`, `crates/bevy_text/src/scroll.rs:261`, `crates/bevy_text/src/scroll.rs:496`, `crates/bevy_text/src/scroll.rs:515`, `crates/bevy_text/src/scroll.rs:550`, `crates/bevy_text/src/scroll.rs:578`, `crates/bevy_text/src/scroll.rs:613`, `crates/bevy_text/src/scroll.rs:630`, `crates/bevy_text/src/scroll.rs:647`, `crates/bevy_text/src/scroll.rs:666`, `crates/bevy_text/src/scroll.rs:711`, `crates/bevy_text/src/scroll.rs:738`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/scroll.rs:92`, `crates/bevy_text/src/scroll.rs:100`, `crates/bevy_text/src/scroll.rs:104`, `crates/bevy_text/src/scroll.rs:109`, `crates/bevy_text/src/scroll.rs:115`, `crates/bevy_text/src/scroll.rs:127`, `crates/bevy_text/src/scroll.rs:261`, `crates/bevy_text/src/scroll.rs:666`, `crates/bevy_text/src/scroll.rs:630`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

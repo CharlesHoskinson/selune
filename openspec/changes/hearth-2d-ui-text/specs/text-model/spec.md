@@ -24,13 +24,13 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-043 Text plugin registers text resources
 
-When the text plugin is added, the Hearth text plugin shall ensure the clipboard plugin is present, register the font asset type and its loader, initialise the font atlas set, pipeline, font, layout and scale contexts, iteration scratch and rem size resources, and run font loading before rerender detection after text font propagation in post update.
+When the text plugin is built, the Hearth text plugin shall ensure the clipboard plugin is added once, register the font asset type and font loader, initialise the font atlas set, text pipeline, font, layout and scale contexts, text iteration scratch and rem size resources, chain font loading before rerender detection after text font propagation in post update, run apply text edits after font loading in the editable text set in post update, and trim the font source cache in last.
 
 #### Scenario: Acceptance
 
 - **GIVEN** an empty app
 - **WHEN** the text plugin is added and the app updates once
-- **THEN** the rem size resource reads 20, the font atlas set is empty, and the font collection system runs before the rerender detection system and before the apply text edits system in the editable text set
+- **THEN** the rem size resource reads 20, the font atlas set is empty, the font collection system runs before the rerender detection system and before the apply text edits system in the editable text set, and the source cache trim system is scheduled in last
 
 #### Scenario: Negative control
 
@@ -38,7 +38,7 @@ When the text plugin is added, the Hearth text plugin shall ensure the clipboard
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-043 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/lib.rs:116`, `crates/bevy_text/src/lib.rs:120`, `crates/bevy_text/src/lib.rs:129`, `crates/bevy_text/src/lib.rs:139`, `crates/bevy_text/src/lib.rs:109`, `crates/bevy_text/src/lib.rs:113`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/lib.rs:117`, `crates/bevy_text/src/lib.rs:120`, `crates/bevy_text/src/lib.rs:129`, `crates/bevy_text/src/lib.rs:138`, `crates/bevy_text/src/lib.rs:141`, `crates/bevy_text/src/pipeline.rs:631`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -58,7 +58,7 @@ Where the default font feature is enabled, the Hearth text plugin shall insert t
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-044 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/lib.rs:86`, `crates/bevy_text/src/lib.rs:147`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/lib.rs:86`, `crates/bevy_text/src/lib.rs:146`, `crates/bevy_text/src/lib.rs:151`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

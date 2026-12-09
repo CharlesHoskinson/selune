@@ -24,17 +24,19 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-434 Nearest mesh hit and its attributes
 
-The Hearth mesh ray cast shall return the nearest triangle hit at a nonnegative distance over indexed or non-indexed triangle lists, with the world point, world distance, triangle index, world triangle, barycentric coordinates, a normal interpolated from complete vertex normals or else the face normal, and a UV interpolated from UV coordinates.
+The Hearth mesh ray cast shall return the nearest triangle hit at a nonnegative distance over indexed or non-indexed triangle lists, with the world point, world distance, triangle index, world triangle, barycentric coordinates, a normal interpolated from complete vertex normals or else the face normal, and a UV interpolated from the UV coordinates of the three hit vertices or no UV for a UV list that lacks any of them.
+
+Deviation from Bevy v0.20.1: Bevy indexes the UV list directly at `crates/bevy_picking/src/mesh_picking/ray_cast/intersections.rs:203` and `crates/bevy_picking/src/mesh_picking/ray_cast/intersections.rs:209`, so a UV list shorter than the hit vertices panics, while positions and normals use checked lookups at `crates/bevy_picking/src/mesh_picking/ray_cast/intersections.rs:170` and `crates/bevy_picking/src/mesh_picking/ray_cast/intersections.rs:176`; Hearth returns the hit without a UV and keeps running (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
 - **GIVEN** positions 1, -1, 2 then 1, 2, -1 then 1, -1, -1 with identity transform and backface culling
-- **WHEN** a ray from the origin along X is cast with no indices, with indices 0, 1, 2, with vertex normals -1, 0, 0, and with an empty vertex normal list
-- **THEN** all four casts return a hit with triangle index 0 and distance 1
+- **WHEN** a ray from the origin along X is cast with no indices, with indices 0, 1, 2, with vertex normals -1, 0, 0, with an empty vertex normal list, and with a UV list of one entry
+- **THEN** all five casts return a hit with triangle index 0 and distance 1, and the cast with one UV entry returns no UV
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that returns none when the vertex normal list is empty
+- **GIVEN** a fault-injected Hearth build that terminates on a UV list shorter than the hit vertices, as Bevy does
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-434 fails
 
@@ -84,7 +86,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-437 Mesh ray cast filtering and early exit
 
-The Hearth mesh ray cast shall consider only entities that pass the visibility mode and the filter and whose bounding box the ray hits, return their hits sorted by ascending distance, and drop every hit farther than the nearest hit on an entity that passes the early exit test, with defaults of visible in view, accept all and always exit.
+The Hearth mesh ray cast shall consider only entities that hold a 3D mesh, 2D mesh or simplified mesh together with a bounding box, a global transform and visibility components, pass the visibility mode and the filter, and have a bounding box the ray hits, return their hits sorted by ascending distance, and drop every hit farther than the nearest hit on an entity that passes the early exit test, with defaults of visible in view, accept all and always exit.
 
 #### Scenario: Acceptance
 
@@ -98,7 +100,7 @@ The Hearth mesh ray cast shall consider only entities that pass the visibility m
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-437 fails
 
-Source: Bevy v0.20.1 `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:29`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:41`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:54`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:72`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:77`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:82`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:214`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:232`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:312`.
+Source: Bevy v0.20.1 `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:117`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:82`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:214`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:232`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:260`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:278`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:300`, `crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs:312`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

@@ -44,7 +44,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-231 Gradient color stops are resolved
 
-When a background or border gradient is extracted, the Hearth UI renderer shall place an implicit first stop at the smaller of 0 and the first explicit stop, an implicit last stop at the larger of the line length and the last explicit stop, evenly space implicit interior stops between their explicit neighbours, and fill the node with one color for a single-stop gradient.
+When a linear or radial background or border gradient is extracted, the Hearth UI renderer shall resolve explicit stops in ascending position order, place an implicit first stop at the smaller of 0 and the smallest explicit stop, an implicit last stop at the larger of the line length and the largest explicit stop, evenly space implicit interior stops between their explicit neighbours, and draw a single-color gradient as two stops of that color at 0 and 100 percent.
 
 #### Scenario: Acceptance
 
@@ -58,7 +58,7 @@ When a background or border gradient is extracted, the Hearth UI renderer shall 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-231 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_render/src/gradient.rs:227`, `crates/bevy_ui_render/src/gradient.rs:263`, `crates/bevy_ui_render/src/gradient.rs:294`, `crates/bevy_ui_render/src/gradient.rs:314`, `crates/bevy_ui_render/src/gradient.rs:343`, `crates/bevy_ui_render/src/gradient.rs:466`, `crates/bevy_ui_render/src/gradient.rs:706`.
+Source: Bevy v0.20.1 `crates/bevy_ui_render/src/gradient.rs:227`, `crates/bevy_ui_render/src/gradient.rs:263`, `crates/bevy_ui_render/src/gradient.rs:294`, `crates/bevy_ui_render/src/gradient.rs:312`, `crates/bevy_ui_render/src/gradient.rs:314`, `crates/bevy_ui_render/src/gradient.rs:343`, `crates/bevy_ui_render/src/gradient.rs:466`, `crates/bevy_ui_render/src/gradient.rs:706`.
 
 Bridge ops: `gl_draw_elements`; plus a host capability that ABI v3 lacks, see design.md Bridge gaps.
 
@@ -84,7 +84,7 @@ Bridge ops: `gl_bind_texture`, `gl_draw_elements`; plus a host capability that A
 
 ### Requirement: HUI-233 Gradient segments and fill flags
 
-When gradients are prepared, the Hearth UI renderer shall emit one quad segment per pair of adjacent stops with distinct positions, set fill end 64 on the last segment and fill start 32 on the first drawn segment with a start position above 0, and draw each gradient item as its own indexed batch.
+When gradients are prepared, the Hearth UI renderer shall emit one quad segment per pair of adjacent stops with distinct positions plus the last pair even with equal positions (with a transparent start color for such a last pair after earlier segments), set fill end 64 on the last pair and fill start 32 on the first emitted segment whose start position is above 0, and draw each gradient item as its own indexed batch.
 
 #### Scenario: Acceptance
 
@@ -104,7 +104,7 @@ Bridge ops: `gl_buffer_data_arena`, `gl_draw_elements`.
 
 ### Requirement: HUI-234 Radial and conic gradient resolution
 
-When a radial or conic gradient is extracted, the Hearth UI renderer shall resolve the radial center and shape size with a stop line length equal to the shape width, mark radial vertices with flag 16 and direction equal to the shape width over height, and clamp conic stop angles to 0 to 2 pi with implicit conic stops spread between 0 and 2 pi and conic vertices marked with flag 128.
+When a radial or conic gradient is extracted, the Hearth UI renderer shall resolve the radial center and shape size with a stop line length equal to the shape width, mark radial vertices with flag 16 and direction equal to the shape width over height or 1 for zero height, and sort conic stop angles clamped to 0 to 2 pi with implicit conic stops spread between 0 and 2 pi and conic vertices marked with flag 128 carrying the start angle.
 
 #### Scenario: Acceptance
 
@@ -118,7 +118,7 @@ When a radial or conic gradient is extracted, the Hearth UI renderer shall resol
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-234 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_render/src/gradient.rs:548`, `crates/bevy_ui_render/src/gradient.rs:571`, `crates/bevy_ui_render/src/gradient.rs:607`, `crates/bevy_ui_render/src/gradient.rs:624`, `crates/bevy_ui_render/src/gradient.rs:642`, `crates/bevy_ui_render/src/gradient.rs:898`, `crates/bevy_ui_render/src/gradient.rs:901`.
+Source: Bevy v0.20.1 `crates/bevy_ui_render/src/gradient.rs:548`, `crates/bevy_ui_render/src/gradient.rs:571`, `crates/bevy_ui_render/src/gradient.rs:607`, `crates/bevy_ui_render/src/gradient.rs:624`, `crates/bevy_ui_render/src/gradient.rs:642`, `crates/bevy_ui_render/src/gradient.rs:898`, `crates/bevy_ui_render/src/gradient.rs:901`, `crates/bevy_ui_render/src/gradient.rs:903`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -144,7 +144,7 @@ Bridge ops: `gl_create_program`, `gl_compile_shader`, `gl_link_program`.
 
 ### Requirement: HUI-236 Nine slice and tile repeat values
 
-When a texture slice item is prepared, the Hearth UI renderer shall compute image slice extents as the slicer border over the image size, target extents scaled by the smaller of the target to image size ratio and the max corner scale, repeat 1 for stretch sides and target extent over image extent times stretch value for tiled sides or tiled image axes.
+When a texture slice item is prepared, the Hearth UI renderer shall use as target size the item size times the node inverse scale factor, compute image slice extents as the slicer border over the image size, target extents scaled by the smaller of the target to image size ratio and the max corner scale, repeat 1 for stretch sides and for untiled image axes, and target extent over image extent times stretch value for tiled sides and tiled image axes.
 
 #### Scenario: Acceptance
 
@@ -158,7 +158,7 @@ When a texture slice item is prepared, the Hearth UI renderer shall compute imag
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-236 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_render/src/ui_texture_slice_pipeline.rs:475`, `crates/bevy_ui_render/src/ui_texture_slice_pipeline.rs:637`, `crates/bevy_ui_render/src/ui_texture_slice_pipeline.rs:777`, `crates/bevy_ui_render/src/ui_texture_slice_pipeline.rs:789`, `crates/bevy_ui_render/src/ui_texture_slice_pipeline.rs:854`, `crates/bevy_ui_render/src/ui_texture_slice_pipeline.rs:863`.
+Source: Bevy v0.20.1 `crates/bevy_ui_render/src/ui_texture_slice_pipeline.rs:475`, `crates/bevy_ui_render/src/ui_texture_slice_pipeline.rs:639`, `crates/bevy_ui_render/src/ui_texture_slice_pipeline.rs:777`, `crates/bevy_ui_render/src/ui_texture_slice_pipeline.rs:789`, `crates/bevy_ui_render/src/ui_texture_slice_pipeline.rs:854`, `crates/bevy_ui_render/src/ui_texture_slice_pipeline.rs:863`.
 
 Bridge ops: `gl_buffer_data_arena`, `gl_draw_elements`.
 

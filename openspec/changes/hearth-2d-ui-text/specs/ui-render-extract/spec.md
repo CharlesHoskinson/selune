@@ -4,7 +4,7 @@
 
 ### Requirement: HUI-209 Stack z offsets order node layers
 
-The Hearth UI renderer shall give each extracted UI item the sort key of its node stack index plus its layer offset, with box shadow -0.1, background color 0.0, border 0.01, gradient 0.02, border gradient 0.03, image 0.04, material 0.05, text selection 0.055, text 0.06, text strikethrough 0.07, text cursor 0.08 and inline image 0.09.
+The Hearth UI renderer shall give each extracted UI item the sort key of its node stack index plus its layer offset, with box shadow -0.1, background color and outer color 0.0, border and outline 0.01, background gradient 0.02, border gradient 0.03, image, viewport and texture slice 0.04, material 0.05 by default, text selection 0.055, text glyphs, text shadows and text background colors 0.06, strikethrough, underline and preedit underline 0.07, text cursor 0.08 and inline image 0.09, and sort the phase stably so items with equal keys keep their extraction order.
 
 #### Scenario: Acceptance
 
@@ -18,7 +18,7 @@ The Hearth UI renderer shall give each extracted UI item the sort key of its nod
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-209 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_render/src/lib.rs:117`, `crates/bevy_ui_render/src/lib.rs:774`, `crates/bevy_ui_render/src/lib.rs:1134`, `crates/bevy_ui_render/src/box_shadow.rs:455`, `crates/bevy_ui_render/src/gradient.rs:761`, `crates/bevy_ui_render/src/render_pass.rs:134`.
+Source: Bevy v0.20.1 `crates/bevy_ui_render/src/lib.rs:117`, `crates/bevy_ui_render/src/lib.rs:774`, `crates/bevy_ui_render/src/lib.rs:1134`, `crates/bevy_ui_render/src/box_shadow.rs:455`, `crates/bevy_ui_render/src/gradient.rs:761`, `crates/bevy_ui_render/src/render_pass.rs:134`, `crates/bevy_ui_render/src/lib.rs:1700`, `crates/bevy_ui_render/src/lib.rs:1880`, `crates/bevy_ui_render/src/lib.rs:1951`, `crates/bevy_ui_render/src/text.rs:294`, `crates/bevy_ui_render/src/ui_texture_slice_pipeline.rs:466`, `crates/bevy_ui_render/src/ui_material.rs:116`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -44,7 +44,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-211 Changed nodes are extracted again
 
-When a render-relevant component of a UI node changes or is removed, the Hearth UI renderer shall despawn every render item previously extracted for that node, mark the node changed for the other extraction systems, and mark changed the nearest ancestor text node of a changed text span or inline box.
+When a render-relevant component of a UI node changes or is removed, or the global UI debug options change in a build with the bevy_ui_debug feature (which counts as a change of every UI node), the Hearth UI renderer shall despawn every render item previously extracted for that node, mark the node changed for the other extraction systems, and mark changed the nearest ancestor text node of a changed text span or inline box.
 
 #### Scenario: Acceptance
 
@@ -58,7 +58,7 @@ When a render-relevant component of a UI node changes or is removed, the Hearth 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-211 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_render/src/lib.rs:408`, `crates/bevy_ui_render/src/lib.rs:439`, `crates/bevy_ui_render/src/lib.rs:672`, `crates/bevy_ui_render/src/lib.rs:690`.
+Source: Bevy v0.20.1 `crates/bevy_ui_render/src/lib.rs:408`, `crates/bevy_ui_render/src/lib.rs:439`, `crates/bevy_ui_render/src/lib.rs:672`, `crates/bevy_ui_render/src/lib.rs:690`, `crates/bevy_ui_render/src/lib.rs:583`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -104,7 +104,7 @@ Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
 ### Requirement: HUI-214 Nodes without render camera are skipped
 
-If a UI node target camera has no render entity, then the Hearth UI renderer shall not extract any render item for that node.
+If a UI node has no target camera or its target camera has no render entity, then the Hearth UI renderer shall not extract any render item for that node.
 
 #### Scenario: Acceptance
 
@@ -144,7 +144,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-216 Image viewport and inline image extraction
 
-While an image node is visible with a non-sliced image mode, the Hearth UI renderer shall extract one textured rectangle inside its visual box with Auto mode scaled by the smaller ratio of visual box size to source size.
+While an image node is visible with a non-sliced, non-tiled image mode, a color that is not fully transparent, an image other than the transparent image handle and a visual box of positive size, the Hearth UI renderer shall extract one textured rectangle centered in its visual box, sized for Auto mode as the source size times the smaller ratio of visual box size to source size, or as the full visual box for a zero source dimension or a mode other than Auto.
 
 #### Scenario: Acceptance
 
@@ -158,13 +158,13 @@ While an image node is visible with a non-sliced image mode, the Hearth UI rende
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-216 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_render/src/lib.rs:903`, `crates/bevy_ui_render/src/lib.rs:946`, `crates/bevy_ui_render/src/lib.rs:960`, `crates/bevy_ui_render/src/lib.rs:983`.
+Source: Bevy v0.20.1 `crates/bevy_ui_render/src/lib.rs:903`, `crates/bevy_ui_render/src/lib.rs:947`, `crates/bevy_ui_render/src/lib.rs:960`, `crates/bevy_ui_render/src/lib.rs:983`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-217 Text glyph runs split per atlas
 
-When a visible text node is extracted, the Hearth UI renderer shall emit one glyph item for each run of consecutive glyphs sharing an atlas texture, colored by their section text color, white for non alpha-mask glyphs and the selected text color for glyphs inside a selection rectangle, and emit text shadow glyphs offset by the shadow offset before the text glyphs.
+When a visible non-empty text node is extracted, the Hearth UI renderer shall emit one glyph item for each run of consecutive glyphs sharing an atlas texture, colored white for non alpha-mask glyphs, any configured cursor style selected text color for glyphs whose rectangle lies inside a selection rectangle, and their section text color otherwise, and, for a node with a text shadow, first emit shadow glyph items split on each section or atlas change, in the shadow color and offset by the shadow offset divided by the node inverse scale factor, at the same text sort key.
 
 #### Scenario: Acceptance
 
@@ -178,13 +178,13 @@ When a visible text node is extracted, the Hearth UI renderer shall emit one gly
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-217 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_render/src/lib.rs:1469`, `crates/bevy_ui_render/src/lib.rs:1562`, `crates/bevy_ui_render/src/lib.rs:1585`, `crates/bevy_ui_render/src/lib.rs:1612`, `crates/bevy_ui_render/src/lib.rs:1664`.
+Source: Bevy v0.20.1 `crates/bevy_ui_render/src/lib.rs:1468`, `crates/bevy_ui_render/src/lib.rs:1561`, `crates/bevy_ui_render/src/lib.rs:1584`, `crates/bevy_ui_render/src/lib.rs:1663`, `crates/bevy_ui_render/src/lib.rs:1687`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-218 Text decorations cursor and selection
 
-When a visible text node has run decorations, a selection or a cursor, the Hearth UI renderer shall extract strikethrough and underline rectangles in the decoration color or else the text color, selection rectangles in the focused selection color for a focused editable node and in the unfocused selection color otherwise with corner radius clamped to 0.5 of the rectangle height, and a cursor rectangle for every non-static read-write mode.
+When a visible non-empty text node is extracted, the Hearth UI renderer shall extract strikethrough and underline rectangles per run in the decoration color or else the section text color, selection rectangles for a non-static node with a not fully transparent selection color in the focused selection color only for a focused Editable node and in the unfocused selection color otherwise with corner radius equal to the rectangle height times the selection radius clamped to 0 to 0.5, a cursor rectangle for a non-static node whose layout cursor is visible and non-empty with a not fully transparent cursor color, and preedit underline rectangles in the text color for an editable node.
 
 #### Scenario: Acceptance
 
@@ -204,7 +204,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-219 Inactive camera UI view is removed
 
-When a camera with a UI view becomes inactive or loses its camera component, the Hearth UI renderer shall despawn that UI view, remove the UI view link from the camera render entity and drop its UI render phase.
+When a 2D or 3D camera with a UI view becomes inactive, loses its viewport, main pass format or nonzero target size, or loses its Camera component, the Hearth UI renderer shall despawn that UI view and drop its UI render phase, and for a camera that still has a Camera component remove the UI camera view, UI anti-alias and box shadow samples components from its render entity.
 
 #### Scenario: Acceptance
 
@@ -218,7 +218,7 @@ When a camera with a UI view becomes inactive or loses its camera component, the
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-219 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui_render/src/lib.rs:1348`, `crates/bevy_ui_render/src/lib.rs:1366`, `crates/bevy_ui_render/src/lib.rs:1381`.
+Source: Bevy v0.20.1 `crates/bevy_ui_render/src/lib.rs:1273`, `crates/bevy_ui_render/src/lib.rs:1349`, `crates/bevy_ui_render/src/lib.rs:1365`, `crates/bevy_ui_render/src/lib.rs:1380`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -244,7 +244,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-221 Viewport and inline images are drawn
 
-While a UI node is visible and non-empty, the Hearth UI renderer shall extract one white textured rectangle of the node size for a viewport node whose camera renders to an image and one textured rectangle per non-empty inline image of the node text layout at its inline box center.
+While a UI node is visible and non-empty, the Hearth UI renderer shall extract one white textured rectangle of the node size at the image layer offset for a viewport node whose camera renders to an image, and one textured rectangle at the inline image layer offset for each inline image of the node text layout with a non-empty box, a not fully transparent color and an image other than the transparent handle, placed at the content box minimum plus the inline box center.
 
 #### Scenario: Acceptance
 

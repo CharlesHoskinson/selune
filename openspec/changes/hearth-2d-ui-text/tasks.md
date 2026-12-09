@@ -6,7 +6,7 @@
 - [ ] 1.2 drwatt validate: count equals the requirement heading count
 - [ ] 1.3 ./bin/selune mars check libs/hearth/obligations_2d_ui_text.mars: OK, rows equal the requirement count
 - [ ] 1.4 bash checks/coverage_check.sh: unmapped 0, extra 0, unknown ids 0
-- [ ] 1.5 Owner sign-off on each parity exception in proposal.md
+- [ ] 1.5 Parity exceptions match the council rulings (Q1/EXC-HUI-001 modify, run/council/DECISIONS.md)
 
 ## 2. Requirements (implementation and check per requirement)
 
@@ -454,19 +454,28 @@
 - [ ] 2.442 HUI-442 Managed accessibility updates default to on (specs/a11y/spec.md#requirement-hui-442-managed-accessibility-updates-default-to-on)
 - [ ] 2.443 HUI-443 Accessibility node tree parenting (specs/a11y/spec.md#requirement-hui-443-accessibility-node-tree-parenting)
 - [ ] 2.444 HUI-444 Action requests are delivered as messages (specs/a11y/spec.md#requirement-hui-444-action-requests-are-delivered-as-messages)
+- [ ] 2.445 HUI-445 Wireframe polygon mode probe on wasm-gc (specs/sprite-mesh2d/spec.md#requirement-hui-445-wireframe-polygon-mode-probe-on-wasm-gc)
+- [ ] 2.446 HUI-446 Wireframe line-list substitute without polygon mode (specs/sprite-mesh2d/spec.md#requirement-hui-446-wireframe-line-list-substitute-without-polygon-mode)
+- [ ] 2.447 HUI-447 Sprite mesh material cache (specs/sprite-render/spec.md#requirement-hui-447-sprite-mesh-material-cache)
+- [ ] 2.448 HUI-448 Mesh2d uniform buffer batching without storage buffers (specs/sprite-mesh2d/spec.md#requirement-hui-448-mesh2d-uniform-buffer-batching-without-storage-buffers)
+- [ ] 2.449 HUI-449 Tilemap chunk tile data updates (specs/sprite-tilemap/spec.md#requirement-hui-449-tilemap-chunk-tile-data-updates)
+- [ ] 2.450 HUI-450 Editable text layout info rebuild (specs/ui-widgets-basic/spec.md#requirement-hui-450-editable-text-layout-info-rebuild)
+- [ ] 2.451 HUI-451 Auto navigation config defaults (specs/input-focus-directional-navigation/spec.md#requirement-hui-451-auto-navigation-config-defaults)
+- [ ] 2.452 HUI-452 List update selection observer marks one row (specs/widgets-containers/spec.md#requirement-hui-452-list-update-selection-observer-marks-one-row)
+- [ ] 2.453 HUI-453 Color material WebGL2 uniform padding (specs/feathers-color/spec.md#requirement-hui-453-color-material-webgl2-uniform-padding)
 
 ## 3. Follow-ups (candidate Quint models and deferred checks)
 
 - [ ] 3.1 [sprite] Quint model of TileOrientation as the dihedral group D4: and_then associativity, inverse, apply_to_ivec2 homomorphism (HUI-039, HUI-040)
 - [ ] 3.2 [sprite] Golden-image check of the scaling, slicing and tiling modes against Bevy screenshots on native and wasm-gc (HUI-022, HUI-023)
-- [ ] 3.3 [sprite] Decide the EXC-HUI-001 substitute (GL LINES edge list) or refuse-with-warning for Wireframe2dPlugin on wasm-gc
+- [ ] 3.3 [sprite] Council ruling Q1/EXC-HUI-001 decided the substitute: probe WEBGL_polygon_mode (HUI-445), GL LINES edge list when absent (HUI-446)
 - [ ] 3.4 [sprite] Confirm that gl_tex_image_2d_arena accepts RGBA16UI and RGBA_INTEGER for tile data (bridge gap 5)
 - [ ] 3.5 [sprite] Check the Text2d batch boundary rule against interleaved Mesh2d items in one transparent phase (HUI-019)
 - [ ] 3.6 [text] Quint model of TextViewport scroll_by_lines and reveal_caret clamping (offset always within 0 and content minus size)
 - [ ] 3.7 [text] Quint model of apply_pending_edits FIFO order with an unresolved paste barrier
 - [ ] 3.8 [text] Differential check of Hearth shaping against parley 0.11 on FiraMono-subset for the measure and glyph position requirements
 - [ ] 3.9 [text] Pin parley 0.11.0 and swash 0.2.6 sources into inputs for line-level citations
-- [ ] 3.10 [text] Owner decision on JWG-008 and on a queryLocalFonts op for wasm-gc generic families
+- [ ] 3.10 [text] JWG-008 dropped by council ruling Q4; a queryLocalFonts op for wasm-gc generic families stays a bridge gap for the separate bridge change (ruling Q3)
 - [ ] 3.11 [uicore] Quint or property test: Val try_add and try_sub closure over the 9 variants and the zero-equality rule of Val PartialEq.
 - [ ] 3.12 [uicore] Property test: ComputedNode contains_point agrees with a sampled rounded-rect SDF for random sizes and radii.
 - [ ] 3.13 [uicore] Property test: scrollbar thumb stays inside its gutter for scroll positions between 0 and content minus gutter length.
@@ -491,6 +500,6 @@
 - [ ] 3.32 [feathers] Check Rust float Display parity for slider text and unit formatting (HUI-361, HUI-400).
 - [ ] 3.33 [picking] Quint model of enter/leave/over/out dispatch over a two-level hierarchy, checking the enter_leave_events totals and the at-most-once per pointer and entity property.
 - [ ] 3.34 [picking] Quint model of the per-button drag state machine (pressing, dragging, dragging_over) including cancel and release ordering.
-- [ ] 3.35 [picking] Resolve whether PointerEnter, created with propagate true, also bubbles to ancestors in v0.20.1; the enter_leave_events test counts imply it does not reach the parent observer with is_in_bounds true. Run the Bevy test to confirm before freezing HUI-423/HUI-425.
+- [ ] 3.35 [picking] Run the Bevy enter_leave_events test to confirm whether PointerEnter, built with a propagating pointer (events.rs:1013), bubbles in v0.20.1. Under council rule Q5-rule HUI-423/HUI-425 already require no propagation (deviation recorded as inferred, not measured).
 - [ ] 3.36 [picking] Deferred check: pointer capture setter callers live in bevy_ui_widgets; confirm HUI-419 against widget drag tests.
 - [ ] 3.37 [a11y] Quint candidate: accessibility tree parenting (node parent is the nearest ancestor with a node, else the window root) as a state invariant over spawn, reparent and despawn.

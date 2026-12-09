@@ -84,7 +84,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-118 Override clip and fixed nodes
 
-When a UI node has OverrideClip or FixedNode, the Hearth UI node style shall discard the clip inherited from its ancestors, with FixedNode also inserting a default Node.
+When a UI node whose Display is not None has OverrideClip or FixedNode, the Hearth UI node style shall discard the clip inherited from its ancestors, with FixedNode also inserting a default Node.
 
 #### Scenario: Acceptance
 
@@ -98,7 +98,7 @@ When a UI node has OverrideClip or FixedNode, the Hearth UI node style shall dis
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-118 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_node.rs:2846`, `crates/bevy_ui/src/ui_node.rs:3538`, `crates/bevy_ui/src/layout/clipping.rs:64`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_node.rs:2846`, `crates/bevy_ui/src/ui_node.rs:3538`, `crates/bevy_ui/src/layout/clipping.rs:64`, `crates/bevy_ui/src/layout/clipping.rs:69`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -110,7 +110,7 @@ The Hearth UI node style shall default AlignItems, JustifyItems, AlignContent an
 
 - **GIVEN** no input
 - **WHEN** the defaults of the six alignment enums are read
-- **THEN** they are Default, Default, Auto, Auto, Default and Default
+- **THEN** AlignItems, JustifyItems, AlignContent and JustifyContent are Default and AlignSelf and JustifySelf are Auto
 
 #### Scenario: Negative control
 
@@ -184,7 +184,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-123 Repeated grid track constructors
 
-When a repeated grid track constructor is called, the Hearth UI node style shall hold the given repetition, with integers converted to a Count, over one grid track from the matching grid track constructor, with repeat_many holding the given track list and the default holding Count 1 over one auto track.
+When a repeated grid track constructor is called, the Hearth UI node style shall hold the given repetition, with integers converted to a Count, with i32 and usize counts cast to u16 by truncation, over one grid track from the matching grid track constructor, with repeat_many holding the given track list and the default holding Count 1 over one auto track.
 
 #### Scenario: Acceptance
 
@@ -198,7 +198,7 @@ When a repeated grid track constructor is called, the Hearth UI node style shall
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-123 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_node.rs:2107`, `crates/bevy_ui/src/ui_node.rs:2121`, `crates/bevy_ui/src/ui_node.rs:2127`, `crates/bevy_ui/src/ui_node.rs:2159`, `crates/bevy_ui/src/ui_node.rs:2166`, `crates/bevy_ui/src/ui_node.rs:2316`, `crates/bevy_ui/src/ui_node.rs:2328`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_node.rs:2107`, `crates/bevy_ui/src/ui_node.rs:2121`, `crates/bevy_ui/src/ui_node.rs:2127`, `crates/bevy_ui/src/ui_node.rs:2159`, `crates/bevy_ui/src/ui_node.rs:2166`, `crates/bevy_ui/src/ui_node.rs:2316`, `crates/bevy_ui/src/ui_node.rs:2328`, `crates/bevy_ui/src/ui_node.rs:2213`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -224,7 +224,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-125 Grid placement rejects zero
 
-If a grid placement constructor or setter receives 0 as a start, end or span, then the Hearth UI node style shall not return a placement, aborting with the zero index or zero span error.
+If a grid placement constructor or setter receives 0 as a start, end or span, then the Hearth UI node style shall not return a placement, panicking with the InvalidZeroIndex or InvalidZeroSpan error.
 
 #### Scenario: Acceptance
 
@@ -304,7 +304,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-129 Border radius constructors
 
-The Hearth UI node style shall make BorderRadius default and ZERO hold CornerRadius ZERO on every corner, MAX and MAX_ELLIPTICAL hold the matching CornerRadius constant on every corner, px and percent build circular corners, and side, corner and with builders set only the named corners with the rest ZERO.
+The Hearth UI node style shall make BorderRadius default and ZERO hold CornerRadius ZERO on every corner, MAX and MAX_ELLIPTICAL hold the matching CornerRadius constant on every corner, px and percent build circular corners, side and corner constructors set the named corners with the rest ZERO, and with builders replace only the named corners.
 
 #### Scenario: Acceptance
 
@@ -324,7 +324,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-130 Border radius resolution
 
-When a BorderRadius is resolved against a node size, the Hearth UI node style shall resolve each corner by the CornerRadius rule into a ResolvedBorderRadius whose array form lists the x radii and then the y radii in top-left, top-right, bottom-right, bottom-left order.
+When a BorderRadius is resolved against a node size, the Hearth UI node style shall resolve a corner with both axes Auto to 0 0, a corner with one Auto axis to the other value resolved against the smaller node side and clamped to 0 through half that side on both axes, and any other corner per axis against the node width and height clamped to 0 through half the size, with the array form listing the x radii and then the y radii in top-left, top-right, bottom-right, bottom-left order.
 
 #### Scenario: Acceptance
 
@@ -338,7 +338,7 @@ When a BorderRadius is resolved against a node size, the Hearth UI node style sh
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-130 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_node.rs:3211`, `crates/bevy_ui/src/ui_node.rs:3266`, `crates/bevy_ui/src/ui_node.rs:3274`, `crates/bevy_ui/src/ui_node.rs:3282`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/geometry.rs:1393`, `crates/bevy_ui/src/ui_node.rs:3211`, `crates/bevy_ui/src/ui_node.rs:3266`, `crates/bevy_ui/src/ui_node.rs:3274`, `crates/bevy_ui/src/ui_node.rs:3282`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -384,7 +384,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-133 Default UI camera selection
 
-When the default UI camera is requested, the Hearth UI node style shall return the only camera marked IsDefaultUiCamera, and without exactly one such camera the camera targeting the primary window with the highest order, ties going to the highest entity, with UiTargetCamera returning its wrapped entity and ComputedUiTargetCamera defaulting to no camera.
+When the default UI camera is requested, the Hearth UI node style shall return the only camera marked IsDefaultUiCamera, and without exactly one such camera the camera targeting the primary window with the highest order, ties going to the highest entity, logging a one-time warning for two or more marked cameras, with UiTargetCamera returning its wrapped entity and ComputedUiTargetCamera defaulting to no camera.
 
 #### Scenario: Acceptance
 
@@ -398,7 +398,7 @@ When the default UI camera is requested, the Hearth UI node style shall return t
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-133 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_node.rs:3408`, `crates/bevy_ui/src/ui_node.rs:3450`, `crates/bevy_ui/src/ui_node.rs:3460`, `crates/bevy_ui/src/ui_node.rs:3492`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/ui_node.rs:3408`, `crates/bevy_ui/src/ui_node.rs:3450`, `crates/bevy_ui/src/ui_node.rs:3460`, `crates/bevy_ui/src/ui_node.rs:3463`, `crates/bevy_ui/src/ui_node.rs:3475`, `crates/bevy_ui/src/ui_node.rs:3492`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

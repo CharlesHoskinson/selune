@@ -1,0 +1,454 @@
+id	before	change	ruling	note
+HUI-001	partial	statement	-	Added default image handle and no texture atlas to the default list; sprite.rs:14 derives Default, color default WHITE (bevy_color color.rs:618).
+HUI-002	correct	none	-	Opened sprite.rs:303-327; nine constants, as_vec and Default CENTER match.
+HUI-003	partial	statement,citation	-	Added texture rect selection (rect offset by atlas min, 1x1 unloaded image) and inclusive Rect::contains (rect.rs:249). Scenario values recomputed, unchanged.
+HUI-004	correct	none	-	Opened sprite.rs:119 and test at 471-476; flip_x with BOTTOM_LEFT maps (0.5,9.5) to Ok(4.5,0.5).
+HUI-005	partial	statement,citation	-	Error carries the point after flip_x negation and the y negation skipped under flip_y (sprite.rs:119-129), not always y flipped.
+HUI-006	partial	statement,scenario	-	Out of bounds is only for Sliced (Tiled returns false) and uses cmpge.any (sprite.rs:246). Added 40x20 and tiled cases.
+HUI-007	correct	none	-	Opened border_rect.rs:24-55 and slicer.rs:47-55; array order min_x,max_x,min_y,max_y and max_corner_scale 1.0 match.
+HUI-008	partial	statement,citation	-	Missed the NoAutoAabb opt out, the Without<Aabb> insert path and that no Aabb is set while size is unknown (lib.rs:130-200).
+HUI-009	correct	none	-	Opened sprite.rs:124 and test 484-500; flip_y TOP_RIGHT maps (-4.5,-0.5) to Ok(0.5,9.5).
+HUI-010	correct	none	-	Opened picking_backend.rs:67-83; require_markers false, AlphaThreshold(0.1), plugin gated on feature bevy_picking (lib.rs:97).
+HUI-011	partial	statement,scenario,citation	-	Missed marker, render target, viewport, NaN transform and render layer filters and BoundingBox mode (picking_backend.rs:118-271). Scenario now probes alpha exactly at cutoff.
+HUI-012	correct	citation	-	Re-pointed to the TextSpanIter code that returns inline boxes without entering them (text_access.rs:171).
+HUI-013	partial	statement,scenario,citation,ruling	Q5-rule	Q5-rule fix. Cameras must see sprite class entities, NoWrap drops width bound, text with no matching camera is skipped (text2d.rs:203-266). Two bug candidates filed.
+HUI-014	partial	statement	-	Missed the NoFrustumCulling filter; made the anchor placement exact (centre -anchor*size) per text2d.rs:353-371.
+HUI-015	partial	statement,scenario,citation	-	Shadow only with a Text2dShadow component (not required by Text2d); added decorations order and background-color condition (text2d/mod.rs:87-311).
+HUI-016	correct	none	-	Opened render/mod.rs:270-290; ALPHA_BLENDING, depth_write false, GreaterEqual.
+HUI-017	correct	statement,scenario,ruling	Q5-rule	Q5-rule fix. Made exact: trailing_zeros masked to 3 bits, linear or none sets no compositing bit (render/mod.rs:128-166).
+HUI-018	correct	none	-	Opened render/mod.rs:454-502; sort key world z, visibility filter, tonemap only for non-HDR with enabled tonemapping.
+HUI-019	partial	statement,citation	-	Sprites whose image has no GpuImage are skipped (render/mod.rs:614-616); citations re-pointed to batching code.
+HUI-020	partial	statement,scenario,citation,split	-	Per codex r2: custom SpriteMaterial count skips default material (mod.rs:194). Split: quad mesh stays here, material cache moved to HUI-447.
+HUI-021	partial	statement,scenario,citation,ruling	Q5-rule	Q5-rule fix. Tile flags only set in Tiled mode with custom_size; unloaded image gives all-zero uniform (sprite_mesh_material.rs:103-123, 239-249).
+HUI-022	correct	citation	-	Recomputed: 100x50 into 50x50 gives fit (50,25), fill uv scale (0.5,1.0). Citation adds the custom_size and Scale branches.
+HUI-023	partial	statement,scenario,citation	-	Slicing only with custom_size; corner scale floored at f32::EPSILON; out-of-bounds logs an error (sprite_mesh_material.rs:258-290). Tiling stretch not stated.
+HUI-024	partial	statement,citation	-	Extended material only attached once the M asset is loaded (sprite_extended_material.rs:113); citations re-pointed to add_material and hooks.
+HUI-025	correct	none	-	Opened color_material.rs:22-80; magenta srgb(1,0,1) default handle, Blend default, alpha<1 gives Blend.
+HUI-026	partial	statement,citation	-	Tilemap material shader has no opaque or mask handling (tilemap_chunk_material.wesl:67-74); scoped to color and sprite mesh shaders (functions.wesl:232).
+HUI-027	correct	none	-	Opened material.rs:72,151-169 and extended_material.rs:87-105; defaults and extension fallbacks match.
+HUI-028	correct	none	-	Opened material.rs:1115-1191; Opaque2d, AlphaMask2d bins and Transparent2d sort key mesh_z+depth_bias.
+HUI-029	correct	citation	-	Re-pointed to mesh.rs:846-886 (blend, depth write, cull None, GreaterEqual) and MAY_DISCARD at mesh.rs:831.
+HUI-030	correct	statement,citation,scenario,ruling	Q5-rule	Q5-rule fix. Made exact: compositing bits 4,5 and trailing_zeros masked to 3 bits (mesh.rs:620-699).
+HUI-031	correct	none	-	Opened material.rs:718-761 and 1468-1489, mesh.rs:137; change and removal triggers match.
+HUI-032	partial	statement,citation,split,ruling	Q6c	WebGL2 storage-buffer fallback split to HUI-448 per Q6c; batching keys on mesh asset and material bind group (mesh.rs:500-531).
+HUI-033	partial	statement,scenario,citation,ruling	Q5-rule	Q5-rule copy-bevy. Unmarked meshes with Wireframe2dColor get their own color (wireframe2d.rs:618-654); default color white, global off. Doc contradiction filed as bug.
+HUI-034	partial	statement,scenario,citation,ruling	Q1/EXC-HUI-001	Q1: now native only; wasm-gc in HUI-445/446. Bevy is native only (wireframe2d.rs:61-67); wasm-gc edge drawing stays required via HUI-445/446 (ruling Q1/EXC-HUI-001). Its gl_* Bridge ops line no lon...
+HUI-035	correct	none	-	Opened tilemap_chunk/mod.rs:69-91; codex r2 agrees: (-8,-8,0) and (8,8,0).
+HUI-036	partial	statement,scenario,citation,split	-	Per codex r1: updates rewrite image bytes only, material fields unchanged. Insert part kept here; update moved to HUI-449.
+HUI-037	correct	none	-	Opened tilemap_chunk_material.rs:61-114 and wesl:51; Rotate90 flags 1|3<<1=7, empty index 0xFFFF.
+HUI-038	correct	none	-	Opened tilemap_chunk/mod.rs:256-281 and tests 289-316; 2x3 gives 5,6,3,4,1,2.
+HUI-039	correct	none	-	Opened tile_orientation.rs:40-89; bits 4,2,1 and Rotate90=3, Rotate180=6, Rotate270=5.
+HUI-040	correct	none	-	Opened tile_orientation.rs:95-155 and tests 239-292; Rotate90 maps (1,2) to (-2,1).
+HUI-041	correct	citation,statement,scenario,ruling	Q5-rule	Q5-rule fix. Insert path warns Expected 16, got 15 (mod.rs:152-161); update path swaps the numbers (mod.rs:215), filed as bug.
+HUI-042	correct	none	-	Checked bounds.rs:25,32,40,49,58; default is UNBOUNDED, constructors match.
+HUI-043	partial	statement,scenario,citation	-	Added apply_text_edits after font loading in EditableTextSystems and trim_source_cache in Last (lib.rs:138,141); clipboard added only if absent (lib.rs:117).
+HUI-044	correct	citation	-	Behaviour matches; re-pointed to the cfg block and insert at lib.rs:146,151.
+HUI-045	correct	none	-	Checked text.rs:758 default (Rem(1.), NORMAL, Normal, default smoothing) and builders text.rs:709-743; FontSource default Handle::default text.rs:546.
+HUI-046	correct	none	-	Checked FontSize::eval text.rs:800, default Px(20) text.rs:855, RemSize/EmSize defaults 20 text.rs:868,877,900.
+HUI-047	correct	none	-	Checked FontWeight::clamp text.rs:971 (0 to DEFAULT 400, above 1000 to 1000) and constants text.rs:937-967.
+HUI-048	correct	none	-	Checked FontWidth constants text.rs:1000-1024 and default NORMAL text.rs:1027.
+HUI-049	correct	none	-	Checked 21 FontFeatureTag constants text.rs:1069-1133 and builder enable/set push in order text.rs:1198,1206,1212.
+HUI-050	correct	none	-	Checked FontVariationTag constants text.rs:1254-1266 and builder set/build text.rs:1316,1322.
+HUI-051	correct	none	-	Checked LineHeight eval/default text.rs:1358,1366 and LetterSpacing eval/default text.rs:1388,1396.
+HUI-052	correct	none	-	Checked color defaults and constants text.rs:1407,1421,1431,1445,1480,1502.
+HUI-053	correct	none	-	Checked TextLayout builders text.rs:144-178, Justify default Left text.rs:234, LineBreak default WordBoundary text.rs:1453.
+HUI-054	correct	none	-	Checked FontHinting default Disabled and is_enabled text.rs:1544,1554; FontSmoothing default AntiAliased text.rs:1522.
+HUI-055	correct	none	-	Checked FontLoader load/extensions font_loader.rs:26,38 and Font::from_bytes empty alias font.rs:39.
+HUI-056	correct	none	-	Checked alias format font.rs:79 and double registration font.rs:85,93; test font.rs:153.
+HUI-057	correct	none	-	Checked removal path font.rs:58-64, restore font.rs:102, all fonts set changed font.rs:107; test font.rs:187.
+HUI-058	correct	none	-	Codex r1 agrees; checked font.rs:106-139 (handle, family, families, generic matches); test font.rs:252.
+HUI-059	correct	none	-	Checked flatten/flatten_into text.rs:329,335 and test text.rs:1701 (order matches scenario).
+HUI-060	correct	none	-	Checked generic constructors text.rs:350-426 and GenericFontFamily default Serif text.rs:602.
+HUI-061	correct	none	-	Checked is_list_like text.rs:431 and is_recursive text.rs:436.
+HUI-062	partial	statement,citation	-	Added family, families (CSS source), generic and singleton cases plus CSS list expansion stopping at first parse error (text.rs:458,459,513).
+HUI-063	correct	none	-	Checked ok_or(NoSuchFont) text.rs:453 and pipeline.rs:128 handle check; error.rs:9.
+HUI-064	partial	statement,citation	-	error_once! fires once per call site (three sites text.rs:481,521,536), not one error overall; generic still passed through.
+HUI-065	partial	statement,scenario,citation	-	get family returns the mapped name for a Generic source, not a Family source (parley_context.rs:57); restore via font.rs:102 and parley_context.rs:154.
+HUI-066	correct	none	-	Checked set_generic_family ok_or(NoSuchFontFamily) parley_context.rs:79 and error.rs:13.
+HUI-067	correct	none	-	Checked update_buffer pipeline.rs:86-176 (entities pushed before skip, flags set from units, empty and size<=0 skipped).
+HUI-068	correct	none	-	Checked scale_factor<=0 returns DegenerateScaleFactor pipeline.rs:91-93 after clearing entities and flags.
+HUI-069	partial	statement,citation	-	Added parent change and added TextLayout triggers, root requires TextFont+TextLayout, walk stops at non-span ancestor (text.rs:1577-1590,1648).
+HUI-070	correct	citation	-	Behaviour matches text.rs:96-104; default needs_rerender true is at text.rs:117 not 107.
+HUI-071	partial	statement,citation,scenario,ruling	Q5-rule	Q5-rule fix. Box index is the byte offset of preceding text and only the size is scaled (pipeline.rs:271-277); old text said the position was scaled.
+HUI-072	partial	statement,citation	-	compute_size uses bounds width only with Start alignment (pipeline.rs:609-610); non-finite to zero applies to min and max too (pipeline.rs:621).
+HUI-073	partial	statement,scenario,citation	-	Codex r1 applied: glyph ids not fitting u16 skipped (pipeline.rs:390); floor applies to pen position only (pipeline.rs:431).
+HUI-074	correct	none	-	Checked TextLayoutInfo::clear pipeline.rs:511 and Default pipeline.rs:523.
+HUI-075	partial	statement,citation	-	Made bounds and decoration y explicit: baseline minus metric offset (pipeline.rs:445-455); scenario values 30,16 and 40,2 recomputed and kept.
+HUI-076	partial	statement,citation	-	Inline boxes are leaves and skipped children are not descended (text_access.rs:171,174-177); re-pointed from TextSpan decls to iterator code.
+HUI-077	correct	none	-	Checked TextWriter::get count and box None text_access.rs:300-311 and for_each_until skip text_access.rs:534,543.
+HUI-078	correct	none	-	Checked atlas sizing (max side + 4).next_power_of_two().max(512) font_atlas.rs:161-171; 1021 gives 2048 per test font_atlas.rs:287.
+HUI-079	correct	none	-	Codex r1 agrees; checked font_atlas.rs:219-234,257 and nearest sampler font_atlas.rs:58.
+HUI-080	correct	none	-	Checked FontAtlasKey font_atlas_set.rs:12, has_glyph 33, total_bytes 39 (512*512*4=1048576), clear 52.
+HUI-081	partial	statement,scenario,citation	-	Added no selected text color override and no pending edits; mode default cited at editing.rs:318 instead of editor getters 189/195.
+HUI-082	correct	none	-	editing.rs:181-185 sets text then queues TextEnd(false).
+HUI-083	partial	statement,scenario,citation	-	Parked paste is polled first (editing.rs:242); reads stay pending only on wasm32 (bevy_clipboard lib.rs:243), so the scenario is keyed on wasm32.
+HUI-084	correct	none	-	editing.rs:288-293 and tests 416/422 confirm.
+HUI-085	partial	statement,scenario,citation	-	Event fires whenever generations differ, even with no queued edits (editing.rs:365, doc 304); stored generation is updated by bevy_ui text_input_layout.rs:357.
+HUI-086	partial	statement,citation	-	insert_filtered also guards paste (text_edit.rs:620); filter defaults to accept-all at editing.rs:358.
+HUI-087	correct	none	-	text_edit.rs:226-268 lists the same destructive set (ImeSetCompose covers clearing too).
+HUI-088	correct	citation	-	Behaviour at text_edit.rs:452 and editing.rs:299; old cite 21 was PreeditCursor, now 187.
+HUI-089	partial	statement,scenario,citation	-	Copy never reveals (text_edit.rs:286); queued paste reveals only on generation change (editing.rs:268); scroll and pointer edits do not.
+HUI-090	partial	statement,citation	-	Added no-cluster fallback 0.6 x scale x style font size (text_edit.rs:526); unwrap_or at 524 covers missing 0 glyph.
+HUI-091	partial	statement,scenario,citation	-	Commit limit counts whole text without subtracting the selection (text_edit.rs:465), unlike insert; added selected-commit case.
+HUI-092	correct	none	-	scroll.rs:70-79 and test 437 give 80,40 and 0,0.
+HUI-093	correct	none	-	scroll.rs:83,251 and tests 457/481 give 60,50 then 60,60 and 150,130.
+HUI-094	partial	statement,citation	-	Added no-lines no-op (scroll.rs:151) and that content height is the last line bottom (155).
+HUI-095	partial	statement,citation,scenario,ruling	Q5-rule	Q5-rule fix. Added in-region no-op, margin clamp 0..0.5 (scroll.rs:104), clamp to layout extended to caret max (100). Scenario values recomputed and match.
+HUI-096	correct	none	-	scroll.rs:233-249 and tests 765-811 give 100, 110, 110 and 150. Codex round 2 agrees.
+HUI-097	correct	none	-	geometry.rs:168-174 and 383.
+HUI-098	correct	none	-	geometry.rs:138-164: same unit compares numbers, cross-unit only both zero, Auto only equals Auto.
+HUI-099	partial	statement,scenario,citation	-	Number run is only digits . - + (geometry.rs:101), so 1e5px is InvalidUnit; empty string is UnitMissing.
+HUI-100	correct	none	-	geometry.rs:342-380; Codex round 2 agrees.
+HUI-101	correct	none	-	geometry.rs:488-511 and tests 1481/1522/1586/1646 give the stated values.
+HUI-102	correct	none	-	geometry.rs:389-473 Mul/Div/Neg keep unit, Auto unchanged.
+HUI-103	correct	none	-	geometry.rs:583-641 ValNum converts with as f32; test 1813.
+HUI-104	correct	none	-	geometry.rs:823-958 use DEFAULT (Px 0) for unnamed sides; Codex round 1 agrees.
+HUI-105	correct	none	-	geometry.rs:704-1045 and tests 1775/1795.
+HUI-106	correct	none	-	geometry.rs:1071-1112, anchor() sets Val ZERO offsets; Codex round 1 agrees.
+HUI-107	correct	none	-	geometry.rs:1120-1192 struct update keeps other fields; Codex round 2 agrees.
+HUI-108	correct	none	-	geometry.rs:1195-1226: -40,-5 and 40,5 recomputed.
+HUI-109	partial	statement,scenario,citation	-	Clamps have a lower bound 0 (geometry.rs:1423,1431); added Px -10 case giving 0 10.
+HUI-110	partial	statement,scenario,citation	-	Swapped-Auto arm uses Val equality (Px 0 equals Percent 0, Auto equals Auto); other pairs compared per axis (geometry.rs:1467-1470).
+HUI-111	correct	none	-	geometry.rs:1291-1306, 1339, 1379, 1388, 1436.
+HUI-112	correct	none	-	geometry.rs:520-531.
+HUI-113	correct	none	-	geometry.rs:545-557.
+HUI-114	correct	none	-	ui_node.rs:1700 DEFAULT PaddingBox margin 0; 1706-1734 constructors and with_margin match
+HUI-115	correct	none	-	ui_node.rs:815-858 Node::DEFAULT; geometry.rs:705 UiRect::DEFAULT is all Px 0
+HUI-116	correct	none	-	ui_node.rs:877 Ltr #[default]; 1472,1499,1528,1771,1798,1834 DEFAULT consts match
+HUI-117	correct	none	-	ui_node.rs:463-477 require list matches the 13 components
+HUI-118	correct	statement,citation	-	clipping.rs:64 discards inherited clip but clipping.rs:69 then sets FullyClipped for Display None; condition added
+HUI-119	partial	scenario	-	ui_node.rs:932,1020,1108,1196,1288,1394 match; scenario value order did not name the enums and read ambiguously
+HUI-120	correct	none	-	ui_node.rs:956,1038,1132,1214,1314,1420 to_safe; JustifyItems/JustifySelf have no FlexStart/FlexEnd variants
+HUI-121	correct	none	-	ui_node.rs:1553-1640 constructors, 1615 is_visible both axes
+HUI-122	correct	none	-	ui_node.rs:1939-2088 constructors; fr Auto/Fraction, flex Px 0/Fraction, fit_content Auto min
+HUI-123	partial	statement,citation	-	ui_node.rs:2127,2133 From i32/usize use count as u16 (truncating cast), now stated; auto/fr/flex etc take u16 directly (2213)
+HUI-124	correct	none	-	ui_node.rs:2404-2534 and test 3568; start/end keep span 1 via ..DEFAULT, start_end span None
+HUI-125	correct	statement	-	ui_node.rs:2424-2517 expect() panics with InvalidZeroIndex/InvalidZeroSpan (2544,2551); wording aborting -> panicking
+HUI-126	correct	none	-	ui_node.rs:2580,2618,2627,2638,2648,2903 match
+HUI-127	correct	none	-	ui_node.rs:2735 new, 2744 default width Px 1 offset Px 0 WHITE
+HUI-128	correct	none	-	ui_node.rs:2866,2884 derive Default i32 0
+HUI-129	partial	statement	-	ui_node.rs:3147-3207 with_* builders keep the other corners, not ZERO; only side/corner constructors (3060-3143) use ..DEFAULT
+HUI-130	partial	statement,citation	-	statement deferred to an unnamed CornerRadius rule; geometry.rs:1393 rule (Auto pair 0, circular vs min side clamp half, per-axis clamp) now stated
+HUI-131	correct	none	-	ui_node.rs:3315 new one ShadowStyle, 3361 default BLACK, Percent 20, ZERO, Percent 10
+HUI-132	correct	none	-	ui_node.rs:3389 use_rounding true
+HUI-133	partial	statement,citation	-	ui_node.rs:3463 warns once when two or more IsDefaultUiCamera, 3475 max_by_key (order, entity); warning added
+HUI-134	correct	none	-	ui_node.rs:3507 default 1 and 0, 3527 logical = physical / scale
+HUI-135	correct	none	-	ui_node.rs:411,414 ScrollPosition ZERO; 428 IgnoreScroll derive Default BVec2 false
+HUI-136	correct	none	-	ui_node.rs:376-390 DEFAULT; text.rs:868 DEFAULT_REM_SIZE_PX 20
+HUI-137	correct	none	-	ui_node.rs:93 size.x <= 0 || size.y <= 0
+HUI-138	correct	none	-	ui_node.rs:126 size + 2(offset+width); 137 radius + distance only if both axes > 0; computed 110x60 and 15
+HUI-139	partial	statement,scenario,citation,ruling	Q5-rule	Q5-rule fix. ui_node.rs:178-181 bottom_right uses b.xw (left,bottom), bottom_left b.zw (right,bottom); stated as Bevy does; bug candidate filed
+HUI-140	correct	none	-	ui_node.rs:281,288,298,195; recomputed boxes -50..50, -45,-27..43,21, -36,-18..34,12
+HUI-141	partial	statement	-	ui_node.rs:323,350 None when thickness <= 0 (not only 0); horizontal uses scrollbar_size.y; scenario values recomputed and unchanged
+HUI-142	correct	citation	-	ui_node.rs:211-233 recomputed 0 0 true, 49 49 false (q/r)^2=1.805, 45 0 true, 60 0 false
+HUI-143	correct	none	-	ui_node.rs:237-243 size>0 both axes then point/size; 0.25 0.5
+HUI-144	correct	none	-	ui_node.rs:247-275; codex r2 agreed; 7, 4, -1, 20 recomputed
+HUI-145	correct	none	-	ui_node.rs:2790 with_rect FullyClipped on fully clipped or singular; 2819 contains all rects
+HUI-146	correct	citation	-	gradients.rs:30-110 all hint 0.5; citations now point at each constructor and conversion
+HUI-147	correct	none	-	gradients.rs:160,170,179,185-222 angle Some/None, hint 0.5, WHITE default
+HUI-148	correct	none	-	gradients.rs:247-261 TAU/8 steps, 345 degrees.to_radians
+HUI-149	correct	none	-	gradients.rs:397 Default CENTER ClosestCorner; 431 start 0; 441,447 builders
+HUI-150	correct	none	-	gradients.rs:482,491,509,546,562; get_single only for len == 1
+HUI-151	partial	statement,citation	-	gradients.rs:630 Circle resolves Percent against width, 641 Ellipse per axis; scenario 25 25, 60 60, 40 25, 60 25 recomputed
+HUI-152	correct	none	-	gradients.rs:670 default Oklaba, 702-734 helpers, 737 replaces only color_space
+HUI-153	correct	citation	-	ui_transform.rs:64-78 Auto via geometry.rs:509 NonEvaluable -> 0; try_add 94; 100 50 and IncompatibleUnits recomputed
+HUI-154	correct	none	-	ui_transform.rs:143 require, 154 IDENTITY, 161-190 from_* use ..IDENTITY
+HUI-155	correct	citation	-	ui_transform.rs:202 from_mat2_translation(rot*diag(scale)); 1 0 -> 0 2, translation 50 0 recomputed
+HUI-156	correct	none	-	ui_transform.rs:230 identity, 239 determinant != 0, 330 transform_point2; 4 5 recomputed
+HUI-157	correct	none	-	interaction_states.rs:33-48 set/clear disabled; lib.rs:226 observers
+HUI-158	correct	citation	-	interaction_states.rs:54 Pressed has no observer; lib.rs:226-235 lists none for Pressed
+HUI-159	correct	citation	-	interaction_states.rs:66-97; scenario true, false, absent recomputed
+HUI-160	correct	citation	-	interaction_states.rs:108-135; scenario false, true, absent recomputed
+HUI-161	correct	none	-	Values recomputed (2,8,6,12,16,40,120,0.01,0) from convert.rs:36 into_length_percentage; VMin/VMax unscaled by scale factor as stated.
+HUI-162	partial	statement	-	Added direction field copied by from_node (convert.rs:111). Codex r1 correct on values; scenario values confirmed.
+HUI-163	partial	statement,citation	-	TEST_CONTEXT is cfg(test) only (layout/mod.rs:63); stated as test builds. DEFAULT_REM_SIZE_PX=20 cited at bevy_text text.rs:868.
+HUI-164	correct	none	-	convert.rs:63 floors positive length tag to max(floor,1); 0.3->1, 2.7->2, 0->0 verified.
+HUI-165	correct	none	-	ui_surface.rs:116 upsert reuses entry; remove_entities ui_surface.rs:290 drops node and viewport; counts verified.
+HUI-166	correct	none	-	ui_surface.rs:347-402 query fns opened; total_count includes viewport nodes, count() is mapped entities only.
+HUI-167	partial	statement,citation	-	Trigger also covers node newly added and fixed-marker changes on children (mod.rs:224); children without taffy node skipped (ui_surface.rs:158).
+HUI-168	correct	none	-	ui_surface.rs:192 viewport grid 100% start-aligned; compute_layout ui_surface.rs:226 uses definite physical size.
+HUI-169	correct	none	-	mod.rs:215 fixed nodes iterated as roots with Affine2::IDENTITY; recursion skips fixed non-root (mod.rs:334); children filter mod.rs:239.
+HUI-170	correct	none	-	Codex r2 correct; ghost_hierarchy.rs:183 iterator verified, yields n5,n4,n8,n10.
+HUI-171	correct	none	-	Codex r2 correct; ghost_hierarchy.rs:142-164 non-ghost impl verified.
+HUI-172	correct	none	-	mod.rs:180-200 dirty_ghost_children_scratch from added/removed ghosts and removed children of ghosts; mod.rs:230 consumes it.
+HUI-173	partial	statement,citation	-	Cleared measure gives zero content size, not a 0 by 0 node (padding/border/style still apply); measure closure at ui_surface.rs:249,281.
+HUI-174	correct	none	-	measurement.rs:51 resolve_axis: known.or(preferred.or(min).maybe_clamp(min,max)); 100 clamped to 80.
+HUI-175	partial	statement,citation	-	use_rounding inherits from parent when node has no LayoutConfig (mod.rs:338); roots default true. Scenario matches Bevy test mod.rs:2529.
+HUI-176	partial	statement,scenario,citation	-	Old scenario tested taffy margin collapse, not write-back; new scenario computes centers (50,50) and (20,20) from mod.rs:357. Added unrounded size, inverse scale, scroll.
+HUI-177	partial	statement,citation	-	Non-scroll axes use 0 (mod.rs:476-488); scenario 120 matches Bevy test mod.rs:2387.
+HUI-178	correct	none	-	Codex r1 correct; mod.rs:427-465 outline width/offset clamps verified.
+HUI-179	partial	statement	-	EmSize only set for nodes with TextFont (mod.rs:81); rem size is a resource not a node field. Scenario 300x200 then 1500x1000 verified.
+HUI-180	partial	statement,citation	-	Display none node itself is fully clipped too; non-invertible transform gives FullyClipped; child clip pushes onto inherited (clipping.rs:64-104).
+HUI-181	partial	statement,scenario,citation	-	Codex r2 applied: scenario sets UI scale 2 so result 20 exercises it. Defaults 1 and 0x0 for missing camera data (update.rs:57); propagation via lib.rs:173,180.
+HUI-182	partial	statement,citation	-	Sets are chain_weak and include CameraUpdateSystems, Prepare after AnimationSystems (lib.rs:155-167); clipping in PostLayout. Citations moved from enum to build().
+HUI-183	partial	statement	-	NONE takes precedence over LEAF (debug.rs:49); one info message per root starting at the viewport node.
+HUI-184	correct	none	-	image.rs:47 default and image.rs:85 solid_color (Handle::default) verified.
+HUI-185	partial	statement,citation	-	Measure handles no known axis too (falls back to image size), adds inset before and subtracts after, floors at zero (image.rs:342-368).
+HUI-186	partial	statement,citation	-	Clear only when the ImageNode changed; nodes with Text excluded; update only on size/target/content-added/image change (image.rs:386-417).
+HUI-187	correct	none	-	text.rs:116 require list, text.rs:46 flag defaults, text.rs:171 shadow default verified.
+HUI-188	partial	statement	-	Definite width is max(min) then min(max) so max wins if min>max (text.rs:242); style min/max clamp; scenario 120 and no buffer verified.
+HUI-189	partial	statement,citation,scenario,ruling	Q5-rule	Q5-rule fix. Also rebuilds on scale factor mismatch and content size added (text.rs:322); missing family and degenerate scale also retry (text.rs:360).
+HUI-190	partial	statement,scenario,ruling	Q5-rule	Q5-rule fix. Hinting change also triggers; skipped while measure pending; glyph image failure clears layout info (text.rs:420-455).
+HUI-191	correct	none	-	inline_image.rs:60 resolve and :79 update; test values 20x10, 10x20, 5x10 verified.
+HUI-192	partial	statement	-	Also re-runs on font, line height, target, rem change; width uses first font match with digit 0 (text_input_layout.rs:81-180). 3*20*2=120 verified.
+HUI-193	partial	statement	-	Scale synced every run, font size only on rem/viewport-unit dependent changes, smoothing brush also set (text_input_layout.rs:192-282).
+HUI-194	partial	statement,scenario,citation,split	-	Two systems with different triggers: viewport sync (line 288) kept here; layout info rewrite moved to HUI-450.
+HUI-195	correct	none	-	text_input_layout.rs:523-551 cursor timer, half-period visibility, width cursor_width*font size, reveal on focus change verified.
+HUI-196	partial	statement,citation,scenario,ruling	Q5-rule	Q5-rule fix. Size truncated by as_uvec2 then max 1 (viewport.rs:187); camera set none when entity lacks RenderTarget (viewport.rs:179).
+HUI-197	correct	citation	-	button.rs:19 requires verified; Interaction default None cited focus.rs:72; label role comes from accessibility.rs:159.
+HUI-198	partial	statement,citation	-	Stack roots include nodes with GlobalZIndex; walk skips them; one partition per stack root (stack.rs:79-128). Scenario matches Bevy test.
+HUI-199	correct	none	-	stack.rs:79-112 previous index and new_or_changed; Bevy tests last_updated_stack_root_should_be_on_top verified.
+HUI-200	partial	statement,citation	-	Only cameras rendering to a window; unhovered pressed nodes reset only if normalized is None (focus.rs:206,300-314). Scenario verified.
+HUI-201	partial	statement,citation	-	Normalisation uses inverse transform, None for zero axis; cursor_over honours border radius (ui_node.rs:211,237).
+HUI-202	partial	statement	-	Added NoNeighborInDirection when auto finds no candidate (auto_directional_navigation.rs:153-170).
+HUI-203	correct	none	-	picking_backend.rs:243-278 blocking on Pickable absent or should_block_lower, depth step 0.00001, order+0.5 verified.
+HUI-204	correct	none	-	picking_backend.rs:47 default false; camera filter :102 and node filter :183 verified.
+HUI-205	partial	statement,citation	-	Only image render targets; camera set none if missing Camera (viewport.rs:118-147); 50,50 -> 100,100 verified.
+HUI-206	partial	statement	-	Images that are buttons keep button role (Without<Button>); label cleared if no text child (accessibility.rs:98-157).
+HUI-207	correct	none	-	accessibility.rs:222 on_insert sets label, :231 on_remove clears it.
+HUI-208	partial	statement,scenario,citation	-	Transform is relative to the direct ChildOf parent only if accessible, not nearest accessible ancestor (accessibility.rs:63). Scenario clarifies identity global transform.
+HUI-209	partial	statement,citation	-	Offsets match lib.rs:117; added that text background/shadow use 0.06, underline/preedit 0.07 (lib.rs:1880,1951,text.rs:294) and stable IndexMap sort (render_pass.rs:134).
+HUI-210	correct	none	-	Opened lib.rs:245-307 and gradient.rs:59; chain_weak order and gradient after backgrounds match.
+HUI-211	partial	statement,citation	-	Opened lib.rs:439-711; added that a bevy_ui_debug global debug options change marks every node changed (lib.rs:583) per parent instruction.
+HUI-212	correct	none	-	Opened image.rs:52,71 and lib.rs:218; atlas layout component inserted or removed to match ImageNode.
+HUI-213	correct	none	-	Opened lib.rs:1273-1310; ortho(0,w,h,0,0,1000), z 999.9, subview 1; 800x600 maps 0,0 to -1,1.
+HUI-214	partial	statement	-	UiCameraMapper::map returns None also for a node with no target camera (lib.rs:342).
+HUI-215	correct	none	-	Opened lib.rs:750-1197; flags 256+512=768, 1024+2048=3072 for merged equal side colors.
+HUI-216	partial	statement,citation	-	Added skips (transparent color/handle, non-positive visual box) and zero-source fallback to full visual box (lib.rs:947,960-969).
+HUI-217	partial	statement,citation	-	Shadow runs split on section or atlas, offset/inverse scale factor, same TEXT key (lib.rs:1663,1687,1700); selected color only if set.
+HUI-218	partial	statement	-	Focused color needs Editable mode (text.rs:103); selection/cursor need non-transparent color and visible cursor (text.rs:109,189); preedit underlines added.
+HUI-219	partial	statement,citation	-	Also drops on zero target/no viewport/format (lib.rs:1273); removes UiAntiAlias and BoxShadowSamples (1352); removed Camera only despawns view (1365).
+HUI-220	correct	none	-	Opened lib.rs:341-355; failed lookup keeps the previous cache.
+HUI-221	partial	statement	-	Inline images skip empty box, transparent color or handle and sit at content box min plus box center (lib.rs:864,883).
+HUI-222	correct	none	-	Opened lib.rs:2028-2044; values match.
+HUI-223	partial	statement	-	Untextured batch adopts the first texture (lib.rs:2215); items with unloaded textures are skipped (lib.rs:2212,2238).
+HUI-224	correct	none	-	Opened lib.rs:2304-2343; quad gives 4 vertices and indices 0,1,2,0,2,3.
+HUI-225	correct	none	-	Opened lib.rs:173,202, pipeline.rs:49,80, box_shadow.rs:130,435, gradient.rs:748; codex r1 agrees.
+HUI-226	partial	statement	-	Viewport only set when the camera has one (render_pass.rs:66).
+HUI-227	correct	citation	-	Behaviour at lib.rs:2180-2194; lib.rs:2112 was the bind group struct, re-pointed to 2186.
+HUI-228	partial	statement	-	Under-3 check precedes the no-clip return (clipping.rs:22); non-finite edges skipped (47); distance 0 is inside (85).
+HUI-229	correct	none	-	Opened box_shadow.rs:328-368; 110x55, bounds 140x85, offset 4,4; codex r1 agrees.
+HUI-230	correct	none	-	Opened gradient.rs:117-135; 100x50 gives 50 at 0 and 100 at pi/2.
+HUI-231	partial	statement,citation	-	Codex r2 applied: explicit stops sorted (gradient.rs:312), single color becomes 0%/100% stops (466); conic part lives in HUI-234.
+HUI-232	correct	none	-	Opened ui_texture_slice_pipeline.rs:312-384,629; atlas offset gives 32,0-48,16.
+HUI-233	partial	statement	-	Last pair is emitted even with equal positions, start color NONE after earlier segments (gradient.rs:931-938).
+HUI-234	partial	statement,citation	-	Radial dir is 1 for zero height (gradient.rs:903); conic stops sorted after clamp, start angle in g_dir (627,899).
+HUI-235	correct	none	-	Opened gradient.rs:138,183-201,747,940; codex r2 agrees.
+HUI-236	partial	statement,citation	-	Target size is rect size times inverse scale factor (ui_texture_slice_pipeline.rs:639); values in scenario verified.
+HUI-237	correct	none	-	Opened box_shadow.rs:494-572; one batch per shadow, 6 indices unclipped.
+HUI-238	correct	none	-	Opened ui_material.rs:103-131 and ui_material_pipeline.rs:207,434,734.
+HUI-239	correct	none	-	Opened ui_material_pipeline.rs:536-606; M1 0..12, M2 12..18.
+HUI-240	partial	statement,citation	-	Module gated on feature bevy_ui_debug (lib.rs:22, default on). Defaults match debug_overlay.rs:70,138.
+HUI-241	partial	statement,citation	-	Feature gate added; per-node options replace global (debug_overlay.rs:200); sort key 14 verified.
+HUI-242	correct	none	-	Opened debug_overlay.rs:204.
+HUI-243	partial	statement,citation,scenario,ruling	Q5-rule	Q5-rule fix. Empty rects skipped (debug_overlay.rs:220). ignore_border_radius never read: see bugs.tsv.
+HUI-244	correct	none	-	Opened input_focus lib.rs:131-159.
+HUI-245	correct	none	-	Opened gained_and_lost.rs:64-107; scenario log verified.
+HUI-246	correct	none	-	Opened gained_and_lost.rs:83; second clear compares None to None.
+HUI-247	correct	none	-	Opened gained_and_lost.rs:33,50; auto_propagate via ChildOf.
+HUI-248	partial	statement,citation	-	on_add hook only, and only if InputFocus resource exists (autofocus.rs:23,27).
+HUI-249	correct	none	-	Opened lib.rs:324,380-387; Single primary window and empty focus.
+HUI-250	partial	statement,citation	-	Per-message Cargo features keyboard/gamepad/mouse (lib.rs:344-356) and dispatch only with exactly one primary window (401).
+HUI-251	correct	none	-	Opened lib.rs:413-422.
+HUI-252	correct	none	-	Opened lib.rs:476-536.
+HUI-253	correct	none	-	Opened lib.rs:299-311.
+HUI-254	partial	statement,citation	-	Observer is acquire_focus_tab_index from TabNavigationPlugin and PointerFocusPlugin (tab_navigation.rs:411, pointer_focus.rs:98); no set when already focused (399).
+HUI-255	partial	statement,citation	-	pointer_focus is gated on feature bevy_picking (lib.rs:32); request only for a single primary window (pointer_focus.rs:45).
+HUI-256	partial	statement,citation,ruling	Q5-rule	Q5-rule copy-bevy. Added hidden-subtree skip, nested-group rule, stable sort, Next/Previous with unlisted focus; cited gather at tab_navigation.rs:351. Scenario values verified.
+HUI-257	partial	statement,scenario,citation	-	Tab group query needs TabGroup plus Children; initialize also returns it; handler only warns (tab_navigation.rs:163,196,227,455). Old 303/251 cites were other errors.
+HUI-258	partial	statement,scenario,citation	-	Condition is nearest tab-group ancestor being modal (tab_navigation.rs:202,274); gathers its children with group idx 0. Scenario now names tab indices. Dropped ctor cite :94.
+HUI-259	partial	statement,citation	-	Observer attached at Startup to PrimaryWindow (:415); ShiftLeft or ShiftRight; stops propagation on success (:450).
+HUI-260	correct	citation	-	tab_navigation.rs:303 checked; added :344 negative-index filter.
+HUI-261	correct	none	-	Opened tab_navigation.rs:248 and :458; window focus has no tab group, Next picks index 0, handler recovers new_focus.
+HUI-262	partial	statement,scenario,citation	-	Condition is nearest tab group not modal or none (:274 match arm); groups sorted by order (:291); modal skipped (:287,:357).
+HUI-263	correct	statement,citation	-	Clarified looping needs 2+ entities (:370) and remove drops own entry (:270). Scenario verified.
+HUI-264	correct	citation	-	Re-pointed to navigate body directional_navigation.rs:414-431; behaviour matches.
+HUI-265	partial	statement,scenario,citation,split	-	Edges are one-way add_edge (:554), ties keep first (navigator.rs:170), none if all infinite. Config defaults split to HUI-451.
+HUI-266	wrong	statement,scenario,citation	-	Direction test is half-plane dot>0 (compass.rs:236), not octant; penalty only if prefer_aligned; overlap ratio is separate from alignment. Scores computed 51.94 vs 90.24.
+HUI-267	correct	citation	-	button.rs:44-52 checked; added repeat and propagate lines.
+HUI-268	partial	statement,scenario,citation	-	Picking emits Click before Release (bevy_picking events.rs:1104); old scenario order was wrong. Press ignored if already pressed (button.rs:93).
+HUI-269	partial	citation	-	Statement holds; added tabs.rs:153 and list.rs:242 for tab and list row. Note disabled still stops propagation and checkbox press still focuses.
+HUI-270	partial	statement,citation	-	Click toggles only Without ActivateOnPress (checkbox.rs:71); key path needs focus and non-repeat (:53). Self-update at :280.
+HUI-271	partial	statement,citation	-	Focus set before the disabled check (checkbox.rs:108 vs :116), so disabled checkboxes also take focus; resources optional.
+HUI-272	partial	statement,citation	-	Disabled check applies to both set and toggle (checkbox.rs:228,249); old wording tied enabled to toggle only.
+HUI-273	partial	statement,citation	-	Added activate-on-press path (radio.rs:252), group event only if ancestor exists (:321), self-update only direct children (:361).
+HUI-274	correct	none	-	radio.rs:218 and :187 opened; checked or disabled returns without events.
+HUI-275	partial	statement,citation	-	Codex r1 applied: emits only on change (:142), ignores repeats (:78); Up/Left and Down/Right pairs, none-checked start, enabled descendants only (:93).
+HUI-276	partial	statement,citation	-	Key handler does not check repeat (slider.rs:599); Home/End unclamped; emits even when unchanged; stops propagation (:609). Scenario 60,40,100,100 verified.
+HUI-277	partial	statement,scenario,ruling	Q5-rule	Q5-rule fix. thumb_position returns 0.5 whenever end<=start (slider.rs:203), not only empty. clamp panics for start>end: bug candidate.
+HUI-278	correct	none	-	slider.rs:248 opened; 10^p factor with round half away from zero; 1.235f32*100 rounds to 123.5 then 124, scenario values hold.
+HUI-279	partial	statement,citation	-	Thumb press only stops propagation (slider.rs:284); Step equal-or-above goes up (:362); Snap uses precision; clamp (:357). Replaced :56 cite.
+HUI-280	partial	statement,scenario,citation	-	Added UI scale divide (:513), precision round and clamp (:545), Pressed removal at drag end (:489). Scenario adds computed value 60.
+HUI-281	correct	statement,citation	-	slider.rs:716-724 opened; added that no disabled check exists. 0.5+2*0.1 gives 0.7 (f32).
+HUI-282	partial	statement,citation	-	Roles come via require, so only when no AccessibilityNode exists; Auto orientation maps to Horizontal (slider.rs:626); insert hooks :619-657.
+HUI-283	partial	statement,citation	-	Added direct-child and descendant-target rule and propagation stop (tabs.rs:136,150,157); value-change only when tab differs from selection (tabs.rs:158).
+HUI-284	partial	statement,citation	-	Also covers Enter/Space on selected/disabled tab and disabled list (tabs.rs:185,221,228); old citation 185 was the key path, not the click path.
+HUI-285	correct	none	-	Opened tabs.rs:109-118: inserts SelectedTab(value) when source is a TabList.
+HUI-286	partial	statement,citation	-	Added non-repeat press gate, propagation stop, Navigated cause and no request when target already selected (tabs.rs:189,237,267,270). Scenario value C checked.
+HUI-287	partial	statement,citation	-	Enter/Space works in both activation modes, non-repeat press only, stops propagation (tabs.rs:189,216,227,228).
+HUI-288	partial	statement,citation	-	Valid selection means enabled direct child; trigger set incl. added tab and disabled add/remove; runs PostUpdate (tabs.rs:298,301,307,317).
+HUI-289	partial	statement,citation,scenario,ruling	Q5-rule	Q5-rule fix. Navigation list includes disabled items, fallback to first selected, focus-visible only on change, scroll-into-view always (list.rs:108,120,190,198). Bug candidate filed.
+HUI-290	partial	statement,scenario,citation,split	-	Observer behaviour split to HUI-452; scenario now checks value-change vs reselect (list.rs:242,268,278,361).
+HUI-291	correct	none	-	Opened list.rs:298-331: first selected enabled row else first enabled row; focus lost resets to None.
+HUI-292	correct	statement,citation	-	Mapping made explicit: activation Toggle, Up/Left Open Last, Down/Right Open First, non-repeat press (menu.rs:437,454,457,466).
+HUI-293	partial	statement,citation	-	Codex r2 applied: on navigation failure Bevy warns and leaves state Opening (menu.rs:172,178).
+HUI-294	correct	none	-	Opened menu.rs:195-214: Opening/Open popup without focus in subtree goes Closed and triggers one CloseAll.
+HUI-295	partial	statement,citation	-	Added non-repeat press, Pressed-state requirement for click and propagation stop (menu.rs:234,347,348,373).
+HUI-296	partial	statement,scenario,ruling	Q5-rule	Q5-rule fix. Added non-repeat gate and CloseAll-then-FocusRoot order (menu.rs:259,265,270). Row ArrowRight clear kept as Bevy does; bug candidate filed.
+HUI-297	correct	none	-	Codex r1 agrees. Opened menu.rs:95-131: Column default, MenuFocusState::Closed and TabGroup::modal required.
+HUI-298	partial	statement,citation	-	Only non-modal dialogs are stacked; removal drops them; z sync runs in Update on stack change (dialog.rs:91,107,232). Scenario 50/51 checked.
+HUI-299	correct	none	-	Opened dialog.rs:172,201-216: offset clamp [16-start, size-16-start]; scenario -84 computed.
+HUI-300	partial	statement,scenario,citation,ruling	Q5-rule	Q5-rule copy-bevy. Barrier reacts to PointerPress not click; Escape has no press-state check so release also emits (modal.rs:50,55,74). Bug candidate filed.
+HUI-301	correct	none	-	Opened modal.rs:39-47,83-128: tab group modal, 0.1 s delay, Last focusable, focus-visible true, existing inner focus kept.
+HUI-302	correct	none	-	Opened popover.rs:131-268: least occlusion with strict < (first wins), window inset by margin, Absolute position set.
+HUI-303	correct	none	-	Opened popover.rs:38-45.
+HUI-304	partial	statement,citation	-	Event is PointerScroll converted via MouseScrollPixelsPerLine, propagation stopped, range floored at 0 (scrollarea.rs:31,38,41). Scenario 200 checked.
+HUI-305	partial	statement,citation	-	Only Scroll-overflow axes of nearest ScrollArea ancestor; leading edge aligned when target before view (scrollarea.rs:66,99,103,115). Scenario 70 checked.
+HUI-306	partial	statement,citation	-	Visible size excludes scrollbar gutter, offset clamped to range before mapping (scrollbar.rs:308,336); 121 was the constructor. Scenario 25/37.5 checked.
+HUI-307	partial	statement,citation	-	Codex r2 value 100 agrees; direction compares press point in content coords to scroll position, any button, stops propagation (scrollbar.rs:159,181,192).
+HUI-308	correct	none	-	Opened observe.rs:31-44,72-77: empty component ids, entity.observe(observer), skipped for despawned entity.
+HUI-309	correct	none	-	Opened lib.rs:93-107: 14 plugins in stated order.
+HUI-310	partial	statement,citation	-	No button filter on thumb drag; distance divided by UiScale; track length floored at 1 (scrollbar.rs:235,241,252). Scenario 40 checked.
+HUI-311	partial	statement,scenario,citation	-	Handler is on PointerPress, not click (modal.rs:50,61,63).
+HUI-312	partial	statement	-	Command must be the only modifier; mac host is compile-time on native and runtime navigator check on wasm32 (text_input.rs:46-66,156,179).
+HUI-313	partial	statement,citation	-	Edits queue on press only; matched keys stop propagation; IME composition consumes all keys (text_input.rs:136,164-171,263).
+HUI-314	partial	statement,citation	-	Modifier gate NONE or SHIFT for chars, NONE for Space and Enter; Editable only via destructive gate (text_input.rs:165,248,255).
+HUI-315	correct	statement,scenario,ruling	Q5-rule	Q5-rule fix. Opened text_input.rs:164-172: destructive edits only in Editable. Static non-disabled still queues navigation; bug candidate filed.
+HUI-316	correct	none	-	Opened text_input.rs:237-247: CollapseSelection queued, focus cleared on press, should_propagate=true.
+HUI-317	partial	statement,citation	-	Propagation stopped and IME composition blocks the press; count other than 1 or 2 selects all (text_input.rs:303,305,320-331).
+HUI-318	partial	statement,citation	-	Zero view size also yields 0 (text_input.rs:490); scenario values 137.5 and 200 recomputed and match.
+HUI-319	partial	statement,citation	-	Added queued ImeSetCompose gate, Time<Real>, zero clamped delta queues nothing (text_input.rs:408,419-426,477).
+HUI-320	partial	statement,citation	-	Edits need Editable and not disabled, flag ignores InteractionDisabled, IME position is bottom-left of cursor area (text_input.rs:533,643,610).
+HUI-321	correct	none	-	Opened text_input.rs:693-735: Pressed defers to primary PointerRelease with SelectAllIfCollapsed; Auto/Navigated select all.
+HUI-322	correct	none	-	Opened text_input.rs:667-675.
+HUI-323	correct	none	-	Checked theme.rs:146-163 and dark_theme.rs:39,66; Highest override GRAY_3.lighter(0.05), no Higher override.
+HUI-324	partial	statement,scenario,citation	-	warn_once is once per call site (bevy_log once.rs:31), so at most two warnings per process, not one per message; also covers missing override and base.
+HUI-325	correct	none	-	theme.rs:139-141 delegates to context_color at Base; UiTheme::color at theme.rs:178.
+HUI-326	correct	none	-	theme.rs:117-131 new_non_contextual copies text into semantic token, empty overrides.
+HUI-327	correct	none	-	theme.rs:59-69 and 90-99 Display bare text, Debug ThemeToken({:?}).
+HUI-328	correct	none	-	Insert observers theme.rs:286,304,318 use ThemeContext or Base; border.set_all.
+HUI-329	partial	statement,citation,scenario,ruling	Q5-rule	Q5-rule fix. update_theme (theme.rs:233) recolors only ThemeBackground/Border/TextColor; InheritableThemeTextColor is not recomputed on theme change.
+HUI-330	partial	statement,scenario,citation	-	Color resolved once at insert (theme.rs:334); propagation needs ThemedText on every node in chain (propagate.rs:35); source skipped via PropagateOver.
+HUI-331	correct	none	-	dark_theme.rs:15-58 semantic_base values match.
+HUI-332	correct	none	-	dark_theme.rs:59-96 overrides only Highest, Higher, Floating; field.default GRAY_3 in all three.
+HUI-333	correct	none	-	palette.rs:5-35 has 16 oklcha constants; values match.
+HUI-334	correct	none	-	constants.rs:4-25 five fonts and three icons with embedded paths.
+HUI-335	correct	none	-	constants.rs:33-63 sizes match.
+HUI-336	correct	statement,citation	-	Codex r2 correct; only garbled wording fixed (to it to). Checked all 150 tokens have feathers prefix and dark assignment.
+HUI-337	correct	statement,citation	-	Wording fix; tokens.rs:71-100, dark_theme.rs:133-146 match scenario.
+HUI-338	correct	statement,citation	-	Wording fix; tokens.rs:105-156, dark_theme.rs:148-191.
+HUI-339	correct	statement,citation	-	Wording fix; tokens.rs:161-213, dark_theme.rs:193-223.
+HUI-340	correct	statement,citation,ruling	Q5-rule	Q5-rule copy-bevy. Wording fix; SWITCH_BORDER_PRESSED string is feathers.switch.border.hover.pressed (tokens.rs:240), see bugs.tsv.
+HUI-341	correct	statement,citation	-	Wording fix; tokens.rs:308-355, dark_theme.rs:293-314.
+HUI-342	correct	statement,citation	-	Wording fix; tokens.rs:360-418, dark_theme.rs:316-347.
+HUI-343	partial	statement	-	Count 33 right but list omitted fill.none; tokens.rs:426-516.
+HUI-344	correct	none	-	Codex r2 correct; lib.rs:58-128 init UiTheme default, plugins, DefaultCursor System Default.
+HUI-345	correct	none	-	lib.rs:134-139 TabNavigationPlugin then FeathersCorePlugin.
+HUI-346	correct	none	-	controls/mod.rs:51-73 19 plugins, no dialog or virtual keyboard plugin.
+HUI-347	correct	citation	-	alpha_pattern.rs:45 On Add observer; resource FromWorld at lib.rs:127; swatch uses marker at color_swatch.rs:91.
+HUI-348	partial	statement,scenario,citation	-	Runs only when focus, visibility or theme changed (focus.rs:48); removal also when focus hidden; Content set after MenuFocusSystem (focus.rs:101).
+HUI-349	correct	none	-	rounded_corners.rs:40-95 match; default All at :17.
+HUI-350	correct	citation	-	label.rs:22-60 sizes 14/14/11, TEXT_MAIN/TEXT_DIM/TEXT_MAIN, regular font weight normal.
+HUI-351	correct	scenario,citation	-	icon.rs:43 tints on Changed TextColor; disclosure toggle disabled uses BUTTON_TEXT_DISABLED (text.disabled).
+HUI-352	partial	statement,scenario,citation	-	Propagate adds context to the part itself too; ThemeContext PropagateSet not ordered before Prepare (lib.rs:84), so fix-up may need a second update.
+HUI-353	correct	citation	-	pane.rs:45,71-77,89-90, subpane.rs:69-70, group.rs:59-60, flex_spacer.rs:9 match.
+HUI-354	partial	statement,scenario,citation	-	Added Changed<ButtonVariant> trigger and cursor; full feathers. token names; cite query and remove systems.
+HUI-355	correct	none	-	button.rs:47 selected() returns Primary/Normal.
+HUI-356	partial	statement,scenario,citation	-	Font is REGULAR at MEDIUM_FONT 14 px normal weight, not a medium font; pointer cursor; acceptance now checks tab index so the negative control bites.
+HUI-357	partial	statement,scenario,citation	-	Codex r1 applied: pressed && !activate_on_press skips pressed branch so hover applies (not idle); full token name; disabled mark/text tokens and cursor.
+HUI-358	partial	statement,scenario,citation	-	Same activate-on-press rule as checkbox; outline bg and border plus mark tokens; full token names.
+HUI-359	partial	statement,scenario,citation	-	Slide tokens also chosen; activate-on-press skip; acceptance needs not hovered for switch.bg.checked; full token name.
+HUI-360	partial	statement,scenario,citation	-	Colors resolve via ThemeContext; empty range gives thumb 0.5; track is GRAY_2 fill.field.default at Base; negative control now detectable.
+HUI-361	partial	statement,citation	-	Missing SliderPrecision means 0; negative precision always plain label (slider.rs:365); dropped spawn-default clause scope kept via cites 59/68.
+HUI-362	correct	none	-	disclosure_toggle.rs:142 rotation turn_fraction 0.25 checked else 0; tokens at :130.
+HUI-363	partial	statement,citation	-	Visible size subtracts scrollbar_size clamped at 0; padding right for vertical, bottom for horizontal, only on a parent with ScrollbarGutter; runs PostUpdate after layout.
+HUI-364	partial	scenario,citation	-	Logic right (scrollbar.rs:103); token names made full feathers.scrollbar.thumb(.hover).
+HUI-365	wrong	statement,scenario,citation,ruling	Q5-rule	Q5-rule copy-bevy. Query needs InheritableThemeTextColor which the FeathersTextInput scene never inserts, so stock inputs are unaffected; statement conditioned on it; bug candidate filed.
+HUI-366	partial	scenario	-	Statement matches text_input.rs:99-129; acceptance now checks max characters so the negative control bites.
+HUI-367	partial	statement,scenario,citation	-	Text token and not-allowed cursor for disabled rows added to statement (scenario checked them); full token names.
+HUI-368	wrong	statement,scenario,citation	-	Outline only updates when InputFocus or InputFocusVisible changes (listview.rs:269), not on ActiveDescendant change; scenario uses keyboard nav which sets focus visible.
+HUI-369	correct	none	-	select.rs:168 triggers ValueChange source select_ent is_final true; :176 hides popup.
+HUI-370	correct	none	-	select.rs:57 Selected only at Some(i)==selected; OptionIndex(i) from enumerate.
+HUI-371	partial	statement,scenario,citation	-	Row height constant 28 px so default cap 224 px; width sync every Update on rounded logical width, skipped when <= 0.
+HUI-372	partial	statement,citation	-	Open always stops propagation, others only when child found; Toggle shows any non-Visible popup; try_insert tolerates despawn (Bevy test menu.rs:632).
+HUI-373	partial	scenario,citation	-	Toggle returns early without Children, so acceptance needs a menu button child; statement matches menu.rs:177-236.
+HUI-374	partial	statement,scenario,citation	-	Focused means focused AND focus visible (menu.rs:472); also reruns on focus resource change; disabled does not change bg; full token names.
+HUI-375	correct	none	-	menu.rs:289 ActivateOnPress on menu button; :295 chevron down after flex spacer when arrow (default true at :277).
+HUI-376	partial	statement,scenario,citation	-	Codex r2 applied: FixedNode barrier fills target camera viewport (ui_node.rs:3533); padding is 0.05 vw/vh; frame padding and row gap 6 px.
+HUI-377	correct	none	-	dialog.rs:161 despawns on RequestClose; close button triggers it at :238; RequestClose auto_propagate (bevy_ui_widgets dialog.rs:42) reaches dialog.
+HUI-378	partial	statement,scenario,citation	-	FILL_SOLID_DEFAULT is GRAY_3 at Base and Floating so old scenario could not detect its negative; now uses fill.field.default (GRAY_2 vs GRAY_3); header bg token added.
+HUI-379	correct	none	-	virtual_keyboard.rs:55 grandparent of button is keyboard; :56 triggers VirtualKeyPressed with key.
+HUI-380	partial	statement,citation	-	Red is the ColorChannel enum default but FeathersColorSliderProps default is Alpha with value 0 (color_slider.rs:202).
+HUI-381	partial	statement,scenario,citation	-	RGB, HSL and Okhsl ends are rebuilt opaque (alpha 1); only Alpha keeps base color space; Okhsl hue channel uses okhsl ends.
+HUI-382	partial	statement,citation	-	Alpha space maps Srgba, LinearRgba, Oklaba, Oklcha->OklchaLong, Hsla/Hsva->Hsla, else Srgba with warn_once; left/right stop layout stated.
+HUI-383	partial	statement,scenario,citation,ruling	Q6c	Drag end emits is_final true, press/drag false; drag requires drag-start state. WebGL2 uniform padding moved to HUI-453 per Q6c.
+HUI-384	partial	statement,scenario,citation	-	Segment picked at press with 4 px slack and kept for drag; triangle values scaled by sum not clamped; final only at drag end; negative control now hits ring.
+HUI-385	partial	scenario	-	Statement matches color_wheel.rs:83-113; acceptance input now has alpha 0.5 so the alpha-1 negative control bites.
+HUI-386	partial	statement,citation	-	Second child exists only for opaque_color_percentage > 0 (color_swatch.rs:67); runs in PostUpdate.
+HUI-387	partial	scenario	-	Statement matches color_swatch_grid.rs:234-304; old negative (shrink) not exercised by acceptance, replaced by check-all-cells fault.
+HUI-388	correct	none	-	color_swatch_grid.rs:177 triggers ValueChange<Color> source change.source is_final true (Codex r1 agrees).
+HUI-389	correct	none	-	color_input.rs:99-110 remove equal, insert at 0, truncate 24; called on popup despawn at :1144.
+HUI-390	correct	none	-	color_input.rs:1342 init_resource; Default mode Wheel (:70), empty Vec.
+HUI-391	partial	statement,scenario,citation	-	Value is inserted on value_change.source, not the event target (color_input.rs:1353); swatch copy happens in PostUpdate (:910).
+HUI-392	correct	none	-	color_input.rs:877 Srgba::hex failure emits nothing; also no event when parsed equals current rgb (not required).
+HUI-393	partial	statement,citation,scenario,ruling	Q5-rule	Q5-rule fix. Thumb fraction is unclamped and 0.5 covers inverted ranges (end not above start); cited clamp/wrap/thumb bodies number_input.rs:390,412,439.
+HUI-394	correct	citation	-	Mismatch arms return n / 0.5 at number_input.rs:404,430,473; added the wrap arm citation.
+HUI-395	partial	statement,citation,ruling	Q5-rule	Q5-rule copy-bevy. Enter observer checks key_code only (press and release both commit, 911); wrap without HardLimit ignored, no limit keeps value (1427-1435); ValueChange typed by current value for...
+HUI-396	correct	none	-	Opened number_input.rs:1416-1425: empty trimmed text or parse error returns before trigger.
+HUI-397	partial	statement,citation	-	Observer is On Insert Hovered (1555); chevrons hidden at or beyond limits (<= min, >= max, 1603,1614) and when unhovered or soft limit present (1582).
+HUI-398	correct	statement,scenario,ruling	Q5-rule	Q5-rule fix. Opened number_input.rs:115,369,580,592,602: defaults F32 0, precision 2, step 1, NoWrap, sigil TEXT_INPUT_LABEL_BG (doc says transparent; see bugs.tsv).
+HUI-399	partial	statement,citation	-	Parser splits number then suffix (1765-1789); integer formats round after scaling (scale_by 350); unparsable magnitude also rejected (1792).
+HUI-400	correct	none	-	Opened number_input.rs:1729-1751: canonical/display scale, editing index, first suffix appended; test 2019 gives 45° and 45d.
+HUI-401	correct	none	-	Opened number_input.rs:1893-1918 and tests 2030-2057: rad scale 1, ° and d/deg pi/180, display 1, editing 2.
+HUI-402	correct	none	-	Opened number_input.rs:1935-1961: None or unknown id resolves Dimensionless (id none); plugin inserts four formats.
+HUI-403	correct	none	-	Opened number_input.rs:767-800 and test 2076: remove observer uses try_insert so despawn does not panic.
+HUI-404	correct	none	-	Opened pointer.rs:26-77: default Mouse, require PointerLocation/PressState/Interaction, classifiers and get_touch_id.
+HUI-405	partial	statement	-	on_remove deletes the map key even when it names a different entity (pointer.rs:52-55); on_insert overwrites (43-49).
+HUI-406	partial	statement,citation	-	receive at pointer.rs:326-367 ignores Scroll and Cancel (365); re-pointed from accessor lines to the match arms.
+HUI-407	correct	none	-	Opened pointer.rs:307-323: just pressed/released match only Press/Release of the target button.
+HUI-408	partial	statement,citation	-	Also false when logical_viewport_rect is None (pointer.rs:245); Rect::contains is edge-inclusive (rect.rs:249); old cites 193/201 were PointerLocation helpers.
+HUI-409	correct	none	-	Opened lib.rs:330-357: each run condition is own flag && is_enabled; defaults true and 500 ms.
+HUI-410	correct	none	-	Opened lib.rs:288-411: plugin group order, First Input/PostInput after TimeSystems and MessageUpdateSystems, PreUpdate chain.
+HUI-411	correct	none	-	Opened input.rs:121-201: delta from Local cursor_last starting at 0,0; Back/Forward/Other dropped; button and wheel at cursor_last.
+HUI-412	partial	statement	-	A moved touch with no cache entry writes nothing but is cached (input.rs:241-253); equality compares the whole TouchInput.
+HUI-413	partial	statement,citation	-	deactivate_touch_pointers is gated by is_touch_enabled (input.rs:108-111) and reads TouchInput messages (280-299).
+HUI-414	partial	statement	-	init_resource keeps an existing PointerInputSettings (input.rs:97); rest matches 96-118.
+HUI-415	correct	none	-	Opened backend.rs:158-198 and test 362: eq ignores extra, Arc shared on clone, extra_as downcasts.
+HUI-416	partial	statement,citation	-	make_ray also needs viewport_to_world to succeed (backend.rs:341-343); re-pointed to repopulate body 300-327.
+HUI-417	correct	none	-	Opened window.rs:28-61; codex r2 agrees: window entity, camera, depth 0, position z 0, no normal, NEG_INFINITY.
+HUI-418	partial	statement,citation	-	reset_maps drops removed pointers from hover and capture maps (hover.rs:217-222); FloatOrd puts NaN depth first (float_ord.rs:42).
+HUI-419	correct	none	-	Opened hover.rs:90-108,172-194,220: capture replaces entry, released on Release/Cancel input and on pointer removal.
+HUI-420	partial	statement,citation	-	Record set only for pointers with a hover entry (hover.rs:330); missing component inserted (346); reset to None only for holders (360).
+HUI-421	correct	none	-	Opened hover.rs:445-484 and test 525: mouse only, ancestors of hovered set, insert only on change.
+HUI-422	correct	none	-	Opened hover.rs:487-516 and tests 579,641: direct membership, all reset to false without a mouse entry.
+HUI-423	partial	statement,ruling	Q5-rule	Q5-rule: aligned with HUI-425 fix (enter not propagated). Traversal ends at a root whose target is not a window (events.rs:149-155); Leave uses without_propagate (904); Enter still propagates (see ...
+HUI-424	partial	statement,citation	-	Out and Over skip pointers without a location (events.rs:857,941); all outs precede all overs, then inputs (1045).
+HUI-425	partial	scenario,statement,ruling	Q5-rule	Q5-rule fix. Scenario now counts messages for P; observer counts depend on Enter propagating (events.rs:1013 uses pointer.clone), see bugs.tsv.
+HUI-426	partial	statement,citation	-	Clicking entries pruned with <= interval before press and release (1055,1087); count saturates at 255 (1068); state.clear after release (1164).
+HUI-427	correct	none	-	Opened events.rs:1127-1255: DragStart once, Drag distance/delta skipping zero, DragEnter/DragOver exclude dragged, release Drop, End, Leave; scenario values recomputed.
+HUI-428	correct	none	-	Opened events.rs:1167-1311; codex r1 agrees: zero delta skipped, move/scroll/cancel to hovered set, cancel clears state.
+HUI-429	correct	none	-	Opened events.rs:563-593: Pixel divides, Line multiplies, other unit clones.
+HUI-430	correct	none	-	Opened events.rs:635-741: get_mut or_default, clear keeps clicking.
+HUI-431	correct	none	-	Opened events.rs:816-1311: every commands.trigger is paired with message_writers write of the same event.
+HUI-432	partial	statement,citation,scenario,ruling	Q5-rule	Q5-rule fix. Cursor query excludes Window entities (cursor.rs:91); windows without CursorIcon get one (112); hover order is hash order (99).
+HUI-433	correct	none	-	Opened intersections.rs:234-283 and tests 341,349: MT with Cull det < EPSILON and Include |det| < EPSILON.
+HUI-434	correct	statement,scenario,ruling	Q5-rule	Q5-rule fix. Codex r2 binding agrees; opened intersections.rs:100-229 (normal not renormalised, uv indexing can panic, see bugs.tsv).
+HUI-435	correct	none	-	Opened intersections.rs:103-125: len % 3 rejects mesh, bad index skips only that triangle.
+HUI-436	correct	none	-	Opened intersections.rs:289-326: tmin clamped to 0, None when tmin > tmax; values 4, 0, none recomputed.
+HUI-437	partial	statement,citation	-	Culling query needs Aabb, GlobalTransform, Inherited and View visibility (ray_cast/mod.rs:185-196); retain uses <= nearest blocking (312).
+HUI-438	correct	none	-	Opened ray_cast/mod.rs:270-291 and intersections.rs:46: simplified > 3D > 2D, Include for marker or Mesh2d.
+HUI-439	correct	none	-	Opened mesh_picking/mod.rs:77-135: unpickable entities do not block (is_ok_and), missing layers default to 0, order camera.order.
+HUI-440	correct	none	-	bevy_a11y lib.rs:107 derive Default false and :279 init_resource opened.
+HUI-441	correct	none	-	lib.rs:113 Arc<AtomicBool>; get :121 and set :133 SeqCst shared across clones.
+HUI-442	partial	citation	-	Codex r2 applied: added lib.rs:280 plugin init_resource.
+HUI-443	partial	statement,scenario,citation	-	Implemented in bevy_winit accessibility.rs:284 (immediate parent only); runs only if requested and managed (:188), with adapter, focus resource.
+HUI-444	partial	statement,citation	-	Queue in WinitActionHandler (bevy_winit accessibility.rs:116), drained FIFO by poll_receivers in PostUpdate (:180-183).
+HUI-445	new	new	Q1/EXC-HUI-001	Council ruling Q1/EXC-HUI-001: probe WEBGL_polygon_mode at startup; when present draw wireframes in line polygon mode with slope bias 1.0 (wireframe2d.rs:349-351).
+HUI-446	new	new	Q1/EXC-HUI-001	Council ruling Q1/EXC-HUI-001: extension absent -> GL LINES line-list substitute, uniform color, 1 px, no slope bias; EXC-HUI-001 narrowed to this path.
+HUI-447	new	new	-	Split from HUI-020: sprite mesh material cache keyed on sprite and anchor with weak handles (sprite_mesh/mod.rs:130-207).
+HUI-448	new	new,ruling	Q6c	Split from HUI-032: Where storage buffers are unsupported (WebGL2 limits) use batched uniform buffers (mesh.rs:180-203).
+HUI-449	new	new	-	Split from HUI-036: valid tile data changes rewrite the tile data image bytes in place (tilemap_chunk/mod.rs:199-252).
+HUI-450	new	new	-	Split from HUI-194: update_editable_text_layout rewrite of TextLayoutInfo and selection gap fill (text_input_layout.rs:357-504).
+HUI-451	new	new	-	AutoNavigationConfig defaults 0, None, true (directional_navigation.rs:145) init by plugin (:79).
+HUI-452	new	new	-	Split from HUI-290: listbox_update_selection marks named row, deselects other enabled rows, disabled untouched (list.rs:389-437).
+HUI-453	new	new,ruling	Q6c	Q6c Where-clause for webgl&&wasm32&&!webgpu uniform padding: color_plane.rs:109 (12 B), color_wheel.rs:159 (8 B). ID uppercased G9 since linter rejects lowercase.
