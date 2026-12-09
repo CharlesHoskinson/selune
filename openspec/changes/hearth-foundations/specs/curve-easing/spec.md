@@ -4,7 +4,7 @@
 
 ### Requirement: HFD-071 Easing function endpoints and shapes
 
-The Hearth easing functions shall provide linear and the quadratic, cubic, quartic, quintic, smoothstep, smootherstep, sine, circular, exponential, elastic, back and bounce families in in, out and in-out forms with the Bevy formulas, each as a curve over the unit domain, with the quadratic through exponential families within 1e-6 of 0 at 0 and of 1 at 1 and their in-out forms within 1e-6 of 0.5 at the midpoint.
+The Hearth easing functions shall provide linear and the quadratic, cubic, quartic, quintic, smoothstep, smootherstep, sine, circular, exponential, elastic, back and bounce families in in, out and in-out forms with the Bevy formulas, each as a curve over the unit domain, with the quadratic through exponential families between 0 and 1e-6 at 0 and between 1 minus 1e-6 and 1 at 1, their in forms below 0.5 minus 1e-6 and out forms above 0.5 plus 1e-6 at 0.5, and their in-out forms within 1e-6 of 0.5 at the midpoint.
 
 #### Scenario: Acceptance
 
@@ -24,7 +24,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-072 Stepped and parametric elastic easing
 
-The Hearth easing functions shall provide steps with n steps and a jump mode of start, end (the default), none or both that returns floor(t times n) plus 1 for start and both or plus 0 otherwise, divided by the larger of 1 and n, n plus 1 for both or n minus 1 for none, clamped to [0, 1], and an elastic easing with angular frequency omega returning 1 minus (1 - t) squared times (2 sin(omega t) / omega plus cos(omega t)), each also as a curve over the unit domain.
+The Hearth easing functions shall provide steps with n steps and a jump mode of start, end (the default), none or both that returns floor(t times n) plus 1 for start and both or plus 0 otherwise, divided by the larger of 1 and n, n plus 1 for both or n minus 1 for none, clamped to [0, 1], and an elastic easing with angular frequency omega returning 1 minus (1 - t) squared times (2 sin(omega t) / omega plus cos(omega t)) with no special case for omega 0, which yields NaN, each also as a curve over the unit domain.
 
 #### Scenario: Acceptance
 
@@ -39,6 +39,8 @@ The Hearth easing functions shall provide steps with n steps and a jump mode of 
 - **THEN** the requirement check for HFD-072 fails
 
 Source: Bevy v0.20.1 `crates/bevy_curve/src/easing.rs:385`, `crates/bevy_curve/src/easing.rs:407`, `crates/bevy_curve/src/easing.rs:998`, `crates/bevy_curve/src/easing.rs:1004`, `crates/bevy_curve/src/easing.rs:1061`, `crates/bevy_curve/src/easing.rs:1073`, `crates/bevy_curve/src/easing.rs:1330`, `crates/bevy_curve/src/easing.rs:1335`.
+
+Known Bevy quirk: Elastic(0) divides 0 by 0 and yields NaN at every t, crates/bevy_curve/src/easing.rs:1336.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

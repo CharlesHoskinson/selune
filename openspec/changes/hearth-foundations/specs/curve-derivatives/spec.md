@@ -4,7 +4,7 @@
 
 ### Requirement: HFD-074 Curves with derivatives
 
-The Hearth curve library shall sample first or first and second derivatives with each value in checked, unchecked and clamped forms, wrap such a curve as a curve of values with derivatives, and propagate derivatives as zero for constant curves, from the sampled part for chain, continuation, repeat and forever, with the first derivative negated for reverse and the mirrored ping pong part, as pairs for zip and graph, and by the chain rule for linear and curve reparametrization.
+The Hearth curve library shall sample first or first and second derivatives with each value in checked, unchecked and clamped forms, wrap such a curve as a curve of values with derivatives, and propagate derivatives as zero for constant curves, from the sampled part for chain, continuation, repeat and forever, with the first derivative negated for reverse and the mirrored ping pong part, as pairs for zip, as the pairs of 1 with the derivative and 0 with the second derivative for graph, and by the chain rule for linear and curve reparametrization.
 
 #### Scenario: Acceptance
 

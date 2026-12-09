@@ -50,7 +50,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-149 Gamepad event processing
 
-When raw gamepad events are processed, the Hearth gamepad system shall first clear just pressed and just released state, forward connection events, filter axis and button values of gamepad entities against the stored raw value with the matching settings, store the raw value and emit changed events carrying the rescaled value for accepted changes alone, and emit a button state changed event for each pressed state transition, testing release before press.
+When raw gamepad events are processed, the Hearth gamepad system shall first clear just pressed and just released state, forward connection events, skip axis and button values for entities without a gamepad state, filter the others with the matching settings by comparing the settings-clamped new value with the stored value read through the clamping get, store the raw value and emit changed events carrying the rescaled value for accepted changes alone, and emit a button state changed event for each pressed state transition, testing release before press.
 
 #### Scenario: Acceptance
 
@@ -63,6 +63,12 @@ When raw gamepad events are processed, the Hearth gamepad system shall first cle
 - **GIVEN** a connected gamepad with default settings (press 0.75, release 0.65, button axis threshold 0.01)
 - **WHEN** raw DPadDown values 0.75, 0.65, 0.65 - 0.0101, 0.65 - 0.015 and 0.65 - 0.0202 arrive in one frame and the event processing system runs
 - **THEN** 2 button state changed events (pressed, then released) and 4 button changed events are emitted
+
+#### Scenario: Clamped new value against stored value
+
+- **GIVEN** a connected gamepad with default settings and all standard inputs at 0
+- **WHEN** raw left stick y 0.5, 0.04 and 0.04 arrive in one frame and the event processing system runs
+- **THEN** three axis changed events are emitted with values 0.47368419, 0 and 0, and the gamepad reports left stick y 0.04
 
 #### Scenario: Negative control
 
@@ -96,7 +102,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-151 Button press thresholds
 
-The Hearth button settings shall default to press 0.75 and release 0.65, treat values at or above press as pressed and at or below release as released, validate a new pair in the order release in 0 to 1, press in 0 to 1, release not above press, and reject a setter value outside that order with the matching error, the set forms keeping the old threshold and returning the current one.
+The Hearth button settings shall default to press 0.75 and release 0.65, treat values at or above press as pressed and at or below release as released, validate a new pair in the order release in 0 to 1, press in 0 to 1, release not above press, and make the try setters reject a press value outside release to 1 or a release value outside 0 to press with the out of range error for a value outside the closed range 0 to 1 and the ordering error otherwise, the set forms keeping the old threshold and returning the current one.
 
 #### Scenario: Acceptance
 
@@ -104,19 +110,27 @@ The Hearth button settings shall default to press 0.75 and release 0.65, treat v
 - **WHEN** is_pressed(0.75), is_pressed(0.7), is_released(0.65), ButtonSettings new(0.5, 0.6), ButtonSettings new(1.1, 0.0) and set_release_threshold(0.8) are evaluated
 - **THEN** the results are true, false, true, the release threshold greater than press threshold error, the press threshold out of range error, and 0.65 with the release threshold unchanged
 
+#### Scenario: Release setter at 1
+
+- **GIVEN** default button settings
+- **WHEN** try_set_release_threshold(1.0) is called
+- **THEN** the result is the release threshold greater than press threshold error for release 1.0 and press 0.75, and the release threshold stays 0.65
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that accepts a release threshold above the press threshold
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-151 fails
 
-Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:324`, `crates/bevy_input/src/gamepad.rs:833`, `crates/bevy_input/src/gamepad.rs:859`, `crates/bevy_input/src/gamepad.rs:889`, `crates/bevy_input/src/gamepad.rs:896`, `crates/bevy_input/src/gamepad.rs:912`, `crates/bevy_input/src/gamepad.rs:932`, `crates/bevy_input/src/gamepad.rs:949`, `crates/bevy_input/src/gamepad.rs:969`.
+Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:324`, `crates/bevy_input/src/gamepad.rs:833`, `crates/bevy_input/src/gamepad.rs:859`, `crates/bevy_input/src/gamepad.rs:889`, `crates/bevy_input/src/gamepad.rs:896`, `crates/bevy_input/src/gamepad.rs:912`, `crates/bevy_input/src/gamepad.rs:932`, `crates/bevy_input/src/gamepad.rs:949`, `crates/bevy_input/src/gamepad.rs:969`, `crates/bevy_input/src/gamepad.rs:326`, `crates/bevy_input/src/gamepad.rs:953`.
+
+Deviation from Bevy v0.20.1: the release setter tests the out of range case on the closed range 0 to 1 like new, so a release of 1.0 above the press threshold gives the ordering error, because Bevy tests the half-open range and reports 1.0 as out of range although its error text gives the valid range as 0.0 to 1.0 inclusive, citing crates/bevy_input/src/gamepad.rs:953.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-152 Axis dead and live zones
 
-The Hearth axis settings shall default to live zone minus 1 to 1, dead zone minus 0.05 to 0.05 and threshold 0.01, map the closed dead zone to 0 and values at or beyond a live zone bound to plus or minus 1, rescale other values linearly between the dead and live zone bounds, accept a first value or a change of at least the threshold from the previous raw value, and reject lower bounds outside minus 1 to 0, upper bounds outside 0 to 1, crossed bounds or a threshold outside 0 to 2.
+The Hearth axis settings shall default to live zone minus 1 to 1, dead zone minus 0.05 to 0.05 and threshold 0.01, map the closed dead zone to 0, also for a live zone bound equal to its dead zone bound, and values at or beyond a live zone bound to plus or minus 1, rescale other values linearly between the dead and live zone bounds, reject a NaN raw value as no change, accept a first value or a change of the clamped new value of at least the threshold from the previous value, and reject lower bounds outside minus 1 to 0, upper bounds outside 0 to 1, crossed bounds or a threshold outside 0 to 2.
 
 #### Scenario: Acceptance
 
@@ -136,19 +150,27 @@ The Hearth axis settings shall default to live zone minus 1 to 1, dead zone minu
 - **WHEN** try_set_livezone_lowerbound(-2.0) is called and clamp(0.5) is evaluated
 - **THEN** the result is the live zone lower bound out of range error for -2.0, the bound is unchanged, and clamp returns 0.5 unscaled
 
+#### Scenario: Degenerate zones and NaN
+
+- **GIVEN** AxisSettings new(0.0, 0.0, 0.05, 1.0, 0.01), which is valid, and no previous value
+- **WHEN** raw 0.02 and raw NaN are filtered
+- **THEN** raw 0.02 gives 0 and raw NaN gives no change
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that passes dead zone values through unchanged
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HFD-152 fails
 
-Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:288`, `crates/bevy_input/src/gamepad.rs:1005`, `crates/bevy_input/src/gamepad.rs:1039`, `crates/bevy_input/src/gamepad.rs:1101`, `crates/bevy_input/src/gamepad.rs:1177`, `crates/bevy_input/src/gamepad.rs:1251`, `crates/bevy_input/src/gamepad.rs:1270`, `crates/bevy_input/src/gamepad.rs:1284`, `crates/bevy_input/src/gamepad.rs:1295`, `crates/bevy_input/src/gamepad.rs:1311`, `crates/bevy_input/src/gamepad.rs:1337`.
+Source: Bevy v0.20.1 `crates/bevy_input/src/gamepad.rs:288`, `crates/bevy_input/src/gamepad.rs:1005`, `crates/bevy_input/src/gamepad.rs:1039`, `crates/bevy_input/src/gamepad.rs:1101`, `crates/bevy_input/src/gamepad.rs:1177`, `crates/bevy_input/src/gamepad.rs:1251`, `crates/bevy_input/src/gamepad.rs:1270`, `crates/bevy_input/src/gamepad.rs:1284`, `crates/bevy_input/src/gamepad.rs:1295`, `crates/bevy_input/src/gamepad.rs:1311`, `crates/bevy_input/src/gamepad.rs:1337`, `crates/bevy_input/src/gamepad.rs:981`.
+
+Deviation from Bevy v0.20.1: a dead zone value always maps to 0 and a NaN raw value is rejected, because Bevy remaps the clamped 0 over a zero-width range to 0/0 = NaN when the lower live and dead bounds are both 0 or the upper ones are both 0, contradicting its doc that dead zone values round to 0.0 (gamepad.rs:981), and a NaN with no previous value reaches unreachable!() and terminates the process, citing crates/bevy_input/src/gamepad.rs:1331.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HFD-153 Button axis settings and per gamepad overrides
 
-The Hearth gamepad settings shall return the per input override or else the default settings, with button axis settings defaulting to high 0.95, low 0.05 and threshold 0.01, mapping values at or below low to 0 and at or above high to 1, rescaling values between them linearly onto 0 to 1, and accepting a first value or a change of at least the threshold from the previous raw value.
+The Hearth gamepad settings shall return the per input override or else the default settings, with button axis settings defaulting to high 0.95, low 0.05 and threshold 0.01, mapping values at or below low to 0 and at or above high to 1, rescaling values between them linearly onto 0 to 1, and accepting a first value or a change of the clamped new value of at least the threshold from the previous value.
 
 #### Scenario: Acceptance
 
@@ -161,6 +183,12 @@ The Hearth gamepad settings shall return the per input override or else the defa
 - **GIVEN** gamepad settings with a button axis override for South only
 - **WHEN** get_button_axis_settings is read for South and for East
 - **THEN** South returns the override and East returns the default button axis settings
+
+#### Scenario: Clamped low value against previous
+
+- **GIVEN** default button axis settings
+- **WHEN** raw 0.04 is filtered with previous 0.0
+- **THEN** the change is rejected because the clamped value 0 equals the previous value
 
 #### Scenario: Negative control
 
