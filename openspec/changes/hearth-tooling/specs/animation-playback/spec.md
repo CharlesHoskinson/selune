@@ -6,7 +6,7 @@
 
 When an active animation is created, the Hearth animation module shall set weight 1, speed 1, repeat mode never, elapsed time 0, seek time 0, no last seek time, 0 completions, the just-completed flag off and paused off.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:545`, `crates/bevy_animation/src/lib.rs:484`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:545`; `crates/bevy_animation/src/lib.rs:485`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -14,7 +14,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** a new active animation
 - **WHEN** its fields are read
-- **THEN** weight is 1, speed is 1, repeat is never and completions is 0
+- **THEN** weight is 1, speed is 1, repeat is never, the seek time is 0, there is no last seek time, completions is 0 and it is not paused
 
 #### Scenario: Negative control
 
@@ -44,37 +44,57 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-009 Advance moves the seek time
 
-When an unpaused and unfinished active animation advances by a frame delta, the Hearth animation module shall store the old seek time as the last seek time, add the delta to the elapsed time, add the delta times the speed to the seek time, and wrap the seek time into the range 0 to the clip duration.
+When an unpaused active animation with a loaded clip advances by a frame delta, the Hearth animation module shall clear the just-completed flag, store the old seek time as the last seek time and, for an animation not already finished, add the delta to the elapsed time and the delta times the speed to the seek time.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:576`, `crates/bevy_animation/src/lib.rs:1047`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:1073`; `crates/bevy_animation/src/lib.rs:577`; `crates/bevy_animation/src/lib.rs:580`; `crates/bevy_animation/src/lib.rs:584`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an animation with repeat forever at seek time 0.8 on a clip of duration 1
-- **WHEN** it advances by 0.5
-- **THEN** the seek time is 0.3, the last seek time is 0.8 and the elapsed time grew by 0.5
+- **GIVEN** an animation with repeat never at seek time 0.2 with speed 2 on a clip of duration 1, and a second animation already finished with 1 completion at seek time 1.2
+- **WHEN** both advance by 0.1
+- **THEN** the first has seek time 0.4, last seek time 0.2 and elapsed time grown by 0.1, and the second keeps seek time 1.2 and elapsed time but has last seek time 1.2
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build: a build that clamps instead of wrapping
+- **GIVEN** a fault-injected Hearth build: a build that adds the delta to the seek time without the speed factor
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HXT-009 fails
 
-### Requirement: HXT-010 Completion is counted on crossing the clip end
+### Requirement: HXT-172 Seek time wraps for an unfinished animation
 
-When an advance moves the seek time to or past the clip duration at positive speed or below 0 at negative speed, the Hearth animation module shall add 1 to the completion count and set the just-completed flag for that frame only.
+When an advance leaves an active animation unfinished on a clip of nonzero duration, the Hearth animation module shall replace a seek time at or above the clip duration by its remainder modulo the duration and add the duration once to a seek time below 0.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:587`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:598`; `crates/bevy_animation/src/lib.rs:601`; `crates/bevy_animation/src/lib.rs:605`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an animation at seek time 0.1 with speed -1 on a clip of duration 1
-- **WHEN** it advances by 0.2
-- **THEN** completions is 1, just completed is set and the playback is reported as reversed
+- **GIVEN** an animation with repeat forever at seek time 0.8 and an animation with repeat never at seek time 0.8, both with speed 1 on a clip of duration 1
+- **WHEN** both advance by 0.5
+- **THEN** the first has seek time 0.3 and last seek time 0.8, and the second has seek time 1.3 with 1 completion
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a build that clamps the seek time to the clip duration instead of wrapping
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HXT-172 fails
+
+### Requirement: HXT-010 Completion is counted on crossing the clip end
+
+When an advance of an unfinished active animation leaves the seek time at or above the clip duration with speed above 0 or below 0 with speed below 0, the Hearth animation module shall add 1 to the completion count and set the just-completed flag until the next advance of that animation.
+
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:587`; `crates/bevy_animation/src/lib.rs:588`; `crates/bevy_animation/src/lib.rs:590`; `crates/bevy_animation/src/lib.rs:577`.
+
+Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
+
+#### Scenario: Acceptance
+
+- **GIVEN** an animation with repeat forever at seek time 0.1 with speed -1 on a clip of duration 1
+- **WHEN** it advances by 0.2, then advances by 0.2 again
+- **THEN** after the first advance completions is 1, just completed is set, the seek time is 0.9 and the playback is reported as reversed, and after the second advance just completed is clear and completions is still 1
 
 #### Scenario: Negative control
 
@@ -84,15 +104,15 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-011 Zero-duration clips stay at time 0
 
-If the clip of an advancing active animation has duration 0, then the Hearth animation module shall set the seek time to 0 after the advance.
+If the clip of an unpaused, unfinished active animation has duration 0, then the Hearth animation module shall set the seek time to 0 after the advance.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:594`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:594`; `crates/bevy_animation/src/lib.rs:595`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an animation on a clip of duration 0
+- **GIVEN** an animation with repeat forever and speed 1 on a clip of duration 0
 - **WHEN** it advances by 0.3
 - **THEN** the seek time is 0 and completions is 1
 
@@ -104,9 +124,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-012 Paused animations do not advance
 
-While an active animation is paused, the Hearth animation module shall leave its elapsed time, seek time and completions unchanged on each advance.
+While an active animation is paused, the Hearth animation module shall leave its elapsed time, seek time, last seek time, completions and just-completed flag unchanged on each advance and trigger none of its clip events.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:1073`, `crates/bevy_animation/src/lib.rs:631`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:1073`; `crates/bevy_animation/src/lib.rs:1018`; `crates/bevy_animation/src/lib.rs:1241`; `crates/bevy_animation/src/lib.rs:632`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -124,17 +144,17 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-013 Replay and start reset playback
 
-When an active animation is replayed or started again through the player, the Hearth animation module shall set its completions, elapsed time and seek time to 0 and clear its last seek time and just-completed flag.
+When an active animation is replayed or its node is started through the player, the Hearth animation module shall zero its completions, elapsed time and seek time, clear its last seek time and just-completed flag, and keep its weight, speed, repeat mode and paused state.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:611`, `crates/bevy_animation/src/lib.rs:875`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:611`; `crates/bevy_animation/src/lib.rs:876`; `crates/bevy_animation/src/lib.rs:877`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an animation with 2 completions at seek time 0.5
+- **GIVEN** an animation with 2 completions at seek time 0.5 with speed 2
 - **WHEN** start is called for its node
-- **THEN** completions is 0 and the seek time is 0
+- **THEN** completions is 0, the seek time is 0 and the speed is still 2
 
 #### Scenario: Negative control
 
@@ -144,17 +164,17 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-014 Set seek time skips events
 
-When the seek time of an active animation is set with set_seek_time, the Hearth animation module shall set both the seek time and the last seek time to the given time, so that no event between the old and the new time fires.
+When the seek time of an active animation is set with set_seek_time, the Hearth animation module shall set both the seek time and the last seek time to the given time, so that no event between the old and the new time is reported.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:713`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:714`; `crates/bevy_animation/src/lib.rs:715`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a clip with an event at 0.5 and an animation at seek time 0
-- **WHEN** set_seek_time(0.9) is called and one frame with delta 0 runs
-- **THEN** the event does not fire
+- **WHEN** set_seek_time(0.9) is called and the triggered events are computed before the next advance
+- **THEN** the seek time and the last seek time are 0.9 and no event is reported
 
 #### Scenario: Negative control
 
@@ -162,19 +182,19 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HXT-014 fails
 
-### Requirement: HXT-015 Seek to and rewind fire skipped events
+### Requirement: HXT-015 Seek to and rewind keep the old time for events
 
-When an active animation is moved with seek_to, rewind, rewind_all or seek_all_by, the Hearth animation module shall keep the old seek time as the last seek time, so that the events between the old and the new time fire on the next update.
+When an active animation is moved with seek_to, rewind, rewind_all or seek_all_by, the Hearth animation module shall store the old seek time as the last seek time and set the seek time to the target without clamping, so that the events between the two times are reported by a read before the next advance.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:724`, `crates/bevy_animation/src/lib.rs:979`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:725`; `crates/bevy_animation/src/lib.rs:736`; `crates/bevy_animation/src/lib.rs:958`; `crates/bevy_animation/src/lib.rs:982`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a looping clip of duration 1 with events at 0.2 and 0.6, an animation at seek time 0.4
-- **WHEN** seek_to(0.8) is called and one frame runs
-- **THEN** the event at 0.6 fires once
+- **WHEN** seek_to(0.8) is called and the triggered events are computed before the next advance
+- **THEN** the last seek time is 0.4, the seek time is 0.8 and only the event at 0.6 is reported
 
 #### Scenario: Negative control
 
@@ -184,9 +204,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-016 Player play keeps state and stop removes
 
-When play is called for an active node or stop is called for a node, the Hearth animation player shall return the active animation of that node unchanged for play and remove the node from the active animations for stop.
+When play is called for a node or stop is called for a node, the Hearth animation player shall return the active animation of an active node unchanged or insert a default one for an inactive node on play, and remove the node from the active animations on stop.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:882`, `crates/bevy_animation/src/lib.rs:888`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:883`; `crates/bevy_animation/src/lib.rs:889`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -206,7 +226,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 When adjust_speeds is called with a factor, the Hearth animation player shall multiply the speed of every active animation by that factor.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:965`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:967`; `crates/bevy_animation/src/lib.rs:968`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -224,9 +244,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-018 Transition play fades out the previous animation
 
-When animation transitions play a new node with a transition duration, the Hearth animation module shall add a transition for an unpaused previous main animation at its current weight with a decline of 1 divided by the duration in seconds per second, cancel any transition away from the new node, start the new node and make it the main animation.
+When animation transitions play a new node with a transition duration, the Hearth animation module shall add a transition for an active and unpaused previous main animation at its current weight with a decline of 1 divided by the duration in seconds per second, cancel any transition away from the new node, start the new node and make it the main animation.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/transition.rs:78`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/transition.rs:84`; `crates/bevy_animation/src/transition.rs:88`; `crates/bevy_animation/src/transition.rs:98`; `crates/bevy_animation/src/transition.rs:100`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -234,7 +254,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** transitions with main animation A at weight 1
 - **WHEN** B is played with a 250 millisecond duration
-- **THEN** A has a transition declining 4 per second and B is the main animation
+- **THEN** A has a transition declining 4 per second, B is started and B is the main animation
 
 #### Scenario: Negative control
 
@@ -244,9 +264,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-019 Transition weights are layered
 
-When animation transitions advance by a frame delta, the Hearth animation module shall lower each transition weight by its decline times the delta to no less than 0, give each transitioning animation from newest to oldest its transition weight times the remaining weight, and give the main animation the weight that remains.
+When animation transitions advance by a frame delta, the Hearth animation module shall lower each transition weight by its decline times the delta to no less than 0, give each active transitioning animation from newest to oldest its transition weight times the remaining weight, and give an active main animation the weight that remains.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/transition.rs:111`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/transition.rs:123`; `crates/bevy_animation/src/transition.rs:125`; `crates/bevy_animation/src/transition.rs:129`; `crates/bevy_animation/src/transition.rs:133`; `crates/bevy_animation/src/transition.rs:140`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -264,9 +284,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-020 Completed transitions stop their animation
 
-When a transition weight has reached 0, the Hearth animation module shall stop the transitioned animation on the player and remove the transition.
+When a transition weight is at or below 0 during transition expiry, the Hearth animation module shall stop the transitioned animation on the player and remove the transition.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/transition.rs:147`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/transition.rs:151`; `crates/bevy_animation/src/transition.rs:152`; `crates/bevy_animation/src/transition.rs:154`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -284,9 +304,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-021 Animation plugin schedule
 
-When the animation plugin is added, the Hearth animation module shall register the clip and graph assets and the graph loader and run graph threading, transition advance, animation advance, target animation, untargeted event triggers and transition expiry as a chain in PostUpdate in the animation system set before transform propagation.
+When the animation plugin is added, the Hearth animation module shall register the clip and graph assets and the graph loader, and run graph threading before asset events, then transition advance, animation advance, target animation, untargeted event triggers and transition expiry as a chain in PostUpdate in the animation system set before transform propagation.
 
-Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:1314`.
+Source: Bevy v0.20.1 `crates/bevy_animation/src/lib.rs:1316`; `crates/bevy_animation/src/lib.rs:1322`; `crates/bevy_animation/src/lib.rs:1338`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -294,7 +314,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** an app with the animation plugin
 - **WHEN** the PostUpdate schedule is built
-- **THEN** the six systems run in the listed order before transform propagation
+- **THEN** the six systems run in the listed order, graph threading runs before asset events, and all run before transform propagation
 
 #### Scenario: Negative control
 

@@ -4,7 +4,7 @@
 
 ### Requirement: HXT-133 Free camera defaults
 
-When a free camera is created with default values, the Hearth camera controller module shall use sensitivity 0.2, W, S, A, D, E and Q for forward, back, left, right, up and down, left Shift to run, the right mouse button and the M key to grab the cursor, walk speed 5, run speed 15, scroll factor 0.04879016, friction 40, Numpad 7, 3 and 1 for axis views with left Control to reverse them and a rotation speed of 60 times pi over 16 radians per second.
+When a free camera is created with default values, the Hearth camera controller module shall use sensitivity 0.2, W, S, A, D, E and Q for forward, back, left, right, up and down, left Shift to run, the right mouse button and the M key to grab the cursor, walk speed 5, run speed 15, scroll factor 0.04879016, friction 40, Numpad 7, 3 and 1 for the top, right and front axis views with left Control to reverse them, a rotation speed of 60 times pi over 16 radians per second and world-aligned vertical movement.
 
 Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:138`.
 
@@ -44,9 +44,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-135 Free camera speed from scroll
 
-When the mouse wheel scrolls by a number of lines while a free camera is enabled, the Hearth camera controller module shall multiply the speed multiplier by e to the power of the scroll factor times the lines and keep it at the smallest positive float or more.
+When the mouse wheel scrolls while the single free camera is enabled, the Hearth camera controller module shall multiply its speed multiplier by e to the power of the scroll factor times the vertical scroll in lines and clamp the result between the f32 machine epsilon and the largest finite f32.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:311`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:311`; `crates/bevy_camera_controller/src/free_camera.rs:313`.
 
 Bridge ops: OP-INPUT; bridge gaps: BG-02 (groups and gaps are defined in design.md).
 
@@ -64,9 +64,9 @@ Bridge ops: OP-INPUT; bridge gaps: BG-02 (groups and gaps are defined in design.
 
 ### Requirement: HXT-136 Free camera movement
 
-While movement keys are held, the Hearth camera controller module shall set the free camera velocity to the normalised input direction times the run speed for a held run key or else the walk speed, times the speed multiplier.
+While the net movement key input of the single enabled free camera is not zero, the Hearth camera controller module shall set its velocity to the normalised input direction times the run speed with the run key held or else the walk speed, times the speed multiplier, and move it each update by the velocity times the frame time along its right axis, the world up axis (its own up axis with local vertical movement) and its forward axis.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:360`, `crates/bevy_camera_controller/src/free_camera.rs:264`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:353`; `crates/bevy_camera_controller/src/free_camera.rs:375`.
 
 Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -84,9 +84,9 @@ Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.m
 
 ### Requirement: HXT-137 Free camera friction
 
-While no movement key is held, the Hearth camera controller module shall decay the free camera velocity toward 0 by exponential smoothing with the friction as decay rate and set it to 0 once its squared length is below 0.000001.
+While the net movement key input of the single enabled free camera is zero, including opposing keys held together, the Hearth camera controller module shall decay its velocity toward 0 by exponential smoothing over the frame time with the friction clamped to 0 or more as decay rate and set it to 0 once its squared length is below 0.000001.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:361`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:361`; `crates/bevy_camera_controller/src/free_camera.rs:362`.
 
 Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -104,17 +104,17 @@ Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.m
 
 ### Requirement: HXT-138 Free camera look
 
-While the cursor is grabbed, the Hearth camera controller module shall lower the pitch by the vertical mouse or touch motion times 1/180 times the sensitivity, clamped to plus or minus pi over 2, lower the yaw by the horizontal motion times the same factor, and set the rotation from yaw and pitch.
+When mouse motion arrives while the cursor of the single enabled free camera is grabbed, or a touch moves with or without a grab, the Hearth camera controller module shall lower the pitch by the vertical motion times 1/180 times the sensitivity, clamped to plus or minus pi over 2, lower the yaw by the horizontal motion times the same factor, and set the rotation to the yaw about Y followed by the pitch about X with no roll.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:59`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:400`; `crates/bevy_camera_controller/src/free_camera.rs:410`.
 
 Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a grabbed free camera with sensitivity 0.2
-- **WHEN** the mouse moves 900 pixels up
-- **THEN** the pitch is clamped to pi over 2
+- **GIVEN** a grabbed level free camera with sensitivity 0.2
+- **WHEN** the mouse moves 1800 pixels up in one update
+- **THEN** the pitch is clamped to pi over 2 instead of 2 radians
 
 #### Scenario: Negative control
 
@@ -124,9 +124,9 @@ Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.m
 
 ### Requirement: HXT-139 Free camera cursor grab
 
-When the grab button is held or the grab toggle key turns grabbing on with the window focused, the Hearth camera controller module shall lock and hide the cursor.
+When the grab mouse button or the grab toggle key of the single enabled free camera is just pressed and either grab is on afterwards, the Hearth camera controller module shall lock and hide the cursor of every focused window and leave unfocused windows unchanged.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:388`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:337`; `crates/bevy_camera_controller/src/free_camera.rs:342`; `crates/bevy_camera_controller/src/free_camera.rs:388`.
 
 Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -144,9 +144,9 @@ Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.m
 
 ### Requirement: HXT-140 Free camera cursor release
 
-When cursor grabbing of a free camera ends, the Hearth camera controller module shall release and show the cursor.
+When the grab state of the single free camera changes with neither the button grab nor the toggle grab on, or the free camera is disabled while either grab is on, the Hearth camera controller module shall release and show the cursor of every window.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:298`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:393`; `crates/bevy_camera_controller/src/free_camera.rs:298`.
 
 Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -164,9 +164,9 @@ Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.m
 
 ### Requirement: HXT-141 Free camera axis snap
 
-When an axis view key is pressed, the Hearth camera controller module shall rotate the free camera from its rotation to look along minus Z, plus X or plus Y, or along the opposite axis with the reverse key held, over the angle divided by the rotation speed, and update yaw and pitch from the result.
+When an axis view key is just pressed on the single enabled free camera, the Hearth camera controller module shall turn it from its current rotation to look along minus Z for front, plus X for right or plus Y with up plus Z for top, or along plus Z, minus X or minus Y with up minus Z with the reverse key held, the top key winning over right and right over front, over the angle between the rotations divided by the rotation speed, doing nothing for a zero angle, and update yaw and pitch from each sampled rotation.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:462`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/free_camera.rs:420`; `crates/bevy_camera_controller/src/free_camera.rs:442`; `crates/bevy_camera_controller/src/free_camera.rs:476`.
 
 Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -204,9 +204,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-143 Pan camera keyboard motion
 
-While a pan camera is enabled, the Hearth camera controller module shall move it in its local right and up plane by the normalised key direction times the pan speed and the frame time and rotate it about Z by the rotation speed times the frame time for each held rotation key.
+While the single pan camera is enabled, the Hearth camera controller module shall move it in X and Y by the normalised sum of its right axis times the horizontal key input and its up axis times the vertical key input, times the pan speed and the frame time, and rotate it about Z by the rotation speed times the frame time, positively for the counter-clockwise key and negatively for the clockwise key.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_camera.rs:219`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_camera.rs:264`; `crates/bevy_camera_controller/src/pan_camera.rs:273`; `crates/bevy_camera_controller/src/pan_camera.rs:278`.
 
 Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -224,9 +224,9 @@ Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.m
 
 ### Requirement: HXT-144 Pan camera zoom
 
-When zoom keys are held or the wheel scrolls, the Hearth camera controller module shall set the pan camera zoom factor to the old factor minus the zoom amount clamped to the zoom limits, set the uniform scale to that factor, and with the cursor zoom target move the camera toward the cursor by 1 minus the new to old factor ratio times the cursor offset.
+While the single pan camera is enabled, the Hearth camera controller module shall set its zoom factor each update to the old factor minus the zoom speed times the wheel lines plus 1 for a held zoom-out key minus 1 for a held zoom-in key, clamped to the zoom limits, set its uniform scale to that factor, and with the cursor zoom target and the cursor over the window move it by 1 minus the new to old factor ratio times the offset from the camera to the cursor world point.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_camera.rs:307`, `crates/bevy_camera_controller/src/pan_camera.rs:191`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_camera.rs:302`; `crates/bevy_camera_controller/src/pan_camera.rs:306`; `crates/bevy_camera_controller/src/pan_camera.rs:312`; `crates/bevy_camera_controller/src/pan_camera.rs:206`.
 
 Bridge ops: OP-INPUT; bridge gaps: BG-02 (groups and gaps are defined in design.md).
 
@@ -244,9 +244,9 @@ Bridge ops: OP-INPUT; bridge gaps: BG-02 (groups and gaps are defined in design.
 
 ### Requirement: HXT-145 Pan camera mouse drag
 
-When the configured mouse button drags on the window of an enabled pan camera with mouse panning on, the Hearth camera controller module shall move the camera to the world point under its screen position offset by the negated drag delta.
+When the configured mouse button drags on the window that an enabled pan camera with mouse panning on renders to, the Hearth camera controller module shall move the camera in X and Y to the world point under its own screen position offset by the negated drag delta, keeping its Z.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_camera.rs:371`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_camera.rs:389`; `crates/bevy_camera_controller/src/pan_camera.rs:324`.
 
 Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -266,7 +266,7 @@ Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.m
 
 When a pan-orbit camera is created with default values, the Hearth camera controller module shall use a fixed Y-up orbit constraint without passing the poles, sensitivity 1, all motions enabled, smoothing of 10 milliseconds for pan, 30 for orbit and 60 for zoom, momentum damping 160, friction 0.2, momentum windows of 40 and 60 milliseconds, zoom limits of 0.000001 and 10 to the power 27 per pixel, an input debounce of 80 milliseconds and an anchor depth of -2.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:85`, `crates/bevy_camera_controller/src/pan_orbit_camera/controller/momentum.rs:29`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:85`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/momentum.rs:29`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:25`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/zoom.rs:38`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -284,9 +284,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-147 Pan-orbit motion start
 
-When an enabled orbit, pan or zoom motion starts with an optional view-space anchor, the Hearth camera controller module shall use a finite anchor longer than the float epsilon as given, else the anchor direction or the view axis at the last anchor depth, record its depth and enter a user-controlled motion of that kind.
+When an orbit, pan or zoom motion starts on a pan-orbit camera with that motion enabled, the Hearth camera controller module shall use a finite view-space anchor of length at least the f32 epsilon as given, else a finite anchor with its Z set to minus the absolute last anchor depth that passes the same length check, else (0, 0, minus the absolute last anchor depth), store the anchor Z as last anchor depth and replace the current motion with a user motion of that kind, a zoom keeping the current zoom inputs.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:143`, `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:207`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:143`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:207`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:237`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -304,16 +304,16 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-148 Pan-orbit input smoothing
 
-When an input sample enters a pan-orbit input queue, the Hearth camera controller module shall compute its smoothed value as an equal-share average over the samples inside the smoothing window, consuming each older sample by its remaining fraction, so that the sum of smoothed values equals the sum of raw inputs, and keep at most 256 entries.
+When an input sample enters a pan-orbit input queue, the Hearth camera controller module shall set its smoothed value to the sample over n, n being one plus the number of queued samples no older than the smoothing window, plus from each such sample the smaller of its remaining fraction and 1 over n, plus the whole remaining fraction of each older sample, leave 1 minus 1 over n of the new sample for later, and keep at most 256 entries.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:103`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:108`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:139`.
 
 Bridge ops: none (host-free); bridge gaps: BG-07 (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an empty queue with a smoothing window of 30 milliseconds
-- **WHEN** three inputs of 1 arrive within 10 milliseconds and then many inputs of 0 arrive over 100 milliseconds
+- **GIVEN** a new input queue with a smoothing window of 30 milliseconds
+- **WHEN** three inputs of 1 arrive within 10 milliseconds and then ten inputs of 0 arrive 10 milliseconds apart
 - **THEN** the smoothed values sum to 3
 
 #### Scenario: Negative control
@@ -324,16 +324,16 @@ Bridge ops: none (host-free); bridge gaps: BG-07 (groups and gaps are defined in
 
 ### Requirement: HXT-149 Pan-orbit motion end and momentum
 
-When a pan-orbit motion ends, the Hearth camera controller module shall enter momentum with the average smoothed orbit or pan velocity over the momentum window, none for zoom-only motion, and each frame reduce the speed by the damping over 256 times the speed times 10 plus the friction times 40, times the frame time, ending momentum at a speed of 0.001 or less.
+When a pan-orbit motion ends, the Hearth camera controller module shall enter momentum with the sum of the smoothed orbit or pan samples younger than the orbit or pan momentum window divided by one less than their count, zero for a non-finite result and none for zoom-only motion, and each update reduce the speed by the damping over 256 times the speed times 10 plus the friction times 40, times the frame time, floored at 0, ending momentum at a speed of 0.001 or less.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:290`, `crates/bevy_camera_controller/src/pan_orbit_camera/controller/momentum.rs:86`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:290`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/smoothing.rs:166`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/momentum.rs:43`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/momentum.rs:86`.
 
 Bridge ops: none (host-free); bridge gaps: BG-07 (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an orbit motion with a smoothed average velocity of (100, 0) over the last 60 milliseconds
-- **WHEN** end_move is called and one frame of 16 milliseconds passes
+- **GIVEN** a pan-orbit camera in orbit momentum with velocity (100, 0) and default momentum settings
+- **WHEN** one update of 16 milliseconds runs
 - **THEN** the speed is 100 minus (625 plus 8) times 0.016, which is 89.872
 
 #### Scenario: Negative control
@@ -346,7 +346,7 @@ Bridge ops: none (host-free); bridge gaps: BG-07 (groups and gaps are defined in
 
 The Hearth camera controller module shall report a pan-orbit camera as moving in a user motion or in momentum with velocity, as actively controlled in a user motion other than zoom-only or in momentum younger than the input debounce, and report the momentum duration since the last motion ended.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/motion.rs:41`, `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:195`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/motion.rs:41`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:195`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/motion.rs:100`.
 
 Bridge ops: none (host-free); bridge gaps: BG-07 (groups and gaps are defined in design.md).
 
@@ -364,15 +364,15 @@ Bridge ops: none (host-free); bridge gaps: BG-07 (groups and gaps are defined in
 
 ### Requirement: HXT-151 Pan-orbit pan and zoom
 
-When a pan-orbit camera updates, the Hearth camera controller module shall move it by the pan velocity scaled to view space at the anchor depth and along the anchor direction by the zoom velocity times the world length per pixel at the anchor over the field of view, refusing zoom in at the minimum and zoom out at the maximum length per pixel for a camera without zoom through objects.
+While a pan-orbit camera with a perspective projection is in a user motion or in pan momentum, the Hearth camera controller module shall move it in view space by the pan velocity times the view size of one pixel at the anchor depth and, with zoom through objects off, along the anchor direction by the smoothed zoom input times the zoom sensitivity times the length per pixel at the anchor over the field of view, refusing zoom in at or below the minimum and zoom out at or above the maximum length per pixel.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:362`, `crates/bevy_camera_controller/src/pan_orbit_camera/controller/zoom.rs:52`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:451`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:473`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:481`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/zoom.rs:52`.
 
 Bridge ops: OP-FRAME; bridge gaps: none (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a pan-orbit camera at the minimum length per pixel
+- **GIVEN** a perspective pan-orbit camera without zoom through objects at the minimum length per pixel
 - **WHEN** a zoom-in input arrives
 - **THEN** the camera does not move
 
@@ -382,11 +382,51 @@ Bridge ops: OP-FRAME; bridge gaps: none (groups and gaps are defined in design.m
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HXT-151 fails
 
+### Requirement: HXT-182 Pan-orbit orthographic pan and zoom
+
+While a pan-orbit camera with an orthographic projection is in a user motion or in pan momentum, the Hearth camera controller module shall move it in view space by the pan velocity times minus the scale in X and the scale in Y, multiply the scale by 1 minus 0.0015 times the bounded zoom input, the smoothed zoom input times the zoom sensitivity, and move it in X and Y by the anchor direction times that bounded zoom input times the anchor depth times 0.0015, zoom in being refused at or below the minimum and zoom out at or above the maximum length per pixel.
+
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:446`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:473`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:499`.
+
+Bridge ops: OP-FRAME; bridge gaps: none (groups and gaps are defined in design.md).
+
+#### Scenario: Acceptance
+
+- **GIVEN** an orthographic pan-orbit camera of scale 1 whose length per pixel at the anchor lies between the zoom limits
+- **WHEN** a smoothed zoom input of 100 applies for one update
+- **THEN** the scale is 0.85
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a build that multiplies the orthographic scale by 1 plus 0.0015 times the zoom input
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HXT-182 fails
+
+### Requirement: HXT-183 Pan-orbit zoom through objects
+
+While a pan-orbit camera with a perspective projection and zoom through objects on is in a user motion or in pan momentum, the Hearth camera controller module shall move it along the anchor direction by the unbounded smoothed zoom input times the zoom sensitivity times the length per pixel at the anchor clamped to the zoom limits over the field of view, moving the anchor forward with the camera for a positive zoom input at a length per pixel below the minimum.
+
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:483`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:516`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/zoom.rs:35`.
+
+Bridge ops: OP-FRAME; bridge gaps: none (groups and gaps are defined in design.md).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a perspective pan-orbit camera with zoom through objects on whose length per pixel at the anchor is below the minimum
+- **WHEN** a zoom-in input arrives
+- **THEN** the camera moves forward along the anchor direction and its distance to the anchor does not change
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a build that applies the zoom-in refusal at the minimum even with zoom through objects on
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HXT-183 fails
+
 ### Requirement: HXT-152 Pan-orbit orbit constraint
 
-When a pan-orbit camera with a fixed orbit constraint orbits, the Hearth camera controller module shall yaw about the up axis and pitch about the camera left axis around the anchor by 0.005 radians per input unit, stop the pitch 0.001 radians before either pole for a constraint that does not allow passing the poles, and keep the camera upright.
+When a pan-orbit camera with a fixed orbit constraint orbits, the Hearth camera controller module shall turn it around the anchor by a yaw about the up axis of minus 0.005 radians per horizontal input unit and a pitch about the camera left axis of 0.005 radians per vertical input unit after the orbit sensitivity, skip angles of 0.00001 radians or less, stop the pitch 0.001 radians before either pole for a constraint that forbids passing the poles, and then roll it upright about the up axis, or its opposite for an upside-down camera.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:540`, `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:639`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:540`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:546`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:588`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -404,9 +444,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-153 Pan-orbit free orbit
 
-When a pan-orbit camera with a free orbit constraint orbits, the Hearth camera controller module shall rotate it around the anchor about the axis perpendicular to the input direction by 0.005 radians per input unit.
+When a pan-orbit camera with a free orbit constraint orbits, the Hearth camera controller module shall turn it around the anchor by 0.005 radians per unit of orbit input length after the orbit sensitivity about the normalised camera-space axis (minus the vertical input, minus the horizontal input, 0).
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:597`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:529`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/component.rs:597`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -414,7 +454,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** a free-constraint camera
 - **WHEN** an orbit input of (100, 0) arrives
-- **THEN** the camera turns 0.5 radians about the camera up axis
+- **THEN** the camera turns 0.5 radians about its own down axis around the anchor
 
 #### Scenario: Negative control
 
@@ -424,9 +464,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-154 Pan-orbit projection clipping
 
-When a pan-orbit camera updates its projection, the Hearth camera controller module shall set the perspective near plane to the anchor depth times 0.05 clamped to the near clip limits, and for orthographic projections move the camera so that the anchor lies at the scale times 1000000 clamped to 1 to 1000000, with near 0 and far equal to twice that anchor distance.
+When the pan-orbit projection systems run, the Hearth camera controller module shall set a perspective near plane to the absolute last anchor depth times the near clip multiplier, 0.05 by default, clamped to the near clip limits, and for an orthographic projection move the camera along its view axis so the anchor lies at the scale times 1000000 clamped to 1 to 1000000, shift the anchor depth by the same amount, set near to 0 and set far to the anchor distance before the move times 1 plus the far clip multiplier, 1 by default.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:46`, `crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:94`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:53`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:107`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/projections.rs:129`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -444,9 +484,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-155 Pan-orbit plugin groups
 
-When the default pan-orbit camera plugins are added, the Hearth camera controller module shall add the minimal controller, dolly zoom and look-to plugins, the anchor indicator and independent skybox plugins for their enabled features, and run the camera update and projection systems in PreUpdate after picking.
+When the default pan-orbit camera plugins are added, the Hearth camera controller module shall add the minimal controller, dolly zoom and look-to plugins, the anchor indicator plugin with the extension_anchor_indicator feature and the independent skybox plugin with the extension_independent_skybox feature, and run the camera position, orthographic and perspective systems in that order in PreUpdate after picking.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/mod.rs:196`, `crates/bevy_camera_controller/src/pan_orbit_camera/controller/mod.rs:19`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/mod.rs:198`; `crates/bevy_camera_controller/src/pan_orbit_camera/controller/mod.rs:21`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -464,9 +504,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-156 Dolly zoom transition
 
-When a dolly zoom trigger names a camera and a different target projection, the Hearth camera controller module shall stop its motion, disable its pan, orbit and zoom, and over 300 milliseconds eased by the cubic Bezier (0.65, 0) (0.35, 1) change the field of view while moving the camera to keep the anchor width constant, then set the target projection and restore the enabled motions.
+When a dolly zoom trigger names a pan-orbit camera and a projection that differs from its own in field of view or in kind, the Hearth camera controller module shall stop its motion and momentum, disable pan, orbit and zoom, and over the dolly zoom duration (300 milliseconds by default) eased by the cubic Bezier (0.65, 0) (0.35, 1) blend the field of view, 0.001 for orthographic, while moving the camera along its view axis to keep the half view height at the anchor, then set the target projection with a matching orthographic scale and restore the motions enabled before the first trigger.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/dolly_zoom.rs:166`, `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/dolly_zoom.rs:52`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/dolly_zoom.rs:75`; `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/dolly_zoom.rs:130`; `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/dolly_zoom.rs:225`; `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/dolly_zoom.rs:246`.
 
 Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -484,9 +524,9 @@ Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.m
 
 ### Requirement: HXT-157 Look-to transition
 
-When a look-to trigger names a camera, the Hearth camera controller module shall stop its motion and over 400 milliseconds eased by the cubic Bezier (0.25, 0) (0.25, 1) turn it about the anchor from its facing and up directions to the target facing and up directions.
+When a look-to trigger names a pan-orbit camera, the Hearth camera controller module shall stop its motion and momentum and over the look-to duration, 400 milliseconds by default, eased by the cubic Bezier (0.25, 0) (0.25, 1) slerp its rotation from its facing and up directions to the target ones, turning about its anchor or, with no active motion, about the point at the last anchor depth on its view axis.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/look_to.rs:166`, `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/look_to.rs:96`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/look_to.rs:139`; `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/look_to.rs:215`; `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/look_to.rs:229`.
 
 Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -506,7 +546,7 @@ Bridge ops: OP-INPUT; bridge gaps: none (groups and gaps are defined in design.m
 
 When auto_snap_up_direction builds a look-to trigger, the Hearth camera controller module shall use the up axis of a fixed constraint that differs from the facing direction by more than 0.01 radians from parallel, and otherwise the world axis direction whose look rotation is closest to the current rotation.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/look_to.rs:52`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/look_to.rs:59`; `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/look_to.rs:68`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -524,9 +564,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HXT-159 Anchor indicator
 
-While a pan-orbit camera orbits and its anchor indicator is enabled or absent, the Hearth camera controller module shall draw a white circle of 8 pixels radius at the anchor with four short rays pointing left, right, up and down.
+While a pan-orbit camera is in a user orbit motion and its anchor indicator is enabled or absent, the Hearth camera controller module shall draw, facing the camera, a white circle of 8 screen pixels radius at the anchor shifted toward the camera by that radius, and four white rays starting 1.5 radii from the centre to the left, right, up and down, each 0.6 radii long.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/anchor_indicator.rs:45`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/anchor_indicator.rs:56`; `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/anchor_indicator.rs:71`; `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/anchor_indicator.rs:77`.
 
 Bridge ops: OP-GL-LINES; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -544,9 +584,9 @@ Bridge ops: OP-GL-LINES; bridge gaps: none (groups and gaps are defined in desig
 
 ### Requirement: HXT-160 Independent skybox camera
 
-When a camera holds an independent skybox without a skybox camera, the Hearth camera controller module shall clear its clear colour, make it HDR and spawn an HDR skybox camera at the camera order minus 1000 that draws only the skybox at brightness 500 by default, follows the camera transform and viewport, uses the fixed or camera field of view, and is despawned with it.
+When a camera holds an independent skybox whose skybox camera is missing, the Hearth camera controller module shall set its clear colour to none, make it HDR and spawn an HDR skybox camera at its order plus the order offset, -1000 by default, that renders only the skybox at the set brightness, 500 by default, and rotation, then copy its transform, viewport and perspective projection with the fixed or camera field of view on each change, and despawn that camera once the camera loses its independent skybox.
 
-Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/independent_skybox.rs:127`, `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/independent_skybox.rs:86`.
+Source: Bevy v0.20.1 `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/independent_skybox.rs:140`; `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/independent_skybox.rs:148`; `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/independent_skybox.rs:211`; `crates/bevy_camera_controller/src/pan_orbit_camera/extensions/independent_skybox.rs:177`.
 
 Bridge ops: OP-GL-TEX; bridge gaps: BG-06 (groups and gaps are defined in design.md).
 

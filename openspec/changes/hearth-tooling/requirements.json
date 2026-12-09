@@ -18,8 +18,8 @@
     {
       "id": "HXT-002",
       "uid": "0579ed07-54bf-4f5a-ac42-bc8263af0900",
-      "statement": "When an event is added to an animation clip at a time, the Hearth animation module shall insert it into the event list of its target in ascending time order and set the clip duration to the larger of the current duration and that time.",
-      "statement_digest": "sha256-ears-utf8-v1:8dafd9c3e8db40f46948695f59300141ee199285ef5a0604a15c5d30f0cfc23e",
+      "statement": "When an event is added to an animation clip at a time, the Hearth animation module shall insert it into the event list of its target id, or into the root list for an event without a target id, at a position that keeps that list in ascending time order and set the clip duration to the larger of the current duration and that time.",
+      "statement_digest": "sha256-ears-utf8-v1:ac587337d67daa6b5539ebdf57a32aa75c1d984673b9005fda7e36fc018ee38d",
       "specification": "specs/animation-clips/spec.md#requirement-hxt-002-clip-events-are-kept-in-time-order",
       "check": [
         "bash",
@@ -32,8 +32,8 @@
     {
       "id": "HXT-003",
       "uid": "58206922-a5c0-46d7-b1eb-6607e10ae13c",
-      "statement": "When an animation clip is sampled for a property of a target at a time, the Hearth animation module shall return the clamped sample of the first curve of that target whose evaluator id matches the property, or an empty result for a target or property without a matching curve.",
-      "statement_digest": "sha256-ears-utf8-v1:203bf31b8b3769de22d340658409d456d07375b4a8ff29aa7300d36dc52a743a",
+      "statement": "When an animation clip is sampled for a property of a target at a time, the Hearth animation module shall return the sample, at the time clamped to the curve domain, of the first curve of that target whose evaluator id matches the property and whose sample has the value type of the property, or else an empty result.",
+      "statement_digest": "sha256-ears-utf8-v1:8690a11f1a59947358fa3e53cb2ba31d83271433da8c68521eb5cb10a897be1a",
       "specification": "specs/animation-clips/spec.md#requirement-hxt-003-clip-sampling-by-property",
       "check": [
         "bash",
@@ -60,8 +60,8 @@
     {
       "id": "HXT-005",
       "uid": "8f831f71-cba1-4c05-8ef6-b68409fd915e",
-      "statement": "While an entity holds an animation target id and an animated-by link to a player entity, the Hearth animation module shall animate that entity only from the active animations and graph of the linked player.",
-      "statement_digest": "sha256-ears-utf8-v1:f3ffb832150b60716f08a8213eba411851e017020044d382414b5d78ed581863",
+      "statement": "While an entity holds an animation target id and an animated-by link to a player entity, the Hearth animation module shall animate that entity only from the active animations and graph of the linked player, and leave it unanimated in any frame where the linked entity has no player with a graph handle or that graph is not loaded.",
+      "statement_digest": "sha256-ears-utf8-v1:d3537a6677a2482a7d4ba76c16c3b43fe4de4c4d23aa22a1274c3c232cde99ec",
       "specification": "specs/animation-clips/spec.md#requirement-hxt-005-animated-by-link-selects-the-player",
       "check": [
         "bash",
@@ -74,8 +74,8 @@
     {
       "id": "HXT-006",
       "uid": "6b9df58a-4e44-4de6-8dba-c3ff0a4786f3",
-      "statement": "When an animation event fires, the Hearth animation module shall trigger a clone of the event with an animation event trigger whose target is the player entity for an event added without a target id and the animated entity for an event added with a target id.",
-      "statement_digest": "sha256-ears-utf8-v1:3f7a543e2d28a25cb5d5327235fddb75136782403ec355fe697e89855df6b47e",
+      "statement": "When an unpaused active clip of a player graph passes the time of one of its events, the Hearth animation module shall trigger a clone of the event with an animation event trigger whose target is the player entity for an event added without a target id and the entity with that target id animated by that player for an event added with a target id.",
+      "statement_digest": "sha256-ears-utf8-v1:9f2ca306adf0a1da14c25a412f8d31d2e0b80734930eb3f0388ce80ee5732270",
       "specification": "specs/animation-clips/spec.md#requirement-hxt-006-animation-events-reach-the-player-or-the-target",
       "check": [
         "bash",
@@ -116,8 +116,8 @@
     {
       "id": "HXT-009",
       "uid": "b162fe67-71f5-4fc4-83d3-3c519c3af6fc",
-      "statement": "When an unpaused and unfinished active animation advances by a frame delta, the Hearth animation module shall store the old seek time as the last seek time, add the delta to the elapsed time, add the delta times the speed to the seek time, and wrap the seek time into the range 0 to the clip duration.",
-      "statement_digest": "sha256-ears-utf8-v1:7e963b6244a77027a87c9184b69724be87e79c735998686acf9695fef611b469",
+      "statement": "When an unpaused active animation with a loaded clip advances by a frame delta, the Hearth animation module shall clear the just-completed flag, store the old seek time as the last seek time and, for an animation not already finished, add the delta to the elapsed time and the delta times the speed to the seek time.",
+      "statement_digest": "sha256-ears-utf8-v1:53bc94ff3db4b8c92e96a90a18c14d12fd0585b22bde6f0781bc24432a0b2ad4",
       "specification": "specs/animation-playback/spec.md#requirement-hxt-009-advance-moves-the-seek-time",
       "check": [
         "bash",
@@ -130,8 +130,8 @@
     {
       "id": "HXT-010",
       "uid": "d6ae0ab6-9175-48a9-9d4a-91eff54b0aed",
-      "statement": "When an advance moves the seek time to or past the clip duration at positive speed or below 0 at negative speed, the Hearth animation module shall add 1 to the completion count and set the just-completed flag for that frame only.",
-      "statement_digest": "sha256-ears-utf8-v1:0ee2010102a38ac5bd1bbe4cb43ac420d0607ed2f7f10a231b133797a1e5edcf",
+      "statement": "When an advance of an unfinished active animation leaves the seek time at or above the clip duration with speed above 0 or below 0 with speed below 0, the Hearth animation module shall add 1 to the completion count and set the just-completed flag until the next advance of that animation.",
+      "statement_digest": "sha256-ears-utf8-v1:4c3509ae8f12f628c1ce10e7b9433c942cc46a86dc6bbf5dc10707045f72cd64",
       "specification": "specs/animation-playback/spec.md#requirement-hxt-010-completion-is-counted-on-crossing-the-clip-end",
       "check": [
         "bash",
@@ -144,8 +144,8 @@
     {
       "id": "HXT-011",
       "uid": "2662ecf3-04ea-4d54-a2e3-2a84a60b8a61",
-      "statement": "If the clip of an advancing active animation has duration 0, then the Hearth animation module shall set the seek time to 0 after the advance.",
-      "statement_digest": "sha256-ears-utf8-v1:e564497bc19a959544a7065040129314d8a3087a1983eb6b55eec7496bae017c",
+      "statement": "If the clip of an unpaused, unfinished active animation has duration 0, then the Hearth animation module shall set the seek time to 0 after the advance.",
+      "statement_digest": "sha256-ears-utf8-v1:fc1aa3ebf7cf288fe07276f86fd0db306040b9067e282a29859de42a2392da89",
       "specification": "specs/animation-playback/spec.md#requirement-hxt-011-zero-duration-clips-stay-at-time-0",
       "check": [
         "bash",
@@ -158,8 +158,8 @@
     {
       "id": "HXT-012",
       "uid": "dfc42484-7f07-418e-ac73-a9dca03f358e",
-      "statement": "While an active animation is paused, the Hearth animation module shall leave its elapsed time, seek time and completions unchanged on each advance.",
-      "statement_digest": "sha256-ears-utf8-v1:cb7f0cd77d3e515f238e094a70926d23420794417cb85a8338c2fa4176eae8b5",
+      "statement": "While an active animation is paused, the Hearth animation module shall leave its elapsed time, seek time, last seek time, completions and just-completed flag unchanged on each advance and trigger none of its clip events.",
+      "statement_digest": "sha256-ears-utf8-v1:f7ad25915438cf729d0c22d1136d57e2c9af19a2a588293d97320104ad541e8b",
       "specification": "specs/animation-playback/spec.md#requirement-hxt-012-paused-animations-do-not-advance",
       "check": [
         "bash",
@@ -172,8 +172,8 @@
     {
       "id": "HXT-013",
       "uid": "7a6c379a-31ba-44e1-af88-008fe6d44290",
-      "statement": "When an active animation is replayed or started again through the player, the Hearth animation module shall set its completions, elapsed time and seek time to 0 and clear its last seek time and just-completed flag.",
-      "statement_digest": "sha256-ears-utf8-v1:4773835aca8e3183b627e09c227b416f6686d6cf3644573239ded5153f675048",
+      "statement": "When an active animation is replayed or its node is started through the player, the Hearth animation module shall zero its completions, elapsed time and seek time, clear its last seek time and just-completed flag, and keep its weight, speed, repeat mode and paused state.",
+      "statement_digest": "sha256-ears-utf8-v1:786ee6da04be6dad4d0ee04081a59fc300d4a296f87c35d362311524499e3833",
       "specification": "specs/animation-playback/spec.md#requirement-hxt-013-replay-and-start-reset-playback",
       "check": [
         "bash",
@@ -186,8 +186,8 @@
     {
       "id": "HXT-014",
       "uid": "19dff0d9-3178-41a2-9256-b1cde5ff3b2b",
-      "statement": "When the seek time of an active animation is set with set_seek_time, the Hearth animation module shall set both the seek time and the last seek time to the given time, so that no event between the old and the new time fires.",
-      "statement_digest": "sha256-ears-utf8-v1:bbb09173b88a9583887d051b43d7405b5b55cac1c21a21f14b4f6feba7fc36b2",
+      "statement": "When the seek time of an active animation is set with set_seek_time, the Hearth animation module shall set both the seek time and the last seek time to the given time, so that no event between the old and the new time is reported.",
+      "statement_digest": "sha256-ears-utf8-v1:899a2f2f620ab3402138ac91be14695b75e712e8d5bd8ccac8f872b89e581063",
       "specification": "specs/animation-playback/spec.md#requirement-hxt-014-set-seek-time-skips-events",
       "check": [
         "bash",
@@ -200,9 +200,9 @@
     {
       "id": "HXT-015",
       "uid": "67aab37b-3fa8-4288-a33c-f6f433c2ea57",
-      "statement": "When an active animation is moved with seek_to, rewind, rewind_all or seek_all_by, the Hearth animation module shall keep the old seek time as the last seek time, so that the events between the old and the new time fire on the next update.",
-      "statement_digest": "sha256-ears-utf8-v1:1c60af10b3311121c7d325ce0f422a752dc0f479823bf94f5839610bfde73399",
-      "specification": "specs/animation-playback/spec.md#requirement-hxt-015-seek-to-and-rewind-fire-skipped-events",
+      "statement": "When an active animation is moved with seek_to, rewind, rewind_all or seek_all_by, the Hearth animation module shall store the old seek time as the last seek time and set the seek time to the target without clamping, so that the events between the two times are reported by a read before the next advance.",
+      "statement_digest": "sha256-ears-utf8-v1:f22cef58a7117bcbd5d0a8e6953a38e9a4e9bc8afa7972bdcebbde943ae6ac2c",
+      "specification": "specs/animation-playback/spec.md#requirement-hxt-015-seek-to-and-rewind-keep-the-old-time-for-events",
       "check": [
         "bash",
         "checks/requirement",
@@ -214,8 +214,8 @@
     {
       "id": "HXT-016",
       "uid": "48fafb0e-3fe6-4ea7-bd65-a67afd54640f",
-      "statement": "When play is called for an active node or stop is called for a node, the Hearth animation player shall return the active animation of that node unchanged for play and remove the node from the active animations for stop.",
-      "statement_digest": "sha256-ears-utf8-v1:a97f949e1534c3b8cb5fbe0e08971e6de553848e2002cdf465bce78c495caf84",
+      "statement": "When play is called for a node or stop is called for a node, the Hearth animation player shall return the active animation of an active node unchanged or insert a default one for an inactive node on play, and remove the node from the active animations on stop.",
+      "statement_digest": "sha256-ears-utf8-v1:b223b12d57bb2e147fe17e9ede2d5774816a2093c3e399956ffb70b5f9997834",
       "specification": "specs/animation-playback/spec.md#requirement-hxt-016-player-play-keeps-state-and-stop-removes",
       "check": [
         "bash",
@@ -242,8 +242,8 @@
     {
       "id": "HXT-018",
       "uid": "c582f5fa-4e58-4b10-9f84-9097eceb2d18",
-      "statement": "When animation transitions play a new node with a transition duration, the Hearth animation module shall add a transition for an unpaused previous main animation at its current weight with a decline of 1 divided by the duration in seconds per second, cancel any transition away from the new node, start the new node and make it the main animation.",
-      "statement_digest": "sha256-ears-utf8-v1:505d25153b21131833fdcd32511b460e18e6da2ebf67a11ae3ece0284b7ed4e3",
+      "statement": "When animation transitions play a new node with a transition duration, the Hearth animation module shall add a transition for an active and unpaused previous main animation at its current weight with a decline of 1 divided by the duration in seconds per second, cancel any transition away from the new node, start the new node and make it the main animation.",
+      "statement_digest": "sha256-ears-utf8-v1:a103967b75b0335891ba876c4cc6cc00727a7782a3304b1e8dbf565e4f87e5f7",
       "specification": "specs/animation-playback/spec.md#requirement-hxt-018-transition-play-fades-out-the-previous-animation",
       "check": [
         "bash",
@@ -256,8 +256,8 @@
     {
       "id": "HXT-019",
       "uid": "4c9b7432-29f5-459e-ba83-eb82425726f1",
-      "statement": "When animation transitions advance by a frame delta, the Hearth animation module shall lower each transition weight by its decline times the delta to no less than 0, give each transitioning animation from newest to oldest its transition weight times the remaining weight, and give the main animation the weight that remains.",
-      "statement_digest": "sha256-ears-utf8-v1:37ca4fefef566cf369859d1415fe9d511b809b32d704915455a3caec88412f8f",
+      "statement": "When animation transitions advance by a frame delta, the Hearth animation module shall lower each transition weight by its decline times the delta to no less than 0, give each active transitioning animation from newest to oldest its transition weight times the remaining weight, and give an active main animation the weight that remains.",
+      "statement_digest": "sha256-ears-utf8-v1:a93905f6fa121b3f42bae51dd604f9793313ce066ed153b8e443cbd4c8f3b209",
       "specification": "specs/animation-playback/spec.md#requirement-hxt-019-transition-weights-are-layered",
       "check": [
         "bash",
@@ -270,8 +270,8 @@
     {
       "id": "HXT-020",
       "uid": "556bdde1-158c-4648-a5c3-43f431555a9c",
-      "statement": "When a transition weight has reached 0, the Hearth animation module shall stop the transitioned animation on the player and remove the transition.",
-      "statement_digest": "sha256-ears-utf8-v1:7f0e250e61717c6297756a60c26ffb6f330575dece790d13bee0a3adf620da7e",
+      "statement": "When a transition weight is at or below 0 during transition expiry, the Hearth animation module shall stop the transitioned animation on the player and remove the transition.",
+      "statement_digest": "sha256-ears-utf8-v1:7f8f66b0fa90884b3b5bc991df5cc910b117d25caefef42366918bfd3489d8c6",
       "specification": "specs/animation-playback/spec.md#requirement-hxt-020-completed-transitions-stop-their-animation",
       "check": [
         "bash",
@@ -284,8 +284,8 @@
     {
       "id": "HXT-021",
       "uid": "78e95e21-d84a-47ba-8d32-87f59de870b7",
-      "statement": "When the animation plugin is added, the Hearth animation module shall register the clip and graph assets and the graph loader and run graph threading, transition advance, animation advance, target animation, untargeted event triggers and transition expiry as a chain in PostUpdate in the animation system set before transform propagation.",
-      "statement_digest": "sha256-ears-utf8-v1:859a38475221868ca3be870dd9df1fd8b2b6efd44053d7007fa7f091857248a7",
+      "statement": "When the animation plugin is added, the Hearth animation module shall register the clip and graph assets and the graph loader, and run graph threading before asset events, then transition advance, animation advance, target animation, untargeted event triggers and transition expiry as a chain in PostUpdate in the animation system set before transform propagation.",
+      "statement_digest": "sha256-ears-utf8-v1:5b5150dd06e919454e4e95d47b67250f7ac0e2547b03d2963463ca8944e6986c",
       "specification": "specs/animation-playback/spec.md#requirement-hxt-021-animation-plugin-schedule",
       "check": [
         "bash",
@@ -312,8 +312,8 @@
     {
       "id": "HXT-023",
       "uid": "ace9c16d-c077-4377-b173-562de777cf90",
-      "statement": "When a clip, blend or additive blend node is added under a parent with a weight, the Hearth animation module shall append a node of that kind with that weight and the given mask, add an edge from the parent to it, and return the index of the new node.",
-      "statement_digest": "sha256-ears-utf8-v1:66d0616f5a228f1aecee0f8295983d686df8a7c7a391b273a7828fd004438679",
+      "statement": "When a clip, blend or additive blend node is added under a parent with a weight, the Hearth animation module shall append a node of that kind with that weight and mask 0, or the given mask for the forms that take a mask, add an edge from the parent to it, and return the index of the new node, which equals the node count before the call.",
+      "statement_digest": "sha256-ears-utf8-v1:2032d3d7e33bd3b2dc73ac16188383d8673eca177c35b409dc526ce83674712d",
       "specification": "specs/animation-graph/spec.md#requirement-hxt-023-adding-graph-nodes",
       "check": [
         "bash",
@@ -340,8 +340,8 @@
     {
       "id": "HXT-025",
       "uid": "bd582f38-8f76-4b7e-87fe-f9c2902ee07e",
-      "statement": "When a target is added to mask group n or a node gains or loses mask group n, the Hearth animation module shall set or clear bit n of the 64-bit target mask or node mask accordingly.",
-      "statement_digest": "sha256-ears-utf8-v1:dac3104248d8fbdd980224690b0905474d57852f1cd7ef683391e21e4977d87a",
+      "statement": "When a target is added to mask group n, or a node gains or loses mask group n, for n from 0 to 63, the Hearth animation module shall set bit n of the 64-bit target mask, keeping the bits already set, or set or clear bit n of the node mask accordingly.",
+      "statement_digest": "sha256-ears-utf8-v1:d7e01e04d81ae0e18e69ab68c615f9ba80bbfbfe04a2ffc9f71c57d946fcfe6e",
       "specification": "specs/animation-graph/spec.md#requirement-hxt-025-mask-bits",
       "check": [
         "bash",
@@ -354,8 +354,8 @@
     {
       "id": "HXT-026",
       "uid": "40665bd1-e603-4af0-9a45-9ba1c1ac15d1",
-      "statement": "While a target belongs to a mask group whose bit is set in the accumulated mask of a clip node, the accumulated mask being the union of the node masks on the path from the root to the node, the Hearth animation module shall leave that clip out of the evaluation of that target.",
-      "statement_digest": "sha256-ears-utf8-v1:854f36542e3ac08086a4d807d4ce9d4e618d9b66d0403b85394888de5310599d",
+      "statement": "While a target belongs to a mask group whose bit is set in the accumulated mask of a clip node, the accumulated mask being the union of the node masks on the path from the root to the node including its own, the Hearth animation module shall leave that clip, its curves and its targeted events, out of the evaluation of that target.",
+      "statement_digest": "sha256-ears-utf8-v1:c0ce0e75db8be8318782152b19e3b2ff1b05a244dbfa8fb65e077ffb83d6c58b",
       "specification": "specs/animation-graph/spec.md#requirement-hxt-026-masked-clips-skip-a-target",
       "check": [
         "bash",
@@ -396,8 +396,8 @@
     {
       "id": "HXT-029",
       "uid": "0a950580-66c6-4017-a492-e1eabc783700",
-      "statement": "When an asset with the extension animgraph or animgraph.ron is loaded, the Hearth animation module shall parse it as a RON serialized graph, load each referenced clip path as a dependency and build a graph with the same nodes, weights, masks, edges, root and mask groups.",
-      "statement_digest": "sha256-ears-utf8-v1:a9a3e9e3c536875c421798f9cab0c9b88af83b7dae7eeca931818f0825de0dde",
+      "statement": "When an asset with the extension animgraph or animgraph.ron is loaded, the Hearth animation module shall parse it as a RON serialized graph, load each referenced clip path as a dependency and build a graph with the same nodes in the same index order, weights, masks, edges, root and mask groups.",
+      "statement_digest": "sha256-ears-utf8-v1:429f9611396e8d09827df823d076a8005150e4854fe975afa6dd63baf07b7175",
       "specification": "specs/animation-graph/spec.md#requirement-hxt-029-graph-asset-loading",
       "check": [
         "bash",
@@ -410,8 +410,8 @@
     {
       "id": "HXT-030",
       "uid": "7280700e-dc01-4605-ac9b-02d09c3f2bbe",
-      "statement": "If a graph asset cannot be read or parsed, then the Hearth animation module shall fail the load with an error that names the I/O, RON or spanned RON cause.",
-      "statement_digest": "sha256-ears-utf8-v1:83bdcd61eaee87a90e8d21055db0a5259f7f40ff0929581f5999578afc77b8bb",
+      "statement": "If a graph asset cannot be read or parsed, then the Hearth animation module shall fail the load with an I/O error for a read failure and a spanned RON error, carrying the position, for a RON syntax or shape error.",
+      "statement_digest": "sha256-ears-utf8-v1:5a34f9b6bc0a1cb746b0353973d60dba786211c730128282187037605173b1ff",
       "specification": "specs/animation-graph/spec.md#requirement-hxt-030-graph-loading-errors",
       "check": [
         "bash",
@@ -424,8 +424,8 @@
     {
       "id": "HXT-031",
       "uid": "ffb13b91-7ac5-4436-9c73-d587887dbbaf",
-      "statement": "When an animation graph is added, modified or loaded with its dependencies, or a clip it uses changes, the Hearth animation module shall rebuild the graph evaluation order as a postorder traversal from the root with the children of each node sorted by node index.",
-      "statement_digest": "sha256-ears-utf8-v1:9c2e0515c2d2fc4ce9d3222f422479f9a3c7c183d686697d042717fd6d92a634",
+      "statement": "When an animation graph is added, modified or loaded with its dependencies, the Hearth animation module shall rebuild its evaluation order as a postorder traversal from the root that visits the children of each node in descending node index order and records the children of each node in ascending node index order.",
+      "statement_digest": "sha256-ears-utf8-v1:8e8ae3cd4b3851e6c94afdef91a25b5b977273f42a8341be9b36b88dcfb556f4",
       "specification": "specs/animation-graph/spec.md#requirement-hxt-031-threaded-graph-rebuild",
       "check": [
         "bash",
@@ -452,8 +452,8 @@
     {
       "id": "HXT-033",
       "uid": "81b3afe2-1b56-4d78-888a-68bc1379a1a6",
-      "statement": "When a graph evaluation order is rebuilt, the Hearth animation module shall build for each animated target a subgraph in postorder that keeps the clip nodes whose clip has curves or events for that target and the blend and add nodes with at least one kept child, and only edges between kept nodes.",
-      "statement_digest": "sha256-ears-utf8-v1:7fd60c01e5fc82605a2ef3c53fa27d6e585e91a301996849b6165023a3a59906",
+      "statement": "When a graph evaluation order is rebuilt, or a clip that the graph uses is added, modified or loaded with its dependencies, the Hearth animation module shall build, for each target id with curves in a loaded clip of the graph, a subgraph in evaluation order that keeps the clip nodes whose loaded clip has curves or events for that target and the blend and add nodes with a kept child, and only edges to kept nodes.",
+      "statement_digest": "sha256-ears-utf8-v1:0e72f70be2801a3e0f68f325d8eb144e7be7e2d1037d20a500aef7e20e6c828b",
       "specification": "specs/animation-graph/spec.md#requirement-hxt-033-per-target-subgraphs",
       "check": [
         "bash",
@@ -466,8 +466,8 @@
     {
       "id": "HXT-034",
       "uid": "804e8cc9-d275-4885-bfb6-d7ccfcbe271c",
-      "statement": "When animatable scalar, vector or colour inputs are blended, the Hearth animation module shall start from zero and, in input order, add the weight times the value for an additive input and interpolate linearly toward the value by the weight for any other input.",
-      "statement_digest": "sha256-ears-utf8-v1:210d999fa77e90317640c9fe2b70870cb1ab3fedd75b7a913d8ef3dca42df3a3",
+      "statement": "When scalar, vector or LinearRgba, Srgba, Laba, Oklaba or Xyza colour inputs are blended, the Hearth animation module shall start from the default value of the type (zero for scalars and vectors, white for LinearRgba and Srgba, (1, 0, 0, 1) for Laba and Oklaba and (0, 0, 0, 1) for Xyza) and, in input order, add the weight times the value for an additive input and otherwise interpolate linearly, unclamped, toward the value by the weight.",
+      "statement_digest": "sha256-ears-utf8-v1:46826f88cc0d973496117c7d64f244d4601d7918038f83dfa632e81438800ddb",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-034-vector-and-colour-blending",
       "check": [
         "bash",
@@ -480,8 +480,8 @@
     {
       "id": "HXT-035",
       "uid": "fe65342a-207f-4235-825f-11ffbcad2caa",
-      "statement": "When quaternion or 2D rotation values are interpolated or blended, the Hearth animation module shall use shortest-path spherical interpolation from the identity start, with an additive input applied as the spherical interpolation from identity to the input by its weight multiplied onto the accumulated rotation.",
-      "statement_digest": "sha256-ears-utf8-v1:5c35705c6b7a6c8eeed27ebb4870aa35210ad6b6609fd1f46a0057003a618db3",
+      "statement": "When quaternion or 2D rotation values are interpolated or blended, the Hearth animation module shall use shortest-path spherical interpolation, blending from the identity toward each non-additive input by its weight and premultiplying by the identity-to-input interpolation by weight for each additive input.",
+      "statement_digest": "sha256-ears-utf8-v1:a895559fce9f89045cf0fc66b4da642c5962619d6a9d2d67643675ba01f93e25",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-035-rotation-interpolation-and-blending",
       "check": [
         "bash",
@@ -494,8 +494,8 @@
     {
       "id": "HXT-036",
       "uid": "5c3f0308-8d9c-4476-8c18-75982eea306e",
-      "statement": "When boolean values are blended, the Hearth animation module shall return the value of the input with the largest weight, or false for an empty input list.",
-      "statement_digest": "sha256-ears-utf8-v1:5252382e1ec855324cf80efc846ef86f1d68397a86b2f80a347ec159e057de05",
+      "statement": "When boolean values are blended, the Hearth animation module shall return the value of the input with the largest weight, taking the last of equally weighted inputs, ranking a NaN weight below every number, and returning false for an empty input list.",
+      "statement_digest": "sha256-ears-utf8-v1:58f6c530ce486a481929470f834d975fe8f5b2e1a88c3b5ea4a75dcfc9163979",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-036-boolean-blending",
       "check": [
         "bash",
@@ -508,8 +508,8 @@
     {
       "id": "HXT-037",
       "uid": "aab63a08-2dfa-4cad-bfb1-f8ffff61c466",
-      "statement": "When transforms are interpolated or blended, the Hearth animation module shall treat translation and scale as vectors and rotation as a quaternion, each with its own blending rule.",
-      "statement_digest": "sha256-ears-utf8-v1:d4d55810d4f9cd20c1ef2f6325e7a91b4544a00cb135fcad118a4a137f8c9bb4",
+      "statement": "When transforms are interpolated or blended, the Hearth animation module shall apply the vector rule to translation and scale and the quaternion rule to rotation, blending from a zero translation, a zero scale and an identity rotation.",
+      "statement_digest": "sha256-ears-utf8-v1:73804eb0acbce826c5329b99b632f1997c2c7e9f50fe010a68aa430c34f116b8",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-037-transform-blending",
       "check": [
         "bash",
@@ -522,8 +522,8 @@
     {
       "id": "HXT-038",
       "uid": "bd96fe65-e50e-4f9d-a730-d3209ff86274",
-      "statement": "When interpolate_with_cubic_bezier is evaluated, the Hearth animation module shall form control points p1 as p0 plus d0 times the duration over 3 and p2 as p3 minus d3 times the duration over 3 and return the de Casteljau evaluation of the cubic at t.",
-      "statement_digest": "sha256-ears-utf8-v1:3a9ed37d518408a219cd804680431c5ded277cb0f4461fe81b8ac369b3b35f01",
+      "statement": "When interpolate_with_cubic_bezier is evaluated, the Hearth animation module shall form p1 as p0 plus d0 times the duration over 3 and p2 as p3 minus d3 times the duration over 3 by additive blending, and return the de Casteljau evaluation of the cubic at t.",
+      "statement_digest": "sha256-ears-utf8-v1:9d8c324f6d121903306900be486ad8e2e96c7f1834ce7c6a3d4f1b6ccce7786b",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-038-cubic-bezier-from-endpoint-derivatives",
       "check": [
         "bash",
@@ -550,8 +550,8 @@
     {
       "id": "HXT-040",
       "uid": "d7c08525-bd47-4d01-b93d-260632201396",
-      "statement": "If an animated field names a field that its struct component lacks, a tuple index at or past the field count, or a component that is not a struct, then the Hearth animation module shall abort the construction with an error.",
-      "statement_digest": "sha256-ears-utf8-v1:932ec187e8ce3840a981b99cb2de38acb7d94bb667ed34f2d7172f1941f226a4",
+      "statement": "If an animated field names a field its struct component lacks, a tuple field name that is not a decimal index below the field count, or a component that is not a struct or tuple struct, then the Hearth animation module shall abort the construction.",
+      "statement_digest": "sha256-ears-utf8-v1:9fd732f2a177dc444c8f550b6f14d5cf7d0910521f2343398d0bc8ca900832b5",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-040-invalid-animated-field-names",
       "check": [
         "bash",
@@ -564,8 +564,8 @@
     {
       "id": "HXT-041",
       "uid": "a7d99d58-1bf7-48a8-8ae2-9d08b10f77a3",
-      "statement": "If a target lacks the component of an animated property when the evaluated value is written, then the Hearth animation module shall log a component-not-present warning and continue with the other properties and targets.",
-      "statement_digest": "sha256-ears-utf8-v1:7fd4f0aae7b6160dc06e576e16305085d60f5f4b272292a50cd1a5e03abda040",
+      "statement": "If a target lacks the component of an animated property when evaluated values are written, then the Hearth animation module shall log an animation-application-failed warning, stop writing to that target for the frame, and continue with the other targets.",
+      "statement_digest": "sha256-ears-utf8-v1:94bae243e60295e9cf7501838ce0faa0389c26e1feffc1e6ed54af875e4bf601",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-041-missing-animated-component",
       "check": [
         "bash",
@@ -578,8 +578,8 @@
     {
       "id": "HXT-042",
       "uid": "1a75fe7c-589e-4d76-9269-268f21ea37e5",
-      "statement": "When a blend node is evaluated for a target, the Hearth animation module shall combine the values its children pushed, interpolating each into the running result by its weight divided by the running weight sum, and push the result with the weight of the blend node.",
-      "statement_digest": "sha256-ears-utf8-v1:7c7e521568a414fb49750d49dfabe82b5804fc1f66ad0532d102b663cdf0a8bb",
+      "statement": "When a blend node is evaluated for a target, the Hearth animation module shall take the first child value as the running result, interpolate each further child value into it by its weight over the running weight sum, and push the result with the blend node weight, pushing nothing for a blend node none of whose children pushed a value.",
+      "statement_digest": "sha256-ears-utf8-v1:40e08c9aa2a247b00b73cba0d252700306980760266e48091d9c44789bcbb9b0",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-042-blend-node-evaluation",
       "check": [
         "bash",
@@ -592,8 +592,8 @@
     {
       "id": "HXT-043",
       "uid": "14239bb8-beb3-4b9c-a1f4-9dab8355ae7f",
-      "statement": "When an additive blend node is evaluated for a target, the Hearth animation module shall add each child value scaled by its weight to the running result and push the result with the weight of the node.",
-      "statement_digest": "sha256-ears-utf8-v1:c74d10d60708f26344fe7fffa64ae7240706dc883ff7d2d9321b461661f18e71",
+      "statement": "When an additive node is evaluated for a target, the Hearth animation module shall accumulate each child value as an additive blend input weighted by its child weight, starting from the first child value times its weight, and push the result with the node weight, pushing nothing for an additive node none of whose children pushed a value.",
+      "statement_digest": "sha256-ears-utf8-v1:c4df39d935a6215ed0680af3753651ddb3d4ec4a263c06699a4510cbf867108b",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-043-additive-node-evaluation",
       "check": [
         "bash",
@@ -606,8 +606,8 @@
     {
       "id": "HXT-044",
       "uid": "7afd7d56-6053-4789-b6e1-7e22d0d12646",
-      "statement": "When a clip node with a nonzero active weight is evaluated for a target, the Hearth animation module shall sample each curve of the target clamped at the seek time of the active animation and push the value with a weight equal to the active weight times the node weight.",
-      "statement_digest": "sha256-ears-utf8-v1:a2946afdf36e709805d54d4cab094f5879cb1c25e758a6216ac4bfb493b8c300",
+      "statement": "When a clip node whose active animation has nonzero weight and is not masked out for the target is evaluated, the Hearth animation module shall sample each target curve clamped at the seek time and push the value with weight active weight times node weight.",
+      "statement_digest": "sha256-ears-utf8-v1:858eb0f870e79e939b54ae00082c2206408835d1938309ac4ee561eb4c7ed7d5",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-044-clip-node-sampling",
       "check": [
         "bash",
@@ -620,8 +620,8 @@
     {
       "id": "HXT-045",
       "uid": "1e759061-ad33-42c2-8cfa-255895310030",
-      "statement": "When an animatable curve wraps a curve of property values, the Hearth animation module shall report the curve domain as its domain, sample it clamped, and route its values to the evaluator of its property.",
-      "statement_digest": "sha256-ears-utf8-v1:8bb5a07f13bb38dc51ed1fb69d172423450761035cb3ab693ffe96ecbbe851da",
+      "statement": "When an animatable curve wraps a curve of property values, the Hearth animation module shall report the curve domain as its domain, sample with the time clamped to that domain, and route its values to the evaluator of its property.",
+      "statement_digest": "sha256-ears-utf8-v1:fee462bf83d2423abae1061b8c19e09d0c9146af547458e3ca2da900e38ce427",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-045-curve-adapters",
       "check": [
         "bash",
@@ -634,8 +634,8 @@
     {
       "id": "HXT-046",
       "uid": "e4cf8a81-96bd-471f-a16a-699172beaec9",
-      "statement": "When an animatable keyframe curve is sampled, the Hearth animation module shall interpolate between the two neighbouring keyframes with the interpolation of the value type and return the first or last keyframe value outside the keyframe times.",
-      "statement_digest": "sha256-ears-utf8-v1:93daf61caa903b728c6f71da0dffa9c3ff2f5b50eb7e6e599af22f8ae7888ae3",
+      "statement": "When an animatable keyframe curve is sampled with clamping, the Hearth animation module shall interpolate between the two neighbouring keyframes with the interpolation of the value type and return the first or last keyframe value outside the keyframe times.",
+      "statement_digest": "sha256-ears-utf8-v1:6fe4242c7d67c9d3fa97d63f9af33a18211c40afc04e544b6ff8eaa5e1e3d263",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-046-animatable-keyframe-curves",
       "check": [
         "bash",
@@ -662,8 +662,8 @@
     {
       "id": "HXT-048",
       "uid": "7ce1d7c0-646b-4855-b7db-a612a5962270",
-      "statement": "When a cubic keyframe curve is sampled between keyframes, the Hearth animation module shall apply glTF cubic spline interpolation using the value and out-tangent of the earlier keyframe and the in-tangent and value of the later keyframe scaled by the keyframe interval, and return the keyframe value at or outside the keyframe times.",
-      "statement_digest": "sha256-ears-utf8-v1:5b8618e935a39b8ec559bcb26dc310624a01d62f94e7a0ffd2f7f4e2c379be2f",
+      "statement": "When a cubic keyframe curve is sampled, the Hearth animation module shall apply glTF cubic Hermite interpolation from the earlier value and out-tangent to the later in-tangent and value, tangents multiplied by the keyframe interval, and return the keyframe value at or outside the keyframe times.",
+      "statement_digest": "sha256-ears-utf8-v1:51be2cd1f5ce0f660e1e3763442f4ea914cf2a359434a5df7080c1c8db518b5c",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-048-cubic-spline-keyframe-curves",
       "check": [
         "bash",
@@ -718,8 +718,8 @@
     {
       "id": "HXT-052",
       "uid": "f526171e-fcb3-45ca-b448-0a54783c7741",
-      "statement": "When a weights curve is evaluated for a target, the Hearth animation module shall sample every morph target weight at the seek time, blend the weights element by element through the graph and write them to the morph weights of the target.",
-      "statement_digest": "sha256-ears-utf8-v1:e2593651114a0b00b61840eff4061a497d60d94b2371cf4522bf3995e644ba2f",
+      "statement": "When a weights curve is evaluated for a target, the Hearth animation module shall sample every morph target weight clamped at the seek time, blend the weights element by element through the graph and write them to the morph weights of the target up to the shorter list.",
+      "statement_digest": "sha256-ears-utf8-v1:3cf4a36783dae979b161d850537a6377913df6393a5647f0c55c1b938fea62b2",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-052-morph-weight-curves",
       "check": [
         "bash",
@@ -732,8 +732,8 @@
     {
       "id": "HXT-053",
       "uid": "8fed5ff5-7f68-4497-a028-20e4676858fb",
-      "statement": "When an unpaused animation advances forward without wrapping, the Hearth animation module shall fire, in ascending time order, the clip events with a time at or after the last seek time and before the new seek time, plus every later event in the frame in which the animation finishes.",
-      "statement_digest": "sha256-ears-utf8-v1:db15c46970eb2c08714d200e0ee566b2ccbf00ef334a22aead7ecb6870a103a7",
+      "statement": "When an unpaused animation advances forward without wrapping, the Hearth animation module shall fire in ascending time order the clip events at or after the last seek time and before the new seek time, plus every later event in the frame in which it finishes.",
+      "statement_digest": "sha256-ears-utf8-v1:c4090fe7961fd4d644c6d10f6bc147ab2d480fd7fcf318b22e2ce4907171eae9",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-053-forward-event-window",
       "check": [
         "bash",
@@ -746,8 +746,8 @@
     {
       "id": "HXT-054",
       "uid": "ec47bee7-abb8-4639-948d-d18f6d26f27c",
-      "statement": "When an animation wraps past a clip end within a frame, the Hearth animation module shall fire the events from the last seek time to that end and then the events from the opposite end to the new seek time, in playback direction order.",
-      "statement_digest": "sha256-ears-utf8-v1:e95ac54809658a6f8a66d43ab1c42d9de9e2fd91c8977e39b51e2e4d9a406484",
+      "statement": "When an unpaused animation wraps past a clip end within a frame, the Hearth animation module shall fire the events from the last seek time to that end and then the events from the opposite end to the new seek time, in playback direction order.",
+      "statement_digest": "sha256-ears-utf8-v1:d793c3862c1dbb35bedc404ed99b057c6e991284690e0a4afb75815cb5476490",
       "specification": "specs/animation-evaluation/spec.md#requirement-hxt-054-wrapping-and-reverse-event-windows",
       "check": [
         "bash",
@@ -774,8 +774,8 @@
     {
       "id": "HXT-056",
       "uid": "ddb959b7-7c74-40a5-a59f-f031aea29aa7",
-      "statement": "When a gizmo config is created with default values, the Hearth gizmo module shall set it enabled with depth bias 0, the default render layers, line width 2, perspective scaling off, solid line style, no line joints and animation offset 0.",
-      "statement_digest": "sha256-ears-utf8-v1:98269a9fdbd199f427aee94e25aea0a3a973213d4b6280920695b0c012a1a104",
+      "statement": "When a gizmo config is created with default values, the Hearth gizmo module shall set it enabled with depth bias 0, render layers holding only layer 0, line width 2, perspective scaling off, solid line style, no line joints and animation offset 0.",
+      "statement_digest": "sha256-ears-utf8-v1:0b82dbfe155a5d75b74dcfac17173defb2f6b1560eaea36d502099036432ec58",
       "specification": "specs/gizmos-core/spec.md#requirement-hxt-056-gizmo-config-defaults",
       "check": [
         "bash",
@@ -788,8 +788,8 @@
     {
       "id": "HXT-057",
       "uid": "7894eb65-9f48-4033-80c0-e2e0fb8e1b3f",
-      "statement": "When a gizmo config group is registered or inserted, the Hearth gizmo module shall store the gizmo config and the group value keyed by the group type, returned by typed and type-erased lookups and by iteration.",
-      "statement_digest": "sha256-ears-utf8-v1:9d86fe3e79df1ce1b44b023999ccc4f7cb87fd6f77f40e104185562ddcf42339",
+      "statement": "When a gizmo config group is registered or inserted, the Hearth gizmo module shall store the gizmo config and the group value keyed by the group type, replacing any earlier pair for that type, and return them by typed and type-erased lookups, which give nothing for an absent type and by iteration.",
+      "statement_digest": "sha256-ears-utf8-v1:d2be5300003ee3bafb62ddb5a012650dfabde64f242ea7600797f72dd4fd90db",
       "specification": "specs/gizmos-core/spec.md#requirement-hxt-057-gizmo-config-store",
       "check": [
         "bash",
@@ -802,8 +802,8 @@
     {
       "id": "HXT-058",
       "uid": "bd48cb8b-1092-4bd7-a27f-30dc41013182",
-      "statement": "If config or config_mut is called for a group that is not registered, then the Hearth gizmo module shall abort with an error naming the group and telling the caller to call init_gizmo_group.",
-      "statement_digest": "sha256-ears-utf8-v1:56167f89b9914e25bb1dc24cd3ecb09700b1f7610be573403c105a0afaa44bc5",
+      "statement": "If config or config_mut is called for a group that is not in the config store, then the Hearth gizmo module shall abort with an error naming the group type path and telling the caller to call init_gizmo_group.",
+      "statement_digest": "sha256-ears-utf8-v1:018efb68d7b9382725dc30d8177019e37c32e4bee98cabe1f50d6f120af31052",
       "specification": "specs/gizmos-core/spec.md#requirement-hxt-058-unregistered-config-group-lookup",
       "check": [
         "bash",
@@ -816,8 +816,8 @@
     {
       "id": "HXT-059",
       "uid": "d596c30b-a8b2-44cf-a3f9-7c48e7528422",
-      "statement": "When init_gizmo_group runs for a group that is not yet initialised, the Hearth gizmo module shall register a default config, reserve a handle slot for the group in registration order, create its frame, fixed and swap storages and add its context and mesh update systems, and do nothing for a group already initialised.",
-      "statement_digest": "sha256-ears-utf8-v1:4062b818d263cf1d060a064741ad23cafed1f7f848354e06e9172165ff84416a",
+      "statement": "When init_gizmo_group is called for a group without a frame storage, the Hearth gizmo module shall store a default config and group value for it, replacing any stored pair, append an empty handle slot in registration order, create its frame, fixed and fixed swap storages and add its fixed context and mesh update systems, and do nothing for a group that already has one.",
+      "statement_digest": "sha256-ears-utf8-v1:df0b3ca934745bc5d053a4f452d374be387fe9e444f0de2352bdc37423b9b57b",
       "specification": "specs/gizmos-core/spec.md#requirement-hxt-059-gizmo-group-initialisation",
       "check": [
         "bash",
@@ -830,8 +830,8 @@
     {
       "id": "HXT-060",
       "uid": "0306265d-70a8-438e-9b4c-503dbba89418",
-      "statement": "When insert_gizmo_config is called with a group value and a config, the Hearth gizmo module shall initialise the group and replace its stored config and group value with the given ones.",
-      "statement_digest": "sha256-ears-utf8-v1:482a6a82dae1c069b97adef1028b60e12bc05ae7b88901cfc1dfd1ba82729b27",
+      "statement": "When insert_gizmo_config is called with a group value and a config, the Hearth gizmo module shall run init_gizmo_group for the group and then replace its stored config and group value with the given ones.",
+      "statement_digest": "sha256-ears-utf8-v1:79dbf1dca92aafab0abd33259eafb17810808b1ed01271de1369269459608249",
       "specification": "specs/gizmos-core/spec.md#requirement-hxt-060-gizmo-config-insertion",
       "check": [
         "bash",
@@ -844,8 +844,8 @@
     {
       "id": "HXT-061",
       "uid": "9a290c11-22be-41e9-afb6-ce4c07f0e234",
-      "statement": "While the config of a gizmo group is disabled, the Hearth gizmo module shall discard every draw call made through the gizmo system parameter of that group.",
-      "statement_digest": "sha256-ears-utf8-v1:c85fac65d85d1412fa985b4612c9560c51fbccc047463b08056f9e58659de5bd",
+      "statement": "While the config of a gizmo group was disabled when a system fetched the gizmo system parameter of that group, the Hearth gizmo module shall make every drawing method of that parameter return without recording anything for that system run.",
+      "statement_digest": "sha256-ears-utf8-v1:36ef008b7abb9fbb62fabdbcb47c401d0f3da4e56ed8c51b07ecf459a61c070f",
       "specification": "specs/gizmos-core/spec.md#requirement-hxt-061-disabled-groups-discard-draws",
       "check": [
         "bash",
@@ -858,8 +858,8 @@
     {
       "id": "HXT-062",
       "uid": "01bf95ce-be1d-4689-b2bc-55b2353fe504",
-      "statement": "If a system requests the gizmo system parameter of a group that is not registered, then the Hearth gizmo module shall fail parameter validation with a message naming the group.",
-      "statement_digest": "sha256-ears-utf8-v1:143029867f7ed20c17fcdf9125a44f42f9c1e19d49d2f337981773a00070f0b9",
+      "statement": "If a system requests the gizmo system parameter of a group whose config is not in the config store, then the Hearth gizmo module shall fail parameter validation with a non-skip error naming the group and init_gizmo_group, so the system does not run and the error goes to the error handler, which panics by default.",
+      "statement_digest": "sha256-ears-utf8-v1:3aa119ab692dcb95fea7be044561f8ef4eab6e1399543cb6ca4066f306bbd06c",
       "specification": "specs/gizmos-core/spec.md#requirement-hxt-062-unregistered-group-parameter",
       "check": [
         "bash",
@@ -872,8 +872,8 @@
     {
       "id": "HXT-063",
       "uid": "f26e11f2-0487-433d-8ec1-bda96cc75fe2",
-      "statement": "When gizmo meshes update in the Last schedule, the Hearth gizmo module shall move the lines and strips collected for a group in that frame into the gizmo asset of the group and leave the frame storage empty.",
-      "statement_digest": "sha256-ears-utf8-v1:2472502c6f230a3aa5957398ec9043827f9980fd056c601719b52eef0bc22f21",
+      "statement": "When gizmo meshes update in the Last schedule and the frame storage of a group holds list or strip positions, the Hearth gizmo module shall move all its positions and colours into the gizmo asset of the group handle slot, or, for an empty slot, into a new enabled asset stored in that slot, and leave the frame storage empty.",
+      "statement_digest": "sha256-ears-utf8-v1:5de80c280b4524f1540f3e97d8c89934e91c71e1f8cf8149af0bcdb79ae02466",
       "specification": "specs/gizmos-core/spec.md#requirement-hxt-063-immediate-mode-gizmos-last-one-frame",
       "check": [
         "bash",
@@ -886,8 +886,8 @@
     {
       "id": "HXT-064",
       "uid": "0ff4dcac-feb6-4176-86e7-3ead6656e632",
-      "statement": "If a gizmo group drew no lines and no strips in a frame, then the Hearth gizmo module shall clear the handle slot of that group for that frame.",
-      "statement_digest": "sha256-ears-utf8-v1:379ca763886945d6870198896808a6e30815b16f1b910e588f05d15d28376233",
+      "statement": "If the frame storage of a gizmo group holds no list and no strip positions when gizmo meshes update, then the Hearth gizmo module shall empty the handle slot of that group for that frame, keeping the slot at its registration position.",
+      "statement_digest": "sha256-ears-utf8-v1:c31988ace453e54b4c62026245f9afe4787c50dac224725b63034eb4a6a0a941",
       "specification": "specs/gizmos-core/spec.md#requirement-hxt-064-empty-frames-clear-the-group-handle",
       "check": [
         "bash",
@@ -900,8 +900,8 @@
     {
       "id": "HXT-065",
       "uid": "1e380a3f-fc9c-428c-8075-d5d2923d35cb",
-      "statement": "When gizmos are drawn in FixedMain, the Hearth gizmo module shall keep them from the end of that fixed step until the next run of the fixed main loop and add them to the lines of every frame rendered in between.",
-      "statement_digest": "sha256-ears-utf8-v1:1bd0b98568732f86177dfbb37557a2cdeaca7d912b5b61b9a6b5200322dc57e8",
+      "statement": "When a fixed step runs, the Hearth gizmo module shall clear the fixed storage of each group at FixedFirst, move the gizmos drawn in that step into it at FixedLast with the frame storage swapped out around the fixed loop, and append the fixed storage to the frame storage before gizmo meshes update in each frame up to the next fixed step.",
+      "statement_digest": "sha256-ears-utf8-v1:535de7ddc504aeab0a2d7e9af6764a9b338faab52639c1fb75301b097ed0b850",
       "specification": "specs/gizmos-core/spec.md#requirement-hxt-065-fixed-step-gizmo-contexts",
       "check": [
         "bash",
@@ -928,8 +928,8 @@
     {
       "id": "HXT-067",
       "uid": "e35bc72f-9c81-40f8-9a1c-3dd4876ffb4d",
-      "statement": "When lines are drawn into the global gizmo buffer outside any system, the Hearth gizmo module shall move them into the default group before the gizmo meshes update in the Last schedule of the same frame.",
-      "statement_digest": "sha256-ears-utf8-v1:ae5577793a6c2e9f81bd25b639da800df164f169319245339066aeafa8f5f395",
+      "statement": "When lines are drawn into the global gizmo buffer, the Hearth gizmo module shall take everything in that buffer in the Last schedule before gizmo meshes update and append it to the frame storage of the default group without checking whether the default group is enabled.",
+      "statement_digest": "sha256-ears-utf8-v1:4f4ba946519bd5a1065faab0a5df55ed1773eed67a318186c529867c73c8cc5e",
       "specification": "specs/gizmos-core/spec.md#requirement-hxt-067-global-gizmos",
       "check": [
         "bash",
@@ -942,8 +942,8 @@
     {
       "id": "HXT-068",
       "uid": "8dbc4c76-fc6d-49e4-9589-8ed661347cd5",
-      "statement": "While an entity holds a gizmo component with a gizmo asset handle, the Hearth gizmo module shall draw the lines of that asset every frame with the line config and depth bias of the component, transformed by the global transform of the entity.",
-      "statement_digest": "sha256-ears-utf8-v1:a25c3b1838792ab2fca22268a5a674928f86a27db34cc3ecc619e2bf145d232c",
+      "statement": "While an entity holds a gizmo component, the Hearth gizmo module shall extract it every frame for drawing with the gizmo asset of its handle, its line config and depth bias, the entity global transform as world-from-local and the entity render layers or else layer 0, independent of any gizmo group config.",
+      "statement_digest": "sha256-ears-utf8-v1:57bfe2e629c4477aa92bb46e88398c4fb0e8ced91b9c1a115f06f9bfe9f1e969",
       "specification": "specs/gizmos-core/spec.md#requirement-hxt-068-retained-gizmo-component",
       "check": [
         "bash",
@@ -956,8 +956,8 @@
     {
       "id": "HXT-069",
       "uid": "e35c3ddc-cefb-4a3b-b8ad-5e2fc19ce33a",
-      "statement": "The Hearth gizmo module shall derive the debug colour of an entity as the sequentially dispersed OKLCH colour of the entity index.",
-      "statement_digest": "sha256-ears-utf8-v1:d5d95cb4210dd092fa6028502a52229f6ffa4d15036861b9bd1243efd0696351",
+      "statement": "The Hearth gizmo module shall derive the debug colour of an entity as the OKLCH colour with lightness 0.75, chroma 0.1, alpha 1 and hue equal to the entity index times 2654435769 with 32-bit wrapping, times 360 divided by 4294967295 degrees.",
+      "statement_digest": "sha256-ears-utf8-v1:57d8b53ba44b7b98b11c577ba6636d5dea1bd53bff9766a26aab4b6edb47850a",
       "specification": "specs/gizmos-core/spec.md#requirement-hxt-069-debug-colour-from-entity",
       "check": [
         "bash",
@@ -970,8 +970,8 @@
     {
       "id": "HXT-070",
       "uid": "ec5033f9-c31e-4f47-be5c-996633877e4a",
-      "statement": "When the gizmo plugin is added, the Hearth gizmo module shall register the gizmo asset, the gizmo handles resource and the default group and add the AABB, frustum, global and skinned mesh bounds gizmo plugins.",
-      "statement_digest": "sha256-ears-utf8-v1:c98b5a8778f2506ede3e6f9e60d57b8dbe490bd0d569d196ae16868dde699e00",
+      "statement": "When the gizmo plugin is added, the Hearth gizmo module shall register the gizmo asset, the gizmo handles resource and the default group, add the AABB, frustum and global gizmo plugins, and add the skinned mesh bounds gizmo plugin only where the mesh feature is built.",
+      "statement_digest": "sha256-ears-utf8-v1:a285d6ea1280bdaea5c691249c9fb90fe10adfd6adce334b8d3f35742184c074",
       "specification": "specs/gizmos-core/spec.md#requirement-hxt-070-gizmo-plugin-contents",
       "check": [
         "bash",
@@ -984,8 +984,8 @@
     {
       "id": "HXT-071",
       "uid": "0f795d1b-2658-4bec-97a7-fac2dc4f3b75",
-      "statement": "When a line, ray or 2D line is drawn, the Hearth gizmo module shall append its two end points, a ray ending at its start plus its vector, with one colour per end to the list buffer of the group, using the same colour at both ends for a single-colour draw and the two given colours for a gradient draw.",
-      "statement_digest": "sha256-ears-utf8-v1:20d5c078cd5e28dc5ca1e06ab2d003270f64d9d338e71d071dcb884c21812413",
+      "statement": "When a line, ray, 2D line or 2D ray is drawn in an enabled group, the Hearth gizmo module shall append its start and end points, a ray ending at its start plus its vector and a 2D point taking z 0, to the list buffer of the group with one colour per end, using the given colour at both ends for a single-colour draw and the two given colours for a gradient draw.",
+      "statement_digest": "sha256-ears-utf8-v1:450182438658583f7998a83cd663796e3ec5c410560cb95fb9c98691f82cce44",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-071-line-segments",
       "check": [
         "bash",
@@ -998,8 +998,8 @@
     {
       "id": "HXT-072",
       "uid": "3fd0b938-a3a4-479c-be95-264c61cb6fb2",
-      "statement": "When a line strip is drawn, the Hearth gizmo module shall append its points to the strip buffer followed by one point with NaN coordinates and a NaN colour, so that consecutive strips stay unconnected.",
-      "statement_digest": "sha256-ears-utf8-v1:eb7a7912c27576e975469e994cb3bed724f2af57ea849b98ec07b4572ab11788",
+      "statement": "When a line strip is drawn in an enabled group, the Hearth gizmo module shall append its points to the strip buffer, each with the given colour or for a gradient strip its own colour, followed by one point with NaN coordinates and a NaN colour, so that an empty strip appends only that separator and consecutive strips stay unconnected.",
+      "statement_digest": "sha256-ears-utf8-v1:4bc8a9165c31b31780ea80dfb2864e2aa85c09c4b6e11350f2a385933ba471c7",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-072-line-strips-are-separated-by-nan",
       "check": [
         "bash",
@@ -1012,8 +1012,8 @@
     {
       "id": "HXT-073",
       "uid": "ca0dd518-a715-4478-a599-0b0a15ffcd1f",
-      "statement": "When a line loop is drawn, the Hearth gizmo module shall draw it as a strip of its points followed by its first point, drawing nothing for an empty point list.",
-      "statement_digest": "sha256-ears-utf8-v1:b2964cd0e0de503a1e03786d3353d5ab6fffc984cb78fea0843b91f580066e16",
+      "statement": "When a line loop is drawn in an enabled group, the Hearth gizmo module shall draw it as one line strip of its points followed again by its first and second points, so that a single point yields that point twice and an empty point list appends only the strip separator.",
+      "statement_digest": "sha256-ears-utf8-v1:93c9b6475c4d114f5d91b0ce359f0639d8d62908d88d6ba943bb19e3e346133d",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-073-line-loops-close-on-the-first-point",
       "check": [
         "bash",
@@ -1026,8 +1026,8 @@
     {
       "id": "HXT-074",
       "uid": "7ea79af4-c6d0-41c1-9ea3-10968530dd74",
-      "statement": "When a rectangle, cube or 3D axis-aligned box is drawn, the Hearth gizmo module shall draw the outline of its corners at its isometry and size as line segments and strips in the given colour.",
-      "statement_digest": "sha256-ears-utf8-v1:ff11f85b1a9e776d73a04eecb30be14925f08e45220a01d845c4a621158cb996",
+      "statement": "When a rectangle, 2D rectangle, cube or 3D axis-aligned box is drawn in an enabled group, the Hearth gizmo module shall draw a rectangle as a line loop of its corners at plus and minus half its size under the isometry, and draw a cube from the unit cube corners at plus and minus 0.5, or a box from its minimum and maximum corners, under the given transform as a 10-point strip around the front face, across to and around the back face, plus 3 front-to-back segments in the list buffer.",
+      "statement_digest": "sha256-ears-utf8-v1:49292737e628eb2ca8cd78633587fc1cc3f02d473faf9c00e0c10d327ebc5c62",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-074-rectangles-cubes-and-boxes",
       "check": [
         "bash",
@@ -1040,8 +1040,8 @@
     {
       "id": "HXT-075",
       "uid": "1e45ccf6-96c6-4897-9db0-eb7b110acd83",
-      "statement": "When an arrow is drawn from a start to an end, the Hearth gizmo module shall draw the shaft and four tip lines of the set tip length, one tenth of the arrow length by default, and with the double end option the same tip at the start.",
-      "statement_digest": "sha256-ears-utf8-v1:95d7909ee3831c7de0949a1c5b56502d003aa1429d945cfd5679fb6818cec737",
+      "statement": "When an arrow is drawn from a start to an end in an enabled group, the Hearth gizmo module shall draw the shaft as one segment, or for a double-ended arrow as two segments from the midpoint to each end, and draw four tip segments of the set tip length, by default one tenth of the start-to-end distance, from the end pointing back at 45 degrees to the shaft, plus four such tip segments at the start for a double-ended arrow.",
+      "statement_digest": "sha256-ears-utf8-v1:fa8e0bce61d11a541108a690dd1f19f7695302a89f54ed22ce939e8c99028181",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-075-arrows",
       "check": [
         "bash",
@@ -1054,8 +1054,8 @@
     {
       "id": "HXT-076",
       "uid": "875a433f-ddea-4efd-944a-ed42ace875fc",
-      "statement": "When axes are drawn for a transform with a base length, the Hearth gizmo module shall draw arrows from the transformed origin to the transformed unit X, Y and, for 3D, Z points scaled by the base length in red, green and blue.",
-      "statement_digest": "sha256-ears-utf8-v1:2938e669ba0cb06db1576eae691b6d18c4f35a7208f8b8e23a515f100fa5efdf",
+      "statement": "When axes are drawn for a transform with a base length, the Hearth gizmo module shall draw default arrows from the transformed origin to the transformed points at the base length along local X, Y and, for 3D axes only, Z, coloured basic red, basic green with sRGB green 0.502 and basic blue, keeping only the X and Y coordinates of those points for 2D axes.",
+      "statement_digest": "sha256-ears-utf8-v1:4dccf3d08fba9b6d955f0773bb3d61e5baf802f7ba1721cea40baae5c31078e3",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-076-coordinate-axes",
       "check": [
         "bash",
@@ -1068,8 +1068,8 @@
     {
       "id": "HXT-077",
       "uid": "b0672566-19f3-4b5f-b77b-b163e99a8333",
-      "statement": "When an arc is drawn with an angle and a radius, the Hearth gizmo module shall draw a strip of resolution plus 1 points on the arc, with the set resolution or by default the ceiling of 32 times the absolute angle over a full turn.",
-      "statement_digest": "sha256-ears-utf8-v1:883ca567f9da62771510593724b37d5f331aeca61f5d66b3e0334b46a5a0e4be",
+      "statement": "When an arc is drawn with an angle and a radius at an isometry in an enabled group, the Hearth gizmo module shall draw a strip of resolution plus 1 evenly spaced points at the radius, starting at local +Y and turning counterclockwise by the angle for a 2D arc and starting at local +X turning around local +Y by the angle clamped to one full turn either way for a 3D arc, using the set resolution or by default the ceiling of 32 times the absolute angle over a full turn.",
+      "statement_digest": "sha256-ears-utf8-v1:1e1bfc6669ce64c3cb3b945141c8b78ec4a267efae5ebd23d11443a3ec44f14e",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-077-arcs",
       "check": [
         "bash",
@@ -1082,8 +1082,8 @@
     {
       "id": "HXT-078",
       "uid": "18563a91-6c69-4a33-b3e6-3f35a53f16b0",
-      "statement": "When a short or long arc is drawn between two points about a centre, the Hearth gizmo module shall draw the arc from the first point that turns toward the second point through the smaller or the larger angle with the radius of the first point.",
-      "statement_digest": "sha256-ears-utf8-v1:f02fbe23b373d226e663611773ed3b068d1b52a631d295516485ae0fa6cecb47",
+      "statement": "When a short or long arc is drawn from a first point to a second point around a centre, the Hearth gizmo module shall draw an arc of radius equal to the distance from the centre to the first point, starting at the first point, through the signed angle between the two directions for a short 2D arc or that angle minus a full turn for a long 2D arc, and through the unsigned angle for a short 3D arc or a full turn minus a nonzero angle for a long 3D arc.",
+      "statement_digest": "sha256-ears-utf8-v1:9ef6a6936114006ba80b10b76247936afa45d95c456fa65bf5cd623a222d558b",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-078-arcs-between-points",
       "check": [
         "bash",
@@ -1096,8 +1096,8 @@
     {
       "id": "HXT-079",
       "uid": "4918b7d0-4179-4944-86e6-2a4dfb946979",
-      "statement": "When a circle, ellipse or sphere is drawn, the Hearth gizmo module shall draw its outline loops with the set resolution, 32 segments by default, drawing a sphere as three great circles in the planes of its local axes.",
-      "statement_digest": "sha256-ears-utf8-v1:5c7a6255a36fd695b8f2a96e25874f68dc8cf0ec49e4f28bb7cb3b07167e9dcf",
+      "statement": "When a circle, ellipse or sphere is drawn in an enabled group, the Hearth gizmo module shall draw a circle or ellipse as a closed strip of resolution plus 1 points at its half sizes along local X and Y starting at local +Y, in the local XY plane for 3D, with the set resolution or 32 by default, and draw a sphere as three such circles of its radius perpendicular to its local X, Y and Z axes.",
+      "statement_digest": "sha256-ears-utf8-v1:5e2a6e76255ef38906f26b5be4146a21c233c68c80451b7f105bf8476c4edaf4",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-079-circles-ellipses-and-spheres",
       "check": [
         "bash",
@@ -1110,8 +1110,8 @@
     {
       "id": "HXT-080",
       "uid": "6a5ce014-630a-48fa-ac79-a09c57197fe8",
-      "statement": "When a cross is drawn at an isometry with a half size, the Hearth gizmo module shall draw one segment per local axis through the centre from minus to plus the half size.",
-      "statement_digest": "sha256-ears-utf8-v1:ebb18186b169e579abcc916871affa6b780d39e2a8378a6cb6b01495722754a9",
+      "statement": "When a cross is drawn at an isometry with a half size, the Hearth gizmo module shall draw one segment per local axis, X, Y and for a 3D cross Z, from plus to minus the half size along that axis under the isometry.",
+      "statement_digest": "sha256-ears-utf8-v1:52720e96f6056d9ce109ec328fff2c00af99a2a3a356978f9bd55c888c7207a6",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-080-crosses",
       "check": [
         "bash",
@@ -1124,8 +1124,8 @@
     {
       "id": "HXT-081",
       "uid": "26120491-ea83-4ff1-8075-2bea8e7dbbe2",
-      "statement": "When a curve is drawn with a sequence of parameter values, the Hearth gizmo module shall draw a strip through the curve samples at those parameters, coloured by the colour sampled at each point for gradient curves.",
-      "statement_digest": "sha256-ears-utf8-v1:654f3e6ccb7c0dc8aa86c7010e232e388f762e11208385ab39a0caa68a4e8959",
+      "statement": "When a curve is drawn with a sequence of parameter values, the Hearth gizmo module shall draw one strip through the curve samples at those parameters in order, dropping parameters outside the curve domain, with the given colour or for a gradient curve the colour paired with each kept parameter.",
+      "statement_digest": "sha256-ears-utf8-v1:9720aea48ca34f755acd37073adb32eb5db81c09f55dba9175a97278646138c0",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-081-curves",
       "check": [
         "bash",
@@ -1138,8 +1138,8 @@
     {
       "id": "HXT-082",
       "uid": "66de7e28-e1fa-4ee2-ad19-c4c3db1ef4e9",
-      "statement": "When a grid is drawn with a cell count and spacing, the Hearth gizmo module shall draw the inner lines of the grid centred on its isometry, sheared by the skew, and draw the outer edges only on the axes where outer edges are switched on.",
-      "statement_digest": "sha256-ears-utf8-v1:7c6cb9ce82826fdfcc3eb8da91847c6756d083364574cf71449952f476ccbaa0",
+      "statement": "When a grid is drawn with cell counts, spacing, skew and per-axis outer edge switches, the Hearth gizmo module shall draw segments along each axis centred on the isometry, the cell count minus 1 but at least 1 per perpendicular axis, or the cell count plus 1 where that axis has outer edges on, spaced by the spacing offset by the tangents of the skew angles, a 2D grid treating its third axis as 0 cells with outer edges on.",
+      "statement_digest": "sha256-ears-utf8-v1:b5e17dfcf4edffc0d945ec5287306066a77256182b750daff2d356f6cd24b753",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-082-grids",
       "check": [
         "bash",
@@ -1152,8 +1152,8 @@
     {
       "id": "HXT-083",
       "uid": "efce1bd3-e726-4670-b5f5-82427caed915",
-      "statement": "When a rounded rectangle or cuboid is drawn, the Hearth gizmo module shall draw its straight edges and corner arcs with the set arc resolution, 8 by default, and the set corner radius, one tenth of the smallest side by default, drawing a plain rectangle or cuboid for radius 0.",
-      "statement_digest": "sha256-ears-utf8-v1:bcfdf4d15c4a202010530f5055a801aceb27b8b7ea4fd7c19b35fb51ad204794",
+      "statement": "When a rounded rectangle or rounded cuboid is drawn, the Hearth gizmo module shall take the set corner radius, by default one tenth of the smallest size component, limited in magnitude to the smallest half size, draw a rectangle with quarter-arc corners of the set arc resolution, 8 by default, joined by straight edges, concave for a negative radius, as one line for zero area and as a plain rectangle for radius 0, and draw a cuboid as two such rectangles per axis, or as a cube for radius 0.",
+      "statement_digest": "sha256-ears-utf8-v1:56d2ca0893e095a48f10603f83472179d1059f1bee04841c6a05a348a2af2407",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-083-rounded-rectangles-and-cuboids",
       "check": [
         "bash",
@@ -1166,8 +1166,8 @@
     {
       "id": "HXT-084",
       "uid": "a9065e65-8074-4c77-97ed-b691a219e4fa",
-      "statement": "When a 2D primitive shape is drawn, the Hearth gizmo module shall draw its outline at the isometry, with circular shapes at the set resolution, 32 segments by default, annuli with inner and outer resolutions, and lines and rays extended to a length of 100000 with an optional arrow.",
-      "statement_digest": "sha256-ears-utf8-v1:e105f93c6230a4d5697a054877bed740a276611ce28a99f6b0ef0da96de87658",
+      "statement": "When a 2D circle, ellipse, annulus, arc, circular sector, circular segment, capsule, rectangle, rhombus, triangle, polygon, regular polygon or polyline primitive is drawn at an isometry, the Hearth gizmo module shall draw its outline, circles, ellipses and both annulus circles at the set resolutions, 32 by default, arcs at the default arc resolution, rectangles, rhombi, triangles, polygons and regular polygons as line loops with a repeated closing polygon vertex dropped, and a polyline as an open strip.",
+      "statement_digest": "sha256-ears-utf8-v1:83ca677d2f1a343f52defcfc357557d14fa8e561ffe089662574d4048b9c8642",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-084-2d-primitives",
       "check": [
         "bash",
@@ -1180,8 +1180,8 @@
     {
       "id": "HXT-085",
       "uid": "9f0bdb3d-653c-47cd-80f5-c86a1c926d77",
-      "statement": "When a 3D primitive shape is drawn, the Hearth gizmo module shall draw its outline at the isometry with the set resolution, by default 5 segments for round shapes and 4 for capsules, and planes as grids with the given cell count and spacing.",
-      "statement_digest": "sha256-ears-utf8-v1:6904da01351d965fc7944ae89a9a7a7b4874fbd4f9fe1c4c45b6353f4f28b1e9",
+      "statement": "When a 3D sphere, cylinder, cone, conical frustum, capsule or torus primitive is drawn at an isometry, the Hearth gizmo module shall draw its outline with the set resolution, by default 32 segments per sphere circle, 5 segments per circle for cylinders, cones, conical frusta and tori, and 4 cross-section segments for capsules, whose two cap circles keep 32 segments.",
+      "statement_digest": "sha256-ears-utf8-v1:e6630faafaa4e9d52a14c989e9ae415f778f0989a2be2addc73a535d9c91a35e",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-085-3d-primitives",
       "check": [
         "bash",
@@ -1194,8 +1194,8 @@
     {
       "id": "HXT-086",
       "uid": "8c49135e-df0a-4201-b376-67e7e9d17b90",
-      "statement": "When stroke text is laid out with a font size, the Hearth gizmo module shall scale the Simplex glyphs by the font size over 21, advance by the glyph advance for the 95 characters from space to tilde and by the space advance for other characters, expand tabs to 4 spaces and move down by 1.3 times the scaled height of 28 per new line.",
-      "statement_digest": "sha256-ears-utf8-v1:73a3d19c69f6c352d655759f201cce0bae43531ba3aad689f3f42809d3fb83de",
+      "statement": "When stroke text is laid out with a font size, the Hearth gizmo module shall scale the Simplex glyphs by the font size over 21, advance each character from space to tilde by its glyph advance and any other character by the space advance of 16, move a tab to the next multiple of 4 space advances, move down by 1.3 times the scaled glyph height of 28 per newline, and measure the text as its widest line by its line count times that line height.",
+      "statement_digest": "sha256-ears-utf8-v1:78f3b966692d9350af21df7d4487ce9a625648abfec9212bbd9e1363de012c9f",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-086-stroke-text-layout",
       "check": [
         "bash",
@@ -1208,8 +1208,8 @@
     {
       "id": "HXT-087",
       "uid": "4f4b4f54-91a8-4ef6-bb0a-38fc89d55e20",
-      "statement": "When stroke text is drawn at an isometry with an anchor, the Hearth gizmo module shall draw every glyph stroke as a line strip offset so that the anchor point of the text bounds lies at the isometry origin, using the colour of each section for text sections.",
-      "statement_digest": "sha256-ears-utf8-v1:39f11676e58948b1cd1f246f1f37b60cd11c5dba8da394f8b323076b273d66da",
+      "statement": "When stroke text is drawn at an isometry with an anchor and a font size, the Hearth gizmo module shall draw each glyph stroke of 2 or more points as one line strip, repeating the second point of a closed stroke, in the colour of its text section, offset by the measured text size times the difference of (-0.5, 0.5) and the anchor so that the anchor point of the text bounds lies at the isometry origin.",
+      "statement_digest": "sha256-ears-utf8-v1:3acca5192ec0da477c038af03b62258fd7a12ad9979ba4700decb84c9f64b752",
       "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-087-stroke-text-drawing",
       "check": [
         "bash",
@@ -1222,8 +1222,8 @@
     {
       "id": "HXT-088",
       "uid": "e6695ddb-7a3d-4266-8d9f-15cf9949c6c5",
-      "statement": "When the AABB gizmo group has draw_all set, the Hearth gizmo module shall draw the AABB of every entity with an AABB, and otherwise only of entities with a show-AABB component, in the component colour, else the group default colour, else the debug colour of the entity.",
-      "statement_digest": "sha256-ears-utf8-v1:f10b6f653cc511d2be1a92cdfd023da90202919a80d4fb6bc072a4103e156ef3",
+      "statement": "The Hearth gizmo module shall draw, at its global transform, the AABB of every entity whose view visibility is present and true and that has a show-AABB component, and also, with draw_all set in the AABB gizmo group, of every other such visible entity with an AABB, in the component colour, else the group default colour, else the debug colour of the entity.",
+      "statement_digest": "sha256-ears-utf8-v1:09de17156c8a4cf2149c2f7c940cea843483585c5e0f8872370e1898cd3aacfd",
       "specification": "specs/gizmos-overlays/spec.md#requirement-hxt-088-bounding-box-gizmos",
       "check": [
         "bash",
@@ -1236,8 +1236,8 @@
     {
       "id": "HXT-089",
       "uid": "c5973e6b-959d-4c57-ae34-c19d5ee5c4f6",
-      "statement": "When the frustum gizmo group has draw_all set, the Hearth gizmo module shall draw the frustum of every entity with a frustum, and otherwise only of entities with a show-frustum component, using the same colour priority as AABB gizmos.",
-      "statement_digest": "sha256-ears-utf8-v1:df477c368d0d2d59598ae88723d4cc8f5c2b81046bdf3294a7f747c8c5af5edd",
+      "statement": "The Hearth gizmo module shall draw the 12 edges of the frustum of every entity with a show-frustum component, and also, with draw_all set in the frustum gizmo group, of every other entity with a frustum, without a visibility check, skipping a frustum whose corners are undefined, using the same colour priority as AABB gizmos.",
+      "statement_digest": "sha256-ears-utf8-v1:67afdadd0b46397ebf2dbe61a329bfedb69e49ce0b5d6129a7d9d8c66c9f13d5",
       "specification": "specs/gizmos-overlays/spec.md#requirement-hxt-089-frustum-gizmos",
       "check": [
         "bash",
@@ -1250,8 +1250,8 @@
     {
       "id": "HXT-090",
       "uid": "220b9b92-bd29-49b6-ae70-067c6437a757",
-      "statement": "When the skinned mesh bounds gizmo group has draw_all set, the Hearth gizmo module shall draw the per-joint bounds of every skinned mesh, and otherwise only of meshes with a show component, in the component colour or else the group default colour, white by default.",
-      "statement_digest": "sha256-ears-utf8-v1:92572d2cfbfb6e82be222ed7e13483aa3ed3a513c6f8767f9b4a533cc845c510",
+      "statement": "The Hearth gizmo module shall draw, for every skinned mesh entity with dynamic skinned mesh bounds and a show component, and also, with draw_all set in the skinned mesh bounds gizmo group, for every other such entity, each joint AABB stored in its loaded mesh asset, placed by the joint global transform times the joint inverse bindpose and skipping joints that lack either, in the component colour or else the group default colour, white by default.",
+      "statement_digest": "sha256-ears-utf8-v1:2fa5ff51f9ef863f14f5eb97b6f217eaf91315e72a9276a2adeab603ebf125c4",
       "specification": "specs/gizmos-overlays/spec.md#requirement-hxt-090-skinned-mesh-bound-gizmos",
       "check": [
         "bash",
@@ -1292,8 +1292,8 @@
     {
       "id": "HXT-093",
       "uid": "53a3c36b-ba51-478d-81b2-ed400d8c65e2",
-      "statement": "While no drag is active, the Hearth gizmo module shall mark as hovered the handle with the smallest screen distance from the cursor below the hit distance, among the axis segments, the axis rings sampled at 64 points and the view handle, preferring an axis over the view handle at equal distance.",
-      "statement_digest": "sha256-ears-utf8-v1:be131dc4e2a15d5cc5618b29242266770a1a1867b7c5adeb696385a251e7e7dc",
+      "statement": "While no drag is active and one focused entity, a camera and the cursor exist, the Hearth gizmo module shall mark as hovered the handle nearest the cursor in pixels below the hit distance, using the axis segments in translate and scale mode, the 64-sample axis rings in rotate mode and the view handle, scaled by camera distance times a positive screen scale factor, keeping the first of X, Y, Z on ties and an axis over the view handle at equal distance, else none.",
+      "statement_digest": "sha256-ears-utf8-v1:f8c88c322a9340c2dbbbda1a543dae33c58bf176a0a63e4da5cdfa78c4e804a5",
       "specification": "specs/gizmos-overlays/spec.md#requirement-hxt-093-transform-gizmo-hover",
       "check": [
         "bash",
@@ -1306,8 +1306,8 @@
     {
       "id": "HXT-094",
       "uid": "ba135f38-ad32-4366-8eee-27a77cb16885",
-      "statement": "The Hearth gizmo module shall use the first camera with a transform gizmo camera component, or else the only camera, and skip hover and drag with a single warning for several cameras of which none is marked.",
-      "statement_digest": "sha256-ears-utf8-v1:23cf91d0744883964b1ed946762a2a883bbf9a9fea0a44e14002a09e4f63bdc9",
+      "statement": "The Hearth gizmo module shall resolve the camera of each of the hover and drag systems to the first camera with a transform gizmo camera component, with one warning per system for two or more marked cameras, else the only camera, else no camera, which skips that system run, with one warning per system for two or more cameras none of which is marked.",
+      "statement_digest": "sha256-ears-utf8-v1:66cd0448ae16b20c6c9ef50b2dd204b9ad058f61362e1124ca7ac6bdf3916b75",
       "specification": "specs/gizmos-overlays/spec.md#requirement-hxt-094-transform-gizmo-camera-choice",
       "check": [
         "bash",
@@ -1320,8 +1320,8 @@
     {
       "id": "HXT-095",
       "uid": "e6ac5e9d-d6cd-41fa-a065-061fe2b11d51",
-      "statement": "When the primary button is pressed over a hovered axis and the cursor moves, the Hearth gizmo module shall translate the focused entity by the cursor ray movement projected onto the axis, or onto the camera-facing plane for the view handle, rounded to the set translation snap increment.",
-      "statement_digest": "sha256-ears-utf8-v1:4ba4488741da1f90c2aee559ee00c676d77e93823e868660816a319493409c54",
+      "statement": "While a translate drag started by pressing the left mouse button over a hovered handle is active and the button stays pressed, the Hearth gizmo module shall set the focused entity translation to its drag-start translation plus the cursor ray movement projected onto the dragged axis with that distance rounded to any set translation snap increment, or for the view handle plus the movement in the camera-facing plane with each component of the result rounded to the increment.",
+      "statement_digest": "sha256-ears-utf8-v1:9aec22e5099a5766917c04e362cf84ff9564af17a573260cc2188977684974ac",
       "specification": "specs/gizmos-overlays/spec.md#requirement-hxt-095-transform-gizmo-translation-drag",
       "check": [
         "bash",
@@ -1334,8 +1334,8 @@
     {
       "id": "HXT-096",
       "uid": "7471658b-779a-416d-8457-6ce85b56456b",
-      "statement": "While a rotate drag is active, the Hearth gizmo module shall rotate the start rotation of the focused entity about the dragged axis by the signed angle between the start and current cursor directions in the rotation plane, rounded to the set rotation snap increment.",
-      "statement_digest": "sha256-ears-utf8-v1:6aa03c32a7585f416eeec25cd00191ac5433a62840d7e5464e697c7b555ec5a7",
+      "statement": "While a rotate drag is active and the left mouse button stays pressed, the Hearth gizmo module shall set the focused entity rotation to the drag-start rotation premultiplied by a rotation around the dragged axis, or the camera forward axis for the view ring, by the signed angle from the drag-start to the current cursor direction in the plane through the gizmo origin, rounded to any set rotation snap increment in radians.",
+      "statement_digest": "sha256-ears-utf8-v1:b44a4821d52874b3f465589eb62b89ce3710370f2918d57af2e9bd9a85118a61",
       "specification": "specs/gizmos-overlays/spec.md#requirement-hxt-096-transform-gizmo-rotation-drag",
       "check": [
         "bash",
@@ -1348,8 +1348,8 @@
     {
       "id": "HXT-097",
       "uid": "1889a606-e63f-45fe-abdf-9fc4ea2d51d9",
-      "statement": "While a scale drag is active, the Hearth gizmo module shall scale the dragged axis by the ratio of the current and start distances along the axis, or all axes by the exponential of the view-handle drag times the sensitivity, keep every scale component at 0.01 or more, and round to the set scale snap increment with the increment as minimum.",
-      "statement_digest": "sha256-ears-utf8-v1:0d0181be0c8a06f97ecfd593c863967c2909c3e0d8ae046ca341380f4af5b63c",
+      "statement": "While a scale drag is active and the left mouse button stays pressed, the Hearth gizmo module shall scale the drag-start scale of the dragged axis by 1 plus the sensitivity times the start-relative change of the projected cursor distance, or all axes by e to the view-handle drag distance times the sensitivity, keep changed components at 0.01 or more, and with a scale snap round the dragged axis, or every axis to the rounded X for the view handle, to at least the increment.",
+      "statement_digest": "sha256-ears-utf8-v1:2e87db51ebee1d240bab0f9549aaa721a9d2503d712d327dcb1fc2347a5e0a39",
       "specification": "specs/gizmos-overlays/spec.md#requirement-hxt-097-transform-gizmo-scale-drag",
       "check": [
         "bash",
@@ -1362,8 +1362,8 @@
     {
       "id": "HXT-098",
       "uid": "50327a7e-d3b7-4ea0-a0ce-3221880f3024",
-      "statement": "Where cursor confinement is on, the Hearth gizmo module shall save the cursor grab mode and request confined grab mode at the start of a transform gizmo drag and restore the saved mode at the release of the primary button.",
-      "statement_digest": "sha256-ears-utf8-v1:59d6577d3e50772eff891cca1c2410bed05fc5714eba2c5551f417869c22108c",
+      "statement": "Where cursor confinement is on, when a transform gizmo drag starts, the Hearth gizmo module shall save the primary window cursor grab mode and set it to confined, and restore the saved mode on the first later drag system run that finds the left mouse button not pressed.",
+      "statement_digest": "sha256-ears-utf8-v1:b62818e0422c255247a15137afe48a9b4e78beca93697aa550d9e69937a3989f",
       "specification": "specs/gizmos-overlays/spec.md#requirement-hxt-098-cursor-confinement-during-drags",
       "check": [
         "bash",
@@ -1390,8 +1390,8 @@
     {
       "id": "HXT-100",
       "uid": "b0e894bd-5cdd-4c11-9e98-6b5ade128a71",
-      "statement": "When the FPS overlay plugin is added, the Hearth dev tools module shall add the missing frame time diagnostics and frame time graph plugins, spawn the overlay at z index 2147483615 and log a warning for a refresh interval below 50 milliseconds.",
-      "statement_digest": "sha256-ears-utf8-v1:ab0f81cc0c86efa9d7fb1a7f4c8999c806ab47328e33ddc23f6df98ecdf5c557",
+      "statement": "When the FPS overlay plugin is built, the Hearth dev tools module shall add each of the frame time diagnostics and frame time graph plugins that is not already added, log a warning for a configured refresh interval below 50 milliseconds, and spawn the overlay root at startup with global z index 2147483615 and picking ignored.",
+      "statement_digest": "sha256-ears-utf8-v1:7b08a988bca765a3aaeea96b1e21ccc15c49c87ee5b364a44d2b580afa8f7027",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-100-fps-overlay-plugin-setup",
       "check": [
         "bash",
@@ -1404,8 +1404,8 @@
     {
       "id": "HXT-101",
       "uid": "26a4bf72-a742-4d22-b719-abe74b74a1ce",
-      "statement": "While the FPS overlay is enabled, the Hearth dev tools module shall replace the FPS value text at each refresh interval with the smoothed FPS diagnostic rounded to 2 decimals.",
-      "statement_digest": "sha256-ears-utf8-v1:511b908e60529cf335239043e43e6423f4b6f9d116bb5748edc317050b9361f7",
+      "statement": "When the refresh interval captured at plugin build elapses, the Hearth dev tools module shall write the smoothed FPS diagnostic formatted with 2 decimals into the FPS value text span regardless of the enabled flag, leaving the text unchanged for an FPS diagnostic without samples.",
+      "statement_digest": "sha256-ears-utf8-v1:c282e53c31bee8ab38cf95a16b6b9c5f46f51f91683e678551b9fccbf6357850",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-101-fps-text-refresh",
       "check": [
         "bash",
@@ -1418,8 +1418,8 @@
     {
       "id": "HXT-102",
       "uid": "13b50b2d-bf3d-45fd-ada3-09da8c3d4b5e",
-      "statement": "While the FPS overlay is disabled, the Hearth dev tools module shall hide the FPS text.",
-      "statement_digest": "sha256-ears-utf8-v1:d0790b0901d0379a4c4b0c2aad62b9d9010cc498958d2ce32f333a45978b6f20",
+      "statement": "When the FPS overlay config changes, the Hearth dev tools module shall set the FPS text node to display none for enabled false and to the default display for enabled true, skipping the update on builds without a frame time graph node, such as wasm32 without the webgpu feature.",
+      "statement_digest": "sha256-ears-utf8-v1:82d4a8c2519787294c4a9af17291b57b40128c72bdd01c44f8368db399bcef8a",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-102-fps-overlay-hiding",
       "check": [
         "bash",
@@ -1432,8 +1432,8 @@
     {
       "id": "HXT-103",
       "uid": "ddca32c9-31a7-475e-8c6c-a8007cd7f766",
-      "statement": "While the frame time graph of the FPS overlay is disabled, the Hearth dev tools module shall hide the graph node.",
-      "statement_digest": "sha256-ears-utf8-v1:f2e5d2802f27f1d47d20fe2abdc2cd2047e7f3cabbbc146c1834b5cac8aeb06d",
+      "statement": "When the FPS overlay config changes, the Hearth dev tools module shall set the frame time graph node to display none for a disabled graph and, for an enabled graph, show it with a width of 6 and a height of 2 times the evaluated overlay font size, the node being spawned hidden for a graph that starts disabled.",
+      "statement_digest": "sha256-ears-utf8-v1:143387c6df31d6650e72e79a09d3b40acb76e2d081516819bd25f35bcea3ba27",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-103-frame-time-graph-hiding",
       "check": [
         "bash",
@@ -1446,8 +1446,8 @@
     {
       "id": "HXT-104",
       "uid": "41f4d10e-fb7b-45ab-9f4b-c7739daaa243",
-      "statement": "Where the build targets WebGL 2 without WebGPU, the Hearth dev tools module shall skip the frame time graph and log the warning \"Frame time graph is not supported with WebGL. Consider if WebGPU is viable for your usecase.\".",
-      "statement_digest": "sha256-ears-utf8-v1:b3e38422b490af07258efa8d610d4bcbdbd8f877f34e7207bddfe3452467c0b3",
+      "statement": "Where the build targets wasm32 without the webgpu feature, the Hearth dev tools module shall spawn no frame time graph node and, for a frame time graph enabled in the config, log the warning \"Frame time graph is not supported with WebGL. Consider if WebGPU is viable for your usecase.\".",
+      "statement_digest": "sha256-ears-utf8-v1:024ce69d7ae48bc22590a1244adda7eac13422f483944d539d51787cb2056e00",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-104-frame-time-graph-on-webgl",
       "check": [
         "bash",
@@ -1460,8 +1460,8 @@
     {
       "id": "HXT-105",
       "uid": "ff8f195d-a6d0-4d45-aa93-bf9d01642010",
-      "statement": "If the frame time graph plugin is added without the frame time diagnostics plugin, then the Hearth dev tools module shall abort the app build with the message \"Requires FrameTimeDiagnosticsPlugin\".",
-      "statement_digest": "sha256-ears-utf8-v1:9317e01f138066e4dd9d067dbd80cd701b5a1e7a4a37c554a9d0e0dd6877bb53",
+      "statement": "If the frame time graph plugin is built in an app to which the frame time diagnostics plugin has not yet been added, then the Hearth dev tools module shall panic with the message \"Requires FrameTimeDiagnosticsPlugin\".",
+      "statement_digest": "sha256-ears-utf8-v1:eda58bb4f38d6c31622943fc4550457583860952b632a3e3f37528348718400d",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-105-frame-time-graph-plugin-requirement",
       "check": [
         "bash",
@@ -1474,8 +1474,8 @@
     {
       "id": "HXT-106",
       "uid": "ecc67e5c-b6a4-4605-9606-653fc558afa3",
-      "statement": "When the frame time graph updates, the Hearth dev tools module shall pass the frame time history in seconds to the graph material, or a single 0 for an empty history, with bounds dt_min as log2 of 1 divided by 1.2 times the target FPS and dt_max as log2 of 1 divided by the minimum FPS.",
-      "statement_digest": "sha256-ears-utf8-v1:2f629a3aef2f1bb5ead57f73e3d3b32e981756466c472ab1f5b27c9c09324cf1",
+      "statement": "When the frame time graph update runs with the frame time diagnostic registered and with the FPS overlay config absent or its graph enabled, the Hearth dev tools module shall replace the buffer of each graph material with the frame time history converted from milliseconds to seconds, or with a single 0 for an empty history.",
+      "statement_digest": "sha256-ears-utf8-v1:efa8149414daa0b61bfc972bd11e60c354d9aed55aebcc9016ee9f88f1257106",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-106-frame-time-graph-values",
       "check": [
         "bash",
@@ -1488,8 +1488,8 @@
     {
       "id": "HXT-107",
       "uid": "5e773697-0c42-46cc-a4b2-3daf6241b783",
-      "statement": "When the diagnostics overlay list rebuilds every second, the Hearth dev tools module shall show for each item its path and its value, average or smoothed statistic formatted with the item precision and the diagnostic suffix, \"No sample\" for a diagnostic without samples and \"Missing\" for an unregistered path.",
-      "statement_digest": "sha256-ears-utf8-v1:f1d3bb94c3f56c4db90b018a0017565f2a78909a4a9636fa953d59f1c529f101",
+      "statement": "When the diagnostics overlay rebuild timer fires every second, the Hearth dev tools module shall replace the rows of each overlay with one row per item showing the diagnostic path and either the selected value, average or smoothed statistic formatted with the item precision or \"No sample\" for a diagnostic without samples, followed by the diagnostic suffix, or \"Missing\" without suffix for an unregistered path.",
+      "statement_digest": "sha256-ears-utf8-v1:83c5d37984da0c6184e2d9c00475d1c58f1ca578da36486e6cf61997d8fad8c8",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-107-diagnostics-overlay-content",
       "check": [
         "bash",
@@ -1502,8 +1502,8 @@
     {
       "id": "HXT-108",
       "uid": "5f13137d-efc5-428f-8247-fbeaa25a3b24",
-      "statement": "When a diagnostics overlay is created with default values, the Hearth dev tools module shall title it \"Diagnostics\", give each item precision 4 and the smoothed statistic, and place overlays on a plane at z index 1000000 with the default style.",
-      "statement_digest": "sha256-ears-utf8-v1:f6601e1f7c85b823af402b8fe73bffed079cd9f0e47f61571c77e5870beb1f52",
+      "statement": "When a diagnostics overlay, overlay item or overlay plugin is created with default values, the Hearth dev tools module shall title the overlay \"Diagnostics\" with no items, give an item built from a diagnostic path precision 4 and the smoothed statistic, use title and item font sizes of 12 and 10 pixels, and spawn the overlay plane before startup at global z index 1000000.",
+      "statement_digest": "sha256-ears-utf8-v1:06224db5b476bb400e42134ee5957527d02dbb1306da022c523cc601f89b96ab",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-108-diagnostics-overlay-defaults",
       "check": [
         "bash",
@@ -1516,8 +1516,8 @@
     {
       "id": "HXT-109",
       "uid": "6eb8e590-7c02-4c1a-a086-7aeec8a8cd0a",
-      "statement": "When the header of a diagnostics overlay is dragged, clicked for at most 250 milliseconds or the overlay is pressed, the Hearth dev tools module shall move the overlay with the drag, toggle its content between shown and collapsed, and bring it to the front.",
-      "statement_digest": "sha256-ears-utf8-v1:2c6037378dfb407ca17cf4c49c112dcd83fff14d694638bfbe729a0be1a0127a",
+      "statement": "When a pointer interacts with a diagnostics overlay, the Hearth dev tools module shall move the overlay by the drag delta on a header drag, toggle its content between grid and hidden on a header click with a press of at most 250 milliseconds, and re-parent the overlay as the last child of the overlay plane on a press reaching the overlay entity.",
+      "statement_digest": "sha256-ears-utf8-v1:fb9915fac16b09a42ed0928540fc751c459f4d9ef6899c2cd31eea48c2e422d2",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-109-diagnostics-overlay-interaction",
       "check": [
         "bash",
@@ -1530,8 +1530,8 @@
     {
       "id": "HXT-110",
       "uid": "dcee0783-e189-4652-8503-ba6d41586178",
-      "statement": "When an infinite grid entity is spawned without settings, the Hearth dev tools module shall give it a minor line colour of sRGB 0.2, a major line colour of sRGB 0.25 every 10 lines, OKLCH X and Z axis colours, a fade-out distance of 100, a dot fade-out strength of 0.25 and scale 1.",
-      "statement_digest": "sha256-ears-utf8-v1:b444d314aba82025ed6f5b29c59575a4c8008fbc09409a7c820dbb6515334d9a",
+      "statement": "When an infinite grid entity is spawned without settings, the Hearth dev tools module shall give it X and Z axis colours OKLCH (0.5232, 0.1404, 13.84) and (0.4847, 0.1249, 253.08), minor lines of sRGB grey 0.2, major lines of sRGB grey 0.25 every 10 lines, a fade-out distance of 100, a dot fade-out strength of 0.25 and scale 1, and treat a major line interval of 0 as 1.",
+      "statement_digest": "sha256-ears-utf8-v1:0d80419a419d3b1e56d7ca02db481d09c7c86ceede7ad7f0a537d9cd913b3dc5",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-110-infinite-grid-settings",
       "check": [
         "bash",
@@ -1544,8 +1544,8 @@
     {
       "id": "HXT-111",
       "uid": "3bb44e7a-71a3-4640-9c94-2e1caedb72b8",
-      "statement": "While an entity holds an infinite grid component, the Hearth dev tools module shall draw a full-screen transparent pass that shows the grid on the plane of the entity for each 3D view, skipping views whose camera lies in that plane.",
-      "statement_digest": "sha256-ears-utf8-v1:ac02d89bdfcc1f4402bc6141f172fb2ce39570624850054e4cce4918cfc3f064",
+      "statement": "While an entity holds an infinite grid component and is visible to a 3D camera view, the Hearth dev tools module shall queue an alpha-blended full-screen draw in the transparent 3D phase that shows the grid on the plane through the entity origin normal to its up axis, depth-tested without depth writes, with camera grid settings taking precedence over the entity settings, except for views whose camera lies on that plane.",
+      "statement_digest": "sha256-ears-utf8-v1:902d53b7e24a5c471df1815be588a56c96f8939f3e1b6bac7c3ca394e32a4ed8",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-111-infinite-grid-rendering",
       "check": [
         "bash",
@@ -1558,8 +1558,8 @@
     {
       "id": "HXT-112",
       "uid": "edffec54-aaae-4cbd-a8a3-1c89fea27f6d",
-      "statement": "Where render debug keybindings are enabled, the Hearth dev tools module shall cycle the debug overlay mode on each F1 press and cycle the opacity through 0.5, 0.8 and 1 on each F2 press.",
-      "statement_digest": "sha256-ears-utf8-v1:d3c0d55b91731d49c0bc27057772e0f0338bd94bb6011f7dde64a6bf5591e6bd",
+      "statement": "Where render debug keybindings, which are disabled by default, are enabled, the Hearth dev tools module shall cycle the debug overlay mode on each press of the cycle-mode key, F1 by default, and on each press of the cycle-opacity key, F2 by default, set the opacity to 0.5 from below 0.5, to 0.8 from 0.5 up to below 0.8, to 1 from 0.8 up to below 1, and to 0.5 from 1 or above.",
+      "statement_digest": "sha256-ears-utf8-v1:6ada43400eb2b0ebde549886201a633c385bc2d4dd17c0ddaa6186e901af16d2",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-112-render-debug-overlay-keys",
       "check": [
         "bash",
@@ -1572,8 +1572,8 @@
     {
       "id": "HXT-113",
       "uid": "71aeebcd-fe5d-4766-98a2-234473b63fff",
-      "statement": "When the render debug mode cycles, the Hearth dev tools module shall move to the next mode in the order depth, normal, motion vectors, deferred, deferred base colour, deferred emissive, deferred metallic roughness and depth pyramid mips 0 to 7 that some camera prepass supports, and disable the overlay after the last supported mode.",
-      "statement_digest": "sha256-ears-utf8-v1:3dc459ee793517705993c2faa872fd6011be2c6ffb547442025405d119eec51a",
+      "statement": "When the render debug mode cycles, the Hearth dev tools module shall enable a disabled overlay at the first supported mode in the order depth, normal, motion vectors, deferred, deferred base colour, deferred emissive, deferred metallic roughness and depth pyramid mip 0, and for an enabled overlay step a depth pyramid mode below mip 7 to the next mip, otherwise move to the next supported mode after the current one or disable the overlay with no supported mode after it.",
+      "statement_digest": "sha256-ears-utf8-v1:d833d25adb84f27dff73961b0de56784401f08bd2d20e99540c47de285299b79",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-113-render-debug-mode-cycling",
       "check": [
         "bash",
@@ -1614,8 +1614,8 @@
     {
       "id": "HXT-116",
       "uid": "4af87e27-ad3b-4574-8427-ab59759d35b0",
-      "statement": "While the picking debug mode is disabled, the Hearth dev tools module shall keep every pointer debug panel hidden.",
-      "statement_digest": "sha256-ears-utf8-v1:2aaa0724d6468e66ee02d56e79d1ca5d33a5aa4c2a991683e902c92ff956230d",
+      "statement": "When the PreUpdate pointer debug visibility step runs after hover processing, the Hearth dev tools module shall set the visibility of every pointer debug panel to hidden for the disabled picking debug mode and to visible for any other mode.",
+      "statement_digest": "sha256-ears-utf8-v1:8345bb0ea204296976232f9daf84d10dbfd7f887e16fc3d6c16a28f29896923e",
       "specification": "specs/dev-overlays/spec.md#requirement-hxt-116-pointer-debug-overlay-hiding",
       "check": [
         "bash",
@@ -1628,8 +1628,8 @@
     {
       "id": "HXT-117",
       "uid": "2af62bc4-eae5-4332-915e-2c25b62a726c",
-      "statement": "When the screenshot trigger key, PrintScreen by default, is pressed, the Hearth dev tools module shall capture the primary window and save it as \"<window title>-<milliseconds since the Unix epoch>.<extension>\" with extension jpg, png or bmp for the chosen format, PNG by default.",
-      "statement_digest": "sha256-ears-utf8-v1:f636dbd7a02ceb5f79b36b2bdb0ec8238f41e9221d097842f411ecbb2d9006b9",
+      "statement": "When the screenshot trigger key, PrintScreen by default, is just pressed while exactly one primary window exists, the Hearth dev tools module shall capture the primary window and save it in the working directory as \"<window title>-<milliseconds since the Unix epoch>.<extension>\" with extension jpg, png or bmp for the chosen format, png by default.",
+      "statement_digest": "sha256-ears-utf8-v1:b5734f12d0c761d35840f1029c10bc3bba1f8d253635fbe95bc22c6164b27595",
       "specification": "specs/dev-diagnostics/spec.md#requirement-hxt-117-screenshot-hotkey",
       "check": [
         "bash",
@@ -1642,8 +1642,8 @@
     {
       "id": "HXT-118",
       "uid": "d83a78cb-458d-46af-ba15-56fdf26d2c05",
-      "statement": "Where the screen recording feature is enabled on a native non-Windows host, the Hearth dev tools module shall toggle recording with the toggle key, Space by default, writing an H.264 stream named \"<window title>-<milliseconds since the Unix epoch>.h264\" in the output directory, encoding one captured frame per frame time of 33 milliseconds by default with the chosen preset and tune.",
-      "statement_digest": "sha256-ears-utf8-v1:fc0356af06958ca77c992f39c13d74944f8686b289e1b937bad0fb2ee7503b4e",
+      "statement": "Where the screen recording feature is enabled on a non-Windows target, the Hearth dev tools module shall start and stop recording on alternate presses of the toggle key, Space by default, writing an H.264 stream \"<window title>-<milliseconds since the Unix epoch>.h264\" into the configured output directory, which it creates, or by default the working directory, and encoding each captured primary-window screenshot at time frame number times the frame time, 33 milliseconds by default, with the chosen preset and tune.",
+      "statement_digest": "sha256-ears-utf8-v1:c3eb616739e5197fbbbd0bf7ccdda8c5a65532337e9d406cc5f06d5c512905a9",
       "specification": "specs/dev-diagnostics/spec.md#requirement-hxt-118-screen-recording",
       "check": [
         "bash",
@@ -1656,8 +1656,8 @@
     {
       "id": "HXT-119",
       "uid": "5e27bf67-ca42-452b-b310-12677bd34295",
-      "statement": "While a screen recording runs, the Hearth dev tools module shall keep virtual time paused and advance it by the frame time for each captured frame.",
-      "statement_digest": "sha256-ears-utf8-v1:19045c3773964ca09e6d14c0abdc2f388e84f0a1ff03efeb99a0c0e024f51ddf",
+      "statement": "While a screen recording runs, the Hearth dev tools module shall keep virtual time paused, keep one primary-window screenshot request pending, and for each captured screenshot advance virtual time by the frame time and copy virtual time into the generic time.",
+      "statement_digest": "sha256-ears-utf8-v1:00f140ae9119e0b91cfcf94257c30c7870cf2e7f31cf959a5f4be2a5304b1231",
       "specification": "specs/dev-diagnostics/spec.md#requirement-hxt-119-recording-drives-virtual-time",
       "check": [
         "bash",
@@ -1670,8 +1670,8 @@
     {
       "id": "HXT-120",
       "uid": "9d87fb6c-e420-4001-8a5a-4a9ac5fe4a20",
-      "statement": "When a screen recording stops, the Hearth dev tools module shall unpause virtual time and finish writing the encoded stream.",
-      "statement_digest": "sha256-ears-utf8-v1:37db042a02d6c5455a7ad16bfd86c5c1b0b7cbfd34d7209017e3a04c6d77e669",
+      "statement": "When a screen recording stops, the Hearth dev tools module shall unpause virtual time, stop requesting screenshots, and on the encoder thread flush the remaining encoded frames into the file, with no stream data for a recording without captured frames.",
+      "statement_digest": "sha256-ears-utf8-v1:7aced0c2e7601815c42de42e79b269e83cdf00dd8fb202bef8e1800f63e8707e",
       "specification": "specs/dev-diagnostics/spec.md#requirement-hxt-120-recording-stop-resumes-virtual-time",
       "check": [
         "bash",
@@ -1698,8 +1698,8 @@
     {
       "id": "HXT-122",
       "uid": "f3d2ede7-b106-4aca-a307-f913861eb033",
-      "statement": "While the camera holds a camera movement target, the Hearth dev tools module shall move its translation and rotation toward the target by exponential smoothing with the decay rate, 1 by default, before transform propagation in PostUpdate.",
-      "statement_digest": "sha256-ears-utf8-v1:25f86e45e450698407bff70fec8c2f959b8fa6cbdeb142c222c6dc76c6240f7a",
+      "statement": "While exactly one camera entity holds a camera movement target, the Hearth dev tools module shall in PostUpdate before transform propagation move its translation by linear interpolation and its rotation by slerp toward the target with factor 1 minus e to the power of minus the decay rate, 1 by default, times the frame delta in seconds.",
+      "statement_digest": "sha256-ears-utf8-v1:9222bcf76ba9c90b2a7006b060cc44d240a3bb8ccebba7a78932ad5153b732a3",
       "specification": "specs/dev-diagnostics/spec.md#requirement-hxt-122-easy-camera-movement",
       "check": [
         "bash",
@@ -1712,8 +1712,8 @@
     {
       "id": "HXT-123",
       "uid": "e3a9669e-df66-4e24-87d9-1ca326d00c20",
-      "statement": "When the CI testing plugin is added without a config resource, the Hearth dev tools module shall read the RON config on native hosts from the file named by CI_TESTING_CONFIG, or ci_testing_config.ron, with an empty config for a missing file, and on wasm-gc from the config embedded at build time.",
-      "statement_digest": "sha256-ears-utf8-v1:3f1aa25c36f515872061901b34695b32a47f498d776c0ff874dd5069f12953ee",
+      "statement": "When the CI testing plugin is built without a config resource already inserted, the Hearth dev tools module shall on native targets parse the RON config from the file named by CI_TESTING_CONFIG, else ci_testing_config.ron, using an empty config for an unreadable file, and on the wasm target parse the ci_testing_config.ron embedded at build time, and otherwise use a copy of the inserted config.",
+      "statement_digest": "sha256-ears-utf8-v1:37fb0745a7bc0a11c69e1d9af3fde200ba7556dfbafafead8754678c696bfa9b",
       "specification": "specs/dev-diagnostics/spec.md#requirement-hxt-123-ci-testing-config-source",
       "check": [
         "bash",
@@ -1726,8 +1726,8 @@
     {
       "id": "HXT-124",
       "uid": "aeb382b1-05f9-41a3-8b49-66e2a987b31f",
-      "statement": "If a CI testing config file exists but is not valid RON for the config, then the Hearth dev tools module shall abort the app build with the error \"error deserializing CI testing configuration file\".",
-      "statement_digest": "sha256-ears-utf8-v1:2fa9bdcca8fb6e08c6537419f7aec104870b973e0feba3d9fd301287ae7f88dc",
+      "statement": "If a CI testing config file that was read, or the config embedded for the wasm target, is not valid RON for the config, then the Hearth dev tools module shall abort the plugin build with the panic message \"error deserializing CI testing configuration file\".",
+      "statement_digest": "sha256-ears-utf8-v1:d43eadeef163fafb3788f4aa13355646ab630916d7b4d8b9737e48d319b4f155",
       "specification": "specs/dev-diagnostics/spec.md#requirement-hxt-124-malformed-ci-testing-config",
       "check": [
         "bash",
@@ -1740,8 +1740,8 @@
     {
       "id": "HXT-125",
       "uid": "d80b18f0-f24b-460f-800a-09e2f4c1e4dc",
-      "statement": "When the frame counter equals the frame of a CI testing event, the Hearth dev tools module shall run the event once: exit with success, take a screenshot named \"./screenshot-<frame>.png\" or \"./screenshot-<name>.png\", take a screenshot and then exit, start or stop screen recording, set the camera movement target, or send the custom event.",
-      "statement_digest": "sha256-ears-utf8-v1:7c0830f89629a2590dd64a145df95249f89426ddfe252e25080092e439f7deb9",
+      "statement": "When the CI testing frame counter, which starts at 0 and counts Update runs, equals the frame of configured events, the Hearth dev tools module shall remove those events and run each once in config order before screenshots are triggered: exit with success, save a screenshot to \"./screenshot-<frame>.png\" or \"./screenshot-<name>.png\", exit with success once a screenshot is captured, start or stop recording under the recording feature, set the movement target of a sole camera, or send the custom event.",
+      "statement_digest": "sha256-ears-utf8-v1:36fa5b6096f4d2d4ef296b1939ab043c9d17e1bc6b9e94add1684325555e2da7",
       "specification": "specs/dev-diagnostics/spec.md#requirement-hxt-125-ci-testing-frame-events",
       "check": [
         "bash",
@@ -1754,8 +1754,8 @@
     {
       "id": "HXT-126",
       "uid": "ffd9c518-6cc8-4bbf-b4ce-1873160f9da5",
-      "statement": "Where the CI testing setup sets a fixed frame time, the Hearth dev tools module shall advance time by exactly that duration each frame.",
-      "statement_digest": "sha256-ears-utf8-v1:3e892098c9779ac5909664772fbb80a806fc5d5bef7a7a260a3e595f888663e9",
+      "statement": "Where the CI testing config sets a fixed frame time in seconds, the Hearth dev tools module shall drive time manually so that real time advances by that 32-bit float duration on every update after the first, which advances none, and virtual time follows it within its 250 millisecond max delta.",
+      "statement_digest": "sha256-ears-utf8-v1:0b19d8485258a3c466219cec31d49989a311a891daae42e8cbd6d7f1f0ddcd7b",
       "specification": "specs/dev-diagnostics/spec.md#requirement-hxt-126-ci-testing-fixed-frame-time",
       "check": [
         "bash",
@@ -1768,8 +1768,8 @@
     {
       "id": "HXT-127",
       "uid": "fbc8aa72-2f20-4b5c-9a47-06d9f3b66c75",
-      "statement": "When the schedule data plugin runs on its first frame before the main schedule body, the Hearth dev tools module shall build every schedule, collect for each its systems, system sets with conditions, hierarchy and dependency edges, components with required components and access conflicts, and write them as pretty RON to the file path resource, app_data.ron by default.",
-      "statement_digest": "sha256-ears-utf8-v1:9543e16afe3fde6693f03fc87f2f5e5e394cf4f571443ab9f7aa8e3f24b0e572",
+      "statement": "When the schedule data plugin runs for the first time in its host schedule, Main by default, ahead of the main schedule body, the Hearth dev tools module shall initialise every schedule stored in the world, which excludes the running host schedule, collect for each its systems, system sets with conditions, hierarchy and dependency edges, components with required components and system conflicts, and write them as pretty RON with newline line endings to the file path resource, app_data.ron by default.",
+      "statement_digest": "sha256-ears-utf8-v1:caac8e9d1ff8a3ced52431a74cb133be9f25eda543c2fbe180970a7dfc564233",
       "specification": "specs/dev-diagnostics/spec.md#requirement-hxt-127-schedule-data-export",
       "check": [
         "bash",
@@ -1796,8 +1796,8 @@
     {
       "id": "HXT-129",
       "uid": "17aaca83-12e0-44e3-8ae5-9a14ad2c2f95",
-      "statement": "When the label of an entity is resolved, the Hearth dev tools module shall return its Name as a custom label, else the short names of its label-defining components with the highest priority sorted and joined by \" | \", else no label.",
-      "statement_digest": "sha256-ears-utf8-v1:3f2096c8bf5dba564ca763ac5b3564402ad25c73629d034485eeaff92bd9b94c",
+      "statement": "When the label of an entity is resolved, the Hearth dev tools module shall return its Name as a custom label, else a resolved label that joins with \" | \" the short names of the given components whose label priority equals the highest priority present, in ascending byte order with duplicates kept, else no label.",
+      "statement_digest": "sha256-ears-utf8-v1:336834e8d7d3c8e3287ac29b13e57c71e62c11befcbb679ef53bc4481daf828c",
       "specification": "specs/dev-diagnostics/spec.md#requirement-hxt-129-entity-label-resolution",
       "check": [
         "bash",
@@ -1810,8 +1810,8 @@
     {
       "id": "HXT-130",
       "uid": "8fdf3561-5227-4a0a-8f86-cdffc36a019e",
-      "statement": "When a type is registered in the label resolution registry with a priority, the Hearth dev tools module shall return that priority for the type and its type id until the type is unregistered, with priorities user 0, library -10 and fallback -20.",
-      "statement_digest": "sha256-ears-utf8-v1:da247e667b512083fcbb8321213781118619d25c8d5112941dd83b57dfe446dc",
+      "statement": "When a type is registered in the label resolution registry with a priority, the Hearth dev tools module shall return that priority for the type and its type id, replacing any earlier priority of the type, until the type is unregistered, with conventional priorities user 0, library -10 and fallback -20.",
+      "statement_digest": "sha256-ears-utf8-v1:267a58d97b9f672179a292cf9872c3fe814b5dde2e16ee5b0d583046bcfde7f6",
       "specification": "specs/dev-diagnostics/spec.md#requirement-hxt-130-label-priority-registry",
       "check": [
         "bash",
@@ -1838,8 +1838,8 @@
     {
       "id": "HXT-132",
       "uid": "b693d356-0b0c-445a-ad8d-3826dd329db9",
-      "statement": "When merge_all_mesh_3d is called for a world asset, the Hearth dev tools module shall return one mesh that merges a copy of every 3D mesh of the scene transformed by its global transform, or nothing for a missing asset or a scene without meshes.",
-      "statement_digest": "sha256-ears-utf8-v1:b498e605d1ac3d66f8e6ced26c5e2a96ecfaf6034e88d594482e5c1a745a81e4",
+      "statement": "When merge_all_mesh_3d is called for a world asset, the Hearth dev tools module shall return one mesh that merges a copy of each loaded 3D mesh of the scene transformed by its computed global transform, skipping entities whose mesh is not loaded or whose global transform cannot be computed and ignoring a failed merge, or nothing for a missing asset or a scene without such meshes.",
+      "statement_digest": "sha256-ears-utf8-v1:c48fc83430f8b3f2f550ef1d065acc10a9d0f2fb48799945360ac98fd4727754",
       "specification": "specs/dev-diagnostics/spec.md#requirement-hxt-132-merging-scene-meshes",
       "check": [
         "bash",
@@ -1852,8 +1852,8 @@
     {
       "id": "HXT-133",
       "uid": "c396204e-fa7b-4d76-8330-c87992cf2fdc",
-      "statement": "When a free camera is created with default values, the Hearth camera controller module shall use sensitivity 0.2, W, S, A, D, E and Q for forward, back, left, right, up and down, left Shift to run, the right mouse button and the M key to grab the cursor, walk speed 5, run speed 15, scroll factor 0.04879016, friction 40, Numpad 7, 3 and 1 for axis views with left Control to reverse them and a rotation speed of 60 times pi over 16 radians per second.",
-      "statement_digest": "sha256-ears-utf8-v1:59efa7a018e84751d565472050461da5486339c4755ed38a2960858975c4ef71",
+      "statement": "When a free camera is created with default values, the Hearth camera controller module shall use sensitivity 0.2, W, S, A, D, E and Q for forward, back, left, right, up and down, left Shift to run, the right mouse button and the M key to grab the cursor, walk speed 5, run speed 15, scroll factor 0.04879016, friction 40, Numpad 7, 3 and 1 for the top, right and front axis views with left Control to reverse them, a rotation speed of 60 times pi over 16 radians per second and world-aligned vertical movement.",
+      "statement_digest": "sha256-ears-utf8-v1:3eb7a944f7ad64b5b3a979900c866835872e852993d053b7e4cf7cc19fc71608",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-133-free-camera-defaults",
       "check": [
         "bash",
@@ -1880,8 +1880,8 @@
     {
       "id": "HXT-135",
       "uid": "568d85a2-ff17-4890-aa56-d8842a7e3a42",
-      "statement": "When the mouse wheel scrolls by a number of lines while a free camera is enabled, the Hearth camera controller module shall multiply the speed multiplier by e to the power of the scroll factor times the lines and keep it at the smallest positive float or more.",
-      "statement_digest": "sha256-ears-utf8-v1:a8cfdcb265ef0716a47c99d25d5b0dc5ffa080d3399ce4a2bcc937425a0ce1da",
+      "statement": "When the mouse wheel scrolls while the single free camera is enabled, the Hearth camera controller module shall multiply its speed multiplier by e to the power of the scroll factor times the vertical scroll in lines and clamp the result between the f32 machine epsilon and the largest finite f32.",
+      "statement_digest": "sha256-ears-utf8-v1:878592c00ef0beef4402deb2a67a4b026d7ec85c94b0bca64f51422b1240d859",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-135-free-camera-speed-from-scroll",
       "check": [
         "bash",
@@ -1894,8 +1894,8 @@
     {
       "id": "HXT-136",
       "uid": "6b4baeac-751b-407e-8ec9-2088a01cfcd6",
-      "statement": "While movement keys are held, the Hearth camera controller module shall set the free camera velocity to the normalised input direction times the run speed for a held run key or else the walk speed, times the speed multiplier.",
-      "statement_digest": "sha256-ears-utf8-v1:c9bc54cbae26bbf66932a5425e20afccdd35fed620c2f8997f63854999997e99",
+      "statement": "While the net movement key input of the single enabled free camera is not zero, the Hearth camera controller module shall set its velocity to the normalised input direction times the run speed with the run key held or else the walk speed, times the speed multiplier, and move it each update by the velocity times the frame time along its right axis, the world up axis (its own up axis with local vertical movement) and its forward axis.",
+      "statement_digest": "sha256-ears-utf8-v1:c1449756e6b7b8d0ad265b4db3a779af9179061a98015a64d0f54640e26427cd",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-136-free-camera-movement",
       "check": [
         "bash",
@@ -1908,8 +1908,8 @@
     {
       "id": "HXT-137",
       "uid": "1c3b4d64-6edc-4260-8380-e689aeef80b7",
-      "statement": "While no movement key is held, the Hearth camera controller module shall decay the free camera velocity toward 0 by exponential smoothing with the friction as decay rate and set it to 0 once its squared length is below 0.000001.",
-      "statement_digest": "sha256-ears-utf8-v1:9d483afb62fc4577d329a39ddddf85576530e30ac9f86b98f5480c703a5d9f8d",
+      "statement": "While the net movement key input of the single enabled free camera is zero, including opposing keys held together, the Hearth camera controller module shall decay its velocity toward 0 by exponential smoothing over the frame time with the friction clamped to 0 or more as decay rate and set it to 0 once its squared length is below 0.000001.",
+      "statement_digest": "sha256-ears-utf8-v1:3c700e9813b6ffc6a50d04b0e5206c220983019d721c3e69a274fa3ff1975607",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-137-free-camera-friction",
       "check": [
         "bash",
@@ -1922,8 +1922,8 @@
     {
       "id": "HXT-138",
       "uid": "ec5bb007-90cc-4a92-bfbb-af038e2a8b4b",
-      "statement": "While the cursor is grabbed, the Hearth camera controller module shall lower the pitch by the vertical mouse or touch motion times 1/180 times the sensitivity, clamped to plus or minus pi over 2, lower the yaw by the horizontal motion times the same factor, and set the rotation from yaw and pitch.",
-      "statement_digest": "sha256-ears-utf8-v1:94adad43a3425cd46d0a78d46852d5d64a08b897cff6e70e027e74af8baa2c08",
+      "statement": "When mouse motion arrives while the cursor of the single enabled free camera is grabbed, or a touch moves with or without a grab, the Hearth camera controller module shall lower the pitch by the vertical motion times 1/180 times the sensitivity, clamped to plus or minus pi over 2, lower the yaw by the horizontal motion times the same factor, and set the rotation to the yaw about Y followed by the pitch about X with no roll.",
+      "statement_digest": "sha256-ears-utf8-v1:211c782a557911708a8ea919c3346395009021d5ebf091355e5ff2f35ade121c",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-138-free-camera-look",
       "check": [
         "bash",
@@ -1936,8 +1936,8 @@
     {
       "id": "HXT-139",
       "uid": "21927a23-735a-40ae-8554-8a2218aa416f",
-      "statement": "When the grab button is held or the grab toggle key turns grabbing on with the window focused, the Hearth camera controller module shall lock and hide the cursor.",
-      "statement_digest": "sha256-ears-utf8-v1:7ecd45afc6e73d2a3c4d07a6bb4cc173a98dadf9d6021baaabb8631102458cd5",
+      "statement": "When the grab mouse button or the grab toggle key of the single enabled free camera is just pressed and either grab is on afterwards, the Hearth camera controller module shall lock and hide the cursor of every focused window and leave unfocused windows unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:ad570eef247614bfc934367d96aa9e3ee7cf4a21bece87e5e0a68438516bfdf6",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-139-free-camera-cursor-grab",
       "check": [
         "bash",
@@ -1950,8 +1950,8 @@
     {
       "id": "HXT-140",
       "uid": "87537648-fcbb-48a9-8aa0-cb436319b30f",
-      "statement": "When cursor grabbing of a free camera ends, the Hearth camera controller module shall release and show the cursor.",
-      "statement_digest": "sha256-ears-utf8-v1:2b1ef2dc3e42977e877cd5bdf35d35953a809dd26f087c5c365cf3926df286f3",
+      "statement": "When the grab state of the single free camera changes with neither the button grab nor the toggle grab on, or the free camera is disabled while either grab is on, the Hearth camera controller module shall release and show the cursor of every window.",
+      "statement_digest": "sha256-ears-utf8-v1:527fd6d28bdbdf6f492c3fed8462d9404d4d39c576fc701837a2317c76c2638e",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-140-free-camera-cursor-release",
       "check": [
         "bash",
@@ -1964,8 +1964,8 @@
     {
       "id": "HXT-141",
       "uid": "a253d24e-7a00-454b-a18f-849c56eeefde",
-      "statement": "When an axis view key is pressed, the Hearth camera controller module shall rotate the free camera from its rotation to look along minus Z, plus X or plus Y, or along the opposite axis with the reverse key held, over the angle divided by the rotation speed, and update yaw and pitch from the result.",
-      "statement_digest": "sha256-ears-utf8-v1:e5a8a2ebec5b4a5dc24f5a0ead53a5515aeffbdb13c361e0aafb940069c6f304",
+      "statement": "When an axis view key is just pressed on the single enabled free camera, the Hearth camera controller module shall turn it from its current rotation to look along minus Z for front, plus X for right or plus Y with up plus Z for top, or along plus Z, minus X or minus Y with up minus Z with the reverse key held, the top key winning over right and right over front, over the angle between the rotations divided by the rotation speed, doing nothing for a zero angle, and update yaw and pitch from each sampled rotation.",
+      "statement_digest": "sha256-ears-utf8-v1:635343055ae9545211a06b81d3dd256c1306cc19f3ba36a3976122ce8f9e4850",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-141-free-camera-axis-snap",
       "check": [
         "bash",
@@ -1992,8 +1992,8 @@
     {
       "id": "HXT-143",
       "uid": "695f4392-ab24-4d66-91d2-b94da31600cc",
-      "statement": "While a pan camera is enabled, the Hearth camera controller module shall move it in its local right and up plane by the normalised key direction times the pan speed and the frame time and rotate it about Z by the rotation speed times the frame time for each held rotation key.",
-      "statement_digest": "sha256-ears-utf8-v1:cc3b155411574b485bf400a99a4ce37a6cd84cec293fdb5747a5c4701e8d2250",
+      "statement": "While the single pan camera is enabled, the Hearth camera controller module shall move it in X and Y by the normalised sum of its right axis times the horizontal key input and its up axis times the vertical key input, times the pan speed and the frame time, and rotate it about Z by the rotation speed times the frame time, positively for the counter-clockwise key and negatively for the clockwise key.",
+      "statement_digest": "sha256-ears-utf8-v1:348971ed806f5006b3bb80214b7c3869a4f21db7cf2b63da9c102a2e67e9af06",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-143-pan-camera-keyboard-motion",
       "check": [
         "bash",
@@ -2006,8 +2006,8 @@
     {
       "id": "HXT-144",
       "uid": "7034bf5b-3606-4d21-b8c9-b4c79c539877",
-      "statement": "When zoom keys are held or the wheel scrolls, the Hearth camera controller module shall set the pan camera zoom factor to the old factor minus the zoom amount clamped to the zoom limits, set the uniform scale to that factor, and with the cursor zoom target move the camera toward the cursor by 1 minus the new to old factor ratio times the cursor offset.",
-      "statement_digest": "sha256-ears-utf8-v1:4ce1923f8c881c3b8a9e276d8588540b867d50d2f2214ce2791cecdd75a61415",
+      "statement": "While the single pan camera is enabled, the Hearth camera controller module shall set its zoom factor each update to the old factor minus the zoom speed times the wheel lines plus 1 for a held zoom-out key minus 1 for a held zoom-in key, clamped to the zoom limits, set its uniform scale to that factor, and with the cursor zoom target and the cursor over the window move it by 1 minus the new to old factor ratio times the offset from the camera to the cursor world point.",
+      "statement_digest": "sha256-ears-utf8-v1:95b7dec527b8ab69fab631742923e6280a09f2186780786fc8435d0cf1625777",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-144-pan-camera-zoom",
       "check": [
         "bash",
@@ -2020,8 +2020,8 @@
     {
       "id": "HXT-145",
       "uid": "2858c510-2ed9-4a1a-acf1-a367224b2e21",
-      "statement": "When the configured mouse button drags on the window of an enabled pan camera with mouse panning on, the Hearth camera controller module shall move the camera to the world point under its screen position offset by the negated drag delta.",
-      "statement_digest": "sha256-ears-utf8-v1:775c85e1ca3065637783a71f591309df5522f98966b481ac9e0f7e262a8c970c",
+      "statement": "When the configured mouse button drags on the window that an enabled pan camera with mouse panning on renders to, the Hearth camera controller module shall move the camera in X and Y to the world point under its own screen position offset by the negated drag delta, keeping its Z.",
+      "statement_digest": "sha256-ears-utf8-v1:09662ff90ec035375361147be74933a06f71192f211e8c6373bc877d006821c5",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-145-pan-camera-mouse-drag",
       "check": [
         "bash",
@@ -2048,8 +2048,8 @@
     {
       "id": "HXT-147",
       "uid": "a56807d4-fb2c-49ae-a9b8-862d248c6a1d",
-      "statement": "When an enabled orbit, pan or zoom motion starts with an optional view-space anchor, the Hearth camera controller module shall use a finite anchor longer than the float epsilon as given, else the anchor direction or the view axis at the last anchor depth, record its depth and enter a user-controlled motion of that kind.",
-      "statement_digest": "sha256-ears-utf8-v1:2de81f64100a4878f5e1f67d9358b96c39bee978537e2ec96add33f20a8654a5",
+      "statement": "When an orbit, pan or zoom motion starts on a pan-orbit camera with that motion enabled, the Hearth camera controller module shall use a finite view-space anchor of length at least the f32 epsilon as given, else a finite anchor with its Z set to minus the absolute last anchor depth that passes the same length check, else (0, 0, minus the absolute last anchor depth), store the anchor Z as last anchor depth and replace the current motion with a user motion of that kind, a zoom keeping the current zoom inputs.",
+      "statement_digest": "sha256-ears-utf8-v1:aad786ac8ead3a0cc6aee2db22ff2f1996df54ebaaafbc667713f188bacebba0",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-147-pan-orbit-motion-start",
       "check": [
         "bash",
@@ -2062,8 +2062,8 @@
     {
       "id": "HXT-148",
       "uid": "ac68dee5-bd8b-4361-9b3c-538d1d2bcb91",
-      "statement": "When an input sample enters a pan-orbit input queue, the Hearth camera controller module shall compute its smoothed value as an equal-share average over the samples inside the smoothing window, consuming each older sample by its remaining fraction, so that the sum of smoothed values equals the sum of raw inputs, and keep at most 256 entries.",
-      "statement_digest": "sha256-ears-utf8-v1:bf266fce17a4eaeabaf76d77d9dce2f62eb4a9d9d17f92835ffc564c8ab06c2d",
+      "statement": "When an input sample enters a pan-orbit input queue, the Hearth camera controller module shall set its smoothed value to the sample over n, n being one plus the number of queued samples no older than the smoothing window, plus from each such sample the smaller of its remaining fraction and 1 over n, plus the whole remaining fraction of each older sample, leave 1 minus 1 over n of the new sample for later, and keep at most 256 entries.",
+      "statement_digest": "sha256-ears-utf8-v1:4cc90f28943c6228196c8defa12d560e4471f5f5db830a95257b95a6744e8c46",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-148-pan-orbit-input-smoothing",
       "check": [
         "bash",
@@ -2076,8 +2076,8 @@
     {
       "id": "HXT-149",
       "uid": "b613af86-c893-4b2c-9b5b-f1b84a080424",
-      "statement": "When a pan-orbit motion ends, the Hearth camera controller module shall enter momentum with the average smoothed orbit or pan velocity over the momentum window, none for zoom-only motion, and each frame reduce the speed by the damping over 256 times the speed times 10 plus the friction times 40, times the frame time, ending momentum at a speed of 0.001 or less.",
-      "statement_digest": "sha256-ears-utf8-v1:973157d09f67428cf62eaf4e66635fa8e1340c45c2c3b70ca9c777f2b67185f4",
+      "statement": "When a pan-orbit motion ends, the Hearth camera controller module shall enter momentum with the sum of the smoothed orbit or pan samples younger than the orbit or pan momentum window divided by one less than their count, zero for a non-finite result and none for zoom-only motion, and each update reduce the speed by the damping over 256 times the speed times 10 plus the friction times 40, times the frame time, floored at 0, ending momentum at a speed of 0.001 or less.",
+      "statement_digest": "sha256-ears-utf8-v1:e39203b278622d4a3017d137859355d2feb34076c623861014e10e952e5bdf09",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-149-pan-orbit-motion-end-and-momentum",
       "check": [
         "bash",
@@ -2104,8 +2104,8 @@
     {
       "id": "HXT-151",
       "uid": "52f606ed-2a61-47f8-9ff4-8a59665fa25f",
-      "statement": "When a pan-orbit camera updates, the Hearth camera controller module shall move it by the pan velocity scaled to view space at the anchor depth and along the anchor direction by the zoom velocity times the world length per pixel at the anchor over the field of view, refusing zoom in at the minimum and zoom out at the maximum length per pixel for a camera without zoom through objects.",
-      "statement_digest": "sha256-ears-utf8-v1:cb878e413e3ca7d804887b1f81a9a0ccab395e9db342301eff73e30ec6de0313",
+      "statement": "While a pan-orbit camera with a perspective projection is in a user motion or in pan momentum, the Hearth camera controller module shall move it in view space by the pan velocity times the view size of one pixel at the anchor depth and, with zoom through objects off, along the anchor direction by the smoothed zoom input times the zoom sensitivity times the length per pixel at the anchor over the field of view, refusing zoom in at or below the minimum and zoom out at or above the maximum length per pixel.",
+      "statement_digest": "sha256-ears-utf8-v1:d3466467395b3a18760051ca99abe79b79b893fc4a134c69a1fada172bcf8973",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-151-pan-orbit-pan-and-zoom",
       "check": [
         "bash",
@@ -2118,8 +2118,8 @@
     {
       "id": "HXT-152",
       "uid": "02913214-369f-4ad7-b1a7-f7baef757c3e",
-      "statement": "When a pan-orbit camera with a fixed orbit constraint orbits, the Hearth camera controller module shall yaw about the up axis and pitch about the camera left axis around the anchor by 0.005 radians per input unit, stop the pitch 0.001 radians before either pole for a constraint that does not allow passing the poles, and keep the camera upright.",
-      "statement_digest": "sha256-ears-utf8-v1:479998220ca956c135c26ce3377f342eb7d01297d0edaa2bd378ceed4b08cfae",
+      "statement": "When a pan-orbit camera with a fixed orbit constraint orbits, the Hearth camera controller module shall turn it around the anchor by a yaw about the up axis of minus 0.005 radians per horizontal input unit and a pitch about the camera left axis of 0.005 radians per vertical input unit after the orbit sensitivity, skip angles of 0.00001 radians or less, stop the pitch 0.001 radians before either pole for a constraint that forbids passing the poles, and then roll it upright about the up axis, or its opposite for an upside-down camera.",
+      "statement_digest": "sha256-ears-utf8-v1:7695596c6298de4e6f87b7ac57136c522584061990415cf403caa5e23b848156",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-152-pan-orbit-orbit-constraint",
       "check": [
         "bash",
@@ -2132,8 +2132,8 @@
     {
       "id": "HXT-153",
       "uid": "2f893de4-3f58-4488-8e55-a68327f0a457",
-      "statement": "When a pan-orbit camera with a free orbit constraint orbits, the Hearth camera controller module shall rotate it around the anchor about the axis perpendicular to the input direction by 0.005 radians per input unit.",
-      "statement_digest": "sha256-ears-utf8-v1:966ba520f1db7cc34b6fbce654aac3f3e11e296dd25cff9698f1a7a64c21903b",
+      "statement": "When a pan-orbit camera with a free orbit constraint orbits, the Hearth camera controller module shall turn it around the anchor by 0.005 radians per unit of orbit input length after the orbit sensitivity about the normalised camera-space axis (minus the vertical input, minus the horizontal input, 0).",
+      "statement_digest": "sha256-ears-utf8-v1:631e882922f3d7868bd0d1b0ebca457427be9f54443f12ba1fa0e5378fab246c",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-153-pan-orbit-free-orbit",
       "check": [
         "bash",
@@ -2146,8 +2146,8 @@
     {
       "id": "HXT-154",
       "uid": "8ef961f9-f617-4b85-a6e9-1dc65cca46b4",
-      "statement": "When a pan-orbit camera updates its projection, the Hearth camera controller module shall set the perspective near plane to the anchor depth times 0.05 clamped to the near clip limits, and for orthographic projections move the camera so that the anchor lies at the scale times 1000000 clamped to 1 to 1000000, with near 0 and far equal to twice that anchor distance.",
-      "statement_digest": "sha256-ears-utf8-v1:be4644c1411bdfa536b62708e44440fb1104680dd8b6d378d8499d97fef344aa",
+      "statement": "When the pan-orbit projection systems run, the Hearth camera controller module shall set a perspective near plane to the absolute last anchor depth times the near clip multiplier, 0.05 by default, clamped to the near clip limits, and for an orthographic projection move the camera along its view axis so the anchor lies at the scale times 1000000 clamped to 1 to 1000000, shift the anchor depth by the same amount, set near to 0 and set far to the anchor distance before the move times 1 plus the far clip multiplier, 1 by default.",
+      "statement_digest": "sha256-ears-utf8-v1:9048e3192c5374c3c75f793a17616c307e08c9095d0ee666b83b1d3a0af12ae3",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-154-pan-orbit-projection-clipping",
       "check": [
         "bash",
@@ -2160,8 +2160,8 @@
     {
       "id": "HXT-155",
       "uid": "ec1b60bc-ac25-42bf-97b8-076112c25f32",
-      "statement": "When the default pan-orbit camera plugins are added, the Hearth camera controller module shall add the minimal controller, dolly zoom and look-to plugins, the anchor indicator and independent skybox plugins for their enabled features, and run the camera update and projection systems in PreUpdate after picking.",
-      "statement_digest": "sha256-ears-utf8-v1:7d7ab0b253b0e8f99958fb0d948d74a90e054478fc4402bd651b7267c421997b",
+      "statement": "When the default pan-orbit camera plugins are added, the Hearth camera controller module shall add the minimal controller, dolly zoom and look-to plugins, the anchor indicator plugin with the extension_anchor_indicator feature and the independent skybox plugin with the extension_independent_skybox feature, and run the camera position, orthographic and perspective systems in that order in PreUpdate after picking.",
+      "statement_digest": "sha256-ears-utf8-v1:282ab753e92468d1134ab313156693af3705d8edded5211f8b4b012630c7c64f",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-155-pan-orbit-plugin-groups",
       "check": [
         "bash",
@@ -2174,8 +2174,8 @@
     {
       "id": "HXT-156",
       "uid": "8e736e95-041f-4ba5-80b3-d345faefd923",
-      "statement": "When a dolly zoom trigger names a camera and a different target projection, the Hearth camera controller module shall stop its motion, disable its pan, orbit and zoom, and over 300 milliseconds eased by the cubic Bezier (0.65, 0) (0.35, 1) change the field of view while moving the camera to keep the anchor width constant, then set the target projection and restore the enabled motions.",
-      "statement_digest": "sha256-ears-utf8-v1:6f8519c92a5f3f69be4b8a91228d5c63657209e95f224bdc32a46919227f1f70",
+      "statement": "When a dolly zoom trigger names a pan-orbit camera and a projection that differs from its own in field of view or in kind, the Hearth camera controller module shall stop its motion and momentum, disable pan, orbit and zoom, and over the dolly zoom duration (300 milliseconds by default) eased by the cubic Bezier (0.65, 0) (0.35, 1) blend the field of view, 0.001 for orthographic, while moving the camera along its view axis to keep the half view height at the anchor, then set the target projection with a matching orthographic scale and restore the motions enabled before the first trigger.",
+      "statement_digest": "sha256-ears-utf8-v1:bc97adbc878cc0774759f4ea7699bb9a90c6949d56a8f944d5aa78b02c9810bb",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-156-dolly-zoom-transition",
       "check": [
         "bash",
@@ -2188,8 +2188,8 @@
     {
       "id": "HXT-157",
       "uid": "9ff96ad7-3167-4fa3-9cb7-574c9d2b1865",
-      "statement": "When a look-to trigger names a camera, the Hearth camera controller module shall stop its motion and over 400 milliseconds eased by the cubic Bezier (0.25, 0) (0.25, 1) turn it about the anchor from its facing and up directions to the target facing and up directions.",
-      "statement_digest": "sha256-ears-utf8-v1:4ad733b723bd2cb8048fd515f15360c6e384df80b22ef0550624472fc5e6f750",
+      "statement": "When a look-to trigger names a pan-orbit camera, the Hearth camera controller module shall stop its motion and momentum and over the look-to duration, 400 milliseconds by default, eased by the cubic Bezier (0.25, 0) (0.25, 1) slerp its rotation from its facing and up directions to the target ones, turning about its anchor or, with no active motion, about the point at the last anchor depth on its view axis.",
+      "statement_digest": "sha256-ears-utf8-v1:90bb8ec9fe91cdd770a0278cba39824c6501032b21246e0fb8ab808733d69183",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-157-look-to-transition",
       "check": [
         "bash",
@@ -2216,8 +2216,8 @@
     {
       "id": "HXT-159",
       "uid": "a78fc8bd-0ebd-4e81-a125-36af6537421d",
-      "statement": "While a pan-orbit camera orbits and its anchor indicator is enabled or absent, the Hearth camera controller module shall draw a white circle of 8 pixels radius at the anchor with four short rays pointing left, right, up and down.",
-      "statement_digest": "sha256-ears-utf8-v1:7a1669cc6dd22a764d4f7c6eab2edaf2373de8af558736f529a184995984af48",
+      "statement": "While a pan-orbit camera is in a user orbit motion and its anchor indicator is enabled or absent, the Hearth camera controller module shall draw, facing the camera, a white circle of 8 screen pixels radius at the anchor shifted toward the camera by that radius, and four white rays starting 1.5 radii from the centre to the left, right, up and down, each 0.6 radii long.",
+      "statement_digest": "sha256-ears-utf8-v1:ebf69a106703365f7b6746f6585df259bf093a609f02ac8c2e3845130b1eb58c",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-159-anchor-indicator",
       "check": [
         "bash",
@@ -2230,8 +2230,8 @@
     {
       "id": "HXT-160",
       "uid": "19d80c84-bf1d-4a7a-9c84-1fbb5bea1960",
-      "statement": "When a camera holds an independent skybox without a skybox camera, the Hearth camera controller module shall clear its clear colour, make it HDR and spawn an HDR skybox camera at the camera order minus 1000 that draws only the skybox at brightness 500 by default, follows the camera transform and viewport, uses the fixed or camera field of view, and is despawned with it.",
-      "statement_digest": "sha256-ears-utf8-v1:e450ea197c8fd977152947c99fe8346f0f213836357da98c5273265be991d4ce",
+      "statement": "When a camera holds an independent skybox whose skybox camera is missing, the Hearth camera controller module shall set its clear colour to none, make it HDR and spawn an HDR skybox camera at its order plus the order offset, -1000 by default, that renders only the skybox at the set brightness, 500 by default, and rotation, then copy its transform, viewport and perspective projection with the fixed or camera field of view on each change, and despawn that camera once the camera loses its independent skybox.",
+      "statement_digest": "sha256-ears-utf8-v1:1b9e03d2ca584393b0b505aba60c310af892697a64f5e4c0b6f38b3ba379091f",
       "specification": "specs/camera-controllers/spec.md#requirement-hxt-160-independent-skybox-camera",
       "check": [
         "bash",
@@ -2244,8 +2244,8 @@
     {
       "id": "HXT-161",
       "uid": "952c71d2-03de-466f-aabb-257783d2ba04",
-      "statement": "When the gizmo render plugin is added, the Hearth gizmo render module shall add the 2D line pipeline only when the sprite render plugin is present and the 3D line pipeline and transform gizmo meshes only when the PBR plugin is present, logging a warning naming the missing plugin otherwise.",
-      "statement_digest": "sha256-ears-utf8-v1:b03d092b532a91dd855f78940a797c7bd62fc4cb4c58d420ace5b2ef6f6c3eda",
+      "statement": "When the gizmo render plugin is added to an app with a render sub-app, the Hearth gizmo render module shall add the 2D line pipeline for a built sprite render feature whose plugin was added first, add the 3D line pipeline and transform gizmo meshes for a built PBR feature whose plugin was added first, and log a warning naming each plugin missing for a built feature.",
+      "statement_digest": "sha256-ears-utf8-v1:634fafd5c531c2fe9a18b81dca217eb0fd723604edf4d106b2d8459a4eaff624",
       "specification": "specs/gizmos-render/spec.md#requirement-hxt-161-gizmo-render-plugin-pipelines",
       "check": [
         "bash",
@@ -2258,8 +2258,8 @@
     {
       "id": "HXT-162",
       "uid": "a3b3d787-afb1-4dc8-a489-c3afd9a5cebb",
-      "statement": "When gizmo data is extracted for an enabled group with a mesh handle, the Hearth gizmo render module shall build a line uniform with the line width, depth bias, joint resolution of the round joint or 0, animation offset and gap and line scales of a dashed style or 1 each, and log once a warning for a dashed gap or line scale of 0 or less.",
-      "statement_digest": "sha256-ears-utf8-v1:37abdf97a4c6e58e9b224058c9570f1f1dfd5b22de7ba975951f512f4104cf9b",
+      "statement": "When gizmo data is extracted, the Hearth gizmo render module shall build, for each enabled group with a filled handle slot, a line uniform with an identity transform, the line width, depth bias, animation offset, round joint resolution or 0 and dashed gap and line scales or 1 each, and log each warning for a dashed gap or line scale of 0 or less at most once per process.",
+      "statement_digest": "sha256-ears-utf8-v1:2332d6161dbb43409ac2705c63aa0ce10f4fd68d71010389ec03df13d006288b",
       "specification": "specs/gizmos-render/spec.md#requirement-hxt-162-gizmo-uniform-extraction",
       "check": [
         "bash",
@@ -2272,8 +2272,8 @@
     {
       "id": "HXT-163",
       "uid": "2f287c69-e97c-4413-8a92-644fd49b2b7e",
-      "statement": "When gizmo lines are drawn, the Hearth gizmo render module shall draw each list segment and each consecutive pair of strip points as one instance of a screen-space quad of the line width, skipping strip pairs that touch a NaN point and drawing nothing for fewer than 2 points.",
-      "statement_digest": "sha256-ears-utf8-v1:7ca5d819deecced1b8b65a3873504c6b30ac9899205ff354b1bbb86904a79e5f",
+      "statement": "When gizmo lines are drawn, the Hearth gizmo render module shall draw a 6-vertex screen-space quad per instance, with the list position count divided by 2, rounded down, list instances and the strip position count minus 1 strip instances over the whole strip buffer, including pairs that touch the NaN ending each strip, and no instances from a buffer of fewer than 2 positions.",
+      "statement_digest": "sha256-ears-utf8-v1:38347661498b394242901fc95fbe25fe53eb16777dd4d1efe323159916275395",
       "specification": "specs/gizmos-render/spec.md#requirement-hxt-163-line-segments-as-instanced-quads",
       "check": [
         "bash",
@@ -2286,8 +2286,8 @@
     {
       "id": "HXT-164",
       "uid": "cbe74dea-080e-4eb9-84d6-68e46306fad0",
-      "statement": "Where the line joint style is miter, round with n segments or bevel and a strip has more than 2 points, the Hearth gizmo render module shall draw one joint instance per inner strip point with 6, 3 times n or 3 vertices.",
-      "statement_digest": "sha256-ears-utf8-v1:d6989f447bf60a44e3502f4e33395986ecaa75812eed846d453b4a60a85107da",
+      "statement": "Where the line joint style is miter, bevel or round with n segments and the strip buffer holds at least 3 positions, the Hearth gizmo render module shall draw the strip position count minus 2 joint instances over consecutive position triples of the whole strip buffer, with 6, 3 or 3 times n vertices each.",
+      "statement_digest": "sha256-ears-utf8-v1:08c58301bfa277ef041d3097dd7618c6b83983b3c6c2a6800d770440845ce778",
       "specification": "specs/gizmos-render/spec.md#requirement-hxt-164-line-joints",
       "check": [
         "bash",
@@ -2300,9 +2300,9 @@
     {
       "id": "HXT-165",
       "uid": "e82db406-0c52-470a-8cfd-f5b2121411bc",
-      "statement": "The Hearth gizmo render module shall shade solid, dotted and dashed lines with the solid, dotted and dashed fragment programs, scale line width with distance where perspective is on, and use 16-byte uniform alignment on WebGL 2.",
-      "statement_digest": "sha256-ears-utf8-v1:9304108c5cb65638594a5d8cd52770c48247d5dda5b40be340cf9b814f23b92e",
-      "specification": "specs/gizmos-render/spec.md#requirement-hxt-165-line-styles-and-perspective",
+      "statement": "The Hearth gizmo render module shall shade solid, dotted and dashed gizmo lines with the solid, dotted and dashed fragment programs in 2D and 3D, and, on WebGL 2 builds without the WebGPU feature, pad the line uniform with 8 bytes and enable 16-byte uniform alignment in the gizmo shaders.",
+      "statement_digest": "sha256-ears-utf8-v1:57d13eb6b2c492b82ed754a378536aee6ecab1e53321771c7bd1bf95865dbf71",
+      "specification": "specs/gizmos-render/spec.md#requirement-hxt-165-line-styles-and-webgl-uniform-alignment",
       "check": [
         "bash",
         "checks/requirement",
@@ -2314,8 +2314,8 @@
     {
       "id": "HXT-166",
       "uid": "39ca1ba0-476d-4ffb-9a3a-e6db13c0a79c",
-      "statement": "The Hearth gizmo render module shall draw the gizmos of a group only in views whose render layers intersect the group render layers, with the group depth bias applied to their depth.",
-      "statement_digest": "sha256-ears-utf8-v1:3f7a0787a849c53ce59c228aa487e49f42d2db9a0c8b765313f840fd6aa5414b",
+      "statement": "The Hearth gizmo render module shall draw a gizmo only in views whose render layers, or layer 0 for a view without them, intersect the gizmo render layers, with a 3D depth of depth times 1 minus the bias b for b of 0 or more and depth times (w over depth minus epsilon) to the power minus b for negative b, and with no depth test or depth write in 2D.",
+      "statement_digest": "sha256-ears-utf8-v1:b88db275c76bdc9e943114163b94cde1ad832a7081518ad56a06b80a5efe36df",
       "specification": "specs/gizmos-render/spec.md#requirement-hxt-166-gizmo-render-layers-and-depth-bias",
       "check": [
         "bash",
@@ -2328,8 +2328,8 @@
     {
       "id": "HXT-167",
       "uid": "e1e612b8-a8c8-4190-8ae2-29a56883b6ff",
-      "statement": "Where the transform gizmo settings exist at startup, the Hearth gizmo render module shall spawn unlit meshes for the translate arrows, rotate rings, scale cubes and view handles in the axis colours, show only the handles of the current mode at the focused entity scaled by the camera distance times the screen scale factor, brighten the hovered or dragged handle by 1.4 per channel up to 1 and darken the other handles to 0.5 per channel during a drag.",
-      "statement_digest": "sha256-ears-utf8-v1:1b4de8473223b2594f93b4ecd712bbf7dd48642fd8efbd68dd3d9c5207d389f2",
+      "statement": "Where the transform gizmo settings exist at startup, the Hearth gizmo render module shall spawn a hidden gizmo root with 18 hidden unlit double-sided handle meshes on render layer 15, namely translate shafts and cones, rotate rings and scale shafts and cubes per axis and a view circle, ring and cube, in the X, Y, Z and view colours, and an overlay 3D camera of order 1 on render layer 15.",
+      "statement_digest": "sha256-ears-utf8-v1:36c8f471fb7b259603f4bfa8af2f7442d3e9026faa4688bf298d36998ce28c98",
       "specification": "specs/gizmos-render/spec.md#requirement-hxt-167-transform-gizmo-meshes",
       "check": [
         "bash",
@@ -2342,8 +2342,8 @@
     {
       "id": "HXT-168",
       "uid": "323e6b13-0f4b-4486-8ac9-677fad011c44",
-      "statement": "When DefaultPlugins is added, the Hearth plugin group shall add, in Bevy order and under the same feature and target conditions, the panic handler, log, task pool, frame count, time, transform, diagnostics, input, input focus, the schedule runner for an app without a window plugin, window, accessibility, terminal Ctrl-C handler on Unix and Windows, web asset, asset, world serialisation, scene, winit, render, image, mesh, camera, light, pipelined rendering outside wasm, core pipeline, post-processing, anti-aliasing, sprite, sprite render, clipboard, text, UI, UI render, glTF, PBR, audio, gamepad, animation, gizmo, gizmo render, states, CI testing, render debug overlay, hot patching, UI widgets, picking and ambiguity-ignoring plugins.",
-      "statement_digest": "sha256-ears-utf8-v1:7bac7f74e0e079fcb46f11532ce19876c42f99cceea4b26231f087933d963ef3",
+      "statement": "When DefaultPlugins is added, the Hearth plugin group shall add, in Bevy order and under the same feature and target conditions, the panic handler, log, task pool, frame count, time, transform, diagnostics, input, input focus, input dispatch, the schedule runner without the window feature, window, accessibility, terminal Ctrl-C handler with std on Unix other than Horizon and on Windows, web asset with HTTP or HTTPS, asset, world serialisation, scene, winit, DLSS init with DLSS not force-disabled, render, image, mesh, camera, light, pipelined rendering with multi-threading outside wasm, core pipeline, post-processing, anti-aliasing, sprite, sprite render, clipboard, text, UI, UI render, glTF, PBR, audio, gilrs gamepad, animation, gizmo, gizmo render, states, CI testing, render debug overlay, hot patching, UI widgets, picking and ambiguity-ignoring plugins.",
+      "statement_digest": "sha256-ears-utf8-v1:bbedef7182bca1a28143bde455c696fdb7bdb850284dc2a92d780fbdc2a0c984",
       "specification": "specs/platform-integration/spec.md#requirement-hxt-168-default-plugin-order",
       "check": [
         "bash",
@@ -2370,14 +2370,210 @@
     {
       "id": "HXT-170",
       "uid": "0b3f8b4d-fe1f-436d-a78a-55d7ebeafb04",
-      "statement": "Where the host is Android, the Hearth platform glue shall hold the Android application handle in a process-wide cell set once at activity start and shared with the windowing, audio and asset plugins.",
-      "statement_digest": "sha256-ears-utf8-v1:3111abbdc8fea3e7e2ddb517b5d6487cd09974b79c96d0331f99be9b43b3d75c",
+      "statement": "Where the host is Android, the Hearth platform glue shall store the Android application handle once at the Android entry point in a process-wide set-once cell, ignoring a refused second set, as the single handle read by the windowing plugin, which panics on an empty cell, and by the asset reader.",
+      "statement_digest": "sha256-ears-utf8-v1:727892f51b77e64eb5631a083c0340d59267fa3050dcc4143cbdf24a377a06f0",
       "specification": "specs/platform-integration/spec.md#requirement-hxt-170-android-application-handle",
       "check": [
         "bash",
         "checks/requirement",
         "platform-integration",
         "HXT-170"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HXT-171",
+      "uid": "095501a1-b877-47ad-8046-5100122a45e7",
+      "statement": "If the active weight of a clip is 0, the target entity is masked out of the clip node, or no loaded clip of the player graph has curves for the target id, then the Hearth animation module shall not trigger the events added to that clip for that target id on that entity.",
+      "statement_digest": "sha256-ears-utf8-v1:75477d38fbafd177a2a9943ed53f8332fab1007fcee27e4a0fd29bf10d979169",
+      "specification": "specs/animation-clips/spec.md#requirement-hxt-171-targeted-events-skip-silent-targets",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "animation-clips",
+        "HXT-171"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HXT-172",
+      "uid": "e6878fe0-1d42-4c2c-bbb1-4675699f7899",
+      "statement": "When an advance leaves an active animation unfinished on a clip of nonzero duration, the Hearth animation module shall replace a seek time at or above the clip duration by its remainder modulo the duration and add the duration once to a seek time below 0.",
+      "statement_digest": "sha256-ears-utf8-v1:2654df814492793dffbd8e42223f783e9f290baa1f4fc2eecb3d9401fa11ec84",
+      "specification": "specs/animation-playback/spec.md#requirement-hxt-172-seek-time-wraps-for-an-unfinished-animation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "animation-playback",
+        "HXT-172"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HXT-173",
+      "uid": "977b3675-7c1c-4304-9d6f-c26453ead3f8",
+      "statement": "When an unpaused animation plays in reverse without wrapping, the Hearth animation module shall fire in descending time order the clip events after the new seek time and at or before the last seek time, plus every earlier event in the frame in which it finishes.",
+      "statement_digest": "sha256-ears-utf8-v1:2e4d6f610f679ff7222fe89b30c6ff707c85dae1bcc825ff57e675e678c37352",
+      "specification": "specs/animation-evaluation/spec.md#requirement-hxt-173-reverse-event-window",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "animation-evaluation",
+        "HXT-173"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HXT-174",
+      "uid": "e1a0aa91-4d90-456d-8e17-2a112b5e5bd5",
+      "statement": "Where line perspective is on for a gizmo, the Hearth gizmo render module shall divide the screen width of its 3D joints by the clip w of the joint, use the perspective dot and dash phase in the fragment stage of its 3D lines, keep the screen width of 3D line segments unscaled, and ignore perspective for 2D gizmos.",
+      "statement_digest": "sha256-ears-utf8-v1:779acc2bc88197f70b89a59c702060c4e0ed9b10e18ff425e651acf5644e3e34",
+      "specification": "specs/gizmos-render/spec.md#requirement-hxt-174-line-perspective",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "gizmos-render",
+        "HXT-174"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HXT-175",
+      "uid": "8126e16c-1e1e-4ac7-995c-97929d343ef5",
+      "statement": "While the transform gizmo settings, state and materials exist, one focused entity exists and a gizmo camera resolves, the Hearth gizmo render module shall place the gizmo root at the focus with the gizmo space rotation and a uniform scale of camera distance times the screen scale factor, or 1 for a factor of 0 or less, show only the handles of the current mode, and copy the camera transform and viewport to the overlay camera.",
+      "statement_digest": "sha256-ears-utf8-v1:bf800d76e2937a8562ae91672f5b2db3d377b029f14f66cef0a6fe4c54202465",
+      "specification": "specs/gizmos-render/spec.md#requirement-hxt-175-transform-gizmo-placement",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "gizmos-render",
+        "HXT-175"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HXT-176",
+      "uid": "defc7eec-306e-4c49-ab77-ff76254afef1",
+      "statement": "If no single focused entity exists or no gizmo camera resolves, then the Hearth gizmo render module shall hide the transform gizmo root.",
+      "statement_digest": "sha256-ears-utf8-v1:df86a0f557661c9d2ecbab4c4884b79e95ce696fcc77e4eda54f2f6487d1e08f",
+      "specification": "specs/gizmos-render/spec.md#requirement-hxt-176-transform-gizmo-hiding",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "gizmos-render",
+        "HXT-176"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HXT-177",
+      "uid": "e851e38d-f180-41bb-bf07-f71cf1f5a8ef",
+      "statement": "While the transform gizmo is shown, the Hearth gizmo render module shall colour the handles of the dragged axis, or of the hovered axis without an active drag, with their axis sRGB channels times 1.4 capped at 1, colour the other handles with their axis sRGB channels times 0.5 and alpha 1 during an active drag, and give all other handles their axis colour.",
+      "statement_digest": "sha256-ears-utf8-v1:f16d64b22dfb878fb78dedbc398fbf1bce73f33c160dfaba0b140d5491e4d67c",
+      "specification": "specs/gizmos-render/spec.md#requirement-hxt-177-transform-gizmo-handle-colours",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "gizmos-render",
+        "HXT-177"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HXT-178",
+      "uid": "bf6e5897-b12f-4b53-93f9-ad12750e8916",
+      "statement": "When a 2D line, segment, direction or plane primitive is drawn at an isometry, the Hearth gizmo module shall draw a line as a segment from plus to minus 100000 along its direction with an optional arrow from minus 50 to the origin, a segment between its points as a line or optionally an arrow, a direction as an arrow of length 50, and a plane as its line, an arrow of length 50 along the normal and an arrow of length 50 along the line direction.",
+      "statement_digest": "sha256-ears-utf8-v1:ec084b64fb93415d5f1a8e1d6d22f014490c262097baee55a2e261dcdd9c42fa",
+      "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-178-2d-lines-directions-and-planes",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "gizmos-shapes",
+        "HXT-178"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HXT-179",
+      "uid": "f5e11db0-573d-48d1-ae96-4014e4bd6ed2",
+      "statement": "When a 3D direction, line, segment, polyline, triangle, cuboid, tetrahedron or plane primitive is drawn at an isometry, the Hearth gizmo module shall draw a direction as an arrow of length 1, a line as an arrow of length 1 plus a segment from plus to minus 10000 along its direction, a segment or polyline as its points, a triangle as a loop, a cuboid or tetrahedron as its 12 or 6 edges, and a plane as its normal arrow plus a grid of the set cells and spacing, 3 by 3 cells of 1 by default.",
+      "statement_digest": "sha256-ears-utf8-v1:7da4ffcd4f9249b3132e348c8e61ec90d8672a23f9f2cf9c2e740f0677f7e5f9",
+      "specification": "specs/gizmos-shapes/spec.md#requirement-hxt-179-3d-lines-planes-and-polyhedra",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "gizmos-shapes",
+        "HXT-179"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HXT-180",
+      "uid": "db1f6e26-e4ac-40e1-af1e-8ab852db1cf9",
+      "statement": "When the FPS overlay spawns the frame time graph, the Hearth dev tools module shall build its config uniform once from the overlay config with dt_min equal to 1 divided by 1.2 times the target FPS, dt_max equal to 1 divided by the minimum FPS, the base 2 logarithms of both and proportional bar widths enabled.",
+      "statement_digest": "sha256-ears-utf8-v1:1c7cc39b4c7032494ec090e19438b568a56fb6add34077fc4264bb47c923a8dc",
+      "specification": "specs/dev-overlays/spec.md#requirement-hxt-180-frame-time-graph-bounds",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "dev-overlays",
+        "HXT-180"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HXT-181",
+      "uid": "51039c6e-d58f-4a06-b6ba-a63e7afef556",
+      "statement": "When the render debug mode cycles, the Hearth dev tools module shall treat depth as supported with any camera having a depth or deferred prepass, normal with any camera having a normal or deferred prepass, motion vectors with any camera having a motion vector prepass, the four deferred modes with any camera having a deferred prepass, and depth pyramid only with one camera having both a depth prepass and occlusion culling.",
+      "statement_digest": "sha256-ears-utf8-v1:d28cd15ff3dc9d41eeff420f1e41f610ce48f665d04faa3844cdf94287784d70",
+      "specification": "specs/dev-overlays/spec.md#requirement-hxt-181-render-debug-mode-support",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "dev-overlays",
+        "HXT-181"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HXT-182",
+      "uid": "70dba95f-2b74-4a19-bd56-b62c7aed5f96",
+      "statement": "While a pan-orbit camera with an orthographic projection is in a user motion or in pan momentum, the Hearth camera controller module shall move it in view space by the pan velocity times minus the scale in X and the scale in Y, multiply the scale by 1 minus 0.0015 times the bounded zoom input, the smoothed zoom input times the zoom sensitivity, and move it in X and Y by the anchor direction times that bounded zoom input times the anchor depth times 0.0015, zoom in being refused at or below the minimum and zoom out at or above the maximum length per pixel.",
+      "statement_digest": "sha256-ears-utf8-v1:0ad10b6d47c5aa84c9f988feb0ec5e3599361e164da807586e7ead4afc0573bb",
+      "specification": "specs/camera-controllers/spec.md#requirement-hxt-182-pan-orbit-orthographic-pan-and-zoom",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "camera-controllers",
+        "HXT-182"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HXT-183",
+      "uid": "f930b10d-a8e1-444f-b474-90853051367c",
+      "statement": "While a pan-orbit camera with a perspective projection and zoom through objects on is in a user motion or in pan momentum, the Hearth camera controller module shall move it along the anchor direction by the unbounded smoothed zoom input times the zoom sensitivity times the length per pixel at the anchor clamped to the zoom limits over the field of view, moving the anchor forward with the camera for a positive zoom input at a length per pixel below the minimum.",
+      "statement_digest": "sha256-ears-utf8-v1:6526284ba81ada737e7bdaa9eee35f565710b16af8e49b2e9ee37bfee12094f3",
+      "specification": "specs/camera-controllers/spec.md#requirement-hxt-183-pan-orbit-zoom-through-objects",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "camera-controllers",
+        "HXT-183"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HXT-184",
+      "uid": "7ad2e457-fc33-4129-a523-20cf6b9bd300",
+      "statement": "When the render debug overlay update runs in Update after the key handling, the Hearth dev tools module shall insert a copy of the global overlay settings (enabled, mode and opacity) on every camera that has no render debug overlay component and, in a run that read a cycle-mode or cycle-opacity message, on every camera whose component differs from the global settings.",
+      "statement_digest": "sha256-ears-utf8-v1:f55176b22dea1b4cffea6c5785057f32bbb53425ce0007672123813e374b5cc4",
+      "specification": "specs/dev-overlays/spec.md#requirement-hxt-184-render-debug-overlay-camera-settings",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "dev-overlays",
+        "HXT-184"
       ],
       "timeout": 180
     }
