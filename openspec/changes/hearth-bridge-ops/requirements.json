@@ -1,0 +1,575 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "HBR-001",
+      "uid": "cc099ef5-a1d8-4642-aac7-6618074e0c23",
+      "statement": "When a Wasm-GC module calls a uniform buffer op of the ABI v4 candidate (getUniformBlockIndex, uniformBlockBinding, bindBufferBase, bindBufferRange, copyBufferSubData), the Jenevelle bridge glue shall make that WebGL2 call with the program, block, binding, buffer, offset and size arguments that the op receives.",
+      "statement_digest": "sha256-ears-utf8-v1:f1d19daaf1548ef934db12148918a08b453c783453e9b3c3153b7565884e176d",
+      "specification": "specs/webgl2-slice/spec.md#requirement-hbr-001-uniform-buffer-binding-and-buffer-copy",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-001"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-002",
+      "uid": "0bae0557-f836-475a-ad79-c76f2b7f3556",
+      "statement": "When a Wasm-GC module calls a render target op of the ABI v4 candidate (drawBuffers, readBuffer, invalidateFramebuffer, clearBufferfv, clearBufferiv, clearBufferuiv), the Jenevelle bridge glue shall make that WebGL2 call with the attachment list and clear values that the op reads from the staging arena.",
+      "statement_digest": "sha256-ears-utf8-v1:38fa398e1ef5b16d3ca2a0add289f36c5ea57e81ba35fe5d3c5d6b54a2edb09b",
+      "specification": "specs/webgl2-slice/spec.md#requirement-hbr-002-multiple-render-targets-and-attachment-clears",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-002"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-003",
+      "uid": "d42969ad-160e-4b6a-b2ce-28b0280f6ffa",
+      "statement": "When a Wasm-GC module calls gl_draw_elements_instanced or gl_draw_range_elements, the Jenevelle bridge glue shall make the WebGL2 drawElementsInstanced or drawRangeElements call with the mode, index range, count, index type, byte offset and instance count that the op receives.",
+      "statement_digest": "sha256-ears-utf8-v1:a55eb30e2291d69ddce465f69b64e76795e6727d73aae7269585c8acdb873568",
+      "specification": "specs/webgl2-slice/spec.md#requirement-hbr-003-instanced-indexed-draws",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-003"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-004",
+      "uid": "036cc79d-0dfc-441a-8338-58439fe1f3be",
+      "statement": "When a Wasm-GC module calls a sampler op of the ABI v4 candidate (createSampler, samplerParameteri, samplerParameterf, bindSampler, deleteSampler), the Jenevelle bridge glue shall make that WebGL2 call with the sampler handle, texture unit, parameter name and value that the op receives.",
+      "statement_digest": "sha256-ears-utf8-v1:2041cda9db3c5e0957015733b9271f39ef1c27efc835c47e5fa7bd252a98d846",
+      "specification": "specs/webgl2-slice/spec.md#requirement-hbr-004-sampler-objects",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-004"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-005",
+      "uid": "cc424e17-d32a-4cd1-b77d-c25b1ce23488",
+      "statement": "When a Wasm-GC module calls a raster state op of the ABI v4 candidate (cullFace, frontFace, polygonOffset, colorMask, blendFuncSeparate, blendEquationSeparate, blendColor, stencilFunc, stencilOp, stencilMask, scissor, clearDepth), the Jenevelle bridge glue shall make that WebGL2 call with the enum and numeric arguments that the op receives.",
+      "statement_digest": "sha256-ears-utf8-v1:993db07879fce86c9858ebbb679f16620bf2f7f837c02010ceea57a9dd7fbd7b",
+      "specification": "specs/webgl2-slice/spec.md#requirement-hbr-005-raster-state",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-005"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-006",
+      "uid": "c66dce16-f873-4eb1-98bc-18b6e0066290",
+      "statement": "When a Wasm-GC module calls a 3D texture op of the ABI v4 candidate (texImage3D, texSubImage3D, texStorage3D, framebufferTextureLayer), the Jenevelle bridge glue shall make that WebGL2 call with the target, level, format, extent, layer and staging arena bytes that the op receives.",
+      "statement_digest": "sha256-ears-utf8-v1:b1d1ac64a4b1843c59c2a2dc8a296027706be0bc95f00ed932849e46a5e94f54",
+      "specification": "specs/webgl2-slice/spec.md#requirement-hbr-006-3d-and-array-textures",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-006"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-007",
+      "uid": "848f19f2-78aa-438b-9453-6e5f28b8ace9",
+      "statement": "When a Wasm-GC module calls a texture storage op of the ABI v4 candidate (texStorage2D, generateMipmap, texParameterf, copyTexSubImage2D), the Jenevelle bridge glue shall make that WebGL2 call with the target, level count, format, extent and parameter that the op receives.",
+      "statement_digest": "sha256-ears-utf8-v1:10bac31e3f3819c8917f41ae72a9d57b4aae1a0a7064c0541a0dba098b643938",
+      "specification": "specs/webgl2-slice/spec.md#requirement-hbr-007-texture-storage-and-mipmaps",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-007"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-008",
+      "uid": "9cde4f2a-9eeb-4016-af60-a532643a61d1",
+      "statement": "When a Wasm-GC module calls a readback op of the ABI v4 candidate (readPixels, getBufferSubData, fenceSync, clientWaitSync, deleteSync), the Jenevelle bridge glue shall make that WebGL2 call and copy any pixels or buffer bytes it returns into the staging arena range that the op names.",
+      "statement_digest": "sha256-ears-utf8-v1:f70eece4ab58f12d03d48053844cd6ab0b591ec19889da5d7bc7803529756a4d",
+      "specification": "specs/webgl2-slice/spec.md#requirement-hbr-008-pixel-and-buffer-readback-with-fences",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-008"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-009",
+      "uid": "3f171783-388f-49cc-8a3b-50dfc20ace88",
+      "statement": "When a Wasm-GC module calls gl_get_parameter_arena or gl_polygon_mode_webgl, the Jenevelle bridge glue shall return the WebGL2 getParameter value of the named parameter or call polygonModeWEBGL on the WEBGL_polygon_mode extension object.",
+      "statement_digest": "sha256-ears-utf8-v1:596e369ea2199ac01a1c355e555bad6c440d9177128051e64536bb83f4e00901",
+      "specification": "specs/webgl2-slice/spec.md#requirement-hbr-009-capability-probes-and-polygon-mode",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-009"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-010",
+      "uid": "8bac0da3-eee3-4275-9ae8-c890f17dd737",
+      "statement": "When a Wasm-GC module calls gl_compressed_tex_image_2d_arena or gl_compressed_tex_image_3d_arena, the Jenevelle bridge glue shall make the WebGL2 compressedTexImage2D or compressedTexImage3D call with the target, level, compressed format, extent and staging arena bytes that the op receives.",
+      "statement_digest": "sha256-ears-utf8-v1:4c891976ce4aa0c495aad005b4ef687f82289ff4ad2230708f3f735f411dd85d",
+      "specification": "specs/webgl2-slice/spec.md#requirement-hbr-010-compressed-textures",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-010"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-011",
+      "uid": "1a009313-657e-48a4-9c2c-7cff9fa728f2",
+      "statement": "When a Wasm-GC module calls a renderbuffer op of the ABI v4 candidate (createRenderbuffer, bindRenderbuffer, renderbufferStorageMultisample, framebufferRenderbuffer, deleteRenderbuffer), the Jenevelle bridge glue shall make that WebGL2 call with the renderbuffer handle, sample count, format and extent that the op receives.",
+      "statement_digest": "sha256-ears-utf8-v1:4a543b9955f454437545177a69c1ae5c38592d265989b2ff784101164b9b269f",
+      "specification": "specs/webgl2-slice/spec.md#requirement-hbr-011-multisampled-renderbuffers",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-011"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-012",
+      "uid": "2be48f8a-2649-4922-8f87-3d24efca0ab0",
+      "statement": "Where the EXT_disjoint_timer_query_webgl2 extension is available, when a Wasm-GC module calls a timer query op of the ABI v4 candidate (createQuery, beginQuery, endQuery, queryCounterEXT, getQueryParameter, deleteQuery), the Jenevelle bridge glue shall make that call and write the availability flag, the GPU_DISJOINT_EXT flag and the elapsed nanoseconds of a read result into the staging arena.",
+      "statement_digest": "sha256-ears-utf8-v1:32b53fc0e5321bb01fca0ca849898e17cbc79e906935a78ff08988670a179f92",
+      "specification": "specs/webgl2-slice/spec.md#requirement-hbr-012-gpu-timer-queries",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-012"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-013",
+      "uid": "a838e87f-425f-421d-a34c-c0c26c1e705c",
+      "statement": "When a Wasm-GC module calls a shader diagnostics op of the ABI v4 candidate (getShaderParameter, getProgramParameter, getShaderInfoLog, getProgramInfoLog), the Jenevelle bridge glue shall return the parameter value or write the UTF-8 info log into the staging arena range that the op names.",
+      "statement_digest": "sha256-ears-utf8-v1:cf4b5f216afc3b64f8aa67c1165014c51b7bbb9e4231097f8c68c262c92f29fd",
+      "specification": "specs/webgl2-slice/spec.md#requirement-hbr-013-shader-and-program-diagnostics",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-013"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-014",
+      "uid": "7464242d-c6fe-462c-a01c-64ca8d0cb4bb",
+      "statement": "When the canvas receives a wheel event, the Jenevelle bridge glue shall deliver its deltaX, deltaY and deltaMode to the callback that the Wasm-GC module registered through canvas_add_wheel_listener.",
+      "statement_digest": "sha256-ears-utf8-v1:3a33323d0ae42675ef70a0ef4210afe6c2c3a01ccb7acdc513f1a4c07d66d596",
+      "specification": "specs/host-slice/spec.md#requirement-hbr-014-wheel-input",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-014"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-015",
+      "uid": "9b93b8ac-fc65-4831-a777-a163873ee0f3",
+      "statement": "When the window gains or loses focus, the Jenevelle bridge glue shall deliver the new focus state to the callback that the Wasm-GC module registered through window_add_focus_listener.",
+      "statement_digest": "sha256-ears-utf8-v1:5525af4e0e97da070aa12b108bb39bcc279b1b9d675cc789507d54de2cbf5c7a",
+      "specification": "specs/host-slice/spec.md#requirement-hbr-015-window-focus",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-015"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-016",
+      "uid": "0d4e56b0-4106-4723-8b49-4c47b3ad4b85",
+      "statement": "When a Wasm-GC module calls a fullscreen op of the ABI v4 candidate (requestFullscreen, exitFullscreen, fullscreenElement), the Jenevelle bridge glue shall make that call on the canvas or the document and return or deliver its result to the module.",
+      "statement_digest": "sha256-ears-utf8-v1:bfc2eee84e1e40f80e4e325bf2cc72f01cae4c5751e7a52c52439b2091dde5ac",
+      "specification": "specs/host-slice/spec.md#requirement-hbr-016-fullscreen",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-016"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-017",
+      "uid": "77555e9c-8af4-4c75-abb4-c8ec03804688",
+      "statement": "When a Wasm-GC module calls perf_now or date_now_ms, the Jenevelle bridge glue shall return the performance.now or Date.now value in milliseconds as a Double, with perf_now values that never decrease within one bridge instance.",
+      "statement_digest": "sha256-ears-utf8-v1:483d0a280edee4e4fc80e43787ede94425706d9e02b229eb1b0f5d43253bda05",
+      "specification": "specs/host-slice/spec.md#requirement-hbr-017-monotonic-and-wall-clocks",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-017"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-018",
+      "uid": "9af38613-fca5-4230-8277-da394e8826f7",
+      "statement": "When a host timer that a Wasm-GC module set through timer_set_timeout expires before any timer_clear_timeout call for it, the Jenevelle bridge glue shall invoke the registered callback exactly once.",
+      "statement_digest": "sha256-ears-utf8-v1:9502afe4e98dc54cd4012617d884d29238c97e008a4078c91057c9c30eeb5ece",
+      "specification": "specs/host-slice/spec.md#requirement-hbr-018-host-timer",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-018"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-019",
+      "uid": "b7fcfba2-2552-4113-9162-bfcaa0856847",
+      "statement": "When a Wasm-GC module calls console_log_arena with a level and a UTF-8 message in the staging arena, the Jenevelle bridge glue shall write that message through the console method of that level.",
+      "statement_digest": "sha256-ears-utf8-v1:de3815ab42ef0d45f9695e540fc05aa5d98786f90ffd95dba9b9b42afb1691f8",
+      "specification": "specs/host-slice/spec.md#requirement-hbr-019-console-sink",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-019"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-020",
+      "uid": "7dcd985e-e428-479f-a620-0d1cb449c26f",
+      "statement": "When a Wasm-GC module calls a fetch op of the ABI v4 candidate (start, read, abort, release), the Jenevelle bridge glue shall make the matching fetch, Response or AbortController call and report the HTTP status, body length and body bytes of a settled request through the callback and the staging arena.",
+      "statement_digest": "sha256-ears-utf8-v1:d8ab710bec04fdeaa1b71dc5f6a73b52cc2c6c198b15f2c66b27d11f3dc540bd",
+      "specification": "specs/web-services/spec.md#requirement-hbr-020-network-fetch",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-020"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-021",
+      "uid": "05849a00-5c55-4382-b1f7-0e32fc43d49d",
+      "statement": "When a Wasm-GC module calls a local storage op of the ABI v4 candidate (getItem, setItem, removeItem), the Jenevelle bridge glue shall make that window.localStorage call with the UTF-8 key and value in the staging arena and write any returned value into the staging arena.",
+      "statement_digest": "sha256-ears-utf8-v1:88c98cea79d42a984b8a844f0da95bb7a9396530b4896f9c6dd56c7fbb8b45e4",
+      "specification": "specs/web-services/spec.md#requirement-hbr-021-local-storage",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-021"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-022",
+      "uid": "472982be-7d3c-4b30-82d3-9022fce42adb",
+      "statement": "When a Wasm-GC module calls a clipboard op of the ABI v4 candidate (writeText, readText start, readText poll), the Jenevelle bridge glue shall make the matching navigator.clipboard call and pass the UTF-8 text between the staging arena and the clipboard.",
+      "statement_digest": "sha256-ears-utf8-v1:2a3ed805482132d34217d2b3f40a2afd7837477ad614a9f03601dbbf124dacd7",
+      "specification": "specs/web-services/spec.md#requirement-hbr-022-clipboard-text",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-022"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-023",
+      "uid": "7f529a1e-3293-48c8-9eec-8f4e5d664db2",
+      "statement": "When a Wasm-GC module calls crypto_get_random_values_arena for an arena range of at most 65536 bytes, the Jenevelle bridge glue shall fill that range with bytes from crypto.getRandomValues.",
+      "statement_digest": "sha256-ears-utf8-v1:9381fde7a2f4289bf89842de8dc0f140edc1d93fe2255fede4538b2c984b7aee",
+      "specification": "specs/web-services/spec.md#requirement-hbr-023-crypto-random-bytes",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-023"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-024",
+      "uid": "6dc3265f-da1d-4144-9ab1-da977206ddf1",
+      "statement": "When a Wasm-GC module calls audio_buffer_from_pcm_arena with planar 32-bit float samples, a channel count, a frame count and a sample rate, the Jenevelle bridge glue shall return an AudioBuffer handle whose channels hold exactly those samples.",
+      "statement_digest": "sha256-ears-utf8-v1:ad0fb15bef4582b2dcc12228e394cc301dece392448fa247ee278e44afbb8bc7",
+      "specification": "specs/web-services/spec.md#requirement-hbr-024-pcm-audio-playback",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-024"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-025",
+      "uid": "fdde55cd-4131-4af7-a80a-0cc4784f5c03",
+      "statement": "When a Wasm-GC module calls a gamepad op of the ABI v4 candidate (getGamepads poll, connection listener), the Jenevelle bridge glue shall write the index, connected flag, id, button values and axis values of each gamepad into the staging arena or deliver each connection change to the registered callback.",
+      "statement_digest": "sha256-ears-utf8-v1:0ff5b8316d72e51718ba7907f3450dfff6e06275b6d2d6139c18bd45ec886401",
+      "specification": "specs/web-services/spec.md#requirement-hbr-025-gamepad-polling",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-025"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-026",
+      "uid": "e6b05328-2af2-44be-8456-bd6b22a63660",
+      "statement": "When a Wasm-GC module calls canvas_set_cursor_arena with a CSS cursor keyword or a PNG data URL with a hotspot, the Jenevelle bridge glue shall set the cursor style of that canvas to that value.",
+      "statement_digest": "sha256-ears-utf8-v1:9cb246ebbc21d2aa0bc408392cfced5a5edac613b8d35a487d29b3814a1132ca",
+      "specification": "specs/web-services/spec.md#requirement-hbr-026-cursor-image",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-026"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-027",
+      "uid": "2e7aaeb8-88a1-4388-bcb6-0ad6a0232452",
+      "statement": "When a Wasm-GC module calls host_download_arena with a file name, a MIME type and bytes in the staging arena, the Jenevelle bridge glue shall start a browser download of a Blob holding those bytes under that file name.",
+      "statement_digest": "sha256-ears-utf8-v1:61b05d7f04e1fd8fa2128aa5265b02c46903ab9196fa9b9d5e0d7b3509c0f3d3",
+      "specification": "specs/web-services/spec.md#requirement-hbr-027-download-blob",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-027"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-028",
+      "uid": "61cecb97-6d48-4b05-959c-b30d1f6aa696",
+      "statement": "When the canvas receives a pointerdown, pointerup, pointermove or pointercancel event, the Jenevelle bridge glue shall deliver its pointerId, pointerType and pressure to the callback that the Wasm-GC module registered through canvas_add_pointer_detail_listener.",
+      "statement_digest": "sha256-ears-utf8-v1:2bd48c4bb6fc904e9968ccc3f9601bc95b0af049df1f08cf05dc2533f72791f4",
+      "specification": "specs/platform-extras/spec.md#requirement-hbr-028-pointer-identity-and-pressure",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-028"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-029",
+      "uid": "6025c366-f944-418c-961a-f29775dc28ec",
+      "statement": "When a Wasm-GC module calls an IME op of the ABI v4 candidate (attach a hidden input, set its cursor area, listen for composition events), the Jenevelle bridge glue shall make that DOM call and deliver the kind and UTF-8 data of each composition event to the registered callback.",
+      "statement_digest": "sha256-ears-utf8-v1:6bc26461d85b3edb1fdcc1eee1f910472939b92a7fb5ddcd0f844a8ed7370ab0",
+      "specification": "specs/platform-extras/spec.md#requirement-hbr-029-ime-composition",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-029"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-030",
+      "uid": "c73fb007-c310-4b20-bc4a-c905b7535cc8",
+      "statement": "When a Wasm-GC module calls an accessibility op of the ABI v4 candidate (tree update, action listener), the Jenevelle bridge glue shall keep a DOM mirror whose elements carry the ARIA role, label and state of each node and deliver each activation of a mirror element to the registered callback with its node id.",
+      "statement_digest": "sha256-ears-utf8-v1:3d50dcf9af87d2964ce1069122774fa5a626b9985b15114eab3d4e0cac004569",
+      "specification": "specs/platform-extras/spec.md#requirement-hbr-030-accessibility-mirror",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-030"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-031",
+      "uid": "2041253e-092e-4def-9bf2-5b57e957f2da",
+      "statement": "Where system font discovery is enabled, when a Wasm-GC module calls a local font op of the ABI v4 candidate (queryLocalFonts, FontData.blob), the Jenevelle bridge glue shall report the granted font count and write the family name, style name and file bytes of a requested font into the staging arena.",
+      "statement_digest": "sha256-ears-utf8-v1:7f21697f1ca103ee1073689b9ee41ffbabe80c9939059e28438c4119c3ca803e",
+      "specification": "specs/platform-extras/spec.md#requirement-hbr-031-local-font-access",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-031"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-032",
+      "uid": "90b27419-1038-4fc5-904d-2c66b25ba0cb",
+      "statement": "When a Wasm-GC module calls a navigator information op of the ABI v4 candidate, the Jenevelle bridge glue shall return the navigator.platform, navigator.language or navigator.hardwareConcurrency value that the op names.",
+      "statement_digest": "sha256-ears-utf8-v1:8207133545643a812834ffcc2366703bf9bf0c2ed92c8353cb8c40d19d6126aa",
+      "specification": "specs/platform-extras/spec.md#requirement-hbr-032-navigator-information",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-032"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-033",
+      "uid": "3d345e79-31b7-4184-a39d-0448dfb661b6",
+      "statement": "When a Wasm-GC module calls error_stack_arena, the Jenevelle bridge glue shall write the stack string of a new JavaScript Error into the staging arena.",
+      "statement_digest": "sha256-ears-utf8-v1:010d657bb693d9a85faf299d56a69f933560bfb300ec024b448636178627a603",
+      "specification": "specs/platform-extras/spec.md#requirement-hbr-033-error-stack-capture",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-033"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-034",
+      "uid": "274d37c7-67f9-441a-b214-ae47dbcee37f",
+      "statement": "When a Wasm-GC module calls document_set_title_arena with a UTF-8 title, the Jenevelle bridge glue shall set document.title to that title.",
+      "statement_digest": "sha256-ears-utf8-v1:19951905da1e60cdf60eb2722f88af8aefc822eeab4312856c89dd51e38c5340",
+      "specification": "specs/platform-extras/spec.md#requirement-hbr-034-document-title",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-034"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-035",
+      "uid": "ada801c2-2084-49ee-8ff3-d84caf79c963",
+      "statement": "When a Wasm-GC module calls a display metrics op of the ABI v4 candidate (devicePixelRatio read, metrics listener), the Jenevelle bridge glue shall return the current device pixel ratio or deliver each change of the canvas CSS size and ratio to the registered callback.",
+      "statement_digest": "sha256-ears-utf8-v1:7527c4a1fbe16312118f8453c12636dcaffefffff59c7a53339de080ba1217f7",
+      "specification": "specs/platform-extras/spec.md#requirement-hbr-035-display-metrics-and-resize",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-035"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-036",
+      "uid": "1fc20ee3-3a68-4906-8aed-a57eed32d049",
+      "statement": "When a Wasm-GC module calls screen_details_arena, the Jenevelle bridge glue shall write the width, height, available width, available height and device pixel ratio of each screen that the browser exposes into the staging arena.",
+      "statement_digest": "sha256-ears-utf8-v1:f6f41184a52fae5f1f18ed5e5265bb04d4148a281a1a26e1d1c811e692ad4877",
+      "specification": "specs/platform-extras/spec.md#requirement-hbr-036-screen-details",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-036"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-037",
+      "uid": "be4a74f7-e597-4086-a47f-c408630ce2f3",
+      "statement": "When document.visibilityState changes, the Jenevelle bridge glue shall deliver the new visibility state to the callback that the Wasm-GC module registered through document_add_visibility_listener.",
+      "statement_digest": "sha256-ears-utf8-v1:1b8388241a95284c7c6b1542d6ce26e804f98a8f7a0f75dbb32fab9bdc017cfd",
+      "specification": "specs/platform-extras/spec.md#requirement-hbr-037-page-visibility",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-037"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "HBR-038",
+      "uid": "3fe60ad3-f312-46f7-93b8-30805bb6fc69",
+      "statement": "When the canvas receives a drop event that carries files, the Jenevelle bridge glue shall report the file count to the callback that the Wasm-GC module registered through canvas_add_drop_listener and write each file name and its bytes into the staging arena on drop_file_read_arena.",
+      "statement_digest": "sha256-ears-utf8-v1:1ceef500c5456e6a352adf4eb50ecf3bbd87cbb399750e5ac6497853e0bf6179",
+      "specification": "specs/platform-extras/spec.md#requirement-hbr-038-file-drag-and-drop",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-hearth-bridge-ops.mjs\" --requirement \"$1\"",
+        "verify-hearth-bridge-ops",
+        "HBR-038"
+      ],
+      "timeout": 900
+    }
+  ]
+}

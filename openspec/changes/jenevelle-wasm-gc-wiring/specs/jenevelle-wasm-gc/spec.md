@@ -130,42 +130,6 @@ When a Wasm-GC application presents a CPU framebuffer, the Jenevelle WebGL2 port
 
 Evidence ceiling L0.
 
-### Requirement: JWG-008 Canvas 2D operation admission
-
-Where the canvas 2D capability is enabled, the Jenevelle generator shall admit the canvas 2D context and image data operations into the v3 operation manifest under a regenerated ABI digest.
-
-#### Scenario: Acceptance
-
-- **GIVEN** an allowlist that names the canvas 2D context and image data operations
-- **WHEN** the generator emits the v3 artifacts
-- **THEN** the manifest lists those operations, the digest differs from the pre-change digest, and the glue and declarations carry the new digest
-
-#### Scenario: Negative control
-
-- **GIVEN** a generation that adds the operations but keeps the old digest
-- **WHEN** the bootstrap compares the module digest with the glue digest
-- **THEN** the bootstrap refuses to start under SWB3-004
-
-Evidence ceiling L1.
-
-### Requirement: JWG-009 Canvas 2D pixel blit
-
-When a Wasm-GC application submits an RGBA pixel rectangle to a canvas 2D context, the Jenevelle canvas port shall draw the staging arena bytes of that rectangle with one image data operation.
-
-#### Scenario: Acceptance
-
-- **GIVEN** a canvas 2D context opened through the admitted operations and an RGBA rectangle in a MoonBit buffer
-- **WHEN** the application submits the rectangle
-- **THEN** one image data import receives the arena offset, length, width and height of the rectangle
-
-#### Scenario: Negative control
-
-- **GIVEN** a port mutant that swaps the width and height arguments
-- **WHEN** the drawn rectangle is compared with the submitted bytes
-- **THEN** the transposed result fails the comparison
-
-Evidence ceiling L0.
-
 ### Requirement: JWG-010 Frame loop scheduling
 
 While a Wasm-GC frame loop is running, the Jenevelle canvas port shall schedule each next frame through the generated animation frame import.
@@ -351,3 +315,17 @@ Acceptance command from the reviewed repository root, for each id.
 ```sh
 node scripts/verify-wasm-gc-wiring.mjs --requirement <ID>
 ```
+
+## REMOVED Requirements
+
+### Requirement: JWG-008 Canvas 2D operation admission
+
+**Reason**: Council ruling Q4, /home/charl/code/selune-cells-bevy/run/council/DECISIONS.md. The council dropped the canvas 2D admission; the ABI v3 operation manifest and its digest stay unchanged.
+
+**Migration**: Cursor images and screenshot downloads use a MoonBit PNG encoder with the cursor image and download blob ops of the separate change openspec/changes/hearth-bridge-ops (council ruling Q3).
+
+### Requirement: JWG-009 Canvas 2D pixel blit
+
+**Reason**: Council ruling Q4, /home/charl/code/selune-cells-bevy/run/council/DECISIONS.md. JWG-009 depends on the canvas 2D operations of JWG-008, which the council dropped.
+
+**Migration**: None needed in this change; a Wasm-GC application presents pixels through WebGL2 texture upload (JWG-006, JWG-007).

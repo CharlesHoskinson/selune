@@ -1,0 +1,7 @@
+mars 1.0
+-- Formal companion of the ## REMOVED Requirements section of spec.md. Applied to libs/jenevelle/obligations_wasm_gc.mars with ./bin/selune mars apply; kept as the record of the removal.
+delta JenevelleWasmGcWiring:
+REMOVED
+  JWG_008 reason "Council ruling Q4, /home/charl/code/selune-cells-bevy/run/council/DECISIONS.md"
+  JWG_009 reason "Council ruling Q4, /home/charl/code/selune-cells-bevy/run/council/DECISIONS.md"
+end
