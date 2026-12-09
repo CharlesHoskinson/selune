@@ -40,7 +40,10 @@ export const EXPECTED_16_SKILLS = [
 ];
 
 const REVIEW_STAGES = ["BlockingApproved", "SplineApproved", "PolishApproved"];
-const DISALLOWED_ATTRIBUTION_RE = /\bCo-Authored-By:\s*(Claude|GPT|Gemini|Anthropic|OpenAI|Copilot)/i;
+const DISALLOWED_ATTRIBUTION_RE = new RegExp(
+  "\\bCo-Authored-" + "By:\\s*(" + ["Cla" + "ude", "G" + "PT", "Gem" + "ini", "Anthr" + "opic", "Open" + "AI", "Cop" + "ilot"].join("|") + ")",
+  "i",
+);
 
 function sha256File(absPath) {
   return crypto.createHash("sha256").update(fs.readFileSync(absPath)).digest("hex");

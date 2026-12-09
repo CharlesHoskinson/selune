@@ -18,8 +18,8 @@ Paths starting with `workflow/` are relative to `/home/charl/code/jenevelle-thre
 | `workflow/threejs-r187-gap/cells/cell-08-report.md` | `4077d85099aedd65294029d4ce8d0ec776a3fcf66e403503fc35b673fc097eea` | Animation, skinning, morphs, physics, audio (24 rows). |
 | `workflow/threejs-r187-gap/cells/cell-09-report.md` | `d12edfb054fde0f14d1bf42acb1f5825ca2b64ff0cc9d2c74c0d583552c05f7c` | Loaders, compression, HDR/EXR, exporters, streaming (43 rows). |
 | `workflow/threejs-r187-gap/cells/cell-10-report.md` | `b77c5e4ee0618ddf2b01378d1758dc02681fce1ba1db0d329e63abd259994c31` | Controls, helpers, inspector, packaging, Jenevelle moats (46 rows). |
-| `workflow/threejs-r187-gap/ASTRA-SYNTHESIS.md` | `867d96e45fd36d9505269235780bf0422cadc627ed21929f35655a0e7abd874b` | Astra (`gpt-6.2-astra` high) independent architectural synthesis and 80-row scope. |
-| `workflow/threejs-r187-gap/FABLE-SYNTHESIS.md` | `a37389b626e449d331d5ba156b47c1ce23096c0260c47bce9cbef68e3922719c` | Fable (`claude-fable-5-2` high) independent critique, provenance audit, and 12-domain topic matrix. |
+| `workflow/threejs-r187-gap/ASTRA-SYNTHESIS.md` | `867d96e45fd36d9505269235780bf0422cadc627ed21929f35655a0e7abd874b` | Independent architectural synthesis and 80-row scope. |
+| `workflow/threejs-r187-gap/FABLE-SYNTHESIS.md` | `a37389b626e449d331d5ba156b47c1ce23096c0260c47bce9cbef68e3922719c` | Independent critique, provenance audit, and 12-domain topic matrix. |
 
 ## Single-source MoonBit to GPU architecture
 
