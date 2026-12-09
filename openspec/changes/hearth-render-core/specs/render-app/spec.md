@@ -4,17 +4,23 @@
 
 ### Requirement: HRN-001 Render sub-app and render world
 
-When the render plugin is added to an app, the Hearth renderer shall create a render sub-app with its own render world that runs the extract schedule and then the Render schedule once per main-app update.
+When the render plugin is added to an app whose render settings name at least one backend, the Hearth renderer shall create a render sub-app with its own render world that, on each main-app update, runs the extract step and then runs the render schedule order (First then Render), gated on the renderer state being ready.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/lib.rs:160`, `crates/bevy_render/src/lib.rs:380`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/lib.rs:393`, `crates/bevy_extract/src/extract_plugin.rs:83`, `crates/bevy_render/src/lib.rs:461`, `crates/bevy_render/src/lib.rs:514`.
 
 Bridge ops: `raf_request`, `raf_cancel`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** an app with the render plugin and one system in the Render schedule
+- **GIVEN** an app with the render plugin, a created device and one system in the Render schedule
 - **WHEN** the main app updates three times
 - **THEN** the render system runs three times in the render world and never in the main world
+
+#### Scenario: Edge case
+
+- **GIVEN** automatic render settings whose backends field is none
+- **WHEN** the render plugin builds
+- **THEN** no render sub-app is created
 
 #### Scenario: Negative control
 
@@ -24,17 +30,23 @@ Bridge ops: `raf_request`, `raf_cancel`.
 
 ### Requirement: HRN-002 Render schedule system set order
 
-The Hearth renderer shall order the Render schedule system sets as ExtractCommands, PrepareMeshes, CreateViews, Specialize, PrepareViews, Queue, PhaseSort, Prepare, Render, Cleanup and PostCleanup.
+The Hearth renderer shall weakly chain the Render schedule system sets ExtractCommands, PrepareMeshes, CreateViews, Specialize, PrepareViews, Queue, PhaseSort, Prepare, Render, Cleanup and PostCleanup, and ExtractCommands, PrepareAssets, PrepareMeshes and Prepare, so that a system in a later set runs after each conflicting system in an earlier set.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/lib.rs:186`, `crates/bevy_render/src/lib.rs:327`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/lib.rs:327`, `crates/bevy_render/src/lib.rs:346`, `crates/bevy_render/src/lib.rs:351`.
 
 Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** one probe system in each Render system set
+- **GIVEN** one probe system in each listed Render system set, each mutating one shared resource
 - **WHEN** the Render schedule runs once
 - **THEN** the probes run in the listed set order
+
+#### Scenario: Edge case
+
+- **GIVEN** two probe systems in Queue and Prepare that access no common data
+- **WHEN** the Render schedule runs once
+- **THEN** the two probes are not required to run in set order
 
 #### Scenario: Negative control
 
@@ -46,7 +58,7 @@ Bridge ops: none (host-free).
 
 When a schedule is inserted before or after a named label in the render schedule order, the Hearth renderer shall run the inserted schedule at that position, starting from the default order First then Render.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/lib.rs:282`, `crates/bevy_render/src/lib.rs:297`, `crates/bevy_render/src/lib.rs:307`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/lib.rs:290`, `crates/bevy_render/src/lib.rs:297`, `crates/bevy_render/src/lib.rs:307`, `crates/bevy_render/src/lib.rs:514`.
 
 Bridge ops: none (host-free).
 
@@ -66,7 +78,7 @@ Bridge ops: none (host-free).
 
 If a schedule is inserted before or after a label that is not in the render schedule order, then the Hearth renderer shall stop with an error that names the missing label.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/lib.rs:297`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/lib.rs:302`, `crates/bevy_render/src/lib.rs:312`.
 
 Bridge ops: none (host-free).
 
@@ -84,9 +96,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-005 Render startup and GPU resources
 
-When the renderer has created its device, the Hearth renderer shall run the RenderStartup schedule once and initialise every GPU resource registered through init_gpu_resource in the render world.
+When the renderer state is initializing after a render device is acquired, the Hearth renderer shall run the RenderStartup schedule once, constructing and inserting every GPU resource registered through init_gpu_resource in the render world, and then set the renderer state to ready.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/lib.rs:246`, `crates/bevy_render/src/lib.rs:249`, `crates/bevy_render/src/lib.rs:255`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/error_handler.rs:198`, `crates/bevy_render/src/lib.rs:249`, `crates/bevy_render/src/lib.rs:269`.
 
 Bridge ops: `canvas_get_context_webgl2`, `bridge_handshake_v3`.
 
@@ -95,6 +107,12 @@ Bridge ops: `canvas_get_context_webgl2`, `bridge_handshake_v3`.
 - **GIVEN** a GPU resource registered with init_gpu_resource and a RenderStartup probe
 - **WHEN** the renderer finishes device creation and the app updates twice
 - **THEN** the probe runs once and the resource exists in the render world
+
+#### Scenario: Edge case
+
+- **GIVEN** a ready renderer whose error handler returned Recover and whose new render resources are ready
+- **WHEN** the next extract step runs and then the one after it
+- **THEN** RenderStartup runs again once and the GPU resource is rebuilt for the new device
 
 #### Scenario: Negative control
 
@@ -124,17 +142,23 @@ Bridge ops: `gl_has_extension_arena`; bridge gaps: `gl_get_parameter`.
 
 ### Requirement: HRN-007 Renderer initialisation from settings
 
-When the renderer initialises, the Hearth renderer shall select the backend set from the render settings, choosing the WebGL2 backend on the wasm-gc target and every native backend on the native target, and request a device with the configured features and limits.
+When the renderer initialises from automatic render settings, the Hearth renderer shall use the configured backends (WebGL2 by default on the web target, all backends natively) and request a device with the adapter features and limits under the default Functionality priority or the configured ones otherwise, removing disabled features, adding configured features and capping limits by any constrained limits.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/settings.rs:39`, `crates/bevy_render/src/settings.rs:70`, `crates/bevy_render/src/renderer/mod.rs:199`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/settings.rs:71`, `crates/bevy_render/src/renderer/mod.rs:322`, `crates/bevy_render/src/renderer/mod.rs:340`, `crates/bevy_render/src/renderer/mod.rs:349`.
 
 Bridge ops: `canvas_get_context_webgl2`, `gl_has_extension_arena`; bridge gaps: `native-gpu-host`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** default render settings on the wasm-gc target
+- **GIVEN** default render settings on the web target with the default Functionality priority
 - **WHEN** the renderer initialises
-- **THEN** the device is a WebGL2 context and its reported limits equal the WebGL2 downlevel limits
+- **THEN** the backend is WebGL2 and the device limits equal the adapter limits
+
+#### Scenario: Edge case
+
+- **GIVEN** render settings with the WebGL2 priority and default limits
+- **WHEN** the renderer initialises
+- **THEN** the device limits equal the WebGL2 downlevel limits and the device features equal the configured features
 
 #### Scenario: Negative control
 
@@ -146,7 +170,7 @@ Bridge ops: `canvas_get_context_webgl2`, `gl_has_extension_arena`; bridge gaps: 
 
 Where the app supplies prebuilt render resources, the Hearth renderer shall use the supplied device, queue, adapter and instance instead of creating new ones.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/settings.rs:167`, `crates/bevy_render/src/settings.rs:222`, `crates/bevy_render/src/settings.rs:231`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/settings.rs:266`, `crates/bevy_render/src/settings.rs:184`, `crates/bevy_render/src/lib.rs:493`.
 
 Bridge ops: none (host-free); bridge gaps: `native-gpu-host`.
 
@@ -164,9 +188,9 @@ Bridge ops: none (host-free); bridge gaps: `native-gpu-host`.
 
 ### Requirement: HRN-009 Render graph schedule and render system
 
-When the Render system set runs, the Hearth renderer shall run the RenderGraph schedule, submit the recorded command buffers to the queue and present every window surface that was drawn this frame.
+When the Render system set runs, the Hearth renderer shall run the RenderGraph schedule, then submit one command buffer holding the screenshot and GPU readback copy commands, then present each window that a camera view targeting it needs presented or that still needs its initial present.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/renderer/mod.rs:48`, `crates/bevy_render/src/renderer/mod.rs:82`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/renderer/mod.rs:94`, `crates/bevy_render/src/renderer/mod.rs:106`, `crates/bevy_render/src/renderer/mod.rs:122`.
 
 Bridge ops: `gl_draw_arrays`, `gl_draw_elements`, `raf_request`.
 
@@ -174,7 +198,13 @@ Bridge ops: `gl_draw_arrays`, `gl_draw_elements`, `raf_request`.
 
 - **GIVEN** one window and a camera that draws to it
 - **WHEN** one frame renders
-- **THEN** the command buffers are submitted once and the window surface is presented once
+- **THEN** the RenderGraph schedule runs once and the window surface is presented once
+
+#### Scenario: Edge case
+
+- **GIVEN** one window that no camera targets
+- **WHEN** two frames render
+- **THEN** the window is presented on the first frame only, for its initial present
 
 #### Scenario: Negative control
 
@@ -184,9 +214,9 @@ Bridge ops: `gl_draw_arrays`, `gl_draw_elements`, `raf_request`.
 
 ### Requirement: HRN-010 Render error policy
 
-When the device reports a render error, the Hearth renderer shall call the render error handler with the error, the main world and the render world and apply the returned policy, where Ignore resumes rendering, StopRendering stops further frames and Recover rebuilds the renderer from the given creation settings.
+When the device reports a lost device or an uncaptured error, the Hearth renderer shall call the render error handler with the error, the main world and the render world and apply the returned policy, where Ignore resumes rendering, StopRendering skips rendering and calls the handler again next frame, and Recover recreates the render resources from the given creation settings.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/error_handler.rs:20`, `crates/bevy_render/src/error_handler.rs:47`, `crates/bevy_render/src/error_handler.rs:94`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/error_handler.rs:150`, `crates/bevy_render/src/error_handler.rs:189`, `crates/bevy_render/src/error_handler.rs:52`, `crates/bevy_render/src/error_handler.rs:78`.
 
 Bridge ops: `gl_get_error`, `gl_is_context_lost`.
 
@@ -194,7 +224,13 @@ Bridge ops: `gl_get_error`, `gl_is_context_lost`.
 
 - **GIVEN** an error handler that returns StopRendering and a device that reports a validation error
 - **WHEN** the next three frames run
-- **THEN** no frame after the error submits commands and the main app keeps updating
+- **THEN** no frame after the error runs the render schedule, the handler is called on each of those frames and the main app keeps updating
+
+#### Scenario: Edge case
+
+- **GIVEN** the default render error handler and a device that reports a validation error
+- **WHEN** the next frame runs
+- **THEN** the handler writes an error app exit message and rendering stops
 
 #### Scenario: Negative control
 
@@ -206,7 +242,7 @@ Bridge ops: `gl_get_error`, `gl_is_context_lost`.
 
 Where the target is native and the pipelined rendering plugin is added, the Hearth renderer shall run the render sub-app of frame N on a separate render thread concurrently with the main-app update of frame N+1, exchanging the sub-app through a bounded channel of capacity 1.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/pipelined_rendering.rs:140`, `crates/bevy_render/src/pipelined_rendering.rs:26`, `crates/bevy_render/src/lib.rs:68`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/lib.rs:68`, `crates/bevy_render/src/pipelined_rendering.rs:143`, `crates/bevy_render/src/pipelined_rendering.rs:156`, `crates/bevy_render/src/pipelined_rendering.rs:219`.
 
 Bridge ops: none (host-free); bridge gaps: `native-thread-spawn`, `native-channel`.
 
@@ -216,6 +252,12 @@ Bridge ops: none (host-free); bridge gaps: `native-thread-spawn`, `native-channe
 - **WHEN** two main-app updates run
 - **THEN** the render system for frame 1 overlaps the main update of frame 2 and both frames render in order
 
+#### Scenario: Edge case
+
+- **GIVEN** a native pipelined app whose render thread has panicked
+- **WHEN** the main app runs its next extract step
+- **THEN** the main app writes an error app exit message
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
@@ -224,9 +266,9 @@ Bridge ops: none (host-free); bridge gaps: `native-thread-spawn`, `native-channe
 
 ### Requirement: HRN-012 Pipelined rendering shutdown
 
-When an app with pipelined rendering is dropped, the Hearth renderer shall pump the main-thread executor until the render thread finishes and report a render-app drop failure, suppressing it only for a drop that happens during another unwinding failure.
+When an app drops its pipelined render channels while the render sub-app is on the render thread, the Hearth renderer shall pump the main-thread executor until the render sub-app is received back and dropped on the main thread, and propagate a render-app drop failure, suppressing it only for a drop that happens during another unwinding failure.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/pipelined_rendering.rs:313`, `crates/bevy_render/src/pipelined_rendering.rs:334`, `crates/bevy_render/src/pipelined_rendering.rs:354`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/pipelined_rendering.rs:67`, `crates/bevy_render/src/pipelined_rendering.rs:75`, `crates/bevy_render/src/pipelined_rendering.rs:86`.
 
 Bridge ops: none (host-free); bridge gaps: `native-thread-spawn`.
 
@@ -244,15 +286,15 @@ Bridge ops: none (host-free); bridge gaps: `native-thread-spawn`.
 
 ### Requirement: HRN-013 Globals uniform
 
-The Hearth renderer shall write a globals uniform each frame holding the elapsed time in seconds wrapped at 3600, the frame delta in seconds and the frame count wrapping at u32 maximum.
+The Hearth renderer shall write the globals uniform in the PrepareResources set of each Render schedule run with the extracted elapsed time in seconds wrapped at the time wrap period (3600 seconds by default), the frame delta in seconds and the extracted frame count, which wraps at u32 maximum.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/globals.rs:45`, `crates/bevy_render/src/globals.rs:14`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/globals.rs:26`, `crates/bevy_render/src/globals.rs:65`, `crates/bevy_diagnostic/src/frame_count.rs:38`.
 
 Bridge ops: `gl_buffer_sub_data_arena`; bridge gaps: `gl_bind_buffer_base`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a time resource with elapsed 3601.5 seconds and frame count 7
+- **GIVEN** a time resource with the default wrap period, elapsed 3601.5 seconds and frame count 7
 - **WHEN** the globals buffer prepares
 - **THEN** the uniform holds time 1.5, the frame delta and frame count 7
 
@@ -266,7 +308,7 @@ Bridge ops: `gl_buffer_sub_data_arena`; bridge gaps: `gl_bind_buffer_base`.
 
 The Hearth render device shall create shader modules, buffers, textures, samplers, bind groups, bind group layouts, pipeline layouts and render and compute pipelines from their descriptors and report its features and limits.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/renderer/render_device.rs:20`, `crates/bevy_render/src/renderer/render_device.rs:62`, `crates/bevy_render/src/renderer/render_device.rs:218`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/renderer/render_device.rs:41`, `crates/bevy_render/src/renderer/render_device.rs:49`, `crates/bevy_render/src/renderer/render_device.rs:218`, `crates/bevy_render/src/renderer/render_device.rs:249`.
 
 Bridge ops: `gl_create_buffer`, `gl_buffer_data_arena`, `gl_create_texture`, `gl_tex_image_2d_arena`, `gl_create_shader`, `gl_compile_shader`, `gl_create_program`, `gl_link_program`; bridge gaps: `gl_create_sampler`.
 
@@ -274,7 +316,7 @@ Bridge ops: `gl_create_buffer`, `gl_buffer_data_arena`, `gl_create_texture`, `gl
 
 - **GIVEN** a render device
 - **WHEN** a buffer of 64 bytes with initial data and a 4 by 4 texture are created
-- **THEN** the buffer size is 64, the texture size is 4 by 4 and the device limits match the adapter
+- **THEN** the buffer size is 64, the texture size is 4 by 4 and the device limits equal the limits the device was requested with
 
 #### Scenario: Negative control
 
@@ -324,17 +366,23 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-017 Render context and command recording
 
-The Hearth render context shall record command encoders and tracked render passes for the current view and append the finished command buffers in recording order to the pending list submitted at flush.
+The Hearth render context shall create at most one command encoder per render system run, append that encoder and any added command buffers to the pending command buffers in recording order at the deferred apply of that system, and on flush submit the finished pending buffers in that order, with no submit for an empty pending list.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/renderer/render_context.rs:234`, `crates/bevy_render/src/renderer/render_context.rs:42`, `crates/bevy_render/src/renderer/render_context.rs:296`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/renderer/render_context.rs:259`, `crates/bevy_render/src/renderer/render_context.rs:283`, `crates/bevy_render/src/renderer/render_context.rs:205`, `crates/bevy_render/src/renderer/render_context.rs:74`, `crates/bevy_render/src/renderer/render_context.rs:303`.
 
 Bridge ops: `gl_bind_framebuffer`, `gl_viewport`, `gl_clear`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a render context with two encoders recorded in order
-- **WHEN** the context flushes
-- **THEN** the queue receives two command buffers in recording order and the pending list is empty
+- **GIVEN** a render system that records into its command encoder and then adds one finished command buffer
+- **WHEN** the system applies its deferred state and the commands flush
+- **THEN** the queue receives the encoder buffer then the added buffer and the pending list is empty
+
+#### Scenario: Edge case
+
+- **GIVEN** an empty pending command buffer list
+- **WHEN** the commands flush
+- **THEN** no submit reaches the queue
 
 #### Scenario: Negative control
 
@@ -344,17 +392,23 @@ Bridge ops: `gl_bind_framebuffer`, `gl_viewport`, `gl_clear`.
 
 ### Requirement: HRN-018 Raw Vulkan initialisation hooks
 
-Where the native host exposes a Vulkan backend, the Hearth renderer shall call each registered instance-creation and device-creation callback once and record the additional Vulkan features they enable.
+Where the raw Vulkan init feature is enabled, the Hearth renderer shall run every registered instance-creation callback during Vulkan instance creation and, for a Vulkan adapter, every registered device-creation callback during device creation, and store the additional Vulkan features they insert in the render world.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/renderer/raw_vulkan_init.rs:12`, `crates/bevy_render/src/renderer/raw_vulkan_init.rs:138`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/renderer/raw_vulkan_init.rs:90`, `crates/bevy_render/src/renderer/raw_vulkan_init.rs:109`, `crates/bevy_render/src/renderer/raw_vulkan_init.rs:117`, `crates/bevy_render/src/settings.rs:205`.
 
 Bridge ops: none (host-free); bridge gaps: `native-gpu-host`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a native Vulkan host and one device-creation callback that enables a feature
+- **GIVEN** the raw Vulkan init feature, a Vulkan adapter and one device-creation callback that inserts a feature
 - **WHEN** the renderer initialises
-- **THEN** the callback runs once and the feature set reports the feature
+- **THEN** the callback runs once and the additional Vulkan features report the feature
+
+#### Scenario: Edge case
+
+- **GIVEN** the raw Vulkan init feature, a non-Vulkan adapter and one device-creation callback
+- **WHEN** the renderer initialises
+- **THEN** the device is requested normally and the callback does not run
 
 #### Scenario: Negative control
 
@@ -364,7 +418,7 @@ Bridge ops: none (host-free); bridge gaps: `native-gpu-host`.
 
 ### Requirement: HRN-019 Android driver workaround detection
 
-Where the target is Android, the Hearth renderer shall parse the Adreno model number, the Mali driver version and the PowerVR D-Series driver version from the adapter name and driver strings and return none for these values on other targets.
+Where the target is Android, the Hearth renderer shall parse the Adreno model number from the leading digits after the adapter name prefix Adreno (TM), the Mali driver version between v1.r and the next p in the driver string, and the driver version after the at sign for the PowerVR D-Series DXT-48-1536 MC1 adapter, and return none for all three on other targets.
 
 Source: Bevy v0.20.1 `crates/bevy_render/src/lib.rs:572`, `crates/bevy_render/src/lib.rs:589`, `crates/bevy_render/src/lib.rs:610`.
 
@@ -375,6 +429,12 @@ Bridge ops: none (host-free); bridge gaps: `gl_get_parameter`.
 - **GIVEN** adapter info named "Adreno (TM) 642L" on Android and the same info on Linux
 - **WHEN** the Adreno model is read on each
 - **THEN** it is 642 on Android and none on Linux
+
+#### Scenario: Edge case
+
+- **GIVEN** a Mali adapter on Android whose driver string contains "v1.r38p1"
+- **WHEN** the Mali driver version is read
+- **THEN** it is 38
 
 #### Scenario: Negative control
 

@@ -4,9 +4,9 @@
 
 ### Requirement: HRN-157 Window defaults
 
-The Hearth window plugin shall create a default window with physical resolution 1280 by 720, no scale factor override, present mode Fifo, mode Windowed, position Automatic, level Normal and resizable set, titled with the executable file stem or App for an unknown stem.
+The Hearth window plugin shall create a default window with physical resolution 1280 by 720, backend scale factor 1.0 and no scale factor override, present mode Fifo, mode Windowed, position Automatic, level Normal, resizable, decorated and visible, titled with the current executable file stem or App for an unavailable stem or a build without std.
 
-Source: Bevy v0.20.1 `crates/bevy_window/src/window.rs:164`, `crates/bevy_window/src/window.rs:480`, `crates/bevy_window/src/window.rs:910`, `crates/bevy_window/src/window.rs:28`.
+Source: Bevy v0.20.1 `crates/bevy_window/src/window.rs:481`, `crates/bevy_window/src/window.rs:911`, `crates/bevy_window/src/window.rs:27`, `crates/bevy_window/src/window.rs:1242`.
 
 Bridge ops: `canvas_set_size`; bridge gaps: `document-set-title`.
 
@@ -24,9 +24,9 @@ Bridge ops: `canvas_set_size`; bridge gaps: `document-set-title`.
 
 ### Requirement: HRN-158 Primary window spawn
 
-When the window plugin builds with a primary window, the Hearth window plugin shall spawn one entity holding that window and the PrimaryWindow marker.
+When the window plugin builds with a primary window, the Hearth window plugin shall spawn one entity holding that window, the PrimaryWindow marker and an empty raw handle holder, plus any configured primary cursor options.
 
-Source: Bevy v0.20.1 `crates/bevy_window/src/lib.rs:64`, `crates/bevy_window/src/window.rs:56`.
+Source: Bevy v0.20.1 `crates/bevy_window/src/lib.rs:128`, `crates/bevy_window/src/lib.rs:129`.
 
 Bridge ops: none (host-free).
 
@@ -46,7 +46,7 @@ Bridge ops: none (host-free).
 
 The Hearth window plugin shall normalise a window reference of Primary to the primary window entity and of Entity to that entity, returning none for a Primary reference without a primary window.
 
-Source: Bevy v0.20.1 `crates/bevy_window/src/window.rs:72`, `crates/bevy_window/src/window.rs:88`, `crates/bevy_window/src/window.rs:113`.
+Source: Bevy v0.20.1 `crates/bevy_window/src/window.rs:88`.
 
 Bridge ops: none (host-free).
 
@@ -84,9 +84,9 @@ Bridge ops: none (host-free); bridge gaps: `window-device-pixel-ratio`.
 
 ### Requirement: HRN-161 Cursor position within bounds
 
-If a physical cursor position outside the window bounds is set, then the Hearth window plugin shall store no cursor position for that window.
+If the stored physical cursor position has a coordinate below 0 or an x at or beyond the physical width or a y at or beyond the physical height, then the Hearth window plugin shall report no cursor position for that window.
 
-Source: Bevy v0.20.1 `crates/bevy_window/src/window.rs:620`, `crates/bevy_window/src/window.rs:651`, `crates/bevy_window/src/window.rs:1505`, `crates/bevy_window/src/window.rs:1533`.
+Source: Bevy v0.20.1 `crates/bevy_window/src/window.rs:631`, `crates/bevy_window/src/window.rs:620`, `crates/bevy_window/src/window.rs:1533`.
 
 Bridge ops: none (host-free).
 
@@ -95,6 +95,12 @@ Bridge ops: none (host-free).
 - **GIVEN** a 800 by 600 physical window
 - **WHEN** the physical cursor position is set to 800, 300
 - **THEN** the cursor position reads as none
+
+#### Scenario: Edge case
+
+- **GIVEN** a 800 by 600 physical window
+- **WHEN** the physical cursor position is set to 799.999, 300 and then to -0.001, 300
+- **THEN** it reads as 799.999, 300 the first time and as none the second time
 
 #### Scenario: Negative control
 
@@ -106,7 +112,7 @@ Bridge ops: none (host-free).
 
 The Hearth window plugin shall clamp resize constraint minimums to at least 1 and replace a maximum below its minimum with that minimum, logging a warning for each replaced maximum.
 
-Source: Bevy v0.20.1 `crates/bevy_window/src/window.rs:683`, `crates/bevy_window/src/window.rs:710`.
+Source: Bevy v0.20.1 `crates/bevy_window/src/window.rs:710`, `crates/bevy_window/src/window.rs:717`, `crates/bevy_window/src/window.rs:719`.
 
 Bridge ops: none (host-free).
 
@@ -124,17 +130,17 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-163 Window position
 
-The Hearth window plugin shall default the window position to Automatic and let it be set to an explicit physical position or centred on a selected monitor.
+When the host creates a window, the Hearth window plugin shall leave an Automatic position to the window manager, place an At position at that physical point, and place a Centered position at the selected monitor position plus half the monitor size minus the window physical size, saturating at zero and ignoring decorations.
 
-Source: Bevy v0.20.1 `crates/bevy_window/src/window.rs:802`, `crates/bevy_window/src/window.rs:823`, `crates/bevy_window/src/window.rs:833`.
+Source: Bevy v0.20.1 `crates/bevy_winit/src/winit_windows.rs:469`, `crates/bevy_winit/src/winit_windows.rs:481`, `crates/bevy_window/src/window.rs:807`.
 
 Bridge ops: none (host-free); bridge gaps: `native-window-host`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a window position set with center on the primary monitor
+- **GIVEN** a 1280 by 720 window with scale factor override 1 centred on a primary monitor of 1920 by 1080 at position 0, 0
 - **WHEN** the host creates the window
-- **THEN** the window centre equals the monitor centre
+- **THEN** the window top-left corner is placed at 320, 180
 
 #### Scenario: Negative control
 
@@ -144,9 +150,9 @@ Bridge ops: none (host-free); bridge gaps: `native-window-host`.
 
 ### Requirement: HRN-164 Cursor options
 
-The Hearth window plugin shall default cursor options to visible, grab mode None and hit test enabled and apply the grab modes None, Confined and Locked through the host.
+The Hearth window plugin shall default cursor options to visible, grab mode None and hit test enabled, and apply each changed grab mode through the host, falling back from Locked to Confined and from Confined to None and restoring the previous grab mode on a refused grab.
 
-Source: Bevy v0.20.1 `crates/bevy_window/src/window.rs:752`, `crates/bevy_window/src/window.rs:780`, `crates/bevy_window/src/window.rs:1080`.
+Source: Bevy v0.20.1 `crates/bevy_window/src/window.rs:781`, `crates/bevy_winit/src/system.rs:597`, `crates/bevy_winit/src/winit_windows.rs:433`.
 
 Bridge ops: `canvas_request_pointer_lock`, `canvas_exit_pointer_lock`, `canvas_pointer_lock_active`.
 
@@ -164,17 +170,17 @@ Bridge ops: `canvas_request_pointer_lock`, `canvas_exit_pointer_lock`, `canvas_p
 
 ### Requirement: HRN-165 Window messages
 
-The Hearth window plugin shall register and deliver window messages for resize, redraw requests, creation, close requests, closing, closed, destruction, cursor movement, entry and exit, IME, focus, occlusion, scale factor changes, file drag and drop, moves, theme changes and app lifecycle.
+The Hearth window plugin shall register the WindowEvent wrapper message and the window messages for resize, redraw requests, creation, closing, closed, close requests, destruction, cursor movement, entry and exit, IME, focus, occlusion, scale factor and backend scale factor changes, file drag and drop, moves, theme changes and app lifecycle.
 
-Source: Bevy v0.20.1 `crates/bevy_window/src/event.rs:39`, `crates/bevy_window/src/event.rs:103`, `crates/bevy_window/src/event.rs:192`, `crates/bevy_window/src/event.rs:255`, `crates/bevy_window/src/event.rs:504`.
+Source: Bevy v0.20.1 `crates/bevy_window/src/lib.rs:107`, `crates/bevy_winit/src/state.rs:255`, `crates/bevy_winit/src/state.rs:1061`.
 
 Bridge ops: `canvas_add_pointer_listener`, `canvas_add_key_listener`; bridge gaps: `window-resize-listener`, `window-focus-listener`, `ime-composition-listener`, `drag-drop-listener`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a host resize of the primary window to 640 by 480
+- **GIVEN** a primary window with scale factor 1 and a host resize to 640 by 480 physical pixels
 - **WHEN** the next update runs
-- **THEN** one WindowResized message with width 640 and height 480 is readable
+- **THEN** one WindowResized message with logical width 640 and height 480 is readable
 
 #### Scenario: Negative control
 
@@ -206,15 +212,15 @@ Bridge ops: none (host-free); bridge gaps: `page-visibility-listener`.
 
 Where the window exit condition is OnAllClosed, the Hearth window plugin shall send AppExit with success in every update in which no window exists.
 
-Source: Bevy v0.20.1 `crates/bevy_window/src/lib.rs:160`, `crates/bevy_window/src/system.rs:18`.
+Source: Bevy v0.20.1 `crates/bevy_window/src/lib.rs:143`, `crates/bevy_window/src/system.rs:18`.
 
 Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** the default exit condition and two windows
-- **WHEN** both windows close
-- **THEN** AppExit is sent once after the second closes
+- **WHEN** one window is despawned and the Last schedule runs, then the other is despawned and Last runs again
+- **THEN** no AppExit is written on the first run and AppExit Success is written on the second run
 
 #### Scenario: Negative control
 
@@ -224,9 +230,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-168 Close when requested
 
-Where close_when_requested is enabled, the Hearth window plugin shall mark a window as closing in the update in which its close request arrives and despawn it in the next update.
+Where close_when_requested is enabled, the Hearth window plugin shall insert, in the Last schedule before the exit systems, ClosingWindow on each still-existing window named by a close request and despawn each window that already holds ClosingWindow.
 
-Source: Bevy v0.20.1 `crates/bevy_window/src/lib.rs:149`, `crates/bevy_window/src/system.rs:50`, `crates/bevy_window/src/window.rs:1470`.
+Source: Bevy v0.20.1 `crates/bevy_window/src/lib.rs:151`, `crates/bevy_window/src/system.rs:50`, `crates/bevy_window/src/system.rs:57`, `crates/bevy_window/src/system.rs:64`.
 
 Bridge ops: none (host-free).
 
@@ -244,9 +250,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-169 Monitors
 
-The Hearth window plugin shall represent each host monitor as an entity holding its name, physical size, position, refresh rate, scale factor and video modes, mark the primary monitor, and link each window to its monitor.
+The Hearth window plugin shall spawn one entity per newly reported host monitor holding its name, physical size, position, refresh rate, scale factor and video modes, mark the host primary monitor with PrimaryMonitor, despawn monitors no longer reported, and link each window to its current monitor with OnMonitor.
 
-Source: Bevy v0.20.1 `crates/bevy_window/src/monitor.rs:32`, `crates/bevy_window/src/monitor.rs:56`, `crates/bevy_window/src/monitor.rs:65`, `crates/bevy_window/src/window.rs:1560`.
+Source: Bevy v0.20.1 `crates/bevy_winit/src/system.rs:185`, `crates/bevy_winit/src/system.rs:226`, `crates/bevy_winit/src/system.rs:486`, `crates/bevy_window/src/monitor.rs:32`.
 
 Bridge ops: none (host-free); bridge gaps: `screen-details`.
 
@@ -264,17 +270,17 @@ Bridge ops: none (host-free); bridge gaps: `screen-details`.
 
 ### Requirement: HRN-170 Raw window handles
 
-The Hearth window plugin shall attach to each created window a raw handle wrapper holding the host window and display handles so that the renderer can create a surface for it.
+When the host creates a window and its window and display handles are available, the Hearth window plugin shall insert a raw handle wrapper holding both handles and a shared window reference, and store the same wrapper in any raw handle holder on that window.
 
-Source: Bevy v0.20.1 `crates/bevy_window/src/raw_handle.rs:23`, `crates/bevy_window/src/raw_handle.rs:52`, `crates/bevy_window/src/raw_handle.rs:166`.
+Source: Bevy v0.20.1 `crates/bevy_winit/src/system.rs:94`, `crates/bevy_window/src/raw_handle.rs:66`.
 
 Bridge ops: `canvas_get_context_webgl2`; bridge gaps: `native-window-host`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a window created by the host backend
-- **WHEN** the renderer prepares windows
-- **THEN** the window entity holds a raw handle wrapper and a surface exists
+- **GIVEN** the default primary window created by the host backend
+- **WHEN** window creation completes
+- **THEN** the window entity holds a raw handle wrapper and its raw handle holder contains the same wrapper
 
 #### Scenario: Negative control
 
@@ -284,9 +290,9 @@ Bridge ops: `canvas_get_context_webgl2`; bridge gaps: `native-window-host`.
 
 ### Requirement: HRN-171 Cursor icons
 
-The Hearth window plugin shall set the cursor of a window from its CursorIcon component, using a system cursor icon, a custom image cursor or a URL cursor, and default the system cursor to Default.
+When a window CursorIcon is added or changed, the Hearth window plugin shall queue that cursor for the host, defaulting to the Default system icon, where custom_cursor is enabled accepting image cursors, retried each frame until loaded, and URL cursors on wasm only, falling back to Default for URL cursors elsewhere.
 
-Source: Bevy v0.20.1 `crates/bevy_window/src/cursor/mod.rs:45`, `crates/bevy_window/src/cursor/custom_cursor.rs:74`, `crates/bevy_window/src/cursor/system_cursor.rs:97`.
+Source: Bevy v0.20.1 `crates/bevy_winit/src/cursor/mod.rs:111`, `crates/bevy_winit/src/cursor/mod.rs:191`, `crates/bevy_winit/src/cursor/mod.rs:214`, `crates/bevy_window/src/cursor/mod.rs:53`.
 
 Bridge ops: none (host-free); bridge gaps: `canvas-set-cursor`, `canvas2d-to-blob`.
 
@@ -306,7 +312,7 @@ Bridge ops: none (host-free); bridge gaps: `canvas-set-cursor`, `canvas2d-to-blo
 
 Where the window exit condition is OnPrimaryClosed, the Hearth window plugin shall send AppExit with success in every update in which no primary window exists.
 
-Source: Bevy v0.20.1 `crates/bevy_window/src/system.rs:33`, `crates/bevy_window/src/lib.rs:139`.
+Source: Bevy v0.20.1 `crates/bevy_window/src/system.rs:33`, `crates/bevy_window/src/lib.rs:140`.
 
 Bridge ops: none (host-free).
 

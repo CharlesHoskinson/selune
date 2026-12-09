@@ -17,7 +17,7 @@ Wave 1 (change selune-bevy-port, HRT-001..HRT-068) specified the host-free core 
 | camera | HRN-131..HRN-156 (26) | bevy_camera | specs/camera/spec.md |
 | window | HRN-157..HRN-173 (17) | bevy_window | specs/window/spec.md |
 | winit-host | HRN-174..HRN-184 (11) | bevy_winit | specs/winit-host/spec.md |
-| core-pipeline | HRN-185..HRN-204 (20) | bevy_core_pipeline | specs/core-pipeline/spec.md |
+| core-pipeline | HRN-185..HRN-204, HRN-247 (21) | bevy_core_pipeline | specs/core-pipeline/spec.md |
 | mesh | HRN-205..HRN-237 (33) | bevy_mesh | specs/mesh/spec.md |
 | material | HRN-238..HRN-246 (9) | bevy_material, bevy_encase_derive | specs/material/spec.md |
 

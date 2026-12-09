@@ -1493,7 +1493,7 @@ bevy_core_pipeline	fn	shader	crates/bevy_core_pipeline/src/fullscreen_vertex_sha
 bevy_core_pipeline	fn	to_vertex_state	crates/bevy_core_pipeline/src/fullscreen_vertex_shader/mod.rs:37	HRN-198
 bevy_core_pipeline	struct	DownsampleShaders	crates/bevy_core_pipeline/src/mip_generation/mod.rs:65	HRN-203
 bevy_core_pipeline	struct	DownsamplePipeline	crates/bevy_core_pipeline/src/mip_generation/mod.rs:81	HRN-203
-bevy_core_pipeline	fn	supports_texture_format	crates/bevy_core_pipeline/src/mip_generation/mod.rs:90	HRN-203
+bevy_core_pipeline	fn	supports_texture_format	crates/bevy_core_pipeline/src/mip_generation/mod.rs:90	HRN-247
 bevy_core_pipeline	struct	DownsamplePipelineKey	crates/bevy_core_pipeline/src/mip_generation/mod.rs:109	HRN-203
 bevy_core_pipeline	enum	DownsamplePass	crates/bevy_core_pipeline/src/mip_generation/mod.rs:132	HRN-203
 bevy_core_pipeline	struct	MipGenerationJobs	crates/bevy_core_pipeline/src/mip_generation/mod.rs:234	HRN-203
