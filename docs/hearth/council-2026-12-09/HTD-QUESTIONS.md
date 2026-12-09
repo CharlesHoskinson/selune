@@ -1,0 +1,19 @@
+# Open 3D questions from the 3D correction receipt
+
+- D01: anti-aliasing: HTD-131: the ray reconstruction extract/prepare systems are added whenever super resolution is supported; a Dlss<RayReconstruction> camera on a device without RR support may panic in prepare_dlss (expect at dlss/prepare.rs:98). Should Hearth require a graceful skip instead?
+- D02: environment-lighting: Placeholder id uses uppercase HTD-NEW-ENVIRONMENT-LIGHTING-1 because ears_lint ID_RE rejects lowercase segments; lead assigns the real id.
+- D03: environment-lighting: Bevy quirk: an AtmosphereEnvironmentMapLight size that validates to a non-square power of two (e.g. 300x256 -> 512x256) reaches generate_environment_map_light, which panics on non-square sources (generate.rs:936); sizes below 8 dispatch zero workgroups (environment.rs:334). Should Hearth mirror this?
+- D04: environment-lighting: Bevy quirk: when the IRRADIANCE_VOLUME shader def is on, found_diffuse_indirect is set true even for fragments outside every volume (pbr_functions.wesl:711), so environment map diffuse is dropped view-wide; HTD-039 states the in-volume case only.
+- D05: environment-lighting: compute_mip_count doc says 512 -> 9 but the code returns 10 (generate.rs:400); HTD-040 follows the code.
+- D06: gltf-loader: GltfConvertCoordinates.rotate_scene_entity (convert_coordinates.rs:76, loader/mod.rs:1044, scene root half turn about Y) is not stated by any requirement; a split HTD-NEW-gltf-loader-1 was drafted but dropped because ears_lint --require-ids reports no-id for the placeholder. Lead to decide whether to add it with a real id.
+- D07: light-clustering: coverage.tsv maps GPU_CLUSTERING_INITIAL_Z_SLICE_LIST_CAPACITY and GPU_CLUSTERING_INITIAL_INDEX_LIST_CAPACITY (pbr cluster/mod.rs:52,58) to HTD-032, but the capacities are stated in HTD-033; lead may remap.
+- D08: light-shadows: HTD-022: when no LOD origin can be resolved (no camera), point and spot shadow casters with a visibility range are culled because is_none_or returns true (bevy_light lib.rs:616); not required here.
+- D09: pbr-effects: HTD-092: SSR needs meshes rendered in the deferred G-buffer; Bevy adds DeferredPrepass but does not switch materials to deferred. Should Hearth state that precondition explicitly?
+- D10: pbr-effects: HTD-091: Bevy docs say SSAO is unsupported on WebGL2 and WebGPU, but the code only gates on max_storage_textures_per_shader_stage >= 5 (ssao/mod.rs:61). Parity target for wasm is not stated.
+- D11: pbr-effects: HTD-089: volumetric directional lights are limited to the first MAX_DIRECTIONAL_LIGHTS (10 native, 1 on WebGL2) volumetric shadow-mapped lights (light.rs:1235); not stated in the requirement.
+- D12: pbr-materials: Statement bodies exceed the 500-unit openspec-length warning (17 warnings, 0 defects) because Source lines carry 4-5 citations; trim citations if the lead wants zero warnings.
+- D13: pbr-mesh-pipeline: HTD-NEW-pbr-mesh-pipeline-1 placeholder id makes ears_lint report one no-id defect until the lead assigns a real id.
+- D14: pbr-meshlet: HTD-100 and HTD-101: Bevy exits the process with code 1; confirm Hearth should mirror process exit rather than a recoverable error.
+- D15: pbr-prepass-deferred: deferred_lighting binds the pass-id uniform buffer without a dynamic offset (deferred/mod.rs:147-158, layout dynamic=false at 399), so with several deferred cameras each pass may read the first camera id; not required here.
+- D16: post-processing: HTD-144: MotionBlur doc says 2n+1 samples (motion_blur/mod.rs:102) but the shader loop takes 2n taps (motion_blur.wesl:68); the spec follows the shader.
+- D17: solari: coverage.tsv maps RaytracingSceneNeedsPreviousFrameData to HTD-163 and setup_raytracing_scene_needs_previous_frame_data to HTD-153; the flag is set by the realtime prepare system only while a view has ReSTIR on. Kept as an HTD-163 scenario instead of a split; lead may prefer a separate requirement.
