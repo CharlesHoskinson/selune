@@ -18,8 +18,8 @@
     {
       "id": "HTD-002",
       "uid": "d7b11365-e641-4c75-b57b-f1bdab6adcac",
-      "statement": "When a point light or its global transform changes, the Hearth light module shall set its bounding sphere to its world translation with radius equal to its range and recompute six axis-aligned 90 degree cube-face frusta at its translation with far plane at its range solely for a light with shadow maps on that is view-visible.",
-      "statement_digest": "sha256-ears-utf8-v1:5db03303280fac448b3a4388a5b60abfaaaa227a7d1e7a65805ef6b5d4d51dea",
+      "statement": "When a point light or its global transform changes, the Hearth light module shall set its bounding sphere to its world translation with radius equal to its range and, solely for a view-visible light with shadow maps on, including on a view visibility change, recompute six axis-aligned 90 degree cube-face frusta at its translation with near plane at its shadow map near Z and a far plane at its range along its forward axis.",
+      "statement_digest": "sha256-ears-utf8-v1:67118e8693be8acdae017957334e7c0f7c2fdcd595933a8851b8ffa14025beab",
       "specification": "specs/light-components/spec.md#requirement-htd-002-point-light-bounds-and-cube-frusta",
       "check": [
         "bash",
@@ -46,8 +46,8 @@
     {
       "id": "HTD-004",
       "uid": "17e01a99-c795-46c2-b683-e630259f1ae0",
-      "statement": "When a spot light is created with default values, the Hearth light module shall set white colour, an intensity of 1000000 lumens, a range of 20, a radius of 0, shadow maps off, contact shadows off, a shadow depth bias of 0.02, a shadow normal bias of 1.8, a shadow map near Z of 0.1, an inner angle of 0 and an outer angle of one quarter of pi.",
-      "statement_digest": "sha256-ears-utf8-v1:b7bc17e3deba965ee741613ac45623840e032e67387c271e4dfd1df0d965b974",
+      "statement": "When a spot light is created with default values, the Hearth light module shall set white colour, an intensity of 1000000 lumens, a range of 20, a radius of 0, shadow maps off, contact shadows off, lightmapped mesh diffuse contribution on, a shadow depth bias of 0.02, a shadow normal bias of 1.8, a shadow map near Z of 0.1, an inner angle of 0 and an outer angle of one quarter of pi.",
+      "statement_digest": "sha256-ears-utf8-v1:3da40dbdb1d0b7430521b5e0b1bb6b32431762d46fd6d8cff04ef5f5782bbcfc",
       "specification": "specs/light-components/spec.md#requirement-htd-004-spot-light-defaults",
       "check": [
         "bash",
@@ -60,8 +60,8 @@
     {
       "id": "HTD-005",
       "uid": "c3cc35d9-9b90-4935-ab00-06bc40dd5bae",
-      "statement": "When a view-visible spot light with shadow maps on or its global transform changes, the Hearth light module shall build its shadow frustum from a right-handed orthonormal basis whose Z axis is its backward direction and a square perspective with a field of view of twice its outer angle and a far plane at its range.",
-      "statement_digest": "sha256-ears-utf8-v1:24fc7eee7fe024357f2272891f715f5fe657363b1cf1664950a646550b1b7714",
+      "statement": "When a spot light or its global transform changes, the Hearth light module shall set its bounding sphere to its world translation with radius equal to its range and, solely for a view-visible light with shadow maps on, including on a view visibility change, build its frustum from an orthonormal right-handed basis with Z along its backward direction, a square reverse-Z perspective of field of view twice its outer angle and near plane at its shadow map near Z, and a far plane at its range.",
+      "statement_digest": "sha256-ears-utf8-v1:2cc0c9dcd4352df65f420469a221b71d3457136d38872e9a58234547c32dcd7c",
       "specification": "specs/light-components/spec.md#requirement-htd-005-spot-light-view-and-projection",
       "check": [
         "bash",
@@ -186,8 +186,8 @@
     {
       "id": "HTD-014",
       "uid": "10683547-a284-4956-bfb8-e4f901f7212b",
-      "statement": "Where the bevy_gizmos feature adds the light gizmo plugin, the Hearth light module shall draw a gizmo for each light that holds the show-light-gizmo component and, with the draw-all setting on, for every other light, coloured by the colour mode of its marker or, for a marker without one, by the configured mode, which defaults to the light colour.",
-      "statement_digest": "sha256-ears-utf8-v1:52b8f6d7d93edff54d43d695775423215a08e9cf8bdc7fa3736d42893d5551af",
+      "statement": "Where the bevy_gizmos feature adds the light gizmo plugin, the Hearth light module shall draw a gizmo for each light that holds the show-light-gizmo component and, with the draw-all setting on (off by default), for every other light, coloured by the colour mode of its marker or, for a marker without one, by the configured mode, which defaults to the light colour.",
+      "statement_digest": "sha256-ears-utf8-v1:a3ebdb9f837edba28dd832c8be8878d6aecc179e00275a25547525a22261f7f1",
       "specification": "specs/light-components/spec.md#requirement-htd-014-light-gizmos",
       "check": [
         "bash",
@@ -200,8 +200,8 @@
     {
       "id": "HTD-015",
       "uid": "457cae1a-c2dd-403b-a30e-e0f56ed8e0a6",
-      "statement": "When a cascade shadow config is built from default builder values, the Hearth light module shall use 4 cascades, or 1 cascade where the webgl feature is on, the target is wasm32 and the webgpu feature is off, with a minimum distance of 0.1, a maximum distance of 150, a first cascade far bound of 10, an overlap proportion of 0.2 and far bounds spaced geometrically from the first cascade far bound to the maximum distance.",
-      "statement_digest": "sha256-ears-utf8-v1:8772b7c92858ce3e23cdc07f29a961a205456f6cd7fc3aef277c0f61c9d8faad",
+      "statement": "When a cascade shadow config is built from default builder values, the Hearth light module shall use a minimum distance of 0.1, a maximum distance of 150, a first cascade far bound of 10, an overlap proportion of 0.2, 4 cascades on every render backend other than WebGL2, and far bounds spaced geometrically from the first cascade far bound to the maximum distance.",
+      "statement_digest": "sha256-ears-utf8-v1:134367d02c2ff03fb50b42107ea8017ed4c68351b56917bb110992c2382f1cf6",
       "specification": "specs/light-shadows/spec.md#requirement-htd-015-cascade-config-builder-defaults",
       "check": [
         "bash",
@@ -298,8 +298,8 @@
     {
       "id": "HTD-022",
       "uid": "c66d1d71-494b-4f3b-9413-d2608d59b7df",
-      "statement": "The Hearth light module shall resolve visibility ranges for point and spot light shadow views from the shadow LOD origin, which is the lowest entity holding the shadow LOD origin component, else the lowest camera rendering to a window, else the lowest camera, and for directional light shadow views from the position of their associated camera.",
-      "statement_digest": "sha256-ears-utf8-v1:1babc41ac86645e7eb85d406f135c773756ad4f4bafb4393ea723578162bb5e8",
+      "statement": "The Hearth light module shall resolve visibility ranges for point and spot light shadow views from the shadow LOD origin, which is the lowest entity holding the shadow LOD origin component, else the lowest camera rendering to a window, else the lowest camera, cull every mesh with a visibility range from those views in the absence of any origin, and resolve directional light shadow views from the position of their associated camera.",
+      "statement_digest": "sha256-ears-utf8-v1:b815760ee751444d83ce1da1a805c41c13f99b8542e6ba45441fda89f6b160c4",
       "specification": "specs/light-shadows/spec.md#requirement-htd-022-shadow-level-of-detail-origin",
       "check": [
         "bash",
@@ -312,8 +312,8 @@
     {
       "id": "HTD-023",
       "uid": "2ac6dd7f-089e-4bbd-9145-c59ebeb13af2",
-      "statement": "The Hearth PBR renderer shall cap each view at 10 directional lights with 4 cascades each, or 1 directional light with 1 cascade where the webgl feature is on, the target is wasm32 and the webgpu feature is off, cap rectangular lights at 8 on the non-clustered uniform path for devices without storage buffers, and log one warning the first time each cap is exceeded.",
-      "statement_digest": "sha256-ears-utf8-v1:d0306fc97865f8320e6c130f45082d35c0c4e07a2fd074bef4d3cab2127d5671",
+      "statement": "The Hearth PBR renderer shall keep at most 10 directional lights per view on every render backend other than WebGL2, choosing volumetric lights first, then shadowed lights, then the lowest entity, use at most 4 cascades per light on those backends, cap rectangular lights at 8 on the non-clustered uniform path used without storage buffers, and log one warning the first time each of the directional light, cascade and rectangular light caps is exceeded.",
+      "statement_digest": "sha256-ears-utf8-v1:99568005ea1ad7c47747ae53888c0d0a7b7130e38a6ac8acbd1ab671b74d044f",
       "specification": "specs/light-shadows/spec.md#requirement-htd-023-light-limits-per-view",
       "check": [
         "bash",
@@ -326,8 +326,8 @@
     {
       "id": "HTD-024",
       "uid": "70f6592b-527f-47b4-b9e7-4887b7b94b7b",
-      "statement": "When the render world extracts lights, the Hearth PBR renderer shall copy each changed point, spot, rectangular and directional light whose view visibility is set, with point and spot intensity divided by 4 pi, rectangular intensity divided by pi times its scaled area, and spot outer angles clamped below pi over 2, and remove the extracted data of each light that is not visible.",
-      "statement_digest": "sha256-ears-utf8-v1:0b125510df090573f43b044f6cd5de19a0c112bde770207611ec5ec2ec03e6c2",
+      "statement": "When the render world extracts lights, the Hearth PBR renderer shall copy each changed point, spot and rectangular light, and each changed directional light without a spot light component, whose view visibility is set, with point and spot intensity divided by 4 pi, rectangular intensity divided by pi times its scaled area, and spot outer angles clamped below pi over 2, and remove the extracted data of each light that is not visible.",
+      "statement_digest": "sha256-ears-utf8-v1:fd23a0369823bd8eb62ef21821cf646725c976f996e55910ad4a95377c485253",
       "specification": "specs/light-shadows/spec.md#requirement-htd-024-light-extraction",
       "check": [
         "bash",
@@ -340,8 +340,8 @@
     {
       "id": "HTD-025",
       "uid": "69783797-6905-41c8-85d9-c82918a1f8b2",
-      "statement": "When lights with shadow maps enabled are prepared, the Hearth PBR renderer shall create six cube-face shadow views per shadowed point light and one shared view per shadowed spot light, within the texture array limits, plus one view per cascade of each shadowed directional light for each camera view, and render them in an early shadow pass followed by a late shadow pass that draws only views with occlusion culling.",
-      "statement_digest": "sha256-ears-utf8-v1:b135ce23a15ef2ad1aceeaed5c6f7c6f0bc5444d24bfa8909c55ddc826563c21",
+      "statement": "When lights with shadow maps enabled are prepared, the Hearth PBR renderer shall create six cube-face shadow views per shadowed point light and one shared view per shadowed spot light, within the device texture array layer limit, and a sixth of it for cubes, on render backends other than WebGL2, plus one view per cascade of each shadowed directional light for each camera view, and render them in an early shadow pass followed by a late shadow pass that draws only views with occlusion culling.",
+      "statement_digest": "sha256-ears-utf8-v1:954c09e0c44f3d007b5929c34c828912d5e8ba51cff1cb269d58a0c475d1e33a",
       "specification": "specs/light-shadows/spec.md#requirement-htd-025-shadow-views-and-passes",
       "check": [
         "bash",
@@ -382,8 +382,8 @@
     {
       "id": "HTD-028",
       "uid": "adad1987-1868-4d45-931f-7bcb745ebbfe",
-      "statement": "The Hearth light module shall default to a fixed-Z cluster configuration with at most 4096 clusters, 24 depth slices, a first slice depth of 5, a far Z taken from the farthest clusterable object range and dynamic resizing on.",
-      "statement_digest": "sha256-ears-utf8-v1:5d9ca0e1ae3b7fa34e83c9957299569731c7895f03f4c8ac264076892278d478",
+      "statement": "Where a camera has no cluster config, the Hearth light module shall use a fixed-Z cluster configuration with at most 4096 clusters, 24 depth slices, a first slice depth of 5, the farthest clusterable object range as the far Z mode and dynamic resizing on.",
+      "statement_digest": "sha256-ears-utf8-v1:44c158911a2554f941c2c418abd0829776d2cbbb4f90fec730ee9e183e7f70c2",
       "specification": "specs/light-clustering/spec.md#requirement-htd-028-default-cluster-configuration",
       "check": [
         "bash",
@@ -410,8 +410,8 @@
     {
       "id": "HTD-030",
       "uid": "4fc1a183-984e-4b58-99ad-c64267d0b0de",
-      "statement": "While GPU clustering is off, when clusters are assigned, the Hearth light module shall add each view-visible clusterable object whose render layers meet the view and whose bounding sphere meets the frustum to every cluster its refined sphere touches, culling spot lights by cone and skipping rectangular lights and light probes without storage buffers and clustered decals on devices that cannot use them.",
-      "statement_digest": "sha256-ears-utf8-v1:ea5a22baa72da3e79d826a1ac3e74594d31395e97102166132f9ae0e2517fe78",
+      "statement": "While GPU clustering is off, when clusters are assigned, the Hearth light module shall add each view-visible clusterable object whose render layers meet the view and whose bounding sphere meets the frustum to every cluster its refined sphere touches, culling spot lights by cone, and skipping rectangular lights and light probes on devices without 3 read-only storage buffer bindings and clustered decals on devices that cannot use them.",
+      "statement_digest": "sha256-ears-utf8-v1:2ca8c78e6a756571f3a05632ba6fc087d95b151b8fe0f33bf8eaefc35e336bbf",
       "specification": "specs/light-clustering/spec.md#requirement-htd-030-clusterable-object-assignment",
       "check": [
         "bash",
@@ -424,8 +424,8 @@
     {
       "id": "HTD-031",
       "uid": "9116be0c-e232-4baa-b115-e1a543b906c9",
-      "statement": "While the device offers fewer than 3 read-only storage buffer bindings, the Hearth PBR renderer shall pack clustered lights into uniform buffers of 204 lights padded to 204, at most 4096 offset entries and at most 16384 index entries, and otherwise use storage buffers.",
-      "statement_digest": "sha256-ears-utf8-v1:bcc1285922f38d15992db4e2bd92567b0d0d7946de1d83eef660c6646a368ac3",
+      "statement": "Where the render backend is WebGL2 or the device otherwise offers fewer than 3 read-only storage buffer bindings per shader stage, the Hearth PBR renderer shall pack clustered lights into uniform buffers holding the first 204 lights in render order padded to 204, at most 4096 cluster offset-and-count entries and at most 16384 8-bit object indices, and otherwise use storage buffers.",
+      "statement_digest": "sha256-ears-utf8-v1:b068a81072942a37ca144ed4de87fafad96279601e0eaaa2f678bfccbabe1f3e",
       "specification": "specs/light-clustering/spec.md#requirement-htd-031-clustered-forward-buffers",
       "check": [
         "bash",
@@ -438,8 +438,8 @@
     {
       "id": "HTD-032",
       "uid": "0fe4d898-0372-4db2-9646-41dfd45a123c",
-      "statement": "If the target is Android or the iOS simulator, the adapter lacks compute shaders, the device allows no storage buffers per shader stage or the application clears the GPU clustering settings, then the Hearth PBR renderer shall assign clusters on the CPU and upload per-cluster offsets, type counts and object indices.",
-      "statement_digest": "sha256-ears-utf8-v1:2e144c1636180b626b07a843e554bbe98e30ad5c9e71443732d978f40389d0be",
+      "statement": "Where the render backend is WebGL2, the target is Android or the iOS simulator, the adapter lacks compute shaders, the device allows no storage buffers per shader stage or the application has cleared the GPU clustering settings, the Hearth PBR renderer shall assign clusters on the CPU and, for each active camera, upload per-cluster offsets, type counts and object indices.",
+      "statement_digest": "sha256-ears-utf8-v1:bf5fdefe34b6bf2d11e8881f0dcf9c43bcdbd33230cb7ccaf98763cea6098696",
       "specification": "specs/light-clustering/spec.md#requirement-htd-032-cpu-clustering-fallback",
       "check": [
         "bash",
@@ -452,8 +452,8 @@
     {
       "id": "HTD-033",
       "uid": "ef5942bc-b6ac-4dbd-b130-c894e24cbe23",
-      "statement": "Where GPU clustering settings are present and the device allows storage buffers, the Hearth PBR renderer shall cluster objects on the GPU before the early prepass in five passes, Z slicing, count raster, local allocation, global allocation and populate raster, with initial capacities of 1024 Z slices and 65536 indices that grow after a readback overflow.",
-      "statement_digest": "sha256-ears-utf8-v1:4b90596f2215a2d8a4e9f899ab77b86e708e2055c03637a18eeb7b58875ccacc",
+      "statement": "Where GPU clustering settings are present and the render backend is not WebGL2 and allows storage buffers per shader stage, the Hearth PBR renderer shall cluster objects on the GPU before the early prepass in five passes, Z slicing, count raster, local allocation, global allocation and populate raster, with initial capacities of 1024 Z slices and 65536 indices that grow to the next power of two of the need, with a warning, after a readback overflow.",
+      "statement_digest": "sha256-ears-utf8-v1:fcc5039ceb7923c395c9bdc303f9a7d2d34bb024e00eb9fabfdb02d74ac2f31a",
       "specification": "specs/light-clustering/spec.md#requirement-htd-033-gpu-clustering",
       "check": [
         "bash",
@@ -466,8 +466,8 @@
     {
       "id": "HTD-034",
       "uid": "03df1ca3-e197-4485-a9dd-e216da58e5ef",
-      "statement": "While a camera holds an environment map light whose diffuse and specular images are both loaded, the Hearth PBR renderer shall add irradiance sampled from its diffuse cubemap along the surface normal and radiance sampled from its specular cubemap at mip level perceptual roughness times its last mip index, each multiplied by its intensity and with the sample direction rotated by its rotation.",
-      "statement_digest": "sha256-ears-utf8-v1:2668ded203a3cd33d53cd9ebf05aa91e8230deef4a0a5643612c690c1ecd35e0",
+      "statement": "While a camera holds an environment map light with both images loaded, the Hearth PBR renderer shall add, times its intensity with directions turned by its inverse rotation, the multiscatter diffuse factor times irradiance from its diffuse cubemap along the normal, except on lightmapped meshes with its affects lightmapped mesh diffuse flag off, plus the split-sum specular factor times radiance from its specular cubemap along the reflection at mip perceptual roughness times its last mip index.",
+      "statement_digest": "sha256-ears-utf8-v1:50eaf9907f77a18b431b3e265d4e0d0d2c577880ecaed5ed8763a16dc384e4a0",
       "specification": "specs/environment-lighting/spec.md#requirement-htd-034-environment-map-light-on-a-view",
       "check": [
         "bash",
@@ -508,8 +508,8 @@
     {
       "id": "HTD-037",
       "uid": "351c2a3c-4cb4-4b01-b439-22cfc5cee28f",
-      "statement": "Where binding arrays are usable, when light probe entities hold environment map lights, the Hearth PBR renderer shall keep per view the 8 visible loaded probes nearest the camera by squared distance, weight each fragment inside a probe unit cube by the probe falloff ramp, normalise the weighted sum of probe radiance, and fill any total weight below 1 from the view environment map.",
-      "statement_digest": "sha256-ears-utf8-v1:2fe8f8970b7a45b60d61065056b286cbcd07ce1854595b9c0012d7f64d6a4e55",
+      "statement": "Where binding arrays are usable, when light probe entities hold environment map lights, the Hearth PBR renderer shall keep per view the 8 visible loaded probes nearest the camera by squared distance, sharing 8 cubemap bindings with the loaded view map and skipping any probe whose cubemap does not fit, weight each fragment inside a probe unit cube by its falloff ramp, give the view map the remaining weight 1 minus any total under 0.9999, and divide the radiance sum by the total weight.",
+      "statement_digest": "sha256-ears-utf8-v1:0778fd1208ac11cefcd24d6fcd760f453127b4e85f686a40fef75986dc20cb32",
       "specification": "specs/environment-lighting/spec.md#requirement-htd-037-reflection-probes",
       "check": [
         "bash",
@@ -536,8 +536,8 @@
     {
       "id": "HTD-039",
       "uid": "ac8fc564-2b11-4672-bc00-31afdef3e7e5",
-      "statement": "Where the target is not wasm32, while a fragment of a mesh without a lightmap lies inside a light probe that holds an irradiance volume, the Hearth PBR renderer shall add the weighted ambient cube sample of the voxel texture, using the squared normal components to blend the three facing sides and scaled by the volume intensity, times the diffuse colour and diffuse occlusion, in place of environment map diffuse light.",
-      "statement_digest": "sha256-ears-utf8-v1:252b8850414b74eebc3c1fd2c4aeac51a3e955fcd9cd688009cfc29b89dab5e4",
+      "statement": "Where the target is not wasm32, while a view holds a visible loaded irradiance volume, the Hearth PBR renderer shall add to each fragment the falloff-weighted normalised ambient cube sample of the volumes containing it, skipping for lightmapped meshes volumes with affects lightmapped meshes off, blending three sides by the squared normal components, times volume intensity, diffuse colour and diffuse occlusion, and add no environment map diffuse light to any fragment of that view.",
+      "statement_digest": "sha256-ears-utf8-v1:d5c2800c4b560dfefa55efd798b2e395a18f7d510f8300fb500410bd271054a0",
       "specification": "specs/environment-lighting/spec.md#requirement-htd-039-irradiance-volumes",
       "check": [
         "bash",
@@ -620,8 +620,8 @@
     {
       "id": "HTD-045",
       "uid": "89e2c153-814c-489b-bdd9-da9a3b42eab0",
-      "statement": "Where the GPU supports compute shaders and Rgba16Float storage textures, while a 3D camera holds atmosphere settings and an atmosphere entity exists, the Hearth PBR renderer shall compute the transmittance, multiscattering, sky-view and aerial-view lookup tables each frame from the atmosphere nearest the camera and, after the opaque pass, blend sky light into far-depth pixels and aerial perspective into other pixels, ray marching instead in raymarched mode.",
-      "statement_digest": "sha256-ears-utf8-v1:9420ecf12c622f1e028cb4c150d67f977dfa9b6e34e60c125ddbc3a819567eee",
+      "statement": "Where the GPU supports compute shaders, Rgba16Float storage textures and at least 1 storage texture per stage, while a 3D camera holds atmosphere settings and an atmosphere entity exists, the Hearth PBR renderer shall compute the transmittance, multiscattering, sky-view and aerial-view lookup tables each frame from the atmosphere nearest the camera and, after the opaque pass, blend sky light into far-depth pixels and aerial perspective into other pixels, ray marching instead in raymarched mode.",
+      "statement_digest": "sha256-ears-utf8-v1:9d01f872d363d89ff308a09da6f50be9d0ed64826c20af4add3db8a9aea2c706",
       "specification": "specs/environment-lighting/spec.md#requirement-htd-045-procedural-atmosphere-rendering",
       "check": [
         "bash",
@@ -634,8 +634,8 @@
     {
       "id": "HTD-046",
       "uid": "60ac0bdc-3014-44d6-8e2d-0025ed1246c1",
-      "statement": "When a camera or light probe receives an atmosphere environment map light, the Hearth PBR renderer shall create an Rgba16Float cubemap of the validated size, render the view atmosphere into its six faces each frame, and attach a generated environment map light over it with the given intensity and lightmap flag and identity rotation.",
-      "statement_digest": "sha256-ears-utf8-v1:c098a8f026338b40642115ca4a02ee3ae1068bf5b0b87c8144ab5f732fe28b4b",
+      "statement": "When a camera or light probe receives an atmosphere environment map light, the Hearth PBR renderer shall create an Rgba16Float cubemap of the validated size, render the view atmosphere into its six faces each frame with size divided by 8, rounded down, workgroups per axis, and attach a generated environment map light over it with the given intensity and lightmap flag and identity rotation.",
+      "statement_digest": "sha256-ears-utf8-v1:a54076a364bad735dfe24cdcd2c99b1beea08c34eaeeeb56a95924a1b8aadc6a",
       "specification": "specs/environment-lighting/spec.md#requirement-htd-046-atmosphere-environment-map",
       "check": [
         "bash",
@@ -662,8 +662,8 @@
     {
       "id": "HTD-048",
       "uid": "5c191d58-aebf-409e-a534-0920891e85a8",
-      "statement": "When a standard material is created with default values, the Hearth PBR renderer shall set a white base colour, black emissive, a perceptual roughness of 0.5, a metallic value of 0, a reflectance of 0.5, an index of refraction of 1.5, back-face culling and the opaque alpha mode.",
-      "statement_digest": "sha256-ears-utf8-v1:8ffa5a39bfad161b247e91ffce7922b65cd89dab857aa8de7491f6b9a273f4f5",
+      "statement": "When a standard material is created with default values, the Hearth PBR renderer shall set a white base colour, black emissive, perceptual roughness 0.5, metallic 0, reflectance 0.5, index of refraction 1.5, back-face culling and the opaque alpha mode.",
+      "statement_digest": "sha256-ears-utf8-v1:83d5bcff45b13f81d951af574ecc6ccfce095b42aa88d93f164e9363740b82a6",
       "specification": "specs/pbr-materials/spec.md#requirement-htd-048-standard-material-defaults",
       "check": [
         "bash",
@@ -676,8 +676,8 @@
     {
       "id": "HTD-049",
       "uid": "b23f2b4e-d60a-4c63-8850-d9d04a05c1fb",
-      "statement": "When a standard material is created from a colour, the Hearth PBR renderer shall use that colour as the base colour, choose the blend alpha mode for a colour alpha below 1 and the opaque alpha mode for any other alpha, and keep every other field at its default.",
-      "statement_digest": "sha256-ears-utf8-v1:1fde552c8aa8d3e49498c2dbd43d7253c9a7a1bf5b15b0f19b121bff805f63c7",
+      "statement": "When a standard material is created from a colour, the Hearth PBR renderer shall use it as the base colour, pick the blend alpha mode for alpha below 1 and otherwise the opaque one, and keep every other field at its default.",
+      "statement_digest": "sha256-ears-utf8-v1:59268ca386fce06638a596b39f8c5f5b4bf6a62d4ef8aa0087042720c35dc85f",
       "specification": "specs/pbr-materials/spec.md#requirement-htd-049-standard-material-from-a-colour",
       "check": [
         "bash",
@@ -690,8 +690,8 @@
     {
       "id": "HTD-050",
       "uid": "2be2f132-ba28-4e9a-a998-d45d19f97255",
-      "statement": "When a standard material is flipped horizontally or vertically, the Hearth PBR renderer shall pre-multiply its UV transform by the flip transform that maps u to 1 minus u or v to 1 minus v, applying the horizontal flip before the vertical one.",
-      "statement_digest": "sha256-ears-utf8-v1:d6ab5fb62bae7e9e306069b0d19e1f2c1611168d7d407fd14357fddcef1186f4",
+      "statement": "When a standard material is flipped horizontally or vertically, the Hearth PBR renderer shall pre-multiply its UV transform by the flip that maps u to 1 minus u or v to 1 minus v, horizontal before vertical.",
+      "statement_digest": "sha256-ears-utf8-v1:341468eea88523e1efda27d1fda1cf110792275f2482fd5c490e37bc5c0805a9",
       "specification": "specs/pbr-materials/spec.md#requirement-htd-050-uv-transform-flips",
       "check": [
         "bash",
@@ -718,8 +718,8 @@
     {
       "id": "HTD-052",
       "uid": "06eb51b1-7b3c-407c-8502-9b023066317e",
-      "statement": "When a mesh with a lit standard material is shaded by a directional, point or spot light, the Hearth PBR renderer shall add Burley diffuse to a GGX specular lobe with correlated Smith visibility, Schlick Fresnel with F0 mixed from 0.16 times reflectance squared toward base colour by metallic, and multiscatter compensation, with perceptual roughness clamped to 0.089 through 1, the normal map applied to the shading normal, occlusion applied to indirect light and emissive light added.",
-      "statement_digest": "sha256-ears-utf8-v1:6570b684b9d5115dbf2ffdf441bd0df8a99093417fc7ce0c846ce1c4a6b04170",
+      "statement": "When a lit standard material is shaded by a directional, point or spot light, the Hearth PBR renderer shall add Burley diffuse to GGX specular with correlated Smith visibility, Schlick Fresnel with F0 mixed from 0.16 times the squared tinted reflectance toward base colour by metallic and multiscatter compensation, clamp perceptual roughness to 0.089 through 1, apply the normal map to the shading normal and occlusion to indirect light, and add emissive light.",
+      "statement_digest": "sha256-ears-utf8-v1:9b1f8d9b0ecbc164ada795e5f50c66fb4a821744c4ec561b648978eba5995fe6",
       "specification": "specs/pbr-materials/spec.md#requirement-htd-052-pbr-lighting-model",
       "check": [
         "bash",
@@ -732,8 +732,8 @@
     {
       "id": "HTD-053",
       "uid": "2f924681-4aca-49c2-8684-17b9d7940ec8",
-      "statement": "When the PBR plugin is built, the Hearth PBR renderer shall insert each blue-noise, area-light and DFG lookup resource that is not already present, using the embedded texture of each enabled lookup feature and otherwise a 1x1 magenta blue-noise placeholder, a 1x1x2 zero area-light placeholder or an empty DFG handle.",
-      "statement_digest": "sha256-ears-utf8-v1:0c242c8ef93a13cec836671db38d1715375e341373554fbea622ed19cb0e9852",
+      "statement": "When the PBR plugin is built, the Hearth PBR renderer shall insert each blue-noise, area-light and DFG lookup resource that the render world does not report as added since its last change tick, using the embedded texture of each enabled lookup feature or else a 1x1 magenta blue-noise image, a 1x1x2 zero area-light image or an empty DFG handle.",
+      "statement_digest": "sha256-ears-utf8-v1:e1063a8b1ccb8cb035516c6fd0561f18339fc337daa48b28460ab8f57befb0b2",
       "specification": "specs/pbr-materials/spec.md#requirement-htd-053-pbr-lookup-textures",
       "check": [
         "bash",
@@ -746,8 +746,8 @@
     {
       "id": "HTD-054",
       "uid": "7e959d54-5c8b-425c-95cc-e8ea1b3332ef",
-      "statement": "When a material plugin is added for a material type, the Hearth PBR renderer shall draw every visible mesh entity that holds a mesh-material component of that type with the material vertex and fragment shaders or the default mesh shaders, the material alpha mode and the material bind group at index 3.",
-      "statement_digest": "sha256-ears-utf8-v1:519d97b6232a3d6b7557d023b2255f88907307854af458cd1da721e5d94f972b",
+      "statement": "When a material plugin is added for a material type, the Hearth PBR renderer shall draw each visible mesh entity holding a mesh-material component of that type with the material vertex and fragment shaders or else the default mesh shaders, the material alpha mode and the material bind group at index 3.",
+      "statement_digest": "sha256-ears-utf8-v1:26e4ae011301db4ed6a4dd05dd9025bc68b3f0519bdc4b4ddb4137f1537c66db",
       "specification": "specs/pbr-materials/spec.md#requirement-htd-054-material-trait-and-plugin",
       "check": [
         "bash",
@@ -774,8 +774,8 @@
     {
       "id": "HTD-056",
       "uid": "32909910-0ff2-4dbb-9f6f-153c2decefb4",
-      "statement": "When the tonemapping pipeline key is computed for a tonemapping method, the Hearth PBR renderer shall return the method bits of that tonemapping, giving the linear method for both none and linear, and add these bits to a view key only for a non-HDR view whose tonemapping is not none.",
-      "statement_digest": "sha256-ears-utf8-v1:60ce46f5881c84b60fe6adbca7d786cb38a837db3d2fd537b644b84cc94d00c1",
+      "statement": "When the tonemapping pipeline key is computed, the Hearth PBR renderer shall return the method bits of the tonemapping, linear for both none and linear, and add them with the tonemap-in-shader bit to a view key only for a non-HDR view whose tonemapping is not none.",
+      "statement_digest": "sha256-ears-utf8-v1:ef6e1ac2250d4e92509611b19629f90b3420239538b4d1ff7ea25aa4834b426a",
       "specification": "specs/pbr-materials/spec.md#requirement-htd-056-tonemapping-pipeline-key",
       "check": [
         "bash",
@@ -788,8 +788,8 @@
     {
       "id": "HTD-057",
       "uid": "34ac0f1f-1ccb-4023-808e-72a77fdcaf27",
-      "statement": "When a mesh or material component or asset of an entity changes, or a view key changes, the Hearth PBR renderer shall drop and respecialise the cached pipeline of that entity, or of every entity in that view, and otherwise reuse the cached pipeline.",
-      "statement_digest": "sha256-ears-utf8-v1:7bd9c1eac5183ce4d8eb116461d28cb65100faa5b90e929283ba57b3c6483cd5",
+      "statement": "When the mesh or material component or asset of an entity changes or is removed, or a view key changes, the Hearth PBR renderer shall drop the cached pipeline of that entity, or of every entity in that view, respecialise each entity still holding both components, and otherwise reuse the cached pipeline.",
+      "statement_digest": "sha256-ears-utf8-v1:767d8d66d115c4682718ce8c73c136de81fb297b31f0ced9d67a0c508799f415",
       "specification": "specs/pbr-materials/spec.md#requirement-htd-057-material-pipeline-specialisation-cache",
       "check": [
         "bash",
@@ -802,8 +802,8 @@
     {
       "id": "HTD-058",
       "uid": "d1a54249-596c-4315-a5e2-0e3c6c43a159",
-      "statement": "When material meshes are queued, the Hearth PBR renderer shall put opaque and alpha-to-coverage forward meshes in the opaque phase, masked forward meshes in the alpha-mask phase, transmissive meshes in the transmissive phase for views with screen-space transmission, and blended meshes in the transparent phase sorted back to front.",
-      "statement_digest": "sha256-ears-utf8-v1:b507cc7ac4f84664d95f11b663174f25234c89c9558bf2efa823e3d1deb23d91",
+      "statement": "When material meshes are queued, the Hearth PBR renderer shall put forward opaque and alpha-to-coverage meshes in the opaque phase, forward masked meshes in the alpha-mask phase, meshes reading the transmission texture in the transmissive phase for views with screen-space transmission, and blended meshes in the transparent phase sorted back to front.",
+      "statement_digest": "sha256-ears-utf8-v1:016e14073b459848ffba89e57d11c5716fbab39669614afe3a13f85bbb539a12",
       "specification": "specs/pbr-materials/spec.md#requirement-htd-058-material-mesh-queueing-by-phase",
       "check": [
         "bash",
@@ -816,8 +816,8 @@
     {
       "id": "HTD-059",
       "uid": "71f60c66-e47e-4b27-8b4d-35d868fe9d92",
-      "statement": "The Hearth PBR renderer shall render each opaque or masked material with the renderer method that the material selects, resolving auto to the default opaque renderer method resource, which defaults to forward.",
-      "statement_digest": "sha256-ears-utf8-v1:8f402029c6da0b5c14be7a1cd160eeaa85518e1d0fddd8fcfd6913445159ebaa",
+      "statement": "The Hearth PBR renderer shall render each opaque or masked material with the renderer method that it selects, resolving auto to the default opaque renderer method resource (default forward), except that in a view with screen-space transmission a material reading the transmission texture goes to the transmissive phase.",
+      "statement_digest": "sha256-ears-utf8-v1:c6670f46426413f5fddafdb397a5e3b804d7e4a4a4bac5866c8c82d2f0ab1be8",
       "specification": "specs/pbr-materials/spec.md#requirement-htd-059-default-opaque-renderer-method",
       "check": [
         "bash",
@@ -858,8 +858,8 @@
     {
       "id": "HTD-062",
       "uid": "e0f163fc-6522-460d-9d03-e84313e69dad",
-      "statement": "When a parsed glTF material is converted to a standard material, the Hearth PBR renderer shall copy its colours, factors, transmission, ior, attenuation, clearcoat, anisotropy, textures with their UV channels, double-sidedness, cull mode, unlit flag, alpha mode and UV transform, and take every other field from the defaults.",
-      "statement_digest": "sha256-ears-utf8-v1:1b89d4cbecba4769ba62813935ba6d6977859aac2f4a2d02da29f85debab76db",
+      "statement": "When a parsed glTF material is converted to a standard material, the Hearth PBR renderer shall copy its colours, factors, specular transmission, thickness, ior, attenuation, clearcoat, anisotropy, textures with their UV channels, double-sidedness, cull mode, unlit flag, alpha mode and UV transform, and take every other field, diffuse transmission included, from the defaults.",
+      "statement_digest": "sha256-ears-utf8-v1:cc1e8f0f3804885def646742b168626bfcf7d4bfafebd56d37eaf4d37755dbe1",
       "specification": "specs/pbr-materials/spec.md#requirement-htd-062-gltf-material-conversion",
       "check": [
         "bash",
@@ -886,8 +886,8 @@
     {
       "id": "HTD-064",
       "uid": "6ddc3ca5-5e28-41e1-a106-8d267028a409",
-      "statement": "While an entity holds a forward decal with a forward decal material and the camera has a depth prepass, the Hearth PBR renderer shall shift the decal quad UVs by the depth difference to the prepass surface and cap the alpha by 1 minus that distance over the depth fade factor, which defaults to 8 and is floored at 0.001.",
-      "statement_digest": "sha256-ears-utf8-v1:71985f16982d12bf583ebb1f96adeeabaa161b905d30c5b6d3d4e4c6bdeea5a7",
+      "statement": "Where the render backend is not WebGL2 or the view has MSAA off, while an entity holds a forward decal with a forward decal material and the camera has a depth prepass, the Hearth PBR renderer shall shift the decal quad UVs by the depth difference to the prepass surface and cap the alpha by 1 minus that distance over the depth fade factor, which defaults to 8 and is floored at 0.001.",
+      "statement_digest": "sha256-ears-utf8-v1:4c744c4f81f55d2b2c8a3fb07b126111b84a63601da3fd2143143cddeefc7135",
       "specification": "specs/pbr-materials/spec.md#requirement-htd-064-forward-decals",
       "check": [
         "bash",
@@ -914,8 +914,8 @@
     {
       "id": "HTD-066",
       "uid": "85b8eb3b-0d5c-4c07-a793-ffd2b2ea5a38",
-      "statement": "When the mesh render plugin is added, the Hearth PBR renderer shall extract every mesh entity whose view visibility is set into the render world each frame with its transform, its previous transform (defaulting to the current transform), its mesh flags and its material binding, building mesh uniforms on the GPU with GPU instance building enabled and GPU preprocessing available, and on the CPU in every other case.",
-      "statement_digest": "sha256-ears-utf8-v1:b72a765aede43d05d368c3fdc16a72f9b83bc692f640e7fb7d958b5e30a0cbe0",
+      "statement": "When the mesh render plugin is added, the Hearth PBR renderer shall keep a render mesh instance with transform, previous transform, mesh flags and material binding for each mesh entity whose view visibility is set, on the GPU path (GPU instance building on, GPU preprocessing available) re-extracting only meshes with changed or removed components or queued for re-extraction, and on the CPU path re-extracting every visible mesh each frame, a missing previous transform set to the current one.",
+      "statement_digest": "sha256-ears-utf8-v1:97e0094601db0d2dc6279eacc56ff58dcd732c9a46b809541b659002b0f16570",
       "specification": "specs/pbr-mesh-pipeline/spec.md#requirement-htd-066-mesh-render-plugin",
       "check": [
         "bash",
@@ -956,8 +956,8 @@
     {
       "id": "HTD-069",
       "uid": "d341d3c6-69d9-4a57-91df-b8ebafec63d9",
-      "statement": "When a mesh pipeline is specialised, the Hearth PBR renderer shall add vertex attributes and shader definitions for each vertex attribute present on the mesh layout, skinning definitions only for layouts with both joint indices and joint weights, morph target definitions for keys with morph targets, and view feature definitions from the key.",
-      "statement_digest": "sha256-ears-utf8-v1:91db4e845e72783a8165312007731e2d7b2534ab1638c615ad527cec5125844b",
+      "statement": "When a mesh pipeline is specialised, the Hearth PBR renderer shall add a vertex input and shader definition, plus a compression definition for a compressed attribute, for each of the position, normal, first UV, second UV, tangent and colour attributes present on the layout, the joint inputs and SKINNED only when both joint indices and joint weights are present, MORPH_TARGETS for keys with morph targets and view feature definitions from the key, and no input or definition for other attributes.",
+      "statement_digest": "sha256-ears-utf8-v1:c96102a9b7c89806086d8aa5fcedc4ca1f25b1c96c6a3a10997025c36b4097eb",
       "specification": "specs/pbr-mesh-pipeline/spec.md#requirement-htd-069-mesh-pipeline-specialisation",
       "check": [
         "bash",
@@ -998,8 +998,8 @@
     {
       "id": "HTD-072",
       "uid": "831a71c3-5c61-4a2f-af71-21c3c84cf234",
-      "statement": "When a view is prepared, the Hearth PBR renderer shall bind the view uniform, lights, shadow maps, clusters, globals, light probes and visibility ranges, plus the fog, screen-space reflection, contact shadow and ambient occlusion data that the view uses, the prepass textures at bindings 20 to 23 on targets other than WebGL2 with MSAA, and for views that tonemap in the shader the tonemapping lookup texture and sampler at bindings 18 and 19.",
-      "statement_digest": "sha256-ears-utf8-v1:9e49a325f813dadcde6024a63404d10dd62eab1e3ea0c884b1ca86d05897b616",
+      "statement": "When a view is prepared, the Hearth PBR renderer shall bind the view uniform, lights, shadow maps, clusters, globals, light probes and visibility ranges, plus the fog, screen-space reflection, contact shadow and ambient occlusion data that the view uses, the prepass textures at bindings 20 to 23 on every target except the WebGL2 render backend with a view using more than one MSAA sample, and for views that tonemap in the shader the tonemapping lookup texture and sampler at bindings 18 and 19.",
+      "statement_digest": "sha256-ears-utf8-v1:cea81a21d0ffe3d1ce9db09291ba6995fb2e5d07f89515757180d31ae01757e3",
       "specification": "specs/pbr-mesh-pipeline/spec.md#requirement-htd-072-mesh-view-bindings",
       "check": [
         "bash",
@@ -1012,8 +1012,8 @@
     {
       "id": "HTD-073",
       "uid": "13faa866-a755-4252-bbd8-ea47e947d7f8",
-      "statement": "When a skinned mesh is rendered, the Hearth PBR renderer shall transform each vertex by the sum of up to 4 joint matrices, each the joint global transform times its inverse bind pose, scaled by the vertex joint weights, reading joints at the skin offset from storage buffers where supported and from a 256-joint uniform buffer otherwise.",
-      "statement_digest": "sha256-ears-utf8-v1:52b57e0c632ffad60bab43868f2829ca3c4f65c239414a50d0c4310427f37b0c",
+      "statement": "When a skinned mesh is rendered, the Hearth PBR renderer shall transform each vertex by the sum of its 4 joint matrices, each the joint global transform times its inverse bind pose, scaled by the vertex joint weights, reading joints from a storage buffer at the mesh skin index, or, where the device allows no storage buffers per shader stage as on the WebGL2 backend, from a 256-joint uniform buffer bound at the skin byte offset as a dynamic offset.",
+      "statement_digest": "sha256-ears-utf8-v1:be271469b2553f0a3a206908f4afb85510f4807cabf647185a7d8e22b0ec4160",
       "specification": "specs/pbr-mesh-pipeline/spec.md#requirement-htd-073-skinning",
       "check": [
         "bash",
@@ -1040,8 +1040,8 @@
     {
       "id": "HTD-075",
       "uid": "cca71c6b-1c9b-4cd6-aaec-f2de96c2dafc",
-      "statement": "Where GPU instance building is enabled and the device supports GPU preprocessing, the Hearth PBR renderer shall build mesh uniforms and write indirect draw parameters on the GPU, frustum culling each instance without the no-frustum-culling flag on devices with GPU culling support, and running a late pass only for views with occlusion culling and a depth prepass.",
-      "statement_digest": "sha256-ears-utf8-v1:8ddf88dd438ae9a35a6375c1fc0bec8b5c69bf9829111feba9119b1a89444768",
+      "statement": "Where GPU instance building is enabled and the device supports GPU preprocessing, the Hearth PBR renderer shall build mesh uniforms in a compute pass, and for views drawn indirectly, which need full GPU culling support and no no-indirect-drawing component, also frustum cull each instance without the no-frustum-culling flag and write indirect draw parameters, running a late pass only for such views with occlusion culling and a depth prepass.",
+      "statement_digest": "sha256-ears-utf8-v1:7407faf98af371ec4595968eb682ec982b069447a5da655692a5b1a10579c38f",
       "specification": "specs/pbr-mesh-pipeline/spec.md#requirement-htd-075-gpu-mesh-preprocessing",
       "check": [
         "bash",
@@ -1054,8 +1054,8 @@
     {
       "id": "HTD-076",
       "uid": "211ba504-e6c4-4b5a-8883-0f9d90e35cfe",
-      "statement": "If GPU instance building is disabled or the device lacks GPU preprocessing support (no compute shaders, the GL backend, or an excluded Android GPU), then the Hearth PBR renderer shall build mesh uniforms on the CPU and draw only meshes whose CPU view visibility is set.",
-      "statement_digest": "sha256-ears-utf8-v1:985c263a5f3b7395ce315920330e9b7acd1cc6425b4970b7b76cd34199ebd2e8",
+      "statement": "Where GPU instance building is disabled or the device lacks GPU preprocessing support, because the render backend is GL (including WebGL2), its maximum compute workgroup size is zero, or it is an Adreno 730 or older other than the 720 or a Mali with a driver below 48, the Hearth PBR renderer shall build mesh uniforms on the CPU, record no mesh preprocessing compute pass and draw only meshes whose CPU view visibility is set.",
+      "statement_digest": "sha256-ears-utf8-v1:2d57fe0f7ea88406bce623653e8916eac572824588719c01785885b22b4787d6",
       "specification": "specs/pbr-mesh-pipeline/spec.md#requirement-htd-076-cpu-mesh-building-fallback",
       "check": [
         "bash",
@@ -1068,8 +1068,8 @@
     {
       "id": "HTD-077",
       "uid": "ee46188d-296d-4d82-94c7-837f1c9dcadf",
-      "statement": "While the wireframe config is global, the Hearth PBR renderer shall draw a wireframe for every visible 3D mesh without the no-wireframe component and for every mesh with the wireframe component, and otherwise only for visible meshes with the wireframe component.",
-      "statement_digest": "sha256-ears-utf8-v1:5d7aa4a4fc8c4ca62d7bde9b5174d8d10e0f8d8eeb4a93eb71b0e42361bf6075",
+      "statement": "While the wireframe config is global, the Hearth PBR renderer shall draw a wireframe for every visible 3D mesh without the no-wireframe component, and otherwise only for visible meshes with the wireframe component.",
+      "statement_digest": "sha256-ears-utf8-v1:1ba95055fc9dcf7cbcef92da8d27f359e4488c151eb6ce6e9b57ca3ac03642bb",
       "specification": "specs/pbr-mesh-pipeline/spec.md#requirement-htd-077-wireframe-selection",
       "check": [
         "bash",
@@ -1082,8 +1082,8 @@
     {
       "id": "HTD-078",
       "uid": "5f86425c-8dbf-49af-b66d-02d73a12e971",
-      "statement": "When a wireframe is drawn, the Hearth PBR renderer shall take its colour, line width, topology and x-ray mode from the entity wireframe components, falling back to the config defaults, draw lines wider than one pixel or quad topology by vertex pulling, and in x-ray mode disable face culling, depth writes and depth testing.",
-      "statement_digest": "sha256-ears-utf8-v1:c2c071ddb129f724bd1d4f716d1817bf2757a31356da309f5d071016b44966cf",
+      "statement": "When a wireframe is drawn, the Hearth PBR renderer shall take its colour, line width, topology and x-ray mode from the entity wireframe components, falling back to the config defaults, draw lines wider than one pixel or quad topology by vertex pulling, and in x-ray mode disable face culling and depth writes and set the depth compare to always.",
+      "statement_digest": "sha256-ears-utf8-v1:47cf670f2296ce52998125b3a83c3a95bf7a422206d0cbcbd44ee4fda7e94f95",
       "specification": "specs/pbr-mesh-pipeline/spec.md#requirement-htd-078-wireframe-appearance",
       "check": [
         "bash",
@@ -1124,8 +1124,8 @@
     {
       "id": "HTD-081",
       "uid": "7cce8287-8ebc-46d8-aa42-ff60d91d532c",
-      "statement": "When a motion vector prepass runs, the Hearth PBR renderer shall write each fragment motion as its current clip position minus its previous clip position, both from the unjittered view projection, using the mesh previous global transform captured in PreUpdate from the last frame, scaled by 0.5 in x and -0.5 in y.",
-      "statement_digest": "sha256-ears-utf8-v1:1a896077161e5d6a35fc0bb2f835513542d24126deddf21f2cd271732d1aa757",
+      "statement": "When a motion vector prepass runs, the Hearth PBR renderer shall write each fragment motion as its current clip position minus its previous clip position, both from the unjittered view projection, using the mesh previous global transform captured in PreUpdate from the last frame on frames with an active 3D camera or shadow view, scaled by 0.5 in x and -0.5 in y.",
+      "statement_digest": "sha256-ears-utf8-v1:b687c75ac83ccb3547fa80ebb100ef2610a3fbd00b3bd931ce15200a1ce4cf86",
       "specification": "specs/pbr-prepass-deferred/spec.md#requirement-htd-081-motion-vectors-from-previous-transforms",
       "check": [
         "bash",
@@ -1138,8 +1138,8 @@
     {
       "id": "HTD-082",
       "uid": "9bf5cf80-ab04-47c9-8844-8ee939e304fb",
-      "statement": "While a camera uses deferred rendering, the Hearth PBR renderer shall shade each G-buffer pixel in a full-screen lighting pass restricted by depth test to pixels whose deferred lighting pass id equals the pass id, which defaults to 1.",
-      "statement_digest": "sha256-ears-utf8-v1:8268aa12943258e138d5ea9e7751623e29674dafe56f4d3b8300ec82ee2b62ad",
+      "statement": "While a camera uses deferred rendering, the Hearth PBR renderer shall shade each G-buffer pixel in a full-screen lighting pass restricted by an equal depth test to pixels whose material deferred lighting pass id equals that camera's own pass id, which defaults to 1.",
+      "statement_digest": "sha256-ears-utf8-v1:1f6e2e111a0791102b5cae29e2f748593e705e83167084fdf5c17ba00156c6d6",
       "specification": "specs/pbr-prepass-deferred/spec.md#requirement-htd-082-deferred-lighting-pass",
       "check": [
         "bash",
@@ -1194,8 +1194,8 @@
     {
       "id": "HTD-086",
       "uid": "6d8e382b-adea-4d4d-baac-f828a49c2c5c",
-      "statement": "When fog falloff is built from a visibility distance with the squared or colour variants, the Hearth PBR renderer shall produce exponential-squared density equal to the square root of the contrast density divided by the visibility, or atmospheric extinction equal to (1 minus each linear extinction channel) to the power e and inscattering equal to each linear inscattering channel to the power e, each times the contrast density and the colour alpha to the power e.",
-      "statement_digest": "sha256-ears-utf8-v1:438d9333df94a3b728907ba5ab7322b2ff18344ea3a25bfe273d0c619d0cb6f5",
+      "statement": "When fog falloff is built from a visibility distance with the squared or colour variants, the Hearth PBR renderer shall produce exponential-squared density equal to the square root of the quotient of the contrast density and the visibility, or atmospheric extinction equal to (1 minus each linear extinction channel) to the power e and inscattering equal to each linear inscattering channel to the power e, each times the contrast density and the colour alpha to the power e.",
+      "statement_digest": "sha256-ears-utf8-v1:5b26adbab15b7cb0a6b9cbd5f9b6e4d8212de22f336457ad2e84603aa5bca833",
       "specification": "specs/pbr-effects/spec.md#requirement-htd-086-squared-and-colour-fog-from-visibility",
       "check": [
         "bash",
@@ -1208,8 +1208,8 @@
     {
       "id": "HTD-087",
       "uid": "4962b9a3-3c98-4ef7-9a7f-a3a629c1a796",
-      "statement": "While a camera holds distance fog, the Hearth PBR renderer shall blend each fragment of a material with fog enabled toward the fog colour, scaled by the fog colour alpha, by the falloff applied to the world-space distance from the camera, after adding to the fog colour the directional light colour times its alpha times the sum over directional lights of the clamped view-to-light alignment raised to the exponent, times light colour, exposure and shadow.",
-      "statement_digest": "sha256-ears-utf8-v1:91a665577e615e3995852daff9651ee4ca978132c796d1161351013479dd21ec",
+      "statement": "While a camera holds distance fog, the Hearth PBR renderer shall add to the fog colour the directional light colour times its alpha times the sum over directional lights of the clamped view-to-light alignment raised to the exponent times light colour, exposure and shadow, then blend each fog-enabled material fragment toward it by the fog alpha times the falloff of the world-space camera distance, or for atmospheric falloff scale the fragment by one minus fog alpha times the extinction factor and add the colour times fog alpha and the inscattering factor.",
+      "statement_digest": "sha256-ears-utf8-v1:92bdd3b26c6ae81c91eed7135da761c0f2c2151372efe87b2e69fabf2d1cd5e7",
       "specification": "specs/pbr-effects/spec.md#requirement-htd-087-distance-fog-rendering",
       "check": [
         "bash",
@@ -1236,8 +1236,8 @@
     {
       "id": "HTD-089",
       "uid": "5056ddf2-fcb3-43c7-94bc-d5589c08fe27",
-      "statement": "While a camera holds volumetric fog and at least one light holds a volumetric light component, the Hearth PBR renderer shall ray-march each fog volume after the main pass and before early post-processing with the configured step count, accumulating ambient light and light in-scattered from volumetric shadow-mapped directional, point and spot lights, and blend the result over the view target with source factor one and destination factor one minus source alpha.",
-      "statement_digest": "sha256-ears-utf8-v1:6bf3e117f372629732cbf887293d87525559d2dbbe63f4e3d04359b9123f8b50",
+      "statement": "While a camera holds volumetric fog and any light holds a volumetric light component, the Hearth PBR renderer shall ray-march each fog volume between the main pass and early post-processing with the configured step count, adding ambient light and in-scatter from volumetric shadow-mapped point and spot lights and from the leading volumetric shadow-mapped directional lights on the camera's render layers, at most 10 (1 where the render backend is WebGL2) and the texture array layers over cascades per light, and blend over the view target with factors one and one minus source alpha.",
+      "statement_digest": "sha256-ears-utf8-v1:f94f1215b6b4ac7d61a311d87d52fd1e06c7a045e58caf42e6732afe58a0f437",
       "specification": "specs/pbr-effects/spec.md#requirement-htd-089-volumetric-fog-rendering",
       "check": [
         "bash",
@@ -1264,8 +1264,8 @@
     {
       "id": "HTD-091",
       "uid": "520af397-13d1-497f-b29a-e6d9289c587a",
-      "statement": "While an active 3D camera with depth and normal prepasses and MSAA off holds screen-space ambient occlusion, the Hearth PBR renderer shall compute ambient occlusion before the main pass with the slice and samples-per-slice-side counts of the quality level, High (3, 3) by default, a radius of 0.7285 and an object thickness of 0.25 by default, and apply it to diffuse and specular indirect occlusion.",
-      "statement_digest": "sha256-ears-utf8-v1:557df5fdbcfd978fe3ba224bbaf9b69f8c3392cd3dd005aeaa7d01c8f3dccdd4",
+      "statement": "Where the device allows at least 5 storage textures per shader stage, while an active 3D camera with depth and normal prepasses and MSAA off holds screen-space ambient occlusion, the Hearth PBR renderer shall compute ambient occlusion after the prepass and before the main pass with the slice and samples-per-slice-side counts of the quality level, High (3, 3) by default, a radius of 0.7285 and an object thickness of 0.25 by default, and apply it to diffuse and specular indirect occlusion.",
+      "statement_digest": "sha256-ears-utf8-v1:66b81ef036f4ec1c1dfb0bb24d6ddf04baeb11de6d31d2beed7b61f58dd657d6",
       "specification": "specs/pbr-effects/spec.md#requirement-htd-091-screen-space-ambient-occlusion",
       "check": [
         "bash",
@@ -1278,8 +1278,8 @@
     {
       "id": "HTD-092",
       "uid": "922dd559-0ef7-4475-b443-0bbaf3dcd3eb",
-      "statement": "While a camera holds screen-space reflections and depth prepass textures are supported, the Hearth PBR renderer shall ray-march the depth prepass after deferred lighting for G-buffer surfaces with 10 linear steps, 5 bisection steps, secant refinement and thickness 0.25 by default, add the hit colour weighted by a fade over perceptual roughness 0.08 to 0.12 and 0.55 to 0.6 by default, and use the environment map specular term where the ray misses.",
-      "statement_digest": "sha256-ears-utf8-v1:73400f32417f609431e236552d82f0c3bb86d3b091b9feacf14ee215d5eabc86",
+      "statement": "Where the render backend is not WebGL2, while a camera holds screen-space reflections, the Hearth PBR renderer shall after deferred lighting ray-march the depth prepass only for surfaces in the deferred G-buffer with 10 linear steps, 5 bisection steps, secant refinement and thickness 0.25 by default, add the hit colour weighted by a fade over perceptual roughness 0.08 to 0.12 and 0.55 to 0.6 by default, and add the environment map specular term scaled by one minus that fade on a hit and in full on a miss.",
+      "statement_digest": "sha256-ears-utf8-v1:605fc6efa5ee18e8b10bccc4ef33eaca93e53254f811788fba52fbef8d697b67",
       "specification": "specs/pbr-effects/spec.md#requirement-htd-092-screen-space-reflections",
       "check": [
         "bash",
@@ -1362,8 +1362,8 @@
     {
       "id": "HTD-098",
       "uid": "559316af-cfd6-42eb-bd15-23cff4508c63",
-      "statement": "While the meshlet plugin is active and a visible entity holds a meshlet mesh component, the Hearth PBR renderer shall cull its clusters on the GPU, rasterise visible clusters into a visibility buffer and shade them with the entity material in the main opaque pass, plus the prepass and deferred G-buffer passes for views with a normal, motion vector or deferred prepass.",
-      "statement_digest": "sha256-ears-utf8-v1:61436c6335faf906e028d5e9e4b08300bb13840429f68e1b8390ab2ce739e610",
+      "statement": "While the meshlet plugin is active and not disabled by HTD-100 or HTD-101, and a visible entity holds a meshlet mesh component, the Hearth PBR renderer shall cull its clusters on the GPU, rasterise visible clusters into a visibility buffer and shade them with the entity material in the main opaque pass, plus the prepass and deferred G-buffer passes for views with a normal, motion vector or deferred prepass.",
+      "statement_digest": "sha256-ears-utf8-v1:2260045415b6950829b1f1fda6c7c501c6ad576d408ea88e59a3622a9410e01f",
       "specification": "specs/pbr-meshlet/spec.md#requirement-htd-098-meshlet-rendering",
       "check": [
         "bash",
@@ -1390,8 +1390,8 @@
     {
       "id": "HTD-100",
       "uid": "9077b665-dcfa-4713-9f84-962756138b84",
-      "statement": "If the device lacks any meshlet feature (64-bit texture atomics, texture atomics, 64-bit shader integers, subgroups, depth clip control or immediates) at render startup, then the Hearth PBR renderer shall log an error naming the missing features and exit the process with code 1.",
-      "statement_digest": "sha256-ears-utf8-v1:52411dfc7daabeece15248a4c078d26d10d716173a6ba90fa61c5ab24621fb33",
+      "statement": "If the device lacks any meshlet feature (64-bit texture atomics, texture atomics, 64-bit shader integers, subgroups, depth clip control or immediates) at render startup, then the Hearth PBR renderer shall log one error naming the missing features, report meshlet rendering as disabled to the app, stop running the meshlet render systems and keep the process running.",
+      "statement_digest": "sha256-ears-utf8-v1:1f4aab7cc13f8c5576a3736ce31437131e657373452acda2979b8ff67a76e732",
       "specification": "specs/pbr-meshlet/spec.md#requirement-htd-100-meshlet-plugin-requirements",
       "check": [
         "bash",
@@ -1404,8 +1404,8 @@
     {
       "id": "HTD-101",
       "uid": "1170b038-1281-42f9-8207-4267730ed95e",
-      "statement": "If any 3D view uses MSAA other than off while the meshlet plugin is active, then the Hearth PBR renderer shall log an error that tells the user to add Msaa::Off to the camera and exit the process with code 1.",
-      "statement_digest": "sha256-ears-utf8-v1:93695ac5903c13240ecd1038e9c6f51c5e8a3df00eb0060ba6799fa36957d6bd",
+      "statement": "If any 3D view uses MSAA other than off while the meshlet plugin is active, then the Hearth PBR renderer shall log one error that tells the user to add Msaa::Off to the camera, report meshlet rendering as disabled to the app, stop running the meshlet render systems and keep the process running.",
+      "statement_digest": "sha256-ears-utf8-v1:a507251ca8511e08e413a9c4aef767404e6279b7801c8b342346390804d98d2d",
       "specification": "specs/pbr-meshlet/spec.md#requirement-htd-101-meshlet-plugin-with-msaa",
       "check": [
         "bash",
@@ -1418,8 +1418,8 @@
     {
       "id": "HTD-102",
       "uid": "ff1f48fa-1d2c-4922-ab57-6fc5100ec23e",
-      "statement": "When a glTF or GLB file loads, the Hearth glTF loader shall produce a glTF asset that holds handles to its scenes, meshes, nodes in index order, skins used by nodes, materials (none with material loading off) and animations (only with the bevy_animation feature and animation loading on), a name-to-handle map for each of these kinds holding the named items, the default scene named by the file or none, and the source document only with include source set.",
-      "statement_digest": "sha256-ears-utf8-v1:223eafce857555f5e84c44a28069e539e6243af0910feb7e95b566f63838e17e",
+      "statement": "When a glTF or GLB file loads, the Hearth glTF loader shall produce a glTF asset that holds handles to its scenes, meshes, nodes in index order, skins used by nodes in no guaranteed order, materials (none with material loading off) and animations (only with the bevy_animation feature and animation loading on), a name-to-handle map for each of these kinds holding the named items, the default scene named by the file or none, and the source document only with include source set.",
+      "statement_digest": "sha256-ears-utf8-v1:0764efcb4dd78998be547aa0f9902c7f0e5acc084a4442449ffd2f0c8ad16bf2",
       "specification": "specs/gltf-loader/spec.md#requirement-htd-102-gltf-asset-contents",
       "check": [
         "bash",
@@ -1460,8 +1460,8 @@
     {
       "id": "HTD-105",
       "uid": "025bc3d8-2cbf-4f58-b4f3-aebc11cea8d2",
-      "statement": "When a glTF scene, node, primitive or punctual light that carries extras or a name spawns, the Hearth glTF loader shall attach the raw extras JSON text and the name as components: scene name and extras on the scene root entity, node extras on the node entity, primitive, mesh and material extras and mesh and material names on each primitive entity, and light name and extras on the light entity.",
-      "statement_digest": "sha256-ears-utf8-v1:a2f3a2e0b7fe16f979e0541508cb861080b807cdf0abfdd6b0cbaf1900cf06aa",
+      "statement": "When a glTF scene, node, primitive or punctual light spawns, the Hearth glTF loader shall attach raw extras JSON text and names as components: scene name and extras on the scene root entity, node extras on the node entity, primitive, mesh and material extras and mesh and material names on each primitive entity, light name and extras on the light entity, and a Name of the scene name or SceneN, the node name or GltfNodeN, and the mesh name or Mesh joined by a dot to any material name.",
+      "statement_digest": "sha256-ears-utf8-v1:627165075c372baa28a78ef685f37d1444a931683d20c8b31eed46495f22386a",
       "specification": "specs/gltf-loader/spec.md#requirement-htd-105-gltf-extras-and-names",
       "check": [
         "bash",
@@ -1530,8 +1530,8 @@
     {
       "id": "HTD-110",
       "uid": "81c85d97-03a6-42ff-a5fa-9241edb373ed",
-      "statement": "If a glTF file fails glTF validation, has an unsupported primitive mode, a missing binary blob, an undecodable base64 data URI, a buffer data URI of a MIME type other than application/octet-stream or application/gltf-buffer, an unresolvable buffer or image URI, an unreadable buffer file or an embedded image that fails to decode, then the Hearth glTF loader shall fail the load with the matching glTF error.",
-      "statement_digest": "sha256-ears-utf8-v1:43c8772b98f53c97da19746545eeeaac9fa7f2d28032590828537c65e980e53c",
+      "statement": "If a glTF file fails glTF validation, has an unsupported primitive mode, a missing binary blob, an undecodable base64 data URI, a buffer data URI of a MIME type other than application/octet-stream or application/gltf-buffer, an unresolvable buffer or image URI, a buffer or image URI that percent-decodes to invalid UTF-8, an unreadable buffer file or an embedded image that fails to decode, then the Hearth glTF loader shall fail the load with the matching glTF error.",
+      "statement_digest": "sha256-ears-utf8-v1:82588932f7765fef98eb66a4b88ba017f1f98c386c45b8df5ef15cf6554f868a",
       "specification": "specs/gltf-loader/spec.md#requirement-htd-110-gltf-errors",
       "check": [
         "bash",
@@ -1572,8 +1572,8 @@
     {
       "id": "HTD-113",
       "uid": "1c9cddd7-0480-4a1a-85a4-1913aa2500c2",
-      "statement": "When a glTF primitive attribute is converted, the Hearth glTF loader shall map POSITION, NORMAL, TANGENT, COLOR_0, TEXCOORD_0, TEXCOORD_1, JOINTS_0, WEIGHTS_0 and registered custom attribute names to mesh attributes, and skip with a warning, without failing the load, any attribute with a wrong format, failed access or unknown name.",
-      "statement_digest": "sha256-ears-utf8-v1:ed495e9597b1fbfa59e7495fefcbe7b5cfb0284fd93223794546d2b955f9214d",
+      "statement": "When a glTF primitive attribute is converted, the Hearth glTF loader shall map POSITION, NORMAL, TANGENT, COLOR_0, TEXCOORD_0, TEXCOORD_1, JOINTS_0, WEIGHTS_0 and registered custom attribute names to mesh attributes, and skip with a warning, without failing the load, any attribute with a wrong format, failed access or unknown name and any JOINTS_0 or WEIGHTS_0 of a mesh used by no skinned node.",
+      "statement_digest": "sha256-ears-utf8-v1:f1b9ed0785248fe0ade003ec797a9891a3da926071c6af53961906b44568e15c",
       "specification": "specs/gltf-loader/spec.md#requirement-htd-113-gltf-vertex-attributes",
       "check": [
         "bash",
@@ -1628,8 +1628,8 @@
     {
       "id": "HTD-117",
       "uid": "f1aff7c0-9605-405f-8562-78cafb1e8155",
-      "statement": "When glTF extension handlers are registered in the glTF extension handler resource, the Hearth glTF loader shall give each load a fresh clone of every handler, call its hook once per processed root, animation, texture, material, primitive, mesh, node, light and completed scene whether or not the object carries extension data, and use a mesh supplied by a primitive hook in place of the decoded primitive.",
-      "statement_digest": "sha256-ears-utf8-v1:82259b8abbb357b657424407174f5eed56d583a1c2285c7409c3617c06008b43",
+      "statement": "When glTF extension handlers are registered, the Hearth glTF loader shall give each load a fresh clone of every handler, call its hooks once per root, animation, texture, material asset, primitive, mesh, spawned primitive, node, light and completed scene and once for collected animations, even without extension data, call the material hook again for each scale-inverted or default material first created at scene spawn, and use a mesh a primitive hook supplies instead of decoding the primitive.",
+      "statement_digest": "sha256-ears-utf8-v1:5451d75c0ef9580c0eae4a86ee6b14a6bb3459fca6e1460140b1b2c80514bc68",
       "specification": "specs/gltf-loader/spec.md#requirement-htd-117-gltf-extension-handlers",
       "check": [
         "bash",
@@ -1642,8 +1642,8 @@
     {
       "id": "HTD-118",
       "uid": "a6271b7f-4947-4d32-9e6a-4ec5994088b3",
-      "statement": "When a glTF primitive has morph targets, the Hearth glTF loader shall store each target position, normal and tangent displacement on the mesh with missing components as zero, take target names from any targetNames list in the mesh extras, and give the node entity morph weights from the mesh default weights padded with zeros to the largest primitive target count.",
-      "statement_digest": "sha256-ears-utf8-v1:bf324b1b5a14b751202a220436a01cab5b58c15481caa3065880492376bdcc03",
+      "statement": "When a glTF primitive has morph targets, the Hearth glTF loader shall store each target position, normal and tangent displacement on the mesh with missing components as zero, take target names from any targetNames list in the mesh extras, and, with mesh loading on, give the node entity morph weights from the mesh default weights padded with zeros to the largest primitive target count.",
+      "statement_digest": "sha256-ears-utf8-v1:d30c1b524f6cfa796c7390b736364573ea4ae517e564478caa0a439a9bcb4f68",
       "specification": "specs/gltf-loader/spec.md#requirement-htd-118-gltf-morph-targets",
       "check": [
         "bash",
@@ -1656,8 +1656,8 @@
     {
       "id": "HTD-119",
       "uid": "5f0e0b94-5e84-4ee2-816f-187d4ebd8fd4",
-      "statement": "Where light loading is on, when a glTF node holds a KHR punctual light, the Hearth glTF loader shall spawn a child entity of the node entity with a matching directional, point or spot light whose colour is the glTF sRGB colour, directional illuminance equals the glTF intensity, point and spot intensity is 4 pi times the glTF intensity, range is the glTF range or else 20, and spot cone angles are the glTF inner and outer cone angles.",
-      "statement_digest": "sha256-ears-utf8-v1:89e718088194de55ae89c40e02d1a9ac36a23212888af93b36e1eccf3e3c9c36",
+      "statement": "Where light loading is on, when a glTF node holds a KHR punctual light, the Hearth glTF loader shall spawn a child entity of the node entity with a matching directional, point or spot light whose colour is the glTF sRGB colour, directional illuminance equals the glTF intensity, point and spot intensity is 4 pi times the glTF intensity, range is the glTF range or else 20, point and spot radius is 0, and spot cone angles are the glTF inner and outer cone angles.",
+      "statement_digest": "sha256-ears-utf8-v1:5995391bdaa7a7fe38cba58c14e2a39aeb2c9f8b3f9e9ec06b1f1cacb8f14803",
       "specification": "specs/gltf-loader/spec.md#requirement-htd-119-gltf-punctual-lights",
       "check": [
         "bash",
@@ -1670,8 +1670,8 @@
     {
       "id": "HTD-120",
       "uid": "049964ae-04cd-4244-92a7-07313d1706f9",
-      "statement": "Where camera loading is on, when a glTF node holds a camera, the Hearth glTF loader shall add to the node entity a 3D camera, active only for the first camera of the file, with a perspective projection from yfov, znear and the optional zfar and aspect ratio, or an orthographic projection from znear, zfar and a fixed horizontal viewport width of xmag.",
-      "statement_digest": "sha256-ears-utf8-v1:9fba2ac289442d350cfa0362501c769e3a766e648fad39e2ee2bafe9049f390b",
+      "statement": "Where camera loading is on, when a glTF node holds a camera, the Hearth glTF loader shall add to the node entity a 3D camera, active only for the first camera spawned across the scenes of the file in scene and depth-first node order, with a perspective projection from yfov, znear and the optional zfar and aspect ratio, or an orthographic projection from znear, zfar and a fixed horizontal viewport width of xmag.",
+      "statement_digest": "sha256-ears-utf8-v1:8b3ea4574323e926d5acdc5f718c624f5baa971b6d425878b5a35afc4d63d130",
       "specification": "specs/gltf-loader/spec.md#requirement-htd-120-gltf-cameras",
       "check": [
         "bash",
@@ -1768,8 +1768,8 @@
     {
       "id": "HTD-127",
       "uid": "e4da3932-563d-4df4-a865-d30d6b3ef701",
-      "statement": "While an active 3D camera holds temporal anti-aliasing with MSAA off, the Hearth anti-aliasing module shall jitter the projection by the 8-entry Halton (2, 3) sequence indexed by frame count, and in early post-processing blend the current frame with the motion-vector reprojected history, clipped by 3x3 YCoCg variance, at blend rate 0.1 and at least 0.015, ignoring the history on frames with reset set, which defaults to true and clears after each extraction.",
-      "statement_digest": "sha256-ears-utf8-v1:faa568c58ac9052944ffc09882cbf0737a59de9b57c7da20bef957620ddbcb7b",
+      "statement": "Where the render backend is not WebGL2, while an active 3D camera holds TAA, the Hearth anti-aliasing module shall jitter the projection by the 8-entry Halton (2, 3) sequence by frame count and, with MSAA off, in early post-processing blend the frame into the motion-vector reprojected history clipped by 3x3 YCoCg variance, weighting it by 1 over history confidence clamped to 0.015 to 0.1, or 1 for off-screen history and on reset frames (reset defaults true and clears after extraction).",
+      "statement_digest": "sha256-ears-utf8-v1:49c032ab9063d4a5da36df883fc6a30b7353f08aecb3ef20b19c648eda6a6a09",
       "specification": "specs/anti-aliasing/spec.md#requirement-htd-127-temporal-anti-aliasing",
       "check": [
         "bash",
@@ -1782,8 +1782,8 @@
     {
       "id": "HTD-128",
       "uid": "42fd586c-4bc7-459b-b1b6-fcda6c4608c2",
-      "statement": "If a camera with temporal anti-aliasing has MSAA on, then the Hearth anti-aliasing module shall log the warning that temporal anti-aliasing requires MSAA to be disabled on each frame and skip the TAA pass.",
-      "statement_digest": "sha256-ears-utf8-v1:ea537c18217680513c076acbde6f1ed016c17f2d8d77389dd816b100ca45da3c",
+      "statement": "If a camera with temporal anti-aliasing has MSAA on and the render backend is not WebGL2, then the Hearth anti-aliasing module shall log the warning that temporal anti-aliasing requires MSAA to be disabled on each frame and skip the TAA pass but keep jittering the projection.",
+      "statement_digest": "sha256-ears-utf8-v1:319959ade38b6fe251186144817e07ca1bcc06a6293db24a06dd73e9d91ffaed",
       "specification": "specs/anti-aliasing/spec.md#requirement-htd-128-taa-with-msaa",
       "check": [
         "bash",
@@ -1810,8 +1810,8 @@
     {
       "id": "HTD-130",
       "uid": "8c451590-41e0-4fd2-91e8-18977dda64fc",
-      "statement": "Where the dlss feature is on and DLSS super resolution is supported, while an active HDR perspective camera holds a DLSS component, the Hearth anti-aliasing module shall render the main pass at the resolution DLSS picks for the selected performance mode, Auto by default, and in early post-processing upscale it with DLSS super resolution or ray reconstruction to the camera viewport size, using the DLSS project id.",
-      "statement_digest": "sha256-ears-utf8-v1:a412248dcaaef3f9c0fedcb6778784c84812466e51ac7fe8e7eb7348c15d51e9",
+      "statement": "Where the native-only dlss feature is on (default off, with a user-supplied, unbundled NVIDIA NGX SDK) and DLSS super resolution is supported, while an active HDR perspective camera holds a DLSS component, the Hearth anti-aliasing module shall render the main pass at the resolution DLSS picks for the performance mode, Auto by default, and in early post-processing upscale it by DLSS super resolution, or ray reconstruction where supported, to the camera viewport size, using the DLSS project id.",
+      "statement_digest": "sha256-ears-utf8-v1:9ccd5a8f72aff1f40476d1468a0863d5be284c6c8a971b2558f9667d304de2ec",
       "specification": "specs/anti-aliasing/spec.md#requirement-htd-130-dlss-super-resolution-and-ray-reconstruction",
       "check": [
         "bash",
@@ -1824,8 +1824,8 @@
     {
       "id": "HTD-131",
       "uid": "33e6b708-2749-447a-9cc6-fb34a31a5618",
-      "statement": "If the device does not support DLSS super resolution or the DLSS SDK cannot be created, then the Hearth anti-aliasing module shall leave the DLSS supported resources absent and add no DLSS extract, prepare or render systems, so no DLSS pass runs for cameras that hold a DLSS component.",
-      "statement_digest": "sha256-ears-utf8-v1:3120e6e71794db24bd23d4de3bb55b49cb5569ba13aec4e702c2e6eb3a57565c",
+      "statement": "If a DLSS kind is unavailable to a camera because the device lacks it, the DLSS SDK cannot be created, the camera's DLSS context cannot be created or its DLSS render fails, then the Hearth anti-aliasing module shall run no DLSS pass of that kind for that camera, without a panic, logging one error naming the camera per render failure, leaving its other anti-aliasing in effect, with each DLSS supported resource present only for a kind the device supports with super resolution and a created SDK.",
+      "statement_digest": "sha256-ears-utf8-v1:f5fe5f1038b709463483567d3d9621fcdff4b89ecb68abccd21ca4ba9f6a7948",
       "specification": "specs/anti-aliasing/spec.md#requirement-htd-131-dlss-support-detection",
       "check": [
         "bash",
@@ -1866,8 +1866,8 @@
     {
       "id": "HTD-134",
       "uid": "68af591c-f514-4845-9845-d35632b78652",
-      "statement": "When bloom upsamples mip level m of a chain whose last level is M, the Hearth post-process module shall set the blend constant to (intensity plus boost) times the high-pass factor, where the boost is the low-frequency boost times one minus (1 minus m/M) to the power 1/(1 minus curvature), scaled by one minus intensity in energy-conserving mode, and the high-pass factor is 1 minus ((m/M minus high-pass frequency) / high-pass frequency) clamped to 0 to 1.",
-      "statement_digest": "sha256-ears-utf8-v1:0d47b073d8de934fc5768de0d67f00f29acd2cccab113f1a4ba56caac102cd98",
+      "statement": "When bloom upsamples mip level m of a chain whose last level is M, the Hearth post-process module shall set the blend constant to (intensity plus boost) times the high-pass factor, where the boost is the low-frequency boost times one minus (1 minus m/M) to the power 1/(1 minus curvature), scaled by one minus intensity in energy-conserving mode, and the high-pass factor is 1 minus ((m/M minus high-pass frequency) / high-pass frequency) clamped to 0 to 1, blending with source factor constant and destination factor one minus constant in energy-conserving mode or one in additive mode.",
+      "statement_digest": "sha256-ears-utf8-v1:eaabd5979f39a31ef3d345d4d30de46255eb527bb2a3cf2fb0478adf408bfc7e",
       "specification": "specs/post-processing/spec.md#requirement-htd-134-bloom-mip-blend-factor",
       "check": [
         "bash",
@@ -1880,8 +1880,8 @@
     {
       "id": "HTD-135",
       "uid": "d26307a9-4c0f-4f4f-9e2f-b56fa64e33b3",
-      "statement": "While an active camera with HDR on and a nonzero viewport holds bloom with nonzero intensity, the Hearth post-process module shall downsample the view into a mip chain of max(log2 of the maximum mip dimension, 2) minus 1 levels whose first level is scaled to a height equal to the maximum mip dimension, apply the soft threshold prefilter in the first downsample for a threshold above 0 only, and upsample and blend the chain back onto the view before tonemapping.",
-      "statement_digest": "sha256-ears-utf8-v1:0c7bea29cfa95e32b72a45da5a624df6bbf3d7740269012127c6fd9349e2895f",
+      "statement": "While an active camera with HDR on and a nonzero viewport holds bloom with nonzero intensity, the Hearth post-process module shall downsample the view into a mip chain of max(floor of log2 of the maximum mip dimension, 2) minus 1 levels whose first level is the view size scaled to a height equal to the maximum mip dimension, rounded and at least 1, apply the soft threshold prefilter in the first downsample for a threshold above 0 only, and upsample and blend the chain back onto the view before tonemapping.",
+      "statement_digest": "sha256-ears-utf8-v1:2b9dee2c143b8b8a0f89e5702d04087efe869835ead5cd9d3d51fb5c0da6b982",
       "specification": "specs/post-processing/spec.md#requirement-htd-135-bloom-pass",
       "check": [
         "bash",
@@ -1894,8 +1894,8 @@
     {
       "id": "HTD-136",
       "uid": "02038794-9199-45fa-b686-87bac2b00f1c",
-      "statement": "Where the build targets wasm32 with the webgl feature and without the webgpu feature, the Hearth post-process module shall store each bloom mip level in its own single-level texture whose size is the first level size shifted right by the mip index with a minimum of 1, because WebGL2 cannot bind single mip levels for sampling.",
-      "statement_digest": "sha256-ears-utf8-v1:798b40b2d0911c0eb55c500396e6d34170963115a76c8fee060415689d71ff9a",
+      "statement": "Where the render backend is WebGL2 (a wasm32 build with the webgl feature and without the webgpu feature), the Hearth post-process module shall store each bloom mip level in its own single-level texture whose size is the first level size shifted right by the mip index with a minimum of 1, because WebGL2 cannot bind single mip levels for sampling.",
+      "statement_digest": "sha256-ears-utf8-v1:4afc3530716c52979b00d483dab6bfefad06ec5828249b5466e7835b7ff18aa5",
       "specification": "specs/post-processing/spec.md#requirement-htd-136-bloom-textures-on-webgl2",
       "check": [
         "bash",
@@ -1922,8 +1922,8 @@
     {
       "id": "HTD-138",
       "uid": "b4c4aa4f-b867-480f-bd35-8254203bc563",
-      "statement": "While a 3D camera holds auto exposure and the auto exposure plugin is added on a platform with compute shaders, the Hearth post-process module shall each frame build a 64-bin log-luminance histogram of the view weighted by the metering mask, average the bins inside the filter range, take the target exposure as the compensation curve value minus that average, and move the exposure toward the target by at most the brighten or darken speed times the frame time, slowing exponentially within the transition distance.",
-      "statement_digest": "sha256-ears-utf8-v1:93803cde44d0435722ac6f7887efccd7888e3c1787eb5925f06877d46a818f9f",
+      "statement": "Where the render backend is not WebGL2, while a 3D camera holds auto exposure and the auto exposure plugin is added, the Hearth post-process module shall each frame build a 64-bin log-luminance histogram of the view weighted by the metering mask, average the bins inside the filter range, take the target exposure as the compensation curve value minus that average, and move the exposure toward the target by at most the brighten or darken speed times the frame time, slowing exponentially within the transition distance.",
+      "statement_digest": "sha256-ears-utf8-v1:0ef2220d9ca21a971d33f32323876346c60d8efdfef20acf276d291e40719079",
       "specification": "specs/post-processing/spec.md#requirement-htd-138-auto-exposure-adaptation",
       "check": [
         "bash",
@@ -1992,8 +1992,8 @@
     {
       "id": "HTD-143",
       "uid": "f3bf8839-e916-4fbb-9e0f-a1a6d4a87b46",
-      "statement": "While a 3D camera with a perspective projection holds depth of field on a platform that supports depth textures, the Hearth post-process module shall blur each pixel by its circle of confusion diameter, the focal length squared over sensor height times aperture, times the absolute difference of depth and focal distance over depth times the focal distance minus focal length, times the framebuffer height, clamped to 0 and the maximum diameter with depth capped at the maximum depth, using a horizontal then a vertical Gaussian pass in Gaussian mode or two bokeh passes with an auxiliary texture in Bokeh mode.",
-      "statement_digest": "sha256-ears-utf8-v1:96dac725d983c41f5daa5439f68112d822cc48533d7ef5164325d4aadf0a06c9",
+      "statement": "Where the render backend is not WebGL2, while a 3D camera with a perspective projection holds depth of field, the Hearth post-process module shall blur each pixel by its circle of confusion diameter, the focal length squared over sensor height times aperture, times the absolute difference of depth and focal distance over depth times the focal distance minus focal length floored at machine epsilon, times the framebuffer height, clamped to 0 and the maximum diameter with depth capped at the maximum depth, using a horizontal then a vertical Gaussian pass in Gaussian mode or two bokeh passes with an auxiliary texture in Bokeh mode.",
+      "statement_digest": "sha256-ears-utf8-v1:d1170678d9ada09b3113482927d7d7ea84852dff2823485b7c42f76d64e1dab6",
       "specification": "specs/post-processing/spec.md#requirement-htd-143-depth-of-field-pass",
       "check": [
         "bash",
@@ -2034,8 +2034,8 @@
     {
       "id": "HTD-146",
       "uid": "c80ac30c-39b8-4b1c-898f-1319bd180cb3",
-      "statement": "While a camera holds a vignette with intensity above 0.0001, the Hearth post-process module shall mix each pixel toward the vignette colour by the intensity, capped at 1, times one minus the factor (1 minus the squared aspect-corrected distance from the centre over the radius, clamped to 0 to 1, raised to the smoothness), with defaults intensity 1.0, radius 0.75, smoothness 5.0, roundness 1.0, edge compensation 1.0, black colour and centre (0.5, 0.5).",
-      "statement_digest": "sha256-ears-utf8-v1:c2616acb0862378ac14aa607c1b1198e0a814c9a1b08ccafc98a1803e0fd28d8",
+      "statement": "While a camera holds a vignette with intensity above 0.0001, the Hearth post-process module shall mix each pixel toward the vignette colour by the intensity, capped at 1, times one minus the factor (1 minus the squared distance from the centre, corrected for aspect, roundness and edge compensation, over the radius floored at 0.000001, clamped to 0 to 1, raised to the smoothness floored at 0), with defaults intensity 1.0, radius 0.75, smoothness 5.0, roundness 1.0, edge compensation 1.0, black colour and centre (0.5, 0.5).",
+      "statement_digest": "sha256-ears-utf8-v1:0cb10ab0bf15396df3e52aefd3716e193dbc77850a0ac28895c686872341635a",
       "specification": "specs/post-processing/spec.md#requirement-htd-146-vignette",
       "check": [
         "bash",
@@ -2062,8 +2062,8 @@
     {
       "id": "HTD-148",
       "uid": "a8ab3cf3-eaea-409a-a08f-c5acd70bb5b3",
-      "statement": "While a camera holds lens distortion with absolute intensity above 0.0001, the Hearth post-process module shall sample each pixel from the coordinate moved radially from the centre to r times (1 plus (k1 plus k2 r squared) r squared), with k1 the intensity times the multiplier-weighted direction and k2 equal to k1 times intensity times edge curvature, divided by the scale and clamped to the screen, with defaults intensity 0.5, scale 1.0, multiplier (1, 1), centre (0.5, 0.5) and edge curvature 0.",
-      "statement_digest": "sha256-ears-utf8-v1:d9eb668ea2aa42f09f382aa453def9e35b8a470778b9b825b7d5f8190778939e",
+      "statement": "While a camera holds lens distortion with absolute intensity above 0.0001, the Hearth post-process module shall sample each pixel from the coordinate moved radially from the centre to r times (1 plus (k1 plus k2 r squared) r squared), with k1 the intensity times the multiplier-weighted direction and k2 equal to k1 times intensity times edge curvature, divided by the scale floored at 0.000001 and clamped to the screen, with defaults intensity 0.5, scale 1.0, multiplier (1, 1), centre (0.5, 0.5) and edge curvature 0.",
+      "statement_digest": "sha256-ears-utf8-v1:937c261dd810cbc85d5b19d446203f51820803d39ab31f9bfdd23d0c1722b9e9",
       "specification": "specs/post-processing/spec.md#requirement-htd-148-lens-distortion",
       "check": [
         "bash",
@@ -2076,8 +2076,8 @@
     {
       "id": "HTD-149",
       "uid": "e669d9d5-bfea-49c9-9070-3680766d59af",
-      "statement": "While a camera holds a vignette, chromatic aberration or lens distortion component, the Hearth post-process module shall apply lens distortion, then chromatic aberration at the distorted coordinate, then vignette at the undistorted coordinate in one fullscreen pass before tonemapping, binding one dynamic uniform buffer per effect with default settings for absent effects and writing alpha 1.",
-      "statement_digest": "sha256-ears-utf8-v1:29f93d87c6934d7907f354d31f936fef709433e59c7c0a623cc70a40b5a76b72",
+      "statement": "While a camera holds an extracted vignette, chromatic aberration or lens distortion component, the Hearth post-process module shall apply lens distortion, then chromatic aberration at the distorted coordinate, then vignette at the undistorted coordinate in one fullscreen pass after depth of field in 3D or bloom in 2D and before tonemapping, binding one dynamic uniform buffer per effect with all-zero uniforms, which pass the pixel through, for absent effects and writing alpha 1.",
+      "statement_digest": "sha256-ears-utf8-v1:9c0884487c2c186091f6c39edc9e6741cac5349311fbecc25ad9f9718b2f5aea",
       "specification": "specs/post-processing/spec.md#requirement-htd-149-effect-stack-pass",
       "check": [
         "bash",
@@ -2132,8 +2132,8 @@
     {
       "id": "HTD-153",
       "uid": "59643097-75ad-4b5f-a954-5f577f3ab24b",
-      "statement": "While an active camera holds Solari lighting on a device with the required features, the Hearth Solari module shall compute direct and indirect diffuse and specular lighting in the main pass before the opaque pass by ray-traced light sampling with a world radiance cache of 2^20 cells, reuse reservoirs temporally and spatially only when ReSTIR is on, and write the result to the view target.",
-      "statement_digest": "sha256-ears-utf8-v1:e5aed6632e1e150700da57ad560765cc0764a7fd1b83d7a9b76c71c1c59171af",
+      "statement": "While an active camera holds Solari lighting on a device with the required features, the Hearth Solari module shall compute direct and indirect diffuse and specular lighting in the main pass before the opaque pass by ray-traced light sampling with a world radiance cache of 2^20 cells, reuse reservoirs temporally and spatially for a view with ReSTIR on and both previous deferred and depth prepass views, and write the result to the view target.",
+      "statement_digest": "sha256-ears-utf8-v1:3a9947845db2b0300d4b8e63b2fccc6a2aa7bdd09451375dcd120b515249ae99",
       "specification": "specs/solari/spec.md#requirement-htd-153-solari-real-time-lighting",
       "check": [
         "bash",
@@ -2146,8 +2146,8 @@
     {
       "id": "HTD-154",
       "uid": "bf8bf2fe-36d5-4987-b1a5-ca19c7fad6fe",
-      "statement": "Where the path tracer plugin is added, while an active camera holds a path tracer component, the Hearth Solari module shall accumulate a running average of path-traced samples into a viewport-sized RGBA32 float texture after the main pass and before tonemapping, and clear it first on frames where reset is set or the camera global transform changed.",
-      "statement_digest": "sha256-ears-utf8-v1:bf918dedbbff032c0f8de0ed42e07e846a760e9ced9d3444be952fe1fc2ee4e3",
+      "statement": "Where the path tracer plugin is added, while an active camera holds a path tracer component, the Hearth Solari module shall accumulate a running average of path-traced samples into a viewport-sized RGBA32 float texture after the main pass and before tonemapping, write the average to the view target, and clear the texture first on frames where reset is set or the camera global transform changed.",
+      "statement_digest": "sha256-ears-utf8-v1:a938962cd358e9a87bbca0b506a5e455aa238a043b2fe9e3885a70b3ac64419a",
       "specification": "specs/solari/spec.md#requirement-htd-154-solari-path-tracer",
       "check": [
         "bash",
@@ -2160,8 +2160,8 @@
     {
       "id": "HTD-155",
       "uid": "9a895b16-21ff-4666-ba0e-2007b3491be1",
-      "statement": "When the ray tracing scene is extracted, the Hearth Solari module shall apply ray tracing mesh removals before additions, copy each added entity with its ray tracing mesh, standard material, global transform and previous transform defaulting to the current one, mirror standard material assets, and take the environment map light from the first active camera that has one.",
-      "statement_digest": "sha256-ears-utf8-v1:a2809f04de62d38dc61d3bcc26485f8c9dc5270c71bdf335649395ce8618da97",
+      "statement": "When the ray tracing scene is extracted, the Hearth Solari module shall apply ray tracing mesh removals before additions, copy each added entity's ray tracing mesh, material, transform and previous transform (defaulting to the current one), update the mesh and material of changed entities, write moved entities' transforms into the scene buffers, mirror standard material assets, and take the environment map light from the first active camera that has one, preferring a generated map.",
+      "statement_digest": "sha256-ears-utf8-v1:c1a759dc47a35ac184bc156bd3611dd6d6e630e3537439bfceb1f720bf811ddc",
       "specification": "specs/solari/spec.md#requirement-htd-155-ray-tracing-scene-extraction",
       "check": [
         "bash",
@@ -2174,8 +2174,8 @@
     {
       "id": "HTD-156",
       "uid": "2541b5fe-8908-4041-9885-c4da788a56aa",
-      "statement": "When a mesh asset is extracted, modified or removed, the Hearth Solari module shall build a compacting bottom-level acceleration structure only for meshes with ray tracing enabled, a triangle list, exactly position, normal, uv0 and tangent attributes and u32 indices, compact at most 400000 vertices per frame, and free a retired structure only after two later top-level builds.",
-      "statement_digest": "sha256-ears-utf8-v1:b5ca480aaf33d5da0818d62fa6fe958da7624a2874daf0be6bbf54fb144e7962",
+      "statement": "When a mesh asset is extracted, modified or removed, the Hearth Solari module shall drop its old bottom-level acceleration structure, build a compactable one only for meshes with ray tracing enabled, a triangle list, exactly position, normal, uv0 and tangent attributes and u32 indices, start no further compaction in a frame once 400000 vertices have been compacted, and free a retired structure only after two later top-level builds.",
+      "statement_digest": "sha256-ears-utf8-v1:bd402f4766249a3f1539feafad30c1467d486f2b9a71fd1f586e21f208606dba",
       "specification": "specs/solari/spec.md#requirement-htd-156-bottom-level-acceleration-structures",
       "check": [
         "bash",
@@ -2188,8 +2188,8 @@
     {
       "id": "HTD-157",
       "uid": "59614615-3e01-42a0-b6ff-9e6e88001969",
-      "statement": "When the top-level acceleration structure is sized for an instance slot count, the Hearth Solari module shall start at a capacity of 128 and grow by half the current capacity, rounded up and saturating, until the count fits.",
-      "statement_digest": "sha256-ears-utf8-v1:761102dc3145e355f6a6f59b82f00d4bcf3ae690ecbd9e02a9168a45e11505f7",
+      "statement": "When the top-level acceleration structure is sized for an instance slot high water mark, the Hearth Solari module shall start at a capacity of 128, grow by half the current capacity, rounded up and saturating, until the count fits, and keep the current structure until the count exceeds its capacity.",
+      "statement_digest": "sha256-ears-utf8-v1:41f50f087acd81ea0fac05485aa3c182686edfc378ce327679ce4b2b8478ef42",
       "specification": "specs/solari/spec.md#requirement-htd-157-top-level-acceleration-structure-capacity",
       "check": [
         "bash",
@@ -2202,8 +2202,8 @@
     {
       "id": "HTD-158",
       "uid": "09d19272-7214-4331-9127-520d4be18a2d",
-      "statement": "While the scene has at least one instance slot, the Hearth Solari module shall rebuild the top-level acceleration structure every frame, on Vulkan and DX12 by writing per-slot transforms and BLAS addresses into 64-byte instance descriptors with a compute pass and building through wgpu-hal, and on other backends by filling instances on the CPU through wgpu-core.",
-      "statement_digest": "sha256-ears-utf8-v1:e6fdfcc79085ef769ddcb6cef4b63ba818c45df8a0e21607d70dea4d32eaca94",
+      "statement": "While the instance slot high water mark is above zero and the build can be recorded, the Hearth Solari module shall rebuild the top-level acceleration structure every frame, on Vulkan (Windows, Linux, Android, FreeBSD) and DX12 (Windows) by writing per-slot transforms and BLAS addresses into 64-byte instance descriptors with a compute pass and building through wgpu-hal, and on other backends by filling instances on the CPU through wgpu-core.",
+      "statement_digest": "sha256-ears-utf8-v1:88f9d8a383e4c178bb4d1f761e81ed388f3f9be402605fc15b865ef87b73edd0",
       "specification": "specs/solari/spec.md#requirement-htd-158-top-level-acceleration-structure-build",
       "check": [
         "bash",
@@ -2230,8 +2230,8 @@
     {
       "id": "HTD-160",
       "uid": "b29039e0-8459-4064-9a10-6a74b990d131",
-      "statement": "When a key is acquired again or released while other holders remain, the Hearth Solari module shall keep its binding slot without marking the binding array dirty, and mark the array dirty only when a slot is first filled or finally freed.",
-      "statement_digest": "sha256-ears-utf8-v1:b650f39ed20f97bb1c91fb5bce920d134a76196e6d28bf454234f45d0878845a",
+      "statement": "When a key is acquired again or released while other holders remain, the Hearth Solari module shall keep its binding slot without marking the binding array dirty, and mark the array dirty on the first fill, the final free or an item replacement of a slot.",
+      "statement_digest": "sha256-ears-utf8-v1:04820f21968db56f36485c93b99eccd5eed77ade9a955060ba724bfbca5703f8",
       "specification": "specs/solari/spec.md#requirement-htd-160-retained-binding-array-reference-counts",
       "check": [
         "bash",
@@ -2258,8 +2258,8 @@
     {
       "id": "HTD-162",
       "uid": "42ea00ba-c2f6-4f02-96e1-6ef5a5718ea7",
-      "statement": "When ray tracing scene lights are updated, the Hearth Solari module shall keep one GPU light source per resolved instance with non-zero emissive material and per directional light in a gap-free array, and write a previous-to-current id translation, with u32 max for removed lights, for each light whose id changed since the last frame whose table was read.",
-      "statement_digest": "sha256-ears-utf8-v1:57a04820cdc78e239eed755e1c0d5bc810f21e35fd4f438494ee9aed47617cd1",
+      "statement": "When ray tracing scene lights are updated, the Hearth Solari module shall keep one GPU light source per resolved instance with non-zero emissive material and per directional light in a gap-free array, and write a previous-to-current id translation, with u32 max for removed lights, for each light whose id changed since the last frame whose table a ReSTIR view read, or, with no ReSTIR view, since the previous frame.",
+      "statement_digest": "sha256-ears-utf8-v1:fabaa4a3ba7bf673dfd082a5823b12adf87e3f48feb9fbe9c00c69bfbe15af63",
       "specification": "specs/solari/spec.md#requirement-htd-162-ray-tracing-scene-lights",
       "check": [
         "bash",
@@ -2272,8 +2272,8 @@
     {
       "id": "HTD-163",
       "uid": "8888edbd-9d7b-4090-8a95-15f307c0378d",
-      "statement": "When the ray tracing scene is prepared with at least one live instance, at least one light and a current top-level acceleration structure, the Hearth Solari module shall bind up to 500 vertex and index slab buffers, up to 5000 textures and samplers, materials, transforms, light sources, the current and previous top-level structures and the environment map light in one bind group, and otherwise leave the bind group unset.",
-      "statement_digest": "sha256-ears-utf8-v1:7a2952256e4ab83cfbdccd7c737c919d5870e07d566368f6a4502a84da5d934a",
+      "statement": "When the ray tracing scene is prepared with at least one live instance, at least one light and an allocated current top-level acceleration structure, the Hearth Solari module shall bind up to 500 vertex and 500 index slab buffers, up to 5000 textures and samplers, materials, transforms, geometry and material ids, light sources, directional lights, light id translations, the DFG lookup, both top-level structures and the environment map light in one bind group, and otherwise leave it unset.",
+      "statement_digest": "sha256-ears-utf8-v1:f59c949a7b615a5ecd5c2ff61b4d413ef0a291b63539ac203fe8702f0597ddc3",
       "specification": "specs/solari/spec.md#requirement-htd-163-ray-tracing-scene-bindings",
       "check": [
         "bash",
@@ -2286,8 +2286,8 @@
     {
       "id": "HTD-164",
       "uid": "ea38ccd9-f12e-4c37-997e-c41fd4063deb",
-      "statement": "When a scattering medium is built from the Earth or Mars preset, the Hearth light module shall hold the Bevy terms for that planet at the given falloff and phase resolutions, namely Rayleigh, Mie and ozone terms for Earth and carbon dioxide Rayleigh and dust terms for Mars, with the dust phase taken from the supplied chromatic texture.",
-      "statement_digest": "sha256-ears-utf8-v1:cc9f45cae1a6071412ac660d929e2ab6a0d46cdcce9e69c2ce145c98e2a1e901",
+      "statement": "When a scattering medium is built from the Earth or Mars preset, the Hearth light module shall hold the Bevy terms for that planet at the given falloff and phase resolutions, namely Rayleigh, Mie and ozone terms labelled earth_atmosphere for Earth and carbon dioxide Rayleigh and dust terms labelled mars_atmosphere for Mars, with the dust phase taken from the supplied chromatic texture.",
+      "statement_digest": "sha256-ears-utf8-v1:7ae2a7d5429aed2121b43dd9a65181c6945d659789c9b608eeb92c941a9267d3",
       "specification": "specs/environment-lighting/spec.md#requirement-htd-164-scattering-medium-presets",
       "check": [
         "bash",
@@ -2322,6 +2322,174 @@
         "checks/requirement",
         "gltf-loader",
         "HTD-166"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HTD-167",
+      "uid": "0076649c-509d-476a-9c64-9013b8f81205",
+      "statement": "While a directional light with shadow maps on is view-visible, the Hearth light module shall replace its frusta after its cascades are built in PostUpdate with one frustum per cascade for each camera view, each derived from that cascade's clip-from-world matrix, and leave the frusta of any other directional light unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:238db07523b5489e869c8ce2eab9832a9809c1caaf6d4b0226dc5fe6e6ade9f7",
+      "specification": "specs/light-components/spec.md#requirement-htd-167-directional-light-shadow-frusta",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "light-components",
+        "HTD-167"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HTD-168",
+      "uid": "3841fe13-4cb8-4aca-ad5d-d0b51c7703ab",
+      "statement": "If storage buffers are unavailable for clustered lights, then the Hearth PBR renderer shall write only the first 8 extracted rectangular lights to each view's light uniform and log one warning the first time more than 8 exist.",
+      "statement_digest": "sha256-ears-utf8-v1:acab5ac036e86137f47f5f2b3da891bdc74fcef2dae5874d14542e9ec56d6bae",
+      "specification": "specs/light-components/spec.md#requirement-htd-168-rectangular-light-uniform-fallback",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "light-components",
+        "HTD-168"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HTD-169",
+      "uid": "dba4bad3-56ce-49ba-9256-c2de301bc17b",
+      "statement": "If a rectangular light is extracted in a build without the area light lookup tables, then the Hearth PBR renderer shall log one warning for the life of the app and still extract the light.",
+      "statement_digest": "sha256-ears-utf8-v1:2a8075e12750a31f5863237733341348f2819d30dc5a4b4f836aacdb0aa0d0e9",
+      "specification": "specs/light-components/spec.md#requirement-htd-169-rectangular-light-lookup-table-warning",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "light-components",
+        "HTD-169"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HTD-170",
+      "uid": "5f6bdb8a-9ce6-452f-a203-2bd98aa99029",
+      "statement": "Where the render backend is WebGL2, which Bevy selects for a wasm32 build with the webgl feature and without the webgpu feature, when a cascade shadow config is built from default builder values, the Hearth light module shall use 1 cascade whose single far bound is the maximum distance.",
+      "statement_digest": "sha256-ears-utf8-v1:7d6137e0c776fe7fcbde26e69fe5aa61053d531e2d36e38518ee6ea8235c90d8",
+      "specification": "specs/light-shadows/spec.md#requirement-htd-170-webgl2-default-cascade-count",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "light-shadows",
+        "HTD-170"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HTD-171",
+      "uid": "0f158350-fa4d-4a7e-a641-34bee3eee8ae",
+      "statement": "Where the render backend is WebGL2, which Bevy selects for a wasm32 build with the webgl feature and without the webgpu feature, the Hearth PBR renderer shall keep at most 1 directional light per view with at most 1 cascade, and limit shadow maps to 1 texture array layer and 1 point light cube, sampled as one 2D depth texture and one cube depth texture.",
+      "statement_digest": "sha256-ears-utf8-v1:a6905f7467fa715b1257385cbf13998b90388e4aec61a04dd89e88ffbc38773b",
+      "specification": "specs/light-shadows/spec.md#requirement-htd-171-webgl2-light-and-shadow-limits",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "light-shadows",
+        "HTD-171"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HTD-172",
+      "uid": "8b542a6d-d082-4d9c-861d-c4b0a8dbeb13",
+      "statement": "When clusters are sized for a view, the Hearth light module shall take the first slice depth from the orthographic near plane, from the larger of the configured depth and far Z for one perspective slice, or else from the configured depth, scaled by the inverse camera Z scale, take far Z from the constant or the previous frame's farthest object depth with a default of 1000, but no nearer than the first slice, and space perspective slices logarithmically and orthographic slices linearly.",
+      "statement_digest": "sha256-ears-utf8-v1:40c9917c8ba9a4d8f16183a89984fe5f3df4f4366974b31c99dff2d3229ac6f0",
+      "specification": "specs/light-clustering/spec.md#requirement-htd-172-cluster-depth-slicing",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "light-clustering",
+        "HTD-172"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HTD-173",
+      "uid": "25a727dd-c57f-4d47-90af-cc8c55f6bbcb",
+      "statement": "Where the render backend is WebGL2 or the device otherwise offers fewer than 3 read-only storage buffer bindings per shader stage, while dynamic resizing is on, when the previous frame's total cluster index count exceeds 16384, the Hearth light module shall scale the requested X and Y cluster counts by the square root of 16384 over that count, rounded down to at least 1, before tiling.",
+      "statement_digest": "sha256-ears-utf8-v1:8eebeb3a0fa836a19b3d493396675d8fd7867ff83898a6038a52c4b8bdfdc48a",
+      "specification": "specs/light-clustering/spec.md#requirement-htd-173-dynamic-cluster-resizing",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "light-clustering",
+        "HTD-173"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HTD-174",
+      "uid": "29416faf-5250-480d-9f99-34a137be72fb",
+      "statement": "While meshlet rendering is unavailable because the device lacks a required meshlet feature, as on the WebGL2 render backend, the Hearth PBR renderer shall still load meshlet mesh assets, still convert meshes to meshlet meshes where the meshlet processor feature is enabled, and render Mesh3d entities through the standard mesh pipeline.",
+      "statement_digest": "sha256-ears-utf8-v1:796df651a3f6cbd493f8a3fea3b34cb9049218394cbecea0d1af8578038c8449",
+      "specification": "specs/pbr-meshlet/spec.md#requirement-htd-174-meshlet-assets-and-standard-meshes-without-meshlet-rendering",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "pbr-meshlet",
+        "HTD-174"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HTD-175",
+      "uid": "d10e47ed-1fe0-41aa-9f3f-dfd3adb9e9fe",
+      "statement": "If the meshlet plugin is built with more than 2^25 cluster buffer slots, then the Hearth PBR renderer shall log one error that states the 2^25 cluster buffer slot limit, report meshlet rendering as disabled to the app, skip the meshlet render setup and keep the process running.",
+      "statement_digest": "sha256-ears-utf8-v1:7fa6f17794f1c690d973af3e3b7777dd2bf31f6d52e06166df12242c7f7b1304",
+      "specification": "specs/pbr-meshlet/spec.md#requirement-htd-175-meshlet-cluster-buffer-slot-limit",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "pbr-meshlet",
+        "HTD-175"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HTD-176",
+      "uid": "50ed7413-6797-4a92-b40f-5c24492faae6",
+      "statement": "If a primitive entity of a skinned node spawns in a glTF scene and a joint node of its skin has no entity in that scene, then the Hearth glTF loader shall fail the load with an error instead of panicking.",
+      "statement_digest": "sha256-ears-utf8-v1:8143b20f7c841eb1bb6a4eea49ca5e4a6c5e0c7db79da1803c31fb3d1961becc",
+      "specification": "specs/gltf-loader/spec.md#requirement-htd-176-gltf-skin-joint-outside-scene",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "gltf-loader",
+        "HTD-176"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HTD-177",
+      "uid": "03ba0f99-9c4e-480e-bfaa-9ab37bac9cea",
+      "statement": "If mesh loading is on and the padded morph weights of a spawned glTF node exceed 256 entries, then the Hearth glTF loader shall fail the load with a morph target error.",
+      "statement_digest": "sha256-ears-utf8-v1:c3cf0a05a3eb362c8f9dc4913bc9d84d8aa828d82880f3a64424dcb6d1f99911",
+      "specification": "specs/gltf-loader/spec.md#requirement-htd-177-gltf-morph-weight-limit",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "gltf-loader",
+        "HTD-177"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HTD-178",
+      "uid": "e77f40ac-93be-488b-8da3-8c2f7edf86d1",
+      "statement": "Where the render backend is WebGL2 (a wasm32 build without the webgpu feature), the Hearth post-process module shall extract no depth of field settings, log once at info level that depth of field is disabled because depth textures are not supported, and run no depth of field pass.",
+      "statement_digest": "sha256-ears-utf8-v1:f48e5b388ef42fae6fe8b542fac4ca58c709efa3e12ac583110dfa5a236e885b",
+      "specification": "specs/post-processing/spec.md#requirement-htd-178-depth-of-field-disabled-on-webgl2",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "post-processing",
+        "HTD-178"
       ],
       "timeout": 180
     }

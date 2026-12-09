@@ -4,9 +4,11 @@
 
 ### Requirement: HTD-034 Environment map light on a view
 
-While a camera holds an environment map light whose diffuse and specular images are both loaded, the Hearth PBR renderer shall add irradiance sampled from its diffuse cubemap along the surface normal and radiance sampled from its specular cubemap at mip level perceptual roughness times its last mip index, each multiplied by its intensity and with the sample direction rotated by its rotation.
+While a camera holds an environment map light with both images loaded, the Hearth PBR renderer shall add, times its intensity with directions turned by its inverse rotation, the multiscatter diffuse factor times irradiance from its diffuse cubemap along the normal, except on lightmapped meshes with its affects lightmapped mesh diffuse flag off, plus the split-sum specular factor times radiance from its specular cubemap along the reflection at mip perceptual roughness times its last mip index.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/probe.rs:107`, `crates/bevy_pbr/src/light_probe/environment_map.rs:285`, `crates/bevy_pbr/src/light_probe/environment_map.wesl:218`, `crates/bevy_pbr/src/light_probe/environment_map.wesl:335`, `crates/bevy_pbr/src/render/pbr_functions.wesl:735`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/probe.rs:107`, `crates/bevy_pbr/src/light_probe/environment_map.rs:285`, `crates/bevy_pbr/src/light_probe/environment_map.wesl:218`, `crates/bevy_pbr/src/light_probe/environment_map.wesl:335`, `crates/bevy_pbr/src/light_probe/environment_map.wesl:383`, `crates/bevy_pbr/src/light_probe/mod.rs:540`, `crates/bevy_pbr/src/render/pbr_functions.wesl:735`.
+
+Deviation from Bevy v0.20.1: Hearth honours affects lightmapped mesh diffuse as its documentation states, so a lightmapped mesh gets environment map diffuse light when the flag is on; Bevy marks diffuse as found for every lightmapped mesh and drops it regardless (Q5-rule, lead ruling), citing `crates/bevy_light/src/probe.rs:130` and `crates/bevy_pbr/src/render/pbr_functions.wesl:699`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-05, BG-06, BG-15 (groups and gaps are defined in design.md).
 
@@ -21,6 +23,12 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **GIVEN** a lightmapped quad and a camera environment map light with affects lightmapped mesh diffuse set to false
 - **WHEN** the frame renders
 - **THEN** the quad receives no environment map diffuse light but still receives its environment map specular light
+
+#### Scenario: Lightmapped mesh with the flag on
+
+- **GIVEN** a lightmapped quad and a camera environment map light with affects lightmapped mesh diffuse set to true
+- **WHEN** the frame renders
+- **THEN** the quad receives its lightmap light plus environment map diffuse and specular light
 
 #### Scenario: Unloaded image
 
@@ -94,9 +102,11 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-037 Reflection probes
 
-Where binding arrays are usable, when light probe entities hold environment map lights, the Hearth PBR renderer shall keep per view the 8 visible loaded probes nearest the camera by squared distance, weight each fragment inside a probe unit cube by the probe falloff ramp, normalise the weighted sum of probe radiance, and fill any total weight below 1 from the view environment map.
+Where binding arrays are usable, when light probe entities hold environment map lights, the Hearth PBR renderer shall keep per view the 8 visible loaded probes nearest the camera by squared distance, sharing 8 cubemap bindings with the loaded view map and skipping any probe whose cubemap does not fit, weight each fragment inside a probe unit cube by its falloff ramp, give the view map the remaining weight 1 minus any total under 0.9999, and divide the radiance sum by the total weight.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/probe.rs:75`, `crates/bevy_pbr/src/light_probe/mod.rs:52`, `crates/bevy_pbr/src/light_probe/mod.rs:410`, `crates/bevy_pbr/src/light_probe.wesl:96`, `crates/bevy_pbr/src/light_probe/environment_map.wesl:102`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/probe.rs:75`, `crates/bevy_pbr/src/light_probe/mod.rs:52`, `crates/bevy_pbr/src/light_probe/mod.rs:410`, `crates/bevy_pbr/src/light_probe.wesl:96`, `crates/bevy_pbr/src/light_probe/environment_map.wesl:102`, `crates/bevy_pbr/src/light_probe/environment_map.wesl:136`, `crates/bevy_pbr/src/light_probe/environment_map.rs:212`, `crates/bevy_pbr/src/light_probe/mod.rs:775`.
+
+Deviation from Bevy v0.20.1: a view map plus 8 probes with distinct maps gives 9 cubemaps; Bevy cuts the binding list to 8 and leaves the farthest probe indexing past its end, which is undefined, so Hearth skips that probe and it contributes nothing (Q5-rule, lead ruling), citing `crates/bevy_pbr/src/light_probe/environment_map.rs:212`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-04, BG-05, BG-15 (groups and gaps are defined in design.md).
 
@@ -112,11 +122,23 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **WHEN** light probes are gathered for the view
 - **THEN** only the 8 nearest probes are uploaded and the farthest probe has no effect
 
+#### Scenario: Ninth cubemap skipped
+
+- **GIVEN** a camera environment map and 8 visible loaded reflection probes with 8 distinct maps, a sphere inside only the farthest probe
+- **WHEN** the frame renders
+- **THEN** the farthest probe contributes nothing and the sphere reflects only the view environment map
+
 #### Scenario: No binding arrays
 
-- **GIVEN** a device without texture binding arrays and a reflection probe around a sphere
+- **GIVEN** a device without texture binding arrays, such as the WebGL2 render backend, and a reflection probe around a sphere
 - **WHEN** the frame renders
 - **THEN** the sphere reflects only the view environment map
+
+#### Scenario: Partial weight filled from the view map
+
+- **GIVEN** a camera environment map and one reflection probe with falloff 0.5 on every axis, and a fragment where the probe weight is 0.25
+- **WHEN** the frame renders
+- **THEN** the fragment radiance is 0.25 times the probe sample plus 0.75 times the view map sample
 
 #### Scenario: Negative control
 
@@ -152,29 +174,45 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-039 Irradiance volumes
 
-Where the target is not wasm32, while a fragment of a mesh without a lightmap lies inside a light probe that holds an irradiance volume, the Hearth PBR renderer shall add the weighted ambient cube sample of the voxel texture, using the squared normal components to blend the three facing sides and scaled by the volume intensity, times the diffuse colour and diffuse occlusion, in place of environment map diffuse light.
+Where the target is not wasm32, while a view holds a visible loaded irradiance volume, the Hearth PBR renderer shall add to each fragment the falloff-weighted normalised ambient cube sample of the volumes containing it, skipping for lightmapped meshes volumes with affects lightmapped meshes off, blending three sides by the squared normal components, times volume intensity, diffuse colour and diffuse occlusion, and add no environment map diffuse light to any fragment of that view.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/probe.rs:338`, `crates/bevy_pbr/src/light_probe/irradiance_volume.rs:161`, `crates/bevy_pbr/src/light_probe/irradiance_volume.wesl:17`, `crates/bevy_pbr/src/render/pbr_functions.wesl:710`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/probe.rs:338`, `crates/bevy_pbr/src/light_probe/irradiance_volume.rs:161`, `crates/bevy_pbr/src/light_probe/irradiance_volume.wesl:17`, `crates/bevy_pbr/src/render/pbr_functions.wesl:697`, `crates/bevy_pbr/src/render/pbr_functions.wesl:710`, `crates/bevy_pbr/src/render/mesh.rs:441`.
+
+Known Bevy quirk: whenever the irradiance volume shader path is on, it marks diffuse indirect light as found even for fragments outside every volume, so environment map diffuse light is dropped view-wide (council Q6d/D04), `crates/bevy_pbr/src/render/pbr_functions.wesl:711`.
+
+Deviation from Bevy v0.20.1: Hearth honours the volume affects lightmapped meshes flag as its documentation states, adding volume light on top of the lightmap when it is on; Bevy skips the volume for every lightmapped mesh, so the flag check never runs (Q5-rule, lead ruling), citing `crates/bevy_light/src/probe.rs:351` and `crates/bevy_pbr/src/render/pbr_functions.wesl:704`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-04, BG-15 (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an irradiance volume of intensity 1 with a uniform voxel colour of 0.5 and a white diffuse cube inside, no lightmap
+- **GIVEN** an irradiance volume of intensity 1 with a uniform voxel colour of 0.5, a white diffuse cube inside, no lightmap and ambient light brightness 0
 - **WHEN** the frame renders on native
 - **THEN** the cube indirect diffuse term equals 0.5 times its diffuse colour and no environment map diffuse light is added
 
 #### Scenario: Lightmap wins
 
-- **GIVEN** a lightmapped cube inside an irradiance volume
+- **GIVEN** a lightmapped cube inside an irradiance volume whose affects lightmapped meshes flag is off, with ambient light brightness 0
 - **WHEN** the frame renders
 - **THEN** the cube indirect diffuse light comes from the lightmap only
 
+#### Scenario: Lightmap plus volume
+
+- **GIVEN** a lightmapped cube inside an irradiance volume of uniform voxel colour 0.5 whose affects lightmapped meshes flag is on, with ambient light brightness 0
+- **WHEN** the frame renders on native
+- **THEN** the cube indirect diffuse light is the lightmap term plus 0.5 times its diffuse colour
+
+#### Scenario: Outside every volume
+
+- **GIVEN** a camera environment map light, an irradiance volume in the view and an unlightmapped sphere outside the volume, with ambient light brightness 0
+- **WHEN** the frame renders on native
+- **THEN** the sphere receives no diffuse indirect light and still receives environment map specular light
+
 #### Scenario: Web target
 
-- **GIVEN** a wasm32 build with an irradiance volume around a cube
+- **GIVEN** a wasm32 build with a camera environment map light and an irradiance volume around a cube
 - **WHEN** the frame renders
-- **THEN** the irradiance volume adds no light
+- **THEN** the irradiance volume adds no light and the cube keeps its environment map diffuse light
 
 #### Scenario: Negative control
 
@@ -186,7 +224,11 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 Where the GPU supports compute shaders and at least 6 storage textures per stage, when an entity holds a generated environment map light with a loaded source cubemap and no environment map light, the Hearth PBR renderer shall insert an environment map light with the same intensity, rotation and lightmap flag whose specular cubemap has the source size with log2 of that size plus 1 mips filtered by GGX sampling and whose 32 by 32 diffuse cubemap holds a cosine-weighted irradiance convolution.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/probe.rs:269`, `crates/bevy_pbr/src/light_probe/generate.rs:105`, `crates/bevy_pbr/src/light_probe/generate.rs:922`, `crates/bevy_pbr/src/light_probe/generate.rs:846`, `crates/bevy_pbr/src/light_probe/environment_filter.wesl:57`, `crates/bevy_pbr/src/light_probe/environment_filter.wesl:146`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/probe.rs:269`, `crates/bevy_pbr/src/light_probe/generate.rs:105`, `crates/bevy_pbr/src/light_probe/generate.rs:922`, `crates/bevy_pbr/src/light_probe/generate.rs:846`, `crates/bevy_pbr/src/light_probe/environment_filter.wesl:57`, `crates/bevy_pbr/src/light_probe/environment_filter.wesl:146`, `crates/bevy_pbr/src/light_probe/generate.rs:400`.
+
+Known Bevy quirk: the compute_mip_count doc comment says a size of 512 gives 9 levels, but the code returns log2 of the size plus 1, which is 10 (council Q6d/D05), `crates/bevy_pbr/src/light_probe/generate.rs:398`.
+
+Known Bevy quirk: a source that is not square, not a power of two or larger than 8192 stops the app with a panic (council Q6d/D03), `crates/bevy_pbr/src/light_probe/generate.rs:936`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-05, BG-12, BG-15 (groups and gaps are defined in design.md).
 
@@ -201,6 +243,18 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **GIVEN** a generated environment map light over a 300 by 300 source cubemap
 - **WHEN** generation runs
 - **THEN** the app stops with a fatal error that the source must be a square power of two no larger than 8192
+
+#### Scenario: Non-square source
+
+- **GIVEN** a generated environment map light over a 512 by 256 source cubemap, as an atmosphere environment map of size 300 by 256 produces
+- **WHEN** generation runs
+- **THEN** the app stops with the same fatal error
+
+#### Scenario: No compute
+
+- **GIVEN** the WebGL2 render backend, which has no compute shaders, and a generated environment map light over a loaded 512 cubemap
+- **WHEN** frames render
+- **THEN** generation is disabled and no environment map light is ever inserted on the entity
 
 #### Scenario: Negative control
 
@@ -270,7 +324,7 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 When an atmosphere is built from the Earth or Mars preset, the Hearth light module shall set inner radius, outer radius and ground albedo to 6360000 m, 6460000 m and 0.3 for Earth or 3389500 m, 3509500 m and 0.1 for Mars, and keep the scattering medium handle the caller supplies.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/atmosphere.rs:37`, `crates/bevy_light/src/atmosphere.rs:74`, `crates/bevy_light/src/atmosphere.rs:91`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/atmosphere.rs:37`, `crates/bevy_light/src/atmosphere.rs:60`, `crates/bevy_light/src/atmosphere.rs:74`, `crates/bevy_light/src/atmosphere.rs:91`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -326,7 +380,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-045 Procedural atmosphere rendering
 
-Where the GPU supports compute shaders and Rgba16Float storage textures, while a 3D camera holds atmosphere settings and an atmosphere entity exists, the Hearth PBR renderer shall compute the transmittance, multiscattering, sky-view and aerial-view lookup tables each frame from the atmosphere nearest the camera and, after the opaque pass, blend sky light into far-depth pixels and aerial perspective into other pixels, ray marching instead in raymarched mode.
+Where the GPU supports compute shaders, Rgba16Float storage textures and at least 1 storage texture per stage, while a 3D camera holds atmosphere settings and an atmosphere entity exists, the Hearth PBR renderer shall compute the transmittance, multiscattering, sky-view and aerial-view lookup tables each frame from the atmosphere nearest the camera and, after the opaque pass, blend sky light into far-depth pixels and aerial perspective into other pixels, ray marching instead in raymarched mode.
 
 Source: Bevy v0.20.1 `crates/bevy_pbr/src/atmosphere/mod.rs:99`, `crates/bevy_pbr/src/atmosphere/mod.rs:207`, `crates/bevy_pbr/src/atmosphere/mod.rs:423`, `crates/bevy_pbr/src/atmosphere/node.rs:23`, `crates/bevy_pbr/src/atmosphere/render_sky.wesl:49`.
 
@@ -350,6 +404,12 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **WHEN** the frame renders
 - **THEN** no lookup tables are computed and no sky is drawn for that camera
 
+#### Scenario: No compute
+
+- **GIVEN** the WebGL2 render backend, which has no compute shaders, and a camera with atmosphere settings and an atmosphere entity
+- **WHEN** the frame renders
+- **THEN** the atmosphere renderer is not loaded, a warning is logged and no sky is drawn
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build: a build that skips the multiscattering table
@@ -358,9 +418,13 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-046 Atmosphere environment map
 
-When a camera or light probe receives an atmosphere environment map light, the Hearth PBR renderer shall create an Rgba16Float cubemap of the validated size, render the view atmosphere into its six faces each frame, and attach a generated environment map light over it with the given intensity and lightmap flag and identity rotation.
+When a camera or light probe receives an atmosphere environment map light, the Hearth PBR renderer shall create an Rgba16Float cubemap of the validated size, render the view atmosphere into its six faces each frame with size divided by 8, rounded down, workgroups per axis, and attach a generated environment map light over it with the given intensity and lightmap flag and identity rotation.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/probe.rs:306`, `crates/bevy_pbr/src/atmosphere/environment.rs:207`, `crates/bevy_pbr/src/atmosphere/environment.rs:270`, `crates/bevy_pbr/src/atmosphere/environment.rs:283`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/probe.rs:306`, `crates/bevy_pbr/src/atmosphere/environment.rs:207`, `crates/bevy_pbr/src/atmosphere/environment.rs:270`, `crates/bevy_pbr/src/atmosphere/environment.rs:283`, `crates/bevy_pbr/src/atmosphere/environment.rs:333`, `crates/bevy_pbr/src/atmosphere/mod.rs:119`.
+
+Known Bevy quirk: validation does not make the size square, so a non-square validated size reaches environment map generation and stops the app with a panic (council Q6d/D03), `crates/bevy_pbr/src/light_probe/generate.rs:936`.
+
+Known Bevy quirk: the dispatch uses size divided by 8 rounded down, so an axis below 8 gets zero workgroups and the cubemap is never rendered (council Q6d/D03), `crates/bevy_pbr/src/atmosphere/environment.rs:333`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-05, BG-12, BG-15 (groups and gaps are defined in design.md).
 
@@ -376,6 +440,24 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **WHEN** the component is removed
 - **THEN** its atmosphere environment map, generated environment map light and environment map light are removed too
 
+#### Scenario: Non-square size
+
+- **GIVEN** a camera with an atmosphere environment map light of size 300 by 256
+- **WHEN** the component is inserted and environment map generation runs
+- **THEN** the cubemap is 512 by 256 and the app stops with the generation fatal error for a non-square source
+
+#### Scenario: Size below 8
+
+- **GIVEN** a camera with atmosphere settings, an atmosphere and an atmosphere environment map light of size 4 by 4
+- **WHEN** the frame renders
+- **THEN** the atmosphere pass dispatches 0 by 0 by 6 workgroups and the cubemap stays at its zero fill
+
+#### Scenario: No compute
+
+- **GIVEN** the WebGL2 render backend, which has no compute shaders, and a camera with an atmosphere environment map light
+- **WHEN** frames render
+- **THEN** the camera holds the atmosphere environment map and generated environment map light, but nothing is rendered into the cubemap and no environment map light is inserted
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build: a build that leaves the probe dark
@@ -386,7 +468,9 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 If an atmosphere environment map size is not a power of two in an axis, then the Hearth PBR renderer shall round that axis up to the next power of two, with a minimum of 1, and log a warning.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/atmosphere/environment.rs:191`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/atmosphere/environment.rs:191`, `crates/bevy_pbr/src/atmosphere/environment.rs:233`.
+
+Known Bevy quirk: each axis is rounded on its own and no square check is made, so 300 by 256 passes as 512 by 256 and fails later in generation (council Q6d/D03), `crates/bevy_pbr/src/atmosphere/environment.rs:192`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -416,7 +500,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-164 Scattering medium presets
 
-When a scattering medium is built from the Earth or Mars preset, the Hearth light module shall hold the Bevy terms for that planet at the given falloff and phase resolutions, namely Rayleigh, Mie and ozone terms for Earth and carbon dioxide Rayleigh and dust terms for Mars, with the dust phase taken from the supplied chromatic texture.
+When a scattering medium is built from the Earth or Mars preset, the Hearth light module shall hold the Bevy terms for that planet at the given falloff and phase resolutions, namely Rayleigh, Mie and ozone terms labelled earth_atmosphere for Earth and carbon dioxide Rayleigh and dust terms labelled mars_atmosphere for Mars, with the dust phase taken from the supplied chromatic texture.
 
 Source: Bevy v0.20.1 `crates/bevy_light/src/atmosphere.rs:197`, `crates/bevy_light/src/atmosphere.rs:240`.
 
@@ -433,6 +517,12 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 - **GIVEN** the default scattering medium
 - **WHEN** its terms are read
 - **THEN** it equals the Earth medium at resolutions 256 and 256 with label earth_atmosphere
+
+#### Scenario: Mars medium
+
+- **GIVEN** the Mars scattering medium at resolutions 256 and 256 with dust phase texture T
+- **WHEN** its terms are read
+- **THEN** it has two terms: Rayleigh scattering 9.91e-8, 2.32e-7, 5.65e-7 with exponential scale 8000/120000, and dust absorption 1.26e-6, 5.25e-6, 9.33e-6 and scattering 30.67e-6, 25.39e-6, 20.93e-6 with a curve falloff and the chromatic texture phase T, labelled mars_atmosphere
 
 #### Scenario: Negative control
 

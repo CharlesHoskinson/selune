@@ -4,7 +4,7 @@
 
 ### Requirement: HTD-015 Cascade config builder defaults
 
-When a cascade shadow config is built from default builder values, the Hearth light module shall use 4 cascades, or 1 cascade where the webgl feature is on, the target is wasm32 and the webgpu feature is off, with a minimum distance of 0.1, a maximum distance of 150, a first cascade far bound of 10, an overlap proportion of 0.2 and far bounds spaced geometrically from the first cascade far bound to the maximum distance.
+When a cascade shadow config is built from default builder values, the Hearth light module shall use a minimum distance of 0.1, a maximum distance of 150, a first cascade far bound of 10, an overlap proportion of 0.2, 4 cascades on every render backend other than WebGL2, and far bounds spaced geometrically from the first cascade far bound to the maximum distance.
 
 Source: Bevy v0.20.1 `crates/bevy_light/src/cascade.rs:136`, `crates/bevy_light/src/cascade.rs:98`, `crates/bevy_light/src/cascade.rs:41`.
 
@@ -180,9 +180,11 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-022 Shadow level of detail origin
 
-The Hearth light module shall resolve visibility ranges for point and spot light shadow views from the shadow LOD origin, which is the lowest entity holding the shadow LOD origin component, else the lowest camera rendering to a window, else the lowest camera, and for directional light shadow views from the position of their associated camera.
+The Hearth light module shall resolve visibility ranges for point and spot light shadow views from the shadow LOD origin, which is the lowest entity holding the shadow LOD origin component, else the lowest camera rendering to a window, else the lowest camera, cull every mesh with a visibility range from those views in the absence of any origin, and resolve directional light shadow views from the position of their associated camera.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/lib.rs:760`, `crates/bevy_light/src/lib.rs:614`, `crates/bevy_pbr/src/render/light.rs:3145`, `crates/bevy_render/src/view/mod.rs:1244`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/lib.rs:760`, `crates/bevy_light/src/lib.rs:614`, `crates/bevy_light/src/lib.rs:707`, `crates/bevy_camera/src/camera.rs:858`, `crates/bevy_pbr/src/render/light.rs:3145`, `crates/bevy_render/src/view/mod.rs:1244`.
+
+Known Bevy quirk: with no shadow LOD origin entity and no camera, the origin is None and every point and spot light shadow caster that has a visibility range fails the range check and is culled, `crates/bevy_light/src/lib.rs:614`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -198,6 +200,12 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 - **WHEN** the origin is resolved
 - **THEN** the window camera is the origin
 
+#### Scenario: No origin culls ranged casters
+
+- **GIVEN** no camera and no shadow LOD origin component, a shadowed point light and a shadowed spot light, a mesh with a visibility range of 0 to 1000 and an unrestricted mesh without a visibility range, both inside both lights' range
+- **WHEN** point and spot light shadow visibility is computed
+- **THEN** the mesh with the visibility range is in neither light's shadow lists and the unrestricted mesh is in both
+
 #### Scenario: Directional view
 
 - **GIVEN** a directional light shadow cascade of a camera and a shadow LOD origin elsewhere
@@ -212,9 +220,11 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-023 Light limits per view
 
-The Hearth PBR renderer shall cap each view at 10 directional lights with 4 cascades each, or 1 directional light with 1 cascade where the webgl feature is on, the target is wasm32 and the webgpu feature is off, cap rectangular lights at 8 on the non-clustered uniform path for devices without storage buffers, and log one warning the first time each cap is exceeded.
+The Hearth PBR renderer shall keep at most 10 directional lights per view on every render backend other than WebGL2, choosing volumetric lights first, then shadowed lights, then the lowest entity, use at most 4 cascades per light on those backends, cap rectangular lights at 8 on the non-clustered uniform path used without storage buffers, and log one warning the first time each of the directional light, cascade and rectangular light caps is exceeded.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:230`, `crates/bevy_pbr/src/render/light.rs:236`, `crates/bevy_pbr/src/render/light.rs:246`, `crates/bevy_pbr/src/render/light.rs:1182`, `crates/bevy_pbr/src/render/light.rs:1773`, `crates/bevy_pbr/src/render/light.rs:2072`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:236`, `crates/bevy_pbr/src/render/light.rs:242`, `crates/bevy_pbr/src/render/light.rs:246`, `crates/bevy_pbr/src/render/light.rs:1182`, `crates/bevy_pbr/src/render/light.rs:1206`, `crates/bevy_pbr/src/render/light.rs:1289`, `crates/bevy_pbr/src/render/light.rs:1773`, `crates/bevy_pbr/src/render/light.rs:2072`.
+
+Deviation from Bevy v0.20.1: Bevy sorts directional lights ascending by the key (volumetric, shadow maps enabled, entity), which puts volumetric and shadowed lights last although its comment says first and point lights negate the same flags, so over the cap Bevy drops shadowed lights first; Hearth keeps them first, citing crates/bevy_pbr/src/render/light.rs:1289.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-01, BG-15 (groups and gaps are defined in design.md).
 
@@ -223,6 +233,12 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **GIVEN** 11 directional lights on native
 - **WHEN** the view lights are prepared
 - **THEN** 10 lights are uploaded and one warning is logged
+
+#### Scenario: Shadowed lights kept first
+
+- **GIVEN** 11 directional lights on native where only the light with the highest entity has shadow maps enabled
+- **WHEN** the view lights are prepared
+- **THEN** the shadowed light is among the 10 uploaded lights and has its shadow cascades
 
 #### Scenario: Clustered rect lights
 
@@ -238,9 +254,9 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-024 Light extraction
 
-When the render world extracts lights, the Hearth PBR renderer shall copy each changed point, spot, rectangular and directional light whose view visibility is set, with point and spot intensity divided by 4 pi, rectangular intensity divided by pi times its scaled area, and spot outer angles clamped below pi over 2, and remove the extracted data of each light that is not visible.
+When the render world extracts lights, the Hearth PBR renderer shall copy each changed point, spot and rectangular light, and each changed directional light without a spot light component, whose view visibility is set, with point and spot intensity divided by 4 pi, rectangular intensity divided by pi times its scaled area, and spot outer angles clamped below pi over 2, and remove the extracted data of each light that is not visible.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:333`, `crates/bevy_pbr/src/render/light.rs:482`, `crates/bevy_pbr/src/render/light.rs:574`, `crates/bevy_pbr/src/render/light.rs:690`, `crates/bevy_pbr/src/render/light.rs:926`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:333`, `crates/bevy_pbr/src/render/light.rs:403`, `crates/bevy_pbr/src/render/light.rs:482`, `crates/bevy_pbr/src/render/light.rs:574`, `crates/bevy_pbr/src/render/light.rs:713`, `crates/bevy_pbr/src/render/light.rs:690`, `crates/bevy_pbr/src/render/light.rs:926`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -250,6 +266,12 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 - **WHEN** extraction runs
 - **THEN** the render world holds one extracted point light with intensity about 79.58 and no extracted spot light
 
+#### Scenario: Directional light with a spot light component
+
+- **GIVEN** a visible entity holding both a directional light and a spot light
+- **WHEN** extraction runs
+- **THEN** the entity is extracted as a spot light and holds no extracted directional light
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build: a build that extracts hidden lights
@@ -258,9 +280,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-025 Shadow views and passes
 
-When lights with shadow maps enabled are prepared, the Hearth PBR renderer shall create six cube-face shadow views per shadowed point light and one shared view per shadowed spot light, within the texture array limits, plus one view per cascade of each shadowed directional light for each camera view, and render them in an early shadow pass followed by a late shadow pass that draws only views with occlusion culling.
+When lights with shadow maps enabled are prepared, the Hearth PBR renderer shall create six cube-face shadow views per shadowed point light and one shared view per shadowed spot light, within the device texture array layer limit, and a sixth of it for cubes, on render backends other than WebGL2, plus one view per cascade of each shadowed directional light for each camera view, and render them in an early shadow pass followed by a late shadow pass that draws only views with occlusion culling.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:1582`, `crates/bevy_pbr/src/render/light.rs:1641`, `crates/bevy_pbr/src/render/light.rs:1678`, `crates/bevy_pbr/src/render/light.rs:1947`, `crates/bevy_pbr/src/render/light.rs:3038`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:1164`, `crates/bevy_pbr/src/render/light.rs:1582`, `crates/bevy_pbr/src/render/light.rs:1641`, `crates/bevy_pbr/src/render/light.rs:1678`, `crates/bevy_pbr/src/render/light.rs:1947`, `crates/bevy_pbr/src/render/light.rs:3038`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-04, BG-08, BG-09, BG-15 (groups and gaps are defined in design.md).
 
@@ -339,3 +361,55 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **GIVEN** a fault-injected Hearth build: a build that ignores the light flag
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HTD-027 fails
+
+### Requirement: HTD-170 WebGL2 default cascade count
+
+Where the render backend is WebGL2, which Bevy selects for a wasm32 build with the webgl feature and without the webgpu feature, when a cascade shadow config is built from default builder values, the Hearth light module shall use 1 cascade whose single far bound is the maximum distance.
+
+Source: Bevy v0.20.1 `crates/bevy_light/src/cascade.rs:144`, `crates/bevy_light/src/cascade.rs:46`.
+
+Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a default cascade builder in a WebGL2 build
+- **WHEN** it is built
+- **THEN** the config has the single far bound 150, minimum distance 0.1 and overlap 0.2
+
+#### Scenario: WebGPU feature
+
+- **GIVEN** a default cascade builder in a wasm32 build with both the webgl and webgpu features
+- **WHEN** it is built
+- **THEN** the config has 4 far bounds
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a WebGL2 build that defaults to 4 cascades
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HTD-170 fails
+
+### Requirement: HTD-171 WebGL2 light and shadow limits
+
+Where the render backend is WebGL2, which Bevy selects for a wasm32 build with the webgl feature and without the webgpu feature, the Hearth PBR renderer shall keep at most 1 directional light per view with at most 1 cascade, and limit shadow maps to 1 texture array layer and 1 point light cube, sampled as one 2D depth texture and one cube depth texture.
+
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:229`, `crates/bevy_pbr/src/render/light.rs:243`, `crates/bevy_pbr/src/render/light.rs:1171`, `crates/bevy_pbr/src/render/light.rs:1521`, `crates/bevy_pbr/src/render/light.rs:1566`.
+
+Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-01, BG-15 (groups and gaps are defined in design.md).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a WebGL2 build with 2 directional lights, one of them shadowed with 4 configured cascades
+- **WHEN** the view lights are prepared
+- **THEN** 1 directional light is uploaded with at most 1 cascade, and the directional and cascade warnings are each logged once
+
+#### Scenario: Point light shadows
+
+- **GIVEN** a WebGL2 build with 2 shadowed point lights
+- **WHEN** lights are prepared
+- **THEN** only the first point light in light order gets its 6 cube-face shadow views
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a WebGL2 build that uploads 2 directional lights
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HTD-171 fails
