@@ -190,9 +190,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-076 GPU render diagnostics
 
-Where the render diagnostics plugin is added, the Hearth diagnostics shall record the CPU elapsed time in milliseconds of each closed render span under render/<span path>/elapsed_cpu and, where the device supports timestamp queries, its GPU elapsed time under render/<span path>/elapsed_gpu, moving them into the diagnostics store in PreUpdate.
+Where the render diagnostics plugin is added, the Hearth diagnostics shall record the CPU elapsed time in milliseconds of each closed render span under render/<span path>/elapsed_cpu and, only where the device reports the TIMESTAMP_QUERY and TIMESTAMP_QUERY_INSIDE_ENCODERS features, also TIMESTAMP_QUERY_INSIDE_PASSES for a span inside a pass, and fewer than 256 timestamps were written in that frame, its GPU elapsed time in milliseconds under render/<span path>/elapsed_gpu, moving them into the diagnostics store in PreUpdate.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/diagnostic/mod.rs:67`, `crates/bevy_render/src/diagnostic/mod.rs:127`, `crates/bevy_render/src/diagnostic/internal.rs:515`, `crates/bevy_render/src/diagnostic/internal.rs:573`, `crates/bevy_render/src/diagnostic/internal.rs:727`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/diagnostic/mod.rs:67`, `crates/bevy_render/src/diagnostic/mod.rs:127`, `crates/bevy_render/src/diagnostic/internal.rs:248`, `crates/bevy_render/src/diagnostic/internal.rs:330`, `crates/bevy_render/src/diagnostic/internal.rs:334`, `crates/bevy_render/src/diagnostic/internal.rs:338`, `crates/bevy_render/src/diagnostic/internal.rs:515`, `crates/bevy_render/src/diagnostic/internal.rs:523`, `crates/bevy_render/src/diagnostic/internal.rs:573`, `crates/bevy_render/src/diagnostic/internal.rs:727`.
 
 Bridge ops: none (host-free); bridge gaps: `gl_query_timestamp`, `gl_create_query`.
 
@@ -201,6 +201,12 @@ Bridge ops: none (host-free); bridge gaps: `gl_query_timestamp`, `gl_create_quer
 - **GIVEN** the render diagnostics plugin and a pass span named main_pass
 - **WHEN** one frame renders and the next update runs
 - **THEN** the diagnostics store holds a CPU time entry for render/main_pass/elapsed_cpu
+
+#### Scenario: Edge case
+
+- **GIVEN** the render diagnostics plugin on a WebGL2 device, which reports no TIMESTAMP_QUERY feature, and a pass span named main_pass
+- **WHEN** one frame renders and the next update runs
+- **THEN** the diagnostics store holds render/main_pass/elapsed_cpu and no render/main_pass/elapsed_gpu entry
 
 #### Scenario: Negative control
 
@@ -230,9 +236,9 @@ Bridge ops: `gl_create_vertex_array`, `gl_vertex_attrib_pointer`, `gl_enable_ver
 
 ### Requirement: HRN-078 Mesh allocator slabs
 
-The Hearth mesh allocator shall place each extracted mesh's vertex data and any index, metadata and morph target data in slabs keyed by element layout, sharing a general slab among equal layouts except for data at or above the large threshold or on platforms without base-vertex support, and return the buffer slice of each part.
+The Hearth mesh allocator shall place each extracted mesh's vertex data and any index, metadata and morph target data in slabs keyed by element layout, sharing a general slab among equal layouts except that each of these gets its own slab: data whose size is at or above the smaller of the large threshold and the maximum slab size, vertex data where the adapter lacks the BASE_VERTEX downlevel flag as on WebGL2, and metadata where the device reports zero storage buffers per shader stage as on WebGL2, and return the buffer slice of each part.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/mesh/allocator.rs:420`, `crates/bevy_render/src/mesh/allocator.rs:439`, `crates/bevy_render/src/mesh/allocator.rs:459`, `crates/bevy_render/src/slab_allocator.rs:682`, `crates/bevy_render/src/slab_allocator.rs:699`, `crates/bevy_render/src/mesh/allocator.rs:309`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/mesh/allocator.rs:229`, `crates/bevy_render/src/mesh/allocator.rs:420`, `crates/bevy_render/src/mesh/allocator.rs:441`, `crates/bevy_render/src/mesh/allocator.rs:459`, `crates/bevy_render/src/mesh/allocator.rs:467`, `crates/bevy_render/src/lib.rs:625`, `crates/bevy_render/src/slab_allocator.rs:682`, `crates/bevy_render/src/slab_allocator.rs:699`, `crates/bevy_render/src/mesh/allocator.rs:309`.
 
 Bridge ops: `gl_create_buffer`, `gl_buffer_sub_data_arena`.
 
@@ -244,7 +250,7 @@ Bridge ops: `gl_create_buffer`, `gl_buffer_sub_data_arena`.
 
 #### Scenario: Edge case
 
-- **GIVEN** a platform without base-vertex support such as WebGL 2 and two meshes with the same vertex layout
+- **GIVEN** an adapter without the BASE_VERTEX downlevel flag such as WebGL2 and two meshes with the same vertex layout
 - **WHEN** both are allocated
 - **THEN** each vertex slice lies in its own slab
 
@@ -296,9 +302,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-081 Morph target textures
 
-Where morph support is enabled and storage buffers are unsupported, the Hearth renderer shall pack a mesh's morph target displacements into a 3D R32Float image with width and height at most 2048 and one layer per target, and create no image for a mesh with more than 256 targets or too many components.
+Where the morph cargo feature is enabled and the device reports zero storage buffers per shader stage as on WebGL2, the Hearth renderer shall pack a mesh's morph target displacements into a 3D R32Float image with width and height at most 2048 and one layer per target, and create no image for a mesh with more than 256 targets or too many components.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/mesh/morph.rs:46`, `crates/bevy_render/src/mesh/morph.rs:54`, `crates/bevy_render/src/mesh/morph.rs:58`, `crates/bevy_render/src/mesh/morph.rs:137`, `crates/bevy_render/src/mesh/morph.rs:173`, `crates/bevy_mesh/src/morph.rs:12`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/mesh/morph.rs:46`, `crates/bevy_render/src/mesh/morph.rs:54`, `crates/bevy_render/src/mesh/morph.rs:58`, `crates/bevy_render/src/mesh/morph.rs:82`, `crates/bevy_render/src/mesh/morph.rs:137`, `crates/bevy_render/src/mesh/morph.rs:173`, `crates/bevy_render/src/mesh/mod.rs:273`, `crates/bevy_render/src/lib.rs:625`, `crates/bevy_mesh/src/morph.rs:12`, `crates/bevy_mesh/src/morph.rs:15`.
 
 Bridge ops: none (host-free); bridge gaps: `gl_tex_image_3d`.
 
@@ -344,7 +350,7 @@ Bridge ops: `gl_create_texture`, `gl_bind_texture`, `gl_tex_image_2d_arena`, `gl
 
 The Hearth renderer shall provide 1 by 1 opaque white fallback images for each texture view dimension with 6 layers for cube views, a zero-valued fallback, a cube fallback and a lazily created fallback per sample count and format, and bind the fallback for the binding's dimension to each optional image binding that has no handle.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/texture/fallback_image.rs:67`, `crates/bevy_render/src/texture/fallback_image.rs:144`, `crates/bevy_render/src/texture/fallback_image.rs:259`, `crates/bevy_render/macros/src/as_bind_group.rs:589`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/texture/fallback_image.rs:67`, `crates/bevy_render/src/texture/fallback_image.rs:144`, `crates/bevy_render/src/texture/fallback_image.rs:208`, `crates/bevy_render/src/texture/fallback_image.rs:259`, `crates/bevy_render/macros/src/as_bind_group.rs:634`, `crates/bevy_render/macros/src/as_bind_group.rs:636`, `crates/bevy_render/macros/src/as_bind_group.rs:589`.
 
 Bridge ops: `gl_create_texture`, `gl_tex_image_2d_arena`; bridge gaps: `gl_tex_image_3d`.
 
@@ -408,7 +414,7 @@ Bridge ops: `gl_create_framebuffer`, `gl_framebuffer_texture_2d`.
 
 ### Requirement: HRN-086 Colour and depth attachments
 
-The Hearth renderer shall clear a colour attachment that has a clear colour on its first use and load it on later uses, and clear a depth or stencil attachment that has a clear value on each use up to its first storing use, loading it after that until it is prepared for a new frame.
+The Hearth renderer shall clear a colour attachment that has a clear colour on its first use and load it on later uses, and clear a depth or stencil attachment that has a clear value on each use up to and including its first storing use, loading it after that until it is prepared for a new frame.
 
 Source: Bevy v0.20.1 `crates/bevy_render/src/texture/texture_attachment.rs:41`, `crates/bevy_render/src/texture/texture_attachment.rs:286`, `crates/bevy_render/src/texture/texture_attachment.rs:298`, `crates/bevy_render/src/texture/texture_attachment.rs:376`.
 
@@ -434,9 +440,9 @@ Bridge ops: `gl_clear_color`, `gl_clear`; bridge gaps: `gl_invalidate_framebuffe
 
 ### Requirement: HRN-087 Material bind group allocation
 
-The Hearth renderer shall allocate each prepared material a binding id, placing a bindless material in the first slab that accepts it and reusing that slab's most recently freed slot, and placing a non-bindless material in the most recently freed bind group index with slot 0, before opening a new slot or group.
+The Hearth renderer shall allocate each prepared material a binding id, placing a material that uses bindless resources in the first slab that accepts it and reusing that slab's most recently freed slot, and placing every other material, including any material on a device that fails Bevy's bindless feature and limit checks such as WebGL2, in the most recently freed bind group index with slot 0, before opening a new slot or group.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/material_bind_groups.rs:959`, `crates/bevy_render/src/material_bind_groups.rs:1100`, `crates/bevy_render/src/material_bind_groups.rs:2384`, `crates/bevy_render/src/material_bind_groups.rs:2444`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/material_bind_groups.rs:568`, `crates/bevy_render/src/material_bind_groups.rs:959`, `crates/bevy_render/src/material_bind_groups.rs:1100`, `crates/bevy_render/src/material_bind_groups.rs:2198`, `crates/bevy_render/src/material_bind_groups.rs:2384`, `crates/bevy_render/src/material_bind_groups.rs:2444`, `crates/bevy_render/src/material_bind_groups.rs:2747`.
 
 Bridge ops: none (host-free); bridge gaps: `gl_bind_buffer_range`.
 
@@ -446,6 +452,12 @@ Bridge ops: none (host-free); bridge gaps: `gl_bind_buffer_range`.
 - **WHEN** a third material is allocated
 - **THEN** it takes the freed bind group index with slot 0
 
+#### Scenario: Edge case
+
+- **GIVEN** a material declaring bindless resources on a WebGL2 device, which reports zero storage buffers per shader stage and no TEXTURE_BINDING_ARRAY feature
+- **WHEN** two such materials are allocated
+- **THEN** they take bind group indices 0 and 1, each with slot 0, and no bindless slab is created
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
@@ -454,9 +466,9 @@ Bridge ops: none (host-free); bridge gaps: `gl_bind_buffer_range`.
 
 ### Requirement: HRN-088 Bindless material slabs
 
-Where a material uses bindless resources, the Hearth renderer shall admit it into a bindless slab only if the slab is empty or the slab's allocated resource count plus the new resources the material needs stays within the slab resource limit, else try the next slab or create one, and write each material slot's resource indices into the slab's index tables.
+Where a material declares a bindless slab resource limit that resolves above 1 and the device reports the TEXTURE_BINDING_ARRAY feature, also BUFFER_BINDING_ARRAY when the material has buffer binding arrays, at least one storage buffer per shader stage and at least the material's sampler binding count times that limit binding-array sampler elements per shader stage, the Hearth renderer shall place the material in bindless slabs, admitting it into a slab only if the slab is empty or the slab's allocated resource count plus the new resources the material needs stays within the slab resource limit, and the slab has a freed slot or at most 65535 live allocations, else trying the next slab or creating one, and write each material slot's resource indices into the slab's index tables.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/material_bind_groups.rs:2198`, `crates/bevy_render/src/material_bind_groups.rs:959`, `crates/bevy_render/src/material_bind_groups.rs:1091`, `crates/bevy_render/src/material_bind_groups.rs:836`, `crates/bevy_render/src/render_resource/bindless.rs:32`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/material_bind_groups.rs:2198`, `crates/bevy_render/macros/src/as_bind_group.rs:990`, `crates/bevy_render/src/material_bind_groups.rs:2747`, `crates/bevy_render/src/material_bind_groups.rs:959`, `crates/bevy_render/src/material_bind_groups.rs:1091`, `crates/bevy_render/src/material_bind_groups.rs:1105`, `crates/bevy_render/src/material_bind_groups.rs:836`, `crates/bevy_render/src/render_resource/bindless.rs:32`, `crates/bevy_render/src/render_resource/bindless.rs:307`.
 
 Bridge ops: none (host-free); bridge gaps: `binding-arrays`.
 
@@ -480,9 +492,11 @@ Bridge ops: none (host-free); bridge gaps: `binding-arrays`.
 
 ### Requirement: HRN-089 GPU readback
 
-When an entity holds a Readback component, the Hearth renderer shall copy the named texture, buffer or buffer range to the CPU after the frame renders and trigger ReadbackComplete on that entity with the bytes.
+While an entity holds a Readback component, the Hearth renderer shall copy the texture, the whole buffer or the buffer range into a mappable buffer after the render commands of each frame whose named texture or buffer is prepared, and trigger ReadbackComplete on that entity with the copied bytes during a later extraction.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/gpu_readback.rs:294`, `crates/bevy_render/src/renderer/mod.rs:104`, `crates/bevy_render/src/gpu_readback.rs:401`, `crates/bevy_render/src/gpu_readback.rs:275`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/gpu_readback.rs:294`, `crates/bevy_render/src/renderer/mod.rs:104`, `crates/bevy_render/src/gpu_readback.rs:401`, `crates/bevy_render/src/gpu_readback.rs:275`, `crates/bevy_render/src/gpu_readback.rs:82`, `crates/bevy_render/src/gpu_readback.rs:305`, `crates/bevy_render/src/gpu_readback.rs:335`.
+
+Known Bevy quirk: texture readback bytes keep wgpu's row padding, each row rounded up to a multiple of 256 bytes, `crates/bevy_render/src/gpu_readback.rs:431`.
 
 Bridge ops: none (host-free); bridge gaps: `gl_read_pixels_arena`, `gl_get_buffer_sub_data_arena`, `gl_fence_sync`.
 
@@ -492,6 +506,12 @@ Bridge ops: none (host-free); bridge gaps: `gl_read_pixels_arena`, `gl_get_buffe
 - **WHEN** one frame renders and the copy completes
 - **THEN** ReadbackComplete fires on the entity with bytes 1, 2, 3, 4
 
+#### Scenario: Edge case
+
+- **GIVEN** an entity with a texture readback of an image that is not prepared yet
+- **WHEN** one frame renders and the image is prepared before the next frame
+- **THEN** no copy is issued in the first frame and the copy is issued in the next frame
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
@@ -500,26 +520,82 @@ Bridge ops: none (host-free); bridge gaps: `gl_read_pixels_arena`, `gl_get_buffe
 
 ### Requirement: HRN-090 One-shot readback
 
-When an entity holds ReadbackOnce, the Hearth renderer shall remove the Readback and ReadbackOnce components from that entity in the First schedule of the next update, without checking whether a readback was requested or completed.
+When an entity holds ReadbackOnce, the Hearth renderer shall issue its readback copy once, in the first frame whose source is prepared, and despawn the entity after triggering its first ReadbackComplete.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/gpu_readback.rs:58`, `crates/bevy_render/src/gpu_readback.rs:145`, `crates/bevy_app/src/sub_app.rs:575`, `crates/bevy_app/src/main_schedule.rs:290`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/gpu_readback.rs:118`, `crates/bevy_render/src/gpu_readback.rs:58`, `crates/bevy_render/src/gpu_readback.rs:145`, `crates/bevy_app/src/sub_app.rs:575`, `crates/bevy_app/src/main_schedule.rs:290`.
+
+Deviation from Bevy v0.20.1: Bevy removes Readback and ReadbackOnce in the next First schedule without checking whether a copy was issued or completed and never despawns the entity, so a ReadbackOnce spawned in Startup never fires, contradicting the ReadbackOnce doc comment that the entity is despawned after the first ReadbackComplete, `crates/bevy_render/src/gpu_readback.rs:118`, `crates/bevy_render/src/gpu_readback.rs:145`.
 
 Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an entity given ReadbackOnce for a prepared texture during Update
-- **WHEN** that frame and the next update run
-- **THEN** the components are gone after the next First schedule and ReadbackComplete fires at most once
+- **GIVEN** an entity spawned during Update with ReadbackOnce for a prepared 4-byte buffer holding 1, 2, 3, 4
+- **WHEN** updates run until the copy completes and two more updates run
+- **THEN** ReadbackComplete fires exactly once with bytes 1, 2, 3, 4 and the entity is despawned after it
 
 #### Scenario: Edge case
 
-- **GIVEN** an entity spawned with ReadbackOnce during Startup
-- **WHEN** the first update runs
-- **THEN** First removes both components before extraction and no ReadbackComplete fires
+- **GIVEN** an entity spawned with ReadbackOnce for a prepared buffer during Startup
+- **WHEN** updates run until the copy completes
+- **THEN** ReadbackComplete fires exactly once and the entity is then despawned
 
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HRN-090 fails
+
+### Requirement: HRN-257 Pipeline statistics diagnostics
+
+Where the render diagnostics plugin is added and the device reports the PIPELINE_STATISTICS_QUERY feature, the Hearth diagnostics shall record for each of the first 128 pass spans of a frame the vertex_shader_invocations, clipper_invocations, clipper_primitives_out and fragment_shader_invocations counts under render/<span path>/ for a render pass and the compute_shader_invocations count for a compute pass.
+
+Source: Bevy v0.20.1 `crates/bevy_render/src/diagnostic/internal.rs:261`, `crates/bevy_render/src/diagnostic/internal.rs:353`, `crates/bevy_render/src/diagnostic/internal.rs:463`, `crates/bevy_render/src/diagnostic/internal.rs:642`, `crates/bevy_render/src/diagnostic/internal.rs:671`, `crates/bevy_render/src/diagnostic/mod.rs:159`.
+
+Bridge ops: none (host-free); bridge gaps: `native-gpu-host`.
+
+#### Scenario: Acceptance
+
+- **GIVEN** the render diagnostics plugin on a device with PIPELINE_STATISTICS_QUERY and a render pass span named main_pass
+- **WHEN** one frame renders and the statistics buffer is mapped
+- **THEN** the diagnostics hold render/main_pass/vertex_shader_invocations, clipper_invocations, clipper_primitives_out and fragment_shader_invocations and no compute_shader_invocations entry
+
+#### Scenario: Edge case
+
+- **GIVEN** the render diagnostics plugin on a WebGL2 device, which lacks PIPELINE_STATISTICS_QUERY, and a render pass span named main_pass
+- **WHEN** one frame renders and the next update runs
+- **THEN** only render/main_pass/elapsed_cpu is recorded for that span
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-257 fails
+
+### Requirement: HRN-258 Readback failures without process exit
+
+If a Readback buffer range ends past the end of its buffer or mapping a readback buffer fails, then the Hearth renderer shall log an error, issue or deliver no data for that request and trigger no ReadbackComplete for it, and keep running.
+
+Source: Bevy v0.20.1 `crates/bevy_render/src/gpu_readback.rs:337`, `crates/bevy_render/src/gpu_readback.rs:341`, `crates/bevy_render/src/gpu_readback.rs:408`, `crates/bevy_render/src/gpu_readback.rs:409`.
+
+Deviation from Bevy v0.20.1: Bevy panics on a range past the buffer end and on a failed map, terminating the process, `crates/bevy_render/src/gpu_readback.rs:341`, `crates/bevy_render/src/gpu_readback.rs:409`.
+
+Bridge ops: none (host-free); bridge gaps: `gl_get_buffer_sub_data_arena`, `gl_fence_sync`.
+
+#### Scenario: Acceptance
+
+- **GIVEN** an entity with Readback buffer_range of start 8 and size 8 on a 12-byte buffer
+- **WHEN** one frame renders and two more updates run
+- **THEN** an error is logged, no ReadbackComplete fires for the entity and the app keeps running
+
+#### Scenario: Edge case
+
+- **GIVEN** an entity with Readback buffer_range of start 4 and size 8 on a 12-byte buffer
+- **WHEN** one frame renders and the copy completes
+- **THEN** ReadbackComplete fires with the 8 bytes at offsets 4 to 11 and no error is logged
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HRN-258 fails
