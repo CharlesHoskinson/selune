@@ -1,0 +1,191 @@
+# Hearth ECS resources
+
+## ADDED Requirements
+
+### Requirement: HEA-108 Resource scope
+
+When a resource scope runs, the Hearth world shall remove the resource for the duration of the closure and reinsert it with the changes made by the closure after the closure returns.
+
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2876`.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a world with resource R(0)
+- **WHEN** a scope sets R to 1 and checks R inside the scope
+- **THEN** R is absent inside the scope and R(1) is present afterwards
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that leaves R in the world during the scope
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-108 fails
+
+Bevy tests used as scenario evidence: `resource_scope`, `resource_scope_resources_cleared`, `resource_query_after_resource_scope`, `resource_scope_ticks`, `entity_mut_resource_scope`.
+
+### Requirement: HEA-109 Resource scope on a missing resource
+
+If a resource scope is requested through the fallible call for an absent resource, then the Hearth world shall return no value without running the closure.
+
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2894`.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a world without resource R
+- **WHEN** a fallible scope over R runs
+- **THEN** no value is returned and the closure did not run
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that runs the closure with a default R
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-109 fails
+
+### Requirement: HEA-110 Resource scope on a failing closure
+
+If the closure of a resource scope fails with an error, then the Hearth world shall reinsert the resource before it propagates the error.
+
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2876`.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a world with resource R(0)
+- **WHEN** a scope sets R to 1 and then raises an error
+- **THEN** the error reaches the caller and R(1) is present
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that loses R when the closure fails
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-110 fails
+
+### Requirement: HEA-111 Init does not overwrite
+
+When a resource is initialised while a value of that resource already exists, the Hearth world shall keep the existing value.
+
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2045`.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a world with resource R(5) whose default is R(0)
+- **WHEN** R is initialised
+- **THEN** R holds 5
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that replaces R with its default
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-111 fails
+
+Bevy tests used as scenario evidence: `init_resource_does_not_overwrite`, `init_non_send_does_not_overwrite`.
+
+### Requirement: HEA-112 Resource change detection
+
+The Hearth world shall report whether a resource was added or changed after the last change tick of the world.
+
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2234`.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** resource R inserted before the last change tick and resource S mutated after it
+- **WHEN** added and changed states are read
+- **THEN** R reports neither and S reports changed
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that reports every resource as changed
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-112 fails
+
+### Requirement: HEA-113 Resources live on resource entities
+
+When a resource is inserted, the Hearth world shall store the resource on one resource entity that holds the resource marker, and return that entity for the resource type.
+
+Source: Bevy v0.20.1 `bevy_ecs/src/resource.rs:99` (behaviour); type or entry point `bevy_ecs/src/resource.rs:124`.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** an empty world
+- **WHEN** resource R is inserted twice
+- **THEN** one entity holds R and the resource marker, and the resource-entity lookup of R returns it
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that spawns a new resource entity on each insert
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-113 fails
+
+Bevy tests used as scenario evidence: `unique_resource_entities`, `is_resource_presence`, `world_resource_entity`.
+
+### Requirement: HEA-114 Fallible access to a missing resource
+
+If a resource is absent, then the Hearth world shall return no value or a resource-fetch error from each fallible resource accessor.
+
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2167` (behaviour); type or entry point `bevy_ecs/src/world/error.rs:66`.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a world without resource R
+- **WHEN** R is fetched through the fallible read and write accessors
+- **THEN** both return no value
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that returns a default R
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-114 fails
+
+### Requirement: HEA-115 Resources by component id
+
+When a resource is inserted, fetched or removed by component id, the Hearth world shall give the same result as the typed call for the resource with that id.
+
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3554`.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a resource R inserted by type
+- **WHEN** R is read by its component id, mutated by id and removed by id
+- **THEN** each call sees the same value as the typed calls
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that reads a different store for by-id calls
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-115 fails
+
+Bevy tests used as scenario evidence: `get_multiple_dynamic_resources`, `get_resource_by_id`, `get_resource_mut_by_id`, `iter_resources`, `iter_resources_mut`.
+
+### Requirement: HEA-116 Filtered resources
+
+The Hearth filtered resources view shall return the resources that its access set declares and an access error for every other resource.
+
+Source: Bevy v0.20.1 `bevy_ecs/src/world/filtered_resource.rs:149` (behaviour); type or entry point `bevy_ecs/src/world/filtered_resource.rs:122`.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** resources R and S and a filtered view that declares read access to R
+- **WHEN** R and S are read through the view
+- **THEN** R is returned and S gives an access error
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that grants access to S
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-116 fails
