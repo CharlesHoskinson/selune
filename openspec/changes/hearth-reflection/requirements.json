@@ -4,8 +4,8 @@
     {
       "id": "HRF-204",
       "uid": "8ff63ca5-d37c-438e-83a8-d358cf077d22",
-      "statement": "When the settings plugin is built, the Hearth settings plugin shall load every registered settings group from its settings file and insert the loaded values as resources before any later plugin builds.",
-      "statement_digest": "sha256-ears-utf8-v1:031e3fa94956aa7fe884e87b117f40abeb70a10c9652dab57903010fbc07ab18",
+      "statement": "When the settings plugin is built with an app type registry present, the Hearth settings plugin shall load each settings file of the registered settings groups during the build and apply its values to each group resource, starting from the default value for a group with no resource.",
+      "statement_digest": "sha256-ears-utf8-v1:a77f72e2814150328d36bb8cd2dc1c248e7f5e119443e74ae01ac0140c13c66f",
       "specification": "specs/settings/spec.md#requirement-hrf-204-settings-load-on-plugin-build",
       "check": [
         "bash",
@@ -18,8 +18,8 @@
     {
       "id": "HRF-205",
       "uid": "dfb0d8b7-af52-4cf0-bb84-fc56ec7ed3d6",
-      "statement": "If a settings file named by a registered settings group does not exist in storage, then the Hearth settings plugin shall insert the default value of each settings group of that file and log a warning that names the file.",
-      "statement_digest": "sha256-ears-utf8-v1:c034652f86230d2736777e081d54decf5e7f547952010063c36603e3099f0654",
+      "statement": "If the settings file of a registered settings group is not found in storage, then the Hearth settings plugin shall log a warning naming the file with its toml extension, insert the default value of each group of that file that has no resource, and leave existing resources unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:6fc922e129a48d250f6c9b0c3c7ac12490b57cd7f3c4be8502a3b807c37a57ee",
       "specification": "specs/settings/spec.md#requirement-hrf-205-missing-settings-file-yields-defaults",
       "check": [
         "bash",
@@ -32,8 +32,8 @@
     {
       "id": "HRF-206",
       "uid": "1a843f0d-75ec-4d25-a2fa-5952d7d410fd",
-      "statement": "The Hearth settings plugin shall store each settings group as a top-level TOML section named by its group name, in the file named by its settings source or, for a group without a source, in the file named settings.",
-      "statement_digest": "sha256-ears-utf8-v1:fa2c66e157b231e6ae26256e971714c1dbc21f2a06d16ef6f0fbe2e8198d4e58",
+      "statement": "The Hearth settings plugin shall place each settings group in the file named by its settings source, or in the file named settings by default, as a top-level TOML section named by its group name, which defaults to the snake case type name.",
+      "statement_digest": "sha256-ears-utf8-v1:84904bf322fd14ae41dd122b1bf38629360450657b2d8cb74adc9e51d3af557c",
       "specification": "specs/settings/spec.md#requirement-hrf-206-settings-group-naming-and-file-grouping",
       "check": [
         "bash",
@@ -46,8 +46,8 @@
     {
       "id": "HRF-207",
       "uid": "17384c90-6262-487a-a39f-4ee6b6862b68",
-      "statement": "When two settings groups declare the same group name, the Hearth settings plugin shall write the fields of both groups into one merged TOML section and load each group from that section.",
-      "statement_digest": "sha256-ears-utf8-v1:a67bbaeb08cb208c3c1ad761c2aba22f19cdb204515475ba1ee4cdcfceec98a9",
+      "statement": "When two settings groups declare the same group name and both serialize to tables, the Hearth settings plugin shall merge their keys into one TOML section and load each group from that shared section, ignoring keys that match none of its fields.",
+      "statement_digest": "sha256-ears-utf8-v1:09e77a5fb5ca8b244bfdd37637f26c2b1b857eef7e232407563d46af396cb84a",
       "specification": "specs/settings/spec.md#requirement-hrf-207-settings-groups-sharing-a-section-merge",
       "check": [
         "bash",
@@ -60,8 +60,8 @@
     {
       "id": "HRF-208",
       "uid": "94ab3f66-415f-4610-96ed-e1e9206e8772",
-      "statement": "Where a settings group is an enum with a settings key name, the Hearth settings plugin shall store the enum value as a single key-value pair under that key inside the group section.",
-      "statement_digest": "sha256-ears-utf8-v1:cb160c9ded3b53861f678bb653ec922adcb2c341689f4d6b23c0e429ab65993d",
+      "statement": "Where a settings group has a settings key name, the Hearth settings plugin shall save its serialized value as the single entry under that key inside the group section and load it from that key, or from the whole section for a section lacking that key.",
+      "statement_digest": "sha256-ears-utf8-v1:b8cfd0d22f57edb11005d29c805eee866ac9b0d7adafe2c00f4faf35d0833c80",
       "specification": "specs/settings/spec.md#requirement-hrf-208-enum-settings-groups-use-a-key",
       "check": [
         "bash",
@@ -74,8 +74,8 @@
     {
       "id": "HRF-209",
       "uid": "1ebbb8ea-5533-44a2-b046-68bfb88adfa1",
-      "statement": "When a settings section omits a field of its settings group, the Hearth settings plugin shall keep the current value of that field and apply only the fields present in the section.",
-      "statement_digest": "sha256-ears-utf8-v1:69a2f7e72ba030faefccab909bfdbfc523c3d6fbb56047aaad0907d6c4384426",
+      "statement": "When a settings section is applied to a struct settings group, the Hearth settings plugin shall set each field whose name appears in the section and deserializes, and keep the current value of every other field.",
+      "statement_digest": "sha256-ears-utf8-v1:bbbeb1b3016273c33fd865c4a16c109421ff1bf5ddbd1ebe022058b41c740d9b",
       "specification": "specs/settings/spec.md#requirement-hrf-209-partial-settings-keep-missing-fields",
       "check": [
         "bash",
@@ -88,8 +88,8 @@
     {
       "id": "HRF-210",
       "uid": "d6e47e57-1e4d-4d94-a5c7-e9d00993f289",
-      "statement": "When a settings section holds an empty table for an optional field, the Hearth settings plugin shall set that field to none.",
-      "statement_digest": "sha256-ears-utf8-v1:4d1388754a25bc4e25a40fac10ee346a0dbee43c3c317653fb17c352c697d58f",
+      "statement": "When a settings section holds an empty table for an optional field of a struct settings group, the Hearth settings plugin shall set that field to none, matching the empty table it writes for a saved none value.",
+      "statement_digest": "sha256-ears-utf8-v1:1f2a4e2054b698986a540d54569a81208b7cd377bf0d23de50425056054aeb06",
       "specification": "specs/settings/spec.md#requirement-hrf-210-optional-settings-fields",
       "check": [
         "bash",
@@ -102,8 +102,8 @@
     {
       "id": "HRF-211",
       "uid": "1fecc425-2243-456c-8823-dd9bf552d656",
-      "statement": "When settings resources are saved and the saved TOML is loaded into a world without those resources, the Hearth settings plugin shall recreate resources equal to the saved values.",
-      "statement_digest": "sha256-ears-utf8-v1:ab1d521c2c0f3975b54c22c273a3fd18232dea20187ea2415a59772b16be9ac5",
+      "statement": "When settings resources are saved to TOML and that TOML is applied to a world, the Hearth settings plugin shall leave each settings resource equal to its saved value, whether the resource was absent or held another value.",
+      "statement_digest": "sha256-ears-utf8-v1:9afa19d43160c0ce183a531293e0f154bb9735db590e69be0ca7a8c2c8421fdd",
       "specification": "specs/settings/spec.md#requirement-hrf-211-settings-round-trip",
       "check": [
         "bash",
@@ -116,8 +116,8 @@
     {
       "id": "HRF-212",
       "uid": "38eb1829-22ba-47f1-ac8d-9a619d776695",
-      "statement": "When a save-if-changed command runs, the Hearth settings plugin shall write only the settings files that hold a settings resource changed since the last load or save.",
-      "statement_digest": "sha256-ears-utf8-v1:b9b038a712f755a3f2794631bd7dc2adfb7631d0408ec90c22d40fcfc7f40169",
+      "statement": "When a save-if-changed command runs, the Hearth settings plugin shall write only the settings files holding a resource changed since that file was last loaded or saved, and then mark every settings file as saved at the current tick.",
+      "statement_digest": "sha256-ears-utf8-v1:f67fa864b283050119ef82239e40052e18f46b23eddbbb57bf854b53ff11ca2e",
       "specification": "specs/settings/spec.md#requirement-hrf-212-save-only-changed-settings-files",
       "check": [
         "bash",
@@ -144,8 +144,8 @@
     {
       "id": "HRF-214",
       "uid": "ea8bafc6-8257-41aa-b327-8ac4113c9a99",
-      "statement": "When a deferred save command with delay D is issued, the Hearth settings plugin shall restart its one-shot save timer with duration D, measured on the unscaled app clock.",
-      "statement_digest": "sha256-ears-utf8-v1:d55336b34d0bfa8649dccfde514781d5b884c116d51de43d468ff2ad297637da",
+      "statement": "When a deferred save command with delay D is issued, the Hearth settings plugin shall set its one-shot save timer to duration D, reset its elapsed time to zero and unpause it, with D defaulting to 1 second.",
+      "statement_digest": "sha256-ears-utf8-v1:931210cd0f2205329f4d0f85516f442049038e77a905dd0d1e80d204c7dcdd17",
       "specification": "specs/settings/spec.md#requirement-hrf-214-deferred-save-debounce",
       "check": [
         "bash",
@@ -158,8 +158,8 @@
     {
       "id": "HRF-215",
       "uid": "159fe46c-7a76-4fdb-af23-10ad477cab0a",
-      "statement": "When the deferred save timer finishes, the Hearth settings plugin shall run one save-if-changed command.",
-      "statement_digest": "sha256-ears-utf8-v1:05a348acd52bbb8006a79f2ddd712d3fd9b3389c3ead43f531ad64917176524c",
+      "statement": "When the deferred save timer, ticked in each PostUpdate run by the real-time clock delta, finishes, the Hearth settings plugin shall queue one asynchronous save-if-changed command.",
+      "statement_digest": "sha256-ears-utf8-v1:a6bf7dd141af0dff81d06662c44527e26957ac9d29ee0dac7d2de17345271f8e",
       "specification": "specs/settings/spec.md#requirement-hrf-215-deferred-save-timer-fires-a-save",
       "check": [
         "bash",
@@ -172,8 +172,8 @@
     {
       "id": "HRF-216",
       "uid": "84a373f5-3dae-4e81-ae70-3703bfbf18ff",
-      "statement": "If a registered type carries settings group type data without default type data, then the Hearth settings plugin shall stop building with an error that names every such type.",
-      "statement_digest": "sha256-ears-utf8-v1:ef0ba1c7b86bdd5bda35ea491006b7daed264034323198649a66ae7337a19245",
+      "statement": "If any registered type carries settings group type data without default type data, then the Hearth settings plugin shall abort the build with one error message holding one line per such type that names its type path.",
+      "statement_digest": "sha256-ears-utf8-v1:30e69dbe0018812ec5898525493f24532897ec7c86bff0cc5b708a0a6a749874",
       "specification": "specs/settings/spec.md#requirement-hrf-216-settings-group-without-default-is-rejected",
       "check": [
         "bash",
@@ -186,8 +186,8 @@
     {
       "id": "HRF-217",
       "uid": "b3421f73-7e6f-42d6-892d-efd7e174c213",
-      "statement": "Where the target is MoonBit native, the Hearth settings plugin shall write each settings file to a temporary file named after the file with suffix toml.new under the application directory of the preferences directory and then rename it over the settings file.",
-      "statement_digest": "sha256-ears-utf8-v1:ef2c818efaaa5d304e6a96e1f9400bf35ac1133e7087fe6ad71d13be14893a02",
+      "statement": "Where the target is MoonBit native and a preferences directory exists, the Hearth settings plugin shall ensure the application directory under it exists, write each settings file to a sibling file with suffix toml.new, and rename that file over the file with suffix toml.",
+      "statement_digest": "sha256-ears-utf8-v1:f30120fb6c7f818dbc0fed4d0023e06d3514506053165deda1d7402a671d7d50",
       "specification": "specs/settings/spec.md#requirement-hrf-217-native-settings-file-location-and-atomic-write",
       "check": [
         "bash",
@@ -214,8 +214,8 @@
     {
       "id": "HRF-219",
       "uid": "b1d3ed26-c648-47d9-9f8f-b4e6a025b9d8",
-      "statement": "If stored settings text does not parse as a TOML table, then the Hearth settings plugin shall log an error and load the file as missing.",
-      "statement_digest": "sha256-ears-utf8-v1:42695801ec5f71dbb5fb17176084ff3b4be4a7bb337bd8dcba22c0cc922ebf85",
+      "statement": "If stored settings text does not parse as a TOML table, then the Hearth settings plugin shall log an error and treat the file as not found, so groups without a resource get defaults and existing resources keep their values.",
+      "statement_digest": "sha256-ears-utf8-v1:5f3c15b15127f8456b56bbcfd8da7c7a5fc76e1bd9f1a77044779d13a60bbccc",
       "specification": "specs/settings/spec.md#requirement-hrf-219-malformed-settings-text",
       "check": [
         "bash",
@@ -228,8 +228,8 @@
     {
       "id": "HRF-001",
       "uid": "630fa70b-f6f6-47bc-8586-a79dea875265",
-      "statement": "When a reflected value is asked for its reflect view, the Hearth reflect module shall return the view variant of the value kind, one of struct, tuple struct, tuple, list, array, map, set, enum, function or opaque, for shared, mutable and owned access.",
-      "statement_digest": "sha256-ears-utf8-v1:7540534e2e0fdaba15498955b097cb4e600485e016b4c7737361a7626a51c9fe",
+      "statement": "When a reflected value is asked for its reflect view, the Hearth reflect module shall return, for shared, mutable and owned access, the view variant of its kind: struct, tuple struct, tuple, list, array, map, set, enum, opaque, or function with the functions feature.",
+      "statement_digest": "sha256-ears-utf8-v1:b6dac870b4c013878f4dfd1f9534bdee55a5fcb68f14bd203e44515f45f40af0",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-001-reflect-kind-views",
       "check": [
         "bash",
@@ -270,8 +270,8 @@
     {
       "id": "HRF-004",
       "uid": "de16e443-c5c1-44d3-9050-07fa517bea6b",
-      "statement": "If a reflected value is downcast to a type other than its concrete type, then the Hearth reflect module shall return no value.",
-      "statement_digest": "sha256-ears-utf8-v1:104f99fb884e02bde53508db3b9d9e0b095cc142151bb731afa65b7102cfb5a5",
+      "statement": "If a reflected value is downcast to a type other than its concrete type, then the Hearth reflect module shall return no value for a downcast by reference and return the original value unchanged for a consuming downcast.",
+      "statement_digest": "sha256-ears-utf8-v1:5bc0f5e4fc0720013c752c42cd5b976795a1e61270f0657155b2fde7e310c554",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-004-downcast-to-another-type",
       "check": [
         "bash",
@@ -312,8 +312,8 @@
     {
       "id": "HRF-007",
       "uid": "fc1d170c-b820-459f-a60a-1a05995ebc2b",
-      "statement": "When a reflected value is applied to a target of the same kind, the Hearth reflect module shall overwrite each target field, element or entry that the applied value holds and leave every other part of the target unchanged.",
-      "statement_digest": "sha256-ears-utf8-v1:834eb1f3d86415a1ca0021780ac084e58a41f4910d9bc419b22bb8ac0121b01f",
+      "statement": "When a reflected value is applied to a target of the same kind, the Hearth reflect module shall update the target in place, applying matching fields and elements recursively, appending extra list elements and making map and set entries match the applied value.",
+      "statement_digest": "sha256-ears-utf8-v1:b38b8dde32dd38ebeabceb6c4a143a40f4a4c90c3b59933eb003d30f9ca3edf8",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-007-apply-patches-a-value",
       "check": [
         "bash",
@@ -326,8 +326,8 @@
     {
       "id": "HRF-008",
       "uid": "01214198-90bd-41d7-9f0c-d0c3e8adf5ad",
-      "statement": "If a reflected value is applied with try apply to a target of a different kind, a different type or a different array size, then the Hearth reflect module shall return an apply error that names the mismatch.",
-      "statement_digest": "sha256-ears-utf8-v1:8e1e005fa8eaaea8e2689a11d96c71dfd02764df96c5e2da7e4ead7592fbe0e0",
+      "statement": "If try apply cannot apply a reflected value to a target, then the Hearth reflect module shall return an apply error for mismatched kinds, mismatched types, different array sizes, a missing enum field, an unknown variant or a clone failure.",
+      "statement_digest": "sha256-ears-utf8-v1:4e5344b43d102cc4410cd61037b4bc3b46b7a1c42c6984fcd580ccf34807942f",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-008-try-apply-reports-mismatches",
       "check": [
         "bash",
@@ -368,8 +368,8 @@
     {
       "id": "HRF-011",
       "uid": "a795abd8-7bf3-44df-b82f-a56e39bfa844",
-      "statement": "The Hearth reflect module shall provide for every reflected value its represented type information, its reflect kind, its dynamic flag and the operations apply, try apply, to dynamic, clone, hash, equality, ordering and debug formatting.",
-      "statement_digest": "sha256-ears-utf8-v1:89a51a443e1ffa1865f210c827a330c30bd88f5de0009631260a7be52e252ff3",
+      "statement": "The Hearth reflect module shall provide for every reflected value its represented type, kind views, dynamic flag, full reflect conversion, apply, try apply, to dynamic, reflect clone, debug formatting, and hash, equality and ordering that default to no answer.",
+      "statement_digest": "sha256-ears-utf8-v1:8f87639b78aa05efa8d8ce5989bcaf71c59485ca7f492d256c2f7675794e2f69",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-011-partial-reflect-contract",
       "check": [
         "bash",
@@ -382,8 +382,8 @@
     {
       "id": "HRF-012",
       "uid": "52e2e856-fda4-4250-960d-a4507426e8ce",
-      "statement": "When a concrete reflected value is converted to its dynamic form, the Hearth reflect module shall return a dynamic value of the same kind that holds equal contents, reports itself as dynamic and represents the type information of the source type.",
-      "statement_digest": "sha256-ears-utf8-v1:8a9ecbbc57c7d04fbe829f3d3e5f9a2fe272b6cddd488efb1c6360fe112fae48",
+      "statement": "When a reflected value is converted to its dynamic form, the Hearth reflect module shall return a dynamic value of the same kind and represented type with converted contents, cloning opaque values, or the clone error of any uncloneable nested opaque value.",
+      "statement_digest": "sha256-ears-utf8-v1:4e054fe234cda8a5502d7355cbd4e6d22848f0933eeccc4efaf67e6043a06227",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-012-to-dynamic-keeps-the-represented-type",
       "check": [
         "bash",
@@ -396,8 +396,8 @@
     {
       "id": "HRF-013",
       "uid": "209a8436-9c9e-42cb-809f-a22796dc59a7",
-      "statement": "If a dynamic value is given a represented type whose kind differs from the dynamic value kind, then the Hearth reflect module shall reject the represented type with a panic that names both kinds.",
-      "statement_digest": "sha256-ears-utf8-v1:263bd4cda9db609325128df5a5324d4cf0f45636103191ccfe5c40e272d32d71",
+      "statement": "If a dynamic value is given a represented type whose kind differs from the dynamic value kind, then the Hearth reflect module shall panic with a message that names the expected type info kind and the received type info.",
+      "statement_digest": "sha256-ears-utf8-v1:740ecd22f682558cccab6007a39131b05c82fa83e0bfc54d3bb437acb7d8f2b6",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-013-represented-type-must-match-the-kind",
       "check": [
         "bash",
@@ -410,8 +410,8 @@
     {
       "id": "HRF-014",
       "uid": "01e8f9de-63e7-4412-8f13-0f9545cf1490",
-      "statement": "When a reflected value is cloned with reflect clone, the Hearth reflect module shall return a new concrete value of the same type that equals the source, produced by the custom clone function of the type in the case that the type declares one.",
-      "statement_digest": "sha256-ears-utf8-v1:06de04669251dee59aeebb218269df7fc4e5e17da2a1a4f1db563305e33416e4",
+      "statement": "When a reflected value is cloned with reflect clone, the Hearth reflect module shall return a new concrete value of the same type, using the container-level clone function of the type, or else cloning each field with reflect clone or its field clone attribute.",
+      "statement_digest": "sha256-ears-utf8-v1:e259463b6b2ba108cd9633b980ca28511ea7e1bd6b827e5dc67f77cdc7561fef",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-014-reflect-clone-of-a-value",
       "check": [
         "bash",
@@ -424,8 +424,8 @@
     {
       "id": "HRF-015",
       "uid": "e3c46bf2-00ef-4eba-919f-39a1ba965bc1",
-      "statement": "If a reflected value cannot be cloned because its type has no clone implementation, opts out of cloning or holds an ignored field without a clone attribute, then the Hearth reflect module shall return a clone error that names the type path and, for a field, the field and variant.",
-      "statement_digest": "sha256-ears-utf8-v1:18cc7699fd4e8455c5892c543d56cb333487ebf2677ae84f70cc44ce7faf537c",
+      "statement": "If a reflected value cannot be cloned with reflect clone, then the Hearth reflect module shall return a not-implemented clone error with the type path, or for an ignored field without a clone attribute a field-not-cloneable error with field, optional variant and container type path.",
+      "statement_digest": "sha256-ears-utf8-v1:eaff724c6463b3beb7ac919e3e6ad207460ce79ac854241ffd962e00bb12ddfc",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-015-reflect-clone-errors",
       "check": [
         "bash",
@@ -438,8 +438,8 @@
     {
       "id": "HRF-016",
       "uid": "6831f176-fb9c-4c3a-b089-9cc550338367",
-      "statement": "When two reflected values are compared for equality, the Hearth reflect module shall compare structured kinds field by field, element by element or entry by entry, compare opaque values with their registered equality, and return no answer for an opaque type without equality.",
-      "statement_digest": "sha256-ears-utf8-v1:2772528de8928dad26b8c2cc3a16dc03a4147e64b269ae5ce7577c8143472243",
+      "statement": "When two reflected values are compared for equality, the Hearth reflect module shall compare structured kinds part by part, return false for a different kind or size, use the registered equality of opaque values, and return no answer for any part without equality.",
+      "statement_digest": "sha256-ears-utf8-v1:8b09c8cd47d7251e9732c43a24a79f2ce242f9a4cc0c6f0a079b1e6bbbc2cead",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-016-reflect-partial-equality",
       "check": [
         "bash",
@@ -452,8 +452,8 @@
     {
       "id": "HRF-017",
       "uid": "6a02dc22-2e07-4aef-abc7-a6fc03e54818",
-      "statement": "When two reflected values are ordered, the Hearth reflect module shall order structured kinds lexicographically by field, element, entry or variant index, order opaque values with their registered ordering, and give no ordering for opaque values without ordering, for NaN floats and for mismatched kinds or variant shapes.",
-      "statement_digest": "sha256-ears-utf8-v1:5d9cd7ccf7e315e0bc9a419ea0a88a64543c5a9b515ac852eac267105bacf99f",
+      "statement": "When two reflected values are ordered, the Hearth reflect module shall order sequences and maps lexicographically then by length, order structs, tuples and same-variant enums field by field, and give no ordering for mismatched kinds, sizes or variants, NaN, or values without ordering.",
+      "statement_digest": "sha256-ears-utf8-v1:6160f2667a6901fd86501888a2a2345691a85751781f12a64d2382b9ca92352c",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-017-reflect-partial-ordering",
       "check": [
         "bash",
@@ -466,8 +466,8 @@
     {
       "id": "HRF-018",
       "uid": "cf15ab08-f360-43f2-bf13-469b54b58bc1",
-      "statement": "When a reflected value is hashed, the Hearth reflect module shall return a hash computed with the fixed reflect hasher from the value contents, equal for equal values, and return no hash for a value whose type registers no hash.",
-      "statement_digest": "sha256-ears-utf8-v1:a2075da9cf426a1db246be6acf7b5ba0dcf95578fe82944cec7333681074e1ce",
+      "statement": "When a reflected value is hashed, the Hearth reflect module shall return a hash from the fixed reflect hasher over the type identity and contents, equal for equal values of one type, and return no hash for a type or contained value without a registered hash.",
+      "statement_digest": "sha256-ears-utf8-v1:cbe3b8660432a836665a6944b0b1e4ec9d42d9374e0b7b502fad4e50c1ea32b6",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-018-reflect-hash",
       "check": [
         "bash",
@@ -480,8 +480,8 @@
     {
       "id": "HRF-019",
       "uid": "f4235c47-a8d7-479e-9a74-b2fff9508ab9",
-      "statement": "When a reflected value is debug formatted, the Hearth reflect module shall write the value in the debug layout of its kind or, for a type that declares a custom debug function, the output of that function.",
-      "statement_digest": "sha256-ears-utf8-v1:1f858988f4cd4d9715d58eb9b961807f43f415a7d9a46037603e7611c5658708",
+      "statement": "When a reflected value is debug formatted, the Hearth reflect module shall write the debug layout of its kind with the represented type path, use a registered or custom debug function of the type, and write Reflect with the type path in parentheses for an opaque value without debug.",
+      "statement_digest": "sha256-ears-utf8-v1:475d30fe05dae4b1159f9a6b143c59545e719507c5ce09691b0bf7f17c2558a7",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-019-reflect-debug-formatting",
       "check": [
         "bash",
@@ -494,8 +494,8 @@
     {
       "id": "HRF-020",
       "uid": "b0ed3de2-aac4-411a-9452-51355328c0f8",
-      "statement": "When a reflected value is display formatted, the Hearth reflect module shall write each nested value with its full type path, one indentation level per nesting level, collapsed empty containers, and a truncated form for a type already present among its ancestors.",
-      "statement_digest": "sha256-ears-utf8-v1:d735f5e24e5e1098353bd14394b66e64e50a56e1a53f5b7d5461e40adc9d5470",
+      "statement": "When a reflected value is display formatted, the Hearth reflect module shall prefix structs, tuple structs and enums with their full type path, write opaque values as debug text, indent two spaces per level, collapse empty containers and truncate a type repeated among its ancestors.",
+      "statement_digest": "sha256-ears-utf8-v1:8be2e32a12c59a490abaf40529ec501a575115d0c518e36f1a906d45481abd26",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-020-reflect-display-formatting",
       "check": [
         "bash",
@@ -508,8 +508,8 @@
     {
       "id": "HRF-021",
       "uid": "a84988a8-298a-4638-85e4-2be889d76f29",
-      "statement": "When from reflect is called for type T with a reflected value of matching shape, the Hearth reflect module shall build a T from the value, filling ignored and missing fields from their declared defaults, and return no value for a mismatched shape.",
-      "statement_digest": "sha256-ears-utf8-v1:238875be6bbdbfb18e466e78850a3ba2073c3eaf176d71ff1ce5090def994d2c",
+      "statement": "When from reflect is called for type T with a reflected value of the kind of T, the Hearth reflect module shall build a T from its fields, using defaults for ignored fields and for absent fields with a default, and return no value for another kind or an absent required field.",
+      "statement_digest": "sha256-ears-utf8-v1:4a59411a4ebe84ceea5dbe505217d0b1832f0a8af066251935f7f6129b8d5dcf",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-021-from-reflect-constructs-concrete-values",
       "check": [
         "bash",
@@ -550,8 +550,8 @@
     {
       "id": "HRF-024",
       "uid": "700e830e-a8b4-430c-9149-8681baa23fec",
-      "statement": "When a conversion from type A to type B is registered and a reflected A is converted with the conversion type data of B, the Hearth reflect module shall return the converted B value.",
-      "statement_digest": "sha256-ears-utf8-v1:b1b9f01a94ac690cceb31cd9c8fe1c7004535f97692a24eccedf68fa056423af",
+      "statement": "When a conversion from type A to type B is registered and a reflected A is converted with the conversion type data of B, the Hearth reflect module shall return the converted B value, or the original A value as an error for a failed conversion.",
+      "statement_digest": "sha256-ears-utf8-v1:39274f05f7bf214f85b614718c984d434c566b1dfca3ca6acb4c31c38e15d00e",
       "specification": "specs/reflect-core/spec.md#requirement-hrf-024-type-conversion-type-data",
       "check": [
         "bash",
@@ -578,8 +578,8 @@
     {
       "id": "HRF-026",
       "uid": "cf2e353d-a972-404f-b16a-76e946051482",
-      "statement": "The Hearth reflect module shall give access to each field of a reflected struct by name and by declaration index, report the field count and field names, and iterate the fields in declaration order.",
-      "statement_digest": "sha256-ears-utf8-v1:4d6491fda7c0b0e5024449ee99551f034822c5972ac57196aceee1730834ac1f",
+      "statement": "The Hearth reflect module shall give access to each field of a reflected struct by name and by declaration index, map between field names and indices, report the field count, and iterate the fields as name and value pairs in declaration order.",
+      "statement_digest": "sha256-ears-utf8-v1:5a5a73136c128824a23cf4addd1ee0ba791c9852a776f83b18bc111d9767fc1e",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-026-struct-field-access",
       "check": [
         "bash",
@@ -592,8 +592,8 @@
     {
       "id": "HRF-027",
       "uid": "2f4ede0f-2cff-4a05-90f3-fda9076f5a9d",
-      "statement": "When a field is inserted into or removed from a dynamic struct by name, by index or by predicate, the Hearth reflect module shall update the field values, names and name-to-index map so that every remaining field keeps its relative order and is reachable by name and index.",
-      "statement_digest": "sha256-ears-utf8-v1:e11ea9b059a5e3de09efaec26d1879af02923abdc5357fa12fa72ee444618a5b",
+      "statement": "When a field is inserted into a dynamic struct by name, or removed from it by name, by index or by predicate, the Hearth reflect module shall update the field values, names and name-to-index map so that every remaining field keeps its relative order and is reachable by name and index.",
+      "statement_digest": "sha256-ears-utf8-v1:5010bc8c0944717c64cf2e328d6f0891c767f9e014a05e9ff557c1c73fd86dde",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-027-dynamic-struct-editing",
       "check": [
         "bash",
@@ -606,8 +606,8 @@
     {
       "id": "HRF-028",
       "uid": "94e1dc8a-27a8-431f-98ce-680ffd824671",
-      "statement": "The Hearth reflect module shall give access to each field of a reflected tuple struct by index, report the field count and iterate the fields in declaration order.",
-      "statement_digest": "sha256-ears-utf8-v1:8cf1d4b4077e5e20e6a43dd58014a43237485cafd335d5639bd4f239254d89f4",
+      "statement": "The Hearth reflect module shall give access to each field of a reflected tuple struct by index, report the field count, and iterate the fields in declaration order.",
+      "statement_digest": "sha256-ears-utf8-v1:243c0c1661f9a8de81579aa2350ac9afc8bc9e5eb31bf430bbd1904e1d1d59b6",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-028-tuple-struct-field-access",
       "check": [
         "bash",
@@ -620,8 +620,8 @@
     {
       "id": "HRF-029",
       "uid": "fe811c18-cd40-49a9-b288-3def7af09317",
-      "statement": "The Hearth reflect module shall give access to each element of a reflected tuple by index, report the element count, iterate the elements in order and append elements to a dynamic tuple.",
-      "statement_digest": "sha256-ears-utf8-v1:2d8313a58aeb1b8e99347bd667a8bd6cd8449e324f4504dc64954a449b50ad94",
+      "statement": "The Hearth reflect module shall give access to each element of a reflected tuple by index, report the element count, iterate the elements in order, and append elements to the end of a dynamic tuple.",
+      "statement_digest": "sha256-ears-utf8-v1:3fbc79b0ee79dbb7356f1970e94d1514a875673d50eec75e1b381cb7098d755b",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-029-tuple-field-access",
       "check": [
         "bash",
@@ -634,8 +634,8 @@
     {
       "id": "HRF-030",
       "uid": "9fafcf67-7f2d-415d-909c-36d78f68c61d",
-      "statement": "The Hearth reflect module shall give a reflected list indexed get, insert, remove, push, pop, length and in-order iteration with the semantics of the underlying sequence.",
-      "statement_digest": "sha256-ears-utf8-v1:0b538dd9368b4985535adc3e9453b08455ab758272ebb64d8923ab87d8e0ea36",
+      "statement": "The Hearth reflect module shall give a reflected list get by index, insert at an index up to the length, remove at an in-range index, push, pop, length and front-to-back iteration, with get returning none past the end and pop returning none on an empty list.",
+      "statement_digest": "sha256-ears-utf8-v1:4c7f59eca33a322c365238aeea8ea5db6f258deb533c1735ef119d986d2e2efc",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-030-list-operations",
       "check": [
         "bash",
@@ -648,8 +648,8 @@
     {
       "id": "HRF-031",
       "uid": "03afba98-8bce-4943-b699-64d04cc39dd1",
-      "statement": "When a list value is applied to a reflected list, the Hearth reflect module shall apply each element of the value to the element at the same index and append clones of the excess elements of the value.",
-      "statement_digest": "sha256-ears-utf8-v1:83781be23a2a841d7217d6aee6efe39e228aec88a103c223fbee03999a0b7dd1",
+      "statement": "When a list value is applied to a reflected list, the Hearth reflect module shall apply each element of the value to the target element at the same index, append dynamic clones of the excess value elements, and keep target elements beyond the length of the value.",
+      "statement_digest": "sha256-ears-utf8-v1:4dec837d5406c672f68ef7e83a5190a8659546b423de2967c59bc198da2abbbf",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-031-list-apply",
       "check": [
         "bash",
@@ -662,8 +662,8 @@
     {
       "id": "HRF-032",
       "uid": "466d5cfd-1463-420a-ac0f-b209ccf71126",
-      "statement": "The Hearth reflect module shall give a reflected fixed-size array indexed get, length and in-order iteration, and apply an array value of equal length element by element.",
-      "statement_digest": "sha256-ears-utf8-v1:48c3380a60df5b47b3ca5d353ddf2acf3eb356ba1a0b687eb4b6c15f975f561a",
+      "statement": "The Hearth reflect module shall give a reflected fixed-size array get by index returning none past the end, length and in-order iteration, and apply an array value of equal length element by element.",
+      "statement_digest": "sha256-ears-utf8-v1:eec0eebbe34dae5823201e33da29c825d0de7d8c9b632ee4230eb486d4a360d7",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-032-array-operations",
       "check": [
         "bash",
@@ -676,8 +676,8 @@
     {
       "id": "HRF-033",
       "uid": "c2341f89-38c6-4277-9ab2-d63a7b8a9e8c",
-      "statement": "If an array value of a different length is applied to a reflected array with try apply, then the Hearth reflect module shall return a different-size error with both lengths.",
-      "statement_digest": "sha256-ears-utf8-v1:d05cabcfe1c686b60e86d1b1aba037ad64430e3b920d5ee9205447ddc3aadbbd",
+      "statement": "If an array value of a different length is applied to a reflected array with try apply, then the Hearth reflect module shall return a different-size error that gives the value length as the from size and the target length as the to size, and leave the target unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:47a21449012cba5bcb6843ef4dfd0e2c5301743056dcef5f797daf51ef051780",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-033-array-size-mismatch",
       "check": [
         "bash",
@@ -690,8 +690,8 @@
     {
       "id": "HRF-034",
       "uid": "53241f88-6e14-4a14-9b2a-cb97c035e310",
-      "statement": "The Hearth reflect module shall give a reflected map get by key, insert, remove, length and iteration over its entries with the semantics of the underlying map.",
-      "statement_digest": "sha256-ears-utf8-v1:3d9c8e1ca40a1ed245b4164d56e79dec7093e9b7422f7d05dc69cdd687b5bf38",
+      "statement": "The Hearth reflect module shall give a reflected map get by key, insert that replaces and returns the old value of an existing key, remove that returns the removed value, length and iteration over its entries in no guaranteed order.",
+      "statement_digest": "sha256-ears-utf8-v1:da3084de203284b398728332b32bf4274c374045b9f475298989ac1bcb40faba",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-034-map-operations",
       "check": [
         "bash",
@@ -704,8 +704,8 @@
     {
       "id": "HRF-035",
       "uid": "edfdcca1-8769-4241-a61d-303e932948c6",
-      "statement": "When a map value is applied to a reflected map, the Hearth reflect module shall apply each value entry to the target entry with the same key, insert clones of entries missing from the target and remove target entries whose keys the value lacks.",
-      "statement_digest": "sha256-ears-utf8-v1:e2c019c7c499dd444ef78043322f67c1210e4d62faa34590ff6b9b3aeb48471b",
+      "statement": "When a map value is applied to a reflected map, the Hearth reflect module shall apply each value entry to the target entry with the same key, insert dynamic clones of entries missing from the target, and remove target entries whose keys the value lacks.",
+      "statement_digest": "sha256-ears-utf8-v1:2933489792b70ad6ea7aae0118d64947815629503ba6698373aeb225104252c7",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-035-map-apply",
       "check": [
         "bash",
@@ -718,8 +718,8 @@
     {
       "id": "HRF-036",
       "uid": "82af5d81-b4da-4ddd-9485-d9b3c1b1d9a8",
-      "statement": "The Hearth reflect module shall give a reflected set insert, remove, contains, length and iteration over its values, and apply a set value by making the target hold exactly the values of the applied set.",
-      "statement_digest": "sha256-ears-utf8-v1:d380664b378ef337cedd94a3e5e9a9e0b6e4336bc4dda60ca2fe6bf1bfd734b1",
+      "statement": "The Hearth reflect module shall give a reflected set insert that reports whether the value was new, remove that reports whether the value was present, contains, length and iteration in no guaranteed order, and apply a set value by making the target hold exactly the values of the applied set.",
+      "statement_digest": "sha256-ears-utf8-v1:485d8914092afb6705a5d55e468423c52df140feb62ae5777bea0ec19215bd07",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-036-set-operations",
       "check": [
         "bash",
@@ -732,8 +732,8 @@
     {
       "id": "HRF-037",
       "uid": "129f3d3e-c74d-444a-a44b-939f05a90e4b",
-      "statement": "The Hearth reflect module shall report for a reflected enum value its variant name, variant index, variant type and variant path, and give access to the variant fields by name or index in declaration order.",
-      "statement_digest": "sha256-ears-utf8-v1:e9ca3b225f604d6e9d7d04705f04ee1b3d740d869a5f0d87bbbd596ceeeabcb3",
+      "statement": "The Hearth reflect module shall report for a reflected enum value its variant name, variant index, variant type and variant path, give access to the fields of the current variant by index and, for struct variants only, by name, and iterate those fields in declaration order.",
+      "statement_digest": "sha256-ears-utf8-v1:1b845d532078b98e302aa8085424095b581f0fb5276b163bf3fd06a3246d4f8c",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-037-enum-variant-access",
       "check": [
         "bash",
@@ -746,8 +746,8 @@
     {
       "id": "HRF-038",
       "uid": "0813c7fd-2dbd-4b28-93e2-79aee3c60108",
-      "statement": "When a dynamic enum is given a variant by name or by index with its fields, the Hearth reflect module shall hold that variant with those fields and report the variant name and index.",
-      "statement_digest": "sha256-ears-utf8-v1:5fc764e9d0a31468dbec8a49756e8469e9c155131677330fa656a2ec8cb68647",
+      "statement": "When a dynamic enum is given a variant name and variant data, with or without a variant index, the Hearth reflect module shall hold that name and data, derive the variant type from the data, and take a given variant index or else leave the index as before.",
+      "statement_digest": "sha256-ears-utf8-v1:cdf58ce69885b810d3ad9b404785bce17f470ab25e93252723e124f068de8482",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-038-dynamic-enum-variants",
       "check": [
         "bash",
@@ -760,8 +760,8 @@
     {
       "id": "HRF-039",
       "uid": "2db99380-5a0b-494a-a62e-df719455416e",
-      "statement": "When an enum value is applied to a reflected enum, the Hearth reflect module shall switch the target to the variant of the value and apply the field values of that variant.",
-      "statement_digest": "sha256-ears-utf8-v1:f1e0c30ab26a6894923a182b3efd559899bbfd3a90b55503f5359e9e293d6ca0",
+      "statement": "When an enum value is applied to a reflected enum, the Hearth reflect module shall update the matching fields of the target in place for the same variant name and otherwise switch the target to the variant of the value built from its fields.",
+      "statement_digest": "sha256-ears-utf8-v1:1fb4b4a7dc6be55c61295df34bc0c02d60188c2da622f4a06a854e942a2fae91",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-039-enum-apply-switches-variant",
       "check": [
         "bash",
@@ -774,8 +774,8 @@
     {
       "id": "HRF-040",
       "uid": "c93ae623-9044-461d-ba96-bea39752b26f",
-      "statement": "If an enum value is applied with try apply to a reflected enum and the value is not an enum or names a variant or field the target type lacks, then the Hearth reflect module shall return an apply error.",
-      "statement_digest": "sha256-ears-utf8-v1:6eaf42b012d8a7c2e5e403e5a45cd291033d310f43b6b7ea786086c1d438d27e",
+      "statement": "If an enum target gets a try apply value that is not an enum, names a variant the target type lacks, or lacks a field of the variant it switches to, then the Hearth reflect module shall return a mismatched-kinds, unknown-variant or missing-enum-field apply error respectively.",
+      "statement_digest": "sha256-ears-utf8-v1:e88b863ebe81d0f5e337e2cf23c9a7449c4804f2987e4bef303425fb91607700",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-040-enum-apply-mismatch",
       "check": [
         "bash",
@@ -788,8 +788,8 @@
     {
       "id": "HRF-041",
       "uid": "0ddbe7a1-a6f6-4752-8cb5-e3a5633519df",
-      "statement": "The Hearth reflect module shall make every field, element and variant field iterator advance its index by one per yielded item and report the exact number of remaining items.",
-      "statement_digest": "sha256-ears-utf8-v1:6925ceaf6e6c180b6213d51d16eec28424ceeb50856245a06d60bf2369c3c548",
+      "statement": "The Hearth reflect module shall make every struct field, tuple element, tuple struct field, list, array and enum variant field iterator advance its index by one per yielded item, leave the index unchanged once exhausted, and report the field count minus the index as the exact remaining count.",
+      "statement_digest": "sha256-ears-utf8-v1:50705ad5c7fcb2f7bda77e2e42f09c7a1f4bc15975d730c99c925355096ab7f9",
       "specification": "specs/reflect-containers/spec.md#requirement-hrf-041-field-iterators-report-position",
       "check": [
         "bash",
@@ -802,8 +802,8 @@
     {
       "id": "HRF-042",
       "uid": "891200bb-46b2-4021-892c-8c0b2b4a96be",
-      "statement": "The Hearth reflect module shall provide for every reflected type a static type info of its kind that reports the type, its type path table, its reflect kind, its generics and, for container kinds, the type info of its fields, items, keys, values or variants.",
-      "statement_digest": "sha256-ears-utf8-v1:4181528e24b1e2f449d63707cec2f62be7c41131cc795a7a556008b20ffb3fe4",
+      "statement": "The Hearth reflect module shall provide for every statically typed reflected type one static type info of one of nine kinds (struct, tuple struct, tuple, list, array, map, set, enum, opaque) that reports its type, type path table, kind and generics.",
+      "statement_digest": "sha256-ears-utf8-v1:4d00b503dfbbfcd591f2e1c48d4edd03f7e8974d6775590766b7b94c37e1899b",
       "specification": "specs/reflect-type-info/spec.md#requirement-hrf-042-type-info-per-kind",
       "check": [
         "bash",
@@ -816,8 +816,8 @@
     {
       "id": "HRF-043",
       "uid": "3ab70af5-5d20-412c-afba-bd4d92d7fd6c",
-      "statement": "If a type info is cast to a kind other than its own, then the Hearth reflect module shall return a type info error that names the expected and the received kind.",
-      "statement_digest": "sha256-ears-utf8-v1:da0aeae2a9f7fb7bc2b0f9d21423936cf356294a7faa86c604cf9cb503c223c5",
+      "statement": "If a type info is cast to a kind other than its own, then the Hearth reflect module shall return a kind mismatch error that names the expected kind and the received kind.",
+      "statement_digest": "sha256-ears-utf8-v1:36f68e3983805a21444e125b172b20c4b1266f9f0b5fd1d7a02e881d7f38ea99",
       "specification": "specs/reflect-type-info/spec.md#requirement-hrf-043-type-info-cast-errors",
       "check": [
         "bash",
@@ -830,8 +830,8 @@
     {
       "id": "HRF-044",
       "uid": "864637d9-cfa2-465e-a0c6-f64ded7bde56",
-      "statement": "The Hearth reflect module shall describe each enum variant with a variant info that reports its name, its variant type of struct, tuple or unit, its fields by name or index and its docs.",
-      "statement_digest": "sha256-ears-utf8-v1:e76eed869f749aa0c50af05de0603335af6061ff8061bf4e8572e330206432a1",
+      "statement": "The Hearth reflect module shall describe each enum variant with a variant info that reports its name, its variant type of struct, tuple or unit, and custom attributes, with struct variant fields found by name or index and tuple variant fields by index.",
+      "statement_digest": "sha256-ears-utf8-v1:cd70b52f2216660e98485087f7e978c4057efd83c89a7964c2a2c47724d177cb",
       "specification": "specs/reflect-type-info/spec.md#requirement-hrf-044-variant-info",
       "check": [
         "bash",
@@ -844,8 +844,8 @@
     {
       "id": "HRF-045",
       "uid": "c8dd254e-26e5-4a11-b44e-45faf3643f11",
-      "statement": "If a variant info is cast to a variant type other than its own, then the Hearth reflect module shall return a variant info error that names the expected and the received variant type.",
-      "statement_digest": "sha256-ears-utf8-v1:f6868b359ce3d1c83a990b56327add55486e28b97e8fe1cf1f6e44195f432a48",
+      "statement": "If a variant info is cast to a variant type other than its own, then the Hearth reflect module shall return a variant type mismatch error that names the expected and the received variant type.",
+      "statement_digest": "sha256-ears-utf8-v1:b4f97cd0ba185afc5b235f194f0ff27ae73912df8c2b97567c9501ff0292cec7",
       "specification": "specs/reflect-type-info/spec.md#requirement-hrf-045-variant-info-cast-errors",
       "check": [
         "bash",
@@ -858,8 +858,8 @@
     {
       "id": "HRF-046",
       "uid": "fbcb76ca-018b-49a3-845e-490d71cdf5df",
-      "statement": "The Hearth reflect module shall describe each named and unnamed field with its name or index, its type, its type info, its custom attributes and its docs, and identify a field by name or index.",
-      "statement_digest": "sha256-ears-utf8-v1:edfe8b760ce7c9c6274a1fba9c70e5df01868d21b32550da62d0f0a77fad4b51",
+      "statement": "The Hearth reflect module shall describe each named field by name and each unnamed field by index with its type, its custom attributes and its optional type info.",
+      "statement_digest": "sha256-ears-utf8-v1:030254e4e1025138214dc7873a5d35cdcb768bc9f58f84d5130ab5afde79a63d",
       "specification": "specs/reflect-type-info/spec.md#requirement-hrf-046-field-info",
       "check": [
         "bash",
@@ -872,8 +872,8 @@
     {
       "id": "HRF-047",
       "uid": "0bd0c2ea-b297-4eec-b3be-3a2f199ab748",
-      "statement": "The Hearth reflect module shall describe each type with a type value that reports a unique type identity, the full type path, the short type path, the identifier, the crate name and the module path, and compares equal only for the same type.",
-      "statement_digest": "sha256-ears-utf8-v1:2fc1a725c80343a05b2df321f081593725d8071d292d6f6f51a110e330a8f3bd",
+      "statement": "The Hearth reflect module shall describe each type with a type value that reports its type identity, full type path, short type path and optional identifier, crate name and module path, and that compares and hashes by type identity alone.",
+      "statement_digest": "sha256-ears-utf8-v1:9e41030f655e64296e6d2cb575425790a1052cc6417cbb1c25ab282ae4f63e4b",
       "specification": "specs/reflect-type-info/spec.md#requirement-hrf-047-type-identity-and-paths",
       "check": [
         "bash",
@@ -886,8 +886,8 @@
     {
       "id": "HRF-048",
       "uid": "71093d49-5595-4c58-a7bd-479e01caa23a",
-      "statement": "The Hearth reflect module shall give each reflected type a stable type path made of its module path and identifier with the type paths of its generic arguments, and a short type path made of the identifiers alone.",
-      "statement_digest": "sha256-ears-utf8-v1:788f694764e9284bb735dfc67dba81b41e094aade5bca4be7dcff50dfa042cd2",
+      "statement": "The Hearth reflect module shall give each derived type a type path made of its module path, or its declared path override, and its identifier, or its declared name override, followed by the full paths of its generic arguments, and a short type path using the identifier and short argument paths.",
+      "statement_digest": "sha256-ears-utf8-v1:73d1ade69431341bd31b44bc554dc2d2bd891c6064d33001545a7a4607bdab10",
       "specification": "specs/reflect-type-info/spec.md#requirement-hrf-048-stable-type-paths",
       "check": [
         "bash",
@@ -900,8 +900,8 @@
     {
       "id": "HRF-049",
       "uid": "059196d6-9527-40c2-b722-eeb1aebe82f3",
-      "statement": "The Hearth reflect module shall record the generic parameters of a reflected type in declaration order, as type or const parameters with their names, types and declared defaults, and find a parameter by name.",
-      "statement_digest": "sha256-ears-utf8-v1:a0f4dcb2311ad6578c4412f558e4e94c9861e76c31447f21680826c64af37c06",
+      "statement": "The Hearth reflect module shall record the generic parameters of each reflected type that keeps its derived type path in declaration order, as type or const parameters with names, types and defaults, findable by name.",
+      "statement_digest": "sha256-ears-utf8-v1:3833ed15f133e71be9f37c8d076319781841c168a10ccf08cf4fbae9d300fdac",
       "specification": "specs/reflect-type-info/spec.md#requirement-hrf-049-generic-parameter-info",
       "check": [
         "bash",
@@ -914,8 +914,8 @@
     {
       "id": "HRF-050",
       "uid": "b5e38fe1-d63d-4e4c-9a56-398d08d92783",
-      "statement": "The Hearth reflect module shall store custom attribute values declared on a type, field, variant or function, and look them up by attribute type, test their presence and iterate them, with the last declaration of an attribute type winning.",
-      "statement_digest": "sha256-ears-utf8-v1:b1efea6bfef56b050494c3bce725b91880d6d52e743a4091d3a13af6cea01125",
+      "statement": "The Hearth reflect module shall store custom attributes declared on a struct, tuple struct or enum type, a field or a variant, one per attribute type with the last declaration winning, for lookup, presence test and ordered iteration.",
+      "statement_digest": "sha256-ears-utf8-v1:f212256341c0b272145b30592bf7e71fea2cffeb7efafecf635e6edcff423dfb",
       "specification": "specs/reflect-type-info/spec.md#requirement-hrf-050-custom-attributes",
       "check": [
         "bash",
@@ -942,8 +942,8 @@
     {
       "id": "HRF-052",
       "uid": "d6b88b66-2661-4507-91b5-b88cba380a57",
-      "statement": "Where the reflect documentation feature is disabled, the Hearth reflect module shall report no documentation for every type, field and variant.",
-      "statement_digest": "sha256-ears-utf8-v1:4f908831985f65834b9d739384419f7b45cc3c775647bd9e066fb91c3474446e",
+      "statement": "Where the reflect documentation feature is disabled, the Hearth reflect module shall store no documentation text in any type, field or variant info.",
+      "statement_digest": "sha256-ears-utf8-v1:7211079d669f3cee73a481be05421ef6cfb8281475edc03698718d7144cc2656",
       "specification": "specs/reflect-type-info/spec.md#requirement-hrf-052-no-documentation-without-the-feature",
       "check": [
         "bash",
@@ -956,8 +956,8 @@
     {
       "id": "HRF-053",
       "uid": "d582b5da-1844-4850-9ace-1aade27cb08d",
-      "statement": "The Hearth reflect module shall build the static type info and type path of each concrete type at most once per program run and return the same stored value on every later request, including for recursive types.",
-      "statement_digest": "sha256-ears-utf8-v1:98aac48c8fdaebaf43f864218e4f289a981ea2d0bd7c197d63bf75890925dc67",
+      "statement": "The Hearth reflect module shall build the static type info and generic type path of each concrete type on its first request, store it, and return the stored value on every later request, resolving field and element type infos lazily so recursive types terminate.",
+      "statement_digest": "sha256-ears-utf8-v1:e1d94a1092afa39f3359a8493ac59c3c78c647f4a883f704b00487e89fa15989",
       "specification": "specs/reflect-type-info/spec.md#requirement-hrf-053-type-info-built-once-per-type",
       "check": [
         "bash",
@@ -970,8 +970,8 @@
     {
       "id": "HRF-054",
       "uid": "a51982ce-702d-47c3-9df6-eef93279c460",
-      "statement": "When a type is registered, the Hearth type registry shall add a registration for the type, its type data and every type it depends on through fields, items or generic arguments, without registering any type twice and terminating for recursive types.",
-      "statement_digest": "sha256-ears-utf8-v1:b00b9d0fce791894bca55c28bf91570795cd567a2e8f0821be470556bd746b3e",
+      "statement": "When a type that is not yet registered is registered, the Hearth type registry shall add its registration with its declared type data and then register each type its registration declares as a dependency, skipping any type already registered.",
+      "statement_digest": "sha256-ears-utf8-v1:9968c2e4441110ec516e13bd6f875b54553df4d220c48a80a4a66e1c176fa877",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-054-register-a-type-with-its-dependencies",
       "check": [
         "bash",
@@ -984,8 +984,8 @@
     {
       "id": "HRF-055",
       "uid": "e884530f-8e4b-4037-8de9-f5ae55c08366",
-      "statement": "When a registration is added for a type that is already registered, the Hearth type registry shall keep the existing registration and report false.",
-      "statement_digest": "sha256-ears-utf8-v1:db9264f17d281c6c9697a2e551be93bb1bf20c6d1292fbdd057aed737aa8455a",
+      "statement": "When a registration is added, the Hearth type registry shall store it and report true for a type not yet registered, or keep the existing registration and report false, registering no dependencies.",
+      "statement_digest": "sha256-ears-utf8-v1:c448f5d0f71bfd9b4d6d4e257d82a427f51756c852ea7e7fb2eeb6049710d2e1",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-055-add-and-overwrite-registrations",
       "check": [
         "bash",
@@ -998,8 +998,8 @@
     {
       "id": "HRF-056",
       "uid": "af32bcde-caab-4b75-a753-ee1e0c48a515",
-      "statement": "When a registration is overwritten for a registered type, the Hearth type registry shall replace the existing registration with the given one.",
-      "statement_digest": "sha256-ears-utf8-v1:24c9555c14dc32f4fac0da909b013869517a3cf5edab5c47de35015f2e725d9d",
+      "statement": "When a registration is overwritten, the Hearth type registry shall store it in place of any existing registration of its type and update its type path and short type path indexes, registering no dependencies.",
+      "statement_digest": "sha256-ears-utf8-v1:996c4a27912d974a3496e6e2163588ea726d11defff6052dcea8cd6e382fb651",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-056-overwrite-a-registration",
       "check": [
         "bash",
@@ -1012,8 +1012,8 @@
     {
       "id": "HRF-057",
       "uid": "91c0c316-cc51-4b81-8677-aa220e8e7ce7",
-      "statement": "The Hearth type registry shall return the registration of a type by its type identity, by its full type path and by its short type path, and return no registration for a short type path shared by two registered types.",
-      "statement_digest": "sha256-ears-utf8-v1:2e82443e2cd72338be86467b70918160c3d1574422ea13db5eb74eb542747e75",
+      "statement": "The Hearth type registry shall return the registration of a type by its type identity, by its full type path and by its short type path, and return none for an unknown path or for a short type path that has matched more than one registration.",
+      "statement_digest": "sha256-ears-utf8-v1:430b5bcde5844bdfcf92ae892831cb1a65243c2174f55e2c03512eb0a2d0491f",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-057-lookup-registrations-by-type-path-and-short-path",
       "check": [
         "bash",
@@ -1026,8 +1026,8 @@
     {
       "id": "HRF-058",
       "uid": "e63cefb6-86d1-4edd-b0c3-6af6ac6fda44",
-      "statement": "The Hearth type registry shall store at most one type data value per type data kind in each registration, insert, replace and read it by type data kind, iterate it, and iterate the registrations that hold a given type data kind.",
-      "statement_digest": "sha256-ears-utf8-v1:7b84a1095da9b1fe16ec9cdea37906da4637699bb6d930c13de1f0f625781f27",
+      "statement": "The Hearth type registry shall store at most one type data value per type data kind in each registration, replace it on insert, read, test and count it by kind, iterate it, and iterate the registrations that hold a given type data kind.",
+      "statement_digest": "sha256-ears-utf8-v1:861d2ae773d5cf0e75978b64088b559b225b17b51f731efe7e5b8b16085a1812",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-058-type-data-storage",
       "check": [
         "bash",
@@ -1040,8 +1040,8 @@
     {
       "id": "HRF-059",
       "uid": "7d57415a-2ba2-4c76-88e3-c9fd6c095c86",
-      "statement": "When type data is created for a type, the Hearth type registry shall build the type data from the type and insert every type data the created type data declares as a dependency.",
-      "statement_digest": "sha256-ears-utf8-v1:e51ed1cfe0155c730cca0464e3caeb4891fdf32edffb577e038555d0ae7cff04",
+      "statement": "When type data is registered on a registration, the Hearth type registry shall create that type data for the registered type and insert it together with every type data its creator declares as a dependency.",
+      "statement_digest": "sha256-ears-utf8-v1:aa88f3d7eeb9ed23aad0ed19c8d6536ff9dc2d449e83b65182b7a5b90b106526",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-059-type-data-creation-with-dependencies",
       "check": [
         "bash",
@@ -1068,8 +1068,8 @@
     {
       "id": "HRF-061",
       "uid": "adebf202-374e-44d7-bb36-bab55bf9d116",
-      "statement": "When a type conversion or an into conversion from type A to a registered type B is registered, the Hearth type registry shall add the conversion to the conversion type data of B and create that type data for a B that has none.",
-      "statement_digest": "sha256-ears-utf8-v1:5aa0511c7c310c2ec91d36a1682d3f7433148332eff942d58195a2a76a8a2811",
+      "statement": "When a type conversion or an into conversion from a source type A to a registered type B is registered, the Hearth type registry shall add or replace the conversion from A in the conversion type data of B, creating that type data for a B that has none.",
+      "statement_digest": "sha256-ears-utf8-v1:a76987af5ed7bdafc7e505a8955b6b27bdd2f43e47ea6bc23fb8fe39de5292bb",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-061-conversion-registration",
       "check": [
         "bash",
@@ -1082,8 +1082,8 @@
     {
       "id": "HRF-062",
       "uid": "847fae81-48b6-48f8-ab76-e8b6061f2ab5",
-      "statement": "If a type conversion is registered for a target type that is not registered, then the Hearth type registry shall stop with a panic that names the target type path.",
-      "statement_digest": "sha256-ears-utf8-v1:85d4de582e70afa39ffdb650e75ab7350c41902d40f3f4ca77134b621adffd9d",
+      "statement": "If a type conversion or an into conversion is registered for a target type that is not registered, then the Hearth type registry shall stop with a panic that names the target type path.",
+      "statement_digest": "sha256-ears-utf8-v1:ab9afdbf43f60737a25796a52b55b30b5aafa246e96a4c4558adbca8e2b47d3c",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-062-conversion-to-an-unregistered-type",
       "check": [
         "bash",
@@ -1096,8 +1096,8 @@
     {
       "id": "HRF-063",
       "uid": "d84a4f1b-dda8-4557-9976-d4dbb165fef8",
-      "statement": "When the erased-storage type data of type T is given a storage handle that holds a T, the Hearth type registry shall return a shared or mutable reflected view of the stored value.",
-      "statement_digest": "sha256-ears-utf8-v1:5d7d80761a8fbd73fe56c0d035856bb474ce1127b4946e37af282e3c4153056d",
+      "statement": "When the from-pointer type data of type T is given a shared, mutable, owned or reference-counted type-erased value whose runtime type is T, the Hearth type registry shall return that value as a reflected value of the same kind.",
+      "statement_digest": "sha256-ears-utf8-v1:c287f39c867b34057d08c503981a3990dddf7707eb11877ce0e2e53115b73b3e",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-063-reflect-from-erased-storage",
       "check": [
         "bash",
@@ -1110,8 +1110,8 @@
     {
       "id": "HRF-064",
       "uid": "e411d7b3-7113-44d3-8461-a7c0bafdfd1e",
-      "statement": "If the erased-storage type data of type T is given a value whose type is not T, then the Hearth type registry shall return no reflected view.",
-      "statement_digest": "sha256-ears-utf8-v1:ecf01ac0de1c2329afceb40fe393f1fa2944867047e8ca207254d5daa0e02367",
+      "statement": "If the from-pointer type data of type T is given a type-erased value whose runtime type is not T, then the Hearth type registry shall return no reflected view, giving back the original value as the error for an owned or reference-counted value.",
+      "statement_digest": "sha256-ears-utf8-v1:3b078728dda127c979539f48d5e881c9459bb8dc5f3c7228bd3aeaa282bd1808",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-064-erased-storage-type-check",
       "check": [
         "bash",
@@ -1138,8 +1138,8 @@
     {
       "id": "HRF-066",
       "uid": "d3918f4e-da5d-44fc-bd33-1136ff8256ca",
-      "statement": "When the add, subtract, multiply, divide or remainder type data of a type, or its assigning form, is called with two values of that type, the Hearth type registry shall return or store the result of that operation.",
-      "statement_digest": "sha256-ears-utf8-v1:fc65129fe948b4b683fb22b4f531f9fb78e8d5441fa4ded509d890610fd868ce",
+      "statement": "When the add, subtract, multiply, divide or remainder type data of a type is called with two values of that type, the Hearth type registry shall return the result of that operation, or store it in the first value for the assigning form.",
+      "statement_digest": "sha256-ears-utf8-v1:745a0d58d48cc5707aeea375d455c9ca0f93c5d564bf0574200b1047131bd8d0",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-066-arithmetic-type-data",
       "check": [
         "bash",
@@ -1152,8 +1152,8 @@
     {
       "id": "HRF-067",
       "uid": "d91ed0ad-5659-4606-9def-8dded8960943",
-      "statement": "If arithmetic type data is called with an operand of another type, then the Hearth type registry shall return both operands as an error.",
-      "statement_digest": "sha256-ears-utf8-v1:dcfb7adda8602ce00b0836fecd900d07d384b211b27cfd4df488ad731a2faf76",
+      "statement": "If arithmetic type data is called with an operand of another type, then the Hearth type registry shall return both operands as an error, except that an assigning form returns an empty error for a mismatched first operand and the second operand for a mismatched second operand.",
+      "statement_digest": "sha256-ears-utf8-v1:442c2ca4e8373d89d2df88da50f236ef932c68d2cf623586ec8ac87f2d4e7b5b",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-067-arithmetic-type-data-operand-mismatch",
       "check": [
         "bash",
@@ -1166,8 +1166,8 @@
     {
       "id": "HRF-068",
       "uid": "95ba0ef3-eea9-4c8b-b8c7-b89322f3c7a8",
-      "statement": "Where automatic reflect registration is enabled, when register derived types is called, the Hearth type registry shall register every reflected type that the reflection generator marked for automatic registration.",
-      "statement_digest": "sha256-ears-utf8-v1:c2dbec2ee0d5c01ca4f7abeeec59a9341b8b38056179ce6b902992f58f6dd149",
+      "statement": "Where automatic reflect registration is enabled, when register derived types is called, the Hearth type registry shall register, with their dependencies, every non-generic reflected type that was not marked to opt out of automatic registration.",
+      "statement_digest": "sha256-ears-utf8-v1:88fdf424f00eee5cd87fbdd550f5eb139930cdbea38e9f33d8da1cd74be57d09",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-068-automatic-registration",
       "check": [
         "bash",
@@ -1180,8 +1180,8 @@
     {
       "id": "HRF-069",
       "uid": "e3ee603a-e443-4f9d-9a1c-01ed393cef12",
-      "statement": "When a dynamic container type is named for registration, the Hearth type registry shall add no registration for it.",
-      "statement_digest": "sha256-ears-utf8-v1:518e81d345c89a339d0d755c56946e4bfa8454b95dac9a5998a350f774414b75",
+      "statement": "When a type is registered whose dependencies include a dynamic enum, tuple struct, struct, map, list, array, tuple or function type, the Hearth type registry shall add no registration for that dynamic type.",
+      "statement_digest": "sha256-ears-utf8-v1:9166f2b212c2406e218254a12d13d0ed8cba0e07c9219a3b69b27f075ae8de64",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-069-registering-dynamic-types-is-a-no-op",
       "check": [
         "bash",
@@ -1194,8 +1194,8 @@
     {
       "id": "HRF-070",
       "uid": "d547d0a2-a770-43ac-a06c-d825597f5bc1",
-      "statement": "Where a trait is marked for reflection, the Hearth type registry shall provide a type data for that trait that returns a value of a registered implementing type as a shared, mutable or owned trait object, and returns no trait object for a value of another type.",
-      "statement_digest": "sha256-ears-utf8-v1:f78af542f27c9dbe88f1f0f6c2b0189732d5a66bc5534f5029ea10b9dff43f9a",
+      "statement": "Where a trait is marked for reflection, the Hearth type registry shall provide, for each implementing type T, a type data that returns a reflected value of type T as a shared, mutable or owned trait object, returning none for a value of another type and the original value for an owned one.",
+      "statement_digest": "sha256-ears-utf8-v1:c9ea1f4663808541ecfa121e7db6371026f4f38591856973cbb0d00ed74b9561",
       "specification": "specs/reflect-registry/spec.md#requirement-hrf-070-trait-reflection-type-data",
       "check": [
         "bash",
@@ -1208,8 +1208,8 @@
     {
       "id": "HRF-071",
       "uid": "25fbaa68-103b-4748-a811-379145f3b22c",
-      "statement": "When the reflection generator processes a struct, tuple struct, unit struct or enum marked for reflection, the Hearth reflection generator shall emit the reflect kind operations, the static type info, the type path and the type registration of that type.",
-      "statement_digest": "sha256-ears-utf8-v1:30b865f6c3f4b5f95eaaf48d24bc00192c2df7514f146532e0167f2bfef63e6d",
+      "statement": "When the reflection generator processes a non-opaque struct, tuple struct, unit struct or enum marked for reflection, the Hearth reflection generator shall emit its kind operations, static type info, type path and type registration, and reject a union.",
+      "statement_digest": "sha256-ears-utf8-v1:92da63bc0cae77dd6c52cae2ce39a7511f6c1225c9c3121ef96b156662c06e7a",
       "specification": "specs/reflect-generator/spec.md#requirement-hrf-071-generated-reflection-for-structs-and-enums",
       "check": [
         "bash",
@@ -1222,8 +1222,8 @@
     {
       "id": "HRF-072",
       "uid": "5b008580-8491-49ec-9d84-010aaa324574",
-      "statement": "When a field is marked ignore, the Hearth reflection generator shall leave that field out of field access, type info field lists, apply, equality and serialization, while keeping it in the concrete value.",
-      "statement_digest": "sha256-ears-utf8-v1:05eccc00325c5a5903da28c2d891f14e7f63fad1d7440fb2d855a1609a908cbf",
+      "statement": "When a field is marked ignore, the Hearth reflection generator shall leave it out of field access, type info, equality and serialization, fill it with its default in from reflect, and, for a field and type with no declared clone behaviour, fail reflect clone with a field not cloneable error.",
+      "statement_digest": "sha256-ears-utf8-v1:459bd87b0b44fd3c916d07d604ca29d15f03df5186ee56ded007f03cd02e3568",
       "specification": "specs/reflect-generator/spec.md#requirement-hrf-072-ignored-fields",
       "check": [
         "bash",
@@ -1236,8 +1236,8 @@
     {
       "id": "HRF-073",
       "uid": "265b095a-8f4f-447d-baa6-5bd087e6f368",
-      "statement": "Where a reflected type declares Hash, PartialEq, PartialOrd, Debug, Clone or Default in its reflect attribute, the Hearth reflection generator shall route the matching reflect operation or type data to the native implementation or to the named custom function.",
-      "statement_digest": "sha256-ears-utf8-v1:7c6f46877dd70cba2509f6c3c019aaf3e10f7a67d577ce423070d45c8fa43db4",
+      "statement": "Where a reflected type lists Hash, PartialEq, PartialOrd, Debug or Clone in its reflect attribute, the Hearth reflection generator shall implement the matching reflect operation with the type's own trait or with the function named in that attribute.",
+      "statement_digest": "sha256-ears-utf8-v1:324e1eaa2449d397b7219b2df821d0b46da48b813ffd1baf2e3e7cda951c7ce8",
       "specification": "specs/reflect-generator/spec.md#requirement-hrf-073-container-trait-attributes",
       "check": [
         "bash",
@@ -1250,8 +1250,8 @@
     {
       "id": "HRF-074",
       "uid": "e5e3d8d7-e2e6-490e-addd-3dcb8403c2e4",
-      "statement": "Where a reflected type declares a custom where clause, the Hearth reflection generator shall add exactly the declared bounds, including empty and associated-type bounds, to the generated code instead of the default field bounds.",
-      "statement_digest": "sha256-ears-utf8-v1:27d1331865a892597e56570c1fd3941f738e01184668147e12caf920ead7cabc",
+      "statement": "Where a reflected type declares a custom where clause, the Hearth reflection generator shall add the declared predicates to the bounds of the generated code, after the default type parameter and generic field bounds; an empty custom where clause adds none.",
+      "statement_digest": "sha256-ears-utf8-v1:f599183c9b92998e452c10a420e22170a85dd39a0846a2728545a8e2ec90c09d",
       "specification": "specs/reflect-generator/spec.md#requirement-hrf-074-custom-where-clauses",
       "check": [
         "bash",
@@ -1264,8 +1264,8 @@
     {
       "id": "HRF-075",
       "uid": "ddfa55d0-d7ef-4003-8532-491d5dbd5b31",
-      "statement": "When the reflection generator processes a generic type, the Hearth reflection generator shall emit reflection for every instantiation whose type arguments are reflected and record the generic arguments in the type info.",
-      "statement_digest": "sha256-ears-utf8-v1:33b0c3f4e3d96aa93678e0f38ae42e33f3f9128c0ed9ec0c4933ba3d7c3296ae",
+      "statement": "When the reflection generator processes a generic type, the Hearth reflection generator shall give each instantiation its own type path and type info and record each type and const parameter, with its name, its argument and any declared default, in the generic info of the type info.",
+      "statement_digest": "sha256-ears-utf8-v1:b12d31ad07de120fb45bf2a943b78943ed4eb57b1e8713b4267859d9b3923c42",
       "specification": "specs/reflect-generator/spec.md#requirement-hrf-075-generic-reflected-types",
       "check": [
         "bash",
@@ -1278,8 +1278,8 @@
     {
       "id": "HRF-076",
       "uid": "f66521a3-0347-464a-a31f-ed7cafdac198",
-      "statement": "When a type is marked opaque or declared through the opaque reflection form, the Hearth reflection generator shall reflect the type as an opaque value whose apply, equality, hash, debug and clone use the declared native implementations.",
-      "statement_digest": "sha256-ears-utf8-v1:a72cf882cf06b82061ab9a056c0ed518aecde420bb21e584b9401a6a1bd76693",
+      "statement": "When a type is marked opaque or declared through the opaque reflection form, the Hearth reflection generator shall reflect it with kind opaque, apply and from reflect it by cloning a value of the same type, and give equality, hash, ordering, debug and reflect clone only for the traits listed in its reflect attribute.",
+      "statement_digest": "sha256-ears-utf8-v1:b1c356f56d67b37ec3048f84b819d0e4f31efc18b04ba7b87c7609ad843d36b8",
       "specification": "specs/reflect-generator/spec.md#requirement-hrf-076-opaque-reflection",
       "check": [
         "bash",
@@ -1292,8 +1292,8 @@
     {
       "id": "HRF-077",
       "uid": "8256bc0f-7f7e-4b3c-bdb0-75a4616e1931",
-      "statement": "When reflection is declared for a type defined in another package through the external reflection form, the Hearth reflection generator shall emit the same reflection as for a local type, using the declared field list.",
-      "statement_digest": "sha256-ears-utf8-v1:e9075c0ec683a9920b851a38b8b434fdd379ed98fe0c4791013a567276e00664",
+      "statement": "When reflection is declared for a foreign type through the external reflection form, the Hearth reflection generator shall emit the same reflection as for a local type from the declared definition, and reject a declaration with neither a custom type path nor a type path opt out.",
+      "statement_digest": "sha256-ears-utf8-v1:d886d0c2aae7ae08eda01f434e11f9d126c447f9090b7b7da3aa998b2ff03244",
       "specification": "specs/reflect-generator/spec.md#requirement-hrf-077-reflection-of-foreign-types",
       "check": [
         "bash",
@@ -1306,8 +1306,8 @@
     {
       "id": "HRF-078",
       "uid": "e5594a9e-2a9a-409c-a13c-813f42dcfc91",
-      "statement": "When a local wrapper declares remote reflection for a foreign type, the Hearth reflection generator shall reflect the foreign type through the wrapper, convert between wrapper and foreign values, and use the wrapper for nested remote fields and remote enums.",
-      "statement_digest": "sha256-ears-utf8-v1:04a3cc94e672bad24162ba59adc3a2164590dc18b04201a7cd37547a46330864",
+      "statement": "When a local wrapper declares remote reflection for a foreign type, the Hearth reflection generator shall make the wrapper a transparent newtype over the foreign type, reflect it with the wrapper's declared fields, convert between wrapper and foreign values, and reflect fields that name a remote wrapper through that wrapper.",
+      "statement_digest": "sha256-ears-utf8-v1:72b20f189fb53a5124b4fea4c7089b2fd7c606f08a027cbfc42dce1b52718b10",
       "specification": "specs/reflect-generator/spec.md#requirement-hrf-078-remote-type-reflection",
       "check": [
         "bash",
@@ -1320,8 +1320,8 @@
     {
       "id": "HRF-079",
       "uid": "2eb8db46-849f-4484-a802-ba146433816c",
-      "statement": "When the reflection generator emits a type path, the Hearth reflection generator shall use the declared custom path of a type that declares one and the package module path for every other type.",
-      "statement_digest": "sha256-ears-utf8-v1:a21b8c290643901714ffb90fb630be61c54a9b9f966c938c6d103a6cc5a34a75",
+      "statement": "When the reflection generator emits a type path, the Hearth reflection generator shall use the declared custom path and name of a type that declares them and the defining module path and type name otherwise, followed by the type paths of generic arguments in angle brackets.",
+      "statement_digest": "sha256-ears-utf8-v1:61b8b4c1a94c6e8d58ba210c7195f21341beaaa4f521935e638e49502ed2d37a",
       "specification": "specs/reflect-generator/spec.md#requirement-hrf-079-type-path-generation",
       "check": [
         "bash",
@@ -1334,8 +1334,8 @@
     {
       "id": "HRF-080",
       "uid": "7daab1d8-470e-455f-b4fb-1348217da185",
-      "statement": "Where a reflected type opts out of type path generation, the Hearth reflection generator shall omit the type path from the generated code and leave generic type paths out of the type info.",
-      "statement_digest": "sha256-ears-utf8-v1:17e4d726908bf60391bb77476aaf8f1bda279ea3d7b1b0143193661a6f52a847",
+      "statement": "Where a reflected type opts out of type path generation, the Hearth reflection generator shall omit the type path implementation, drop the type path bound on its type parameters and leave the generic parameter info out of its type info.",
+      "statement_digest": "sha256-ears-utf8-v1:6f1d3a77a54b1963fcaf1f5303dab2a274c3f7ab3a2017b2dc4368e7a5d17cea",
       "specification": "specs/reflect-generator/spec.md#requirement-hrf-080-type-path-opt-out",
       "check": [
         "bash",
@@ -1348,8 +1348,8 @@
     {
       "id": "HRF-081",
       "uid": "75759f5e-aaf9-4b7b-b198-a3ca932446f2",
-      "statement": "When the reflection generator processes a type that does not declare from reflect false, the Hearth reflection generator shall emit a from reflect constructor for that type.",
-      "statement_digest": "sha256-ears-utf8-v1:a42a6be4fcc12431789fdb802fe9d1f264e117dbf2197926e57a3f6b72e485ce",
+      "statement": "When the reflection generator processes a type that does not declare from reflect false, the Hearth reflection generator shall emit a from reflect constructor for that type and register its from reflect type data.",
+      "statement_digest": "sha256-ears-utf8-v1:060a5ec5b58fcf71f58735837664cdb26fff2aa61cb9607d761791c1e3190e19",
       "specification": "specs/reflect-generator/spec.md#requirement-hrf-081-from-reflect-generation",
       "check": [
         "bash",
@@ -1362,8 +1362,8 @@
     {
       "id": "HRF-082",
       "uid": "0f8004b0-95ae-4fe3-9374-158bf5952d83",
-      "statement": "Where automatic registration is enabled, the Hearth reflection generator shall mark every non-generic reflected type that does not declare no auto register for automatic registration.",
-      "statement_digest": "sha256-ears-utf8-v1:c04b1eb7819f82128b7c008c975dcf85670b9a34e2ca2bac1397f1bf062e79b8",
+      "statement": "Where automatic registration is enabled, the Hearth reflection generator shall mark every reflected type that has no type or const parameters and does not declare no auto register so that register derived types registers it.",
+      "statement_digest": "sha256-ears-utf8-v1:5575cff3aadad2286af7b77c8b7b474fa77fb21d5c5cd526334c718211cd79dd",
       "specification": "specs/reflect-generator/spec.md#requirement-hrf-082-automatic-registration-marker",
       "check": [
         "bash",
@@ -1376,8 +1376,8 @@
     {
       "id": "HRF-083",
       "uid": "cc22f793-a81e-49a7-aa56-ad9c235e20e7",
-      "statement": "When a reflected type lists type data in its reflect attribute, the Hearth reflection generator shall insert each listed type data into the type registration of that type.",
-      "statement_digest": "sha256-ears-utf8-v1:40f359e665b67b7b58047b0b620ad216063cf3f170b319f8eabe63693768a98e",
+      "statement": "When a reflected type lists type data in its reflect attribute, the Hearth reflection generator shall insert each listed type data, created with any listed arguments, into the type registration of that type.",
+      "statement_digest": "sha256-ears-utf8-v1:ef8c77749dbc688ab7eb57e49a159e60272df0a94248362bc3a8093b951d488f",
       "specification": "specs/reflect-generator/spec.md#requirement-hrf-083-generated-type-data-registration",
       "check": [
         "bash",
@@ -1390,8 +1390,8 @@
     {
       "id": "HRF-084",
       "uid": "f4910ced-310f-401f-98ea-e2e64492fa66",
-      "statement": "When a path string is parsed, the Hearth reflect path parser shall produce the ordered accesses it denotes, reading dot name as a field name, hash index as a field index, dot index as a tuple index and a bracketed index as a list index, with the first leading dot or hash optional.",
-      "statement_digest": "sha256-ears-utf8-v1:131a3a30f99bf1125bef86610a5bd451049fc8329be59dc04746f7b3cbf08416",
+      "statement": "When a path string is parsed, the Hearth reflect path parser shall produce the ordered accesses it denotes, each with the byte offset just after its leading token, reading dot or bare name as a field name, dot or bare integer as a tuple index, hash integer as a field index and bracketed integer as a list index.",
+      "statement_digest": "sha256-ears-utf8-v1:aef36ce2cc5e69d0d5e271770e4ea8a50cd3306d8cab6ca77c49a46c24f1e1e7",
       "specification": "specs/reflect-path/spec.md#requirement-hrf-084-path-string-parsing",
       "check": [
         "bash",
@@ -1404,8 +1404,8 @@
     {
       "id": "HRF-085",
       "uid": "5f57a975-975a-4aa5-a897-fb0617dcc531",
-      "statement": "If a path string is not valid path syntax, then the Hearth reflect path parser shall return a parse error that gives the byte offset of the failure and the kind of the expected token.",
-      "statement_digest": "sha256-ears-utf8-v1:3f07d65848b002251924ffc74e48108414e16d847603e5be38a8f0f61eb775f8",
+      "statement": "If a path string is not valid path syntax, then the Hearth reflect path parser shall return a parse error that gives the path, the byte offset just after the token where parsing failed, and the error kind of no identifier, expected identifier, invalid index, unclosed bracket, bad close or close before open.",
+      "statement_digest": "sha256-ears-utf8-v1:8eb09de5409cb59c576153cb7e7bc6aa2532d1578e74e4a7e90a6c1192fc0750",
       "specification": "specs/reflect-path/spec.md#requirement-hrf-085-invalid-path-strings",
       "check": [
         "bash",
@@ -1418,8 +1418,8 @@
     {
       "id": "HRF-086",
       "uid": "fa441a2a-d9d1-48e1-ba95-5ad0b802ea69",
-      "statement": "When a parsed path or path string is applied to a reflected value, the Hearth reflect path parser shall return a shared or mutable reference, as a reflected value or as the requested concrete type, to the element reached by following each access in order.",
-      "statement_digest": "sha256-ears-utf8-v1:baeab0ace58a63a7c9f77289fc72dcf767212777756f840bf652c94671deb691",
+      "statement": "When a parsed path or path string is applied to a reflected value, the Hearth reflect path parser shall return a shared or mutable reference, as a reflected value or as the requested concrete type, to the element reached by following each access in order, and the root itself for an empty path.",
+      "statement_digest": "sha256-ears-utf8-v1:69ced8b354f06abd1270abdf00f3ff4b08d4f842a1c2977cc5c2c04ca1c9826f",
       "specification": "specs/reflect-path/spec.md#requirement-hrf-086-path-access-on-values",
       "check": [
         "bash",
@@ -1432,8 +1432,8 @@
     {
       "id": "HRF-087",
       "uid": "ff444b54-594d-47b0-90ef-ac377a0efe9e",
-      "statement": "If a path access does not match the value it is applied to, then the Hearth reflect path parser shall return an access error that gives the failing access, its offset in the path and the error kind of missing field, incompatible kinds or incompatible enum variant types.",
-      "statement_digest": "sha256-ears-utf8-v1:5dfa99bbc053ec373e5cb598f4e4b62d31c40618f24889c89d0705c4a23780b9",
+      "statement": "If a path access does not match the value it is applied to, then the Hearth reflect path parser shall return an access error that gives the failing access, its offset for an access parsed from a string, and an error kind of missing field, incompatible kinds or incompatible enum variant types.",
+      "statement_digest": "sha256-ears-utf8-v1:cce0492183c3fdd8809432fec529d9c16d8329e37e61262d61cdd45ec7a848a3",
       "specification": "specs/reflect-path/spec.md#requirement-hrf-087-path-access-errors",
       "check": [
         "bash",
@@ -1446,8 +1446,8 @@
     {
       "id": "HRF-088",
       "uid": "8c325959-40f1-4131-a201-4ec56d7104b4",
-      "statement": "When a field name, field index, tuple index or list index is pushed onto a parsed path, or two parsed paths are joined, the Hearth reflect path parser shall append the accesses in order with offsets that continue the existing path.",
-      "statement_digest": "sha256-ears-utf8-v1:27c1b10ac30c8c45befe20d0c700835234780c0c93b6653937127cbd438792d8",
+      "statement": "When a field name, field index, tuple index or list index is pushed onto a parsed path, or two parsed paths are joined, the Hearth reflect path parser shall append the accesses in order, give pushed accesses no offset, and keep the offsets of joined accesses unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:9918dfe8956c81155c658e41172fa17b17d345359b8e2f71ba7531b673c5e7b8",
       "specification": "specs/reflect-path/spec.md#requirement-hrf-088-path-building",
       "check": [
         "bash",
@@ -1460,8 +1460,8 @@
     {
       "id": "HRF-089",
       "uid": "624b16b5-01a9-4246-97b3-d081ea5d7bfb",
-      "statement": "When a reflected value is serialized with the untyped reflect serializer, the Hearth reflection serializer shall write a map with one entry whose key is the full type path of the value and whose value is the typed serialization of the value.",
-      "statement_digest": "sha256-ears-utf8-v1:cea4b7f88b5a8d448741b6b524cac7c3e263d559e940e73b9d4c85d1c0e5e5cf",
+      "statement": "When a reflected value is serialized with the untyped reflect serializer, the Hearth reflection serializer shall write a map with one entry whose key is the full type path of the represented type of the value and whose value is the typed serialization of the value.",
+      "statement_digest": "sha256-ears-utf8-v1:3eaa8478c13781c4e6443db4cc86aa38605eed2d2d080da3e2026d95d4914e58",
       "specification": "specs/reflect-serde/spec.md#requirement-hrf-089-untyped-reflect-serialization",
       "check": [
         "bash",
@@ -1474,8 +1474,8 @@
     {
       "id": "HRF-090",
       "uid": "6ac9c1b3-243a-4e5c-8bcf-edb0cb4a4f14",
-      "statement": "When a reflected value is serialized with the typed reflect serializer, the Hearth reflection serializer shall write structs as maps of field name to value, tuples and tuple structs as sequences, a single-field tuple struct as a newtype, lists, arrays and sets as sequences, maps as maps, enums as externally tagged variants and options as optional values.",
-      "statement_digest": "sha256-ears-utf8-v1:9658e1e81a467e3b9089833745e9de501b36211a9ccbf3c03112d7c347d0b9a4",
+      "statement": "When the typed reflect serializer writes a value that no processor or serialize type data handles, the Hearth reflection serializer shall omit the type path and write structs as named-field structs, tuples, arrays and multi-field tuple structs as tuples, one-field tuple structs without skipped fields as newtypes, lists and sets as sequences, maps as maps, Option as optional and other enums as tagged variants.",
+      "statement_digest": "sha256-ears-utf8-v1:770c422138e83a2419ca01291c8c841532f3943d299c57930676cf3e1ac14fb4",
       "specification": "specs/reflect-serde/spec.md#requirement-hrf-090-typed-serialization-per-kind",
       "check": [
         "bash",
@@ -1488,8 +1488,8 @@
     {
       "id": "HRF-091",
       "uid": "3431edf9-0b28-411c-9513-f2ef9ac8d189",
-      "statement": "When a one-entry map is deserialized with the untyped reflect deserializer, the Hearth reflection serializer shall look up the registration named by the key and return a reflected value of that type built from the entry value.",
-      "statement_digest": "sha256-ears-utf8-v1:dbfe7951fba662c3c6458ad810b4f76eecfed3d56657092473743747b19358da",
+      "statement": "When a map is deserialized with the untyped reflect deserializer, the Hearth reflection serializer shall resolve the first key to a registration, deserialize its value with the typed deserializer for that registration, and reject a map with no entry or with more than one entry.",
+      "statement_digest": "sha256-ears-utf8-v1:cfd4baac318cfbc89becef2ac5754e572713bd58dd71c5179caf1d5f470cf03a",
       "specification": "specs/reflect-serde/spec.md#requirement-hrf-091-untyped-reflect-deserialization",
       "check": [
         "bash",
@@ -1502,8 +1502,8 @@
     {
       "id": "HRF-092",
       "uid": "814ffb12-21bb-4f08-95aa-84a7707e5e2e",
-      "statement": "When the key of a serialized reflect map is a short type path that names exactly one registered type, the Hearth reflection serializer shall deserialize the entry as that type.",
-      "statement_digest": "sha256-ears-utf8-v1:8f50f78fddd8beffacc5823c1c351e6d92f8266a8c6366e3556eb3de5c9b3080",
+      "statement": "When the key of a serialized reflect map matches no full type path and is a short type path that names exactly one registered type, the Hearth reflection serializer shall deserialize the entry as that type.",
+      "statement_digest": "sha256-ears-utf8-v1:d4caa44d8c8149f70530f1d39ab9cf830c8d07b206b728c33a222923e663ddff",
       "specification": "specs/reflect-serde/spec.md#requirement-hrf-092-short-type-path-keys",
       "check": [
         "bash",
@@ -1530,8 +1530,8 @@
     {
       "id": "HRF-094",
       "uid": "b1bd5063-a39b-4db3-9135-a2ce7fca2d1d",
-      "statement": "When a reflected value is serialized with the typed serializer to a non-self-describing binary format and read back with the typed deserializer for the same type, the Hearth reflection serializer shall reproduce an equal value.",
-      "statement_digest": "sha256-ears-utf8-v1:0884e1e106ab97b8f0d711d6f7336fc456885fed500bd6b4e9b9d7712807b0b9",
+      "statement": "When a reflected value is serialized with the reflect serializer to a non-self-describing binary format and read back with the matching reflect deserializer and registry, the Hearth reflection serializer shall reproduce a value whose from reflect conversion equals the original.",
+      "statement_digest": "sha256-ears-utf8-v1:d2c8e489b172587ed3e4063281f280139259738c8b1a8ba4be8ce61c85aa231f",
       "specification": "specs/reflect-serde/spec.md#requirement-hrf-094-non-self-describing-formats",
       "check": [
         "bash",
@@ -1544,8 +1544,8 @@
     {
       "id": "HRF-095",
       "uid": "58d50229-e58c-43bf-9de2-a37c161b9d24",
-      "statement": "If a value or field type has no registration or no serialization type data, then the Hearth reflection serializer shall return an error that names the type and the field path from the root value.",
-      "statement_digest": "sha256-ears-utf8-v1:771fdf4adf307926848faf3b821e391015225550a0a006d4ee8e162ae9be7b89",
+      "statement": "If serialization reaches an opaque value whose type is unregistered or lacks serialize type data, or deserialization needs an unregistered field type or an opaque type lacking deserialize type data, then the Hearth reflection serializer shall return an error that names the type path.",
+      "statement_digest": "sha256-ears-utf8-v1:71139d650cfb50a4345647d4c2f76be1a0b0b474ecedf1b024a8d40b1b23783e",
       "specification": "specs/reflect-serde/spec.md#requirement-hrf-095-missing-registration-or-serialization-data",
       "check": [
         "bash",
@@ -1558,8 +1558,8 @@
     {
       "id": "HRF-096",
       "uid": "ec039c3b-f094-4949-8afc-80212e469073",
-      "statement": "If a reflected value of function kind is serialized or deserialized, then the Hearth reflection serializer shall reject it with an error that names the function type.",
-      "statement_digest": "sha256-ears-utf8-v1:5072f4a53796c019c39f820467da03acae2c8c18444452105d45908e66ef775b",
+      "statement": "If function reflection is enabled and serialization reaches a reflected value of function kind that no processor handles, then the Hearth reflection serializer shall reject it with an error stating that functions cannot be serialized.",
+      "statement_digest": "sha256-ears-utf8-v1:458e701d6b418d47d7b72adefab99666b33c6ddf9bcb20017f40c4ac7509336c",
       "specification": "specs/reflect-serde/spec.md#requirement-hrf-096-functions-are-not-serializable",
       "check": [
         "bash",
@@ -1572,8 +1572,8 @@
     {
       "id": "HRF-097",
       "uid": "10517a2e-ed4f-438b-8bc1-e260f5bb121e",
-      "statement": "Where a serializer or deserializer processor is supplied, the Hearth reflection serializer shall offer each value to the processor first, use the processor output for every value it handles and propagate the first processor error.",
-      "statement_digest": "sha256-ears-utf8-v1:5686501bc50cfb0712f735dcaf85fe8636e68fc2d71baa54ce1ec60d36284da1",
+      "statement": "Where a serializer or deserializer processor is supplied, the Hearth reflection serializer shall offer every typed value to the processor before serialize type data and kind layout, using any output it produces in place of the default and aborting with any error it returns.",
+      "statement_digest": "sha256-ears-utf8-v1:ffaed770e9ccc30b1bc2a741e0abf086f2fff33761776c14c7389ee00b869da1",
       "specification": "specs/reflect-serde/spec.md#requirement-hrf-097-serializer-processors",
       "check": [
         "bash",
@@ -1586,8 +1586,8 @@
     {
       "id": "HRF-098",
       "uid": "c47d2794-b12d-4742-83be-9ab9610658bd",
-      "statement": "If a deserializer processor returns a value of a type other than the requested type, then the Hearth reflection serializer shall make the from reflect conversion of that value fail.",
-      "statement_digest": "sha256-ears-utf8-v1:167bef3a15373ebb44c0fb46a50d795ce2aa989ec50b0c82793a230a6464152a",
+      "statement": "If a deserializer processor returns a value of a type other than the requested type, then the Hearth reflection serializer shall still complete deserialization without an error and return a value whose from reflect conversion to the requested type fails.",
+      "statement_digest": "sha256-ears-utf8-v1:195abaf8955bd723acfa53535391a7f347b11ec32ae740fefeba267e7b8e34fc",
       "specification": "specs/reflect-serde/spec.md#requirement-hrf-098-processor-output-type-check",
       "check": [
         "bash",
@@ -1614,8 +1614,8 @@
     {
       "id": "HRF-100",
       "uid": "066f2cb5-5613-4315-b69b-4d201c5a5c66",
-      "statement": "When a registered type carries serialize or deserialize type data, the Hearth reflection serializer shall write and read values of that type with the native serialization of the type.",
-      "statement_digest": "sha256-ears-utf8-v1:21d3e978aa0d4cbec51e616f46e7b5e3ac68cc5549dcaa7e76b65463d49c1c94",
+      "statement": "When a registered type carries serialize or deserialize type data and no processor handles the value, the Hearth reflection serializer shall write and read values of that type with the native serialization of the type instead of the kind layout.",
+      "statement_digest": "sha256-ears-utf8-v1:1bef21ce025408df4a33bb7e0d47bcb980fcfdc2d31c21a71c9551516937b5e0",
       "specification": "specs/reflect-serde/spec.md#requirement-hrf-100-native-serialize-type-data",
       "check": [
         "bash",
@@ -1628,8 +1628,8 @@
     {
       "id": "HRF-101",
       "uid": "7ac0a152-22fd-405b-9c17-90884d51026f",
-      "statement": "When a registered type carries registry-aware serialize or deserialize type data, the Hearth reflection serializer shall pass the type registry to the custom serialization of that type.",
-      "statement_digest": "sha256-ears-utf8-v1:70bb9648a44766db02b2248f30248a3b088b70017e79f587418aeece6a527bc5",
+      "statement": "When a registered type carries registry-aware serialize or deserialize type data and no processor or plain serialize or deserialize type data handles it, the Hearth reflection serializer shall pass the type registry to the custom serialization of that type.",
+      "statement_digest": "sha256-ears-utf8-v1:7f8349f8e475eeacca4f17ea4f35e8092a74d7e34113468d007a4952b01a7862",
       "specification": "specs/reflect-serde/spec.md#requirement-hrf-101-registry-aware-serialization-type-data",
       "check": [
         "bash",
@@ -1642,8 +1642,8 @@
     {
       "id": "HRF-102",
       "uid": "5392ca61-4391-4d70-ad43-b3738505a939",
-      "statement": "If a dynamic value without a represented type is serialized, then the Hearth reflection serializer shall reject it with an error that the value has no type information.",
-      "statement_digest": "sha256-ears-utf8-v1:6a7b16dde860274522377b9b0949f0fffb680d23c9816e622b2577665fc841cc",
+      "statement": "If a dynamic value without a represented type is serialized with the untyped reflect serializer, then the Hearth reflection serializer shall reject it with an error stating that a dynamic value without represented type cannot be serialized, naming its type path.",
+      "statement_digest": "sha256-ears-utf8-v1:a6d2080d21aac95b6a02c046a2b0fcb689005df74c2bd93c10f9555266631c5b",
       "specification": "specs/reflect-serde/spec.md#requirement-hrf-102-dynamic-values-need-a-represented-type",
       "check": [
         "bash",
@@ -1656,8 +1656,8 @@
     {
       "id": "HRF-103",
       "uid": "b3a6e689-aacf-4b75-a0c4-9912c72c5116",
-      "statement": "When a dynamic value with a represented type is serialized and deserialized, the Hearth reflection serializer shall write it as the represented type and read back an equal value of that type.",
-      "statement_digest": "sha256-ears-utf8-v1:a90e70d6361d138799e5fdc1491150c83cb243df43f642845d30cd70670696f7",
+      "statement": "When a dynamic value with a represented type is serialized and deserialized, the Hearth reflection serializer shall write it as the represented type and read back a value equal to the source under reflect partial equality.",
+      "statement_digest": "sha256-ears-utf8-v1:2c6affd867da53285dec74dd7b6f36818210a6bb8dec3691f9bd8d3f7f9fdc22",
       "specification": "specs/reflect-serde/spec.md#requirement-hrf-103-dynamic-values-with-a-represented-type",
       "check": [
         "bash",
@@ -1670,8 +1670,8 @@
     {
       "id": "HRF-104",
       "uid": "b988155e-e49e-403e-b13c-e69a0d4e4714",
-      "statement": "When a dynamic function is called with an argument list that matches one of its signatures, the Hearth function reflection shall call the underlying function with the arguments in order and return its result as an owned, shared or mutable return value, or unit.",
-      "statement_digest": "sha256-ears-utf8-v1:62b7c9742db835665eb8a1dc29494c1de40ab27aacd14cd2f33dc9b3d20c04cc",
+      "statement": "When a dynamic function is called with an argument count it accepts, the Hearth function reflection shall pass the arguments in order to the selected function and return its result as an owned, shared or mutable value, with unit as an owned unit.",
+      "statement_digest": "sha256-ears-utf8-v1:48bb2c040f183ba4f43f362cd8d6117cbba636629bc65d7ccbdee5ef6cfd9e60",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-104-dynamic-function-call",
       "check": [
         "bash",
@@ -1684,8 +1684,8 @@
     {
       "id": "HRF-105",
       "uid": "ad3e7852-b749-4f91-98fd-44619abe8839",
-      "statement": "If a dynamic function is called with a number of arguments that none of its signatures accepts, then the Hearth function reflection shall return an argument count error that lists the accepted counts and the received count.",
-      "statement_digest": "sha256-ears-utf8-v1:fffd505223b3d470b3dbe8f492339901888b2a8b2e55eac883921bb0661584ab",
+      "statement": "If a dynamic function is called with an argument count that none of its signatures accepts, then the Hearth function reflection shall return an argument count mismatch error with the accepted counts and the received count, before any overload or argument check.",
+      "statement_digest": "sha256-ears-utf8-v1:0186aaa921d9d6f465eae8b2ccf08b108149c086042dbcf9a2b9775d8314c187",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-105-argument-count-mismatch",
       "check": [
         "bash",
@@ -1698,8 +1698,8 @@
     {
       "id": "HRF-106",
       "uid": "7cbbe26d-9687-47eb-a583-1eae17ecb267",
-      "statement": "If an argument of a dynamic function call has the wrong type or the wrong ownership of owned, shared or mutable, then the Hearth function reflection shall return an argument error that names the argument index, the expected and the received type or ownership.",
-      "statement_digest": "sha256-ears-utf8-v1:631b92a4977c1898b9a82dd1c465235d54b2a6b90648c874e9f74fe02a5edcec",
+      "statement": "If an argument of a dynamic function call has the wrong ownership of owned, shared or mutable, or the wrong type, then the Hearth function reflection shall return an argument error that names the argument index and the expected and received ownership or type path.",
+      "statement_digest": "sha256-ears-utf8-v1:573240513f9701de454f9472213f17b0e9ee0e3aafc54541bfc6b0c36ddccf1e",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-106-argument-type-and-ownership-errors",
       "check": [
         "bash",
@@ -1712,8 +1712,8 @@
     {
       "id": "HRF-107",
       "uid": "f1e74a47-bb09-4c99-ba3e-19df6fcb25b0",
-      "statement": "When a dynamic function is extended with an overload of a different signature, the Hearth function reflection shall dispatch each call to the overload whose argument types match the call arguments.",
-      "statement_digest": "sha256-ears-utf8-v1:111551e004bbc34b9d2100c167e46f2519064eb48fc0b65c854f3c820bbd0289",
+      "statement": "When a dynamic function with more than one signature is called, the Hearth function reflection shall dispatch the call to the overload whose argument types equal the call argument types in order, calling a single-signature function directly.",
+      "statement_digest": "sha256-ears-utf8-v1:00fa7b377904a72d05f9607f18145423d3ffa859ec5f51df45a352da25477e2c",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-107-function-overloading",
       "check": [
         "bash",
@@ -1726,8 +1726,8 @@
     {
       "id": "HRF-108",
       "uid": "ddbb101b-9440-4093-95f3-d0b6c12f5d4e",
-      "statement": "If an overload with an existing signature is added to a dynamic function, or a call matches no overload, then the Hearth function reflection shall return an overload error that names the duplicate or the unmatched argument signature.",
-      "statement_digest": "sha256-ears-utf8-v1:3121dde3ea1956a8a50cb91fa7cc5967735a0fe2b2e429bb7b253377977bd43b",
+      "statement": "If an added overload repeats an existing argument signature, or an overloaded function gets unmatched argument types, then the Hearth function reflection shall return a duplicate signature error and keep the function unchanged, or a no-overload error with expected and received types.",
+      "statement_digest": "sha256-ears-utf8-v1:9d21476bad9fd71d548930dc394b70796904a1cb6a3c159feb4786c8adecb317",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-108-overload-errors",
       "check": [
         "bash",
@@ -1740,8 +1740,8 @@
     {
       "id": "HRF-109",
       "uid": "9e327167-9e82-491d-a0ea-fbbfcba245fd",
-      "statement": "When a mutable dynamic function is called, the Hearth function reflection shall let the function change its captured state and, for a call-once, consume the function.",
-      "statement_digest": "sha256-ears-utf8-v1:229806c077fc4ed8abe006b117cc93acebf465c9bbe40e79d2dc3270aa1f3c35",
+      "statement": "When a mutable dynamic function is called, or called once, the Hearth function reflection shall validate the arguments as for a dynamic function and run the selected function with write access to its captured state.",
+      "statement_digest": "sha256-ears-utf8-v1:ce8451cbee1ea3ae8b19fd5541d08ae4fafa2b34450b03ad40a06588af9fde8f",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-109-mutable-dynamic-functions",
       "check": [
         "bash",
@@ -1754,8 +1754,8 @@
     {
       "id": "HRF-110",
       "uid": "3ce152a0-5867-43d8-a998-9d215932a1cd",
-      "statement": "When a named function or a closure is converted into a dynamic function, the Hearth function reflection shall record the function name for a named function, no name for a closure, and the argument and return types of its signature.",
-      "statement_digest": "sha256-ears-utf8-v1:56a277f5ad7c483817ea7fa7e831d2a32580b7fdfe4b44c83799c5c1d365931b",
+      "statement": "When a named function, a closure or a function pointer is converted into a dynamic function, the Hearth function reflection shall record the full name of a named function, no name for a closure or function pointer, and the type and ownership of each argument and of the return value.",
+      "statement_digest": "sha256-ears-utf8-v1:21b811539b1ab0fd8420a96e059c9b7f1f1b66cdfea1de29b8b9a2d60781a378",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-110-conversion-into-dynamic-functions",
       "check": [
         "bash",
@@ -1768,8 +1768,8 @@
     {
       "id": "HRF-111",
       "uid": "920fa337-cb3c-4eed-ba85-fa4a4feb7946",
-      "statement": "The Hearth function reflection shall describe each dynamic function with a function info that holds its name, its signatures, each argument index, name, type and ownership, and its return type and ownership.",
-      "statement_digest": "sha256-ears-utf8-v1:7a54ce7383499689d541c1fe2ded9eb43f27456490f4d57c0b7b9a66ab317658",
+      "statement": "The Hearth function reflection shall describe each dynamic function with a function info holding an optional name, its accepted argument counts and its signatures, each with an optional name, each argument index, optional name, type and ownership, and the return type and ownership.",
+      "statement_digest": "sha256-ears-utf8-v1:9f74388027678089e682c8e64dd5dcd16055d5ad8ff81bb568200f16233b7305",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-111-function-info",
       "check": [
         "bash",
@@ -1782,8 +1782,8 @@
     {
       "id": "HRF-112",
       "uid": "79275d13-49d4-478e-96f5-e37e76c90eee",
-      "statement": "When a function info is pretty printed, the Hearth function reflection shall write each signature as a function-like text with its argument types and return type, with the name and the fn token included on request.",
-      "statement_digest": "sha256-ears-utf8-v1:4bda85fb6f9ba9b1e3c2af004d58e90fdaafd0e42ac994540cf02b65fa22d184",
+      "statement": "When a function info is pretty printed, the Hearth function reflection shall write each signature as its argument list and return type, with an underscore for a missing name, the fn token and name each added on request, and an overloaded function as a set of signatures.",
+      "statement_digest": "sha256-ears-utf8-v1:8aaa471886621a2d828ede6dfe52a1529bbaf618e907e54ed47d31eab7f44131",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-112-function-info-pretty-printing",
       "check": [
         "bash",
@@ -1796,8 +1796,8 @@
     {
       "id": "HRF-113",
       "uid": "895f248f-c60e-43ac-b1a2-834db7732ecc",
-      "statement": "When a function is registered under a name, the Hearth function registry shall store it, call it by that name, list it and report its count.",
-      "statement_digest": "sha256-ears-utf8-v1:06e2e9576557005c22c21e534f6b135b9278c8bb290098568fc4dd96ba2c3f22",
+      "statement": "When a function is registered, the Hearth function registry shall store it under its own name or a given name, return, call and test it by that name, list all functions and report their count, and give no result for an unregistered name.",
+      "statement_digest": "sha256-ears-utf8-v1:355858ad89c9a7c5589eba3cea40d940371ad38d6c30c7f058f2bf152d245fe5",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-113-function-registry",
       "check": [
         "bash",
@@ -1810,8 +1810,8 @@
     {
       "id": "HRF-114",
       "uid": "c129e8b6-e663-4646-9332-29f1422b9d25",
-      "statement": "If a function is registered under a name that is already taken, or an anonymous function is registered without a name, then the Hearth function registry shall return a registration error and keep the existing entries.",
-      "statement_digest": "sha256-ears-utf8-v1:30f347e8eac3b760d911854ee5bf2c5b09397b32a7f98fc246317f218b1d883c",
+      "statement": "If a function is registered under a name that is already taken, or a function without a name is registered, then the Hearth function registry shall return a duplicate name error or a missing name error and keep the existing entries.",
+      "statement_digest": "sha256-ears-utf8-v1:80d98172c257939b42901b6568ef700f0d9bc6c32cd709e9c7b84f855a61234f",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-114-function-registration-errors",
       "check": [
         "bash",
@@ -1824,8 +1824,8 @@
     {
       "id": "HRF-115",
       "uid": "9a2dec5b-6490-4f02-bd65-4434a51703b5",
-      "statement": "The Hearth function reflection shall keep argument list entries in push order, index each argument by its position, take arguments from the front and pop them from the back with typed ownership checks, and reindex the remaining arguments after a take.",
-      "statement_digest": "sha256-ears-utf8-v1:2b26477dd3080553b2a37705fd5ae333c688f924d59f21e44b297dccb043cd4a",
+      "statement": "The Hearth function reflection shall keep argument list entries in push order indexed by position, take from the front and pop from the back with typed checks, return an empty list error for an empty list, and renumber remaining arguments from 0 at the next push after a take.",
+      "statement_digest": "sha256-ears-utf8-v1:80bbc88ee94f2a34eb3faa2f1c50bf13bba67d16bcd77e643ad9cb3274a7b3c5",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-115-argument-lists",
       "check": [
         "bash",
@@ -1838,8 +1838,8 @@
     {
       "id": "HRF-116",
       "uid": "e80921f3-1f4d-46df-97f7-ddf4016ea273",
-      "statement": "The Hearth function reflection shall represent the accepted argument counts of a function as a set of counts from 0 to the maximum count, adding, removing and testing counts idempotently and rejecting a count above the maximum with an out-of-bounds error.",
-      "statement_digest": "sha256-ears-utf8-v1:4e697db27a74549e12a1f7ca24fbf92f750226581c29f7e64b92ee9ef39e95b7",
+      "statement": "The Hearth function reflection shall represent accepted argument counts as a set of counts from 0 to 63, adding and removing counts idempotently, returning an out-of-bounds error for a count above 63 on create, add or remove, and reporting a count above 63 as not contained.",
+      "statement_digest": "sha256-ears-utf8-v1:f8324ed933d181ef7082c35250c03a4736008fbe6e341b4d3c1aa13c5440cb79",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-116-argument-counts",
       "check": [
         "bash",
@@ -1852,8 +1852,8 @@
     {
       "id": "HRF-117",
       "uid": "fece9a52-e5f7-461a-887f-1d9c7ee5191f",
-      "statement": "The Hearth function reflection shall represent a function result as unit, owned, shared or mutable and unwrap it only as its own ownership.",
-      "statement_digest": "sha256-ears-utf8-v1:4943ce35cc532f237512105b5a08421d28076b43089ac6f8b0aa2dbdc0a683c5",
+      "statement": "The Hearth function reflection shall represent a function result as owned, shared or mutable, with unit as an owned unit value, report unit only for an owned unit, and panic on an unwrap as an ownership the result does not hold.",
+      "statement_digest": "sha256-ears-utf8-v1:589dcd3c0835cc820dc3f1ef36c59476e59584dbf493c268e716afa2b815d976",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-117-return-values",
       "check": [
         "bash",
@@ -1866,8 +1866,8 @@
     {
       "id": "HRF-118",
       "uid": "d7e632dd-5894-45c0-9718-339b73dae495",
-      "statement": "When a dynamic function or a function registry is debug formatted, the Hearth function reflection shall write the function name or anonymous marker with its signatures, and for a registry each registered function.",
-      "statement_digest": "sha256-ears-utf8-v1:5f2a32f749d414bb791032341ba1acac06bbd379e7df1bdfa227897490be9cb7",
+      "statement": "When a dynamic function or a function registry is debug formatted, the Hearth function reflection shall write the function pretty printed with fn token and name inside a DynamicFunction or DynamicFunctionMut wrapper, and a registry as the set of its functions.",
+      "statement_digest": "sha256-ears-utf8-v1:9f04571f9764a917405bc055c1d1286667c8f77408ac8913119920edb06dba2d",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-118-function-debug-output",
       "check": [
         "bash",
@@ -1880,8 +1880,8 @@
     {
       "id": "HRF-119",
       "uid": "32067bea-2178-416c-8a30-a9d02c94cf41",
-      "statement": "If a dynamic function is built from a callback without any signature info, then the Hearth function reflection shall stop with a panic that reports the missing function info.",
-      "statement_digest": "sha256-ears-utf8-v1:d7ce73a43745c5910e94889806c27a2007360b1f5db48a7d2d432dfe6d9dd37a",
+      "statement": "If a dynamic function is built from a callback without any signature info, then the Hearth function reflection shall stop with a panic that reports the missing signature error.",
+      "statement_digest": "sha256-ears-utf8-v1:3075632250491746ea18f1b7e326bbc033a19c0e1602cd6009587a921bbf8be8",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-119-missing-function-info",
       "check": [
         "bash",
@@ -1894,8 +1894,8 @@
     {
       "id": "HRF-120",
       "uid": "c8fb2fa5-fcf6-461d-bd2c-9a9aae16c373",
-      "statement": "The Hearth function reflection shall reflect a dynamic function as a value of function kind that reports its function info and can be called through the reflected value.",
-      "statement_digest": "sha256-ears-utf8-v1:5d089926c78cb1803b09d648a1f9f1e724f61803c5c4dc328a5fbf1a0acb4cff",
+      "statement": "The Hearth function reflection shall reflect a dynamic function as a value of function kind that reports its name and function info, can be called through the reflected value, and on apply takes another function value or returns a mismatched types error.",
+      "statement_digest": "sha256-ears-utf8-v1:b04d9d73b3f4e504af5ea459f5e4606636dabb91532688df2f87b0566f9965c3",
       "specification": "specs/reflect-functions/spec.md#requirement-hrf-120-functions-as-reflected-values",
       "check": [
         "bash",
@@ -1908,8 +1908,8 @@
     {
       "id": "HRF-121",
       "uid": "6b663ed4-6319-41da-b258-516473728f0e",
-      "statement": "The Hearth reflect module shall reflect every integer, float, bool, char and string type as an opaque value with type path, equality, hash for non-float types, ordering, debug, clone, default, serialization and from reflect registered.",
-      "statement_digest": "sha256-ears-utf8-v1:935a8e3db35e66cf37dd1e1220af35910877f0919766d41e533835a027a47224",
+      "statement": "The Hearth reflect module shall reflect every integer and float type, bool, char and the owned string as opaque values with clone, debug, equality, ordering, serialization, default and from reflect, plus hash for all but the floats and arithmetic operator type data for the integers and floats.",
+      "statement_digest": "sha256-ears-utf8-v1:c5cbc93600232c6a8bf4cc454170db4882922de0cc574f30abfea35daad98327",
       "specification": "specs/reflect-impls/spec.md#requirement-hrf-121-primitive-scalar-reflection",
       "check": [
         "bash",
@@ -1936,8 +1936,8 @@
     {
       "id": "HRF-123",
       "uid": "f41650d9-2d6a-486f-9664-74c49866ce9e",
-      "statement": "The Hearth reflect module shall reflect static strings, file paths and type identities as opaque values that convert back with from reflect to equal values.",
-      "statement_digest": "sha256-ears-utf8-v1:2952c9ab0753735ed624c031d5fdb1c30c998902d44924439f4d74a886f8527b",
+      "statement": "The Hearth reflect module shall reflect static strings, type identities and, where std is available, owned and static file paths as opaque values with equality and hash whose from reflect returns an equal value of the same type.",
+      "statement_digest": "sha256-ears-utf8-v1:29311f31a6f00e30b622d0a9f4e71d4ccb1f5fdb073a8dd1cd47da59863e858e",
       "specification": "specs/reflect-impls/spec.md#requirement-hrf-123-static-string-and-path-reflection",
       "check": [
         "bash",
@@ -1950,8 +1950,8 @@
     {
       "id": "HRF-124",
       "uid": "3d4dee03-ac47-4b94-850e-066dcc96c03f",
-      "statement": "The Hearth reflect module shall reflect an optional value as an enum with variants None and Some holding one tuple field, with type info, apply, equality and from reflect.",
-      "statement_digest": "sha256-ears-utf8-v1:ff01abd9bf3650248e076397cdccd65ff4c91c5b56eac4a9d5059c92041ceec2",
+      "statement": "The Hearth reflect module shall reflect an optional value as an enum with type path core::option::Option, variants None and Some holding one tuple field, default type data, type info, apply, equality and from reflect.",
+      "statement_digest": "sha256-ears-utf8-v1:b7bc729536e4b49241ad0722d864de8f798e61926cf112366e5c3ffc1f65f151",
       "specification": "specs/reflect-impls/spec.md#requirement-hrf-124-option-reflection",
       "check": [
         "bash",
@@ -1964,8 +1964,8 @@
     {
       "id": "HRF-125",
       "uid": "0a5f751c-1964-44bb-affd-8eaf946d8df6",
-      "statement": "The Hearth reflect module shall reflect growable sequences and double-ended queues as lists, fixed-size arrays as arrays, hash maps and ordered maps as maps and hash sets and ordered sets as sets, each with item, key and value type info.",
-      "statement_digest": "sha256-ears-utf8-v1:877b5cc2cfcc8fe8b9043327175386eb396097db2c37d88ff4365d93cb6fabcc",
+      "statement": "The Hearth reflect module shall reflect growable sequences and double-ended queues as lists, fixed-size arrays as arrays, hash maps and ordered maps as maps and hash sets as sets, with item, key and value type info, and ordered sets and binary heaps as opaque values with clone only.",
+      "statement_digest": "sha256-ears-utf8-v1:9efdcfb85ce147a107db4f61ba1727bc2e931b172d55b7991c105f162541513e",
       "specification": "specs/reflect-impls/spec.md#requirement-hrf-125-sequence-and-collection-reflection",
       "check": [
         "bash",
@@ -1978,8 +1978,8 @@
     {
       "id": "HRF-126",
       "uid": "fdb09b67-757d-4735-962e-69e2eaa5ccf9",
-      "statement": "The Hearth reflect module shall reflect durations and instants as opaque values with equality, ordering, serialization of durations and from reflect.",
-      "statement_digest": "sha256-ears-utf8-v1:ffe677bbaaca4c12a5f52db23a9548e0793178e340d9361500eb536c9f71f779",
+      "statement": "The Hearth reflect module shall reflect durations as opaque values with equality, hash, ordering, default, serialization and add and subtract type data, and instants as opaque values with equality, hash, debug, clone and from reflect only.",
+      "statement_digest": "sha256-ears-utf8-v1:65fd0275ca3caed10c280f6c6da906456f11627444bd4c52ce77147ba8c6fd6c",
       "specification": "specs/reflect-impls/spec.md#requirement-hrf-126-time-type-reflection",
       "check": [
         "bash",
@@ -1992,8 +1992,8 @@
     {
       "id": "HRF-127",
       "uid": "d0142344-41ec-4662-b255-b0bec09c7ffd",
-      "statement": "The Hearth reflect module shall reflect vector, quaternion and matrix types as structs with their component fields and the Euler rotation order as an enum, with serialization and deserialization in the field layout of the Bevy math types.",
-      "statement_digest": "sha256-ears-utf8-v1:0cddec3298510fe4e6506dd695b250ec851b81f2b22942c3b656dac983d27259",
+      "statement": "Where the glam feature is enabled, the Hearth reflect module shall reflect the vector, matrix, affine and quaternion types as structs with their component fields, the Euler rotation order as an enum and the SIMD bool vectors as opaque values, all under type path glam and serialized in their native serde form.",
+      "statement_digest": "sha256-ears-utf8-v1:29fb00a5a201e6e40fcb924c7576fb62ac529ef815ee1d1d31d8059d2c4ff005",
       "specification": "specs/reflect-impls/spec.md#requirement-hrf-127-math-type-reflection",
       "check": [
         "bash",
@@ -2006,8 +2006,8 @@
     {
       "id": "HRF-128",
       "uid": "1c92efb6-0ab2-418c-ba01-d15162af0f0a",
-      "statement": "The Hearth reflect module shall reflect SmolStr inline strings as opaque values that compare equal to equal strings and convert back with from reflect.",
-      "statement_digest": "sha256-ears-utf8-v1:b6df2de2f1e70f25aba2947bdc5d6daca3816b08d2262dcae9a0d52cdb650176",
+      "statement": "Where the smol_str feature is enabled, the Hearth reflect module shall reflect SmolStr inline strings as opaque values with clone, debug, hash, equality, ordering, default, serialization and from reflect.",
+      "statement_digest": "sha256-ears-utf8-v1:879d8f336f7e3d98476d6396d08a884002cec91d790d06950633d0c577a93895",
       "specification": "specs/reflect-impls/spec.md#requirement-hrf-128-inline-string-reflection",
       "check": [
         "bash",
@@ -2020,8 +2020,8 @@
     {
       "id": "HRF-130",
       "uid": "16ac9109-5b4c-45cb-9830-d8f4f5b828e6",
-      "statement": "When a dynamic world is built from a world with a type registry, the Hearth world serializer shall capture every entity with each of its components whose type is registered with component type data, and every resource whose type is registered with resource type data.",
-      "statement_digest": "sha256-ears-utf8-v1:ca1f6a85e8fc681fb3535fbde5b9de8d1a96cbab46342f266153f161cd059e2f",
+      "statement": "When a dynamic world is built from a world with a type registry, the Hearth world serializer shall capture every non-resource entity with each of its components registered with component type data, and every resource registered with resource type data except the default query filters resource.",
+      "statement_digest": "sha256-ears-utf8-v1:464a334a1084ebccc502d6e0ff49f300286c1ed6f9ab58b7800f9810e07ea554",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-130-dynamic-world-from-a-world",
       "check": [
         "bash",
@@ -2034,8 +2034,8 @@
     {
       "id": "HRF-131",
       "uid": "af1866b2-28d6-42a0-86a7-69493d3b4cdd",
-      "statement": "When entities are extracted with the dynamic world builder, the Hearth world serializer shall add each extracted entity once, in extraction order, with clones made through from reflect of each allowed registered component.",
-      "statement_digest": "sha256-ears-utf8-v1:968410f39cea801b840bf6d5d00312d4fc12c8aeccd91884f33a243b2553dfd2",
+      "statement": "When entities are extracted with the dynamic world builder, the Hearth world serializer shall keep each non-resource entity once, order the entities by entity identifier rather than extraction order, and clone each registered component that the component filter allows.",
+      "statement_digest": "sha256-ears-utf8-v1:94f0809ce2e89100a86ca92fb0ef3c414f5506bb80112c8bca57f91357a6f4c2",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-131-builder-extraction-of-entities",
       "check": [
         "bash",
@@ -2062,8 +2062,8 @@
     {
       "id": "HRF-133",
       "uid": "241310af-65b8-478c-90d1-4bc605786e3b",
-      "statement": "When resources are extracted with the dynamic world builder, the Hearth world serializer shall add each allowed registered resource of the world once.",
-      "statement_digest": "sha256-ears-utf8-v1:22e76e4a948c38195614c10fd1342f5631d4cd633db221f6f18b6bdab9019579",
+      "statement": "When resources are extracted with the dynamic world builder, the Hearth world serializer shall add once each resource of the world that the resource filter allows and that is registered with resource type data, skipping the default query filters resource.",
+      "statement_digest": "sha256-ears-utf8-v1:60dda376f0bf91c46b98629e3cd71efa0708c2c413fb27b02b3c26b67bce6283",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-133-builder-extraction-of-resources",
       "check": [
         "bash",
@@ -2076,8 +2076,8 @@
     {
       "id": "HRF-134",
       "uid": "2e2b69dc-368c-4d75-9e8f-5bc020a5d3d8",
-      "statement": "While a dynamic world builder holds a component filter or a resource filter, the Hearth world serializer shall extract only the component or resource types that the filter allows.",
-      "statement_digest": "sha256-ears-utf8-v1:303130542fc46fe9eddf904311d328fe821d84a40a96e9f37c75d6dba546517f",
+      "statement": "While a dynamic world builder holds a component filter or a resource filter, the Hearth world serializer shall extract only the component or resource types that the filter allows at the time of extraction.",
+      "statement_digest": "sha256-ears-utf8-v1:60fdd99d12223cd777799ed1ccd4c0cbbde27a87f826b388bc63851ddeb61ab6",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-134-component-and-resource-filters",
       "check": [
         "bash",
@@ -2090,8 +2090,8 @@
     {
       "id": "HRF-135",
       "uid": "7d132096-51e9-424d-9e88-007849723953",
-      "statement": "The Hearth world serializer shall treat a world filter as allow-all, deny-all, an allow list or a deny list, allow exactly the types on an allow list or the types missing from a deny list, and remove a type from the list of the opposite rule on each allow or deny call.",
-      "statement_digest": "sha256-ears-utf8-v1:4a2e93c567c52adec414ffd02d8021961af933c42d8a9309965d1be1b50a3be1",
+      "statement": "The Hearth world serializer shall treat an unset world filter as allowing every type, replace an unset filter with an allow list or deny list of the first allowed or denied type, and on later allow or deny calls add the type to a list of that rule or remove it from a list of the opposite rule.",
+      "statement_digest": "sha256-ears-utf8-v1:ce3869b2572d93c7225ec5294037719d9fd5ba263d58c1375270681397618d06",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-135-world-filter-semantics",
       "check": [
         "bash",
@@ -2104,8 +2104,8 @@
     {
       "id": "HRF-136",
       "uid": "71df46cd-332e-4b39-8025-6f6f0960e8f5",
-      "statement": "When a dynamic world is written into a world with an entity map, the Hearth world serializer shall spawn one new entity per dynamic entity not yet in the map, record each in the map, insert its components and the resources, and remap every entity reference inside them through the map.",
-      "statement_digest": "sha256-ears-utf8-v1:c9e7d54d7e847b7f806215558d1f745b1739be4a212b3b2de81c8b325bc9aa5c",
+      "statement": "When a dynamic world is written into a world with an entity map, the Hearth world serializer shall first spawn and record an empty entity for each dynamic entity not in the map, then apply or insert its components, then insert or overwrite the resources, remapping entity references through the map.",
+      "statement_digest": "sha256-ears-utf8-v1:fea16328a143303b4c5c924411d0df247136c365f88e1ecb634d58cf436a733f",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-136-write-a-dynamic-world-into-a-world",
       "check": [
         "bash",
@@ -2132,8 +2132,8 @@
     {
       "id": "HRF-138",
       "uid": "3a924805-9103-4acb-9393-f38d38b8f265",
-      "statement": "If a dynamic world or world asset holds a component, resource or value type that is not registered or lacks component or resource type data, then the Hearth world serializer shall return a spawn error that names the type.",
-      "statement_digest": "sha256-ears-utf8-v1:decf5412fcedc3bc00a1689222d420eb3bb4a7a8dad47d642fdb00eb51ec2329",
+      "statement": "If a dynamic world or world asset being written holds a component or resource whose type is missing from the registry or lacks component or resource type data, then the Hearth world serializer shall stop and return the matching spawn error naming the type.",
+      "statement_digest": "sha256-ears-utf8-v1:cb49538a85a22540ba32ecd9e337c7d398553aa695e6cc0827f066a5c0a398ca",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-138-unregistered-types-on-write",
       "check": [
         "bash",
@@ -2146,8 +2146,8 @@
     {
       "id": "HRF-139",
       "uid": "53914638-da7a-473b-b1a7-23bc743a7002",
-      "statement": "When a dynamic world is serialized, the Hearth world serializer shall write a RON map with a resources field that maps each resource type path to its value and an entities field that maps each entity identifier to a map whose components field maps each component type path to its value.",
-      "statement_digest": "sha256-ears-utf8-v1:c0b6bdddf892675c9a0a951030933ea52bb9dc97dc4278000a30135094738599",
+      "statement": "When a dynamic world is serialized, the Hearth world serializer shall write a struct whose resources field maps each resource type path to its value and whose entities field maps each entity identifier to a struct whose components field maps each component type path to its value, with type paths sorted.",
+      "statement_digest": "sha256-ears-utf8-v1:edbc39282e55cd095014214bc8d30c5a33528827843caaf150845cc30891a40a",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-139-world-serialization-format",
       "check": [
         "bash",
@@ -2160,8 +2160,8 @@
     {
       "id": "HRF-140",
       "uid": "ac32c077-9b3b-4e93-82f4-31af4e97e6f3",
-      "statement": "When world RON text is deserialized with a type registry, the Hearth world serializer shall build a dynamic world whose resources and entities equal those that were serialized.",
-      "statement_digest": "sha256-ears-utf8-v1:59eb134291e755492296ffc0c871998a52c636f38e9f66caad676aed795fd7fe",
+      "statement": "When world text is deserialized with a type registry, the Hearth world serializer shall build a dynamic world holding the listed resources and entities, and return an error for a missing or duplicate field, a duplicate type in one map, or an unregistered type path.",
+      "statement_digest": "sha256-ears-utf8-v1:53643308e8b76b828cd4d59ab9d6eea1dba10dd7b5d669edd17b7434b7eecd07",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-140-world-deserialization",
       "check": [
         "bash",
@@ -2174,8 +2174,8 @@
     {
       "id": "HRF-141",
       "uid": "1d888678-62a4-4aad-9cf2-ec621fe219fc",
-      "statement": "When a dynamic world is serialized to a non-self-describing binary format or to MessagePack and deserialized with the same format, the Hearth world serializer shall reproduce a dynamic world equal to the source.",
-      "statement_digest": "sha256-ears-utf8-v1:6ace2717ab304f12a129f4c2d46b78767d275bf2c4571109e0eebf4c38759b6a",
+      "statement": "When a dynamic world is serialized to a non-self-describing binary format or to MessagePack and deserialized with the same format and registry, the Hearth world serializer shall reproduce the same entities with equal component values.",
+      "statement_digest": "sha256-ears-utf8-v1:8c009fa1d64fc3beb0d44861d4ee463539e7bc7970522ce42c845726201cda90",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-141-binary-world-formats",
       "check": [
         "bash",
@@ -2216,8 +2216,8 @@
     {
       "id": "HRF-144",
       "uid": "2a2564be-be12-4b4a-b2d9-5129ec4d9139",
-      "statement": "When a world asset or dynamic world is queued for spawning, the Hearth world instance spawner shall return a new instance identifier and spawn the instance, under the given parent for a child spawn, during the first spawner run after the asset has loaded.",
-      "statement_digest": "sha256-ears-utf8-v1:30af3198907759f089563c494516fe5286cd75c2d3491a0450c42e29848c284f",
+      "statement": "When a world asset or dynamic world is queued for spawning, the Hearth world instance spawner shall return a new instance identifier at once and spawn the instance, with its root entities under the given parent, at the first spawner run where the asset exists, dropping any request whose parent no longer exists.",
+      "statement_digest": "sha256-ears-utf8-v1:efadf988a9b5e13e51f93eeb919e7796f64d57a95aee9a079b0ae6262dc2268e",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-144-queued-instance-spawning",
       "check": [
         "bash",
@@ -2230,8 +2230,8 @@
     {
       "id": "HRF-145",
       "uid": "6d437fc7-94d9-4cd3-877a-974d9746f1d7",
-      "statement": "When a world asset or dynamic world is spawned synchronously, the Hearth world instance spawner shall write the instance into the world before returning its instance identifier, or return a spawn error for a missing asset.",
-      "statement_digest": "sha256-ears-utf8-v1:f0d1a0aa06e10c1f10de03ccb62ca9ba8931886966c9f6ee82948cc104cd8e0c",
+      "statement": "When a world asset or dynamic world is spawned synchronously, the Hearth world instance spawner shall write the instance into the world and record it before returning its instance identifier, or return the non-existent world error for a missing asset or any write error.",
+      "statement_digest": "sha256-ears-utf8-v1:e4b73205da8b3ac1641e65426c83b713d9d711fcbdeab4cf85551ae5a254feab",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-145-immediate-instance-spawning",
       "check": [
         "bash",
@@ -2244,8 +2244,8 @@
     {
       "id": "HRF-146",
       "uid": "0a42884e-1452-4508-b8df-f48bd06fd0d6",
-      "statement": "When a world instance spawned under a parent becomes ready, the Hearth world instance spawner shall trigger one instance-ready event on the parent entity with the instance identifier.",
-      "statement_digest": "sha256-ears-utf8-v1:95e83d9502f09f877b6c2296b10e3c7bfbbef02eaceccf50bfb17173c653a00f",
+      "statement": "When the spawner run spawns or respawns a world instance, the Hearth world instance spawner shall trigger one instance-ready event with the instance identifier on its parent entity, or on the placeholder entity for an instance without a parent.",
+      "statement_digest": "sha256-ears-utf8-v1:bfc51ee2d02bd47576e391f6908750dcc422ce32eee332034d22cf2fec054599",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-146-instance-ready-event",
       "check": [
         "bash",
@@ -2258,8 +2258,8 @@
     {
       "id": "HRF-147",
       "uid": "be8d8975-3551-4d1a-bae5-4b27aeaae8a1",
-      "statement": "When an instance or all instances of a world asset or dynamic world are despawned, the Hearth world instance spawner shall remove every entity of each affected instance from the world and forget the instances.",
-      "statement_digest": "sha256-ears-utf8-v1:4826f56c7b7fb00659dada5c6da8c9802c144727713519ac38805ead3eeb2ad9",
+      "statement": "When an instance or all instances of a world asset or dynamic world are despawned, the Hearth world instance spawner shall despawn every entity in each affected instance entity map, skipping entities already gone, and forget those instances, at once for the sync calls or at the next spawner run.",
+      "statement_digest": "sha256-ears-utf8-v1:f3dace8e29dfcb87d4a8b3beecf45470bec6679848e877375a81422e5679f6ea",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-147-instance-despawning",
       "check": [
         "bash",
@@ -2286,8 +2286,8 @@
     {
       "id": "HRF-149",
       "uid": "b8cca612-6e6c-40e8-a240-b3a3b7efd2fb",
-      "statement": "When a world asset or dynamic world with spawned instances changes, the Hearth world instance spawner shall rewrite each of its instances from the changed asset through the same entity map.",
-      "statement_digest": "sha256-ears-utf8-v1:02117023edaf0945f5a1e91753f9e33485f41964eec5fbdf2770822dc813816b",
+      "statement": "When a world asset or dynamic world with spawned instances is modified, the Hearth world instance spawner shall despawn the entities of each instance at the next spawner run and write the instance afresh under its parent, ignoring a modification within the debounce window of an earlier event for that asset.",
+      "statement_digest": "sha256-ears-utf8-v1:81f942a36b607e7674427ce197c53013ccad221ec3285382d2d0c7ba974263b0",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-149-respawn-after-asset-change",
       "check": [
         "bash",
@@ -2300,8 +2300,8 @@
     {
       "id": "HRF-150",
       "uid": "aa00bb30-a494-4a1e-95b6-8cc861cd0b87",
-      "statement": "When a world asset root or dynamic world root component is added to an entity, the Hearth world instance spawner shall spawn the referenced world as children of that entity and require transform and visibility components on it.",
-      "statement_digest": "sha256-ears-utf8-v1:8ae34c8916d6a081100d1b5b1489e67340cc79abbc520b20f549ef09abc6ad1e",
+      "statement": "When a world asset root or dynamic world root component is added to or changed on an entity without the other root component, the Hearth world instance spawner shall queue the world as a child spawn of that entity, record the new instance on it and despawn any previous instance.",
+      "statement_digest": "sha256-ears-utf8-v1:403292eafb93dfbdd27b46b301dc7b4006cf411cf3e8ce2cb98f583967bbddbf",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-150-world-root-components",
       "check": [
         "bash",
@@ -2314,8 +2314,8 @@
     {
       "id": "HRF-151",
       "uid": "cd8f73d9-9233-43ff-b30d-acc6139f6cd5",
-      "statement": "When the world serialization plugin is added, the Hearth world serializer shall register the world asset and dynamic world asset types, the world asset loader, the instance spawner resource and the spawner system.",
-      "statement_digest": "sha256-ears-utf8-v1:7dc04e7207f25921928f03a9292bdcbedff2323f169b2fa7752a668c0f3b301c",
+      "statement": "When the world serialization plugin is added, the Hearth world serializer shall register the world asset and dynamic world asset types, the world asset loader, the instance spawner resource, the root and spawner systems in that order, and root component removal hooks.",
+      "statement_digest": "sha256-ears-utf8-v1:2b1d4105dfe3ccd9948cf77354db46cec4e5dedb25b1ffac512cf7171c4ec5a7",
       "specification": "specs/world-serialization/spec.md#requirement-hrf-151-world-serialization-plugin",
       "check": [
         "bash",
@@ -2328,8 +2328,8 @@
     {
       "id": "HRF-152",
       "uid": "452485cd-5bdd-4cc3-afbe-dcd6f7e437ce",
-      "statement": "When BSN scene text lists components for one entity, the Hearth BSN generator shall produce a scene that inserts each listed component, named by a short or fully qualified type path, into the spawned entity.",
-      "statement_digest": "sha256-ears-utf8-v1:6ba1a3fdd22541ee225f96c1089dae73579b22056632f8fe6b1d8e356e2d630b",
+      "statement": "When BSN scene text lists components for one entity, the Hearth BSN generator shall produce a scene that inserts each listed component, named by a short or fully qualified type path, into the spawned entity, using the type default for fields the text does not write.",
+      "statement_digest": "sha256-ears-utf8-v1:84e45fab3ebb58173ee5fb7d319e663647ff32f65b176f501802e006db52a86a",
       "specification": "specs/scene/spec.md#requirement-hrf-152-bsn-entity-entries",
       "check": [
         "bash",
@@ -2342,8 +2342,8 @@
     {
       "id": "HRF-153",
       "uid": "60de44c4-8a1d-49e4-bd39-90b7651db5b2",
-      "statement": "When BSN scene list text separates scenes with double hyphens, the Hearth BSN generator shall produce a scene list that spawns one entity per separated scene in list order.",
-      "statement_digest": "sha256-ears-utf8-v1:106ec7be36b2c89163aa67e24a5a429d5163c669ef24f5a1d932315489d4e01e",
+      "statement": "When BSN scene list text separates scenes with double hyphens, the Hearth BSN generator shall produce a scene list that spawns one entity per separated scene in list order, and every entity of the returned list for a braced expression item.",
+      "statement_digest": "sha256-ears-utf8-v1:405cf09e7634cb36512266f8bd405156b9dcdd078955adc0f5f448bca8251d9c",
       "specification": "specs/scene/spec.md#requirement-hrf-153-bsn-scene-lists",
       "check": [
         "bash",
@@ -2356,8 +2356,8 @@
     {
       "id": "HRF-154",
       "uid": "b74cf59a-3115-4c6b-9b28-6bd1eaad0c15",
-      "statement": "When BSN text writes a component with a subset of its fields, the Hearth scene system shall set only the written fields and keep every other field from earlier patches or from the type default.",
-      "statement_digest": "sha256-ears-utf8-v1:13e68889e024b6f11a778fd58d8e960738889b99e3b84388ba2660bcd4765b3a",
+      "statement": "When BSN text writes a component with a subset of its fields, the Hearth scene system shall set only the written fields, recursing into nested struct values, and keep every other field from earlier patches or from the type default.",
+      "statement_digest": "sha256-ears-utf8-v1:209891c4f3340eb6e7430795a26b75d0fb31bb7bcc5537f13fd83e55cae71825",
       "specification": "specs/scene/spec.md#requirement-hrf-154-bsn-field-patching",
       "check": [
         "bash",
@@ -2370,8 +2370,8 @@
     {
       "id": "HRF-155",
       "uid": "0eac4b70-fc1f-44f9-8b12-23c013e3abdc",
-      "statement": "When BSN text writes an enum component or field value, the Hearth scene system shall set the named variant with every field of that variant as written, converting field values through their template conversion.",
-      "statement_digest": "sha256-ears-utf8-v1:4c7bcc98be6abd0997fa36f0005ed1cbe6824c18125b834812d074a95adcfc04",
+      "statement": "When BSN text writes an enum variant as a component or field value, the Hearth scene system shall replace the whole earlier value with that variant, built from its written fields converted into the field types, with struct values in those fields completed from their defaults.",
+      "statement_digest": "sha256-ears-utf8-v1:9e802186d344e5d2706b06ef20110fc6174dd340d25c8ac5d3fe77b2d39738c8",
       "specification": "specs/scene/spec.md#requirement-hrf-155-bsn-enum-values",
       "check": [
         "bash",
@@ -2384,8 +2384,8 @@
     {
       "id": "HRF-156",
       "uid": "4fcb70e0-f491-46b5-bfe2-976c03074ea5",
-      "statement": "When BSN text embeds a braced host expression, a closure, a range, an array, a dot expression or a template function call as a value, the Hearth BSN generator shall evaluate it once per scene construction and use the result as the field or component value.",
-      "statement_digest": "sha256-ears-utf8-v1:6a9f76adb07d41e6365595164c6eb8ad3292611f98084c2a386d561fc0fb7503",
+      "statement": "When BSN text uses a braced expression, a variable, a closure, a tuple or a range as a value, the Hearth BSN generator shall evaluate it once, at construction of the scene value, and convert the result into the target field type.",
+      "statement_digest": "sha256-ears-utf8-v1:33b67095310de01662138626f71f9d46caf2c98b77247961201e25fd42e870dc",
       "specification": "specs/scene/spec.md#requirement-hrf-156-bsn-expressions",
       "check": [
         "bash",
@@ -2398,8 +2398,8 @@
     {
       "id": "HRF-157",
       "uid": "0999bc8e-8897-44d3-b813-73833dcafd5a",
-      "statement": "If BSN text assigns one field twice in one value, names a struct field that does not exist or assigns a variant field twice, then the Hearth BSN generator shall reject the scene with a diagnostic at the offending field and keep type inference for the rest of the scene.",
-      "statement_digest": "sha256-ears-utf8-v1:b459285861552a2c368061d77cc3967158b724a6e78a8e6a5029e3a5237e1b18",
+      "statement": "If BSN text assigns one field twice in one value, leaves a non-shorthand field without a value, uses struct update syntax in an enum variant or sets a prop field on a normal component, then the Hearth BSN generator shall report a diagnostic there and still generate the rest.",
+      "statement_digest": "sha256-ears-utf8-v1:7cddbc557cc1c6ef393eafbbea9137ecf185f478f8aca5e5efa89b14e3bb0cb2",
       "specification": "specs/scene/spec.md#requirement-hrf-157-bsn-diagnostics",
       "check": [
         "bash",
@@ -2412,8 +2412,8 @@
     {
       "id": "HRF-158",
       "uid": "b14e57cb-cd00-467e-a484-78310ee7944a",
-      "statement": "When BSN text writes a relationship target component followed by a bracketed scene list, the Hearth scene system shall spawn one related entity per listed scene, linked to the scene entity by that relationship, in list order.",
-      "statement_digest": "sha256-ears-utf8-v1:5ba7d82cb7b384ae54d19ffa04394d0f426acb5060701782f09916a5ae22d9fb",
+      "statement": "When BSN text writes a relationship target component followed by a bracketed scene list, the Hearth scene system shall spawn one related entity per listed scene, holding the relationship to the scene entity, in list order.",
+      "statement_digest": "sha256-ears-utf8-v1:739dbb142f584e20379c2a9b54cd30fb8edd1329090d7b5d4c464cd006a196c8",
       "specification": "specs/scene/spec.md#requirement-hrf-158-children-and-related-scenes",
       "check": [
         "bash",
@@ -2426,8 +2426,8 @@
     {
       "id": "HRF-159",
       "uid": "f42876ff-b607-443e-a15c-da3ff541680b",
-      "statement": "When BSN text names an entity with a hash name, the Hearth scene system shall insert a name component with that text and resolve every use of that hash name in the same scope, including in ancestors, descendants and composed scene arguments, to that entity.",
-      "statement_digest": "sha256-ears-utf8-v1:59f979d17370808640d280e547985f768f267aad92465b40404492a7a7999603",
+      "statement": "When BSN text names an entity with a hash name, the Hearth scene system shall insert a name component with that text and resolve every use of that hash name in the same scope, including forward uses and scene function arguments, to that entity.",
+      "statement_digest": "sha256-ears-utf8-v1:381de0d9bafd1bcd35cf5588f29077a4bad3ffe8c2afe43d9e489b55b0ceb3de",
       "specification": "specs/scene/spec.md#requirement-hrf-159-named-entity-references",
       "check": [
         "bash",
@@ -2440,8 +2440,8 @@
     {
       "id": "HRF-160",
       "uid": "a73fd3b0-b33b-4f6e-b1fd-494b6f043e76",
-      "statement": "The Hearth scene system shall give each scene construction and each composed scene its own name scope, so that one hash name used in a parent and in a composed scene resolves to a different entity in each.",
-      "statement_digest": "sha256-ears-utf8-v1:e69d81eee6995c083369f9ee9d79603d797e331d89278b5ac3a0e10bf1369654",
+      "statement": "The Hearth scene system shall give each evaluation of each BSN text its own name scope, so that a hash name in an included scene function or in a second evaluation of the same text never resolves through the same name in another scope.",
+      "statement_digest": "sha256-ears-utf8-v1:505c920911a94768be4b980f3a2e3774a194a9c2e205d3667f71398d4f1c5082",
       "specification": "specs/scene/spec.md#requirement-hrf-160-name-scopes",
       "check": [
         "bash",
@@ -2454,8 +2454,8 @@
     {
       "id": "HRF-161",
       "uid": "757e555e-6c60-4cfd-b8f4-73d5621cd69b",
-      "statement": "The Hearth scene system shall share one name scope among all root scenes of one scene list.",
-      "statement_digest": "sha256-ears-utf8-v1:d4e2ad937081ced259358bd7945d8e8784080a8114644654f1300e9086eb5e90",
+      "statement": "The Hearth scene system shall share one name scope among all root scenes, and their descendants, of one BSN list text.",
+      "statement_digest": "sha256-ears-utf8-v1:f2089ca4bf966602fb6551ccbb2de719e5971c1f14a2b6a32d185d662ef84a24",
       "specification": "specs/scene/spec.md#requirement-hrf-161-scene-list-shared-scope",
       "check": [
         "bash",
@@ -2468,8 +2468,8 @@
     {
       "id": "HRF-162",
       "uid": "d4332617-34ba-4386-b670-39b093ccce6c",
-      "statement": "When a scene includes another scene, the Hearth scene system shall apply the patches of the included scene at the position of the inclusion, so that later patches override the fields they set.",
-      "statement_digest": "sha256-ears-utf8-v1:413884807620aec06f832dab46744dda0625443e7589391da71e9b790e87e8a7",
+      "statement": "When a scene includes another scene, the Hearth scene system shall apply the patches of the included scene at the position of the inclusion, so that later patches override the fields they set and its related scenes come before later ones.",
+      "statement_digest": "sha256-ears-utf8-v1:a9634d32d23d77c23926a69e43e0812b2abc338a92330d36bf1ba93251abb164",
       "specification": "specs/scene/spec.md#requirement-hrf-162-scene-composition",
       "check": [
         "bash",
@@ -2482,8 +2482,8 @@
     {
       "id": "HRF-163",
       "uid": "8a58f9e8-e811-4947-bd49-18cc02702279",
-      "statement": "When a scene includes a scene asset with the cached prefix as its first entry, the Hearth scene system shall resolve the included scene once, reuse the stored resolution on later spawns and apply the outer patches after it.",
-      "statement_digest": "sha256-ears-utf8-v1:cd73950add617e12485c309031dea9cbe2373d18bef80bb4a89de99b2e5f94e1",
+      "statement": "When a scene includes a loaded scene asset with the cached prefix, the Hearth scene system shall reuse the stored resolution of that asset and apply its components and related entities first, with the including scene patching copies of the cached templates.",
+      "statement_digest": "sha256-ears-utf8-v1:2d84327aef9bb12a7ca818c464f59beb4d2ce49c3da2cd1582b4a58fdfd84516",
       "specification": "specs/scene/spec.md#requirement-hrf-163-cached-scene-inclusion",
       "check": [
         "bash",
@@ -2496,8 +2496,8 @@
     {
       "id": "HRF-164",
       "uid": "acc5c7db-fc27-4687-ad4d-a7aa94fd1207",
-      "statement": "If a scene includes a second cached scene, or includes a cached scene after it already holds templates or related scenes, then the Hearth scene system shall return a cached scene error that names the cached scene asset.",
-      "statement_digest": "sha256-ears-utf8-v1:b7b27a6dfff6186e5cba375811ee7a098fb236fe69987f76506ca1258f00e56a",
+      "statement": "If a scene includes a cached scene after another cached scene, or after it already holds component templates or related scenes, then the Hearth scene system shall return a cached scene error naming the earlier cached asset in the first case and the newly included asset in the second.",
+      "statement_digest": "sha256-ears-utf8-v1:23f60c89153366050c8168dfd05b40f55e4c64a69ff1c4d63a416a2c82d8796f",
       "specification": "specs/scene/spec.md#requirement-hrf-164-cached-scene-errors",
       "check": [
         "bash",
@@ -2510,8 +2510,8 @@
     {
       "id": "HRF-165",
       "uid": "0a340662-2d96-4882-9a63-9fdf2d1c462b",
-      "statement": "When BSN text gives an asset path string for a handle field of a template-built component, the Hearth scene system shall load the asset through the asset server and store its handle, reusing the existing handle for an already loaded path.",
-      "statement_digest": "sha256-ears-utf8-v1:e75c923119bdb0fc462bd53b21559ba596a1619729a10d006b67b8bcaf8ba466",
+      "statement": "When BSN text gives an asset path string for a handle field and the template is built, the Hearth scene system shall load the asset through the asset server and store the returned handle, which is the existing handle for a tracked path and asset type.",
+      "statement_digest": "sha256-ears-utf8-v1:a0ef10278dbc2077b7ecd3361c10ef703d3dff297fb689e4e61543cb910a0b1c",
       "specification": "specs/scene/spec.md#requirement-hrf-165-asset-paths-as-handles",
       "check": [
         "bash",
@@ -2524,8 +2524,8 @@
     {
       "id": "HRF-166",
       "uid": "433cb34e-b686-4014-8ddf-482607b78071",
-      "statement": "When a scene is resolved, the Hearth scene system shall build each component through its template with the spawn context of target entity, world and scope, using clone of the default value for types without a custom template.",
-      "statement_digest": "sha256-ears-utf8-v1:22348c81e92894d0b002784fc33e295708b309a8817ba795e75dc8ffcb693284",
+      "statement": "When a resolved scene is applied to an entity, the Hearth scene system shall build each component template in order with a context of target entity, world access and scene entity references, a cloneable default type being its own template.",
+      "statement_digest": "sha256-ears-utf8-v1:e51d7028cab590fa0a148253d3a088c0f4bda7fca00e7f3c97bc10b26bd7eee2",
       "specification": "specs/scene/spec.md#requirement-hrf-166-templates-and-from-template-types",
       "check": [
         "bash",
@@ -2538,8 +2538,8 @@
     {
       "id": "HRF-167",
       "uid": "fac46291-0edd-4d57-aee2-128f285bc671",
-      "statement": "When a scene is loaded as a scene patch asset, the Hearth scene system shall register every asset the scene names as a dependency and mark the scene ready for resolution only after all dependencies have loaded.",
-      "statement_digest": "sha256-ears-utf8-v1:31341108615e8ed1bfae96449651e9a1abf3be1b149964765afc7f42bd8ca9dc",
+      "statement": "When a scene is loaded as a scene patch, the Hearth scene system shall start loading every cached scene asset the scene or its related scene lists include, hold the handles as asset dependencies and resolve the scene only when the patch and its dependencies have loaded.",
+      "statement_digest": "sha256-ears-utf8-v1:53e84b9e28fe10d0dd7f19f6ab5ae4af6d4e61d4d8e1b5e13deecdd5f22870ea",
       "specification": "specs/scene/spec.md#requirement-hrf-167-scene-dependencies",
       "check": [
         "bash",
@@ -2552,8 +2552,8 @@
     {
       "id": "HRF-168",
       "uid": "1218a231-d164-46c6-a292-fb12563c1d35",
-      "statement": "When a scene is spawned immediately into a world or through commands, the Hearth scene system shall resolve the scene and spawn its entity with all components and related entities before the call returns.",
-      "statement_digest": "sha256-ears-utf8-v1:b13292b140089903397ca29954aab33f345b0d66c283370d3af9e75c9d10f794",
+      "statement": "When a scene is spawned immediately, the Hearth scene system shall resolve it and spawn its entity with all components and related entities before the world call returns, or inside the queued command for the commands form, which logs errors.",
+      "statement_digest": "sha256-ears-utf8-v1:93d89342054d35b43da817d863478f6fd0847f2be20ea88c588605610c733426",
       "specification": "specs/scene/spec.md#requirement-hrf-168-immediate-scene-spawning",
       "check": [
         "bash",
@@ -2566,8 +2566,8 @@
     {
       "id": "HRF-169",
       "uid": "83d85d62-7d9e-4220-b273-8485d6c545fd",
-      "statement": "If a scene is spawned immediately while one of its asset dependencies is not loaded, then the Hearth scene system shall return a spawn error and leave no entity of that scene in the world.",
-      "statement_digest": "sha256-ears-utf8-v1:c6ebac2d551249cf4a47a584a0d356506252eb66551812986f24b0bced78a59e",
+      "statement": "If an immediate world spawn cannot resolve the scene because an included cached scene asset is not loaded, or a template of the root scene fails to build, then the Hearth scene system shall return a spawn error and leave the entity count unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:637f7a8f3ec87f4084cfec99aacb65163b033e9b23f03cf9cbf4992e4d8507a1",
       "specification": "specs/scene/spec.md#requirement-hrf-169-immediate-spawn-with-unloaded-dependencies",
       "check": [
         "bash",
@@ -2580,8 +2580,8 @@
     {
       "id": "HRF-170",
       "uid": "e5fd6c5a-bee9-4cf0-b98b-103d255f7ead",
-      "statement": "When a scene is queued for spawning, the Hearth scene system shall spawn it during the spawn-scene schedule, between Update and PostUpdate, of the first frame in which all its dependencies have loaded.",
-      "statement_digest": "sha256-ears-utf8-v1:9c954c6bcd2ecddbc038f9470a87939675c3a96afb1b6e90cac7bd2f436cbf4c",
+      "statement": "When a scene is queued for spawning, the Hearth scene system shall spawn an empty entity at once and apply the scene to it during the SpawnScene schedule, between Update and PostUpdate, once the scene patch and all its dependencies have loaded.",
+      "statement_digest": "sha256-ears-utf8-v1:9592024dba8171f23cd5cb23befed7e2abaa205015e050f408fab886352af11d",
       "specification": "specs/scene/spec.md#requirement-hrf-170-queued-scene-spawning",
       "check": [
         "bash",
@@ -2594,8 +2594,8 @@
     {
       "id": "HRF-171",
       "uid": "0e606622-8dc3-43c5-a266-761afb6038fd",
-      "statement": "When a scene and its dependencies are fully spawned, the Hearth scene system shall trigger one ready event on each spawned entity after the entity and all its descendants exist.",
-      "statement_digest": "sha256-ears-utf8-v1:885b9f3356debe339718ffdf74ea5a44cbf833079b6b375ebe56b1a431f880d0",
+      "statement": "When a resolved scene is applied to an entity, the Hearth scene system shall trigger one ready event on that entity after its components and all related entities, including their own ready events, are in place, so descendants are ready before ancestors.",
+      "statement_digest": "sha256-ears-utf8-v1:a4ff3606a96e925be202f6aa1c653f80c06ce4e88cdac372a3e31bdbae8374bd",
       "specification": "specs/scene/spec.md#requirement-hrf-171-scene-ready-event",
       "check": [
         "bash",
@@ -2608,8 +2608,8 @@
     {
       "id": "HRF-172",
       "uid": "d4f3defd-7271-4309-b50d-a1326f3dd11a",
-      "statement": "When a scene is applied to an existing entity, the Hearth scene system shall insert the scene components into that entity, replace its related entities of each relationship the scene writes and leave the previous related entities in the world without the relationship.",
-      "statement_digest": "sha256-ears-utf8-v1:f18756cff8b9fa0e33e8707350db11e463863476fd609e02c7101fc782abba00",
+      "statement": "When a scene is applied to an existing entity, the Hearth scene system shall write the scene components over that entity and replace its related entities of each relationship the scene writes, leaving the old ones in the world without the relationship.",
+      "statement_digest": "sha256-ears-utf8-v1:9a32dcc45a94ab285054c6c19402d19dfec06cfc2e02a90c062f6a40f7d56d11",
       "specification": "specs/scene/spec.md#requirement-hrf-172-apply-a-scene-to-an-entity",
       "check": [
         "bash",
@@ -2622,8 +2622,8 @@
     {
       "id": "HRF-173",
       "uid": "c90a468d-1402-44e9-acae-e63763ac0882",
-      "statement": "When a scene component is spawned in a scene, the Hearth scene system shall insert the component and spawn the scene that its scene function returns for it, using the component field values as the scene properties.",
-      "statement_digest": "sha256-ears-utf8-v1:482c0ffdf4e1d9eb3add6f112977a2dae6835ac2122878375a6d939cb36192b6",
+      "statement": "When BSN text includes a scene component with the at prefix, the Hearth scene system shall apply the scene its scene function returns for the at-prefixed prop values, then insert the component with its plain fields patched and a spawned-from-scene marker.",
+      "statement_digest": "sha256-ears-utf8-v1:b70f5a997b61fd2ab0518daf56ce795305fb164579a2c4bfb3abb5d297e64af6",
       "specification": "specs/scene/spec.md#requirement-hrf-173-scene-components",
       "check": [
         "bash",
@@ -2636,8 +2636,8 @@
     {
       "id": "HRF-174",
       "uid": "3580c706-867f-464c-8290-12aa587e7f74",
-      "statement": "When BSN text attaches an observer with on, the Hearth scene system shall add an entity observer for the event type of the observer callback to the spawned entity.",
-      "statement_digest": "sha256-ears-utf8-v1:2281d8a198ac81848ca1e36bf5b5943384d65e46389eb58bc645ef5d2cd7ba80",
+      "statement": "When a scene with an observer attached through on is spawned, the Hearth scene system shall add an entity observer for the event type of the observer callback to the spawned entity.",
+      "statement_digest": "sha256-ears-utf8-v1:3e4ceb2562fcf36667b3507bbe686faa261d28ef25d69a35ccc62afbb662be5c",
       "specification": "specs/scene/spec.md#requirement-hrf-174-observers-in-scenes",
       "check": [
         "bash",
@@ -2650,8 +2650,8 @@
     {
       "id": "HRF-175",
       "uid": "c540dad5-82c8-4e8d-b1a7-83d4c7acf979",
-      "statement": "When a scene holds a spawn system, the Hearth scene system shall run that system once with the spawned entity during spawning.",
-      "statement_digest": "sha256-ears-utf8-v1:1b18366a20122bc776f9eceba6b182c8facddc1e8927b2e237e1b28ec5b60464",
+      "statement": "When a spawn system built from a scene function runs, the Hearth scene system shall call the function and spawn the returned scene immediately into the world on each run, returning any spawn error as the system result.",
+      "statement_digest": "sha256-ears-utf8-v1:01714f206dd857111f15980b2a961daa84d3dd7937204333af54baa0454153c1",
       "specification": "specs/scene/spec.md#requirement-hrf-175-one-shot-systems-in-scenes",
       "check": [
         "bash",
@@ -2664,8 +2664,8 @@
     {
       "id": "HRF-176",
       "uid": "ff55f579-ea65-46c7-96d0-71e4482e9228",
-      "statement": "When the scene plugin is added, the Hearth scene system shall register the scene patch asset types and queued-scene resources, add the systems that resolve and spawn queued scenes to the spawn-scene schedule after world instance spawning, and add the observer that queues new scene patch instances.",
-      "statement_digest": "sha256-ears-utf8-v1:30793dabfbe291ce8f7001d3c132bd52e722e2f026ab7fa83cb921c409ec32da",
+      "statement": "When the scene plugin is added, the Hearth scene system shall register the scene patch and scene list patch assets and the queued and waiting scene resources, add the chained resolve then spawn systems to SpawnScene after world instance spawning, and add the scene patch instance observer.",
+      "statement_digest": "sha256-ears-utf8-v1:fbc5767cdfcc8f399d85768f19ea25af74372231b51122bc48147d243cba1ccb",
       "specification": "specs/scene/spec.md#requirement-hrf-176-scene-plugin",
       "check": [
         "bash",
@@ -2678,8 +2678,8 @@
     {
       "id": "HRF-177",
       "uid": "e79b30ef-a7c2-4041-b5b8-1f660d677548",
-      "statement": "When the remote protocol server receives a request object with a method name, an optional id and optional params, the Hearth remote protocol server shall run the handler registered for that method and reply with a JSON-RPC 2.0 response that echoes the id and holds either the handler result or its error.",
-      "statement_digest": "sha256-ears-utf8-v1:847d1198a198e01777f8cebd5a1ca7ff049dd9ac5ff451e24338ee489ce4f64d",
+      "statement": "When the remote protocol server receives a request object with jsonrpc 2.0, a method name and an optional id and params, the Hearth remote protocol server shall run the handler registered for that method with the params and reply with a jsonrpc 2.0 response holding its result or error and echoing any non-null id.",
+      "statement_digest": "sha256-ears-utf8-v1:753f91b5f17c4ed0c3eacd6f9b642c4b7841179c50acf8b2e3498ccadb80d845",
       "specification": "specs/remote/spec.md#requirement-hrf-177-json-rpc-request-handling",
       "check": [
         "bash",
@@ -2692,8 +2692,8 @@
     {
       "id": "HRF-178",
       "uid": "da157bb5-2046-4983-b022-0e63ca000c1c",
-      "statement": "If a request names a method that is not registered, then the Hearth remote protocol server shall reply with error code -32601 and a message that names the method.",
-      "statement_digest": "sha256-ears-utf8-v1:c99211d52847d5f4a55d56c905632def07dcfc9a039abf47d2db7435b781ce95",
+      "statement": "If a request names a method that is not registered in the receiving world, then the Hearth remote protocol server shall reply with error code -32601 and a message naming the method, and stop draining its request queue for that frame so that later queued requests wait for the next frame.",
+      "statement_digest": "sha256-ears-utf8-v1:70f8a3d7b400542290a44d31cda97d4d8fe9a4d956328b1475d0f13f21659675",
       "specification": "specs/remote/spec.md#requirement-hrf-178-unknown-methods",
       "check": [
         "bash",
@@ -2706,8 +2706,8 @@
     {
       "id": "HRF-179",
       "uid": "8a94d169-2752-4daf-93e2-8cb983b0be00",
-      "statement": "If a request body is not valid JSON, is not a request object or has params that do not match the method, then the Hearth remote protocol server shall reply with error code -32700, -32600 or -32602 respectively, with a null id for a request whose id cannot be read.",
-      "statement_digest": "sha256-ears-utf8-v1:c330a21a5c7e7b2c6659d8117071194ab69d6cb5d80ff4cc38027cb5dd22d272",
+      "statement": "If a request body is not valid JSON, a request entry is not a valid request object, or a handler cannot parse its params, then the Hearth remote protocol server shall reply with error code -32600, -32600 or -32602 respectively, echoing the id member of an invalid entry object as sent and omitting the id for an unparseable body.",
+      "statement_digest": "sha256-ears-utf8-v1:b97d6960c2bcec6a51ffdbd02996258d81f33fb0e0ee4d110a6c411bc70c1a76",
       "specification": "specs/remote/spec.md#requirement-hrf-179-malformed-requests",
       "check": [
         "bash",
@@ -2720,8 +2720,8 @@
     {
       "id": "HRF-180",
       "uid": "4cc63ae2-d3de-45af-9fcf-74b10757a950",
-      "statement": "When the remote protocol server receives a JSON array of request objects, the Hearth remote protocol server shall process each request and reply with an array holding one response per request.",
-      "statement_digest": "sha256-ears-utf8-v1:e507fb2aadfea29ce1a2fb3b3f0dae61a70ae3f0c57c8f57e5b82539a271a317",
+      "statement": "When the remote protocol server receives a JSON array of request entries, the Hearth remote protocol server shall process the entries in order and reply with an array holding one response per entry, answering any watching method entry with error code -32600 because streaming is not allowed in a batch.",
+      "statement_digest": "sha256-ears-utf8-v1:ffad706361ce864d4bc0d4842ddeb81660e5bb464ca94a3f89d13a8c276a0a99",
       "specification": "specs/remote/spec.md#requirement-hrf-180-batch-requests",
       "check": [
         "bash",
@@ -2748,8 +2748,8 @@
     {
       "id": "HRF-182",
       "uid": "44a79dff-416e-43ff-b02f-e005fa7f3a59",
-      "statement": "When world.get_components is called with an entity and component type paths, the Hearth remote protocol server shall return the reflected values of the present components and, in non-strict mode, an errors map for absent or unreflectable components.",
-      "statement_digest": "sha256-ears-utf8-v1:0e9fdc736791f880979d8c11a65f85000d3585a613a5dbd9802382b5d62ec5f7",
+      "statement": "When world.get_components is called with an entity and component type paths, the Hearth remote protocol server shall return, in non-strict mode, a components map of the present reflected values and an errors map for unknown, unreflectable or absent components, or, in strict mode, the components map alone, and fail with -23401 for a missing entity.",
+      "statement_digest": "sha256-ears-utf8-v1:bdb7047c2dd344c39a0a84aaf1366a0020a6e3f5686d7bb3220b7375467ee69a",
       "specification": "specs/remote/spec.md#requirement-hrf-182-get-components",
       "check": [
         "bash",
@@ -2762,8 +2762,8 @@
     {
       "id": "HRF-183",
       "uid": "73502205-96cc-42fe-8187-29499ba2ad99",
-      "statement": "If a strict-mode BRP request names a component that is absent from the entity or cannot be reflected, then the Hearth remote protocol server shall fail the whole request with a component error.",
-      "statement_digest": "sha256-ears-utf8-v1:2ece9e8a6a64840cfcc9258f5a255c981c97f92cacdf494635e96c37ab1bd610",
+      "statement": "If a strict-mode world.get_components or world.query request names a component type it cannot resolve or, for world.get_components, a component absent from the entity, then the Hearth remote protocol server shall fail the whole request with error code -23402 or -23403 respectively.",
+      "statement_digest": "sha256-ears-utf8-v1:bc6d40490aadcebaace2728c3ac3f0c78c56b11f4a010c5c7fcabcd52af9a0f8",
       "specification": "specs/remote/spec.md#requirement-hrf-183-strict-mode",
       "check": [
         "bash",
@@ -2776,8 +2776,8 @@
     {
       "id": "HRF-184",
       "uid": "5db23585-5569-457e-ad25-990649cd318d",
-      "statement": "When world.query is called, the Hearth remote protocol server shall return one row per entity that has every with component, has no without component and has every requested component, holding the entity, the values of requested and present optional components and the presence flags of any named has components.",
-      "statement_digest": "sha256-ears-utf8-v1:40c7241a4af68a9351a4d7d9439517d61c1452b40044864b7d5439442fcefc89",
+      "statement": "When world.query is called, the Hearth remote protocol server shall return one row per entity that has every requested and with component and no without component, holding the entity, the reflected values of requested and present optional components and a presence flag per has component, with no rows in non-strict mode for an unregistered requested or with type.",
+      "statement_digest": "sha256-ears-utf8-v1:30319570c440eda34a45757e6e41fdace0f71bbae563db87e2bb5c401fb5aee5",
       "specification": "specs/remote/spec.md#requirement-hrf-184-query",
       "check": [
         "bash",
@@ -2790,8 +2790,8 @@
     {
       "id": "HRF-185",
       "uid": "80086437-27c1-4a5d-a96f-ff8c74278d1d",
-      "statement": "When world.spawn_entity is called with component values, the Hearth remote protocol server shall spawn an entity with those components and return its identifier.",
-      "statement_digest": "sha256-ears-utf8-v1:a96d15eb022cd78e292f39b67dd4dafe662e0c644f9cbafb7ed9d6db2aebccd7",
+      "statement": "When world.spawn_entity is called with component values, the Hearth remote protocol server shall deserialize every value before spawning one entity with those components and return its identifier, spawning nothing and failing with -23402 for an unknown type path or an invalid value.",
+      "statement_digest": "sha256-ears-utf8-v1:06e06493c067c033809dc80d788f2b80d39e13ac6d321dc9930250617093aa19",
       "specification": "specs/remote/spec.md#requirement-hrf-185-spawn-entities",
       "check": [
         "bash",
@@ -2860,8 +2860,8 @@
     {
       "id": "HRF-190",
       "uid": "32179c2d-76ff-4b47-8fe1-8fdee299cfb9",
-      "statement": "If world.reparent_entities names an entity as its own parent, then the Hearth remote protocol server shall reject the request with error code -23404.",
-      "statement_digest": "sha256-ears-utf8-v1:199d8c24e0f574cbfc0e990ae482931eab66761e9fa902d30bd53bd9213783ac",
+      "statement": "If world.reparent_entities lists the parent among the entities to reparent, then the Hearth remote protocol server shall reject the request with error code -23404 on reaching that entity, leaving the entities listed before it reparented.",
+      "statement_digest": "sha256-ears-utf8-v1:a5241ea44b7142421c5be5c44f06e396970104c570b76d1d7468e0e5f886b460",
       "specification": "specs/remote/spec.md#requirement-hrf-190-self-reparent-rejected",
       "check": [
         "bash",
@@ -2874,8 +2874,8 @@
     {
       "id": "HRF-191",
       "uid": "9ad8acbd-b6d4-4283-838f-d8869eab62e6",
-      "statement": "When world.list_components is called, the Hearth remote protocol server shall return the type paths of the reflected components on the given entity or, for a call without params, of all registered reflected components.",
-      "statement_digest": "sha256-ears-utf8-v1:576f5241136f05799cf3df673113ad6dd06f45f2c75b64f6520989bcde10bfad",
+      "statement": "When world.list_components is called, the Hearth remote protocol server shall return the sorted names of all components on the given entity, reflected or not, or, for a call without params, the sorted type paths of all types registered with component reflection data, failing with -23401 for a missing entity.",
+      "statement_digest": "sha256-ears-utf8-v1:87f68edc091b8e3b4b9de226daad6722bcfd020d11db0bd41d53f482414c4a4d",
       "specification": "specs/remote/spec.md#requirement-hrf-191-list-components",
       "check": [
         "bash",
@@ -2916,8 +2916,8 @@
     {
       "id": "HRF-194",
       "uid": "527670bf-d275-4211-860a-64dbd18fa861",
-      "statement": "While a watching request on world.get_components+watch or world.list_components+watch is open, the Hearth remote protocol server shall send one new response for each frame in which the watched values or component set change.",
-      "statement_digest": "sha256-ears-utf8-v1:2c298b8bf3350cd5b0e0c6ef143022bc1e79bc0181c24aefbb7e299a16e539f9",
+      "statement": "While a world.get_components+watch or world.list_components+watch request is open, the Hearth remote protocol server shall send one response in each frame in which watched components were added, changed or removed on the entity, or for list watching added or removed, holding only those components, and no response in other frames.",
+      "statement_digest": "sha256-ears-utf8-v1:b76ebc23966318d9b3d08033ed50bc04ac88f8143774e34e0a9210349c43068b",
       "specification": "specs/remote/spec.md#requirement-hrf-194-watching-requests",
       "check": [
         "bash",
@@ -2930,8 +2930,8 @@
     {
       "id": "HRF-195",
       "uid": "44b86df5-bf0a-4f9b-8346-73a424a13422",
-      "statement": "While a world.observe+watch request for an event type is open, the Hearth remote protocol server shall send each triggered event of that type as a reflected value in a response.",
-      "statement_digest": "sha256-ears-utf8-v1:d319723b2fc29056633e3ea8ff8e8418054e2630b1d2081fe7e1d32776bf7889",
+      "statement": "While a world.observe+watch request for an event type is open, the Hearth remote protocol server shall send, in each frame in which events of that type were captured since the previous poll, one response holding an array of their reflected values, the observer being registered on the first poll and scoped to an optional named entity.",
+      "statement_digest": "sha256-ears-utf8-v1:166d9731b52ee2ddb01a875f82b2f88aea1f0f1b0e1a37e67ec16ac976659457",
       "specification": "specs/remote/spec.md#requirement-hrf-195-observe-events-remotely",
       "check": [
         "bash",
@@ -2944,8 +2944,8 @@
     {
       "id": "HRF-196",
       "uid": "ee13bcbc-e16f-4af0-83b6-d3a4feb63a8e",
-      "statement": "When registry.schema is called, the Hearth remote protocol server shall return a JSON schema for each registered reflected type that passes the optional crate and type data filters, keyed by type path, with its kind, fields or items, reflect type data names and component or resource metadata.",
-      "statement_digest": "sha256-ears-utf8-v1:faf9fe6931468d4b0ce480d08d4d51b7e3401b6ba001698715de23a49f4d61d4",
+      "statement": "When registry.schema is called, the Hearth remote protocol server shall return, keyed by type path, a JSON schema for each registered reflected type that passes the optional crate and reflect type filters, holding its kind, JSON type, fields or items, reflect type data names and, for a component known to the world, its component metadata.",
+      "statement_digest": "sha256-ears-utf8-v1:dd2f007aa6c13346b25d436389c40677ad46748ff03f570f2a24123803deb627",
       "specification": "specs/remote/spec.md#requirement-hrf-196-registry-schema",
       "check": [
         "bash",
@@ -2958,8 +2958,8 @@
     {
       "id": "HRF-197",
       "uid": "843af166-daaf-4d66-a73f-3e757038fcfe",
-      "statement": "When schedule.list or schedule.graph is called, the Hearth remote protocol server shall return the labels of all schedules or, for one schedule, its systems, system sets, hierarchy edges, dependency edges, accessed components and conflicts, building a schedule that has not run before reading it.",
-      "statement_digest": "sha256-ears-utf8-v1:372e7a307b20a2723995452bb6f24b7a895036b8b14b5e7d86b3978c8625c733",
+      "statement": "When schedule.list or schedule.graph is called, the Hearth remote protocol server shall return the available, running and empty schedule labels or, for one schedule label, its systems, system sets, hierarchy and dependency edges, accessed components and conflicts, initializing a changed schedule first and failing with -23501 for an unknown or running label.",
+      "statement_digest": "sha256-ears-utf8-v1:9235484c970a51c617604519897881ce0329b066ccd0a4964f72ffce2f7e8568",
       "specification": "specs/remote/spec.md#requirement-hrf-197-schedule-introspection",
       "check": [
         "bash",
@@ -2972,8 +2972,8 @@
     {
       "id": "HRF-198",
       "uid": "237fb904-bb8b-4c1f-b51d-f754a23a359e",
-      "statement": "When rpc.discover is called, the Hearth remote protocol server shall return an OpenRPC document listing every registered method name and the server address of each active transport.",
-      "statement_digest": "sha256-ears-utf8-v1:c6d4b5795f53a0c94ef3dc2363c1565e775f98049e80e6f47178a33a8d879067",
+      "statement": "When rpc.discover is called, the Hearth remote protocol server shall return an OpenRPC 1.3.2 document naming every method registered in that world and, only where the HTTP transport is configured on a native target, one server entry with its address and port.",
+      "statement_digest": "sha256-ears-utf8-v1:f263c0975d60bf1e8c648722eb3e3345bece5c8718bc7c9f4b7d6707a7bd59ee",
       "specification": "specs/remote/spec.md#requirement-hrf-198-service-discovery",
       "check": [
         "bash",
@@ -2986,8 +2986,8 @@
     {
       "id": "HRF-199",
       "uid": "73160219-c28a-42e1-8ea4-8f2ed8c38ae1",
-      "statement": "When a method handler is registered for the main world or the render world, the Hearth remote protocol server shall route requests with that method name to the handler with exclusive world access and the request params.",
-      "statement_digest": "sha256-ears-utf8-v1:f31e0f5b9e011c6f0c228f6958abf2e4d61b902f2ea26142828d22c3483bf32a",
+      "statement": "When an instant or watching handler system is registered under a method name for the main or render world, the Hearth remote protocol server shall run it with the params of requests to that world naming the method, a later registration replacing an earlier one, and reply with error code -32603 for a system that cannot run.",
+      "statement_digest": "sha256-ears-utf8-v1:cc412d4b777236a56fefa6c4bb568ae7adeca4eb878624389af8c27a44159f62",
       "specification": "specs/remote/spec.md#requirement-hrf-199-custom-methods",
       "check": [
         "bash",
@@ -3000,8 +3000,8 @@
     {
       "id": "HRF-200",
       "uid": "72fdba67-ca1a-4086-8e5f-6f89dc013d65",
-      "statement": "The Hearth remote protocol server shall process all pending remote requests in the remote-last schedule, which runs after the Last schedule in the main app and after the Render schedule in the render app, with request processing ordered before cleanup of closed watchers.",
-      "statement_digest": "sha256-ears-utf8-v1:c21224c7192eb8a985ec013d8505ee13d83c26dae2b1f5f0febf554bf4cca668",
+      "statement": "The Hearth remote protocol server shall process pending remote requests in the remote-last schedule, which runs after the Last schedule in the main app and after the Render schedule in the render app, with request processing ordered before cleanup of closed watchers.",
+      "statement_digest": "sha256-ears-utf8-v1:2582457b95ac1f87a42eeba3426f8eb23cadbfec69746ee35f78410e842eedcd",
       "specification": "specs/remote/spec.md#requirement-hrf-200-request-processing-schedule",
       "check": [
         "bash",
@@ -3014,8 +3014,8 @@
     {
       "id": "HRF-201",
       "uid": "239f7b70-6ea5-4cd1-a9ce-3309f72e9020",
-      "statement": "The Hearth remote protocol server shall accept requests from any transport through a sender and receiver channel whose messages carry the method, params and a reply channel for the responses.",
-      "statement_digest": "sha256-ears-utf8-v1:5147f27c4ca9038aceb01065a4ee63cab7b373375336eb15f4c6cc08ec7bbca6",
+      "statement": "The Hearth remote protocol server shall accept requests from any transport through a channel bounded at 16 messages and created at startup, whose messages carry the method, the params and a reply channel for handler results, leaving the id and response framing to the transport.",
+      "statement_digest": "sha256-ears-utf8-v1:af9b17536fe0a8570d52172fb2260cd355b26d4a24f940c1d21a4e65783d7499",
       "specification": "specs/remote/spec.md#requirement-hrf-201-transport-channel",
       "check": [
         "bash",
@@ -3028,8 +3028,8 @@
     {
       "id": "HRF-202",
       "uid": "3a3dc979-d47a-49f3-a524-0f63e10e7020",
-      "statement": "Where the target is MoonBit native and the HTTP transport plugin is added, the Hearth remote protocol server shall accept JSON-RPC requests as HTTP POST bodies on address 127.0.0.1 port 15702 by default, add the configured response headers, and stream watching responses on the open connection.",
-      "statement_digest": "sha256-ears-utf8-v1:76dc865790cd98a095e3e84b89524e95459a2b40b3e0b924cfe6e596f02f5630",
+      "statement": "Where the target is MoonBit native and the HTTP transport plugin is added, the Hearth remote protocol server shall read each HTTP request body as JSON-RPC on 127.0.0.1 port 15702 by default, reply as application/json with the configured headers added, and stream watching responses as text/event-stream data events on the open connection.",
+      "statement_digest": "sha256-ears-utf8-v1:decc7b72110c8a32ea03eed02469eae2371c3e8c837e44e6a43b141f43a3a81d",
       "specification": "specs/remote/spec.md#requirement-hrf-202-http-transport",
       "check": [
         "bash",
@@ -3042,8 +3042,8 @@
     {
       "id": "HRF-203",
       "uid": "142c1ae3-f432-4e80-ba8c-8b8dc3c05262",
-      "statement": "Where the target is MoonBit native and the HTTP transport serves the render world, the Hearth remote protocol server shall listen on port 15703 by default.",
-      "statement_digest": "sha256-ears-utf8-v1:c4b952cbc24f459f50aa98297022b46f70ec8b341cfeb781994ad11fdeaf11f7",
+      "statement": "Where the target is MoonBit native, the HTTP transport plugin is added and a render world exists, the Hearth remote protocol server shall serve render world requests on a second listener at the configured address on port 15703, which the main port setting does not change.",
+      "statement_digest": "sha256-ears-utf8-v1:7c0d3835b4b61226ae1edfaccfadc7f18ead611ac9357f0ce4bba4d83e292d96",
       "specification": "specs/remote/spec.md#requirement-hrf-203-render-world-transport-port",
       "check": [
         "bash",
@@ -3056,8 +3056,8 @@
     {
       "id": "HRF-129",
       "uid": "c8edc34f-5bd1-4613-b0de-e67d3881c712",
-      "statement": "Where the matching optional feature is enabled, the Hearth reflect module shall reflect UUIDs, graph node indices and directed graphs and GPU texture formats and blend states as opaque values with serialization, small inline vectors as lists, and insertion-ordered maps and sets as maps and sets that keep insertion order.",
-      "statement_digest": "sha256-ears-utf8-v1:2ba9c0807ed3dee24d25fac4b8ada1ea8c3dbac61e39074ce48973880eccf7c5",
+      "statement": "Where the matching optional feature is enabled, the Hearth reflect module shall reflect UUIDs, graph node indices and GPU texture formats and blend states as serializable opaque values, directed graphs as opaque values with clone only, small inline vectors as lists, and insertion-ordered maps and sets as maps and sets that keep insertion order.",
+      "statement_digest": "sha256-ears-utf8-v1:bbbf7f97d9513ca27f4775521a737807f52116cdb0de4156843bfecc84bf2158",
       "specification": "specs/reflect-impls/spec.md#requirement-hrf-129-optional-external-type-reflection",
       "check": [
         "bash",

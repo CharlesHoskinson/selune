@@ -4,9 +4,9 @@
 
 ### Requirement: HRF-152 BSN entity entries
 
-When BSN scene text lists components for one entity, the Hearth BSN generator shall produce a scene that inserts each listed component, named by a short or fully qualified type path, into the spawned entity.
+When BSN scene text lists components for one entity, the Hearth BSN generator shall produce a scene that inserts each listed component, named by a short or fully qualified type path, into the spawned entity, using the type default for fields the text does not write.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/lib.rs:172`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/parse.rs:327`, `crates/bevy_scene/macros/src/bsn/codegen.rs:326`, `crates/bevy_scene/src/lib.rs:994`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -16,6 +16,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** each scene is spawned
 - **THEN** the entity holds Score(0) and Sword in both cases
 
+#### Scenario: Fully qualified relationship path
+
+- **GIVEN** the BSN text ::bevy_ecs::prelude::Children []
+- **WHEN** the scene is spawned immediately
+- **THEN** the spawn succeeds
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-152
@@ -24,9 +30,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-153 BSN scene lists
 
-When BSN scene list text separates scenes with double hyphens, the Hearth BSN generator shall produce a scene list that spawns one entity per separated scene in list order.
+When BSN scene list text separates scenes with double hyphens, the Hearth BSN generator shall produce a scene list that spawns one entity per separated scene in list order, and every entity of the returned list for a braced expression item.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/lib.rs:194`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/parse.rs:232`, `crates/bevy_scene/macros/src/bsn/codegen.rs:872`, `crates/bevy_scene/src/scene_list.rs:97`, `crates/bevy_scene/src/resolved_scene.rs:126`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -36,6 +42,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the scene list is spawned
 - **THEN** two entities exist, the first with A and B and the second with C
 
+#### Scenario: Braced expression item
+
+- **GIVEN** the BSN list text #First -- {list} -- #Last where list is a scene list of two scenes
+- **WHEN** the scene list is spawned
+- **THEN** four entities exist in the order First, the two scenes of list, Last
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-153
@@ -44,9 +56,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-154 BSN field patching
 
-When BSN text writes a component with a subset of its fields, the Hearth scene system shall set only the written fields and keep every other field from earlier patches or from the type default.
+When BSN text writes a component with a subset of its fields, the Hearth scene system shall set only the written fields, recursing into nested struct values, and keep every other field from earlier patches or from the type default.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/scene.rs:285`, `crates/bevy_scene/src/scene.rs:324`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/codegen.rs:326`, `crates/bevy_scene/macros/src/bsn/codegen.rs:762`, `crates/bevy_scene/src/resolved_scene.rs:483`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -56,6 +68,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the scene is spawned
 - **THEN** the entity holds Button with width 200 and height 300
 
+#### Scenario: Nested field patching
+
+- **GIVEN** a scene a with Foo { x: 1, nested: Bar(1, 1) } and a scene b with @a() Foo { y: 2, nested: Bar(2) }
+- **WHEN** b is spawned
+- **THEN** the entity holds Foo with x 1, y 2, z 0 and nested Bar(2, 1, 0)
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-154
@@ -64,9 +82,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-155 BSN enum values
 
-When BSN text writes an enum component or field value, the Hearth scene system shall set the named variant with every field of that variant as written, converting field values through their template conversion.
+When BSN text writes an enum variant as a component or field value, the Hearth scene system shall replace the whole earlier value with that variant, built from its written fields converted into the field types, with struct values in those fields completed from their defaults.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/lib.rs:2103`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/codegen.rs:309`, `crates/bevy_scene/macros/src/bsn/codegen.rs:547`, `crates/bevy_scene/src/lib.rs:2172`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -76,6 +94,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the scene is spawned
 - **THEN** the entity holds Mode::Fixed with speed 3
 
+#### Scenario: Variant replaces earlier patches
+
+- **GIVEN** a scene b with Foo::Bar { x: 1, y: 2, z: 3 } and a scene c with @b() Foo::Baz(Nested { a: 10 })
+- **WHEN** c is spawned
+- **THEN** the entity holds Foo::Baz(Nested { a: 10, b: 0 }) and no field of Bar remains
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-155
@@ -84,9 +108,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-156 BSN expressions
 
-When BSN text embeds a braced host expression, a closure, a range, an array, a dot expression or a template function call as a value, the Hearth BSN generator shall evaluate it once per scene construction and use the result as the field or component value.
+When BSN text uses a braced expression, a variable, a closure, a tuple or a range as a value, the Hearth BSN generator shall evaluate it once, at construction of the scene value, and convert the result into the target field type.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/lib.rs:172`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/codegen.rs:819`, `crates/bevy_scene/macros/src/bsn/codegen.rs:52`, `crates/bevy_scene/macros/src/bsn/codegen.rs:932`, `crates/bevy_scene/src/lib.rs:1695`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -96,6 +120,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the scene is spawned
 - **THEN** the entity holds Count(8)
 
+#### Scenario: Range with non-literal bounds
+
+- **GIVEN** a BSN field value written as a range whose bounds are variables start = 2 and end = 5
+- **WHEN** the scene is spawned
+- **THEN** the field holds the range 2..5
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-156
@@ -104,9 +134,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-157 BSN diagnostics
 
-If BSN text assigns one field twice in one value, names a struct field that does not exist or assigns a variant field twice, then the Hearth BSN generator shall reject the scene with a diagnostic at the offending field and keep type inference for the rest of the scene.
+If BSN text assigns one field twice in one value, leaves a non-shorthand field without a value, uses struct update syntax in an enum variant or sets a prop field on a normal component, then the Hearth BSN generator shall report a diagnostic there and still generate the rest.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/codegen.rs:1038`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/codegen.rs:623`, `crates/bevy_scene/macros/src/bsn/codegen.rs:540`, `crates/bevy_scene/macros/src/bsn/codegen.rs:773`, `crates/bevy_scene/macros/src/bsn/codegen.rs:122`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -116,6 +146,18 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the generator runs
 - **THEN** it reports a duplicate field diagnostic at the second width
 
+#### Scenario: Duplicate enum variant field
+
+- **GIVEN** the BSN text Mode::Fixed { speed: 1, speed: 2 }
+- **WHEN** the generator runs
+- **THEN** it reports a duplicate field in enum variant diagnostic at the second speed
+
+#### Scenario: Generated code kept on error
+
+- **GIVEN** BSN text with one duplicate field and other valid entries
+- **WHEN** the generator runs
+- **THEN** the output holds the diagnostic and the generated scene for the valid entries
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-157
@@ -124,9 +166,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-158 Children and related scenes
 
-When BSN text writes a relationship target component followed by a bracketed scene list, the Hearth scene system shall spawn one related entity per listed scene, linked to the scene entity by that relationship, in list order.
+When BSN text writes a relationship target component followed by a bracketed scene list, the Hearth scene system shall spawn one related entity per listed scene, holding the relationship to the scene entity, in list order.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/scene.rs:373`, `crates/bevy_scene/src/resolved_scene.rs:662`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/parse.rs:140`, `crates/bevy_scene/src/scene.rs:398`, `crates/bevy_scene/src/resolved_scene.rs:385`, `crates/bevy_scene/src/lib.rs:1237`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -136,6 +178,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the scene is spawned
 - **THEN** the parent has two children in order, one with A and B and one with C
 
+#### Scenario: Nested hierarchy
+
+- **GIVEN** the BSN text #A Children [ #B Children [ #X ] -- #C Children [ #Y ] ]
+- **WHEN** the scene is spawned
+- **THEN** A has children B then C, B has the single child X and C has the single child Y
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-158
@@ -144,9 +192,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-159 Named entity references
 
-When BSN text names an entity with a hash name, the Hearth scene system shall insert a name component with that text and resolve every use of that hash name in the same scope, including in ancestors, descendants and composed scene arguments, to that entity.
+When BSN text names an entity with a hash name, the Hearth scene system shall insert a name component with that text and resolve every use of that hash name in the same scope, including forward uses and scene function arguments, to that entity.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/scene.rs:469`, `crates/bevy_scene/src/scene.rs:499`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/codegen.rs:387`, `crates/bevy_scene/src/scene.rs:479`, `crates/bevy_scene/src/resolved_scene.rs:234`, `crates/bevy_scene/macros/src/bsn/codegen.rs:828`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -156,6 +204,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the scene is spawned
 - **THEN** the root holds Name(Root) and the child Reference holds the root entity
 
+#### Scenario: Forward reference
+
+- **GIVEN** the BSN text Reference(#Last) Children [ #First -- #Second -- #Last ]
+- **WHEN** the scene is spawned
+- **THEN** the root Reference holds the third child, whose name is Last
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-159
@@ -164,17 +218,23 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-160 Name scopes
 
-The Hearth scene system shall give each scene construction and each composed scene its own name scope, so that one hash name used in a parent and in a composed scene resolves to a different entity in each.
+The Hearth scene system shall give each evaluation of each BSN text its own name scope, so that a hash name in an included scene function or in a second evaluation of the same text never resolves through the same name in another scope.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/scene.rs:518`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/mod.rs:29`, `crates/bevy_scene/macros/src/bsn/codegen.rs:128`, `crates/bevy_scene/macros/src/bsn/codegen.rs:23`, `crates/bevy_scene/src/lib.rs:1319`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a scene with #X that composes another scene that also uses #X
-- **WHEN** the scene is spawned
-- **THEN** the two X references resolve to two different entities
+- **GIVEN** a scene a with #X Children [ @b() Reference(#X) ] and a scene b with #X Children [ Reference(#X) ]
+- **WHEN** a is spawned
+- **THEN** the child Reference holds the root of a and the grandchild Reference holds the child, which b named X
+
+#### Scenario: Repeated evaluation
+
+- **GIVEN** six scenes each built by evaluating the BSN text #Name once
+- **WHEN** they are spawned as one list
+- **THEN** six named entities exist
 
 #### Scenario: Negative control
 
@@ -184,9 +244,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-161 Scene list shared scope
 
-The Hearth scene system shall share one name scope among all root scenes of one scene list.
+The Hearth scene system shall share one name scope among all root scenes, and their descendants, of one BSN list text.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/scene.rs:518`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/codegen.rs:164`, `crates/bevy_scene/src/resolved_scene.rs:124`, `crates/bevy_scene/src/resolved_scene.rs:128`, `crates/bevy_scene/src/lib.rs:1406`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -196,6 +256,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the list is spawned
 - **THEN** Left links to the Right entity and Right links to the Left entity
 
+#### Scenario: Descendant reference to a sibling root
+
+- **GIVEN** the scene list text #X Reference(#Y) -- #Y Children [ Reference(#Y) ]
+- **WHEN** the list is spawned
+- **THEN** X references the Y root and the child of Y references the Y root
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-161
@@ -204,9 +270,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-162 Scene composition
 
-When a scene includes another scene, the Hearth scene system shall apply the patches of the included scene at the position of the inclusion, so that later patches override the fields they set.
+When a scene includes another scene, the Hearth scene system shall apply the patches of the included scene at the position of the inclusion, so that later patches override the fields they set and its related scenes come before later ones.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/scene.rs:49`, `crates/bevy_scene/src/scene.rs:638`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/bsn/codegen.rs:888`, `crates/bevy_scene/src/scene.rs:193`, `crates/bevy_scene/src/lib.rs:1076`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -216,6 +282,18 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the outer scene is spawned
 - **THEN** the entity holds Health with current 100 and max 200
 
+#### Scenario: Inclusion after patches overrides them
+
+- **GIVEN** a scene a with Position { x: 2 } and the BSN text Position { x: 1, y: 1, z: 1 } @a()
+- **WHEN** the outer scene is spawned
+- **THEN** Position has x 2, y 1 and z 1
+
+#### Scenario: Related scenes keep inclusion order
+
+- **GIVEN** a scene a with Children [ #X ] and the BSN text @a() Children [ #Y ]
+- **WHEN** the outer scene is spawned
+- **THEN** the root has children X then Y
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-162
@@ -224,9 +302,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-163 Cached scene inclusion
 
-When a scene includes a scene asset with the cached prefix as its first entry, the Hearth scene system shall resolve the included scene once, reuse the stored resolution on later spawns and apply the outer patches after it.
+When a scene includes a loaded scene asset with the cached prefix, the Hearth scene system shall reuse the stored resolution of that asset and apply its components and related entities first, with the including scene patching copies of the cached templates.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/scene.rs:416`, `crates/bevy_scene/src/resolved_scene.rs:561`.
+Source: Bevy v0.20.1 `crates/bevy_scene/src/scene.rs:436`, `crates/bevy_scene/src/resolved_scene.rs:491`, `crates/bevy_scene/src/resolved_scene.rs:254`, `crates/bevy_scene/src/lib.rs:1148`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -236,6 +314,18 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the outer scene is spawned twice
 - **THEN** both entities hold the patched Health and the asset is resolved once
 
+#### Scenario: Cached templates and children first
+
+- **GIVEN** a loaded asset a.bsn with Position { y: 2 } Children [ #X ] and the BSN text :a.bsn Position { x: 1 } Children [ #Y ]
+- **WHEN** the outer scene is spawned
+- **THEN** Position is x 1, y 2, z 0 and the root has children X then Y
+
+#### Scenario: Cached asset not loaded
+
+- **GIVEN** a scene that includes a cached scene asset that is not loaded
+- **WHEN** the scene is resolved
+- **THEN** a missing scene dependency error names the asset path
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-163
@@ -244,17 +334,23 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-164 Cached scene errors
 
-If a scene includes a second cached scene, or includes a cached scene after it already holds templates or related scenes, then the Hearth scene system shall return a cached scene error that names the cached scene asset.
+If a scene includes a cached scene after another cached scene, or after it already holds component templates or related scenes, then the Hearth scene system shall return a cached scene error naming the earlier cached asset in the first case and the newly included asset in the second.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/resolved_scene.rs:595`.
+Source: Bevy v0.20.1 `crates/bevy_scene/src/resolved_scene.rs:563`, `crates/bevy_scene/src/resolved_scene.rs:569`, `crates/bevy_scene/src/scene.rs:436`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a scene whose second entry includes a scene asset with the cached prefix
+- **GIVEN** a scene whose first entry is the component Foo and whose second entry includes scene asset b.bsn with the cached prefix
 - **WHEN** the scene is resolved
-- **THEN** a late-cached error names that scene asset
+- **THEN** a late-cached error names b.bsn
+
+#### Scenario: Second cached scene
+
+- **GIVEN** a scene that includes a.bsn and then b.bsn, both with the cached prefix
+- **WHEN** the scene is resolved
+- **THEN** a multiple-cached error names a.bsn
 
 #### Scenario: Negative control
 
@@ -264,9 +360,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-165 Asset paths as handles
 
-When BSN text gives an asset path string for a handle field of a template-built component, the Hearth scene system shall load the asset through the asset server and store its handle, reusing the existing handle for an already loaded path.
+When BSN text gives an asset path string for a handle field and the template is built, the Hearth scene system shall load the asset through the asset server and store the returned handle, which is the existing handle for a tracked path and asset type.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/lib.rs:2324`.
+Source: Bevy v0.20.1 `crates/bevy_asset/src/handle.rs:324`, `crates/bevy_asset/src/server/info.rs:265`, `crates/bevy_scene/src/lib.rs:2347`.
 
 Host: asset loading through the bevy_asset reader: native file I/O host extern; wasm-gc opfs_file_read_into_arena or a bevy_asset HTTP fetch bridge gap.
 
@@ -276,6 +372,12 @@ Host: asset loading through the bevy_asset reader: native file I/O host extern; 
 - **WHEN** both scenes are spawned
 - **THEN** both entities hold the same handle for player.png
 
+#### Scenario: Handle from an earlier load
+
+- **GIVEN** a handle h from loading image.png and the BSN text Sprite("image.png")
+- **WHEN** the scene is spawned
+- **THEN** the Sprite handle equals h
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-165
@@ -284,9 +386,9 @@ Host: asset loading through the bevy_asset reader: native file I/O host extern; 
 
 ### Requirement: HRF-166 Templates and from-template types
 
-When a scene is resolved, the Hearth scene system shall build each component through its template with the spawn context of target entity, world and scope, using clone of the default value for types without a custom template.
+When a resolved scene is applied to an entity, the Hearth scene system shall build each component template in order with a context of target entity, world access and scene entity references, a cloneable default type being its own template.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/resolved_scene.rs:708`, `crates/bevy_scene/src/resolved_scene.rs:167`.
+Source: Bevy v0.20.1 `crates/bevy_scene/src/resolved_scene.rs:339`, `crates/bevy_scene/src/resolved_scene.rs:732`, `crates/bevy_ecs/src/template.rs:394`, `crates/bevy_ecs/src/template.rs:405`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -296,6 +398,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** a scene with both is spawned
 - **THEN** the custom component holds the spawned entity and the plain component equals its default
 
+#### Scenario: Template build failure
+
+- **GIVEN** a scene with a template whose build returns an error
+- **WHEN** the scene is spawned immediately
+- **THEN** a template build error is returned
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-166
@@ -304,17 +412,23 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-167 Scene dependencies
 
-When a scene is loaded as a scene patch asset, the Hearth scene system shall register every asset the scene names as a dependency and mark the scene ready for resolution only after all dependencies have loaded.
+When a scene is loaded as a scene patch, the Hearth scene system shall start loading every cached scene asset the scene or its related scene lists include, hold the handles as asset dependencies and resolve the scene only when the patch and its dependencies have loaded.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/scene.rs:127`, `crates/bevy_scene/src/scene_patch.rs:20`.
+Source: Bevy v0.20.1 `crates/bevy_scene/src/scene_patch.rs:46`, `crates/bevy_scene/src/scene.rs:445`, `crates/bevy_scene/src/spawn.rs:601`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a scene that names two image assets
-- **WHEN** it is loaded as a scene patch and the images finish loading one frame apart
-- **THEN** the scene patch resolves only in the frame after the second image loads
+- **GIVEN** a scene with Children [ :a.bsn -- :b.bsn ] queued for spawning
+- **WHEN** a.bsn loads and b.bsn loads later
+- **THEN** the scene patch resolves only after b.bsn has loaded
+
+#### Scenario: Handle fields are not dependencies
+
+- **GIVEN** a scene whose only asset reference is the handle field value image.png
+- **WHEN** it is loaded as a scene patch
+- **THEN** the patch has no dependencies and resolves without waiting for image.png
 
 #### Scenario: Negative control
 
@@ -324,9 +438,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-168 Immediate scene spawning
 
-When a scene is spawned immediately into a world or through commands, the Hearth scene system shall resolve the scene and spawn its entity with all components and related entities before the call returns.
+When a scene is spawned immediately, the Hearth scene system shall resolve it and spawn its entity with all components and related entities before the world call returns, or inside the queued command for the commands form, which logs errors.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/spawn.rs:14`, `crates/bevy_scene/src/spawn.rs:223`.
+Source: Bevy v0.20.1 `crates/bevy_scene/src/spawn.rs:185`, `crates/bevy_scene/src/spawn.rs:366`, `crates/bevy_scene/src/resolved_scene.rs:50`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -336,6 +450,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** it is spawned with the immediate world call
 - **THEN** the returned entity holds every component of the scene and its children exist
 
+#### Scenario: Commands form
+
+- **GIVEN** a scene spawned with the immediate commands call
+- **WHEN** the commands are applied
+- **THEN** the entity returned by the call holds the scene components only after that point
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-168
@@ -344,9 +464,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-169 Immediate spawn with unloaded dependencies
 
-If a scene is spawned immediately while one of its asset dependencies is not loaded, then the Hearth scene system shall return a spawn error and leave no entity of that scene in the world.
+If an immediate world spawn cannot resolve the scene because an included cached scene asset is not loaded, or a template of the root scene fails to build, then the Hearth scene system shall return a spawn error and leave the entity count unchanged.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/scene_patch.rs:94`, `crates/bevy_scene/src/scene.rs:158`.
+Source: Bevy v0.20.1 `crates/bevy_scene/src/scene.rs:440`, `crates/bevy_scene/src/spawn.rs:185`, `crates/bevy_scene/src/resolved_scene.rs:55`, `crates/bevy_scene/src/lib.rs:2957`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -356,6 +476,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** it is spawned with the immediate world call
 - **THEN** a spawn error is returned and the entity count is unchanged
 
+#### Scenario: Template build failure
+
+- **GIVEN** a scene with a template that fails to build
+- **WHEN** it is spawned with the immediate world call
+- **THEN** a spawn error is returned, the entity count is unchanged and already built component values are dropped
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-169
@@ -364,17 +490,23 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-170 Queued scene spawning
 
-When a scene is queued for spawning, the Hearth scene system shall spawn it during the spawn-scene schedule, between Update and PostUpdate, of the first frame in which all its dependencies have loaded.
+When a scene is queued for spawning, the Hearth scene system shall spawn an empty entity at once and apply the scene to it during the SpawnScene schedule, between Update and PostUpdate, once the scene patch and all its dependencies have loaded.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/spawn.rs:690`, `crates/bevy_scene/src/spawn.rs:657`.
+Source: Bevy v0.20.1 `crates/bevy_scene/src/spawn.rs:193`, `crates/bevy_scene/src/spawn.rs:703`, `crates/bevy_scene/src/lib.rs:940`, `crates/bevy_app/src/main_schedule.rs:228`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a scene with one asset dependency that loads in frame 3
-- **WHEN** the scene is queued in frame 1
-- **THEN** the scene entity has its components in frame 3 and not before
+- **GIVEN** a scene with one cached scene asset dependency that is still loading
+- **WHEN** the scene is queued and the app updates
+- **THEN** the queued entity exists without the scene components until the dependency has loaded, and holds them after the SpawnScene schedule that follows the load
+
+#### Scenario: No dependencies
+
+- **GIVEN** a scene without dependencies
+- **WHEN** it is queued and the app updates once
+- **THEN** the entity holds the scene components after that update
 
 #### Scenario: Negative control
 
@@ -384,9 +516,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-171 Scene ready event
 
-When a scene and its dependencies are fully spawned, the Hearth scene system shall trigger one ready event on each spawned entity after the entity and all its descendants exist.
+When a resolved scene is applied to an entity, the Hearth scene system shall trigger one ready event on that entity after its components and all related entities, including their own ready events, are in place, so descendants are ready before ancestors.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/lib.rs:953`.
+Source: Bevy v0.20.1 `crates/bevy_scene/src/resolved_scene.rs:315`, `crates/bevy_scene/src/resolved_scene.rs:309`, `crates/bevy_scene/src/lib.rs:3476`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -396,6 +528,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the scene spawns
 - **THEN** the observer sees one event for the child and one for the root, each after the child exists
 
+#### Scenario: Post order over a cached child
+
+- **GIVEN** a root scene with Children [ :child.bsn ] where child.bsn has two children
+- **WHEN** the root is spawned immediately
+- **THEN** ready events arrive for the two grandchildren, then the child, then the root
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-171
@@ -404,9 +542,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-172 Apply a scene to an entity
 
-When a scene is applied to an existing entity, the Hearth scene system shall insert the scene components into that entity, replace its related entities of each relationship the scene writes and leave the previous related entities in the world without the relationship.
+When a scene is applied to an existing entity, the Hearth scene system shall write the scene components over that entity and replace its related entities of each relationship the scene writes, leaving the old ones in the world without the relationship.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/spawn.rs:401`, `crates/bevy_scene/src/resolved_scene.rs:618`.
+Source: Bevy v0.20.1 `crates/bevy_scene/src/spawn.rs:492`, `crates/bevy_scene/src/resolved_scene.rs:300`, `crates/bevy_ecs/src/relationship/mod.rs:325`, `crates/bevy_scene/src/spawn.rs:878`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -424,17 +562,29 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-173 Scene components
 
-When a scene component is spawned in a scene, the Hearth scene system shall insert the component and spawn the scene that its scene function returns for it, using the component field values as the scene properties.
+When BSN text includes a scene component with the at prefix, the Hearth scene system shall apply the scene its scene function returns for the at-prefixed prop values, then insert the component with its plain fields patched and a spawned-from-scene marker.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/scene_component.rs:13`, `crates/bevy_scene/macros/src/lib.rs:202`.
+Source: Bevy v0.20.1 `crates/bevy_scene/macros/src/scene_component.rs:60`, `crates/bevy_scene/macros/src/bsn/codegen.rs:446`, `crates/bevy_scene/src/lib.rs:2670`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a scene component Player with field score whose scene adds Sword and Shield children, and the BSN text Player { score: 3 }
+- **GIVEN** a scene component Widget with field value whose scene adds one child per children prop, and the BSN text @Widget { @children: 2, value: 10 }
 - **WHEN** the scene is spawned
-- **THEN** the entity holds Player with score 3 and has the Sword and Shield children
+- **THEN** the entity holds Widget with value 10 and has two children
+
+#### Scenario: Scene without the component
+
+- **GIVEN** a scene component Widget whose scene function returns an empty scene, and the BSN text @Widget
+- **WHEN** the scene is spawned
+- **THEN** the entity holds Widget
+
+#### Scenario: Direct insert outside a scene
+
+- **GIVEN** debug assertions enabled and a scene component inserted directly as a component
+- **WHEN** the component is added
+- **THEN** an error is logged that the scene component was spawned without its scene
 
 #### Scenario: Negative control
 
@@ -444,9 +594,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-174 Observers in scenes
 
-When BSN text attaches an observer with on, the Hearth scene system shall add an entity observer for the event type of the observer callback to the spawned entity.
+When a scene with an observer attached through on is spawned, the Hearth scene system shall add an entity observer for the event type of the observer callback to the spawned entity.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/scene.rs:538`, `crates/bevy_scene/src/scene.rs:577`.
+Source: Bevy v0.20.1 `crates/bevy_scene/src/scene.rs:549`, `crates/bevy_scene/src/scene.rs:569`, `crates/bevy_scene/src/lib.rs:1489`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
@@ -456,6 +606,12 @@ Host: none; pure MoonBit on native and wasm-gc.
 - **WHEN** the entity is spawned and a Click event is triggered on it
 - **THEN** the counter is 1
 
+#### Scenario: Event carries the target
+
+- **GIVEN** the BSN text on(|explode: On<Explode>, exploded: ResMut<Exploded>| record explode target)
+- **WHEN** the entity is spawned and Explode is triggered on it
+- **THEN** the resource holds the entity id
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that breaks the behaviour stated in HRF-174
@@ -464,17 +620,23 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-175 One-shot systems in scenes
 
-When a scene holds a spawn system, the Hearth scene system shall run that system once with the spawned entity during spawning.
+When a spawn system built from a scene function runs, the Hearth scene system shall call the function and spawn the returned scene immediately into the world on each run, returning any spawn error as the system result.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/spawn_system.rs:6`.
+Source: Bevy v0.20.1 `crates/bevy_scene/src/spawn_system.rs:15`, `crates/bevy_scene/src/spawn_system.rs:31`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a scene with a spawn system that inserts Marker on its entity
-- **WHEN** the scene is spawned
-- **THEN** the entity holds Marker
+- **GIVEN** a spawn system built from a scene function that returns a scene with Marker
+- **WHEN** the system runs once in Startup
+- **THEN** one entity holds Marker
+
+#### Scenario: Error result
+
+- **GIVEN** a spawn system whose scene includes a cached scene asset that is not loaded
+- **WHEN** the system runs
+- **THEN** the system returns the spawn error and no entity is spawned
 
 #### Scenario: Negative control
 
@@ -484,9 +646,9 @@ Host: none; pure MoonBit on native and wasm-gc.
 
 ### Requirement: HRF-176 Scene plugin
 
-When the scene plugin is added, the Hearth scene system shall register the scene patch asset types and queued-scene resources, add the systems that resolve and spawn queued scenes to the spawn-scene schedule after world instance spawning, and add the observer that queues new scene patch instances.
+When the scene plugin is added, the Hearth scene system shall register the scene patch and scene list patch assets and the queued and waiting scene resources, add the chained resolve then spawn systems to SpawnScene after world instance spawning, and add the scene patch instance observer.
 
-Source: Bevy v0.20.1 `crates/bevy_scene/src/lib.rs:931`.
+Source: Bevy v0.20.1 `crates/bevy_scene/src/lib.rs:935`, `crates/bevy_scene/src/lib.rs:941`, `crates/bevy_scene/src/lib.rs:946`.
 
 Host: none; pure MoonBit on native and wasm-gc.
 

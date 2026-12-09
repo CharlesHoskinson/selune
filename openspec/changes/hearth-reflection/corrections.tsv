@@ -1,0 +1,220 @@
+id	before	citation_before	change	note
+HRF-001	partial	partial	statement,scenario,citation	function kind only with functions feature (cfg); cited reflect_ref/reflect_kind/kind() implementations instead of type decls
+HRF-002	correct	correct	scenario,citation	codex applied: citation adds cast impl kind.rs:163; scenario values from should_cast_ref test
+HRF-003	correct	correct	none	verified against reflect.rs try_downcast/take impls; no change
+HRF-004	partial	correct	statement,scenario,citation	codex applied: added consuming downcast returning Err(original); dynamic values never downcast to represented type
+HRF-005	correct	correct	none	verified against reflect.rs try_downcast/take impls; no change
+HRF-006	correct	correct	none	verified against reflect.rs try_downcast/take impls; no change
+HRF-007	wrong	partial	statement,scenario,citation	map and set apply removes target entries missing from the source (map.rs:607); source fields absent in target are ignored; apply panics on error
+HRF-008	partial	partial	statement,scenario,citation	added missing enum field, unknown variant and clone error causes; target may be left partly mutated
+HRF-009	correct	partial	scenario,citation	citation moved from trait decl to set impls (take then assign); scenario from enums/mod.rs set tests
+HRF-010	correct	partial	citation	citation moved from trait decl to set impls, which return Err(value) from take before assigning
+HRF-011	partial	correct	statement,scenario,citation	added views and try_into_reflect; defaults: hash/eq/cmp None, reflect_clone NotImplemented, is_dynamic false
+HRF-012	partial	partial	statement,scenario,citation	codex applied: opaque values cloned concretely, conversion fails all-or-nothing on clone error
+HRF-013	partial	correct	statement,scenario,citation	panic message names expected kind and the received TypeInfo (debug), not two kinds; None is always accepted
+HRF-014	partial	partial	statement,scenario,citation	derived types clone field-wise unless container Clone attr; citations moved to derive clone codegen
+HRF-015	partial	partial	statement,scenario,citation	NotCloneable exists as a variant but no Bevy code path returns it (opt-out is user code); removed from statement
+HRF-016	partial	partial	statement,scenario,citation	kind or length mismatch returns Some(false); None propagates from any field; registered PartialEq returns false for another type
+HRF-017	wrong	partial	statement,scenario,citation	enum_partial_cmp returns None for different variant names (not variant index); lib.rs:1471 is a test, added impl lines
+HRF-018	partial	correct	statement,scenario	hash mixes TypeId; derived structs have no hash unless Hash registered; list hash is None if an element has none
+HRF-019	partial	partial	statement,scenario,citation	struct name is the full type path (or _ when no type); opaque default is Reflect(type_path)
+HRF-020	partial	wrong	statement,scenario,citation	lists, maps, sets, tuples and opaques carry no type path; dynamic values without type info are not cycle checked; old cite was a test
+HRF-021	wrong	partial	statement,scenario,citation	missing fields without default attr and no container Default give None; ignored fields always use default
+HRF-022	correct	partial	citation	codex applied: citations moved to into_reflect and into_partial_reflect impls (reflectable.rs is only a trait bound)
+HRF-023	correct	partial	citation	citation moved from trait head to try_into_reflect and DynamicStruct impl returning Err(self)
+HRF-024	partial	partial	statement,scenario,citation	conversion function failure returns the original input; registering for an unregistered target panics
+HRF-025	correct	partial	scenario,citation	citation moved to try_convert_from None branch; scenario from no_such_conversion test
+HRF-026	correct	partial	statement,scenario,citation	added name/index mapping and pair iteration; cited Dynamic impl and iterator; :270 GetField kept as typed read; added none and typed-miss scenarios
+HRF-027	partial	partial	statement,scenario,citation	insert is by name only and overwrites in place; remove_at out of range panics in Bevy; by-name/predicate miss returns none; cited insert/remove fns
+HRF-028	correct	partial	statement,scenario,citation	cited DynamicTupleStruct impl and iterator; added out-of-range none scenario
+HRF-029	correct	partial	statement,scenario,citation	append goes to end and clears represented type; cited DynamicTuple impl and insert_boxed
+HRF-030	partial	partial	statement,scenario,citation	replaced vague semantics with exact rules: get/pop none, insert index<=len, remove in range else panic
+HRF-031	partial	partial	statement,scenario,citation	target tail beyond value length is kept; excess are dynamic clones; non-list gives MismatchedKinds; cite list_try_apply
+HRF-032	correct	partial	statement,scenario,citation	get none past end; cited DynamicArray impl and array_try_apply; non-array MismatchedKinds scenario
+HRF-033	partial	wrong	statement,scenario,citation	from_size is value len, to_size target len, checked before any element; reflect.rs:22 was enum header, now array.rs:441 and DifferentSize decl
+HRF-034	partial	partial	statement,scenario,citation	iteration order not guaranteed (old scenario fixed order); insert returns old value; cited DynamicMap impl and test
+HRF-035	correct	partial	statement,scenario,citation	map.rs:581 is panicking wrapper; cite map_try_apply and Bevy apply test values; non-map error scenario
+HRF-036	correct	partial	statement,scenario,citation	insert/remove return bools; order not guaranteed; cite set_try_apply and DynamicSet fns; Bevy test values
+HRF-037	partial	partial	statement,scenario,citation	by-name field access only for struct variants; variant path is type path::name; cited iterator and variant_path
+HRF-038	partial	partial	statement,scenario,citation	set_variant without index keeps the old index (new() gives 0); only *_with_index sets it; variant type from data
+HRF-039	partial	partial	statement,scenario,citation	same variant updates fields in place, else rebuilds; concrete impl is derive try_apply; scenarios from Bevy tests
+HRF-040	wrong	wrong	statement,scenario,citation	value fields the target lacks are ignored; errors are MismatchedKinds, UnknownVariant, MissingEnumField (value lacks field), MismatchedTypes
+HRF-041	partial	partial	statement,scenario,citation	scope to index iterators (not map/set); index stops when exhausted; cite iterator impls, not only test line
+HRF-042	partial	partial	statement,scenario,citation	set info gives value type only; element and field infos are optional (dynamic types); cites decls replaced by kind/type_info/item_info impl
+HRF-043	correct	partial	statement,scenario,citation	cite impl_cast_method arm and test; scenario uses Bevy test values (expected struct, received list)
+HRF-044	partial	partial	statement,scenario,citation	added custom attributes; docs feature-gated (left to HRF-051); tuple variants index-only, unit none; cite impl fns
+HRF-045	correct	partial	statement,scenario,citation	cite TypeMismatch arm; scenario from Bevy test (tuple cast of unit variant)
+HRF-046	partial	partial	statement,scenario,citation	field type info is optional (None for dynamic) and lazy; docs feature-gated; cite type_info and FieldId impl
+HRF-047	partial	partial	statement,scenario,citation	eq and hash use TypeId only; ident, crate, module optional (None for anonymous); concrete Vec paths
+HRF-048	partial	partial	statement,scenario,citation	added type_path and type_name overrides and const args; cite derive impl_type_path and lib.rs test
+HRF-049	partial	partial	statement,scenario,citation	generics empty under type_path opt-out; scenario from should_store_defaults; cite get_named and default impls
+HRF-050	partial	partial	statement,scenario,citation	functions carry no custom attributes; only struct, tuple struct, enum containers, fields, variants; insertion-order iteration
+HRF-051	correct	partial	scenario,citation	cite derive doc_string join and docs accessors; leading space kept, lines joined by newline, plain comments ignored
+HRF-052	partial	wrong	statement,scenario,citation	old cite was a feature-on test; without feature Bevy has no docs field or accessor at all, so require nothing stored
+HRF-053	partial	partial	statement,scenario,citation	codex applied: no at-most-once claim (generic cell can rebuild on concurrent miss); recursion ends via lazy field type info
+HRF-054	partial	partial	statement,scenario,citation	codex applied: deps are declared hooks (active field types), not generic args; skip when already registered; old 161 cite was register_derived_types
+HRF-055	correct	partial	statement,scenario,citation	added true case and no-dependency rule; 273 was overwrite, replaced by register_internal 296
+HRF-056	partial	correct	statement,scenario,citation	overwrite also inserts unregistered types; re-overwriting a type marks its own short path ambiguous (Bevy quirk, scenario added)
+HRF-057	correct	partial	statement,scenario,citation	cite type path and ambiguity index code; ambiguity is permanent once set; unknown path scenario
+HRF-058	correct	partial	statement,scenario,citation	631 was struct decl; cite insert/data/iter_with_data; added get-or-insert and iter-with-data scenarios
+HRF-059	partial	partial	statement,scenario,citation	deps inserted only by registration-level register_type_data(_with); plain insert and registry register_type_data do not; registry form panics if unregistered
+HRF-060	correct	partial	scenario,citation	codex applied (statement correct); cite read/write lock fns; clone-shares scenario added
+HRF-061	partial	correct	statement,scenario,citation	same source type replaces conversion; failed or missing conversion returns input; values from convert.rs tests
+HRF-062	partial	partial	statement,scenario,citation	into conversion panics the same way; cite panic lines 402 and 429
+HRF-063	partial	wrong	statement,scenario,citation	945 was doc comment; checked forms are as_reflect/_mut/box/arc; unchecked ptr form is unsafe in Bevy and not required; title still fits
+HRF-064	partial	partial	statement,scenario,citation	owned and Arc forms return the original value as Err rather than none
+HRF-065	correct	partial	scenario,citation	12 was struct decl; cite default fn and CreateTypeData impl
+HRF-066	correct	partial	statement,scenario,citation	assign forms store into first operand; 35 was struct decl; cite CreateTypeData impls
+HRF-067	partial	partial	statement,scenario,citation	assign forms return Err(None) for bad target, Err(Some(b)) for bad second operand; value forms return both
+HRF-068	partial	correct	statement,scenario,citation	codex applied: opted-out type still registered as dependency; generic types never auto-registered (common.rs:183); feature auto_register
+HRF-069	wrong	partial	statement,scenario,citation	dynamic types cannot be named for registration; no-op applies to dynamic field types (test 2304); function type needs functions feature; title kept
+HRF-070	partial	partial	statement,scenario,citation	type data works for any implementing T without registration; owned form returns Err(original box); cite generated get and create_type_data
+HRF-071	partial	partial	statement,scenario,citation	added opaque switch and union rejection; cite match_reflect_impls and from_input
+HRF-072	partial	partial	statement,scenario,citation	added from reflect default fill and reflect clone FieldNotCloneable; cited test replaced by implementing code
+HRF-073	partial	partial	statement,scenario,citation	Default is plain type data not a special trait; hash mixes type id; other-type eq false and ord none
+HRF-074	wrong	partial	statement,scenario,citation	custom where bounds are added to default bounds, not instead of them
+HRF-075	partial	partial	statement,scenario,citation	params need TypePath only; generic info records names, args, const params and defaults
+HRF-076	partial	partial	statement,scenario,citation	apply/from reflect clone same type else MismatchedTypes/none; eq hash ord debug clone only if listed
+HRF-077	partial	partial	statement,scenario,citation	external form requires custom type path unless type path opted out
+HRF-078	partial	partial	statement,scenario,citation	wrapper is a transparent newtype; scenario values from should_reflect_remote_type
+HRF-079	partial	partial	statement,scenario,citation	added custom name and generic args; values from reflect_type_path test
+HRF-080	partial	partial	statement,scenario,citation	also drops TypePath bound on type params; generic info empty
+HRF-081	partial	partial	statement,scenario,citation	also registers from reflect type data; missing field gives none unless Default listed
+HRF-082	partial	partial	statement,scenario,citation	codex applied: static backend needs env flag; opted-out type still registered as dependency; generic means type or const params
+HRF-083	correct	partial	statement,scenario,citation	codex applied: cite registration.rs:47; added listed args and duplicate type data error
+HRF-084	partial	partial	statement,scenario,citation	hash is not optional (#0 field index vs bare 0 tuple index); bare names allowed at any token start; offsets added
+HRF-085	wrong	partial	statement,scenario,citation	error gives path, byte offset and one of six error kinds, not an expected-token kind; offsets from Bevy tests
+HRF-086	correct	partial	statement,scenario,citation	empty path returns root; wrong type gives InvalidDowncast; cite str and ParsedPath impls and Access::element_inner
+HRF-087	partial	partial	statement,scenario,citation	offset absent for non-parsed accesses; old offset 0 wrong (x.notreal gives 2); added kind details from Bevy tests
+HRF-088	wrong	correct	statement,scenario,citation	offsets are not continued: pushed accesses get none, joined keep own; display is .foo[2].bar not foo[2].bar
+HRF-089	partial	partial	statement,scenario,citation	Key is the represented type path (matters for dynamic proxies). Cite serialize impl not struct decl. Scenario uses Bevy doc output; adds full-path-key case.
+HRF-090	partial	partial	statement,scenario,citation	Added processor/type-data precedence; newtype only for 1 field and no SerializationData; arrays are tuples; enum unit/newtype/tuple/struct; Option some/none. Values from ser test.
+HRF-091	partial	partial	statement,scenario,citation	Added rejection of 0 or 2+ entries (invalid_length), unknown key error, concrete-vs-dynamic result via ReflectFromReflect. Cite visit_map not struct decl.
+HRF-092	partial	partial	statement,scenario,citation	Full type path is tried before short path. Cite registrations.rs lookup, keep test. Scenario values from Bevy test (SomeType value 17).
+HRF-093	correct	correct	scenario	Exact Bevy error text added to scenario plus full-path still resolves case from same test.
+HRF-094	partial	partial	statement,scenario,citation	Bevy tests round trip via untyped ReflectSerializer/Deserializer, not typed; cite type-info-driven deserialize dispatch plus both postcard tests.
+HRF-095	wrong	partial	statement,scenario,citation	Errors only for opaque values or missing field registration on deser; unregistered structs serialize. Stack is type-path chain under debug_stack, not field path.
+HRF-096	partial	partial	statement,scenario,citation	Feature functions only; ser error is functions cannot be serialized and does not name type; deser fails via no registration for DynamicFunction.
+HRF-097	partial	partial	statement,scenario,citation	Cited trait decls; now call sites. Processor precedes type data; errors wrapped; untyped key resolved before processor. Scenarios from Bevy tests.
+HRF-098	partial	partial	statement,scenario,citation	Deserialization succeeds (no type check); only from reflect fails. Bevy test returns i64 for i32 field. Cite processor call and from_reflect fallback.
+HRF-099	correct	partial	scenario,citation	Cited type decls; now ser skip checks, de default fill, derive default_fn. Added type-default and skip-disables-newtype scenarios.
+HRF-100	partial	partial	statement,scenario,citation	Processor precedes; ReflectSerialize wins over WithRegistry; deser returns concrete type. Uuid scenario replaced by Bevy CustomSerialize and f32 tests.
+HRF-101	partial	partial	statement,scenario,citation	Used only when no plain Serialize/Deserialize data; cite dispatch and erased impls plus Level/EnemyList tests.
+HRF-102	partial	partial	statement,scenario,citation	Message only from untyped ReflectSerializer; typed path says cannot get type info. Added impl line and exact messages.
+HRF-103	partial	partial	statement,scenario,citation	Equality is reflect partial eq as in Bevy test; cite represented-type lookup in serializer plus test; concrete values a=123 b=456.
+HRF-104	partial	partial	statement,scenario,citation	non-overloaded call checks only arg count then calls; unit is owned unit; cited struct line replaced by call, validate_args, reflect_call
+HRF-105	correct	partial	statement,scenario,citation	count check runs before overload lookup; added overloaded {2,3} recv 4 scenario from test; cite validate_args
+HRF-106	correct	partial	statement,scenario,citation	errors raised by Arg take_owned/take_ref/take_mut; ownership checked before type; values from code
+HRF-107	partial	partial	statement,scenario,citation	dispatch by arg type list only when overloaded; single signature called directly; added variable-count overload scenario
+HRF-108	partial	partial	statement,scenario,citation	no-overload is FunctionError and only for overloaded fns (old scenario gave type error); duplicate leaves fn unchanged; Bevy test values
+HRF-109	partial	partial	statement,scenario,citation	consumption by call_once is Rust move only, not required; added count-mismatch on call_once from test; cite call and call_once
+HRF-110	partial	partial	statement,scenario,citation	function pointers are anonymous too (create_info); records arg and return ownership; cite into_function and create_info
+HRF-111	partial	partial	statement,scenario,citation	typed infos have no arg names; info also holds arg counts; old scenario arg name wrong
+HRF-112	partial	partial	statement,scenario,citation	underscore for missing names; fn token and name independent; overloaded prints set; four outputs from test; cite Debug impls
+HRF-113	partial	partial	statement,scenario,citation	register_with_name, contains, get; unknown name gives None; cite register, call, get
+HRF-114	correct	partial	statement,scenario,citation	named DuplicateName and MissingName variants; cite register impl and tests; values from test
+HRF-115	wrong	partial	statement,scenario,citation	reindex is lazy: after take remaining keep old index until next push (list test 434); added empty list error
+HRF-116	partial	partial	statement,scenario,citation	max count 63; contains above max returns false not error; remove of absent count is no-op
+HRF-117	partial	partial	statement,scenario,citation	unit is Owned(()) not a variant; wrong-ownership unwrap panics; is_unit only for owned unit
+HRF-118	correct	partial	statement,scenario,citation	cited test line replaced by Debug impls; added DynamicFunctionMut wrapper, overloaded and registry outputs from tests
+HRF-119	correct	partial	statement,scenario,citation	panic is unwrap of MissingSignature from try_from_iter; cited test replaced by new() and info.rs:54
+HRF-120	correct	partial	statement,scenario,citation	cite impls not trait; added apply behaviour from try_apply and test; values from tests
+HRF-121	partial	partial	statement,scenario,citation	owned String only (static str is HRF-123); arithmetic type data on numbers; cite impl macros
+HRF-122	correct	partial	scenario,citation	cite f32/f64 opaque impls and PartialOrd impl; added NaN vs NaN
+HRF-123	partial	partial	statement,scenario,citation	paths need std; serialization differs per type; TypeId included
+HRF-124	correct	partial	statement,scenario,citation	added type path core::option::Option and default type data; cite impl_reflect block
+HRF-125	wrong	partial	statement,scenario,citation	BTreeSet and BinaryHeap are opaque with Clone only, not sets
+HRF-126	wrong	partial	statement,scenario,citation	Instant has no ordering, serialization or default; Duration has hash and add/sub data
+HRF-127	partial	partial	statement,scenario,citation	glam feature gate; serialized via native serde tuple form, not named fields; BVec3A/4A opaque
+HRF-128	partial	partial	statement,scenario,citation	smol_str feature gate; listed full trait set; scenario values from test
+HRF-129	partial	correct	statement,scenario,citation	DiGraph is opaque with Clone only, no serialization; cited NonNilUuid, DiGraph, IndexSet
+HRF-130	partial	partial	statement,scenario,citation	Missed resource-entity skip, DefaultQueryFilters skip and empty entities kept; cited struct decl, now builder lines 305/381
+HRF-131	wrong	partial	statement,scenario,citation	Order is by entity id (BTreeMap), not extraction order (test extract_entity_order: D,C,B,A); resource entities skipped
+HRF-132	correct	correct	none	remove_empty_entities retains non-empty entities only
+HRF-133	partial	correct	statement,scenario,citation	Added filter, resource type data requirement and DefaultQueryFilters skip
+HRF-134	correct	partial	statement,scenario,citation	Cited setters; now filter checks at 317/391; filter applied at extraction time; entities with no allowed component kept empty
+HRF-135	partial	partial	statement,scenario,citation	Variants are Unset/Allowlist/Denylist; allow or deny on Unset creates a one-type list; cited enum only, now allow_by_id/deny_by_id/is_allowed_by_id
+HRF-136	partial	partial	statement,scenario,citation	Two-pass write, apply_or_insert, resources overwrite, Ignore clone behaviour skipped; 211 was wrapper; scenario from resource_entity_map_maps_entities
+HRF-137	correct	partial	citation	313 is the test; added implementing lines 92/149
+HRF-138	partial	wrong	statement,scenario,citation	codex applied: missing registration gives UnregisteredButReflectedType (dynamic) or UnregisteredType (asset); spawner.rs:110 was the error enum
+HRF-139	partial	partial	statement,scenario,citation	Output is a RON struct not map; type paths sorted; scenario uses should_serialize values; cites serializer impls
+HRF-140	partial	partial	statement,scenario,citation	Added missing/duplicate field, duplicate type and unknown type errors; re-serialized text equality is not guaranteed by Bevy
+HRF-141	partial	partial	statement,scenario,citation	Cited tests only; now visit_seq impls plus tests; equality is per-entity component equality; MessagePack scenario added
+HRF-142	correct	partial	citation	codex applied: added from_dynamic_world, clone_with and write_to_world_with lines 35/50/64
+HRF-143	correct	partial	scenario,citation	Cited struct field; now load and extensions; error is RON spanned error; requires serialize feature
+HRF-144	partial	correct	statement,scenario,citation	Missing asset requeues; requests with despawned parent dropped; only root entities (no ChildOf) attached to parent
+HRF-145	partial	correct	statement,scenario,citation	Any write error is also returned; ready event is only queued for the next spawner run
+HRF-146	partial	partial	statement,scenario,citation	Event also fires for parentless instances on Entity PLACEHOLDER and on respawn; cited struct and instance_is_ready, now trigger fn 522/642
+HRF-147	partial	partial	statement,scenario,citation	Despawns all entity-map entities incl. detached ones, skips missing; deferred calls act at next spawner run; added sync impl lines
+HRF-148	correct	correct	none	unregister_instance removes the record only
+HRF-149	wrong	partial	statement,scenario,citation	Respawn despawns old entities and writes afresh (map cleared, new entities); debounce of Modified events; scenario from lib.rs test
+HRF-150	partial	partial	statement,scenario,citation	Title kept. Spawn is queued by world_instance_spawner on Changed root without the other root; old instance despawned; removal hook unregisters
+HRF-151	partial	partial	statement,scenario,citation	Also registers root removal hooks; systems chained in SpawnScene; plugin is empty without serialize feature; cited struct, now build
+HRF-152	correct	partial	statement,scenario,citation	codex applied: cite BsnType parse and patch codegen (used codegen.rs:326 entry patch path instead of 658 init path); added default-field clause
+HRF-153	partial	partial	statement,scenario,citation	braced expression items expand to every entity of the returned list; cite list parser, EntityScene and list spawn
+HRF-154	correct	partial	statement,scenario,citation	cited lines were type declarations; now codegen patch and get_or_insert; added nested struct patch recursion
+HRF-155	partial	partial	statement,scenario,citation	enum variant replaces the whole template via insert_template, no merge; fields use into; cited line was a test
+HRF-156	partial	partial	statement,scenario,citation	only hoisted values evaluate at scene construction; entry calls and dot expressions run at resolve so dropped them; cite hoist
+HRF-157	partial	partial	statement,scenario,citation	macro has no unknown-field check (left to rustc); real diagnostics are duplicate, missing value, enum struct update, prop field
+HRF-158	correct	partial	statement,scenario,citation	cited lines were struct decls; now parser, RelatedScenes resolve and apply_related insert_relationship
+HRF-159	correct	partial	statement,scenario,citation	cite NameEntityReference resolve_inline and reference set; added forward reference case
+HRF-160	partial	wrong	statement,scenario,citation	scope is per BSN text evaluation (invocation index plus call counter); names can map to same entity when composed at root; SceneListScope only delegates
+HRF-161	correct	wrong	statement,scenario,citation	SceneListScope delegates; sharing comes from one codegen context for bsn_list and one reference map in list spawn
+HRF-162	correct	partial	statement,scenario,citation	cite SceneScope codegen and tuple resolve order; added override-by-later-inclusion and child order cases
+HRF-163	partial	partial	statement,scenario,citation	cached asset applied first with copy-on-write templates; first-entry rule belongs to HRF-164; added missing dependency case
+HRF-164	partial	partial	statement,scenario,citation	codex applied: multiple-cached names existing asset, late-cached names new one, only component templates or related scenes trigger it
+HRF-165	correct	partial	statement,scenario,citation	codex applied: cite HandleTemplate build load and asset info handle reuse; load happens at template build
+HRF-166	partial	partial	statement,scenario,citation	templates are built at apply not resolve; context is entity plus entity references; Clone+Default types are their own template
+HRF-167	wrong	partial	statement,scenario,citation	only cached scene assets register dependencies; handle paths are not dependencies; resolve on LoadedWithDependencies
+HRF-168	partial	partial	statement,scenario,citation	commands spawn_scene defers to a queued command and only logs errors; only world form completes before return
+HRF-169	partial	partial	statement,scenario,citation	missing dependency fails resolve before spawn; template build failure despawns root; cite resolve error and despawn
+HRF-170	correct	partial	statement,scenario,citation	codex applied: cite spawn_queued event handling, plugin SpawnScene placement and main schedule order; frame numbers dropped
+HRF-171	correct	partial	statement,scenario,citation	Ready fires in apply_with for every applied entity, immediate or queued, after related entities: post order
+HRF-172	correct	partial	statement,citation	cite apply_scene, empty relationship target insert and target replace hook that strips old relationships
+HRF-173	wrong	partial	statement,scenario,citation	scene props come from at-prefixed fields, plain fields patch the component; debug_assertions marker check added as scenario
+HRF-174	correct	partial	statement,scenario,citation	cite OnTemplate build observe and resolve push; observer added per spawn
+HRF-175	wrong	partial	statement,scenario,citation	SpawnSystem spawns the returned scene on every run and returns errors; title One-shot systems kept though misleading
+HRF-176	correct	partial	statement,citation	cited struct line; now plugin build; added resolve-before-spawn chaining
+HRF-177	partial	partial	statement,scenario,citation	cited struct decls; now deserializer jsonrpc check and dispatch; id omitted when absent or null
+HRF-178	partial	partial	statement,scenario,citation	unknown method returns from the drain loop (lib.rs:1496) so later queued requests wait a frame
+HRF-179	wrong	partial	statement,scenario,citation	PARSE_ERROR -32700 is never used: invalid JSON gives -32600 (http.rs:344) with no id; invalid entry echoes raw id, null included
+HRF-180	partial	partial	statement,scenario,citation	batch logic is in http.rs; watching entries in a batch get -32600; empty batch gives []
+HRF-181	correct	partial	citation	cited struct; now constructors and code table
+HRF-182	partial	partial	statement,scenario,citation	strict result is a bare map; absent gives -23403 in errors; missing entity -23401
+HRF-183	partial	partial	statement,scenario,citation	codex applied: absent registered component gives -23403, unresolvable type -23402; strict query fails only on unresolvable types
+HRF-184	partial	partial	statement,scenario,citation	added non-strict rules: unregistered required or with type gives no rows; has flags false for absent
+HRF-185	correct	partial	statement,scenario,citation	1335 was despawn; deserialization precedes spawn so a bad value spawns nothing
+HRF-186	correct	correct	scenario	added missing-entity -23401 scenario
+HRF-187	correct	correct	scenario	remove resolves ids strictly so an unregistered type gives -23402 and removes nothing
+HRF-188	correct	correct	scenario	absent component gives -23402; missing entity panics in Bevy (entity_mut) so not required
+HRF-189	correct	correct	scenario	added no-parent and missing-parent -23401 scenarios
+HRF-190	correct	partial	statement,scenario,citation	self check is inside the loop so earlier entities stay reparented; cited code constant only
+HRF-191	wrong	correct	statement,scenario,citation	entity branch lists every component name, reflected or not; no-params branch filters ReflectComponent; sorted
+HRF-192	correct	partial	scenario,citation	cited only get and list; never-inserted resource gives -23501
+HRF-193	correct	correct	scenario,citation	added unknown event type -23501 scenario
+HRF-194	partial	partial	statement,scenario,citation	list watching reports added and removed only; responses hold only changed components
+HRF-195	partial	partial	statement,scenario,citation	one response per frame with captured events holds an array of them; no response when none; observer made on first poll; entity scope
+HRF-196	partial	partial	statement,scenario,citation	no resource metadata exists, only component metadata; scenario uses Bevy test Foo with optional b
+HRF-197	partial	partial	statement,scenario,citation	codex applied: scenario names deferred commands and resource reads; schedule.list groups; -23501 for unknown label
+HRF-198	partial	partial	statement,scenario,citation	at most one server entry, only with native http transport; openrpc 1.3.2; names only
+HRF-199	partial	partial	statement,scenario,citation	exclusive world access not guaranteed to handlers; same-name insert replaces; run failure gives -32603
+HRF-200	partial	partial	statement,citation	all overstated given the unknown-method early return; citations now point at schedule insertion
+HRF-201	partial	partial	statement,scenario,citation	reply channel carries handler results without id; channel bounded at 16
+HRF-202	partial	partial	statement,scenario,citation	Bevy never checks HTTP method or path; content types application/json and text/event-stream
+HRF-203	partial	partial	statement,scenario,citation	render port needs bevy_render and a render app; with_port does not change it
+HRF-204	partial	partial	statement,scenario,citation	Existing resources are updated in place, not replaced; no AppTypeRegistry means no load. Cited struct/new lines replaced by build and apply lines.
+HRF-205	partial	wrong	statement,scenario,citation	codex applied: defaults only for absent resources, existing keep values; warning text Filename audio.toml not found at lib.rs:557.
+HRF-206	partial	partial	statement,scenario,citation	Added default group name = snake case of type name (derive macro); cited trait decl replaced by registry and macro lines.
+HRF-207	partial	partial	statement,scenario,citation	Merge only when both values are tables; unmatched keys ignored on load; impl lines 467-481 cited, enum key added to scenario per test.
+HRF-208	partial	partial	statement,scenario,citation	Key applies to enums and tuple/unit structs (default key = snake case type name); load falls back to whole section. Title says Enum only, now narrower than behaviour.
+HRF-209	correct	partial	statement,scenario,citation	Struct groups only; undeserializable values ignored; scenario uses Bevy test values 50/999/true.
+HRF-210	correct	partial	statement,scenario,citation	Added save side (none written as empty table, lib.rs:408); scenario uses Bevy test value 12.
+HRF-211	correct	partial	statement,scenario,citation	Also restores existing resources (test at 1118); scenario values from Bevy test 123/Fast; impl lines cited.
+HRF-212	correct	partial	statement,scenario,citation	Added: every file marked saved at current tick after any save; missing registry warns and writes nothing; enum decl lines replaced.
+HRF-213	correct	partial	citation	Cited enum decl replaced by the force path in save_settings for sync and async commands.
+HRF-214	correct	partial	statement,scenario,citation	Timer is set, reset and unpaused; default delay 1 s; no registry means silent no-op; real clock moved to HRF-215.
+HRF-215	correct	partial	statement,scenario,citation	Ticked by Time Real delta in PostUpdate; queues async SaveSettings IfChanged once; scenario uses Bevy test 0.5 s timer and 0.6 s advance.
+HRF-216	correct	wrong	statement,scenario,citation	Panic message joins one line per type path; cited trait decl replaced by check at 516 and panic at 539.
+HRF-217	partial	wrong	statement,scenario,citation	Added recursive dir creation (warn and return on failure) and no-preferences-dir case; cited plugin struct replaced by store_fs lines.
+HRF-218	correct	partial	citation	Cited constructor replaced by storage_key format and set_item/get_item lines.
+HRF-219	partial	wrong	statement,scenario,citation	codex applied: parse error logged then load returns none; existing resources keep values, only absent groups get defaults.
