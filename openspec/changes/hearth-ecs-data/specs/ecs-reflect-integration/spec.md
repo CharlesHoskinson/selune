@@ -4,17 +4,17 @@
 
 ### Requirement: HEA-158 Reflected component operations
 
-Where reflection is enabled, the Hearth reflected component data shall insert, apply, remove, take, test for, read and copy a registered component on an entity through reflected values.
+Where reflection is enabled, the Hearth reflected component data shall insert, apply, remove, take, test for, read and copy a registered component on an entity through reflected values, with apply panicking on an entity that lacks the component or on an immutable component.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/reflect/component.rs:146` (behaviour); type or entry point `bevy_ecs/src/reflect/component.rs:81`.
+Source: Bevy v0.20.1 `bevy_ecs/src/reflect/component.rs:314` (behaviour); type or entry point `bevy_ecs/src/reflect/component.rs:81`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a type registry holding A and an entity without A
-- **WHEN** A is inserted, applied with a patch, read, copied to another entity and taken through reflection
-- **THEN** each step gives the same result as the typed call
+- **WHEN** A is inserted, applied with a patch, read, copied to another entity and taken through reflection, and then applied to an entity without A
+- **THEN** each of the first steps gives the same result as the typed call and the last apply panics
 
 #### Scenario: Negative control
 
@@ -24,17 +24,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-159 Reflected apply with entity mapping
 
-Where reflection is enabled, when a reflected component is applied or inserted with an entity mapper, the Hearth reflected component data shall map the entity fields of the value before it stores the value.
+Where reflection is enabled, when a reflected component is applied or inserted with an entity mapper, the Hearth reflected component data shall apply the value to an existing mutable component or else insert a value built from it, and map the stored entity fields.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/reflect/component.rs:178`.
+Source: Bevy v0.20.1 `bevy_ecs/src/reflect/component.rs:331` (behaviour); type or entry point `bevy_ecs/src/reflect/component.rs:178`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a reflected component with an entity field E and a mapper from E to X
-- **WHEN** the value is applied with the mapper
-- **THEN** the stored component holds X
+- **GIVEN** a reflected component with an entity field E, a mapper from E to X, one entity holding the component and one entity without it
+- **WHEN** the value is applied or inserted with the mapper on both entities
+- **THEN** the stored component on each entity holds X
 
 #### Scenario: Negative control
 
@@ -44,17 +44,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-160 Reflected bundle operations
 
-Where reflection is enabled, the Hearth reflected bundle data shall insert, apply, remove and take a registered bundle on an entity through reflected values.
+Where reflection is enabled, the Hearth reflected bundle data shall insert, apply, remove and take a registered bundle on an entity through reflected values, with take removing nothing and returning no value for an entity that lacks any component of the bundle.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/reflect/bundle.rs:60` (behaviour); type or entry point `bevy_ecs/src/reflect/bundle.rs:29`.
+Source: Bevy v0.20.1 `bevy_ecs/src/reflect/bundle.rs:152` (behaviour); type or entry point `bevy_ecs/src/reflect/bundle.rs:29`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a registered bundle of A and B
-- **WHEN** the bundle is inserted and then taken through reflection
-- **THEN** the entity holds A and B after the insert and neither after the take
+- **GIVEN** a registered bundle of A and B, and a second entity holding only A
+- **WHEN** the bundle is inserted and then taken through reflection on the first entity, and taken on the second entity
+- **THEN** the first entity holds A and B after the insert and neither after the take, and the second take returns no value and leaves A in place
 
 #### Scenario: Negative control
 
@@ -64,17 +64,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-161 Reflected resources
 
-Where reflection is enabled, the Hearth world shall insert a reflected resource value and read it back as the registered resource type.
+Where reflection is enabled, when a reflected resource value is inserted, the Hearth world shall store it on the existing entity of that resource, overwriting the old value, or on a newly spawned entity for a resource that has none.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/reflect.rs:197`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/reflect.rs:202` (behaviour); type or entry point `bevy_ecs/src/reflect/resource.rs:38`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a registered resource type R
-- **WHEN** a reflected R value is inserted
-- **THEN** the typed read of R returns the value
+- **WHEN** a reflected R(1) is inserted and then a reflected R(2) is inserted
+- **THEN** the typed read of R returns R(2)
 
 #### Scenario: Negative control
 
@@ -84,17 +84,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-162 Reflected entity commands
 
-Where reflection is enabled, the Hearth reflected entity commands shall insert, remove and take reflected components and bundles through the default type registry or a given registry.
+Where reflection is enabled, the Hearth reflected entity commands shall insert reflected components and bundles and remove them by type path through the application type registry or a given registry, panicking on insert of an unregistered type and ignoring unknown type paths on remove.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/reflect/entity_commands.rs:222` (behaviour); type or entry point `bevy_ecs/src/reflect/entity_commands.rs:12`.
+Source: Bevy v0.20.1 `bevy_ecs/src/reflect/entity_commands.rs:358` (behaviour); type or entry point `bevy_ecs/src/reflect/entity_commands.rs:12`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an entity and a reflected component value A
-- **WHEN** commands insert A, take A and remove a reflected bundle
-- **THEN** after the commands apply the entity state matches the typed commands
+- **GIVEN** an entity, a reflected component value A, a reflected bundle value of A and B, and a separate registry resource holding the same types
+- **WHEN** commands insert A and the bundle and then remove the bundle by type path, through the application registry and through the given registry
+- **THEN** after the commands apply the entity state matches the typed commands in both cases
 
 #### Scenario: Negative control
 
@@ -104,19 +104,19 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 Bevy tests used as scenario evidence: `insert_reflected`, `insert_reflected_with_registry`, `remove_reflected`, `remove_reflected_with_registry`, `insert_reflect_bundle`, `insert_reflect_bundle_with_registry`, `remove_reflected_bundle`, `remove_reflected_bundle_with_registry`.
 
-### Requirement: HEA-163 Reflected events and messages
+### Requirement: HEA-163 Reflected event triggering and observers
 
-Where reflection is enabled, the Hearth reflected event data shall trigger a registered event from a reflected value.
+Where reflection is enabled, the Hearth reflected event data shall trigger a registered event built from a reflected value with the default trigger, and create observers that receive the event as a reflected value.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/reflect/event.rs:59` (behaviour); type or entry point `bevy_ecs/src/reflect/event.rs:23`.
+Source: Bevy v0.20.1 `bevy_ecs/src/reflect/event.rs:131` (behaviour); type or entry point `bevy_ecs/src/reflect/event.rs:23`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an observer of event V
+- **GIVEN** an observer of event V created through the reflected event data
 - **WHEN** a reflected V is triggered
-- **THEN** the observer runs once with V
+- **THEN** the observer runs once and receives V as a reflected value
 
 #### Scenario: Negative control
 
@@ -126,9 +126,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-164 Reflected messages
 
-Where reflection is enabled, the Hearth reflected message data shall write a registered message from a reflected value.
+Where reflection is enabled, the Hearth reflected message data shall write a registered message built from a reflected value.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/reflect/message.rs:48` (behaviour); type or entry point `bevy_ecs/src/reflect/message.rs:16`.
+Source: Bevy v0.20.1 `bevy_ecs/src/reflect/message.rs:103` (behaviour); type or entry point `bevy_ecs/src/reflect/message.rs:16`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -146,9 +146,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-165 Reflected from-world construction
 
-Where reflection is enabled, the Hearth reflected from-world data shall build a value of a registered type from the world.
+Where reflection is enabled, the Hearth reflected from-world data shall build a value of a registered type with its from-world constructor.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/reflect/from_world.rs:34` (behaviour); type or entry point `bevy_ecs/src/reflect/from_world.rs:19`.
+Source: Bevy v0.20.1 `bevy_ecs/src/reflect/from_world.rs:84` (behaviour); type or entry point `bevy_ecs/src/reflect/from_world.rs:19`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -166,9 +166,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-166 Reflected entity mapping
 
-Where reflection is enabled, the Hearth reflected map-entities data shall map the entity fields of a reflected value.
+Where reflection is enabled, the Hearth reflected map-entities data shall map the entity fields of a reflected value in place, and panic on a value of another type.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/reflect/map_entities.rs:23` (behaviour); type or entry point `bevy_ecs/src/reflect/map_entities.rs:14`.
+Source: Bevy v0.20.1 `bevy_ecs/src/reflect/map_entities.rs:31` (behaviour); type or entry point `bevy_ecs/src/reflect/map_entities.rs:14`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -186,17 +186,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-167 Application registries
 
-Where reflection is enabled, the Hearth application type registry shall list every type registered through derivation from the moment the registry exists.
+Where automatic reflection registration is enabled, when an application type registry is created with derived types, the Hearth application type registry shall register every type that derives reflection.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/reflect/mod.rs:59` (behaviour); type or entry point `bevy_ecs/src/reflect/mod.rs:36`.
+Source: Bevy v0.20.1 `bevy_ecs/src/reflect/mod.rs:61` (behaviour); type or entry point `bevy_ecs/src/reflect/mod.rs:36`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a type registered through derivation
-- **WHEN** the application type registry is created
-- **THEN** the registry lists the type
+- **GIVEN** a type that derives reflection and automatic registration enabled
+- **WHEN** the application type registry is created with derived types
+- **THEN** the registry lists the type, while a default-created registry does not
 
 #### Scenario: Negative control
 
@@ -206,9 +206,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-168 Building values from reflection with fallbacks
 
-Where reflection is enabled, when a value is built from reflected data, the Hearth reflection helper shall use the from-reflect constructor of the type, then its default constructor, then its from-world constructor, in that order of availability.
+Where reflection is enabled, when a value is built from reflected data, the Hearth reflection helper shall use the registered from-reflect constructor of the type on success, else its default constructor plus apply, else its from-world constructor plus apply, and panic for a type with none of the three.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/reflect/mod.rs:108`.
+Source: Bevy v0.20.1 `bevy_ecs/src/reflect/mod.rs:124` (behaviour); type or entry point `bevy_ecs/src/reflect/mod.rs:108`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -216,7 +216,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 - **GIVEN** a type with only a default constructor and a type with only a from-world constructor
 - **WHEN** each is built from reflected data
-- **THEN** the first uses the default constructor and the second the from-world constructor
+- **THEN** the first uses the default constructor and the second the from-world constructor, each with the data applied
 
 #### Scenario: Negative control
 
@@ -226,17 +226,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-169 Reflected component reads
 
-If a reflected component read names a type that is not registered or a component that the entity lacks, then the Hearth world shall return a reflected-read error that names the cause.
+If a reflected component read names a type with no component id in the world, an entity that lacks the component, a world without the application type registry, or a type without reflect-from-pointer data, then the Hearth world shall return the reflected-read error that names that cause.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/reflect.rs:69` (behaviour); type or entry point `bevy_ecs/src/world/reflect.rs:212`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/reflect.rs:74` (behaviour); type or entry point `bevy_ecs/src/world/reflect.rs:212`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an entity with A, an unregistered type U and a registered type B that the entity lacks
-- **WHEN** A, U and B are read through reflection
-- **THEN** A is returned, U gives a not-registered error and B gives a missing-component error
+- **GIVEN** a registered component A on one entity, an empty entity, and a component Bar that is spawned but not registered for reflection
+- **WHEN** A is read on both entities and Bar is read on its entity through reflection
+- **THEN** A is returned for the first entity, the empty entity gives a missing-component error and Bar gives a missing reflect-from-pointer error
 
 #### Scenario: Negative control
 

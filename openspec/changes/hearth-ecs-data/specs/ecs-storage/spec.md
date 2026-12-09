@@ -6,7 +6,7 @@
 
 The Hearth world shall keep all entities that hold the same set of components in one archetype.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/archetype.rs:388` (behaviour); type or entry point `bevy_ecs/src/archetype.rs:64`.
+Source: Bevy v0.20.1 `bevy_ecs/src/archetype.rs:924` (behaviour); type or entry point `bevy_ecs/src/archetype.rs:388`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -24,17 +24,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-051 Archetype transitions are cached
 
-When a bundle is inserted into or removed from an entity, the Hearth archetype graph shall reuse the target archetype recorded for the source archetype and bundle.
+When a bundle is inserted into, removed from or taken from an entity, the Hearth archetype graph shall reuse the target archetype recorded for the source archetype and bundle once that transition has been computed.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/archetype.rs:224` (behaviour); type or entry point `bevy_ecs/src/archetype.rs:211`.
+Source: Bevy v0.20.1 `bevy_ecs/src/bundle/insert.rs:554` (behaviour); type or entry point `bevy_ecs/src/archetype.rs:211`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an archetype with A and an insert of B already performed once
-- **WHEN** B is inserted on a second entity in that archetype
-- **THEN** no new archetype is created and the entity moves to the recorded target
+- **GIVEN** an archetype with A and an insert of B already performed once from it, and a removal of B already performed once from the resulting archetype
+- **WHEN** B is inserted on a second entity in the A archetype and then removed from it again
+- **THEN** no new archetype is created by either move and the entity moves to the recorded targets
 
 #### Scenario: Negative control
 
@@ -66,17 +66,17 @@ Bevy tests used as scenario evidence: `new_archetype_created`, `new_archetype_cr
 
 ### Requirement: HEA-053 Archetype hook and observer flags
 
-The Hearth archetype shall report for each lifecycle event kind whether any of its components has a hook or an observer of that kind.
+The Hearth archetype shall report for each lifecycle event kind whether any of its components has a hook of that kind or is watched by at least one observer of that kind.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/archetype.rs:678`.
+Source: Bevy v0.20.1 `bevy_ecs/src/archetype.rs:415` (behaviour); type or entry point `bevy_ecs/src/archetype.rs:678`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an archetype holding component A with an on_insert hook and no observers
-- **WHEN** the insert hook flag, the add hook flag and the add observer flag are read, then an Add observer for A is registered and the add observer flag is read again
-- **THEN** the insert hook flag is set, the add hook flag is clear, and the add observer flag is clear before and set after the observer is registered
+- **GIVEN** an archetype holding component A with an on_insert hook, components A and B, and no observers
+- **WHEN** the insert hook, add hook and add observer flags are read, then a Remove observer for A is registered and the remove observer flag is read, then that observer is despawned and the remove observer flag is read again
+- **THEN** the insert hook flag is set, the add hook and add observer flags are clear, and the remove observer flag is clear before registration, set after it and clear again after the observer is despawned
 
 #### Scenario: Negative control
 
@@ -84,13 +84,13 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-053 fails
 
-Bevy tests used as scenario evidence: `adding_observer_updates_location`.
+Bevy tests used as scenario evidence: `observer_despawn_archetype_flags`.
 
 ### Requirement: HEA-054 Component index
 
 The Hearth archetype store shall map each component id to the archetypes that hold the component.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/archetype.rs:955` (behaviour); type or entry point `bevy_ecs/src/archetype.rs:770`.
+Source: Bevy v0.20.1 `bevy_ecs/src/archetype.rs:426` (behaviour); type or entry point `bevy_ecs/src/archetype.rs:770`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -110,15 +110,15 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 When an entity leaves a table or an archetype, the Hearth world shall move the last row into the vacated row and update the stored location of the moved entity.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/mod.rs:224`.
+Source: Bevy v0.20.1 `bevy_ecs/src/bundle/remove.rs:259` (behaviour); type or entry point `bevy_ecs/src/archetype.rs:628`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** three entities with A in one table
-- **WHEN** the first entity is despawned
-- **THEN** the last entity now occupies row 0 and its stored location says so
+- **GIVEN** three entities with A in one table, at rows 0, 1 and 2
+- **WHEN** the entity at row 0 is despawned
+- **THEN** the entity that was at row 2 now occupies table row 0 and archetype row 0 and its stored location says so, and when the last row is removed instead no other entity moves
 
 #### Scenario: Negative control
 
@@ -130,17 +130,17 @@ Bevy tests used as scenario evidence: `removing_sparse_updates_archetype_row`, `
 
 ### Requirement: HEA-056 Tables hold one column per component
 
-The Hearth table store shall keep one table per distinct set of table-stored components with one column per component and an added tick and a changed tick per row.
+The Hearth table store shall keep one table per distinct sorted set of table-stored components, with one column per component holding an added tick and a changed tick per row and, where change-location tracking is enabled, a changed-by location per row.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/storage/table/mod.rs:204` (behaviour); type or entry point `bevy_ecs/src/storage/table/mod.rs:47`.
+Source: Bevy v0.20.1 `bevy_ecs/src/storage/table/mod.rs:670` (behaviour); type or entry point `bevy_ecs/src/storage/table/mod.rs:204`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** entities with table components A and B
-- **WHEN** the table of these entities is read
-- **THEN** it has columns A and B, one row per entity, and two ticks per row
+- **GIVEN** entities with table components A and B spawned in either order, and entities with no table components
+- **WHEN** the tables of these entities are read
+- **THEN** the A and B entities share one table with columns A and B, one row per entity and two ticks per row, and the entities with no table components share the single empty table
 
 #### Scenario: Negative control
 
@@ -154,7 +154,7 @@ Bevy tests used as scenario evidence: `only_one_empty_table`, `table`.
 
 The Hearth sparse set shall return for each index the last value inserted at that index until the index is removed.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/storage/sparse_set.rs:100` (behaviour); type or entry point `bevy_ecs/src/storage/sparse_set.rs:58`.
+Source: Bevy v0.20.1 `bevy_ecs/src/storage/sparse_set.rs:668` (behaviour); type or entry point `bevy_ecs/src/storage/sparse_set.rs:504`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -162,7 +162,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 - **GIVEN** an empty sparse set
 - **WHEN** values 1 then 2 are inserted at index 4, index 9 gets 3, and index 4 is removed
-- **THEN** index 4 holds 2 before removal and nothing after, and index 9 holds 3
+- **THEN** index 4 holds 2 before removal and nothing after, the set length goes from 2 to 1, and index 9 still holds 3
 
 #### Scenario: Negative control
 
@@ -174,17 +174,17 @@ Bevy tests used as scenario evidence: `sparse_set`, `sparse_sets`.
 
 ### Requirement: HEA-058 Dropped values drop once
 
-When a stored component value is overwritten, removed without being returned, or cleared, the Hearth storage shall run the drop behaviour of that value exactly once.
+When a stored component value is overwritten, removed without being returned, cleared, or still stored when the world is dropped, the Hearth storage shall run the drop behaviour of that value exactly once.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/storage/table/column.rs:491`.
+Source: Bevy v0.20.1 `bevy_ecs/src/storage/blob_array.rs:395` (behaviour); type or entry point `bevy_ecs/src/storage/table/column.rs:214`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a component whose drop behaviour counts calls, in table and in sparse-set storage
-- **WHEN** the value is overwritten, then removed, then the world is cleared
-- **THEN** the drop count equals the number of values that left storage
+- **WHEN** a value is overwritten by a second value, and the world is then dropped
+- **THEN** the first value is dropped once at the overwrite, the second is not dropped until the world is dropped and then once, and a zero-sized component value is dropped the same way
 
 #### Scenario: Negative control
 
@@ -196,17 +196,17 @@ Bevy tests used as scenario evidence: `insert_overwrite_drop`, `insert_overwrite
 
 ### Requirement: HEA-059 Non-send data stays on its thread
 
-If non-send data is accessed or dropped on a thread other than the thread that inserted it, then the Hearth world shall refuse the operation.
+If non-send data is present and is touched on a thread other than the thread that inserted it, then the Hearth world shall panic on a read, write, replace or remove of it, and forget the value without running its drop behaviour on a world drop from that thread.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2123`.
+Source: Bevy v0.20.1 `bevy_ecs/src/storage/non_send.rs:74` (behaviour); type or entry point `bevy_ecs/src/storage/non_send.rs:34`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** non-send data inserted on thread T1
-- **WHEN** a second thread reads it
-- **THEN** the read is refused
+- **GIVEN** non-send data inserted on thread T1 in a build with threads (the std feature in Bevy; no check without it)
+- **WHEN** a second thread reads or writes it, and separately a world holding a value whose drop panics is dropped on a second thread
+- **THEN** the read or write panics, the world drop completes without running the drop of the value, and dropping the world on T1 runs that drop once
 
 #### Scenario: Negative control
 
@@ -220,15 +220,15 @@ Bevy tests used as scenario evidence: `non_send_panic`, `non_send_drop_from_diff
 
 The Hearth world shall keep non-send data apart from resources and give insert, read, write, remove and presence checks for it by type and by component id.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/storage/non_send.rs:94` (behaviour); type or entry point `bevy_ecs/src/storage/non_send.rs:252`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3119` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:2123`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a world with non-send value N of type T and resource R of type T
-- **WHEN** both are read
-- **THEN** N and R are distinct values
+- **WHEN** both are read, N is written by type and by component id, and N is removed
+- **THEN** N and R are distinct values, both writes reach N only, presence of N is true before removal and false after, and R is unchanged
 
 #### Scenario: Negative control
 

@@ -6,7 +6,7 @@
 
 When a component that requires another component is inserted on an entity that already holds the required component, the Hearth world shall keep the existing value of the required component.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/component/required.rs:793` (behaviour); type or entry point `bevy_ecs/src/component/required.rs:120`.
+Source: Bevy v0.20.1 `bevy_ecs/src/bundle/insert.rs:585` (behaviour); type or entry point `bevy_ecs/src/component/required.rs:120`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -22,13 +22,13 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-043 fails
 
-Bevy tests used as scenario evidence: `required_components_insert_existing_hooks`, `required_components_spawn_then_insert_no_overwrite`.
+Bevy tests used as scenario evidence: `required_components_spawn_then_insert_no_overwrite`.
 
 ### Requirement: HEA-044 Runtime required components
 
 When a required component is registered at runtime for a component, the Hearth world shall insert the required component on later inserts of that component and of every component that requires that component.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:411`.
+Source: Bevy v0.20.1 `bevy_ecs/src/component/required.rs:361` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:411`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -48,15 +48,15 @@ Bevy tests used as scenario evidence: `generic_required_components`, `required_c
 
 ### Requirement: HEA-045 Invalid runtime registration
 
-If a runtime required-component registration repeats a registered pair or names a requiring component that is already stored in an archetype, then the Hearth world shall return a required-components error and change no requirement.
+If a runtime required-component registration repeats a direct requirement already registered or names a requiring component that already appears in an archetype, then the Hearth world shall return a required-components error and change no requirement.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:517` (behaviour); type or entry point `bevy_ecs/src/component/required.rs:526`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:580` (behaviour); type or entry point `bevy_ecs/src/component/required.rs:526`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** A already requires B, and C is already stored on an entity
+- **GIVEN** A already directly requires B, and C is already stored on an entity
 - **WHEN** the pair A to B and the pair C to D are registered at runtime
 - **THEN** both calls return errors and the requirements of A and C are unchanged
 
@@ -68,23 +68,23 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 Bevy tests used as scenario evidence: `runtime_required_components_existing_archetype`, `runtime_required_components_fail_with_duplicate`.
 
-### Requirement: HEA-046 Shallowest requirement wins
+### Requirement: HEA-046 Direct then depth-first requirement wins
 
-When two or more requirement paths supply the same required component, the Hearth world shall use the constructor from the shortest path and, among paths of equal length, from the first path in depth-first registration order.
+When two or more requirement paths supply the same required component, the Hearth world shall prefer the constructor declared directly by the requiring component and otherwise use the one reached first in depth-first declaration order of bundle components and requirements.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/component/required.rs:1105` (behaviour); type or entry point `bevy_ecs/src/component/required.rs:19`.
+Source: Bevy v0.20.1 `bevy_ecs/src/component/required.rs:269` (behaviour); type or entry point `bevy_ecs/src/bundle/info.rs:121`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** X requires Y and Z(1), and Y requires Z(2)
-- **WHEN** X is spawned
-- **THEN** the entity holds Z(1)
+- **GIVEN** X requires Y and Z(1), Y requires Z(2), Root requires Left then Right, Left requires LeftLeft, LeftLeft requires W(0) and Right requires W(1)
+- **WHEN** X is spawned and Root is spawned
+- **THEN** the X entity holds Z(1) and the Root entity holds W(0)
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that uses the constructor from the deepest path
+- **GIVEN** a fault-injected Hearth build that uses the constructor from the shortest path
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-046 fails
 
@@ -92,17 +92,17 @@ Bevy tests used as scenario evidence: `runtime_required_components_override_1`, 
 
 ### Requirement: HEA-047 Requirement cycles
 
-If the required components of a component form a cycle, then the Hearth component registry shall reject the registration that closes the cycle.
+If a required-component registration would make a component require itself directly or through other components, then the Hearth component registry shall reject the registration.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/component/required.rs:375` (behaviour); type or entry point `bevy_ecs/src/component/required.rs:596`.
+Source: Bevy v0.20.1 `bevy_ecs/src/component/required.rs:376` (behaviour); type or entry point `bevy_ecs/src/component/required.rs:538`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** A requires B
-- **WHEN** B is registered as requiring A
-- **THEN** the registration fails and A can still be spawned
+- **GIVEN** A declares that it requires B, and B requires C through a runtime registration
+- **WHEN** C is registered at runtime as requiring A
+- **THEN** the registration returns a cyclic-requirement error and a spawn of A still yields A, B and C
 
 #### Scenario: Negative control
 
@@ -134,17 +134,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-049 Remove with requirements
 
-When a bundle is removed together with its requirements, the Hearth world shall remove the bundle components and every component that they require.
+When a bundle is removed together with its requirements, the Hearth world shall remove those bundle components and transitively required components that the entity holds and keep every other component.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1378`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1387` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:1378`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an entity with A, B and C where A requires B and B requires C
+- **GIVEN** an entity with A, B, C and an unrelated D where A requires B and B requires C
 - **WHEN** A is removed with its requirements
-- **THEN** the entity holds none of A, B and C
+- **THEN** the entity holds none of A, B and C and still holds D
 
 #### Scenario: Negative control
 

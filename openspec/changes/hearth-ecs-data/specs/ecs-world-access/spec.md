@@ -4,9 +4,9 @@
 
 ### Requirement: HEA-225 A new world is empty
 
-When a world is created, the Hearth world shall start with no spawned entity other than the entities of its built-in resources.
+When a world is created, the Hearth world shall start with no spawned entity other than the entities of its built-in resources, such as the default query filters resource.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:195`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:130` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:195`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -14,7 +14,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 - **GIVEN** nothing
 - **WHEN** a world is created and its entities are iterated
-- **THEN** only resource entities are yielded and no query for a user component matches
+- **THEN** only the built-in resource entities are yielded, each carries the resource marker, and no query for a user component matches
 
 #### Scenario: Negative control
 
@@ -26,7 +26,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 When a bundle is inserted on a spawned entity, the Hearth world shall add every bundle component to the entity and replace the value of each bundle component that the entity already holds.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1005`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1065` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:1005`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -44,17 +44,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-067 Spawn batch
 
-When a batch of bundles is spawned, the Hearth world shall spawn one entity per bundle and yield the entities in input order.
+When a batch of bundles is spawned, the Hearth world shall spawn one entity per bundle, including bundles whose entities the caller never reads from the result, and yield the entities in input order.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:1319`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/spawn_batch.rs:77` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:1319`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
 - **GIVEN** a list of 3 bundles with values 1, 2 and 3
-- **WHEN** the list is spawned as a batch
-- **THEN** 3 entities exist and their values in yield order are 1, 2 and 3
+- **WHEN** the list is spawned as a batch, and in a second world the batch result is discarded unread
+- **THEN** in the first world 3 entities exist and their values in yield order are 1, 2 and 3, and in the second world 3 entities exist as well
 
 #### Scenario: Negative control
 
@@ -68,7 +68,7 @@ Bevy tests used as scenario evidence: `spawn_batch`, `spawn_batch_does_not_leak_
 
 When an empty entity is spawned, the Hearth world shall create a live entity that holds no component.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:1286`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:1158` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:1286`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -76,7 +76,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 - **GIVEN** an empty world
 - **WHEN** an empty entity is spawned
-- **THEN** the entity is live and holds no component
+- **THEN** the entity is live, holds no component, and accepts a later insert of A(0)
 
 #### Scenario: Negative control
 
@@ -88,17 +88,17 @@ Bevy tests used as scenario evidence: `empty_spawn`.
 
 ### Requirement: HEA-069 Insert batch
 
-When a batch of entity and bundle pairs is inserted, the Hearth world shall insert each bundle on its paired entity.
+When a batch of entity and bundle pairs is inserted, the Hearth world shall insert each bundle on its paired entity in batch order, replacing existing values of the bundle components in replace mode and keeping them in if-new mode, and fail with a fatal error at the first pair whose entity is not spawned.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2541`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2581` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:2541`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** entities E1 and E2
-- **WHEN** the pairs E1 with A(1) and E2 with A(2) are inserted as a batch
-- **THEN** E1 holds A(1) and E2 holds A(2)
+- **GIVEN** entity E1 with A(0) and entity E2 with B(0)
+- **WHEN** the pairs E1 with A(1), B(0) and E2 with A(0), B(1) are inserted as a batch in replace mode, and the same batch is inserted in if-new mode on fresh copies
+- **THEN** in replace mode E1 holds A(1), B(0) and E2 holds A(0), B(1); in if-new mode E1 keeps A(0) and gains B(0) and E2 keeps B(0) and gains A(0)
 
 #### Scenario: Negative control
 
@@ -110,17 +110,17 @@ Bevy tests used as scenario evidence: `insert_batch`, `insert_batch_same_archety
 
 ### Requirement: HEA-070 Fallible insert batch
 
-If a fallible batch insert names entities that are not spawned, then the Hearth world shall insert the bundles on the spawned entities and return an error that lists the entities that are not spawned.
+If a fallible batch insert names entities that are not spawned, then the Hearth world shall insert the bundles on the spawned entities and return an error that lists the entities that are not spawned in batch order.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2686`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2727` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:2686`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** live entity E1 and despawned entity E2
-- **WHEN** the pairs E1 with A and E2 with A are inserted through the fallible batch
-- **THEN** E1 holds A and the error lists E2
+- **GIVEN** live entity E1 with A(0) and an entity E2 that is not spawned
+- **WHEN** the pairs E1 with A(1), B(0) and E2 with A(0), B(1) are inserted through the fallible batch
+- **THEN** E1 holds A(1) and B(0) and the error lists exactly E2
 
 #### Scenario: Negative control
 
@@ -132,17 +132,17 @@ Bevy tests used as scenario evidence: `try_insert_batch`, `try_insert_batch_if_n
 
 ### Requirement: HEA-071 Entity access needs a spawned entity
 
-If entity access is requested for an entity that is not spawned, then the Hearth world shall return an entity-not-spawned error instead of an entity view.
+If entity access is requested for an entity that is not spawned, then the Hearth world shall return an entity-not-spawned error naming the first missing entity instead of an entity view.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:934`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_fetch.rs:214` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:975`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a despawned entity E
-- **WHEN** read and write access to E is requested
-- **THEN** both return an entity-not-spawned error
+- **GIVEN** spawned entity E2 and despawned entity E1
+- **WHEN** read access and write access to E1 are requested, and read access to the list E1, E2 is requested
+- **THEN** each request returns an entity-not-spawned error naming E1 while write access to E2 still succeeds
 
 #### Scenario: Negative control
 
@@ -150,33 +150,35 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-071 fails
 
-Bevy tests used as scenario evidence: `fixing_panicking_entity_commands`, `get_entity`, `get_entity_mut`.
+Bevy tests used as scenario evidence: `get_entity`, `get_entity_mut`.
 
 ### Requirement: HEA-072 Aliased entity access
 
-If mutable access to two or more entities names one entity more than once, then the Hearth world shall return an aliased-mutability error.
+If mutable access to a list of entities names one entity more than once, then the Hearth world shall return an aliased-mutability error naming that entity before it checks whether the listed entities are spawned.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/error.rs:51`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_fetch.rs:433` (behaviour); type or entry point `bevy_ecs/src/world/error.rs:51`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a live entity E
-- **WHEN** mutable access to the list E, E is requested
-- **THEN** the request returns an aliased-mutability error naming E
+- **GIVEN** live entities E1 and E2
+- **WHEN** mutable access to the list E1, E2, E1 is requested, and read-only access to the same list is requested
+- **THEN** the mutable request returns an aliased-mutability error naming E1 and the read-only request succeeds with 3 views
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that returns two mutable views of E
+- **GIVEN** a fault-injected Hearth build that returns two mutable views of E1
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-072 fails
 
+Bevy tests used as scenario evidence: `get_entity_mut`.
+
 ### Requirement: HEA-073 Multi-entity access
 
-When entity access is requested for a list of entities, the Hearth world shall return one entity view per listed entity in list order.
+When entity access is requested for a list of spawned entities, the Hearth world shall return one entity view per listed entity in list order.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_fetch.rs:56` (behaviour); type or entry point `bevy_ecs/src/world/entity_fetch.rs:123`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_fetch.rs:341` (behaviour); type or entry point `bevy_ecs/src/world/entity_fetch.rs:56`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -192,9 +194,11 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-073 fails
 
+Bevy tests used as scenario evidence: `get_entity`.
+
 ### Requirement: HEA-074 Inspect an entity
 
-The Hearth world shall list the component information of every component that an entity holds.
+When a spawned entity is inspected, the Hearth world shall list the component information of every component that the entity holds and no other component.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:895`.
 
@@ -202,7 +206,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an entity with A and B
+- **GIVEN** an entity with table component A and sparse-set component B
 - **WHEN** the entity is inspected
 - **THEN** the result lists the information of A and B and nothing else
 
@@ -216,7 +220,7 @@ Bevy tests used as scenario evidence: `inspect_entity_components`.
 
 ### Requirement: HEA-075 Iterate entities
 
-The Hearth world shall iterate every spawned entity exactly once.
+The Hearth world shall iterate every spawned entity exactly once, including the entities of resources.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:993`.
 
@@ -224,9 +228,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a world with 5 spawned entities and 1 despawned entity
+- **GIVEN** a world with 5 spawned user entities and 1 despawned entity
 - **WHEN** the entities are iterated
-- **THEN** 5 distinct entities are yielded
+- **THEN** each of the 5 user entities and each resource entity is yielded exactly once and the despawned entity is not yielded
 
 #### Scenario: Negative control
 
@@ -238,17 +242,17 @@ Bevy tests used as scenario evidence: `iterate_entities`.
 
 ### Requirement: HEA-076 Despawn all matching entities
 
-When despawn of all entities matching a filter is requested, the Hearth world shall despawn every matching entity and no other entity.
+When despawn of all entities matching a filter is requested, the Hearth world shall despawn exactly the entities that a query with that filter matches under the default query filters, which skip disabled entities.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:1691`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:1712` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:1691`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** 3 entities with A and 2 entities without A
+- **GIVEN** 3 entities with A, 1 entity with A and Disabled, and 2 entities without A
 - **WHEN** all entities with A are despawned
-- **THEN** 2 entities remain and none holds A
+- **THEN** 3 entities remain: the disabled entity with A and the 2 entities without A
 
 #### Scenario: Negative control
 
@@ -258,7 +262,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-077 Clear entities
 
-When the entities of a world are cleared, the Hearth world shall despawn every entity, including every resource entity, so that no component value and no resource remains.
+When the entities of a world are cleared, the Hearth world shall despawn every entity, including every resource entity, without running despawn hooks or observers, so that no component value and no resource remains.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3442`.
 
@@ -300,17 +304,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-079 Modify a component in a closure
 
-When a component is modified through a closure, the Hearth world shall pass the current value to the closure, keep the modified value on the entity, and return the closure result.
+When a component that a spawned entity holds is modified through a closure, the Hearth world shall run the discard hooks and observers, pass the current value to the closure, keep the modified value on the entity, run the insert hooks and observers, and return the closure result.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:1405`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/deferred_world.rs:144` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:1405`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an entity with A(1)
-- **WHEN** A is modified by a closure that sets it to 2 and returns 7
-- **THEN** the call returns 7 and the entity holds A(2)
+- **GIVEN** an entity with A(1), a second entity without A, and a despawned entity
+- **WHEN** A is modified on each by a closure that sets it to 2 and returns 7
+- **THEN** the first call returns 7 and the entity holds A(2), the second call returns no value, and the third call returns an entity-not-spawned error
 
 #### Scenario: Negative control
 
@@ -320,9 +324,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-080 Component entry on a vacant component
 
-While an entity lacks a component, the Hearth component entry for that component shall insert the value that it is given.
+While an entity lacks a component, the Hearth component entry for that component shall insert the value that it is given and return an occupied entry holding that value.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/entry.rs:68` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/entry.rs:13`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/entry.rs:100` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/entry.rs:327`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -384,7 +388,7 @@ Bevy tests used as scenario evidence: `take`, `required_components_take_leaves_r
 
 If a bundle is taken from an entity that lacks one of the bundle components, then the Hearth world shall remove nothing and return no value.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1279`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1286` (behaviour); type or entry point `bevy_ecs/src/bundle/remove.rs:85`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -404,7 +408,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 When a bundle is removed from an entity, the Hearth world shall remove each bundle component that the entity holds and ignore the others.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1338`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1347` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:1338`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -426,7 +430,7 @@ Bevy tests used as scenario evidence: `add_remove_components`, `table_add_remove
 
 When an entity retains a bundle, the Hearth world shall remove every component of the entity except the bundle components and their required components.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1429`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1445` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:1429`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -448,7 +452,7 @@ Bevy tests used as scenario evidence: `required_components_retain_keeps_required
 
 When the components of an entity are cleared, the Hearth world shall remove every component and keep the entity spawned.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1617`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1627` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:1617`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -466,17 +470,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-087 Use of a despawned entity handle
 
-If an entity handle is used after its entity was despawned, then the Hearth world shall report the entity as despawned instead of returning component data.
+If the entity of a live entity handle is despawned, then the Hearth world shall make the handle report despawned, return no location from the fallible location call, and make each call through the handle that needs the location panic.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:2000`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:211` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:2000`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an entity handle whose entity is despawned inside a world scope
-- **WHEN** the handle is checked and its location is read through the fallible call
-- **THEN** the handle reports despawned and the location call returns an error
+- **GIVEN** an entity handle whose entity is despawned by an observer while the handle is alive
+- **WHEN** the handle is checked, its location is read through the fallible call, and then a component is inserted through it
+- **THEN** the handle reports despawned, the fallible call returns no location, and the insert panics
 
 #### Scenario: Negative control
 
@@ -488,9 +492,9 @@ Bevy tests used as scenario evidence: `location_on_despawned_entity_panics`, `co
 
 ### Requirement: HEA-088 World scope refreshes the entity location
 
-When an entity handle runs a world scope, the Hearth world shall refresh the location of the entity after the scope ends.
+When a world scope run by an entity handle ends, by return or by unwinding, the Hearth world shall refresh the cached location of the entity.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1950`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/world_mut.rs:1958` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/world_mut.rs:1950`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -506,13 +510,13 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-088 fails
 
-Bevy tests used as scenario evidence: `archetype_modifications_trigger_flush`, `command_ordering_is_correct`.
+Bevy tests used as scenario evidence: `entity_mut_world_scope_panic`, `archetype_modifications_trigger_flush`, `command_ordering_is_correct`.
 
 ### Requirement: HEA-089 Entity views read components
 
-The Hearth entity view shall return a component, its change ticks and its change caller for a component that the entity holds and no value for a component that the entity lacks.
+The Hearth entity view shall return a component, its change ticks and its change caller (a real caller location only where location tracking is enabled) for a component type that the entity holds, and no value for a component type that the entity lacks or that is not registered.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/entity_ref.rs:122` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/entity_ref.rs:57`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/unsafe_world_cell.rs:887` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/entity_ref.rs:122`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -534,15 +538,15 @@ Bevy tests used as scenario evidence: `random_access`, `entity_ref_get_by_id`, `
 
 If a component is fetched from an entity view by an id that the entity does not hold, then the Hearth entity view shall return a missing-component error.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/mod.rs:101` (behaviour); type or entry point `bevy_ecs/src/world/error.rs:40`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/component_fetch.rs:110` (behaviour); type or entry point `bevy_ecs/src/world/error.rs:43`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an entity with A and an unregistered component id
-- **WHEN** the entity view fetches by that id
-- **THEN** the fetch returns a missing-component error
+- **GIVEN** an entity with A and the registered id of component B that the entity lacks
+- **WHEN** the entity view fetches by that id, read-only and mutably
+- **THEN** each fetch returns a missing-component error naming the id of B
 
 #### Scenario: Negative control
 
@@ -554,17 +558,17 @@ Bevy tests used as scenario evidence: `entity_ref_get_by_id_invalid_component_id
 
 ### Requirement: HEA-091 Fetch several components at once
 
-When two or more components are fetched from one entity view together, the Hearth entity view shall return all of them or no value at all.
+When two or more components are fetched together from an entity view, the Hearth entity view shall return each value, give an absent optional component as no value, and give a does-not-match error for a missing required one or a not-registered error for an unregistered type.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/entity_mut.rs:180`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/unsafe_world_cell.rs:1093` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/entity_mut.rs:180`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** an entity with A and B but not C
-- **WHEN** A, B is fetched together and A, C is fetched together
-- **THEN** the first returns both values and the second returns no value
+- **GIVEN** an entity with A and B but not C, where C is registered
+- **WHEN** A, B is fetched together, A with required C is fetched together, and A with optional C is fetched together
+- **THEN** the first returns both values, the second returns a does-not-match error, and the third returns A with no value for C
 
 #### Scenario: Negative control
 
@@ -578,7 +582,7 @@ Bevy tests used as scenario evidence: `get_components`, `get_components_mut`.
 
 If two or more mutable components fetched together from one entity view include one component twice, then the Hearth entity view shall return an aliased-mutability error.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/entity_mut.rs:608`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/component_fetch.rs:194` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/entity_mut.rs:608`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -598,9 +602,9 @@ Bevy tests used as scenario evidence: `get_mut_by_id_array`, `get_mut_by_id_vec`
 
 ### Requirement: HEA-093 Entity views with exclusions
 
-The Hearth entity-except view shall give access to every component of the entity except the excluded components.
+The Hearth entity-except view shall give access to every component that the entity holds except the excluded components, for which it returns no value.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/except.rs:50` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/except.rs:23`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/except.rs:73` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/except.rs:23`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -622,7 +626,7 @@ Bevy tests used as scenario evidence: `entity_ref_except`, `entity_ref_except_co
 
 The Hearth filtered entity view shall give access only to the components that its access set declares.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/filtered.rs:66` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/filtered.rs:42`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/entity_access/filtered.rs:147` (behaviour); type or entry point `bevy_ecs/src/world/entity_access/filtered.rs:42`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -644,7 +648,7 @@ Bevy tests used as scenario evidence: `filtered_entity_ref_normal`, `filtered_en
 
 When a query state built from the world iterates, the Hearth world shall yield each entity that holds every queried component exactly once, including components in sparse-set storage.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:1864`.
+Source: Bevy v0.20.1 `bevy_ecs/src/query/state.rs:647` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:1864`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -666,7 +670,7 @@ Bevy tests used as scenario evidence: `query_all`, `query_all_for_each`, `query_
 
 If a query is requested through the fallible constructor while one of its components is not registered, then the Hearth world shall return no query state.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:1939`.
+Source: Bevy v0.20.1 `bevy_ecs/src/query/state.rs:237` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:1939`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -684,17 +688,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-097 Change tick increments
 
-When the world change tick is incremented, the Hearth world shall return the tick from before the increment and advance the tick by one.
+When the world change tick is incremented, the Hearth world shall return the tick from before the increment and advance the 32-bit tick by one, wrapping from the maximum value to zero.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3229`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3232` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:3229`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a world at change tick T
-- **WHEN** the change tick is incremented
-- **THEN** the call returns T and the world tick is T plus one
+- **GIVEN** a world at change tick T, and a second world at the maximum 32-bit tick
+- **WHEN** each change tick is incremented
+- **THEN** the first call returns T with the tick now T plus one, and the second returns the maximum with the tick now zero
 
 #### Scenario: Negative control
 
@@ -704,9 +708,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-098 Last change tick scope
 
-When a last-change-tick scope ends, the Hearth world shall restore the last change tick from before the scope.
+When a last-change-tick scope ends, by return or by unwinding, the Hearth world shall restore the last change tick from before the scope.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3357`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3371` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:3357`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -744,21 +748,21 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-100 Flush applies queued work
 
-When the world is flushed, the Hearth world shall spawn the queued entities and then apply the queued commands in queue order.
+When the world is flushed, the Hearth world shall complete the queued component registrations and then apply the queued commands in queue order.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3217`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3218` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:3217`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a world with a reserved entity and two queued commands
+- **GIVEN** a world with a queued component registration for C and two queued commands, the first despawning entity E and the second recording whether C is registered and E is gone
 - **WHEN** the world is flushed
-- **THEN** the reserved entity is spawned before either command runs, and the commands ran in queue order
+- **THEN** both commands ran in queue order, the second recorded C registered and E despawned, and the queue is empty
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that applies commands before it spawns reserved entities
+- **GIVEN** a fault-injected Hearth build that applies queued commands in reverse order
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-100 fails
 
@@ -768,7 +772,7 @@ Bevy tests used as scenario evidence: `entities_and_commands`, `entities_and_com
 
 If a schedule that the world does not hold is run through the fallible call, then the Hearth world shall return a schedule-missing error that names the label.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3983`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3913` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:3983`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -786,17 +790,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-102 Write messages through the world
 
-When messages are written through the world, the Hearth world shall return their message ids in write order.
+When messages are written through the world, the Hearth world shall return their message ids in write order, or return no ids and log an error for a message type that is not registered.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3057`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:3061` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:3057`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a world with a registered message type M
-- **WHEN** a batch of three M messages is written
-- **THEN** three ids in write order are returned and a reader reads three messages in that order
+- **GIVEN** a world with a registered message type M and an unregistered message type N
+- **WHEN** a batch of three M messages is written and then one N message is written
+- **THEN** three M ids in write order are returned, a reader reads three messages in that order, and the N write returns no id
 
 #### Scenario: Negative control
 
@@ -808,7 +812,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 When a component or resource type is marked ambiguity-allowed in the world, the Hearth schedule builder shall omit order ambiguities caused only by that type from its ambiguity report.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:4006`.
+Source: Bevy v0.20.1 `bevy_ecs/src/schedule/node.rs:623` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:4006`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -826,9 +830,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-104 Fallback error handler
 
-The Hearth world shall route an error that has no handler of its own to the fallback error handler stored in the world.
+The Hearth world shall route an error that has no handler of its own to the fallback error handler stored in the world, or to the default severity-based handler for a world that stores no fallback handler.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/observer/runner.rs:113`.
+Source: Bevy v0.20.1 `bevy_ecs/src/system/commands/command.rs:95` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:3538`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -846,17 +850,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-105 Values built from the world
 
-When a resource is initialised from the world, the Hearth world shall build the value with its from-world constructor, which defaults to the default value of the type.
+When a resource is initialised, the Hearth world shall keep a resource that is already present and otherwise build the value with its from-world constructor, which defaults to the default value of the type.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:4074`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2047` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:4074`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a resource type whose from-world constructor reads resource R, and a type with only a default value
-- **WHEN** both are initialised
-- **THEN** the first holds the value derived from R and the second holds its default
+- **GIVEN** a resource type whose from-world constructor reads resource R, a type with only a default value, and a third resource already present with a non-default value
+- **WHEN** all three are initialised
+- **THEN** the first holds the value derived from R, the second holds its default, and the third keeps its existing value
 
 #### Scenario: Negative control
 
@@ -868,7 +872,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 The Hearth world cell shall return the same components and resources as the corresponding world accessors.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/unsafe_world_cell.rs:472` (behaviour); type or entry point `bevy_ecs/src/world/unsafe_world_cell.rs:136`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/unsafe_world_cell.rs:472` (behaviour); type or entry point `bevy_ecs/src/world/unsafe_world_cell.rs:85`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -886,17 +890,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-107 Read-only world cell
 
-If mutable access is requested through a read-only world cell, then the Hearth world cell shall refuse the access.
+Where debug assertions are enabled, the Hearth world cell shall panic with a forbidden-mutation message on each mutable world, resource or component access requested through a read-only world cell.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/unsafe_world_cell.rs:249`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/unsafe_world_cell.rs:190` (behaviour); type or entry point `bevy_ecs/src/world/unsafe_world_cell.rs:249`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a read-only world cell
+- **GIVEN** a debug build and a read-only world cell
 - **WHEN** mutable world, resource and component access is requested
-- **THEN** each request is refused
+- **THEN** each request panics with a forbidden-mutation message
 
 #### Scenario: Negative control
 
