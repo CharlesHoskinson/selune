@@ -1,0 +1,250 @@
+mars 1.0
+module JenevelleWasmGcWiring version 0.1.0
+source drwatt "../../openspec/changes/jenevelle-wasm-gc-wiring/requirements.json"
+
+requirement JWG_001 "Generated v3 import declarations":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-001-generated-v3-import-declarations"
+  THE `jenevelle_wasm_gc` SHALL PROVE "When the Jenevelle generator emits the ABI v3 bridge, the Jenevelle generator shall emit one MoonBit Wasm-GC import declaration for each operation in the v3 operation manifest."
+  intent "Every manifest operation has exactly one generated MoonBit import with the same name and signature."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-001. Negative control: A generator mutant that skips every operation with an externref parameter."
+  covers "7483dd78-9272-42d3-9300-64eade9fbbd5" digest "sha256-ears-utf8-v1:2a2a20ba8479f90ab602e502faab15ccdbaeb032d7d523c80ddca97a7cec7677"
+end
+
+requirement JWG_002 "Declaration drift refusal":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-002-declaration-drift-refusal"
+  THE `jenevelle_wasm_gc` SHALL REFUSE "If a committed v3 import declaration file differs from a fresh generation, then the Jenevelle generator check shall reject the tree."
+  intent "A hand edit of generated declarations cannot reach a build."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-002. Negative control: A committed declaration file with one signature edited by hand."
+  covers "f2868ffd-2521-4d1b-ab6c-4feda476b6f5" digest "sha256-ears-utf8-v1:619e455719fd12622a0f82405f2f52deddbd6086e9e59a23f13b4b4117b46c56"
+end
+
+requirement JWG_003 "Generated import ownership":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-003-generated-import-ownership"
+  THE `jenevelle_wasm_gc` SHALL PROVE "The Jenevelle Wasm-GC packages shall declare selune.web.v3 imports only in generated declaration files."
+  intent "The twelve hand-written OPFS imports move into generated files."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-003. Negative control: A hand-written selune.web.v3 import added to a Wasm-GC package source file."
+  covers "fe6e3d18-3983-4fa2-8a53-eb010f3f8021" digest "sha256-ears-utf8-v1:d72a62136e3ea6f8c83be60e88b4d000f1b6743d589a6bd825b2f18a4396598f"
+end
+
+requirement JWG_004 "Explicit bootstrap attachment":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-004-explicit-bootstrap-attachment"
+  THE `jenevelle_wasm_gc` SHALL PROVE "When a Wasm-GC application calls the explicit browser bootstrap, the Jenevelle bridge shall attach the canvas, WebGL2 and Web Audio ports of that instance to its generated v3 imports."
+  intent "Bootstrap turns the headless ports of one instance into live ports; SWB3-002 keeps them headless before bootstrap."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-004. Negative control: A bootstrap mutant that leaves the WebGL2 port on its headless stub."
+  covers "78ef6900-263b-4a64-b937-ea5e35102268" digest "sha256-ears-utf8-v1:5c4cc7d17245b81bb080ceb9c5bd2b0c336a58f559fc0b2889b8e585d3fe5792"
+end
+
+requirement JWG_005 "WebGL2 operation routing":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-005-webgl2-operation-routing"
+  THE `jenevelle_wasm_gc` SHALL PROVE "While a Wasm-GC WebGL2 port is attached to a live bridge, the Jenevelle WebGL2 port shall issue each port call through its generated v3 import."
+  intent "Each WebGL2 port method reaches exactly the import the manifest names."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-005. Negative control: A port mutant that drops the draw call when the instance count is one."
+  covers "5eaefd39-d38c-4b28-a981-47f1c7379b9d" digest "sha256-ears-utf8-v1:db8a3801a1979a5542048462808c53d1b4c1c3f92507364e787bd7cfd6fc932b"
+end
+
+requirement JWG_006 "Arena texture upload":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-006-arena-texture-upload"
+  THE `jenevelle_wasm_gc` SHALL PROVE "When a Wasm-GC application uploads texture bytes from a MoonBit buffer, the Jenevelle WebGL2 port shall pass the staging arena offset and length of those bytes to one texture upload import."
+  intent "Texture bytes cross to the browser through the staging arena with no other copy path. Out-of-range uploads stay refused under SWB3-020."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-006. Negative control: A port mutant that passes the buffer length minus one."
+  covers "d6f745ca-4375-422f-bfe1-af0d23775888" digest "sha256-ears-utf8-v1:698254d2da1b9a4a09e09a25367619740b9350db76c132585311202b71f193d9"
+end
+
+requirement JWG_007 "Single upload per presented frame":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-007-single-upload-per-presented-frame"
+  THE `jenevelle_wasm_gc` SHALL PROVE "When a Wasm-GC application presents a CPU framebuffer, the Jenevelle WebGL2 port shall issue exactly one texture upload for that frame."
+  intent "Presentation costs one upload per frame, whatever the framebuffer content."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-007. Negative control: A present mutant that uploads the framebuffer row by row."
+  covers "6e4f1e9f-c81e-40a0-8e58-09028bd627fa" digest "sha256-ears-utf8-v1:d866c3d5eff2c2443eff6538071b9f3ed4e645cb46b28d3952e6ebf271168e97"
+end
+
+requirement JWG_008 "Canvas 2D operation admission":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-008-canvas-2d-operation-admission"
+  THE `jenevelle_wasm_gc` SHALL PROVE "Where the canvas 2D capability is enabled, the Jenevelle generator shall admit the canvas 2D context and image data operations into the v3 operation manifest under a regenerated ABI digest."
+  intent "The current v3 manifest has no canvas 2D operation; adding one changes the ABI digest."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-008. Negative control: A generation that adds the operations but keeps the old digest."
+  covers "be65bb59-edd8-4e6a-975f-a1bd72a76694" digest "sha256-ears-utf8-v1:2f0135bed79d28c64cf4eb6b9892224b4b4abb6875682f8d70e4c82181311016"
+end
+
+requirement JWG_009 "Canvas 2D pixel blit":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-009-canvas-2d-pixel-blit"
+  THE `jenevelle_wasm_gc` SHALL PROVE "When a Wasm-GC application submits an RGBA pixel rectangle to a canvas 2D context, the Jenevelle canvas port shall draw the staging arena bytes of that rectangle with one image data operation."
+  intent "A 2D frame draws with one image data call over arena bytes."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-009. Negative control: A port mutant that swaps the width and height arguments."
+  covers "dc5af3de-3802-4066-88ee-e37bd707f0b0" digest "sha256-ears-utf8-v1:2233a07f66c18014caea5e39bdb424827eff68fbc297fbb84fb7c321431c096f"
+end
+
+requirement JWG_010 "Frame loop scheduling":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-010-frame-loop-scheduling"
+  THE `jenevelle_wasm_gc` SHALL PROVE "While a Wasm-GC frame loop is running, the Jenevelle canvas port shall schedule each next frame through the generated animation frame import."
+  intent "The frame loop is driven by requestAnimationFrame through the v3 import; SWB3-008 keeps the timestamp monotonic."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-010. Negative control: A loop mutant that schedules the next frame through a JavaScript timer."
+  covers "270b1a80-9708-4165-b5ba-a0a56f863b8b" digest "sha256-ears-utf8-v1:4095c490536a42db91e7cef72033515404172d1b3de15b0da459b49f3c980637"
+end
+
+requirement JWG_011 "Frame loop stop":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-011-frame-loop-stop"
+  THE `jenevelle_wasm_gc` SHALL PROVE "When a Wasm-GC application stops its frame loop, the Jenevelle canvas port shall cancel the pending animation frame request."
+  intent "Stopping the loop leaves no frame callback in flight."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-011. Negative control: A stop mutant that clears the loop flag without cancelling."
+  covers "373e9454-7c49-4261-aeb3-2fd649c219da" digest "sha256-ears-utf8-v1:8af75a7c92d5a218cb5d944fe39059df32f7720f1de4fe95951fc109a986781d"
+end
+
+requirement JWG_012 "Keyboard delivery":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-012-keyboard-delivery"
+  THE `jenevelle_wasm_gc` SHALL PROVE "When the browser dispatches a key event to a listener registered through the Wasm-GC canvas port, the Jenevelle canvas port shall deliver the key code and press state to the MoonBit input handler."
+  intent "Keyboard events reach MoonBit with code and press state on the Wasm-GC target."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-012. Negative control: A dispatch mutant that drops key up events."
+  covers "b2134d08-eca5-48ab-a829-3528a45e2880" digest "sha256-ears-utf8-v1:bfb2df797bad46e603a57b333717ace1ca29858ff6fc5781d4b69d3ce00dc285"
+end
+
+requirement JWG_013 "Pointer delivery":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-013-pointer-delivery"
+  THE `jenevelle_wasm_gc` SHALL PROVE "When the browser dispatches a pointer event to a listener registered through the Wasm-GC canvas port, the Jenevelle canvas port shall deliver the pointer position and button state to the MoonBit input handler."
+  intent "Pointer events reach MoonBit in canvas coordinates on the Wasm-GC target; SWB3-009 governs ownership transitions."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-013. Negative control: A dispatch mutant that reports page coordinates instead of canvas coordinates."
+  covers "8d99c9ce-8699-4f70-be88-8bf46f58caca" digest "sha256-ears-utf8-v1:2a690f7636db090e89c474b53216c83789c19f6bc00906ea0f28da976a0d2543"
+end
+
+requirement JWG_014 "Arena audio decode":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-014-arena-audio-decode"
+  THE `jenevelle_wasm_gc` SHALL PROVE "When a Wasm-GC application decodes encoded audio bytes from a MoonBit buffer, the Jenevelle Web Audio port shall pass the staging arena offset and length of those bytes to the audio decode import."
+  intent "Encoded audio reaches decodeAudioData through the staging arena."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-014. Negative control: A port mutant that passes a zero length."
+  covers "7620ca5b-0169-4a0c-91b9-39562169a349" digest "sha256-ears-utf8-v1:d9c83b8c7af52bc0110a6189015b0f66deb65407415d70c11ede4af80fdf3d5b"
+end
+
+requirement JWG_015 "Sample playback":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-015-sample-playback"
+  THE `jenevelle_wasm_gc` SHALL PROVE "When a Wasm-GC application plays a decoded sample, the Jenevelle Web Audio port shall start one buffer source through the generated v3 audio imports."
+  intent "Sample playback on the Wasm-GC target uses the v3 audio imports."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-015. Negative control: A playback mutant that omits the connection to the destination."
+  covers "71679596-8639-43c3-b382-881e2727b3d2" digest "sha256-ears-utf8-v1:8f1c343b9667ed552a8af8d00087a35311cffe23d0b8830ec622b962c2668ef5"
+end
+
+requirement JWG_016 "Wasm-GC only loader":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-016-wasm-gc-only-loader"
+  THE `jenevelle_wasm_gc` SHALL REFUSE "When the generated Wasm-GC loader boots an application, the Jenevelle loader shall not import a JavaScript-target application bundle."
+  intent "The loader stops importing the JS build after the Wasm-GC boot."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-016. Negative control: The current preview loader that imports the JavaScript-target bundle after boot."
+  covers "b1cd6689-bd60-4f52-bfae-e0975e7a6024" digest "sha256-ears-utf8-v1:a807eae87ff54ebc590b047d2682a3f7bae4aa5dac231587f05a41051d1cad0e"
+end
+
+requirement JWG_017 "Wasm-GC frame loop exit gate":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-017-wasm-gc-frame-loop-exit-gate"
+  THE `jenevelle_wasm_gc` SHALL PROVE "When the release gate runs the interactive Wasm-GC frame loop fixture with a 320 by 200 indexed framebuffer in headless Chromium, the Jenevelle browser harness shall write a receipt bound to the tested Wasm module bytes."
+  intent "This is the Wasm-GC frame loop receipt that the v0.6.0 release lists as missing."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-017. Negative control: A receipt written from a run whose module bytes differ from the tested module."
+  covers "809269ea-1850-44b6-8338-543958affae1" digest "sha256-ears-utf8-v1:03cfea8804c910b17b407282c12f37da9104ac83c0f7e4ca4f69f9c3df554891"
+end
+
+requirement JWG_018 "Fixture key response":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-018-fixture-key-response"
+  THE `jenevelle_wasm_gc` SHALL PROVE "When the frame loop fixture receives an injected key press, the Wasm-GC fixture application shall draw a framebuffer that differs from the framebuffer before the key press."
+  intent "The exit gate shows input reaching MoonBit and changing what it draws."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-018. Negative control: A fixture mutant that ignores input."
+  covers "882e99d3-df6d-4cc3-8a53-47b10a649dc2" digest "sha256-ears-utf8-v1:11dbc137318252e3d7b7f9ece0368d7ac872fc74baf157b695aef6c5a0de8e23"
+end
+
+requirement JWG_019 "JavaScript fallback detection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/jenevelle-wasm-gc-wiring/specs/jenevelle-wasm-gc/spec.md#requirement-jwg-019-javascript-fallback-detection"
+  THE `jenevelle_wasm_gc` SHALL PROVE "If any frame of the Wasm-GC frame loop fixture runs in the JavaScript-target build, then the Jenevelle browser harness shall record the run as failed."
+  intent "A silent JS fallback cannot produce the exit-gate receipt."
+  note "Acceptance: node scripts/verify-wasm-gc-wiring.mjs --requirement JWG-019. Negative control: A page that loads the JavaScript-target build and runs the frame loop there."
+  covers "39865ab7-02f9-42e9-a0f2-a77023df4623" digest "sha256-ears-utf8-v1:a66104b4074e4d271079b202d4cb1b7c45451e935e653fd310b87893574759e2"
+end
