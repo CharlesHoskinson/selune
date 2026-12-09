@@ -22,7 +22,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/stepping.rs:514`, `crates/bev
 
 ### Requirement: HEB-162 Stepping waits
 
-While stepping is enabled and no step or continue is pending, the Hearth scheduler shall run only the systems marked always-run in a stepped schedule.
+Where the bevy_debug_stepping feature is enabled, while stepping is enabled and no step or continue is pending, the Hearth scheduler shall run only the systems marked always-run in a stepped schedule.
 
 Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/stepping.rs:756`, `crates/bevy_ecs/src/schedule/stepping.rs:749`.
 
@@ -40,7 +40,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/stepping.rs:756`, `crates/bev
 
 ### Requirement: HEB-163 Step frame
 
-While stepping is enabled, when a step is requested, the Hearth scheduler shall run in the next frame only the always-run systems and the steppable system at the stepping cursor, even if that system has a breakpoint, and move the cursor to the next steppable system, wrapping to the first one after the end of the frame.
+Where the bevy_debug_stepping feature is enabled, while stepping is enabled, when a step is requested, the Hearth scheduler shall run in the next frame only the always-run systems and the steppable system at the stepping cursor, even if that system has a breakpoint, and move the cursor to the next steppable system, wrapping to the first one after the end of the frame.
 
 Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/stepping.rs:763`, `crates/bevy_ecs/src/schedule/stepping.rs:765`, `crates/bevy_ecs/src/schedule/stepping.rs:562`.
 
@@ -58,7 +58,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/stepping.rs:763`, `crates/bev
 
 ### Requirement: HEB-164 Continue frame
 
-While stepping is enabled, when continue is requested, the Hearth scheduler shall run the steppable systems from the stepping cursor to the end of the frame, stopping before the first breakpoint system that is not under the cursor and running a breakpoint system that is under the cursor.
+Where the bevy_debug_stepping feature is enabled, while stepping is enabled, when continue is requested, the Hearth scheduler shall run the steppable systems from the stepping cursor to the end of the frame, stopping before the first breakpoint system that is not under the cursor and running a breakpoint system that is under the cursor.
 
 Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/stepping.rs:774`, `crates/bevy_ecs/src/schedule/stepping.rs:787`, `crates/bevy_ecs/src/schedule/stepping.rs:788`.
 
@@ -82,7 +82,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/stepping.rs:774`, `crates/bev
 
 ### Requirement: HEB-165 Never-run systems
 
-While stepping is enabled, the Hearth scheduler shall skip each system marked never-run in every run of a stepped schedule.
+Where the bevy_debug_stepping feature is enabled, while stepping is enabled, the Hearth scheduler shall skip each system marked never-run in every run of a stepped schedule.
 
 Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/stepping.rs:739`, `crates/bevy_ecs/src/schedule/stepping.rs:740`.
 
@@ -100,7 +100,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/stepping.rs:739`, `crates/bev
 
 ### Requirement: HEB-166 Clearing stepping marks
 
-When the stepping marks of a system or schedule are cleared, the Hearth scheduler shall treat the affected systems as plain steppable systems.
+Where the bevy_debug_stepping feature is enabled, when the stepping marks of a system or schedule are cleared, the Hearth scheduler shall treat the affected systems as plain steppable systems.
 
 Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/stepping.rs:639`, `crates/bevy_ecs/src/schedule/stepping.rs:650`, `crates/bevy_ecs/src/schedule/stepping.rs:668`.
 

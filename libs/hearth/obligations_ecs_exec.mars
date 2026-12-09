@@ -314,9 +314,9 @@ requirement Heb026SpawnDetailsQueryData:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-query/spec.md#requirement-heb-026-spawn-details-query-data"
-  THE `hearth_query` SHALL PROVE "When a query requests spawn details, the Hearth query engine shall yield the tick at which each entity was spawned and an optional spawn source location that only location tracking records."
+  THE `hearth_query` SHALL PROVE "When a query requests spawn details, the Hearth query engine shall yield the tick at which each entity was spawned and, with the track_location feature enabled, the source location that spawned it."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/query/fetch.rs:905; crates/bevy_ecs/src/query/fetch.rs:792. Planned check: bash checks/requirement ecs-query HEB-026 (no runner yet)."
-  covers "4f70314a-033f-40d5-b6d6-9c00ba9b8d10" digest "sha256-ears-utf8-v1:924dfa57b9d6c292bd8fee001f91c42947054a81445cf59c90b1d1e17e06d723"
+  covers "4f70314a-033f-40d5-b6d6-9c00ba9b8d10" digest "sha256-ears-utf8-v1:75a8abbcfe2390fbe54824e4b09537260d1a2c41ddf38a0f4e64c44b8ba6f05b"
 end
 
 requirement Heb027SpawnedFilter:
@@ -338,9 +338,9 @@ requirement Heb028AllowFilterBypassesDefaultFilters:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-query/spec.md#requirement-heb-028-allow-filter-bypasses-default-filters"
-  THE `hearth_query` SHALL PROVE "When a query includes Allow of a component that a default query filter excludes, the Hearth query engine shall yield the entities that hold that component."
+  THE `hearth_query` SHALL PROVE "When a query includes Allow of a component that a default query filter excludes, the Hearth query engine shall drop that default exclusion and yield matching entities whether or not they hold that component."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/entity_disabling.rs:228; crates/bevy_ecs/src/query/filter.rs:651. Planned check: bash checks/requirement ecs-query HEB-028 (no runner yet)."
-  covers "fe02a7f2-fd9a-470c-8831-0c559e783d32" digest "sha256-ears-utf8-v1:35206a9cb719365ef135e3d97a6876a70ba9032f6e20ff009cfddfb5cf56c27e"
+  covers "fe02a7f2-fd9a-470c-8831-0c559e783d32" digest "sha256-ears-utf8-v1:9bd01305cf7a3e0fbb98a5efbdb0c4df7d1baf7d68216cb3389823b6ffeffbb5"
 end
 
 requirement Heb029NestedQueryData:
@@ -447,7 +447,7 @@ requirement Heb037ComponentIdentifierSets:
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-access/spec.md#requirement-heb-037-component-identifier-sets"
   THE `hearth_access` SHALL PROVE "The Hearth component set shall return for union, intersection, difference, subset and disjointness the same results as the operations on the mathematical sets it represents, including complemented sets."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/query/access.rs:140; crates/bevy_ecs/src/query/access.rs:180; crates/bevy_ecs/src/query/access.rs:206. Planned check: bash checks/requirement ecs-access HEB-037 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/query/access.rs:140; crates/bevy_ecs/src/query/access.rs:160; crates/bevy_ecs/src/query/access.rs:180; crates/bevy_ecs/src/query/access.rs:201; crates/bevy_ecs/src/query/access.rs:212. Planned check: bash checks/requirement ecs-access HEB-037 (no runner yet)."
   covers "3539bff4-cca9-4dc4-b25f-6c934511d104" digest "sha256-ears-utf8-v1:df31e38306493437ba7264902c6c94ec2b160e5c517768ee776bab8150f1157d"
 end
 
@@ -471,7 +471,7 @@ requirement Heb039WholeEntityAccessConflicts:
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-access/spec.md#requirement-heb-039-whole-entity-access-conflicts"
   THE `hearth_access` SHALL PROVE "When an access that reads or writes whole entities is compared with a component access, the Hearth access model shall report a conflict for each component that one side writes and the other side can read, excluding components named in an except list."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/query/access.rs:447; crates/bevy_ecs/src/query/access.rs:182; crates/bevy_ecs/src/query/access.rs:378. Planned check: bash checks/requirement ecs-access HEB-039 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/query/access.rs:447; crates/bevy_ecs/src/query/access.rs:182; crates/bevy_ecs/src/query/fetch.rs:1538; crates/bevy_ecs/src/query/fetch.rs:1540; crates/bevy_ecs/src/query/access.rs:311. Planned check: bash checks/requirement ecs-access HEB-039 (no runner yet)."
   covers "f3ba2fca-4269-4692-9770-ca82cc5be044" digest "sha256-ears-utf8-v1:f64b796cc7f7c2c3ddf850e7053834b7971468c35e4588f824f30e7f4e5f36f7"
 end
 
@@ -638,9 +638,9 @@ requirement Heb053AdapterSystems:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-system/spec.md#requirement-heb-053-adapter-systems"
-  THE `hearth_system` SHALL PROVE "When a system wrapped by an adapter runs, the Hearth system runtime shall return the adapter mapping of the inner system output, or pass a skipped or failed inner result through without calling the adapter."
+  THE `hearth_system` SHALL PROVE "When a system wrapped by a mapping function adapter runs, the Hearth system runtime shall return the function applied to the inner system output, or pass a skipped or failed inner result through without calling the function."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/adapter_system.rs:144; crates/bevy_ecs/src/system/adapter_system.rs:207; crates/bevy_ecs/src/schedule/executor/mod.rs:684. Planned check: bash checks/requirement ecs-system HEB-053 (no runner yet)."
-  covers "265ec558-cca8-41bb-ade3-d3a2691e0d55" digest "sha256-ears-utf8-v1:80445f386651b323caaee5c17b3fd0e9fb9d50b146304677f4ef962fddd4b76d"
+  covers "265ec558-cca8-41bb-ade3-d3a2691e0d55" digest "sha256-ears-utf8-v1:e3ddc59b0d19659406cc13f1d823de28642aeea784fc987db095602a33f115de"
 end
 
 requirement Heb054ParamSetAccess:
@@ -674,9 +674,9 @@ requirement Heb056DeferredSystemBuffers:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-system/spec.md#requirement-heb-056-deferred-system-buffers"
-  THE `hearth_system` SHALL PROVE "When a system with a deferred buffer parameter has run, the Hearth system runtime shall apply that buffer to the world at the next apply-deferred point or at the end of the schedule run."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/system_param.rs:1263; crates/bevy_ecs/src/system/function_system.rs:759; crates/bevy_ecs/src/schedule/executor/single_threaded.rs:166. Planned check: bash checks/requirement ecs-system HEB-056 (no runner yet)."
-  covers "21ba4c81-8149-4e0e-90ab-b244ccf7bf12" digest "sha256-ears-utf8-v1:e5974a29186e4c058a7d13acb9207d38a1e7395990ad49bf15955471c5ab9d03"
+  THE `hearth_system` SHALL PROVE "When a system with a deferred buffer parameter has run, the Hearth system runtime shall apply that buffer to the world at the next apply-deferred point or at the final apply step that ends the schedule run by default."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/system_param.rs:1263; crates/bevy_ecs/src/system/function_system.rs:759; crates/bevy_ecs/src/schedule/executor/single_threaded.rs:165; crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:294. Planned check: bash checks/requirement ecs-system HEB-056 (no runner yet)."
+  covers "21ba4c81-8149-4e0e-90ab-b244ccf7bf12" digest "sha256-ears-utf8-v1:50d08d5356629b9a4ae686bbea0c8a2d67f16975c823e48a975e4357e70ded95"
 end
 
 requirement Heb057NonSendResources:
@@ -686,9 +686,9 @@ requirement Heb057NonSendResources:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-system/spec.md#requirement-heb-057-non-send-resources"
-  THE `hearth_system` SHALL PROVE "The Hearth system runtime shall run every system that accesses a non-send resource on the thread that runs the schedule, with at most one such system running at a time."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:671; crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:537; crates/bevy_ecs/src/system/system_param.rs:1334. Planned check: bash checks/requirement ecs-system HEB-057 (no runner yet)."
-  covers "da692305-0c71-46c7-9e12-18e9eec8a591" digest "sha256-ears-utf8-v1:d44e0aabc4f0783c700ff02999375d8826dd85fb231951c41d9f26d64c708ef5"
+  THE `hearth_system` SHALL PROVE "The Hearth system runtime shall run systems that access non-send resources one at a time on the schedule thread, or for the multi-threaded executor with a main-thread executor resource on that executor's thread."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:671; crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:537; crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:267; crates/bevy_ecs/src/system/system_param.rs:1334. Planned check: bash checks/requirement ecs-system HEB-057 (no runner yet)."
+  covers "da692305-0c71-46c7-9e12-18e9eec8a591" digest "sha256-ears-utf8-v1:041cdffd6b51b456dbc959fa07277d7308f85aa809ba035bf6a804ff1e4343c9"
 end
 
 requirement Heb058ParameterValidationSkip:
@@ -746,9 +746,9 @@ requirement Heb062DynamicSystemParameters:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-system/spec.md#requirement-heb-062-dynamic-system-parameters"
-  THE `hearth_system` SHALL PROVE "When a dynamic system parameter is downcast, the Hearth system runtime shall return the parameter value for the type it was built with and none for any other type."
+  THE `hearth_system` SHALL PROVE "When a dynamic system parameter is downcast, the Hearth system runtime shall return none for any type other than the one it was built with or for an inner parameter that fails validation, and the parameter value otherwise."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/system_param.rs:2532; crates/bevy_ecs/src/system/system_param.rs:2538; crates/bevy_ecs/src/system/builder.rs:1249. Planned check: bash checks/requirement ecs-system HEB-062 (no runner yet)."
-  covers "371e83c1-3323-4e73-8d60-2f02cdbb8bd0" digest "sha256-ears-utf8-v1:c14b63e7dfe84e3e1a938506c9a8727a35b3c4aecb9e37aaea3dc2f3f6fa20fd"
+  covers "371e83c1-3323-4e73-8d60-2f02cdbb8bd0" digest "sha256-ears-utf8-v1:9e856655964d1133182a5ed8f4048bcde27e65938b659bab99b6bd80fce43626"
 end
 
 requirement Heb063RecordSystemParameters:
@@ -818,9 +818,9 @@ requirement Heb068RegisteredSystemErrors:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-system/spec.md#requirement-heb-068-registered-system-errors"
-  THE `hearth_system` SHALL PROVE "If a system identifier names no registered system, names a system with another input or output type, or names a system that is already running, then the Hearth system registry shall return the matching registered-system error instead of running a system."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/system_registry.rs:686; crates/bevy_ecs/src/system/system_registry.rs:696; crates/bevy_ecs/src/system/system_registry.rs:707. Planned check: bash checks/requirement ecs-system HEB-068 (no runner yet)."
-  covers "5e42fe74-c5cc-4457-a4cc-73e2260da946" digest "sha256-ears-utf8-v1:b4fef8f8ae4e8bba40b775c47212cbcf87c2c66325aa746cde2b13837d836816"
+  THE `hearth_system` SHALL PROVE "If a system identifier names no registered system, a system of another input or output type, an entity missing its registered-system component, or a system that is running or lost to a panic, then the Hearth system registry shall return the matching error."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/system_registry.rs:686; crates/bevy_ecs/src/system/system_registry.rs:696; crates/bevy_ecs/src/system/system_registry.rs:701; crates/bevy_ecs/src/system/system_registry.rs:707. Planned check: bash checks/requirement ecs-system HEB-068 (no runner yet)."
+  covers "5e42fe74-c5cc-4457-a4cc-73e2260da946" digest "sha256-ears-utf8-v1:b089305e85349fbfa7bb88e56f422959d924f63728eb438bb7793aa106974560"
 end
 
 requirement Heb069CachedSystems:
@@ -830,9 +830,9 @@ requirement Heb069CachedSystems:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-system/spec.md#requirement-heb-069-cached-systems"
-  THE `hearth_system` SHALL PROVE "When a cached system is run, the Hearth system registry shall register the system on its first run keyed by its type, reuse that registration with its retained state on later runs, and replace a registration whose entity was removed."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/system_registry.rs:775; crates/bevy_ecs/src/system/system_registry.rs:787; crates/bevy_ecs/src/system/system_registry.rs:806. Planned check: bash checks/requirement ecs-system HEB-069 (no runner yet)."
-  covers "bf759641-56ef-48d4-b820-172483332565" digest "sha256-ears-utf8-v1:366e974dde90eda5be8d9d08339e17a1d276782c9e9c846b7c957341d929984a"
+  THE `hearth_system` SHALL PROVE "When a cached system is run, the Hearth system registry shall register the system on its first run keyed by its type, reuse that registration with its retained state on later runs, and restore a registration whose entity or registered-system component was removed."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/system_registry.rs:775; crates/bevy_ecs/src/system/system_registry.rs:782; crates/bevy_ecs/src/system/system_registry.rs:787; crates/bevy_ecs/src/system/system_registry.rs:806. Planned check: bash checks/requirement ecs-system HEB-069 (no runner yet)."
+  covers "bf759641-56ef-48d4-b820-172483332565" digest "sha256-ears-utf8-v1:12becd1e165ea1be7fbf9b4377c8e72872c9b821ef9d087140cf834a1a7bf18e"
 end
 
 requirement Heb070TrackedSystemHandleRelease:
@@ -903,7 +903,7 @@ requirement Heb075InsertIfNotEqualCommand:
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-commands/spec.md#requirement-heb-075-insert-if-not-equal-command"
   THE `hearth_commands` SHALL PROVE "When an insert-if-not-equal command is applied, the Hearth command queue shall insert the component on an entity that lacks it or holds an unequal value and leave an equal value and its change tick unchanged."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/commands/mod.rs:1489; crates/bevy_ecs/src/system/commands/mod.rs:1492; crates/bevy_ecs/src/system/commands/mod.rs:814. Planned check: bash checks/requirement ecs-commands HEB-075 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/commands/mod.rs:1489; crates/bevy_ecs/src/system/commands/mod.rs:1492. Planned check: bash checks/requirement ecs-commands HEB-075 (no runner yet)."
   covers "7ecd8629-6194-476d-beba-51f550221f86" digest "sha256-ears-utf8-v1:fc2ea20440633b1c7f62a075a2cf09605cdd62655637d03577cb2c0e1204fb77"
 end
 
@@ -915,7 +915,7 @@ requirement Heb076EntityCommandOnAMissingEntity:
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-commands/spec.md#requirement-heb-076-entity-command-on-a-missing-entity"
   THE `hearth_commands` SHALL PROVE "If an entity command queued with the default handling is applied to an entity that is not spawned, then the Hearth command queue shall pass the entity fetch error to the fallback error handler."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/commands/entity_command.rs:103; crates/bevy_ecs/src/system/commands/command.rs:95. Planned check: bash checks/requirement ecs-commands HEB-076 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/commands/entity_command.rs:103; crates/bevy_ecs/src/system/commands/mod.rs:1933; crates/bevy_ecs/src/system/commands/command.rs:95. Planned check: bash checks/requirement ecs-commands HEB-076 (no runner yet)."
   covers "a2aa1379-8c8c-409f-a599-e3cfdae08099" digest "sha256-ears-utf8-v1:39b9a477d61f4089e25cce615a8c0c98d4570bce7bf39a4505f5961949097829"
 end
 
@@ -974,9 +974,9 @@ requirement Heb081RetainAndClearCommands:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-commands/spec.md#requirement-heb-081-retain-and-clear-commands"
-  THE `hearth_commands` SHALL PROVE "When a retain or clear command is applied, the Hearth command queue shall remove every component of the entity that is not in the retained bundle, with clear retaining no component and keeping the entity alive."
+  THE `hearth_commands` SHALL PROVE "When a retain or clear command is applied, the Hearth command queue shall remove every component of the entity that is neither in the retained bundle nor required by a component of that bundle, with clear retaining no component and keeping the entity alive."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/world/entity_access/world_mut.rs:1447; crates/bevy_ecs/src/system/commands/entity_command.rs:265; crates/bevy_ecs/src/system/commands/entity_command.rs:255. Planned check: bash checks/requirement ecs-commands HEB-081 (no runner yet)."
-  covers "d93257c5-dde9-4828-bb8f-f22297015e83" digest "sha256-ears-utf8-v1:4c9bb42c7e3634a0c4b1e6479dbda5daf8a53820f6af37f8830c893bc21e142e"
+  covers "d93257c5-dde9-4828-bb8f-f22297015e83" digest "sha256-ears-utf8-v1:3e7845bcc8e701b89935b2603724dc3db986e65cb31caa84be33972061ae6fd8"
 end
 
 requirement Heb082DespawnAllCommands:
@@ -986,9 +986,9 @@ requirement Heb082DespawnAllCommands:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-commands/spec.md#requirement-heb-082-despawn-all-commands"
-  THE `hearth_commands` SHALL PROVE "When a despawn-all command with a filter is applied, the Hearth command queue shall despawn every entity that matches the filter and no other entity."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/commands/command.rs:326; crates/bevy_ecs/src/world/mod.rs:1708; crates/bevy_ecs/src/world/mod.rs:1720. Planned check: bash checks/requirement ecs-commands HEB-082 (no runner yet)."
-  covers "c23dbc7f-182d-4dc6-9648-7dfe0ecc7e13" digest "sha256-ears-utf8-v1:ee02189bd4cc9c9428ed964cf2b09c1cc71e17ba558117ccfeb93a43e1abc792"
+  THE `hearth_commands` SHALL PROVE "When a despawn-all command with a filter is applied, the Hearth command queue shall despawn every entity that matches the filter, together with the related entities that despawning it cascades to, and leave every other entity spawned."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/commands/command.rs:326; crates/bevy_ecs/src/world/mod.rs:1708; crates/bevy_ecs/src/world/mod.rs:1722; crates/bevy_ecs/src/world/mod.rs:1740. Planned check: bash checks/requirement ecs-commands HEB-082 (no runner yet)."
+  covers "c23dbc7f-182d-4dc6-9648-7dfe0ecc7e13" digest "sha256-ears-utf8-v1:dd831f14d3d0917a799ea9d38a04cbff351d78756312e94b205d538babca8bb0"
 end
 
 requirement Heb083EntryCommands:
@@ -1010,9 +1010,9 @@ requirement Heb084CloneAndMoveCommands:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-commands/spec.md#requirement-heb-084-clone-and-move-commands"
-  THE `hearth_commands` SHALL PROVE "When a clone or move command is applied, the Hearth command queue shall copy the components that its configuration selects from the source entity to the target entity, removing them from the source for a move command."
+  THE `hearth_commands` SHALL PROVE "When a clone or move command is applied, the Hearth command queue shall copy the components that its configuration selects from the source entity to the target entity, removing them from the source for a move command and panicking on a target entity that does not exist."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/commands/entity_command.rs:314; crates/bevy_ecs/src/world/entity_access/world_mut.rs:2111; crates/bevy_ecs/src/world/entity_access/world_mut.rs:2310. Planned check: bash checks/requirement ecs-commands HEB-084 (no runner yet)."
-  covers "c4c57c3a-120c-47d5-a6e3-a2feb0e5b3ae" digest "sha256-ears-utf8-v1:a2694e7298136dc2586f26902fc69c55aab497bfbe781a3779a7f094df324fe0"
+  covers "c4c57c3a-120c-47d5-a6e3-a2feb0e5b3ae" digest "sha256-ears-utf8-v1:8e381dba614905147de23feb835c39fc372abaa6966c26f80ca060e6a03374e1"
 end
 
 requirement Heb085BatchCommands:
@@ -1034,9 +1034,9 @@ requirement Heb086WorldOperationCommands:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-commands/spec.md#requirement-heb-086-world-operation-commands"
-  THE `hearth_commands` SHALL PROVE "When a command that runs a system, runs a schedule, triggers an event or writes a message is applied, the Hearth command queue shall perform the same operation as the direct world call."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/commands/command.rs:276; crates/bevy_ecs/src/system/commands/command.rs:288; crates/bevy_ecs/src/system/commands/command.rs:317. Planned check: bash checks/requirement ecs-commands HEB-086 (no runner yet)."
-  covers "120df0ad-69f3-422e-8626-dce6eba1b9d1" digest "sha256-ears-utf8-v1:edb30b92e980c879217839ea2e514c63f7429f993a3191ee44f1c5c66924c236"
+  THE `hearth_commands` SHALL PROVE "When a command that runs a system, runs a schedule, triggers an event or writes a message is applied, the Hearth command queue shall perform the same operation as the direct world call, except that run-schedule warns on a missing schedule instead of panicking."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/system/commands/command.rs:276; crates/bevy_ecs/src/system/commands/mod.rs:1242; crates/bevy_ecs/src/system/commands/command.rs:288; crates/bevy_ecs/src/system/commands/command.rs:317. Planned check: bash checks/requirement ecs-commands HEB-086 (no runner yet)."
+  covers "120df0ad-69f3-422e-8626-dce6eba1b9d1" digest "sha256-ears-utf8-v1:008b473d7d98f216a1218366c35c36666d923ec54021ee8153074eaf25e2ee3a"
 end
 
 requirement Heb087DespawnCommand:
@@ -1214,9 +1214,9 @@ requirement Heb101ChangeSourceLocations:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-change-detection/spec.md#requirement-heb-101-change-source-locations"
-  THE `hearth_change_detection` SHALL PROVE "Where change-location tracking is enabled, the Hearth change detector shall record, for each component and resource, the caller location of its most recent insertion or tracked mutable access, including a mutable dereference without a write and excluding access through bypass_change_detection."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/change_detection/traits.rs:498; crates/bevy_ecs/src/change_detection/traits.rs:449; crates/bevy_ecs/src/change_detection/traits.rs:489. Planned check: bash checks/requirement ecs-change-detection HEB-101 (no runner yet)."
-  covers "bf388df8-506a-42b2-9231-1f39f1d3271e" digest "sha256-ears-utf8-v1:00f0fefc7233e100c028036836ad5cb23d77929198b4dc23a0aae3f5b82300c5"
+  THE `hearth_change_detection` SHALL PROVE "Where the track_location cargo feature is enabled, the Hearth change detector shall record, for each component and resource, the caller location of its most recent insertion or tracked mutable access, including a mutable dereference without a write and excluding access through bypass_change_detection."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/change_detection/traits.rs:498; crates/bevy_ecs/src/change_detection/traits.rs:449; crates/bevy_ecs/src/change_detection/traits.rs:489; crates/bevy_ecs/src/change_detection/maybe_location.rs:25; crates/bevy_ecs/src/change_detection/params.rs:476. Planned check: bash checks/requirement ecs-change-detection HEB-101 (no runner yet)."
+  covers "bf388df8-506a-42b2-9231-1f39f1d3271e" digest "sha256-ears-utf8-v1:cbb38ffd6dbd8f591c27d1f70eb764dd60341eff62ec6d432406c2d76d06b5fa"
 end
 
 requirement Heb102ContiguousChangeTicks:
@@ -1238,9 +1238,9 @@ requirement Heb103SummaryTicks:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-change-detection/spec.md#requirement-heb-103-summary-ticks"
-  THE `hearth_change_detection` SHALL PROVE "Where a table component enables summary ticks, the Hearth change detector shall report for each column whether its summary tick, the latest change tick written to the column by insertion, replacement or typed change tracking, is newer than the last-run tick of the query, and report no summary for other components."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/change_detection/params.rs:238; crates/bevy_ecs/src/change_detection/traits.rs:451; crates/bevy_ecs/src/storage/table/column.rs:203. Planned check: bash checks/requirement ecs-change-detection HEB-103 (no runner yet)."
-  covers "b48b0b6f-c7bd-4198-aafd-266e89007805" digest "sha256-ears-utf8-v1:c35bcab6f3423da94f68e014adb279b4e0962b2274200ee748e01b2facaf7fb7"
+  THE `hearth_change_detection` SHALL PROVE "Where a table component enables summary ticks, the Hearth change detector shall set the summary tick of its column to the current run tick on every insertion, replacement and typed or untyped change-tick write to a row, including set_last_changed and set_last_added with an older row tick, raise it to the newer change tick of a row moved into the column, report for each column whether its summary tick is newer than the last-run tick of the query, and report no summary for other components."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/change_detection/params.rs:238; crates/bevy_ecs/src/change_detection/traits.rs:451; crates/bevy_ecs/src/change_detection/traits.rs:472; crates/bevy_ecs/src/storage/table/column.rs:203; crates/bevy_ecs/src/storage/table/column.rs:228; crates/bevy_ecs/src/storage/table/column.rs:268. Planned check: bash checks/requirement ecs-change-detection HEB-103 (no runner yet)."
+  covers "b48b0b6f-c7bd-4198-aafd-266e89007805" digest "sha256-ears-utf8-v1:6288ecd9cdfb6931a5c60a80aec191f111668af14288c50c6e36f92a1031fbd0"
 end
 
 requirement Heb104MessageIdentifiers:
@@ -1334,9 +1334,9 @@ requirement Heb111MessageRegistryUpdate:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-messages/spec.md#requirement-heb-111-message-registry-update"
-  THE `hearth_messages` SHALL PROVE "When the message update system runs, the Hearth message store shall swap the buffers of each registered message type whose store changed since the previous run of that system or whose buffers that previous run swapped."
+  THE `hearth_messages` SHALL PROVE "When the message update system runs, the Hearth message store shall swap the buffers of each registered message type whose store changed since the previous run of that system or whose buffers that previous run swapped because the store had changed."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/message/message_registry.rs:73; crates/bevy_ecs/src/message/message_registry.rs:80; crates/bevy_ecs/src/message/update.rs:29. Planned check: bash checks/requirement ecs-messages HEB-111 (no runner yet)."
-  covers "ce88e099-0aa0-4def-9456-b7b0eab98169" digest "sha256-ears-utf8-v1:695d35f298920be5ea72d706fff6a96129b8253bc49e76ca38a9d98718782883"
+  covers "ce88e099-0aa0-4def-9456-b7b0eab98169" digest "sha256-ears-utf8-v1:01bcb53d5c603e11527f80c5bd1d7539a723b190e17a5517b8bf3b5cb92c0c39"
 end
 
 requirement Heb112MessageUpdateWaitsForFixedMain:
@@ -1394,9 +1394,9 @@ requirement Heb116EntityObserverRouting:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-observers/spec.md#requirement-heb-116-entity-observer-routing"
-  THE `hearth_observers` SHALL PROVE "When an entity event is triggered for a target entity, the Hearth observer runner shall run the global observers of the event and the observers that watch that target, and no observer that watches only other entities."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/event/trigger.rs:191; crates/bevy_ecs/src/event/trigger.rs:208. Planned check: bash checks/requirement ecs-observers HEB-116 (no runner yet)."
-  covers "8da7fa7a-aefe-409e-b2d6-cb3e2690c6a1" digest "sha256-ears-utf8-v1:816e74da5620aa735bda3f7106c541d7e449a897422dcc25469abad19e887221"
+  THE `hearth_observers` SHALL PROVE "When an entity event is triggered for a target entity, the Hearth observer runner shall run the global observers of the event and the observers that watch that target, repeat both for each entity a propagating event moves on to as its new target, and run no observer that watches only entities the event never targets."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/event/trigger.rs:191; crates/bevy_ecs/src/event/trigger.rs:208; crates/bevy_ecs/src/event/trigger.rs:317. Planned check: bash checks/requirement ecs-observers HEB-116 (no runner yet)."
+  covers "8da7fa7a-aefe-409e-b2d6-cb3e2690c6a1" digest "sha256-ears-utf8-v1:dfd137d67a3787e687d0f77dc1df3a4911c1b401f51b696532c8c4dc0ed9c7e5"
 end
 
 requirement Heb117ComponentScopedObservers:
@@ -1406,9 +1406,9 @@ requirement Heb117ComponentScopedObservers:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-observers/spec.md#requirement-heb-117-component-scoped-observers"
-  THE `hearth_observers` SHALL PROVE "When a lifecycle event is triggered for an entity and a list of components, the Hearth observer runner shall run, at most once per trigger, each observer registered for at least one of those components that is global or watches that entity."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/event/trigger.rs:482; crates/bevy_ecs/src/observer/runner.rs:51; crates/bevy_ecs/src/event/trigger.rs:501. Planned check: bash checks/requirement ecs-observers HEB-117 (no runner yet)."
-  covers "042ee93a-af54-4e1c-bf84-0955cc3ae45a" digest "sha256-ears-utf8-v1:c3f9b8f08e57e2bc671756fbd99642a1708347e308111963a692961946d26a79"
+  THE `hearth_observers` SHALL PROVE "When a lifecycle event is triggered for an entity and components, the Hearth observer runner shall run each observer of any of those components that is global or watches that entity, at most once per trigger for a system observer and once per matching component for a dynamic runner."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/event/trigger.rs:482; crates/bevy_ecs/src/observer/runner.rs:51; crates/bevy_ecs/src/event/trigger.rs:501; crates/bevy_ecs/src/observer/distributed_storage.rs:239. Planned check: bash checks/requirement ecs-observers HEB-117 (no runner yet)."
+  covers "042ee93a-af54-4e1c-bf84-0955cc3ae45a" digest "sha256-ears-utf8-v1:495334b12ce0b02dc98a85363fb6ae410d739475b5f1699df0e473bff73c7ed5"
 end
 
 requirement Heb118DynamicTriggers:
@@ -1610,9 +1610,9 @@ requirement Heb134ErrorContextForHandlers:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-errors/spec.md#requirement-heb-134-error-context-for-handlers"
-  THE `hearth_errors` SHALL PROVE "When an error handler is called, the Hearth error handler shall receive the kind and the name of the system, run condition, command or observer that produced the error."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/error/handler.rs:84; crates/bevy_ecs/src/error/handler.rs:72; crates/bevy_ecs/src/schedule/executor/single_threaded.rs:143. Planned check: bash checks/requirement ecs-errors HEB-134 (no runner yet)."
-  covers "d0d1418d-5c15-4581-aa80-57292ed64225" digest "sha256-ears-utf8-v1:f66aadc388af0208cda6d03c46fd87184507588ac64f942205f6deb3c18d87b7"
+  THE `hearth_errors` SHALL PROVE "When an error handler is called, the Hearth error handler shall receive the kind and the name of the system, run condition, command or observer that produced the error, where the name is the full type path with the debug feature enabled and a fixed placeholder text without it."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/error/handler.rs:84; crates/bevy_ecs/src/error/handler.rs:72; crates/bevy_ecs/src/schedule/executor/single_threaded.rs:143; crates/bevy_utils/src/debug_info.rs:79. Planned check: bash checks/requirement ecs-errors HEB-134 (no runner yet)."
+  covers "d0d1418d-5c15-4581-aa80-57292ed64225" digest "sha256-ears-utf8-v1:d0b7b8ec19bea7e94b16d1831e872d06badc6f2c9adb66a5835e7337d78a3d4b"
 end
 
 requirement Heb135LabelInterning:
@@ -1658,9 +1658,9 @@ requirement Heb138BatchSizeCalculation:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-batching/spec.md#requirement-heb-138-batch-size-calculation"
-  THE `hearth_batching` SHALL PROVE "When a batch size is calculated for a thread count and an item count, the Hearth batching strategy shall return the minimum batch size for a size range whose minimum is not below its maximum, and otherwise the item count divided by the thread count times the batches per thread, rounded up and clamped to the minimum and maximum batch sizes."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/batching.rs:95; crates/bevy_ecs/src/batching.rs:104; crates/bevy_ecs/src/batching.rs:105. Planned check: bash checks/requirement ecs-batching HEB-138 (no runner yet)."
-  covers "aee3b517-ef01-40a9-94e6-0037fc086d0a" digest "sha256-ears-utf8-v1:6d69a71fe1da0637291d8dc4af6633d438c79b6847c514622799ba45d1f31e55"
+  THE `hearth_batching` SHALL PROVE "When a batch size is calculated for a thread count and an item count, the Hearth batching strategy shall return the minimum batch size for a size range whose minimum is not below its maximum, and otherwise panic on a thread count of 0 or return the item count divided by the product of the thread count and the batches per thread, rounded up and clamped to the minimum and maximum batch sizes."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/batching.rs:95; crates/bevy_ecs/src/batching.rs:98; crates/bevy_ecs/src/batching.rs:104; crates/bevy_ecs/src/batching.rs:105. Planned check: bash checks/requirement ecs-batching HEB-138 (no runner yet)."
+  covers "aee3b517-ef01-40a9-94e6-0037fc086d0a" digest "sha256-ears-utf8-v1:451042f6fabd471fa74c1cade3513606aa5e946d0f01439a5fc7e08ef19165e6"
 end
 
 requirement Heb139ScheduleCreationOnFirstUse:
@@ -1706,9 +1706,9 @@ requirement Heb142ScheduleErrors:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-schedule/spec.md#requirement-heb-142-schedule-errors"
-  THE `hearth_schedule` SHALL PROVE "If a set removal runs on a schedule label the store lacks, names a set the schedule lacks, or queries a schedule graph changed since its last initialization, then the Hearth schedule store shall return the schedule-not-found, set-not-found or uninitialized error respectively."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/schedule.rs:246; crates/bevy_ecs/src/schedule/schedule.rs:1028; crates/bevy_ecs/src/schedule/schedule.rs:1023. Planned check: bash checks/requirement ecs-schedule HEB-142 (no runner yet)."
-  covers "bfe63c24-dc27-4098-8e74-d3c5db87eea5" digest "sha256-ears-utf8-v1:682af6e9e93f29961eed0afa739ef8027b91f7471264674b587c25d479f2bdeb"
+  THE `hearth_schedule` SHALL PROVE "If a set removal names a schedule label the store lacks, names a set the schedule lacks, or finds the schedule changed since its last initialization and the rebuild it then runs fails, then the Hearth schedule store shall return the schedule-not-found error, the set-not-found error or the wrapped schedule build error respectively."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/schedule.rs:246; crates/bevy_ecs/src/schedule/schedule.rs:1028; crates/bevy_ecs/src/schedule/schedule.rs:479. Planned check: bash checks/requirement ecs-schedule HEB-142 (no runner yet)."
+  covers "bfe63c24-dc27-4098-8e74-d3c5db87eea5" digest "sha256-ears-utf8-v1:3ba89fbc69569537d8f1b02d7530d9bdd49ba19a91d58d0f4cdb663c7ba9c473"
 end
 
 requirement Heb143AmbiguityDetection:
@@ -1766,9 +1766,9 @@ requirement Heb147WeakOrdering:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-schedule/spec.md#requirement-heb-147-weak-ordering"
-  THE `hearth_schedule` SHALL PROVE "When systems or sets are ordered with a weak ordering, the Hearth schedule builder shall keep an ordering only between system pairs it orders directly or transitively whose accesses or run condition accesses conflict, where either is exclusive, or where the earlier one has deferred buffers."
+  THE `hearth_schedule` SHALL PROVE "When systems or sets are ordered with a weak ordering, the Hearth schedule builder shall keep an ordering, direct or transitive, only between weakly ordered system pairs where one's access conflicts with the other's access or run-condition access, either is exclusive, the earlier has deferred buffers, or the pair is also ordered strictly."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/schedule.rs:1411; crates/bevy_ecs/src/schedule/schedule.rs:1421; crates/bevy_ecs/src/schedule/schedule.rs:1521. Planned check: bash checks/requirement ecs-schedule HEB-147 (no runner yet)."
-  covers "93d5cb48-df15-4e72-849f-866740dd4294" digest "sha256-ears-utf8-v1:c73c23ab769a9339cd8f98862b3586751098428ea6f484974eb369dfb74e430a"
+  covers "93d5cb48-df15-4e72-849f-866740dd4294" digest "sha256-ears-utf8-v1:c1df38ac83c1d29612cbf737e472c8d9ff5f5012dd40fdba48fa6681d250dba9"
 end
 
 requirement Heb148IgnoreDeferredEdges:
@@ -1778,9 +1778,9 @@ requirement Heb148IgnoreDeferredEdges:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-schedule/spec.md#requirement-heb-148-ignore-deferred-edges"
-  THE `hearth_schedule` SHALL PROVE "When an ordering edge is marked to ignore deferred buffers, the Hearth schedule builder shall insert no apply-deferred point for that edge before a system that is not exclusive."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:156; crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:165. Planned check: bash checks/requirement ecs-schedule HEB-148 (no runner yet)."
-  covers "a3293df3-05c7-439a-85fe-b9ab0478e4b3" digest "sha256-ears-utf8-v1:fc1714e6725fd9e0daba0ab5ea705710193d5355c0461c84be5fff4dd1a05415"
+  THE `hearth_schedule` SHALL PROVE "When an ordering edge to a non-exclusive system is marked to ignore deferred buffers, the Hearth schedule builder shall add no sync distance for that edge and carry the source's pending buffers to the target's outgoing edges, though another path that raises the target's sync distance still puts a sync point on that edge."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:156; crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:165; crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs:196. Planned check: bash checks/requirement ecs-schedule HEB-148 (no runner yet)."
+  covers "a3293df3-05c7-439a-85fe-b9ab0478e4b3" digest "sha256-ears-utf8-v1:df240e99ffef148482f6ab16bc9cef3b6afb09ef8604d5f9a13c002f533981c1"
 end
 
 requirement Heb149ExplicitSyncPointReuse:
@@ -1826,9 +1826,9 @@ requirement Heb152ScheduleBuildPasses:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-schedule/spec.md#requirement-heb-152-schedule-build-passes"
-  THE `hearth_schedule` SHALL PROVE "When build passes are added to a schedule, the Hearth schedule builder shall run each pass on the flattened dependency graph before the final topological sort in the order the pass types were first added, keeping one pass per pass type."
+  THE `hearth_schedule` SHALL PROVE "When build passes are added to a schedule, the Hearth schedule builder shall run each pass on the flattened dependency graph before the final topological sort in the order the pass types were first added, keeping for each pass type only the most recently added pass."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/schedule.rs:1289; crates/bevy_ecs/src/schedule/schedule.rs:517. Planned check: bash checks/requirement ecs-schedule HEB-152 (no runner yet)."
-  covers "e511be45-e456-4c65-a115-261aa6698b3d" digest "sha256-ears-utf8-v1:074fe6c95d4bf25741a689e7300c6461acfe31d1fa604c8fed30d8bd46ccefaa"
+  covers "e511be45-e456-4c65-a115-261aa6698b3d" digest "sha256-ears-utf8-v1:3365adb88d7f1645e5c19247db4907774294b554ab039f2c1b20a8368dd32cab"
 end
 
 requirement Heb153ScheduleGraphInspection:
@@ -1838,9 +1838,9 @@ requirement Heb153ScheduleGraphInspection:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-schedule/spec.md#requirement-heb-153-schedule-graph-inspection"
-  THE `hearth_schedule` SHALL PROVE "While a schedule is initialized and unchanged since, the Hearth schedule builder shall list each system with its key, its name and its access, and list the system keys of each set."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/schedule.rs:730; crates/bevy_ecs/src/schedule/schedule.rs:1022. Planned check: bash checks/requirement ecs-schedule HEB-153 (no runner yet)."
-  covers "75773c5a-bb07-406b-8f82-9c20d23f4aac" digest "sha256-ears-utf8-v1:78dae30314044ab980c2d82c5718378b44e86550c48c49cd47c7248a28004b04"
+  THE `hearth_schedule` SHALL PROVE "While a schedule's executor is initialized, the Hearth schedule builder shall list each system of the schedule's last build with its key, its name and its access, and list the system keys of each set of a schedule unchanged since its last initialization."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/schedule.rs:730; crates/bevy_ecs/src/schedule/schedule.rs:708; crates/bevy_ecs/src/schedule/schedule.rs:1022. Planned check: bash checks/requirement ecs-schedule HEB-153 (no runner yet)."
+  covers "75773c5a-bb07-406b-8f82-9c20d23f4aac" digest "sha256-ears-utf8-v1:c508d9738e06523cc48bb136eabced824b9c6331e108131f033b17e9057b01d6"
 end
 
 requirement Heb154ScheduleWideSettings:
@@ -1898,9 +1898,9 @@ requirement Heb158ApplyDeferredSystem:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-executor/spec.md#requirement-heb-158-apply-deferred-system"
-  THE `hearth_executor` SHALL PROVE "When an apply-deferred system runs, the Hearth scheduler shall apply the pending deferred buffers of every system that finished earlier in that run and whose buffers are not yet applied."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/executor/single_threaded.rs:132; crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:683; crates/bevy_ecs/src/schedule/executor/single_threaded.rs:215. Planned check: bash checks/requirement ecs-executor HEB-158 (no runner yet)."
-  covers "67779498-191e-4960-97b0-78a5738d7358" digest "sha256-ears-utf8-v1:8b3f542c788b2431d20cdcbe1d53928310fe124428206deb8194fdd05b76761f"
+  THE `hearth_executor` SHALL PROVE "When an apply-deferred system runs, the Hearth scheduler shall apply the pending deferred buffers of every system that has finished and whose buffers are not yet applied, including systems of earlier runs whose buffers a disabled final apply-deferred left pending."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/executor/single_threaded.rs:132; crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:683; crates/bevy_ecs/src/schedule/executor/single_threaded.rs:215; crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:740. Planned check: bash checks/requirement ecs-executor HEB-158 (no runner yet)."
+  covers "67779498-191e-4960-97b0-78a5738d7358" digest "sha256-ears-utf8-v1:c585a63feb2e8766d0c03f130fdbbd3b8f79d1c59889d752e08d910ff49ed01d"
 end
 
 requirement Heb159PipeParameterFailure:
@@ -1922,9 +1922,9 @@ requirement Heb160SystemPanicPropagation:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-executor/spec.md#requirement-heb-160-system-panic-propagation"
-  THE `hearth_executor` SHALL PROVE "If a system panics during a schedule run, then the Hearth scheduler shall pass the panic to the error handler as a panic error and propagate to the caller of the run any panic that the error handler raises."
+  THE `hearth_executor` SHALL PROVE "If a system raises a panic error during a schedule run, then the Hearth scheduler shall pass it to the error handler as a Panic-severity error with a system context and continue the run after the handler returns."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/executor/single_threaded.rs:283; crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:308; crates/bevy_ecs/src/error/handler.rs:155. Planned check: bash checks/requirement ecs-executor HEB-160 (no runner yet)."
-  covers "0dec5652-e5e6-4862-a19c-3085b0bd3c86" digest "sha256-ears-utf8-v1:767e9aaf3d7b38d21e166b08981f7728ca700777af89c17ea69f36df4d1bac2c"
+  covers "0dec5652-e5e6-4862-a19c-3085b0bd3c86" digest "sha256-ears-utf8-v1:1406e4a8ebbc35ada5fa1fca9aed39aefc2f73ebf912bd54970d916eb073aeed"
 end
 
 requirement Heb161SteppingDisabled:
@@ -1946,9 +1946,9 @@ requirement Heb162SteppingWaits:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-stepping/spec.md#requirement-heb-162-stepping-waits"
-  THE `hearth_stepping` SHALL PROVE "While stepping is enabled and no step or continue is pending, the Hearth scheduler shall run only the systems marked always-run in a stepped schedule."
+  THE `hearth_stepping` SHALL PROVE "Where the bevy_debug_stepping feature is enabled, while stepping is enabled and no step or continue is pending, the Hearth scheduler shall run only the systems marked always-run in a stepped schedule."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/stepping.rs:756; crates/bevy_ecs/src/schedule/stepping.rs:749. Planned check: bash checks/requirement ecs-stepping HEB-162 (no runner yet)."
-  covers "8524b465-0d2b-4277-ac37-17911f2763d7" digest "sha256-ears-utf8-v1:bda1b2ed860b6127784baa7434924524c40a8e3edc6000237b58513c0c361ce0"
+  covers "8524b465-0d2b-4277-ac37-17911f2763d7" digest "sha256-ears-utf8-v1:53df0664dbeeb7ea87228481ced671f007112d41f0e30861061efd29014e17e9"
 end
 
 requirement Heb163StepFrame:
@@ -1958,9 +1958,9 @@ requirement Heb163StepFrame:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-stepping/spec.md#requirement-heb-163-step-frame"
-  THE `hearth_stepping` SHALL PROVE "While stepping is enabled, when a step is requested, the Hearth scheduler shall run in the next frame only the always-run systems and the steppable system at the stepping cursor, even if that system has a breakpoint, and move the cursor to the next steppable system, wrapping to the first one after the end of the frame."
+  THE `hearth_stepping` SHALL PROVE "Where the bevy_debug_stepping feature is enabled, while stepping is enabled, when a step is requested, the Hearth scheduler shall run in the next frame only the always-run systems and the steppable system at the stepping cursor, even if that system has a breakpoint, and move the cursor to the next steppable system, wrapping to the first one after the end of the frame."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/stepping.rs:763; crates/bevy_ecs/src/schedule/stepping.rs:765; crates/bevy_ecs/src/schedule/stepping.rs:562. Planned check: bash checks/requirement ecs-stepping HEB-163 (no runner yet)."
-  covers "456a7e1d-03e7-4762-a405-065097f4146f" digest "sha256-ears-utf8-v1:f71283192a271383b67d4d29e5164b3391fdd3559b03bba8d4efefdee513bfa3"
+  covers "456a7e1d-03e7-4762-a405-065097f4146f" digest "sha256-ears-utf8-v1:996b225878fff5b3bd284ab0e1fc3f7681b5ce36b345ecf7c6b57ac67a7e0484"
 end
 
 requirement Heb164ContinueFrame:
@@ -1970,9 +1970,9 @@ requirement Heb164ContinueFrame:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-stepping/spec.md#requirement-heb-164-continue-frame"
-  THE `hearth_stepping` SHALL PROVE "While stepping is enabled, when continue is requested, the Hearth scheduler shall run the steppable systems from the stepping cursor to the end of the frame, stopping before the first breakpoint system that is not under the cursor and running a breakpoint system that is under the cursor."
+  THE `hearth_stepping` SHALL PROVE "Where the bevy_debug_stepping feature is enabled, while stepping is enabled, when continue is requested, the Hearth scheduler shall run the steppable systems from the stepping cursor to the end of the frame, stopping before the first breakpoint system that is not under the cursor and running a breakpoint system that is under the cursor."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/stepping.rs:774; crates/bevy_ecs/src/schedule/stepping.rs:787; crates/bevy_ecs/src/schedule/stepping.rs:788. Planned check: bash checks/requirement ecs-stepping HEB-164 (no runner yet)."
-  covers "391c9042-bbc5-497a-8769-316c3d9fbcfb" digest "sha256-ears-utf8-v1:bc8246a5bd55e7e5ca9d12d515e11e4aaf5515e4d2e3581e3a7fd67bfaa8e552"
+  covers "391c9042-bbc5-497a-8769-316c3d9fbcfb" digest "sha256-ears-utf8-v1:0f1c7fb182e6350ec1f2da6af0ebef040352a2f1315a9e86315e706787227540"
 end
 
 requirement Heb165NeverRunSystems:
@@ -1982,9 +1982,9 @@ requirement Heb165NeverRunSystems:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-stepping/spec.md#requirement-heb-165-never-run-systems"
-  THE `hearth_stepping` SHALL PROVE "While stepping is enabled, the Hearth scheduler shall skip each system marked never-run in every run of a stepped schedule."
+  THE `hearth_stepping` SHALL PROVE "Where the bevy_debug_stepping feature is enabled, while stepping is enabled, the Hearth scheduler shall skip each system marked never-run in every run of a stepped schedule."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/stepping.rs:739; crates/bevy_ecs/src/schedule/stepping.rs:740. Planned check: bash checks/requirement ecs-stepping HEB-165 (no runner yet)."
-  covers "4a8dad9c-335e-4dcd-9243-6d6de025ae33" digest "sha256-ears-utf8-v1:97f3c8e65420ba3ecf34e08dfa51712d89ec9231a9accbd20dde44d90c4de9c0"
+  covers "4a8dad9c-335e-4dcd-9243-6d6de025ae33" digest "sha256-ears-utf8-v1:44f7cb318c099f0f9e797aec05f782daffb2028655d9f87fea0d3567de7dc3ff"
 end
 
 requirement Heb166ClearingSteppingMarks:
@@ -1994,9 +1994,9 @@ requirement Heb166ClearingSteppingMarks:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-stepping/spec.md#requirement-heb-166-clearing-stepping-marks"
-  THE `hearth_stepping` SHALL PROVE "When the stepping marks of a system or schedule are cleared, the Hearth scheduler shall treat the affected systems as plain steppable systems."
+  THE `hearth_stepping` SHALL PROVE "Where the bevy_debug_stepping feature is enabled, when the stepping marks of a system or schedule are cleared, the Hearth scheduler shall treat the affected systems as plain steppable systems."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/stepping.rs:639; crates/bevy_ecs/src/schedule/stepping.rs:650; crates/bevy_ecs/src/schedule/stepping.rs:668. Planned check: bash checks/requirement ecs-stepping HEB-166 (no runner yet)."
-  covers "4b13c9fc-604a-48bd-a3b4-20e35d32262e" digest "sha256-ears-utf8-v1:496249f09978abc365c02d2f0bb4ca103f97fdca04ca8a721c0efac5994363be"
+  covers "4b13c9fc-604a-48bd-a3b4-20e35d32262e" digest "sha256-ears-utf8-v1:787f0a21b07895e5b8190bd0ccbeeec87ab066b19a541593abe2974549df2c76"
 end
 
 requirement Heb167RunOnceCondition:
@@ -2019,7 +2019,7 @@ requirement Heb168ResourcePresenceConditions:
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-conditions/spec.md#requirement-heb-168-resource-presence-conditions"
   THE `hearth_conditions` SHALL PROVE "When a resource presence or value condition is evaluated, the Hearth resource conditions shall return whether the resource exists and, for value forms, whether it equals the value or satisfies the predicate, with exists-and forms returning false and resource_equals failing with a missing-resource error for an absent resource."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/condition.rs:692; crates/bevy_ecs/src/schedule/condition.rs:732; crates/bevy_ecs/src/schedule/condition.rs:775. Planned check: bash checks/requirement ecs-conditions HEB-168 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/condition.rs:692; crates/bevy_ecs/src/schedule/condition.rs:732; crates/bevy_ecs/src/schedule/condition.rs:775; crates/bevy_ecs/src/schedule/condition.rs:829. Planned check: bash checks/requirement ecs-conditions HEB-168 (no runner yet)."
   covers "0496041a-1fd8-4662-afcd-ee200147e7b6" digest "sha256-ears-utf8-v1:ea084b3960231273bbb39ad6ed368f10163b855b8bb386baf28703657fdd169e"
 end
 
@@ -2030,9 +2030,9 @@ requirement Heb169ResourceChangeConditions:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-conditions/spec.md#requirement-heb-169-resource-change-conditions"
-  THE `hearth_conditions` SHALL PROVE "When a resource change condition is evaluated, the Hearth resource conditions shall report whether the resource was added, added or mutably dereferenced, or removed since the previous evaluation of that condition, with resource_changed failing with a missing-resource error for an absent resource."
+  THE `hearth_conditions` SHALL PROVE "When a resource change condition is evaluated, the Hearth resource conditions shall report whether the resource was added, or added or mutably dereferenced, since the previous evaluation of that condition, or for resource_removed whether the resource is absent and was present at the previous evaluation of that condition, with resource_changed failing with a missing-resource error for an absent resource."
   note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/condition.rs:925; crates/bevy_ecs/src/schedule/condition.rs:1099; crates/bevy_ecs/src/schedule/condition.rs:869. Planned check: bash checks/requirement ecs-conditions HEB-169 (no runner yet)."
-  covers "d1c1ab11-f868-4cde-9b90-c77bc876229a" digest "sha256-ears-utf8-v1:32ebbe6dc1277d7430f3c524c46d98a16b1df5ea9d8d316b01fef0c673af0ef4"
+  covers "d1c1ab11-f868-4cde-9b90-c77bc876229a" digest "sha256-ears-utf8-v1:4a0b9aad50d0af17f0fb9799a09abc99572e266eae91541b19c7ca2e4c838ad4"
 end
 
 requirement Heb170MessageCondition:
@@ -2151,7 +2151,7 @@ requirement Heb179TopologicalSort:
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-graph/spec.md#requirement-heb-179-topological-sort"
   THE `hearth_graph` SHALL PROVE "When a directed graph is topologically sorted, the Hearth graph library shall return an order in which the source of every edge precedes its target, a loop error naming the node of a self-loop, or a cycle error listing the simple cycles of every strongly connected component with more than one node."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/graph/graph_map.rs:392; crates/bevy_ecs/src/schedule/graph/graph_map.rs:397; crates/bevy_ecs/src/schedule/graph/graph_map.rs:372. Planned check: bash checks/requirement ecs-graph HEB-179 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/graph/graph_map.rs:393; crates/bevy_ecs/src/schedule/graph/graph_map.rs:398; crates/bevy_ecs/src/schedule/graph/graph_map.rs:372. Planned check: bash checks/requirement ecs-graph HEB-179 (no runner yet)."
   covers "3b90359f-0987-46ef-90b7-99e61d429bba" digest "sha256-ears-utf8-v1:f0efd5ba804131ef57abd82176c8dfc2f32b2009e361f98871c90d31b09a1ec3"
 end
 
@@ -2198,9 +2198,9 @@ requirement Heb183NodeGrouping:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-graph/spec.md#requirement-heb-183-node-grouping"
-  THE `hearth_graph` SHALL PROVE "When the nodes of a directed acyclic graph are grouped by key, the Hearth graph library shall give each key every value node reachable through it and its child keys, and flatten each key by redirecting its edges to its values or, for an empty group, by connecting its predecessors to its successors."
-  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/graph/dag.rs:535; crates/bevy_ecs/src/schedule/graph/dag.rs:547; crates/bevy_ecs/src/schedule/graph/dag.rs:587. Planned check: bash checks/requirement ecs-graph HEB-183 (no runner yet)."
-  covers "a920bc05-564e-480f-9aa0-70ff7e656de4" digest "sha256-ears-utf8-v1:24a931117b847cdf84e0a464c48f25c379825a70de7a037d91f2fa23f593502d"
+  THE `hearth_graph` SHALL PROVE "When the nodes of a directed acyclic graph are grouped by key, the Hearth graph library shall give each key its direct value successors together with the groups of its direct key successors, and flatten each key by redirecting its edges to its values or, for an empty group, by connecting its predecessors to its successors."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/graph/dag.rs:535; crates/bevy_ecs/src/schedule/graph/dag.rs:547; crates/bevy_ecs/src/schedule/graph/dag.rs:596; crates/bevy_ecs/src/schedule/graph/dag.rs:587. Planned check: bash checks/requirement ecs-graph HEB-183 (no runner yet)."
+  covers "a920bc05-564e-480f-9aa0-70ff7e656de4" digest "sha256-ears-utf8-v1:64acb78d43507a4d91d5d64159c07c80cc3e99080dbc2358d49d8fd1a0a347d7"
 end
 
 requirement Heb184OverlappingOrderedGroups:
@@ -2222,9 +2222,9 @@ requirement Heb185DefaultAppStructure:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/app/spec.md#requirement-heb-185-default-app-structure"
-  THE `hearth_app` SHALL PROVE "When an app is created with new, the Hearth app shall set Main as the update schedule, add the main schedule plugin, schedule the cleanup of unused registered systems in Last, register the AppExit message and, with reflection enabled, insert the type registry resource."
-  note "Bevy v0.20.1 reference: crates/bevy_app/src/app.rs:111; crates/bevy_app/src/app.rs:125; crates/bevy_app/src/app.rs:130. Planned check: bash checks/requirement app HEB-185 (no runner yet)."
-  covers "a1a259e5-39b4-4a6e-8b86-42a852092c02" digest "sha256-ears-utf8-v1:210ea583815de26a21d23511c87004923a5165a24572a0e0ba9f6e5be6ab28bf"
+  THE `hearth_app` SHALL PROVE "When an app is created with new, the Hearth app shall set Main as the update schedule, insert the type and function registry resources where their reflection features are enabled, add the main schedule plugin, schedule the cleanup of unused registered systems in Last and register the AppExit message."
+  note "Bevy v0.20.1 reference: crates/bevy_app/src/app.rs:111; crates/bevy_app/src/app.rs:116; crates/bevy_app/src/app.rs:123; crates/bevy_app/src/app.rs:125; crates/bevy_app/src/app.rs:130. Planned check: bash checks/requirement app HEB-185 (no runner yet)."
+  covers "a1a259e5-39b4-4a6e-8b86-42a852092c02" digest "sha256-ears-utf8-v1:5868a1f06d28962ef3f2121ab636ffd351fae143eef6c2469f2583bad9c0e31b"
 end
 
 requirement Heb186EmptyApp:
@@ -2234,9 +2234,9 @@ requirement Heb186EmptyApp:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/app/spec.md#requirement-heb-186-empty-app"
-  THE `hearth_app` SHALL PROVE "When an app is created with empty, the Hearth app shall hold one main sub-app with no update schedule, no plugins and the run-once runner."
-  note "Bevy v0.20.1 reference: crates/bevy_app/src/app.rs:149; crates/bevy_app/src/app.rs:152. Planned check: bash checks/requirement app HEB-186 (no runner yet)."
-  covers "c62c69b9-9583-4064-add5-88e842091484" digest "sha256-ears-utf8-v1:fda64635c38cd15ba394a9b60e7f485ff1210163478929dc71e1f4607db896eb"
+  THE `hearth_app` SHALL PROVE "When an app is created with empty, the Hearth app shall hold one main sub-app with no update schedule, no plugins, no other sub-apps and a world whose schedules resource holds only the message update system in First, and the run-once runner."
+  note "Bevy v0.20.1 reference: crates/bevy_app/src/app.rs:149; crates/bevy_app/src/app.rs:152; crates/bevy_app/src/sub_app.rs:96; crates/bevy_app/src/sub_app.rs:108. Planned check: bash checks/requirement app HEB-186 (no runner yet)."
+  covers "c62c69b9-9583-4064-add5-88e842091484" digest "sha256-ears-utf8-v1:af02ec40b7b3281a972f31b7f01072e736aac20c1ae1fdb94225ef97ccc648a2"
 end
 
 requirement Heb187AppUpdateOrder:
@@ -2319,7 +2319,7 @@ requirement Heb193PluginQueriesDuringSetup:
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/app/spec.md#requirement-heb-193-plugin-queries-during-setup"
   THE `hearth_app` SHALL PROVE "When a plugin asks during finish or cleanup whether a plugin type is added or lists the added plugins of a type, the Hearth app shall answer from every plugin whose build has returned, omitting from the list the plugin whose own finish or cleanup is running."
-  note "Bevy v0.20.1 reference: crates/bevy_app/src/sub_app.rs:413; crates/bevy_app/src/app.rs:557; crates/bevy_app/src/app.rs:268. Planned check: bash checks/requirement app HEB-193 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_app/src/sub_app.rs:413; crates/bevy_app/src/sub_app.rs:421; crates/bevy_app/src/app.rs:557; crates/bevy_app/src/app.rs:268. Planned check: bash checks/requirement app HEB-193 (no runner yet)."
   covers "8355046c-654b-4d74-96c8-096702d4eee7" digest "sha256-ears-utf8-v1:4de5020bd7e5e90cb5649faf14d448b73205bbb8708028b14dafd886967eae85"
 end
 
@@ -2366,9 +2366,9 @@ requirement Heb197TypeRegistration:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/app/spec.md#requirement-heb-197-type-registration"
-  THE `hearth_app` SHALL PROVE "Where reflection support is enabled, when a type, type data, type conversion or function is registered through the app, the Hearth app shall add it to the type registry or function registry of the main world."
-  note "Bevy v0.20.1 reference: crates/bevy_app/src/app.rs:665; crates/bevy_app/src/app.rs:816; crates/bevy_app/src/sub_app.rs:543. Planned check: bash checks/requirement app HEB-197 (no runner yet)."
-  covers "b6ef6779-1354-495d-bf03-6e1dfab3d4f2" digest "sha256-ears-utf8-v1:58f9f708cc57e23302a7cda2766a2c79219eb461e4e0ee2a047e069cd5d292f0"
+  THE `hearth_app` SHALL PROVE "Where reflection is enabled, when a type, type data, type conversion or function is registered through the app, the Hearth app shall add it to the type registry or function registry of the main world and refuse a function without a name or with a name already registered."
+  note "Bevy v0.20.1 reference: crates/bevy_app/src/app.rs:665; crates/bevy_app/src/app.rs:816; crates/bevy_app/src/sub_app.rs:543; crates/bevy_reflect/src/func/registry.rs:115; crates/bevy_reflect/src/func/registry.rs:119. Planned check: bash checks/requirement app HEB-197 (no runner yet)."
+  covers "b6ef6779-1354-495d-bf03-6e1dfab3d4f2" digest "sha256-ears-utf8-v1:ffd72f21d27579d66313372334e4065b6ed28f7f64f4d1acfb1b4ea414829e87"
 end
 
 requirement Heb198AppErrorHandler:
@@ -2534,9 +2534,9 @@ requirement Heb211HierarchyPropagation:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/app/spec.md#requirement-heb-211-hierarchy-propagation"
-  THE `hearth_app` SHALL PROVE "When an entity holds Propagate of a value, the Hearth propagation plugin shall insert that value as component C on the entity and on every descendant reachable through the relationship that matches the plugin filter, until a descendant with its own Propagate overrides the value for its subtree."
+  THE `hearth_app` SHALL PROVE "When an entity holds Propagate of a value, the Hearth propagation plugin shall insert that value as component C on the entity and on every descendant reachable through the plugin relationship whose path entities all match the plugin filter, until a descendant with its own Propagate overrides the value for its subtree."
   note "Bevy v0.20.1 reference: crates/bevy_app/src/propagate.rs:210; crates/bevy_app/src/propagate.rs:338; crates/bevy_app/src/propagate.rs:360. Planned check: bash checks/requirement app HEB-211 (no runner yet)."
-  covers "1f350906-c362-406b-aab5-0437a926fd13" digest "sha256-ears-utf8-v1:d781235bce798ad7e4e162f8d425ee9505dde9a77a7bdf078a6e818a051fde16"
+  covers "1f350906-c362-406b-aab5-0437a926fd13" digest "sha256-ears-utf8-v1:99cfbda7e4103b9aebb3b55b8acf23f72b46dfee9d14f1814631f6241c50bf6b"
 end
 
 requirement Heb212PropagationRemoval:
@@ -2667,7 +2667,7 @@ requirement Heb222StateResources:
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/states/spec.md#requirement-heb-222-state-resources"
   THE `hearth_state` SHALL PROVE "The Hearth state machine shall expose the current state and the pending next state as readable resources, and the previous state as a readable resource once a transition has exited a state."
-  note "Bevy v0.20.1 reference: crates/bevy_state/src/state/transitions.rs:169; crates/bevy_state/src/state/transitions.rs:155; crates/bevy_state/src/state/resources.rs:226. Planned check: bash checks/requirement states HEB-222 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_state/src/state/transitions.rs:169; crates/bevy_state/src/state/transitions.rs:155; crates/bevy_state/src/state/resources.rs:223. Planned check: bash checks/requirement states HEB-222 (no runner yet)."
   covers "18a4b322-3bf8-4911-9d36-e527d42ec09e" digest "sha256-ears-utf8-v1:e2c1503daef63decd5881b94f6bd75539102745048915a0e36f398f50f03939e"
 end
 
@@ -2690,9 +2690,9 @@ requirement Heb224MultipleSourceStates:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/states/spec.md#requirement-heb-224-multiple-source-states"
-  THE `hearth_state` SHALL PROVE "When any source state of a computed state or sub-state changes, the Hearth state machine shall recompute the dependent state from the current values of all its sources."
-  note "Bevy v0.20.1 reference: crates/bevy_state/src/state/state_set.rs:285; crates/bevy_state/src/state/state_set.rs:278; crates/bevy_state/src/state/state_set.rs:325. Planned check: bash checks/requirement states HEB-224 (no runner yet)."
-  covers "56cc17d2-a3ab-42f8-ae79-471b58a87be3" digest "sha256-ears-utf8-v1:767c137a9ede73306db8e1f44454ecde0757c99d6980a9e6c912eb42bd3843a4"
+  THE `hearth_state` SHALL PROVE "When any source state of a computed state or sub-state writes a transition event, the Hearth state machine shall recompute the computed state, or re-evaluate whether the sub-state exists, from the current values of all its sources."
+  note "Bevy v0.20.1 reference: crates/bevy_state/src/state/state_set.rs:285; crates/bevy_state/src/state/state_set.rs:279; crates/bevy_state/src/state/state_set.rs:325. Planned check: bash checks/requirement states HEB-224 (no runner yet)."
+  covers "56cc17d2-a3ab-42f8-ae79-471b58a87be3" digest "sha256-ears-utf8-v1:38a04d4168c56f1c827c826a22203171a52627d3f53b257cd5212244b04a9a0d"
 end
 
 requirement Heb225SameStateTransitionsPropagate:
@@ -2726,9 +2726,9 @@ requirement Heb227StateConditions:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/states/spec.md#requirement-heb-227-state-conditions"
-  THE `hearth_state` SHALL PROVE "When the state_exists or state_changed condition is evaluated, the Hearth state conditions shall report whether the state resource exists, or whether it exists and its value changed since the condition last ran."
-  note "Bevy v0.20.1 reference: crates/bevy_state/src/condition.rs:48; crates/bevy_state/src/condition.rs:169. Planned check: bash checks/requirement states HEB-227 (no runner yet)."
-  covers "5358daee-bac5-4678-9c8f-f199d011b8bd" digest "sha256-ears-utf8-v1:9bd2ae6aff8e2fda52b1e02f38915c12d24de2998576172446cb1930c4eefa69"
+  THE `hearth_state` SHALL PROVE "When the state_exists or state_changed condition is evaluated, the Hearth state conditions shall report whether the state resource exists, or whether it exists and was inserted or had its value replaced since the condition last ran."
+  note "Bevy v0.20.1 reference: crates/bevy_state/src/condition.rs:48; crates/bevy_state/src/condition.rs:169; crates/bevy_state/src/state/transitions.rs:153. Planned check: bash checks/requirement states HEB-227 (no runner yet)."
+  covers "5358daee-bac5-4678-9c8f-f199d011b8bd" digest "sha256-ears-utf8-v1:4dad1357ffea2401d3176f80519a1fdcedd3fae8acc4920589362b152f4a4719"
 end
 
 requirement Heb228SetStateCommand:
@@ -2739,7 +2739,7 @@ requirement Heb228SetStateCommand:
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/states/spec.md#requirement-heb-228-set-state-command"
   THE `hearth_state` SHALL PROVE "When a set-state command is applied, the Hearth state machine shall set the pending next state to the given value."
-  note "Bevy v0.20.1 reference: crates/bevy_state/src/commands.rs:34; crates/bevy_state/src/commands.rs:46. Planned check: bash checks/requirement states HEB-228 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_state/src/commands.rs:29; crates/bevy_state/src/commands.rs:34. Planned check: bash checks/requirement states HEB-228 (no runner yet)."
   covers "09fe246a-90c3-4ec5-ba3a-7ee1e163cb88" digest "sha256-ears-utf8-v1:fe64029ecd5bbc8713e3a4189c0d9dea765d933520200840d76eecaf5604174c"
 end
 
@@ -2823,7 +2823,7 @@ requirement Heb235ClockAdvance:
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/time/spec.md#requirement-heb-235-clock-advance"
   THE `hearth_time` SHALL PROVE "When a clock advances by a duration, the Hearth clock shall set its delta to that duration and add the duration to its elapsed time."
-  note "Bevy v0.20.1 reference: crates/bevy_time/src/time.rs:223; crates/bevy_time/src/time.rs:192. Planned check: bash checks/requirement time HEB-235 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/time.rs:224; crates/bevy_time/src/time.rs:227. Planned check: bash checks/requirement time HEB-235 (no runner yet)."
   covers "c7958588-8ef5-4873-88fd-62995b643b7f" digest "sha256-ears-utf8-v1:732797aeff8ddb1331d0aa9b0df7e830addfa7b85fd5a9dacd50fc376d2e5aef"
 end
 
@@ -2894,9 +2894,9 @@ requirement Heb241VirtualClockPauseState:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/time/spec.md#requirement-heb-241-virtual-clock-pause-state"
-  THE `hearth_time` SHALL PROVE "When the virtual clock is paused, unpaused or toggled, the Hearth virtual clock shall report the new pause state from is_paused at once and report from was_paused whether the effective speed of its last update was zero."
-  note "Bevy v0.20.1 reference: crates/bevy_time/src/virt.rs:238; crates/bevy_time/src/virt.rs:214. Planned check: bash checks/requirement time HEB-241 (no runner yet)."
-  covers "7988b37b-4c4d-4655-b512-938d642e7415" digest "sha256-ears-utf8-v1:8df30423bff6be2c723fa5ea1c3c690fb9e7fa8b367bd87ec01da2475b19bc1f"
+  THE `hearth_time` SHALL PROVE "When the virtual clock is paused, unpaused or toggled, the Hearth virtual clock shall report the new pause state from is_paused at once and report from was_paused whether the clock was paused during its last update, false before any update."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/virt.rs:238; crates/bevy_time/src/virt.rs:244; crates/bevy_time/src/virt.rs:214. Planned check: bash checks/requirement time HEB-241 (no runner yet)."
+  covers "7988b37b-4c4d-4655-b512-938d642e7415" digest "sha256-ears-utf8-v1:19659ad0b2f797b95fe17f3182946ff1da0b9ee049ef0de1ea585554ef537f44"
 end
 
 requirement Heb242ZeroFixedTimestep:
@@ -2954,9 +2954,9 @@ requirement Heb246TimerProgressQueries:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/time/spec.md#requirement-heb-246-timer-progress-queries"
-  THE `hearth_time` SHALL PROVE "The Hearth timer shall report its fraction as elapsed divided by duration, or 1 for a zero duration, its fraction remaining as 1 minus the fraction, and its remaining time as duration minus elapsed."
-  note "Bevy v0.20.1 reference: crates/bevy_time/src/timer.rs:414; crates/bevy_time/src/timer.rs:412; crates/bevy_time/src/timer.rs:462. Planned check: bash checks/requirement time HEB-246 (no runner yet)."
-  covers "fc49ebc8-dff5-415b-bbb3-5a0c489d1307" digest "sha256-ears-utf8-v1:a1b60be473a4fba735b1a976c6b84ab2f6486ac39c3503c071051067cb15d26a"
+  THE `hearth_time` SHALL PROVE "The Hearth timer shall report its fraction as elapsed divided by duration, or 1 for a zero duration, its fraction remaining as 1 minus the fraction, and its remaining time as duration minus elapsed saturating at zero."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/timer.rs:414; crates/bevy_time/src/timer.rs:412; crates/bevy_time/src/timer.rs:430; crates/bevy_time/src/timer.rs:462. Planned check: bash checks/requirement time HEB-246 (no runner yet)."
+  covers "fc49ebc8-dff5-415b-bbb3-5a0c489d1307" digest "sha256-ears-utf8-v1:6a2d12c61b92a4ffa2570e506dfbf7b8a81dabda70c2010cc2b3ae0d376ad409"
 end
 
 requirement Heb247TimerFinishAndReset:
@@ -2966,9 +2966,9 @@ requirement Heb247TimerFinishAndReset:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/time/spec.md#requirement-heb-247-timer-finish-and-reset"
-  THE `hearth_time` SHALL PROVE "When a timer is finished, almost finished or reset, the Hearth timer shall tick itself by its remaining time, tick itself by its remaining time minus 1 nanosecond saturating at zero, or set its elapsed time to zero and clear its finished state, respectively."
+  THE `hearth_time` SHALL PROVE "When a timer is finished, almost finished or reset, the Hearth timer shall tick itself by its remaining time, tick an unfinished timer by its remaining time minus 1 nanosecond saturating at zero and leave a finished one unchanged, or set its elapsed time to zero and clear its finished state and finish count, respectively."
   note "Bevy v0.20.1 reference: crates/bevy_time/src/timer.rs:205; crates/bevy_time/src/timer.rs:226; crates/bevy_time/src/timer.rs:394. Planned check: bash checks/requirement time HEB-247 (no runner yet)."
-  covers "dccbac1e-97de-4374-a90d-37341f3d6f5f" digest "sha256-ears-utf8-v1:cdabb47d50ffa4d26e6e8dec5fc4c4537d1b5625fa26eb487cecd970a84cb1a8"
+  covers "dccbac1e-97de-4374-a90d-37341f3d6f5f" digest "sha256-ears-utf8-v1:4da306abcfdd48ff493cbd603e7cc711d2161944518df21a97a63f8cb4570c84"
 end
 
 requirement Heb248TimerRunConditions:
@@ -2978,9 +2978,9 @@ requirement Heb248TimerRunConditions:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/time/spec.md#requirement-heb-248-timer-run-conditions"
-  THE `hearth_time` SHALL PROVE "When a time-based run condition is evaluated, the Hearth time conditions shall tick their timer by the default clock delta, or the real clock delta for real variants, returning true for on_timer and once_after_delay only on the tick that finishes the timer and for repeating_after_delay on every evaluation after the delay."
-  note "Bevy v0.20.1 reference: crates/bevy_time/src/common_conditions.rs:40; crates/bevy_time/src/common_conditions.rs:110; crates/bevy_time/src/common_conditions.rs:170. Planned check: bash checks/requirement time HEB-248 (no runner yet)."
-  covers "8de98a0b-dd9a-4ed4-b29c-a8071c12fb0e" digest "sha256-ears-utf8-v1:23ce96648dfbbdf12fe0a0733c538735bb7fcec03e9b3a0438cef4d6fe462d94"
+  THE `hearth_time` SHALL PROVE "When a time-based run condition is evaluated, the Hearth time conditions shall tick their timer by the default clock delta, or the real clock delta for real variants, returning true for on_timer on each evaluation whose tick finishes its repeating timer at least once, for once_after_delay only on the evaluation whose tick finishes its once timer, and for repeating_after_delay on every evaluation from the one that finishes the delay onward."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/common_conditions.rs:39; crates/bevy_time/src/common_conditions.rs:40; crates/bevy_time/src/common_conditions.rs:110; crates/bevy_time/src/common_conditions.rs:170; crates/bevy_time/src/common_conditions.rs:79. Planned check: bash checks/requirement time HEB-248 (no runner yet)."
+  covers "8de98a0b-dd9a-4ed4-b29c-a8071c12fb0e" digest "sha256-ears-utf8-v1:5f0f76a52c80e48dfa2c31f3227acf9050fd4a6ce08e09e25345ffefd73d865c"
 end
 
 requirement Heb249PausedCondition:
@@ -3015,7 +3015,7 @@ requirement Heb251ManualTimeUpdateStrategies:
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/time/spec.md#requirement-heb-251-manual-time-update-strategies"
   THE `hearth_time` SHALL PROVE "Where the time update strategy is manual instant, manual duration or fixed timesteps, the Hearth time plugin shall update the real clock to the given instant, to its last update instant plus the given duration, or to its last update instant plus the fixed timestep times the given count, with a zero delta on the first update."
-  note "Bevy v0.20.1 reference: crates/bevy_time/src/lib.rs:186; crates/bevy_time/src/lib.rs:188; crates/bevy_time/src/lib.rs:185. Planned check: bash checks/requirement time HEB-251 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/lib.rs:185; crates/bevy_time/src/lib.rs:186; crates/bevy_time/src/lib.rs:188; crates/bevy_time/src/real.rs:100. Planned check: bash checks/requirement time HEB-251 (no runner yet)."
   covers "2fa6b5de-6052-40a5-9724-8398f9e03cdb" digest "sha256-ears-utf8-v1:b41f39b1268e47fd8af685162d833103f0622a597d984151526ca1813905ba78"
 end
 
@@ -3026,9 +3026,9 @@ requirement Heb252AutomaticTimeSource:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/time/spec.md#requirement-heb-252-automatic-time-source"
-  THE `hearth_time` SHALL PROVE "Where the time update strategy is automatic, the Hearth time plugin shall update the real clock with the next available instant from the time channel, falling back to the current host monotonic instant for an empty or absent channel."
-  note "Bevy v0.20.1 reference: crates/bevy_time/src/lib.rs:180; crates/bevy_time/src/lib.rs:163. Planned check: bash checks/requirement time HEB-252 (no runner yet)."
-  covers "894467a4-1882-4b43-a552-36222e0d9ff9" digest "sha256-ears-utf8-v1:1fee42aa7ef6062fba7e922096b69c8f11c5615cb840808b5d72dbba0e5181c9"
+  THE `hearth_time` SHALL PROVE "Where the time update strategy is automatic, the Hearth time plugin shall update the real clock with the next queued instant from the time channel, which exists only with the std feature, falling back to the current host monotonic instant for an empty or absent channel."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/lib.rs:180; crates/bevy_time/src/lib.rs:163; crates/bevy_time/src/lib.rs:183. Planned check: bash checks/requirement time HEB-252 (no runner yet)."
+  covers "894467a4-1882-4b43-a552-36222e0d9ff9" digest "sha256-ears-utf8-v1:0f6b673c9ac4d589425d277fdec50e7e736dc59e8d6e5eefbe2f8a53a673608c"
 end
 
 requirement Heb253DelayedCommands:
@@ -3039,7 +3039,7 @@ requirement Heb253DelayedCommands:
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/time/spec.md#requirement-heb-253-delayed-commands"
   THE `hearth_time` SHALL PROVE "When the elapsed time of the default clock reaches the submit time of a delayed command queue, the Hearth delayed command system shall append the queued commands to the world commands and despawn the queue entity."
-  note "Bevy v0.20.1 reference: crates/bevy_time/src/delayed_commands.rs:153; crates/bevy_time/src/delayed_commands.rs:55. Planned check: bash checks/requirement time HEB-253 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_time/src/delayed_commands.rs:153; crates/bevy_time/src/delayed_commands.rs:55; crates/bevy_time/src/lib.rs:88. Planned check: bash checks/requirement time HEB-253 (no runner yet)."
   covers "72aa56a2-c6dd-4ca0-a711-91076c0dae17" digest "sha256-ears-utf8-v1:9bfb9201ff5561708ea938346fb3fbc6157378389a45ff1f44c563f151c2c574"
 end
 
@@ -3062,9 +3062,9 @@ requirement Heb255SingleThreadedPoolBuilderSettings:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/tasks/spec.md#requirement-heb-255-single-threaded-pool-builder-settings"
-  THE `hearth_tasks` SHALL PROVE "Where the multi_threaded feature is disabled, the Hearth task pool builder shall accept and ignore thread count, stack size, thread name and thread callback settings and build a pool that runs every task on the calling thread and reports one thread."
-  note "Bevy v0.20.1 reference: crates/bevy_tasks/src/single_threaded_task_pool.rs:52; crates/bevy_tasks/src/single_threaded_task_pool.rs:103. Planned check: bash checks/requirement tasks HEB-255 (no runner yet)."
-  covers "4cfb9404-7946-4d39-9364-0fda97694936" digest "sha256-ears-utf8-v1:1997620fc6d788744b2eeed404c58513f806cc7628054723246ae096faa24c62"
+  THE `hearth_tasks` SHALL PROVE "Where the multi_threaded feature is disabled or the target is wasm32, the Hearth task pool builder shall accept and ignore thread count, stack size, thread name and thread callback settings and build a pool that runs every task on the calling thread and reports one thread."
+  note "Bevy v0.20.1 reference: crates/bevy_tasks/src/single_threaded_task_pool.rs:52; crates/bevy_tasks/src/single_threaded_task_pool.rs:103; crates/bevy_tasks/src/lib.rs:21; crates/bevy_tasks/src/lib.rs:101. Planned check: bash checks/requirement tasks HEB-255 (no runner yet)."
+  covers "4cfb9404-7946-4d39-9364-0fda97694936" digest "sha256-ears-utf8-v1:22d5bbaf7da705a3ab0d8048d41d283277a73171cd52a55cfdd4f9667003a554"
 end
 
 requirement Heb256NestedScopes:
@@ -3170,9 +3170,9 @@ requirement Heb264MainThreadTaskTicking:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-ecs-exec/specs/tasks/spec.md#requirement-heb-264-main-thread-task-ticking"
-  THE `hearth_tasks` SHALL PROVE "Where the target is not the web, when the global task pools are ticked on the main thread, the Hearth task pool registry shall call try_tick 100 times on the local executor of each of the three pools."
-  note "Bevy v0.20.1 reference: crates/bevy_tasks/src/usages.rs:99; crates/bevy_tasks/src/usages.rs:100. Planned check: bash checks/requirement tasks HEB-264 (no runner yet)."
-  covers "c7f08edb-be08-4cad-b935-0edfb11dd135" digest "sha256-ears-utf8-v1:ecb1b1e14b56ade88f7bf59607b348afbf6ed54d36580ac3e9b7edf9582a1cd5"
+  THE `hearth_tasks` SHALL PROVE "Where the target is not the web, when the global task pools are ticked on the main thread, the Hearth task pool registry shall run at most 100 tasks of the thread-local executor that the compute, async compute and IO pools share, and panic on an uninitialized pool among the three."
+  note "Bevy v0.20.1 reference: crates/bevy_tasks/src/usages.rs:89; crates/bevy_tasks/src/usages.rs:99; crates/bevy_tasks/src/usages.rs:100; crates/bevy_tasks/src/task_pool.rs:146; crates/bevy_tasks/src/task_pool.rs:606. Planned check: bash checks/requirement tasks HEB-264 (no runner yet)."
+  covers "c7f08edb-be08-4cad-b935-0edfb11dd135" digest "sha256-ears-utf8-v1:81607b93775c1135d1d460685d9396d706b991d1f166e2ac8cc9e9e752ff189c"
 end
 
 requirement Heb265AvailableParallelism:
@@ -3185,4 +3185,172 @@ requirement Heb265AvailableParallelism:
   THE `hearth_tasks` SHALL PROVE "The Hearth task pool shall report the available parallelism as the number of logical cores available to the process, falling back to 1 on a host that cannot report it or has no std."
   note "Bevy v0.20.1 reference: crates/bevy_tasks/src/lib.rs:131; crates/bevy_tasks/src/lib.rs:133; crates/bevy_tasks/src/lib.rs:136. Planned check: bash checks/requirement tasks HEB-265 (no runner yet)."
   covers "5fd01db2-ca3d-4a52-a874-5207ed73c925" digest "sha256-ears-utf8-v1:64cfc7ed00552357ac5887c7e42d078740153480d2658f556e037dc871ecc676"
+end
+
+requirement Heb266NativeConcurrentSystemExecution:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-executor/spec.md#requirement-heb-266-native-concurrent-system-execution"
+  THE `hearth_executor` SHALL PROVE "Where the target is native and the multi_threaded feature is enabled, when the multi-threaded executor has a ready system, the Hearth scheduler shall start it on a compute task pool thread alongside the running systems only for a system that is not exclusive, whose access and condition access conflict with no running system, and, for a non-send system, that finds the schedule thread free."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:531; crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:638; crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:667; crates/bevy_ecs/src/schedule/executor/mod.rs:48. Planned check: bash checks/requirement ecs-executor HEB-266 (no runner yet)."
+  covers "38dce675-f7ca-4611-9926-2d72b088acb3" digest "sha256-ears-utf8-v1:912aa4d15e19a792f3721e030b61d78c58bd7769e338c6b683e15d99553b1138"
+end
+
+requirement Heb267NativeMainThreadExecutorForNonSendSystems:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-executor/spec.md#requirement-heb-267-native-main-thread-executor-for-non-send-systems"
+  THE `hearth_executor` SHALL PROVE "Where the target is native and the multi_threaded feature is enabled, when the multi-threaded executor runs a non-send system, the Hearth scheduler shall run it on the thread of the MainThreadExecutor resource that the world holds, or on the thread that called the schedule run in the absence of that resource."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:267; crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:671; crates/bevy_ecs/src/schedule/executor/multi_threaded.rs:884; crates/bevy_tasks/src/task_pool.rs:336. Planned check: bash checks/requirement ecs-executor HEB-267 (no runner yet)."
+  covers "be53d7ce-2f33-4316-8696-7c4750cbfcce" digest "sha256-ears-utf8-v1:8f58e805e79926545d754427230ceae98daee461ad831b63e2c073deedb9ef4f"
+end
+
+requirement Heb268NativeParallelQueryBatches:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-query/spec.md#requirement-heb-268-native-parallel-query-batches"
+  THE `hearth_query` SHALL PROVE "Where the target is native and the multi_threaded feature is enabled, when a parallel query iteration runs, the Hearth query engine shall run the matched items in batches of the computed batch size (at least 1) as compute task pool tasks with one init call per batch, and with a single-thread pool run every item on the calling thread with one init call."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/query/par_iter.rs:103; crates/bevy_ecs/src/query/par_iter.rs:117; crates/bevy_ecs/src/query/par_iter.rs:134; crates/bevy_ecs/src/query/state.rs:1620. Planned check: bash checks/requirement ecs-query HEB-268 (no runner yet)."
+  covers "df177a4d-4223-40ba-a5ed-855fc6ba3329" digest "sha256-ears-utf8-v1:bdbf16cfe82f019c8be86c51b93bdffaccc95dd22208776eaa40420a11ee436d"
+end
+
+requirement Heb269NativeTaskPoolThreads:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-exec/specs/tasks/spec.md#requirement-heb-269-native-task-pool-threads"
+  THE `hearth_tasks` SHALL PROVE "Where the target is native and the multi_threaded feature is enabled, when a task pool is built, the Hearth task pool builder shall start the configured number of threads (by default the available parallelism), name thread i \"<thread_name> (i)\", or \"TaskPool (i)\" without a thread name, and give each thread any configured stack size."
+  note "Bevy v0.20.1 reference: crates/bevy_tasks/src/task_pool.rs:54; crates/bevy_tasks/src/task_pool.rs:60; crates/bevy_tasks/src/task_pool.rs:67; crates/bevy_tasks/src/task_pool.rs:162; crates/bevy_tasks/src/task_pool.rs:180. Planned check: bash checks/requirement tasks HEB-269 (no runner yet)."
+  covers "5d9b541e-e850-40e7-8c92-ae6f5428ae8b" digest "sha256-ears-utf8-v1:b2fc5ed6f93f069c415f86032944621065dbc7e3cb80c382a99793f8710c802a"
+end
+
+requirement Heb270NativeTaskPoolThreadCallbacksAndShutdown:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-exec/specs/tasks/spec.md#requirement-heb-270-native-task-pool-thread-callbacks-and-shutdown"
+  THE `hearth_tasks` SHALL PROVE "Where the target is native and the multi_threaded feature is enabled, the Hearth task pool shall call the spawn callback once on each pool thread before that thread runs a task, and on drop of the pool signal shutdown, call the destroy callback once on each thread at its end, and wait for every thread to end."
+  note "Bevy v0.20.1 reference: crates/bevy_tasks/src/task_pool.rs:76; crates/bevy_tasks/src/task_pool.rs:99; crates/bevy_tasks/src/task_pool.rs:197; crates/bevy_tasks/src/task_pool.rs:616; crates/bevy_tasks/src/task_pool.rs:748. Planned check: bash checks/requirement tasks HEB-270 (no runner yet)."
+  covers "7daf8c5a-ac2d-4cea-9c3d-7933454f7ddb" digest "sha256-ears-utf8-v1:5642f8269a4ec553fb56445d7552eaa3bd217cdf66f6f185bc359cce404345f2"
+end
+
+requirement Heb271NativeThreadExecutorOwnership:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-exec/specs/tasks/spec.md#requirement-heb-271-native-thread-executor-ownership"
+  THE `hearth_tasks` SHALL PROVE "Where the target is native and the multi_threaded feature is enabled, the Hearth thread executor shall give out a ticker only on the thread that created it and report two thread executors as the same only for one identical executor."
+  note "Bevy v0.20.1 reference: crates/bevy_tasks/src/thread_executor.rs:76; crates/bevy_tasks/src/thread_executor.rs:87; crates/bevy_tasks/src/thread_executor.rs:110. Planned check: bash checks/requirement tasks HEB-271 (no runner yet)."
+  covers "e1329e3b-ec4f-4cae-8e5c-5030f217732d" digest "sha256-ears-utf8-v1:1d5208cf64aeb62aa38479f0e229e20bb791fbe85b0093451def20cbc5ac8298"
+end
+
+requirement Heb272OptInErrorStackCapture:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-errors/spec.md#requirement-heb-272-opt-in-error-stack-capture"
+  THE `hearth_errors` SHALL PROVE "Where the backtrace feature is enabled, when an error is created, the Hearth error type shall store the stack supplied to new_with_backtrace, or otherwise the host call stack captured at the creation point, through the C host on native and through JavaScript Error.stack via the bridge on wasm-gc."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/error/bevy_error.rs:31; crates/bevy_ecs/src/error/bevy_error.rs:106; crates/bevy_ecs/src/error/bevy_error.rs:548. Planned check: bash checks/requirement ecs-errors HEB-272 (no runner yet)."
+  covers "c73f9aaf-58fb-4795-85a9-dce17fa5fbf7" digest "sha256-ears-utf8-v1:803b428444fa3aabf17ab08cfd23512021fe049cb88a8769fbb0b52cb3def08b"
+end
+
+requirement Heb273FilteredErrorStackPrinting:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-errors/spec.md#requirement-heb-273-filtered-error-stack-printing"
+  THE `hearth_errors` SHALL PROVE "Where the backtrace feature is enabled, when an error holding a captured stack is displayed, the Hearth error type shall print the stack after the message and, with BEVY_BACKTRACE set to anything but full, leave out the frames of stack capture and error conversion, stop at the first runner entry or observer invoke frame, and end with the filter note."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/error/bevy_error.rs:208; crates/bevy_ecs/src/error/bevy_error.rs:215; crates/bevy_ecs/src/error/bevy_error.rs:245; crates/bevy_ecs/src/error/bevy_error.rs:593; crates/bevy_ecs/src/error/bevy_error.rs:720. Planned check: bash checks/requirement ecs-errors HEB-273 (no runner yet)."
+  covers "a0972087-5b39-4c45-af2e-d6d719a62d81" digest "sha256-ears-utf8-v1:f4caceefe73660ce9814440ab201b09125f2550f40961d32adad09ba9126e53c"
+end
+
+requirement Heb274ErrorPanicHookAfterAPrintedStack:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-errors/spec.md#requirement-heb-274-error-panic-hook-after-a-printed-stack"
+  THE `hearth_errors` SHALL PROVE "Where the backtrace feature is enabled, when a panic occurs on a thread right after that thread printed a filtered error stack while panicking, the Hearth error panic hook shall print only the panic message and skip the previously installed hook for that panic."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/error/bevy_error.rs:254; crates/bevy_ecs/src/error/bevy_error.rs:604. Planned check: bash checks/requirement ecs-errors HEB-274 (no runner yet)."
+  covers "9307b6cf-2efa-472c-a084-e9a9dc22b85b" digest "sha256-ears-utf8-v1:a0e1e65207dc3a8f0ca40f61fd72cc785c851316afd8b24d028904d4c8f9365b"
+end
+
+requirement Heb275ErrorLocationFallback:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-errors/spec.md#requirement-heb-275-error-location-fallback"
+  THE `hearth_errors` SHALL PROVE "If the host reports no call stack for an error, then the Hearth error type shall keep the creation source location and the context chain of the error and print them where the stack would be printed."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/error/bevy_error.rs:213; crates/bevy_ecs/src/error/bevy_error.rs:556. Planned check: bash checks/requirement ecs-errors HEB-275 (no runner yet)."
+  covers "501a39fa-e9f9-4930-9d96-e3e4d0de8dd4" digest "sha256-ears-utf8-v1:22d9d9e55e9e963981d69ec8fd4318c2ff49b1122c1fdf910ef43a41382e0452"
+end
+
+requirement Heb276RecoverableCommandPanicErrors:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-commands/spec.md#requirement-heb-276-recoverable-command-panic-errors"
+  THE `hearth_commands` SHALL PROVE "If a command raises a panic error while the command queue is applied to a world, then the Hearth command queue shall pass it to the fallback error handler with a Command context naming the command and a message containing \"Command panicked\", and continue with the remaining commands after the handler returns, including the commands that the failing command queued before it raised."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/world/command_queue.rs:139; crates/bevy_ecs/src/world/command_queue.rs:349; crates/bevy_ecs/src/world/command_queue.rs:530; crates/bevy_ecs/src/world/command_queue.rs:593. Planned check: bash checks/requirement ecs-commands HEB-276 (no runner yet)."
+  covers "68cfba14-47d4-4db4-a056-836f8316d955" digest "sha256-ears-utf8-v1:8ab09122945e46f2a0ced434e6a05b87d8d2e70fa7c57b1ec63b6aa5e06b4fde"
+end
+
+requirement Heb277FatalPanicsStopTheApp:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-exec/specs/ecs-executor/spec.md#requirement-heb-277-fatal-panics-stop-the-app"
+  THE `hearth_executor` SHALL PROVE "If a system, condition or command aborts with a fatal panic, then the Hearth runtime shall end the program on native and trap the wasm-gc instance without running any further system or command and without calling the error handler."
+  note "Bevy v0.20.1 reference: crates/bevy_ecs/src/schedule/executor/single_threaded.rs:283; crates/bevy_ecs/src/world/command_queue.rs:508. Planned check: bash checks/requirement ecs-executor HEB-277 (no runner yet)."
+  covers "a7ceb971-af16-4e3c-87a1-898264b7e075" digest "sha256-ears-utf8-v1:164a05089253f9a97d6de8464f07f15b2c207467b1428d4a45c53e3db86cc8e0"
+end
+
+requirement Heb278ErrorPanicHookOnNativeTargets:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-exec/specs/app/spec.md#requirement-heb-278-error-panic-hook-on-native-targets"
+  THE `hearth_app` SHALL PROVE "Where the std and error_panic_hook features are enabled on a target other than the web, when the panic handler plugin is built for the first time in the process, the Hearth panic handler plugin shall replace the current panic hook with the error panic hook wrapping that hook."
+  note "Bevy v0.20.1 reference: crates/bevy_app/src/panic_handler.rs:41; crates/bevy_app/src/panic_handler.rs:53; crates/bevy_app/src/panic_handler.rs:55; crates/bevy_ecs/src/error/bevy_error.rs:604. Planned check: bash checks/requirement app HEB-278 (no runner yet)."
+  covers "9fe166e3-e380-40d9-8a24-a3df00da7133" digest "sha256-ears-utf8-v1:f44508057f6f2840c8e7d5c25b5bc3816fef2836050e35d8eec4560df7a6a3c1"
+end
+
+requirement Heb279ScheduleRunnerLoopOnTheWeb:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-ecs-exec/specs/app/spec.md#requirement-heb-279-schedule-runner-loop-on-the-web"
+  THE `hearth_app` SHALL PROVE "Where the wasm-gc target is used, when the schedule runner runs in loop mode, the Hearth schedule runner shall return the success exit value at once and then update the app from host timer callbacks until an update reports an exit, scheduling each next update after the unused part of the wait duration, or after 1 millisecond with no wait left."
+  note "Bevy v0.20.1 reference: crates/bevy_app/src/schedule_runner.rs:120; crates/bevy_app/src/schedule_runner.rs:131; crates/bevy_app/src/schedule_runner.rs:140; crates/bevy_app/src/schedule_runner.rs:158. Planned check: bash checks/requirement app HEB-279 (no runner yet)."
+  covers "75a751f4-e271-441d-b168-4780700e97b3" digest "sha256-ears-utf8-v1:8b23c6f001a05ea5d22d9a59a789f65679d0b8db56e51cfa38003748c367ac50"
 end

@@ -22,9 +22,9 @@ Source: Bevy v0.20.1 `crates/bevy_tasks/src/task_pool.rs:423`, `crates/bevy_task
 
 ### Requirement: HEB-255 Single-threaded pool builder settings
 
-Where the multi_threaded feature is disabled, the Hearth task pool builder shall accept and ignore thread count, stack size, thread name and thread callback settings and build a pool that runs every task on the calling thread and reports one thread.
+Where the multi_threaded feature is disabled or the target is wasm32, the Hearth task pool builder shall accept and ignore thread count, stack size, thread name and thread callback settings and build a pool that runs every task on the calling thread and reports one thread.
 
-Source: Bevy v0.20.1 `crates/bevy_tasks/src/single_threaded_task_pool.rs:52`, `crates/bevy_tasks/src/single_threaded_task_pool.rs:103`.
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/single_threaded_task_pool.rs:52`, `crates/bevy_tasks/src/single_threaded_task_pool.rs:103`, `crates/bevy_tasks/src/lib.rs:21`, `crates/bevy_tasks/src/lib.rs:101`.
 
 #### Scenario: Acceptance
 
@@ -184,13 +184,15 @@ Source: Bevy v0.20.1 `crates/bevy_tasks/src/usages.rs:16`, `crates/bevy_tasks/sr
 
 ### Requirement: HEB-264 Main-thread task ticking
 
-Where the target is not the web, when the global task pools are ticked on the main thread, the Hearth task pool registry shall call try_tick 100 times on the local executor of each of the three pools.
+Where the target is not the web, when the global task pools are ticked on the main thread, the Hearth task pool registry shall run at most 100 tasks of the thread-local executor that the compute, async compute and IO pools share, and panic on an uninitialized pool among the three.
 
-Source: Bevy v0.20.1 `crates/bevy_tasks/src/usages.rs:99`, `crates/bevy_tasks/src/usages.rs:100`.
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/usages.rs:89`, `crates/bevy_tasks/src/usages.rs:99`, `crates/bevy_tasks/src/usages.rs:100`, `crates/bevy_tasks/src/task_pool.rs:146`, `crates/bevy_tasks/src/task_pool.rs:606`.
+
+Deviation from Bevy v0.20.1: all three pools hand back the same thread-local LOCAL_EXECUTOR, so Bevy's loop ticks that one executor 300 times per call, contradicting its documentation "a maximum of 100 local tasks per executor per call"; Hearth runs at most 100, citing `crates/bevy_tasks/src/usages.rs:81`, `crates/bevy_tasks/src/task_pool.rs:146`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** initialized compute, async compute and IO pools, with 150 single-poll local tasks on the compute local executor
+- **GIVEN** initialized compute, async compute and IO pools, with 150 single-poll local tasks on the main thread's local executor
 - **WHEN** the main-thread tick runs once
 - **THEN** exactly 100 of those tasks ran
 
@@ -217,3 +219,81 @@ Source: Bevy v0.20.1 `crates/bevy_tasks/src/lib.rs:131`, `crates/bevy_tasks/src/
 - **GIVEN** a fault-injected Hearth build that breaks HEB-265
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEB-265 fails
+
+### Requirement: HEB-269 Native task pool threads
+
+Where the target is native and the multi_threaded feature is enabled, when a task pool is built, the Hearth task pool builder shall start the configured number of threads (by default the available parallelism), name thread i "<thread_name> (i)", or "TaskPool (i)" without a thread name, and give each thread any configured stack size.
+
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/task_pool.rs:54`, `crates/bevy_tasks/src/task_pool.rs:60`, `crates/bevy_tasks/src/task_pool.rs:67`, `crates/bevy_tasks/src/task_pool.rs:162`, `crates/bevy_tasks/src/task_pool.rs:180`.
+
+Ruling: council Q1/EXC-HEB-001 (modify) and Q2; the native half is required, pending the C FFI thread and GC probe; a measured probe failure narrows it through EXC-HEB-001.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a native build with the multi_threaded feature and a builder with 3 threads and thread name Compute
+- **WHEN** the pool is built and each thread reports its name
+- **THEN** thread_num is 3 and the names are Compute (0), Compute (1) and Compute (2)
+
+#### Scenario: Defaults
+
+- **GIVEN** a builder with no settings on a host that reports 8 logical cores
+- **WHEN** the pool is built
+- **THEN** thread_num is 8 and the threads are named TaskPool (0) to TaskPool (7)
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks HEB-269
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEB-269 fails
+
+### Requirement: HEB-270 Native task pool thread callbacks and shutdown
+
+Where the target is native and the multi_threaded feature is enabled, the Hearth task pool shall call the spawn callback once on each pool thread before that thread runs a task, and on drop of the pool signal shutdown, call the destroy callback once on each thread at its end, and wait for every thread to end.
+
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/task_pool.rs:76`, `crates/bevy_tasks/src/task_pool.rs:99`, `crates/bevy_tasks/src/task_pool.rs:197`, `crates/bevy_tasks/src/task_pool.rs:616`, `crates/bevy_tasks/src/task_pool.rs:748`.
+
+Ruling: council Q1/EXC-HEB-001 (modify) and Q2; the native half is required, pending the C FFI thread and GC probe; a measured probe failure narrows it through EXC-HEB-001.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a native build with the multi_threaded feature, a counter at 0 and a pool of 10 threads whose spawn callback adds 1
+- **WHEN** the pool is built and all threads have started
+- **THEN** the counter is 10, and it stays 10 after the pool is dropped
+
+#### Scenario: Destroy callback
+
+- **GIVEN** the counter at 10 and a pool of 20 threads whose destroy callback subtracts 1
+- **WHEN** the pool is built and then dropped
+- **THEN** the counter is still 10 before the drop and -10 after it (Bevy test test_thread_callbacks)
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks HEB-270
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEB-270 fails
+
+### Requirement: HEB-271 Native thread executor ownership
+
+Where the target is native and the multi_threaded feature is enabled, the Hearth thread executor shall give out a ticker only on the thread that created it and report two thread executors as the same only for one identical executor.
+
+Source: Bevy v0.20.1 `crates/bevy_tasks/src/thread_executor.rs:76`, `crates/bevy_tasks/src/thread_executor.rs:87`, `crates/bevy_tasks/src/thread_executor.rs:110`.
+
+Ruling: council Q1/EXC-HEB-001 (modify) and Q2; the native half is required, pending the C FFI thread and GC probe; a measured probe failure narrows it through EXC-HEB-001.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a native build with the multi_threaded feature and a thread executor created on thread A
+- **WHEN** a ticker is requested on thread A and on thread B
+- **THEN** thread A gets a ticker and thread B gets none
+
+#### Scenario: Identity
+
+- **GIVEN** two thread executors X and Y
+- **WHEN** is_same is called for (X, X) and (X, Y)
+- **THEN** the results are true and false
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks HEB-271
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEB-271 fails

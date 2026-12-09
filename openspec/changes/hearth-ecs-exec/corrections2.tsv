@@ -1,0 +1,280 @@
+id	before	change	ruling	note
+HEB-001	correct	none	-	cursor loop iter.rs:3158 skips empty tables, filter_fetch per row iter.rs:3182; cites verified
+HEB-002	correct	none	-	into_readonly query.rs:578 via as_transmuted_state state.rs:127, same matched archetypes; verified
+HEB-003	correct	none	-	query() calls update_archetypes state.rs:355, new_archetype state.rs:647; manual scenario right; verified
+HEB-004	correct	none	-	validate_world panics state.rs:633-637 Encountered a mismatched World; verified
+HEB-005	correct	none	-	get_inner: get_spawned NotSpawned query.rs:1877, QueryDoesNotMatch query.rs:1928; variants in query/error.rs:16-19; verified
+HEB-006	correct	none	-	get_many_inner zips in input order query.rs:2177; read-only skips dup check query.rs:1776; verified
+HEB-007	correct	none	-	pairwise loop returns AliasedMutability query.rs:2107-2108; verified
+HEB-008	correct	none	-	count query.rs:2423, is_empty 2356, contains 2391 use same filters (as_nop); verified
+HEB-009	correct	none	-	cursor advance iter.rs:2878, assert K != 0 iter.rs:2831; verified
+HEB-010	correct	none	-	fetch_next_aliased_unchecked_internal NotSpawned iter.rs:1523, QueryDoesNotMatch iter.rs:1568; verified
+HEB-011	correct	none	-	QueryManyMatchedIter::next loops past Err iter.rs:2408; verified
+HEB-012	correct	none	-	QueryManyUnwrappedIter::next maps Result::unwrap iter.rs:2308; verified
+HEB-013	partial	citation	Q5-rule	Added Known Bevy quirk: sort_impl uses world.last_change_tick/change_tick (iter.rs:1022,1040, state.rs:430) not iterator ticks; copy-bevy
+HEB-014	correct	none	-	panic only when cursor holds entities iter.rs:1010-1011; empty-query scenario matches doc iter.rs:995; verified
+HEB-015	correct	none	-	par_iter fold sequential (wasm32 or no multi_threaded) par_iter.rs:100 else par_fold_init :120; count same either way, no Where needed
+HEB-016	correct	none	-	QueryContiguousIter::next skips empty tables iter.rs:1181, fetch_contiguous :1203; F is ArchetypeFilter; verified
+HEB-017	correct	none	-	is_dense check iter.rs:1157, ok_or QueryNotDenseError query.rs:1577; verified
+HEB-018	correct	none	-	transmute copies matched storage state.rs:758, assert subset :729; transmute_lens passes () query.rs:2611, doc :2445; verified
+HEB-019	correct	none	-	assert is_subset panic state.rs:729 after clear_writes for read-only :715; verified
+HEB-020	correct	none	-	join intersects matched tables/archetypes state.rs:884-885, uses NewF; verified
+HEB-021	correct	none	-	world mismatch panic state.rs:818, clear_writes :843, assert is_subset :868; verified
+HEB-022	correct	none	-	with_id builder.rs:151, without_id :163, optional :186, from_builder takes builder access state.rs:318; verified
+HEB-023	correct	none	-	Option set_archetype matches fetch.rs:3249, fetch then().flatten :3343, always matches :3309; verified
+HEB-024	correct	none	-	Has set_archetype contains fetch.rs:3494, fetch Some :3557, always matches :3531; verified
+HEB-025	correct	none	-	AnyOf matches OR fetch.rs:3851, per-member fetch :3901, None only if all None :3909; verified
+HEB-026	partial	statement,scenario	-	spawned_by is MaybeLocation (track_location); statement and scenario now name the track_location feature; fetch.rs:905, is_spawned_after :792
+HEB-027	correct	none	-	Spawned filter_fetch spawn tick is_newer_than(last_run,this_run) filter.rs:1311; verified
+HEB-028	partial	statement,scenario	-	Allow adds archetypal access filter.rs:651, so modify_access skips the Without entity_disabling.rs:228; Allow drops the exclusion, not filters; statement and scenario fixed
+HEB-029	correct	none	-	NestedQuery needs ReadOnlyQueryData fetch.rs:3052, no component access, init_nested_access :3102, always matches :3125; verified
+HEB-030	correct	none	-	derive fetch builds record with ? per field query_data.rs:549; verified
+HEB-031	correct	none	-	Single get_param returns skipped system_param.rs:382,385; system.rs:400 maps to Skipped; executor ignores Skipped multi_threaded.rs:877; verified
+HEB-032	correct	none	-	Populated is_empty -> skipped system_param.rs:427-428; test executor/mod.rs:375; verified
+HEB-033	correct	none	-	is_compatible access.rs:433 checks writes vs reads both ways; reads include writes via add_write access.rs:295
+HEB-034	correct	none	-	get_conflicts access.rs:447-451 unions both write x read intersections, All when not finite; scenarios match
+HEB-035	correct	none	-	FilteredAccess::is_compatible access.rs:804 all-pairs is_ruled_out_by access.rs:953; self-contradicting clause not ruled out
+HEB-036	correct	none	-	FilteredAccessSet coarse then pairwise access.rs:1019-1036; resource read/write share With IS_RESOURCE access.rs:1065, conflict holds
+HEB-037	correct	citation	-	scenario values match InvertibleComponentIdSet ops; added difference access.rs:160 and is_subset access.rs:212 to cites
+HEB-038	correct	none	-	try_iter_access access.rs:535 errs when reads not finite, records both inverted flags access.rs:560
+HEB-039	partial	citation	-	except list comes from read_all then remove_read fetch.rs:1538-1540 (remove_read clears write too access.rs:311); cites added
+HEB-040	correct	none	-	SystemAccess::is_compatible system/access.rs:54-58: None compatible with all, Exclusive conflicts, Shared uses access sets
+HEB-041	correct	none	-	require_shared panics B0002 on Exclusive system/access.rs:184; require_exclusive panics unless None system/access.rs:206; no cfg gate
+HEB-042	correct	none	-	Checked get_param fetch function_system.rs:718 and func.run :733; statement and cites match.
+HEB-043	correct	none	-	Non-exclusive last_run=start tick :741 (tick incremented at :710); exclusive increment after run :739; SystemChangeTick system_param.rs:1645.
+HEB-044	correct	none	-	DebugName::type_name via SystemMeta::new function_system.rs:46,585; with_name :548; placeholder without debug feature bevy_utils debug_info.rs:11.
+HEB-045	correct	none	-	is_exclusive branch function_system.rs:695, flush :738, can_run gate multi_threaded.rs:533, require_exclusive_access system_param.rs:837.
+HEB-046	correct	none	-	run_system_once initialize/run system.rs:362-363; System::run applies deferred only after Ok system.rs:111.
+HEB-047	correct	none	-	RunSystemError From: Skipped on skipped flag system.rs:402, else Failed :404; test run_system_once_invalid_params :477.
+HEB-048	correct	none	-	In wrap input.rs:121, from_inner function_system.rs:690, run passes In::wrap :977-984.
+HEB-049	correct	none	-	WithInputWrapper run_unsafe schedule_system.rs:69, FromWorld at initialize :179; scenario values from mod.rs tests with_input (42->43), with_input_from (5->6).
+HEB-050	correct	none	-	Pipe run_unsafe combinator.rs:513-514: a output feeds b, b output returned.
+HEB-051	correct	none	-	a.run_unsafe? combinator.rs:513 ends pipe; tests executor/mod.rs:698,713,728,743 pin Failed/Skipped results.
+HEB-052	correct	none	-	CombinatorSystem::initialize extends a with b combinator.rs:236 and adds FallbackErrorHandler read :243.
+HEB-053	partial	statement	-	Pass-through holds only for FnMut adapters (run_system(input).map(self) adapter_system.rs:207); custom Adapt impls may handle errors. Narrowed to mapping function adapter.
+HEB-054	correct	none	-	Members checked on access clone system_param.rs:603, eager validation :637, pN panics on refetch failure :663.
+HEB-055	correct	none	-	B0001 panic query/state.rs:216, B0002 Res system_param.rs:701, should_panic test system/mod.rs:862.
+HEB-056	partial	statement,citation	-	Final apply at schedule end only if apply_final_deferred (default true) single_threaded.rs:165, multi_threaded.rs:294; stated as default final step, cite added.
+HEB-057	partial	statement,scenario,citation	-	Codex fix applied: spawn_on_external multi_threaded.rs:671 runs on MainThreadExecutor thread if the resource exists :267, else schedule thread; one at a time :537.
+HEB-058	correct	none	-	Executors drop Skipped: single_threaded.rs:138 matches only Failed, multi_threaded.rs:877 Ok for skipped.
+HEB-059	correct	none	-	Failed goes to error_handler with ErrorContext::System name single_threaded.rs:141, multi_threaded.rs:867.
+HEB-060	correct	none	-	If::get_param sets e.skipped=true on inner error system_param.rs:1818.
+HEB-061	correct	none	-	Option get_param .ok() system_param.rs:1678; Result get_param Ok(inner result) :1720.
+HEB-062	partial	statement	-	downcast also yields none when inner get_param fails (.ok()) system_param.rs:2538; statement now states it.
+HEB-063	correct	none	-	derive init_access delegates to fields macros lib.rs:460; field error rewrapped with Self, field name, skipped kept :482.
+HEB-064	correct	none	-	SystemState get increments tick function_system.rs:439, stores last_run only after successful fetch :458; test mod.rs:1347.
+HEB-065	correct	none	-	BuilderSystem initialize build_state builder.rs:438, LocalBuilder build :800, test local_builder :984.
+HEB-066	correct	none	-	B0002 panics FilteredResources system_param.rs:2688, Mut :2733; test builder.rs:1349 (types deprecated in 0.20).
+HEB-067	correct	none	-	run_system_with initialize once system_registry.rs:711, run :725, queue_deferred+flush :726,737.
+HEB-068	partial	statement,citation	-	Added MissingRegisteredSystemComponent case system_registry.rs:701; SystemMissing also after a panicked run (doc :871).
+HEB-069	partial	statement,citation	-	Added reinsert of RegisteredSystem when entity exists without it system_registry.rs:782; re-register if entity gone :787.
+HEB-070	correct	none	-	Drop pushes entity system_registry.rs:228; cleanup try_despawn :113; test despawn_unused :1391.
+HEB-071	correct	none	-	spawn allocs id at commands/mod.rs:269 and queued spawn_at_with_caller at :274 uses it; verified.
+HEB-072	correct	none	-	get_entity errs only on Invalid via Entities::get entity/mod.rs:876; ValidButNotSpawned is Ok; get_spawned_entity :418 errors. Verified.
+HEB-073	correct	none	-	insert Replace entity_command.rs:150, remove :227, EntityCommands::insert mod.rs:1412; verified.
+HEB-074	correct	none	-	insert_if_new is InsertMode::Keep mod.rs:1460; inserts missing, keeps held; verified.
+HEB-075	partial	citation	-	is_none_or check mod.rs:1489, insert :1492 verified; dropped cite mod.rs:814 (resource variant, not entity behaviour).
+HEB-076	partial	scenario,citation	-	EntityCommands::queue mod.rs:1933 -> handle_error command.rs:95 -> fallback; error is EntityMutableFetchError::NotSpawned, scenario renamed; cite added.
+HEB-077	correct	none	-	try_insert/try_despawn use queue_silenced -> ignore_error command.rs:112 drops every error; verified.
+HEB-078	correct	none	-	queue_handled -> handle_error_with command.rs:76 calls given handler, not fallback; verified mod.rs:616, :1980.
+HEB-079	correct	none	-	insert overwrites command.rs:177; init uses insert_resource_if_not_exists world/mod.rs:2047; remove :184; verified.
+HEB-080	correct	none	-	remove_with_requires uses contributed bundle world_mut.rs:1387; verified.
+HEB-081	partial	statement,scenario	-	retain keeps bundle contributed (required) components world_mut.rs:1447 and doc :1421; statement fixed, required-components scenario added.
+HEB-082	partial	statement,citation	-	despawn_all despawns matches via despawn_no_free world/mod.rs:1740 which cascades to linked related entities; dropped "no other entity" claim.
+HEB-083	correct	none	-	and_modify only if present mod.rs:2355; or_insert = insert_if_new :2378; scenario values verified.
+HEB-084	partial	statement,scenario	-	Added documented panic on missing target (world_mut.rs:2304, entity_command.rs:353) and scenario; move via move_components(true) :2310.
+HEB-085	correct	none	-	spawn_batch command.rs:140; insert_batch collects invalid entities world/mod.rs:2785,2826 into one TryInsertBatchError -> fallback; verified.
+HEB-086	partial	statement,scenario,citation	-	Commands::run_schedule wraps with handle_error_with(warn) mod.rs:1242, so missing schedule warns not panics; added branch, scenario, cite.
+HEB-087	correct	none	-	EntityCommands::despawn queue_handled(warn) mod.rs:1883; warn handler handler.rs:171; verified.
+HEB-088	correct	none	-	cfg(feature debug) entity_command.rs:396-411 logs id, Name, sorted names (:374) at info; verified.
+HEB-089	correct	none	-	cfg(not debug) entity_command.rs:376-392 logs id, Name, component count at info; verified.
+HEB-090	correct	none	-	append moves bytes command_queue.rs:194; apply flushes world then runs from cursor 0 :183-189, :333; verified.
+HEB-091	correct	none	-	Drop warns when non-empty and warn_on_unapplied command_queue.rs:216; silence :210; Default sets true :64; verified.
+HEB-092	correct	none	-	SystemBuffer apply drains all thread queues parallel_scope.rs:64-65, queue appends :74; verified.
+HEB-093	correct	none	-	DeferredWorld commands() deferred_world.rs:79, get_mut :89, resource_mut :469; no direct structural API; verified.
+HEB-094	correct	none	-	is_newer_than tick.rs:63-66 capped wrapping distances, strict >; scenario 5/4294967290/2 gives 11>3 and 11=11
+HEB-095	correct	none	-	is_changed -> is_changed_after(last_run) traits.rs:377,391 using is_newer_than tick.rs:66
+HEB-096	correct	none	-	is_added -> is_added_after(last_run) traits.rs:372,384
+HEB-097	correct	none	-	DerefMut calls set_changed traits.rs:497; set_changed writes this_run traits.rs:448
+HEB-098	correct	none	-	bypass returns value without tick writes traits.rs:489, params.rs:1545, params.rs:1094
+HEB-099	correct	none	-	map_unchanged/filter_map/try_map copy ticks traits.rs:567-592; DerefMut of mapped Mut marks changed
+HEB-100	correct	none	-	as_mut params.rs:1410 and set_changed params.rs:1515 write this_run; with_type params.rs:1457 keeps ticks; summary gap handled in HEB-103
+HEB-101	partial	statement,scenario,citation	Q5-rule	named track_location feature maybe_location.rs:25; fix: contiguous mark_all_as_changed lacks track_caller, records params.rs:476 not caller
+HEB-102	correct	none	-	ContiguousMut DerefMut params.rs:1275 calls mark_all_as_changed params.rs:481 setting each changed tick and summary to this_run
+HEB-103	partial	statement,scenario,citation	Q5-rule	codex applied: set_last_changed stamps summary with run tick traits.rs:472 (quirk); fix: MutUntyped skips summary params.rs:1514 vs column.rs:498 doc
+HEB-104	correct	none	-	write id = message_count then +1 messages.rs:131,144; batch ids from last_count :376.
+HEB-105	correct	none	-	read() -> read_mut over shared buffers message_mutator.rs:68; a then b iter_mut mut_iterators.rs:72.
+HEB-106	correct	none	-	missed = oldest_message_count - last message_cursor.rs:132; saturating start indices iterators.rs:57; scenario checked against update() messages.rs:193.
+HEB-107	correct	none	-	drain resets start counts and chains a then b messages.rs:247-253.
+HEB-108	correct	none	-	clear sets last_message_count to message_count message_cursor.rs:144.
+HEB-109	correct	none	-	len = message_count - last capped at messages.len() message_cursor.rs:120.
+HEB-110	correct	none	-	par_read cfg multi_threaded message_cursor.rs:105; wasm32 sequential, native batched iterators.rs:221-246; marked read after :253.
+HEB-111	partial	statement	-	previously_updated = has_changed || !previously_updated message_registry.rs:79-80: carry-over swap only after a swap caused by a change, not after any swap.
+HEB-112	correct	none	-	Default Always message_registry.rs:35; signal sets Ready update.rs:22; update sets Waiting :36; condition false only in Waiting :53.
+HEB-113	correct	none	-	deregister_messages retains other entries and removes resource message_registry.rs:87-93.
+HEB-114	correct	none	-	iter_current_update_messages iterates messages_b only messages.rs:265; get_message :270.
+HEB-115	correct	none	-	empty reader -> skipped error message_reader.rs:183; Skipped system.rs:400; executor handles only Failed single_threaded.rs:138.
+HEB-116	partial	statement,scenario,citation	-	Applied codex: propagating event retargets via set_event_target trigger.rs:317, globals rerun per hop (test observer_propagating_world). Added propagation scenario.
+HEB-117	partial	statement,citation	-	Applied codex: last_trigger_id dedup only in observer_system_runner runner.rs:51; with_dynamic_runner distributed_storage.rs:239 is called per matching component (trigger.rs:482).
+HEB-118	correct	none	-	trigger_dynamic globals only mod.rs:171; _targets adds entity observers mod.rs:223; _targets_components adds component and entity-component observers mod.rs:284.
+HEB-119	correct	none	-	unregister_observer retains other entries and removes ObservedBy when empty mod.rs:397-399; queued from on_remove distributed_storage.rs:384.
+HEB-120	correct	none	-	despawned_watched_entities counted distributed_storage.rs:527; despawn only when equal to watched count :535.
+HEB-121	correct	none	-	Conditions AND-folded runner.rs:63, skip at :66; failing condition run maps to false condition.rs:42.
+HEB-122	correct	none	-	propagate flag checked before each hop trigger.rs:305; current target observers still run; propagate setter system_param.rs:140.
+HEB-123	correct	none	-	trigger_ref passes caller pointer mod.rs:85; each runner gets event.reborrow() trigger.rs:202.
+HEB-124	correct	none	-	Failed errors go to state.error_handler or fallback_error_handler runner.rs:110-113; with_error_handler distributed_storage.rs:333.
+HEB-125	correct	none	-	hook_on_add queues command distributed_storage.rs:455 asserting !is_exclusive with system name :471; test runner.rs:181.
+HEB-126	correct	none	-	get_param ? function_system.rs:719; skipped errors become Skipped system.rs:400 and are dropped; Failed to handler runner.rs:110; test observer_invalid_params.
+HEB-127	correct	none	-	No flush in World::trigger mod.rs:110; queue_deferred runner.rs:122; Bevy test flushes before assert mod.rs:1514.
+HEB-128	correct	none	-	caller from TriggerContext system_param.rs:109, set deferred_world.rs:779; MaybeLocation only real with track_location.
+HEB-129	correct	none	-	add_observers(true) installs custom ObservedBy clone entity_cloning.rs:17; pushes clone into descriptor :45 and cache maps.
+HEB-130	partial	scenario	-	match_severity handler.rs:129; log text handler.rs:96 uses DebugName, placeholder without debug feature; scenario now needs debug and type path.
+HEB-131	correct	none	-	From<E> sets Severity::Panic bevy_error.rs:545; bevy_error! default Panic :640; verified.
+HEB-132	correct	none	-	downcast_ref delegates to inner bevy_error.rs:205; tests :828 and context_downcasting :949; verified.
+HEB-133	correct	none	-	Display bevy_error.rs:557-573 three shapes; values match context test :895-921; verified.
+HEB-134	partial	statement,scenario,citation	-	ErrorContext name is DebugName: type path with debug feature else placeholder (bevy_utils debug_info.rs:79,125); Where text and scenario added.
+HEB-135	correct	none	-	intern returns stored static ref intern.rs:157/169; Interned eq is ref_eq pointer compare intern.rs:76
+HEB-136	correct	none	-	dyn_eq downcast then == label.rs:30; interned ref_eq type id plus address label.rs:235; SystemTypeSet eq always true set.rs:216
+HEB-137	correct	none	-	default_system_sets gives SystemTypeSet<F> function_system.rs:803, into_system_set set.rs:293; exclusive fn covered by test set.rs:556
+HEB-138	partial	statement,citation	Q5-rule	Copy-bevy: empty range returns before the doc panic for thread count 0 (batching.rs:92,95). Statement states the panic path; added quirk note and cite 98.
+HEB-139	correct	none	-	entry() or_insert_with at schedule.rs:144, used by add_systems 230 and configure_sets 257; statement and cites hold.
+HEB-140	correct	none	-	remove_temporarily marks only held schedules (schedule.rs:98), absent label goes to empty_labels (102); insert 73 and reinsert 83 clear the mark.
+HEB-141	correct	none	-	RemoveSetAndSystems and RemoveSystemsOnly call add_edges_for_transitive_dependencies (schedule.rs:1093,1105) on hierarchy and dependency graphs.
+HEB-142	partial	statement,citation	-	Schedule::remove_systems_in_set rebuilds a changed graph first (schedule.rs:479), so Uninitialized is unreachable there; a failed rebuild returns ScheduleBuildError.
+HEB-143	correct	none	-	Disconnected pairs minus exemptions are conflicts (node.rs:605-633); Error level returns Err at schedule.rs:1367; default Ignore.
+HEB-144	correct	none	-	ambiguous_with flattened over sets, ambiguous_with_all checked per system, ignored ids filter only Individual conflicts (node.rs:606-623).
+HEB-145	correct	none	-	check_for_redundant_edges then Error return at schedule.rs:1243; default Warn; redundant edges removed at 1249.
+HEB-146	correct	none	-	check_type_set_ambiguity counts before, after and ambiguous_with relations when instances > 1 (node.rs:884), called at schedule.rs:1269.
+HEB-147	partial	statement	-	resolve_weak_edges keeps strict pairs (schedule.rs:1422); condition access conflicts only with the other system access (1513-1526). Statement now says both.
+HEB-148	partial	statement,scenario,citation	-	Codex applied: ignore edge adds no distance and carries pending sync (auto_insert_apply_deferred.rs:156-166); other path can still force sync (196). Scenario added.
+HEB-149	correct	none	-	Edges into ApplyDeferred skipped (auto_insert_apply_deferred.rs:201), explicit sync reused by distance (207), only unconditional ones (111).
+HEB-150	correct	none	-	Both executors apply unapplied buffers at run end when apply_final_deferred (multi_threaded.rs:294, single_threaded.rs:165); default true.
+HEB-151	correct	none	-	Shuffle under cfg(feature debug) at schedule.rs:1305-1323; scenario matches test schedule_builds_randomly_with_shuffler (seed 100000001 -> 0,10,20,21,11).
+HEB-152	partial	statement	-	passes is an IndexMap keyed by TypeId (schedule.rs:517): re-adding a type replaces the pass but keeps its first position; run at 1289 before shuffle and toposort.
+HEB-153	partial	statement,citation	-	systems_with_access gates on executor_initialized only (schedule.rs:708,730), so it lists the last build after changes; systems_in_set gates on changed (1022).
+HEB-154	correct	none	-	configure_schedules loops current schedules only (schedule.rs:187-188), doc says not future ones.
+HEB-155	correct	none	-	Chain adds edges between successive members only (schedule.rs:924-940), densely chained groups linked last to first.
+HEB-156	partial	scenario	-	default_executor is single-threaded on wasm32 or without std or without multi_threaded (executor/mod.rs:49-63); default scenario wording fixed.
+HEB-157	correct	none	-	signal_dependents readies only when remaining 0 and not completed (multi_threaded.rs:757); finish 742 and skip 747 both signal.
+HEB-158	partial	statement,citation	-	unapplied set is cleared only on apply (single_threaded.rs:215, multi_threaded.rs:686), so earlier runs carry over when final apply is off. Added cite 740.
+HEB-159	correct	none	-	Pipe run_unsafe runs a then b with ? (combinator.rs:513); get_param error at function_system.rs:718; skipped errors become Skipped (system.rs:404).
+HEB-160	partial	statement,scenario,ruling	Q1/EXC-HEB-003	Bevy catches only with std (single_threaded.rs:151). Per ruling a raised panic error goes to the handler and the run continues; fatal panic moved to HEB-277; panic_to_error mapped here.
+HEB-161	correct	none	-	RunAll returns None stepping.rs:514-515; without the feature schedule.rs:586 runs all; test disabled_never_run.
+HEB-162	partial	statement	-	Added Where bevy_debug_stepping clause (enable() only logs error without it, stepping.rs:202-208). Waiting skips non-AlwaysRun stepping.rs:756.
+HEB-163	partial	statement	-	Added Where bevy_debug_stepping clause. Step logic stepping.rs:763-768, 562; scenario matches test step_breakpoint.
+HEB-164	partial	statement	-	Added Where bevy_debug_stepping clause. Continue/Break logic stepping.rs:774-797; scenarios match continue_breakpoint pattern.
+HEB-165	partial	statement	-	Added Where bevy_debug_stepping clause. NeverRun skipped for every action stepping.rs:739-740.
+HEB-166	partial	statement	-	Added Where bevy_debug_stepping clause. clear_behavior(s) stepping.rs:639, 650, 668; scenario matches test clear_breakpoint.
+HEB-167	correct	none	-	Local<bool> run_once body condition.rs:649-650 matches statement and scenario.
+HEB-168	partial	citation	-	Codex applied: added predicate body condition.rs:829 (822 is the fn decl). Absent Res for resource_equals is invalid param, system_param.rs:713, error handler then false.
+HEB-169	partial	statement,scenario	-	Codex applied: resource_removed Local flag condition.rs:1099 reports absent-after-seen-present; removal plus reinsertion between evaluations unreported, scenario added.
+HEB-170	correct	none	-	on_message reader.read().count() > 0 condition.rs:1153 consumes messages; scenario holds.
+HEB-171	correct	none	-	Bodies condition.rs:1196, 1207 (consumes RemovedComponents), 1219 match.
+HEB-172	correct	none	-	NotMarker::adapt maps Not over result condition.rs:1392; not() builds it at 1258.
+HEB-173	correct	none	-	prev Local starts false condition.rs:1305, 1365; both scenario sequences recomputed and hold.
+HEB-174	correct	none	-	AndThen && condition.rs:1444, OrElse || 1576, NandThen 1488 (NorElse 1532 same); scenario holds.
+HEB-175	correct	none	-	Eager & | ^ forms condition.rs:1466, 1598, 1642 run both sides; scenario holds.
+HEB-176	correct	none	-	Executors fold with acc && res, no short-circuit single_threaded.rs:271, multi_threaded.rs:842; Failed/Skipped map to false.
+HEB-177	correct	none	-	distributive_run_if_inner pushes a clone per config config.rs:228, 232; run_once scenario holds.
+HEB-178	correct	none	-	Condition last_run set at function_system.rs:741; scenario follows test mod.rs:475-519.
+HEB-179	partial	citation	Q5-rule	Cite 392->393, 397->398. Known Bevy quirk added: toposort doc graph_map.rs:360 says SCCs, code returns simple cycles (398); copy-bevy, doc-only.
+HEB-180	correct	none	-	IndexMap swap_remove graph_map.rs:125, neighbour swap_remove 187; removal scenario 4,2,3 then 3,2 recomputed.
+HEB-181	correct	none	-	analyze sorts first dag.rs:145-146; redundant 346, reduction 328, connected pairs 360; scenario holds.
+HEB-182	correct	none	-	graph_mut/deref_mut set dirty dag.rs:55, 222; get_toposort None while dirty 92; ensure_toposorted clears 80-83.
+HEB-183	partial	statement,scenario,citation	-	Groups hold direct value successors plus child key groups dag.rs:542-551, not every reachable value; flatten scenario uses separate groups and dag; added cite 596.
+HEB-184	correct	none	-	check_for_overlapping_groups over connected pairs, non-disjoint returns error dag.rs:465-472.
+HEB-185	partial	statement,citation	-	Default also inits AppFunctionRegistry under reflect_functions (app.rs:123); added with registry ordering before MainSchedulePlugin; cites app.rs:111,116,123,125,130
+HEB-186	partial	statement,citation	-	SubApp::default world holds Schedules with message_update_system in First (sub_app.rs:96), update_schedule None (sub_app.rs:108); added
+HEB-187	correct	none	-	SubApps::update sub_app.rs:581,586,587,590 match; sub-app order is HashMap order
+HEB-188	correct	none	-	extract called before sub-app update sub_app.rs:586; extract body sub_app.rs:166-167
+HEB-189	correct	none	-	extract no-op without set_extract sub_app.rs:166
+HEB-190	correct	none	-	run swaps runner and App::empty app.rs:192-194; run_once app.rs:1516-1526; test runner_returns_correct_exit_code app.rs:1960 gives code 4
+HEB-191	correct	none	-	run and update panic while plugin_build_depth>0 app.rs:160,189
+HEB-192	correct	none	-	overall state is min over sub-apps app.rs:251-253; Finished app.rs:275, Cleaned app.rs:295
+HEB-193	correct	citation	-	is_plugin_added by name sub_app.rs:413 (names inserted app.rs:557); list from registry sub_app.rs:421, HokeyPokey swap app.rs:268; added 421 cite
+HEB-194	correct	none	-	uniqueness only checked when is_unique app.rs:529
+HEB-195	correct	none	-	delegation bodies app.rs:326,428,452
+HEB-196	correct	none	-	world calls app.rs:955,1161
+HEB-197	partial	statement,scenario,citation	-	register_function unwraps FunctionRegistry::register errors MissingName/DuplicateName (sub_app.rs:543, bevy_reflect func/registry.rs:115,119); added refusal and scenario
+HEB-198	correct	none	-	assert on second set app.rs:1494; inserted into all sub-apps app.rs:1502 and on insert_sub_app app.rs:1239
+HEB-199	correct	none	-	from_code app.rs:1583-1586
+HEB-200	correct	none	-	insert_after/before panic on missing anchor main_schedule.rs:245; startup once main_schedule.rs:291-297; labels run main_schedule.rs:301
+HEB-201	correct	none	-	default FixedMain order main_schedule.rs:359-363, try_run_schedule loop main_schedule.rs:395
+HEB-202	correct	none	-	chained sets main_schedule.rs:329-336
+HEB-203	correct	none	-	set labels main_schedule.rs:200,204,500; TransformGizmoRenderStep configured in PostUpdate main_schedule.rs:328
+HEB-204	correct	none	-	finish/cleanup unless Cleaned schedule_runner.rs:78-85; Once update and should_exit schedule_runner.rs:88-95; should_exit picks first error app.rs:1415
+HEB-205	correct	split	-	Web loop runner split to HEB-279 (schedule_runner.rs:120-158). tick returns wait minus exec time schedule_runner.rs:111-114, sleep schedule_runner.rs:163; web branch (wasm32+web) uses setTimeout, out 
+HEB-206	correct	none	-	finish iterates order, adds enabled plugins plugin_group.rs:568-574
+HEB-207	correct	none	-	try_ variants refuse contained plugin plugin_group.rs:455,505; insert and dedup plugin_group.rs:475,527,352
+HEB-208	correct	none	-	index_of else returns Err plugin_group.rs:471,521; plain variants panic plugin_group.rs:440,490
+HEB-209	correct	none	-	disable keeps slot plugin_group.rs:556; finish skips disabled plugin_group.rs:570
+HEB-210	correct	none	-	add_group upserts then pushes plugin_group.rs:418-424; earlier slot removed plugin_group.rs:352; scenario A,B,C checked
+HEB-211	partial	statement	-	Filter F applies to every entity on the path (propagate.rs:35, 286, 294, 350); clarified wording; inserts propagate.rs:210,338,360
+HEB-212	correct	none	-	source removal falls back to ancestor propagate.rs:218-225; on_r_removed propagate.rs:259; output removal propagate.rs:366
+HEB-213	correct	none	-	stop entity gets Inherited and C, children skipped propagate.rs:326
+HEB-214	correct	none	-	output filter Without PropagateOver propagate.rs:350; descendants still processed propagate.rs:329-338
+HEB-215	correct	none	-	Insert observer writes message hierarchy.rs:78; check in Last default hierarchy.rs:31; warn names entity, C, parent hierarchy.rs:122
+HEB-216	correct	none	-	round half up task_pool_plugin.rs:80, cap by remaining :85, clamp :90; defaults :121-145; 16 cores 4/4/8 and 2 cores 1/1/1 checked
+HEB-217	correct	none	-	module gated unix(not horizon)/windows+std lib.rs:37; exit_on_flag code 130 terminal_ctrl_c_handler.rs:80; 2nd ctrl+c process::exit :56-58
+HEB-218	correct	split	-	Native error_panic_hook wrapping split to HEB-278 (panic_handler.rs:53-56). wasm32+web+std console_error_panic_hook panic_handler.rs:45-49. SPLIT-NEEDED: non-web error_panic_hook (default) wraps hook 
+HEB-219	correct	none	-	insert_state overwrite branch app.rs:141-145 clears events and writes one initial event; matches test app.rs:362 (len 1, exited None, entered B)
+HEB-220	correct	none	-	set_if_different resources.rs:207; run_exit/run_enter skip same-state at transitions.rs:267/250; run_transition has no such check (291)
+HEB-221	correct	none	-	reset sets Unchanged resources.rs:213; take_next_state maps Unchanged to None (232)
+HEB-222	partial	citation	-	NextState cite moved 226->223 (mem::take back to Unchanged); PreviousState inserted at transitions.rs:169 only after an exit
+HEB-223	correct	none	-	sub-state should_exist at state_set.rs:195; None removes State at transitions.rs:194
+HEB-224	partial	statement,citation	-	sub-states are not recomputed: existence re-evaluated, current value kept (state_set.rs:193-213,336); computed via compute; cite 278->279
+HEB-225	correct	none	-	single computed passes ALLOW_SAME (true, computed_states.rs:79) at state_set.rs:122; sub-state uses own next flag; event written transitions.rs:160
+HEB-226	partial	scenario	-	scenario had computed and sub-state as siblings (ambiguous order); now computed derives from sub-state; order from state_set.rs:132/136, chain transitions.rs:230
+HEB-227	partial	statement,scenario,citation	-	state_changed is is_changed (condition.rs:169), not a value diff; same-state transition compares via Deref so no change flag (transitions.rs:153)
+HEB-228	partial	citation	-	set_state queues NextState::set commands.rs:29,34; dropped cite 46 (set_state_if_different, other command)
+HEB-229	correct	none	-	last_transition returns last unread message of its reader, transitions.rs:240
+HEB-230	correct	none	-	despawn_all_where with Allow<Disabled> state_scoped.rs:177/251, same-state guard 170; scenario matches test state_scoped.rs:808
+HEB-231	correct	none	-	DespawnWhen predicate and try_despawn state_scoped.rs:95-100
+HEB-232	correct	none	-	insert_recursive/remove_recursive over Children state_scoped.rs:414,655,731 with same-state guard
+HEB-233	correct	none	-	clear_message_queue state_scoped_events.rs:17 run from OnExit/OnEnter systems registered at 122; same-state guard 74/95
+HEB-234	correct	none	-	reflect.rs:44 reads State, 103/113 set NextState; module gated by bevy_reflect feature lib.rs:70 (default on)
+HEB-235	correct	citation	-	advance_by sets delta, adds to elapsed (time.rs:224,227); struct cite 192 replaced.
+HEB-236	correct	none	-	advance_to asserts elapsed >= self.elapsed and panics (time.rs:244-248).
+HEB-237	correct	none	-	elapsed_wrapped = duration_rem(elapsed, wrap_period) in advance_by (time.rs:230); default 3600 s (time.rs:207).
+HEB-238	correct	none	-	update_with_instant: first call only records instant, then saturating_duration_since (real.rs:100,106).
+HEB-239	correct	none	-	advance_with_raw_delta: speed 0 when paused, scaled clamped to max_delta (virt.rs:244-266); values 200/250 ms checked.
+HEB-240	correct	none	-	effective speed max/raw when clamped else speed (virt.rs:255-264); 250/200 = 1.25 checked.
+HEB-241	partial	statement,scenario,citation	Q5-rule	was_paused = effective_speed==0 (virt.rs:238) contradicts doc virt.rs:235 for relative speed 0; fixed to pause flag at last update, deviation added.
+HEB-242	correct	none	-	set_timestep assert_ne ZERO panics (fixed.rs:128-133).
+HEB-243	correct	none	-	overstep_fraction = overstep secs / timestep secs (fixed.rs:205-206).
+HEB-244	correct	none	-	discard_overstep saturating_sub (fixed.rs:197-199).
+HEB-245	correct	none	-	tick saturating_add only when not paused (stopwatch.rs:135-136); reset keeps pause state (stopwatch.rs:208).
+HEB-246	partial	statement,scenario,citation	Q5-rule	remaining = duration - elapsed (timer.rs:462) panics if elapsed > duration after set_duration; fixed to saturate, deviation and scenario added.
+HEB-247	partial	statement,scenario	Q5-rule	almost_finish (timer.rs:226) ticks a finished repeating timer, contradicting doc timer.rs:213; fixed to no-op when finished; reset clears finish count (timer.rs:396).
+HEB-248	partial	statement,scenario,citation	-	on_timer uses repeating timer just_finished (common_conditions.rs:37-40), real variants Time<Real> (79); statement and delta wording made exact.
+HEB-249	correct	none	-	paused returns Time<Virtual>::is_paused (common_conditions.rs:234-235).
+HEB-250	correct	none	-	same line common_conditions.rs:235; false when not paused.
+HEB-251	correct	citation	Q5-rule	lib.rs:185-188 strategies; first update zero delta (real.rs:100); Known Bevy quirk added: FixedTimesteps doc lib.rs:127 says exactly n.
+HEB-252	partial	statement,citation	-	try_recv channel only under std (lib.rs:158,163); no-std path uses Instant::now (lib.rs:183); statement states std condition.
+HEB-253	correct	citation	Q5-rule	submit_at <= elapsed (delayed_commands.rs:153) vs doc exceeds (144): Known Bevy quirk recorded; runs in PreUpdate (lib.rs:88).
+HEB-254	correct	none	-	multi-threaded pops FIFO ConcurrentQueue (task_pool.rs:423); single-threaded result slot index (single_threaded_task_pool.rs:305).
+HEB-255	partial	statement,citation	-	single-threaded pool also used on wasm32: multi_threaded alias needs not wasm32 (bevy_tasks lib.rs:21,101); Where clause widened.
+HEB-256	correct	none	-	get_results awaits every spawned task (task_pool.rs:423); mirrors test_nested_scopes (task_pool.rs:958).
+HEB-257	correct	none	-	spawn_local uses thread-local LOCAL_EXECUTOR (task_pool.rs:588); single-threaded delegates to spawn (single_threaded_task_pool.rs:224).
+HEB-258	correct	none	-	try_tick runs one runnable once, returns found (edge_executor.rs:117-124; thread_executor.rs:111).
+HEB-259	correct	none	-	mirrors await_task_after_dropping_executor (edge_executor.rs:568-576).
+HEB-260	correct	none	-	now_or_never polls once with noop waker (futures.rs:12-17); check_ready delegates (futures.rs:23).
+HEB-261	correct	none	-	par_chunk_map spawns one scope task per chunk in order (slice.rs:44-46); sums 3,12,21,9 checked.
+HEB-262	correct	none	-	collect spawns batches in order and flattens (iter/mod.rs:199-206); map per batch (iter/adapters.rs:43).
+HEB-263	correct	none	-	OnceLock get_or_init/get (usages.rs:16,22).
+HEB-264	wrong	statement,scenario,citation	Q5-rule	pools share one thread-local LOCAL_EXECUTOR (task_pool.rs:146) so loop ticks it 300x vs doc usages.rs:81 max 100; fixed to 100, deviation, unwrap panic stated.
+HEB-265	correct	none	-	std: available_parallelism().unwrap_or(1); no std: 1 (bevy_tasks lib.rs:131-136).
+HEB-266	new	new	Q1/EXC-HEB-001	Native concurrent start rule (can_run multi_threaded.rs:531); replaces EXC-HEB-001 native scope pending the Q2 probe.
+HEB-267	new	new	Q1/EXC-HEB-001	Non-send systems on MainThreadExecutor thread or the run caller thread (multi_threaded.rs:267,671); from EXC-HEB-001.
+HEB-268	new	new	Q1/EXC-HEB-001	Native par_iter batching, one init per batch (par_iter.rs:103-117, state.rs:1620); from EXC-HEB-001.
+HEB-269	new	new	Q1/EXC-HEB-001	Native pool thread count, names, stack size (task_pool.rs:162-190); from EXC-HEB-001.
+HEB-270	new	new	Q1/EXC-HEB-001	Spawn/destroy callbacks and shutdown join (task_pool.rs:197, 616; test_thread_callbacks); from EXC-HEB-001.
+HEB-271	new	new	Q1/EXC-HEB-001	ThreadExecutor ticker only on owner thread, is_same identity (thread_executor.rs:76,87); from EXC-HEB-001.
+HEB-272	new	new	Q1/EXC-HEB-002	Opt-in stack capture via C host or JS Error.stack (bevy_error.rs:106,548); replaces EXC-HEB-002.
+HEB-273	new	new	Q1/EXC-HEB-002	Filtered stack print and BEVY_BACKTRACE=full (bevy_error.rs:208-258); replaces EXC-HEB-002.
+HEB-274	new	new	Q1/EXC-HEB-002	Panic hook skips the wrapped hook after a printed stack (bevy_error.rs:254,604); replaces EXC-HEB-002.
+HEB-275	new	new	Q1/EXC-HEB-002	SourceLoc plus context chain fallback when no host stack; named deviation by ruling; replaces EXC-HEB-002.
+HEB-276	new	new	Q1/EXC-HEB-003	Raised panic error in a command goes to the fallback handler, queue continues (command_queue.rs:139,349); EXC-HEB-003 narrowed.
+HEB-277	new	new	Q1/EXC-HEB-003	Fatal MoonBit panic stops the app on native and traps wasm-gc; fatal default kept per EXC-HEB-003 accept.
+HEB-278	new	new	Q1/EXC-HEB-002	Split from HEB-218: error_panic_hook wraps the current hook on non-web targets (panic_handler.rs:53-56).
+HEB-279	new	new	Q5-rule	Split from HEB-205: web loop runner via setTimeout, returns Success at once (schedule_runner.rs:120-158); Known Bevy quirk.

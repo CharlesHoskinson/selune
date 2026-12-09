@@ -90,7 +90,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:1019`, `crates/bevy_ec
 
 The Hearth component set shall return for union, intersection, difference, subset and disjointness the same results as the operations on the mathematical sets it represents, including complemented sets.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:140`, `crates/bevy_ecs/src/query/access.rs:180`, `crates/bevy_ecs/src/query/access.rs:206`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:140`, `crates/bevy_ecs/src/query/access.rs:160`, `crates/bevy_ecs/src/query/access.rs:180`, `crates/bevy_ecs/src/query/access.rs:201`, `crates/bevy_ecs/src/query/access.rs:212`.
 
 #### Scenario: Acceptance
 
@@ -132,7 +132,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:535`, `crates/bevy_ecs
 
 When an access that reads or writes whole entities is compared with a component access, the Hearth access model shall report a conflict for each component that one side writes and the other side can read, excluding components named in an except list.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:447`, `crates/bevy_ecs/src/query/access.rs:182`, `crates/bevy_ecs/src/query/access.rs:378`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/access.rs:447`, `crates/bevy_ecs/src/query/access.rs:182`, `crates/bevy_ecs/src/query/fetch.rs:1538`, `crates/bevy_ecs/src/query/fetch.rs:1540`, `crates/bevy_ecs/src/query/access.rs:311`.
 
 #### Scenario: Acceptance
 

@@ -248,6 +248,8 @@ When a query iterator that has not been advanced is sorted with a key lens, the 
 
 Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/iter.rs:1026`, `crates/bevy_ecs/src/query/iter.rs:588`, `crates/bevy_ecs/src/query/iter.rs:730`.
 
+Known Bevy quirk: sorted iteration uses the world change ticks, not the iterator's last_run and this_run, `crates/bevy_ecs/src/query/iter.rs:1040`.
+
 #### Scenario: Acceptance
 
 - **GIVEN** entities holding A(2.0), A(0.5) and A(1.0)
@@ -496,7 +498,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:3851`, `crates/bevy_ecs
 
 ### Requirement: HEB-026 Spawn details query data
 
-When a query requests spawn details, the Hearth query engine shall yield the tick at which each entity was spawned and an optional spawn source location that only location tracking records.
+When a query requests spawn details, the Hearth query engine shall yield the tick at which each entity was spawned and, with the track_location feature enabled, the source location that spawned it.
 
 Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:905`, `crates/bevy_ecs/src/query/fetch.rs:792`.
 
@@ -504,7 +506,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/fetch.rs:905`, `crates/bevy_ecs/
 
 - **GIVEN** an entity spawned at tick T from source location L
 - **WHEN** a query for spawn details is iterated
-- **THEN** the item reports tick T, is_spawned_after(T-1) true, and location L when location tracking is enabled
+- **THEN** the item reports tick T, is_spawned_after(T-1) true, and location L when the track_location feature is enabled (no location otherwise)
 
 #### Scenario: Negative control
 
@@ -532,15 +534,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/filter.rs:1311`, `crates/bevy_ec
 
 ### Requirement: HEB-028 Allow filter bypasses default filters
 
-When a query includes Allow of a component that a default query filter excludes, the Hearth query engine shall yield the entities that hold that component.
+When a query includes Allow of a component that a default query filter excludes, the Hearth query engine shall drop that default exclusion and yield matching entities whether or not they hold that component.
 
 Source: Bevy v0.20.1 `crates/bevy_ecs/src/entity_disabling.rs:228`, `crates/bevy_ecs/src/query/filter.rs:651`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a disabled entity E and a default query filter that excludes disabled entities
-- **WHEN** a query with Allow of the disabled marker is iterated
-- **THEN** E is yielded
+- **GIVEN** a disabled entity E, an enabled entity E2 and a default query filter that excludes disabled entities
+- **WHEN** a query for Entity with Allow of the disabled marker is iterated
+- **THEN** both E and E2 are yielded
 
 #### Scenario: Negative control
 
@@ -619,3 +621,29 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/system/system_param.rs:428`, `crates/b
 - **GIVEN** a fault-injected Hearth build that breaks HEB-032
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEB-032 fails
+
+### Requirement: HEB-268 Native parallel query batches
+
+Where the target is native and the multi_threaded feature is enabled, when a parallel query iteration runs, the Hearth query engine shall run the matched items in batches of the computed batch size (at least 1) as compute task pool tasks with one init call per batch, and with a single-thread pool run every item on the calling thread with one init call.
+
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/query/par_iter.rs:103`, `crates/bevy_ecs/src/query/par_iter.rs:117`, `crates/bevy_ecs/src/query/par_iter.rs:134`, `crates/bevy_ecs/src/query/state.rs:1620`.
+
+Ruling: council Q1/EXC-HEB-001 (modify) and Q2; the native half is required, pending the C FFI thread and GC probe; a measured probe failure narrows it through EXC-HEB-001.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a native build with the multi_threaded feature, a compute task pool of 4 threads, a fixed batching strategy of size 10 and 100 entities in one table matching the query
+- **WHEN** par_iter runs for_each_init with an init function that counts its calls
+- **THEN** the init function is called 10 times and every entity is visited once
+
+#### Scenario: Single thread
+
+- **GIVEN** the same build with a compute task pool of 1 thread
+- **WHEN** par_iter runs for_each_init over the 100 entities
+- **THEN** the init function is called once and every item is visited on the calling thread
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks HEB-268
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEB-268 fails

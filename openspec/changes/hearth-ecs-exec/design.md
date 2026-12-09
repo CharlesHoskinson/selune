@@ -14,11 +14,12 @@ The INVENTORY.md section 2 strategies (F1-F10) apply; this section fixes them fo
 | Variadic function systems and tuple impls (F2): `all_tuples!`, `variadics_please` | `system/function_system.rs`, `schedule/config.rs`, `bevy_app/src/plugin.rs` | HEB-042, HEB-054, HEB-155 | Generated `system0`..`system16` adaptors; each system returns its declared `Access` record so the builder can check conflicts before the first run. Tuples of systems or plugins become arrays of boxed values. |
 | `TypeId`, `Any`, downcast (F3) | `label.rs` `DynEq`/`DynHash`, `intern.rs`, `DynSystemParam`, `Plugin` downcast, `BevyError::downcast_ref` | HEB-135, HEB-062, HEB-132 | Generated per-type ids from a registration counter; labels intern as (type id, value hash, value) triples; downcast compares the generated id. |
 | Lifetimes and aliasing (F5) | `Query`, `QueryLens`, `Mut`, `ReleaseStateQueryData`, `StaticSystemParam`, `reborrow` | HEB-055, HEB-007, HEB-019 | Access conflicts are checked when a system is built (declared `Access`), duplicates in `get_many_mut` at call time; items that only exist to shorten Rust lifetimes have no MoonBit counterpart and their behaviour is the plain item. |
-| `Send`/`Sync` and threads (F7) | executors, task pools, `NonSend`, `ParallelCommands` | HEB-157, HEB-057, HEB-092 | One thread on both targets; the multi-threaded executor kind keeps its ordering contract and runs systems one at a time. True OS-thread concurrency is EXC-HEB-001. Send/Sync assertions in tests hold vacuously. |
+| `Send`/`Sync` and threads (F7) | executors, task pools, `NonSend`, `ParallelCommands` | HEB-157, HEB-057, HEB-092, HEB-266..HEB-271 | wasm-gc: one thread, as Bevy on wasm32; the multi-threaded executor kind keeps its ordering contract and runs systems one at a time. Native: OS threads through pthreads in the C host (council Q2), required by HEB-266..HEB-271 pending the C FFI thread and GC probe; EXC-HEB-001 holds only measured probe failures. Send/Sync assertions in tests hold vacuously. |
 | Erased command buffers (F10) | `world/command_queue.rs` (`test_uninit_bytes`) | HEB-090 | `Array[(World) -> Unit raise]` closures; no byte packing, so uninitialised-byte safety holds by construction. |
+| Backtraces (`std::backtrace`) | `BevyError` capture, filtered display, error panic hook | HEB-272..HEB-275, HEB-278 | Opt-in host stack capture (council Q1/EXC-HEB-002): native through the C host, wasm-gc through JavaScript `Error.stack` via the bridge op `error_stack`; frames filtered like Bevy, `BEVY_BACKTRACE=full` for the full stack; `SourceLoc` plus the context chain when the host reports none. |
 | `#[track_caller]` locations | `MaybeLocation`, `On::caller`, `SpawnDetails::spawned_by` | HEB-101, HEB-128, HEB-026 | MoonBit `loc~ : SourceLoc = _` autofill parameters (builtin `SourceLoc`), stored only where change-location tracking is enabled. |
 | Drop and RAII | `StrongSystemHandle`, `CommandQueue` drop warning, `DelayedCommands` drop, executor drop | HEB-070, HEB-091, HEB-259, HEB-253 | Explicit release, discard and shutdown calls stand in for Rust drop: a handle release decrements a reference count and queues the despawn at zero, a queue discard checks for unapplied commands and logs the warning, and `DelayedCommands` submits its queues at an explicit end-of-use call. Drop is a design question (brief point 4), not an exception. |
-| Panics and `catch_unwind` | executor panic-to-error, command queue panic safety | EXC-HEB-003, HEB-160 | Fallible systems and commands raise MoonBit errors routed to the error handler. |
+| Panics and `catch_unwind` | executor panic-to-error, command queue panic safety | EXC-HEB-003, HEB-160, HEB-276, HEB-277 | Fallible systems and commands raise MoonBit errors, including panic errors, routed to the error handler; the run or queue continues when the handler returns. A fatal MoonBit panic is not caught and stops the app (council Q1/EXC-HEB-003). |
 | `async` futures (F9) | `bevy_tasks` executors, scopes, `now_or_never` | HEB-254..HEB-265 | MoonBit `async fn` with a single-threaded ready queue per executor; `try_tick` runs one ready task. |
 
 ## External crate boundary
@@ -41,8 +42,8 @@ Versions are taken from the owned crates' Cargo.toml files in the pinned Bevy v0
 | concurrent-queue, crossbeam-channel, crossbeam-queue, async-channel | 2.5.0 / 2.0.0, 0.5.0, 0.3, 2.3.0 | registered-system despawner, time channel, executors | HEB-252, HEB-258 | Replace with single-thread queues |
 | async-executor, async-task, futures-lite, atomic-waker, heapless | 1.11, 4.4.0, 2.0.1, 1, 0.9 | `bevy_tasks` executors and futures | HEB-254..HEB-265 | Replace with MoonBit `async` and a ready queue |
 | web-task | 1 | `bevy_tasks` on wasm32 | HEB-254 | Replace with the MoonBit wasm-gc async runtime |
-| ctrlc | 3.4.4 | `TerminalCtrlCHandlerPlugin` (native only) | HEB-217 | Host extern on native (C signal handler through MoonBit native FFI); not built for wasm-gc, as in Bevy |
-| wasm-bindgen, web-sys (Window) | 0.2, 0.3 | schedule runner loop on wasm32 (`setTimeout`) | HEB-205 | Host extern through Jenevelle (bridge gap below) |
+| ctrlc | 3.4.4 | `TerminalCtrlCHandlerPlugin` (native only) | HEB-217 | Signal handler in the native C host (council Q2); not built for wasm-gc, as in Bevy |
+| wasm-bindgen, web-sys (Window) | 0.2, 0.3 | schedule runner loop on wasm32 (`setTimeout`) | HEB-279 | Host extern through Jenevelle (bridge gap below) |
 | console_error_panic_hook | 0.1.6 | `PanicHandlerPlugin` on wasm32 | HEB-218 | Host extern through Jenevelle (bridge gap below) |
 | subsecond, dioxus-devtools | 0.7.0-rc.0, 0.7.0-alpha.1 | hot patching | EXC-HEB-004 | Not ported (exception) |
 
@@ -52,7 +53,6 @@ Op names follow `docs/jenevelle-wasm-gc/WIRING-GAPS.md` (ABI v3, `selune.web.v3`
 
 | Requirement | Ops used (existing) |
 | --- | --- |
-| HEB-205 | `raf_request`, `raf_cancel` when the wait is zero (one update per animation frame) |
 | EXC-HEB-001 substitute (optional data jobs) | `worker_spawn_arena`, `worker_post_arena`, `worker_on_message`, `worker_on_error`, `worker_terminate`, `worker_self_post_arena`, `worker_self_on_message` |
 
 ### Bridge gaps
@@ -62,8 +62,13 @@ Ops these requirements need that the ABI v3 op table does not have. This change 
 | Needed op (proposed name) | Web API | Requirements | Notes |
 | --- | --- | --- | --- |
 | `perf_now` | `performance.now()` | HEB-252, HEB-238 | No monotonic clock op exists; `raf_request` callback timestamps would cover only frames driven by animation frames |
-| `timer_set_timeout`, `timer_clear_timeout` | `setTimeout`, `clearTimeout` | HEB-205 | Needed for a non-zero wait duration; Bevy uses `web_sys::Window::set_timeout_with_callback_and_timeout_and_arguments_0` (`bevy_app/src/schedule_runner.rs:123`) |
+| `timer_set_timeout`, `timer_clear_timeout` | `setTimeout`, `clearTimeout` | HEB-279 | Needed for every loop-mode update on the web (the wait remainder, or 1 ms when none is left); Bevy uses `web_sys::Window::set_timeout_with_callback_and_timeout_and_arguments_0` (`bevy_app/src/schedule_runner.rs:123`) |
 | `console_log` (levels error, warn, info, debug) | `console.error` and related | HEB-218, HEB-130, HEB-088, HEB-215 | No console op exists in the table |
+| `error_stack` | `new Error().stack` | HEB-272, HEB-273, HEB-275 | Council Q1/EXC-HEB-002: wasm-gc stack capture through JavaScript Error.stack via the bridge; an empty result selects the HEB-275 fallback |
 | `navigator_hardware_concurrency` | `navigator.hardwareConcurrency` | HEB-265, HEB-216 | Without it the port reports 1, which the requirement allows for a host that cannot report its count |
 
-Canvas 2D (JWG-008, owner decision pending): none of these crates needs canvas 2D ops, so this change adds no dependency on JWG-008.
+Council Q3 (2026-12-09): these ops go into a separate Jenevelle bridge change (WebGL2 slice first; monotonic clock, timer and console are in its first group), not into the JWG wiring spec. Canvas 2D (JWG-008): none of these crates needs canvas 2D ops, so this change adds no dependency on JWG-008.
+
+## Native host (council Q2)
+
+Native builds reach the OS through one C host called from MoonBit native FFI: pthreads for task pool and render threads (HEB-266..HEB-271), the stack capture used by HEB-272..HEB-275 and the panic hook of HEB-278, and the Ctrl-C signal handler (HEB-217). SDL3 and wgpu-native belong to the same host but no requirement of this change uses them. Before the native half of EXC-HEB-001 is accepted or closed, the probe runs MoonBit code and its GC on a C-created OS thread, with spawn and destroy callbacks, thread names and stack sizes; its receipt either confirms HEB-266..HEB-271 as implementable or lists the measured failures that EXC-HEB-001 then covers. Dissent (codex): pin Bevy's own wgpu and winit behind a thin Rust C-ABI host.
