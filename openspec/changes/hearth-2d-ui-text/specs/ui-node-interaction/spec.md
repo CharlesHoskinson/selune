@@ -38,7 +38,7 @@ When Pressed is added to an entity with an accessibility node, the Hearth UI int
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-158 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/interaction_states.rs:54`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/interaction_states.rs:54`, `crates/bevy_ui/src/lib.rs:226`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -58,7 +58,7 @@ When Checkable or Checked is added to or removed from an entity with an accessib
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-159 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/interaction_states.rs:59`, `crates/bevy_ui/src/interaction_states.rs:64`, `crates/bevy_ui/src/interaction_states.rs:66`, `crates/bevy_ui/src/interaction_states.rs:77`, `crates/bevy_ui/src/interaction_states.rs:85`, `crates/bevy_ui/src/interaction_states.rs:92`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/interaction_states.rs:59`, `crates/bevy_ui/src/interaction_states.rs:64`, `crates/bevy_ui/src/interaction_states.rs:66`, `crates/bevy_ui/src/interaction_states.rs:77`, `crates/bevy_ui/src/interaction_states.rs:85`, `crates/bevy_ui/src/interaction_states.rs:92`, `crates/bevy_ui/src/lib.rs:228`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
@@ -78,6 +78,6 @@ When Selectable or Selected is added to or removed from an entity with an access
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-160 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/interaction_states.rs:102`, `crates/bevy_ui/src/interaction_states.rs:106`, `crates/bevy_ui/src/interaction_states.rs:108`, `crates/bevy_ui/src/interaction_states.rs:116`, `crates/bevy_ui/src/interaction_states.rs:124`, `crates/bevy_ui/src/interaction_states.rs:131`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/interaction_states.rs:102`, `crates/bevy_ui/src/interaction_states.rs:106`, `crates/bevy_ui/src/interaction_states.rs:108`, `crates/bevy_ui/src/interaction_states.rs:116`, `crates/bevy_ui/src/interaction_states.rs:124`, `crates/bevy_ui/src/interaction_states.rs:131`, `crates/bevy_ui/src/lib.rs:232`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.

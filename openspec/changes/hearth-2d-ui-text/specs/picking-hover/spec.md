@@ -4,7 +4,7 @@
 
 ### Requirement: HUI-418 Hover map from ordered hits
 
-When the hover map is generated, the Hearth picking hover shall move the current hover map into the previous hover map, ignore hits of pointers canceled this frame, visit hits from the highest order to the lowest and by ascending depth within one order, insert each hoverable hit, and stop at the first hit whose entity blocks lower entities, where an entity without a pickable component counts as hoverable and blocking.
+When the hover map is generated, the Hearth picking hover shall move the current hover map into the previous hover map, drop hover entries and captures of pointers that no longer have a pointer entity, ignore hits of pointers canceled this frame, and for each live pointer visit hits from the highest order to the lowest and by ascending depth within one order with NaN depths first, insert each hoverable hit, and stop at the first hit whose entity blocks lower entities, where an entity without a pickable component counts as hoverable and blocking.
 
 #### Scenario: Acceptance
 
@@ -18,7 +18,7 @@ When the hover map is generated, the Hearth picking hover shall move the current
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-418 fails
 
-Source: Bevy v0.20.1 `crates/bevy_picking/src/hover.rs:64`, `crates/bevy_picking/src/hover.rs:69`, `crates/bevy_picking/src/hover.rs:141`, `crates/bevy_picking/src/hover.rs:207`, `crates/bevy_picking/src/hover.rs:242`, `crates/bevy_picking/src/hover.rs:257`, `crates/bevy_picking/src/hover.rs:265`, `crates/bevy_picking/src/backend.rs:93`, `crates/bevy_picking/src/backend.rs:121`, `crates/bevy_picking/src/lib.rs:242`, `crates/bevy_picking/src/lib.rs:248`.
+Source: Bevy v0.20.1 `crates/bevy_picking/src/hover.rs:141`, `crates/bevy_picking/src/hover.rs:207`, `crates/bevy_picking/src/hover.rs:218`, `crates/bevy_picking/src/hover.rs:231`, `crates/bevy_picking/src/hover.rs:242`, `crates/bevy_picking/src/hover.rs:257`, `crates/bevy_picking/src/hover.rs:276`, `crates/bevy_picking/src/hover.rs:285`, `crates/bevy_picking/src/lib.rs:242`, `crates/bevy_picking/src/lib.rs:248`, `crates/bevy_math/src/float_ord.rs:42`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -44,7 +44,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-420 Picking interaction aggregation
 
-When interactions update, the Hearth picking hover shall store each pointer hover set sorted by ascending depth as its interaction record, set each hovered entity to pressed for an entity hovered by a pointer with a pressed button and to hovered for other hovered entities with pressed taking precedence, and set entities hovered last frame but not now to none.
+When interactions update, the Hearth picking hover shall store the hover set sorted by ascending depth as the interaction record of each pointer that has a hover map entry, set each hovered entity to pressed for an entity hovered by a pointer with any button pressed and to hovered otherwise with pressed taking precedence, inserting the interaction component on hovered entities that lack it, and set entities hovered last frame but not now that hold the component to none.
 
 #### Scenario: Acceptance
 
@@ -58,7 +58,7 @@ When interactions update, the Hearth picking hover shall store each pointer hove
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-420 fails
 
-Source: Bevy v0.20.1 `crates/bevy_picking/src/hover.rs:304`, `crates/bevy_picking/src/hover.rs:315`, `crates/bevy_picking/src/hover.rs:369`, `crates/bevy_picking/src/pointer.rs:84`, `crates/bevy_picking/src/pointer.rs:90`.
+Source: Bevy v0.20.1 `crates/bevy_picking/src/hover.rs:315`, `crates/bevy_picking/src/hover.rs:332`, `crates/bevy_picking/src/hover.rs:343`, `crates/bevy_picking/src/hover.rs:358`, `crates/bevy_picking/src/hover.rs:369`, `crates/bevy_picking/src/pointer.rs:90`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

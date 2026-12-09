@@ -144,7 +144,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-062 Font source resolution to families
 
-When a font source is resolved, the Hearth font resolver shall resolve a handle to its font alias, an empty list to an empty family list, a one-item list to a single family, and a longer list to the ordered family list.
+When a font source is resolved, the Hearth font resolver shall resolve a handle to the single family named by its font alias, a family to that named family, a families source to its CSS source text, a generic source to that generic family, a list that flattens to nothing to an empty family list, a list that flattens to one source to that source resolved alone, and a longer list to the ordered family list with each families entry expanded from its CSS list up to its first parse error.
 
 #### Scenario: Acceptance
 
@@ -158,7 +158,7 @@ When a font source is resolved, the Hearth font resolver shall resolve a handle 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-062 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/text.rs:444`, `crates/bevy_text/src/text.rs:463`, `crates/bevy_text/src/text.rs:464`, `crates/bevy_text/src/text.rs:493`, `crates/bevy_text/src/text.rs:1727`, `crates/bevy_text/src/text.rs:1737`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/text.rs:444`, `crates/bevy_text/src/text.rs:449`, `crates/bevy_text/src/text.rs:458`, `crates/bevy_text/src/text.rs:459`, `crates/bevy_text/src/text.rs:463`, `crates/bevy_text/src/text.rs:464`, `crates/bevy_text/src/text.rs:493`, `crates/bevy_text/src/text.rs:513`, `crates/bevy_text/src/text.rs:1727`, `crates/bevy_text/src/text.rs:1737`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -184,7 +184,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-064 Generic families without system discovery
 
-Where system font discovery is disabled, the Hearth font resolver shall log one error and still pass a generic font source through as a generic family name.
+Where the system font discovery feature is disabled, the Hearth font resolver shall log the missing feature error at most once per resolution site and still pass a generic font source through as a generic family name.
 
 #### Scenario: Acceptance
 
@@ -198,19 +198,19 @@ Where system font discovery is disabled, the Hearth font resolver shall log one 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-064 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/text.rs:481`, `crates/bevy_text/src/text.rs:536`, `crates/bevy_text/src/text.rs:540`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/text.rs:481`, `crates/bevy_text/src/text.rs:521`, `crates/bevy_text/src/text.rs:536`, `crates/bevy_text/src/text.rs:540`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
 ### Requirement: HUI-065 Generic family mapping and restore
 
-When a generic family is set to a registered family name, the Hearth font context shall map that generic family to the family, record the mapping for restore after a collection clear, and return that family name from get family for a family source.
+When a generic family is set to a family name registered in the collection, the Hearth font context shall map that generic family to the family, record the name so a restore after a collection clear maps it again, and report that family name from get family for a generic source of that generic family.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a font context with Fira Mono registered
 - **WHEN** the monospace family is set to Fira Mono
-- **THEN** the monospace generic family resolves to Fira Mono and restore after a clear and reregistration maps it again
+- **THEN** get family for the monospace generic source returns Fira Mono, and after a collection clear, reregistration and restore it returns Fira Mono again
 
 #### Scenario: Negative control
 
@@ -218,7 +218,7 @@ When a generic family is set to a registered family name, the Hearth font contex
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-065 fails
 
-Source: Bevy v0.20.1 `crates/bevy_text/src/parley_context.rs:72`, `crates/bevy_text/src/parley_context.rs:89`, `crates/bevy_text/src/parley_context.rs:149`, `crates/bevy_text/src/parley_context.rs:154`, `crates/bevy_text/src/parley_context.rs:50`.
+Source: Bevy v0.20.1 `crates/bevy_text/src/parley_context.rs:72`, `crates/bevy_text/src/parley_context.rs:81`, `crates/bevy_text/src/parley_context.rs:83`, `crates/bevy_text/src/parley_context.rs:154`, `crates/bevy_text/src/parley_context.rs:57`, `crates/bevy_text/src/font.rs:102`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 

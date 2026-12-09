@@ -78,17 +78,17 @@ When an alpha pattern marker is added to a node that carries an alpha pattern ma
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-347 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/alpha_pattern.rs:29`, `crates/bevy_feathers/src/alpha_pattern.rs:45`, `crates/bevy_feathers/src/alpha_pattern.rs:56`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/alpha_pattern.rs:29`, `crates/bevy_feathers/src/alpha_pattern.rs:45`, `crates/bevy_feathers/src/alpha_pattern.rs:60`, `crates/bevy_feathers/src/lib.rs:127`, `crates/bevy_feathers/src/controls/color_swatch.rs:91`.
 
 Bridge ops: `gl_create_shader`, `gl_shader_source_arena`, `gl_compile_shader`, `gl_create_program`, `gl_attach_shader`, `gl_link_program`, `gl_use_program`, `gl_uniform_f32v_arena`, `gl_draw_elements`.
 
 ### Requirement: HUI-348 Focus outlines follow visible focus
 
-While input focus is visible, the Hearth feathers focus outlines shall give each focus indicator on the focused entity or its descendants, and each focus within indicator on the focused entity or its ancestors, an outline of width 2 px, offset 2 px and the focus ring color at Base, and remove the outline from every other indicator.
+When the input focus, the input focus visibility or the UI theme has changed, the Hearth feathers focus outlines shall run in the content UI set of post update after menu focus and give an outline of width 2 px, offset 2 px and the focus ring color at Base to each focus indicator on a visibly focused entity or its descendants and each focus within indicator on a visibly focused entity or its ancestors, and remove the outline from every other indicator.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a text input container with a focus within indicator whose child text input has focus, and a button with a focus indicator
+- **GIVEN** the dark theme, a text input container with a focus within indicator whose child text input has focus, and a button with a focus indicator
 - **WHEN** focus becomes visible and then focus visibility is cleared
 - **THEN** the container gets a 2 px outline at offset 2 px in ACCENT at alpha 0.5, the button has none, and after clearing neither has an outline
 
@@ -98,7 +98,7 @@ While input focus is visible, the Hearth feathers focus outlines shall give each
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-348 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/focus.rs:29`, `crates/bevy_feathers/src/focus.rs:36`, `crates/bevy_feathers/src/focus.rs:53`, `crates/bevy_feathers/src/focus.rs:62`, `crates/bevy_feathers/src/focus.rs:76`, `crates/bevy_feathers/src/focus.rs:87`, `crates/bevy_feathers/src/focus.rs:95`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/focus.rs:48`, `crates/bevy_feathers/src/focus.rs:53`, `crates/bevy_feathers/src/focus.rs:62`, `crates/bevy_feathers/src/focus.rs:76`, `crates/bevy_feathers/src/focus.rs:87`, `crates/bevy_feathers/src/focus.rs:101`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -138,7 +138,7 @@ When a label, dim label or field caption label is spawned, the Hearth feathers d
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-350 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/display/label.rs:14`, `crates/bevy_feathers/src/display/label.rs:22`, `crates/bevy_feathers/src/display/label.rs:36`, `crates/bevy_feathers/src/display/label.rs:50`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/display/label.rs:22`, `crates/bevy_feathers/src/display/label.rs:36`, `crates/bevy_feathers/src/display/label.rs:50`, `crates/bevy_feathers/src/theme.rs:318`.
 
 Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
@@ -150,7 +150,7 @@ When the text color of an icon marked as themed changes, the Hearth feathers dis
 
 - **GIVEN** a disclosure toggle with a themed chevron icon of height 14 px in the dark theme
 - **WHEN** the toggle becomes disabled and one update runs
-- **THEN** the icon tint equals the disabled button text color
+- **THEN** the icon tint equals the text.disabled color LIGHT_GRAY_1 at alpha 0.4
 
 #### Scenario: Negative control
 
@@ -158,18 +158,18 @@ When the text color of an icon marked as themed changes, the Hearth feathers dis
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-351 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/display/icon.rs:16`, `crates/bevy_feathers/src/display/icon.rs:19`, `crates/bevy_feathers/src/display/icon.rs:32`, `crates/bevy_feathers/src/display/icon.rs:43`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/display/icon.rs:19`, `crates/bevy_feathers/src/display/icon.rs:32`, `crates/bevy_feathers/src/display/icon.rs:43`, `crates/bevy_feathers/src/lib.rs:108`, `crates/bevy_feathers/src/controls/disclosure_toggle.rs:126`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-352 Container surface contexts
 
-When a pane, subpane or group container part is spawned, the Hearth feathers containers shall propagate surface level Base to pane headers, Higher to pane and subpane bodies, and Highest to subpane headers and groups.
+When a pane, subpane or group container part is spawned, the Hearth feathers containers shall propagate a surface context to that part and its descendants of Base for pane headers, Higher for pane and subpane bodies, and Highest for subpane headers and groups.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a group containing a button in the dark theme
-- **WHEN** one update runs
+- **WHEN** two updates run
 - **THEN** the button background equals GRAY_3 lightened by 0.05, the Highest override
 
 #### Scenario: Negative control
@@ -178,7 +178,7 @@ When a pane, subpane or group container part is spawned, the Hearth feathers con
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-352 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/containers/pane.rs:52`, `crates/bevy_feathers/src/containers/pane.rs:93`, `crates/bevy_feathers/src/containers/subpane.rs:49`, `crates/bevy_feathers/src/containers/subpane.rs:75`, `crates/bevy_feathers/src/containers/group.rs:28`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/containers/pane.rs:52`, `crates/bevy_feathers/src/containers/pane.rs:93`, `crates/bevy_feathers/src/containers/subpane.rs:49`, `crates/bevy_feathers/src/containers/subpane.rs:75`, `crates/bevy_feathers/src/containers/group.rs:28`, `crates/bevy_feathers/src/lib.rs:84`, `crates/bevy_feathers/src/theme.rs:265`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -198,6 +198,6 @@ When a container part is spawned, the Hearth feathers containers shall apply the
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-353 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/containers/pane.rs:21`, `crates/bevy_feathers/src/containers/pane.rs:45`, `crates/bevy_feathers/src/containers/pane.rs:62`, `crates/bevy_feathers/src/containers/subpane.rs:18`, `crates/bevy_feathers/src/containers/flex_spacer.rs:6`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/containers/pane.rs:45`, `crates/bevy_feathers/src/containers/pane.rs:71`, `crates/bevy_feathers/src/containers/pane.rs:89`, `crates/bevy_feathers/src/containers/subpane.rs:69`, `crates/bevy_feathers/src/containers/group.rs:59`, `crates/bevy_feathers/src/containers/flex_spacer.rs:9`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).

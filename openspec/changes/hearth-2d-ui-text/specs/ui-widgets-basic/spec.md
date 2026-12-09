@@ -24,7 +24,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-185 Image measure keeps aspect ratio
 
-When an image node is measured with one axis known, the Hearth UI widgets shall derive the other axis from the style aspect ratio or else the image aspect ratio, clamp both axes to the min and max sizes and subtract the visual box inset.
+When an image node is measured, the Hearth UI widgets shall widen the resolved axis sizes by the visual box inset, derive a missing axis from the style aspect ratio or else the image aspect ratio, take the image size for an axis still unknown, clamp each axis to the min and max sizes, subtract the visual box inset and floor the result at zero.
 
 #### Scenario: Acceptance
 
@@ -38,13 +38,13 @@ When an image node is measured with one axis known, the Hearth UI widgets shall 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-185 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/image.rs:268`, `crates/bevy_ui/src/widget/image.rs:275`, `crates/bevy_ui/src/widget/image.rs:342`, `crates/bevy_ui/src/widget/image.rs:355`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/image.rs:268`, `crates/bevy_ui/src/widget/image.rs:320`, `crates/bevy_ui/src/widget/image.rs:342`, `crates/bevy_ui/src/widget/image.rs:355`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-186 Image content size follows texture size
 
-While an image node uses auto mode with a non-transparent image, the Hearth UI widgets shall set its image node size to the rect size, atlas rect size or texture size, install a measure of that size times the target scale factor, and clear the measure for other modes or the transparent image.
+When the image content size update runs, the Hearth UI widgets shall set the image node size of each auto mode image node without text, whose image is not the transparent image and whose size is known, to the rect size, the atlas rect size or the texture size, install on a change of size, target, content size or image a measure of that size times the target scale factor, and clear the measure of a changed image node in another mode or with the transparent image.
 
 #### Scenario: Acceptance
 
@@ -58,7 +58,7 @@ While an image node uses auto mode with a non-transparent image, the Hearth UI w
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-186 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/image.rs:251`, `crates/bevy_ui/src/widget/image.rs:261`, `crates/bevy_ui/src/widget/image.rs:372`, `crates/bevy_ui/src/widget/image.rs:386`, `crates/bevy_ui/src/widget/image.rs:411`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/image.rs:372`, `crates/bevy_ui/src/widget/image.rs:386`, `crates/bevy_ui/src/widget/image.rs:396`, `crates/bevy_ui/src/widget/image.rs:404`, `crates/bevy_ui/src/widget/image.rs:411`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -84,7 +84,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-188 Text measure fits available width
 
-When a text node is measured, the Hearth UI widgets shall request the text layout only for an unknown height with a known width or definite available width, clamp a definite available width between the min and max content widths, use the min or max content size for min or max content space, and round the result up.
+When a text node is measured, the Hearth UI widgets shall take the known width, or else a definite available width raised to the min content width and then capped at the max content width, or the min or max content width for min or max content space, clamp it to the style min and max widths, lay out the text at that width only for an unknown height with a known width or definite available width, use the min or max content height otherwise, and round the result up.
 
 #### Scenario: Acceptance
 
@@ -104,44 +104,46 @@ Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
 ### Requirement: HUI-189 Text measure rebuilt on text changes
 
-When the text, its spans, the target or the rem size of a text node changes, the Hearth UI widgets shall rebuild its measure as a fixed measure of the max content size for no-wrap text that is reinstalled only for a new size, and as a text measure otherwise, and keep a measure rebuild pending for a missing font.
+When the text, spans, target, rem size or scale factor of a text node changes, its content size is added or a measure rebuild is pending, the Hearth UI widgets shall rebuild its measure as a fixed measure of the max content size for no-wrap text that is reinstalled only for a new size or a newly added content size, and as a text measure otherwise, keep a measure rebuild pending for a missing font, a missing font family or a degenerate scale factor, and log an error, skip the node for this frame and keep the measure rebuild pending for a glyph or atlas failure.
+
+Deviation from Bevy v0.20.1: Bevy panics and terminates the process when measure creation fails with FailedToAddGlyph, FailedToGetGlyphImage, MissingAtlasLayout, MissingAtlasTexture or InconsistentAtlasState; Hearth logs an error, skips the node this frame and retries next frame, because a text error must not terminate the app, citing `crates/bevy_ui/src/widget/text.rs:375` (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
-- **GIVEN** empty text node flags
-- **WHEN** a no-wrap size of 100 by 20 is cached twice and then 101 by 20 is cached
-- **THEN** the three calls report changed, unchanged and changed
+- **GIVEN** a no-wrap text node whose measure creation fails with a missing atlas texture, and empty text node flags
+- **WHEN** the measure system runs for two frames and a no-wrap size of 100 by 20 is cached twice and then 101 by 20 is cached
+- **THEN** the app keeps running, an error is logged, the node keeps a measure rebuild pending, and the three cache calls report changed, unchanged and changed
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that reinstalls the fixed measure for an unchanged size
+- **GIVEN** a fault-injected Hearth build that terminates the process on a missing atlas texture during measure creation, as Bevy v0.20.1 does
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-189 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/text.rs:34`, `crates/bevy_ui/src/widget/text.rs:58`, `crates/bevy_ui/src/widget/text.rs:288`, `crates/bevy_ui/src/widget/text.rs:345`, `crates/bevy_ui/src/widget/text.rs:366`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/text.rs:34`, `crates/bevy_ui/src/widget/text.rs:58`, `crates/bevy_ui/src/widget/text.rs:322`, `crates/bevy_ui/src/widget/text.rs:345`, `crates/bevy_ui/src/widget/text.rs:366`, `crates/bevy_ui/src/widget/text.rs:375`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
-
 ### Requirement: HUI-190 Text layout fills computed node bounds
 
-When the computed node of a text node changes or a recompute is pending, the Hearth UI widgets shall lay out the text inside the content box size, or unbounded for no-wrap text, and keep the recompute pending for a missing font.
+When the computed node or font hinting of a text node changes or a recompute is pending while no measure rebuild is pending, the Hearth UI widgets shall lay out the text inside the content box size, or unbounded for no-wrap text, keep the recompute pending for a missing font, a missing font family or a degenerate scale factor, clear the text layout info after a glyph image failure, and log an error, skip the node for this frame and keep the recompute pending for a glyph add or atlas failure.
+
+Deviation from Bevy v0.20.1: Bevy panics and terminates the process when text layout fails with FailedToAddGlyph, MissingAtlasLayout, MissingAtlasTexture or InconsistentAtlasState; Hearth logs an error, skips the node this frame and retries next frame, because a text error must not terminate the app, citing `crates/bevy_ui/src/widget/text.rs:449` (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a wrapping text node with a content box of 200 by 50 and a loaded font
+- **GIVEN** a wrapping text node with a content box of 200 by 50 and a loaded font, and a second text node whose glyph cannot be added to the atlas
 - **WHEN** the text system runs
-- **THEN** the text layout bounds are 200 by 50 and the recompute flag is cleared
+- **THEN** the first node has text layout bounds 200 by 50 with its recompute flag cleared, an error is logged for the second node, its recompute flag stays set, and the app keeps running
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that lays out wrapping text unbounded
+- **GIVEN** a fault-injected Hearth build that terminates the process when a glyph cannot be added to the atlas, as Bevy v0.20.1 does
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-190 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/text.rs:389`, `crates/bevy_ui/src/widget/text.rs:406`, `crates/bevy_ui/src/widget/text.rs:412`, `crates/bevy_ui/src/widget/text.rs:436`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/text.rs:389`, `crates/bevy_ui/src/widget/text.rs:406`, `crates/bevy_ui/src/widget/text.rs:412`, `crates/bevy_ui/src/widget/text.rs:436`, `crates/bevy_ui/src/widget/text.rs:449`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
-
 ### Requirement: HUI-191 Inline image box size
 
 When an inline image changes, the Hearth UI widgets shall size its inline box from the set width and height with an unset axis derived from the image aspect ratio, and mark the box out of flow with size 0 by 0 for a missing image or a size that is not finite and positive.
@@ -164,7 +166,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-192 Editable text visible size
 
-When the visible lines or visible width of an editable text change, the Hearth UI widgets shall set its content size height to visible lines times line height times scale factor and its width to visible width times the advance of the digit zero times scale factor, and clear the content size for an editable text with neither value set.
+When the visible lines, visible width, font, line height, target or rem size of an editable text changes, the Hearth UI widgets shall set its measured height to visible lines times the resolved line height times the scale factor and its measured width to visible width times the advance of the digit zero in the first matching font times the scale factor, and clear the content size of an editable text for which neither value resolves.
 
 #### Scenario: Acceptance
 
@@ -184,7 +186,7 @@ Bridge ops: none in ABI v3 covers the host part, see design.md Bridge gaps.
 
 ### Requirement: HUI-193 Editable text style sync
 
-When the font, line height, layout or target of an editable text changes, the Hearth UI widgets shall copy the font size, family, weight, width, style, features, variations, line height, alignment, scale and the word break, overflow wrap and wrap mode for its line break setting into the editor styles.
+When the font, line height, layout, target or rem size of an editable text changes, the Hearth UI widgets shall copy the target scale factor, the resolved font size, the font family, weight, width, style, features, variations and smoothing, the line height, the alignment and the word break, overflow wrap and wrap mode for its line break setting into the editor styles.
 
 #### Scenario: Acceptance
 
@@ -204,13 +206,13 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-194 Editable text layout and viewport sync
 
-When the content box of an editable text node changes or its editor layout generation changes, the Hearth UI widgets shall set the editor viewport size and width to the content box size and rewrite its text layout info with the glyphs, run geometry, preedit underline rectangles and selection rectangles of the new layout, with each selection rectangle extended down to the top of the next one.
+When the content box size of an editable text node differs from its viewport size, the Hearth UI widgets shall set the editor viewport size to the content box size and the editor width to the content box width.
 
 #### Scenario: Acceptance
 
 - **GIVEN** an editable text node whose content box grows from 100 by 20 to 150 by 20
-- **WHEN** the viewport sync and layout update run
-- **THEN** the editor width is 150 and the layout info size matches the new editor layout
+- **WHEN** the viewport sync runs
+- **THEN** the viewport size is 150 by 20 and the editor width is 150
 
 #### Scenario: Negative control
 
@@ -218,7 +220,7 @@ When the content box of an editable text node changes or its editor layout gener
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-194 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/text_input_layout.rs:288`, `crates/bevy_ui/src/widget/text_input_layout.rs:291`, `crates/bevy_ui/src/widget/text_input_layout.rs:301`, `crates/bevy_ui/src/widget/text_input_layout.rs:357`, `crates/bevy_ui/src/widget/text_input_layout.rs:362`, `crates/bevy_ui/src/widget/text_input_layout.rs:461`, `crates/bevy_ui/src/widget/text_input_layout.rs:497`, `crates/bevy_ui/src/widget/text_input_layout.rs:504`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/text_input_layout.rs:288`, `crates/bevy_ui/src/widget/text_input_layout.rs:291`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -244,24 +246,25 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-196 Viewport node resizes its render target
 
-When the computed node or the viewport node changes, the Hearth UI widgets shall resize the image render target of the viewport camera to the node size with each axis at least 1, and set the viewport camera to none for a camera entity that no longer exists.
+When the computed node or the viewport node of a viewport node changes, the Hearth UI widgets shall resize the image render target of its camera to the node size truncated to whole pixels with each axis at least 1, set the viewport camera to none for a camera entity without a render target, and log an error and skip the viewport node for a render target image that is not in the image assets.
+
+Deviation from Bevy v0.20.1: Bevy calls unwrap on the image asset lookup and terminates the process when the render target image is missing from the image assets; Hearth logs an error, skips that viewport node and keeps running, because a missing asset must not terminate the app, citing `crates/bevy_ui/src/widget/viewport.rs:188` (council rule Q5-rule).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a viewport node of size 0 by 300 whose camera renders to an image
+- **GIVEN** a viewport node of size 0 by 300 whose camera renders to an image, and a second viewport node whose camera renders to an image handle with no loaded asset
 - **WHEN** the render target size update runs
-- **THEN** the image size is 1 by 300
+- **THEN** the first image size is 1 by 300, an error is logged for the second node, and the app keeps running
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that resizes the image to width 0
+- **GIVEN** a fault-injected Hearth build that terminates the process on the missing render target image, as Bevy v0.20.1 does
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-196 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/viewport.rs:43`, `crates/bevy_ui/src/widget/viewport.rs:58`, `crates/bevy_ui/src/widget/viewport.rs:166`, `crates/bevy_ui/src/widget/viewport.rs:187`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/viewport.rs:166`, `crates/bevy_ui/src/widget/viewport.rs:179`, `crates/bevy_ui/src/widget/viewport.rs:187`, `crates/bevy_ui/src/widget/viewport.rs:188`, `crates/bevy_ui/src/widget/viewport.rs:43`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
-
 ### Requirement: HUI-197 Button and label markers
 
 The Hearth UI widgets shall make the deprecated button marker require a node, a blocking focus policy and an interaction state of none, and provide a label marker that gives text the accessibility label role.
@@ -278,6 +281,26 @@ The Hearth UI widgets shall make the deprecated button marker require a node, a 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-197 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/button.rs:19`, `crates/bevy_ui/src/widget/button.rs:30`, `crates/bevy_ui/src/widget/label.rs:7`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/button.rs:19`, `crates/bevy_ui/src/widget/button.rs:30`, `crates/bevy_ui/src/widget/label.rs:7`, `crates/bevy_ui/src/accessibility.rs:159`, `crates/bevy_ui/src/focus.rs:72`.
+
+Bridge ops: none (host-free behaviour, native and wasm-gc).
+
+### Requirement: HUI-450 Editable text layout info rebuild
+
+When the editor layout generation or the font hinting of an editable text changes, the Hearth UI widgets shall rewrite its text layout info with the layout scale and size and the glyphs, run geometry, preedit underline rectangles and selection rectangles of the new layout, extending each selection rectangle that ends above the next one down to the top of the next one.
+
+#### Scenario: Acceptance
+
+- **GIVEN** an editable text whose new layout has selection rectangles spanning y 0 to 18 and y 20 to 38
+- **WHEN** the editable text layout update runs after the layout generation changed
+- **THEN** the first selection rectangle spans y 0 to 20 and the second spans y 20 to 38
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that leaves the gap between selection rectangles
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HUI-450 fails
+
+Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/text_input_layout.rs:301`, `crates/bevy_ui/src/widget/text_input_layout.rs:357`, `crates/bevy_ui/src/widget/text_input_layout.rs:362`, `crates/bevy_ui/src/widget/text_input_layout.rs:497`, `crates/bevy_ui/src/widget/text_input_layout.rs:504`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).

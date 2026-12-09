@@ -44,13 +44,13 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-099 Val string parsing
 
-When a string is parsed as a Val, the Hearth UI geometry shall trim it, accept auto and a number followed by px, %, vw, vh, vmin, vmax, em or rem in any letter case with optional spaces before the unit, and return UnitMissing, ValueMissing, InvalidValue or InvalidUnit for input with no unit, no leading number, an unparsable number or an unknown unit.
+When a string is parsed as a Val, the Hearth UI geometry shall trim it, return Auto for auto in any case, read a leading run of digits, dots, minus and plus signs as the number and the trimmed rest as a unit of px, %, vw, vh, vmin, vmax, em or rem in any case, and return UnitMissing for an empty or all-number string, ValueMissing for a string starting with another character, InvalidValue for a run that is not an f32 and InvalidUnit for any other unit.
 
 #### Scenario: Acceptance
 
-- **GIVEN** the strings AUTO, 3.5 PX, -3%, 3vmin, 3rem, empty, hello world, 3, 3pxx and 3-3px
+- **GIVEN** the strings AUTO, 3.5 PX, -3%, 3vmin, 3rem, empty, hello world, 3, 3pxx, 3-3px and 1e5px
 - **WHEN** each is parsed
-- **THEN** the results are Auto, Px 3.5, Percent -3, VMin 3, Rem 3, UnitMissing, ValueMissing, UnitMissing, InvalidUnit and InvalidValue
+- **THEN** the results are Auto, Px 3.5, Percent -3, VMin 3, Rem 3, UnitMissing, ValueMissing, UnitMissing, InvalidUnit, InvalidValue and InvalidUnit
 
 #### Scenario: Negative control
 
@@ -58,7 +58,7 @@ When a string is parsed as a Val, the Hearth UI geometry shall trim it, accept a
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-099 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/geometry.rs:71`, `crates/bevy_ui/src/geometry.rs:92`, `crates/bevy_ui/src/geometry.rs:1713`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/geometry.rs:92`, `crates/bevy_ui/src/geometry.rs:99`, `crates/bevy_ui/src/geometry.rs:106`, `crates/bevy_ui/src/geometry.rs:112`, `crates/bevy_ui/src/geometry.rs:116`, `crates/bevy_ui/src/geometry.rs:1713`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -244,13 +244,13 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-109 CornerRadius resolution and clamps
 
-When a CornerRadius is resolved against a node size, the Hearth UI geometry shall return 0 for two Auto axes, a uniform radius from the non-Auto axis resolved against the shorter side and clamped to half of it for one Auto axis, and otherwise each axis resolved against its own side and clamped to half that side.
+When a CornerRadius is resolved against a node size, the Hearth UI geometry shall return 0 for two Auto axes, for one Auto axis a uniform radius from the other axis resolved against the shorter side and clamped between 0 and half of it, and otherwise each axis resolved against its own side and clamped between 0 and half that side.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a node 100 by 50 at scale 1
-- **WHEN** CornerRadius Px 100 with Auto, Px 40 with Px 40, ZERO with Px 20 and the default are resolved
-- **THEN** the results are 25 25, 40 25, 0 20 and 0 0
+- **WHEN** CornerRadius Px 100 with Auto, Px 40 with Px 40, ZERO with Px 20, Px -10 with Px 10 and the default are resolved
+- **THEN** the results are 25 25, 40 25, 0 20, 0 10 and 0 0
 
 #### Scenario: Negative control
 
@@ -258,19 +258,19 @@ When a CornerRadius is resolved against a node size, the Hearth UI geometry shal
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-109 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/geometry.rs:1282`, `crates/bevy_ui/src/geometry.rs:1393`, `crates/bevy_ui/src/geometry.rs:1551`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/geometry.rs:1393`, `crates/bevy_ui/src/geometry.rs:1405`, `crates/bevy_ui/src/geometry.rs:1413`, `crates/bevy_ui/src/geometry.rs:1425`, `crates/bevy_ui/src/geometry.rs:1551`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-110 CornerRadius equality across Auto axis
 
-When a CornerRadius with an Auto y axis is compared with one having an Auto x axis, the Hearth UI geometry shall report them equal exactly for equal non-Auto values.
+When two CornerRadius values are compared, the Hearth UI geometry shall treat a value with an Auto y axis and one with an Auto x axis as equal exactly for other axes equal under Val equality, and compare every other pair axis by axis with Val equality.
 
 #### Scenario: Acceptance
 
-- **GIVEN** CornerRadius new of px 1 and Auto and CornerRadius new of Auto and px 1
-- **WHEN** the two are compared
-- **THEN** they are equal
+- **GIVEN** CornerRadius new of px 1 and Auto, new of Auto and px 1, new of px 0 and Auto, new of Auto and percent 0, and new of px 1 and px 1
+- **WHEN** pairs are compared
+- **THEN** px 1 Auto equals Auto px 1, px 0 Auto equals Auto percent 0, and px 1 Auto differs from px 1 px 1
 
 #### Scenario: Negative control
 
@@ -278,7 +278,7 @@ When a CornerRadius with an Auto y axis is compared with one having an Auto x ax
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-110 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/geometry.rs:1463`, `crates/bevy_ui/src/geometry.rs:1824`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/geometry.rs:1463`, `crates/bevy_ui/src/geometry.rs:138`, `crates/bevy_ui/src/geometry.rs:1824`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

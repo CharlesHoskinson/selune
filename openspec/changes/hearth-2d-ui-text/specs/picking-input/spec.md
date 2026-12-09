@@ -24,7 +24,7 @@ Bridge ops: `canvas_add_pointer_listener`, `canvas_get_rect`; plus a host capabi
 
 ### Requirement: HUI-412 Touch window events become pointer input
 
-When the touch input system reads a touch window event, the Hearth pointer input shall spawn a touch pointer and write press primary for a started touch, write a move with the delta from the cached touch only for a moved touch that differs from the cached one, write release primary for an ended touch and write cancel for a canceled touch.
+When the touch input system reads a touch window event, the Hearth pointer input shall spawn a touch pointer at the touch location and write press primary for a started touch, write a move with the delta from the cached touch for a moved touch that has a cached entry and differs from it in any field, write release primary for an ended touch and cancel for a canceled touch, and cache started and moved touches while removing ended and canceled ones from the cache.
 
 #### Scenario: Acceptance
 
@@ -44,7 +44,7 @@ Bridge ops: `canvas_add_pointer_listener`; plus a host capability that ABI v3 la
 
 ### Requirement: HUI-413 Ended touch pointers are despawned
 
-When a touch input with phase ended or canceled is read in the Last schedule, the Hearth pointer input shall despawn every pointer entity whose touch number equals that touch, at most once per entity.
+While touch input is enabled in the pointer input settings, the Hearth pointer input shall despawn in the Last schedule every pointer entity whose touch number equals the id of a touch input message with phase ended or canceled, at most once per entity per run.
 
 #### Scenario: Acceptance
 
@@ -58,13 +58,13 @@ When a touch input with phase ended or canceled is read in the Last schedule, th
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-413 fails
 
-Source: Bevy v0.20.1 `crates/bevy_picking/src/input.rs:110`, `crates/bevy_picking/src/input.rs:280`.
+Source: Bevy v0.20.1 `crates/bevy_picking/src/input.rs:108`, `crates/bevy_picking/src/input.rs:280`, `crates/bevy_picking/src/input.rs:287`, `crates/bevy_picking/src/input.rs:296`.
 
 Bridge ops: `canvas_add_pointer_listener`; plus a host capability that ABI v3 lacks, see design.md Bridge gaps.
 
 ### Requirement: HUI-414 Pointer input plugin defaults
 
-When the pointer input plugin is added, the Hearth pointer input shall initialise touch and mouse input enabled to true, spawn one mouse pointer at startup, run the mouse then touch systems in the First schedule input set, and skip each of those systems for a frame in which its enabled flag is false.
+When the pointer input plugin is added, the Hearth pointer input shall initialise touch and mouse input enabled to true only in an app that has no pointer input settings resource yet, spawn one mouse pointer at startup, run the mouse then touch systems in the First schedule input set, and skip each of those systems for a frame in which its enabled flag is false.
 
 #### Scenario: Acceptance
 

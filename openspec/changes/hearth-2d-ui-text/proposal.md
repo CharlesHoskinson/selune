@@ -13,9 +13,9 @@ This change replaces the narrower phase-4 and phase-5 scope rows of selune-bevy-
 | sprite-core | HUI-001..HUI-009 (9) | bevy_sprite | specs/sprite-core/spec.md |
 | sprite-picking | HUI-010..HUI-011 (2) | bevy_sprite | specs/sprite-picking/spec.md |
 | sprite-text2d | HUI-012..HUI-015 (4) | bevy_sprite, bevy_sprite_render | specs/sprite-text2d/spec.md |
-| sprite-render | HUI-016..HUI-024 (9) | bevy_sprite, bevy_sprite_render | specs/sprite-render/spec.md |
-| sprite-mesh2d | HUI-025..HUI-034 (10) | bevy_sprite_render | specs/sprite-mesh2d/spec.md |
-| sprite-tilemap | HUI-035..HUI-041 (7) | bevy_sprite_render | specs/sprite-tilemap/spec.md |
+| sprite-render | HUI-016..HUI-024, HUI-447 (10) | bevy_sprite, bevy_sprite_render | specs/sprite-render/spec.md |
+| sprite-mesh2d | HUI-025..HUI-034, HUI-445..HUI-446, HUI-448 (13) | bevy_sprite_render | specs/sprite-mesh2d/spec.md |
+| sprite-tilemap | HUI-035..HUI-041, HUI-449 (8) | bevy_sprite_render | specs/sprite-tilemap/spec.md |
 | text-model | HUI-042..HUI-054 (13) | bevy_text | specs/text-model/spec.md |
 | text-font | HUI-055..HUI-066 (12) | bevy_text | specs/text-font/spec.md |
 | text-layout | HUI-067..HUI-077 (11) | bevy_text | specs/text-layout/spec.md |
@@ -29,7 +29,7 @@ This change replaces the narrower phase-4 and phase-5 scope rows of selune-bevy-
 | ui-transform | HUI-153..HUI-156 (4) | bevy_ui | specs/ui-transform/spec.md |
 | ui-node-interaction | HUI-157..HUI-160 (4) | bevy_ui | specs/ui-node-interaction/spec.md |
 | ui-layout | HUI-161..HUI-183 (23) | bevy_ui | specs/ui-layout/spec.md |
-| ui-widgets-basic | HUI-184..HUI-197 (14) | bevy_ui | specs/ui-widgets-basic/spec.md |
+| ui-widgets-basic | HUI-184..HUI-197, HUI-450 (15) | bevy_ui | specs/ui-widgets-basic/spec.md |
 | ui-stack-focus | HUI-198..HUI-202 (5) | bevy_ui | specs/ui-stack-focus/spec.md |
 | ui-picking-backend | HUI-203..HUI-205 (3) | bevy_ui | specs/ui-picking-backend/spec.md |
 | ui-accessibility | HUI-206..HUI-208 (3) | bevy_ui | specs/ui-accessibility/spec.md |
@@ -41,14 +41,14 @@ This change replaces the narrower phase-4 and phase-5 scope rows of selune-bevy-
 | ui-render-debug | HUI-240..HUI-243 (4) | bevy_ui_render | specs/ui-render-debug/spec.md |
 | input-focus-core | HUI-244..HUI-255 (12) | bevy_input_focus | specs/input-focus-core/spec.md |
 | input-focus-tab-navigation | HUI-256..HUI-262 (7) | bevy_input_focus | specs/input-focus-tab-navigation/spec.md |
-| input-focus-directional-navigation | HUI-263..HUI-266 (4) | bevy_input_focus | specs/input-focus-directional-navigation/spec.md |
+| input-focus-directional-navigation | HUI-263..HUI-266, HUI-451 (5) | bevy_input_focus | specs/input-focus-directional-navigation/spec.md |
 | widgets-controls | HUI-267..HUI-282 (16) | bevy_ui_widgets | specs/widgets-controls/spec.md |
-| widgets-containers | HUI-283..HUI-311 (29) | bevy_ui_widgets | specs/widgets-containers/spec.md |
+| widgets-containers | HUI-283..HUI-311, HUI-452 (30) | bevy_ui_widgets | specs/widgets-containers/spec.md |
 | widgets-text-input | HUI-312..HUI-322 (11) | bevy_ui_widgets | specs/widgets-text-input/spec.md |
 | feathers-theme | HUI-323..HUI-343 (21) | bevy_feathers | specs/feathers-theme/spec.md |
 | feathers-core | HUI-344..HUI-353 (10) | bevy_feathers | specs/feathers-core/spec.md |
 | feathers-controls | HUI-354..HUI-379 (26) | bevy_feathers | specs/feathers-controls/spec.md |
-| feathers-color | HUI-380..HUI-392 (13) | bevy_feathers | specs/feathers-color/spec.md |
+| feathers-color | HUI-380..HUI-392, HUI-453 (14) | bevy_feathers | specs/feathers-color/spec.md |
 | feathers-number-input | HUI-393..HUI-403 (11) | bevy_feathers | specs/feathers-number-input/spec.md |
 | picking-pointer | HUI-404..HUI-410 (7) | bevy_picking | specs/picking-pointer/spec.md |
 | picking-input | HUI-411..HUI-414 (4) | bevy_picking | specs/picking-input/spec.md |
@@ -58,7 +58,7 @@ This change replaces the narrower phase-4 and phase-5 scope rows of selune-bevy-
 | picking-mesh | HUI-433..HUI-439 (7) | bevy_picking | specs/picking-mesh/spec.md |
 | a11y | HUI-440..HUI-444 (5) | bevy_a11y | specs/a11y/spec.md |
 
-Total: 444 requirements, all ADDED. Manifest: requirements.json (DrWatt 0.3.0 form, uid and statement_digest on every record). MARS ledger: libs/hearth/obligations_2d_ui_text.mars (module HearthUi, one open row per requirement).
+Total: 453 requirements, all ADDED (HUI-445..HUI-446 from council ruling Q1/EXC-HUI-001; HUI-447..HUI-452 split from existing requirements in correction pass 2; HUI-453 added under council ruling Q6c for a WebGL2 gate). Manifest: requirements.json (DrWatt 0.3.0 form, uid and statement_digest on every record). MARS ledger: libs/hearth/obligations_2d_ui_text.mars (module HearthUi, one open row per requirement).
 
 ## Coverage
 
@@ -71,11 +71,11 @@ Check: bash checks/coverage_check.sh (reports unmapped, extra and unknown ids; e
 
 ## Parity exceptions
 
-Every row waits for owner sign-off. None is in force until the owner signs it; until then the Bevy behaviour stays a parity target.
+The owner delegated these decisions to the council (run/council/DECISIONS.md). Each row states its ruling; behaviour outside a row stays a parity target.
 
 | ID | Bevy file:line | Behaviour lost | Reason (measured host limit, source) | Proposed substitute | Related requirements | Sign-off |
 | --- | --- | --- | --- | --- | --- | --- |
-| EXC-HUI-001 | crates/bevy_sprite_render/src/mesh2d/wireframe2d.rs:349 | On wasm-gc only: the exact raster of PolygonMode::Line (wireframe2d.rs:349) and the slope scaled depth bias of 1.0 for triangle meshes (wireframe2d.rs:351); the color arrives as a uniform instead of 16-byte immediates (wireframe2d.rs:306, :346). Wireframe selection (HUI-033) and edge drawing in the wireframe color (HUI-034) stay requirements on both targets. | WebGL 2.0 (OpenGL ES 3.0) has no polygonMode entry point and no polygon offset on line primitives that matches wgpu slope scale; wgpu Features::POLYGON_MODE_LINE and Features::IMMEDIATES are native-only per wgpu-types Features docs (source not pinned). Bevy documents 2D wireframes as native only at wireframe2d.rs:61-67, and the 3D plugin refuses to load without POLYGON_MODE_LINE and IMMEDIATES at crates/bevy_pbr/src/wireframe.rs:130-137. A WebGL polygon-mode extension (for example WEBGL_polygon_mode) was not checked; gl_has_extension_arena could probe it at run time, and if present this exception shrinks to nothing. | On wasm-gc build a line-list index buffer from the three edges of each triangle and draw it with GL LINES through gl_draw_elements, color as a uniform, no slope depth bias; line raster rules follow WebGL line rasterisation (1 pixel width). | HUI-034 | pending owner sign-off |
+| EXC-HUI-001 | crates/bevy_sprite_render/src/mesh2d/wireframe2d.rs:349 | On wasm-gc only, and only when the startup probe finds no WEBGL_polygon_mode extension: the exact raster of PolygonMode::Line (wireframe2d.rs:349) and the slope scaled depth bias of 1.0 for triangle meshes (wireframe2d.rs:351). When the extension is present nothing is lost (HUI-445). Wireframe selection (HUI-033) stays a requirement on both targets; edge drawing in the wireframe color is HUI-034 on native and HUI-445 or HUI-446 on wasm-gc. | WebGL 2.0 (OpenGL ES 3.0) has no core polygonMode entry point and no polygon offset on line primitives matching wgpu slope scale; wgpu Features::POLYGON_MODE_LINE is native-only per wgpu-types docs (source not pinned). Bevy documents 2D wireframes as native only at wireframe2d.rs:61-67. | GL LINES line-list substitute, required by HUI-446: one line per triangle edge through gl_draw_elements, uniform wireframe color, 1 pixel width, no slope bias. | HUI-034, HUI-445, HUI-446 | Council ruling Q1/EXC-HUI-001: modify (owner-delegated), run/council/DECISIONS.md |
 
 ## Non-goals
 
@@ -86,6 +86,6 @@ Every row waits for owner sign-off. None is in force until the owner signs it; u
 ## Milestones
 
 1. This change lints with 0 defects, drwatt validate counts equal the heading count, the MARS ledger checks, and coverage_check reports 0 unmapped and 0 unknown ids.
-2. Owner sign-off (or rejection) on each parity exception.
-3. Bridge gaps in design.md are taken to the Jenevelle wiring track (JWG-008 canvas 2D decision first).
+2. Parity exceptions follow the owner-delegated council rulings (run/council/DECISIONS.md); EXC-HUI-001 is narrowed by ruling Q1/EXC-HUI-001.
+3. Bridge gaps in design.md are taken to the separate Jenevelle bridge-ops change (council ruling Q3: WebGL2 slice first, WebGPU deferred); JWG-008 and JWG-009 are dropped (ruling Q4), so no requirement here depends on a canvas 2D context.
 4. Implementation in libs/hearth with one test per requirement; checks/requirement calls it.

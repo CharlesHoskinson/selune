@@ -4,7 +4,7 @@
 
 ### Requirement: HUI-380 Color channel ranges
 
-The Hearth feathers color slider shall give the hue channels the range 0 to 360 and every other color channel the range 0 to 1, with Red as the default channel.
+The Hearth feathers color slider shall give the HslHue and OkhslHue channels the range 0 to 360 and every other color channel the range 0 to 1, with Red as the default color channel and channel Alpha with value 0 as the default color slider props.
 
 #### Scenario: Acceptance
 
@@ -18,19 +18,19 @@ The Hearth feathers color slider shall give the hue channels the range 0 to 360 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-380 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_slider.rs:45`, `crates/bevy_feathers/src/controls/color_slider.rs:71`, `crates/bevy_feathers/src/controls/color_slider.rs:81`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_slider.rs:45`, `crates/bevy_feathers/src/controls/color_slider.rs:47`, `crates/bevy_feathers/src/controls/color_slider.rs:71`, `crates/bevy_feathers/src/controls/color_slider.rs:81`, `crates/bevy_feathers/src/controls/color_slider.rs:202`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-381 Color channel gradient ends
 
-When the gradient ends of a color channel are computed from a base color, the Hearth feathers color slider shall return the base color with that channel set to 0, 0.5 and 1, except that hue channels return hues 0.0001, 180 and 359.9999 at full saturation and half lightness.
+When the gradient ends of a color channel are computed from a base color, the Hearth feathers color slider shall return opaque sRGB colors with the red, green or blue channel set to 0, 0.5 and 1, opaque HSL or Okhsl colors with the saturation or lightness set to 0, 0.5 and 1 and the other components from the base, opaque HSL or Okhsl hues 0.0001, 180 and 359.9999 at saturation 1 and lightness 0.5 for the hue channels, and the base color in its own space with alpha 0, 0.5 and 1 for Alpha.
 
 #### Scenario: Acceptance
 
-- **GIVEN** base color sRGB 0.2 0.4 0.6 and channel Red
+- **GIVEN** base color sRGB 0.2 0.4 0.6 with alpha 0.5 and channel Red
 - **WHEN** the gradient ends are computed
-- **THEN** they are sRGB 0 0.4 0.6, 0.5 0.4 0.6 and 1 0.4 0.6
+- **THEN** they are sRGB 0 0.4 0.6, 0.5 0.4 0.6 and 1 0.4 0.6, each with alpha 1
 
 #### Scenario: Negative control
 
@@ -38,13 +38,13 @@ When the gradient ends of a color channel are computed from a base color, the He
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-381 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_slider.rs:87`, `crates/bevy_feathers/src/controls/color_slider.rs:92`, `crates/bevy_feathers/src/controls/color_slider.rs:116`, `crates/bevy_feathers/src/controls/color_slider.rs:163`, `crates/bevy_feathers/src/controls/color_slider.rs:176`, `crates/bevy_feathers/src/controls/color_slider.rs:213`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_slider.rs:87`, `crates/bevy_feathers/src/controls/color_slider.rs:89`, `crates/bevy_feathers/src/controls/color_slider.rs:116`, `crates/bevy_feathers/src/controls/color_slider.rs:122`, `crates/bevy_feathers/src/controls/color_slider.rs:140`, `crates/bevy_feathers/src/controls/color_slider.rs:163`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-382 Color slider track interpolation
 
-When the base color of a color slider changes, the Hearth feathers color slider shall set its two track gradients to the channel gradient ends and interpolate in sRGB for RGB channels, HSL for HSL channels, Okhsl for Okhsl channels and the base color space for Alpha.
+When the base color of a color slider changes, the Hearth feathers color slider shall set the left track gradient stops to start, start, middle and the right ones to end, end, middle from the channel gradient ends, and interpolate in sRGB for RGB channels, HSL for HSL channels, Okhsl for Okhsl channels, and for Alpha in sRGB, linear RGB, Oklab, Oklch long hue or HSL for an sRGB, linear RGB, Oklab, Oklch or HSL/HSV base, else sRGB with a one time warning.
 
 #### Scenario: Acceptance
 
@@ -58,17 +58,17 @@ When the base color of a color slider changes, the Hearth feathers color slider 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-382 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_slider.rs:191`, `crates/bevy_feathers/src/controls/color_slider.rs:195`, `crates/bevy_feathers/src/controls/color_slider.rs:206`, `crates/bevy_feathers/src/controls/color_slider.rs:351`, `crates/bevy_feathers/src/controls/color_slider.rs:375`, `crates/bevy_feathers/src/controls/color_slider.rs:405`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_slider.rs:351`, `crates/bevy_feathers/src/controls/color_slider.rs:361`, `crates/bevy_feathers/src/controls/color_slider.rs:365`, `crates/bevy_feathers/src/controls/color_slider.rs:369`, `crates/bevy_feathers/src/controls/color_slider.rs:375`, `crates/bevy_feathers/src/controls/color_slider.rs:385`, `crates/bevy_feathers/src/controls/color_slider.rs:391`, `crates/bevy_feathers/src/controls/color_slider.rs:414`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-383 Color plane pointer value
 
-When the pointer presses or drags on an enabled feathers color plane, the Hearth feathers color plane shall trigger a value change with the pointer position normalised to 0 to 1 on both axes, clamped, with y increasing upward.
+When the pointer presses, drags after a drag start, or ends a drag on the inner plane of an enabled feathers color plane, the Hearth feathers color plane shall trigger a value change sourced from the plane with the pointer position normalised to 0 to 1 over the inner plane on both axes, clamped, with y increasing upward, and is final true only for the drag end.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a 100 by 100 px color plane
+- **GIVEN** a color plane whose inner plane is 100 by 100 px
 - **WHEN** the pointer is pressed 25 px from the left and 25 px from the top
 - **THEN** one value change with value 0.25 0.75 and is final false is observed
 
@@ -78,27 +78,27 @@ When the pointer presses or drags on an enabled feathers color plane, the Hearth
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-383 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_plane.rs:55`, `crates/bevy_feathers/src/controls/color_plane.rs:78`, `crates/bevy_feathers/src/controls/color_plane.rs:284`, `crates/bevy_feathers/src/controls/color_plane.rs:290`, `crates/bevy_feathers/src/controls/color_plane.rs:313`, `crates/bevy_feathers/src/controls/color_plane.rs:435`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_plane.rs:267`, `crates/bevy_feathers/src/controls/color_plane.rs:284`, `crates/bevy_feathers/src/controls/color_plane.rs:290`, `crates/bevy_feathers/src/controls/color_plane.rs:295`, `crates/bevy_feathers/src/controls/color_plane.rs:347`, `crates/bevy_feathers/src/controls/color_plane.rs:384`, `crates/bevy_feathers/src/controls/color_plane.rs:444`.
 
 Bridge ops: `gl_create_shader`, `gl_shader_source_arena`, `gl_compile_shader`, `gl_create_program`, `gl_attach_shader`, `gl_link_program`, `gl_use_program`, `gl_uniform_f32v_arena`, `gl_draw_elements`.
 
 ### Requirement: HUI-384 Color wheel pointer value
 
-When the pointer presses or drags on an enabled feathers color wheel, the Hearth feathers color wheel shall set the hue from the pointer angle on the ring, or set whiteness and blackness clamped to 0 to 1 with their sum at most 1 inside the triangle, and trigger a value change.
+When the pointer presses, drags or ends a drag on the inner node of an enabled feathers color wheel, the Hearth feathers color wheel shall pick at press the triangle within its radius plus 4 px, else the ring within the outer radius plus 4 px, keep that segment for the drag, and trigger a value change with the ring hue from the pointer angle in y-down space, or the triangle whiteness and blackness from barycentric position clamped to 0 to 1 and scaled to sum at most 1, final only at drag end.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a color wheel with hue 0
 - **WHEN** the pointer is pressed on the ring straight below the centre
-- **THEN** a value change with hue 90 degrees and unchanged whiteness and blackness is observed
+- **THEN** one value change with hue 90 degrees, unchanged whiteness and blackness and is final false is observed
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that leaves whiteness plus blackness above 1 for points outside the triangle
+- **GIVEN** a fault-injected Hearth build that measures the ring angle with y increasing upward
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-384 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_wheel.rs:63`, `crates/bevy_feathers/src/controls/color_wheel.rs:381`, `crates/bevy_feathers/src/controls/color_wheel.rs:394`, `crates/bevy_feathers/src/controls/color_wheel.rs:411`, `crates/bevy_feathers/src/controls/color_wheel.rs:414`, `crates/bevy_feathers/src/controls/color_wheel.rs:608`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_wheel.rs:375`, `crates/bevy_feathers/src/controls/color_wheel.rs:379`, `crates/bevy_feathers/src/controls/color_wheel.rs:392`, `crates/bevy_feathers/src/controls/color_wheel.rs:411`, `crates/bevy_feathers/src/controls/color_wheel.rs:413`, `crates/bevy_feathers/src/controls/color_wheel.rs:442`, `crates/bevy_feathers/src/controls/color_wheel.rs:504`, `crates/bevy_feathers/src/controls/color_wheel.rs:548`, `crates/bevy_feathers/src/controls/color_wheel.rs:620`.
 
 Bridge ops: `gl_create_shader`, `gl_shader_source_arena`, `gl_compile_shader`, `gl_create_program`, `gl_attach_shader`, `gl_link_program`, `gl_use_program`, `gl_uniform_f32v_arena`, `gl_draw_elements`.
 
@@ -108,9 +108,9 @@ When a color wheel value is converted to or from HWB, HSL or HSV, the Hearth fea
 
 #### Scenario: Acceptance
 
-- **GIVEN** HSL hue 120, saturation 1, lightness 0.5
+- **GIVEN** HSL hue 120, saturation 1, lightness 0.5 and alpha 0.5
 - **WHEN** a color wheel value is made from it and converted back to HSL
-- **THEN** the value has hue 120, whiteness 0, blackness 0, and the HSL result equals the input with alpha 1
+- **THEN** the value has hue 120, whiteness 0, blackness 0, and the HSL result is hue 120, saturation 1, lightness 0.5 with alpha 1
 
 #### Scenario: Negative control
 
@@ -124,7 +124,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-386 Color swatch shows its value
 
-When a color swatch value changes, the Hearth feathers color swatch shall set the first child background to that color and the second child background to that color with alpha 1.
+When a color swatch value changes, the Hearth feathers color swatch shall set the background of its first child to that color and the background of its second child, present only for an opaque color percentage above 0, to that color with alpha 1.
 
 #### Scenario: Acceptance
 
@@ -138,7 +138,7 @@ When a color swatch value changes, the Hearth feathers color swatch shall set th
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-386 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_swatch.rs:29`, `crates/bevy_feathers/src/controls/color_swatch.rs:32`, `crates/bevy_feathers/src/controls/color_swatch.rs:47`, `crates/bevy_feathers/src/controls/color_swatch.rs:56`, `crates/bevy_feathers/src/controls/color_swatch.rs:63`, `crates/bevy_feathers/src/controls/color_swatch.rs:111`, `crates/bevy_feathers/src/controls/color_swatch.rs:131`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_swatch.rs:47`, `crates/bevy_feathers/src/controls/color_swatch.rs:67`, `crates/bevy_feathers/src/controls/color_swatch.rs:94`, `crates/bevy_feathers/src/controls/color_swatch.rs:111`, `crates/bevy_feathers/src/controls/color_swatch.rs:116`, `crates/bevy_feathers/src/controls/color_swatch.rs:122`, `crates/bevy_feathers/src/controls/color_swatch.rs:135`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -154,7 +154,7 @@ When a color swatch grid is updated from a color list and a selected color, the 
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that leaves excess cells after the grid shrinks
+- **GIVEN** a fault-injected Hearth build that checks every cell holding a color
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-387 fails
 
@@ -224,12 +224,12 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-391 Color input self update
 
-When a color value change targets a color input that observes the self update function, the Hearth feathers color input shall store the new color as its value and copy it to its button swatch.
+When a color value change reaches an observer running the color input self update function, the Hearth feathers color input shall insert the new color as the color input value of the event source entity and copy it to its button swatch in the following PostUpdate.
 
 #### Scenario: Acceptance
 
 - **GIVEN** a color input observing the self update function
-- **WHEN** a value change with color blue is triggered on it
+- **WHEN** a value change with source the color input and color blue is triggered on it
 - **THEN** its value is blue and its swatch value is blue after one update
 
 #### Scenario: Negative control
@@ -238,7 +238,7 @@ When a color value change targets a color input that observes the self update fu
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-391 fails
 
-Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_input.rs:64`, `crates/bevy_feathers/src/controls/color_input.rs:126`, `crates/bevy_feathers/src/controls/color_input.rs:130`, `crates/bevy_feathers/src/controls/color_input.rs:910`, `crates/bevy_feathers/src/controls/color_input.rs:1351`.
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_input.rs:64`, `crates/bevy_feathers/src/controls/color_input.rs:125`, `crates/bevy_feathers/src/controls/color_input.rs:909`, `crates/bevy_feathers/src/controls/color_input.rs:910`, `crates/bevy_feathers/src/controls/color_input.rs:1343`, `crates/bevy_feathers/src/controls/color_input.rs:1351`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -261,3 +261,23 @@ If the hex field of a color input holds text that is not a valid hex color on En
 Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_input.rs:838`, `crates/bevy_feathers/src/controls/color_input.rs:877`, `crates/bevy_feathers/src/controls/color_input.rs:887`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
+
+### Requirement: HUI-453 Color material WebGL2 uniform padding
+
+Where the render backend is WebGL2 (Bevy feature webgl on wasm32 without feature webgpu), the Hearth feathers color plane and color wheel materials shall pad the color plane uniform block with 12 bytes after its fixed channel value and the color wheel uniform block with 8 bytes after its hue and scale values so that each block is 16 bytes.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a Hearth build on the WebGL2 backend with one color plane and one color wheel
+- **WHEN** their material uniform blocks are laid out
+- **THEN** the color plane block is 16 bytes with the fixed channel value at offset 0 and the color wheel block is 16 bytes with hue at offset 0 and scale at offset 4
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that omits the padding on the WebGL2 backend
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HUI-453 fails
+
+Source: Bevy v0.20.1 `crates/bevy_feathers/src/controls/color_plane.rs:109`, `crates/bevy_feathers/src/controls/color_plane.rs:220`, `crates/bevy_feathers/src/controls/color_wheel.rs:159`, `crates/bevy_feathers/src/controls/color_wheel.rs:281`.
+
+Bridge ops: `gl_uniform_f32v_arena`, `gl_use_program`, `gl_draw_elements`.

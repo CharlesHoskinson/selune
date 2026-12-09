@@ -18,7 +18,7 @@ The Hearth UI gradients shall give each color stop from new, auto, px, percent, 
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-146 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/gradients.rs:18`, `crates/bevy_ui/src/gradients.rs:30`, `crates/bevy_ui/src/gradients.rs:40`, `crates/bevy_ui/src/gradients.rs:67`, `crates/bevy_ui/src/gradients.rs:103`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/gradients.rs:30`, `crates/bevy_ui/src/gradients.rs:40`, `crates/bevy_ui/src/gradients.rs:49`, `crates/bevy_ui/src/gradients.rs:58`, `crates/bevy_ui/src/gradients.rs:67`, `crates/bevy_ui/src/gradients.rs:83`, `crates/bevy_ui/src/gradients.rs:93`, `crates/bevy_ui/src/gradients.rs:103`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 
@@ -104,7 +104,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-151 Radial shape resolution
 
-When a radial gradient shape is resolved for a centre offset within a node size, the Hearth UI gradients shall return the nearest or farthest edge distances per axis for the corner shapes, the least or greatest of them on both axes for the side shapes, and the resolved Circle or Ellipse radii with Auto as 0.
+When a radial gradient shape is resolved for a centre offset within a node size, the Hearth UI gradients shall return the nearest or farthest edge distances per axis for the corner shapes, the least or greatest of them on both axes for the side shapes, the Circle radius resolved against the node width on both axes and the Ellipse radii resolved against the node width and height, with Auto as 0.
 
 #### Scenario: Acceptance
 
@@ -118,7 +118,7 @@ When a radial gradient shape is resolved for a centre offset within a node size,
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-151 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/gradients.rs:575`, `crates/bevy_ui/src/gradients.rs:591`, `crates/bevy_ui/src/gradients.rs:609`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/gradients.rs:591`, `crates/bevy_ui/src/gradients.rs:595`, `crates/bevy_ui/src/gradients.rs:609`, `crates/bevy_ui/src/gradients.rs:630`, `crates/bevy_ui/src/gradients.rs:641`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
 

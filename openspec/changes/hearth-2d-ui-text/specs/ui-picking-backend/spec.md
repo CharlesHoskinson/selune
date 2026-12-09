@@ -44,7 +44,7 @@ Bridge ops: none (host-free behaviour, native and wasm-gc).
 
 ### Requirement: HUI-205 Viewport nodes forward pointer input
 
-Where UI picking is enabled, the Hearth UI picking backend shall forward pointer inputs over a hovered or dragged viewport node to its viewport pointer with the position mapped from the node rectangle to the camera viewport, and lift the viewport pointer of viewport nodes not in use.
+Where UI picking is enabled, the Hearth UI picking backend shall forward pointer inputs over a hovered or dragged viewport node whose camera renders to an image to its viewport pointer with the position mapped from the node rectangle to the logical camera viewport, lift the viewport pointer of viewport nodes not in use, and set the viewport camera to none for a camera entity without a camera component.
 
 #### Scenario: Acceptance
 
@@ -58,6 +58,6 @@ Where UI picking is enabled, the Hearth UI picking backend shall forward pointer
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HUI-205 fails
 
-Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/viewport.rs:69`, `crates/bevy_ui/src/widget/viewport.rs:116`, `crates/bevy_ui/src/widget/viewport.rs:147`.
+Source: Bevy v0.20.1 `crates/bevy_ui/src/widget/viewport.rs:69`, `crates/bevy_ui/src/widget/viewport.rs:118`, `crates/bevy_ui/src/widget/viewport.rs:125`, `crates/bevy_ui/src/widget/viewport.rs:147`, `crates/bevy_ui/src/lib.rs:192`.
 
 Bridge ops: none (host-free behaviour, native and wasm-gc).
