@@ -1,0 +1,241 @@
+id	before	change	ruling	note
+HEA-001	correct	statement,ruling	Q6a	Added opaque, scoped-to-running-app phrase per Q6a (mod.rs:559-564); layout and checked conversion kept (mod.rs:566, :592, test :1257).
+HEA-002	correct	none	-	Checked from_raw_u32 NonMax (mod.rs:553) and try_from_bits zero-low-bits rejection (mod.rs:203, :596) match; values 4294967295/4294967296/42 correct.
+HEA-003	correct	none	-	cmp_approx wrapping_sub 0 equal, 1..2^31 exclusive greater, else less (mod.rs:329-332); scenario matches test mod.rs:1457.
+HEA-004	correct	none	-	overflowing_add (mod.rs:289); 0->1 no alias, 4294967295->0 alias.
+HEA-005	partial	statement,scenario	-	Display uses f.pad so width/alignment apply (mod.rs:676-678); added padded forms 42v0 and space-padded per entity_display test mod.rs:1491-1495.
+HEA-006	correct	none	-	Free list then fresh index (remote_allocator.rs:857); exhaustion panics too many entities (remote_allocator.rs:770), documented at mod.rs:758-760, not in scope.
+HEA-007	correct	none	-	Reused first then fresh, exact count (remote_allocator.rs:868-871, :1013); scenario matches allocation_order_correctness with flush.
+HEA-008	correct	none	-	remote_alloc CAS loop on free list then fresh (remote_allocator.rs:683, :877); garbage after close is outside the While condition.
+HEA-009	correct	none	-	Allocator Drop closes (remote_allocator.rs:988); clear_entities restart replaces inner allocator (world/mod.rs:3447, entity/mod.rs:713).
+HEA-010	correct	none	-	contains via resolve_from_index generation (mod.rs:907); contains_spawned via get_spawned (mod.rs:913).
+HEA-011	correct	none	-	get_spawned Invalid on generation mismatch, ValidButNotSpawned on no location (mod.rs:849-861).
+HEA-012	correct	none	-	count_spawned/any_spawned filter meta.location (mod.rs:1096-1106); scenario consistent with lib.rs:373 test.
+HEA-013	correct	none	-	Tick stored by mark_spawned_or_despawned (mod.rs:1017); lookup current or previous gen without location (mod.rs:1051); test world/mod.rs:4702.
+HEA-014	partial	statement,citation	-	Behaviour cite moved to despawn write after observers/hooks world_mut.rs:1804 (hooks at 1722-1785); statement separates spawn and despawn timing.
+HEA-015	correct	none	-	check_can_spawn_at AlreadySpawned/Invalid (mod.rs:922-927) called at world/mod.rs:1093 before spawning.
+HEA-016	partial	statement,scenario	-	Plain despawn_no_free returns None (world/mod.rs:1621), fallible form returns EntityDespawnError (world/mod.rs:1655, test lib.rs:380); stated both.
+HEA-017	correct	none	-	wrapping_mul by 0x9e3779b900000001 = 11400714817187610625 (hash.rs:76); low 32 bits pass through; test values match mod.rs:1421-1454.
+HEA-018	correct	none	-	Static counter checked_add returns None on exhaustion (identifier.rs:36); ids never reused; test identifier.rs:109.
+HEA-019	correct	none	-	HashMap::with_hasher(EntityHash) (hash_map.rs:35); insert replaces value per entity_equivalent_map_test.
+HEA-020	partial	statement	-	Map derefs to IndexMap (index_map.rs:154) so swap_remove can move entries; position claim now conditioned on no removal; get_range None (index_map.rs:96).
+HEA-021	correct	none	-	Extend/FromIterator skip present entities (unique_vec.rs:956, :922); push/insert/append are unsafe caller-promised (unique_vec.rs:255, :329, :340).
+HEA-022	partial	statement,scenario	-	Also SkipWhile, TakeWhile, Copied, Cloned impls (entity_set.rs:278-327); test preserving_uniqueness uses skip_while/take_while/cloned (entity_set.rs:820-831).
+HEA-023	correct	none	-	EntityEquivalent contract: eq matches entity eq, Hash delegates (entity_set.rs:40-69); scenario matches entity_equivalent_map_test.
+HEA-024	correct	none	-	Dedup returns first id at component/register.rs:180; queued id respected at register.rs:193.
+HEA-025	correct	none	-	Descriptor fields info.rs:213-233; DebugName placeholder without debug feature bevy_utils/src/debug_info.rs:11.
+HEA-026	correct	none	-	Fresh id per descriptor, no dedup, component/register.rs:285.
+HEA-027	partial	statement	-	A direct register_component of a queued type registers it earlier (component/register.rs:185-195); statement now says no later than the next apply.
+HEA-028	correct	none	-	get_info returns None for unregistered or queued ids, component/info.rs:472-477.
+HEA-029	correct	none	-	Typed get_mut bound Mutable entity_mut.rs:377; by-id ComponentIsImmutable unsafe_world_cell.rs:1180.
+HEA-030	correct	none	-	Sparse-set write branch bundle/info.rs:293; StorageType enum component/mod.rs:763.
+HEA-031	correct	none	-	Hashed::mutate recomputes hash bevy_platform/src/hash.rs:61; set rebuilds via Name::new name.rs:88; mutate name.rs:96.
+HEA-032	correct	none	-	Display Some(name) branch name.rs:168.
+HEA-033	correct	none	-	None branch name.rs:169 uses Entity Display {index}v{generation}, entity/mod.rs:678.
+HEA-034	correct	none	-	serialize-gated Serialize/Deserialize as plain str, name.rs:252-265.
+HEA-035	correct	none	-	try_on_add returns None when hook exists lifecycle.rs:260; on_* panics with expect (documented).
+HEA-036	correct	none	-	after_insert runs trigger_on_add bundle/insert.rs:459 before trigger_on_insert 481/505.
+HEA-037	correct	none	-	on_discard only in Replace mode before write, bundle/insert.rs:160,182; keep mode on_insert for added only 502.
+HEA-038	correct	none	-	trigger_on_discard bundle/remove.rs:185 then trigger_on_remove before drop.
+HEA-039	correct	none	-	Despawn order on_despawn, on_discard, on_remove at world_mut.rs:1737,1758,1780.
+HEA-040	correct	none	-	Mode passed for insert/discard, Run for add/remove/despawn, deferred_world.rs:623,655,687,718,749.
+HEA-041	correct	none	-	Per-reader cursor lifecycle.rs:651 over double-buffered messages, message/messages.rs:193.
+HEA-042	correct	none	-	update swaps and clears per component lifecycle.rs:524, messages.rs:193-195.
+HEA-043	correct	none	-	Required added only if absent in archetype, bundle/insert.rs:585.
+HEA-044	correct	none	-	Requirees rebuilt via required_by, component/required.rs:361-471.
+HEA-045	partial	citation	-	Duplicate check lives at component/required.rs:389, archetype check at world/mod.rs:580; added the duplicate site to Source.
+HEA-046	correct	none	-	Direct insert overrides, inherited or_insert keeps first, component/required.rs:282-301; bundle depth-first or_insert bundle/info.rs:121-128.
+HEA-047	correct	none	-	Runtime CyclicRequirement component/required.rs:376; static recursion check enforce_no_required_components_recursion required.rs:538.
+HEA-048	correct	none	-	iter_ids all, iter_direct_ids direct, component/required.rs:307-313.
+HEA-049	correct	none	-	remove_with_requires uses contributed bundle, require_all false, world_mut.rs:1378-1397.
+HEA-050	correct	none	-	dedup by component set at archetype.rs:924; struct archetype.rs:388
+HEA-051	partial	citation	-	codex finding applied: remove and take use separate cached edges at bundle/remove.rs:392; insert edge bundle/insert.rs:554
+HEA-052	partial	citation	-	type citation moved from initial() to ArchetypeGeneration struct archetype.rs:752; generation = len archetype.rs:823
+HEA-053	correct	none	-	flags set from observers at archetype.rs:415; test observer_despawn_archetype_flags observer/mod.rs:736
+HEA-054	correct	none	-	index filled in Archetype::new archetype.rs:426; ComponentIndex type archetype.rs:770
+HEA-055	correct	none	-	swap_remove and moved-entity location fix bundle/remove.rs:259-276, archetype.rs:628
+HEA-056	correct	none	-	tables keyed by sorted ids, empty table table/mod.rs:670-676; changed_by under track_location column.rs:31
+HEA-057	correct	none	-	overwrite in place sparse_set.rs:668
+HEA-058	correct	none	-	drop on replace blob_array.rs:395; column replace column.rs:214
+HEA-059	partial	statement,citation	-	std-only gate moved into statement as Where clause (non_send.rs:42,75); forget branch non_send.rs:43 cited
+HEA-060	partial	scenario,citation	Q5-rule	codex finding applied: by-id 3783,3803,3838, presence 2186,2195; fix: remove_non_send_by_id returns Some for registered-absent, contradicts doc world/mod.rs:3831
+HEA-061	correct	none	-	Typed by TypeId bundle/info.rs:464; runtime by ordered id slice info.rs:562; contributed explicit then required info.rs:66.
+HEA-062	correct	none	-	Duplicate panic in BundleInfo::new bundle/info.rs:100, pinned by duplicate_components_panic; not a bug.
+HEA-063	partial	citation	-	Codex finding applied: keep-mode on_insert dispatch for added components only at bundle/insert.rs:502 added to Source.
+HEA-064	correct	none	-	insert_by_ids_internal uses one BundleInserter with InsertMode::Replace, world_mut.rs:1219-1255.
+HEA-065	correct	none	-	Flush if queue non-empty then apply_effect once, world/mod.rs:1127-1134.
+HEA-066	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-067	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-068	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-069	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-070	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-071	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-072	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-073	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-074	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-075	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-076	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-077	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-078	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-079	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-080	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-081	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-082	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-083	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-084	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-085	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-086	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-087	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-088	partial	statement,scenario,ruling	Q1/EXC-HEA-002	unwind recovery narrowed to raised errors; drop Guard refresh world_mut.rs:1955-1958 covers both paths
+HEA-089	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-090	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-091	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-092	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-093	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-094	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-095	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-096	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-097	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-098	partial	statement,scenario,ruling	Q1/EXC-HEA-002	unwind recovery narrowed to raised errors; LastTickGuard drop world/mod.rs:3369-3371
+HEA-099	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-100	partial	citation	Q5-rule	added Known Bevy quirk: flush doc mod.rs:3214 says queued entities spawn; code only registers queued components then commands mod.rs:3218; copied (no entity queue exists)
+HEA-101	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-102	partial	statement,scenario	-	codex applied: None comes from missing Messages<M> resource, not registry, world/mod.rs:3061; directly inserted buffer accepts writes
+HEA-103	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-104	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-105	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-106	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-107	partial	statement,scenario,citation	Q5-rule	codex applied: get_resource_mut_assume_mutable returns None for unregistered type before assert unsafe_world_cell.rs:621; copied as Known Bevy quirk
+HEA-108	partial	statement,citation,split	Q5-rule	reinsert only if entity exists (world/mod.rs:2926); tick at 2975; Known quirk: doc 2872 vs clear_resources reinsertion pinned by lib.rs:1608 Split: self-insert rule moved to HEA-238.
+HEA-109	correct	none	-	absence returns None before f at world/mod.rs:2901-2907
+HEA-110	partial	statement,scenario,ruling	Q1/EXC-HEA-002	narrowed to raised error (panics are the exception); reinsertion guard world/mod.rs:2920 and propagation kept
+HEA-111	correct	none	-	existing check skips func at world/mod.rs:2015-2017
+HEA-112	correct	none	-	is_changed vs last_change_tick at world/mod.rs:2247-2249
+HEA-113	correct	none	-	entity reused at world/mod.rs:3087; stable after remove resource.rs:265-274
+HEA-114	correct	none	-	None path unsafe_world_cell.rs:520-525; ResourceFetchError error.rs:66
+HEA-115	partial	statement,scenario,citation	-	removal by id returns bool world/mod.rs:3819; immutable mutable fetch gives None unsafe_world_cell.rs:611; scenario now covers it
+HEA-116	partial	statement,scenario,citation	-	mutable view adds Immutable error filtered_resource.rs:510 (after access 500, existence 505)
+HEA-117	correct	none	-	on_insert add branch mod.rs:194-205 with self and missing-target exits at mod.rs:169,206; entry on_insert mod.rs:150 rechecked
+HEA-118	correct	none	-	on_discard mod.rs:219 removes source at :241 and queues target removal only if still empty :242-257
+HEA-119	correct	none	-	self check mod.rs:169-177 removes the relation before any target update; flag default mod.rs:127
+HEA-120	correct	none	-	ALLOW_SELF_REFERENTIAL passes mod.rs:169 and adds at :194; removal empties via on_discard :241-257
+HEA-121	correct	none	-	get_entity fails, warn and remove at mod.rs:206-213; no target component created
+HEA-122	correct	none	-	RelationshipTarget::on_despawn try_despawn per source mod.rs:332-337, cascades per level; LINKED_SPAWN mod.rs:278
+HEA-123	correct	none	-	target on_discard removes Relationship from each source mod.rs:322-325; sources not despawned when unlinked
+HEA-124	partial	citation	-	codex finding applied: added on_discard mode check mod.rs:227 (old target skip) beside on_insert mod.rs:159; replace passes mode to discard via bundle/insert.rs:390
+HEA-125	correct	none	-	accessor registration mod.rs:616 and fields mod.rs:679 rechecked; scenario values consistent
+HEA-126	correct	none	-	Vec push rsc.rs:151 and order-keeping rposition remove :157-161, set add dedupes rsc.rs:510, Entity add replaces :347; scenario A,A / A / A verified
+HEA-127	correct	none	-	source_to_remove_before_add mod.rs:180-192 try_remove on old source; Entity impl rsc.rs:389
+HEA-128	correct	none	-	BFS next relationship_query.rs:181, DFS, leaves filter :68, siblings exclude self :91, root default :50; scenario orders verified
+HEA-129	wrong	statement,scenario,citation	-	Pass 1 claimed swap insert; place/place_most_recent call self.insert on Vec = inherent stable Vec::insert rsc.rs:226,234; stated stable shift, scenario D,A,B,C,E; no deviation.
+HEA-130	correct	none	-	replace_related related_methods.rs:144-196: empty removes target :148, IndexSet dedupe :170, unrelate :175, relate with Skip :180
+HEA-131	correct	none	-	remove_related only removes when relation points at this target related_methods.rs:129-133
+HEA-132	correct	none	-	despawn_related loop related_methods.rs:311-314 despawns only still-spawned sources, target kept
+HEA-133	correct	none	-	insert/remove_recursive related_methods.rs:343,365-367 walk collection read after the change
+HEA-134	correct	none	-	modify_or_insert_relation keeps data via set_risky when R is larger than Entity related_methods.rs:385-407
+HEA-135	correct	none	-	Children::sort_by_key hierarchy.rs:191 and swap :157 reorder only the Vec at :152
+HEA-136	correct	none	-	RelatedSpawner::spawn spawns (R::from(target), bundle) related_methods.rs:590; struct :571
+HEA-137	correct	none	-	WithRelated SpawnableList::spawn calls add_related spawn.rs:207; type spawn.rs:195
+HEA-138	correct	none	-	opt-out filter clone_entities.rs:1134 and handler match :622 confirmed
+HEA-139	correct	none	-	filter_deny adds required_by clone_entities.rs:1157-1163
+HEA-140	correct	none	-	attach_required_by_components false skips extension clone_entities.rs:1159
+HEA-141	correct	none	-	required cloned only if required_by_reduced>0, source has, target lacks clone_entities.rs:1249-1251
+HEA-142	correct	none	-	attach_required_components false gives Explicit without required range clone_entities.rs:1283
+HEA-143	correct	none	-	Keep branch clone_entities.rs:1142; Replace overrides Keep in filter_allow :1305
+HEA-144	correct	none	-	override then component behaviour clone_entities.rs:622-631
+HEA-145	correct	none	-	ignore returns early clone_entities.rs:629; removal of cloned ids :696-711
+HEA-146	correct	none	-	linked-spawn queue_entity_clone relationship/mod.rs:377-382
+HEA-147	partial	statement	-	non-linked-spawn targets also get empty collection under linked cloning relationship/mod.rs:377 requires LINKED_SPAWN; moving branch :383
+HEA-148	correct	none	-	deferred drained clone_entities.rs:688 before target write and return
+HEA-149	partial	scenario	-	from-world path needs no from-reflect/default data (clone.rs:111-131); test clone_with_reflect_from_world uses from_reflect = false clone_entities.rs:1708
+HEA-150	partial	statement	-	to_dynamic failure logs error and skips (clone.rs:143-150); skip is without panic, not without error log
+HEA-151	correct	none	-	get_mapped and spawn_empty_at clone_entities.rs:577-580
+HEA-152	partial	statement,scenario	-	component derive maps only #[entities] fields (test map_struct_entities lib.rs:1901); Entity/Option/Vec impls map_entities.rs:62-180
+HEA-153	correct	none	-	finish mark_free with generations map_entities.rs:352-360
+HEA-154	partial	statement,scenario,citation	-	default filters applied only at query creation when resource exists query/state.rs:280; test creates a new query world/mod.rs:4755
+HEA-155	correct	none	-	modify_access per disabling id entity_disabling.rs:228; counts pinned by entity_disabling.rs:341-357
+HEA-156	correct	none	-	build_template via template_context world_mut.rs:1696; Template trait template.rs:37
+HEA-157	correct	none	-	get spawns on vacant template.rs:100-113; set keeps first entry template.rs:124
+HEA-158	partial	statement	-	reflect_mut panics on immutable component.rs:379, copy unwraps source component.rs:367; codex citation: 314 opens the closure table 314-399 holding all ops, kept
+HEA-159	correct	none	-	apply_or_insert_mapped closure component.rs:331-355
+HEA-160	correct	none	-	take all-or-nothing bundle.rs:108-113; closures bundle.rs:152
+HEA-161	partial	citation	-	entry point is insert_reflect_resource world/reflect.rs:197; resource.rs:38 was insert_dependencies only
+HEA-162	partial	statement	-	insert also panics on type with neither ReflectComponent nor ReflectBundle entity_commands.rs:376
+HEA-163	correct	none	-	trigger and create_observer event.rs:131-139
+HEA-164	partial	statement	-	world.write_message logs error and drops when Messages<M> missing world/mod.rs:3061-3067
+HEA-165	correct	none	-	from_world closure from_world.rs:84
+HEA-166	correct	none	-	from_reflect expect then map then apply reflect/map_entities.rs:31-35
+HEA-167	partial	statement,scenario	-	register_derived_types registers only non-generic types plus dependencies (bevy_reflect/src/type_registry.rs:127-129,151-155)
+HEA-168	correct	none	-	fallback order and panic reflect/mod.rs:124-144
+HEA-169	correct	none	-	four error kinds in check order world/reflect.rs:74-100
+HEA-170	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-171	partial	statement,scenario,citation	Q5-rule	Resource with default sparse-set storage and summary ticks passes macro check component.rs:169 then panics info.rs:266 vs doc mod.rs:687; Hearth rejects at generation (Deviation).
+HEA-172	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-173	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-174	partial	statement,citation	Q5-rule	Target is first field named entity or marked event_target in declaration order, not marked-first, macros/src/event.rs:177; recorded as Known Bevy quirk.
+HEA-175	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-176	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-177	partial	statement,citation	-	Codex finding applied: behaviour cite now macros/src/lib.rs:482; error names first failing field with its message or override lib.rs:271; access delegation lib.rs:454 kept.
+HEA-178	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-179	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-180	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-181	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-182	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-183	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-184	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-185	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-186	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-187	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-188	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-189	partial	citation	-	Type cite pointed at the Drop impl lib.rs:830; now MovingPtr type bevy_ptr/src/lib.rs:353, drop kept as a note.
+HEA-190	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-191	correct	none	-	Re-checked against bevy_ecs macros, macro_logic and bevy_ptr sources; statement, scenario values and Source line match.
+HEA-192	correct	none	-	insert delegates to hashbrown insert hash_map.rs:1105; type hash_map.rs:49
+HEA-193	correct	none	-	set ops delegate to hashbrown, union hash_set.rs:717; type hash_set.rs:43
+HEA-194	correct	none	-	get_disjoint_mut delegates to hashbrown, which panics on overlapping keys hash_map.rs:1056
+HEA-195	correct	none	-	try_insert delegates to hashbrown OccupiedError with offered value hash_map.rs:1125
+HEA-196	partial	citation	-	behaviour is the fixed seed hash.rs:18; entry now FixedHasher type hash.rs:23 (was the seed constant)
+HEA-197	correct	none	-	mutate rehashes hash.rs:63; type hash.rs:44
+HEA-198	correct	none	-	write panics hash.rs:154; write_u64 keeps last value hash.rs:159
+HEA-199	correct	none	-	write_u64 replaces hash.rs:195; bytes fold rotate_left 8 plus byte hash.rs:188; 1,2 gives 258
+HEA-200	correct	none	-	power-of-two asserts aligned_vec.rs:109; realloc keeps layout align aligned_vec.rs:208
+HEA-201	partial	citation	-	entry pointed at new; now Mutex type mutex.rs:16; behaviour try_lock WouldBlock mutex.rs:43
+HEA-202	partial	citation	-	behaviour now try_read rwlock.rs:44 and try_write rwlock.rs:59; entry RwLock type rwlock.rs:16
+HEA-203	correct	none	-	call_once via get_or_init once.rs:161; type once.rs:140
+HEA-204	correct	none	-	set returns Err(value) once.rs:51-54; get_or_init keeps value once.rs:67
+HEA-205	partial	citation,ruling	Q1/EXC-HEA-003	entry pointed at new; now Barrier type barrier.rs:13; scope wording untouched per Q1/Q2; Targets cite EXC-HEA-003 split
+HEA-206	correct	none	-	get needs exclusive handle sync_cell.rs:33; read needs Sync sync_cell.rs:37
+HEA-207	correct	none	-	Instant chosen in time/mod.rs:5; fallback now fallback.rs:41; tick-unit bug recorded under HEA-209
+HEA-208	correct	none	-	checked_sub None fallback.rs:70; saturating and Sub<Instant> zero fallback.rs:77,141; operators panic fallback.rs:110,125
+HEA-209	partial	citation	Q5-rule	fallback sleep spins on Instant thread.rs:23 whose getter returns raw ticks as ns fallback.rs:165,174; added Deviation line, scope unchanged
+HEA-210	correct	ruling	Q1/EXC-HEA-003	fallback poll loop future.rs:24 when neither async-io nor futures-lite; scope unchanged; Targets cite EXC-HEA-003 split
+HEA-211	correct	none	-	XDG_CONFIG_HOME absolute check linux.rs:23-24
+HEA-212	correct	none	-	fallback home .config or None linux.rs:25; empty_is_not_absolute linux.rs:33
+HEA-213	correct	none	-	macOS Library/Preferences macos.rs:5; Windows LocalAppData windows.rs:33, None on failure windows.rs:26
+HEA-214	correct	none	-	None on other targets dirs/mod.rs:27; dirs needs std lib.rs:12
+HEA-215	correct	none	-	contains checks all K bits set by insert bloom_filter.rs:42,52; check_insert bloom_filter.rs:68
+HEA-216	correct	ruling	Q1/EXC-HEA-003	chunk sent at chunk_size buffered_channel.rs:222, flush skips empty :235, drop flushes :261; scope unchanged; Targets cite EXC-HEA-003 split
+HEA-217	correct	none	-	shortname via ShortName debug_info.rs:102; type_name debug_info.rs:79; debug feature gate debug_info.rs:19
+HEA-218	correct	none	-	FEATURE_DISABLED debug_info.rs:11 returned by deref :125 and shortname :106
+HEA-219	partial	statement,scenario,citation	Q5-rule	thresholds memory_size.rs:73-82 stated explicitly; zero selects bytes, copied as Known Bevy quirk vs doc memory_size.rs:68; gigabytes and 0 added
+HEA-220	correct	none	-	swap(false) on true flag returns true once once.rs:15; new once.rs:10
+HEA-221	correct	none	-	Drop takes and calls callback once lib.rs:124
+HEA-222	correct	none	-	value created on first use parallel_queue.rs:39; drain unordered :70; parallel feature lib.rs:41
+HEA-223	correct	none	-	insert_type returns previous value map.rs:162 on NoOpHash TypeId map map.rs:52
+HEA-224	partial	statement,scenario,citation	Q5-rule	fetch_add wraps atomic_id.rs:26 so only the 0 read panics and ids repeat, against doc atomic_id.rs:8; fix: fail every creation past 4294967295
+HEA-225	correct	none	-	statement, scenarios and citations rechecked against v0.20.1 source; no change needed
+HEA-226	correct	none	-	default returns Default::default default.rs:29
+HEA-227	partial	scenario,citation,ruling	Q1/EXC-HEA-002	Once has no is_poisoned; scenario now reads OnceState once.rs:206 via call_once_force; clear_poison on mutex/rwlock only rwlock.rs:66 cited
+HEA-228	new	new,ruling	Q1/EXC-HEA-001	Substitute for accepted EXC-HEA-001: reload restores scene snapshot, one HotPatched message, HotPatchChanges changed; bevy_app/src/hotpatch.rs:44, lib.rs:143,155.
+HEA-229	new	new,ruling	Q1/EXC-HEA-002	Entity resource scope reinserts and refreshes location on a raised error; world_mut.rs:704,709; replaces panic test entity_mut_resource_scope_panic.
+HEA-230	new	new,ruling	Q1/EXC-HEA-002	Entity reborrow scope refreshes location on a raised error; world_mut.rs:2342,2346; replaces panic test entity_mut_reborrow_scope_panic.
+HEA-231	new	new,ruling	Q1/EXC-HEA-002	Overwrite whose old drop closure raises drops the new value once and propagates; blob_array.rs:387,395; test panic_while_overwriting_component.
+HEA-232	new	new,ruling	Q1/EXC-HEA-003	wasm-gc main thread: barrier of one, ready future, flushed batch complete at once; barrier.rs:31, future.rs:14, buffered_channel.rs:72.
+HEA-233	new	new,ruling	Q1/EXC-HEA-003	wasm-gc main thread: waits that cannot complete suspend the task and yield to the browser; host resume op is a bridge gap.
+HEA-234	new	new,ruling	Q1/EXC-HEA-003,Q2	Native barrier across OS threads (std::sync::Barrier, barrier.rs:6,31); pthreads through the C host; open until probe HEA-237.
+HEA-235	new	new,ruling	Q1/EXC-HEA-003,Q2	Native buffered channel across OS threads, recv_blocking buffered_channel.rs:72-73; pthreads through the C host; open until probe HEA-237.
+HEA-236	new	new,ruling	Q1/EXC-HEA-003,Q2	Native block_on of a future completed by another OS thread, future.rs:4,14; pthreads through the C host; open until probe HEA-237.
+HEA-237	new	new,ruling	Q2	Probe: allocating MoonBit code with GC on C-created OS threads; verdict recorded before HEA-234..236 are implemented.
+HEA-238	new	new,split	Q5-rule	Split from HEA-108: self-insert inside a resource scope panics in debug, warns and overwrites in release, world/mod.rs:2930-2962; documented, copied.
+HEA-239	new	new	Q5-rule	Fix: length counts allocated indices as documented mod.rs:1079; Bevy pads meta to capacity mod.rs:972-974; coverage row len moved from HEA-012.
+HEA-240	new	new	Q5-rule	Fix: unsupported settings_group attribute is rejected; Bevy builds the error lib.rs:705 then discards it with .ok() lib.rs:708.

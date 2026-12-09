@@ -4,7 +4,7 @@
 
 ### Requirement: HEA-158 Reflected component operations
 
-Where reflection is enabled, the Hearth reflected component data shall insert, apply, remove, take, test for, read and copy a registered component on an entity through reflected values, with apply panicking on an entity that lacks the component or on an immutable component.
+Where reflection is enabled, the Hearth reflected component data shall insert, apply, remove, take, test for, read and copy a registered component on an entity through reflected values, with apply panicking on an entity that lacks the component or on an immutable component, mutable reads panicking on an immutable component and copy panicking on a source that lacks the component.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/reflect/component.rs:314` (behaviour); type or entry point `bevy_ecs/src/reflect/component.rs:81`.
 
@@ -66,7 +66,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 Where reflection is enabled, when a reflected resource value is inserted, the Hearth world shall store it on the existing entity of that resource, overwriting the old value, or on a newly spawned entity for a resource that has none.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/reflect.rs:202` (behaviour); type or entry point `bevy_ecs/src/reflect/resource.rs:38`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/reflect.rs:202` (behaviour); type or entry point `bevy_ecs/src/world/reflect.rs:197`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -84,7 +84,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-162 Reflected entity commands
 
-Where reflection is enabled, the Hearth reflected entity commands shall insert reflected components and bundles and remove them by type path through the application type registry or a given registry, panicking on insert of an unregistered type and ignoring unknown type paths on remove.
+Where reflection is enabled, the Hearth reflected entity commands shall insert reflected components and bundles and remove them by type path through the application type registry or a given registry, panicking on insert of an unregistered type or of a type with neither component nor bundle reflection data, and ignoring unknown type paths on remove.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/reflect/entity_commands.rs:358` (behaviour); type or entry point `bevy_ecs/src/reflect/entity_commands.rs:12`.
 
@@ -126,7 +126,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-164 Reflected messages
 
-Where reflection is enabled, the Hearth reflected message data shall write a registered message built from a reflected value.
+Where reflection is enabled, the Hearth reflected message data shall write a message of a registered type built from a reflected value into the message buffer of that type, and for a world without a buffer for that type drop the message and log an error.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/reflect/message.rs:103` (behaviour); type or entry point `bevy_ecs/src/reflect/message.rs:16`.
 
@@ -186,7 +186,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-167 Application registries
 
-Where automatic reflection registration is enabled, when an application type registry is created with derived types, the Hearth application type registry shall register every type that derives reflection.
+Where automatic reflection registration is enabled, when an application type registry is created with derived types, the Hearth application type registry shall register every non-generic type that derives reflection together with its type dependencies.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/reflect/mod.rs:61` (behaviour); type or entry point `bevy_ecs/src/reflect/mod.rs:36`.
 
@@ -194,9 +194,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a type that derives reflection and automatic registration enabled
+- **GIVEN** a non-generic type with an i32 field and a generic type, both deriving reflection, and automatic registration enabled
 - **WHEN** the application type registry is created with derived types
-- **THEN** the registry lists the type, while a default-created registry does not
+- **THEN** the registry lists the non-generic type and i32 but not the generic type, while a default-created registry lists neither derived type
 
 #### Scenario: Negative control
 

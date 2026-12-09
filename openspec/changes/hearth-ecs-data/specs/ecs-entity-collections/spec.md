@@ -26,7 +26,7 @@ Bevy tests used as scenario evidence: `entity_equivalent_map_test`, `entity_equi
 
 ### Requirement: HEA-020 Entity index map and set keep insertion order
 
-The Hearth entity index map and entity index set shall keep each entry at the position of its first insertion and return entries by position and by range, returning no slice for a range outside the entries.
+While no entry is removed, the Hearth entity index map and entity index set shall keep each entry at the position of its first insertion and return entries by position and by range, returning no slice for a range outside the entries.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/entity/index_map.rs:97` (behaviour); type or entry point `bevy_ecs/src/entity/index_map.rs:38`.
 
@@ -66,7 +66,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-022 Entity set iterators yield unique entities
 
-The Hearth entity set iterator shall yield each entity at most once, including after filtering, fusing, inspecting, reversing, skipping, taking or stepping it.
+The Hearth entity set iterator shall yield each entity at most once, including after filtering, fusing, inspecting, reversing, skipping, the skip-while adaptor, taking, the take-while adaptor, stepping, copying or cloning it.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/entity/entity_set.rs:289` (behaviour); type or entry point `bevy_ecs/src/entity/entity_set.rs:171`.
 
@@ -75,7 +75,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 #### Scenario: Acceptance
 
 - **GIVEN** 1000 distinct spawned entities wrapped as a unique entity iterator
-- **WHEN** the iterator is filtered, fused, inspected, reversed, skipped by 0, taken to 1000 and stepped by 2, and passed to a unique mutable query iteration
+- **WHEN** the iterator is filtered, fused, inspected, reversed, skipped by 0, skipped while false, taken to 1000, taken while true, stepped by 2 and cloned, and passed to a unique mutable query iteration
 - **THEN** the query yields 500 entities and each entity appears once
 
 #### Scenario: Negative control

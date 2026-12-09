@@ -4,9 +4,11 @@
 
 ### Requirement: HEA-108 Resource scope
 
-When a resource scope runs, the Hearth world shall remove the resource for the duration of the closure and reinsert it on the same resource entity with the changes made by the closure, its added and changed ticks set to the change tick at reinsertion, after the closure returns.
+When a resource scope runs, the Hearth world shall remove the resource for the duration of the closure and, after the closure returns, reinsert it on the same resource entity, provided that entity still exists, with the changes made by the closure and its added and changed ticks set to the change tick at reinsertion.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2907` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:2876`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2907` (behaviour, take), `bevy_ecs/src/world/mod.rs:2975` (behaviour, reinsert at the current change tick); type or entry point `bevy_ecs/src/world/mod.rs:2876`.
+
+Known Bevy quirk: the doc note says a resource is not reinserted after clear_resources inside the scope, but clear_resources only removes the component and keeps the resource entity, so the guard reinserts it, as test resource_scope_resources_cleared pins, `bevy_ecs/src/world/mod.rs:2872`, `bevy_ecs/src/world/mod.rs:3457`, `bevy_ecs/src/lib.rs:1608`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -46,7 +48,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-110 Resource scope on a failing closure
 
-If the closure of a resource scope fails by raising an error or panicking, then the Hearth world shall reinsert the resource with the changes made by the closure before the failure propagates.
+If the closure of a resource scope raises an error, then the Hearth world shall reinsert the resource with the changes made by the closure before the error propagates to the caller.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2920` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:2894`.
 
@@ -60,7 +62,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Negative control
 
-- **GIVEN** a fault-injected Hearth build that loses R when the closure fails
+- **GIVEN** a fault-injected Hearth build that loses R when the closure raises an error
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-110 fails
 
@@ -150,17 +152,17 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-115 Resources by component id
 
-When a resource is inserted, fetched or removed by component id, the Hearth world shall give the same result as the typed call for the resource with that id, except that a mutable fetch by id of an immutable resource returns no value.
+When a resource is inserted, read, written or removed by component id, the Hearth world shall act on the same stored resource as the typed call for that id, report true for a removal that removed a value and false otherwise, and return no value for a mutable fetch by id of an immutable resource.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/unsafe_world_cell.rs:520` (behaviour); type or entry point `bevy_ecs/src/world/mod.rs:3554`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/unsafe_world_cell.rs:520` (behaviour, read by id), `bevy_ecs/src/world/unsafe_world_cell.rs:611` (behaviour, mutable fetch by id of an immutable resource gives no value), `bevy_ecs/src/world/mod.rs:3819` (behaviour, removal by id reports a bool); type or entry point `bevy_ecs/src/world/mod.rs:3554`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a resource R inserted by type
-- **WHEN** R is read by its component id, mutated by id and removed by id, and removed by id a second time
-- **THEN** each call sees the same value as the typed calls, the first removal reports true and the second reports false
+- **GIVEN** a resource R inserted by type and an immutable resource I inserted by type
+- **WHEN** R is read by its component id, mutated by id and removed by id, R is removed by id a second time, and I is fetched mutably by id
+- **THEN** each call on R sees the same value as the typed calls, the first removal reports true and the second reports false, and the mutable fetch of I returns no value
 
 #### Scenario: Negative control
 
@@ -172,9 +174,9 @@ Bevy tests used as scenario evidence: `get_multiple_dynamic_resources`, `get_res
 
 ### Requirement: HEA-116 Filtered resources
 
-The Hearth filtered resources view shall return each resource that exists and that its access set grants the needed access to, and a not-registered, no-access or does-not-exist fetch error for any other request.
+The Hearth filtered resources view shall return each resource that exists and that its access set grants the needed access to, and a not-registered, no-access, does-not-exist or, for a mutable fetch of an immutable resource, immutable fetch error for any other request.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/filtered_resource.rs:161` (behaviour); type or entry point `bevy_ecs/src/world/filtered_resource.rs:122`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/filtered_resource.rs:161` (behaviour, read), `bevy_ecs/src/world/filtered_resource.rs:495` (behaviour, mutable fetch with immutable error at 510); type or entry point `bevy_ecs/src/world/filtered_resource.rs:122`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
@@ -182,10 +184,31 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 - **GIVEN** resources R and S, a resource type U never registered, a removed resource type T, and a filtered view that declares read access to R and T
 - **WHEN** R, S, T and U are read through the view
-- **THEN** R is returned, S gives a no-access error, T gives a does-not-exist error, and U gives a not-registered error
+- **THEN** R is returned, S gives a no-access error, T gives a does-not-exist error, U gives a not-registered error, and a mutable view with write access to an existing immutable resource I gives an immutable error when I is fetched mutably
 
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that grants access to S
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEA-116 fails
+
+### Requirement: HEA-238 Resource inserted inside its own scope
+
+If the closure of a resource scope inserts a value of the scoped resource, then the Hearth world shall stop with a panic in debug builds, and in release builds log a warning and overwrite the inserted value with the scoped value at the end of the scope.
+
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:2934` (behaviour: debug panic at `mod.rs:2946`, release warning at `mod.rs:2957`); type or entry point `bevy_ecs/src/world/mod.rs:2894`.
+Split from HEA-108 in the second correction pass. Copied from Bevy under ruling Q5-rule: the comment at `world/mod.rs:2930` documents the debug panic and the release overwrite as intended.
+
+Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a world with resource R(0), built once in debug mode and once in release mode
+- **WHEN** a resource scope for R inserts R(5) inside the closure, sets the scoped value to 1 and returns
+- **THEN** the debug build stops with a panic that names R, and the release build logs one warning that names R and holds R(1) after the scope
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that keeps the value inserted inside the scope in release builds
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEA-238 fails

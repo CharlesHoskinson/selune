@@ -200,7 +200,7 @@ Bevy tests used as scenario evidence: `recursive_clone`, `clone_linked_relations
 
 ### Requirement: HEA-147 Cloning relationship components without linking
 
-When an entity is cloned without linked cloning and without moving, the Hearth entity cloner shall register a cloned relationship source with its original target and give a cloned relationship target an empty source collection while copying its other data.
+When an entity is cloned without moving and the relationship is not linked-spawn or linked cloning is off, the Hearth entity cloner shall register a cloned relationship source with its original target and give a cloned relationship target an empty source collection while copying its other data.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/relationship/mod.rs:372` (behaviour); type or entry point `bevy_ecs/src/relationship/mod.rs:150`.
 
@@ -252,7 +252,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a registered reflected component with default clone behaviour whose reflect clone succeeds, and a registered component whose reflect clone fails but which has from-world data
+- **GIVEN** a registered reflected component with default clone behaviour whose reflect clone succeeds, and a registered component with no from-reflect or default data whose reflect clone fails but which has from-world data
 - **WHEN** an entity holding each is cloned
 - **THEN** each clone holds an equal copy and the second was built through its from-world constructor
 
@@ -266,7 +266,7 @@ Bevy tests used as scenario evidence: `clone_entity_using_reflect`, `clone_entit
 
 ### Requirement: HEA-150 Components that reflection cannot clone
 
-If the reflection clone function finds no type registry, no matching reflect-from-pointer data or no way to build the component, then the Hearth entity cloner shall skip that component without error and complete the clone of the other components.
+If the reflection clone function finds no type registry, no matching reflect-from-pointer data, no way to build the component, or a from-world source value that cannot be converted to a dynamic value, then the Hearth entity cloner shall skip that component without panicking and complete the clone of the other components.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/component/clone.rs:86` (behaviour); type or entry point `bevy_ecs/src/entity/clone_entities.rs:64`.
 
@@ -308,7 +308,7 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 ### Requirement: HEA-152 Entity mapping in components
 
-When the entities of a value are mapped, the Hearth entity mapper shall replace each entity the value holds, including entities inside optional values and collections, with the result of the mapper for that entity.
+When the entities of a value are mapped, the Hearth entity mapper shall replace each entity held in a field marked as an entity field, including entities inside optional values and collections, with the result of the mapper for that entity and leave unmarked fields unchanged.
 
 Source: Bevy v0.20.1 `bevy_ecs/src/entity/map_entities.rs:62` (behaviour); type or entry point `bevy_ecs/src/entity/map_entities.rs:54`.
 
@@ -316,9 +316,9 @@ Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a component with an entity field E and a list field with E and F, and a map from E to X and F to Y
+- **GIVEN** a component with a marked entity field E, a marked list field with E and F, and an unmarked entity field G, and a map from E to X, F to Y and G to Z
 - **WHEN** the component entities are mapped
-- **THEN** the fields read X and the list reads X, Y
+- **THEN** the marked field reads X, the list reads X, Y and the unmarked field still reads G
 
 #### Scenario: Negative control
 

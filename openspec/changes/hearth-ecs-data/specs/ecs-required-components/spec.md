@@ -50,7 +50,7 @@ Bevy tests used as scenario evidence: `generic_required_components`, `required_c
 
 If a runtime required-component registration repeats a direct requirement already registered or names a requiring component that already appears in an archetype, then the Hearth world shall return a required-components error and change no requirement.
 
-Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:580` (behaviour); type or entry point `bevy_ecs/src/component/required.rs:526`.
+Source: Bevy v0.20.1 `bevy_ecs/src/world/mod.rs:580` and `bevy_ecs/src/component/required.rs:389` (behaviour); type or entry point `bevy_ecs/src/component/required.rs:526`.
 
 Targets: MoonBit native and wasm-gc. Bridge ops: none (host-free).
 
