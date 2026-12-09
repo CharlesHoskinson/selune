@@ -4,9 +4,11 @@
 
 ### Requirement: HTD-102 Gltf asset contents
 
-When a glTF or GLB file loads, the Hearth glTF loader shall produce a glTF asset that holds handles to its scenes, meshes, nodes in index order, skins used by nodes, materials (none with material loading off) and animations (only with the bevy_animation feature and animation loading on), a name-to-handle map for each of these kinds holding the named items, the default scene named by the file or none, and the source document only with include source set.
+When a glTF or GLB file loads, the Hearth glTF loader shall produce a glTF asset that holds handles to its scenes, meshes, nodes in index order, skins used by nodes in no guaranteed order, materials (none with material loading off) and animations (only with the bevy_animation feature and animation loading on), a name-to-handle map for each of these kinds holding the named items, the default scene named by the file or none, and the source document only with include source set.
 
 Source: Bevy v0.20.1 `crates/bevy_gltf/src/assets.rs:18`, `crates/bevy_gltf/src/loader/mod.rs:247`, `crates/bevy_gltf/src/loader/mod.rs:679`, `crates/bevy_gltf/src/loader/mod.rs:1027`, `crates/bevy_gltf/src/loader/mod.rs:1151`.
+
+Known Bevy quirk: the skins list is collected from a hash map keyed by skin index, so its order is hash order rather than index order, `crates/bevy_gltf/src/loader/mod.rs:1160`.
 
 Bridge ops: OP-IO; bridge gaps: BG-13, BG-14 (groups and gaps are defined in design.md).
 
@@ -88,9 +90,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-105 Gltf extras and names
 
-When a glTF scene, node, primitive or punctual light that carries extras or a name spawns, the Hearth glTF loader shall attach the raw extras JSON text and the name as components: scene name and extras on the scene root entity, node extras on the node entity, primitive, mesh and material extras and mesh and material names on each primitive entity, and light name and extras on the light entity.
+When a glTF scene, node, primitive or punctual light spawns, the Hearth glTF loader shall attach raw extras JSON text and names as components: scene name and extras on the scene root entity, node extras on the node entity, primitive, mesh and material extras and mesh and material names on each primitive entity, light name and extras on the light entity, and a Name of the scene name or SceneN, the node name or GltfNodeN, and the mesh name or Mesh joined by a dot to any material name.
 
-Source: Bevy v0.20.1 `crates/bevy_gltf/src/assets.rs:268`, `crates/bevy_gltf/src/loader/mod.rs:1086`, `crates/bevy_gltf/src/loader/mod.rs:1574`, `crates/bevy_gltf/src/loader/mod.rs:1718`, `crates/bevy_gltf/src/loader/mod.rs:1778`.
+Source: Bevy v0.20.1 `crates/bevy_gltf/src/assets.rs:268`, `crates/bevy_gltf/src/loader/mod.rs:1086`, `crates/bevy_gltf/src/loader/mod.rs:1574`, `crates/bevy_gltf/src/loader/mod.rs:1718`, `crates/bevy_gltf/src/loader/mod.rs:1778`, `crates/bevy_gltf/src/loader/mod.rs:1050`, `crates/bevy_gltf/src/loader/gltf_ext/scene.rs:15`, `crates/bevy_gltf/src/loader/gltf_ext/mesh.rs:10`.
 
 Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -104,7 +106,13 @@ Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
 
 - **GIVEN** a scene named Level with extras {"b":2}
 - **WHEN** the scene spawns
-- **THEN** the scene root entity holds the glTF scene name Level and glTF scene extras {"b":2}
+- **THEN** the scene root entity holds the glTF scene name Level, glTF scene extras {"b":2} and the Name Level
+
+#### Scenario: Generated entity names
+
+- **GIVEN** an unnamed scene at index 0 holding an unnamed node at index 4 whose mesh Hull has one primitive with material Steel
+- **WHEN** the scene spawns
+- **THEN** the scene root entity is named Scene0, the node entity GltfNode4 and the primitive entity Hull.Steel
 
 #### Scenario: Negative control
 
@@ -226,9 +234,11 @@ Bevy tests mapped as evidence: skin_node (`crates/bevy_gltf/src/loader/mod.rs:24
 
 ### Requirement: HTD-110 Gltf errors
 
-If a glTF file fails glTF validation, has an unsupported primitive mode, a missing binary blob, an undecodable base64 data URI, a buffer data URI of a MIME type other than application/octet-stream or application/gltf-buffer, an unresolvable buffer or image URI, an unreadable buffer file or an embedded image that fails to decode, then the Hearth glTF loader shall fail the load with the matching glTF error.
+If a glTF file fails glTF validation, has an unsupported primitive mode, a missing binary blob, an undecodable base64 data URI, a buffer data URI of a MIME type other than application/octet-stream or application/gltf-buffer, an unresolvable buffer or image URI, a buffer or image URI that percent-decodes to invalid UTF-8, an unreadable buffer file or an embedded image that fails to decode, then the Hearth glTF loader shall fail the load with the matching glTF error.
 
-Source: Bevy v0.20.1 `crates/bevy_gltf/src/loader/mod.rs:85`, `crates/bevy_gltf/src/loader/mod.rs:253`, `crates/bevy_gltf/src/loader/mod.rs:758`, `crates/bevy_gltf/src/loader/mod.rs:1201`, `crates/bevy_gltf/src/loader/mod.rs:1917`.
+Source: Bevy v0.20.1 `crates/bevy_gltf/src/loader/mod.rs:85`, `crates/bevy_gltf/src/loader/mod.rs:253`, `crates/bevy_gltf/src/loader/mod.rs:758`, `crates/bevy_gltf/src/loader/mod.rs:1201`, `crates/bevy_gltf/src/loader/mod.rs:1917`, `crates/bevy_gltf/src/loader/mod.rs:1236`, `crates/bevy_gltf/src/loader/mod.rs:1927`.
+
+Deviation from Bevy v0.20.1: Bevy unwraps the UTF-8 decode of a percent-decoded buffer or image URI and panics; the asset server catches that as an asset loader panic on native targets but a panic=abort target such as wasm32 terminates, so Hearth fails the load with an invalid URI error on every target (Q5-rule), citing crates/bevy_gltf/src/loader/mod.rs:1236, crates/bevy_gltf/src/loader/mod.rs:1929 and crates/bevy_asset/src/server/mod.rs:1494.
 
 Bridge ops: OP-IO; bridge gaps: BG-14 (groups and gaps are defined in design.md).
 
@@ -251,6 +261,12 @@ Bevy tests mapped as evidence: image_error_is_an_error (`crates/bevy_gltf/src/lo
 - **GIVEN** a texture whose image URI names a file that fails to decode
 - **WHEN** it loads
 - **THEN** the glTF load itself does not fail; only the nested image load fails
+
+#### Scenario: Invalid UTF-8 URI
+
+- **GIVEN** a buffer whose URI is %FF.bin
+- **WHEN** it loads
+- **THEN** the load fails with an invalid buffer URI error and the process keeps running
 
 #### Scenario: Negative control
 
@@ -308,9 +324,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-113 Gltf vertex attributes
 
-When a glTF primitive attribute is converted, the Hearth glTF loader shall map POSITION, NORMAL, TANGENT, COLOR_0, TEXCOORD_0, TEXCOORD_1, JOINTS_0, WEIGHTS_0 and registered custom attribute names to mesh attributes, and skip with a warning, without failing the load, any attribute with a wrong format, failed access or unknown name.
+When a glTF primitive attribute is converted, the Hearth glTF loader shall map POSITION, NORMAL, TANGENT, COLOR_0, TEXCOORD_0, TEXCOORD_1, JOINTS_0, WEIGHTS_0 and registered custom attribute names to mesh attributes, and skip with a warning, without failing the load, any attribute with a wrong format, failed access or unknown name and any JOINTS_0 or WEIGHTS_0 of a mesh used by no skinned node.
 
-Source: Bevy v0.20.1 `crates/bevy_gltf/src/vertex_attributes.rs:264`, `crates/bevy_gltf/src/vertex_attributes.rs:280`, `crates/bevy_gltf/src/loader/mod.rs:763`, `crates/bevy_gltf/src/lib.rs:265`.
+Source: Bevy v0.20.1 `crates/bevy_gltf/src/vertex_attributes.rs:264`, `crates/bevy_gltf/src/vertex_attributes.rs:280`, `crates/bevy_gltf/src/loader/mod.rs:763`, `crates/bevy_gltf/src/lib.rs:265`, `crates/bevy_gltf/src/loader/mod.rs:764`.
 
 Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -325,6 +341,12 @@ Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
 - **GIVEN** a primitive with an unregistered attribute _FOO and a COLOR_1 attribute
 - **WHEN** it loads
 - **THEN** the load succeeds, a warning is logged for each and the mesh holds neither attribute
+
+#### Scenario: Joints without skin
+
+- **GIVEN** a mesh with JOINTS_0 and WEIGHTS_0 used only by a node without a skin
+- **WHEN** it loads
+- **THEN** a warning is logged for each and the mesh holds neither joint attribute
 
 #### Scenario: Negative control
 
@@ -444,9 +466,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-117 Gltf extension handlers
 
-When glTF extension handlers are registered in the glTF extension handler resource, the Hearth glTF loader shall give each load a fresh clone of every handler, call its hook once per processed root, animation, texture, material, primitive, mesh, node, light and completed scene whether or not the object carries extension data, and use a mesh supplied by a primitive hook in place of the decoded primitive.
+When glTF extension handlers are registered, the Hearth glTF loader shall give each load a fresh clone of every handler, call its hooks once per root, animation, texture, material asset, primitive, mesh, spawned primitive, node, light and completed scene and once for collected animations, even without extension data, call the material hook again for each scale-inverted or default material first created at scene spawn, and use a mesh a primitive hook supplies instead of decoding the primitive.
 
-Source: Bevy v0.20.1 `crates/bevy_gltf/src/loader/extensions/mod.rs:34`, `crates/bevy_gltf/src/loader/extensions/mod.rs:62`, `crates/bevy_gltf/src/loader/mod.rs:260`, `crates/bevy_gltf/src/loader/mod.rs:739`, `crates/bevy_gltf/src/loader/mod.rs:1905`.
+Source: Bevy v0.20.1 `crates/bevy_gltf/src/loader/extensions/mod.rs:34`, `crates/bevy_gltf/src/loader/extensions/mod.rs:62`, `crates/bevy_gltf/src/loader/mod.rs:260`, `crates/bevy_gltf/src/loader/mod.rs:739`, `crates/bevy_gltf/src/loader/mod.rs:1905`, `crates/bevy_gltf/src/loader/mod.rs:598`, `crates/bevy_gltf/src/loader/mod.rs:1643`, `crates/bevy_gltf/src/loader/mod.rs:1658`, `crates/bevy_gltf/src/loader/mod.rs:1752`.
 
 Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -462,6 +484,12 @@ Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
 - **WHEN** two glTF files load
 - **THEN** each load starts from a fresh clone of the registered handler
 
+#### Scenario: Inverted material variant
+
+- **GIVEN** material 0 used by one node with scale (1, 1, 1) and one node with scale (-1, 1, 1)
+- **WHEN** the glTF file loads
+- **THEN** the material hook is called once with label Material0 and once more with label Material0 (inverted)
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build: a loader that never calls handlers
@@ -470,7 +498,7 @@ Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
 
 ### Requirement: HTD-118 Gltf morph targets
 
-When a glTF primitive has morph targets, the Hearth glTF loader shall store each target position, normal and tangent displacement on the mesh with missing components as zero, take target names from any targetNames list in the mesh extras, and give the node entity morph weights from the mesh default weights padded with zeros to the largest primitive target count.
+When a glTF primitive has morph targets, the Hearth glTF loader shall store each target position, normal and tangent displacement on the mesh with missing components as zero, take target names from any targetNames list in the mesh extras, and, with mesh loading on, give the node entity morph weights from the mesh default weights padded with zeros to the largest primitive target count.
 
 Source: Bevy v0.20.1 `crates/bevy_gltf/src/loader/mod.rs:800`, `crates/bevy_gltf/src/loader/mod.rs:1699`, `crates/bevy_gltf/src/loader/mod.rs:1883`, `crates/bevy_gltf/src/loader/mod.rs:2058`, `crates/bevy_gltf/src/loader/mod.rs:2109`.
 
@@ -496,9 +524,11 @@ Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
 
 ### Requirement: HTD-119 Gltf punctual lights
 
-Where light loading is on, when a glTF node holds a KHR punctual light, the Hearth glTF loader shall spawn a child entity of the node entity with a matching directional, point or spot light whose colour is the glTF sRGB colour, directional illuminance equals the glTF intensity, point and spot intensity is 4 pi times the glTF intensity, range is the glTF range or else 20, and spot cone angles are the glTF inner and outer cone angles.
+Where light loading is on, when a glTF node holds a KHR punctual light, the Hearth glTF loader shall spawn a child entity of the node entity with a matching directional, point or spot light whose colour is the glTF sRGB colour, directional illuminance equals the glTF intensity, point and spot intensity is 4 pi times the glTF intensity, range is the glTF range or else 20, point and spot radius is 0, and spot cone angles are the glTF inner and outer cone angles.
 
-Source: Bevy v0.20.1 `crates/bevy_gltf/src/loader/mod.rs:200`, `crates/bevy_gltf/src/loader/mod.rs:1766`, `crates/bevy_gltf/src/loader/mod.rs:1790`, `crates/bevy_gltf/src/loader/mod.rs:1813`.
+Source: Bevy v0.20.1 `crates/bevy_gltf/src/loader/mod.rs:200`, `crates/bevy_gltf/src/loader/mod.rs:1766`, `crates/bevy_gltf/src/loader/mod.rs:1790`, `crates/bevy_gltf/src/loader/mod.rs:1813`, `crates/bevy_gltf/src/loader/mod.rs:1798`.
+
+Deviation from Bevy v0.20.1: Bevy sets the spot light radius, which its own field documentation defines as the emitter size that widens specular highlights, to the glTF range (or 0), while point lights get radius 0; Hearth gives spot lights radius 0 like point lights (Q5-rule), citing crates/bevy_gltf/src/loader/mod.rs:1824 and crates/bevy_light/src/spot_light.rs:50.
 
 Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -514,6 +544,12 @@ Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
 - **WHEN** the same file loads
 - **THEN** no light entity is spawned
 
+#### Scenario: Spot range is not radius
+
+- **GIVEN** a node with a KHR spot light of range 15
+- **WHEN** the scene spawns
+- **THEN** the spot light has range 15 and radius 0
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build: a loader that ignores the cone angles
@@ -522,9 +558,9 @@ Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
 
 ### Requirement: HTD-120 Gltf cameras
 
-Where camera loading is on, when a glTF node holds a camera, the Hearth glTF loader shall add to the node entity a 3D camera, active only for the first camera of the file, with a perspective projection from yfov, znear and the optional zfar and aspect ratio, or an orthographic projection from znear, zfar and a fixed horizontal viewport width of xmag.
+Where camera loading is on, when a glTF node holds a camera, the Hearth glTF loader shall add to the node entity a 3D camera, active only for the first camera spawned across the scenes of the file in scene and depth-first node order, with a perspective projection from yfov, znear and the optional zfar and aspect ratio, or an orthographic projection from znear, zfar and a fixed horizontal viewport width of xmag.
 
-Source: Bevy v0.20.1 `crates/bevy_gltf/src/loader/mod.rs:198`, `crates/bevy_gltf/src/loader/mod.rs:1581`, `crates/bevy_gltf/src/loader/mod.rs:1597`, `crates/bevy_gltf/src/loader/mod.rs:1613`.
+Source: Bevy v0.20.1 `crates/bevy_gltf/src/loader/mod.rs:198`, `crates/bevy_gltf/src/loader/mod.rs:1581`, `crates/bevy_gltf/src/loader/mod.rs:1597`, `crates/bevy_gltf/src/loader/mod.rs:1613`, `crates/bevy_gltf/src/loader/mod.rs:1036`.
 
 Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -597,3 +633,57 @@ Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
 - **GIVEN** a fault-injected Hearth build: a loader that skips the channel
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HTD-122 fails
+
+### Requirement: HTD-176 Gltf skin joint outside scene
+
+If a primitive entity of a skinned node spawns in a glTF scene and a joint node of its skin has no entity in that scene, then the Hearth glTF loader shall fail the load with an error instead of panicking.
+
+Source: Bevy v0.20.1 `crates/bevy_gltf/src/loader/mod.rs:1115`, `crates/bevy_gltf/src/loader/mod.rs:1120`, `crates/bevy_asset/src/server/mod.rs:1494`.
+
+Deviation from Bevy v0.20.1: Bevy indexes the scene node-to-entity map with the joint node index and panics when the joint is not spawned in that scene; the asset server catches the panic as an asset loader panic on native targets but a panic=abort target such as wasm32 terminates, so Hearth fails the load with a skin joint error on every target (Q5-rule), citing crates/bevy_gltf/src/loader/mod.rs:1120.
+
+Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a glTF file whose scene roots are [0], node 0 has a mesh and a skin of joints [1], and node 1 is in no scene
+- **WHEN** it loads
+- **THEN** the load fails with a skin joint error and the process keeps running
+
+#### Scenario: Joint in scene
+
+- **GIVEN** the same file with node 1 a child of node 0
+- **WHEN** it loads
+- **THEN** the load succeeds and the primitive entity holds a skinned mesh with the node 1 entity as its joint
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a loader that skips missing joints silently
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HTD-176 fails
+
+### Requirement: HTD-177 Gltf morph weight limit
+
+If mesh loading is on and the padded morph weights of a spawned glTF node exceed 256 entries, then the Hearth glTF loader shall fail the load with a morph target error.
+
+Source: Bevy v0.20.1 `crates/bevy_gltf/src/loader/mod.rs:1883`, `crates/bevy_gltf/src/loader/mod.rs:1896`, `crates/bevy_mesh/src/morph.rs:15`, `crates/bevy_mesh/src/morph.rs:92`.
+
+Bridge ops: OP-IO; bridge gaps: none (groups and gaps are defined in design.md).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a mesh whose default weights list has 257 entries and whose primitive has one morph target
+- **WHEN** the scene spawns
+- **THEN** the load fails with a morph target error
+
+#### Scenario: At the limit
+
+- **GIVEN** a mesh whose default weights list has 256 entries
+- **WHEN** the scene spawns
+- **THEN** the load succeeds and the node entity holds 256 morph weights
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a loader that truncates the weights to 256
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HTD-177 fails

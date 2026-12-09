@@ -4,9 +4,9 @@
 
 ### Requirement: HTD-048 Standard material defaults
 
-When a standard material is created with default values, the Hearth PBR renderer shall set a white base colour, black emissive, a perceptual roughness of 0.5, a metallic value of 0, a reflectance of 0.5, an index of refraction of 1.5, back-face culling and the opaque alpha mode.
+When a standard material is created with default values, the Hearth PBR renderer shall set a white base colour, black emissive, perceptual roughness 0.5, metallic 0, reflectance 0.5, index of refraction 1.5, back-face culling and the opaque alpha mode.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/pbr_material.rs:858`, `crates/bevy_pbr/src/pbr_material.rs:863`, `crates/bevy_pbr/src/pbr_material.rs:871`, `crates/bevy_pbr/src/pbr_material.rs:895`, `crates/bevy_pbr/src/pbr_material.rs:936`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/pbr_material.rs:858`, `crates/bevy_pbr/src/pbr_material.rs:863`, `crates/bevy_pbr/src/pbr_material.rs:871`, `crates/bevy_pbr/src/pbr_material.rs:895`, `crates/bevy_pbr/src/pbr_material.rs:933`, `crates/bevy_pbr/src/pbr_material.rs:936`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -24,7 +24,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-049 Standard material from a colour
 
-When a standard material is created from a colour, the Hearth PBR renderer shall use that colour as the base colour, choose the blend alpha mode for a colour alpha below 1 and the opaque alpha mode for any other alpha, and keep every other field at its default.
+When a standard material is created from a colour, the Hearth PBR renderer shall use it as the base colour, pick the blend alpha mode for alpha below 1 and otherwise the opaque one, and keep every other field at its default.
 
 Source: Bevy v0.20.1 `crates/bevy_pbr/src/pbr_material.rs:853`, `crates/bevy_pbr/src/pbr_material.rs:950`, `crates/bevy_pbr/src/pbr_material.rs:954`.
 
@@ -50,7 +50,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-050 UV transform flips
 
-When a standard material is flipped horizontally or vertically, the Hearth PBR renderer shall pre-multiply its UV transform by the flip transform that maps u to 1 minus u or v to 1 minus v, applying the horizontal flip before the vertical one.
+When a standard material is flipped horizontally or vertically, the Hearth PBR renderer shall pre-multiply its UV transform by the flip that maps u to 1 minus u or v to 1 minus v, horizontal before vertical.
 
 Source: Bevy v0.20.1 `crates/bevy_pbr/src/pbr_material.rs:797`, `crates/bevy_pbr/src/pbr_material.rs:805`, `crates/bevy_pbr/src/pbr_material.rs:835`, `crates/bevy_pbr/src/pbr_material.rs:839`, `crates/bevy_pbr/src/pbr_material.rs:847`.
 
@@ -90,9 +90,9 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 #### Scenario: Normal map key
 
-- **GIVEN** a material with a normal map texture
-- **WHEN** its pipeline key is built
-- **THEN** the key holds the normal map bit and the uniform flags hold no normal map bit
+- **GIVEN** a material with an Rgba8Unorm normal map texture and flip_normal_map_y false
+- **WHEN** its pipeline key and uniform are built
+- **THEN** the key holds the normal map bit and the uniform flags hold neither the two-component normal map bit nor the flip normal map Y bit
 
 #### Scenario: Mask cutoff
 
@@ -108,9 +108,9 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-052 PBR lighting model
 
-When a mesh with a lit standard material is shaded by a directional, point or spot light, the Hearth PBR renderer shall add Burley diffuse to a GGX specular lobe with correlated Smith visibility, Schlick Fresnel with F0 mixed from 0.16 times reflectance squared toward base colour by metallic, and multiscatter compensation, with perceptual roughness clamped to 0.089 through 1, the normal map applied to the shading normal, occlusion applied to indirect light and emissive light added.
+When a lit standard material is shaded by a directional, point or spot light, the Hearth PBR renderer shall add Burley diffuse to GGX specular with correlated Smith visibility, Schlick Fresnel with F0 mixed from 0.16 times the squared tinted reflectance toward base colour by metallic and multiscatter compensation, clamp perceptual roughness to 0.089 through 1, apply the normal map to the shading normal and occlusion to indirect light, and add emissive light.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/pbr_lighting.wesl:405`, `crates/bevy_pbr/src/render/pbr_lighting.wesl:510`, `crates/bevy_pbr/src/render/pbr_lighting.wesl:546`, `crates/bevy_pbr/src/render/pbr_functions.wesl:284`, `crates/bevy_pbr/src/render/pbr_lighting.wesl:861`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/pbr_lighting.wesl:405`, `crates/bevy_pbr/src/render/pbr_lighting.wesl:510`, `crates/bevy_pbr/src/render/pbr_lighting.wesl:546`, `crates/bevy_pbr/src/render/pbr_functions.wesl:284`, `crates/bevy_pbr/src/render/pbr_lighting.wesl:861`, `crates/bevy_pbr/src/pbr_material.rs:1221`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-01, BG-06, BG-15 (groups and gaps are defined in design.md).
 
@@ -134,9 +134,11 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-053 PBR lookup textures
 
-When the PBR plugin is built, the Hearth PBR renderer shall insert each blue-noise, area-light and DFG lookup resource that is not already present, using the embedded texture of each enabled lookup feature and otherwise a 1x1 magenta blue-noise placeholder, a 1x1x2 zero area-light placeholder or an empty DFG handle.
+When the PBR plugin is built, the Hearth PBR renderer shall insert each blue-noise, area-light and DFG lookup resource that the render world does not report as added since its last change tick, using the embedded texture of each enabled lookup feature or else a 1x1 magenta blue-noise image, a 1x1x2 zero area-light image or an empty DFG handle.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/lib.rs:271`, `crates/bevy_pbr/src/lib.rs:293`, `crates/bevy_pbr/src/lib.rs:323`, `crates/bevy_pbr/src/lib.rs:349`, `crates/bevy_pbr/src/lib.rs:444`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/lib.rs:271`, `crates/bevy_pbr/src/lib.rs:293`, `crates/bevy_pbr/src/lib.rs:323`, `crates/bevy_pbr/src/lib.rs:349`, `crates/bevy_pbr/src/lib.rs:444`, `crates/bevy_pbr/src/lib.rs:467`, `crates/bevy_pbr/src/render/pbr_lighting.wesl:527`, `crates/bevy_ecs/src/world/mod.rs:2209`.
+
+Known Bevy quirk: the presence check is is_resource_added, not contains_resource, so a lookup resource inserted before the render world last cleared its change trackers is replaced, crates/bevy_pbr/src/lib.rs:273.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-04, BG-06, BG-15 (groups and gaps are defined in design.md).
 
@@ -146,11 +148,17 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **WHEN** the PBR plugin starts
 - **THEN** the blue-noise resource holds the 1x1 Rgba8Unorm placeholder image
 
-#### Scenario: Existing resource kept
+#### Scenario: Newly added resource kept
 
-- **GIVEN** a render world that already holds a DFG lookup resource
-- **WHEN** the PBR plugin starts
-- **THEN** the existing resource is kept
+- **GIVEN** a render world where a DFG lookup resource was inserted after its change trackers were last cleared
+- **WHEN** the PBR plugin is built
+- **THEN** that resource is kept
+
+#### Scenario: Older resource replaced
+
+- **GIVEN** a render world holding a DFG lookup resource inserted before its change trackers were last cleared
+- **WHEN** the PBR plugin is built
+- **THEN** the plugin inserts its own DFG lookup resource over it
 
 #### Scenario: DFG fallback
 
@@ -166,7 +174,7 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-054 Material trait and plugin
 
-When a material plugin is added for a material type, the Hearth PBR renderer shall draw every visible mesh entity that holds a mesh-material component of that type with the material vertex and fragment shaders or the default mesh shaders, the material alpha mode and the material bind group at index 3.
+When a material plugin is added for a material type, the Hearth PBR renderer shall draw each visible mesh entity holding a mesh-material component of that type with the material vertex and fragment shaders or else the default mesh shaders, the material alpha mode and the material bind group at index 3.
 
 Source: Bevy v0.20.1 `crates/bevy_pbr/src/material.rs:319`, `crates/bevy_pbr/src/material.rs:442`, `crates/bevy_pbr/src/material.rs:534`, `crates/bevy_pbr/src/material.rs:750`, `crates/bevy_pbr/src/material.rs:588`.
 
@@ -218,7 +226,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-056 Tonemapping pipeline key
 
-When the tonemapping pipeline key is computed for a tonemapping method, the Hearth PBR renderer shall return the method bits of that tonemapping, giving the linear method for both none and linear, and add these bits to a view key only for a non-HDR view whose tonemapping is not none.
+When the tonemapping pipeline key is computed, the Hearth PBR renderer shall return the method bits of the tonemapping, linear for both none and linear, and add them with the tonemap-in-shader bit to a view key only for a non-HDR view whose tonemapping is not none.
 
 Source: Bevy v0.20.1 `crates/bevy_pbr/src/material.rs:705`, `crates/bevy_pbr/src/render/mesh.rs:485`, `crates/bevy_pbr/src/render/mesh.rs:490`, `crates/bevy_render/src/view/mod.rs:339`.
 
@@ -250,9 +258,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-057 Material pipeline specialisation cache
 
-When a mesh or material component or asset of an entity changes, or a view key changes, the Hearth PBR renderer shall drop and respecialise the cached pipeline of that entity, or of every entity in that view, and otherwise reuse the cached pipeline.
+When the mesh or material component or asset of an entity changes or is removed, or a view key changes, the Hearth PBR renderer shall drop the cached pipeline of that entity, or of every entity in that view, respecialise each entity still holding both components, and otherwise reuse the cached pipeline.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/material.rs:912`, `crates/bevy_pbr/src/material.rs:838`, `crates/bevy_pbr/src/material.rs:1048`, `crates/bevy_pbr/src/material.rs:1071`, `crates/bevy_pbr/src/material.rs:1176`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/material.rs:912`, `crates/bevy_pbr/src/material.rs:949`, `crates/bevy_pbr/src/material.rs:838`, `crates/bevy_pbr/src/material.rs:1048`, `crates/bevy_pbr/src/material.rs:1071`, `crates/bevy_pbr/src/material.rs:1176`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-15 (groups and gaps are defined in design.md).
 
@@ -268,6 +276,12 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **WHEN** specialisation runs
 - **THEN** every cached pipeline for that view is cleared and respecialised
 
+#### Scenario: Component removed
+
+- **GIVEN** an entity with a cached pipeline whose mesh-material component is removed
+- **WHEN** specialisation runs
+- **THEN** its cached pipeline is dropped and not respecialised
+
 #### Scenario: Asset not loaded
 
 - **GIVEN** an entity whose material asset is not yet prepared
@@ -282,7 +296,7 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-058 Material mesh queueing by phase
 
-When material meshes are queued, the Hearth PBR renderer shall put opaque and alpha-to-coverage forward meshes in the opaque phase, masked forward meshes in the alpha-mask phase, transmissive meshes in the transmissive phase for views with screen-space transmission, and blended meshes in the transparent phase sorted back to front.
+When material meshes are queued, the Hearth PBR renderer shall put forward opaque and alpha-to-coverage meshes in the opaque phase, forward masked meshes in the alpha-mask phase, meshes reading the transmission texture in the transmissive phase for views with screen-space transmission, and blended meshes in the transparent phase sorted back to front.
 
 Source: Bevy v0.20.1 `crates/bevy_pbr/src/material.rs:1189`, `crates/bevy_pbr/src/material.rs:1301`, `crates/bevy_pbr/src/material.rs:1350`, `crates/bevy_pbr/src/material.rs:1749`, `crates/bevy_core_pipeline/src/core_3d/mod.rs:431`.
 
@@ -314,9 +328,9 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-059 Default opaque renderer method
 
-The Hearth PBR renderer shall render each opaque or masked material with the renderer method that the material selects, resolving auto to the default opaque renderer method resource, which defaults to forward.
+The Hearth PBR renderer shall render each opaque or masked material with the renderer method that it selects, resolving auto to the default opaque renderer method resource (default forward), except that in a view with screen-space transmission a material reading the transmission texture goes to the transmissive phase.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/material.rs:1466`, `crates/bevy_pbr/src/material.rs:1738`, `crates/bevy_material/src/opaque.rs:23`, `crates/bevy_pbr/src/pbr_material.rs:1425`, `crates/bevy_pbr/src/pbr_material.rs:1434`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/material.rs:1466`, `crates/bevy_pbr/src/material.rs:1738`, `crates/bevy_pbr/src/material.rs:1750`, `crates/bevy_material/src/opaque.rs:23`, `crates/bevy_pbr/src/pbr_material.rs:1425`, `crates/bevy_pbr/src/pbr_material.rs:1434`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -331,6 +345,12 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 - **GIVEN** a default opaque renderer method of deferred and a standard material with auto method and diffuse transmission 0.5
 - **WHEN** the material is prepared
 - **THEN** its renderer method is forward
+
+#### Scenario: Transmissive opaque material
+
+- **GIVEN** a default opaque renderer method of deferred, a view with screen-space transmission and an opaque standard material with specular transmission 0.5
+- **WHEN** the mesh is queued
+- **THEN** it goes to the transmissive phase
 
 #### Scenario: Negative control
 
@@ -392,7 +412,7 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-062 Gltf material conversion
 
-When a parsed glTF material is converted to a standard material, the Hearth PBR renderer shall copy its colours, factors, transmission, ior, attenuation, clearcoat, anisotropy, textures with their UV channels, double-sidedness, cull mode, unlit flag, alpha mode and UV transform, and take every other field from the defaults.
+When a parsed glTF material is converted to a standard material, the Hearth PBR renderer shall copy its colours, factors, specular transmission, thickness, ior, attenuation, clearcoat, anisotropy, textures with their UV channels, double-sidedness, cull mode, unlit flag, alpha mode and UV transform, and take every other field, diffuse transmission included, from the defaults.
 
 Source: Bevy v0.20.1 `crates/bevy_pbr/src/gltf.rs:33`, `crates/bevy_pbr/src/gltf.rs:97`, `crates/bevy_pbr/src/gltf.rs:132`, `crates/bevy_pbr/src/gltf.rs:152`, `crates/bevy_pbr/src/lib.rs:251`.
 
@@ -408,7 +428,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** any glTF material
 - **WHEN** it is converted
-- **THEN** the depth map is empty and the parallax method is Occlusion
+- **THEN** the depth map is empty, the parallax method is Occlusion and diffuse transmission is 0
 
 #### Scenario: Negative control
 
@@ -420,7 +440,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 Where the material allocator diagnostic plugin is added for a material type, the Hearth PBR renderer shall publish the slab count, slab byte size and allocation count of that type under material_allocator_slabs, material_allocator_slabs_size and material_allocator_allocations, each joined by a slash to the type name.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/diagnostic.rs:41`, `crates/bevy_pbr/src/diagnostic.rs:54`, `crates/bevy_pbr/src/diagnostic.rs:93`, `crates/bevy_pbr/src/diagnostic.rs:111`, `crates/bevy_diagnostic/src/diagnostic.rs:63`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/diagnostic.rs:33`, `crates/bevy_pbr/src/diagnostic.rs:41`, `crates/bevy_pbr/src/diagnostic.rs:54`, `crates/bevy_pbr/src/diagnostic.rs:93`, `crates/bevy_pbr/src/diagnostic.rs:111`, `crates/bevy_diagnostic/src/diagnostic.rs:63`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -434,7 +454,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** the plugin built with its default value
 - **WHEN** the allocation diagnostic is registered
-- **THEN** its suffix is materials
+- **THEN** its suffix is a space followed by materials, and the slab and size suffixes are a space followed by slabs and by bytes
 
 #### Scenario: Negative control
 
@@ -444,9 +464,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-064 Forward decals
 
-While an entity holds a forward decal with a forward decal material and the camera has a depth prepass, the Hearth PBR renderer shall shift the decal quad UVs by the depth difference to the prepass surface and cap the alpha by 1 minus that distance over the depth fade factor, which defaults to 8 and is floored at 0.001.
+Where the render backend is not WebGL2 or the view has MSAA off, while an entity holds a forward decal with a forward decal material and the camera has a depth prepass, the Hearth PBR renderer shall shift the decal quad UVs by the depth difference to the prepass surface and cap the alpha by 1 minus that distance over the depth fade factor, which defaults to 8 and is floored at 0.001.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/decal/forward.rs:65`, `crates/bevy_pbr/src/decal/forward.rs:109`, `crates/bevy_pbr/src/decal/forward.rs:155`, `crates/bevy_pbr/src/decal/forward.wesl:49`, `crates/bevy_pbr/src/render/pbr.wesl:111`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/decal/forward.rs:65`, `crates/bevy_pbr/src/decal/forward.rs:109`, `crates/bevy_pbr/src/decal/forward.rs:155`, `crates/bevy_pbr/src/decal/forward.wesl:49`, `crates/bevy_pbr/src/render/pbr.wesl:111`, `crates/bevy_pbr/src/render/mesh_view_bindings.rs:884`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-08, BG-15 (groups and gaps are defined in design.md).
 
@@ -461,6 +481,12 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **GIVEN** a forward decal entity spawned with no mesh handle
 - **WHEN** it is added
 - **THEN** its mesh is the shared 1x1 decal quad
+
+#### Scenario: WebGL2 with MSAA
+
+- **GIVEN** the WebGL2 render backend and a camera with a depth prepass and 4 MSAA samples
+- **WHEN** the main pass view bind group is built
+- **THEN** it binds no depth prepass texture
 
 #### Scenario: Opaque decal
 

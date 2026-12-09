@@ -1,0 +1,179 @@
+id	before	change	ruling	note
+HTD-001	correct	none	-	All ten defaults match point_light.rs:129-154; pcss soft shadow default is feature-gated and out of scope.
+HTD-002	partial	statement,scenario,citation	Q5-rule	Added near Z, view-visibility trigger and forward-axis far plane; recorded shared far plane as Known Bevy quirk (copy-bevy; range sphere test hides it).
+HTD-003	correct	none	-	Size 1024 (point_light.rs:187), inited by LightPlugin (lib.rs:169).
+HTD-004	partial	statement,scenario,citation	-	Added lightmapped mesh diffuse on (spot_light.rs:160) and more default values to the scenario.
+HTD-005	partial	statement,scenario,citation	-	Added spot bounding sphere (spot_light.rs:222, coverage maps it here), near Z, reverse-Z square perspective and view-visibility trigger.
+HTD-006	correct	none	-	Defaults match directional_light.rs:147-167; directional frusta system moved to HTD-167.
+HTD-007	correct	none	-	Warns and rounds up only when the resource changed (directional_light.rs:209); default 2048.
+HTD-008	correct	none	-	EARTH/MARS/OFF values and Default=EARTH match directional_light.rs:283-308.
+HTD-009	partial	statement,scenario,citation,split	-	Uniform fallback cap and missing-LUT warning were scenario-only or absent; split to HTD-168 and -3; added light.rs:917 citation.
+HTD-010	correct	none	-	AmbientLight default white, 80, lightmapped on (ambient_light.rs:32).
+HTD-011	correct	none	-	Override via maybe_ambient_override.unwrap_or (render/light.rs:1758).
+HTD-012	correct	none	-	Codex review2 agrees; values match lib.rs:109-157.
+HTD-013	correct	none	-	Resources, Clusters on Camera3d and PostUpdate ordering match lib.rs:166-245; UpdateFrusta precedes CheckVisibility (bevy_camera visibility/mod.rs:506).
+HTD-014	correct	statement	-	Codex review2 agrees; added draw-all off by default (gizmos.rs:195).
+HTD-015	partial	statement,scenario	Q6c	WebGL2 1-cascade default moved to HTD-170 as a Where requirement (cascade.rs:144); native 4 cascades and shared defaults kept.
+HTD-016	correct	none	-	Asserts at cascade.rs:99-123 match, incl. NaN failing comparisons and the 1-cascade skip of the first-bound check.
+HTD-017	correct	none	-	Matches cascade.rs:209-253: active cameras only, disabled lights skipped before clear, near bounds min then overlap*prev far.
+HTD-018	correct	none	-	Main-world queries exclude NotShadowCaster (lib.rs:365,545); SHADOW_CASTER flag checked in specialize and queue.
+HTD-019	correct	none	-	Receiver bit cleared at mesh.rs:774; shader gates shadow map, contact and transmitted shadows on it.
+HTD-020	correct	none	-	Both bits required (wesl:505); lookup at position minus normal*thickness with -normal (wesl:378, 507).
+HTD-021	correct	none	-	Gaussian default via unwrap_or (mesh.rs:473); shader defs mesh.rs:3689; sampling shadow_sampling.wesl:259.
+HTD-022	partial	statement,scenario,citation,ruling	Q6d/D08	Copy-bevy: no origin (no LOD entity, no camera) culls ranged point/spot casters (lib.rs:614,707); added scenario with unrestricted control and quirk line.
+HTD-023	partial	statement,scenario,citation,split,ruling	Q6c,Q5-rule	WebGL2 caps moved to HTD-171; cascade warning added (1206); Q5 fix: directional sort ascending drops shadowed lights first (light.rs:1289).
+HTD-024	partial	statement,scenario,citation	-	Codex row applied: directional extraction query is Without<SpotLight> (light.rs:403); spot intensity cite 713 added.
+HTD-025	partial	statement,citation	Q6c	Texture limits stated as device layer limit and /6 cubes off WebGL2 (light.rs:1164); WebGL2 1 layer/1 cube in HTD-171.
+HTD-026	correct	none	-	Specialize skips cached, no-shadow materials and non-casters (light.rs:2520-2565); queue checks caster flag and layers (2744,2750).
+HTD-027	correct	none	-	Requires DepthPrepass (contact_shadows.rs:36); defaults 16/0.1/0.3; point, spot, directional loops only (wesl:486,547,610).
+HTD-028	correct	statement,scenario,citation	-	Values right; recast as Where camera has no config (assign.rs:327 unwrap_or_default); added assignment-default scenario.
+HTD-029	partial	scenario,citation,ruling	Q5-rule	Zero-size scenario lacked None config and cleared values; Q5 fix: clear() flips Gpu->Cpu while GPU on (mod.rs:434) against Gpu doc; deviation+scenario.
+HTD-030	partial	statement,scenario,citation	-	Overflow sort also puts volumetric lights first (ordering assign.rs:115); warning once only; SSBO gate is 3 read-only bindings (assign.rs:232).
+HTD-031	partial	statement,scenario,citation,ruling	Q6c	Where WebGL2 or <3 RO SSBO (render_device.rs:302); render sort incl volumetric (light.rs:1274); index break zeroes rest; offset overflow and storage scenarios added.
+HTD-032	partial	statement,scenario,citation,ruling	Q6c	Recast as Where incl WebGL2 backend; extraction only for active cameras (mod.rs:410); settings built in PbrPlugin finish (lib.rs:439); cleared-settings scenario.
+HTD-033	partial	statement,scenario,citation,ruling	Q6c,Q6d/D07	Growth is next power of two with warning (gpu.rs:398), not exact need; WebGL2 excluded by SSBO bail (gpu.rs:136); D07 coverage already maps both capacities here.
+HTD-034	partial	statement,scenario,citation,ruling	Q5-rule	Inverse rotation, diffuse/specular weights added; lead Q5 fix: lightmap diffuse flag honoured as documented (probe.rs:130 vs pbr_functions.wesl:699), Deviation line
+HTD-035	correct	none	-	Face order mid,mid,top,bottom,mid,mid = +X,-X,+Y,-Y,+Z,-Z verified at probe.rs:196
+HTD-036	correct	none	-	Exposure multiply (skybox/mod.rs:79), GreaterEqual no depth write (mod.rs:160), drawn after alpha mask (main_opaque_pass_3d_node.rs:99) verified
+HTD-037	partial	statement,scenario,citation,ruling	Q5-rule,Q6c	Codex applied (0.9999 fill, shared bindings); lead Q5 fix: probe whose cubemap misses the 8 bindings skipped (environment_map.rs:212), Deviation line + scenario
+HTD-038	correct	none	-	Update schedule (lib.rs:182), Auto=0.5, None=0 (environment_map.rs:336) verified
+HTD-039	partial	statement,scenario,citation,ruling	Q6d/D04,Q6c,Q5-rule	D04 view-wide env diffuse drop; codex ambient fix; lead Q5 fix: volume lightmapped flag honoured (probe.rs:351 vs pbr_functions.wesl:704); gate cfg wasm32 kept
+HTD-040	partial	scenario,citation,ruling	Q6d/D05,Q6d/D03,Q6c	512->10 mips kept, doc-comment 9 logged as quirk; non-square panic scenario; WebGL2 no-compute scenario (generate.rs:122 disables plugin)
+HTD-041	correct	none	-	Mip 0, uv_b through uv_rect, exposure, bicubic 4-tap verified (lightmap.wesl:16, pbr_fragment.wesl:689)
+HTD-042	correct	none	-	Point/spot/directional diffuse flags and ambient flag verified (pbr_functions.wesl:470,751); rect lights always diffuse
+HTD-043	correct	citation	-	Codex: correct; added hook citation atmosphere.rs:60
+HTD-044	correct	none	-	Falloff/phase formulas and scenario values recomputed against atmosphere.rs:385,517
+HTD-045	partial	statement,scenario,ruling	Q6c	Added max_storage_textures_per_shader_stage>0 gate (atmosphere/mod.rs:156); WebGL2 no-compute scenario with warning
+HTD-046	partial	statement,scenario,citation,ruling	Q6d/D03,Q6c	Floor size/8 workgroups (environment.rs:333); non-square fatal, size-4 zero-workgroup and WebGL2 no-compute scenarios; two Known Bevy quirk lines
+HTD-047	partial	citation,ruling	Q6d/D03	Per-axis rounding kept, no square check; Known Bevy quirk line added
+HTD-048	correct	statement,citation	Q6d/D12	Defaults verified at pbr_material.rs:858-945; wording trimmed; added cull_mode citation 933.
+HTD-049	correct	statement	Q6d/D12	From<Color> verified (pbr_material.rs:950-961); wording trimmed, length warning cleared.
+HTD-050	correct	statement	Q6d/D12	flip() pre-multiplies FLIP_HORIZONTAL then FLIP_VERTICAL (797,805,839,842); wording trimmed.
+HTD-051	partial	scenario	-	Normal-map scenario was false for two-component formats and flip_normal_map_y (pbr_material.rs:1169-1186); pinned Rgba8Unorm and flip false.
+HTD-052	partial	statement,citation	Q6d/D12	F0 uses reflectance times specular_tint (pbr_material.rs:1221; pbr_functions.wesl:279); stated tinted reflectance and cited 1221; trimmed.
+HTD-053	partial	statement,scenario,citation,ruling	Q5-rule,Q6d/D12	Codex applied: check is is_resource_added (lib.rs:273), not presence; copy-bevy Known Bevy quirk; replace scenario; cited 467, F_AB 527, world 2209.
+HTD-054	correct	statement	Q6d/D12	Shader fallback (material.rs:319-337), visible-only extraction (762), bind group 3 (75,593) verified; wording trimmed.
+HTD-055	correct	none	-	alpha_mode_pipeline_key matches material.rs:689-703; length already under 500.
+HTD-056	correct	statement	Q6d/D12	Verified mesh.rs:485-490 and view/mod.rs:339; stated the tonemap-in-shader bit added with the method bits; trimmed.
+HTD-057	partial	statement,scenario,citation	Q6d/D12	Removal of Mesh3d or MeshMaterial3d also drops the cached pipeline (material.rs:949); added to sentence, scenario and Source.
+HTD-058	correct	statement	Q6d/D12	Phase routing (material.rs:1301-1313,1350,1390) and back-to-front sort by AABB centre plus bias (1443; core_3d/mod.rs:431,492) verified; wording tightened.
+HTD-059	partial	statement,scenario,citation	Q6d/D12	Codex applied: with ScreenSpaceTransmission a material reading the transmission texture goes to the transmissive phase (material.rs:1301,1750), no deferred skip.
+HTD-060	correct	none	-	Shader fallbacks (229-240), alpha override (243), combined bind group (201), base then extension specialize (336-339) verified.
+HTD-061	correct	none	-	Default Occlusion (parallax.rs:23, pbr_material.rs:942), relief constant 5 (39), UV+tangent gate (pbr_fragment.wesl:139), layer<1 early return (50) verified.
+HTD-062	partial	statement,scenario	Q6d/D12	Conversion copies specular transmission and thickness only; diffuse transmission is defaulted (gltf.rs:33-97); named them and added to scenario.
+HTD-063	partial	scenario,citation	-	Default suffix is " materials" with a leading space, slab and size suffixes " slabs"/" bytes" (diagnostic.rs:33,57,60); fixed scenario; cited 33.
+HTD-064	partial	statement,scenario,citation,ruling	Q6c,Q6d/D12	Prepass textures unbound on WebGL2 with MSAA (mesh_view_bindings.rs:884, same gate as pbr-mesh-pipeline); added backend Where clause and scenario.
+HTD-065	correct	none	-	Usability is a device capability check plus pbr_clustered_decals (clustered.rs:575; light_probe/mod.rs:775), not a webgl cfg gate; no Where clause added.
+HTD-066	partial	statement,scenario,citation	-	Codex row applied: GPU path re-extracts only changed/removed/queued meshes (mesh.rs:1953,2034) and keeps others; CPU path rescans all; added GPU unchanged-mesh scenario.
+HTD-067	correct	none	-	Checked update/remove (mesh.rs:1771,1800) and per-view layer filter (2329); no change.
+HTD-068	correct	none	-	3-bit log2 MSAA (3214,3239), strip index none for non-strip (3246) and test 4882 match.
+HTD-069	partial	statement,scenario,citation	-	Codex row applied: only position, normal, UV0, UV1, tangent, colour get inputs and defines (mesh.rs:3403); custom attributes none; added scenario; 359 to 361.
+HTD-070	correct	none	-	DrawMaterial (material.rs:588), DrawMesh skips (mesh.rs:4689-4726), draw_indexed / multi-draw indirect match.
+HTD-071	correct	none	-	Layouts and skinned_motion bindings 1 and 6 (mesh_bindings.rs:551,552), layout choice (mesh.rs:3327) match.
+HTD-072	correct	statement,scenario	Q6c	Prepass 20-23 gate (mesh_view_bindings.rs:884) now keyed on the WebGL2 backend with MSAA; added WebGL2 MSAA scenario.
+HTD-073	partial	statement,scenario,citation	Q6c	Uniform skinning stated as Bevy gate: zero storage buffers per stage (lib.rs:625, skin.rs:171), as on WebGL2, dynamic byte offset (mesh.rs:4621); WebGL2 scenario.
+HTD-074	correct	none	-	Morph sum skipping zero weights before skinning (mesh.wesl:13,22,39) matches.
+HTD-075	partial	statement,scenario,citation	-	Culling and indirect params only for indirect views; non-Culling support adds NoIndirectDrawing (camera.rs:691), direct pipeline (gpu_preprocess.rs:842); scenario.
+HTD-076	partial	statement,citation	Q6c	Where clause keyed on Bevy gate: GL backend incl WebGL2, zero compute workgroup size, Adreno<=730 except 720, Mali driver<48 (gpu_preprocessing.rs:1556,1583).
+HTD-077	partial	statement,scenario,citation	Q5-rule	Wireframe+NoWireframe alternates per frame (wireframe.rs:1236,1241): copy-bevy as Known Bevy quirk with scenario; dropped the always-wins claim.
+HTD-078	correct	statement	-	X-ray sets depth compare Always, not a disabled depth test (wireframe.rs:757); rest matches 1308,1574,1699.
+HTD-079	correct	scenario,citation	Q6c	Bevy gates wireframes on POLYGON_MODE_LINE|IMMEDIATES, not webgl (wireframe.rs:130); added WebGL2 scenario citing doc at 67; webgl-only padding at 358 is unreachable.
+HTD-080	correct	none	-	Rechecked prepass_enabled, alpha modes, transmission exclusion (prepass/mod.rs:1126-1159), n*0.5+0.5 (prepass.wesl:181, pbr_prepass.wesl:140), prepass set core_3d/mod.rs:155.
+HTD-081	partial	statement,scenario,citation	-	Added the active 3D camera or shadow view gate on the PreUpdate previous-transform copy (prepass/mod.rs:236) with a scenario; rest matches prepass.wesl:187-197.
+HTD-082	partial	statement,scenario,citation,ruling	Q6d/D15,Q6c	Fix: per-camera pass id (Bevy binds offset 0, mod.rs:147/186); two-camera scenario; WebGL2 depth-from-gbuffer scenario (deferred_lighting.wesl:54); material id source cited.
+HTD-083	correct	citation	-	Added render-world-only doc line deferred/mod.rs:471; prepare removes DeferredLightingPipeline at mod.rs:443 so the pass query does not match.
+HTD-084	correct	none	-	Defaults match fog.rs:469 (WHITE, Linear 0..100, Color::NONE, exponent 8).
+HTD-085	correct	none	-	density = -ln(c_t)/v with c_t 0.05 matches fog.rs:322 and :464.
+HTD-086	partial	statement	-	Squared density wording was ambiguous; now sqrt(koschmieder/v) per fog.rs:344. Atmospheric formula matches fog.rs:406.
+HTD-087	partial	statement,scenario,citation	-	Atmospheric mode uses separate extinction/inscattering factors (fog.wesl:64), not a single blend; added scenario and fog.wesl:12 citation.
+HTD-088	correct	none	-	Codex row confirmed: all defaults match volumetric.rs:61 and :147.
+HTD-089	partial	statement,scenario,citation,ruling	Q6d/D11,Q6c,Q5-rule	Added view-layer filter, cap 10 native / 1 WebGL2, layer budget, shadow+volumetric flags. Deviation: Bevy sort key ascending (light.rs:1289) puts volumetric lights last.
+HTD-090	correct	none	-	Eight-corner clip z >= w test, cube vs plane mesh and ortho test match render.rs:767, :344, :809.
+HTD-091	partial	statement,scenario,citation,ruling	Q6d/D10,Q6c,Q5-rule	Device limit >= 5 as Where clause, WebGL2 and WebGPU scenarios. Codex row applied: stale settings after MSAA switch fixed as Deviation (ssao/mod.rs:511).
+HTD-092	partial	statement,scenario,citation,ruling	Q6d/D09,Q6c	Deferred G-buffer precondition and forward-material scenario; WebGL2 Where clause per DEPTH_PREPASS_TEXTURE_SUPPORTED; env specular scaled by 1-fade on hit (ssr.wesl:317).
+HTD-093	correct	none	-	Steps split, copy per part, 0 steps no copy, Medium 8 taps, alpha-mode fallback match node.rs:69, mesh.rs:3706, material.rs:1303.
+HTD-094	correct	none	-	Magic 1717551717668 u64 LE, version 3, aabb and u32 depth uncompressed, u64 length-prefixed slices in one LZ4 frame match asset.rs:157-187,280.
+HTD-095	correct	citation	-	Error enum variants are at asset.rs:259 and 261, not 257 (enum header).
+HTD-096	correct	citation	-	Quantisation is at from_mesh.rs:601 (was 600); added 959 where bvh build sets depth at least 1.
+HTD-097	correct	none	-	validate_input_mesh compares (id, format) sequence to POSITION, NORMAL, UV_0; order topology, attributes, indices (from_mesh.rs:246-275).
+HTD-098	correct	statement,ruling	Q1/EXC-HTD-003	Sentence now excludes the disabled state of HTD-100/101; target note says GPU rendering excluded on WebGL2 backend (Bevy gates on device features, mod.rs:217).
+HTD-099	correct	ruling	Q1/EXC-HTD-003	Codex row confirms: growth max(2x old, data) so 100 to 300 bytes (persistent_buffer.rs:52); target note updated for the ruling.
+HTD-100	correct	statement,scenario,citation,ruling	Q5e,Q6d/D14,Q5-rule	Exit(1) at mod.rs:224 replaced by logged error plus recoverable meshlet-disabled state; WebGL2 scenario added; cited RenderStartup chain mod.rs:174.
+HTD-101	correct	statement,scenario,citation,ruling	Q5e,Q6d/D14,Q5-rule	Exit(1) at mod.rs:262 replaced by logged error plus recoverable meshlet-disabled state; cited configure_meshlet_views registration mod.rs:187.
+HTD-102	partial	statement,citation	-	Skins list comes from HashMap into_values (mod.rs:1160): order is hash order; stated no guaranteed order and added Known Bevy quirk line
+HTD-103	correct	none	-	Names GltfMeshN/GltfNodeN/GltfSkinN and primitive name Mesh or name.i (assets.rs:194) verified
+HTD-104	correct	none	-	label.rs:69-94 Display matches, DefaultMaterial via material.rs:162
+HTD-105	partial	statement,scenario,citation	-	Added Name components: scene name or SceneN (mod.rs:1050), node_name GltfNodeN (scene.rs:15), primitive_name mesh.material (mesh.rs:10)
+HTD-106	correct	none	-	Default impl mod.rs:226 and serde(default) mod.rs:187 match
+HTD-107	correct	none	-	Only nodes reachable from scene roots spawn (1058, 1845); node assets for all nodes (957)
+HTD-108	correct	none	-	check_for_cycles from scene roots (gltf_ext/mod.rs:27); missing child is a validation error (253)
+HTD-109	partial	split	Q5-rule	Joint not spawned in the scene panics at mod.rs:1120; moved to HTD-176 as a Q5-rule fix
+HTD-110	partial	statement,scenario,citation	Q5-rule	Percent-decoded URI decode_utf8().unwrap() panics (mod.rs:1236, 1929); Hearth fails with invalid URI error; Deviation line added
+HTD-111	correct	none	-	Codex row agrees: resolve_embed_str + read_asset_bytes (1938) and load_builder (2030)
+HTD-112	correct	none	-	primitive_topology gltf_ext/mesh.rs:21
+HTD-113	partial	statement,scenario,citation	-	JOINTS_0/WEIGHTS_0 of meshes on no skinned node are skipped with a warning (mod.rs:764); added
+HTD-114	correct	none	-	Vec3/[f32;4] conversion negate X,Z (convert_coordinates.rs:14-30); IBM * scale(-1,1,-1) (926); primitive entity transform (1678)
+HTD-115	correct	none	-	texture_sampler overlays wrap and, at anisotropy 1, filters (texture.rs:7); override (1211); set() doc (lib.rs:197)
+HTD-116	correct	none	-	Policy at 1687, Dynamic mesh bounds 863, Aabb 1716; default Dynamic (lib.rs:215)
+HTD-117	partial	statement,scenario,citation	-	Codex row applied: material hook re-runs for inverted/default variants made at spawn (1643, 1658); added animations_collected (598) and spawn_mesh_and_material (1752)
+HTD-118	partial	statement,citation,split	-	MorphWeights only with load_meshes (1872); >256 weights fails via MorphWeights::new (morph.rs:92) moved to HTD-177
+HTD-119	partial	statement,scenario,citation	Q5-rule	Bevy sets spot radius = glTF range (mod.rs:1824) against SpotLight.radius doc (spot_light.rs:50) and point radius 0; Hearth uses 0. Lead please confirm fix vs copy
+HTD-120	partial	statement,citation	-	active_camera_found shared across scenes (mod.rs:1036): first camera spawned in scene then depth-first order
+HTD-121	correct	none	-	Paths from scene roots (283, scene.rs:71); sparse/empty/invalid/unpathed channels warn and skip; AnimationPlayer on roots (1106)
+HTD-122	correct	none	-	MissingAnimationSampler when read_inputs/read_outputs is None (332, 553)
+HTD-123	correct	none	Q6b	Statement and cfg gate match lib.rs:27,32; DLSS stays behind the default-off dlss feature (Q6b, stated in HTD-130).
+HTD-124	correct	none	-	Defaults High/High (fxaa/mod.rs:74), defs EDGE_THRESH_/EDGE_THRESH_MIN_ (:176), thresholds match fxaa.wesl:15-44.
+HTD-125	correct	citation	-	mod.rs:103 pointed at the add_systems call; now cites the Core3d/Core2d after(tonemapping) lines :105, :109.
+HTD-126	correct	none	-	Default High, Low/Medium disable diag+corner (smaa/mod.rs:825), smaa_luts else 1x1 placeholder (:294,:322), after tonemapping (:379).
+HTD-127	partial	statement,scenario,citation	Q6c	Q6c Where not WebGL2 + quirk (no lib gate; Cargo.toml:1295, examples). Weight clamp(1/conf,0.015,0.1), 1 off-screen (taa.wesl:177,180). WebGL2 scenario.
+HTD-128	partial	statement,scenario,citation	Q6c	Jitter not MSAA-gated (taa/mod.rs:353, view/mod.rs:1222): MSAA+TAA camera still jittered with no pass; Known Bevy quirk. Gated not-WebGL2 to match HTD-127.
+HTD-129	correct	citation	-	Default 0.6/denoise off, clamp and zero/disabled skip (cas mod.rs:56,:87); ordering cite moved :120 to :122.
+HTD-130	partial	statement,scenario,citation,ruling	Q6b,Q1/EXC-HTD-002,Q6d/D01	Q6b default-off native feature, user-supplied unbundled NGX; RR only where supported (D01); target note cites accepted EXC-HTD-002, TAA off on WebGL2.
+HTD-131	partial	statement,scenario,citation,ruling	Q6d/D01,Q1/EXC-HTD-002,Q5-rule	D01: RR systems registered when SR supported (dlss/mod.rs:179,186), panic prepare.rs:98. Q5-rule: context failure and render failure (node.rs:65,135) skip camera, no panic.
+HTD-132	correct	none	-	Five plugins per lib.rs:31-37; DefaultPlugins adds only PostProcessPlugin (default_plugins.rs:61). Citations verified.
+HTD-133	correct	none	-	All four presets and NATURAL default match settings.rs:127-188.
+HTD-134	partial	statement,scenario	-	Codex row applied: acceptance moved to mip 7 (0.745) so omitting the energy-conserving scale fails; blend factors (upsampling_pipeline.rs:93-103) added to sentence.
+HTD-135	correct	statement	-	Mip count uses floor log2 (ilog2, mod.rs:326); first level is view size scaled, rounded, at least 1 (mod.rs:335). 1920x1080 gives 910x512, 8 mips.
+HTD-136	correct	statement	Q6c	Codex row confirms; Where clause keyed on WebGL2 backend with Bevy gate cfg(webgl, wasm32, not webgpu) at bloom/mod.rs:287,354.
+HTD-137	correct	none	-	Defaults at settings.rs:94-105; plugin inserts flat default curve at default handle (mod.rs:56).
+HTD-138	partial	statement,scenario,citation	Q6c	Gate reworded to WebGL2 backend; Bevy has no cfg gate, only settings.rs:26 doc and early return (mod.rs:148): recorded as quirk, WebGL2 scenario added. Shader verified wesl:143-189.
+HTD-139	correct	none	-	LUT 256, 64 samples per segment incl. start, range from ends, zero LUT for flat curve (compensation_curve.rs:110-168).
+HTD-140	correct	none	-	Error triggers at compensation_curve.rs:106,121,128 match.
+HTD-141	correct	none	-	Defaults dof/mod.rs:309-320 and camera.rs:317-325 match.
+HTD-142	correct	none	-	calculate_focal_length dof/mod.rs:712-713 matches.
+HTD-143	partial	statement,citation,split	Q6c	DEPTH_PREPASS_TEXTURE_SUPPORTED is false for wasm32 without webgpu (core_3d/mod.rs:17); now Where not WebGL2, disable path split to HTD-178; epsilon floor added (dof.wesl:132).
+HTD-144	correct	statement,scenario	Q6d/D16	copy-bevy: kept 2n taps, Known Bevy quirk for mod.rs:102 doc (2n+1) vs wesl:68 loop; Tap count scenario tests half-open -n..n-1.
+HTD-145	correct	none	-	Conditions match msaa_writeback.rs:111-138; MSAA off returns at :46.
+HTD-146	partial	statement,citation	Q5-rule	Uniform clamps added (radius, smoothness floors, mod.rs:433-436); quirk recorded: vignette colour uploaded sRGB-encoded (mod.rs:440), mixed in linear (vignette.wesl:75); copied.
+HTD-147	correct	none	-	Tap count, LUT weighting, passthrough at <=1 tap and default RGB 3x1 LUT match chromatic_aberration.wesl:27-84, mod.rs:135.
+HTD-148	correct	statement	-	Added scale floor 1e-6 (effect_stack/mod.rs:454); formula matches lens_distortion.wesl:20-51.
+HTD-149	wrong	statement,scenario	-	Absent effects get ShaderType Default (all-zero) uniforms, not component defaults (mod.rs:426,445,463); zero intensity passes through. Order after DoF (3D) / bloom (2D) (mod.rs:170-172).
+HTD-150	correct	none	-	Matches lib.rs:42,51; trimmed Source to the build and feature citations (D12).
+HTD-151	partial	scenario,citation,ruling	Q1/EXC-HTD-001,Q6c	Added WebGL2 scenario (warn and skip, raster PBR) per Q1; no webgl gate exists in bevy_solari, so no Where clause; Known Bevy quirk: deferred default set before feature check (realtime/mod.rs:62).
+HTD-152	correct	scenario,citation	-	Defaults match realtime/mod.rs:220; reset is cleared only for an active camera (extract.rs:14), added inactive-camera scenario.
+HTD-153	partial	statement,scenario,citation,ruling	Q1/EXC-HTD-001	ReSTIR reuse also needs previous deferred and depth prepass views (node.rs:119); added inactive-camera removal; dlss cfg paths noted out of scope; target note now accepted EXC.
+HTD-154	partial	statement,scenario,citation,ruling	Q1/EXC-HTD-001	Added write of the average to the view target (pathtracer.wesl:99); main-world reset never cleared so it clears every frame (extract.rs:29-31); target note accepted.
+HTD-155	partial	statement,scenario,citation	-	Added transform write-through (extract.rs:60) and changed mesh/material update (extract.rs:88); generated env map preferred over pregenerated (extract.rs:181).
+HTD-156	wrong	statement,scenario,citation,ruling	Q1/EXC-HTD-001	400000 is not a cap: loop stops starting compactions once 400000 reached, so a frame can exceed it (blas.rs:169); cites blas.rs:22,27 instead of :45.
+HTD-157	correct	statement,scenario,citation	-	Sized from slot high water mark that never shrinks (allocator.rs:22); reworded no-shrink scenario; reallocation only past capacity (tlas.rs:312).
+HTD-158	partial	statement,scenario,citation,ruling	Q1/EXC-HTD-001	Raw path waits for setup pipeline (binder/mod.rs:184); raw backends are Vulkan (Win/Linux/Android/FreeBSD) and DX12 (Win) (tlas_build.rs:95); 2^24 check is debug-only.
+HTD-159	correct	scenario,citation	-	LIFO reuse matches allocator.rs:26-36; added LIFO order and live-key scenarios; cited get_or_allocate (allocator.rs:70).
+HTD-160	partial	statement,scenario,citation	-	Codex row applied: replace sets dirty without changing slot or refcount (allocator.rs:195); added scenario.
+HTD-161	correct	none	-	Matches lights.rs:56,72 and the test at lights.rs:291.
+HTD-162	partial	statement,scenario,ruling	Q5-rule	Base is last read table only with a ReSTIR view (lights.rs:240). Q5-rule fix for both 65535 panics (lights.rs:91,205): warn once and skip, modelled on instances.rs:309; lead can overrule.
+HTD-163	partial	statement,scenario,citation,ruling	Q6d/D17,Q1/EXC-HTD-001	D17 flag scenario incl. final view toggling off (prepare.rs:105); Codex row: previous slot binds current TLAS until built (bind_group.rs:215); full binding list; 5000-texture limit scenario.
+HTD-164	correct	statement,scenario,ruling	Q6d/D02	Real id HTD-164 confirmed, rg HTD-NEW finds none; added labels and Mars medium scenario (atmosphere.rs:240)
+HTD-165	correct	ruling	Q6d/D13	Real id HTD-165 confirmed in heading; no HTD-NEW placeholder left; lint --require-ids clean. Iterator ascending (mesh.rs:2268,2274).
+HTD-166	correct	ruling	Q6d/D06	Kept per D06: scene root 180 deg Y only (convert_coordinates.rs:93, mod.rs:1044), default off, node transforms unchanged
+HTD-167	new	new	-	update_directional_light_frusta had no requirement text: per-cascade frusta for visible shadowed directional lights (directional_light.rs:217).
+HTD-168	new	new,split	Q5-rule	Split from HTD-009: 8-light uniform fallback without storage buffers; render-layer skip recorded as Known Bevy quirk (light.rs:2073).
+HTD-169	new	new,split	-	Split from HTD-009: one-time warning when built without area_light_luts (light.rs:902); light is still extracted.
+HTD-170	new	new,split,ruling	Q6c	Split from HTD-015: WebGL2 build (webgl+wasm32, no webgpu) default builder gives 1 cascade at max distance.
+HTD-171	new	new,split,ruling	Q6c	Split from HTD-023/025: WebGL2 caps 1 directional light, 1 cascade, 1 texture layer and 1 cube, D2 and Cube views.
+HTD-172	new	new	-	Z slicing: first slice depth rules, far Z default 1000 (assign.rs:38,350-374), log/linear slices (819,905); calculate_cluster_factors had no fitting requirement.
+HTD-173	new	new	Q6c	Dynamic resizing scales X/Y by sqrt(16384/last count) when no 3 RO SSBOs (assign.rs:385-400); not stated anywhere before.
+HTD-174	new	new,ruling	Q1/EXC-HTD-003,Q5e	Loader registered in main app before RenderApp check (mod.rs:154-157), CPU converter (from_mesh.rs:64); Mesh3d uses standard pipeline (material.rs:1189).
+HTD-175	new	new,ruling	Q5-rule	Uncovered Bevy bug: cluster_buffer_slots over 2^25 calls process::exit(1) in build (mod.rs:135-137); fixed to recoverable disabled state.
+HTD-176	new	new,split,ruling	Q5-rule	Split from HTD-109: Bevy panics indexing node_index_to_entity_map for an unspawned joint (mod.rs:1120); fail the load on every target
+HTD-177	new	new,split	-	Split from HTD-118: padded morph weights over 256 fail the load with MorphBuildError::TooManyTargets (mod.rs:1896, morph.rs:92)
+HTD-178	new	new,split	Q6c	Bevy DoF disable path: no extraction plus one info log when DEPTH_PREPASS_TEXTURE_SUPPORTED is false (wasm32 without webgpu), dof/mod.rs:669, core_3d/mod.rs:17.

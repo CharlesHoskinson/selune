@@ -50,7 +50,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-086 Squared and colour fog from visibility
 
-When fog falloff is built from a visibility distance with the squared or colour variants, the Hearth PBR renderer shall produce exponential-squared density equal to the square root of the contrast density divided by the visibility, or atmospheric extinction equal to (1 minus each linear extinction channel) to the power e and inscattering equal to each linear inscattering channel to the power e, each times the contrast density and the colour alpha to the power e.
+When fog falloff is built from a visibility distance with the squared or colour variants, the Hearth PBR renderer shall produce exponential-squared density equal to the square root of the quotient of the contrast density and the visibility, or atmospheric extinction equal to (1 minus each linear extinction channel) to the power e and inscattering equal to each linear inscattering channel to the power e, each times the contrast density and the colour alpha to the power e.
 
 Source: Bevy v0.20.1 `crates/bevy_pbr/src/fog.rs:330`, `crates/bevy_pbr/src/fog.rs:339`, `crates/bevy_pbr/src/fog.rs:351`, `crates/bevy_pbr/src/fog.rs:371`, `crates/bevy_pbr/src/fog.rs:406`.
 
@@ -76,9 +76,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-087 Distance fog rendering
 
-While a camera holds distance fog, the Hearth PBR renderer shall blend each fragment of a material with fog enabled toward the fog colour, scaled by the fog colour alpha, by the falloff applied to the world-space distance from the camera, after adding to the fog colour the directional light colour times its alpha times the sum over directional lights of the clamped view-to-light alignment raised to the exponent, times light colour, exposure and shadow.
+While a camera holds distance fog, the Hearth PBR renderer shall add to the fog colour the directional light colour times its alpha times the sum over directional lights of the clamped view-to-light alignment raised to the exponent times light colour, exposure and shadow, then blend each fog-enabled material fragment toward it by the fog alpha times the falloff of the world-space camera distance, or for atmospheric falloff scale the fragment by one minus fog alpha times the extinction factor and add the colour times fog alpha and the inscattering factor.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/fog.rs:50`, `crates/bevy_pbr/src/render/pbr_functions.wesl:866`, `crates/bevy_pbr/src/render/pbr_functions.wesl:986`, `crates/bevy_pbr/src/render/fog.wesl:27`, `crates/bevy_pbr/src/render/fog.wesl:64`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/fog.rs:50`, `crates/bevy_pbr/src/render/pbr_functions.wesl:866`, `crates/bevy_pbr/src/render/pbr_functions.wesl:986`, `crates/bevy_pbr/src/render/fog.wesl:27`, `crates/bevy_pbr/src/render/fog.wesl:12`, `crates/bevy_pbr/src/render/fog.wesl:64`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-01, BG-15 (groups and gaps are defined in design.md).
 
@@ -93,6 +93,12 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **GIVEN** the same scene with the quad material fog_enabled set to false
 - **WHEN** the frame renders
 - **THEN** the quad colour is unchanged by the fog
+
+#### Scenario: Atmospheric falloff
+
+- **GIVEN** atmospheric fog with an opaque fog colour, extinction density 0 and inscattering density ln(2) / 50 in each channel, and a black quad at distance 50 with fog enabled
+- **WHEN** the frame renders
+- **THEN** the quad colour is half the fog colour, since the extinction factor is 0 and the inscattering factor is 0.5
 
 #### Scenario: Negative control
 
@@ -122,9 +128,11 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-089 Volumetric fog rendering
 
-While a camera holds volumetric fog and at least one light holds a volumetric light component, the Hearth PBR renderer shall ray-march each fog volume after the main pass and before early post-processing with the configured step count, accumulating ambient light and light in-scattered from volumetric shadow-mapped directional, point and spot lights, and blend the result over the view target with source factor one and destination factor one minus source alpha.
+While a camera holds volumetric fog and any light holds a volumetric light component, the Hearth PBR renderer shall ray-march each fog volume between the main pass and early post-processing with the configured step count, adding ambient light and in-scatter from volumetric shadow-mapped point and spot lights and from the leading volumetric shadow-mapped directional lights on the camera's render layers, at most 10 (1 where the render backend is WebGL2) and the texture array layers over cascades per light, and blend over the view target with factors one and one minus source alpha.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/volumetric_fog/mod.rs:99`, `crates/bevy_pbr/src/volumetric_fog/render.rs:241`, `crates/bevy_pbr/src/volumetric_fog/render.rs:283`, `crates/bevy_pbr/src/volumetric_fog/render.rs:544`, `crates/bevy_pbr/src/render/light.rs:1786`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/volumetric_fog/mod.rs:99`, `crates/bevy_pbr/src/volumetric_fog/render.rs:241`, `crates/bevy_pbr/src/volumetric_fog/render.rs:283`, `crates/bevy_pbr/src/volumetric_fog/render.rs:544`, `crates/bevy_pbr/src/render/light.rs:230`, `crates/bevy_pbr/src/render/light.rs:236`, `crates/bevy_pbr/src/render/light.rs:1172`, `crates/bevy_pbr/src/render/light.rs:1235`, `crates/bevy_pbr/src/render/light.rs:1289`, `crates/bevy_pbr/src/render/light.rs:1773`, `crates/bevy_pbr/src/render/light.rs:1786`, `crates/bevy_pbr/src/volumetric_fog/volumetric_fog.wesl:223`.
+
+Deviation from Bevy v0.20.1: directional lights are ordered volumetric shadow-mapped first, as Bevy's own comments at light.rs:1282, light.rs:1781 and volumetric_fog.wesl:223 state; Bevy's ascending key (volumetric, shadow_maps_enabled, entity) puts them last, so any non-volumetric directional light in view suppresses all directional in-scatter, citing crates/bevy_pbr/src/render/light.rs:1289.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-04, BG-15 (groups and gaps are defined in design.md).
 
@@ -139,6 +147,30 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **GIVEN** the same scene with no entity holding a volumetric light component
 - **WHEN** the frame renders
 - **THEN** no volumetric fog pass runs
+
+#### Scenario: Mixed directional lights
+
+- **GIVEN** the acceptance scene plus a second directional light with no volumetric light component
+- **WHEN** the frame renders
+- **THEN** the volumetric shadow-mapped light still adds in-scatter and the covered pixels are brighter than without fog
+
+#### Scenario: Directional cap on native
+
+- **GIVEN** a native build with 11 volumetric shadow-mapped directional lights on the camera's render layers
+- **WHEN** the frame renders
+- **THEN** the first 10 in entity order add in-scatter and the 11th adds none
+
+#### Scenario: Directional cap on WebGL2
+
+- **GIVEN** a build whose render backend is WebGL2 with 2 volumetric shadow-mapped directional lights
+- **WHEN** the frame renders
+- **THEN** only the first in entity order adds in-scatter
+
+#### Scenario: Directional light without shadows
+
+- **GIVEN** the acceptance scene with shadow maps disabled on the directional light
+- **WHEN** the frame renders
+- **THEN** the directional light adds no in-scatter and only ambient light is accumulated
 
 #### Scenario: Negative control
 
@@ -182,9 +214,11 @@ Bevy tests mapped as evidence: orthographic_camera_outside_rotated_fog_volume (`
 
 ### Requirement: HTD-091 Screen-space ambient occlusion
 
-While an active 3D camera with depth and normal prepasses and MSAA off holds screen-space ambient occlusion, the Hearth PBR renderer shall compute ambient occlusion before the main pass with the slice and samples-per-slice-side counts of the quality level, High (3, 3) by default, a radius of 0.7285 and an object thickness of 0.25 by default, and apply it to diffuse and specular indirect occlusion.
+Where the device allows at least 5 storage textures per shader stage, while an active 3D camera with depth and normal prepasses and MSAA off holds screen-space ambient occlusion, the Hearth PBR renderer shall compute ambient occlusion after the prepass and before the main pass with the slice and samples-per-slice-side counts of the quality level, High (3, 3) by default, a radius of 0.7285 and an object thickness of 0.25 by default, and apply it to diffuse and specular indirect occlusion.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/ssao/mod.rs:56`, `crates/bevy_pbr/src/ssao/mod.rs:117`, `crates/bevy_pbr/src/ssao/mod.rs:170`, `crates/bevy_pbr/src/ssao/mod.rs:496`, `crates/bevy_pbr/src/render/pbr_fragment.wesl:541`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/ssao/mod.rs:56`, `crates/bevy_pbr/src/ssao/mod.rs:117`, `crates/bevy_pbr/src/ssao/mod.rs:170`, `crates/bevy_pbr/src/ssao/mod.rs:496`, `crates/bevy_pbr/src/ssao/mod.rs:506`, `crates/bevy_pbr/src/render/pbr_fragment.wesl:541`.
+
+Deviation from Bevy v0.20.1: when a camera whose SSAO settings were already extracted switches MSAA on, the Hearth logs the error and removes its render-world SSAO settings; Bevy logs the error but skips extraction with continue, leaving the stale settings in place so SSAO keeps running against its own Msaa::Off requirement, citing crates/bevy_pbr/src/ssao/mod.rs:511.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-12, BG-15 (groups and gaps are defined in design.md).
 
@@ -200,6 +234,24 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **WHEN** the frame is extracted
 - **THEN** an error that SSAO requires Msaa::Off is logged and no SSAO is applied
 
+#### Scenario: MSAA switched on after extraction
+
+- **GIVEN** a camera with SSAO and MSAA off that has rendered one frame
+- **WHEN** its MSAA is set to 4x and the next frame is extracted
+- **THEN** the error is logged, the render-world SSAO settings are removed and no SSAO pass runs
+
+#### Scenario: WebGL2
+
+- **GIVEN** a build whose render backend is WebGL2, which reports 0 storage textures per shader stage
+- **WHEN** the plugin finishes
+- **THEN** a warning is logged, the SSAO render systems are not added and no SSAO is applied
+
+#### Scenario: WebGPU device with storage textures
+
+- **GIVEN** a wasm build on a WebGPU device that reports at least 5 storage textures per shader stage
+- **WHEN** a camera with default SSAO renders a cube on a plane
+- **THEN** the SSAO pass runs and the plane is darker near the cube base
+
 #### Scenario: Device limit
 
 - **GIVEN** a device whose max storage textures per shader stage is below 5
@@ -214,9 +266,9 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-092 Screen-space reflections
 
-While a camera holds screen-space reflections and depth prepass textures are supported, the Hearth PBR renderer shall ray-march the depth prepass after deferred lighting for G-buffer surfaces with 10 linear steps, 5 bisection steps, secant refinement and thickness 0.25 by default, add the hit colour weighted by a fade over perceptual roughness 0.08 to 0.12 and 0.55 to 0.6 by default, and use the environment map specular term where the ray misses.
+Where the render backend is not WebGL2, while a camera holds screen-space reflections, the Hearth PBR renderer shall after deferred lighting ray-march the depth prepass only for surfaces in the deferred G-buffer with 10 linear steps, 5 bisection steps, secant refinement and thickness 0.25 by default, add the hit colour weighted by a fade over perceptual roughness 0.08 to 0.12 and 0.55 to 0.6 by default, and add the environment map specular term scaled by one minus that fade on a hit and in full on a miss.
 
-Source: Bevy v0.20.1 `crates/bevy_pbr/src/ssr/mod.rs:82`, `crates/bevy_pbr/src/ssr/mod.rs:215`, `crates/bevy_pbr/src/ssr/mod.rs:225`, `crates/bevy_pbr/src/ssr/mod.rs:460`, `crates/bevy_pbr/src/ssr.wesl:127`.
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/ssr/mod.rs:82`, `crates/bevy_pbr/src/ssr/mod.rs:215`, `crates/bevy_pbr/src/ssr/mod.rs:225`, `crates/bevy_pbr/src/ssr/mod.rs:460`, `crates/bevy_pbr/src/ssr/mod.rs:62`, `crates/bevy_pbr/src/ssr.wesl:127`, `crates/bevy_pbr/src/ssr.wesl:317`, `crates/bevy_core_pipeline/src/core_3d/mod.rs:17`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-02, BG-15 (groups and gaps are defined in design.md).
 
@@ -232,9 +284,15 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **WHEN** the frame renders
 - **THEN** the SSR fade is 0 and the floor shows no screen-space reflection
 
+#### Scenario: Forward material on an SSR camera
+
+- **GIVEN** the acceptance scene where the floor uses a forward-rendered material, so adding SSR inserted the deferred prepass but the floor is not drawn into the G-buffer
+- **WHEN** the frame renders on native
+- **THEN** the floor shows no red reflection and keeps its forward environment map specular term
+
 #### Scenario: WebGL2
 
-- **GIVEN** a WebGL2 build with SSR on a camera
+- **GIVEN** a build whose render backend is WebGL2 with SSR on a camera
 - **WHEN** the component is extracted
 - **THEN** SSR is disabled and no SSR pass runs
 

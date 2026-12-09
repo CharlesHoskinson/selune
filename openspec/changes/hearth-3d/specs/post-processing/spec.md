@@ -50,7 +50,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-134 Bloom mip blend factor
 
-When bloom upsamples mip level m of a chain whose last level is M, the Hearth post-process module shall set the blend constant to (intensity plus boost) times the high-pass factor, where the boost is the low-frequency boost times one minus (1 minus m/M) to the power 1/(1 minus curvature), scaled by one minus intensity in energy-conserving mode, and the high-pass factor is 1 minus ((m/M minus high-pass frequency) / high-pass frequency) clamped to 0 to 1.
+When bloom upsamples mip level m of a chain whose last level is M, the Hearth post-process module shall set the blend constant to (intensity plus boost) times the high-pass factor, where the boost is the low-frequency boost times one minus (1 minus m/M) to the power 1/(1 minus curvature), scaled by one minus intensity in energy-conserving mode, and the high-pass factor is 1 minus ((m/M minus high-pass frequency) / high-pass frequency) clamped to 0 to 1, blending with source factor constant and destination factor one minus constant in energy-conserving mode or one in additive mode.
 
 Source: Bevy v0.20.1 `crates/bevy_post_process/src/bloom/mod.rs:486`, `crates/bevy_post_process/src/bloom/mod.rs:233`, `crates/bevy_post_process/src/bloom/mod.rs:268`, `crates/bevy_post_process/src/bloom/upsampling_pipeline.rs:74`.
 
@@ -58,9 +58,15 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 #### Scenario: Acceptance
 
+- **GIVEN** NATURAL bloom with 8 mips at mip 7
+- **WHEN** the blend factor is computed
+- **THEN** it equals 0.15 plus 0.7 times 0.85, which is 0.745, with a high-pass factor of 1
+
+#### Scenario: Highest frequency mip
+
 - **GIVEN** NATURAL bloom with 8 mips at mip 0
 - **WHEN** the blend factor is computed
-- **THEN** it equals 0.15 times the high-pass factor of 1 since the boost is 0 at mip 0
+- **THEN** it equals 0.15 since the boost is 0 at mip 0, and the upsample blends with constant source and one minus constant destination
 
 #### Scenario: Negative control
 
@@ -76,7 +82,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-135 Bloom pass
 
-While an active camera with HDR on and a nonzero viewport holds bloom with nonzero intensity, the Hearth post-process module shall downsample the view into a mip chain of max(log2 of the maximum mip dimension, 2) minus 1 levels whose first level is scaled to a height equal to the maximum mip dimension, apply the soft threshold prefilter in the first downsample for a threshold above 0 only, and upsample and blend the chain back onto the view before tonemapping.
+While an active camera with HDR on and a nonzero viewport holds bloom with nonzero intensity, the Hearth post-process module shall downsample the view into a mip chain of max(floor of log2 of the maximum mip dimension, 2) minus 1 levels whose first level is the view size scaled to a height equal to the maximum mip dimension, rounded and at least 1, apply the soft threshold prefilter in the first downsample for a threshold above 0 only, and upsample and blend the chain back onto the view before tonemapping.
 
 Source: Bevy v0.20.1 `crates/bevy_post_process/src/bloom/settings.rs:227`, `crates/bevy_post_process/src/bloom/mod.rs:115`, `crates/bevy_post_process/src/bloom/mod.rs:326`, `crates/bevy_post_process/src/bloom/downsampling_pipeline.rs:156`, `crates/bevy_post_process/src/bloom/mod.rs:79`.
 
@@ -108,7 +114,7 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-136 Bloom textures on WebGL2
 
-Where the build targets wasm32 with the webgl feature and without the webgpu feature, the Hearth post-process module shall store each bloom mip level in its own single-level texture whose size is the first level size shifted right by the mip index with a minimum of 1, because WebGL2 cannot bind single mip levels for sampling.
+Where the render backend is WebGL2 (a wasm32 build with the webgl feature and without the webgpu feature), the Hearth post-process module shall store each bloom mip level in its own single-level texture whose size is the first level size shifted right by the mip index with a minimum of 1, because WebGL2 cannot bind single mip levels for sampling.
 
 Source: Bevy v0.20.1 `crates/bevy_post_process/src/bloom/mod.rs:287`, `crates/bevy_post_process/src/bloom/mod.rs:305`, `crates/bevy_post_process/src/bloom/mod.rs:354`.
 
@@ -148,9 +154,11 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-138 Auto exposure adaptation
 
-While a 3D camera holds auto exposure and the auto exposure plugin is added on a platform with compute shaders, the Hearth post-process module shall each frame build a 64-bin log-luminance histogram of the view weighted by the metering mask, average the bins inside the filter range, take the target exposure as the compensation curve value minus that average, and move the exposure toward the target by at most the brighten or darken speed times the frame time, slowing exponentially within the transition distance.
+Where the render backend is not WebGL2, while a 3D camera holds auto exposure and the auto exposure plugin is added, the Hearth post-process module shall each frame build a 64-bin log-luminance histogram of the view weighted by the metering mask, average the bins inside the filter range, take the target exposure as the compensation curve value minus that average, and move the exposure toward the target by at most the brighten or darken speed times the frame time, slowing exponentially within the transition distance.
 
-Source: Bevy v0.20.1 `crates/bevy_post_process/src/auto_exposure/mod.rs:80`, `crates/bevy_post_process/src/auto_exposure/pipeline.rs:48`, `crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl:65`, `crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl:143`, `crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl:180`.
+Source: Bevy v0.20.1 `crates/bevy_post_process/src/auto_exposure/mod.rs:80`, `crates/bevy_post_process/src/auto_exposure/pipeline.rs:48`, `crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl:65`, `crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl:143`, `crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl:180`, `crates/bevy_post_process/src/auto_exposure/settings.rs:26`.
+
+Known Bevy quirk: Bevy has no webgl cfg gate for auto exposure; it documents that auto exposure needs compute shaders and is not compatible with WebGL2, and the pass returns early while its compute pipelines are not ready, `crates/bevy_post_process/src/auto_exposure/settings.rs:26`, `crates/bevy_post_process/src/auto_exposure/mod.rs:148`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-12, BG-15 (groups and gaps are defined in design.md).
 
@@ -171,6 +179,12 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **GIVEN** a view whose pixels all fall below the exposure range
 - **WHEN** the average pass runs
 - **THEN** the average equals the minimum log luminance of the range
+
+#### Scenario: WebGL2
+
+- **GIVEN** a camera with auto exposure on the WebGL2 path
+- **WHEN** frames render
+- **THEN** no auto exposure pass runs and the exposure is not adjusted
 
 ### Requirement: HTD-139 Compensation curve construction
 
@@ -266,9 +280,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-143 Depth of field pass
 
-While a 3D camera with a perspective projection holds depth of field on a platform that supports depth textures, the Hearth post-process module shall blur each pixel by its circle of confusion diameter, the focal length squared over sensor height times aperture, times the absolute difference of depth and focal distance over depth times the focal distance minus focal length, times the framebuffer height, clamped to 0 and the maximum diameter with depth capped at the maximum depth, using a horizontal then a vertical Gaussian pass in Gaussian mode or two bokeh passes with an auxiliary texture in Bokeh mode.
+Where the render backend is not WebGL2, while a 3D camera with a perspective projection holds depth of field, the Hearth post-process module shall blur each pixel by its circle of confusion diameter, the focal length squared over sensor height times aperture, times the absolute difference of depth and focal distance over depth times the focal distance minus focal length floored at machine epsilon, times the framebuffer height, clamped to 0 and the maximum diameter with depth capped at the maximum depth, using a horizontal then a vertical Gaussian pass in Gaussian mode or two bokeh passes with an auxiliary texture in Bokeh mode.
 
-Source: Bevy v0.20.1 `crates/bevy_post_process/src/dof/mod.rs:665`, `crates/bevy_post_process/src/dof/mod.rs:697`, `crates/bevy_post_process/src/dof/dof.wesl:115`, `crates/bevy_post_process/src/dof/mod.rs:470`, `crates/bevy_post_process/src/dof/mod.rs:764`.
+Source: Bevy v0.20.1 `crates/bevy_post_process/src/dof/mod.rs:665`, `crates/bevy_post_process/src/dof/mod.rs:697`, `crates/bevy_post_process/src/dof/dof.wesl:115`, `crates/bevy_post_process/src/dof/mod.rs:470`, `crates/bevy_post_process/src/dof/mod.rs:764`, `crates/bevy_post_process/src/dof/mod.rs:669`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-02, BG-15 (groups and gaps are defined in design.md).
 
@@ -302,6 +316,8 @@ While a 3D camera holds motion blur with samples above 0 and a shutter angle abo
 
 Source: Bevy v0.20.1 `crates/bevy_post_process/src/motion_blur/mod.rs:75`, `crates/bevy_post_process/src/motion_blur/mod.rs:109`, `crates/bevy_post_process/src/motion_blur/mod.rs:204`, `crates/bevy_post_process/src/motion_blur/motion_blur.wesl:68`, `crates/bevy_post_process/src/motion_blur/motion_blur.wesl:137`.
 
+Known Bevy quirk: the samples field documents 2 times samples plus 1 taps, but the shader loop runs i from minus samples to samples minus 1, taking 2 times samples taps at offsets 0.5 times the exposure vector times (i plus noise) over samples, `crates/bevy_post_process/src/motion_blur/mod.rs:102`, `crates/bevy_post_process/src/motion_blur/motion_blur.wesl:68`.
+
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-02, BG-15 (groups and gaps are defined in design.md).
 
 #### Scenario: Acceptance
@@ -327,6 +343,12 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **GIVEN** a pixel whose motion vector is under one pixel
 - **WHEN** the motion blur pass runs
 - **THEN** the pixel keeps its base colour
+
+#### Scenario: Tap count
+
+- **GIVEN** motion blur with samples 3 on a pixel that moved 10 pixels
+- **WHEN** the motion blur pass runs
+- **THEN** it takes 6 taps for i from -3 through 2, and no tap for i equal to 3
 
 ### Requirement: HTD-145 MSAA writeback
 
@@ -362,9 +384,11 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-146 Vignette
 
-While a camera holds a vignette with intensity above 0.0001, the Hearth post-process module shall mix each pixel toward the vignette colour by the intensity, capped at 1, times one minus the factor (1 minus the squared aspect-corrected distance from the centre over the radius, clamped to 0 to 1, raised to the smoothness), with defaults intensity 1.0, radius 0.75, smoothness 5.0, roundness 1.0, edge compensation 1.0, black colour and centre (0.5, 0.5).
+While a camera holds a vignette with intensity above 0.0001, the Hearth post-process module shall mix each pixel toward the vignette colour by the intensity, capped at 1, times one minus the factor (1 minus the squared distance from the centre, corrected for aspect, roundness and edge compensation, over the radius floored at 0.000001, clamped to 0 to 1, raised to the smoothness floored at 0), with defaults intensity 1.0, radius 0.75, smoothness 5.0, roundness 1.0, edge compensation 1.0, black colour and centre (0.5, 0.5).
 
-Source: Bevy v0.20.1 `crates/bevy_post_process/src/effect_stack/vignette.rs:77`, `crates/bevy_post_process/src/effect_stack/vignette.rs:100`, `crates/bevy_post_process/src/effect_stack/mod.rs:429`, `crates/bevy_post_process/src/effect_stack/vignette.wesl:69`, `crates/bevy_post_process/src/effect_stack/vignette.wesl:75`.
+Source: Bevy v0.20.1 `crates/bevy_post_process/src/effect_stack/vignette.rs:77`, `crates/bevy_post_process/src/effect_stack/vignette.rs:100`, `crates/bevy_post_process/src/effect_stack/mod.rs:429`, `crates/bevy_post_process/src/effect_stack/vignette.wesl:69`, `crates/bevy_post_process/src/effect_stack/vignette.wesl:75`, `crates/bevy_post_process/src/effect_stack/vignette.wesl:52`.
+
+Known Bevy quirk: the vignette colour is uploaded sRGB-encoded and mixed with the linear scene colour, and roundness is clamped to 0.000001 to 2 minus 0.000001, `crates/bevy_post_process/src/effect_stack/mod.rs:440`, `crates/bevy_post_process/src/effect_stack/mod.rs:436`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-15 (groups and gaps are defined in design.md).
 
@@ -414,7 +438,7 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-148 Lens distortion
 
-While a camera holds lens distortion with absolute intensity above 0.0001, the Hearth post-process module shall sample each pixel from the coordinate moved radially from the centre to r times (1 plus (k1 plus k2 r squared) r squared), with k1 the intensity times the multiplier-weighted direction and k2 equal to k1 times intensity times edge curvature, divided by the scale and clamped to the screen, with defaults intensity 0.5, scale 1.0, multiplier (1, 1), centre (0.5, 0.5) and edge curvature 0.
+While a camera holds lens distortion with absolute intensity above 0.0001, the Hearth post-process module shall sample each pixel from the coordinate moved radially from the centre to r times (1 plus (k1 plus k2 r squared) r squared), with k1 the intensity times the multiplier-weighted direction and k2 equal to k1 times intensity times edge curvature, divided by the scale floored at 0.000001 and clamped to the screen, with defaults intensity 0.5, scale 1.0, multiplier (1, 1), centre (0.5, 0.5) and edge curvature 0.
 
 Source: Bevy v0.20.1 `crates/bevy_post_process/src/effect_stack/lens_distortion.rs:70`, `crates/bevy_post_process/src/effect_stack/lens_distortion.rs:91`, `crates/bevy_post_process/src/effect_stack/lens_distortion.wesl:37`, `crates/bevy_post_process/src/effect_stack/lens_distortion.wesl:46`, `crates/bevy_post_process/src/effect_stack/mod.rs:449`.
 
@@ -440,7 +464,7 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 ### Requirement: HTD-149 Effect stack pass
 
-While a camera holds a vignette, chromatic aberration or lens distortion component, the Hearth post-process module shall apply lens distortion, then chromatic aberration at the distorted coordinate, then vignette at the undistorted coordinate in one fullscreen pass before tonemapping, binding one dynamic uniform buffer per effect with default settings for absent effects and writing alpha 1.
+While a camera holds an extracted vignette, chromatic aberration or lens distortion component, the Hearth post-process module shall apply lens distortion, then chromatic aberration at the distorted coordinate, then vignette at the undistorted coordinate in one fullscreen pass after depth of field in 3D or bloom in 2D and before tonemapping, binding one dynamic uniform buffer per effect with all-zero uniforms, which pass the pixel through, for absent effects and writing alpha 1.
 
 Source: Bevy v0.20.1 `crates/bevy_post_process/src/effect_stack/mod.rs:168`, `crates/bevy_post_process/src/effect_stack/mod.rs:243`, `crates/bevy_post_process/src/effect_stack/mod.rs:405`, `crates/bevy_post_process/src/effect_stack/post_process.wesl:9`.
 
@@ -462,4 +486,30 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 
 - **GIVEN** a camera with only a vignette
 - **WHEN** the frame renders
-- **THEN** one pass runs with default chromatic aberration and lens distortion settings that leave the image undistorted
+- **THEN** one pass runs with zero-intensity chromatic aberration and lens distortion uniforms that leave the image undistorted, not the component defaults of intensity 0.02 and 0.5
+
+### Requirement: HTD-178 Depth of field disabled on WebGL2
+
+Where the render backend is WebGL2 (a wasm32 build without the webgpu feature), the Hearth post-process module shall extract no depth of field settings, log once at info level that depth of field is disabled because depth textures are not supported, and run no depth of field pass.
+
+Source: Bevy v0.20.1 `crates/bevy_core_pipeline/src/core_3d/mod.rs:17`, `crates/bevy_post_process/src/dof/mod.rs:669`.
+
+Bridge ops: OP-CAPS; bridge gaps: BG-02 (groups and gaps are defined in design.md).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a perspective camera holding depth of field on the WebGL2 path
+- **WHEN** two frames render
+- **THEN** no depth of field pass runs and one info message reports depth of field disabled
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a build that runs depth of field on WebGL2
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HTD-178 fails
+
+#### Scenario: WebGPU backend
+
+- **GIVEN** a perspective camera holding depth of field in a wasm32 build with the webgpu feature
+- **WHEN** the frame renders
+- **THEN** the depth of field pass runs

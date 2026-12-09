@@ -24,9 +24,11 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-002 Point light bounds and cube frusta
 
-When a point light or its global transform changes, the Hearth light module shall set its bounding sphere to its world translation with radius equal to its range and recompute six axis-aligned 90 degree cube-face frusta at its translation with far plane at its range solely for a light with shadow maps on that is view-visible.
+When a point light or its global transform changes, the Hearth light module shall set its bounding sphere to its world translation with radius equal to its range and, solely for a view-visible light with shadow maps on, including on a view visibility change, recompute six axis-aligned 90 degree cube-face frusta at its translation with near plane at its shadow map near Z and a far plane at its range along its forward axis.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/point_light.rs:196`, `crates/bevy_light/src/point_light.rs:213`, `crates/bevy_light/src/point_light.rs:239`, `crates/bevy_light/src/lib.rs:232`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/point_light.rs:196`, `crates/bevy_light/src/point_light.rs:213`, `crates/bevy_light/src/point_light.rs:239`, `crates/bevy_light/src/point_light.rs:243`, `crates/bevy_light/src/point_light.rs:259`, `crates/bevy_light/src/lib.rs:232`.
+
+Known Bevy quirk: all six cube-face frusta share one far plane placed at the range along the light's forward axis (normal from the light's back direction, not each face's direction), so only the forward face is range-limited by its frustum; the range sphere test in point light mesh visibility hides the difference, `crates/bevy_light/src/point_light.rs:253`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -34,13 +36,19 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** a view-visible point light at (1, 2, 3) with range 5 and shadow maps on
 - **WHEN** it moves and the light bounds and frusta systems run
-- **THEN** its bounding sphere has centre (1, 2, 3) and radius 5 and its six cube-face frusta are rebuilt
+- **THEN** its bounding sphere has centre (1, 2, 3) and radius 5 and its six cube-face frusta are rebuilt with near plane 0.1
 
 #### Scenario: Shadows off
 
 - **GIVEN** a point light with shadow maps off that moves to (4, 0, 0) with range 7
 - **WHEN** the light bounds and frusta systems run
 - **THEN** its bounding sphere has centre (4, 0, 0) and radius 7 and its cube-face frusta are left unchanged
+
+#### Scenario: Shared far plane
+
+- **GIVEN** a view-visible point light at the origin with identity rotation, range 5 and shadow maps on
+- **WHEN** the point light frusta system runs
+- **THEN** the far plane of every cube-face frustum is the plane z = -5 with the light on its inner side
 
 #### Scenario: Negative control
 
@@ -70,9 +78,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-004 Spot light defaults
 
-When a spot light is created with default values, the Hearth light module shall set white colour, an intensity of 1000000 lumens, a range of 20, a radius of 0, shadow maps off, contact shadows off, a shadow depth bias of 0.02, a shadow normal bias of 1.8, a shadow map near Z of 0.1, an inner angle of 0 and an outer angle of one quarter of pi.
+When a spot light is created with default values, the Hearth light module shall set white colour, an intensity of 1000000 lumens, a range of 20, a radius of 0, shadow maps off, contact shadows off, lightmapped mesh diffuse contribution on, a shadow depth bias of 0.02, a shadow normal bias of 1.8, a shadow map near Z of 0.1, an inner angle of 0 and an outer angle of one quarter of pi.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/spot_light.rs:147`, `crates/bevy_light/src/spot_light.rs:140`, `crates/bevy_light/src/spot_light.rs:142`, `crates/bevy_light/src/spot_light.rs:144`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/spot_light.rs:147`, `crates/bevy_light/src/spot_light.rs:160`, `crates/bevy_light/src/spot_light.rs:140`, `crates/bevy_light/src/spot_light.rs:142`, `crates/bevy_light/src/spot_light.rs:144`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -80,7 +88,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** a new default spot light
 - **WHEN** its fields are read
-- **THEN** the outer angle equals pi divided by 4, the inner angle is 0, the depth bias is 0.02 and the normal bias is 1.8
+- **THEN** the outer angle equals pi divided by 4, the inner angle is 0, intensity is 1000000, range is 20, the depth bias is 0.02, the normal bias is 1.8, near Z is 0.1 and lightmapped mesh diffuse contribution is on
 
 #### Scenario: Negative control
 
@@ -90,9 +98,9 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-005 Spot light view and projection
 
-When a view-visible spot light with shadow maps on or its global transform changes, the Hearth light module shall build its shadow frustum from a right-handed orthonormal basis whose Z axis is its backward direction and a square perspective with a field of view of twice its outer angle and a far plane at its range.
+When a spot light or its global transform changes, the Hearth light module shall set its bounding sphere to its world translation with radius equal to its range and, solely for a view-visible light with shadow maps on, including on a view visibility change, build its frustum from an orthonormal right-handed basis with Z along its backward direction, a square reverse-Z perspective of field of view twice its outer angle and near plane at its shadow map near Z, and a far plane at its range.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/spot_light.rs:178`, `crates/bevy_light/src/spot_light.rs:193`, `crates/bevy_light/src/spot_light.rs:202`, `crates/bevy_light/src/spot_light.rs:238`, `crates/bevy_light/src/spot_light.rs:254`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/spot_light.rs:222`, `crates/bevy_light/src/spot_light.rs:178`, `crates/bevy_light/src/spot_light.rs:193`, `crates/bevy_light/src/spot_light.rs:202`, `crates/bevy_light/src/spot_light.rs:238`, `crates/bevy_light/src/spot_light.rs:254`.
 
 Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
 
@@ -100,13 +108,13 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 - **GIVEN** a view-visible spot light with outer angle 0.5 and shadow maps on
 - **WHEN** the spot frustum system runs
-- **THEN** the projection field of view is 1.0 and the view basis is orthonormal with its Z axis opposite the light forward direction
+- **THEN** the projection field of view is 1.0 with aspect ratio 1 and near plane 0.1, and the view basis is orthonormal with its Z axis opposite the light forward direction
 
 #### Scenario: Shadows off
 
-- **GIVEN** a spot light with shadow maps off
-- **WHEN** its transform changes and the spot frustum system runs
-- **THEN** its frustum is not recomputed
+- **GIVEN** a spot light with shadow maps off that moves to (4, 0, 0) with range 7
+- **WHEN** its transform changes and the bounds and spot frustum systems run
+- **THEN** its bounding sphere has centre (4, 0, 0) and radius 7 and its frustum is not recomputed
 
 #### Scenario: Negative control
 
@@ -184,7 +192,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 When a view-visible rectangular area light is extracted, the Hearth light module shall treat it as a shadowless area light in its local XY plane facing local negative Z with its colour and range, a width and height scaled by its transform X and Y axis lengths and an intensity divided by pi times that scaled area.
 
-Source: Bevy v0.20.1 `crates/bevy_light/src/rect_light.rs:21`, `crates/bevy_light/src/rect_light.rs:42`, `crates/bevy_pbr/src/render/light.rs:899`, `crates/bevy_pbr/src/render/light.rs:1178`, `crates/bevy_pbr/src/render/light.rs:2071`.
+Source: Bevy v0.20.1 `crates/bevy_light/src/rect_light.rs:21`, `crates/bevy_light/src/rect_light.rs:42`, `crates/bevy_pbr/src/render/light.rs:899`, `crates/bevy_pbr/src/render/light.rs:917`.
 
 Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-01, BG-06, BG-15 (groups and gaps are defined in design.md).
 
@@ -199,12 +207,6 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **GIVEN** a visible 1 by 1 rectangular light whose transform has X scale 3
 - **WHEN** the light is extracted
 - **THEN** the extracted width is 3
-
-#### Scenario: Non-clustered fallback
-
-- **GIVEN** storage buffers unavailable and 10 visible rectangular lights
-- **WHEN** the view lights are prepared
-- **THEN** at most 8 rectangular lights are written to the view uniform and one warning is logged
 
 #### Scenario: Negative control
 
@@ -306,7 +308,7 @@ Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in 
 
 ### Requirement: HTD-014 Light gizmos
 
-Where the bevy_gizmos feature adds the light gizmo plugin, the Hearth light module shall draw a gizmo for each light that holds the show-light-gizmo component and, with the draw-all setting on, for every other light, coloured by the colour mode of its marker or, for a marker without one, by the configured mode, which defaults to the light colour.
+Where the bevy_gizmos feature adds the light gizmo plugin, the Hearth light module shall draw a gizmo for each light that holds the show-light-gizmo component and, with the draw-all setting on (off by default), for every other light, coloured by the colour mode of its marker or, for a marker without one, by the configured mode, which defaults to the light colour.
 
 Source: Bevy v0.20.1 `crates/bevy_light/src/gizmos.rs:133`, `crates/bevy_light/src/gizmos.rs:165`, `crates/bevy_light/src/gizmos.rs:216`, `crates/bevy_light/src/gizmos.rs:269`, `crates/bevy_light/src/lib.rs:248`.
 
@@ -329,3 +331,77 @@ Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps
 - **GIVEN** a fault-injected Hearth build: a build that draws both
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HTD-014 fails
+
+### Requirement: HTD-167 Directional light shadow frusta
+
+While a directional light with shadow maps on is view-visible, the Hearth light module shall replace its frusta after its cascades are built in PostUpdate with one frustum per cascade for each camera view, each derived from that cascade's clip-from-world matrix, and leave the frusta of any other directional light unchanged.
+
+Source: Bevy v0.20.1 `crates/bevy_light/src/directional_light.rs:217`, `crates/bevy_light/src/directional_light.rs:235`, `crates/bevy_light/src/directional_light.rs:247`, `crates/bevy_light/src/lib.rs:192`.
+
+Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a view-visible directional light with shadow maps on and two cascades built for one camera
+- **WHEN** the directional light frusta system runs
+- **THEN** its frusta hold two frusta for that camera, each matching its cascade clip-from-world matrix
+
+#### Scenario: Shadows off
+
+- **GIVEN** a view-visible directional light with shadow maps off
+- **WHEN** the directional light frusta system runs
+- **THEN** its frusta are left unchanged
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a build that builds frusta for only the first cascade
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HTD-167 fails
+
+### Requirement: HTD-168 Rectangular light uniform fallback
+
+If storage buffers are unavailable for clustered lights, then the Hearth PBR renderer shall write only the first 8 extracted rectangular lights to each view's light uniform and log one warning the first time more than 8 exist.
+
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:246`, `crates/bevy_pbr/src/render/light.rs:1178`, `crates/bevy_pbr/src/render/light.rs:1194`, `crates/bevy_pbr/src/render/light.rs:2071`.
+
+Known Bevy quirk: the fallback writes the rectangular lights to every view without checking render layers, `crates/bevy_pbr/src/render/light.rs:2073`.
+
+Bridge ops: OP-FRAME, OP-PROGRAM, OP-GEOM, OP-TEX, OP-FBO, OP-STATE; bridge gaps: BG-01, BG-06, BG-15 (groups and gaps are defined in design.md).
+
+#### Scenario: Acceptance
+
+- **GIVEN** storage buffers unavailable and 10 visible rectangular lights
+- **WHEN** the view lights are prepared
+- **THEN** at most 8 rectangular lights are written to the view uniform and one warning is logged
+
+#### Scenario: Clustered path
+
+- **GIVEN** storage buffers available and 10 visible rectangular lights
+- **WHEN** the view lights are prepared
+- **THEN** no rectangular light is written to the view uniform and no warning is logged
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a build that writes all 10 rectangular lights to the uniform
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HTD-168 fails
+
+### Requirement: HTD-169 Rectangular light lookup table warning
+
+If a rectangular light is extracted in a build without the area light lookup tables, then the Hearth PBR renderer shall log one warning for the life of the app and still extract the light.
+
+Source: Bevy v0.20.1 `crates/bevy_pbr/src/render/light.rs:902`, `crates/bevy_light/src/rect_light.rs:17`.
+
+Bridge ops: none (host-free); bridge gaps: none (groups and gaps are defined in design.md).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a build without the area light lookup tables and two visible rectangular lights
+- **WHEN** the lights are extracted over two frames
+- **THEN** exactly one warning is logged and both lights are still extracted
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build: a build that logs the warning every frame
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HTD-169 fails

@@ -24,9 +24,9 @@ requirement Htd002PointLightBoundsAndCubeFrusta:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-components/spec.md#requirement-htd-002-point-light-bounds-and-cube-frusta"
-  THE `hearth_light` SHALL PROVE "When a point light or its global transform changes, the Hearth light module shall set its bounding sphere to its world translation with radius equal to its range and recompute six axis-aligned 90 degree cube-face frusta at its translation with far plane at its range solely for a light with shadow maps on that is view-visible."
-  note "Bevy v0.20.1 reference: crates/bevy_light/src/point_light.rs:196; crates/bevy_light/src/point_light.rs:213; crates/bevy_light/src/point_light.rs:239; crates/bevy_light/src/lib.rs:232. Planned check: bash checks/requirement light-components HTD-002 (no runner yet)."
-  covers "d7b11365-e641-4c75-b57b-f1bdab6adcac" digest "sha256-ears-utf8-v1:5db03303280fac448b3a4388a5b60abfaaaa227a7d1e7a65805ef6b5d4d51dea"
+  THE `hearth_light` SHALL PROVE "When a point light or its global transform changes, the Hearth light module shall set its bounding sphere to its world translation with radius equal to its range and, solely for a view-visible light with shadow maps on, including on a view visibility change, recompute six axis-aligned 90 degree cube-face frusta at its translation with near plane at its shadow map near Z and a far plane at its range along its forward axis."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/point_light.rs:196; crates/bevy_light/src/point_light.rs:213; crates/bevy_light/src/point_light.rs:239; crates/bevy_light/src/point_light.rs:243; crates/bevy_light/src/point_light.rs:259; crates/bevy_light/src/lib.rs:232. Planned check: bash checks/requirement light-components HTD-002 (no runner yet)."
+  covers "d7b11365-e641-4c75-b57b-f1bdab6adcac" digest "sha256-ears-utf8-v1:67118e8693be8acdae017957334e7c0f7c2fdcd595933a8851b8ffa14025beab"
 end
 
 requirement Htd003PointLightShadowMapSize:
@@ -48,9 +48,9 @@ requirement Htd004SpotLightDefaults:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-components/spec.md#requirement-htd-004-spot-light-defaults"
-  THE `hearth_light` SHALL PROVE "When a spot light is created with default values, the Hearth light module shall set white colour, an intensity of 1000000 lumens, a range of 20, a radius of 0, shadow maps off, contact shadows off, a shadow depth bias of 0.02, a shadow normal bias of 1.8, a shadow map near Z of 0.1, an inner angle of 0 and an outer angle of one quarter of pi."
-  note "Bevy v0.20.1 reference: crates/bevy_light/src/spot_light.rs:147; crates/bevy_light/src/spot_light.rs:140; crates/bevy_light/src/spot_light.rs:142; crates/bevy_light/src/spot_light.rs:144. Planned check: bash checks/requirement light-components HTD-004 (no runner yet)."
-  covers "17e01a99-c795-46c2-b683-e630259f1ae0" digest "sha256-ears-utf8-v1:b7bc17e3deba965ee741613ac45623840e032e67387c271e4dfd1df0d965b974"
+  THE `hearth_light` SHALL PROVE "When a spot light is created with default values, the Hearth light module shall set white colour, an intensity of 1000000 lumens, a range of 20, a radius of 0, shadow maps off, contact shadows off, lightmapped mesh diffuse contribution on, a shadow depth bias of 0.02, a shadow normal bias of 1.8, a shadow map near Z of 0.1, an inner angle of 0 and an outer angle of one quarter of pi."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/spot_light.rs:147; crates/bevy_light/src/spot_light.rs:160; crates/bevy_light/src/spot_light.rs:140; crates/bevy_light/src/spot_light.rs:142; crates/bevy_light/src/spot_light.rs:144. Planned check: bash checks/requirement light-components HTD-004 (no runner yet)."
+  covers "17e01a99-c795-46c2-b683-e630259f1ae0" digest "sha256-ears-utf8-v1:3da40dbdb1d0b7430521b5e0b1bb6b32431762d46fd6d8cff04ef5f5782bbcfc"
 end
 
 requirement Htd005SpotLightViewAndProjection:
@@ -60,9 +60,9 @@ requirement Htd005SpotLightViewAndProjection:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-components/spec.md#requirement-htd-005-spot-light-view-and-projection"
-  THE `hearth_light` SHALL PROVE "When a view-visible spot light with shadow maps on or its global transform changes, the Hearth light module shall build its shadow frustum from a right-handed orthonormal basis whose Z axis is its backward direction and a square perspective with a field of view of twice its outer angle and a far plane at its range."
-  note "Bevy v0.20.1 reference: crates/bevy_light/src/spot_light.rs:178; crates/bevy_light/src/spot_light.rs:193; crates/bevy_light/src/spot_light.rs:202; crates/bevy_light/src/spot_light.rs:238; crates/bevy_light/src/spot_light.rs:254. Planned check: bash checks/requirement light-components HTD-005 (no runner yet)."
-  covers "c3cc35d9-9b90-4935-ab00-06bc40dd5bae" digest "sha256-ears-utf8-v1:24fc7eee7fe024357f2272891f715f5fe657363b1cf1664950a646550b1b7714"
+  THE `hearth_light` SHALL PROVE "When a spot light or its global transform changes, the Hearth light module shall set its bounding sphere to its world translation with radius equal to its range and, solely for a view-visible light with shadow maps on, including on a view visibility change, build its frustum from an orthonormal right-handed basis with Z along its backward direction, a square reverse-Z perspective of field of view twice its outer angle and near plane at its shadow map near Z, and a far plane at its range."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/spot_light.rs:222; crates/bevy_light/src/spot_light.rs:178; crates/bevy_light/src/spot_light.rs:193; crates/bevy_light/src/spot_light.rs:202; crates/bevy_light/src/spot_light.rs:238; crates/bevy_light/src/spot_light.rs:254. Planned check: bash checks/requirement light-components HTD-005 (no runner yet)."
+  covers "c3cc35d9-9b90-4935-ab00-06bc40dd5bae" digest "sha256-ears-utf8-v1:2cc0c9dcd4352df65f420469a221b71d3457136d38872e9a58234547c32dcd7c"
 end
 
 requirement Htd006DirectionalLightDefaults:
@@ -109,7 +109,7 @@ requirement Htd009RectangularAreaLight:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-components/spec.md#requirement-htd-009-rectangular-area-light"
   THE `hearth_light` SHALL PROVE "When a view-visible rectangular area light is extracted, the Hearth light module shall treat it as a shadowless area light in its local XY plane facing local negative Z with its colour and range, a width and height scaled by its transform X and Y axis lengths and an intensity divided by pi times that scaled area."
-  note "Bevy v0.20.1 reference: crates/bevy_light/src/rect_light.rs:21; crates/bevy_light/src/rect_light.rs:42; crates/bevy_pbr/src/render/light.rs:899; crates/bevy_pbr/src/render/light.rs:1178; crates/bevy_pbr/src/render/light.rs:2071. Planned check: bash checks/requirement light-components HTD-009 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/rect_light.rs:21; crates/bevy_light/src/rect_light.rs:42; crates/bevy_pbr/src/render/light.rs:899; crates/bevy_pbr/src/render/light.rs:917. Planned check: bash checks/requirement light-components HTD-009 (no runner yet)."
   covers "2029dd96-2719-4890-9eb8-5b56dadec498" digest "sha256-ears-utf8-v1:90eae11673cc0caf36ff1c3cde02d064f113679f60ca360f9982042b8f2a6613"
 end
 
@@ -168,9 +168,9 @@ requirement Htd014LightGizmos:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-components/spec.md#requirement-htd-014-light-gizmos"
-  THE `hearth_light` SHALL PROVE "Where the bevy_gizmos feature adds the light gizmo plugin, the Hearth light module shall draw a gizmo for each light that holds the show-light-gizmo component and, with the draw-all setting on, for every other light, coloured by the colour mode of its marker or, for a marker without one, by the configured mode, which defaults to the light colour."
+  THE `hearth_light` SHALL PROVE "Where the bevy_gizmos feature adds the light gizmo plugin, the Hearth light module shall draw a gizmo for each light that holds the show-light-gizmo component and, with the draw-all setting on (off by default), for every other light, coloured by the colour mode of its marker or, for a marker without one, by the configured mode, which defaults to the light colour."
   note "Bevy v0.20.1 reference: crates/bevy_light/src/gizmos.rs:133; crates/bevy_light/src/gizmos.rs:165; crates/bevy_light/src/gizmos.rs:216; crates/bevy_light/src/gizmos.rs:269; crates/bevy_light/src/lib.rs:248. Planned check: bash checks/requirement light-components HTD-014 (no runner yet)."
-  covers "10683547-a284-4956-bfb8-e4f901f7212b" digest "sha256-ears-utf8-v1:52b8f6d7d93edff54d43d695775423215a08e9cf8bdc7fa3736d42893d5551af"
+  covers "10683547-a284-4956-bfb8-e4f901f7212b" digest "sha256-ears-utf8-v1:a3ebdb9f837edba28dd832c8be8878d6aecc179e00275a25547525a22261f7f1"
 end
 
 requirement Htd015CascadeConfigBuilderDefaults:
@@ -180,9 +180,9 @@ requirement Htd015CascadeConfigBuilderDefaults:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-shadows/spec.md#requirement-htd-015-cascade-config-builder-defaults"
-  THE `hearth_light` SHALL PROVE "When a cascade shadow config is built from default builder values, the Hearth light module shall use 4 cascades, or 1 cascade where the webgl feature is on, the target is wasm32 and the webgpu feature is off, with a minimum distance of 0.1, a maximum distance of 150, a first cascade far bound of 10, an overlap proportion of 0.2 and far bounds spaced geometrically from the first cascade far bound to the maximum distance."
+  THE `hearth_light` SHALL PROVE "When a cascade shadow config is built from default builder values, the Hearth light module shall use a minimum distance of 0.1, a maximum distance of 150, a first cascade far bound of 10, an overlap proportion of 0.2, 4 cascades on every render backend other than WebGL2, and far bounds spaced geometrically from the first cascade far bound to the maximum distance."
   note "Bevy v0.20.1 reference: crates/bevy_light/src/cascade.rs:136; crates/bevy_light/src/cascade.rs:98; crates/bevy_light/src/cascade.rs:41. Planned check: bash checks/requirement light-shadows HTD-015 (no runner yet)."
-  covers "457cae1a-c2dd-403b-a30e-e0f56ed8e0a6" digest "sha256-ears-utf8-v1:8772b7c92858ce3e23cdc07f29a961a205456f6cd7fc3aef277c0f61c9d8faad"
+  covers "457cae1a-c2dd-403b-a30e-e0f56ed8e0a6" digest "sha256-ears-utf8-v1:134367d02c2ff03fb50b42107ea8017ed4c68351b56917bb110992c2382f1cf6"
 end
 
 requirement Htd016CascadeConfigValidation:
@@ -264,9 +264,9 @@ requirement Htd022ShadowLevelOfDetailOrigin:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-shadows/spec.md#requirement-htd-022-shadow-level-of-detail-origin"
-  THE `hearth_light` SHALL PROVE "The Hearth light module shall resolve visibility ranges for point and spot light shadow views from the shadow LOD origin, which is the lowest entity holding the shadow LOD origin component, else the lowest camera rendering to a window, else the lowest camera, and for directional light shadow views from the position of their associated camera."
-  note "Bevy v0.20.1 reference: crates/bevy_light/src/lib.rs:760; crates/bevy_light/src/lib.rs:614; crates/bevy_pbr/src/render/light.rs:3145; crates/bevy_render/src/view/mod.rs:1244. Planned check: bash checks/requirement light-shadows HTD-022 (no runner yet)."
-  covers "c66d1d71-494b-4f3b-9413-d2608d59b7df" digest "sha256-ears-utf8-v1:1babc41ac86645e7eb85d406f135c773756ad4f4bafb4393ea723578162bb5e8"
+  THE `hearth_light` SHALL PROVE "The Hearth light module shall resolve visibility ranges for point and spot light shadow views from the shadow LOD origin, which is the lowest entity holding the shadow LOD origin component, else the lowest camera rendering to a window, else the lowest camera, cull every mesh with a visibility range from those views in the absence of any origin, and resolve directional light shadow views from the position of their associated camera."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/lib.rs:760; crates/bevy_light/src/lib.rs:614; crates/bevy_light/src/lib.rs:707; crates/bevy_camera/src/camera.rs:858; crates/bevy_pbr/src/render/light.rs:3145; crates/bevy_render/src/view/mod.rs:1244. Planned check: bash checks/requirement light-shadows HTD-022 (no runner yet)."
+  covers "c66d1d71-494b-4f3b-9413-d2608d59b7df" digest "sha256-ears-utf8-v1:b815760ee751444d83ce1da1a805c41c13f99b8542e6ba45441fda89f6b160c4"
 end
 
 requirement Htd023LightLimitsPerView:
@@ -276,9 +276,9 @@ requirement Htd023LightLimitsPerView:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-shadows/spec.md#requirement-htd-023-light-limits-per-view"
-  THE `hearth_pbr` SHALL PROVE "The Hearth PBR renderer shall cap each view at 10 directional lights with 4 cascades each, or 1 directional light with 1 cascade where the webgl feature is on, the target is wasm32 and the webgpu feature is off, cap rectangular lights at 8 on the non-clustered uniform path for devices without storage buffers, and log one warning the first time each cap is exceeded."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/light.rs:230; crates/bevy_pbr/src/render/light.rs:236; crates/bevy_pbr/src/render/light.rs:246; crates/bevy_pbr/src/render/light.rs:1182; crates/bevy_pbr/src/render/light.rs:1773; crates/bevy_pbr/src/render/light.rs:2072. Planned check: bash checks/requirement light-shadows HTD-023 (no runner yet)."
-  covers "2ac6dd7f-089e-4bbd-9145-c59ebeb13af2" digest "sha256-ears-utf8-v1:d0306fc97865f8320e6c130f45082d35c0c4e07a2fd074bef4d3cab2127d5671"
+  THE `hearth_pbr` SHALL PROVE "The Hearth PBR renderer shall keep at most 10 directional lights per view on every render backend other than WebGL2, choosing volumetric lights first, then shadowed lights, then the lowest entity, use at most 4 cascades per light on those backends, cap rectangular lights at 8 on the non-clustered uniform path used without storage buffers, and log one warning the first time each of the directional light, cascade and rectangular light caps is exceeded."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/light.rs:236; crates/bevy_pbr/src/render/light.rs:242; crates/bevy_pbr/src/render/light.rs:246; crates/bevy_pbr/src/render/light.rs:1182; crates/bevy_pbr/src/render/light.rs:1206; crates/bevy_pbr/src/render/light.rs:1289; crates/bevy_pbr/src/render/light.rs:1773; crates/bevy_pbr/src/render/light.rs:2072. Planned check: bash checks/requirement light-shadows HTD-023 (no runner yet)."
+  covers "2ac6dd7f-089e-4bbd-9145-c59ebeb13af2" digest "sha256-ears-utf8-v1:99568005ea1ad7c47747ae53888c0d0a7b7130e38a6ac8acbd1ab671b74d044f"
 end
 
 requirement Htd024LightExtraction:
@@ -288,9 +288,9 @@ requirement Htd024LightExtraction:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-shadows/spec.md#requirement-htd-024-light-extraction"
-  THE `hearth_pbr` SHALL PROVE "When the render world extracts lights, the Hearth PBR renderer shall copy each changed point, spot, rectangular and directional light whose view visibility is set, with point and spot intensity divided by 4 pi, rectangular intensity divided by pi times its scaled area, and spot outer angles clamped below pi over 2, and remove the extracted data of each light that is not visible."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/light.rs:333; crates/bevy_pbr/src/render/light.rs:482; crates/bevy_pbr/src/render/light.rs:574; crates/bevy_pbr/src/render/light.rs:690; crates/bevy_pbr/src/render/light.rs:926. Planned check: bash checks/requirement light-shadows HTD-024 (no runner yet)."
-  covers "70f6592b-527f-47b4-b9e7-4887b7b94b7b" digest "sha256-ears-utf8-v1:0b125510df090573f43b044f6cd5de19a0c112bde770207611ec5ec2ec03e6c2"
+  THE `hearth_pbr` SHALL PROVE "When the render world extracts lights, the Hearth PBR renderer shall copy each changed point, spot and rectangular light, and each changed directional light without a spot light component, whose view visibility is set, with point and spot intensity divided by 4 pi, rectangular intensity divided by pi times its scaled area, and spot outer angles clamped below pi over 2, and remove the extracted data of each light that is not visible."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/light.rs:333; crates/bevy_pbr/src/render/light.rs:403; crates/bevy_pbr/src/render/light.rs:482; crates/bevy_pbr/src/render/light.rs:574; crates/bevy_pbr/src/render/light.rs:713; crates/bevy_pbr/src/render/light.rs:690; crates/bevy_pbr/src/render/light.rs:926. Planned check: bash checks/requirement light-shadows HTD-024 (no runner yet)."
+  covers "70f6592b-527f-47b4-b9e7-4887b7b94b7b" digest "sha256-ears-utf8-v1:fd23a0369823bd8eb62ef21821cf646725c976f996e55910ad4a95377c485253"
 end
 
 requirement Htd025ShadowViewsAndPasses:
@@ -300,9 +300,9 @@ requirement Htd025ShadowViewsAndPasses:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-shadows/spec.md#requirement-htd-025-shadow-views-and-passes"
-  THE `hearth_pbr` SHALL PROVE "When lights with shadow maps enabled are prepared, the Hearth PBR renderer shall create six cube-face shadow views per shadowed point light and one shared view per shadowed spot light, within the texture array limits, plus one view per cascade of each shadowed directional light for each camera view, and render them in an early shadow pass followed by a late shadow pass that draws only views with occlusion culling."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/light.rs:1582; crates/bevy_pbr/src/render/light.rs:1641; crates/bevy_pbr/src/render/light.rs:1678; crates/bevy_pbr/src/render/light.rs:1947; crates/bevy_pbr/src/render/light.rs:3038. Planned check: bash checks/requirement light-shadows HTD-025 (no runner yet)."
-  covers "69783797-6905-41c8-85d9-c82918a1f8b2" digest "sha256-ears-utf8-v1:b135ce23a15ef2ad1aceeaed5c6f7c6f0bc5444d24bfa8909c55ddc826563c21"
+  THE `hearth_pbr` SHALL PROVE "When lights with shadow maps enabled are prepared, the Hearth PBR renderer shall create six cube-face shadow views per shadowed point light and one shared view per shadowed spot light, within the device texture array layer limit, and a sixth of it for cubes, on render backends other than WebGL2, plus one view per cascade of each shadowed directional light for each camera view, and render them in an early shadow pass followed by a late shadow pass that draws only views with occlusion culling."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/light.rs:1164; crates/bevy_pbr/src/render/light.rs:1582; crates/bevy_pbr/src/render/light.rs:1641; crates/bevy_pbr/src/render/light.rs:1678; crates/bevy_pbr/src/render/light.rs:1947; crates/bevy_pbr/src/render/light.rs:3038. Planned check: bash checks/requirement light-shadows HTD-025 (no runner yet)."
+  covers "69783797-6905-41c8-85d9-c82918a1f8b2" digest "sha256-ears-utf8-v1:954c09e0c44f3d007b5929c34c828912d5e8ba51cff1cb269d58a0c475d1e33a"
 end
 
 requirement Htd026ShadowCasterQueueing:
@@ -336,9 +336,9 @@ requirement Htd028DefaultClusterConfiguration:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-clustering/spec.md#requirement-htd-028-default-cluster-configuration"
-  THE `hearth_light` SHALL PROVE "The Hearth light module shall default to a fixed-Z cluster configuration with at most 4096 clusters, 24 depth slices, a first slice depth of 5, a far Z taken from the farthest clusterable object range and dynamic resizing on."
-  note "Bevy v0.20.1 reference: crates/bevy_light/src/cluster/mod.rs:107; crates/bevy_light/src/cluster/mod.rs:288; crates/bevy_light/src/cluster/mod.rs:297; crates/bevy_light/src/cluster/assign.rs:351. Planned check: bash checks/requirement light-clustering HTD-028 (no runner yet)."
-  covers "adad1987-1868-4d45-931f-7bcb745ebbfe" digest "sha256-ears-utf8-v1:5d9ca0e1ae3b7fa34e83c9957299569731c7895f03f4c8ac264076892278d478"
+  THE `hearth_light` SHALL PROVE "Where a camera has no cluster config, the Hearth light module shall use a fixed-Z cluster configuration with at most 4096 clusters, 24 depth slices, a first slice depth of 5, the farthest clusterable object range as the far Z mode and dynamic resizing on."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/cluster/mod.rs:107; crates/bevy_light/src/cluster/mod.rs:288; crates/bevy_light/src/cluster/mod.rs:297; crates/bevy_light/src/cluster/assign.rs:327; crates/bevy_light/src/cluster/assign.rs:351. Planned check: bash checks/requirement light-clustering HTD-028 (no runner yet)."
+  covers "adad1987-1868-4d45-931f-7bcb745ebbfe" digest "sha256-ears-utf8-v1:44c158911a2554f941c2c418abd0829776d2cbbb4f90fec730ee9e183e7f70c2"
 end
 
 requirement Htd029ClusterTilingCoversTheScreen:
@@ -349,7 +349,7 @@ requirement Htd029ClusterTilingCoversTheScreen:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-clustering/spec.md#requirement-htd-029-cluster-tiling-covers-the-screen"
   THE `hearth_light` SHALL PROVE "When clusters are sized for a non-zero screen, the Hearth light module shall choose tile sizes of at least 1 and dimensions whose product covers the screen in each axis, with no whole spare tile row or column, no tile 1 pixel smaller that still covers, no more tiles than pixels per axis and no more clusters than the configured total."
-  note "Bevy v0.20.1 reference: crates/bevy_light/src/cluster/mod.rs:311; crates/bevy_light/src/cluster/mod.rs:398; crates/bevy_light/src/cluster/assign.rs:335; crates/bevy_light/src/cluster/assign.rs:385; crates/bevy_light/src/cluster/test.rs:5. Planned check: bash checks/requirement light-clustering HTD-029 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/cluster/mod.rs:311; crates/bevy_light/src/cluster/mod.rs:398; crates/bevy_light/src/cluster/mod.rs:418; crates/bevy_light/src/cluster/assign.rs:329; crates/bevy_light/src/cluster/assign.rs:335; crates/bevy_light/src/cluster/test.rs:5. Planned check: bash checks/requirement light-clustering HTD-029 (no runner yet)."
   covers "9a514547-0ca8-46d4-bf51-f3acd7554b06" digest "sha256-ears-utf8-v1:f1781750e81c91b586eae2bf6a5ad39df83633fd73369302e461baf5e94f824a"
 end
 
@@ -360,9 +360,9 @@ requirement Htd030ClusterableObjectAssignment:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-clustering/spec.md#requirement-htd-030-clusterable-object-assignment"
-  THE `hearth_light` SHALL PROVE "While GPU clustering is off, when clusters are assigned, the Hearth light module shall add each view-visible clusterable object whose render layers meet the view and whose bounding sphere meets the frustum to every cluster its refined sphere touches, culling spot lights by cone and skipping rectangular lights and light probes without storage buffers and clustered decals on devices that cannot use them."
-  note "Bevy v0.20.1 reference: crates/bevy_light/src/cluster/assign.rs:191; crates/bevy_light/src/cluster/assign.rs:297; crates/bevy_light/src/cluster/assign.rs:491; crates/bevy_light/src/cluster/assign.rs:724; crates/bevy_light/src/cluster/mod.rs:479. Planned check: bash checks/requirement light-clustering HTD-030 (no runner yet)."
-  covers "4fc1a183-984e-4b58-99ad-c64267d0b0de" digest "sha256-ears-utf8-v1:ea5a22baa72da3e79d826a1ac3e74594d31395e97102166132f9ae0e2517fe78"
+  THE `hearth_light` SHALL PROVE "While GPU clustering is off, when clusters are assigned, the Hearth light module shall add each view-visible clusterable object whose render layers meet the view and whose bounding sphere meets the frustum to every cluster its refined sphere touches, culling spot lights by cone, and skipping rectangular lights and light probes on devices without 3 read-only storage buffer bindings and clustered decals on devices that cannot use them."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/cluster/assign.rs:191; crates/bevy_light/src/cluster/assign.rs:232; crates/bevy_light/src/cluster/assign.rs:279; crates/bevy_light/src/cluster/assign.rs:297; crates/bevy_light/src/cluster/assign.rs:115; crates/bevy_light/src/cluster/assign.rs:724; crates/bevy_light/src/cluster/mod.rs:479. Planned check: bash checks/requirement light-clustering HTD-030 (no runner yet)."
+  covers "4fc1a183-984e-4b58-99ad-c64267d0b0de" digest "sha256-ears-utf8-v1:2ca8c78e6a756571f3a05632ba6fc087d95b151b8fe0f33bf8eaefc35e336bbf"
 end
 
 requirement Htd031ClusteredForwardBuffers:
@@ -372,9 +372,9 @@ requirement Htd031ClusteredForwardBuffers:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-clustering/spec.md#requirement-htd-031-clustered-forward-buffers"
-  THE `hearth_pbr` SHALL PROVE "While the device offers fewer than 3 read-only storage buffer bindings, the Hearth PBR renderer shall pack clustered lights into uniform buffers of 204 lights padded to 204, at most 4096 offset entries and at most 16384 index entries, and otherwise use storage buffers."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/cluster/mod.rs:31; crates/bevy_pbr/src/cluster/mod.rs:39; crates/bevy_pbr/src/cluster/mod.rs:310; crates/bevy_pbr/src/cluster/mod.rs:513; crates/bevy_pbr/src/cluster/mod.rs:585. Planned check: bash checks/requirement light-clustering HTD-031 (no runner yet)."
-  covers "9116be0c-e232-4baa-b115-e1a543b906c9" digest "sha256-ears-utf8-v1:bcc1285922f38d15992db4e2bd92567b0d0d7946de1d83eef660c6646a368ac3"
+  THE `hearth_pbr` SHALL PROVE "Where the render backend is WebGL2 or the device otherwise offers fewer than 3 read-only storage buffer bindings per shader stage, the Hearth PBR renderer shall pack clustered lights into uniform buffers holding the first 204 lights in render order padded to 204, at most 4096 cluster offset-and-count entries and at most 16384 8-bit object indices, and otherwise use storage buffers."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/cluster/mod.rs:31; crates/bevy_pbr/src/cluster/mod.rs:39; crates/bevy_pbr/src/cluster/mod.rs:310; crates/bevy_pbr/src/cluster/mod.rs:316; crates/bevy_pbr/src/cluster/mod.rs:513; crates/bevy_pbr/src/cluster/mod.rs:585; crates/bevy_pbr/src/render/light.rs:1274; crates/bevy_render/src/renderer/render_device.rs:302. Planned check: bash checks/requirement light-clustering HTD-031 (no runner yet)."
+  covers "9116be0c-e232-4baa-b115-e1a543b906c9" digest "sha256-ears-utf8-v1:b068a81072942a37ca144ed4de87fafad96279601e0eaaa2f678bfccbabe1f3e"
 end
 
 requirement Htd032CPUClusteringFallback:
@@ -384,9 +384,9 @@ requirement Htd032CPUClusteringFallback:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-clustering/spec.md#requirement-htd-032-cpu-clustering-fallback"
-  THE `hearth_pbr` SHALL PROVE "If the target is Android or the iOS simulator, the adapter lacks compute shaders, the device allows no storage buffers per shader stage or the application clears the GPU clustering settings, then the Hearth PBR renderer shall assign clusters on the CPU and upload per-cluster offsets, type counts and object indices."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/cluster/mod.rs:79; crates/bevy_light/src/cluster/assign.rs:191; crates/bevy_pbr/src/cluster/mod.rs:380; crates/bevy_pbr/src/cluster/mod.rs:394; crates/bevy_pbr/src/cluster/mod.rs:478. Planned check: bash checks/requirement light-clustering HTD-032 (no runner yet)."
-  covers "0fe4d898-0372-4db2-9646-41dfd45a123c" digest "sha256-ears-utf8-v1:2e144c1636180b626b07a843e554bbe98e30ad5c9e71443732d978f40389d0be"
+  THE `hearth_pbr` SHALL PROVE "Where the render backend is WebGL2, the target is Android or the iOS simulator, the adapter lacks compute shaders, the device allows no storage buffers per shader stage or the application has cleared the GPU clustering settings, the Hearth PBR renderer shall assign clusters on the CPU and, for each active camera, upload per-cluster offsets, type counts and object indices."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/cluster/mod.rs:79; crates/bevy_light/src/cluster/assign.rs:191; crates/bevy_pbr/src/cluster/mod.rs:380; crates/bevy_pbr/src/cluster/mod.rs:394; crates/bevy_pbr/src/cluster/mod.rs:478; crates/bevy_pbr/src/lib.rs:395; crates/bevy_pbr/src/lib.rs:439. Planned check: bash checks/requirement light-clustering HTD-032 (no runner yet)."
+  covers "0fe4d898-0372-4db2-9646-41dfd45a123c" digest "sha256-ears-utf8-v1:bf5fdefe34b6bf2d11e8881f0dcf9c43bcdbd33230cb7ccaf98763cea6098696"
 end
 
 requirement Htd033GPUClustering:
@@ -396,9 +396,9 @@ requirement Htd033GPUClustering:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/light-clustering/spec.md#requirement-htd-033-gpu-clustering"
-  THE `hearth_pbr` SHALL PROVE "Where GPU clustering settings are present and the device allows storage buffers, the Hearth PBR renderer shall cluster objects on the GPU before the early prepass in five passes, Z slicing, count raster, local allocation, global allocation and populate raster, with initial capacities of 1024 Z slices and 65536 indices that grow after a readback overflow."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/cluster/gpu.rs:136; crates/bevy_pbr/src/cluster/gpu.rs:181; crates/bevy_pbr/src/cluster/gpu.rs:888; crates/bevy_pbr/src/cluster/mod.rs:52; crates/bevy_pbr/src/cluster/mod.rs:58. Planned check: bash checks/requirement light-clustering HTD-033 (no runner yet)."
-  covers "ef5942bc-b6ac-4dbd-b130-c894e24cbe23" digest "sha256-ears-utf8-v1:4b90596f2215a2d8a4e9f899ab77b86e708e2055c03637a18eeb7b58875ccacc"
+  THE `hearth_pbr` SHALL PROVE "Where GPU clustering settings are present and the render backend is not WebGL2 and allows storage buffers per shader stage, the Hearth PBR renderer shall cluster objects on the GPU before the early prepass in five passes, Z slicing, count raster, local allocation, global allocation and populate raster, with initial capacities of 1024 Z slices and 65536 indices that grow to the next power of two of the need, with a warning, after a readback overflow."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/cluster/gpu.rs:136; crates/bevy_pbr/src/cluster/gpu.rs:181; crates/bevy_pbr/src/cluster/gpu.rs:398; crates/bevy_pbr/src/cluster/gpu.rs:887; crates/bevy_pbr/src/cluster/mod.rs:52; crates/bevy_pbr/src/cluster/mod.rs:58. Planned check: bash checks/requirement light-clustering HTD-033 (no runner yet)."
+  covers "ef5942bc-b6ac-4dbd-b130-c894e24cbe23" digest "sha256-ears-utf8-v1:fcc5039ceb7923c395c9bdc303f9a7d2d34bb024e00eb9fabfdb02d74ac2f31a"
 end
 
 requirement Htd034EnvironmentMapLightOnAView:
@@ -408,9 +408,9 @@ requirement Htd034EnvironmentMapLightOnAView:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/environment-lighting/spec.md#requirement-htd-034-environment-map-light-on-a-view"
-  THE `hearth_pbr` SHALL PROVE "While a camera holds an environment map light whose diffuse and specular images are both loaded, the Hearth PBR renderer shall add irradiance sampled from its diffuse cubemap along the surface normal and radiance sampled from its specular cubemap at mip level perceptual roughness times its last mip index, each multiplied by its intensity and with the sample direction rotated by its rotation."
-  note "Bevy v0.20.1 reference: crates/bevy_light/src/probe.rs:107; crates/bevy_pbr/src/light_probe/environment_map.rs:285; crates/bevy_pbr/src/light_probe/environment_map.wesl:218; crates/bevy_pbr/src/light_probe/environment_map.wesl:335; crates/bevy_pbr/src/render/pbr_functions.wesl:735. Planned check: bash checks/requirement environment-lighting HTD-034 (no runner yet)."
-  covers "03df1ca3-e197-4485-a9dd-e216da58e5ef" digest "sha256-ears-utf8-v1:2668ded203a3cd33d53cd9ebf05aa91e8230deef4a0a5643612c690c1ecd35e0"
+  THE `hearth_pbr` SHALL PROVE "While a camera holds an environment map light with both images loaded, the Hearth PBR renderer shall add, times its intensity with directions turned by its inverse rotation, the multiscatter diffuse factor times irradiance from its diffuse cubemap along the normal, except on lightmapped meshes with its affects lightmapped mesh diffuse flag off, plus the split-sum specular factor times radiance from its specular cubemap along the reflection at mip perceptual roughness times its last mip index."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/probe.rs:107; crates/bevy_pbr/src/light_probe/environment_map.rs:285; crates/bevy_pbr/src/light_probe/environment_map.wesl:218; crates/bevy_pbr/src/light_probe/environment_map.wesl:335; crates/bevy_pbr/src/light_probe/environment_map.wesl:383; crates/bevy_pbr/src/light_probe/mod.rs:540; crates/bevy_pbr/src/render/pbr_functions.wesl:735. Planned check: bash checks/requirement environment-lighting HTD-034 (no runner yet)."
+  covers "03df1ca3-e197-4485-a9dd-e216da58e5ef" digest "sha256-ears-utf8-v1:50eaf9907f77a18b431b3e265d4e0d0d2c577880ecaed5ed8763a16dc384e4a0"
 end
 
 requirement Htd035GeneratedUniformEnvironmentMaps:
@@ -444,9 +444,9 @@ requirement Htd037ReflectionProbes:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/environment-lighting/spec.md#requirement-htd-037-reflection-probes"
-  THE `hearth_pbr` SHALL PROVE "Where binding arrays are usable, when light probe entities hold environment map lights, the Hearth PBR renderer shall keep per view the 8 visible loaded probes nearest the camera by squared distance, weight each fragment inside a probe unit cube by the probe falloff ramp, normalise the weighted sum of probe radiance, and fill any total weight below 1 from the view environment map."
-  note "Bevy v0.20.1 reference: crates/bevy_light/src/probe.rs:75; crates/bevy_pbr/src/light_probe/mod.rs:52; crates/bevy_pbr/src/light_probe/mod.rs:410; crates/bevy_pbr/src/light_probe.wesl:96; crates/bevy_pbr/src/light_probe/environment_map.wesl:102. Planned check: bash checks/requirement environment-lighting HTD-037 (no runner yet)."
-  covers "351c2a3c-4cb4-4b01-b439-22cfc5cee28f" digest "sha256-ears-utf8-v1:2fe8f8970b7a45b60d61065056b286cbcd07ce1854595b9c0012d7f64d6a4e55"
+  THE `hearth_pbr` SHALL PROVE "Where binding arrays are usable, when light probe entities hold environment map lights, the Hearth PBR renderer shall keep per view the 8 visible loaded probes nearest the camera by squared distance, sharing 8 cubemap bindings with the loaded view map and skipping any probe whose cubemap does not fit, weight each fragment inside a probe unit cube by its falloff ramp, give the view map the remaining weight 1 minus any total under 0.9999, and divide the radiance sum by the total weight."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/probe.rs:75; crates/bevy_pbr/src/light_probe/mod.rs:52; crates/bevy_pbr/src/light_probe/mod.rs:410; crates/bevy_pbr/src/light_probe.wesl:96; crates/bevy_pbr/src/light_probe/environment_map.wesl:102; crates/bevy_pbr/src/light_probe/environment_map.wesl:136; crates/bevy_pbr/src/light_probe/environment_map.rs:212; crates/bevy_pbr/src/light_probe/mod.rs:775. Planned check: bash checks/requirement environment-lighting HTD-037 (no runner yet)."
+  covers "351c2a3c-4cb4-4b01-b439-22cfc5cee28f" digest "sha256-ears-utf8-v1:0778fd1208ac11cefcd24d6fcd760f453127b4e85f686a40fef75986dc20cb32"
 end
 
 requirement Htd038ParallaxCorrectedReflectionProbes:
@@ -468,9 +468,9 @@ requirement Htd039IrradianceVolumes:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/environment-lighting/spec.md#requirement-htd-039-irradiance-volumes"
-  THE `hearth_pbr` SHALL PROVE "Where the target is not wasm32, while a fragment of a mesh without a lightmap lies inside a light probe that holds an irradiance volume, the Hearth PBR renderer shall add the weighted ambient cube sample of the voxel texture, using the squared normal components to blend the three facing sides and scaled by the volume intensity, times the diffuse colour and diffuse occlusion, in place of environment map diffuse light."
-  note "Bevy v0.20.1 reference: crates/bevy_light/src/probe.rs:338; crates/bevy_pbr/src/light_probe/irradiance_volume.rs:161; crates/bevy_pbr/src/light_probe/irradiance_volume.wesl:17; crates/bevy_pbr/src/render/pbr_functions.wesl:710. Planned check: bash checks/requirement environment-lighting HTD-039 (no runner yet)."
-  covers "ac8fc564-2b11-4672-bc00-31afdef3e7e5" digest "sha256-ears-utf8-v1:252b8850414b74eebc3c1fd2c4aeac51a3e955fcd9cd688009cfc29b89dab5e4"
+  THE `hearth_pbr` SHALL PROVE "Where the target is not wasm32, while a view holds a visible loaded irradiance volume, the Hearth PBR renderer shall add to each fragment the falloff-weighted normalised ambient cube sample of the volumes containing it, skipping for lightmapped meshes volumes with affects lightmapped meshes off, blending three sides by the squared normal components, times volume intensity, diffuse colour and diffuse occlusion, and add no environment map diffuse light to any fragment of that view."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/probe.rs:338; crates/bevy_pbr/src/light_probe/irradiance_volume.rs:161; crates/bevy_pbr/src/light_probe/irradiance_volume.wesl:17; crates/bevy_pbr/src/render/pbr_functions.wesl:697; crates/bevy_pbr/src/render/pbr_functions.wesl:710; crates/bevy_pbr/src/render/mesh.rs:441. Planned check: bash checks/requirement environment-lighting HTD-039 (no runner yet)."
+  covers "ac8fc564-2b11-4672-bc00-31afdef3e7e5" digest "sha256-ears-utf8-v1:d5c2800c4b560dfefa55efd798b2e395a18f7d510f8300fb500410bd271054a0"
 end
 
 requirement Htd040EnvironmentMapGenerationFromACubemap:
@@ -481,7 +481,7 @@ requirement Htd040EnvironmentMapGenerationFromACubemap:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/environment-lighting/spec.md#requirement-htd-040-environment-map-generation-from-a-cubemap"
   THE `hearth_pbr` SHALL PROVE "Where the GPU supports compute shaders and at least 6 storage textures per stage, when an entity holds a generated environment map light with a loaded source cubemap and no environment map light, the Hearth PBR renderer shall insert an environment map light with the same intensity, rotation and lightmap flag whose specular cubemap has the source size with log2 of that size plus 1 mips filtered by GGX sampling and whose 32 by 32 diffuse cubemap holds a cosine-weighted irradiance convolution."
-  note "Bevy v0.20.1 reference: crates/bevy_light/src/probe.rs:269; crates/bevy_pbr/src/light_probe/generate.rs:105; crates/bevy_pbr/src/light_probe/generate.rs:922; crates/bevy_pbr/src/light_probe/generate.rs:846; crates/bevy_pbr/src/light_probe/environment_filter.wesl:57; crates/bevy_pbr/src/light_probe/environment_filter.wesl:146. Planned check: bash checks/requirement environment-lighting HTD-040 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/probe.rs:269; crates/bevy_pbr/src/light_probe/generate.rs:105; crates/bevy_pbr/src/light_probe/generate.rs:922; crates/bevy_pbr/src/light_probe/generate.rs:846; crates/bevy_pbr/src/light_probe/environment_filter.wesl:57; crates/bevy_pbr/src/light_probe/environment_filter.wesl:146; crates/bevy_pbr/src/light_probe/generate.rs:400. Planned check: bash checks/requirement environment-lighting HTD-040 (no runner yet)."
   covers "bf838122-f46a-4c2a-889a-c071acce08fd" digest "sha256-ears-utf8-v1:1fcf709cdf7a78a9b09d3c59e0db113f53b1436257d96292d9d6e1022bd06609"
 end
 
@@ -517,7 +517,7 @@ requirement Htd043AtmospherePresets:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/environment-lighting/spec.md#requirement-htd-043-atmosphere-presets"
   THE `hearth_light` SHALL PROVE "When an atmosphere is built from the Earth or Mars preset, the Hearth light module shall set inner radius, outer radius and ground albedo to 6360000 m, 6460000 m and 0.3 for Earth or 3389500 m, 3509500 m and 0.1 for Mars, and keep the scattering medium handle the caller supplies."
-  note "Bevy v0.20.1 reference: crates/bevy_light/src/atmosphere.rs:37; crates/bevy_light/src/atmosphere.rs:74; crates/bevy_light/src/atmosphere.rs:91. Planned check: bash checks/requirement environment-lighting HTD-043 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/atmosphere.rs:37; crates/bevy_light/src/atmosphere.rs:60; crates/bevy_light/src/atmosphere.rs:74; crates/bevy_light/src/atmosphere.rs:91. Planned check: bash checks/requirement environment-lighting HTD-043 (no runner yet)."
   covers "685f294e-d232-490b-9f28-c087b09f3bdb" digest "sha256-ears-utf8-v1:97e35ef58dbe4ce747c40ebbf115cae6e8ccb438b8bd496debab3f933f7be29f"
 end
 
@@ -540,9 +540,9 @@ requirement Htd045ProceduralAtmosphereRendering:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/environment-lighting/spec.md#requirement-htd-045-procedural-atmosphere-rendering"
-  THE `hearth_pbr` SHALL PROVE "Where the GPU supports compute shaders and Rgba16Float storage textures, while a 3D camera holds atmosphere settings and an atmosphere entity exists, the Hearth PBR renderer shall compute the transmittance, multiscattering, sky-view and aerial-view lookup tables each frame from the atmosphere nearest the camera and, after the opaque pass, blend sky light into far-depth pixels and aerial perspective into other pixels, ray marching instead in raymarched mode."
+  THE `hearth_pbr` SHALL PROVE "Where the GPU supports compute shaders, Rgba16Float storage textures and at least 1 storage texture per stage, while a 3D camera holds atmosphere settings and an atmosphere entity exists, the Hearth PBR renderer shall compute the transmittance, multiscattering, sky-view and aerial-view lookup tables each frame from the atmosphere nearest the camera and, after the opaque pass, blend sky light into far-depth pixels and aerial perspective into other pixels, ray marching instead in raymarched mode."
   note "Bevy v0.20.1 reference: crates/bevy_pbr/src/atmosphere/mod.rs:99; crates/bevy_pbr/src/atmosphere/mod.rs:207; crates/bevy_pbr/src/atmosphere/mod.rs:423; crates/bevy_pbr/src/atmosphere/node.rs:23; crates/bevy_pbr/src/atmosphere/render_sky.wesl:49. Planned check: bash checks/requirement environment-lighting HTD-045 (no runner yet)."
-  covers "89e2c153-814c-489b-bdd9-da9a3b42eab0" digest "sha256-ears-utf8-v1:9420ecf12c622f1e028cb4c150d67f977dfa9b6e34e60c125ddbc3a819567eee"
+  covers "89e2c153-814c-489b-bdd9-da9a3b42eab0" digest "sha256-ears-utf8-v1:9d01f872d363d89ff308a09da6f50be9d0ed64826c20af4add3db8a9aea2c706"
 end
 
 requirement Htd046AtmosphereEnvironmentMap:
@@ -552,9 +552,9 @@ requirement Htd046AtmosphereEnvironmentMap:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/environment-lighting/spec.md#requirement-htd-046-atmosphere-environment-map"
-  THE `hearth_pbr` SHALL PROVE "When a camera or light probe receives an atmosphere environment map light, the Hearth PBR renderer shall create an Rgba16Float cubemap of the validated size, render the view atmosphere into its six faces each frame, and attach a generated environment map light over it with the given intensity and lightmap flag and identity rotation."
-  note "Bevy v0.20.1 reference: crates/bevy_light/src/probe.rs:306; crates/bevy_pbr/src/atmosphere/environment.rs:207; crates/bevy_pbr/src/atmosphere/environment.rs:270; crates/bevy_pbr/src/atmosphere/environment.rs:283. Planned check: bash checks/requirement environment-lighting HTD-046 (no runner yet)."
-  covers "60ac0bdc-3014-44d6-8e2d-0025ed1246c1" digest "sha256-ears-utf8-v1:c098a8f026338b40642115ca4a02ee3ae1068bf5b0b87c8144ab5f732fe28b4b"
+  THE `hearth_pbr` SHALL PROVE "When a camera or light probe receives an atmosphere environment map light, the Hearth PBR renderer shall create an Rgba16Float cubemap of the validated size, render the view atmosphere into its six faces each frame with size divided by 8, rounded down, workgroups per axis, and attach a generated environment map light over it with the given intensity and lightmap flag and identity rotation."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/probe.rs:306; crates/bevy_pbr/src/atmosphere/environment.rs:207; crates/bevy_pbr/src/atmosphere/environment.rs:270; crates/bevy_pbr/src/atmosphere/environment.rs:283; crates/bevy_pbr/src/atmosphere/environment.rs:333; crates/bevy_pbr/src/atmosphere/mod.rs:119. Planned check: bash checks/requirement environment-lighting HTD-046 (no runner yet)."
+  covers "60ac0bdc-3014-44d6-8e2d-0025ed1246c1" digest "sha256-ears-utf8-v1:a54076a364bad735dfe24cdcd2c99b1beea08c34eaeeeb56a95924a1b8aadc6a"
 end
 
 requirement Htd047AtmosphereEnvironmentMapSizeCheck:
@@ -565,7 +565,7 @@ requirement Htd047AtmosphereEnvironmentMapSizeCheck:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/environment-lighting/spec.md#requirement-htd-047-atmosphere-environment-map-size-check"
   THE `hearth_pbr` SHALL PROVE "If an atmosphere environment map size is not a power of two in an axis, then the Hearth PBR renderer shall round that axis up to the next power of two, with a minimum of 1, and log a warning."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/atmosphere/environment.rs:191. Planned check: bash checks/requirement environment-lighting HTD-047 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/atmosphere/environment.rs:191; crates/bevy_pbr/src/atmosphere/environment.rs:233. Planned check: bash checks/requirement environment-lighting HTD-047 (no runner yet)."
   covers "0f0f10f9-d310-439e-91f9-2cd3ef12fd2b" digest "sha256-ears-utf8-v1:a5f3cc6b24e4068490e831733286f583eb939217321ca8f5101c835d96abe46e"
 end
 
@@ -576,9 +576,9 @@ requirement Htd048StandardMaterialDefaults:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-materials/spec.md#requirement-htd-048-standard-material-defaults"
-  THE `hearth_pbr` SHALL PROVE "When a standard material is created with default values, the Hearth PBR renderer shall set a white base colour, black emissive, a perceptual roughness of 0.5, a metallic value of 0, a reflectance of 0.5, an index of refraction of 1.5, back-face culling and the opaque alpha mode."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/pbr_material.rs:858; crates/bevy_pbr/src/pbr_material.rs:863; crates/bevy_pbr/src/pbr_material.rs:871; crates/bevy_pbr/src/pbr_material.rs:895; crates/bevy_pbr/src/pbr_material.rs:936. Planned check: bash checks/requirement pbr-materials HTD-048 (no runner yet)."
-  covers "5c191d58-aebf-409e-a534-0920891e85a8" digest "sha256-ears-utf8-v1:8ffa5a39bfad161b247e91ffce7922b65cd89dab857aa8de7491f6b9a273f4f5"
+  THE `hearth_pbr` SHALL PROVE "When a standard material is created with default values, the Hearth PBR renderer shall set a white base colour, black emissive, perceptual roughness 0.5, metallic 0, reflectance 0.5, index of refraction 1.5, back-face culling and the opaque alpha mode."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/pbr_material.rs:858; crates/bevy_pbr/src/pbr_material.rs:863; crates/bevy_pbr/src/pbr_material.rs:871; crates/bevy_pbr/src/pbr_material.rs:895; crates/bevy_pbr/src/pbr_material.rs:933; crates/bevy_pbr/src/pbr_material.rs:936. Planned check: bash checks/requirement pbr-materials HTD-048 (no runner yet)."
+  covers "5c191d58-aebf-409e-a534-0920891e85a8" digest "sha256-ears-utf8-v1:83d5bcff45b13f81d951af574ecc6ccfce095b42aa88d93f164e9363740b82a6"
 end
 
 requirement Htd049StandardMaterialFromAColour:
@@ -588,9 +588,9 @@ requirement Htd049StandardMaterialFromAColour:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-materials/spec.md#requirement-htd-049-standard-material-from-a-colour"
-  THE `hearth_pbr` SHALL PROVE "When a standard material is created from a colour, the Hearth PBR renderer shall use that colour as the base colour, choose the blend alpha mode for a colour alpha below 1 and the opaque alpha mode for any other alpha, and keep every other field at its default."
+  THE `hearth_pbr` SHALL PROVE "When a standard material is created from a colour, the Hearth PBR renderer shall use it as the base colour, pick the blend alpha mode for alpha below 1 and otherwise the opaque one, and keep every other field at its default."
   note "Bevy v0.20.1 reference: crates/bevy_pbr/src/pbr_material.rs:853; crates/bevy_pbr/src/pbr_material.rs:950; crates/bevy_pbr/src/pbr_material.rs:954. Planned check: bash checks/requirement pbr-materials HTD-049 (no runner yet)."
-  covers "b23f2b4e-d60a-4c63-8850-d9d04a05c1fb" digest "sha256-ears-utf8-v1:1fde552c8aa8d3e49498c2dbd43d7253c9a7a1bf5b15b0f19b121bff805f63c7"
+  covers "b23f2b4e-d60a-4c63-8850-d9d04a05c1fb" digest "sha256-ears-utf8-v1:59268ca386fce06638a596b39f8c5f5b4bf6a62d4ef8aa0087042720c35dc85f"
 end
 
 requirement Htd050UVTransformFlips:
@@ -600,9 +600,9 @@ requirement Htd050UVTransformFlips:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-materials/spec.md#requirement-htd-050-uv-transform-flips"
-  THE `hearth_pbr` SHALL PROVE "When a standard material is flipped horizontally or vertically, the Hearth PBR renderer shall pre-multiply its UV transform by the flip transform that maps u to 1 minus u or v to 1 minus v, applying the horizontal flip before the vertical one."
+  THE `hearth_pbr` SHALL PROVE "When a standard material is flipped horizontally or vertically, the Hearth PBR renderer shall pre-multiply its UV transform by the flip that maps u to 1 minus u or v to 1 minus v, horizontal before vertical."
   note "Bevy v0.20.1 reference: crates/bevy_pbr/src/pbr_material.rs:797; crates/bevy_pbr/src/pbr_material.rs:805; crates/bevy_pbr/src/pbr_material.rs:835; crates/bevy_pbr/src/pbr_material.rs:839; crates/bevy_pbr/src/pbr_material.rs:847. Planned check: bash checks/requirement pbr-materials HTD-050 (no runner yet)."
-  covers "2be2f132-ba28-4e9a-a998-d45d19f97255" digest "sha256-ears-utf8-v1:d6ab5fb62bae7e9e306069b0d19e1f2c1611168d7d407fd14357fddcef1186f4"
+  covers "2be2f132-ba28-4e9a-a998-d45d19f97255" digest "sha256-ears-utf8-v1:341468eea88523e1efda27d1fda1cf110792275f2482fd5c490e37bc5c0805a9"
 end
 
 requirement Htd051StandardMaterialShaderData:
@@ -624,9 +624,9 @@ requirement Htd052PBRLightingModel:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-materials/spec.md#requirement-htd-052-pbr-lighting-model"
-  THE `hearth_pbr` SHALL PROVE "When a mesh with a lit standard material is shaded by a directional, point or spot light, the Hearth PBR renderer shall add Burley diffuse to a GGX specular lobe with correlated Smith visibility, Schlick Fresnel with F0 mixed from 0.16 times reflectance squared toward base colour by metallic, and multiscatter compensation, with perceptual roughness clamped to 0.089 through 1, the normal map applied to the shading normal, occlusion applied to indirect light and emissive light added."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/pbr_lighting.wesl:405; crates/bevy_pbr/src/render/pbr_lighting.wesl:510; crates/bevy_pbr/src/render/pbr_lighting.wesl:546; crates/bevy_pbr/src/render/pbr_functions.wesl:284; crates/bevy_pbr/src/render/pbr_lighting.wesl:861. Planned check: bash checks/requirement pbr-materials HTD-052 (no runner yet)."
-  covers "06eb51b1-7b3c-407c-8502-9b023066317e" digest "sha256-ears-utf8-v1:6570b684b9d5115dbf2ffdf441bd0df8a99093417fc7ce0c846ce1c4a6b04170"
+  THE `hearth_pbr` SHALL PROVE "When a lit standard material is shaded by a directional, point or spot light, the Hearth PBR renderer shall add Burley diffuse to GGX specular with correlated Smith visibility, Schlick Fresnel with F0 mixed from 0.16 times the squared tinted reflectance toward base colour by metallic and multiscatter compensation, clamp perceptual roughness to 0.089 through 1, apply the normal map to the shading normal and occlusion to indirect light, and add emissive light."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/pbr_lighting.wesl:405; crates/bevy_pbr/src/render/pbr_lighting.wesl:510; crates/bevy_pbr/src/render/pbr_lighting.wesl:546; crates/bevy_pbr/src/render/pbr_functions.wesl:284; crates/bevy_pbr/src/render/pbr_lighting.wesl:861; crates/bevy_pbr/src/pbr_material.rs:1221. Planned check: bash checks/requirement pbr-materials HTD-052 (no runner yet)."
+  covers "06eb51b1-7b3c-407c-8502-9b023066317e" digest "sha256-ears-utf8-v1:9b1f8d9b0ecbc164ada795e5f50c66fb4a821744c4ec561b648978eba5995fe6"
 end
 
 requirement Htd053PBRLookupTextures:
@@ -636,9 +636,9 @@ requirement Htd053PBRLookupTextures:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-materials/spec.md#requirement-htd-053-pbr-lookup-textures"
-  THE `hearth_pbr` SHALL PROVE "When the PBR plugin is built, the Hearth PBR renderer shall insert each blue-noise, area-light and DFG lookup resource that is not already present, using the embedded texture of each enabled lookup feature and otherwise a 1x1 magenta blue-noise placeholder, a 1x1x2 zero area-light placeholder or an empty DFG handle."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/lib.rs:271; crates/bevy_pbr/src/lib.rs:293; crates/bevy_pbr/src/lib.rs:323; crates/bevy_pbr/src/lib.rs:349; crates/bevy_pbr/src/lib.rs:444. Planned check: bash checks/requirement pbr-materials HTD-053 (no runner yet)."
-  covers "2f924681-4aca-49c2-8684-17b9d7940ec8" digest "sha256-ears-utf8-v1:0c242c8ef93a13cec836671db38d1715375e341373554fbea622ed19cb0e9852"
+  THE `hearth_pbr` SHALL PROVE "When the PBR plugin is built, the Hearth PBR renderer shall insert each blue-noise, area-light and DFG lookup resource that the render world does not report as added since its last change tick, using the embedded texture of each enabled lookup feature or else a 1x1 magenta blue-noise image, a 1x1x2 zero area-light image or an empty DFG handle."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/lib.rs:271; crates/bevy_pbr/src/lib.rs:293; crates/bevy_pbr/src/lib.rs:323; crates/bevy_pbr/src/lib.rs:349; crates/bevy_pbr/src/lib.rs:444; crates/bevy_pbr/src/lib.rs:467; crates/bevy_pbr/src/render/pbr_lighting.wesl:527; crates/bevy_ecs/src/world/mod.rs:2209. Planned check: bash checks/requirement pbr-materials HTD-053 (no runner yet)."
+  covers "2f924681-4aca-49c2-8684-17b9d7940ec8" digest "sha256-ears-utf8-v1:e1063a8b1ccb8cb035516c6fd0561f18339fc337daa48b28460ab8f57befb0b2"
 end
 
 requirement Htd054MaterialTraitAndPlugin:
@@ -648,9 +648,9 @@ requirement Htd054MaterialTraitAndPlugin:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-materials/spec.md#requirement-htd-054-material-trait-and-plugin"
-  THE `hearth_pbr` SHALL PROVE "When a material plugin is added for a material type, the Hearth PBR renderer shall draw every visible mesh entity that holds a mesh-material component of that type with the material vertex and fragment shaders or the default mesh shaders, the material alpha mode and the material bind group at index 3."
+  THE `hearth_pbr` SHALL PROVE "When a material plugin is added for a material type, the Hearth PBR renderer shall draw each visible mesh entity holding a mesh-material component of that type with the material vertex and fragment shaders or else the default mesh shaders, the material alpha mode and the material bind group at index 3."
   note "Bevy v0.20.1 reference: crates/bevy_pbr/src/material.rs:319; crates/bevy_pbr/src/material.rs:442; crates/bevy_pbr/src/material.rs:534; crates/bevy_pbr/src/material.rs:750; crates/bevy_pbr/src/material.rs:588. Planned check: bash checks/requirement pbr-materials HTD-054 (no runner yet)."
-  covers "7e959d54-5c8b-425c-95cc-e8ea1b3332ef" digest "sha256-ears-utf8-v1:519d97b6232a3d6b7557d023b2255f88907307854af458cd1da721e5d94f972b"
+  covers "7e959d54-5c8b-425c-95cc-e8ea1b3332ef" digest "sha256-ears-utf8-v1:26e4ae011301db4ed6a4dd05dd9025bc68b3f0519bdc4b4ddb4137f1537c66db"
 end
 
 requirement Htd055AlphaModePipelineKey:
@@ -672,9 +672,9 @@ requirement Htd056TonemappingPipelineKey:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-materials/spec.md#requirement-htd-056-tonemapping-pipeline-key"
-  THE `hearth_pbr` SHALL PROVE "When the tonemapping pipeline key is computed for a tonemapping method, the Hearth PBR renderer shall return the method bits of that tonemapping, giving the linear method for both none and linear, and add these bits to a view key only for a non-HDR view whose tonemapping is not none."
+  THE `hearth_pbr` SHALL PROVE "When the tonemapping pipeline key is computed, the Hearth PBR renderer shall return the method bits of the tonemapping, linear for both none and linear, and add them with the tonemap-in-shader bit to a view key only for a non-HDR view whose tonemapping is not none."
   note "Bevy v0.20.1 reference: crates/bevy_pbr/src/material.rs:705; crates/bevy_pbr/src/render/mesh.rs:485; crates/bevy_pbr/src/render/mesh.rs:490; crates/bevy_render/src/view/mod.rs:339. Planned check: bash checks/requirement pbr-materials HTD-056 (no runner yet)."
-  covers "32909910-0ff2-4dbb-9f6f-153c2decefb4" digest "sha256-ears-utf8-v1:60ce46f5881c84b60fe6adbca7d786cb38a837db3d2fd537b644b84cc94d00c1"
+  covers "32909910-0ff2-4dbb-9f6f-153c2decefb4" digest "sha256-ears-utf8-v1:ef6e1ac2250d4e92509611b19629f90b3420239538b4d1ff7ea25aa4834b426a"
 end
 
 requirement Htd057MaterialPipelineSpecialisationCache:
@@ -684,9 +684,9 @@ requirement Htd057MaterialPipelineSpecialisationCache:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-materials/spec.md#requirement-htd-057-material-pipeline-specialisation-cache"
-  THE `hearth_pbr` SHALL PROVE "When a mesh or material component or asset of an entity changes, or a view key changes, the Hearth PBR renderer shall drop and respecialise the cached pipeline of that entity, or of every entity in that view, and otherwise reuse the cached pipeline."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/material.rs:912; crates/bevy_pbr/src/material.rs:838; crates/bevy_pbr/src/material.rs:1048; crates/bevy_pbr/src/material.rs:1071; crates/bevy_pbr/src/material.rs:1176. Planned check: bash checks/requirement pbr-materials HTD-057 (no runner yet)."
-  covers "34ac0f1f-1ccb-4023-808e-72a77fdcaf27" digest "sha256-ears-utf8-v1:7bd9c1eac5183ce4d8eb116461d28cb65100faa5b90e929283ba57b3c6483cd5"
+  THE `hearth_pbr` SHALL PROVE "When the mesh or material component or asset of an entity changes or is removed, or a view key changes, the Hearth PBR renderer shall drop the cached pipeline of that entity, or of every entity in that view, respecialise each entity still holding both components, and otherwise reuse the cached pipeline."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/material.rs:912; crates/bevy_pbr/src/material.rs:949; crates/bevy_pbr/src/material.rs:838; crates/bevy_pbr/src/material.rs:1048; crates/bevy_pbr/src/material.rs:1071; crates/bevy_pbr/src/material.rs:1176. Planned check: bash checks/requirement pbr-materials HTD-057 (no runner yet)."
+  covers "34ac0f1f-1ccb-4023-808e-72a77fdcaf27" digest "sha256-ears-utf8-v1:767d8d66d115c4682718ce8c73c136de81fb297b31f0ced9d67a0c508799f415"
 end
 
 requirement Htd058MaterialMeshQueueingByPhase:
@@ -696,9 +696,9 @@ requirement Htd058MaterialMeshQueueingByPhase:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-materials/spec.md#requirement-htd-058-material-mesh-queueing-by-phase"
-  THE `hearth_pbr` SHALL PROVE "When material meshes are queued, the Hearth PBR renderer shall put opaque and alpha-to-coverage forward meshes in the opaque phase, masked forward meshes in the alpha-mask phase, transmissive meshes in the transmissive phase for views with screen-space transmission, and blended meshes in the transparent phase sorted back to front."
+  THE `hearth_pbr` SHALL PROVE "When material meshes are queued, the Hearth PBR renderer shall put forward opaque and alpha-to-coverage meshes in the opaque phase, forward masked meshes in the alpha-mask phase, meshes reading the transmission texture in the transmissive phase for views with screen-space transmission, and blended meshes in the transparent phase sorted back to front."
   note "Bevy v0.20.1 reference: crates/bevy_pbr/src/material.rs:1189; crates/bevy_pbr/src/material.rs:1301; crates/bevy_pbr/src/material.rs:1350; crates/bevy_pbr/src/material.rs:1749; crates/bevy_core_pipeline/src/core_3d/mod.rs:431. Planned check: bash checks/requirement pbr-materials HTD-058 (no runner yet)."
-  covers "d1a54249-596c-4315-a5e2-0e3c6c43a159" digest "sha256-ears-utf8-v1:b507cc7ac4f84664d95f11b663174f25234c89c9558bf2efa823e3d1deb23d91"
+  covers "d1a54249-596c-4315-a5e2-0e3c6c43a159" digest "sha256-ears-utf8-v1:016e14073b459848ffba89e57d11c5716fbab39669614afe3a13f85bbb539a12"
 end
 
 requirement Htd059DefaultOpaqueRendererMethod:
@@ -708,9 +708,9 @@ requirement Htd059DefaultOpaqueRendererMethod:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-materials/spec.md#requirement-htd-059-default-opaque-renderer-method"
-  THE `hearth_pbr` SHALL PROVE "The Hearth PBR renderer shall render each opaque or masked material with the renderer method that the material selects, resolving auto to the default opaque renderer method resource, which defaults to forward."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/material.rs:1466; crates/bevy_pbr/src/material.rs:1738; crates/bevy_material/src/opaque.rs:23; crates/bevy_pbr/src/pbr_material.rs:1425; crates/bevy_pbr/src/pbr_material.rs:1434. Planned check: bash checks/requirement pbr-materials HTD-059 (no runner yet)."
-  covers "71f60c66-e47e-4b27-8b4d-35d868fe9d92" digest "sha256-ears-utf8-v1:8f402029c6da0b5c14be7a1cd160eeaa85518e1d0fddd8fcfd6913445159ebaa"
+  THE `hearth_pbr` SHALL PROVE "The Hearth PBR renderer shall render each opaque or masked material with the renderer method that it selects, resolving auto to the default opaque renderer method resource (default forward), except that in a view with screen-space transmission a material reading the transmission texture goes to the transmissive phase."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/material.rs:1466; crates/bevy_pbr/src/material.rs:1738; crates/bevy_pbr/src/material.rs:1750; crates/bevy_material/src/opaque.rs:23; crates/bevy_pbr/src/pbr_material.rs:1425; crates/bevy_pbr/src/pbr_material.rs:1434. Planned check: bash checks/requirement pbr-materials HTD-059 (no runner yet)."
+  covers "71f60c66-e47e-4b27-8b4d-35d868fe9d92" digest "sha256-ears-utf8-v1:c6670f46426413f5fddafdb397a5e3b804d7e4a4a4bac5866c8c82d2f0ab1be8"
 end
 
 requirement Htd060ExtendedMaterials:
@@ -744,9 +744,9 @@ requirement Htd062GltfMaterialConversion:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-materials/spec.md#requirement-htd-062-gltf-material-conversion"
-  THE `hearth_pbr` SHALL PROVE "When a parsed glTF material is converted to a standard material, the Hearth PBR renderer shall copy its colours, factors, transmission, ior, attenuation, clearcoat, anisotropy, textures with their UV channels, double-sidedness, cull mode, unlit flag, alpha mode and UV transform, and take every other field from the defaults."
+  THE `hearth_pbr` SHALL PROVE "When a parsed glTF material is converted to a standard material, the Hearth PBR renderer shall copy its colours, factors, specular transmission, thickness, ior, attenuation, clearcoat, anisotropy, textures with their UV channels, double-sidedness, cull mode, unlit flag, alpha mode and UV transform, and take every other field, diffuse transmission included, from the defaults."
   note "Bevy v0.20.1 reference: crates/bevy_pbr/src/gltf.rs:33; crates/bevy_pbr/src/gltf.rs:97; crates/bevy_pbr/src/gltf.rs:132; crates/bevy_pbr/src/gltf.rs:152; crates/bevy_pbr/src/lib.rs:251. Planned check: bash checks/requirement pbr-materials HTD-062 (no runner yet)."
-  covers "e0f163fc-6522-460d-9d03-e84313e69dad" digest "sha256-ears-utf8-v1:1b89d4cbecba4769ba62813935ba6d6977859aac2f4a2d02da29f85debab76db"
+  covers "e0f163fc-6522-460d-9d03-e84313e69dad" digest "sha256-ears-utf8-v1:cc1e8f0f3804885def646742b168626bfcf7d4bfafebd56d37eaf4d37755dbe1"
 end
 
 requirement Htd063MaterialAllocatorDiagnostics:
@@ -757,7 +757,7 @@ requirement Htd063MaterialAllocatorDiagnostics:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-materials/spec.md#requirement-htd-063-material-allocator-diagnostics"
   THE `hearth_pbr` SHALL PROVE "Where the material allocator diagnostic plugin is added for a material type, the Hearth PBR renderer shall publish the slab count, slab byte size and allocation count of that type under material_allocator_slabs, material_allocator_slabs_size and material_allocator_allocations, each joined by a slash to the type name."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/diagnostic.rs:41; crates/bevy_pbr/src/diagnostic.rs:54; crates/bevy_pbr/src/diagnostic.rs:93; crates/bevy_pbr/src/diagnostic.rs:111; crates/bevy_diagnostic/src/diagnostic.rs:63. Planned check: bash checks/requirement pbr-materials HTD-063 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/diagnostic.rs:33; crates/bevy_pbr/src/diagnostic.rs:41; crates/bevy_pbr/src/diagnostic.rs:54; crates/bevy_pbr/src/diagnostic.rs:93; crates/bevy_pbr/src/diagnostic.rs:111; crates/bevy_diagnostic/src/diagnostic.rs:63. Planned check: bash checks/requirement pbr-materials HTD-063 (no runner yet)."
   covers "71f967cf-4012-4c93-bccb-3824a239d516" digest "sha256-ears-utf8-v1:8d780728b6224d9222e8c6f924663b5efa2b2a733cb713de03ee63973213f323"
 end
 
@@ -768,9 +768,9 @@ requirement Htd064ForwardDecals:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-materials/spec.md#requirement-htd-064-forward-decals"
-  THE `hearth_pbr` SHALL PROVE "While an entity holds a forward decal with a forward decal material and the camera has a depth prepass, the Hearth PBR renderer shall shift the decal quad UVs by the depth difference to the prepass surface and cap the alpha by 1 minus that distance over the depth fade factor, which defaults to 8 and is floored at 0.001."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/decal/forward.rs:65; crates/bevy_pbr/src/decal/forward.rs:109; crates/bevy_pbr/src/decal/forward.rs:155; crates/bevy_pbr/src/decal/forward.wesl:49; crates/bevy_pbr/src/render/pbr.wesl:111. Planned check: bash checks/requirement pbr-materials HTD-064 (no runner yet)."
-  covers "6ddc3ca5-5e28-41e1-a106-8d267028a409" digest "sha256-ears-utf8-v1:71985f16982d12bf583ebb1f96adeeabaa161b905d30c5b6d3d4e4c6bdeea5a7"
+  THE `hearth_pbr` SHALL PROVE "Where the render backend is not WebGL2 or the view has MSAA off, while an entity holds a forward decal with a forward decal material and the camera has a depth prepass, the Hearth PBR renderer shall shift the decal quad UVs by the depth difference to the prepass surface and cap the alpha by 1 minus that distance over the depth fade factor, which defaults to 8 and is floored at 0.001."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/decal/forward.rs:65; crates/bevy_pbr/src/decal/forward.rs:109; crates/bevy_pbr/src/decal/forward.rs:155; crates/bevy_pbr/src/decal/forward.wesl:49; crates/bevy_pbr/src/render/pbr.wesl:111; crates/bevy_pbr/src/render/mesh_view_bindings.rs:884. Planned check: bash checks/requirement pbr-materials HTD-064 (no runner yet)."
+  covers "6ddc3ca5-5e28-41e1-a106-8d267028a409" digest "sha256-ears-utf8-v1:4c744c4f81f55d2b2c8a3fb07b126111b84a63601da3fd2143143cddeefc7135"
 end
 
 requirement Htd065ClusteredDecals:
@@ -792,9 +792,9 @@ requirement Htd066MeshRenderPlugin:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-mesh-pipeline/spec.md#requirement-htd-066-mesh-render-plugin"
-  THE `hearth_pbr` SHALL PROVE "When the mesh render plugin is added, the Hearth PBR renderer shall extract every mesh entity whose view visibility is set into the render world each frame with its transform, its previous transform (defaulting to the current transform), its mesh flags and its material binding, building mesh uniforms on the GPU with GPU instance building enabled and GPU preprocessing available, and on the CPU in every other case."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/mesh.rs:116; crates/bevy_pbr/src/render/mesh.rs:249; crates/bevy_pbr/src/render/mesh.rs:258; crates/bevy_pbr/src/render/mesh.rs:1853; crates/bevy_pbr/src/render/mesh.rs:2167. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-066 (no runner yet)."
-  covers "85b8eb3b-0d5c-4c07-a793-ffd2b2ea5a38" digest "sha256-ears-utf8-v1:b72a765aede43d05d368c3fdc16a72f9b83bc692f640e7fb7d958b5e30a0cbe0"
+  THE `hearth_pbr` SHALL PROVE "When the mesh render plugin is added, the Hearth PBR renderer shall keep a render mesh instance with transform, previous transform, mesh flags and material binding for each mesh entity whose view visibility is set, on the GPU path (GPU instance building on, GPU preprocessing available) re-extracting only meshes with changed or removed components or queued for re-extraction, and on the CPU path re-extracting every visible mesh each frame, a missing previous transform set to the current one."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/mesh.rs:116; crates/bevy_pbr/src/render/mesh.rs:249; crates/bevy_pbr/src/render/mesh.rs:258; crates/bevy_pbr/src/render/mesh.rs:1853; crates/bevy_pbr/src/render/mesh.rs:1887; crates/bevy_pbr/src/render/mesh.rs:1953; crates/bevy_pbr/src/render/mesh.rs:2034; crates/bevy_pbr/src/render/mesh.rs:2167. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-066 (no runner yet)."
+  covers "85b8eb3b-0d5c-4c07-a793-ffd2b2ea5a38" digest "sha256-ears-utf8-v1:97e0094601db0d2dc6279eacc56ff58dcd732c9a46b809541b659002b0f16570"
 end
 
 requirement Htd067GPUCulledEntityTracking:
@@ -828,9 +828,9 @@ requirement Htd069MeshPipelineSpecialisation:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-mesh-pipeline/spec.md#requirement-htd-069-mesh-pipeline-specialisation"
-  THE `hearth_pbr` SHALL PROVE "When a mesh pipeline is specialised, the Hearth PBR renderer shall add vertex attributes and shader definitions for each vertex attribute present on the mesh layout, skinning definitions only for layouts with both joint indices and joint weights, morph target definitions for keys with morph targets, and view feature definitions from the key."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/mesh.rs:3390; crates/bevy_pbr/src/render/mesh.rs:3323; crates/bevy_pbr/src/render/mesh.rs:3327; crates/bevy_pbr/src/render/mesh.rs:2757; crates/bevy_pbr/src/render/mesh.rs:359. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-069 (no runner yet)."
-  covers "d341d3c6-69d9-4a57-91df-b8ebafec63d9" digest "sha256-ears-utf8-v1:91db4e845e72783a8165312007731e2d7b2534ab1638c615ad527cec5125844b"
+  THE `hearth_pbr` SHALL PROVE "When a mesh pipeline is specialised, the Hearth PBR renderer shall add a vertex input and shader definition, plus a compression definition for a compressed attribute, for each of the position, normal, first UV, second UV, tangent and colour attributes present on the layout, the joint inputs and SKINNED only when both joint indices and joint weights are present, MORPH_TARGETS for keys with morph targets and view feature definitions from the key, and no input or definition for other attributes."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/mesh.rs:3390; crates/bevy_pbr/src/render/mesh.rs:3323; crates/bevy_pbr/src/render/mesh.rs:3327; crates/bevy_pbr/src/render/mesh.rs:3403; crates/bevy_pbr/src/render/mesh.rs:2757; crates/bevy_pbr/src/render/mesh.rs:361. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-069 (no runner yet)."
+  covers "d341d3c6-69d9-4a57-91df-b8ebafec63d9" digest "sha256-ears-utf8-v1:c96102a9b7c89806086d8aa5fcedc4ca1f25b1c96c6a3a10997025c36b4097eb"
 end
 
 requirement Htd070MeshDrawCommandsAndBindGroups:
@@ -864,9 +864,9 @@ requirement Htd072MeshViewBindings:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-mesh-pipeline/spec.md#requirement-htd-072-mesh-view-bindings"
-  THE `hearth_pbr` SHALL PROVE "When a view is prepared, the Hearth PBR renderer shall bind the view uniform, lights, shadow maps, clusters, globals, light probes and visibility ranges, plus the fog, screen-space reflection, contact shadow and ambient occlusion data that the view uses, the prepass textures at bindings 20 to 23 on targets other than WebGL2 with MSAA, and for views that tonemap in the shader the tonemapping lookup texture and sampler at bindings 18 and 19."
+  THE `hearth_pbr` SHALL PROVE "When a view is prepared, the Hearth PBR renderer shall bind the view uniform, lights, shadow maps, clusters, globals, light probes and visibility ranges, plus the fog, screen-space reflection, contact shadow and ambient occlusion data that the view uses, the prepass textures at bindings 20 to 23 on every target except the WebGL2 render backend with a view using more than one MSAA sample, and for views that tonemap in the shader the tonemapping lookup texture and sampler at bindings 18 and 19."
   note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/mesh_view_bindings.rs:71; crates/bevy_pbr/src/render/mesh_view_bindings.rs:632; crates/bevy_pbr/src/render/mesh_view_bindings.rs:762; crates/bevy_pbr/src/render/mesh_view_bindings.rs:851; crates/bevy_pbr/src/render/mesh_view_bindings.rs:884. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-072 (no runner yet)."
-  covers "831a71c3-5c61-4a2f-af71-21c3c84cf234" digest "sha256-ears-utf8-v1:9e49a325f813dadcde6024a63404d10dd62eab1e3ea0c884b1ca86d05897b616"
+  covers "831a71c3-5c61-4a2f-af71-21c3c84cf234" digest "sha256-ears-utf8-v1:cea81a21d0ffe3d1ce9db09291ba6995fb2e5d07f89515757180d31ae01757e3"
 end
 
 requirement Htd073Skinning:
@@ -876,9 +876,9 @@ requirement Htd073Skinning:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-mesh-pipeline/spec.md#requirement-htd-073-skinning"
-  THE `hearth_pbr` SHALL PROVE "When a skinned mesh is rendered, the Hearth PBR renderer shall transform each vertex by the sum of up to 4 joint matrices, each the joint global transform times its inverse bind pose, scaled by the vertex joint weights, reading joints at the skin offset from storage buffers where supported and from a 256-joint uniform buffer otherwise."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/skin.rs:28; crates/bevy_pbr/src/render/skin.rs:171; crates/bevy_pbr/src/render/skin.rs:176; crates/bevy_pbr/src/render/skin.rs:410; crates/bevy_pbr/src/render/skinning.wesl:21. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-073 (no runner yet)."
-  covers "13faa866-a755-4252-bbd8-ea47e947d7f8" digest "sha256-ears-utf8-v1:52b57e0c632ffad60bab43868f2829ca3c4f65c239414a50d0c4310427f37b0c"
+  THE `hearth_pbr` SHALL PROVE "When a skinned mesh is rendered, the Hearth PBR renderer shall transform each vertex by the sum of its 4 joint matrices, each the joint global transform times its inverse bind pose, scaled by the vertex joint weights, reading joints from a storage buffer at the mesh skin index, or, where the device allows no storage buffers per shader stage as on the WebGL2 backend, from a 256-joint uniform buffer bound at the skin byte offset as a dynamic offset."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/skin.rs:28; crates/bevy_pbr/src/render/skin.rs:171; crates/bevy_render/src/lib.rs:625; crates/bevy_pbr/src/render/skin.rs:176; crates/bevy_pbr/src/render/skin.rs:410; crates/bevy_pbr/src/render/skinning.wesl:21; crates/bevy_pbr/src/render/mesh.rs:4621. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-073 (no runner yet)."
+  covers "13faa866-a755-4252-bbd8-ea47e947d7f8" digest "sha256-ears-utf8-v1:be271469b2553f0a3a206908f4afb85510f4807cabf647185a7d8e22b0ec4160"
 end
 
 requirement Htd074MorphTargets:
@@ -900,9 +900,9 @@ requirement Htd075GPUMeshPreprocessing:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-mesh-pipeline/spec.md#requirement-htd-075-gpu-mesh-preprocessing"
-  THE `hearth_pbr` SHALL PROVE "Where GPU instance building is enabled and the device supports GPU preprocessing, the Hearth PBR renderer shall build mesh uniforms and write indirect draw parameters on the GPU, frustum culling each instance without the no-frustum-culling flag on devices with GPU culling support, and running a late pass only for views with occlusion culling and a depth prepass."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/lib.rs:148; crates/bevy_pbr/src/render/gpu_preprocess.rs:502; crates/bevy_render/src/batching/gpu_preprocessing.rs:1583; crates/bevy_pbr/src/render/gpu_preprocess.rs:790; crates/bevy_pbr/src/render/gpu_preprocess.rs:1006. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-075 (no runner yet)."
-  covers "cca71c6b-1c9b-4cd6-aaec-f2de96c2dafc" digest "sha256-ears-utf8-v1:8ddf88dd438ae9a35a6375c1fc0bec8b5c69bf9829111feba9119b1a89444768"
+  THE `hearth_pbr` SHALL PROVE "Where GPU instance building is enabled and the device supports GPU preprocessing, the Hearth PBR renderer shall build mesh uniforms in a compute pass, and for views drawn indirectly, which need full GPU culling support and no no-indirect-drawing component, also frustum cull each instance without the no-frustum-culling flag and write indirect draw parameters, running a late pass only for such views with occlusion culling and a depth prepass."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/lib.rs:148; crates/bevy_pbr/src/render/gpu_preprocess.rs:502; crates/bevy_render/src/batching/gpu_preprocessing.rs:1583; crates/bevy_render/src/camera.rs:691; crates/bevy_pbr/src/render/gpu_preprocess.rs:790; crates/bevy_pbr/src/render/gpu_preprocess.rs:842; crates/bevy_pbr/src/render/mesh_preprocess.wesl:201; crates/bevy_pbr/src/render/gpu_preprocess.rs:1006. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-075 (no runner yet)."
+  covers "cca71c6b-1c9b-4cd6-aaec-f2de96c2dafc" digest "sha256-ears-utf8-v1:7407faf98af371ec4595968eb682ec982b069447a5da655692a5b1a10579c38f"
 end
 
 requirement Htd076CPUMeshBuildingFallback:
@@ -912,9 +912,9 @@ requirement Htd076CPUMeshBuildingFallback:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-mesh-pipeline/spec.md#requirement-htd-076-cpu-mesh-building-fallback"
-  THE `hearth_pbr` SHALL PROVE "If GPU instance building is disabled or the device lacks GPU preprocessing support (no compute shaders, the GL backend, or an excluded Android GPU), then the Hearth PBR renderer shall build mesh uniforms on the CPU and draw only meshes whose CPU view visibility is set."
-  note "Bevy v0.20.1 reference: crates/bevy_render/src/batching/gpu_preprocessing.rs:1583; crates/bevy_pbr/src/render/mesh.rs:249; crates/bevy_pbr/src/render/mesh.rs:298; crates/bevy_pbr/src/render/mesh.rs:1811; crates/bevy_pbr/src/render/gpu_preprocess.rs:502. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-076 (no runner yet)."
-  covers "211ba504-e6c4-4b5a-8883-0f9d90e35cfe" digest "sha256-ears-utf8-v1:985c263a5f3b7395ce315920330e9b7acd1cc6425b4970b7b76cd34199ebd2e8"
+  THE `hearth_pbr` SHALL PROVE "Where GPU instance building is disabled or the device lacks GPU preprocessing support, because the render backend is GL (including WebGL2), its maximum compute workgroup size is zero, or it is an Adreno 730 or older other than the 720 or a Mali with a driver below 48, the Hearth PBR renderer shall build mesh uniforms on the CPU, record no mesh preprocessing compute pass and draw only meshes whose CPU view visibility is set."
+  note "Bevy v0.20.1 reference: crates/bevy_render/src/batching/gpu_preprocessing.rs:1583; crates/bevy_render/src/batching/gpu_preprocessing.rs:1556; crates/bevy_render/src/batching/gpu_preprocessing.rs:1585; crates/bevy_pbr/src/render/mesh.rs:249; crates/bevy_pbr/src/render/mesh.rs:298; crates/bevy_pbr/src/render/mesh.rs:1811; crates/bevy_pbr/src/render/gpu_preprocess.rs:502. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-076 (no runner yet)."
+  covers "211ba504-e6c4-4b5a-8883-0f9d90e35cfe" digest "sha256-ears-utf8-v1:2d57fe0f7ea88406bce623653e8916eac572824588719c01785885b22b4787d6"
 end
 
 requirement Htd077WireframeSelection:
@@ -924,9 +924,9 @@ requirement Htd077WireframeSelection:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-mesh-pipeline/spec.md#requirement-htd-077-wireframe-selection"
-  THE `hearth_pbr` SHALL PROVE "While the wireframe config is global, the Hearth PBR renderer shall draw a wireframe for every visible 3D mesh without the no-wireframe component and for every mesh with the wireframe component, and otherwise only for visible meshes with the wireframe component."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/wireframe.rs:904; crates/bevy_pbr/src/wireframe.rs:1223; crates/bevy_pbr/src/wireframe.rs:1266; crates/bevy_pbr/src/wireframe.rs:1029. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-077 (no runner yet)."
-  covers "ee46188d-296d-4d82-94c7-837f1c9dcadf" digest "sha256-ears-utf8-v1:5d7aa4a4fc8c4ca62d7bde9b5174d8d10e0f8d8eeb4a93eb71b0e42361bf6075"
+  THE `hearth_pbr` SHALL PROVE "While the wireframe config is global, the Hearth PBR renderer shall draw a wireframe for every visible 3D mesh without the no-wireframe component, and otherwise only for visible meshes with the wireframe component."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/wireframe.rs:904; crates/bevy_pbr/src/wireframe.rs:1223; crates/bevy_pbr/src/wireframe.rs:1266; crates/bevy_pbr/src/wireframe.rs:1029; crates/bevy_pbr/src/wireframe.rs:1041. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-077 (no runner yet)."
+  covers "ee46188d-296d-4d82-94c7-837f1c9dcadf" digest "sha256-ears-utf8-v1:1ba95055fc9dcf7cbcef92da8d27f359e4488c151eb6ce6e9b57ca3ac03642bb"
 end
 
 requirement Htd078WireframeAppearance:
@@ -936,9 +936,9 @@ requirement Htd078WireframeAppearance:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-mesh-pipeline/spec.md#requirement-htd-078-wireframe-appearance"
-  THE `hearth_pbr` SHALL PROVE "When a wireframe is drawn, the Hearth PBR renderer shall take its colour, line width, topology and x-ray mode from the entity wireframe components, falling back to the config defaults, draw lines wider than one pixel or quad topology by vertex pulling, and in x-ray mode disable face culling, depth writes and depth testing."
+  THE `hearth_pbr` SHALL PROVE "When a wireframe is drawn, the Hearth PBR renderer shall take its colour, line width, topology and x-ray mode from the entity wireframe components, falling back to the config defaults, draw lines wider than one pixel or quad topology by vertex pulling, and in x-ray mode disable face culling and depth writes and set the depth compare to always."
   note "Bevy v0.20.1 reference: crates/bevy_pbr/src/wireframe.rs:1308; crates/bevy_pbr/src/wireframe.rs:743; crates/bevy_pbr/src/wireframe.rs:1574; crates/bevy_pbr/src/wireframe.rs:1699; crates/bevy_pbr/src/wireframe.rs:558. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-078 (no runner yet)."
-  covers "5f86425c-8dbf-49af-b66d-02d73a12e971" digest "sha256-ears-utf8-v1:c2c071ddb129f724bd1d4f716d1817bf2757a31356da309f5d071016b44966cf"
+  covers "5f86425c-8dbf-49af-b66d-02d73a12e971" digest "sha256-ears-utf8-v1:47cf670f2296ce52998125b3a83c3a95bf7a422206d0cbcbd44ee4fda7e94f95"
 end
 
 requirement Htd079WireframeFeatureCheck:
@@ -949,7 +949,7 @@ requirement Htd079WireframeFeatureCheck:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-mesh-pipeline/spec.md#requirement-htd-079-wireframe-feature-check"
   THE `hearth_pbr` SHALL PROVE "If the device lacks line polygon mode or immediates support, then the Hearth PBR renderer shall log a warning naming the required features and leave the wireframe render systems unregistered."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/wireframe.rs:125; crates/bevy_pbr/src/wireframe.rs:130; crates/bevy_pbr/src/wireframe.rs:132. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-079 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/wireframe.rs:67; crates/bevy_pbr/src/wireframe.rs:125; crates/bevy_pbr/src/wireframe.rs:130; crates/bevy_pbr/src/wireframe.rs:132. Planned check: bash checks/requirement pbr-mesh-pipeline HTD-079 (no runner yet)."
   covers "8f7530c7-7eda-4981-8618-b5199d5e73d3" digest "sha256-ears-utf8-v1:378f9f49df07cb8fa0df2cbb194cced2878ede6712625ed8d5b1f184efc73b9a"
 end
 
@@ -972,9 +972,9 @@ requirement Htd081MotionVectorsFromPreviousTransforms:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-prepass-deferred/spec.md#requirement-htd-081-motion-vectors-from-previous-transforms"
-  THE `hearth_pbr` SHALL PROVE "When a motion vector prepass runs, the Hearth PBR renderer shall write each fragment motion as its current clip position minus its previous clip position, both from the unjittered view projection, using the mesh previous global transform captured in PreUpdate from the last frame, scaled by 0.5 in x and -0.5 in y."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/prepass/mod.rs:132; crates/bevy_pbr/src/prepass/mod.rs:196; crates/bevy_pbr/src/prepass/mod.rs:227; crates/bevy_pbr/src/prepass/mod.rs:783; crates/bevy_pbr/src/prepass/prepass.wesl:187. Planned check: bash checks/requirement pbr-prepass-deferred HTD-081 (no runner yet)."
-  covers "7cce8287-8ebc-46d8-aa42-ff60d91d532c" digest "sha256-ears-utf8-v1:1a896077161e5d6a35fc0bb2f835513542d24126deddf21f2cd271732d1aa757"
+  THE `hearth_pbr` SHALL PROVE "When a motion vector prepass runs, the Hearth PBR renderer shall write each fragment motion as its current clip position minus its previous clip position, both from the unjittered view projection, using the mesh previous global transform captured in PreUpdate from the last frame on frames with an active 3D camera or shadow view, scaled by 0.5 in x and -0.5 in y."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/prepass/mod.rs:132; crates/bevy_pbr/src/prepass/mod.rs:196; crates/bevy_pbr/src/prepass/mod.rs:227; crates/bevy_pbr/src/prepass/mod.rs:236; crates/bevy_pbr/src/prepass/mod.rs:783; crates/bevy_pbr/src/prepass/prepass.wesl:187. Planned check: bash checks/requirement pbr-prepass-deferred HTD-081 (no runner yet)."
+  covers "7cce8287-8ebc-46d8-aa42-ff60d91d532c" digest "sha256-ears-utf8-v1:b687c75ac83ccb3547fa80ebb100ef2610a3fbd00b3bd931ce15200a1ce4cf86"
 end
 
 requirement Htd082DeferredLightingPass:
@@ -984,9 +984,9 @@ requirement Htd082DeferredLightingPass:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-prepass-deferred/spec.md#requirement-htd-082-deferred-lighting-pass"
-  THE `hearth_pbr` SHALL PROVE "While a camera uses deferred rendering, the Hearth PBR renderer shall shade each G-buffer pixel in a full-screen lighting pass restricted by depth test to pixels whose deferred lighting pass id equals the pass id, which defaults to 1."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/deferred/mod.rs:34; crates/bevy_pbr/src/deferred/mod.rs:123; crates/bevy_pbr/src/deferred/mod.rs:372; crates/bevy_pbr/src/deferred/mod.rs:412; crates/bevy_pbr/src/deferred/deferred_lighting.wesl:43. Planned check: bash checks/requirement pbr-prepass-deferred HTD-082 (no runner yet)."
-  covers "9bf5cf80-ab04-47c9-8844-8ee939e304fb" digest "sha256-ears-utf8-v1:8268aa12943258e138d5ea9e7751623e29674dafe56f4d3b8300ec82ee2b62ad"
+  THE `hearth_pbr` SHALL PROVE "While a camera uses deferred rendering, the Hearth PBR renderer shall shade each G-buffer pixel in a full-screen lighting pass restricted by an equal depth test to pixels whose material deferred lighting pass id equals that camera's own pass id, which defaults to 1."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/deferred/mod.rs:34; crates/bevy_pbr/src/deferred/mod.rs:123; crates/bevy_pbr/src/deferred/mod.rs:147; crates/bevy_pbr/src/deferred/mod.rs:372; crates/bevy_pbr/src/deferred/mod.rs:412; crates/bevy_pbr/src/deferred/deferred_lighting.wesl:43; crates/bevy_pbr/src/deferred/deferred_lighting.wesl:54; crates/bevy_pbr/src/pbr_material.rs:787; crates/bevy_core_pipeline/src/deferred/copy_deferred_lighting_id.wesl:15. Planned check: bash checks/requirement pbr-prepass-deferred HTD-082 (no runner yet)."
+  covers "9bf5cf80-ab04-47c9-8844-8ee939e304fb" digest "sha256-ears-utf8-v1:1f6e2e111a0791102b5cae29e2f748593e705e83167084fdf5c17ba00156c6d6"
 end
 
 requirement Htd083SkipDeferredLighting:
@@ -997,7 +997,7 @@ requirement Htd083SkipDeferredLighting:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-prepass-deferred/spec.md#requirement-htd-083-skip-deferred-lighting"
   THE `hearth_pbr` SHALL PROVE "While the render world camera entity holds the skip-deferred-lighting component, the Hearth PBR renderer shall remove that camera deferred lighting pipeline and leave the deferred lighting pass out for that camera."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/deferred/mod.rs:443; crates/bevy_pbr/src/deferred/mod.rs:473; crates/bevy_pbr/src/deferred/mod.rs:123. Planned check: bash checks/requirement pbr-prepass-deferred HTD-083 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/deferred/mod.rs:443; crates/bevy_pbr/src/deferred/mod.rs:471; crates/bevy_pbr/src/deferred/mod.rs:473; crates/bevy_pbr/src/deferred/mod.rs:123. Planned check: bash checks/requirement pbr-prepass-deferred HTD-083 (no runner yet)."
   covers "8028c4fc-b514-41eb-b4d6-a7de45f37501" digest "sha256-ears-utf8-v1:afb5582a61a7ceebb72eb008a16cdb1c0da4ab0bf6b9d2fb9464a22f3b9ec708"
 end
 
@@ -1032,9 +1032,9 @@ requirement Htd086SquaredAndColourFogFromVisibility:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-effects/spec.md#requirement-htd-086-squared-and-colour-fog-from-visibility"
-  THE `hearth_pbr` SHALL PROVE "When fog falloff is built from a visibility distance with the squared or colour variants, the Hearth PBR renderer shall produce exponential-squared density equal to the square root of the contrast density divided by the visibility, or atmospheric extinction equal to (1 minus each linear extinction channel) to the power e and inscattering equal to each linear inscattering channel to the power e, each times the contrast density and the colour alpha to the power e."
+  THE `hearth_pbr` SHALL PROVE "When fog falloff is built from a visibility distance with the squared or colour variants, the Hearth PBR renderer shall produce exponential-squared density equal to the square root of the quotient of the contrast density and the visibility, or atmospheric extinction equal to (1 minus each linear extinction channel) to the power e and inscattering equal to each linear inscattering channel to the power e, each times the contrast density and the colour alpha to the power e."
   note "Bevy v0.20.1 reference: crates/bevy_pbr/src/fog.rs:330; crates/bevy_pbr/src/fog.rs:339; crates/bevy_pbr/src/fog.rs:351; crates/bevy_pbr/src/fog.rs:371; crates/bevy_pbr/src/fog.rs:406. Planned check: bash checks/requirement pbr-effects HTD-086 (no runner yet)."
-  covers "6d8e382b-adea-4d4d-baac-f828a49c2c5c" digest "sha256-ears-utf8-v1:438d9333df94a3b728907ba5ab7322b2ff18344ea3a25bfe273d0c619d0cb6f5"
+  covers "6d8e382b-adea-4d4d-baac-f828a49c2c5c" digest "sha256-ears-utf8-v1:5b26adbab15b7cb0a6b9cbd5f9b6e4d8212de22f336457ad2e84603aa5bca833"
 end
 
 requirement Htd087DistanceFogRendering:
@@ -1044,9 +1044,9 @@ requirement Htd087DistanceFogRendering:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-effects/spec.md#requirement-htd-087-distance-fog-rendering"
-  THE `hearth_pbr` SHALL PROVE "While a camera holds distance fog, the Hearth PBR renderer shall blend each fragment of a material with fog enabled toward the fog colour, scaled by the fog colour alpha, by the falloff applied to the world-space distance from the camera, after adding to the fog colour the directional light colour times its alpha times the sum over directional lights of the clamped view-to-light alignment raised to the exponent, times light colour, exposure and shadow."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/fog.rs:50; crates/bevy_pbr/src/render/pbr_functions.wesl:866; crates/bevy_pbr/src/render/pbr_functions.wesl:986; crates/bevy_pbr/src/render/fog.wesl:27; crates/bevy_pbr/src/render/fog.wesl:64. Planned check: bash checks/requirement pbr-effects HTD-087 (no runner yet)."
-  covers "4962b9a3-3c98-4ef7-9a7f-a3a629c1a796" digest "sha256-ears-utf8-v1:91a665577e615e3995852daff9651ee4ca978132c796d1161351013479dd21ec"
+  THE `hearth_pbr` SHALL PROVE "While a camera holds distance fog, the Hearth PBR renderer shall add to the fog colour the directional light colour times its alpha times the sum over directional lights of the clamped view-to-light alignment raised to the exponent times light colour, exposure and shadow, then blend each fog-enabled material fragment toward it by the fog alpha times the falloff of the world-space camera distance, or for atmospheric falloff scale the fragment by one minus fog alpha times the extinction factor and add the colour times fog alpha and the inscattering factor."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/fog.rs:50; crates/bevy_pbr/src/render/pbr_functions.wesl:866; crates/bevy_pbr/src/render/pbr_functions.wesl:986; crates/bevy_pbr/src/render/fog.wesl:27; crates/bevy_pbr/src/render/fog.wesl:12; crates/bevy_pbr/src/render/fog.wesl:64. Planned check: bash checks/requirement pbr-effects HTD-087 (no runner yet)."
+  covers "4962b9a3-3c98-4ef7-9a7f-a3a629c1a796" digest "sha256-ears-utf8-v1:92bdd3b26c6ae81c91eed7135da761c0f2c2151372efe87b2e69fabf2d1cd5e7"
 end
 
 requirement Htd088VolumetricFogDefaults:
@@ -1068,9 +1068,9 @@ requirement Htd089VolumetricFogRendering:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-effects/spec.md#requirement-htd-089-volumetric-fog-rendering"
-  THE `hearth_pbr` SHALL PROVE "While a camera holds volumetric fog and at least one light holds a volumetric light component, the Hearth PBR renderer shall ray-march each fog volume after the main pass and before early post-processing with the configured step count, accumulating ambient light and light in-scattered from volumetric shadow-mapped directional, point and spot lights, and blend the result over the view target with source factor one and destination factor one minus source alpha."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/volumetric_fog/mod.rs:99; crates/bevy_pbr/src/volumetric_fog/render.rs:241; crates/bevy_pbr/src/volumetric_fog/render.rs:283; crates/bevy_pbr/src/volumetric_fog/render.rs:544; crates/bevy_pbr/src/render/light.rs:1786. Planned check: bash checks/requirement pbr-effects HTD-089 (no runner yet)."
-  covers "5056ddf2-fcb3-43c7-94bc-d5589c08fe27" digest "sha256-ears-utf8-v1:6bf3e117f372629732cbf887293d87525559d2dbbe63f4e3d04359b9123f8b50"
+  THE `hearth_pbr` SHALL PROVE "While a camera holds volumetric fog and any light holds a volumetric light component, the Hearth PBR renderer shall ray-march each fog volume between the main pass and early post-processing with the configured step count, adding ambient light and in-scatter from volumetric shadow-mapped point and spot lights and from the leading volumetric shadow-mapped directional lights on the camera's render layers, at most 10 (1 where the render backend is WebGL2) and the texture array layers over cascades per light, and blend over the view target with factors one and one minus source alpha."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/volumetric_fog/mod.rs:99; crates/bevy_pbr/src/volumetric_fog/render.rs:241; crates/bevy_pbr/src/volumetric_fog/render.rs:283; crates/bevy_pbr/src/volumetric_fog/render.rs:544; crates/bevy_pbr/src/render/light.rs:230; crates/bevy_pbr/src/render/light.rs:236; crates/bevy_pbr/src/render/light.rs:1172; crates/bevy_pbr/src/render/light.rs:1235; crates/bevy_pbr/src/render/light.rs:1289; crates/bevy_pbr/src/render/light.rs:1773; crates/bevy_pbr/src/render/light.rs:1786; crates/bevy_pbr/src/volumetric_fog/volumetric_fog.wesl:223. Planned check: bash checks/requirement pbr-effects HTD-089 (no runner yet)."
+  covers "5056ddf2-fcb3-43c7-94bc-d5589c08fe27" digest "sha256-ears-utf8-v1:f94f1215b6b4ac7d61a311d87d52fd1e06c7a045e58caf42e6732afe58a0f437"
 end
 
 requirement Htd090FogVolumeNearPlaneTest:
@@ -1092,9 +1092,9 @@ requirement Htd091ScreenSpaceAmbientOcclusion:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-effects/spec.md#requirement-htd-091-screen-space-ambient-occlusion"
-  THE `hearth_pbr` SHALL PROVE "While an active 3D camera with depth and normal prepasses and MSAA off holds screen-space ambient occlusion, the Hearth PBR renderer shall compute ambient occlusion before the main pass with the slice and samples-per-slice-side counts of the quality level, High (3, 3) by default, a radius of 0.7285 and an object thickness of 0.25 by default, and apply it to diffuse and specular indirect occlusion."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/ssao/mod.rs:56; crates/bevy_pbr/src/ssao/mod.rs:117; crates/bevy_pbr/src/ssao/mod.rs:170; crates/bevy_pbr/src/ssao/mod.rs:496; crates/bevy_pbr/src/render/pbr_fragment.wesl:541. Planned check: bash checks/requirement pbr-effects HTD-091 (no runner yet)."
-  covers "520af397-13d1-497f-b29a-e6d9289c587a" digest "sha256-ears-utf8-v1:557df5fdbcfd978fe3ba224bbaf9b69f8c3392cd3dd005aeaa7d01c8f3dccdd4"
+  THE `hearth_pbr` SHALL PROVE "Where the device allows at least 5 storage textures per shader stage, while an active 3D camera with depth and normal prepasses and MSAA off holds screen-space ambient occlusion, the Hearth PBR renderer shall compute ambient occlusion after the prepass and before the main pass with the slice and samples-per-slice-side counts of the quality level, High (3, 3) by default, a radius of 0.7285 and an object thickness of 0.25 by default, and apply it to diffuse and specular indirect occlusion."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/ssao/mod.rs:56; crates/bevy_pbr/src/ssao/mod.rs:117; crates/bevy_pbr/src/ssao/mod.rs:170; crates/bevy_pbr/src/ssao/mod.rs:496; crates/bevy_pbr/src/ssao/mod.rs:506; crates/bevy_pbr/src/render/pbr_fragment.wesl:541. Planned check: bash checks/requirement pbr-effects HTD-091 (no runner yet)."
+  covers "520af397-13d1-497f-b29a-e6d9289c587a" digest "sha256-ears-utf8-v1:66b81ef036f4ec1c1dfb0bb24d6ddf04baeb11de6d31d2beed7b61f58dd657d6"
 end
 
 requirement Htd092ScreenSpaceReflections:
@@ -1104,9 +1104,9 @@ requirement Htd092ScreenSpaceReflections:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-effects/spec.md#requirement-htd-092-screen-space-reflections"
-  THE `hearth_pbr` SHALL PROVE "While a camera holds screen-space reflections and depth prepass textures are supported, the Hearth PBR renderer shall ray-march the depth prepass after deferred lighting for G-buffer surfaces with 10 linear steps, 5 bisection steps, secant refinement and thickness 0.25 by default, add the hit colour weighted by a fade over perceptual roughness 0.08 to 0.12 and 0.55 to 0.6 by default, and use the environment map specular term where the ray misses."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/ssr/mod.rs:82; crates/bevy_pbr/src/ssr/mod.rs:215; crates/bevy_pbr/src/ssr/mod.rs:225; crates/bevy_pbr/src/ssr/mod.rs:460; crates/bevy_pbr/src/ssr.wesl:127. Planned check: bash checks/requirement pbr-effects HTD-092 (no runner yet)."
-  covers "922dd559-0ef7-4475-b443-0bbaf3dcd3eb" digest "sha256-ears-utf8-v1:73400f32417f609431e236552d82f0c3bb86d3b091b9feacf14ee215d5eabc86"
+  THE `hearth_pbr` SHALL PROVE "Where the render backend is not WebGL2, while a camera holds screen-space reflections, the Hearth PBR renderer shall after deferred lighting ray-march the depth prepass only for surfaces in the deferred G-buffer with 10 linear steps, 5 bisection steps, secant refinement and thickness 0.25 by default, add the hit colour weighted by a fade over perceptual roughness 0.08 to 0.12 and 0.55 to 0.6 by default, and add the environment map specular term scaled by one minus that fade on a hit and in full on a miss."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/ssr/mod.rs:82; crates/bevy_pbr/src/ssr/mod.rs:215; crates/bevy_pbr/src/ssr/mod.rs:225; crates/bevy_pbr/src/ssr/mod.rs:460; crates/bevy_pbr/src/ssr/mod.rs:62; crates/bevy_pbr/src/ssr.wesl:127; crates/bevy_pbr/src/ssr.wesl:317; crates/bevy_core_pipeline/src/core_3d/mod.rs:17. Planned check: bash checks/requirement pbr-effects HTD-092 (no runner yet)."
+  covers "922dd559-0ef7-4475-b443-0bbaf3dcd3eb" digest "sha256-ears-utf8-v1:605fc6efa5ee18e8b10bccc4ef33eaca93e53254f811788fba52fbef8d697b67"
 end
 
 requirement Htd093ScreenSpaceSpecularTransmission:
@@ -1141,7 +1141,7 @@ requirement Htd095MeshletAssetLoadErrors:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-meshlet/spec.md#requirement-htd-095-meshlet-asset-load-errors"
   THE `hearth_pbr` SHALL REFUSE "If a meshlet mesh file has the wrong magic number or a version other than 3, then the Hearth PBR renderer shall reject the load with a wrong-file-type error for the magic number or a wrong-version error that names the version found."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/meshlet/asset.rs:211; crates/bevy_pbr/src/meshlet/asset.rs:217; crates/bevy_pbr/src/meshlet/asset.rs:257. Planned check: bash checks/requirement pbr-meshlet HTD-095 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/meshlet/asset.rs:211; crates/bevy_pbr/src/meshlet/asset.rs:217; crates/bevy_pbr/src/meshlet/asset.rs:259; crates/bevy_pbr/src/meshlet/asset.rs:261. Planned check: bash checks/requirement pbr-meshlet HTD-095 (no runner yet)."
   covers "9bc2b65d-2634-4276-8fc8-5aa38215bf34" digest "sha256-ears-utf8-v1:cea3b16979ddb26da1576887bf0291f764bde28f58557f75dfd9589f879024bc"
 end
 
@@ -1153,7 +1153,7 @@ requirement Htd096MeshletMeshFromAMesh:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-meshlet/spec.md#requirement-htd-096-meshlet-mesh-from-a-mesh"
   THE `hearth_pbr` SHALL PROVE "Where the meshlet processor feature is enabled, when an indexed triangle-list mesh with exactly position, normal and UV attributes is converted to a meshlet mesh, the Hearth PBR renderer shall build meshlet clusters, a bounding volume hierarchy of simplified levels of detail with depth at least 1, and positions snapped to 1/2^x centimetre for the given quantisation factor x, whose recommended default is 4."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/meshlet/from_mesh.rs:32; crates/bevy_pbr/src/meshlet/from_mesh.rs:64; crates/bevy_pbr/src/meshlet/from_mesh.rs:204; crates/bevy_pbr/src/meshlet/from_mesh.rs:600. Planned check: bash checks/requirement pbr-meshlet HTD-096 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/meshlet/from_mesh.rs:32; crates/bevy_pbr/src/meshlet/from_mesh.rs:64; crates/bevy_pbr/src/meshlet/from_mesh.rs:204; crates/bevy_pbr/src/meshlet/from_mesh.rs:601; crates/bevy_pbr/src/meshlet/from_mesh.rs:959. Planned check: bash checks/requirement pbr-meshlet HTD-096 (no runner yet)."
   covers "bea16f20-70a8-4ac5-a610-d76c90435475" digest "sha256-ears-utf8-v1:ff7a78a60422e132c7cdef01692f043044be697725125e1855d857356c51e47a"
 end
 
@@ -1176,9 +1176,9 @@ requirement Htd098MeshletRendering:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-meshlet/spec.md#requirement-htd-098-meshlet-rendering"
-  THE `hearth_pbr` SHALL PROVE "While the meshlet plugin is active and a visible entity holds a meshlet mesh component, the Hearth PBR renderer shall cull its clusters on the GPU, rasterise visible clusters into a visibility buffer and shade them with the entity material in the main opaque pass, plus the prepass and deferred G-buffer passes for views with a normal, motion vector or deferred prepass."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/meshlet/mod.rs:201; crates/bevy_pbr/src/meshlet/mod.rs:249; crates/bevy_pbr/src/meshlet/visibility_buffer_raster_node.rs:21; crates/bevy_pbr/src/meshlet/material_shade_nodes.rs:29; crates/bevy_pbr/src/meshlet/material_shade_nodes.rs:115. Planned check: bash checks/requirement pbr-meshlet HTD-098 (no runner yet). Parity exception EXC-HTD-003 covers the wasm-gc target pending owner sign-off."
-  covers "559316af-cfd6-42eb-bd15-23cff4508c63" digest "sha256-ears-utf8-v1:61436c6335faf906e028d5e9e4b08300bb13840429f68e1b8390ab2ce739e610"
+  THE `hearth_pbr` SHALL PROVE "While the meshlet plugin is active and not disabled by HTD-100 or HTD-101, and a visible entity holds a meshlet mesh component, the Hearth PBR renderer shall cull its clusters on the GPU, rasterise visible clusters into a visibility buffer and shade them with the entity material in the main opaque pass, plus the prepass and deferred G-buffer passes for views with a normal, motion vector or deferred prepass."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/meshlet/mod.rs:201; crates/bevy_pbr/src/meshlet/mod.rs:249; crates/bevy_pbr/src/meshlet/visibility_buffer_raster_node.rs:21; crates/bevy_pbr/src/meshlet/material_shade_nodes.rs:29; crates/bevy_pbr/src/meshlet/material_shade_nodes.rs:115. Planned check: bash checks/requirement pbr-meshlet HTD-098 (no runner yet). Parity exception EXC-HTD-003 (modified by council ruling Q1/EXC-HTD-003) excludes GPU meshlet rendering where the render backend is WebGL2."
+  covers "559316af-cfd6-42eb-bd15-23cff4508c63" digest "sha256-ears-utf8-v1:2260045415b6950829b1f1fda6c7c501c6ad576d408ea88e59a3622a9410e01f"
 end
 
 requirement Htd099MeshletPersistentGPUBuffer:
@@ -1189,7 +1189,7 @@ requirement Htd099MeshletPersistentGPUBuffer:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-meshlet/spec.md#requirement-htd-099-meshlet-persistent-gpu-buffer"
   THE `hearth_pbr` SHALL PROVE "When meshlet data is queued for upload to a persistent GPU buffer, the Hearth PBR renderer shall place it in a free range of the buffer, extend the buffer by the larger of twice its current size and the data size for data that fits no free range, copy the old contents into the larger buffer before writing, and make a range reusable once it is marked unused."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/meshlet/persistent_buffer.rs:41; crates/bevy_pbr/src/meshlet/persistent_buffer.rs:52; crates/bevy_pbr/src/meshlet/persistent_buffer.rs:62; crates/bevy_pbr/src/meshlet/persistent_buffer.rs:85; crates/bevy_pbr/src/meshlet/persistent_buffer.rs:94. Planned check: bash checks/requirement pbr-meshlet HTD-099 (no runner yet). Parity exception EXC-HTD-003 covers the wasm-gc target pending owner sign-off."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/meshlet/persistent_buffer.rs:41; crates/bevy_pbr/src/meshlet/persistent_buffer.rs:52; crates/bevy_pbr/src/meshlet/persistent_buffer.rs:62; crates/bevy_pbr/src/meshlet/persistent_buffer.rs:85; crates/bevy_pbr/src/meshlet/persistent_buffer.rs:94. Planned check: bash checks/requirement pbr-meshlet HTD-099 (no runner yet). Parity exception EXC-HTD-003 (modified by council ruling Q1/EXC-HTD-003) excludes GPU meshlet rendering where the render backend is WebGL2."
   covers "7d65dbc7-a71e-4c52-88c6-1e95bb557b43" digest "sha256-ears-utf8-v1:21dce3e3e84b80428c9c1dcacba85a97cb20a90d57c9b2ce5a5e3968305a8c0c"
 end
 
@@ -1200,9 +1200,9 @@ requirement Htd100MeshletPluginRequirements:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-meshlet/spec.md#requirement-htd-100-meshlet-plugin-requirements"
-  THE `hearth_pbr` SHALL PROVE "If the device lacks any meshlet feature (64-bit texture atomics, texture atomics, 64-bit shader integers, subgroups, depth clip control or immediates) at render startup, then the Hearth PBR renderer shall log an error naming the missing features and exit the process with code 1."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/meshlet/mod.rs:120; crates/bevy_pbr/src/meshlet/mod.rs:217; crates/bevy_pbr/src/meshlet/mod.rs:221. Planned check: bash checks/requirement pbr-meshlet HTD-100 (no runner yet)."
-  covers "9077b665-dcfa-4713-9f84-962756138b84" digest "sha256-ears-utf8-v1:52411dfc7daabeece15248a4c078d26d10d716173a6ba90fa61c5ab24621fb33"
+  THE `hearth_pbr` SHALL PROVE "If the device lacks any meshlet feature (64-bit texture atomics, texture atomics, 64-bit shader integers, subgroups, depth clip control or immediates) at render startup, then the Hearth PBR renderer shall log one error naming the missing features, report meshlet rendering as disabled to the app, stop running the meshlet render systems and keep the process running."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/meshlet/mod.rs:120; crates/bevy_pbr/src/meshlet/mod.rs:174; crates/bevy_pbr/src/meshlet/mod.rs:217; crates/bevy_pbr/src/meshlet/mod.rs:220; crates/bevy_pbr/src/meshlet/mod.rs:224. Planned check: bash checks/requirement pbr-meshlet HTD-100 (no runner yet)."
+  covers "9077b665-dcfa-4713-9f84-962756138b84" digest "sha256-ears-utf8-v1:1f4aab7cc13f8c5576a3736ce31437131e657373452acda2979b8ff67a76e732"
 end
 
 requirement Htd101MeshletPluginWithMSAA:
@@ -1212,9 +1212,9 @@ requirement Htd101MeshletPluginWithMSAA:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/pbr-meshlet/spec.md#requirement-htd-101-meshlet-plugin-with-msaa"
-  THE `hearth_pbr` SHALL PROVE "If any 3D view uses MSAA other than off while the meshlet plugin is active, then the Hearth PBR renderer shall log an error that tells the user to add Msaa::Off to the camera and exit the process with code 1."
-  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/meshlet/mod.rs:249; crates/bevy_pbr/src/meshlet/mod.rs:260; crates/bevy_pbr/src/meshlet/mod.rs:261. Planned check: bash checks/requirement pbr-meshlet HTD-101 (no runner yet)."
-  covers "1170b038-1281-42f9-8207-4267730ed95e" digest "sha256-ears-utf8-v1:93695ac5903c13240ecd1038e9c6f51c5e8a3df00eb0060ba6799fa36957d6bd"
+  THE `hearth_pbr` SHALL PROVE "If any 3D view uses MSAA other than off while the meshlet plugin is active, then the Hearth PBR renderer shall log one error that tells the user to add Msaa::Off to the camera, report meshlet rendering as disabled to the app, stop running the meshlet render systems and keep the process running."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/meshlet/mod.rs:187; crates/bevy_pbr/src/meshlet/mod.rs:249; crates/bevy_pbr/src/meshlet/mod.rs:260; crates/bevy_pbr/src/meshlet/mod.rs:261; crates/bevy_pbr/src/meshlet/mod.rs:262. Planned check: bash checks/requirement pbr-meshlet HTD-101 (no runner yet)."
+  covers "1170b038-1281-42f9-8207-4267730ed95e" digest "sha256-ears-utf8-v1:a507251ca8511e08e413a9c4aef767404e6279b7801c8b342346390804d98d2d"
 end
 
 requirement Htd102GltfAssetContents:
@@ -1224,9 +1224,9 @@ requirement Htd102GltfAssetContents:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/gltf-loader/spec.md#requirement-htd-102-gltf-asset-contents"
-  THE `hearth_gltf` SHALL PROVE "When a glTF or GLB file loads, the Hearth glTF loader shall produce a glTF asset that holds handles to its scenes, meshes, nodes in index order, skins used by nodes, materials (none with material loading off) and animations (only with the bevy_animation feature and animation loading on), a name-to-handle map for each of these kinds holding the named items, the default scene named by the file or none, and the source document only with include source set."
+  THE `hearth_gltf` SHALL PROVE "When a glTF or GLB file loads, the Hearth glTF loader shall produce a glTF asset that holds handles to its scenes, meshes, nodes in index order, skins used by nodes in no guaranteed order, materials (none with material loading off) and animations (only with the bevy_animation feature and animation loading on), a name-to-handle map for each of these kinds holding the named items, the default scene named by the file or none, and the source document only with include source set."
   note "Bevy v0.20.1 reference: crates/bevy_gltf/src/assets.rs:18; crates/bevy_gltf/src/loader/mod.rs:247; crates/bevy_gltf/src/loader/mod.rs:679; crates/bevy_gltf/src/loader/mod.rs:1027; crates/bevy_gltf/src/loader/mod.rs:1151. Planned check: bash checks/requirement gltf-loader HTD-102 (no runner yet)."
-  covers "ff1f48fa-1d2c-4922-ab57-6fc5100ec23e" digest "sha256-ears-utf8-v1:223eafce857555f5e84c44a28069e539e6243af0910feb7e95b566f63838e17e"
+  covers "ff1f48fa-1d2c-4922-ab57-6fc5100ec23e" digest "sha256-ears-utf8-v1:0764efcb4dd78998be547aa0f9902c7f0e5acc084a4442449ffd2f0c8ad16bf2"
 end
 
 requirement Htd103GltfSubAssetTypes:
@@ -1260,9 +1260,9 @@ requirement Htd105GltfExtrasAndNames:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/gltf-loader/spec.md#requirement-htd-105-gltf-extras-and-names"
-  THE `hearth_gltf` SHALL PROVE "When a glTF scene, node, primitive or punctual light that carries extras or a name spawns, the Hearth glTF loader shall attach the raw extras JSON text and the name as components: scene name and extras on the scene root entity, node extras on the node entity, primitive, mesh and material extras and mesh and material names on each primitive entity, and light name and extras on the light entity."
-  note "Bevy v0.20.1 reference: crates/bevy_gltf/src/assets.rs:268; crates/bevy_gltf/src/loader/mod.rs:1086; crates/bevy_gltf/src/loader/mod.rs:1574; crates/bevy_gltf/src/loader/mod.rs:1718; crates/bevy_gltf/src/loader/mod.rs:1778. Planned check: bash checks/requirement gltf-loader HTD-105 (no runner yet)."
-  covers "025bc3d8-2cbf-4f58-b4f3-aebc11cea8d2" digest "sha256-ears-utf8-v1:a2f3a2e0b7fe16f979e0541508cb861080b807cdf0abfdd6b0cbaf1900cf06aa"
+  THE `hearth_gltf` SHALL PROVE "When a glTF scene, node, primitive or punctual light spawns, the Hearth glTF loader shall attach raw extras JSON text and names as components: scene name and extras on the scene root entity, node extras on the node entity, primitive, mesh and material extras and mesh and material names on each primitive entity, light name and extras on the light entity, and a Name of the scene name or SceneN, the node name or GltfNodeN, and the mesh name or Mesh joined by a dot to any material name."
+  note "Bevy v0.20.1 reference: crates/bevy_gltf/src/assets.rs:268; crates/bevy_gltf/src/loader/mod.rs:1086; crates/bevy_gltf/src/loader/mod.rs:1574; crates/bevy_gltf/src/loader/mod.rs:1718; crates/bevy_gltf/src/loader/mod.rs:1778; crates/bevy_gltf/src/loader/mod.rs:1050; crates/bevy_gltf/src/loader/gltf_ext/scene.rs:15; crates/bevy_gltf/src/loader/gltf_ext/mesh.rs:10. Planned check: bash checks/requirement gltf-loader HTD-105 (no runner yet)."
+  covers "025bc3d8-2cbf-4f58-b4f3-aebc11cea8d2" digest "sha256-ears-utf8-v1:627165075c372baa28a78ef685f37d1444a931683d20c8b31eed46495f22386a"
 end
 
 requirement Htd106GltfLoaderSettingsDefaults:
@@ -1320,9 +1320,9 @@ requirement Htd110GltfErrors:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/gltf-loader/spec.md#requirement-htd-110-gltf-errors"
-  THE `hearth_gltf` SHALL REFUSE "If a glTF file fails glTF validation, has an unsupported primitive mode, a missing binary blob, an undecodable base64 data URI, a buffer data URI of a MIME type other than application/octet-stream or application/gltf-buffer, an unresolvable buffer or image URI, an unreadable buffer file or an embedded image that fails to decode, then the Hearth glTF loader shall fail the load with the matching glTF error."
-  note "Bevy v0.20.1 reference: crates/bevy_gltf/src/loader/mod.rs:85; crates/bevy_gltf/src/loader/mod.rs:253; crates/bevy_gltf/src/loader/mod.rs:758; crates/bevy_gltf/src/loader/mod.rs:1201; crates/bevy_gltf/src/loader/mod.rs:1917. Planned check: bash checks/requirement gltf-loader HTD-110 (no runner yet)."
-  covers "81c85d97-03a6-42ff-a5fa-9241edb373ed" digest "sha256-ears-utf8-v1:43c8772b98f53c97da19746545eeeaac9fa7f2d28032590828537c65e980e53c"
+  THE `hearth_gltf` SHALL REFUSE "If a glTF file fails glTF validation, has an unsupported primitive mode, a missing binary blob, an undecodable base64 data URI, a buffer data URI of a MIME type other than application/octet-stream or application/gltf-buffer, an unresolvable buffer or image URI, a buffer or image URI that percent-decodes to invalid UTF-8, an unreadable buffer file or an embedded image that fails to decode, then the Hearth glTF loader shall fail the load with the matching glTF error."
+  note "Bevy v0.20.1 reference: crates/bevy_gltf/src/loader/mod.rs:85; crates/bevy_gltf/src/loader/mod.rs:253; crates/bevy_gltf/src/loader/mod.rs:758; crates/bevy_gltf/src/loader/mod.rs:1201; crates/bevy_gltf/src/loader/mod.rs:1917; crates/bevy_gltf/src/loader/mod.rs:1236; crates/bevy_gltf/src/loader/mod.rs:1927. Planned check: bash checks/requirement gltf-loader HTD-110 (no runner yet)."
+  covers "81c85d97-03a6-42ff-a5fa-9241edb373ed" digest "sha256-ears-utf8-v1:82588932f7765fef98eb66a4b88ba017f1f98c386c45b8df5ef15cf6554f868a"
 end
 
 requirement Htd111GltfBuffersFromCustomAssetSources:
@@ -1356,9 +1356,9 @@ requirement Htd113GltfVertexAttributes:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/gltf-loader/spec.md#requirement-htd-113-gltf-vertex-attributes"
-  THE `hearth_gltf` SHALL PROVE "When a glTF primitive attribute is converted, the Hearth glTF loader shall map POSITION, NORMAL, TANGENT, COLOR_0, TEXCOORD_0, TEXCOORD_1, JOINTS_0, WEIGHTS_0 and registered custom attribute names to mesh attributes, and skip with a warning, without failing the load, any attribute with a wrong format, failed access or unknown name."
-  note "Bevy v0.20.1 reference: crates/bevy_gltf/src/vertex_attributes.rs:264; crates/bevy_gltf/src/vertex_attributes.rs:280; crates/bevy_gltf/src/loader/mod.rs:763; crates/bevy_gltf/src/lib.rs:265. Planned check: bash checks/requirement gltf-loader HTD-113 (no runner yet)."
-  covers "1c9cddd7-0480-4a1a-85a4-1913aa2500c2" digest "sha256-ears-utf8-v1:ed495e9597b1fbfa59e7495fefcbe7b5cfb0284fd93223794546d2b955f9214d"
+  THE `hearth_gltf` SHALL PROVE "When a glTF primitive attribute is converted, the Hearth glTF loader shall map POSITION, NORMAL, TANGENT, COLOR_0, TEXCOORD_0, TEXCOORD_1, JOINTS_0, WEIGHTS_0 and registered custom attribute names to mesh attributes, and skip with a warning, without failing the load, any attribute with a wrong format, failed access or unknown name and any JOINTS_0 or WEIGHTS_0 of a mesh used by no skinned node."
+  note "Bevy v0.20.1 reference: crates/bevy_gltf/src/vertex_attributes.rs:264; crates/bevy_gltf/src/vertex_attributes.rs:280; crates/bevy_gltf/src/loader/mod.rs:763; crates/bevy_gltf/src/lib.rs:265; crates/bevy_gltf/src/loader/mod.rs:764. Planned check: bash checks/requirement gltf-loader HTD-113 (no runner yet)."
+  covers "1c9cddd7-0480-4a1a-85a4-1913aa2500c2" digest "sha256-ears-utf8-v1:f1b9ed0785248fe0ade003ec797a9891a3da926071c6af53961906b44568e15c"
 end
 
 requirement Htd114GltfCoordinateConversion:
@@ -1404,9 +1404,9 @@ requirement Htd117GltfExtensionHandlers:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/gltf-loader/spec.md#requirement-htd-117-gltf-extension-handlers"
-  THE `hearth_gltf` SHALL PROVE "When glTF extension handlers are registered in the glTF extension handler resource, the Hearth glTF loader shall give each load a fresh clone of every handler, call its hook once per processed root, animation, texture, material, primitive, mesh, node, light and completed scene whether or not the object carries extension data, and use a mesh supplied by a primitive hook in place of the decoded primitive."
-  note "Bevy v0.20.1 reference: crates/bevy_gltf/src/loader/extensions/mod.rs:34; crates/bevy_gltf/src/loader/extensions/mod.rs:62; crates/bevy_gltf/src/loader/mod.rs:260; crates/bevy_gltf/src/loader/mod.rs:739; crates/bevy_gltf/src/loader/mod.rs:1905. Planned check: bash checks/requirement gltf-loader HTD-117 (no runner yet)."
-  covers "f1aff7c0-9605-405f-8562-78cafb1e8155" digest "sha256-ears-utf8-v1:82259b8abbb357b657424407174f5eed56d583a1c2285c7409c3617c06008b43"
+  THE `hearth_gltf` SHALL PROVE "When glTF extension handlers are registered, the Hearth glTF loader shall give each load a fresh clone of every handler, call its hooks once per root, animation, texture, material asset, primitive, mesh, spawned primitive, node, light and completed scene and once for collected animations, even without extension data, call the material hook again for each scale-inverted or default material first created at scene spawn, and use a mesh a primitive hook supplies instead of decoding the primitive."
+  note "Bevy v0.20.1 reference: crates/bevy_gltf/src/loader/extensions/mod.rs:34; crates/bevy_gltf/src/loader/extensions/mod.rs:62; crates/bevy_gltf/src/loader/mod.rs:260; crates/bevy_gltf/src/loader/mod.rs:739; crates/bevy_gltf/src/loader/mod.rs:1905; crates/bevy_gltf/src/loader/mod.rs:598; crates/bevy_gltf/src/loader/mod.rs:1643; crates/bevy_gltf/src/loader/mod.rs:1658; crates/bevy_gltf/src/loader/mod.rs:1752. Planned check: bash checks/requirement gltf-loader HTD-117 (no runner yet)."
+  covers "f1aff7c0-9605-405f-8562-78cafb1e8155" digest "sha256-ears-utf8-v1:5451d75c0ef9580c0eae4a86ee6b14a6bb3459fca6e1460140b1b2c80514bc68"
 end
 
 requirement Htd118GltfMorphTargets:
@@ -1416,9 +1416,9 @@ requirement Htd118GltfMorphTargets:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/gltf-loader/spec.md#requirement-htd-118-gltf-morph-targets"
-  THE `hearth_gltf` SHALL PROVE "When a glTF primitive has morph targets, the Hearth glTF loader shall store each target position, normal and tangent displacement on the mesh with missing components as zero, take target names from any targetNames list in the mesh extras, and give the node entity morph weights from the mesh default weights padded with zeros to the largest primitive target count."
+  THE `hearth_gltf` SHALL PROVE "When a glTF primitive has morph targets, the Hearth glTF loader shall store each target position, normal and tangent displacement on the mesh with missing components as zero, take target names from any targetNames list in the mesh extras, and, with mesh loading on, give the node entity morph weights from the mesh default weights padded with zeros to the largest primitive target count."
   note "Bevy v0.20.1 reference: crates/bevy_gltf/src/loader/mod.rs:800; crates/bevy_gltf/src/loader/mod.rs:1699; crates/bevy_gltf/src/loader/mod.rs:1883; crates/bevy_gltf/src/loader/mod.rs:2058; crates/bevy_gltf/src/loader/mod.rs:2109. Planned check: bash checks/requirement gltf-loader HTD-118 (no runner yet)."
-  covers "a6271b7f-4947-4d32-9e6a-4ec5994088b3" digest "sha256-ears-utf8-v1:bf324b1b5a14b751202a220436a01cab5b58c15481caa3065880492376bdcc03"
+  covers "a6271b7f-4947-4d32-9e6a-4ec5994088b3" digest "sha256-ears-utf8-v1:d30c1b524f6cfa796c7390b736364573ea4ae517e564478caa0a439a9bcb4f68"
 end
 
 requirement Htd119GltfPunctualLights:
@@ -1428,9 +1428,9 @@ requirement Htd119GltfPunctualLights:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/gltf-loader/spec.md#requirement-htd-119-gltf-punctual-lights"
-  THE `hearth_gltf` SHALL PROVE "Where light loading is on, when a glTF node holds a KHR punctual light, the Hearth glTF loader shall spawn a child entity of the node entity with a matching directional, point or spot light whose colour is the glTF sRGB colour, directional illuminance equals the glTF intensity, point and spot intensity is 4 pi times the glTF intensity, range is the glTF range or else 20, and spot cone angles are the glTF inner and outer cone angles."
-  note "Bevy v0.20.1 reference: crates/bevy_gltf/src/loader/mod.rs:200; crates/bevy_gltf/src/loader/mod.rs:1766; crates/bevy_gltf/src/loader/mod.rs:1790; crates/bevy_gltf/src/loader/mod.rs:1813. Planned check: bash checks/requirement gltf-loader HTD-119 (no runner yet)."
-  covers "5f0e0b94-5e84-4ee2-816f-187d4ebd8fd4" digest "sha256-ears-utf8-v1:89e718088194de55ae89c40e02d1a9ac36a23212888af93b36e1eccf3e3c9c36"
+  THE `hearth_gltf` SHALL PROVE "Where light loading is on, when a glTF node holds a KHR punctual light, the Hearth glTF loader shall spawn a child entity of the node entity with a matching directional, point or spot light whose colour is the glTF sRGB colour, directional illuminance equals the glTF intensity, point and spot intensity is 4 pi times the glTF intensity, range is the glTF range or else 20, point and spot radius is 0, and spot cone angles are the glTF inner and outer cone angles."
+  note "Bevy v0.20.1 reference: crates/bevy_gltf/src/loader/mod.rs:200; crates/bevy_gltf/src/loader/mod.rs:1766; crates/bevy_gltf/src/loader/mod.rs:1790; crates/bevy_gltf/src/loader/mod.rs:1813; crates/bevy_gltf/src/loader/mod.rs:1798. Planned check: bash checks/requirement gltf-loader HTD-119 (no runner yet)."
+  covers "5f0e0b94-5e84-4ee2-816f-187d4ebd8fd4" digest "sha256-ears-utf8-v1:5995391bdaa7a7fe38cba58c14e2a39aeb2c9f8b3f9e9ec06b1f1cacb8f14803"
 end
 
 requirement Htd120GltfCameras:
@@ -1440,9 +1440,9 @@ requirement Htd120GltfCameras:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/gltf-loader/spec.md#requirement-htd-120-gltf-cameras"
-  THE `hearth_gltf` SHALL PROVE "Where camera loading is on, when a glTF node holds a camera, the Hearth glTF loader shall add to the node entity a 3D camera, active only for the first camera of the file, with a perspective projection from yfov, znear and the optional zfar and aspect ratio, or an orthographic projection from znear, zfar and a fixed horizontal viewport width of xmag."
-  note "Bevy v0.20.1 reference: crates/bevy_gltf/src/loader/mod.rs:198; crates/bevy_gltf/src/loader/mod.rs:1581; crates/bevy_gltf/src/loader/mod.rs:1597; crates/bevy_gltf/src/loader/mod.rs:1613. Planned check: bash checks/requirement gltf-loader HTD-120 (no runner yet)."
-  covers "049964ae-04cd-4244-92a7-07313d1706f9" digest "sha256-ears-utf8-v1:9fba2ac289442d350cfa0362501c769e3a766e648fad39e2ee2bafe9049f390b"
+  THE `hearth_gltf` SHALL PROVE "Where camera loading is on, when a glTF node holds a camera, the Hearth glTF loader shall add to the node entity a 3D camera, active only for the first camera spawned across the scenes of the file in scene and depth-first node order, with a perspective projection from yfov, znear and the optional zfar and aspect ratio, or an orthographic projection from znear, zfar and a fixed horizontal viewport width of xmag."
+  note "Bevy v0.20.1 reference: crates/bevy_gltf/src/loader/mod.rs:198; crates/bevy_gltf/src/loader/mod.rs:1581; crates/bevy_gltf/src/loader/mod.rs:1597; crates/bevy_gltf/src/loader/mod.rs:1613; crates/bevy_gltf/src/loader/mod.rs:1036. Planned check: bash checks/requirement gltf-loader HTD-120 (no runner yet)."
+  covers "049964ae-04cd-4244-92a7-07313d1706f9" digest "sha256-ears-utf8-v1:8b3ea4574323e926d5acdc5f718c624f5baa971b6d425878b5a35afc4d63d130"
 end
 
 requirement Htd121GltfAnimations:
@@ -1501,7 +1501,7 @@ requirement Htd125FXAAPass:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/anti-aliasing/spec.md#requirement-htd-125-fxaa-pass"
   THE `hearth_anti_alias` SHALL PROVE "While a 2D or 3D camera holds an FXAA component with enabled set, the Hearth anti-aliasing module shall run one full-screen FXAA pass from the post-process source to the post-process destination in the post-process set after tonemapping."
-  note "Bevy v0.20.1 reference: crates/bevy_anti_alias/src/fxaa/mod.rs:103; crates/bevy_anti_alias/src/fxaa/mod.rs:200; crates/bevy_anti_alias/src/fxaa/node.rs:13; crates/bevy_anti_alias/src/fxaa/node.rs:22. Planned check: bash checks/requirement anti-aliasing HTD-125 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_anti_alias/src/fxaa/mod.rs:105; crates/bevy_anti_alias/src/fxaa/mod.rs:109; crates/bevy_anti_alias/src/fxaa/mod.rs:200; crates/bevy_anti_alias/src/fxaa/node.rs:13; crates/bevy_anti_alias/src/fxaa/node.rs:22. Planned check: bash checks/requirement anti-aliasing HTD-125 (no runner yet)."
   covers "6a24906e-c14b-49ed-8355-c48edbc0e7cf" digest "sha256-ears-utf8-v1:28f74fc642daa9e24c9777401066c1eba227cb5ec66ff1523ea9b7567936eb89"
 end
 
@@ -1524,9 +1524,9 @@ requirement Htd127TemporalAntiAliasing:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/anti-aliasing/spec.md#requirement-htd-127-temporal-anti-aliasing"
-  THE `hearth_anti_alias` SHALL PROVE "While an active 3D camera holds temporal anti-aliasing with MSAA off, the Hearth anti-aliasing module shall jitter the projection by the 8-entry Halton (2, 3) sequence indexed by frame count, and in early post-processing blend the current frame with the motion-vector reprojected history, clipped by 3x3 YCoCg variance, at blend rate 0.1 and at least 0.015, ignoring the history on frames with reset set, which defaults to true and clears after each extraction."
-  note "Bevy v0.20.1 reference: crates/bevy_anti_alias/src/taa/mod.rs:113; crates/bevy_anti_alias/src/taa/mod.rs:126; crates/bevy_anti_alias/src/taa/mod.rs:136; crates/bevy_anti_alias/src/taa/mod.rs:330; crates/bevy_anti_alias/src/taa/mod.rs:353. Planned check: bash checks/requirement anti-aliasing HTD-127 (no runner yet)."
-  covers "e4da3932-563d-4df4-a865-d30d6b3ef701" digest "sha256-ears-utf8-v1:faa568c58ac9052944ffc09882cbf0737a59de9b57c7da20bef957620ddbcb7b"
+  THE `hearth_anti_alias` SHALL PROVE "Where the render backend is not WebGL2, while an active 3D camera holds TAA, the Hearth anti-aliasing module shall jitter the projection by the 8-entry Halton (2, 3) sequence by frame count and, with MSAA off, in early post-processing blend the frame into the motion-vector reprojected history clipped by 3x3 YCoCg variance, weighting it by 1 over history confidence clamped to 0.015 to 0.1, or 1 for off-screen history and on reset frames (reset defaults true and clears after extraction)."
+  note "Bevy v0.20.1 reference: crates/bevy_anti_alias/src/taa/mod.rs:72; crates/bevy_anti_alias/src/taa/mod.rs:115; crates/bevy_anti_alias/src/taa/mod.rs:126; crates/bevy_anti_alias/src/taa/mod.rs:136; crates/bevy_anti_alias/src/taa/mod.rs:330; crates/bevy_anti_alias/src/taa/mod.rs:353; crates/bevy_anti_alias/src/taa/taa.wesl:142; crates/bevy_anti_alias/src/taa/taa.wesl:177; crates/bevy_anti_alias/src/taa/taa.wesl:180; crates/bevy_anti_alias/src/taa/taa.wesl:191. Planned check: bash checks/requirement anti-aliasing HTD-127 (no runner yet)."
+  covers "e4da3932-563d-4df4-a865-d30d6b3ef701" digest "sha256-ears-utf8-v1:49c032ab9063d4a5da36df883fc6a30b7353f08aecb3ef20b19c648eda6a6a09"
 end
 
 requirement Htd128TAAWithMSAA:
@@ -1536,9 +1536,9 @@ requirement Htd128TAAWithMSAA:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/anti-aliasing/spec.md#requirement-htd-128-taa-with-msaa"
-  THE `hearth_anti_alias` SHALL PROVE "If a camera with temporal anti-aliasing has MSAA on, then the Hearth anti-aliasing module shall log the warning that temporal anti-aliasing requires MSAA to be disabled on each frame and skip the TAA pass."
-  note "Bevy v0.20.1 reference: crates/bevy_anti_alias/src/taa/mod.rs:136; crates/bevy_anti_alias/src/taa/mod.rs:152. Planned check: bash checks/requirement anti-aliasing HTD-128 (no runner yet)."
-  covers "42fd586c-4bc7-459b-b1b6-fcda6c4608c2" digest "sha256-ears-utf8-v1:ea537c18217680513c076acbde6f1ed016c17f2d8d77389dd816b100ca45da3c"
+  THE `hearth_anti_alias` SHALL PROVE "If a camera with temporal anti-aliasing has MSAA on and the render backend is not WebGL2, then the Hearth anti-aliasing module shall log the warning that temporal anti-aliasing requires MSAA to be disabled on each frame and skip the TAA pass but keep jittering the projection."
+  note "Bevy v0.20.1 reference: crates/bevy_anti_alias/src/taa/mod.rs:136; crates/bevy_anti_alias/src/taa/mod.rs:152; crates/bevy_anti_alias/src/taa/mod.rs:353; crates/bevy_render/src/view/mod.rs:1222. Planned check: bash checks/requirement anti-aliasing HTD-128 (no runner yet)."
+  covers "42fd586c-4bc7-459b-b1b6-fcda6c4608c2" digest "sha256-ears-utf8-v1:319959ade38b6fe251186144817e07ca1bcc06a6293db24a06dd73e9d91ffaed"
 end
 
 requirement Htd129ContrastAdaptiveSharpening:
@@ -1549,7 +1549,7 @@ requirement Htd129ContrastAdaptiveSharpening:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/anti-aliasing/spec.md#requirement-htd-129-contrast-adaptive-sharpening"
   THE `hearth_anti_alias` SHALL PROVE "While a 2D or 3D camera holds contrast adaptive sharpening with enabled set and a non-zero strength, the Hearth anti-aliasing module shall sharpen the view target after FXAA and SMAA in the post-process set with the strength clamped to 0 to 1, 0.6 by default, and add the RCAS denoise step for components with denoise on, which is off by default."
-  note "Bevy v0.20.1 reference: crates/bevy_anti_alias/src/contrast_adaptive_sharpening/mod.rs:56; crates/bevy_anti_alias/src/contrast_adaptive_sharpening/mod.rs:87; crates/bevy_anti_alias/src/contrast_adaptive_sharpening/mod.rs:120; crates/bevy_anti_alias/src/contrast_adaptive_sharpening/mod.rs:207; crates/bevy_anti_alias/src/contrast_adaptive_sharpening/node.rs:16. Planned check: bash checks/requirement anti-aliasing HTD-129 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_anti_alias/src/contrast_adaptive_sharpening/mod.rs:56; crates/bevy_anti_alias/src/contrast_adaptive_sharpening/mod.rs:87; crates/bevy_anti_alias/src/contrast_adaptive_sharpening/mod.rs:122; crates/bevy_anti_alias/src/contrast_adaptive_sharpening/mod.rs:207; crates/bevy_anti_alias/src/contrast_adaptive_sharpening/node.rs:16. Planned check: bash checks/requirement anti-aliasing HTD-129 (no runner yet)."
   covers "e77ee113-a9ee-4d95-bd3e-a9e9eee7e8de" digest "sha256-ears-utf8-v1:b578997ee6b30a4888259cb12b9d62236620ddc5e82b76fcfc16baf5570deb85"
 end
 
@@ -1560,9 +1560,9 @@ requirement Htd130DLSSSuperResolutionAndRayReconstruction:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/anti-aliasing/spec.md#requirement-htd-130-dlss-super-resolution-and-ray-reconstruction"
-  THE `hearth_anti_alias` SHALL PROVE "Where the dlss feature is on and DLSS super resolution is supported, while an active HDR perspective camera holds a DLSS component, the Hearth anti-aliasing module shall render the main pass at the resolution DLSS picks for the selected performance mode, Auto by default, and in early post-processing upscale it with DLSS super resolution or ray reconstruction to the camera viewport size, using the DLSS project id."
-  note "Bevy v0.20.1 reference: crates/bevy_anti_alias/src/dlss/mod.rs:140; crates/bevy_anti_alias/src/dlss/mod.rs:204; crates/bevy_anti_alias/src/dlss/extract.rs:21; crates/bevy_anti_alias/src/dlss/prepare.rs:70; crates/bevy_anti_alias/src/dlss/node.rs:21. Planned check: bash checks/requirement anti-aliasing HTD-130 (no runner yet). Parity exception EXC-HTD-002 covers the wasm-gc target pending owner sign-off."
-  covers "8c451590-41e0-4fd2-91e8-18977dda64fc" digest "sha256-ears-utf8-v1:a412248dcaaef3f9c0fedcb6778784c84812466e51ac7fe8e7eb7348c15d51e9"
+  THE `hearth_anti_alias` SHALL PROVE "Where the native-only dlss feature is on (default off, with a user-supplied, unbundled NVIDIA NGX SDK) and DLSS super resolution is supported, while an active HDR perspective camera holds a DLSS component, the Hearth anti-aliasing module shall render the main pass at the resolution DLSS picks for the performance mode, Auto by default, and in early post-processing upscale it by DLSS super resolution, or ray reconstruction where supported, to the camera viewport size, using the DLSS project id."
+  note "Bevy v0.20.1 reference: crates/bevy_anti_alias/src/dlss/mod.rs:140; crates/bevy_anti_alias/src/dlss/mod.rs:204; crates/bevy_anti_alias/src/dlss/extract.rs:21; crates/bevy_anti_alias/src/dlss/mod.rs:388; crates/bevy_anti_alias/src/dlss/prepare.rs:70; crates/bevy_anti_alias/src/dlss/prepare.rs:100; crates/bevy_anti_alias/src/dlss/node.rs:21; crates/bevy_anti_alias/Cargo.toml:16. Planned check: bash checks/requirement anti-aliasing HTD-130 (no runner yet). Parity exception EXC-HTD-002 (accepted by council ruling Q1/EXC-HTD-002) covers the wasm-gc target; native DLSS is an optional feature per ruling Q6b."
+  covers "8c451590-41e0-4fd2-91e8-18977dda64fc" digest "sha256-ears-utf8-v1:9ccd5a8f72aff1f40476d1468a0863d5be284c6c8a971b2558f9667d304de2ec"
 end
 
 requirement Htd131DLSSSupportDetection:
@@ -1572,9 +1572,9 @@ requirement Htd131DLSSSupportDetection:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/anti-aliasing/spec.md#requirement-htd-131-dlss-support-detection"
-  THE `hearth_anti_alias` SHALL PROVE "If the device does not support DLSS super resolution or the DLSS SDK cannot be created, then the Hearth anti-aliasing module shall leave the DLSS supported resources absent and add no DLSS extract, prepare or render systems, so no DLSS pass runs for cameras that hold a DLSS component."
-  note "Bevy v0.20.1 reference: crates/bevy_anti_alias/src/dlss/mod.rs:140; crates/bevy_anti_alias/src/dlss/mod.rs:151; crates/bevy_anti_alias/src/dlss/mod.rs:163; crates/bevy_anti_alias/src/dlss/mod.rs:393; crates/bevy_anti_alias/src/dlss/mod.rs:398. Planned check: bash checks/requirement anti-aliasing HTD-131 (no runner yet)."
-  covers "33e6b708-2749-447a-9cc6-fb34a31a5618" digest "sha256-ears-utf8-v1:3120e6e71794db24bd23d4de3bb55b49cb5569ba13aec4e702c2e6eb3a57565c"
+  THE `hearth_anti_alias` SHALL PROVE "If a DLSS kind is unavailable to a camera because the device lacks it, the DLSS SDK cannot be created, the camera's DLSS context cannot be created or its DLSS render fails, then the Hearth anti-aliasing module shall run no DLSS pass of that kind for that camera, without a panic, logging one error naming the camera per render failure, leaving its other anti-aliasing in effect, with each DLSS supported resource present only for a kind the device supports with super resolution and a created SDK."
+  note "Bevy v0.20.1 reference: crates/bevy_anti_alias/src/dlss/mod.rs:140; crates/bevy_anti_alias/src/dlss/mod.rs:151; crates/bevy_anti_alias/src/dlss/mod.rs:163; crates/bevy_anti_alias/src/dlss/mod.rs:169; crates/bevy_anti_alias/src/dlss/mod.rs:393; crates/bevy_anti_alias/src/dlss/mod.rs:398. Planned check: bash checks/requirement anti-aliasing HTD-131 (no runner yet)."
+  covers "33e6b708-2749-447a-9cc6-fb34a31a5618" digest "sha256-ears-utf8-v1:f5fe5f1038b709463483567d3d9621fcdff4b89ecb68abccd21ca4ba9f6a7948"
 end
 
 requirement Htd132PostProcessPluginGroup:
@@ -1608,9 +1608,9 @@ requirement Htd134BloomMipBlendFactor:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/post-processing/spec.md#requirement-htd-134-bloom-mip-blend-factor"
-  THE `hearth_post_process` SHALL PROVE "When bloom upsamples mip level m of a chain whose last level is M, the Hearth post-process module shall set the blend constant to (intensity plus boost) times the high-pass factor, where the boost is the low-frequency boost times one minus (1 minus m/M) to the power 1/(1 minus curvature), scaled by one minus intensity in energy-conserving mode, and the high-pass factor is 1 minus ((m/M minus high-pass frequency) / high-pass frequency) clamped to 0 to 1."
+  THE `hearth_post_process` SHALL PROVE "When bloom upsamples mip level m of a chain whose last level is M, the Hearth post-process module shall set the blend constant to (intensity plus boost) times the high-pass factor, where the boost is the low-frequency boost times one minus (1 minus m/M) to the power 1/(1 minus curvature), scaled by one minus intensity in energy-conserving mode, and the high-pass factor is 1 minus ((m/M minus high-pass frequency) / high-pass frequency) clamped to 0 to 1, blending with source factor constant and destination factor one minus constant in energy-conserving mode or one in additive mode."
   note "Bevy v0.20.1 reference: crates/bevy_post_process/src/bloom/mod.rs:486; crates/bevy_post_process/src/bloom/mod.rs:233; crates/bevy_post_process/src/bloom/mod.rs:268; crates/bevy_post_process/src/bloom/upsampling_pipeline.rs:74. Planned check: bash checks/requirement post-processing HTD-134 (no runner yet)."
-  covers "68af591c-f514-4845-9845-d35632b78652" digest "sha256-ears-utf8-v1:0d47b073d8de934fc5768de0d67f00f29acd2cccab113f1a4ba56caac102cd98"
+  covers "68af591c-f514-4845-9845-d35632b78652" digest "sha256-ears-utf8-v1:eaabd5979f39a31ef3d345d4d30de46255eb527bb2a3cf2fb0478adf408bfc7e"
 end
 
 requirement Htd135BloomPass:
@@ -1620,9 +1620,9 @@ requirement Htd135BloomPass:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/post-processing/spec.md#requirement-htd-135-bloom-pass"
-  THE `hearth_post_process` SHALL PROVE "While an active camera with HDR on and a nonzero viewport holds bloom with nonzero intensity, the Hearth post-process module shall downsample the view into a mip chain of max(log2 of the maximum mip dimension, 2) minus 1 levels whose first level is scaled to a height equal to the maximum mip dimension, apply the soft threshold prefilter in the first downsample for a threshold above 0 only, and upsample and blend the chain back onto the view before tonemapping."
+  THE `hearth_post_process` SHALL PROVE "While an active camera with HDR on and a nonzero viewport holds bloom with nonzero intensity, the Hearth post-process module shall downsample the view into a mip chain of max(floor of log2 of the maximum mip dimension, 2) minus 1 levels whose first level is the view size scaled to a height equal to the maximum mip dimension, rounded and at least 1, apply the soft threshold prefilter in the first downsample for a threshold above 0 only, and upsample and blend the chain back onto the view before tonemapping."
   note "Bevy v0.20.1 reference: crates/bevy_post_process/src/bloom/settings.rs:227; crates/bevy_post_process/src/bloom/mod.rs:115; crates/bevy_post_process/src/bloom/mod.rs:326; crates/bevy_post_process/src/bloom/downsampling_pipeline.rs:156; crates/bevy_post_process/src/bloom/mod.rs:79. Planned check: bash checks/requirement post-processing HTD-135 (no runner yet)."
-  covers "d26307a9-4c0f-4f4f-9e2f-b56fa64e33b3" digest "sha256-ears-utf8-v1:0c7bea29cfa95e32b72a45da5a624df6bbf3d7740269012127c6fd9349e2895f"
+  covers "d26307a9-4c0f-4f4f-9e2f-b56fa64e33b3" digest "sha256-ears-utf8-v1:2b9dee2c143b8b8a0f89e5702d04087efe869835ead5cd9d3d51fb5c0da6b982"
 end
 
 requirement Htd136BloomTexturesOnWebGL2:
@@ -1632,9 +1632,9 @@ requirement Htd136BloomTexturesOnWebGL2:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/post-processing/spec.md#requirement-htd-136-bloom-textures-on-webgl2"
-  THE `hearth_post_process` SHALL PROVE "Where the build targets wasm32 with the webgl feature and without the webgpu feature, the Hearth post-process module shall store each bloom mip level in its own single-level texture whose size is the first level size shifted right by the mip index with a minimum of 1, because WebGL2 cannot bind single mip levels for sampling."
+  THE `hearth_post_process` SHALL PROVE "Where the render backend is WebGL2 (a wasm32 build with the webgl feature and without the webgpu feature), the Hearth post-process module shall store each bloom mip level in its own single-level texture whose size is the first level size shifted right by the mip index with a minimum of 1, because WebGL2 cannot bind single mip levels for sampling."
   note "Bevy v0.20.1 reference: crates/bevy_post_process/src/bloom/mod.rs:287; crates/bevy_post_process/src/bloom/mod.rs:305; crates/bevy_post_process/src/bloom/mod.rs:354. Planned check: bash checks/requirement post-processing HTD-136 (no runner yet)."
-  covers "02038794-9199-45fa-b686-87bac2b00f1c" digest "sha256-ears-utf8-v1:798b40b2d0911c0eb55c500396e6d34170963115a76c8fee060415689d71ff9a"
+  covers "02038794-9199-45fa-b686-87bac2b00f1c" digest "sha256-ears-utf8-v1:4afc3530716c52979b00d483dab6bfefad06ec5828249b5466e7835b7ff18aa5"
 end
 
 requirement Htd137AutoExposureDefaults:
@@ -1656,9 +1656,9 @@ requirement Htd138AutoExposureAdaptation:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/post-processing/spec.md#requirement-htd-138-auto-exposure-adaptation"
-  THE `hearth_post_process` SHALL PROVE "While a 3D camera holds auto exposure and the auto exposure plugin is added on a platform with compute shaders, the Hearth post-process module shall each frame build a 64-bin log-luminance histogram of the view weighted by the metering mask, average the bins inside the filter range, take the target exposure as the compensation curve value minus that average, and move the exposure toward the target by at most the brighten or darken speed times the frame time, slowing exponentially within the transition distance."
-  note "Bevy v0.20.1 reference: crates/bevy_post_process/src/auto_exposure/mod.rs:80; crates/bevy_post_process/src/auto_exposure/pipeline.rs:48; crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl:65; crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl:143; crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl:180. Planned check: bash checks/requirement post-processing HTD-138 (no runner yet)."
-  covers "b4c4aa4f-b867-480f-bd35-8254203bc563" digest "sha256-ears-utf8-v1:93803cde44d0435722ac6f7887efccd7888e3c1787eb5925f06877d46a818f9f"
+  THE `hearth_post_process` SHALL PROVE "Where the render backend is not WebGL2, while a 3D camera holds auto exposure and the auto exposure plugin is added, the Hearth post-process module shall each frame build a 64-bin log-luminance histogram of the view weighted by the metering mask, average the bins inside the filter range, take the target exposure as the compensation curve value minus that average, and move the exposure toward the target by at most the brighten or darken speed times the frame time, slowing exponentially within the transition distance."
+  note "Bevy v0.20.1 reference: crates/bevy_post_process/src/auto_exposure/mod.rs:80; crates/bevy_post_process/src/auto_exposure/pipeline.rs:48; crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl:65; crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl:143; crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl:180; crates/bevy_post_process/src/auto_exposure/settings.rs:26. Planned check: bash checks/requirement post-processing HTD-138 (no runner yet)."
+  covers "b4c4aa4f-b867-480f-bd35-8254203bc563" digest "sha256-ears-utf8-v1:0ef2220d9ca21a971d33f32323876346c60d8efdfef20acf276d291e40719079"
 end
 
 requirement Htd139CompensationCurveConstruction:
@@ -1716,9 +1716,9 @@ requirement Htd143DepthOfFieldPass:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/post-processing/spec.md#requirement-htd-143-depth-of-field-pass"
-  THE `hearth_post_process` SHALL PROVE "While a 3D camera with a perspective projection holds depth of field on a platform that supports depth textures, the Hearth post-process module shall blur each pixel by its circle of confusion diameter, the focal length squared over sensor height times aperture, times the absolute difference of depth and focal distance over depth times the focal distance minus focal length, times the framebuffer height, clamped to 0 and the maximum diameter with depth capped at the maximum depth, using a horizontal then a vertical Gaussian pass in Gaussian mode or two bokeh passes with an auxiliary texture in Bokeh mode."
-  note "Bevy v0.20.1 reference: crates/bevy_post_process/src/dof/mod.rs:665; crates/bevy_post_process/src/dof/mod.rs:697; crates/bevy_post_process/src/dof/dof.wesl:115; crates/bevy_post_process/src/dof/mod.rs:470; crates/bevy_post_process/src/dof/mod.rs:764. Planned check: bash checks/requirement post-processing HTD-143 (no runner yet)."
-  covers "f3bf8839-e916-4fbb-9e0f-a1a6d4a87b46" digest "sha256-ears-utf8-v1:96dac725d983c41f5daa5439f68112d822cc48533d7ef5164325d4aadf0a06c9"
+  THE `hearth_post_process` SHALL PROVE "Where the render backend is not WebGL2, while a 3D camera with a perspective projection holds depth of field, the Hearth post-process module shall blur each pixel by its circle of confusion diameter, the focal length squared over sensor height times aperture, times the absolute difference of depth and focal distance over depth times the focal distance minus focal length floored at machine epsilon, times the framebuffer height, clamped to 0 and the maximum diameter with depth capped at the maximum depth, using a horizontal then a vertical Gaussian pass in Gaussian mode or two bokeh passes with an auxiliary texture in Bokeh mode."
+  note "Bevy v0.20.1 reference: crates/bevy_post_process/src/dof/mod.rs:665; crates/bevy_post_process/src/dof/mod.rs:697; crates/bevy_post_process/src/dof/dof.wesl:115; crates/bevy_post_process/src/dof/mod.rs:470; crates/bevy_post_process/src/dof/mod.rs:764; crates/bevy_post_process/src/dof/mod.rs:669. Planned check: bash checks/requirement post-processing HTD-143 (no runner yet)."
+  covers "f3bf8839-e916-4fbb-9e0f-a1a6d4a87b46" digest "sha256-ears-utf8-v1:d1170678d9ada09b3113482927d7d7ea84852dff2823485b7c42f76d64e1dab6"
 end
 
 requirement Htd144MotionBlur:
@@ -1752,9 +1752,9 @@ requirement Htd146Vignette:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/post-processing/spec.md#requirement-htd-146-vignette"
-  THE `hearth_post_process` SHALL PROVE "While a camera holds a vignette with intensity above 0.0001, the Hearth post-process module shall mix each pixel toward the vignette colour by the intensity, capped at 1, times one minus the factor (1 minus the squared aspect-corrected distance from the centre over the radius, clamped to 0 to 1, raised to the smoothness), with defaults intensity 1.0, radius 0.75, smoothness 5.0, roundness 1.0, edge compensation 1.0, black colour and centre (0.5, 0.5)."
-  note "Bevy v0.20.1 reference: crates/bevy_post_process/src/effect_stack/vignette.rs:77; crates/bevy_post_process/src/effect_stack/vignette.rs:100; crates/bevy_post_process/src/effect_stack/mod.rs:429; crates/bevy_post_process/src/effect_stack/vignette.wesl:69; crates/bevy_post_process/src/effect_stack/vignette.wesl:75. Planned check: bash checks/requirement post-processing HTD-146 (no runner yet)."
-  covers "c80ac30c-39b8-4b1c-898f-1319bd180cb3" digest "sha256-ears-utf8-v1:c2616acb0862378ac14aa607c1b1198e0a814c9a1b08ccafc98a1803e0fd28d8"
+  THE `hearth_post_process` SHALL PROVE "While a camera holds a vignette with intensity above 0.0001, the Hearth post-process module shall mix each pixel toward the vignette colour by the intensity, capped at 1, times one minus the factor (1 minus the squared distance from the centre, corrected for aspect, roundness and edge compensation, over the radius floored at 0.000001, clamped to 0 to 1, raised to the smoothness floored at 0), with defaults intensity 1.0, radius 0.75, smoothness 5.0, roundness 1.0, edge compensation 1.0, black colour and centre (0.5, 0.5)."
+  note "Bevy v0.20.1 reference: crates/bevy_post_process/src/effect_stack/vignette.rs:77; crates/bevy_post_process/src/effect_stack/vignette.rs:100; crates/bevy_post_process/src/effect_stack/mod.rs:429; crates/bevy_post_process/src/effect_stack/vignette.wesl:69; crates/bevy_post_process/src/effect_stack/vignette.wesl:75; crates/bevy_post_process/src/effect_stack/vignette.wesl:52. Planned check: bash checks/requirement post-processing HTD-146 (no runner yet)."
+  covers "c80ac30c-39b8-4b1c-898f-1319bd180cb3" digest "sha256-ears-utf8-v1:0cb10ab0bf15396df3e52aefd3716e193dbc77850a0ac28895c686872341635a"
 end
 
 requirement Htd147ChromaticAberration:
@@ -1776,9 +1776,9 @@ requirement Htd148LensDistortion:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/post-processing/spec.md#requirement-htd-148-lens-distortion"
-  THE `hearth_post_process` SHALL PROVE "While a camera holds lens distortion with absolute intensity above 0.0001, the Hearth post-process module shall sample each pixel from the coordinate moved radially from the centre to r times (1 plus (k1 plus k2 r squared) r squared), with k1 the intensity times the multiplier-weighted direction and k2 equal to k1 times intensity times edge curvature, divided by the scale and clamped to the screen, with defaults intensity 0.5, scale 1.0, multiplier (1, 1), centre (0.5, 0.5) and edge curvature 0."
+  THE `hearth_post_process` SHALL PROVE "While a camera holds lens distortion with absolute intensity above 0.0001, the Hearth post-process module shall sample each pixel from the coordinate moved radially from the centre to r times (1 plus (k1 plus k2 r squared) r squared), with k1 the intensity times the multiplier-weighted direction and k2 equal to k1 times intensity times edge curvature, divided by the scale floored at 0.000001 and clamped to the screen, with defaults intensity 0.5, scale 1.0, multiplier (1, 1), centre (0.5, 0.5) and edge curvature 0."
   note "Bevy v0.20.1 reference: crates/bevy_post_process/src/effect_stack/lens_distortion.rs:70; crates/bevy_post_process/src/effect_stack/lens_distortion.rs:91; crates/bevy_post_process/src/effect_stack/lens_distortion.wesl:37; crates/bevy_post_process/src/effect_stack/lens_distortion.wesl:46; crates/bevy_post_process/src/effect_stack/mod.rs:449. Planned check: bash checks/requirement post-processing HTD-148 (no runner yet)."
-  covers "a8ab3cf3-eaea-409a-a08f-c5acd70bb5b3" digest "sha256-ears-utf8-v1:d9eb668ea2aa42f09f382aa453def9e35b8a470778b9b825b7d5f8190778939e"
+  covers "a8ab3cf3-eaea-409a-a08f-c5acd70bb5b3" digest "sha256-ears-utf8-v1:937c261dd810cbc85d5b19d446203f51820803d39ab31f9bfdd23d0c1722b9e9"
 end
 
 requirement Htd149EffectStackPass:
@@ -1788,9 +1788,9 @@ requirement Htd149EffectStackPass:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/post-processing/spec.md#requirement-htd-149-effect-stack-pass"
-  THE `hearth_post_process` SHALL PROVE "While a camera holds a vignette, chromatic aberration or lens distortion component, the Hearth post-process module shall apply lens distortion, then chromatic aberration at the distorted coordinate, then vignette at the undistorted coordinate in one fullscreen pass before tonemapping, binding one dynamic uniform buffer per effect with default settings for absent effects and writing alpha 1."
+  THE `hearth_post_process` SHALL PROVE "While a camera holds an extracted vignette, chromatic aberration or lens distortion component, the Hearth post-process module shall apply lens distortion, then chromatic aberration at the distorted coordinate, then vignette at the undistorted coordinate in one fullscreen pass after depth of field in 3D or bloom in 2D and before tonemapping, binding one dynamic uniform buffer per effect with all-zero uniforms, which pass the pixel through, for absent effects and writing alpha 1."
   note "Bevy v0.20.1 reference: crates/bevy_post_process/src/effect_stack/mod.rs:168; crates/bevy_post_process/src/effect_stack/mod.rs:243; crates/bevy_post_process/src/effect_stack/mod.rs:405; crates/bevy_post_process/src/effect_stack/post_process.wesl:9. Planned check: bash checks/requirement post-processing HTD-149 (no runner yet)."
-  covers "e669d9d5-bfea-49c9-9070-3680766d59af" digest "sha256-ears-utf8-v1:29f93d87c6934d7907f354d31f936fef709433e59c7c0a623cc70a40b5a76b72"
+  covers "e669d9d5-bfea-49c9-9070-3680766d59af" digest "sha256-ears-utf8-v1:9c0884487c2c186091f6c39edc9e6741cac5349311fbecc25ad9f9718b2f5aea"
 end
 
 requirement Htd150SolariPluginGroupAndFeatures:
@@ -1801,7 +1801,7 @@ requirement Htd150SolariPluginGroupAndFeatures:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/solari/spec.md#requirement-htd-150-solari-plugin-group-and-features"
   THE `hearth_solari` SHALL PROVE "When the Solari plugins are added, the Hearth Solari module shall register the ray tracing scene plugin and the Solari lighting plugin, without the path tracer plugin, and report ray queries, buffer and texture binding arrays, non-uniform indexing and partially bound binding arrays as its required device features."
-  note "Bevy v0.20.1 reference: crates/bevy_solari/src/lib.rs:39; crates/bevy_solari/src/lib.rs:42; crates/bevy_solari/src/lib.rs:51. Planned check: bash checks/requirement solari HTD-150 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_solari/src/lib.rs:42; crates/bevy_solari/src/lib.rs:51. Planned check: bash checks/requirement solari HTD-150 (no runner yet)."
   covers "ea3a204c-825d-4bd8-8c09-efbdb7f5fe04" digest "sha256-ears-utf8-v1:d6d54bc2a713a3a2d362f0dc0d83c4f110f63a589c544c6799aa3d171c6a3a92"
 end
 
@@ -1813,7 +1813,7 @@ requirement Htd151SolariMissingFeatures:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/solari/spec.md#requirement-htd-151-solari-missing-features"
   THE `hearth_solari` SHALL PROVE "If the device lacks a Solari required feature, then the Hearth Solari module shall have each added Solari plugin log its own warning naming the missing features and register none of its render systems."
-  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/mod.rs:52; crates/bevy_solari/src/realtime/mod.rs:71; crates/bevy_solari/src/pathtracer/mod.rs:40. Planned check: bash checks/requirement solari HTD-151 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/mod.rs:52; crates/bevy_solari/src/realtime/mod.rs:71; crates/bevy_solari/src/pathtracer/mod.rs:40; crates/bevy_solari/src/realtime/mod.rs:62. Planned check: bash checks/requirement solari HTD-151 (no runner yet)."
   covers "d0b50627-513d-4075-9721-862699011a9d" digest "sha256-ears-utf8-v1:7d4e806dc0cb162839cbf59a15bea3b26df03107105f4d99f7bf4fa8202e603b"
 end
 
@@ -1825,7 +1825,7 @@ requirement Htd152SolariLightingDefaults:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/solari/spec.md#requirement-htd-152-solari-lighting-defaults"
   THE `hearth_solari` SHALL PROVE "When Solari lighting is created with default values, the Hearth Solari module shall set ReSTIR off, a confidence weight cap of 8, 8 primary and 4 secondary direct-light samples, 3 bounces, 32 world cache temporal samples, 32 world cache direct-light samples, a world cache GI ray distance of 50, a cell update soft target of 40000, a base cell size of 0.15, a LOD scale of 15 and reset on for the first frame."
-  note "Bevy v0.20.1 reference: crates/bevy_solari/src/realtime/mod.rs:112; crates/bevy_solari/src/realtime/mod.rs:220; crates/bevy_solari/src/realtime/extract.rs:18. Planned check: bash checks/requirement solari HTD-152 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_solari/src/realtime/mod.rs:220; crates/bevy_solari/src/realtime/extract.rs:18. Planned check: bash checks/requirement solari HTD-152 (no runner yet)."
   covers "bb804ccd-dfdb-4bbd-af44-1fbe10ff7518" digest "sha256-ears-utf8-v1:0660f5dd46191dd1038932084dcf649ac1ca12d31df1a3e75f16b639fdd2dbd1"
 end
 
@@ -1836,9 +1836,9 @@ requirement Htd153SolariRealTimeLighting:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/solari/spec.md#requirement-htd-153-solari-real-time-lighting"
-  THE `hearth_solari` SHALL PROVE "While an active camera holds Solari lighting on a device with the required features, the Hearth Solari module shall compute direct and indirect diffuse and specular lighting in the main pass before the opaque pass by ray-traced light sampling with a world radiance cache of 2^20 cells, reuse reservoirs temporally and spatially only when ReSTIR is on, and write the result to the view target."
-  note "Bevy v0.20.1 reference: crates/bevy_solari/src/realtime/mod.rs:96; crates/bevy_solari/src/realtime/node.rs:86; crates/bevy_solari/src/realtime/node.rs:317; crates/bevy_solari/src/realtime/prepare.rs:130; crates/bevy_solari/src/realtime/prepare.rs:46. Planned check: bash checks/requirement solari HTD-153 (no runner yet). Parity exception EXC-HTD-001 covers the wasm-gc target pending owner sign-off."
-  covers "59643097-75ad-4b5f-a954-5f577f3ab24b" digest "sha256-ears-utf8-v1:e5aed6632e1e150700da57ad560765cc0764a7fd1b83d7a9b76c71c1c59171af"
+  THE `hearth_solari` SHALL PROVE "While an active camera holds Solari lighting on a device with the required features, the Hearth Solari module shall compute direct and indirect diffuse and specular lighting in the main pass before the opaque pass by ray-traced light sampling with a world radiance cache of 2^20 cells, reuse reservoirs temporally and spatially for a view with ReSTIR on and both previous deferred and depth prepass views, and write the result to the view target."
+  note "Bevy v0.20.1 reference: crates/bevy_solari/src/realtime/mod.rs:96; crates/bevy_solari/src/realtime/extract.rs:14; crates/bevy_solari/src/realtime/node.rs:119; crates/bevy_solari/src/realtime/prepare.rs:46; crates/bevy_solari/src/realtime/prepare.rs:172. Planned check: bash checks/requirement solari HTD-153 (no runner yet). Parity exception EXC-HTD-001 (accepted by council ruling Q1/EXC-HTD-001) covers the wasm-gc target."
+  covers "59643097-75ad-4b5f-a954-5f577f3ab24b" digest "sha256-ears-utf8-v1:3a9947845db2b0300d4b8e63b2fccc6a2aa7bdd09451375dcd120b515249ae99"
 end
 
 requirement Htd154SolariPathTracer:
@@ -1848,9 +1848,9 @@ requirement Htd154SolariPathTracer:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/solari/spec.md#requirement-htd-154-solari-path-tracer"
-  THE `hearth_solari` SHALL PROVE "Where the path tracer plugin is added, while an active camera holds a path tracer component, the Hearth Solari module shall accumulate a running average of path-traced samples into a viewport-sized RGBA32 float texture after the main pass and before tonemapping, and clear it first on frames where reset is set or the camera global transform changed."
-  note "Bevy v0.20.1 reference: crates/bevy_solari/src/pathtracer/mod.rs:35; crates/bevy_solari/src/pathtracer/extract.rs:26; crates/bevy_solari/src/pathtracer/prepare.rs:19; crates/bevy_solari/src/pathtracer/node.rs:103; crates/bevy_solari/src/pathtracer/pathtracer.wesl:97. Planned check: bash checks/requirement solari HTD-154 (no runner yet). Parity exception EXC-HTD-001 covers the wasm-gc target pending owner sign-off."
-  covers "bf8bf2fe-36d5-4987-b1a5-ca19c7fad6fe" digest "sha256-ears-utf8-v1:bf918dedbbff032c0f8de0ed42e07e846a760e9ced9d3444be952fe1fc2ee4e3"
+  THE `hearth_solari` SHALL PROVE "Where the path tracer plugin is added, while an active camera holds a path tracer component, the Hearth Solari module shall accumulate a running average of path-traced samples into a viewport-sized RGBA32 float texture after the main pass and before tonemapping, write the average to the view target, and clear the texture first on frames where reset is set or the camera global transform changed."
+  note "Bevy v0.20.1 reference: crates/bevy_solari/src/pathtracer/mod.rs:58; crates/bevy_solari/src/pathtracer/extract.rs:30; crates/bevy_solari/src/pathtracer/prepare.rs:19; crates/bevy_solari/src/pathtracer/node.rs:103; crates/bevy_solari/src/pathtracer/pathtracer.wesl:97. Planned check: bash checks/requirement solari HTD-154 (no runner yet). Parity exception EXC-HTD-001 (accepted by council ruling Q1/EXC-HTD-001) covers the wasm-gc target."
+  covers "bf8bf2fe-36d5-4987-b1a5-ca19c7fad6fe" digest "sha256-ears-utf8-v1:a938962cd358e9a87bbca0b506a5e455aa238a043b2fe9e3885a70b3ac64419a"
 end
 
 requirement Htd155RayTracingSceneExtraction:
@@ -1860,9 +1860,9 @@ requirement Htd155RayTracingSceneExtraction:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/solari/spec.md#requirement-htd-155-ray-tracing-scene-extraction"
-  THE `hearth_solari` SHALL PROVE "When the ray tracing scene is extracted, the Hearth Solari module shall apply ray tracing mesh removals before additions, copy each added entity with its ray tracing mesh, standard material, global transform and previous transform defaulting to the current one, mirror standard material assets, and take the environment map light from the first active camera that has one."
-  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/extract.rs:22; crates/bevy_solari/src/scene/extract.rs:88; crates/bevy_solari/src/scene/extract.rs:129; crates/bevy_solari/src/scene/extract.rs:164; crates/bevy_solari/src/scene/types.rs:23. Planned check: bash checks/requirement solari HTD-155 (no runner yet)."
-  covers "9a895b16-21ff-4666-ba0e-2007b3491be1" digest "sha256-ears-utf8-v1:a2809f04de62d38dc61d3bcc26485f8c9dc5270c71bdf335649395ce8618da97"
+  THE `hearth_solari` SHALL PROVE "When the ray tracing scene is extracted, the Hearth Solari module shall apply ray tracing mesh removals before additions, copy each added entity's ray tracing mesh, material, transform and previous transform (defaulting to the current one), update the mesh and material of changed entities, write moved entities' transforms into the scene buffers, mirror standard material assets, and take the environment map light from the first active camera that has one, preferring a generated map."
+  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/extract.rs:22; crates/bevy_solari/src/scene/extract.rs:60; crates/bevy_solari/src/scene/extract.rs:88; crates/bevy_solari/src/scene/extract.rs:129; crates/bevy_solari/src/scene/extract.rs:164. Planned check: bash checks/requirement solari HTD-155 (no runner yet)."
+  covers "9a895b16-21ff-4666-ba0e-2007b3491be1" digest "sha256-ears-utf8-v1:c1a759dc47a35ac184bc156bd3611dd6d6e630e3537439bfceb1f720bf811ddc"
 end
 
 requirement Htd156BottomLevelAccelerationStructures:
@@ -1872,9 +1872,9 @@ requirement Htd156BottomLevelAccelerationStructures:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/solari/spec.md#requirement-htd-156-bottom-level-acceleration-structures"
-  THE `hearth_solari` SHALL PROVE "When a mesh asset is extracted, modified or removed, the Hearth Solari module shall build a compacting bottom-level acceleration structure only for meshes with ray tracing enabled, a triangle list, exactly position, normal, uv0 and tangent attributes and u32 indices, compact at most 400000 vertices per frame, and free a retired structure only after two later top-level builds."
-  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/blas.rs:83; crates/bevy_solari/src/scene/blas.rs:161; crates/bevy_solari/src/scene/blas.rs:201; crates/bevy_solari/src/scene/blas.rs:249; crates/bevy_solari/src/scene/blas.rs:45. Planned check: bash checks/requirement solari HTD-156 (no runner yet). Parity exception EXC-HTD-001 covers the wasm-gc target pending owner sign-off."
-  covers "2541b5fe-8908-4041-9885-c4da788a56aa" digest "sha256-ears-utf8-v1:b5ca480aaf33d5da0818d62fa6fe958da7624a2874daf0be6bbf54fb144e7962"
+  THE `hearth_solari` SHALL PROVE "When a mesh asset is extracted, modified or removed, the Hearth Solari module shall drop its old bottom-level acceleration structure, build a compactable one only for meshes with ray tracing enabled, a triangle list, exactly position, normal, uv0 and tangent attributes and u32 indices, start no further compaction in a frame once 400000 vertices have been compacted, and free a retired structure only after two later top-level builds."
+  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/blas.rs:22; crates/bevy_solari/src/scene/blas.rs:27; crates/bevy_solari/src/scene/blas.rs:83; crates/bevy_solari/src/scene/blas.rs:169; crates/bevy_solari/src/scene/blas.rs:205; crates/bevy_solari/src/scene/blas.rs:249. Planned check: bash checks/requirement solari HTD-156 (no runner yet). Parity exception EXC-HTD-001 (accepted by council ruling Q1/EXC-HTD-001) covers the wasm-gc target."
+  covers "2541b5fe-8908-4041-9885-c4da788a56aa" digest "sha256-ears-utf8-v1:bd402f4766249a3f1539feafad30c1467d486f2b9a71fd1f586e21f208606dba"
 end
 
 requirement Htd157TopLevelAccelerationStructureCapacity:
@@ -1884,9 +1884,9 @@ requirement Htd157TopLevelAccelerationStructureCapacity:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/solari/spec.md#requirement-htd-157-top-level-acceleration-structure-capacity"
-  THE `hearth_solari` SHALL PROVE "When the top-level acceleration structure is sized for an instance slot count, the Hearth Solari module shall start at a capacity of 128 and grow by half the current capacity, rounded up and saturating, until the count fits."
-  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/binder/tlas.rs:72; crates/bevy_solari/src/scene/binder/tlas.rs:84; crates/bevy_solari/src/scene/binder/tlas.rs:305. Planned check: bash checks/requirement solari HTD-157 (no runner yet)."
-  covers "59614615-3e01-42a0-b6ff-9e6e88001969" digest "sha256-ears-utf8-v1:761102dc3145e355f6a6f59b82f00d4bcf3ae690ecbd9e02a9168a45e11505f7"
+  THE `hearth_solari` SHALL PROVE "When the top-level acceleration structure is sized for an instance slot high water mark, the Hearth Solari module shall start at a capacity of 128, grow by half the current capacity, rounded up and saturating, until the count fits, and keep the current structure until the count exceeds its capacity."
+  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/binder/tlas.rs:84; crates/bevy_solari/src/scene/binder/tlas.rs:312; crates/bevy_solari/src/scene/binder/allocator.rs:22. Planned check: bash checks/requirement solari HTD-157 (no runner yet)."
+  covers "59614615-3e01-42a0-b6ff-9e6e88001969" digest "sha256-ears-utf8-v1:41f50f087acd81ea0fac05485aa3c182686edfc378ce327679ce4b2b8478ef42"
 end
 
 requirement Htd158TopLevelAccelerationStructureBuild:
@@ -1896,9 +1896,9 @@ requirement Htd158TopLevelAccelerationStructureBuild:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/solari/spec.md#requirement-htd-158-top-level-acceleration-structure-build"
-  THE `hearth_solari` SHALL PROVE "While the scene has at least one instance slot, the Hearth Solari module shall rebuild the top-level acceleration structure every frame, on Vulkan and DX12 by writing per-slot transforms and BLAS addresses into 64-byte instance descriptors with a compute pass and building through wgpu-hal, and on other backends by filling instances on the CPU through wgpu-core."
-  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/binder/tlas.rs:152; crates/bevy_solari/src/scene/binder/tlas.rs:332; crates/bevy_solari/src/scene/binder/tlas.rs:361; crates/bevy_solari/src/scene/binder/tlas.rs:480; crates/bevy_solari/src/scene/binder/tlas_build.rs:92. Planned check: bash checks/requirement solari HTD-158 (no runner yet). Parity exception EXC-HTD-001 covers the wasm-gc target pending owner sign-off."
-  covers "09d19272-7214-4331-9127-520d4be18a2d" digest "sha256-ears-utf8-v1:e6fdfcc79085ef769ddcb6cef4b63ba818c45df8a0e21607d70dea4d32eaca94"
+  THE `hearth_solari` SHALL PROVE "While the instance slot high water mark is above zero and the build can be recorded, the Hearth Solari module shall rebuild the top-level acceleration structure every frame, on Vulkan (Windows, Linux, Android, FreeBSD) and DX12 (Windows) by writing per-slot transforms and BLAS addresses into 64-byte instance descriptors with a compute pass and building through wgpu-hal, and on other backends by filling instances on the CPU through wgpu-core."
+  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/binder/tlas.rs:167; crates/bevy_solari/src/scene/binder/tlas.rs:332; crates/bevy_solari/src/scene/binder/tlas.rs:361; crates/bevy_solari/src/scene/binder/tlas.rs:480; crates/bevy_solari/src/scene/binder/tlas_build.rs:92; crates/bevy_solari/src/scene/binder/mod.rs:184. Planned check: bash checks/requirement solari HTD-158 (no runner yet). Parity exception EXC-HTD-001 (accepted by council ruling Q1/EXC-HTD-001) covers the wasm-gc target."
+  covers "09d19272-7214-4331-9127-520d4be18a2d" digest "sha256-ears-utf8-v1:88f9d8a383e4c178bb4d1f761e81ed388f3f9be402605fc15b865ef87b73edd0"
 end
 
 requirement Htd159IndexAllocatorReuse:
@@ -1909,7 +1909,7 @@ requirement Htd159IndexAllocatorReuse:
   role gap
   trace "../../openspec/changes/hearth-3d/specs/solari/spec.md#requirement-htd-159-index-allocator-reuse"
   THE `hearth_solari` SHALL PROVE "When an index is released, the Hearth Solari module shall hand the most recently released index out on the next allocation without raising the high water mark."
-  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/binder/allocator.rs:5; crates/bevy_solari/src/scene/binder/allocator.rs:26; crates/bevy_solari/src/scene/binder/allocator.rs:34. Planned check: bash checks/requirement solari HTD-159 (no runner yet)."
+  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/binder/allocator.rs:26; crates/bevy_solari/src/scene/binder/allocator.rs:34; crates/bevy_solari/src/scene/binder/allocator.rs:70. Planned check: bash checks/requirement solari HTD-159 (no runner yet)."
   covers "fc03cd35-dad9-4146-9bf0-e22d1717b3c0" digest "sha256-ears-utf8-v1:2938e9f4da0ce4d25d66a385a231a4e5735dd4b3056e73b09b84316dde99af99"
 end
 
@@ -1920,9 +1920,9 @@ requirement Htd160RetainedBindingArrayReferenceCounts:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/solari/spec.md#requirement-htd-160-retained-binding-array-reference-counts"
-  THE `hearth_solari` SHALL PROVE "When a key is acquired again or released while other holders remain, the Hearth Solari module shall keep its binding slot without marking the binding array dirty, and mark the array dirty only when a slot is first filled or finally freed."
-  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/binder/allocator.rs:105; crates/bevy_solari/src/scene/binder/allocator.rs:149; crates/bevy_solari/src/scene/binder/allocator.rs:175. Planned check: bash checks/requirement solari HTD-160 (no runner yet)."
-  covers "b29039e0-8459-4064-9a10-6a74b990d131" digest "sha256-ears-utf8-v1:b650f39ed20f97bb1c91fb5bce920d134a76196e6d28bf454234f45d0878845a"
+  THE `hearth_solari` SHALL PROVE "When a key is acquired again or released while other holders remain, the Hearth Solari module shall keep its binding slot without marking the binding array dirty, and mark the array dirty on the first fill, the final free or an item replacement of a slot."
+  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/binder/allocator.rs:149; crates/bevy_solari/src/scene/binder/allocator.rs:175; crates/bevy_solari/src/scene/binder/allocator.rs:195. Planned check: bash checks/requirement solari HTD-160 (no runner yet)."
+  covers "b29039e0-8459-4064-9a10-6a74b990d131" digest "sha256-ears-utf8-v1:04820f21968db56f36485c93b99eccd5eed77ade9a955060ba724bfbca5703f8"
 end
 
 requirement Htd161LightIndexPerSource:
@@ -1944,9 +1944,9 @@ requirement Htd162RayTracingSceneLights:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/solari/spec.md#requirement-htd-162-ray-tracing-scene-lights"
-  THE `hearth_solari` SHALL PROVE "When ray tracing scene lights are updated, the Hearth Solari module shall keep one GPU light source per resolved instance with non-zero emissive material and per directional light in a gap-free array, and write a previous-to-current id translation, with u32 max for removed lights, for each light whose id changed since the last frame whose table was read."
+  THE `hearth_solari` SHALL PROVE "When ray tracing scene lights are updated, the Hearth Solari module shall keep one GPU light source per resolved instance with non-zero emissive material and per directional light in a gap-free array, and write a previous-to-current id translation, with u32 max for removed lights, for each light whose id changed since the last frame whose table a ReSTIR view read, or, with no ReSTIR view, since the previous frame."
   note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/binder/lights.rs:175; crates/bevy_solari/src/scene/binder/lights.rs:234; crates/bevy_solari/src/scene/binder/lights.rs:257; crates/bevy_solari/src/scene/binder/instances.rs:344; crates/bevy_solari/src/scene/binder/assets.rs:193. Planned check: bash checks/requirement solari HTD-162 (no runner yet)."
-  covers "42ea00ba-c2f6-4f02-96e1-6ef5a5718ea7" digest "sha256-ears-utf8-v1:57a04820cdc78e239eed755e1c0d5bc810f21e35fd4f438494ee9aed47617cd1"
+  covers "42ea00ba-c2f6-4f02-96e1-6ef5a5718ea7" digest "sha256-ears-utf8-v1:fabaa4a3ba7bf673dfd082a5823b12adf87e3f48feb9fbe9c00c69bfbe15af63"
 end
 
 requirement Htd163RayTracingSceneBindings:
@@ -1956,9 +1956,9 @@ requirement Htd163RayTracingSceneBindings:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/solari/spec.md#requirement-htd-163-ray-tracing-scene-bindings"
-  THE `hearth_solari` SHALL PROVE "When the ray tracing scene is prepared with at least one live instance, at least one light and a current top-level acceleration structure, the Hearth Solari module shall bind up to 500 vertex and index slab buffers, up to 5000 textures and samplers, materials, transforms, light sources, the current and previous top-level structures and the environment map light in one bind group, and otherwise leave the bind group unset."
-  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/binder/bind_group.rs:132; crates/bevy_solari/src/scene/binder/bind_group.rs:281; crates/bevy_solari/src/scene/binder/assets.rs:23; crates/bevy_solari/src/scene/binder/instances.rs:28; crates/bevy_solari/src/realtime/prepare.rs:100. Planned check: bash checks/requirement solari HTD-163 (no runner yet). Parity exception EXC-HTD-001 covers the wasm-gc target pending owner sign-off."
-  covers "8888edbd-9d7b-4090-8a95-15f307c0378d" digest "sha256-ears-utf8-v1:7a2952256e4ab83cfbdccd7c737c919d5870e07d566368f6a4502a84da5d934a"
+  THE `hearth_solari` SHALL PROVE "When the ray tracing scene is prepared with at least one live instance, at least one light and an allocated current top-level acceleration structure, the Hearth Solari module shall bind up to 500 vertex and 500 index slab buffers, up to 5000 textures and samplers, materials, transforms, geometry and material ids, light sources, directional lights, light id translations, the DFG lookup, both top-level structures and the environment map light in one bind group, and otherwise leave it unset."
+  note "Bevy v0.20.1 reference: crates/bevy_solari/src/scene/binder/bind_group.rs:132; crates/bevy_solari/src/scene/binder/bind_group.rs:215; crates/bevy_solari/src/scene/binder/bind_group.rs:314; crates/bevy_solari/src/scene/binder/mod.rs:69; crates/bevy_solari/src/scene/binder/instances.rs:28; crates/bevy_solari/src/scene/binder/assets.rs:23; crates/bevy_solari/src/realtime/prepare.rs:100. Planned check: bash checks/requirement solari HTD-163 (no runner yet). Parity exception EXC-HTD-001 (accepted by council ruling Q1/EXC-HTD-001) covers the wasm-gc target."
+  covers "8888edbd-9d7b-4090-8a95-15f307c0378d" digest "sha256-ears-utf8-v1:f59c949a7b615a5ecd5c2ff61b4d413ef0a291b63539ac203fe8702f0597ddc3"
 end
 
 requirement Htd164ScatteringMediumPresets:
@@ -1968,9 +1968,9 @@ requirement Htd164ScatteringMediumPresets:
   owner "Hearth port maintainers"
   role gap
   trace "../../openspec/changes/hearth-3d/specs/environment-lighting/spec.md#requirement-htd-164-scattering-medium-presets"
-  THE `hearth_light` SHALL PROVE "When a scattering medium is built from the Earth or Mars preset, the Hearth light module shall hold the Bevy terms for that planet at the given falloff and phase resolutions, namely Rayleigh, Mie and ozone terms for Earth and carbon dioxide Rayleigh and dust terms for Mars, with the dust phase taken from the supplied chromatic texture."
+  THE `hearth_light` SHALL PROVE "When a scattering medium is built from the Earth or Mars preset, the Hearth light module shall hold the Bevy terms for that planet at the given falloff and phase resolutions, namely Rayleigh, Mie and ozone terms labelled earth_atmosphere for Earth and carbon dioxide Rayleigh and dust terms labelled mars_atmosphere for Mars, with the dust phase taken from the supplied chromatic texture."
   note "Bevy v0.20.1 reference: crates/bevy_light/src/atmosphere.rs:197; crates/bevy_light/src/atmosphere.rs:240. Planned check: bash checks/requirement environment-lighting HTD-164 (no runner yet)."
-  covers "ea38ccd9-f12e-4c37-997e-c41fd4063deb" digest "sha256-ears-utf8-v1:cc9f45cae1a6071412ac660d929e2ab6a0d46cdcce9e69c2ce145c98e2a1e901"
+  covers "ea38ccd9-f12e-4c37-997e-c41fd4063deb" digest "sha256-ears-utf8-v1:7ae2a7d5429aed2121b43dd9a65181c6945d659789c9b608eeb92c941a9267d3"
 end
 
 requirement Htd165MeshReExtractionZeroBitIteration:
@@ -1995,4 +1995,148 @@ requirement Htd166GltfSceneEntityRotation:
   THE `hearth_gltf` SHALL PROVE "Where scene entity rotation is enabled by the loader settings or else the plugin default, which is off, the Hearth glTF loader shall give the scene root entity it spawns for each glTF scene a 180 degree rotation around Y and leave the transforms of the node entities under it unchanged."
   note "Bevy v0.20.1 reference: crates/bevy_gltf/src/convert_coordinates.rs:76; crates/bevy_gltf/src/convert_coordinates.rs:93; crates/bevy_gltf/src/loader/mod.rs:296; crates/bevy_gltf/src/loader/mod.rs:1044. Planned check: bash checks/requirement gltf-loader HTD-166 (no runner yet)."
   covers "1da0ad24-b4e4-46e4-a2af-3ae2fdc3fff0" digest "sha256-ears-utf8-v1:bb9dedfe2ce077741ccd600f83f8e7190098947be864cf4f32470d092ecdfab7"
+end
+
+requirement Htd167DirectionalLightShadowFrusta:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-3d/specs/light-components/spec.md#requirement-htd-167-directional-light-shadow-frusta"
+  THE `hearth_light` SHALL PROVE "While a directional light with shadow maps on is view-visible, the Hearth light module shall replace its frusta after its cascades are built in PostUpdate with one frustum per cascade for each camera view, each derived from that cascade's clip-from-world matrix, and leave the frusta of any other directional light unchanged."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/directional_light.rs:217; crates/bevy_light/src/directional_light.rs:235; crates/bevy_light/src/directional_light.rs:247; crates/bevy_light/src/lib.rs:192. Planned check: bash checks/requirement light-components HTD-167 (no runner yet)."
+  covers "0076649c-509d-476a-9c64-9013b8f81205" digest "sha256-ears-utf8-v1:238db07523b5489e869c8ce2eab9832a9809c1caaf6d4b0226dc5fe6e6ade9f7"
+end
+
+requirement Htd168RectangularLightUniformFallback:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-3d/specs/light-components/spec.md#requirement-htd-168-rectangular-light-uniform-fallback"
+  THE `hearth_pbr` SHALL PROVE "If storage buffers are unavailable for clustered lights, then the Hearth PBR renderer shall write only the first 8 extracted rectangular lights to each view's light uniform and log one warning the first time more than 8 exist."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/light.rs:246; crates/bevy_pbr/src/render/light.rs:1178; crates/bevy_pbr/src/render/light.rs:1194; crates/bevy_pbr/src/render/light.rs:2071. Planned check: bash checks/requirement light-components HTD-168 (no runner yet)."
+  covers "3841fe13-4cb8-4aca-ad5d-d0b51c7703ab" digest "sha256-ears-utf8-v1:acab5ac036e86137f47f5f2b3da891bdc74fcef2dae5874d14542e9ec56d6bae"
+end
+
+requirement Htd169RectangularLightLookupTableWarning:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-3d/specs/light-components/spec.md#requirement-htd-169-rectangular-light-lookup-table-warning"
+  THE `hearth_pbr` SHALL PROVE "If a rectangular light is extracted in a build without the area light lookup tables, then the Hearth PBR renderer shall log one warning for the life of the app and still extract the light."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/light.rs:902; crates/bevy_light/src/rect_light.rs:17. Planned check: bash checks/requirement light-components HTD-169 (no runner yet)."
+  covers "dba4bad3-56ce-49ba-9256-c2de301bc17b" digest "sha256-ears-utf8-v1:2a8075e12750a31f5863237733341348f2819d30dc5a4b4f836aacdb0aa0d0e9"
+end
+
+requirement Htd170WebGL2DefaultCascadeCount:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-3d/specs/light-shadows/spec.md#requirement-htd-170-webgl2-default-cascade-count"
+  THE `hearth_light` SHALL PROVE "Where the render backend is WebGL2, which Bevy selects for a wasm32 build with the webgl feature and without the webgpu feature, when a cascade shadow config is built from default builder values, the Hearth light module shall use 1 cascade whose single far bound is the maximum distance."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/cascade.rs:144; crates/bevy_light/src/cascade.rs:46. Planned check: bash checks/requirement light-shadows HTD-170 (no runner yet)."
+  covers "5f6bdb8a-9ce6-452f-a203-2bd98aa99029" digest "sha256-ears-utf8-v1:7d6137e0c776fe7fcbde26e69fe5aa61053d531e2d36e38518ee6ea8235c90d8"
+end
+
+requirement Htd171WebGL2LightAndShadowLimits:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-3d/specs/light-shadows/spec.md#requirement-htd-171-webgl2-light-and-shadow-limits"
+  THE `hearth_pbr` SHALL PROVE "Where the render backend is WebGL2, which Bevy selects for a wasm32 build with the webgl feature and without the webgpu feature, the Hearth PBR renderer shall keep at most 1 directional light per view with at most 1 cascade, and limit shadow maps to 1 texture array layer and 1 point light cube, sampled as one 2D depth texture and one cube depth texture."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/render/light.rs:229; crates/bevy_pbr/src/render/light.rs:243; crates/bevy_pbr/src/render/light.rs:1171; crates/bevy_pbr/src/render/light.rs:1521; crates/bevy_pbr/src/render/light.rs:1566. Planned check: bash checks/requirement light-shadows HTD-171 (no runner yet)."
+  covers "0f158350-fa4d-4a7e-a641-34bee3eee8ae" digest "sha256-ears-utf8-v1:a6905f7467fa715b1257385cbf13998b90388e4aec61a04dd89e88ffbc38773b"
+end
+
+requirement Htd172ClusterDepthSlicing:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-3d/specs/light-clustering/spec.md#requirement-htd-172-cluster-depth-slicing"
+  THE `hearth_light` SHALL PROVE "When clusters are sized for a view, the Hearth light module shall take the first slice depth from the orthographic near plane, from the larger of the configured depth and far Z for one perspective slice, or else from the configured depth, scaled by the inverse camera Z scale, take far Z from the constant or the previous frame's farthest object depth with a default of 1000, but no nearer than the first slice, and space perspective slices logarithmically and orthographic slices linearly."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/cluster/assign.rs:38; crates/bevy_light/src/cluster/assign.rs:350; crates/bevy_light/src/cluster/assign.rs:356; crates/bevy_light/src/cluster/assign.rs:374; crates/bevy_light/src/cluster/assign.rs:819; crates/bevy_light/src/cluster/assign.rs:905. Planned check: bash checks/requirement light-clustering HTD-172 (no runner yet)."
+  covers "8b542a6d-d082-4d9c-861d-c4b0a8dbeb13" digest "sha256-ears-utf8-v1:40c9917c8ba9a4d8f16183a89984fe5f3df4f4366974b31c99dff2d3229ac6f0"
+end
+
+requirement Htd173DynamicClusterResizing:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-3d/specs/light-clustering/spec.md#requirement-htd-173-dynamic-cluster-resizing"
+  THE `hearth_light` SHALL PROVE "Where the render backend is WebGL2 or the device otherwise offers fewer than 3 read-only storage buffer bindings per shader stage, while dynamic resizing is on, when the previous frame's total cluster index count exceeds 16384, the Hearth light module shall scale the requested X and Y cluster counts by the square root of 16384 over that count, rounded down to at least 1, before tiling."
+  note "Bevy v0.20.1 reference: crates/bevy_light/src/cluster/assign.rs:385; crates/bevy_light/src/cluster/assign.rs:400; crates/bevy_pbr/src/cluster/mod.rs:587. Planned check: bash checks/requirement light-clustering HTD-173 (no runner yet)."
+  covers "25a727dd-c57f-4d47-90af-cc8c55f6bbcb" digest "sha256-ears-utf8-v1:8eebeb3a0fa836a19b3d493396675d8fd7867ff83898a6038a52c4b8bdfdc48a"
+end
+
+requirement Htd174MeshletAssetsAndStandardMeshesWithoutMeshletRendering:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-3d/specs/pbr-meshlet/spec.md#requirement-htd-174-meshlet-assets-and-standard-meshes-without-meshlet-rendering"
+  THE `hearth_pbr` SHALL PROVE "While meshlet rendering is unavailable because the device lacks a required meshlet feature, as on the WebGL2 render backend, the Hearth PBR renderer shall still load meshlet mesh assets, still convert meshes to meshlet meshes where the meshlet processor feature is enabled, and render Mesh3d entities through the standard mesh pipeline."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/meshlet/mod.rs:154; crates/bevy_pbr/src/meshlet/mod.rs:155; crates/bevy_pbr/src/meshlet/mod.rs:157; crates/bevy_pbr/src/meshlet/from_mesh.rs:64; crates/bevy_pbr/Cargo.toml:30; crates/bevy_mesh/src/components.rs:103; crates/bevy_pbr/src/material.rs:1189. Planned check: bash checks/requirement pbr-meshlet HTD-174 (no runner yet)."
+  covers "29416faf-5250-480d-9f99-34a137be72fb" digest "sha256-ears-utf8-v1:796df651a3f6cbd493f8a3fea3b34cb9049218394cbecea0d1af8578038c8449"
+end
+
+requirement Htd175MeshletClusterBufferSlotLimit:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-3d/specs/pbr-meshlet/spec.md#requirement-htd-175-meshlet-cluster-buffer-slot-limit"
+  THE `hearth_pbr` SHALL PROVE "If the meshlet plugin is built with more than 2^25 cluster buffer slots, then the Hearth PBR renderer shall log one error that states the 2^25 cluster buffer slot limit, report meshlet rendering as disabled to the app, skip the meshlet render setup and keep the process running."
+  note "Bevy v0.20.1 reference: crates/bevy_pbr/src/meshlet/mod.rs:114; crates/bevy_pbr/src/meshlet/mod.rs:135; crates/bevy_pbr/src/meshlet/mod.rs:136; crates/bevy_pbr/src/meshlet/mod.rs:137. Planned check: bash checks/requirement pbr-meshlet HTD-175 (no runner yet)."
+  covers "d10e47ed-1fe0-41aa-9f3f-dfd3adb9e9fe" digest "sha256-ears-utf8-v1:7fa6f17794f1c690d973af3e3b7777dd2bf31f6d52e06166df12242c7f7b1304"
+end
+
+requirement Htd176GltfSkinJointOutsideScene:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-3d/specs/gltf-loader/spec.md#requirement-htd-176-gltf-skin-joint-outside-scene"
+  THE `hearth_gltf` SHALL REFUSE "If a primitive entity of a skinned node spawns in a glTF scene and a joint node of its skin has no entity in that scene, then the Hearth glTF loader shall fail the load with an error instead of panicking."
+  note "Bevy v0.20.1 reference: crates/bevy_gltf/src/loader/mod.rs:1115; crates/bevy_gltf/src/loader/mod.rs:1120; crates/bevy_asset/src/server/mod.rs:1494. Planned check: bash checks/requirement gltf-loader HTD-176 (no runner yet)."
+  covers "50ed7413-6797-4a92-b40f-5c24492faae6" digest "sha256-ears-utf8-v1:8143b20f7c841eb1bb6a4eea49ca5e4a6c5e0c7db79da1803c31fb3d1961becc"
+end
+
+requirement Htd177GltfMorphWeightLimit:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-3d/specs/gltf-loader/spec.md#requirement-htd-177-gltf-morph-weight-limit"
+  THE `hearth_gltf` SHALL REFUSE "If mesh loading is on and the padded morph weights of a spawned glTF node exceed 256 entries, then the Hearth glTF loader shall fail the load with a morph target error."
+  note "Bevy v0.20.1 reference: crates/bevy_gltf/src/loader/mod.rs:1883; crates/bevy_gltf/src/loader/mod.rs:1896; crates/bevy_mesh/src/morph.rs:15; crates/bevy_mesh/src/morph.rs:92. Planned check: bash checks/requirement gltf-loader HTD-177 (no runner yet)."
+  covers "03ba0f99-9c4e-480e-bfaa-9ab37bac9cea" digest "sha256-ears-utf8-v1:c3cf0a05a3eb362c8f9dc4913bc9d84d8aa828d82880f3a64424dcb6d1f99911"
+end
+
+requirement Htd178DepthOfFieldDisabledOnWebGL2:
+  status open
+  scope implementation
+  priority MUST
+  owner "Hearth port maintainers"
+  role gap
+  trace "../../openspec/changes/hearth-3d/specs/post-processing/spec.md#requirement-htd-178-depth-of-field-disabled-on-webgl2"
+  THE `hearth_post_process` SHALL PROVE "Where the render backend is WebGL2 (a wasm32 build without the webgpu feature), the Hearth post-process module shall extract no depth of field settings, log once at info level that depth of field is disabled because depth textures are not supported, and run no depth of field pass."
+  note "Bevy v0.20.1 reference: crates/bevy_core_pipeline/src/core_3d/mod.rs:17; crates/bevy_post_process/src/dof/mod.rs:669. Planned check: bash checks/requirement post-processing HTD-178 (no runner yet)."
+  covers "e77f40ac-93be-488b-8da3-8c2f7edf86d1" digest "sha256-ears-utf8-v1:f48e5b388ef42fae6fe8b542fac4ca58c709efa3e12ac583110dfa5a236e885b"
 end
