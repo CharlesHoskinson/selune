@@ -6,7 +6,9 @@
 
 When a directed graph is topologically sorted, the Hearth graph library shall return an order in which the source of every edge precedes its target, a loop error naming the node of a self-loop, or a cycle error listing the simple cycles of every strongly connected component with more than one node.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/graph_map.rs:392`, `crates/bevy_ecs/src/schedule/graph/graph_map.rs:397`, `crates/bevy_ecs/src/schedule/graph/graph_map.rs:372`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/graph_map.rs:393`, `crates/bevy_ecs/src/schedule/graph/graph_map.rs:398`, `crates/bevy_ecs/src/schedule/graph/graph_map.rs:372`.
+
+Known Bevy quirk: the toposort documentation says the cycle error lists the strongly connected components that contain cycles, while the code and the error variant return the simple cycles of each such component, `crates/bevy_ecs/src/schedule/graph/graph_map.rs:360`.
 
 #### Scenario: Acceptance
 
@@ -88,15 +90,15 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/dag.rs:55`, `crates/bev
 
 ### Requirement: HEB-183 Node grouping
 
-When the nodes of a directed acyclic graph are grouped by key, the Hearth graph library shall give each key every value node reachable through it and its child keys, and flatten each key by redirecting its edges to its values or, for an empty group, by connecting its predecessors to its successors.
+When the nodes of a directed acyclic graph are grouped by key, the Hearth graph library shall give each key its direct value successors together with the groups of its direct key successors, and flatten each key by redirecting its edges to its values or, for an empty group, by connecting its predecessors to its successors.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/dag.rs:535`, `crates/bevy_ecs/src/schedule/graph/dag.rs:547`, `crates/bevy_ecs/src/schedule/graph/dag.rs:587`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/graph/dag.rs:535`, `crates/bevy_ecs/src/schedule/graph/dag.rs:547`, `crates/bevy_ecs/src/schedule/graph/dag.rs:596`, `crates/bevy_ecs/src/schedule/graph/dag.rs:587`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a graph where set S contains a and b, and S is before c
-- **WHEN** the groups are flattened
-- **THEN** edges a to c and b to c exist
+- **GIVEN** groups where key S holds values a and b, and a dependency graph with edge S to c
+- **WHEN** the dependency graph is flattened with these groups
+- **THEN** edges a to c and b to c exist and node S is gone
 
 #### Scenario: Nested keys
 

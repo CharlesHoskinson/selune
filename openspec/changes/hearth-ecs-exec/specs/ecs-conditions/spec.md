@@ -24,7 +24,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:649`, `crates/be
 
 When a resource presence or value condition is evaluated, the Hearth resource conditions shall return whether the resource exists and, for value forms, whether it equals the value or satisfies the predicate, with exists-and forms returning false and resource_equals failing with a missing-resource error for an absent resource.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:692`, `crates/bevy_ecs/src/schedule/condition.rs:732`, `crates/bevy_ecs/src/schedule/condition.rs:775`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:692`, `crates/bevy_ecs/src/schedule/condition.rs:732`, `crates/bevy_ecs/src/schedule/condition.rs:775`, `crates/bevy_ecs/src/schedule/condition.rs:829`.
 
 #### Scenario: Acceptance
 
@@ -46,7 +46,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:692`, `crates/be
 
 ### Requirement: HEB-169 Resource change conditions
 
-When a resource change condition is evaluated, the Hearth resource conditions shall report whether the resource was added, added or mutably dereferenced, or removed since the previous evaluation of that condition, with resource_changed failing with a missing-resource error for an absent resource.
+When a resource change condition is evaluated, the Hearth resource conditions shall report whether the resource was added, or added or mutably dereferenced, since the previous evaluation of that condition, or for resource_removed whether the resource is absent and was present at the previous evaluation of that condition, with resource_changed failing with a missing-resource error for an absent resource.
 
 Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:925`, `crates/bevy_ecs/src/schedule/condition.rs:1099`, `crates/bevy_ecs/src/schedule/condition.rs:869`.
 
@@ -61,6 +61,12 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/schedule/condition.rs:925`, `crates/be
 - **GIVEN** a resource R present when resource_removed is first evaluated
 - **WHEN** R is removed and resource_removed is evaluated twice more
 - **THEN** the three evaluations return false, true and false
+
+#### Scenario: Removal and reinsertion
+
+- **GIVEN** a resource R present when resource_removed is first evaluated
+- **WHEN** R is removed and inserted again before the second evaluation
+- **THEN** the second evaluation returns false
 
 #### Scenario: Negative control
 

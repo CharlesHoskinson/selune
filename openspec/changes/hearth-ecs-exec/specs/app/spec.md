@@ -4,9 +4,9 @@
 
 ### Requirement: HEB-185 Default app structure
 
-When an app is created with new, the Hearth app shall set Main as the update schedule, add the main schedule plugin, schedule the cleanup of unused registered systems in Last, register the AppExit message and, with reflection enabled, insert the type registry resource.
+When an app is created with new, the Hearth app shall set Main as the update schedule, insert the type and function registry resources where their reflection features are enabled, add the main schedule plugin, schedule the cleanup of unused registered systems in Last and register the AppExit message.
 
-Source: Bevy v0.20.1 `crates/bevy_app/src/app.rs:111`, `crates/bevy_app/src/app.rs:125`, `crates/bevy_app/src/app.rs:130`.
+Source: Bevy v0.20.1 `crates/bevy_app/src/app.rs:111`, `crates/bevy_app/src/app.rs:116`, `crates/bevy_app/src/app.rs:123`, `crates/bevy_app/src/app.rs:125`, `crates/bevy_app/src/app.rs:130`.
 
 #### Scenario: Acceptance
 
@@ -22,9 +22,9 @@ Source: Bevy v0.20.1 `crates/bevy_app/src/app.rs:111`, `crates/bevy_app/src/app.
 
 ### Requirement: HEB-186 Empty app
 
-When an app is created with empty, the Hearth app shall hold one main sub-app with no update schedule, no plugins and the run-once runner.
+When an app is created with empty, the Hearth app shall hold one main sub-app with no update schedule, no plugins, no other sub-apps and a world whose schedules resource holds only the message update system in First, and the run-once runner.
 
-Source: Bevy v0.20.1 `crates/bevy_app/src/app.rs:149`, `crates/bevy_app/src/app.rs:152`.
+Source: Bevy v0.20.1 `crates/bevy_app/src/app.rs:149`, `crates/bevy_app/src/app.rs:152`, `crates/bevy_app/src/sub_app.rs:96`, `crates/bevy_app/src/sub_app.rs:108`.
 
 #### Scenario: Acceptance
 
@@ -156,7 +156,7 @@ Source: Bevy v0.20.1 `crates/bevy_app/src/app.rs:240`, `crates/bevy_app/src/app.
 
 When a plugin asks during finish or cleanup whether a plugin type is added or lists the added plugins of a type, the Hearth app shall answer from every plugin whose build has returned, omitting from the list the plugin whose own finish or cleanup is running.
 
-Source: Bevy v0.20.1 `crates/bevy_app/src/sub_app.rs:413`, `crates/bevy_app/src/app.rs:557`, `crates/bevy_app/src/app.rs:268`.
+Source: Bevy v0.20.1 `crates/bevy_app/src/sub_app.rs:413`, `crates/bevy_app/src/sub_app.rs:421`, `crates/bevy_app/src/app.rs:557`, `crates/bevy_app/src/app.rs:268`.
 
 #### Scenario: Acceptance
 
@@ -232,15 +232,21 @@ Source: Bevy v0.20.1 `crates/bevy_app/src/app.rs:955`, `crates/bevy_app/src/app.
 
 ### Requirement: HEB-197 Type registration
 
-Where reflection support is enabled, when a type, type data, type conversion or function is registered through the app, the Hearth app shall add it to the type registry or function registry of the main world.
+Where reflection is enabled, when a type, type data, type conversion or function is registered through the app, the Hearth app shall add it to the type registry or function registry of the main world and refuse a function without a name or with a name already registered.
 
-Source: Bevy v0.20.1 `crates/bevy_app/src/app.rs:665`, `crates/bevy_app/src/app.rs:816`, `crates/bevy_app/src/sub_app.rs:543`.
+Source: Bevy v0.20.1 `crates/bevy_app/src/app.rs:665`, `crates/bevy_app/src/app.rs:816`, `crates/bevy_app/src/sub_app.rs:543`, `crates/bevy_reflect/src/func/registry.rs:115`, `crates/bevy_reflect/src/func/registry.rs:119`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** an app where type T is registered
 - **WHEN** the type registry is queried for T
 - **THEN** the registry returns the type information of T
+
+#### Scenario: Duplicate function name
+
+- **GIVEN** an app with function reflection where a function named f is registered
+- **WHEN** a second function named f is registered through the app
+- **THEN** the registration is refused
 
 #### Scenario: Negative control
 
@@ -496,7 +502,7 @@ Source: Bevy v0.20.1 `crates/bevy_app/src/plugin_group.rs:418`, `crates/bevy_app
 
 ### Requirement: HEB-211 Hierarchy propagation
 
-When an entity holds Propagate of a value, the Hearth propagation plugin shall insert that value as component C on the entity and on every descendant reachable through the relationship that matches the plugin filter, until a descendant with its own Propagate overrides the value for its subtree.
+When an entity holds Propagate of a value, the Hearth propagation plugin shall insert that value as component C on the entity and on every descendant reachable through the plugin relationship whose path entities all match the plugin filter, until a descendant with its own Propagate overrides the value for its subtree.
 
 Source: Bevy v0.20.1 `crates/bevy_app/src/propagate.rs:210`, `crates/bevy_app/src/propagate.rs:338`, `crates/bevy_app/src/propagate.rs:360`.
 
@@ -649,3 +655,55 @@ Source: Bevy v0.20.1 `crates/bevy_app/src/panic_handler.rs:49`, `crates/bevy_app
 - **GIVEN** a fault-injected Hearth build that breaks HEB-218
 - **WHEN** the acceptance scenario runs against it
 - **THEN** the requirement check for HEB-218 fails
+
+### Requirement: HEB-278 Error panic hook on native targets
+
+Where the std and error_panic_hook features are enabled on a target other than the web, when the panic handler plugin is built for the first time in the process, the Hearth panic handler plugin shall replace the current panic hook with the error panic hook wrapping that hook.
+
+Source: Bevy v0.20.1 `crates/bevy_app/src/panic_handler.rs:41`, `crates/bevy_app/src/panic_handler.rs:53`, `crates/bevy_app/src/panic_handler.rs:55`, `crates/bevy_ecs/src/error/bevy_error.rs:604`.
+
+Ruling: council Q1/EXC-HEB-002 (modify), with Q2: on native the hook is installed through the C host. Split from HEB-218 in pass 2.
+
+#### Scenario: Acceptance
+
+- **GIVEN** a native app with the std and error_panic_hook features and a panic hook H that counts its calls
+- **WHEN** the panic handler plugin is added and a plain panic occurs
+- **THEN** H is called once through the error panic hook
+
+#### Scenario: Built twice
+
+- **GIVEN** two apps in one process that each add the panic handler plugin
+- **WHEN** both apps build
+- **THEN** the hook is replaced only once, so H is wrapped once
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks HEB-278
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEB-278 fails
+
+### Requirement: HEB-279 Schedule runner loop on the web
+
+Where the wasm-gc target is used, when the schedule runner runs in loop mode, the Hearth schedule runner shall return the success exit value at once and then update the app from host timer callbacks until an update reports an exit, scheduling each next update after the unused part of the wait duration, or after 1 millisecond with no wait left.
+
+Source: Bevy v0.20.1 `crates/bevy_app/src/schedule_runner.rs:120`, `crates/bevy_app/src/schedule_runner.rs:131`, `crates/bevy_app/src/schedule_runner.rs:140`, `crates/bevy_app/src/schedule_runner.rs:158`.
+
+Known Bevy quirk: run returns AppExit::Success before any update, so an exit value reported by a later update never reaches the caller of run (crates/bevy_app/src/schedule_runner.rs:158). Split from HEB-205 in pass 2; uses bridge ops timer_set_timeout and timer_clear_timeout (design.md bridge gaps).
+
+#### Scenario: Acceptance
+
+- **GIVEN** a wasm-gc app with a loop-mode runner, a wait of 10 milliseconds and a system that writes AppExit with code 3 on its fifth run
+- **WHEN** the app is run in a browser
+- **THEN** run returns success before the first update, five updates then run at least 10 milliseconds apart, and no sixth update is scheduled
+
+#### Scenario: No wait
+
+- **GIVEN** a loop-mode runner without a wait duration
+- **WHEN** the app is run in a browser
+- **THEN** each next update is scheduled 1 millisecond after the previous one ends
+
+#### Scenario: Negative control
+
+- **GIVEN** a fault-injected Hearth build that breaks HEB-279
+- **WHEN** the acceptance scenario runs against it
+- **THEN** the requirement check for HEB-279 fails

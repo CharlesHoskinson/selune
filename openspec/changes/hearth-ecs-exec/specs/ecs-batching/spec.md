@@ -4,9 +4,11 @@
 
 ### Requirement: HEB-138 Batch size calculation
 
-When a batch size is calculated for a thread count and an item count, the Hearth batching strategy shall return the minimum batch size for a size range whose minimum is not below its maximum, and otherwise the item count divided by the thread count times the batches per thread, rounded up and clamped to the minimum and maximum batch sizes.
+When a batch size is calculated for a thread count and an item count, the Hearth batching strategy shall return the minimum batch size for a size range whose minimum is not below its maximum, and otherwise panic on a thread count of 0 or return the item count divided by the product of the thread count and the batches per thread, rounded up and clamped to the minimum and maximum batch sizes.
 
-Source: Bevy v0.20.1 `crates/bevy_ecs/src/batching.rs:95`, `crates/bevy_ecs/src/batching.rs:104`, `crates/bevy_ecs/src/batching.rs:105`.
+Source: Bevy v0.20.1 `crates/bevy_ecs/src/batching.rs:95`, `crates/bevy_ecs/src/batching.rs:98`, `crates/bevy_ecs/src/batching.rs:104`, `crates/bevy_ecs/src/batching.rs:105`.
+
+Known Bevy quirk: an empty size range, as in a fixed strategy, returns before the documented thread count 0 panic, `crates/bevy_ecs/src/batching.rs:92`.
 
 #### Scenario: Acceptance
 

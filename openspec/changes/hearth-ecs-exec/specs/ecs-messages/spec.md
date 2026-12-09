@@ -130,7 +130,7 @@ Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/iterators.rs:221`, `crates/bev
 
 ### Requirement: HEB-111 Message registry update
 
-When the message update system runs, the Hearth message store shall swap the buffers of each registered message type whose store changed since the previous run of that system or whose buffers that previous run swapped.
+When the message update system runs, the Hearth message store shall swap the buffers of each registered message type whose store changed since the previous run of that system or whose buffers that previous run swapped because the store had changed.
 
 Source: Bevy v0.20.1 `crates/bevy_ecs/src/message/message_registry.rs:73`, `crates/bevy_ecs/src/message/message_registry.rs:80`, `crates/bevy_ecs/src/message/update.rs:29`.
 
