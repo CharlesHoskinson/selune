@@ -4,9 +4,9 @@
 
 ### Requirement: HRN-034 Growable typed buffer vectors
 
-When a buffer vector writes to the GPU, the Hearth renderer shall reallocate the GPU buffer only for an element count above its capacity or a buffer marked changed, and copy every element in push order to offset 0.
+When a raw buffer vector writes to the GPU, the Hearth renderer shall skip an empty vector and otherwise create a new GPU buffer sized exactly for the current element count only for a count above its capacity or a pending label change, then copy every element in push order to offset 0.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/buffer_vec.rs:40`, `crates/bevy_render/src/render_resource/buffer_vec.rs:156`, `crates/bevy_render/src/render_resource/buffer_vec.rs:175`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/buffer_vec.rs:156`, `crates/bevy_render/src/render_resource/buffer_vec.rs:175`.
 
 Bridge ops: `gl_create_buffer`, `gl_buffer_data_arena`, `gl_buffer_sub_data_arena`, `gl_delete_buffer`.
 
@@ -16,6 +16,12 @@ Bridge ops: `gl_create_buffer`, `gl_buffer_data_arena`, `gl_buffer_sub_data_aren
 - **WHEN** it writes, then pushes 1 value and writes again
 - **THEN** the first write keeps one buffer of 12 bytes and the second allocates a 16-byte buffer holding the 4 values in order
 
+#### Scenario: Edge case
+
+- **GIVEN** an empty raw buffer vector of u32
+- **WHEN** it writes to the GPU
+- **THEN** no GPU buffer is created
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
@@ -24,17 +30,23 @@ Bridge ops: `gl_create_buffer`, `gl_buffer_data_arena`, `gl_buffer_sub_data_aren
 
 ### Requirement: HRN-035 Buffer range writes
 
-If a buffer vector range write targets a GPU buffer that does not exist or a range beyond its capacity, then the Hearth renderer shall return a write-range error and leave the GPU buffer unchanged.
+If a buffer vector range write finds no values, a range end above the item size times the capacity, or no GPU buffer, then the Hearth renderer shall return the no-values, range-bigger-than-buffer or buffer-not-initialised error, checked in that order, and write nothing.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/buffer_vec.rs:196`, `crates/bevy_render/src/render_resource/buffer_vec.rs:979`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/buffer_vec.rs:196`, `crates/bevy_render/src/render_resource/buffer_vec.rs:649`, `crates/bevy_render/src/render_resource/buffer_vec.rs:979`.
 
 Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a buffer vector with capacity 4 and no GPU buffer
+- **GIVEN** a raw buffer vector with 2 pushed values that has never written, so its capacity is 0 and it has no GPU buffer
 - **WHEN** a range write of 0 to 2 runs
-- **THEN** the write returns the buffer-not-initialised error
+- **THEN** the write returns the range-bigger-than-buffer error
+
+#### Scenario: Edge case
+
+- **GIVEN** an empty raw buffer vector
+- **WHEN** a range write of 0 to 1 runs
+- **THEN** the write returns the no-values error
 
 #### Scenario: Negative control
 
@@ -46,7 +58,7 @@ Bridge ops: none (host-free).
 
 The Hearth renderer shall lay out each element of a shader-typed buffer vector at the shader size of its type, so that an uninitialised buffer vector of N elements allocates N times the shader size.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/buffer_vec.rs:491`, `crates/bevy_render/src/render_resource/buffer_vec.rs:689`, `crates/bevy_render/src/render_resource/buffer_vec.rs:1017`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/buffer_vec.rs:554`, `crates/bevy_render/src/render_resource/buffer_vec.rs:713`, `crates/bevy_render/src/render_resource/buffer_vec.rs:792`, `crates/bevy_render/src/render_resource/buffer_vec.rs:811`.
 
 Bridge ops: `gl_create_buffer`, `gl_buffer_data_arena`.
 
@@ -64,9 +76,9 @@ Bridge ops: `gl_create_buffer`, `gl_buffer_data_arena`.
 
 ### Requirement: HRN-037 Partial buffer vectors
 
-The Hearth renderer shall let a partial buffer vector hold initialised and uninitialised elements, upload only the initialised ranges and keep each element index stable until the vector is cleared.
+When a partial buffer vector writes to the GPU, the Hearth renderer shall skip an empty vector, otherwise create a GPU buffer for the initialised plus trailing uninitialised elements only when that total exceeds its capacity, and copy only the initialised elements to offset 0, with debug builds asserting that no initialised element is pushed after uninitialised ones.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/buffer_vec.rs:825`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/buffer_vec.rs:882`, `crates/bevy_render/src/render_resource/buffer_vec.rs:902`, `crates/bevy_render/src/render_resource/buffer_vec.rs:938`.
 
 Bridge ops: `gl_buffer_sub_data_arena`.
 
@@ -86,7 +98,7 @@ Bridge ops: `gl_buffer_sub_data_arena`.
 
 The Hearth renderer shall store atomic plain-data buffer elements as fixed-size blobs that round-trip every value unchanged, so that existing elements update in place without exclusive access to the vector.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/atomic_pod.rs:29`, `crates/bevy_render/src/render_resource/atomic_pod.rs:71`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/atomic_pod.rs:29`, `crates/bevy_render/src/render_resource/buffer_vec.rs:347`, `crates/bevy_render/src/render_resource/buffer_vec.rs:355`, `crates/bevy_render/src/render_resource/buffer_vec.rs:370`.
 
 Bridge ops: none (host-free).
 
@@ -104,17 +116,17 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-039 Sparse buffer uploads
 
-When a sparse buffer vector writes to the GPU, the Hearth renderer shall upload only the changed elements and scatter them into the data buffer, except for a grown buffer or a changed element fraction above 0.15, which it uploads in full.
+When a non-empty sparse buffer vector writes to the GPU, the Hearth renderer shall upload the whole buffer after a data buffer reallocation or an unscheduled earlier sparse update, on a device with fewer than 3 storage buffers per shader stage, for changed words above 65535 times 256 or for a changed element fraction above 0.15, and otherwise stage only the dirty elements with their indices for a compute scatter.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:103`, `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:425`, `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:614`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:103`, `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:372`, `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:614`, `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:634`, `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:685`, `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:788`.
 
 Bridge ops: `gl_buffer_sub_data_arena`; bridge gaps: `compute-dispatch`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a sparse buffer of 100 elements with 5 changed elements
-- **WHEN** it writes to the GPU
-- **THEN** a sparse upload of 5 elements runs and a change of 20 elements triggers a full upload
+- **GIVEN** a sparse buffer of 100 elements already uploaded at that size on a device with at least 3 storage buffers per shader stage
+- **WHEN** 5 elements change and it writes, then 20 elements change and it writes again
+- **THEN** the first write stages a sparse upload of 5 elements and the second uploads the whole buffer
 
 #### Scenario: Negative control
 
@@ -126,7 +138,7 @@ Bridge ops: `gl_buffer_sub_data_arena`; bridge gaps: `compute-dispatch`.
 
 The Hearth renderer shall track one dirty bit per sparse buffer element, set the bits of every element added by growth, and report the dirty element count equal to the number of set bits.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:1137`, `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:1255`, `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:1127`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:600`, `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:865`, `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:941`, `crates/bevy_render/src/render_resource/sparse_buffer_vec.rs:954`.
 
 Bridge ops: none (host-free).
 
@@ -144,9 +156,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-041 Uniform and storage buffer wrappers
 
-The Hearth renderer shall encode the value of a uniform or storage buffer wrapper in the std140 or std430 layout of its shader type and write it to a GPU buffer that it creates on the first write.
+The Hearth renderer shall encode the value of a uniform or storage buffer wrapper in the std140 or std430 layout of its shader type on every write, creating a GPU buffer with that data for a missing buffer, a changed label or usage set, or storage data larger than the buffer, and otherwise writing the data into the existing buffer at offset 0.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/uniform_buffer.rs:39`, `crates/bevy_render/src/render_resource/storage_buffer.rs:37`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/uniform_buffer.rs:129`, `crates/bevy_render/src/render_resource/storage_buffer.rs:131`.
 
 Bridge ops: `gl_create_buffer`, `gl_buffer_data_arena`; bridge gaps: `gl_bind_buffer_base`.
 
@@ -164,15 +176,15 @@ Bridge ops: `gl_create_buffer`, `gl_buffer_data_arena`; bridge gaps: `gl_bind_bu
 
 ### Requirement: HRN-042 Dynamic uniform and storage buffers
 
-The Hearth renderer shall place each value pushed to a dynamic uniform or storage buffer at an offset aligned to the device minimum offset alignment and return that offset for use as a dynamic binding offset.
+The Hearth renderer shall place each value pushed to a dynamic uniform or storage buffer at the next offset aligned to that buffer's dynamic offset alignment, return that offset, and on write create a new GPU buffer only when the data outgrows the current one or its label or usages changed, otherwise writing the data in place.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/uniform_buffer.rs:176`, `crates/bevy_render/src/render_resource/uniform_buffer.rs:353`, `crates/bevy_render/src/render_resource/storage_buffer.rs:184`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/uniform_buffer.rs:199`, `crates/bevy_render/src/render_resource/uniform_buffer.rs:327`, `crates/bevy_render/src/render_resource/uniform_buffer.rs:353`, `crates/bevy_render/src/render_resource/storage_buffer.rs:229`, `crates/bevy_render/src/render_resource/storage_buffer.rs:258`.
 
 Bridge ops: `gl_buffer_data_arena`; bridge gaps: `gl_bind_buffer_range`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a dynamic uniform buffer with alignment 256
+- **GIVEN** a dynamic uniform buffer created with alignment 256
 - **WHEN** two 16-byte values are pushed
 - **THEN** the returned offsets are 0 and 256
 
@@ -184,15 +196,15 @@ Bridge ops: `gl_buffer_data_arena`; bridge gaps: `gl_bind_buffer_range`.
 
 ### Requirement: HRN-043 Batched uniform buffers
 
-Where storage buffers are unsupported, the Hearth renderer shall pack array elements into uniform batches whose size is the device maximum uniform binding size capped at 4096 bytes on WebGL2 and 1048576 bytes elsewhere, and return each element as a batch offset and index.
+Where storage buffers are unavailable, the Hearth renderer shall pack array elements into uniform batches holding as many elements of the shader size as fit in the smaller of the device maximum uniform binding size and a cap of 4096 bytes for WebGL2 wasm32 builds without WebGPU or 1048576 bytes otherwise, and return each element as its batch index and the batch aligned dynamic offset.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/batched_uniform_buffer.rs:23`, `crates/bevy_render/src/render_resource/batched_uniform_buffer.rs:31`, `crates/bevy_render/src/render_resource/batched_uniform_buffer.rs:52`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/batched_uniform_buffer.rs:23`, `crates/bevy_render/src/render_resource/batched_uniform_buffer.rs:31`, `crates/bevy_render/src/render_resource/batched_uniform_buffer.rs:52`, `crates/bevy_render/src/render_resource/batched_uniform_buffer.rs:82`.
 
 Bridge ops: none (host-free); bridge gaps: `gl_bind_buffer_range`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a WebGL2 device and an element type of 64 bytes
+- **GIVEN** a WebGL2 wasm32 build without WebGPU, a device uniform binding limit of at least 4096 bytes and an element type of 64 bytes
 - **WHEN** the batch size is computed and 65 elements are pushed
 - **THEN** the batch size is 64 elements and element 64 is index 0 of the second batch
 
@@ -206,7 +218,7 @@ Bridge ops: none (host-free); bridge gaps: `gl_bind_buffer_range`.
 
 When a GPU array buffer is created, the Hearth renderer shall choose a batched uniform buffer for a device with 0 storage buffers per shader stage and a storage buffer vector for any other device.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/gpu_array_buffer.rs:38`, `crates/bevy_render/src/render_resource/gpu_array_buffer.rs:44`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/gpu_array_buffer.rs:44`, `crates/bevy_render/src/render_resource/gpu_array_buffer.rs:59`.
 
 Bridge ops: none (host-free).
 
@@ -224,17 +236,17 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-045 GPU component array buffers
 
-The Hearth renderer shall keep one GPU array element per entity with a registered component, writing pushes, sets and removals at the start or end so that the GPU array matches the component values in index order.
+The Hearth renderer shall keep one GPU component array element per entity whose component extracts to a value, appending a new entity at the end with a matching mesh tag, overwriting a tagged entity in place, and on removal moving the last element into the freed slot and retagging the moved entity.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/gpu_component_array_buffer.rs:36`, `crates/bevy_render/src/gpu_component_array_buffer.rs:67`, `crates/bevy_render/src/gpu_component_array_buffer.rs:467`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/gpu_component_array_buffer.rs:130`, `crates/bevy_render/src/gpu_component_array_buffer.rs:241`, `crates/bevy_render/src/gpu_component_array_buffer.rs:300`.
 
 Bridge ops: `gl_buffer_sub_data_arena`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a component array holding values 1, 2 and 3
-- **WHEN** the first element is removed
-- **THEN** the array holds the remaining values in index order and its length is 2
+- **GIVEN** a component array holding values 1, 2 and 3 for entities A, B and C
+- **WHEN** the element of A is removed
+- **THEN** the array holds 3 then 2, C is retagged to index 0 and the length is 2
 
 #### Scenario: Negative control
 
@@ -244,16 +256,16 @@ Bridge ops: `gl_buffer_sub_data_arena`.
 
 ### Requirement: HRN-046 Component uniforms
 
-When a component registered with the uniform component plugin is extracted, the Hearth renderer shall write its value into a dynamic uniform buffer and attach a dynamic uniform index to the render entity.
+When the prepare-resources stage runs, the Hearth renderer shall write the component of every render entity holding a type registered with the uniform component plugin into one dynamic uniform buffer aligned to the device minimum uniform offset alignment, and insert on that entity a dynamic uniform index holding its offset.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/uniform.rs:12`, `crates/bevy_render/src/uniform.rs:33`, `crates/bevy_render/src/uniform.rs:56`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/uniform.rs:41`, `crates/bevy_render/src/uniform.rs:89`, `crates/bevy_render/src/render_resource/uniform_buffer.rs:269`.
 
 Bridge ops: none (host-free); bridge gaps: `gl_bind_buffer_range`.
 
 #### Scenario: Acceptance
 
 - **GIVEN** two render entities with a uniform component
-- **WHEN** the prepare stage runs
+- **WHEN** the prepare-resources stage runs
 - **THEN** each entity holds a distinct dynamic uniform index into the component uniforms buffer
 
 #### Scenario: Negative control
@@ -266,7 +278,7 @@ Bridge ops: none (host-free); bridge gaps: `gl_bind_buffer_range`.
 
 The Hearth renderer shall upload a shader buffer asset to a GPU buffer of exactly its buffer size, writing only the first buffer-size bytes of its data and leaving an uninitialised asset buffer without data.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/storage.rs:60`, `crates/bevy_render/src/storage.rs:118`, `crates/bevy_render/src/storage.rs:129`, `crates/bevy_render/src/storage.rs:540`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/storage.rs:334`, `crates/bevy_render/src/storage.rs:360`, `crates/bevy_render/src/storage.rs:384`.
 
 Bridge ops: `gl_create_buffer`, `gl_buffer_data_arena`.
 
@@ -284,17 +296,23 @@ Bridge ops: `gl_create_buffer`, `gl_buffer_data_arena`.
 
 ### Requirement: HRN-048 Shader buffer reuse
 
-When a shader buffer asset changes without a change of size, usage or label, the Hearth renderer shall write the new data into the existing GPU buffer and record the asset as changed only if a new GPU buffer was created.
+When a shader buffer asset is prepared again with the same buffer size, usage and label and either no CPU data or copy-destination usage, the Hearth renderer shall write the new data into the existing GPU buffer, and otherwise create a new GPU buffer and record the asset as changed.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/storage.rs:290`, `crates/bevy_render/src/storage.rs:643`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/storage.rs:346`, `crates/bevy_render/src/storage.rs:361`, `crates/bevy_render/src/storage.rs:385`.
 
 Bridge ops: `gl_buffer_sub_data_arena`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a prepared shader buffer of 3 values
-- **WHEN** 3 values are appended and then the buffer is prepared again
-- **THEN** a new GPU buffer is created and the asset id is recorded as changed
+- **GIVEN** a prepared shader buffer of 3 u32 values with main-world and render-world asset usage
+- **WHEN** 3 values are appended and the buffer is prepared again
+- **THEN** a new 24-byte GPU buffer is created and the asset id is recorded as changed
+
+#### Scenario: Edge case
+
+- **GIVEN** a prepared shader buffer of 3 u32 values
+- **WHEN** its data is replaced by 3 other u32 values and it is prepared again
+- **THEN** the existing GPU buffer is reused and the asset id is not recorded as changed
 
 #### Scenario: Negative control
 
@@ -304,17 +322,17 @@ Bridge ops: `gl_buffer_sub_data_arena`.
 
 ### Requirement: HRN-049 Shader buffer data loss guard
 
-If a shader buffer asset with no CPU data is extracted while the previous GPU asset held data, then the Hearth renderer shall reject the extraction with the already-extracted error.
+If a shader buffer asset with render-world-only usage and no CPU data is extracted while its previous GPU asset held data, then the Hearth renderer shall reject the extraction with the already-extracted error, log it and leave the asset unextracted.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/storage.rs:605`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/storage.rs:316`, `crates/bevy_render/src/render_asset.rs:353`.
 
 Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a shader buffer without data and a previous GPU buffer that had data
+- **GIVEN** a render-world-only shader buffer without data and a previous GPU buffer that had data
 - **WHEN** extraction runs
-- **THEN** it returns the already-extracted error and keeps the previous GPU buffer
+- **THEN** it returns the already-extracted error, logs it and keeps the previous GPU buffer
 
 #### Scenario: Negative control
 
@@ -326,7 +344,7 @@ Bridge ops: none (host-free).
 
 The Hearth renderer shall build a bind group from a layout and an ordered list of buffer, texture view and sampler bindings, numbering sequential entries from 0 and indexed entries by their given binding number.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/bind_group.rs:43`, `crates/bevy_render/src/render_resource/bind_group_entries.rs:95`, `crates/bevy_render/src/render_resource/bind_group_entries.rs:243`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/bind_group_entries.rs:101`, `crates/bevy_render/src/render_resource/bind_group_entries.rs:113`, `crates/bevy_render/src/render_resource/bind_group_entries.rs:254`, `crates/bevy_render/src/renderer/render_device.rs:154`.
 
 Bridge ops: `gl_get_uniform_location_arena`, `gl_uniform_1i`, `gl_active_texture`, `gl_bind_texture`; bridge gaps: `gl_bind_buffer_base`.
 
@@ -346,7 +364,7 @@ Bridge ops: `gl_get_uniform_location_arena`, `gl_uniform_1i`, `gl_active_texture
 
 The Hearth material code generator shall emit, for each type annotated as a bind group, a bind group layout and a function that converts the value into owned uniform, storage, texture and sampler bindings at the annotated binding numbers.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/bind_group.rs:510`, `crates/bevy_render/macros/src/lib.rs:33`, `crates/bevy_render/macros/src/as_bind_group.rs:63`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/bind_group.rs:540`, `crates/bevy_render/macros/src/lib.rs:33`, `crates/bevy_render/macros/src/as_bind_group.rs:63`.
 
 Bridge ops: none (host-free).
 
@@ -364,9 +382,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-052 AsBindGroup retry on missing resources
 
-If a resource that a bind group needs is not yet prepared, then the Hearth renderer shall return the retry-next-update error and prepare the bind group again on the next update.
+If an image that a derived bind group binds as a texture, storage texture or sampler is not yet in the prepared image assets, then the Hearth renderer shall return the retry-next-update error and queue the material asset to be prepared again on the next update.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/bind_group.rs:645`.
+Source: Bevy v0.20.1 `crates/bevy_render/macros/src/as_bind_group.rs:634`, `crates/bevy_render/macros/src/as_bind_group.rs:742`, `crates/bevy_render/src/material_bind_groups.rs:2818`, `crates/bevy_render/src/erased_render_asset.rs:409`.
 
 Bridge ops: none (host-free).
 
@@ -386,7 +404,7 @@ Bridge ops: none (host-free).
 
 The Hearth renderer shall set the shader stage visibility of each texture binding derived for a bind group to the stages named in its annotation, defaulting to vertex and fragment.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/bind_group.rs:910`.
+Source: Bevy v0.20.1 `crates/bevy_render/macros/src/as_bind_group.rs:1419`, `crates/bevy_render/macros/src/as_bind_group.rs:1631`, `crates/bevy_render/macros/src/as_bind_group.rs:1657`.
 
 Bridge ops: none (host-free).
 
@@ -404,17 +422,17 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-054 Bindless resource tables
 
-Where the device supports binding arrays, the Hearth renderer shall lay out bindless material resources as binding arrays with one index table per material slab and resolve the automatic slab resource limit to 64 on macOS and iOS and 2048 on other targets.
+Where a material uses bindless mode, the Hearth renderer shall lay out a read-only storage index table plus one binding array per sampler or texture resource type the material uses, at fixed binding numbers 1 to 9 and sized to the slab resource limit, which Auto resolves to 64 on macOS and iOS and 2048 on other targets.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/bindless.rs:25`, `crates/bevy_render/src/render_resource/bindless.rs:32`, `crates/bevy_render/src/render_resource/bindless.rs:94`, `crates/bevy_render/src/render_resource/bindless.rs:227`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/bindless.rs:25`, `crates/bevy_render/src/render_resource/bindless.rs:32`, `crates/bevy_render/src/render_resource/bindless.rs:227`, `crates/bevy_render/src/render_resource/bindless.rs:307`.
 
 Bridge ops: none (host-free); bridge gaps: `binding-arrays`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a bindless material descriptor with one texture array
+- **GIVEN** a bindless material descriptor that uses only 2D textures with the Auto slab limit on a non-Apple target
 - **WHEN** the bindless layout entries are created
-- **THEN** the layout holds a binding array per resource type and an index table binding
+- **THEN** the layout holds the index table binding and one 2D texture binding array at binding 5 with count 2048
 
 #### Scenario: Negative control
 
@@ -424,9 +442,9 @@ Bridge ops: none (host-free); bridge gaps: `binding-arrays`.
 
 ### Requirement: HRN-055 Combined bind groups
 
-The Hearth renderer shall combine several bind group layouts into one layout by concatenating their entries and merging their bindless descriptors, and build the combined bind group from the per-part binding data.
+The Hearth renderer shall combine a base and an extension bind group into one layout by concatenating their entries while dropping any later entry with an already used binding number, enable bindless only when both parts are bindless with a custom slab limit preferred over Auto and the smaller of two custom limits, merge bindless descriptors preferring the base on conflicts, and build the bindings base first.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/combined_bind_group.rs:105`, `crates/bevy_render/src/combined_bind_group.rs:135`, `crates/bevy_render/src/combined_bind_group.rs:179`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/combined_bind_group.rs:18`, `crates/bevy_render/src/combined_bind_group.rs:60`, `crates/bevy_render/src/combined_bind_group.rs:105`, `crates/bevy_render/src/combined_bind_group.rs:135`.
 
 Bridge ops: none (host-free).
 
@@ -436,6 +454,12 @@ Bridge ops: none (host-free).
 - **WHEN** they are combined
 - **THEN** the combined layout has four entries numbered 0 to 3
 
+#### Scenario: Edge case
+
+- **GIVEN** a base layout with bindings 0 and 1 and an extension layout with bindings 1 and 2
+- **WHEN** they are combined
+- **THEN** the combined layout has three entries and binding 1 comes from the base
+
 #### Scenario: Negative control
 
 - **GIVEN** a fault-injected Hearth build that drops or alters this behaviour
@@ -444,9 +468,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-056 Buffers and texture handles
 
-The Hearth renderer shall give each GPU buffer, texture, texture view, sampler, render pipeline and compute pipeline a unique identifier that stays the same for the lifetime of the resource.
+The Hearth renderer shall give each GPU buffer, texture, texture view, sampler, render pipeline and compute pipeline wrapper an identifier from a process-wide counter for its kind that starts at 1, is shared by clones of the wrapper and is never reused, panicking on counter exhaustion.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/buffer.rs:13`, `crates/bevy_render/src/render_resource/texture.rs:32`, `crates/bevy_render/src/render_resource/pipeline.rs:17`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/buffer.rs:40`, `crates/bevy_render/src/render_resource/texture.rs:53`, `crates/bevy_render/src/render_resource/pipeline.rs:32`, `crates/bevy_utils/src/atomic_id.rs:21`.
 
 Bridge ops: `gl_create_buffer`, `gl_create_texture`, `gl_delete_buffer`, `gl_delete_texture`.
 
@@ -466,7 +490,7 @@ Bridge ops: `gl_create_buffer`, `gl_create_texture`, `gl_delete_buffer`, `gl_del
 
 The Hearth renderer shall create the default image sampler from the image plugin default sampler descriptor and use it for every image without a sampler of its own.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/texture.rs:185`, `crates/bevy_render/src/render_resource/texture.rs:193`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/texture.rs:195`, `crates/bevy_render/src/texture/mod.rs:66`, `crates/bevy_render/src/texture/gpu_image.rs:165`.
 
 Bridge ops: `gl_tex_parameter_i`; bridge gaps: `gl_create_sampler`.
 
@@ -484,15 +508,15 @@ Bridge ops: `gl_tex_parameter_i`; bridge gaps: `gl_create_sampler`.
 
 ### Requirement: HRN-058 Pipeline cache states
 
-When a render or compute pipeline descriptor is queued, the Hearth pipeline cache shall return a stable cached pipeline id and move the pipeline from Queued to Creating to either Ok or Err as its shaders compile and link.
+When a render, compute or mesh pipeline descriptor is queued, the Hearth pipeline cache shall return a new cached pipeline id without deduplication and, on processing, move the pipeline from Queued to Ok or Err, passing through Creating only on native non-macOS multi-threaded builds without synchronous pipeline compilation.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/pipeline_cache.rs:48`, `crates/bevy_render/src/render_resource/pipeline_cache.rs:219`, `crates/bevy_render/src/render_resource/pipeline_cache.rs:432`, `crates/bevy_render/src/render_resource/pipeline_cache.rs:863`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/pipeline_cache.rs:432`, `crates/bevy_render/src/render_resource/pipeline_cache.rs:863`, `crates/bevy_render/src/render_resource/pipeline_cache.rs:886`, `crates/bevy_render/src/render_resource/pipeline_cache.rs:1063`.
 
 Bridge ops: `gl_create_shader`, `gl_shader_source_arena`, `gl_compile_shader`, `gl_create_program`, `gl_attach_shader`, `gl_link_program`; bridge gaps: `gl_get_shader_info_log`, `gl_cull_face`, `gl_front_face`, `gl_color_mask`, `gl_polygon_offset`, `gl_blend_func_separate`, `gl_uniform_block_binding`.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a valid render pipeline descriptor
+- **GIVEN** a valid render pipeline descriptor in a cache with synchronous pipeline compilation
 - **WHEN** it is queued and the cache processes its queue
 - **THEN** the state passes Queued and ends Ok, and queueing the same descriptor twice returns two ids
 
@@ -504,9 +528,9 @@ Bridge ops: `gl_create_shader`, `gl_shader_source_arena`, `gl_compile_shader`, `
 
 ### Requirement: HRN-059 Pipeline cache shader errors
 
-If a queued pipeline shader fails to compile or link, then the Hearth pipeline cache shall set its state to Err with the shader error and queue the pipeline again after its shader source changes.
+If a queued pipeline fails because its shader could not be processed or its shader module could not be created, then the Hearth pipeline cache shall keep the pipeline in Err with that error, log it and requeue it only on a later set or removal of one of its shaders, whereas it retries a missing shader or import error on every queue pass.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/pipeline_cache.rs:56`, `crates/bevy_render/src/render_resource/pipeline_cache.rs:517`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/pipeline_cache.rs:911`, `crates/bevy_render/src/render_resource/pipeline_cache.rs:517`, `crates/bevy_render/src/render_resource/pipeline_cache.rs:527`.
 
 Bridge ops: `gl_compile_shader`; bridge gaps: `gl_get_shader_info_log`.
 
@@ -524,7 +548,7 @@ Bridge ops: `gl_compile_shader`; bridge gaps: `gl_get_shader_info_log`.
 
 ### Requirement: HRN-060 Blocking pipeline fetch
 
-When a caller blocks on a queued render pipeline, the Hearth pipeline cache shall process its queue until the pipeline leaves the Queued and Creating states and return the pipeline, or none for a failed pipeline.
+When a caller blocks on a render pipeline, the Hearth pipeline cache shall process its queue once for an id not yet in the cache, then wait for the task of a Creating pipeline and set its state to Ok or Err, without returning the pipeline.
 
 Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/pipeline_cache.rs:387`.
 
@@ -532,9 +556,9 @@ Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a queued valid pipeline
+- **GIVEN** a newly queued valid render pipeline
 - **WHEN** block_on_render_pipeline runs
-- **THEN** the pipeline is returned without another frame
+- **THEN** get_render_pipeline returns the pipeline without another frame
 
 #### Scenario: Negative control
 
@@ -544,9 +568,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-061 Specialized pipelines
 
-The Hearth renderer shall cache specialized render, compute and mesh pipelines by specialization key, returning the same cached pipeline id for an equal key and a new id for a different key.
+The Hearth renderer shall cache specialized render and compute pipelines by specialization key and mesh pipelines by key and mesh vertex layout, queueing a pipeline only on a cache miss and sharing one pipeline between mesh layouts that yield the same vertex buffer layout for the same key.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/pipeline_specializer.rs:51`, `crates/bevy_render/src/render_resource/pipeline_specializer.rs:63`, `crates/bevy_render/src/render_resource/pipeline_specializer.rs:153`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/pipeline_specializer.rs:63`, `crates/bevy_render/src/render_resource/pipeline_specializer.rs:118`, `crates/bevy_render/src/render_resource/pipeline_specializer.rs:195`, `crates/bevy_render/src/render_resource/pipeline_specializer.rs:215`.
 
 Bridge ops: none (host-free).
 
@@ -566,7 +590,7 @@ Bridge ops: none (host-free).
 
 If a specialized mesh pipeline needs a vertex attribute that the mesh layout lacks, then the Hearth renderer shall return a missing vertex attribute error naming the attribute and queue no pipeline.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/pipeline_specializer.rs:195`, `crates/bevy_material/src/specialize.rs:50`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/pipeline_specializer.rs:232`, `crates/bevy_mesh/src/vertex.rs:144`.
 
 Bridge ops: none (host-free).
 
@@ -584,17 +608,17 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-063 Composable specializers
 
-The Hearth renderer shall apply a chain of specializers to a base descriptor in order and cache each resulting variant by its canonical key so that equal canonical keys share one pipeline.
+The Hearth renderer shall specialize a clone of the base descriptor with the specializer of a variants cache, whose derived form applies its field specializers in field order, and cache the result by key and, for a non-canonical key, by canonical key so that equal canonical keys share one pipeline.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/specializer.rs:176`, `crates/bevy_render/src/render_resource/specializer.rs:269`, `crates/bevy_render/src/render_resource/specializer.rs:290`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/render_resource/specializer.rs:290`, `crates/bevy_render/src/render_resource/specializer.rs:310`.
 
 Bridge ops: none (host-free).
 
 #### Scenario: Acceptance
 
-- **GIVEN** a variants cache with two specializers
-- **WHEN** it specializes for two keys with one canonical key
-- **THEN** one pipeline is created and both calls return its id
+- **GIVEN** a variants cache whose derived specializer composes two specializers and whose key is not canonical
+- **WHEN** it specializes two different keys that share one canonical key
+- **THEN** one pipeline is queued and both calls return its id
 
 #### Scenario: Negative control
 
@@ -604,9 +628,9 @@ Bridge ops: none (host-free).
 
 ### Requirement: HRN-064 Render labels
 
-The Hearth render code generator shall emit an interned label type for each type annotated as a render label, shader label or draw function label so that equal values compare equal after interning.
+The Hearth render code generator shall implement the render label, shader label or draw function label trait for each struct or enum annotated with the matching derive and reject unions, so that equal label values intern to equal labels.
 
-Source: Bevy v0.20.1 `crates/bevy_render/macros/src/lib.rs:43`, `crates/bevy_material/macros/src/lib.rs:14`, `crates/bevy_material/macros/src/lib.rs:25`, `crates/bevy_material/src/labels.rs:14`.
+Source: Bevy v0.20.1 `crates/bevy_render/macros/src/lib.rs:43`, `crates/bevy_material/macros/src/lib.rs:14`, `crates/bevy_material/macros/src/lib.rs:25`, `crates/bevy_macro_utils/src/label.rs:58`.
 
 Bridge ops: none (host-free).
 
@@ -615,6 +639,12 @@ Bridge ops: none (host-free).
 - **GIVEN** two label values of the same annotated type and variant
 - **WHEN** they are interned
 - **THEN** the interned labels are equal
+
+#### Scenario: Edge case
+
+- **GIVEN** a union annotated with the render label derive
+- **WHEN** the generator runs
+- **THEN** it reports that the label cannot be derived for unions
 
 #### Scenario: Negative control
 
@@ -626,7 +656,7 @@ Bridge ops: none (host-free).
 
 The Hearth slab allocator shall place each item in a slab of its element layout, growing a slab by the factor 1.5 from 1 MiB up to 512 MiB, and give items of 256 MiB or more a slab of their own.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/slab_allocator.rs:56`, `crates/bevy_render/src/slab_allocator.rs:150`, `crates/bevy_render/src/slab_allocator.rs:183`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/slab_allocator.rs:184`, `crates/bevy_render/src/slab_allocator.rs:666`, `crates/bevy_render/src/slab_allocator.rs:1090`, `crates/bevy_render/src/slab_allocator.rs:1133`.
 
 Bridge ops: `gl_create_buffer`, `gl_buffer_sub_data_arena`; bridge gaps: `gl_copy_buffer_sub_data`.
 
@@ -646,7 +676,7 @@ Bridge ops: `gl_create_buffer`, `gl_buffer_sub_data_arena`; bridge gaps: `gl_cop
 
 When a live allocation key is allocated again, the Hearth slab allocator shall free the old allocation of that key and free any slab left empty at the end of the allocation stage.
 
-Source: Bevy v0.20.1 `crates/bevy_render/src/slab_allocator.rs:1254`, `crates/bevy_render/src/slab_allocator.rs:1287`, `crates/bevy_render/src/slab_allocator.rs:1344`.
+Source: Bevy v0.20.1 `crates/bevy_render/src/slab_allocator.rs:439`, `crates/bevy_render/src/slab_allocator.rs:461`, `crates/bevy_render/src/slab_allocator.rs:804`, `crates/bevy_render/src/slab_allocator.rs:958`.
 
 Bridge ops: none (host-free).
 

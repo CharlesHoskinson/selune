@@ -8,6 +8,7 @@
 - [x] 1.4 Positive controls recorded in run/receipts/W2-06-RENDER-CORE.json: a copy of the change with one requirement section deleted lints to 245 against a manifest of 246; a copy of coverage.tsv with one row deleted reports 1 unmapped item.
 - [ ] 1.5 Owner sign-off on EXC-HRN-001..EXC-HRN-005 (proposal.md "Parity exceptions").
 - [ ] 1.6 Owner ruling on the native host (design.md finding F-1) and on JWG-008 (canvas 2D).
+- [x] 1.7 Correction pass W3-HRN-CORRECT: every requirement re-checked against Bevy v0.20.1 source, statements, scenarios and Source lines fixed, HRN-203 split into HRN-203 and HRN-247 (247 requirements). Per-requirement record in corrections.tsv; commands and counts in run/receipts/W3-HRN-CORRECT.json.
 
 ## 2. Implementation, one task per requirement
 
@@ -234,6 +235,7 @@
 - [ ] HRN-202 Order-independent transparency: implement in libs/hearth with native and wasm-gc tests, wire `checks/requirement core-pipeline HRN-202`. Spec: [specs/core-pipeline/spec.md#requirement-hrn-202-order-independent-transparency](specs/core-pipeline/spec.md#requirement-hrn-202-order-independent-transparency)
 - [ ] HRN-203 Mip generation: implement in libs/hearth with native and wasm-gc tests, wire `checks/requirement core-pipeline HRN-203`. Spec: [specs/core-pipeline/spec.md#requirement-hrn-203-mip-generation](specs/core-pipeline/spec.md#requirement-hrn-203-mip-generation)
 - [ ] HRN-204 Depth pyramid: implement in libs/hearth with native and wasm-gc tests, wire `checks/requirement core-pipeline HRN-204`. Spec: [specs/core-pipeline/spec.md#requirement-hrn-204-depth-pyramid](specs/core-pipeline/spec.md#requirement-hrn-204-depth-pyramid)
+- [ ] HRN-247 Mip generation unsupported format: implement in libs/hearth with native and wasm-gc tests, wire `checks/requirement core-pipeline HRN-247`. Spec: [specs/core-pipeline/spec.md#requirement-hrn-247-mip-generation-unsupported-format](specs/core-pipeline/spec.md#requirement-hrn-247-mip-generation-unsupported-format)
 
 <!-- mesh -->
 - [ ] HRN-205 Mesh attributes: implement in libs/hearth with native and wasm-gc tests, wire `checks/requirement mesh HRN-205`. Spec: [specs/mesh/spec.md#requirement-hrn-205-mesh-attributes](specs/mesh/spec.md#requirement-hrn-205-mesh-attributes)
@@ -287,5 +289,5 @@
 - [ ] Q2 Pipeline cache state machine (HRN-058, HRN-059, HRN-060): states Queued, Creating, Ok, Err and re-queue on shader change.
 - [ ] Q3 Slab allocator (HRN-065, HRN-066, HRN-079, HRN-080): no overlapping live allocations, no leaked slab after a stage commit.
 - [ ] Q4 Host update modes (HRN-175, HRN-176): Reactive wake rules and lifecycle gating.
-- [ ] Q5 Window close and exit (HRN-168, HRN-167, HRN-172): closing takes two updates, exit fires once no (primary) window remains.
+- [ ] Q5 Window close and exit (HRN-168, HRN-167, HRN-172): closing takes two updates, AppExit is written on each Last run while no (primary) window remains.
 - [ ] Q6 Visibility propagation (HRN-151, HRN-152).

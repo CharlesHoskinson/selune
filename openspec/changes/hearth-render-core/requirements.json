@@ -4,8 +4,8 @@
     {
       "id": "HRN-001",
       "uid": "5974bbda-a0aa-49ea-9938-73086dfb573e",
-      "statement": "When the render plugin is added to an app, the Hearth renderer shall create a render sub-app with its own render world that runs the extract schedule and then the Render schedule once per main-app update.",
-      "statement_digest": "sha256-ears-utf8-v1:3e2d0eb60fe4a87fb544ce020d9ff20135852fe1f854a66680dcf648c4aebd78",
+      "statement": "When the render plugin is added to an app whose render settings name at least one backend, the Hearth renderer shall create a render sub-app with its own render world that, on each main-app update, runs the extract step and then runs the render schedule order (First then Render), gated on the renderer state being ready.",
+      "statement_digest": "sha256-ears-utf8-v1:91a1590ced9b4a70b82f49a5dd69e6913bcdd1fef5be45927ffb11b257c3c9fe",
       "specification": "specs/render-app/spec.md#requirement-hrn-001-render-sub-app-and-render-world",
       "check": [
         "bash",
@@ -18,8 +18,8 @@
     {
       "id": "HRN-002",
       "uid": "218030d5-1ddb-4c02-9626-c45cca11f6f7",
-      "statement": "The Hearth renderer shall order the Render schedule system sets as ExtractCommands, PrepareMeshes, CreateViews, Specialize, PrepareViews, Queue, PhaseSort, Prepare, Render, Cleanup and PostCleanup.",
-      "statement_digest": "sha256-ears-utf8-v1:c57f135e4274344ee676599dd9299b0a2c3c2cf49b90662255dd90f6aee5646f",
+      "statement": "The Hearth renderer shall weakly chain the Render schedule system sets ExtractCommands, PrepareMeshes, CreateViews, Specialize, PrepareViews, Queue, PhaseSort, Prepare, Render, Cleanup and PostCleanup, and ExtractCommands, PrepareAssets, PrepareMeshes and Prepare, so that a system in a later set runs after each conflicting system in an earlier set.",
+      "statement_digest": "sha256-ears-utf8-v1:f73c396fb187914c7b0259c85ae832c1236f6df484674b2fe50a3a72d41168fc",
       "specification": "specs/render-app/spec.md#requirement-hrn-002-render-schedule-system-set-order",
       "check": [
         "bash",
@@ -60,8 +60,8 @@
     {
       "id": "HRN-005",
       "uid": "a5ae724f-0b01-4807-8a8b-7e3bf4d865a6",
-      "statement": "When the renderer has created its device, the Hearth renderer shall run the RenderStartup schedule once and initialise every GPU resource registered through init_gpu_resource in the render world.",
-      "statement_digest": "sha256-ears-utf8-v1:6af7f17e4cda4a4726419e0f02db625048695b58ab6884653d1315b6c7112f70",
+      "statement": "When the renderer state is initializing after a render device is acquired, the Hearth renderer shall run the RenderStartup schedule once, constructing and inserting every GPU resource registered through init_gpu_resource in the render world, and then set the renderer state to ready.",
+      "statement_digest": "sha256-ears-utf8-v1:d966aee9e4583666721cae162d1abcf11bd284614f84a3b0388a7a82ba564b1d",
       "specification": "specs/render-app/spec.md#requirement-hrn-005-render-startup-and-gpu-resources",
       "check": [
         "bash",
@@ -88,8 +88,8 @@
     {
       "id": "HRN-007",
       "uid": "723e7dc6-2ace-491a-92d7-2c3b02e798b9",
-      "statement": "When the renderer initialises, the Hearth renderer shall select the backend set from the render settings, choosing the WebGL2 backend on the wasm-gc target and every native backend on the native target, and request a device with the configured features and limits.",
-      "statement_digest": "sha256-ears-utf8-v1:6ef4674319a6c7d414212a5772ba8dfa985528ff43f08624d1a480c9aa489459",
+      "statement": "When the renderer initialises from automatic render settings, the Hearth renderer shall use the configured backends (WebGL2 by default on the web target, all backends natively) and request a device with the adapter features and limits under the default Functionality priority or the configured ones otherwise, removing disabled features, adding configured features and capping limits by any constrained limits.",
+      "statement_digest": "sha256-ears-utf8-v1:bdd861c23bd6743abed6190fe83713cc800db61263403839cb78c1f052adaf32",
       "specification": "specs/render-app/spec.md#requirement-hrn-007-renderer-initialisation-from-settings",
       "check": [
         "bash",
@@ -116,8 +116,8 @@
     {
       "id": "HRN-009",
       "uid": "e78b0f4d-0169-4c26-bfae-1645317a288c",
-      "statement": "When the Render system set runs, the Hearth renderer shall run the RenderGraph schedule, submit the recorded command buffers to the queue and present every window surface that was drawn this frame.",
-      "statement_digest": "sha256-ears-utf8-v1:5a9f5480b0076601385b2b7e8e791790f21d0738d0d9f2fd853d8215510551db",
+      "statement": "When the Render system set runs, the Hearth renderer shall run the RenderGraph schedule, then submit one command buffer holding the screenshot and GPU readback copy commands, then present each window that a camera view targeting it needs presented or that still needs its initial present.",
+      "statement_digest": "sha256-ears-utf8-v1:79805c834977c31d7f67e3bcae9fa3113b1d95efe075642a35d0920eb198ef1d",
       "specification": "specs/render-app/spec.md#requirement-hrn-009-render-graph-schedule-and-render-system",
       "check": [
         "bash",
@@ -130,8 +130,8 @@
     {
       "id": "HRN-010",
       "uid": "a243b349-9621-4efe-a058-70f600df61fe",
-      "statement": "When the device reports a render error, the Hearth renderer shall call the render error handler with the error, the main world and the render world and apply the returned policy, where Ignore resumes rendering, StopRendering stops further frames and Recover rebuilds the renderer from the given creation settings.",
-      "statement_digest": "sha256-ears-utf8-v1:b155b0b65041850b33ab07326a78a5ffdeaf7e947fb6817efd4c90e9cffcb39d",
+      "statement": "When the device reports a lost device or an uncaptured error, the Hearth renderer shall call the render error handler with the error, the main world and the render world and apply the returned policy, where Ignore resumes rendering, StopRendering skips rendering and calls the handler again next frame, and Recover recreates the render resources from the given creation settings.",
+      "statement_digest": "sha256-ears-utf8-v1:b03bb40a2d9465db27e7d88c15c1d4a805e29eb8dc700c8807ecb8aa524b2446",
       "specification": "specs/render-app/spec.md#requirement-hrn-010-render-error-policy",
       "check": [
         "bash",
@@ -158,8 +158,8 @@
     {
       "id": "HRN-012",
       "uid": "e003c91f-831f-458b-bf55-0d2dffcdf5c7",
-      "statement": "When an app with pipelined rendering is dropped, the Hearth renderer shall pump the main-thread executor until the render thread finishes and report a render-app drop failure, suppressing it only for a drop that happens during another unwinding failure.",
-      "statement_digest": "sha256-ears-utf8-v1:8a843070c2a818e89115f6ee2bce162264f51026ab86c85005f08465984cdd72",
+      "statement": "When an app drops its pipelined render channels while the render sub-app is on the render thread, the Hearth renderer shall pump the main-thread executor until the render sub-app is received back and dropped on the main thread, and propagate a render-app drop failure, suppressing it only for a drop that happens during another unwinding failure.",
+      "statement_digest": "sha256-ears-utf8-v1:a38c9c263a31ace070fd53f1a5d1ae8c7d6f588810420816b2bbef34aecbe459",
       "specification": "specs/render-app/spec.md#requirement-hrn-012-pipelined-rendering-shutdown",
       "check": [
         "bash",
@@ -172,8 +172,8 @@
     {
       "id": "HRN-013",
       "uid": "b246b123-0c16-4f81-a075-5625825f8ee1",
-      "statement": "The Hearth renderer shall write a globals uniform each frame holding the elapsed time in seconds wrapped at 3600, the frame delta in seconds and the frame count wrapping at u32 maximum.",
-      "statement_digest": "sha256-ears-utf8-v1:0c03c34ed4f2e09a1c6482a36678370709aa8369f321da97900170349faae632",
+      "statement": "The Hearth renderer shall write the globals uniform in the PrepareResources set of each Render schedule run with the extracted elapsed time in seconds wrapped at the time wrap period (3600 seconds by default), the frame delta in seconds and the extracted frame count, which wraps at u32 maximum.",
+      "statement_digest": "sha256-ears-utf8-v1:08ff3f0ad1e785bf0bce7b55e5f939a84401955acb820baf4379778e00725a0b",
       "specification": "specs/render-app/spec.md#requirement-hrn-013-globals-uniform",
       "check": [
         "bash",
@@ -228,8 +228,8 @@
     {
       "id": "HRN-017",
       "uid": "1deac61e-25cf-44c2-a0bf-e6df914addeb",
-      "statement": "The Hearth render context shall record command encoders and tracked render passes for the current view and append the finished command buffers in recording order to the pending list submitted at flush.",
-      "statement_digest": "sha256-ears-utf8-v1:801cc056127e40473afb4d0521fcb8e89e6093dcfc8d4728f49fa549f59fa33e",
+      "statement": "The Hearth render context shall create at most one command encoder per render system run, append that encoder and any added command buffers to the pending command buffers in recording order at the deferred apply of that system, and on flush submit the finished pending buffers in that order, with no submit for an empty pending list.",
+      "statement_digest": "sha256-ears-utf8-v1:98cff1f1ff62129edc5a74943af7055f686152a4ab42e65b34b7b3333a903789",
       "specification": "specs/render-app/spec.md#requirement-hrn-017-render-context-and-command-recording",
       "check": [
         "bash",
@@ -242,8 +242,8 @@
     {
       "id": "HRN-018",
       "uid": "4d13f411-52f9-4625-a72d-089a2a126588",
-      "statement": "Where the native host exposes a Vulkan backend, the Hearth renderer shall call each registered instance-creation and device-creation callback once and record the additional Vulkan features they enable.",
-      "statement_digest": "sha256-ears-utf8-v1:cb59b8f6d8f7133034146f3657839ee3ab8f6842fc7db3fe35ffb5a8f3aeae19",
+      "statement": "Where the raw Vulkan init feature is enabled, the Hearth renderer shall run every registered instance-creation callback during Vulkan instance creation and, for a Vulkan adapter, every registered device-creation callback during device creation, and store the additional Vulkan features they insert in the render world.",
+      "statement_digest": "sha256-ears-utf8-v1:922aa1299865d1e55583c13d30aacd4ab34aaa63569d2910e226982c07a524ee",
       "specification": "specs/render-app/spec.md#requirement-hrn-018-raw-vulkan-initialisation-hooks",
       "check": [
         "bash",
@@ -256,8 +256,8 @@
     {
       "id": "HRN-019",
       "uid": "79d4a838-a834-467e-a139-3b845f1c1386",
-      "statement": "Where the target is Android, the Hearth renderer shall parse the Adreno model number, the Mali driver version and the PowerVR D-Series driver version from the adapter name and driver strings and return none for these values on other targets.",
-      "statement_digest": "sha256-ears-utf8-v1:4227e0947e5a93e340634aefd686f6ee927b838e5da318a2dd10ebec156abff6",
+      "statement": "Where the target is Android, the Hearth renderer shall parse the Adreno model number from the leading digits after the adapter name prefix Adreno (TM), the Mali driver version between v1.r and the next p in the driver string, and the driver version after the at sign for the PowerVR D-Series DXT-48-1536 MC1 adapter, and return none for all three on other targets.",
+      "statement_digest": "sha256-ears-utf8-v1:a0dc471132fc89b0d386c7e6fb04f813b2737f0af3e6b53b3dc04167738f5073",
       "specification": "specs/render-app/spec.md#requirement-hrn-019-android-driver-workaround-detection",
       "check": [
         "bash",
@@ -270,8 +270,8 @@
     {
       "id": "HRN-020",
       "uid": "1a012b73-f4cd-4991-94f5-258e6833446c",
-      "statement": "When the extract stage runs, the Hearth extract plugin shall run the ExtractSchedule on the sub-app world with read-only access to the main world through Extract parameters and apply its commands to the sub-app world.",
-      "statement_digest": "sha256-ears-utf8-v1:1987a8520ca906e2206de3d004751dd3dc2f6cf8e4e5586e5cb1f9a4b73da1fc",
+      "statement": "When the extract step of the sub-app runs, the Hearth extract plugin shall run the ExtractSchedule on the sub-app world after entity sync with read-only Extract access to the main world, deferring its commands to the apply extract commands system in the plugin's extract set.",
+      "statement_digest": "sha256-ears-utf8-v1:9a4432136ad6bfa436285a63ef2061a3c2b2921a31fa7060c23e893264e67774",
       "specification": "specs/extract/spec.md#requirement-hrn-020-extract-schedule-reads-the-main-world",
       "check": [
         "bash",
@@ -312,8 +312,8 @@
     {
       "id": "HRN-023",
       "uid": "ce86e6a1-08d4-4879-9a94-88d3d698c718",
-      "statement": "When an entity with the SyncToSubWorld marker is spawned in the main world, the Hearth extract plugin shall spawn a matching sub-world entity and link the two with MainEntity and SubEntity components.",
-      "statement_digest": "sha256-ears-utf8-v1:0ee3efd5f0a156b053be809b078f5bd08138675881df588dabfcb240b4f8f9a3",
+      "statement": "When the SyncToSubWorld marker is added to a main-world entity, the Hearth extract plugin shall spawn, in the entity sync step before the next extraction, a sub-world entity holding MainEntity for it and insert SubEntity pointing to it on the main-world entity.",
+      "statement_digest": "sha256-ears-utf8-v1:bb06ccccf0c2db4032576e59b07509cef1e96c84cec89dadea5baebdec84a425",
       "specification": "specs/extract/spec.md#requirement-hrn-023-entity-synchronisation-to-sub-worlds",
       "check": [
         "bash",
@@ -326,8 +326,8 @@
     {
       "id": "HRN-024",
       "uid": "79e39672-ae47-40f9-ab65-3d4f28925232",
-      "statement": "The Hearth extract plugin shall despawn every sub-world entity marked TemporaryEntity in the despawn system set configured for that plugin, once per sub-app update.",
-      "statement_digest": "sha256-ears-utf8-v1:3dfb10e0e839f21898ff40fd1b4a7e8038ad891aa6ecff3801157e6587c960ae",
+      "statement": "When the despawn system set configured for the plugin runs in the plugin's base schedule, the Hearth extract plugin shall despawn every sub-world entity marked TemporaryEntity.",
+      "statement_digest": "sha256-ears-utf8-v1:a9b5daf59bb80182ecb85cd825c7b32a8edb413b35c4a05dbab0201d0475c0b3",
       "specification": "specs/extract/spec.md#requirement-hrn-024-temporary-sub-world-entities",
       "check": [
         "bash",
@@ -340,8 +340,8 @@
     {
       "id": "HRN-025",
       "uid": "fd36b963-a556-41c5-9304-d545bbb0788c",
-      "statement": "When a component registered with a sync component plugin is removed from a main-world entity, the Hearth extract plugin shall remove the components listed as its sync target from the linked sub-world entity.",
-      "statement_digest": "sha256-ears-utf8-v1:b37f4fb983154f5dc9a8f59f58dc61103a11c9eb2d1e31cd0d036d79b5c0bbdd",
+      "statement": "When a component registered with a sync component plugin is removed from a synchronised main-world entity, the Hearth extract plugin shall remove the components listed as its sync target from the linked sub-world entity in the entity sync step before the next extraction.",
+      "statement_digest": "sha256-ears-utf8-v1:86a78f20cb577a74a625f9c4b524642d6f317ab745dd64ea6e76d9da85be4345",
       "specification": "specs/extract/spec.md#requirement-hrn-025-synced-component-plugin",
       "check": [
         "bash",
@@ -382,8 +382,8 @@
     {
       "id": "HRN-028",
       "uid": "5d99bbc4-24d3-4a84-b9a6-1d2d7093fe78",
-      "statement": "When the extract schedule runs, the Hearth extract instances plugin shall rebuild the ExtractedInstances map from main entity to extracted value for every matching entity, visible-only where created with extract_visible.",
-      "statement_digest": "sha256-ears-utf8-v1:d9f67d6292ee83fc46960d5ce1d9915744f5cafaf8aab4085dc9f637a998cd59",
+      "statement": "When the extract schedule runs, the Hearth extract instances plugin shall clear the ExtractedInstances map and insert, keyed by main entity, the extracted value of each matching main-world entity for which the extract function returns a value, where created with extract_visible only for entities whose view visibility is visible.",
+      "statement_digest": "sha256-ears-utf8-v1:5ac9561f9d0c4f41ee1623ffe16b39f4da5ca5126453b7a2e4e3f1fef0a1f560",
       "specification": "specs/extract/spec.md#requirement-hrn-028-instance-extraction",
       "check": [
         "bash",
@@ -396,8 +396,8 @@
     {
       "id": "HRN-029",
       "uid": "7d7fda7a-d19d-4e73-bdba-1075b5f4703c",
-      "statement": "When a main-world resource registered with a resource extract plugin is added or changed, the Hearth extract plugin shall insert its extracted form into the sub-app world.",
-      "statement_digest": "sha256-ears-utf8-v1:9e2d61ca3645b12e23bf7c71ed088a8b46eac5a7fa724f53d07feb13903fefdf",
+      "statement": "When the extract schedule runs with the source resource present in the main world, the Hearth extract plugin shall write its extracted form into the sub-app world, inserting it through commands where the sub-app resource is absent and otherwise overwriting the sub-app resource only on a changed source.",
+      "statement_digest": "sha256-ears-utf8-v1:2f264188e25a3229fe4b5392a2bde5b9323637c62ad45a5188448d57a682a247",
       "specification": "specs/extract/spec.md#requirement-hrn-029-resource-extraction",
       "check": [
         "bash",
@@ -410,8 +410,8 @@
     {
       "id": "HRN-030",
       "uid": "ad92e861-283f-45e9-92ea-c088ce342283",
-      "statement": "The Hearth extract code generator shall emit an ExtractComponent implementation that clones the component and an ExtractResource implementation that clones the resource for each type annotated for extraction.",
-      "statement_digest": "sha256-ears-utf8-v1:e4c4dd7ee25ddde91939ed23e84682f58ca09b93be558215b478b37dc682d152",
+      "statement": "The Hearth extract code generator shall emit, for each app label in the extract_app attribute, a SyncComponent implementation and an ExtractComponent implementation that returns a clone of the component, emit an ExtractResource implementation that returns a clone of the resource, and reject a type without an extract_app attribute at compile time.",
+      "statement_digest": "sha256-ears-utf8-v1:04d6d459b38faa14756ec100ba7014d10589a9ee7863026dfe3b2503c2f10c49",
       "specification": "specs/extract/spec.md#requirement-hrn-030-extract-derives",
       "check": [
         "bash",
@@ -438,8 +438,8 @@
     {
       "id": "HRN-032",
       "uid": "469713de-0b15-48b9-9449-f9d8d97efe59",
-      "statement": "When a synchronised main-world entity is despawned or loses its sync marker, the Hearth extract plugin shall despawn the linked sub-world entity at the next extraction.",
-      "statement_digest": "sha256-ears-utf8-v1:ce2bfad521eb253206607ad3bde810bd43368c442ebb33257c5031a5556029da",
+      "statement": "When a synchronised main-world entity is despawned or loses its sync marker, the Hearth extract plugin shall despawn the linked sub-world entity in the entity sync step before the next extraction.",
+      "statement_digest": "sha256-ears-utf8-v1:5a7d57bf50afc7a0790c3ce0af16e02aa8f12653432ec2bec505ebb39f977866",
       "specification": "specs/extract/spec.md#requirement-hrn-032-despawn-of-synchronised-entities",
       "check": [
         "bash",
@@ -452,8 +452,8 @@
     {
       "id": "HRN-033",
       "uid": "94295ce2-dc58-4235-a5ff-e57ab9943f61",
-      "statement": "If the component extract function returns none for an entity, then the Hearth extract component plugin shall remove the extracted component from the linked sub-world entity.",
-      "statement_digest": "sha256-ears-utf8-v1:ec423f131aaceb1866e45a1bff94d97f637cedf17770a0eb7df595a0b48490b6",
+      "statement": "If the component extract function returns none for a matching synchronised entity, then the Hearth extract component plugin shall remove the components listed as its sync target from the linked sub-world entity.",
+      "statement_digest": "sha256-ears-utf8-v1:8def164826db7bdddbed94811d70b3bf6f0f4aa22aaf11b3eaa850d30b211985",
       "specification": "specs/extract/spec.md#requirement-hrn-033-component-extraction-to-none",
       "check": [
         "bash",
@@ -466,8 +466,8 @@
     {
       "id": "HRN-034",
       "uid": "bbff0511-75d4-4d12-bfe0-262f73cf89bc",
-      "statement": "When a buffer vector writes to the GPU, the Hearth renderer shall reallocate the GPU buffer only for an element count above its capacity or a buffer marked changed, and copy every element in push order to offset 0.",
-      "statement_digest": "sha256-ears-utf8-v1:0d292eedb73794a8d842ac400932e0d0a8694c114db590beb016a6e5ba92a722",
+      "statement": "When a raw buffer vector writes to the GPU, the Hearth renderer shall skip an empty vector and otherwise create a new GPU buffer sized exactly for the current element count only for a count above its capacity or a pending label change, then copy every element in push order to offset 0.",
+      "statement_digest": "sha256-ears-utf8-v1:60b78be4fc9d76e7810a9ad49d427f1dd9a8f7bddb57ced39ec08dabb7d3bdf7",
       "specification": "specs/render-resources/spec.md#requirement-hrn-034-growable-typed-buffer-vectors",
       "check": [
         "bash",
@@ -480,8 +480,8 @@
     {
       "id": "HRN-035",
       "uid": "c5a9edaf-da78-43a2-965a-caf3ae2720bc",
-      "statement": "If a buffer vector range write targets a GPU buffer that does not exist or a range beyond its capacity, then the Hearth renderer shall return a write-range error and leave the GPU buffer unchanged.",
-      "statement_digest": "sha256-ears-utf8-v1:c0cbc331611ccdf40813c9ad72b26c2eb6715b93194a1dae6874f7c7eb4913d7",
+      "statement": "If a buffer vector range write finds no values, a range end above the item size times the capacity, or no GPU buffer, then the Hearth renderer shall return the no-values, range-bigger-than-buffer or buffer-not-initialised error, checked in that order, and write nothing.",
+      "statement_digest": "sha256-ears-utf8-v1:4e13f44e710378bdaf671a3c00c42868f586cf926affb492b39a0761ef756f68",
       "specification": "specs/render-resources/spec.md#requirement-hrn-035-buffer-range-writes",
       "check": [
         "bash",
@@ -508,8 +508,8 @@
     {
       "id": "HRN-037",
       "uid": "6122df5b-105a-40aa-a503-d990414eb53d",
-      "statement": "The Hearth renderer shall let a partial buffer vector hold initialised and uninitialised elements, upload only the initialised ranges and keep each element index stable until the vector is cleared.",
-      "statement_digest": "sha256-ears-utf8-v1:400a50c5ec02e5d2940e4d6e4b0b022e6fb5f785b27be9b8d269d30e5f2c5627",
+      "statement": "When a partial buffer vector writes to the GPU, the Hearth renderer shall skip an empty vector, otherwise create a GPU buffer for the initialised plus trailing uninitialised elements only when that total exceeds its capacity, and copy only the initialised elements to offset 0, with debug builds asserting that no initialised element is pushed after uninitialised ones.",
+      "statement_digest": "sha256-ears-utf8-v1:8544c6039bf6f555d32c76a9d444136c47ff2c00e904f974381b68dd15e9fc1f",
       "specification": "specs/render-resources/spec.md#requirement-hrn-037-partial-buffer-vectors",
       "check": [
         "bash",
@@ -536,8 +536,8 @@
     {
       "id": "HRN-039",
       "uid": "571cb8b2-b852-473a-ac58-6a87dafc8c80",
-      "statement": "When a sparse buffer vector writes to the GPU, the Hearth renderer shall upload only the changed elements and scatter them into the data buffer, except for a grown buffer or a changed element fraction above 0.15, which it uploads in full.",
-      "statement_digest": "sha256-ears-utf8-v1:f179159fb85d7cf1545a553cb5964204e798172c665c87ffeee375bf5f2d8ef4",
+      "statement": "When a non-empty sparse buffer vector writes to the GPU, the Hearth renderer shall upload the whole buffer after a data buffer reallocation or an unscheduled earlier sparse update, on a device with fewer than 3 storage buffers per shader stage, for changed words above 65535 times 256 or for a changed element fraction above 0.15, and otherwise stage only the dirty elements with their indices for a compute scatter.",
+      "statement_digest": "sha256-ears-utf8-v1:21013ae688bcdb0d0009acef2978fc6172bb2dfb520790f190c96594e39afdd1",
       "specification": "specs/render-resources/spec.md#requirement-hrn-039-sparse-buffer-uploads",
       "check": [
         "bash",
@@ -564,8 +564,8 @@
     {
       "id": "HRN-041",
       "uid": "e0ee10fe-198c-417b-9603-decadc3ea438",
-      "statement": "The Hearth renderer shall encode the value of a uniform or storage buffer wrapper in the std140 or std430 layout of its shader type and write it to a GPU buffer that it creates on the first write.",
-      "statement_digest": "sha256-ears-utf8-v1:ba845a17d3d22d8754a8ac49026a339a7d52bda062e60b51d478401a08496643",
+      "statement": "The Hearth renderer shall encode the value of a uniform or storage buffer wrapper in the std140 or std430 layout of its shader type on every write, creating a GPU buffer with that data for a missing buffer, a changed label or usage set, or storage data larger than the buffer, and otherwise writing the data into the existing buffer at offset 0.",
+      "statement_digest": "sha256-ears-utf8-v1:fb92a6bd9e5bb8f4f391f9d0959e894599e3aa6c7cf062bb4de8b02db199406f",
       "specification": "specs/render-resources/spec.md#requirement-hrn-041-uniform-and-storage-buffer-wrappers",
       "check": [
         "bash",
@@ -578,8 +578,8 @@
     {
       "id": "HRN-042",
       "uid": "27fefc7e-bbfc-45a1-91ff-575907a3548e",
-      "statement": "The Hearth renderer shall place each value pushed to a dynamic uniform or storage buffer at an offset aligned to the device minimum offset alignment and return that offset for use as a dynamic binding offset.",
-      "statement_digest": "sha256-ears-utf8-v1:99d1dad10c3ae2de0e7f2bb9569fe6c8f3d3c898e5d3455ccacd37320f72d04c",
+      "statement": "The Hearth renderer shall place each value pushed to a dynamic uniform or storage buffer at the next offset aligned to that buffer's dynamic offset alignment, return that offset, and on write create a new GPU buffer only when the data outgrows the current one or its label or usages changed, otherwise writing the data in place.",
+      "statement_digest": "sha256-ears-utf8-v1:1dea1ec62aaf5a8b5969a704607c6527360feeed795d3c3787df721997a473fb",
       "specification": "specs/render-resources/spec.md#requirement-hrn-042-dynamic-uniform-and-storage-buffers",
       "check": [
         "bash",
@@ -592,8 +592,8 @@
     {
       "id": "HRN-043",
       "uid": "37fb8a05-f67b-4058-88ac-6c963bff5d13",
-      "statement": "Where storage buffers are unsupported, the Hearth renderer shall pack array elements into uniform batches whose size is the device maximum uniform binding size capped at 4096 bytes on WebGL2 and 1048576 bytes elsewhere, and return each element as a batch offset and index.",
-      "statement_digest": "sha256-ears-utf8-v1:2a69d36e2b0fbf877716527a5b5450857298913ba1a5063d916c9d179230bbeb",
+      "statement": "Where storage buffers are unavailable, the Hearth renderer shall pack array elements into uniform batches holding as many elements of the shader size as fit in the smaller of the device maximum uniform binding size and a cap of 4096 bytes for WebGL2 wasm32 builds without WebGPU or 1048576 bytes otherwise, and return each element as its batch index and the batch aligned dynamic offset.",
+      "statement_digest": "sha256-ears-utf8-v1:40e600b9719c9e17fd08a77cb058712e9a1a312d1570bab006cac799c05ee9f8",
       "specification": "specs/render-resources/spec.md#requirement-hrn-043-batched-uniform-buffers",
       "check": [
         "bash",
@@ -620,8 +620,8 @@
     {
       "id": "HRN-045",
       "uid": "067a65eb-591b-423d-a758-9fd6c17a7136",
-      "statement": "The Hearth renderer shall keep one GPU array element per entity with a registered component, writing pushes, sets and removals at the start or end so that the GPU array matches the component values in index order.",
-      "statement_digest": "sha256-ears-utf8-v1:3fbc98e2df5a0e015fa0de4d229ac3d57dc15d68219f49c87649a7bbad7994de",
+      "statement": "The Hearth renderer shall keep one GPU component array element per entity whose component extracts to a value, appending a new entity at the end with a matching mesh tag, overwriting a tagged entity in place, and on removal moving the last element into the freed slot and retagging the moved entity.",
+      "statement_digest": "sha256-ears-utf8-v1:7c7e09e9e3c1d5afd5899e052fc27de0be6b147a3dcf7f8489ef431ab0b6262b",
       "specification": "specs/render-resources/spec.md#requirement-hrn-045-gpu-component-array-buffers",
       "check": [
         "bash",
@@ -634,8 +634,8 @@
     {
       "id": "HRN-046",
       "uid": "be958e80-04ea-496e-bbf1-f66153104f4b",
-      "statement": "When a component registered with the uniform component plugin is extracted, the Hearth renderer shall write its value into a dynamic uniform buffer and attach a dynamic uniform index to the render entity.",
-      "statement_digest": "sha256-ears-utf8-v1:f8d5e33da70242301602a599a7057a8a90142a509e8f03ceab38896d1b82b27e",
+      "statement": "When the prepare-resources stage runs, the Hearth renderer shall write the component of every render entity holding a type registered with the uniform component plugin into one dynamic uniform buffer aligned to the device minimum uniform offset alignment, and insert on that entity a dynamic uniform index holding its offset.",
+      "statement_digest": "sha256-ears-utf8-v1:2ef7ad56125ba30c8a378191599111ab4c154f66023b69b5baf35d4d9f1b1d6e",
       "specification": "specs/render-resources/spec.md#requirement-hrn-046-component-uniforms",
       "check": [
         "bash",
@@ -662,8 +662,8 @@
     {
       "id": "HRN-048",
       "uid": "0733976c-b901-46e8-8212-be5460f025fb",
-      "statement": "When a shader buffer asset changes without a change of size, usage or label, the Hearth renderer shall write the new data into the existing GPU buffer and record the asset as changed only if a new GPU buffer was created.",
-      "statement_digest": "sha256-ears-utf8-v1:05b6f034a3fd41d677bd6702f34741530909681e1116958aa21c6473fd21fb31",
+      "statement": "When a shader buffer asset is prepared again with the same buffer size, usage and label and either no CPU data or copy-destination usage, the Hearth renderer shall write the new data into the existing GPU buffer, and otherwise create a new GPU buffer and record the asset as changed.",
+      "statement_digest": "sha256-ears-utf8-v1:51e95879824d50810cf3eeaf580ec1e59fd53b98b5fa6ff150fa41deb7ae4d81",
       "specification": "specs/render-resources/spec.md#requirement-hrn-048-shader-buffer-reuse",
       "check": [
         "bash",
@@ -676,8 +676,8 @@
     {
       "id": "HRN-049",
       "uid": "7505b01c-6ff9-40bc-ada5-0bb3cddd8998",
-      "statement": "If a shader buffer asset with no CPU data is extracted while the previous GPU asset held data, then the Hearth renderer shall reject the extraction with the already-extracted error.",
-      "statement_digest": "sha256-ears-utf8-v1:1c35752d58fd5c7d1cd04a06289d553e8de73da12b138aabbd2cf7126c54d7bd",
+      "statement": "If a shader buffer asset with render-world-only usage and no CPU data is extracted while its previous GPU asset held data, then the Hearth renderer shall reject the extraction with the already-extracted error, log it and leave the asset unextracted.",
+      "statement_digest": "sha256-ears-utf8-v1:ee4ddf86dda1a52263ca9b5167aa78f92e4e3659cc24b324fca87734e85e600d",
       "specification": "specs/render-resources/spec.md#requirement-hrn-049-shader-buffer-data-loss-guard",
       "check": [
         "bash",
@@ -718,8 +718,8 @@
     {
       "id": "HRN-052",
       "uid": "e105f5ac-f372-4912-b31a-8a93b26dfe88",
-      "statement": "If a resource that a bind group needs is not yet prepared, then the Hearth renderer shall return the retry-next-update error and prepare the bind group again on the next update.",
-      "statement_digest": "sha256-ears-utf8-v1:ced150613d2439c1a60437f186469f101f3ea546165f6bed3583dc6c9ccfd7a4",
+      "statement": "If an image that a derived bind group binds as a texture, storage texture or sampler is not yet in the prepared image assets, then the Hearth renderer shall return the retry-next-update error and queue the material asset to be prepared again on the next update.",
+      "statement_digest": "sha256-ears-utf8-v1:763af4933e43ddb2a2b8d2b24bde9708f92036396a4c708ddd4d9572cf7ee182",
       "specification": "specs/render-resources/spec.md#requirement-hrn-052-asbindgroup-retry-on-missing-resources",
       "check": [
         "bash",
@@ -746,8 +746,8 @@
     {
       "id": "HRN-054",
       "uid": "80c55f89-158a-4a36-96a1-7e264436fa18",
-      "statement": "Where the device supports binding arrays, the Hearth renderer shall lay out bindless material resources as binding arrays with one index table per material slab and resolve the automatic slab resource limit to 64 on macOS and iOS and 2048 on other targets.",
-      "statement_digest": "sha256-ears-utf8-v1:c3288fb68858900f4fc854850fe67d88fa520cd01d849f2c2d60db4dea46f8c0",
+      "statement": "Where a material uses bindless mode, the Hearth renderer shall lay out a read-only storage index table plus one binding array per sampler or texture resource type the material uses, at fixed binding numbers 1 to 9 and sized to the slab resource limit, which Auto resolves to 64 on macOS and iOS and 2048 on other targets.",
+      "statement_digest": "sha256-ears-utf8-v1:59979874584899d07317075fd395919cf54f42979f96fb5bb51070dd41aa7688",
       "specification": "specs/render-resources/spec.md#requirement-hrn-054-bindless-resource-tables",
       "check": [
         "bash",
@@ -760,8 +760,8 @@
     {
       "id": "HRN-055",
       "uid": "57046b8d-cc58-4db0-af26-fd424f0fa881",
-      "statement": "The Hearth renderer shall combine several bind group layouts into one layout by concatenating their entries and merging their bindless descriptors, and build the combined bind group from the per-part binding data.",
-      "statement_digest": "sha256-ears-utf8-v1:7e7aa5865d8552a62c738a5d0077ed86461e41b9175800a2675fa7b60270762d",
+      "statement": "The Hearth renderer shall combine a base and an extension bind group into one layout by concatenating their entries while dropping any later entry with an already used binding number, enable bindless only when both parts are bindless with a custom slab limit preferred over Auto and the smaller of two custom limits, merge bindless descriptors preferring the base on conflicts, and build the bindings base first.",
+      "statement_digest": "sha256-ears-utf8-v1:046c09902a38ea3bc4ca388b9e8a79103636e23f4e04fbb31553483b06729b92",
       "specification": "specs/render-resources/spec.md#requirement-hrn-055-combined-bind-groups",
       "check": [
         "bash",
@@ -774,8 +774,8 @@
     {
       "id": "HRN-056",
       "uid": "87415e0d-11b0-4016-9241-836dfe8697fa",
-      "statement": "The Hearth renderer shall give each GPU buffer, texture, texture view, sampler, render pipeline and compute pipeline a unique identifier that stays the same for the lifetime of the resource.",
-      "statement_digest": "sha256-ears-utf8-v1:57ce40a2cd383af00eebdb49149fe49f699fdcc7fb0ad7271d6704fead52be61",
+      "statement": "The Hearth renderer shall give each GPU buffer, texture, texture view, sampler, render pipeline and compute pipeline wrapper an identifier from a process-wide counter for its kind that starts at 1, is shared by clones of the wrapper and is never reused, panicking on counter exhaustion.",
+      "statement_digest": "sha256-ears-utf8-v1:e139383b1f4e1a186a40bc6076b15d45db4accb93bfc274c2ee4c61d8f2a1ebf",
       "specification": "specs/render-resources/spec.md#requirement-hrn-056-buffers-and-texture-handles",
       "check": [
         "bash",
@@ -802,8 +802,8 @@
     {
       "id": "HRN-058",
       "uid": "f508faad-c6ca-4f5f-819d-740813232a36",
-      "statement": "When a render or compute pipeline descriptor is queued, the Hearth pipeline cache shall return a stable cached pipeline id and move the pipeline from Queued to Creating to either Ok or Err as its shaders compile and link.",
-      "statement_digest": "sha256-ears-utf8-v1:82900536623ca099a63198627651b100cb6ced0e06c3b7f36232fe2e9c9f7d97",
+      "statement": "When a render, compute or mesh pipeline descriptor is queued, the Hearth pipeline cache shall return a new cached pipeline id without deduplication and, on processing, move the pipeline from Queued to Ok or Err, passing through Creating only on native non-macOS multi-threaded builds without synchronous pipeline compilation.",
+      "statement_digest": "sha256-ears-utf8-v1:62b4d5630e8940f3f59df005f88cef836a2b831fa5b84be9f5edda42c5b1bda4",
       "specification": "specs/render-resources/spec.md#requirement-hrn-058-pipeline-cache-states",
       "check": [
         "bash",
@@ -816,8 +816,8 @@
     {
       "id": "HRN-059",
       "uid": "c33ee5e2-6eb4-48e6-96f4-af1f0fac30ea",
-      "statement": "If a queued pipeline shader fails to compile or link, then the Hearth pipeline cache shall set its state to Err with the shader error and queue the pipeline again after its shader source changes.",
-      "statement_digest": "sha256-ears-utf8-v1:f7c055b8fe6261bc1bfe96a08a96ee6cecfd7606af4b2e5eefcc27a1c263335b",
+      "statement": "If a queued pipeline fails because its shader could not be processed or its shader module could not be created, then the Hearth pipeline cache shall keep the pipeline in Err with that error, log it and requeue it only on a later set or removal of one of its shaders, whereas it retries a missing shader or import error on every queue pass.",
+      "statement_digest": "sha256-ears-utf8-v1:2a5a9af562a04e9f7babfe3121d55b5184f4966ee1f8348544a5398eef8ba3d2",
       "specification": "specs/render-resources/spec.md#requirement-hrn-059-pipeline-cache-shader-errors",
       "check": [
         "bash",
@@ -830,8 +830,8 @@
     {
       "id": "HRN-060",
       "uid": "b90f68bd-a2eb-4af4-9977-bddaa2823a84",
-      "statement": "When a caller blocks on a queued render pipeline, the Hearth pipeline cache shall process its queue until the pipeline leaves the Queued and Creating states and return the pipeline, or none for a failed pipeline.",
-      "statement_digest": "sha256-ears-utf8-v1:0419aee4c99711e2c699c3fd75a3a97a39caec536d4ae326fff0c15bff36e738",
+      "statement": "When a caller blocks on a render pipeline, the Hearth pipeline cache shall process its queue once for an id not yet in the cache, then wait for the task of a Creating pipeline and set its state to Ok or Err, without returning the pipeline.",
+      "statement_digest": "sha256-ears-utf8-v1:07aa699002e4799a99f1719faba94dfeb2a45a13c06481d97402445bb0c2cb1a",
       "specification": "specs/render-resources/spec.md#requirement-hrn-060-blocking-pipeline-fetch",
       "check": [
         "bash",
@@ -844,8 +844,8 @@
     {
       "id": "HRN-061",
       "uid": "4964cb63-13b3-431a-96d5-353b68068c54",
-      "statement": "The Hearth renderer shall cache specialized render, compute and mesh pipelines by specialization key, returning the same cached pipeline id for an equal key and a new id for a different key.",
-      "statement_digest": "sha256-ears-utf8-v1:6fbc2db9afbf945e00d8fb4a9f3c41161786c7b2593346d747d9440ad3bae6eb",
+      "statement": "The Hearth renderer shall cache specialized render and compute pipelines by specialization key and mesh pipelines by key and mesh vertex layout, queueing a pipeline only on a cache miss and sharing one pipeline between mesh layouts that yield the same vertex buffer layout for the same key.",
+      "statement_digest": "sha256-ears-utf8-v1:25cc9228386c769b3908b573d416cdef4fc568c223684d948d723ad47e6d020e",
       "specification": "specs/render-resources/spec.md#requirement-hrn-061-specialized-pipelines",
       "check": [
         "bash",
@@ -872,8 +872,8 @@
     {
       "id": "HRN-063",
       "uid": "de413a54-e0d0-4c29-89cb-68f52035f194",
-      "statement": "The Hearth renderer shall apply a chain of specializers to a base descriptor in order and cache each resulting variant by its canonical key so that equal canonical keys share one pipeline.",
-      "statement_digest": "sha256-ears-utf8-v1:0ddcad4674e721457f20801125d4d6baea9dfb050882450e8cb5005d346dc01a",
+      "statement": "The Hearth renderer shall specialize a clone of the base descriptor with the specializer of a variants cache, whose derived form applies its field specializers in field order, and cache the result by key and, for a non-canonical key, by canonical key so that equal canonical keys share one pipeline.",
+      "statement_digest": "sha256-ears-utf8-v1:48834bcacaa71a86ff4a6520ed2f7be361c3b5a5f7531f990868d24ca3068a7d",
       "specification": "specs/render-resources/spec.md#requirement-hrn-063-composable-specializers",
       "check": [
         "bash",
@@ -886,8 +886,8 @@
     {
       "id": "HRN-064",
       "uid": "916435a8-35c0-46be-8345-abca9412eeeb",
-      "statement": "The Hearth render code generator shall emit an interned label type for each type annotated as a render label, shader label or draw function label so that equal values compare equal after interning.",
-      "statement_digest": "sha256-ears-utf8-v1:b0eb4d2c865467a302f00a5f8f4805b7726c60a2c07db053e53332e05264363c",
+      "statement": "The Hearth render code generator shall implement the render label, shader label or draw function label trait for each struct or enum annotated with the matching derive and reject unions, so that equal label values intern to equal labels.",
+      "statement_digest": "sha256-ears-utf8-v1:f01e3b59225e2e6624a738cb4333d2e6b973146129a35f4b625be05e8a011722",
       "specification": "specs/render-resources/spec.md#requirement-hrn-064-render-labels",
       "check": [
         "bash",
@@ -928,8 +928,8 @@
     {
       "id": "HRN-067",
       "uid": "9f0d9bac-8a7c-4721-965d-e9086e12e127",
-      "statement": "When a source asset is added or modified, the Hearth render asset plugin shall extract it into the render world and prepare it into its GPU form in the PrepareAssets set, storing the result in RenderAssets under the same asset id.",
-      "statement_digest": "sha256-ears-utf8-v1:032efe7af351ec68038e01f0573c0b247330ee28e0e9d2843856e19d71c9beb0",
+      "statement": "When a source asset whose render asset usage includes the render world is added or modified, the Hearth render asset plugin shall extract it into the render world during extraction and prepare it into its GPU form in the PrepareAssets set, storing the result in RenderAssets under the same asset id in place of any previous GPU form.",
+      "statement_digest": "sha256-ears-utf8-v1:83e9f251325ea8c9c8cac6ed65e45254d6f17d69744cad174a338918a08de870",
       "specification": "specs/render-assets/spec.md#requirement-hrn-067-render-asset-extraction-and-preparation",
       "check": [
         "bash",
@@ -956,8 +956,8 @@
     {
       "id": "HRN-069",
       "uid": "b2a2245a-cf17-4c65-934a-76e7398cdce2",
-      "statement": "When a source asset is removed, the Hearth render asset plugin shall remove its prepared GPU form from RenderAssets and call the unload hook of its render asset type.",
-      "statement_digest": "sha256-ears-utf8-v1:1f2f24d45380425f828df0bf848d22d76573dd48e02ea1904c071e9cf2e30fd1",
+      "statement": "When the last handle to a source asset is dropped, the Hearth render asset plugin shall remove its prepared GPU form from RenderAssets and call the unload hook of its render asset type in the next PrepareAssets run.",
+      "statement_digest": "sha256-ears-utf8-v1:a045e15a35a942a99284c3d9dc0dda10a41e0273957e9d4ffb4f61fef52d18e2",
       "specification": "specs/render-assets/spec.md#requirement-hrn-069-removed-render-assets",
       "check": [
         "bash",
@@ -970,8 +970,8 @@
     {
       "id": "HRN-070",
       "uid": "870521aa-b318-4545-bfdf-60cc4c812126",
-      "statement": "If preparing a render asset returns the retry-next-update error, then the Hearth render asset plugin shall keep the extracted asset in PrepareNextFrameAssets and prepare it again on the next update.",
-      "statement_digest": "sha256-ears-utf8-v1:972a44771fb88889072f62eead19983cf73a3757365e60a61742072d6f98a50a",
+      "statement": "If preparing a render asset returns the retry-next-update error, then the Hearth render asset plugin shall keep the extracted asset in PrepareNextFrameAssets and prepare it again on the next update, dropping the queued copy in favour of a newer extraction or a removal of the same asset in that update.",
+      "statement_digest": "sha256-ears-utf8-v1:926a8d131c8851f096583cf193b5a48961aba46ede2cde9acd532b3ee940e314",
       "specification": "specs/render-assets/spec.md#requirement-hrn-070-retry-of-render-asset-preparation",
       "check": [
         "bash",
@@ -998,8 +998,8 @@
     {
       "id": "HRN-072",
       "uid": "b29a7e40-e69a-417d-8960-f83afcdb5942",
-      "statement": "Where a per-frame upload byte limit is set, the Hearth render asset plugin shall stop preparing further assets in a frame once the bytes written reach the limit, finishing the asset that crosses it and resetting the count at each extraction.",
-      "statement_digest": "sha256-ears-utf8-v1:3020d292c5ee9184d41a41e6b8914fc1c79c9f220e2a90779944d65fb0fa6533",
+      "statement": "Where a per-frame upload byte limit is set, the Hearth render asset plugin shall defer to the next frame each asset with a known byte length once the bytes written in that frame reach the limit, finishing the asset that crosses it, never deferring assets without a byte length, and resetting the count in the render Cleanup set.",
+      "statement_digest": "sha256-ears-utf8-v1:a47549f9554c068875ae94a6c5bb12e36384fe8ca08ad580320829db1bb24386",
       "specification": "specs/render-assets/spec.md#requirement-hrn-072-per-frame-upload-byte-limit",
       "check": [
         "bash",
@@ -1012,8 +1012,8 @@
     {
       "id": "HRN-073",
       "uid": "f392e0be-dd2b-4db7-a47a-28d81c2437fa",
-      "statement": "The Hearth erased render asset plugin shall extract, prepare, retry and remove type-erased render assets with the same rules as typed render assets, keyed by the untyped asset id.",
-      "statement_digest": "sha256-ears-utf8-v1:b72954c5b0d97a38b9ef84e921b738aadf771fdab486b48c37274ced48288b8b",
+      "statement": "The Hearth erased render asset plugin shall extract, prepare, retry, budget and remove type-erased render assets with the same rules as typed render assets, keyed by the untyped asset id, except that a render-world-only asset is removed from its main-world collection on extraction.",
+      "statement_digest": "sha256-ears-utf8-v1:df60e72e1a05a63602a3f77e8af1947328ab3a132d6057ba177afcc2328fb2b1",
       "specification": "specs/render-assets/spec.md#requirement-hrn-073-erased-render-assets",
       "check": [
         "bash",
@@ -1026,8 +1026,8 @@
     {
       "id": "HRN-074",
       "uid": "413204f7-beb1-4b4d-8919-bec3d47384ee",
-      "statement": "Where a render asset diagnostic plugin is added, the Hearth diagnostics shall record each frame the number of prepared assets of that type under the path render_asset/<type name>.",
-      "statement_digest": "sha256-ears-utf8-v1:488d1a3585256391af53e6ba1ae03253457837010fc7c828a5a3654bb3ef2528",
+      "statement": "Where a render asset diagnostic plugin is added, the Hearth diagnostics shall read the number of prepared assets of that type during each extraction and record it in the next PreUpdate under render_asset/<render asset type name>, or erased_render_asset/<type name> for erased render assets.",
+      "statement_digest": "sha256-ears-utf8-v1:8058009fba2fe603a1db773c1885703607f05a20f90e0edda3a121a773f8f7b7",
       "specification": "specs/render-assets/spec.md#requirement-hrn-074-render-asset-diagnostics",
       "check": [
         "bash",
@@ -1040,8 +1040,8 @@
     {
       "id": "HRN-075",
       "uid": "d5a9d014-2cb9-4893-90f9-8aa6d1f1c916",
-      "statement": "Where the mesh allocator diagnostic plugin is added, the Hearth diagnostics shall record each frame the mesh allocator slab count, total slab size and allocation count.",
-      "statement_digest": "sha256-ears-utf8-v1:10cab230da4916450b7790342eb751227fae7023de7bbc465b5d9a3552ed3ceb",
+      "statement": "Where the mesh allocator diagnostic plugin is added, the Hearth diagnostics shall read the mesh allocator slab count, total slab size in bytes and number of index allocations during each extraction and record them in the next PreUpdate.",
+      "statement_digest": "sha256-ears-utf8-v1:b8b63b1342ce8f54ec054e6a6add3dee8d6644ce708b0b15e273612c6a0bd469",
       "specification": "specs/render-assets/spec.md#requirement-hrn-075-mesh-allocator-diagnostics",
       "check": [
         "bash",
@@ -1054,8 +1054,8 @@
     {
       "id": "HRN-076",
       "uid": "6908c62c-96a0-48ae-a259-e888d5ca2c65",
-      "statement": "Where the render diagnostics plugin is added and the device supports timestamp queries, the Hearth diagnostics shall record the CPU and GPU elapsed time of each named render pass and span and publish them under render/<span name>.",
-      "statement_digest": "sha256-ears-utf8-v1:704a52ae26f2415c82279992a5bd12c1e4f0965cc5ba94dfee10dc70c6d24bce",
+      "statement": "Where the render diagnostics plugin is added, the Hearth diagnostics shall record the CPU elapsed time in milliseconds of each closed render span under render/<span path>/elapsed_cpu and, where the device supports timestamp queries, its GPU elapsed time under render/<span path>/elapsed_gpu, moving them into the diagnostics store in PreUpdate.",
+      "statement_digest": "sha256-ears-utf8-v1:ec2e6f07918f3406dd90ef8655a0a269a8067ea367f9d482170cba5b545c93b6",
       "specification": "specs/render-assets/spec.md#requirement-hrn-076-gpu-render-diagnostics",
       "check": [
         "bash",
@@ -1068,8 +1068,8 @@
     {
       "id": "HRN-077",
       "uid": "0a5ecc1f-1b81-4e7b-8b6e-f78be69060ad",
-      "statement": "When a mesh asset is prepared, the Hearth renderer shall produce a render mesh holding its vertex count, primitive topology, vertex buffer layout, index format, morph target presence and buffer info.",
-      "statement_digest": "sha256-ears-utf8-v1:c190513125ea802c5dbd2831810becf73d9a25ab7d82ebb2b8780df475148ec8",
+      "statement": "When a mesh asset is prepared, the Hearth renderer shall produce a render mesh holding its vertex count, AABB center, vertex buffer layout, buffer info with index count and index format, and pipeline key bits for its primitive topology and, where morph support is enabled, morph target presence.",
+      "statement_digest": "sha256-ears-utf8-v1:50939e8cf86f2499554f21e7ddf996906daeca0592f3168a3e4f5b32a1c5f098",
       "specification": "specs/render-assets/spec.md#requirement-hrn-077-mesh-render-asset",
       "check": [
         "bash",
@@ -1082,8 +1082,8 @@
     {
       "id": "HRN-078",
       "uid": "06f0ccca-0823-4cb1-817d-222a061ea118",
-      "statement": "The Hearth mesh allocator shall store vertex, index, morph target and metadata data of each mesh in slabs grouped by element class and layout, and return the buffer slice of each stored part.",
-      "statement_digest": "sha256-ears-utf8-v1:cd7722b2fa347a6d1e64b8d82c40ebffb1380770102c820c1834750d9413e344",
+      "statement": "The Hearth mesh allocator shall place each extracted mesh's vertex data and any index, metadata and morph target data in slabs keyed by element layout, sharing a general slab among equal layouts except for data at or above the large threshold or on platforms without base-vertex support, and return the buffer slice of each part.",
+      "statement_digest": "sha256-ears-utf8-v1:e41b4848bc34c3bdf30e65331b1fbdcbc1d44bebf5a71871399fe31e190e1391",
       "specification": "specs/render-assets/spec.md#requirement-hrn-078-mesh-allocator-slabs",
       "check": [
         "bash",
@@ -1124,8 +1124,8 @@
     {
       "id": "HRN-081",
       "uid": "94792444-79f2-4cb2-940d-71eff5b2f7df",
-      "statement": "The Hearth renderer shall pack the morph target displacements of a mesh into a 3D image no wider than 2048 texels and allocate it through the morph target allocator.",
-      "statement_digest": "sha256-ears-utf8-v1:6f098b3c44481cab708a0aa19e8fe87a267b2510b629bc7ebae259c142c0a160",
+      "statement": "Where morph support is enabled and storage buffers are unsupported, the Hearth renderer shall pack a mesh's morph target displacements into a 3D R32Float image with width and height at most 2048 and one layer per target, and create no image for a mesh with more than 256 targets or too many components.",
+      "statement_digest": "sha256-ears-utf8-v1:fcc4e9ffd3ebaee7cd7b22bbe528cb9cb2972a0480ca6e3acf71dbfa024fe7d1",
       "specification": "specs/render-assets/spec.md#requirement-hrn-081-morph-target-textures",
       "check": [
         "bash",
@@ -1138,8 +1138,8 @@
     {
       "id": "HRN-082",
       "uid": "b0a69a32-7044-417c-9083-b96e211196a1",
-      "statement": "When an image asset is prepared, the Hearth renderer shall create a GPU image with a texture, a default view, a sampler and its size, and report its aspect ratio as width divided by height.",
-      "statement_digest": "sha256-ears-utf8-v1:7012ddfecc5ebea3a47dc8c80f7d932ff86343952bff4b55eb39e402fe85bf6b",
+      "statement": "When an image asset is prepared, the Hearth renderer shall create a GPU image holding a texture, reusing an unchanged and writable previous texture, a view from the image's view descriptor or the default one, the image's own sampler or else the default sampler, and its texture descriptor, and report the aspect ratio as width divided by height.",
+      "statement_digest": "sha256-ears-utf8-v1:592a76e08e3c47488175522ebc7ff7634ba7b76de9726a9116e27e8c1e1cfaff",
       "specification": "specs/render-assets/spec.md#requirement-hrn-082-gpu-images",
       "check": [
         "bash",
@@ -1152,8 +1152,8 @@
     {
       "id": "HRN-083",
       "uid": "43a25644-8c5f-4e2d-9e65-9eee4bf63cbd",
-      "statement": "The Hearth renderer shall provide 1 by 1 white fallback images for each texture dimension, a zero-valued fallback, a cube fallback and a fallback per sample count and format for bindings whose image is missing.",
-      "statement_digest": "sha256-ears-utf8-v1:aaea46c8c552ec7e95a1c2949c8eaa52d56e9a72e3733a043eebc086bb0537f0",
+      "statement": "The Hearth renderer shall provide 1 by 1 opaque white fallback images for each texture view dimension with 6 layers for cube views, a zero-valued fallback, a cube fallback and a lazily created fallback per sample count and format, and bind the fallback for the binding's dimension to each optional image binding that has no handle.",
+      "statement_digest": "sha256-ears-utf8-v1:e54cbcb4ebfd6935f1db5767c954b0a2dbc23fd3dc3902c2bc09bb9464db76b5",
       "specification": "specs/render-assets/spec.md#requirement-hrn-083-fallback-images",
       "check": [
         "bash",
@@ -1166,8 +1166,8 @@
     {
       "id": "HRN-084",
       "uid": "215ae078-29b8-4daf-8aff-c927739c7fe0",
-      "statement": "The Hearth texture cache shall return an untaken cached texture with an equal descriptor before creating a new one and drop each texture left unused for 3 consecutive updates.",
-      "statement_digest": "sha256-ears-utf8-v1:d752ddf13c1c8274eebe27fc0f798d941f4f213777664067870b1a54b372fc19",
+      "statement": "The Hearth texture cache shall return an untaken cached texture with an equal descriptor before creating a new one, clear every taken flag at each Cleanup update, and drop a texture at the third Cleanup update counted from the frame of its last request.",
+      "statement_digest": "sha256-ears-utf8-v1:8d091ce622f650a9dd5aa2fc0c1bf5672bb29c7d627e266fdb8cd82af48e5837",
       "specification": "specs/render-assets/spec.md#requirement-hrn-084-texture-cache",
       "check": [
         "bash",
@@ -1194,8 +1194,8 @@
     {
       "id": "HRN-086",
       "uid": "8cd8dfee-05f1-435e-8bc0-87bb1d069570",
-      "statement": "The Hearth renderer shall clear a colour or depth attachment with its clear value on its first use in a frame and load the stored contents on every later use in that frame.",
-      "statement_digest": "sha256-ears-utf8-v1:e6cc423479fd29178ca82b66569721759ccf72aa4975ddd3e5d7d8332574afbc",
+      "statement": "The Hearth renderer shall clear a colour attachment that has a clear colour on its first use and load it on later uses, and clear a depth or stencil attachment that has a clear value on each use up to its first storing use, loading it after that until it is prepared for a new frame.",
+      "statement_digest": "sha256-ears-utf8-v1:9438d4d7de066221d2ad8cfcbeb66b712c15f81fdad272d47fd03cb9854c4266",
       "specification": "specs/render-assets/spec.md#requirement-hrn-086-colour-and-depth-attachments",
       "check": [
         "bash",
@@ -1208,8 +1208,8 @@
     {
       "id": "HRN-087",
       "uid": "fcb10f43-d963-4619-acb8-c4dbbec19466",
-      "statement": "The Hearth renderer shall allocate each prepared material a binding id in a material bind group slab, reusing a slot freed by an unloaded material before it opens a new slot.",
-      "statement_digest": "sha256-ears-utf8-v1:4dbb51435927bf3f19a32faa17f9b85df7b538c0f04f915b6a53f28a24818aed",
+      "statement": "The Hearth renderer shall allocate each prepared material a binding id, placing a bindless material in the first slab that accepts it and reusing that slab's most recently freed slot, and placing a non-bindless material in the most recently freed bind group index with slot 0, before opening a new slot or group.",
+      "statement_digest": "sha256-ears-utf8-v1:30b9b4b0b007d7faf7f551d810f642553d53aedc3cc314657bcb95c62a57855c",
       "specification": "specs/render-assets/spec.md#requirement-hrn-087-material-bind-group-allocation",
       "check": [
         "bash",
@@ -1222,8 +1222,8 @@
     {
       "id": "HRN-088",
       "uid": "438ae0bf-fbae-4f43-b31d-23d23792ad94",
-      "statement": "Where the device supports bindless resources, the Hearth renderer shall store up to the slab resource limit of materials in each bindless slab and map each material slot to an index in its index table.",
-      "statement_digest": "sha256-ears-utf8-v1:e104ac76bb0698f4ebd14c7f02e4e54e692857b8b53b0baa4416031b536f11bd",
+      "statement": "Where a material uses bindless resources, the Hearth renderer shall admit it into a bindless slab only if the slab is empty or the slab's allocated resource count plus the new resources the material needs stays within the slab resource limit, else try the next slab or create one, and write each material slot's resource indices into the slab's index tables.",
+      "statement_digest": "sha256-ears-utf8-v1:d595e0621cc4a8440f55097e127822aa7dfd79302fb3d15a33c9f489dbe669f3",
       "specification": "specs/render-assets/spec.md#requirement-hrn-088-bindless-material-slabs",
       "check": [
         "bash",
@@ -1250,8 +1250,8 @@
     {
       "id": "HRN-090",
       "uid": "7428cd5e-740b-49f0-b134-ef1de2cf9ba2",
-      "statement": "When an entity holds ReadbackOnce, the Hearth renderer shall remove the Readback and ReadbackOnce components from the entity after the first readback request is submitted.",
-      "statement_digest": "sha256-ears-utf8-v1:32704fd33e03b04fdac86c89292d381e33519c42f325f59f90800c761d4b5fe3",
+      "statement": "When an entity holds ReadbackOnce, the Hearth renderer shall remove the Readback and ReadbackOnce components from that entity in the First schedule of the next update, without checking whether a readback was requested or completed.",
+      "statement_digest": "sha256-ears-utf8-v1:b0817621d23413e3ea7ea896cab8814108830dbc8cbc2c00f136f9f465516875",
       "specification": "specs/render-assets/spec.md#requirement-hrn-090-one-shot-readback",
       "check": [
         "bash",
@@ -1292,8 +1292,8 @@
     {
       "id": "HRN-093",
       "uid": "972e6af4-308f-4b44-a6e7-b348efc870d3",
-      "statement": "If a phase item names a draw function id that is not registered, then the Hearth renderer shall skip that item and report a draw error naming the id.",
-      "statement_digest": "sha256-ears-utf8-v1:e75f9993b3bc5a63bd9b8274397ce1d18679ab68a4bd9a46c358524b9dd334b5",
+      "statement": "If a binned phase item names a draw function id that is not registered for its phase item type, then the Hearth renderer shall skip that item without a draw call or error and continue with the next item.",
+      "statement_digest": "sha256-ears-utf8-v1:4cf47ce10a7459310331b869dccb1244e000473828f1e66c251db5cfa5ebee08",
       "specification": "specs/render-phases/spec.md#requirement-hrn-093-missing-draw-function",
       "check": [
         "bash",
@@ -1334,8 +1334,8 @@
     {
       "id": "HRN-096",
       "uid": "bbd17fea-734e-4d87-ac36-29caf966456b",
-      "statement": "The Hearth tracked render pass shall forward indirect and multi-draw indirect calls with their buffer, offset and count, issuing count single indirect draws on a device without multi-draw indirect support.",
-      "statement_digest": "sha256-ears-utf8-v1:2aa68b59e2b9ecf0dd02ea7d68f9d152be64772547cefa95df796c308c92613e",
+      "statement": "The Hearth tracked render pass shall forward indirect, multi-draw indirect and multi-draw indirect count calls to the GPU pass unchanged with their indirect buffer, offset, count, count buffer and maximum count.",
+      "statement_digest": "sha256-ears-utf8-v1:79e9a756cba8629f2a5aaef17563b4a3250a4d612147efde5027ecfe83d342e5",
       "specification": "specs/render-phases/spec.md#requirement-hrn-096-indirect-and-multi-draw-calls",
       "check": [
         "bash",
@@ -1376,8 +1376,8 @@
     {
       "id": "HRN-099",
       "uid": "cb28a7a8-d819-491f-baa6-1f0dcad952d7",
-      "statement": "When a sorted render phase is sorted, the Hearth renderer shall order its items by ascending sort key.",
-      "statement_digest": "sha256-ears-utf8-v1:1586fe12983b07fd0cc26899842b51c7f57c5c11437660d55bae4da05d8a24b7",
+      "statement": "When the sort phase system runs, the Hearth renderer shall recalculate the sort keys of the sorted phase of each extracted view and order its items with the sort of the phase item type, which by default is an unstable sort by ascending sort key.",
+      "statement_digest": "sha256-ears-utf8-v1:ce5f62d8949d1187ef5b761794acf51f8a9baf376f852f92c403c0512349d4af",
       "specification": "specs/render-phases/spec.md#requirement-hrn-099-sorted-render-phases",
       "check": [
         "bash",
@@ -1404,8 +1404,8 @@
     {
       "id": "HRN-101",
       "uid": "c921c306-723e-480c-ba61-5b731fc99770",
-      "statement": "The Hearth renderer shall group binned phase items by batch set key and bin key, render the bins of each batch set in key order and draw each bin with one instanced or multi-draw call.",
-      "statement_digest": "sha256-ears-utf8-v1:38b3b5e83f99278306149534f1f0f4159fb79c2eb5d98c6d60cb7937da87a20d",
+      "statement": "The Hearth renderer shall group binned phase items by batch set key and bin key, sort the bins by key each frame and draw the batchable entities of each bin as one instanced batch, splitting a bin only where its dynamic uniform offset changes.",
+      "statement_digest": "sha256-ears-utf8-v1:056d6e19a5d3c8ff168877990663ef14f61d8918eed748fcbb44e68cb546f947",
       "specification": "specs/render-phases/spec.md#requirement-hrn-101-binned-render-phases",
       "check": [
         "bash",
@@ -1418,8 +1418,8 @@
     {
       "id": "HRN-102",
       "uid": "1993e373-f3a0-4e0d-af73-99feaf138e48",
-      "statement": "The Hearth renderer shall draw each binned entity marked unbatchable with its own draw call after the batched bins of its key.",
-      "statement_digest": "sha256-ears-utf8-v1:6ae8929d86c8eb695ab1f8c067e1cea10d57a193f04d913c9827bf3cbca6e22a",
+      "statement": "The Hearth renderer shall draw each unbatchable binned mesh entity with its own single-instance draw after all batchable meshes of the phase and before its non-mesh items.",
+      "statement_digest": "sha256-ears-utf8-v1:c2c2b700e6748b9269e8e35b63550cfd5d87496fa50d106b07df69a706e75562",
       "specification": "specs/render-phases/spec.md#requirement-hrn-102-unbatchable-binned-entities",
       "check": [
         "bash",
@@ -1432,8 +1432,8 @@
     {
       "id": "HRN-103",
       "uid": "05d47174-cc6c-4906-9313-9a3daa6638c3",
-      "statement": "Where the device supports multi-draw indirect, the Hearth renderer shall render each multidrawable batch set of a binned phase with one multi-draw call whose draw count equals the number of bins in the set.",
-      "statement_digest": "sha256-ears-utf8-v1:8f2c81de82b61ef2feaa394e92228f08b4b2bb474ca93d8f10eee9c2c39614d0",
+      "statement": "While the GPU preprocessing mode is Culling and the view does not force PreprocessingOnly, the Hearth renderer shall bin batchable meshes as multidrawable and render each multidrawable batch set with one multi-draw indirect call whose maximum draw count is the number of bins in the set.",
+      "statement_digest": "sha256-ears-utf8-v1:a85aab4a552bc63384faf2ad4710252a50c01facde255eba6b39bdd35ae52a53",
       "specification": "specs/render-phases/spec.md#requirement-hrn-103-multidrawable-batch-sets",
       "check": [
         "bash",
@@ -1446,8 +1446,8 @@
     {
       "id": "HRN-104",
       "uid": "286807e9-db7b-4139-bf12-671af7feba36",
-      "statement": "The Hearth renderer shall keep one binned or sorted phase per retained view entity, create it for each extracted view and remove the phase of a view that is no longer extracted.",
-      "statement_digest": "sha256-ears-utf8-v1:421eaf6899ee985f98ded2de7af8a070788e9367dacdfc4f6abb235ade1d51a7",
+      "statement": "The Hearth renderer shall keep, for each phase item type, one phase per retained view entity of each active camera extracted this frame, inserting a new phase for a newly seen view and removing the phases of views not extracted this frame.",
+      "statement_digest": "sha256-ears-utf8-v1:17a3fad0d776e66f6413da888bc1ccc069a36e7454583b229504bf0fc759447d",
       "specification": "specs/render-phases/spec.md#requirement-hrn-104-phase-plugins-and-per-view-phases",
       "check": [
         "bash",
@@ -1474,8 +1474,8 @@
     {
       "id": "HRN-106",
       "uid": "cd75e5cd-edb6-4887-b08d-d42134dc18d0",
-      "statement": "Where GPU preprocessing is unavailable, the Hearth renderer shall batch consecutive phase items with equal batch data on the CPU, write their instance data to one instance buffer and draw each batch with one instanced call.",
-      "statement_digest": "sha256-ears-utf8-v1:e1575407ec7f4ad6a3bb663e4b93d845e04f27ca16abfbb109c8eba1809b8ced",
+      "statement": "Where GPU preprocessing is unavailable, the Hearth renderer shall write each phase item's instance data to one CPU-built instance buffer and merge into one instanced batch consecutive sorted items with equal pipeline, draw function, dynamic offset and batch compare data, and consecutive entities of a bin with equal dynamic offset.",
+      "statement_digest": "sha256-ears-utf8-v1:0b82361fcdf0ffe26ae4cc95c2aea05fe5f0f5ed5a079484de10ecd5666d6bb1",
       "specification": "specs/render-phases/spec.md#requirement-hrn-106-cpu-batching-without-gpu-preprocessing",
       "check": [
         "bash",
@@ -1488,8 +1488,8 @@
     {
       "id": "HRN-107",
       "uid": "51b750e1-7565-4352-9722-612e438c4c2e",
-      "statement": "When the renderer initialises, the Hearth renderer shall set the GPU preprocessing support level to None for a device without compute shaders, to PreprocessingOnly for a device without the culling features and to Culling otherwise, and cap each requested mode to that level.",
-      "statement_digest": "sha256-ears-utf8-v1:67f61c440ddb39429217a74b4ea9ca4c14b25be63407eeafe1e20037365a67f5",
+      "statement": "When the renderer initialises, the Hearth renderer shall set the GPU preprocessing support level to None for a device with zero compute workgroup size, an OpenGL backend or a blocked Android driver, to PreprocessingOnly when culling features, storage limits or compute downlevel support are missing, and to Culling otherwise, and cap each requested mode to that level.",
+      "statement_digest": "sha256-ears-utf8-v1:66f3e410505297fb9bae766303e5b8b72d53a6771a50485c94589264aa598b94",
       "specification": "specs/render-phases/spec.md#requirement-hrn-107-gpu-preprocessing-support-level",
       "check": [
         "bash",
@@ -1502,8 +1502,8 @@
     {
       "id": "HRN-108",
       "uid": "cb4f8acf-cc00-483c-ab27-66c53f42af1b",
-      "statement": "Where GPU preprocessing is available, the Hearth renderer shall write per-instance input uniforms, preprocessing work items and indirect draw parameters for each phase and build the indirect draw arguments on the GPU before the phase draws.",
-      "statement_digest": "sha256-ears-utf8-v1:289930f932edcc15c7163ad443df0f2fbbe333db16aaa73db7b95fbd5427713b",
+      "statement": "Where GPU preprocessing is available, the Hearth renderer shall write per-instance input uniforms, preprocessing work items and indirect parameter slots for each phase on the CPU and build the indirect draw arguments on the GPU before the phase draws.",
+      "statement_digest": "sha256-ears-utf8-v1:0a0dbd6e5d1dc5a93dc46cfc7582a4e917358f363e861e9ca5e31b6d11cd1dcc",
       "specification": "specs/render-phases/spec.md#requirement-hrn-108-gpu-preprocessing-and-indirect-parameters",
       "check": [
         "bash",
@@ -1530,8 +1530,8 @@
     {
       "id": "HRN-110",
       "uid": "ec1ac216-68b7-4d87-a046-9af5a1c0ed86",
-      "statement": "Where a view holds the OcclusionCulling component and GPU culling is supported, the Hearth renderer shall cull meshes whose bounds are hidden by the previous frame depth pyramid and draw meshes revealed this frame in a late pass.",
-      "statement_digest": "sha256-ears-utf8-v1:1b6eabef940a1565920ce5d3e278aa9467e6b5a610943d618160eae9b0ccc7bd",
+      "statement": "Where a view holds the OcclusionCulling component and a depth prepass and lacks NoIndirectDrawing, the Hearth renderer shall draw the meshes visible last frame in an early depth prepass, skip meshes whose bounds are proven hidden by the depth pyramid built from it, and draw the other potentially visible meshes in a late prepass.",
+      "statement_digest": "sha256-ears-utf8-v1:918b06c3b3e88a26dd8cb8d191bc09cf1e7c33f22395558d1ecd6bbab7396952",
       "specification": "specs/render-phases/spec.md#requirement-hrn-110-occlusion-culling",
       "check": [
         "bash",
@@ -1544,8 +1544,8 @@
     {
       "id": "HRN-111",
       "uid": "345a0dd6-0fdc-4781-9432-62da85b0db69",
-      "statement": "When an active camera with a computed render target is extracted, the Hearth renderer shall create an extracted camera and an extracted view holding the target, viewport, order, clear colour, projection, transform, HDR flag and MSAA sample count.",
-      "statement_digest": "sha256-ears-utf8-v1:8ac1f3720a6f4e493ac10fd5381f5bb57ae05b28fe16b6b20612eb852f9226ac",
+      "statement": "When an active camera has a physical viewport and a non-zero physical target size, the Hearth renderer shall insert on its render entity an extracted camera with target, viewport, order, output mode, clear colour, exposure and HDR flag and an extracted view with projection, transform, viewport rectangle, target format and colour grading, removing both for inactive or zero-size cameras.",
+      "statement_digest": "sha256-ears-utf8-v1:0de503eef580b7095383964419d5e5ced023ffd7996550f79a1793dd3279942e",
       "specification": "specs/render-views/spec.md#requirement-hrn-111-camera-extraction",
       "check": [
         "bash",
@@ -1572,8 +1572,8 @@
     {
       "id": "HRN-113",
       "uid": "f38cd4af-1cf1-49da-b6ee-a414379e926a",
-      "statement": "If two active cameras share both order and render target, then the Hearth renderer shall log one warning that names the ambiguous order and target.",
-      "statement_digest": "sha256-ears-utf8-v1:257965ece10434e3885b2a3e5087772c760bd832f094442b6760eee5c3987f20",
+      "statement": "If two extracted cameras share both order and render target, then the Hearth renderer shall log a camera order ambiguity warning listing the ambiguous order and target pairs, at most once per run.",
+      "statement_digest": "sha256-ears-utf8-v1:698bec08a0773db0b381b8d6437ea98a7c8b761dda99b03f061bc3358099332e",
       "specification": "specs/render-views/spec.md#requirement-hrn-113-camera-order-ambiguity-warning",
       "check": [
         "bash",
@@ -1586,8 +1586,8 @@
     {
       "id": "HRN-114",
       "uid": "eb0f3ee2-8577-4823-9cbe-1944fffedd13",
-      "statement": "Where a camera holds TemporalJitter, the Hearth renderer shall offset its clip-from-view projection by the jitter offset in the range -0.5 to 0.5 pixels scaled to the view size, and apply the MipBias value to its texture sampling.",
-      "statement_digest": "sha256-ears-utf8-v1:4c02de3f8c8b2c06bc4e18821d114f27755ea724f97d2ad1b991390f8c190ad6",
+      "statement": "Where a view holds TemporalJitter, the Hearth renderer shall add the offset times (2, -2) over the main pass viewport size, scaled by half the x and y projection scales for orthographic projections, to the third column x and y of its clip-from-view matrix, and write the view MipBias, or 0 without one, into its view uniform.",
+      "statement_digest": "sha256-ears-utf8-v1:70141cf1282a9e7bfc80d02b8f4f3cf97f5860475a0b9124036fc92d6f20264d",
       "specification": "specs/render-views/spec.md#requirement-hrn-114-temporal-jitter-and-mip-bias",
       "check": [
         "bash",
@@ -1600,8 +1600,8 @@
     {
       "id": "HRN-115",
       "uid": "fcbacc28-1451-4ca3-a38c-e4cb1a417a1d",
-      "statement": "The Hearth renderer shall track per view which entities need re-specialization or re-queueing after a change, expire the specializations of views that no longer exist and clear the dirty sets at the start of each frame.",
-      "statement_digest": "sha256-ears-utf8-v1:8c8ab88eb80836639620cd20835002aef6b3b0d3391cb8158168845c18ac739b",
+      "statement": "The Hearth renderer shall clear its dirty-specialization sets of changed renderables, removed renderables and views during extraction before change checks, drop views that no longer exist from those sets, and keep per-view pending queues that retry not-yet-specializable entities next frame and are dropped for views that no longer exist.",
+      "statement_digest": "sha256-ears-utf8-v1:1b7fcbe64e8222aca0190c76701a116d0e245d24be4a2d989a286096bccfa82b",
       "specification": "specs/render-views/spec.md#requirement-hrn-115-specialization-dirty-tracking",
       "check": [
         "bash",
@@ -1614,8 +1614,8 @@
     {
       "id": "HRN-116",
       "uid": "f84e587d-e3d9-4eff-9b78-2e51ba7c1b5a",
-      "statement": "The Hearth renderer shall use 4 samples per pixel by default for the Msaa component and map Off, Sample2, Sample4 and Sample8 to 1, 2, 4 and 8 samples.",
-      "statement_digest": "sha256-ears-utf8-v1:a42a7b46f63e74732c122b26242b65dd2fa623fb8f1d28b9c26ee51d4b8528ea",
+      "statement": "The Hearth renderer shall give every camera an Msaa component defaulting to Sample4, map Off, Sample2, Sample4 and Sample8 to 1, 2, 4 and 8 samples, and panic on converting any other sample count to Msaa.",
+      "statement_digest": "sha256-ears-utf8-v1:17e6b5b7fb432f400ee90664da713e235d5a1bb45bb1db3695b5ccbcda6bbbc5",
       "specification": "specs/render-views/spec.md#requirement-hrn-116-msaa-setting",
       "check": [
         "bash",
@@ -1642,8 +1642,8 @@
     {
       "id": "HRN-118",
       "uid": "74ce690b-7d04-47c9-9442-c1cd7a572122",
-      "statement": "The Hearth renderer shall pass global, shadow, midtone and highlight colour grading values of a view to its shaders as one colour grading uniform, with all sections equal for a grading built from identical sections.",
-      "statement_digest": "sha256-ears-utf8-v1:f81e0f17e83d5fd58164d6f3fadb84a79e48d7a7947087482b984d2becc70987",
+      "statement": "The Hearth renderer shall convert a view ColorGrading into the colour grading part of its view uniform as a white-balance matrix derived from temperature and tint plus per-section vectors ordered shadows, midtones, highlights, so a grading built with identical sections yields equal components in each vector.",
+      "statement_digest": "sha256-ears-utf8-v1:13440035077a639a27703fbd92462500094c6176e2b9b2c8c11cfb03102fd11d",
       "specification": "specs/render-views/spec.md#requirement-hrn-118-colour-grading",
       "check": [
         "bash",
@@ -1684,8 +1684,8 @@
     {
       "id": "HRN-121",
       "uid": "84ca0bfa-1c23-4578-b39f-afed5e87492a",
-      "statement": "The Hearth renderer shall give each camera view a view target with two main textures and, for each post-process write, return the current main texture as source and the other as destination and then swap them.",
-      "statement_digest": "sha256-ears-utf8-v1:390bc06e6b26a7fca25119457a15c554a14ce7e4644900e8e632ce216504cc66",
+      "statement": "The Hearth renderer shall give each camera view that has a physical target size and either an output attachment or a None clear colour a view target with two main textures shared by views with the same main texture key, and for each post-process write return the current main texture as source and the other as destination and then swap them.",
+      "statement_digest": "sha256-ears-utf8-v1:e9560eb11037ad6ffa48b67094b8de853381ff25c42fd901ab1c6e1cabcd721e",
       "specification": "specs/render-views/spec.md#requirement-hrn-121-view-targets-with-double-buffered-main-textures",
       "check": [
         "bash",
@@ -1698,8 +1698,8 @@
     {
       "id": "HRN-122",
       "uid": "573d92a5-ba1f-479e-aaad-d1beff20956a",
-      "statement": "The Hearth renderer shall rebuild a post-process bind group only for a changed source texture view and otherwise return the cached bind group of the current main texture.",
-      "statement_digest": "sha256-ears-utf8-v1:a388f2688ebe28ad0da63a2baa9ca3aa2821163ffe002d3f89e8391ea865b4a0",
+      "statement": "The Hearth renderer shall cache one post-process bind group per main texture, flag the cache stale for any main texture view id that differs from its cached id, and return the cached bind group whose view id matches the given source view, else the other one.",
+      "statement_digest": "sha256-ears-utf8-v1:984ec75c5a0a912fc9ac13446829cdd3139b716cf56634ca9dc9644f16d2cc91",
       "specification": "specs/render-views/spec.md#requirement-hrn-122-post-process-bind-group-cache",
       "check": [
         "bash",
@@ -1712,8 +1712,8 @@
     {
       "id": "HRN-123",
       "uid": "d02b32f7-af82-4713-9d19-4eec06ad751f",
-      "statement": "The Hearth renderer shall resolve the compositing space of each 2D camera view to the single non-linear space requested within its fullscreen compositing stack and to linear for a stack with conflicting requests, a non-2D member or a single camera.",
-      "statement_digest": "sha256-ears-utf8-v1:39cd453bdf78eacc34c2e3189d51fddaf93afa523fe8ef916facf39fd759e182",
+      "statement": "The Hearth renderer shall group camera views by main texture key, treat as a stack any group of two or more whose members above the bottom one clear nothing and have no viewport, resolve each stack to the single non-linear space requested within it, or to linear with none requested, and resolve each non-stack view from its own request.",
+      "statement_digest": "sha256-ears-utf8-v1:0422373cea19badb11711af0b89305842ea417b1b45890fc74c3fced51e5b2d6",
       "specification": "specs/render-views/spec.md#requirement-hrn-123-compositing-space-resolution",
       "check": [
         "bash",
@@ -1726,8 +1726,8 @@
     {
       "id": "HRN-124",
       "uid": "728f485f-fe9f-4753-9647-890f174fc490",
-      "statement": "If cameras in one compositing stack request different spaces or a non-2D camera requests a non-linear space, then the Hearth renderer shall resolve the affected views to linear and log one warning per conflict kind.",
-      "statement_digest": "sha256-ears-utf8-v1:4bf8f5112874c813b48a832d07bdc967ef4f8d89eef1f1b4881df8d6d9fb6113",
+      "statement": "If a stack requests both Srgb and Oklab, or a stack or solo view containing a non-2D camera has any non-linear request, then the Hearth renderer shall resolve those views to linear and log a warning once per run per diagnostic kind, with non-stack views on a shared texture that differ in request keeping their requests and getting only a warning.",
+      "statement_digest": "sha256-ears-utf8-v1:d886fb6c14b403ce14f0bbea899b894a9547c2620fcd9cd20f504a8d54a31fbc",
       "specification": "specs/render-views/spec.md#requirement-hrn-124-compositing-space-conflict-warnings",
       "check": [
         "bash",
@@ -1754,8 +1754,8 @@
     {
       "id": "HRN-126",
       "uid": "360a3127-69cb-4121-8887-867330d2d480",
-      "statement": "The Hearth renderer shall extract the visible entities of each view per visibility class, sorted by main entity, and answer whether a given entity pair is visible from that sorted list.",
-      "statement_digest": "sha256-ears-utf8-v1:6a594c7da62900dea61eb13480d212e9fbab1b4c8d91eeb828dbd4d9846e083c",
+      "statement": "The Hearth renderer shall extract the visible entities of each camera view per visibility class, sort each class list by main entity, and report as visible an entity pair found by binary search on main entity in that list or mapped by the GPU-culled table from its main entity to its render entity.",
+      "statement_digest": "sha256-ears-utf8-v1:661a35fc87406b387de2d5fa41b427b3808e9a8f045648d7a4caddf3b2aca431",
       "specification": "specs/render-views/spec.md#requirement-hrn-126-render-side-visible-entities",
       "check": [
         "bash",
@@ -1768,8 +1768,8 @@
     {
       "id": "HRN-127",
       "uid": "dd4d1a52-22ce-4d2d-a674-b81f9fabcac2",
-      "statement": "The Hearth renderer shall upload the visibility ranges of extracted entities to a buffer indexed by entity and report the level-of-detail index and cross-fading state of each entity from it.",
-      "statement_digest": "sha256-ears-utf8-v1:dd34954be1fd1142429bd795649d9ea74f4d90007930269f21a617a53b0bd41a",
+      "statement": "When any VisibilityRange changes or is removed, the Hearth renderer shall rebuild a table mapping each entity to a deduplicated, never-reused buffer index of its range margins and report crossfading for entities with non-abrupt ranges, padding or truncating a uniform-bound buffer to exactly 64 entries.",
+      "statement_digest": "sha256-ears-utf8-v1:062031615e92056599143b913cb8d4e3f7234179a73e45ece5fdbbce6f0e5cc9",
       "specification": "specs/render-views/spec.md#requirement-hrn-127-render-side-visibility-ranges",
       "check": [
         "bash",
@@ -1782,8 +1782,8 @@
     {
       "id": "HRN-128",
       "uid": "a8ea51df-97a7-45fe-8ebe-862c9873098f",
-      "statement": "The Hearth renderer shall create one presentable surface per extracted window, reconfigure it after a change of size, present mode or alpha mode, and acquire its swap-chain texture once per frame.",
-      "statement_digest": "sha256-ears-utf8-v1:5d9f9d136244c843ec1e61587e418d5b65279040c75ac31224ff7ffb1b5b78f6",
+      "statement": "The Hearth renderer shall create and configure one surface per extracted window, reconfigure it after a change of physical size, clamped to at least 1, or of present mode, and acquire a swap-chain texture only for windows that a writing camera targets or that need their initial present, reusing an unpresented, unchanged texture.",
+      "statement_digest": "sha256-ears-utf8-v1:d3bbaa952bf21aa43db22fe5a7cdb865461b1edc0f97de3683905e00ab5a3c6f",
       "specification": "specs/render-views/spec.md#requirement-hrn-128-window-surfaces",
       "check": [
         "bash",
@@ -1796,8 +1796,8 @@
     {
       "id": "HRN-129",
       "uid": "943ddd80-7fb5-4521-a70a-6021ed7b4d33",
-      "statement": "When a Screenshot entity targets a window, image or texture view, the Hearth renderer shall copy that target after the next frame renders and trigger ScreenshotCaptured on the entity with the image.",
-      "statement_digest": "sha256-ears-utf8-v1:d1559ddcb4e5b876f3df247933ccd3e7edab77bf21a1f8d166f62d6629a425b0",
+      "statement": "When a Screenshot entity targets a window, image or texture view, the Hearth renderer shall copy that target after it renders, trigger ScreenshotCaptured with the image and mark the entity Captured in Update, despawn it in the next First, and skip with a warning and despawn a second Screenshot of the same target in one frame.",
+      "statement_digest": "sha256-ears-utf8-v1:4d5f675172dffbd40ee49098b6d1a98ec561e4b359930fb6b7d27e014767c8e3",
       "specification": "specs/render-views/spec.md#requirement-hrn-129-screenshots",
       "check": [
         "bash",
@@ -1810,8 +1810,8 @@
     {
       "id": "HRN-130",
       "uid": "48a5a1ec-5789-4909-873a-64f85c83a09e",
-      "statement": "When the save-to-disk observer receives a captured screenshot, the Hearth renderer shall encode the image in the format named by the path extension and write it to the given path on the native target and offer it as a browser download on the wasm-gc target.",
-      "statement_digest": "sha256-ears-utf8-v1:a42d1236c8d295758645beba512cb8dec7d554ced11a6c0b8ff20d3b614e31cb",
+      "statement": "When the save-to-disk observer receives a captured screenshot, the Hearth renderer shall pick the format from the path extension, drop alpha for 8-bit images, keep float values only for exr or clamped hdr, write the file to the path on native targets or start a browser download on the web target, and log an error for an unrecognised format or a failed write.",
+      "statement_digest": "sha256-ears-utf8-v1:c9d4b6ceb7e120d006184d95b677800eef20f815bd1c1d00f37d7ab6a8ea3340",
       "specification": "specs/render-views/spec.md#requirement-hrn-130-screenshot-save-to-disk",
       "check": [
         "bash",
@@ -1838,8 +1838,8 @@
     {
       "id": "HRN-132",
       "uid": "f66533c3-a607-49cd-927d-6a08c61ca20e",
-      "statement": "When a camera, its projection or its render target changes, the Hearth camera system shall recompute the target info, clip-from-view matrix and old viewport size of that camera in the CameraUpdateSystems set.",
-      "statement_digest": "sha256-ears-utf8-v1:89719fcc6dea68e21e410e201dfbc9f7363f670976044ccb1a6c18f769a2ce6f",
+      "statement": "When a camera is added, its projection changes, its viewport size or sub-camera view changes, or its target window is created, resized or rescaled or its target image is added or modified, the Hearth camera system shall recompute the target info of that camera in the CameraUpdateSystems set and, for a nonzero logical viewport size, update its projection and clip-from-view matrix.",
+      "statement_digest": "sha256-ears-utf8-v1:4dbdfe1a50080f45d9c7aea57d02424cb2833eb326c2d6e907648e25ea31b3ee",
       "specification": "specs/camera/spec.md#requirement-hrn-132-computed-camera-values",
       "check": [
         "bash",
@@ -1866,8 +1866,8 @@
     {
       "id": "HRN-134",
       "uid": "c45db63a-7277-461c-8eb8-a7332cacfe11",
-      "statement": "When a viewport is clamped to a target size, the Hearth camera system shall shrink the viewport to end at the target edge and move an origin outside the target to the last pixel inside it with size 1, or to 0 with size 0 for a zero-sized target.",
-      "statement_digest": "sha256-ears-utf8-v1:435fcec809191ada4e4745e4a6fbbf353c22ef2446e3d2983562946e50402edc",
+      "statement": "When a viewport is clamped to a target size, for each axis where viewport position plus size exceeds the target size, the Hearth camera system shall shrink the size to end at the target edge for a position inside the target, else move the position to the last pixel with size 1, or set both to 0 for a zero target size.",
+      "statement_digest": "sha256-ears-utf8-v1:e04fb0f7084432da8b18d41337afdc43c9ef56e1177d3c16ae7a502c2140ae89",
       "specification": "specs/camera/spec.md#requirement-hrn-134-viewport-clamping",
       "check": [
         "bash",
@@ -1894,8 +1894,8 @@
     {
       "id": "HRN-136",
       "uid": "71f91f60-5861-4d82-9177-f74db2743c29",
-      "statement": "If a viewport conversion runs for a camera without a computed viewport size, or the computed coordinate lies past the near or far plane or holds NaN, then the Hearth camera system shall return the matching NoViewportSize, PastNearPlane, PastFarPlane or InvalidData error.",
-      "statement_digest": "sha256-ears-utf8-v1:83547a8b7b73d60b70ff9456c2943a0a3d678dd356935dcc8136a4c040425d83",
+      "statement": "If a viewport conversion runs for a camera without a computed logical viewport rectangle, a world-to-viewport conversion yields an NDC depth above 1 or below 0, or a computed point or ray direction is NaN, then the Hearth camera system shall return the NoViewportSize, PastNearPlane, PastFarPlane or InvalidData error respectively.",
+      "statement_digest": "sha256-ears-utf8-v1:4adebba03a156af877d67d8c643cf4d2d5db13798063dd841f563f5a3e137233",
       "specification": "specs/camera/spec.md#requirement-hrn-136-viewport-conversion-errors",
       "check": [
         "bash",
@@ -1936,8 +1936,8 @@
     {
       "id": "HRN-139",
       "uid": "254be491-119f-4325-b890-7400585f8648",
-      "statement": "The Hearth camera system shall normalise a camera render target of the primary window, a window entity, an image or a manual texture view into a normalised render target, returning none for a primary-window target in a world without a primary window.",
-      "statement_digest": "sha256-ears-utf8-v1:44217e9778690aaba9362ac436a95e59c0a3cb4814ea307efb61771d3a032e1d",
+      "statement": "The Hearth camera system shall normalise a camera render target of a window reference, an image, a manual texture view or no colour target with a size into the matching normalised render target, returning none for a primary-window target in a world without a primary window.",
+      "statement_digest": "sha256-ears-utf8-v1:b58250ce5f36bcd1e3117e7c661ab34b0ad50a5674d0b6de4438d7710885598e",
       "specification": "specs/camera/spec.md#requirement-hrn-139-render-targets",
       "check": [
         "bash",
@@ -1964,8 +1964,8 @@
     {
       "id": "HRN-141",
       "uid": "a12e8399-7bb0-4178-838a-0614ec52a279",
-      "statement": "The Hearth camera system shall give entities with Camera2d or Camera3d the required camera components of their kind, default the 3D depth load op to a clear with 0 as the reverse-z far plane, and render a camera with Hdr to a floating-point main texture.",
-      "statement_digest": "sha256-ears-utf8-v1:e31b36fa4b170c0488ef4e02156f83e01ab54e16a1b95c76157a91d497e2010e",
+      "statement": "The Hearth camera system shall give a Camera2d entity a Camera with the default 2D orthographic projection and a Camera3d entity a Camera with the default perspective projection, default the 3D depth load op to a clear with 0 as the reverse-z far plane, and select an Rgba16Float main texture for a camera with Hdr.",
+      "statement_digest": "sha256-ears-utf8-v1:9d3a4480db7b11d89589dee3dd85a13f0e6b4edf84c56bb6185ef93e54ae2f3e",
       "specification": "specs/camera/spec.md#requirement-hrn-141-camera-kinds-and-hdr",
       "check": [
         "bash",
@@ -1992,8 +1992,8 @@
     {
       "id": "HRN-143",
       "uid": "6b800a49-3db5-42a7-8a75-bd39de698f0a",
-      "statement": "The Hearth camera system shall default a perspective projection to a vertical field of view of pi divided by 4, near 0.1, far 1000 and aspect ratio 1, and update the aspect ratio to width divided by height on a target resize.",
-      "statement_digest": "sha256-ears-utf8-v1:e976555cc1491a7f264a255bb50d23d01be7b424485d2c73b6a57885e849bf8f",
+      "statement": "The Hearth camera system shall default a perspective projection to a vertical field of view of pi divided by 4, near 0.1, far 1000 and aspect ratio 1, and set the aspect ratio to the logical viewport width divided by height on each camera recompute with a nonzero logical viewport size.",
+      "statement_digest": "sha256-ears-utf8-v1:8bb9d1270f72c91604f3ed48af2f8fc8b965fa1efce09782dc57c8d925f37c31",
       "specification": "specs/camera/spec.md#requirement-hrn-143-perspective-projection",
       "check": [
         "bash",
@@ -2006,8 +2006,8 @@
     {
       "id": "HRN-144",
       "uid": "e1b30236-8b80-4611-94d4-33fbf422edef",
-      "statement": "Where a perspective projection holds a custom near clip plane, the Hearth camera system shall build its clip-from-view matrix with that oblique near plane.",
-      "statement_digest": "sha256-ears-utf8-v1:0996ed5ec717787c2484aff076ff9a45c684ab1c640aae7012e11a79d5ed8d9e",
+      "statement": "Where a perspective projection holds a near clip plane whose normal differs from 0, 0, -1, the Hearth camera system shall adjust its clip-from-view matrix to that oblique near plane, so that geometry on the side opposite the plane normal is clipped.",
+      "statement_digest": "sha256-ears-utf8-v1:61f89b75295a60d2684bd92dc4ae447b50b6e12a3fe233297a2e4a8651426e5a",
       "specification": "specs/camera/spec.md#requirement-hrn-144-custom-near-clip-plane",
       "check": [
         "bash",
@@ -2048,8 +2048,8 @@
     {
       "id": "HRN-147",
       "uid": "415f02dc-5b51-41a1-a7b8-41906d5222ea",
-      "statement": "The Hearth camera system shall compute a mesh axis-aligned bounding box from its position attribute and build boxes from min and max points or as the box enclosing a set of points.",
-      "statement_digest": "sha256-ears-utf8-v1:217f82f5a85d7f9398be81c8b59b3704d26e2a2560ae7257cb6289319d015bfa",
+      "statement": "The Hearth camera system shall take a mesh axis-aligned bounding box from its precomputed final bounds first, else enclose its Float32x3 position attribute, returning none for a missing or empty attribute, and build boxes from min and max points or as the box enclosing a set of points.",
+      "statement_digest": "sha256-ears-utf8-v1:39180182fcce39d0e630a2da8d4039548557cafb102105a907a78edc52315515",
       "specification": "specs/camera/spec.md#requirement-hrn-147-axis-aligned-bounding-boxes",
       "check": [
         "bash",
@@ -2062,8 +2062,8 @@
     {
       "id": "HRN-148",
       "uid": "6a9cf460-b90f-41a3-980e-cb8fe7ac6d07",
-      "statement": "The Hearth camera system shall report whether a sphere, an oriented box or an axis-aligned box intersects a frustum, treating a shape on the inside of every plane as contained and a shape fully outside any plane as outside.",
-      "statement_digest": "sha256-ears-utf8-v1:8a4f55fb6479bcbd12af6782d0672d7df30a9081642ddc48223e33ccf8e3cbb4",
+      "statement": "The Hearth camera system shall report a sphere or oriented box lying fully outside any tested half-space as not intersecting a frustum, testing the near and far planes only on request, and report an axis-aligned box as contained only for a box inside every half-space.",
+      "statement_digest": "sha256-ears-utf8-v1:223d69468464ad5d36fe4e10f7ed3d46843e4bc3efc730f8994a69e3ebecf66d",
       "specification": "specs/camera/spec.md#requirement-hrn-148-frustum-tests",
       "check": [
         "bash",
@@ -2076,8 +2076,8 @@
     {
       "id": "HRN-149",
       "uid": "5eea2993-7094-4b18-8515-1bc729374c43",
-      "statement": "The Hearth camera system shall hold six frusta for cubemap views in the face order of CUBE_MAP_FACES, default the cubemap layout to CrossVertical and hold one frustum per shadow cascade.",
-      "statement_digest": "sha256-ears-utf8-v1:d578634f3bf60f5c4a5d5d28eabea9e0dcf73f213db30620c1ffd1b95aeee620",
+      "statement": "The Hearth camera system shall hold six frusta for cubemap views, name face indices 0 to 5 as +x, -x, +y, -y, +z and -z and any other index as invalid, default the cubemap layout to CrossVertical, and hold per view a list of shadow cascade frusta.",
+      "statement_digest": "sha256-ears-utf8-v1:532808653be1af0e81a4ffcbade8a333bfef106e448361b6f62da89d90ba96da",
       "specification": "specs/camera/spec.md#requirement-hrn-149-cubemap-and-cascade-frusta",
       "check": [
         "bash",
@@ -2104,8 +2104,8 @@
     {
       "id": "HRN-151",
       "uid": "6e5131f4-720b-4700-b286-2d2606b28268",
-      "statement": "When visibility or parent links change, the Hearth visibility system shall set InheritedVisibility of each entity to visible only for an entity whose Visibility is Visible, or Inherited under a visible parent, treating an entity with a missing parent as a root.",
-      "statement_digest": "sha256-ears-utf8-v1:f380fa9021dbd4cd42467f2866f8ed4b33a2aedec589d2c1de64bde0bc87339c",
+      "statement": "When visibility or parent links change, the Hearth visibility system shall set InheritedVisibility visible for an entity whose Visibility is Visible, or Inherited with no parent, a parent lacking visibility components or an inherited-visible parent, and hidden otherwise, propagating to descendants.",
+      "statement_digest": "sha256-ears-utf8-v1:80548c144612cc87d250ac9a2bb9165529e8a815a25caca16b1cf11130d0c929",
       "specification": "specs/camera/spec.md#requirement-hrn-151-inherited-visibility-propagation",
       "check": [
         "bash",
@@ -2118,8 +2118,8 @@
     {
       "id": "HRN-152",
       "uid": "04b8ec6b-438a-4152-bf98-494eb2f18ebe",
-      "statement": "When visibility checks run, the Hearth visibility system shall mark ViewVisibility visible for each inherited-visible entity whose render layers intersect a camera layers and whose bounds intersect that camera frustum, skipping the frustum test for entities with NoFrustumCulling.",
-      "statement_digest": "sha256-ears-utf8-v1:fe1783d3d84e863f4e807bb0ba5a315897a002143a4501c1c8dc2a687e5fdb88",
+      "statement": "When visibility checks run for an active camera, the Hearth visibility system shall mark ViewVisibility visible for each inherited-visible entity without NoCpuCulling whose render layers intersect the camera layers, that is in visibility range, and whose Aabb or sphere intersects the frustum ignoring the far plane, skipping the frustum test for entities with NoFrustumCulling or neither bound and for NoCpuCulling cameras.",
+      "statement_digest": "sha256-ears-utf8-v1:eb3be6bdee3842e8f8f1ffa43723ed4acc76f3aea754920afc60faa2804750d1",
       "specification": "specs/camera/spec.md#requirement-hrn-152-view-visibility-and-culling",
       "check": [
         "bash",
@@ -2132,8 +2132,8 @@
     {
       "id": "HRN-153",
       "uid": "28011102-b939-4b0a-a0ec-fad85673fffe",
-      "statement": "The Hearth visibility system shall record per view the visible entities of each visibility class and add the component type to the class list of its entity through the visibility class hook, including on a cloned entity.",
-      "statement_digest": "sha256-ears-utf8-v1:b9b29ff3b94d4e45cb0347cf025723c2ce6a8563cc1fce80dd985d284f77ae0b",
+      "statement": "The Hearth visibility system shall record per active view the sorted visible entities of each visibility class and, through the visibility class hook, add the component type to the VisibilityClass held by its entity, including on a cloned entity.",
+      "statement_digest": "sha256-ears-utf8-v1:7e78a83b8aecda58498e79b6538acf95271161359f4321c90fa067a334bd0ab6",
       "specification": "specs/camera/spec.md#requirement-hrn-153-visible-entity-lists-and-classes",
       "check": [
         "bash",
@@ -2146,8 +2146,8 @@
     {
       "id": "HRN-154",
       "uid": "a635ea8e-d661-4422-abc6-687953051e3c",
-      "statement": "The Hearth visibility system shall compute an Aabb for each mesh entity without NoAutoAabb from its mesh and update the frustum of each camera from its projection and transform in the visibility systems.",
-      "statement_digest": "sha256-ears-utf8-v1:866fda4ab6cab0201459deaead386e96f3a3c2ac99cce917ed259edb56be731c",
+      "statement": "The Hearth visibility system shall insert an Aabb computed from the mesh for each Mesh3d entity without an Aabb, NoFrustumCulling or NoAutoAabb, recompute it on a mesh handle or asset change, and recompute the frustum of each entity with a projection whose GlobalTransform or Projection changed.",
+      "statement_digest": "sha256-ears-utf8-v1:f5a8dd8cc7baf8c017aa238aa7665d95a5cefb147055aa7a39dce221305fdabf",
       "specification": "specs/camera/spec.md#requirement-hrn-154-automatic-bounds-and-frusta",
       "check": [
         "bash",
@@ -2174,8 +2174,8 @@
     {
       "id": "HRN-156",
       "uid": "ed266045-7b33-47fe-83af-54f5799ca35f",
-      "statement": "The Hearth camera system shall default render layers to layer 0, treat two layer sets as intersecting only for a shared layer, and compute union, intersection and symmetric difference as bitwise set operations with trailing empty words dropped.",
-      "statement_digest": "sha256-ears-utf8-v1:ccf614833a0fbe0cbb073d95bc78556cff4f6519129a895ae375985835a34f89",
+      "statement": "The Hearth camera system shall default render layers to layer 0, treat two layer sets as intersecting only for a shared layer, and compute union, intersection and symmetric difference as bitwise block operations, dropping trailing zero blocks beyond the first from intersection and symmetric difference.",
+      "statement_digest": "sha256-ears-utf8-v1:aea56ee0475ca324f70471bc0b38791c98bd344bcd274696866957557f5a8fe5",
       "specification": "specs/camera/spec.md#requirement-hrn-156-render-layers",
       "check": [
         "bash",
@@ -2188,8 +2188,8 @@
     {
       "id": "HRN-157",
       "uid": "d0cc948f-4a1d-4fb1-a8ea-fa194ed9ad0b",
-      "statement": "The Hearth window plugin shall create a default window with physical resolution 1280 by 720, no scale factor override, present mode Fifo, mode Windowed, position Automatic, level Normal and resizable set, titled with the executable file stem or App for an unknown stem.",
-      "statement_digest": "sha256-ears-utf8-v1:c7c09b365f38a3bd93483fc1989d857fcdc01e6e263a31bfd0d8006c733bd2e8",
+      "statement": "The Hearth window plugin shall create a default window with physical resolution 1280 by 720, backend scale factor 1.0 and no scale factor override, present mode Fifo, mode Windowed, position Automatic, level Normal, resizable, decorated and visible, titled with the current executable file stem or App for an unavailable stem or a build without std.",
+      "statement_digest": "sha256-ears-utf8-v1:7436564a1c70ac7ad91cbf667f748c648045a45bf07ab02739463169883138d5",
       "specification": "specs/window/spec.md#requirement-hrn-157-window-defaults",
       "check": [
         "bash",
@@ -2202,8 +2202,8 @@
     {
       "id": "HRN-158",
       "uid": "ebf2fd6b-999c-4e83-b731-21ea266df322",
-      "statement": "When the window plugin builds with a primary window, the Hearth window plugin shall spawn one entity holding that window and the PrimaryWindow marker.",
-      "statement_digest": "sha256-ears-utf8-v1:c8276740cc13fc8a4237d3df4a220ce5cf076b30acfcc83de657c30fab409f6d",
+      "statement": "When the window plugin builds with a primary window, the Hearth window plugin shall spawn one entity holding that window, the PrimaryWindow marker and an empty raw handle holder, plus any configured primary cursor options.",
+      "statement_digest": "sha256-ears-utf8-v1:3d3f1012ee941ba8435ad294e2cd3f371260e733aa7be922c0e03bf782ddf5c3",
       "specification": "specs/window/spec.md#requirement-hrn-158-primary-window-spawn",
       "check": [
         "bash",
@@ -2244,8 +2244,8 @@
     {
       "id": "HRN-161",
       "uid": "d98cb5ac-25e2-4024-8335-cb7d069dafae",
-      "statement": "If a physical cursor position outside the window bounds is set, then the Hearth window plugin shall store no cursor position for that window.",
-      "statement_digest": "sha256-ears-utf8-v1:9539965ad7e491007b18ba2c2baf8fbe835f1e94c0647c5609efc70fd74f88d2",
+      "statement": "If the stored physical cursor position has a coordinate below 0 or an x at or beyond the physical width or a y at or beyond the physical height, then the Hearth window plugin shall report no cursor position for that window.",
+      "statement_digest": "sha256-ears-utf8-v1:c9948e800c0fefb6653383e3ed53ba353cb206734ec9e10847fca33b04625429",
       "specification": "specs/window/spec.md#requirement-hrn-161-cursor-position-within-bounds",
       "check": [
         "bash",
@@ -2272,8 +2272,8 @@
     {
       "id": "HRN-163",
       "uid": "83bc7196-ea51-41e6-9782-ae61972c9195",
-      "statement": "The Hearth window plugin shall default the window position to Automatic and let it be set to an explicit physical position or centred on a selected monitor.",
-      "statement_digest": "sha256-ears-utf8-v1:23be1b1d6b18dcffd2d1de7723a29c2550d2261e759d65768eab48e31591b463",
+      "statement": "When the host creates a window, the Hearth window plugin shall leave an Automatic position to the window manager, place an At position at that physical point, and place a Centered position at the selected monitor position plus half the monitor size minus the window physical size, saturating at zero and ignoring decorations.",
+      "statement_digest": "sha256-ears-utf8-v1:f15b58de9618af0d30202eceb1f0cc5600055d2dd545c1fa70541d288a8b75ef",
       "specification": "specs/window/spec.md#requirement-hrn-163-window-position",
       "check": [
         "bash",
@@ -2286,8 +2286,8 @@
     {
       "id": "HRN-164",
       "uid": "f1eb4bff-e8eb-478a-a5f7-fcdf2f0f8666",
-      "statement": "The Hearth window plugin shall default cursor options to visible, grab mode None and hit test enabled and apply the grab modes None, Confined and Locked through the host.",
-      "statement_digest": "sha256-ears-utf8-v1:2aa97b36b6f29161f4f9bf2330e586f06ca0a71a014247b84bf57c153cd7ddfc",
+      "statement": "The Hearth window plugin shall default cursor options to visible, grab mode None and hit test enabled, and apply each changed grab mode through the host, falling back from Locked to Confined and from Confined to None and restoring the previous grab mode on a refused grab.",
+      "statement_digest": "sha256-ears-utf8-v1:b75517f0b778fbba9c59e7dda99a6d8066eaceac974414dbad85eb61c9e91339",
       "specification": "specs/window/spec.md#requirement-hrn-164-cursor-options",
       "check": [
         "bash",
@@ -2300,8 +2300,8 @@
     {
       "id": "HRN-165",
       "uid": "89fd112c-a867-4d8e-8f92-a9c26c045796",
-      "statement": "The Hearth window plugin shall register and deliver window messages for resize, redraw requests, creation, close requests, closing, closed, destruction, cursor movement, entry and exit, IME, focus, occlusion, scale factor changes, file drag and drop, moves, theme changes and app lifecycle.",
-      "statement_digest": "sha256-ears-utf8-v1:1f289b864afab0744fc985fe1b7959a39abc1892f71f74664e4dbbfe4ecfc213",
+      "statement": "The Hearth window plugin shall register the WindowEvent wrapper message and the window messages for resize, redraw requests, creation, closing, closed, close requests, destruction, cursor movement, entry and exit, IME, focus, occlusion, scale factor and backend scale factor changes, file drag and drop, moves, theme changes and app lifecycle.",
+      "statement_digest": "sha256-ears-utf8-v1:3a901969eb8ee9700831cf4c0c589446573e4c15a2fcdf1aca355e4713a1e722",
       "specification": "specs/window/spec.md#requirement-hrn-165-window-messages",
       "check": [
         "bash",
@@ -2342,8 +2342,8 @@
     {
       "id": "HRN-168",
       "uid": "ff0234e1-56c7-40a3-a3da-cd89a4cda331",
-      "statement": "Where close_when_requested is enabled, the Hearth window plugin shall mark a window as closing in the update in which its close request arrives and despawn it in the next update.",
-      "statement_digest": "sha256-ears-utf8-v1:fd6fb75741ec9ba0e9e7ca293a4b54edc35601a76bd4495f8674a961e489cbe3",
+      "statement": "Where close_when_requested is enabled, the Hearth window plugin shall insert, in the Last schedule before the exit systems, ClosingWindow on each still-existing window named by a close request and despawn each window that already holds ClosingWindow.",
+      "statement_digest": "sha256-ears-utf8-v1:f35ef97b06ab0c0fd270b924c43ab61ca1ba1089f9bbabeee7bde910678247b0",
       "specification": "specs/window/spec.md#requirement-hrn-168-close-when-requested",
       "check": [
         "bash",
@@ -2356,8 +2356,8 @@
     {
       "id": "HRN-169",
       "uid": "aad70fef-b76f-4e86-8f94-e06fa32cdfa8",
-      "statement": "The Hearth window plugin shall represent each host monitor as an entity holding its name, physical size, position, refresh rate, scale factor and video modes, mark the primary monitor, and link each window to its monitor.",
-      "statement_digest": "sha256-ears-utf8-v1:5b7135f15c24e354901312a4128829e880b2193dfb7c0319b3a7b1a36926f7e8",
+      "statement": "The Hearth window plugin shall spawn one entity per newly reported host monitor holding its name, physical size, position, refresh rate, scale factor and video modes, mark the host primary monitor with PrimaryMonitor, despawn monitors no longer reported, and link each window to its current monitor with OnMonitor.",
+      "statement_digest": "sha256-ears-utf8-v1:852ac7d636e495dd157432e0895cfa58c55116baae38174f50ac9ae25aa36be6",
       "specification": "specs/window/spec.md#requirement-hrn-169-monitors",
       "check": [
         "bash",
@@ -2370,8 +2370,8 @@
     {
       "id": "HRN-170",
       "uid": "f2b103ee-0d06-4359-a025-a26e729dd602",
-      "statement": "The Hearth window plugin shall attach to each created window a raw handle wrapper holding the host window and display handles so that the renderer can create a surface for it.",
-      "statement_digest": "sha256-ears-utf8-v1:558ae6c173797199531c823c554ee147f2933ae8c45d0788d0a3fc87118040f5",
+      "statement": "When the host creates a window and its window and display handles are available, the Hearth window plugin shall insert a raw handle wrapper holding both handles and a shared window reference, and store the same wrapper in any raw handle holder on that window.",
+      "statement_digest": "sha256-ears-utf8-v1:3687b815439840709bd4e6554e7bdf9ba8e0e80305c5b4e3a172b2f0a9e2a07d",
       "specification": "specs/window/spec.md#requirement-hrn-170-raw-window-handles",
       "check": [
         "bash",
@@ -2384,8 +2384,8 @@
     {
       "id": "HRN-171",
       "uid": "f888b9e1-c798-4ea0-9a1d-10844bcd8760",
-      "statement": "The Hearth window plugin shall set the cursor of a window from its CursorIcon component, using a system cursor icon, a custom image cursor or a URL cursor, and default the system cursor to Default.",
-      "statement_digest": "sha256-ears-utf8-v1:09f7417a62d1ed71d02aac11497f9dfdfc6d77ab284200126db960d018423ece",
+      "statement": "When a window CursorIcon is added or changed, the Hearth window plugin shall queue that cursor for the host, defaulting to the Default system icon, where custom_cursor is enabled accepting image cursors, retried each frame until loaded, and URL cursors on wasm only, falling back to Default for URL cursors elsewhere.",
+      "statement_digest": "sha256-ears-utf8-v1:12623e1a39f8d79aa12afbd57f188283d2aaee373d8679a7b9c0b4c906b72101",
       "specification": "specs/window/spec.md#requirement-hrn-171-cursor-icons",
       "check": [
         "bash",
@@ -2426,8 +2426,8 @@
     {
       "id": "HRN-174",
       "uid": "4700e62a-e2d3-4cce-8545-20a7dee68774",
-      "statement": "When the host window backend runs the app, the Hearth host window backend shall drive app updates from the host event loop, using requestAnimationFrame callbacks on the wasm-gc target and the native window event loop on the native target, and stop the loop with the exit code of the first AppExit.",
-      "statement_digest": "sha256-ears-utf8-v1:61768a7c494b8c41b7947889b0d25b56f93ae132c132538d95ef479462b04a3f",
+      "statement": "When the host window backend runs the app, the Hearth host window backend shall drive app updates from the host event loop (requestAnimationFrame on wasm-gc, the native window event loop on native) and exit the loop after an update that leaves AppExit messages, returning on native the first error AppExit among them or else Success, and on wasm-gc returning Success once the loop is spawned.",
+      "statement_digest": "sha256-ears-utf8-v1:edbd73752b5d3d93e5f79fa993ce6a6c5fc474d733201b2d4a88dfe37c621c14",
       "specification": "specs/winit-host/spec.md#requirement-hrn-174-host-event-loop-runner",
       "check": [
         "bash",
@@ -2440,8 +2440,8 @@
     {
       "id": "HRN-175",
       "uid": "af9b780b-1435-4249-b042-06387c757b46",
-      "statement": "The Hearth host window backend shall run an app update in Continuous mode on every loop wake, and in Reactive mode only after the wait elapses or an event of an enabled kind (device, user or window) arrives, never in a lifecycle state that is not active.",
-      "statement_digest": "sha256-ears-utf8-v1:a1fb487de71cbde3f642c22bb8d126a36a0339e9dc86c324c0feda2e16da42ab",
+      "statement": "While the lifecycle is active (running, will-suspend or will-resume), the Hearth host window backend shall run an app update in Continuous mode after a wait elapse or any event and in Reactive mode after a wait elapse or an event of an enabled kind (device, user or window), and in no other case outside the first five forced startup updates and the forced updates on suspend and resume transitions.",
+      "statement_digest": "sha256-ears-utf8-v1:fee9e5e59da61abd129842020a840a385d26f8e066a017fc03c94862c85cd32e",
       "specification": "specs/winit-host/spec.md#requirement-hrn-175-update-modes",
       "check": [
         "bash",
@@ -2454,8 +2454,8 @@
     {
       "id": "HRN-176",
       "uid": "e64fa597-5719-43be-9cb9-304765327a72",
-      "statement": "The Hearth host window backend shall provide the presets game (focused Continuous, unfocused reactive low-power at 1/60 s), desktop_app (reactive 5 s, unfocused reactive low-power 60 s), mobile (reactive 1/60 s, unfocused reactive low-power 1 s) and continuous (Continuous for both), and choose the focused or unfocused mode from window focus.",
-      "statement_digest": "sha256-ears-utf8-v1:71cab045f415575283f2b9d64eb550fc8aaa11a7515320547dae0fd9f4587725",
+      "statement": "The Hearth host window backend shall provide the presets game (focused Continuous, unfocused reactive low-power at 1/60 s, also the default), desktop_app (reactive 5 s, unfocused reactive low-power 60 s), mobile (reactive 1/60 s, unfocused reactive low-power 1 s) and continuous (Continuous for both), and select the focused mode for an app with at least one focused window and the unfocused mode for an app with none.",
+      "statement_digest": "sha256-ears-utf8-v1:474718747ec1437c57b3ea33397b0a7eedee135b4c1ab0aa88268284ac564b15",
       "specification": "specs/winit-host/spec.md#requirement-hrn-176-winit-settings-presets",
       "check": [
         "bash",
@@ -2468,8 +2468,8 @@
     {
       "id": "HRN-177",
       "uid": "ed18fe35-2313-4a37-ac18-67bb8e469aa5",
-      "statement": "When a Window entity is spawned, the Hearth host window backend shall create a host window, or bind the configured canvas on the wasm-gc target, with the component size, title, position, mode and cursor options, and attach the raw handle wrapper.",
-      "statement_digest": "sha256-ears-utf8-v1:502a3c43ad7992b8c63df494a8e2f77aca7d107d7adb7068d72dacd811d71f18",
+      "statement": "When the event loop resumes or is woken because a Window entity was added, the Hearth host window backend shall create a host window for each Window entity that has none, using its mode, position, size, title, level, theme and cursor options, binding the canvas matching the configured selector or appending a new canvas on the wasm-gc target, then insert the raw handle wrapper and send WindowCreated.",
+      "statement_digest": "sha256-ears-utf8-v1:ec6cd2e8d0d366f0dbfc913114b75ef8da778330766e3c8549b260d26ef6a1b8",
       "specification": "specs/winit-host/spec.md#requirement-hrn-177-window-creation-from-components",
       "check": [
         "bash",
@@ -2482,8 +2482,8 @@
     {
       "id": "HRN-178",
       "uid": "23944d85-f3ef-4aa0-b8e1-243276fc39ef",
-      "statement": "When a field of a Window component changes, the Hearth host window backend shall apply that field to the host window in the same update, including size, title, mode, position, cursor options and visibility.",
-      "statement_digest": "sha256-ears-utf8-v1:33d0984fd94ef8e25136a65edfd6edeeae494a01b2de8e02ca62b05079da80ed",
+      "statement": "When a Window component changes, the Hearth host window backend shall apply, in the Last schedule, to the host window each field that differs from its cached copy, including title, mode, position, size, decorations, level, theme and visibility, where a size change takes effect at once only if the host applies it immediately and otherwise through a later host resize event, and revert transparency changes with a warning.",
+      "statement_digest": "sha256-ears-utf8-v1:216815ec40f73204c933011623b92b1ba0ea4cfc79d3a48fbb12c270baf5cea8",
       "specification": "specs/winit-host/spec.md#requirement-hrn-178-window-component-changes-reach-the-host",
       "check": [
         "bash",
@@ -2496,8 +2496,8 @@
     {
       "id": "HRN-179",
       "uid": "02c1068d-9350-44e5-9e3e-4c0bac6867bc",
-      "statement": "When the host reports a new size or scale factor for a window, the Hearth host window backend shall update the Window resolution and send WindowResized or WindowBackendScaleFactorChanged and WindowScaleFactorChanged messages, sending none for an unchanged value.",
-      "statement_digest": "sha256-ears-utf8-v1:51a7955ec6b5b8d7909ea318273906dd297a69846ac48a80d7fae3caa0de09fa",
+      "statement": "When the host reports a new size or scale factor for a window, the Hearth host window backend shall update the Window resolution and send WindowResized for every size report and WindowBackendScaleFactorChanged for every scale factor report, and send WindowScaleFactorChanged only when no scale factor override is set and the new factor differs from the prior one.",
+      "statement_digest": "sha256-ears-utf8-v1:8d2ee639cc337af9b5d4d5633bab8198af0241470512b4fcd0dd05600e876017",
       "specification": "specs/winit-host/spec.md#requirement-hrn-179-resize-and-scale-factor-reactions",
       "check": [
         "bash",
@@ -2510,8 +2510,8 @@
     {
       "id": "HRN-180",
       "uid": "502c9ffa-79f7-43c7-b764-ede8940993f9",
-      "statement": "The Hearth host window backend shall convert host keyboard, mouse button, touch, key code, logical key, cursor icon, window level, theme, enabled button and resize direction values to the Hearth input and window values one to one.",
-      "statement_digest": "sha256-ears-utf8-v1:045663451759c5c75093c5f0fca601f441ab52813da1e692b1b07eb4cf393376",
+      "statement": "The Hearth host window backend shall convert host keyboard input, mouse buttons and touch input to Hearth input values, mapping physical key codes it does not list to an unidentified key code, and convert Hearth system cursor icons, window levels, themes, enabled buttons and resize directions to host values, mapping system cursor icons it does not list to the default icon.",
+      "statement_digest": "sha256-ears-utf8-v1:ac549c5851b4149fd40bd3075d32b84199751491fd2cdc185f81e4547a4b750f",
       "specification": "specs/winit-host/spec.md#requirement-hrn-180-input-conversion",
       "check": [
         "bash",
@@ -2524,8 +2524,8 @@
     {
       "id": "HRN-181",
       "uid": "f1101d3f-bdd8-4902-b183-eb5094b642a1",
-      "statement": "When a window loses focus, the Hearth host window backend shall send a key release for every key held on that window and clear its pressed key set.",
-      "statement_digest": "sha256-ears-utf8-v1:fe67d00ee7adc9a2c8ca01335d1d686fece62df327f31373b630272f411a4c09",
+      "statement": "When a window loses focus and no window gains focus in the same update, the Hearth host window backend shall send one KeyboardFocusLost message and, for each window that lost focus, a non-repeat key release without text for every key held on that window, and clear its pressed key set.",
+      "statement_digest": "sha256-ears-utf8-v1:596d404a5e6cc715330a0aa0fd693d2be9c711f0174ef906a4e787a4354b5179",
       "specification": "specs/winit-host/spec.md#requirement-hrn-181-pressed-keys-released-on-focus-loss",
       "check": [
         "bash",
@@ -2538,8 +2538,8 @@
     {
       "id": "HRN-182",
       "uid": "db75a25b-8dae-4c76-ab0e-97ae00dff354",
-      "statement": "The Hearth host window backend shall spawn one monitor entity per host monitor at startup and on each monitor change, despawn entities of removed monitors, and find a monitor entity by index.",
-      "statement_digest": "sha256-ears-utf8-v1:9edd921ed0c6d47715b939840a6fc31de9ea53f5c6f133aa80d281c52cbe6650",
+      "statement": "When the event loop is about to wait, the Hearth host window backend shall spawn one Monitor entity for each host monitor it does not yet track, marking the host primary monitor with PrimaryMonitor, despawn the entities of tracked monitors the host no longer reports, and return the tracked monitor handle at a given index or for a given monitor entity.",
+      "statement_digest": "sha256-ears-utf8-v1:e33bbdbaebf65ff4ffecd3e7171bd9e07848075ce15273e7cce7c5480061fbb0",
       "specification": "specs/winit-host/spec.md#requirement-hrn-182-monitor-discovery",
       "check": [
         "bash",
@@ -2552,8 +2552,8 @@
     {
       "id": "HRN-183",
       "uid": "a9649131-3b24-4a61-ad19-eec8cf1a4443",
-      "statement": "When a window cursor is a custom image, the Hearth host window backend shall convert the image to RGBA8, apply the requested flip and rectangle, transform the hotspot to match, and cache the host cursor by image and options.",
-      "statement_digest": "sha256-ears-utf8-v1:4041bd147a4c2793750eca4b2f699fe9d6749add955ede7fc8756558ac1266a0",
+      "statement": "Where the custom_cursor feature is enabled, the Hearth host window backend shall build a custom image window cursor by using rgba8 pixels as they are or converting rgba32float pixels to rgba8 by clamping to 0 to 1, scaling by 255 and rounding, rejecting other formats, cropping to the atlas or requested rectangle, applying the requested flips with the hotspot mirrored to match, and caching the host cursor by image, atlas, flips and rectangle.",
+      "statement_digest": "sha256-ears-utf8-v1:4d438c782fb943448eb91f002b0b512e61763c932a79ac2098f12ae5e85ba96c",
       "specification": "specs/winit-host/spec.md#requirement-hrn-183-custom-cursor-images",
       "check": [
         "bash",
@@ -2566,8 +2566,8 @@
     {
       "id": "HRN-184",
       "uid": "76361725-9d47-4c5f-b45e-dcff6ea76684",
-      "statement": "Where accessibility is enabled, the Hearth host window backend shall expose the accessibility tree of each window to the host assistive technology and deliver host action requests to the app as messages.",
-      "statement_digest": "sha256-ears-utf8-v1:ae0817026d151d1459935f9be3bb0862092c272b9081d97cf3870873792448e2",
+      "statement": "The Hearth host window backend shall attach an accessibility adapter to every host window, deliver queued host action requests to the app as action request messages in PostUpdate, and, with accessibility requested, managed updates enabled and an input focus resource present, publish the primary window node tree with the focused node to the host.",
+      "statement_digest": "sha256-ears-utf8-v1:e2b508b82ce9e7871cd594259e0a0f5b77ef8eb8c02efbd23166343e40841f24",
       "specification": "specs/winit-host/spec.md#requirement-hrn-184-accessibility-tree-bridge",
       "check": [
         "bash",
@@ -2580,8 +2580,8 @@
     {
       "id": "HRN-185",
       "uid": "ba08aae4-69e9-4117-b9bc-229e63b6e623",
-      "statement": "When the root render graph runs, the Hearth core pipeline shall run the render schedule of every auxiliary view and then of every sorted camera in camera order, submit the pending command buffers and clear every window that no camera drew this frame.",
-      "statement_digest": "sha256-ears-utf8-v1:15390aacd4b55200fc2c8e2c43944d5ca6c0419216ff2fd2b1024497d863c810",
+      "statement": "When the root render graph runs, the Hearth core pipeline shall run the render schedule of every auxiliary view and then of every camera in sorted camera order, skipping a camera whose target window is missing or has zero size, then submit the pending command buffers and clear with the global clear colour every window that no camera rendered to this frame.",
+      "statement_digest": "sha256-ears-utf8-v1:0914a3f5e3471b76a3e457e9a1493b4153fe34df0aecf67ecd5dd1677799e409",
       "specification": "specs/core-pipeline/spec.md#requirement-hrn-185-camera-driver",
       "check": [
         "bash",
@@ -2608,8 +2608,8 @@
     {
       "id": "HRN-187",
       "uid": "c299d4e2-a1c7-4463-9048-3ff3a3d21403",
-      "statement": "The Hearth core pipeline shall render each Camera3d view through the Core3d schedule with prepass, opaque, alpha-mask and transparent phases in that order, sorting transparent items back to front by view distance plus depth bias and drawing always-on-top items last.",
-      "statement_digest": "sha256-ears-utf8-v1:69cb6b2b4527a2f291f4e3b504c824ca3508e8ee0f1a63d2aa4b0cd55c3a60f2",
+      "statement": "The Hearth core pipeline shall render each Camera3d view through the Core3d schedule with its prepass and deferred prepass, then a main pass drawing the opaque and then alpha-mask phases, then a transparent phase sorted ascending by view-space z of the mesh centre plus depth bias so farther items draw first, giving always-on-top items a sort distance of negative infinity.",
+      "statement_digest": "sha256-ears-utf8-v1:8a8d14bf8f99b19b60e41da5a00bd57d173fdaadef8d84af3acf113d35c45144",
       "specification": "specs/core-pipeline/spec.md#requirement-hrn-187-core-3d-schedule-and-phases",
       "check": [
         "bash",
@@ -2622,8 +2622,8 @@
     {
       "id": "HRN-188",
       "uid": "daadac66-8e93-48ce-80a3-374ffbbe643c",
-      "statement": "Where the target is wasm-gc on WebGL2, the Hearth core pipeline shall report depth prepass textures as unsupported and render the depth prepass without exposing its texture to shaders.",
-      "statement_digest": "sha256-ears-utf8-v1:3ad2a3c8f8234aaa338ed321c9aa31e473c74bec80f3dff7ddedf36483318352",
+      "statement": "Where the target is WebGL2 (wasm32 without the webgpu feature), the Hearth core pipeline shall report depth prepass textures as unsupported and therefore skip extracting depth of field and screen-space reflections settings, logging a one-time info message for each.",
+      "statement_digest": "sha256-ears-utf8-v1:b3a3c423b94f516e71e9cec508271c111df71bd026d84aee3ad04d20e0353ac6",
       "specification": "specs/core-pipeline/spec.md#requirement-hrn-188-depth-prepass-texture-support",
       "check": [
         "bash",
@@ -2664,8 +2664,8 @@
     {
       "id": "HRN-191",
       "uid": "c1dccd2e-fb69-4b71-a3f7-aec8390f7f5d",
-      "statement": "Where a camera holds DepthPrepassDoubleBuffer or DeferredPrepassDoubleBuffer, the Hearth core pipeline shall keep the previous frame depth or deferred texture available as the previous view alongside the current one.",
-      "statement_digest": "sha256-ears-utf8-v1:e6b3ec164573dffafb817b0b5ef46b6501cb8caafaf19301b2e4a07ed65ea53e",
+      "statement": "Where a camera holds DepthPrepassDoubleBuffer with DepthPrepass or DeferredPrepassDoubleBuffer with DeferredPrepass, the Hearth core pipeline shall allocate a second depth or deferred texture and swap the two by frame-count parity so the previous frame texture is available as the previous view.",
+      "statement_digest": "sha256-ears-utf8-v1:e0f6d46fbad9dccf4431a804f0f9293edfab7b9308ef6d45bbe9cd953a97d745",
       "specification": "specs/core-pipeline/spec.md#requirement-hrn-191-double-buffered-prepass-history",
       "check": [
         "bash",
@@ -2678,8 +2678,8 @@
     {
       "id": "HRN-192",
       "uid": "567026dd-4e66-49d0-ab40-3651af3a758a",
-      "statement": "Where a camera holds MotionVectorPrepass and not NoBackgroundMotionVectors, the Hearth core pipeline shall write motion vectors for background pixels from the current and previous view matrices.",
-      "statement_digest": "sha256-ears-utf8-v1:b211688f58ae99b78cad030178b23e53af2b142028052b8c1da22e7fa51421ac",
+      "statement": "Where the GPU supports independent blend and a camera holds MotionVectorPrepass and not NoBackgroundMotionVectors, the Hearth core pipeline shall draw a fullscreen triangle in the prepass that writes motion vectors only where depth still equals the cleared reversed-Z value 0, computed from the current and previous unjittered clip-from-world matrices.",
+      "statement_digest": "sha256-ears-utf8-v1:999a2a20bc446264bd2e5ece82653f3d50a4b845ac001bb83b5fa6e4d5e5c71b",
       "specification": "specs/core-pipeline/spec.md#requirement-hrn-192-background-motion-vectors",
       "check": [
         "bash",
@@ -2706,8 +2706,8 @@
     {
       "id": "HRN-194",
       "uid": "7c72a0db-bc24-4ff0-9c91-595fb83a4ac0",
-      "statement": "The Hearth core pipeline shall apply the view tonemapping method, deband dithering and colour grading in a tonemapping pass for each view whose tonemapping is enabled, binding the lookup table of each method that needs one.",
-      "statement_digest": "sha256-ears-utf8-v1:133dbc0a02cb9142f05f86dc857aa242ba976f285a4783e8ea5d922c3473b766",
+      "statement": "When a view has HDR enabled and a tonemapping method other than None, the Hearth core pipeline shall run a fullscreen tonemapping pass that applies the method, the view deband dithering setting and the view colour grading, binding the TonyMcMapface or BlenderFilmic lookup table for those methods and the AgX lookup table for every other method.",
+      "statement_digest": "sha256-ears-utf8-v1:147d9908cf4c952c051f6cd6b3c6b545c55a37af42e7d6248b03d6414f99e5bc",
       "specification": "specs/core-pipeline/spec.md#requirement-hrn-194-tonemapping-pass",
       "check": [
         "bash",
@@ -2720,8 +2720,8 @@
     {
       "id": "HRN-195",
       "uid": "081496f3-503d-481b-a257-d0df3f5c7bdb",
-      "statement": "If a camera has Tonemapping None together with enabled deband dithering or a non-default colour grading, then the Hearth core pipeline shall log a warning naming the camera.",
-      "statement_digest": "sha256-ears-utf8-v1:3cccefd42e0b231e5f0f8bdd77d328132c6aa6a1cabea8f65208cb58748eb1c1",
+      "statement": "If a camera whose Tonemapping, DebandDither or ColorGrading changed has Tonemapping None, then the Hearth core pipeline shall log a separate warning naming the camera for enabled deband dithering and for a non-default colour grading.",
+      "statement_digest": "sha256-ears-utf8-v1:20687de96a077a84b03758fb3cc1d6eb6dfb37c5c6f980aa6da6a0a49e72a7ab",
       "specification": "specs/core-pipeline/spec.md#requirement-hrn-195-tonemapping-none-warning",
       "check": [
         "bash",
@@ -2734,8 +2734,8 @@
     {
       "id": "HRN-196",
       "uid": "a1099f28-f286-4be9-b97e-152988ac2d46",
-      "statement": "The Hearth core pipeline shall write each camera main texture to its output target in an upscaling pass, replacing the target for the bottom camera of a stack and alpha-blending each camera above it.",
-      "statement_digest": "sha256-ears-utf8-v1:98dddbe03962b830bfc87d6572e5b461560ce59016990c49f93219d54dec44fc",
+      "statement": "The Hearth core pipeline shall write each camera main texture to its output target in a fullscreen upscaling pass, skipping cameras whose output mode is Skip and using the explicit camera blend state or by default replacing the target for the bottom camera on that target and alpha-blending each camera above it.",
+      "statement_digest": "sha256-ears-utf8-v1:050a958c16696cfd7b6ff5c61938ca8b21f14439138266b8a895c6d9d595dae7",
       "specification": "specs/core-pipeline/spec.md#requirement-hrn-196-upscaling-to-the-output-target",
       "check": [
         "bash",
@@ -2748,8 +2748,8 @@
     {
       "id": "HRN-197",
       "uid": "930b7f62-2c0a-44f6-9891-2c3cb17e46d6",
-      "statement": "The Hearth core pipeline shall provide a blit pipeline that copies a source texture view to a target of a given format with an optional blend state, specialized per format, blend state and sample count.",
-      "statement_digest": "sha256-ears-utf8-v1:8154f1ca56de817026fb1cfe52c3c92017376a6c890dcfb802a788e01d9b91d5",
+      "statement": "The Hearth core pipeline shall provide a blit pipeline that draws a source texture through a non-filtering sampler to a target, specialized per target format, optional blend state, sample count and source compositing space, converting sRGB or Oklab sources to linear.",
+      "statement_digest": "sha256-ears-utf8-v1:eb9a96c27826951fe2c013cde4c572056012a3c2bdb443b206dbc0c0bd2ba179",
       "specification": "specs/core-pipeline/spec.md#requirement-hrn-197-blit-pipeline",
       "check": [
         "bash",
@@ -2790,8 +2790,8 @@
     {
       "id": "HRN-200",
       "uid": "9c6a8431-8db0-48d7-995d-b1902a8bdc1f",
-      "statement": "Where a Camera3d holds a Skybox, the Hearth core pipeline shall draw the skybox cubemap behind all opaque geometry, scaling its brightness by the view exposure and applying the inverse of its rotation.",
-      "statement_digest": "sha256-ears-utf8-v1:dd0785387240bab01facf37c0bf74d9673d720fd3305acb23084acec78a316ea",
+      "statement": "Where a Camera3d holds a Skybox whose image is a cubemap, the Hearth core pipeline shall draw the skybox as a fullscreen triangle at the end of the main opaque pass with a GreaterEqual depth test and no depth write, scaling its brightness by the view exposure and rotating it by the inverse of the skybox rotation.",
+      "statement_digest": "sha256-ears-utf8-v1:4072128d8fc247d440922889329ea0a323c9dfe3e288d32d5a91f5c7354d559b",
       "specification": "specs/core-pipeline/spec.md#requirement-hrn-200-skybox",
       "check": [
         "bash",
@@ -2818,8 +2818,8 @@
     {
       "id": "HRN-202",
       "uid": "69e0d474-8c8b-4650-b46d-0f0f22db9534",
-      "statement": "Where order-independent transparency is supported and a camera holds its settings, the Hearth core pipeline shall store up to sorted_fragment_max_count fragments per pixel (default 8, average 4) and resolve them in depth order in a resolve pass.",
-      "statement_digest": "sha256-ears-utf8-v1:83f67255fa47b17d166a34dcb347a9d9356e53143090707ac7ed90b3a80512db",
+      "statement": "Where order-independent transparency is supported and a camera holds its settings, the Hearth core pipeline shall store transparent fragments in per-pixel linked lists sized for fragments_per_pixel_average (default 4.0) fragments per pixel and, in a resolve pass after the main transparent pass, depth-sort up to sorted_fragment_max_count (default 8) fragments per pixel, merging the rest approximately, and blend them.",
+      "statement_digest": "sha256-ears-utf8-v1:c929be3c4af42c5a41c30f722c61f29e1b870e1c47b1808f57e3c4c72e7b5733",
       "specification": "specs/core-pipeline/spec.md#requirement-hrn-202-order-independent-transparency",
       "check": [
         "bash",
@@ -2832,8 +2832,8 @@
     {
       "id": "HRN-203",
       "uid": "6bde9630-82bd-42bc-8c7d-b119cac4d12b",
-      "statement": "The Hearth core pipeline shall generate the mip chain of each queued texture by downsampling each level from the level above it, for texture formats that the downsample pipeline supports.",
-      "statement_digest": "sha256-ears-utf8-v1:63e3dc0da754913627afae06b995d33ae991ded110be5ff794790f91852794fc",
+      "statement": "When a mip generation phase runs, the Hearth core pipeline shall generate the mip chain of each image queued for that phase whose format has a downsample shader, using two compute downsampling passes that average each 2 by 2 texel block.",
+      "statement_digest": "sha256-ears-utf8-v1:a43765498acd95bbb360a83fd39df942a4d672b33da3b8cf207f5bb6b088acda",
       "specification": "specs/core-pipeline/spec.md#requirement-hrn-203-mip-generation",
       "check": [
         "bash",
@@ -2846,8 +2846,8 @@
     {
       "id": "HRN-204",
       "uid": "180f4512-dd5d-4c06-b965-f480d62b0ced",
-      "statement": "Where occlusion culling is enabled for a view, the Hearth core pipeline shall build a depth pyramid of up to 12 mips with early and late downsample passes, keeping for each texel the farthest depth of its 2 by 2 source texels.",
-      "statement_digest": "sha256-ears-utf8-v1:e24f31f67b81ed4f4980be1f8b67c27864b527ddcddb18486888b93fe1b4841a",
+      "statement": "Where a view holds OcclusionCulling without NoIndirectDrawing and the platform supports GPU culling, the Hearth core pipeline shall build an R32Float depth pyramid sized to the previous power of two of the viewport with at most 12 mips, in an early pass after the early deferred prepass and a late pass in post-processing, keeping the minimum, farthest in reversed-Z, of each 2 by 2 block.",
+      "statement_digest": "sha256-ears-utf8-v1:8b34504f651a6c92cdeb3c4008283e13354cf7f6adeaa9ba8f37c0a7caa10915",
       "specification": "specs/core-pipeline/spec.md#requirement-hrn-204-depth-pyramid",
       "check": [
         "bash",
@@ -2860,8 +2860,8 @@
     {
       "id": "HRN-205",
       "uid": "04c290e7-af9b-4220-982a-5acf1c562efa",
-      "statement": "The Hearth mesh library shall store vertex attributes by attribute id, replacing an attribute inserted under an existing id, and define the built-in attributes Position, Normal, Uv0, Uv1, Tangent, Color, JointWeight and JointIndex with ids 0 to 7.",
-      "statement_digest": "sha256-ears-utf8-v1:0327bdda1ef42a791260f6c5e8dcfad41cf40bde721dc91821bbc954d6d51540",
+      "statement": "The Hearth mesh library shall store vertex attributes in a map keyed by attribute id, replacing an attribute inserted under an existing id, and define the built-in attributes Position, Normal, Uv0, Uv1, Tangent, Color, JointWeight and JointIndex with ids 0 to 7, reserving ids below 8 for built-in attributes.",
+      "statement_digest": "sha256-ears-utf8-v1:54da601376868dca384ed7efe44cc5273ca6e31da88a2837117cfef2fe2fcd03",
       "specification": "specs/mesh/spec.md#requirement-hrn-205-mesh-attributes",
       "check": [
         "bash",
@@ -2874,8 +2874,8 @@
     {
       "id": "HRN-206",
       "uid": "5fd600ee-0a25-4263-a02c-d3b5ee26605e",
-      "statement": "If an attribute is inserted with values whose format differs from the attribute declared format, then the Hearth mesh library shall reject the insertion with an error that names the attribute and both formats.",
-      "statement_digest": "sha256-ears-utf8-v1:ffe7d3e9072e73c0ec2159219c1445aded70584004e643674b168e2eeb647fbd",
+      "statement": "If an attribute is inserted with values whose format differs from the attribute declared format, then the Hearth mesh library shall panic with a message that names the attribute and both formats, without inserting the values.",
+      "statement_digest": "sha256-ears-utf8-v1:d5d6589bdb111f0d34a6ea3f3dddbbb04e109fd90a3dde661157d1c28d002a86",
       "specification": "specs/mesh/spec.md#requirement-hrn-206-attribute-format-checks",
       "check": [
         "bash",
@@ -2888,8 +2888,8 @@
     {
       "id": "HRN-207",
       "uid": "f19d5943-f669-4afa-9c9b-01fcb44e42a5",
-      "statement": "If vertex, index or morph data of a mesh is accessed after the data was extracted to the render world, then the Hearth mesh library shall return the ExtractedToRenderWorld access error, and NotFound for data the mesh never held.",
-      "statement_digest": "sha256-ears-utf8-v1:baffbe871254702d437fa8c69f2d8a2eb95b0ac8fb3154755f4dbad7d87e1454",
+      "statement": "If vertex, index or morph data of a mesh is read or written through a fallible accessor after take_gpu_data moved it to the render world, then the Hearth mesh library shall return the ExtractedToRenderWorld access error, with NotFound reserved for a required attribute, index buffer or morph target set that is absent.",
+      "statement_digest": "sha256-ears-utf8-v1:b3502b24a9358ccf11728e8bd07ebc4da225b68e9bf45b88a69b4b9b9404dde5",
       "specification": "specs/mesh/spec.md#requirement-hrn-207-mesh-data-after-extraction",
       "check": [
         "bash",
@@ -2902,8 +2902,8 @@
     {
       "id": "HRN-208",
       "uid": "3f89fb68-b8ad-4be5-a287-cc291ae022e7",
-      "statement": "The Hearth mesh library shall hold indices as U16 or U32, report their length and iterate them as usize, and convert U16 indices to U32 on a push or extend of a value of 65535 or more.",
-      "statement_digest": "sha256-ears-utf8-v1:6e62d8319f612f9fc1709b4935e9545fb445d02f0ba02e13638fedbeb464725f",
+      "statement": "The Hearth mesh library shall hold indices as U16 or U32, report their length and iterate them as usize, and convert U16 indices to U32 on a push or extend of any value of 65535 or more, keeping the earlier indices in order.",
+      "statement_digest": "sha256-ears-utf8-v1:ffa9cd70c23423501df1311f0476324ed35d276fa8962ebcdd492e503f70c814",
       "specification": "specs/mesh/spec.md#requirement-hrn-208-indices",
       "check": [
         "bash",
@@ -2930,8 +2930,8 @@
     {
       "id": "HRN-210",
       "uid": "f9d2703a-68fb-4f52-9fd9-d2eb8b6be3b4",
-      "statement": "When a mesh is compressed with compression flags, the Hearth mesh library shall quantise or octahedrally encode each flagged position, UV, normal, tangent, colour, joint weight and index attribute, continue past a failed attribute and return the list of failures.",
-      "statement_digest": "sha256-ears-utf8-v1:a6937d5442198202e7d9b4e564b5b226e8be4a0bd2b43d104974807a7ff5b732",
+      "statement": "When a mesh is compressed with compression arguments, the Hearth mesh library shall compress each flagged position, normal, tangent, UV0 and UV1 attribute, quantise each listed Float32 attribute, convert U32 indices to U16 for meshes of at most 65535 vertices with index compression enabled, skip missing attributes, continue past other failures and return the list of failures.",
+      "statement_digest": "sha256-ears-utf8-v1:3b6a06f439d1cac556ef4617aa538b723e39a92275471bb5bdd01e3ffc272b98",
       "specification": "specs/mesh/spec.md#requirement-hrn-210-vertex-attribute-compression",
       "check": [
         "bash",
@@ -2944,8 +2944,8 @@
     {
       "id": "HRN-211",
       "uid": "a27d6f77-0b0d-4bbf-b59c-9db465b8f624",
-      "statement": "The Hearth mesh library shall encode unit vectors and tangents to signed octahedral form and decode them back to within the precision of the target format.",
-      "statement_digest": "sha256-ears-utf8-v1:582b978a0b0a0273a92cb32f241bfd8a1958d03aeebb9735caa76248e4817935",
+      "statement": "The Hearth mesh library shall encode unit vectors to signed octahedral coordinates in the range -1 to 1 and tangents to octahedral coordinates whose y component carries the tangent sign, and decode both back to the original direction and sign.",
+      "statement_digest": "sha256-ears-utf8-v1:63e83a234a1191acb29f8f73899a6f4a10a0a992a1071593c1dea6ff13803c4f",
       "specification": "specs/mesh/spec.md#requirement-hrn-211-octahedral-encoding",
       "check": [
         "bash",
@@ -2958,8 +2958,8 @@
     {
       "id": "HRN-212",
       "uid": "f7572af6-3c16-4985-84c9-143f97e0cef0",
-      "statement": "The Hearth mesh library shall expand an indexed mesh into one vertex per index with no index buffer, and merge equal vertices of a non-indexed mesh into unique vertices with an index buffer.",
-      "statement_digest": "sha256-ears-utf8-v1:1256302afedffd3e9289d3383fce557da1a72cf7b5aeab5d19c08b74717c0089",
+      "statement": "The Hearth mesh library shall expand an indexed mesh into one vertex per index with no index buffer, leaving a mesh without indices unchanged, and merge byte-equal vertices of a non-indexed mesh into unique vertices with a U32 index buffer, returning IndicesAlreadySet for a mesh that already has indices.",
+      "statement_digest": "sha256-ears-utf8-v1:55122392f7f702a0c69afc0dff1844deef311880596d14b94009e564d433f8fe",
       "specification": "specs/mesh/spec.md#requirement-hrn-212-duplicate-and-merge-vertices",
       "check": [
         "bash",
@@ -2972,8 +2972,8 @@
     {
       "id": "HRN-213",
       "uid": "d9381b4b-b605-4fe1-811d-52ad3933df54",
-      "statement": "The Hearth mesh library shall reverse the index order within each line or triangle of a list topology and reverse the whole index list of a strip topology, returning WrongTopology for point lists and AbruptIndicesEnd for a list whose length is not a multiple of the primitive size.",
-      "statement_digest": "sha256-ears-utf8-v1:c54577adb677fa52398c4321b056207d4ad21bd20e28ffa6010b3b16d101b682",
+      "statement": "The Hearth mesh library shall invert winding by swapping the second and third index of each triangle of a triangle list and reversing the whole index list of a line list or strip topology, do nothing without indices, and return WrongTopology for point lists and AbruptIndicesEnd for a triangle or line list whose length is not a multiple of 3 or 2.",
+      "statement_digest": "sha256-ears-utf8-v1:96f1fb647f970acd099cc5712d56f7f68bbb1aaca673efc4d7b7317831b81b2d",
       "specification": "specs/mesh/spec.md#requirement-hrn-213-invert-winding",
       "check": [
         "bash",
@@ -2986,8 +2986,8 @@
     {
       "id": "HRN-214",
       "uid": "b1864c19-74ce-45db-82cb-4af20048b5b9",
-      "statement": "The Hearth mesh library shall compute flat normals for a non-indexed triangle list and smooth normals for an indexed triangle list, weighting face normals by area or by corner angle as requested.",
-      "statement_digest": "sha256-ears-utf8-v1:e744e3115bf37acc87ab3ed967c4a7aa791946dd3c032d15b7d1d53b024f8ad0",
+      "statement": "The Hearth mesh library shall compute normals only for triangle lists, flat for a non-indexed mesh and smooth for an indexed mesh, weighting face normals by corner angle by default or by area on request, and normalise each summed normal, using zero for a zero-length sum.",
+      "statement_digest": "sha256-ears-utf8-v1:4cd94b21925f943ddaa276e5d9c9e409b258ce016b17f67066eaeef04e5c5d84",
       "specification": "specs/mesh/spec.md#requirement-hrn-214-normal-computation",
       "check": [
         "bash",
@@ -3000,8 +3000,8 @@
     {
       "id": "HRN-215",
       "uid": "339b494e-2844-4f90-b946-ace037a3a05a",
-      "statement": "The Hearth mesh library shall generate MikkTSpace tangents for a triangle-list mesh with positions, normals and UV0, and return a GenerateTangentsError naming the missing attribute or unsupported topology otherwise.",
-      "statement_digest": "sha256-ears-utf8-v1:1d0a2501f742415450ee9e1ed47218bf3dd2130be868232be3a1de916f72a170",
+      "statement": "Where the bevy_mikktspace feature is enabled, the Hearth mesh library shall generate MikkTSpace tangents for a triangle-list mesh with Float32x3 positions and normals and Float32x2 UV0, and otherwise return a GenerateTangentsError naming the unsupported topology, the missing attribute or the attribute with the wrong format.",
+      "statement_digest": "sha256-ears-utf8-v1:b97b5d5aab52301d8be6768fd6f9ab10a3f5ca135f37244bb20cab937730a786",
       "specification": "specs/mesh/spec.md#requirement-hrn-215-tangent-generation",
       "check": [
         "bash",
@@ -3014,8 +3014,8 @@
     {
       "id": "HRN-216",
       "uid": "88582666-dcec-47be-b3ab-cb23a07c7a96",
-      "statement": "When a mesh is merged into another, the Hearth mesh library shall append the vertex attributes and offset the merged indices by the original vertex count, and return a MeshMergeError for incompatible attributes or topologies.",
-      "statement_digest": "sha256-ears-utf8-v1:382a08c9902e14ea454bd6438b039eb70364b8043e017b10dcc04f30d26475cb",
+      "statement": "When a mesh is merged into another with the same topology, the Hearth mesh library shall append the values of attributes both meshes hold, ignore attributes only the other mesh holds, append the other indices offset by the original vertex count for two indexed meshes, and return a MeshMergeError for differing topologies or attribute formats.",
+      "statement_digest": "sha256-ears-utf8-v1:3ea2bfaf702ee728b940d0431ad73924990b0f5ff65a66419a5f04b4fd1c2872",
       "specification": "specs/mesh/spec.md#requirement-hrn-216-mesh-merge",
       "check": [
         "bash",
@@ -3028,8 +3028,8 @@
     {
       "id": "HRN-217",
       "uid": "34c9f580-90d2-47f8-b424-5acd219d5c5a",
-      "statement": "The Hearth mesh library shall transform, translate, rotate and scale a mesh by applying the transform to positions and the matching normal and tangent transform to normals and tangents, renormalising them.",
-      "statement_digest": "sha256-ears-utf8-v1:6f90888f613eea77c081c28fbf1e4d65a1896fea917cf39e552d7eaac6757e40",
+      "statement": "The Hearth mesh library shall transform, translate, rotate and scale a mesh by applying the change to Float32x3 positions, the inverse scale and rotation to normals and the scale and rotation to tangents, renormalising them and keeping the tangent sign, and skip normals and tangents for a near-identity rotation with uniform scale.",
+      "statement_digest": "sha256-ears-utf8-v1:fca2c4a0895a3d3a5d9eced5f4b67f8369f89c7b845c83b248deb7f2c89157c5",
       "specification": "specs/mesh/spec.md#requirement-hrn-217-mesh-transforms",
       "check": [
         "bash",
@@ -3042,8 +3042,8 @@
     {
       "id": "HRN-218",
       "uid": "0561121b-143c-4ad1-b2d6-8868c36ccbab",
-      "statement": "The Hearth mesh library shall normalise the joint weights of each vertex so that they sum to 1.",
-      "statement_digest": "sha256-ears-utf8-v1:793a0a91311fd9d063f46d4d5ab678e45a9daa880c428bdc9a0c7c12666d64c4",
+      "statement": "The Hearth mesh library shall normalise Float32x4 joint weights of each vertex by clamping negative weights to 0 and dividing by their sum, and set the weights of a vertex whose sum is 0 to 1, 0, 0, 0.",
+      "statement_digest": "sha256-ears-utf8-v1:7bd961c45d0a07943475f03c1dbfbaf9e8b22e840708e7ab0bd32dda1bab0ed1",
       "specification": "specs/mesh/spec.md#requirement-hrn-218-joint-weight-normalisation",
       "check": [
         "bash",
@@ -3056,8 +3056,8 @@
     {
       "id": "HRN-219",
       "uid": "acd7743a-4294-4fed-9cf0-100630d557bb",
-      "statement": "The Hearth mesh library shall iterate the triangles of a triangle-list or triangle-strip mesh from its positions and indices, alternating strip winding, and return a MeshTrianglesError for other topologies, missing data or a non-Float32x3 position format.",
-      "statement_digest": "sha256-ears-utf8-v1:54cca6938789d1aa8ec90b262d2b0fe2bb20111a3a659962fcf039d7c6ee3dde",
+      "statement": "The Hearth mesh library shall iterate the triangles of an indexed triangle-list or triangle-strip mesh from its positions, swapping the first two indices of every odd strip triangle and skipping triangles with out-of-range indices, and return a MeshTrianglesError for other topologies, missing positions or indices, or a non-Float32x3 position format.",
+      "statement_digest": "sha256-ears-utf8-v1:41ad932c9b28231090912f6212ce12007e227055d5b8dc0faf890c15348b098a",
       "specification": "specs/mesh/spec.md#requirement-hrn-219-triangle-iteration",
       "check": [
         "bash",
@@ -3084,8 +3084,8 @@
     {
       "id": "HRN-221",
       "uid": "4fffe320-8c3d-439a-b03d-fc93cd3a1ae5",
-      "statement": "The Hearth mesh library shall serialise a mesh with its topology, attributes and indices and deserialise it back to an equal mesh, resolving custom attributes registered with the deserializer.",
-      "statement_digest": "sha256-ears-utf8-v1:dbbf7fc7caba7509bca00a879aae8f5b483944479b230ddfae10f61e8f7b242d",
+      "statement": "Where the serialize feature is enabled, the Hearth mesh library shall serialise a mesh topology, attributes and indices and deserialise them into a mesh with default asset usage, resolving built-in attributes and custom attributes registered with the deserializer and ignoring unregistered custom attributes with a warning.",
+      "statement_digest": "sha256-ears-utf8-v1:107a3ff88838cf348ee443f0f5d7d1c01d722bde1113e60e14aa1ea3f63451d3",
       "specification": "specs/mesh/spec.md#requirement-hrn-221-mesh-serialisation",
       "check": [
         "bash",
@@ -3098,8 +3098,8 @@
     {
       "id": "HRN-222",
       "uid": "aca4ef5e-5112-4bf5-98e9-1300b6d51c2e",
-      "statement": "The Hearth mesh library shall hold morph targets of a mesh as an image with up to 256 weights and optional target names, and drive them through MorphWeights and MeshMorphWeights components.",
-      "statement_digest": "sha256-ears-utf8-v1:224fb72e33f926dca7da2f8d4ead25b07b8c5f5a8320d7e8aeb50cb836a8de13",
+      "statement": "Where the morph feature is enabled, the Hearth mesh library shall hold morph targets of a mesh as a list of position, normal and tangent displacements with optional target names, and drive them through a MorphWeights component of up to 256 weights and a MeshMorphWeights component holding weights or a reference to a MorphWeights entity.",
+      "statement_digest": "sha256-ears-utf8-v1:76bdf7dc0f068ab40b8e0a5ece3e476b138e0b91e6536f433318db8de0b71228",
       "specification": "specs/mesh/spec.md#requirement-hrn-222-morph-targets",
       "check": [
         "bash",
@@ -3112,8 +3112,8 @@
     {
       "id": "HRN-223",
       "uid": "f40c2949-3531-488b-91a1-d195af4e1c8b",
-      "statement": "If morph targets are built with more than 256 targets, then the Hearth mesh library shall return the TooManyTargets morph build error with the target count.",
-      "statement_digest": "sha256-ears-utf8-v1:7143d13a923e36b7cef7de4b8b6adcf8e263c5ee660c9b920108605154cfdc3d",
+      "statement": "If a MorphWeights component is created with more than 256 weights, then the Hearth mesh library shall return the TooManyTargets morph build error with the weight count.",
+      "statement_digest": "sha256-ears-utf8-v1:5265d564a4601bc2f362d40f1b36917620b0600d01c6dd62ca839043511730c7",
       "specification": "specs/mesh/spec.md#requirement-hrn-223-morph-target-limit",
       "check": [
         "bash",
@@ -3126,8 +3126,8 @@
     {
       "id": "HRN-224",
       "uid": "3a96d793-defd-4875-954c-788c6025e04c",
-      "statement": "The Hearth mesh library shall link a skinned mesh entity to its inverse bind poses and joint entities and skin vertices by up to 4 joint influences.",
-      "statement_digest": "sha256-ears-utf8-v1:ec4a88311370ffba729ec1896a350342a42d61b37aed5b02f064fb839788336f",
+      "statement": "The Hearth mesh library shall link a skinned mesh entity to its inverse bind poses asset and joint entities, and iterate the vertex joint influences with weight above 0, at most 4 per vertex, from the Uint16x4 joint index and Float32x4 joint weight attributes.",
+      "statement_digest": "sha256-ears-utf8-v1:c261b63904987f556c6f7fe366d0fe0a130754df1bf484b0b41d36a0d1f4aad4",
       "specification": "specs/mesh/spec.md#requirement-hrn-224-skinned-meshes",
       "check": [
         "bash",
@@ -3140,8 +3140,8 @@
     {
       "id": "HRN-225",
       "uid": "f1d7fe2d-c119-4da4-8c55-a652e4cccd53",
-      "statement": "The Hearth mesh library shall compute per-joint bounding boxes of a skinned mesh and derive the entity bounding box from the current joint transforms.",
-      "statement_digest": "sha256-ears-utf8-v1:1663f2facdbdd4e3d1f229a0ba7828de71aedaf507e2ba7431c689a472be8aeb",
+      "statement": "The Hearth mesh library shall compute model-space bounding boxes for each joint skinned to a vertex with positive weight, return NoSkinnedJoints for a mesh where no joint gets a box, and derive the entity bounding box by transforming each joint box by its joint global transform and inverse bind pose.",
+      "statement_digest": "sha256-ears-utf8-v1:17261759fde2d88fc0cf64d5ebe086d8af0fe211f23951117b469ba75977cdcb",
       "specification": "specs/mesh/spec.md#requirement-hrn-225-skinned-mesh-bounds",
       "check": [
         "bash",
@@ -3154,8 +3154,8 @@
     {
       "id": "HRN-226",
       "uid": "2f55599e-0209-4676-b4cf-4f7c0d42c634",
-      "statement": "The Hearth mesh library shall convert typed vertex data to and from VertexAttributeValues of the matching format, report its length and bytes, and return a FromVertexAttributeError naming both formats for a mismatched conversion.",
-      "statement_digest": "sha256-ears-utf8-v1:c9d98220aef442f9e0fafc6e9529ea44d46614ed52bb5af07d9d49a377a19814",
+      "statement": "The Hearth mesh library shall convert typed vertex data to and from VertexAttributeValues of the matching format, report its length and bytes, and return a FromVertexAttributeError naming the source variant and target type for a mismatched conversion.",
+      "statement_digest": "sha256-ears-utf8-v1:1fe092520ecb8513b8e726cd842a0423297d1c295ca971bed4f939fae068d115",
       "specification": "specs/mesh/spec.md#requirement-hrn-226-vertex-attribute-values-and-conversion",
       "check": [
         "bash",
@@ -3168,8 +3168,8 @@
     {
       "id": "HRN-227",
       "uid": "13f9cbe4-39a6-42a6-82de-814efc113035",
-      "statement": "The Hearth mesh library shall describe each mesh vertex attribute by name, id and format, place it at a shader location, and intern equal vertex buffer layouts so that equal layouts share one reference.",
-      "statement_digest": "sha256-ears-utf8-v1:ac0e611de8defd57a6c4b8a9b5e956c093c244a5043cfe0c8fae604d05f05b0b",
+      "statement": "The Hearth mesh library shall describe each mesh vertex attribute by name, id and format, map requested attributes to shader locations with an error for a missing attribute, and intern equal vertex buffer layouts so that equal layouts share one reference compared by pointer.",
+      "statement_digest": "sha256-ears-utf8-v1:b5a0f1d335caa47da102ff431adbe4bd9671b941ee753a5be2b0042b1f0e0b0e",
       "specification": "specs/mesh/spec.md#requirement-hrn-227-vertex-attribute-descriptors-and-layouts",
       "check": [
         "bash",
@@ -3182,8 +3182,8 @@
     {
       "id": "HRN-228",
       "uid": "72a12ab0-b210-422c-a4f7-bccb698c9929",
-      "statement": "The Hearth mesh library shall attach meshes to entities through Mesh2d and Mesh3d components, mark those components changed after their mesh asset changes, and pack the primitive topology and strip index format into the base mesh pipeline key bits.",
-      "statement_digest": "sha256-ears-utf8-v1:7d84143e0fc54232f93e57426b747ca22dcea627394d616d627a52c25c457cb3",
+      "statement": "The Hearth mesh library shall attach meshes to entities through Mesh2d and Mesh3d components, mark those components changed on a Modified event for their mesh asset, and pack the primitive topology and, for strip topologies only, the strip index format into the base mesh pipeline key bits.",
+      "statement_digest": "sha256-ears-utf8-v1:f5d19207a294f96b90effce1db0ff584e150aca561f7cabf24a23d8610ca132c",
       "specification": "specs/mesh/spec.md#requirement-hrn-228-mesh-components-and-pipeline-key",
       "check": [
         "bash",
@@ -3196,8 +3196,8 @@
     {
       "id": "HRN-229",
       "uid": "8bbb3358-e975-4977-8619-a005390b1da9",
-      "statement": "The Hearth mesh library shall attach a MeshTag holding a user value and an optional type id to a mesh entity and report whether its type matches a given type.",
-      "statement_digest": "sha256-ears-utf8-v1:5197040380631bf483592fd92553e94e04db53bd4e67cee70b1410f258cc4122",
+      "statement": "The Hearth mesh library shall attach a MeshTag holding a user value to a mesh entity, store an optional type id only in debug builds, and report a type match for a stored type id equal to the given type, returning true for every type in release builds.",
+      "statement_digest": "sha256-ears-utf8-v1:e71d0194d7e76a6ebf537138eed3e11cc4a19f167a8de5e0128b0ad40cedd756",
       "specification": "specs/mesh/spec.md#requirement-hrn-229-mesh-tags",
       "check": [
         "bash",
@@ -3210,8 +3210,8 @@
     {
       "id": "HRN-230",
       "uid": "9d4105dc-e43b-4990-a9f8-1c7d1a481c03",
-      "statement": "The Hearth mesh library shall build a mesh from each supported math primitive through its mesh builder, producing positions, normals, UV0 and indices for a triangle-list topology.",
-      "statement_digest": "sha256-ears-utf8-v1:004978a19b28c25172ca8d4c01bdde5ab2ce3c22fa2247aac6bc67a98ae604f7",
+      "statement": "The Hearth mesh library shall build a mesh from each meshable primitive through its mesh builder, and build a cuboid as a triangle list of 24 vertices with positions, unit normals and UV0 and 36 U32 indices.",
+      "statement_digest": "sha256-ears-utf8-v1:fda15e938057e4eec84f498f89436e5458f6df06f2e725232d205b5575da02bd",
       "specification": "specs/mesh/spec.md#requirement-hrn-230-meshable-primitives",
       "check": [
         "bash",
@@ -3224,8 +3224,8 @@
     {
       "id": "HRN-231",
       "uid": "aeba32f8-83ce-44d8-8649-50c24ffb9509",
-      "statement": "The Hearth mesh library shall build 2D primitive meshes with default resolutions of 32 for circles, sectors, segments, ellipses and annuli and 16 for capsules, using the requested UV mode for circular shapes.",
-      "statement_digest": "sha256-ears-utf8-v1:3c2778ea0c0f79167e7ea77a57d6bb9ef3df3c177437e899740507145cddc53b",
+      "statement": "The Hearth mesh library shall build 2D primitive meshes with default resolutions of 32 for circles, circular sectors, circular segments, ellipses and annuli and 16 for capsules, using the requested UV mode for circular sectors and segments.",
+      "statement_digest": "sha256-ears-utf8-v1:b3ba6a30a9f8592d077a05501ce11192c12c8fba74372a3262de6531dd7c84b9",
       "specification": "specs/mesh/spec.md#requirement-hrn-231-2d-primitive-meshes",
       "check": [
         "bash",
@@ -3238,8 +3238,8 @@
     {
       "id": "HRN-232",
       "uid": "d907e736-487c-43fa-8c01-544474d2ce44",
-      "statement": "The Hearth mesh library shall triangulate regular and convex polygons as fans and annuli as quad strips, with vertex counts that match the polygon side count or resolution.",
-      "statement_digest": "sha256-ears-utf8-v1:75c834494f1682b577c1921f002fbe27cab3e272589cd05a523b9a6d7927398f",
+      "statement": "The Hearth mesh library shall triangulate regular and convex polygons as triangle fans over their vertices, with one vertex per side, and annuli as a triangle list of two triangles per step over two rings of resolution plus 1 vertices each.",
+      "statement_digest": "sha256-ears-utf8-v1:94c19085c8fd6d9f9760f4dd9c29e5f154bc96e5718c03b0e6b5836b43a20cfe",
       "specification": "specs/mesh/spec.md#requirement-hrn-232-polygon-meshes",
       "check": [
         "bash",
@@ -3252,8 +3252,8 @@
     {
       "id": "HRN-233",
       "uid": "3e72136c-5b57-46d4-a936-75b6e07d7bda",
-      "statement": "The Hearth mesh library shall extrude a 2D primitive along z into a 3D mesh with front and back caps and side faces of the requested segment count.",
-      "statement_digest": "sha256-ears-utf8-v1:5683882a51a5e129cee9a7a35ced7221883f1f0704cbfb6858930f92f5ddf5ae",
+      "statement": "The Hearth mesh library shall extrude a 2D primitive along z into a 3D mesh with front and back caps at plus and minus half the depth and side faces split into the requested number of segments, 1 by default, building only the caps for a depth of 0.",
+      "statement_digest": "sha256-ears-utf8-v1:fafadfd3f4a6e49f5603a0de55501835d63fca0ff6a393677651e695376a7882",
       "specification": "specs/mesh/spec.md#requirement-hrn-233-extrusion-meshes",
       "check": [
         "bash",
@@ -3280,8 +3280,8 @@
     {
       "id": "HRN-235",
       "uid": "b594a6d9-4fee-4ac4-8783-20408f76f55a",
-      "statement": "The Hearth mesh library shall build cylinders and conical frusta with default resolution 32 and 1 segment, cones with resolution 32, tori with minor resolution 24 and major 32, and 3D capsules with 0 rings, 32 longitudes and 16 latitudes, honouring the anchor and UV profile options.",
-      "statement_digest": "sha256-ears-utf8-v1:e78e0cca99155bcbd715f872b0921e0eb0b98a3d90a207f61f1e909cd851238d",
+      "statement": "The Hearth mesh library shall build cylinders and conical frusta with default resolution 32 and 1 segment, cones with resolution 32, tori with minor resolution 24 and major 32, and 3D capsules with 0 rings, 32 longitudes and 16 latitudes, honouring the cylinder and cone anchors, default MidPoint, and the capsule UV profile, default Aspect.",
+      "statement_digest": "sha256-ears-utf8-v1:95237d7d70816084d0d6018f25ef6e9a7dc519ecf04bf61d5dac6d27852843d6",
       "specification": "specs/mesh/spec.md#requirement-hrn-235-3d-round-primitive-meshes",
       "check": [
         "bash",
@@ -3294,8 +3294,8 @@
     {
       "id": "HRN-236",
       "uid": "2302aaf7-4399-439c-8f6c-6f0d953c5f0b",
-      "statement": "The Hearth mesh library shall build planes with the given normal, size and subdivisions, segment and polyline meshes as line topologies, and triangle meshes with UVs mapped from the triangle bounding rectangle.",
-      "statement_digest": "sha256-ears-utf8-v1:98798fe4a7e5e280ab291f105b1652328fb91b06c765c8451f154b4507bf09e6",
+      "statement": "The Hearth mesh library shall build planes with the given normal, size and subdivisions as a triangle list of (subdivisions x plus 2) by (subdivisions z plus 2) vertices, segment and polyline meshes as line lists with positions only, and triangle meshes with unskewed UVs over a rectangle containing the triangle.",
+      "statement_digest": "sha256-ears-utf8-v1:ba0601366b9f8c3891ca2b66217e83c2a591d736fff4c9807799e1f8159a2c54",
       "specification": "specs/mesh/spec.md#requirement-hrn-236-plane-and-line-primitive-meshes",
       "check": [
         "bash",
@@ -3308,8 +3308,8 @@
     {
       "id": "HRN-237",
       "uid": "bfbf941c-3732-4beb-9452-7be22957b960",
-      "statement": "When the mesh plugin is added to an app, the Hearth mesh library shall register the mesh asset type, the vertex buffer layout registry and the mesh change systems.",
-      "statement_digest": "sha256-ears-utf8-v1:db77bf9cf9a2a18b562279a94bde8780931feb24126b259da672362a002bc4db",
+      "statement": "When the mesh plugin is added to an app, the Hearth mesh library shall register the mesh and skinned mesh inverse bind pose asset types, register mesh asset reflection and add the Mesh2d and Mesh3d change-marking systems to PostUpdate after asset events.",
+      "statement_digest": "sha256-ears-utf8-v1:7cad712f3fee8a5ea90a8353a02b7a68f76b52c133adb82fc9ca5089afab8ea5",
       "specification": "specs/mesh/spec.md#requirement-hrn-237-mesh-plugin",
       "check": [
         "bash",
@@ -3322,8 +3322,8 @@
     {
       "id": "HRN-238",
       "uid": "e0c7240f-aac3-407a-a286-7fadd19d5327",
-      "statement": "The Hearth material library shall hold per material its alpha mode, render method, phase type, depth bias, flags and the shaders and draw functions registered under each label, returning none for an unregistered label.",
-      "statement_digest": "sha256-ears-utf8-v1:b11d06c5c906a8967ef040f73733e8b65c1a3aff3562313d879a7fb3e55f9e87",
+      "statement": "The Hearth material library shall hold per material its alpha mode, render method, phase type, depth bias, flags and the shaders and draw functions registered under each label, returning the first entry registered under a label and none for an unregistered label.",
+      "statement_digest": "sha256-ears-utf8-v1:028af400e78d798359ad7487b825ecb7a04ce8f77313bc2ea9cc5574e4fca1e7",
       "specification": "specs/material/spec.md#requirement-hrn-238-material-properties-registry",
       "check": [
         "bash",
@@ -3378,8 +3378,8 @@
     {
       "id": "HRN-242",
       "uid": "84be3cc3-03f6-49a1-8481-6026c50cbf30",
-      "statement": "The Hearth material library shall build bind group layout entries from typed binding builders for uniform and storage buffers, textures of each dimension and sample type, samplers, storage textures and acceleration structures, numbering sequential entries from 0 and applying the default visibility.",
-      "statement_digest": "sha256-ears-utf8-v1:214869bb553e8507e91d2ec119fbbb5eefbe5888ccee604c67e451ed97415810",
+      "statement": "The Hearth material library shall build bind group layout entries from typed binding builders for uniform and storage buffers, textures of each dimension and sample type, samplers, storage textures and acceleration structures, numbering sequential entries from 0, applying the default visibility to any entry without its own visibility, and setting a typed buffer's minimum binding size to the type's minimum size.",
+      "statement_digest": "sha256-ears-utf8-v1:c35c39e7296e4f9b61e4f3ae104aaf449c8cdd2e6d388898e431f64e1989635e",
       "specification": "specs/material/spec.md#requirement-hrn-242-bind-group-layout-entry-builders",
       "check": [
         "bash",
@@ -3392,8 +3392,8 @@
     {
       "id": "HRN-243",
       "uid": "563a0ab6-4b9c-4303-9351-aa9decd38c22",
-      "statement": "The Hearth material library shall store a material or mesh pipeline key in type-erased form and return the typed key only for a downcast to the stored type.",
-      "statement_digest": "sha256-ears-utf8-v1:af592c0b15d0197377318d46ffd4fc644ffea3f681ba6809a93250646b51cf97",
+      "statement": "The Hearth material library shall store a mesh pipeline key as its u64 bits with its type id and a material key as a boxed value with its type id and hash, treat two erased keys as equal only when their type ids and values match, return the typed key for a downcast to the stored type and panic for a downcast to any other type.",
+      "statement_digest": "sha256-ears-utf8-v1:2dab58ba4e550b7009fad3012e8445adc9c507f7373fd4e46ec05b542f6f339e",
       "specification": "specs/material/spec.md#requirement-hrn-243-erased-pipeline-keys",
       "check": [
         "bash",
@@ -3406,8 +3406,8 @@
     {
       "id": "HRN-244",
       "uid": "6d396f7b-db10-4645-b6d0-6ead2d1f1fd4",
-      "statement": "The Hearth material library shall apply the base, prepass and user specialization functions of a material to its pipeline descriptor in that order.",
-      "statement_digest": "sha256-ears-utf8-v1:cfcc462a793d025d42e88fc12a16d81fe8167e752dafc0df0cadee612f973ad0",
+      "statement": "When a material mesh pipeline is specialized, the Hearth material library shall build the descriptor with the base specialization function for the main pass or the prepass specialization function for prepass and shadow passes, then apply any user specialization function the material defines to that descriptor, and skip any item whose properties lack the needed base or prepass function.",
+      "statement_digest": "sha256-ears-utf8-v1:587c3baa3f7fe4ac7079072a9694f632129c9fe815ed125b27f7b54d6ad0dca6",
       "specification": "specs/material/spec.md#requirement-hrn-244-specialization-functions",
       "check": [
         "bash",
@@ -3420,8 +3420,8 @@
     {
       "id": "HRN-245",
       "uid": "e3887834-82af-4ef9-b234-e306f67bb41c",
-      "statement": "The Hearth material library shall identify each registered draw function by a DrawFunctionId equal to its registration index.",
-      "statement_digest": "sha256-ears-utf8-v1:5f7b39a4c3cda1f5dcd9bbf8dcc6794768ff3f3572cfdf796454a2a7fed5380e",
+      "statement": "The Hearth material library shall identify each draw function added to a phase's draw functions by a DrawFunctionId equal to the number of draw functions added before it, and map the draw function's type to that id.",
+      "statement_digest": "sha256-ears-utf8-v1:5a89fd40ee5198d597bdcebad94330210ad42a2b96561cc32d90d5eba1aa1342",
       "specification": "specs/material/spec.md#requirement-hrn-245-draw-function-ids",
       "check": [
         "bash",
@@ -3434,14 +3434,28 @@
     {
       "id": "HRN-246",
       "uid": "31262f51-66a0-4f77-85e3-437d81863188",
-      "statement": "The Hearth shader layout generator shall emit, for each type annotated as a shader type, a std140 uniform and std430 storage encoder that writes each field at its WGSL alignment and size with the struct size rounded up to its alignment.",
-      "statement_digest": "sha256-ears-utf8-v1:8664b7200cf776feda4415f47a2bb6b152c74d1538063455756dbd3951d498c8",
+      "statement": "The Hearth shader layout generator shall implement the encase ShaderType trait for each type annotated as a shader type, so that a uniform buffer writes the value with WGSL uniform (std140-style) layout and a storage buffer with WGSL storage layout, each field at its WGSL alignment and offset.",
+      "statement_digest": "sha256-ears-utf8-v1:fa2f3d27805c64fa246db2360232ccda1a9d962d23fb0cb677e5add0811c8d86",
       "specification": "specs/material/spec.md#requirement-hrn-246-shader-type-layout-derivation",
       "check": [
         "bash",
         "checks/requirement",
         "material",
         "HRN-246"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "HRN-247",
+      "uid": "1dca0cf9-3de0-459c-8376-8bc7a40e3645",
+      "statement": "If an image queued for mip generation has a texture format with no downsample shader, then the Hearth core pipeline shall log an error naming the image and format and skip mip generation for that image.",
+      "statement_digest": "sha256-ears-utf8-v1:8738dd228537cf71c933b1b6fc763ee3ee205c428d68596693598da3c1c314f0",
+      "specification": "specs/core-pipeline/spec.md#requirement-hrn-247-mip-generation-unsupported-format",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "core-pipeline",
+        "HRN-247"
       ],
       "timeout": 180
     }
