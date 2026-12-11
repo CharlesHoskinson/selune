@@ -118,7 +118,9 @@ if command -v jq >/dev/null 2>&1; then
          "rename_file"] as $wr_tools
       | ["file_path","filepath","path","target_file","targetfile","target_path",
          "targetpath","destination","dest","dest_path","new_path","old_path",
-         "filename","file","notebook_path","absolutepath","relativepath"] as $path_keys
+         "filename","file","notebook_path","absolutepath","relativepath",
+         "source","source_path","sourcepath","src","src_path","from","from_path",
+         "to","to_path","old_file_path","new_file_path","destination_path"] as $path_keys
       | ["content","new_string","old_string","replacement","target","codecontent",
          "replacementcontent","targetcontent","patch","diff","text","edits",
          "replacementchunks"] as $content_keys
@@ -126,7 +128,10 @@ if command -v jq >/dev/null 2>&1; then
       | if ($ro_tools | index($tool)) then
           {is_agy: $is_agy, decision: "allow", reason: ""}
         else
-          ($args | collect_by_keys($path_keys)) as $paths
+          ($tool | test("delete|remove|move|rename")) as $is_mvdel
+          # A delete/move/rename touches every path it names, whatever the key.
+          | (($args | collect_by_keys($path_keys))
+             + (if $is_mvdel then [$args | .. | strings] else [] end)) as $paths
           | ($args | collect_by_keys($content_keys)) as $contents
           | ($args | collect_by_keys($cmd_keys)) as $cmds
           | ($contents | join("\n")) as $all_content
@@ -150,7 +155,7 @@ if command -v jq >/dev/null 2>&1; then
               if $held_hit != null then
                 {is_agy: $is_agy, decision: "deny", reason: ("Blocked by selune-guard-held-out: modifying immutable held_out_tests/ path '\''" + $held_hit + "'\'' is forbidden.")}
               elif $mars_hit != null then
-                if ($tool == "delete_file" or $tool == "remove_file" or $tool == "move_file" or $tool == "rename_file") then
+                if $is_mvdel then
                   {is_agy: $is_agy, decision: "deny", reason: ("Blocked by selune-guard-held-out: deleting or moving '\''" + $mars_hit + "'\'' is forbidden.")}
                 elif (($all_content == "" and $all_cmd == "")
                       or (($all_content + "\n" + $all_cmd) | test(mars_tamper_re; "i"))
@@ -214,8 +219,9 @@ if printf '%s' "${PAYLOAD}" | grep -Eq '(^|[/"[:space:]])held_out_tests(/|["[:sp
 fi
 
 # A ledger path ends at any character that cannot continue a file name, so
-# single quotes, escaped JSON quotes and shell punctuation all count.
-if printf '%s' "${PAYLOAD}" | grep -Eiq '\.mars([^[:alnum:]_.-]|$)' \
+# single quotes, escaped JSON quotes and shell punctuation all count; '/' does
+# not, since notes.mars/archive.md is a file inside a directory, not a ledger.
+if printf '%s' "${PAYLOAD}" | grep -Eiq '\.mars([^[:alnum:]_./-]|$)' \
    && printf '%s' "${PAYLOAD}" | grep -Eiq '(status|verdict|result|proved|passed|waived|exempt|>>?|tee|sed[[:space:]]+-i|rm[[:space:]]|mv[[:space:]]|delete_file|remove_file|move_file|rename_file)'; then
   MSG="Blocked by selune-guard-held-out: status tampering in a MARS ledger (obligations.mars or any other *.mars file) is forbidden."
   if printf '%s' "${PAYLOAD}" | grep -q '"toolCall"'; then

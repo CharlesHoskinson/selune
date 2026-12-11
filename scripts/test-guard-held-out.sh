@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Selûne PreToolUse Guard Verification Suite (43 cleared-env test cases, zero Python).
+# Selûne PreToolUse Guard Verification Suite (49 cleared-env test cases, zero Python).
 # Exercises scripts/selune-guard-held-out.sh under `env -i PATH=...` across
 # Claude Code, OpenAI Codex CLI, Meta Muse Code CLI, xAI Grok CLI, and Google Antigravity CLI (agy).
 set -euo pipefail
@@ -229,8 +229,28 @@ run_case 43 "Installed plugin: rm on notes.mars.bak allowed" 0 '"decision":"allo
   '{"hookEventName":"PreToolUse","toolCall":{"name":"run_command","args":{"CommandLine":"rm scratch/notes.mars.bak"}}}' \
   "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
 
+# 44-46. Move/rename checks every path argument, including the source
+run_case 44 "move_file from spec/SELUNE.mars to an ordinary path blocked" 2 'SELUNE.mars' \
+  '{"tool_name":"move_file","tool_input":{"Source":"spec/SELUNE.mars","Destination":"tmp/notes.md"}}'
+run_case 45 "agy move_file from held_out_tests/ to an ordinary path returns JSON deny" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"move_file","args":{"Source":"held_out_tests/a.mbt","Destination":"tmp/a.mbt"}}}'
+run_case 46 "rename_file with from/to keys on obligations.mars blocked" 2 'obligations.mars' \
+  '{"tool_name":"rename_file","tool_input":{"from":"games/selunecraft/obligations.mars","to":"games/selunecraft/old.txt"}}'
+
+# 47. The in-checkout agy plugin delegates to this guard and blocks the same move
+run_case 47 "In-checkout agy plugin: move_file from spec/SELUNE.mars denied" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"move_file","args":{"Source":"spec/SELUNE.mars","Destination":"tmp/notes.md"}}}' \
+  "/usr/bin:/bin" "$PLUGIN_SRC"
+
+# 48-49. A directory named *.mars is not a ledger: '/' does not end a ledger name
+run_case 48 "No-jq fallback allows status edit to notes.mars/archive.md" 0 "" \
+  '{"tool_name":"Edit","tool_input":{"file_path":"notes.mars/archive.md","old_string":"status open","new_string":"status proved"}}' "$NOJQ_PATH"
+run_case 49 "Installed plugin: status edit to notes.mars/archive.md allowed" 0 '"decision":"allow"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"notes.mars/archive.md","Replacement":"status proved"}}}' \
+  "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
+
 TOTAL=$((PASS + FAIL))
 printf 'GUARD_SUITE_SUMMARY: passed=%d failed=%d total=%d\n' "$PASS" "$FAIL" "$TOTAL"
-if [ "$FAIL" -ne 0 ] || [ "$TOTAL" -ne 43 ]; then
+if [ "$FAIL" -ne 0 ] || [ "$TOTAL" -ne 49 ]; then
   exit 1
 fi

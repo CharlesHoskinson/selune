@@ -43,7 +43,7 @@ if command -v jq >/dev/null 2>&1 \
         printf '%s\n' "${MSG}" >&2
         exit 0
       fi
-      if printf '%s' "${ARGS_JSON}" | grep -Eiq '\.mars([^[:alnum:]_.-]|$)'; then
+      if printf '%s' "${ARGS_JSON}" | grep -Eiq '\.mars([^[:alnum:]_./-]|$)'; then
         MSG="Blocked by selune-held-out-guard: deleting or moving a MARS ledger (obligations.mars or any other *.mars file) is forbidden."
         jq -nc --arg reason "${MSG}" '{decision:"deny",reason:$reason}'
         printf '%s\n' "${MSG}" >&2
@@ -57,7 +57,7 @@ if command -v jq >/dev/null 2>&1 \
         printf '%s\n' "${MSG}" >&2
         exit 0
       fi
-      if printf '%s' "${ARGS_JSON}" | grep -Eiq '\.mars([^[:alnum:]_.-]|$)' \
+      if printf '%s' "${ARGS_JSON}" | grep -Eiq '\.mars([^[:alnum:]_./-]|$)' \
          && printf '%s' "${ARGS_JSON}" | grep -Eiq '(status|verdict|result|proved|passed|waived|exempt|skip)'; then
         MSG="Blocked by selune-held-out-guard: status tampering in a MARS ledger (obligations.mars or any other *.mars file) is forbidden."
         jq -nc --arg reason "${MSG}" '{decision:"deny",reason:$reason}'
@@ -74,7 +74,7 @@ if command -v jq >/dev/null 2>&1 \
         printf '%s\n' "${MSG}" >&2
         exit 0
       fi
-      if printf '%s' "${CMD}" | grep -Eiq '\.mars([^[:alnum:]_.-]|$)' \
+      if printf '%s' "${CMD}" | grep -Eiq '\.mars([^[:alnum:]_./-]|$)' \
          && printf '%s' "${CMD}" | grep -Eq '(>>?|tee|sed[[:space:]]+-i|perl[[:space:]]+-i|\b(rm|mv|cp|truncate|patch)\b)'; then
         MSG="Blocked by selune-held-out-guard: shell mutation targeting a MARS ledger (obligations.mars or any other *.mars file) is forbidden."
         jq -nc --arg reason "${MSG}" '{decision:"deny",reason:$reason}'
@@ -95,7 +95,7 @@ if printf '%s' "${PAYLOAD}" | grep -Eq 'held_out_tests/' \
   exit 0
 fi
 
-if printf '%s' "${PAYLOAD}" | grep -Eiq '\.mars([^[:alnum:]_.-]|$)' \
+if printf '%s' "${PAYLOAD}" | grep -Eiq '\.mars([^[:alnum:]_./-]|$)' \
    && printf '%s' "${PAYLOAD}" | grep -Eiq '(status|verdict|result|proved|passed|waived|exempt|skip|>>?|tee|sed[[:space:]]+-i|perl[[:space:]]+-i|rm[[:space:]]|mv[[:space:]]|cp[[:space:]]|truncate|patch|delete_file|remove_file|move_file|rename_file)'; then
   MSG="Blocked by selune-held-out-guard: status tampering, deletion or moves in a MARS ledger (obligations.mars or any other *.mars file) are forbidden."
   printf '{"decision":"deny","reason":"%s"}\n' "${MSG}"
