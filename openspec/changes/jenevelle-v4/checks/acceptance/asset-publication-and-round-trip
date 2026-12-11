@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.moon/bin:$HOME/.local/bin:$PATH"
+export LC_ALL=C TZ=UTC
+
+if [[ $# -ne 1 ]]; then
+  printf 'Usage: %s SWB4-241|SWB4-242|SWB4-243|SWB4-244|SWB4-245|SWB4-246\n' "$0" >&2
+  exit 64
+fi
+
+REQ_ID="$1"
+case "$REQ_ID" in
+  SWB4-241|SWB4-242|SWB4-243|SWB4-244|SWB4-245|SWB4-246) ;;
+  *)
+    printf 'Unknown asset-publication-and-round-trip requirement ID: %s\n' "$REQ_ID" >&2
+    exit 64
+    ;;
+esac
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
+MOD_DIR="$REPO_ROOT/libs/jenevelle"
+EXPORT_DIR="$REPO_ROOT/tools/jenevelle-v4-blender/export"
+BROWSER_QA_DIR="$REPO_ROOT/tools/jenevelle-v4-browser-qa"
+ASYM_GLB="$REPO_ROOT/tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb"
+TARGET_DIR="/home/charl/.cache/ai-scratch/v4-check-asset-publication-and-round-trip"
+mkdir -p "$TARGET_DIR"
+
+LOG_DIR="$TARGET_DIR/logs-${REQ_ID}-$$"
+mkdir -p "$LOG_DIR"
+trap 'rm -rf "${LOG_DIR:?}"' EXIT
+
+cd "$MOD_DIR"
+
+for target in js native wasm-gc; do
+  LOG_FILE="$LOG_DIR/${target}.log"
+  set +e
+  systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -- \
+    moon test --frozen --deny-warn --target "$target" --target-dir "$TARGET_DIR" \
+    -p hoskinson/jenevelle/v4_publish -f "${REQ_ID}*" >"$LOG_FILE" 2>&1
+  rc=$?
+  set -e
+
+  cat "$LOG_FILE"
+  if [[ $rc -ne 0 ]]; then
+    printf 'FAIL: %s on target=%s exited %d\n' "$REQ_ID" "$target" "$rc" >&2
+    exit "$rc"
+  fi
+
+  summary_line=$(grep -E 'Total tests: [0-9]+, passed: [0-9]+, failed: [0-9]+\.' "$LOG_FILE" | tail -n 1 || true)
+  if [[ -z "$summary_line" ]]; then
+    printf 'FAIL: %s on target=%s missing moon test summary line\n' "$REQ_ID" "$target" >&2
+    exit 1
+  fi
+
+  total=$(printf '%s\n' "$summary_line" | sed -E 's/.*Total tests: ([0-9]+),.*/\1/')
+  passed=$(printf '%s\n' "$summary_line" | sed -E 's/.*passed: ([0-9]+),.*/\1/')
+  failed=$(printf '%s\n' "$summary_line" | sed -E 's/.*failed: ([0-9]+)\..*/\1/')
+
+  if [[ "$total" -lt 2 || "$passed" -ne "$total" || "$failed" -ne 0 ]]; then
+    printf 'FAIL: %s on target=%s expected >=2 passing tests (positive+negative), got total=%s passed=%s failed=%s\n' \
+      "$REQ_ID" "$target" "$total" "$passed" "$failed" >&2
+    exit 1
+  fi
+done
+
+# Multi-process OS filesystem durable CAS + R2-C01 same-digest race + R3-H01/R2-H05 kernel flock(2) 3-contender handoff (<100ms release on exit(7) & SIGKILL)
+if [[ "$REQ_ID" == "SWB4-242" || "$REQ_ID" == "SWB4-245" || "$REQ_ID" == "SWB4-246" ]]; then
+  systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -- \
+    node "$EXPORT_DIR/durable_fs_store.mjs" --self-test \
+      --work-dir "$LOG_DIR/fs-store" --target-dir "$TARGET_DIR"
+fi
+
+# Live Brave 158 browser OPFS + IndexedDB transactional CAS + R3-H02 6x two-tab same-digest Web Locks stress + reload + restart (R2-H01, R3-H02)
+if [[ "$REQ_ID" == "SWB4-242" || "$REQ_ID" == "SWB4-245" || "$REQ_ID" == "SWB4-246" ]]; then
+  systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -- \
+    node "$EXPORT_DIR/test_compiled_browser_durable.mjs" \
+      --target-dir "$TARGET_DIR" --out "$LOG_DIR/compiled_browser_durable.json"
+fi
+if [[ "$REQ_ID" == "SWB4-242" || "$REQ_ID" == "SWB4-245" ]]; then
+  OPFS_IDB_TEST="$BROWSER_QA_DIR/test-browser-opfs-idb.mjs"
+  if [[ ! -f "$OPFS_IDB_TEST" ]]; then
+    printf 'FAIL: missing live browser OPFS+IDB harness: %s\n' "$OPFS_IDB_TEST" >&2
+    exit 69
+  fi
+  systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -- \
+    node "$OPFS_IDB_TEST" --out "$LOG_DIR/browser_opfs_idb.json"
+fi
+
+# Real paired Blender 5.3.0 <-> live Brave 158 WebGL2 capture round-trip on asymmetric_rig.glb (R1-H06)
+if [[ "$REQ_ID" == "SWB4-244" ]]; then
+  CAPTURE_BROWSER="$BROWSER_QA_DIR/capture-roundtrip.mjs"
+  if [[ ! -f "$CAPTURE_BROWSER" ]]; then
+    printf 'FAIL: missing live browser round-trip capture harness: %s\n' "$CAPTURE_BROWSER" >&2
+    exit 69
+  fi
+  if [[ ! -f "$ASYM_GLB" ]]; then
+    printf 'FAIL: missing pinned asymmetric_rig.glb fixture: %s\n' "$ASYM_GLB" >&2
+    exit 69
+  fi
+
+  BLENDER_CAP="$LOG_DIR/blender_reference_capture.json"
+  BROWSER_CAP="$LOG_DIR/browser_runtime_capture.json"
+  COMPARE_OUT="$LOG_DIR/paired_roundtrip_result.json"
+
+  systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=2G -- \
+    /home/charl/.local/bin/blender --background --factory-startup \
+    --python "$EXPORT_DIR/capture_blender_reference.py" -- \
+    --glb-in "$ASYM_GLB" --out "$BLENDER_CAP" \
+    --scene-revision 1 --clip-id walk_cycle_01 --frames 0,6,12,18 --rate-den 24 \
+    --projection runtime-cam --width 960 --height 540
+
+  systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -- \
+    node "$CAPTURE_BROWSER" --glb "$ASYM_GLB" \
+    --clip walk_cycle_01 --frames 0,6,12,18 --rate 24 \
+    --out "$BROWSER_CAP"
+
+  node "$EXPORT_DIR/compare_paired_captures.mjs" \
+    --blender "$BLENDER_CAP" --browser "$BROWSER_CAP" \
+    --out "$COMPARE_OUT" --target-dir "$TARGET_DIR"
+
+  rt_verdict=$(jq -r '.verdict // "unknown"' "$COMPARE_OUT")
+  if [[ "$rt_verdict" != "passed" ]]; then
+    printf 'FAIL: SWB4-244 paired round-trip verdict=%s\n' "$rt_verdict" >&2
+    exit 1
+  fi
+fi
+
+printf 'PASS: %s (js, native, wasm-gc; positive+negative controls verified)\n' "$REQ_ID"
+exit 0

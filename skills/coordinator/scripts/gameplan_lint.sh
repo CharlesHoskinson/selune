@@ -232,11 +232,62 @@ if [[ -e "$twin" || -L "$twin" || $# -ge 2 || "$pin" != none ]]; then
     [[ ${recorded%% *} == "$expected" && $(sha256sum < "$receipt") == "$recorded" ]] ||
       fail 'Tick-0 receipt SHA-256 does not match'
     jq -e --argjson gp "$raw" '
-      .schema=="selune-coordinator-tick0/1" and .ok==true and .run_id==$gp.run_id and
+      (.schema=="selune-coordinator-tick0/1" or .schema=="selune-coordinator-tick0/2") and
+      .ok==true and .run_id==$gp.run_id and
       (.observed_at_s|type=="number" and floor==. and .>=0) and
       .observed_at_s <= $gp.last_heartbeat_s and
       (.warden_id as $id | any($gp.cells[]; .id==$id and .role=="warden"))
     ' <<< "$receipt_json" >/dev/null || fail 'Tick-0 receipt has the wrong run, Warden, or timestamp'
+    tick0_schema=$(jq -r '.schema' <<< "$receipt_json")
+    if [[ $tick0_schema == "selune-coordinator-tick0/1" ]]; then
+      # /1 carries no Warden result. Accept it for fleets armed before /2, with no gate credit.
+      [[ ${GAMEPLAN_LINT_REQUIRE_TICK0_V2:-0} == 1 ]] &&
+        fail 'Tick-0 receipt is legacy /1; re-arm with selune-coordinator-tick0/2 (GAMEPLAN_LINT_REQUIRE_TICK0_V2=1)'
+      printf 'GAMEPLAN_LINT_WARN tick0 receipt is legacy /1: not bound to a Warden tick, no gate credit\n' >&2
+    else
+      # /2 binds the baseline to the bytes of a real Warden tick report and its verdict.
+      jq -e '
+        (.warden_tick|type=="object") and
+        (.warden_tick.path|type=="string" and length>0) and
+        (.warden_tick.sha256|type=="string" and test("^[0-9a-f]{64}$")) and
+        (.warden_tick.gate_pass==true) and
+        (.warden_tick.critical==0) and (.warden_tick.high==0) and
+        (.warden_tick.scope|type=="string" and length>0) and
+        (.warden_tick.tree|type=="string" and test("^[0-9a-f]{40,64}$"))
+      ' <<< "$receipt_json" >/dev/null ||
+        fail 'Tick-0 /2 receipt needs warden_tick {path, sha256, gate_pass=true, critical=0, high=0, scope, tree}'
+      tick_path=$(jq -r '.warden_tick.path' <<< "$receipt_json")
+      [[ $tick_path == /* ]] || tick_path="$(dirname -- "$receipt")/$tick_path"
+      [[ -r "$tick_path" && -f "$tick_path" && ! -L "$tick_path" ]] || fail "Tick-0 Warden report is missing: $tick_path"
+      tick_sha=$(sha256sum < "$tick_path")
+      [[ ${tick_sha%% *} == "$(jq -r '.warden_tick.sha256' <<< "$receipt_json")" ]] ||
+        fail 'Tick-0 Warden report SHA-256 does not match the receipt'
+      jq -e --argjson r "$receipt_json" '
+        .schema=="selune.warden.tick.v1" and
+        .gate_pass==true and .gate_pass==$r.warden_tick.gate_pass and
+        (.counts.critical|type=="number") and .counts.critical==$r.warden_tick.critical and
+        (.counts.high|type=="number") and .counts.high==$r.warden_tick.high and
+        ((.scope // "all")==$r.warden_tick.scope) and
+        ((.host.dirty_count // -1)==0)
+      ' "$tick_path" >/dev/null || fail 'Tick-0 receipt verdict differs from its Warden report, or the report is not a clean native tick'
+      # Bind the report's time to the receipt and its checkout to the recorded tree.
+      tick_ts=$(jq -r '.timestamp_utc // empty' "$tick_path")
+      tick_s=$(date -u -d "$tick_ts" +%s 2>/dev/null) || fail 'Tick-0 Warden report has no parseable timestamp_utc'
+      obs_s=$(jq -r '.observed_at_s' <<< "$receipt_json")
+      (( tick_s <= obs_s + 300 && obs_s - tick_s <= 900 )) ||
+        fail 'Tick-0 Warden report time is more than 15 minutes from the receipt observed_at_s'
+      tick_root=$(jq -r '.repo_root // empty' "$tick_path")
+      tick_head=$(jq -r '.host.git_head // empty' "$tick_path")
+      [[ -n $tick_root && -n $tick_head ]] || fail 'Tick-0 Warden report lacks repo_root or host.git_head'
+      if [[ -d $tick_root ]]; then
+        live_tree=$(git -C "$tick_root" rev-parse --verify -q "$tick_head^{tree}") ||
+          fail "Tick-0 Warden head $tick_head does not resolve in $tick_root"
+        [[ $live_tree == "$(jq -r '.warden_tick.tree' <<< "$receipt_json")" ]] ||
+          fail 'Tick-0 receipt tree differs from the tree of the Warden report head'
+      else
+        fail "Tick-0 Warden root $tick_root is not on this host; run lint where the tree can be re-derived"
+      fi
+    fi
   fi
   selune=./bin/selune
   if [[ -n ${COORDINATOR_BIN:-} ]]; then

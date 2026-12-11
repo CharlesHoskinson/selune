@@ -1,0 +1,64 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "anim-secondary-physics",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "secondary-spring-physics"
+    ],
+    "supporting_triggers": [
+      "cloth-verlet-check",
+      "overlap-dynamics"
+    ],
+    "domain": "secondary-physics",
+    "stage": "polish",
+    "rank": 50
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "sample_rate",
+    "target_value",
+    "step_amplitude",
+    "samples"
+  ],
+  "outputs": [
+    "secondary-physics-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-PHYS-01",
+      "metric": "max_overshoot_ratio",
+      "unit": "ratio",
+      "operator": "<=",
+      "threshold": 0.25,
+      "description": "Normalized spring overshoot (peak - target) / amplitude stays at or below 0.25."
+    },
+    {
+      "criterion_id": "CRIT-PHYS-02",
+      "metric": "settling_time_s",
+      "unit": "s",
+      "operator": "<=",
+      "threshold": 0.5,
+      "description": "Time to settle permanently within 2% of target stays at or below 0.50 s."
+    },
+    {
+      "criterion_id": "CRIT-PHYS-03",
+      "metric": "finite_stable_samples",
+      "unit": "bool",
+      "operator": "==",
+      "threshold": true,
+      "description": "All simulated positions remain finite without solver divergence."
+    }
+  ]
+}

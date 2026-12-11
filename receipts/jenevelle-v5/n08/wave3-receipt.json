@@ -1,0 +1,188 @@
+{
+  "schema": "jenevelle-v5-wave3-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "task_id": "N08-C",
+  "owner": "N08",
+  "cell": "worker-08",
+  "wave": 3,
+  "timestamp_utc": "2026-12-07T05:53:50Z",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "scope": "wave3_live_browserstack_cross_os_gpu_matrix_and_acceptance_controls",
+  "requirements_owned": [
+    "SWB5-101",
+    "SWB5-102",
+    "SWB5-103",
+    "SWB5-104",
+    "SWB5-105",
+    "SWB5-106"
+  ],
+  "live_sessions_started": 8,
+  "concurrency": 1,
+  "max_concurrent_sessions": 1,
+  "live_matrix_receipt": "receipts/jenevelle-v5/n08/browserstack-v5-matrix-receipt.json",
+  "live_matrix_receipt_sha256": "61f626760510ec6928b911a2bac65ad7467d434ac669df4b263c8699a008698a",
+  "live_matrix_hardware_claim_verdict": "unknown",
+  "live_matrix_hardware_claim_note": "Honest L0 observation per design.md:207 and SWB5-104: macos-chrome-wgpu executed 12 live Apple Metal-3 WebGPU WGSL frames with is_fallback_adapter=false and real readbacks (device='' and description='' preserved verbatim), and stays unknown for hardware because BrowserStack Automate API omits independent host GPU driver/backend corroboration; Win11 VMs and Safari HTTP local tunnel ran live WebGL2 fallback and stay unknown for hardware rows.",
+  "tool_versions": {
+    "node": "v26.13.1",
+    "local_playwright_webkit": "WebKit 27.2",
+    "browserstack_local_binary": "BrowserStackLocal v8.9"
+  },
+  "or05_host_coupling_hits": 0,
+  "wd_attr_002_hits": 0,
+  "secret_leak_hits": 0,
+  "python_files_under_grant": 0,
+  "host_agnostic_or05": {
+    "compliant": true,
+    "credential_source": "injected_process_env_only",
+    "credential_env_vars": [
+      "BROWSERSTACK_USERNAME",
+      "BROWSERSTACK_ACCESS_KEY"
+    ],
+    "or05_host_coupling_hits": 0,
+    "secret_leak_hits": 0
+  },
+  "live_matrix_summary": {
+    "planned_primary_rows": 8,
+    "settled_primary_rows": 8,
+    "comparison_control_rows": 1,
+    "passed_primary_rows": 4,
+    "unknown_primary_rows": 4,
+    "failed_primary_rows": 0,
+    "sessions_closed": 8,
+    "tunnel_teardown": "closed",
+    "completeness_ok": true,
+    "rows": [
+      {
+        "row_id": "win11-chrome-wgpu",
+        "session_id": "1409ff3b43a14a59430356f436f3b7b364feaf3e",
+        "verdict": "unknown",
+        "observed_renderer_class": "webgl2_fallback",
+        "reason": "live_webgl2_observed",
+        "application_verdict": "passed",
+        "pixel_animated": true,
+        "p50_ms": 15.6,
+        "teardown": "closed"
+      },
+      {
+        "row_id": "win11-chrome-gl",
+        "session_id": "6082834ab193d10f2f8167f512d26471669ce347",
+        "verdict": "passed",
+        "observed_renderer_class": "webgl2_fallback",
+        "reason": "observed_forced_webgl2_ok",
+        "application_verdict": "passed",
+        "pixel_animated": true,
+        "p50_ms": 15.6,
+        "teardown": "closed"
+      },
+      {
+        "row_id": "win11-edge-wgpu",
+        "session_id": "20f9e26748f0676c6eefe8c6fcabf90c9de395d0",
+        "verdict": "unknown",
+        "observed_renderer_class": "webgl2_fallback",
+        "observed_adapter_vendor_arch": "google/swiftshader (is_fallback_adapter=true)",
+        "reason": "live_webgl2_observed",
+        "application_verdict": "passed",
+        "pixel_animated": true,
+        "p50_ms": 15.6,
+        "teardown": "closed"
+      },
+      {
+        "row_id": "win11-edge-gl",
+        "session_id": "0f67375252846ee992ec068853c2a91e58dd0aaf",
+        "verdict": "passed",
+        "observed_renderer_class": "webgl2_fallback",
+        "reason": "observed_forced_webgl2_ok",
+        "application_verdict": "passed",
+        "pixel_animated": true,
+        "p50_ms": 15.6,
+        "teardown": "closed"
+      },
+      {
+        "row_id": "macos-safari-wgpu",
+        "session_id": "0b43ba3b007b04e75094ebf7ce75de2d109c6278",
+        "verdict": "unknown",
+        "observed_renderer_class": "webgl2_fallback",
+        "reason": "live_webgl2_observed",
+        "console_text": "unavailable_webdriver",
+        "application_verdict": "passed",
+        "pixel_animated": true,
+        "p50_ms": 15,
+        "teardown": "closed"
+      },
+      {
+        "row_id": "macos-chrome-wgpu",
+        "session_id": "a30b10a7b4983f106f933f4671e271d4d56e9686",
+        "verdict": "unknown",
+        "observed_renderer_class": "unknown",
+        "observed_adapter_vendor_arch": "apple/metal-3 (is_fallback_adapter=false, device='', description='', wgsl_submissions=12, readbacks_ok=true)",
+        "reason": "missing_provider_graphics_corroboration",
+        "application_verdict": "passed",
+        "pixel_animated": true,
+        "p50_ms": 16.7,
+        "teardown": "closed"
+      },
+      {
+        "row_id": "ios-safari-real",
+        "session_id": "ef0eb5f902a2b38c29095830b9ebecd37c4158f6",
+        "device": "iPhone 16 Pro (iOS 18.6)",
+        "verdict": "passed",
+        "observed_renderer_class": "webgl2_fallback",
+        "reason": "observed_webgl2_fallback",
+        "console_text": "unavailable_webdriver",
+        "application_verdict": "passed",
+        "pixel_animated": true,
+        "p50_ms": 17,
+        "teardown": "closed"
+      },
+      {
+        "row_id": "android-chrome-real",
+        "session_id": "8362c17227d0562a832e507514bdfb64a4fc45c5",
+        "device": "Samsung Galaxy S24 (Android 14.0)",
+        "verdict": "passed",
+        "observed_renderer_class": "webgl2_fallback",
+        "reason": "observed_webgl2_fallback",
+        "console_text": "unavailable_webdriver",
+        "application_verdict": "passed",
+        "pixel_animated": true,
+        "p50_ms": 33.3,
+        "teardown": "closed"
+      }
+    ],
+    "comparison_control": {
+      "row_id": "macos-webkit-csp-control",
+      "client": "playwright",
+      "browser_version": "WebKit 27.2",
+      "verdict": "passed",
+      "application_verdict": "passed",
+      "tool_injected_style_events": 1,
+      "teardown": "closed"
+    }
+  },
+  "files_sha256": {
+    "tools/jenevelle-v5-browserstack/matrix-plan.json": "b01b76d13dc5e90d57ac12b400a649e07624e4299ca5ac0883333c5f97974b7e",
+    "tools/jenevelle-v5-browserstack/csp-capture-contract.json": "ada944ec58fbbc64ac46f89e454c6568fa5871417df2b930c84e0a3f859136db",
+    "tools/jenevelle-v5-browserstack/launcher-seam.mjs": "6504d1bdcb5362c62d48b8056cc1afac5cfa988f840a87912a2a67cadcdfa1d1",
+    "tools/jenevelle-v5-browserstack/local-tunnel-sentinel.mjs": "fba7305a0a9ae083883ecd9332e24d726dbdd0d49fad10186013f8ae61284f87",
+    "tools/jenevelle-v5-browserstack/webdriver-client.mjs": "997ba0ebb28573fddf4b03494a8bb64804303b2eccf6bf80be8f5eb6d41fcd89",
+    "tools/jenevelle-v5-browserstack/v5-cloud-viewport-asset.mjs": "87956256e3a6055656c59c6bbb3480066f4a6961872596fe0221fc9ad54903d5",
+    "tools/jenevelle-v5-browserstack/run-cloud-matrix.mjs": "31dd839b047b9fb8ec93ecb3639663b92351eadd79c6f3166bfc0770b3d9da21",
+    "tools/jenevelle-v5-browserstack/run.mjs": "4e8bde31dd6df9e9ac6a2ad0870483122f7b7fea3b204c49160ec573cdbfd546",
+    "tools/jenevelle-v5-browserstack/run-wave2b2-controls.mjs": "98953cc1945dcb4a6f014fbecf117855c098cc618cee92b5efa4b3c67f1e39a7",
+    "tools/jenevelle-v5-browserstack/validate-live-receipt.mjs": "d37a0b5fe1f364f770d44b3efac6080140cd35ea21369abbd3a1d53e20604265",
+    "openspec/changes/jenevelle-v5/checks/acceptance/browserstack-cross-os-gpu-matrix": "013cdba6ab5a8e1de1696a16027d22313430c1a8027963cf07434df1624ef1ef",
+    "receipts/jenevelle-v5/n08/browserstack-v5-matrix-receipt.json": "61f626760510ec6928b911a2bac65ad7467d434ac669df4b263c8699a008698a"
+  },
+  "requirement_checks": {
+    "SWB5-101": { "exit_code": 0, "verdict": "passed", "evidence_tier": "L0" },
+    "SWB5-102": { "exit_code": 0, "verdict": "passed", "evidence_tier": "L0" },
+    "SWB5-103": { "exit_code": 0, "verdict": "passed", "evidence_tier": "L0" },
+    "SWB5-104": { "exit_code": 0, "verdict": "passed", "evidence_tier": "L0" },
+    "SWB5-105": { "exit_code": 0, "verdict": "passed", "evidence_tier": "L0" },
+    "SWB5-106": { "exit_code": 0, "verdict": "passed", "evidence_tier": "L0" }
+  },
+  "verdict": "passed",
+  "evidence_tier": "L0"
+}

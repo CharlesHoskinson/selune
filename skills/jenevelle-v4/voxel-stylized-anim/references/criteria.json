@@ -1,0 +1,55 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "voxel-stylized-anim",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "voxel-stylized-bake"
+    ],
+    "supporting_triggers": [
+      "stepped-holds",
+      "unranked-stylized-motion"
+    ],
+    "domain": "stylized-voxel",
+    "stage": "bake",
+    "rank": 20
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "hold_step_frames",
+    "voxel_unit_m",
+    "frame_positions_m"
+  ],
+  "outputs": [
+    "voxel-stepped-bake-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-VOX-01",
+      "metric": "hold_count_matches_profile",
+      "unit": "bool",
+      "operator": "==",
+      "threshold": true,
+      "description": "Every pose run holds for an exact multiple of the stepped bake profile hold count."
+    },
+    {
+      "criterion_id": "CRIT-VOX-02",
+      "metric": "max_voxel_grid_snap_error_m",
+      "unit": "m",
+      "operator": "<=",
+      "threshold": 0.0001,
+      "description": "Every baked coordinate snaps to an integer multiple of voxel_unit_m within 0.0001 m."
+    }
+  ]
+}

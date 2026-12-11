@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v5_proofs"
+
+// Values
+pub fn align_up_checked(Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn can_attach_evidence(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn capture_identity_equal(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn checked_record_offset(Int32, Int32, Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn fits_byte_budget(Int32, Int32, Int32) -> Bool
+
+pub fn generation_equal(Int32, Int32) -> Bool
+
+pub fn graph_admissible(Bool, Int32, Int32, Bool, Bool, Bool, Bool, Bool, Int32, Int32, Int32, Int32, Int32, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn owns_disjoint_slice(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

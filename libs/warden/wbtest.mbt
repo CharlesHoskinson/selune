@@ -185,6 +185,9 @@ test "check_host_safety evaluates STOP, scratch, /tmp, /dev/shm, and worktrees" 
   let stressed : HostSnapshot = {
     stop_flag_present: true,
     scratch_used_pct: 85,
+    scratch_path: "/mnt/ai-scratch",
+    scratch_device: "0:1",
+    scratch_probe_error: "",
     tmp_used_mib: 1200,
     shm_used_mib: 128,
     worktree_count: 25,

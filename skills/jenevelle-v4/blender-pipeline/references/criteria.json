@@ -1,0 +1,64 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "blender-pipeline",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "blender-headless-export"
+    ],
+    "supporting_triggers": [
+      "blender-reimport-parity",
+      "glb-export-check"
+    ],
+    "domain": "blender-export",
+    "stage": "export",
+    "rank": 45
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "tool_profile",
+    "exported_joints_m",
+    "reimported_joints_m",
+    "khronos_error_count"
+  ],
+  "outputs": [
+    "blender-reimport-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-BLEN-01",
+      "metric": "profile_digest_pinned",
+      "unit": "bool",
+      "operator": "==",
+      "threshold": true,
+      "description": "Blender binary, bpy script, exporter preset, and validator carry pinned sha256 digests."
+    },
+    {
+      "criterion_id": "CRIT-BLEN-02",
+      "metric": "reimport_joint_pos_error_m",
+      "unit": "m",
+      "operator": "<=",
+      "threshold": 0.001,
+      "description": "Maximum joint position error between exported rig and validated re-import stays at or below 0.001 m."
+    },
+    {
+      "criterion_id": "CRIT-BLEN-03",
+      "metric": "khronos_validation_errors",
+      "unit": "count",
+      "operator": "==",
+      "threshold": 0,
+      "description": "Khronos glTF validator reports zero errors on final exported GLB bytes."
+    }
+  ]
+}

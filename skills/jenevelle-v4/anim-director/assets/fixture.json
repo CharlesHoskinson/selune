@@ -1,0 +1,68 @@
+{
+  "schema_version": "jenevelle-v4-skill-fixture/1.0.0",
+  "skill_name": "anim-director",
+  "positive": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "frame_count": 24,
+    "beats": [
+      {
+        "beat_id": "b1",
+        "start_frame": 0,
+        "end_frame": 5,
+        "staged_intent": "Left heel contact"
+      },
+      {
+        "beat_id": "b2",
+        "start_frame": 6,
+        "end_frame": 11,
+        "staged_intent": "Left support passing"
+      },
+      {
+        "beat_id": "b3",
+        "start_frame": 12,
+        "end_frame": 17,
+        "staged_intent": "Right heel contact"
+      },
+      {
+        "beat_id": "b4",
+        "start_frame": 18,
+        "end_frame": 23,
+        "staged_intent": "Right passing loop close"
+      }
+    ],
+    "human_criteria_approval": {
+      "actor_id": "human:director-01",
+      "scene_revision": "rev-0001",
+      "criteria_version": "1.0.0",
+      "approved": true
+    }
+  },
+  "negative_control": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "frame_count": 24,
+    "beats": [
+      {
+        "beat_id": "b1",
+        "start_frame": 0,
+        "end_frame": 11,
+        "staged_intent": "First half"
+      },
+      {
+        "beat_id": "b2",
+        "start_frame": 14,
+        "end_frame": 23,
+        "staged_intent": "Second half missing frames 12-13"
+      }
+    ],
+    "human_criteria_approval": {
+      "actor_id": "auto:bot-script",
+      "scene_revision": "rev-0001",
+      "criteria_version": "1.0.0",
+      "approved": true
+    }
+  }
+}

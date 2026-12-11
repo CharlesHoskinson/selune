@@ -1,0 +1,80 @@
+{
+  "schema": "jenevelle-v4-export-profile/1",
+  "units": {
+    "system": "METRIC",
+    "length_unit": "METERS",
+    "scale_length": 1
+  },
+  "coordinate_contract": {
+    "source_frame": "blender_z_up_right_handed",
+    "target_frame": "gltf_y_up_right_handed",
+    "matrix_blender_to_gltf": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "determinant": 1
+  },
+  "core_profile": {
+    "id": "jenevelle-v4-core-1.0",
+    "extensionsAllowed": [],
+    "extensionsRequired": []
+  },
+  "optional_profiles": {
+    "KHR_draco_mesh_compression": {
+      "id": "jenevelle-v4-opt-draco-1.0",
+      "extension": "KHR_draco_mesh_compression",
+      "blenderProfile": "draco",
+      "extensionsAllowed": [
+        "KHR_draco_mesh_compression"
+      ],
+      "extensionsRequired": [
+        "KHR_draco_mesh_compression"
+      ]
+    },
+    "EXT_meshopt_compression": {
+      "id": "jenevelle-v4-opt-meshopt-1.0",
+      "extension": "EXT_meshopt_compression",
+      "blenderProfile": "meshopt",
+      "extensionsAllowed": [
+        "EXT_meshopt_compression"
+      ],
+      "extensionsRequired": [
+        "EXT_meshopt_compression"
+      ]
+    },
+    "JENEVELLE_vat_animation_v1": {
+      "id": "jenevelle-v4-opt-vat-1.0",
+      "extension": "JENEVELLE_vat_animation_v1",
+      "blenderProfile": "core",
+      "extensionsAllowed": [
+        "JENEVELLE_vat_animation_v1"
+      ],
+      "extensionsRequired": []
+    }
+  },
+  "tool_digests": {
+    "blender_version": "5.3.0",
+    "blender_path": "/home/charl/.local/bin/blender",
+    "blender_sha256": "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
+    "gltf_validator_npm_version": "2.0.0-dev.3.10",
+    "gltf_validator_runtime_version": "2.0.0-dev.3.10",
+    "gltf_validator_sha256": "b73a7b2d455ac217567725138b46d826a13d7d1bb0c88c15f7c571bfb349298c",
+    "gltf_validator_module_sha256": "d2a88775a8b22f61be8e00644760f0f04b615fad0fc5175fefd40e0da4df2c8f",
+    "exporter_script_sha256": "d21c00957968ecd7c92a1a58ec74ecadf98329879d3215455a9cf21d40e86d49",
+    "validator_wrapper_sha256": "30801cc8f3cb229cec7e13338489002c521e9a4570d2c5d347102dcece793c82",
+    "pipeline_script_sha256": "cd9588dc073284ddf5edf950b9bdcf8e28bd99741b3750fe669851c4fe1abfdc"
+  }
+}

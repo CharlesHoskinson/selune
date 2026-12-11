@@ -1,0 +1,844 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v4_scene"
+
+import {
+  "hoskinson/jenevelle/opfs",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const DEFAULT_SCENE_REVISION_CEILING : Int32 = 2147483647
+
+pub const DET_HALF_PI : Double = 1.57079632679489661923
+
+pub const DET_PI : Double = 3.14159265358979323846
+
+pub const DET_TWO_PI : Double = 6.28318530717958647692
+
+pub const LEGACY_V2_ORIGIN_VERSION : UInt32 = 2
+
+pub const LEGACY_V3_PAYLOAD_FORMAT_VERSION : UInt32 = 3
+
+pub const MAX_SCENE_NODES : Int32 = 1000000
+
+pub const PHASE0_BYTE_PRODUCER : String = "wasm_gc_exported_linear_memory_slab"
+
+pub const PHASE0_DECISION_SHA256 : String = "002fcbb7a6a942644bab3e6c55af0fc9fd4d47d9585aea5f4e43e48f9caef910"
+
+pub const PHASE0_F32_ABS_TOL : Double = 0.0001
+
+pub const PHASE0_MAX_ULP_ADVISORY : Int32 = 64
+
+pub const PHASE0_MESHER_EXACT_U32 : Bool = true
+
+pub const PHASE0_SELECTED_BACKEND : String = "moonbit_wasm_gc"
+
+pub const V4_ASSET_STORAGE_NAMESPACE : String = "v4_assets"
+
+pub const V6_MAX_MORPH_TARGETS : Int32 = 32
+
+pub fn advance_rational_tick_checked(Int32, Int32, Int32) -> Result[RationalClock, AnimationError]
+
+pub fn apply_edit_batch(SceneGraph, Array[SceneEdit]) -> Result[Int32, SceneError]
+
+pub fn audit_animation_transition(String, String, Array[TransitionRule], Map[String, Bool]) -> Result[Unit, AnimationError]
+
+pub fn blend_poses(Pose, Pose, Double, String, RationalClock) -> Result[Pose, AnimationError]
+
+pub fn blend_weighted_poses(Array[(Pose, Double)], String, RationalClock) -> Result[(Pose, Array[Double]), AnimationError]
+
+pub fn build_procedural_plane_grid(Double, Double, Int32, Int32, max_verts? : Int32) -> Result[ProceduralGridMesh, SpatialError]
+
+pub fn canonical_f32(Float) -> Float
+
+pub fn canonical_swb4_007_fixture_run(seed? : UInt32) -> Result[SimOutput, AnimationError]
+
+pub fn compare_f32_buffers(FixedArray[Float], FixedArray[Float], abs_tol? : Double) -> CompareReport
+
+pub fn compare_mat4(Mat4, Mat4, abs_tol? : Double) -> CompareReport
+
+pub fn compare_sim_outputs(SimOutput, SimOutput, f32_abs_tol? : Double) -> SimComparison
+
+pub fn compare_u32_buffers(FixedArray[UInt32], FixedArray[UInt32]) -> CompareReport
+
+pub fn compute_conservative_posed_world_aabb(Aabb, Mat4, SkinPalette?, Array[MorphTargetDeltaBounds], Array[Double], pose_revision? : Int32) -> Result[PosedBoundsResult, SpatialError]
+
+pub fn compute_topological_order(Array[Int32]) -> Result[Array[Int32], SceneError]
+
+pub fn cull_candidates_for_view(Mat4, ClipDepthBackend, Array[CullCandidate], active_layer_mask? : UInt32) -> Result[Array[Int32], SpatialError]
+
+pub fn deform_vertex_morph_then_skin(Vec3, Array[Vec3], Array[Double], (Int32, Int32, Int32, Int32), (Double, Double, Double, Double), SkinPalette) -> Result[Vec3, AnimationError]
+
+pub fn det_acos(Double) -> Double
+
+pub fn det_atan(Double) -> Double
+
+pub fn det_atan2(Double, Double) -> Double
+
+pub fn det_cos(Double) -> Double
+
+pub fn det_sin(Double) -> Double
+
+pub fn double_is_finite(Double) -> Bool
+
+pub fn encode_v3_sc3c_chunk_payload(Int32, UInt32, UInt64, Bool, Vec3, Double, Double, Array[InventorySlot], Array[TerrainBlockEdit]) -> Result[Bytes, LegacySaveError]
+
+pub fn evaluate_dirty_transforms(SceneGraph) -> Result[(Array[Mat4], Int32), SceneError]
+
+pub fn evaluate_motion_with_root_extraction(IkChainProfile, AnimationClip, Array[Trs], Int32, RationalClock, RationalClock, Vec3, Array[Double], Vec3) -> Result[MotionEvalResult, AnimationError]
+
+pub fn evaluate_skinning_palette(Array[Mat4], SkinBinding) -> Result[SkinPalette, AnimationError]
+
+pub fn evaluate_world_transforms_snapshot(SceneSnapshot) -> Result[Array[Mat4], SceneError]
+
+pub fn extract_frustum_planes(Mat4, ClipDepthBackend) -> Result[ViewFrustum, SpatialError]
+
+pub fn float_is_finite(Float) -> Bool
+
+pub fn hash_canonical_buffers_fnv32(Array[FixedArray[Float]], Array[FixedArray[UInt32]]) -> UInt32
+
+pub fn hash_canonical_buffers_sha256(Array[FixedArray[Float]], Array[FixedArray[UInt32]]) -> String
+
+pub fn look_at_view_matrix(Vec3, Vec3, Vec3) -> Result[Mat4, SpatialError]
+
+pub fn map_clip_time(RationalClock, RationalClock, LoopMode) -> Result[RationalClock, AnimationError]
+
+pub fn mesh_voxel_grid_exact_u32(VoxelGrid) -> FixedArray[UInt32]
+
+pub fn migrate_v2_to_v3_opfs(V2LegacySave, @opfs.MockOpfsPort, @opfs.ChunkEditController, Int64) -> Result[V3WorldSnapshot, LegacySaveError]
+
+pub fn normalize_rational_clock(RationalClock) -> Result[RationalClock, AnimationError]
+
+pub fn normalize_v3_snapshot(V3WorldSnapshot) -> V3WorldSnapshot
+
+pub fn orthographic_projection(Double, Double, Double, Double, Double, Double, ClipDepthBackend) -> Result[Mat4, SpatialError]
+
+pub fn pack_pose_canonical_bytes(Pose) -> Bytes
+
+pub fn pack_world_matrices_f32(Array[Mat4]) -> FixedArray[Float]
+
+pub fn perspective_projection(Double, Double, Double, Double, ClipDepthBackend) -> Result[Mat4, SpatialError]
+
+pub fn project_point_to_ndc(Mat4, Vec3) -> Result[Vec3, SpatialError]
+
+pub fn ray_intersects_aabb(Ray, Aabb) -> Double?
+
+pub fn ray_intersects_triangle(Ray, Vec3, Vec3, Vec3) -> (Double, Vec3)?
+
+pub fn raycast_aabb_exhaustive(Ray, Array[CullCandidate], UInt32) -> Array[RayHit]
+
+pub fn raycast_exhaustive(Ray, Array[RayTrianglePrimitive], UInt32) -> Array[RayHit]
+
+pub fn run_deterministic_simulation(SimConfig, SimInitialState, Array[SimTickInput]) -> Result[SimOutput, AnimationError]
+
+pub fn sample_clip(AnimationClip, Array[Trs], RationalClock) -> Result[Pose, AnimationError]
+
+pub fn sample_clip_at_seconds(AnimationClip, Array[Trs], Double) -> Result[Pose, AnimationError]
+
+pub fn sample_clip_v6(AnimationClip, Array[Trs], RationalClock, loop_mode? : LoopMode) -> Result[Pose, AnimationError]
+
+pub fn select_lod_tier(Array[LodTier], Double, UInt32) -> Result[LodTier?, SpatialError]
+
+pub fn select_lod_tier_for_positions(Array[LodTier], UInt32, Vec3, Vec3, UInt32) -> Result[LodTier?, SpatialError]
+
+pub fn skin_vertex(Vec3, (Int32, Int32, Int32, Int32), (Double, Double, Double, Double), SkinPalette) -> Result[Vec3, AnimationError]
+
+pub fn solve_bounded_ik(IkChainProfile, Vec3, Array[Double], Vec3) -> Result[IkResult, AnimationError]
+
+pub fn sort_draw_items(Array[DrawSortItem]) -> Result[Array[DrawSortItem], SpatialError]
+
+pub fn transform_triangles_by_mat4(Array[RayTrianglePrimitive], Mat4) -> Array[RayTrianglePrimitive]
+
+pub fn u32_to_signed_f64(UInt32) -> Double
+
+pub fn u32_to_unit_f64(UInt32) -> Double
+
+pub fn unproject_screen_ray(Double, Double, Mat4, ClipDepthBackend) -> Result[Ray, SpatialError]
+
+pub fn v3_menu_save(V3WorldSnapshot, @opfs.MockOpfsPort, @opfs.ChunkEditController, Int64) -> Result[V3WorldSnapshot, LegacySaveError]
+
+pub fn v3_reload_and_resume(String, Array[(Int32, Int32)], @opfs.MockOpfsPort) -> Result[V3WorldSnapshot, LegacySaveError]
+
+pub fn v4_ik_bound_and_root_motion_valid(Int32, Int32, Int32) -> Bool
+
+pub fn v4_mat4_finite(Mat4) -> Bool
+
+pub fn v4_rational_clock_valid(RationalClock) -> Bool
+
+pub fn v4_rational_frame_valid(Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_scene_asset_namespace_isolated(String, String) -> Bool
+
+pub fn v4_scene_hierarchy_acyclic(Array[Int32]) -> Bool
+
+pub fn v4_scene_next_revision(Int32, ceiling? : Int32) -> Result[Int32, SceneError]
+
+pub fn v4_scene_parent_index_valid(Int32, Int32, Int32) -> Bool
+
+pub fn v4_scene_snapshot_valid(SceneSnapshot) -> Bool
+
+pub fn v4_scene_topo_order_valid(Array[Int32], Array[Int32]) -> Bool
+
+pub fn v4_skin_joints_valid(Array[Int32], Int32, Int32) -> Bool
+
+pub fn v4_transition_guard_admissible(String, String, Bool, RationalClock) -> Bool
+
+pub fn v4_trs_valid(Trs) -> Bool
+
+pub fn validate_clip(AnimationClip, Int32) -> Result[Unit, AnimationError]
+
+pub fn validate_ik_profile(IkChainProfile) -> Result[Unit, AnimationError]
+
+pub fn validate_interleaved_vertex_layout(Int32, Array[VertexAttributeDesc], Int32, Int32) -> Result[VertexLayoutValidation, SpatialError]
+
+pub fn validate_procedural_grid_budget(Int32, Int32, max_verts? : Int32) -> Result[Int32, SpatialError]
+
+pub fn validate_sample_time(RationalClock) -> Result[Unit, AnimationError]
+
+pub fn validate_sample_time_f64(Double) -> Result[Unit, AnimationError]
+
+pub fn verify_atomic_batch_rollback(SceneSnapshot, Array[Mat4], SceneGraph) -> Bool
+
+pub fn verify_ik_constraints(IkChainProfile, IkResult) -> Bool
+
+pub fn verify_single_root_motion(Vec3, Vec3, Vec3, MotionEvalResult, abs_tol? : Double) -> Bool
+
+pub fn verify_v4_asset_namespace_isolation(String, Array[String]) -> Result[Unit, LegacySaveError]
+
+pub fn xorshift32(UInt32) -> UInt32
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Aabb {
+  min : Vec3
+  max : Vec3
+}
+pub fn Aabb::center(Self) -> Vec3
+pub fn Aabb::contains_point(Self, Vec3, tol? : Double) -> Bool
+pub fn Aabb::from_points(Array[Vec3]) -> Result[Self, SpatialError]
+pub fn Aabb::intersects(Self, Self) -> Bool
+pub fn Aabb::is_valid(Self) -> Bool
+pub fn Aabb::new(Vec3, Vec3) -> Result[Self, SpatialError]
+pub fn Aabb::transform_by_mat4(Self, Mat4) -> Result[Self, SpatialError]
+pub fn Aabb::union(Self, Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ActiveTransition {
+  from_state : String
+  to_state : String
+  guard_name : String
+  start_time : RationalClock
+  duration : RationalClock
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AnimationClip {
+  clip_id : String
+  duration : RationalClock
+  translation_tracks : Array[Vec3Track]
+  rotation_tracks : Array[QuatTrack]
+  scale_tracks : Array[Vec3Track]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AnimationError {
+  InvalidClockDenominator(Int64)
+  NegativeSampleTime(Int64, Int64)
+  NonFiniteSampleTime
+  NonFiniteTransform(String)
+  ZeroQuaternion(String)
+  EmptyTrack(String)
+  NonMonotonicKeyTimes(String)
+  InvalidCubicSplineValues(String)
+  UnknownClip(String)
+  UnknownState(String)
+  UnguardedTransition(from_state~ : String, to_state~ : String)
+  InvalidTransitionDuration(Int64, Int64)
+  InvalidSkinJoint(joint_slot~ : Int32, node_idx~ : Int32)
+  InverseBindCountMismatch(joints~ : Int32, inv_binds~ : Int32)
+  NonFiniteInverseBind(joint_slot~ : Int32)
+  InvalidIkProfile(String)
+  InvalidSimulationConfig(String)
+}
+
+pub struct AnimationGraph {
+  // private fields
+}
+pub fn AnimationGraph::active_state(Self) -> String
+pub fn AnimationGraph::active_transition(Self) -> ActiveTransition?
+pub fn AnimationGraph::evaluate(Self, Map[String, Bool], RationalClock) -> Result[Pose, AnimationError]
+pub fn AnimationGraph::new(String, Map[String, AnimationClip], Array[TransitionRule], Array[Trs]) -> Result[Self, AnimationError]
+pub fn AnimationGraph::request_transition(Self, String, Map[String, Bool], RationalClock) -> Result[Unit, AnimationError]
+
+pub struct AnimationMixer {
+  // private fields
+}
+pub fn AnimationMixer::active_state(Self) -> String
+pub fn AnimationMixer::active_transition(Self) -> ActiveTransition?
+pub fn AnimationMixer::advance(Self, RationalClock) -> Result[RationalClock, AnimationError]
+pub fn AnimationMixer::current_time(Self) -> RationalClock
+pub fn AnimationMixer::evaluate(Self) -> Result[MixerEvalResult, AnimationError]
+pub fn AnimationMixer::is_paused(Self) -> Bool
+pub fn AnimationMixer::new(String, Map[String, AnimationClip], Array[TransitionRule], Array[Trs], state_loop_modes? : Map[String, LoopMode]) -> Result[Self, AnimationError]
+pub fn AnimationMixer::pause(Self) -> Unit
+pub fn AnimationMixer::remove_action(Self, String) -> Bool
+pub fn AnimationMixer::request_transition(Self, String, Map[String, Bool]) -> Result[Unit, AnimationError]
+pub fn AnimationMixer::resume_playback(Self) -> Unit
+pub fn AnimationMixer::seek(Self, RationalClock) -> Result[RationalClock, AnimationError]
+pub fn AnimationMixer::set_action(Self, MixerActionConfig) -> Result[Unit, AnimationError]
+pub fn AnimationMixer::set_state_loop_mode(Self, String, LoopMode) -> Result[Unit, AnimationError]
+
+#derive(Eq, @debug.Debug)
+type BvhNode
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClipDepthBackend {
+  OpenGlNegOneToOne
+  WebGpuZeroToOne
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompareReport {
+  equivalent : Bool
+  mismatch_count : Int32
+  non_finite_count : Int32
+  max_abs_diff : Double
+  first_mismatch_idx : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CullCandidate {
+  object_id : Int32
+  world_bounds : Aabb
+  layer_mask : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DirtyTransformEvalReport {
+  world_matrices : Array[Mat4]
+  matrix_mul_count : Int32
+  recomputed_count : Int32
+  recomputed_node_indices : Array[Int32]
+  per_node_mul_counts : Array[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DrawPassKind {
+  Opaque
+  Blended
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DrawSortItem {
+  stable_id : Int32
+  pass_kind : DrawPassKind
+  view_depth : Double
+  pipeline_key : Int32
+  material_key : Int32
+}
+
+pub struct DrawStateCache {
+  // private fields
+}
+pub fn DrawStateCache::invalidate(Self) -> Unit
+pub fn DrawStateCache::new() -> Self
+pub fn DrawStateCache::submit_frame(Self, Array[DrawSortItem]) -> DrawSubmitStats
+pub fn DrawStateCache::verify_synchronized(Self, Int32?, Int32?) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DrawSubmitStats {
+  draws_submitted : Int32
+  state_calls_emitted : Int32
+  state_calls_elided : Int32
+}
+
+pub struct DynamicBvh {
+  // private fields
+}
+pub fn DynamicBvh::build(Array[RayTrianglePrimitive], revision? : Int32) -> Self
+pub fn DynamicBvh::node_count(Self) -> Int32
+pub fn DynamicBvh::primitive_count(Self) -> Int32
+pub fn DynamicBvh::raycast(Self, Ray, UInt32) -> Array[RayHit]
+pub fn DynamicBvh::rebuild(Self, Array[RayTrianglePrimitive], Int32) -> Unit
+pub fn DynamicBvh::refit(Self, Array[RayTrianglePrimitive], Int32) -> Unit
+pub fn DynamicBvh::revision(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrustumPlane {
+  normal : Vec3
+  d : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IkChainProfile {
+  bone_lengths : Array[Double]
+  constraints : Array[JointConstraint]
+  max_iterations : Int32
+  tolerance : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IkResult {
+  joint_positions : Array[Vec3]
+  joint_angles_rad : Array[Double]
+  iterations_used : Int32
+  final_error : Double
+  reached : Bool
+  within_constraints : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InterpolationMode {
+  Step
+  Linear
+  CubicSpline
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InventorySlot {
+  slot_index : Int32
+  item_id : UInt32
+  count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JointConstraint {
+  min_angle_rad : Double
+  max_angle_rad : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LegacySaveError {
+  OpfsFailure(String)
+  InvalidPayload(String)
+  PartialPublishDetected(expected_rev~ : UInt64, actual_rev~ : UInt64, cx~ : Int32, cz~ : Int32)
+  NamespaceCollision(String)
+  NonFinitePlayerState
+  MissingChunk(cx~ : Int32, cz~ : Int32)
+  QuarantinedChunk(cx~ : Int32, cz~ : Int32, reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LodTier {
+  tier_id : Int32
+  min_distance : Double
+  layer_mask : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LoopMode {
+  ClampOnce
+  Repeat
+  PingPong
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Mat4 {
+  m : Array[Double]
+}
+pub fn Mat4::from_column_major(Array[Double]) -> Self?
+pub fn Mat4::from_trs(Trs) -> Self?
+pub fn Mat4::identity() -> Self
+pub fn Mat4::invert(Self) -> Self?
+pub fn Mat4::invert_affine(Self) -> Self?
+pub fn Mat4::mul(Self, Self) -> Self
+pub fn Mat4::transform_point(Self, Vec3) -> Vec3
+pub fn Mat4::transform_point_projective(Self, Vec3) -> (Vec3, Double)?
+pub fn Mat4::write_f32_into(Self, FixedArray[Float], Int32) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MixerActionConfig {
+  action_id : String
+  state_name : String
+  loop_mode : LoopMode
+  weight : Double
+  start_time : RationalClock
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MixerEvalResult {
+  pose : Pose
+  sample_time : RationalClock
+  active_state : String
+  normalized_weights : Array[(String, Double)]
+  weight_sum : Double
+  pose_bytes : Bytes
+  pose_hash_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MorphTargetDeltaBounds {
+  min_delta : Vec3
+  max_delta : Vec3
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MotionEvalResult {
+  ik : IkResult
+  character_world_root : Vec3
+  extracted_delta : Vec3
+  local_skeleton_root : Vec3
+  root_motion_applications : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParticleState {
+  position : Vec3
+  velocity : Vec3
+  age : Double
+  lifetime : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Pose {
+  clip_id : String
+  sample_time : RationalClock
+  local_trs : Array[Trs]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PosedBoundsResult {
+  pose_revision : Int32
+  bind_world_aabb : Aabb
+  morphed_local_aabb : Aabb
+  posed_world_aabb : Aabb
+  expanded_beyond_bind : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProceduralGridMesh {
+  segments_u : Int32
+  segments_v : Int32
+  vertex_count : Int32
+  index_count : Int32
+  positions : Array[Double]
+  normals : Array[Double]
+  uvs : Array[Double]
+  indices : Array[Int32]
+  bounds : Aabb
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Quat {
+  x : Double
+  y : Double
+  z : Double
+  w : Double
+}
+pub fn Quat::from_axis_angle(Vec3, Double) -> Self?
+pub fn Quat::identity() -> Self
+pub fn Quat::is_finite(Self) -> Bool
+pub fn Quat::new(Double, Double, Double, Double) -> Self
+pub fn Quat::norm_sq(Self) -> Double
+pub fn Quat::normalize(Self) -> Self?
+pub fn Quat::slerp(Self, Self, Double) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QuatTrack {
+  node_idx : Int32
+  mode : InterpolationMode
+  times : Array[RationalClock]
+  values : Array[Quat]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RationalClock {
+  num : Int64
+  den : Int64
+}
+pub fn RationalClock::add(Self, Self) -> Self
+pub fn RationalClock::compare(Self, Self) -> Int32
+pub fn RationalClock::from_frame(Int32, Int32, Int32) -> Result[Self, AnimationError]
+pub fn RationalClock::new(Int64, Int64) -> Self
+pub fn RationalClock::sub(Self, Self) -> Self
+pub fn RationalClock::to_seconds(Self) -> Double
+pub fn RationalClock::zero() -> Self
+
+pub struct RationalTimelineClock {
+  // private fields
+}
+pub fn RationalTimelineClock::advance(Self, RationalClock) -> Result[RationalClock, AnimationError]
+pub fn RationalTimelineClock::current_time(Self) -> RationalClock
+pub fn RationalTimelineClock::is_paused(Self) -> Bool
+pub fn RationalTimelineClock::new() -> Self
+pub fn RationalTimelineClock::pause(Self) -> Unit
+pub fn RationalTimelineClock::resume_clock(Self) -> Unit
+pub fn RationalTimelineClock::revision(Self) -> Int32
+pub fn RationalTimelineClock::seek(Self, RationalClock) -> Result[RationalClock, AnimationError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Ray {
+  origin : Vec3
+  direction : Vec3
+  t_min : Double
+  t_max : Double
+}
+pub fn Ray::new(Vec3, Vec3, t_min? : Double, t_max? : Double) -> Result[Self, SpatialError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RayHit {
+  object_id : Int32
+  primitive_id : Int32
+  instance_id : Int32
+  distance : Double
+  point : Vec3
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RayTrianglePrimitive {
+  object_id : Int32
+  primitive_id : Int32
+  instance_id : Int32
+  layer_mask : UInt32
+  v0 : Vec3
+  v1 : Vec3
+  v2 : Vec3
+}
+pub fn RayTrianglePrimitive::bounds(Self) -> Aabb
+pub fn RayTrianglePrimitive::centroid(Self) -> Vec3
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SceneEdit {
+  Reparent(node_id~ : Int32, new_parent_id~ : Int32?)
+  ReparentByIndex(node_idx~ : Int32, new_parent_idx~ : Int32)
+  SetLocalTrs(node_id~ : Int32, trs~ : Trs)
+  AddNode(node_id~ : Int32, parent_id~ : Int32?, trs~ : Trs)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SceneError {
+  DuplicateNodeId(Int32)
+  UnknownParent(node_idx~ : Int32, parent_idx~ : Int32)
+  SelfParent(node_idx~ : Int32)
+  CycleDetected(node_idx~ : Int32)
+  NonFiniteTransform(node_idx~ : Int32)
+  ZeroQuaternion(node_idx~ : Int32)
+  ArrayLengthMismatch(String)
+  UnknownNodeId(Int32)
+  RevisionExhausted(Int32)
+  NodeCountExceeded(Int32)
+}
+
+pub struct SceneGraph {
+  // private fields
+}
+pub fn SceneGraph::apply_batch(Self, Array[SceneEdit]) -> Result[Int32, SceneError]
+pub fn SceneGraph::apply_edit(Self, SceneEdit) -> Result[Int32, SceneError]
+pub fn SceneGraph::apply_edit_batch(Self, Array[SceneEdit]) -> Result[Int32, SceneError]
+pub fn SceneGraph::cached_world_transforms(Self) -> Array[Mat4]
+pub fn SceneGraph::dirty_flags(Self) -> Array[Bool]
+pub fn SceneGraph::evaluate_dirty_transforms(Self) -> Result[(Array[Mat4], Int32), SceneError]
+pub fn SceneGraph::evaluate_dirty_transforms_detailed(Self) -> Result[DirtyTransformEvalReport, SceneError]
+pub fn SceneGraph::evaluate_world_transforms(Self) -> Result[Array[Mat4], SceneError]
+pub fn SceneGraph::evaluate_world_transforms_packed(Self) -> Result[FixedArray[Float], SceneError]
+pub fn SceneGraph::from_snapshot(SceneSnapshot, revision_ceiling? : Int32) -> Result[Self, SceneError]
+pub fn SceneGraph::node_count(Self) -> Int32
+pub fn SceneGraph::revision(Self) -> Int32
+pub fn SceneGraph::snapshot(Self) -> SceneSnapshot
+pub fn SceneGraph::topo_order(Self) -> Array[Int32]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SceneSnapshot {
+  revision : Int32
+  node_ids : Array[Int32]
+  parent_indices : Array[Int32]
+  local_trs : Array[Trs]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SimComparison {
+  equivalent : Bool
+  hashes_equal : Bool
+  springs_report : CompareReport
+  ik_report : CompareReport
+  particles_report : CompareReport
+  voxel_mesh_report : CompareReport
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SimConfig {
+  seed : UInt32
+  fixed_dt : RationalClock
+  gravity : Vec3
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SimInitialState {
+  springs : Array[SpringBody]
+  particles : Array[ParticleState]
+  voxels : VoxelGrid
+  ik_profile : IkChainProfile
+  ik_root : Vec3
+  ik_rest_angles : Array[Double]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SimOutput {
+  ticks_executed : Int32
+  spring_positions_f32 : FixedArray[Float]
+  ik_joint_positions_f32 : FixedArray[Float]
+  particle_states_f32 : FixedArray[Float]
+  voxel_mesh_u32 : FixedArray[UInt32]
+  canonical_hash_sha256 : String
+  canonical_hash_fnv32 : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SimTickInput {
+  ik_target : Vec3
+  spring_anchor_offset : Vec3
+  voxel_edit : (Int32, Int32, Int32, UInt32)?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SkinBinding {
+  skin_id : String
+  joint_node_indices : Array[Int32]
+  inverse_bind_matrices : Array[Mat4]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SkinPalette {
+  skin_id : String
+  joint_count : Int32
+  matrices : Array[Mat4]
+  packed_f32 : FixedArray[Float]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SpatialError {
+  NonFiniteInput(String)
+  InvalidProjectionParams(String)
+  InvalidMatrix(String)
+  InvalidBounds(String)
+  InvalidRay(String)
+  InvalidLodConfig(String)
+  InvalidDrawItem(String)
+  InvalidMorphConfig(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpringBody {
+  position : Vec3
+  prev_position : Vec3
+  anchor : Vec3
+  stiffness : Double
+  damping : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TerrainBlockEdit {
+  cx : Int32
+  cz : Int32
+  x : Int32
+  y : Int32
+  z : Int32
+  block_id : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TransitionRule {
+  from_state : String
+  to_state : String
+  guard_name : String
+  duration : RationalClock
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Trs {
+  translation : Vec3
+  rotation : Quat
+  scale : Vec3
+}
+pub fn Trs::identity() -> Self
+pub fn Trs::new(Vec3, Quat, Vec3) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V2LegacySave {
+  world_id : String
+  terrain_seed : UInt32
+  chunk_coords : Array[(Int32, Int32)]
+  terrain_edits : Array[TerrainBlockEdit]
+  inventory : Array[InventorySlot]
+  player_pos : Vec3
+  player_yaw : Double
+  player_pitch : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V3WorldSnapshot {
+  format_version : Int32
+  origin_version : Int32
+  world_id : String
+  terrain_seed : UInt32
+  terrain_edits : Array[TerrainBlockEdit]
+  inventory : Array[InventorySlot]
+  player_pos : Vec3
+  player_yaw : Double
+  player_pitch : Double
+  chunk_revisions : Array[(Int32, Int32, UInt64)]
+  durable_revision : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec3 {
+  x : Double
+  y : Double
+  z : Double
+}
+pub fn Vec3::add(Self, Self) -> Self
+pub fn Vec3::distance(Self, Self) -> Double
+pub fn Vec3::dot(Self, Self) -> Double
+pub fn Vec3::is_finite(Self) -> Bool
+pub fn Vec3::length(Self) -> Double
+pub fn Vec3::length_sq(Self) -> Double
+pub fn Vec3::lerp(Self, Self, Double) -> Self
+pub fn Vec3::new(Double, Double, Double) -> Self
+pub fn Vec3::one() -> Self
+pub fn Vec3::scale(Self, Double) -> Self
+pub fn Vec3::sub(Self, Self) -> Self
+pub fn Vec3::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec3Track {
+  node_idx : Int32
+  mode : InterpolationMode
+  times : Array[RationalClock]
+  values : Array[Vec3]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VertexAttributeDesc {
+  name : String
+  location : Int32
+  offset : Int32
+  elem_bytes : Int32
+  divisor : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VertexLayoutValidation {
+  stride : Int32
+  vertex_count : Int32
+  buffer_bytes : Int32
+  max_end_byte : Int32
+  attribute_end_bytes : Array[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ViewFrustum {
+  planes : Array[FrustumPlane]
+}
+pub fn ViewFrustum::intersects_aabb(Self, Aabb) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VoxelGrid {
+  dim : Int32
+  cells : Array[UInt32]
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,63 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "anim-principles",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "principles-pose-audit"
+    ],
+    "supporting_triggers": [
+      "pose-quality",
+      "unranked-stylized-motion"
+    ],
+    "domain": "craft-principles",
+    "stage": "review",
+    "rank": 20
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "principles_checklist",
+    "arc_samples_m",
+    "silhouette_scores"
+  ],
+  "outputs": [
+    "principles-review-checklist"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-PRIN-01",
+      "metric": "twelve_principles_checklist_ratio",
+      "unit": "ratio",
+      "operator": "==",
+      "threshold": 1,
+      "description": "All twelve animation principles carry explicit measured or reviewer checklist entries."
+    },
+    {
+      "criterion_id": "CRIT-PRIN-02",
+      "metric": "arc_deviation_max_m",
+      "unit": "m",
+      "operator": "<=",
+      "threshold": 0.03,
+      "description": "Maximum Euclidean deviation of limb path from the reference arc remains at or below 0.03 m."
+    },
+    {
+      "criterion_id": "CRIT-PRIN-03",
+      "metric": "silhouette_readability_score",
+      "unit": "ratio",
+      "operator": ">=",
+      "threshold": 0.85,
+      "description": "Minimum key-pose silhouette readability score meets or exceeds 0.85."
+    }
+  ]
+}

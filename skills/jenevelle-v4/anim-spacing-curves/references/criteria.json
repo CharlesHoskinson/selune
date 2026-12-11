@@ -1,0 +1,55 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "anim-spacing-curves",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "spacing-curve-analysis"
+    ],
+    "supporting_triggers": [
+      "spacing-curve-fidelity",
+      "key-reduction-check"
+    ],
+    "domain": "curves-and-spacing",
+    "stage": "spline",
+    "rank": 30
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "sample_rate",
+    "dense_positions_m",
+    "reduced_positions_m"
+  ],
+  "outputs": [
+    "spacing-curve-metric-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-SPACE-01",
+      "metric": "max_jerk_mps3",
+      "unit": "m/s^3",
+      "operator": "<=",
+      "threshold": 180,
+      "description": "Peak third-order finite-difference jerk stays at or below 180.0 m/s^3."
+    },
+    {
+      "criterion_id": "CRIT-SPACE-02",
+      "metric": "pose_reduction_error_mm",
+      "unit": "mm",
+      "operator": "<=",
+      "threshold": 4,
+      "description": "Maximum pose deviation introduced by key reduction stays at or below 4.0 mm."
+    }
+  ]
+}

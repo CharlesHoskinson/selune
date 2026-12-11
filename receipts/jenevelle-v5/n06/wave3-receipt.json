@@ -1,0 +1,315 @@
+{
+  "schema": "jenevelle-v5-wave3-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 3,
+  "task_id": "N06-C",
+  "cell_id": "worker-06",
+  "branch": "jenevelle-v5-dev",
+  "git_head": "d78cda78ecd85953fcfa4ad52bc558efcfb4e4fe",
+  "git_tree": "dc3a0655448b8f51a78d2f8cb1039bcc51d178fb",
+  "working_tree_dirty": true,
+  "capability": "hdr-post-processing-and-lookdev",
+  "requirements_covered": [
+    "SWB5-068",
+    "SWB5-069",
+    "SWB5-070",
+    "SWB5-071"
+  ],
+  "audit_findings_addressed": [
+    "SPEC-R2-M01",
+    "WD-SF-003",
+    "WD-SF-004",
+    "WD-SF-008",
+    "WD-PY-001",
+    "WD-ATTR-002",
+    "V5-R1-H04"
+  ],
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "write_grant_paths": [
+    "libs/jenevelle/v5_lookdev",
+    "tools/jenevelle-v5-lookdev",
+    "receipts/jenevelle-v5/n06"
+  ],
+  "frozen_envelope_immutability": {
+    "path": "tools/jenevelle-v5-lookdev/frozen-envelope.json",
+    "canonical_sealed_sha256": "ad68f3e6ae103850118a9dc32889cd7f3b341dad17071ed38762a4dba38c1a42",
+    "verified_after_candidate_eval_sha256": "ad68f3e6ae103850118a9dc32889cd7f3b341dad17071ed38762a4dba38c1a42",
+    "immutable_untouched": true,
+    "candidate_contamination": false,
+    "frozen_before_candidate_comparison": true
+  },
+  "v5_r1_h04_remediation": {
+    "finding_id": "V5-R1-H04",
+    "status": "passed",
+    "display_canonicalization_contract": "top_left_rgb8_960x540_1555200_bytes + deterministic metadata-free encodeRgbPng (zero Blender tEXt/RenderTime chunks)",
+    "b0_linear_exact_matches": "10/10",
+    "b0_display_rgb8_exact_matches": "10/10",
+    "b0_display_png_exact_matches": "10/10",
+    "all_10_references_verified_before_scoring": true,
+    "observed_hashes_passed_to_moonbit_scorer": true,
+    "display_reference_mismatch_negative_control": {
+      "eval_1pixel_flip_refused": true,
+      "runner_1hash_mutation_refused": true,
+      "error_kind": "ReferenceDigestMismatch"
+    },
+    "independent_capture_identity_gating": {
+      "reference_source": "blender_5_3_0_bpy_scene_sidecar",
+      "candidate_source": "jenevelle_v5_webgl2_live_state",
+      "kernel": "hoskinson/jenevelle/v5_proofs::capture_identity_equal",
+      "positive_pairs_admitted": 10,
+      "live_degraded_identity_refusals": 6,
+      "negative_tonemapper_mismatches_refused": 10
+    }
+  },
+  "integrated_candidate_evaluation": {
+    "artifact_path": "tools/jenevelle-v5-lookdev/candidate-evaluation.json",
+    "evaluator_script": "tools/jenevelle-v5-lookdev/eval-v5-candidate.mjs",
+    "candidate_renderer": "tools/jenevelle-v5-lookdev/v5-candidate-gl.mjs",
+    "ephemeral_http_port": true,
+    "browser_version": "Chromium 156.0.8078.4",
+    "compiled_v5_browser_bridge_sha256": "fa124b57186735540445024a5a940d0fefdec47fbeb4ff802f8c3e623655c9f7",
+    "compiled_v5_browser_bridge_brotli_bytes": 96133,
+    "pre_import_deferred_requests": 0,
+    "csp_violations": 0,
+    "console_errors": 0,
+    "page_errors": 0,
+    "webgl2_gl_errors": 0,
+    "blender_b0_linear_bit_exact_matches": "10/10",
+    "blender_b0_display_rgb8_bit_exact_matches": "10/10",
+    "blender_b0_display_png_bit_exact_matches": "10/10",
+    "cycles_checks_passed": "36/36",
+    "eevee_checks_passed": "36/36",
+    "total_candidate_checks_passed": "72/72",
+    "live_degraded_negative_controls_rejected": "10/10",
+    "live_identity_pairs_admitted": 10,
+    "live_identity_mismatches_refused": 10,
+    "live_degraded_identity_refusals": 6,
+    "verdict": "passed"
+  },
+  "rc4_round_trip_preservation_swb5_071": {
+    "glb_path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb",
+    "glb_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+    "clip_id": "walk_cycle_01",
+    "blender_version": "5.3.0",
+    "browser": "Brave 158.1.100.62 (Chromium 158.0.8127.108)",
+    "backend": "webgl2",
+    "rational_samples_verified": [
+      "0/24",
+      "6/24",
+      "12/24",
+      "18/24"
+    ],
+    "max_joint_pos_err_m": 5.81340958893072e-7,
+    "joint_pos_tolerance_m": 0.005,
+    "max_joint_rot_err_rad": 4.2146848510894035e-8,
+    "min_silhouette_iou": 0.9849959127706142,
+    "silhouette_iou_tolerance": 0.9,
+    "max_silhouette_chamfer_px": 0.41592383513748177,
+    "max_bbox_delta_px": 1,
+    "v4_publish_negative_controls_ok": true,
+    "v5_lookdev_negative_controls_ok": true,
+    "verdict": "passed"
+  },
+  "runner_entrypoint": {
+    "path": "tools/jenevelle-v5-lookdev/run-lookdev-req.mjs",
+    "executable": true,
+    "supports_req_flag_and_positional": true,
+    "delegated_by": "openspec/changes/jenevelle-v5/checks/acceptance/hdr-post-processing-and-lookdev",
+    "openspec_requirement_checks_verified": true,
+    "requirement_outcomes": {
+      "SWB5-068": {
+        "verdict": "passed",
+        "tier": "L0",
+        "exit_code": 0,
+        "openspec_exit_code": 0,
+        "positive_pairs_admitted": 5,
+        "negative_14field_refusals": 14,
+        "live_independent_admitted": 10,
+        "live_degraded_refusals": 6,
+        "kernel": "hoskinson/jenevelle/v5_proofs::capture_identity_equal"
+      },
+      "SWB5-069": {
+        "verdict": "passed",
+        "tier": "L0",
+        "exit_code": 0,
+        "openspec_exit_code": 0,
+        "b0_linear": "10/10",
+        "b0_display_rgb8": "10/10",
+        "b0_display_png": "10/10",
+        "cycles_passed": "36/36",
+        "eevee_passed": "36/36",
+        "degraded_rejected": "10/10",
+        "csp_violations": 0,
+        "frozen_envelope_immutable": true
+      },
+      "SWB5-070": {
+        "verdict": "passed",
+        "tier": "L0",
+        "exit_code": 0,
+        "openspec_exit_code": 0,
+        "cycles_envelopes_replayed": "36/36",
+        "eevee_envelopes_replayed": "36/36",
+        "clean_reference_passes": 72,
+        "fault_detections": 72,
+        "distinct_pinned_faults_verified": 9,
+        "false_passes": 0,
+        "unmapped_rois": 0,
+        "negative_controls_passed": 5
+      },
+      "SWB5-071": {
+        "verdict": "passed",
+        "tier": "L0",
+        "exit_code": 0,
+        "openspec_exit_code": 0,
+        "frames_replayed": 4,
+        "max_joint_pos_err_m": 5.81340958893072e-7,
+        "min_silhouette_iou": 0.9849959127706142,
+        "rc4_negative_controls_verified": 4
+      },
+      "SWB5-999": {
+        "verdict": "failed",
+        "tier": "L0",
+        "exit_code": 64,
+        "reason": "invalid_requirement_id_refused"
+      }
+    }
+  },
+  "wd_sf_008_kernel_binding": {
+    "status": "passed",
+    "imported_package": "hoskinson/jenevelle/v5_proofs",
+    "imported_symbol": "capture_identity_equal",
+    "production_call_site": "libs/jenevelle/v5_lookdev/calibration_schema.mbt:615",
+    "enclosing_function": "validate_capture_pair_identity",
+    "moon_ide_analyze_line": "pub fn capture_identity_equal(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool  // usage: 13 (12 in test)",
+    "non_test_production_references": 1,
+    "unused_import_warnings": 0
+  },
+  "test_summary": {
+    "package": "hoskinson/jenevelle/v5_lookdev",
+    "targets_checked": [
+      "js",
+      "native",
+      "wasm-gc"
+    ],
+    "mbti_cross_target_parity": "passed",
+    "per_target": {
+      "js": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "total": 15,
+        "passed": 15,
+        "failed": 0
+      },
+      "native": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "total": 15,
+        "passed": 15,
+        "failed": 0
+      },
+      "wasm-gc": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "total": 15,
+        "passed": 15,
+        "failed": 0
+      }
+    },
+    "total_test_executions": 45,
+    "total_passed": 45,
+    "total_failed": 0
+  },
+  "hygiene": {
+    "py_files_in_repo": 0,
+    "moon_pkg_json_files": 0,
+    "wd_attr_002_hits": 0,
+    "scratch_dir": "/home/charl/.cache/ai-scratch/v5-r1-h04-n06",
+    "scratch_freed": "226M",
+    "scratch_cleaned": true
+  },
+  "commands_run": [
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 V5_LOOKDEV_SCRATCH=/home/charl/.cache/ai-scratch/v5-r1-h04-n06/freeze node tools/jenevelle-v5-lookdev/capture-and-freeze.mjs",
+      "cwd": ".",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 V5_LOOKDEV_W3_SCRATCH=/home/charl/.cache/ai-scratch/v5-r1-h04-n06/eval node tools/jenevelle-v5-lookdev/eval-v5-candidate.mjs",
+      "cwd": ".",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "node tools/jenevelle-v5-lookdev/run-lookdev-req.mjs --req SWB5-068|SWB5-069|SWB5-070|SWB5-071",
+      "cwd": ".",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v5/checks/requirement hdr-post-processing-and-lookdev SWB5-068|SWB5-069|SWB5-070|SWB5-071",
+      "cwd": ".",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "node tools/jenevelle-v5-lookdev/run-lookdev-req.mjs SWB5-999",
+      "cwd": ".",
+      "exit_code": 64,
+      "verdict": "passed"
+    },
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 moon check --frozen --deny-warn --no-mbti --target {js,native,wasm-gc} v5_lookdev",
+      "cwd": "libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 moon test --frozen --deny-warn --target {js,native,wasm-gc} v5_lookdev",
+      "cwd": "libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 moon info --frozen --target js --target native --target wasm-gc v5_lookdev",
+      "cwd": "libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 moon ide analyze --no-check --target js v5_proofs",
+      "cwd": "libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    }
+  ],
+  "files_sha256": {
+    "libs/jenevelle/v5_lookdev/moon.pkg": "42f34d4eaed8444bef5810e116fa686286b84e739c3f8ccc3f0f9e896f2e10dd",
+    "libs/jenevelle/v5_lookdev/types.mbt": "4ff5f9d18dc0de71a84b822e1420d83d24312dc821111166958fb9400ec4fc63",
+    "libs/jenevelle/v5_lookdev/calibration_schema.mbt": "2ed058b70b8d1c62f41ca76e2b2959867736f5d6850e4d99059b7740ca4f99a2",
+    "libs/jenevelle/v5_lookdev/metrics_engine.mbt": "dc73c0058afe3069010b5945323737fead49b4d6963435e481435da2011e6377",
+    "libs/jenevelle/v5_lookdev/v5_lookdev_wbtest.mbt": "4f2d0ab99ea0d9757fc5b26cc48d7f68007efede812170d4f36d212d1c823153",
+    "libs/jenevelle/v5_lookdev/pkg.generated.mbti": "f15c8efb2ec2e746376432fc93b029fb0081fdc634a4bc591c366bb334fbab85",
+    "libs/jenevelle/v5_lookdev/js_export/moon.pkg": "1f9778430819ac0855e1ddc42cd27e943d54dccca9554063d9e120c638f1ba40",
+    "libs/jenevelle/v5_lookdev/js_export/exports.mbt": "9ac96bb5f5f3f68e013fb5ace8c30518daac45f83d10da428298d04748bef54f",
+    "libs/jenevelle/v5_lookdev/js_export/pkg.generated.mbti": "408e4bb42bcca41a35be2b46fb473241b9ca23ef561688955ead10d286fbf9ce",
+    "tools/jenevelle-v5-lookdev/calibration-procedure.json": "0d6b146343fd364f77f89902385a47f035f1840ba4bdde92a7e412e873f660d3",
+    "tools/jenevelle-v5-lookdev/profile-amendment.json": "3c83f9ba29a9e07f99e6780e6d256bfc13e93f3988e3d10e9271f328f78183d3",
+    "tools/jenevelle-v5-lookdev/capture-and-freeze.mjs": "23cec843214147ecb66714a0f2837bac4e00f6b481024a6949b663901ebf008b",
+    "tools/jenevelle-v5-lookdev/frozen-envelope.json": "ad68f3e6ae103850118a9dc32889cd7f3b341dad17071ed38762a4dba38c1a42",
+    "tools/jenevelle-v5-lookdev/v5-candidate-gl.mjs": "7033c75a91e4a3d779516222e5da4fe1b5244179513d27f5749894b4264457c9",
+    "tools/jenevelle-v5-lookdev/eval-v5-candidate.mjs": "29e6f29e2206b811a5b3c7a7a24273c4c5bd17aaf0ef3630e4ad7249df4d6bab",
+    "tools/jenevelle-v5-lookdev/candidate-evaluation.json": "01ec67111b065469a952152f15c88568e1aa4f4019cff657e62c8493c2fbbd6e",
+    "tools/jenevelle-v5-lookdev/run-lookdev-req.mjs": "bbcd417c26580aa067e037e6d9fdc0ab3921b4d1a7fdf1bfaebb777e358e3f0c",
+    "libs/jenevelle/v5_proofs/pkg.generated.mbti": "0795149d96ab5c1865920a390b8fe0e50dcb7f9a07bf3eff9d8108140120783e",
+    "libs/jenevelle/v5_proofs/v5_kernels.mbt": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19",
+    "tools/jenevelle-v5-qa/material/fixture-schema.json": "7794131c345797f6e9b559095f5691f01f3bc7ae45a943b1ca9b73e4d6fea472",
+    "tools/jenevelle-v5-qa/lighting/shadow-profile.json": "aca5c4735e7112b1231adeacfb1bf04e626b4e9d40a2c0a8be935a8687d6900f",
+    "tools/jenevelle-v5-qa/ibl/rgbe-fixtures.json": "b269379892a62725c300459b3e39f3f7812d0ac7fdff248475665c6502271cfe",
+    "tools/jenevelle-v5-qa/postfx/post-fixture-schema.json": "85b93616fefabff2ce0f8bc85f92b7e4f1901261071db3fd638a381014e7bb2f",
+    "tools/jenevelle-v5-qa/shader/abi-descriptor.json": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146",
+    "tools/jenevelle-v5-qa/browser-harness.mjs": "446365c984eae2098127ee0aba098a4bac893dbe01b8ef42f06320100b988fb1",
+    "tools/jenevelle-v5-qa/server.mjs": "55d9818e248b6dcd3e40f6dc4f9f7b3d40d18ea44a8436c2d7ad70c23d2d3e4a"
+  }
+}

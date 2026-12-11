@@ -1,0 +1,89 @@
+{
+  "schema": "jenevelle-v4-worker-receipt/4",
+  "task_id": "R4-N10-BROWSER",
+  "worker": "worker-10",
+  "run_id": "jenevelle-v4-impl-20261206",
+  "closed_findings": [
+    "R1-H03",
+    "R1-H04",
+    "R1-M03",
+    "R2-H01",
+    "R2-H02",
+    "R2-H03",
+    "R2-H04",
+    "R2-M01",
+    "R3-H03",
+    "R3-M01"
+  ],
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "generated_at": "2026-12-07T00:10:25.081Z",
+  "package": "hoskinson/jenevelle/v4_browser",
+  "bridge_package": "hoskinson/jenevelle/v4_browser/bridge",
+  "pinned_revision_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+  "asymmetric_rig_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+  "asymmetric_rig_meta_sha256": "e5da48d1c182de7c9427af045d343fa125581081e16372a128f9bc3fc8645020",
+  "v4_runtime_wasm_sha256": "5c3616efe3ef269bf9f8b5095887e3c1c9b543fe9227a16d57b0ab95b95a2e85",
+  "v4_browser_bridge_sha256": "fb66708cd7a1b662e19b44d7d020504de69ee1d510f66688d38cb14b9e99d4f8",
+  "moonbit_verification": {
+    "v4_browser": {
+      "js": {
+        "check": "passed",
+        "test": "passed",
+        "total": 11,
+        "passed": 11,
+        "failed": 0
+      },
+      "native": {
+        "check": "passed",
+        "test": "passed",
+        "total": 11,
+        "passed": 11,
+        "failed": 0
+      },
+      "wasm-gc": {
+        "check": "passed",
+        "test": "passed",
+        "total": 11,
+        "passed": 11,
+        "failed": 0
+      }
+    },
+    "v4_browser_bridge": {
+      "js": {
+        "check": "passed",
+        "test": "passed",
+        "total": 2,
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    "release_artifacts": {
+      "browser_bridge_js": {
+        "path": "/home/charl/.cache/ai-scratch/v4-r4-n10/js/release/build/v4_browser/bridge/bridge.js",
+        "bytes": 1370195,
+        "sha256": "fb66708cd7a1b662e19b44d7d020504de69ee1d510f66688d38cb14b9e99d4f8"
+      },
+      "wasm_gc_runtime": {
+        "path": "/home/charl/.cache/ai-scratch/v4-r4-n10/wasm-gc/release/build/v4_bench/v4_bench.wasm",
+        "bytes": 14758,
+        "sha256": "5c3616efe3ef269bf9f8b5095887e3c1c9b543fe9227a16d57b0ab95b95a2e85"
+      }
+    },
+    "mbti_fresh": true
+  },
+  "files_sha256": {
+    "libs/jenevelle/v4_browser/bridge/exports.mbt": "513017835d6e3251a7c4cf0f6d302229e9e008277421b11cda1e1fff45937d8b",
+    "libs/jenevelle/v4_browser/bridge/moon.pkg": "d7f8646e775fc1c825bd5017184c8cb38adb0ff43f754921df62a9dbb3063625",
+    "libs/jenevelle/v4_browser/bridge/pkg.generated.mbti": "2ff3ee85accb1dd9560a85cd2d30e92212ab6ca6bfccaf9c5bc242641bdc5005",
+    "libs/jenevelle/v4_browser/bridge/runtime_pipeline_wbtest.mbt": "4eb5dc97f258dc5607309bebc4509b092d180fd0a564fcfa2510f7e08a29fbf2",
+    "libs/jenevelle/v4_browser/bridge/runtime_pipeline.mbt": "c73aa276996883d27b963426d816df47cc153d47d2b82cce17eae6b0e5812c80",
+    "libs/jenevelle/v4_browser/evidence_icons.mbt": "dbabf378988a719b83a32a99b54dfa68846e2513eb8fc43f7e93d305a797cd14",
+    "libs/jenevelle/v4_browser/moon.pkg": "821ee1b2f2b5cf95a32c071458e84507625f684a011a2621d5ccbc4f4033b9ab",
+    "libs/jenevelle/v4_browser/pkg.generated.mbti": "d0b5131f24faea80e24ba6f05afd1b7f014c1d48b5f92d9c9b630731b6e995c3",
+    "libs/jenevelle/v4_browser/ssr.mbt": "7cd8a07f288cd53afcbf032a7042eb2305ae2e2030e90622087261a2e4276761",
+    "libs/jenevelle/v4_browser/state_events.mbt": "b5d580b13161f89151e8c1154ee753184a2356751d4dc380be8270269cdf49e2",
+    "libs/jenevelle/v4_browser/tokens.mbt": "e5bfd4a1a57b4c30abbde74fbbeef345e966357590a02b57f788f8b4f80aa1d1",
+    "libs/jenevelle/v4_browser/v4_browser_wbtest.mbt": "ec40869c298cf13bd470824a9cdaea68646c2c89bf93a9563942f4f85208d187"
+  }
+}

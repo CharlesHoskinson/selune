@@ -1,0 +1,71 @@
+{
+  "schema": "jenevelle-v6-verification-receipt/1",
+  "verified_structural_commit": "8740b15a451b7f19a0c6bb5fa2923cec2ccf33a1",
+  "verified_git_tree": "b02d7c70ffb5a4d340bc7d93e8c5b4c3643ba24d",
+  "verified_libs_jenevelle_subtree": "8aaf91dd2680175aa714625dbf7bef9114f605c1",
+  "artifacts": {
+    "v6_bridge_mjs_sha256": "70a002a998589feb67f0c35f7e16c83ac5d0f30ce33779183317404b39698565",
+    "shader_digests_json_sha256": "6dd7ea46d1ecde327a03172598d348f1ee542a5bf72eb614f53e371c3d3bbc46",
+    "drwatt_verify_receipt_sha256": "fbcb9ded58f954f2a1b6ba8ef90ecf9a60e59432ff68b95727de616546415105",
+    "quint_suite_receipt_sha256": "1cab668f872deefc27e91ea9a1af7e5b1042e43f9f8bd82d93579797121d85c1"
+  },
+  "gates": {
+    "drwatt_verify": {
+      "root": "libs/jenevelle",
+      "verified": true,
+      "state": "VERIFIED",
+      "passed": 90,
+      "failed": 0,
+      "tiers": {
+        "L0": 69,
+        "L1": 9,
+        "L2": 12
+      },
+      "production_digest_prefix": "c871ebb4f85e223ff3b6081695bbb2d26f6d5c60"
+    },
+    "moon_check_targets": {
+      "native": "passed",
+      "js": "passed",
+      "wasm_gc": "passed"
+    },
+    "moon_test": {
+      "passed": 579,
+      "failed": 0
+    },
+    "moon_prove_dual_prelude": {
+      "package": "v6_proofs",
+      "math_int_goals_proved": 56,
+      "machine_int_goals_proved": 56,
+      "uncached": true
+    },
+    "quint": {
+      "version": "0.35.0",
+      "mode": "bounded_simulation_seeded",
+      "apalache_usable": false,
+      "typechecked": 12,
+      "invariants_passed": 9,
+      "witnesses_reached": 9,
+      "mutants_killed": 9,
+      "isolation_matrix_passed": 27
+    },
+    "mars_check_fresh": {
+      "ledgers_passed": 25,
+      "ledgers_failed": 0,
+      "stale_sources": 0
+    },
+    "chromium_runtime_smoke": {
+      "ok": true,
+      "adapter_class": "software_webgl2",
+      "webgpu_adapter_class": "software_webgpu",
+      "qualified_hardware": false,
+      "csp_violations": 0,
+      "console_errors": 0,
+      "gl_errors": 0,
+      "file_demo_bundled": true
+    },
+    "hardware_gpu_qualification": {
+      "status": "unknown",
+      "reason": "WSL2 headless Linux Chromium exposes software SwiftShader only; native physical GPU run deferred"
+    }
+  }
+}

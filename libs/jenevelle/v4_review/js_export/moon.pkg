@@ -1,0 +1,15 @@
+supported_targets = "js"
+
+pkgtype(kind: "foreign_library")
+
+import {
+  "hoskinson/jenevelle/v4_review" @rev,
+}
+
+options(
+  link: {
+    "js": {
+      "format": "esm",
+    },
+  },
+)

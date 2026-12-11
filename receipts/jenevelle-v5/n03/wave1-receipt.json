@@ -1,0 +1,169 @@
+{
+  "schema": "jenevelle-v5-worker-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 1,
+  "task_id": "N03-A",
+  "cell_id": "worker-03",
+  "worker_role": "N03",
+  "generated_utc": "2026-12-07T04:09:16Z",
+  "git_base_commit": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_base_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "scope_note": "Wave 1 interface and profile freeze (N03-A) at L0 unit/contract scope. Freezes libs/jenevelle/v5_lighting types, 80 B (5 vec4) light ABI, deterministic LightList selection, 3-cascade CSM practical split (lambda=0.5) profile, spot/6-face point projections, ShadowPlan dependency descriptors, per-backend/per-depth-format shadow-profile.json bias and negative controls, and the Wave 1 WD-SF-003 runner contract (which verifies Wave 1 contracts and exits 69 with unknown until Wave 2/3 integrated GPU/pose runtime N03-B/N03-B2 lands).",
+  "toolchain": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "moonc v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "moonrun": "moonrun 0.1.20261126 (ccd306a 2026-11-26)",
+    "threejs_reference_commit": "fd2bd09ef84abb6c80d825066d193812aed1e1e4"
+  },
+  "exclusive_write_grants": [
+    "libs/jenevelle/v5_lighting",
+    "tools/jenevelle-v5-qa/lighting",
+    "openspec/changes/jenevelle-v5/checks/acceptance/lighting-and-shadow-maps",
+    "receipts/jenevelle-v5/n03"
+  ],
+  "deliverables": {
+    "libs/jenevelle/v5_lighting/moon.pkg": {
+      "sha256": "8a21a0834ae7c999e73164a4b0f377edb9940bed0ebacb2be19fc49817bf10e7"
+    },
+    "libs/jenevelle/v5_lighting/types.mbt": {
+      "sha256": "32e1aeb7f370f8bce107c886b8893df1589d93db5eed82f572712b9ccd53be45"
+    },
+    "libs/jenevelle/v5_lighting/profile.mbt": {
+      "sha256": "65f88f0d0056e9dd8ad2c276de47e61c5cee3b0174eb9f62ded5596926a11181"
+    },
+    "libs/jenevelle/v5_lighting/v5_lighting_wbtest.mbt": {
+      "sha256": "e50b1a58fbb99299b7f23ba9204086f697f3eedea0aeee890f30a205baa935bb"
+    },
+    "libs/jenevelle/v5_lighting/pkg.generated.mbti": {
+      "sha256": "532c336b242710011ddae9d2148ca86b1b5b628326f5743cebe69e00655a481e",
+      "lines": 665
+    },
+    "tools/jenevelle-v5-qa/lighting/shadow-profile.json": {
+      "sha256": "aca5c4735e7112b1231adeacfb1bf04e626b4e9d40a2c0a8be935a8687d6900f"
+    },
+    "openspec/changes/jenevelle-v5/checks/acceptance/lighting-and-shadow-maps": {
+      "sha256": "a42c523d82b782d03b1d518fbcd3a08945884ed92337426165248efbe8777664",
+      "mode": "0755"
+    }
+  },
+  "moonbit_verification": {
+    "package": "hoskinson/jenevelle/v5_lighting",
+    "flags": ["--frozen", "--deny-warn"],
+    "memory_cap": "MemoryMax=5G,MemorySwapMax=2G",
+    "targets": {
+      "js": {
+        "check_no_mbti": "passed",
+        "check_with_mbti": "passed",
+        "mbti_parity": "passed",
+        "total_tests": 18,
+        "passed_tests": 18,
+        "failed_tests": 0,
+        "verdict": "passed"
+      },
+      "native": {
+        "check_no_mbti": "passed",
+        "check_with_mbti": "passed",
+        "mbti_parity": "passed",
+        "total_tests": 18,
+        "passed_tests": 18,
+        "failed_tests": 0,
+        "verdict": "passed"
+      },
+      "wasm-gc": {
+        "check_no_mbti": "passed",
+        "check_with_mbti": "passed",
+        "mbti_parity": "passed",
+        "total_tests": 18,
+        "passed_tests": 18,
+        "failed_tests": 0,
+        "verdict": "passed"
+      }
+    }
+  },
+  "runner_contract_verification": {
+    "entry_point": "openspec/changes/jenevelle-v5/checks/requirement lighting-and-shadow-maps <REQ>",
+    "runner": "openspec/changes/jenevelle-v5/checks/acceptance/lighting-and-shadow-maps",
+    "requirements_checked": [
+      "SWB5-021",
+      "SWB5-022",
+      "SWB5-023",
+      "SWB5-024",
+      "SWB5-025",
+      "SWB5-026",
+      "SWB5-027",
+      "SWB5-028",
+      "SWB5-029"
+    ],
+    "wave1_profile_and_unit_controls": "passed",
+    "integrated_runtime_verdict": "unknown",
+    "integrated_runtime_exit_code": 69,
+    "invalid_requirement_exit_code": 64
+  },
+  "controls_summary": {
+    "positive_controls_total": 9,
+    "positive_controls_passed": 9,
+    "negative_controls_total": 9,
+    "negative_controls_passed": 9,
+    "by_requirement": [
+      {
+        "requirement": "SWB5-021",
+        "positive": "Directional distance-invariance, point inverse-square + Frostbite smooth range window, and spot smoothstep cone attenuation match pinned Three.js LightUtils.js / lights_pars_begin.glsl.js",
+        "negative": "Gamma-space RGB, linear 1/d distance, and hard-cone step mutants exceed profile tolerance"
+      },
+      {
+        "requirement": "SWB5-022",
+        "positive": "Constant scene-linear ambient fill and top (+Y), bottom (-Y), and horizontal (+X) hemisphere diffuse fill match analytic 0.5*dot(n,up)+0.5 weights",
+        "negative": "Normal sign flip swaps top/bottom sky-ground patches and erroneous direct-irradiance ambient multiplication fails bound"
+      },
+      {
+        "requirement": "SWB5-023",
+        "positive": "Exact 80 B (5 vec4) LE record packing with zero reserved lanes, frustum/range culling before sort, and shuffled-input invariance under priority desc / quantized importance desc / stable ID asc tie-break with exact overflow and byte counts",
+        "negative": "Arrival-order tie-break diverges from canonical IDs, final-slot overrun fails unpack bounds check, and duplicate stable IDs return DuplicateStableId"
+      },
+      {
+        "requirement": "SWB5-024",
+        "positive": "Static platform + animated skinned masked caster selection bound to rational samples 1/60 and 15/60 advances pose bounds while preserving alpha_cutoff=0.5 and deterministic caster_id order",
+        "negative": "Reusing bind pose (0/1) at frame 15/60 returns InvalidPoseSample and skipping alpha mask alters masked_caster_count in ShadowPlan"
+      },
+      {
+        "requirement": "SWB5-025",
+        "positive": "3-cascade CSM practical split (lambda=0.5) matches Three.js CSM.js exact split distances (0.1 -> 8.7635 -> 19.8331 -> 50.0), expands for casters + 3x3 PCF, and keeps snapped light-space origin invariant across sub-texel camera shifts",
+        "negative": "Unsnapped raw center jitters across sub-texel shift while snapped remains locked; clipped final cascade loses far-receiver coverage"
+      },
+      {
+        "requirement": "SWB5-026",
+        "positive": "Independent frozen profiles for webgpu/depth32float (2048 px, bias 0.0005, slope 0.015, edge band 2.0 texels) and webgl2/DEPTH_COMPONENT24 (1024 px, bias 0.0008, slope 0.025, edge band 2.5 texels) with 9-tap fixed 3x3 PCF report 0 acne and 0 peter-panning outside edge band",
+        "negative": "Forced-zero-bias control detects >=1 acne violation and forced-excess-bias control detects >=1 peter-panning violation on BOTH pinned backend/depth-format pairs"
+      },
+      {
+        "requirement": "SWB5-027",
+        "positive": "Degraded capability profiles refuse over-layer, over-resolution, and shadow-disabled requests with typed ShadowCapabilityRefusal and declared retained_lighting_mode before allocation",
+        "negative": "Truncated 4/6 point shadow and truncated 2/3 directional CSM allocations presented as complete fail validate_shadow_plan with IncompleteLightSlices"
+      },
+      {
+        "requirement": "SWB5-028",
+        "positive": "Two 3-cascade directional casters + spot + 6-face point caster (13 total slices) produce identical canonical pass order (stable_id asc, cascades 0..2, point faces +X..-Z) under permuted inputs with all producers preceding opaque_masked_color consumer",
+        "negative": "Duplicate target_layer write fails with DuplicateLayerWrite and consumer scheduled before writes fails with ReadBeforeWrite"
+      },
+      {
+        "requirement": "SWB5-029",
+        "positive": "Spot cone perspective and 6-face point canonical projections (+X,-X,+Y,-Y,+Z,-Z) round-trip all face directions, satisfy seam adjacency across adjacent faces, map near/far exactly to WebGPU [0,1] and WebGL2 [-1,1], and apply canonical top-left vs single WebGL2 1-V render-target sampling",
+        "negative": "WebGPU using GL [-1,1] projection unchanged clips near occluder (z/w < 0) and WebGL2 extra V flip vertically inverts off-center shadow lookup"
+      }
+    ]
+  },
+  "hygiene": {
+    "zero_python_files_in_grants": true,
+    "zero_moon_pkg_json": true,
+    "zero_ai_attribution": true,
+    "outside_grant_writes": 0
+  },
+  "scratch_cleanup": {
+    "target_dir": "/home/charl/.cache/ai-scratch/v5-w1-n03",
+    "cleaned": true,
+    "freed_kib": 40972,
+    "freed_mib": 40.01
+  }
+}

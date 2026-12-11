@@ -1,0 +1,86 @@
+{
+  "schema_version": "jenevelle-v4-skill-fixture/1.0.0",
+  "skill_name": "blender-pipeline",
+  "positive": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "tool_profile": {
+      "blender_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "script_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "validator_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "exporter_preset": "gltf-y-up-meters-core-v1"
+    },
+    "exported_joints_m": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0.94,
+        0
+      ],
+      [
+        0.24,
+        1.38,
+        0.02
+      ]
+    ],
+    "reimported_joints_m": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0.9402,
+        0
+      ],
+      [
+        0.2401,
+        1.3801,
+        0.0201
+      ]
+    ],
+    "khronos_error_count": 0
+  },
+  "negative_control": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "tool_profile": {
+      "blender_digest": "unpinned",
+      "script_digest": "unpinned",
+      "validator_digest": "unpinned",
+      "exporter_preset": ""
+    },
+    "exported_joints_m": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0.24,
+        1.38,
+        0.02
+      ]
+    ],
+    "reimported_joints_m": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0.24,
+        1.24,
+        0.02
+      ]
+    ],
+    "khronos_error_count": 2
+  }
+}

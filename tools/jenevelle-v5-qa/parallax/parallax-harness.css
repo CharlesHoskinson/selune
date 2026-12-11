@@ -1,0 +1,37 @@
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #0b111d;
+  color: #e6edf7;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+.shell {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stage-wrap {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+canvas {
+  border: 1px solid #2b3c58;
+  image-rendering: pixelated;
+  background: #070b14;
+}
+#activate-parallax {
+  min-width: 180px;
+  min-height: 48px;
+  padding: 8px 16px;
+  background: #1f4f8a;
+  color: #ffffff;
+  border: 1px solid #4c8cd6;
+  border-radius: 6px;
+  cursor: pointer;
+}

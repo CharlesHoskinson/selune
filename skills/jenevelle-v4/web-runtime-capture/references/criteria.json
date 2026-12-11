@@ -1,0 +1,57 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "web-runtime-capture",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "browser-capture-review"
+    ],
+    "supporting_triggers": [
+      "browser-capture-sheet",
+      "contact-sheet"
+    ],
+    "domain": "capture-review",
+    "stage": "review",
+    "rank": 50
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "scene_revision",
+    "artifact_digest",
+    "clip_id",
+    "sample_rate",
+    "panels"
+  ],
+  "outputs": [
+    "contact-sheet-capture-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-CAP-01",
+      "metric": "rational_frame_parity_match",
+      "unit": "bool",
+      "operator": "==",
+      "threshold": true,
+      "description": "Captured panels match the pinned revision, artifact digest, rational clock, and repeat deterministically."
+    },
+    {
+      "criterion_id": "CRIT-CAP-02",
+      "metric": "contact_sheet_captions_complete",
+      "unit": "bool",
+      "operator": "==",
+      "threshold": true,
+      "description": "Every contact-sheet panel declares frame index, rational timestamp, scene revision, and active backend."
+    }
+  ]
+}

@@ -21,13 +21,13 @@
       "path": "skills/coordinator/SKILL.md",
       "dir": "skills/coordinator",
       "summary": "Use for a spec-driven multi-cell build or an audit of its coordinator. Build a typed plan, verify ownership and dependencies, start the Warden before dispatch, and close each wave with checked receipts.",
-      "lines": 77,
-      "bytes": 6084,
-      "sha256": "836433c48784b48e6890e79d9a8dbbfbc451ecba233de70cef5c1412e21fb2fe",
+      "lines": 91,
+      "bytes": 8322,
+      "sha256": "f30305ec72ff31d0b6b239f58da0bf265f5e45b617ee71a7db8d1765ea4af000",
       "references": [
         "skills/coordinator/references/checklist.md"
       ],
-      "supporting_file_count": 4,
+      "supporting_file_count": 6,
       "deterministic_checks": [
         "./bin/selune coordinator init --run-id <id>",
         "./bin/selune coordinator lint --json <plan>",
@@ -274,9 +274,9 @@
       "path": "skills/spec/SKILL.md",
       "dir": "skills/spec",
       "summary": "Use when you write, change, review or audit a Selûne requirement chain - EARS sentences in a DrWatt requirements.json, OpenSpec change folders (proposal, design, tasks, specs/<capability>/spec.md), MARS 1.0 obligation ledgers (obligations.mars, spec/SELUNE.mars), and the Quint models, compiled IR, mutants and Lean 4 / Veil proofs that back MARS rows. Also use when mars check reports stale-source, when a digest, uid or anchor must change, when drwatt rejects a manifest, when you report what is proved, or before you mark a lint, check or proof task done.",
-      "lines": 83,
-      "bytes": 11619,
-      "sha256": "0b10965feff7524300903b6595f38cc4ff1153ed61a66fd2eabaffaaf4416fbe",
+      "lines": 87,
+      "bytes": 13552,
+      "sha256": "e4116569e12c765128d0adbfc6c7a2f009d89757f5d80cc3ddccd680bfcdb037",
       "references": [
         "skills/spec/references/ears-openspec.md",
         "skills/spec/references/external-practice.md",

@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$HOME/.moon/bin:$HOME/.elan/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
+export LC_ALL=C TZ=UTC
+
+REQ="${1:-}"
+if [[ -z "$REQ" ]]; then
+  printf 'Usage: %s SWB5-021..SWB5-029\n' "$0" >&2
+  exit 64
+fi
+
+case "$REQ" in
+  SWB5-021|SWB5-022|SWB5-023|SWB5-024|SWB5-025|SWB5-026|SWB5-027|SWB5-028|SWB5-029)
+    ;;
+  *)
+    printf 'Unknown lighting-and-shadow-maps requirement ID: %s\n' "$REQ" >&2
+    exit 64
+    ;;
+esac
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
+JENEVELLE_DIR="$REPO_ROOT/libs/jenevelle"
+PROFILE_FILE="$REPO_ROOT/tools/jenevelle-v5-qa/lighting/shadow-profile.json"
+PROFILE_EXPECTED_SHA="aca5c4735e7112b1231adeacfb1bf04e626b4e9d40a2c0a8be935a8687d6900f"
+GPU_QA_RUNNER="$REPO_ROOT/tools/jenevelle-v5-qa/lighting/verify-lighting-qa.mjs"
+CHECK_TARGET_DIR="${TMPDIR:-/home/charl/.cache/ai-scratch}/v5-check-lighting-and-shadow-maps"
+
+mkdir -p "$CHECK_TARGET_DIR"
+
+run_capped() {
+  if [[ "${SELUNE_NO_SCOPE:-0}" != "1" ]] && command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- \
+      env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 "$@"
+  else
+    env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 "$@"
+  fi
+}
+
+# 1. Verify frozen shadow-profile.json SHA-256 and schema contract.
+if [[ ! -f "$PROFILE_FILE" ]]; then
+  printf 'FAIL: %s missing frozen shadow-profile.json at %s\n' "$REQ" "$PROFILE_FILE" >&2
+  exit 1
+fi
+actual_profile_sha=$(sha256sum "$PROFILE_FILE" | awk '{print $1}')
+if [[ "$actual_profile_sha" != "$PROFILE_EXPECTED_SHA" ]]; then
+  printf 'FAIL: %s frozen shadow-profile.json digest mismatch (expected=%s actual=%s)\n' \
+    "$REQ" "$PROFILE_EXPECTED_SHA" "$actual_profile_sha" >&2
+  exit 1
+fi
+
+# 2. Execute MoonBit positive + negative contract tests across js, native, wasm-gc.
+for tgt in js native wasm-gc; do
+  set +e
+  out=$(
+    cd "$JENEVELLE_DIR" && \
+    run_capped moon test --frozen --deny-warn --target "$tgt" \
+      --target-dir "$CHECK_TARGET_DIR" \
+      -p hoskinson/jenevelle/v5_lighting \
+      -f "${REQ}*" 2>&1
+  )
+  rc=$?
+  set -e
+  if [[ $rc -ne 0 ]]; then
+    printf 'FAIL: %s MoonBit test failed on target=%s (exit=%d)\n%s\n' "$REQ" "$tgt" "$rc" "$out" >&2
+    exit "$rc"
+  fi
+  if [[ "$out" =~ Total\ tests:\ ([0-9]+),\ passed:\ ([0-9]+),\ failed:\ ([0-9]+) ]]; then
+    total="${BASH_REMATCH[1]}"
+    passed="${BASH_REMATCH[2]}"
+    failed="${BASH_REMATCH[3]}"
+  else
+    printf 'FAIL: %s could not parse MoonBit test summary on target=%s\n%s\n' "$REQ" "$tgt" "$out" >&2
+    exit 1
+  fi
+  if [[ "$total" -lt 2 || "$failed" -ne 0 || "$passed" -ne "$total" ]]; then
+    printf 'FAIL: %s target=%s total=%s passed=%s failed=%s (expected >=2 positive+negative tests)\n' \
+      "$REQ" "$tgt" "$total" "$passed" "$failed" >&2
+    exit 1
+  fi
+done
+
+# 3. Execute live headless WebGL2 GPU positive + negative controls for exact requirement ID.
+if [[ ! -f "$GPU_QA_RUNNER" ]]; then
+  printf 'FAIL: %s missing GPU QA runner %s\n' "$REQ" "$GPU_QA_RUNNER" >&2
+  exit 69
+fi
+set +e
+gpu_out=$(run_capped node "$GPU_QA_RUNNER" --req "$REQ" 2>&1)
+gpu_rc=$?
+set -e
+if [[ $gpu_rc -ne 0 ]]; then
+  printf 'FAIL: %s live WebGL2 GPU QA failed (exit=%d)\n%s\n' "$REQ" "$gpu_rc" "$gpu_out" >&2
+  exit "$gpu_rc"
+fi
+
+verdict=$(printf '%s\n' "$gpu_out" | node -e '
+  const fs = require("node:fs");
+  const raw = fs.readFileSync(0, "utf8");
+  const idx = raw.indexOf("{");
+  if (idx < 0) process.exit(2);
+  const obj = JSON.parse(raw.slice(idx));
+  const req = process.argv[1];
+  if (obj.verdict !== "passed" || !obj.results || !obj.results[req] || obj.results[req].verdict !== "passed") {
+    process.exit(3);
+  }
+  console.log(obj.verdict);
+' "$REQ")
+
+if [[ "$verdict" != "passed" ]]; then
+  printf 'FAIL: %s unexpected GPU QA verdict=%s\n' "$REQ" "$verdict" >&2
+  exit 1
+fi
+
+printf 'PASS: %s (targets=js,native,wasm-gc, live_webgl2=passed)\n' "$REQ"
+exit 0

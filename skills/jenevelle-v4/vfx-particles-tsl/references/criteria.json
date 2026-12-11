@@ -1,0 +1,65 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "vfx-particles-tsl",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "vfx-particles-vat"
+    ],
+    "supporting_triggers": [
+      "shader-timing-check",
+      "vat-replay"
+    ],
+    "domain": "vfx-shaders",
+    "stage": "polish",
+    "rank": 65
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "seed",
+    "replay_run_a_digest",
+    "replay_run_b_digest",
+    "gpu_pass_times_ms",
+    "active_particles_per_frame"
+  ],
+  "outputs": [
+    "vfx-timing-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-VFX-01",
+      "metric": "deterministic_replay_match",
+      "unit": "bool",
+      "operator": "==",
+      "threshold": true,
+      "description": "Two seeded replays produce byte-identical particle and VAT state digests."
+    },
+    {
+      "criterion_id": "CRIT-VFX-02",
+      "metric": "p95_gpu_pass_ms",
+      "unit": "ms",
+      "operator": "<=",
+      "threshold": 4,
+      "description": "95th-percentile GPU shader/VFX pass time stays at or below 4.0 ms."
+    },
+    {
+      "criterion_id": "CRIT-VFX-03",
+      "metric": "peak_active_particles",
+      "unit": "count",
+      "operator": "<=",
+      "threshold": 4096,
+      "description": "Peak active particle count stays within the 4096-particle buffer capacity."
+    }
+  ]
+}

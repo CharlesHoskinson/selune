@@ -2,7 +2,7 @@
 
 ## The loop
 
-Run each heavy step in a capped scope, for example `systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=2G -- <command>`. Do not start heavy work while the disk governor's STOP flag exists.
+Run each heavy step in a capped scope, for example `systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=2G -- <command>`. Do not start heavy work while the disk governor's STOP flag exists; `spec-build` and `verify_lean.sh` refuse to start then. Run `./bin/selune doctor` first: Tier 2 reads `READY`, `NEEDS SETUP` or `BLOCKED (Tier 1)`, and a `lean-on-path` warning means a Lean run outside `spec/` is not the pinned one. Keep the Warden on its default scope on the Selune tree (`--scope project` is for downstream projects only and is refused here).
 
 | Command | What a pass establishes | What it does not |
 | --- | --- | --- |
@@ -13,6 +13,7 @@ Run each heavy step in a capped scope, for example `systemd-run --user --scope -
 | `./bin/selune mars prove FILE --format json` | `x-moonprove` rows agree with a live `moon prove` run | Lean proofs |
 | `./bin/selune mars audit FILE` | Kernel-checked declarations, axioms within the trust budget, witness and drop controls | Source fidelity; the reviewer checks that |
 | `./bin/selune mars status FILE --audit --json` | Computed closure per row (L0-L3), blockers, `release_ready` | Review sidecars and their freshness, which are listed separately |
+| `./bin/selune spec-build` | `spec/` builds and `import Veil` resolves through `spec/`; writes `spec/.lake/selune-formal-bootstrap.json` for the doctor | Proof credit or `ProofAudit`; it is a bootstrap record |
 | `(cd spec && ./verify_lean.sh)` | The Lean targets build and `ProofAudit` passes | MARS credit; it is a build record |
 | `./bin/selune mars apply BASE DELTA > OUT`, `mars diff BASE OUT` | The delta applies and its rulings match | Anything about proofs |
 

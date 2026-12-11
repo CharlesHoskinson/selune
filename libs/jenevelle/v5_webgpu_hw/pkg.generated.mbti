@@ -1,0 +1,425 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v5_webgpu_hw"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const PINNED_ABSENT_SLOT_SENTINEL : UInt32 = 0xFFFFFFFF
+
+pub const PINNED_MATERIAL_UBO_BYTES : Int32 = 256
+
+pub const PINNED_PORTABLE_UNIFORM_OFFSET_ALIGNMENT : Int32 = 256
+
+pub const PINNED_SHADER_ABI_DESCRIPTOR_SHA256 : String = "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146"
+
+pub const V5_WEBGPU_HW_SCHEMA_VERSION : String = "jenevelle-v5-hardware-qualification/1"
+
+pub const WINDOWS_BRAVE_DISPOSABLE_PROFILE_PREFIX : String = "c:\\users\\public\\jenevelle-v5-webgpu-qa-"
+
+pub fn admit_buffer_slice_pair(Int32, BufferSliceSubmission, BufferSliceSubmission, Int32) -> Result[Unit, HardwareContractError]
+
+pub fn admit_disposable_browser_profile(DisposableBrowserProfileConfig) -> Result[Unit, HardwareContractError]
+
+pub fn admit_generation_handle(DeviceGenerationHandle, Int32) -> Result[Unit, HardwareContractError]
+
+pub fn admit_windows_brave_disposable_profile(DisposableBrowserProfileConfig) -> Result[Unit, HardwareContractError]
+
+pub fn classify_hardware_evidence(QualificationInput) -> QualificationResult
+
+pub fn detect_software_renderer_in_adapter(AdapterObservation) -> String?
+
+pub fn detect_software_renderer_in_graphics(HostGraphicsRecord) -> String?
+
+pub fn detect_software_renderer_token(String) -> String?
+
+pub fn verify_adapter_fields_verbatim(AdapterObservation, AdapterObservation, HostGraphicsRecord?) -> Result[Unit, HardwareContractError]
+
+pub fn verify_native_loss_recovery(DeviceLossSource, CanvasReplacementRecord, RecoverySnapshot, RecoverySnapshot, Int32, Int32) -> Result[Unit, HardwareContractError]
+
+pub fn verify_native_run_receipt_binding(String, String, String, String, String, AdapterObservation, AdapterObservation, HostGraphicsRecord?, HardwareEvidenceClass, EvidenceVerdict) -> Result[Unit, HardwareContractError]
+
+pub fn verify_native_shaded_execution(QualificationInput) -> QualificationResult
+
+pub fn verify_no_evidence_upgrade(HardwareEvidenceClass, EvidenceVerdict) -> Result[Unit, HardwareContractError]
+
+pub fn verify_post_binding_startup_fallback(CanvasReplacementRecord) -> Result[Unit, HardwareContractError]
+
+pub fn verify_recovery_context_preserved(RecoveryContextState, RecoveryContextState) -> Result[Unit, HardwareContractError]
+
+pub fn verify_recovery_snapshot_preserved(RecoverySnapshot, RecoverySnapshot) -> Result[Unit, HardwareContractError]
+
+pub fn verify_shaded_readback_checkpoint(NativeReadbackCheckpoint) -> Result[Unit, HardwareContractError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum ActiveRuntimeBackend {
+  NativeWebGpu
+  WebGl2FallbackBackend
+  StaticSemanticCheckpoint
+}
+pub fn ActiveRuntimeBackend::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AdapterObservation {
+  has_gpu_api : Bool
+  adapter_present : Bool
+  is_fallback_adapter : Bool?
+  vendor : String
+  architecture : String
+  device : String
+  description : String
+}
+pub fn AdapterObservation::apple_metal3_chromium158() -> Self
+pub fn AdapterObservation::new(Bool, Bool, Bool?, String, String, String, String) -> Self
+pub fn AdapterObservation::nvidia_blackwell_chromium158() -> Self
+pub fn AdapterObservation::unavailable(has_gpu_api? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BufferSliceSubmission {
+  handle : DeviceGenerationHandle
+  offset_bytes : Int32
+  length_bytes : Int32
+  pass_tag : String
+}
+pub fn BufferSliceSubmission::new(DeviceGenerationHandle, Int32, Int32, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CameraBookmark {
+  name : String
+  yaw_deg : Int32
+  pitch_deg : Int32
+  distance_cm : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CanvasReplacementRecord {
+  old_canvas_id : Int32
+  old_context_unconfigured : Bool
+  new_canvas_id : Int32
+  target : RecoveryFallbackTarget
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeviceGenerationHandle {
+  generation : Int32
+  resource_id : Int32
+  kind : GpuResourceKind
+  canvas_id : Int32
+  retired : Bool
+}
+pub fn DeviceGenerationHandle::new(Int32, Int32, GpuResourceKind, Int32) -> Self
+pub fn DeviceGenerationHandle::retire(Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DeviceLossSource {
+  NativeDeviceDestroyed
+  NativeDeviceLostUnknown
+  SyntheticControlEvent
+}
+pub fn DeviceLossSource::is_native_device_loss(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DisposableBrowserProfileConfig {
+  browser_executable : String
+  user_data_dir : String
+  is_disposable_temp_dir : Bool
+  run_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceVerdict {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+pub fn EvidenceVerdict::from_wire_string(String) -> Self?
+pub fn EvidenceVerdict::is_positive_pass(Self) -> Bool
+pub fn EvidenceVerdict::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GpuResourceKind {
+  Buffer
+  Texture
+  BindGroup
+  RenderPipeline
+  ComputePipeline
+  Sampler
+  CommandBuffer
+  QueuedCallback
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GraphicsCorroborationSource {
+  NativeHostProbe
+  CloudProviderGraphicsRecord
+  RequestedCapabilityOnly
+  Unverified
+}
+pub fn GraphicsCorroborationSource::is_trusted_corroboration(Self) -> Bool
+pub fn GraphicsCorroborationSource::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HardwareContractError {
+  NormalizedBrowserFieldDetected(String)
+  VerbatimAdapterFieldMismatch(String)
+  FallbackFlagMismatch
+  EvidenceUpgradeRejected(String)
+  StaleDeviceGeneration(Int32, Int32)
+  RetiredHandleSubmitted(Int32)
+  SyntheticLossRejectedForNativeGate
+  WebGpuCanvasReusedForWebGl2(Int32)
+  OldWebGpuContextNotUnconfigured(Int32)
+  RecoverySnapshotDrifted(String)
+  InvalidRationalTime(String)
+  MissingDisposableUserDataDir
+  NonDisposableUserDataDir(String)
+  PersonalBrowserProfileForbidden(String)
+  MissingBrowserExecutable
+  ReceiptTreeMismatch(String, String)
+  ReceiptDigestMissing(String)
+  DeviceNotLive
+  InvalidCanvasId(Int32)
+  WrongActiveBackend(String)
+  HandleCanvasMismatch(Int32, Int32)
+  BufferSliceOwnershipOrOverlapRejected(Int32, Int32)
+  EmptySubmissionSlices
+  BlankShadedReadback(Int32, Int32)
+  ShadedAbiSentinelMismatch(UInt32, UInt32)
+  ShadedAbiLayoutMismatch(String, Int32, Int32)
+  UnqualifiedNativeSubmission(HardwareEvidenceClass)
+  CallbackKindRequired
+  RecoveryContextDrifted(String)
+  InvalidWindowsDisposablePrefix(String)
+  RetiredGenerationLeak(Int32, Int32, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HardwareEvidenceClass {
+  HardwareWebGpu
+  SoftwareWebGpu
+  WebGl2Fallback
+  InconclusiveUnknown
+  Unsupported
+}
+pub fn HardwareEvidenceClass::from_wire_string(String) -> Self?
+pub fn HardwareEvidenceClass::is_qualified_hardware(Self) -> Bool
+pub fn HardwareEvidenceClass::native_hardware_verdict(Self) -> EvidenceVerdict
+pub fn HardwareEvidenceClass::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HostGraphicsRecord {
+  source : GraphicsCorroborationSource
+  execution_id : String
+  gpu_model : String
+  driver : String
+  graphics_backend : String
+}
+pub fn HostGraphicsRecord::new(GraphicsCorroborationSource, String, String, String, String) -> Self
+
+pub struct NativeGpuLifecycleRuntime {
+  mut active_backend : ActiveRuntimeBackend
+  mut active_generation : Int32
+  mut device_live : Bool
+  mut active_canvas_id : Int32
+  bound_webgpu_canvas_ids : Array[Int32]
+  unconfigured_canvas_ids : Array[Int32]
+  mut live_resources : Array[DeviceGenerationHandle]
+  retired_resources : Array[DeviceGenerationHandle]
+  mut queue_submissions_total : Int32
+  mut stale_rejection_count : Int32
+  old_gen_submissions_after_loss : Int32
+  mut snapshot : RecoverySnapshot
+  mut runtime_context : RecoveryContextState
+  mut qualification : QualificationResult
+  canvas_replacements : Array[CanvasReplacementRecord]
+  recovery_history : Array[RecoveryTransitionReceipt]
+}
+pub fn NativeGpuLifecycleRuntime::active_backend(Self) -> ActiveRuntimeBackend
+pub fn NativeGpuLifecycleRuntime::active_canvas_id(Self) -> Int32
+pub fn NativeGpuLifecycleRuntime::active_generation(Self) -> Int32
+pub fn NativeGpuLifecycleRuntime::allocate_resource(Self, Int32, GpuResourceKind) -> Result[DeviceGenerationHandle, HardwareContractError]
+pub fn NativeGpuLifecycleRuntime::audit_retired_generation_clean(Self, Int32) -> Result[Unit, HardwareContractError]
+pub fn NativeGpuLifecycleRuntime::deliver_queued_callback(Self, DeviceGenerationHandle) -> Result[Unit, HardwareContractError]
+pub fn NativeGpuLifecycleRuntime::handle_device_loss_and_recover(Self, DeviceLossSource, Bool, Int32) -> Result[RecoveryTransitionReceipt, HardwareContractError]
+pub fn NativeGpuLifecycleRuntime::handle_post_binding_startup_failure(Self, Bool, Int32) -> Result[RecoveryTransitionReceipt, HardwareContractError]
+pub fn NativeGpuLifecycleRuntime::is_canvas_unconfigured(Self, Int32) -> Bool
+pub fn NativeGpuLifecycleRuntime::is_device_live(Self) -> Bool
+pub fn NativeGpuLifecycleRuntime::live_resource_count(Self) -> Int32
+pub fn NativeGpuLifecycleRuntime::new_webgpu(Int32, QualificationInput, RecoverySnapshot, RecoveryContextState) -> Result[Self, HardwareContractError]
+pub fn NativeGpuLifecycleRuntime::old_gen_submissions_after_loss(Self) -> Int32
+pub fn NativeGpuLifecycleRuntime::qualification(Self) -> QualificationResult
+pub fn NativeGpuLifecycleRuntime::queue_submissions_total(Self) -> Int32
+pub fn NativeGpuLifecycleRuntime::reacquire_webgpu(Self, Int32, QualificationInput) -> Result[QualificationResult, HardwareContractError]
+pub fn NativeGpuLifecycleRuntime::recovery_history(Self) -> Array[RecoveryTransitionReceipt]
+pub fn NativeGpuLifecycleRuntime::retired_resource_count(Self) -> Int32
+pub fn NativeGpuLifecycleRuntime::runtime_context(Self) -> RecoveryContextState
+pub fn NativeGpuLifecycleRuntime::snapshot(Self) -> RecoverySnapshot
+pub fn NativeGpuLifecycleRuntime::stale_rejection_count(Self) -> Int32
+pub fn NativeGpuLifecycleRuntime::submit_handle(Self, DeviceGenerationHandle) -> Result[Unit, HardwareContractError]
+pub fn NativeGpuLifecycleRuntime::submit_shaded_frame(Self, Array[DeviceGenerationHandle], Array[BufferSliceSubmission], Int32, NativeReadbackCheckpoint) -> Result[ShadedSubmissionReceipt, HardwareContractError]
+pub fn NativeGpuLifecycleRuntime::update_runtime_context(Self, RecoveryContextState) -> Unit
+pub fn NativeGpuLifecycleRuntime::update_snapshot(Self, RecoverySnapshot) -> Result[Unit, HardwareContractError]
+pub fn NativeGpuLifecycleRuntime::was_canvas_bound_to_webgpu(Self, Int32) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NativeReadbackCheckpoint {
+  checkpoint_name : String
+  width : Int32
+  height : Int32
+  non_background_pixels : Int32
+  total_pixels : Int32
+  readback_sha256 : String
+  abi_absent_slot_sentinel : UInt32
+  material_ubo_bytes : Int32
+  uniform_offset_alignment : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NativeWgslExecutionEvidence {
+  real_gpu_device : Bool
+  wgsl_submissions_succeeded : Int32
+  readbacks_succeeded : Int32
+  pbr_pass_verified : Bool
+  shadow_pass_verified : Bool
+  post_pass_verified : Bool
+}
+pub fn NativeWgslExecutionEvidence::none() -> Self
+pub fn NativeWgslExecutionEvidence::shaded_complete(submissions? : Int32, readbacks? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QualificationInput {
+  execution_id : String
+  requested_mode : RequestedRenderMode
+  adapter : AdapterObservation
+  wgsl_execution : NativeWgslExecutionEvidence
+  webgl2 : WebGl2Observation
+  host_graphics : HostGraphicsRecord?
+  webgpu_explicitly_unsupported : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QualificationReason {
+  QualifiedHardwareWebGpu
+  SoftwareRendererObserved(String)
+  FallbackAdapterFlagSet
+  LiveWebGl2FallbackObserved
+  WebGpuApiOrAdapterUnavailable
+  MissingFallbackObservation
+  EmptyAdapterVendor
+  EmptyAdapterArchitecture
+  MissingRealGpuDevice
+  NoNativeWgslSubmissions
+  NoNativeReadbacks
+  MissingShadedPipelinePass(String)
+  MissingHostGraphicsRecord
+  UncorroboratedGraphicsSource
+  ExecutionIdentityMismatch
+  IncompleteHostGraphicsRecord(String)
+  ForcedWebGl2MissingLivePixels
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QualificationResult {
+  evidence_class : HardwareEvidenceClass
+  hardware_verdict : EvidenceVerdict
+  primary_reason : QualificationReason
+  failed_conditions : Array[QualificationReason]
+  observed_adapter : AdapterObservation
+  corroborated_graphics : HostGraphicsRecord?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RationalTime {
+  numerator : Int32
+  denominator : Int32
+}
+pub fn RationalTime::canonical(Int32, Int32) -> Result[Self, String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecoveryContextState {
+  theme_id : String
+  focus_ring_visible : Bool
+  material_generation : Int32
+  environment_generation : Int32
+  reduced_motion_step : Bool
+}
+pub fn RecoveryContextState::pinned_default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecoveryFallbackTarget {
+  WebGl2FreshCanvas
+  SemanticStaticCheckpoint
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecoverySnapshot {
+  scene_id : String
+  scene_revision : Int32
+  clip_id : String
+  rational_time : RationalTime
+  frame_index : Int32
+  selected_bone : String
+  camera : CameraBookmark
+  focus_element_id : String
+}
+pub fn RecoverySnapshot::pinned_asymmetric_rig() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecoveryTransitionReceipt {
+  loss_source : DeviceLossSource
+  retired_generation : Int32
+  new_generation : Int32
+  retired_resource_count : Int32
+  live_resources_in_retired_gen : Int32
+  old_gen_submissions_after_loss : Int32
+  canvas_transition : CanvasReplacementRecord
+  active_backend_after : ActiveRuntimeBackend
+  preserved_snapshot : RecoverySnapshot
+  preserved_context : RecoveryContextState
+  passes_native_loss_gate : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RequestedRenderMode {
+  HardwareWebGpuMode
+  PreferredWebGpuMode
+  ForcedWebGl2Mode
+}
+pub fn RequestedRenderMode::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShadedSubmissionReceipt {
+  generation : Int32
+  canvas_id : Int32
+  submitted_handle_count : Int32
+  submitted_slice_count : Int32
+  queue_submission_index : Int32
+  checkpoint_name : String
+  readback_sha256 : String
+  evidence_class : HardwareEvidenceClass
+  hardware_verdict : EvidenceVerdict
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WebGl2Observation {
+  context_acquired : Bool
+  live_pixels_verified : Bool
+  renderer_string : String
+}
+pub fn WebGl2Observation::live(renderer_string? : String) -> Self
+pub fn WebGl2Observation::none() -> Self
+
+// Type aliases
+
+// Traits

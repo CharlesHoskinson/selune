@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Wave 2B2 (`N01-B2`) integrated capability acceptance runner (`WD-SF-003`) for
+# `pbr-materials-and-extensions` (`SWB5-001`..`SWB5-012`).
+# - Owns `SWB5-001`..`003`, `SWB5-005`..`008`, `SWB5-010` via `run-material-qa.mjs`
+#   (glTF 2.0 material fixtures + cross-package `v5_shader` dual WGSL/GLSL checks).
+# - Delegates `SWB5-004` to `N10` (`tools/jenevelle-v5-qa/integration/run-wave2-checks.mjs`).
+# - Delegates `SWB5-009`, `SWB5-011`, `SWB5-012` to `N02` (`tools/jenevelle-v5-qa/shader/`).
+
+export PATH="$HOME/.local/bin:$HOME/.moon/bin:$HOME/.elan/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
+export LC_ALL=C TZ=UTC
+
+if [[ $# -ne 1 ]]; then
+  printf 'Usage: %s SWB5-001..SWB5-012\n' "$0" >&2
+  exit 64
+fi
+
+REQ_ID="$1"
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
+QA_DIR="$REPO_ROOT/tools/jenevelle-v5-qa"
+JENEVELLE_DIR="$REPO_ROOT/libs/jenevelle"
+
+run_capped() {
+  if [[ "${SELUNE_NO_SCOPE:-0}" != "1" ]] && command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- \
+      env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 "$@"
+  else
+    env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 "$@"
+  fi
+}
+
+case "$REQ_ID" in
+  SWB5-001|SWB5-002|SWB5-003|SWB5-005|SWB5-006|SWB5-007|SWB5-008|SWB5-010)
+    MAT_RUNNER="$QA_DIR/material/run-material-qa.mjs"
+    if [[ ! -f "$MAT_RUNNER" ]]; then
+      printf 'verdict=unknown tier=L0 capability=pbr-materials-and-extensions requirement=%s reason=missing_material_runner path=%s\n' \
+        "$REQ_ID" "$MAT_RUNNER" >&2
+      exit 69
+    fi
+    exec env SELUNE_NO_SCOPE="${SELUNE_NO_SCOPE:-0}" bash -c '
+      if [[ "${SELUNE_NO_SCOPE:-0}" != "1" ]] && command -v systemd-run >/dev/null 2>&1; then
+        exec systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- \
+          env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 node "$1" --check "$2"
+      else
+        exec env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 node "$1" --check "$2"
+      fi
+    ' _ "$MAT_RUNNER" "$REQ_ID"
+    ;;
+  SWB5-004)
+    N10_RUNNER="$QA_DIR/integration/run-wave2-checks.mjs"
+    if [[ ! -f "$N10_RUNNER" ]]; then
+      printf 'verdict=unknown tier=L0 capability=pbr-materials-and-extensions requirement=%s owner=N10 reason=missing_n10_runner path=%s\n' \
+        "$REQ_ID" "$N10_RUNNER" >&2
+      exit 69
+    fi
+    run_capped node "$N10_RUNNER" --check SWB5-004
+    ;;
+  SWB5-009|SWB5-011|SWB5-012)
+    N02_REQ_RUNNER="$QA_DIR/shader/run-shader-req.mjs"
+    if [[ -f "$N02_REQ_RUNNER" ]]; then
+      run_capped node "$N02_REQ_RUNNER" "$REQ_ID"
+      exit $?
+    fi
+    N02_ABI_VERIFIER="$QA_DIR/shader/verify-shader-abi.mjs"
+    if [[ ! -f "$N02_ABI_VERIFIER" ]]; then
+      printf 'verdict=unknown tier=L0 capability=pbr-materials-and-extensions requirement=%s owner=N02 reason=missing_n02_verifier path=%s\n' \
+        "$REQ_ID" "$N02_ABI_VERIFIER" >&2
+      exit 69
+    fi
+    run_capped node "$N02_ABI_VERIFIER" >/dev/null
+    CHECK_SCRATCH="/home/charl/.cache/ai-scratch/v5-n01-del-n02-${REQ_ID}-$$"
+    trap 'rm -rf "${CHECK_SCRATCH:?}"' EXIT
+    mkdir -p "$CHECK_SCRATCH"
+    for tgt in js wasm-gc; do
+      set +e
+      out=$(
+        cd "$JENEVELLE_DIR" && \
+        run_capped moon test --frozen --deny-warn --target "$tgt" \
+          --target-dir "$CHECK_SCRATCH" \
+          -p hoskinson/jenevelle/v5_shader \
+          -f "*${REQ_ID}*" 2>&1
+      )
+      rc=$?
+      set -e
+      if [[ $rc -ne 0 ]]; then
+        printf 'verdict=failed tier=L0 capability=pbr-materials-and-extensions requirement=%s owner=N02 target=%s exit=%d\n%s\n' \
+          "$REQ_ID" "$tgt" "$rc" "$out" >&2
+        exit "$rc"
+      fi
+      if [[ "$out" =~ Total\ tests:\ ([0-9]+),\ passed:\ ([0-9]+),\ failed:\ ([0-9]+) ]]; then
+        total="${BASH_REMATCH[1]}"
+        passed="${BASH_REMATCH[2]}"
+        failed="${BASH_REMATCH[3]}"
+      else
+        printf 'verdict=failed tier=L0 capability=pbr-materials-and-extensions requirement=%s owner=N02 target=%s reason=unparseable_moon_output\n' \
+          "$REQ_ID" "$tgt" >&2
+        exit 1
+      fi
+      if [[ "$total" -lt 1 || "$failed" -ne 0 || "$passed" -ne "$total" ]]; then
+        printf 'verdict=failed tier=L0 capability=pbr-materials-and-extensions requirement=%s owner=N02 target=%s total=%s passed=%s failed=%s\n' \
+          "$REQ_ID" "$tgt" "$total" "$passed" "$failed" >&2
+        exit 1
+      fi
+    done
+    printf 'verdict=passed requirement=%s capability=pbr-materials-and-extensions owner=N02 delegated_to=v5_shader tier=L0 targets=js,wasm-gc shader_abi=passed\n' "$REQ_ID"
+    ;;
+  *)
+    printf 'Unknown pbr-materials-and-extensions requirement ID: %s\n' "$REQ_ID" >&2
+    exit 64
+    ;;
+esac

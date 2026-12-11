@@ -1,0 +1,57 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "anim-director",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103",
+    "SWB4-105"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "shot-planning-beats"
+    ],
+    "supporting_triggers": [
+      "beat-coverage",
+      "director-signoff",
+      "locomotion-gait-cycle"
+    ],
+    "domain": "direction",
+    "stage": "planning",
+    "rank": 10
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "shot_brief",
+    "beats",
+    "human_criteria_approval"
+  ],
+  "outputs": [
+    "director-shot-list-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-DIR-01",
+      "metric": "beat_timeline_coverage_ratio",
+      "unit": "ratio",
+      "operator": "==",
+      "threshold": 1,
+      "description": "Contiguous beats cover every frame in [0, frame_count - 1] with zero gaps or overlaps."
+    },
+    {
+      "criterion_id": "CRIT-DIR-02",
+      "metric": "human_criteria_approval_present",
+      "unit": "bool",
+      "operator": "==",
+      "threshold": true,
+      "description": "Shot criteria carry explicit human approval matching the active scene revision and criteria version."
+    }
+  ]
+}

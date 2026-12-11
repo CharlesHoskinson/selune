@@ -1,0 +1,181 @@
+{
+  "schema_version": "jenevelle-v4-skill-fixture/1.0.0",
+  "skill_name": "anim-principles",
+  "positive": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "principles_checklist": [
+      {
+        "principle": "squash-and-stretch",
+        "reviewed": true,
+        "note": "Pelvis compression at down pose"
+      },
+      {
+        "principle": "anticipation",
+        "reviewed": true,
+        "note": "Weight lead before stride push"
+      },
+      {
+        "principle": "staging",
+        "reviewed": true,
+        "note": "Three-quarter angle separates limbs"
+      },
+      {
+        "principle": "straight-ahead-pose-to-pose",
+        "reviewed": true,
+        "note": "Pose-to-pose contacts locked"
+      },
+      {
+        "principle": "follow-through",
+        "reviewed": true,
+        "note": "Wrist drag trails forearm by 2 frames"
+      },
+      {
+        "principle": "slow-in-slow-out",
+        "reviewed": true,
+        "note": "Cushioning at apex passing poses"
+      },
+      {
+        "principle": "arcs",
+        "reviewed": true,
+        "note": "Wrist and ankle travel smooth parabolic arcs"
+      },
+      {
+        "principle": "secondary-action",
+        "reviewed": true,
+        "note": "Shoulder counter-rotation supports stride"
+      },
+      {
+        "principle": "timing",
+        "reviewed": true,
+        "note": "12 frames per step at 24/1 fps"
+      },
+      {
+        "principle": "exaggeration",
+        "reviewed": true,
+        "note": "Hip tilt accented for silhouette clarity"
+      },
+      {
+        "principle": "solid-drawing",
+        "reviewed": true,
+        "note": "Consistent volume across limb swing"
+      },
+      {
+        "principle": "appeal",
+        "reviewed": true,
+        "note": "Asymmetric pose rhythm avoids robotic symmetry"
+      }
+    ],
+    "arc_samples_m": [
+      {
+        "frame": 0,
+        "actual": [
+          0,
+          0.1,
+          0
+        ],
+        "ref": [
+          0,
+          0.1,
+          0
+        ]
+      },
+      {
+        "frame": 6,
+        "actual": [
+          0.02,
+          0.18,
+          0.25
+        ],
+        "ref": [
+          0.015,
+          0.175,
+          0.25
+        ]
+      },
+      {
+        "frame": 12,
+        "actual": [
+          0,
+          0.1,
+          0.5
+        ],
+        "ref": [
+          0,
+          0.105,
+          0.5
+        ]
+      }
+    ],
+    "silhouette_scores": [
+      {
+        "frame": 0,
+        "score": 0.92
+      },
+      {
+        "frame": 6,
+        "score": 0.89
+      },
+      {
+        "frame": 12,
+        "score": 0.93
+      }
+    ]
+  },
+  "negative_control": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "principles_checklist": [
+      {
+        "principle": "staging",
+        "reviewed": true,
+        "note": "Checked"
+      },
+      {
+        "principle": "timing",
+        "reviewed": true,
+        "note": "Checked"
+      }
+    ],
+    "arc_samples_m": [
+      {
+        "frame": 0,
+        "actual": [
+          0,
+          0.1,
+          0
+        ],
+        "ref": [
+          0,
+          0.1,
+          0
+        ]
+      },
+      {
+        "frame": 9,
+        "actual": [
+          0.09,
+          0.16,
+          0.35
+        ],
+        "ref": [
+          0.02,
+          0.18,
+          0.35
+        ]
+      }
+    ],
+    "silhouette_scores": [
+      {
+        "frame": 0,
+        "score": 0.9
+      },
+      {
+        "frame": 9,
+        "score": 0.71
+      }
+    ]
+  }
+}

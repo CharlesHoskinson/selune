@@ -1,0 +1,226 @@
+{
+  "schema_version": "jenevelle.v5.wave2b-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 2,
+  "task_id": "N05-B",
+  "owner": "worker-05",
+  "generated_at_utc": "2026-12-07T04:47:53Z",
+  "verdict": "passed",
+  "evidence_tier": "L0",
+  "scope": "wave2b_production_postfx_implementation_and_wd_sf_008_kernel_wiring",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "toolchain": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "memory_cap": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512"
+  },
+  "exclusive_write_grants": [
+    "libs/jenevelle/v5_postfx",
+    "tools/jenevelle-v5-qa/postfx",
+    "openspec/changes/jenevelle-v5/checks/acceptance/hdr-post-processing-and-lookdev",
+    "receipts/jenevelle-v5/n05"
+  ],
+  "requirements_owned": [
+    "SWB5-061",
+    "SWB5-062",
+    "SWB5-063",
+    "SWB5-064",
+    "SWB5-065",
+    "SWB5-066",
+    "SWB5-067",
+    "SWB5-072"
+  ],
+  "pinned_wave1_inputs_sha256": {
+    "tools/jenevelle-v5-qa/shader/abi-descriptor.json": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146",
+    "tools/jenevelle-v5-qa/shader/abi-vectors.json": "48a3db5e3a3e1a2dde4ef4fc47b364f55239e099b1205b48de39c6d580494f1c",
+    "libs/jenevelle/v5_proofs/pkg.generated.mbti": "0795149d96ab5c1865920a390b8fe0e50dcb7f9a07bf3eff9d8108140120783e",
+    "libs/jenevelle/v5_proofs/v5_kernels.mbt": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19",
+    "openspec/changes/jenevelle-v5/design.md": "94b703f639a8b0fb30c4902cbe754b084f34734fef07ea2548402532e33c94a0",
+    "openspec/changes/jenevelle-v5/specs/hdr-post-processing-and-lookdev/spec.md": "72cd14d9549ece2cff889ea66da66f88db949a5169a3b42e707867e963763a63"
+  },
+  "files_sha256": {
+    "libs/jenevelle/v5_postfx/moon.pkg": "326d9d3581d0c2e43f5daaa8d3d40856d23acb8b8b863889acec4f321c0f9230",
+    "libs/jenevelle/v5_postfx/types.mbt": "3f1e0685b2e46467221136530ed780ad51e0b32618fcf6e4186536e083788a7b",
+    "libs/jenevelle/v5_postfx/graph_schema.mbt": "76880bbd01cd51becda6503a8f81c5f069ecec6f01507f452441288ccd2c0a80",
+    "libs/jenevelle/v5_postfx/post_kernels.mbt": "9bc474578bb41e0887ba2fe9c0e801671655579108588443d34d394bb81933c5",
+    "libs/jenevelle/v5_postfx/shaders.mbt": "fb44827249bf0d376299a89f7bf283a683b43e12d98cda5afd39d7d6d0c8e04c",
+    "libs/jenevelle/v5_postfx/v5_postfx_wbtest.mbt": "ac4be7d9226bd43ed1d08b92364682620894635ea7b8fa2e11ca0645995bea92",
+    "libs/jenevelle/v5_postfx/pkg.generated.mbti": "82b06b5969988886ed140afef9984ee6830f796de7c9adb831d2c2b7200a1716",
+    "tools/jenevelle-v5-qa/postfx/post-fixture-schema.json": "85b93616fefabff2ce0f8bc85f92b7e4f1901261071db3fd638a381014e7bb2f",
+    "openspec/changes/jenevelle-v5/checks/acceptance/hdr-post-processing-and-lookdev": "75507fff7d99f1c67347a386910fbd9aabc1f325284de025695e2891a0d6b1e2"
+  },
+  "wd_sf_008_callable_kernels": {
+    "imported_package": "hoskinson/jenevelle/v5_proofs",
+    "imported_in": "libs/jenevelle/v5_postfx/moon.pkg:2",
+    "moon_ide_analyze_unused_warnings_on_kernels": 0,
+    "symbols": [
+      {
+        "symbol": "v5_proofs::graph_admissible",
+        "declaration": "libs/jenevelle/v5_proofs/v5_kernels.mbt:170:8",
+        "requirements": ["SWB5-061", "SWB5-062", "SWB5-063", "SWB5-072"],
+        "moon_ide_analyze_usage": "usage: 12 (11 in test)",
+        "production_call_sites": [
+          {
+            "location": "libs/jenevelle/v5_postfx/graph_schema.mbt:2206",
+            "function": "validate_post_plan",
+            "reached_by": [
+              "compile_post_plan",
+              "PostGraphController::submit_plan",
+              "PostGraphController::activate_with_pool",
+              "PostGraphController::execute_frame"
+            ]
+          }
+        ],
+        "kernel_fault_controls_executed_in_scratch": [
+          {
+            "fault": "mutate graph_admissible body to return false",
+            "exit_code": 2,
+            "summary": "Total tests: 18, passed: 3, failed: 15.",
+            "verdict": "passed"
+          },
+          {
+            "fault": "mutate graph_admissible body to return true",
+            "exit_code": 2,
+            "summary": "Total tests: 18, passed: 14, failed: 4.",
+            "verdict": "passed"
+          }
+        ]
+      },
+      {
+        "symbol": "v5_proofs::generation_equal",
+        "declaration": "libs/jenevelle/v5_proofs/v5_kernels.mbt:268:8",
+        "requirements": ["SWB5-072"],
+        "moon_ide_analyze_usage": "usage: 16 (5 in test)",
+        "production_call_sites": [
+          {
+            "location": "libs/jenevelle/v5_postfx/graph_schema.mbt:1627",
+            "function": "validate_post_plan (handle device_generation)"
+          },
+          {
+            "location": "libs/jenevelle/v5_postfx/graph_schema.mbt:1638",
+            "function": "validate_post_plan (handle target_generation)"
+          },
+          {
+            "location": "libs/jenevelle/v5_postfx/graph_schema.mbt:2660",
+            "function": "TargetPoolState::from_plan (handle device_generation)"
+          },
+          {
+            "location": "libs/jenevelle/v5_postfx/graph_schema.mbt:2661",
+            "function": "TargetPoolState::from_plan (handle target_generation)"
+          },
+          {
+            "location": "libs/jenevelle/v5_postfx/graph_schema.mbt:2724",
+            "function": "TargetPoolState::publish_target_set (same device_generation guard)"
+          },
+          {
+            "location": "libs/jenevelle/v5_postfx/graph_schema.mbt:2747",
+            "function": "TargetPoolState::publish_target_set (candidate handle device_generation)"
+          },
+          {
+            "location": "libs/jenevelle/v5_postfx/graph_schema.mbt:2748",
+            "function": "TargetPoolState::publish_target_set (candidate handle target_generation)"
+          },
+          {
+            "location": "libs/jenevelle/v5_postfx/graph_schema.mbt:2894",
+            "function": "TargetPoolState::validate_plan_handles (plan device_generation)"
+          },
+          {
+            "location": "libs/jenevelle/v5_postfx/graph_schema.mbt:2898",
+            "function": "TargetPoolState::validate_plan_handles (plan target_generation)"
+          },
+          {
+            "location": "libs/jenevelle/v5_postfx/graph_schema.mbt:2923",
+            "function": "TargetPoolState::validate_plan_handles (handle device_generation)"
+          },
+          {
+            "location": "libs/jenevelle/v5_postfx/graph_schema.mbt:2927",
+            "function": "TargetPoolState::validate_plan_handles (handle target_generation)"
+          }
+        ],
+        "kernel_fault_controls_executed_in_scratch": [
+          {
+            "fault": "mutate generation_equal body to return false",
+            "exit_code": 2,
+            "summary": "Total tests: 18, passed: 3, failed: 15.",
+            "verdict": "passed"
+          },
+          {
+            "fault": "mutate generation_equal body to return true",
+            "exit_code": 2,
+            "summary": "Total tests: 18, passed: 17, failed: 1.",
+            "verdict": "passed"
+          }
+        ]
+      }
+    ]
+  },
+  "verification": {
+    "package": "hoskinson/jenevelle/v5_postfx",
+    "commands": [
+      "moon check --frozen --deny-warn --no-mbti --target js --target-dir /home/charl/.cache/ai-scratch/v5-w2b-n05 v5_postfx",
+      "moon check --frozen --deny-warn --no-mbti --target native --target-dir /home/charl/.cache/ai-scratch/v5-w2b-n05 v5_postfx",
+      "moon check --frozen --deny-warn --no-mbti --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v5-w2b-n05 v5_postfx",
+      "moon test -v --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v5-w2b-n05 v5_postfx",
+      "moon test -v --frozen --deny-warn --target native --target-dir /home/charl/.cache/ai-scratch/v5-w2b-n05 v5_postfx",
+      "moon test -v --frozen --deny-warn --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v5-w2b-n05 v5_postfx",
+      "moon info --frozen --target-dir /home/charl/.cache/ai-scratch/v5-w2b-n05 v5_postfx",
+      "moon info --frozen --target js --target-dir /home/charl/.cache/ai-scratch/v5-w2b-n05 v5_postfx",
+      "moon info --frozen --target native --target-dir /home/charl/.cache/ai-scratch/v5-w2b-n05 v5_postfx",
+      "moon info --frozen --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v5-w2b-n05 v5_postfx"
+    ],
+    "targets": {
+      "js": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "mbti_parity_verdict": "passed",
+        "total_tests": 18,
+        "passed_tests": 18,
+        "failed_tests": 0
+      },
+      "native": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "mbti_parity_verdict": "passed",
+        "total_tests": 18,
+        "passed_tests": 18,
+        "failed_tests": 0
+      },
+      "wasm-gc": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "mbti_parity_verdict": "passed",
+        "total_tests": 18,
+        "passed_tests": 18,
+        "failed_tests": 0
+      }
+    },
+    "total_unit_tests_per_target": 18,
+    "total_target_test_executions": 54,
+    "total_failures": 0
+  },
+  "implemented_capabilities": {
+    "SWB5-061": "HDR format probe & fallback chain (rgba16float / RGBA16F+HALF_FLOAT -> rg11b10ufloat -> LdrDegraded -> StaticCheckpointPreserved; incomplete FBO refused via v5_proofs::graph_admissible).",
+    "SWB5-062": "Two-stage MSAA color resolve (opaque_snapshot -> transmissive/blended foreground retaining MSAA color+depth -> final_resolved_color) + SPEC-R2-L01 unit 15 mutual exclusivity + end-to-end execute_frame.",
+    "SWB5-063": "Post-graph hazard refusal directly gated by v5_proofs::graph_admissible (feedback, cycles, unresolved reads, ping-pong alias, MSAA depth blit, descriptor texture budget > 4) while preserving active graph.",
+    "SWB5-064": "Scene-linear HDR bloom bright-pass, 9-tap separable H/V blur, disjoint mip pyramid, additive composite, plus non-linear sRGB and swapped-separable negative controls.",
+    "SWB5-065": "All six pinned Three.js (fd2bd09ef84abb6c80d825066d193812aed1e1e4) tone mapping operators (AgX, ACESFilmic, Neutral, Reinhard, Cineon, Linear) in CPU + WGSL + GLSL ES 3.00 with single exposure enforcement.",
+    "SWB5-066": "Exactly-once linear->sRGB output color encoding (HardwareSrgbTarget + ExplicitShaderSrgb) matching Three.js sRGBTransferOETF + double/missing sRGB rejection & pixel divergence controls.",
+    "SWB5-067": "Optional pass degradation decisions (Enabled, Degraded, DisabledUnsupported, Omitted) for single-sample SSAO (unit 15 opaque-only) and FXAA/SMAA post-AA with CPU kernels and shader emitters.",
+    "SWB5-072": "TargetPoolState + PostGraphController::activate_with_pool atomic resize & device-recovery publication and fence retirement directly gated by v5_proofs::generation_equal and v5_proofs::graph_admissible."
+  },
+  "claim_boundaries": {
+    "mars_implementation_rows_status": "open",
+    "non_upgrading_note": "Wave 2 N05-B receipt credits L0 cross-target CPU/shader implementation, unit positive/negative controls, and live WD-SF-008 callable kernel wiring (v5_proofs::graph_admissible, v5_proofs::generation_equal). Full browser silhouette capture & lookdev parity wiring happen in N05-B2."
+  },
+  "hygiene": {
+    "python_files_added": 0,
+    "moon_pkg_json_files_added": 0,
+    "wd_attr_002_hits": 0,
+    "scratch_dir_cleaned": "/home/charl/.cache/ai-scratch/v5-w2b-n05",
+    "scratch_kib_freed": 35788,
+    "scratch_mib_freed": 34.95,
+    "scratch_gib_freed": 0.034
+  }
+}

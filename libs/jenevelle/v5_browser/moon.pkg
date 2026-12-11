@@ -1,0 +1,12 @@
+import {
+  "hoskinson/jenevelle/v5_render" @v5_render,
+  "moonbitlang/core/math",
+}
+
+options(
+  targets: {
+    "types.mbt": [ "native", "js", "wasm-gc" ],
+    "shell_a11y.mbt": [ "native", "js", "wasm-gc" ],
+    "v5_browser_wbtest.mbt": [ "native", "js", "wasm-gc" ],
+  },
+)

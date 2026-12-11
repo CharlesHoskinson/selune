@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$HOME/.moon/bin:$HOME/.elan/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
+export LC_ALL=C TZ=UTC
+
+if [[ $# -ne 2 || ! ${1-} =~ ^[a-z0-9]+(-[a-z0-9]+)*$ || ! ${2-} =~ ^SWB5-[0-9]{3}$ ]]; then
+  printf 'Usage: bash checks/requirement CAPABILITY SWB5-NNN\n' >&2
+  exit 64
+fi
+
+CAP="$1"
+REQ="$2"
+
+# Strict 62-requirement capability-to-ID contract check (WD-SF-003).
+valid_pair=0
+case "$CAP:$REQ" in
+  pbr-materials-and-extensions:SWB5-00[1-9]|pbr-materials-and-extensions:SWB5-01[0-2]) valid_pair=1 ;;
+  lighting-and-shadow-maps:SWB5-02[1-9]) valid_pair=1 ;;
+  ibl-and-pmrem-environments:SWB5-04[1-8]) valid_pair=1 ;;
+  hdr-post-processing-and-lookdev:SWB5-06[1-9]|hdr-post-processing-and-lookdev:SWB5-07[0-2]) valid_pair=1 ;;
+  native-webgpu-hardware-pipeline:SWB5-08[1-8]) valid_pair=1 ;;
+  browserstack-cross-os-gpu-matrix:SWB5-10[1-6]) valid_pair=1 ;;
+  render-contracts-and-release:SWB5-12[1-7]) valid_pair=1 ;;
+esac
+
+if [[ "$valid_pair" -ne 1 ]]; then
+  printf 'verdict=failed requirement=%s capability=%s tier=L0 reason=invalid_capability_requirement_pair\n' "$REQ" "$CAP" >&2
+  exit 64
+fi
+
+check_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+runner="$check_dir/acceptance/$CAP"
+if [[ ! -f "$runner" || ! -x "$runner" ]]; then
+  # WD-SF-003: cases due at later waves MUST report `unknown` and exit nonzero (never a stub exiting 0).
+  printf 'verdict=unknown requirement=%s capability=%s tier=L0 reason=acceptance_runner_due_at_later_wave runner=%s\n' "$REQ" "$CAP" "$runner" >&2
+  exit 69
+fi
+
+exec "$runner" "$REQ"

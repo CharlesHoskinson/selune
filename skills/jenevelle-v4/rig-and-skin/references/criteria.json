@@ -1,0 +1,72 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "rig-and-skin",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103",
+    "SWB4-104"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "rig-skin-validation"
+    ],
+    "supporting_triggers": [
+      "auto-rigging",
+      "skin-weights-check"
+    ],
+    "domain": "rigging",
+    "stage": "asset-prep",
+    "rank": 12
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "joints",
+    "vertex_weights",
+    "rest_pose_deltas_m"
+  ],
+  "outputs": [
+    "rig-skin-validation-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-RIG-01",
+      "metric": "joint_naming_and_topology_valid",
+      "unit": "bool",
+      "operator": "==",
+      "threshold": true,
+      "description": "Joint names are unique ASCII identifiers and parent indices form a topological DAG."
+    },
+    {
+      "criterion_id": "CRIT-RIG-02",
+      "metric": "max_vertex_influences",
+      "unit": "count",
+      "operator": "<=",
+      "threshold": 4,
+      "description": "Every skinned vertex uses at most 4 joint influences (GLB 2.0 core profile)."
+    },
+    {
+      "criterion_id": "CRIT-RIG-03",
+      "metric": "max_weight_sum_error",
+      "unit": "ratio",
+      "operator": "<=",
+      "threshold": 0.001,
+      "description": "Maximum |sum(weights) - 1.0| across all vertices stays at or below 0.001 with finite non-negative weights."
+    },
+    {
+      "criterion_id": "CRIT-RIG-04",
+      "metric": "rest_pose_deformation_error_m",
+      "unit": "m",
+      "operator": "<=",
+      "threshold": 0.002,
+      "description": "Rest-pose skinning delta against bind mesh stays at or below 0.002 m."
+    }
+  ]
+}

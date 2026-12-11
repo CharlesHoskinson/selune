@@ -1,0 +1,157 @@
+///|
+/// Shared formal contract predicates for `v5_parallax_proofs` pure-Int
+/// production kernels (`SWBP-011`, `SWBP-014`, `SWBP-016`, `SWBP-017`,
+/// `SWBP-006`, `SWBP-009`, `SWBP-043`).
+/// Positive witnesses and individual one-premise drop controls live in
+/// `parallax_witnesses.mbt` and discharge under BOTH the default mathematical-Int
+/// prelude and `prelude_proof_machine_int`.
+
+///|
+predicate euclidean_inputs_valid(x : Int, period : Int) {
+  period >= 1 &&
+  period <= 1073741823 &&
+  x >= -1073741823 &&
+  x <= 1073741823
+}
+
+///|
+predicate euclidean_result_valid(x : Int, period : Int, q : Int, r : Int) {
+  euclidean_inputs_valid(x, period) &&
+  0 <= r &&
+  r < period &&
+  (if x >= 0 { 0 <= q && q <= x } else { x <= q && q <= -1 }) &&
+  (if x % period < 0 {
+    q == x / period - 1 && r == x % period + period
+  } else {
+    q == x / period && r == x % period
+  }) &&
+  q * period + r == x
+}
+
+///|
+predicate strip_chunk_divisible_spec(strip_w : Int, chunk_w : Int) {
+  strip_w >= 1 &&
+  strip_w <= 1073741823 &&
+  chunk_w >= 1 &&
+  chunk_w <= 1073741823 &&
+  strip_w % chunk_w == 0
+}
+
+///|
+predicate chunk_strip_offset_result_valid(
+  chunk_idx : Int,
+  strip_w : Int,
+  chunk_w : Int,
+  wrap_q : Int,
+  slot : Int,
+  offset : Int,
+) {
+  strip_chunk_divisible_spec(strip_w, chunk_w) &&
+  euclidean_result_valid(chunk_idx, strip_w / chunk_w, wrap_q, slot) &&
+  offset == slot * chunk_w &&
+  0 <= offset &&
+  offset < strip_w
+}
+
+///|
+predicate chunk_window_inputs_valid(
+  layer_left : Int,
+  vis_w : Int,
+  chunk_w : Int,
+  ahead : Int,
+) {
+  chunk_w >= 1 &&
+  chunk_w <= 1073741823 &&
+  vis_w >= 0 &&
+  vis_w <= 536870911 &&
+  ahead >= 2 &&
+  ahead <= 268435455 &&
+  layer_left >= -536870911 &&
+  layer_left <= 536870911
+}
+
+///|
+predicate chunk_window_result_valid(
+  layer_left : Int,
+  vis_w : Int,
+  chunk_w : Int,
+  ahead : Int,
+  first : Int,
+  last : Int,
+) {
+  chunk_window_inputs_valid(layer_left, vis_w, chunk_w, ahead) &&
+  first <= last &&
+  euclidean_result_valid(
+    layer_left,
+    chunk_w,
+    first + ahead,
+    layer_left - (first + ahead) * chunk_w,
+  ) &&
+  euclidean_result_valid(
+    layer_left + vis_w,
+    chunk_w,
+    last - ahead,
+    layer_left + vis_w - (last - ahead) * chunk_w,
+  )
+}
+
+///|
+predicate max_capacity_inputs_valid(
+  max_vis_w : Int,
+  chunk_w : Int,
+  max_ahead : Int,
+) {
+  max_vis_w >= 0 &&
+  max_vis_w <= 536870911 &&
+  chunk_w >= 1 &&
+  max_ahead >= 2 &&
+  max_ahead <= 268435455
+}
+
+///|
+predicate max_capacity_result_valid(
+  max_vis_w : Int,
+  chunk_w : Int,
+  max_ahead : Int,
+  bound : Int,
+) {
+  if max_capacity_inputs_valid(max_vis_w, chunk_w, max_ahead) {
+    if max_vis_w == 0 {
+      bound == 1 + 2 * max_ahead && bound >= 5
+    } else {
+      bound == (max_vis_w - 1) / chunk_w + 2 + 2 * max_ahead && bound >= 5
+    }
+  } else {
+    false
+  }
+}
+
+///|
+predicate window_fits_capacity_spec(
+  first : Int,
+  last : Int,
+  max_cap : Int,
+) {
+  max_cap >= 1 &&
+  first >= -1073741823 &&
+  last <= 1073741823 &&
+  first <= last &&
+  last - first <= max_cap - 1
+}
+
+///|
+predicate foreground_policy_spec(
+  is_foreground_scroll : Bool,
+  z_order : Int,
+  gameplay_z : Int,
+  gameplay_ahead : Int,
+  layer_ahead : Int,
+) {
+  gameplay_ahead >= 2 &&
+  layer_ahead >= 2 &&
+  (if is_foreground_scroll {
+    z_order > gameplay_z && layer_ahead > gameplay_ahead
+  } else {
+    true
+  })
+}

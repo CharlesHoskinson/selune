@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/_common.sh"
+req="${1:?}"
+case "$req" in
+  SWBP-016|SWBP-017)
+    run_mbt_test_3targets v5_parallax_proofs "swbp016_017_"
+    run_mbt_test_3targets v5_parallax "swbp016_017_018_019_020_021_"
+    ;;
+  SWBP-018|SWBP-019|SWBP-020|SWBP-021)
+    run_mbt_test_3targets v5_parallax "swbp016_017_018_019_020_021_"
+    ;;
+  *) printf 'verdict=failed requirement=%s tier=L0 reason=unknown_requirement\n' "$req" >&2; exit 64 ;;
+esac
+printf 'verdict=passed requirement=%s capability=chunk-recycling-and-sparse-props tier=L0\n' "$req"

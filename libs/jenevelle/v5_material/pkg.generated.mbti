@@ -1,0 +1,821 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v5_material"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const ABI_FEATURE_ALL_MASK : UInt32 = 0x0000_1FFF
+
+pub const ABI_FEATURE_CLEARCOAT : UInt32 = 0x0000_0004
+
+pub const ABI_FEATURE_DOUBLE_SIDED : UInt32 = 0x0000_0001
+
+pub const ABI_FEATURE_EMISSIVE_STRENGTH : UInt32 = 0x0000_0100
+
+pub const ABI_FEATURE_IOR : UInt32 = 0x0000_0020
+
+pub const ABI_FEATURE_PACKED_AO_IN_MR_R : UInt32 = 0x0000_0200
+
+pub const ABI_FEATURE_PACKED_SHEEN_ROUGH_IN_COLOR_A : UInt32 = 0x0000_0400
+
+pub const ABI_FEATURE_PACKED_SPECULAR_FACTOR_IN_COLOR_A : UInt32 = 0x0000_0800
+
+pub const ABI_FEATURE_SHEEN : UInt32 = 0x0000_0080
+
+pub const ABI_FEATURE_SPECULAR : UInt32 = 0x0000_0040
+
+pub const ABI_FEATURE_SSAO_RECEIVER : UInt32 = 0x0000_1000
+
+pub const ABI_FEATURE_TRANSMISSION : UInt32 = 0x0000_0008
+
+pub const ABI_FEATURE_UNLIT : UInt32 = 0x0000_0002
+
+pub const ABI_FEATURE_VOLUME : UInt32 = 0x0000_0010
+
+pub const ABSENT_SLOT_SENTINEL : UInt32 = 0xFFFF_FFFF
+
+pub const DEFAULT_ALPHA_CUTOFF : Double = 0.5
+
+pub const DEFAULT_ATTENUATION_COLOR_B : Double = 1.0
+
+pub const DEFAULT_ATTENUATION_COLOR_G : Double = 1.0
+
+pub const DEFAULT_ATTENUATION_COLOR_R : Double = 1.0
+
+pub const DEFAULT_BASE_COLOR_A : Double = 1.0
+
+pub const DEFAULT_BASE_COLOR_B : Double = 1.0
+
+pub const DEFAULT_BASE_COLOR_G : Double = 1.0
+
+pub const DEFAULT_BASE_COLOR_R : Double = 1.0
+
+pub const DEFAULT_CLEARCOAT_FACTOR : Double = 0.0
+
+pub const DEFAULT_CLEARCOAT_NORMAL_SCALE : Double = 1.0
+
+pub const DEFAULT_CLEARCOAT_ROUGHNESS : Double = 0.0
+
+pub const DEFAULT_DIELECTRIC_F0 : Double = 0.04
+
+pub const DEFAULT_DOUBLE_SIDED : Bool = false
+
+pub const DEFAULT_EMISSIVE_B : Double = 0.0
+
+pub const DEFAULT_EMISSIVE_G : Double = 0.0
+
+pub const DEFAULT_EMISSIVE_R : Double = 0.0
+
+pub const DEFAULT_EMISSIVE_STRENGTH : Double = 1.0
+
+pub const DEFAULT_IOR : Double = 1.5
+
+pub const DEFAULT_METALLIC_FACTOR : Double = 1.0
+
+pub const DEFAULT_NORMAL_SCALE : Double = 1.0
+
+pub const DEFAULT_OCCLUSION_STRENGTH : Double = 1.0
+
+pub const DEFAULT_ROUGHNESS_FACTOR : Double = 1.0
+
+pub const DEFAULT_SHEEN_COLOR_B : Double = 0.0
+
+pub const DEFAULT_SHEEN_COLOR_G : Double = 0.0
+
+pub const DEFAULT_SHEEN_COLOR_R : Double = 0.0
+
+pub const DEFAULT_SHEEN_ROUGHNESS : Double = 0.0
+
+pub const DEFAULT_SPECULAR_COLOR_B : Double = 1.0
+
+pub const DEFAULT_SPECULAR_COLOR_G : Double = 1.0
+
+pub const DEFAULT_SPECULAR_COLOR_R : Double = 1.0
+
+pub const DEFAULT_SPECULAR_FACTOR : Double = 1.0
+
+pub const DEFAULT_TEXCOORD : UInt32 = 0
+
+pub const DEFAULT_THICKNESS_FACTOR : Double = 0.0
+
+pub const DEFAULT_TRANSMISSION_FACTOR : Double = 0.0
+
+pub const DEFAULT_UV_OFFSET_U : Double = 0.0
+
+pub const DEFAULT_UV_OFFSET_V : Double = 0.0
+
+pub const DEFAULT_UV_ROTATION : Double = 0.0
+
+pub const DEFAULT_UV_SCALE_U : Double = 1.0
+
+pub const DEFAULT_UV_SCALE_V : Double = 1.0
+
+pub const EXT_FLAG_ALL_MASK : UInt32 = 0x0000_01FF
+
+pub const EXT_FLAG_CLEARCOAT : UInt32 = 0x0000_0002
+
+pub const EXT_FLAG_EMISSIVE_STRENGTH : UInt32 = 0x0000_0080
+
+pub const EXT_FLAG_IOR : UInt32 = 0x0000_0010
+
+pub const EXT_FLAG_NONE : UInt32 = 0x0000_0000
+
+pub const EXT_FLAG_SHEEN : UInt32 = 0x0000_0040
+
+pub const EXT_FLAG_SPECULAR : UInt32 = 0x0000_0020
+
+pub const EXT_FLAG_TEXTURE_TRANSFORM : UInt32 = 0x0000_0001
+
+pub const EXT_FLAG_TRANSMISSION : UInt32 = 0x0000_0004
+
+pub const EXT_FLAG_UNLIT : UInt32 = 0x0000_0100
+
+pub const EXT_FLAG_VOLUME : UInt32 = 0x0000_0008
+
+pub const EXT_KHR_MATERIALS_CLEARCOAT : String = "KHR_materials_clearcoat"
+
+pub const EXT_KHR_MATERIALS_EMISSIVE_STRENGTH : String = "KHR_materials_emissive_strength"
+
+pub const EXT_KHR_MATERIALS_IOR : String = "KHR_materials_ior"
+
+pub const EXT_KHR_MATERIALS_SHEEN : String = "KHR_materials_sheen"
+
+pub const EXT_KHR_MATERIALS_SPECULAR : String = "KHR_materials_specular"
+
+pub const EXT_KHR_MATERIALS_TRANSMISSION : String = "KHR_materials_transmission"
+
+pub const EXT_KHR_MATERIALS_UNLIT : String = "KHR_materials_unlit"
+
+pub const EXT_KHR_MATERIALS_VOLUME : String = "KHR_materials_volume"
+
+pub const EXT_KHR_TEXTURE_TRANSFORM : String = "KHR_texture_transform"
+
+pub const FEATURE_FLAG_DOUBLE_SIDED : UInt32 = 0x0000_0001
+
+pub const FROZEN_ABI_DESCRIPTOR_SHA256 : String = "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146"
+
+pub const FROZEN_ABI_VECTORS_SHA256 : String = "48a3db5e3a3e1a2dde4ef4fc47b364f55239e099b1205b48de39c6d580494f1c"
+
+pub const GLSL_MATERIAL_UBO_BINDING : UInt32 = 4
+
+pub const GLSL_UV_UBO_BINDING : UInt32 = 5
+
+pub const GLTF_FILTER_LINEAR : Int32 = 9729
+
+pub const GLTF_FILTER_LINEAR_MIPMAP_LINEAR : Int32 = 9987
+
+pub const GLTF_FILTER_LINEAR_MIPMAP_NEAREST : Int32 = 9985
+
+pub const GLTF_FILTER_NEAREST : Int32 = 9728
+
+pub const GLTF_FILTER_NEAREST_MIPMAP_LINEAR : Int32 = 9986
+
+pub const GLTF_FILTER_NEAREST_MIPMAP_NEAREST : Int32 = 9984
+
+pub const GLTF_WRAP_CLAMP_TO_EDGE : Int32 = 33071
+
+pub const GLTF_WRAP_MIRRORED_REPEAT : Int32 = 33648
+
+pub const GLTF_WRAP_REPEAT : Int32 = 10497
+
+pub const MATERIAL_SCHEMA_VERSION : String = "jenevelle-v5-material-schema/1"
+
+pub const MATERIAL_UBO_ALIGN_BYTES : Int32 = 16
+
+pub const MATERIAL_UBO_BYTES : Int32 = 256
+
+pub const MATERIAL_UBO_PORTABLE_DYNAMIC_ALIGN_BYTES : Int32 = 256
+
+pub const MATERIAL_UBO_ROW_COUNT : Int32 = 16
+
+pub const MAX_UV_ENTRIES_PER_MATERIAL : Int32 = 14
+
+pub const MAX_UV_TABLE_BYTES_PER_MATERIAL : Int32 = 672
+
+pub const PRESENCE_HAS_TANGENTS : UInt32 = 0x0000_8000
+
+pub const PRESENCE_INFINITE_ATTENUATION_DISTANCE : UInt32 = 0x0000_4000
+
+pub const RESERVED_F32_ZERO : Float = 0.0
+
+pub const RESERVED_U32_ZERO : UInt32 = 0
+
+pub const TANGENT_COLLINEAR_DOT_MAX : Double = 0.999
+
+pub const TANGENT_HANDEDNESS_TOL : Double = 1.0e-4
+
+pub const TANGENT_MIN_LENGTH_SQ : Double = 1.0e-12
+
+pub const UBO_OFF_ALPHA_IOR_TRANS_THICK : Int32 = 48
+
+pub const UBO_OFF_ATTENUATION : Int32 = 64
+
+pub const UBO_OFF_BASE_COLOR : Int32 = 0
+
+pub const UBO_OFF_COAT_SPECULAR : Int32 = 80
+
+pub const UBO_OFF_EMISSIVE : Int32 = 16
+
+pub const UBO_OFF_FLAGS_META : Int32 = 128
+
+pub const UBO_OFF_PBR_FACTORS : Int32 = 32
+
+pub const UBO_OFF_RESERVED_0 : Int32 = 208
+
+pub const UBO_OFF_RESERVED_1 : Int32 = 224
+
+pub const UBO_OFF_RESERVED_2 : Int32 = 240
+
+pub const UBO_OFF_SHEEN_COLOR : Int32 = 112
+
+pub const UBO_OFF_SLOTS_0_3 : Int32 = 144
+
+pub const UBO_OFF_SLOTS_12_13_RES : Int32 = 192
+
+pub const UBO_OFF_SLOTS_4_7 : Int32 = 160
+
+pub const UBO_OFF_SLOTS_8_11 : Int32 = 176
+
+pub const UBO_OFF_SPECULAR_COLOR_SHEEN_ROUGH : Int32 = 96
+
+pub const UV_ENC_CHANNEL_A : UInt32 = 0x0000_0020
+
+pub const UV_ENC_CHANNEL_B : UInt32 = 0x0000_0010
+
+pub const UV_ENC_CHANNEL_G : UInt32 = 0x0000_0008
+
+pub const UV_ENC_CHANNEL_R : UInt32 = 0x0000_0004
+
+pub const UV_ENC_CHANNEL_RGB : UInt32 = 0x0000_001C
+
+pub const UV_ENC_CHANNEL_RGBA : UInt32 = 0x0000_003C
+
+pub const UV_ENC_LINEAR : UInt32 = 0x0000_0000
+
+pub const UV_ENC_NORMAL_MAP : UInt32 = 0x0000_0002
+
+pub const UV_ENC_NORMAL_TANGENT_SPACE : UInt32 = 0x0000_0002
+
+pub const UV_ENC_PACKED_SHARED : UInt32 = 0x0000_0040
+
+pub const UV_ENC_RENDER_TARGET_V_FLIP_GL_FORBIDDEN : UInt32 = 0x0000_0080
+
+pub const UV_ENC_SRGB_RGB : UInt32 = 0x0000_0001
+
+pub const UV_ENTRY_BYTES : Int32 = 48
+
+pub const WGSL_MATERIAL_GROUP : UInt32 = 1
+
+pub const WGSL_MATERIAL_UBO_BINDING : UInt32 = 0
+
+pub const WGSL_UV_UBO_BINDING : UInt32 = 1
+
+pub fn admit_material_preserving_active(MaterialIR?, String, Int32, available_uv_set_count? : Int32, has_valid_gltf_tangents? : Bool, normal_uv_degenerate? : Bool) -> (MaterialIR?, Result[MaterialIR, MaterialRefusal])
+
+pub fn all_slot_channel_specs() -> Array[SlotChannelSpec]
+
+pub fn bytes_to_hex(Bytes) -> String
+
+pub fn classify_optional_extensions(Array[String], String) -> Array[DegradationNote]
+
+pub fn compile_material_record(MaterialIR, opts? : MaterialPackOptions) -> Result[CompiledMaterialRecord, MaterialRefusal]
+
+pub fn compile_primitive_tangents(Array[Vec3F32], Array[Vec3F32], Array[Array[(Double, Double)]], Array[Int32], Array[Vec4F32]?, UvBinding?, field_path~ : String) -> Result[CompiledMeshTangents, MaterialRefusal]
+
+pub fn compute_abi_feature_flags(MaterialIR, opts? : MaterialPackOptions) -> UInt32
+
+pub fn compute_khr_texture_transform_rows(Double, Double, Double, Double, Double, field_path~ : String) -> Result[(Vec4F32, Vec4F32), MaterialRefusal]
+
+pub fn decode_all_gltf_materials_json(String, available_uv_set_count? : Int32, has_valid_gltf_tangents? : Bool, normal_uv_degenerate? : Bool, extra_supported_document_extensions? : Array[String]) -> Result[Array[MaterialIR], MaterialRefusal]
+
+pub fn decode_gltf_material_from_value(@json.Json, Int32, available_uv_set_count? : Int32, has_valid_gltf_tangents? : Bool, normal_uv_degenerate? : Bool, uv_table_base? : UInt32, extra_supported_document_extensions? : Array[String]) -> Result[MaterialIR, MaterialRefusal]
+
+pub fn decode_gltf_material_json(String, Int32, available_uv_set_count? : Int32, has_valid_gltf_tangents? : Bool, normal_uv_degenerate? : Bool, uv_table_base? : UInt32, extra_supported_document_extensions? : Array[String]) -> Result[MaterialIR, MaterialRefusal]
+
+pub fn decode_texel_rgba8_for_slot(TextureSlot, Byte, Byte, Byte, Byte) -> Vec4F32
+
+pub fn derive_material_variant_key(MaterialIR, opts? : MaterialPackOptions) -> MaterialVariantKey
+
+pub fn det_cos(Double) -> Double
+
+pub fn det_sin(Double) -> Double
+
+pub fn dielectric_f0_from_ior(Double, field_path~ : String) -> Result[Double, MaterialRefusal]
+
+pub fn extension_flag_for_name(String) -> UInt32?
+
+pub fn is_finite_double(Double) -> Bool
+
+pub fn is_supported_material_extension(String) -> Bool
+
+pub fn linear_channel_to_srgb(Double) -> Double
+
+pub fn neutral_tangent_for_normal(Double, Double, Double) -> Vec4F32
+
+pub fn pack_material_ir_to_ubo_bytes(MaterialIR, opts? : MaterialPackOptions) -> Result[Bytes, MaterialRefusal]
+
+pub fn pack_uv_bindings_to_bytes(Array[UvBinding], opts? : MaterialPackOptions) -> Result[Bytes, MaterialRefusal]
+
+pub fn rebuild_orthonormal_basis_transformed(Vec3F32, Vec4F32, FixedArray[Double], field_path~ : String) -> Result[OrthonormalTangentFrame, MaterialRefusal]
+
+pub fn sample_emissive_hdr_texel(Byte, Byte, Byte, Vec3F32, Float) -> Vec3F32
+
+pub fn sample_metallic_roughness_texel(Byte, Byte, Byte, Byte, Float, Float) -> (Float, Float)
+
+pub fn select_tangent_source(UvBinding?, Bool, Bool, field_path~ : String) -> (TangentSourceMode, DegradationNote?)
+
+pub fn sha256_bytes_hex(Bytes) -> String
+
+pub fn sha256_utf8_hex(String) -> String
+
+pub fn slot_channel_spec(TextureSlot) -> SlotChannelSpec
+
+pub fn srgb_channel_to_linear(Double) -> Double
+
+pub fn supported_material_extensions() -> Array[String]
+
+pub fn tangent_basis_contract() -> TangentBasisContract
+
+pub fn validate_and_build_material(MaterialDescriptorInput, MaterialResourceContext) -> Result[MaterialIR, MaterialRefusal]
+
+pub fn validate_and_build_uv_binding(TextureSlotBindingInput, MaterialResourceContext, field_path~ : String) -> Result[UvBinding, MaterialRefusal]
+
+pub fn validate_required_extensions(Array[String]) -> Result[Unit, MaterialRefusal]
+
+pub fn validate_supplied_tangent(Double, Double, Double, Double, field_path~ : String) -> Result[TangentSign, MaterialRefusal]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AlphaMode {
+  Opaque
+  Mask
+  Blend
+}
+pub fn AlphaMode::as_gltf_str(Self) -> String
+pub fn AlphaMode::as_u32(Self) -> UInt32
+pub fn AlphaMode::from_gltf_str(String, field_path~ : String) -> Result[Self, MaterialRefusal]
+pub fn AlphaMode::from_u32(UInt32, field_path~ : String) -> Result[Self, MaterialRefusal]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChannelMask {
+  R
+  G
+  B
+  A
+  Gb
+  Rgb
+  Rgba
+}
+pub fn ChannelMask::as_str(Self) -> String
+pub fn ChannelMask::encoding_bits(Self) -> UInt32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompiledMaterialRecord {
+  variant_key : MaterialVariantKey
+  ubo_bytes : Bytes
+  uv_table_bytes : Bytes
+  ubo_sha256 : String
+  uv_table_sha256 : String
+  material_digest_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompiledMeshTangents {
+  source_mode : TangentSourceMode
+  tangents : Array[Vec4F32]
+  output_indices : Array[Int32]
+  split_seam_vertices : Array[(Int32, Int32)]
+  degradation_notes : Array[DegradationNote]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DegradationKind {
+  UnknownOptionalExtension
+  DegenerateUvNeutralTangent
+}
+pub fn DegradationKind::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DegradationNote {
+  kind : DegradationKind
+  field_path : String
+  extension_name : String?
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExtensionFlags {
+  bits : UInt32
+}
+pub fn ExtensionFlags::from_bits(UInt32, field_path~ : String) -> Result[Self, MaterialRefusal]
+pub fn ExtensionFlags::has(Self, UInt32) -> Bool
+pub fn ExtensionFlags::has_clearcoat(Self) -> Bool
+pub fn ExtensionFlags::has_emissive_strength(Self) -> Bool
+pub fn ExtensionFlags::has_ior(Self) -> Bool
+pub fn ExtensionFlags::has_sheen(Self) -> Bool
+pub fn ExtensionFlags::has_specular(Self) -> Bool
+pub fn ExtensionFlags::has_texture_transform(Self) -> Bool
+pub fn ExtensionFlags::has_transmission(Self) -> Bool
+pub fn ExtensionFlags::has_unlit(Self) -> Bool
+pub fn ExtensionFlags::has_volume(Self) -> Bool
+pub fn ExtensionFlags::is_valid(Self) -> Bool
+pub fn ExtensionFlags::none() -> Self
+pub fn ExtensionFlags::with_flag(Self, UInt32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MaterialDescriptorInput {
+  material_index : Int32
+  name : String
+  extensions_required : Array[String]
+  optional_extensions : Array[String]
+  malformed_known_extensions : Array[(String, String)]
+  base_color_r : Double
+  base_color_g : Double
+  base_color_b : Double
+  base_color_a : Double
+  emissive_r : Double
+  emissive_g : Double
+  emissive_b : Double
+  emissive_strength : Double
+  has_emissive_strength_ext : Bool
+  metallic_factor : Double
+  roughness_factor : Double
+  normal_scale : Double
+  occlusion_strength : Double
+  alpha_mode_raw : String
+  alpha_cutoff : Double
+  double_sided : Bool
+  ior : Double
+  has_ior_ext : Bool
+  clearcoat_factor : Double
+  clearcoat_roughness : Double
+  clearcoat_normal_scale : Double
+  has_clearcoat_ext : Bool
+  transmission_factor : Double
+  has_transmission_ext : Bool
+  thickness_factor : Double
+  attenuation_color_r : Double
+  attenuation_color_g : Double
+  attenuation_color_b : Double
+  attenuation_distance : Double?
+  has_volume_ext : Bool
+  specular_factor : Double
+  specular_color_r : Double
+  specular_color_g : Double
+  specular_color_b : Double
+  has_specular_ext : Bool
+  sheen_color_r : Double
+  sheen_color_g : Double
+  sheen_color_b : Double
+  sheen_roughness : Double
+  has_sheen_ext : Bool
+  is_unlit : Bool
+  uv_table_base : UInt32
+  texture_slots : Array[TextureSlotBindingInput]
+}
+pub fn MaterialDescriptorInput::default_core() -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct MaterialIR {
+  // private fields
+}
+pub fn MaterialIR::alpha_cutoff(Self) -> Float
+pub fn MaterialIR::alpha_mode(Self) -> AlphaMode
+pub fn MaterialIR::attenuation_color(Self) -> Vec3F32
+pub fn MaterialIR::attenuation_distance(Self) -> Float?
+pub fn MaterialIR::base_color_factor(Self) -> Vec4F32
+pub fn MaterialIR::clearcoat_factor(Self) -> Float
+pub fn MaterialIR::clearcoat_normal_scale(Self) -> Float
+pub fn MaterialIR::clearcoat_roughness(Self) -> Float
+pub fn MaterialIR::default_core() -> Self
+pub fn MaterialIR::degradation_notes_snapshot(Self) -> Array[DegradationNote]
+pub fn MaterialIR::dielectric_f0(Self) -> Float
+pub fn MaterialIR::double_sided(Self) -> Bool
+pub fn MaterialIR::effective_emissive_linear(Self) -> Vec3F32
+pub fn MaterialIR::emissive_factor(Self) -> Vec3F32
+pub fn MaterialIR::emissive_strength(Self) -> Float
+pub fn MaterialIR::extension_flags(Self) -> ExtensionFlags
+pub fn MaterialIR::feature_flags_u32(Self) -> UInt32
+pub fn MaterialIR::has_infinite_attenuation_distance(Self) -> Bool
+pub fn MaterialIR::has_tangents(Self) -> Bool
+pub fn MaterialIR::has_texture_slot(Self, TextureSlot) -> Bool
+pub fn MaterialIR::ior(Self) -> Float
+pub fn MaterialIR::metallic_factor(Self) -> Float
+pub fn MaterialIR::name(Self) -> String
+pub fn MaterialIR::normal_scale(Self) -> Float
+pub fn MaterialIR::occlusion_strength(Self) -> Float
+pub fn MaterialIR::presence_flags_u32(Self) -> UInt32
+pub fn MaterialIR::roughness_factor(Self) -> Float
+pub fn MaterialIR::sheen_color_factor(Self) -> Vec3F32
+pub fn MaterialIR::sheen_roughness_factor(Self) -> Float
+pub fn MaterialIR::slot_index(Self, TextureSlot) -> UInt32
+pub fn MaterialIR::slot_indices(Self) -> SlotIndexTable
+pub fn MaterialIR::specular_color_factor(Self) -> Vec3F32
+pub fn MaterialIR::specular_factor(Self) -> Float
+pub fn MaterialIR::tangent_source(Self) -> TangentSourceMode
+pub fn MaterialIR::thickness_factor(Self) -> Float
+pub fn MaterialIR::transmission_factor(Self) -> Float
+pub fn MaterialIR::ubo_fields(Self) -> MaterialUboFields
+pub fn MaterialIR::uv_binding_at(Self, Int32) -> UvBinding?
+pub fn MaterialIR::uv_binding_count(Self) -> Int32
+pub fn MaterialIR::uv_binding_for_slot(Self, TextureSlot) -> UvBinding?
+pub fn MaterialIR::uv_bindings_snapshot(Self) -> Array[UvBinding]
+pub fn MaterialIR::uv_table_base(Self) -> UInt32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MaterialPackOptions {
+  enable_ssao_receiver : Bool
+  pack_ao_in_mr_r : Bool
+  pack_sheen_rough_in_color_a : Bool
+  pack_specular_factor_in_color_a : Bool
+}
+pub fn MaterialPackOptions::default_unpacked() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MaterialRefusal {
+  kind : MaterialRefusalKind
+  field_path : String
+  extension_name : String?
+  message : String
+}
+pub fn MaterialRefusal::new(kind~ : MaterialRefusalKind, field_path~ : String, message~ : String, extension_name? : String?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MaterialRefusalKind {
+  UnsupportedRequiredExtension
+  MalformedKnownExtension
+  NonFiniteNumber
+  OutOfRangeValue
+  InvalidEnumValue
+  InvalidOrdinal
+  MissingTextureResource
+  MissingSamplerResource
+  MissingUvSet
+  UvTableLimitExceeded
+  DuplicateRequiredSlot
+  InvalidFieldType
+  InvalidTangentBasis
+  InvalidReservedBits
+  SchemaViolation
+}
+pub fn MaterialRefusalKind::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MaterialResourceContext {
+  texture_count : Int32
+  sampler_count : Int32
+  available_uv_set_count : Int32
+  has_valid_gltf_tangents : Bool
+  normal_uv_degenerate : Bool
+}
+pub fn MaterialResourceContext::default_empty() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MaterialUboFields {
+  row0_base_color : Vec4F32
+  row1_emissive_and_strength : Vec4F32
+  row2_pbr_factors : Vec4F32
+  row3_alpha_ior_trans_thick : Vec4F32
+  row4_attenuation : Vec4F32
+  row5_coat_and_specular : Vec4F32
+  row6_specular_color_sheen_rough : Vec4F32
+  row7_sheen_color_and_reserved : Vec4F32
+  row8_feature_flags : UInt32
+  row8_alpha_mode : UInt32
+  row8_presence_flags : UInt32
+  row8_uv_table_base : UInt32
+  slots : SlotIndexTable
+  row13_reserved : Vec4F32
+  row14_reserved : Vec4F32
+  row15_reserved : Vec4F32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MaterialVariantKey {
+  variant_name : String
+  alpha_mode : AlphaMode
+  double_sided : Bool
+  is_unlit : Bool
+  uses_transmission : Bool
+  uses_clearcoat : Bool
+  uses_sheen : Bool
+  uses_specular : Bool
+  uses_emissive_strength : Bool
+  uses_ssao : Bool
+  has_tangents : Bool
+  requires_packed_ao_in_mr_r : Bool
+  requires_packed_sheen_in_color_a : Bool
+  requires_packed_specular_in_color_a : Bool
+  logical_material_texture_count : Int32
+  physical_material_unit_count : Int32
+  abi_feature_flags : UInt32
+  presence_flags : UInt32
+  canonical_key_string : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OrthonormalTangentFrame {
+  normal : Vec3F32
+  tangent : Vec3F32
+  bitangent : Vec3F32
+  handedness : TangentSign
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SamplerDescriptor {
+  wrap_s : SamplerWrapMode
+  wrap_t : SamplerWrapMode
+  mag_filter : SamplerMagFilter
+  min_filter : SamplerMinFilter
+}
+pub fn SamplerDescriptor::default_gltf() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SamplerMagFilter {
+  Nearest
+  Linear
+}
+pub fn SamplerMagFilter::as_gltf_code(Self) -> Int32
+pub fn SamplerMagFilter::from_gltf_code(Int32, field_path~ : String) -> Result[Self, MaterialRefusal]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SamplerMinFilter {
+  Nearest
+  Linear
+  NearestMipmapNearest
+  LinearMipmapNearest
+  NearestMipmapLinear
+  LinearMipmapLinear
+}
+pub fn SamplerMinFilter::as_gltf_code(Self) -> Int32
+pub fn SamplerMinFilter::from_gltf_code(Int32, field_path~ : String) -> Result[Self, MaterialRefusal]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SamplerWrapMode {
+  ClampToEdge
+  MirroredRepeat
+  Repeat
+}
+pub fn SamplerWrapMode::as_gltf_code(Self) -> Int32
+pub fn SamplerWrapMode::from_gltf_code(Int32, field_path~ : String) -> Result[Self, MaterialRefusal]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SlotChannelSpec {
+  slot : TextureSlot
+  slot_ordinal : UInt32
+  gltf_field : String
+  rgb_transfer : TransferFunction
+  alpha_transfer : TransferFunction
+  channel_mask : ChannelMask
+  base_encoding_flags : UInt32
+  ubo_slot_byte_offset : Int32
+  extension_name : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SlotIndexTable {
+  base_color : UInt32
+  metallic_roughness : UInt32
+  normal : UInt32
+  occlusion : UInt32
+  emissive : UInt32
+  clearcoat : UInt32
+  clearcoat_roughness : UInt32
+  clearcoat_normal : UInt32
+  transmission : UInt32
+  thickness : UInt32
+  specular_factor : UInt32
+  specular_color : UInt32
+  sheen_color : UInt32
+  sheen_roughness : UInt32
+  reserved_0 : UInt32
+  reserved_1 : UInt32
+}
+pub fn SlotIndexTable::all_absent() -> Self
+pub fn SlotIndexTable::slot_index(Self, TextureSlot) -> UInt32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TangentBasisContract {
+  prefer_supplied_gltf_tangents : Bool
+  split_mirrored_handedness_seams : Bool
+  rebuild_signed_orthonormal_basis_after_skinning : Bool
+  neutral_fallback_tangent : Vec4F32
+  neutral_fallback_alt_tangent : Vec4F32
+  min_length_sq : Double
+  handedness_tolerance : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TangentSign {
+  Positive
+  Negative
+}
+pub fn TangentSign::as_f32(Self) -> Float
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TangentSourceMode {
+  NotRequired
+  SuppliedGltfTangent
+  MikkTSpaceGenerated(effective_uv_set~ : UInt32)
+  NeutralTangentFallback
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TextureSlot {
+  BaseColor
+  MetallicRoughness
+  Normal
+  Occlusion
+  Emissive
+  Clearcoat
+  ClearcoatRoughness
+  ClearcoatNormal
+  Transmission
+  Thickness
+  SpecularFactor
+  SpecularColor
+  SheenColor
+  SheenRoughness
+}
+pub fn TextureSlot::all() -> Array[Self]
+pub fn TextureSlot::as_str(Self) -> String
+pub fn TextureSlot::as_u32(Self) -> UInt32
+pub fn TextureSlot::from_u32(UInt32, field_path~ : String) -> Result[Self, MaterialRefusal]
+pub fn TextureSlot::index(Self) -> Int32
+pub fn TextureSlot::presence_bit(Self) -> UInt32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TextureSlotBindingInput {
+  slot : TextureSlot
+  texture_index : Int32
+  sampler_index : Int32
+  base_texcoord : Int32
+  sampler : SamplerDescriptor
+  transform : UvTransformParams?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TransferFunction {
+  Linear
+  Srgb
+}
+pub fn TransferFunction::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UvBinding {
+  slot : TextureSlot
+  uv_set : UInt32
+  texture_index : UInt32
+  sampler_index : UInt32
+  encoding_flags : UInt32
+  offset_u : Float
+  offset_v : Float
+  rotation_rad : Float
+  scale_u : Float
+  scale_v : Float
+  affine_row0 : Vec4F32
+  affine_row1 : Vec4F32
+  has_transform : Bool
+  texcoord_overridden : Bool
+  sampler : SamplerDescriptor
+}
+pub fn UvBinding::apply_uv(Self, Double, Double) -> (Double, Double)
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UvTransformParams {
+  offset_u : Double
+  offset_v : Double
+  rotation_rad : Double
+  scale_u : Double
+  scale_v : Double
+  texcoord_override : Int32?
+}
+pub fn UvTransformParams::identity() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec3F32 {
+  x : Float
+  y : Float
+  z : Float
+}
+pub fn Vec3F32::from_doubles(Double, Double, Double) -> Self
+pub fn Vec3F32::new(Float, Float, Float) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec4F32 {
+  x : Float
+  y : Float
+  z : Float
+  w : Float
+}
+pub fn Vec4F32::from_doubles(Double, Double, Double, Double) -> Self
+pub fn Vec4F32::new(Float, Float, Float, Float) -> Self
+
+// Type aliases
+
+// Traits

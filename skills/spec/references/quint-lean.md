@@ -116,6 +116,8 @@ theorem inv_conserved_holds : holds% inv_conserved := by
 
 ## 5. Register and build
 
+Bootstrap once per machine and again after any change to `spec/lean-toolchain` or `spec/lake-manifest.json`: `./bin/selune spec-build`. It builds `spec/` in a 12G capped scope (it refuses while `$XDG_RUNTIME_DIR/disk-governor/STOP` exists), then runs `import Veil` through `lake env` from `spec/` and writes `spec/.lake/selune-formal-bootstrap.json`. `./bin/selune doctor` reads that receipt for `quint-veil` and reports `missing: run ./bin/selune spec-build` when it is absent, failed or stale. Lean run outside `spec/` resolves the elan default on your `PATH` (doctor check `lean-on-path`), not the pin.
+
 1. Add a `[[lean_lib]]` entry and the module to `defaultTargets` in `spec/lakefile.toml`.
 2. Add the theorem names to `auditedTheorems` in `spec/ProofAudit.lean`.
 3. Build and audit in a capped scope:
@@ -143,6 +145,10 @@ end
 ```
 
 Then `./bin/selune mars audit obligations.mars`. The auditor (`libs/mars/lean/MarsAudit.lean`; `mars-next/lean/MarsAudit.lean` is a byte-identical mirror) checks the declaration's type, its axioms against the row's `trust` catalog and `policy`, and the non-vacuity controls.
+
+Lake root rule: when a pinned `lean-import` file needs Lake packages (Veil, Quint), the audit walks from that file's directory up to the nearest directory holding `lakefile.toml` or `lakefile.lean` and `.lake/`, stopping at the repo root, resolves its path with `lake env printenv LEAN_PATH` after clearing any inherited `LEAN_PATH`, keeps the staged modules first, and logs `LAKE-ROOT` with the `lake-manifest.json` and `lean-toolchain` sha256. Ambient `LEAN_PATH` is not read by the ordinary audit (the Veil-model `USES` branch still appends it; run that from a clean environment). On `No directory 'X'`, build a Lake project at or above the import.
+
+Catalog rule: `trust LeanRuntime` must name exact flag rows. The reviewed Lean 4.35.0 catalog is `mars-next/lib/LeanRuntime-v4.35.0.mars`; import it by path and sha256 and replace it on a Lean bump. A proof that imports Mathlib needs a separate named, versioned closure catalog built from the auditor's denied list for that exact Mathlib revision, one row per hook. Never use a module wildcard: it would approve new `extern` or `unsafe` hooks after a bump.
 
 MUST: the row's `THE` object is exactly `holds% <the invariant named in proof veil>`, and `models` maps that invariant to this row. `mars check` enforces both with `MARS-E068` (added 2026-12-04); before that, the audit built its expected type from the `proof veil` line only and accepted a mismatched `THE`.
 

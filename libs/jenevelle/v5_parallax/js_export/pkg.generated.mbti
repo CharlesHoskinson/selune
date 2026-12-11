@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v5_parallax/js_export"
+
+// Values
+pub fn parallax_abi_sha256() -> String
+
+pub fn parallax_eval_haze_json(Double, Double, Double, Double, Int32, Int32, Int32, Double, Double, Double, Double, Double, Double, Int32, Int32, Int32, Int32, Bool) -> String
+
+pub fn parallax_glsl_display_fragment() -> String
+
+pub fn parallax_glsl_display_vertex() -> String
+
+pub fn parallax_glsl_fragment() -> String
+
+pub fn parallax_glsl_vertex() -> String
+
+pub fn parallax_session_admit_verified_receipt(Int32, String, String, String, String, Int32, Bool, Int32, Bool, Bool, Bool, Bool, Bool, Bool, String, String) -> String
+
+pub fn parallax_session_commit(Int32, String, String, String, String, Double, Int32, Int32, Int32, Int32, Int32) -> String
+
+pub fn parallax_session_create(Bool) -> Int32
+
+pub fn parallax_wgsl_display_fragment() -> String
+
+pub fn parallax_wgsl_display_vertex() -> String
+
+pub fn parallax_wgsl_fragment() -> String
+
+pub fn parallax_wgsl_vertex() -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

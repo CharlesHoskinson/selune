@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 1 ]]; then
+  printf 'Usage: %s SWB4-101..SWB4-105\n' "$0" >&2
+  exit 64
+fi
+
+req_id="$1"
+case "$req_id" in
+  SWB4-101|SWB4-102|SWB4-103|SWB4-104|SWB4-105)
+    ;;
+  *)
+    printf 'Unsupported requirement ID for animator-skill-library: %s\n' "$req_id" >&2
+    exit 64
+    ;;
+esac
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+repo_root=$(cd -- "$script_dir/../../../../.." && pwd)
+skills_dir="$repo_root/skills/jenevelle-v4"
+validator="$skills_dir/validate_skills.mjs"
+
+if [[ ! -f "$validator" ]]; then
+  printf 'Missing validator script: %s\n' "$validator" >&2
+  exit 69
+fi
+
+py_count=$(find "$skills_dir" -type f -name '*.py' | wc -l)
+if [[ "$py_count" -ne 0 ]]; then
+  printf 'WD-PY-001 violation: found %s Python files under %s\n' "$py_count" "$skills_dir" >&2
+  exit 1
+fi
+
+exec node "$validator" --req "$req_id"

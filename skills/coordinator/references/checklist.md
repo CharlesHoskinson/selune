@@ -8,6 +8,7 @@
 4. Revoke a hung worker's write lease before assigning its task again.
 5. Check that source trees frozen for audit still match their digests.
 6. Treat an unconfirmed worker state or unverifiable receipt as open evidence.
+7. Run `scripts/fleet_live_check.sh` on the plan, the newest native Warden tick and `registry.db`. A HIGH result holds dispatch even when `coordinator audit` reports no findings.
 
 ## Warden findings
 
@@ -22,9 +23,23 @@
 | WD-COORD-007 | Evidence upgrade, unsupported positive claim, or missing control for completed work. |
 | WD-COORD-008 | Worker hang, future timestamps, or stale coordinator heartbeat. |
 
+## Live checks (`scripts/fleet_live_check.sh`)
+
+| Finding | Condition |
+| --- | --- |
+| LIVE-GATE | The native Warden tick has `gate_pass` other than true. |
+| LIVE-TICK-STALE | The tick is older than the limit (default 15 minutes) or has no timestamp. |
+| LIVE-CLAIM | A Warden or Tick-0 task claims a pass that the tick contradicts. |
+| LIVE-BLOCKED | Open tasks exist and none is ready or running; lists the blocked tasks. |
+| LIVE-TICK-ROOT | With `--root`: the tick describes another root or another HEAD. |
+| LIVE-TICK0-LEGACY | With `--receipt`: the Tick-0 receipt is not `selune-coordinator-tick0/2`. |
+| LIVE-TICK0-BINDING | With `--receipt`: the `/2` receipt's report is missing, has another SHA-256, is not passing, or (with `--root`) its tree differs. |
+| LIVE-BACKFILL (medium) | A dependency-ready task waits while more than two workers are idle; native `WD-COORD-001` decides grant eligibility. |
+| LIVE-UNSUPERVISED (medium) | A busy plan cell has no supervised registry row with an observed cgroup. |
+
 ## Wave transition and hand-back
 
-1. Validate the snapshot and read the Warden findings. Clear every critical and high finding before the next wave.
+1. Validate the snapshot and read the Warden findings from the native tick report, not from the plan. Clear every critical and high finding before the next wave, and run `scripts/fleet_live_check.sh` on the same tick.
 2. Hash each source and output. Verify the control result and the exact 10-value status from the original receipt.
 3. Update the JSON and Markdown pin. Record blocked tasks and the specific unresolved dependencies.
 4. Apply integration through its single owner when the target is available.

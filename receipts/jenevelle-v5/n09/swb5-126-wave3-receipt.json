@@ -1,0 +1,54 @@
+{
+  "requirement": "SWB5-126",
+  "verdict": "passed",
+  "proof_audit_upstream_expected_sha256": "e5ff986eae4c95e1d1d60579d3e891014f73337b72a6f53bebadab6d51ad2ef7",
+  "proof_audit_actual_sha256": "e5ff986eae4c95e1d1d60579d3e891014f73337b72a6f53bebadab6d51ad2ef7",
+  "proof_audit_matches_upstream": true,
+  "jenevelle_proof_audit_sha256": "eadcdc3602fa09257c7b79f9110279e218792adf300ac5671606061d88115f5b",
+  "lake_build_jenevelle_proof_audit": "passed",
+  "lake_build_proof_audit": "passed",
+  "upstream_ledgers": [
+    {
+      "ledger": "openspec/changes/selune-ecdsa/obligations.mars",
+      "ok": true,
+      "diagnostics": 0,
+      "stale_sources": 0,
+      "covered": 24,
+      "total_sources": 24,
+      "verdict": "passed"
+    },
+    {
+      "ledger": "openspec/changes/selunecraft-v3/obligations.mars",
+      "ok": true,
+      "diagnostics": 0,
+      "stale_sources": 0,
+      "covered": 72,
+      "total_sources": 72,
+      "verdict": "passed"
+    },
+    {
+      "ledger": "openspec/changes/selune-wasm-signing/obligations.mars",
+      "ok": true,
+      "diagnostics": 0,
+      "stale_sources": 0,
+      "covered": 51,
+      "total_sources": 51,
+      "verdict": "passed"
+    },
+    {
+      "ledger": "openspec/changes/selune-cardano-ledger/obligations.mars",
+      "ok": true,
+      "diagnostics": 0,
+      "stale_sources": 0,
+      "covered": 24,
+      "total_sources": 24,
+      "verdict": "passed"
+    }
+  ],
+  "negative_control": {
+    "mutation": "append_jenevelle_audit_to_shared_proof_audit",
+    "mutated_sha256": "715523f998d00298b11e499703b4da16da9da7afc007fa5049291bcb2b1fd8b9",
+    "detected_pin_drift": true,
+    "verdict": "passed"
+  }
+}

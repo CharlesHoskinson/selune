@@ -1,0 +1,279 @@
+{
+  "schema": "jenevelle-v5-worker-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 2,
+  "task_id": "N02-B",
+  "cell_id": "worker-02",
+  "worker_role": "N02",
+  "priority": "Q1",
+  "generated_utc": "2026-12-07T04:41:22Z",
+  "git_branch": "jenevelle-v5-dev",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_commit": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "verdict": "passed",
+  "evidence_tier": "L0",
+  "scope_note": "Wave 2 N02-B implementation for hoskinson/jenevelle/v5_shader: direct WD-SF-008 production calls to v5_proofs::align_up_checked (5 call sites) and v5_proofs::checked_record_offset (8 call sites) across material/UV/light arena packing and reflected ABI validation with zero duplicate inline arithmetic; deterministic full-key MaterialBindingCache (SWB5-012) with generation restore eviction and pre-submission gate; KHR_materials_unlit isolated path and CPU oracle (SWB5-009); matched dual WGSL (WebGPU [0,1] Z, top-left RT V) and GLSL ES 3.00 (WebGL2 [-1,1] Z, exact-once RT V-flip) shader generators across all 9 canonical variants including SPEC-R2-L01 SSAO unit 15 in opaque variants only (SWB5-121, SWB5-122).",
+  "spec_rulings_applied": [
+    "SPEC-R2-L01"
+  ],
+  "requirements_covered": [
+    "SWB5-009",
+    "SWB5-011",
+    "SWB5-012",
+    "SWB5-029",
+    "SWB5-121",
+    "SWB5-122"
+  ],
+  "exclusive_write_grants": [
+    "libs/jenevelle/v5_shader",
+    "tools/jenevelle-v5-qa/shader",
+    "receipts/jenevelle-v5/n02"
+  ],
+  "consumed_wave1_frozen_digests": {
+    "tools/jenevelle-v5-qa/shader/abi-descriptor.json": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146",
+    "tools/jenevelle-v5-qa/shader/abi-vectors.json": "48a3db5e3a3e1a2dde4ef4fc47b364f55239e099b1205b48de39c6d580494f1c",
+    "libs/jenevelle/v5_proofs/pkg.generated.mbti": "0795149d96ab5c1865920a390b8fe0e50dcb7f9a07bf3eff9d8108140120783e",
+    "libs/jenevelle/v5_proofs/v5_kernels.mbt": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19"
+  },
+  "files_sha256": {
+    "libs/jenevelle/v5_shader/moon.pkg": "d59ef7bf9c0f084fc763c6e71c1e9c805a5b08ade79345f7aa20f05bdbf98f04",
+    "libs/jenevelle/v5_shader/abi.mbt": "b33fd7dee7f97ad2c314473c6fb2fa51b5eeea28ec5d4043f73418002552de6e",
+    "libs/jenevelle/v5_shader/unit_budget.mbt": "ef1fc308101f0bf67cb3744ac5d2c17f1eb99226cbb4a0b00c5fcdf03d4954dd",
+    "libs/jenevelle/v5_shader/conventions.mbt": "2dcea60d0b4538e24f09acf328b4b2baaafa0b61748bd84e87d2a07440cc2489",
+    "libs/jenevelle/v5_shader/binding_cache.mbt": "1bcdb37a396773321ed1c7842a23f60935d60f18f76f659e02629e5718c174a7",
+    "libs/jenevelle/v5_shader/shader_gen.mbt": "31bf984a82e1719257b5080ce62a63870fd0ba38c2b2e4eb915358e8b6ad4cda",
+    "libs/jenevelle/v5_shader/v5_shader_wbtest.mbt": "6395fa603b4ef2d4e6fc257783a501c26d3697bf60ebd856ddfe372a8a91757e",
+    "libs/jenevelle/v5_shader/pkg.generated.mbti": "2657b743212cd37fe557934ed455ab1e3b592cce1aeb0e41cfdd07a129c42026",
+    "tools/jenevelle-v5-qa/shader/abi-descriptor.json": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146",
+    "tools/jenevelle-v5-qa/shader/abi-vectors.json": "48a3db5e3a3e1a2dde4ef4fc47b364f55239e099b1205b48de39c6d580494f1c",
+    "tools/jenevelle-v5-qa/shader/verify-shader-abi.mjs": "628deddf550708a5e11c95039c72a9184c4ef8a4998386bff1715b9dfbbf820f"
+  },
+  "golden_binary_vector_digests": {
+    "mat_default_pbr_256b": "e0e32d7c5d93c0ef2f0416b55ee0ad765dae81a09154fe78ee204ca1640ee699",
+    "mat_full_nonzero_extended_256b": "05ef3fcbd2251bdc12556a7f7cd8959b8859bfdb15b9a0bb0534bd03e5bc62fb",
+    "mat_infinite_attenuation_256b": "85e0c222d3aa1c2a32113505cddb7106f7d58394271317173fb83c584419065d",
+    "uv_table_14_entries_672b": "42cdc957d79a7a84daece234a3b5493c8e48a403fc75047da71503c5ab1dd2c4",
+    "light_spot_80b": "ca62179b35a018a2056dccf637a913f6d66cfa8a05a5cb9c2cbffb7fbc29636c"
+  },
+  "wd_sf_008_kernel_call_sites": {
+    "imported_package": "hoskinson/jenevelle/v5_proofs",
+    "import_location": "libs/jenevelle/v5_shader/moon.pkg:3",
+    "duplicate_inline_arithmetic_hits": 0,
+    "moon_ide_analyze_unused_warnings": 0,
+    "symbols": [
+      {
+        "symbol": "hoskinson/jenevelle/v5_proofs::align_up_checked",
+        "declaration": "libs/jenevelle/v5_proofs/v5_kernels.mbt:21",
+        "kernel_file_sha256": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19",
+        "production_call_sites": [
+          {
+            "location": "libs/jenevelle/v5_shader/abi.mbt:1504",
+            "function": "align_up_checked_spec",
+            "role": "Direct wrapper for checked uniform alignment admission"
+          },
+          {
+            "location": "libs/jenevelle/v5_shader/abi.mbt:1668",
+            "function": "validate_reflected_abi",
+            "role": "Admits reflected dynamic UBO offset against observed_min_ubo_alignment"
+          },
+          {
+            "location": "libs/jenevelle/v5_shader/abi.mbt:1753",
+            "function": "pack_material_uv_arena",
+            "role": "Computes aligned material UBO dynamic stride"
+          },
+          {
+            "location": "libs/jenevelle/v5_shader/abi.mbt:1766",
+            "function": "pack_material_uv_arena",
+            "role": "Computes aligned UV table dynamic stride (672 B -> 768 B under 256 B alignment)"
+          },
+          {
+            "location": "libs/jenevelle/v5_shader/abi.mbt:1802",
+            "function": "pack_material_uv_arena",
+            "role": "Computes aligned UV section base offset inside uniform upload arena"
+          }
+        ],
+        "moon_ide_find_references_non_test_count": 5,
+        "kernel_fault_control": {
+          "execution_mode": "observed_in_isolated_scratch_copy",
+          "mutation": "Mutate v5_proofs::align_up_checked body to return (true, value) without rounding or limit checks",
+          "command": "moon test --frozen --target js -p v5_shader",
+          "observed_exit_code": 2,
+          "observed_result": "Total tests: 15, passed: 13, failed: 2 (SWB5-121 alignment Ok(672) != Ok(768); WD-SF-008 arena uv_table_stride 672 != 768)",
+          "verdict": "passed"
+        }
+      },
+      {
+        "symbol": "hoskinson/jenevelle/v5_proofs::checked_record_offset",
+        "declaration": "libs/jenevelle/v5_proofs/v5_kernels.mbt:62",
+        "kernel_file_sha256": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19",
+        "production_call_sites": [
+          {
+            "location": "libs/jenevelle/v5_shader/abi.mbt:1527",
+            "function": "checked_record_offset_spec",
+            "role": "Direct wrapper for checked record span offset calculation"
+          },
+          {
+            "location": "libs/jenevelle/v5_shader/abi.mbt:1609",
+            "function": "validate_reflected_abi",
+            "role": "Verifies reflected 14-entry UV table fits within 672 B bound"
+          },
+          {
+            "location": "libs/jenevelle/v5_shader/abi.mbt:1791",
+            "function": "pack_material_uv_arena",
+            "role": "Admits material section tail span inside arena_capacity"
+          },
+          {
+            "location": "libs/jenevelle/v5_shader/abi.mbt:1812",
+            "function": "pack_material_uv_arena",
+            "role": "Admits UV section tail span inside arena_capacity"
+          },
+          {
+            "location": "libs/jenevelle/v5_shader/abi.mbt:1828",
+            "function": "pack_material_uv_arena",
+            "role": "Computes per-material 256 B byte offset inside arena"
+          },
+          {
+            "location": "libs/jenevelle/v5_shader/abi.mbt:1847",
+            "function": "pack_material_uv_arena",
+            "role": "Computes per-material UV table dynamic byte offset inside arena"
+          },
+          {
+            "location": "libs/jenevelle/v5_shader/abi.mbt:1895",
+            "function": "pack_light_array_arena",
+            "role": "Admits 80 B light array tail span inside arena_capacity"
+          },
+          {
+            "location": "libs/jenevelle/v5_shader/abi.mbt:1909",
+            "function": "pack_light_array_arena",
+            "role": "Computes per-light 80 B record byte offset inside light arena"
+          }
+        ],
+        "moon_ide_find_references_non_test_count": 8,
+        "kernel_fault_control": {
+          "execution_mode": "observed_in_isolated_scratch_copy",
+          "mutation": "Mutate v5_proofs::checked_record_offset body to return (true, 0) without bounds or stride checks",
+          "command": "moon test --frozen --target js -p v5_shader",
+          "observed_exit_code": 2,
+          "observed_result": "Total tests: 15, passed: 13, failed: 2 (SWB5-121 offset Ok(0) != Ok(768); WD-SF-008 arena uv_section_base 256 != 512)",
+          "verdict": "passed"
+        }
+      }
+    ]
+  },
+  "toolchain": {
+    "moon": "0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "node": "v26.13.1",
+    "memory_cap": "5G RAM / 2G swap / 512 tasks via systemd-run --user --scope"
+  },
+  "verification_matrix": {
+    "js": {
+      "moon_check_frozen_deny_warn": "passed",
+      "moon_test_frozen_deny_warn": "passed",
+      "tests_total": 15,
+      "tests_passed": 15,
+      "tests_failed": 0,
+      "mbti_parity": "passed"
+    },
+    "native": {
+      "moon_check_frozen_deny_warn": "passed",
+      "moon_test_frozen_deny_warn": "passed",
+      "tests_total": 15,
+      "tests_passed": 15,
+      "tests_failed": 0,
+      "mbti_parity": "passed"
+    },
+    "wasm-gc": {
+      "moon_check_frozen_deny_warn": "passed",
+      "moon_test_frozen_deny_warn": "passed",
+      "tests_total": 15,
+      "tests_passed": 15,
+      "tests_failed": 0,
+      "mbti_parity": "passed"
+    },
+    "qa_verify_shader_abi_mjs": {
+      "command": "node tools/jenevelle-v5-qa/shader/verify-shader-abi.mjs",
+      "checks_total": 8,
+      "checks_passed": 8,
+      "verdict": "passed"
+    }
+  },
+  "positive_controls": [
+    {
+      "id": "pos_abi_golden_5_vectors_and_arena_packing",
+      "requirements": ["SWB5-011", "SWB5-121"],
+      "description": "All 5 binary golden vectors (256 B materials, 672 B 14-entry UV table, 80 B spot light) match exact SHA-256 across JS/native/WasmGC and Node DataView; pack_material_uv_arena and pack_light_array_arena admit aligned strides and record offsets through v5_proofs kernels",
+      "verdict": "passed"
+    },
+    {
+      "id": "pos_material_binding_cache_full_key_reuse",
+      "requirements": ["SWB5-012"],
+      "description": "Identical full MaterialBindingCacheKey reuses cached handle_id (CacheHit) and passes validate_handle_for_submission",
+      "verdict": "passed"
+    },
+    {
+      "id": "pos_unlit_variant_wgsl_glsl_and_oracle",
+      "requirements": ["SWB5-009"],
+      "description": "KHR_materials_unlit WGSL and GLSL ES 3.00 shaders emit 1 fragment unit with zero lighting/shadow/IBL evaluation; CPU oracle stays invariant across changing direct light, shadow, and IBL intensities and honors ALPHA_MODE_MASK cutoff",
+      "verdict": "passed"
+    },
+    {
+      "id": "pos_dual_wgsl_glsl_all_9_variants_parity",
+      "requirements": ["SWB5-121", "SWB5-122"],
+      "description": "All 9 canonical variants (including SPEC-R2-L01 SSAO unit 15 in opaque variants and opaque snapshot unit 15 in transmissive variants) generate syntax-balanced, ABI-validated WGSL ([0,1] Z, top-left V) and GLSL ES 3.00 ([-1,1] Z, exact-once RT V-flip, zero layout(binding=N)) pairs with identical <=16 unit budgets",
+      "verdict": "passed"
+    }
+  ],
+  "negative_controls": [
+    {
+      "id": "neg_wd_sf_008_kernel_fault_controls",
+      "requirements": ["SWB5-011", "SWB5-121"],
+      "fault_injected": "Independent mutations of v5_proofs::align_up_checked -> (true, value) and v5_proofs::checked_record_offset -> (true, 0) in isolated scratch copy",
+      "observed_refusal": "Both faults independently failed 2/15 production tests in v5_shader_wbtest.mbt (exit 2)",
+      "verdict": "passed"
+    },
+    {
+      "id": "neg_arena_capacity_alignment_and_padding_refusals",
+      "requirements": ["SWB5-011", "SWB5-121"],
+      "fault_injected": "Insufficient arena capacity (1536 < 2048, 700 < 768, 200 < 240), non-power-of-two alignment 192, nonzero reserved padding, 15th UV entry, shifted reflection offset, wrong sentinel",
+      "observed_refusal": "OffsetOutOfBounds / AlignmentLimitExceeded / InvalidAlignment / NonZeroReservedPadding / UvTableOverflow / ReflectedOffsetMismatch / SentinelMismatch",
+      "verdict": "passed"
+    },
+    {
+      "id": "neg_binding_cache_sampler_drift_stale_gen_over_budget_bad_abi",
+      "requirements": ["SWB5-012"],
+      "fault_injected": "Sampler drift on submitted handle, device generation restore (1->2) evicting old handles, stale gen lookup, 17-unit over-budget variant, mismatched ABI SHA-256",
+      "observed_refusal": "KeyFieldMismatch / UnknownOrEvictedHandle / StaleDeviceGeneration / UnitBudgetRejected / AbiDigestMismatch",
+      "verdict": "passed"
+    },
+    {
+      "id": "neg_unlit_light_intensity_multiply_mutant",
+      "requirements": ["SWB5-009"],
+      "fault_injected": "inject_unlit_light_multiply_mutant on both WGSL/GLSL generators and CPU oracle",
+      "observed_refusal": "UnlitLightingLeak on both backends and changed RGB output on CPU oracle",
+      "verdict": "passed"
+    },
+    {
+      "id": "neg_wrong_gl_z_on_webgpu_and_extra_rt_v_flip_on_webgl2",
+      "requirements": ["SWB5-029", "SWB5-122"],
+      "fault_injected": "inject_wrong_gl_z_on_webgpu on WebGPU vertex shader; inject_extra_rt_v_flip_on_webgl2 on WebGL2 SSAO and transmissive fragment shaders",
+      "observed_refusal": "CoordinateConventionViolation detected independently for Z and V faults",
+      "verdict": "passed"
+    }
+  ],
+  "scratch_cleanup": {
+    "scratch_dir": "/home/charl/.cache/ai-scratch/v5-w2b-n02",
+    "freed_kib": 88664,
+    "freed_mib": 86.59,
+    "cleaned": true
+  },
+  "hygiene": {
+    "py_files_added": 0,
+    "moon_pkg_json_count": 0,
+    "ai_attribution_lines": 0,
+    "wd_attr_002_hits": 0,
+    "out_of_grant_writes": 0
+  }
+}

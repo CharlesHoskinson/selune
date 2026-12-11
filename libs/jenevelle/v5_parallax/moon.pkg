@@ -1,0 +1,19 @@
+import {
+  "hoskinson/jenevelle/v5_parallax_proofs" @v5_parallax_proofs,
+  "hoskinson/jenevelle/canvas" @canvas,
+  "hoskinson/jenevelle/v5_shader" @v5_shader,
+  "hoskinson/jenevelle/v5_postfx" @v5_postfx,
+  "hoskinson/jenevelle/v5_render" @v5_render,
+}
+
+options(
+  targets: {
+    "types.mbt": [ "native", "js", "wasm-gc" ],
+    "math.mbt": [ "native", "js", "wasm-gc" ],
+    "chunks.mbt": [ "native", "js", "wasm-gc" ],
+    "haze.mbt": [ "native", "js", "wasm-gc" ],
+    "shaders.mbt": [ "native", "js", "wasm-gc" ],
+    "planner.mbt": [ "native", "js", "wasm-gc" ],
+    "v5_parallax_wbtest.mbt": [ "native", "js", "wasm-gc" ],
+  },
+)

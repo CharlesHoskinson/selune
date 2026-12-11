@@ -1,0 +1,135 @@
+{
+  "schema": "jenevelle-v5-lookdev-profile-amendment/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 2,
+  "task_id": "N06-B",
+  "owner_cell": "worker-06",
+  "base_commit": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "base_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "requirements_covered": [
+    "SWB5-068",
+    "SWB5-069",
+    "SWB5-070",
+    "SWB5-071"
+  ],
+  "audit_findings_addressed": [
+    "SPEC-R2-M01",
+    "WD-SF-008",
+    "V5-R1-H04",
+    "V5-R3-C01",
+    "V5-R4-H01"
+  ],
+  "amends_procedure": {
+    "path": "tools/jenevelle-v5-lookdev/calibration-procedure.json",
+    "wave1_sha256": "dc5dcd9c77792eb46a86c1e5f4f4386f0b361a53156a1b039c9b6f7efcdb2fe7",
+    "sha256": "0d6b146343fd364f77f89902385a47f035f1840ba4bdde92a7e412e873f660d3"
+  },
+  "frozen_wave1_dependencies": {
+    "N01-A": {
+      "schema_path": "tools/jenevelle-v5-qa/material/fixture-schema.json",
+      "schema_sha256": "7794131c345797f6e9b559095f5691f01f3bc7ae45a943b1ca9b73e4d6fea472",
+      "mbti_path": "libs/jenevelle/v5_material/pkg.generated.mbti",
+      "mbti_sha256": "e2a60e4cdee3a6f9e310cfbf6ed18dbdd0531ce93bb70de13c7f484bf11f96ac"
+    },
+    "N02-A": {
+      "abi_descriptor_path": "tools/jenevelle-v5-qa/shader/abi-descriptor.json",
+      "abi_descriptor_sha256": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146",
+      "abi_vectors_path": "tools/jenevelle-v5-qa/shader/abi-vectors.json",
+      "abi_vectors_sha256": "48a3db5e3a3e1a2dde4ef4fc47b364f55239e099b1205b48de39c6d580494f1c"
+    },
+    "N03-A": {
+      "schema_path": "tools/jenevelle-v5-qa/lighting/shadow-profile.json",
+      "schema_sha256": "aca5c4735e7112b1231adeacfb1bf04e626b4e9d40a2c0a8be935a8687d6900f",
+      "mbti_path": "libs/jenevelle/v5_lighting/pkg.generated.mbti",
+      "mbti_sha256": "532c336b242710011ddae9d2148ca86b1b5b628326f5743cebe69e00655a481e"
+    },
+    "N04-A": {
+      "schema_path": "tools/jenevelle-v5-qa/ibl/rgbe-fixtures.json",
+      "schema_sha256": "b269379892a62725c300459b3e39f3f7812d0ac7fdff248475665c6502271cfe",
+      "mbti_path": "libs/jenevelle/v5_ibl/pkg.generated.mbti",
+      "mbti_sha256": "e82148a83ed76188e93af48e70d1d5e2a8cd6d2d774aa1ba7a054bcd6728606d"
+    },
+    "N05-A": {
+      "schema_path": "tools/jenevelle-v5-qa/postfx/post-fixture-schema.json",
+      "schema_sha256": "85b93616fefabff2ce0f8bc85f92b7e4f1901261071db3fd638a381014e7bb2f",
+      "mbti_path": "libs/jenevelle/v5_postfx/pkg.generated.mbti",
+      "mbti_sha256": "73902c6668e7bada43b6497e3dfdfe9b30dd6346b43abff9f7fbfb718957aafc"
+    },
+    "N06-A": {
+      "procedure_path": "tools/jenevelle-v5-lookdev/calibration-procedure.json",
+      "procedure_sha256": "dc5dcd9c77792eb46a86c1e5f4f4386f0b361a53156a1b039c9b6f7efcdb2fe7",
+      "wave1_mbti_path": "libs/jenevelle/v5_lookdev/pkg.generated.mbti",
+      "wave1_mbti_sha256": "56cac58a1bd360ff0bed28559b450856a5fbb12e02d762e378b1fa3223f860fc"
+    },
+    "N09-A": {
+      "mbti_path": "libs/jenevelle/v5_proofs/pkg.generated.mbti",
+      "mbti_sha256": "0795149d96ab5c1865920a390b8fe0e50dcb7f9a07bf3eff9d8108140120783e",
+      "kernels_path": "libs/jenevelle/v5_proofs/v5_kernels.mbt",
+      "kernels_sha256": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19",
+      "mars_ledger_path": "openspec/changes/jenevelle-v5/obligations_v5.mars",
+      "mars_ledger_sha256": "d8aa6286a496010edfc76dce5942f1bddcbc6ba7f1643501d692960ed88ffa60",
+      "bound_production_kernel": "hoskinson/jenevelle/v5_proofs::capture_identity_equal"
+    },
+    "N10-A": {
+      "browser_harness_path": "tools/jenevelle-v5-qa/browser-harness.mjs",
+      "browser_harness_sha256": "446365c984eae2098127ee0aba098a4bac893dbe01b8ef42f06320100b988fb1",
+      "server_path": "tools/jenevelle-v5-qa/server.mjs",
+      "server_sha256": "55d9818e248b6dcd3e40f6dc4f9f7b3d40d18ea44a8436c2d7ad70c23d2d3e4a"
+    }
+  },
+  "pinned_reference_toolchains": {
+    "blender_version": "5.3.0",
+    "blender_build_hash": "02f0899d78e3",
+    "blender_binary_path": "/home/charl/.local/bin/blender",
+    "blender_binary_sha256": "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
+    "blender_engines": [
+      "CYCLES",
+      "BLENDER_EEVEE"
+    ],
+    "threejs_repository": "mrdoob/three.js",
+    "threejs_commit": "fd2bd09ef84abb6c80d825066d193812aed1e1e4",
+    "rc4_asymmetric_rig_path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb",
+    "rc4_asymmetric_rig_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+    "rc4_asymmetric_rig_meta_path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig_meta.json",
+    "rc4_asymmetric_rig_meta_sha256": "e5da48d1c182de7c9427af045d343fa125581081e16372a128f9bc3fc8645020"
+  },
+  "rc4_round_trip_preservation_contract": {
+    "requirement": "SWB5-071",
+    "carried_requirement": "SWB4-244",
+    "criteria_version": "jenevelle-v4-rt-paired-criteria/1",
+    "tolerances": {
+      "max_joint_pos_err_m": 0.005,
+      "max_joint_rot_err_rad": 0.05,
+      "min_silhouette_iou": 0.9,
+      "max_silhouette_chamfer_px": 3.0,
+      "max_bbox_delta_px": 8.0
+    },
+    "rc4_observed_reference_benchmarks": {
+      "max_joint_pos_err_m_observed": 5.81e-7,
+      "min_silhouette_iou_observed": 0.98
+    },
+    "rational_samples": [
+      "0/24",
+      "6/24",
+      "12/24",
+      "18/24"
+    ],
+    "negative_controls": [
+      "wrong_scene_revision",
+      "wrong_clip_id",
+      "wrong_artifact_digest",
+      "perturbed_joint_pose"
+    ]
+  },
+  "display_reference_pin_contract": {
+    "finding_id": "V5-R1-H04",
+    "canonical_pixel_layout": "top_left_rgb8_960x540_1555200_bytes",
+    "canonical_display_pixel_field": "display_rgb8_sha256",
+    "canonical_deterministic_png_field": "display_png_sha256",
+    "png_canonicalization": "Decode Blender 5.3.0 save_render PNG to canonical top-left 8-bit RGB bytes (dispU8), hash raw dispU8 as display_rgb8_sha256, and re-encode with deterministic metadata-free encodeRgbPng (zero tEXt/RenderTime/timestamp chunks, zlib level 6) as display_png_sha256.",
+    "cycles_determinism": "Blender 5.3.0 Cycles executes in 100% deterministic single-threaded CPU mode (CLI --threads 1 + env OMP_NUM_THREADS=1 TBB_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 + scene.render.threads_mode='FIXED', scene.render.threads=1, scene.render.use_persistent_data=False, scene.cycles.device='CPU', scene.cycles.use_light_tree=False, scene.cycles.use_adaptive_sampling=False, scene.cycles.use_denoising=False, scene.cycles.use_animated_seed=False, scene.cycles.seed=42 (B0) / 202 (B1), scene.cycles.use_auto_tile=False, scene.cycles.use_guiding=False, scene.cycles.debug_use_spatial_splits=False) AND constructs all procedural spheres/planes deterministically via mesh.from_pydata (eliminating Blender 5.3.0 primitive_uv_sphere_add BMesh pointer-order polygon/loop randomization under ASLR) (V5-R3-C01).",
+    "live_checkout_cleanliness": "run-lookdev-req.mjs unconditionally requires liveGit.dirty === false (git status --porcelain --untracked-files=all === '') for SWB5-068, SWB5-069, and SWB5-071, refusing any dirty live working tree with exit 1 and reason=live_git_working_tree_dirty_forbidden, and rejecting unknown/dirty-bypass CLI flags with exit 64 (V5-R4-H01).",
+    "admission_rule": "Candidate evaluation MUST verify 10/10 observed B0 linear_sha256, 10/10 observed B0 display_rgb8_sha256, and 10/10 observed B0 display_png_sha256 against frozen-envelope.json BEFORE scoring any ROI metric, passing ONLY observed reference digests into the MoonBit comparator and refusing immediately (verdict=failed, exit != 0) on any 1-pixel or 1-hash mismatch.",
+    "independent_identity_rule": "SWB5-068 identity gating MUST feed independently observed reference metadata emitted from Blender bpy.context.scene and independently observed candidate metadata emitted from the live WebGL2 candidate renderer into v5_proofs::capture_identity_equal (never reusing a single synthetic tuple for both sides)."
+  }
+}

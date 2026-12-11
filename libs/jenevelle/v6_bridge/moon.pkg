@@ -1,0 +1,23 @@
+supported_targets = "js"
+
+pkgtype(kind: "foreign_library")
+
+import {
+  "moonbitlang/core/json",
+  "hoskinson/jenevelle/v5_shader" @v5s,
+  "hoskinson/jenevelle/v5_postfx" @v5p,
+  "hoskinson/jenevelle/v4_gltf" @v4g,
+  "hoskinson/jenevelle/v4_scene" @v4sc,
+  "hoskinson/jenevelle/v5_lighting" @v5l,
+  "hoskinson/jenevelle/v5_ibl" @v5i,
+  "hoskinson/jenevelle/v4_render" @v4r,
+  "hoskinson/jenevelle/v5_webgpu_hw" @v5hw,
+}
+
+options(
+  link: {
+    "js": {
+      "format": "esm",
+    },
+  },
+)

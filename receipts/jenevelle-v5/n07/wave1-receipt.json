@@ -1,0 +1,149 @@
+{
+  "schema": "jenevelle-v5-worker-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 1,
+  "task_id": "N07-A",
+  "cell_id": "worker-07",
+  "worker_role": "N07",
+  "generated_utc": "2026-12-07T04:09:10Z",
+  "git_commit": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "scope_note": "Wave 1 (N07-A) interface freeze and pure qualification contract for hoskinson/jenevelle/v5_webgpu_hw (SWB5-081..088, SWB5-104, SPEC-R1-C01). Unit and schema L0 evidence only; live native Windows Brave GPU execution (SWB5-082..088) and Wave 2 v5_proofs::generation_equal production wiring remain due at Wave 2/3 (N07-B/N07-B2/N07-C).",
+  "tool_versions": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "node": "v26.13.1"
+  },
+  "exclusive_write_grants": [
+    "libs/jenevelle/v5_webgpu_hw/",
+    "tools/jenevelle-v5-hardware/",
+    "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline",
+    "receipts/jenevelle-v5/n07/"
+  ],
+  "deliverables_sha256": {
+    "libs/jenevelle/v5_webgpu_hw/moon.pkg": "b80adf9b7bc894740af804ac67a6450f9951b83a0f613348e613ad4d9ac8d9c9",
+    "libs/jenevelle/v5_webgpu_hw/types.mbt": "3a9860408ff9a32a2ee90bdfcccfef7d4a1b7bd6645de555523680d85725eacc",
+    "libs/jenevelle/v5_webgpu_hw/qualification.mbt": "459cd1cded87d6a93e1883191ec8e605415b80de96eeca5f7761c3a65f380031",
+    "libs/jenevelle/v5_webgpu_hw/v5_webgpu_hw_wbtest.mbt": "fdf81f79612ab808692d2fd514d977f80b0699f315df371cc7954b070ed74b82",
+    "libs/jenevelle/v5_webgpu_hw/pkg.generated.mbti": "2cb41d8959c2c4b88aa12eda7505396d62b7987fa485d8b09cca8d7c89cb5a45",
+    "tools/jenevelle-v5-hardware/qualification-schema.json": "4413e4fe753e45e923de3ad205e3a8b1715202f8f153fb7a077038a47428e3df",
+    "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline": "c62b4b48b09b8b3dad9799e8a762c1ef752760db386b9cdcba897aa1e2ff7ebf"
+  },
+  "frozen_interface_summary": {
+    "package": "hoskinson/jenevelle/v5_webgpu_hw",
+    "mbti_cross_target_parity": true,
+    "frozen_types": [
+      "HardwareEvidenceClass",
+      "EvidenceVerdict",
+      "AdapterObservation",
+      "GraphicsCorroborationSource",
+      "HostGraphicsRecord",
+      "NativeWgslExecutionEvidence",
+      "WebGl2Observation",
+      "RequestedRenderMode",
+      "QualificationInput",
+      "QualificationReason",
+      "QualificationResult",
+      "GpuResourceKind",
+      "DeviceGenerationHandle",
+      "RationalTime",
+      "CameraBookmark",
+      "RecoverySnapshot",
+      "DeviceLossSource",
+      "RecoveryFallbackTarget",
+      "CanvasReplacementRecord",
+      "DisposableBrowserProfileConfig",
+      "HardwareContractError"
+    ],
+    "frozen_functions": [
+      "classify_hardware_evidence",
+      "verify_native_shaded_execution",
+      "detect_software_renderer_token",
+      "detect_software_renderer_in_adapter",
+      "detect_software_renderer_in_graphics",
+      "verify_adapter_fields_verbatim",
+      "verify_no_evidence_upgrade",
+      "admit_generation_handle",
+      "verify_recovery_snapshot_preserved",
+      "verify_post_binding_startup_fallback",
+      "verify_native_loss_recovery",
+      "admit_disposable_browser_profile",
+      "verify_native_run_receipt_binding"
+    ]
+  },
+  "verification": {
+    "moon_check": {
+      "flags": "--frozen --deny-warn (--no-mbti and with pkg.generated.mbti)",
+      "memory_cap": "MemoryMax=5G MemorySwapMax=2G",
+      "targets": {
+        "js": "passed",
+        "native": "passed",
+        "wasm-gc": "passed"
+      }
+    },
+    "moon_test": {
+      "flags": "--frozen --deny-warn -p hoskinson/jenevelle/v5_webgpu_hw",
+      "memory_cap": "MemoryMax=5G MemorySwapMax=2G",
+      "targets": {
+        "js": { "total": 9, "passed": 9, "failed": 0, "verdict": "passed" },
+        "native": { "total": 9, "passed": 9, "failed": 0, "verdict": "passed" },
+        "wasm-gc": { "total": 9, "passed": 9, "failed": 0, "verdict": "passed" }
+      }
+    },
+    "moon_info": {
+      "flags": "--frozen --target js|native|wasm-gc v5_webgpu_hw",
+      "mbti_sha256": "2cb41d8959c2c4b88aa12eda7505396d62b7987fa485d8b09cca8d7c89cb5a45",
+      "verdict": "passed"
+    },
+    "acceptance_runner_contract": {
+      "script": "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline",
+      "SWB5-081": { "exit_code": 0, "verdict": "passed" },
+      "SWB5-082_to_SWB5-088": {
+        "exit_code": 69,
+        "verdict": "unknown",
+        "reason": "pending Wave 2/3 implementation and live native GPU execution (N07-B/N07-B2/N07-C)"
+      }
+    }
+  },
+  "controls_summary": {
+    "schema_file": "tools/jenevelle-v5-hardware/qualification-schema.json",
+    "positive_vectors_count": 5,
+    "negative_vectors_count": 13,
+    "positive_controls": [
+      "Corroborated Chromium 158 NVIDIA Blackwell hardware WebGPU with empty device and description preserved verbatim (SPEC-R1-C01)",
+      "Corroborated Chromium 158 Apple Metal-3 hardware WebGPU with empty device and description preserved verbatim (SPEC-R1-C01)",
+      "Live WebGL2 fallback when navigator.gpu adapter is null -> webgl2_fallback (hardware verdict unknown)",
+      "Forced WebGL2 cloud row with live pixels -> webgl2_fallback (hardware verdict unknown)",
+      "Explicit WebGPU unavailability without live WebGL2 -> unsupported",
+      "Real NativeDeviceDestroyed recovery with unconfigured old canvas, fresh replacement canvas, canonical rational time (12/24 == 1/2), exact RecoverySnapshot, and 0 old-gen submissions",
+      "Current-generation unretired DeviceGenerationHandle admission and disposable temp browser profile admission"
+    ],
+    "negative_controls": [
+      "Uncorroborated execution (host_graphics == null) rejected as unknown (MissingHostGraphicsRecord)",
+      "Requested provider GPU capability flag substituted for observed corroboration rejected (UncorroboratedGraphicsSource)",
+      "Incomplete host graphics record missing driver or backend rejected (IncompleteHostGraphicsRecord)",
+      "Host graphics execution_id mismatch / copied receipt rejected (ExecutionIdentityMismatch, ReceiptTreeMismatch)",
+      "Empty adapter vendor or architecture rejected (EmptyAdapterVendor, EmptyAdapterArchitecture)",
+      "Missing isFallbackAdapter observation (null) rejected as missing evidence (MissingFallbackObservation)",
+      "SwiftShader, llvmpipe, and WARP with isFallbackAdapter == false and usable WGSL readbacks classified software_webgpu (never hardware_webgpu)",
+      "Host graphics record revealing SwiftShader overrides hardware-looking browser adapter fields -> software_webgpu",
+      "Zero WGSL submissions, zero readbacks, or missing PBR/shadow/post pass rejected",
+      "Faulty normalizer backfilling empty browser device or description from HostGraphicsRecord rejected (NormalizedBrowserFieldDetected)",
+      "Upgrading WebGl2Fallback/SoftwareWebGpu/InconclusiveUnknown to native Passed or empirical L0 to Proved rejected (EvidenceUpgradeRejected)",
+      "Stale or retired DeviceGenerationHandle rejected (StaleDeviceGeneration, RetiredHandleSubmitted)",
+      "Synthetic device loss event, WebGPU canvas reuse for WebGL2, unconfigured=false, snapshot drift, and personal Brave/Chrome profile paths rejected"
+    ]
+  },
+  "hygiene": {
+    "python_files_in_grants": 0,
+    "moon_pkg_json_in_grants": 0,
+    "ai_attribution_lines": 0,
+    "wd_attr_002_brand_hits": 0,
+    "personal_windows_profile_touched": false,
+    "scratch_dir_cleaned": "/home/charl/.cache/ai-scratch/v5-w1-n07",
+    "scratch_freed_mib": 14.52
+  }
+}

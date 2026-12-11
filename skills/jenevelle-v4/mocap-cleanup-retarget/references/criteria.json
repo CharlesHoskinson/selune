@@ -1,0 +1,68 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "mocap-cleanup-retarget",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103",
+    "SWB4-104"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "mocap-cleanup-retarget"
+    ],
+    "supporting_triggers": [
+      "motion-interchange",
+      "motion-capture-cleaning"
+    ],
+    "domain": "mocap-retarget",
+    "stage": "cleanup",
+    "rank": 35
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "sample_rate",
+    "required_target_bones",
+    "bone_map",
+    "raw_positions_m",
+    "filtered_positions_m",
+    "root_end_actual_m",
+    "root_end_expected_m"
+  ],
+  "outputs": [
+    "mocap-retarget-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-MOCAP-01",
+      "metric": "bone_mapping_coverage_ratio",
+      "unit": "ratio",
+      "operator": "==",
+      "threshold": 1,
+      "description": "Every required target skeleton bone maps to a declared source joint."
+    },
+    {
+      "criterion_id": "CRIT-MOCAP-02",
+      "metric": "jerk_reduction_ratio",
+      "unit": "ratio",
+      "operator": ">=",
+      "threshold": 0.5,
+      "description": "Filtering reduces peak third-order jerk by at least 50% relative to raw mocap capture."
+    },
+    {
+      "criterion_id": "CRIT-MOCAP-03",
+      "metric": "post_filter_root_drift_m",
+      "unit": "m",
+      "operator": "<=",
+      "threshold": 0.02,
+      "description": "Cumulative post-filter root drift stays at or below 0.02 m."
+    }
+  ]
+}
