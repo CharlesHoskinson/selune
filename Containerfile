@@ -346,17 +346,20 @@ RUN set -eux; \
     test "${lock_rev}" = "${VEIL_REV}"; \
     veil_ws="$(quint veil status | awk '$1 == "ready" { print $2; exit }')"; \
     test -d "${veil_ws}"; \
-    veil_rev=""; \
+    veil_found=0; \
     if [ -f "${veil_ws}/lake-manifest.json" ]; then \
       veil_rev="$(jq -r '[.packages[] | select((.name | ascii_downcase) == "veil") | .rev][0] // empty' "${veil_ws}/lake-manifest.json")"; \
+      [ "${veil_rev}" = "${lock_rev}" ] || { echo "Veil manifest rev ${veil_rev:-<none>} is not the toolchain.lock pin ${lock_rev}" >&2; exit 1; }; \
+      veil_found=1; \
     fi; \
-    if [ -z "${veil_rev}" ] && [ -d "${veil_ws}/.lake/packages/veil" ]; then \
+    if [ -d "${veil_ws}/.lake/packages/veil" ]; then \
       veil_rev="$(git -C "${veil_ws}/.lake/packages/veil" rev-parse HEAD)"; \
+      [ "${veil_rev}" = "${lock_rev}" ] || { echo "Veil checkout HEAD ${veil_rev} is not the toolchain.lock pin ${lock_rev}" >&2; exit 1; }; \
+      veil_found=1; \
     fi; \
-    if [ -z "${veil_rev}" ]; then veil_rev="$(git -C "${veil_ws}" rev-parse HEAD)"; fi; \
-    if [ "${veil_rev}" != "${lock_rev}" ]; then \
-      echo "Veil checkout ${veil_rev:-<none>} in ${veil_ws} is not the toolchain.lock pin ${lock_rev}" >&2; \
-      exit 1; \
+    if [ "${veil_found}" = 0 ]; then \
+      veil_rev="$(git -C "${veil_ws}" rev-parse HEAD)"; \
+      [ "${veil_rev}" = "${lock_rev}" ] || { echo "Veil checkout ${veil_rev} in ${veil_ws} is not the toolchain.lock pin ${lock_rev}" >&2; exit 1; }; \
     fi
 
 CMD ["bash"]

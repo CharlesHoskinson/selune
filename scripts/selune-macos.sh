@@ -61,7 +61,8 @@ in_container() {
   container exec "$NAME" /usr/local/bin/as-selune "$@"
 }
 
-# A VM belongs to this checkout when its /src mount comes from this checkout. It may be
+# A VM belongs to this checkout when this script created it for this checkout (its
+# owner label) and its /src mount comes from this checkout. It may be
 # reused only if it also runs the image ID that $IMAGE names now (a rebuilt or retagged
 # image needs a new VM). Both are read from the VM's configuration, which `container
 # inspect` returns for stopped VMs too, so no foreign VM is ever started to check it.
@@ -75,6 +76,13 @@ vm_image_digest() {
   container inspect "$NAME" | jq -er '.[0].configuration.image.descriptor.digest' \
     || die "cannot read the image digest of $NAME from container inspect"
 }
+# Set by this script when it creates a VM; a VM without it was made by hand or by
+# another tool and is never reused or removed here.
+OWNER_LABEL=selune.macos.checkout
+vm_owner_label() {
+  container inspect "$NAME" | jq -r --arg k "$OWNER_LABEL" '.[0].configuration.labels[$k] // empty' \
+    || die "cannot read the labels of $NAME from container inspect"
+}
 image_digest() {
   container image inspect "$IMAGE" | jq -er '.[0].index.digest // .[0].descriptor.digest' \
     || die "cannot read the digest of image $IMAGE"
@@ -84,7 +92,9 @@ check_checkout() {
   src="$(vm_mount_source)" || exit 1
   src="${src%/}"
   [ -n "$src" ] || die "container $NAME has no /src mount"
-  [ "$src" = "$REPO" ] && return 0
+  label="$(vm_owner_label)" || exit 1
+  [ "$src" = "$REPO" ] && [ "$label" = "$REPO" ] && return 0
+  [ "$label" = "$src" ] || echo "selune-macos: container $NAME was not created by this script ($OWNER_LABEL=${label:-<unset>})" >&2
   echo "selune-macos: container $NAME mounts another checkout at /src:" >&2
   echo "selune-macos:   found:    $src" >&2
   echo "selune-macos:   expected: $REPO" >&2
@@ -171,7 +181,7 @@ cmd_up() {
     # The /src mount and the image are recorded when the VM is created, so ownership
     # holds even if the first boot times out below.
     container run -d --name "$NAME" --memory "$MEMORY" --cpus "$CPUS" --cap-add ALL \
-      --volume "$REPO:/src:ro" "$IMAGE" >/dev/null
+      --label "$OWNER_LABEL=$REPO" --volume "$REPO:/src:ro" "$IMAGE" >/dev/null
     wait_for_systemd
   fi
   smoke_test

@@ -39,22 +39,26 @@ case "$1" in
     fi ;;
   inspect)
     [ -f "$S/exists" ] || exit 1
-    printf '[{"configuration":{"mounts":[{"source":"%s","destination":"/src"}],"image":{"reference":"img","descriptor":{"digest":"%s"}}}}]\n' \
-      "$(cat "$S/mount")" "$(cat "$S/vm_digest")" ;;
+    printf '[{"configuration":{"labels":%s,"mounts":[{"source":"%s","destination":"/src"}],"image":{"reference":"img","descriptor":{"digest":"%s"}}}}]\n' \
+      "$(cat "$S/labels")" "$(cat "$S/mount")" "$(cat "$S/vm_digest")" ;;
   image)
     printf '[{"name":"img","index":{"digest":"%s"}}]\n' "$(cat "$S/image_digest")" ;;
   run)
-    shift; name=""; mount=""
+    shift; name=""; mount=""; labels="{}"
     while [ "$#" -gt 0 ]; do
-      case "$1" in --name) name="$2" ;; --volume) mount="${2%%:/src*}" ;; esac
+      case "$1" in
+        --name) name="$2" ;;
+        --volume) mount="${2%%:/src*}" ;;
+        --label) labels="$(jq -cn --arg k "${2%%=*}" --arg v "${2#*=}" '{($k): $v}')" ;;
+      esac
       shift
     done
-    echo "$name" >"$S/exists"; : >"$S/running"
+    echo "$name" >"$S/exists"; : >"$S/running"; echo "$labels" >"$S/labels"
     echo "$mount" >"$S/mount"; cp "$S/image_digest" "$S/vm_digest" ;;
   start) echo "start $2" >>"$S/start.log"; : >"$S/running" ;;
   rm)
     echo "rm $*" >>"$S/rm.log"
-    [ -n "${STUB_RM_NOOP:-}" ] || rm -f "${S:?}/exists" "${S:?}/running" "${S:?}/mount" "${S:?}/vm_digest" ;;
+    [ -n "${STUB_RM_NOOP:-}" ] || rm -f "${S:?}/exists" "${S:?}/running" "${S:?}/mount" "${S:?}/vm_digest" "${S:?}/labels" ;;
   exec)
     shift 2
     echo "$*" >>"$S/exec.log"
@@ -121,6 +125,14 @@ check "up fails when container list fails" 1 "$(STUB_LIST_FAIL=1 fails "$A" up)"
 check "down fails when the VM still exists after rm" 1 "$(STUB_RM_NOOP=1 fails "$A" down)"
 check "down from checkout a" 0 "$(rc_of "$A" down)"
 check "a's VM removed" absent "$(vm)"
+
+# A VM with this checkout's /src mount that this script did not create (no owner label)
+# is neither reused nor removed.
+container run -d --name selune-dev --volume "$T/a:/src:ro" img >/dev/null
+check "up refuses a hand-made VM on this checkout" 1 "$(fails "$A" up)"
+check "down refuses a hand-made VM on this checkout" 1 "$(fails "$A" down)"
+check "hand-made VM survives down" present "$(vm)"
+container rm -f selune-dev
 
 echo "selune-macos suite: $FAILS failure(s)"
 [ "$FAILS" -eq 0 ]
