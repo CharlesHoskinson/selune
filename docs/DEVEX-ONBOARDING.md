@@ -29,7 +29,7 @@ A first-time contributor meets eight setup cases in a fresh checkout. The table 
 Tier 0: 2-Minute Core              Tier 1: Local Agent Workflow         Tier 2: Formal Verification
 ─────────────────────────────      ──────────────────────────────       ──────────────────────────────
 moon 1.0 RC1 + git (zero Python)   + clang/cc/gcc + libsqlite3-dev      + z3 / cvc5 (moon prove)
-                                   + git >= 2.38, node >= 22,           + quint 0.35 + veil 2.0
+                                   + git >= 2.51, node >= 22,           + quint 0.35 + veil 2.0
 Unlocks:                             bwrap 0.13.1 (Linux)               + lean 4.35
 • pure-MoonBit portable libs       + sqlite3/tree-sitter CLI (opt.)     + drwatt / graphify (opt.)
   (--target wasm-gc / --target js)
@@ -65,7 +65,7 @@ export PATH="$HOME/.moon/bin:$PATH"
 
 ### Tier 1 — Local Agent Workflow (Linux / WSL2 recommended)
 
-**Additional required tools**: a C compiler (`clang`, `cc` or `gcc`) and SQLite development headers and library (`libsqlite3-dev` / `sqlite3.h` + `-lsqlite3`, probed via a compile/link check in `doctor.sh`). This tier also requires `git >= 2.38` (for `git merge-tree --write-tree`), `node >= 22` (pinned `26.13.1` for stateless MCP and site verifiers) and `bwrap` (`0.13.1`, Linux namespace sandbox). Optional helpers: `sqlite3` CLI and `tree-sitter` CLI.
+**Additional required tools**: a C compiler (`clang`, `cc` or `gcc`) and SQLite development headers and library (`libsqlite3-dev` / `sqlite3.h` + `-lsqlite3`, probed via a compile/link check in `doctor.sh`). This tier also requires `git >= 2.51` (2.38 for `git merge-tree --write-tree`, 2.51 so that cells `git gc` can run `prune_now`), `node >= 22` (pinned `26.13.1` for stateless MCP and site verifiers) and `bwrap` (`0.13.1`, Linux namespace sandbox). Optional helpers: `sqlite3` CLI and `tree-sitter` CLI.
 
 Tier 1 enables native test runs (`./bin/selune test`), SQLite-backed modules (`facts`, `cells`, `export`, `validate`, `knowledge`) and all native CLIs (`agentic`, `mars`, `wiki`, `cells`, `facts`, `mcp`, `e2e`). The commands `./bin/selune hello` and `./bin/selune mars check <file> --fresh` run cleanly at Tier 1 **without** Lean 4.35.0 or Quint (Tier 2).
 

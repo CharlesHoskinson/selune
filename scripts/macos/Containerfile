@@ -14,6 +14,9 @@ ARG TIER2_IMAGE=selune-toolchain:tier2
 FROM ${TIER2_IMAGE}
 
 USER root
+# tier2 puts /home/selune/.elan/bin (writable by selune) first on PATH. Root must not
+# resolve commands there; as-selune sets the user PATH after it drops privileges.
+ENV PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 LABEL org.opencontainers.image.title="Selûne Agentic Platform Toolchain (macOS Development Image)" \
       org.opencontainers.image.description="Tier 2 image with a systemd user session for bwrap cells and capped scopes under Apple container" \

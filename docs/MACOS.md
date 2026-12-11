@@ -14,7 +14,7 @@ unchanged. Your editor and Git stay on the Mac.
 
 - Apple silicon and macOS 26 or later
 - Homebrew
-- About 8 GB of memory free for the VM (configurable)
+- About 16 GB of memory free for the VM (configurable), for the Tier 2 proof build
 
 ## Set up
 
@@ -22,12 +22,20 @@ unchanged. Your editor and Git stay on the Mac.
 brew install container
 container system start                    # first run offers to install the Linux kernel
 scripts/selune-macos.sh build             # tier2 image, then the macOS layer
-scripts/selune-macos.sh up                # boot the VM and copy the checkout in
+SELUNE_MACOS_MEMORY=16g scripts/selune-macos.sh up   # boot the VM and copy the checkout in
+scripts/selune-macos.sh run ./bin/selune spec-build  # build spec/ and write its Tier 2 receipt
 scripts/selune-macos.sh doctor            # Tier 0, 1 and 2 should report READY
 ```
 
 The first build compiles Veil's Lean dependencies and takes most of an hour.
-Later builds reuse cached layers. The builder VM gets 16 GB and 8 CPUs
+Later builds reuse cached layers.
+
+`spec-build` runs Lean under a 12 GB cap (`SELUNE_MEMORY_MAX`), so the VM needs
+16 GB. The default VM gets 8 GB (`SELUNE_MACOS_MEMORY=8g`), which is enough for
+Tier 0 and 1 work but not for `spec-build`. The memory is fixed when the VM is
+created: to resize it, run `down`, then `up` again with the new value. Until
+`spec-build` has written `spec/.lake/selune-formal-bootstrap.json` inside the VM,
+`doctor` reports Tier 2 as NEEDS SETUP. The builder VM gets 16 GB and 8 CPUs
 (`SELUNE_MACOS_BUILD_MEMORY`, `SELUNE_MACOS_BUILD_CPUS`). With the 2 GB
 default, Lean is killed for lack of memory while building `Auto.EmbedLam.LamPrep`.
 
@@ -42,14 +50,19 @@ scripts/selune-macos.sh down              # stop the VM; the image is kept
 
 Edit on the Mac. The `run` and `shell` commands first copy the checkout into the container
 (`rsync --delete`, one way). Linux build output (`_build/`, `target/`,
-`.mooncakes/`) stays in the container, so it never mixes with macOS builds.
+`.mooncakes/`, `node_modules/`, `.lake/`) stays in the container, so it never mixes with macOS builds.
+The `spec/.lake` receipt that `spec-build` writes therefore survives each sync.
 Anything else you create inside the container is lost on the next sync: commit
 from the Mac.
 
 Use a regular clone, not a git worktree. A worktree's `.git` file points at a
 path on the Mac, so git commands fail in the container's copy.
 
-The script mounts the checkout read-only at `/src`. Set `SELUNE_MACOS_MEMORY`
+The script mounts the checkout read-only at `/src`. Each VM records the checkout
+and image it was started for. The script refuses to sync into, run in or remove a
+VM that another checkout started; give each checkout its own `SELUNE_MACOS_NAME`.
+`up` also checks that a capped `systemd-run --user --scope` and a `bwrap` sandbox
+work as `selune` before it reports the VM ready. Set `SELUNE_MACOS_MEMORY`
 and `SELUNE_MACOS_CPUS` to resize the VM.
 
 ## How it works
@@ -79,7 +92,8 @@ that shares the host kernel, such as Docker on Linux.
 The cells library needs Git 2.51 or later. Before 2.51, `git gc` passes the refs it
 packs to the `reference-transaction` hook, and the cells hub hook vetoes the
 collector's `prune_now`. Debian 13, for example, ships Git 2.47. The images take
-Git from Debian backports, and `doctor` warns about older versions. On the Mac
+Git from Debian backports. `doctor` warns about older versions, and fails them under
+`--strict-tier 1` or `2`. On the Mac
 itself, use Homebrew Git rather than the Git that ships with Xcode.
 
 ## Native macOS, without the VM

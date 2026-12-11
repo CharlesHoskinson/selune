@@ -50,7 +50,42 @@ is_running() {
 }
 
 in_container() {
-  container exec "$NAME" as-selune "$@"
+  container exec "$NAME" /usr/local/bin/as-selune "$@"
+}
+
+exists() {
+  container list --all 2>/dev/null | awk -v n="$NAME" '$1 == n { found = 1 } END { exit !found }'
+}
+
+# Each VM records, in a root-owned file, the checkout mounted at /src and the image it
+# runs. A second checkout must not reuse (and test against) or remove another's VM.
+OWNER_FILE=/etc/selune-macos-owner
+owner_tag() { printf 'checkout=%s image=%s' "$REPO" "$IMAGE"; }
+
+check_owner() {
+  owner="$(container exec "$NAME" /bin/cat "$OWNER_FILE" 2>/dev/null || true)"
+  [ "$owner" = "$(owner_tag)" ] && return 0
+  echo "selune-macos: container $NAME belongs to another checkout or image:" >&2
+  echo "selune-macos:   found:    ${owner:-<no owner record>}" >&2
+  echo "selune-macos:   expected: $(owner_tag)" >&2
+  die "set SELUNE_MACOS_NAME to use another VM, or remove it with: container rm -f $NAME"
+}
+
+# Start a stopped VM so its owner record can be read, then check it.
+ensure_running_owned() {
+  if ! is_running; then
+    container start "$NAME" >/dev/null
+    wait_for_systemd
+  fi
+  check_owner
+}
+
+# A degraded systemd is accepted only if the user session can run a capped scope and bwrap.
+smoke_test() {
+  in_container systemd-run --user --scope --quiet -p MemoryMax=64M -p TasksMax=64 true \
+    || die "systemd-run --user --scope fails as selune in $NAME"
+  in_container bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all true \
+    || die "bwrap sandbox smoke test fails as selune in $NAME"
 }
 
 wait_for_systemd() {
@@ -77,7 +112,7 @@ cmd_build() {
   # closed"; apple/container#735). Comment lines do not change the build, so drop
   # them, keeping line 1 (the syntax directive).
   stripped="$(mktemp -t selune-containerfile)"
-  trap 'rm -f "$stripped"' EXIT
+  trap 'rm -f "${stripped:?}"' EXIT
   awk 'NR == 1 || !/^[[:space:]]*(#|$)/' "$REPO/Containerfile" > "$stripped"
   container build --cpus "$BUILD_CPUS" --memory "$BUILD_MEMORY" \
     -f "$stripped" --target tier2 -t "$TIER2_IMAGE" "$@" "$REPO"
@@ -88,32 +123,40 @@ cmd_build() {
 
 cmd_sync() {
   is_running || die "container $NAME is not running; run: scripts/selune-macos.sh up"
+  check_owner
   if [ -f "$REPO/.git" ]; then
     echo "selune-macos: warning: $REPO is a git worktree; its .git file points at a Mac path," >&2
     echo "selune-macos: so git commands fail in the container copy. Use a regular clone." >&2
   fi
   # Linux build output stays in the container: the excluded paths survive --delete.
+  # .lake/ holds Lean builds and the spec-build receipt (spec/.lake) that doctor reads;
+  # a Mac-built .lake must not reach the VM, and the VM's must survive each sync.
   in_container rsync -a --delete \
     --exclude=_build/ --exclude=target/ --exclude=.mooncakes/ --exclude=node_modules/ \
+    --exclude=.lake/ \
     /src/ "$WORKDIR/"
 }
 
 cmd_up() {
   require_container
-  if is_running; then
+  if exists; then
+    ensure_running_owned
     echo "selune-macos: $NAME is already running" >&2
   else
-    container rm -f "$NAME" >/dev/null 2>&1 || true
     container run -d --name "$NAME" --memory "$MEMORY" --cpus "$CPUS" --cap-add ALL \
       --volume "$REPO:/src:ro" "$IMAGE" >/dev/null
     wait_for_systemd
+    # shellcheck disable=SC2016  # expanded by the container's sh
+    container exec "$NAME" /bin/sh -c 'umask 022 && printf "%s" "$1" > "$0"' "$OWNER_FILE" "$(owner_tag)"
+    check_owner
   fi
+  smoke_test
   # Tests commit inside scratch repositories, so the container user needs an identity.
   git_name="$(git -C "$REPO" config user.name 2>/dev/null || echo selune-dev)"
   git_email="$(git -C "$REPO" config user.email 2>/dev/null || echo selune-dev@localhost)"
   in_container git config --global user.name "$git_name"
   in_container git config --global user.email "$git_email"
-  in_container git config --global --add safe.directory '*'
+  in_container git config --global --replace-all safe.directory "$WORKDIR"
   in_container mkdir -p "$WORKDIR"
   cmd_sync
   in_container bash -c "cd $WORKDIR && moon update >/dev/null"
@@ -130,7 +173,7 @@ cmd_run() {
 cmd_shell() {
   cmd_sync
   # shellcheck disable=SC2016  # expanded by the container's bash, not this one
-  container exec -it "$NAME" as-selune bash -c 'cd "$0" && exec bash -l' "$WORKDIR"
+  container exec -it "$NAME" /usr/local/bin/as-selune bash -c 'cd "$0" && exec bash -l' "$WORKDIR"
 }
 
 cmd_status() {
@@ -143,7 +186,12 @@ cmd_status() {
 
 cmd_down() {
   require_container
-  container rm -f "$NAME" >/dev/null 2>&1 || true
+  if ! exists; then
+    echo "selune-macos: no container named $NAME" >&2
+    return 0
+  fi
+  ensure_running_owned
+  container rm -f "$NAME" >/dev/null
   echo "selune-macos: $NAME removed" >&2
 }
 
