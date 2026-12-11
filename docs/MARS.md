@@ -1,4 +1,4 @@
-# MARS 1.0 — Trace Requirements to Proofs
+# MARS 1.1 — Trace Requirements to Proofs
 
 ## Follow One Requirement from Prose to Proof
 
@@ -7,14 +7,14 @@ Start with a single concrete requirement: **"A transfer must conserve tokens."**
 1. **Write the requirement in prose.** Record it in Markdown (`spec.md`) or a structured DrWatt EARS manifest (`requirements.json`).
 2. **Model allowed transitions in Quint.** Specify the state machine and invariant (`inv_conserved`) in Quint, then run bounded exploration or simulation (including deliberate buggy mutants) to catch design mistakes early.
 3. **Embed the model in Lean via Veil.** Veil translates the compiled Quint IR into a Lean transition system (`quint_module`) so Lean can check an inductive proof over all reachable model states.
-4. **Bind everything in MARS 1.0.** A `.mars` module links the hashed requirement sentence, the Quint source and compiled IR, empirical run records and the audited Lean proof declaration into one graph. The module flags drift the moment any input changes.
+4. **Bind everything in MARS 1.1.** A `.mars` module links the hashed requirement sentence, the Quint source and compiled IR, empirical run records and the audited Lean proof declaration into one graph. The module flags drift the moment any input changes.
 5. **Track code refinement separately.** Even after the model invariant is proved, connecting concrete implementation code to that model remains an explicit `OWED` obligation until a separate implementation-scope refinement proof passes kernel audit.
 
 ---
 
 ## Run Your First Check (Native MoonBit Compiler, Zero Python)
 
-The canonical MARS 1.0 compiler lives in [`libs/mars/`](../libs/mars/README.md) as a pure **MoonBit 1.0 RC1** toolchain with zero Python dependency. Invoke it via `./bin/selune mars` (which builds the native release binary automatically on first use) or build directly with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)`. Create a self-contained module anywhere in your checkout (for example, `inventory.mars`):
+The canonical MARS compiler lives in [`libs/mars/`](../libs/mars/README.md) as a pure **MoonBit 1.0 RC1** toolchain with zero Python dependency. Invoke it via `./bin/selune mars` (which builds the native release binary automatically on first use) or build directly with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)`. Create a self-contained module anywhere in your checkout (for example, `inventory.mars`):
 
 ```text
 mars 1.0
@@ -67,9 +67,9 @@ The clause `status signature` states the exact theorem shape before writing any 
 
 ---
 
-## Use MARS 1.0 Without Selûne
+## Use MARS 1.1 Without Selûne
 
-MARS 1.0 is **project-agnostic and language-agnostic**. You do not need Selûne's fact store, worktree cells, Quint, Python or DrWatt to adopt it.
+MARS 1.1 is **project-agnostic and language-agnostic**. You do not need Selûne's fact store, worktree cells, Quint or DrWatt to adopt it. MARS 1.1 is the current version and takes in the MARS 0.3 features (owner ruling 2026-12-11). In this tree the shipped compiler and file headers still say 1.0 (`mars 1.0`, `mars1`); the 1.1 grammar changes are pending in another work tree.
 
 - **Install:** `libs/mars/` is self-contained: build the standalone native MoonBit binary once with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)` (zero Python dependency). The Lean 4.35.0 kernel auditor ships directly inside `libs/mars/lean/MarsAudit.lean` and is resolved automatically before falling back to `mars-next/lean/MarsAudit.lean` or `MARS_AUDIT`. Inside this repository, `./bin/selune mars` builds and invokes the native binary automatically.
 - **Minimal Markdown + Lean workflow:** Pair a plain Markdown spec (`spec.md`) with a `.mars` ledger (`standalone.mars`):
@@ -354,7 +354,7 @@ end
 
 ## CI Freshness: Catching Requirement Drift Automatically
 
-The fastest day-one value of MARS 1.0 in CI is catching silent drift between prose requirements and formal obligations. Suppose a reviewer edits `ESC-001` in `requirements.json` without reconciling the covering theorem:
+The fastest day-one value of MARS 1.1 in CI is catching silent drift between prose requirements and formal obligations. Suppose a reviewer edits `ESC-001` in `requirements.json` without reconciling the covering theorem:
 
 ```bash
 # Baseline check passes (exit 0)
@@ -405,8 +405,8 @@ Both shipped examples illustrate distinct adoption strategies: greenfield verifi
 | Audited Metric | Token Escrow (Greenfield) | Selûne Commit Queue (Incremental) |
 | --- | --- | --- |
 | Module path | [`mars-next/examples/token_escrow/obligations.mars`](../mars-next/examples/token_escrow/obligations.mars) | [`mars-next/examples/selune_commit_queue/obligations.mars`](../mars-next/examples/selune_commit_queue/obligations.mars) |
-| Source requirements covered / present | **10 / 10** (native DrWatt UUIDs + EARS digests) | **1 / 18** (`SEL-005` via pinned `identities.json` overlay; the full 18/18 platform ledger lives in MARS 1.0 [`spec/SELUNE.mars`](../spec/SELUNE.mars)) |
-| Resolved graph rows | **12** rows | **10** rows (`spec/SELUNE.mars`: **61** rows across 4 Quint/Veil models + 18/18 platform requirements) |
+| Source requirements covered / present | **10 / 10** (native DrWatt UUIDs + EARS digests) | **1 / 18** (`SEL-005` via pinned `identities.json` overlay; the full 18/18 platform ledger lives in [`spec/SELUNE.mars`](../spec/SELUNE.mars)) |
+| Resolved graph rows | **12** rows | **10** rows (`spec/SELUNE.mars`: **64** rows across 4 Quint/Veil models + 18/18 platform requirements) |
 | Audited Veil + Lean 4.35 model proofs | **4 / 4** (`inv_conserved`, `inv_nonnegative`, `inv_receipted`, `inv_all`) | **7 / 7** concrete queue proofs (`spec/SELUNE.mars`: **31 / 31** — 7 concrete queue + 7 parametric queue + 11 parametric worktree-cell + 6 GC-hardened cell) |
 | Code refinement proofs | **0** refinement proofs (**1** standalone arithmetic lemma `Debit` at implementation scope: `amount - 1 < amount`, no `USES`, no code pin; optional `code_pin` / `x-code-pin` file+SHA-256+symbol enforcement is supported on `scope implementation` rows) | **0** refinement proofs (`QueueImplementation` and `CellImplementation` remain explicitly tracked as `open` / `role gap`) |
 | Outstanding release obligations | **3** typed `OWED` journal obligations (`JournalMonotone`, `JournalReplay`, `JournalReorder`) | **1** open refinement obligation (`QueueImplementation`) |
@@ -414,7 +414,7 @@ Both shipped examples illustrate distinct adoption strategies: greenfield verifi
 | Compiled Quint IR SHA-256 | `b561d04a…74f214` | `e9e3cefa…6730ca` |
 
 - **Token Escrow engineering takeaways:** Deliberately duplicating a lock violates `inv_conserved` and `inv_all` cleanly. Omitting a receipt violates `inv_receipted` and `inv_all`. Proving the 4 model invariants plus the standalone debit arithmetic lemma still leaves the 3 journal obligations visibly `OWED`. All **10/10** steps of `./bin/selune mars verify-checklist mars-next/examples/token_escrow/checklist.toml` and the native `./bin/selune mars self-test` regression suite pass. This includes Step 10: a renamed copy passes checking and coverage with zero project-specific glue scripts and zero Python in MARS.
-- **Selûne Platform & Commit Queue engineering takeaways:** The module `mars-next/examples/selune_commit_queue/obligations.mars` stays as the minimal 10-row golden self-test fixture that shows incremental DrWatt overlay adoption (`identities.json`). The module [`spec/SELUNE.mars`](../spec/SELUNE.mars) is the full MARS 1.0 platform ledger and covers all **18/18** source requirements (`SEL-001..SEL-012`, `SC-001..SC-006`). It binds all **31/31** audited Veil 2.0 / Lean 4.35.0 model proofs (`commit_queue_proofs.lean`, `commit_queue_param_proofs.lean`, `cell_lifecycle_proofs.lean` and `cell_lifecycle_gc_hardened_proofs.lean`), reproducible via `(cd spec && ./verify_lean.sh)` and `spec/ProofAudit.lean`. Code-level refinement (`QueueImplementation` connecting `libs/queue` to `spec/commit_queue.qnt`, and `CellImplementation`) remains explicitly `open` / `role gap`. Level 1 measured model-check evidence is bound directly in `spec/SELUNE.mars`:
+- **Selûne Platform & Commit Queue engineering takeaways:** The module `mars-next/examples/selune_commit_queue/obligations.mars` stays as the minimal 10-row golden self-test fixture that shows incremental DrWatt overlay adoption (`identities.json`). The module [`spec/SELUNE.mars`](../spec/SELUNE.mars) is the full MARS platform ledger and covers all **18/18** source requirements (`SEL-001..SEL-012`, `SC-001..SC-006`). It binds all **31/31** audited Veil 2.0 / Lean 4.35.0 model proofs (`commit_queue_proofs.lean`, `commit_queue_param_proofs.lean`, `cell_lifecycle_proofs.lean` and `cell_lifecycle_gc_hardened_proofs.lean`), reproducible via `(cd spec && ./verify_lean.sh)` and `spec/ProofAudit.lean`. Code-level refinement (`QueueImplementation` connecting `libs/queue` to `spec/commit_queue.qnt`, and `CellImplementation`) remains explicitly `open` / `role gap`. Level 1 measured model-check evidence is bound directly in `spec/SELUNE.mars`:
   - the 4,149,597-state Veil check (`EV_VEIL_COMMIT_QUEUE`, `spec/receipts/veil-commit-queue-mc.receipt.txt`);
   - the 5-step Apalache symbolic BMC run (`EV_APALACHE_COMMIT_QUEUE`, `spec/receipts/apalache-commit-queue-bmc.receipt.txt`, Apalache 0.62.4 / host `apalache-mc 0.63.0`, 18 VCs, `NoError`, `36,163 ms`);
   - the GC-hardened Quint tests + 20,000-sample simulation (`EV_GC_HARDENED_QUINT`, `spec/receipts/cell-lifecycle-gc-hardened.receipt.txt`).

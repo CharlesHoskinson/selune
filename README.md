@@ -58,7 +58,7 @@ Each evidence record carries one verdict from a fixed set of ten words, such as 
 
 A finished cell can also land through `./bin/selune cells land`. That command merges the cell's commit onto the branch with `git merge-tree` and runs the caller's validator command in a separate validation sandbox. It moves the branch only when that validator passed on the exact tree that lands.
 
-MARS 1.0 is Selûne's obligation language. An obligation module, such as `examples/hello-selune/obligations.mars`, states requirements and policies and records the evidence for each one. The command `./bin/selune mars check` checks a module with the native compiler in `libs/mars`.
+MARS 1.1 is Selûne's obligation language. In this tree the shipped compiler and file headers still say 1.0 (`mars 1.0`, `mars1`); the 1.1 grammar changes are pending in another work tree. An obligation module, such as `examples/hello-selune/obligations.mars`, states requirements and policies and records the evidence for each one. The command `./bin/selune mars check` checks a module with the native compiler in `libs/mars`.
 
 Typed edits, impact queries and replay run on the MoonBit toolchain. For Rust, TypeScript, Python and Go, a manifest in `plugins/language-adapters/` names the language server and the check and test commands. It also maps their results onto the ten verdicts. The command `./bin/selune init --target DIR --lang rust` validates the Rust manifest and writes a `.lsp.json` that points the agent at `rust-analyzer`. Every setup needs MoonBit `1.0.0-rc1+3c0520448`, pinned in `toolchain.lock`. The Quickstart installs it right after the clone.
 
@@ -176,7 +176,7 @@ With Claude Code installed, start `claude` in `$DEMO` and trust the folder when 
 
 ### Check a MARS module
 
-MARS 1.0, Selûne's obligation language, ties each requirement to its MoonBit code, tests and Lean proofs. The native compiler in `libs/mars` parses and type-checks an obligation module. With `--fresh` it also recomputes the digests of every source and Lean artifact that the module binds, so an edited source shows up as stale. Run it from your clone.
+MARS, Selûne's obligation language, ties each requirement to its MoonBit code, tests and Lean proofs. The native compiler in `libs/mars` parses and type-checks an obligation module. With `--fresh` it also recomputes the digests of every source and Lean artifact that the module binds, so an edited source shows up as stale. Run it from your clone.
 
 ```bash
 ./bin/selune mars check mars-next/examples/token_escrow/obligations.mars --fresh
@@ -393,7 +393,7 @@ The [Quint docs](https://quint-lang.org/docs/model-checkers) show why a bounded 
 
 Selûne models its merge queue in `spec/commit_queue.qnt` and its worktree cells in `spec/cell_lifecycle.qnt`, with safety invariants such as that a cancelled candidate never publishes. The file `spec/commit_queue_proofs.lean` names the spec with `quint_module`, which reads the Quint model when Lean checks the file and turns it into a Veil transition system, so no generated Lean file sits between the spec and the proof. The proofs contain no `sorry`, Lean's placeholder for an unfinished proof, and call no SMT solver, so the Lean kernel checks every step against the embedded transition system. The file names its trusted base: the Quint parser and typechecker, the `quint_module` translation and Veil's transition semantics. The proofs cover the models and not the MoonBit code, and they run with the MARS audit as a release gate, off the interactive landing path (`docs/TRUSTED-BASE.md`). [Protocol models and Lean proofs](#protocol-models-and-lean-proofs) gives the instance each proof covers.
 
-MARS records how strong each result is. Exploration counts only as evidence, which never discharges an obligation. A Lean proof about the model counts as model-proved once an audit finds the expected statement and no unapproved axiom, and implementation-proved requires a proof that pinned implementation code preserves the model invariant ([Formal assurance ladder and MARS 1.0](#7-formal-assurance-ladder-and-mars-10-libsmars-mars-next-spec-libssim)). Selûne writes its models in Quint and its proofs in core Lean, Veil and `grind`, Lean's built-in automation tactic, without Mathlib, Lean's community mathematics library.
+MARS records how strong each result is. Exploration counts only as evidence, which never discharges an obligation. A Lean proof about the model counts as model-proved once an audit finds the expected statement and no unapproved axiom, and implementation-proved requires a proof that pinned implementation code preserves the model invariant ([Formal assurance ladder and MARS](#7-formal-assurance-ladder-and-mars-libsmars-mars-next-spec-libssim)). Selûne writes its models in Quint and its proofs in core Lean, Veil and `grind`, Lean's built-in automation tactic, without Mathlib, Lean's community mathematics library.
 
 ### Reproducing rare orderings: deterministic simulation
 
@@ -426,7 +426,7 @@ The [Intellectual lineage](#intellectual-lineage) says where each idea comes fro
 |    libs/jenevelle (Jenevelle web runtime for the browser surfaces)                |
 +-----------------------------------------------------------------------------------+
 | 4. FORMAL ASSURANCE PLANE                                                         |
-|    libs/mars (MoonBit MARS 1.0) · Quint 0.35 · Veil/Lean 4.35 · moon prove        |
+|    libs/mars (MoonBit MARS) · Quint 0.35 · Veil/Lean 4.35 · moon prove        |
 |    libs/formal_bridge (pinned release manifest, Lean proof replay)                |
 +-----------------------------------------------------------------------------------+
 | 3. SWARM EXECUTION, CONCURRENCY & LANDING PLANE                                   |
@@ -680,7 +680,7 @@ The self-test drives a timeout with `agentic validate --candidate <cid> --inject
 ./bin/selune agentic metrics
 ```
 
-### 7. Formal assurance ladder and MARS 1.0 (`libs/mars`, `mars-next/`, `spec/`, `libs/sim`)
+### 7. Formal assurance ladder and MARS (`libs/mars`, `mars-next/`, `spec/`, `libs/sim`)
 
 Interactive 3D orrery: [Open MARS Proof Orrery (3D)](https://charleshoskinson.github.io/selune/mars-3d/) ([source](mars-site/)) · Guide: [docs/MARS.md](docs/MARS.md)
 
@@ -714,7 +714,7 @@ Every agent says its change is "verified". Without a ledger, nothing records whi
 ```
 
 <p align="center">
-  <img src="design/art/readme/02-assurance-ladder.png" alt="Formal assurance ladder: simulation testing with fault-injected schedules, then Level 1 Quint bounded search and mutants, Level 2 Veil and Lean inductive model proofs, and Level 3 implementation refinement plus moon prove, beside a MARS 1.0 ledger card listing proved, open and timeout" width="720">
+  <img src="design/art/readme/02-assurance-ladder.png" alt="Formal assurance ladder: simulation testing with fault-injected schedules, then Level 1 Quint bounded search and mutants, Level 2 Veil and Lean inductive model proofs, and Level 3 implementation refinement plus moon prove, beside a MARS ledger card listing proved, open and timeout" width="720">
 </p>
 
 The command `./bin/selune mars` builds and runs the native MoonBit binary with the subcommands `check`, `audit`, `coverage`, `status`, `emit-graph`, `emit-lean`, `diff` and `apply`. A row line `covers "<uuid>" digest "sha256-ears-utf8-v1:<hex>"` names one requirement, and MARS computes the live digest as sha256(`"drwatt:requirement-statement:v1\0"` followed by the UTF-8 sentence). When the live digest differs from the row's pin or from the manifest's `statement_digest`, the checker emits MARS-E053, and the row's closure becomes `stale-source` before any other rule runs.
@@ -1184,7 +1184,7 @@ Every Silverfire claim carries one kind of evidence, and the evidence lattice ne
 
 [libs/formal_bridge](libs/formal_bridge/) ties bridge proofs to their fixtures and live production sources. Its checked-in `release-manifest.json` pins the SHA-256 of all 25 fixture targets (14 positive obligations, 6 negative controls and 5 external probes), the exact theorem types of the 4 positive Lean obligations, and `production_sources` SHA-256 digests for `fe9.mbt`, `mont.mbt`, `verify.mbt`, `sign.mbt` and `mbcrypto.c`. `./bin/selune formal verify --manifest ... --replay` replays all 20 obligations (`14/14` positive, `6/6` negative refuted, `16/16` unit/replay tests pass). LLVM-IR relational proofs (Z3 and cvc5) cover the C model fixture `silverfire_ct_kernels.c` at level `L2`; Lean kernel proofs reach `L3`.
 
-**Seven active MARS 1.0 ledgers** hold `533` obligation rows with **`606/606` verified `code_pin` and receipt pins** across the platform, release, ECDSA, Cardano Conway ledger, multicore dispatch, local Wasm signing, and Jasmin Silverfire (`mars check --fresh` reports `0` diagnostics and `0` stale sources across all 7 ledgers, and `mars audit --fresh` verifies every proof row with live witness and drop controls). The 36 cryptographic hard gates (`CAG-01` to `CAG-36`, including hardened `CAG-17`/`19`/`20` and permanent Warden guards `WD-CAG-006`, `WD-API-001`, `WD-ERR-001`, and `WD-ARENA-001`) live in [docs/crypto-assurance/](docs/crypto-assurance/); `./bin/selune warden gate` passes with `0` CRITICAL, `0` HIGH, `36/36` CAG gates, `31/31` receipts, and `4/4` mirrors. The full-codebase knowledge graph ([graphify-out/](graphify-out/), `13,957` nodes / `21,567` edges / `729` communities) and unified `v0.3.1` typed platform ontology ([docs/architecture/selune-ontology.json](docs/architecture/selune-ontology.json), `197` nodes / `596` edges across 10 architectural planes) anchor cross-layer impact queries and architecture audits. Each release closes under the `bounded-audit` protocol in [docs/audit-governance/](docs/audit-governance/), where no review can waive a failing machine gate.
+**Seven active MARS ledgers** hold `533` obligation rows with **`606/606` verified `code_pin` and receipt pins** across the platform, release, ECDSA, Cardano Conway ledger, multicore dispatch, local Wasm signing, and Jasmin Silverfire (`mars check --fresh` reports `0` diagnostics and `0` stale sources across all 7 ledgers, and `mars audit --fresh` verifies every proof row with live witness and drop controls). The 36 cryptographic hard gates (`CAG-01` to `CAG-36`, including hardened `CAG-17`/`19`/`20` and permanent Warden guards `WD-CAG-006`, `WD-API-001`, `WD-ERR-001`, and `WD-ARENA-001`) live in [docs/crypto-assurance/](docs/crypto-assurance/); `./bin/selune warden gate` passes with `0` CRITICAL, `0` HIGH, `36/36` CAG gates, `31/31` receipts, and `4/4` mirrors. The full-codebase knowledge graph ([graphify-out/](graphify-out/), `24,107` nodes / `48,156` edges / `1,255` communities) and unified `v0.4.0` typed platform ontology ([docs/architecture/selune-ontology.json](docs/architecture/selune-ontology.json), `255` nodes / `759` edges across 10 architectural planes) anchor cross-layer impact queries and architecture audits. Each release closes under the `bounded-audit` protocol in [docs/audit-governance/](docs/audit-governance/), where no review can waive a failing machine gate.
 
 ## The Cardano Conway ledger
 
@@ -1283,7 +1283,7 @@ The browser client draws the world with WebGL2 and mixes the soundtrack and soun
 
 ## Verification status
 
-Release v0.3.1 carries its evidence next to the code it covers. The [Silverfire](#silverfire) and [Cardano Conway ledger](#the-cardano-conway-ledger) sections give the Lean, `moon prove`, CBMC + Bitwuzla, Quint, Tribble, Jasmin `v2026.09.0`, dual-host constant-time measurements, 9-engine benchmarks, and 6-device BrowserStack results, with receipts under [openspec/changes/selune-ecdsa/receipts/](openspec/changes/selune-ecdsa/receipts/), [openspec/changes/selune-wasm-signing/receipts/](openspec/changes/selune-wasm-signing/receipts/), [openspec/changes/selune-jasmin-silverfire/](openspec/changes/selune-jasmin-silverfire/), and [openspec/changes/selune-cardano-ledger/receipts/](openspec/changes/selune-cardano-ledger/receipts/). The command `./bin/selune formal verify --manifest libs/formal_bridge/fixtures/release-manifest.json --replay openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json` replays the Lean kernel proofs against the pinned release manifest, all seven active MARS 1.0 ledgers (`606/606` verified pins) pass `mars1 check --fresh` with no stale source, and `./bin/selune warden gate` passes with `0` CRITICAL and `0` HIGH findings (`4/4` mirrors, `WD-API-001/ERR-001/ARENA-001 == 0`).
+Release v0.3.1 carries its evidence next to the code it covers. The [Silverfire](#silverfire) and [Cardano Conway ledger](#the-cardano-conway-ledger) sections give the Lean, `moon prove`, CBMC + Bitwuzla, Quint, Tribble, Jasmin `v2026.09.0`, dual-host constant-time measurements, 9-engine benchmarks, and 6-device BrowserStack results, with receipts under [openspec/changes/selune-ecdsa/receipts/](openspec/changes/selune-ecdsa/receipts/), [openspec/changes/selune-wasm-signing/receipts/](openspec/changes/selune-wasm-signing/receipts/), [openspec/changes/selune-jasmin-silverfire/](openspec/changes/selune-jasmin-silverfire/), and [openspec/changes/selune-cardano-ledger/receipts/](openspec/changes/selune-cardano-ledger/receipts/). The command `./bin/selune formal verify --manifest libs/formal_bridge/fixtures/release-manifest.json --replay openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json` replays the Lean kernel proofs against the pinned release manifest, all seven active MARS ledgers (`606/606` verified pins) pass `mars1 check --fresh` with no stale source, and `./bin/selune warden gate` passes with `0` CRITICAL and `0` HIGH findings (`4/4` mirrors, `WD-API-001/ERR-001/ARENA-001 == 0`).
 
 The platform baseline runs below used commit `975e0a4` on one `linux-aarch64` host, the platform that `toolchain.lock` pins. The Lean proofs and the million-schedule simulation were not rerun, and their sections cite the checked-in reports. At `975e0a4` the only GitHub workflow, `.github/workflows/pages.yml`, deploys the website, so no CI job reruns these checks.
 
@@ -1492,7 +1492,7 @@ The [skills/](skills/) folder holds reusable engineering skills indexed in [skil
 - `coordinator` ([skills/coordinator/SKILL.md](skills/coordinator/SKILL.md)): Spec-driven multi-cell coordination with typed gameplan schemas, DAG and POSIX path-prefix checks, Tick-0 Warden gating, `Q1` backfill, and `./bin/selune coordinator {init,lint,status,backfill,audit}`.
 - `moonbit` ([skills/moonbit/SKILL.md](skills/moonbit/SKILL.md)): MoonBit 1.0 RC1 compiler-first navigation, DSL manifests, testing, `moon prove`, runtime/FFI boundaries, and Warden hygiene.
 - `selunecraftqa` ([skills/selunecraftqa/SKILL.md](skills/selunecraftqa/SKILL.md)): SelûneCraft v3 9-suite visual, browser, 31-block/5-biome, live-mutant, and 59-GLB QA orchestrator gated by Warden `WD-SCQA-001`.
-- `spec` ([skills/spec/SKILL.md](skills/spec/SKILL.md)): EARS (`requirements.json`), OpenSpec changes, MARS 1.0 obligation ledgers, and Quint/Lean/Veil proof chains.
+- `spec` ([skills/spec/SKILL.md](skills/spec/SKILL.md)): EARS (`requirements.json`), OpenSpec changes, MARS obligation ledgers, and Quint/Lean/Veil proof chains.
 - `crypto-assurance` ([skills/crypto-assurance/SKILL.md](skills/crypto-assurance/SKILL.md)): The 36-gate cryptographic checklist, three-layer specification-to-binary ladder, and non-upgradable L0–L3 evidence lattice.
 - `halmos` ([skills/halmos/SKILL.md](skills/halmos/SKILL.md)): Mathematical exposition craft with the bundled pure-MoonBit `./bin/selune halmos-lint` checker.
 - `warden` ([skills/warden/SKILL.md](skills/warden/SKILL.md)): Persistent read-only Warden process watcher (`./bin/selune warden init|tick|gate`) and `./bin/selune hygiene`.
@@ -1522,7 +1522,7 @@ The [skills/](skills/) folder holds reusable engineering skills indexed in [skil
                      +-----------------------------------+     +--------------------+
                      | SPECS AND PROOFS                  |     | OPERATIONS         |
                      | spec/       Quint models, Lean    |     | libs/warden        |
-                     | libs/mars   MARS 1.0 compiler     |     |   process auditor  |
+                     | libs/mars   MARS compiler     |     |   process auditor  |
                      | spec/SELUNE.mars                  |     |   release gate     |
                      | libs/formal_bridge  proof replay  |     +--------------------+
                      | docs/crypto-assurance  36 gates   |

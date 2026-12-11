@@ -141,7 +141,7 @@ Use Quint with a pinned version and pinned Apalache or TLC backend. Register the
 
 ### Domain and recurrence
 
-Use Lean 4.35.0 and pin the toolchain, import closure and dependencies. Use Mathlib first under R5 and record its exact git revision and dependency lock. Use checked Pratt or Lucas primality certificates. Keep executable oracles Mathlib-free. Declare a closed four-case modulus type. Decode each modulus from the exact nine limbs in `libs/crypto_field/safegcd30.mbt`. Bind the source digest and prove equality to the standard constants. Hexadecimal values below use big-endian notation.
+Use Lean 4.35.0 and pin the toolchain, import closure and dependencies. Use Mathlib first under R5 and record its exact git revision and dependency lock. Use checked Pratt or Lucas primality certificates. Declare a closed four-case modulus type. Decode each modulus from the exact nine limbs in `libs/crypto_field/safegcd30.mbt`. Bind the source digest and prove equality to the standard constants. Hexadecimal values below use big-endian notation.
 
 | Domain | Modulus |
 | --- | --- |

@@ -35,9 +35,9 @@ Primary-source cataloging of `formosa-crypto` and public Jasmin publications rec
 
 ### 1.2 Complete File-by-File Inventory (`libs/crypto_jasmin/` & OpenSpec)
 
-`libs/crypto_jasmin/` contains exactly **50 files** (`9` `.jazz`, `0` `.jinc`, `9` generated `.s`, `1` manifest, `1` Makefile, `1` CT verification script, `10` ARMv8-A C11 headers/sources, and `19` shared C11 ABI/bridge/precomp/batch/test/CBMC files). `openspec/changes/selune-jasmin-silverfire/` contains **6 files**.
+`libs/crypto_jasmin/` contains **67 tracked files** (`15` `.jazz`, `0` `.jinc`, `15` generated `.s`, `26` `.c`, `5` `.h`, `3` `.sh`, `1` `.S`, `1` manifest, `1` Makefile; recounted with `git ls-files` in this audit). `openspec/changes/selune-jasmin-silverfire/` contains **6 files**.
 
-#### A. Jasmin Source (`.jazz`) & Generated Assembly (`.s`) Artifacts (`18` files; `0` `.jinc` files)
+#### A. Jasmin Source (`.jazz`) & Generated Assembly (`.s`) Artifacts (`30` files; `0` `.jinc` files)
 
 | Source Path (`.jazz`) | Lines | Generated Path (`.s`) | Lines | Target & Stack-Zero | Isolation Class | Exported Symbols (`count`) | Manifest SHA-256 Match (Live Disk) | Dual-Host Parity |
 | --- | ---: | --- | ---: | --- | --- | --- | --- | --- |

@@ -1,10 +1,10 @@
-# MARS 1.0
+# MARS 1.1
 
 MARS gives each requirement a stable identifier and an explicit proof obligation. A module can bind an EARS sentence, a Quint invariant, a Lean declaration and the evidence from a particular run. The compiler resolves those bindings into one graph. It computes closure from the audit results and dependencies.
 
 ## Run the escrow example
 
-MARS 1.0 ships as a pure native MoonBit 1.0 RC1 toolchain in [`libs/mars/`](../libs/mars/README.md) with no Python dependency. Build the native binary with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)` or invoke it directly via `./bin/selune mars` (which builds the release binary automatically on first use). For the escrow example, install MoonBit 1.0 RC1, Quint 0.35.0 with its Node runtime, a ready Veil workspace, Lake and Lean 4.35.0. The full checklist also uses DrWatt. Set `DRWATT` to the executable if it is outside the default search paths.
+MARS ships as a pure native MoonBit 1.0 RC1 toolchain. MARS 1.1 is the current version and takes in the MARS 0.3 features (owner ruling 2026-12-11); in this tree the shipped compiler and file headers still say 1.0 (`mars 1.0`, `mars1`), and the 1.1 grammar changes are pending in another work tree. in [`libs/mars/`](../libs/mars/README.md) with no Python dependency. Build the native binary with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)` or invoke it directly via `./bin/selune mars` (which builds the release binary automatically on first use). For the escrow example, install MoonBit 1.0 RC1, Quint 0.35.0 with its Node runtime, a ready Veil workspace, Lake and Lean 4.35.0. The full checklist also uses DrWatt. Set `DRWATT` to the executable if it is outside the default search paths.
 
 Run these commands from the repository root. On shared Linux hosts, you can wrap heavy `--exercise` or `audit` runs in a memory-capped `systemd-run --user --scope`.
 

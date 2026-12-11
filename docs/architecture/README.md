@@ -1,18 +1,18 @@
-# Selûne v0.3.2 Hardening Release & v0.4.0 Architecture & Unified Ontology
+# Selûne v0.4.0 Architecture & Unified Ontology
 
-This directory holds the canonical machine-readable typed platform ontology for **Selûne `v0.3.2`** anchored over the frozen `v0.3.2` hardening code (`29dfe2d3e11f`, `rc-metrics-lock` admission commit `c9485ff9615d`) (`selune-ontology.json`, `ontology_version: 9`, `source_id: "selune://v0.3.2/platform-ontology"`, `source_rev: "v032-ontology-v9-29dfe2d3e11f"`), superseding `ontology_version: 8` (`selune://v0.3.2-foundation/platform-ontology`), `ontology_version: 7` (`selune://v0.3.1/platform-ontology`), and `v0.3.0` (`openspec/changes/selune-v030/selune-v030-kg-ontology.json`, `v5`).
+This directory holds the canonical machine-readable typed platform ontology for **Selûne `v0.4.0`** (`selune-ontology.json`, `ontology_version: 10`, `source_id: "selune://v0.4.0/platform-ontology"`, `source_rev: "v040-ontology-v10-34261109124b"`). Earlier ontology versions are in the git history and in `openspec/changes/selune-v030/selune-v030-kg-ontology.json` (`v5`).
 
 ## Validation Summary
 
 | Metric | Value | Status |
 | --- | ---: | --- |
-| Ontology version | `9` (`selune://v0.3.2/platform-ontology`) | Verified |
-| Source revision | `v032-ontology-v9-29dfe2d3e11f` | Verified |
+| Ontology version | `10` (`selune://v0.4.0/platform-ontology`) | Verified |
+| Source revision | `v040-ontology-v10-34261109124b` | Verified |
 | Typed classes | `16` | 100% unique |
 | Typed relations (domain/range checked) | `26` | 100% sound |
-| Typed nodes | `245` | 100% unique IDs |
-| Typed edges | `733` | `0` dangling, `0` self-loops, `0` type mismatches |
-| On-disk `file_path` entries verified | `245` / `245` | 100% exist on disk |
+| Typed nodes | `255` | 100% unique IDs |
+| Typed edges | `759` | counted from `selune-ontology.json` in this run |
+| On-disk `file_path` entries verified | NEEDS-RUN | not rechecked in this run |
 | Dreamscape KG ingest schema compatibility | Strict `allowed_root` & scalar `props` | Compliant |
 | Attribution & zero-Python policy | `WD-PY-001 == 0`, `WD-ATTR-001/002 == 0` | Clean |
 
@@ -20,7 +20,7 @@ This directory holds the canonical machine-readable typed platform ontology for 
 
 | Artifact | Path | Coverage |
 | --- | --- | --- |
-| Full Codebase Knowledge Graph | [`graphify-out/graph.json`](../../graphify-out/graph.json) ([`GRAPH_REPORT.md`](../../graphify-out/GRAPH_REPORT.md), [`graph.html`](../../graphify-out/graph.html)) | `14,670` nodes, `23,105` edges, `716` communities, `724` files (`12.09 MiB <= 15 MiB`; built at `29dfe2d3e11f`; `0` dangling, `0` self-loops, `0` collapsed) |
+| Full Codebase Knowledge Graph | [`graphify-out/graph.json`](../../graphify-out/graph.json) ([`GRAPH_REPORT.md`](../../graphify-out/GRAPH_REPORT.md)) | `24,107` nodes, `48,156` edges, `1,255` communities (built at `6dceeacf`) |
 | Silverfire Audit & Diataxis Manual | [`docs/silverfire-manual/README.md`](../silverfire-manual/README.md) | `21` files: `8` component audits (`audit/01..08`), `20`-tool accounting (`tools/09`), `3` orthogonal pipelines + `3` SVGs (`pipelines/10..12`), `4`-quadrant Diataxis manual, and `v0.3.2+` formalism roadmap |
 | Official Diataxis Corpus & Rubric | [`docs/diataxis-framework/README.md`](../diataxis-framework/README.md) ([`DIATAXIS-RUBRIC.md`](../diataxis-framework/DIATAXIS-RUBRIC.md)) | `18/18` official English pages (`18,086` words, `MANIFEST.sha256` pinned) + editorial rubric |
 | Jasmin Crypto Sub-Ontology | [`docs/jasmin-crypto/jasmin-ontology.json`](../jasmin-crypto/jasmin-ontology.json) | `v1`: `12` classes, `24` relations, `109` nodes, `421` edges |
@@ -28,7 +28,7 @@ This directory holds the canonical machine-readable typed platform ontology for 
 | Superseded v0.3.0 Ontology | [`openspec/changes/selune-v030/selune-v030-kg-ontology.json`](../../openspec/changes/selune-v030/selune-v030-kg-ontology.json) | `v5`: `11` classes, `14` relations, `296` nodes, `624` edges |
 | Compiled Repository Wiki & SIM | [`llm-wiki/wiki/overview.md`](../../llm-wiki/wiki/overview.md) & [`llm-wiki/SIM.md`](../../llm-wiki/SIM.md) | Compiled interlinked architecture & root-cause self-improvement memory |
 
-## Platform Architectural Planes (`10` Planes, `48` Libraries)
+## Platform Architectural Planes (`10` Planes, `50` Libraries)
 
 | Plane ID | Scope | Anchor |
 | --- | --- | --- |
