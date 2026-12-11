@@ -26,25 +26,65 @@ import EcdsaRef.Toy79Oracle
 Building this module checks every theorem declared in this package (modules
 `EcdsaRef.*`, `NativeSecpVerify`, `FixedField9`, `NativeCrossing.*` and the
 two `spec/` libraries), including private theorems under their user-facing
-name. It fails the build when:
+name. The build fails when any of these is false:
 
-* a theorem depends on an axiom other than `propext`, `Classical.choice`,
-  `Quot.sound` or the compiler trust base below, or
-* a theorem depends on the compiler trust base (`Lean.ofReduceBool`,
-  `Lean.trustCompiler`, or an axiom that `native_decide` generates) and is
-  not in `nativeTrustAllowlist`.
+* Every theorem uses only `propext`, `Classical.choice`, `Quot.sound` and the
+  auxiliary axioms that `native_decide` generated (below). Any other axiom,
+  including `Lean.ofReduceBool`, `Lean.trustCompiler` and any hand-written axiom
+  whose name contains `_native`, fails.
+* An accepted `native_decide` axiom is private, is named
+  `<owner>._native.native_decide.ax_*`, has type `decide P = true`, and is
+  declared in the module of its owner. The owner is a theorem in
+  `nativeDecideOwners`, and the owner has exactly the listed number of such
+  axioms.
+* Only theorems in `nativeTrustAllowlist` use those axioms, and every listed
+  theorem exists, is a theorem and still uses them (the list is exact).
+* Every declaration in `headlineTheorems` exists and is a theorem.
 
-The allowlist is the exact set of theorems that rest on `native_decide` today
-(see "Trust base" in README.md). Adding a theorem to it widens the trust base
-and needs the same review as adding `native_decide`. A listed theorem that no
-longer needs the trust base is reported so the list can shrink.
+Adding a `native_decide` proof, or a theorem to either list, widens the trust
+base and needs the same review as the proof itself. See "Trust base" in
+README.md.
 -/
 
 namespace EcdsaRef.AxiomAudit
 
 open Lean Elab Command
 
-/-- Theorems allowed to depend on the compiler trust base. -/
+/-- Theorems whose proofs call `native_decide`, with the number of auxiliary
+    axioms each one generates. -/
+def nativeDecideOwners : List (Name × Nat) := [
+  (`EcdsaRef.GLV.generator_glv_nativePoint_eq, 4),
+  (`EcdsaRef.GLV.generator_glv_normalized_x, 1),
+  (`EcdsaRef.GLV.generator_glv_normalized_y, 1),
+  (`EcdsaRef.GLV.generator_phi_nativePoint, 3),
+  (`EcdsaRef.GLV.secp256k1_beta_cube, 1),
+  (`EcdsaRef.GLV.secp256k1_beta_nontrivial, 1),
+  (`EcdsaRef.GLV.secp256k1_lambda_cube, 1),
+  (`EcdsaRef.GLV.secp256k1_lambda_nontrivial, 1),
+  (`EcdsaRef.GLVPoint.generator_nsmul_order, 1),
+  (`EcdsaRef.Primality.prime_107361793816595537, 8),
+  (`EcdsaRef.Primality.prime_107590001, 12),
+  (`EcdsaRef.Primality.prime_115792089237316195423570985008687907852837564279074904382605163141518161494337, 13),
+  (`EcdsaRef.Primality.prime_115792089237316195423570985008687907853269984665640564039457584007908834671663, 6),
+  (`EcdsaRef.Primality.prime_1206781, 6),
+  (`EcdsaRef.Primality.prime_132896956044521568488119, 4),
+  (`EcdsaRef.Primality.prime_13331831, 5),
+  (`EcdsaRef.Primality.prime_1627771, 6),
+  (`EcdsaRef.Primality.prime_173378833005251801, 9),
+  (`EcdsaRef.Primality.prime_174723607534414371449, 9),
+  (`EcdsaRef.Primality.prime_205115282021455665897114700593932402728804164701536103180137503955397371, 10),
+  (`EcdsaRef.Primality.prime_22149492674086928081353, 7),
+  (`EcdsaRef.Primality.prime_255515944373312847190720520512484175977, 14),
+  (`EcdsaRef.Primality.prime_29047611873442575647497758179, 6),
+  (`EcdsaRef.Primality.prime_297159362677, 8),
+  (`EcdsaRef.Primality.prime_341948486974166000522343609283189, 8),
+  (`EcdsaRef.Primality.prime_44706919, 5),
+  (`EcdsaRef.Primality.prime_4681609, 7),
+  (`EcdsaRef.Primality.prime_545358713, 7),
+  (`EcdsaRef.Primality.prime_7240687, 4)
+]
+
+/-- Theorems allowed to depend on the `native_decide` axioms (exact set). -/
 def nativeTrustAllowlist : List Name := [
   `EcdsaRef.AffineBridge.addWith_distinct_cast,
   `EcdsaRef.AffineBridge.addWith_distinct_refines,
@@ -221,47 +261,127 @@ def nativeTrustAllowlist : List Name := [
   `EcdsaRef.Primality.secp256k1_p_prime
 ]
 
-def kernelAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
+/-- Headline results; each must exist as a theorem. -/
+def headlineTheorems : List Name := [
+  `EcdsaRef.AffineBridge.verify_eq_mathematical,
+  `EcdsaRef.AlgebraicECDSA.verifyAffineFor_eq_mathematical,
+  `EcdsaRef.AlgebraicECDSA.verifyAffineFor_iff_acceptsProfile,
+  `EcdsaRef.AlgebraicECDSA.verifyAffine_iff_accepts,
+  `EcdsaRef.AlgebraicECDSA.verifyGlvFor_eq_mathematical,
+  `EcdsaRef.AlgebraicECDSA.verifyGlvFor_iff_acceptsProfile,
+  `EcdsaRef.AlgebraicECDSA.verifyJacobian_iff_accepts,
+  `EcdsaRef.AlgebraicECDSA.verifyJointFor_eq_mathematical,
+  `EcdsaRef.AlgebraicECDSA.verifyJointFor_iff_acceptsProfile,
+  `EcdsaRef.AlgebraicECDSA.verifyJointGlv_iff_accepts,
+  `EcdsaRef.AlgebraicECDSA.verifyJointJacobian_iff_accepts,
+  `EcdsaRef.GLVPoint.generator_nsmul_order,
+  `EcdsaRef.GLVVerifier.verifyJointGlv_eq_mathematical,
+  `EcdsaRef.GLVVerifier.verifyJointGlv_eq_verifyJointJacobian_of_generated,
+  `EcdsaRef.MathlibBridge.verifyJacobian_eq_mathematical,
+  `EcdsaRef.MathlibBridge.verifyJointJacobian_eq_mathematical,
+  `EcdsaRef.MathlibBridge.verifyJointJacobian_eq_verifyJacobian,
+  `EcdsaRef.Primality.secp256k1_n_prime,
+  `EcdsaRef.Primality.secp256k1_p_prime
+]
 
-def isNativeAxiom (n : Name) : Bool :=
-  n == `Lean.ofReduceBool || n == `Lean.trustCompiler ||
-    n.components.any (· == `_native)
+def kernelAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
 def auditedModule (m : Name) : Bool :=
   m.getRoot == `EcdsaRef || m == `NativeSecpVerify || m == `FixedField9 ||
     m.getRoot == `NativeCrossing || m == `ecdsa_algebra_proofs ||
     m == `silverfire_field_bv_proofs
 
+/-- User-facing name of a possibly private declaration. -/
+def userName (n : Name) : Name := (privateToUserName? n).getD n
+
+/-- `some owner` when `n` is named `owner._native.native_decide.ax_*`. -/
+def nativeDecideOwner? (n : Name) : Option Name :=
+  match (userName n).components.reverse with
+  | ax :: nd :: nat :: rest =>
+      if nat == `_native && nd == `native_decide &&
+          (ax.toString.startsWith "ax_") && !rest.isEmpty then
+        some (Name.fromComponents rest.reverse)
+      else none
+  | _ => none
+
+/-- `decide P = true`, the statement `native_decide` turns into an axiom. -/
+def isDecideEqTrue (t : Expr) : Bool :=
+  match t.eq? with
+  | some (ty, lhs, rhs) =>
+      ty.isConstOf ``Bool && lhs.isAppOf ``Decidable.decide && rhs.isConstOf ``Bool.true
+  | none => false
+
 elab "#audit_ecdsa_ref_axioms" : command => do
   let env ← getEnv
+  let moduleOf (n : Name) : Option Name :=
+    (env.getModuleIdxFor? n).map fun idx => env.header.moduleNames[idx.toNat]!
+  let mut errors : Array String := #[]
+  -- Declarations of this package by user-facing name.
+  let mut decls : Std.HashMap Name ConstantInfo := {}
   let mut thms : Array Name := #[]
   for (n, ci) in env.constants.toList do
-    if let .thmInfo _ := ci then
-      if let some idx := env.getModuleIdxFor? n then
-        -- Private theorems are audited under their user-facing name.
-        let key := (privateToUserName? n).getD n
-        if auditedModule env.header.moduleNames[idx.toNat]! && !key.isInternal then
-          thms := thms.push n
+    if let some m := moduleOf n then
+      if auditedModule m then
+        let key := userName n
+        unless key.isInternal do
+          if let .thmInfo _ := ci then
+            decls := decls.insert key ci
+            thms := thms.push n
+          else if nativeDecideOwner? n |>.isNone then
+            decls := decls.insert key ci
+  -- Accepted native_decide axioms: genuine shape, listed owner, exact count.
+  let owners := Std.HashMap.ofList nativeDecideOwners
+  let mut accepted : Std.HashSet Name := {}
+  let mut counts : Std.HashMap Name Nat := {}
+  for (n, ci) in env.constants.toList do
+    if let .axiomInfo _ := ci then
+      if let some owner := nativeDecideOwner? n then
+        let some m := moduleOf n | continue
+        unless auditedModule m do continue
+        let ok := isPrivateName n && owners.contains owner &&
+          isDecideEqTrue ci.type &&
+          (match decls.get? owner with
+           | some oci => oci.isTheorem && moduleOf oci.name == some m
+           | none => false)
+        if ok then
+          accepted := accepted.insert n
+          counts := counts.insert owner (counts.getD owner 0 + 1)
+        else
+          errors := errors.push s!"{n} is not an accepted native_decide axiom"
+  for (owner, expected) in nativeDecideOwners do
+    let actual := counts.getD owner 0
+    unless actual == expected do
+      errors := errors.push
+        s!"{owner} has {actual} native_decide axioms, expected {expected}"
+  -- Every theorem: only kernel axioms, plus accepted ones if allowlisted.
   let allow := Std.HashSet.ofList nativeTrustAllowlist
-  let mut errors : Array String := #[]
-  let mut native : Array Name := #[]
+  let mut native : Std.HashSet Name := {}
   for n in thms do
+    let key := userName n
     let axs ← liftCoreM <| collectAxioms n
-    let bad := axs.filter fun a => !(kernelAxioms.contains a) && !isNativeAxiom a
+    let bad := axs.filter fun a => !(kernelAxioms.contains a) && !accepted.contains a
     unless bad.isEmpty do
-      errors := errors.push s!"{n} depends on unexpected axioms {bad.toList}"
-    if axs.any isNativeAxiom then
-      let key := (privateToUserName? n).getD n
-      native := native.push key
+      errors := errors.push s!"{key} depends on unexpected axioms {bad.toList.map userName}"
+    if axs.any accepted.contains then
+      native := native.insert key
       unless allow.contains key do
-        errors := errors.push s!"{key} depends on the compiler trust base and is not allowlisted"
-  let nativeSet := Std.HashSet.ofArray native
+        errors := errors.push s!"{key} depends on native_decide axioms and is not allowlisted"
   for n in nativeTrustAllowlist do
-    unless nativeSet.contains n do
-      logInfo m!"{n} is allowlisted but no longer needs the compiler trust base"
+    match decls.get? n with
+    | some ci =>
+        unless ci.isTheorem do
+          errors := errors.push s!"allowlisted {n} is not a theorem"
+        unless native.contains n do
+          errors := errors.push s!"allowlisted {n} no longer uses native_decide axioms; remove it"
+    | none => errors := errors.push s!"allowlisted {n} does not exist"
+  for n in headlineTheorems do
+    match decls.get? n with
+    | some ci =>
+        unless ci.isTheorem do errors := errors.push s!"headline {n} is not a theorem"
+    | none => errors := errors.push s!"headline {n} does not exist"
   unless errors.isEmpty do
     throwError (String.intercalate "\n" errors.toList)
-  logInfo m!"axiom audit passed: {thms.size} theorems, {native.size} use the compiler trust base"
+  logInfo m!"axiom audit passed: {thms.size} theorems, {native.size} use {accepted.size} native_decide axioms from {nativeDecideOwners.length} proofs"
 
 #audit_ecdsa_ref_axioms
 

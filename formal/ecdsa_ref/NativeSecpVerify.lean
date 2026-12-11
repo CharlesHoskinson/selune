@@ -747,13 +747,16 @@ def checkDifferential (q : Point) (count : Nat) : IO Unit := do
     0, 1, 15, 16, 31, 32, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 64 + 1,
     2 ^ 128 - 32, 2 ^ 128 - 1, 2 ^ 128, 2 ^ 128 + 1]
   -- Widths below two must be rejected, not loop or emit zero digits.
-  for width in [0:wnafMinWidth] do
+  for width in [0, 1] do
     for scalar in [0, 1, 2, 3, 2 ^ 64 + 1, 2 ^ 128 + 1] do
       if (wnafDigits? width scalar).isSome || (wnafDigitsWord? width scalar).isSome ||
           (wnafDigitsFast? width scalar).isSome then
         throw <| IO.userError s!"width-{width} wNAF recoding accepted scalar {scalar}"
-  -- Every accepted width reconstructs the scalar from odd digits below 2^(width-1).
-  for width in [wnafMinWidth:9] do
+  -- Width two is accepted: 1 = 1 and 3 = -1 + 4, least-significant digit first.
+  if wnafDigits? 2 1 != some #[1] || wnafDigitsFast? 2 3 != some #[-1, 0, 1] then
+    throw <| IO.userError "width-2 wNAF recoding rejected or wrong"
+  -- Widths 2 to 8 reconstruct the scalar from odd digits below 2^(width-1).
+  for width in [2:9] do
     for i in [0:4096 + recodeEdges.size] do
       let scalar := recodeEdges.getD i
         (((i * 0x9E3779B97F4A7C15) % (2 ^ 64)) * (2 ^ 64) +
