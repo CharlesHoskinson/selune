@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "UPD-001",
+      "statement": "When a scan is requested, the Selune update program shall report the pinned, installed and upstream version and lag state for every tool in toolchain.lock without modifying toolchain.lock or any installed tool.",
+      "specification": "specs/update-program/spec.md#requirement-upd-001-scan-read-only-lag-report",
+      "check": [
+        "./bin/selune",
+        "update",
+        "scan",
+        "--lock",
+        "toolchain.lock",
+        "--json"
+      ],
+      "timeout": 300,
+      "uid": "89efc428-a2cd-45d0-a93c-32759614b485",
+      "statement_digest": "sha256-ears-utf8-v1:7f2087775e725e99ea95c1956dae00946cf04a9e004c9a688af1ab1fdb5da405"
+    },
+    {
+      "id": "UPD-002",
+      "statement": "When a scan is requested, the Selune update program shall report every unpinned tool and every separate lockfile as unpinned instead of current.",
+      "specification": "specs/update-program/spec.md#requirement-upd-002-scan-unpinned-tools-and-separate-lockfiles",
+      "check": [
+        "./bin/selune",
+        "update",
+        "scan",
+        "--lock",
+        "toolchain.lock",
+        "--include-unpinned",
+        "--json"
+      ],
+      "timeout": 300,
+      "uid": "8f6928cb-eb8e-4f29-8b13-5466ad026e7c",
+      "statement_digest": "sha256-ears-utf8-v1:6e0fd7dfd573ec28acb3a9ffed68117ce3185293af42ab13c05a8a9dfd4abef8"
+    },
+    {
+      "id": "UPD-003",
+      "statement": "When a candidate is requested, the Selune update program shall install the candidate side by side under the per-tool candidate directory without replacing any tool on PATH.",
+      "specification": "specs/update-program/spec.md#requirement-upd-003-candidate-side-by-side-install",
+      "check": [
+        "./bin/selune",
+        "update",
+        "candidate",
+        "--tool",
+        "z3",
+        "--version",
+        "5.5.0"
+      ],
+      "timeout": 600,
+      "uid": "881a163f-2704-4fb1-804d-e754e34cbba9",
+      "statement_digest": "sha256-ears-utf8-v1:d4774059f85adc9e523210a977f4d54b2399b06b5790b7dc1f9510ad0945c490"
+    },
+    {
+      "id": "UPD-004",
+      "statement": "If an upstream release is younger than the minimum release age of 7 days (owner ruling 2026-12-11), then the Selune update program shall refuse to vet or pin that release.",
+      "specification": "specs/update-program/spec.md#requirement-upd-004-minimum-release-age-gate",
+      "check": [
+        "./bin/selune",
+        "update",
+        "candidate",
+        "--tool",
+        "z3",
+        "--version",
+        "5.5.0",
+        "--check-release-age",
+        "--minimum-release-age-days",
+        "7"
+      ],
+      "timeout": 120,
+      "uid": "840cdc36-a7db-4dd4-aec5-654ef7847e67",
+      "statement_digest": "sha256-ears-utf8-v1:e755588fd7e2d20f23df53b1592f84f1ebd602bb05ebf565f509c1b6a1d6bbcd"
+    },
+    {
+      "id": "UPD-005",
+      "statement": "When a candidate is vetted, the Selune update program shall run the repository gates and every in-scope negative control against the candidate through an explicit overlay lock without modifying toolchain.lock.",
+      "specification": "specs/update-program/spec.md#requirement-upd-005-vet-through-explicit-overlay-lock",
+      "check": [
+        "./bin/selune",
+        "update",
+        "vet",
+        "--tool",
+        "z3",
+        "--version",
+        "5.5.0",
+        "--overlay-lock",
+        "toolchain.candidate-z3-5.5.0.lock"
+      ],
+      "timeout": 1800,
+      "uid": "48e4ac7d-2676-4285-9a67-e20d8fb71251",
+      "statement_digest": "sha256-ears-utf8-v1:8e870a18cc488352391f3aa29c01769f09f155cc0e2097e17db91e29c190a4b0"
+    },
+    {
+      "id": "UPD-006",
+      "statement": "When vetting completes on a clean git tree, the Selune update program shall issue a vet receipt that binds the clean git tree, the pre-vet toolchain.lock digest, the overlay lock digest, the candidate digest and every gate and negative-control result.",
+      "specification": "specs/update-program/spec.md#requirement-upd-006-vet-receipt-binding",
+      "check": [
+        "./bin/selune",
+        "update",
+        "vet",
+        "--tool",
+        "z3",
+        "--version",
+        "5.5.0",
+        "--overlay-lock",
+        "toolchain.candidate-z3-5.5.0.lock",
+        "--receipt-out",
+        "receipts/update-vet-z3-5.5.0.json"
+      ],
+      "timeout": 1800,
+      "uid": "73503668-8a2a-4605-b440-ee4d2409781c",
+      "statement_digest": "sha256-ears-utf8-v1:d939061dc707c9c5a4ed32a3e5653314e097fa72314bba3bb09169310110d81f"
+    },
+    {
+      "id": "UPD-007",
+      "statement": "When a pin is requested, the Selune update program shall change toolchain.lock only from a vet receipt that binds the current clean git tree, the current pre-vet toolchain.lock digest, the overlay lock digest and the candidate digest.",
+      "specification": "specs/update-program/spec.md#requirement-upd-007-pin-only-from-bound-vet-receipt",
+      "check": [
+        "./bin/selune",
+        "update",
+        "pin",
+        "--receipt",
+        "receipts/update-vet-z3-5.5.0.json",
+        "--lock",
+        "toolchain.lock"
+      ],
+      "timeout": 120,
+      "uid": "83071398-f934-4c37-bb5b-04967c388d01",
+      "statement_digest": "sha256-ears-utf8-v1:31ec93705360e81406bb7f3ae150db26a6bff09efbd51db66902efcbd232b628"
+    },
+    {
+      "id": "UPD-008",
+      "statement": "When a pin changes toolchain.lock, the Selune update program shall list every receipt whose previous ToolchainDigest the new ToolchainDigest makes historical.",
+      "specification": "specs/update-program/spec.md#requirement-upd-008-pin-lists-historical-receipts",
+      "check": [
+        "./bin/selune",
+        "update",
+        "pin",
+        "--receipt",
+        "receipts/update-vet-z3-5.5.0.json",
+        "--lock",
+        "toolchain.lock",
+        "--list-historical"
+      ],
+      "timeout": 120,
+      "uid": "eb2780d5-99af-4f7f-9a19-d4952ca41015",
+      "statement_digest": "sha256-ears-utf8-v1:22bf5cf793b2cab51132442ce68d7181e5a998a5966e959ee2efddc02e6d3264"
+    },
+    {
+      "id": "UPD-009",
+      "statement": "When a hold is recorded, the Selune update program shall record the tool, the pinned version, the upstream version it covers, the reason, the evidence reference with its evidence digest and the recheck date in the hold record.",
+      "specification": "specs/update-program/spec.md#requirement-upd-009-hold-dated-evidenced-record",
+      "check": [
+        "./bin/selune",
+        "update",
+        "hold",
+        "--tool",
+        "lean",
+        "--reason",
+        "pinned-dependencies-not-ready",
+        "--evidence",
+        "receipts/hold-lean.json",
+        "--recheck-date",
+        "2027-01-15"
+      ],
+      "timeout": 120,
+      "uid": "e359ead3-bcb6-4e64-8090-d866cbf4dd49",
+      "statement_digest": "sha256-ears-utf8-v1:b826a500a898c3123b0f662788a1994ae2cae593daab87ab54ee0b74be41d9fb"
+    },
+    {
+      "id": "UPD-010",
+      "statement": "If a pinned tool lags upstream past the freshness budget of 30 days (owner ruling 2026-12-11) and has no live hold that names its current pinned version, its current upstream version and its evidence digest, then the Selune update program shall fail the freshness gate for that tool.",
+      "specification": "specs/update-program/spec.md#requirement-upd-010-freshness-gate-without-live-hold",
+      "check": [
+        "./bin/selune",
+        "update",
+        "freshness",
+        "--lock",
+        "toolchain.lock",
+        "--budget-days",
+        "30",
+        "--json"
+      ],
+      "timeout": 300,
+      "uid": "86e865ba-d833-4ba7-8356-c102338917de",
+      "statement_digest": "sha256-ears-utf8-v1:15c2f119d35dbc3fc6f8e35b712a09aa711b7263d1f25168221989facfb53da3"
+    }
+  ]
+}

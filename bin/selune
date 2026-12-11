@@ -283,6 +283,7 @@ Usage:
 
 Getting Started & Environment:
   doctor [--json]               Probe Tier 0/1/2 tools, toolchain.lock & vendor pins
+  update scan [--json]          Read-only lag table: pinned vs installed vs upstream latest
   setup-vendor [--verify-only]  Fetch or verify pinned third-party syntax vendor repos
   init [args...]                Bootstrap fork/repo agent & adapter config (scripts/selune-init.sh)
   hello                         Run the 60-second starter (examples/hello-selune)
@@ -367,6 +368,12 @@ cmd_doctor() {
   local doctor="$REPO_ROOT/scripts/doctor.sh"
   [ -f "$doctor" ] || die "scripts/doctor.sh not found at $doctor."
   exec bash "$doctor" "$@"
+}
+
+cmd_update() {
+  local updater="$REPO_ROOT/scripts/selune-update.sh"
+  [ -f "$updater" ] || die "scripts/selune-update.sh not found at $updater."
+  exec bash "$updater" "$@"
 }
 
 cmd_setup_vendor() {
@@ -4105,6 +4112,7 @@ case "$SUBCMD" in
   -h|--help|help)      usage ;;
   -v|--version|version) echo "selune 0.4.0 (pure-moonbit, repo=${REPO_ROOT}, lock=$(toolchain_lock_digest))" ;;
   doctor)              cmd_doctor "$@" ;;
+  update)              cmd_update "$@" ;;
   setup-vendor)        cmd_setup_vendor "$@" ;;
   init)                cmd_init "$@" ;;
   hygiene)             cmd_hygiene "$@" ;;
