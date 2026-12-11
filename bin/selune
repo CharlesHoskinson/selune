@@ -18,6 +18,9 @@ resolve_script_dir() {
 SCRIPT_DIR="$(resolve_script_dir)"
 REPO_ROOT="$(cd -P "$SCRIPT_DIR/.." && pwd)"
 
+# Keep the caller's PATH for the doctor's lean-on-path check before augmenting it.
+export SELUNE_ORIG_PATH="${SELUNE_ORIG_PATH:-${PATH:-}}"
+
 # Prepend standard user toolchain paths if present (non-destructive).
 for _p in \
   "${MOON_HOME:-$HOME/.moon}/bin" \
@@ -303,7 +306,7 @@ Testing, Hygiene & Formal Verification:
                                 Unified 4-stage compiled CT gate (GCC asm, Clang asm, LLVM IR, exact linked objdump)
   tag-check [--workflow W] [SHA]
                                 Verify CI concluded success with zero skipped critical jobs before tagging
-  spec-build [--receipt FILE]   Run `(cd spec && lake build)` under memory cap and write receipt
+  spec-build [--receipt FILE]   Run `(cd spec && lake build)` under 12G cap, Veil import smoke, write receipts
   verify-lean [--receipt FILE]  Run Lean 4.35.0 / Veil 2.0 build & ProofAudit (spec/verify_lean.sh)
   sim <dst|dst-one|conformance> Run deterministic simulation or Quint ITF trace replay (libs/sim)
   mcp test [--receipt FILE]     Run stateless MCP 2026-07-28 integration suite (libs/mcp)
@@ -1024,6 +1027,110 @@ EOF
   esac
 }
 
+# Refuse heavy work while the host disk governor holds its STOP flag.
+disk_governor_stop_flag() {
+  printf '%s/disk-governor/STOP' "${XDG_RUNTIME_DIR:-/run/user/$(id -u 2>/dev/null || echo 0)}"
+}
+
+sha256_file() {
+  if [ ! -f "$1" ]; then
+    printf 'missing'
+  elif command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  else
+    printf 'unavailable'
+  fi
+}
+
+# Lean version that spec/ resolves (elan reads spec/lean-toolchain), normalised to X.Y.Z.
+# Ambient LEAN_PATH is never honoured.
+spec_lean_version() {
+  ( cd "$REPO_ROOT/spec" && env -u LEAN_PATH lean --version ) 2>/dev/null \
+    | sed -n 's/.*version \([0-9][0-9.]*\).*/\1/p' | head -n 1 || true
+}
+
+is_sha256_hex() {
+  [ ${#1} -eq 64 ] && case "$1" in *[!0-9a-f]*) return 1 ;; *) return 0 ;; esac
+}
+
+# F8: after a successful spec build, check that Veil imports through the spec/ Lake
+# workspace and write spec/.lake/selune-formal-bootstrap.json, which the doctor reads.
+# Callers run this with errexit off (if !), so every write is checked explicitly.
+# Returns 0 only when the import smoke passed and the receipt was published.
+spec_formal_bootstrap() {
+  local spec_dir="$REPO_ROOT/spec"
+  local lake_dir="$spec_dir/.lake"
+  local out="$lake_dir/selune-formal-bootstrap.json"
+  local tmp="$out.tmp.$$"
+  local smoke="$lake_dir/selune-veil-import-smoke.lean"
+  local veil_olean_rel=".lake/packages/veil/.lake/build/lib/lean/Veil.olean"
+  local lean_norm toolchain_sha manifest_sha olean_sha="" built_at veil_import="failed" smoke_out=""
+  lean_norm="$(spec_lean_version)"
+  toolchain_sha="$(sha256_file "$spec_dir/lean-toolchain")"
+  manifest_sha="$(sha256_file "$spec_dir/lake-manifest.json")"
+  if [ -z "$lean_norm" ]; then
+    echo "[selune] ERROR: could not read the Lean version that spec/ resolves" >&2
+    return 1
+  fi
+  if ! is_sha256_hex "$toolchain_sha" || ! is_sha256_hex "$manifest_sha"; then
+    echo "[selune] ERROR: spec/lean-toolchain or spec/lake-manifest.json has no SHA-256 digest" >&2
+    return 1
+  fi
+  if ! mkdir -p "$lake_dir" \
+    || ! printf 'import Veil\n#eval IO.println "SELUNE_VEIL_IMPORT_OK"\n' >"$smoke"; then
+    echo "[selune] ERROR: cannot write the Veil import smoke file $smoke" >&2
+    return 1
+  fi
+  info "Veil import smoke: (cd spec && lake build Veil && lake env lean $smoke)"
+  if smoke_out="$(
+    {
+      cd "$spec_dir" \
+        && run_scoped env -u LEAN_PATH -u GIT_NO_LAZY_FETCH lake build --try-cache Veil \
+        && run_scoped env -u LEAN_PATH lake env lean "$smoke"
+    } 2>&1
+  )"; then
+    if printf '%s\n' "$smoke_out" | grep -q "declaration uses 'sorry'"; then
+      echo "[selune] ERROR: the Veil build or import smoke reported a 'sorry' warning" >&2
+    elif printf '%s\n' "$smoke_out" | grep -q 'SELUNE_VEIL_IMPORT_OK'; then
+      olean_sha="$(sha256_file "$spec_dir/$veil_olean_rel")"
+      if is_sha256_hex "$olean_sha"; then
+        veil_import="passed"
+      else
+        echo "[selune] ERROR: Veil imported but $spec_dir/$veil_olean_rel is missing" >&2
+        olean_sha=""
+      fi
+    fi
+  fi
+  [ "$veil_import" = "passed" ] || printf '%s\n' "$smoke_out" | tail -n 20 >&2
+  built_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  if ! cat >"$tmp" <<EOF
+{
+  "schema": "selune-formal-bootstrap/2",
+  "lean_version": "${lean_norm}",
+  "lean_toolchain_sha256": "${toolchain_sha}",
+  "lake_manifest_sha256": "${manifest_sha}",
+  "veil_olean": "${veil_olean_rel}",
+  "veil_olean_sha256": "${olean_sha}",
+  "veil_import": "${veil_import}",
+  "built_at_utc": "${built_at}"
+}
+EOF
+  then
+    rm -f "${tmp:?}" 2>/dev/null
+    echo "[selune] ERROR: cannot write formal bootstrap receipt $tmp" >&2
+    return 1
+  fi
+  if ! mv -f "$tmp" "$out"; then
+    rm -f "${tmp:?}" 2>/dev/null
+    echo "[selune] ERROR: cannot publish formal bootstrap receipt $out" >&2
+    return 1
+  fi
+  info "formal bootstrap receipt written to $out (veil_import=${veil_import}, lean=${lean_norm})"
+  [ "$veil_import" = "passed" ]
+}
+
 cmd_spec_build() {
   local receipt_path="${SELUNE_SPEC_RECEIPT:-${TMPDIR:-/tmp}/selune-spec-build-receipt.json}"
   while [ $# -gt 0 ]; do
@@ -1032,9 +1139,13 @@ cmd_spec_build() {
         cat <<'EOF'
 Usage: selune spec-build [--receipt <path>]
 
-Runs `(cd spec && lake build)` inside a memory-capped scope (`SELUNE_MEMORY_MAX`, default 8G)
+Runs `(cd spec && lake build)` inside a memory-capped scope (`SELUNE_MEMORY_MAX`, default 12G)
 and records a structured JSON verification receipt (git revision, toolchain.lock digest,
-Lean version, exit code, sorry count, and status).
+Lean version, exit code, sorry count, and status). After a successful build it runs a
+Veil import smoke through the spec/ Lake workspace and writes the formal bootstrap receipt
+spec/.lake/selune-formal-bootstrap.json that `./bin/selune doctor` reads for quint-veil.
+Refuses to start while $XDG_RUNTIME_DIR/disk-governor/STOP exists. Ambient LEAN_PATH is
+cleared for every Lean/Lake call.
 
 Options:
   --receipt <path>   Write JSON build receipt to <path>
@@ -1053,9 +1164,34 @@ EOF
     esac
   done
 
+  local stop_flag
+  stop_flag="$(disk_governor_stop_flag)"
+  if [ -e "$stop_flag" ]; then
+    die "disk governor STOP flag present ($stop_flag); free disk space before running spec-build."
+  fi
+
   require_cmd lake "Install Lean 4 via elan (see toolchain.lock)."
   [ -f "$REPO_ROOT/spec/lakefile.toml" ] || die "spec/lakefile.toml not found under $REPO_ROOT/spec"
 
+  local spec_mem="${SELUNE_MEMORY_MAX:-12G}"
+  local bootstrap_receipt="$REPO_ROOT/spec/.lake/selune-formal-bootstrap.json"
+  # One spec-build at a time: hold an exclusive lock for build + smoke + publish so an
+  # overlapping run cannot republish a pass after another run's failure. The fd stays
+  # open until this process exits.
+  local build_lock="$REPO_ROOT/spec/.lake/selune-spec-build.lock"
+  mkdir -p "$REPO_ROOT/spec/.lake" || die "cannot create $REPO_ROOT/spec/.lake"
+  command -v flock >/dev/null 2>&1 || die "flock(1) is required for spec-build (util-linux)."
+  local build_lock_fd
+  exec {build_lock_fd}>>"$build_lock" || die "cannot open spec-build lock $build_lock"
+  if ! flock -n "$build_lock_fd"; then
+    die "another spec-build holds $build_lock; wait for it to finish."
+  fi
+  # Invalidate any earlier bootstrap receipt before building (fail closed for the doctor).
+  if [ -e "$bootstrap_receipt" ]; then
+    rm -f "${bootstrap_receipt:?}" || die "cannot remove stale bootstrap receipt $bootstrap_receipt"
+    [ ! -e "$bootstrap_receipt" ] || die "cannot remove stale bootstrap receipt $bootstrap_receipt"
+    info "removed earlier formal bootstrap receipt $bootstrap_receipt"
+  fi
   local ts_utc
   ts_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   local git_head
@@ -1063,15 +1199,17 @@ EOF
   local lock_digest
   lock_digest="$(toolchain_lock_digest)"
   local lean_ver
-  lean_ver="$(lean --version 2>/dev/null | head -n 1 | tr '"' "'" || echo unknown)"
+  lean_ver="$( (cd "$REPO_ROOT/spec" && env -u LEAN_PATH lean --version) 2>/dev/null | head -n 1 | tr '"' "'" || true)"
+  [ -n "$lean_ver" ] || lean_ver="unknown"
   local log_file
   log_file="$(mktemp "${TMPDIR:-/tmp}/selune-spec-build-XXXXXX.log")"
   trap 'rm -f "${log_file:?}"' RETURN
 
-  info "Running (cd spec && lake build) inside memory cap (${SELUNE_MEMORY_MAX:-8G}) ..."
+  info "Running (cd spec && lake build) inside memory cap (${spec_mem}) ..."
   local rc=0
   (
     set -o pipefail
+    export SELUNE_MEMORY_MAX="$spec_mem"
     cd "$REPO_ROOT/spec"
     if [ "${SELUNE_LAKE_SERIAL:-0}" = "1" ]; then
       local cpu_prefix=()
@@ -1081,39 +1219,58 @@ EOF
       for tgt in ecdsa_algebra_proofs silverfire_field_bv_proofs wasm_signing_algebra_proofs EcdsaProofAudit cardano_conway_proofs commit_queue_proofs ProofAudit ""; do
         if [ -n "$tgt" ]; then
           info "spec-build target: ${tgt}"
-          run_scoped env -u GIT_NO_LAZY_FETCH "${cpu_prefix[@]}" lake build --try-cache "$tgt"
+          run_scoped env -u GIT_NO_LAZY_FETCH -u LEAN_PATH "${cpu_prefix[@]}" lake build --try-cache "$tgt"
         else
           info "spec-build target: all default targets"
-          run_scoped env -u GIT_NO_LAZY_FETCH "${cpu_prefix[@]}" lake build --try-cache
+          run_scoped env -u GIT_NO_LAZY_FETCH -u LEAN_PATH "${cpu_prefix[@]}" lake build --try-cache
         fi
       done
     else
-      run_scoped env -u GIT_NO_LAZY_FETCH lake build --try-cache
+      run_scoped env -u GIT_NO_LAZY_FETCH -u LEAN_PATH lake build --try-cache
     fi
   ) 2>&1 | tee "$log_file" || rc=$?
 
   local sorry_warnings=0
   sorry_warnings="$(grep -c "declaration uses 'sorry'" "$log_file" || true)"
-  local status_word="failed"
+
+  # Veil import smoke only after a clean build; the verdict is published after it.
+  local veil_import="not-run"
   if [ "$rc" -eq 0 ] && [ "$sorry_warnings" -eq 0 ]; then
+    if SELUNE_MEMORY_MAX="$spec_mem" spec_formal_bootstrap; then
+      veil_import="passed"
+    else
+      veil_import="failed"
+      echo "[selune] ERROR: Veil import smoke or bootstrap receipt failed; see $bootstrap_receipt" >&2
+    fi
+  fi
+  local status_word="failed"
+  if [ "$rc" -eq 0 ] && [ "$sorry_warnings" -eq 0 ] && [ "$veil_import" = "passed" ]; then
     status_word="passed"
   fi
+  if [ "$rc" -eq 0 ] && [ "$status_word" != "passed" ]; then
+    [ "$sorry_warnings" -gt 0 ] && echo "[selune] ERROR: spec build reported $sorry_warnings 'sorry' warning(s)" >&2
+    rc=1
+  fi
 
-  mkdir -p "$(dirname "$receipt_path")"
-  cat >"$receipt_path" <<EOF
+  if ! mkdir -p "$(dirname "$receipt_path")" || ! cat >"$receipt_path" <<EOF
 {
   "command": "(cd spec && lake build)",
   "timestamp_utc": "${ts_utc}",
   "git_head": "${git_head}",
   "toolchain_lock": "${lock_digest}",
   "lean_version": "${lean_ver}",
-  "memory_max": "${SELUNE_MEMORY_MAX:-8G}",
+  "memory_max": "${spec_mem}",
   "exit_code": ${rc},
   "sorry_warnings": ${sorry_warnings},
+  "veil_import": "${veil_import}",
   "status": "${status_word}"
 }
 EOF
-  info "spec-build receipt written to $receipt_path (status=${status_word}, exit_code=${rc}, sorry_warnings=${sorry_warnings})"
+  then
+    echo "[selune] ERROR: cannot write spec-build receipt $receipt_path" >&2
+    return 1
+  fi
+  info "spec-build receipt written to $receipt_path (status=${status_word}, exit_code=${rc}, sorry_warnings=${sorry_warnings}, veil_import=${veil_import})"
   return "$rc"
 }
 

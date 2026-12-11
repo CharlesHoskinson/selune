@@ -48,6 +48,15 @@ extern "c" fn ffi_utc_timestamp(
 extern "c" fn ffi_fs_used_pct(path_buf : Bytes, path_len : Int) -> Int = "warden_fs_used_pct"
 
 ///|
+#borrow(path_buf, out_buf)
+extern "c" fn ffi_path_device(
+  path_buf : Bytes,
+  path_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_path_device"
+
+///|
 #borrow(path_buf)
 extern "c" fn ffi_fs_used_mib(path_buf : Bytes, path_len : Int) -> Int = "warden_fs_used_mib"
 
@@ -380,12 +389,38 @@ fn walk_repo_files(root : String) -> (Array[String], Int) {
 fn probe_host(root : String) -> (@warden.HostSnapshot, Array[String]) {
   let probe_errors : Array[String] = []
   let stop_flag = ffi_stop_flag_present() == 1
-  let scratch_exists = file_exists("/mnt/ai-scratch")
-  let scratch_b = @utf8.encode("/mnt/ai-scratch")
+  // F5: the RAM-scratch path comes from host policy, never from the repo.
+  let (scratch_path, scratch_configured, scratch_policy_err) = @warden.resolve_scratch_dir(
+    @env.get_env_var("SELUNE_WARDEN_SCRATCH_DIR"),
+  )
+  let mut scratch_probe_error = scratch_policy_err
+  let scratch_exists = scratch_probe_error == "" && file_exists(scratch_path)
+  if scratch_probe_error == "" && !scratch_exists && scratch_configured {
+    scratch_probe_error = "SELUNE_WARDEN_SCRATCH_DIR=" +
+      scratch_path +
+      " does not exist"
+  }
+  let scratch_b = @utf8.encode(scratch_path)
+  let scratch_device = if scratch_exists {
+    let dbuf = FixedArray::make(64, b'\x00')
+    let dn = ffi_path_device(scratch_b, scratch_b.length(), dbuf, 64)
+    if dn > 0 {
+      let exact = FixedArray::make(dn, b'\x00')
+      for i = 0; i < dn; i = i + 1 {
+        exact[i] = dbuf[i]
+      }
+      @utf8.decode_lossy(Bytes::from_array(exact[:]))
+    } else {
+      "unknown"
+    }
+  } else {
+    "absent"
+  }
   let scratch_pct = if scratch_exists {
     let v = ffi_fs_used_pct(scratch_b, scratch_b.length())
     if v < 0 {
-      probe_errors.push("/mnt/ai-scratch statvfs failed")
+      probe_errors.push(scratch_path + " statvfs failed")
+      scratch_probe_error = scratch_path + " statvfs failed"
       0
     } else {
       v
@@ -431,6 +466,9 @@ fn probe_host(root : String) -> (@warden.HostSnapshot, Array[String]) {
     {
       stop_flag_present: stop_flag,
       scratch_used_pct: scratch_pct,
+      scratch_path,
+      scratch_device,
+      scratch_probe_error,
       tmp_used_mib: tmp_mib,
       shm_used_mib: shm_mib,
       worktree_count: wt,
@@ -670,7 +708,7 @@ fn probe_git_changed_paths_range(
   base_ref : String,
   head_ref : String,
   include_dirty : Bool,
-) -> Array[String] {
+) -> (Array[String], Bool) {
   let cap = 262144
   let buf = FixedArray::make(cap, b'\x00')
   let rb = @utf8.encode(root)
@@ -688,14 +726,19 @@ fn probe_git_changed_paths_range(
     buf,
     cap,
   )
-  if n <= 0 {
-    return []
+  // n < 0: unknown (git failure / truncation); n == 0: proven empty diff.
+  if n < 0 {
+    return ([], false)
+  }
+  if n == 0 {
+    return ([], true)
   }
   let exact = FixedArray::make(n, b'\x00')
   for i = 0; i < n; i = i + 1 {
     exact[i] = buf[i]
   }
-  split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+  // NUL-delimited (`git diff -z`): names are verbatim, never C-quoted.
+  (@warden.split_nul_paths(Bytes::from_array(exact[:])), true)
 }
 
 ///| Probe `git status --porcelain -- games/selunecraft site/play libs/jenevelle`.
@@ -1737,27 +1780,19 @@ fn run_live_tick(
   // (never mixing uncommitted worktree noise unless --include-dirty is passed).
   let quint_affected_paths : Array[String] = []
   let seen_qap : Map[String, Bool] = Map([])
-  let is_protocol_governed_path = fn(p : String) -> Bool {
-    (
-      p.has_prefix("libs/") &&
-      (
-        p.contains("custody/") ||
-        p.contains("ffi/") ||
-        p.contains("_mt/") ||
-        p.contains("_mt_web/")
-      )
-    ) ||
-    p.has_prefix("ffi/c/") ||
-    p == "spec/CustodyWalAnchor.qnt" ||
-    p == "spec/VaultSplitFfiProtocol.qnt" ||
-    p == "models/quint/silverfire_multicore.qnt"
+  // Same classifier as spec/run_quint_controls.sh (is_protocol_governed_path).
+  let is_protocol_governed_path = @warden.is_quint_protocol_governed_path
+  // Diff the resolved commit SHAs, never the symbolic refs; an unresolved ref
+  // makes the diff unknown.
+  let (quint_range_paths, quint_range_ok) = if live_base_sha != "" &&
+    live_head_sha != "" {
+    probe_git_changed_paths_range(
+      root, live_base_sha, live_head_sha, include_dirty,
+    )
+  } else {
+    ([], false)
   }
-  for dp in probe_git_changed_paths_range(
-    root,
-    effective_base_ref,
-    effective_head_ref,
-    include_dirty,
-  ) {
+  for dp in quint_range_paths {
     if is_protocol_governed_path(dp) {
       match seen_qap.get(dp) {
         Some(true) => ()
@@ -1768,7 +1803,17 @@ fn run_live_tick(
       }
     }
   }
-  if quint_affected_paths.length() == 0 {
+  // F4: proven empty = both refs resolved and the diff succeeded with no
+  // governed path. Unknown (git failure) keeps the fail-closed fallback.
+  let quint_diff_state = if !quint_range_ok {
+    @warden.QuintDiffState::Unknown
+  } else if quint_affected_paths.length() == 0 {
+    @warden.QuintDiffState::ProvenEmpty
+  } else {
+    @warden.QuintDiffState::Collected
+  }
+  if quint_affected_paths.length() == 0 &&
+    quint_diff_state != @warden.QuintDiffState::ProvenEmpty {
     // Fallback strictly to live repo paths discovered on disk (zero placeholder paths)
     for rel in files {
       if is_protocol_governed_path(rel) {
@@ -1816,7 +1861,7 @@ fn run_live_tick(
   // `(b) rev-parse <git_head>^{tree}`, `(c) strict evidence-only diff allowlist`).
   // Only explicit `--verify-quint-head` / `--diff-head` require exact HEAD equality.
   let require_exact_quint_head = verify_quint_head || diff_head != ""
-  for f in @warden.check_quint_controls_receipt_bound(
+  for f in @warden.check_quint_controls_receipt_bound_range(
     quint_rcpt_exists,
     quint_rcpt_txt,
     quint_model_hashes,
@@ -1830,6 +1875,7 @@ fn run_live_tick(
     changed_paths_since_rec,
     require_exact_quint_head,
     include_dirty,
+    quint_diff_state,
   ) {
     findings.push(f)
   }
@@ -2490,10 +2536,10 @@ fn print_help() -> Unit {
     "  selune warden init   [--root DIR] [--log PATH] [--session NAME]",
   )
   println(
-    "  selune warden tick   [--root DIR] [--log PATH] [--scope all|crypto] [--coordinator-plan PATH] [--coordinator-now SEC] [--base REF] [--head REF] [--include-dirty] [--verify-quint-head] [--strict] [--release-cut] [--json] [--append]",
+    "  selune warden tick   [--root DIR] [--log PATH] [--scope all|crypto|project] [--coordinator-plan PATH] [--coordinator-now SEC] [--base REF] [--head REF] [--include-dirty] [--verify-quint-head] [--strict] [--release-cut] [--json] [--append]",
   )
   println(
-    "  selune warden gate   [--root DIR] [--scope all|crypto] [--coordinator-plan PATH] [--coordinator-now SEC] [--base REF] [--head REF] [--include-dirty] [--verify-quint-head] [--strict] [--release-cut]",
+    "  selune warden gate   [--root DIR] [--scope all|crypto|project] [--coordinator-plan PATH] [--coordinator-now SEC] [--base REF] [--head REF] [--include-dirty] [--verify-quint-head] [--strict] [--release-cut]",
   )
   println("  selune warden status [--root DIR] [--log PATH]")
   println("  selune warden brief  [--root DIR] [--log PATH] [--interval MIN]")
@@ -2550,6 +2596,9 @@ fn main {
     } else if a == "--scope=crypto" {
       scope = "crypto"
       i = i + 1
+    } else if a == "--scope=project" {
+      scope = "project"
+      i = i + 1
     } else if a == "--base" && i + 1 < args.length() {
       diff_base = args[i + 1]
       i = i + 2
@@ -2591,8 +2640,22 @@ fn main {
       ffi_exit(2)
     }
   }
-  if scope != "all" && scope != "crypto" {
-    println("[warden] ERROR: invalid --scope '" + scope + "' (expected 'all' or 'crypto')")
+  if scope != "all" && scope != "crypto" && scope != "project" {
+    println(
+      "[warden] ERROR: invalid --scope '" +
+      scope +
+      "' (expected 'all', 'crypto' or 'project')",
+    )
+    ffi_exit(2)
+  }
+  // F6: --scope project is opt-in for downstream projects only; refuse it on
+  // the Selune tree itself so product checks can never be dropped there.
+  if scope == "project" && file_exists(join_path(root, "libs/warden")) {
+    println(
+      "[warden] ERROR: --scope project refused: " +
+      join_path(root, "libs/warden") +
+      " exists (this is the Selune tree; use --scope all)",
+    )
     ffi_exit(2)
   }
 

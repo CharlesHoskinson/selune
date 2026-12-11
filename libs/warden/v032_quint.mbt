@@ -171,6 +171,99 @@ pub fn check_quint_controls_receipt_bound(
   require_exact_head : Bool,
   allow_dirty : Bool,
 ) -> Array[Finding] {
+  check_quint_controls_receipt_bound_range(
+    receipt_exists, receipt_content, live_model_hashes, affected_paths, expected_base_sha,
+    expected_head_sha, expected_tree_sha, live_runner_sha256, receipt_head_tree_sha, receipt_head_is_ancestor,
+    governed_paths_changed_since_receipt, require_exact_head, allow_dirty, QuintDiffState::Collected,
+  )
+}
+
+///| How the Warden collected the Quint governed base..head diff.
+/// `Collected`: the diff succeeded and touched governed paths (or the caller
+/// passed explicit paths). `ProvenEmpty`: both refs resolved to commit SHAs and
+/// the diff succeeded with no governed path. `Unknown`: git failed; callers
+/// keep the fail-closed disk fallback and the verifier adds a HIGH.
+#derive(Eq, Debug)
+pub(all) enum QuintDiffState {
+  Collected
+  ProvenEmpty
+  Unknown
+}
+
+///| Governed-path classifier shared with `spec/run_quint_controls.sh`
+/// (`is_protocol_governed_path`). Mirrors its bash `case` globs exactly, where
+/// `*` also matches `/`: `libs/*custody*/*`, `libs/*ffi*/*`, `ffi/*`,
+/// `libs/*_mt/*`, `libs/*_mt_web/*` and the three model files.
+pub fn is_quint_protocol_governed_path(p : String) -> Bool {
+  if p == "spec/CustodyWalAnchor.qnt" ||
+    p == "spec/VaultSplitFfiProtocol.qnt" ||
+    p == "models/quint/silverfire_multicore.qnt" {
+    return true
+  }
+  if p.has_prefix("ffi/") && p.length() > "ffi/".length() {
+    return true
+  }
+  if !p.has_prefix("libs/") {
+    return false
+  }
+  let rest = p.unsafe_substring(start=5, end=p.length())
+  // `*X*/*`: some occurrence of X followed (anywhere later) by a '/'.
+  let glob_word_then_slash = fn(word : String) -> Bool {
+    match rest.find(word) {
+      Some(i) => {
+        let after = rest.unsafe_substring(start=i + word.length(), end=rest.length())
+        after.contains("/")
+      }
+      None => false
+    }
+  }
+  glob_word_then_slash("custody") ||
+  glob_word_then_slash("ffi") ||
+  rest.contains("_mt/") ||
+  rest.contains("_mt_web/")
+}
+
+///| Split NUL-delimited `git diff -z --name-only` output into paths. Names
+/// are taken verbatim (no C-style quoting), so quoted characters classify
+/// correctly. Empty segments are skipped.
+pub fn split_nul_paths(raw : Bytes) -> Array[String] {
+  let out : Array[String] = []
+  let mut start = 0
+  for i = 0; i <= raw.length(); i = i + 1 {
+    if i == raw.length() || raw[i] == b'\x00' {
+      if i > start {
+        out.push(@utf8.decode_lossy(raw[start:i]))
+      }
+      start = i + 1
+    }
+  }
+  out
+}
+
+///| Range-aware V032-H-041 verifier. `affected_diff_proven_empty` is true only
+/// when both refs resolved and the base..head (plus optional dirty) git diff
+/// succeeded and touched no governed path (`QuintDiffState::ProvenEmpty`).
+/// Then an empty `affected_paths` and an empty `checked_affected_paths[]` are
+/// accepted (no per-path coverage requirement) and an IMPROVEMENT note records
+/// the base/head SHAs. When the diff is unknown (`QuintDiffState::Unknown`),
+/// callers keep the fail-closed disk fallback and this verifier always adds a
+/// HIGH, so a receipt that happens to cover the fallback cannot pass.
+pub fn check_quint_controls_receipt_bound_range(
+  receipt_exists : Bool,
+  receipt_content : String,
+  live_model_hashes : Map[String, String],
+  affected_paths : Array[String],
+  expected_base_sha : String,
+  expected_head_sha : String,
+  expected_tree_sha : String,
+  live_runner_sha256 : String,
+  receipt_head_tree_sha : String,
+  receipt_head_is_ancestor : Bool,
+  governed_paths_changed_since_receipt : Array[String],
+  require_exact_head : Bool,
+  allow_dirty : Bool,
+  diff_state : QuintDiffState,
+) -> Array[Finding] {
   let findings : Array[Finding] = []
   let fail = fn(title : String, ev : String) {
     findings.push({
@@ -785,7 +878,35 @@ pub fn check_quint_controls_receipt_bound(
   }
 
   // Verify affected-path map covers every dynamically derived affected path (fail closed if empty!)
-  if affected_paths.length() == 0 {
+  if diff_state == QuintDiffState::Unknown {
+    fail(
+      "Quint governed diff could not be collected",
+      "git diff " +
+      (if expected_base_sha == "" { "<unresolved base>" } else { expected_base_sha }) +
+      ".." +
+      (if expected_head_sha == "" { "<unresolved head>" } else { expected_head_sha }) +
+      " failed, a ref did not resolve, or the output was truncated; coverage was checked against the fail-closed fallback of every governed path on disk",
+    )
+  }
+  let proven_empty = diff_state == QuintDiffState::ProvenEmpty &&
+    affected_paths.length() == 0 &&
+    expected_base_sha != "" &&
+    expected_head_sha != ""
+  if proven_empty {
+    findings.push({
+      id: "WD-QUINT-001",
+      category: "quint-controls",
+      severity: Severity::Improvement,
+      title: "Quint governed diff proven empty; no per-path coverage required",
+      evidence: "git diff " +
+      expected_base_sha +
+      ".." +
+      expected_head_sha +
+      (if allow_dirty { " (+dirty worktree)" } else { "" }) +
+      " succeeded and touched no protocol-governed path",
+      remediation: "None required; rerun with the frozen --base/--head when governed paths change.",
+    })
+  } else if affected_paths.length() == 0 {
     fail(
       "Quint changed-path coverage check received empty affected_paths",
       "affected_paths[] must be non-empty (derived from frozen base..head git diff or live governed sources)",
@@ -818,6 +939,7 @@ pub fn check_quint_controls_receipt_bound(
   let enforce_checked_paths = expected_base_sha != "" || live_runner_sha256 != ""
   if enforce_checked_paths {
     match wjson_get(root, "checked_affected_paths") {
+      Some(JArr(entries)) if entries.length() == 0 && proven_empty => ()
       Some(JArr(entries)) if entries.length() > 0 =>
         for ent in entries {
           let cp = match wjson_get_str(ent, "path") {
@@ -840,6 +962,7 @@ pub fn check_quint_controls_receipt_bound(
     }
   }
 
+  let omitted_checked : Array[String] = []
   for ap in affected_paths {
     let norm_ap = normalize_rel_path(ap)
     let mut matched_model = ""
@@ -871,14 +994,25 @@ pub fn check_quint_controls_receipt_bound(
               "Quint receipt checked_affected_paths mapped path to wrong model",
               norm_ap + ": recorded=" + recorded_mid + " != expected=" + matched_model,
             )
-          None =>
-            fail(
-              "Frozen range affected path omitted from Quint receipt checked_affected_paths",
-              norm_ap + ": missing from receipts/quint-controls-v032.json checked_affected_paths[]",
-            )
+          None => omitted_checked.push(norm_ap)
         }
       }
     }
+  }
+  if omitted_checked.length() > 0 {
+    let listed = StringBuilder()
+    for i, p in omitted_checked {
+      if i > 0 {
+        listed.write_string(", ")
+      }
+      listed.write_string(p)
+    }
+    fail(
+      "Frozen range affected paths omitted from Quint receipt checked_affected_paths",
+      omitted_checked.length().to_string() +
+      " path(s) missing from receipts/quint-controls-v032.json checked_affected_paths[]: " +
+      listed.to_string(),
+    )
   }
 
   findings

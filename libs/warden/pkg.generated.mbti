@@ -96,6 +96,8 @@ pub fn check_quint_controls_receipt(Bool, String, Map[String, String], Array[Str
 
 pub fn check_quint_controls_receipt_bound(Bool, String, Map[String, String], Array[String], String, String, String, String, String, Bool, Array[String], Bool, Bool) -> Array[Finding]
 
+pub fn check_quint_controls_receipt_bound_range(Bool, String, Map[String, String], Array[String], String, String, String, String, String, Bool, Array[String], Bool, Bool, QuintDiffState) -> Array[Finding]
+
 pub fn check_receipt_integrity(Array[ReceiptEntry]) -> Array[Finding]
 
 pub fn check_release_doc_integrity(Map[String, String], Map[String, String], Map[String, Bool], Map[String, Bool], Map[String, Bool], Bool, Bool) -> Array[Finding]
@@ -162,7 +164,11 @@ pub fn is_exact_sha256_lower_hex(String) -> Bool
 
 pub fn is_openspec_receipt_path(String) -> Bool
 
+pub fn is_quint_protocol_governed_path(String) -> Bool
+
 pub fn is_release_evidence_only_path(String) -> Bool
+
+pub fn is_selune_product_finding(Finding) -> Bool
 
 pub fn is_strict_deliverable_path(String, PolicyConfig) -> Bool
 
@@ -196,6 +202,8 @@ pub fn render_session_brief(String, String, Int32) -> String
 
 pub fn resolve_relative_path(String, String) -> String
 
+pub fn resolve_scratch_dir(String?) -> (String, Bool, String)
+
 pub fn scqa_browser_suites() -> Array[String]
 
 pub fn scqa_required_ci_markers() -> Array[String]
@@ -211,6 +219,8 @@ pub fn scqa_suite_script_map() -> Array[(String, String)]
 pub fn sha256_hex(Bytes) -> String
 
 pub fn sha256_utf8_hex(String) -> String
+
+pub fn split_nul_paths(Bytes) -> Array[String]
 
 // Errors
 
@@ -300,6 +310,9 @@ pub(all) struct Finding {
 pub(all) struct HostSnapshot {
   stop_flag_present : Bool
   scratch_used_pct : Int32
+  scratch_path : String
+  scratch_device : String
+  scratch_probe_error : String
   tmp_used_mib : Int32
   shm_used_mib : Int32
   worktree_count : Int32
@@ -391,6 +404,13 @@ pub(all) struct ProofScopeFile {
   path : String
   content : String
   pkg_moon_pkg : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QuintDiffState {
+  Collected
+  ProvenEmpty
+  Unknown
 }
 
 pub(all) struct ReceiptCommitBinding {

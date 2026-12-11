@@ -1545,3 +1545,129 @@ test "impl_proof_lane_f04_receipt_lean_exact_type_trivial_true_and_premise_drop"
 
   cleanup()
 }
+
+///|
+test "F2: Lake root is found by ancestor walk, bounded at the repo root" {
+  let tmp = match host_mkdtemp("mars-lake-root-") {
+    Some(d) => host_realpath(d)
+    None => fail("mkdtemp failed")
+  }
+  let proj = tmp + "/proj"
+  let deep = proj + "/Sub/Deep"
+  assert_true(host_mkdir_p(deep))
+  assert_true(host_mkdir_p(proj + "/.lake"))
+  @fs.write_string_to_file(proj + "/lakefile.toml", "name = \"p\"\n") catch {
+    _ => fail("write lakefile")
+  }
+  // Nearest built root above the import's own directory is found.
+  let (hit, searched) = find_lake_root(deep, tmp)
+  assert_eq(hit, Some(proj))
+  assert_eq(searched, [deep, proj + "/Sub", proj])
+  // A root above the bound is never used.
+  let (hit2, searched2) = find_lake_root(deep, proj + "/Sub")
+  assert_eq(hit2, None)
+  assert_eq(searched2, [deep, proj + "/Sub"])
+  // A directory outside the bound is never probed, even if it is a built root.
+  let (hit3, searched3) = find_lake_root(proj, tmp + "/elsewhere")
+  assert_eq(hit3, None)
+  assert_eq(searched3, [])
+  // lakefile without .lake/ is not a built root.
+  let bare = tmp + "/bare/Inner"
+  assert_true(host_mkdir_p(bare))
+  @fs.write_string_to_file(tmp + "/bare/lakefile.lean", "-- x\n") catch {
+    _ => fail("write lakefile.lean")
+  }
+  let (hit4, _) = find_lake_root(bare, tmp)
+  assert_eq(hit4, None)
+  // Receipt line records the root and digests (absent when files are missing).
+  let line = lake_root_receipt_line(proj)
+  assert_true(line.has_prefix("LAKE-ROOT " + proj + " "))
+  assert_true(line.contains("lake-manifest.json sha256=absent"))
+  @fs.write_string_to_file(proj + "/lean-toolchain", "leanprover/lean4:v4.35.0\n") catch {
+    _ => fail("write lean-toolchain")
+  }
+  assert_true(
+    lake_root_receipt_line(proj).contains(
+      "lean-toolchain sha256=" +
+      sha256_bytes_hex(@utf8.encode("leanprover/lean4:v4.35.0\n")),
+    ),
+  )
+  host_rm_rf(tmp)
+}
+
+///|
+test "F2: Lake discovery clears inherited LEAN_PATH and bound is the git toplevel" {
+  let argv = lake_env_lean_path_argv()
+  assert_eq(argv[0:3].to_owned(), ["env", "-u", "LEAN_PATH"])
+  assert_eq(argv[3:].to_owned(), ["lake", "env", "printenv", "LEAN_PATH"])
+  let repo_root = match find_mars_repo_root(None) {
+    Ok(r) => r
+    Err(e) => fail("repo root lookup failed: " + e)
+  }
+  if host_which("git").length() > 0 {
+    assert_eq(lake_search_bound(repo_root + "/libs/mars/cmd"), repo_root)
+  }
+}
+
+///|
+test "F2: missing Lean directory error names the searched roots" {
+  let disc : LakeDiscovery = { root: "", lean_path: "", searched: ["/a/b", "/a"] }
+  let out = lean_missing_dir_hint("error: No directory 'Veil' or file 'Veil.olean'", disc)
+  assert_true(out.contains("searched: /a/b, /a"))
+  assert_true(out.contains("no built Lake root found"))
+  assert_true(out.contains("lakefile.toml or lakefile.lean plus .lake/"))
+  // Unrelated errors are passed through unchanged.
+  assert_eq(lean_missing_dir_hint("type mismatch", disc), "type mismatch")
+}
+
+///|
+test "F2: every pinned import is resolved and conflicting Lake roots fail" {
+  let tmp = match host_mkdtemp("mars-lake-conflict-") {
+    Some(d) => host_realpath(d)
+    None => fail("mkdtemp failed")
+  }
+  for p in ["A", "B"] {
+    assert_true(host_mkdir_p(tmp + "/" + p + "/.lake"))
+    @fs.write_string_to_file(tmp + "/" + p + "/lakefile.toml", "name = \"x\"\n") catch {
+      _ => fail("write lakefile")
+    }
+  }
+  assert_true(host_mkdir_p(tmp + "/plain"))
+  // First import has no Lake root; the second one's root must still be found.
+  let later : Map[String, String] = Map([
+    ("Plain", tmp + "/plain/Plain.lean"),
+    ("InB", tmp + "/B/InB.lean"),
+  ])
+  match select_lake_root(later, tmp) {
+    Ok((root, _)) => assert_eq(root, tmp + "/B")
+    Err(e) => fail("unexpected error: " + e)
+  }
+  // Two imports under the same root agree.
+  let same : Map[String, String] = Map([
+    ("A1", tmp + "/A/A1.lean"),
+    ("A2", tmp + "/A/A2.lean"),
+  ])
+  match select_lake_root(same, tmp) {
+    Ok((root, _)) => assert_eq(root, tmp + "/A")
+    Err(e) => fail("unexpected error: " + e)
+  }
+  // Imports under different roots fail and name both roots.
+  let split : Map[String, String] = Map([
+    ("InA", tmp + "/A/InA.lean"),
+    ("InB", tmp + "/B/InB.lean"),
+  ])
+  match select_lake_root(split, tmp) {
+    Ok((root, _)) => fail("conflict accepted with root " + root)
+    Err(e) => {
+      assert_true(e.contains("conflicting Lake roots"))
+      assert_true(e.contains(tmp + "/A"))
+      assert_true(e.contains(tmp + "/B"))
+    }
+  }
+  // An import outside the bound contributes no root.
+  match select_lake_root(split, tmp + "/A") {
+    Ok((root, _)) => assert_eq(root, tmp + "/A")
+    Err(e) => fail("out-of-bound root leaked: " + e)
+  }
+  host_rm_rf(tmp)
+}

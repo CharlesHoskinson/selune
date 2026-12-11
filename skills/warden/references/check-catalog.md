@@ -18,7 +18,7 @@ Warden evaluates deterministic check families implemented in pure MoonBit (`libs
 | `WD-MBTI-001` | Interface Staleness | `MEDIUM` | Library non-test `.mbt` source mtime is newer than `pkg.generated.mbti` | `src <= mbti` |
 | `WD-STALE-001` | Interface Staleness | `MEDIUM` | Expected derived `.mbti` or proof mirror file is absent | Must exist |
 | `WD-HOST-STOP` | Host Safety | `CRITICAL` | Disk-governor flag `/run/user/1000/disk-governor/STOP` is present | Must be absent |
-| `WD-HOST-SCRATCH` | Host Safety | `HIGH` | RAM scratch `/mnt/ai-scratch` utilization meets or exceeds safety cap | `< 80%` |
+| `WD-HOST-SCRATCH` | Host Safety | `HIGH` | RAM scratch utilization meets or exceeds safety cap. The probed path comes from host policy: `SELUNE_WARDEN_SCRATCH_DIR` (default `/mnt/ai-scratch`). The finding and the tick JSON (`host.scratch_path`, `host.scratch_device`) record the path and its `major:minor` device. A configured path must be absolute and must exist; a relative, missing or unmeasurable path gives a `HIGH` probe finding, never 0%. There is no same-device auto-skip; `WD-HOST-STOP` stays unconditional | `< 80%` |
 | `WD-HOST-TMP` | Host Safety | `MEDIUM` | Host `/tmp` usage exceeds unified RAM/GPU ceiling | `<= 1024 MiB` |
 | `WD-HOST-SHM` | Host Safety | `MEDIUM` | Host `/dev/shm` usage exceeds unified RAM/GPU ceiling | `<= 1024 MiB` |
 | `WD-HOST-WT` | Host Safety | `MEDIUM` | Repository git worktree count exceeds fleet hygiene ceiling | `<= 20` |
@@ -73,3 +73,16 @@ Pair Warden with Selune's zero-Python hygiene and interface-refresh subcommands 
 # Full hygiene including pure-MoonBit Halmos prose lint on key documentation
 ./bin/selune hygiene --full
 ```
+
+## Scopes
+
+- `--scope all` (default) runs and reports every check.
+- `--scope crypto` keeps only crypto, MARS and receipt checks.
+- `--scope project` is for a downstream project that vendors the Warden. You must pass it explicitly; the Warden never selects it. It is refused (exit 2) when the root contains `libs/warden` (the Selune tree). It drops only Selune-product findings: `WD-SCQA-*`, `WD-QUINT-*`, `WD-KG-*`, `WD-DOC-*`, `WD-CAG-*`, `WD-API-*`, `WD-ERR-*`, `WD-ARENA-*`, `WD-MANIFEST-*`, `WD-ABI-*`, `WD-BENCH-*` and `WD-PY-*`. Host safety, attribution, MARS pins and vacuity, and every other check stay. Every tick JSON (`scope`) and WARDEN-LOG entry (`**Scope:**`) records the active scope.
+
+## Quint changed-path range (`WD-QUINT-001`)
+
+- The Warden derives affected paths from `git diff -z --name-only <base-sha>..<head-sha>` on the resolved commit SHAs (plus the worktree with `--include-dirty`). It reads NUL-delimited names and classifies them with the same globs as `spec/run_quint_controls.sh` (`is_protocol_governed_path`).
+- When both refs resolve and the diff succeeds without a protocol-governed path, the diff is proven empty. Then no per-path coverage is required, an empty `checked_affected_paths[]` is accepted, and an `IMPROVEMENT` note records the base and head SHAs.
+- When git fails (unresolvable ref, diff error, truncated output), the diff is unknown. The fail-closed fallback to every governed path on disk stays in force, and one `HIGH` ("Quint governed diff could not be collected") is always added.
+- Paths missing from `checked_affected_paths[]` give one `HIGH` finding with the count and the full path list.

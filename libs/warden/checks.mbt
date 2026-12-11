@@ -1988,6 +1988,25 @@ pub fn check_mtime_staleness(pairs : Array[MtimePair]) -> Array[Finding] {
   findings
 }
 
+///| Host scratch policy: `SELUNE_WARDEN_SCRATCH_DIR` (when set and non-empty)
+/// or the default `/mnt/ai-scratch`. Returns `(path, configured, error)`.
+/// A configured override must be absolute; otherwise `error` is non-empty.
+pub fn resolve_scratch_dir(env_value : String?) -> (String, Bool, String) {
+  match env_value {
+    Some(p) if p != "" =>
+      if p.has_prefix("/") {
+        (p, true, "")
+      } else {
+        (
+          p,
+          true,
+          "SELUNE_WARDEN_SCRATCH_DIR=" + p + " is not an absolute path",
+        )
+      }
+    _ => ("/mnt/ai-scratch", false, "")
+  }
+}
+
 ///| 5. Host safety evaluator (disk-governor STOP, /mnt/ai-scratch, /tmp, /dev/shm, worktrees).
 pub fn check_host_safety(
   host : HostSnapshot,
@@ -2004,18 +2023,35 @@ pub fn check_host_safety(
       remediation: "Free disk space on root btrfs filesystem and wait for disk-governor to clear STOP before continuing.",
     })
   }
-  if host.scratch_used_pct >= cfg.max_scratch_pct {
+  if host.scratch_probe_error != "" {
     findings.push({
       id: "WD-HOST-SCRATCH",
       category: "host-safety",
       severity: Severity::High,
-      title: "RAM scratch /mnt/ai-scratch at or above safety cap",
-      evidence: "/mnt/ai-scratch used=" +
+      title: "RAM scratch " + host.scratch_path + " could not be measured",
+      evidence: host.scratch_probe_error +
+      " (device " +
+      host.scratch_device +
+      "); usage is unknown, not 0%",
+      remediation: "Set SELUNE_WARDEN_SCRATCH_DIR to an existing absolute path on the host's RAM scratch, or unset it to use /mnt/ai-scratch.",
+    })
+  } else if host.scratch_used_pct >= cfg.max_scratch_pct {
+    findings.push({
+      id: "WD-HOST-SCRATCH",
+      category: "host-safety",
+      severity: Severity::High,
+      title: "RAM scratch " + host.scratch_path + " at or above safety cap",
+      evidence: host.scratch_path +
+      " (device " +
+      host.scratch_device +
+      ") used=" +
       host.scratch_used_pct.to_string() +
       "% (limit=" +
       cfg.max_scratch_pct.to_string() +
       "%)",
-      remediation: "Delete completed temporary cell targets under /mnt/ai-scratch using literal paths.",
+      remediation: "Delete completed temporary cell targets under " +
+      host.scratch_path +
+      " using literal paths.",
     })
   }
   if host.tmp_used_mib > cfg.max_tmp_mib {
@@ -2900,11 +2936,51 @@ pub fn is_crypto_scope_finding(f : Finding) -> Bool {
   f.id == "WD-COLLECT-002"
 }
 
-///| Filter findings by scope (`"all"` returns all findings; `"crypto"` keeps crypto/MARS/receipt checks).
+///| Findings that only apply to the Selune product tree itself: SeluneCraft QA,
+/// the Quint v0.3.2 receipt, graphify/KG and Diataxis docs, the Silverfire and
+/// crypto product checklist (CAG, API, ERR, ARENA, MANIFEST, ABI), benchmark
+/// provenance and zero-Python. `--scope project` drops exactly these; host
+/// safety, attribution, MARS pins/vacuity and every other check stay.
+pub fn is_selune_product_finding(f : Finding) -> Bool {
+  f.category == "selunecraft-qa" ||
+  f.category == "quint-controls" ||
+  f.category == "graph-ontology-integrity" ||
+  f.category == "doc-integrity" ||
+  f.category == "crypto-checklist" ||
+  f.category == "crypto-api-safety" ||
+  f.category == "crypto-negative-api" ||
+  f.category == "crypto-error-discard" ||
+  f.category == "crypto-arena-hygiene" ||
+  f.category == "crypto-ct-hygiene" ||
+  f.category == "crypto-manifest" ||
+  f.category == "abi-parity" ||
+  f.category == "benchmark-provenance" ||
+  f.category == "zero-python" ||
+  f.id.has_prefix("WD-SCQA-") ||
+  f.id.has_prefix("WD-QUINT-") ||
+  f.id.has_prefix("WD-KG-") ||
+  f.id.has_prefix("WD-DOC-") ||
+  f.id.has_prefix("WD-CAG-") ||
+  f.id.has_prefix("WD-API-") ||
+  f.id.has_prefix("WD-ERR-") ||
+  f.id.has_prefix("WD-ARENA-") ||
+  f.id.has_prefix("WD-MANIFEST-") ||
+  f.id.has_prefix("WD-ABI-") ||
+  f.id.has_prefix("WD-BENCH-") ||
+  f.id.has_prefix("WD-PY-")
+}
+
+///| Filter findings by scope (`"all"` returns all findings; `"crypto"` keeps
+/// crypto/MARS/receipt checks; `"project"` drops only Selune-product checks,
+/// see `is_selune_product_finding`). `"project"` is opt-in only: the CLI never
+/// selects it on its own and refuses it on the Selune tree.
 pub fn filter_findings_by_scope(
   findings : Array[Finding],
   scope : String,
 ) -> Array[Finding] {
+  if scope == "project" {
+    return findings.filter(fn(f) { !is_selune_product_finding(f) })
+  }
   if scope != "crypto" {
     return findings
   }
