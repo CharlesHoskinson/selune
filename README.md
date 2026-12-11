@@ -80,7 +80,7 @@ moonc -v
 
 The installer ends with `moonbit was installed successfully`, and `moonc -v` prints `v1.0.0-rc1+3c0520448 (2026-11-26)`. Add the `export` line to your shell profile, so that later shells find `moon` and `moonc`.
 
-The agent workflow needs Git 2.38 or later, Node.js 26.13.1, bubblewrap 0.13.1, a C compiler, the SQLite library with its headers, and `jq`. Install them, then run the doctor in strict mode.
+The agent workflow needs Git 2.51 or later, Node.js 26.13.1, bubblewrap 0.13.1, a C compiler, the SQLite library with its headers, and `jq`. Install them, then run the doctor in strict mode.
 
 ```bash
 ./bin/selune doctor --strict-tier 1
