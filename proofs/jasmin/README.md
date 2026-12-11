@@ -37,7 +37,7 @@ To regenerate `extracted/`, `extracted_lowering/`, and `MANIFEST.txt` after upda
 ## Directory Layout
 
 - Verification script `check.sh`: standalone verifier (Bash 4+, coreutils, and awk; zero Python).
-- Extraction script `extract.sh`: re-extraction and manifest generation script.
+- Extraction script `extract.sh`: re-extraction and manifest generation script. It checks the active tool versions against the committed `MANIFEST.txt` before its first compiler run; to move to new tool versions, update `JASMIN_NIXPKGS` in `lib.sh` and the "Tool versions" block of `MANIFEST.txt` first.
 - Checksum manifest `MANIFEST.txt`: tool versions and repo-relative SHA-256 digests for all 8 `.jazz`/`.s` pairs, extracted theories, proof modules, and Jasmin EasyCrypt stdlib files (`*.ec`).
 - Typing extraction directory `extracted/` (32 files): generated `--compile=typing` EasyCrypt theories (`Array4.ec`, `Array5.ec`, `Array6.ec`, `Array8.ec`, `Array11.ec`, `Array12.ec`, `Array28.ec`, `Array32.ec`, `Array68.ec`, `Array96.ec`, `Array132.ec`, `Array257.ec`, `WArray32.ec`, `WArray40.ec`, `WArray48.ec`, `WArray64.ec`, `WArray88.ec`, `WArray96.ec`, `WArray224.ec`, `WArray256.ec`, `WArray264.ec`, `WArray514.ec`, `WArray544.ec`, `WArray768.ec`, `Secp256k1_fp.ec`, `Secp256k1_fn.ec`, `P256_fp_mont.ec`, `P256_fn_mont.ec`, `Secp256k1_point_ct.ec`, `P256_point_ct.ec`, `Secp256k1_point_pub.ec`, `P256_point_pub.ec`).
 - Lowering extraction directory `extracted_lowering/` (6 files): generated `--compile=lowering` EasyCrypt theories for the field and scalar modules (`BArray32.ec`, `BArray40.ec`, `Secp256k1_fp_low.ec`, `Secp256k1_fn_low.ec`, `P256_fp_mont_low.ec`, `P256_fn_mont_low.ec`).

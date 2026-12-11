@@ -80,6 +80,18 @@ resolve_eclib() {
   exit 1
 }
 
+MANIFEST="$SCRIPT_DIR/MANIFEST.txt"
+# Check the active tools against the committed MANIFEST.txt before any
+# compiler run. To move to new tool versions, update JASMIN_NIXPKGS in lib.sh
+# and the "Tool versions" block of MANIFEST.txt first.
+if [[ -s "$MANIFEST" ]]; then
+  check_tool_versions "$MANIFEST" || exit 1
+else
+  echo "ERROR: missing $MANIFEST; cannot check tool versions" >&2
+  exit 1
+fi
+echo "PASS [toolchain] jasminc, jasmin2ec, easycrypt, z3, cvc5 versions match MANIFEST.txt"
+
 ECLIB="$(resolve_eclib)"
 
 WORKDIR="$(mktemp -d)"
@@ -194,7 +206,6 @@ for ec in BArray32.ec BArray40.ec \
   echo "PASS [easycrypt compile] proofs/jasmin/extracted_lowering/$ec"
 done
 
-MANIFEST="$SCRIPT_DIR/MANIFEST.txt"
 {
   echo "Silverfire Jasmin x86-64 EasyCrypt Proof Manifest"
   echo ""

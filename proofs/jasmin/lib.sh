@@ -55,15 +55,21 @@ manifest_stdlib_rows() {
 # the library directory, with no duplicate rows, and that each digest matches.
 # Print the number of checked files on success; return 1 on any failure.
 check_stdlib_set() {
-  local manifest="$1" eclib="$2" want_names have_names dups want_sha ec_name got_sha n=0
-  want_names="$(manifest_stdlib_rows "$manifest" | cut -f2 | LC_ALL=C sort)"
+  local manifest="$1" eclib="$2" rows want_names have_names dups want_sha ec_name got_sha n=0 n_rows
+  # Read the manifest once; every later step uses these rows.
+  rows="$(manifest_stdlib_rows "$manifest")" || {
+    echo "ERROR: cannot read Jasmin stdlib rows from $manifest" >&2
+    return 1
+  }
+  if [[ -z "$rows" ]]; then
+    echo "ERROR: no Jasmin stdlib checksums in MANIFEST.txt" >&2
+    return 1
+  fi
+  n_rows="$(printf '%s\n' "$rows" | wc -l)"
+  want_names="$(printf '%s\n' "$rows" | cut -f2 | LC_ALL=C sort)"
   dups="$(printf '%s\n' "$want_names" | uniq -d)"
   if [[ -n "$dups" ]]; then
     echo "ERROR: duplicate Jasmin stdlib rows in MANIFEST.txt: $(echo $dups)" >&2
-    return 1
-  fi
-  if [[ -z "$want_names" ]]; then
-    echo "ERROR: no Jasmin stdlib checksums in MANIFEST.txt" >&2
     return 1
   fi
   have_names="$(cd "$eclib" && for f in *.ec; do [[ -e "$f" ]] && printf '%s\n' "$f"; done | LC_ALL=C sort)"
@@ -73,13 +79,21 @@ check_stdlib_set() {
     return 1
   fi
   while IFS=$'\t' read -r want_sha ec_name; do
-    got_sha="$(sha256sum "$eclib/$ec_name" | awk '{print $1}')"
+    got_sha="$(sha256sum < "$eclib/$ec_name")" || {
+      echo "ERROR: cannot hash Jasmin stdlib file $eclib/$ec_name" >&2
+      return 1
+    }
+    got_sha="${got_sha%% *}"
     if [[ "$got_sha" != "$want_sha" ]]; then
       echo "ERROR: Jasmin stdlib $ec_name sha256 mismatch ($got_sha != $want_sha)" >&2
       return 1
     fi
     n=$((n + 1))
-  done < <(manifest_stdlib_rows "$manifest")
+  done <<< "$rows"
+  if [[ "$n" -ne "$n_rows" ]]; then
+    echo "ERROR: checked $n Jasmin stdlib digests, MANIFEST.txt lists $n_rows" >&2
+    return 1
+  fi
   printf '%s\n' "$n"
 }
 
@@ -136,10 +150,11 @@ setup_why3_config() {
 # Return 0 when the log is clean, 1 when it holds a warning, 2 on a read error.
 scan_ec_log() {
   local log="$1" rc=0
-  [[ -r "$log" ]] || { echo "ERROR: cannot read EasyCrypt log $log" >&2; return 2; }
-  tr '\r' '\n' < "$log" | grep -ciE '(^|[[:space:]]|\[)warning\b' >/dev/null || rc=$?
-  # grep -c reads all input, so the writer never gets SIGPIPE.
-  # With pipefail, rc is grep's status unless tr fails.
+  [[ -f "$log" && -r "$log" ]] || { echo "ERROR: cannot read EasyCrypt log $log" >&2; return 2; }
+  # grep reads the file itself (no pipe): exit 0 is a match, 1 is no match,
+  # and anything else is a read error. A carriage return counts as
+  # [[:space:]], so progress lines need no translation.
+  grep -qiE '(^|[[:space:]]|\[)warning\b' "$log" || rc=$?
   case "$rc" in
     0) return 1 ;;
     1) return 0 ;;

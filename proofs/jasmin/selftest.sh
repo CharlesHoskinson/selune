@@ -114,6 +114,41 @@ mk_why3 Z3 "$T/bin/z3" Z3 /usr/bin/z3 CVC5 "$T/bin/cvc5"
 PATH="$T/bin:$PATH" expect_rc 1 "why3.conf with Z3 registered twice is rejected" check_why3_conf "$T/why3.conf"
 expect_rc 1 "missing why3.conf is rejected" check_why3_conf "$T/none.conf"
 
+# 7. Stdlib digest pass reads the manifest once: a manifest whose rows are
+#    present on the first read and gone on a later read must not pass.
+echo "theory JWord" > "$T/eclib/JWord.ec"
+mk_manifest AES.ec JArray.ec JMemory.ec JWord.ec
+expect_rc 0 "restored stdlib set passes" check_stdlib_set "$T/MANIFEST.txt" "$T/eclib"
+two_read_stdlib() (
+  local calls="$T/rows_calls"
+  : > "$calls"
+  manifest_stdlib_rows() {
+    echo x >> "$calls"
+    if [[ "$(wc -l < "$calls")" -eq 1 ]]; then
+      local f
+      for f in AES.ec JArray.ec JMemory.ec JWord.ec; do
+        printf '%s\t%s\n' 0000000000000000000000000000000000000000000000000000000000000000 "$f"
+      done
+    fi
+  }
+  check_stdlib_set "$T/MANIFEST.txt" "$T/eclib"
+)
+expect_rc 1 "wrong digests on first read and EOF on second read are rejected" two_read_stdlib
+
+# 8. Warning scan: a log that cannot be read (here a directory) is an error,
+#    not a clean log.
+mkdir -p "$T/dirlog"
+expect_rc 2 "unreadable log (directory) is an error" scan_ec_log "$T/dirlog"
+
+# 9. extract.sh checks tool versions before its first compiler run.
+ver_line="$(grep -n 'check_tool_versions' "$SCRIPT_DIR/extract.sh" | head -n 1 | cut -d: -f1 || true)"
+cc_line="$(grep -nE '^[[:space:]]*(if ! )?(jasminc|jasmin2ec|easycrypt) ' "$SCRIPT_DIR/extract.sh" | head -n 1 | cut -d: -f1 || true)"
+if [[ -n "$ver_line" && -n "$cc_line" && "$ver_line" -lt "$cc_line" ]]; then
+  ok "extract.sh checks tool versions (line $ver_line) before the first compiler run (line $cc_line)"
+else
+  bad "extract.sh does not check tool versions before the first compiler run (check=${ver_line:-none}, compiler=${cc_line:-none})"
+fi
+
 if [[ "$fails" -ne 0 ]]; then
   echo "FAIL [selftest] $fails check(s) failed" >&2
   exit 1
