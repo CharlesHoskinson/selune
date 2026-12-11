@@ -3,8 +3,8 @@
   "generated_on": "2026-12-05",
   "repository_root": ".",
   "summary": {
-    "tracked_skills": 11,
-    "core_skills": 8,
+    "tracked_skills": 12,
+    "core_skills": 9,
     "plugin_skills": 3,
     "vendored_skills": 5,
     "excluded_lake_dependency_skills": 4,
@@ -13,6 +13,45 @@
     "tracked_orphan_references": 0
   },
   "skills": [
+    {
+      "id": "bootstrap",
+      "frontmatter_name": "bootstrap",
+      "tier": "core",
+      "status": "active",
+      "path": "skills/bootstrap/SKILL.md",
+      "dir": "skills/bootstrap",
+      "summary": "Use when starting work from a fresh session and a ready multi-cell environment is needed. Asks only for the cell count and the task or repository, then runs preflight, loads the coordinator and warden skills, arms the Warden, plans Dreamscape, prepares the target, creates cells, builds the environment, and prints a ready report with teardown.",
+      "lines": 199,
+      "bytes": 18306,
+      "sha256": "99fb81822b5d4b92854ed3b417a403bc41b4c203e1298e2841701ecace468c95",
+      "references": [
+        "skills/bootstrap/references/checks-and-gaps.md",
+        "skills/bootstrap/references/ready-report.md"
+      ],
+      "supporting_file_count": 0,
+      "deterministic_checks": [
+        "./bin/selune doctor --strict-tier 1",
+        "./bin/selune warden tick --json",
+        "./bin/selune dreamscape setup --size-gib 16 --mount /mnt/ai-scratch --json",
+        "./bin/selune dreamscape status --mount /mnt/ai-scratch --json",
+        "./bin/selune cells --root <root> create-batch --base <ref> --prefix bootstrap- --count <n>",
+        "./bin/selune cells --root <root> list",
+        "./bin/selune setup-vendor --verify-only",
+        "./bin/selune halmos-lint --strict skills/bootstrap/SKILL.md skills/bootstrap/references/*.md"
+      ],
+      "plugin_registered_in": [
+        "skills/MANIFEST.json"
+      ],
+      "audit": {
+        "py_files": 0,
+        "broken_links": [],
+        "orphan_references": [],
+        "halmos_status": "PASS",
+        "halmos_errors": 0,
+        "halmos_warnings": 0,
+        "notes": "Fresh-session bootstrap workflow: two questions, preflight, coordinator and warden load, Tick-0 baseline, Dreamscape plan, target preparation, cells, first build, ready report, and teardown. Strict Halmos PASS on SKILL.md and both references. Dry-run with 2 cells against examples/hello-selune recorded in the lane report; no script, because every step is an existing command."
+      }
+    },
     {
       "id": "coordinator",
       "frontmatter_name": "coordinator",
