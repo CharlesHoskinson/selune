@@ -1696,3 +1696,30 @@ test "paired comparisons reject pre-control divergence and accept a delayed effe
     }
   }
 }
+
+///|
+test "bound Diffo counterexamples retain the report on check and status failure" {
+  guard find_mars_repo_root(None) is Ok(root) && host_mkdtemp("mars-bound-diffo-") is Some(tmp) else { fail("fixtures unavailable") }
+  defer host_rm_rf(tmp)
+  let dir = root + "/mars-next/examples/diffo-import/"
+  let campaign = @fs.read_file_to_string(dir + "obligations.mars")
+  let summary = @fs.read_file_to_bytes(dir + "fixture.summary.json")
+  @fs.write_bytes_to_file(tmp + "/fixture.summary.json", summary)
+  let file = tmp + "/obligations.mars"
+  let text = campaign.replace(old="  label derived", new="  label derived\n  backs Positive") +
+    "\nrequirement Positive:\n  status open\n  role gap\n  owner \"maintainers\"\n  THE `fixture` SHALL PROVE \"All inputs agree.\"\nend\n"
+  @fs.write_string_to_file(file, text)
+  for cmd in ["check", "status"] {
+    let (rc, output) = exec_mars_inproc(["mars", cmd, file, "--json"])
+    assert_eq(rc, 1)
+    guard parse_json_or_null(output) is Object(r) && r.get("ok") is Some(False) &&
+      r.get("diffo") is Some(Object(entries)) && entries.get("ImportFixture") is Some(Object(e)) else { fail(output) }
+    assert_eq(json_str_field(e, "status"), "counterexample")
+    assert_eq(json_int_field(e, "discrepancies"), Some(2))
+    assert_true(@emit.validate_diagnostic_json(Json::object(r)).is_empty())
+  }
+  @fs.write_string_to_file(file, text.replace(old="mars 1.1", new="mars 1.0"))
+  let (rc, output) = exec_mars_inproc(["mars", "check", file, "--json"])
+  assert_eq(rc, 1)
+  assert_true(output.contains("requires mars 1.1"))
+}

@@ -1579,7 +1579,13 @@ fn execute_checked_pipeline_res(
     if strict_transfer && kind != "conformance" && !block_field_toks(b, "conforms").is_empty() {
       return Err(rb.qualified_id + ": conforms requires kind conformance in a 1.1 evidence row")
     }
-    let campaign = strict_transfer && kind == "x-diffo.campaign"
+    let campaign = kind == "x-diffo.campaign"
+    if campaign && !strict_transfer {
+      hard_err = true
+      all_diags.push(make_cli_error(b.span.file, b.span.line, b.span.col, "verification",
+        "Diffo campaign evidence requires mars 1.1 in its declaring module", rb.qualified_id, "Use a 1.1 module for this campaign."))
+      continue
+    }
     let conformance = strict_transfer && kind == "conformance"
     if !campaign && !conformance { continue }
     if campaign && block_one_scalar(b, "label") != "derived" {
@@ -1596,13 +1602,22 @@ fn execute_checked_pipeline_res(
     if campaign {
       match diffo_campaign(artifact) {
         Err(e) => return Err(rb.qualified_id + ": " + e)
-        Ok(Object(report)) if !block_field_toks(b, "backs").is_empty() && json_str_field(report, "status") != "passed" =>
-          return Err(rb.qualified_id + ": an inconclusive or discrepant campaign cannot back a positive requirement")
-        Ok(report) => campaigns[rb.qualified_id] = report
+        Ok(report) => {
+          campaigns[rb.qualified_id] = report
+          if report is Object(fields) && !block_field_toks(b, "backs").is_empty() && json_str_field(fields, "status") != "passed" {
+            hard_err = true
+            all_diags.push(make_cli_error(b.span.file, b.span.line, b.span.col, "verification",
+              "An inconclusive or discrepant campaign cannot back a positive requirement", rb.qualified_id,
+              "Retain the counterexample as separate evidence and investigate its replay."))
+          }
+        }
       }
     } else if check_pair_inventory(artifact, path_dirname(path)) is Err(e) {
       return Err(rb.qualified_id + ": " + e)
     }
+  }
+  if hard_err {
+    return Ok(({ ..res, diagnostics: all_diags, ok: false }, mod_dirs, all_diags, ""))
   }
   // M5: Verify all Quint blocks live via `quint compile` (version, IR hash, predicates, conjunctions)
   // and fast `quint typecheck` on every declared mutant `.qnt` file under `--exercise` or `audit`/`--audit`.
@@ -1698,7 +1713,7 @@ fn exec_check(args : Array[String]) -> (Int, String) {
   }
   if !ok {
     let out = if cli.json_mode || cli.exercise {
-      @emit.emit_diagnostics_json(final_diags)
+      @emit.emit_diagnostics_json(final_diags, campaigns~)
     } else {
       format_diagnostics_human(final_diags)
     }
@@ -1950,7 +1965,7 @@ fn exec_status(args : Array[String]) -> (Int, String) {
   }
   if hard_err {
     let out = if cli.json_mode {
-      @emit.emit_diagnostics_json(diags)
+      @emit.emit_diagnostics_json(diags, campaigns~)
     } else {
       format_diagnostics_human(diags)
     }
