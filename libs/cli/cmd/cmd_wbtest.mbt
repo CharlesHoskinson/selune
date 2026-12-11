@@ -1169,6 +1169,97 @@ test "Gap 57: MARS 1.0 ledger gate agrees with the MARS parser (layout, kind, no
 }
 
 ///|
+fn mars1_gate_rules_added(base : String, added : String) -> Array[String] raise {
+  let tmp = match mkdtemp(scratch_tmp_root(), "wb-gap57-m1n-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  ignore(write_file_str_atomic(path_join(tmp, "moon.mod"), "name = \"demo/mars\"\nversion = \"0.1.0\"\n"))
+  ignore(write_file_str_atomic(path_join(tmp, "moon.pkg"), "\n"))
+  ignore(write_file_str_atomic(path_join(tmp, "main.mbt"), "///|\npub fn f() -> Int { 1 }\n"))
+  ignore(write_file_str_atomic(path_join(tmp, "main_test.mbt"), "///|\ntest \"f\" {\n  assert_eq(f(), 1)\n}\n"))
+  ignore(write_file_str_atomic(path_join(tmp, "obligations.mars"), base))
+  ignore(write_file_str_atomic(path_join(tmp, "toolchain.lock"), "[moonbit]\ntoolchain = \"1.0.0\"\n"))
+  let base_rev = wb_git_init_and_commit(tmp, "base")
+  let cand_wt = match mkdtemp(scratch_tmp_root(), "wb-gap57-m1n-wt-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  assert_true(extract_git_tree_to_dir(tmp, base_rev, cand_wt) is Ok(_))
+  ignore(write_file_str_atomic(path_join(cand_wt, "extra.mars"), added))
+  let gate = run_integrity_gate(tmp, base_rev, cand_wt, ["extra.mars"])
+  let rules : Array[String] = []
+  for f in jget_arr(gate.gate_json, "findings") {
+    rules.push(jget_str(f, "rule").unwrap_or("?"))
+  }
+  ignore(rmtree(cand_wt))
+  ignore(rmtree(tmp))
+  rules
+}
+
+///|
+fn gap57_fields_base() -> String {
+  "mars 1.0\nmodule Demo version 1.0.0\n\npolicy NoSorry:\n  THE MODULE SHALL NOT USE `sorryAx`\nend\n\nrequirement Conserve:\n  subject amount : `Nat`\n  WHERE positive : `0 < amount`\n  THE `Ledger.transfer` SHALL PROVE `supply_after = supply_before`\n  status open\n  scope model\n  priority MUST\nend\n\nrequirement Reject:\n  THE `Ledger.transfer` SHALL REFUSE \"overdraft\" ONLY\n  status open\n  scope model\n  priority MUST\nend\n\nstatement Lemma:\n  status open\n  lean `∀ n : Nat, n + 0 = n`\n  note \"SHALL\"\nend\n\nassumption Hard:\n  cites \"Paper\" version \"v1\" theorem \"T1\" proposition `Hard`\n  instantiation Conserve\nend\n"
+}
+
+///|
+fn gap57_assert_weakened(base : String, cand : String) -> Unit raise {
+  let rules = mars1_gate_rules(base, cand)
+  assert_true(!rules.is_empty())
+  for r in rules {
+    assert_eq(r, "mars_spec_weakened")
+  }
+}
+
+///|
+test "Gap 57 fields: note that reads SHALL is metadata" {
+  let base = gap57_fields_base()
+  assert_eq(mars1_gate_rules(base, base.replace(old="note \"SHALL\"", new="note \"should\"")), [])
+}
+
+///|
+test "Gap 57 fields: WHERE premise changed" {
+  let base = gap57_fields_base()
+  gap57_assert_weakened(base, base.replace(old="`0 < amount`", new="`0 ≤ amount`"))
+}
+
+///|
+test "Gap 57 fields: WHERE premise added" {
+  let base = gap57_fields_base()
+  gap57_assert_weakened(base, base.replace(old="  WHERE positive", new="  WHERE extra : `amount < 10`\n  WHERE positive"))
+}
+
+///|
+test "Gap 57 fields: Lean proposition changed" {
+  let base = gap57_fields_base()
+  gap57_assert_weakened(base, base.replace(old="`∀ n : Nat, n + 0 = n`", new="`True`"))
+}
+
+///|
+test "Gap 57 fields: cited proposition changed" {
+  let base = gap57_fields_base()
+  gap57_assert_weakened(base, base.replace(old="proposition `Hard`", new="proposition `True`"))
+}
+
+///|
+test "Gap 57 fields: ONLY modifier moved into the quoted object" {
+  let base = gap57_fields_base()
+  gap57_assert_weakened(base, base.replace(old="\"overdraft\" ONLY", new="\"overdraft ONLY\""))
+}
+
+///|
+test "Gap 57 fields: added ledger with a tab-separated terminal status" {
+  let base = gap57_fields_base()
+  assert_true(mars1_gate_rules_added(base, "mars 1.0\nmodule Extra version 1.0.0\n\nstatement Fresh:\n  status\tproved\n  lean `True`\nend\n").contains("mars_status_tampering"))
+}
+
+///|
+test "Gap 57 fields: added MARS 1.0 ledger that does not parse" {
+  let base = gap57_fields_base()
+  assert_true(mars1_gate_rules_added(base, "mars 1.0\nmodule Extra version 1.0.0\n\nstatement Fresh:\n  status open\n  bogus field\nend\n").contains("mars_parse_failed"))
+}
+
+///|
 test "Gaps 79 & 45: snapshot keyed by (rev, toolchain_digest), shard re-hash catches tampering, parent snapshot isolated" {
   let tmp = match mkdtemp(scratch_tmp_root(), "wb-gap79-") {
     Ok(d) => d

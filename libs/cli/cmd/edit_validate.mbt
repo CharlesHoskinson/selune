@@ -2471,16 +2471,99 @@ fn mars1_block_priority(b : @marsyn.Block) -> Int {
 }
 
 ///|
-/// Normative clauses of a parsed MARS 1.0 block: every field whose arguments
-/// carry `SHALL` (`THE x SHALL ...`, policy `THE MODULE SHALL NOT ...`).
-fn mars1_normative_clauses(b : @marsyn.Block) -> Array[String] {
-  let out : Array[String] = []
+/// Field kinds that state what a MARS 1.0 block claims or proves: the EARS and
+/// policy clauses, quantifiers, laws, subjects, conclusions, Lean and cited
+/// propositions, the instantiation, scope and fidelity. Removing or changing
+/// one changes the obligation. Notes, owners and other metadata are not listed.
+fn is_mars1_clause_key(key : String) -> Bool {
+  match key {
+    "THE" | "FOR" | "LAW" | "BY" | "subject" | "conclusion" | "lean" | "cites"
+    | "instantiation" | "scope" | "fidelity" => true
+    _ => false
+  }
+}
+
+///|
+/// Field kinds that add hypotheses or trusted base to a MARS 1.0 block. Adding,
+/// removing or changing one changes what the obligation assumes.
+fn is_mars1_premise_key(key : String) -> Bool {
+  match key {
+    "WHERE" | "GIVEN" | "USES" | "USING" | "trust" | "drop" => true
+    _ => false
+  }
+}
+
+///|
+/// Proof-relevant fields of a parsed block as (key, argument list) pairs. The
+/// argument lists are compared element by element, never joined into one string.
+fn mars1_fields_where(
+  b : @marsyn.Block,
+  pred : (String) -> Bool,
+) -> Array[(String, Array[String])] {
+  let out : Array[(String, Array[String])] = []
   for f in b.fields {
-    if f.raw_args.contains("SHALL") {
-      out.push("\{f.key} \{f.raw_args.join(" ")}")
+    if pred(f.key) {
+      out.push((f.key, f.raw_args))
     }
   }
   out
+}
+
+///|
+fn mars1_field_text(f : (String, Array[String])) -> String {
+  let (key, args) = f
+  let sb = StringBuilder()
+  sb.write_string(key)
+  sb.write_string(" [")
+  for i, a in args {
+    if i > 0 {
+      sb.write_string(", ")
+    }
+    sb.write_string("\"\{a}\"")
+  }
+  sb.write_string("]")
+  sb.to_string()
+}
+
+///|
+/// Remove one structurally equal copy of `f` from `pool`; false when absent.
+fn mars1_take_field(
+  pool : Array[(String, Array[String])],
+  f : (String, Array[String]),
+) -> Bool {
+  let (key, args) = f
+  for i, p in pool {
+    let (pk, pa) = p
+    if pk == key && pa == args {
+      ignore(pool.remove(i))
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn mars1_status(b : @marsyn.Block) -> Array[String] {
+  for f in b.fields {
+    if f.key == "status" {
+      return f.raw_args
+    }
+  }
+  []
+}
+
+///|
+/// First parse error of a MARS 1.0 document, or "" when it parses cleanly.
+fn mars1_parse_error(doc : @marsyn.MarsDocument) -> String {
+  if doc.lang_version != "1.0" {
+    return "not a MARS 1.0 ledger"
+  }
+  for d in doc.diagnostics {
+    if d.severity == "error" {
+      return "\{d.code} at line \{d.span.line}: \{d.message}"
+    }
+  }
+  ""
 }
 
 ///|
@@ -2493,7 +2576,8 @@ fn mars1_finding(rule : String, rel : String, detail : String) -> Json {
 /// gate sees the same blocks as `mars check` whatever the layout (indentation,
 /// tabs, trailing `--` comments). Fails closed when the candidate does not
 /// parse. Each protected block in the base must survive with the same kind and
-/// ID, without a weaker priority and with all of its normative clauses.
+/// ID and status, without a weaker priority, with every clause it had, and with
+/// the same premises.
 /// Legacy (non-MARS-1.0) ledgers are left to `inspect_mars_ledger`.
 fn check_mars1_ledger(
   rel : String,
@@ -2509,16 +2593,7 @@ fn check_mars1_ledger(
     return
   }
   let cdoc = @marsyn.parse_mars(rel, ctxt)
-  let mut parse_error = if cdoc.lang_version != "1.0" {
-    "candidate is no longer a MARS 1.0 ledger"
-  } else {
-    ""
-  }
-  for d in cdoc.diagnostics {
-    if parse_error.is_empty() && d.severity == "error" {
-      parse_error = "\{d.code} at line \{d.span.line}: \{d.message}"
-    }
-  }
+  let parse_error = mars1_parse_error(cdoc)
   if !parse_error.is_empty() {
     findings.push(
       mars1_finding(
@@ -2544,7 +2619,9 @@ fn check_mars1_ledger(
       continue
     }
     let b_rank = mars1_block_priority(b)
-    let b_clauses = mars1_normative_clauses(b)
+    let b_clauses = mars1_fields_where(b, is_mars1_clause_key)
+    let b_premises = mars1_fields_where(b, is_mars1_premise_key)
+    let b_status = mars1_status(b)
     for c in same_id {
       if c.kind != b.kind {
         findings.push(
@@ -2556,6 +2633,15 @@ fn check_mars1_ledger(
         )
         continue
       }
+      if mars1_status(c) != b_status {
+        findings.push(
+          mars1_finding(
+            "mars_status_tampering",
+            rel,
+            "MARS \{b.kind} \{b.id} status changed by hand",
+          ),
+        )
+      }
       let c_rank = mars1_block_priority(c)
       if c_rank < b_rank {
         findings.push(
@@ -2566,18 +2652,77 @@ fn check_mars1_ledger(
           ),
         )
       }
-      let c_clauses = mars1_normative_clauses(c)
+      let c_clauses = mars1_fields_where(c, is_mars1_clause_key)
       for cl in b_clauses {
-        if !c_clauses.contains(cl) {
+        if !mars1_take_field(c_clauses, cl) {
           findings.push(
             mars1_finding(
               "mars_spec_weakened",
               rel,
-              "MARS \{b.kind} \{b.id} lost normative clause: \{cl}",
+              "MARS \{b.kind} \{b.id} lost or changed clause: \{mars1_field_text(cl)}",
             ),
           )
         }
       }
+      let c_premises = mars1_fields_where(c, is_mars1_premise_key)
+      for pr in b_premises {
+        if !mars1_take_field(c_premises, pr) {
+          findings.push(
+            mars1_finding(
+              "mars_spec_weakened",
+              rel,
+              "MARS \{b.kind} \{b.id} lost or changed premise: \{mars1_field_text(pr)}",
+            ),
+          )
+        }
+      }
+      for pr in c_premises {
+        findings.push(
+          mars1_finding(
+            "mars_spec_weakened",
+            rel,
+            "MARS \{b.kind} \{b.id} gained premise: \{mars1_field_text(pr)}",
+          ),
+        )
+      }
+    }
+  }
+}
+
+///|
+/// Parsed check for a ledger the candidate adds: a MARS 1.0 ledger must parse,
+/// and none of its blocks may carry a hand-authored terminal status, whatever
+/// the layout.
+fn check_new_mars1_ledger(
+  rel : String,
+  ctxt : String,
+  findings : Array[Json],
+) -> Unit {
+  let doc = @marsyn.parse_mars(rel, ctxt)
+  if doc.lang_version == "" {
+    return
+  }
+  let parse_error = mars1_parse_error(doc)
+  if !parse_error.is_empty() {
+    findings.push(
+      mars1_finding(
+        "mars_parse_failed",
+        rel,
+        "New MARS ledger does not parse; the gate fails closed: \{parse_error}",
+      ),
+    )
+  }
+  for b in doc.blocks {
+    let st = mars1_status(b)
+    if st.contains("proved") || st.contains("passed") {
+      findings.push(
+        mars1_finding(
+          "mars_status_tampering",
+          rel,
+          "New MARS ledger contains hand-authored terminal status in \{b.kind} \{b.id}",
+        ),
+      )
+      break
     }
   }
 }
@@ -2716,6 +2861,7 @@ fn check_mars_ledger_integrity(
   for rel in c_keys {
     if b_mars.get(rel) is None {
       let ctxt = c_mars.get(rel).unwrap_or("")
+      check_new_mars1_ledger(rel, ctxt, findings)
       let (_, c_status, _) = inspect_mars_ledger(ctxt)
       for st_ln in c_status {
         if st_ln.contains("proved") || st_ln.contains("passed") {
