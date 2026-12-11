@@ -26,4 +26,10 @@ if [[ "$lean_result" != "$count" || "$moon_result" != "$count" ||
 fi
 
 echo "Both BigInt affine references accepted $count valid signatures and rejected the tampered digest."
-hyperfine --env "ECDSA_VERIFY_COUNT=$count" --warmup 3 --runs 25 --export-json "${1:-/tmp/selune-naive-secp256k1-verify.json}" "env ECDSA_VERIFY_IMPL=euclid $lean_bin" "$moon_bin --naive-verify-k1 $count"
+# Run each command through sh with fixed command strings; the paths and
+# count reach that shell as quoted environment variables, never as code.
+export LEAN_BIN="$lean_bin" MOON_BIN="$moon_bin" BENCH_COUNT="$count"
+hyperfine --shell=sh --env "ECDSA_VERIFY_COUNT=$count" --warmup 3 --runs 25 \
+  --export-json "${1:-${TMPDIR:-/tmp}/selune-naive-secp256k1-verify.json}" \
+  'env ECDSA_VERIFY_IMPL=euclid "$LEAN_BIN"' \
+  '"$MOON_BIN" --naive-verify-k1 "$BENCH_COUNT"'

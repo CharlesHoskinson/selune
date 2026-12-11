@@ -6,7 +6,7 @@ repo="$(cd "$here/../.." && pwd)"
 moon_suite="$repo/examples/oracles/ecdsa/bench/mbt"
 lean_bin="$here/.lake/build/bin/secp256k1-verify-ref"
 moon_bin="$moon_suite/_build/native/release/build/hoskinson/ecdsa_bench/native_runner/native_runner.exe"
-out="${1:-/tmp/selune-fast-secp256k1-verify.json}"
+out="${1:-${TMPDIR:-/tmp}/selune-fast-secp256k1-verify.json}"
 count="${2:-1000}"
 if [[ ! "$count" =~ ^[1-9][0-9]*$ ]]; then
   echo "Verification count must be a positive decimal integer" >&2
@@ -31,7 +31,10 @@ if [[ "$lean_valid" != "$count" || "$native_valid" != "$count" ||
   exit 1
 fi
 
-hyperfine --warmup 3 --runs 25 --export-json "$out" \
-  "env ECDSA_VERIFY_IMPL=fe9wnaf5mixedg7 ECDSA_VERIFY_COUNT=$count $lean_bin" \
-  "$moon_bin --core-verify-k1 $count" \
-  "$moon_bin --portable-core-verify-k1 $count"
+# Run each command through sh with fixed command strings; the paths and
+# count reach that shell as quoted environment variables, never as code.
+export LEAN_BIN="$lean_bin" MOON_BIN="$moon_bin" BENCH_COUNT="$count"
+hyperfine --shell=sh --warmup 3 --runs 25 --export-json "$out" \
+  'env ECDSA_VERIFY_IMPL=fe9wnaf5mixedg7 ECDSA_VERIFY_COUNT="$BENCH_COUNT" "$LEAN_BIN"' \
+  '"$MOON_BIN" --core-verify-k1 "$BENCH_COUNT"' \
+  '"$MOON_BIN" --portable-core-verify-k1 "$BENCH_COUNT"'

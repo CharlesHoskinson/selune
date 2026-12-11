@@ -475,8 +475,15 @@ def glvPointDP (a b : Nat) (q : Point) : Jacobian :=
   ]
   fourLoop g1.magnitude g2.magnitude q1.magnitude q2.magnitude (fourTableDP points)
 
-/-- Least-significant digit first, with nonzero signed odd digits. -/
-def wnafDigits (width scalar : Nat) : Array Int := Id.run do
+/-- Smallest width the wNAF recoders accept. At width 1 the recoding of an odd
+    scalar never terminates (digit `-1` maps `1` back to `1`), and at width 0
+    every digit is zero. -/
+def wnafMinWidth : Nat := 2
+
+/-- Least-significant digit first, with nonzero signed odd digits.
+    Returns `none` when `width < wnafMinWidth`. -/
+def wnafDigits? (width scalar : Nat) : Option (Array Int) :=
+  if width < wnafMinWidth then none else some <| Id.run do
   let mut k := scalar
   let mut digits : Array Int := #[]
   let radix := 2 ^ width
@@ -495,10 +502,11 @@ def wnafDigits (width scalar : Nat) : Array Int := Id.run do
     k := k / 2
   return digits
 
-/-- Bounded wNAF recoding using two machine words for a scalar below 2^128. -/
-def wnafDigitsWord (width scalar : Nat) : Array Int :=
-  if width < 5 || width > 8 || scalar ≥ 2 ^ 128 then wnafDigits width scalar
-  else Id.run do
+/-- Bounded wNAF recoding using two machine words for a scalar below 2^128.
+    Returns `none` when `width < wnafMinWidth`. -/
+def wnafDigitsWord? (width scalar : Nat) : Option (Array Int) :=
+  if width < 5 || width > 8 || scalar ≥ 2 ^ 128 then wnafDigits? width scalar
+  else some <| Id.run do
     let radix := 2 ^ width
     let half := radix / 2
     let mask := UInt64.ofNat (radix - 1)
@@ -529,11 +537,11 @@ def wnafDigitsWord (width scalar : Nat) : Array Int :=
       top := 0
     return digits
 
-def wnafDigits5 (scalar : Nat) : Array Int := wnafDigitsWord 5 scalar
+def wnafDigits5? (scalar : Nat) : Option (Array Int) := wnafDigitsWord? 5 scalar
 
-def wnafDigitsFast (width scalar : Nat) : Array Int :=
-  if 5 ≤ width && width ≤ 8 then wnafDigitsWord width scalar
-  else wnafDigits width scalar
+def wnafDigitsFast? (width scalar : Nat) : Option (Array Int) :=
+  if 5 ≤ width && width ≤ 8 then wnafDigitsWord? width scalar
+  else wnafDigits? width scalar
 
 def wnafOddTable (point : Point) (width : Nat) : Array Jacobian := Id.run do
   let first := ofAffine point
@@ -557,10 +565,11 @@ def glvPointWnafWithBase (width : Nat)
     (gTable phiGTable : Array Jacobian) (a b : Nat) (q : Point) : Jacobian := Id.run do
   let (g1, g2) := glvSplit a
   let (q1, q2) := glvSplit b
-  let d0 := wnafDigitsFast width g1.magnitude
-  let d1 := wnafDigitsFast width g2.magnitude
-  let d2 := wnafDigitsFast width q1.magnitude
-  let d3 := wnafDigitsFast width q2.magnitude
+  -- An unsupported width yields infinity, which every verifier rejects.
+  let some d0 := wnafDigitsFast? width g1.magnitude | return zero
+  let some d1 := wnafDigitsFast? width g2.magnitude | return zero
+  let some d2 := wnafDigitsFast? width q1.magnitude | return zero
+  let some d3 := wnafDigitsFast? width q2.magnitude | return zero
   let t2 := wnafOddTable (glvSignedPoint q q1.negative) width
   let t3 := wnafOddTable (glvSignedPoint (glvPhi q) q2.negative) width
   let maxLen := max (max d0.size d1.size) (max d2.size d3.size)
@@ -618,10 +627,11 @@ def glvPointWnafMixedGWithWidths (gWidth qWidth : Nat)
     (gTable phiGTable : Array Affine9) (a b : Nat) (q : Point) : Jacobian := Id.run do
   let (g1, g2) := glvSplit a
   let (q1, q2) := glvSplit b
-  let d0 := wnafDigitsFast gWidth g1.magnitude
-  let d1 := wnafDigitsFast gWidth g2.magnitude
-  let d2 := wnafDigitsFast qWidth q1.magnitude
-  let d3 := wnafDigitsFast qWidth q2.magnitude
+  -- An unsupported width yields infinity, which every verifier rejects.
+  let some d0 := wnafDigitsFast? gWidth g1.magnitude | return zero
+  let some d1 := wnafDigitsFast? gWidth g2.magnitude | return zero
+  let some d2 := wnafDigitsFast? qWidth q1.magnitude | return zero
+  let some d3 := wnafDigitsFast? qWidth q2.magnitude | return zero
   let t2 := wnafOddTable q qWidth
   -- The GLV map sends Jacobian (X, Y, Z) to (beta * X, Y, Z).
   let beta := ofNat glvBeta
@@ -736,14 +746,36 @@ def checkDifferential (q : Point) (count : Nat) : IO Unit := do
   let recodeEdges : Array Nat := #[
     0, 1, 15, 16, 31, 32, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 64 + 1,
     2 ^ 128 - 32, 2 ^ 128 - 1, 2 ^ 128, 2 ^ 128 + 1]
+  -- Widths below two must be rejected, not loop or emit zero digits.
+  for width in [0:wnafMinWidth] do
+    for scalar in [0, 1, 2, 3, 2 ^ 64 + 1, 2 ^ 128 + 1] do
+      if (wnafDigits? width scalar).isSome || (wnafDigitsWord? width scalar).isSome ||
+          (wnafDigitsFast? width scalar).isSome then
+        throw <| IO.userError s!"width-{width} wNAF recoding accepted scalar {scalar}"
+  -- Every accepted width reconstructs the scalar from odd digits below 2^(width-1).
+  for width in [wnafMinWidth:9] do
+    for i in [0:4096 + recodeEdges.size] do
+      let scalar := recodeEdges.getD i
+        (((i * 0x9E3779B97F4A7C15) % (2 ^ 64)) * (2 ^ 64) +
+          ((i * 0xD6E8FEB86659FD93) % (2 ^ 64)))
+      let some digits := wnafDigitsFast? width scalar
+        | throw <| IO.userError s!"width-{width} wNAF recoding rejected scalar {scalar}"
+      let mut total : Int := 0
+      for j in [0:digits.size] do
+        let d := digits[digits.size - 1 - j]!
+        if d != 0 && (d % 2 == 0 || d.natAbs ≥ 2 ^ (width - 1)) then
+          throw <| IO.userError s!"width-{width} wNAF digit {d} out of range at {scalar}"
+        total := 2 * total + d
+      if total != (scalar : Int) then
+        throw <| IO.userError s!"width-{width} wNAF reconstruction mismatch at {scalar}"
   for width in [5:9] do
     for scalar in recodeEdges do
-      if wnafDigitsWord width scalar != wnafDigits width scalar then
+      if wnafDigitsWord? width scalar != wnafDigits? width scalar then
         throw <| IO.userError s!"width-{width} wNAF recoding mismatch at edge {scalar}"
     for i in [0:4096] do
       let scalar := ((i * 0x9E3779B97F4A7C15) % (2 ^ 64)) * (2 ^ 64) +
         ((i * 0xD6E8FEB86659FD93) % (2 ^ 64))
-      if wnafDigitsWord width scalar != wnafDigits width scalar then
+      if wnafDigitsWord? width scalar != wnafDigits? width scalar then
         throw <| IO.userError s!"width-{width} wNAF recoding mismatch at sample {i}"
   let smallR := 1
   let scale := ofNat 7

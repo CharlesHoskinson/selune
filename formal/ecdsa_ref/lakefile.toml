@@ -1,6 +1,6 @@
 name = "selune-ecdsa-ref"
 version = "0.1.0"
-defaultTargets = ["EcdsaRef", "EcdsaRef.ScalarCrossing", "EcdsaRef.ProjectiveX", "EcdsaRef.Jacobian", "EcdsaRef.MathlibBridge", "EcdsaRef.NativeBridge", "EcdsaRef.DoubleAndAdd", "EcdsaRef.AffineBridge", "EcdsaRef.GLV", "EcdsaRef.GLVSplit", "EcdsaRef.GLVLoop", "EcdsaRef.GLVPoint", "EcdsaRef.GLVScalar", "EcdsaRef.GLVVerifier", "EcdsaRef.AlgebraicECDSA", "EcdsaRef.FixedField9Bounds", "EcdsaRef.ToyOracle", "EcdsaRef.Toy79Oracle"]
+defaultTargets = ["EcdsaRef", "EcdsaRef.ScalarCrossing", "EcdsaRef.ProjectiveX", "EcdsaRef.Jacobian", "EcdsaRef.MathlibBridge", "EcdsaRef.NativeBridge", "EcdsaRef.DoubleAndAdd", "EcdsaRef.AffineBridge", "EcdsaRef.GLV", "EcdsaRef.GLVSplit", "EcdsaRef.GLVLoop", "EcdsaRef.GLVPoint", "EcdsaRef.GLVScalar", "EcdsaRef.GLVVerifier", "EcdsaRef.AlgebraicECDSA", "EcdsaRef.FixedField9Bounds", "EcdsaRef.ToyOracle", "EcdsaRef.Toy79Oracle", "EcdsaRef.AxiomAudit"]
 
 [[require]]
 name = "mathlib"
@@ -75,6 +75,9 @@ name = "EcdsaRef.ToyOracle"
 
 [[lean_lib]]
 name = "EcdsaRef.Toy79Oracle"
+
+[[lean_lib]]
+name = "EcdsaRef.AxiomAudit"
 
 [[lean_lib]]
 name = "NativeCrossing.Core"

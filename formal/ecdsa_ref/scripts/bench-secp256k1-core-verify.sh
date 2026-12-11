@@ -42,4 +42,16 @@ fi
 
 echo "All eight native paths accepted $count valid signatures and rejected the tampered digest."
 echo "Timing five native Lean paths and three native MoonBit paths."
-hyperfine --env "ECDSA_VERIFY_COUNT=$count" --warmup 3 --runs 25 --export-json "${1:-/tmp/selune-secp256k1-native-comparison.json}" "$lean_bin" "env ECDSA_VERIFY_IMPL=jacobian $lean_bin" "env ECDSA_VERIFY_IMPL=joint $lean_bin" "env ECDSA_VERIFY_IMPL=glv $lean_bin" "env ECDSA_VERIFY_IMPL=fe9wnaf5mixedg7 $lean_bin" "$moon_bin --naive-verify-k1 $count" "$moon_bin --portable-core-verify-k1 $count" "$moon_bin --core-verify-k1 $count"
+# Run each command through sh with fixed command strings; the paths and
+# count reach that shell as quoted environment variables, never as code.
+export LEAN_BIN="$lean_bin" MOON_BIN="$moon_bin" BENCH_COUNT="$count"
+hyperfine --shell=sh --env "ECDSA_VERIFY_COUNT=$count" --warmup 3 --runs 25 \
+  --export-json "${1:-${TMPDIR:-/tmp}/selune-secp256k1-native-comparison.json}" \
+  '"$LEAN_BIN"' \
+  'env ECDSA_VERIFY_IMPL=jacobian "$LEAN_BIN"' \
+  'env ECDSA_VERIFY_IMPL=joint "$LEAN_BIN"' \
+  'env ECDSA_VERIFY_IMPL=glv "$LEAN_BIN"' \
+  'env ECDSA_VERIFY_IMPL=fe9wnaf5mixedg7 "$LEAN_BIN"' \
+  '"$MOON_BIN" --naive-verify-k1 "$BENCH_COUNT"' \
+  '"$MOON_BIN" --portable-core-verify-k1 "$BENCH_COUNT"' \
+  '"$MOON_BIN" --core-verify-k1 "$BENCH_COUNT"'

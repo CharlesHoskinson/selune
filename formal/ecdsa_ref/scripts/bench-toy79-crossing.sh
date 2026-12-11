@@ -18,4 +18,9 @@ if [[ "$lean_result" != "227700000" || "$moon_result" != "$lean_result" ]]; then
 fi
 
 echo "Both native executables returned $lean_result for 7,900,000 UInt64 remainder operations."
-hyperfine --warmup 3 --runs 25 --export-json "${1:-/tmp/selune-crossing-benchmark.json}" "$lean_bin" "$moon_bin"
+# Run each command through sh with fixed command strings; the paths and
+# count reach that shell as quoted environment variables, never as code.
+export LEAN_BIN="$lean_bin" MOON_BIN="$moon_bin"
+hyperfine --shell=sh --warmup 3 --runs 25 \
+  --export-json "${1:-${TMPDIR:-/tmp}/selune-crossing-benchmark.json}" \
+  '"$LEAN_BIN"' '"$MOON_BIN"'

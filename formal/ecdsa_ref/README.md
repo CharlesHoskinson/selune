@@ -120,7 +120,7 @@ reference affine secant and tangent formulas match Mathlib point addition.
 It proves native Jacobian doubling and every addition branch map to the
 Mathlib group operations. `EcdsaRef/Primality.lean` checks recursive Lucas
 certificates proving both pinned secp256k1 moduli prime. Its modular witness
-checks use `native_decide`. `EcdsaRef/NativeBridge.lean` proves that the executable's modular
+checks use `native_decide` (see "Trust base" below). `EcdsaRef/NativeBridge.lean` proves that the executable's modular
 subtraction and Jacobian double/add coordinates cast to those field
 polynomials. It also covers zero, same-point, and opposite-point branches of
 the native point operations. `EcdsaRef/DoubleAndAdd.lean` proves the generic
@@ -241,6 +241,47 @@ refinements. The fastest native path also uses the two-candidate projective
 `r` check from `ProjectiveX.lean` to avoid the final field inversion. Its
 end-to-end refinement proof remains open. Further point and field optimizations
 need the same pinned core workload before attributing a speedup.
+
+## Trust base
+
+Most proofs here are checked by the Lean kernel alone. The exceptions use
+`native_decide`, which evaluates a decision procedure with compiled code. A
+theorem that depends on one of these proofs also trusts the Lean compiler and
+its runtime (`Lean.ofReduceBool` and the auxiliary axioms that
+`native_decide` generates), not only the kernel. MARS rejects these axioms
+(`libs/mars/lean/MarsAudit.lean`), so these theorems cannot be bound as MARS
+implementation rows.
+
+The `native_decide` proofs are in three files:
+
+- `EcdsaRef/Primality.lean` (40 uses): the modular witness checks of the
+  Lucas certificates for `secp256k1_p_prime` and `secp256k1_n_prime`.
+- `EcdsaRef/GLV.lean` (13 uses): the GLV constants (`secp256k1_beta_cube`,
+  `secp256k1_lambda_cube`) and the GLV image of the generator.
+- `EcdsaRef/GLVPoint.lean` (1 use): `(jacobianMul n generator).z = 0` in
+  `generator_nsmul_order`.
+
+Because the primality of `p` and `n` supplies the field instances, 165
+theorems depend on the compiler trust base. These include every headline
+result: `AffineBridge.verify_eq_mathematical`,
+`MathlibBridge.verifyJacobian_eq_mathematical`,
+`MathlibBridge.verifyJointJacobian_eq_mathematical`,
+`MathlibBridge.verifyJointJacobian_eq_verifyJacobian`,
+`GLVVerifier.verifyJointGlv_eq_mathematical`,
+`GLVVerifier.verifyJointGlv_eq_verifyJointJacobian_of_generated`,
+`GLVPoint.generator_nsmul_order`, the `AlgebraicECDSA` theorems
+`verifyAffine_iff_accepts`, `verifyJacobian_iff_accepts`,
+`verifyJointJacobian_iff_accepts`, `verifyJointGlv_iff_accepts` and the
+general `verify*For_eq_mathematical` and `verify*For_iff_acceptsProfile`
+theorems.
+
+`EcdsaRef/AxiomAudit.lean` is a default build target. It checks every theorem
+in this package and fails `lake build` when a theorem uses an axiom other than
+`propext`, `Classical.choice`, `Quot.sound` or the compiler trust base, or
+when a theorem that is not in its `nativeTrustAllowlist` (the 165 theorems
+above) uses the compiler trust base. Replacing the `native_decide` checks with
+kernel-checked proofs (for example `Nat.powMod` lemmas closed by
+`decide +kernel`) would remove this trust base; it is not done yet.
 
 ## Security claims
 
