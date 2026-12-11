@@ -1,0 +1,250 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$HOME/.moon/bin:$HOME/.elan/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
+export LC_ALL=C TZ=UTC
+
+REQ=""
+RECEIPT_OVERRIDE="${JENEVELLE_NATIVE_RECEIPT:-}"
+BRIDGE_OVERRIDE="${JENEVELLE_BRIDGE_PATH:-${JENEVELLE_V5_BRIDGE_JS:-}}"
+EXPECTED_COMMIT_OVERRIDE="${JENEVELLE_EXPECTED_COMMIT:-}"
+EXPECTED_TREE_OVERRIDE="${JENEVELLE_EXPECTED_TREE:-}"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --receipt)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH] [--expected-commit SHA] [--expected-tree SHA]\n' "$0" >&2
+        exit 64
+      fi
+      RECEIPT_OVERRIDE="$2"
+      shift 2
+      ;;
+    --bridge-path|--bridge)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH] [--expected-commit SHA] [--expected-tree SHA]\n' "$0" >&2
+        exit 64
+      fi
+      BRIDGE_OVERRIDE="$2"
+      shift 2
+      ;;
+    --expected-commit)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH] [--expected-commit SHA] [--expected-tree SHA]\n' "$0" >&2
+        exit 64
+      fi
+      EXPECTED_COMMIT_OVERRIDE="$2"
+      shift 2
+      ;;
+    --expected-tree)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH] [--expected-commit SHA] [--expected-tree SHA]\n' "$0" >&2
+        exit 64
+      fi
+      EXPECTED_TREE_OVERRIDE="$2"
+      shift 2
+      ;;
+    SWB5-081|SWB5-082|SWB5-083|SWB5-084|SWB5-085|SWB5-086|SWB5-087|SWB5-088)
+      REQ="$1"
+      shift
+      ;;
+    *)
+      printf 'Unknown native-webgpu-hardware-pipeline argument: %s\n' "$1" >&2
+      exit 64
+      ;;
+  esac
+done
+
+if [[ -z "$REQ" ]]; then
+  printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH] [--expected-commit SHA] [--expected-tree SHA]\n' "$0" >&2
+  exit 64
+fi
+
+EXPECTED_COMMIT_TRIMMED="${EXPECTED_COMMIT_OVERRIDE#"${EXPECTED_COMMIT_OVERRIDE%%[![:space:]]*}"}"
+EXPECTED_COMMIT_TRIMMED="${EXPECTED_COMMIT_TRIMMED%"${EXPECTED_COMMIT_TRIMMED##*[![:space:]]}"}"
+EXPECTED_TREE_TRIMMED="${EXPECTED_TREE_OVERRIDE#"${EXPECTED_TREE_OVERRIDE%%[![:space:]]*}"}"
+EXPECTED_TREE_TRIMMED="${EXPECTED_TREE_TRIMMED%"${EXPECTED_TREE_TRIMMED##*[![:space:]]}"}"
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
+JENEVELLE_DIR="$REPO_ROOT/libs/jenevelle"
+SCHEMA_FILE="$REPO_ROOT/tools/jenevelle-v5-hardware/qualification-schema.json"
+CONTROLS_MJS="$REPO_ROOT/tools/jenevelle-v5-hardware/run-wave2b2-controls.mjs"
+NATIVE_RUNNER_MJS="$REPO_ROOT/tools/jenevelle-v5-hardware/run-native-webgpu.mjs"
+LIVE_RECEIPT="${RECEIPT_OVERRIDE:-$REPO_ROOT/receipts/jenevelle-v5/n07/win-brave-v5-webgpu-receipt.json}"
+DEFAULT_BRIDGE_ARTIFACT="$REPO_ROOT/tools/jenevelle-v5-qa/integration/deferred/v5-browser-bridge.mjs"
+BRIDGE_ARTIFACT="${BRIDGE_OVERRIDE:-$DEFAULT_BRIDGE_ARTIFACT}"
+CHECK_TARGET_DIR="/home/charl/.cache/ai-scratch/v5-check-native-webgpu-hardware-pipeline-${REQ}-$$"
+
+cleanup() {
+  if [[ -n "${CHECK_TARGET_DIR:-}" && -e "$CHECK_TARGET_DIR" ]]; then
+    rm -rf "${CHECK_TARGET_DIR:?}"
+  fi
+}
+trap cleanup EXIT
+
+run_capped() {
+  if command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 "$@"
+  else
+    "$@"
+  fi
+}
+
+run_moon_req_tests() {
+  local req_id="$1"
+  local tgt out rc total passed failed
+  mkdir -p "$CHECK_TARGET_DIR"
+  for tgt in js native wasm-gc; do
+    set +e
+    out=$(
+      cd "$JENEVELLE_DIR" && \
+      run_capped moon test --frozen --deny-warn --target "$tgt" \
+        --target-dir "$CHECK_TARGET_DIR" \
+        -p hoskinson/jenevelle/v5_webgpu_hw \
+        -f "*${req_id}*" 2>&1
+    )
+    rc=$?
+    set -e
+    if [[ $rc -ne 0 ]]; then
+      printf 'failed %s MoonBit test failed on target=%s (exit=%d)\n%s\n' "$req_id" "$tgt" "$rc" "$out" >&2
+      return "$rc"
+    fi
+    if [[ "$out" =~ Total\ tests:\ ([0-9]+),\ passed:\ ([0-9]+),\ failed:\ ([0-9]+) ]]; then
+      total="${BASH_REMATCH[1]}"
+      passed="${BASH_REMATCH[2]}"
+      failed="${BASH_REMATCH[3]}"
+    else
+      printf 'tool-error %s could not parse MoonBit test summary on target=%s\n%s\n' "$req_id" "$tgt" "$out" >&2
+      return 1
+    fi
+    if [[ "$total" -lt 1 || "$failed" -ne 0 || "$passed" -ne "$total" ]]; then
+      printf 'failed %s target=%s total=%s passed=%s failed=%s (zero-match or failure forbidden)\n' \
+        "$req_id" "$tgt" "$total" "$passed" "$failed" >&2
+      return 1
+    fi
+  done
+  return 0
+}
+
+run_local_controls() {
+  local req_id="$1"
+  local out rc
+  if [[ ! -f "$CONTROLS_MJS" ]]; then
+    printf 'failed %s missing local controls runner: %s\n' "$req_id" "$CONTROLS_MJS" >&2
+    return 1
+  fi
+  set +e
+  out=$(
+    N07_W2B2_SCRATCH="$CHECK_TARGET_DIR/fault-scratch" \
+    N07_INSIDE_ACCEPTANCE_WRAPPER=1 \
+    run_capped node "$CONTROLS_MJS" --req "$req_id" 2>&1
+  )
+  rc=$?
+  set -e
+  if [[ $rc -ne 0 ]]; then
+    printf 'failed %s local controls exited %d\n%s\n' "$req_id" "$rc" "$out" >&2
+    return "$rc"
+  fi
+  printf '%s\n' "$out" | node -e '
+    const fs = require("node:fs");
+    const raw = fs.readFileSync(0, "utf8");
+    const idx = raw.indexOf("{");
+    if (idx < 0) process.exit(2);
+    const obj = JSON.parse(raw.slice(idx));
+    if (obj.verdict !== "passed" || obj.hardware_credit_claimed !== false || obj.live_windows_brave_launched !== false) {
+      process.exit(3);
+    }
+  '
+  return $?
+}
+
+verify_live_native_receipt() {
+  local req_id="$1"
+  local out rc live_dirty
+  if [[ ! -f "$LIVE_RECEIPT" ]]; then
+    printf 'unknown %s exact-tree native Windows Brave receipt missing: %s (set JENEVELLE_NATIVE_RECEIPT or pass --receipt PATH)\n' "$req_id" "$LIVE_RECEIPT" >&2
+    return 69
+  fi
+  live_dirty=$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all)
+  if [[ -n "$live_dirty" ]]; then
+    printf 'failed %s live_checkout_dirty: refusing native WebGPU hardware credit on dirty working tree\n%s\n' "$req_id" "$live_dirty" >&2
+    return 1
+  fi
+  if [[ ! -f "$BRIDGE_ARTIFACT" ]]; then
+    printf 'failed %s bridge_artifact_missing: pinned candidate bridge artifact not found at %s\n' "$req_id" "$BRIDGE_ARTIFACT" >&2
+    return 1
+  fi
+  local verify_args=(
+    "$NATIVE_RUNNER_MJS"
+    --verify-receipt
+    --receipt "$LIVE_RECEIPT"
+    --bridge-path "$BRIDGE_ARTIFACT"
+  )
+  if [[ -n "$EXPECTED_COMMIT_TRIMMED" ]]; then
+    verify_args+=(--expected-commit "$EXPECTED_COMMIT_TRIMMED")
+  fi
+  if [[ -n "$EXPECTED_TREE_TRIMMED" ]]; then
+    verify_args+=(--expected-tree "$EXPECTED_TREE_TRIMMED")
+  fi
+  set +e
+  out=$(
+    run_capped node "${verify_args[@]}" 2>&1
+  )
+  rc=$?
+  set -e
+  if [[ $rc -eq 69 ]]; then
+    printf 'unknown %s live native receipt unavailable (exit=69)\n%s\n' "$req_id" "$out" >&2
+    return 69
+  fi
+  if [[ $rc -ne 0 ]]; then
+    printf 'failed %s exact-tree native receipt verification failed (exit=%d, receipt=%s, bridge=%s)\n%s\n' "$req_id" "$rc" "$LIVE_RECEIPT" "$BRIDGE_ARTIFACT" "$out" >&2
+    return "$rc"
+  fi
+  printf '%s\n' "$out" | JENEVELLE_WRAPPER_EXPECTED_COMMIT="$EXPECTED_COMMIT_TRIMMED" JENEVELLE_WRAPPER_EXPECTED_TREE="$EXPECTED_TREE_TRIMMED" node -e '
+    const fs = require("node:fs");
+    const raw = fs.readFileSync(0, "utf8");
+    const idx = raw.indexOf("{");
+    if (idx < 0) process.exit(2);
+    const obj = JSON.parse(raw.slice(idx));
+    const expectedCommit = (process.env.JENEVELLE_WRAPPER_EXPECTED_COMMIT || "").trim();
+    const expectedTree = (process.env.JENEVELLE_WRAPPER_EXPECTED_TREE || "").trim();
+    if (
+      obj.ok !== true ||
+      obj.verdict !== "passed" ||
+      obj.evidence_class !== "hardware_webgpu" ||
+      obj.hardware_credit_claimed !== true ||
+      obj.working_tree_dirty !== false ||
+      obj.bridge_bytes_verified !== true ||
+      typeof obj.live_bridge_sha256 !== "string" ||
+      !/^[0-9a-f]{64}$/.test(obj.live_bridge_sha256) ||
+      obj.live_bridge_sha256 !== obj.bridge_sha256 ||
+      (expectedCommit && (obj.candidate_commit !== expectedCommit || obj.live_git_commit !== expectedCommit)) ||
+      (expectedTree && (obj.candidate_tree !== expectedTree || obj.live_git_tree !== expectedTree))
+    ) {
+      process.exit(3);
+    }
+  '
+  return $?
+}
+
+if [[ ! -f "$SCHEMA_FILE" ]]; then
+  printf 'failed %s missing qualification schema: %s\n' "$REQ" "$SCHEMA_FILE" >&2
+  exit 1
+fi
+
+case "$REQ" in
+  SWB5-081|SWB5-084|SWB5-085|SWB5-086|SWB5-088)
+    run_moon_req_tests "$REQ"
+    run_local_controls "$REQ"
+    verify_live_native_receipt "$REQ"
+    printf 'passed %s verified across js,native,wasm-gc + local controls + exact-tree Windows Brave NVIDIA Blackwell receipt (%s)\n' "$REQ" "$LIVE_RECEIPT"
+    exit 0
+    ;;
+  SWB5-082|SWB5-083|SWB5-087)
+    run_moon_req_tests "$REQ"
+    verify_live_native_receipt "$REQ"
+    printf 'passed %s verified across js,native,wasm-gc + exact-tree Windows Brave NVIDIA Blackwell hardware WebGPU and real device.destroy()/device.lost receipt (%s)\n' "$REQ" "$LIVE_RECEIPT"
+    exit 0
+    ;;
+esac

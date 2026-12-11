@@ -657,3 +657,49 @@ test "Gap 26 & 27: code_pin / x-code-pin hash+symbol enforcement and x-moonprove
   assert_false(res_mp.ok)
   assert_true(has_code(res_mp.diagnostics, "MARS-E057"))
 }
+
+///|
+test "proof veil rejects a THE object or models mapping that differs from the proved invariant" {
+  let src =
+    #|mars 1.0
+    #|module VeilBinding version 1.0.0
+    #|
+    #|quint Q:
+    #|  file "q.qnt" sha256 "1111111111111111111111111111111111111111111111111111111111111111"
+    #|  main q
+    #|  version "0.35.0"
+    #|  checks inv_a, inv_b
+    #|  ir "q.ir.json" sha256 "2222222222222222222222222222222222222222222222222222222222222222"
+    #|  proofs "q.lean" sha256 "3333333333333333333333333333333333333333333333333333333333333333"
+    #|  witness wit_ok
+    #|  mode exhaustive
+    #|  models inv_a RowA
+    #|  models inv_b RowB
+    #|end
+    #|
+    #|requirement RowA:
+    #|  status stubbed
+    #|  scope model
+    #|  THE `inv_a` SHALL PROVE `holds% inv_b`
+    #|  proof veil `q.inv_a_holds` from quint Q invariant inv_a
+    #|end
+    #|
+    #|requirement RowB:
+    #|  status stubbed
+    #|  scope model
+    #|  THE `inv_a` SHALL PROVE `holds% inv_a`
+    #|  proof veil `q.inv_a_holds` from quint Q invariant inv_a
+    #|end
+    #|
+  let doc = @syntax.parse_mars("veil_binding.mars", src)
+  let res = check_document(doc, CheckContext::empty())
+  assert_eq(res.ok, false)
+  let mut the_mismatch = 0
+  for d in res.diagnostics {
+    if d.code == "MARS-E068" {
+      the_mismatch = the_mismatch + 1
+    }
+  }
+  // RowA: THE names inv_b. RowB: models sends inv_a to RowA, not RowB.
+  assert_eq(the_mismatch, 2)
+}

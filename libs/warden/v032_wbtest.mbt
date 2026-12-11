@@ -2112,3 +2112,677 @@ test "R1-22 & R1-24: Merkle-safe evidence-only successor commit passes WD-QUINT-
   assert_true(fb_diff_err.length() >= 1)
   assert_true(fb_diff_err[0].title.contains("Unable to verify changed paths"))
 }
+
+///| Helper sealing a raw SCQA receipt JSON object string with its canonical `receiptSelfSha256`.
+fn seal_scqa_receipt_json(body_without_braces : String) -> String {
+  let unsigned_json = "{" + body_without_braces + "}"
+  let self_sha = compute_scqa_receipt_self_sha256(unsigned_json)
+  "{" + body_without_braces + ",\"receiptSelfSha256\":\"" + self_sha + "\"}"
+}
+
+///| Helper producing a fully passing `ScqaSnapshot` with real SHA-256 digests
+/// (zero placeholder digests) for `WD-SCQA-001` unit tests.
+fn make_passing_scqa_snapshot() -> ScqaSnapshot {
+  let manifest =
+    #|{
+    #|  "schema_version": "selune-skill-manifest.v1",
+    #|  "summary": { "tracked_skills": 10, "core_skills": 7 },
+    #|  "skills": [
+    #|    {
+    #|      "id": "selunecraftqa",
+    #|      "status": "active",
+    #|      "path": "skills/selunecraftqa/SKILL.md"
+    #|    }
+    #|  ]
+    #|}
+  let ci_yml =
+    #|jobs:
+    #|  sim-mcp-wiki-site:
+    #|    steps:
+    #|      - name: SeluneCraft QA master gate
+    #|        run: |
+    #|          node games/selunecraft/tests/run_selunecraftqa.mjs \
+    #|            --strict-clean --no-write-canonical
+  let games_tree = sha256_utf8_hex("git-tree:games/selunecraft:rc16")
+    .clamped_view(start=0, end=40)
+    .to_owned()
+  let site_tree = sha256_utf8_hex("git-tree:site/play:rc16")
+    .clamped_view(start=0, end=40)
+    .to_owned()
+  let jen_tree = sha256_utf8_hex("git-tree:libs/jenevelle:rc16")
+    .clamped_view(start=0, end=40)
+    .to_owned()
+  let assets_tree = sha256_utf8_hex("git-tree:site/assets:rc16")
+    .clamped_view(start=0, end=40)
+    .to_owned()
+  let verify_blob = sha256_utf8_hex("git-blob:scripts/verify-web-v3.mjs:rc16")
+    .clamped_view(start=0, end=40)
+    .to_owned()
+  let rec_head = sha256_utf8_hex("git-commit:rc16-head")
+    .clamped_view(start=0, end=40)
+    .to_owned()
+
+  let scripts : Array[(String, Bool, String)] = []
+  let canonical_children : Array[(String, String, Bool, String, String)] = []
+  let child_path_map : Map[String, String] = Map([])
+  for cp in scqa_suite_canonical_child_map() {
+    child_path_map[cp.0] = cp.1
+  }
+  let app_bundle_sha = sha256_utf8_hex("bundle:site/play/selunecraft_app_mbt.mjs:rc16")
+  let suites_sb = StringBuilder()
+  let digests_sb = StringBuilder()
+  let orch_sha = sha256_utf8_hex("script-source:" + SCQA_ORCHESTRATOR_PATH)
+  digests_sb.write_string("\"orchestrator\":\"")
+  digests_sb.write_string(orch_sha)
+  digests_sb.write_string("\"")
+
+  let suite_pairs = scqa_suite_script_map()
+  for i = 0; i < suite_pairs.length(); i = i + 1 {
+    let suite_name = suite_pairs[i].0
+    let script_path = suite_pairs[i].1
+    let canon_child_path = match child_path_map.get(suite_name) {
+      Some(p) => p
+      None => SCQA_CHILDREN_DIR_PREFIX + suite_name + ".json"
+    }
+    let script_sha = sha256_utf8_hex("script-source:" + script_path)
+    let child_json = if suite_name == "glb_59_audit" {
+      "{\"schema_version\":\"selunecraft.glb_59_audit.v1\",\"overall_status\":\"passed\",\"total_models\":59,\"failed\":0}"
+    } else if suite_name == "fault_suite_f1_f9" || suite_name == "playtest_bot" {
+      "{\"overallPassed\":true,\"suite\":\"" +
+      suite_name +
+      "\",\"servedAppSha256\":\"" +
+      app_bundle_sha +
+      "\"}"
+    } else if suite_name == "kernel_bypass" {
+      "{\"passed\":true,\"suite\":\"" +
+      suite_name +
+      "\",\"servedAppSha256\":\"" +
+      app_bundle_sha +
+      "\"}"
+    } else if is_browser_suite(suite_name) {
+      "{\"ok\":true,\"suite\":\"" +
+      suite_name +
+      "\",\"servedAppSha256\":\"" +
+      app_bundle_sha +
+      "\"}"
+    } else {
+      "{\"ok\":true,\"suite\":\"" + suite_name + "\"}"
+    }
+    let child_rcpt_sha = sha256_utf8_hex(child_json)
+    scripts.push((script_path, true, script_sha))
+    canonical_children.push(
+      (suite_name, canon_child_path, true, child_rcpt_sha, child_json),
+    )
+    digests_sb.write_string(",\"")
+    digests_sb.write_string(suite_name)
+    digests_sb.write_string("\":\"")
+    digests_sb.write_string(script_sha)
+    digests_sb.write_string("\"")
+    if i > 0 {
+      suites_sb.write_string(",")
+    }
+    suites_sb.write_string("\"")
+    suites_sb.write_string(suite_name)
+    suites_sb.write_string("\":{\"passed\":true,\"scriptSha256\":\"")
+    suites_sb.write_string(script_sha)
+    suites_sb.write_string("\",\"receiptSha256\":\"")
+    suites_sb.write_string(child_rcpt_sha)
+    suites_sb.write_string("\",\"sha256\":\"")
+    suites_sb.write_string(child_rcpt_sha)
+    suites_sb.write_string("\",\"canonicalReceiptPath\":\"")
+    suites_sb.write_string(canon_child_path)
+    suites_sb.write_string("\"")
+    if is_browser_suite(suite_name) {
+      suites_sb.write_string(",\"servedAppSha256\":\"")
+      suites_sb.write_string(app_bundle_sha)
+      suites_sb.write_string("\"")
+    }
+    if suite_name == "visual_world_mutants" {
+      suites_sb.write_string(",\"killedCount\":10,\"liveMutantsKilled\":6")
+    }
+    suites_sb.write_string("}")
+  }
+  scripts.push((SCQA_ORCHESTRATOR_PATH, true, orch_sha))
+
+  let receipt_body =
+    "\"schemaVersion\":\"selunecraftqa.master.v1\"," +
+    "\"ok\":true," +
+    "\"strictClean\":true," +
+    "\"gitDirty\":false," +
+    "\"gitHead\":\"" +
+    rec_head +
+    "\"," +
+    "\"servedAppSha256\":\"" +
+    app_bundle_sha +
+    "\"," +
+    "\"blocksTested\":31," +
+    "\"blockCoverage\":31," +
+    "\"biomesTested\":5," +
+    "\"biomeCoverage\":5," +
+    "\"mutantsKilled\":10," +
+    "\"liveMutantsKilled\":6," +
+    "\"subtreeHashes\":{" +
+    "\"games_selunecraft\":\"" +
+    games_tree +
+    "\"," +
+    "\"site_play\":\"" +
+    site_tree +
+    "\"," +
+    "\"libs_jenevelle\":\"" +
+    jen_tree +
+    "\"," +
+    "\"site_assets\":\"" +
+    assets_tree +
+    "\"," +
+    "\"scripts_verify_web_v3\":\"" +
+    verify_blob +
+    "\"" +
+    "}," +
+    "\"digests\":{" +
+    digests_sb.to_string() +
+    "}," +
+    "\"suites\":{" +
+    suites_sb.to_string() +
+    "}"
+  let receipt = seal_scqa_receipt_json(receipt_body)
+  {
+    skill_doc_exists: true,
+    skill_doc_nonempty: true,
+    manifest_exists: true,
+    manifest_content: manifest,
+    required_scripts: scripts,
+    ci_yml_exists: true,
+    ci_yml_content: ci_yml,
+    receipt_exists: true,
+    receipt_content: receipt,
+    canonical_child_receipts: canonical_children,
+    live_app_bundle_sha256: app_bundle_sha,
+    live_games_selunecraft_tree: games_tree,
+    live_site_play_tree: site_tree,
+    live_libs_jenevelle_tree: jen_tree,
+    live_site_assets_tree: assets_tree,
+    live_verify_web_v3_blob: verify_blob,
+    dirty_scqa_paths: [],
+    rec_head_is_ancestor: true,
+    rec_head_games_tree: games_tree,
+    diff_games_since_rec_head_ok: true,
+    diff_games_since_rec_head: [],
+  }
+}
+
+///|
+test "WD-SCQA-001 positive controls: direct match, canonical self-hash, and Merkle-safe receipts subtree successor pass cleanly" {
+  // Cross-language canonical JSON vectors verified against Node.js `canonicalJson`:
+  // Includes multi-length keys (`artifactsDir` < `ok` < `z`) to guard against shortlex sorting!
+  let cross_lang_json = "{\"z\":[1,true,false,null,\"hi\\n\\\"\\\\\"],\"a\":{\"b\":31,\"a\":\"ok\"},\"receiptSelfSha256\":\"deadbeef\"}"
+  assert_eq(
+    compute_scqa_receipt_self_sha256(cross_lang_json),
+    "98ead1fe0ed5f5a06ce00f13fcbcd538cb70f10250af6e58b1ceba0a99f5a414",
+  )
+  let multi_len_json = "{\"ok\":true,\"z\":1,\"artifactsDir\":\"x\",\"receiptSelfSha256\":\"ignored\"}"
+  assert_eq(
+    compute_scqa_receipt_self_sha256(multi_len_json),
+    "2dcb532a698829030d8017fac4e8174c6a81f9a85d41aea21ec7cb98d2142cbb",
+  )
+
+  let clean = make_passing_scqa_snapshot()
+  assert_eq(check_selunecraft_qa_gate(clean).length(), 0)
+  assert_eq(
+    extract_scqa_receipt_git_head(clean.receipt_content),
+    sha256_utf8_hex("git-commit:rc16-head")
+    .clamped_view(start=0, end=40)
+    .to_owned(),
+  )
+  assert_eq(extract_scqa_child_receipt_paths(clean.receipt_content).length(), 9)
+
+  // Merkle-safe successor: committing selunecraftqa-latest.json + all 9 children/*.json
+  // under games/selunecraft/spec/receipts/ keeps the Merkle input hash invariant!
+  let merkle_ok : ScqaSnapshot = {
+    ..clean,
+    live_games_selunecraft_tree: "9999999999999999999999999999999999999999",
+    rec_head_is_ancestor: true,
+    rec_head_games_tree: clean.live_games_selunecraft_tree,
+    diff_games_since_rec_head_ok: true,
+    diff_games_since_rec_head: [
+      SCQA_RECEIPT_PATH,
+      "games/selunecraft/spec/receipts/children/verify-web-v3.json",
+      "games/selunecraft/spec/receipts/children/fault-suite.json",
+      "games/selunecraft/spec/receipts/children/kernel-bypass.json",
+      "games/selunecraft/spec/receipts/children/playtest-bot.json",
+      "games/selunecraft/spec/receipts/children/visual-world.json",
+      "games/selunecraft/spec/receipts/children/block-biome.json",
+      "games/selunecraft/spec/receipts/children/visual-world-mutants.json",
+      "games/selunecraft/spec/receipts/children/golden-parity.json",
+      "games/selunecraft/spec/receipts/children/glb-59-audit.json",
+      "docs/warden/WARDEN-LOG.md",
+    ],
+  }
+  assert_eq(check_selunecraft_qa_gate(merkle_ok).length(), 0)
+}
+
+///|
+test "WD-SCQA-001 negative controls: skill, manifest, 10 scripts, and strict CI invocation" {
+  let base = make_passing_scqa_snapshot()
+
+  // 1. Missing or empty skill doc
+  let f_skill_missing = check_selunecraft_qa_gate({
+    ..base,
+    skill_doc_exists: false,
+  })
+  assert_eq(f_skill_missing.length(), 1)
+  assert_eq(f_skill_missing[0].id, "WD-SCQA-001")
+  assert_eq(f_skill_missing[0].severity, Severity::High)
+
+  let f_skill_empty = check_selunecraft_qa_gate({
+    ..base,
+    skill_doc_nonempty: false,
+  })
+  assert_eq(f_skill_empty.length(), 1)
+
+  // 2. Missing manifest, draft status, or unregistered skill
+  let f_man_missing = check_selunecraft_qa_gate({
+    ..base,
+    manifest_exists: false,
+  })
+  assert_eq(f_man_missing.length(), 1)
+
+  let f_man_draft = check_selunecraft_qa_gate({
+    ..base,
+    manifest_content: replace_ascii_substr(
+      base.manifest_content,
+      "\"status\": \"active\"",
+      "\"status\": \"draft\"",
+    ),
+  })
+  assert_eq(f_man_draft.length(), 1)
+  assert_true(f_man_draft[0].evidence.contains("status_ok=false"))
+
+  let f_man_unreg = check_selunecraft_qa_gate({
+    ..base,
+    manifest_content: "{\"summary\":{\"tracked_skills\":9},\"skills\":[]}",
+  })
+  assert_eq(f_man_unreg.length(), 1)
+  assert_true(f_man_unreg[0].evidence.contains("found_id=false"))
+
+  // 3. Missing one of the 10 required QA scripts
+  let scripts_missing_one : Array[(String, Bool, String)] = []
+  for entry in base.required_scripts {
+    if entry.0 == "games/selunecraft/tests/glb_59_audit.mjs" {
+      scripts_missing_one.push((entry.0, false, ""))
+    } else {
+      scripts_missing_one.push(entry)
+    }
+  }
+  let f_script = check_selunecraft_qa_gate({
+    ..base,
+    required_scripts: scripts_missing_one,
+  })
+  assert_true(f_script.length() >= 1)
+  assert_eq(f_script[0].id, "WD-SCQA-001")
+  assert_true(f_script[0].evidence.contains("glb_59_audit.mjs"))
+
+  // 4. CI missing run_selunecraftqa.mjs, missing --strict-clean, or commented out
+  let f_ci_old_4suite = check_selunecraft_qa_gate({
+    ..base,
+    ci_yml_content: "steps:\n  - run: node games/selunecraft/tests/visual_world_suite.mjs --strict-clean\n",
+  })
+  assert_eq(f_ci_old_4suite.length(), 1)
+  assert_eq(f_ci_old_4suite[0].id, "WD-SCQA-001")
+  assert_true(f_ci_old_4suite[0].evidence.contains("run_selunecraftqa.mjs"))
+
+  let f_ci_no_strict = check_selunecraft_qa_gate({
+    ..base,
+    ci_yml_content: "steps:\n  - run: node games/selunecraft/tests/run_selunecraftqa.mjs --no-write-canonical\n",
+  })
+  assert_eq(f_ci_no_strict.length(), 1)
+  assert_true(f_ci_no_strict[0].evidence.contains("--strict-clean"))
+
+  let f_ci_commented = check_selunecraft_qa_gate({
+    ..base,
+    ci_yml_content: "steps:\n  - run: |\n      # node games/selunecraft/tests/run_selunecraftqa.mjs --strict-clean\n      echo ok\n",
+  })
+  assert_eq(f_ci_commented.length(), 1)
+}
+
+///|
+test "WD-SCQA-001 negative controls: self-hash, tampered script/receipt digests, coverage, mutants, and 5 pinned git inputs" {
+  let base = make_passing_scqa_snapshot()
+
+  // 1. Missing and malformed receipt
+  assert_eq(
+    check_selunecraft_qa_gate({ ..base, receipt_exists: false, receipt_content: "" }).length(),
+    1,
+  )
+  assert_eq(
+    check_selunecraft_qa_gate({ ..base, receipt_content: "{not valid json" }).length(),
+    1,
+  )
+
+  // 2. Hand-edited receipt breaks canonical `receiptSelfSha256` (Seat 1 N9)
+  let tampered_ok = replace_ascii_substr(
+    base.receipt_content,
+    "\"schemaVersion\":\"selunecraftqa.master.v1\"",
+    "\"schemaVersion\":\"selunecraftqa.master.v2\"",
+  )
+  let f_self_hash = check_selunecraft_qa_gate({
+    ..base,
+    receipt_content: tampered_ok,
+  })
+  assert_eq(f_self_hash.length(), 1)
+  assert_eq(f_self_hash[0].id, "WD-SCQA-001")
+  assert_true(f_self_hash[0].evidence.contains("receiptSelfSha256 mismatch"))
+
+  // 3. Re-sealed receipt with bad flags, coverage, or mutant counts MUST STILL FAIL
+  let reseal = fn(old_sub : String, new_sub : String) -> String {
+    let edited = replace_ascii_substr(base.receipt_content, old_sub, new_sub)
+    let new_sha = compute_scqa_receipt_self_sha256(edited)
+    let old_sha = compute_scqa_receipt_self_sha256(base.receipt_content)
+    replace_ascii_substr(edited, old_sha, new_sha)
+  }
+
+  let f_not_ok = check_selunecraft_qa_gate({
+    ..base,
+    receipt_content: reseal("\"ok\":true", "\"ok\":false"),
+  })
+  assert_eq(f_not_ok.length(), 1)
+  assert_true(f_not_ok[0].evidence.contains("ok=false"))
+
+  let f_not_strict = check_selunecraft_qa_gate({
+    ..base,
+    receipt_content: reseal("\"strictClean\":true", "\"strictClean\":false"),
+  })
+  assert_eq(f_not_strict.length(), 1)
+  assert_true(f_not_strict[0].evidence.contains("strictClean=false"))
+
+  let f_git_dirty = check_selunecraft_qa_gate({
+    ..base,
+    receipt_content: reseal("\"gitDirty\":false", "\"gitDirty\":true"),
+  })
+  assert_eq(f_git_dirty.length(), 1)
+  assert_true(f_git_dirty[0].evidence.contains("gitDirty=true"))
+
+  let f_blocks = check_selunecraft_qa_gate({
+    ..base,
+    receipt_content: reseal("\"blockCoverage\":31", "\"blockCoverage\":30"),
+  })
+  assert_eq(f_blocks.length(), 1)
+  assert_true(f_blocks[0].evidence.contains("blockCoverage=30 != 31"))
+
+  let f_biomes = check_selunecraft_qa_gate({
+    ..base,
+    receipt_content: reseal("\"biomeCoverage\":5", "\"biomeCoverage\":4"),
+  })
+  assert_eq(f_biomes.length(), 1)
+  assert_true(f_biomes[0].evidence.contains("biomeCoverage=4 != 5"))
+
+  let f_mutants = check_selunecraft_qa_gate({
+    ..base,
+    receipt_content: reseal("\"mutantsKilled\":10", "\"mutantsKilled\":9"),
+  })
+  assert_eq(f_mutants.length(), 1)
+  assert_true(f_mutants[0].evidence.contains("mutantsKilled=9 < 10"))
+
+  let f_live_mut = check_selunecraft_qa_gate({
+    ..base,
+    receipt_content: reseal("\"liveMutantsKilled\":6", "\"liveMutantsKilled\":0"),
+  })
+  assert_eq(f_live_mut.length(), 1)
+  assert_true(f_live_mut[0].evidence.contains("liveMutantsKilled=0 < 1"))
+
+  // 4. Tampered on-disk script SHA-256 (suite script AND orchestrator) MUST FAIL
+  let scripts_tampered_suite : Array[(String, Bool, String)] = []
+  for entry in base.required_scripts {
+    if entry.0 == "scripts/verify-web-v3.mjs" {
+      scripts_tampered_suite.push((entry.0, true, sha256_utf8_hex("tampered-verify-web-v3")))
+    } else {
+      scripts_tampered_suite.push(entry)
+    }
+  }
+  let f_tampered_script = check_selunecraft_qa_gate({
+    ..base,
+    required_scripts: scripts_tampered_suite,
+  })
+  assert_eq(f_tampered_script.length(), 1)
+  assert_true(f_tampered_script[0].evidence.contains("verify_web_v3.scriptSha256 drifted"))
+
+  let scripts_tampered_orch : Array[(String, Bool, String)] = []
+  for entry in base.required_scripts {
+    if entry.0 == SCQA_ORCHESTRATOR_PATH {
+      scripts_tampered_orch.push((entry.0, true, sha256_utf8_hex("tampered-orchestrator")))
+    } else {
+      scripts_tampered_orch.push(entry)
+    }
+  }
+  let f_tampered_orch = check_selunecraft_qa_gate({
+    ..base,
+    required_scripts: scripts_tampered_orch,
+  })
+  assert_eq(f_tampered_orch.length(), 1)
+  assert_true(f_tampered_orch[0].evidence.contains("digests.orchestrator drifted"))
+
+  // 5. UNCONDITIONAL canonical child receipt checks (Seat 2 Warden P1):
+  //    (a) Missing ANY single child receipt JSON on disk MUST FAIL WD-SCQA-001!
+  let child_missing_one : Array[(String, String, Bool, String, String)] = []
+  for entry in base.canonical_child_receipts {
+    if entry.0 == "playtest_bot" {
+      child_missing_one.push((entry.0, entry.1, false, "", ""))
+    } else {
+      child_missing_one.push(entry)
+    }
+  }
+  let f_missing_child = check_selunecraft_qa_gate({
+    ..base,
+    canonical_child_receipts: child_missing_one,
+  })
+  assert_eq(f_missing_child.length(), 1)
+  assert_eq(f_missing_child[0].id, "WD-SCQA-001")
+  assert_true(f_missing_child[0].evidence.contains("playtest_bot"))
+  assert_true(f_missing_child[0].evidence.contains("missing or unreadable on disk"))
+
+  //    (b) Empty canonical_child_receipts snapshot (absent children on fresh clone) MUST FAIL!
+  let f_absent_all_children = check_selunecraft_qa_gate({
+    ..base,
+    canonical_child_receipts: [],
+  })
+  assert_eq(f_absent_all_children.length(), 1)
+  assert_eq(f_absent_all_children[0].id, "WD-SCQA-001")
+  assert_true(f_absent_all_children[0].evidence.contains("missing from snapshot"))
+
+  //    (c) Tampered on-disk child receipt bytes MUST FAIL!
+  let child_tampered : Array[(String, String, Bool, String, String)] = []
+  for entry in base.canonical_child_receipts {
+    if entry.0 == "visual_world_suite" {
+      child_tampered.push(
+        (
+          entry.0,
+          entry.1,
+          true,
+          sha256_utf8_hex("tampered-child-receipt"),
+          "{\"ok\":true}",
+        ),
+      )
+    } else {
+      child_tampered.push(entry)
+    }
+  }
+  let f_tampered_child = check_selunecraft_qa_gate({
+    ..base,
+    canonical_child_receipts: child_tampered,
+  })
+  assert_eq(f_tampered_child.length(), 1)
+  assert_true(f_tampered_child[0].evidence.contains("visual_world_suite.receiptSha256 drifted"))
+
+  //    (d) Placeholder receiptSha256 == scriptSha256 MUST FAIL!
+  let real_v3_script_sha = sha256_utf8_hex("script-source:scripts/verify-web-v3.mjs")
+  let app_bundle_sha = sha256_utf8_hex("bundle:site/play/selunecraft_app_mbt.mjs:rc16")
+  let real_v3_child_json =
+    "{\"ok\":true,\"suite\":\"verify_web_v3\",\"servedAppSha256\":\"" +
+    app_bundle_sha +
+    "\"}"
+  let real_v3_rcpt_sha = sha256_utf8_hex(real_v3_child_json)
+  let f_placeholder_rcpt = check_selunecraft_qa_gate({
+    ..base,
+    receipt_content: reseal(real_v3_rcpt_sha, real_v3_script_sha),
+  })
+  assert_eq(f_placeholder_rcpt.length(), 1)
+  assert_true(f_placeholder_rcpt[0].evidence.contains("equals scriptSha256"))
+
+  //    (e) canonicalReceiptPath outside games/selunecraft/spec/receipts/children/ MUST FAIL!
+  let f_noncanon_path = check_selunecraft_qa_gate({
+    ..base,
+    receipt_content: reseal(
+      "games/selunecraft/spec/receipts/children/verify-web-v3.json",
+      "target/visual-qa/verify-web-v3.json",
+    ),
+  })
+  assert_eq(f_noncanon_path.length(), 1)
+  assert_true(f_noncanon_path[0].evidence.contains("canonicalReceiptPath missing or outside"))
+
+  //    (f) Mismatched servedAppSha256 against live site/play/selunecraft_app_mbt.mjs MUST FAIL!
+  let f_bundle_drift = check_selunecraft_qa_gate({
+    ..base,
+    live_app_bundle_sha256: sha256_utf8_hex("bundle:rebuilt-different-app"),
+  })
+  assert_eq(f_bundle_drift.length(), 1)
+  assert_true(f_bundle_drift[0].evidence.contains("servedAppSha256 drifted"))
+
+  //    (g) Disagreement between a single browser child receipt's servedAppSha256 and master MUST FAIL!
+  let stale_app_sha = sha256_utf8_hex("bundle:stale-browser-suite-app")
+  let child_stale_app : Array[(String, String, Bool, String, String)] = []
+  let stale_fault_json =
+    "{\"overallPassed\":true,\"suite\":\"fault_suite_f1_f9\",\"servedAppSha256\":\"" +
+    stale_app_sha +
+    "\"}"
+  let stale_fault_sha = sha256_utf8_hex(stale_fault_json)
+  let orig_fault_json =
+    "{\"overallPassed\":true,\"suite\":\"fault_suite_f1_f9\",\"servedAppSha256\":\"" +
+    app_bundle_sha +
+    "\"}"
+  let orig_fault_sha = sha256_utf8_hex(orig_fault_json)
+  for entry in base.canonical_child_receipts {
+    if entry.0 == "fault_suite_f1_f9" {
+      child_stale_app.push(
+        (entry.0, entry.1, true, stale_fault_sha, stale_fault_json),
+      )
+    } else {
+      child_stale_app.push(entry)
+    }
+  }
+  let f_child_app_mismatch = check_selunecraft_qa_gate({
+    ..base,
+    canonical_child_receipts: child_stale_app,
+    receipt_content: reseal(orig_fault_sha, stale_fault_sha),
+  })
+  assert_eq(f_child_app_mismatch.length(), 1)
+  assert_true(f_child_app_mismatch[0].evidence.contains("servedAppSha256 mismatch"))
+
+  //    (h) Browser child receipt MISSING its own servedAppSha256 MUST FAIL even when master carries it!
+  let no_sha_kb_json = "{\"passed\":true,\"suite\":\"kernel_bypass\"}"
+  let no_sha_kb_sha = sha256_utf8_hex(no_sha_kb_json)
+  let orig_kb_json =
+    "{\"passed\":true,\"suite\":\"kernel_bypass\",\"servedAppSha256\":\"" +
+    app_bundle_sha +
+    "\"}"
+  let orig_kb_sha = sha256_utf8_hex(orig_kb_json)
+  let child_missing_app_sha : Array[(String, String, Bool, String, String)] = []
+  for entry in base.canonical_child_receipts {
+    if entry.0 == "kernel_bypass" {
+      child_missing_app_sha.push(
+        (entry.0, entry.1, true, no_sha_kb_sha, no_sha_kb_json),
+      )
+    } else {
+      child_missing_app_sha.push(entry)
+    }
+  }
+  let f_child_no_app_sha = check_selunecraft_qa_gate({
+    ..base,
+    canonical_child_receipts: child_missing_app_sha,
+    receipt_content: reseal(orig_kb_sha, no_sha_kb_sha),
+  })
+  assert_eq(f_child_no_app_sha.length(), 1)
+  assert_true(f_child_no_app_sha[0].evidence.contains("cannot inherit from master"))
+
+  //    (i) GLB child receipt with overall_status != "passed" MUST FAIL!
+  let fail_glb_json = "{\"schema_version\":\"selunecraft.glb_59_audit.v1\",\"overall_status\":\"failed\",\"total_models\":59,\"failed\":1}"
+  let fail_glb_sha = sha256_utf8_hex(fail_glb_json)
+  let orig_glb_json = "{\"schema_version\":\"selunecraft.glb_59_audit.v1\",\"overall_status\":\"passed\",\"total_models\":59,\"failed\":0}"
+  let orig_glb_sha = sha256_utf8_hex(orig_glb_json)
+  let child_fail_glb : Array[(String, String, Bool, String, String)] = []
+  for entry in base.canonical_child_receipts {
+    if entry.0 == "glb_59_audit" {
+      child_fail_glb.push((entry.0, entry.1, true, fail_glb_sha, fail_glb_json))
+    } else {
+      child_fail_glb.push(entry)
+    }
+  }
+  let f_fail_glb = check_selunecraft_qa_gate({
+    ..base,
+    canonical_child_receipts: child_fail_glb,
+    receipt_content: reseal(orig_glb_sha, fail_glb_sha),
+  })
+  assert_eq(f_fail_glb.length(), 1)
+  assert_true(f_fail_glb[0].evidence.contains("does not attest passing status"))
+
+  // 6. Dirty working tree on pinned inputs (including scripts/verify-web-v3.mjs and site/assets)
+  let f_dirty_verify = check_selunecraft_qa_gate({
+    ..base,
+    dirty_scqa_paths: ["scripts/verify-web-v3.mjs"],
+  })
+  assert_eq(f_dirty_verify.length(), 1)
+  assert_true(f_dirty_verify[0].evidence.contains("scripts/verify-web-v3.mjs"))
+
+  // 7. Live git hash drift across site/play, libs/jenevelle, site/assets, and scripts/verify-web-v3.mjs
+  let f_site_drift = check_selunecraft_qa_gate({
+    ..base,
+    live_site_play_tree: "5555555555555555555555555555555555555555",
+  })
+  assert_eq(f_site_drift.length(), 1)
+  assert_true(f_site_drift[0].evidence.contains("site_play drifted"))
+
+  let f_jen_drift = check_selunecraft_qa_gate({
+    ..base,
+    live_libs_jenevelle_tree: "6666666666666666666666666666666666666666",
+  })
+  assert_eq(f_jen_drift.length(), 1)
+  assert_true(f_jen_drift[0].evidence.contains("libs_jenevelle drifted"))
+
+  let f_assets_drift = check_selunecraft_qa_gate({
+    ..base,
+    live_site_assets_tree: "7777777777777777777777777777777777777777",
+  })
+  assert_eq(f_assets_drift.length(), 1)
+  assert_true(f_assets_drift[0].evidence.contains("site_assets drifted"))
+
+  let f_verify_blob_drift = check_selunecraft_qa_gate({
+    ..base,
+    live_verify_web_v3_blob: "8888888888888888888888888888888888888888",
+  })
+  assert_eq(f_verify_blob_drift.length(), 1)
+  assert_true(f_verify_blob_drift[0].evidence.contains("scripts_verify_web_v3 drifted"))
+
+  // 8. Merkle successor commit modifying a non-receipt file under games/selunecraft MUST FAIL
+  let f_merkle_code_edit = check_selunecraft_qa_gate({
+    ..base,
+    live_games_selunecraft_tree: "9999999999999999999999999999999999999999",
+    rec_head_is_ancestor: true,
+    rec_head_games_tree: base.live_games_selunecraft_tree,
+    diff_games_since_rec_head_ok: true,
+    diff_games_since_rec_head: [
+      SCQA_RECEIPT_PATH,
+      "games/selunecraft/src/world/chunk_digest.mbt",
+    ],
+  })
+  assert_eq(f_merkle_code_edit.length(), 1)
+  assert_true(f_merkle_code_edit[0].evidence.contains("games_selunecraft drifted"))
+
+  let f_merkle_non_anc = check_selunecraft_qa_gate({
+    ..base,
+    live_games_selunecraft_tree: "9999999999999999999999999999999999999999",
+    rec_head_is_ancestor: false,
+    rec_head_games_tree: base.live_games_selunecraft_tree,
+    diff_games_since_rec_head_ok: true,
+    diff_games_since_rec_head: [SCQA_RECEIPT_PATH],
+  })
+  assert_eq(f_merkle_non_anc.length(), 1)
+  assert_true(f_merkle_non_anc[0].evidence.contains("games_selunecraft drifted"))
+}

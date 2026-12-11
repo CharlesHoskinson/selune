@@ -1,0 +1,62 @@
+{
+  "schema": "jenevelle-v5-release-evidence-manifest/1",
+  "generated_at": "2026-12-07T07:05:32.015Z",
+  "candidate_tree": "dc3a0655448b8f51a78d2f8cb1039bcc51d178fb",
+  "entries": [
+    {
+      "requirement_id": "SWB5-004",
+      "observed_scope": "implementation",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "expected_receipt_path": "receipts/jenevelle-v5/n10/wave3-receipt.json",
+      "receipt_path": "receipts/jenevelle-v5/n10/wave3-receipt.json",
+      "declared_receipt_sha256": "2b605adcc924163e0f8b629333c86783729a7bb81a596bc32fdadeb130dc3b7d"
+    },
+    {
+      "requirement_id": "SWB5-123",
+      "observed_scope": "implementation",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "expected_receipt_path": "receipts/jenevelle-v5/n10/r1-remediation-receipt.json",
+      "receipt_path": "receipts/jenevelle-v5/n10/r1-remediation-receipt.json",
+      "declared_receipt_sha256": "e15bce4e74cb77115cfaabc4081c8bc0c68663e1761c3b681d69e150eaf25014"
+    },
+    {
+      "requirement_id": "SWB5-124",
+      "observed_scope": "implementation",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "expected_receipt_path": "receipts/jenevelle-v5/n10/r1-remediation-receipt.json",
+      "receipt_path": "receipts/jenevelle-v5/n10/r1-remediation-receipt.json",
+      "declared_receipt_sha256": "e15bce4e74cb77115cfaabc4081c8bc0c68663e1761c3b681d69e150eaf25014"
+    },
+    {
+      "requirement_id": "SWB5-125",
+      "observed_scope": "implementation",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "expected_receipt_path": "receipts/jenevelle-v5/n10/r1-remediation-receipt.json",
+      "receipt_path": "receipts/jenevelle-v5/n10/r1-remediation-receipt.json",
+      "declared_receipt_sha256": "e15bce4e74cb77115cfaabc4081c8bc0c68663e1761c3b681d69e150eaf25014"
+    },
+    {
+      "requirement_id": "SWB5-127",
+      "observed_scope": "implementation",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "expected_receipt_path": "receipts/jenevelle-v5/n10/pre-cut-bughunt-probes.json",
+      "receipt_path": "receipts/jenevelle-v5/n10/pre-cut-bughunt-probes.json",
+      "declared_receipt_sha256": "7dfe92ed283e27e784a4f6afa3b7ee5322105f8138a499357dd4c5ecf1d045f6"
+    }
+  ]
+}

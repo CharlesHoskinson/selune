@@ -1,0 +1,46 @@
+{
+  "schema_version": "jenevelle-v4-skill-fixture/1.0.0",
+  "skill_name": "anim-blocking-to-polish",
+  "positive": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "checkpoints": [
+      {
+        "from_stage": "Draft",
+        "to_stage": "BlockingApproved",
+        "actor_id": "human:lead-01",
+        "scene_revision": "rev-0001",
+        "evidence_ref": "sheet-blocking-rev-0001"
+      },
+      {
+        "from_stage": "BlockingApproved",
+        "to_stage": "SplineApproved",
+        "actor_id": "human:lead-01",
+        "scene_revision": "rev-0001",
+        "evidence_ref": "curves-spline-rev-0001"
+      },
+      {
+        "from_stage": "SplineApproved",
+        "to_stage": "PolishApproved",
+        "actor_id": "human:lead-01",
+        "scene_revision": "rev-0001",
+        "evidence_ref": "review-polish-rev-0001"
+      }
+    ]
+  },
+  "negative_control": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "checkpoints": [
+      {
+        "from_stage": "Draft",
+        "to_stage": "PolishApproved",
+        "actor_id": "human:lead-01",
+        "scene_revision": "rev-0000",
+        "evidence_ref": "skipped-gates"
+      }
+    ]
+  }
+}

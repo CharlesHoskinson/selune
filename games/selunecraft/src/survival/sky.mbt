@@ -1,7 +1,7 @@
 ///|
-/// Continuous 20-minute day/night cycle and 8 Selûne lunar phases (`SC2-013`).
-/// `tod` advances at `1 / 24000` per 50 ms tick (`1 / 1200` per second); lunar phase
-/// advances by 1 each full day cycle (`0 = New Moon` .. `4 = Full Selûne` .. `7 = Waning Crescent`).
+/// Continuous configurable day/night cycle and 8 Selûne lunar phases (`SC2-013`, `SC3-C-007`, `SC3-C-010`).
+/// Default day length is 1200 s (`1 / 24000` per 50 ms tick); lunar phase advances by 1
+/// strictly upon crossing in-game midnight (`tod == 0.75`), never at the day wrap (`1.0 -> 0.0`).
 
 ///|
 pub const DAY_TICKS : Int = 24000
@@ -10,18 +10,63 @@ pub const DAY_TICKS : Int = 24000
 pub const DAY_DURATION_S : Double = 1200.0
 
 ///|
+pub const DEFAULT_DAY_LENGTH_S : Int32 = 1200
+
+///|
+pub const MIN_DAY_LENGTH_S : Int32 = 120
+
+///|
+pub const MAX_DAY_LENGTH_S : Int32 = 7200
+
+///|
+pub const MIDNIGHT_TOD : Double = 0.75
+
+///|
 pub const LUNAR_PHASES : Int = 8
 
 ///|
 pub(all) struct SkyState {
   mut tod : Double
   mut lunar_phase : Int
+  mut day_length_s : Int32
 }
 
 ///|
-pub fn SkyState::new(tod? : Double = 0.28, lunar_phase? : Int = 0) -> SkyState {
+pub fn SkyState::new(
+  tod? : Double = 0.28,
+  lunar_phase? : Int = 0,
+  day_length_s? : Int32 = DEFAULT_DAY_LENGTH_S,
+) -> SkyState {
   let p = ((lunar_phase % LUNAR_PHASES) + LUNAR_PHASES) % LUNAR_PHASES
-  { tod: wrap_tod(tod), lunar_phase: p }
+  let dl = if day_length_s >= MIN_DAY_LENGTH_S &&
+    day_length_s <= MAX_DAY_LENGTH_S {
+    day_length_s
+  } else {
+    DEFAULT_DAY_LENGTH_S
+  }
+  { tod: wrap_tod(tod), lunar_phase: p, day_length_s: dl }
+}
+
+///|
+/// Sets the day length in real seconds (`120..=7200`, `SC3-C-010`).
+/// Rejects `<= 0` or out-of-range values without mutating the current day length.
+pub fn SkyState::set_day_length(
+  self : SkyState,
+  seconds : Int32,
+) -> Result[Unit, String] {
+  if seconds <= 0 {
+    return Err("day length must be positive")
+  }
+  if seconds < MIN_DAY_LENGTH_S || seconds > MAX_DAY_LENGTH_S {
+    return Err("day length must be in 120..=7200 seconds")
+  }
+  self.day_length_s = seconds
+  Ok(())
+}
+
+///|
+pub fn SkyState::day_length(self : SkyState) -> Int32 {
+  self.day_length_s
 }
 
 ///|
@@ -40,27 +85,44 @@ fn wrap_tod(t : Double) -> Double {
 }
 
 ///|
-/// Advances `tod` by `dt_seconds / 1200.0` (1/24000 per 50 ms tick) and increments
-/// `lunar_phase` modulo 8 on each full day wrap.
+/// Advances `tod` by `dt_seconds / day_length_s` and increments `lunar_phase`
+/// modulo 8 ONLY on each crossing of in-game midnight (`tod == 0.75`, `SC3-C-007`).
 pub fn SkyState::step(self : SkyState, dt_seconds : Double) -> Unit {
   if dt_seconds <= 0.0 || dt_seconds.is_nan() || dt_seconds.is_inf() {
     return
   }
-  let raw = self.tod + dt_seconds / DAY_DURATION_S
-  let wraps = @math.floor(raw).to_int()
-  if wraps > 0 {
-    self.lunar_phase = (self.lunar_phase + wraps) % LUNAR_PHASES
+  let day_len = if self.day_length_s >= MIN_DAY_LENGTH_S &&
+    self.day_length_s <= MAX_DAY_LENGTH_S {
+    self.day_length_s.to_double()
+  } else {
+    DAY_DURATION_S
   }
+  let prev = wrap_tod(self.tod)
+  let raw = prev + dt_seconds / day_len
+  let midnights = @math.floor(raw - MIDNIGHT_TOD).to_int() -
+    @math.floor(prev - MIDNIGHT_TOD).to_int()
+  if midnights > 0 {
+    self.lunar_phase = (self.lunar_phase + midnights) % LUNAR_PHASES
+  }
+  let wraps = @math.floor(raw).to_int()
   let next = raw - wraps.to_double()
-  // Snap floating-point near-1.0 after exact 24000 ticks back to clean 0.0
+  // Snap floating-point near-1.0 after exact 24000 ticks back to clean 0.0 (day wrap only; no lunar phase advance)
   if next >= 0.999999999 {
     self.tod = 0.0
-    self.lunar_phase = (self.lunar_phase + 1) % LUNAR_PHASES
   } else if next < 0.0 {
     self.tod = 0.0
   } else {
     self.tod = next
   }
+}
+
+///|
+/// Advances the sky clock by `dt_ms` milliseconds (`SC3-C-007`).
+pub fn SkyState::advance(self : SkyState, dt_ms : Int32) -> Unit {
+  if dt_ms <= 0 {
+    return
+  }
+  self.step(dt_ms.to_double() / 1000.0)
 }
 
 ///|

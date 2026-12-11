@@ -1,0 +1,4 @@
+import {
+  "hoskinson/jenevelle/wasm_bridge/arena" @arena,
+  "hoskinson/selunecraft/src/atlas" @core_atlas,
+}

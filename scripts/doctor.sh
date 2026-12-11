@@ -79,7 +79,8 @@ case "$STRICT_TIER" in
 esac
 
 # Capture caller PATH before augmenting with standard user tool bins.
-ORIG_PATH="${PATH:-}"
+# bin/selune prepends tool dirs before exec-ing the doctor; it passes the caller's PATH here.
+ORIG_PATH="${SELUNE_ORIG_PATH:-${PATH:-}}"
 PATH_HINTS=()
 
 prepend_if_dir_missing() {
@@ -460,15 +461,40 @@ PIN_LEAN="$(read_lock_val verification lean)"
 PIN_VEIL_REV="$(read_lock_val verification veil_rev)"
 PIN_GRAPHIFY="$(read_lock_val platform graphify)"
 
+# Same pin reader as bin/selune read_pinned_solver_version (moon prove's why3 config).
+read_pinned_solver_version() {
+  local solver_name="$1"
+  [ -f "$LOCK_FILE" ] || return 0
+  awk -v s="$solver_name" '
+    /^[[:space:]]*solvers[[:space:]]*=/ {
+      line = $0
+      while (match(line, /"[a-zA-Z0-9_-]+[[:space:]]+[0-9]+\.[0-9]+\.[0-9]+"/)) {
+        tok = substr(line, RSTART + 1, RLENGTH - 2)
+        split(tok, parts, /[[:space:]]+/)
+        if (tolower(parts[1]) == tolower(s)) {
+          print parts[2]
+          exit
+        }
+        line = substr(line, RSTART + RLENGTH)
+      }
+    }
+  ' "$LOCK_FILE"
+}
+PIN_Z3="$(read_pinned_solver_version z3)"
+PIN_CVC5="$(read_pinned_solver_version cvc5)"
+SOLVER_PINS="z3 ${PIN_Z3:-unpinned}, cvc5 ${PIN_CVC5:-unpinned}"
+
 SOLVERS_FOUND=()
+Z3_VER=""
+CVC5_VER=""
 Z3_BIN="$(command -v z3 2>/dev/null || true)"
 if [ -n "$Z3_BIN" ]; then
-  Z3_VER="$(z3 --version 2>/dev/null | awk '{print $3}' || true)"
+  Z3_VER="$(z3 --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
   SOLVERS_FOUND+=("z3 $Z3_VER")
 fi
 CVC5_BIN="$(command -v cvc5 2>/dev/null || true)"
 if [ -n "$CVC5_BIN" ]; then
-  CVC5_VER="$(cvc5 --version 2>/dev/null | head -n 1 | awk '{print $2}' || true)"
+  CVC5_VER="$(cvc5 --version 2>/dev/null | head -n 1 | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
   SOLVERS_FOUND+=("cvc5 $CVC5_VER")
 fi
 AE_BIN="$(command -v alt-ergo 2>/dev/null || true)"
@@ -477,16 +503,58 @@ if [ -n "$AE_BIN" ]; then
   SOLVERS_FOUND+=("alt-ergo $AE_VER")
 fi
 
+# Mirror bin/selune build_custom_why3_config: a pinned z3 that is missing or differs is a
+# refusal even when cvc5 is present; cvc5 is checked only when it is installed.
+SOLVER_REFUSAL=""
+if [ -f "$LOCK_FILE" ] && [ "${SELUNE_ALLOW_UNPINNED_SOLVER:-0}" != "1" ]; then
+  if [ -n "$PIN_Z3" ] && { [ -z "$Z3_VER" ] || [ "$Z3_VER" != "$PIN_Z3" ]; }; then
+    SOLVER_REFUSAL="z3 ${Z3_VER:-missing} differs from toolchain.lock pin $PIN_Z3"
+  fi
+  if [ -n "$PIN_CVC5" ] && [ -n "$CVC5_VER" ] && [ "$CVC5_VER" != "$PIN_CVC5" ]; then
+    SOLVER_REFUSAL="${SOLVER_REFUSAL:+$SOLVER_REFUSAL; }cvc5 $CVC5_VER differs from toolchain.lock pin $PIN_CVC5"
+  fi
+fi
+
 if [ "${#SOLVERS_FOUND[@]}" -gt 0 ]; then
   SOLVERS_STR=""
   for _s in "${SOLVERS_FOUND[@]}"; do
     SOLVERS_STR="${SOLVERS_STR:+$SOLVERS_STR, }$_s"
   done
-  record_check 2 "smt-solvers" "required" "ok" "$SOLVERS_STR" "${Z3_BIN:-${CVC5_BIN:-$AE_BIN}}" "z3 5.3.3, cvc5 1.4.2" "" "Live moon prove discharging enabled"
+  if [ -n "$SOLVER_REFUSAL" ]; then
+    SOLVER_ST="warn"
+    [ "$STRICT_TIER" -ge 2 ] && SOLVER_ST="fail"
+    record_check 2 "smt-solvers" "required" "$SOLVER_ST" "$SOLVERS_STR" "${Z3_BIN:-${CVC5_BIN:-$AE_BIN}}" "$SOLVER_PINS" \
+      "Install the pinned solvers ($SOLVER_PINS) into ~/.local/bin (https://github.com/Z3Prover/z3/releases, https://github.com/cvc5/cvc5/releases)" \
+      "moon prove refuses: $SOLVER_REFUSAL (override only with SELUNE_ALLOW_UNPINNED_SOLVER=1)"
+  elif [ "${SELUNE_ALLOW_UNPINNED_SOLVER:-0}" = "1" ]; then
+    record_check 2 "smt-solvers" "required" "warn" "$SOLVERS_STR" "${Z3_BIN:-${CVC5_BIN:-$AE_BIN}}" "$SOLVER_PINS" "" \
+      "SELUNE_ALLOW_UNPINNED_SOLVER=1 is set: solver pins are not enforced"
+  else
+    record_check 2 "smt-solvers" "required" "ok" "$SOLVERS_STR" "${Z3_BIN:-${CVC5_BIN:-$AE_BIN}}" "$SOLVER_PINS" "" "Live moon prove discharging enabled (solvers match toolchain.lock)"
+  fi
 else
-  record_check 2 "smt-solvers" "required" "missing" "" "" "z3 5.3.3, cvc5 1.4.2" \
+  record_check 2 "smt-solvers" "required" "missing" "" "" "$SOLVER_PINS" \
     'Install z3 or cvc5 into ~/.local/bin (https://github.com/Z3Prover/z3/releases or https://github.com/cvc5/cvc5/releases)' \
     "No SMT solver found (moon prove reports tool-error/missing_solver until z3/cvc5/alt-ergo is installed)"
+fi
+
+# Lean resolution (F1b). The proofs build with the Lean that spec/ resolves (elan reads
+# spec/lean-toolchain); tools that call lean outside spec/ get whatever the caller's
+# original PATH resolves. Ambient LEAN_PATH is cleared for both probes.
+parse_lean_version() {
+  sed -n 's/.*version \([0-9][0-9.]*\).*/\1/p' | head -n 1
+}
+LEAN_BIN="$(command -v lean 2>/dev/null || true)"
+LEAN_DIR="$ROOT"
+[ -f "$ROOT/spec/lean-toolchain" ] && LEAN_DIR="$ROOT/spec"
+LEAN_VER=""
+if [ -n "$LEAN_BIN" ]; then
+  LEAN_VER="$( (cd "$LEAN_DIR" && env -u LEAN_PATH lean --version) 2>/dev/null | parse_lean_version || true)"
+fi
+ORIG_LEAN_BIN="$(PATH="$ORIG_PATH"; command -v lean 2>/dev/null || true)"
+ORIG_LEAN_VER=""
+if [ -n "$ORIG_LEAN_BIN" ]; then
+  ORIG_LEAN_VER="$( (cd "$ROOT" && PATH="$ORIG_PATH" && export PATH && env -u LEAN_PATH lean --version) 2>/dev/null | parse_lean_version || true)"
 fi
 
 QUINT_BIN="$(command -v quint 2>/dev/null || true)"
@@ -511,31 +579,120 @@ else
     "Quint CLI not found"
 fi
 
-if [ -n "$QUINT_BIN" ]; then
-  VEIL_OUT="$(quint veil status 2>&1 || true)"
-  if printf '%s' "$VEIL_OUT" | grep -q "^ready "; then
-    VEIL_WS="$(printf '%s' "$VEIL_OUT" | awk '{print $2}')"
-    record_check 2 "quint-veil" "required" "ok" "ready" "$VEIL_WS" "veil 2.0 ($PIN_VEIL_REV)" "" "Veil 2.0 Lean workspace built and ready"
-  else
-    record_check 2 "quint-veil" "required" "missing" "" "" "veil 2.0 ($PIN_VEIL_REV)" \
-      'quint veil install' \
-      "Veil 2.0 workspace not initialized (run quint veil install)"
-  fi
+# quint-veil (F1a): ready only when the spec/ Lake workspace exists and its formal
+# bootstrap receipt (written by ./bin/selune spec-build) shows a passed Veil import for
+# the current Lean version, lean-toolchain and lake-manifest.json.
+SPEC_WS="$ROOT/spec"
+SPEC_LAKE_DIR="$SPEC_WS/.lake"
+BOOT_RECEIPT="$SPEC_LAKE_DIR/selune-formal-bootstrap.json"
+# Read one string field from the (already validated) single-object receipt; "" otherwise.
+read_receipt_str() {
+  jq -r --arg k "$2" '(.[$k] | strings) // ""' "$1" 2>/dev/null || true
+}
+is_sha256_hex() {
+  [ ${#1} -eq 64 ] && case "$1" in *[!0-9a-f]*) return 1 ;; *) return 0 ;; esac
+}
+VEIL_PIN_LABEL="veil 2.0 ($PIN_VEIL_REV)"
+if [ -z "$QUINT_BIN" ]; then
+  record_check 2 "quint-veil" "required" "missing" "" "$SPEC_WS" "$VEIL_PIN_LABEL" \
+    'npm install -g @informalsystems/quint@0.35.0 && quint veil install && ./bin/selune spec-build' \
+    "Requires Quint >= 0.35.0 (workspace $SPEC_WS)"
 else
-  record_check 2 "quint-veil" "required" "missing" "" "" "veil 2.0 ($PIN_VEIL_REV)" \
-    'npm install -g @informalsystems/quint@0.35.0 && quint veil install' \
-    "Requires Quint >= 0.35.0"
+  VEIL_OUT="$(quint veil status 2>&1 || true)"
+  VEIL_WS=""
+  if printf '%s' "$VEIL_OUT" | grep -q "^ready "; then
+    VEIL_WS="$(printf '%s' "$VEIL_OUT" | awk '{print $2}' | head -n 1)"
+  fi
+  BOOT_PROBLEM=""
+  BOOT_BUILT=""
+  if [ -z "$VEIL_WS" ]; then
+    BOOT_PROBLEM="quint veil workspace not initialized (run quint veil install)"
+  elif [ ! -d "$SPEC_LAKE_DIR" ]; then
+    BOOT_PROBLEM="spec/.lake not built"
+  elif [ ! -f "$BOOT_RECEIPT" ]; then
+    BOOT_PROBLEM="no formal bootstrap receipt at $BOOT_RECEIPT"
+  elif ! command -v jq >/dev/null 2>&1; then
+    BOOT_PROBLEM="jq is needed to read the bootstrap receipt"
+  elif ! jq -s -e 'length == 1 and (.[0] | type == "object")' "$BOOT_RECEIPT" >/dev/null 2>&1; then
+    BOOT_PROBLEM="bootstrap receipt is not one JSON object"
+  else
+    BOOT_SCHEMA="$(read_receipt_str "$BOOT_RECEIPT" schema)"
+    BOOT_LEAN="$(read_receipt_str "$BOOT_RECEIPT" lean_version)"
+    BOOT_TC="$(read_receipt_str "$BOOT_RECEIPT" lean_toolchain_sha256)"
+    BOOT_MANIFEST="$(read_receipt_str "$BOOT_RECEIPT" lake_manifest_sha256)"
+    BOOT_VEIL="$(read_receipt_str "$BOOT_RECEIPT" veil_import)"
+    BOOT_BUILT="$(read_receipt_str "$BOOT_RECEIPT" built_at_utc)"
+    BOOT_OLEAN_REL="$(read_receipt_str "$BOOT_RECEIPT" veil_olean)"
+    BOOT_OLEAN_SHA="$(read_receipt_str "$BOOT_RECEIPT" veil_olean_sha256)"
+    # Schema /1 receipts carry no artifact field; the smoke's Lake layout puts Veil here.
+    [ -n "$BOOT_OLEAN_REL" ] || BOOT_OLEAN_REL=".lake/packages/veil/.lake/build/lib/lean/Veil.olean"
+    BOOT_OLEAN="$SPEC_WS/$BOOT_OLEAN_REL"
+    CUR_TC="$( [ -f "$SPEC_WS/lean-toolchain" ] && compute_sha256 "$SPEC_WS/lean-toolchain" || true)"
+    CUR_MANIFEST="$( [ -f "$SPEC_WS/lake-manifest.json" ] && compute_sha256 "$SPEC_WS/lake-manifest.json" || true)"
+    if [ "$BOOT_SCHEMA" != "selune-formal-bootstrap/1" ] && [ "$BOOT_SCHEMA" != "selune-formal-bootstrap/2" ]; then
+      BOOT_PROBLEM="bootstrap receipt schema is '${BOOT_SCHEMA:-unreadable}'"
+    elif [ "$BOOT_VEIL" != "passed" ]; then
+      BOOT_PROBLEM="bootstrap receipt records veil_import=${BOOT_VEIL:-unknown}"
+    elif [ -z "$LEAN_VER" ] || [ "$BOOT_LEAN" != "$LEAN_VER" ]; then
+      BOOT_PROBLEM="bootstrap receipt Lean ${BOOT_LEAN:-unknown} differs from the Lean spec/ resolves (${LEAN_VER:-unknown})"
+    elif ! is_sha256_hex "$BOOT_TC" || ! is_sha256_hex "$CUR_TC"; then
+      BOOT_PROBLEM="lean-toolchain digest missing or not SHA-256 (receipt or spec/lean-toolchain)"
+    elif ! is_sha256_hex "$BOOT_MANIFEST" || ! is_sha256_hex "$CUR_MANIFEST"; then
+      BOOT_PROBLEM="lake-manifest digest missing or not SHA-256 (receipt or spec/lake-manifest.json)"
+    elif [ "$BOOT_TC" != "$CUR_TC" ]; then
+      BOOT_PROBLEM="spec/lean-toolchain changed since the bootstrap receipt"
+    elif [ "$BOOT_MANIFEST" != "$CUR_MANIFEST" ]; then
+      BOOT_PROBLEM="spec/lake-manifest.json changed since the bootstrap receipt"
+    else
+      # The artifact must be exactly the smoke's Veil.olean, physically inside spec/.lake
+      # (no other path, no symlink out of the workspace), before its digest is compared.
+      VEIL_OLEAN_EXPECTED=".lake/packages/veil/.lake/build/lib/lean/Veil.olean"
+      SPEC_LAKE_REAL="$(cd -P "$SPEC_LAKE_DIR" 2>/dev/null && pwd -P || true)"
+      BOOT_OLEAN_DIR_REAL="$(cd -P "$(dirname "$BOOT_OLEAN")" 2>/dev/null && pwd -P || true)"
+      if [ "$BOOT_OLEAN_REL" != "$VEIL_OLEAN_EXPECTED" ]; then
+        BOOT_PROBLEM="bootstrap receipt veil_olean is not $VEIL_OLEAN_EXPECTED"
+      elif [ ! -f "$BOOT_OLEAN" ]; then
+        BOOT_PROBLEM="Veil artifact used by the smoke is gone ($BOOT_OLEAN)"
+      elif [ -L "$BOOT_OLEAN" ] || [ -L "$SPEC_LAKE_DIR" ] || [ -z "$SPEC_LAKE_REAL" ] \
+        || [ "$BOOT_OLEAN_DIR_REAL" != "$SPEC_LAKE_REAL/packages/veil/.lake/build/lib/lean" ]; then
+        BOOT_PROBLEM="Veil artifact resolves outside spec/.lake ($BOOT_OLEAN_DIR_REAL)"
+      elif [ "$BOOT_SCHEMA" = "selune-formal-bootstrap/2" ] \
+        && { ! is_sha256_hex "$BOOT_OLEAN_SHA" || [ "$(compute_sha256 "$BOOT_OLEAN")" != "$BOOT_OLEAN_SHA" ]; }; then
+        BOOT_PROBLEM="Veil artifact changed since the bootstrap receipt ($BOOT_OLEAN)"
+      fi
+    fi
+  fi
+  if [ -z "$BOOT_PROBLEM" ]; then
+    record_check 2 "quint-veil" "required" "ok" "bootstrap $BOOT_BUILT" "$SPEC_WS" "$VEIL_PIN_LABEL" "" \
+      "Veil import passed in workspace $SPEC_WS (receipt matches Lean $LEAN_VER and lake-manifest; quint veil: $VEIL_WS)"
+  elif [ -z "$VEIL_WS" ]; then
+    record_check 2 "quint-veil" "required" "missing" "" "$SPEC_WS" "$VEIL_PIN_LABEL" \
+      'quint veil install && ./bin/selune spec-build' \
+      "missing: $BOOT_PROBLEM; then run ./bin/selune spec-build (workspace $SPEC_WS)"
+  else
+    record_check 2 "quint-veil" "required" "missing" "" "$SPEC_WS" "$VEIL_PIN_LABEL" \
+      './bin/selune spec-build' \
+      "missing: run ./bin/selune spec-build ($BOOT_PROBLEM; workspace $SPEC_WS)"
+  fi
 fi
 
-LEAN_BIN="$(command -v lean 2>/dev/null || true)"
 if [ -n "$LEAN_BIN" ]; then
-  LEAN_VER="$(lean --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9.]*\).*/\1/p' | head -n 1 || true)"
-  if [ -n "$PIN_LEAN" ] && [ -n "$LEAN_VER" ] && [ "$LEAN_VER" != "$PIN_LEAN" ] && [ "$STRICT_TIER" -ge 2 ]; then
+  if [ -z "$LEAN_VER" ]; then
+    LEAN_ST="warn"
+    [ "$STRICT_TIER" -ge 2 ] && LEAN_ST="fail"
+    record_check 2 "lean" "required" "$LEAN_ST" "unknown" "$LEAN_BIN" "$PIN_LEAN" \
+      "(cd spec && lean --version)  # then: elan toolchain install leanprover/lean4:v$PIN_LEAN" \
+      "Could not read a Lean version from $LEAN_DIR (lean --version gave no parsable version)"
+  elif [ -n "$PIN_LEAN" ] && [ "$LEAN_VER" != "$PIN_LEAN" ] && [ "$STRICT_TIER" -lt 2 ]; then
+    record_check 2 "lean" "required" "warn" "$LEAN_VER" "$LEAN_BIN" "$PIN_LEAN" \
+      "elan toolchain install leanprover/lean4:v$PIN_LEAN" \
+      "Lean $LEAN_VER (from $LEAN_DIR) differs from toolchain.lock pin ($PIN_LEAN)"
+  elif [ -n "$PIN_LEAN" ] && [ "$LEAN_VER" != "$PIN_LEAN" ]; then
     record_check 2 "lean" "required" "fail" "$LEAN_VER" "$LEAN_BIN" "$PIN_LEAN" \
-      "elan default leanprover/lean4:v$PIN_LEAN" \
-      "Lean $LEAN_VER mismatches toolchain.lock pin ($PIN_LEAN) under --strict-tier $STRICT_TIER"
+      "elan toolchain install leanprover/lean4:v$PIN_LEAN" \
+      "Lean $LEAN_VER (from $LEAN_DIR) mismatches toolchain.lock pin ($PIN_LEAN) under --strict-tier $STRICT_TIER"
   else
-    record_check 2 "lean" "required" "ok" "${LEAN_VER:-installed}" "$LEAN_BIN" "$PIN_LEAN" "" "Lean 4 kernel for ProofAudit and Veil proofs"
+    record_check 2 "lean" "required" "ok" "$LEAN_VER" "$LEAN_BIN" "$PIN_LEAN" "" "Lean 4 kernel for ProofAudit and Veil proofs (resolved from $LEAN_DIR)"
   fi
 else
   record_check 2 "lean" "required" "missing" "" "" "$PIN_LEAN" \
@@ -543,9 +700,27 @@ else
     "Lean 4 not found (required for Veil/Lean kernel proof audit)"
 fi
 
+# Lean on the caller's own PATH (before the doctor prepends ~/.elan/bin), from the repo root.
+# Optional: it does not change tier readiness, but tools run outside spec/ use this Lean.
+if [ -z "$ORIG_LEAN_BIN" ]; then
+  record_check 2 "lean-on-path" "optional" "warn" "" "" "$PIN_LEAN" \
+    'export PATH=$HOME/.elan/bin:$PATH' \
+    "lean is not on your shell PATH; spec/ resolves ${LEAN_VER:-unknown} via ${LEAN_BIN:-nothing}"
+elif [ -z "$ORIG_LEAN_VER" ]; then
+  record_check 2 "lean-on-path" "optional" "warn" "unknown" "$ORIG_LEAN_BIN" "$PIN_LEAN" "" \
+    "Could not read a Lean version from $ORIG_LEAN_BIN at the repo root; spec/ resolves ${LEAN_VER:-unknown}"
+elif [ -n "$PIN_LEAN" ] && [ "$ORIG_LEAN_VER" != "$PIN_LEAN" ]; then
+  record_check 2 "lean-on-path" "optional" "warn" "$ORIG_LEAN_VER" "$ORIG_LEAN_BIN" "$PIN_LEAN" \
+    "elan default leanprover/lean4:v$PIN_LEAN" \
+    "lean on your PATH at the repo root is $ORIG_LEAN_VER, not the pin $PIN_LEAN (spec/ resolves ${LEAN_VER:-unknown}); tools run outside spec/ get $ORIG_LEAN_VER"
+else
+  record_check 2 "lean-on-path" "optional" "ok" "$ORIG_LEAN_VER" "$ORIG_LEAN_BIN" "$PIN_LEAN" "" \
+    "lean on your PATH at the repo root matches the pin (spec/ resolves ${LEAN_VER:-unknown})"
+fi
+
 DRWATT_BIN="$(command -v drwatt 2>/dev/null || true)"
 if [ -n "$DRWATT_BIN" ]; then
-  DRWATT_VER="$(drwatt --version 2>/dev/null | head -n 1 || echo installed)"
+  DRWATT_VER="$(drwatt version 2>/dev/null | head -n 1 || echo installed)"
   record_check 2 "drwatt" "optional" "ok" "$DRWATT_VER" "$DRWATT_BIN" "optional" "" "EARS / requirements.json governance CLI"
 else
   record_check 2 "drwatt" "optional" "warn" "" "" "optional" \
@@ -646,6 +821,18 @@ TIER0_READY=$([ "$TIER0_MISSING_REQ" -eq 0 ] && echo true || echo false)
 TIER1_READY=$([ "$TIER0_MISSING_REQ" -eq 0 ] && [ "$TIER1_MISSING_REQ" -eq 0 ] && echo true || echo false)
 TIER2_READY=$([ "$TIER0_MISSING_REQ" -eq 0 ] && [ "$TIER1_MISSING_REQ" -eq 0 ] && [ "$TIER2_MISSING_REQ" -eq 0 ] && echo true || echo false)
 
+# One label vocabulary for headers, summary and JSON. Readiness stays cumulative; Tier 2
+# whose own checks pass but whose lower tiers do not is BLOCKED (Tier 1), not optional.
+TIER0_STATE=$([ "$TIER0_READY" = "true" ] && echo "READY" || echo "NEEDS SETUP")
+TIER1_STATE=$([ "$TIER1_READY" = "true" ] && echo "READY" || echo "NEEDS SETUP")
+if [ "$TIER2_READY" = "true" ]; then
+  TIER2_STATE="READY"
+elif [ "$TIER2_MISSING_REQ" -eq 0 ]; then
+  TIER2_STATE="BLOCKED (Tier 1)"
+else
+  TIER2_STATE="NEEDS SETUP"
+fi
+
 EXIT_CODE=0
 if [ "$LOCK_STATUS" != "ok" ]; then EXIT_CODE=1; fi
 if [ "$STRICT_TIER" -ge 0 ] && [ "$TIER0_READY" != "true" ]; then EXIT_CODE=1; fi
@@ -686,12 +873,12 @@ if [ "$JSON_MODE" -eq 1 ]; then
   printf '"vendor":{"verified":%d,"total":%d,"repos":%s},' \
     "$VENDOR_OK_COUNT" "$VENDOR_TOTAL" "$(join_json_array "${VENDOR_JSON[@]}")"
   printf '"tiers":{'
-  printf '"tier0":{"label":"2-Minute Core","ready":%s,"missing_required":%d,"checks":%s},' \
-    "$TIER0_READY" "$TIER0_MISSING_REQ" "$(join_json_array "${TIER0_JSON[@]}")"
-  printf '"tier1":{"label":"Local Agent Workflow","ready":%s,"missing_required":%d,"checks":%s},' \
-    "$TIER1_READY" "$TIER1_MISSING_REQ" "$(join_json_array "${TIER1_JSON[@]}")"
-  printf '"tier2":{"label":"Formal Verification","ready":%s,"missing_required":%d,"checks":%s}' \
-    "$TIER2_READY" "$TIER2_MISSING_REQ" "$(join_json_array "${TIER2_JSON[@]}")"
+  printf '"tier0":{"label":"2-Minute Core","ready":%s,"state":"%s","missing_required":%d,"checks":%s},' \
+    "$TIER0_READY" "$TIER0_STATE" "$TIER0_MISSING_REQ" "$(join_json_array "${TIER0_JSON[@]}")"
+  printf '"tier1":{"label":"Local Agent Workflow","ready":%s,"state":"%s","missing_required":%d,"checks":%s},' \
+    "$TIER1_READY" "$TIER1_STATE" "$TIER1_MISSING_REQ" "$(join_json_array "${TIER1_JSON[@]}")"
+  printf '"tier2":{"label":"Formal Verification","ready":%s,"state":"%s","missing_required":%d,"checks":%s}' \
+    "$TIER2_READY" "$TIER2_STATE" "$TIER2_MISSING_REQ" "$(join_json_array "${TIER2_JSON[@]}")"
   printf '},'
   printf '"path_hints":%s,' "$(join_json_array "${PATH_HINTS_JSON[@]:-}")"
   printf '"fix_commands":%s,' "$(join_json_array "${FIX_JSON[@]:-}")"
@@ -715,12 +902,10 @@ print_badge() {
 
 print_tier_human() {
   local title="$1"
-  local ready="$2"
+  local state_txt="$2"
   shift 2
-  local state_txt="READY"
   local state_col="$C_GREEN"
-  if [ "$ready" != "true" ]; then
-    state_txt="NEEDS SETUP"
+  if [ "$state_txt" != "READY" ]; then
     state_col="$C_YELLOW"
   fi
   printf '\n%s%s%s — %s%s%s\n' "$C_BOLD" "$title" "$C_RESET" "$state_col" "$state_txt" "$C_RESET"
@@ -749,9 +934,9 @@ printf 'Repository : %s\n' "$ROOT"
 printf 'Lock file  : %s (%s)\n' "$LOCK_DIGEST" "$LOCK_STATUS"
 printf 'Vendors    : %d/%d verified against toolchain.lock\n' "$VENDOR_OK_COUNT" "$VENDOR_TOTAL"
 
-print_tier_human "Tier 0: 2-Minute Core (MoonBit 1.0 RC1 portable wasm-gc/js libs & starter)" "$TIER0_READY" "${TIER0_JSON[@]}"
-print_tier_human "Tier 1: Local Agent Workflow (native tests, C/libsqlite3, CLI, MCP, cells, MARS)" "$TIER1_READY" "${TIER1_JSON[@]}"
-print_tier_human "Tier 2: Formal Verification (moon prove, Quint/Veil 2.0, Lean 4, DrWatt)" "$TIER2_READY" "${TIER2_JSON[@]}"
+print_tier_human "Tier 0: 2-Minute Core (MoonBit 1.0 RC1 portable wasm-gc/js libs & starter)" "$TIER0_STATE" "${TIER0_JSON[@]}"
+print_tier_human "Tier 1: Local Agent Workflow (native tests, C/libsqlite3, CLI, MCP, cells, MARS)" "$TIER1_STATE" "${TIER1_JSON[@]}"
+print_tier_human "Tier 2: Formal Verification (moon prove, Quint/Veil 2.0, Lean 4, DrWatt)" "$TIER2_STATE" "${TIER2_JSON[@]}"
 
 if [ "${#PATH_HINTS[@]}" -gt 0 ]; then
   printf '\n%sPATH notes (tools found outside your current shell PATH):%s\n' "$C_YELLOW" "$C_RESET"
@@ -770,7 +955,7 @@ fi
 printf '\nSummary: Tier 0=%s | Tier 1=%s | Tier 2=%s | Vendors=%d/%d\n' \
   "$([ "$TIER0_READY" = "true" ] && echo READY || echo MISSING)" \
   "$([ "$TIER1_READY" = "true" ] && echo READY || echo PARTIAL)" \
-  "$([ "$TIER2_READY" = "true" ] && echo READY || echo OPTIONAL)" \
+  "$TIER2_STATE" \
   "$VENDOR_OK_COUNT" "$VENDOR_TOTAL"
 
 exit "$EXIT_CODE"

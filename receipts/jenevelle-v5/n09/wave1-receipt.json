@@ -1,0 +1,1016 @@
+{
+  "schema": "jenevelle-v5-wave1-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "task_id": "N09-A",
+  "worker": "worker-09",
+  "wave": 1,
+  "observed_at_utc": "2026-12-07T04:25:26.772Z",
+  "base_commit": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "base_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "workspace_dirty_expected": true,
+  "verdict": "passed",
+  "evidence_tiers": {
+    "v5_proofs_dual_prelude": "L2",
+    "quint_models_and_strict_mutants": "L1"
+  },
+  "tool_versions": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "quint": "0.35.0"
+  },
+  "v5_proofs": {
+    "package": "hoskinson/jenevelle/v5_proofs",
+    "evidence_tier": "L2",
+    "verdict": "proved",
+    "proof_enabled": true,
+    "files": {
+      "libs/jenevelle/v5_proofs/moon.pkg": "4c101234ff3b8c290853b7332e06fba85c21443c3c8f8d6877fbcc1a23ee640a",
+      "libs/jenevelle/v5_proofs/pkg.generated.mbti": "0795149d96ab5c1865920a390b8fe0e50dcb7f9a07bf3eff9d8108140120783e",
+      "libs/jenevelle/v5_proofs/v5_kernels.mbt": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19",
+      "libs/jenevelle/v5_proofs/v5_spec.mbtp": "d347555c00e17c2179f7357696d41ffaf3b44707184a42b19eb7c1f01a21ddd9",
+      "libs/jenevelle/v5_proofs/v5_kernels_test.mbt": "1e2cfce9654d255d0329a2dee37b12ff80dec72dcae49c87f8fb258012d02704"
+    },
+    "moon_check": {
+      "command": "moon check --frozen --deny-warn v5_proofs",
+      "warnings": 0,
+      "errors": 0,
+      "verdict": "passed"
+    },
+    "moon_info": {
+      "command": "moon info --frozen --target all v5_proofs",
+      "cross_target_mbti_identical": true,
+      "exported_symbols": [
+        "align_up_checked",
+        "checked_record_offset",
+        "owns_disjoint_slice",
+        "fits_byte_budget",
+        "graph_admissible",
+        "capture_identity_equal",
+        "generation_equal",
+        "can_attach_evidence"
+      ]
+    },
+    "moon_test": {
+      "js": {
+        "total": 8,
+        "passed": 8,
+        "failed": 0,
+        "verdict": "passed"
+      },
+      "native": {
+        "total": 8,
+        "passed": 8,
+        "failed": 0,
+        "verdict": "passed"
+      },
+      "wasm-gc": {
+        "total": 8,
+        "passed": 8,
+        "failed": 0,
+        "verdict": "passed"
+      }
+    },
+    "moon_prove": {
+      "default_prelude": {
+        "prelude": "$HOME/.moon/lib/prelude_proof",
+        "command": "env -u MOON_PROVE_PRELUDE_OVERRIDE moon prove --frozen --deny-warn --jobs 4 --target-dir /home/charl/.cache/ai-scratch/v5-w1-n09/prove-default-clean v5_proofs",
+        "log_file": "receipts/jenevelle-v5/n09/moon-prove-default.log",
+        "log_sha256": "5f2c74bfdeca0295444ed8daf1ba4cb0383a859fa128cebb0052d28bc86922e9",
+        "proof_json_file": "receipts/jenevelle-v5/n09/moon-prove-default.proof.json",
+        "proof_json_sha256": "bb09de0a57241e3d9008ebfcee0d31d5abf9321cf152cd662872aeda43456c81",
+        "top_level_vcs": 41,
+        "goals_proved": 41,
+        "goals_failed": 0,
+        "goals_timeout": 0,
+        "mlw_user_axioms": 0,
+        "mlw_admitted": 0,
+        "verdict": "proved"
+      },
+      "machine_int_prelude": {
+        "prelude": "/home/charl/.moon/lib/prelude_proof_machine_int",
+        "command": "env MOON_PROVE_PRELUDE_OVERRIDE=/home/charl/.moon/lib/prelude_proof_machine_int moon prove --frozen --deny-warn --jobs 4 --target-dir /home/charl/.cache/ai-scratch/v5-w1-n09/prove-machine-clean v5_proofs",
+        "log_file": "receipts/jenevelle-v5/n09/moon-prove-machine-int.log",
+        "log_sha256": "e585f146e1f3ab0a71ec5a69b1c270eb11e790a60707b989e9cc84672d89e51e",
+        "proof_json_file": "receipts/jenevelle-v5/n09/moon-prove-machine-int.proof.json",
+        "proof_json_sha256": "f08646fdeb82347ac26c2c95de8bec3e7b8800e2c79a8e6a42f491bfc944b535",
+        "top_level_vcs": 41,
+        "goals_proved": 52,
+        "goals_failed": 0,
+        "goals_timeout": 0,
+        "mlw_user_axioms": 0,
+        "mlw_admitted": 0,
+        "verdict": "proved"
+      },
+      "goal_set_mapping": {
+        "wd_sf_007_reviewed": true,
+        "shared_top_level_vcs": 41,
+        "breakdown": {
+          "production_kernels": 8,
+          "positive_witness_lemmas": 8,
+          "one_premise_drop_control_lemmas": 25
+        },
+        "delta_goals": 11,
+        "delta_reason": "Under prelude_proof_machine_int, Why3 splits align_up_checked'vc (1 combined goal in default prelude) into 12 subgoals via split_vc: 11 signed 32-bit machine-integer range/overflow/divisor preconditions (align_up_checked'vc.0.0..0.10) plus 1 postcondition (align_up_checked'vc.0.11). All other 40 top-level VCs discharge 1:1 in both preludes (40 + 12 = 52).",
+        "extra_machine_int_subgoals": [
+          {
+            "goal": "align_up_checked'vc.0.0",
+            "kind": "precondition",
+            "operation": "Int.of_int 0 (value < 0 guard)",
+            "check": "in_bounds 0"
+          },
+          {
+            "goal": "align_up_checked'vc.0.1",
+            "kind": "precondition",
+            "operation": "Int.of_int 0 (align <= 0 guard)",
+            "check": "in_bounds 0"
+          },
+          {
+            "goal": "align_up_checked'vc.0.2",
+            "kind": "precondition",
+            "operation": "Int.of_int 0 (limit < 0 guard)",
+            "check": "in_bounds 0"
+          },
+          {
+            "goal": "align_up_checked'vc.0.3",
+            "kind": "precondition",
+            "operation": "Int.of_int 0 (invalid-input reject sentinel)",
+            "check": "in_bounds 0"
+          },
+          {
+            "goal": "align_up_checked'vc.0.4",
+            "kind": "precondition",
+            "operation": "Int.mod_ value align (divisor non-zero)",
+            "check": "model align <> 0"
+          },
+          {
+            "goal": "align_up_checked'vc.0.5",
+            "kind": "precondition",
+            "operation": "Int.mod_ value align (no MIN_INT % -1 overflow)",
+            "check": "not (model value = min_value_model /\\ model align = -1)"
+          },
+          {
+            "goal": "align_up_checked'vc.0.6",
+            "kind": "precondition",
+            "operation": "Int.of_int 0 (rem == 0 check)",
+            "check": "in_bounds 0"
+          },
+          {
+            "goal": "align_up_checked'vc.0.7",
+            "kind": "precondition",
+            "operation": "Int.sub align rem (pad computation)",
+            "check": "in_bounds (model align - model rem)"
+          },
+          {
+            "goal": "align_up_checked'vc.0.8",
+            "kind": "precondition",
+            "operation": "Int.sub limit value (headroom computation)",
+            "check": "in_bounds (model limit - model value)"
+          },
+          {
+            "goal": "align_up_checked'vc.0.9",
+            "kind": "precondition",
+            "operation": "Int.add value pad (aligned result computation)",
+            "check": "in_bounds (model value + model pad)"
+          },
+          {
+            "goal": "align_up_checked'vc.0.10",
+            "kind": "precondition",
+            "operation": "Int.of_int 0 (headroom-overflow reject sentinel)",
+            "check": "in_bounds 0"
+          }
+        ]
+      }
+    },
+    "wd_sf_009_non_vacuity": {
+      "proof_require_clauses": 0,
+      "total_checked_functions": 8,
+      "smt_positive_witnesses_proved_both_preludes": 8,
+      "smt_one_premise_drop_controls_proved_both_preludes": 25,
+      "runtime_targets_verified": [
+        "js",
+        "native",
+        "wasm-gc"
+      ]
+    },
+    "kernels": [
+      {
+        "symbol": "align_up_checked",
+        "signature": "(Int32, Int32, Int32) -> (Bool, Int32)",
+        "requirements": [
+          "SWB5-011",
+          "SWB5-121"
+        ],
+        "positive_witness": "wit_align_up_checked_positive",
+        "drop_controls": [
+          "drop_align_up_checked_zero_alignment",
+          "drop_align_up_checked_limit_exceeded",
+          "drop_align_up_checked_overflow"
+        ],
+        "default_vc_goals": 1,
+        "machine_int_vc_goals": 12
+      },
+      {
+        "symbol": "checked_record_offset",
+        "signature": "(Int32, Int32, Int32, Int32, Int32) -> (Bool, Int32)",
+        "requirements": [
+          "SWB5-011",
+          "SWB5-121"
+        ],
+        "positive_witness": "wit_checked_record_offset_positive",
+        "drop_controls": [
+          "drop_checked_record_offset_cap_511",
+          "drop_checked_record_offset_product_overflow",
+          "drop_checked_record_offset_bad_stride"
+        ],
+        "default_vc_goals": 1,
+        "machine_int_vc_goals": 1
+      },
+      {
+        "symbol": "owns_disjoint_slice",
+        "signature": "(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool",
+        "requirements": [
+          "SWB5-023",
+          "SWB5-027",
+          "SWB5-028"
+        ],
+        "positive_witness": "wit_owns_disjoint_slice_positive",
+        "drop_controls": [
+          "drop_owns_disjoint_slice_overlap",
+          "drop_owns_disjoint_slice_stale_owner",
+          "drop_owns_disjoint_slice_exceed_cap"
+        ],
+        "default_vc_goals": 1,
+        "machine_int_vc_goals": 1
+      },
+      {
+        "symbol": "fits_byte_budget",
+        "signature": "(Int32, Int32, Int32) -> Bool",
+        "requirements": [
+          "SWB5-023",
+          "SWB5-047"
+        ],
+        "positive_witness": "wit_fits_byte_budget_positive",
+        "drop_controls": [
+          "drop_fits_byte_budget_over_by_one",
+          "drop_fits_byte_budget_negative",
+          "drop_fits_byte_budget_overflow"
+        ],
+        "default_vc_goals": 1,
+        "machine_int_vc_goals": 1
+      },
+      {
+        "symbol": "graph_admissible",
+        "signature": "(Bool, Int32, Int32, Bool, Bool, Bool, Bool, Bool, Int32, Int32, Int32, Int32, Int32, Bool, Bool, Bool, Bool) -> Bool",
+        "requirements": [
+          "SWB5-061",
+          "SWB5-062",
+          "SWB5-063",
+          "SWB5-072"
+        ],
+        "positive_witness": "wit_graph_admissible_positive",
+        "drop_controls": [
+          "drop_graph_admissible_no_final_resolve",
+          "drop_graph_admissible_rw_feedback",
+          "drop_graph_admissible_stale_target_gen",
+          "drop_graph_admissible_unsupported_profile"
+        ],
+        "default_vc_goals": 1,
+        "machine_int_vc_goals": 1
+      },
+      {
+        "symbol": "capture_identity_equal",
+        "signature": "(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool",
+        "requirements": [
+          "SWB5-068"
+        ],
+        "positive_witness": "wit_capture_identity_equal_positive",
+        "drop_controls": [
+          "drop_capture_identity_equal_clip",
+          "drop_capture_identity_equal_sample",
+          "drop_capture_identity_equal_asset_digest",
+          "drop_capture_identity_equal_color_profile"
+        ],
+        "default_vc_goals": 1,
+        "machine_int_vc_goals": 1
+      },
+      {
+        "symbol": "generation_equal",
+        "signature": "(Int32, Int32) -> Bool",
+        "requirements": [
+          "SWB5-045",
+          "SWB5-072",
+          "SWB5-084"
+        ],
+        "positive_witness": "wit_generation_equal_positive",
+        "drop_controls": [
+          "drop_generation_equal_preceding"
+        ],
+        "default_vc_goals": 1,
+        "machine_int_vc_goals": 1
+      },
+      {
+        "symbol": "can_attach_evidence",
+        "signature": "(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool",
+        "requirements": [
+          "SWB5-127"
+        ],
+        "positive_witness": "wit_can_attach_evidence_positive",
+        "drop_controls": [
+          "drop_can_attach_evidence_tree",
+          "drop_can_attach_evidence_tier_upgrade",
+          "drop_can_attach_evidence_scope",
+          "drop_can_attach_evidence_verdict_upgrade"
+        ],
+        "default_vc_goals": 1,
+        "machine_int_vc_goals": 1
+      }
+    ]
+  },
+  "quint_models_and_mutants": {
+    "evidence_tier": "L1",
+    "verdict": "passed",
+    "runner_script": "spec/jenevelle_v5/run_v5_quint.sh",
+    "runner_script_sha256": "54fd1b4be30fb4f9672334bc3f9a3f96b4baa0bbd8678eeb9c0704ef05f40f38",
+    "exercise_log": "receipts/jenevelle-v5/n09/quint-exercise.log",
+    "exercise_log_sha256": "06bab95b055fe3caa9baa521b210c1bb87fb2b75d85d8e623221db0f95e3e3bf",
+    "bounds": {
+      "max_steps": 40,
+      "max_samples": 3000,
+      "seed": 7
+    },
+    "summary": {
+      "models_total": 9,
+      "models_passed": 9,
+      "irs_compiled": 9,
+      "witnesses_total": 9,
+      "witnesses_reached": 9,
+      "mutants_total": 25,
+      "mutants_counterexample": 25,
+      "mutants_survived": 0,
+      "mutants_tool_error": 0,
+      "strict_isolation_failures": 0
+    },
+    "models": [
+      {
+        "module": "material_admission",
+        "file": "spec/jenevelle_v5/material_admission/material_admission.qnt",
+        "sha256": "6ed1aeefe226f1a19b5a3d199681e5ae9cf5f6ab294ddfc31c0daf706e931024",
+        "ir_file": "spec/jenevelle_v5/material_admission/material_admission.ir.json",
+        "ir_sha256": "c1eea0a491fbfaa2e28373d8df8cb9cf7839aad89d5bf0550cebba9eaede82a6",
+        "ordered_checks": [
+          "inv_invalid_material_never_activates",
+          "inv_material_bytes_are_canonical",
+          "inv_binding_matches_full_key",
+          "inv_all"
+        ],
+        "base_safety_verdict": "passed",
+        "witness": {
+          "name": "wit_material_admission",
+          "negated_invariant": "not_wit_material_admission",
+          "reached": true,
+          "negated_verdict": "counterexample"
+        },
+        "mutants": [
+          {
+            "requirement": "SWB5-010",
+            "name": "admit_unsupported_extension",
+            "file": "spec/jenevelle_v5/material_admission/mutants/admit_unsupported_extension.qnt",
+            "sha256": "29c937435491ed962355d861a425ac9f01118e8a231f79fd6ce02aa8aad90855",
+            "target_invariant": "inv_invalid_material_never_activates",
+            "expected_violations": [
+              "inv_invalid_material_never_activates",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_invalid_material_never_activates",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-011",
+            "name": "pack_in_input_order",
+            "file": "spec/jenevelle_v5/material_admission/mutants/pack_in_input_order.qnt",
+            "sha256": "982a6744ab4ad78f35e96b7f0c69f5a808988491a7f237de074f883ba15e7c8b",
+            "target_invariant": "inv_material_bytes_are_canonical",
+            "expected_violations": [
+              "inv_material_bytes_are_canonical",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_material_bytes_are_canonical",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-012",
+            "name": "drop_binding_generation",
+            "file": "spec/jenevelle_v5/material_admission/mutants/drop_binding_generation.qnt",
+            "sha256": "08e2905c96ace7c6794a1ab7dc67867efe734f19adb99e4024a8a4ec5a939978",
+            "target_invariant": "inv_binding_matches_full_key",
+            "expected_violations": [
+              "inv_binding_matches_full_key",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_binding_matches_full_key",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          }
+        ]
+      },
+      {
+        "module": "light_budget",
+        "file": "spec/jenevelle_v5/light_budget/light_budget.qnt",
+        "sha256": "1da49f0e7632fd797eb996ac867a671f8fa8f190629938ab95cb308bdae154c5",
+        "ir_file": "spec/jenevelle_v5/light_budget/light_budget.ir.json",
+        "ir_sha256": "26554c5d7346937ba9a512d998cd7122442b1f9441ade4850c8c4ec226fd37b8",
+        "ordered_checks": [
+          "inv_light_selection_is_bounded_and_stable",
+          "inv_oversized_shadow_is_refused",
+          "inv_shadow_writes_precede_reads",
+          "inv_all"
+        ],
+        "base_safety_verdict": "passed",
+        "witness": {
+          "name": "wit_light_budget",
+          "negated_invariant": "not_wit_light_budget",
+          "reached": true,
+          "negated_verdict": "counterexample"
+        },
+        "mutants": [
+          {
+            "requirement": "SWB5-023",
+            "name": "break_light_tie_by_arrival",
+            "file": "spec/jenevelle_v5/light_budget/mutants/break_light_tie_by_arrival.qnt",
+            "sha256": "c47fb546add9b3d2263930b5abcbfe39b5b6b8abdb22dfe217872d93f87e1257",
+            "target_invariant": "inv_light_selection_is_bounded_and_stable",
+            "expected_violations": [
+              "inv_light_selection_is_bounded_and_stable",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_light_selection_is_bounded_and_stable",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-027",
+            "name": "accept_one_extra_shadow_slice",
+            "file": "spec/jenevelle_v5/light_budget/mutants/accept_one_extra_shadow_slice.qnt",
+            "sha256": "f65503fc49a5a616a3a0003fc33db09befd4b9a35bc395f211432bd061da487f",
+            "target_invariant": "inv_oversized_shadow_is_refused",
+            "expected_violations": [
+              "inv_oversized_shadow_is_refused",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_oversized_shadow_is_refused",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-028",
+            "name": "schedule_shadow_read_before_write",
+            "file": "spec/jenevelle_v5/light_budget/mutants/schedule_shadow_read_before_write.qnt",
+            "sha256": "7109af842ff2d0fa8c377dc06050f8fda8fafaa42da061fc2ea99836e54aff69",
+            "target_invariant": "inv_shadow_writes_precede_reads",
+            "expected_violations": [
+              "inv_shadow_writes_precede_reads",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_shadow_writes_precede_reads",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          }
+        ]
+      },
+      {
+        "module": "environment_publication",
+        "file": "spec/jenevelle_v5/environment_publication/environment_publication.qnt",
+        "sha256": "771a724881fbf3d25dc0512a34dd1658dd0448dd7a7adb3460b912f3902b8758",
+        "ir_file": "spec/jenevelle_v5/environment_publication/environment_publication.ir.json",
+        "ir_sha256": "88bde7d187698a393a1ae8f77cbfa987991d9654e20e8e10ca8f2205da5c2d05",
+        "ordered_checks": [
+          "inv_active_environment_is_complete",
+          "inv_absent_hdr_uses_analytic_environment",
+          "inv_oversized_environment_bake_is_refused",
+          "inv_all"
+        ],
+        "base_safety_verdict": "passed",
+        "witness": {
+          "name": "wit_environment_publication",
+          "negated_invariant": "not_wit_environment_publication",
+          "reached": true,
+          "negated_verdict": "counterexample"
+        },
+        "mutants": [
+          {
+            "requirement": "SWB5-045",
+            "name": "activate_old_environment_generation",
+            "file": "spec/jenevelle_v5/environment_publication/mutants/activate_old_environment_generation.qnt",
+            "sha256": "2919342bc376d566a618be999dd436618ad809b830bde2d950935ccb4b2f78aa",
+            "target_invariant": "inv_active_environment_is_complete",
+            "expected_violations": [
+              "inv_active_environment_is_complete",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_active_environment_is_complete",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-046",
+            "name": "choose_blank_environment",
+            "file": "spec/jenevelle_v5/environment_publication/mutants/choose_blank_environment.qnt",
+            "sha256": "e2b1a16e1b054bca0addc2b52c7e6cf5e14fd8cc79a40d4f1d54d2b8a5f9bbbc",
+            "target_invariant": "inv_absent_hdr_uses_analytic_environment",
+            "expected_violations": [
+              "inv_absent_hdr_uses_analytic_environment",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_absent_hdr_uses_analytic_environment",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-047",
+            "name": "allocate_over_budget_environment",
+            "file": "spec/jenevelle_v5/environment_publication/mutants/allocate_over_budget_environment.qnt",
+            "sha256": "47375bcd950d058a0b486e12d797a16316faf3bd4b67d34c3e9171c605f3e20c",
+            "target_invariant": "inv_oversized_environment_bake_is_refused",
+            "expected_violations": [
+              "inv_oversized_environment_bake_is_refused",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_oversized_environment_bake_is_refused",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          }
+        ]
+      },
+      {
+        "module": "post_graph",
+        "file": "spec/jenevelle_v5/post_graph/post_graph.qnt",
+        "sha256": "4694323e9fff9f086d7dab3f4e25824993f7e6ac18201072b706bd7903e2a774",
+        "ir_file": "spec/jenevelle_v5/post_graph/post_graph.ir.json",
+        "ir_sha256": "ff730dda404f40d04b75913f55f38cd5b5d5501364e1c82b976fcbaae5e2a4e0",
+        "ordered_checks": [
+          "inv_selected_profile_is_supported",
+          "inv_post_reads_final_resolve",
+          "inv_graph_refuses_invalid_edges",
+          "inv_targets_share_generation",
+          "inv_all"
+        ],
+        "base_safety_verdict": "passed",
+        "witness": {
+          "name": "wit_post_graph",
+          "negated_invariant": "not_wit_post_graph",
+          "reached": true,
+          "negated_verdict": "counterexample"
+        },
+        "mutants": [
+          {
+            "requirement": "SWB5-061",
+            "name": "ignore_format_renderability",
+            "file": "spec/jenevelle_v5/post_graph/mutants/ignore_format_renderability.qnt",
+            "sha256": "23ed0e7bd6e4797c4af967c5ecbb976ecd8502422314483d57c4576b95770ccb",
+            "target_invariant": "inv_selected_profile_is_supported",
+            "expected_violations": [
+              "inv_selected_profile_is_supported",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_selected_profile_is_supported",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-062",
+            "name": "use_opaque_resolve_as_final",
+            "file": "spec/jenevelle_v5/post_graph/mutants/use_opaque_resolve_as_final.qnt",
+            "sha256": "d14ba606c36b0df8f50f33497e1071d66dca5c1f107395993b488449d4c1fcd2",
+            "target_invariant": "inv_post_reads_final_resolve",
+            "expected_violations": [
+              "inv_post_reads_final_resolve",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_post_reads_final_resolve",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-063",
+            "name": "admit_attachment_feedback",
+            "file": "spec/jenevelle_v5/post_graph/mutants/admit_attachment_feedback.qnt",
+            "sha256": "227479284268583a2bbe5437207d391ccd542525f9db67232345c228f112421a",
+            "target_invariant": "inv_graph_refuses_invalid_edges",
+            "expected_violations": [
+              "inv_graph_refuses_invalid_edges",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_graph_refuses_invalid_edges",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-072",
+            "name": "activate_stale_target_set",
+            "file": "spec/jenevelle_v5/post_graph/mutants/activate_stale_target_set.qnt",
+            "sha256": "3e84bf56ffdb83fa9e35e14f46dbfab9fd516027710ff7ff796a708395acef3e",
+            "target_invariant": "inv_targets_share_generation",
+            "expected_violations": [
+              "inv_targets_share_generation",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_targets_share_generation",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          }
+        ]
+      },
+      {
+        "module": "capture_pair",
+        "file": "spec/jenevelle_v5/capture_pair/capture_pair.qnt",
+        "sha256": "ebd65879958da93149f46d2373208b0a72fd69668ce8b4388f0097ffa6cbe2cf",
+        "ir_file": "spec/jenevelle_v5/capture_pair/capture_pair.ir.json",
+        "ir_sha256": "7d2bcedaba520e158ec93860d94806b12be3397b2956743d7427be3ab8b71fe6",
+        "ordered_checks": [
+          "inv_compared_capture_has_matching_identity",
+          "inv_sealed_tolerance_uses_reference_envelope",
+          "inv_all"
+        ],
+        "base_safety_verdict": "passed",
+        "witness": {
+          "name": "wit_capture_pair",
+          "negated_invariant": "not_wit_capture_pair",
+          "reached": true,
+          "negated_verdict": "counterexample"
+        },
+        "mutants": [
+          {
+            "requirement": "SWB5-068",
+            "name": "omit_capture_color_profile",
+            "file": "spec/jenevelle_v5/capture_pair/mutants/omit_capture_color_profile.qnt",
+            "sha256": "c2df921ac890f6c94098434e9ab44f273ac0a6f5a35f183f315e4a79cef1f712",
+            "target_invariant": "inv_compared_capture_has_matching_identity",
+            "expected_violations": [
+              "inv_compared_capture_has_matching_identity",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_compared_capture_has_matching_identity",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-070",
+            "name": "omit_cross_renderer_pair",
+            "file": "spec/jenevelle_v5/capture_pair/mutants/omit_cross_renderer_pair.qnt",
+            "sha256": "4863b253f142db3c4c6cbd046f56c909ea5fced1c74677f9582ebc987406e588",
+            "target_invariant": "inv_sealed_tolerance_uses_reference_envelope",
+            "expected_violations": [
+              "inv_sealed_tolerance_uses_reference_envelope",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_sealed_tolerance_uses_reference_envelope",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          }
+        ]
+      },
+      {
+        "module": "gpu_lifecycle",
+        "file": "spec/jenevelle_v5/gpu_lifecycle/gpu_lifecycle.qnt",
+        "sha256": "629363de45121549557a06c9f3c9100fcbc6937da5ba2fd7695f1aab39f009aa",
+        "ir_file": "spec/jenevelle_v5/gpu_lifecycle/gpu_lifecycle.ir.json",
+        "ir_sha256": "19d0f8220913786950ae03ed67056c88d78a590e62f57bd4b055b9331ec68f87",
+        "ordered_checks": [
+          "inv_recovery_preserves_snapshot",
+          "inv_submitted_handles_are_current",
+          "inv_startup_fallback_replaces_bound_canvas",
+          "inv_all"
+        ],
+        "base_safety_verdict": "passed",
+        "witness": {
+          "name": "wit_gpu_lifecycle",
+          "negated_invariant": "not_wit_gpu_lifecycle",
+          "reached": true,
+          "negated_verdict": "counterexample"
+        },
+        "mutants": [
+          {
+            "requirement": "SWB5-083",
+            "name": "reset_clip_during_recovery",
+            "file": "spec/jenevelle_v5/gpu_lifecycle/mutants/reset_clip_during_recovery.qnt",
+            "sha256": "a67e69e58c4cdba2442a0393a66ee51519c3c913669f8d8bacf14d2f481ecce4",
+            "target_invariant": "inv_recovery_preserves_snapshot",
+            "expected_violations": [
+              "inv_recovery_preserves_snapshot",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_recovery_preserves_snapshot",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-084",
+            "name": "submit_retired_generation",
+            "file": "spec/jenevelle_v5/gpu_lifecycle/mutants/submit_retired_generation.qnt",
+            "sha256": "eb159df1fb7933e5107b27b501ed3c16758e8609f5e0636f89d0edcf323bed14",
+            "target_invariant": "inv_submitted_handles_are_current",
+            "expected_violations": [
+              "inv_submitted_handles_are_current",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_submitted_handles_are_current",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-085",
+            "name": "reuse_webgpu_canvas_at_startup",
+            "file": "spec/jenevelle_v5/gpu_lifecycle/mutants/reuse_webgpu_canvas_at_startup.qnt",
+            "sha256": "124660030f214b718bb67264fcbc672e40b7d823d1ad435ffb6e379048fc9165",
+            "target_invariant": "inv_startup_fallback_replaces_bound_canvas",
+            "expected_violations": [
+              "inv_startup_fallback_replaces_bound_canvas",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_startup_fallback_replaces_bound_canvas",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          }
+        ]
+      },
+      {
+        "module": "cloud_evidence",
+        "file": "spec/jenevelle_v5/cloud_evidence/cloud_evidence.qnt",
+        "sha256": "9e626e660abd90ee95f0e02f7762dd1c249c24ce93c0dc5b0d68c75fe808c787",
+        "ir_file": "spec/jenevelle_v5/cloud_evidence/cloud_evidence.ir.json",
+        "ir_sha256": "58cb2a0f85db7137b50766f2eefdf8ad72d19faec1ecb067d456dd047da35929",
+        "ordered_checks": [
+          "inv_hardware_claim_has_observed_facts",
+          "inv_no_eligible_run_has_inconclusive_verdict",
+          "inv_invalid_credentials_block_unstarted_rows",
+          "inv_cloud_class_matches_observed_renderer",
+          "inv_terminal_matrix_keeps_all_cases",
+          "inv_all"
+        ],
+        "base_safety_verdict": "passed",
+        "witness": {
+          "name": "wit_cloud_evidence",
+          "negated_invariant": "not_wit_cloud_evidence",
+          "reached": true,
+          "negated_verdict": "counterexample"
+        },
+        "mutants": [
+          {
+            "requirement": "SWB5-081",
+            "name": "accept_hardware_without_graphics_record",
+            "file": "spec/jenevelle_v5/cloud_evidence/mutants/accept_hardware_without_graphics_record.qnt",
+            "sha256": "b7f9065d0252278f9a9b20334ee3a807e77ff64f3e3a2dbb1f5e65dc4d93f4c7",
+            "target_invariant": "inv_hardware_claim_has_observed_facts",
+            "expected_violations": [
+              "inv_hardware_claim_has_observed_facts",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_hardware_claim_has_observed_facts",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-088",
+            "name": "promote_software_to_native_pass",
+            "file": "spec/jenevelle_v5/cloud_evidence/mutants/promote_software_to_native_pass.qnt",
+            "sha256": "e6266c27996b038a5cb5d6f7dbab8df56c034bedb279d3877b1e86a2f8752899",
+            "target_invariant": "inv_no_eligible_run_has_inconclusive_verdict",
+            "expected_violations": [
+              "inv_no_eligible_run_has_inconclusive_verdict",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_no_eligible_run_has_inconclusive_verdict",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-102",
+            "name": "request_session_without_credentials",
+            "file": "spec/jenevelle_v5/cloud_evidence/mutants/request_session_without_credentials.qnt",
+            "sha256": "8f4c407884e67eea1f84664625700f15280431c66026d856044c778e287d547f",
+            "target_invariant": "inv_invalid_credentials_block_unstarted_rows",
+            "expected_violations": [
+              "inv_invalid_credentials_block_unstarted_rows",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_invalid_credentials_block_unstarted_rows",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-104",
+            "name": "classify_from_requested_gpu",
+            "file": "spec/jenevelle_v5/cloud_evidence/mutants/classify_from_requested_gpu.qnt",
+            "sha256": "92f7e0f01ffd6ee488357d8e6445422e180047ac61b3a2ab982601cf0516925f",
+            "target_invariant": "inv_cloud_class_matches_observed_renderer",
+            "expected_violations": [
+              "inv_cloud_class_matches_observed_renderer",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_cloud_class_matches_observed_renderer",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          },
+          {
+            "requirement": "SWB5-106",
+            "name": "drop_timed_out_matrix_row",
+            "file": "spec/jenevelle_v5/cloud_evidence/mutants/drop_timed_out_matrix_row.qnt",
+            "sha256": "c2efdd4db58691f60c10bf4d327e57bd66145ddc5bb8d770c2aa67539e275591",
+            "target_invariant": "inv_terminal_matrix_keeps_all_cases",
+            "expected_violations": [
+              "inv_terminal_matrix_keeps_all_cases",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_terminal_matrix_keeps_all_cases",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          }
+        ]
+      },
+      {
+        "module": "progressive_startup",
+        "file": "spec/jenevelle_v5/progressive_startup/progressive_startup.qnt",
+        "sha256": "f7cf007f82c52052272c91712795a07474ceb393eeb41ab0eaf7765d29c71d04",
+        "ir_file": "spec/jenevelle_v5/progressive_startup/progressive_startup.ir.json",
+        "ir_sha256": "548bfa9c41c2c2c1d3eca596f679f74af3136f3293802edfba116ab7c2a44edc",
+        "ordered_checks": [
+          "inv_gpu_work_follows_hydration",
+          "inv_all"
+        ],
+        "base_safety_verdict": "passed",
+        "witness": {
+          "name": "wit_progressive_startup",
+          "negated_invariant": "not_wit_progressive_startup",
+          "reached": true,
+          "negated_verdict": "counterexample"
+        },
+        "mutants": [
+          {
+            "requirement": "SWB5-123",
+            "name": "fetch_shader_before_hydration",
+            "file": "spec/jenevelle_v5/progressive_startup/mutants/fetch_shader_before_hydration.qnt",
+            "sha256": "66e974194b0ea96cb6f3d0a0c6f6c1d4c969e9359a3ba111bb7677a2dc410c07",
+            "target_invariant": "inv_gpu_work_follows_hydration",
+            "expected_violations": [
+              "inv_gpu_work_follows_hydration",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_gpu_work_follows_hydration",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          }
+        ]
+      },
+      {
+        "module": "evidence_gate",
+        "file": "spec/jenevelle_v5/evidence_gate/evidence_gate.qnt",
+        "sha256": "284e1986dae9dd57b998b1ffbd89988b85a528e0a62ef3c15288c28995a110c3",
+        "ir_file": "spec/jenevelle_v5/evidence_gate/evidence_gate.ir.json",
+        "ir_sha256": "22e1acc13df3a3b1bfebe4474eddebd9e5580f440c60d559ca8b2c3ba0801d0d",
+        "ordered_checks": [
+          "inv_evidence_scope_is_preserved",
+          "inv_all"
+        ],
+        "base_safety_verdict": "passed",
+        "witness": {
+          "name": "wit_evidence_gate",
+          "negated_invariant": "not_wit_evidence_gate",
+          "reached": true,
+          "negated_verdict": "counterexample"
+        },
+        "mutants": [
+          {
+            "requirement": "SWB5-127",
+            "name": "promote_model_receipt_to_implementation",
+            "file": "spec/jenevelle_v5/evidence_gate/mutants/promote_model_receipt_to_implementation.qnt",
+            "sha256": "8c777549f150ca2c26309e909c932fb107906c52fac00142c455607533922124",
+            "target_invariant": "inv_evidence_scope_is_preserved",
+            "expected_violations": [
+              "inv_evidence_scope_is_preserved",
+              "inv_all"
+            ],
+            "observed_violations": [
+              "inv_evidence_scope_is_preserved",
+              "inv_all"
+            ],
+            "non_target_spillover": 0,
+            "verdict": "counterexample"
+          }
+        ]
+      }
+    ]
+  },
+  "deferred_to_later_waves": [
+    "Veil 2.0 holds% proofs, proof veil bindings & source status transitions in obligations_v5.mars (N09-B / N09-B2)",
+    "spec/JenevelleV5Kernels.lean, spec/JenevelleProofAudit.lean, spec/ProofAudit.lean, spec/lakefile.toml (N09-B / N09-B2)"
+  ],
+  "mars_wave1_gate": {
+    "ledger": "openspec/changes/jenevelle-v5/obligations_v5.mars",
+    "ledger_sha256": "d8aa6286a496010edfc76dce5942f1bddcbc6ba7f1643501d692960ed88ffa60",
+    "check_command": "./bin/selune mars check openspec/changes/jenevelle-v5/obligations_v5.mars --fresh --exercise --strict-mutants --format json",
+    "check_json": "receipts/jenevelle-v5/n09/mars-check-wave1.json",
+    "check_json_sha256": "ac9ada1a72673fa948ab28288cdf3d57b444a11ce0a2aa51400d0134743808d5",
+    "check_ok": true,
+    "diagnostics_count": 0,
+    "coverage_command": "./bin/selune mars coverage openspec/changes/jenevelle-v5/obligations_v5.mars --fresh --json",
+    "coverage_json": "receipts/jenevelle-v5/n09/mars-coverage-wave1.json",
+    "coverage_json_sha256": "fe80711043c5e4c2dab83e42ac0bbf304fc1b2480c430eed6cdfd63969be7aeb",
+    "coverage_ok": true,
+    "total_sources": 62,
+    "covered_sources": 62,
+    "uncovered_sources_count": 0,
+    "stale_sources_count": 0,
+    "quint_blocks_pinned": 9,
+    "exercise_models_passed": 9,
+    "exercise_base_invariants_holding": 34,
+    "exercise_witnesses_reached": 9,
+    "exercise_mutants_total": 25,
+    "exercise_mutants_counterexample": 25,
+    "exercise_mutants_survived": 0,
+    "exercise_strict_violation_entries": 50,
+    "all_requirement_rows_status": "open",
+    "aggregate_conjunction_rows_added": [
+      "MaterialAdmissionAll",
+      "LightBudgetAll",
+      "EnvironmentPublicationAll",
+      "PostGraphAll",
+      "CapturePairAll",
+      "GpuLifecycleAll",
+      "CloudEvidenceAll"
+    ],
+    "verdict": "passed"
+  }
+}

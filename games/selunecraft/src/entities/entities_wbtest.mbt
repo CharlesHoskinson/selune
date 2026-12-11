@@ -524,3 +524,102 @@ test "SC2-SFX-002: combat distinguishes hurt_impact, combat_glance, combat_swing
   }
   assert_eq(tel_count2, 0)
 }
+
+///|
+test "RC7-AUDIO-001: adjacent mobs emit distinct non-zero AudioHint.entity_id" {
+  let w = @world.World::generate(42UL)
+  for x in 36..<=48 {
+    for z in 24..<=32 {
+      let _ = w.set_block(x, 30, z, @world.BLOCK_STONE)
+      for y in 31..<=35 {
+        let _ = w.set_block(x, y, z, @world.BLOCK_AIR)
+      }
+    }
+  }
+  let p = @physics.Player::spawn(w)
+  p.x = 44.5
+  p.y = 31.0
+  p.z = 28.5
+  let ew = EntityWorld::new(707UL)
+  let s1 = ew.spawn_mob(UmbraSlime, 40.5, 31.0, 28.5, health=10)
+  let s2 = ew.spawn_mob(UmbraSlime, 40.4, 31.0, 28.5, health=10)
+  assert_true(s1 >= 0 && s2 >= 0 && s1 != s2)
+  // Zero state_timer_ms so both slimes hop on the first chase tick
+  match ew.mobs[s1] {
+    Some(m) => m.state_timer_ms = 0
+    None => ()
+  }
+  match ew.mobs[s2] {
+    Some(m) => m.state_timer_ms = 0
+    None => ()
+  }
+  let v = @survival.Vitals::new()
+  let inv = @survival.Inventory::new()
+  let night = @survival.SkyState::new(tod=0.75)
+  let (_, hints) = ew.step(w, p, v, inv, Survival, night, 50)
+  let ids : Array[Int] = []
+  for h in hints {
+    if h.cue == "mob_slime" {
+      ids.push(h.entity_id)
+    }
+  }
+  assert_eq(ids.length(), 2)
+  assert_true(ids[0] > 0 && ids[1] > 0)
+  assert_true(ids[0] != ids[1])
+  assert_eq(ids[0], s1 + 1)
+  assert_eq(ids[1], s2 + 1)
+  // Non-mob miss swing hint defaults to entity_id == 0
+  let p_far = @physics.Player::spawn(w)
+  p_far.x = 10.0
+  p_far.y = 31.0
+  p_far.z = 10.0
+  let (_, miss_hint) = ew.player_melee_attack_cue(
+    p_far,
+    @survival.Empty,
+    world=w,
+  )
+  assert_eq(miss_hint.cue, "combat_swing")
+  assert_eq(miss_hint.entity_id, 0)
+}
+
+///|
+test "RC10-ENT-001: EntityWorld::step skip_items=true leaves dropped item physics & pickup untouched" {
+  let w = @world.World::generate(42UL)
+  let p = @physics.Player::spawn(w)
+  p.x = 40.5
+  p.y = 31.0
+  p.z = 40.5
+  let ew = EntityWorld::new(808UL)
+  let idx = ew.restore_item(
+    Cobblestone,
+    3,
+    0,
+    40.5,
+    31.5,
+    40.5,
+    0,
+    pickup_delay_ms=0,
+  )
+  assert_true(idx >= 0)
+  let v = @survival.Vitals::new()
+  let inv = @survival.Inventory::new()
+  let day = @survival.SkyState::new(tod=0.25)
+
+  // With skip_items=true, neither legacy gravity nor pickup touches the item
+  let _ = ew.step(w, p, v, inv, Survival, day, 50, skip_items=true)
+  assert_eq(ew.item_count, 1)
+  assert_eq(inv.total_count(Cobblestone), 0)
+  match ew.items[idx] {
+    Some(it) => {
+      assert_eq(it.y, 31.5)
+      assert_eq(it.vy, 0.0)
+      assert_eq(it.age_ms, 50)
+    }
+    None => abort("expected item to remain unpicked when skip_items=true")
+  }
+
+  // With default skip_items=false, legacy step picks up the item at player's feet
+  let _ = ew.step(w, p, v, inv, Survival, day, 50)
+  assert_eq(ew.item_count, 0)
+  assert_eq(inv.total_count(Cobblestone), 3)
+}

@@ -1,0 +1,62 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "anim-camera-cinematography",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "camera-cinematography"
+    ],
+    "supporting_triggers": [
+      "camera-framing-continuity",
+      "camera-constraint"
+    ],
+    "domain": "cinematography",
+    "stage": "review",
+    "rank": 25
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "camera_bookmark",
+    "projected_frames"
+  ],
+  "outputs": [
+    "camera-framing-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-CAM-01",
+      "metric": "subject_ndc_bounds_contained",
+      "unit": "bool",
+      "operator": "==",
+      "threshold": true,
+      "description": "Projected subject bounding box remains strictly inside declared camera NDC safe bounds."
+    },
+    {
+      "criterion_id": "CRIT-CAM-02",
+      "metric": "headroom_ratio_min",
+      "unit": "ratio",
+      "operator": ">=",
+      "threshold": 0.08,
+      "description": "Minimum normalized top headroom (1 - max_y) / 2 stays at or above 0.08."
+    },
+    {
+      "criterion_id": "CRIT-CAM-03",
+      "metric": "screen_direction_consistent",
+      "unit": "bool",
+      "operator": "==",
+      "threshold": true,
+      "description": "Subject horizontal screen travel preserves the declared screen direction without crossing the axis."
+    }
+  ]
+}

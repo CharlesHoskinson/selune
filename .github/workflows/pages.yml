@@ -6,18 +6,29 @@ on:
       - master
     paths:
       - "site/**"
-      - "games/selunecraft/src/launcher/**"
+      - "games/selunecraft/**"
+      - "libs/jenevelle/**"
+      - "scripts/verify-web-v3.mjs"
+      - "toolchain.lock"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "site/**"
+      - "games/selunecraft/**"
+      - "libs/jenevelle/**"
+      - "scripts/verify-web-v3.mjs"
+      - "toolchain.lock"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.event.pull_request.number) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -31,24 +42,57 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Rebuild launcher_mbt.mjs from source and verify shipped site modules
+      - name: Rebuild SelûneCraft v3 & launcher from source and verify static closure
         run: |
           set -euo pipefail
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
-          export PATH="${HOME}/.moon/bin:${PATH}"
-          moon update
-          (cd games/selunecraft && moon build --target js --release --deny-warn src/launcher)
-          LAUNCHER_JS="games/selunecraft/_build/js/release/build/hoskinson/selunecraft/src/launcher/launcher.js"
-          if [ ! -f "${LAUNCHER_JS}" ]; then
-            LAUNCHER_JS="games/selunecraft/_build/js/release/build/src/launcher/launcher.js"
-          fi
-          cp -f "${LAUNCHER_JS}" site/launcher_mbt.mjs
+          MOONBIT_VERSION="1.0.0-rc1+3c0520448"
+          MOONBIT_VERSION_ENC="${MOONBIT_VERSION//+/%2B}"
+          MOONBIT_BIN_SHA256="113527a9037fe12e463e6ac1e7698116bf703730243096328e4ac7e2774307c0"
+          MOONBIT_CORE_SHA256="a3f7d82f1195e28ad9aad7b9b8b4cbca490cbf8146b306a376ea3beba4173751"
+          LOCKED_TC="$(awk -F'"' '/^toolchain = "/ { print $2; exit }' toolchain.lock)"
+          test "${LOCKED_TC}" = "${MOONBIT_VERSION}" || {
+            echo "toolchain.lock mismatch: expected ${MOONBIT_VERSION}, got ${LOCKED_TC}" >&2
+            exit 1
+          }
+          MOON_HOME="${HOME}/.moon"
+          mkdir -p "${MOON_HOME}/lib"
+          MOONBIT_TGZ="$(mktemp)"
+          CORE_TGZ="$(mktemp)"
+          curl -fsSL "https://cli.moonbitlang.com/binaries/${MOONBIT_VERSION_ENC}/moonbit-linux-x86_64.tar.gz" -o "${MOONBIT_TGZ}"
+          curl -fsSL "https://cli.moonbitlang.com/cores/core-${MOONBIT_VERSION_ENC}.tar.gz" -o "${CORE_TGZ}"
+          printf '%s  %s\n' "${MOONBIT_BIN_SHA256}" "${MOONBIT_TGZ}" | sha256sum -c -
+          printf '%s  %s\n' "${MOONBIT_CORE_SHA256}" "${CORE_TGZ}" | sha256sum -c -
+          tar -xzf "${MOONBIT_TGZ}" -C "${MOON_HOME}"
+          ln -sfn moon "${MOON_HOME}/bin/moonx"
+          chmod +x "${MOON_HOME}/bin/"* "${MOON_HOME}/bin/internal/tcc"
+          tar -xzf "${CORE_TGZ}" -C "${MOON_HOME}/lib"
+          rm -f "${MOONBIT_TGZ:?}" "${CORE_TGZ:?}"
+          export PATH="${MOON_HOME}/bin:${PATH}"
+          moon -C "${MOON_HOME}/lib/core" bundle --warn-list -a --all
+          moon -C "${MOON_HOME}/lib/core" bundle --warn-list -a --target wasm-gc --quiet
+          moon version --all
+          LOCKED_MOONC="$(awk -F'"' '/^moonc = "/ { print $2; exit }' toolchain.lock)"
+          ACTUAL_MOONC="$(moonc -v)"
+          test "${ACTUAL_MOONC}" = "${LOCKED_MOONC}" || {
+            echo "moonc -v mismatch: expected '${LOCKED_MOONC}', got '${ACTUAL_MOONC}'" >&2
+            exit 1
+          }
+          ./games/selunecraft/build_web.sh
+          node scripts/verify-web-v3.mjs --static --strict-clean
           for req in \
             site/launcher_mbt.mjs \
             site/selunecraft-launcher.html \
             site/play/index.html \
+            site/play/index_wasm_gc.html \
+            site/play/selunecraft_app_mbt.mjs \
+            site/play/selunecraft_app_wasm_gc.wasm \
+            site/play/selunecraft_loader_v3.mjs \
+            site/play/selunecraft_worker_mbt.mjs \
+            site/play/selunecraft_worker_wasm_gc.wasm \
+            site/play/selune_wasm_gc_bridge_v3.mjs \
             site/play/selunecraft_mbt.mjs \
             site/play/selunecraft_wasm_gc.wasm \
+            site/play/assets/models/manifest.json \
             site/play/audio/manifest.json \
             site/play/audio/ost/manifest.json \
             site/silverfire/assets/silverfire-curve-poster.webp \
@@ -58,14 +102,23 @@ jobs:
             site/silverfire/curve/css/feature.css; do
             test -s "${req}" || { echo "Missing required Pages artifact: ${req}" >&2; exit 1; }
           done
+          for retired in \
+            atlas.js \
+            audio.js \
+            gen_worker.js \
+            main.js \
+            opfs_regions.js \
+            ui.js \
+            webgl.js; do
+            test ! -e "site/play/${retired}" || { echo "Retired legacy JS must not be shipped: site/play/${retired}" >&2; exit 1; }
+          done
           for mod in \
             site/launcher_mbt.mjs \
+            site/play/selunecraft_app_mbt.mjs \
+            site/play/selunecraft_loader_v3.mjs \
+            site/play/selunecraft_worker_mbt.mjs \
+            site/play/selune_wasm_gc_bridge_v3.mjs \
             site/play/selunecraft_mbt.mjs \
-            site/play/atlas.js \
-            site/play/audio.js \
-            site/play/webgl.js \
-            site/play/ui.js \
-            site/play/main.js \
             site/silverfire/curve/film/boot-explore.js \
             site/silverfire/curve/film/boot-film.js \
             site/silverfire/curve/film/boot-wonder.js \
@@ -74,21 +127,27 @@ jobs:
             node --check "${mod}"
           done
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
       - name: Upload static site artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
   deploy:
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
     steps:
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

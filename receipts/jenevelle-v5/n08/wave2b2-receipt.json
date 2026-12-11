@@ -1,0 +1,161 @@
+{
+  "schema": "jenevelle-v5-wave2b2-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "task_id": "N08-B2",
+  "owner": "N08",
+  "cell": "worker-08",
+  "wave": 2,
+  "timestamp_utc": "2026-12-07T04:47:00Z",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "scope": "wave2b2_local_webdriver_webkit_csp_redaction_and_teardown_controls",
+  "requirements_owned": [
+    "SWB5-101",
+    "SWB5-102",
+    "SWB5-103",
+    "SWB5-104",
+    "SWB5-105",
+    "SWB5-106"
+  ],
+  "live_sessions_started": 0,
+  "concurrency": 1,
+  "tool_versions": {
+    "node": "v26.13.1",
+    "local_playwright_webkit": "WebKit 27.2"
+  },
+  "or05_host_coupling_hits": 0,
+  "wd_attr_002_hits": 0,
+  "python_files_under_grant": 0,
+  "host_agnostic_or05": {
+    "compliant": true,
+    "credential_source": "injected_process_env_only",
+    "credential_env_vars": [
+      "BROWSERSTACK_USERNAME",
+      "BROWSERSTACK_ACCESS_KEY"
+    ],
+    "or05_host_coupling_hits": 0
+  },
+  "shared_frozen_inputs_verified": {
+    "tools/jenevelle-v5-qa/shader/abi-descriptor.json": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146",
+    "tools/jenevelle-v5-qa/browser-harness.mjs": "446365c984eae2098127ee0aba098a4bac893dbe01b8ef42f06320100b988fb1",
+    "tools/jenevelle-v5-qa/server.mjs": "55d9818e248b6dcd3e40f6dc4f9f7b3d40d18ea44a8436c2d7ad70c23d2d3e4a"
+  },
+  "files_sha256": {
+    "tools/jenevelle-v5-browserstack/matrix-plan.json": "8b1feb37bb74db6cecd5df0c8de0275ba68af33bcb4491b292be5e55e34a45ac",
+    "tools/jenevelle-v5-browserstack/csp-capture-contract.json": "ada944ec58fbbc64ac46f89e454c6568fa5871417df2b930c84e0a3f859136db",
+    "tools/jenevelle-v5-browserstack/launcher-seam.mjs": "6504d1bdcb5362c62d48b8056cc1afac5cfa988f840a87912a2a67cadcdfa1d1",
+    "tools/jenevelle-v5-browserstack/local-tunnel-sentinel.mjs": "95fe422b153531a748edb350ed73c968e095a460b8cfe62b8f3a58320101968d",
+    "tools/jenevelle-v5-browserstack/webdriver-client.mjs": "8550b35c25298f3dd35114f12aa493d86c5ede483bb02b12a053018531be9508",
+    "tools/jenevelle-v5-browserstack/run-cloud-matrix.mjs": "b27fa633a7ff46d2f7417a634cfb18b8ed014c880a8da64aa60e610868d78bba",
+    "tools/jenevelle-v5-browserstack/run.mjs": "4e8bde31dd6df9e9ac6a2ad0870483122f7b7fea3b204c49160ec573cdbfd546",
+    "tools/jenevelle-v5-browserstack/run-wave2b2-controls.mjs": "98953cc1945dcb4a6f014fbecf117855c098cc618cee92b5efa4b3c67f1e39a7",
+    "openspec/changes/jenevelle-v5/checks/acceptance/browserstack-cross-os-gpu-matrix": "0b0489fa1f34e721b646ad897e50d74e378de82e82511b6a001b7fa4a038ffad"
+  },
+  "artifacts": [
+    {
+      "path": "tools/jenevelle-v5-browserstack/matrix-plan.json",
+      "bytes": 16409,
+      "sha256": "8b1feb37bb74db6cecd5df0c8de0275ba68af33bcb4491b292be5e55e34a45ac"
+    },
+    {
+      "path": "tools/jenevelle-v5-browserstack/csp-capture-contract.json",
+      "bytes": 10923,
+      "sha256": "ada944ec58fbbc64ac46f89e454c6568fa5871417df2b930c84e0a3f859136db"
+    },
+    {
+      "path": "tools/jenevelle-v5-browserstack/launcher-seam.mjs",
+      "bytes": 69375,
+      "sha256": "6504d1bdcb5362c62d48b8056cc1afac5cfa988f840a87912a2a67cadcdfa1d1"
+    },
+    {
+      "path": "tools/jenevelle-v5-browserstack/local-tunnel-sentinel.mjs",
+      "bytes": 8668,
+      "sha256": "95fe422b153531a748edb350ed73c968e095a460b8cfe62b8f3a58320101968d"
+    },
+    {
+      "path": "tools/jenevelle-v5-browserstack/webdriver-client.mjs",
+      "bytes": 10215,
+      "sha256": "8550b35c25298f3dd35114f12aa493d86c5ede483bb02b12a053018531be9508"
+    },
+    {
+      "path": "tools/jenevelle-v5-browserstack/run-cloud-matrix.mjs",
+      "bytes": 76712,
+      "sha256": "b27fa633a7ff46d2f7417a634cfb18b8ed014c880a8da64aa60e610868d78bba"
+    },
+    {
+      "path": "tools/jenevelle-v5-browserstack/run.mjs",
+      "bytes": 715,
+      "sha256": "4e8bde31dd6df9e9ac6a2ad0870483122f7b7fea3b204c49160ec573cdbfd546"
+    },
+    {
+      "path": "tools/jenevelle-v5-browserstack/run-wave2b2-controls.mjs",
+      "bytes": 30612,
+      "sha256": "98953cc1945dcb4a6f014fbecf117855c098cc618cee92b5efa4b3c67f1e39a7"
+    },
+    {
+      "path": "openspec/changes/jenevelle-v5/checks/acceptance/browserstack-cross-os-gpu-matrix",
+      "bytes": 3109,
+      "sha256": "0b0489fa1f34e721b646ad897e50d74e378de82e82511b6a001b7fa4a038ffad"
+    }
+  ],
+  "verification": {
+    "memory_scope": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512",
+    "wave2b2_controls": {
+      "command": "node tools/jenevelle-v5-browserstack/run-wave2b2-controls.mjs",
+      "exit_code": 0,
+      "offline_only": true,
+      "live_sessions_started": 0,
+      "total_controls": 4,
+      "passed_controls": 4,
+      "failed_controls": 0,
+      "verdict": "passed",
+      "local_webkit_live_observation": {
+        "executed": true,
+        "browser_version": "WebKit 27.2",
+        "clean_animated_pre_events": 0,
+        "clean_animated_post_tool_injected_style_events": 1,
+        "clean_animated_application_verdict": "passed",
+        "clean_animated_pixel_diff_bytes": 192,
+        "clean_animated_screenshot_sha256": "37beed75dce00daff1cbb26c3d81670420289f5cb4dea5ba70cc3eab67d88b5c",
+        "app_inline_style_pre_events": 2,
+        "app_inline_style_verdict": "failed",
+        "weakened_unsafe_inline_verdict": "failed",
+        "static_frame_application_verdict": "passed",
+        "static_frame_pixel_verdict": "failed"
+      },
+      "controls": [
+        {
+          "id": "W2B2-01-webdriver-spec-r2-l02-and-teardown",
+          "requirements": ["SWB5-105", "SWB5-106"],
+          "verdict": "passed"
+        },
+        {
+          "id": "W2B2-02-local-webkit-strict-csp-controls",
+          "requirements": ["SWB5-105"],
+          "verdict": "passed"
+        },
+        {
+          "id": "W2B2-03-secret-redaction-and-leaking-mutants",
+          "requirements": ["SWB5-101"],
+          "verdict": "passed"
+        },
+        {
+          "id": "W2B2-04-completeness-concurrency-blocked-and-emulated-ios",
+          "requirements": ["SWB5-102", "SWB5-103", "SWB5-104", "SWB5-106"],
+          "verdict": "passed"
+        }
+      ]
+    },
+    "requirement_checks": {
+      "SWB5-101": { "exit_code": 0, "verdict": "passed", "live_sessions_started": 0 },
+      "SWB5-102": { "exit_code": 0, "verdict": "passed", "live_sessions_started": 0 },
+      "SWB5-103": { "exit_code": 0, "verdict": "passed", "live_sessions_started": 0 },
+      "SWB5-104": { "exit_code": 69, "verdict": "unknown", "wave2b2_local_controls_verdict": "passed", "live_sessions_started": 0 },
+      "SWB5-105": { "exit_code": 69, "verdict": "unknown", "wave2b2_local_controls_verdict": "passed", "live_sessions_started": 0 },
+      "SWB5-106": { "exit_code": 69, "verdict": "unknown", "wave2b2_local_controls_verdict": "passed", "live_sessions_started": 0 }
+    }
+  },
+  "verdict": "passed",
+  "evidence_tier": "L0"
+}

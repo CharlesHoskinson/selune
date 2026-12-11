@@ -1,0 +1,460 @@
+{
+  "schema": "jenevelle-v4-worker-receipt/2",
+  "run_id": "jenevelle-v4-impl-20261206",
+  "task_id": "R4-N01-PROVENANCE",
+  "prior_task_ids": [
+    "V4-N01-BENCH",
+    "V4-N01-BROWSER-CLOSE",
+    "R2-N01-BENCH",
+    "R2-N01-SYNC",
+    "R3-N01-PROVENANCE"
+  ],
+  "cell_id": "worker-01",
+  "worker_role": "N01",
+  "generated_utc": "2026-12-07T00:22:20.256Z",
+  "git_commit": "0fbc051a2ec96392afa907c74c3f02042626009f",
+  "git_tree": "36a7cf474c61ae151cbaeea111ba21e0ea3c1205",
+  "source_digest": "00d13c73a7db89a739692d4385646ad1f2ea52ab4d2a6eed3ebe0361ae5bf9a9",
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "remediation_closed": {
+    "R4-N01-PROVENANCE": {
+      "status": "passed",
+      "rc4_cdp_trace_sha256_pinned": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
+      "phase0_decision_ref_sha256": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
+      "phase0_results_ref_sha256": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
+      "real_glb_sha256_pinned": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+      "execution_target_pinned": "wasm-gc+moonbit-js-worker+webgl2",
+      "live_ref_digest_enforced_in": [
+        "SWB4-062",
+        "SWB4-064",
+        "SWB4-066"
+      ],
+      "stale_browser_telemetry_ref_negative_control_rejected": true
+    },
+    "R1-H05": {
+      "status": "passed",
+      "strict_baseline_fallback_enforced": true,
+      "slower_eligible_candidate_probe": {
+        "passed": true,
+        "probe_inputs_ms": {
+          "plain_js": 1,
+          "moonbit_wasm_gc": 2,
+          "moonbit_wasm": 2.5,
+          "moonbit_js": 3
+        },
+        "selected_backend": "plain_js",
+        "fallback_to_baseline": true,
+        "speedup_vs_plain_js": 1,
+        "selection_rule": "baseline_fallback_no_eligible_moonbit_faster_than_plain_js",
+        "best_rejected_moonbit": {
+          "backend": "moonbit_wasm_gc",
+          "cpu_staging_frame_p50_ms": 2,
+          "speedup_vs_plain_js": 0.5,
+          "reason": "slower_than_or_equal_to_plain_js_baseline"
+        }
+      },
+      "measurement_scope": "cpu_staging_and_pack_harness",
+      "timing_method": "paired_per_sample_wall_clock"
+    },
+    "SWB4-065_RC4_loader": {
+      "status": "passed",
+      "v3_inherited_roots_labeled": [
+        "site/play",
+        "games/selunecraft/web"
+      ],
+      "v4_browser_loader_closure": {
+        "scope": "v4_browser_qa_loader_closure",
+        "present": true,
+        "ok": true,
+        "assets_dir": "tools/jenevelle-v4-browser-qa/assets",
+        "budget_bytes": 16384,
+        "loader_module_count": 3,
+        "sum_raw_bytes": 69667,
+        "sum_brotli_q11_w22_bytes": 16237,
+        "within_budget": true,
+        "worker_bootstraps_discovered": [
+          "tools/jenevelle-v4-browser-qa/assets/decode-worker.mjs"
+        ],
+        "loader_modules": [
+          {
+            "file": "tools/jenevelle-v4-browser-qa/assets/decode-worker.mjs",
+            "basename": "decode-worker.mjs",
+            "via": "worker_bootstrap",
+            "kind": "v4_loader_or_worker_js",
+            "raw_bytes": 5852,
+            "brotli_q11_w22_bytes": 1875,
+            "sha256": "46c7cf11ab0f153bfb5b77ca03e834f9778f6433b4491a5d64f0a45768482038"
+          },
+          {
+            "file": "tools/jenevelle-v4-browser-qa/assets/neg-early-boot.mjs",
+            "basename": "neg-early-boot.mjs",
+            "via": "assets_dir_module",
+            "kind": "v4_loader_or_worker_js",
+            "raw_bytes": 987,
+            "brotli_q11_w22_bytes": 452,
+            "sha256": "14346c3635dd914ea411d522375ac3bdecdf87cb509b7cb2cc4dcc083015f263"
+          },
+          {
+            "file": "tools/jenevelle-v4-browser-qa/assets/shell-runtime.mjs",
+            "basename": "shell-runtime.mjs",
+            "via": "v4_shell_entry",
+            "kind": "v4_loader_or_worker_js",
+            "raw_bytes": 62828,
+            "brotli_q11_w22_bytes": 13910,
+            "sha256": "13c72a558bf662063db86b75bbaa69ac9c464d631277edf7d936e788c9bc7918"
+          }
+        ],
+        "compiled_moonbit_bundles": [],
+        "violations": []
+      }
+    },
+    "WD-MBTI-001": {
+      "status": "passed",
+      "pkg_generated_mbti_sha256": "764df9fdd856b4989d7d2ea36294277dcbede63b494f9b8e7121b4adee4d24ea",
+      "selune_mbti_refresh_dry_run_flags_v4_bench": false
+    }
+  },
+  "requirements": {
+    "SWB4-061": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0,
+      "scope": "cpu_staging_and_pack_harness"
+    },
+    "SWB4-062": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0,
+      "scope": "cpu_staging_and_pack_harness",
+      "slower_candidate_fallback_verified": true,
+      "browser_telemetry_pin_verified": true
+    },
+    "SWB4-063": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0,
+      "scope": "cpu_staging_and_pack_harness",
+      "timing_method": "paired_per_sample_wall_clock"
+    },
+    "SWB4-064": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0,
+      "schema": "jenevelle-v4-cdp-trace/2",
+      "browser": {
+        "name": "brave",
+        "version": "Brave 158.1.100.62 (Chromium 158.0.8127.108)",
+        "engine": "chromium"
+      },
+      "execution_target": "wasm-gc+moonbit-js-worker+webgl2",
+      "real_glb_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+      "wasm_runtime_sha256": "5c3616efe3ef269bf9f8b5095887e3c1c9b543fe9227a16d57b0ab95b95a2e85",
+      "live_trace_verdict": "passed",
+      "n10_trace_path": "target/visual-qa/cdp-trace.json",
+      "n10_trace_sha256": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
+      "phase0_ref_pins_verified": true
+    },
+    "SWB4-065": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0,
+      "v3_inherited_roots_ok": true,
+      "v4_loader_module_count": 3,
+      "v4_loader_brotli_bytes": 16237,
+      "budget_bytes": 16384,
+      "v4_loader_modules": [
+        {
+          "file": "tools/jenevelle-v4-browser-qa/assets/decode-worker.mjs",
+          "raw_bytes": 5852,
+          "brotli_q11_w22_bytes": 1875,
+          "sha256": "46c7cf11ab0f153bfb5b77ca03e834f9778f6433b4491a5d64f0a45768482038"
+        },
+        {
+          "file": "tools/jenevelle-v4-browser-qa/assets/neg-early-boot.mjs",
+          "raw_bytes": 987,
+          "brotli_q11_w22_bytes": 452,
+          "sha256": "14346c3635dd914ea411d522375ac3bdecdf87cb509b7cb2cc4dcc083015f263"
+        },
+        {
+          "file": "tools/jenevelle-v4-browser-qa/assets/shell-runtime.mjs",
+          "raw_bytes": 62828,
+          "brotli_q11_w22_bytes": 13910,
+          "sha256": "13c72a558bf662063db86b75bbaa69ac9c464d631277edf7d936e788c9bc7918"
+        }
+      ]
+    },
+    "SWB4-066": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0,
+      "slower_candidate_fallback_verified": true,
+      "browser_telemetry_pin_verified": true
+    },
+    "SWB4-067": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0
+    },
+    "SWB4-068": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0,
+      "schema": "jenevelle-v4-browser-matrix/2",
+      "live_matrix_totals": {
+        "executed": 156,
+        "passed": 156,
+        "failed": 0,
+        "screenshots_saved": 39
+      },
+      "n10_matrix_path": "target/visual-qa/matrix-results.json",
+      "n10_matrix_sha256": "ea4535a66593a71ce655b4ea2bdf1a253eb4f3ba56d157af00ff10ac7aa7a31e",
+      "n10_matrix_totals": {
+        "executed": 156,
+        "passed": 156,
+        "failed": 0,
+        "screenshots_saved": 39
+      },
+      "browsers_passed": [
+        "brave:39/39",
+        "chromium:39/39",
+        "firefox:39/39",
+        "webkit:39/39"
+      ],
+      "webgpu_context_lock_probe_and_d5_refusals_verified": true
+    }
+  },
+  "phase0_decision_summary": {
+    "decision_file": "libs/jenevelle/v4_bench/phase0-decision.json",
+    "decision_sha256": "613b99c84ae2c1917339a095b762a3d238c6441d4d642bd217ad722de96718a7",
+    "results_file": "libs/jenevelle/v4_bench/phase0-bench-results.json",
+    "results_sha256": "16750290d6d79b893fc7d6c595acb2ccbae3ba9183cfd83082fc1c694243525d",
+    "measurement_scope": "cpu_staging_and_pack_harness",
+    "timing_method": "paired_per_sample_wall_clock",
+    "byte_producer": "wasm_gc_exported_linear_memory_slab",
+    "transport_default": "transfer-backed",
+    "transport_isolated_opt_in": "shared",
+    "browser_gpu_telemetry_ref_sha256": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
+    "kernel_targets": {
+      "w1_hierarchy_10k": {
+        "selected_backend": "moonbit_wasm_gc",
+        "fallback_to_baseline": false,
+        "paired_cpu_staging_frame_p50_ms": 0.3883,
+        "baseline_plain_js_p50_ms": 0.6519,
+        "speedup_vs_plain_js": 1.679
+      },
+      "w2_skinning_100rigs": {
+        "selected_backend": "moonbit_wasm_gc",
+        "fallback_to_baseline": false,
+        "paired_cpu_staging_frame_p50_ms": 0.2678,
+        "baseline_plain_js_p50_ms": 0.4889,
+        "speedup_vs_plain_js": 1.826
+      },
+      "w3_voxel_mesh_64": {
+        "selected_backend": "moonbit_wasm_gc",
+        "fallback_to_baseline": false,
+        "paired_cpu_staging_frame_p50_ms": 1.801,
+        "baseline_plain_js_p50_ms": 2.4592,
+        "speedup_vs_plain_js": 1.365
+      },
+      "w4_particles_100k": {
+        "selected_backend": "moonbit_wasm_gc",
+        "fallback_to_baseline": false,
+        "paired_cpu_staging_frame_p50_ms": 0.4346,
+        "baseline_plain_js_p50_ms": 0.7211,
+        "speedup_vs_plain_js": 1.659
+      }
+    }
+  },
+  "commands_run": [
+    {
+      "cmd": "moon check --frozen --deny-warn --target js|native|wasm-gc|wasm --target-dir /home/charl/.cache/ai-scratch/v4-r4-n01 v4_bench",
+      "exit_code": 0
+    },
+    {
+      "cmd": "moon test --frozen --deny-warn --target js|native|wasm-gc|wasm --target-dir /home/charl/.cache/ai-scratch/v4-r4-n01 -p hoskinson/jenevelle/v4_bench",
+      "exit_code": 0,
+      "total_tests_per_target": 6,
+      "passed_total": 24,
+      "failed_total": 0
+    },
+    {
+      "cmd": "moon build --frozen --deny-warn --release --target js|wasm-gc|wasm --target-dir /home/charl/.cache/ai-scratch/v4-r4-n01 v4_bench",
+      "exit_code": 0
+    },
+    {
+      "cmd": "node libs/jenevelle/v4_bench/bench_runner.mjs --mode all --build-dir /home/charl/.cache/ai-scratch/v4-r4-n01 --samples 30 --warmup 5",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-061",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-062",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-063",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-064",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-065",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-066",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-067",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-068",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-999",
+      "exit_code": 64
+    },
+    {
+      "cmd": "/home/charl/code/selune/bin/selune mbti-refresh --dry-run (0 hits for v4_bench)",
+      "exit_code": 0
+    }
+  ],
+  "positive_controls": {
+    "moonbit_unit_tests_total_passed": 24,
+    "phase0_workload_target_cells_equivalent": 16,
+    "paired_per_sample_timing_verified": true,
+    "staging_probe_usable_paths_verified": 4,
+    "v3_inherited_loader_roots_verified": 2,
+    "v4_browser_loader_modules_verified": 3,
+    "browser_cdp_profiles_verified": 2,
+    "browser_cdp_real_wasm_gc_and_glb_verified": true,
+    "phase0_browser_telemetry_ref_pins_verified": true,
+    "browser_matrix_cases_live_passed": "156/156",
+    "browser_matrix_cases_n10_passed": "156/156",
+    "browser_matrix_screenshots_sha256_verified": 39,
+    "acceptance_requirements_passed": [
+      "SWB4-061",
+      "SWB4-062",
+      "SWB4-063",
+      "SWB4-064",
+      "SWB4-065",
+      "SWB4-066",
+      "SWB4-067",
+      "SWB4-068"
+    ]
+  },
+  "negative_controls": {
+    "moonbit_comparator_divergence_and_nan_refused": true,
+    "SWB4_061_injected_divergence_detected_all_4_workloads": true,
+    "SWB4_061_scene_change_excluded": true,
+    "SWB4_061_skipped_target_excluded": true,
+    "SWB4_062_faster_incorrect_candidate_refused": true,
+    "SWB4_062_faster_omitted_upload_candidate_refused": true,
+    "SWB4_062_slower_eligible_candidate_fallback_to_baseline": true,
+    "SWB4_062_stale_browser_telemetry_ref_rejected": true,
+    "SWB4_063_omitted_upload_path_detected": true,
+    "SWB4_064_missing_paint_marker_rejected": true,
+    "SWB4_064_missing_clip_switch_marker_rejected": true,
+    "SWB4_064_uninstantiated_wasm_rejected": true,
+    "SWB4_064_failed_glb_decode_rejected": true,
+    "SWB4_064_stale_phase0_browser_ref_rejected": true,
+    "SWB4_065_oversized_loader_rejected": true,
+    "SWB4_065_omitted_worker_bootstrap_rejected": true,
+    "SWB4_066_stale_scene_revision_detected": true,
+    "SWB4_066_stale_browser_telemetry_ref_rejected": true,
+    "SWB4_066_slower_eligible_candidate_fallback_verified": true,
+    "SWB4_067_opaque_gc_array_direct_view_excluded": true,
+    "SWB4_068_screenshot_only_rejected": true,
+    "SWB4_068_omitted_phone_case_rejected": true,
+    "SWB4_068_omitted_browser_rejected": true,
+    "SWB4_068_omitted_webgpu_case_rejected": true,
+    "unknown_requirement_id_rejected_exit_64": true,
+    "total_negative_controls_verified": 25
+  },
+  "files_written": [
+    {
+      "path": "libs/jenevelle/v4_bench/moon.pkg",
+      "bytes": 446,
+      "sha256": "3206ce2510a8b77426123b7a9eb4759cf09ad27b57031e8928fa0655fb39346f"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/slab_native.mbt",
+      "bytes": 1680,
+      "sha256": "1d0e115282b4d7cb4e4586fc385f6f9a4a9abe18e8513f3c079fb8133389bb9b"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/slab_js.mbt",
+      "bytes": 2305,
+      "sha256": "f0c663025873b7dccf8a7420f787888579836f74e379edca390184917d1a3874"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/slab_wasm_gc.mbt",
+      "bytes": 2825,
+      "sha256": "1d2c4948c1d9db8e37390876a27ecaf59e6a0f4a9ce899f6bfded300c01c9cbc"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/slab_wasm.mbt",
+      "bytes": 2169,
+      "sha256": "900932fe615d4e1032dec3d1cfdd8d88fd650c67a9879c9a93b150096bb22673"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/math.mbt",
+      "bytes": 7677,
+      "sha256": "035d18e0b7bf7f6cf61fb9eef22f4babd07e5b9c055af572b2bdf83ab8a3ebee"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/workloads.mbt",
+      "bytes": 43221,
+      "sha256": "b2abad691a1d32a51134520c79e81520174fddf88da490944b961de9e6f5416e"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/exports.mbt",
+      "bytes": 2928,
+      "sha256": "36cd5f8a4853a11fbbc3bfd88429b7764928afee183a6c4ebb7dfacbb57100bd"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/v4_bench_test.mbt",
+      "bytes": 5595,
+      "sha256": "99d321e43283d61eb2b9c710f05ef7859fad03fde7132ffd9009d9522d3d2118"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/pkg.generated.mbti",
+      "bytes": 3815,
+      "sha256": "764df9fdd856b4989d7d2ea36294277dcbede63b494f9b8e7121b4adee4d24ea"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/bench_runner.mjs",
+      "bytes": 120396,
+      "sha256": "04382e9070a5e3ec89d70a678697706e26c9829b29d1781774181dd7988d4b4a"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/browser_qa_validator.mjs",
+      "bytes": 20757,
+      "sha256": "5d8912587be9abd383e45a4a42331b98c2b4fe039b32a29c29edbeb8c64ee162"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/phase0-bench-results.json",
+      "bytes": 98803,
+      "sha256": "16750290d6d79b893fc7d6c595acb2ccbae3ba9183cfd83082fc1c694243525d"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/phase0-decision.json",
+      "bytes": 12084,
+      "sha256": "613b99c84ae2c1917339a095b762a3d238c6441d4d642bd217ad722de96718a7"
+    },
+    {
+      "path": "openspec/changes/jenevelle-v4/checks/acceptance/runtime-performance",
+      "bytes": 3100,
+      "sha256": "224897e3a0b8e1c52d6a181895a3c13b763c25128721af383b85f425a1ad5444"
+    }
+  ],
+  "open_items": []
+}

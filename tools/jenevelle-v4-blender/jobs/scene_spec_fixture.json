@@ -1,0 +1,254 @@
+{
+  "schema_version": "jenevelle.scene_spec.v4",
+  "scene_revision": "rev-0001",
+  "clip_id": "walk_cycle_01",
+  "rate": {
+    "num": 24,
+    "den": 1
+  },
+  "seed": 42,
+  "assets": [
+    {
+      "asset_id": "asymmetric_rig_palette_v1",
+      "rel_path": "assets/asymmetric_rig_palette.json",
+      "sha256": "8917af50c84aadd19206cd1a4aa5e13753fed25873700966763a7716a0331a39"
+    }
+  ],
+  "rigs": [
+    {
+      "rig_id": "RigPrimary",
+      "mesh_object": "RigPrimaryMesh",
+      "asymmetric": true,
+      "bones": [
+        "root",
+        "spine_upper",
+        "arm_right_asym"
+      ]
+    },
+    {
+      "rig_id": "RigSecondary",
+      "mesh_object": "RigSecondaryMesh",
+      "asymmetric": false,
+      "bones": [
+        "sec_root",
+        "beacon_tip"
+      ]
+    }
+  ],
+  "camera": {
+    "name": "MainShotCam",
+    "location": [
+      2.2,
+      -3.6,
+      1.85
+    ],
+    "rotation_deg": [
+      74,
+      0,
+      31
+    ],
+    "lens_mm": 50,
+    "clip_start": 0.1,
+    "clip_end": 100
+  },
+  "shots": [
+    {
+      "shot_id": "shot_01_asymmetric_walk",
+      "camera": "MainShotCam",
+      "clip_id": "walk_cycle_01",
+      "frame_start": 1,
+      "frame_end": 25
+    }
+  ],
+  "clips": [
+    {
+      "clip_id": "walk_cycle_01",
+      "action_name": "Act_WalkCycle01",
+      "layer_name": "BaseLayer",
+      "rate": {
+        "num": 24,
+        "den": 1
+      },
+      "slots": [
+        {
+          "slot_identifier": "OBRigPrimary",
+          "slot_name_display": "RigPrimary",
+          "target_id_type": "OBJECT",
+          "target_name": "RigPrimary",
+          "channels": [
+            {
+              "data_path": "pose.bones[\"root\"].location",
+              "array_index": 2,
+              "seed_scale": 1,
+              "keyframes": [
+                [
+                  1,
+                  0
+                ],
+                [
+                  7,
+                  0.08
+                ],
+                [
+                  13,
+                  0
+                ],
+                [
+                  19,
+                  0.08
+                ],
+                [
+                  25,
+                  0
+                ]
+              ]
+            },
+            {
+              "data_path": "pose.bones[\"spine_upper\"].rotation_euler",
+              "array_index": 1,
+              "seed_scale": 0.5,
+              "keyframes": [
+                [
+                  1,
+                  -0.12
+                ],
+                [
+                  13,
+                  0.14
+                ],
+                [
+                  25,
+                  -0.12
+                ]
+              ]
+            },
+            {
+              "data_path": "pose.bones[\"arm_right_asym\"].rotation_euler",
+              "array_index": 2,
+              "seed_scale": 1.25,
+              "keyframes": [
+                [
+                  1,
+                  0.05
+                ],
+                [
+                  9,
+                  0.62
+                ],
+                [
+                  17,
+                  -0.35
+                ],
+                [
+                  25,
+                  0.05
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot_identifier": "OBRigSecondary",
+          "slot_name_display": "RigSecondary",
+          "target_id_type": "OBJECT",
+          "target_name": "RigSecondary",
+          "channels": [
+            {
+              "data_path": "location",
+              "array_index": 2,
+              "seed_scale": 0.35,
+              "keyframes": [
+                [
+                  1,
+                  0
+                ],
+                [
+                  13,
+                  0.22
+                ],
+                [
+                  25,
+                  0
+                ]
+              ]
+            },
+            {
+              "data_path": "pose.bones[\"beacon_tip\"].rotation_euler",
+              "array_index": 0,
+              "seed_scale": 0.75,
+              "keyframes": [
+                [
+                  1,
+                  0
+                ],
+                [
+                  13,
+                  0.45
+                ],
+                [
+                  25,
+                  0
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot_identifier": "OBSharedTarget",
+          "slot_name_display": "SharedTarget",
+          "target_id_type": "OBJECT",
+          "target_name": "SharedTarget",
+          "channels": [
+            {
+              "data_path": "location",
+              "array_index": 0,
+              "seed_scale": 0,
+              "keyframes": [
+                [
+                  1,
+                  0.6
+                ],
+                [
+                  13,
+                  0.95
+                ],
+                [
+                  25,
+                  0.6
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot_identifier": "CASharedTarget",
+          "slot_name_display": "SharedTarget",
+          "target_id_type": "CAMERA",
+          "target_name": "SharedTarget",
+          "channels": [
+            {
+              "data_path": "lens",
+              "array_index": 0,
+              "seed_scale": 0,
+              "keyframes": [
+                [
+                  1,
+                  35
+                ],
+                [
+                  13,
+                  48
+                ],
+                [
+                  25,
+                  35
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "input_digest": "sha256:e0b0489972ea0dcc59b4a9208f094ade7d83dba9ba3888a0cf504964bbd5df19"
+}

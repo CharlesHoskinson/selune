@@ -1,0 +1,189 @@
+{
+  "schema": "jenevelle-v4-receipt/1",
+  "run_id": "jenevelle-v4-impl-20261206",
+  "task_id": "R4-N09-DURABILITY",
+  "cell_id": "worker-09",
+  "audit_findings_closed": [
+    "R1-H06",
+    "R2-C01",
+    "R2-H05",
+    "R3-H01"
+  ],
+  "capability": "gltf-export-and-validation",
+  "requirements_covered": [
+    "SWB4-221",
+    "SWB4-222",
+    "SWB4-223",
+    "SWB4-224",
+    "SWB4-225"
+  ],
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "asymmetric_rig_path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb",
+  "asymmetric_rig_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+  "asymmetric_rig_meta_path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig_meta.json",
+  "asymmetric_rig_meta_sha256": "e5da48d1c182de7c9427af045d343fa125581081e16372a128f9bc3fc8645020",
+  "pinned_toolchain": {
+    "blender_version": "5.3.0",
+    "blender_path": "/home/charl/.local/bin/blender",
+    "blender_sha256": "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
+    "gltf_validator_npm_version": "2.0.0-dev.3.10",
+    "gltf_validator_runtime_version": "2.0.0-dev.3.10",
+    "gltf_validator_sha256": "b73a7b2d455ac217567725138b46d826a13d7d1bb0c88c15f7c571bfb349298c",
+    "gltf_validator_module_sha256": "d2a88775a8b22f61be8e00644760f0f04b615fad0fc5175fefd40e0da4df2c8f",
+    "exporter_script_sha256": "d21c00957968ecd7c92a1a58ec74ecadf98329879d3215455a9cf21d40e86d49",
+    "validator_wrapper_sha256": "30801cc8f3cb229cec7e13338489002c521e9a4570d2c5d347102dcece793c82",
+    "pipeline_script_sha256": "cd9588dc073284ddf5edf950b9bdcf8e28bd99741b3750fe669851c4fe1abfdc",
+    "kernel_flock_bin": "/usr/bin/flock"
+  },
+  "commands_run": [
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement gltf-export-and-validation SWB4-221",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement gltf-export-and-validation SWB4-222",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement gltf-export-and-validation SWB4-223",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement gltf-export-and-validation SWB4-224",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement gltf-export-and-validation SWB4-225",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement gltf-export-and-validation SWB4-999",
+      "exit_code": 64
+    }
+  ],
+  "positive_controls": [
+    {
+      "requirement": "SWB4-221",
+      "description": "Blender 5.3.0 asymmetric 6-bone skinned rig + camera exported in meters with +Y up / -Z forward (det=+1) and re-imported cleanly (maxBonePosErr=1e-6m, camPosErr=0, bboxErr=0)",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-222",
+      "description": "Two Blender 5.3 slotted actions with repeated display_name=\"Walk\" exported with distinct clip IDs (LINEAR 1.0s + STEP/CONSTANT 1.5s), distinct slots, and preserved on re-import",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-223",
+      "description": "Pinned Khronos gltf-validator 2.0.0-dev.3.10 executed BEFORE and AFTER post-export canonicalization/optimization with 0 errors and 0 warnings; normalized skin weights verified on binary buffer",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-224",
+      "description": "Canonical provenance manifest binds scene_revision, source_scene_digest, final glb_sha256, post-opt validation_sha256, pre-opt digests, extension_profile, clip_map, duration, sample_rate (24/1), and pinned tool_digests",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-225",
+      "description": "R1-H06 preserved & verified: ACTUAL Blender 5.3.0 core_final.glb, N08 asymmetric_rig.glb, audited v4_gltf EXT_meshopt_compression GLB (0.0 diff), AND native Blender 5.3.0 libbf_intern_meshopt_bridge.so EXT_meshopt_compression GLB (43 compressed views, EXPONENTIAL/QUATERNION/TRIANGLES, sha256 24722619...) all admitted, decoded, clip-sampled, and compared against core inside compiled MoonBit hoskinson/jenevelle/v4_gltf (max_pos_diff=0.000488m, max_weight_diff=0, index_mismatches=0, max_pose_diff=0.000322m)",
+      "verdict": "passed"
+    }
+  ],
+  "negative_controls": [
+    {
+      "requirement": "SWB4-221",
+      "description": "Wrong-axis export (export_yup=False), 2.0x double-scale export, and det=-1 handedness flip all rejected",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-222",
+      "description": "NLA merge-by-display-name mutant and renamed clip mapping mutant both rejected",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-223",
+      "description": "Corrupted GLB (Khronos numErrors=1), unnormalized WEIGHTS_0=2.5 (Khronos numErrors=1 + policy), and missing clip + undeclared VENDOR_unsupported_ext all refused",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-224",
+      "description": "Pre-optimization GLB digest manifest and pre-optimization validation digest manifest both rejected",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-225",
+      "description": "Compiled MoonBit v4_gltf.admit_published_glb refuses native Blender EXT_meshopt_compression, audited EXT_meshopt_compression, and KHR_draco_mesh_compression under core profile (UnsupportedRequiredExtension) and refuses stale pre-opt manifest digest (DigestMismatch); policy rejects mismatched exporter/loader profiles",
+      "verdict": "passed"
+    }
+  ],
+  "files_written": [
+    {
+      "path": "tools/jenevelle-v4-blender/export/package.json",
+      "bytes": 272,
+      "sha256": "760db053b2b847779b105d8ffd6263eef8264cda787ddd0a3a8c21ee1ad13633"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/export/package-lock.json",
+      "bytes": 613,
+      "sha256": "f4cac738da5880221cc172a3d7fe068de2dbbd2e11b229b86b1b9d12965085f5"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/export/export-profile.json",
+      "bytes": 2323,
+      "sha256": "814d540460cbc3ceaae4f5fdaa4bed82bcfd0f20ce6acf08ae5a3e4d19f87557"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/export/blender_export_fixture.py",
+      "bytes": 25483,
+      "sha256": "d21c00957968ecd7c92a1a58ec74ecadf98329879d3215455a9cf21d40e86d49"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/export/capture_blender_reference.py",
+      "bytes": 16156,
+      "sha256": "71d165e57aa267f3c83d1f43f369de6b186ec42c47cb118605b48ea4d500b37b"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/export/validate_glb.mjs",
+      "bytes": 9494,
+      "sha256": "30801cc8f3cb229cec7e13338489002c521e9a4570d2c5d347102dcece793c82"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/export/pipeline.mjs",
+      "bytes": 47692,
+      "sha256": "cd9588dc073284ddf5edf950b9bdcf8e28bd99741b3750fe669851c4fe1abfdc"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/export/durable_fs_store.mjs",
+      "bytes": 37028,
+      "sha256": "2bc7d80fd3c3e32263ff370824c17afbcbb37ee58972f2413d28dc58f3d05b8c"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/export/test_compiled_browser_durable.mjs",
+      "bytes": 13722,
+      "sha256": "14e0cfa079b9e0b90aa812e66e7f0e0b449e99402453c97aad0280e7e603bc44"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/export/compare_paired_captures.mjs",
+      "bytes": 13658,
+      "sha256": "b48d3faf43a915253857e2b0d8768e13450ad1da21bea7ba986a3629005b8655"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/export/fixtures/blender_core.glb",
+      "bytes": 34304,
+      "sha256": "38496773bdd7d123422893d9187cd73cb4249eb212597a8fec85a9d579d88799"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/export/fixtures/blender_meshopt.glb",
+      "bytes": 23636,
+      "sha256": "247226191354178818ce8612e090bcbe9015d1c9596926385f3e7b4d00791b93"
+    },
+    {
+      "path": "openspec/changes/jenevelle-v4/checks/acceptance/gltf-export-and-validation",
+      "bytes": 1523,
+      "sha256": "22526ba8adcc3f4916299a95501823c8adb657e73c06da53cfe7dc71c113488d"
+    }
+  ],
+  "open_items": [
+    "L1-L3 formal verification bindings in obligations_v4.mars are owned by Worker N04."
+  ]
+}

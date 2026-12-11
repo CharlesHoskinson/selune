@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <sys/statvfs.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -186,6 +187,22 @@ int32_t warden_fs_used_pct(const uint8_t *path_buf, int32_t path_len) {
   if (avail >= total) return 0;
   unsigned long long used = total - avail;
   return (int32_t)((used * 100ULL) / total);
+}
+
+/* Writes "major:minor" of the device holding path; returns length, or -1. */
+MOONBIT_FFI_EXPORT
+int32_t warden_path_device(
+    const uint8_t *path_buf, int32_t path_len,
+    uint8_t *out_buf, int32_t out_cap) {
+  if (!out_buf || out_cap <= 1) return -1;
+  char path[PATH_MAX];
+  copy_cstr(path_buf, path_len, path, sizeof(path));
+  struct stat st;
+  if (stat(path, &st) != 0) return -1;
+  int n = snprintf((char *)out_buf, (size_t)out_cap, "%u:%u",
+                   (unsigned)major(st.st_dev), (unsigned)minor(st.st_dev));
+  if (n < 0 || n >= out_cap) return -1;
+  return (int32_t)n;
 }
 
 MOONBIT_FFI_EXPORT
@@ -633,24 +650,30 @@ int32_t warden_git_changed_paths_range(
   char range_arg[544];
   snprintf(range_arg, sizeof(range_arg), "%s..%s", base_ref, head_ref);
   char *diff1_argv[] = {
-    "git", "-C", root, "diff", "--diff-filter=ACMR", "--name-only", range_arg, NULL
+    "git", "-C", root, "diff", "-z", "--diff-filter=ACMR", "--name-only", range_arg, NULL
   };
   int n1 = run_git_capture(root, diff1_argv, (char *)out_buf, (size_t)out_cap);
-  if (n1 < 0) n1 = 0;
+  /* Output is NUL-delimited (-z), names verbatim with no C-style quoting.
+   * -1 = unknown (unresolvable ref, diff error, truncation); 0 = proven empty. */
+  if (n1 < 0 || n1 >= out_cap - 1) {
+    out_buf[0] = '\0';
+    return -1;
+  }
   size_t pos = (size_t)n1;
   if (include_dirty != 0) {
-    if (pos > 0 && pos + 1 < (size_t)out_cap && out_buf[pos - 1] != '\n') {
-      out_buf[pos++] = '\n';
+    if (pos + 2 >= (size_t)out_cap) {
+      out_buf[0] = '\0';
+      return -1;
     }
-    if (pos + 2 < (size_t)out_cap) {
-      char *diff2_argv[] = {
-        "git", "-C", root, "diff", "--diff-filter=ACMR", "--name-only", "HEAD", NULL
-      };
-      int n2 = run_git_capture(root, diff2_argv, (char *)(out_buf + pos), (size_t)out_cap - pos);
-      if (n2 > 0) {
-        pos += (size_t)n2;
-      }
+    char *diff2_argv[] = {
+      "git", "-C", root, "diff", "-z", "--diff-filter=ACMR", "--name-only", "HEAD", NULL
+    };
+    int n2 = run_git_capture(root, diff2_argv, (char *)(out_buf + pos), (size_t)out_cap - pos);
+    if (n2 < 0 || pos + (size_t)n2 >= (size_t)out_cap - 1) {
+      out_buf[0] = '\0';
+      return -1;
     }
+    pos += (size_t)n2;
   }
   if (pos >= (size_t)out_cap) pos = (size_t)out_cap - 1;
   out_buf[pos] = '\0';
@@ -666,6 +689,30 @@ int32_t warden_git_changed_paths(
   return warden_git_changed_paths_range(
     root_buf, root_len, empty, 0, head_s, 4, 0, out_buf, out_cap
   );
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_git_status_porcelain_scqa(
+    const uint8_t *root_buf, int32_t root_len,
+    uint8_t *out_buf, int32_t out_cap) {
+  if (!out_buf || out_cap <= 1) return -1;
+  char root[PATH_MAX];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  if (root[0] == '\0') return -1;
+  char *argv[] = {
+    "git", "-C", root, "status", "--porcelain", "--",
+    "games/selunecraft", "site/play", "libs/jenevelle",
+    "site/assets", "scripts/verify-web-v3.mjs", NULL
+  };
+  int n = run_git_capture(root, argv, (char *)out_buf, (size_t)out_cap);
+  if (n < 0 || n >= out_cap - 1) return -1;
+  out_buf[n] = '\0';
+  return (int32_t)n;
+}
+
+MOONBIT_FFI_EXPORT
+int64_t warden_unix_epoch_sec(void) {
+  return (int64_t)time(NULL);
 }
 
 MOONBIT_FFI_EXPORT

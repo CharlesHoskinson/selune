@@ -48,6 +48,15 @@ extern "c" fn ffi_utc_timestamp(
 extern "c" fn ffi_fs_used_pct(path_buf : Bytes, path_len : Int) -> Int = "warden_fs_used_pct"
 
 ///|
+#borrow(path_buf, out_buf)
+extern "c" fn ffi_path_device(
+  path_buf : Bytes,
+  path_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_path_device"
+
+///|
 #borrow(path_buf)
 extern "c" fn ffi_fs_used_mib(path_buf : Bytes, path_len : Int) -> Int = "warden_fs_used_mib"
 
@@ -183,6 +192,18 @@ extern "c" fn ffi_git_changed_paths_range(
   out_buf : FixedArray[Byte],
   out_cap : Int,
 ) -> Int = "warden_git_changed_paths_range"
+
+///|
+#borrow(root_buf, out_buf)
+extern "c" fn ffi_git_status_porcelain_scqa(
+  root_buf : Bytes,
+  root_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_status_porcelain_scqa"
+
+///|
+extern "c" fn ffi_unix_epoch_sec() -> Int64 = "warden_unix_epoch_sec"
 
 ///|
 extern "c" fn ffi_stop_flag_present() -> Int = "warden_stop_flag_present"
@@ -368,12 +389,38 @@ fn walk_repo_files(root : String) -> (Array[String], Int) {
 fn probe_host(root : String) -> (@warden.HostSnapshot, Array[String]) {
   let probe_errors : Array[String] = []
   let stop_flag = ffi_stop_flag_present() == 1
-  let scratch_exists = file_exists("/mnt/ai-scratch")
-  let scratch_b = @utf8.encode("/mnt/ai-scratch")
+  // F5: the RAM-scratch path comes from host policy, never from the repo.
+  let (scratch_path, scratch_configured, scratch_policy_err) = @warden.resolve_scratch_dir(
+    @env.get_env_var("SELUNE_WARDEN_SCRATCH_DIR"),
+  )
+  let mut scratch_probe_error = scratch_policy_err
+  let scratch_exists = scratch_probe_error == "" && file_exists(scratch_path)
+  if scratch_probe_error == "" && !scratch_exists && scratch_configured {
+    scratch_probe_error = "SELUNE_WARDEN_SCRATCH_DIR=" +
+      scratch_path +
+      " does not exist"
+  }
+  let scratch_b = @utf8.encode(scratch_path)
+  let scratch_device = if scratch_exists {
+    let dbuf = FixedArray::make(64, b'\x00')
+    let dn = ffi_path_device(scratch_b, scratch_b.length(), dbuf, 64)
+    if dn > 0 {
+      let exact = FixedArray::make(dn, b'\x00')
+      for i = 0; i < dn; i = i + 1 {
+        exact[i] = dbuf[i]
+      }
+      @utf8.decode_lossy(Bytes::from_array(exact[:]))
+    } else {
+      "unknown"
+    }
+  } else {
+    "absent"
+  }
   let scratch_pct = if scratch_exists {
     let v = ffi_fs_used_pct(scratch_b, scratch_b.length())
     if v < 0 {
-      probe_errors.push("/mnt/ai-scratch statvfs failed")
+      probe_errors.push(scratch_path + " statvfs failed")
+      scratch_probe_error = scratch_path + " statvfs failed"
       0
     } else {
       v
@@ -419,6 +466,9 @@ fn probe_host(root : String) -> (@warden.HostSnapshot, Array[String]) {
     {
       stop_flag_present: stop_flag,
       scratch_used_pct: scratch_pct,
+      scratch_path,
+      scratch_device,
+      scratch_probe_error,
       tmp_used_mib: tmp_mib,
       shm_used_mib: shm_mib,
       worktree_count: wt,
@@ -658,7 +708,7 @@ fn probe_git_changed_paths_range(
   base_ref : String,
   head_ref : String,
   include_dirty : Bool,
-) -> Array[String] {
+) -> (Array[String], Bool) {
   let cap = 262144
   let buf = FixedArray::make(cap, b'\x00')
   let rb = @utf8.encode(root)
@@ -676,14 +726,62 @@ fn probe_git_changed_paths_range(
     buf,
     cap,
   )
-  if n <= 0 {
+  // n < 0: unknown (git failure / truncation); n == 0: proven empty diff.
+  if n < 0 {
+    return ([], false)
+  }
+  if n == 0 {
+    return ([], true)
+  }
+  let exact = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    exact[i] = buf[i]
+  }
+  // NUL-delimited (`git diff -z`): names are verbatim, never C-quoted.
+  (@warden.split_nul_paths(Bytes::from_array(exact[:])), true)
+}
+
+///| Probe `git status --porcelain -- games/selunecraft site/play libs/jenevelle`.
+/// Fails closed with a synthetic sentinel entry when the git probe itself fails.
+fn probe_git_dirty_scqa_paths(root : String) -> Array[String] {
+  let cap = 131072
+  let buf = FixedArray::make(cap, b'\x00')
+  let rb = @utf8.encode(root)
+  let n = ffi_git_status_porcelain_scqa(rb, rb.length(), buf, cap)
+  if n < 0 {
+    return ["<git status probe failed>"]
+  }
+  if n == 0 {
     return []
   }
   let exact = FixedArray::make(n, b'\x00')
   for i = 0; i < n; i = i + 1 {
     exact[i] = buf[i]
   }
-  split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+  let raw_lines = split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+  let out : Array[String] = []
+  for line in raw_lines {
+    let lb = @utf8.encode(line)
+    if lb.length() >= 4 {
+      let plen = lb.length() - 3
+      let pbuf = FixedArray::make(plen, b'\x00')
+      for j = 0; j < plen; j = j + 1 {
+        pbuf[j] = lb[j + 3]
+      }
+      let path_str = @utf8.decode_lossy(Bytes::from_array(pbuf[:]))
+        .trim()
+        .to_owned()
+      if path_str != "" {
+        out.push(path_str)
+      }
+    } else {
+      let trimmed = line.trim().to_owned()
+      if trimmed != "" {
+        out.push(trimmed)
+      }
+    }
+  }
+  out
 }
 
 ///|
@@ -716,6 +814,8 @@ fn run_live_tick(
   diff_head : String,
   include_dirty : Bool,
   verify_quint_head : Bool,
+  coord_plan_arg : String,
+  coord_now_arg : Int64,
 ) -> @warden.TickReport {
   let cfg = @warden.PolicyConfig::default()
   let crypto_only = scope == "crypto"
@@ -1680,27 +1780,19 @@ fn run_live_tick(
   // (never mixing uncommitted worktree noise unless --include-dirty is passed).
   let quint_affected_paths : Array[String] = []
   let seen_qap : Map[String, Bool] = Map([])
-  let is_protocol_governed_path = fn(p : String) -> Bool {
-    (
-      p.has_prefix("libs/") &&
-      (
-        p.contains("custody/") ||
-        p.contains("ffi/") ||
-        p.contains("_mt/") ||
-        p.contains("_mt_web/")
-      )
-    ) ||
-    p.has_prefix("ffi/c/") ||
-    p == "spec/CustodyWalAnchor.qnt" ||
-    p == "spec/VaultSplitFfiProtocol.qnt" ||
-    p == "models/quint/silverfire_multicore.qnt"
+  // Same classifier as spec/run_quint_controls.sh (is_protocol_governed_path).
+  let is_protocol_governed_path = @warden.is_quint_protocol_governed_path
+  // Diff the resolved commit SHAs, never the symbolic refs; an unresolved ref
+  // makes the diff unknown.
+  let (quint_range_paths, quint_range_ok) = if live_base_sha != "" &&
+    live_head_sha != "" {
+    probe_git_changed_paths_range(
+      root, live_base_sha, live_head_sha, include_dirty,
+    )
+  } else {
+    ([], false)
   }
-  for dp in probe_git_changed_paths_range(
-    root,
-    effective_base_ref,
-    effective_head_ref,
-    include_dirty,
-  ) {
+  for dp in quint_range_paths {
     if is_protocol_governed_path(dp) {
       match seen_qap.get(dp) {
         Some(true) => ()
@@ -1711,7 +1803,17 @@ fn run_live_tick(
       }
     }
   }
-  if quint_affected_paths.length() == 0 {
+  // F4: proven empty = both refs resolved and the diff succeeded with no
+  // governed path. Unknown (git failure) keeps the fail-closed fallback.
+  let quint_diff_state = if !quint_range_ok {
+    @warden.QuintDiffState::Unknown
+  } else if quint_affected_paths.length() == 0 {
+    @warden.QuintDiffState::ProvenEmpty
+  } else {
+    @warden.QuintDiffState::Collected
+  }
+  if quint_affected_paths.length() == 0 &&
+    quint_diff_state != @warden.QuintDiffState::ProvenEmpty {
     // Fallback strictly to live repo paths discovered on disk (zero placeholder paths)
     for rel in files {
       if is_protocol_governed_path(rel) {
@@ -1759,7 +1861,7 @@ fn run_live_tick(
   // `(b) rev-parse <git_head>^{tree}`, `(c) strict evidence-only diff allowlist`).
   // Only explicit `--verify-quint-head` / `--diff-head` require exact HEAD equality.
   let require_exact_quint_head = verify_quint_head || diff_head != ""
-  for f in @warden.check_quint_controls_receipt_bound(
+  for f in @warden.check_quint_controls_receipt_bound_range(
     quint_rcpt_exists,
     quint_rcpt_txt,
     quint_model_hashes,
@@ -1773,6 +1875,7 @@ fn run_live_tick(
     changed_paths_since_rec,
     require_exact_quint_head,
     include_dirty,
+    quint_diff_state,
   ) {
     findings.push(f)
   }
@@ -2093,6 +2196,249 @@ fn run_live_tick(
     ) {
       findings.push(f)
     }
+
+    // 8e-scqa. SeluneCraft complete QA gate (`WD-SCQA-001`, HIGH)
+    let scqa_skill_full = join_path(root, @warden.SCQA_SKILL_PATH)
+    let scqa_skill_exists = file_exists(scqa_skill_full)
+    let scqa_skill_nonempty = scqa_skill_exists && file_size(scqa_skill_full) > 0L
+
+    let scqa_manifest_full = join_path(root, @warden.SCQA_MANIFEST_PATH)
+    let scqa_manifest_exists = file_exists(scqa_manifest_full)
+    let scqa_manifest_txt = if scqa_manifest_exists {
+      match
+        read_file_text_checked(
+          scqa_manifest_full,
+          @warden.SCQA_MANIFEST_PATH,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => s
+        None => ""
+      }
+    } else {
+      ""
+    }
+
+    let scqa_scripts_status : Array[(String, Bool, String)] = []
+    for sp in @warden.scqa_required_scripts() {
+      let full = join_path(root, sp)
+      let exists = file_exists(full)
+      let live_sha = if exists {
+        match read_file_outcome(full, max_read_bytes) {
+          ReadOk(raw_bytes) => @warden.sha256_hex(raw_bytes)
+          ReadTruncated(_) => {
+            truncated_reads.push(sp)
+            ""
+          }
+          ReadError => {
+            failed_reads.push(sp)
+            ""
+          }
+        }
+      } else {
+        ""
+      }
+      scqa_scripts_status.push((sp, exists, live_sha))
+    }
+
+    let scqa_ci_full = join_path(root, @warden.SCQA_CI_YML_PATH)
+    let scqa_ci_exists = file_exists(scqa_ci_full)
+    let scqa_ci_txt = if scqa_ci_exists {
+      match
+        read_file_text_checked(
+          scqa_ci_full,
+          @warden.SCQA_CI_YML_PATH,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => s
+        None => ""
+      }
+    } else {
+      ""
+    }
+
+    let scqa_rcpt_full = join_path(root, @warden.SCQA_RECEIPT_PATH)
+    let scqa_rcpt_exists = file_exists(scqa_rcpt_full)
+    let scqa_rcpt_txt = if scqa_rcpt_exists {
+      match
+        read_file_text_checked(
+          scqa_rcpt_full,
+          @warden.SCQA_RECEIPT_PATH,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => s
+        None => ""
+      }
+    } else {
+      ""
+    }
+
+    let canonical_child_receipts : Array[(String, String, Bool, String, String)] = []
+    for pair in @warden.extract_scqa_child_receipt_paths(scqa_rcpt_txt) {
+      let suite_name = pair.0
+      let rel_child = pair.1
+      let cfull = join_path(root, rel_child)
+      let cexists = file_exists(cfull)
+      let (csha, ctxt) = if cexists {
+        match read_file_outcome(cfull, max_read_bytes) {
+          ReadOk(raw_bytes) =>
+            (@warden.sha256_hex(raw_bytes), @utf8.decode_lossy(raw_bytes))
+          ReadTruncated(_) => {
+            truncated_reads.push(rel_child)
+            ("", "")
+          }
+          ReadError => {
+            failed_reads.push(rel_child)
+            ("", "")
+          }
+        }
+      } else {
+        ("", "")
+      }
+      canonical_child_receipts.push((suite_name, rel_child, cexists, csha, ctxt))
+    }
+
+    let app_bundle_full = join_path(root, @warden.SCQA_APP_BUNDLE_PATH)
+    let live_app_bundle_sha256 = if file_exists(app_bundle_full) {
+      match read_file_outcome(app_bundle_full, max_read_bytes) {
+        ReadOk(raw_bytes) => @warden.sha256_hex(raw_bytes)
+        ReadTruncated(_) => {
+          truncated_reads.push(@warden.SCQA_APP_BUNDLE_PATH)
+          ""
+        }
+        ReadError => {
+          failed_reads.push(@warden.SCQA_APP_BUNDLE_PATH)
+          ""
+        }
+      }
+    } else {
+      ""
+    }
+
+    let live_games_tree = probe_git_rev_parse(root, "HEAD:games/selunecraft")
+    let live_site_tree = probe_git_rev_parse(root, "HEAD:site/play")
+    let live_jen_tree = probe_git_rev_parse(root, "HEAD:libs/jenevelle")
+    let live_assets_tree = probe_git_rev_parse(root, "HEAD:site/assets")
+    let live_verify_blob = probe_git_rev_parse(
+      root, "HEAD:scripts/verify-web-v3.mjs",
+    )
+    let dirty_scqa_paths = probe_git_dirty_scqa_paths(root)
+
+    let scqa_rec_head = @warden.extract_scqa_receipt_git_head(scqa_rcpt_txt)
+    let (
+      scqa_rec_anc,
+      scqa_rec_games_tree,
+      scqa_diff_ok,
+      scqa_diff_paths,
+    ) = if scqa_rec_head != "" {
+      let live_head = probe_git_rev_parse(root, "HEAD")
+      let anc = probe_git_is_ancestor(root, scqa_rec_head, live_head)
+      let rgt = probe_git_rev_parse(root, scqa_rec_head + ":games/selunecraft")
+      let (dpaths, dok) = probe_git_diff_names_between_checked(
+        root, scqa_rec_head, live_head,
+      )
+      (anc, rgt, dok, dpaths)
+    } else {
+      (false, "", false, [])
+    }
+
+    let scqa_snap : @warden.ScqaSnapshot = {
+      skill_doc_exists: scqa_skill_exists,
+      skill_doc_nonempty: scqa_skill_nonempty,
+      manifest_exists: scqa_manifest_exists,
+      manifest_content: scqa_manifest_txt,
+      required_scripts: scqa_scripts_status,
+      ci_yml_exists: scqa_ci_exists,
+      ci_yml_content: scqa_ci_txt,
+      receipt_exists: scqa_rcpt_exists,
+      receipt_content: scqa_rcpt_txt,
+      canonical_child_receipts,
+      live_app_bundle_sha256,
+      live_games_selunecraft_tree: live_games_tree,
+      live_site_play_tree: live_site_tree,
+      live_libs_jenevelle_tree: live_jen_tree,
+      live_site_assets_tree: live_assets_tree,
+      live_verify_web_v3_blob: live_verify_blob,
+      dirty_scqa_paths,
+      rec_head_is_ancestor: scqa_rec_anc,
+      rec_head_games_tree: scqa_rec_games_tree,
+      diff_games_since_rec_head_ok: scqa_diff_ok,
+      diff_games_since_rec_head: scqa_diff_paths,
+    }
+    for f in @warden.check_selunecraft_qa_gate(scqa_snap) {
+      findings.push(f)
+    }
+
+    // 8e-coord. Native Coordinator Gameplan watch (`WD-COORD-001`..`008`, `WD-COORD-RAM/DISK`)
+    let coord_explicit = coord_plan_arg != ""
+    let coord_rel = if coord_explicit {
+      coord_plan_arg
+    } else {
+      @warden.COORD_DEFAULT_JSON_PATH
+    }
+    let coord_full = if coord_rel.has_prefix("/") {
+      coord_rel
+    } else {
+      join_path(root, coord_rel)
+    }
+    let coord_md_full = join_path(root, @warden.COORD_DEFAULT_MD_PATH)
+    let coord_plan_exists = file_exists(coord_full)
+    let coord_md_exists = file_exists(coord_md_full)
+    let coord_enabled = coord_explicit || coord_plan_exists || coord_md_exists
+    if coord_enabled {
+      let coord_plan_txt = if coord_plan_exists {
+        match
+          read_file_text_checked(
+            coord_full,
+            coord_rel,
+            max_read_bytes,
+            truncated_reads,
+            failed_reads,
+          ) {
+          Some(s) => s
+          None => ""
+        }
+      } else {
+        ""
+      }
+      let coord_md_txt = if coord_md_exists {
+        match
+          read_file_text_checked(
+            coord_md_full,
+            @warden.COORD_DEFAULT_MD_PATH,
+            max_read_bytes,
+            truncated_reads,
+            failed_reads,
+          ) {
+          Some(s) => s
+          None => ""
+        }
+      } else {
+        ""
+      }
+      let coord_now = if coord_now_arg >= 0L {
+        coord_now_arg
+      } else {
+        ffi_unix_epoch_sec()
+      }
+      let coord_snap : @warden.CoordinatorWatchSnapshot = {
+        enabled: true,
+        plan_path: coord_rel,
+        plan_exists: coord_plan_exists,
+        plan_content: coord_plan_txt,
+        md_exists: coord_md_exists,
+        md_content: coord_md_txt,
+        now_s: coord_now,
+      }
+      for f in @warden.check_coordinator_gameplan(coord_snap) {
+        findings.push(f)
+      }
+    }
   }
 
   // 8f. V032-H-046: Mechanical permanent-boundary & native <= L2 ceiling guard (WD-BOUNDARY-001)
@@ -2190,10 +2536,10 @@ fn print_help() -> Unit {
     "  selune warden init   [--root DIR] [--log PATH] [--session NAME]",
   )
   println(
-    "  selune warden tick   [--root DIR] [--log PATH] [--scope all|crypto] [--base REF] [--head REF] [--include-dirty] [--verify-quint-head] [--strict] [--release-cut] [--json] [--append]",
+    "  selune warden tick   [--root DIR] [--log PATH] [--scope all|crypto|project] [--coordinator-plan PATH] [--coordinator-now SEC] [--base REF] [--head REF] [--include-dirty] [--verify-quint-head] [--strict] [--release-cut] [--json] [--append]",
   )
   println(
-    "  selune warden gate   [--root DIR] [--scope all|crypto] [--base REF] [--head REF] [--include-dirty] [--verify-quint-head] [--strict] [--release-cut]",
+    "  selune warden gate   [--root DIR] [--scope all|crypto|project] [--coordinator-plan PATH] [--coordinator-now SEC] [--base REF] [--head REF] [--include-dirty] [--verify-quint-head] [--strict] [--release-cut]",
   )
   println("  selune warden status [--root DIR] [--log PATH]")
   println("  selune warden brief  [--root DIR] [--log PATH] [--interval MIN]")
@@ -2226,6 +2572,8 @@ fn main {
   let mut include_dirty = false
   let mut verify_quint_head = false
   let mut interval_min = 5
+  let mut coord_plan_arg = ""
+  let mut coord_now_arg = -1L
 
   let mut i = 2
   while i < args.length() {
@@ -2248,6 +2596,9 @@ fn main {
     } else if a == "--scope=crypto" {
       scope = "crypto"
       i = i + 1
+    } else if a == "--scope=project" {
+      scope = "project"
+      i = i + 1
     } else if a == "--base" && i + 1 < args.length() {
       diff_base = args[i + 1]
       i = i + 2
@@ -2266,6 +2617,12 @@ fn main {
     } else if a == "--interval" && i + 1 < args.length() {
       interval_min = parse_int_or(args[i + 1], 5)
       i = i + 2
+    } else if a == "--coordinator-plan" && i + 1 < args.length() {
+      coord_plan_arg = args[i + 1]
+      i = i + 2
+    } else if a == "--coordinator-now" && i + 1 < args.length() {
+      coord_now_arg = parse_int_or(args[i + 1], -1).to_int64()
+      i = i + 2
     } else if a == "--json" {
       as_json = true
       i = i + 1
@@ -2283,8 +2640,22 @@ fn main {
       ffi_exit(2)
     }
   }
-  if scope != "all" && scope != "crypto" {
-    println("[warden] ERROR: invalid --scope '" + scope + "' (expected 'all' or 'crypto')")
+  if scope != "all" && scope != "crypto" && scope != "project" {
+    println(
+      "[warden] ERROR: invalid --scope '" +
+      scope +
+      "' (expected 'all', 'crypto' or 'project')",
+    )
+    ffi_exit(2)
+  }
+  // F6: --scope project is opt-in for downstream projects only; refuse it on
+  // the Selune tree itself so product checks can never be dropped there.
+  if scope == "project" && file_exists(join_path(root, "libs/warden")) {
+    println(
+      "[warden] ERROR: --scope project refused: " +
+      join_path(root, "libs/warden") +
+      " exists (this is the Selune tree; use --scope all)",
+    )
     ffi_exit(2)
   }
 
@@ -2325,6 +2696,8 @@ fn main {
         diff_head,
         include_dirty,
         verify_quint_head,
+        coord_plan_arg,
+        coord_now_arg,
       )
       if do_append {
         if !file_exists(full_log) {
@@ -2358,6 +2731,8 @@ fn main {
         diff_head,
         include_dirty,
         verify_quint_head,
+        coord_plan_arg,
+        coord_now_arg,
       )
       println(@warden.render_gate_table(rep, strict))
       let code = @warden.gate_exit_code(rep, strict)

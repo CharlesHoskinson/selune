@@ -4,7 +4,7 @@ The applicable CDDL and reference acceptance rules govern semantics. Keep origin
 
 ## ADDED Requirements
 
-### Requirement CL-REQ-010: Era-aware decoding
+### Requirement: CL-REQ-010 Era-aware decoding
 
 When decoding a wire object, the codec shall enforce the pinned CDDL and decoder rules for its era and protocol version.
 
@@ -20,7 +20,7 @@ When decoding a wire object, the codec shall enforce the pinned CDDL and decoder
 - **WHEN** an object legal only in a later version is decoded under the earlier one
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-011: Set and indefinite-length rules
+### Requirement: CL-REQ-011 Set and indefinite-length rules
 
 When reading a set or an indefinite-length item, the codec shall apply the pinned rules for tag `258`, lengths, duplicates and termination.
 
@@ -36,7 +36,7 @@ When reading a set or an indefinite-length item, the codec shall apply the pinne
 - **WHEN** an illegal break, disallowed duplicate or version-incompatible tag is presented
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-012: Original byte spans
+### Requirement: CL-REQ-012 Original byte spans
 
 When accepting a wire object, the codec shall retain the original byte spans required by ledger hash preimages.
 
@@ -52,7 +52,7 @@ When accepting a wire object, the codec shall retain the original byte spans req
 - **WHEN** a normalized re-encoding replaces the original slice
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-013: Transaction ID preimage
+### Requirement: CL-REQ-013 Transaction ID preimage
 
 When deriving a transaction ID, the codec shall compute BLAKE2b-256 over the corresponding original transaction body bytes.
 
@@ -68,7 +68,7 @@ When deriving a transaction ID, the codec shall compute BLAKE2b-256 over the cor
 - **WHEN** the codec hashes the entire transaction or re-encoded body
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-014: Script data preimage
+### Requirement: CL-REQ-014 Script data preimage
 
 When deriving `script_data_hash`, the codec shall reproduce the pinned preimage for redeemers, datums and the applicable language views.
 
@@ -84,7 +84,7 @@ When deriving `script_data_hash`, the codec shall reproduce the pinned preimage 
 - **WHEN** language-view order, original datum bytes or the versioned encoding is changed
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-015: New object reference encoding
+### Requirement: CL-REQ-015 New object reference encoding
 
 When encoding newly constructed objects, the codec shall emit the pinned era's reference encoding.
 
@@ -100,7 +100,7 @@ When encoding newly constructed objects, the codec shall emit the pinned era's r
 - **WHEN** the encoder applies a different era's set encoding
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-016: Bounded decoder failures
+### Requirement: CL-REQ-016 Bounded decoder failures
 
 If decoding fails or exceeds a configured resource limit, then the codec shall return a typed error before exposing a partial object.
 
@@ -116,7 +116,7 @@ If decoding fails or exceeds a configured resource limit, then the codec shall r
 - **WHEN** a limit check is moved after allocation or a failed parse exposes a partial value
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-017: Wire differential matrix
+### Requirement: CL-REQ-017 Wire differential matrix
 
 The conformance runner shall compare acceptance, output bytes and hash preimages against upstream across every supported era and version branch.
 
@@ -132,7 +132,7 @@ The conformance runner shall compare acceptance, output bytes and hash preimages
 - **WHEN** an entire era/version branch is omitted from an otherwise green report
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-018: Protocol-valid decoder envelope
+### Requirement: CL-REQ-018 Protocol-valid decoder envelope
 
 The codec shall accept every object that is valid under the pinned protocol limits of the claimed scope.
 

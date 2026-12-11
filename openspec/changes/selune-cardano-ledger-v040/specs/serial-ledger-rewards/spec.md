@@ -4,7 +4,7 @@ Exercise the serial boundary with reference phase-2 verdicts at M3. M5 qualifies
 
 ## ADDED Requirements
 
-### Requirement CL-REQ-020: Tick and epoch order
+### Requirement: CL-REQ-020 Tick and epoch order
 
 When a slot advances, the ledger shall execute `TICK`, `NEWEPOCH` and `EPOCH` in the order specified by the active era.
 
@@ -20,7 +20,7 @@ When a slot advances, the ledger shall execute `TICK`, `NEWEPOCH` and `EPOCH` in
 - **WHEN** a boundary executes EPOCH out of order or skips an empty epoch
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-021: Stake snapshot rotation
+### Requirement: CL-REQ-021 Stake snapshot rotation
 
 When the active era updates stake snapshots, the ledger shall derive and rotate `Mark`, `Set` and `Go` from the specified ledger state.
 
@@ -36,7 +36,7 @@ When the active era updates stake snapshots, the ledger shall derive and rotate 
 - **WHEN** Mark is reused as Go or retired stake persists in an incorrect snapshot
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-022: Reward arithmetic
+### Requirement: CL-REQ-022 Reward arithmetic
 
 When a reward update is due, `RUPD` shall compute the pinned pool and member rewards, pot transfers and rounding.
 
@@ -52,7 +52,7 @@ When a reward update is due, `RUPD` shall compute the pinned pool and member rew
 - **WHEN** a rounding mutation changes an allocation or residue
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-023: Pulser cursor and restart
+### Requirement: CL-REQ-023 Pulser cursor and restart
 
 While a reward computation is in progress, the `PULSER` shall resume from its persisted cursor and produce the reference reward update.
 
@@ -68,7 +68,7 @@ While a reward computation is in progress, the `PULSER` shall resume from its pe
 - **WHEN** a persisted cursor skips or repeats work
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-024: Lovelace conservation
+### Requirement: CL-REQ-024 Lovelace conservation
 
 The ledger shall conserve lovelace across Treasury, Reserves, Fees, Deposits, UTxO, Rewards and every other lovelace pot in the active era.
 
@@ -84,7 +84,7 @@ The ledger shall conserve lovelace across Treasury, Reserves, Fees, Deposits, UT
 - **WHEN** a donation, fee or deposit is omitted or counted twice
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-025: Serial predicate order
+### Requirement: CL-REQ-025 Serial predicate order
 
 When applying a transaction, the ledger shall execute the active `LEDGER`, `UTXOW`, `UTXO`, `CERTS` and `GOV` predicates in reference order.
 
@@ -100,7 +100,7 @@ When applying a transaction, the ledger shall execute the active `LEDGER`, `UTXO
 - **WHEN** two predicate checks are transposed
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-026: Phase-2 settlement
+### Requirement: CL-REQ-026 Phase-2 settlement
 
 When `UTXOS` settles a phase-2 result, the ledger shall enforce validity-tag agreement and commit exactly the reference state changes.
 
@@ -116,7 +116,7 @@ When `UTXOS` settles a phase-2 result, the ledger shall enforce validity-tag agr
 - **WHEN** a phase-2 rejection removes spending inputs or changes unrelated certificate state
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-027: Ratification thresholds and ordering
+### Requirement: CL-REQ-027 Ratification thresholds and ordering
 
 When ratification runs, `RATIFY` shall apply the active proposal ordering, lineage, thresholds, voting eligibility and delaying-action rules.
 
@@ -132,7 +132,7 @@ When ratification runs, `RATIFY` shall apply the active proposal ordering, linea
 - **WHEN** a delayed proposal is enacted early or an equality boundary is changed
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-028: Governance effects
+### Requirement: CL-REQ-028 Governance effects
 
 When a governance action enters, expires or takes effect, the ledger shall apply the reference `GOV`, `RATIFY` and `ENACT` effects.
 
@@ -148,7 +148,7 @@ When a governance action enters, expires or takes effect, the ledger shall apply
 - **WHEN** an expired proposal is enacted or returns its deposit twice
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-029: Era boundary translation
+### Requirement: CL-REQ-029 Era boundary translation
 
 When crossing an era boundary, the ledger shall execute every active era translation in the pinned rule set.
 
@@ -164,7 +164,7 @@ When crossing an era boundary, the ledger shall execute every active era transla
 - **WHEN** an active era translation step is skipped or uses the wrong target era parameters at the boundary
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-068: Block predicate application
+### Requirement: CL-REQ-068 Block predicate application
 
 When applying a block, the ledger shall execute every active block predicate in the pinned rule set.
 

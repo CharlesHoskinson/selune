@@ -1,0 +1,19 @@
+pkgtype(kind: "foreign_library")
+
+options(
+  targets: {
+    "slab_wasm_gc.mbt": [ "wasm-gc" ],
+    "slab_wasm.mbt": [ "wasm" ],
+    "slab_js.mbt": [ "js" ],
+    "slab_native.mbt": [ "native" ],
+  },
+  link: {
+    "js": { "format": "esm" },
+    "wasm-gc": { "export-memory-name": "memory" },
+    "wasm": {
+      "export-memory-name": "memory",
+      "heap-start-address": 8388608,
+      "memory-limits": { "min": 192, "max": 1024 },
+    },
+  },
+)

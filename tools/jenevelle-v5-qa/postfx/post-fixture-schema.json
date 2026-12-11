@@ -1,0 +1,663 @@
+{
+  "schema_version": "jenevelle.v5.postfx-fixture/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "task_id": "N05-A",
+  "owner": "worker-05",
+  "package": "hoskinson/jenevelle/v5_postfx",
+  "package_schema_version": "jenevelle.v5.postfx/1",
+  "spec_requirements": [
+    "SWB5-061",
+    "SWB5-062",
+    "SWB5-063",
+    "SWB5-064",
+    "SWB5-065",
+    "SWB5-066",
+    "SWB5-067",
+    "SWB5-072"
+  ],
+  "pinned_references": {
+    "design_document": "openspec/changes/jenevelle-v5/design.md",
+    "design_lines": "106-119",
+    "spec_document": "openspec/changes/jenevelle-v5/specs/hdr-post-processing-and-lookdev/spec.md",
+    "threejs_repo": "mrdoob/three.js",
+    "threejs_commit": "fd2bd09ef84abb6c80d825066d193812aed1e1e4",
+    "threejs_files": [
+      "examples/jsm/postprocessing/EffectComposer.js",
+      "examples/jsm/postprocessing/OutputPass.js",
+      "examples/jsm/tsl/display/BloomNode.js",
+      "src/nodes/display/ToneMappingFunctions.js"
+    ],
+    "quint_module": "spec/jenevelle_v5/post_graph/post_graph.qnt",
+    "planned_l2_kernels": [
+      "v5_proofs::graph_admissible",
+      "v5_proofs::generation_equal"
+    ]
+  },
+  "constants": {
+    "working_color_space": "linear-srgb-rec709",
+    "pass_descriptor_max_textures": 4,
+    "opaque_snapshot_fragment_unit": 15,
+    "max_bloom_mip_levels": 8,
+    "separable_axis_order": "horizontal_then_vertical",
+    "default_exposure": 1.0,
+    "exposure_applications": 1,
+    "srgb_encode_count": 1
+  },
+  "capability_probe_schema": {
+    "webgpu_hdr_candidate": {
+      "backend": "webgpu",
+      "color_format": "rgba16float",
+      "depth_format": "depth32float",
+      "presentation_formats_allowed": [
+        "bgra8unorm-srgb",
+        "rgba8unorm-srgb",
+        "bgra8unorm",
+        "rgba8unorm"
+      ],
+      "required_probes": [
+        "texture_format_supported",
+        "color_renderable",
+        "blending_supported",
+        "linear_filtering_supported",
+        "msaa_resolve_supported",
+        "framebuffer_complete",
+        "depth_attachment_complete",
+        "supported_sample_counts"
+      ],
+      "sample_counts_tested": [4, 1]
+    },
+    "webgl2_hdr_candidate": {
+      "backend": "webgl2",
+      "color_format": "RGBA16F",
+      "pixel_type": "HALF_FLOAT",
+      "required_extensions_any": [
+        "EXT_color_buffer_float",
+        "EXT_color_buffer_half_float"
+      ],
+      "depth_format": "DEPTH_COMPONENT24",
+      "presentation_formats_allowed": [
+        "SRGB8_ALPHA8",
+        "rgba8unorm"
+      ],
+      "required_probes": [
+        "texture_format_supported",
+        "pixel_type_half_float",
+        "color_renderable",
+        "blending_supported",
+        "linear_filtering_supported",
+        "msaa_resolve_supported",
+        "framebuffer_complete",
+        "depth_attachment_complete",
+        "supported_sample_counts"
+      ],
+      "sample_counts_tested": [4, 1]
+    },
+    "fallback_ladder": [
+      {
+        "profile": "hdr_webgpu_rgba16float",
+        "hdr_enabled": true,
+        "disabled_hdr_effects": []
+      },
+      {
+        "profile": "hdr_webgl2_rgba16f_half_float",
+        "hdr_enabled": true,
+        "disabled_hdr_effects": []
+      },
+      {
+        "profile": "ldr_degraded",
+        "hdr_enabled": false,
+        "disabled_hdr_effects": ["linear_bloom"]
+      },
+      {
+        "profile": "static_checkpoint_preserved",
+        "hdr_enabled": false,
+        "preserves_visible_checkpoint": true,
+        "blank_frame_allowed": false,
+        "disabled_hdr_effects": ["linear_bloom", "ssao", "sdr_anti_aliasing"]
+      }
+    ]
+  },
+  "canonical_pass_order": [
+    {
+      "stage_index": 0,
+      "pass_id": "ssao_input_replay",
+      "kind": "ssao_input_replay",
+      "optional": true,
+      "optional_pass_kind": "ssao",
+      "reads": [],
+      "writes": ["ssao_replay_depth", "ssao_replay_view_normal"],
+      "sample_count": 1,
+      "msaa_depth_blit_allowed": false,
+      "notes": "Replays opaque and masked geometry with identical camera, skin deformation, clipping, and alpha cutoff into separate single-sample depth and view-normal attachments at pixel center."
+    },
+    {
+      "stage_index": 1,
+      "pass_id": "ssao_occlusion",
+      "kind": "ssao_occlusion",
+      "optional": true,
+      "optional_pass_kind": "ssao",
+      "reads": ["ssao_replay_depth", "ssao_replay_view_normal"],
+      "writes": ["ssao_occlusion"],
+      "sample_count": 1,
+      "msaa_depth_blit_allowed": false,
+      "max_descriptor_textures": 4
+    },
+    {
+      "stage_index": 2,
+      "pass_id": "opaque_masked_scene",
+      "kind": "opaque_masked_scene",
+      "optional": false,
+      "reads": ["ibl_environment", "shadow_depth_array", "ssao_occlusion?"],
+      "writes": ["scene_color", "scene_depth"],
+      "depth_test": true,
+      "depth_write": true,
+      "ssao_indirect_only": true,
+      "preserves_msaa_color": true,
+      "preserves_msaa_depth": true
+    },
+    {
+      "stage_index": 3,
+      "pass_id": "opaque_snapshot_resolve",
+      "kind": "opaque_snapshot_resolve",
+      "optional": false,
+      "reads": ["scene_color"],
+      "writes": ["opaque_snapshot"],
+      "resolve_source": "scene_color",
+      "resolve_target": "opaque_snapshot",
+      "target_sample_count": 1,
+      "preserves_msaa_color": true,
+      "preserves_msaa_depth": true,
+      "webgpu_mechanism": "storeOp_store_with_color_resolveTarget",
+      "webgl2_mechanism": "color_only_blitFramebuffer_preserving_msaa_attachments",
+      "count_1_mechanism": "copy_opaque_color_into_distinct_opaque_snapshot"
+    },
+    {
+      "stage_index": 4,
+      "pass_id": "foreground_transmissive_transparent",
+      "kind": "foreground_transmissive_transparent",
+      "optional": false,
+      "reads": ["opaque_snapshot", "ibl_environment", "shadow_depth_array"],
+      "writes": ["scene_color", "scene_depth"],
+      "reuses_original_msaa_color_and_depth": true,
+      "depth_test": true,
+      "alpha_blend_depth_write_disabled": true,
+      "transmissive_samples_role": "opaque_snapshot"
+    },
+    {
+      "stage_index": 5,
+      "pass_id": "final_color_resolve",
+      "kind": "final_color_resolve",
+      "optional": false,
+      "reads": ["scene_color"],
+      "writes": ["final_resolved_color"],
+      "resolve_source": "scene_color",
+      "resolve_target": "final_resolved_color",
+      "target_sample_count": 1,
+      "must_follow_both_opaque_and_foreground": true
+    },
+    {
+      "stage_index": 6,
+      "pass_id": "linear_hdr_bloom_pyramid",
+      "kind": "linear_hdr_bloom",
+      "optional": true,
+      "optional_pass_kind": "linear_bloom",
+      "reads": ["final_resolved_color"],
+      "writes": ["bloom_downsample_mip_0..N-1", "bloom_upsample_mip_N-1..0", "bloom_composite"],
+      "color_domain": "scene_linear_hdr",
+      "evaluated_pre_tonemap": true,
+      "disjoint_level_handles": true,
+      "separable_axis_order": "horizontal_then_vertical",
+      "transparent_aware_composite": true,
+      "max_descriptor_textures": 4
+    },
+    {
+      "stage_index": 7,
+      "pass_id": "tone_mapping",
+      "kind": "tone_mapping",
+      "optional": false,
+      "reads": ["bloom_composite_or_final_resolved_color"],
+      "writes": ["tone_mapped_sdr"],
+      "input_domain": "scene_linear_hdr",
+      "output_domain": "display_linear_srgb",
+      "exposure_applications": 1,
+      "operators": [
+        {
+          "name": "AgX",
+          "threejs_symbol": "agxToneMapping",
+          "exposure_sweep": [0.5, 1.0, 2.0]
+        },
+        {
+          "name": "ACESFilmic",
+          "threejs_symbol": "acesFilmicToneMapping",
+          "exposure_sweep": [0.5, 1.0, 2.0]
+        },
+        {
+          "name": "Neutral",
+          "threejs_symbol": "neutralToneMapping",
+          "exposure_sweep": [0.5, 1.0, 2.0]
+        },
+        {
+          "name": "Reinhard",
+          "threejs_symbol": "reinhardToneMapping",
+          "exposure_sweep": [0.5, 1.0, 2.0]
+        }
+      ],
+      "max_descriptor_textures": 4
+    },
+    {
+      "stage_index": 8,
+      "pass_id": "sdr_anti_aliasing",
+      "kind": "optional_sdr_anti_aliasing",
+      "optional": true,
+      "optional_pass_kind": "sdr_anti_aliasing",
+      "reads": ["tone_mapped_sdr"],
+      "writes": ["sdr_anti_aliased"],
+      "methods": ["none", "fxaa"],
+      "max_descriptor_textures": 4
+    },
+    {
+      "stage_index": 9,
+      "pass_id": "srgb_presentation",
+      "kind": "srgb_presentation",
+      "optional": false,
+      "reads": ["sdr_anti_aliased_or_tone_mapped_sdr"],
+      "writes": ["presentation_target"],
+      "srgb_encode_count": 1,
+      "encoding_modes": [
+        {
+          "mode": "hardware_srgb_target",
+          "target_formats": ["bgra8unorm-srgb", "rgba8unorm-srgb", "SRGB8_ALPHA8"],
+          "shader_encodes_srgb": false
+        },
+        {
+          "mode": "explicit_shader_srgb",
+          "target_formats": ["bgra8unorm", "rgba8unorm"],
+          "shader_encodes_srgb": true
+        }
+      ],
+      "max_descriptor_textures": 4
+    }
+  ],
+  "silhouette_edge_fixture": {
+    "fixture_id": "postfx-silhouette-msaa-transmissive-blend-ssao-v1",
+    "resolution": {
+      "initial": [1280, 720],
+      "resized": [1920, 1080]
+    },
+    "camera": {
+      "coordinate_system": "right_handed_view_neg_z",
+      "projection": "perspective_forward_z",
+      "fov_y_deg": 40.0,
+      "near": 0.1,
+      "far": 50.0,
+      "position": [0.0, 1.2, 4.5],
+      "target": [0.0, 1.0, 0.0],
+      "up": [0.0, 1.0, 0.0]
+    },
+    "sample_counts": [4, 1],
+    "layers": [
+      {
+        "layer_id": "opaque_masked_silhouette_occluder",
+        "pass": "opaque_masked_scene",
+        "alpha_mode": "MASK",
+        "alpha_cutoff": 0.5,
+        "depth_write": true,
+        "receives_ssao_indirect_only": true,
+        "description": "Clipped opaque and alpha-masked curved silhouette geometry with recessed cavity for indirect SSAO contrast."
+      },
+      {
+        "layer_id": "transmissive_refraction_slab",
+        "pass": "foreground_transmissive_transparent",
+        "material_extensions": ["KHR_materials_transmission", "KHR_materials_volume", "KHR_materials_ior"],
+        "ior": 1.5,
+        "transmission_factor": 0.92,
+        "thickness_factor": 0.35,
+        "samples_role": "opaque_snapshot",
+        "retains_original_msaa_depth_test": true,
+        "description": "Transmissive foreground mesh overlapping the opaque silhouette edge and refracting the resolved opaque snapshot."
+      },
+      {
+        "layer_id": "alpha_blended_foreground_ribbon",
+        "pass": "foreground_transmissive_transparent",
+        "alpha_mode": "BLEND",
+        "opacity": 0.45,
+        "depth_test": true,
+        "depth_write": false,
+        "retains_original_msaa_depth_test": true,
+        "description": "Back-to-front sorted alpha-blended ribbon intersecting the silhouette edge and transmissive overlap."
+      },
+      {
+        "layer_id": "bloom_dual_swatch_pair",
+        "pass": "opaque_masked_scene",
+        "emissive_linear_below_threshold": [0.65, 0.65, 0.65],
+        "emissive_linear_above_threshold": [3.5, 2.8, 1.6],
+        "bloom_threshold_linear": 1.0,
+        "bloom_intensity": 0.35,
+        "bloom_mip_levels": 4,
+        "description": "Paired linear emissive swatches straddling the 1.0 linear bloom threshold plus an isolated point highlight."
+      },
+      {
+        "layer_id": "neutral_and_saturated_output_patches",
+        "pass": "opaque_masked_scene",
+        "linear_neutral_midtone": [0.18, 0.18, 0.18],
+        "linear_saturated_highlight": [4.0, 0.8, 0.2],
+        "description": "Midtone and saturated highlight patches verifying single exposure, tone map envelope, and single sRGB encode."
+      }
+    ],
+    "capture_checkpoints": [
+      "opaque_snapshot",
+      "ssao_replay_depth",
+      "ssao_replay_view_normal",
+      "ssao_occlusion",
+      "foreground_msaa_color",
+      "final_resolved_color",
+      "bloom_pyramid_levels",
+      "pre_srgb_tonemapped",
+      "presented_srgb"
+    ],
+    "rois": [
+      {
+        "roi_id": "silhouette_edge_band",
+        "rect_norm": [0.32, 0.25, 0.24, 0.50],
+        "requirements": ["SWB5-062"]
+      },
+      {
+        "roi_id": "opaque_indirect_cavity",
+        "rect_norm": [0.20, 0.35, 0.16, 0.30],
+        "requirements": ["SWB5-062", "SWB5-067"]
+      },
+      {
+        "roi_id": "transmissive_refraction_overlap",
+        "rect_norm": [0.42, 0.30, 0.22, 0.40],
+        "requirements": ["SWB5-062"]
+      },
+      {
+        "roi_id": "alpha_blend_overlap",
+        "rect_norm": [0.48, 0.42, 0.20, 0.28],
+        "requirements": ["SWB5-062"]
+      },
+      {
+        "roi_id": "bloom_above_threshold_swatch",
+        "rect_norm": [0.74, 0.14, 0.14, 0.18],
+        "requirements": ["SWB5-064"]
+      },
+      {
+        "roi_id": "bloom_below_threshold_swatch",
+        "rect_norm": [0.74, 0.38, 0.14, 0.18],
+        "requirements": ["SWB5-064"]
+      },
+      {
+        "roi_id": "tonemap_highlight_ramp",
+        "rect_norm": [0.08, 0.78, 0.44, 0.14],
+        "requirements": ["SWB5-065"]
+      },
+      {
+        "roi_id": "srgb_neutral_midtone",
+        "rect_norm": [0.60, 0.78, 0.28, 0.14],
+        "requirements": ["SWB5-066"]
+      }
+    ]
+  },
+  "positive_graph_vectors": [
+    {
+      "vector_id": "POS-061-WGPU-HDR-MSAA4",
+      "requirement": "SWB5-061",
+      "backend": "webgpu",
+      "requested_sample_count": 4,
+      "expected_profile": "hdr_webgpu_rgba16float",
+      "expected_outcome": "admitted"
+    },
+    {
+      "vector_id": "POS-061-GL2-HDR-MSAA4",
+      "requirement": "SWB5-061",
+      "backend": "webgl2",
+      "requested_sample_count": 4,
+      "expected_profile": "hdr_webgl2_rgba16f_half_float",
+      "expected_outcome": "admitted"
+    },
+    {
+      "vector_id": "POS-061-GL2-NO-FLOAT-LDR",
+      "requirement": "SWB5-061",
+      "backend": "webgl2",
+      "color_renderable": false,
+      "expected_profile": "ldr_degraded",
+      "expected_disabled_effects": ["linear_bloom"],
+      "expected_outcome": "degraded_ldr"
+    },
+    {
+      "vector_id": "POS-061-STATIC-CHECKPOINT",
+      "requirement": "SWB5-061",
+      "backend": "webgl2",
+      "hdr_and_ldr_unavailable": true,
+      "has_visible_checkpoint": true,
+      "expected_profile": "static_checkpoint_preserved",
+      "expected_pass_count": 0,
+      "expected_outcome": "preserved_checkpoint"
+    },
+    {
+      "vector_id": "POS-062-SILHOUETTE-MSAA4-BOTH-BACKENDS",
+      "requirement": "SWB5-062",
+      "backends": ["webgpu", "webgl2"],
+      "requested_sample_count": 4,
+      "ssao_requested": true,
+      "expected_order_invariant": "ssao_replay < ssao_occlusion < opaque < opaque_snapshot_resolve < foreground(same_msaa_color_depth) < final_color_resolve < bloom < tone_mapping < sdr_aa < srgb_presentation",
+      "expected_outcome": "admitted"
+    },
+    {
+      "vector_id": "POS-062-COUNT1-DISTINCT-COPY",
+      "requirement": "SWB5-062",
+      "backend": "webgpu",
+      "requested_sample_count": 1,
+      "expected_opaque_snapshot_distinct": true,
+      "expected_outcome": "admitted"
+    },
+    {
+      "vector_id": "POS-063-CONTROLLER-ORDERED-ACTIVATE",
+      "requirement": "SWB5-063",
+      "backends": ["webgpu", "webgl2"],
+      "expected_acyclic": true,
+      "expected_no_feedback": true,
+      "expected_outcome": "admitted"
+    },
+    {
+      "vector_id": "POS-064-LINEAR-HDR-BLOOM-4LEVEL",
+      "requirement": "SWB5-064",
+      "backend": "webgpu",
+      "mip_levels": 4,
+      "threshold_linear": 1.0,
+      "evaluated_pre_tonemap": true,
+      "separable_axis_order": "horizontal_then_vertical",
+      "expected_outcome": "admitted"
+    },
+    {
+      "vector_id": "POS-065-ALL-FOUR-TONEMAPPERS",
+      "requirement": "SWB5-065",
+      "operators": ["AgX", "ACESFilmic", "Neutral", "Reinhard"],
+      "exposure_applications": 1,
+      "working_space": "linear-srgb-rec709",
+      "expected_outcome": "admitted"
+    },
+    {
+      "vector_id": "POS-066-SINGLE-SRGB-HW-AND-SHADER",
+      "requirement": "SWB5-066",
+      "modes": [
+        { "presentation_format": "bgra8unorm-srgb", "shader_encodes_srgb": false, "srgb_encode_count": 1 },
+        { "presentation_format": "rgba8unorm", "shader_encodes_srgb": true, "srgb_encode_count": 1 }
+      ],
+      "expected_outcome": "admitted"
+    },
+    {
+      "vector_id": "POS-067-OPTIONAL-DEGRADATION-DECISIONS",
+      "requirement": "SWB5-067",
+      "profiles": [
+        { "name": "depth_enabled", "ssao": "enabled", "fxaa": "enabled" },
+        { "name": "no_depth_sampling", "ssao": "omitted:missing_single_sample_depth_sampling", "fxaa": "enabled" },
+        { "name": "reduced_feature", "ssao": "omitted:reduced_feature_profile", "fxaa": "omitted:reduced_feature_profile", "bloom": "omitted:reduced_feature_profile" }
+      ],
+      "expected_outcome": "admitted"
+    },
+    {
+      "vector_id": "POS-072-RESIZE-AND-RECOVERY-GENERATION-PUBLISH",
+      "requirement": "SWB5-072",
+      "transitions": [
+        { "width": 1280, "height": 720, "device_generation": 1, "target_generation": 1 },
+        { "width": 1920, "height": 1080, "device_generation": 1, "target_generation": 2 },
+        { "width": 1920, "height": 1080, "device_generation": 2, "target_generation": 3 }
+      ],
+      "fence_retire_generation": 2,
+      "expected_outcome": "admitted"
+    }
+  ],
+  "negative_graph_vectors": [
+    {
+      "vector_id": "NEG-061-INCOMPLETE-WEBGL2-FBO",
+      "requirement": "SWB5-061",
+      "quint_mutant_counterpart": "spec/jenevelle_v5/post_graph/mutants/ignore_format_renderability.qnt",
+      "fault": "WebGL2 RGBA16F texture creation succeeds while framebuffer_complete is false",
+      "expected_error_code": "incomplete_framebuffer_refused"
+    },
+    {
+      "vector_id": "NEG-061-NO-BLENDING-HDR",
+      "requirement": "SWB5-061",
+      "fault": "HDR format lacks blending_supported",
+      "expected_error_code": "capability_mismatch"
+    },
+    {
+      "vector_id": "NEG-061-BLANK-FRAME-NO-CHECKPOINT",
+      "requirement": "SWB5-061",
+      "fault": "HDR and LDR unavailable with has_visible_checkpoint=false",
+      "expected_error_code": "no_admissible_target_profile"
+    },
+    {
+      "vector_id": "NEG-062-EARLY-FINAL-RESOLVE",
+      "requirement": "SWB5-062",
+      "fault": "final_color_resolve ordered before foreground_transmissive_transparent",
+      "expected_error_code": "early_resolve_hazard"
+    },
+    {
+      "vector_id": "NEG-062-POST-READS-OPAQUE-SNAPSHOT",
+      "requirement": "SWB5-062",
+      "quint_mutant_counterpart": "spec/jenevelle_v5/post_graph/mutants/use_opaque_resolve_as_final.qnt",
+      "fault": "Post pass reads pre-foreground opaque_snapshot instead of final_resolved_color",
+      "expected_error_code": "early_resolve_hazard"
+    },
+    {
+      "vector_id": "NEG-062-SSAO-MSAA-DEPTH-BLIT",
+      "requirement": "SWB5-062",
+      "fault": "SSAO replay sets uses_msaa_depth_blit=true or SSAO occlusion samples opaque MSAA scene_depth",
+      "expected_error_code": "msaa_depth_blit_refused"
+    },
+    {
+      "vector_id": "NEG-062-UNRESOLVED-MSAA-POST-READ",
+      "requirement": "SWB5-062",
+      "fault": "Post pass directly samples multisampled scene_color attachment",
+      "expected_error_code": "unresolved_msaa_post_read"
+    },
+    {
+      "vector_id": "NEG-062-FOREGROUND-LOST-MSAA-DEPTH",
+      "requirement": "SWB5-062",
+      "fault": "Foreground pass loses original MSAA depth preservation",
+      "expected_error_code": "foreground_msaa_depth_lost"
+    },
+    {
+      "vector_id": "NEG-063-READ-WRITE-FEEDBACK",
+      "requirement": "SWB5-063",
+      "quint_mutant_counterpart": "spec/jenevelle_v5/post_graph/mutants/admit_attachment_feedback.qnt",
+      "backends": ["webgpu", "webgl2"],
+      "fault": "Pass declares its write attachment handle in its sampled reads list",
+      "expected_error_code": "read_write_feedback_hazard",
+      "preserves_active_graph": true
+    },
+    {
+      "vector_id": "NEG-063-CYCLIC-DEPENDENCY",
+      "requirement": "SWB5-063",
+      "backends": ["webgpu", "webgl2"],
+      "fault": "tone_mapping reads output of sdr_anti_aliasing which reads output of tone_mapping",
+      "expected_error_code": "cyclic_dependency",
+      "preserves_active_graph": true
+    },
+    {
+      "vector_id": "NEG-063-UNRESOLVED-READ",
+      "requirement": "SWB5-063",
+      "backends": ["webgpu", "webgl2"],
+      "fault": "Pass reads declared non-external handle with no preceding producer",
+      "expected_error_code": "unresolved_read",
+      "preserves_active_graph": true
+    },
+    {
+      "vector_id": "NEG-063-PING-PONG-ALIAS",
+      "requirement": "SWB5-063",
+      "fault": "Two bloom pyramid passes alias the same write handle ID",
+      "expected_error_code": "ping_pong_alias_hazard",
+      "preserves_active_graph": true
+    },
+    {
+      "vector_id": "NEG-063-DESCRIPTOR-TEXTURE-OVERBUDGET",
+      "requirement": "SWB5-063",
+      "fault": "Post pass declares 5 descriptor textures exceeding limit of 4",
+      "expected_error_code": "pass_descriptor_texture_budget_exceeded",
+      "preserves_active_graph": true
+    },
+    {
+      "vector_id": "NEG-064-BLOOM-POST-TONEMAP",
+      "requirement": "SWB5-064",
+      "fault": "Bloom threshold evaluated after tone mapping (evaluated_pre_tonemap=false)",
+      "expected_error_code": "bloom_after_tonemap_hazard"
+    },
+    {
+      "vector_id": "NEG-064-BLOOM-SWAPPED-SEPARABLE",
+      "requirement": "SWB5-064",
+      "fault": "Bloom separable axis order mutated to vertical_then_horizontal",
+      "expected_error_code": "bloom_pyramid_hazard"
+    },
+    {
+      "vector_id": "NEG-065-DOUBLE-EXPOSURE",
+      "requirement": "SWB5-065",
+      "fault": "Tone mapping profile applies exposure twice (exposure_applications=2)",
+      "expected_error_code": "duplicate_exposure_hazard"
+    },
+    {
+      "vector_id": "NEG-066-DOUBLE-SRGB",
+      "requirement": "SWB5-066",
+      "fault": "Output shader encodes sRGB onto an already hardware-sRGB presentation target",
+      "expected_error_code": "double_srgb_encoding_hazard"
+    },
+    {
+      "vector_id": "NEG-066-MISSING-SRGB",
+      "requirement": "SWB5-066",
+      "fault": "Linear presentation target omits shader sRGB transfer (srgb_encode_count=0)",
+      "expected_error_code": "missing_srgb_encoding_hazard"
+    },
+    {
+      "vector_id": "NEG-067-DISABLED-AA-REPORTED-ENABLED",
+      "requirement": "SWB5-067",
+      "fault": "Reduced-feature plan claims SDR AA decision Enabled while AA pass is absent",
+      "expected_error_code": "optional_pass_decision_mismatch"
+    },
+    {
+      "vector_id": "NEG-067-SSAO-WITHOUT-DEPTH-SAMPLING",
+      "requirement": "SWB5-067",
+      "fault": "SSAO pass enabled against backend lacking single_sample_depth_sampling",
+      "expected_error_code": "disabled_optional_pass_sampled"
+    },
+    {
+      "vector_id": "NEG-072-STALE-GENERATION-PUBLISH",
+      "requirement": "SWB5-072",
+      "quint_mutant_counterpart": "spec/jenevelle_v5/post_graph/mutants/activate_stale_target_set.qnt",
+      "fault": "Late old-generation (dev_gen=1, tgt_gen=1) allocation delivered after (dev_gen=2, tgt_gen=3) is active",
+      "expected_error_code": "stale_generation_refused"
+    },
+    {
+      "vector_id": "NEG-072-OLD-SIZE-HANDLE-SMUGGLED",
+      "requirement": "SWB5-072",
+      "fault": "1280x720 handle reused under unchanged effect name inside 1920x1080 active generation plan",
+      "expected_error_code": "dimension_mismatch_refused"
+    },
+    {
+      "vector_id": "NEG-072-INCOMPLETE-TARGET-SET",
+      "requirement": "SWB5-072",
+      "fault": "Target pool publication missing required core roles",
+      "expected_error_code": "incomplete_target_set_refused"
+    }
+  ]
+}

@@ -1,0 +1,243 @@
+{
+  "schema": "jenevelle-v4-browserstack-matrix-receipt/1",
+  "timestamp_utc": "2026-12-07T02:25:38.074Z",
+  "candidate_commit": "b293717f8aff26363f127119de67e349597f124a",
+  "playwright_core_version": "1.65.2",
+  "totals": {
+    "executed": 4,
+    "passed": 3,
+    "failed": 1,
+    "webgpu_active_targets": [
+      "macos-chrome"
+    ]
+  },
+  "results": [
+    {
+      "id": "win11-chrome",
+      "os": "windows 11",
+      "browser": "chrome",
+      "theme": "midnight",
+      "duration_ms": 10408,
+      "session_id": "721079a13d6500ac5cece5791196fd9430d05239",
+      "adapter_probe": {
+        "hasGpu": true,
+        "adapter": null,
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+      },
+      "state": {
+        "backend": "webgl2",
+        "backendProbe": {
+          "webgpuAvailable": false,
+          "webgl2Available": true,
+          "selected": "webgl2",
+          "reason": "fallback_webgl2:webgpu_disabled_or_unavailable"
+        },
+        "decodedGlbOk": true,
+        "glbSha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+        "vertexCount": 180,
+        "triangleCount": 60,
+        "webgpuWriteBufferCalls": 0,
+        "uploadBatches": 2,
+        "clipId": "walk_cycle_01",
+        "currentFrame": 0,
+        "selectedBone": "spine_upper",
+        "rect": {
+          "x": 17,
+          "y": 78,
+          "width": 894,
+          "height": 499.3125
+        }
+      },
+      "pixels": {
+        "nonBg": 33671,
+        "total": 447000,
+        "bgRgb": [
+          8,
+          14,
+          29
+        ],
+        "width": 1280,
+        "height": 720
+      },
+      "screenshot_path": "/home/charl/code/jenevelle-threejs/v4-integration/target/visual-qa/bstack_win11-chrome_D2_midnight.png",
+      "screenshot_sha256": "614dd73aa7ef160839a254a7bb706070a2543fe743a687de14e382598eb8490f",
+      "console_errors": [],
+      "page_errors": [],
+      "verdict": "passed"
+    },
+    {
+      "id": "win11-edge",
+      "os": "windows 11",
+      "browser": "edge",
+      "theme": "vellum",
+      "duration_ms": 10663,
+      "session_id": "54d8bd5e4e5f9c5f60ec28e24785788a95aac0f8",
+      "adapter_probe": {
+        "hasGpu": true,
+        "adapter": null,
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+      },
+      "state": {
+        "backend": "webgl2",
+        "backendProbe": {
+          "webgpuAvailable": false,
+          "webgl2Available": true,
+          "selected": "webgl2",
+          "reason": "fallback_webgl2:webgpu_disabled_or_unavailable"
+        },
+        "decodedGlbOk": true,
+        "glbSha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+        "vertexCount": 180,
+        "triangleCount": 60,
+        "webgpuWriteBufferCalls": 0,
+        "uploadBatches": 2,
+        "clipId": "walk_cycle_01",
+        "currentFrame": 0,
+        "selectedBone": "spine_upper",
+        "rect": {
+          "x": 17,
+          "y": 78,
+          "width": 894,
+          "height": 499.3125
+        }
+      },
+      "pixels": {
+        "nonBg": 36923,
+        "total": 447000,
+        "bgRgb": [
+          239,
+          243,
+          248
+        ],
+        "width": 1280,
+        "height": 720
+      },
+      "screenshot_path": "/home/charl/code/jenevelle-threejs/v4-integration/target/visual-qa/bstack_win11-edge_D2_vellum.png",
+      "screenshot_sha256": "70e70f290001f0e3596c58179d8a2b31ba028f1b7f7615836e8f69b6986fdfbc",
+      "console_errors": [],
+      "page_errors": [],
+      "verdict": "passed"
+    },
+    {
+      "id": "macos-chrome",
+      "os": "osx Sequoia",
+      "browser": "chrome",
+      "theme": "midnight",
+      "duration_ms": 6773,
+      "session_id": "2292f868f0063a8395d6dcda4076d2e0e957888f",
+      "adapter_probe": {
+        "hasGpu": true,
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "isFallbackAdapter": false,
+        "adapterInfo": {
+          "vendor": "apple",
+          "architecture": "metal-3",
+          "device": "",
+          "description": ""
+        },
+        "preferredCanvasFormat": "bgra8unorm",
+        "limits": {
+          "maxBufferSize": 268435456,
+          "maxTextureDimension2D": 8192,
+          "maxBindGroups": 4
+        }
+      },
+      "state": {
+        "backend": "webgpu",
+        "backendProbe": {
+          "webgpuAvailable": true,
+          "webgl2Available": false,
+          "selected": "webgpu",
+          "reason": "preferred_webgpu_active"
+        },
+        "decodedGlbOk": true,
+        "glbSha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+        "vertexCount": 180,
+        "triangleCount": 60,
+        "webgpuWriteBufferCalls": 2,
+        "uploadBatches": 2,
+        "clipId": "walk_cycle_01",
+        "currentFrame": 0,
+        "selectedBone": "spine_upper",
+        "rect": {
+          "x": 17,
+          "y": 78,
+          "width": 894,
+          "height": 499.3125
+        }
+      },
+      "pixels": {
+        "nonBg": 446974,
+        "total": 447000,
+        "bgRgb": [
+          24,
+          35,
+          59
+        ],
+        "width": 1280,
+        "height": 720
+      },
+      "screenshot_path": "/home/charl/code/jenevelle-threejs/v4-integration/target/visual-qa/bstack_macos-chrome_D2_midnight.png",
+      "screenshot_sha256": "608f7fcb2b737c88dd7d4be2296d760aa8e0b48558cff060887eca26454941d9",
+      "console_errors": [],
+      "page_errors": [],
+      "verdict": "passed"
+    },
+    {
+      "id": "macos-webkit",
+      "os": "osx Sequoia",
+      "browser": "playwright-webkit",
+      "theme": "vellum",
+      "duration_ms": 7812,
+      "session_id": "4aec10a6c7dc750c2f635d25fa5dd72e19fd359a",
+      "adapter_probe": {
+        "hasGpu": false,
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15"
+      },
+      "state": {
+        "backend": "webgl2",
+        "backendProbe": {
+          "webgpuAvailable": false,
+          "webgl2Available": true,
+          "selected": "webgl2",
+          "reason": "fallback_webgl2:webgpu_disabled_or_unavailable"
+        },
+        "decodedGlbOk": true,
+        "glbSha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+        "vertexCount": 180,
+        "triangleCount": 60,
+        "webgpuWriteBufferCalls": 0,
+        "uploadBatches": 2,
+        "clipId": "walk_cycle_01",
+        "currentFrame": 0,
+        "selectedBone": "spine_upper",
+        "rect": {
+          "x": 17,
+          "y": 78,
+          "width": 894,
+          "height": 499.3125
+        }
+      },
+      "pixels": {
+        "nonBg": 446790,
+        "total": 447000,
+        "bgRgb": [
+          219,
+          227,
+          238
+        ],
+        "width": 1280,
+        "height": 720
+      },
+      "screenshot_path": "/home/charl/code/jenevelle-threejs/v4-integration/target/visual-qa/bstack_macos-webkit_D2_vellum.png",
+      "screenshot_sha256": "88dcfa777abe2371093e13084b2a9964bcb126a11f903f047ea2c7325311b191",
+      "console_errors": [
+        "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.",
+        "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy."
+      ],
+      "page_errors": [],
+      "verdict": "failed"
+    }
+  ],
+  "verdict": "failed"
+}

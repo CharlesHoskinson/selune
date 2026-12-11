@@ -1,0 +1,60 @@
+{
+  "schema_version": "jenevelle.fixture_manifest.v4",
+  "scene_revision": "rev-0001",
+  "input_digest": "sha256:e0b0489972ea0dcc59b4a9208f094ade7d83dba9ba3888a0cf504964bbd5df19",
+  "clip_id": "walk_cycle_01",
+  "rate": {
+    "num": 24,
+    "den": 1
+  },
+  "seed": 42,
+  "profile_id": "blender-5.3.0-odin-release",
+  "blender_version": "5.3.0",
+  "blender_sha256": "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
+  "profile_sha256": "b18abfa80a1292d1070d16d6508bbfd6a15150d04e0fabaa0787dbf35e7821f8",
+  "files": {
+    "asymmetric_rig.blend": {
+      "sha256": "364d11c9e740bc2c0b94b27e9ec7c25bb69c432155e82c5d7c5e38014bf2fcf8",
+      "bytes": 588554
+    },
+    "asymmetric_rig.glb": {
+      "sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+      "canonical_glb_sha256": "6944050ee4269eab7eacc5b7dbaf61f56bce7003d4c27e8048ab22d5975663e3",
+      "bytes": 16744,
+      "gltf_summary": {
+        "generator": "Khronos glTF Blender I/O v5.3.43",
+        "gltf_version": "2.0",
+        "node_count": 12,
+        "mesh_count": 2,
+        "skin_count": 2,
+        "camera_count": 2,
+        "animation_names": [
+          "Act_WalkCycle01"
+        ]
+      }
+    },
+    "asymmetric_rig_meta.json": {
+      "sha256": "e5da48d1c182de7c9427af045d343fa125581081e16372a128f9bc3fc8645020",
+      "bytes": 10280
+    }
+  },
+  "slotted_reopen_verified": true,
+  "slotted_identities": [
+    [
+      "OBRigPrimary",
+      "walk_cycle_01"
+    ],
+    [
+      "OBRigSecondary",
+      "walk_cycle_01"
+    ],
+    [
+      "OBSharedTarget",
+      "walk_cycle_01"
+    ],
+    [
+      "CASharedTarget",
+      "walk_cycle_01"
+    ]
+  ]
+}

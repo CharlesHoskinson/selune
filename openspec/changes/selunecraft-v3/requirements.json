@@ -1,0 +1,941 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "SC3-A-001",
+      "uid": "ca96db11-4060-43aa-9ed4-b24bd41bd71e",
+      "statement": "The SelûneCraft world generator shall generate terrain for every chunk coordinate that fits in a signed 32-bit chunk index on the X and Z axes.",
+      "statement_digest": "sha256-ears-utf8-v1:88abf8a453d4c34db0ea9aab78726a98bdafd2a61a0e920fd58fe69f51f9e611",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-001-unbounded-chunk-coordinates",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/world --filter 'SC3-A-001*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-001 test ran in src/world on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-002",
+      "uid": "93be0c80-9a7e-4d21-97f2-de20c39dec43",
+      "statement": "When the seed, generator version, data-pack digest and chunk coordinate match, the SelûneCraft world generator shall return byte-identical canonical chunk block data on the native, js and wasm-gc targets in every request order.",
+      "statement_digest": "sha256-ears-utf8-v1:98124c45266f6cc86a610babd6d7e72dbe48e25f4e77d146266e56d5ec716926",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-002-seed-deterministic-chunk-data",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" || exit 1; C=src/world/testdata/sc3_a002_coords.txt; [ -f \"$C\" ] || { echo \"missing $C\"; exit 1; }; [ \"$(sha256sum < \"$C\" | cut -d' ' -f1)\" = 9f625be50a233fc17c96cd74c83fca9f227b5195693f0e955935f659d8dae272 ] || { echo \"$C differs from the approved 64-coordinate set\"; exit 1; }; cmp_tables() { awk 'NR==FNR { if (NF!=2) bad=1; pin[$1\" \"$2]=1; np++; next } { if (NF!=5) { print \"malformed line: \" $0; bad=1; next } if ($1!=\"native\" && $1!=\"js\" && $1!=\"wasm-gc\") { print \"unknown target \" $1; bad=1 } if ($2!=\"a\" && $2!=\"b\") { print \"unknown order \" $2; bad=1 } if ($5 !~ /^[0-9a-f]+$/ || length($5)!=64) { print \"malformed digest \" $5; bad=1 } k=$3\" \"$4; id=$1\" \"$2\" \"k; if (id in seen) { print \"duplicate \" id; bad=1 } seen[id]=1; if (!(k in pin)) { print \"unpinned coordinate \" k; bad=1 } n[k]++; if (k in d) { if ((\"h:\" d[k]) != (\"h:\" $5)) { print \"digest mismatch at \" k \" on \" $1 \" order \" $2; bad=1 } } else d[k]=$5 } END { for (k in pin) if (n[k]!=6) { print \"coordinate \" k \" has \" n[k]+0 \" of 6 digests\"; bad=1 } if (np!=64) { print \"pinned set has \" np \" coordinates, expected 64\"; bad=1 } exit bad }' \"$1\" \"$2\"; }; T=$(mktemp -d) || exit 1; trap 'rm -rf \"${T:?}\"' EXIT; for t in native js wasm-gc; do moon test --frozen --deny-warn --target \"$t\" -p hoskinson/selunecraft/src/world --filter 'SC3-A-002*' > \"$T/$t.out\" 2>&1 || { cat \"$T/$t.out\"; exit 1; }; grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' \"$T/$t.out\" || { echo \"no SC3-A-002 test ran on $t\"; exit 1; }; grep '^SC3-A-002 ' \"$T/$t.out\" | awk -v t=\"$t\" '{ print t, $2, $3, $4, $5 }' >> \"$T/all\"; done; cmp_tables \"$C\" \"$T/all\" || exit 1; awk 'NR==1 { k = $3 \" \" $4 } ($3 \" \" $4) == k { c++; $5 = (c < 6 ? \"1111111111111111111111111111111111111111111111111111111111111111\" : \"1111111111111111111111111111111111111111111111111111111111111112\") } 1' \"$T/all\" > \"$T/m1\"; awk '$1==\"js\" && $2==\"b\" { $1=\"native\"; $2=\"c\" } 1' \"$T/all\" > \"$T/m2\"; awk 'NR==1 { k = $3 \" \" $4 } ($3 \" \" $4) == k { $5 = \"zz\" } 1' \"$T/all\" > \"$T/m3\"; for m in m1 m2 m3; do if cmp_tables \"$C\" \"$T/$m\" > /dev/null; then echo \"comparator self-test $m failed: a bad table was accepted\"; exit 1; fi; done; echo 'SC3-A-002: 64 pinned coordinates, 3 targets x 2 orders, digests equal'"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-003",
+      "uid": "2c289f95-f1bd-4281-881e-542ec09cd43a",
+      "statement": "The SelûneCraft world generator shall choose the biome of each sample point at its X, Y and Z coordinates from six climate parameters: continentalness, erosion, peaks and valleys, temperature, humidity and depth.",
+      "statement_digest": "sha256-ears-utf8-v1:02f21eb074210a9d43cb7ec3dc61caddda0c65a33ff286d612c37a234293936e",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-003-six-parameter-climate-router",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/world --filter 'SC3-A-003*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-003 test ran in src/world on native'; exit 1; }; out=$(moon test --frozen --deny-warn --target js -p hoskinson/selunecraft/src/world --filter 'SC3-A-003*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-003 test ran in src/world on js'; exit 1; }; out=$(moon test --frozen --deny-warn --target wasm-gc -p hoskinson/selunecraft/src/world --filter 'SC3-A-003*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-003 test ran in src/world on wasm-gc'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-004",
+      "uid": "f83aee1d-025a-47b0-90b9-827e440e9167",
+      "statement": "The SelûneCraft world generator shall compute terrain solidity from a density-function graph that a data pack can replace without code changes.",
+      "statement_digest": "sha256-ears-utf8-v1:58eedc10e9faa1e9f0a5edd736b13530f863a52dfd34c1227dba7c15762f35b8",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-004-composable-density-functions",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/world --filter 'SC3-A-004*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-004 test ran in src/world on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-005",
+      "uid": "a660607c-0955-4e1b-b6aa-5f6a79712b5a",
+      "statement": "The SelûneCraft world generator shall carve three-dimensional cave volumes from noise fields in addition to tunnel carvers.",
+      "statement_digest": "sha256-ears-utf8-v1:72212b8e1f14e65c016e5b99c69d060be96631a5d5455968ff0943aedca8d012",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-005-noise-caves",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/world --filter 'SC3-A-005*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-005 test ran in src/world on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-006",
+      "uid": "e905b51f-42da-4c56-a1ba-646d22ec489a",
+      "statement": "While a cave volume lies below its local aquifer level, the SelûneCraft world generator shall fill that volume with the fluid of its local aquifer.",
+      "statement_digest": "sha256-ears-utf8-v1:f1d3993beeac521d1402572e08e55d93f151cc74a2cce93615eff439c973cd32",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-006-local-aquifers",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/world --filter 'SC3-A-006*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-006 test ran in src/world on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-007",
+      "uid": "e1ec282c-5861-4646-96ee-41566971d6aa",
+      "statement": "The SelûneCraft world generator shall place each shrine or structure only in a biome that the structure definition lists.",
+      "statement_digest": "sha256-ears-utf8-v1:db20dc54a4dd9c483958e91509d16703a592459911a12d761dc627d4dfda49f2",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-007-biome-coherent-structures",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/world --filter 'SC3-A-007*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-007 test ran in src/world on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-008",
+      "uid": "6d11eb00-e7c5-4ada-b594-b52ed3260d89",
+      "statement": "While a chunk stays in one residency generation, the SelûneCraft chunk streamer shall advance its status only to the next stage in the order empty, structure starts, biomes, noise, surface, carvers, features, light and full.",
+      "statement_digest": "sha256-ears-utf8-v1:910d5882801c87fb927e8f59a71d1cfe20c1997a69ccb04446114d24ca98486b",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-008-ordered-chunk-status-pipeline",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/world --filter 'SC3-A-008*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-008 test ran in src/world on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-009",
+      "uid": "66aa4e34-da0c-40db-b4e2-91a416138cd0",
+      "statement": "When a chunk enters the features status, the SelûneCraft chunk streamer shall hold every in-domain neighbouring chunk at the carvers status or later.",
+      "statement_digest": "sha256-ears-utf8-v1:53e30f7811d0055528546331b2a6e084b78d497db5fd3750e8ed3325a0e3b621",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-009-neighbour-readiness-for-features",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/world --filter 'SC3-A-009*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-009 test ran in src/world on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-010",
+      "uid": "db29151c-bf79-4e80-aa6a-e82778195cf2",
+      "statement": "When a dirty chunk becomes eligible for eviction, the SelûneCraft chunk streamer shall keep that chunk loaded until the chunk store acknowledges its current edit revision as durable.",
+      "statement_digest": "sha256-ears-utf8-v1:1b6d7b93b20966019d177709089790a98c40634495cbdc70ca9bd5cf619b4c4b",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-010-distance-based-eviction",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-010*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-010 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-011",
+      "uid": "cec593f8-1890-45ed-8c24-1da5f8225e39",
+      "statement": "Where the origin private file system is the authoritative back end of a world, the SelûneCraft chunk store shall persist the modified chunks of that world in region files of 32 by 32 chunks.",
+      "statement_digest": "sha256-ears-utf8-v1:7a04f5e5cbc838a17c088670a57cd36ecea36dd0b091da303a43366287f8a14c",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-011-region-file-chunk-storage",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-011*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-011 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-012",
+      "uid": "399e0d46-2d6d-40ba-8beb-801368c8a298",
+      "statement": "The SelûneCraft world generator shall run chunk generation in a worker so that the render thread never waits for terrain generation.",
+      "statement_digest": "sha256-ears-utf8-v1:356092788dc477a1b0e8cf52e0f5b5683950a91d2f602593ac5019fee1698442",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-012-off-thread-generation",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-012*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-012 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-013",
+      "uid": "4d3e292e-4ac1-4ccf-aa4f-15871ef5ef5f",
+      "statement": "Where IndexedDB is the authoritative back end of a world, the SelûneCraft chunk store shall persist the modified chunks of that world in IndexedDB.",
+      "statement_digest": "sha256-ears-utf8-v1:30237218aee4cbb7532262ac4873b29183d4e1db321b7ba440bff5289669a1fb",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-013-indexeddb-storage-fallback",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-013*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-013 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-014",
+      "uid": "a9a73631-8703-4317-93c0-188380d93b7b",
+      "statement": "If a chunk write fails, then the SelûneCraft chunk streamer shall keep the unacknowledged edits queued for retry.",
+      "statement_digest": "sha256-ears-utf8-v1:ca4667c7e3f71e88dde1f559f8b471b0d44893d6efe9bad9c33f03e68e3f38c3",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-014-retry-failed-chunk-writes",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-014*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-014 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-015",
+      "uid": "8f415b00-9acb-438d-9c2e-35a0551ea71b",
+      "statement": "If neither persistent storage back end is available, then the SelûneCraft game shall mark the world as unsaved.",
+      "statement_digest": "sha256-ears-utf8-v1:4d78ea6aaa2008f612ac6b616c855f006d731e42ec0d7a505dbc493069676255",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-015-unsaved-world-marker",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-015*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-015 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-016",
+      "uid": "d2c59596-7543-48bd-8163-72691359cac1",
+      "statement": "When a world opens or the player chunk or the streaming settings change, the SelûneCraft chunk streamer shall schedule each missing in-domain chunk within the streaming radius by its signed X and Z key.",
+      "statement_digest": "sha256-ears-utf8-v1:4c754d83816da2eb8cc7df8bdf1558f1efb1e415f879682838946738675807c1",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-016-stream-chunks-around-the-player",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-016*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-016 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-017",
+      "uid": "edfd0f30-02be-46e2-990a-073c9efc2eeb",
+      "statement": "While a destination chunk is pending, the SelûneCraft game shall block player movement, raycasts and block edits into that chunk.",
+      "statement_digest": "sha256-ears-utf8-v1:b4f819006dfc79840f03c99860f0c6d6cdecba81109ba4860bb1e9527cebe5c0",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-017-pending-chunks-block-entry",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-017*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-017 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-018",
+      "uid": "b51dc333-623c-43dd-8ea5-42e7efb64209",
+      "statement": "When a valid v2 save is opened in v3, the SelûneCraft game shall keep the generated terrain, the edits and the player state of that save in the migrated world.",
+      "statement_digest": "sha256-ears-utf8-v1:797c8a10d0a3cdbb2b72e50387d1f86a6c9df816a1e9ea098bc8e5eaa76aee54",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-018-migration-of-v2-saves",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-018*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-018 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-019",
+      "uid": "339b96e6-d801-47ba-a516-ca9c3b366620",
+      "statement": "If a generation worker cannot start or fails during generation, then the SelûneCraft chunk streamer shall report the failed request without publishing an incomplete chunk.",
+      "statement_digest": "sha256-ears-utf8-v1:5d18a0e674d883df85fa52fc55b1f319317b110283618d4552338a224da83e66",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-019-worker-failure-handling",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-019*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-019 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-020",
+      "uid": "aa3ab5ae-325e-4763-a7f0-2490588a51f1",
+      "statement": "When a generation reply arrives without a matching active world, chunk and residency request, the SelûneCraft chunk streamer shall discard that reply.",
+      "statement_digest": "sha256-ears-utf8-v1:00eac050c813989635954cb0f46ae040bc3b51485ab0bba71cc3822159096e79",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-020-discard-stale-generation-replies",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-020*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-020 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-021",
+      "uid": "1c1b5370-4df6-4eed-be76-94f1e75aa827",
+      "statement": "If the authoritative back end of a world is unavailable, then the SelûneCraft game shall report the world save as unavailable without switching that world to another back end.",
+      "statement_digest": "sha256-ears-utf8-v1:42f7c515137e21c0e1d45d37b3dab2b92d6cfe8bc2123dc83c024a44959c1cf9",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-021-unavailable-authoritative-store",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-021*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-021 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-022",
+      "uid": "c31ad415-2d24-415e-8549-82d6481199af",
+      "statement": "When a chunk write arrives for a revision older than the durable revision of that chunk, the SelûneCraft chunk store shall reject that write.",
+      "statement_digest": "sha256-ears-utf8-v1:4d03c228297ff35040fcb36b6fb89a158738867c6bc12bc79c865d4ea96fc3e8",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-022-reject-stale-chunk-writes",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-022*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-022 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-023",
+      "uid": "21312aa9-13b1-4c9e-a7cd-ccbf33376dbd",
+      "statement": "While a chunk is beyond the eviction distance and has no active dependency or uncommitted edit, the SelûneCraft chunk streamer shall evict that chunk.",
+      "statement_digest": "sha256-ears-utf8-v1:1fb57e0099c750e3c938966313b0c47e0290300954290009b3915708f11ad040",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-023-evict-clean-distant-chunks",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-023*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-023 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-024",
+      "uid": "2703792f-1999-4291-9e30-af5285d31583",
+      "statement": "The SelûneCraft chunk store shall serialize revision validation with durable publication for each world and chunk.",
+      "statement_digest": "sha256-ears-utf8-v1:fb7551d5a1f15285cb774c2cb63df7dc14b6a20480c53665ba3dc43263671432",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-024-serialized-chunk-publication",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-024*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-024 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-A-025",
+      "uid": "8c7aef16-b0cb-4e39-8f07-fca2042d13e4",
+      "statement": "If a chunk write repeats the durable revision of that chunk with different bytes, then the SelûneCraft chunk store shall reject that write.",
+      "statement_digest": "sha256-ears-utf8-v1:f23d505ed338b746848d4130663ee945f9ba1c884152e47ba0e7ba19a8d41f69",
+      "specification": "specs/worldgen-unlimited/spec.md#requirement-sc3-a-025-same-revision-write-check",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-A-025*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-A-025 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-B-001",
+      "uid": "3f9ee450-4883-4dac-9610-9dc5d92ee27a",
+      "statement": "The SelûneCraft voxel engine shall round-trip block ids and metadata through paletted 16 by 16 by 16 subchunks whose multi-entry palettes use the smallest index bit width that fits the palette length.",
+      "statement_digest": "sha256-ears-utf8-v1:79fcf074b3ec7d8e15b0e54187943a209027f4472a35eeca2ed036fdf0b3c02d",
+      "specification": "specs/voxel-engine-v3/spec.md#requirement-sc3-b-001-paletted-subchunks",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/world --filter 'SC3-B-001*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-B-001 test ran in src/world on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-B-002",
+      "uid": "6b5ba23e-8376-4edf-928e-d0ed8759780d",
+      "statement": "Where a subchunk holds a single block id and metadata pair, the SelûneCraft voxel engine shall store that subchunk as one palette entry with no index array.",
+      "statement_digest": "sha256-ears-utf8-v1:8d99df054dd084a41c49dda43fbae2fe6326b19dc8a2091cc37847ca556d39af",
+      "specification": "specs/voxel-engine-v3/spec.md#requirement-sc3-b-002-single-value-subchunks",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/world --filter 'SC3-B-002*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-B-002 test ran in src/world on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-B-003",
+      "uid": "8e4d5ef7-7f57-415b-9157-5e346fb2c59d",
+      "statement": "The SelûneCraft mesher shall merge adjacent visible coplanar faces into quads that never span faces with a different pass, material, texture tiling, shade, corner ambient occlusion or light sample.",
+      "statement_digest": "sha256-ears-utf8-v1:3a30307c2744614525333d4674297a8f8d3563b544b5cb175e3709c7d461ec34",
+      "specification": "specs/voxel-engine-v3/spec.md#requirement-sc3-b-003-greedy-face-merging",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/mesher --filter 'SC3-B-003*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-B-003 test ran in src/mesher on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-B-004",
+      "uid": "6e168f80-baf2-46dc-961b-34c784718f64",
+      "statement": "The SelûneCraft mesher shall encode each terrain vertex in at most 8 bytes.",
+      "statement_digest": "sha256-ears-utf8-v1:ed160d5db4d257d75af5a81982458518790f9a7351201f99bc872071b608ee3d",
+      "specification": "specs/voxel-engine-v3/spec.md#requirement-sc3-b-004-packed-chunk-vertices",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/mesher --filter 'SC3-B-004*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-B-004 test ran in src/mesher on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-B-005",
+      "uid": "3a14c534-807e-4c5f-90b2-0a71bd575061",
+      "statement": "The SelûneCraft renderer shall skip each subchunk that a connectivity search over known portals proves unreachable from the camera subchunk.",
+      "statement_digest": "sha256-ears-utf8-v1:1571fd393a8c159b8eeb8a26921c32b882a3dd15ffe9730ce1d6aaaf71df09d4",
+      "specification": "specs/voxel-engine-v3/spec.md#requirement-sc3-b-005-cave-occlusion-culling",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/render_math --filter 'SC3-B-005*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-B-005 test ran in src/render_math on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-B-006",
+      "uid": "9a4f7d81-3c2a-47eb-9ce8-0371b98bab93",
+      "statement": "The SelûneCraft renderer shall issue one instanced draw per populated mesh, material and pass batch for the visible mobs, particles and shards.",
+      "statement_digest": "sha256-ears-utf8-v1:3760e9315a48682b5873f199111def93be4dafea79fc4c1be8d3eebc481361c0",
+      "specification": "specs/voxel-engine-v3/spec.md#requirement-sc3-b-006-instanced-entity-drawing",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-B-006*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-B-006 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-B-007",
+      "uid": "e7de3e62-20cd-4929-a968-dfc3e7853133",
+      "statement": "The SelûneCraft renderer shall shade dynamic point lights in the forward pass without writing depth from the fragment shader.",
+      "statement_digest": "sha256-ears-utf8-v1:94d9343d290b4859cc4fffae781c65eda3b091177655d20d0cb99eba044fe8eb",
+      "specification": "specs/voxel-engine-v3/spec.md#requirement-sc3-b-007-early-z-safe-point-lights",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/render_sky --filter 'SC3-B-007*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-B-007 test ran in src/render_sky on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-B-008",
+      "uid": "217467f7-7401-459b-9adf-35de1a4ea8bc",
+      "statement": "Where the device does not support float render targets, the SelûneCraft renderer shall draw without the bloom framebuffer and keep emissive colours above the terrain brightness.",
+      "statement_digest": "sha256-ears-utf8-v1:3b72f3b02209b7b06a1a4f308089e84781dc1023e31675fe1aa46c589d6bbb25",
+      "specification": "specs/voxel-engine-v3/spec.md#requirement-sc3-b-008-bloom-fallback",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-B-008*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-B-008 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-B-009",
+      "uid": "6fb999da-9955-4011-85fa-5cd3f17c3451",
+      "statement": "While a warmed scene has no chunk uploads, resizes or asset changes, the SelûneCraft renderer shall allocate zero application-owned objects in the instrumented render submission path.",
+      "statement_digest": "sha256-ears-utf8-v1:2d6f3ec0b76b9d8bc8819cc7a568eabe1aa68479a8b8386cb27b1c2943fa85ef",
+      "specification": "specs/voxel-engine-v3/spec.md#requirement-sc3-b-009-allocation-free-frame-loop",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target wasm-gc -p hoskinson/selunecraft/src/web --filter 'SC3-B-009*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-B-009 test ran in src/web on wasm-gc'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-B-010",
+      "uid": "f9e06bf6-d306-4ad2-9a09-953eeb20ef87",
+      "statement": "While a chunk lies between the full-detail distance and the horizon distance, the SelûneCraft renderer shall draw a cached reduced-detail mesh for that chunk.",
+      "statement_digest": "sha256-ears-utf8-v1:ff2a0546a8556e785c82586c8ea236489743a8c1eb805f9abdb49d90bb70659b",
+      "specification": "specs/voxel-engine-v3/spec.md#requirement-sc3-b-010-distant-level-of-detail",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-B-010*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-B-010 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-B-011",
+      "uid": "81ddac2f-ff6b-4451-bf79-331888decd32",
+      "statement": "While the connectivity of a portal is unknown, the SelûneCraft renderer shall keep the affected already meshed subchunks as candidates for the remaining visibility checks.",
+      "statement_digest": "sha256-ears-utf8-v1:095bff3cda8dfbac20b7858e8f772048e88c2470b4435a3fb0ff1c67ef837a23",
+      "specification": "specs/voxel-engine-v3/spec.md#requirement-sc3-b-011-unknown-portals-stay-visible",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/render_math --filter 'SC3-B-011*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-B-011 test ran in src/render_math on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-B-012",
+      "uid": "032ac3ef-4c6f-40b5-b816-be5974e4e77a",
+      "statement": "If bloom allocation fails, then the SelûneCraft renderer shall continue in the no-bloom mode.",
+      "statement_digest": "sha256-ears-utf8-v1:d6353f991c4342e6dcd2223c329cf65633550a40b88fccfa1e278495397eac55",
+      "specification": "specs/voxel-engine-v3/spec.md#requirement-sc3-b-012-bloom-allocation-failure",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-B-012*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-B-012 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-001",
+      "uid": "32af287f-fda5-43b3-b9f9-68e2824dffe8",
+      "statement": "The SelûneCraft game shall drop each non-starter tier material in Survival only for tools of the preceding tier or a higher tier.",
+      "statement_digest": "sha256-ears-utf8-v1:8de211cf36e26e811c4739830f249df7e2657094f12e875ff0eb505b74cdc656",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-001-tiered-tool-progression",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/survival --filter 'SC3-C-001*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-001 test ran in src/survival on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-002",
+      "uid": "d2c811de-2c3f-41a3-b603-e1057f0d46b4",
+      "statement": "When an Astral Forge has fuel, a smeltable input and room for the recipe output, the SelûneCraft game shall convert the input into the recipe output after the recipe cook time.",
+      "statement_digest": "sha256-ears-utf8-v1:34a35d23f68fbb5d2aa35fb7f7796d783cd517e1d096b2860ff8f4b3db65035b",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-002-astral-forge-smelting",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/survival --filter 'SC3-C-002*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-002 test ran in src/survival on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-003",
+      "uid": "adf487ba-fd8f-4792-986c-2ca0665a4e2c",
+      "statement": "When the player attunes a tool at a Moonwell, the SelûneCraft game shall choose the attunement only from the table of the current lunar phase.",
+      "statement_digest": "sha256-ears-utf8-v1:08437dc8a4bbb545415a25f8a6be8edff783ba3190d0ed866c77dcd397934240",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-003-phase-bound-attunement",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/survival --filter 'SC3-C-003*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-003 test ran in src/survival on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-004",
+      "uid": "37afe534-7055-4663-97c8-ce30b93957d5",
+      "statement": "The SelûneCraft game shall set each lunar conduit block to the maximum of zero and the source strength minus path length over all paths from active sources.",
+      "statement_digest": "sha256-ears-utf8-v1:50edd35006e539e4d02494ce482072324c0addf95e140733a8000d9fdee32f03",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-004-lunar-conduit-decay",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/survival --filter 'SC3-C-004*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-004 test ran in src/survival on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-005",
+      "uid": "d44184d2-f3bf-4e5f-ae52-370788336edb",
+      "statement": "When two or more conduit blocks change in one tick, the SelûneCraft game shall apply the updates in an order that depends only on the block positions.",
+      "statement_digest": "sha256-ears-utf8-v1:00dbc2671b9ff9666404c63441e60ad8d69a03352f8cf73a85943cc3504ac9bb",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-005-deterministic-conduit-updates",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/survival --filter 'SC3-C-005*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-005 test ran in src/survival on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-006",
+      "uid": "6b333189-bd6b-4a2f-bec0-c5c82162a929",
+      "statement": "The SelûneCraft game shall spawn each creature only in the biomes, light levels and lunar phases that its creature definition lists.",
+      "statement_digest": "sha256-ears-utf8-v1:f84e12322e1ba4fc228bfd5052f637ae37dae1fca7701190783984c5f6d9f5ee",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-006-data-defined-creature-spawning",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/entities --filter 'SC3-C-006*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-006 test ran in src/entities on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-007",
+      "uid": "dab792dd-9eda-4830-a9e1-493f86e31b44",
+      "statement": "When the world clock crosses in-game midnight, the SelûneCraft game shall advance the lunar phase by one step of its eight-phase cycle.",
+      "statement_digest": "sha256-ears-utf8-v1:ab039c055d6044b3fec689ab2c612affd3cc859eaa2457b5698f458a1a7e9bbb",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-007-eight-phase-lunar-cycle",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/survival --filter 'SC3-C-007*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-007 test ran in src/survival on native'; exit 1; }; out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-C-007*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-007 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-008",
+      "uid": "848cbb9c-d8dd-45cd-a0a3-c727f7d1fb22",
+      "statement": "While the moon is full, the SelûneCraft game shall apply the full-moon spawn weights from the lunar phase table.",
+      "statement_digest": "sha256-ears-utf8-v1:58f0640bbe76bc37a5d02ded462d6461b2658bcea8fb1952f5467eaf49bda93f",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-008-full-moon-spawn-weights",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/entities --filter 'SC3-C-008*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-008 test ran in src/entities on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-009",
+      "uid": "c3382ac4-6f1b-44e0-91c9-8d56a125de41",
+      "statement": "The SelûneCraft game shall load blocks, items, recipes, creatures and loot tables only from versioned data packs that pass schema validation.",
+      "statement_digest": "sha256-ears-utf8-v1:257d728b50251d69fd5ba329c0e5dece4742ee5d800e0aeea750030d4afb2290",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-009-validated-data-packs",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/world --filter 'SC3-C-009*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-009 test ran in src/world on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-010",
+      "uid": "1499b234-f181-4f05-b1b5-7377f91c513a",
+      "statement": "The SelûneCraft game shall run the day and night cycle at the day length that the world settings define.",
+      "statement_digest": "sha256-ears-utf8-v1:7fe694ec76c2878f18d3fd63d1e38f608c8f7f82f475723c0a3b191d5ed7a88b",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-010-configurable-day-length",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/survival --filter 'SC3-C-010*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-010 test ran in src/survival on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-011",
+      "uid": "e2714af5-8e8d-4bd0-a018-326475af40e9",
+      "statement": "When a player crafts a tool, the SelûneCraft crafting system shall require an unlocked recipe and all of its listed ingredients.",
+      "statement_digest": "sha256-ears-utf8-v1:12a6d852f7942e99da75594fcd114406d6e1c346164c8f64060ffb1867170493",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-011-recipe-unlocks-for-tools",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/survival --filter 'SC3-C-011*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-011 test ran in src/survival on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-012",
+      "uid": "55f246a0-59c2-4340-a371-f70ba1ac38e3",
+      "statement": "If the forge output slot cannot accept the recipe output, then the SelûneCraft game shall keep the input in the forge.",
+      "statement_digest": "sha256-ears-utf8-v1:4f880c61153c4213b3b213210f4a5b23ae97d1f0884e80a5523f25cdf5e86102",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-012-forge-output-blocked",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/survival --filter 'SC3-C-012*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-012 test ran in src/survival on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-013",
+      "uid": "7146543b-0223-43e9-bbd4-3dafdd869259",
+      "statement": "When a player toggles a lunar switch, the SelûneCraft game shall update each connected actuator after the conduit network settles.",
+      "statement_digest": "sha256-ears-utf8-v1:0c5385a5e77a3c41f430bbcfbdc1f8d6b6d9b5397128d32aade48b066816d413",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-013-lunar-switches-drive-actuators",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/survival --filter 'SC3-C-013*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-013 test ran in src/survival on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-014",
+      "uid": "3118bdc9-01a6-471f-b369-ca9ec599a753",
+      "statement": "When a creature detects one or more listed stimuli on a tick, the SelûneCraft creature controller shall enter the state that the priority order of its behaviour definition selects.",
+      "statement_digest": "sha256-ears-utf8-v1:dfc1641b831aac7b05c0ef15da6206b8a6ed404197a78218d921205cefd85390",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-014-creature-stimulus-behaviour",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/entities --filter 'SC3-C-014*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-014 test ran in src/entities on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-015",
+      "uid": "8b0d6520-9fa7-4bc0-8258-da4532243e93",
+      "statement": "If a world save has no day-length setting, then the SelûneCraft game shall use the v2 default of 20 real minutes per in-game day.",
+      "statement_digest": "sha256-ears-utf8-v1:2653f0fd1b46732cd56b28acc9560c0965a97f49da18367f1fef4dd391e94472",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-015-default-day-length",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-C-015*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-015 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-016",
+      "uid": "041a888e-228e-48e6-9e3d-f8e25cb3cde2",
+      "statement": "If a day-length setting is zero, negative or malformed, then the SelûneCraft game shall reject the setting and keep the previous day length or, at initial load, the 20-minute default.",
+      "statement_digest": "sha256-ears-utf8-v1:fbbb5ffded881bc22864ded795181e9cbf4bfdae53c29c9c1fa3ff6d3216eef8",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-016-invalid-day-length",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-C-016*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-016 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-017",
+      "uid": "35f176da-64df-4085-b8e7-be3aa426eec6",
+      "statement": "When the player spawns or respawns, the SelûneCraft game shall place the two Moonglows within 2 blocks of the player.",
+      "statement_digest": "sha256-ears-utf8-v1:3825026ca33adc2ce8ddc302cd990be24b2252668ff5f9a3c92d972a5d597701",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-017-moonglows-spawn-with-the-player",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/entities --filter 'SC3-C-017*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-017 test ran in src/entities on native'; exit 1; }; out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-C-017*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-017 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-018",
+      "uid": "025eb8e7-8353-4e1e-9628-924b93e9ab59",
+      "statement": "While the shared centre of the Moonglows is more than 2.5 blocks and at most 24 blocks from the player, the SelûneCraft game shall move that centre toward the player at no more than 3.0 metres per second.",
+      "statement_digest": "sha256-ears-utf8-v1:bb8d0d6348a420d895f583035b2dd82703f169c4dd68cb29d8d9cdb8d75c7818",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-018-moonglows-follow-slowly",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/entities --filter 'SC3-C-018*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-018 test ran in src/entities on native'; exit 1; }; out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-C-018*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-018 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-019",
+      "uid": "e43cec70-28a9-4209-a3be-b6eea814c314",
+      "statement": "If the shared centre of the Moonglows is more than 24 blocks from the player, then the SelûneCraft game shall return the Moonglows to within 2 blocks of the player.",
+      "statement_digest": "sha256-ears-utf8-v1:7de44a3692fb77ce2d6adcc94e8995f1b5a7e81f4d524d93c7aa32e08621d7b2",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-019-moonglows-catch-up-when-left-behind",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/entities --filter 'SC3-C-019*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-019 test ran in src/entities on native'; exit 1; }; out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-C-019*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-019 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-C-020",
+      "uid": "7759f292-1450-49f7-8e29-0eea09afe627",
+      "statement": "The SelûneCraft game shall exclude the Moonglows from the mob cap, from damage and from block collision.",
+      "statement_digest": "sha256-ears-utf8-v1:0f95a1dbd06e78876ee6309a01afeefd9c2413f63c5e6b9fcfa57c9f112ee078",
+      "specification": "specs/gameplay-depth/spec.md#requirement-sc3-c-020-moonglows-are-not-creatures",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/entities --filter 'SC3-C-020*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-020 test ran in src/entities on native'; exit 1; }; out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-C-020*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-C-020 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-001",
+      "uid": "53753d49-f5db-4761-9107-bf3b390c3011",
+      "statement": "If a model export does not use 1.0 metre per block and +Y up, then the SelûneCraft asset pipeline shall reject the model.",
+      "statement_digest": "sha256-ears-utf8-v1:dad988f63f0b34eabd1e9ba1837b137773f22e8fb9ade7fb332d6586bd6fe3f2",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-001-scale-and-axis-contract",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-D-001*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-001 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-002",
+      "uid": "cea975ce-450c-4b3d-bf4b-1321d2bb208e",
+      "statement": "If a textured model has a texel density that differs from 16 texels per block by more than 1 texel, then the SelûneCraft asset pipeline shall reject the model.",
+      "statement_digest": "sha256-ears-utf8-v1:c58788bca1825f6fffb393091d7044e525975415470772323a7bfe7510799209",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-002-texel-density-contract",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-D-002*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-002 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-003",
+      "uid": "01c19a01-f4e2-490f-84ed-f7b94e63f684",
+      "statement": "If a model exceeds the triangle budget of its asset class, then the SelûneCraft asset pipeline shall reject the model.",
+      "statement_digest": "sha256-ears-utf8-v1:6855054d2c057543bf9a0643e401d5067c0cab03d24e06804806c6c5051423a6",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-003-triangle-budgets",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-D-003*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-003 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-004",
+      "uid": "547f1752-93a4-4a49-a240-736335650795",
+      "statement": "The SelûneCraft asset pipeline shall export every asset as a glTF 2.0 binary source and as a runtime package that holds one tri6 triangle list for a static model or one tri6 list per part plus a versioned parts manifest for a rigid-part model.",
+      "statement_digest": "sha256-ears-utf8-v1:209c526118c14597b3f0523a290a3ee342436351201d7a35135b30ca4c80bea9",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-004-runtime-package-format",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-D-004*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-004 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-005",
+      "uid": "9afc2774-c1f1-4a72-8e42-333b4fb5669a",
+      "statement": "The SelûneCraft asset pipeline shall export each creature with the parts and animation clips that its asset card lists.",
+      "statement_digest": "sha256-ears-utf8-v1:aa8d0d4c8ebd8f439c93b25cf8e2e64d73cdc2437fe5c008392e652ffb2b3a3c",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-005-creature-rigs-and-clips",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/entities --filter 'SC3-D-005*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-005 test ran in src/entities on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-006",
+      "uid": "802a2c8f-01e4-480a-80c6-7a8783646d19",
+      "statement": "The SelûneCraft asset pipeline shall build the Citrine Solar Orb and the Bluish-White Lunar Orb only from the colour tokens of their own design pole.",
+      "statement_digest": "sha256-ears-utf8-v1:2228b8c938aac3a258dfd4de41cb3add2c260ff00f1add8aea1ec8db02b45560",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-006-twin-pole-colour-tokens",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-D-006*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-006 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-007",
+      "uid": "0380040f-48ba-4ac0-820d-91445eccf78c",
+      "statement": "The SelûneCraft VFX system shall keep each effect within the particle count and overdraw budget of its effect card.",
+      "statement_digest": "sha256-ears-utf8-v1:63dfdb61a14893556febe4e96bd6a4846a2486a3da52a40e7c200fe525aca463",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-007-vfx-budgets",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/render_particles --filter 'SC3-D-007*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-007 test ran in src/render_particles on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-008",
+      "uid": "0153a54a-f5fe-4c0e-b6d8-8205d7f11a8b",
+      "statement": "While bloom is enabled, the SelûneCraft VFX system shall render Moonglow and shrine emissives above the bloom threshold and all terrain below that threshold.",
+      "statement_digest": "sha256-ears-utf8-v1:cdc2dc7148529ab5f82380ef50fecf03b508160cd6864b639dc50beb30d5a64c",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-008-emissive-bloom-threshold",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/render_particles --filter 'SC3-D-008*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-008 test ran in src/render_particles on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-009",
+      "uid": "ac6b0228-48bb-4b5d-966d-7e8894d6c07b",
+      "statement": "The SelûneCraft asset pipeline shall place the origin of each grounded model at its base centre and the origin of each floating model at the centre of its core body.",
+      "statement_digest": "sha256-ears-utf8-v1:0d04a04632a81aa3ac17f94fae35967e42247fa18a3e0ad1aa00f84b0ab96dd4",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-009-model-origins",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-D-009*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-009 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-010",
+      "uid": "4684d505-8f0e-4015-8127-a0dbaa94ee17",
+      "statement": "If the recomputed triangle count or bounds of an imported asset differ from its pinned export metadata, then the SelûneCraft asset pipeline shall reject that asset.",
+      "statement_digest": "sha256-ears-utf8-v1:0a6eb60f3c8aa3113a6845ee093ac2e15ac26761482c115befcd196a01446439",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-010-import-matches-export-metadata",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-D-010*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-010 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-011",
+      "uid": "8f4eef29-901f-4bc8-88c2-7430678e401c",
+      "statement": "The SelûneCraft asset pipeline shall export each first-person viewmodel in the gear mesh layout with the grip pivot at the model origin.",
+      "statement_digest": "sha256-ears-utf8-v1:b049688c6d4db7ed7cdf7a4458cbffb70f260b5dadf2208e5e448a1778c8b178",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-011-viewmodel-layout",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-D-011*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-011 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-012",
+      "uid": "28d4e283-2c17-4a2d-9cf0-ccb148585afb",
+      "statement": "When an asset release is checked, the SelûneCraft asset pipeline shall validate exactly one shipping entry for every concrete asset, variant and effect in the v3 inventory.",
+      "statement_digest": "sha256-ears-utf8-v1:0bdac99f35410f7c254c5d1c42adc887c8cfa321bb1ca5b29e73261ec324c57b",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-012-release-inventory-check",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-D-012*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-012 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-013",
+      "uid": "ece32459-eb15-4c9f-bc4f-54913c3e9810",
+      "statement": "The SelûneCraft VFX system shall keep the two Moonglows 180 degrees apart in phase around their shared centre.",
+      "statement_digest": "sha256-ears-utf8-v1:050dd8a2c508199b7d8e2865fbddb9b4c1fefeeee2d6adc6f5f5dadfb5d05bfb",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-013-moonglow-orbit-choreography",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/render_particles --filter 'SC3-D-013*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-013 test ran in src/render_particles on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-014",
+      "uid": "c151df37-510b-4130-9cc1-86f7acb0d450",
+      "statement": "While the simultaneous-effects fixture runs, the SelûneCraft VFX system shall admit every particle request within the 512-particle pool without recycling a live particle.",
+      "statement_digest": "sha256-ears-utf8-v1:ccb9e5942366f1c2ff740a52ab0c83a28d90e26fb7246d5d96ba5baf954661e9",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-014-simultaneous-effects-budget",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/render_particles --filter 'SC3-D-014*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-014 test ran in src/render_particles on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SC3-D-015",
+      "uid": "fc543d97-b9b3-478b-9e07-6b2eaf2511ab",
+      "statement": "If an imported asset contains a non-finite position or colour value or a colour outside 0 to 1, then the SelûneCraft asset pipeline shall reject that asset.",
+      "statement_digest": "sha256-ears-utf8-v1:9099b9d957e6d3530b040b65266af090e910d616b7172083207d58f5cb9ad901",
+      "specification": "specs/assets-vfx/spec.md#requirement-sc3-d-015-reject-non-finite-or-out-of-range-data",
+      "check": [
+        "sh",
+        "-c",
+        "cd \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/games/selunecraft\" && out=$(moon test --frozen --deny-warn --target native -p hoskinson/selunecraft/src/web --filter 'SC3-D-015*' 2>&1) || { printf '%s\\n' \"$out\"; exit 1; }; printf '%s\\n' \"$out\"; printf '%s' \"$out\" | grep -Eq 'Total tests: [1-9][0-9]*, passed: [1-9]' || { echo 'no SC3-D-015 test ran in src/web on native'; exit 1; }"
+      ],
+      "timeout": 1800
+    }
+  ]
+}

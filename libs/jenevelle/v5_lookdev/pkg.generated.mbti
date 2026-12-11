@@ -1,0 +1,554 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v5_lookdev"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const PINNED_BLENDER_BINARY_SHA256 : String = "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb"
+
+pub const PINNED_BLENDER_BUILD_HASH : String = "02f0899d78e3"
+
+pub const PINNED_BLENDER_VERSION : String = "5.3.0"
+
+pub const PINNED_RC4_CRITERIA_VERSION : String = "jenevelle-v4-rt-paired-criteria/1"
+
+pub const PINNED_RC4_RIG_META_SHA256 : String = "e5da48d1c182de7c9427af045d343fa125581081e16372a128f9bc3fc8645020"
+
+pub const PINNED_RC4_RIG_SHA256 : String = "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22"
+
+pub const PINNED_THREEJS_COMMIT : String = "fd2bd09ef84abb6c80d825066d193812aed1e1e4"
+
+pub const V5_LOOKDEV_SCHEMA_VERSION : String = "jenevelle-v5-lookdev-schema/1"
+
+pub fn all_required_fixtures() -> Array[FixtureKind]
+
+pub fn all_six_positive_pairs() -> Array[PositivePairKind]
+
+pub fn bridge_compute_roi_metrics_json(String, String, String, Int32, Int32, Array[Double], Array[Double], Array[Double], Array[Double], Array[Int32]) -> String
+
+pub fn bridge_evaluate_envelope_score_json(String, String, String, String, String, String, Int32, Int32, String, String, String, String, String, String, String, String, String, Array[Double], String, String, String, Double, Double, Double) -> String
+
+pub fn bridge_replay_candidate_contamination_json(String, String, String, String, String, Bool) -> String
+
+pub fn bridge_seal_envelope_json(String, String, String, String, String, String, Int32, Int32, String, String, String, String, String, String, String, String, String, Array[Double], Array[String], Array[String], Array[String], Array[Double], Array[Double]) -> String
+
+pub fn bridge_validate_identity_pair_json(String, String, String, String, String, String, Int32, Int32, String, Int32, Int32, String, String, Double, String, String, String, String, String, String, String, String, Int32, Int32, String, Int32, Int32, String, String, Double, String, String, String) -> String
+
+pub fn bridge_verify_rc4_round_trip_json(Int32, Int32, String, String, String, String, Int32, Int32, Double, Double, Double, Double, Double, Bool) -> String
+
+pub fn camera_transforms_equal(CameraTransform, CameraTransform) -> Bool
+
+pub fn candidate_evaluation_to_json(CandidateMetricEvaluation) -> @json.Json
+
+pub fn canonical_rc4_round_trip_carry_forward() -> Rc4RoundTripCarryForward
+
+pub fn canonical_v5_fault_mappings() -> Array[RoiFaultMappingEntry]
+
+pub fn canonical_v5_required_rois() -> Array[RequiredRoiSpec]
+
+pub fn capture_identity_to_json(LookdevCaptureIdentity) -> @json.Json
+
+pub fn ciede2000_delta_e((Double, Double, Double), (Double, Double, Double)) -> Double
+
+pub fn compare_shaded_roi_buffers(LookdevCaptureRecord, LookdevCaptureRecord, FixtureKind, String, Array[Double], Array[Double], Array[Double], Array[Double], Array[Bool], Int32, Int32, SsimKernelProfile) -> Result[LookdevMetricRecord, LookdevError]
+
+pub fn compute_roi_linear_metrics(Array[Double], Array[Double], Array[Bool], Int32, Int32) -> Result[LinearRoiMetrics, LookdevError]
+
+pub fn compute_roi_perceptual_metrics(Array[Double], Array[Double], Array[Bool], Int32, Int32, SsimKernelProfile) -> Result[PerceptualRoiMetrics, LookdevError]
+
+pub fn evaluate_candidate_against_envelope(LookdevCaptureRecord, LookdevCaptureRecord, SealedRoiEnvelope, Double) -> Result[CandidateMetricEvaluation, LookdevError]
+
+pub fn is_finite_double(Double) -> Bool
+
+pub fn linear_channel_to_srgb(Double) -> Double
+
+pub fn metric_record_to_json(LookdevMetricRecord) -> @json.Json
+
+pub fn normalize_capture_identity_key(LookdevCaptureIdentity) -> NormalizedCaptureIdentityKey
+
+pub fn normalize_capture_identity_pair_keys(LookdevCaptureIdentity, LookdevCaptureIdentity) -> (NormalizedCaptureIdentityKey, NormalizedCaptureIdentityKey)
+
+pub fn rec709_luminance(Double, Double, Double) -> Double
+
+pub fn seal_roi_metric_envelope(String, String, String, ColorDomain, MetricKind, ReferenceQuadPins, Array[PositivePairObservation], Array[FaultControlObservation]) -> Result[SealedRoiEnvelope, LookdevError]
+
+pub fn sealed_envelope_to_json(SealedRoiEnvelope) -> @json.Json
+
+pub fn srgb_channel_to_linear(Double) -> Double
+
+pub fn srgb_to_d65_lab(Double, Double, Double) -> (Double, Double, Double)
+
+pub fn summarize_calibrated_profile(String, ReferenceEngine, BackendProfileKind, Array[SealedRoiEnvelope], Array[RoiFaultMappingEntry]) -> Result[CalibratedProfileSummary, LookdevError]
+
+pub fn validate_camera_transform(CameraTransform) -> Result[Unit, LookdevError]
+
+pub fn validate_capture_identity(LookdevCaptureIdentity) -> Result[Unit, LookdevError]
+
+pub fn validate_capture_pair_identity(LookdevCaptureRecord, LookdevCaptureRecord) -> Result[Unit, LookdevError]
+
+pub fn validate_capture_record(LookdevCaptureRecord) -> Result[Unit, LookdevError]
+
+pub fn validate_metric_record(LookdevMetricRecord) -> Result[Unit, LookdevError]
+
+pub fn validate_reference_quad_pins(ReferenceQuadPins) -> Result[Unit, LookdevError]
+
+pub fn validate_roi_fault_coverage(Array[RequiredRoiSpec], Array[RoiFaultMappingEntry]) -> Result[Int32, LookdevError]
+
+pub fn validate_ssim_profile(SsimKernelProfile) -> Result[Unit, LookdevError]
+
+pub fn verify_rc4_round_trip_preservation(Rc4RoundTripObservation, Rc4RoundTripCarryForward) -> Result[Rc4RoundTripPreservationVerdict, LookdevError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum BackendProfileKind {
+  WebGpu
+  WebGl2
+}
+pub fn BackendProfileKind::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CalibratedProfileSummary {
+  profile_id : String
+  engine : ReferenceEngine
+  backend : BackendProfileKind
+  total_envelopes : Int32
+  separating_count : Int32
+  unknown_count : Int32
+  verdict : LookdevVerdict
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CameraTransform {
+  matrix_col_major : Array[Double]
+  yfov_deg : Double
+  near_m : Double
+  far_m : Double
+  projection_kind : String
+  transform_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CandidateMetricEvaluation {
+  profile_id : String
+  engine : ReferenceEngine
+  backend : BackendProfileKind
+  fixture : FixtureKind
+  roi_id : String
+  metric : MetricKind
+  domain : ColorDomain
+  reference_role : CaptureRole
+  reference_linear_sha256 : String
+  reference_display_sha256 : String
+  candidate_linear_sha256 : String
+  candidate_display_sha256 : String
+  observed_score : Double
+  frozen_threshold : Double?
+  verdict : LookdevVerdict
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CaptureResolution {
+  width : Int32
+  height : Int32
+}
+pub fn CaptureResolution::is_valid(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CaptureRole {
+  ThreeJsClean0
+  ThreeJsClean1
+  BlenderClean0
+  BlenderClean1
+  ThreeJsFault(String)
+  Candidate
+}
+pub fn CaptureRole::is_candidate(Self) -> Bool
+pub fn CaptureRole::is_clean_reference(Self) -> Bool
+pub fn CaptureRole::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ColorDomain {
+  PreTonemapSceneLinearRgb
+  PostTonemapDisplaySrgbD65Lab
+  PostTonemapDisplayLuminance
+}
+pub fn ColorDomain::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ColorPrimaries {
+  SrgbRec709
+  DisplayP3
+  Rec2020
+}
+pub fn ColorPrimaries::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceTier {
+  L0
+  L1
+  L2
+  L3
+}
+pub fn EvidenceTier::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FaultControlObservation {
+  fault_id : String
+  fault_magnitude_spec : String
+  source_role : CaptureRole
+  original_t0_digest : String
+  fault_image_digest : String
+  fixture : FixtureKind
+  roi_id : String
+  domain : ColorDomain
+  metric : MetricKind
+  score_vs_b0 : Double
+  score_vs_b1 : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FixtureKind {
+  MacbethChart
+  Grayball
+  ChromeSphere
+  MaterialBall
+  AnimatedAsymmetricRig
+}
+pub fn FixtureKind::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LinearRoiMetrics {
+  pixel_count : Int32
+  mean_linear_rgb_err : Double
+  max_linear_rgb_err : Double
+  ref_roi_energy : Double
+  cand_roi_energy : Double
+  roi_energy_rel_err : Double
+  hdr_peak_location_err_px : Double
+  highlight_width_rel_err : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LookdevCaptureIdentity {
+  scene_asset_digest : String
+  renderer_profile_digest : String
+  fixture_digest : String
+  mask_digest : String
+  clip_id : String
+  rational_sample : RationalSample
+  camera_transform : CameraTransform
+  resolution : CaptureResolution
+  hdr_env_digest : String
+  lighting_setup_digest : String
+  exposure_ev : Double
+  output_primaries : ColorPrimaries
+  transfer_function : TransferFunction
+  tonemapper : TonemapperKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LookdevCaptureRecord {
+  capture_id : String
+  role : CaptureRole
+  engine : ReferenceEngine?
+  backend : BackendProfileKind?
+  renderer_version : String
+  renderer_build_hash : String
+  identity : LookdevCaptureIdentity
+  scene_linear_output_sha256 : String
+  display_encoded_output_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LookdevError {
+  InvalidIdentityField(String, String)
+  IdentityMismatch(String, String, String)
+  InvalidCaptureRole(String)
+  CandidateContamination(String)
+  MissingReferencePin(String)
+  MissingPositivePair(String)
+  DuplicatePositivePair(String)
+  MissingFaultControl(String)
+  InvalidFaultControl(String)
+  UnmappedRoiFault(String)
+  DomainMismatch(String)
+  MetricMismatch(String)
+  InvalidSsimProfile(String)
+  NonFiniteScore(String)
+  InvalidMetricRecord(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LookdevMetricRecord {
+  fixture : FixtureKind
+  roi_id : String
+  mask_digest : String
+  linear_domain : ColorDomain
+  display_domain : ColorDomain
+  ssim_domain : ColorDomain
+  mean_linear_rgb_err : Double
+  max_linear_rgb_err : Double
+  ciede2000_d65_lab : Double
+  one_minus_ssim_luma : Double
+  ssim_profile : SsimKernelProfile
+  hdr_peak_location_err_px : Double?
+  roi_energy_rel_err : Double?
+  highlight_width_rel_err : Double?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LookdevVerdict {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+pub fn LookdevVerdict::from_wire_string(String) -> Self?
+pub fn LookdevVerdict::is_inconclusive(Self) -> Bool
+pub fn LookdevVerdict::is_pass(Self) -> Bool
+pub fn LookdevVerdict::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MetricKind {
+  MeanLinearRgbErr
+  MaxLinearRgbErr
+  Ciede2000D65Lab
+  OneMinusSsimLuma
+  HdrPeakLocationErrPx
+  RoiEnergyRelErr
+  HighlightWidthRelErr
+}
+pub fn MetricKind::expected_domain(Self) -> ColorDomain
+pub fn MetricKind::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NormalizedCaptureIdentityKey {
+  asset_id : Int32
+  profile_id : Int32
+  fixture_id : Int32
+  clip_id : Int32
+  sample_num : Int32
+  sample_den : Int32
+  scene_setup_id : Int32
+  color_profile_id : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PerceptualRoiMetrics {
+  pixel_count : Int32
+  ciede2000_d65_lab : Double
+  ssim_luma : Double
+  one_minus_ssim_luma : Double
+  psnr_db : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PositivePairKind {
+  T0T1
+  B0B1
+  T0B0
+  T0B1
+  T1B0
+  T1B1
+}
+pub fn PositivePairKind::expected_roles(Self) -> (CaptureRole, CaptureRole)
+pub fn PositivePairKind::is_cross_renderer(Self) -> Bool
+pub fn PositivePairKind::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PositivePairObservation {
+  pair_kind : PositivePairKind
+  left_role : CaptureRole
+  right_role : CaptureRole
+  domain : ColorDomain
+  metric : MetricKind
+  score : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RationalSample {
+  num : Int64
+  den : Int64
+}
+pub fn RationalSample::canonicalize(Self) -> Self?
+pub fn RationalSample::equals_canonical(Self, Self) -> Bool
+pub fn RationalSample::is_valid(Self) -> Bool
+pub fn RationalSample::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Rc4JointObservation {
+  name : String
+  pos_err_m : Double
+  rot_err_rad : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Rc4RoundTripCarryForward {
+  criteria_version : String
+  asymmetric_rig_sha256 : String
+  asymmetric_rig_meta_sha256 : String
+  rational_samples : Array[RationalSample]
+  max_joint_pos_err_m : Double
+  max_joint_rot_err_rad : Double
+  min_silhouette_iou : Double
+  max_silhouette_chamfer_px : Double
+  max_bbox_delta_px : Double
+  required_negative_controls : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Rc4RoundTripObservation {
+  scene_revision : Int32
+  expected_scene_revision : Int32
+  clip_id : String
+  expected_clip_id : String
+  artifact_digest : String
+  expected_artifact_digest : String
+  rational_sample : RationalSample
+  joints : Array[Rc4JointObservation]
+  silhouette_iou : Double
+  silhouette_chamfer_px : Double
+  bbox_delta_px : Double
+  shading_excluded : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Rc4RoundTripPreservationVerdict {
+  criteria_version : String
+  rational_sample : RationalSample
+  max_joint_pos_err_m : Double
+  max_joint_rot_err_rad : Double
+  silhouette_iou : Double
+  silhouette_chamfer_px : Double
+  bbox_delta_px : Double
+  verdict : LookdevVerdict
+  failure_reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReferenceEngine {
+  Cycles
+  Eevee
+}
+pub fn ReferenceEngine::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReferenceQuadPins {
+  engine : ReferenceEngine
+  backend : BackendProfileKind
+  fixture : FixtureKind
+  rational_sample : RationalSample
+  seed : Int32
+  blender_version : String
+  blender_build_hash : String
+  blender_binary_sha256 : String
+  threejs_commit : String
+  t0_linear_sha256 : String
+  t0_display_sha256 : String
+  t1_linear_sha256 : String
+  t1_display_sha256 : String
+  b0_linear_sha256 : String
+  b0_display_sha256 : String
+  b1_linear_sha256 : String
+  b1_display_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RequiredRoiSpec {
+  fixture : FixtureKind
+  roi_id : String
+  observable_summary : String
+  required_metrics : Array[MetricKind]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RoiFaultMappingEntry {
+  fault_id : String
+  fixture : FixtureKind
+  roi_id : String
+  derived_from_role : CaptureRole
+  magnitude_spec : String
+  injection_point : String
+  covered_metrics : Array[MetricKind]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SealedRoiEnvelope {
+  profile_id : String
+  engine : ReferenceEngine
+  backend : BackendProfileKind
+  fixture : FixtureKind
+  roi_id : String
+  mask_digest : String
+  rational_sample : RationalSample
+  domain : ColorDomain
+  metric : MetricKind
+  reference_pins : ReferenceQuadPins
+  candidate_reference_target : CaptureRole
+  positive_p : Double
+  negative_n : Double
+  threshold : Double?
+  separation_margin : Double
+  mapped_fault_ids : Array[String]
+  verdict : LookdevVerdict
+  blocks_qualification : Bool
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SsimBorderMode {
+  Reflect101
+  Valid
+  ClampEdge
+}
+pub fn SsimBorderMode::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SsimKernelProfile {
+  window_size : Int32
+  sigma : Double
+  border_mode : SsimBorderMode
+  k1 : Double
+  k2 : Double
+  dynamic_range_l : Double
+  luma_r : Double
+  luma_g : Double
+  luma_b : Double
+  auto_exposure_allowed : Bool
+  geometric_registration_allowed : Bool
+}
+pub fn SsimKernelProfile::canonical_default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TonemapperKind {
+  AgX
+  AcesFilmic
+  Neutral
+  Reinhard
+  NoneLinear
+}
+pub fn TonemapperKind::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TransferFunction {
+  Linear
+  SrgbOetf
+  PqSt2084
+}
+pub fn TransferFunction::to_wire_string(Self) -> String
+
+// Type aliases
+
+// Traits

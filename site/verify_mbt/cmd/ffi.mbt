@@ -128,6 +128,10 @@ extern "js" fn start_http_server_ffi(
   #|     '.woff2': 'font/woff2',
   #|     '.txt': 'text/plain; charset=utf-8',
   #|     '.ico': 'image/x-icon',
+  #|     '.glb': 'model/gltf-binary',
+  #|     '.mp3': 'audio/mpeg',
+  #|     '.ogg': 'audio/ogg',
+  #|     '.wav': 'audio/wav',
   #|   };
   #|   const rootAbs = path.resolve(rootDir);
   #|   const server = http.createServer((req, res) => {
@@ -139,6 +143,11 @@ extern "js" fn start_http_server_ffi(
   #|       if (!target.startsWith(rootAbs + path.sep) && target !== rootAbs) {
   #|         res.writeHead(403);
   #|         res.end('Forbidden');
+  #|         return;
+  #|       }
+  #|       if (rel === '/favicon.ico' && !fs.existsSync(target)) {
+  #|         res.writeHead(204);
+  #|         res.end();
   #|         return;
   #|       }
   #|       if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) {
@@ -233,6 +242,7 @@ extern "js" fn run_playwright_site_audit_ffi(
   #|   };
   #|
   #|   const resolveChromiumExe = (pw) => {
+  #|     if (process.env.CHROMIUM_BIN && fs.existsSync(process.env.CHROMIUM_BIN)) return process.env.CHROMIUM_BIN;
   #|     try {
   #|       const exe = pw.chromium.executablePath();
   #|       if (exe && fs.existsSync(exe)) return exe;
@@ -247,7 +257,7 @@ extern "js" fn run_playwright_site_audit_ffi(
   #|       if (!fs.existsSync(root)) continue;
   #|       const entries = fs.readdirSync(root).filter((e) => e.startsWith('chromium-')).sort().reverse();
   #|       for (const e of entries) {
-  #|         for (const sub of ['chrome-linux-arm64/chrome', 'chrome-linux/chrome']) {
+  #|         for (const sub of ['chrome-linux64/chrome', 'chrome-linux-arm64/chrome', 'chrome-linux/chrome']) {
   #|           const full = path.join(root, e, sub);
   #|           if (fs.existsSync(full)) return full;
   #|         }
@@ -894,23 +904,33 @@ extern "js" fn run_playwright_site_audit_ffi(
   #|         await ctx.close();
   #|       }
   #|
-  #|       // 4. Audit play/index.html (happy path: 49/49 chunks + Enter World enabled)
+  #|       // 4. Audit play/index.html (happy path: v3 subchunks live + Play/Enter World enabled)
   #|       {
   #|         const rec = makePageRec('play/index.html', false);
   #|         const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   #|         const page = await ctx.newPage();
   #|         attach(ctx, page, rec);
-  #|         await page.goto(`${baseUrl}/play/index.html`, { waitUntil: 'networkidle' });
+  #|         await page.goto(`${baseUrl}/play/index.html`, { waitUntil: 'domcontentloaded' });
   #|         await page.waitForFunction(
-  #|           () => document.getElementById('hud-chunks')?.textContent?.trim() === '49 / 49',
+  #|           () => {
+  #|             const btn = document.getElementById('btn-play');
+  #|             const chunks = document.getElementById('hud-chunks')?.textContent?.trim() || '';
+  #|             const v3Ready = Boolean(window.__SELUNECRAFT__?.ready === true);
+  #|             const chunksReady = chunks === '49 / 49' || /^[1-9]\d*\s+subchunks$/.test(chunks);
+  #|             return v3Ready && chunksReady && Boolean(btn && !btn.disabled);
+  #|           },
+  #|           null,
   #|           { timeout: 25000 }
   #|         );
   #|         const playState = await page.evaluate(() => ({
   #|           chunks: document.getElementById('hud-chunks')?.textContent?.trim() || '',
   #|           btnDisabled: Boolean(document.getElementById('btn-play')?.disabled),
   #|           btnText: document.getElementById('btn-play')?.textContent?.trim() || '',
+  #|           ready: Boolean(window.__SELUNECRAFT__?.ready === true),
   #|         }));
-  #|         if (playState.chunks !== '49 / 49' || playState.btnDisabled || playState.btnText !== 'Enter World') {
+  #|         const chunksOk = playState.chunks === '49 / 49' || /^[1-9]\d*\s+subchunks$/.test(playState.chunks);
+  #|         const btnOk = !playState.btnDisabled && (playState.btnText === 'Play World' || playState.btnText === 'Enter World');
+  #|         if (!playState.ready || !chunksOk || !btnOk) {
   #|           out.check_failures.push(`play/index.html happy path failed: ${JSON.stringify(playState)}`);
   #|         }
   #|         out.pages.push(rec);
@@ -1136,13 +1156,14 @@ extern "js" fn run_playwright_svg_fixtures_ffi(
   #|     throw new Error('Playwright Node package not found');
   #|   };
   #|   const resolveChromiumExe = (pw) => {
+  #|     if (process.env.CHROMIUM_BIN && fs.existsSync(process.env.CHROMIUM_BIN)) return process.env.CHROMIUM_BIN;
   #|     try { const exe = pw.chromium.executablePath(); if (exe && fs.existsSync(exe)) return exe; } catch (_) {}
   #|     const home = os.homedir();
   #|     const roots = [process.env.PLAYWRIGHT_BROWSERS_PATH, path.join(home, '.cache', 'ms-playwright'), path.join(home, '.cache', 'scrapling-browsers')].filter(Boolean);
   #|     for (const root of roots) {
   #|       if (!fs.existsSync(root)) continue;
   #|       for (const e of fs.readdirSync(root).filter((x) => x.startsWith('chromium-')).sort().reverse()) {
-  #|         for (const sub of ['chrome-linux-arm64/chrome', 'chrome-linux/chrome']) {
+  #|         for (const sub of ['chrome-linux64/chrome', 'chrome-linux-arm64/chrome', 'chrome-linux/chrome']) {
   #|           const full = path.join(root, e, sub);
   #|           if (fs.existsSync(full)) return full;
   #|         }

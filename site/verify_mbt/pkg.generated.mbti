@@ -35,6 +35,8 @@ pub fn evaluate_site_audit_for_manifest(String, String, Int32, SiteManifest, Arr
 
 pub fn evaluate_svg_visual_gate(SvgVisualTelemetry, SvgVisualPolicy) -> SvgVisualGateResult
 
+pub fn find_retired_play_js(Array[String]) -> Array[String]
+
 pub fn format_svg_telemetry_line(SvgVisualTelemetry) -> String
 
 pub fn is_allowed_local_url(String, String) -> Bool
@@ -58,6 +60,8 @@ pub fn relative_luminance((Int32, Int32, Int32)) -> Double
 pub let required_assets : Array[String]
 
 pub fn resolve_lab_pages(SiteManifest, Array[String]) -> Array[String]
+
+pub let retired_play_js_files : Array[String]
 
 pub fn status_is_error(Int32) -> Bool
 

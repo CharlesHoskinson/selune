@@ -2,7 +2,7 @@
 
 ## ADDED Requirements
 
-### Requirement V032-H-014: Native signing input and attempt binding
+### Requirement: V032-H-014 Native signing input and attempt binding
 
 When a native FFI request reaches a signing boundary, the vault SHALL enforce live key and attempt binding, obtain signature inputs through the internally bound path and reject every request with verify_r_from_k = 0 or with the consistency check between r and the bound nonce skipped.
 
@@ -20,7 +20,7 @@ Evidence ceiling L0. C04-R01, C03-R4. libs/crypto_ffi/pkg.generated.mbti:200; li
 - **WHEN** the production entry evaluates the request
 - **THEN** the vault rejects it with a typed status and emits no candidate signature
 
-### Requirement V032-H-015: Guarded Schnorr custody
+### Requirement: V032-H-015 Guarded Schnorr custody
 
 While a supported BIP-340 custody signing request is active, the signer SHALL keep key and nonce material in qualified guarded storage, honor one-use reservation and verify the candidate against the stored public key before release.
 
@@ -52,7 +52,7 @@ Trace. GuardedSecretVault owns the qualified BIP-340 custody path. The standalon
 - **WHEN** the manifest and dispatch checks run
 - **THEN** qualification rejects the route or capability declaration before admission
 
-### Requirement V032-H-016: Wipe verification and quarantine
+### Requirement: V032-H-016 Wipe verification and quarantine
 
 When wipe readback or teardown fails, secret storage SHALL quarantine the affected allocation, invalidate its handle and propagate the failure to its owning boundary.
 
@@ -70,7 +70,7 @@ Evidence ceiling L0. C03-R5 and C04-R02. libs/crypto_ecdsa/sign.mbt:2156; libs/c
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** a failed readback leaves the allocation unavailable and its handle unusable
 
-### Requirement V032-H-017: Guarded fallback and import residency
+### Requirement: V032-H-017 Guarded fallback and import residency
 
 When production imports keys or executes a secret native fallback, Silverfire SHALL use qualified guarded secret workspaces and exclude test-only implementations from the production dispatch surface.
 
@@ -90,7 +90,7 @@ Evidence ceiling L2. C03-R6/R7 and C04-R03. libs/crypto_ecdsa/sign.mbt:2175,4197
 
 Trace. WD-CAG-006 covers the accelerated sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl path as well as baseline and fallback. Require a candidate guard inventory and a seeded omission control.
 
-### Requirement V032-H-018: Keyed HMAC workspace
+### Requirement: V032-H-018 Keyed HMAC workspace
 
 When software computes a guarded keyed HMAC, the FFI SHALL keep key-dependent HMAC intermediates and the software SHA schedule within the inventoried workspace.
 
@@ -108,7 +108,7 @@ Evidence ceiling L2. C04-R07. libs/crypto_ffi/csrc/mbcrypto.c:1506,1602,1657.
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** an out-of-workspace allocation or readback error blocks qualification
 
-### Requirement V032-H-019: Arena setup and host geometry
+### Requirement: V032-H-019 Arena setup and host geometry
 
 When opening guarded secret storage, the runtime SHALL require verified lifecycle-hook registration and sufficient lock capacity for the host page size before admitting secret operations.
 
@@ -134,7 +134,7 @@ Trace. Qualify 4K/16K/64K host page geometry independently. A profile without a 
 - **WHEN** arena setup runs at the admitted budget and one allocation unit below its required budget
 - **THEN** setup succeeds only when the complete locked geometry and lifecycle registration succeed. Without a qualified host the profile stays unavailable
 
-### Requirement V032-H-020: Curve facade and stored-key check
+### Requirement: V032-H-020 Curve facade and stored-key check
 
 When a durable ECDSA client uses either supported curve, the public facade SHALL expose equivalent custody operations and withhold signatures on stored-key self-verification failure.
 
@@ -152,7 +152,7 @@ Evidence ceiling L0. C03-R2, C03-R5 and facade asymmetry. libs/crypto_ecdsa/sign
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** a stored-key check failure returns no signature and records unresolved status if persistence permits
 
-### Requirement V032-H-021: Vault evidence binding
+### Requirement: V032-H-021 Vault evidence binding
 
 When distributing vault capability metadata, Silverfire SHALL bind each evidence record to the current compiler, code, link target and declared guard scope.
 

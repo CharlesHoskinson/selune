@@ -1,0 +1,325 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/web_v3/render"
+
+import {
+  "hoskinson/jenevelle/wasm_bridge/arena",
+  "hoskinson/jenevelle/webgl2",
+  "hoskinson/selunecraft/src/entities",
+  "hoskinson/selunecraft/src/render_particles",
+  "hoskinson/selunecraft/src/web_v3/atlas",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const EXTRA_KIND_CRACK_DECAL : Int32 = 4
+
+pub const EXTRA_KIND_CUTOUT : Int32 = 6
+
+pub const EXTRA_KIND_ENTITY : Int32 = 0
+
+pub const EXTRA_KIND_GEAR : Int32 = 2
+
+pub const EXTRA_KIND_HELD_ITEM : Int32 = 3
+
+pub const EXTRA_KIND_ITEM : Int32 = 1
+
+pub const EXTRA_KIND_PARTICLE : Int32 = 7
+
+pub const EXTRA_KIND_WATER : Int32 = 5
+
+pub const MAX_LIVE_EXTRAS : Int32 = 128
+
+pub const MAX_LIVE_MOBS : Int32 = 32
+
+pub const MAX_RIG_PARTS : Int32 = 16
+
+pub const MODEL_MAT4_ARENA_OFF : Int32 = 384
+
+pub const MOONGLOW_SCENIC_MESH_SCALE : Double = 0.36
+
+pub const MOONGLOW_SCENIC_ORBIT_SCALE : Double = 2.65
+
+pub const MOONGLOW_SCENIC_Y_BOB_SCALE : Double = 0.25
+
+pub const MOONGLOW_SCENIC_Y_OFFSET : Double = 0.14
+
+pub const MOONGLOW_TAIL_PLUME_GAIN : Double = 0.25
+
+pub const MOONGLOW_TAIL_SPARK_GAIN : Double = 0.75
+
+pub const QA_FAULT_CLAMP_HORIZON_VOID : Int32 = 4
+
+pub const QA_FAULT_DISABLE_SHRINE_BEACON : Int32 = 2
+
+pub const QA_FAULT_SOLID_CUBE_FLORA : Int32 = 8
+
+pub const QA_FAULT_UNBIND_PACKED_ATLAS : Int32 = 1
+
+pub const RENDER_INSTANCE_BYTES : Int32 = 64
+
+pub const SUBCHUNKS_PER_COLUMN : Int32 = 3
+
+pub const VIEWMODEL_PROJ_ARENA_OFF : Int32 = 448
+
+pub fn atlas_extra_fs() -> String
+
+pub fn atlas_extra_vs() -> String
+
+pub fn bind_rig_manifest(@webgl2.GlbAsset, @entities.PartsManifest, pivot_only_parts? : Array[String]) -> Result[BoundRig, @webgl2.GlbError]
+
+pub fn bloom_composite_fs() -> String
+
+pub fn bloom_composite_vs() -> String
+
+pub fn chunk_cutout_flora_v3_fs() -> String
+
+pub fn chunk_cutout_flora_v3_vs() -> String
+
+pub fn compose_pose_into(@entities.PartsManifest, Int32, Int32, RigPoseScratch) -> Result[Int32, @entities.RigError]
+
+pub fn compute_creature_node_pose(Int32, String, Int32, Double, Double) -> (Double, Double, Double, Double, Double, Double, Double, Double, Double)
+
+pub fn glb_instanced_fs() -> String
+
+pub fn glb_instanced_vs() -> String
+
+pub fn packed_terrain_v3_fs() -> String
+
+pub fn packed_terrain_v3_vs() -> String
+
+pub fn render_program_catalog() -> Array[RenderProgramDef]
+
+pub fn resolve_block_face_tiles(Int32) -> (Int32, Int32, Int32)
+
+pub fn write_model_mat4_to_arena(@arena.StagingArena, Int32, Double, Double, Double, Double, Double, Double) -> Unit
+
+pub fn write_trs_mat4_to_arena(@arena.StagingArena, Int32, Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Unit
+
+// Errors
+
+// Types and methods
+pub(all) struct BoundRig {
+  asset_id : String
+  part_count : Int32
+  part_node_indices : FixedArray[Int32]
+  part_mesh_indices : FixedArray[Int32]
+  part_parents : FixedArray[Int32]
+  part_pivot_only : FixedArray[Bool]
+}
+
+pub struct LinkedProgram {
+  id : RenderProgramId
+  handle : @webgl2.GpuHandle
+  uniforms : Map[String, @webgl2.GpuHandle]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProjectedOrbBounds {
+  visible : Bool
+  min_x : Double
+  min_y : Double
+  max_x : Double
+  max_y : Double
+  radius_px : Double
+}
+
+pub(all) struct RenderFrameInput {
+  tod : Double
+  lunar_phase : Int32
+  daylight : Double
+  cam_x : Double
+  cam_y : Double
+  cam_z : Double
+  in_water : Bool
+  width : Int32
+  height : Int32
+  v3_mode : Bool
+  moonglow_t_s : Double
+  moonglow_cx : Double
+  moonglow_cy : Double
+  moonglow_cz : Double
+  active_entities : Int32
+  active_particles : Int32
+  active_point_lights : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RenderFrameStats {
+  passes_executed : Int32
+  packed_subchunk_draws : Int32
+  instanced_draws : Int32
+  bloom_mode : @webgl2.BloomMode
+  bloom_depth_blitted : Bool
+  additive_glow_drawn : Bool
+  arena_frame_allocs : Int32
+  port_frame_allocs : Int32
+  solar_orb_x : Double
+  lunar_orb_x : Double
+}
+
+pub(all) struct RenderProgramDef {
+  id : RenderProgramId
+  label : String
+  vertex_source : String
+  fragment_source : String
+  uniforms : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RenderProgramId {
+  Sky
+  ChunkOpaque
+  ChunkCutout
+  ChunkPackedV3
+  Water
+  CrackDecal
+  GlbInstanced
+  AtlasExtra
+  Mob
+  Item
+  Gear
+  Particle
+  BloomComposite
+}
+
+pub struct RendererV3 {
+  arena : @arena.StagingArena
+  atlas : @atlas.AtlasV3
+  programs : Array[LinkedProgram]
+  subchunks : @webgl2.SubchunkGpuStore
+  cutout_packed_subchunks : @webgl2.SubchunkGpuStore
+  translucent_subchunks : @webgl2.SubchunkGpuStore
+  bloom : @webgl2.BloomPipeline
+  glb_registry : @webgl2.GlbGpuRegistry
+  instance_batcher : @webgl2.InstancedBatchSubmitter
+  rig_scratch : RigPoseScratch
+  instance_payload_scratch : FixedArray[Byte]
+  mut upload_scratch : FixedArray[Byte]
+  mut atlas_tex : @webgl2.GpuHandle?
+  mut instance_vbo : @webgl2.GpuHandle
+  mut quad_vao : @webgl2.GpuHandle
+  mut width : Int32
+  mut height : Int32
+  mut use_packed_vertices : Bool
+  mut max_frame_allocs : Int32
+  mut frames_rendered : Int32
+  mut draw_vaos : FixedArray[@webgl2.GpuHandle]
+  mut draw_counts : FixedArray[Int32]
+  mut draw_ox : FixedArray[Double]
+  mut draw_oy : FixedArray[Double]
+  mut draw_oz : FixedArray[Double]
+  mut draw_len : Int32
+  mut cutout_draw_vaos : FixedArray[@webgl2.GpuHandle]
+  mut cutout_draw_counts : FixedArray[Int32]
+  mut cutout_draw_ox : FixedArray[Double]
+  mut cutout_draw_oy : FixedArray[Double]
+  mut cutout_draw_oz : FixedArray[Double]
+  mut cutout_draw_len : Int32
+  mut translucent_draw_vaos : FixedArray[@webgl2.GpuHandle]
+  mut translucent_draw_counts : FixedArray[Int32]
+  mut translucent_draw_ox : FixedArray[Double]
+  mut translucent_draw_oy : FixedArray[Double]
+  mut translucent_draw_oz : FixedArray[Double]
+  mut translucent_draw_len : Int32
+  mut flora_draw_vaos : FixedArray[@webgl2.GpuHandle]
+  mut flora_draw_counts : FixedArray[Int32]
+  mut flora_draw_len : Int32
+  mut total_quads : Int32
+  mut wire_vao : @webgl2.GpuHandle?
+  mut orb_vao : @webgl2.GpuHandle?
+  mut textured_cube_vao : @webgl2.GpuHandle?
+  extra_kind : FixedArray[Int32]
+  extra_tile : FixedArray[Int32]
+  extra_top_tile : FixedArray[Int32]
+  extra_bottom_tile : FixedArray[Int32]
+  extra_x : FixedArray[Double]
+  extra_y : FixedArray[Double]
+  extra_z : FixedArray[Double]
+  extra_scale : FixedArray[Double]
+  extra_r : FixedArray[Double]
+  extra_g : FixedArray[Double]
+  extra_b : FixedArray[Double]
+  extra_a : FixedArray[Double]
+  mut extra_len : Int32
+  mob_kind : FixedArray[Int32]
+  mob_x : FixedArray[Double]
+  mob_y : FixedArray[Double]
+  mob_z : FixedArray[Double]
+  mob_yaw : FixedArray[Double]
+  mob_speed : FixedArray[Double]
+  mob_hurt : FixedArray[Double]
+  mob_phase : FixedArray[Double]
+  mut mob_len : Int32
+  mut last_packed_atlas_bound : Bool
+  mut last_packed_atlas_checked : Bool
+  mut qa_fault_mask : Int32
+  mut moonglow_follow_init : Bool
+  mut moonglow_follow_x : Double
+  mut moonglow_follow_y : Double
+  mut moonglow_follow_z : Double
+  mut moonglow_last_time_sec : Double
+  moonglow_tail : @render_particles.MoonglowTailPool
+  // private fields
+}
+pub fn RendererV3::atlas_texture(Self) -> @webgl2.GpuHandle?
+pub fn RendererV3::atlas_uploaded(Self) -> Bool
+pub fn RendererV3::begin_live_extras(Self) -> Unit
+pub fn RendererV3::begin_live_mobs(Self) -> Unit
+pub fn RendererV3::bloom_is_allocated(Self) -> Bool
+pub fn RendererV3::bloom_mode(Self) -> @webgl2.BloomMode
+pub fn[P : @webgl2.WebGL2Port] RendererV3::clear_all_subchunks(Self, P) -> Int32
+pub fn RendererV3::cutout_subchunk_count(Self) -> Int32
+pub fn[P : @webgl2.WebGL2Port] RendererV3::evict_v3_chunk(Self, P, Int32, Int32) -> Int32
+pub fn RendererV3::flora_subchunk_count(Self) -> Int32
+pub fn RendererV3::frames_rendered(Self) -> Int32
+pub fn RendererV3::glb_asset_count(Self) -> Int32
+pub fn[P : @webgl2.WebGL2Port] RendererV3::init(P, @arena.StagingArena, Int32, Int32) -> Result[Self, @webgl2.GlError]
+pub fn RendererV3::init_live_primitives(Self, @webgl2.BrowserWebGL2Port) -> Unit
+pub fn RendererV3::init_live_primitives_checked(Self, @webgl2.BrowserWebGL2Port) -> Result[Int32, @webgl2.GlError]
+pub fn RendererV3::live_mob_count(Self) -> Int32
+pub fn RendererV3::max_frame_allocs(Self) -> Int32
+pub fn[P : @webgl2.WebGL2Port] RendererV3::on_context_restored(Self, P) -> Result[Int32, @webgl2.GlError]
+pub fn RendererV3::on_context_restored_live(Self, @webgl2.BrowserWebGL2Port) -> Result[Int32, @webgl2.GlError]
+pub fn RendererV3::packed_shader_atlas_bound(Self) -> Bool
+pub fn RendererV3::packed_shader_uses_atlas(Self, @webgl2.BrowserWebGL2Port) -> Bool
+pub fn RendererV3::program_count(Self) -> Int32
+pub fn RendererV3::program_handle(Self, RenderProgramId) -> @webgl2.GpuHandle?
+pub fn RendererV3::project_moonglow_screen_bounds(Self, Int32, Double, Double, Double, Double, Int32, Int32) -> (ProjectedOrbBounds, ProjectedOrbBounds)
+pub fn RendererV3::push_live_block_extra(Self, Int32, Int32, Int32, Int32, Double, Double, Double, Double, Double, Double, Double, Double) -> Bool
+pub fn RendererV3::push_live_extra(Self, Int32, Double, Double, Double, Double, Double, Double, Double, Double) -> Bool
+pub fn RendererV3::push_live_mob(Self, Int32, Double, Double, Double, Double, Double, Double, Double) -> Bool
+pub fn RendererV3::push_live_textured_extra(Self, Int32, Int32, Double, Double, Double, Double, Double, Double, Double, Double) -> Bool
+pub fn RendererV3::qa_fault_mask(Self) -> Int32
+pub fn[P : @webgl2.WebGL2Port] RendererV3::register_glb_bytes(Self, P, String, Bytes) -> Result[@webgl2.GlbGpuAsset, @webgl2.GlError]
+pub fn[P : @webgl2.WebGL2Port] RendererV3::render_frame(Self, P, RenderFrameInput) -> Result[RenderFrameStats, @webgl2.GlError]
+pub fn RendererV3::render_held_glb_viewmodel(Self, @webgl2.BrowserWebGL2Port, String, Bool, Double, Double, Double, Double, Double, Double, Bool, Bool, Double) -> Int32
+pub fn RendererV3::render_live_v3_scene(Self, @webgl2.BrowserWebGL2Port, Int32, Int32, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Bool, Int32, Int32, Int32) -> (Int32, Int32)
+pub fn[P : @webgl2.WebGL2Port] RendererV3::resize(Self, P, Int32, Int32) -> @webgl2.BloomMode
+pub fn RendererV3::set_qa_fault(Self, String, Bool) -> Int32
+pub fn RendererV3::set_qa_fault_mask(Self, Int32) -> Int32
+pub fn RendererV3::set_use_packed_vertices(Self, Bool) -> Unit
+pub fn RendererV3::shrine_beacon_enabled(Self) -> Bool
+pub fn RendererV3::step_moonglow_follow(Self, Double, Double, Double, Double) -> (Double, Double, Double)
+pub fn RendererV3::subchunk_count(Self) -> Int32
+pub fn RendererV3::total_quad_count(Self) -> Int32
+pub fn RendererV3::translucent_subchunk_count(Self) -> Int32
+pub fn[P : @webgl2.WebGL2Port] RendererV3::upload_v3_cutout_packed_bytes(Self, P, Int32, Int32, Int32, Bytes) -> Result[Unit, @webgl2.GlError]
+pub fn RendererV3::upload_v3_flora_bytes(Self, @webgl2.BrowserWebGL2Port, Int32, Int32, Int32, Bytes) -> Result[Unit, @webgl2.GlError]
+pub fn[P : @webgl2.WebGL2Port] RendererV3::upload_v3_subchunk(Self, P, Int32, Int32, Int32, FixedArray[Byte], Int32) -> Result[Unit, @webgl2.GlError]
+pub fn[P : @webgl2.WebGL2Port] RendererV3::upload_v3_subchunk_bytes(Self, P, Int32, Int32, Int32, Bytes) -> Result[Unit, @webgl2.GlError]
+pub fn RendererV3::upload_v3_subchunk_passes(Self, @webgl2.BrowserWebGL2Port, Int32, Int32, Int32, Bytes, Bytes, Bytes, Bytes) -> Result[Unit, @webgl2.GlError]
+pub fn[P : @webgl2.WebGL2Port] RendererV3::upload_v3_translucent_bytes(Self, P, Int32, Int32, Int32, Bytes) -> Result[Unit, @webgl2.GlError]
+pub fn RendererV3::use_packed_vertices(Self) -> Bool
+
+pub struct RigPoseScratch {
+  local_mats : FixedArray[Double]
+  world_mats : FixedArray[Double]
+  computed : FixedArray[Bool]
+}
+pub fn RigPoseScratch::new() -> Self
+pub fn RigPoseScratch::pack_part_mat4_le(Self, Int32, @webgl2.FrameScratch, Int32) -> Result[Unit, @webgl2.GlError]
+pub fn RigPoseScratch::part_translation(Self, Int32) -> (Double, Double, Double)
+
+// Type aliases
+
+// Traits

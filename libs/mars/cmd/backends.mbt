@@ -3575,12 +3575,20 @@ fn impl_stage_lean_workspace(
   let mut lean_path = work
   let mut lake_ws_dir = ""
   let seed_map : Map[String, String] = Map([(mod_name, abs_src)])
-  match detect_lake_workspace_lean_path(seed_map) {
-    Some((ws, lake_lp)) => {
-      lake_ws_dir = ws
-      lean_path = work + ":" + lake_lp
+  let lake_disc = match
+    discover_lake_workspace(
+      seed_map,
+      lake_search_bound(host_realpath(path_dirname(abs_src))),
+    ) {
+    Ok(d) => d
+    Err(e) => {
+      host_rm_rf(work)
+      return Err(e)
     }
-    None => ()
+  }
+  if lake_disc.root != "" {
+    lake_ws_dir = lake_disc.root
+    lean_path = work + ":" + lake_disc.lean_path
   }
   let all_src_files : Map[String, String] = Map([
     ("MarsAudit", auditor_path),
@@ -3648,7 +3656,7 @@ fn impl_stage_lean_workspace(
       dst_lean,
     ]
     match run_tool_strict(cmd, work, [("LEAN_PATH", lean_path)]) {
-      Err(e) => return Err(e)
+      Err(e) => return Err(lean_missing_dir_hint(e, lake_disc))
       Ok(_) => ()
     }
     visiting.remove(mname)
@@ -4892,37 +4900,190 @@ fn impl_verify_single_row(
 }
 
 ///|
-/// Resolve a Lake workspace `LEAN_PATH` if any pinned `lean-import` file resides inside
-/// a built Lake project (`lakefile.toml` or `lakefile.lean` + `.lake/`).
-fn detect_lake_workspace_lean_path(
-  lean_files : Map[String, String],
-) -> (String, String)? {
-  let mut lake_ws = ""
-  lean_files.each(fn(_mname, abs_src) {
-    if lake_ws == "" {
-      let dir = path_dirname(abs_src)
-      let has_toml = @fs.is_file(dir + "/lakefile.toml") catch { _ => false }
-      let has_lean = @fs.is_file(dir + "/lakefile.lean") catch { _ => false }
-      let has_dot_lake = @fs.is_dir(dir + "/.lake") catch { _ => false }
-      if (has_toml || has_lean) && has_dot_lake {
-        lake_ws = dir
+/// Bound for the Lake-root ancestor walk: the git toplevel holding `dir` when
+/// one exists, else `dir` itself (realpath in both cases).
+fn lake_search_bound(dir : String) -> String {
+  match
+    run_tool_strict(["git", "-C", dir, "rev-parse", "--show-toplevel"], dir, []) {
+    Ok(out) => {
+      let t = trim_str(out)
+      if t.length() > 0 {
+        host_realpath(t)
+      } else {
+        host_realpath(dir)
       }
     }
-  })
-  if lake_ws == "" {
-    return None
+    Err(_) => host_realpath(dir)
   }
-  match run_tool_strict(["lake", "env", "printenv", "LEAN_PATH"], lake_ws, []) {
+}
+
+///|
+/// A directory is a built Lake root when it holds `lakefile.toml` or
+/// `lakefile.lean` AND a `.lake/` build directory.
+fn is_built_lake_root(dir : String) -> Bool {
+  let has_toml = @fs.is_file(dir + "/lakefile.toml") catch { _ => false }
+  let has_lean = @fs.is_file(dir + "/lakefile.lean") catch { _ => false }
+  let has_dot_lake = @fs.is_dir(dir + "/.lake") catch { _ => false }
+  (has_toml || has_lean) && has_dot_lake
+}
+
+///|
+/// Walk ancestors of `start_dir` (inclusive) up to `bound` (inclusive) and return
+/// the nearest built Lake root, plus every directory searched. The bound is
+/// enforced before any probe: a `start_dir` outside `bound` is never probed.
+fn find_lake_root(
+  start_dir : String,
+  bound : String,
+) -> (String?, Array[String]) {
+  let searched : Array[String] = []
+  let inside = bound == "/" ||
+    start_dir == bound ||
+    start_dir.has_prefix(bound + "/")
+  if !inside {
+    return (None, searched)
+  }
+  let mut cur = start_dir
+  for _ in 0..<256 {
+    searched.push(cur)
+    if is_built_lake_root(cur) {
+      return (Some(cur), searched)
+    }
+    if cur == bound || cur == "/" || cur == "." {
+      break
+    }
+    cur = path_dirname(cur)
+  }
+  (None, searched)
+}
+
+///|
+/// argv used to resolve a Lake root's `LEAN_PATH`. Inherited `LEAN_PATH` is
+/// removed first so the answer depends only on the Lake project, never on the
+/// caller's environment.
+fn lake_env_lean_path_argv() -> Array[String] {
+  ["env", "-u", "LEAN_PATH", "lake", "env", "printenv", "LEAN_PATH"]
+}
+
+///|
+/// Outcome of Lake workspace discovery for pinned `lean-import` files.
+priv struct LakeDiscovery {
+  root : String // "" when no usable built Lake root was found
+  lean_path : String
+  searched : Array[String]
+}
+
+///|
+/// Resolve the single Lake root for ALL pinned `lean-import` files: each file's
+/// directory is walked up to `bound`. Files with no root are fine; two files
+/// that resolve to different roots fail (the audit uses one workspace).
+/// Returns `(root, searched)` with root "" when none was found.
+fn select_lake_root(
+  lean_files : Map[String, String],
+  bound : String,
+) -> Result[(String, Array[String]), String] {
+  let searched : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  let mut lake_ws = ""
+  let mut lake_ws_src = ""
+  let mut conflict = ""
+  lean_files.each(fn(_mname, abs_src) {
+    let (hit, dirs) = find_lake_root(host_realpath(path_dirname(abs_src)), bound)
+    for d in dirs {
+      if !seen.contains(d) {
+        seen[d] = true
+        searched.push(d)
+      }
+    }
+    match hit {
+      Some(r) =>
+        if lake_ws == "" {
+          lake_ws = r
+          lake_ws_src = abs_src
+        } else if r != lake_ws && conflict == "" {
+          conflict = "conflicting Lake roots: " +
+            lake_ws +
+            " (for " +
+            lake_ws_src +
+            ") and " +
+            r +
+            " (for " +
+            abs_src +
+            "); the audit uses one Lake workspace"
+        }
+      None => ()
+    }
+  })
+  if conflict != "" {
+    return Err(conflict)
+  }
+  Ok((lake_ws, searched))
+}
+
+///|
+/// Resolve a Lake workspace `LEAN_PATH` for the root chosen by `select_lake_root`.
+fn discover_lake_workspace(
+  lean_files : Map[String, String],
+  bound : String,
+) -> Result[LakeDiscovery, String] {
+  let (lake_ws, searched) = match select_lake_root(lean_files, bound) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if lake_ws == "" {
+    return Ok({ root: "", lean_path: "", searched })
+  }
+  match run_tool_strict(lake_env_lean_path_argv(), lake_ws, []) {
     Ok(out) => {
       let lp = trim_str(out)
       if lp.length() > 0 {
-        Some((lake_ws, lp))
+        Ok({ root: lake_ws, lean_path: lp, searched })
       } else {
-        None
+        Ok({ root: "", lean_path: "", searched })
       }
     }
-    Err(_) => None
+    Err(_) => Ok({ root: "", lean_path: "", searched })
   }
+}
+
+///|
+/// Receipt line naming the Lake root used and the digests of its lock and toolchain.
+fn lake_root_receipt_line(root : String) -> String {
+  let digest = fn(p : String) -> String {
+    match sha256_file_hex(root + "/" + p) {
+      Ok(h) => h
+      Err(_) => "absent"
+    }
+  }
+  "LAKE-ROOT " +
+  root +
+  " lake-manifest.json sha256=" +
+  digest("lake-manifest.json") +
+  " lean-toolchain sha256=" +
+  digest("lean-toolchain")
+}
+
+///|
+/// Append an actionable hint when Lean cannot find a module directory.
+fn lean_missing_dir_hint(err : String, disc : LakeDiscovery) -> String {
+  if !err.contains("No directory '") {
+    return err
+  }
+  let roots = if disc.searched.is_empty() {
+    "(none)"
+  } else {
+    join_sep(disc.searched, ", ")
+  }
+  let used = if disc.root == "" {
+    "no built Lake root found"
+  } else {
+    "Lake root used: " + disc.root
+  }
+  err +
+  "\nhint: " +
+  used +
+  "; searched: " +
+  roots +
+  ". Add a built Lake project (lakefile.toml or lakefile.lean plus .lake/, e.g. run lake build) at or above the imported Lean file."
 }
 
 ///|
@@ -5119,6 +5280,9 @@ fn run_lean_and_veil_audit(
                 "--root",
                 work,
               ]
+              // NOTE (council F2b): this Veil-model branch still appends the
+              // ambient LEAN_PATH after `work`; the ordinary audit path below
+              // never does. Left unchanged on purpose; see docs/MARS.md.
               let existing_lp = host_getenv("LEAN_PATH")
               lean_path = if existing_lp.length() > 0 {
                 work + ":" + existing_lp
@@ -5138,14 +5302,28 @@ fn run_lean_and_veil_audit(
     // If pinned lean-import files live inside a Lake workspace (e.g., spec/),
     // prepend `work` BEFORE the Lake workspace LEAN_PATH so staged SHA-256-pinned modules
     // always take precedence while transitive Lake dependencies resolve cleanly.
-    if cwd == work {
-      match detect_lake_workspace_lean_path(lean_files) {
-        Some((ws, lake_lp)) => {
-          lake_ws_dir = ws
-          lean_path = work + ":" + lake_lp
+    // The Lake root is the nearest built Lake project at or above each pinned
+    // import, bounded at the .mars file's repo root (git toplevel, else its dir).
+    // Discovery clears inherited LEAN_PATH; ambient LEAN_PATH is never used here.
+    let lake_disc : LakeDiscovery = if cwd == work {
+      match
+        discover_lake_workspace(
+          lean_files,
+          lake_search_bound(host_realpath(path_dirname(mars_file))),
+        ) {
+        Ok(d) => d
+        Err(e) => {
+          host_rm_rf(work)
+          return Err(e)
         }
-        None => ()
       }
+    } else {
+      { root: "", lean_path: "", searched: [] }
+    }
+    if lake_disc.root != "" {
+      lake_ws_dir = lake_disc.root
+      lean_path = work + ":" + lake_disc.lean_path
+      logs.push(lake_root_receipt_line(lake_disc.root))
     }
 
     let all_src_files : Map[String, String] = Map([])
@@ -5273,7 +5451,7 @@ fn run_lean_and_veil_audit(
       cmd.push(dst_olean)
       cmd.push(dst_lean)
       match run_tool_strict(cmd, cwd, [("LEAN_PATH", lean_path)]) {
-        Err(e) => return Err(e)
+        Err(e) => return Err(lean_missing_dir_hint(e, lake_disc))
         Ok(_) => ()
       }
       visiting.remove(mname)
@@ -5307,7 +5485,7 @@ fn run_lean_and_veil_audit(
       Ok(s) => s
       Err(e) => {
         host_rm_rf(work)
-        return Err(e)
+        return Err(lean_missing_dir_hint(e, lake_disc))
       }
     }
     if (full_audit || ordinary_audit) && manifest_json != "[]" {
@@ -5331,7 +5509,7 @@ fn run_lean_and_veil_audit(
         Ok(s) => s
         Err(e) => {
           host_rm_rf(work)
-          return Err(e)
+          return Err(lean_missing_dir_hint(e, lake_disc))
         }
       }
       if full_audit {

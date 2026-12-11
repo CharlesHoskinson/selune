@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/_common.sh"
+req="${1:?}"
+case "$req" in
+  SWBP-022|SWBP-023|SWBP-024|SWBP-025|SWBP-026)
+    run_mbt_test_3targets v5_parallax "swbp022_023_024_025_026_"
+    ;;
+  *) printf 'verdict=failed requirement=%s tier=L0 reason=unknown_requirement\n' "$req" >&2; exit 64 ;;
+esac
+printf 'verdict=passed requirement=%s capability=zoom-parallax-and-pivot-stability tier=L0\n' "$req"

@@ -1,0 +1,351 @@
+{
+  "schema": "jenevelle-v4-receipt/1",
+  "run_id": "jenevelle-v4-impl-20261206",
+  "task_id": "R4-N09-DURABILITY",
+  "cell_id": "worker-09",
+  "audit_findings_closed": [
+    "R1-H02",
+    "R1-H06",
+    "R2-C01",
+    "R2-H01",
+    "R2-H05",
+    "R3-H01",
+    "R3-H02"
+  ],
+  "capability": "asset-publication-and-round-trip",
+  "requirements_covered": [
+    "SWB4-241",
+    "SWB4-242",
+    "SWB4-243",
+    "SWB4-244",
+    "SWB4-245",
+    "SWB4-246"
+  ],
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "moonbit_targets_verified": [
+    "js",
+    "native",
+    "wasm-gc"
+  ],
+  "moonbit_tests_per_target": 15,
+  "zero_python_in_libs_verified": true,
+  "mbti_parity_across_targets_verified": true,
+  "r4_durability_reproducers": {
+    "r2_c01_same_digest_concurrent_race": {
+      "verdict": "passed",
+      "protocol": "write-once temp-file + fsyncSync + readback SHA-256 + linkSync(EEXIST-safe) + unlink ONLY unique temp file; NEVER unlink v4_assets/<sha256>.glb on CAS conflict or abort",
+      "dual_barrier_processes": 2,
+      "fixture": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb",
+      "sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+      "winners": 1,
+      "conflicts": 1,
+      "third_process_blob_exists": true,
+      "third_process_payload_readable": true
+    },
+    "r3_h01_kernel_flock_handoff": {
+      "verdict": "passed",
+      "protocol": "kernel-released flock(2) via /usr/bin/flock -x on permanent meta/meta.lock inode (NEVER unlinked or renamed), wrapping compiled MoonBit v4_publish/bridge CAS step + fsyncWriteAtomic metadata commit",
+      "exit7_kernel_release_ms": 10,
+      "sigkill_kernel_release_ms": 7,
+      "both_releases_under_100ms": true,
+      "lock_inode_unchanged": true,
+      "exit7_3_contender_handoff": {
+        "winners": 1,
+        "conflicts": 2,
+        "handoff_elapsed_ms": 165,
+        "committed_revision": 2,
+        "sha256_match": true
+      },
+      "sigkill_3_contender_handoff": {
+        "winners": 1,
+        "conflicts": 2,
+        "handoff_elapsed_ms": 167,
+        "committed_revision": 3,
+        "sha256_match": true
+      },
+      "partial_metadata_exposed": false
+    },
+    "r3_h02_compiled_moonbit_browser_durable": {
+      "verdict": "passed",
+      "raw_js_cas_bypass": false,
+      "removed_sync_map_stub": "DurableIdbOpfsStore::new_browser",
+      "production_publisher": "BrowserDurablePublisher (W3C Web Locks serialized per-digest OPFS staging + SHA-256 existing-file fast path + 4-attempt transient OPFS retry + lock released strictly before async @idb.BrowserIndexedDb single strict ThenStep CAS transaction)",
+      "bridge_exports": [
+        "browser_publish_async",
+        "browser_rollback_async",
+        "browser_read_active_async",
+        "browser_read_blob_async"
+      ],
+      "two_tab_same_digest_stress": {
+        "test_compiled_browser_durable_iterations": 6,
+        "test_compiled_browser_durable_passed": 6,
+        "test_browser_opfs_idb_consecutive_runs": 5,
+        "test_browser_opfs_idb_passed": 5,
+        "total_opfs_write_failed": 0
+      },
+      "verified_in_brave_158_via": [
+        "tools/jenevelle-v4-blender/export/test_compiled_browser_durable.mjs (6x two-tab simultaneous same-digest race, multi-tab stale CAS_CONFLICT, unvalidated refusal, page.reload(), monotonic rollback rev 3, full Brave restart)",
+        "tools/jenevelle-v4-browser-qa/test-browser-opfs-idb.mjs (5/5 consecutive passes executing exclusively via compiled v4_publish/bridge)"
+      ]
+    }
+  },
+  "paired_roundtrip_measurements": {
+    "glb_path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb",
+    "glb_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+    "clip_id": "walk_cycle_01",
+    "rational_frames": [
+      "0/24",
+      "6/24",
+      "12/24",
+      "18/24"
+    ],
+    "blender_version": "5.3.0",
+    "browser": "Brave 158.1.100.62 (Chromium 158.0.8127.108)",
+    "browser_backend": "webgl2",
+    "resolution": "960x540",
+    "max_joint_pos_err_m_across_frames": 5.81340958893072e-7,
+    "min_silhouette_iou_across_frames": 0.9849959127706142,
+    "max_silhouette_chamfer_px_across_frames": 0.41592383513748177,
+    "max_bbox_delta_px_across_frames": 1,
+    "shading_excluded": true
+  },
+  "commands_run": [
+    {
+      "command": "moon check --frozen --deny-warn --no-mbti --target js|native|wasm-gc v4_publish & v4_publish/bridge",
+      "exit_code": 0
+    },
+    {
+      "command": "moon info --frozen --target js --target native --target wasm-gc -p hoskinson/jenevelle/v4_publish & v4_publish/bridge",
+      "exit_code": 0
+    },
+    {
+      "command": "moon test --frozen --deny-warn --target js -p hoskinson/jenevelle/v4_publish",
+      "exit_code": 0,
+      "tests_total": 15,
+      "tests_passed": 15,
+      "tests_failed": 0
+    },
+    {
+      "command": "moon test --frozen --deny-warn --target native -p hoskinson/jenevelle/v4_publish",
+      "exit_code": 0,
+      "tests_total": 15,
+      "tests_passed": 15,
+      "tests_failed": 0
+    },
+    {
+      "command": "moon test --frozen --deny-warn --target wasm-gc -p hoskinson/jenevelle/v4_publish",
+      "exit_code": 0,
+      "tests_total": 15,
+      "tests_passed": 15,
+      "tests_failed": 0
+    },
+    {
+      "command": "node tools/jenevelle-v4-blender/export/durable_fs_store.mjs --self-test",
+      "exit_code": 0
+    },
+    {
+      "command": "node tools/jenevelle-v4-blender/export/test_compiled_browser_durable.mjs (6x two-tab same-digest stress)",
+      "exit_code": 0
+    },
+    {
+      "command": "node tools/jenevelle-v4-browser-qa/test-browser-opfs-idb.mjs (5/5 consecutive runs)",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-241",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-242 (MoonBit + OS R2-C01/R3-H01 kernel flock + compiled MoonBit Brave 158 R3-H02 6x stress + N10 test-browser-opfs-idb)",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-243",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-244 (MoonBit + real Blender 5.3.0 <-> Brave 158 WebGL2 paired capture on asymmetric_rig.glb)",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-245 (MoonBit + OS R2-C01/R3-H01 kernel flock + compiled MoonBit Brave 158 R3-H02 6x stress + N10 test-browser-opfs-idb)",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-246 (MoonBit + OS R2-C01/R3-H01 kernel flock + compiled MoonBit Brave 158 rollback+restart)",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-999",
+      "exit_code": 64
+    }
+  ],
+  "positive_controls": [
+    {
+      "requirement": "SWB4-241",
+      "description": "Validated candidate with matching SHA-256 payload, Khronos validation digest, scene_revision, and negotiated profile installs into isolated v4_assets/ namespace",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-242",
+      "description": "R1-H02, R2-C01, R2-H01, R2-H05, R3-H01, R3-H02 closed: write-once immutable blobs + kernel flock(2) permanent meta.lock (<100ms release, 3-contender handoff) + W3C Web Locks idempotent OPFS staging & @idb.BrowserIndexedDb single-tx ThenStep CAS verified across MoonBit (js/native/wasm-gc), multi-process OS store, and live Brave 158 (11/11 two-tab same-digest races with 0 OPFS_WRITE_FAILED)",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-243",
+      "description": "Publish-time offer admission + activation-time decode ticket match activates new revision and clip at declared frame boundary",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-244",
+      "description": "R1-H06 preserved: real paired Blender 5.3.0 <-> live Brave 158 WebGL2 captures on exact asymmetric_rig.glb (sha256 a3878669..., clip walk_cycle_01, frames 0/24,6/24,12/24,18/24) verified inside compiled MoonBit v4_publish::compare_round_trip (max joint L2 err 0.58um, silhouette IoU 0.9850-0.9870, chamfer 0.36-0.42px, shading_excluded=true)",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-245",
+      "description": "Storage faults, UnsavedAuthority, abrupt flock holder death (exit 7 & SIGKILL under 3-contender handoff), and same-digest concurrent losers across OS processes and Brave tabs all retain durable active revision intact with typed recovery diagnostics",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-246",
+      "description": "Monotonic snapshot rollback restores prior known-good artifact across fresh-instance reload, separate OS processes, and full Brave 158 persistent-context restart strictly via new revision (+1) backed by @proofs.v3_next_revision",
+      "verdict": "passed"
+    }
+  ],
+  "negative_controls": [
+    {
+      "requirement": "SWB4-241",
+      "description": "Tampered payload, Failed/Timeout verdicts, mismatched report digest, wrong scene_revision, and unnegotiated extension profile all refused (both unit & live Brave OPFS+IDB)",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-242",
+      "description": "Dual-barrier concurrent same-digest race loser gets RevisionConflict WITHOUT deleting winning blob; 3-contender kernel flock handoff on exit(7) & SIGKILL yields strictly 1 winner + 2 RevisionConflict; 11/11 two-tab Brave same-digest races yield 1 winner + 1 CAS_CONFLICT with 0 OPFS_WRITE_FAILED",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-243",
+      "description": "Delayed superseded completion, stale revision offer, and stale epoch offer all discarded leaving active revision & clip intact",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-244",
+      "description": "Wrong scene_revision, wrong clip_id, and wrong glb_sha256 rejected with PairingMismatch before comparison; +0.08m perturbed joint pose fails inside compiled MoonBit compare_round_trip",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-245",
+      "description": "Misleading Passed badge & active revision drift detected by audit_workbench_consistency; abrupt kernel flock holder exit(7) (10ms) and SIGKILL (7ms) with partial temp meta recover cleanly without exposing partial state or replacing meta.lock inode",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-246",
+      "description": "Non-monotonic revision decrement, stale authority epoch, and removed v4_assets blob all rejected leaving prior active revision intact",
+      "verdict": "passed"
+    }
+  ],
+  "cross_lane_exports_for_n04": {
+    "package": "hoskinson/jenevelle/v4_publish",
+    "mbti_path": "libs/jenevelle/v4_publish/pkg.generated.mbti",
+    "mbti_sha256": "8912f9dba2caed6cbe55e04c8034120f8476ece9626ebeb88afbcf56098845ca",
+    "bridge_package": "hoskinson/jenevelle/v4_publish/bridge",
+    "bridge_mbti_sha256": "eff211eb0a1220dc6726a4fd78b84dd76529f684ea6024d980b7c60c7c18af3b",
+    "reused_v3_kernel": "hoskinson/jenevelle/proofs::v3_next_revision"
+  },
+  "files_written": [
+    {
+      "path": "libs/jenevelle/v4_publish/moon.pkg",
+      "bytes": 879,
+      "sha256": "0af1393f43e9a809a122d48d037778b73ede2e8fbf8d603548e1bca3ef7b01ea"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/types.mbt",
+      "bytes": 9047,
+      "sha256": "c0e562f842fc044b3dfd2d23c608b7e707073b91113067074d46047781c6095f"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/cas_predicates.mbt",
+      "bytes": 8595,
+      "sha256": "42ea02ededb3dc75c43331be577e4aac0af34aa8410506d0df61ea8be942aa12"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/store.mbt",
+      "bytes": 31466,
+      "sha256": "2e345fd4d7fd6fce115ff91cb30d51702e62185752aba09f15f94734a3928ca7"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/publisher.mbt",
+      "bytes": 18988,
+      "sha256": "b6b2d2114e49bf266695c007b7cdfd64020959703b7eb8b9e70b6b22e1828735"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/hot_reload.mbt",
+      "bytes": 6174,
+      "sha256": "ff8352a360b439bb81066aa9375497f484856662263cdf0b9caf82b5fb0e6f61"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/round_trip.mbt",
+      "bytes": 6958,
+      "sha256": "63b2d870b185804c622ba6ebf6d5150a02a4c1df97c67cb6ded2a7c9a11984c2"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/browser_durable.mbt",
+      "bytes": 27607,
+      "sha256": "db4b9d02190a42ac7a69676c01c197fd420e7d5653ad5dd7ad759249b55d0f84"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/browser_durable_js.mbt",
+      "bytes": 8622,
+      "sha256": "1c54688db38b2c1f2b57577d3fa04a6cb142f30ec37dbce8e1bdbf0fe06674fe"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/browser_durable_other.mbt",
+      "bytes": 734,
+      "sha256": "c87cd1a6e31c911528e823a535417de0a184478fb58ce215f7f04d7bf94cabc3"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/v4_publish_test.mbt",
+      "bytes": 36848,
+      "sha256": "c462b95b225fd204999c5e0791da34dbe5ac105171880fd0f4bec2616c7b7b4d"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/pkg.generated.mbti",
+      "bytes": 14588,
+      "sha256": "8912f9dba2caed6cbe55e04c8034120f8476ece9626ebeb88afbcf56098845ca"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/bridge/moon.pkg",
+      "bytes": 397,
+      "sha256": "4d2458da2b1fa83857f0e5b1d04bfbae33ea33347b99c8893a58e57ae79b5f02"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/bridge/bridge.mbt",
+      "bytes": 37876,
+      "sha256": "a7264ba6e287cde0ad090201205e19f9a66b05af957ac859ecad00e5291fd7d8"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/bridge/js_exports.mbt",
+      "bytes": 3519,
+      "sha256": "713d0dc221cc280fe32c33d6291a6e5568ff7e33ec9b681a9cdc7230e39e5b59"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/bridge/other_exports.mbt",
+      "bytes": 2421,
+      "sha256": "a27c61eca3c0e5fe5035ccc72168e3d04b9bdffac7b7978e18ee85e58b0dbd74"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/bridge/pkg.generated.mbti",
+      "bytes": 1713,
+      "sha256": "eff211eb0a1220dc6726a4fd78b84dd76529f684ea6024d980b7c60c7c18af3b"
+    },
+    {
+      "path": "openspec/changes/jenevelle-v4/checks/acceptance/asset-publication-and-round-trip",
+      "bytes": 5271,
+      "sha256": "0694843cc2a32107da473dac19a7419ab1df1f176c6c8514fe465a056d973aa2"
+    }
+  ],
+  "open_items": [
+    "L1-L3 formal verification bindings (PublicationEvidenceModel, AtomicPublicationModel, HotReloadModel) in obligations_v4.mars are owned by Worker N04."
+  ]
+}

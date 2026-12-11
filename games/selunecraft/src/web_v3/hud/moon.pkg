@@ -1,0 +1,6 @@
+import {
+  "hoskinson/jenevelle/kit" @kit,
+  "hoskinson/jenevelle/src" @jenevelle,
+  "hoskinson/selunecraft/src/menu_widgets" @menu_widgets,
+  "hoskinson/selunecraft/src/ui_vm" @ui_vm,
+}

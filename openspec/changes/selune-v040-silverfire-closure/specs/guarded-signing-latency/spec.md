@@ -4,7 +4,7 @@ See the [design](../../design.md) for the admission contract.
 
 ## ADDED Requirements
 
-### Requirement SFC-006: Guarded signing cost attribution
+### Requirement: SFC-006 Guarded signing cost attribution
 
 When evaluating a guarded signing optimization, the benchmark SHALL report per-stage costs and an end-to-end residual for each native architecture and curve.
 
@@ -20,7 +20,7 @@ When evaluating a guarded signing optimization, the benchmark SHALL report per-s
 - **WHEN** the same gate evaluates the control
 - **THEN** A test build reuses a production identity, fails loader rejection or double counts stages. The receipt cannot qualify.
 
-### Requirement SFC-007: Guarded latency budget
+### Requirement: SFC-007 Guarded latency budget
 
 If a guarded signing candidate misses an approved latency budget, then the release gate SHALL withhold latency closure.
 
@@ -36,7 +36,7 @@ If a guarded signing candidate misses an approved latency budget, then the relea
 - **WHEN** the same gate evaluates the control
 - **THEN** One cell exceeds its budget or has too few valid pairs. Closure remains owed.
 
-### Requirement SFC-036: Guarded latency qualification invariants
+### Requirement: SFC-036 Guarded latency qualification invariants
 
 When qualifying guarded signing latency, the release gate SHALL require the unchanged production protection suite on the measured artifact.
 

@@ -2,7 +2,7 @@
 
 ## ADDED Requirements
 
-### Requirement V032-H-001: Exact disassembly symbol identity
+### Requirement: V032-H-001 Exact disassembly symbol identity
 
 When scanning a linked release binary, the CT scanner SHALL resolve every required Fe9 small-multiplication export to its own audited symbol and apply that symbol's declared instruction policy.
 
@@ -22,7 +22,7 @@ Evidence ceiling L2. Audit 01 items 1 and 5. libs/silverfire_ct/objdump_audit.mb
 
 Trace. Resolve fe9__secp__mul__small by complete symbol name. Reject prefix shadowing of any required bounded or CT export.
 
-### Requirement V032-H-002: SafeGCD30 compiled coverage
+### Requirement: V032-H-002 SafeGCD30 compiled coverage
 
 When qualifying native SafeGCD30, Silverfire SHALL inspect the compiled update, normalization and inversion routines against per-symbol branch and division policies.
 
@@ -40,7 +40,7 @@ Evidence ceiling L2. Audit 01 items 2–3. libs/crypto_field/safegcd30.mbt:295,4
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** an absent, unbound or disallowed compiled path blocks admission
 
-### Requirement V032-H-003: SafeGCD30 mathematical bounds
+### Requirement: V032-H-003 SafeGCD30 mathematical bounds
 
 When claiming a SafeGCD30 mathematical result, the assurance ledger SHALL bind its limb bounds and convergence claims to separate kernel-checked propositions with explicit domain and schedule assumptions.
 
@@ -58,7 +58,7 @@ Evidence ceiling L3. Audit 01 item 3. Current implementation replay and timing e
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** a reduced schedule or an omitted required premise prevents credit for the original claim
 
-### Requirement V032-H-004: Mandatory symbol families
+### Requirement: V032-H-004 Mandatory symbol families
 
 When admitting an ECDSA or shipped-signer CT receipt, the gate SHALL enforce the selected profile's required symbol families on the measured binary.
 
@@ -76,7 +76,7 @@ Evidence ceiling L2. Audit 01 item 5. libs/silverfire_ct/receipt.mbt:242,365.
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** removing a required family makes admission fail even if all reported symbols pass
 
-### Requirement V032-H-005: Retry schedule wiring
+### Requirement: V032-H-005 Retry schedule wiring
 
 When native or portable RFC 6979 signing starts an attempt, the signer SHALL enforce the shared retry bounds and fixed-window candidate selection for the declared curve.
 
@@ -94,7 +94,7 @@ Evidence ceiling L0. Audit 01 item 5 and C03-R4. libs/crypto_field/secret_rfc697
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** an out-of-range index or mutated short circuit fails the applicable gate
 
-### Requirement V032-H-006: Receipt artifact I/O
+### Requirement: V032-H-006 Receipt artifact I/O
 
 When the CT runner creates a subprocess or receipt, it SHALL prevent unintended descriptor inheritance and publish the receipt by exclusive temporary creation and atomic replacement.
 
@@ -112,7 +112,7 @@ Evidence ceiling L0. Audit 01 item 7. libs/silverfire_ct/native_runner/ct_timer.
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** a colliding temporary name or failed write prevents publication and surfaces an error
 
-### Requirement V032-H-007: Field evidence and utility contracts
+### Requirement: V032-H-007 Field evidence and utility contracts
 
 When publishing field assurance metadata, Silverfire SHALL derive proof and scan counts from the pinned receipts and identify the actual inversion, SHA-256 and wipe routes for each target.
 
@@ -130,7 +130,7 @@ Evidence ceiling L0. Audit 01 items 6–7. openspec/changes/selune-ecdsa/obligat
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** a stale count, historical Fermat label for SafeGCD30, or unqualified portable-only hash claim fails the catalog check
 
-### Requirement V032-H-008: Codec utility contracts
+### Requirement: V032-H-008 Codec utility contracts
 
 When decoding a supported textual or SEC 1 input, the codec SHALL apply the entry point's documented case policy and reuse validated immutable curve parameters.
 

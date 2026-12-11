@@ -3,9 +3,20 @@ package "hoskinson/selunecraft/src/world"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
+pub const BIOME_ID_CRYSTAL_CAVERN : Int32 = 4
+
+pub const BIOME_ID_LUNAR_GROTTO : Int32 = 3
+
+pub const BIOME_ID_MOONMEADOW : Int32 = 0
+
+pub const BIOME_ID_SILVERPINE : Int32 = 1
+
+pub const BIOME_ID_STARLIGHT_CANYON : Int32 = 2
+
 pub const BLOCK_AIR : Int32 = 0
 
 pub const BLOCK_BEDROCK : Int32 = 12
@@ -72,6 +83,14 @@ pub const BLOCK_WATER : Int32 = 5
 
 pub const BLOCK_WOOD : Int32 = 6
 
+pub const CHUNK_COORD_MAX : Int32 = 2147483647
+
+pub const CHUNK_COORD_MAX_I64 : Int64 = 2147483647
+
+pub const CHUNK_COORD_MIN : Int32 = -2147483648
+
+pub const CHUNK_COORD_MIN_I64 : Int64 = -2147483648
+
 pub const CHUNK_D : Int32 = 16
 
 pub const CHUNK_H : Int32 = 48
@@ -79,6 +98,10 @@ pub const CHUNK_H : Int32 = 48
 pub const CHUNK_VOXEL_COUNT : Int32 = 12288
 
 pub const CHUNK_W : Int32 = 16
+
+pub const DEFAULT_DATAPACK_DIGEST : String = "builtin-v3"
+
+pub const GEN_VERSION_V3 : Int32 = 1
 
 pub const MAX_BLOCK_ID : Int32 = 31
 
@@ -91,6 +114,18 @@ pub const MAX_UPDATES_PER_TICK : Int32 = 512
 pub const SHELTER_MIN_LIGHT : Int32 = 6
 
 pub const STARROOT_PLANTED_FLAG : Int32 = 16
+
+pub const STRUCTURE_CANYON_OBELISK : Int32 = 2
+
+pub const STRUCTURE_MOON_SHRINE : Int32 = 1
+
+pub const SUBCHUNKS_PER_CHUNK : Int32 = 3
+
+pub const SUBCHUNK_SIDE : Int32 = 16
+
+pub const SUBCHUNK_VOXELS : Int32 = 4096
+
+pub const SUPPORTED_DATAPACK_SCHEMA_VERSION : Int32 = 1
 
 pub const TOOL_KIND_AXE : Int32 = 2
 
@@ -114,7 +149,13 @@ pub const WORLD_VOXEL_COUNT : Int32 = 602112
 
 pub const WORLD_W : Int32 = 112
 
+pub fn aquifer_at(GenParams, Int64, Int32, Int64) -> AquiferCell
+
 pub fn biome_at(UInt64, Int32, Int32) -> Biome
+
+pub fn bits_for(Int32) -> Int32
+
+pub fn block_coords_in_domain(Int64, Int64) -> Bool
 
 pub fn block_emission(Int32) -> Int32
 
@@ -154,15 +195,43 @@ pub fn block_supports_door(Int32, Int32) -> Bool
 
 pub fn block_transmits_light(Int32) -> Bool
 
+pub fn carve_noise_caves(GenParams, ChunkKey, ChunkData) -> Unit
+
+pub fn carve_tunnels(GenParams, ChunkKey, ChunkData) -> Unit
+
+pub fn chunk_coords_in_domain(Int64, Int64) -> Bool
+
 pub fn chunk_local_index(Int32, Int32, Int32) -> Int32
 
+pub fn chunk_of_block(Int64, Int64) -> ChunkKey
+
 pub fn climate_at(UInt64, Int32, Int32) -> (Double, Double)
+
+pub fn climate_at_v3(GenParams, Int64, Int32, Int64) -> Climate
+
+pub fn climate_distance_sq(Climate, Climate) -> Int64
+
+pub fn default_biome_table() -> BiomeTable
+
+pub fn default_structure_defs() -> Array[StructureDef]
 
 pub fn effective_ost_biome(UInt64, Int32, Int32, Biome) -> Biome
 
 pub fn fbm_2d(UInt64, Double, Double, Int32, persistence? : Double, lacunarity? : Double) -> Double
 
 pub fn fbm_3d(UInt64, Double, Double, Double, Int32) -> Double
+
+pub fn fill_aquifers(GenParams, ChunkKey, ChunkData) -> Unit
+
+pub fn fixed_value_noise_2d(UInt64, Int64, Int64, Int32) -> Int64
+
+pub fn fixed_value_noise_3d(UInt64, Int64, Int64, Int64, Int32) -> Int64
+
+pub fn floor_div_16(Int64) -> Int64
+
+pub fn floor_mod_16(Int64) -> Int32
+
+pub fn generate_chunk(GenParams, ChunkKey) -> ChunkData
 
 pub fn hash2d_u64(UInt64, Int32, Int32) -> UInt64
 
@@ -172,7 +241,19 @@ pub fn is_half_block(Int32, Int32) -> Bool
 
 pub fn lake_center(UInt64) -> (Double, Double)
 
+pub fn local_of_block(Int64, Int64) -> (Int32, Int32)
+
+pub fn noise_cave_open_at(UInt64, Int64, Int32, Int64) -> Bool
+
 pub fn ridged_fbm_2d(UInt64, Double, Double, Int32, persistence? : Double, lacunarity? : Double) -> Double
+
+pub fn route_biome(BiomeTable, Climate) -> BiomeId
+
+pub fn sha256_bytes(Bytes) -> Bytes
+
+pub fn sha256_hex(Bytes) -> String
+
+pub fn sha256_utf8_hex(String) -> String
 
 pub fn starroot_encode_planted(Int32, Bool) -> Int32
 
@@ -184,23 +265,37 @@ pub fn starroot_is_watered_meta(Int32) -> Bool
 
 pub fn starroot_stage(Int32) -> Int32
 
+pub fn structure_starts(GenParams, ChunkKey) -> Array[StructureStart]
+
 pub fn terrain_height(UInt64, Int32, Int32, Double, Double) -> Int32
 
 pub fn torch_support_offset(Int32) -> (Int32, Int32, Int32)?
+
+pub fn try_chunk_of_block(Int64, Int64) -> Result[ChunkKey, String]
 
 pub fn unpack_voxel_index(Int32) -> (Int32, Int32, Int32)
 
 pub fn validate_shelter_room(World, Int32, Int32, Int32) -> ShelterReport
 
+pub fn validate_structure_def(StructureDef) -> Result[Unit, PackError]
+
 pub fn value_noise_2d(UInt64, Double, Double) -> Double
 
 pub fn value_noise_3d(UInt64, Double, Double, Double) -> Double
+
+pub fn verify_pipeline_trace(Array[StatusTransition]) -> Result[Unit, String]
 
 pub fn world_voxel_index(Int32, Int32, Int32) -> Int32
 
 // Errors
 
 // Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct AquiferCell {
+  fluid : Byte
+  level : Int32
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Biome {
   Moonmeadow
@@ -209,6 +304,21 @@ pub(all) enum Biome {
 }
 pub fn Biome::name(Self) -> String
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct BiomeId(Int32)
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BiomeTable {
+  entries : Array[BiomeTableEntry]
+}
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct BiomeTableEntry {
+  id : BiomeId
+  name : String
+  target : Climate
+}
+
 pub(all) struct Chunk {
   cx : Int32
   cz : Int32
@@ -216,6 +326,130 @@ pub(all) struct Chunk {
   meta : FixedArray[Byte]
   light : FixedArray[Byte]
   mut dirty : Bool
+}
+
+pub struct ChunkData {
+  key : ChunkKey
+  subchunks : FixedArray[PalettedSubchunk]
+}
+pub fn ChunkData::canonical_bytes(Self) -> Bytes
+pub fn ChunkData::canonical_digest(Self) -> String
+pub fn ChunkData::chunk_key(Self) -> ChunkKey
+pub fn ChunkData::empty(ChunkKey) -> Self
+pub fn ChunkData::get(Self, Int32, Int32, Int32) -> (Byte, Byte)
+pub fn ChunkData::set(Self, Int32, Int32, Int32, Byte, Byte) -> Unit
+pub fn ChunkData::subchunk(Self, Int32) -> PalettedSubchunk
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct ChunkKey {
+  cx : Int32
+  cz : Int32
+}
+pub fn ChunkKey::block_origin(Self) -> (Int64, Int64)
+pub fn ChunkKey::new(Int32, Int32) -> Self
+
+pub struct ChunkPipeline {
+  min_cx : Int32
+  max_cx : Int32
+  min_cz : Int32
+  max_cz : Int32
+  active : Map[ChunkKey, ChunkStatus]
+  residencies : Map[ChunkKey, Int64]
+  transitions : Array[StatusTransition]
+}
+pub fn ChunkPipeline::advance(Self, ChunkKey) -> Result[ChunkStatus, PipelineError]
+pub fn ChunkPipeline::evict(Self, ChunkKey) -> Bool
+pub fn ChunkPipeline::in_domain(Self, ChunkKey) -> Bool
+pub fn ChunkPipeline::in_domain_neighbours(Self, ChunkKey) -> Array[ChunkKey]
+pub fn ChunkPipeline::load(Self, ChunkKey) -> Int64
+pub fn ChunkPipeline::neighbours_ready(Self, ChunkKey) -> Bool
+pub fn ChunkPipeline::new() -> Self
+pub fn ChunkPipeline::residency(Self, ChunkKey) -> Int64
+pub fn ChunkPipeline::status(Self, ChunkKey) -> ChunkStatus?
+pub fn ChunkPipeline::trace(Self) -> Array[StatusTransition]
+pub fn ChunkPipeline::with_bounds(Int32, Int32, Int32, Int32) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum ChunkStatus {
+  Empty
+  StructureStarts
+  Biomes
+  Noise
+  Surface
+  Carvers
+  Features
+  Light
+  Full
+}
+pub fn ChunkStatus::next(Self) -> Self?
+pub fn ChunkStatus::ordinal(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct Climate {
+  continentalness : Int32
+  erosion : Int32
+  peaks : Int32
+  temperature : Int32
+  humidity : Int32
+  depth : Int32
+}
+
+pub struct DataPack {
+  id : String
+  schema_version : Int32
+  digest : String
+  blocks : Array[PackBlockDef]
+  items : Array[PackItemDef]
+  recipes : Array[PackRecipeDef]
+  creatures : Array[PackCreatureDef]
+  loot_tables : Array[PackLootTableDef]
+  biomes : BiomeTable
+  density : DensityGraph
+  structures : Array[StructureDef]
+}
+pub fn DataPack::biome_table(Self) -> BiomeTable
+pub fn DataPack::density_graph(Self) -> DensityGraph
+pub fn DataPack::from_json(@json.Json) -> Result[Self, PackError]
+pub fn DataPack::from_json_str(String) -> Result[Self, PackError]
+pub fn DataPack::has_block(Self, String) -> Bool
+pub fn DataPack::has_recipe(Self, String) -> Bool
+pub fn DataPack::pack_digest(Self) -> String
+pub fn DataPack::pack_id(Self) -> String
+pub fn DataPack::structure_defs(Self) -> Array[StructureDef]
+pub fn DataPack::version(Self) -> Int32
+
+pub struct DataPackRegistry {
+  mut active : DataPack?
+}
+pub fn DataPackRegistry::active_pack(Self) -> DataPack?
+pub fn DataPackRegistry::new() -> Self
+pub fn DataPackRegistry::try_activate(Self, @json.Json) -> Result[Unit, PackError]
+
+pub struct DensityGraph {
+  nodes : Array[DensityNode]
+  node_names : Array[String]
+  root : Int32
+  seed : UInt64
+  noises : Array[NoiseConfig]
+  splines : Array[SplineConfig]
+}
+pub fn DensityGraph::default_overworld(UInt64) -> Self
+pub fn DensityGraph::flat_plane(Int32) -> Self
+pub fn DensityGraph::from_json(@json.Json) -> Result[Self, PackError]
+pub fn DensityGraph::node_count(Self) -> Int32
+pub fn DensityGraph::sample(Self, Int64, Int32, Int64) -> Double
+pub fn DensityGraph::with_seed(Self, UInt64) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DensityNode {
+  Constant(Double)
+  Noise(Int32)
+  Spline(Int32)
+  Add(Int32, Int32)
+  Mul(Int32, Int32)
+  Clamp(Int32, Double, Double)
+  YGradient(Int32, Int32)
+  Cache(Int32)
 }
 
 pub(all) struct ExpeditionLayout {
@@ -243,12 +477,166 @@ pub(all) struct FallingBlockSpawn {
   meta : Int32
 }
 
+pub(all) struct GenParams {
+  seed : UInt64
+  generator_version : Int32
+  datapack_digest : String
+  biomes : BiomeTable
+  density : DensityGraph
+  structures : Array[StructureDef]
+  enable_noise_caves : Bool
+  enable_tunnels : Bool
+  enable_aquifers : Bool
+}
+pub fn GenParams::climate_at(Self, Int64, Int32, Int64) -> Climate
+pub fn GenParams::default(UInt64) -> Self
+pub fn GenParams::effective_digest(Self) -> String
+pub fn GenParams::effective_seed(Self) -> UInt64
+pub fn GenParams::from_datapack(UInt64, DataPack) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NoiseConfig {
+  salt : UInt64
+  cell_shift : Int32
+  octaves : Int32
+  is_3d : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackBlockDef {
+  id : Int32
+  name : String
+  solid : Bool
+  hardness_ms : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackCreatureDef {
+  id : String
+  biomes : Array[String]
+  min_light : Int32
+  max_light : Int32
+  lunar_phases : Array[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PackError {
+  InvalidJson(String)
+  MissingField(String)
+  InvalidField(String)
+  UnknownNode(String)
+  CycleDetected(String)
+  EmptyBiomeTable
+  EmptyStructureBiomes(String)
+  UnknownItem(String)
+  UnsupportedSchemaVersion(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackItemDef {
+  id : Int32
+  name : String
+  max_stack : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackLootEntry {
+  item : String
+  weight : Int32
+  min_count : Int32
+  max_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackLootTableDef {
+  id : String
+  entries : Array[PackLootEntry]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackRecipeDef {
+  id : String
+  inputs : Array[PackRecipeIngredient]
+  output_item : String
+  output_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackRecipeIngredient {
+  item : String
+  count : Int32
+}
+
+pub struct PalettedSubchunk {
+  mut palette : Array[(Byte, Byte)]
+  mut counts : Array[Int32]
+  mut bits : Int32
+  mut indices : FixedArray[Byte]
+}
+pub fn PalettedSubchunk::bit_width(Self) -> Int32
+pub fn PalettedSubchunk::compact(Self) -> Unit
+pub fn PalettedSubchunk::decode(Bytes) -> Result[Self, String]
+pub fn PalettedSubchunk::empty() -> Self
+pub fn PalettedSubchunk::encode(Self) -> Bytes
+pub fn PalettedSubchunk::filled(Byte, Byte) -> Self
+pub fn PalettedSubchunk::get(Self, Int32, Int32, Int32) -> (Byte, Byte)
+pub fn PalettedSubchunk::indices_len(Self) -> Int32
+pub fn PalettedSubchunk::is_single_value(Self) -> Bool
+pub fn PalettedSubchunk::palette_entries(Self) -> Array[(Byte, Byte)]
+pub fn PalettedSubchunk::palette_len(Self) -> Int32
+pub fn PalettedSubchunk::set(Self, Int32, Int32, Int32, Byte, Byte) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PipelineError {
+  AlreadyFull(ChunkKey)
+  NeighboursNotReady(ChunkKey, Array[ChunkKey])
+  OutOfDomain(ChunkKey)
+  InvalidTransition(ChunkKey, ChunkStatus, ChunkStatus)
+}
+
 pub(all) struct ShelterReport {
   enclosed : Bool
   lit : Bool
   cell_count : Int32
   max_block_light : Int32
   status : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SplineConfig {
+  input_node : Int32
+  points : Array[SplinePoint]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SplinePoint {
+  location : Double
+  value : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StatusTransition {
+  key : ChunkKey
+  residency : Int64
+  from : ChunkStatus
+  to : ChunkStatus
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct StructureDef {
+  kind : Int32
+  name : String
+  spacing : Int32
+  separation : Int32
+  allowed_biomes : Array[BiomeId]
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct StructureStart {
+  kind : Int32
+  x : Int64
+  y : Int32
+  z : Int64
 }
 
 pub(all) struct World {

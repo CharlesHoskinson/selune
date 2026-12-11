@@ -2,7 +2,7 @@
 
 ## ADDED Requirements
 
-### Requirement CFP-011: Point loop safety
+### Requirement: CFP-011 Point loop safety
 
 Where the pinned Jasmin toolchain supports the target safety analysis, the supplementary lane SHALL bind full-loop safety results to each qualified point export and record the checked bounds.
 
@@ -18,7 +18,7 @@ Where the pinned Jasmin toolchain supports the target safety analysis, the suppl
 - **WHEN** the lane generates its receipt
 - **THEN** it retains the gap and declares any narrower C11 safety backstop separately
 
-### Requirement CFP-012: Machine equivalence bindings
+### Requirement: CFP-012 Machine equivalence bindings
 
 When evaluating a machine equivalence bridge, the supplementary lane SHALL bind its proposition, source and emitted artifact to the exact pinned toolchain.
 
@@ -34,7 +34,7 @@ When evaluating a machine equivalence bridge, the supplementary lane SHALL bind 
 - **WHEN** the checker audits the binding and evaluates the control
 - **THEN** it refuses evidence for the altered artifact
 
-### Requirement CFP-013: Compiler preservation proposition
+### Requirement: CFP-013 Compiler preservation proposition
 
 When a future compiler release supplies a machine-checked constant-time preservation proof linked to its extraction build, the supplementary lane SHALL record each admitted result under a new compiler-pinned proposition.
 
@@ -50,7 +50,7 @@ When a future compiler release supplies a machine-checked constant-time preserva
 - **WHEN** the lane evaluates admission
 - **THEN** it publishes no evidence gain
 
-### Requirement CFP-014: Linear Wasm symbolic analysis
+### Requirement: CFP-014 Linear Wasm symbolic analysis
 
 Where a profile enables supplementary linear Wasm analysis, the lane SHALL record the checked export set, module digest and trap and memory safety scope.
 
@@ -66,7 +66,7 @@ Where a profile enables supplementary linear Wasm analysis, the lane SHALL recor
 - **WHEN** the engine evaluates the fixture
 - **THEN** it rejects admission or produces the expected counterexample
 
-### Requirement CFP-022: Permanent boundary guard
+### Requirement: CFP-022 Permanent boundary guard
 
 When admitting supplementary evidence, the release gate SHALL keep the status, statement digest and admission policy of every registered permanent boundary row unchanged.
 

@@ -1,0 +1,18 @@
+import {
+  "hoskinson/jenevelle/proofs" @proofs,
+  "hoskinson/jenevelle/wasm_bridge/arena" @arena,
+}
+
+options(
+  targets: {
+    "types.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "wire.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "port.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "pool.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "mock_worker.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "worker_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "worker_js.mbt": [ "js" ],
+    "worker_wasm_gc.mbt": [ "wasm-gc" ],
+    "worker_other.mbt": [ "native", "wasm" ],
+  },
+)

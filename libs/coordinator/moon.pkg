@@ -1,0 +1,4 @@
+import {
+  "moonbitlang/core/json",
+  "hoskinson/selune_coordinator/proofs",
+}

@@ -1,0 +1,10 @@
+{
+  "name": "jenevelle-v4-gltf-export",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pinned Khronos gltf-validator and Blender 5.3.0 glTF export pipeline for Jenevelle v4",
+  "dependencies": {
+    "gltf-validator": "2.0.0-dev.3.10"
+  }
+}

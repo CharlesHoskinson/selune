@@ -337,3 +337,58 @@ test "SCJ-002 binary chunk codec validates framing and preserves full Survival D
   assert_true(apply_world_snapshot_to_engine(tampered) is Err(_))
   assert_eq(get_or_init_state().world.world_hash(), hash_after_step)
 }
+
+///|
+test "RC10-SAVE-001: v3_mode far coords & 64-bit v3_chests round-trip while rejecting malformed saves" {
+  // 1. Default v2 save omits v3_mode and v3_chests and rejects far coordinates
+  let _ = mc_init(42)
+  let v2_json = mc_save()
+  assert_false(v2_json.contains("\"v3_mode\""))
+  assert_false(v2_json.contains("\"v3_chests\""))
+  assert_false(is_valid_save_coord(1608.5, 26.0, 1604.25, v3_mode=false))
+  assert_true(is_valid_save_coord(1608.5, 26.0, 1604.25, v3_mode=true))
+  assert_false(is_valid_save_coord(0.0 / 0.0, 26.0, 1604.25, v3_mode=true))
+  assert_false(is_valid_save_coord(1.0 / 0.0, 26.0, 1604.25, v3_mode=true))
+  assert_false(is_valid_save_coord(1608.5, 9999.0, 1604.25, v3_mode=true))
+
+  // 2. v3 save with chunk (100, 100) player + dropped item + 64-bit v3_chests round-trips cleanly
+  let st = get_or_init_state()
+  st.v3_mode_enabled = true
+  st.player.x = 1608.5
+  st.player.y = 26.0
+  st.player.z = 1604.25
+  let _ = st.entities.restore_item(
+    Cobblestone,
+    4,
+    0,
+    1609.0,
+    26.5,
+    1604.5,
+    100,
+    pickup_delay_ms=0,
+  )
+  let cpos : V3BlockPos = { x: 2147483656L, y: 24, z: -1600L }
+  let cont = @survival.Container::new()
+  cont.slots[3] = Stack(TearsShard, 9, 0)
+  st.v3_chests[cpos] = cont
+
+  let v3_json = mc_save()
+  assert_true(v3_json.contains("\"v3_mode\":true"))
+  assert_true(v3_json.contains("\"v3_chests\":["))
+  assert_true(v3_json.contains("\"2147483656\""))
+
+  // Reset engine to a different world, then load v3 save
+  let _ = mc_init(99)
+  assert_false(get_or_init_state().v3_mode_enabled)
+  assert_true(mc_load(v3_json) != 0)
+  let loaded = get_or_init_state()
+  assert_true(loaded.v3_mode_enabled)
+  assert_true((loaded.player.x - 1608.5).abs() < 0.01)
+  assert_true((loaded.player.y - 26.0).abs() < 0.01)
+  assert_true((loaded.player.z - 1604.25).abs() < 0.01)
+  assert_eq(loaded.entities.item_count, 1)
+  match loaded.v3_chests.get(cpos) {
+    Some(c) => assert_eq(c.slots[3], Stack(TearsShard, 9, 0))
+    None => abort("expected 64-bit v3 chest to persist across save/load")
+  }
+}

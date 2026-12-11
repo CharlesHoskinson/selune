@@ -1,0 +1,1007 @@
+mars 1.0
+module JenevelleV6ThreeJSParity version 0.1.0
+source drwatt "requirements.json"
+
+policy NoSorry:
+  THE MODULE SHALL NOT USE `sorryAx`
+end
+
+policy NoCustomAxioms:
+  THE MODULE SHALL NOT DECLARE axioms
+end
+
+-- Pinned architecture and ABI bounds from repository contracts in design.md.
+constants JenevelleV6ProfileConstants:
+  math 0, 1, 2, 3, 4, 6, 16, 32, 64, 80, 256, 5152, 16384
+end
+
+-- Open implementation obligations covering all 90 SWB6 EARS requirements.
+requirement SWB6_001 "Atomic graph edit rejection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene and spatial runtime maintainers"
+  trace "specs/scene-math-and-culling/spec.md#requirement-swb6-001-atomic-graph-edit-rejection"
+  THE `v4_scene` SHALL REFUSE "If a scene graph edit batch introduces a parent cycle or invalid node reference, then the Jenevelle scene graph shall reject the batch and preserve the preceding committed revision."
+  covers "51d1b25d-75c4-459c-92c4-a3cc2efa88c5" digest "sha256-ears-utf8-v1:5feced931269b45ad91a6f48ff9e3bba7ed7ad38ebf7202a3b883113c4117845"
+end
+
+requirement SWB6_002 "Dirty subtree matrix recomputation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene and spatial runtime maintainers"
+  trace "specs/scene-math-and-culling/spec.md#requirement-swb6-002-dirty-subtree-matrix-recomputation"
+  THE `v4_scene` SHALL PROVE "When a parent transform changes, the Jenevelle scene graph shall recompute world matrices only for dirty nodes and affected descendants."
+  covers "21e48ee9-9df6-44fa-baef-d2e47d53993c" digest "sha256-ears-utf8-v1:55fb526f0c7dca088e7777e769c30820e11104b1f650a9c46336cfbe91f117bf"
+end
+
+requirement SWB6_003 "Backend clip depth projection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene and spatial runtime maintainers"
+  trace "specs/scene-math-and-culling/spec.md#requirement-swb6-003-backend-clip-depth-projection"
+  THE `v4_scene` SHALL PROVE "The Jenevelle camera projector shall map near and far planes of perspective and orthographic cameras to the clip depth range of the active GPU backend."
+  covers "7e36c6ea-07dc-45da-a523-1bfb3ab8154c" digest "sha256-ears-utf8-v1:0a137274e20801de60e87192acf38033942e73d2bf683c7b5a59350f8638a809"
+end
+
+requirement SWB6_004 "Per view frustum culling":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene and spatial runtime maintainers"
+  trace "specs/scene-math-and-culling/spec.md#requirement-swb6-004-per-view-frustum-culling"
+  THE `v4_scene` SHALL PROVE "When a render pass prepares draws for a camera or shadow view, the Jenevelle visibility culler shall submit only primitives whose committed world bounds intersect that view frustum."
+  covers "ea1864b6-6719-4881-84d4-12b4a8511b0b" digest "sha256-ears-utf8-v1:47494af9df0c0ffe6345e103cc2bfac046e343e016b96836509604b26e89b971"
+end
+
+requirement SWB6_005 "Layer filtered world raycaster":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene and spatial runtime maintainers"
+  trace "specs/scene-math-and-culling/spec.md#requirement-swb6-005-layer-filtered-world-raycaster"
+  THE `v4_scene` SHALL PROVE "When a layer-filtered world ray queries the committed scene, the Jenevelle raycaster shall return distance-ordered hits carrying stable object, primitive and instance identifiers."
+  covers "3c520379-ad41-4ecf-93d7-0221756309b7" digest "sha256-ears-utf8-v1:333bac2287c5e620d8e87c4a69e59e6965344e0c06b8952ca5d1e60f5e8adcb9"
+end
+
+requirement SWB6_006 "Dynamic BVH raycast equivalence":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene and spatial runtime maintainers"
+  trace "specs/scene-math-and-culling/spec.md#requirement-swb6-006-dynamic-bvh-raycast-equivalence"
+  THE `v4_scene` SHALL PROVE "When a supported mesh geometry or pose revision commits, the Jenevelle spatial index shall match exhaustive ray intersection hits across the reference fixture corpus."
+  covers "7a5de0d5-5d87-4ff8-ac34-ed623a3fe82b" digest "sha256-ears-utf8-v1:0a7f3f0ac4f0362dba9b823262fb0132fb486f143ba9cff010d86f8e93530f69"
+end
+
+requirement SWB6_007 "Distance and mask LOD selection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene and spatial runtime maintainers"
+  trace "specs/scene-math-and-culling/spec.md#requirement-swb6-007-distance-and-mask-lod-selection"
+  THE `v4_scene` SHALL PROVE "When the scene evaluates view distance and visibility masks, the Jenevelle level-of-detail selector shall activate the configured detail tier for each visible object."
+  covers "c78fa483-e244-4c04-998f-65d19430dec5" digest "sha256-ears-utf8-v1:bca27f0ebf4e3e60bd54b353b046cb6d4bc930a0c7adf42d9d98adc4284afc70"
+end
+
+requirement SWB6_008 "Deterministic rational frame time":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene and spatial runtime maintainers"
+  trace "specs/scene-math-and-culling/spec.md#requirement-swb6-008-deterministic-rational-frame-time"
+  THE `v4_scene` SHALL PROVE "When a recorded rational tick sequence replays, the Jenevelle rational clock shall publish identical sampled times and pose revisions across runs."
+  covers "b33c2f6a-5276-4f24-80fa-b141defb8928" digest "sha256-ears-utf8-v1:714ddf816387b260491072881c1d90b3e4f0edaa60ae00a5261fe4f420cc7846"
+end
+
+requirement SWB6_009 "Deterministic draw sorting and state cache":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene and spatial runtime maintainers"
+  trace "specs/scene-math-and-culling/spec.md#requirement-swb6-009-deterministic-draw-sorting-and-state-cache"
+  THE `v4_scene` SHALL PROVE "The Jenevelle draw submitter shall sort opaque draws front to back, sort blended draws back to front with stable identifier tie-breaking, and elide redundant GPU state calls in steady state."
+  covers "75566e63-dca9-4568-bd22-a98f4011f999" digest "sha256-ears-utf8-v1:238e9acaf4525ca4fef1ce2c4cb3cd0faa58a525bada0aa6228d7a2703f29a69"
+end
+
+requirement SWB6_010 "Checked interleaved vertex layouts":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Geometry and draw submission maintainers"
+  trace "specs/geometry-instancing-and-lines/spec.md#requirement-swb6-010-checked-interleaved-vertex-layouts"
+  THE `v4_render` SHALL PROVE "The Jenevelle geometry validator shall enforce declared byte offsets, strides, component formats and instance divisors for every admitted vertex layout."
+  covers "10e6fef5-38da-4a12-a5ea-21b397aee2a0" digest "sha256-ears-utf8-v1:f07608f587df162ae99c99d78f33cf673c33f74f8e9d09f63e039821ac632c19"
+end
+
+requirement SWB6_011 "Instanced mesh constant draw count":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Geometry and draw submission maintainers"
+  trace "specs/geometry-instancing-and-lines/spec.md#requirement-swb6-011-instanced-mesh-constant-draw-count"
+  THE `v4_render` SHALL PROVE "Where compatible repeated geometry shares a material in a render pass, the Jenevelle runtime shall submit all visible instances in one instanced draw call per pass."
+  covers "3c69ed31-856b-4ce8-ab97-f3c51ed26166" digest "sha256-ears-utf8-v1:3a2a79bb1eb2551b93f305588d5cb6bd0a571eec27d3a1f265c0544633a68814"
+end
+
+requirement SWB6_012 "Per instance color and transform attributes":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Geometry and draw submission maintainers"
+  trace "specs/geometry-instancing-and-lines/spec.md#requirement-swb6-012-per-instance-color-and-transform-attributes"
+  THE `v4_render` SHALL PROVE "When one instance updates its transform or color attribute, the Jenevelle instancing uploader shall apply the updated attribute solely to that stable instance identifier."
+  covers "dba7abf7-4f9a-404c-9ac2-d5f8b58c89ed" digest "sha256-ears-utf8-v1:4221eb87409063816e4e768ce54a6005c75fd2bfef59bce584d24afc20ed259b"
+end
+
+requirement SWB6_013 "Batched mesh multi draw index ranges":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Geometry and draw submission maintainers"
+  trace "specs/geometry-instancing-and-lines/spec.md#requirement-swb6-013-batched-mesh-multi-draw-index-ranges"
+  THE `v4_render` SHALL PROVE "Where compatible heterogeneous meshes share a vertex buffer, the Jenevelle batched draw submitter shall execute the admitted visible index ranges and preserve stable source identifiers."
+  covers "12d6af8d-5a02-44fc-afea-84877bbd5c41" digest "sha256-ears-utf8-v1:ca70ee8bcbc7d549c4ee491088d1e6e1a8a2822b518c7b59507450f685cdcdaf"
+end
+
+requirement SWB6_014 "Indexed procedural primitive generation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Geometry and draw submission maintainers"
+  trace "specs/geometry-instancing-and-lines/spec.md#requirement-swb6-014-indexed-procedural-primitive-generation"
+  THE `v4_render` SHALL PROVE "The Jenevelle geometry builder shall generate indexed plane, box, sphere, cylinder, cone and torus meshes matching the declared winding, unit normals, texture coordinates and bounds."
+  covers "c09d61af-c660-45ac-b71e-4bbce6c754f6" digest "sha256-ears-utf8-v1:64d7daad1fe2ff9c5a803f18463164bb7bbbea0fabc0991b6803edbb86cb485b"
+end
+
+requirement SWB6_015 "Finite curve and tube frame generation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Geometry and draw submission maintainers"
+  trace "specs/geometry-instancing-and-lines/spec.md#requirement-swb6-015-finite-curve-and-tube-frame-generation"
+  THE `v4_render` SHALL PROVE "The Jenevelle curve generator shall emit finite sampled polylines and parallel-transport tube frames for line, cubic Bezier and Catmull-Rom paths across the admitted domain."
+  covers "8c3a3f65-f50f-4227-bc00-76871fa90088" digest "sha256-ears-utf8-v1:0314c4da74d004ecf0c0cd3bad70ac7e7e7bae2ac01a60299d61077f1855fc65"
+end
+
+requirement SWB6_016 "Device pixel aware wide lines":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Geometry and draw submission maintainers"
+  trace "specs/geometry-instancing-and-lines/spec.md#requirement-swb6-016-device-pixel-aware-wide-lines"
+  THE `v4_render` SHALL PROVE "The Jenevelle wide-line renderer shall preserve the requested screen-space pixel width for polylines and independent segments across zoom, resize, device pixel ratio changes and near-plane clipping."
+  covers "342e8f12-0479-4479-b366-fa7762489a26" digest "sha256-ears-utf8-v1:b7770b0c522d878ca69b61a9b24be1e5a2ce2fb2a727b57dc3d6b5d98e643b85"
+end
+
+requirement SWB6_017 "Crease angle edge geometry extraction":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Geometry and draw submission maintainers"
+  trace "specs/geometry-instancing-and-lines/spec.md#requirement-swb6-017-crease-angle-edge-geometry-extraction"
+  THE `v4_render` SHALL PROVE "The Jenevelle edge extractor shall emit boundary edges and crease edges exceeding the configured dihedral threshold for every admitted indexed mesh."
+  covers "f0c4d162-4be0-49cd-b942-596bbaf7469c" digest "sha256-ears-utf8-v1:93b17ede7bd1615ed553f2aee015b0c99f50de72f2f4daf8dc7cb3fa93adb283"
+end
+
+requirement SWB6_018 "Cross pass instanced geometry coherence":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Geometry and draw submission maintainers"
+  trace "specs/geometry-instancing-and-lines/spec.md#requirement-swb6-018-cross-pass-instanced-geometry-coherence"
+  THE `v4_render` SHALL PROVE "When an instanced mesh renders in a committed frame, the Jenevelle runtime shall apply identical per-instance transforms across the color pass, the shadow pass, the depth prepass and the planar reflection pass."
+  covers "755b48eb-5771-40c8-b63e-ddffddcab5b0" digest "sha256-ears-utf8-v1:ffc63188aa8bcca6c159aaf9ef8c3c834d0208e47549f2cc567b0846d17c62cf"
+end
+
+requirement SWB6_019 "Material extension refusal isolation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Material and PBR shader maintainers"
+  trace "specs/materials-pbr-and-textures/spec.md#requirement-swb6-019-material-extension-refusal-isolation"
+  THE `v5_material` SHALL REFUSE "If a material requests an unsupported required slot or extension, then the Jenevelle material admission validator shall refuse the update with a typed refusal record and preserve the active material."
+  covers "9785858d-a807-46ee-97d3-d047cbfe0891" digest "sha256-ears-utf8-v1:1e0f6f090d7912ef95ee16f9eb9888e1ed1d7e3ef8a15eb6dd7e1cddba2e98c9"
+end
+
+requirement SWB6_020 "Per slot UV set and affine transform":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Material and PBR shader maintainers"
+  trace "specs/materials-pbr-and-textures/spec.md#requirement-swb6-020-per-slot-uv-set-and-affine-transform"
+  THE `v5_material` SHALL PROVE "The Jenevelle material shader shall sample each active texture slot using its declared UV set index and affine KHR texture transform matrix."
+  covers "1c826073-75f3-4578-a7a9-0c069e0d8562" digest "sha256-ears-utf8-v1:5f77807e75a6b52d574f1e371dd4589d674eb0d86d7b65502278dd0a9f164f18"
+end
+
+requirement SWB6_021 "Fragment and vertex texture unit budget":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Material and PBR shader maintainers"
+  trace "specs/materials-pbr-and-textures/spec.md#requirement-swb6-021-fragment-and-vertex-texture-unit-budget"
+  THE `v5_material` SHALL PROVE "The Jenevelle resource binder shall enforce queried fragment, vertex and combined texture-unit limits across all active material, deformation, IBL and shadow slots before shader compilation."
+  covers "d084dd7c-bc7a-4c27-9a1e-6d110dd4ba19" digest "sha256-ears-utf8-v1:cd79529f7fb414bc090efeb6c300aa6038c3a8af8adc95ff2ad1aa2f5ee0f83a"
+end
+
+requirement SWB6_022 "Unlit material light independence":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Material and PBR shader maintainers"
+  trace "specs/materials-pbr-and-textures/spec.md#requirement-swb6-022-unlit-material-light-independence"
+  THE `v5_material` SHALL PROVE "Where a material selects the unlit extension, the Jenevelle renderer shall emit its pre-output base color unchanged across light, shadow and environment rig changes."
+  covers "13a1a3bd-bee2-4ce8-a772-fa6a6b3da475" digest "sha256-ears-utf8-v1:a2fa9717ee82acf70cdd8dac9981a91edd147fc30223e5650637fc8cb9f826ca"
+end
+
+requirement SWB6_023 "Sheen and dielectric specular lobes":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Material and PBR shader maintainers"
+  trace "specs/materials-pbr-and-textures/spec.md#requirement-swb6-023-sheen-and-dielectric-specular-lobes"
+  THE `v5_material` SHALL PROVE "Where a material enables sheen or dielectric specular extensions, the Jenevelle PBR shader shall match the reference lobe radiance for each factor and texture across incidence angles."
+  covers "de98a5fa-6dae-4f23-9a26-5b95ab700cda" digest "sha256-ears-utf8-v1:9bca728a43b8d60074bd754aed96dcf4389ce0e5dae401771d6a00b6fb5e54ec"
+end
+
+requirement SWB6_024 "Independent clearcoat roughness and normal maps":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Material and PBR shader maintainers"
+  trace "specs/materials-pbr-and-textures/spec.md#requirement-swb6-024-independent-clearcoat-roughness-and-normal-maps"
+  THE `v5_material` SHALL PROVE "Where a material enables clearcoat maps, the Jenevelle PBR shader shall sample the clearcoat intensity, clearcoat roughness and clearcoat normal textures independently from the base layer."
+  covers "12739ace-1ba5-408e-8245-f76f7e0ddcac" digest "sha256-ears-utf8-v1:4ce3ee1477b4f4f7adf80c56742ded3f038f176318c453af552675f7a10a1373"
+end
+
+requirement SWB6_025 "Production PBR BRDF and multiscatter IBL parity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Material and PBR shader maintainers"
+  trace "specs/materials-pbr-and-textures/spec.md#requirement-swb6-025-production-pbr-brdf-and-multiscatter-ibl-parity"
+  THE `v5_material` SHALL PROVE "The Jenevelle shared PBR shader shall reproduce calibrated GGX specular response, multiscatter environment lighting and volume attenuation across the studio reference sweep within the pinned tolerance."
+  covers "3b2ed598-8348-480c-b2d7-2271f492fe93" digest "sha256-ears-utf8-v1:5d2f9d858f02a07ff78aff3f7965cb8eb685de28669b79c43ca7a62cc1ce679a"
+end
+
+requirement SWB6_026 "Transmission refraction smoothness and attenuation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Material and PBR shader maintainers"
+  trace "specs/materials-pbr-and-textures/spec.md#requirement-swb6-026-transmission-refraction-smoothness-and-attenuation"
+  THE `v5_material` SHALL PROVE "Where a material enables screen-space transmission and volume absorption, the Jenevelle renderer shall refract the mipped opaque scene snapshot without stair-step aliasing along geometric silhouettes."
+  covers "d0da1381-2deb-42f3-a5dc-cc4f1b96d3f1" digest "sha256-ears-utf8-v1:da74105590e89e200f24284701b52373329a502608b77b0559604fff50ab5780"
+end
+
+requirement SWB6_027 "Linear texture decode and single display encode":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Material and PBR shader maintainers"
+  trace "specs/materials-pbr-and-textures/spec.md#requirement-swb6-027-linear-texture-decode-and-single-display-encode"
+  THE `v5_material` SHALL PROVE "The Jenevelle color pipeline shall decode color textures to linear light, read non-color data textures without sRGB conversion, and apply display encoding once at final presentation."
+  covers "a50f0bf1-6121-46f4-987a-4777423aafd2" digest "sha256-ears-utf8-v1:7bc8bcbaef093672edc0cd4b3b40710344a92a02b8e11c4b66db6102526b4c98"
+end
+
+requirement SWB6_028 "Atomic frame envelope pre GPU rejection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Runtime ABI and backend maintainers"
+  trace "specs/renderer-abi-webgpu-and-provenance/spec.md#requirement-swb6-028-atomic-frame-envelope-pre-gpu-rejection"
+  THE `v5_render` SHALL REFUSE "If any command span in a frame envelope violates byte bounds, ABI digest or renderer generation, then the Jenevelle runtime shall reject the entire frame before issuing its first GPU call."
+  covers "1647577a-1c0d-417a-8d3c-73a0468e364b" digest "sha256-ears-utf8-v1:887472a80a02be977a1c4d0d61b390f4983859bdecdc21fd3d928c7b30b03f84"
+end
+
+requirement SWB6_029 "Single crossing batched frame submission":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Runtime ABI and backend maintainers"
+  trace "specs/renderer-abi-webgpu-and-provenance/spec.md#requirement-swb6-029-single-crossing-batched-frame-submission"
+  THE `v5_render` SHALL PROVE "When a frame envelope passes admission, the Jenevelle runtime bridge shall transmit all admitted command spans to the host executor in one batched boundary crossing."
+  covers "efb8d0a7-65a2-4ca6-a7c4-e44412311e79" digest "sha256-ears-utf8-v1:261663e6c956ceab8d94054d86594fdb3c84ef442560d38230c704b62dd93a1a"
+end
+
+requirement SWB6_030 "Retained device WebGPU frame execution":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Runtime ABI and backend maintainers"
+  trace "specs/renderer-abi-webgpu-and-provenance/spec.md#requirement-swb6-030-retained-device-webgpu-frame-execution"
+  THE `v5_render` SHALL PROVE "When a qualified hardware WebGPU adapter initializes, the Jenevelle WebGPU backend shall submit the shaded 3D PBR, shadow and post-processing passes on the retained GPU device and return identifiable pass readbacks."
+  covers "3d9800e2-7877-4803-ae87-46d1a3bc681e" digest "sha256-ears-utf8-v1:eb2b3530e7738949dab6a4befbb42a718bc0ed313455ec30770e5e3244e39e19"
+end
+
+requirement SWB6_031 "Qualified backend fallback selection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Runtime ABI and backend maintainers"
+  trace "specs/renderer-abi-webgpu-and-provenance/spec.md#requirement-swb6-031-qualified-backend-fallback-selection"
+  THE `v5_render` SHALL PROVE "If the preferred GPU backend fails capability qualification or exposes only a software adapter, then the Jenevelle runtime shall select the next qualified backend or static checkpoint and emit a typed fallback reason."
+  covers "a6db49a6-cd76-47b5-998a-619136dae718" digest "sha256-ears-utf8-v1:9d6b99c97de5e62c2d0c03bbc1f0df82324ff837f308d588b26c0c98147988f0"
+end
+
+requirement SWB6_032 "Device and context loss recovery":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Runtime ABI and backend maintainers"
+  trace "specs/renderer-abi-webgpu-and-provenance/spec.md#requirement-swb6-032-device-and-context-loss-recovery"
+  THE `v5_render` SHALL PROVE "When a WebGL2 context or WebGPU device loss occurs, the Jenevelle runtime shall increment the renderer generation, reject stale-generation submissions, and restore rendering from committed asset state on recovery."
+  covers "d25775ec-30cc-4efe-8ee6-4fe9099d98e8" digest "sha256-ears-utf8-v1:1be6899552a0efcc124900e41b22da57d1955e9a5c3f1de0195a9378e8ac9e97"
+end
+
+requirement SWB6_033 "Tested render target format and sample negotiation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Runtime ABI and backend maintainers"
+  trace "specs/renderer-abi-webgpu-and-provenance/spec.md#requirement-swb6-033-tested-render-target-format-and-sample-negotiation"
+  THE `v5_render` SHALL PROVE "The Jenevelle render-target allocator shall probe actual device attachment completeness and select a verified color format and multisample count for every active pass."
+  covers "46eb4575-0424-4695-9e5a-1a74c7a2aca5" digest "sha256-ears-utf8-v1:8c6e5bdeb0cf108b8da4e4429242e168e922066c60cc07a8a54a2f2a995e36c2"
+end
+
+requirement SWB6_034 "Cross backend uniform ABI layout parity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Runtime ABI and backend maintainers"
+  trace "specs/renderer-abi-webgpu-and-provenance/spec.md#requirement-swb6-034-cross-backend-uniform-abi-layout-parity"
+  THE `v5_render` SHALL PROVE "The Jenevelle ABI schema compiler shall generate WebGL2 and WebGPU uniform block layouts whose first and final sentinel fields read back identically from linked device buffers across both backends."
+  covers "37a58eb2-d34c-4f63-8da5-adae533bdd1d" digest "sha256-ears-utf8-v1:ae074dac5a58fcfec6baec5b65124bd0976476298be9755ee60573c9aaa53848"
+end
+
+requirement SWB6_035 "Tracked runtime provenance and hardware receipts":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Runtime ABI and backend maintainers"
+  trace "specs/renderer-abi-webgpu-and-provenance/spec.md#requirement-swb6-035-tracked-runtime-provenance-and-hardware-receipts"
+  THE `v5_render` SHALL PROVE "The Jenevelle verification harness shall record the git tree identifier, loaded runtime module SHA-256 digests, verbatim adapter fields, non-fallback hardware classification and median frame time in every measured release receipt."
+  covers "71f39f10-f08e-4b94-9f06-3adbde6a777c" digest "sha256-ears-utf8-v1:a4afbea614aa2f7e64c52969c1049af64d40823fc31fe818d2a22075d00c1963"
+end
+
+requirement SWB6_036 "Like for like reference comparison and GPU dispose hygiene":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Runtime ABI and backend maintainers"
+  trace "specs/renderer-abi-webgpu-and-provenance/spec.md#requirement-swb6-036-like-for-like-reference-comparison-and-gpu-dispose-hygiene"
+  THE `v5_render` SHALL PROVE "The Jenevelle benchmark and lifecycle harness shall refuse parity comparisons whose enabled pass sets differ and confirm zero leaked live GPU objects after runtime disposal."
+  covers "1746a401-0e63-4704-bc0d-130c2bf317f1" digest "sha256-ears-utf8-v1:fc1ef9fab429aa6e3f37d7c8f784068b0cccced59e3c299aad75b15baeb23bcf"
+end
+
+requirement SWB6_037 "Emitted shader digest identity and stub rejection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Shader compiler and compute maintainers"
+  trace "specs/shaders-node-ir-and-compute/spec.md#requirement-swb6-037-emitted-shader-digest-identity-and-stub-rejection"
+  THE `v5_shader` SHALL PROVE "The Jenevelle runtime shader loader shall compile every 3D shader program from source text matching the SHA-256 digest published by the Jenevelle shader generator and reproducing the reference specular and crevice occlusion responses."
+  covers "f4f6eacf-9f42-4e3e-b934-18d9f7461a5d" digest "sha256-ears-utf8-v1:45cc28ebe0e82db981badfc154bf00e2f58ac4c5aa6adc530d38d1e2c66948c4"
+end
+
+requirement SWB6_038 "Typed shader node graph validation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Shader compiler and compute maintainers"
+  trace "specs/shaders-node-ir-and-compute/spec.md#requirement-swb6-038-typed-shader-node-graph-validation"
+  THE `v5_shader` SHALL REFUSE "If a shader node graph contains a cycle, an incompatible value type or an illegal stage dependency, then the Jenevelle shader compiler shall reject the graph with a node-local diagnostic."
+  covers "6c8fd355-ccd8-4270-bf8e-8f9dd514c9d0" digest "sha256-ears-utf8-v1:4cabb2da5072c2eeba5172effd3dd3ee58776d3a96edd3442729c9b6859b9a20"
+end
+
+requirement SWB6_039 "Dual WGSL and GLSL portable lowering":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Shader compiler and compute maintainers"
+  trace "specs/shaders-node-ir-and-compute/spec.md#requirement-swb6-039-dual-wgsl-and-glsl-portable-lowering"
+  THE `v5_shader` SHALL PROVE "The Jenevelle shader compiler shall lower every admitted portable shader graph into WGSL and GLSL ES 300 source producing sampled readback values within the declared precision tolerance on both backends."
+  covers "f5d9198a-78f2-4b7d-b499-4717534d02e9" digest "sha256-ears-utf8-v1:43c0d10284037545ce36a6249063b54fbeb28d7a1951dda7acb645b19e37eac0"
+end
+
+requirement SWB6_040 "Typed material and post slot hooks":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Shader compiler and compute maintainers"
+  trace "specs/shaders-node-ir-and-compute/spec.md#requirement-swb6-040-typed-material-and-post-slot-hooks"
+  THE `v5_shader` SHALL PROVE "Where a caller attaches typed position, base color, roughness, normal or pass-output slot hooks, the Jenevelle shader compiler shall splice each validated hook into the declared stage and enforce texture-unit and linear-color conventions."
+  covers "d13ad67d-4acc-4525-9460-b5c419b7fe09" digest "sha256-ears-utf8-v1:a22e75f5b7fac30d250d2366d1e3dc5c4ed95b2fa07735affbff002915bdda95"
+end
+
+requirement SWB6_041 "Shader functions branches and bounded loops":
+  status open
+  scope implementation
+  priority SHOULD
+  role gap
+  owner "Shader compiler and compute maintainers"
+  trace "specs/shaders-node-ir-and-compute/spec.md#requirement-swb6-041-shader-functions-branches-and-bounded-loops"
+  THE `v5_shader` SHALL PROVE "The Jenevelle shader compiler shall lower admitted typed functions, conditional branches and bounded loops into equivalent reference evaluations across WebGPU and WebGL2."
+  covers "f4791552-0fc3-41dc-ba9a-d3593498ad72" digest "sha256-ears-utf8-v1:17adaeb689d5f548af5f8512766c21e16c5e483cadc2a3e2a190edbc12d726dc"
+end
+
+requirement SWB6_042 "Structural pipeline variant cache identity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Shader compiler and compute maintainers"
+  trace "specs/shaders-node-ir-and-compute/spec.md#requirement-swb6-042-structural-pipeline-variant-cache-identity"
+  THE `v5_shader` SHALL PROVE "The Jenevelle pipeline cache shall reuse a compiled shader entry only under matching structural IR descriptor, binding layout, attachment formats, sample count and device generation."
+  covers "6d85a604-1ef3-46c4-b79d-2d242b2e3e37" digest "sha256-ears-utf8-v1:59c38d27ea879bc990f4ed5da1a4493f9acee4a4a2999556f0931b1aaccb52a4"
+end
+
+requirement SWB6_043 "Non blocking parallel shader compilation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Shader compiler and compute maintainers"
+  trace "specs/shaders-node-ir-and-compute/spec.md#requirement-swb6-043-non-blocking-parallel-shader-compilation"
+  THE `v5_shader` SHALL PROVE "When warming up new material variants, the Jenevelle shader compiler shall schedule asynchronous parallel compilation without polling synchronous link status on the main thread beyond the declared frame-time budget."
+  covers "a1af7f2c-07e1-4968-9849-83471e1ba692" digest "sha256-ears-utf8-v1:ad7638a0799720bf2063bd55386d902904b0b804d56b7c076f70b4811bf4be21"
+end
+
+requirement SWB6_044 "WebGPU compute dispatch and workgroup synchronization":
+  status open
+  scope implementation
+  priority SHOULD
+  role gap
+  owner "Shader compiler and compute maintainers"
+  trace "specs/shaders-node-ir-and-compute/spec.md#requirement-swb6-044-webgpu-compute-dispatch-and-workgroup-synchronization"
+  THE `v5_shader` SHALL PROVE "Where a WebGPU compute kernel passes admission, the Jenevelle compute executor shall synchronize workgroup shared memory, barriers and atomics and return the reference storage output across nonmultiple dispatch extents."
+  covers "ffd49b30-124a-45fc-b59b-60bff9bb36c1" digest "sha256-ears-utf8-v1:048f967c46c7f6f368c607712f45dcf19b7cd0d77674ef40c2b2a08d20dc2b75"
+end
+
+requirement SWB6_045 "Portable WebGL2 ping pong compute subset":
+  status open
+  scope implementation
+  priority SHOULD
+  role gap
+  owner "Shader compiler and compute maintainers"
+  trace "specs/shaders-node-ir-and-compute/spec.md#requirement-swb6-045-portable-webgl2-ping-pong-compute-subset"
+  THE `v5_shader` SHALL REFUSE "If a compute request targets WebGL2 outside the declared ping-pong texture subset, then the Jenevelle runtime shall return a typed unsupported-operation refusal instead of silently skipping the dispatch."
+  covers "16c98e7e-2b77-4733-a729-4549096322c3" digest "sha256-ears-utf8-v1:d31022307e61fe52b536a13e9df5e2f01f507eca7f5a16bf559c6a98f84b2423"
+end
+
+requirement SWB6_046 "Deterministic bounded light selection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Lighting shadow and IBL maintainers"
+  trace "specs/lighting-shadows-and-ibl/spec.md#requirement-swb6-046-deterministic-bounded-light-selection"
+  THE `v5_lighting` SHALL PROVE "When a populated scene submits light candidates for a view, the Jenevelle lighting planner shall pack up to sixty-four lights in deterministic priority and stable-identifier order and report the overflow count."
+  covers "5cef2705-9767-49ea-bc86-b317c319cdbf" digest "sha256-ears-utf8-v1:4bfe0d8cf31da952ccb86645dd41cfa5e2dac02caa30b9b534fc068628b45ddf"
+end
+
+requirement SWB6_047 "Canonical multi type light execution and unknown refusal":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Lighting shadow and IBL maintainers"
+  trace "specs/lighting-shadows-and-ibl/spec.md#requirement-swb6-047-canonical-multi-type-light-execution-and-unknown-refusal"
+  THE `v5_lighting` SHALL REFUSE "If a light descriptor names a light type outside the admitted directional, point, spot, ambient, hemisphere and rectangular set, then the Jenevelle runtime shall refuse the frame with a typed refusal record rather than aliasing the light to directional shading."
+  covers "868bf98b-de4b-409f-b69c-c2b63c449778" digest "sha256-ears-utf8-v1:204db44dcc9b9c19373a8b1d2243e6231de55db5a082d2ee2dea5f9d3d1ff05b"
+end
+
+requirement SWB6_048 "Point light inverse square falloff parity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Lighting shadow and IBL maintainers"
+  trace "specs/lighting-shadows-and-ibl/spec.md#requirement-swb6-048-point-light-inverse-square-falloff-parity"
+  THE `v5_lighting` SHALL PROVE "The Jenevelle runtime lighting shader shall evaluate point-light distance attenuation using the canonical inverse-square formula defined by the MoonBit lighting profile."
+  covers "21246239-bc7b-413f-a95b-4656bd0bec3e" digest "sha256-ears-utf8-v1:806352a98de3419fcc5a9f61c1c9e82510507738364d6c297a00f477a6ef8c7d"
+end
+
+requirement SWB6_049 "Rectangular area light LTC shading":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Lighting shadow and IBL maintainers"
+  trace "specs/lighting-shadows-and-ibl/spec.md#requirement-swb6-049-rectangular-area-light-ltc-shading"
+  THE `v5_lighting` SHALL PROVE "Where a scene includes an admitted rectangular area emitter, the Jenevelle lighting shader shall reproduce the linearly transformed cosine irradiance across width, height, orientation and surface roughness sweeps."
+  covers "eb431097-cfe2-4da8-b238-dc247012763f" digest "sha256-ears-utf8-v1:0bf62cde27aa6012c22a9b21e42c0bd52613fed8f76073aed22291a49f059f72"
+end
+
+requirement SWB6_050 "Directional cascaded shadow map splits":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Lighting shadow and IBL maintainers"
+  trace "specs/lighting-shadows-and-ibl/spec.md#requirement-swb6-050-directional-cascaded-shadow-map-splits"
+  THE `v5_lighting` SHALL PROVE "Where a directional light enables cascaded shadows, the Jenevelle shadow renderer shall render three to four texel-snapped cascades whose coverage matches the reference across split boundaries without shimmer."
+  covers "2103af1c-8b0d-465b-a1cd-754557467df8" digest "sha256-ears-utf8-v1:49eafddf8a77756b87929b0c911715c56016062a911833302157524df8fb50e8"
+end
+
+requirement SWB6_051 "Layered spot shadow projection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Lighting shadow and IBL maintainers"
+  trace "specs/lighting-shadows-and-ibl/spec.md#requirement-swb6-051-layered-spot-shadow-projection"
+  THE `v5_lighting` SHALL PROVE "Where a spot light enables shadow casting, the Jenevelle shadow renderer shall render and sample its assigned perspective depth-array layer within the outer cone angle."
+  covers "f33236aa-0b17-4330-b18d-b0f8a9cfd049" digest "sha256-ears-utf8-v1:85c14b47cf665d67c1cd4fb695df0bff2e4bf68a8d4b26f61650733056664e94"
+end
+
+requirement SWB6_052 "Six face point shadow occlusion":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Lighting shadow and IBL maintainers"
+  trace "specs/lighting-shadows-and-ibl/spec.md#requirement-swb6-052-six-face-point-shadow-occlusion"
+  THE `v5_lighting` SHALL PROVE "Where a point light enables omnidirectional shadow casting, the Jenevelle shadow renderer shall evaluate occlusion across all six assigned cube faces without seam discontinuities."
+  covers "5dd56e40-5c97-4a5c-ad2a-508bc26adf56" digest "sha256-ears-utf8-v1:593aba2a0c9096dcf42c65804a9fc8f246ba27b4d2896049255f4cfaca607e8d"
+end
+
+requirement SWB6_053 "Deterministic shadow layer budget degradation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Lighting shadow and IBL maintainers"
+  trace "specs/lighting-shadows-and-ibl/spec.md#requirement-swb6-053-deterministic-shadow-layer-budget-degradation"
+  THE `v5_lighting` SHALL PROVE "When requested shadow casters exceed the available depth-array layer budget, the Jenevelle shadow planner shall allocate disjoint live layer spans in deterministic priority order and record every degraded caster."
+  covers "57aa6f3b-ce77-4146-b13f-26562c778686" digest "sha256-ears-utf8-v1:83d4957587bd59d924a356445ae9cbb4797e0377591d8dcab26f748bea897964"
+end
+
+requirement SWB6_054 "Rotated IBL irradiance specular and skybox background":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Lighting shadow and IBL maintainers"
+  trace "specs/lighting-shadows-and-ibl/spec.md#requirement-swb6-054-rotated-ibl-irradiance-specular-and-skybox-background"
+  THE `v5_lighting` SHALL PROVE "The Jenevelle environment pipeline shall apply the commanded environment yaw rotation identically to diffuse irradiance, roughness-mipped specular reflections and optional blurred skybox backgrounds."
+  covers "f30a804d-d744-4db9-837f-cd9c5b998246" digest "sha256-ears-utf8-v1:8f30be40d5b8003e494d82937e3c29bbad516ac6d25556a7ffba035b5fe188db"
+end
+
+requirement SWB6_055 "Composable post graph dependency admission":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Post-processing pipeline maintainers"
+  trace "specs/postfx-graph-aa-and-temporal/spec.md#requirement-swb6-055-composable-post-graph-dependency-admission"
+  THE `v5_postfx` SHALL REFUSE "If a registered post-processing pass graph contains a cycle, a read-before-write hazard or a same-pass attachment alias, then the Jenevelle post-graph validator shall refuse the graph before GPU target allocation."
+  covers "57a920d5-57aa-4e0e-b58c-353d011c7ac8" digest "sha256-ears-utf8-v1:67415756d0338b15f1719407e684d97a127224a5f35893b9e05fcaa134b2b16d"
+end
+
+requirement SWB6_056 "Selective HDR bloom and LDR fallback refusal":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Post-processing pipeline maintainers"
+  trace "specs/postfx-graph-aa-and-temporal/spec.md#requirement-swb6-056-selective-hdr-bloom-and-ldr-fallback-refusal"
+  THE `v5_postfx` SHALL PROVE "Where the negotiated render target supports floating-point HDR storage, the Jenevelle bloom pass shall restrict halo emission to masked emitters and disable bloom execution on eight-bit LDR fallbacks."
+  covers "f7c8fea1-5bd2-4525-9e26-e0c2e31d5936" digest "sha256-ears-utf8-v1:a8a69da50de989a64de6870a173de1b167773a051e2a63d5b53240df3c64e666"
+end
+
+requirement SWB6_057 "Three pass SMAA edge blend execution":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Post-processing pipeline maintainers"
+  trace "specs/postfx-graph-aa-and-temporal/spec.md#requirement-swb6-057-three-pass-smaa-edge-blend-execution"
+  THE `v5_postfx` SHALL PROVE "Where subpixel morphological anti-aliasing is enabled, the Jenevelle post-processing pipeline shall execute edge detection, area-texture weight lookup and neighborhood blending matching the reference edge fixture."
+  covers "2c8dddf7-27fa-4bf4-b161-0f056d360a79" digest "sha256-ears-utf8-v1:b5f8f55f90bf768eda391328349a65522be265d7da99be95bec0eb846974d413"
+end
+
+requirement SWB6_058 "Temporal velocity reprojection and disocclusion rejection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Post-processing pipeline maintainers"
+  trace "specs/postfx-graph-aa-and-temporal/spec.md#requirement-swb6-058-temporal-velocity-reprojection-and-disocclusion-rejection"
+  THE `v5_postfx` SHALL PROVE "Where temporal anti-aliasing is enabled, the Jenevelle temporal pass shall reproject valid history using previous and current pose velocity vectors and clamp or reject invalid disoccluded history."
+  covers "e112d7ed-ffdc-4c1d-b242-640faf08a141" digest "sha256-ears-utf8-v1:21f6cf5c9ea977e37976165a989a01ab141c7945fca325dbba8804eb51678346"
+end
+
+requirement SWB6_059 "Screen space reflections with planar fallback":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Post-processing pipeline maintainers"
+  trace "specs/postfx-graph-aa-and-temporal/spec.md#requirement-swb6-059-screen-space-reflections-with-planar-fallback"
+  THE `v5_postfx` SHALL PROVE "Where screen-space reflections are enabled on a glossy surface, the Jenevelle reflection pass shall resolve valid on-screen depth intersections and blend across the configured falloff band to the environment or planar reflection fallback on ray misses."
+  covers "6629b175-a1a9-47b5-b66c-5b1f88e7175e" digest "sha256-ears-utf8-v1:65b8f9662f360ef478dcc34a722b8293fe4a323894167f8a10a7453f06b1601e"
+end
+
+requirement SWB6_060 "Depth of field circle of confusion profile":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Post-processing pipeline maintainers"
+  trace "specs/postfx-graph-aa-and-temporal/spec.md#requirement-swb6-060-depth-of-field-circle-of-confusion-profile"
+  THE `v5_postfx` SHALL PROVE "Where depth of field is enabled, the Jenevelle bokeh pass shall keep the configured focal plane sharp and match the reference foreground and background circle-of-confusion blur profile."
+  covers "f00542d9-8542-4fe1-a5cb-4a14fc21c116" digest "sha256-ears-utf8-v1:6801bbbffb752c61e0a6a91d69117795647dbe0f009ddeb37df89cbf37c6349b"
+end
+
+requirement SWB6_061 "Stable ID silhouette outline pass":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Post-processing pipeline maintainers"
+  trace "specs/postfx-graph-aa-and-temporal/spec.md#requirement-swb6-061-stable-id-silhouette-outline-pass"
+  THE `v5_postfx` SHALL PROVE "Where silhouette outlining targets selected stable object identifiers, the Jenevelle outline pass shall draw the requested border width exclusively around the selected silhouette."
+  covers "947ae098-b02a-4c6a-adc7-153cf9105745" digest "sha256-ears-utf8-v1:0761cde357d3086e24b22b4e7fceec86f8446e1f6f6f9e31da4441a8afedfb04"
+end
+
+requirement SWB6_062 "Three dimensional color grading LUT pass":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Post-processing pipeline maintainers"
+  trace "specs/postfx-graph-aa-and-temporal/spec.md#requirement-swb6-062-three-dimensional-color-grading-lut-pass"
+  THE `v5_postfx` SHALL PROVE "Where an admitted three-dimensional color lookup table is bound, the Jenevelle grading pass shall map samples inside the declared color domain to the pinned reference outputs."
+  covers "7df7d1c2-c465-441b-aff0-4a278a599ed5" digest "sha256-ears-utf8-v1:2c6c4ecd3e8cd9b178e1bd4426a1a042ab4c77c824788a9b517c4fc0a43714e7"
+end
+
+requirement SWB6_063 "Post pass HDR ordering and jitter coherence":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Post-processing pipeline maintainers"
+  trace "specs/postfx-graph-aa-and-temporal/spec.md#requirement-swb6-063-post-pass-hdr-ordering-and-jitter-coherence"
+  THE `v5_postfx` SHALL PROVE "The Jenevelle post-processing scheduler shall execute temporal accumulation and bloom in linear HDR before tone mapping, propagate the active subpixel jitter to opaque, transmission and reflection passes, and perform final display encoding once."
+  covers "8143a564-426c-4707-b0f2-71bc6ad1d748" digest "sha256-ears-utf8-v1:e07dfb02d6e21b5e4239cee3e787811a158297f6d60cef0f556f91a5cf2944c4"
+end
+
+requirement SWB6_064 "Rational tick glTF clip TRS sampling":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Animation deformation and audio maintainers"
+  trace "specs/animation-skinning-morphs-and-audio/spec.md#requirement-swb6-064-rational-tick-gltf-clip-trs-sampling"
+  THE `v4_scene` SHALL PROVE "When queried at a rational frame tick, the Jenevelle animation sampler shall publish node translation, rotation and scale poses matching the glTF STEP, LINEAR and CUBICSPLINE reference outputs."
+  covers "ec21e447-9b9f-42f9-8f34-c413717a2288" digest "sha256-ears-utf8-v1:a6a650d2de355ef60b8ade5cd29dd9ce2206a07596db46af01596704f4b69c30"
+end
+
+requirement SWB6_065 "Animation mixer loop seek and crossfade blending":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Animation deformation and audio maintainers"
+  trace "specs/animation-skinning-morphs-and-audio/spec.md#requirement-swb6-065-animation-mixer-loop-seek-and-crossfade-blending"
+  THE `v4_scene` SHALL PROVE "When the animation mixer schedules loop, pause, seek and weighted crossfade transitions, the Jenevelle animation mixer shall normalize active blend weights to unity and produce identical pose bytes across JavaScript and WebAssembly targets."
+  covers "f590728a-f7ca-4774-94bb-dd8548b5743a" digest "sha256-ears-utf8-v1:5f2d9a6f9a43321a3155d694b5adc229cea59946e4bc959fe8bd2c364982aee0"
+end
+
+requirement SWB6_066 "Full capacity GPU joint palette skinning":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Animation deformation and audio maintainers"
+  trace "specs/animation-skinning-morphs-and-audio/spec.md#requirement-swb6-066-full-capacity-gpu-joint-palette-skinning"
+  THE `v4_scene` SHALL PROVE "Where an admitted skinned mesh binds up to the V4 core joint capacity limit, the Jenevelle skinning shader shall apply four-influence joint blending through the final joint index and refuse rigs exceeding the declared joint limit."
+  covers "a71d069b-df08-44f9-b612-620781f80951" digest "sha256-ears-utf8-v1:0dab731cd1f59b9bf43e09acad571ac07016605ea984589b9b2e6039021d0c32"
+end
+
+requirement SWB6_067 "Inverse transpose normal skinning under nonuniform scale":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Animation deformation and audio maintainers"
+  trace "specs/animation-skinning-morphs-and-audio/spec.md#requirement-swb6-067-inverse-transpose-normal-skinning-under-nonuniform-scale"
+  THE `v4_scene` SHALL PROVE "When a skinned skeleton applies nonuniform bone scaling, the Jenevelle skinning shader shall transform vertex normals and tangents with the inverse-transpose upper matrix matching the CPU shading oracle."
+  covers "e41e262b-43da-45c6-af1f-33bc8b0f354a" digest "sha256-ears-utf8-v1:e9296f6a26140532237845a3ebe6c40b61a899296d9483c42696c1b91a63460d"
+end
+
+requirement SWB6_068 "Pre skinning GPU morph target deformation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Animation deformation and audio maintainers"
+  trace "specs/animation-skinning-morphs-and-audio/spec.md#requirement-swb6-068-pre-skinning-gpu-morph-target-deformation"
+  THE `v4_scene` SHALL PROVE "Where an admitted mesh carries weighted morph targets up to the declared active target limit, the Jenevelle vertex pipeline shall accumulate position, normal and tangent morph deltas prior to skeletal skinning."
+  covers "ff118cc7-76ce-4916-8d96-39980c57d8b4" digest "sha256-ears-utf8-v1:076137358bb10bbdb75fd8e4d92cb91707788accc3931def15ba7031384fcc7d"
+end
+
+requirement SWB6_069 "Cross pass posed bounds and deformation coherence":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Animation deformation and audio maintainers"
+  trace "specs/animation-skinning-morphs-and-audio/spec.md#requirement-swb6-069-cross-pass-posed-bounds-and-deformation-coherence"
+  THE `v4_scene` SHALL PROVE "When a skinned or morphed mesh commits a frame pose revision, the Jenevelle runtime shall apply that pose revision and its conservative deformed bounds across the color pass, the shadow pass, the depth prepass, the planar reflection pass, the velocity pass and ray picking."
+  covers "96d03c91-28e4-4156-8caa-1864f3523408" digest "sha256-ears-utf8-v1:25839e65f193242af72d8541d8caa4562cb7195b32fb9e2af8009861c9c43751"
+end
+
+requirement SWB6_070 "User activation audio lifecycle and voice headroom":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Animation deformation and audio maintainers"
+  trace "specs/animation-skinning-morphs-and-audio/spec.md#requirement-swb6-070-user-activation-audio-lifecycle-and-voice-headroom"
+  THE `v4_scene` SHALL PROVE "When a browser user-activation gesture admits audio playback, the Jenevelle audio mixer shall start queued eligible voices within the configured voice count and headroom limits without duplicating voices on repeated gestures."
+  covers "2bdc5c40-ece6-4dda-9a11-af4258952ed8" digest "sha256-ears-utf8-v1:9566008e827fe1897e6bd41e721a1541b606c9dbaa770b64170b956dd3045b87"
+end
+
+requirement SWB6_071 "Scene bound HRTF spatial audio emitter tracking":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Animation deformation and audio maintainers"
+  trace "specs/animation-skinning-morphs-and-audio/spec.md#requirement-swb6-071-scene-bound-hrtf-spatial-audio-emitter-tracking"
+  THE `v4_scene` SHALL PROVE "While a spatial audio emitter tracks a committed scene node, the Jenevelle audio adapter shall apply committed listener and emitter world transforms, head-related transfer panning, directional cone attenuation and distance rolloff."
+  covers "ad63fb2d-0308-4e95-a084-0c0459b29e4a" digest "sha256-ears-utf8-v1:ed28c24cae1181642859a5ea97c9d28808b15e1eacba18307698a9571881537d"
+end
+
+requirement SWB6_072 "Calibration audio FFT and time domain inspection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Animation deformation and audio maintainers"
+  trace "specs/animation-skinning-morphs-and-audio/spec.md#requirement-swb6-072-calibration-audio-fft-and-time-domain-inspection"
+  THE `v4_scene` SHALL PROVE "When a calibration tone plays through the admitted audio graph, the Jenevelle audio analyser shall report the expected frequency-domain peak bin and time-domain amplitude within the fixture tolerance."
+  covers "f9651ff9-ee1f-4943-97e7-87cf466db061" digest "sha256-ears-utf8-v1:eeaf637d90bb63abc0c819e0bea498d3ebd1ec6598d9f2604cf89b1472bbeaf4"
+end
+
+requirement SWB6_073 "Unified glTF binary and external admission":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset decoding and delivery maintainers"
+  trace "specs/asset-pipeline-compression-and-hdr/spec.md#requirement-swb6-073-unified-gltf-binary-and-external-admission"
+  THE `v4_gltf` SHALL PROVE "The Jenevelle glTF loader shall admit binary GLB and external glTF scenes through one canonical typed decoder supporting matrix nodes, sparse accessors and non-indexed meshes and refuse malformed bounds before GPU upload."
+  covers "c738d9d8-42fc-4861-9db2-e181dc33de1b" digest "sha256-ears-utf8-v1:70b62002ca1af89fe60b737b739cd3d3a2c3a4ca2a6fbdf00608d3e5e8585572"
+end
+
+requirement SWB6_074 "Meshopt vertex and index buffer decoding":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset decoding and delivery maintainers"
+  trace "specs/asset-pipeline-compression-and-hdr/spec.md#requirement-swb6-074-meshopt-vertex-and-index-buffer-decoding"
+  THE `v4_gltf` SHALL PROVE "Where a glTF asset declares Meshopt compressed buffer views, the Jenevelle asset decoder shall reconstruct the pinned uncompressed vertex attributes and index buffers through the public asset loader."
+  covers "16dcc417-79a9-41a8-a3a2-caae6cd8e3ad" digest "sha256-ears-utf8-v1:d2a3d844e7d3d9b29914f5546b6c4ff537b0bc1a43b88d26f878401fcb8bc314"
+end
+
+requirement SWB6_075 "Draco compressed primitive decoding":
+  status open
+  scope implementation
+  priority SHOULD
+  role gap
+  owner "Asset decoding and delivery maintainers"
+  trace "specs/asset-pipeline-compression-and-hdr/spec.md#requirement-swb6-075-draco-compressed-primitive-decoding"
+  THE `v4_gltf` SHALL PROVE "Where an optional Draco decoder module is enabled for legacy assets, the Jenevelle glTF loader shall reconstruct the reference mesh geometry and semantic attribute mapping matching the uncompressed twin."
+  covers "1c853724-e95f-40d4-a38d-fbbe56536915" digest "sha256-ears-utf8-v1:50a3c5e1bd5c4709770f266f1f53e8ca98bbb6e649b79c3b5a92f127f199dd01"
+end
+
+requirement SWB6_076 "KTX2 Basis transcoding and bounded RGBA fallback":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset decoding and delivery maintainers"
+  trace "specs/asset-pipeline-compression-and-hdr/spec.md#requirement-swb6-076-ktx2-basis-transcoding-and-bounded-rgba-fallback"
+  THE `v4_gltf` SHALL PROVE "Where a texture uses KTX2 Basis compression, the Jenevelle texture loader shall verify the pinned transcoder digest, upload the negotiated GPU compressed mip chain or bounded RGBA fallback, and preserve the declared color transfer."
+  covers "f50fac51-a4e2-4ecc-a1e3-dcdeb78fb84a" digest "sha256-ears-utf8-v1:980dcbcdfa57f8a37d4980fa2331873815edec6dc9113548d226728487010839"
+end
+
+requirement SWB6_077 "Radiance RGBE HDR environment decoding":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset decoding and delivery maintainers"
+  trace "specs/asset-pipeline-compression-and-hdr/spec.md#requirement-swb6-077-radiance-rgbe-hdr-environment-decoding"
+  THE `v4_gltf` SHALL PROVE "The Jenevelle HDR loader shall decode supported Radiance RGBE orientations and run-length encodings from raw bytes into linear floating-point environment arrays matching the canonical MoonBit decoder."
+  covers "2a65b17b-12d1-413c-9cf6-213824cd48b5" digest "sha256-ears-utf8-v1:83edfc9da70d0234d0c1c8419768317b554f71494acdc8ef13158e1c0a50d205"
+end
+
+requirement SWB6_078 "Bounded OpenEXR scanline HDR decoding":
+  status open
+  scope implementation
+  priority SHOULD
+  role gap
+  owner "Asset decoding and delivery maintainers"
+  trace "specs/asset-pipeline-compression-and-hdr/spec.md#requirement-swb6-078-bounded-openexr-scanline-hdr-decoding"
+  THE `v4_gltf` SHALL PROVE "Where an optional OpenEXR scanline module is enabled, the Jenevelle HDR loader shall decode admitted half-float and float scanline images within the declared memory budget and refuse unsupported deep or oversized inputs."
+  covers "11ca8294-af33-4cba-bb11-fbfbffbf8f7e" digest "sha256-ears-utf8-v1:b044142f6806278198c8d2da4f69af4c89175d19d1f7cb32f073da7446badf40"
+end
+
+requirement SWB6_079 "Punctual lights instancing quantization and image selection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset decoding and delivery maintainers"
+  trace "specs/asset-pipeline-compression-and-hdr/spec.md#requirement-swb6-079-punctual-lights-instancing-quantization-and-image-selection"
+  THE `v4_gltf` SHALL PROVE "Where a glTF asset uses admitted punctual lights, GPU instancing, quantized attributes or WebP and AVIF image sources, the Jenevelle loader shall realize those extension semantics and refuse unknown required extensions without altering the active scene."
+  covers "7bf02ebe-1a72-470f-ad08-2f26c5f23d02" digest "sha256-ears-utf8-v1:4d793593f705a92e718dc450bf57f2bc7317f59355cf2153e66486554d4f202e"
+end
+
+requirement SWB6_080 "Transactional asset loading cancellation and cache verification":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset decoding and delivery maintainers"
+  trace "specs/asset-pipeline-compression-and-hdr/spec.md#requirement-swb6-080-transactional-asset-loading-cancellation-and-cache-verification"
+  THE `v4_gltf` SHALL PROVE "When an asynchronous asset load completes or cancels, the Jenevelle asset publisher shall expose only fully admitted assets matching the active request ticket and verified content digest."
+  covers "e4067ad2-e482-4ada-a2e9-21bdeaed08d2" digest "sha256-ears-utf8-v1:6f2cd4307fe287e83bbace8e78e8d5c4b8557c70fb83b922292bc8694f6c581e"
+end
+
+requirement SWB6_081 "Offline file URL and strict CSP asset decoding":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset decoding and delivery maintainers"
+  trace "specs/asset-pipeline-compression-and-hdr/spec.md#requirement-swb6-081-offline-file-url-and-strict-csp-asset-decoding"
+  THE `v4_gltf` SHALL PROVE "While running from a local file URL under the pinned strict Content Security Policy, the Jenevelle asset pipeline shall decode admitted assets from in-memory buffers without network requests, blob workers or policy violations."
+  covers "e2f63936-28b8-4db6-bc55-5747c111f7f1" digest "sha256-ears-utf8-v1:745b3cdffe5b113bd2985bac2550d675ab102f6a52ab716cbff508b0e8a7508c"
+end
+
+requirement SWB6_082 "Multi touch pinch pan and pointer cancel recovery":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Controls tooling and package maintainers"
+  trace "specs/controls-helpers-inspector-and-dx/spec.md#requirement-swb6-082-multi-touch-pinch-pan-and-pointer-cancel-recovery"
+  THE `v5_browser` SHALL PROVE "When a two-pointer touch gesture interacts with the canvas, the Jenevelle camera controller shall apply the reference pinch zoom and pan trajectory and release pointer capture cleanly across pointer cancellation."
+  covers "e7991380-609b-45e5-8484-cf9655f3d365" digest "sha256-ears-utf8-v1:c906030de99d2603b02f0f69425a97d6db6a03afd67285799ae52d3821179724"
+end
+
+requirement SWB6_083 "Keyboard orbit and guarded pointer lock controls":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Controls tooling and package maintainers"
+  trace "specs/controls-helpers-inspector-and-dx/spec.md#requirement-swb6-083-keyboard-orbit-and-guarded-pointer-lock-controls"
+  THE `v5_browser` SHALL PROVE "While the viewport canvas owns input focus, the Jenevelle camera controller shall execute configured keyboard navigation and pointer-lock camera actions within declared angular limits without capturing text-field keystrokes."
+  covers "16fe952f-5389-485e-b055-bc51266c3324" digest "sha256-ears-utf8-v1:44685124073c6ccfa557db3f99170206a1b9b14cb9b9ddac84d626c79be50455"
+end
+
+requirement SWB6_084 "Isolated batched debug helper overlay":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Controls tooling and package maintainers"
+  trace "specs/controls-helpers-inspector-and-dx/spec.md#requirement-swb6-084-isolated-batched-debug-helper-overlay"
+  THE `v5_browser` SHALL PROVE "Where debug helpers display axes, grids, bounds, camera frusta, light icons or skeletons, the Jenevelle helper overlay shall render them in a batched overlay isolated from scene depth, bloom input and ray picking."
+  covers "69e0d080-f7cb-4f9b-a525-b8bc4c5575b3" digest "sha256-ears-utf8-v1:76bb1136a39383b8357e8fd7e9847bba8590c46fc56cb2b1a61c48df76a0b28d"
+end
+
+requirement SWB6_085 "Scene transactional transform gizmo manipulation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Controls tooling and package maintainers"
+  trace "specs/controls-helpers-inspector-and-dx/spec.md#requirement-swb6-085-scene-transactional-transform-gizmo-manipulation"
+  THE `v5_browser` SHALL PROVE "When an operator drags a transform gizmo bound to a picked stable identifier, the Jenevelle gizmo controller shall commit local or world edits through the scene transaction interface and restore the initial transform on drag cancellation."
+  covers "611871f9-2fd0-401f-993d-e2f6a119f759" digest "sha256-ears-utf8-v1:0064d05fc710a38df1c7ab8949e19a6432df29a300d73635f09b7f07e2bbfecd"
+end
+
+requirement SWB6_086 "Frame coherent live scene inspector":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Controls tooling and package maintainers"
+  trace "specs/controls-helpers-inspector-and-dx/spec.md#requirement-swb6-086-frame-coherent-live-scene-inspector"
+  THE `v5_browser` SHALL PROVE "When inspecting a rendered frame, the Jenevelle live inspector shall display the committed scene hierarchy, materials, passes, live GPU resources and active backend under one coherent frame identifier."
+  covers "8aaf9fa4-12c3-42d4-b44c-24ac96740bac" digest "sha256-ears-utf8-v1:cd3522fd0947d797813b3fe6dd48b2ff092e07ffcee10bd1cb256f7608f9f156"
+end
+
+requirement SWB6_087 "Deterministic input and edit replay diagnostics":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Controls tooling and package maintainers"
+  trace "specs/controls-helpers-inspector-and-dx/spec.md#requirement-swb6-087-deterministic-input-and-edit-replay-diagnostics"
+  THE `v5_browser` SHALL PROVE "When replaying a recorded edit and input log, the Jenevelle replay engine shall reproduce the recorded scene revisions and identify the first diverging revision after any perturbation."
+  covers "a9c4f9b2-a422-4a39-b15c-7a7c127f5aff" digest "sha256-ears-utf8-v1:5ec71ab2cc5a51e0e4480b6342c359a9c7f2fb8626c103228fe0d5f284c6ce12"
+end
+
+requirement SWB6_088 "Typed public options facade and TypeScript package":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Controls tooling and package maintainers"
+  trace "specs/controls-helpers-inspector-and-dx/spec.md#requirement-swb6-088-typed-public-options-facade-and-typescript-package"
+  THE `v5_browser` SHALL PROVE "The Jenevelle runtime package shall expose typed options-record APIs with strict TypeScript declarations free of untyped any escape hatches and pass clean consumer type-checking and ESM execution."
+  covers "78da3f9b-b905-4a0e-bc72-8b1161962eb2" digest "sha256-ears-utf8-v1:56a898087115f33278b2bdde6c14cf9a9062b241789e9509169bba51d38e7992"
+end
+
+requirement SWB6_089 "Eager loader bundle cap and tree shaking isolation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Controls tooling and package maintainers"
+  trace "specs/controls-helpers-inspector-and-dx/spec.md#requirement-swb6-089-eager-loader-bundle-cap-and-tree-shaking-isolation"
+  THE `v5_browser` SHALL PROVE "The Jenevelle package build shall keep the eager loader bundle within the pinned compressed size cap and exclude unused renderer subsystems for standalone controller or math imports."
+  covers "a925fad4-b426-44d9-b0c0-d643283db221" digest "sha256-ears-utf8-v1:f3cb8f9a3753f79f0fbbd11d1aa02efd8aff872354bd5000bcab5dbc8cc891b7"
+end
+
+requirement SWB6_090 "Strict CSP and offline single file HTML verification":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Controls tooling and package maintainers"
+  trace "specs/controls-helpers-inspector-and-dx/spec.md#requirement-swb6-090-strict-csp-and-offline-single-file-html-verification"
+  THE `v5_browser` SHALL PROVE "The Jenevelle delivery harness shall verify both the hosted strict-CSP bundle and the single-file offline HTML artifact against calibrated visual fixtures and fail the gate for a missing bundler or modified inline script bytes."
+  covers "9699bb3e-b19e-4515-911d-f95a309417c8" digest "sha256-ears-utf8-v1:942b4eea2483df48d24ceb3464255e6348e786bc51500c5e12253d0c9fabe361"
+end

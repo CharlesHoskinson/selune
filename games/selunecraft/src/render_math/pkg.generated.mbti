@@ -1,6 +1,10 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "hoskinson/selunecraft/src/render_math"
 
+import {
+  "moonbitlang/core/debug",
+}
+
 // Values
 pub const BASE_DRAG_SENSITIVITY : Double = 0.0032
 
@@ -27,6 +31,18 @@ pub const DEFAULT_NEAR : Double = 0.08
 pub const DEFAULT_PITCH : Double = -0.15
 
 pub const DEFAULT_YAW : Double = 0.0
+
+pub const FACE_NEG_X : Int32 = 1
+
+pub const FACE_NEG_Y : Int32 = 3
+
+pub const FACE_NEG_Z : Int32 = 5
+
+pub const FACE_POS_X : Int32 = 0
+
+pub const FACE_POS_Y : Int32 = 2
+
+pub const FACE_POS_Z : Int32 = 4
 
 pub const FOV_BLEND_RATE : Double = 10.0
 
@@ -62,6 +78,10 @@ pub const POINTER_LOCK_SPIKE_PX : Double = 120.0
 
 pub const POINTER_LOCK_WARP_REJECT_PX : Double = 600.0
 
+pub const PORTAL_ALL_OPEN : UInt32 = 0x1FFFFF
+
+pub const PORTAL_NONE : UInt32 = 0
+
 pub const SPRINT_FOV_BOOST : Double = 5.0
 
 pub const SPRINT_FOV_SPEED_THRESHOLD : Double = 1.0
@@ -77,6 +97,26 @@ pub fn deg_to_rad(Double) -> Double
 pub fn look_forward(Double, Double) -> (Double, Double, Double)
 
 pub fn look_right(Double) -> (Double, Double, Double)
+
+pub fn neighbor_subchunk(SubchunkKey, Int32) -> SubchunkKey
+
+pub fn opposite_face(Int32) -> Int32
+
+pub fn portal_mask_can_pass(UInt32, Int32, Int32) -> Bool
+
+pub fn portal_mask_connect(UInt32, Int32, Int32) -> UInt32
+
+pub fn portal_mask_face_open(UInt32, Int32) -> Bool
+
+pub fn portal_mask_from_voxels((Int32, Int32, Int32) -> Bool) -> UInt32
+
+pub fn portal_mask_open_face(UInt32, Int32) -> UInt32
+
+pub fn portal_pair_bit(Int32, Int32) -> UInt32
+
+pub fn subchunk_visible(Frustum, SubchunkKey) -> Bool
+
+pub fn visible_subchunks(PortalGraph, SubchunkKey, Frustum) -> Array[SubchunkKey]
 
 pub fn wrap_yaw(Double) -> Double
 
@@ -176,6 +216,28 @@ pub(all) struct Plane {
   d : Double
 }
 pub fn Plane::signed_distance(Self, Double, Double, Double) -> Double
+
+pub struct PortalGraph {
+  states : Map[SubchunkKey, PortalState]
+  meshed : Map[SubchunkKey, Bool]
+}
+pub fn PortalGraph::is_meshed(Self, SubchunkKey) -> Bool
+pub fn PortalGraph::new() -> Self
+pub fn PortalGraph::set_portal(Self, SubchunkKey, PortalState, meshed? : Bool) -> Unit
+pub fn PortalGraph::state_of(Self, SubchunkKey) -> PortalState
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PortalState {
+  Known(UInt32)
+  Unknown
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct SubchunkKey {
+  cx : Int32
+  cy : Int32
+  cz : Int32
+}
 
 // Type aliases
 

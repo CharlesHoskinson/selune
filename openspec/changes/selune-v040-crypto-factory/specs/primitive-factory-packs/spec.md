@@ -2,7 +2,7 @@
 
 ## ADDED Requirements
 
-### Requirement CFP-005: Primitive manifest and workspaces
+### Requirement: CFP-005 Primitive manifest and workspaces
 
 When registering a primitive, the factory SHALL declare its nominal types, release profiles, qualified targets, workspace classes, trust boundaries and consumed hash or extendable-output profiles in its versioned primitive manifest.
 
@@ -24,7 +24,7 @@ When registering a primitive, the factory SHALL declare its nominal types, relea
 - **WHEN** the planned init-primitive scaffold runs
 - **THEN** generated paths and manifest fields match the declared inventory
 
-### Requirement CFP-006: Primitive qualification stages
+### Requirement: CFP-006 Primitive qualification stages
 
 Before activating a primitive profile, the release gate SHALL require recorded results for all applicable factory stages and a recorded rationale for every stage the applicability manifest marks inapplicable.
 
@@ -42,7 +42,7 @@ Before activating a primitive profile, the release gate SHALL require recorded r
 
 The release gate uses the versioned applicability manifest approved by the primitive and release owners. It refuses unreviewed exclusions.
 
-### Requirement CFP-007: Ed25519 family pack
+### Requirement: CFP-007 Ed25519 family pack
 
 When qualifying an Ed25519 profile, the factory SHALL preserve the registered verification profile's acceptance set across its supported single and batch paths.
 
@@ -58,7 +58,7 @@ When qualifying an Ed25519 profile, the factory SHALL preserve the registered ve
 - **WHEN** the factory compares purported batch and exact profile results
 - **THEN** the profile disables that batch route or supplies checked semantic equivalence and exact differential results across the declared scope
 
-### Requirement CFP-008: BLS12-381 family pack
+### Requirement: CFP-008 BLS12-381 family pack
 
 When qualifying a BLS12-381 profile, the factory SHALL verify the result and input policy of each registered field, group, hash-to-curve, pairing and MSM operation.
 
@@ -74,7 +74,7 @@ When qualifying a BLS12-381 profile, the factory SHALL verify the result and inp
 - **WHEN** the release checks the family receipts
 - **THEN** the release refuses the affected profile
 
-### Requirement CFP-009: ML-DSA family pack
+### Requirement: CFP-009 ML-DSA family pack
 
 When registering an ML-DSA pack, the factory SHALL record an inactive profile with its conformance, workspace and seeded-control acceptance policy until the activation gate admits that profile.
 
@@ -92,7 +92,7 @@ When registering an ML-DSA pack, the factory SHALL record an inactive profile wi
 
 Activation criteria. When qualifying an ML-DSA profile, the factory must require parameter-specific conformance and a documented leakage policy for NTT arithmetic, sampling and rejection.
 
-### Requirement CFP-010: ML-KEM family pack
+### Requirement: CFP-010 ML-KEM family pack
 
 When registering an ML-KEM pack, the factory SHALL record an inactive profile with its conformance, workspace and seeded-control acceptance policy until the activation gate admits that profile.
 
@@ -110,7 +110,7 @@ When registering an ML-KEM pack, the factory SHALL record an inactive profile wi
 
 Activation criteria. When qualifying an ML-KEM profile, the factory must require parameter-specific conformance, bounded coefficient arithmetic and constant-time implicit rejection on the shipped decapsulation path.
 
-### Requirement CFP-021: Factory activation export
+### Requirement: CFP-021 Factory activation export
 
 When exporting a primitive profile to an activation manifest, the factory SHALL bind its profile version, artifact hashes and qualification receipts to one release candidate.
 

@@ -4,7 +4,7 @@ See the [design](../../design.md) for the admission contract.
 
 ## ADDED Requirements
 
-### Requirement SFC-014: Worker exit ownership model
+### Requirement: SFC-014 Worker exit ownership model
 
 While the host uses a default-class child reaper, the worker lifecycle SHALL retain exclusive ownership of each admitted worker exit status.
 
@@ -20,7 +20,7 @@ While the host uses a default-class child reaper, the worker lifecycle SHALL ret
 - **WHEN** the same gate evaluates the control
 - **THEN** The default wait-class and delayed pidfd mutants violate their respective invariants.
 
-### Requirement SFC-015: Atomic worker creation
+### Requirement: SFC-015 Atomic worker creation
 
 When creating an admitted Linux worker, the pool SHALL acquire its pidfd in the same process-creation operation.
 
@@ -36,7 +36,7 @@ When creating an admitted Linux worker, the pool SHALL acquire its pidfd in the 
 - **WHEN** the same gate evaluates the control
 - **THEN** Delayed acquisition under PID churn fails qualification. No two-step route is admitted.
 
-### Requirement SFC-016: Unavailable worker route isolation
+### Requirement: SFC-016 Unavailable worker route isolation
 
 If atomic worker ownership is unavailable, then the pool SHALL report the isolated worker route as unavailable.
 
@@ -52,7 +52,7 @@ If atomic worker ownership is unavailable, then the pool SHALL report the isolat
 - **WHEN** the same gate evaluates the control
 - **THEN** Seccomp returns ENOSYS. The launcher reports the isolated route unavailable and never falls back to numeric PID signaling.
 
-### Requirement SFC-031: Worker pidfd signaling
+### Requirement: SFC-031 Worker pidfd signaling
 
 When signaling an admitted worker, the pool SHALL use pidfd_send_signal on the owned pidfd.
 
@@ -68,7 +68,7 @@ When signaling an admitted worker, the pool SHALL use pidfd_send_signal on the o
 - **WHEN** the same gate evaluates the control
 - **THEN** A numeric kill or killpg path fails qualification. PID churn never causes an unrelated process to receive a signal.
 
-### Requirement SFC-038: Worker exit class and reap ownership
+### Requirement: SFC-038 Worker exit class and reap ownership
 
 While owning an admitted Linux worker, the pool SHALL retain its non-SIGCHLD exit class through confirmed pidfd reaping.
 

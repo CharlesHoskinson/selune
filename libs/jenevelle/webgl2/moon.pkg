@@ -1,0 +1,23 @@
+import {
+  "hoskinson/jenevelle/proofs" @proofs,
+  "hoskinson/jenevelle/wasm_bridge/arena" @arena,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+}
+
+options(
+  targets: {
+    "types.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "port.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "gltf.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "gltf_gpu.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "mock_webgl2.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "webgl2_js.mbt": [ "js" ],
+    "webgl2_wasm_gc.mbt": [ "wasm-gc" ],
+    "webgl2_other.mbt": [ "native", "wasm" ],
+    "gltf_fixtures_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "gltf_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "gltf_59_js_wbtest.mbt": [ "js" ],
+    "webgl2_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+  },
+)

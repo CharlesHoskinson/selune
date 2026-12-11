@@ -1,0 +1,36 @@
+Selune Coordinator Dual-Prelude moon prove Receipt
+timestamp_utc=2026-12-06T03:04:00Z
+moon_version=moon 0.1.20261126 (ccd306a 2026-11-26)
+coord_prove_mbt_sha256=7d5de7534b3aefa7e917cf45e90c29c227c76b509918800f90cbecfb9dd44713
+neg_control_broken_prove_mbt_sha256=2dd592583212cdcb915cc4d908e2460e8d71413d06b0cd54f2e75cc5890af299
+
+=== 1. Default Mathematical-Int Prelude (libs/coordinator/proofs) ===
+hoskinson/selune_coordinator/proofs
+  Succeeded: 9 goals proved
+
+Summary:
+  1 of 1 packages proved
+  9 goals proved
+
+=== 2. 32-bit Signed Machine-Int Prelude (libs/coordinator/proofs) ===
+hoskinson/selune_coordinator/proofs
+  Succeeded: 9 goals proved
+
+Summary:
+  1 of 1 packages proved
+  9 goals proved
+
+=== 3. Negative Control: Broken Contracts (libs/coordinator_neg_control) ===
+hoskinson/selune_coordinator_neg_control
+  Failed: 3 goals proved, 4 timeout
+  WhyML: /tmp/sc3-coord-prove-neg/verif/pkg_9_hoskinson_33_selune_ucoordinator_uneg_ucontrol.mlw
+  Report: /tmp/sc3-coord-prove-neg/verif/selune_coordinator_neg_control.proof.json
+  Failed goals: 4
+
+Summary:
+  0 of 1 packages proved
+  3 goals proved, 4 timeout
+NEG_CONTROL_REJECTED_EXIT_1=OK
+
+=== 4. Concrete Native Witness Tests (libs/coordinator_neg_control) ===
+Total tests: 1, passed: 1, failed: 0.

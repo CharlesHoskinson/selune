@@ -1,0 +1,354 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/opfs"
+
+import {
+  "hoskinson/jenevelle/src",
+  "hoskinson/jenevelle/wasm_bridge/arena",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const CANONICAL_CHUNK_BYTES : Int32 = 24588
+
+pub const CHUNKS_PER_REGION : Int32 = 1024
+
+pub const CHUNK_ENTRY_MAGIC : UInt32 = 0x53434333
+
+pub const CHUNK_HEADER_BYTES : Int32 = 24
+
+pub const DATA_START_OFFSET : Int32 = 24592
+
+pub const DEFAULT_APP_NAMESPACE : String = "jenevelle-opfs"
+
+pub const DEFAULT_MAX_WAITERS : Int32 = 64
+
+pub const DEFAULT_PRE_COMMIT_DEADLINE_MS : Int64 = 15000
+
+pub const DEFAULT_REVISION_CEILING : Int32 = 2147483647
+
+pub const DEFAULT_WAITER_DEADLINE_MS : Int64 = 15000
+
+pub const FLAG_NORMAL : UInt32 = 0
+
+pub const FLAG_QUARANTINED : UInt32 = 1
+
+pub const MAX_RETRY_ATTEMPTS : Int32 = 5
+
+pub const REGION_FORMAT_VERSION : UInt32 = 1
+
+pub const REGION_HEADER_BYTES : Int32 = 16
+
+pub const REGION_MAGIC : UInt32 = 0x53435233
+
+pub const REGION_SIZE : Int32 = 32
+
+pub const SC3C_MAGIC : UInt32 = 0x53433343
+
+pub const SLOT_ENTRY_BYTES : Int32 = 24
+
+pub fn bytes_equal(Bytes, Bytes) -> Bool
+
+pub fn canonical_lock_key(String, Int32, Int32, scope? : String) -> String
+
+pub fn chunk_coord_key(Int32, Int32) -> String
+
+pub fn chunk_slot_index(Int32, Int32) -> Int32
+
+pub fn crc32(Bytes) -> UInt32
+
+pub fn crc32_range(Bytes, Int32, Int32) -> UInt32
+
+pub fn decode_region(Bytes, expected_rx? : Int32?, expected_rz? : Int32?) -> Result[DecodedRegion, OpfsError]
+
+pub fn decode_region_or_quarantine_whole(Bytes, Int32, Int32) -> (DecodedRegion, WholeRegionQuarantine?)
+
+pub fn encode_region(Int32, Int32, Array[ChunkRecord], quarantined? : Array[QuarantinedSlot]) -> Result[Bytes, OpfsError]
+
+pub fn floor_div_32(Int32) -> Int32
+
+pub fn is_canonical_sc3c_payload(Bytes) -> Bool
+
+pub fn local_coords_of(Int32, Int32) -> (Int32, Int32)
+
+pub fn next_chunk_revision(UInt64, ceiling? : Int32) -> Result[UInt64, OpfsError]
+
+pub fn region_file_name(Int32, Int32) -> String
+
+pub fn region_of(Int32, Int32) -> RegionCoord
+
+// Errors
+
+// Types and methods
+pub struct BrowserOpfsPort {
+  // private fields
+}
+pub fn BrowserOpfsPort::app_namespace(Self) -> String
+pub fn BrowserOpfsPort::attach_v3_bridge(Self, Int32) -> Unit
+pub fn BrowserOpfsPort::bootstrap(Self, Int32) -> Unit
+pub fn BrowserOpfsPort::close(Self) -> Unit
+pub fn BrowserOpfsPort::dispose_port(Self) -> Unit
+pub fn BrowserOpfsPort::is_live(Self) -> Bool
+pub fn BrowserOpfsPort::load_region(Self, String, Int32, Int32, (Result[DecodedRegion, OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn BrowserOpfsPort::new_headless(@arena.StagingArena, app_namespace? : String, waiter_deadline_ms? : Int64, pre_commit_deadline_ms? : Int64) -> Self
+pub fn BrowserOpfsPort::open_world(Self, String, (Result[StorageAuthority, OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn BrowserOpfsPort::pre_commit_deadline_ms(Self) -> Int64
+pub fn BrowserOpfsPort::quarantined(Self, String) -> Array[QuarantinedSlot]
+pub fn BrowserOpfsPort::read_chunk(Self, String, Int32, Int32, (Result[ChunkReadOutcome, OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn BrowserOpfsPort::waiter_deadline_ms(Self) -> Int64
+pub fn BrowserOpfsPort::whole_region_quarantined(Self, String) -> Array[WholeRegionQuarantine]
+pub fn BrowserOpfsPort::write_chunk(Self, String, Int32, Int32, UInt64, Bytes, (ChunkWriteOutcome) -> Unit) -> @src.AbortHandle
+pub impl OpfsPort for BrowserOpfsPort
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChunkCoord {
+  cx : Int32
+  cz : Int32
+}
+
+pub struct ChunkEditController {
+  // private fields
+}
+pub fn ChunkEditController::active_non_conflicted_pending_count(Self) -> Int32
+pub fn ChunkEditController::all_conflicts(Self) -> Array[ConflictSnapshot]
+pub fn ChunkEditController::authority(Self) -> StorageAuthority
+pub fn ChunkEditController::begin_persist_inflight(Self) -> Unit
+pub fn ChunkEditController::conflict_count(Self) -> Int32
+pub fn ChunkEditController::conflict_snapshot(Self, Int32, Int32) -> ConflictSnapshot?
+pub fn ChunkEditController::end_persist_inflight(Self) -> Unit
+pub fn ChunkEditController::first_conflict(Self) -> ConflictSnapshot?
+pub fn ChunkEditController::has_conflicts(Self) -> Bool
+pub fn ChunkEditController::has_terminal_failures(Self) -> Bool
+pub fn ChunkEditController::in_flight_persist_count(Self) -> Int32
+pub fn ChunkEditController::is_chunk_pinned_dirty(Self, Int32, Int32) -> Bool
+pub fn ChunkEditController::is_edit_in_flight(Self, Int32, Int32) -> Bool
+pub fn ChunkEditController::is_hydrated(Self, Int32, Int32) -> Bool
+pub fn ChunkEditController::is_store_open(Self) -> Bool
+pub fn ChunkEditController::is_writable_refused(Self) -> Bool
+pub fn ChunkEditController::latest_pending_edit(Self, Int32, Int32) -> PendingChunkEdit?
+pub fn ChunkEditController::mark_hydrated(Self, UInt64, Int32, Int32, UInt64) -> Bool
+pub fn ChunkEditController::new(String, revision_ceiling? : Int32) -> Self
+pub fn ChunkEditController::on_store_opened(Self, UInt64, Result[StorageAuthority, OpfsError]) -> Bool
+pub fn ChunkEditController::on_write_outcome(Self, UInt64, Int32, Int32, UInt64, ChunkWriteOutcome, Int64, attempted_seq? : UInt64) -> EditReconcileAction
+pub fn ChunkEditController::pending_count(Self) -> Int32
+pub fn ChunkEditController::ready_edits(Self, Int64) -> Array[PendingChunkEdit]
+pub fn ChunkEditController::record_conflict_snapshot(Self, ConflictSnapshot) -> Unit
+pub fn ChunkEditController::record_edit(Self, Int32, Int32, Bytes, Int64) -> Result[PendingChunkEdit, OpfsError]
+pub fn ChunkEditController::resolve_conflict_keep_disk(Self, Int32, Int32) -> (UInt64, Bytes)?
+pub fn ChunkEditController::resolve_conflict_overwrite(Self, Int32, Int32, Bytes, Int64) -> Result[UInt64, OpfsError]
+pub fn ChunkEditController::set_edit_in_flight(Self, Int32, Int32, UInt64) -> Unit
+pub fn ChunkEditController::switch_world(Self, String) -> UInt64
+pub fn ChunkEditController::terminal_failure_count(Self) -> Int32
+pub fn ChunkEditController::unsaved_indicator_visible(Self) -> Bool
+pub fn ChunkEditController::when_persists_idle(Self, () -> Unit) -> Unit
+pub fn ChunkEditController::world_epoch(Self) -> UInt64
+pub fn ChunkEditController::world_id(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChunkReadOutcome {
+  Found(ChunkRecord)
+  Missing
+  Quarantined(QuarantinedSlot)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChunkRecord {
+  cx : Int32
+  cz : Int32
+  revision : UInt64
+  payload : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChunkWriteOutcome {
+  Durable(revision~ : UInt64, unchanged~ : Bool)
+  Unsaved(revision~ : UInt64, unchanged~ : Bool)
+  RejectedStale(durable_revision~ : UInt64)
+  RejectedConflict(durable_revision~ : UInt64)
+  Failed(OpfsError)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConflictSnapshot {
+  cx : Int32
+  cz : Int32
+  disk_revision : UInt64
+  disk_payload : Bytes
+  local_payload : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DecodedRegion {
+  rx : Int32
+  rz : Int32
+  chunks : Array[ChunkRecord]
+  quarantined : Array[QuarantinedSlot]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EditReconcileAction {
+  AcknowledgedDurable(UInt64)
+  AcknowledgedUnsaved(UInt64)
+  SupersededByNewerEdit(latest_seq~ : UInt64)
+  ScheduleImmediateRetry(UInt64)
+  ScheduleBackoffRetry(delay_ms~ : Int64, retry_count~ : Int32)
+  TerminalFailure(OpfsError)
+  PreserveDiskAndWarn(disk_revision~ : UInt64)
+  IgnoredStaleEpoch
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LockAcquireOutcome {
+  Granted(UInt64)
+  Queued(UInt64)
+  QueueFull
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LockPhase {
+  WaiterQueued
+  PreCommit
+  Committing
+  Released
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LockTickReport {
+  timed_out_waiters : Array[UInt64]
+  aborted_pre_commit_holders : Array[UInt64]
+  granted_waiters : Array[(String, UInt64)]
+}
+
+pub struct MockOpfsCluster {
+  // private fields
+}
+pub fn MockOpfsCluster::abort_count(Self) -> Int32
+pub fn MockOpfsCluster::active_paused_write_count(Self) -> Int32
+pub fn MockOpfsCluster::advance_time(Self, Int64) -> Unit
+pub fn MockOpfsCluster::close_after_abort_count(Self) -> Int32
+pub fn MockOpfsCluster::is_region_locked(Self, String, Int32, Int32) -> Bool
+pub fn MockOpfsCluster::lock_keys_seen(Self) -> Array[String]
+pub fn MockOpfsCluster::new(waiter_deadline_ms? : Int64, pre_commit_deadline_ms? : Int64, max_waiters? : Int32) -> Self
+pub fn MockOpfsCluster::now_ms(Self) -> Int64
+pub fn MockOpfsCluster::open_handle(Self, String) -> MockOpfsPort
+pub fn MockOpfsCluster::pause_next_before_commit(Self, Bool) -> Unit
+pub fn MockOpfsCluster::pause_next_in_close(Self, Bool) -> Unit
+pub fn MockOpfsCluster::pause_next_in_readback(Self, Bool) -> Unit
+pub fn MockOpfsCluster::probe_count(Self) -> Int32
+pub fn MockOpfsCluster::put_raw_region_bytes(Self, String, Int32, Int32, Bytes) -> Unit
+pub fn MockOpfsCluster::readback_verifications(Self) -> Int32
+pub fn MockOpfsCluster::recorded_authority(Self, String) -> StorageAuthority?
+pub fn MockOpfsCluster::resume_oldest_paused_write(Self) -> Bool
+pub fn MockOpfsCluster::set_fail_next_readback(Self, Bool) -> Unit
+pub fn MockOpfsCluster::set_fail_opfs_probe(Self, Bool) -> Unit
+pub fn MockOpfsCluster::set_idb_available(Self, Bool) -> Unit
+pub fn MockOpfsCluster::set_opfs_available(Self, Bool) -> Unit
+pub fn MockOpfsCluster::set_premature_release_mutant(Self, Bool) -> Unit
+pub fn MockOpfsCluster::set_web_locks_available(Self, Bool) -> Unit
+pub fn MockOpfsCluster::whole_region_quarantined(Self, String) -> Array[WholeRegionQuarantine]
+
+pub struct MockOpfsPort {
+  handle_id : String
+  // private fields
+}
+pub fn MockOpfsPort::close(Self) -> Unit
+pub fn MockOpfsPort::handle_id(Self) -> String
+pub fn MockOpfsPort::load_region(Self, String, Int32, Int32, (Result[DecodedRegion, OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn MockOpfsPort::open_world(Self, String, (Result[StorageAuthority, OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn MockOpfsPort::quarantined(Self, String) -> Array[QuarantinedSlot]
+pub fn MockOpfsPort::read_chunk(Self, String, Int32, Int32, (Result[ChunkReadOutcome, OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn MockOpfsPort::write_chunk(Self, String, Int32, Int32, UInt64, Bytes, (ChunkWriteOutcome) -> Unit) -> @src.AbortHandle
+pub impl OpfsPort for MockOpfsPort
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OpfsError {
+  LockTimeout(String)
+  WaiterTimeout(String)
+  PreCommitAborted(String)
+  ReadbackMismatch(String)
+  CorruptRegion(String)
+  AuthorityUnavailable(String)
+  AuthorityMetadataUnavailable(String)
+  AuthorityMetadataMalformed(String)
+  ConflictPreserved(UInt64)
+  RevisionExhausted(UInt64)
+  IoFailure(String)
+  UnsupportedTarget(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PendingChunkEdit {
+  world_id : String
+  world_epoch : UInt64
+  cx : Int32
+  cz : Int32
+  mut edit_seq : UInt64
+  mut in_flight_seq : UInt64
+  mut conflict_blocked : Bool
+  mut permanently_failed : Bool
+  mut target_revision : UInt64
+  mut payload : Bytes
+  mut retry_count : Int32
+  mut next_retry_ms : Int64
+  mut last_error : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QuarantinedSlot {
+  slot : Int32
+  cx : Int32
+  cz : Int32
+  revision : UInt64
+  raw_bytes : Bytes
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RegionCoord {
+  rx : Int32
+  rz : Int32
+}
+
+pub struct RegionLockCoordinator {
+  waiter_deadline_ms : Int64
+  pre_commit_deadline_ms : Int64
+  max_waiters : Int32
+  // private fields
+}
+pub fn RegionLockCoordinator::abort_reason(Self, UInt64) -> OpfsError?
+pub fn RegionLockCoordinator::acquire(Self, String, Int64) -> LockAcquireOutcome
+pub fn RegionLockCoordinator::enter_commit_phase(Self, UInt64) -> Bool
+pub fn RegionLockCoordinator::holder_ticket(Self, String) -> UInt64?
+pub fn RegionLockCoordinator::is_locked(Self, String) -> Bool
+pub fn RegionLockCoordinator::is_premature_release_mutant(Self) -> Bool
+pub fn RegionLockCoordinator::new(waiter_deadline_ms? : Int64, pre_commit_deadline_ms? : Int64, max_waiters? : Int32) -> Self
+pub fn RegionLockCoordinator::release(Self, UInt64, Int64) -> UInt64?
+pub fn RegionLockCoordinator::set_unsafe_premature_release_mutant(Self, Bool) -> Unit
+pub fn RegionLockCoordinator::tick(Self, Int64) -> LockTickReport
+pub fn RegionLockCoordinator::ticket_phase(Self, UInt64) -> LockPhase
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StorageAuthority {
+  OpfsAuthority
+  IndexedDbAuthority
+  UnsavedAuthority
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WholeRegionQuarantine {
+  rx : Int32
+  rz : Int32
+  raw_bytes : Bytes
+  reason : String
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait OpfsPort {
+  fn open_world(Self, String, (Result[StorageAuthority, OpfsError]) -> Unit) -> @src.AbortHandle
+  fn read_chunk(Self, String, Int32, Int32, (Result[ChunkReadOutcome, OpfsError]) -> Unit) -> @src.AbortHandle
+  fn write_chunk(Self, String, Int32, Int32, UInt64, Bytes, (ChunkWriteOutcome) -> Unit) -> @src.AbortHandle
+  fn load_region(Self, String, Int32, Int32, (Result[DecodedRegion, OpfsError]) -> Unit) -> @src.AbortHandle
+  fn quarantined(Self, String) -> Array[QuarantinedSlot]
+  fn close(Self) -> Unit
+}

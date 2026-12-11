@@ -1,0 +1,337 @@
+{
+  "schema": "jenevelle-v4-phase0-decision/2",
+  "frozen": true,
+  "generated_utc": "2026-12-07T00:19:53.033Z",
+  "git_commit": "0fbc051a2ec96392afa907c74c3f02042626009f",
+  "git_tree": "36a7cf474c61ae151cbaeea111ba21e0ea3c1205",
+  "source_digest": "00d13c73a7db89a739692d4385646ad1f2ea52ab4d2a6eed3ebe0361ae5bf9a9",
+  "evidence_tier": "L0",
+  "measurement_scope": "cpu_staging_and_pack_harness",
+  "timing_method": "paired_per_sample_wall_clock",
+  "live_gpu_queue_measured_in_node_harness": false,
+  "browser_gpu_telemetry_ref": {
+    "present": true,
+    "source_path": "target/visual-qa/cdp-trace.json",
+    "sha256": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
+    "source_sha256": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
+    "schema": "jenevelle-v4-cdp-trace/2",
+    "verdict": "passed",
+    "captured_at": "2026-12-07T00:17:48.672Z",
+    "revision_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+    "real_glb_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+    "wasm_runtime_sha256": "5c3616efe3ef269bf9f8b5095887e3c1c9b543fe9227a16d57b0ab95b95a2e85",
+    "execution_target": "wasm-gc+moonbit-js-worker+webgl2",
+    "fixture_scope": "Khronos-validated Blender 5.3.0 asymmetric_rig.glb (2 skinned meshes, 60 tris, 5 joints, 24fps) · MoonBit WasmGC + MoonBit Worker · WebGL2 · Lab synthetic trace (distinct from field INP)",
+    "browser": {
+      "name": "brave",
+      "version": "Brave 158.1.100.62 (Chromium 158.0.8127.108)",
+      "engine": "chromium"
+    },
+    "gpu_mode": "ANGLE SwiftShader headless WebGL2 (host_native_webgpu_adapter_available=false, native_webgpu_device_evidence=unknown)",
+    "desktop_1280x720_summary": {
+      "fcp_ms": {
+        "count": 3,
+        "min": 64,
+        "p50": 64,
+        "p95": 352,
+        "p99": 352,
+        "max": 352,
+        "mean": 160
+      },
+      "lcp_ms": {
+        "count": 3,
+        "min": 64,
+        "p50": 64,
+        "p95": 352,
+        "p99": 352,
+        "max": 352,
+        "mean": 160
+      },
+      "lab_interaction_latency_scope": "lab_synthetic_not_field_inp",
+      "lab_interaction_p95_ms": {
+        "count": 3,
+        "min": 65.4,
+        "p50": 65.8,
+        "p95": 82.6,
+        "p99": 82.6,
+        "max": 82.6,
+        "mean": 71.267
+      },
+      "playback_frame_time_ms": {
+        "count": 61,
+        "min": 16.5,
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "mean": 16.667
+      },
+      "observer_long_tasks_over_50ms_total": 0,
+      "cdp_trace_long_tasks_over_50ms_total": 0,
+      "tbt_ms_mean": 0,
+      "progressive_order_all_valid": true,
+      "all_frame_summaries_ms": {
+        "count": 9,
+        "min": 16.7,
+        "p50": 16.8,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "mean": 16.756
+      }
+    },
+    "mobile_390x844_throttled_4x_summary": {
+      "fcp_ms": {
+        "count": 3,
+        "min": 156,
+        "p50": 156,
+        "p95": 172,
+        "p99": 172,
+        "max": 172,
+        "mean": 161.333
+      },
+      "lcp_ms": {
+        "count": 3,
+        "min": 156,
+        "p50": 156,
+        "p95": 172,
+        "p99": 172,
+        "max": 172,
+        "mean": 161.333
+      },
+      "lab_interaction_latency_scope": "lab_synthetic_not_field_inp",
+      "lab_interaction_p95_ms": {
+        "count": 3,
+        "min": 115.3,
+        "p50": 128.9,
+        "p95": 138.8,
+        "p99": 138.8,
+        "max": 138.8,
+        "mean": 127.667
+      },
+      "playback_frame_time_ms": {
+        "count": 62,
+        "min": 16.534,
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "mean": 16.665
+      },
+      "observer_long_tasks_over_50ms_total": 0,
+      "cdp_trace_long_tasks_over_50ms_total": 0,
+      "tbt_ms_mean": 0,
+      "progressive_order_all_valid": true,
+      "all_frame_summaries_ms": {
+        "count": 9,
+        "min": 16.7,
+        "p50": 16.8,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "mean": 16.756
+      }
+    },
+    "note": "Production browser full-frame & GPU submission telemetry comes from N10 live CDP trace; Node Phase 0 matrix is scoped strictly to cpu_staging_and_pack_harness."
+  },
+  "selection_policy": {
+    "rule": "Select fastest eligible MoonBit target strictly faster than plain_js baseline (speedup > 1.0) on paired CPU compute + pack + batched staging wall-clock p50; otherwise strictly fall back to plain_js with fallback_to_baseline=true.",
+    "slower_eligible_candidate_negative_control": {
+      "passed": true,
+      "probe_inputs_ms": {
+        "plain_js": 1,
+        "moonbit_wasm_gc": 2,
+        "moonbit_wasm": 2.5,
+        "moonbit_js": 3
+      },
+      "selected_backend": "plain_js",
+      "fallback_to_baseline": true,
+      "speedup_vs_plain_js": 1,
+      "selection_rule": "baseline_fallback_no_eligible_moonbit_faster_than_plain_js",
+      "best_rejected_moonbit": {
+        "backend": "moonbit_wasm_gc",
+        "cpu_staging_frame_p50_ms": 2,
+        "speedup_vs_plain_js": 0.5,
+        "reason": "slower_than_or_equal_to_plain_js_baseline"
+      }
+    }
+  },
+  "fixture_schema": {
+    "w1_hierarchy_10k": {
+      "nodes": 10000,
+      "out_bytes": 640000,
+      "seed": 1462848086,
+      "canonical_frame": 17,
+      "comparator": {
+        "kind": "f32",
+        "abs_tol": 0.0001,
+        "max_ulp_advisory": 64
+      },
+      "fixture_digest": "391c5f77a316897397b240737a451e7e5e3652bc65c621ea8af3d30aa8f719c7"
+    },
+    "w2_skinning_100rigs": {
+      "rigs": 100,
+      "joints_per_rig": 64,
+      "keyframes": 8,
+      "out_bytes": 409600,
+      "seed": 1462913622,
+      "canonical_frame": 23,
+      "comparator": {
+        "kind": "f32",
+        "abs_tol": 0.0001,
+        "max_ulp_advisory": 64
+      },
+      "fixture_digest": "38fe6dfed14e45d8616c288fbc41043317189448d9095a0ff5835870b5a048c8"
+    },
+    "w3_voxel_mesh_64": {
+      "dim": 64,
+      "volume": 262144,
+      "max_quads": 65536,
+      "seed": 1462979158,
+      "canonical_variant": 0,
+      "comparator": {
+        "kind": "u32_exact",
+        "abs_tol": 0,
+        "max_ulp_advisory": 0
+      },
+      "fixture_digest": "a143fb7319777dd13245404744612a33c8ea818df4d0599e4d5cfb4337f47809"
+    },
+    "w4_particles_100k": {
+      "particles": 100000,
+      "out_bytes": 1600000,
+      "seed": 1463044694,
+      "canonical_steps": 5,
+      "comparator": {
+        "kind": "f32",
+        "abs_tol": 0.0001,
+        "max_ulp_advisory": 64
+      },
+      "fixture_digest": "b5c05956ac7c0a4a844977a8b4da307c0e299ccc6d173e612e01b3b462607bf4"
+    }
+  },
+  "staging_and_transport_decision": {
+    "byte_producer": "wasm_gc_exported_linear_memory_slab",
+    "opaque_gc_array_direct_view": "excluded_empirical_checksum_and_type_failure",
+    "linear_wasm_fallback_verified": true,
+    "transport_default": "transfer-backed",
+    "transport_isolated_opt_in": "shared",
+    "shared_precondition": "crossOriginIsolated === true && COOP: same-origin && COEP: require-corp",
+    "view_recreation_on_memory_grow": "mandatory",
+    "upload_batching": "single_host_frame_envelope_multi_destination_writeBuffer"
+  },
+  "kernel_decisions": {
+    "w1_hierarchy_10k": {
+      "workload_id": "w1_hierarchy_10k",
+      "measurement_scope": "cpu_staging_and_pack_harness",
+      "selected_backend": "moonbit_wasm_gc",
+      "fastest_overall_backend": "moonbit_wasm_gc",
+      "fastest_moonbit_backend": "moonbit_wasm_gc",
+      "fallback_to_baseline": false,
+      "eligible": true,
+      "selection_rule": "fastest_eligible_moonbit_strictly_faster_than_plain_js_baseline",
+      "byte_producer": "wasm_gc_exported_linear_memory_slab",
+      "transport_default": "transfer-backed",
+      "transport_isolated_opt_in": "shared",
+      "comparable_cpu_p50_ms": 0.3327,
+      "comparable_pack_p50_ms": 0.0438,
+      "comparable_upload_p50_ms": 0.0102,
+      "comparable_cpu_staging_frame_p50_ms": 0.3883,
+      "baseline_plain_js_cpu_staging_frame_p50_ms": 0.6519,
+      "speedup_vs_plain_js": 1.679,
+      "best_rejected_moonbit": null,
+      "exclusions": []
+    },
+    "w2_skinning_100rigs": {
+      "workload_id": "w2_skinning_100rigs",
+      "measurement_scope": "cpu_staging_and_pack_harness",
+      "selected_backend": "moonbit_wasm_gc",
+      "fastest_overall_backend": "moonbit_wasm_gc",
+      "fastest_moonbit_backend": "moonbit_wasm_gc",
+      "fallback_to_baseline": false,
+      "eligible": true,
+      "selection_rule": "fastest_eligible_moonbit_strictly_faster_than_plain_js_baseline",
+      "byte_producer": "wasm_gc_exported_linear_memory_slab",
+      "transport_default": "transfer-backed",
+      "transport_isolated_opt_in": "shared",
+      "comparable_cpu_p50_ms": 0.2335,
+      "comparable_pack_p50_ms": 0.0282,
+      "comparable_upload_p50_ms": 0.0055,
+      "comparable_cpu_staging_frame_p50_ms": 0.2678,
+      "baseline_plain_js_cpu_staging_frame_p50_ms": 0.4889,
+      "speedup_vs_plain_js": 1.826,
+      "best_rejected_moonbit": null,
+      "exclusions": []
+    },
+    "w3_voxel_mesh_64": {
+      "workload_id": "w3_voxel_mesh_64",
+      "measurement_scope": "cpu_staging_and_pack_harness",
+      "selected_backend": "moonbit_wasm_gc",
+      "fastest_overall_backend": "moonbit_wasm_gc",
+      "fastest_moonbit_backend": "moonbit_wasm_gc",
+      "fallback_to_baseline": false,
+      "eligible": true,
+      "selection_rule": "fastest_eligible_moonbit_strictly_faster_than_plain_js_baseline",
+      "byte_producer": "wasm_gc_exported_linear_memory_slab",
+      "transport_default": "transfer-backed",
+      "transport_isolated_opt_in": "shared",
+      "comparable_cpu_p50_ms": 1.4331,
+      "comparable_pack_p50_ms": 0.2222,
+      "comparable_upload_p50_ms": 0.1373,
+      "comparable_cpu_staging_frame_p50_ms": 1.801,
+      "baseline_plain_js_cpu_staging_frame_p50_ms": 2.4592,
+      "speedup_vs_plain_js": 1.365,
+      "best_rejected_moonbit": null,
+      "exclusions": []
+    },
+    "w4_particles_100k": {
+      "workload_id": "w4_particles_100k",
+      "measurement_scope": "cpu_staging_and_pack_harness",
+      "selected_backend": "moonbit_wasm_gc",
+      "fastest_overall_backend": "moonbit_wasm_gc",
+      "fastest_moonbit_backend": "moonbit_wasm_gc",
+      "fallback_to_baseline": false,
+      "eligible": true,
+      "selection_rule": "fastest_eligible_moonbit_strictly_faster_than_plain_js_baseline",
+      "byte_producer": "wasm_gc_exported_linear_memory_slab",
+      "transport_default": "transfer-backed",
+      "transport_isolated_opt_in": "shared",
+      "comparable_cpu_p50_ms": 0.2656,
+      "comparable_pack_p50_ms": 0.1104,
+      "comparable_upload_p50_ms": 0.0559,
+      "comparable_cpu_staging_frame_p50_ms": 0.4346,
+      "baseline_plain_js_cpu_staging_frame_p50_ms": 0.7211,
+      "speedup_vs_plain_js": 1.659,
+      "best_rejected_moonbit": null,
+      "exclusions": []
+    }
+  },
+  "research_track": {
+    "optional_command_buffer_renderer": "deferred_until_candidate_target_and_v3_compat_established"
+  },
+  "handoff_contracts": {
+    "N02_scene_runtime": {
+      "recommended_target": "moonbit_wasm_gc",
+      "skinning_target": "moonbit_wasm_gc",
+      "simulation_target": "moonbit_wasm_gc",
+      "float_comparator_abs_tol": 0.0001
+    },
+    "N03_frame_and_gpu_runtime": {
+      "byte_producer": "wasm_gc_exported_linear_memory_slab",
+      "transport_default": "transfer-backed",
+      "transport_isolated_opt_in": "shared",
+      "batch_envelope_crossings_per_frame": 1,
+      "recreate_views_on_memory_grow": true,
+      "release_loader_brotli_limit_bytes": 16384
+    },
+    "N04_formal_chain": {
+      "staging_slab_invariants": [
+        "base_off + rel_off + byte_len <= memory_bytes",
+        "4-byte alignment for f32/u32 GPU buffer spans",
+        "view_generation_invalidated_on_memory_grow",
+        "shared_transport_requires_coop_coep_isolation"
+      ]
+    }
+  },
+  "source_results_file": "libs/jenevelle/v4_bench/phase0-bench-results.json",
+  "source_results_sha256": "16750290d6d79b893fc7d6c595acb2ccbae3ba9183cfd83082fc1c694243525d"
+}

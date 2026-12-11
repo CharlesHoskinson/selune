@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 1 ]]; then
+  printf 'Usage: %s SWB5-041..SWB5-048\n' "$0" >&2
+  exit 64
+fi
+
+req_id="$1"
+case "$req_id" in
+  SWB5-041|SWB5-042|SWB5-043|SWB5-044|SWB5-045|SWB5-046|SWB5-047|SWB5-048)
+    ;;
+  *)
+    printf 'Unknown requirement ID for ibl-and-pmrem-environments: %s\n' "$req_id" >&2
+    exit 64
+    ;;
+esac
+
+export PATH="$HOME/.local/bin:$HOME/.moon/bin:$HOME/.elan/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
+export LC_ALL=C
+export TZ=UTC
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+repo_root=$(cd -- "$script_dir/../../../../.." && pwd)
+qa_runner="$repo_root/tools/jenevelle-v5-qa/ibl/run-ibl-qa.mjs"
+
+if [[ ! -f "$qa_runner" ]]; then
+  printf 'unknown %s missing integrated QA runner (%s)\n' "$req_id" "$qa_runner" >&2
+  exit 69
+fi
+
+if command -v systemd-run >/dev/null 2>&1; then
+  exec systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- \
+    env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 \
+    node "$qa_runner" --check "$req_id" --all-targets
+else
+  exec env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 \
+    node "$qa_runner" --check "$req_id" --all-targets
+fi

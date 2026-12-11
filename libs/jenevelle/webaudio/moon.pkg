@@ -1,0 +1,19 @@
+import {
+  "hoskinson/jenevelle/proofs" @proofs,
+  "hoskinson/jenevelle/wasm_bridge/arena" @arena,
+  "moonbitlang/core/math",
+}
+
+options(
+  targets: {
+    "types.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "port.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "mixer.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "mock_webaudio.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "wasm_v3_dispatch.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "webaudio_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "webaudio_js.mbt": [ "js" ],
+    "webaudio_wasm_gc.mbt": [ "wasm-gc" ],
+    "webaudio_other.mbt": [ "native", "wasm" ],
+  },
+)

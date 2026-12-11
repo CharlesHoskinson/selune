@@ -155,6 +155,7 @@ pub struct Particle {
   mut bounce : Double
   mut floor_y : Double
   mut phase : Double
+  mut effect_id : Int32
 }
 
 ///|
@@ -184,6 +185,7 @@ fn Particle::inactive() -> Particle {
     bounce: BREAK_BOUNCE,
     floor_y: 0.0,
     phase: 0.0,
+    effect_id: -1,
   }
 }
 
@@ -269,6 +271,11 @@ pub struct ParticlePool {
   mut write_cursor : Int32
   mut active_count : Int32
   rng : Xorshift64
+  mut frame_demand : Int32
+  mut frame_admitted : Int32
+  mut frame_recycled_live : Int32
+  mut weather_spell_cap_enabled : Bool
+  mut emit_seq : Int32
 }
 
 ///|
@@ -280,6 +287,11 @@ pub fn ParticlePool::new(seed : UInt64) -> ParticlePool {
     write_cursor: 0,
     active_count: 0,
     rng: Xorshift64::new(seed),
+    frame_demand: 0,
+    frame_admitted: 0,
+    frame_recycled_live: 0,
+    weather_spell_cap_enabled: true,
+    emit_seq: 0,
   }
 }
 
@@ -300,9 +312,14 @@ pub fn ParticlePool::capacity(_self : ParticlePool) -> Int32 {
 pub fn ParticlePool::clear(self : ParticlePool) -> Unit {
   for i in 0..<MAX_PARTICLES {
     self.slots[i].active = false
+    self.slots[i].effect_id = -1
   }
   self.write_cursor = 0
   self.active_count = 0
+  self.frame_demand = 0
+  self.frame_admitted = 0
+  self.frame_recycled_live = 0
+  self.emit_seq = 0
 }
 
 ///|
@@ -329,6 +346,7 @@ fn ParticlePool::alloc_slot(self : ParticlePool) -> Particle {
   }
   let recycled = self.slots[cursor]
   recycled.active = true
+  self.frame_recycled_live = self.frame_recycled_live + 1
   self.write_cursor = (cursor + 1) % MAX_PARTICLES
   recycled
 }
@@ -384,6 +402,7 @@ pub fn ParticlePool::spawn_break_burst(
     p.bounce = BREAK_BOUNCE
     p.floor_y = cy
     p.phase = 0.0
+    p.effect_id = VFX_MINING_HIT
   }
 }
 
@@ -450,6 +469,7 @@ pub fn ParticlePool::spawn_splash_burst(
     p.bounce = SPLASH_BOUNCE
     p.floor_y = cy
     p.phase = 0.0
+    p.effect_id = VFX_WATER_SPLASH
   }
 }
 
@@ -520,6 +540,7 @@ pub fn ParticlePool::spawn_ambient_mote(
   p.bounce = 0.0
   p.floor_y = cy - 16.0
   p.phase = self.rng.next_double() * TWO_PI
+  p.effect_id = VFX_AMBIENT_MOTE
 }
 
 ///|

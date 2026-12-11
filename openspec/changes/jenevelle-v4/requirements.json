@@ -1,0 +1,1041 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "SWB4-001",
+      "uid": "18ddc8ef-2899-499e-81a5-6bfbf8676117",
+      "statement": "If a scene edit introduces a cycle or an unknown parent, then the Jenevelle scene graph shall reject the edit.",
+      "statement_digest": "sha256-ears-utf8-v1:552a9c3e988294fa878bab30b12ef3195513d87e3ce015063373dc87b1bd290b",
+      "specification": "specs/scene-and-animation-runtime/spec.md#requirement-swb4-001-invalid-scene-graph",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "scene-and-animation-runtime",
+        "SWB4-001"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-002",
+      "uid": "5d046aa7-7cf1-4dc0-ae08-e8089c4a3c9a",
+      "statement": "When a hierarchy snapshot is evaluated, the Jenevelle transform evaluator shall produce parent-before-child world transforms.",
+      "statement_digest": "sha256-ears-utf8-v1:cb864f62436ce4d3415e038dbe754c0c8be002b5ef28a431a4710ef066b710ff",
+      "specification": "specs/scene-and-animation-runtime/spec.md#requirement-swb4-002-world-transform-propagation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "scene-and-animation-runtime",
+        "SWB4-002"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-003",
+      "uid": "a81613bd-60bc-498f-9868-79a072b7c907",
+      "statement": "When a clip is sampled at an explicit time, the Jenevelle pose evaluator shall return the pose for that time under the clip interpolation mode.",
+      "statement_digest": "sha256-ears-utf8-v1:93d1c340f9a46ed91b7d997ce7f62639623c5bcbe94cdfa64d4d06fff115e9b0",
+      "specification": "specs/scene-and-animation-runtime/spec.md#requirement-swb4-003-time-indexed-pose-sampling",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "scene-and-animation-runtime",
+        "SWB4-003"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-004",
+      "uid": "e9c19105-7fbc-41a2-b904-673bebaab8b0",
+      "statement": "When an animation transition guard becomes true, the Jenevelle animation graph shall produce the configured blend trajectory.",
+      "statement_digest": "sha256-ears-utf8-v1:d31cf1336d014f37af47689905eab012b3760c92f1be2476ee8d6f7900e1f821",
+      "specification": "specs/scene-and-animation-runtime/spec.md#requirement-swb4-004-declared-animation-transitions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "scene-and-animation-runtime",
+        "SWB4-004"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-005",
+      "uid": "8e53d496-3b2b-43a2-8eca-169aada77acf",
+      "statement": "When a bound skin is sampled, the Jenevelle pose evaluator shall produce the joint palette in declared joint order.",
+      "statement_digest": "sha256-ears-utf8-v1:5f242bb587c91ad1d0a068c4a32f6f2721157d910ae82a9ebda318f9a367ef68",
+      "specification": "specs/scene-and-animation-runtime/spec.md#requirement-swb4-005-skinning-palette",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "scene-and-animation-runtime",
+        "SWB4-005"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-006",
+      "uid": "0c798f7f-4a08-432c-95d6-c3aed3f824a8",
+      "statement": "If an animation input contains an invalid sample time or a nonfinite transform, then the Jenevelle pose evaluator shall reject the input.",
+      "statement_digest": "sha256-ears-utf8-v1:eeb1c936c99212586ea9babcd381018b34d530596792eac947b3345a4619554e",
+      "specification": "specs/scene-and-animation-runtime/spec.md#requirement-swb4-006-invalid-animation-input",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "scene-and-animation-runtime",
+        "SWB4-006"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-007",
+      "uid": "3508f0f9-d252-473b-a67d-6ff554576e87",
+      "statement": "When a simulation replays the same initial state and fixed-step inputs, the Jenevelle simulation shall reproduce the target profile output.",
+      "statement_digest": "sha256-ears-utf8-v1:a6fe037017d3fae625453761fd2ff1a190c6ff1695aec51f96920cb16b2d9518",
+      "specification": "specs/scene-and-animation-runtime/spec.md#requirement-swb4-007-deterministic-simulation-steps",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "scene-and-animation-runtime",
+        "SWB4-007"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-008",
+      "uid": "21db905a-dce3-41f1-9d0e-ff2f8ac2ea6e",
+      "statement": "When the selected IK profile evaluates an unreachable target, the Jenevelle motion evaluator shall return the finite pose selected by the profile's iteration limit and error rule.",
+      "statement_digest": "sha256-ears-utf8-v1:8e737bacaf54fb8fad275ab2a44c476b59bfc29dce108c493264df5213c6b6ae",
+      "specification": "specs/scene-and-animation-runtime/spec.md#requirement-swb4-008-bounded-ik-with-root-motion",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "scene-and-animation-runtime",
+        "SWB4-008"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-009",
+      "uid": "866f35f9-ce60-4124-8db8-a9e8f8863aa3",
+      "statement": "When a v3 save migrates into a v4 installation, the Jenevelle runtime shall preserve the v3 save reload resume contract.",
+      "statement_digest": "sha256-ears-utf8-v1:273f836b5712ce29a1125d249f7d219bb6be4f5456fd053b7df6787029a65c05",
+      "specification": "specs/scene-and-animation-runtime/spec.md#requirement-swb4-009-legacy-runtime-compatibility",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "scene-and-animation-runtime",
+        "SWB4-009"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-021",
+      "uid": "a742c133-4a8d-4f60-9bfc-1b811b41f9f6",
+      "statement": "If the generated import manifest fails full digest or ABI version validation, then the Jenevelle bootstrap shall refuse startup.",
+      "statement_digest": "sha256-ears-utf8-v1:e1086873c15af2cb1d3b2479c192384cbe24282ee792ddb547f94977cca8ab01",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-021-generated-abi-admission",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-021"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-022",
+      "uid": "c75507c3-0496-44f3-868a-5f22ccf74bcb",
+      "statement": "If a GPU staging slice exceeds its capacity or violates its alignment, then the Jenevelle staging arena shall reject the slice.",
+      "statement_digest": "sha256-ears-utf8-v1:7ec532b199dcb2ab4daea03fb219f5a11f361852cea4af68aa9209eda33a9a7a",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-022-staged-slice-bounds",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-022"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-023",
+      "uid": "5f9fb876-113d-4577-8b22-6b5262b8def2",
+      "statement": "When a frame is ready for upload, the Jenevelle render bridge shall submit one host batch for that frame.",
+      "statement_digest": "sha256-ears-utf8-v1:2af132d55541a0cd19a706b8bbfb3f85792fbb0f5b88dac31289142fed3e8894",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-023-frame-upload-batches",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-023"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-024",
+      "uid": "47c3a726-4682-4e4f-8f73-cf1c6fb0b809",
+      "statement": "If a worker result has a stale request identity, then the Jenevelle worker pool shall discard the result.",
+      "statement_digest": "sha256-ears-utf8-v1:90036d99adec8cbe1aae7778424ad9d66bfd2abd74f0025861f6e5d7070069d0",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-024-worker-reply-identity",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-024"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-025",
+      "uid": "2ca4ff9f-15ca-4554-9a3d-44f9c583aa04",
+      "statement": "When the preferred GPU backend cannot start, the Jenevelle renderer shall select the first available fallback backend.",
+      "statement_digest": "sha256-ears-utf8-v1:9a95e6353d81cf4d2d02eb28f7600db06c955c090acc6335794b9601caf5e1d9",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-025-renderer-fallback-ordering",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-025"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-026",
+      "uid": "f355d02f-e468-4efd-975f-df2c144f49db",
+      "statement": "When the active rendering context is lost, the Jenevelle runtime shall retain the current playback snapshot through recovery.",
+      "statement_digest": "sha256-ears-utf8-v1:9da3ef7bd0fc533be83c0f279f0083c6227369527a2c40ef95180aaef0943a9d",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-026-gpu-context-recovery",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-026"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-027",
+      "uid": "907246a8-b317-4fb4-b2b6-568de2b1cb4e",
+      "statement": "When the document becomes hidden, the Jenevelle playback controller shall suspend frame scheduling and its associated audio.",
+      "statement_digest": "sha256-ears-utf8-v1:68d50c6456b2d29eb1412c9a26185dce939903d2fc3fd63223a7308d3b74ab3a",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-027-hidden-page-suspension",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-027"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-028",
+      "uid": "f301d4f3-5c4b-480b-88ba-fc9016b17489",
+      "statement": "While reduced motion is requested, the Jenevelle playback controller shall present the scene in deterministic Step mode.",
+      "statement_digest": "sha256-ears-utf8-v1:f756da8d6e2dcc50527d5d1becbe6b02ef997a7038214e9aefaa20e1bcdfaf50",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-028-reduced-motion-step-mode",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-028"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-029",
+      "uid": "eb0dded6-cd4a-4e33-a4a5-25ecc4b926bc",
+      "statement": "When a scene route is requested, the Jenevelle HTML server shall return its meaningful scene content in the first response.",
+      "statement_digest": "sha256-ears-utf8-v1:03579751235f08dee9fbedff1ba730948700eb835afc0001bd0f08c8cead3ca8",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-029-semantic-first-response",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-029"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-030",
+      "uid": "94c88dbc-ec5b-4c2c-9e71-5d5556dfce90",
+      "statement": "When first content has painted and the controls are hydrated, the Jenevelle bootstrap shall start the requested heavy scene work.",
+      "statement_digest": "sha256-ears-utf8-v1:038c7db4792a8d762bc90c346e7eb833bf7d8cf026fa781e4691750c13c2c7a4",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-030-progressive-gpu-startup",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-030"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-031",
+      "uid": "4dee8e08-0d16-4f57-83f7-7451f8bfa65a",
+      "statement": "When an interactive scene control receives a documented keyboard action, the Jenevelle browser shell shall perform the corresponding operation.",
+      "statement_digest": "sha256-ears-utf8-v1:4ffacbfda26beb0617f1659db39a956a369220fcdb64f0724869e9fde83541de",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-031-keyboard-parity",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-031"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-032",
+      "uid": "1c797d03-5fe4-4949-a2f3-4b0455e4514b",
+      "statement": "When a meaningful scene state changes, the Jenevelle HTML view shall expose that state in semantic HTML.",
+      "statement_digest": "sha256-ears-utf8-v1:46df9c3640f35396611c90b7c61d64b3eb23fb5f82c86ed9e485ed0ad7f99f62",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-032-accessible-scene-state",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-032"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-033",
+      "uid": "fddfc9de-578b-457f-a1bc-a3c28269cc77",
+      "statement": "When an interactive surface enters a defined state, the Jenevelle browser shell shall render the semantic token treatment for that state.",
+      "statement_digest": "sha256-ears-utf8-v1:63baef4a25499d08dd84843a5a0f5784900c43f53b0a23f618c82fbab3b13c8c",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-033-theme-and-interaction-states",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-033"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-034",
+      "uid": "7ebaf7d9-0b8b-4f23-ae97-493e7c32a664",
+      "statement": "While a scene surface is interactive, the Jenevelle browser shell shall expose touch targets at least 48 CSS pixels wide and high with at least 8 CSS pixels separation.",
+      "statement_digest": "sha256-ears-utf8-v1:f059df2a2c798636b9026324f376bf9bfd8b7113067bdb7c31d00fdcaacd3bf7",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-034-touch-hit-area-and-spacing",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-034"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-035",
+      "uid": "e14abc56-ff72-4aa0-9225-faad2827510b",
+      "statement": "When the viewport changes size, the Jenevelle browser shell shall render the specified visual and DOM reading order.",
+      "statement_digest": "sha256-ears-utf8-v1:a44acd5ca07a080fd0b6760f3f130c3142f7b9e43fd4fcfb29dd6a285ca1181d",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-035-responsive-reading-order",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-035"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-036",
+      "uid": "6c040407-9eaa-468c-bc95-575387a31a15",
+      "statement": "When a Jenevelle surface renders, the Jenevelle browser shell shall expose its specified primary action.",
+      "statement_digest": "sha256-ears-utf8-v1:101770f6a97658882e1ffc77006753016e282fc47cf4a73723f231827afef0ca",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-036-surface-primary-actions",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-036"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-037",
+      "uid": "632ec7d4-aff0-4b30-b692-b7e926d07414",
+      "statement": "When the Jenevelle production shell is assembled, the Jenevelle release builder shall preserve the v3 strict CSP and generated bridge contract.",
+      "statement_digest": "sha256-ears-utf8-v1:87c28b2f6b1d5934e72abe1ad14b5391f0b7b27b3b3e4465f7af7e24330f3531",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-037-production-shell-compatibility",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-037"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-038",
+      "uid": "b622aaad-7dc6-4765-98ec-e66da031d5e4",
+      "statement": "When a producer publishes a packed frame, the Jenevelle staging arena shall transfer read ownership to the current consumer generation.",
+      "statement_digest": "sha256-ears-utf8-v1:eda3a31d35d737cf692d0f5fd583c00aded24e3b03feafddbbdec65f06aad548",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-038-arena-ownership-fencing",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-038"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-039",
+      "uid": "a7928b0b-c6e1-4b45-9018-728d6c076003",
+      "statement": "When a tool returns an evidence verdict, the Jenevelle evidence view shall display the canonical badge for that verdict.",
+      "statement_digest": "sha256-ears-utf8-v1:9c09b513dc5f45f78f8a9348b6fc33091603b4b83e87d5f42dc3df3689362e1c",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-039-exact-evidence-badges",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-039"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-040",
+      "uid": "c7e28ba4-1fa9-4a98-9e99-0f4c94afba63",
+      "statement": "If a command batch names an invalid renderer handle generation, then the Jenevelle render backend shall refuse the batch.",
+      "statement_digest": "sha256-ears-utf8-v1:c89b9221de46f1756dc13a4b05c606fb3c36c779fcd2d0ef148bcca61d7af921",
+      "specification": "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-040-hidden-gpu-resource-generation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "frame-staging-and-render-backends",
+        "SWB4-040"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-041",
+      "uid": "dc6b85d9-3ca8-4ed9-ad97-c3ea3f99aa71",
+      "statement": "If a GLB envelope has an invalid header or chunk layout, then the Jenevelle GLB loader shall reject the asset.",
+      "statement_digest": "sha256-ears-utf8-v1:21f26c0cc7bb8b372f94966cee3e6dfcb4f2eea48028846bbf11b646d1ed385c",
+      "specification": "specs/runtime-asset-loading/spec.md#requirement-swb4-041-glb-envelope-admission",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-asset-loading",
+        "SWB4-041"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-042",
+      "uid": "dba409cf-caab-465d-9bf6-1f95b2c8210a",
+      "statement": "If an accessor addresses bytes outside its declared view, then the Jenevelle GLB loader shall reject the accessor.",
+      "statement_digest": "sha256-ears-utf8-v1:42d301cccfd5b0218a86c57da0e7bbe06334e4aad80debbebd3a38b2e5a0591e",
+      "specification": "specs/runtime-asset-loading/spec.md#requirement-swb4-042-accessor-bounds",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-asset-loading",
+        "SWB4-042"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-043",
+      "uid": "80b6cb7c-bea5-49cb-9807-7ebfe56b3d32",
+      "statement": "When a validated GLB conforms to the core scene profile, the Jenevelle GLB loader shall admit its normalized scene.",
+      "statement_digest": "sha256-ears-utf8-v1:8984ccb987939fb818c4ed26ca24b6c935ace712bfefae7bfe4b0b5f49e89854",
+      "specification": "specs/runtime-asset-loading/spec.md#requirement-swb4-043-core-skinned-asset-profile",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-asset-loading",
+        "SWB4-043"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-044",
+      "uid": "a8f0db7a-5057-4fe6-912f-0bb45f50a181",
+      "statement": "If a GLB requires an extension outside the negotiated profile, then the Jenevelle GLB loader shall reject the asset.",
+      "statement_digest": "sha256-ears-utf8-v1:7c8d9adb1f64f74b90d2b0ddca29dc6bcad037d505bac598b8a66985b92ca59e",
+      "specification": "specs/runtime-asset-loading/spec.md#requirement-swb4-044-required-extension-support",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-asset-loading",
+        "SWB4-044"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-045",
+      "uid": "8976198a-2cc2-4a2d-89a9-b3df906faebf",
+      "statement": "When a scene selection changes, the Jenevelle asset loader shall schedule only the selected revision and clip until another resource is requested.",
+      "statement_digest": "sha256-ears-utf8-v1:f51ed66da1b23dbbe61748b54158a414b972c2ce9a2f505864dece7c5fb89099",
+      "specification": "specs/runtime-asset-loading/spec.md#requirement-swb4-045-active-asset-demand",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-asset-loading",
+        "SWB4-045"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-046",
+      "uid": "36284af6-20c3-4c9d-bd72-400faa7332b5",
+      "statement": "When an admitted asset needs heavy decoding, the Jenevelle asset loader shall prepare its buffers through the worker staging boundary.",
+      "statement_digest": "sha256-ears-utf8-v1:a3d63376056df541c7d8a4c6dd7d874cff56f72e4cb2c50beba86f703a4d9535",
+      "specification": "specs/runtime-asset-loading/spec.md#requirement-swb4-046-worker-asset-preparation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-asset-loading",
+        "SWB4-046"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-047",
+      "uid": "59d8f48f-bbc0-45fa-8a2c-cfc210147202",
+      "statement": "If an asset payload differs from its validated publication manifest, then the Jenevelle asset loader shall reject the payload.",
+      "statement_digest": "sha256-ears-utf8-v1:ad8871f0186a90392a01f9d4b521add94cb8e53aec074a5695c97494fe06dd6d",
+      "specification": "specs/runtime-asset-loading/spec.md#requirement-swb4-047-asset-identity-admission",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-asset-loading",
+        "SWB4-047"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-048",
+      "uid": "f1686a87-6998-4b31-b6bd-559f7a0921f3",
+      "statement": "When asset admission fails, the Jenevelle asset view shall display the typed reason with the last accepted checkpoint.",
+      "statement_digest": "sha256-ears-utf8-v1:da619050b086347b84ba48549e49014324aae9fa7fa71043c535ed23ffcf2f88",
+      "specification": "specs/runtime-asset-loading/spec.md#requirement-swb4-048-static-refusal-presentation",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-asset-loading",
+        "SWB4-048"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-061",
+      "uid": "6949ab3c-97d4-4659-92e8-479dca5e0547",
+      "statement": "When Phase 0 runs, the Jenevelle benchmark harness shall record output equivalent results for the four pinned workloads across the four execution targets.",
+      "statement_digest": "sha256-ears-utf8-v1:1a24d298a621561c5883fffdf3701233e6f97c9b28448f15ee02ea06ccf622a4",
+      "specification": "specs/runtime-performance/spec.md#requirement-swb4-061-phase-zero-workload-matrix",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-performance",
+        "SWB4-061"
+      ],
+      "timeout": 3600
+    },
+    {
+      "id": "SWB4-062",
+      "uid": "c8b0df5d-2936-47ea-b571-706f95ff584c",
+      "statement": "When the benchmark review selects a hot kernel backend, the Jenevelle backend selection gate shall reference its eligible measured comparison.",
+      "statement_digest": "sha256-ears-utf8-v1:31df86542b5d1eeb8fd31d691baf9680cf1e96e189549e234679f4e980ac57fb",
+      "specification": "specs/runtime-performance/spec.md#requirement-swb4-062-measured-backend-selection",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-performance",
+        "SWB4-062"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-063",
+      "uid": "916b759c-fdf4-4b96-97ea-661ed2ba5dc4",
+      "statement": "When a benchmark submits a frame, the Jenevelle benchmark harness shall record CPU packing and upload measurements for that frame.",
+      "statement_digest": "sha256-ears-utf8-v1:abb5bd12c1273723e45ebba32790157a37eb546daa588af8d963590c77b881d3",
+      "specification": "specs/runtime-performance/spec.md#requirement-swb4-063-gpu-staging-measurements",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-performance",
+        "SWB4-063"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-064",
+      "uid": "6c9c8f00-3249-48d0-9479-ee0f95878415",
+      "statement": "When the browser trace fixture executes, the Jenevelle browser harness shall record the complete prescribed interaction and metric distributions.",
+      "statement_digest": "sha256-ears-utf8-v1:4211eccb09374fe4ffc19c79f71cb1c226538315fb1e1cf887f49f32ccf25d2b",
+      "specification": "specs/runtime-performance/spec.md#requirement-swb4-064-representative-browser-trace",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-performance",
+        "SWB4-064"
+      ],
+      "timeout": 3600
+    },
+    {
+      "id": "SWB4-065",
+      "uid": "f44a70d3-a29a-431a-adcd-b1ca7aacd41a",
+      "statement": "When the generated WasmGC release shell builds, the Jenevelle release harness shall record the compressed reachable loader size for each flavor.",
+      "statement_digest": "sha256-ears-utf8-v1:b40418295cfaebe6f3786228d597da98d9bda98d5d43cf0bbc001f9795cad5fe",
+      "specification": "specs/runtime-performance/spec.md#requirement-swb4-065-release-loader-measurement",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-performance",
+        "SWB4-065"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-066",
+      "uid": "0d39f4d3-bbe1-4c44-98a7-9ba19bcacd1a",
+      "statement": "When performance evidence is published, the Jenevelle benchmark harness shall record its complete comparison provenance.",
+      "statement_digest": "sha256-ears-utf8-v1:a6387e96210ba2202424f104704961dabed85c093287529c7118c2c552586d34",
+      "specification": "specs/runtime-performance/spec.md#requirement-swb4-066-qualified-performance-receipts",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-performance",
+        "SWB4-066"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-067",
+      "uid": "946e833b-710c-4667-9143-4e9888347897",
+      "statement": "When the WasmGC staging prototype runs, the Jenevelle benchmark harness shall record the available byte staging path for each tested profile.",
+      "statement_digest": "sha256-ears-utf8-v1:9d1ea4f65f40475131f7f3c1533604a1b4a4af40044b0f8976a925d8c2a78146",
+      "specification": "specs/runtime-performance/spec.md#requirement-swb4-067-staging-feasibility-probe",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-performance",
+        "SWB4-067"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-068",
+      "uid": "1dfffc4d-1cb9-4c27-a9da-637aaf1ccad4",
+      "statement": "When the pinned viewport fixture is reviewed, the Jenevelle browser harness shall record the prescribed browser and viewport cases.",
+      "statement_digest": "sha256-ears-utf8-v1:ee72bb717457277ab84fb0b223694a27c614f98776303226a1796977404464d1",
+      "specification": "specs/runtime-performance/spec.md#requirement-swb4-068-browser-review-matrix",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "runtime-performance",
+        "SWB4-068"
+      ],
+      "timeout": 3600
+    },
+    {
+      "id": "SWB4-101",
+      "uid": "f6c530d3-0b2d-4613-b260-fecbd09cad2c",
+      "statement": "When a Jenevelle skill package is installed, the Jenevelle skill registry shall validate its portable package structure.",
+      "statement_digest": "sha256-ears-utf8-v1:8d624c2cfe49c26e535b33b87db45802e388b1211a683622722dc002f7ae5dc6",
+      "specification": "specs/animator-skill-library/spec.md#requirement-swb4-101-portable-skill-packages",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "animator-skill-library",
+        "SWB4-101"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-102",
+      "uid": "e23d1d8f-ed1d-4852-a666-c3a01b569931",
+      "statement": "When a shot brief declares an animation task, the Jenevelle skill registry shall select the matching skill route.",
+      "statement_digest": "sha256-ears-utf8-v1:add6a46dc8c9ae6b172479e0fe060bddf3e16eedfa0b3047c7d1656aa15401c1",
+      "specification": "specs/animator-skill-library/spec.md#requirement-swb4-102-shot-brief-skill-routing",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "animator-skill-library",
+        "SWB4-102"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-103",
+      "uid": "9199ba84-99df-456a-aec9-47d85a7d4c65",
+      "statement": "When a skill executes its technique check, the Jenevelle skill runner shall emit a result linked to the shot criterion.",
+      "statement_digest": "sha256-ears-utf8-v1:35844b94c4ec0b2aae1b408035e8665fe14ae64cb05cf720a23c27a3bf486564",
+      "specification": "specs/animator-skill-library/spec.md#requirement-swb4-103-declared-skill-checks",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "animator-skill-library",
+        "SWB4-103"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-104",
+      "uid": "399bbad6-9a0f-46fd-bd5a-7032e0466d6a",
+      "statement": "If a requested optional provider lacks an enabled adapter profile, then the Jenevelle skill runner shall refuse that provider route.",
+      "statement_digest": "sha256-ears-utf8-v1:293b549fbbdbbbfe0719d905d8811e2e97331958f5c3a88ad26c483efb9df2a3",
+      "specification": "specs/animator-skill-library/spec.md#requirement-swb4-104-unavailable-optional-provider",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "animator-skill-library",
+        "SWB4-104"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-105",
+      "uid": "b5e1f1c0-80e7-497c-a314-8d80efd4d9e8",
+      "statement": "When a pinned ten-second shot completes its review workflow, the Jenevelle skill harness shall record each human intervention.",
+      "statement_digest": "sha256-ears-utf8-v1:4b44bf821a3e91668d850aab8281e134654e3a4bb9b124eedd69a9671edea33d",
+      "specification": "specs/animator-skill-library/spec.md#requirement-swb4-105-scoped-animation-workflow-evidence",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "animator-skill-library",
+        "SWB4-105"
+      ],
+      "timeout": 3600
+    },
+    {
+      "id": "SWB4-121",
+      "uid": "c7f63bfd-db3e-474d-8d6c-6bfa01019740",
+      "statement": "When capture receives a pinned sample request, the Jenevelle capture service shall emit the frame indexed by that request.",
+      "statement_digest": "sha256-ears-utf8-v1:5782239b74d5ea24b9fbd64441b91dc49589dd174f488486ec3ac64164e07b31",
+      "specification": "specs/motion-review-and-capture/spec.md#requirement-swb4-121-deterministic-frame-capture",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "motion-review-and-capture",
+        "SWB4-121"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-122",
+      "uid": "d7415bce-2a20-46d0-a0e4-b2bd75b7fbb0",
+      "statement": "When a capture sequence completes, the Jenevelle motion reviewer shall emit its specified motion metrics with diagnostic artifacts.",
+      "statement_digest": "sha256-ears-utf8-v1:24da1e6c43c8ab8cd580902a7b98fd84058fdc970f614870cc2342fb7823e112",
+      "specification": "specs/motion-review-and-capture/spec.md#requirement-swb4-122-motion-metric-trace",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "motion-review-and-capture",
+        "SWB4-122"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-123",
+      "uid": "f7ee740f-5d29-46a8-871e-e21939a28a70",
+      "statement": "If review evidence references a different scene or clip identity, then the Jenevelle motion reviewer shall refuse the evidence.",
+      "statement_digest": "sha256-ears-utf8-v1:760e9ff3f2cbafd48177193b31bb2dbbec07c7370274a8f41f200f4cbbd2f734",
+      "specification": "specs/motion-review-and-capture/spec.md#requirement-swb4-123-stale-review-inputs",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "motion-review-and-capture",
+        "SWB4-123"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-124",
+      "uid": "841a061c-5f09-4815-9235-62c3632de3e9",
+      "statement": "When a shot advances a review stage, the Jenevelle review controller shall require its configured current revision gates.",
+      "statement_digest": "sha256-ears-utf8-v1:b32da92334f62572ac6dbcc3b5086f5a4b281cbbefc331d121d6463a0a6bd7eb",
+      "specification": "specs/motion-review-and-capture/spec.md#requirement-swb4-124-review-stage-progression",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "motion-review-and-capture",
+        "SWB4-124"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-125",
+      "uid": "39161af6-38da-4ebe-b4a8-5bcf37c6413c",
+      "statement": "When a report or contact sheet is requested, the Jenevelle HTML view shall render the evidence in its semantic reading surface.",
+      "statement_digest": "sha256-ears-utf8-v1:98742df6d99ed8905ad6556c1c3b952c3137ef50821e3c02eb5356f5d8bd0ee9",
+      "specification": "specs/motion-review-and-capture/spec.md#requirement-swb4-125-readable-evidence-surfaces",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "motion-review-and-capture",
+        "SWB4-125"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-126",
+      "uid": "f6d44bd5-c6fa-489c-ac2e-50b27baf1ccb",
+      "statement": "When a shot receives final artistic approval, the Jenevelle review controller shall record the named approval for the reviewed revision.",
+      "statement_digest": "sha256-ears-utf8-v1:7bd64baacc05c9b1de5beee184baed86241a8111c980f04edd4ed5b8946e6064",
+      "specification": "specs/motion-review-and-capture/spec.md#requirement-swb4-126-human-final-approval-record",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "motion-review-and-capture",
+        "SWB4-126"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-127",
+      "uid": "af95237f-23ed-4259-aee1-6e9db2924230",
+      "statement": "If a sample request is outside the declared clip interval, then the Jenevelle capture service shall refuse the request.",
+      "statement_digest": "sha256-ears-utf8-v1:eaae30332431c539fa06763814d113ecda349916606f788a9122b262d4574aa9",
+      "specification": "specs/motion-review-and-capture/spec.md#requirement-swb4-127-invalid-capture-sample",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "motion-review-and-capture",
+        "SWB4-127"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "SWB4-201",
+      "uid": "bb84b15f-7e8b-4e0b-a514-08b8c985a4e3",
+      "statement": "When a Blender job begins, the Jenevelle authoring runner shall bind the job to the versioned scene and pinned tool profile.",
+      "statement_digest": "sha256-ears-utf8-v1:fd7ceca941e4c8b3f8401d337c1aa4a1d0ca9f3a6882d696d57f451287bff452",
+      "specification": "specs/blender-authoring-jobs/spec.md#requirement-swb4-201-versioned-scene-job-input",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "blender-authoring-jobs",
+        "SWB4-201"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-202",
+      "uid": "1e191432-9761-4e6f-9dfc-a2c428db4424",
+      "statement": "When the same authoring job is retried, the Jenevelle authoring runner shall reproduce its normalized result.",
+      "statement_digest": "sha256-ears-utf8-v1:9e8b102439bc29e1b007179b2a646924654af4c6183f22fea97c3e788fd27c82",
+      "specification": "specs/blender-authoring-jobs/spec.md#requirement-swb4-202-repeatable-headless-authoring",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "blender-authoring-jobs",
+        "SWB4-202"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-203",
+      "uid": "588662da-b3fd-4f67-ac4f-0982bbcbe3bd",
+      "statement": "When a job uses a slotted action, the Jenevelle Blender runner shall bind each channel bag to its declared target slot.",
+      "statement_digest": "sha256-ears-utf8-v1:4564ae60c9bf6398f06220634a21dbb6e7a3c033fcc1ca0c4de46a9bc67bbfa8",
+      "specification": "specs/blender-authoring-jobs/spec.md#requirement-swb4-203-slotted-action-binding",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "blender-authoring-jobs",
+        "SWB4-203"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-204",
+      "uid": "0e007f6a-3389-4061-87ea-41422d51aacd",
+      "statement": "If a Blender result has a stale cancellation epoch or attempt, then the Jenevelle authoring runner shall reject the result.",
+      "statement_digest": "sha256-ears-utf8-v1:35cfe3144cebef949c5b8a3e138681799f445c993cf71f0cd12a67e4c3932912",
+      "specification": "specs/blender-authoring-jobs/spec.md#requirement-swb4-204-cancelled-job-output",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "blender-authoring-jobs",
+        "SWB4-204"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-205",
+      "uid": "11cff280-148c-4981-ac5a-01a71b1451c3",
+      "statement": "If an authoring request names a script outside the pinned job profile, then the Jenevelle authoring runner shall refuse the request.",
+      "statement_digest": "sha256-ears-utf8-v1:41c1132cd68c3c41b8270da5c210c6ae32fd75b2affbc008f2c83273a472c38a",
+      "specification": "specs/blender-authoring-jobs/spec.md#requirement-swb4-205-unapproved-authoring-execution",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "blender-authoring-jobs",
+        "SWB4-205"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-206",
+      "uid": "48370447-ba2f-426d-9d29-2810bf4bbf29",
+      "statement": "When a Blender process exits unsuccessfully, the Jenevelle authoring runner shall publish a typed terminal attempt result.",
+      "statement_digest": "sha256-ears-utf8-v1:9eb13057d42a9f63f882c61f9a0d46eeac37203ce6b873f6ba677165a4abf705",
+      "specification": "specs/blender-authoring-jobs/spec.md#requirement-swb4-206-job-failure-settlement",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "blender-authoring-jobs",
+        "SWB4-206"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-221",
+      "uid": "49a61a9d-264b-43f4-8165-8ea507d8f6ec",
+      "statement": "When the Blender exporter emits GLB, the Jenevelle export pipeline shall preserve the declared coordinate and unit mapping.",
+      "statement_digest": "sha256-ears-utf8-v1:ba34dd06f8707ac7cc119b1b8fbe61c535374e18ce9fdab7d4e16b653d2fb4bc",
+      "specification": "specs/gltf-export-and-validation/spec.md#requirement-swb4-221-export-coordinate-contract",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "gltf-export-and-validation",
+        "SWB4-221"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-222",
+      "uid": "de5e8f52-3b48-41cb-85a4-0fa86f7db625",
+      "statement": "When actions are exported, the Jenevelle export pipeline shall retain the manifest mapping from scene clip IDs to asset animations.",
+      "statement_digest": "sha256-ears-utf8-v1:254c57263cb689ac73cce01ef461eb69017923aff44b949cd681a98ca0d23ecf",
+      "specification": "specs/gltf-export-and-validation/spec.md#requirement-swb4-222-exported-clip-identity",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "gltf-export-and-validation",
+        "SWB4-222"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-223",
+      "uid": "cebd1dbf-4224-4cf9-bdbf-c6ed4140534c",
+      "statement": "If a GLB fails required validation or the release profile, then the Jenevelle export pipeline shall refuse the artifact.",
+      "statement_digest": "sha256-ears-utf8-v1:d5115d0a58a1b783dc41b6ce49e934c7f5b1cdfeb5b8e08bc401e37b16b7b21f",
+      "specification": "specs/gltf-export-and-validation/spec.md#requirement-swb4-223-invalid-export-artifact",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "gltf-export-and-validation",
+        "SWB4-223"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-224",
+      "uid": "9f3d70a8-8449-4e0a-971e-4252885e53b4",
+      "statement": "When an export passes the required gates, the Jenevelle export pipeline shall issue a manifest for the validated output bytes.",
+      "statement_digest": "sha256-ears-utf8-v1:c9c6dbb27b6c350150fc4785e22651889fa9a847ec371aa07e58cc7d3c9e699a",
+      "specification": "specs/gltf-export-and-validation/spec.md#requirement-swb4-224-publishable-artifact-provenance",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "gltf-export-and-validation",
+        "SWB4-224"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-225",
+      "uid": "804067f6-898e-4e9f-8400-2b075105575d",
+      "statement": "Where a negotiated extension is enabled, the Jenevelle export pipeline shall preserve its declared runtime contract.",
+      "statement_digest": "sha256-ears-utf8-v1:a62978dc7a3fbe8875b8d0dca48af1c168a432132e6d554c3e6db5576d1a6dad",
+      "specification": "specs/gltf-export-and-validation/spec.md#requirement-swb4-225-optional-export-profile",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "gltf-export-and-validation",
+        "SWB4-225"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-241",
+      "uid": "d2efac0c-7315-447c-a9fb-c6a0a04f3ce8",
+      "statement": "If a publication request lacks matching validation evidence, then the Jenevelle asset publisher shall refuse the request.",
+      "statement_digest": "sha256-ears-utf8-v1:acb66ab56b92f02664af05dac9c10a951ed72cb6186d684e617d257cd4e6f527",
+      "specification": "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-241-unvalidated-artifact-publication",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "asset-publication-and-round-trip",
+        "SWB4-241"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-242",
+      "uid": "74eaf1dc-bef7-4ad9-b092-ab1e27b0271a",
+      "statement": "When a validated scene revision is published, the Jenevelle asset publisher shall atomically advance the active artifact reference.",
+      "statement_digest": "sha256-ears-utf8-v1:f9c678078c93e200421bcd128615c6972050e80b5757a513d42f02a29fcd4e2f",
+      "specification": "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-242-atomic-revision-publication",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "asset-publication-and-round-trip",
+        "SWB4-242"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-243",
+      "uid": "447628a3-fabd-4f4a-98d3-9868bea41cef",
+      "statement": "If a hot reload result no longer matches the current scene ticket, then the Jenevelle runtime shall discard the result.",
+      "statement_digest": "sha256-ears-utf8-v1:982a5efbaf4dc1242dfc623aa9887a0f845dfea65203fc48afbb93a869178d40",
+      "specification": "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-243-stale-hot-reload",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "asset-publication-and-round-trip",
+        "SWB4-243"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-244",
+      "uid": "9a77c445-0864-4e70-b903-5a19e11d7bd2",
+      "statement": "When a paired capture is compared, the Jenevelle round trip verifier shall report the joint and silhouette differences for the matched sample.",
+      "statement_digest": "sha256-ears-utf8-v1:d17d9936ffff55cf6ac14574ffa19f9ee713c434c36d695a06047ec81799c624",
+      "specification": "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-244-synchronized-round-trip-review",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "asset-publication-and-round-trip",
+        "SWB4-244"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-245",
+      "uid": "b6433782-d648-4512-a1af-bfd427a97156",
+      "statement": "When publication storage is unavailable, the Jenevelle asset workbench shall expose the retained revision and the recovery action.",
+      "statement_digest": "sha256-ears-utf8-v1:e28d81666136e15e29325b57449455f9e260a9e53a054519d2ed097288fa6063",
+      "specification": "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-245-publication-failure-recovery",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "asset-publication-and-round-trip",
+        "SWB4-245"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "SWB4-246",
+      "uid": "09d5c660-9ca0-4c0b-8dc5-49723796c123",
+      "statement": "When a known-good artifact is restored, the Jenevelle asset publisher shall activate it through a new validated revision.",
+      "statement_digest": "sha256-ears-utf8-v1:c1aaa512dd15c7f9bcbcfc2c348ef8ce1419e51b4f5393f09c6618ac71db6d5c",
+      "specification": "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-246-artifact-rollback-selection",
+      "check": [
+        "bash",
+        "checks/requirement",
+        "asset-publication-and-round-trip",
+        "SWB4-246"
+      ],
+      "timeout": 1200
+    }
+  ]
+}

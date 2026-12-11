@@ -1,0 +1,164 @@
+{
+  "schema_version": "jenevelle.v5.wave2b2-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 2,
+  "task_id": "N05-B2",
+  "owner": "worker-05",
+  "generated_at_utc": "2026-12-07T05:07:26Z",
+  "verdict": "passed",
+  "evidence_tier": "L0",
+  "scope": "wave2b2_live_webgl2_silhouette_post_parity_and_acceptance_runner",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "toolchain": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "browser_client": "playwright-chromium",
+    "browser_version": "Chromium 156.0.8078.4",
+    "webgl2_renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "memory_cap": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512"
+  },
+  "exclusive_write_grants": [
+    "libs/jenevelle/v5_postfx",
+    "tools/jenevelle-v5-qa/postfx",
+    "openspec/changes/jenevelle-v5/checks/acceptance/hdr-post-processing-and-lookdev",
+    "receipts/jenevelle-v5/n05"
+  ],
+  "requirements_owned": [
+    "SWB5-061",
+    "SWB5-062",
+    "SWB5-063",
+    "SWB5-064",
+    "SWB5-065",
+    "SWB5-066",
+    "SWB5-067",
+    "SWB5-072"
+  ],
+  "requirements_delegated_to_n06": [
+    "SWB5-068",
+    "SWB5-069",
+    "SWB5-070",
+    "SWB5-071"
+  ],
+  "pinned_wave1_inputs_sha256": {
+    "tools/jenevelle-v5-qa/shader/abi-descriptor.json": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146",
+    "tools/jenevelle-v5-qa/shader/abi-vectors.json": "48a3db5e3a3e1a2dde4ef4fc47b364f55239e099b1205b48de39c6d580494f1c",
+    "libs/jenevelle/v5_proofs/pkg.generated.mbti": "0795149d96ab5c1865920a390b8fe0e50dcb7f9a07bf3eff9d8108140120783e",
+    "libs/jenevelle/v5_proofs/v5_kernels.mbt": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19",
+    "openspec/changes/jenevelle-v5/design.md": "94b703f639a8b0fb30c4902cbe754b084f34734fef07ea2548402532e33c94a0",
+    "openspec/changes/jenevelle-v5/specs/hdr-post-processing-and-lookdev/spec.md": "72cd14d9549ece2cff889ea66da66f88db949a5169a3b42e707867e963763a63"
+  },
+  "files_sha256": {
+    "libs/jenevelle/v5_postfx/moon.pkg": "326d9d3581d0c2e43f5daaa8d3d40856d23acb8b8b863889acec4f321c0f9230",
+    "libs/jenevelle/v5_postfx/types.mbt": "3f1e0685b2e46467221136530ed780ad51e0b32618fcf6e4186536e083788a7b",
+    "libs/jenevelle/v5_postfx/graph_schema.mbt": "76880bbd01cd51becda6503a8f81c5f069ecec6f01507f452441288ccd2c0a80",
+    "libs/jenevelle/v5_postfx/post_kernels.mbt": "9bc474578bb41e0887ba2fe9c0e801671655579108588443d34d394bb81933c5",
+    "libs/jenevelle/v5_postfx/shaders.mbt": "fb44827249bf0d376299a89f7bf283a683b43e12d98cda5afd39d7d6d0c8e04c",
+    "libs/jenevelle/v5_postfx/v5_postfx_wbtest.mbt": "ac4be7d9226bd43ed1d08b92364682620894635ea7b8fa2e11ca0645995bea92",
+    "libs/jenevelle/v5_postfx/pkg.generated.mbti": "82b06b5969988886ed140afef9984ee6830f796de7c9adb831d2c2b7200a1716",
+    "tools/jenevelle-v5-qa/postfx/post-fixture-schema.json": "85b93616fefabff2ce0f8bc85f92b7e4f1901261071db3fd638a381014e7bb2f",
+    "tools/jenevelle-v5-qa/postfx/verify-postfx-qa.mjs": "267408187f78d551fd166c6b80d3a93df46ab580267ad4d027122a67399de0e2",
+    "tools/jenevelle-v5-qa/postfx/postfx-parity-capture.json": "77480bc89ccc0177ddd55aba012f2bd580cbc4980d6f5c854cb195ee8b8f8a13",
+    "openspec/changes/jenevelle-v5/checks/acceptance/hdr-post-processing-and-lookdev": "d75770865bfb824ad510f8e3bfc9000c70bf24804463a1bcb86b72fa804b8dac"
+  },
+  "wd_sf_008_callsites_verified": {
+    "imported_in": "libs/jenevelle/v5_postfx/moon.pkg:2",
+    "graph_admissible": ["libs/jenevelle/v5_postfx/graph_schema.mbt:2206"],
+    "generation_equal": [
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:1627",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:1638",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2660",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2661",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2724",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2747",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2748",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2894",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2898",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2923",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2927"
+    ]
+  },
+  "moonbit_verification": {
+    "package": "hoskinson/jenevelle/v5_postfx",
+    "targets": {
+      "js": { "check": "passed", "test": "passed", "mbti_parity": "passed", "total": 18, "passed": 18, "failed": 0 },
+      "native": { "check": "passed", "test": "passed", "mbti_parity": "passed", "total": 18, "passed": 18, "failed": 0 },
+      "wasm-gc": { "check": "passed", "test": "passed", "mbti_parity": "passed", "total": 18, "passed": 18, "failed": 0 }
+    },
+    "total_target_test_executions": 54,
+    "total_failures": 0
+  },
+  "live_webgl2_gpu_capture": {
+    "capture_file": "tools/jenevelle-v5-qa/postfx/postfx-parity-capture.json",
+    "max_texture_image_units": 32,
+    "max_samples": 4,
+    "ext_color_buffer_float": true,
+    "ext_color_buffer_half_float": true,
+    "per_requirement": {
+      "SWB5-061": {
+        "verdict": "passed",
+        "exit_code": 0,
+        "highlights": "RGBA16F + R11F_G11F_B10F + MSAA4x HDR FBO complete; mismatched MSAA depth negative control refused (0x8d56)."
+      },
+      "SWB5-062": {
+        "verdict": "passed",
+        "exit_code": 0,
+        "highlights": "Single-sample SSAO cavity darkened (0.505 vs 0.700), two-stage MSAA resolve (opaque_snapshot=90e435e5 -> final=37be745e), early-resolve mutant caught (diff=0.5615), MSAA depth SSAO attach refused (0x8d56) & MSAA depth blit refused (0x502)."
+      },
+      "SWB5-063": {
+        "verdict": "passed",
+        "exit_code": 0,
+        "highlights": "Distinct ping-pong HDR targets verified ([1.25, 0.5, 0.25]) + v5_proofs::graph_admissible feedback/cycle/unresolved/alias refusals across js, native, wasm-gc."
+      },
+      "SWB5-064": {
+        "verdict": "passed",
+        "exit_code": 0,
+        "highlights": "Sub-threshold bright=0, impulse bright=16, H/V halo symmetry_error=0 (0.4419 vs 0.4419); swapped separable asymmetry=1.8896; post-tonemap sRGB mutant collapsed to 0."
+      },
+      "SWB5-065": {
+        "verdict": "passed",
+        "exit_code": 0,
+        "highlights": "All 6 Three.js tone mapping operators (Linear, Reinhard, Cineon, ACESFilmic, AgX, Neutral) match pinned fd2bd09ef84abb6c80d825066d193812aed1e1e4 within 0.000233 max abs error; AgX vs ACESFilmic delta=0.2495; double exposure delta=0.1362."
+      },
+      "SWB5-066": {
+        "verdict": "passed",
+        "exit_code": 0,
+        "highlights": "Explicit shader sRGB u8=118 and hardware SRGB8_ALPHA8 u8=118 match exactly; double-sRGB mutant=181 (+63); missing-sRGB mutant=46 (-72)."
+      },
+      "SWB5-067": {
+        "verdict": "passed",
+        "exit_code": 0,
+        "highlights": "Live FXAA edge contrast smoothing verified (0->48, 255->207) + typed availability decisions (enabled, degraded, disabled_unsupported, omitted) verified across js, native, wasm-gc."
+      },
+      "SWB5-072": {
+        "verdict": "passed",
+        "exit_code": 0,
+        "highlights": "Gen1 (32x32) -> Gen2 resize (48x48) -> Gen3 recovery (48x48) FBOs complete, retired Gen1/Gen2 deleted, active Gen3 readback [0.25, 0.5, 0.75] + v5_proofs::generation_equal stale refusals."
+      }
+    }
+  },
+  "delegated_lookdev_runner_checks": {
+    "delegate_path": "tools/jenevelle-v5-lookdev/run-lookdev-req.mjs",
+    "SWB5-068": { "verdict": "passed", "exit_code": 0, "owner": "N06" },
+    "SWB5-069": { "verdict": "unknown", "exit_code": 69, "owner": "N06", "due_gate": "wave_3_N06-C" },
+    "SWB5-070": { "verdict": "passed", "exit_code": 0, "owner": "N06" },
+    "SWB5-071": { "verdict": "unknown", "exit_code": 69, "owner": "N06", "due_gate": "wave_3_N06-C" }
+  },
+  "claim_boundaries": {
+    "mars_implementation_rows_status": "open",
+    "non_upgrading_note": "N05-B2 closes L0 live WebGL2 GPU and cross-target MoonBit acceptance runners for SWB5-061..SWB5-067 and SWB5-072, and delegates SWB5-068..SWB5-071 to N06 (leaving SWB5-069 and SWB5-071 honestly unknown exit 69 pending Wave 3 N06-C live candidate captures)."
+  },
+  "hygiene": {
+    "python_files_added": 0,
+    "moon_pkg_json_files_added": 0,
+    "wd_attr_002_hits": 0,
+    "scratch_dirs_cleaned": [
+      "/home/charl/.cache/ai-scratch/v5-w2b2-n05",
+      "/home/charl/.cache/ai-scratch/v5-w2b2-capture.log"
+    ],
+    "scratch_kib_freed": 49860,
+    "scratch_mib_freed": 48.69,
+    "scratch_gib_freed": 0.048
+  }
+}

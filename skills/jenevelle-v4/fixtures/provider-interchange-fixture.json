@@ -1,0 +1,54 @@
+{
+  "schema_version": "jenevelle-v4-interchange-clip/1.0.0",
+  "fixture_id": "provider-interchange-walk-01",
+  "source_provider_id": "local-normalized-mocap-stub",
+  "adapter_profile": "local-interchange-stub/1.0.0",
+  "provenance_tag": "optional-provider:local-normalized-mocap-stub:normalized-v1",
+  "scene_revision": "rev-0001",
+  "clip_id": "walk_cycle_01",
+  "coordinate_system": "gltf-y-up-meters",
+  "sample_rate": {
+    "num": 24,
+    "den": 1
+  },
+  "frame_count": 24,
+  "joints": [
+    "root",
+    "pelvis",
+    "foot_L",
+    "foot_R"
+  ],
+  "tracks": [
+    {
+      "joint": "root",
+      "path": "translation",
+      "interpolation": "LINEAR",
+      "unit": "m",
+      "samples": [
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.05],
+        [0.0, 0.0, 0.10],
+        [0.0, 0.0, 0.15]
+      ],
+      "frame_indices": [0, 6, 12, 18]
+    },
+    {
+      "joint": "pelvis",
+      "path": "translation",
+      "interpolation": "LINEAR",
+      "unit": "m",
+      "samples": [
+        [0.0, 0.94, 0.0],
+        [0.0, 0.99, 0.05],
+        [0.0, 0.94, 0.10],
+        [0.0, 0.99, 0.15]
+      ],
+      "frame_indices": [0, 6, 12, 18]
+    }
+  ],
+  "normalization_checks": {
+    "finite_values_only": true,
+    "quaternions_unit_length": true,
+    "root_motion_extracted_once": true
+  }
+}

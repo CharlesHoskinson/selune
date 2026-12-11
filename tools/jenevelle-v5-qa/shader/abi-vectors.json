@@ -1,0 +1,394 @@
+{
+  "schema": "jenevelle-v5-shader-abi-vectors/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "owner": "N02",
+  "task_id": "N02-A",
+  "abi_descriptor_path": "tools/jenevelle-v5-qa/shader/abi-descriptor.json",
+  "abi_descriptor_sha256": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146",
+  "positive_vectors": {
+    "binary_layouts": [
+      {
+        "id": "mat_default_pbr_256b",
+        "requirement": "SWB5-011",
+        "byte_length": 256,
+        "expected_verdict": "passed",
+        "sha256": "e0e32d7c5d93c0ef2f0416b55ee0ad765dae81a09154fe78ee204ca1640ee699",
+        "bytes_hex": "0000803f0000803f0000803f0000803f0000000000000000000000000000803f0000803f0000803f0000803f0000803f0000003f0000c03f00000000000000000000803f0000803f0000803f0000000000000000000000000000803f0000803f0000803f0000803f0000803f000000000000000000000000000000000000000000000000000000000040000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "mat_full_nonzero_extended_256b",
+        "requirement": "SWB5-011",
+        "byte_length": 256,
+        "expected_verdict": "passed",
+        "sha256": "05ef3fcbd2251bdc12556a7f7cd8959b8859bfdb15b9a0bb0534bd03e5bc62fb",
+        "bytes_hex": "0000403f0000003f0000803e0000603f0000803e0000003f0000803f000080400000803e0000c03e0000403f0000003f0000c03e0000c03f0000203f0000003e0000003f0000403f0000603f000020400000403f0000003e0000003f0000603f0000703f0000603f0000403f0000c03e0000203f0000003f0000c03e00000000fd0f000001000000ffbf000002000000000000000100000002000000030000000400000005000000060000000700000008000000090000000a0000000b0000000c0000000d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "mat_infinite_attenuation_256b",
+        "requirement": "SWB5-011",
+        "byte_length": 256,
+        "expected_verdict": "passed",
+        "sha256": "85e0c222d3aa1c2a32113505cddb7106f7d58394271317173fb83c584419065d",
+        "bytes_hex": "0000803f0000803f0000803f0000803f0000000000000000000000000000803f0000803f0000803f0000803f0000803f0000003f0000c03f0000003f0000803e0000803f0000803f0000803f0000000000000000000000000000803f0000803f0000803f0000803f0000803f000000000000000000000000000000000000000038000000000000000040000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "uv_table_14_entries_672b",
+        "requirement": "SWB5-011",
+        "entry_count": 14,
+        "byte_length": 672,
+        "aligned_dynamic_stride_256": 768,
+        "expected_verdict": "passed",
+        "sha256": "42cdc957d79a7a84daece234a3b5493c8e48a403fc75047da71503c5ab1dd2c4",
+        "bytes_hex": "0000803f000000000000000000000000000000000000803f0000000000000000000000000000000000000000010000000000803f000000000000000000000000000000000000803f00000000000000000000000001000000010000005800000000000040000000000000803e0000000000000000000000400000003f00000000010000000200000002000000020000000000803f000000000000000000000000000000000000803f0000000000000000000000000100000001000000440000000000803f000000000000000000000000000000000000803f0000000000000000000000000300000003000000010000000000803f000000000000000000000000000000000000803f0000000000000000000000000400000004000000040000000000803f000000000000000000000000000000000000803f0000000000000000000000000500000005000000080000000000803f000000000000000000000000000000000000803f0000000000000000010000000600000006000000020000000000803f000000000000000000000000000000000000803f0000000000000000000000000900000009000000040000000000803f000000000000000000000000000000000000803f0000000000000000000000000a0000000a000000080000000000803f000000000000000000000000000000000000803f0000000000000000000000000800000008000000600000000000803f000000000000000000000000000000000000803f0000000000000000000000000800000008000000410000000000803f000000000000000000000000000000000000803f0000000000000000000000000700000007000000410000000000803f000000000000000000000000000000000000803f000000000000000000000000070000000700000060000000"
+      },
+      {
+        "id": "light_spot_80b",
+        "requirement": "SWB5-121",
+        "byte_length": 80,
+        "expected_verdict": "passed",
+        "sha256": "ca62179b35a018a2056dccf637a913f6d66cfa8a05a5cb9c2cbffb7fbc29636c",
+        "bytes_hex": "0000c03f00008040000010c0000080410000803f0000603f0000403f0000484100000000000080bf000000000000003f0000603f00000000000000000000000002000000070000000300000001000000"
+      }
+    ],
+    "unit_budget_variants": [
+      {
+        "id": "ub_pos_unlit",
+        "variant": "unlit",
+        "pass_domain": "opaque_or_masked",
+        "textures": 1,
+        "samplers": 1,
+        "max_unit": 0,
+        "unit_15_role": "unused",
+        "expected_verdict": "passed"
+      },
+      {
+        "id": "ub_pos_core_mr",
+        "variant": "core_mr_ibl_shadow",
+        "pass_domain": "opaque_or_masked",
+        "textures": 9,
+        "samplers": 9,
+        "max_unit": 14,
+        "unit_15_role": "unused",
+        "expected_verdict": "passed"
+      },
+      {
+        "id": "ub_pos_core_mr_ssao",
+        "variant": "core_mr_ibl_shadow_ssao",
+        "pass_domain": "opaque_or_masked",
+        "textures": 10,
+        "samplers": 10,
+        "max_unit": 15,
+        "unit_15_role": "ssao_result",
+        "ruling": "SPEC-R2-L01",
+        "expected_verdict": "passed"
+      },
+      {
+        "id": "ub_pos_clearcoat_sheen",
+        "variant": "clearcoat_sheen_ibl_shadow",
+        "pass_domain": "opaque_or_masked",
+        "textures": 14,
+        "samplers": 14,
+        "max_unit": 14,
+        "unit_15_role": "unused",
+        "expected_verdict": "passed"
+      },
+      {
+        "id": "ub_pos_clearcoat_sheen_ssao",
+        "variant": "clearcoat_sheen_ibl_shadow_ssao",
+        "pass_domain": "opaque_or_masked",
+        "textures": 15,
+        "samplers": 15,
+        "max_unit": 15,
+        "unit_15_role": "ssao_result",
+        "ruling": "SPEC-R2-L01",
+        "expected_verdict": "passed"
+      },
+      {
+        "id": "ub_pos_mixed_12_to_11",
+        "variant": "mixed_clearcoat_sheen_transmission_ibl_shadow",
+        "pass_domain": "transmissive_or_blended",
+        "textures": 16,
+        "samplers": 16,
+        "max_unit": 15,
+        "unit_15_role": "opaque_snapshot",
+        "expected_verdict": "passed"
+      },
+      {
+        "id": "ub_pos_ext_mixed_14_to_11",
+        "variant": "extended_mixed_specular_transmission_ibl_shadow",
+        "pass_domain": "transmissive_or_blended",
+        "textures": 16,
+        "samplers": 16,
+        "max_unit": 15,
+        "unit_15_role": "opaque_snapshot",
+        "expected_verdict": "passed"
+      },
+      {
+        "id": "ub_pos_ext_opaque_ssao",
+        "variant": "extended_opaque_clearcoat_sheen_specular_ibl_shadow_ssao",
+        "pass_domain": "opaque_or_masked",
+        "textures": 16,
+        "samplers": 16,
+        "max_unit": 15,
+        "unit_15_role": "ssao_result",
+        "ruling": "SPEC-R2-L01",
+        "expected_verdict": "passed"
+      },
+      {
+        "id": "ub_pos_post_ssao",
+        "variant": "ssao_and_post_passes",
+        "pass_domain": "post_or_ssao",
+        "textures": 4,
+        "samplers": 4,
+        "max_unit": 3,
+        "unit_15_role": "unused",
+        "expected_verdict": "passed"
+      }
+    ],
+    "conventions": {
+      "perspective_tan1_aspect1_n05_f105": {
+        "near": 0.5,
+        "far": 10.5,
+        "tan_half_fov_y": 1,
+        "aspect": 1,
+        "webgl2_ndc_z_at_near": -1,
+        "webgl2_ndc_z_at_far": 1,
+        "webgpu_ndc_z_at_near": 0,
+        "webgpu_ndc_z_at_far": 1,
+        "midpoint_view_z": -1,
+        "midpoint_webgl2_ndc_z": 0.05,
+        "midpoint_webgpu_ndc_z": 0.525,
+        "midpoint_window_depth_both": 0.525
+      },
+      "orthographic_l_neg2_r2_b_neg2_t2_n1_f9": {
+        "webgl2_col2_z": -0.25,
+        "webgl2_col3_z": -1.25,
+        "webgpu_col2_z": -0.125,
+        "webgpu_col3_z": -0.125
+      },
+      "render_target_v_sample": {
+        "canonical_v": 0.25,
+        "webgpu_sample_v": 0.25,
+        "webgl2_sample_v": 0.75,
+        "material_uv_v_webgpu": 0.25,
+        "material_uv_v_webgl2": 0.25,
+        "readback_row0_h256_webgpu": 0,
+        "readback_row0_h256_webgl2": 255
+      },
+      "cube_face_seams": [
+        {
+          "a": [
+            "+Z",
+            1,
+            0
+          ],
+          "b": [
+            "+X",
+            -1,
+            0
+          ],
+          "direction": [
+            1,
+            0,
+            1
+          ]
+        },
+        {
+          "a": [
+            "+Z",
+            0,
+            -1
+          ],
+          "b": [
+            "+Y",
+            0,
+            1
+          ],
+          "direction": [
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "a": [
+            "+X",
+            1,
+            0
+          ],
+          "b": [
+            "-Z",
+            -1,
+            0
+          ],
+          "direction": [
+            1,
+            0,
+            -1
+          ]
+        },
+        {
+          "a": [
+            "+Z",
+            0,
+            1
+          ],
+          "b": [
+            "-Y",
+            0,
+            -1
+          ],
+          "direction": [
+            0,
+            -1,
+            1
+          ]
+        }
+      ]
+    }
+  },
+  "negative_control_vectors": [
+    {
+      "id": "neg_material_nonzero_padding_offset_124",
+      "requirement": "SWB5-011",
+      "mutation": "byte[124] = 0x01 in reserved sheen_color_reserved.w",
+      "expected_error": "NonZeroReservedPadding(byte_offset=124, value=1)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_material_nonzero_padding_offset_200",
+      "requirement": "SWB5-011",
+      "mutation": "byte[200] = 0x02 in reserved slots_3.z",
+      "expected_error": "NonZeroReservedPadding(byte_offset=200, value=2)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_material_nonzero_padding_offset_208",
+      "requirement": "SWB5-011",
+      "mutation": "byte[208] = 0xff in reserved tail vector 208..255",
+      "expected_error": "NonZeroReservedPadding(byte_offset=208, value=255)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_material_invalid_slot_index_14",
+      "requirement": "SWB5-011",
+      "mutation": "base_color_slot = 14 (out of local 0..13 range and != 0xffffffff)",
+      "expected_error": "InvalidSlotIndex(field=\"base_color_slot\", value=14)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_uv_table_15_entries_overflow",
+      "requirement": "SWB5-011",
+      "mutation": "15 UV table entries (> 14 max)",
+      "expected_error": "UvTableOverflow(count=15, max=14)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_material_uv_rt_v_flip_forbidden",
+      "requirement": "SWB5-122",
+      "mutation": "UV_ENC_RENDER_TARGET_V_FLIP_GL set on imported material UV entry",
+      "expected_error": "MaterialUvFlipForbidden(entry_index=0)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_reflected_shifted_offset",
+      "requirement": "SWB5-121",
+      "mutation": "pbr_params reflected byte_offset shifted from 32 to 36",
+      "expected_error": "ReflectedOffsetMismatch(field=\"pbr_params\", expected=32, actual=36)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_reflected_wrong_sentinel",
+      "requirement": "SWB5-121",
+      "mutation": "shader-read absent sentinel 0 instead of 0xffffffff",
+      "expected_error": "SentinelMismatch(expected=4294967295, actual=0)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_dynamic_offset_unaligned_128",
+      "requirement": "SWB5-121",
+      "mutation": "dynamic UBO offset 128 under observed alignment 256",
+      "expected_error": "UnalignedDynamicOffset(offset=128, alignment=256)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_unit_budget_over_16_textures",
+      "requirement": "SWB5-012",
+      "mutation": "17 fragment texture/sampler bindings on extended mixed variant",
+      "expected_error": "TextureBudgetExceeded(count=17, limit=16)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_unit_budget_duplicate_sampler",
+      "requirement": "SWB5-121",
+      "mutation": "duplicate sampler_index=0 on two fragment bindings",
+      "expected_error": "DuplicateSamplerUnit(sampler_index=0)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_unit_budget_duplicate_texture",
+      "requirement": "SWB5-121",
+      "mutation": "duplicate unit_index=1 on two fragment bindings",
+      "expected_error": "DuplicateTextureUnit(unit_index=1)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_unit_budget_index_16_out_of_range",
+      "requirement": "SWB5-121",
+      "mutation": "single binding addressing texture unit 16 (> max index 15)",
+      "expected_error": "UnitIndexOutOfRange(kind=\"texture\", index=16, max_index=15)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_shadow_sampler_not_comparison",
+      "requirement": "SWB5-121",
+      "mutation": "unit 14 shadow depth array bound with Filtering sampler instead of Comparison",
+      "expected_error": "ShadowSamplerMustBeComparison(unit_index=14)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_spec_r2_l01_ssao_in_transmissive_pass",
+      "requirement": "SWB5-012",
+      "ruling": "SPEC-R2-L01",
+      "mutation": "SSAO unit 15 bound in foreground transmissive/blended pass",
+      "expected_error": "Unit15PolicyViolation",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_spec_r2_l01_opaque_snapshot_in_opaque_pass",
+      "requirement": "SWB5-012",
+      "ruling": "SPEC-R2-L01",
+      "mutation": "opaque snapshot unit 15 bound in opaque/masked pass",
+      "expected_error": "Unit15PolicyViolation",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_packing_incompatible_uv_or_encoding",
+      "requirement": "SWB5-012",
+      "mutation": "AO->MR_R pack with differing uv_set or sRGB AO channel",
+      "expected_error": "IncompatiblePacking(rule=PackAoIntoMrR)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_post_pass_over_4_units",
+      "requirement": "SWB5-121",
+      "mutation": "post/SSAO pass binding 5 input units (> 4 limit)",
+      "expected_error": "PostPassUnitBudgetExceeded(count=5, limit=4)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_conventions_gl_projection_on_webgpu",
+      "requirement": "SWB5-122",
+      "mutation": "WebGL2 [-1,1] perspective matrix used unchanged on WebGPU at view z=-0.75 (z_ndc=-0.3)",
+      "expected_error": "WrongClipZConvention(backend=WebGpu)",
+      "must_refuse": true
+    },
+    {
+      "id": "neg_conventions_webgl2_extra_v_flip",
+      "requirement": "SWB5-122",
+      "mutation": "WebGL2 render-target sample flipped twice at canonical v=0.25 (observed 0.25 vs expected 0.75)",
+      "expected_error": "ExtraRenderTargetVFlip(expected_v=0.75, actual_v=0.25)",
+      "must_refuse": true
+    }
+  ]
+}

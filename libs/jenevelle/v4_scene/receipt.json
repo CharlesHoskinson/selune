@@ -1,0 +1,321 @@
+{
+  "schema": "jenevelle-v4-receipt/1",
+  "run_id": "jenevelle-v4-impl-20261206",
+  "task_id": "V4-N02-SCENE",
+  "cell_id": "worker-02",
+  "worker_role": "N02",
+  "capability": "scene-and-animation-runtime",
+  "generated_utc": "2026-12-06T21:24:55Z",
+  "git_commit": "88eef0a823407691c1a20fa551b6a4dfcdf6ca2b",
+  "git_tree": "e001d2c33de71f4dc8fe63c4060711f90dbaa78f",
+  "requirements_covered": [
+    "SWB4-001",
+    "SWB4-002",
+    "SWB4-003",
+    "SWB4-004",
+    "SWB4-005",
+    "SWB4-006",
+    "SWB4-007",
+    "SWB4-008",
+    "SWB4-009"
+  ],
+  "requirements": {
+    "SWB4-001": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0 },
+    "SWB4-002": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0 },
+    "SWB4-003": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0 },
+    "SWB4-004": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0 },
+    "SWB4-005": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0 },
+    "SWB4-006": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0 },
+    "SWB4-007": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0 },
+    "SWB4-008": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0 },
+    "SWB4-009": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0 }
+  },
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "phase0_profile_consumed": {
+    "decision_file": "libs/jenevelle/v4_bench/phase0-decision.json",
+    "decision_sha256": "002fcbb7a6a942644bab3e6c55af0fc9fd4d47d9585aea5f4e43e48f9caef910",
+    "selected_backend": "moonbit_wasm_gc",
+    "byte_producer": "wasm_gc_exported_linear_memory_slab",
+    "transport_default": "transfer-backed",
+    "float_comparator_abs_tol": 0.0001,
+    "max_ulp_advisory": 64,
+    "mesher_comparator": "u32_exact"
+  },
+  "cross_target_verification": {
+    "moonbit_targets_verified": ["js", "native", "wasm-gc"],
+    "moonbit_tests_per_target": 18,
+    "mbti_cross_target_parity": "exact",
+    "mbti_sha256": "8b73dc53995986ce6f4bf143ccf935bebb5d6b4924920b857a826b0b0dca91d0",
+    "zero_python_in_libs_verified": true
+  },
+  "deterministic_replay_hashes": {
+    "fixture": "canonical_swb4_007_fixture_run(seed=0x57340007, ticks=20, dt=1/60)",
+    "js_sha256": "e69303660b4bb84b15680b83b018df31736e29328e4b4b03cf4cd96cad608415",
+    "native_sha256": "e69303660b4bb84b15680b83b018df31736e29328e4b4b03cf4cd96cad608415",
+    "wasm_gc_sha256": "e69303660b4bb84b15680b83b018df31736e29328e4b4b03cf4cd96cad608415",
+    "js_fnv32": 78561896,
+    "native_fnv32": 78561896,
+    "wasm_gc_fnv32": 78561896,
+    "native_vs_js_equal": true,
+    "native_vs_wasm_gc_equal": true
+  },
+  "commands_run": [
+    {
+      "command": "moon check --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-02 v4_scene",
+      "exit_code": 0
+    },
+    {
+      "command": "moon check --frozen --deny-warn --target native --no-mbti --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-02 v4_scene",
+      "exit_code": 0
+    },
+    {
+      "command": "moon check --frozen --deny-warn --target wasm-gc --no-mbti --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-02 v4_scene",
+      "exit_code": 0
+    },
+    {
+      "command": "moon test --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-02 -p hoskinson/jenevelle/v4_scene",
+      "exit_code": 0,
+      "tests_total": 18,
+      "tests_passed": 18,
+      "tests_failed": 0
+    },
+    {
+      "command": "moon test --frozen --deny-warn --target native --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-02 -p hoskinson/jenevelle/v4_scene",
+      "exit_code": 0,
+      "tests_total": 18,
+      "tests_passed": 18,
+      "tests_failed": 0
+    },
+    {
+      "command": "moon test --frozen --deny-warn --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-02 -p hoskinson/jenevelle/v4_scene",
+      "exit_code": 0,
+      "tests_total": 18,
+      "tests_passed": 18,
+      "tests_failed": 0
+    },
+    {
+      "command": "moon info --frozen (js, native, wasm-gc) cross-target .mbti diff -u",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement scene-and-animation-runtime SWB4-001",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement scene-and-animation-runtime SWB4-002",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement scene-and-animation-runtime SWB4-003",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement scene-and-animation-runtime SWB4-004",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement scene-and-animation-runtime SWB4-005",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement scene-and-animation-runtime SWB4-006",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement scene-and-animation-runtime SWB4-007",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement scene-and-animation-runtime SWB4-008",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement scene-and-animation-runtime SWB4-009",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement scene-and-animation-runtime SWB4-999 (unknown-id negative check)",
+      "exit_code": 64
+    }
+  ],
+  "positive_controls": [
+    {
+      "requirement": "SWB4-001",
+      "description": "Reparenting leaf under sibling in 3-node hierarchy commits one monotonic revision (0->1) with validated topological order backed by @v4_proofs.v4_parent_valid, @v4_proofs.v4_topo_step_valid, and @proofs.v3_next_revision",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-002",
+      "description": "3-level noncommuting rotation+translation hierarchy stored out of topological order matches independent parent_world * local oracle within 1e-9, packs deterministic finite f32 spans, and propagates dirtiness strictly to edited node and descendants",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-003",
+      "description": "Rational sample clock evaluates STEP, LINEAR (including shortest-arc unit quaternion slerp), and glTF CUBICSPLINE tracks at keys, quarter-step, midpoints, and ends matching analytical oracles within 1e-6",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-004",
+      "description": "Guarded AnimationGraph stays in idle while guard=false, starts declared blend when guard=true at t=1/2, matches midpoint at t=3/4 (alpha=0.5), and completes cleanly into target run state at t=1/1",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-005",
+      "description": "3-joint skeleton with non-identity inverse bind matrices and non-trivial declared joint order [2,0,1] produces identity palette at bind pose and exact joint_world * inverse_bind palette + 4-influence skinned vertices at posed frame",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-006",
+      "description": "Finite animation clip sampled at valid rational clock and valid non-negative seconds admitted cleanly with normalized unit quaternions",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-007",
+      "description": "Deterministic 20-tick fixed-step simulation (springs/Verlet, bounded IK, exact u32 voxel mesher, procedural particles) reproduces identical SHA-256 (e69303660b4bb84b15680b83b018df31736e29328e4b4b03cf4cd96cad608415) and FNV-1a (78561896) across repeated runs and across js, native, and wasm-gc",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-008",
+      "description": "Bounded CCD IK terminates finite within iteration cap on unreachable target obeying all joint limits, converges within tolerance on reachable target, and extracts root displacement strictly once without double application",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-009",
+      "description": "Pinned v2-origin save (terrain seed, multi-chunk edits including negative coords, inventory, player pose) migrates into hoskinson/jenevelle/opfs, executes v3 menu Save (rev 1->2), reloads and resumes via fresh tab matching v3 oracle, passes full hoskinson/jenevelle/opfs regression suite on all 3 targets, and preserves v4_assets/ namespace isolation",
+      "verdict": "passed"
+    }
+  ],
+  "negative_controls": [
+    {
+      "requirement": "SWB4-001",
+      "description": "Reparenting root A beneath child B (cycle), self-parenting, unknown parent ID, and out-of-range parent index all refused with typed SceneError leaving prior snapshot and revision intact",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-002",
+      "description": "Multiplication-order mutant computing local * parent_world on the 3-level hierarchy detected by compare_mat4 under Phase 0 abs_tol=1e-4 (max_abs_diff > 1.0)",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-003",
+      "description": "Mutant replacing STEP with LINEAR on adjacent keys detected at midpoint t=1/4 (delta=5.0 > 1e-4)",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-004",
+      "description": "False transition guard and undeclared target jump refused by request_transition leaving active_state unchanged; injected unguarded jump into target state detected by audit_animation_transition",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-005",
+      "description": "Swapping two skinning palette entries with distinct inverse binds produces detectable vertex deformation error (> 0.5); out-of-bounds joint index refused with InvalidSkinJoint",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-006",
+      "description": "NaN translation, +Inf scale, zero-length quaternion, negative rational time, zero/negative denominator, and NaN/+Inf/negative f64 seconds all refused with typed AnimationError without publishing a pose",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-007",
+      "description": "Altered PRNG seed and wall-clock dt schedule jitter mutant (1/60s vs 21/1000s) both detected by compare_sim_outputs with mismatched buffers and hashes",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-008",
+      "description": "Joint-limit-ignoring mutant caught by verify_ik_constraints; double root-motion application mutant caught by verify_single_root_motion and v4_ik_bound_and_root_motion_valid",
+      "verdict": "passed"
+    },
+    {
+      "requirement": "SWB4-009",
+      "description": "Interrupted pre-commit OPFS timeout aborts tentative rev 2 write preserving durable rev 1; injected torn multi-chunk partial publish (chunk (0,0) rev 2 vs chunk (-1,2) rev 1) explicitly detected with PartialPublishDetected",
+      "verdict": "passed"
+    }
+  ],
+  "cross_lane_exports_for_n04": {
+    "package": "hoskinson/jenevelle/v4_scene",
+    "mbti_path": "libs/jenevelle/v4_scene/pkg.generated.mbti",
+    "mbti_sha256": "8b73dc53995986ce6f4bf143ccf935bebb5d6b4924920b857a826b0b0dca91d0",
+    "reused_proved_kernels": [
+      "hoskinson/jenevelle/v4_proofs::v4_parent_valid",
+      "hoskinson/jenevelle/v4_proofs::v4_topo_step_valid",
+      "hoskinson/jenevelle/v4_proofs::v4_rational_valid",
+      "hoskinson/jenevelle/proofs::v3_next_revision"
+    ],
+    "exported_pure_predicates": [
+      "v4_scene_parent_index_valid(Int32, Int32, Int32) -> Bool",
+      "v4_scene_topo_order_valid(Array[Int32], Array[Int32]) -> Bool",
+      "v4_scene_hierarchy_acyclic(Array[Int32]) -> Bool",
+      "v4_scene_snapshot_valid(SceneSnapshot) -> Bool",
+      "v4_scene_next_revision(Int32, ceiling? : Int32) -> Result[Int32, SceneError]",
+      "v4_trs_valid(Trs) -> Bool",
+      "v4_mat4_finite(Mat4) -> Bool",
+      "v4_rational_clock_valid(RationalClock) -> Bool",
+      "v4_rational_frame_valid(Int32, Int32, Int32, Int32, Int32) -> Bool",
+      "v4_transition_guard_admissible(String, String, Bool, RationalClock) -> Bool",
+      "v4_skin_joints_valid(Array[Int32], Int32, Int32) -> Bool",
+      "v4_ik_bound_and_root_motion_valid(Int32, Int32, Int32) -> Bool",
+      "v4_scene_asset_namespace_isolated(String, String) -> Bool",
+      "audit_animation_transition(String, String, Array[TransitionRule], Map[String, Bool]) -> Result[Unit, AnimationError]",
+      "verify_ik_constraints(IkChainProfile, IkResult) -> Bool",
+      "verify_single_root_motion(Vec3, Vec3, Vec3, MotionEvalResult, abs_tol? : Double) -> Bool"
+    ]
+  },
+  "files_written": [
+    {
+      "path": "libs/jenevelle/v4_scene/moon.pkg",
+      "bytes": 282,
+      "sha256": "51a58b1afbc1aa33ddddbe5eaa2788ef74e1d4ac155e629bbd962397a2abfb0d"
+    },
+    {
+      "path": "libs/jenevelle/v4_scene/types.mbt",
+      "bytes": 24098,
+      "sha256": "3c9277ca09a4bab3970e73f70ce721a4a9a7cacb19f32d0033217ed46b779c4b"
+    },
+    {
+      "path": "libs/jenevelle/v4_scene/predicates.mbt",
+      "bytes": 7320,
+      "sha256": "d357653613b60692281fa3e9b4d57b681c194ab1e52310ef63c069199424ebdf"
+    },
+    {
+      "path": "libs/jenevelle/v4_scene/scene_graph.mbt",
+      "bytes": 13110,
+      "sha256": "488c01120ac7427fa93c9eee2919c52adf921b76a7a8802bf4b0cfeca4863f18"
+    },
+    {
+      "path": "libs/jenevelle/v4_scene/animation.mbt",
+      "bytes": 26610,
+      "sha256": "27c65b725defae1304f22d8077e5b06ca30f053ae5cc28642bb5f52bc16faa82"
+    },
+    {
+      "path": "libs/jenevelle/v4_scene/simulation.mbt",
+      "bytes": 24457,
+      "sha256": "694b8b007c83d135078fc5a26fa9b61866ffc1138e33e67ad3efec0c667df030"
+    },
+    {
+      "path": "libs/jenevelle/v4_scene/legacy_compat.mbt",
+      "bytes": 20870,
+      "sha256": "299194dcac85cd7cd3cd2856adde2662c8ee8bb94e3276b5d91688695bbea039"
+    },
+    {
+      "path": "libs/jenevelle/v4_scene/v4_scene_test.mbt",
+      "bytes": 45113,
+      "sha256": "090c72ed14e29fd7965f6fcda7d7540c01208d2c6b3c64d5a3527ab028b47cbe"
+    },
+    {
+      "path": "libs/jenevelle/v4_scene/pkg.generated.mbti",
+      "bytes": 15276,
+      "sha256": "8b73dc53995986ce6f4bf143ccf935bebb5d6b4924920b857a826b0b0dca91d0"
+    },
+    {
+      "path": "openspec/changes/jenevelle-v4/checks/acceptance/scene-and-animation-runtime",
+      "bytes": 3660,
+      "sha256": "ee3e1b91f044aa38beb33f90b6153fa719480f192c5c81afeece3bd06c7e9be4"
+    }
+  ],
+  "open_items": [
+    "L1-L3 formal verification proofs and Wave 3 MARS audit closure binding v4_scene predicates belong to Worker N04.",
+    "Browser WebGPU staging-slab upload and end-to-end canvas integration belong to Workers N03 and N10."
+  ]
+}

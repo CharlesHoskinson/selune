@@ -4,7 +4,7 @@ The factory package supplies the operation, ABI and artifact qualification recor
 
 ## ADDED Requirements
 
-### Requirement CL-REQ-040: CIP-49 Schnorr profile
+### Requirement: CL-REQ-040 CIP-49 Schnorr profile
 
 When verifying CIP-49 Schnorr signatures, Silverfire shall enforce BIP-340 x-only key and signature rules with the pinned Plutus error semantics.
 
@@ -22,7 +22,7 @@ When verifying CIP-49 Schnorr signatures, Silverfire shall enforce BIP-340 x-onl
 
 Factory dependency. Use the shared Silverfire operation and artifact qualification record for CL-REQ-040–049. Collect Cardano profile and integration receipts under these IDs.
 
-### Requirement CL-REQ-041: BLS12-381 groups and hashing
+### Requirement: CL-REQ-041 BLS12-381 groups and hashing
 
 When performing BLS12-381 operations, Silverfire shall implement the required G1 and G2 codecs, subgroup checks, group arithmetic and hash-to-curve.
 
@@ -38,7 +38,7 @@ When performing BLS12-381 operations, Silverfire shall implement the required G1
 - **WHEN** a noncanonical or off-subgroup input is accepted contrary to the selected operation
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-042: BLS12-381 pairings and MSM
+### Requirement: CL-REQ-042 BLS12-381 pairings and MSM
 
 When computing BLS12-381 pairings or multi-scalar multiplication (MSM), Silverfire shall match the reference Miller loop, final exponentiation, pairing checks and MSM results.
 
@@ -54,7 +54,7 @@ When computing BLS12-381 pairings or multi-scalar multiplication (MSM), Silverfi
 - **WHEN** a pairing component or a pre-activation Plutus MSM route changes the result
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-043: Ledger hash profiles
+### Requirement: CL-REQ-043 Ledger hash profiles
 
 When hashing ledger data or evaluating hash builtins, Silverfire shall return the reference BLAKE2b-224, BLAKE2b-256 and Keccak-256 digests.
 
@@ -70,7 +70,7 @@ When hashing ledger data or evaluating hash builtins, Silverfire shall return th
 - **WHEN** truncated BLAKE2b-256 is substituted for BLAKE2b-224 or SHA3-256 for Keccak-256
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-044: Praos VRF profile
+### Requirement: CL-REQ-044 Praos VRF profile
 
 When proving or verifying Praos VRF outputs, Silverfire shall implement the Cardano `ECVRF-ED25519-SHA512-Elligator2` construction version, proof encoding and exact proof length fixed at M1 from the pinned Cardano base implementation and vectors.
 
@@ -86,7 +86,7 @@ When proving or verifying Praos VRF outputs, Silverfire shall implement the Card
 - **WHEN** an unpinned proof length, wrong construction version, mismatched domain, malformed proof or unsupported profile is accepted
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-045: Sum6 and Sum7 KES
+### Requirement: CL-REQ-045 Sum6 and Sum7 KES
 
 When using Sum6 or Sum7 KES keys, Silverfire shall enforce the pinned period bounds and forward-secure key evolution.
 
@@ -102,7 +102,7 @@ When using Sum6 or Sum7 KES keys, Silverfire shall enforce the pinned period bou
 - **WHEN** an exhausted or wrong-profile period signs or a retired key remains usable
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-046: Artifact-scoped CAG gates
+### Requirement: CL-REQ-046 Artifact-scoped CAG gates
 
 The Silverfire release gate shall require evidence for all applicable gates `CAG-01..CAG-36` on the exact shipped artifacts.
 
@@ -124,7 +124,7 @@ The Silverfire release gate shall require evidence for all applicable gates `CAG
 - **WHEN** the release gate checks the artifact manifest
 - **THEN** the gate blocks the dependent claim and records the stale receipt
 
-### Requirement CL-REQ-047: Guarded native custody
+### Requirement: CL-REQ-047 Guarded native custody
 
 Where a native cryptographic call handles secrets, Silverfire shall use a guarded custody arena whose pages no child process inherits and verified zeroization, qualified per advertised target or returning a typed unsupported result.
 
@@ -146,7 +146,7 @@ Where a native cryptographic call handles secrets, Silverfire shall use a guarde
 - **WHEN** the integration gate compares the observed result and handoff digests
 - **THEN** no qualification credit is granted, the unsafe custody route is unavailable and the dependent claim is blocked
 
-### Requirement CL-REQ-048: Shipped constant-time scope
+### Requirement: CL-REQ-048 Shipped constant-time scope
 
 Where a shipped cryptographic path requires constant time, Silverfire shall provide implementation proofs, timing receipts and disassembly showing zero variable-time division.
 
@@ -162,7 +162,7 @@ Where a shipped cryptographic path requires constant time, Silverfire shall prov
 - **WHEN** the integration gate verifies the handoff
 - **THEN** the dependent Cardano claim is blocked
 
-### Requirement CL-REQ-049: Five-language operation parity
+### Requirement: CL-REQ-049 Five-language operation parity
 
 Where Silverfire exports a supported operation, its C11, C++20, Rust, TypeScript and Haskell interfaces shall preserve the same profile semantics.
 

@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.moon/bin:$HOME/.local/bin:$PATH"
+export LC_ALL=C TZ=UTC
+
+if [[ $# -ne 1 ]]; then
+  printf 'Usage: %s SWB4-001..SWB4-009\n' "$0" >&2
+  exit 64
+fi
+
+REQ_ID="$1"
+case "$REQ_ID" in
+  SWB4-001|SWB4-002|SWB4-003|SWB4-004|SWB4-005|SWB4-006|SWB4-007|SWB4-008|SWB4-009) ;;
+  *)
+    printf 'Unknown scene-and-animation-runtime requirement ID: %s\n' "$REQ_ID" >&2
+    exit 64
+    ;;
+esac
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
+MOD_DIR="$REPO_ROOT/libs/jenevelle"
+TARGET_DIR="/home/charl/.cache/ai-scratch/v4-check-scene-and-animation-runtime"
+mkdir -p "$TARGET_DIR"
+
+LOG_DIR="$TARGET_DIR/logs-${REQ_ID}-$$"
+mkdir -p "$LOG_DIR"
+trap 'rm -rf "${LOG_DIR:?}"' EXIT
+
+run_capped() {
+  if command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -- "$@"
+  else
+    "$@"
+  fi
+}
+
+cd "$MOD_DIR"
+
+js_replay_hash=""
+native_replay_hash=""
+wasm_gc_replay_hash=""
+
+for target in js native wasm-gc; do
+  LOG_FILE="$LOG_DIR/${target}.log"
+  set +e
+  run_capped moon test -v --frozen --deny-warn --target "$target" --target-dir "$TARGET_DIR" \
+    -p hoskinson/jenevelle/v4_scene -f "${REQ_ID}*" >"$LOG_FILE" 2>&1
+  rc=$?
+  set -e
+
+  cat "$LOG_FILE"
+  if [[ $rc -ne 0 ]]; then
+    printf 'FAIL: %s on target=%s exited %d\n' "$REQ_ID" "$target" "$rc" >&2
+    exit "$rc"
+  fi
+
+  summary_line=$(grep -E 'Total tests: [0-9]+, passed: [0-9]+, failed: [0-9]+\.' "$LOG_FILE" | tail -n 1 || true)
+  if [[ -z "$summary_line" ]]; then
+    printf 'FAIL: %s on target=%s missing moon test summary line\n' "$REQ_ID" "$target" >&2
+    exit 1
+  fi
+
+  total=$(printf '%s\n' "$summary_line" | sed -E 's/.*Total tests: ([0-9]+),.*/\1/')
+  passed=$(printf '%s\n' "$summary_line" | sed -E 's/.*passed: ([0-9]+),.*/\1/')
+  failed=$(printf '%s\n' "$summary_line" | sed -E 's/.*failed: ([0-9]+)\..*/\1/')
+
+  if [[ "$total" -lt 2 || "$passed" -ne "$total" || "$failed" -ne 0 ]]; then
+    printf 'FAIL: %s on target=%s expected >=2 passing tests (positive+negative), got total=%s passed=%s failed=%s\n' \
+      "$REQ_ID" "$target" "$total" "$passed" "$failed" >&2
+    exit 1
+  fi
+
+  if [[ "$REQ_ID" == "SWB4-007" ]]; then
+    hash_line=$(grep -E '^SWB4-007-REPLAY-HASH ' "$LOG_FILE" | tail -n 1 || true)
+    if [[ -z "$hash_line" ]]; then
+      printf 'FAIL: SWB4-007 missing emitted replay hash on target=%s\n' "$target" >&2
+      exit 1
+    fi
+    case "$target" in
+      js) js_replay_hash="$hash_line" ;;
+      native) native_replay_hash="$hash_line" ;;
+      wasm-gc) wasm_gc_replay_hash="$hash_line" ;;
+    esac
+  fi
+
+  if [[ "$REQ_ID" == "SWB4-009" ]]; then
+    OPFS_LOG="$LOG_DIR/opfs-${target}.log"
+    set +e
+    run_capped moon test --frozen --deny-warn --target "$target" --target-dir "$TARGET_DIR" \
+      -p hoskinson/jenevelle/opfs >"$OPFS_LOG" 2>&1
+    opfs_rc=$?
+    set -e
+    if [[ $opfs_rc -ne 0 ]]; then
+      cat "$OPFS_LOG"
+      printf 'FAIL: SWB4-009 legacy opfs regression suite failed on target=%s (exit %d)\n' "$target" "$opfs_rc" >&2
+      exit "$opfs_rc"
+    fi
+  fi
+done
+
+if [[ "$REQ_ID" == "SWB4-007" ]]; then
+  if [[ "$js_replay_hash" != "$native_replay_hash" || "$js_replay_hash" != "$wasm_gc_replay_hash" ]]; then
+    printf 'FAIL: SWB4-007 cross-target replay hash mismatch!\n  js:      %s\n  native:  %s\n  wasm-gc: %s\n' \
+      "$js_replay_hash" "$native_replay_hash" "$wasm_gc_replay_hash" >&2
+    exit 1
+  fi
+  printf 'CROSS-TARGET REPLAY PARITY VERIFIED: %s\n' "$js_replay_hash"
+fi
+
+printf 'PASS: %s (js, native, wasm-gc; positive+negative controls verified)\n' "$REQ_ID"
+exit 0

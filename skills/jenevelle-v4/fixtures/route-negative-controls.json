@@ -1,0 +1,44 @@
+{
+  "schema_version": "jenevelle-v4-route-negative-controls/1.0.0",
+  "cases": [
+    {
+      "case_id": "neg-route-ambiguous-unranked",
+      "description": "An unknown primary trigger whose intent tags match multiple unranked primary skills without a unique primary route.",
+      "shot_brief": {
+        "schema_version": "jenevelle-v4-shot-brief/1.0.0",
+        "shot_id": "shot-brief-neg-ambiguous",
+        "scene_revision": "rev-0001",
+        "clip_id": "ambiguous_clip_01",
+        "sample_rate": { "num": 24, "den": 1 },
+        "frame_count": 24,
+        "criteria_version": "1.0.0",
+        "task_declaration": {
+          "primary_goal": "unranked-hybrid-performance-pass",
+          "constraints": [],
+          "intent_tags": ["unranked-stylized-motion"]
+        }
+      },
+      "expected_refusal_code": "AMBIGUOUS_PRIMARY_ROUTE",
+      "expected_candidates": ["anim-principles", "voxel-stylized-anim"]
+    },
+    {
+      "case_id": "neg-route-unknown-trigger",
+      "description": "A completely unknown primary trigger with no matching route or tag rule.",
+      "shot_brief": {
+        "schema_version": "jenevelle-v4-shot-brief/1.0.0",
+        "shot_id": "shot-brief-neg-unknown",
+        "scene_revision": "rev-0001",
+        "clip_id": "unknown_clip_01",
+        "sample_rate": { "num": 24, "den": 1 },
+        "frame_count": 24,
+        "criteria_version": "1.0.0",
+        "task_declaration": {
+          "primary_goal": "quantum-hologram-render-unknown",
+          "constraints": [],
+          "intent_tags": ["nonexistent-domain-tag"]
+        }
+      },
+      "expected_refusal_code": "UNKNOWN_ROUTE_TRIGGER"
+    }
+  ]
+}

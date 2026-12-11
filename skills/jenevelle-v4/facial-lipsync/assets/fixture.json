@@ -1,0 +1,74 @@
+{
+  "schema_version": "jenevelle-v4-skill-fixture/1.0.0",
+  "skill_name": "facial-lipsync",
+  "positive": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "sample_rate": {
+      "num": 24,
+      "den": 1
+    },
+    "paired_cues": [
+      {
+        "cue_id": "c1",
+        "phoneme": "M",
+        "viseme": "MBP",
+        "phoneme_frame": 2,
+        "viseme_frame": 2,
+        "weight": 0.9
+      },
+      {
+        "cue_id": "c2",
+        "phoneme": "AA",
+        "viseme": "AA",
+        "phoneme_frame": 6,
+        "viseme_frame": 5,
+        "weight": 0.85
+      },
+      {
+        "cue_id": "c3",
+        "phoneme": "F",
+        "viseme": "FV",
+        "phoneme_frame": 11,
+        "viseme_frame": 11,
+        "weight": 0.78
+      },
+      {
+        "cue_id": "c4",
+        "phoneme": "UW",
+        "viseme": "UW",
+        "phoneme_frame": 16,
+        "viseme_frame": 17,
+        "weight": 0.92
+      }
+    ]
+  },
+  "negative_control": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "sample_rate": {
+      "num": 24,
+      "den": 1
+    },
+    "paired_cues": [
+      {
+        "cue_id": "c1",
+        "phoneme": "M",
+        "viseme": "MBP",
+        "phoneme_frame": 2,
+        "viseme_frame": 2,
+        "weight": 0.9
+      },
+      {
+        "cue_id": "c2",
+        "phoneme": "F",
+        "viseme": "FV",
+        "phoneme_frame": 11,
+        "viseme_frame": 14,
+        "weight": 1.4
+      }
+    ]
+  }
+}

@@ -11,10 +11,12 @@ import wasm_signing_algebra_proofs
 import silverfire_field_bv_proofs
 import SilverfireFieldBVStatements
 import cardano_conway_proofs
+import SelunecraftV3Lemmas
+import JenevelleV3Kernels
 
 /-!
-  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 215 Selûne
-  formal safety, algebra, and bitvector-kernel theorems:
+  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 255 Selûne
+  formal safety, algebra, bitvector-kernel, SelûneCraft v3, and Jenevelle v3 theorems:
     - 7 concrete commit-queue theorems (`commit_queue_proofs`)
     - 7 parametric commit-queue theorems (`commit_queue_param_proofs`)
     - 11 parametric worktree-cell lifecycle theorems (`cell_lifecycle_proofs`)
@@ -29,6 +31,8 @@ import cardano_conway_proofs
     - 44 Silverfire field, Solinas, CIOS Montgomery, Fe9 reduction, low-S & 64-bit CT
       bitvector theorems (`silverfire_field_bv_proofs`)
     - 18 Cardano Conway ledger theorems (`cardano_conway_proofs`: C1, C2, C3, C4 + controls)
+    - 31 SelûneCraft v3 pure-kernel theorems (`SelunecraftV3Lemmas`: SC3-A-002, B-001, B-004, C-001, C-007)
+    - 9 Jenevelle v3 pure-policy kernel theorems (`JenevelleV3Kernels`: revisions, worker cap, audio caps, arena bounds, handle epoch)
 
   Enforces at elaboration time during `lake build` that every audited Silverfire/ECDSA
   theorem matches its pinned statement in `SilverfireFieldBVStatements`, every theorem
@@ -268,8 +272,260 @@ def auditedTheorems : List Name := [
   `CardanoConway.forest_prune_single_refund,
   `CardanoConway.utxo_frame_preserves_pure_refs_valid,
   `CardanoConway.utxo_frame_preserves_pure_refs_collateral,
-  `CardanoConway.utxo_frame_drop_disjoint_bug
+  `CardanoConway.utxo_frame_drop_disjoint_bug,
+  -- SelûneCraft v3 pure-kernel lemmas (`spec/SelunecraftV3Lemmas.lean`, 30 theorems)
+  `SelunecraftV3Lemmas.bits_for_zero_and_one,
+  `SelunecraftV3Lemmas.bits_for_sound,
+  `SelunecraftV3Lemmas.bits_for_minimal,
+  `SelunecraftV3Lemmas.bits_for_index_fits,
+  `SelunecraftV3Lemmas.bits_for_witness_2_5_17,
+  `SelunecraftV3Lemmas.four_bits_insufficient_for_17,
+  `SelunecraftV3Lemmas.unpack_pack_index,
+  `SelunecraftV3Lemmas.palette_roundtrip,
+  `SelunecraftV3Lemmas.pack_4bit_loses_index_16,
+  `SelunecraftV3Lemmas.VertexAttrs.inRange_iff_Valid,
+  `SelunecraftV3Lemmas.pack_unpack_roundtrip,
+  `SelunecraftV3Lemmas.pack_rejects_out_of_range,
+  `SelunecraftV3Lemmas.pack_reserved_bits_zero,
+  `SelunecraftV3Lemmas.tier_order_monotone,
+  `SelunecraftV3Lemmas.starter_drops_for_all_tools,
+  `SelunecraftV3Lemmas.wood_cannot_drop_stone,
+  `SelunecraftV3Lemmas.wood_cannot_drop_moonsteel,
+  `SelunecraftV3Lemmas.phase_clock_mod8,
+  `SelunecraftV3Lemmas.phase_step,
+  `SelunecraftV3Lemmas.phase_period_8,
+  `SelunecraftV3Lemmas.phase_roundtrip,
+  `SelunecraftV3Lemmas.clock_tick_midnight_only,
+  `SelunecraftV3Lemmas.phase_16_midnights_witness,
+  `SelunecraftV3Lemmas.duplicate_transition_on_load_breaks_roundtrip,
+  `SelunecraftV3Lemmas.effective_seed_default_fast_path,
+  `SelunecraftV3Lemmas.splitmix64_injective,
+  `SelunecraftV3Lemmas.lookup_assoc_map_eq,
+  `SelunecraftV3Lemmas.chunk_gen_order_independent,
+  `SelunecraftV3Lemmas.column_noise_deterministic,
+  `SelunecraftV3Lemmas.column_noise_order_independent,
+  `SelunecraftV3Lemmas.column_noise_sensitivity_witness,
+  -- Jenevelle v3 pure-policy kernels (`spec/JenevelleV3Kernels.lean`, 9 theorems)
+  `JenevelleV3.nextRevisionBounded,
+  `JenevelleV3.nextRevisionAtCeiling,
+  `JenevelleV3.staleAckKeepsIntent,
+  `JenevelleV3.admitWorkerBounded,
+  `JenevelleV3.thirdTimeoutDrains,
+  `JenevelleV3.priorityRespectsHurtCap,
+  `JenevelleV3.ordinaryRespectsCategoryCap,
+  `JenevelleV3.uploadEndBound,
+  `JenevelleV3.staleHandleRefused
 ]
+
+-- Pinned statement-signature bindings for ALL 31 SelûneCraft v3 theorems (`LOW-3`/`LOW-6`):
+-- ensures none of the audited v3 propositions can be silently weakened or altered.
+example : SelunecraftV3Lemmas.bits_for 0 = 0 ∧ SelunecraftV3Lemmas.bits_for 1 = 0 :=
+  SelunecraftV3Lemmas.bits_for_zero_and_one
+
+example : ∀ (n : Nat), n ≥ 2 →
+    2 ^ SelunecraftV3Lemmas.bits_for n ≥ n ∧ SelunecraftV3Lemmas.bits_for n ≥ 1 :=
+  SelunecraftV3Lemmas.bits_for_sound
+
+example : ∀ (n : Nat), n ≥ 2 →
+    2 ^ (SelunecraftV3Lemmas.bits_for n - 1) < n :=
+  SelunecraftV3Lemmas.bits_for_minimal
+
+example : ∀ (n i : Nat), n ≥ 2 → i < n → i < 2 ^ SelunecraftV3Lemmas.bits_for n :=
+  SelunecraftV3Lemmas.bits_for_index_fits
+
+example : SelunecraftV3Lemmas.bits_for 2 = 1 ∧ SelunecraftV3Lemmas.bits_for 5 = 3 ∧
+    SelunecraftV3Lemmas.bits_for 17 = 5 :=
+  SelunecraftV3Lemmas.bits_for_witness_2_5_17
+
+example : ¬ (2 ^ 4 ≥ 17) :=
+  SelunecraftV3Lemmas.four_bits_insufficient_for_17
+
+example : ∀ (w : Nat) (idxs : List Nat) (k : Nat) (hk : k < idxs.length),
+    (∀ j (hj : j < idxs.length), idxs[j]'hj < 2 ^ w) →
+    SelunecraftV3Lemmas.unpack_index w (SelunecraftV3Lemmas.pack_indices w idxs) k = idxs[k]'hk :=
+  SelunecraftV3Lemmas.unpack_pack_index
+
+example : ∀ (palette : Array SelunecraftV3Lemmas.PaletteEntry) (idxs : List Nat) (k : Nat),
+    palette.size ≥ 2 → ∀ (hk : k < idxs.length)
+    (hvalid : ∀ j (hj : j < idxs.length), idxs[j]'hj < palette.size),
+    SelunecraftV3Lemmas.decode_paletted_voxel palette
+      (SelunecraftV3Lemmas.pack_indices (SelunecraftV3Lemmas.bits_for palette.size) idxs) k =
+      some (palette[idxs[k]'hk]'(hvalid k hk)) :=
+  fun palette idxs k hge hk hvalid =>
+    SelunecraftV3Lemmas.palette_roundtrip palette idxs k hge hk hvalid
+
+example : SelunecraftV3Lemmas.unpack_index 4 (SelunecraftV3Lemmas.pack_indices 4 [16]) 0 = 0 ∧
+    SelunecraftV3Lemmas.unpack_index 4 (SelunecraftV3Lemmas.pack_indices 4 [16]) 0 ≠ 16 :=
+  SelunecraftV3Lemmas.pack_4bit_loses_index_16
+
+example : ∀ (a : SelunecraftV3Lemmas.VertexAttrs), a.inRange = true ↔ a.Valid :=
+  SelunecraftV3Lemmas.VertexAttrs.inRange_iff_Valid
+
+example : ∀ (a : SelunecraftV3Lemmas.VertexAttrs), a.Valid →
+    SelunecraftV3Lemmas.pack_vertex a = some (SelunecraftV3Lemmas.pack_word0 a, SelunecraftV3Lemmas.pack_word1 a) ∧
+    SelunecraftV3Lemmas.unpack_vertex (SelunecraftV3Lemmas.pack_word0 a) (SelunecraftV3Lemmas.pack_word1 a) = a :=
+  SelunecraftV3Lemmas.pack_unpack_roundtrip
+
+example : ∀ (a : SelunecraftV3Lemmas.VertexAttrs), ¬ a.Valid →
+    SelunecraftV3Lemmas.pack_vertex a = none :=
+  SelunecraftV3Lemmas.pack_rejects_out_of_range
+
+example : ∀ (a : SelunecraftV3Lemmas.VertexAttrs), a.Valid →
+    (SelunecraftV3Lemmas.pack_word0 a >>> 31) = 0 ∧
+    (SelunecraftV3Lemmas.pack_word1 a >>> 22) = 0 :=
+  SelunecraftV3Lemmas.pack_reserved_bits_zero
+
+example :
+    (∀ tool_tier required_tier : Nat,
+      (SelunecraftV3Lemmas.can_drop tool_tier required_tier = true ↔ tool_tier ≥ required_tier)) ∧
+    (∀ t1 t2 req : Nat, t1 ≤ t2 →
+      SelunecraftV3Lemmas.can_drop t1 req = true → SelunecraftV3Lemmas.can_drop t2 req = true) ∧
+    (∀ tool r1 r2 : Nat, r1 ≤ r2 →
+      SelunecraftV3Lemmas.can_drop tool r2 = true → SelunecraftV3Lemmas.can_drop tool r1 = true) :=
+  SelunecraftV3Lemmas.tier_order_monotone
+
+example : ∀ (tool_tier : Nat),
+    SelunecraftV3Lemmas.can_drop tool_tier SelunecraftV3Lemmas.TIER_STARTER = true :=
+  SelunecraftV3Lemmas.starter_drops_for_all_tools
+
+example : SelunecraftV3Lemmas.can_drop SelunecraftV3Lemmas.TIER_WOOD SelunecraftV3Lemmas.TIER_STONE = false :=
+  SelunecraftV3Lemmas.wood_cannot_drop_stone
+
+example : SelunecraftV3Lemmas.can_drop SelunecraftV3Lemmas.TIER_WOOD SelunecraftV3Lemmas.TIER_MOONSTEEL = false :=
+  SelunecraftV3Lemmas.wood_cannot_drop_moonsteel
+
+example : ∀ (phase : Nat), phase < SelunecraftV3Lemmas.LUNAR_PHASES →
+    SelunecraftV3Lemmas.advance_phase phase true = (phase + 1) % SelunecraftV3Lemmas.LUNAR_PHASES ∧
+    SelunecraftV3Lemmas.advance_phase phase true < SelunecraftV3Lemmas.LUNAR_PHASES ∧
+    SelunecraftV3Lemmas.advance_phase phase false = phase :=
+  SelunecraftV3Lemmas.phase_clock_mod8
+
+example : ∀ (start_phase n : Nat),
+    SelunecraftV3Lemmas.phase_after_midnights start_phase n =
+      (start_phase + n) % SelunecraftV3Lemmas.LUNAR_PHASES :=
+  SelunecraftV3Lemmas.phase_step
+
+example : ∀ (start_phase : Nat), start_phase < SelunecraftV3Lemmas.LUNAR_PHASES →
+    SelunecraftV3Lemmas.phase_after_midnights start_phase SelunecraftV3Lemmas.LUNAR_PHASES = start_phase :=
+  SelunecraftV3Lemmas.phase_period_8
+
+example : ∀ (c : SelunecraftV3Lemmas.WorldClock),
+    SelunecraftV3Lemmas.load_clock (SelunecraftV3Lemmas.save_clock c) = c :=
+  SelunecraftV3Lemmas.phase_roundtrip
+
+example : ∀ (c : SelunecraftV3Lemmas.WorldClock), c.phase < SelunecraftV3Lemmas.LUNAR_PHASES →
+    (((c.tick_in_day + 1) % c.day_length = c.midnight_tick) →
+      (SelunecraftV3Lemmas.step_clock c).phase = (c.phase + 1) % SelunecraftV3Lemmas.LUNAR_PHASES) ∧
+    (((c.tick_in_day + 1) % c.day_length ≠ c.midnight_tick) →
+      (SelunecraftV3Lemmas.step_clock c).phase = c.phase) :=
+  SelunecraftV3Lemmas.clock_tick_midnight_only
+
+example : SelunecraftV3Lemmas.phase_after_midnights 0 8 = 0 ∧
+    SelunecraftV3Lemmas.phase_after_midnights 0 16 = 0 :=
+  SelunecraftV3Lemmas.phase_16_midnights_witness
+
+example : ∀ (c : SelunecraftV3Lemmas.WorldClock),
+    (SelunecraftV3Lemmas.buggy_load_clock (SelunecraftV3Lemmas.save_clock c)).phase ≠ c.phase :=
+  SelunecraftV3Lemmas.duplicate_transition_on_load_breaks_roundtrip
+
+example : ∀ (seed : UInt64) (cfg : SelunecraftV3Lemmas.GenParamsConfig),
+    cfg.generator_version = SelunecraftV3Lemmas.GEN_VERSION_V3 →
+    cfg.datapack_digest = SelunecraftV3Lemmas.DEFAULT_DATAPACK_DIGEST →
+    cfg.enable_noise_caves = true →
+    cfg.enable_tunnels = true →
+    cfg.enable_aquifers = true →
+    cfg.eff_digest = cfg.default_eff_digest →
+    SelunecraftV3Lemmas.effective_seed seed cfg = seed :=
+  SelunecraftV3Lemmas.effective_seed_default_fast_path
+
+example : ∀ (a b : UInt64),
+    SelunecraftV3Lemmas.splitmix64 a = SelunecraftV3Lemmas.splitmix64 b → a = b :=
+  SelunecraftV3Lemmas.splitmix64_injective
+
+example : ∀ {α β : Type} [DecidableEq α] (f : α → β) (xs : List α) (k : α),
+    k ∈ xs → SelunecraftV3Lemmas.lookup_assoc (xs.map (fun c => (c, f c))) k = some (f k) :=
+  SelunecraftV3Lemmas.lookup_assoc_map_eq
+
+example : ∀ {α β : Type} [DecidableEq α] (f : α → β) (xs ys : List α) (k : α),
+    k ∈ xs → k ∈ ys →
+    SelunecraftV3Lemmas.lookup_assoc (xs.map (fun c => (c, f c))) k =
+      SelunecraftV3Lemmas.lookup_assoc (ys.map (fun c => (c, f c))) k :=
+  SelunecraftV3Lemmas.chunk_gen_order_independent
+
+example : ∀ (s1 s2 : UInt64) (c1 c2 : SelunecraftV3Lemmas.GenParamsConfig) (x1 x2 z1 z2 : Int),
+    s1 = s2 → c1 = c2 → x1 = x2 → z1 = z2 →
+    SelunecraftV3Lemmas.column_noise s1 c1 x1 z1 =
+      SelunecraftV3Lemmas.column_noise s2 c2 x2 z2 :=
+  SelunecraftV3Lemmas.column_noise_deterministic
+
+example : ∀ (seed : UInt64) (cfg : SelunecraftV3Lemmas.GenParamsConfig)
+    (xs ys : List (Int × Int)) (coord : Int × Int),
+    coord ∈ xs → coord ∈ ys →
+    SelunecraftV3Lemmas.lookup_assoc
+      (xs.map (fun c => (c, SelunecraftV3Lemmas.column_noise seed cfg c.1 c.2))) coord =
+    SelunecraftV3Lemmas.lookup_assoc
+      (ys.map (fun c => (c, SelunecraftV3Lemmas.column_noise seed cfg c.1 c.2))) coord :=
+  SelunecraftV3Lemmas.column_noise_order_independent
+
+example :
+    SelunecraftV3Lemmas.column_noise 1 SelunecraftV3Lemmas.defaultV3Config 0 0 ≠
+      SelunecraftV3Lemmas.column_noise 2 SelunecraftV3Lemmas.defaultV3Config 0 0 ∧
+    SelunecraftV3Lemmas.column_noise 1 { SelunecraftV3Lemmas.defaultV3Config with generator_version := 2 } 0 0 ≠
+      SelunecraftV3Lemmas.column_noise 1 { SelunecraftV3Lemmas.defaultV3Config with generator_version := 3 } 0 0 ∧
+    SelunecraftV3Lemmas.column_noise 1 { SelunecraftV3Lemmas.defaultV3Config with enable_noise_caves := false, pack_digest_lo := 0 } 0 0 ≠
+      SelunecraftV3Lemmas.column_noise 1 { SelunecraftV3Lemmas.defaultV3Config with enable_noise_caves := false, pack_digest_lo := 1 } 0 0 ∧
+    SelunecraftV3Lemmas.column_noise 1 { SelunecraftV3Lemmas.defaultV3Config with datapack_digest := "custom-v3", pack_digest_lo := 0 } 0 0 ≠
+      SelunecraftV3Lemmas.column_noise 1 { SelunecraftV3Lemmas.defaultV3Config with datapack_digest := "custom-v3", pack_digest_lo := 1 } 0 0 ∧
+    SelunecraftV3Lemmas.column_noise 1 SelunecraftV3Lemmas.defaultV3Config 0 0 ≠
+      SelunecraftV3Lemmas.column_noise 1 SelunecraftV3Lemmas.defaultV3Config (-1) 0 ∧
+    SelunecraftV3Lemmas.column_noise 1 SelunecraftV3Lemmas.defaultV3Config 0 0 ≠
+      SelunecraftV3Lemmas.column_noise 1 SelunecraftV3Lemmas.defaultV3Config 0 1 :=
+  SelunecraftV3Lemmas.column_noise_sensitivity_witness
+
+-- Pinned statement-signature bindings for ALL 9 Jenevelle v3 policy-kernel theorems:
+example : ∀ {durable ceiling next : Nat},
+    JenevelleV3.nextRevision durable ceiling = some next →
+    durable < next ∧ next ≤ ceiling :=
+  JenevelleV3.nextRevisionBounded
+
+example : ∀ (ceiling : Nat),
+    JenevelleV3.nextRevision ceiling ceiling = none :=
+  JenevelleV3.nextRevisionAtCeiling
+
+example : ∀ {current completed durable : Nat},
+    completed < current →
+    ¬ JenevelleV3.remainingWriteCanClear current completed durable :=
+  JenevelleV3.staleAckKeepsIntent
+
+example : ∀ {outstanding : Nat},
+    outstanding ≤ 4 →
+    JenevelleV3.admitWorker outstanding ≤ 4 :=
+  JenevelleV3.admitWorkerBounded
+
+example : ∀ (outstanding : Nat),
+    JenevelleV3.timeOutWorker outstanding 2 = (0, false) :=
+  JenevelleV3.thirdTimeoutDrains
+
+example : ∀ {cueActive categoryActive categoryLimit priority : Nat},
+    1 ≤ cueActive →
+    ¬ JenevelleV3.admitVoice cueActive 1 categoryActive categoryLimit priority :=
+  JenevelleV3.priorityRespectsHurtCap
+
+example : ∀ {cueActive cueLimit categoryActive categoryLimit priority : Nat},
+    priority < 10 →
+    categoryLimit ≤ categoryActive →
+    ¬ JenevelleV3.admitVoice cueActive cueLimit categoryActive categoryLimit priority :=
+  JenevelleV3.ordinaryRespectsCategoryCap
+
+example : ∀ {capacity offset count : Nat},
+    JenevelleV3.uploadFits capacity offset count →
+    offset + count ≤ capacity :=
+  JenevelleV3.uploadEndBound
+
+example : ∀ {host generation incomingHost incomingGeneration : Nat},
+    generation ≠ incomingGeneration →
+    ¬ JenevelleV3.acceptHandle host generation incomingHost incomingGeneration :=
+  JenevelleV3.staleHandleRefused
 
 #eval show MetaM Unit from do
   let env ← getEnv
@@ -382,3 +638,20 @@ end SeluneProofAudit
 #print axioms WasmSigningAlgebra.inverse_blind_equality
 #print axioms WasmSigningAlgebra.masked_ecdsa_equation
 #print axioms WasmSigningAlgebra.bip340_reduced_nonce_parity_invariance
+#print axioms SelunecraftV3Lemmas.bits_for_sound
+#print axioms SelunecraftV3Lemmas.palette_roundtrip
+#print axioms SelunecraftV3Lemmas.pack_unpack_roundtrip
+#print axioms SelunecraftV3Lemmas.tier_order_monotone
+#print axioms SelunecraftV3Lemmas.phase_clock_mod8
+#print axioms SelunecraftV3Lemmas.effective_seed_default_fast_path
+#print axioms SelunecraftV3Lemmas.splitmix64_injective
+#print axioms SelunecraftV3Lemmas.column_noise_order_independent
+#print axioms JenevelleV3.nextRevisionBounded
+#print axioms JenevelleV3.nextRevisionAtCeiling
+#print axioms JenevelleV3.staleAckKeepsIntent
+#print axioms JenevelleV3.admitWorkerBounded
+#print axioms JenevelleV3.thirdTimeoutDrains
+#print axioms JenevelleV3.priorityRespectsHurtCap
+#print axioms JenevelleV3.ordinaryRespectsCategoryCap
+#print axioms JenevelleV3.uploadEndBound
+#print axioms JenevelleV3.staleHandleRefused

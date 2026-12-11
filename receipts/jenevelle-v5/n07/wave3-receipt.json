@@ -1,0 +1,165 @@
+{
+  "schema": "jenevelle-v5-worker-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 3,
+  "task_id": "N07-C",
+  "cell_id": "worker-07",
+  "worker_role": "N07",
+  "generated_utc": "2026-12-07T05:50:19Z",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "evidence_class": "hardware_webgpu",
+  "hardware_verdict": "passed",
+  "live_hardware_runs": 1,
+  "hardware_credit_claimed": true,
+  "owner_profile_touched": false,
+  "scope_note": "Wave 3 (N07-C) owner-authorized live Windows 11 Brave 158 (NVIDIA GeForce RTX 5090 Blackwell, driver 32.0.16.1692, D3D12/Dawn) native WebGPU execution against the compiled 10-package Jenevelle v5 candidate (N10-B2) on Astral Midnight and Celestial Vellum themes plus real GPUDevice.destroy() -> Dawn device.lost -> fresh replacement <canvas> WebGL2 recovery. All 8 requirements SWB5-081..088 verified passing (exit 0) with verbatim adapter.info (empty device/description preserved per SPEC-R1-C01), disposable C:\\Users\\Public\\jenevelle-v5-webgpu-qa-* profile closed via CDP Browser.close and deleted on disk, and 0 WD-ATTR-002 hits. Empirical hardware/GPU observations remain honestly tagged L0.",
+  "tool_versions": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "node": "v26.13.1",
+    "windows_brave": "Chrome/158.0.8127.108 (C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe)"
+  },
+  "exclusive_write_grants": [
+    "libs/jenevelle/v5_webgpu_hw",
+    "tools/jenevelle-v5-hardware",
+    "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline",
+    "receipts/jenevelle-v5/n07"
+  ],
+  "files_sha256": {
+    "libs/jenevelle/v5_webgpu_hw/moon.pkg": "beec5999e62de353545868d379d823df99b133aaafebae0dc77b2da1c346376f",
+    "libs/jenevelle/v5_webgpu_hw/types.mbt": "6e7cd414e995dd7985456377fc383dd29aa73a8508d079ae73edb2bd245b1fdf",
+    "libs/jenevelle/v5_webgpu_hw/qualification.mbt": "3ec59ab233b933f982ac366d4591524b034049e22d6e5124fa18d3a6b25d9c75",
+    "libs/jenevelle/v5_webgpu_hw/lifecycle.mbt": "6a60ccfeb8118cca90a1aa1293ac8b9e0eb01e5f22cc0c4f02dfcc12ebdda4c1",
+    "libs/jenevelle/v5_webgpu_hw/v5_webgpu_hw_wbtest.mbt": "2cfb9e81c3b31e8ae85a924ecab45442e475114796fd1b00ae1b0c6569b0bb24",
+    "libs/jenevelle/v5_webgpu_hw/pkg.generated.mbti": "76d935914f5dcba119c3e4db8677601927dbfff80c9312493e51f4084dba5d9f",
+    "tools/jenevelle-v5-hardware/qualification-schema.json": "4413e4fe753e45e923de3ad205e3a8b1715202f8f153fb7a077038a47428e3df",
+    "tools/jenevelle-v5-hardware/run-native-webgpu.mjs": "a79b73d45efc358e526e0efd73a0a4535a4363feef64eb4f2d672742e4e1224f",
+    "tools/jenevelle-v5-hardware/run-wave2b2-controls.mjs": "7527efbb82d8cf32d29c70e21029ba31d97318421c9eb47e7e34ddfdf87c1d38",
+    "tools/jenevelle-v5-hardware/v5-native-webgpu-harness.mjs": "11c15f793039cdcb55019e9b4676f523230c121eec9ec5fcbc91f38235b9cc36",
+    "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline": "a5c3144833bd03662ea561f8aaffcc1ed4c4e47096ede8500061c536e7a17aaf",
+    "receipts/jenevelle-v5/n07/win-brave-v5-webgpu-receipt.json": "54101fdb3c6aecde6c91002b446f554600b80240bceaa81f77396d8b326fc241",
+    "receipts/jenevelle-v5/n07/captures/win_brave_v5_midnight_webgpu.png": "abc2073c05e4dcba15faac62316a1def4006df9740902ebc2235cf2ccb46fafc",
+    "receipts/jenevelle-v5/n07/captures/win_brave_v5_vellum_webgpu.png": "135cf1483388aedd6c312b46b2deb1c0804457c4734e7b772fa45f218f1a2db4",
+    "receipts/jenevelle-v5/n07/captures/win_brave_v5_after_device_loss_webgl2.png": "cf3ccd7b94882b5c25ffe0b2776e3459a5c57513b8fb35402e6827a2433665e7"
+  },
+  "live_windows_brave_hardware_summary": {
+    "receipt_path": "receipts/jenevelle-v5/n07/win-brave-v5-webgpu-receipt.json",
+    "receipt_sha256": "54101fdb3c6aecde6c91002b446f554600b80240bceaa81f77396d8b326fc241",
+    "execution_id": "exec-win11-brave-w3-1796622532079-2854544",
+    "browser_version": "Chrome/158.0.8127.108",
+    "verbatim_adapter_info": {
+      "has_gpu_api": true,
+      "adapter_present": true,
+      "is_fallback_adapter": false,
+      "vendor": "nvidia",
+      "architecture": "blackwell",
+      "device": "",
+      "description": ""
+    },
+    "adapter_limits": {
+      "maxBufferSize": 2147483648,
+      "maxTextureDimension2D": 16384,
+      "maxBindGroups": 4,
+      "maxSampledTexturesPerShaderStage": 48,
+      "maxSamplersPerShaderStage": 16
+    },
+    "host_graphics_corroboration": {
+      "source": "native_host_probe",
+      "gpu_model": "NVIDIA GeForce RTX 5090",
+      "pci_vendor_device": "0x10de:0x2b85",
+      "driver": "32.0.16.1692",
+      "graphics_backend": "D3D12 (Dawn WebGPU: enabled; ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.1692))"
+    },
+    "compiled_v5_bridge_sha256": "5e23490ea4c2196e85e1334058e6f12b45075ee70c30ca27c3823df3e6046989",
+    "astral_midnight": {
+      "evidence_class": "hardware_webgpu",
+      "wgsl_submissions_succeeded": 4,
+      "readbacks_succeeded": 2,
+      "non_bg_shaded_pixels": 32386,
+      "total_pixels": 147456,
+      "abi_absent_slot_sentinel_matched": true,
+      "screenshot_path": "receipts/jenevelle-v5/n07/captures/win_brave_v5_midnight_webgpu.png",
+      "screenshot_sha256": "abc2073c05e4dcba15faac62316a1def4006df9740902ebc2235cf2ccb46fafc",
+      "console_errors": 0,
+      "page_errors": 0,
+      "application_csp_violations": 0
+    },
+    "celestial_vellum": {
+      "evidence_class": "hardware_webgpu",
+      "wgsl_submissions_succeeded": 4,
+      "readbacks_succeeded": 2,
+      "non_bg_shaded_pixels": 32386,
+      "total_pixels": 147456,
+      "abi_absent_slot_sentinel_matched": true,
+      "screenshot_path": "receipts/jenevelle-v5/n07/captures/win_brave_v5_vellum_webgpu.png",
+      "screenshot_sha256": "135cf1483388aedd6c312b46b2deb1c0804457c4734e7b772fa45f218f1a2db4",
+      "console_errors": 0,
+      "page_errors": 0,
+      "application_csp_violations": 0
+    },
+    "real_device_destroy_recovery": {
+      "triggered_by_real_device_destroy": true,
+      "dawn_device_lost_reason": "destroyed",
+      "dawn_device_lost_message": "Device was destroyed.",
+      "retired_generation": 1,
+      "active_generation": 2,
+      "stale_gen1_refused": true,
+      "old_gen_submissions_after_cleanup": 0,
+      "old_canvas_webgl2_reuse_acquired": false,
+      "old_context_unconfigured": true,
+      "canvas_swapped": true,
+      "backend_after_loss": "webgl2",
+      "webgl2_gl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "webgl2_non_bg_pixels": 20234,
+      "snapshot_and_focus_preserved": true,
+      "preserved_focus_element_id": "btn-step-next",
+      "screenshot_path": "receipts/jenevelle-v5/n07/captures/win_brave_v5_after_device_loss_webgl2.png",
+      "screenshot_sha256": "cf3ccd7b94882b5c25ffe0b2776e3459a5c57513b8fb35402e6827a2433665e7",
+      "console_errors": 0,
+      "page_errors": 0,
+      "application_csp_violations": 0
+    },
+    "disposable_profile_teardown": {
+      "user_data_dir": "C:\\Users\\Public\\jenevelle-v5-webgpu-qa-w3-1796622532079-2854544",
+      "cdp_browser_close_sent": true,
+      "disposable_profile_removed": true,
+      "owner_profile_touched": false
+    }
+  },
+  "verification": {
+    "moon_check_test_info": {
+      "flags": "--frozen --deny-warn",
+      "memory_cap": "MemoryMax=5G MemorySwapMax=2G TasksMax=512",
+      "mbti_sha256": "76d935914f5dcba119c3e4db8677601927dbfff80c9312493e51f4084dba5d9f",
+      "targets": {
+        "js": { "check": "passed", "total": 12, "passed": 12, "failed": 0, "verdict": "passed" },
+        "native": { "check": "passed", "total": 12, "passed": 12, "failed": 0, "verdict": "passed" },
+        "wasm-gc": { "check": "passed", "total": 12, "passed": 12, "failed": 0, "verdict": "passed" }
+      }
+    },
+    "acceptance_runner_matrix": {
+      "script": "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline",
+      "SWB5-081": { "exit_code": 0, "verdict": "passed" },
+      "SWB5-082": { "exit_code": 0, "verdict": "passed" },
+      "SWB5-083": { "exit_code": 0, "verdict": "passed" },
+      "SWB5-084": { "exit_code": 0, "verdict": "passed" },
+      "SWB5-085": { "exit_code": 0, "verdict": "passed" },
+      "SWB5-086": { "exit_code": 0, "verdict": "passed" },
+      "SWB5-087": { "exit_code": 0, "verdict": "passed" },
+      "SWB5-088": { "exit_code": 0, "verdict": "passed" }
+    }
+  },
+  "hygiene": {
+    "python_files_in_grants": 0,
+    "moon_pkg_json_in_grants": 0,
+    "wd_attr_002_hits": 0,
+    "obligations_v5_mars_pinned": false,
+    "owner_profile_touched": false,
+    "scratch_dir_cleaned": "/home/charl/.cache/ai-scratch/v5-w3-n07",
+    "scratch_freed_mib": 26.24
+  }
+}

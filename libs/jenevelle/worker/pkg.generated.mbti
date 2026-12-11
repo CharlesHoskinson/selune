@@ -1,0 +1,256 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/worker"
+
+import {
+  "hoskinson/jenevelle/wasm_bridge/arena",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const CANONICAL_CHUNK_BYTES : Int32 = 24588
+
+pub const WIRE_REQUEST_BYTES : Int32 = 52
+
+pub const WORKER_ABI_VERSION : String = "selune.web.v3/3"
+
+pub const WORKER_DEFAULT_MAX_RETRIES : Int32 = 3
+
+pub const WORKER_ENVELOPE_BYTES : Int32 = 24604
+
+pub const WORKER_MAX_CONSECUTIVE_TIMEOUTS : Int32 = 3
+
+pub const WORKER_MAX_IN_FLIGHT : Int32 = 4
+
+pub const WORKER_REQUEST_DEADLINE_MS : Int64 = 4000
+
+pub const WORKER_SCHEMA_VERSION : Int32 = 1
+
+pub const WORKER_VOXEL_BYTES : Int32 = 24576
+
+pub fn decode_wire_reply(Bytes) -> Result[WorkerReplyMsg, WorkerError]
+
+pub fn decode_wire_request(Bytes) -> Result[WorkerRequestTag, WorkerError]
+
+pub fn encode_wire_chunk_reply(WorkerRequestTag, Bytes) -> Bytes
+
+pub fn encode_wire_crash(String) -> Bytes
+
+pub fn encode_wire_handshake(WorkerHandshake) -> Bytes
+
+pub fn encode_wire_job_error(WorkerRequestTag, String) -> Bytes
+
+pub fn encode_wire_request(WorkerRequestTag) -> Bytes
+
+pub fn encode_worker_envelope(Int32, Int32, Int64, Int32, Int32, Bytes) -> Result[Bytes, WorkerError]
+
+pub fn validate_handshake(WorkerModuleConfig, WorkerHandshake) -> Result[Unit, WorkerError]
+
+pub fn validate_module_config(WorkerModuleConfig) -> Result[Unit, WorkerError]
+
+pub fn validate_worker_envelope(Bytes, Int32, Int32, UInt64, Int32, Int32) -> Result[WorkerEnvelopeHeader, WorkerError]
+
+pub fn worker_self_install_handler(Int32, (Bytes) -> Bytes?) -> Result[Unit, WorkerError]
+
+pub fn worker_self_is_host_available() -> Bool
+
+pub fn worker_self_post_bytes(@arena.StagingArena, Int32, Bytes) -> Result[Unit, WorkerError]
+
+pub fn worker_self_post_crash(Int32, String) -> Result[Unit, WorkerError]
+
+// Errors
+
+// Types and methods
+pub struct BrowserWorkerPort {
+  // private fields
+}
+pub fn BrowserWorkerPort::attach_bridge_ops(Self, WorkerBridgeV3Ops) -> Unit
+pub fn BrowserWorkerPort::bootstrap(Self, Int32) -> Unit
+pub fn BrowserWorkerPort::dispose_port(Self) -> Unit
+pub fn BrowserWorkerPort::is_live(Self) -> Bool
+pub fn BrowserWorkerPort::new_headless(@arena.StagingArena) -> Self
+pub fn BrowserWorkerPort::push_inbound_wire_bytes(Self, UInt32, Bytes) -> Unit
+pub fn BrowserWorkerPort::push_runtime_error(Self, UInt32, String) -> Unit
+pub impl WorkerPort for BrowserWorkerPort
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct ChunkKey {
+  cx : Int32
+  cz : Int32
+}
+
+pub struct MockWorkerPort {
+  // private fields
+}
+pub fn MockWorkerPort::advance_ms(Self, Int64) -> Unit
+pub fn MockWorkerPort::deliver_chunk_payload(Self, UInt32, WorkerRequestTag, TransferBytes) -> Unit
+pub fn MockWorkerPort::deliver_crash(Self, UInt32, String) -> Unit
+pub fn MockWorkerPort::deliver_handshake(Self, UInt32, WorkerHandshake) -> Unit
+pub fn MockWorkerPort::deliver_job_error(Self, UInt32, WorkerRequestTag, String) -> Unit
+pub fn MockWorkerPort::deliver_valid_chunk(Self, UInt32, WorkerRequestTag, fill_byte? : Byte) -> Unit
+pub fn MockWorkerPort::new(auto_handshake? : Bool) -> Self
+pub fn MockWorkerPort::posted_requests(Self) -> Array[PostedWorkerRequest]
+pub fn MockWorkerPort::set_fail_next_spawn(Self, String?) -> Unit
+pub fn MockWorkerPort::terminated_generations(Self) -> Array[UInt32]
+pub impl WorkerPort for MockWorkerPort
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PendingJob {
+  cx : Int32
+  cz : Int32
+  residency : UInt64
+  seed_lo : Int32
+  seed_hi : Int32
+  gen_ver : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PoolMetrics {
+  mut posted : Int32
+  mut completed : Int32
+  mut timed_out : Int32
+  mut stale_discarded : Int32
+  mut peak_in_flight : Int32
+  mut targeted_fallbacks : Int32
+  mut bounded_dead_fallbacks : Int32
+  mut respawns : Int32
+}
+pub fn PoolMetrics::empty() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PostedWorkerRequest {
+  worker_gen : UInt32
+  tag : WorkerRequestTag
+  had_transfer : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Settlement {
+  Published(WorkerRequestTag, Bytes)
+  TimedOut(WorkerRequestTag, Bool)
+  Failed(WorkerRequestTag, WorkerError)
+  Requeued(WorkerRequestTag, Int32)
+  TargetedFallback(ChunkKey, UInt64, WorkerError)
+  DiscardedStale(WorkerRequestTag, String)
+  CancelledByWorldSwitch(WorkerRequestTag)
+}
+
+pub struct TransferBytes {
+  // private fields
+}
+pub fn TransferBytes::byte_length(Self) -> Int32
+pub fn TransferBytes::is_transferred(Self) -> Bool
+pub fn TransferBytes::new(Bytes) -> Self
+pub fn TransferBytes::peek_bytes(Self) -> Result[Bytes, WorkerError]
+pub fn TransferBytes::release(Self) -> Unit
+pub fn TransferBytes::take_transfer(Self) -> Result[Bytes, WorkerError]
+
+pub(all) struct WorkerBridgeV3Ops {
+  spawn_arena : (Int32, Int32, Int32) -> Int32
+  post_arena : (Int32, Int32, Int32, Int32) -> Int32
+  terminate_handle : (Int32, Int32) -> Unit
+  now_ms : (Int32) -> Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkerEnvelopeHeader {
+  cx : Int32
+  cz : Int32
+  residency : Int64
+  seed_lo : Int32
+  seed_hi : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerError {
+  InvalidModuleUrl(String)
+  HandshakeMismatch(String)
+  WorkerUnavailable(String)
+  WorkerCrashed(String)
+  RequestTimedOut(UInt64)
+  UseAfterTransfer
+  BadEnvelopeLength(Int32)
+  BadEnvelopeMagic
+  EnvelopeTagMismatch(String)
+  PoolSaturated
+  WorldReplaced(UInt64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkerHandshake {
+  abi_version : String
+  module_id : String
+  bundle_digest : String
+  schema_version : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerLifecycle {
+  Idle
+  Starting
+  Ready
+  Unavailable(String)
+  Terminated
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkerModuleConfig {
+  pinned_url : String
+  expected_digest : String
+  abi_version : String
+  schema_version : Int32
+}
+
+pub struct WorkerPool {
+  // private fields
+}
+pub fn WorkerPool::consecutive_timeouts(Self) -> Int32
+pub fn WorkerPool::enqueue_chunk(Self, Int32, Int32, UInt64, Int32, Int32, Int32) -> Result[Bool, WorkerError]
+pub fn WorkerPool::evict_chunk(Self, Int32, Int32) -> Unit
+pub fn WorkerPool::in_flight_count(Self) -> Int32
+pub fn WorkerPool::is_available(Self) -> Bool
+pub fn WorkerPool::lifecycle(Self) -> WorkerLifecycle
+pub fn WorkerPool::mark_loaded(Self, Int32, Int32, UInt64) -> Unit
+pub fn WorkerPool::metrics(Self) -> PoolMetrics
+pub fn WorkerPool::new(&WorkerPort, WorkerModuleConfig, max_retries? : Int32) -> Self
+pub fn WorkerPool::pending_count(Self) -> Int32
+pub fn WorkerPool::pump_dispatch(Self) -> Int32
+pub fn WorkerPool::replace_world(Self) -> Array[Settlement]
+pub fn WorkerPool::respawn(Self) -> Result[Unit, WorkerError]
+pub fn WorkerPool::start(Self) -> Result[Unit, WorkerError]
+pub fn WorkerPool::take_dead_worker_fallbacks(Self, Int32) -> Array[PendingJob]
+pub fn WorkerPool::take_requeue_keys(Self) -> Array[(ChunkKey, UInt64)]
+pub fn WorkerPool::take_targeted_fallbacks(Self) -> Array[ChunkKey]
+pub fn WorkerPool::tick(Self) -> Array[Settlement]
+pub fn WorkerPool::worker_gen(Self) -> UInt32
+pub fn WorkerPool::world_epoch(Self) -> UInt64
+
+pub(all) enum WorkerReplyMsg {
+  HandshakeReply(WorkerHandshake)
+  ChunkPayload(WorkerRequestTag, TransferBytes)
+  JobError(WorkerRequestTag, String)
+  RuntimeCrash(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkerRequestTag {
+  worker_gen : UInt32
+  req_id : UInt64
+  world_epoch : UInt64
+  cx : Int32
+  cz : Int32
+  residency : UInt64
+  seed_lo : Int32
+  seed_hi : Int32
+  gen_ver : Int32
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait WorkerPort {
+  fn spawn(Self, WorkerModuleConfig) -> Result[UInt32, WorkerError]
+  fn post_request(Self, UInt32, WorkerRequestTag, TransferBytes?) -> Result[Unit, WorkerError]
+  fn drain_messages(Self) -> Array[(UInt32, WorkerReplyMsg)]
+  fn terminate(Self, UInt32) -> Unit
+  fn now_ms(Self) -> Int64
+}

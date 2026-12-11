@@ -1,0 +1,505 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/webgl2"
+
+import {
+  "hoskinson/jenevelle/wasm_bridge/arena",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const GLB_CHUNK_BIN : UInt32 = 0x004E4942
+
+pub const GLB_CHUNK_JSON : UInt32 = 0x4E4F534A
+
+pub const GLB_INTERLEAVED_STRIDE : Int32 = 36
+
+pub const GLB_MAGIC : UInt32 = 0x46546C67
+
+pub const GL_ARRAY_BUFFER : Int32 = 0x8892
+
+pub const GL_DEPTH24_STENCIL8 : Int32 = 0x88F0
+
+pub const GL_DEPTH_BUFFER_BIT : Int32 = 0x0100
+
+pub const GL_DYNAMIC_DRAW : Int32 = 0x88E8
+
+pub const GL_ELEMENT_ARRAY_BUFFER : Int32 = 0x8893
+
+pub const GL_FLOAT : Int32 = 0x1406
+
+pub const GL_FRAMEBUFFER_COMPLETE : Int32 = 0x8CD5
+
+pub const GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT : Int32 = 0x8CD6
+
+pub const GL_LINEAR : Int32 = 0x2601
+
+pub const GL_NEAREST : Int32 = 0x2600
+
+pub const GL_RGBA16F : Int32 = 0x881A
+
+pub const GL_RGBA8 : Int32 = 0x8058
+
+pub const GL_STATIC_DRAW : Int32 = 0x88E4
+
+pub const GL_STREAM_DRAW : Int32 = 0x88E0
+
+pub const GL_TRIANGLES : Int32 = 0x0004
+
+pub const GL_UNSIGNED_INT : Int32 = 0x1405
+
+pub const GL_UNSIGNED_SHORT : Int32 = 0x1403
+
+pub const MAX_DYNAMIC_POINT_LIGHTS : Int32 = 16
+
+pub const MAX_VFX_PARTICLES : Int32 = 512
+
+pub const PACKED_VERTEX_STRIDE : Int32 = 8
+
+pub const PACKED_VERTEX_WORDS : Int32 = 2
+
+pub fn[P : WebGL2Port] bind_packed_v1_terrain(P, GpuHandle, GpuHandle, Int32) -> Result[Unit, GlError]
+
+pub fn check_byte_range(Int32, Int32, Int32, String) -> Result[Unit, GlError]
+
+pub fn parse_glb(Bytes) -> Result[GlbAsset, GlbError]
+
+pub fn[P : WebGL2Port] resolve_declared_uniforms(P, GpuHandle, Array[String]) -> Result[Map[String, GpuHandle], GlError]
+
+pub fn[P : WebGL2Port] upload_glb_asset(P, String, GlbAsset) -> Result[GlbGpuAsset, GlError]
+
+pub fn validate_rig_nodes(GlbAsset, String, Array[GlbRigPartSpec]) -> Result[Array[Int32], GlbError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AllocStats {
+  mut frame_allocs : Int32
+  mut arena_copies : Int32
+  mut subarray_views : Int32
+  mut draw_calls : Int32
+  mut instanced_draws : Int32
+  mut total_instances : Int32
+}
+pub fn AllocStats::new() -> Self
+pub fn AllocStats::reset(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BloomMode {
+  FloatRtBloom
+  AdditiveFallback
+}
+
+pub struct BloomPipeline {
+  mut mode : BloomMode
+  mut scene_fbo : GpuHandle?
+  mut color_tex : GpuHandle?
+  mut depth_rbo : GpuHandle?
+  mut width : Int32
+  mut height : Int32
+  mut additive_glow_enabled : Bool
+  mut lazy_pending : Bool
+}
+pub fn[P : WebGL2Port] BloomPipeline::configure(Self, P, Int32, Int32) -> BloomMode
+pub fn[P : WebGL2Port] BloomPipeline::ensure_allocated(Self, P) -> BloomMode
+pub fn BloomPipeline::is_additive_glow_enabled(Self) -> Bool
+pub fn BloomPipeline::is_allocated(Self) -> Bool
+pub fn BloomPipeline::mode(Self) -> BloomMode
+pub fn BloomPipeline::new() -> Self
+pub fn BloomPipeline::prepare_lazy(Self, Int32, Int32) -> Unit
+pub fn[P : WebGL2Port] BloomPipeline::release(Self, P) -> Unit
+pub fn BloomPipeline::scene_fbo(Self) -> GpuHandle?
+pub fn[P : WebGL2Port] BloomPipeline::transfer_depth(Self, P, GpuHandle?) -> Result[Unit, GlError]
+
+pub struct BrowserWebGL2Port {
+  // private fields
+}
+pub fn BrowserWebGL2Port::attach_context_listeners(Self, () -> Unit, (Int32) -> Unit) -> Bool
+pub fn BrowserWebGL2Port::attach_host_bridge(Self, GlHostBridge) -> Unit
+pub fn BrowserWebGL2Port::begin_scene_pass(Self, Double, Double, Double) -> Unit
+pub fn BrowserWebGL2Port::bind_pos_norm_vao(Self, GpuHandle, GpuHandle) -> Bool
+pub fn BrowserWebGL2Port::bind_pos_uv_norm_vao(Self, GpuHandle, GpuHandle) -> Bool
+pub fn BrowserWebGL2Port::bind_texture_unit(Self, Int32, GpuHandle) -> Unit
+pub fn BrowserWebGL2Port::bootstrap(Self, Int32, Int32) -> Unit
+pub fn BrowserWebGL2Port::clear_depth(Self) -> Unit
+pub fn BrowserWebGL2Port::dispose_port(Self) -> Unit
+pub fn BrowserWebGL2Port::draw_arrays_bound(Self, GpuHandle, Int32, Int32, Int32) -> Unit
+pub fn BrowserWebGL2Port::draw_elements_bound(Self, GpuHandle, Int32, Int32, Int32, Int32) -> Unit
+pub fn BrowserWebGL2Port::has_bound_texture_2d(Self, Int32) -> Bool
+pub fn BrowserWebGL2Port::is_live(Self) -> Bool
+pub fn BrowserWebGL2Port::last_gl_error(Self) -> Int32
+pub fn BrowserWebGL2Port::new_headless(@arena.StagingArena) -> Self
+pub fn BrowserWebGL2Port::on_context_lost(Self) -> Unit
+pub fn BrowserWebGL2Port::on_context_restored(Self) -> Int32
+pub fn BrowserWebGL2Port::program_has_active_uniform(Self, GpuHandle, String) -> Bool
+pub fn BrowserWebGL2Port::register_canvas_by_id(Self, String) -> Int32
+pub fn BrowserWebGL2Port::registry_counts(Self) -> RegistryCounts
+pub fn BrowserWebGL2Port::registry_object_count(Self) -> Int32
+pub fn BrowserWebGL2Port::renderer_info(Self) -> String
+pub fn BrowserWebGL2Port::set_blend_mode(Self, Int32) -> Unit
+pub fn BrowserWebGL2Port::set_depth_cull(Self, Bool, Bool) -> Unit
+pub fn BrowserWebGL2Port::set_viewport(Self, Int32, Int32, Int32, Int32) -> Unit
+pub fn BrowserWebGL2Port::unbind_texture_unit(Self, Int32) -> Unit
+pub fn BrowserWebGL2Port::uniform_1f(Self, GpuHandle, Double) -> Unit
+pub fn BrowserWebGL2Port::uniform_1i(Self, GpuHandle, Int32) -> Unit
+pub fn BrowserWebGL2Port::uniform_2f(Self, GpuHandle, Double, Double) -> Unit
+pub fn BrowserWebGL2Port::uniform_3f(Self, GpuHandle, Double, Double, Double) -> Unit
+pub fn BrowserWebGL2Port::uniform_4f(Self, GpuHandle, Double, Double, Double, Double) -> Unit
+pub fn BrowserWebGL2Port::uniform_mat4_from_arena(Self, GpuHandle, Int32) -> Unit
+pub fn BrowserWebGL2Port::use_program(Self, GpuHandle) -> Unit
+pub impl WebGL2Port for BrowserWebGL2Port
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ContextError {
+  WebGL2Unavailable
+  StencilUnavailable
+  DepthUnavailable
+  ContextLost
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContextProfile {
+  alpha : Bool
+  antialias : Bool
+  depth : Bool
+  stencil : Bool
+  premultiplied_alpha : Bool
+  preserve_drawing_buffer : Bool
+  require_webgl2 : Bool
+}
+pub fn ContextProfile::selunecraft_v3() -> Self
+
+pub struct FrameScratch {
+  bytes : FixedArray[Byte]
+  capacity : Int32
+  mut active_len : Int32
+}
+pub fn FrameScratch::active_length(Self) -> Int32
+pub fn FrameScratch::append_bytes(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, GlError]
+pub fn FrameScratch::byte_capacity(Self) -> Int32
+pub fn FrameScratch::new(Int32) -> Self
+pub fn FrameScratch::reset(Self) -> Unit
+pub fn FrameScratch::write_f32_le(Self, Int32, Float) -> Result[Unit, GlError]
+pub fn FrameScratch::write_u32_le(Self, Int32, UInt32) -> Result[Unit, GlError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GlError {
+  ContextLost
+  StaleHandle(GpuHandle)
+  WrongContext(Int32, Int32)
+  WrongHandleKind
+  CapabilityDenied(String)
+  UnknownUniform(String)
+  OutOfBounds(String)
+  BadPackedLayout(String)
+  IncompleteFramebuffer(Int32)
+  InvalidBlitSource(String)
+  AllocFailed(String)
+  ProgramLinkFailed(String)
+  InvalidArg(String)
+}
+
+pub(all) struct GlHostBridge {
+  open_webgl2 : (Int32, Int32, Bool) -> Int32
+  is_lost : (Int32, Int32) -> Bool
+  has_extension_arena : (Int32, Int32, Int32, Int32) -> Bool
+  create_buffer : (Int32, Int32) -> Int32
+  delete_buffer : (Int32, Int32, Int32) -> Unit
+  bind_buffer : (Int32, Int32, Int32, Int32) -> Unit
+  buffer_data_arena : (Int32, Int32, Int32, Int32, Int32, Int32) -> Int32
+  buffer_sub_data_arena : (Int32, Int32, Int32, Int32, Int32, Int32) -> Int32
+  create_vao : (Int32, Int32) -> Int32
+  delete_vao : (Int32, Int32, Int32) -> Unit
+  bind_vao : (Int32, Int32, Int32) -> Unit
+  enable_attrib : (Int32, Int32, Int32) -> Unit
+  attrib_pointer : (Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32) -> Unit
+  attrib_i_pointer : (Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+  create_shader : (Int32, Int32, Int32) -> Int32
+  shader_source_arena : (Int32, Int32, Int32, Int32, Int32) -> Int32
+  compile_shader : (Int32, Int32, Int32) -> Int32
+  create_program : (Int32, Int32) -> Int32
+  attach_shader : (Int32, Int32, Int32, Int32) -> Unit
+  link_program : (Int32, Int32, Int32) -> Int32
+  use_program : (Int32, Int32, Int32) -> Unit
+  get_uniform_location_arena : (Int32, Int32, Int32, Int32, Int32) -> Int32
+  create_texture : (Int32, Int32) -> Int32
+  delete_texture : (Int32, Int32, Int32) -> Unit
+  active_texture : (Int32, Int32, Int32) -> Unit
+  bind_texture : (Int32, Int32, Int32, Int32) -> Unit
+  tex_image_2d_arena : (Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Int32
+  tex_parameter_i : (Int32, Int32, Int32, Int32, Int32) -> Unit
+  create_framebuffer : (Int32, Int32) -> Int32
+  delete_framebuffer : (Int32, Int32, Int32) -> Unit
+  bind_framebuffer : (Int32, Int32, Int32, Int32) -> Unit
+  framebuffer_texture_2d : (Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+  check_framebuffer_status : (Int32, Int32, Int32) -> Int32
+  blit_framebuffer : (Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+  viewport : (Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+  clear_color : (Int32, Int32, Double, Double, Double, Double) -> Unit
+  clear : (Int32, Int32, Int32) -> Unit
+  enable : (Int32, Int32, Int32) -> Unit
+  disable : (Int32, Int32, Int32) -> Unit
+  depth_mask : (Int32, Int32, Bool) -> Unit
+  blend_func : (Int32, Int32, Int32, Int32) -> Unit
+  uniform_1i : (Int32, Int32, Int32, Int32) -> Unit
+  uniform_1f : (Int32, Int32, Int32, Double) -> Unit
+  uniform_f32v_arena : (Int32, Int32, Int32, Int32, Int32, Int32) -> Int32
+  uniform_mat4_arena : (Int32, Int32, Int32, Int32, Int32) -> Int32
+  draw_arrays : (Int32, Int32, Int32, Int32, Int32) -> Unit
+  draw_arrays_instanced : (Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+  draw_elements : (Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+}
+
+pub(all) struct GlbAsset {
+  meshes : Array[GlbPrimitive]
+  mesh_prim_ranges : Array[(Int32, Int32)]
+  nodes : Array[GlbNode]
+  total_triangles : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GlbError {
+  BadMagic
+  UnsupportedVersion(UInt32)
+  TruncatedChunk(Int32)
+  BadAlignment(Int32)
+  InvalidJson(String)
+  UnsupportedExtension(String)
+  ExternalBuffer
+  OutOfBounds(String)
+  BadAttributeFormat(String)
+  NonFiniteFloat(String)
+  ColorOutOfRange(String)
+  IndexOutOfRange(Int32, Int32)
+  RigMismatch(String)
+}
+
+pub(all) struct GlbGpuAsset {
+  id : String
+  asset : GlbAsset
+  primitives : Array[GlbGpuPrimitive]
+  ctx_gen : Int32
+}
+
+pub(all) struct GlbGpuPrimitive {
+  vao : GpuHandle
+  vbo : GpuHandle
+  ibo : GpuHandle
+  vertex_count : Int32
+  index_count : Int32
+  triangle_count : Int32
+}
+
+pub struct GlbGpuRegistry {
+  assets : Map[String, GlbGpuAsset]
+}
+pub fn GlbGpuRegistry::count(Self) -> Int32
+pub fn GlbGpuRegistry::get(Self, String) -> GlbGpuAsset?
+pub fn GlbGpuRegistry::new() -> Self
+pub fn[P : WebGL2Port] GlbGpuRegistry::register_parsed(Self, P, String, GlbAsset) -> Result[GlbGpuAsset, GlError]
+pub fn[P : WebGL2Port] GlbGpuRegistry::restore_all(Self, P) -> Result[Int32, GlError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GlbNode {
+  name : String
+  parent : Int32
+  mesh : Int32
+  translation : (Float, Float, Float)
+}
+
+pub(all) struct GlbPrimitive {
+  vertices : FixedArray[Byte]
+  indices : FixedArray[Byte]
+  vertex_count : Int32
+  index_count : Int32
+  triangle_count : Int32
+  bounds_min : (Float, Float, Float)
+  bounds_max : (Float, Float, Float)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GlbRigPartSpec {
+  name : String
+  parent : String
+  rest_offset : (Float, Float, Float)
+  pivot_only : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GpuHandle {
+  ctx_id : Int32
+  ctx_gen : Int32
+  slot : Int32
+  slot_gen : Int32
+  kind : HandleKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HandleKind {
+  Buffer
+  Vao
+  Shader
+  Program
+  Texture
+  Renderbuffer
+  Framebuffer
+  UniformLoc
+}
+
+pub struct InstancedBatchSubmitter {
+  max_batches : Int32
+  max_instances : Int32
+  bytes_per_instance : Int32
+  batch_keys : FixedArray[Int32]
+  batch_counts : FixedArray[Int32]
+  batch_starts : FixedArray[Int32]
+  instance_ids : FixedArray[Int32]
+  instance_batches : FixedArray[Int32]
+  scratch : FrameScratch
+  mut batch_count : Int32
+  mut instance_count : Int32
+}
+pub fn InstancedBatchSubmitter::active_batch_count(Self) -> Int32
+pub fn InstancedBatchSubmitter::active_instance_count(Self) -> Int32
+pub fn InstancedBatchSubmitter::batch_instance_count(Self, Int32) -> Int32
+pub fn InstancedBatchSubmitter::begin_frame(Self) -> Unit
+pub fn[P : WebGL2Port] InstancedBatchSubmitter::flush(Self, P, GpuHandle, GpuHandle, GpuHandle, Int32) -> Result[Int32, GlError]
+pub fn InstancedBatchSubmitter::new(Int32, Int32, Int32) -> Self
+pub fn InstancedBatchSubmitter::submit(Self, Int32, Int32, FixedArray[Byte], Int32) -> Result[Unit, GlError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MockOp {
+  OpenContext(ContextProfile)
+  Create(GpuHandle)
+  Delete(GpuHandle)
+  BufferData(GpuHandle, Int32, Int32)
+  BufferSubData(GpuHandle, Int32, Int32, Int32)
+  BindPackedUvec2(GpuHandle, GpuHandle, Int32, Int32, Int32, Bool)
+  BindGlbVao(GpuHandle, GpuHandle, GpuHandle, Int32)
+  UploadRgba8Texture(GpuHandle, Int32, Int32, Int32)
+  DrawArraysInstanced(GpuHandle, GpuHandle, Int32, Int32, Int32, Int32)
+  DrawElementsInstanced(GpuHandle, GpuHandle, Int32, Int32, Int32, Int32, Int32)
+  BlitDepth(GpuHandle, GpuHandle?, Int32, Int32, Int32, Int32)
+  ContextLost(Int32)
+  ContextRestored(Int32)
+}
+
+pub struct MockWebGL2 {
+  ctx_id : Int32
+  mut ctx_gen : Int32
+  mut opened : Bool
+  mut lost : Bool
+  mut deny_webgl2 : Bool
+  mut deny_stencil : Bool
+  mut deny_depth : Bool
+  mut float_color_buffer : Bool
+  mut fail_next_alloc : Bool
+  mut force_incomplete_fbo : Bool
+  mut opened_profile : ContextProfile?
+  free_slots : Array[Int32]
+  ops : Array[MockOp]
+  stats : AllocStats
+  // private fields
+}
+pub fn MockWebGL2::clear_ops(Self) -> Unit
+pub fn MockWebGL2::live_resource_count(Self) -> Int32
+pub fn MockWebGL2::new(ctx_id? : Int32) -> Self
+pub fn MockWebGL2::opened_profile(Self) -> ContextProfile?
+pub fn MockWebGL2::recorded_ops(Self) -> Array[MockOp]
+pub fn MockWebGL2::set_deny_depth(Self, Bool) -> Unit
+pub fn MockWebGL2::set_deny_stencil(Self, Bool) -> Unit
+pub fn MockWebGL2::set_deny_webgl2(Self, Bool) -> Unit
+pub fn MockWebGL2::set_fail_next_alloc(Self, Bool) -> Unit
+pub fn MockWebGL2::set_float_color_buffer(Self, Bool) -> Unit
+pub fn MockWebGL2::set_force_incomplete_fbo(Self, Bool) -> Unit
+pub fn MockWebGL2::simulate_context_loss(Self) -> Unit
+pub fn MockWebGL2::simulate_context_restore(Self) -> Int32
+pub impl WebGL2Port for MockWebGL2
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RegistryCounts {
+  canvases : Int32
+  contexts : Int32
+  objects : Int32
+  program_uniform_sets : Int32
+  context_listeners : Int32
+}
+pub fn RegistryCounts::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScenePass {
+  Sky
+  Opaque
+  Glass
+  Cutout
+  Decals
+  Viewmodel
+  Moonglows
+  ShrineBeacons
+  AdditiveGlow
+  BloomComposite
+}
+
+pub(all) struct SubchunkGpuEntry {
+  vao : GpuHandle
+  vbo : GpuHandle
+  vertex_count : Int32
+  byte_len : Int32
+  payload : FixedArray[Byte]
+}
+
+pub struct SubchunkGpuStore {
+  entries : Map[SubchunkKey, SubchunkGpuEntry]
+  mut active_ctx_gen : Int32
+}
+pub fn[P : WebGL2Port] SubchunkGpuStore::clear_all(Self, P) -> Int32
+pub fn[P : WebGL2Port] SubchunkGpuStore::evict_chunk(Self, P, Int32, Int32) -> Int32
+pub fn SubchunkGpuStore::get(Self, SubchunkKey) -> SubchunkGpuEntry?
+pub fn SubchunkGpuStore::new() -> Self
+pub fn[P : WebGL2Port] SubchunkGpuStore::replace_subchunk(Self, P, SubchunkKey, FixedArray[Byte], Int32, Int32, Int32) -> Result[Unit, GlError]
+pub fn SubchunkGpuStore::resident_count(Self) -> Int32
+pub fn[P : WebGL2Port] SubchunkGpuStore::restore_all(Self, P, Int32) -> Result[Int32, GlError]
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct SubchunkKey {
+  cx : Int32
+  sy : Int32
+  cz : Int32
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait WebGL2Port {
+  fn open_context(Self, ContextProfile) -> Result[Int32, ContextError]
+  fn context_id(Self) -> Int32
+  fn context_generation(Self) -> Int32
+  fn is_context_lost(Self) -> Bool
+  fn has_float_color_buffer(Self) -> Bool
+  fn create_buffer(Self) -> Result[GpuHandle, GlError]
+  fn delete_buffer(Self, GpuHandle) -> Result[Unit, GlError]
+  fn create_vao(Self) -> Result[GpuHandle, GlError]
+  fn delete_vao(Self, GpuHandle) -> Result[Unit, GlError]
+  fn create_program(Self, String, String, Array[String]) -> Result[GpuHandle, GlError]
+  fn delete_program(Self, GpuHandle) -> Result[Unit, GlError]
+  fn create_texture(Self, Int32, Int32, Int32) -> Result[GpuHandle, GlError]
+  fn delete_texture(Self, GpuHandle) -> Result[Unit, GlError]
+  fn create_renderbuffer(Self, Int32, Int32, Int32) -> Result[GpuHandle, GlError]
+  fn delete_renderbuffer(Self, GpuHandle) -> Result[Unit, GlError]
+  fn create_framebuffer(Self) -> Result[GpuHandle, GlError]
+  fn delete_framebuffer(Self, GpuHandle) -> Result[Unit, GlError]
+  fn get_uniform_location(Self, GpuHandle, String) -> Result[GpuHandle, GlError]
+  fn buffer_data_bytes(Self, GpuHandle, Int32, FixedArray[Byte], Int32, Int32, Int32) -> Result[Unit, GlError]
+  fn buffer_sub_data_bytes(Self, GpuHandle, Int32, Int32, FixedArray[Byte], Int32, Int32) -> Result[Unit, GlError]
+  fn bind_packed_terrain_uvec2(Self, GpuHandle, GpuHandle, Int32, Int32, Int32, Bool) -> Result[Unit, GlError]
+  fn bind_interleaved_glb_vao(Self, GpuHandle, GpuHandle, GpuHandle, Int32) -> Result[Unit, GlError]
+  fn upload_rgba8_texture(Self, GpuHandle, Int32, Int32, FixedArray[Byte], Int32, Int32) -> Result[Unit, GlError]
+  fn draw_arrays_instanced(Self, GpuHandle, GpuHandle, Int32, Int32, Int32, Int32) -> Result[Unit, GlError]
+  fn draw_elements_instanced(Self, GpuHandle, GpuHandle, Int32, Int32, Int32, Int32, Int32) -> Result[Unit, GlError]
+  fn attach_depth_stencil(Self, GpuHandle, GpuHandle) -> Result[Unit, GlError]
+  fn attach_color_texture(Self, GpuHandle, GpuHandle, Bool) -> Result[Unit, GlError]
+  fn check_framebuffer_complete(Self, GpuHandle) -> Result[Unit, GlError]
+  fn blit_depth(Self, GpuHandle, GpuHandle?, Int32, Int32, Int32, Int32) -> Result[Unit, GlError]
+  fn alloc_stats(Self) -> AllocStats
+  fn reset_frame_stats(Self) -> Unit
+}

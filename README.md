@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  Latest release: <a href="https://github.com/CharlesHoskinson/selune/releases/tag/v0.4.0">v0.4.0</a>, with <a href="#silverfire">Silverfire</a>
+  Latest release: <a href="https://github.com/CharlesHoskinson/selune/releases/tag/v0.6.0">v0.6.0</a> (<a href="docs/SELUNE-V060-RELEASE-NOTES.md">Starlight Depth</a>), with Jenevelle v5 PBR, 2D Parallax, and <a href="#silverfire">Silverfire</a>
 </p>
 
 <p align="center">
@@ -88,7 +88,9 @@ The agent workflow needs Git 2.38 or later, Node.js 26.13.1, bubblewrap 0.13.1, 
 
 The doctor prints the lock digest and one line per tool, grouped in tiers. Tier 0 is the MoonBit toolchain, Tier 1 adds the agent workflow tools, and Tier 2 adds the formal proof tools. The strict check fails when a required Tier 0 or Tier 1 tool is missing. It also fails when `moonc`, Node.js or bubblewrap differs from its pin.
 
-For each failure the doctor prints the fix under `Actionable next steps`. When your distribution's `/usr/bin/node` is older than the pin, the fix puts the pinned Node.js first on `PATH`, for example with `mise use node@26.13.1`. A ready machine ends with a line such as `Summary: Tier 0=READY | Tier 1=READY | Tier 2=OPTIONAL | Vendors=0/3`. The vendor count covers optional grammar repositories and does not change the result.
+For each failure the doctor prints the fix under `Actionable next steps`. When your distribution's `/usr/bin/node` is older than the pin, the fix puts the pinned Node.js first on `PATH`, for example with `mise use node@26.13.1`. A machine ready for the agent workflow ends with a line such as `Summary: Tier 0=READY | Tier 1=READY | Tier 2=NEEDS SETUP | Vendors=0/3`. The vendor count covers optional grammar repositories and does not change the result.
+
+Tier 2 is optional for the agent workflow, and its label uses the same words in the tier header and in the summary: `READY`, `NEEDS SETUP` when one of its own checks fails, or `BLOCKED (Tier 1)` when its own checks pass but Tier 0 or Tier 1 does not. Only `--strict-tier 2` turns an unready Tier 2 into a failing exit code. The `quint-veil` check is ready only when `spec/.lake` exists and the bootstrap receipt `spec/.lake/selune-formal-bootstrap.json` records a passed Veil import for the current Lean version, `spec/lean-toolchain` and `spec/lake-manifest.json`. Run `./bin/selune spec-build` to build `spec/` in a 12G memory-capped scope and write that receipt; it refuses to start while the disk governor's `STOP` flag exists. The `lean` check reports the Lean that `spec/` resolves, and `lean-on-path` reports the Lean on your own `PATH`, which tools run outside `spec/` use. The `smt-solvers` check warns when Z3 or CVC5 differs from its `toolchain.lock` pin, because `moon prove` then refuses to run.
 
 ### Run the tests
 
@@ -719,7 +721,7 @@ The command `./bin/selune mars` builds and runs the native MoonBit binary with t
 
 The mode `check --exercise` runs Level 1. It requires `quint --version` to equal the pinned version, compiles the model, compares the IR's SHA-256 with the pin, and model-checks each declared mutant against every listed invariant. The run fails with "mutant matrix mismatch" unless each mutant violates exactly its declared set. A requirement that names an evidence block in USES fails with MARS-E020. A `proof veil` row must have `scope model`, and MARS-E047 rejects one at implementation scope.
 
-The mode `audit` (or `--audit`) elaborates the generated Lean with `lean +leanprover/lean4:v4.35.0 -DwarningAsError=true`, checks the SHA-256 pin of every imported Lean file, and runs `MarsAudit.lean`, which rejects `sorryAx` and any axiom outside `[propext, Classical.choice, Quot.sound]` and the row's trust budget. The binary finds `MarsAudit.lean` through `MARS_AUDIT` or by walking up to ten parent directories for `mars-next/lean/MarsAudit.lean`. A `stubbed` row becomes `model-proved` or `implementation-proved` only when it is audited, error-free, fresh and not `fidelity weakened`, and drops back to `owed` while any USES or GIVEN dependency is unproved.
+The mode `audit` (or `--audit`) elaborates the generated Lean with `lean +leanprover/lean4:v4.35.0 -DwarningAsError=true`, checks the SHA-256 pin of every imported Lean file, and runs `MarsAudit.lean`, which rejects `sorryAx` and any axiom outside `[propext, Classical.choice, Quot.sound]` and the row's trust budget. The binary uses the bundled `libs/mars/lean/MarsAudit.lean` first, then the byte-identical mirror `mars-next/lean/MarsAudit.lean`, then `MARS_AUDIT`. A `stubbed` row becomes `model-proved` or `implementation-proved` only when it is audited, error-free, fresh and not `fidelity weakened`, and drops back to `owed` while any USES or GIVEN dependency is unproved.
 
 The package `libs/sim` runs `run_dst_campaign`, N SplitMix64-seeded schedules against the real `CommitQueue`, and replays the Quint ITF traces in `spec/traces` step by step through `QueueStateProjection`.
 
@@ -830,7 +832,7 @@ The commands `./bin/selune ramdisk` and `./bin/selune context` are aliases of `.
   <img src="design/art/jenevelle/01-jenevelle-hero-emblem.png" alt="Jenevelle emblem: a braided silver circlet around a night orchid crescent" width="360">
 </p>
 
-Component guide: [libs/jenevelle/README.md](libs/jenevelle/README.md) · Specs: [openspec/changes/selune-web/](openspec/changes/selune-web/) and [openspec/changes/selune-web-v2/](openspec/changes/selune-web-v2/) · Ledgers: [obligations.mars](libs/jenevelle/obligations.mars) and [obligations_v2.mars](libs/jenevelle/obligations_v2.mars)
+Component guide: [libs/jenevelle/README.md](libs/jenevelle/README.md) · 2D Parallax guide: [docs/JENEVELLE-PARALLAX-2D-GUIDE.md](docs/JENEVELLE-PARALLAX-2D-GUIDE.md) · Specs: [openspec/changes/selune-web/](openspec/changes/selune-web/), [openspec/changes/selune-web-v2/](openspec/changes/selune-web-v2/), and [openspec/changes/jenevelle-parallax-2d/](openspec/changes/jenevelle-parallax-2d/) · Ledgers: [obligations.mars](libs/jenevelle/obligations.mars), [obligations_v2.mars](libs/jenevelle/obligations_v2.mars), and [obligations_parallax.mars](openspec/changes/jenevelle-parallax-2d/obligations_parallax.mars)
 
 The game, the orrery and the documentation pages all talk to the browser. When each application writes its own `extern "js"` bindings, each copy has its own escaping, its own handle lifetimes and its own CSP rules. Jenevelle is one MoonBit web runtime for all of them, with no dependency outside the repository. Its public interface is byte-identical on `native`, `js` and `wasm-gc`, so the same application code runs headless under `moon test` and live in the browser. Jenevelle reimplements the core patterns of [Effect UI](https://github.com/Effect-TS/ui) (`Effect-TS/ui`, MIT license) in MoonBit, with attribution.
 
@@ -839,6 +841,10 @@ The bindings come from `idl/jenevelle.webidl`, a curated WebIDL subset. A WebIDL
 The runtime follows the Elm Architecture. A keyed virtual DOM reconciles children with a longest increasing subsequence, so it moves only the nodes outside that subsequence. When a list of 1,000 keyed items shifts by one place, the reconciler makes one move. In live Chromium the same shift of 500 items calls `insertBefore` once. The server renderer and the hydrator adopt the server's nodes in place. The router normalizes dot segments, default ports and trailing slashes. The type `ReplayLog` keeps messages in a ring buffer with constant-time eviction, and `TestHarness` and the opt-in `McpDevtoolsBridge` replay and inspect a session. The `kit/` package adds headless, keyboard-accessible state machines with WAI-ARIA attributes for dialogs, popovers, menus, tabs, toasts, forms, virtual lists and focus traps.
 
 The second version adds a direct Wasm-GC bridge and offline data. The package `app_fast` uses the `wasm:js-string` builtins and `app_baseline` uses chunked UTF-16, under one ABI. The glue module checks `ABI_VERSION = 2` before any DOM access and compresses to 8,876 bytes with Brotli, under its 16 KiB cap. Over 30 cold loads, streaming instantiation starts in 83.6 percent of the buffered time at the median. The traits `HttpPort`, `WebSocketPort` and `SsePort` give typed networking with cancellation, bounded retries and queues, and `Last-Event-ID` resume, and each port has a deterministic mock for tests. The type `QueryCache` is a pure reducer with single-flight deduplication, stale-while-revalidate, tag and prefix invalidation, and rollback of optimistic updates. The IndexedDB port runs every dependent step inside the native `onsuccess` callback, so no foreign `await` falls inside an `IDBTransaction`. An 8 MiB `Blob` and an 8 MiB `Uint8Array` survive an offline page reload with equal SHA-256 digests.
+
+Version 5 adds a dual-backend PBR stack (`v5_material`, `v5_shader`, `v5_lighting`, `v5_ibl`, `v5_postfx`, `v5_lookdev`, `v5_webgpu_hw`, `v5_render`, `v5_browser`, and `v5_proofs`). It also adds a 2D parallax and atmospheric perspective subsystem (`v5_parallax` and `v5_parallax_proofs`). The 2D planner stores coordinates in exact `BigInt`-backed rationals so scrolling stays drift-free past `2^53`. It supports independent axis scroll, foreground planes, continuous X and Y tiling, bounded `O(old + new)` chunk recycling, sparse props, and center-pivot zoom.
+
+Atmospheric haze blends distant layers toward a 1px linear RGB sky LUT with alpha bounds, atlas `ScreenRow` lookup, and gameplay bypass. Layer shaders stay linear under WGSL and GLSL ES 3.00 and encode to sRGB once in a dedicated display pass. Strict-CSP apps load `parallax-2d-bridge.mjs` and `parallax-2d-renderer.mjs` strictly after feature activation via the deferred manifests. See [docs/JENEVELLE-PARALLAX-2D-GUIDE.md](docs/JENEVELLE-PARALLAX-2D-GUIDE.md) for usage and bindings.
 
 Median times from the release build on Node.js:
 
@@ -922,6 +928,8 @@ Product page: [Silverfire](https://charleshoskinson.github.io/selune/silverfire/
 </p>
 
 Silverfire is the cryptographic building library inside Selûne. It runs from the prime fields (`crypto_field`) and curves (`crypto_curve`) through signatures (`crypto_ecdsa`: ECDSA on `secp256k1` and `P-256`, BIP-340 Schnorr and `secp256k1` `ecrecover`), verified native `4×64` kernels (`crypto_jasmin`), native secret custody (`crypto_custody`, `crypto_ffi`), opt-in linear-memory browser signing (`crypto_wasm_signer`), and deterministic parallel execution (`crypto_execution`, `silverfire_mt`, `silverfire_mt_web`) to the category-theory engine that checks and draws its own architecture (`silverfire_cat`). Managed targets (`wasm`, `wasm-gc`, `js`) and the portable fallback run pure MoonBit (SafeGCD30, Global-Z and Co-Z coordinates, lazy `w=12` tables) with bit-identical results across every target and a browser verification engine that needs no `SharedArrayBuffer`. Native builds pair that algebraic MoonBit skeleton with runtime-detected hardware SHA-2 (`SHA-NI` on x86-64, ARMv8 `sha2` on ARM64) and architecture-specific constant-time `4×64` kernels: Jasmin `v2026.09.0` ADX/BMI2 assembly on Linux x86-64, and single-TU C11 `__uint128_t` with runtime `PSTATE.DIT` paired with stock ARMv8-A Jasmin `v2026.09.0` verified leaves on Linux ARMv8-A. Five foreign bindings (C11, C++20, Rust, TypeScript and Haskell) expose the library, and the [Cardano Conway ledger](#the-cardano-conway-ledger) is its first consumer.
+
+- [ ] **TODO — Formal network modeling tools.** Extend [Quint trace replay](libs/sim/itf.mbt) to check observed TCP and QUIC relay events against the protocol model. Start with a queued control frame whose peer loses authorization after a ledger rollback. Check the grant at dispatch and report the first event the model cannot explain. The design study is in the Ouroboros Hecate repository at `research/formal-network-stacks/README.md`.
 
 ### Why algebra makes the right skeleton for cryptographic software
 
@@ -1393,11 +1401,19 @@ The browser suites run under a strict CSP with no `eval`, no inline script and n
 | Firefox on macOS | passed | passed |
 | Safari (WebKit) on macOS | passed | passed |
 
+For Jenevelle 2D Parallax (`SWBP-001`–`SWBP-046`), `moon prove` proved all 24 goals of `libs/jenevelle/v5_parallax_proofs` under both preludes with zero axioms or `sorry`. The L1 Quint model (`spec/jenevelle_parallax/chunk_zoom_lifecycle/`) passed all five invariants and reached all five witnesses, including overlapping return. It isolated all five single-fault mutants on the exact diagonal and passed three behavioral negative controls. Both `app_fast` (`3,741` B) and `app_baseline` (`3,740` B) passed `loader-budget.mjs --with-browser` with zero parallax fetches on default 3D boot.
+
+Live strict-CSP Chromium runs verified WebGL2 `RGBA16F` linear-FBO compositing with single sRGB transfer and planner-driven atlas `ScreenRow` parity. Those runs also verified persistent-planner `/app_fast` and `/app_baseline` routes and byte-bound sealed receipt admission. On headless WSL2 Chromium, the WGSL WebGPU pipeline ran on Dawn SwiftShader and classified honestly as `software_webgpu`. Hardware WebGPU (`SWBP-045`) stays `unknown` pending a native-GPU run.
+
 ```bash
 cd libs/jenevelle
 moon prove --frozen --deny-warn proofs
 MOON_PROVE_PRELUDE_OVERRIDE="$HOME/.moon/lib/prelude_proof_machine_int" moon prove --frozen --deny-warn proofs
-for t in native js wasm-gc; do moon test --frozen --deny-warn --target "$t"; done
+moon prove --frozen --deny-warn v5_parallax_proofs
+MOON_PROVE_PRELUDE_OVERRIDE="$HOME/.moon/lib/prelude_proof_machine_int" moon prove --frozen --deny-warn v5_parallax_proofs
+for t in native js wasm-gc; do moon test --frozen --deny-warn --target "$t" v5_parallax_proofs v5_parallax; done
+cd ../..
+bash tools/jenevelle-v5-qa/parallax/run_acceptance_sweep.sh
 ```
 
 ### MARS compiler
@@ -1471,11 +1487,16 @@ The verifiers do not play the game, and they do not decode or play the audio fil
 
 ## Reusable skills
 
-The [skills/](skills/) folder holds skills that any agent CLI can load, and each one brings its own deterministic check.
+The [skills/](skills/) folder holds reusable engineering skills indexed in [skills/MANIFEST.json](skills/MANIFEST.json) and [skills/README.md](skills/README.md), and each one brings its own deterministic check:
 
-The `crypto-assurance` skill holds the 36-gate cryptographic checklist, the three-layer ladder from specification to binary and the evidence lattice that never upgrades a test into a proof. It is the standard every Silverfire primitive meets before release.
-
-The `warden` skill starts the Warden watcher at the beginning of a session and runs it on its five-minute tick, and the `humanizer` skill rewrites stilted or inflated prose into plain statements without changing a technical fact.
+- `coordinator` ([skills/coordinator/SKILL.md](skills/coordinator/SKILL.md)): Spec-driven multi-cell coordination with typed gameplan schemas, DAG and POSIX path-prefix checks, Tick-0 Warden gating, `Q1` backfill, and `./bin/selune coordinator {init,lint,status,backfill,audit}`.
+- `moonbit` ([skills/moonbit/SKILL.md](skills/moonbit/SKILL.md)): MoonBit 1.0 RC1 compiler-first navigation, DSL manifests, testing, `moon prove`, runtime/FFI boundaries, and Warden hygiene.
+- `selunecraftqa` ([skills/selunecraftqa/SKILL.md](skills/selunecraftqa/SKILL.md)): SelûneCraft v3 9-suite visual, browser, 31-block/5-biome, live-mutant, and 59-GLB QA orchestrator gated by Warden `WD-SCQA-001`.
+- `spec` ([skills/spec/SKILL.md](skills/spec/SKILL.md)): EARS (`requirements.json`), OpenSpec changes, MARS 1.0 obligation ledgers, and Quint/Lean/Veil proof chains.
+- `crypto-assurance` ([skills/crypto-assurance/SKILL.md](skills/crypto-assurance/SKILL.md)): The 36-gate cryptographic checklist, three-layer specification-to-binary ladder, and non-upgradable L0–L3 evidence lattice.
+- `halmos` ([skills/halmos/SKILL.md](skills/halmos/SKILL.md)): Mathematical exposition craft with the bundled pure-MoonBit `./bin/selune halmos-lint` checker.
+- `warden` ([skills/warden/SKILL.md](skills/warden/SKILL.md)): Persistent read-only Warden process watcher (`./bin/selune warden init|tick|gate`) and `./bin/selune hygiene`.
+- `humanizer` ([skills/humanizer/SKILL.md](skills/humanizer/SKILL.md)): Rewrites stilted or inflated prose into plain statements without changing technical facts.
 
 ## Repository map
 

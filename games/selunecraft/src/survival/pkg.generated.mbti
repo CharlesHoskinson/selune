@@ -8,15 +8,21 @@ import {
 }
 
 // Values
+pub const ASTRAL_FORGE_COOK_MS : Int32 = 10000
+
 pub const BACKPACK_SLOTS : Int32 = 27
 
 pub const CHEST_SLOTS : Int32 = 27
+
+pub const CONDUIT_MAX_STRENGTH : Int32 = 8
 
 pub const CRAFT_GRID_SLOTS : Int32 = 9
 
 pub const DAY_DURATION_S : Double = 1200.0
 
 pub const DAY_TICKS : Int32 = 24000
+
+pub const DEFAULT_DAY_LENGTH_S : Int32 = 1200
 
 pub const DROWN_INTERVAL_MS : Int32 = 1000
 
@@ -30,13 +36,53 @@ pub const ITEM_TOOL_SWORD : Int32 = 4
 
 pub const LUNAR_PHASES : Int32 = 8
 
+pub const MAX_DAY_LENGTH_S : Int32 = 7200
+
 pub const MAX_OXYGEN : Int32 = 10
 
 pub const MAX_VITAL : Int32 = 20
 
+pub const MIDNIGHT_TOD : Double = 0.75
+
+pub const MIN_DAY_LENGTH_S : Int32 = 120
+
 pub const OXYGEN_DRAIN_MS : Int32 = 1000
 
 pub const OXYGEN_REFILL_MS : Int32 = 200
+
+pub const RECIPE_IRON_PICKAXE : Int32 = 9
+
+pub const RECIPE_MOONSTEEL_AXE : Int32 = 11
+
+pub const RECIPE_MOONSTEEL_PICKAXE : Int32 = 10
+
+pub const RECIPE_MOONSTEEL_SHOVEL : Int32 = 12
+
+pub const RECIPE_MOONSTEEL_SWORD : Int32 = 13
+
+pub const RECIPE_SILVERFIRE_AXE : Int32 = 15
+
+pub const RECIPE_SILVERFIRE_PICKAXE : Int32 = 14
+
+pub const RECIPE_SILVERFIRE_SHOVEL : Int32 = 16
+
+pub const RECIPE_SILVERFIRE_SWORD : Int32 = 17
+
+pub const RECIPE_STONE_AXE : Int32 = 6
+
+pub const RECIPE_STONE_PICKAXE : Int32 = 5
+
+pub const RECIPE_STONE_SHOVEL : Int32 = 7
+
+pub const RECIPE_STONE_SWORD : Int32 = 8
+
+pub const RECIPE_WOOD_AXE : Int32 = 2
+
+pub const RECIPE_WOOD_PICKAXE : Int32 = 1
+
+pub const RECIPE_WOOD_SHOVEL : Int32 = 3
+
+pub const RECIPE_WOOD_SWORD : Int32 = 4
 
 pub const REGEN_INTERVAL_MS : Int32 = 4000
 
@@ -44,13 +90,29 @@ pub const SMELT_TIME_MS : Int32 = 10000
 
 pub const STARVE_INTERVAL_MS : Int32 = 4000
 
+pub const TIER_MOONSTEEL : Int32 = 3
+
+pub const TIER_SILVERFIRE : Int32 = 4
+
+pub const TIER_STARTER : Int32 = 0
+
+pub const TIER_STONE : Int32 = 2
+
+pub const TIER_WOOD : Int32 = 1
+
 pub fn all_recipes() -> Array[Recipe]
+
+pub fn astral_smelt_output(ItemId) -> ItemId?
 
 pub fn attached_door_drops(@world.World, Int32, Int32, Int32, Bool) -> Array[ItemDrop]
 
 pub fn attached_torch_drops(@world.World, Int32, Int32, Int32) -> Array[ItemDrop]
 
-pub fn begin_mining(BreakProgress, Inventory, Int32, @physics.RayHit) -> Unit
+pub fn attune(Slot, Int32, @world.Xorshift64) -> Attunement?
+
+pub fn attunement_table_for_phase(Int32) -> Array[Attunement]
+
+pub fn begin_mining(BreakProgress, Inventory, Int32, @physics.RayHit, target_block_override? : Int32) -> Unit
 
 pub fn block_break_drops(Int32, Bool, Int32, Int32, Int32, @world.Xorshift64) -> Array[ItemDrop]
 
@@ -62,7 +124,13 @@ pub fn craft_confirm(Inventory, Int32) -> Int32
 
 pub fn craft_preview(FixedArray[Slot], Int32) -> Slot
 
+pub fn craft_tool(Inventory, Int32, Array[Int32]) -> Result[Slot, CraftError]
+
+pub fn default_tier_table() -> Array[TierRule]
+
 pub fn difficulty_starvation_floor(Difficulty) -> Int32
+
+pub fn drops_for(Int32, Int32, GameMode) -> Array[ItemDrop]
 
 pub fn inspect_crafting_recipe(String, Inventory) -> RecipeInspection?
 
@@ -94,13 +162,54 @@ pub fn recipes_for_station(String) -> Array[Recipe]
 
 pub fn smelt_output_for(ItemId, Bool) -> (ItemId?, Bool)
 
-pub fn step_mining(BreakProgress, @world.World, Inventory, Int32, GameMode, Bool, @physics.RayHit, Int32, @world.Xorshift64) -> (Int32, Array[ItemDrop])
+pub fn step_mining(BreakProgress, @world.World, Inventory, Int32, GameMode, Bool, @physics.RayHit, Int32, @world.Xorshift64, mutate_world? : Bool, target_block_override? : Int32) -> (Int32, Array[ItemDrop])
+
+pub fn tool_recipe_by_id(Int32) -> ToolRecipeDef?
+
+pub fn validate_tier_table(Array[TierRule]) -> Result[Unit, String]
 
 pub fn wear_held_tool(Inventory, Int32) -> Unit
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ActuatorEvent {
+  pos : ConduitPos
+  kind : ActuatorKind
+  powered : Bool
+  strength : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ActuatorKind {
+  MoonlitDoor
+  Lamp
+  Custom(Int32)
+}
+
+pub(all) struct AstralForge {
+  mut input : Slot
+  mut fuel : Slot
+  mut output : Slot
+  mut burn_left_ms : Int32
+  mut burn_total_ms : Int32
+  mut progress_ms : Int32
+  mut cook_time_ms : Int32
+  mut active_input : ItemId?
+}
+pub fn AstralForge::can_accept_output(Self, ItemId) -> Bool
+pub fn AstralForge::new(cook_time_ms? : Int32) -> Self
+pub fn AstralForge::step(Self, Int32) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Attunement {
+  id : String
+  name : String
+  phase : Int32
+  tier_bonus : Int32
+}
+
 #derive(Eq, Hash, @debug.Debug)
 pub(all) struct BlockPos {
   x : Int32
@@ -120,6 +229,42 @@ pub(all) struct BreakProgress {
 pub fn BreakProgress::new() -> Self
 pub fn BreakProgress::reset(Self) -> Unit
 
+#derive(Eq, @debug.Debug)
+pub(all) struct ConduitChange {
+  pos : ConduitPos
+  kind : ConduitNodeKind?
+}
+
+pub struct ConduitNetwork {
+  nodes : Map[ConduitPos, ConduitNodeKind]
+  strengths : Map[ConduitPos, Int32]
+  actuator_states : Map[ConduitPos, Bool]
+  mut settled : Bool
+}
+pub fn ConduitNetwork::actuator_powered(Self, Int64, Int32, Int64) -> Bool
+pub fn ConduitNetwork::apply_tick(Self, Array[ConduitChange]) -> Unit
+pub fn ConduitNetwork::is_settled(Self) -> Bool
+pub fn ConduitNetwork::new() -> Self
+pub fn ConduitNetwork::set_node(Self, Int64, Int32, Int64, ConduitNodeKind?) -> Unit
+pub fn ConduitNetwork::strength_at(Self, Int64, Int32, Int64) -> Int32
+pub fn ConduitNetwork::toggle_switch(Self, Int64, Int32, Int64) -> Array[ActuatorEvent]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConduitNodeKind {
+  Wire
+  Source(Int32)
+  Switch(Bool)
+  Actuator(ActuatorKind)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct ConduitPos {
+  x : Int64
+  y : Int32
+  z : Int64
+}
+pub fn ConduitPos::compare(Self, Self) -> Int32
+
 pub(all) struct Container {
   slots : FixedArray[Slot]
 }
@@ -135,6 +280,13 @@ pub(all) struct ContainerStore {
 pub fn ContainerStore::get_or_create(Self, BlockPos) -> Container
 pub fn ContainerStore::new() -> Self
 pub fn ContainerStore::remove_and_drop(Self, BlockPos) -> Array[ItemDrop]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CraftError {
+  UnknownRecipe(Int32)
+  RecipeLocked(Int32)
+  MissingIngredient(ItemId, Int32)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Difficulty {
@@ -352,12 +504,16 @@ pub(all) struct RecipeMissing {
 pub(all) struct SkyState {
   mut tod : Double
   mut lunar_phase : Int32
+  mut day_length_s : Int32
 }
+pub fn SkyState::advance(Self, Int32) -> Unit
+pub fn SkyState::day_length(Self) -> Int32
 pub fn SkyState::daylight(Self) -> Double
 pub fn SkyState::is_night(Self) -> Bool
-pub fn SkyState::new(tod? : Double, lunar_phase? : Int32) -> Self
+pub fn SkyState::new(tod? : Double, lunar_phase? : Int32, day_length_s? : Int32) -> Self
 pub fn SkyState::night_brightness(Self) -> Double
 pub fn SkyState::phase_name(Self) -> String
+pub fn SkyState::set_day_length(Self, Int32) -> Result[Unit, String]
 pub fn SkyState::spawn_mult(Self) -> Double
 pub fn SkyState::step(Self, Double) -> Unit
 pub fn SkyState::step_tick(Self) -> Unit
@@ -366,6 +522,22 @@ pub fn SkyState::step_tick(Self) -> Unit
 pub(all) enum Slot {
   Empty
   Stack(ItemId, Int32, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TierRule {
+  block_id : Int32
+  material_tier : Int32
+  required_tool_tier : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolRecipeDef {
+  id : Int32
+  key : String
+  output : ItemId
+  output_count : Int32
+  ingredients : Array[(ItemId, Int32)]
 }
 
 pub(all) struct Vitals {

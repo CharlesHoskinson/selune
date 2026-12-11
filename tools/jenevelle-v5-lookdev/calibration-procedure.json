@@ -1,0 +1,811 @@
+{
+  "schema": "jenevelle-v5-lookdev-calibration-procedure/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 1,
+  "task_id": "N06-A",
+  "owner_cell": "worker-06",
+  "requirements_covered": [
+    "SWB5-068",
+    "SWB5-069",
+    "SWB5-070",
+    "SWB5-071"
+  ],
+  "audit_findings_resolved": [
+    "SPEC-R2-M01"
+  ],
+  "moonbit_schema_package": "hoskinson/jenevelle/v5_lookdev",
+  "moonbit_schema_version": "jenevelle-v5-lookdev-schema/1",
+  "verdict_vocabulary": [
+    "proved",
+    "passed",
+    "failed",
+    "disproved",
+    "counterexample",
+    "timeout",
+    "unknown",
+    "unsupported",
+    "cancelled",
+    "tool-error"
+  ],
+  "pinned_reference_profiles": {
+    "blender_5_3_0": {
+      "version": "5.3.0",
+      "executable": "/home/charl/.local/bin/blender",
+      "resolved_path": "/home/charl/.local/opt/blender-5.3.0-linux-x64/blender",
+      "build_hash": "02f0899d78e3",
+      "build_branch": "blender-v5.3-release",
+      "build_date": "2026-11-10",
+      "binary_sha256": "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
+      "invocation_flags": [
+        "--background",
+        "--factory-startup",
+        "--python-exit-code",
+        "1"
+      ],
+      "compatibility_target_separation": {
+        "excluded_from_active_profile": "blender-5.2-lts-baseline",
+        "policy": "Blender 5.2 LTS remains a separate compatibility profile and is never conflated with active Blender 5.3.0 lookdev envelopes."
+      },
+      "engines": {
+        "cycles": {
+          "profile_id": "blender-5.3.0-cycles-v5",
+          "engine_enum": "CYCLES",
+          "device_mode": "CPU_DETERMINISTIC",
+          "samples": 128,
+          "use_adaptive_sampling": false,
+          "use_denoising": false,
+          "clean_capture_seeds": {
+            "B0": 101,
+            "B1": 202
+          },
+          "bounce_limits": {
+            "max_bounces": 4,
+            "diffuse_bounces": 2,
+            "glossy_bounces": 2,
+            "transmission_bounces": 4,
+            "transparent_max_bounces": 4
+          },
+          "nominal_light_units": "scene_linear_gltf_punctual_matched",
+          "exposure_ev": 0.0,
+          "working_primaries": "srgb_rec709",
+          "scene_linear_output_format": "OPEN_EXR_FLOAT32_LINEAR_REC709",
+          "display_encoded_output_format": "PNG_8BIT_SRGB_REC709",
+          "disabled_blender_only_operations": [
+            "cycles_denoising",
+            "cycles_adaptive_sampling",
+            "reflective_caustics",
+            "refractive_caustics",
+            "compositor_glare",
+            "film_auto_exposure",
+            "motion_blur",
+            "depth_of_field"
+          ]
+        },
+        "eevee": {
+          "profile_id": "blender-5.3.0-eevee-v5",
+          "engine_enum": "BLENDER_EEVEE_NEXT",
+          "engine_enum_compat_alias": "BLENDER_EEVEE",
+          "taa_render_samples": 64,
+          "clean_capture_seeds": {
+            "B0": 101,
+            "B1": 202
+          },
+          "shadow_resolution_limit": 2048,
+          "use_raytracing": false,
+          "nominal_light_units": "scene_linear_gltf_punctual_matched",
+          "exposure_ev": 0.0,
+          "working_primaries": "srgb_rec709",
+          "scene_linear_output_format": "OPEN_EXR_FLOAT32_LINEAR_REC709",
+          "display_encoded_output_format": "PNG_8BIT_SRGB_REC709",
+          "disabled_blender_only_operations": [
+            "screen_space_gi_unmatched",
+            "volumetric_fog",
+            "compositor_glare",
+            "film_auto_exposure",
+            "motion_blur",
+            "depth_of_field"
+          ]
+        }
+      }
+    },
+    "threejs_reference": {
+      "profile_id": "threejs-fd2bd09ef8-reference-v5",
+      "repository": "mrdoob/three.js",
+      "commit": "fd2bd09ef84abb6c80d825066d193812aed1e1e4",
+      "short_commit": "fd2bd09ef8",
+      "inventory_manifest_path": "repos/THREEJS-MANIFEST.json",
+      "inventory_manifest_sha256": "124da02cd1c1653f5e0a60c08d2856869a143ef188e0304a99ea0c5e8312a722",
+      "supplementary_references": {
+        "gltf_render_fidelity_generator": "mrdoob/glTF-Render-Fidelity-Generator@48cbfc50197f0b40f4820e6fd98c7c6fe213f846",
+        "threejs_test_models": "threejs/test-models@aad036cbf26eb74ee71da0e697cc83fcf735e33f"
+      },
+      "backends_calibrated_separately": [
+        "webgpu",
+        "webgl2"
+      ],
+      "clean_capture_seeds": {
+        "T0": 101,
+        "T1": 202
+      },
+      "scene_linear_output_format": "FLOAT32_RGBA_LINEAR_REC709",
+      "display_encoded_output_format": "UINT8_RGBA_SRGB_REC709",
+      "algorithm_reference_sources": [
+        "src/renderers/webgpu/WebGPURenderer.js",
+        "src/renderers/webgpu/WebGPUBackend.js",
+        "src/renderers/webgl-fallback/WebGLBackend.js",
+        "src/nodes/functions/PhysicalLightingModel.js",
+        "src/nodes/display/ToneMappingFunctions.js",
+        "src/renderers/common/extras/PMREMGenerator.js",
+        "examples/jsm/postprocessing/OutputPass.js",
+        "examples/jsm/tsl/display/BloomNode.js"
+      ]
+    }
+  },
+  "capture_identity_contract": {
+    "requirement": "SWB5-068",
+    "enforcement_order": "refuse_before_pixel_or_metric_scoring",
+    "wave2_proved_kernel_hook": "hoskinson/jenevelle/v5_proofs::capture_identity_equal",
+    "required_identity_fields": [
+      "scene_asset_digest",
+      "renderer_profile_digest",
+      "fixture_digest",
+      "mask_digest",
+      "clip_id",
+      "rational_sample",
+      "camera_transform",
+      "resolution",
+      "hdr_env_digest",
+      "lighting_setup_digest",
+      "exposure_ev",
+      "output_primaries",
+      "transfer_function",
+      "tonemapper"
+    ],
+    "distinct_output_hashes_required": {
+      "scene_linear_output_sha256": "required_nonempty_distinct_from_display",
+      "display_encoded_output_sha256": "required_nonempty_distinct_from_linear",
+      "reference_vs_candidate_fields_kept_distinct": true
+    },
+    "coordinate_and_depth_conventions": {
+      "handedness": "right_handed_y_up_camera_minus_z",
+      "canonical_image_origin": "top_left",
+      "webgl2_readback_row_order": "reordered_once_to_canonical_top_left",
+      "auto_exposure_allowed": false,
+      "geometric_registration_allowed": false
+    }
+  },
+  "metric_definitions": {
+    "requirement": "SWB5-069",
+    "direction": "lower_is_better",
+    "ssim_kernel_profile": {
+      "window_size": 11,
+      "sigma": 1.5,
+      "border_mode": "reflect_101",
+      "k1": 0.01,
+      "k2": 0.03,
+      "dynamic_range_l": 1.0,
+      "c1": 0.0001,
+      "c2": 0.0009,
+      "luminance_weights_rec709": [
+        0.2126,
+        0.7152,
+        0.0722
+      ],
+      "auto_exposure_allowed": false,
+      "geometric_registration_allowed": false
+    },
+    "ciede2000_profile": {
+      "illuminant": "D65",
+      "d65_xyz_whitepoint": [
+        0.95047,
+        1.0,
+        1.08883
+      ],
+      "parametric_weights": {
+        "kL": 1.0,
+        "kC": 1.0,
+        "kH": 1.0
+      },
+      "input_domain": "post_tonemap_display_srgb_d65_lab"
+    },
+    "metrics": {
+      "mean_linear_rgb_err": {
+        "domain": "pre_tonemap_scene_linear_rgb",
+        "definition": "Mean per-pixel L1/Euclidean scene-linear RGB error across the matched ROI mask before tone mapping."
+      },
+      "max_linear_rgb_err": {
+        "domain": "pre_tonemap_scene_linear_rgb",
+        "definition": "Maximum per-pixel scene-linear RGB error across the matched ROI mask before tone mapping; must satisfy max >= mean."
+      },
+      "ciede2000_d65_lab": {
+        "domain": "post_tonemap_display_srgb_d65_lab",
+        "definition": "Mean CIEDE2000 perceptual color difference over display-encoded sRGB pixels converted to CIE L*a*b* (D65) in the matched ROI mask."
+      },
+      "one_minus_ssim_luma": {
+        "domain": "post_tonemap_display_luminance",
+        "definition": "1 - local Gaussian SSIM computed on normalized Rec.709 display luminance in [0, 1] using the pinned SSIM kernel profile."
+      },
+      "hdr_peak_location_err_px": {
+        "domain": "pre_tonemap_scene_linear_rgb",
+        "definition": "Euclidean pixel displacement between reference and candidate scene-linear HDR specular peak centroids inside the Chrome sphere ROI."
+      },
+      "roi_energy_rel_err": {
+        "domain": "pre_tonemap_scene_linear_rgb",
+        "definition": "Relative integrated scene-linear radiance energy error |E_cand - E_ref| / max(E_ref, eps) inside the Chrome sphere ROI."
+      },
+      "highlight_width_rel_err": {
+        "domain": "pre_tonemap_scene_linear_rgb",
+        "definition": "Relative angular/pixel FWHM error of the roughness-driven specular highlight on the Chrome sphere ROI."
+      }
+    }
+  },
+  "six_pair_calibration_procedure": {
+    "requirement": "SWB5-070",
+    "calibration_key": [
+      "engine (cycles | eevee)",
+      "backend (webgpu | webgl2)",
+      "fixture",
+      "rational_sample",
+      "roi_id",
+      "metric"
+    ],
+    "clean_reference_quad": [
+      "T0",
+      "T1",
+      "B0",
+      "B1"
+    ],
+    "required_positive_pairs": [
+      {
+        "pair_id": "T0/T1",
+        "left": "T0",
+        "right": "T1",
+        "kind": "threejs_repeat_variation"
+      },
+      {
+        "pair_id": "B0/B1",
+        "left": "B0",
+        "right": "B1",
+        "kind": "blender_repeat_variation"
+      },
+      {
+        "pair_id": "T0/B0",
+        "left": "T0",
+        "right": "B0",
+        "kind": "cross_renderer"
+      },
+      {
+        "pair_id": "T0/B1",
+        "left": "T0",
+        "right": "B1",
+        "kind": "cross_renderer"
+      },
+      {
+        "pair_id": "T1/B0",
+        "left": "T1",
+        "right": "B0",
+        "kind": "cross_renderer"
+      },
+      {
+        "pair_id": "T1/B1",
+        "left": "T1",
+        "right": "B1",
+        "kind": "cross_renderer"
+      }
+    ],
+    "positive_bound_p_rule": "P = max(score(p) for p in {T0/T1, B0/B1, T0/B0, T0/B1, T1/B0, T1/B1}) computed in the exact same color domain, ROI mask, and metric as candidate evaluation.",
+    "negative_bound_n_rule": "For each single-fault image derived from pinned Three.js T0 and mapped to this (roi_id, metric), evaluate against both B0 and B1; N = min over all those fault scores.",
+    "midpoint_threshold_rule": {
+      "guard": "finite(P) && finite(N) && P >= 0 && N >= 0 && P < N",
+      "separating_outcome": {
+        "threshold": "(P + N) / 2",
+        "verdict": "passed",
+        "blocks_qualification": false
+      },
+      "nonseparating_outcome": {
+        "threshold": null,
+        "verdict": "unknown",
+        "blocks_qualification": true,
+        "reason": "nonseparating_envelope_p_ge_n"
+      }
+    },
+    "candidate_comparison_rule": {
+      "reference_capture": "B0",
+      "pass_condition": "envelope.verdict == 'passed' && observed_score <= threshold",
+      "fail_condition": "envelope.verdict == 'passed' && observed_score > threshold",
+      "unsealed_or_nonseparating_verdict": "unknown",
+      "candidate_supplies_calibration_inputs": false
+    },
+    "hard_refusal_conditions": [
+      "missing_any_of_six_positive_pairs",
+      "duplicate_positive_pair",
+      "missing_reference_quad_hash_pin",
+      "candidate_role_in_calibration_inputs",
+      "missing_mapped_fault_or_magnitude",
+      "fault_image_digest_equals_original_t0_digest",
+      "color_domain_or_metric_mismatch",
+      "non_finite_or_negative_score",
+      "unmapped_required_roi"
+    ]
+  },
+  "fixtures": [
+    {
+      "fixture_id": "macbeth_chart",
+      "name": "Macbeth ColorChecker 24-Patch Chart",
+      "clip_id": "static",
+      "rational_samples": [
+        {
+          "num": 0,
+          "den": 1
+        }
+      ],
+      "resolution": {
+        "width": 960,
+        "height": 540
+      },
+      "required_rois": [
+        {
+          "roi_id": "macbeth_neutral_patches",
+          "observable": "Scene-linear neutral patch means in matched masks (patches 19-24)",
+          "metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err",
+            "ciede2000_d65_lab"
+          ],
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop"
+          ]
+        },
+        {
+          "roi_id": "macbeth_color_midtones",
+          "observable": "CIEDE2000 on display RGB converted to D65 Lab and midtone luminance SSIM across 24 matched patches",
+          "metrics": [
+            "ciede2000_d65_lab",
+            "one_minus_ssim_luma"
+          ],
+          "mapped_fault_ids": [
+            "double_srgb_transfer"
+          ]
+        }
+      ]
+    },
+    {
+      "fixture_id": "grayball",
+      "name": "Diffuse 18% Reflectance Grayball + Contact Shadow Plane",
+      "clip_id": "static",
+      "rational_samples": [
+        {
+          "num": 0,
+          "den": 1
+        }
+      ],
+      "resolution": {
+        "width": 960,
+        "height": 540
+      },
+      "required_rois": [
+        {
+          "roi_id": "grayball_diffuse_patch",
+          "observable": "Absolute scene-linear RGB patch error and irradiance gradient across lit hemisphere",
+          "metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err"
+          ],
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop"
+          ]
+        },
+        {
+          "roi_id": "grayball_midtones",
+          "observable": "Midtone display sRGB transfer accuracy and luminance structure",
+          "metrics": [
+            "ciede2000_d65_lab",
+            "one_minus_ssim_luma"
+          ],
+          "mapped_fault_ids": [
+            "double_srgb_transfer"
+          ]
+        },
+        {
+          "roi_id": "grayball_contact_shadow_mask",
+          "observable": "Contact-shadow mask excluding projected PCF edge band",
+          "metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err",
+            "one_minus_ssim_luma"
+          ],
+          "mapped_fault_ids": [
+            "shadow_displacement_plus_2u"
+          ]
+        }
+      ]
+    },
+    {
+      "fixture_id": "chrome_sphere",
+      "name": "HDR Chrome & Roughness-Stepped Specular Sphere",
+      "clip_id": "static",
+      "rational_samples": [
+        {
+          "num": 0,
+          "den": 1
+        }
+      ],
+      "resolution": {
+        "width": 960,
+        "height": 540
+      },
+      "required_rois": [
+        {
+          "roi_id": "chrome_sphere_reflection_peak",
+          "observable": "HDR reflection peak centroid location and integrated ROI energy (SPEC-R2-M01 mapped)",
+          "metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err",
+            "hdr_peak_location_err_px",
+            "roi_energy_rel_err"
+          ],
+          "mapped_fault_ids": [
+            "chrome_env_yaw_plus_15deg"
+          ]
+        },
+        {
+          "roi_id": "chrome_sphere_highlight_width",
+          "observable": "Roughness-driven PMREM highlight FWHM width and luminance structure (SPEC-R2-M01 mapped)",
+          "metrics": [
+            "highlight_width_rel_err",
+            "one_minus_ssim_luma"
+          ],
+          "mapped_fault_ids": [
+            "chrome_specular_mip_bias_plus_1"
+          ]
+        }
+      ]
+    },
+    {
+      "fixture_id": "material_ball",
+      "name": "PBR Material Ball (Base Color Texture + Sheen Grazing Lobe)",
+      "clip_id": "static",
+      "rational_samples": [
+        {
+          "num": 0,
+          "den": 1
+        }
+      ],
+      "resolution": {
+        "width": 960,
+        "height": 540
+      },
+      "required_rois": [
+        {
+          "roi_id": "material_ball_texture_lobe",
+          "observable": "Base-color texture-lobe ROI scene-linear RGB error, D65 Lab color, and display luminance SSIM (SPEC-R2-M01 mapped)",
+          "metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err",
+            "ciede2000_d65_lab",
+            "one_minus_ssim_luma"
+          ],
+          "mapped_fault_ids": [
+            "material_ball_base_color_transfer_swap"
+          ]
+        },
+        {
+          "roi_id": "material_ball_grazing_sheen",
+          "observable": "Grazing-angle sheen lobe ROI scene-linear RGB error, D65 Lab color, and display luminance SSIM",
+          "metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err",
+            "ciede2000_d65_lab",
+            "one_minus_ssim_luma"
+          ],
+          "mapped_fault_ids": [
+            "sheen_lobe_removal"
+          ]
+        }
+      ]
+    },
+    {
+      "fixture_id": "animated_asymmetric_rig",
+      "name": "Pinned RC4 Asymmetric Skinned Rig (SWB4-244 + SWB5-071 Shaded Extension)",
+      "asset_path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb",
+      "asset_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+      "meta_path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig_meta.json",
+      "meta_sha256": "e5da48d1c182de7c9427af045d343fa125581081e16372a128f9bc3fc8645020",
+      "clip_id": "walk_cycle_01",
+      "rational_samples": [
+        {
+          "num": 0,
+          "den": 24
+        },
+        {
+          "num": 6,
+          "den": 24
+        },
+        {
+          "num": 12,
+          "den": 24
+        },
+        {
+          "num": 18,
+          "den": 24
+        }
+      ],
+      "resolution": {
+        "width": 960,
+        "height": 540
+      },
+      "rc4_round_trip_carry_forward": {
+        "requirement": "SWB5-071",
+        "carried_requirement": "SWB4-244",
+        "criteria_version": "jenevelle-v4-rt-paired-criteria/1",
+        "max_joint_pos_err_m": 0.005,
+        "max_joint_rot_err_rad": 0.05,
+        "min_silhouette_iou": 0.9,
+        "max_silhouette_chamfer_px": 3.0,
+        "max_bbox_delta_px": 8.0,
+        "shading_excluded_for_silhouette_check": true,
+        "required_negative_controls": [
+          "wrong_scene_revision",
+          "wrong_clip_id",
+          "wrong_artifact_digest",
+          "perturbed_joint_pose"
+        ]
+      },
+      "required_rois": [
+        {
+          "roi_id": "rig_shade_roi",
+          "observable": "Skinned rig surface direct/indirect shading across pinned rational samples (SPEC-R2-M01 mapped)",
+          "metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err",
+            "ciede2000_d65_lab",
+            "one_minus_ssim_luma"
+          ],
+          "mapped_fault_ids": [
+            "rig_key_light_minus_30pct"
+          ]
+        },
+        {
+          "roi_id": "rig_caster_roi",
+          "observable": "Skinned primary shadow caster projection on receiver plane across pinned rational samples (SPEC-R2-M01 mapped)",
+          "metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err",
+            "one_minus_ssim_luma"
+          ],
+          "mapped_fault_ids": [
+            "rig_primary_caster_disabled"
+          ]
+        },
+        {
+          "roi_id": "rig_post_roi",
+          "observable": "Post-processing composite ROI covering HDR bloom, tonemap, and single sRGB output (SPEC-R2-M01 mapped)",
+          "metrics": [
+            "mean_linear_rgb_err",
+            "ciede2000_d65_lab",
+            "one_minus_ssim_luma"
+          ],
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop",
+            "double_srgb_transfer"
+          ]
+        }
+      ]
+    }
+  ],
+  "pinned_single_fault_catalog": [
+    {
+      "fault_id": "exposure_plus_third_stop",
+      "source_basis": "design.md:156 (baseline)",
+      "derived_from": "T0",
+      "fixed_magnitude": "+1/3 stop (multiply scene-linear RGB by 2^(1/3) = 1.2599210498948732)",
+      "numeric_factor": 1.2599210498948732,
+      "injection_point": "pre_tonemap_scene_linear_rgb",
+      "target_rois": [
+        {
+          "fixture_id": "macbeth_chart",
+          "roi_id": "macbeth_neutral_patches",
+          "covered_metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err",
+            "ciede2000_d65_lab"
+          ]
+        },
+        {
+          "fixture_id": "grayball",
+          "roi_id": "grayball_diffuse_patch",
+          "covered_metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err"
+          ]
+        },
+        {
+          "fixture_id": "animated_asymmetric_rig",
+          "roi_id": "rig_post_roi",
+          "covered_metrics": [
+            "mean_linear_rgb_err"
+          ]
+        }
+      ]
+    },
+    {
+      "fault_id": "double_srgb_transfer",
+      "source_basis": "design.md:157 (baseline)",
+      "derived_from": "T0",
+      "fixed_magnitude": "apply forward sRGB OETF one additional time to already encoded display RGB before final quantization",
+      "numeric_factor": 2.0,
+      "injection_point": "post_tonemap_display_srgb_pre_quantize",
+      "target_rois": [
+        {
+          "fixture_id": "macbeth_chart",
+          "roi_id": "macbeth_color_midtones",
+          "covered_metrics": [
+            "ciede2000_d65_lab",
+            "one_minus_ssim_luma"
+          ]
+        },
+        {
+          "fixture_id": "grayball",
+          "roi_id": "grayball_midtones",
+          "covered_metrics": [
+            "ciede2000_d65_lab",
+            "one_minus_ssim_luma"
+          ]
+        },
+        {
+          "fixture_id": "animated_asymmetric_rig",
+          "roi_id": "rig_post_roi",
+          "covered_metrics": [
+            "ciede2000_d65_lab",
+            "one_minus_ssim_luma"
+          ]
+        }
+      ]
+    },
+    {
+      "fault_id": "sheen_lobe_removal",
+      "source_basis": "design.md:158 (baseline)",
+      "derived_from": "T0",
+      "fixed_magnitude": "set direct and environment sheen contribution to 0.0",
+      "numeric_factor": 0.0,
+      "injection_point": "pbr_sheen_lobe_evaluation",
+      "target_rois": [
+        {
+          "fixture_id": "material_ball",
+          "roi_id": "material_ball_grazing_sheen",
+          "covered_metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err",
+            "ciede2000_d65_lab",
+            "one_minus_ssim_luma"
+          ]
+        }
+      ]
+    },
+    {
+      "fault_id": "shadow_displacement_plus_2u",
+      "source_basis": "design.md:159 (baseline)",
+      "derived_from": "T0",
+      "fixed_magnitude": "offset receiver shadow lookup in +U by +2.0 shadow-map texels",
+      "numeric_delta_texels_u": 2.0,
+      "injection_point": "receiver_shadow_lookup_uv",
+      "target_rois": [
+        {
+          "fixture_id": "grayball",
+          "roi_id": "grayball_contact_shadow_mask",
+          "covered_metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err",
+            "one_minus_ssim_luma"
+          ]
+        }
+      ]
+    },
+    {
+      "fault_id": "chrome_env_yaw_plus_15deg",
+      "source_basis": "SPEC-R2-M01",
+      "derived_from": "T0",
+      "fixed_magnitude": "rotate HDR environment yaw around +Y by +15.0 deg (+0.2617993877991494 rad)",
+      "numeric_delta_deg": 15.0,
+      "injection_point": "ibl_environment_orientation_yaw",
+      "target_rois": [
+        {
+          "fixture_id": "chrome_sphere",
+          "roi_id": "chrome_sphere_reflection_peak",
+          "covered_metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err",
+            "hdr_peak_location_err_px",
+            "roi_energy_rel_err"
+          ]
+        }
+      ]
+    },
+    {
+      "fault_id": "chrome_specular_mip_bias_plus_1",
+      "source_basis": "SPEC-R2-M01",
+      "derived_from": "T0",
+      "fixed_magnitude": "add +1.0 mip-level bias to PMREM specular prefilter lookup",
+      "numeric_delta_mip": 1.0,
+      "injection_point": "pmrem_specular_lod_selection",
+      "target_rois": [
+        {
+          "fixture_id": "chrome_sphere",
+          "roi_id": "chrome_sphere_highlight_width",
+          "covered_metrics": [
+            "highlight_width_rel_err",
+            "one_minus_ssim_luma"
+          ]
+        }
+      ]
+    },
+    {
+      "fault_id": "material_ball_base_color_transfer_swap",
+      "source_basis": "SPEC-R2-M01",
+      "derived_from": "T0",
+      "fixed_magnitude": "swap baseColorTexture sRGB/linear transfer (decode sRGB baseColorTexture as raw linear without EOTF)",
+      "injection_point": "base_color_texture_decode",
+      "target_rois": [
+        {
+          "fixture_id": "material_ball",
+          "roi_id": "material_ball_texture_lobe",
+          "covered_metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err",
+            "ciede2000_d65_lab",
+            "one_minus_ssim_luma"
+          ]
+        }
+      ]
+    },
+    {
+      "fault_id": "rig_key_light_minus_30pct",
+      "source_basis": "SPEC-R2-M01",
+      "derived_from": "T0",
+      "fixed_magnitude": "scale primary directional key-light scene-linear intensity by 0.70 (-30%)",
+      "numeric_factor": 0.7,
+      "injection_point": "punctual_key_light_intensity",
+      "target_rois": [
+        {
+          "fixture_id": "animated_asymmetric_rig",
+          "roi_id": "rig_shade_roi",
+          "covered_metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err",
+            "ciede2000_d65_lab",
+            "one_minus_ssim_luma"
+          ]
+        }
+      ]
+    },
+    {
+      "fault_id": "rig_primary_caster_disabled",
+      "source_basis": "SPEC-R2-M01",
+      "derived_from": "T0",
+      "fixed_magnitude": "disable shadow casting on primary skinned rig mesh RigPrimaryMesh during shadow depth pass",
+      "numeric_flag": false,
+      "injection_point": "shadow_caster_submission_rig_primary",
+      "target_rois": [
+        {
+          "fixture_id": "animated_asymmetric_rig",
+          "roi_id": "rig_caster_roi",
+          "covered_metrics": [
+            "mean_linear_rgb_err",
+            "max_linear_rgb_err",
+            "one_minus_ssim_luma"
+          ]
+        }
+      ]
+    }
+  ],
+  "roi_fault_coverage_summary": {
+    "required_fixture_count": 5,
+    "required_roi_count": 12,
+    "required_roi_metric_target_count": 36,
+    "mapped_roi_count": 12,
+    "mapped_roi_metric_target_count": 36,
+    "unmapped_roi_count": 0,
+    "unmapped_roi_metric_target_count": 0,
+    "spec_r2_m01_status": "resolved_in_wave1_schema"
+  }
+}

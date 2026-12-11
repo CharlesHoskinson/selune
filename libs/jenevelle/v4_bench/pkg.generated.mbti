@@ -1,0 +1,183 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v4_bench"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const SLAB_DEFAULT_BYTES : Int32 = 4194304
+
+pub const W1_NODE_COUNT : Int32 = 10000
+
+pub const W1_OUT_BYTES : Int32 = 640000
+
+pub const W1_OUT_FLOATS : Int32 = 160000
+
+pub const W1_SEED : UInt32 = 0x57314A56
+
+pub const W2_JOINTS_PER_RIG : Int32 = 64
+
+pub const W2_KEYFRAME_COUNT : Int32 = 8
+
+pub const W2_OUT_BYTES : Int32 = 409600
+
+pub const W2_OUT_FLOATS : Int32 = 102400
+
+pub const W2_RIG_COUNT : Int32 = 100
+
+pub const W2_SEED : UInt32 = 0x57324A56
+
+pub const W3_DIM : Int32 = 64
+
+pub const W3_MAX_QUADS : Int32 = 65536
+
+pub const W3_SEED : UInt32 = 0x57334A56
+
+pub const W3_VOLUME : Int32 = 262144
+
+pub const W4_OUT_BYTES : Int32 = 1600000
+
+pub const W4_OUT_FLOATS : Int32 = 400000
+
+pub const W4_PARTICLE_COUNT : Int32 = 100000
+
+pub const W4_SEED : UInt32 = 0x57344A56
+
+pub const W4_STRIDE_FLOATS : Int32 = 4
+
+pub fn compare_f32_arrays(FixedArray[Float], FixedArray[Float], Int32, Float) -> CompareResult
+
+pub fn compare_u32_arrays(FixedArray[UInt32], FixedArray[UInt32], Int32) -> CompareResult
+
+pub fn fast_cos_f32(Float) -> Float
+
+pub fn fast_sin_f32(Float) -> Float
+
+pub fn fnv1a_32_slab(Int32, Int32) -> UInt32
+
+pub fn mat4_from_trs_into(FixedArray[Float], Int32, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float) -> Unit
+
+pub fn mat4_invert_affine_into(FixedArray[Float], Int32, FixedArray[Float], Int32) -> Bool
+
+pub fn mat4_mul_into(FixedArray[Float], Int32, FixedArray[Float], Int32, FixedArray[Float], Int32) -> Unit
+
+pub fn probe_opaque_gc_array() -> FixedArray[Byte]
+
+pub fn probe_staging_write_pattern(Int32) -> UInt32
+
+pub fn slab_base_offset() -> Int32
+
+pub fn slab_capacity_bytes() -> Int32
+
+pub fn slab_read_f32(Int32) -> Float
+
+pub fn slab_read_u32(Int32) -> UInt32
+
+pub fn slab_reserve_bytes(Int32) -> Int32
+
+pub fn slab_target_id() -> Int32
+
+pub fn u32_to_signed_f32(UInt32) -> Float
+
+pub fn u32_to_unit_f32(UInt32) -> Float
+
+pub fn v4_bench_probe_opaque_gc_array() -> FixedArray[Byte]
+
+pub fn v4_bench_probe_staging_pattern(Int32) -> Int32
+
+pub fn v4_bench_slab_base() -> Int32
+
+pub fn v4_bench_slab_capacity() -> Int32
+
+pub fn v4_bench_slab_fnv1a(Int32, Int32) -> Int32
+
+pub fn v4_bench_slab_reserve(Int32) -> Int32
+
+pub fn v4_bench_target_id() -> Int32
+
+pub fn v4_bench_w1_compute(Int32) -> Int32
+
+pub fn v4_bench_w1_init() -> Int32
+
+pub fn v4_bench_w1_pack() -> Int32
+
+pub fn v4_bench_w1_step(Int32) -> Int32
+
+pub fn v4_bench_w2_compute(Int32) -> Int32
+
+pub fn v4_bench_w2_init() -> Int32
+
+pub fn v4_bench_w2_pack() -> Int32
+
+pub fn v4_bench_w2_step(Int32) -> Int32
+
+pub fn v4_bench_w3_compute(Int32) -> Int32
+
+pub fn v4_bench_w3_init() -> Int32
+
+pub fn v4_bench_w3_pack() -> Int32
+
+pub fn v4_bench_w3_quad_count() -> Int32
+
+pub fn v4_bench_w3_step(Int32) -> Int32
+
+pub fn v4_bench_w4_compute(Int32) -> Int32
+
+pub fn v4_bench_w4_init(Int32) -> Int32
+
+pub fn v4_bench_w4_pack() -> Int32
+
+pub fn v4_bench_w4_step(Int32) -> Int32
+
+pub fn w1_compute(Int32) -> Int32
+
+pub fn w1_init() -> Int32
+
+pub fn w1_pack() -> Int32
+
+pub fn w1_step(Int32) -> Int32
+
+pub fn w2_compute(Int32) -> Int32
+
+pub fn w2_init() -> Int32
+
+pub fn w2_pack() -> Int32
+
+pub fn w2_step(Int32) -> Int32
+
+pub fn w3_compute(Int32) -> Int32
+
+pub fn w3_init() -> Int32
+
+pub fn w3_pack() -> Int32
+
+pub fn w3_quad_count() -> Int32
+
+pub fn w3_step(Int32) -> Int32
+
+pub fn w4_compute(Int32) -> Int32
+
+pub fn w4_init(UInt32) -> Int32
+
+pub fn w4_pack() -> Int32
+
+pub fn w4_step(Int32) -> Int32
+
+pub fn xorshift32(UInt32) -> UInt32
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct CompareResult {
+  equivalent : Bool
+  non_finite_count : Int32
+  mismatch_count : Int32
+  max_abs_err : Float
+  first_mismatch_idx : Int32
+}
+
+// Type aliases
+
+// Traits

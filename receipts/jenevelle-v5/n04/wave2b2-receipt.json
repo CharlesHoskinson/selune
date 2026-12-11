@@ -1,0 +1,148 @@
+{
+  "schema": "jenevelle-v5-wave2b2-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "task_id": "N04-B2",
+  "parent_task_id": "N04-B",
+  "cell_id": "worker-04",
+  "wave": 2,
+  "timestamp_utc": "2026-12-07T04:52:52Z",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "branch": "jenevelle-v5-dev",
+  "working_tree_dirty": true,
+  "verdict": "passed",
+  "evidence_tier": "L0",
+  "wd_attr_002_hits": 0,
+  "zero_python_files": true,
+  "toolchain": {
+    "moon": "0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "node": "v26.13.1",
+    "targets_verified": ["js", "native", "wasm-gc"],
+    "mbti_cross_target_parity": {
+      "js_equals_native": true,
+      "js_equals_wasm_gc": true
+    }
+  },
+  "exclusive_write_grants": [
+    "libs/jenevelle/v5_ibl",
+    "tools/jenevelle-v5-qa/ibl",
+    "openspec/changes/jenevelle-v5/checks/acceptance/ibl-and-pmrem-environments",
+    "receipts/jenevelle-v5/n04"
+  ],
+  "integrated_qa_controls": {
+    "harness": "tools/jenevelle-v5-qa/ibl/run-ibl-qa.mjs",
+    "rgbe_threejs_oracle": {
+      "verdict": "passed",
+      "positive_fixtures": 4,
+      "negative_fixtures": 6,
+      "outdoor_sun_clamped_count": 1,
+      "clamp_ceiling": 65504.0
+    },
+    "n02_shader_abi_crosscheck": {
+      "verdict": "passed",
+      "checks_passed": 8,
+      "checks_total": 8,
+      "ibl_units": {
+        "irradiance": 11,
+        "pmrem": 12,
+        "brdf_lut": 13
+      }
+    },
+    "n10_deferred_manifest_crosscheck": {
+      "verdict": "passed",
+      "schema": "jenevelle-v5-deferred-manifest/1",
+      "manifests_checked": [
+        "tools/jenevelle-v5-qa/integration/manifests/manifest.app_baseline.json",
+        "tools/jenevelle-v5-qa/integration/manifests/manifest.app_fast.json"
+      ],
+      "ibl_pmrem_entry_sha256": "9aacf4b6bda790e7ce5422401413ea2236a93fb108257d3cb443d450ba731dfb",
+      "eager_stubs_excluded": 4,
+      "tampered_chunk_refused": true
+    },
+    "pmrem_orientation_and_monotonicity": {
+      "roughness_ramp_steps": [0.0, 0.25, 0.5, 0.75, 1.0],
+      "monotonic_blur_verified": true,
+      "mip_zero_mutant_detected": true,
+      "flipped_vertical_axis_mutant_detected": true
+    },
+    "brdf_lut_accuracy_and_energy": {
+      "resolution": 32,
+      "sample_count": 128,
+      "deterministic_rg16f_sha256": "2ea31d65c8d603abdb084155053279084ded1ca4572ef651a603825f8e6925f5",
+      "white_furnace_energy_bound_verified": true,
+      "swapped_axis_mutant_detected": true,
+      "energy_violation_mutant_detected": true
+    }
+  },
+  "wd_sf_008_kernel_call_sites": {
+    "imported_package": "hoskinson/jenevelle/v5_proofs",
+    "moon_ide_analyze_unused_warnings": 0,
+    "duplicated_inline_guards": 0,
+    "fits_byte_budget": [
+      "libs/jenevelle/v5_ibl/types.mbt:1319",
+      "libs/jenevelle/v5_ibl/cache.mbt:208"
+    ],
+    "generation_equal": [
+      "libs/jenevelle/v5_ibl/types.mbt:948",
+      "libs/jenevelle/v5_ibl/types.mbt:1434",
+      "libs/jenevelle/v5_ibl/cache.mbt:188",
+      "libs/jenevelle/v5_ibl/cache.mbt:241",
+      "libs/jenevelle/v5_ibl/cache.mbt:271"
+    ]
+  },
+  "acceptance_runner_results": {
+    "runner": "openspec/changes/jenevelle-v5/checks/acceptance/ibl-and-pmrem-environments",
+    "targets": ["js", "native", "wasm-gc"],
+    "requirements": {
+      "SWB5-041": { "verdict": "passed", "evidence_tier": "L0", "tests_per_target": 4 },
+      "SWB5-042": { "verdict": "passed", "evidence_tier": "L0", "tests_per_target": 2 },
+      "SWB5-043": { "verdict": "passed", "evidence_tier": "L0", "tests_per_target": 2 },
+      "SWB5-044": { "verdict": "passed", "evidence_tier": "L0", "tests_per_target": 2 },
+      "SWB5-045": { "verdict": "passed", "evidence_tier": "L0", "tests_per_target": 2 },
+      "SWB5-046": { "verdict": "passed", "evidence_tier": "L0", "tests_per_target": 2 },
+      "SWB5-047": { "verdict": "passed", "evidence_tier": "L0", "tests_per_target": 2 },
+      "SWB5-048": { "verdict": "passed", "evidence_tier": "L0", "tests_per_target": 2 }
+    }
+  },
+  "test_counts": {
+    "v5_ibl_full_suite": {
+      "js": { "total": 19, "passed": 19, "failed": 0, "verdict": "passed" },
+      "native": { "total": 19, "passed": 19, "failed": 0, "verdict": "passed" },
+      "wasm-gc": { "total": 19, "passed": 19, "failed": 0, "verdict": "passed" }
+    }
+  },
+  "files_sha256": {
+    "libs/jenevelle/v5_ibl/moon.pkg": "d5f68f01fb0fd983134cc306f85117197ec2df099d3a7d2e47dc098d933a385a",
+    "libs/jenevelle/v5_ibl/types.mbt": "8bd08f725ebfb555ff743f64de2a744326a9380ab6b58035818d16dd77179873",
+    "libs/jenevelle/v5_ibl/rgbe_fixtures.mbt": "7ddea784e23b6ccf6edc3caa967c5bc12fae48f4c52a16bdb189b895fced15e4",
+    "libs/jenevelle/v5_ibl/irradiance.mbt": "87b464743b5d45ebfa88651174a750415c544a5ef44b61fcc801e49921bb5e77",
+    "libs/jenevelle/v5_ibl/pmrem.mbt": "7df0ea48493adbf04b21f247ad5522515fdfcc3576983a534886983282b39db6",
+    "libs/jenevelle/v5_ibl/brdf_lut.mbt": "9b102e44198222f6fb6f1a0f60f0b24faba288606ee018b400ed64cb00037e66",
+    "libs/jenevelle/v5_ibl/cache.mbt": "06262a4be3a6c495bfac8c4ac58ee272a35cc3f6559beb9fbed56054f8c50685",
+    "libs/jenevelle/v5_ibl/v5_ibl_wbtest.mbt": "2d7c289b4c45c5efc4bf8508d73ffbcbc2bab7ae49602d0c3cbb828dc0bedd1b",
+    "libs/jenevelle/v5_ibl/pkg.generated.mbti": "5646aa067d9228e570c5e66679f408e62594f09fb093eccf9da9b7703a189e08",
+    "tools/jenevelle-v5-qa/ibl/rgbe-fixtures.json": "b269379892a62725c300459b3e39f3f7812d0ac7fdff248475665c6502271cfe",
+    "tools/jenevelle-v5-qa/ibl/verify_rgbe_fixtures.mjs": "a868fa6e200fbc1f6bfb95fc2b0b3c265e109f89be1960866fbd9e05912994b6",
+    "tools/jenevelle-v5-qa/ibl/run-ibl-qa.mjs": "43a8e943b58af4273816720de3c788676e0889e873af3d14756b150772adcc00",
+    "tools/jenevelle-v5-qa/ibl/fixtures/valid_uncompressed_legacy.hdr": "8222180b50ed006154347de5300087f4ab2651654964a7533f41e372e265a019",
+    "tools/jenevelle-v5-qa/ibl/fixtures/valid_rle_standard.hdr": "ec4111f8f5380a5ecee6ba67859f13127cca70f595b6cb276f8beb5f6899e928",
+    "tools/jenevelle-v5-qa/ibl/fixtures/valid_rle_plus_y_minus_x.hdr": "dc6087f51caca5c61c576e1447d09885afef1d3cfdde14d09675319e00fd1326",
+    "tools/jenevelle-v5-qa/ibl/fixtures/outdoor_sun_single_clamp.hdr": "6b4c05829bf9cebe4da28f087d8e9c4d0a4e077e6f7d7db63739053830dfda62",
+    "tools/jenevelle-v5-qa/ibl/fixtures/neg_truncated_rle_scanline.hdr": "c89cade6de8a824e940673514ea52f6943b7de5fd26aa39f764c60d885d31900",
+    "tools/jenevelle-v5-qa/ibl/fixtures/neg_truncated_uncompressed.hdr": "12d9a882cfced4773a4c88149bb04b99e566eef5cabd29c291b5420fb099531f",
+    "tools/jenevelle-v5-qa/ibl/fixtures/neg_malformed_magic.hdr": "7f222197d94da3b0feadecf800f2a390f9617525dfb92035005e08ce48800858",
+    "tools/jenevelle-v5-qa/ibl/fixtures/neg_malformed_axis.hdr": "fa62481f34b53338bedff853dfd33bf83f922c3786a6c4a193afa55dd7820cfe",
+    "tools/jenevelle-v5-qa/ibl/fixtures/neg_malformed_rle_width.hdr": "91fcfa5a2a5fb78e07adcd30f0d2bad3ef6000574d3c632e5d220907d34eb46f",
+    "tools/jenevelle-v5-qa/ibl/fixtures/neg_nonfinite_exposure.hdr": "287e3fd478a3e90f5a450ec04058152c994709794869a50077c5695748e9fcf8",
+    "openspec/changes/jenevelle-v5/checks/acceptance/ibl-and-pmrem-environments": "d2b1b5307230eccd843d2e3485deeda84f19822975634b44a900c80771e21b47",
+    "tools/jenevelle-v5-qa/shader/abi-descriptor.json": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146"
+  },
+  "scratch_cleanup": {
+    "removed_paths": [
+      "/home/charl/.cache/ai-scratch/v5-w2b2-n04",
+      "/home/charl/.cache/ai-scratch/v5-ibl-qa-*"
+    ],
+    "freed_mib": 295
+  }
+}

@@ -302,10 +302,13 @@ test "break, place, land, splash, UI, shrine chime, and frame event cue routing"
   assert_eq(hard_land.playback_rate, 1.0)
   assert_true(approx_eq(hard_land.gain, k.cue_trim_gain("hurt_impact")))
 
-  // UI click & slot boost by 1.45
+  // UI click & slot use unity scale (1.0; leveled in mastering, zero x1.45 boost)
   let ui = k.plan_ui_click().unwrap()
   assert_eq(ui.cue_id, "ui_click")
-  assert_true(approx_eq(ui.gain, k.cue_trim_gain("ui_click") * 1.45))
+  assert_true(approx_eq(ui.gain, k.cue_trim_gain("ui_click")))
+  let slot = k.plan_slot().unwrap()
+  assert_eq(slot.cue_id, "ui_click")
+  assert_true(approx_eq(slot.gain, k.cue_trim_gain("ui_click")))
 
   // Shrine chime is player-origin non-spatial (`SC2-SFX-006`)
   let chime = k.plan_shrine_chime().unwrap()

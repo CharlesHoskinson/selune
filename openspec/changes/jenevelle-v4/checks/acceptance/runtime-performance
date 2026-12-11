@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.moon/bin:$HOME/.local/bin:$PATH"
+export LC_ALL=C TZ=UTC
+
+REQ="${1:-}"
+if [[ -z "$REQ" ]]; then
+  printf 'Usage: %s SWB4-061..SWB4-068\n' "$0" >&2
+  exit 64
+fi
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
+JENEVELLE_DIR="$REPO_ROOT/libs/jenevelle"
+BENCH_DIR="$JENEVELLE_DIR/v4_bench"
+CHECK_TARGET_DIR="/home/charl/.cache/ai-scratch/v4-check-runtime-performance"
+
+run_capped() {
+  if command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -- "$@"
+  else
+    "$@"
+  fi
+}
+
+ensure_v4_bench_built() {
+  mkdir -p "$CHECK_TARGET_DIR"
+  (
+    cd "$JENEVELLE_DIR"
+    for tgt in js wasm-gc wasm; do
+      run_capped moon build --frozen --deny-warn --release --target "$tgt" --target-dir "$CHECK_TARGET_DIR" v4_bench >/dev/null
+    done
+  )
+}
+
+case "$REQ" in
+  SWB4-061)
+    ensure_v4_bench_built
+    (
+      cd "$JENEVELLE_DIR"
+      for tgt in js native wasm-gc wasm; do
+        run_capped moon test --frozen --deny-warn --target "$tgt" --target-dir "$CHECK_TARGET_DIR" -p hoskinson/jenevelle/v4_bench
+      done
+    )
+    run_capped node "$BENCH_DIR/bench_runner.mjs" --check SWB4-061 --build-dir "$CHECK_TARGET_DIR"
+    ;;
+  SWB4-062|SWB4-063|SWB4-066|SWB4-067)
+    ensure_v4_bench_built
+    run_capped node "$BENCH_DIR/bench_runner.mjs" --check "$REQ" --build-dir "$CHECK_TARGET_DIR"
+    ;;
+  SWB4-065)
+    run_capped node "$BENCH_DIR/bench_runner.mjs" --check SWB4-065
+    ;;
+  SWB4-064)
+    TRACE_SCRIPT="$REPO_ROOT/tools/jenevelle-v4-browser-qa/run-cdp-trace.mjs"
+    if [[ ! -f "$TRACE_SCRIPT" ]]; then
+      printf 'SWB4-064: NEEDS-RUN (blocked on N10 browser QA deliverable: %s)\n' "$TRACE_SCRIPT" >&2
+      exit 69
+    fi
+    mkdir -p "$CHECK_TARGET_DIR/browser-qa"
+    LIVE_TRACE="$CHECK_TARGET_DIR/browser-qa/cdp-trace.json"
+    run_capped node "$TRACE_SCRIPT" --browser brave --out "$LIVE_TRACE" --runs 1
+    run_capped node "$BENCH_DIR/browser_qa_validator.mjs" SWB4-064 "$LIVE_TRACE"
+    N10_TRACE="$REPO_ROOT/target/visual-qa/cdp-trace.json"
+    if [[ -f "$N10_TRACE" ]]; then
+      run_capped node "$BENCH_DIR/browser_qa_validator.mjs" SWB4-064 "$N10_TRACE" --verify-phase0-refs
+    fi
+    ;;
+  SWB4-068)
+    MATRIX_SCRIPT="$REPO_ROOT/tools/jenevelle-v4-browser-qa/run-matrix.mjs"
+    if [[ ! -f "$MATRIX_SCRIPT" ]]; then
+      printf 'SWB4-068: NEEDS-RUN (blocked on N10 browser QA deliverable: %s)\n' "$MATRIX_SCRIPT" >&2
+      exit 69
+    fi
+    LIVE_MATRIX_DIR="$CHECK_TARGET_DIR/browser-qa/matrix"
+    mkdir -p "$LIVE_MATRIX_DIR"
+    run_capped node "$MATRIX_SCRIPT" --out "$LIVE_MATRIX_DIR"
+    run_capped node "$BENCH_DIR/browser_qa_validator.mjs" SWB4-068 "$LIVE_MATRIX_DIR/matrix-results.json"
+    N10_MATRIX="$REPO_ROOT/target/visual-qa/matrix-results.json"
+    if [[ -f "$N10_MATRIX" ]]; then
+      run_capped node "$BENCH_DIR/browser_qa_validator.mjs" SWB4-068 "$N10_MATRIX"
+    fi
+    ;;
+  *)
+    printf 'Unknown runtime-performance requirement ID: %s\n' "$REQ" >&2
+    exit 64
+    ;;
+esac

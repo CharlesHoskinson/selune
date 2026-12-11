@@ -1,0 +1,29 @@
+import {
+  "hoskinson/jenevelle/idb" @idb,
+  "hoskinson/jenevelle/opfs" @opfs,
+  "hoskinson/jenevelle/proofs" @proofs,
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonbitlang/core/math",
+}
+
+import {
+  "hoskinson/jenevelle/idb" @idb,
+  "hoskinson/jenevelle/opfs" @opfs,
+  "moonbitlang/core/debug",
+} for "test"
+
+options(
+  targets: {
+    "types.mbt": [ "js", "native", "wasm-gc" ],
+    "cas_predicates.mbt": [ "js", "native", "wasm-gc" ],
+    "store.mbt": [ "js", "native", "wasm-gc" ],
+    "publisher.mbt": [ "js", "native", "wasm-gc" ],
+    "hot_reload.mbt": [ "js", "native", "wasm-gc" ],
+    "round_trip.mbt": [ "js", "native", "wasm-gc" ],
+    "browser_durable.mbt": [ "js", "native", "wasm-gc" ],
+    "browser_durable_js.mbt": [ "js" ],
+    "browser_durable_other.mbt": [ "native", "wasm-gc" ],
+    "v4_publish_test.mbt": [ "js", "native", "wasm-gc" ],
+  },
+)
