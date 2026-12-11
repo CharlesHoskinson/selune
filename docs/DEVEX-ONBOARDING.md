@@ -29,7 +29,7 @@ A first-time contributor meets eight setup cases in a fresh checkout. The table 
 Tier 0: 2-Minute Core              Tier 1: Local Agent Workflow         Tier 2: Formal Verification
 ─────────────────────────────      ──────────────────────────────       ──────────────────────────────
 moon 1.0 RC1 + git (zero Python)   + clang/cc/gcc + libsqlite3-dev      + z3 / cvc5 (moon prove)
-                                   + git >= 2.38, node >= 22,           + quint 0.35 + veil 2.0
+                                   + git >= 2.51, node >= 22,           + quint 0.35 + veil 2.0
 Unlocks:                             bwrap 0.13.1 (Linux)               + lean 4.35
 • pure-MoonBit portable libs       + sqlite3/tree-sitter CLI (opt.)     + drwatt / graphify (opt.)
   (--target wasm-gc / --target js)
@@ -65,7 +65,7 @@ export PATH="$HOME/.moon/bin:$PATH"
 
 ### Tier 1 — Local Agent Workflow (Linux / WSL2 recommended)
 
-**Additional required tools**: a C compiler (`clang`, `cc` or `gcc`) and SQLite development headers and library (`libsqlite3-dev` / `sqlite3.h` + `-lsqlite3`, probed via a compile/link check in `doctor.sh`). This tier also requires `git >= 2.38` (for `git merge-tree --write-tree`), `node >= 22` (pinned `26.13.1` for stateless MCP and site verifiers) and `bwrap` (`0.13.1`, Linux namespace sandbox). Optional helpers: `sqlite3` CLI and `tree-sitter` CLI.
+**Additional required tools**: a C compiler (`clang`, `cc` or `gcc`) and SQLite development headers and library (`libsqlite3-dev` / `sqlite3.h` + `-lsqlite3`, probed via a compile/link check in `doctor.sh`). This tier also requires `git >= 2.51` (2.38 for `git merge-tree --write-tree`, 2.51 so that cells `git gc` can run `prune_now`), `node >= 22` (pinned `26.13.1` for stateless MCP and site verifiers) and `bwrap` (`0.13.1`, Linux namespace sandbox). Optional helpers: `sqlite3` CLI and `tree-sitter` CLI.
 
 Tier 1 enables native test runs (`./bin/selune test`), SQLite-backed modules (`facts`, `cells`, `export`, `validate`, `knowledge`) and all native CLIs (`agentic`, `mars`, `wiki`, `cells`, `facts`, `mcp`, `e2e`). The commands `./bin/selune hello` and `./bin/selune mars check <file> --fresh` run cleanly at Tier 1 **without** Lean 4.35.0 or Quint (Tier 2).
 
@@ -117,8 +117,8 @@ quint test spec/commit_queue_test.qnt
 |---|---|---|---|
 | **Tier 0**: Portable MoonBit `check`/`test`/`info` (`--target wasm-gc` / `--target js`), `examples/hello-selune` portable tests, SelûneCraft Wasm-GC | Native | Native | Native |
 | **Tier 1**: Native `./bin/selune test`, `libs/mars` native CLI, `agentic` CLI, `wiki-tool`, stateless MCP, SQLite-backed modules (`facts`, `cells`, `export`, `validate`, `knowledge`), Git object-store merge | Native | Native | Native |
-| **Tier 1**: `bwrap` hermetic sandbox (`--unshare-all --unshare-net`) | Native | Native (WSL2 kernel) | Linux-only (`doctor.sh` reports `SKIP`; use Linux VM/container for sandbox escape tests) |
-| **Tier 1**: `systemd-run --user --scope` memory cap & btrfs CoW `_build/` reflinks | Native (on btrfs/systemd) | Native (when `systemd=true` in `wsl.conf`) | Not used (`./bin/selune` falls back to direct execution & standard copies) |
+| **Tier 1**: `bwrap` hermetic sandbox (`--unshare-all --unshare-net`) | Native | Native (WSL2 kernel) | Linux-only (`doctor.sh` reports `SKIP`); run it in the Apple `container` VM from [`MACOS.md`](MACOS.md) |
+| **Tier 1**: `systemd-run --user --scope` memory cap & btrfs CoW `_build/` reflinks | Native (on btrfs/systemd) | Native (when `systemd=true` in `wsl.conf`) | Not available. `./bin/selune` falls back to direct execution, but `libs/cells` validation needs it: use [`MACOS.md`](MACOS.md) |
 | **Tier 2**: `moon prove` (Z3/CVC5), Quint 0.35, Veil 2.0, Lean 4.35 | Native | Native | Native |
 
 ---

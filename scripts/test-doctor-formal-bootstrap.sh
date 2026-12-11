@@ -32,6 +32,7 @@ mk_stub() { # dir name body
   printf '#!/usr/bin/env bash\n%s\n' "$3" >"$T/stub/$1/$2"
   chmod +x "$T/stub/$1/$2"
 }
+mk_stub gitold git 'echo "git version 2.47.3"'
 mk_stub z3ok z3 'echo "Z3 version 5.3.3 - 64 bit"'
 mk_stub z3old z3 'echo "Z3 version 5.2.0 - 64 bit"'
 mk_stub cvc5ok cvc5 'echo "This is cvc5 version 1.4.2 [git 282d5e0]"'
@@ -185,6 +186,15 @@ check "header shows BLOCKED (Tier 1)" 1 "$(grep -c 'DrWatt) — BLOCKED (Tier 1)
 rm -rf "${FIX:?}/spec/.lake"
 J="$(doctor_json "${GOOD[@]}" --)"
 check "tier2 state NEEDS SETUP when its own check fails" "NEEDS SETUP" "$(jq -r '.tiers.tier2.state // "absent"' <<<"$J")"
+
+# PR #19: Git 2.38-2.50 breaks cells gc (prune_now); a warning by default, a failure when strict.
+st1() { jq -r --arg n "$2" '[.tiers.tier1.checks[] | select(.name == $n) | .status][0] // "absent"' <<<"$1"; }
+J="$(doctor_json gitold "${GOOD[@]}" --)"
+check "git warn when older than 2.51" warn "$(st1 "$J" git)"
+J="$(doctor_json gitold "${GOOD[@]}" -- --strict-tier 1)"
+check "git fail when older than 2.51 under --strict-tier 1" fail "$(st1 "$J" git)"
+J="$(doctor_json gitold "${GOOD[@]}" -- --strict-tier 2)"
+check "git fail when older than 2.51 under --strict-tier 2" fail "$(st1 "$J" git)"
 
 # F8: spec-build refuses under STOP, writes the bootstrap receipt, fails closed.
 sb() { PATH="$T/stub/lake:$BASE_PATH" SELUNE_NO_SCOPE=1 XDG_RUNTIME_DIR="$T/xdg" TMPDIR="$T" \

@@ -10,6 +10,8 @@
 #   - Optional target (`--target tier2`): **Tier 2 Formal Verification Image**
 #     built on top of `tier1`, adding Lean `4.35.0` (via `elan`), `cvc5 1.4.2`,
 #     and the Veil `2.0` workspace (`quint veil install`).
+#   - macOS: `scripts/macos/Containerfile` layers a systemd user session on
+#     `tier2` for Apple `container` (see `docs/MACOS.md`).
 #
 # Pinned toolchain versions from `toolchain.lock`:
 #   - MoonBit 1.0 RC1 (`1.0.0-rc1+3c0520448`, moon `0.1.20261126`, x `0.5.9`)
@@ -25,15 +27,15 @@
 #
 # Build & Digest-Pin Usage:
 #   1. Resolve an immutable base image digest before sealed/CI builds:
-#        skopeo inspect --format '{{.Digest}}' docker://debian:bookworm-slim
+#        skopeo inspect --format '{{.Digest}}' docker://debian:trixie-slim
 #   2. Build the default Tier 1 sealed image (Podman or Docker Buildx):
 #        podman build -f Containerfile \
-#          --build-arg BASE_IMAGE="debian:bookworm-slim@sha256:<DIGEST>" \
+#          --build-arg BASE_IMAGE="debian:trixie-slim@sha256:<DIGEST>" \
 #          --build-arg SOURCE_DATE_EPOCH=1764288000 \
 #          -t selune-toolchain:tier1-1.0.0-rc1 .
 #   3. Build the optional Tier 2 formal verification image:
 #        podman build -f Containerfile --target tier2 \
-#          --build-arg BASE_IMAGE="debian:bookworm-slim@sha256:<DIGEST>" \
+#          --build-arg BASE_IMAGE="debian:trixie-slim@sha256:<DIGEST>" \
 #          --build-arg SOURCE_DATE_EPOCH=1764288000 \
 #          -t selune-toolchain:tier2-1.0.0-rc1 .
 #   4. Optional air-gapped checksum verification: supply MOONBIT_ARCHIVE_SHA256,
@@ -45,7 +47,8 @@
 # =============================================================================
 
 # Override BASE_IMAGE with an immutable `@sha256:<digest>` pin in CI/release builds.
-ARG BASE_IMAGE=debian:bookworm-slim
+# Debian 13 (trixie): its backports carry Git >= 2.51, which libs/cells needs (bookworm has 2.39).
+ARG BASE_IMAGE=debian:trixie-slim
 
 # =============================================================================
 # Stage 0: Build pinned Bubblewrap (${BWRAP_VERSION}) from verified source
@@ -67,6 +70,7 @@ RUN set -eux; \
       ca-certificates \
       curl \
       gcc \
+      libc6-dev \
       libcap-dev \
       meson \
       ninja-build \
@@ -146,15 +150,22 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PATH="/opt/selune/moon/bin:/opt/selune/node/bin:/usr/local/bin:/usr/bin:/bin"
 
 # 1. Core Tier 1 OS packages: Git, Clang, SQLite3 + libsqlite3-dev, libcap2 (for pinned bwrap), SSL certs (zero Python)
-#    Note: Bubblewrap is NOT installed from Debian apt (bookworm ships 0.8.0); pinned v${BWRAP_VERSION} is copied from bwrap-builder below.
+#    Note: Bubblewrap is NOT installed from Debian apt (Debian ships an older release); pinned v${BWRAP_VERSION} is copied from bwrap-builder below.
+#    Git comes from the release's backports: libs/cells needs Git >= ${GIT_MIN_VERSION} (see scripts/doctor.sh).
+ARG GIT_MIN_VERSION=2.51
 RUN set -eux; \
+    . /etc/os-release; \
+    echo "deb http://deb.debian.org/debian ${VERSION_CODENAME}-backports main" \
+      > /etc/apt/sources.list.d/backports.list; \
     apt-get update; \
+    apt-get install -y --no-install-recommends -t "${VERSION_CODENAME}-backports" git; \
+    git_ver="$(git --version | awk '{print $3}')"; \
+    printf '%s\n%s\n' "${GIT_MIN_VERSION}" "${git_ver}" | sort -V -C; \
     apt-get install -y --no-install-recommends \
       bash \
       ca-certificates \
       "clang${CLANG_APT_VERSION:+=${CLANG_APT_VERSION}}" \
       curl \
-      git \
       jq \
       libcap2 \
       "libsqlite3-dev${SQLITE3_APT_VERSION:+=${SQLITE3_APT_VERSION}}" \
@@ -192,8 +203,8 @@ RUN set -eux; \
 RUN set -eux; \
     arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${arch}" in \
-      arm64|aarch64) z3_arch="arm64-glibc-2.35" ;; \
-      amd64|x86_64)  z3_arch="x64-glibc-2.35" ;; \
+      arm64|aarch64) z3_arch="arm64-glibc-2.38" ;; \
+      amd64|x86_64)  z3_arch="x64-glibc-2.39" ;; \
       *) echo "Unsupported architecture: ${arch}" >&2; exit 1 ;; \
     esac; \
     z3_name="z3-${Z3_VERSION}-${z3_arch}"; \
@@ -242,7 +253,7 @@ RUN set -eux; \
 
 # 5. Non-root runtime user and workspace directory
 RUN set -eux; \
-    useradd -m -u 10001 -s /bin/bash selune; \
+    /usr/sbin/useradd -m -u 10001 -s /bin/bash selune; \
     mkdir -p /workspace; \
     chown -R selune:selune /workspace /opt/selune
 
@@ -320,13 +331,36 @@ ENV ELAN_HOME=/home/selune/.elan \
     PATH="/home/selune/.elan/bin:/opt/selune/moon/bin:/opt/selune/node/bin:/usr/local/bin:/usr/bin:/bin"
 
 # 7. Pinned Lean 4 (${LEAN_VERSION}) via elan + Veil 2.0 workspace
+#    The tier2 build needs lazy fetch for `quint veil install` (commit 2022964), so the
+#    guard is lifted for that one command. In exchange, the Veil checkout it installed
+#    must sit at the toolchain.lock pin (veil_rev), or the build fails.
 RUN set -eux; \
     curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
       | sh -s -- -y --default-toolchain "leanprover/lean4:v${LEAN_VERSION}"; \
     lean_ver="$(lean --version | sed -n 's/.*version \([0-9][0-9.]*\).*/\1/p' | head -n 1)"; \
     test "${lean_ver}" = "${LEAN_VERSION}"; \
-    quint veil install; \
-    quint veil status
+    env -u GIT_NO_LAZY_FETCH quint veil install; \
+    quint veil status; \
+    lock_rev="$(sed -n 's/^veil_rev = "\([0-9a-f]*\)"$/\1/p' /workspace/toolchain.lock)"; \
+    test -n "${lock_rev}"; \
+    test "${lock_rev}" = "${VEIL_REV}"; \
+    veil_ws="$(quint veil status | awk '$1 == "ready" { print $2; exit }')"; \
+    test -d "${veil_ws}"; \
+    veil_found=0; \
+    if [ -f "${veil_ws}/lake-manifest.json" ]; then \
+      veil_rev="$(jq -r '[.packages[] | select((.name | ascii_downcase) == "veil") | .rev][0] // empty' "${veil_ws}/lake-manifest.json")"; \
+      [ "${veil_rev}" = "${lock_rev}" ] || { echo "Veil manifest rev ${veil_rev:-<none>} is not the toolchain.lock pin ${lock_rev}" >&2; exit 1; }; \
+      veil_found=1; \
+    fi; \
+    if [ -d "${veil_ws}/.lake/packages/veil" ]; then \
+      veil_rev="$(git -C "${veil_ws}/.lake/packages/veil" rev-parse HEAD)"; \
+      [ "${veil_rev}" = "${lock_rev}" ] || { echo "Veil checkout HEAD ${veil_rev} is not the toolchain.lock pin ${lock_rev}" >&2; exit 1; }; \
+      veil_found=1; \
+    fi; \
+    if [ "${veil_found}" = 0 ]; then \
+      veil_rev="$(git -C "${veil_ws}" rev-parse HEAD)"; \
+      [ "${veil_rev}" = "${lock_rev}" ] || { echo "Veil checkout ${veil_rev} in ${veil_ws} is not the toolchain.lock pin ${lock_rev}" >&2; exit 1; }; \
+    fi
 
 CMD ["bash"]
 

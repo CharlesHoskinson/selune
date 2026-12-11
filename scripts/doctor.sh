@@ -298,7 +298,7 @@ fi
 # Zero-Python platform: Selûne runs 100% pure MoonBit 1.0 RC1 (zero Python files or hooks).
 
 # ============================================================================
-# Probe Tier 1 — Local Agent Workflow (Git >= 2.38, Node >= 22, bwrap, sqlite3, clang)
+# Probe Tier 1 — Local Agent Workflow (Git >= 2.51, Node >= 22, bwrap, sqlite3, clang)
 # ============================================================================
 PIN_NODE="$(read_lock_val platform node)"
 PIN_SQLITE="$(read_lock_val platform sqlite3)"
@@ -309,16 +309,24 @@ PIN_TS_CLI="$(read_lock_val syntax tree_sitter_cli)"
 GIT_BIN="$(command -v git 2>/dev/null || true)"
 if [ -n "$GIT_BIN" ]; then
   GIT_VER="$(git --version 2>/dev/null | awk '{print $3}' || true)"
-  if [ -n "$GIT_VER" ] && ver_ge "$GIT_VER" "2.38"; then
-    record_check 1 "git" "required" "ok" "$GIT_VER" "$GIT_BIN" ">=2.38" "" "Supports git merge-tree --write-tree"
+  if [ -n "$GIT_VER" ] && ver_ge "$GIT_VER" "2.51"; then
+    record_check 1 "git" "required" "ok" "$GIT_VER" "$GIT_BIN" ">=2.51" "" "Supports git merge-tree --write-tree"
+  elif [ -n "$GIT_VER" ] && ver_ge "$GIT_VER" "2.38"; then
+    # Before 2.51, `git gc` passes packed refs to the reference-transaction hook, so the
+    # cells hub hook vetoes the collector's `prune_now` (libs/cells W9.2).
+    GIT_ST="warn"
+    [ "$STRICT_TIER" -ge 1 ] && GIT_ST="fail"
+    record_check 1 "git" "required" "$GIT_ST" "$GIT_VER" "$GIT_BIN" ">=2.51" \
+      'Upgrade Git to >= 2.51 (macOS: brew install git; Debian 13: apt install -t trixie-backports git)' \
+      "Git < 2.51 runs the reference-transaction hook during gc; cells prune_now fails; fails under --strict-tier 1/2"
   else
-    record_check 1 "git" "required" "fail" "$GIT_VER" "$GIT_BIN" ">=2.38" \
-      'Upgrade Git to >= 2.38 for object-store git merge-tree --write-tree convergence' \
+    record_check 1 "git" "required" "fail" "$GIT_VER" "$GIT_BIN" ">=2.51" \
+      'Upgrade Git to >= 2.51 (merge-tree --write-tree needs 2.38; cells gc needs 2.51)' \
       "Git < 2.38 lacks merge-tree --write-tree"
   fi
 else
-  record_check 1 "git" "required" "missing" "" "" ">=2.38" \
-    'Install Git >= 2.38 via your OS package manager' \
+  record_check 1 "git" "required" "missing" "" "" ">=2.51" \
+    'Install Git >= 2.51 via your OS package manager' \
     "Git not found"
 fi
 

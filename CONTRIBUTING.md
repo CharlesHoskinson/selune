@@ -27,6 +27,8 @@ export LC_ALL=C TZ=UTC
 
 You can invoke every workflow through `./bin/selune`, `make <target>` (`make help`), or `just <recipe>` — all three share the same underlying scripts.
 
+On macOS, cells, the `bwrap` sandbox and capped proof runs need Linux: [`docs/MACOS.md`](docs/MACOS.md) runs them in an Apple `container` VM (`scripts/selune-macos.sh`).
+
 ---
 
 ## 2. Repository Map
