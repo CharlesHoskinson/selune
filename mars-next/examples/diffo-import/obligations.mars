@@ -1,0 +1,10 @@
+mars 1.1
+module DiffoImport version 1.1.0
+
+-- Upstream diffo-cli test workers, not a production campaign.
+evidence ImportFixture:
+  kind x-diffo.campaign
+  label derived
+  file "fixture.summary.json" sha256 "70aba04d3cbcb19830bac6fee0d032dae17fb9e7263d3b936b77c08e43184823"
+  note "Interop fixture generated with the upstream cli.rs FakeTarget at revision 3a06876e9373d8506e3dda5c1c077feba0cf0b1a. Six agreements and two deliberate one-sided refusals."
+end

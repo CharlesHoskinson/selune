@@ -274,9 +274,9 @@
       "path": "skills/mars-drafting/SKILL.md",
       "dir": "skills/mars-drafting",
       "summary": "Draft or revise MARS requirement rows, including source coverage, Lean propositions, proof scope, premise controls, and differential evidence for a production claim.",
-      "lines": 31,
-      "bytes": 3116,
-      "sha256": "7b1a436ead1a1a7baf97d5f9a230102f312499d337b6335b64bed4dd896bb4ef",
+      "lines": 46,
+      "bytes": 4394,
+      "sha256": "44cee37583fc9204cf2118dbdafec75d95341f6c9ddc575c7ae70eca45149a7b",
       "supporting_file_count": 0,
       "plugin_registered_in": [
         "top-level plugin manifest",

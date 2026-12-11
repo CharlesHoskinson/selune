@@ -1,0 +1,198 @@
+{
+  "accepted": 8,
+  "batch_size": 500,
+  "batches": [
+    {
+      "generator_ns": 168036,
+      "id": -1,
+      "returned": 2,
+      "source": "seed"
+    },
+    {
+      "count": 6,
+      "generator_ns": 299651,
+      "id": 0,
+      "returned": 6,
+      "seed": 13679457532755275413,
+      "source": "random"
+    }
+  ],
+  "by_source": {
+    "random": {
+      "accepted": 6,
+      "cells": {
+        "accepted_covered": 5,
+        "accepted_excluded": 1
+      },
+      "inputs": 6,
+      "q_rows": {
+        "excluded": 1,
+        "holds": 5
+      }
+    },
+    "seed": {
+      "accepted": 2,
+      "cells": {
+        "accepted_covered": 1,
+        "accepted_excluded": 1
+      },
+      "inputs": 2,
+      "q_rows": {
+        "excluded": 1,
+        "holds": 1
+      }
+    }
+  },
+  "cells": {
+    "accepted_covered": 6,
+    "accepted_excluded": 2,
+    "rejected_covered": 0,
+    "rejected_excluded": 0
+  },
+  "classified": 8,
+  "comparison_rules": {
+    "exact_value": 6
+  },
+  "covered": 6,
+  "distinct_classes": 1,
+  "elapsed_ns": 39855075,
+  "findings": {
+    "spec_excludes_input|error:ValueError|rejected:precondition|excluded": {
+      "count": 2,
+      "reduction": {
+        "attempts": 0,
+        "incidents": [],
+        "restrictions": {
+          "x_budget": true,
+          "x_nonneg": true,
+          "x_text": true
+        },
+        "status": "reduced",
+        "witness": {
+          "batch": -1,
+          "cell": "accepted_excluded",
+          "comparison_rule": null,
+          "finding_class": "spec_excludes_input|error:ValueError|rejected:precondition|excluded",
+          "id": 1,
+          "lean": {
+            "rejected": "precondition"
+          },
+          "lean_kind": "rejected:precondition",
+          "original": {
+            "error": "ValueError: zero"
+          },
+          "original_kind": "error:ValueError",
+          "q": null,
+          "q_row": "excluded",
+          "source": "seed",
+          "timing_ns": {
+            "driver": 11601274,
+            "lean": 12535035
+          },
+          "value": {
+            "record": {
+              "x": {
+                "int": "0"
+              }
+            }
+          },
+          "verdict": "spec_excludes_input"
+        }
+      },
+      "smallest_observed_id": 1
+    }
+  },
+  "generator": "primary",
+  "generator_description": {
+    "name": "fake"
+  },
+  "generator_incidents": [],
+  "incidents": {},
+  "input_timeout_s": 5.0,
+  "inputs": 8,
+  "lean_rejections": {
+    "precondition": 2,
+    "type": 0
+  },
+  "mismatch_q": {},
+  "mode": "generated",
+  "omitted": {},
+  "pinned_commits": {
+    "lean": "0123456789abcdef0123456789abcdef01234567",
+    "original": "0123456789abcdef0123456789abcdef01234567"
+  },
+  "policy": {
+    "comparison": {
+      "errors": "exact",
+      "values": "exact"
+    },
+    "declared_errors": {
+      "u": [
+        "ValueError"
+      ]
+    }
+  },
+  "q_rows": {
+    "excluded": 2,
+    "fails": 0,
+    "holds": 6,
+    "no_original_output": 0,
+    "unchecked": 0
+  },
+  "random_requested": 6,
+  "raw_file": "u.jsonl.gz",
+  "restrictions": [
+    {
+      "id": "x_budget",
+      "kind": "budget",
+      "quote": "x <= 9",
+      "source": "test",
+      "units": [
+        "u"
+      ]
+    },
+    {
+      "id": "x_nonneg",
+      "kind": "checked",
+      "quote": "x >= 0",
+      "source": "objects.c:41",
+      "units": [
+        "u"
+      ]
+    },
+    {
+      "id": "x_text",
+      "kind": "documented",
+      "quote": "x is never negative",
+      "source": "docs/notes.md:Notes x_text:",
+      "units": [
+        "u"
+      ]
+    }
+  ],
+  "schema": 1,
+  "seed": 42,
+  "theorem": "T.u_proven",
+  "timing_ns": {
+    "check_q": {
+      "calls": 6,
+      "mean": 124328.0,
+      "total": 745968
+    },
+    "driver": {
+      "calls": 8,
+      "mean": 1567732.0,
+      "total": 12541856
+    },
+    "lean": {
+      "calls": 8,
+      "mean": 1670986.25,
+      "total": 13367890
+    }
+  },
+  "unit": "u",
+  "verdicts": {
+    "agree": 6,
+    "spec_excludes_input": 2
+  }
+}

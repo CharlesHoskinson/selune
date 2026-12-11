@@ -1539,6 +1539,7 @@ fn execute_checked_pipeline_res(
   gates : String?,
   allow_stale_continue : Bool,
   strict_lattice? : Bool = false,
+  campaigns? : Map[String, Json] = Map([]),
 ) -> Result[
   (
     @checker.CheckResult,
@@ -1568,15 +1569,20 @@ fn execute_checked_pipeline_res(
     return Ok((res, mod_dirs, all_diags, ""))
   }
 
-  let strict_transfer = doc.lang_version == "1.1" || res.imported_modules.any(fn(m) { m.doc.lang_version == "1.1" })
+  let dialects = Map([("", doc.lang_version)])
+  for m in res.imported_modules { dialects[m.prefix] = m.doc.lang_version }
   for rb in res.resolved_blocks {
     let b = rb.block
     if b.kind != "evidence" { continue }
     let kind = block_one_scalar(b, "kind")
-    let campaign = kind == "x-diffo.campaign"
+    let strict_transfer = dialects.get(rb.prefix) == Some("1.1")
+    if strict_transfer && kind != "conformance" && !block_field_toks(b, "conforms").is_empty() {
+      return Err(rb.qualified_id + ": conforms requires kind conformance in a 1.1 evidence row")
+    }
+    let campaign = strict_transfer && kind == "x-diffo.campaign"
     let conformance = strict_transfer && kind == "conformance"
     if !campaign && !conformance { continue }
-    if campaign && (!strict_transfer || block_one_scalar(b, "label") != "derived") {
+    if campaign && block_one_scalar(b, "label") != "derived" {
       return Err("Diffo campaign summaries require MARS 1.1 and label derived")
     }
     if conformance && block_field_toks(b, "conforms").length() != 1 {
@@ -1588,7 +1594,12 @@ fn execute_checked_pipeline_res(
       Err(e) => return Err(rb.qualified_id + ": " + e)
     }
     if campaign {
-      if diffo_campaign(artifact) is Err(e) { return Err(rb.qualified_id + ": " + e) }
+      match diffo_campaign(artifact) {
+        Err(e) => return Err(rb.qualified_id + ": " + e)
+        Ok(Object(report)) if !block_field_toks(b, "backs").is_empty() && json_str_field(report, "status") != "passed" =>
+          return Err(rb.qualified_id + ": an inconclusive or discrepant campaign cannot back a positive requirement")
+        Ok(report) => campaigns[rb.qualified_id] = report
+      }
     } else if check_pair_inventory(artifact, path_dirname(path)) is Err(e) {
       return Err(rb.qualified_id + ": " + e)
     }
@@ -1657,6 +1668,7 @@ fn exec_check(args : Array[String]) -> (Int, String) {
     )
   }
   let file = cli.pos[0]
+  let campaigns : Map[String, Json] = Map([])
   let (res, mod_dirs, diags, _) = match
     execute_checked_pipeline_res(
       file,
@@ -1666,7 +1678,7 @@ fn exec_check(args : Array[String]) -> (Int, String) {
       false,
       cli.gates,
       false,
-      strict_lattice=cli.strict_lattice,
+      strict_lattice=cli.strict_lattice, campaigns~,
     ) {
     Ok(x) => x
     Err(e) => return (2, e)
@@ -1692,9 +1704,10 @@ fn exec_check(args : Array[String]) -> (Int, String) {
     }
     return (1, out)
   }
+  let campaign_fields = if campaigns.is_empty() { "" } else { ",\"diffo\":" + Json::object(campaigns).stringify() }
   if cli.exercise {
     match run_quint_exercise(mod_dirs, res, cli.adapters, strict_mutants=cli.strict_mutants) {
-      Ok(ex_frag) => (0, "{\"ok\":true,\"diagnostics\":[]," + ex_frag + "}")
+      Ok(ex_frag) => (0, "{\"ok\":true,\"diagnostics\":[]," + ex_frag + campaign_fields + "}")
       Err(msg) => {
         let d = [
           make_cli_error(
@@ -1716,7 +1729,7 @@ fn exec_check(args : Array[String]) -> (Int, String) {
       }
     }
   } else if cli.json_mode {
-    (0, @emit.emit_diagnostics_json(diags))
+    (0, @emit.emit_diagnostics_json(diags, campaigns~))
   } else {
     let h = format_diagnostics_human(diags)
     let summary = "OK module=" +
@@ -1914,6 +1927,7 @@ fn exec_status(args : Array[String]) -> (Int, String) {
       "Usage: mars1 status <file> [--fresh] [--audit] [--gates DIR] [--json]",
     )
   }
+  let campaigns : Map[String, Json] = Map([])
   let file = cli.pos[0]
   let (res, _, diags, _) = match
     execute_checked_pipeline_res(
@@ -1923,7 +1937,7 @@ fn exec_status(args : Array[String]) -> (Int, String) {
       cli.audit,
       cli.audit,
       cli.gates,
-      true,
+      true, campaigns~,
     ) {
     Ok(x) => x
     Err(e) => return (2, e)
@@ -1943,7 +1957,7 @@ fn exec_status(args : Array[String]) -> (Int, String) {
     return (1, out)
   }
   let out = if cli.json_mode {
-    @emit.emit_status_json(res)
+    @emit.emit_status_json(res, campaigns~)
   } else {
     let lines : Array[String] = []
     lines.push(
@@ -1971,6 +1985,9 @@ fn exec_status(args : Array[String]) -> (Int, String) {
         " closure=" +
         r.closure,
       )
+    }
+    for id, campaign in campaigns {
+      if campaign is Object(report) { lines.push("  " + id + " Diffo " + json_str_field(report, "status")) }
     }
     join_sep(lines, "\n")
   }
@@ -2260,7 +2277,7 @@ fn exec_mars_inproc(args : Array[String]) -> (Int, String) {
     "diffo" => {
       if args.length() != 3 { return (2, "Usage: mars diffo SUMMARY.json") }
       let text = @fs.read_file_to_string(args[2]) catch { _ => return (2, "cannot read summary") }
-      let j = @json.parse(text) catch { _ => return (2, "invalid JSON") }
+      let j = @json.parse(text, reject_duplicate_keys=true, preserve_number_repr=true) catch { _ => return (2, "invalid JSON") }
       guard j is Object(s) else { return (2, "expected a Diffo summary object") }
       match diffo_campaign(s) { Ok(v) => (0, v.stringify()); Err(e) => (2, e) }
     }

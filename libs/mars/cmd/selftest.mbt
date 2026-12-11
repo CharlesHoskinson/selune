@@ -42,7 +42,7 @@ fn count_self_test_steps(
   fixtures_obj : Map[String, Json],
   with_checklist : Bool,
 ) -> Int {
-  let mut total = 9 // M1, M2, M3, M4, M5, M6&M11, M7, M8, M9&M10
+  let mut total = if fixtures_obj.get("differential_examples") is Some(True) { 10 } else { 9 } // M1, M2, M3, M4, M5, M6&M11, M7, M8, M9&M10
   match fixtures_obj.get("examples") {
     Some(Array(xs)) =>
       for ex in xs {
@@ -1805,6 +1805,27 @@ fn run_self_test(
     ) {
     Ok(_) => ()
     Err(e) => return Err(e)
+  }
+  if fixtures_obj.get("differential_examples") is Some(True) {
+    log_self_test_step(verbose, step_cur, total_steps, "1.1 production binding, Diffo import and queue control")
+    let examples = repo_root + "/mars-next/examples/"
+    let (prc, pout, perr) = run_mars_tool(compiler_exe, repo_root, ["status", examples + "production-link/obligations.mars", "--audit", "--json"])
+    guard prc == 0 && parse_json_or_null(pout) is Object(p) && p.get("row_closures") is Some(Object(closures)) &&
+      json_str_field(closures, "ToggleTwice") == "implementation-proved" else { return Err("1.1 production audit: " + pout + perr) }
+    let (irc, iout, ierr) = run_mars_tool(compiler_exe, repo_root, ["check", examples + "diffo-import/obligations.mars", "--fresh", "--json"])
+    guard irc == 0 && parse_json_or_null(iout) is Object(o) && o.get("diffo") is Some(Object(c)) &&
+      c.get("ImportFixture") is Some(Object(r)) && json_str_field(r, "status") == "counterexample" &&
+      json_int_field(r, "discrepancies") == Some(2) && @emit.validate_diagnostic_json(Json::object(o)).is_empty() else { return Err("1.1 upstream campaign: " + iout + ierr) }
+    let sim = repo_root + "/libs/sim"
+    let (brc, bout, berr) = run_capture(["moon", "build", "--target", "native", "--release", "mars_cancel_adapter"], sim, [])
+    if brc != 0 { return Err("queue adapter build: " + bytes_to_string_lossy(bout) + berr) }
+    let adapter = sim + "/_build/native/release/build/hoskinson/agentic_sim/mars_cancel_adapter/mars_cancel_adapter.exe"
+    let (qrc, qout, qerr) = run_mars_tool(compiler_exe, repo_root, ["check", examples + "queue-diffo/obligations.mars",
+      "--fresh", "--exercise", "--adapter", "queue=" + adapter, "--json"])
+    guard qrc == 0 && parse_json_or_null(qout) is Object(q) && q.get("differential") is Some(Object(rows)) &&
+      rows.get("CancellationReplay") is Some(Object(row)) && row.get("traces") is Some(Array([Object(trace)])) &&
+      trace.get("comparison") is Some(Object(comp)) && json_int_field(comp, "first_control_divergence") == Some(2) &&
+      @emit.validate_diagnostic_json(Json::object(q)).is_empty() else { return Err("1.1 queue control: " + qout + qerr) }
   }
   if with_checklist {
     let chk_rel = json_str_field(fixtures_obj, "checklist_path")

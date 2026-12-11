@@ -600,7 +600,7 @@ fn push_unique_edge(
 ///|
 /// Emit diagnostics JSON strictly conforming to `mars-diagnostic.v1.schema.json`.
 /// Guarantees `allOf` invariant: `ok == true` iff no diagnostic has `severity == "error"`.
-pub fn emit_diagnostics_json(diags : Array[@syntax.Diagnostic]) -> String {
+pub fn emit_diagnostics_json(diags : Array[@syntax.Diagnostic], campaigns? : Map[String, Json] = Map([])) -> String {
   let mut has_error = false
   for d in diags {
     if normalize_severity(d.severity) == "error" {
@@ -658,7 +658,12 @@ pub fn emit_diagnostics_json(diags : Array[@syntax.Diagnostic]) -> String {
     sb.write_string(json_escape(hint_str))
     sb.write_char('}')
   }
-  sb.write_string("]}")
+  sb.write_char(']')
+  if !campaigns.is_empty() {
+    sb.write_string(",\"diffo\":")
+    sb.write_string(Json::object(campaigns).stringify())
+  }
+  sb.write_char('}')
   sb.to_string()
 }
 
@@ -1237,7 +1242,7 @@ fn write_bucket_json(sb : StringBuilder, b : BucketCounts) -> Unit {
 /// Emit closure status summary JSON grouped by priority (`MUST`/`SHOULD`/`MAY`)
 /// and scope (`model`/`implementation`), aggregating ALL resolved rows (root + imported),
 /// publishing evaluated `gates` sidecars with `freshness`, and computing `release_ready`.
-pub fn emit_status_json(res : @checker.CheckResult) -> String {
+pub fn emit_status_json(res : @checker.CheckResult, campaigns? : Map[String, Json] = Map([])) -> String {
   let doc = res.doc
   let mod_name = sanitize_mars_id(doc.name, "UnnamedModule")
   let mod_ver = if is_valid_semver(doc.version) {
@@ -1476,7 +1481,18 @@ pub fn emit_status_json(res : @checker.CheckResult) -> String {
   write_json_string_array(sb, l2_rows)
   sb.write_string(",\"L3\":")
   write_json_string_array(sb, l3_rows)
-  sb.write_string("},\"diagnostic_counts\":{\"error\":")
+  sb.write_char('}')
+  if !campaigns.is_empty() {
+    sb.write_string(",\"diffo\":")
+    sb.write_string(Json::object(campaigns).stringify())
+  }
+  if res.doc.lang_version == "1.1" || res.imported_modules.any(fn(m) { m.doc.lang_version == "1.1" }) {
+    let rows : Map[String, Json] = Map([])
+    for r in res.rows { rows[r.id] = Json::string(r.closure) }
+    sb.write_string(",\"row_closures\":")
+    sb.write_string(Json::object(rows).stringify())
+  }
+  sb.write_string(",\"diagnostic_counts\":{\"error\":")
   sb.write_string(err_cnt.to_string())
   sb.write_string(",\"warning\":")
   sb.write_string(warn_cnt.to_string())

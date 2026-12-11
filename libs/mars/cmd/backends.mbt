@@ -1810,7 +1810,14 @@ fn itf_value_to_quint(v : Json) -> Result[String, String] {
       write_json_str(sb, s)
       Ok(sb.to_string())
     }
-    Number(n, ..) => Ok(n.to_int().to_string())
+    Number(n, repr~) => {
+      let digits = repr.unwrap_or(n.to_string())
+      let magnitude = digits.strip_prefix("-").unwrap_or(digits[:])
+      if magnitude.is_empty() || !magnitude.iter().all(fn(c) { c >= '0' && c <= '9' }) {
+        return Err("ITF numbers must be integers")
+      }
+      Ok(digits)
+    }
     Array(xs) => {
       let parts : Array[String] = []
       for x in xs {
@@ -1824,7 +1831,11 @@ fn itf_value_to_quint(v : Json) -> Result[String, String] {
     Object(m) => {
       if m.length() == 1 {
         match m.get("#bigint") {
-          Some(String(s)) => return Ok(s)
+          Some(String(s)) => {
+            let digits = s.strip_prefix("-").unwrap_or(s[:])
+            if digits.is_empty() || !digits.iter().all(fn(c) { c >= '0' && c <= '9' }) { return Err("invalid ITF integer") }
+            return Ok(s)
+          }
           _ => ()
         }
         match m.get("#set") {
@@ -1925,6 +1936,7 @@ fn replay_itf_live(
   qblk : @syntax.Block,
   trace_path : String,
   invariant_opt : String?,
+  pairs? : Map[String, Json]? = None,
 ) -> Result[(Int, String), String] {
   let (_, main_mod, checks) = match verify_quint_live(base_dir, qblk, None) {
     Ok(v) => v
@@ -1953,7 +1965,8 @@ fn replay_itf_live(
     _ => return Err("cannot read ITF trace: " + trace_path)
   }
   let trace_sha = @crypto.bytes_to_hex_string(@crypto.sha256(raw))
-  let doc = @json.parse(bytes_to_string_lossy(raw)) catch {
+  let text = @utf8.decode(raw) catch { _ => return Err("invalid ITF UTF-8: " + trace_path) }
+  let doc = @json.parse(text, reject_duplicate_keys=true, preserve_number_repr=true) catch {
     _ => return Err("malformed ITF JSON: " + trace_path)
   }
   let root = match doc {
@@ -2040,11 +2053,18 @@ fn replay_itf_live(
       }
     None => ()
   }
+  let tag = "mars" + trace_sha[0:10].to_owned()
+  let model_step = match pairs {
+    None => "step"
+    Some(inventory) => match paired_quint_step(inventory, states, main_mod, tag + "Index") {
+      Ok(step) => step
+      Err(e) => return Err(e)
+    }
+  }
   let scratch = match host_mkdtemp("mars-itf-") {
     Some(d) => d
     None => return Err("failed to create temp dir")
   }
-  let tag = "mars" + trace_sha[0:10].to_owned()
   let lines : Array[String] = [
     "module " + tag + " {",
     "  " + quint_import_spec(scratch, abs_qnt, main_mod, bounds),
@@ -2056,7 +2076,7 @@ fn replay_itf_live(
     tag +
     "Index < " +
     (states.length() - 1).to_string() +
-    ", step, " +
+    ", " + model_step + ", " +
     tag +
     "Index' = " +
     tag +
@@ -2174,7 +2194,8 @@ fn run_quint_exercise(
 
   // Handle ITF evidence replays (`refutes` and `conforms`)
   let refuted_map : Map[String, Map[String, Bool]] = Map([])
-  let strict_transfer = res.doc.lang_version == "1.1" || res.imported_modules.any(fn(m) { m.doc.lang_version == "1.1" })
+  let dialects = Map([("", res.doc.lang_version)])
+  for m in res.imported_modules { dialects[m.prefix] = m.doc.lang_version }
   let differential_reports : Map[String, Json] = Map([])
   let replay_entries : Array[(String, Array[(Int, String)])] = []
   for rb in res.resolved_blocks {
@@ -2232,6 +2253,7 @@ fn run_quint_exercise(
       }
     }
     if !conf_rows.is_empty() {
+      let strict_transfer = dialects.get(rb.prefix) == Some("1.1")
       let cf = conf_rows[0]
       if cf.length() < 5 {
         return Err("Malformed conforms field")
@@ -2269,6 +2291,9 @@ fn run_quint_exercise(
         if check_pair_inventory(inv, path_dirname(path)) is Err(e) { return Err(e) }
         inventory = inv
       }
+      let adapter_hash = if strict_transfer {
+        match sha256_file_hex(adapter_exe) { Ok(v) => v; Err(e) => return Err(e) }
+      } else { "" }
       for tname in traces {
         let tpath = resolve_rel_path(trace_dir, tname)
         let m = match replay_itf_live(qbase, qrb.block, tpath, None) {
@@ -2276,9 +2301,14 @@ fn run_quint_exercise(
           Err(e) => return Err(e)
         }
         if strict_transfer {
+          match replay_itf_live(qbase, qrb.block, tpath, None, pairs=Some(inventory)) {
+            Ok(verified) if verified == m => ()
+            Ok(_) => return Err("trace changed between model replays")
+            Err(e) => return Err(tname + ": named model action failed: " + e)
+          }
           let raw = @fs.read_file_to_bytes(tpath) catch { _ => return Err("missing trace " + tname) }
           if sha256_bytes_hex(raw) != m.1 { return Err("trace changed after model replay") }
-          let trace = @json.parse(bytes_to_string_lossy(raw)) catch { _ => return Err("invalid ITF") }
+          let trace = @json.parse(bytes_to_string_lossy(raw), reject_duplicate_keys=true) catch { _ => return Err("invalid ITF") }
           guard trace is Object(states) else { return Err("invalid ITF") }
           let tmp = match host_mkdtemp("mars-pair-") { Some(t) => t; None => return Err("cannot stage trace") }
           let checked = compare_trace(states, inventory, adapter_exe, tmp)
@@ -2296,9 +2326,12 @@ fn run_quint_exercise(
       if strict_transfer {
         if !killed { return Err("no trace detected the planted control") }
         let digest = match sha256_file_hex(adapter_exe) { Ok(v) => v; Err(e) => return Err(e) }
+        if digest != adapter_hash { return Err("adapter changed during conformance") }
         differential_reports[rb.qualified_id] = Json::object({
           "inventory": Json::object(inventory), "adapter_sha256": Json::string(digest),
-          "model": Json::string(qid), "scope": "empirical", "traces": Json::array(reports),
+          "model": Json::string(qid), "scope": "empirical",
+          "model_sha256": Json::string(block_artifact_pin(qrb.block, "file").unwrap().1),
+          "ir_sha256": Json::string(block_artifact_pin(qrb.block, "ir").unwrap_or(("", "")).1), "traces": Json::array(reports),
         })
       }
     }

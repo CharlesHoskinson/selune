@@ -847,8 +847,20 @@ pub fn validate_diagnostic_json(val : Json) -> Array[String] {
     }
   }
   let req_keys = ["ok", "diagnostics"]
-  let allowed_keys = ["ok", "diagnostics", "exercise", "replays"]
+  let allowed_keys = ["ok", "diagnostics", "exercise", "replays", "diffo", "differential"]
   sc_check_keys(root, req_keys, allowed_keys, "$", errs)
+  for field in ["diffo", "differential"] {
+    if root.get(field) is Some(v) {
+      guard v is Object(entries) && !entries.is_empty() else { errs.push(field + ": expected evidence keyed by row"); continue }
+      for id, row in entries {
+        guard row is Object(r) else { errs.push(field + "." + id + ": expected object"); continue }
+        if field == "diffo" {
+          if r.get("scope") != Some(Json::string("derived")) || !(r.get("status") is Some(String(s)) && ["passed", "unknown", "counterexample"].contains(s)) { errs.push(id + ": invalid derived campaign") }
+        } else if r.get("scope") != Some(Json::string("empirical")) || !(r.get("traces") is Some(Array(xs)) && !xs.is_empty()) { errs.push(id + ": invalid empirical comparison") }
+      }
+    }
+  }
+  if root.contains("differential") && !root.contains("exercise") { errs.push("$.differential requires exercise") }
   if root.contains("replays") && !root.contains("exercise") {
     errs.push("$.replays: dependentRequired 'exercise' is missing")
   }

@@ -3486,7 +3486,7 @@ pub fn check_document(
         )
       }
       if decl_scope == "" {
-        decl_scope = "implementation"
+        decl_scope = if strict_transfer && !is_impl_proof_lane(proof_kind) { "model" } else { "implementation" }
       }
     } else if blk.kind == "assumption" {
       if !has_cites || !has_instantiation {
@@ -4134,7 +4134,7 @@ pub fn check_document(
         "refuted" => if is_audited && proof_kind != "" { "refuted" } else { "owed" }
         "proved" =>
           if is_audited && proof_kind != "" && strict_transfer {
-            "model-proved"
+            if decl_scope == "model" { "model-proved" } else { "owed" }
           } else if is_audited && proof_kind != "" {
             "implementation-proved"
           } else {
@@ -4158,16 +4158,12 @@ pub fn check_document(
         }
       None => ()
     }
-    let evidence_level = if strict_transfer && decl_scope == "implementation" &&
-      proof_kind == "lean" && closure != "implementation-proved" { "L0" } else { compute_row_evidence_level(
-      blk.kind,
-      decl_status,
-      closure,
-      proof_kind,
-      non_upgradable_ids.contains(qid),
-      backed_ev_kinds,
-      quint_modeled_rows.contains(qid),
-    ) }
+    let scoring_proof = if strict_transfer && decl_scope == "implementation" &&
+      closure != "implementation-proved" { "" } else { proof_kind }
+    let evidence_level = compute_row_evidence_level(
+      blk.kind, decl_status, closure, scoring_proof, non_upgradable_ids.contains(qid),
+      backed_ev_kinds, quint_modeled_rows.contains(qid),
+    )
 
     let eff_hash = if blk.row_hash != "" {
       blk.row_hash
@@ -4384,12 +4380,13 @@ fn count_errors(diags : Array[@syntax.Diagnostic]) -> Int {
 
 ///| One exact production declaration from the same pinned input the auditor compiles.
 pub fn production_binding(doc : @syntax.MarsDocument, block : @syntax.Block) -> (String, String)? {
+  guard block.fields.any(fn(f) { f.key == "scope" && f.raw_args == ["implementation"] }) else { return None }
   let pins = block.fields.filter(fn(f) { f.key == "code_pin" })
   guard pins.length() == 1 else { return None }
   let args = pins[0].raw_args
   guard args.length() >= 4 && args[0].has_suffix(".lean") else { return None }
   for d in doc.directives {
-    if d.kind == "lean-import" && d.target_path == args[0] && d.sha256 == args[1] {
+    if d.kind == "lean-import" && d.target_path.strip_prefix("./").unwrap_or(d.target_path[:]) == args[0].strip_prefix("./").unwrap_or(args[0][:]) && d.sha256 == args[1] {
       return Some((d.alias_name, args[3]))
     }
   }

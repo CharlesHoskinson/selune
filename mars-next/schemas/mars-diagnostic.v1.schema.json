@@ -1,13 +1,23 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mars:diagnostic:v1",
-  "title": "MARS 1.0 check result",
+  "title": "MARS check result",
   "type": "object",
   "required": ["ok", "diagnostics"],
   "additionalProperties": false,
   "properties": {
     "ok": {"type": "boolean"},
     "diagnostics": {"type": "array", "items": {"$ref": "#/$defs/diagnostic"}},
+    "diffo": {
+      "type": "object", "minProperties": 1,
+      "additionalProperties": {"type": "object", "required": ["scope", "status"],
+        "properties": {"scope": {"const": "derived"}, "status": {"enum": ["passed", "unknown", "counterexample"]}}}
+    },
+    "differential": {
+      "type": "object", "minProperties": 1,
+      "additionalProperties": {"type": "object", "required": ["scope", "traces"],
+        "properties": {"scope": {"const": "empirical"}, "traces": {"type": "array", "minItems": 1}}}
+    },
     "exercise": {
       "type": "object",
       "propertyNames": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"},
@@ -23,7 +33,7 @@
       }
     }
   },
-  "dependentRequired": {"replays": ["exercise"]},
+  "dependentRequired": {"replays": ["exercise"], "differential": ["exercise"]},
   "allOf": [
     {
       "if": {"properties": {"ok": {"const": true}}},

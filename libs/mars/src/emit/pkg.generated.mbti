@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub fn emit_diagnostics_json(Array[@syntax.Diagnostic]) -> String
+pub fn emit_diagnostics_json(Array[@syntax.Diagnostic], campaigns? : Map[String, @json.Json]) -> String
 
 pub fn emit_gate_sidecar_json(String, String, String, String, String, String, String) -> String
 
@@ -18,7 +18,7 @@ pub fn emit_lean_bundle(@checker.CheckResult, Bool) -> (String, String, Array[St
 
 pub fn emit_lean_scaffold(@checker.CheckResult) -> String
 
-pub fn emit_status_json(@checker.CheckResult) -> String
+pub fn emit_status_json(@checker.CheckResult, campaigns? : Map[String, @json.Json]) -> String
 
 pub fn json_escape(String) -> String
 

@@ -1671,3 +1671,28 @@ test "F2: every pinned import is resolved and conflicting Lake roots fail" {
   }
   host_rm_rf(tmp)
 }
+
+///|
+test "paired comparisons reject pre-control divergence and accept a delayed effect" {
+  guard host_mkdtemp("mars-control-test-") is Some(tmp) else { fail("temporary directory unavailable") }
+  defer host_rm_rf(tmp)
+  let adapter = tmp + "/adapter.sh"
+  let states = ["init", "change", "observe"].map(fn(action) {
+    Json::object({"mbt::actionTaken": Json::string(action), "mbt::nondetPicks": Json::object({}), "result": 0})
+  })
+  let trace = { "states": Json::array(states) }
+  let inventory = { "observation": Json::string("result"), "control_action": Json::string("change"),
+    "actions": Json::object({"init": Json::object({}), "change": Json::object({}), "observe": Json::object({})}) }
+  for (reply, first) in [("[0,0,1]", 2), ("[0,1,1]", 1), ("[0,0,0]", -1), ("[1,0,0]", -2)] {
+    @fs.write_string_to_file(adapter, "#!/bin/sh\nif [ \"$2\" = baseline ]; then echo '[0,0,0]'; else echo '" + reply + "'; fi\n")
+    assert_eq(run_capture(["chmod", "+x", adapter], tmp, []).0, 0)
+    let outcome = compare_trace(trace, inventory, adapter, tmp)
+    if first == -2 {
+      assert_true(outcome is Err(_))
+    } else {
+      guard outcome is Ok((3, killed, Object(r))) else { fail("missing comparison") }
+      assert_eq(killed, first >= 0)
+      assert_eq(json_int_field(r, "first_control_divergence").unwrap_or(-1), first)
+    }
+  }
+}

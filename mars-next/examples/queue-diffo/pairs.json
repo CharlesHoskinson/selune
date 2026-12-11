@@ -1,7 +1,7 @@
 {
   "schema": "mars-pairs/1",
   "observation": "cancelledCands",
-  "domain": "Concrete three-candidate queue. Initialize, propose and cancel a candidate.",
+  "domain": "Concrete three-candidate queue. Observe cancelled candidate IDs through init, propose and cancel. The driver translates inputs through CommitQueue::step_quint, including shape-to-key mapping and synthetic digests.",
   "control": "skip the call to CommitQueue::cancel_candidate",
   "actions": {
     "init": {
@@ -11,7 +11,8 @@
       "symbol": "CommitQueue::new_quint_domain",
       "supplied": [
         "deterministic validation services"
-      ]
+      ],
+      "parameters": []
     },
     "stepPropose": {
       "definition": "commit_queue.propose",
@@ -22,6 +23,12 @@
         "aloneOk",
         "shape",
         "requireHotspot"
+      ],
+      "parameters": [
+        "candId",
+        "shape",
+        "requireHotspot",
+        "aloneOk"
       ]
     },
     "stepProposeRevert": {
@@ -56,7 +63,10 @@
       "source": "../../../libs/queue/engine.mbt",
       "sha256": "43af8500b32a356f821bb795b5170eb0caa2548799c83b14bcbe10fa4584885d",
       "symbol": "CommitQueue::cancel_candidate",
-      "supplied": []
+      "supplied": [],
+      "parameters": [
+        "candId"
+      ]
     }
   },
   "control_action": "stepCancel"

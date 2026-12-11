@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "differential_examples": true,
   "checklist_path": "mars-next/examples/token_escrow/checklist.toml",
   "quint_ir_fixture": {
     "dir": "mars-next/examples/token_escrow",
