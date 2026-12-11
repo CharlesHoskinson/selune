@@ -24,7 +24,7 @@ container system start                    # first run offers to install the Linu
 scripts/selune-macos.sh build             # tier2 image, then the macOS layer
 SELUNE_MACOS_MEMORY=16g scripts/selune-macos.sh up   # boot the VM and copy the checkout in
 scripts/selune-macos.sh run ./bin/selune spec-build  # build spec/ and write its Tier 2 receipt
-scripts/selune-macos.sh doctor            # Tier 0, 1 and 2 should report READY
+scripts/selune-macos.sh doctor --strict-tier 2   # fails unless Tier 0, 1 and 2 are READY
 ```
 
 The first build compiles Veil's Lean dependencies and takes most of an hour.
@@ -58,9 +58,12 @@ from the Mac.
 Use a regular clone, not a git worktree. A worktree's `.git` file points at a
 path on the Mac, so git commands fail in the container's copy.
 
-The script mounts the checkout read-only at `/src`. Each VM records the checkout
-and image it was started for. The script refuses to sync into, run in or remove a
-VM that another checkout started; give each checkout its own `SELUNE_MACOS_NAME`.
+The script mounts the checkout read-only at `/src`. A VM belongs to the checkout
+whose path its `/src` mount comes from, as `container inspect` reports it. The script
+refuses to sync into, run in, start or remove a VM that another checkout created, so
+give each checkout its own `SELUNE_MACOS_NAME`. It also refuses to reuse a VM whose
+image digest differs from the one `SELUNE_MACOS_IMAGE` names now: after a rebuild,
+run `down`, then `up`. These checks need `jq`, which macOS ships.
 `up` also checks that a capped `systemd-run --user --scope` and a `bwrap` sandbox
 work as `selune` before it reports the VM ready. Set `SELUNE_MACOS_MEMORY`
 and `SELUNE_MACOS_CPUS` to resize the VM.

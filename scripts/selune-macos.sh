@@ -5,7 +5,7 @@
 # Compatible with the bash 3.2 that macOS ships.
 set -eu
 
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
 IMAGE="${SELUNE_MACOS_IMAGE:-selune-toolchain:macos-dev}"
 TIER2_IMAGE="${SELUNE_MACOS_TIER2_IMAGE:-selune-toolchain:tier2}"
 NAME="${SELUNE_MACOS_NAME:-selune-dev}"
@@ -14,6 +14,7 @@ CPUS="${SELUNE_MACOS_CPUS:-6}"
 BUILD_MEMORY="${SELUNE_MACOS_BUILD_MEMORY:-16g}"
 BUILD_CPUS="${SELUNE_MACOS_BUILD_CPUS:-8}"
 WORKDIR=/home/selune/selune
+BOOT_WAIT="${SELUNE_MACOS_BOOT_WAIT:-60}"
 
 die() { echo "selune-macos: $*" >&2; exit 1; }
 
@@ -45,39 +46,57 @@ require_container() {
   fi
 }
 
-is_running() {
-  container list 2>/dev/null | awk -v n="$NAME" '$1 == n && $5 == "running" { found = 1 } END { exit !found }'
+# The VM table. A failure of `container list` stops the script: an empty answer must
+# never read as "no such VM".
+# Sets VM_STATE to the STATE column for $NAME, or to "" when it does not exist. It runs
+# in this shell, not in a command substitution, so that die really stops the script.
+load_vm_state() {
+  list="$(container list --all)" || die "container list --all failed"
+  VM_STATE="$(printf '%s\n' "$list" | awk -v n="$NAME" '$1 == n { print $5; exit }')"
 }
+exists() { load_vm_state; [ -n "$VM_STATE" ]; }
+is_running() { load_vm_state; [ "$VM_STATE" = "running" ]; }
 
 in_container() {
   container exec "$NAME" /usr/local/bin/as-selune "$@"
 }
 
-exists() {
-  container list --all 2>/dev/null | awk -v n="$NAME" '$1 == n { found = 1 } END { exit !found }'
+# A VM belongs to this checkout when its /src mount comes from this checkout. It may be
+# reused only if it also runs the image ID that $IMAGE names now (a rebuilt or retagged
+# image needs a new VM). Both are read from the VM's configuration, which `container
+# inspect` returns for stopped VMs too, so no foreign VM is ever started to check it.
+require_jq() { command -v jq >/dev/null 2>&1 || die "jq not found (macOS 15 and later ship /usr/bin/jq)"; }
+vm_mount_source() {
+  require_jq
+  container inspect "$NAME" | jq -er '.[0].configuration.mounts[] | select(.destination == "/src" or .destination == "/src/") | .source' \
+    || die "cannot read the /src mount of $NAME from container inspect"
+}
+vm_image_digest() {
+  container inspect "$NAME" | jq -er '.[0].configuration.image.descriptor.digest' \
+    || die "cannot read the image digest of $NAME from container inspect"
+}
+image_digest() {
+  container image inspect "$IMAGE" | jq -er '.[0].index.digest // .[0].descriptor.digest' \
+    || die "cannot read the digest of image $IMAGE"
 }
 
-# Each VM records, in a root-owned file, the checkout mounted at /src and the image it
-# runs. A second checkout must not reuse (and test against) or remove another's VM.
-OWNER_FILE=/etc/selune-macos-owner
-owner_tag() { printf 'checkout=%s image=%s' "$REPO" "$IMAGE"; }
-
-check_owner() {
-  owner="$(container exec "$NAME" /bin/cat "$OWNER_FILE" 2>/dev/null || true)"
-  [ "$owner" = "$(owner_tag)" ] && return 0
-  echo "selune-macos: container $NAME belongs to another checkout or image:" >&2
-  echo "selune-macos:   found:    ${owner:-<no owner record>}" >&2
-  echo "selune-macos:   expected: $(owner_tag)" >&2
-  die "set SELUNE_MACOS_NAME to use another VM, or remove it with: container rm -f $NAME"
+check_checkout() {
+  src="$(vm_mount_source)" || exit 1
+  src="${src%/}"
+  [ -n "$src" ] || die "container $NAME has no /src mount"
+  [ "$src" = "$REPO" ] && return 0
+  echo "selune-macos: container $NAME mounts another checkout at /src:" >&2
+  echo "selune-macos:   found:    $src" >&2
+  echo "selune-macos:   expected: $REPO" >&2
+  die "set SELUNE_MACOS_NAME to use another VM, or run 'down' from that checkout"
 }
 
-# Start a stopped VM so its owner record can be read, then check it.
-ensure_running_owned() {
-  if ! is_running; then
-    container start "$NAME" >/dev/null
-    wait_for_systemd
-  fi
-  check_owner
+check_reusable() {
+  check_checkout
+  have="$(vm_image_digest)" || exit 1
+  want="$(image_digest)" || exit 1
+  [ -n "$have" ] && [ "$have" = "$want" ] && return 0
+  die "container $NAME runs image $have, but $IMAGE is now $want; run: scripts/selune-macos.sh down, then up"
 }
 
 # A degraded systemd is accepted only if the user session can run a capped scope and bwrap.
@@ -90,7 +109,7 @@ smoke_test() {
 
 wait_for_systemd() {
   i=0
-  while [ "$i" -lt 60 ]; do
+  while [ "$i" -lt "$BOOT_WAIT" ]; do
     state="$(container exec "$NAME" systemctl is-system-running 2>/dev/null || true)"
     case "$state" in
       running) return 0 ;;
@@ -101,7 +120,7 @@ wait_for_systemd() {
     sleep 1
     i=$((i + 1))
   done
-  die "systemd did not finish booting (state: ${state:-unknown})"
+  die "systemd did not finish booting (state: ${state:-unknown}); 'down' removes this VM"
 }
 
 cmd_build() {
@@ -123,7 +142,7 @@ cmd_build() {
 
 cmd_sync() {
   is_running || die "container $NAME is not running; run: scripts/selune-macos.sh up"
-  check_owner
+  check_reusable
   if [ -f "$REPO/.git" ]; then
     echo "selune-macos: warning: $REPO is a git worktree; its .git file points at a Mac path," >&2
     echo "selune-macos: so git commands fail in the container copy. Use a regular clone." >&2
@@ -139,16 +158,21 @@ cmd_sync() {
 
 cmd_up() {
   require_container
-  if exists; then
-    ensure_running_owned
+  load_vm_state
+  state="$VM_STATE"
+  if [ -n "$state" ]; then
+    check_reusable
+    if [ "$state" != "running" ]; then
+      container start "$NAME" >/dev/null
+      wait_for_systemd
+    fi
     echo "selune-macos: $NAME is already running" >&2
   else
+    # The /src mount and the image are recorded when the VM is created, so ownership
+    # holds even if the first boot times out below.
     container run -d --name "$NAME" --memory "$MEMORY" --cpus "$CPUS" --cap-add ALL \
       --volume "$REPO:/src:ro" "$IMAGE" >/dev/null
     wait_for_systemd
-    # shellcheck disable=SC2016  # expanded by the container's sh
-    container exec "$NAME" /bin/sh -c 'umask 022 && printf "%s" "$1" > "$0"' "$OWNER_FILE" "$(owner_tag)"
-    check_owner
   fi
   smoke_test
   # Tests commit inside scratch repositories, so the container user needs an identity.
@@ -178,7 +202,8 @@ cmd_shell() {
 
 cmd_status() {
   require_container
-  container list --all 2>/dev/null | awk -v n="$NAME" 'NR == 1 || $1 == n'
+  list="$(container list --all)" || die "container list --all failed"
+  printf '%s\n' "$list" | awk -v n="$NAME" 'NR == 1 || $1 == n'
   if is_running; then
     echo "systemd: $(container exec "$NAME" systemctl is-system-running 2>/dev/null || true)"
   fi
@@ -190,8 +215,9 @@ cmd_down() {
     echo "selune-macos: no container named $NAME" >&2
     return 0
   fi
-  ensure_running_owned
+  check_checkout
   container rm -f "$NAME" >/dev/null
+  ! exists || die "container $NAME still exists after container rm -f"
   echo "selune-macos: $NAME removed" >&2
 }
 

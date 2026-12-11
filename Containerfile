@@ -331,13 +331,33 @@ ENV ELAN_HOME=/home/selune/.elan \
     PATH="/home/selune/.elan/bin:/opt/selune/moon/bin:/opt/selune/node/bin:/usr/local/bin:/usr/bin:/bin"
 
 # 7. Pinned Lean 4 (${LEAN_VERSION}) via elan + Veil 2.0 workspace
+#    The tier2 build needs lazy fetch for `quint veil install` (commit 2022964), so the
+#    guard is lifted for that one command. In exchange, the Veil checkout it installed
+#    must sit at the toolchain.lock pin (veil_rev), or the build fails.
 RUN set -eux; \
     curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
       | sh -s -- -y --default-toolchain "leanprover/lean4:v${LEAN_VERSION}"; \
     lean_ver="$(lean --version | sed -n 's/.*version \([0-9][0-9.]*\).*/\1/p' | head -n 1)"; \
     test "${lean_ver}" = "${LEAN_VERSION}"; \
     env -u GIT_NO_LAZY_FETCH quint veil install; \
-    quint veil status
+    quint veil status; \
+    lock_rev="$(sed -n 's/^veil_rev = "\([0-9a-f]*\)"$/\1/p' /workspace/toolchain.lock)"; \
+    test -n "${lock_rev}"; \
+    test "${lock_rev}" = "${VEIL_REV}"; \
+    veil_ws="$(quint veil status | awk '$1 == "ready" { print $2; exit }')"; \
+    test -d "${veil_ws}"; \
+    veil_rev=""; \
+    if [ -f "${veil_ws}/lake-manifest.json" ]; then \
+      veil_rev="$(jq -r '[.packages[] | select((.name | ascii_downcase) == "veil") | .rev][0] // empty' "${veil_ws}/lake-manifest.json")"; \
+    fi; \
+    if [ -z "${veil_rev}" ] && [ -d "${veil_ws}/.lake/packages/veil" ]; then \
+      veil_rev="$(git -C "${veil_ws}/.lake/packages/veil" rev-parse HEAD)"; \
+    fi; \
+    if [ -z "${veil_rev}" ]; then veil_rev="$(git -C "${veil_ws}" rev-parse HEAD)"; fi; \
+    if [ "${veil_rev}" != "${lock_rev}" ]; then \
+      echo "Veil checkout ${veil_rev:-<none>} in ${veil_ws} is not the toolchain.lock pin ${lock_rev}" >&2; \
+      exit 1; \
+    fi
 
 CMD ["bash"]
 
