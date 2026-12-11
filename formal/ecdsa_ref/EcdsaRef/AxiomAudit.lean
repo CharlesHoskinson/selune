@@ -25,7 +25,8 @@ import EcdsaRef.Toy79Oracle
 
 Building this module checks every theorem declared in this package (modules
 `EcdsaRef.*`, `NativeSecpVerify`, `FixedField9`, `NativeCrossing.*` and the
-two `spec/` libraries). It fails the build when:
+two `spec/` libraries), including private theorems under their user-facing
+name. It fails the build when:
 
 * a theorem depends on an axiom other than `propext`, `Classical.choice`,
   `Quot.sound` or the compiler trust base below, or
@@ -73,12 +74,16 @@ def nativeTrustAllowlist : List Name := [
   `EcdsaRef.AlgebraicECDSA.instFactPrimeP_ecdsaRef,
   `EcdsaRef.AlgebraicECDSA.mathematicalPointFor_eq_verificationPoint,
   `EcdsaRef.AlgebraicECDSA.mathematicalVerificationPoint_eq,
+  `EcdsaRef.AlgebraicECDSA.pointCheck_iff_accepts,
   `EcdsaRef.AlgebraicECDSA.pointOfScalar.eq_1,
   `EcdsaRef.AlgebraicECDSA.pointOfScalar_mul,
   `EcdsaRef.AlgebraicECDSA.pointOfScalar_natCast,
   `EcdsaRef.AlgebraicECDSA.pointOfScalar_order,
   `EcdsaRef.AlgebraicECDSA.pointXCheckFor.eq_1,
+  `EcdsaRef.AlgebraicECDSA.pointXCheckFor_iff_accepts,
+  `EcdsaRef.AlgebraicECDSA.pointXCheckFor_iff_exists,
   `EcdsaRef.AlgebraicECDSA.pointXCheckFor_native,
+  `EcdsaRef.AlgebraicECDSA.pointXCheck_iff_exists,
   `EcdsaRef.AlgebraicECDSA.scalarHom_val,
   `EcdsaRef.AlgebraicECDSA.scalar_identity_from_charles,
   `EcdsaRef.AlgebraicECDSA.scalar_nonzero_of_range,
@@ -87,6 +92,7 @@ def nativeTrustAllowlist : List Name := [
   `EcdsaRef.AlgebraicECDSA.verificationPoint_eq_nonce,
   `EcdsaRef.AlgebraicECDSA.verifierU₁For_eq,
   `EcdsaRef.AlgebraicECDSA.verifierU₂For_eq,
+  `EcdsaRef.AlgebraicECDSA.verifier_iff_acceptsProfile,
   `EcdsaRef.AlgebraicECDSA.verifyAffineFor_eq_mathematical,
   `EcdsaRef.AlgebraicECDSA.verifyAffineFor_iff_acceptsProfile,
   `EcdsaRef.AlgebraicECDSA.verifyAffine_iff_accepts,
@@ -129,6 +135,7 @@ def nativeTrustAllowlist : List Name := [
   `EcdsaRef.GLVPoint.phiPoint_valid,
   `EcdsaRef.GLVPoint.signedPoint_nativePoint,
   `EcdsaRef.GLVPoint.signedPoint_valid,
+  `EcdsaRef.GLVPoint.signedY_cast,
   `EcdsaRef.GLVVerifier.generated_key_conditions,
   `EcdsaRef.GLVVerifier.instFactPrimeN_ecdsaRef,
   `EcdsaRef.GLVVerifier.instFactPrimeP_ecdsaRef,
@@ -177,6 +184,8 @@ def nativeTrustAllowlist : List Name := [
   `EcdsaRef.MathlibBridge.nativeToPoint_zero,
   `EcdsaRef.MathlibBridge.pointX?.eq_1,
   `EcdsaRef.MathlibBridge.pointX?.eq_2,
+  `EcdsaRef.MathlibBridge.pointX?.match_1.eq_1,
+  `EcdsaRef.MathlibBridge.pointX?.match_1.eq_2,
   `EcdsaRef.MathlibBridge.pointX?_native,
   `EcdsaRef.MathlibBridge.pointXCheck.eq_1,
   `EcdsaRef.MathlibBridge.pointXCheck_native,
@@ -229,7 +238,9 @@ elab "#audit_ecdsa_ref_axioms" : command => do
   for (n, ci) in env.constants.toList do
     if let .thmInfo _ := ci then
       if let some idx := env.getModuleIdxFor? n then
-        if auditedModule env.header.moduleNames[idx.toNat]! && !n.isInternal then
+        -- Private theorems are audited under their user-facing name.
+        let key := (privateToUserName? n).getD n
+        if auditedModule env.header.moduleNames[idx.toNat]! && !key.isInternal then
           thms := thms.push n
   let allow := Std.HashSet.ofList nativeTrustAllowlist
   let mut errors : Array String := #[]
@@ -240,9 +251,10 @@ elab "#audit_ecdsa_ref_axioms" : command => do
     unless bad.isEmpty do
       errors := errors.push s!"{n} depends on unexpected axioms {bad.toList}"
     if axs.any isNativeAxiom then
-      native := native.push n
-      unless allow.contains n do
-        errors := errors.push s!"{n} depends on the compiler trust base and is not allowlisted"
+      let key := (privateToUserName? n).getD n
+      native := native.push key
+      unless allow.contains key do
+        errors := errors.push s!"{key} depends on the compiler trust base and is not allowlisted"
   let nativeSet := Std.HashSet.ofArray native
   for n in nativeTrustAllowlist do
     unless nativeSet.contains n do

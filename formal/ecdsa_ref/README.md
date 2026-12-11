@@ -261,7 +261,7 @@ The `native_decide` proofs are in three files:
 - `EcdsaRef/GLVPoint.lean` (1 use): `(jacobianMul n generator).z = 0` in
   `generator_nsmul_order`.
 
-Because the primality of `p` and `n` supplies the field instances, 165
+Because the primality of `p` and `n` supplies the field instances, 173
 theorems depend on the compiler trust base. These include every headline
 result: `AffineBridge.verify_eq_mathematical`,
 `MathlibBridge.verifyJacobian_eq_mathematical`,
@@ -278,7 +278,7 @@ theorems.
 `EcdsaRef/AxiomAudit.lean` is a default build target. It checks every theorem
 in this package and fails `lake build` when a theorem uses an axiom other than
 `propext`, `Classical.choice`, `Quot.sound` or the compiler trust base, or
-when a theorem that is not in its `nativeTrustAllowlist` (the 165 theorems
+when a theorem that is not in its `nativeTrustAllowlist` (the 173 theorems
 above) uses the compiler trust base. Replacing the `native_decide` checks with
 kernel-checked proofs (for example `Nat.powMod` lemmas closed by
 `decide +kernel`) would remove this trust base; it is not done yet.
