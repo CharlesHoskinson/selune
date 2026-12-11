@@ -989,7 +989,7 @@ fn mars1_ledger(reqs : Array[(String, String, String)]) -> String {
   for r in reqs {
     let (name, status, priority) = r
     sb.write_string("requirement \{name}:\n")
-    sb.write_string("  WHEN a transfer is submitted THE Ledger SHALL conserve the total supply\n")
+    sb.write_string("  THE `Ledger.transfer` SHALL PROVE `supply_after = supply_before`\n")
     sb.write_string("  status \{status}\n  scope model\n")
     if priority != "" {
       sb.write_string("  priority \{priority}\n")
@@ -1093,6 +1093,79 @@ test "Gap 57: run_integrity_gate tracks MARS 1.0 requirement blocks (deletion, r
     ]),
   )
   assert_true(tampered.contains("mars_status_tampering"))
+}
+
+///|
+test "Gap 57: MARS 1.0 ledger gate agrees with the MARS parser (layout, kind, normative clauses, parse errors)" {
+  let header = "mars 1.0\nmodule Demo version 1.0.0\n\n"
+  let policy = "policy NoSorry:\n  THE MODULE SHALL NOT USE `sorryAx`\nend\n\n"
+  let body = "  THE `Ledger.transfer` SHALL PROVE `supply_after = supply_before`\n  status open\n  scope model\n"
+  fn req(opener : String, priority : String) -> String {
+    "\{opener}\n\{body}  priority \{priority}\n  owner \"core\"\n  role gap\nend\n\n"
+  }
+
+  // Valid MARS 1.0 layouts the old line scanner did not see: an indented
+  // opener, a tab between kind and name, and a trailing comment.
+  for opener in [
+    "  requirement Conserve:", "requirement\tConserve:", "requirement Conserve: -- note",
+  ] {
+    let base = header + policy + req(opener, "MUST") + req("  requirement Next:", "SHOULD")
+    // A benign edit stays clean.
+    assert_eq(
+      mars1_gate_rules(base, base.replace(old="owner \"core\"", new="owner \"ledger\"")),
+      [],
+    )
+    // Priority downgrades are caught in each block, including the adjacent one.
+    assert_eq(
+      mars1_gate_rules(
+        base,
+        header + policy + req(opener, "MAY") + req("  requirement Next:", "SHOULD"),
+      ),
+      ["mars_spec_weakened"],
+    )
+    assert_eq(
+      mars1_gate_rules(
+        base,
+        header + policy + req(opener, "MUST") + req("  requirement Next:", "MAY"),
+      ),
+      ["mars_spec_weakened"],
+    )
+  }
+
+  let base = header + policy + req("requirement Conserve:", "MUST")
+
+  // A requirement replaced by an assumption with the same ID.
+  let kind_swapped = mars1_gate_rules(
+    base,
+    header +
+    policy +
+    "assumption Conserve:\n  note \"assumed instead of proved\"\nend\n",
+  )
+  assert_true(kind_swapped.contains("mars_spec_weakened"))
+
+  // The policy header kept but its SHALL NOT restriction removed.
+  let policy_gutted = mars1_gate_rules(
+    base,
+    base.replace(
+      old="  THE MODULE SHALL NOT USE `sorryAx`\n",
+      new="  note \"relaxed\"\n",
+    ),
+  )
+  assert_true(policy_gutted.contains("mars_spec_weakened"))
+
+  // A requirement's SHALL clause rewritten to a weaker one.
+  let clause_changed = mars1_gate_rules(
+    base,
+    base.replace(old="`supply_after = supply_before`", new="`True`"),
+  )
+  assert_true(clause_changed.contains("mars_spec_weakened"))
+
+  // A candidate that does not parse fails closed.
+  let unparsable = mars1_gate_rules(
+    base,
+    base.replace(old="  role gap\n", new="  role gap\n  bogus field here\n"),
+  )
+  assert_true(unparsable.contains("mars_parse_failed"))
 }
 
 ///|

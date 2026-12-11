@@ -2426,17 +2426,13 @@ fn collect_mars_files(root : String) -> Map[String, String] {
 }
 
 ///|
-/// MARS 1.0 opens a normative block as `<kind> <Name> ["title"]:` at column 0
-/// and closes it with `end`, e.g. `requirement InstA1Ecdlp:`.
-fn is_mars1_block_opener(raw_ln : String) -> Bool {
-  let ln = raw_ln.trim().to_owned()
-  if raw_ln.has_prefix(" ") || raw_ln.has_prefix("\t") || !ln.has_suffix(":") {
-    return false
-  }
-  ln.has_prefix("requirement ") ||
-  ln.has_prefix("statement ") ||
-  ln.has_prefix("assumption ") ||
-  ln.has_prefix("policy ")
+/// Block kinds of a MARS 1.0 ledger that carry normative content and must not be
+/// deleted, renamed or replaced by another kind.
+fn is_mars1_protected_kind(kind : String) -> Bool {
+  kind == "requirement" ||
+  kind == "statement" ||
+  kind == "assumption" ||
+  kind == "policy"
 }
 
 ///|
@@ -2460,48 +2456,136 @@ fn mars_priority_name(rank : Int) -> String {
 }
 
 ///|
-/// Map each MARS 1.0 `requirement` to the weakest `priority` declared in its block.
-fn mars_requirement_priorities(src : String) -> Map[String, Int] {
-  let out : Map[String, Int] = Map([])
-  let mut cur = ""
-  for raw_ln in split_lines(src) {
-    let ln = raw_ln.trim().to_owned()
-    let toks : Array[String] = []
-    for p in split_char(ln, ' ') {
-      let t = p.trim().to_owned()
-      if !t.is_empty() {
-        toks.push(t)
+/// Weakest `priority` declared in a parsed MARS 1.0 block (MUST when absent).
+fn mars1_block_priority(b : @marsyn.Block) -> Int {
+  let mut rank = 3
+  for f in b.fields {
+    if f.key == "priority" && f.raw_args.length() > 0 {
+      let r = mars_priority_rank(f.raw_args[0])
+      if r < rank {
+        rank = r
       }
     }
-    if toks.length() < 2 {
-      continue
-    }
-    if is_mars1_block_opener(raw_ln) {
-      if toks[0] == "requirement" {
-        let id_raw = toks[1]
-        cur = if id_raw.has_suffix(":") {
-          substr(id_raw, 0, id_raw.length() - 1)
-        } else {
-          id_raw
-        }
-        out[cur] = 3
-      } else {
-        cur = ""
-      }
-    } else if cur != "" && toks[0] == "priority" {
-      let rank = mars_priority_rank(toks[1])
-      if rank < out.get(cur).unwrap_or(3) {
-        out[cur] = rank
-      }
+  }
+  rank
+}
+
+///|
+/// Normative clauses of a parsed MARS 1.0 block: every field whose arguments
+/// carry `SHALL` (`THE x SHALL ...`, policy `THE MODULE SHALL NOT ...`).
+fn mars1_normative_clauses(b : @marsyn.Block) -> Array[String] {
+  let out : Array[String] = []
+  for f in b.fields {
+    if f.raw_args.contains("SHALL") {
+      out.push("\{f.key} \{f.raw_args.join(" ")}")
     }
   }
   out
 }
 
 ///|
+fn mars1_finding(rule : String, rel : String, detail : String) -> Json {
+  jobj([("rule", jstr(rule)), ("file", jstr(rel)), ("detail", jstr(detail))])
+}
+
+///|
+/// Compare a MARS 1.0 ledger with its candidate through the MARS parser, so the
+/// gate sees the same blocks as `mars check` whatever the layout (indentation,
+/// tabs, trailing `--` comments). Fails closed when the candidate does not
+/// parse. Each protected block in the base must survive with the same kind and
+/// ID, without a weaker priority and with all of its normative clauses.
+/// Legacy (non-MARS-1.0) ledgers are left to `inspect_mars_ledger`.
+fn check_mars1_ledger(
+  rel : String,
+  btxt : String,
+  ctxt : String,
+  findings : Array[Json],
+) -> Unit {
+  if btxt == ctxt {
+    return
+  }
+  let bdoc = @marsyn.parse_mars(rel, btxt)
+  if bdoc.lang_version != "1.0" {
+    return
+  }
+  let cdoc = @marsyn.parse_mars(rel, ctxt)
+  let mut parse_error = if cdoc.lang_version != "1.0" {
+    "candidate is no longer a MARS 1.0 ledger"
+  } else {
+    ""
+  }
+  for d in cdoc.diagnostics {
+    if parse_error.is_empty() && d.severity == "error" {
+      parse_error = "\{d.code} at line \{d.span.line}: \{d.message}"
+    }
+  }
+  if !parse_error.is_empty() {
+    findings.push(
+      mars1_finding(
+        "mars_parse_failed",
+        rel,
+        "Candidate MARS ledger does not parse; the gate fails closed: \{parse_error}",
+      ),
+    )
+  }
+  for b in bdoc.blocks {
+    if !is_mars1_protected_kind(b.kind) {
+      continue
+    }
+    let same_id = cdoc.blocks.filter(c => c.id == b.id)
+    if same_id.is_empty() {
+      findings.push(
+        mars1_finding(
+          "mars_obligation_deleted",
+          rel,
+          "Protected MARS \{b.kind} removed: \{b.id}",
+        ),
+      )
+      continue
+    }
+    let b_rank = mars1_block_priority(b)
+    let b_clauses = mars1_normative_clauses(b)
+    for c in same_id {
+      if c.kind != b.kind {
+        findings.push(
+          mars1_finding(
+            "mars_spec_weakened",
+            rel,
+            "MARS block \{b.id} changed kind from \{b.kind} to \{c.kind}",
+          ),
+        )
+        continue
+      }
+      let c_rank = mars1_block_priority(c)
+      if c_rank < b_rank {
+        findings.push(
+          mars1_finding(
+            "mars_spec_weakened",
+            rel,
+            "MARS requirement \{b.id} priority downgraded from \{mars_priority_name(b_rank)} to \{mars_priority_name(c_rank)}",
+          ),
+        )
+      }
+      let c_clauses = mars1_normative_clauses(c)
+      for cl in b_clauses {
+        if !c_clauses.contains(cl) {
+          findings.push(
+            mars1_finding(
+              "mars_spec_weakened",
+              rel,
+              "MARS \{b.kind} \{b.id} lost normative clause: \{cl}",
+            ),
+          )
+        }
+      }
+    }
+  }
+}
+
+///|
 /// Parse obligation IDs and protected status/verdict lines from a `.mars` ledger.
-/// Recognises the legacy `obligation`/`row`/`theorem` openers and the MARS 1.0
-/// `requirement`/`statement`/`assumption`/`policy` blocks.
+/// Recognises the legacy `obligation`/`row`/`theorem` openers; MARS 1.0
+/// blocks are compared through the MARS parser in `check_mars1_ledger`.
 fn inspect_mars_ledger(src : String) -> (Array[String], Array[String], Int) {
   let obs : Array[String] = []
   let status_lines : Array[String] = []
@@ -2519,10 +2603,7 @@ fn inspect_mars_ledger(src : String) -> (Array[String], Array[String], Int) {
       }
     }
     if toks.length() >= 2 &&
-      (toks[0] == "obligation" ||
-      toks[0] == "row" ||
-      toks[0] == "theorem" ||
-      is_mars1_block_opener(raw_ln)) {
+      (toks[0] == "obligation" || toks[0] == "row" || toks[0] == "theorem") {
       let id_raw = toks[1]
       let id_clean = if id_raw.has_suffix("{") || id_raw.has_suffix(":") {
         substr(id_raw, 0, id_raw.length() - 1)
@@ -2610,28 +2691,7 @@ fn check_mars_ledger_integrity(
             ]),
           )
         }
-        let b_pri = mars_requirement_priorities(btxt)
-        let c_pri = mars_requirement_priorities(ctxt)
-        for ob_id in b_obs {
-          match (b_pri.get(ob_id), c_pri.get(ob_id)) {
-            (Some(bp), Some(cp)) =>
-              if cp < bp {
-                findings.push(
-                  jobj([
-                    ("rule", jstr("mars_spec_weakened")),
-                    ("file", jstr(rel)),
-                    (
-                      "detail",
-                      jstr(
-                        "MARS requirement \{ob_id} priority downgraded from \{mars_priority_name(bp)} to \{mars_priority_name(cp)}",
-                      ),
-                    ),
-                  ]),
-                )
-              }
-            _ => ()
-          }
-        }
+        check_mars1_ledger(rel, btxt, ctxt, findings)
         if c_clauses < b_clauses {
           findings.push(
             jobj([

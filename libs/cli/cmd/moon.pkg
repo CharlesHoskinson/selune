@@ -18,6 +18,7 @@ import {
   "hoskinson/agentic_runtime/host_proc" @hp,
   "hoskinson/agentic_queue" @q,
   "hoskinson/agentic_policy" @pol,
+  "hoskinson/agentic_mars/src/syntax" @marsyn,
 }
 
 supported_targets = "native"
