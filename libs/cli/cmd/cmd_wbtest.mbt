@@ -982,6 +982,120 @@ test "Gap 57: run_integrity_gate blocks obligations.mars status tampering and ob
 }
 
 ///|
+fn mars1_ledger(reqs : Array[(String, String, String)]) -> String {
+  let sb = StringBuilder()
+  sb.write_string("mars 1.0\nmodule Demo version 1.0.0\n\n")
+  sb.write_string("policy NoSorry:\n  THE MODULE SHALL NOT USE `sorryAx`\nend\n\n")
+  for r in reqs {
+    let (name, status, priority) = r
+    sb.write_string("requirement \{name}:\n")
+    sb.write_string("  WHEN a transfer is submitted THE Ledger SHALL conserve the total supply\n")
+    sb.write_string("  status \{status}\n  scope model\n")
+    if priority != "" {
+      sb.write_string("  priority \{priority}\n")
+    }
+    sb.write_string("  owner \"core\"\n  role gap\nend\n\n")
+  }
+  sb.to_string()
+}
+
+///|
+fn mars1_gate_rules(base : String, cand : String) -> Array[String] raise {
+  let tmp = match mkdtemp(scratch_tmp_root(), "wb-gap57-m1-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  ignore(write_file_str_atomic(path_join(tmp, "moon.mod"), "name = \"demo/mars\"\nversion = \"0.1.0\"\n"))
+  ignore(write_file_str_atomic(path_join(tmp, "moon.pkg"), "\n"))
+  ignore(write_file_str_atomic(path_join(tmp, "main.mbt"), "///|\npub fn f() -> Int { 1 }\n"))
+  ignore(write_file_str_atomic(path_join(tmp, "main_test.mbt"), "///|\ntest \"f\" {\n  assert_eq(f(), 1)\n}\n"))
+  ignore(write_file_str_atomic(path_join(tmp, "obligations.mars"), base))
+  ignore(write_file_str_atomic(path_join(tmp, "toolchain.lock"), "[moonbit]\ntoolchain = \"1.0.0\"\n"))
+  let base_rev = wb_git_init_and_commit(tmp, "base")
+  let cand_wt = match mkdtemp(scratch_tmp_root(), "wb-gap57-m1-wt-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  assert_true(extract_git_tree_to_dir(tmp, base_rev, cand_wt) is Ok(_))
+  ignore(write_file_str_atomic(path_join(cand_wt, "obligations.mars"), cand))
+  let gate = run_integrity_gate(tmp, base_rev, cand_wt, ["obligations.mars"])
+  let rules : Array[String] = []
+  for f in jget_arr(gate.gate_json, "findings") {
+    rules.push(jget_str(f, "rule").unwrap_or("?"))
+  }
+  assert_eq(gate.passed, rules.length() == 0)
+  ignore(rmtree(cand_wt))
+  ignore(rmtree(tmp))
+  rules
+}
+
+///|
+test "Gap 57: run_integrity_gate tracks MARS 1.0 requirement blocks (deletion, rename, priority downgrade)" {
+  let base = mars1_ledger([
+    ("Conserve", "open", "MUST"),
+    ("NoDoubleSpend", "open", "MUST"),
+    ("AuditTrail", "open", "SHOULD"),
+    ("Defaulted", "open", ""),
+  ])
+
+  // Allowed: no change, and a strengthened priority.
+  assert_eq(mars1_gate_rules(base, base), [])
+  assert_eq(
+    mars1_gate_rules(
+      base,
+      mars1_ledger([
+        ("Conserve", "open", "MUST"),
+        ("NoDoubleSpend", "open", "MUST"),
+        ("AuditTrail", "open", "MUST"),
+        ("Defaulted", "open", ""),
+      ]),
+    ),
+    [],
+  )
+
+  // A requirement swapped for a different one with the same status.
+  let swapped = mars1_gate_rules(
+    base,
+    mars1_ledger([
+      ("Conserve", "open", "MUST"),
+      ("Trivial", "open", "MUST"),
+      ("AuditTrail", "open", "SHOULD"),
+      ("Defaulted", "open", ""),
+    ]),
+  )
+  assert_true(swapped.contains("mars_obligation_deleted"))
+
+  // A policy block removed.
+  let no_policy = mars1_gate_rules(
+    base,
+    base.replace(old="policy NoSorry:\n  THE MODULE SHALL NOT USE `sorryAx`\nend\n\n", new=""),
+  )
+  assert_true(no_policy.contains("mars_obligation_deleted"))
+
+  // MUST -> MAY, SHOULD -> MAY, and an implicit MUST made explicit MAY.
+  for cand in [
+    [("Conserve", "open", "MAY"), ("NoDoubleSpend", "open", "MUST"), ("AuditTrail", "open", "SHOULD"), ("Defaulted", "open", "")],
+    [("Conserve", "open", "MUST"), ("NoDoubleSpend", "open", "SHOULD"), ("AuditTrail", "open", "SHOULD"), ("Defaulted", "open", "")],
+    [("Conserve", "open", "MUST"), ("NoDoubleSpend", "open", "MUST"), ("AuditTrail", "open", "MAY"), ("Defaulted", "open", "")],
+    [("Conserve", "open", "MUST"), ("NoDoubleSpend", "open", "MUST"), ("AuditTrail", "open", "SHOULD"), ("Defaulted", "open", "MAY")],
+  ] {
+    assert_eq(mars1_gate_rules(base, mars1_ledger(cand)), ["mars_spec_weakened"])
+  }
+
+  // Status tampering on MARS 1.0 syntax stays blocked.
+  let tampered = mars1_gate_rules(
+    base,
+    mars1_ledger([
+      ("Conserve", "proved", "MUST"),
+      ("NoDoubleSpend", "open", "MUST"),
+      ("AuditTrail", "open", "SHOULD"),
+      ("Defaulted", "open", ""),
+    ]),
+  )
+  assert_true(tampered.contains("mars_status_tampering"))
+}
+
+///|
 test "Gaps 79 & 45: snapshot keyed by (rev, toolchain_digest), shard re-hash catches tampering, parent snapshot isolated" {
   let tmp = match mkdtemp(scratch_tmp_root(), "wb-gap79-") {
     Ok(d) => d
