@@ -94,6 +94,26 @@ expect_rc 1 "admitted outside a comment is rejected" audit_proofs "foo" "$T/admi
 expect_rc 0 "admitted inside a comment is ignored" audit_proofs "foo" "$T/commented.ec"
 expect_rc 1 "missing expected lemma is rejected" audit_proofs "foo bar" "$T/commented.ec"
 
+# 6. Private why3 configuration: Z3 and CVC5 registered once each, at the
+#    binaries on PATH (stubs from step 4).
+mk_why3() {
+  { echo "[main]"; echo "magic = 14"; echo ""
+    while [[ $# -gt 0 ]]; do
+      printf '[partial_prover]\nname = "%s"\npath = "%s"\nversion = ""\n\n' "$1" "$2"
+      shift 2
+    done
+  } > "$T/why3.conf"
+}
+mk_why3 Z3 "$T/bin/z3" CVC5 "$T/bin/cvc5" Yices /usr/bin/yices
+PATH="$T/bin:$PATH" expect_rc 0 "why3.conf with pinned Z3 and CVC5 passes" check_why3_conf "$T/why3.conf"
+mk_why3 Z3 /usr/bin/z3 CVC5 "$T/bin/cvc5"
+PATH="$T/bin:$PATH" expect_rc 1 "why3.conf with Z3 at an unpinned path is rejected" check_why3_conf "$T/why3.conf"
+mk_why3 Z3 "$T/bin/z3"
+PATH="$T/bin:$PATH" expect_rc 1 "why3.conf without CVC5 is rejected" check_why3_conf "$T/why3.conf"
+mk_why3 Z3 "$T/bin/z3" Z3 /usr/bin/z3 CVC5 "$T/bin/cvc5"
+PATH="$T/bin:$PATH" expect_rc 1 "why3.conf with Z3 registered twice is rejected" check_why3_conf "$T/why3.conf"
+expect_rc 1 "missing why3.conf is rejected" check_why3_conf "$T/none.conf"
+
 if [[ "$fails" -ne 0 ]]; then
   echo "FAIL [selftest] $fails check(s) failed" >&2
   exit 1

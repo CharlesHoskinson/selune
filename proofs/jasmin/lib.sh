@@ -83,6 +83,55 @@ check_stdlib_set() {
   printf '%s\n' "$n"
 }
 
+# Print "name<TAB>path" for each prover section of a why3.conf file.
+why3_conf_provers() {
+  awk '
+    function flush() { if (sec && name != "") printf "%s\t%s\n", name, path }
+    /^\[/ { flush(); sec = ($0 ~ /^\[(partial_)?prover\]/); name = ""; path = ""; next }
+    sec && /^name[[:space:]]*=/ { v = $0; sub(/^[^=]*=[[:space:]]*"/, "", v); sub(/"[[:space:]]*$/, "", v); name = v }
+    sec && /^path[[:space:]]*=/ { v = $0; sub(/^[^=]*=[[:space:]]*"/, "", v); sub(/"[[:space:]]*$/, "", v); path = v }
+    END { flush() }
+  ' "$1"
+}
+
+# Require that a why3.conf registers Z3 and CVC5 exactly once each, at the
+# binaries that z3 and cvc5 on PATH resolve to (check_tool_versions has
+# already matched those binaries against MANIFEST.txt). why3 does not know
+# the version strings of Z3 5.4.1 and CVC5 1.4.2 (CVC5 is recorded with an
+# empty version), so the registered binary path is the binding check.
+check_why3_conf() {
+  local conf="$1" prover bin want got n bad=0
+  [[ -s "$conf" ]] || { echo "ERROR: why3 configuration $conf is missing or empty" >&2; return 1; }
+  for prover in Z3 CVC5; do
+    case "$prover" in Z3) bin=z3 ;; CVC5) bin=cvc5 ;; esac
+    want="$(readlink -f "$(command -v "$bin")")"
+    n="$(why3_conf_provers "$conf" | awk -F '\t' -v p="$prover" '$1 == p' | wc -l)"
+    got="$(why3_conf_provers "$conf" | awk -F '\t' -v p="$prover" '$1 == p { print $2; exit }')"
+    if [[ "$n" -ne 1 ]]; then
+      echo "ERROR: why3 configuration registers $prover $n times (want 1)" >&2
+      bad=1
+    elif [[ -z "$got" || "$(readlink -f "$got")" != "$want" ]]; then
+      echo "ERROR: why3 registers $prover at '$got', not the pinned $bin '$want'" >&2
+      bad=1
+    fi
+  done
+  return "$bad"
+}
+
+# Write a private why3 configuration under DIR (used as XDG_CONFIG_HOME for
+# every EasyCrypt run) with the active, version-checked easycrypt, then
+# check it. Never reads or writes the user's own configuration.
+setup_why3_config() {
+  local dir="$1"
+  mkdir -p "$dir"
+  if ! XDG_CONFIG_HOME="$dir" easycrypt why3config >"$dir/why3config.log" 2>&1; then
+    cat "$dir/why3config.log" >&2
+    echo "ERROR: easycrypt why3config failed" >&2
+    return 1
+  fi
+  check_why3_conf "$dir/easycrypt/why3.conf"
+}
+
 # Scan a completed EasyCrypt log file for warnings.
 # Return 0 when the log is clean, 1 when it holds a warning, 2 on a read error.
 scan_ec_log() {

@@ -94,6 +94,11 @@ WORKDIR="$(mktemp -d)"
 trap 'rm -rf "${WORKDIR:?}"' EXIT
 mkdir -p "$WORKDIR/asm_regen" "$WORKDIR/extracted" "$WORKDIR/extracted_lowering"
 
+# Private why3 configuration: EasyCrypt never reads the user's own one.
+EC_XDG="$WORKDIR/xdg"
+setup_why3_config "$EC_XDG" || exit 1
+echo "PASS [why3] private why3.conf registers Z3 and CVC5 at the pinned binaries"
+
 FIELD_MODULES=(secp256k1_fp secp256k1_fn p256_fp_mont p256_fn_mont)
 POINT_CT_MODULES=(secp256k1_point_ct p256_point_ct)
 POINT_PUB_MODULES=(secp256k1_point_pub p256_point_pub)
@@ -316,7 +321,7 @@ run_ec() {
   local ec_log clean rc=0 scan_rc=0
   EC_RUN=$((EC_RUN + 1))
   ec_log="$WORKDIR/easycrypt_${EC_RUN}.log"
-  easycrypt compile -no-eco "$@" >"$ec_log" 2>&1 || rc=$?
+  XDG_CONFIG_HOME="$EC_XDG" easycrypt compile -no-eco "$@" >"$ec_log" 2>&1 || rc=$?
   clean="$(tr '\r' '\n' <"$ec_log" | grep -vE '^[[:space:]]*\[[-\\|/]\] \[[0-9]+\][[:space:]]+[0-9]+(\.[0-9]+)?%[[:space:]]*\([^)]*\)[[:space:]]*$' | sed '/^[[:space:]]*$/d' || true)"
   if [[ -n "$clean" ]]; then
     printf '%s\n' "$clean"
