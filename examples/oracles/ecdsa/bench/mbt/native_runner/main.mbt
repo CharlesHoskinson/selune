@@ -1216,8 +1216,153 @@ fn sign_matt_corallo_json() -> String {
 }
 
 ///|
+// The benchmark intentionally uses public-data inversion to time the portable
+// verifier path. Keep the variable-time annotation local to this helper.
+#warnings("-alert_vartime")
+fn portable_verify_k1(count : Int, tampered : Bool) -> Int {
+  let digest_bytes = if tampered {
+    @codec.hex_to_bytes(
+      "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1c0",
+    ) catch {
+      _ => abort("invalid pinned tampered digest")
+    }
+  } else {
+    @bench.k1_digest
+  }
+  let q = @curve.AffinePointSecp256k1::from_sec1_bytes(@bench.k1_pub_comp).unwrap()
+  let digest = @crypto_types.Digest32::from_bytes(digest_bytes).unwrap()
+  let r_bytes = @codec.hex_to_bytes(@bench.k1_expected_r_hex) catch {
+    _ => abort("invalid pinned r")
+  }
+  let s_bytes = @codec.hex_to_bytes(@bench.k1_expected_s_low_hex) catch {
+    _ => abort("invalid pinned s")
+  }
+  let r_nz = @field.FnSecp256k1::from_be_bytes(r_bytes).unwrap().to_nonzero().unwrap()
+  let s_nz = @field.FnSecp256k1::from_be_bytes(s_bytes).unwrap().to_nonzero().unwrap()
+  let mut valid_portable = 0
+  for _i = 0; _i < count; _i = _i + 1 {
+    let z = @field.bits2int_mod_n_secp256k1(digest)
+    let w = s_nz.inv_public().to_fn()
+    let u1 = z.mul(w)
+    let u2 = r_nz.to_fn().mul(w)
+    let pt = @curve.verify_linear_comb_secp256k1(u1, u2, q)
+    match pt.to_affine() {
+      None => ()
+      Some(affine) =>
+        if @field.fp_to_fn_secp256k1(affine.x()) == r_nz.to_fn() {
+          valid_portable = valid_portable + 1
+        }
+    }
+  }
+  valid_portable
+}
+
+///|
+#warnings("-alert_vartime")
+fn core_case_verify_k1(pub_hex : String, digest_hex : String, r_hex : String, s_hex : String) -> Int {
+  let pub_bytes = @codec.hex_to_bytes(pub_hex) catch { _ => return 0 }
+  let digest_bytes = @codec.hex_to_bytes(digest_hex) catch { _ => return 0 }
+  let r_bytes = @codec.hex_to_bytes(r_hex) catch { _ => return 0 }
+  let s_bytes = @codec.hex_to_bytes(s_hex) catch { _ => return 0 }
+  if pub_bytes.length() != 33 || digest_bytes.length() != 32 ||
+    r_bytes.length() != 32 || s_bytes.length() != 32 {
+    return 0
+  }
+  let q = match @curve.AffinePointSecp256k1::from_sec1_bytes(pub_bytes) {
+    Ok(value) => value
+    Err(_) => return 0
+  }
+  let digest = match @crypto_types.Digest32::from_bytes(digest_bytes) {
+    Some(value) => value
+    None => return 0
+  }
+  let r = match @field.FnSecp256k1::from_be_bytes(r_bytes) {
+    Ok(value) => value
+    Err(_) => return 0
+  }
+  let s = match @field.FnSecp256k1::from_be_bytes(s_bytes) {
+    Ok(value) => value
+    Err(_) => return 0
+  }
+  if @ecdsa.verify_core_secp256k1(q, digest, r, s, @ecdsa.LowSPolicy::StrictLowS).is_valid() {
+    1
+  } else {
+    0
+  }
+}
+
+///|
 fn main {
   let cli = @env.args()
+  if cli.length() == 6 && cli[1] == "--core-case" {
+    println(core_case_verify_k1(cli[2], cli[3], cli[4], cli[5]).to_string())
+    return
+  }
+  if cli.length() >= 3 &&
+    (cli[1] == "--core-verify-k1" || cli[1] == "--naive-verify-k1" ||
+    cli[1] == "--portable-core-verify-k1") {
+    let count = @string.parse_int(cli[2]) catch {
+      _ => abort("invalid core verification count")
+    }
+    if count <= 0 {
+      abort("core verification count must be positive")
+    }
+    if cli[1] == "--portable-core-verify-k1" {
+      println(
+        portable_verify_k1(count, cli.length() >= 4 && cli[3] == "tampered").to_string(),
+      )
+      return
+    }
+    let digest_bytes = if cli.length() >= 4 && cli[3] == "tampered" {
+      @codec.hex_to_bytes(
+        "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1c0",
+      ) catch {
+        _ => abort("invalid pinned tampered digest")
+      }
+    } else {
+      @bench.k1_digest
+    }
+    if cli[1] == "--naive-verify-k1" {
+      let curve = @ref.secp256k1()
+      let q_ref = @ref.decode_sec1_point(curve, @bench.k1_pub_comp).unwrap()
+      let z_ref = @ref.bytes_to_bigint_be(digest_bytes)
+      let r_ref = @ref.hex_to_bigint(@bench.k1_expected_r_hex)
+      let s_ref = @ref.hex_to_bigint(@bench.k1_expected_s_low_hex)
+      let mut valid_ref = 0
+      for _i = 0; _i < count; _i = _i + 1 {
+        if @ref.verify_z_ref(curve, q_ref, z_ref, r_ref, s_ref, @ref.StrictLowS) {
+          valid_ref = valid_ref + 1
+        }
+      }
+      println(valid_ref.to_string())
+      return
+    }
+    let q = @curve.AffinePointSecp256k1::from_sec1_bytes(@bench.k1_pub_comp).unwrap()
+    let digest = @crypto_types.Digest32::from_bytes(digest_bytes).unwrap()
+    let r_bytes = @codec.hex_to_bytes(@bench.k1_expected_r_hex) catch {
+      _ => abort("invalid pinned r")
+    }
+    let s_bytes = @codec.hex_to_bytes(@bench.k1_expected_s_low_hex) catch {
+      _ => abort("invalid pinned s")
+    }
+    let r = @field.FnSecp256k1::from_be_bytes(r_bytes).unwrap()
+    let s = @field.FnSecp256k1::from_be_bytes(s_bytes).unwrap()
+    let mut valid = 0
+    for _i = 0; _i < count; _i = _i + 1 {
+      let ok = @ecdsa.verify_core_secp256k1(
+        q,
+        digest,
+        r,
+        s,
+        @ecdsa.LowSPolicy::StrictLowS,
+      ).is_valid()
+      if ok {
+        valid = valid + 1
+      }
+    }
+    println(valid.to_string())
+    return
+  }
   if cli.length() >= 6 && cli[1] == "--xverify" {
     println(@ecdsa.verify_profile_hex_json(cli[2], cli[3], cli[4], cli[5]))
     return
