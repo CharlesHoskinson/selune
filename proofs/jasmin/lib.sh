@@ -1,0 +1,171 @@
+# Shared helpers for proofs/jasmin/check.sh, extract.sh and selftest.sh.
+# Source this file; it defines variables and functions only.
+
+# Pinned nixpkgs for the proof toolchain (jasmin-compiler 2026.09.0,
+# easycrypt 2026.10, z3 5.4.1, cvc5 1.4.2). The rev and narHash make the
+# package set immutable. Change it only together with MANIFEST.txt.
+JASMIN_NIXPKGS='github:NixOS/nixpkgs/9215894a320ddc5c43b6bae70a5aee66b7fe061a?narHash=sha256-rBwpUr767wnbGsb/7X%2BEfDzkbY//HPduw1gSK2M5jGI%3D'
+
+# Print the version string of one tool, in the form MANIFEST.txt records.
+tool_version() {
+  case "$1" in
+    jasminc) jasminc -version ;;
+    jasmin2ec) jasmin2ec --version ;;
+    easycrypt) easycrypt config 2>&1 | sed -n 's/^git-hash: //p' || true ;;
+    z3) z3 --version 2>&1 | head -n 1 || true ;;
+    cvc5) cvc5 --version 2>&1 | head -n 1 || true ;;
+    *) echo "ERROR: unknown tool $1" >&2; return 1 ;;
+  esac
+}
+
+JASMIN_TOOLS=(jasminc jasmin2ec easycrypt z3 cvc5)
+
+# Compare the active tool versions with the "Tool versions:" block of a
+# manifest. Return 1 on a missing entry or a mismatch.
+check_tool_versions() {
+  local manifest="$1" tool want got bad=0
+  for tool in "${JASMIN_TOOLS[@]}"; do
+    want="$(awk -v t="$tool:" '
+      /^Tool versions:/ { in_sec = 1; next }
+      in_sec && /^$/ { in_sec = 0 }
+      in_sec && $1 == t { sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+/, ""); print; exit }
+    ' "$manifest")"
+    got="$(tool_version "$tool")"
+    if [[ -z "$want" ]]; then
+      echo "ERROR: MANIFEST.txt has no version entry for $tool" >&2
+      bad=1
+    elif [[ "$got" != "$want" ]]; then
+      echo "ERROR: $tool version mismatch (got '$got', MANIFEST.txt pins '$want')" >&2
+      bad=1
+    fi
+  done
+  return "$bad"
+}
+
+# Print "sha<TAB>name" rows of the Jasmin stdlib section of a manifest.
+manifest_stdlib_rows() {
+  awk '
+    /^SHA-256 checksums [(]Jasmin EasyCrypt stdlib/ { in_sec = 1; next }
+    in_sec && /^$/ { in_sec = 0; next }
+    in_sec && NF == 2 { printf "%s\t%s\n", $1, $2 }
+  ' "$1"
+}
+
+# Require that the stdlib rows of a manifest name exactly the *.ec files in
+# the library directory, with no duplicate rows, and that each digest matches.
+# Print the number of checked files on success; return 1 on any failure.
+check_stdlib_set() {
+  local manifest="$1" eclib="$2" want_names have_names dups want_sha ec_name got_sha n=0
+  want_names="$(manifest_stdlib_rows "$manifest" | cut -f2 | LC_ALL=C sort)"
+  dups="$(printf '%s\n' "$want_names" | uniq -d)"
+  if [[ -n "$dups" ]]; then
+    echo "ERROR: duplicate Jasmin stdlib rows in MANIFEST.txt: $(echo $dups)" >&2
+    return 1
+  fi
+  if [[ -z "$want_names" ]]; then
+    echo "ERROR: no Jasmin stdlib checksums in MANIFEST.txt" >&2
+    return 1
+  fi
+  have_names="$(cd "$eclib" && for f in *.ec; do [[ -e "$f" ]] && printf '%s\n' "$f"; done | LC_ALL=C sort)"
+  if [[ "$want_names" != "$have_names" ]]; then
+    echo "ERROR: Jasmin stdlib file set in $eclib differs from MANIFEST.txt:" >&2
+    diff <(printf '%s\n' "$want_names") <(printf '%s\n' "$have_names") >&2 || true
+    return 1
+  fi
+  while IFS=$'\t' read -r want_sha ec_name; do
+    got_sha="$(sha256sum "$eclib/$ec_name" | awk '{print $1}')"
+    if [[ "$got_sha" != "$want_sha" ]]; then
+      echo "ERROR: Jasmin stdlib $ec_name sha256 mismatch ($got_sha != $want_sha)" >&2
+      return 1
+    fi
+    n=$((n + 1))
+  done < <(manifest_stdlib_rows "$manifest")
+  printf '%s\n' "$n"
+}
+
+# Scan a completed EasyCrypt log file for warnings.
+# Return 0 when the log is clean, 1 when it holds a warning, 2 on a read error.
+scan_ec_log() {
+  local log="$1" rc=0
+  [[ -r "$log" ]] || { echo "ERROR: cannot read EasyCrypt log $log" >&2; return 2; }
+  tr '\r' '\n' < "$log" | grep -ciE '(^|[[:space:]]|\[)warning\b' >/dev/null || rc=$?
+  # grep -c reads all input, so the writer never gets SIGPIPE.
+  # With pipefail, rc is grep's status unless tr fails.
+  case "$rc" in
+    0) return 1 ;;
+    1) return 0 ;;
+    *) echo "ERROR: warning scan of $log failed (exit $rc)" >&2; return 2 ;;
+  esac
+}
+
+# Audit proof files: fail on admit/admitted/axiom/abort/pragma outside
+# comments, on unclosed comments, and on a missing expected lemma.
+audit_proofs() {
+  local expected="$1"
+  shift
+  awk -v expected_str="$expected" '
+BEGIN {
+  depth = 0
+  hits = 0
+  cur_file = ""
+  n_exp = split(expected_str, exp_arr, /[[:space:]]+/)
+}
+FNR == 1 {
+  if (cur_file != "" && depth != 0) {
+    printf "FAIL [audit] %s: unclosed EasyCrypt comment (depth=%d)\n", cur_file, depth > "/dev/stderr"
+    hits++
+  }
+  depth = 0
+  cur_file = FILENAME
+}
+{
+  line = $0
+  n = length(line)
+  cleaned = ""
+  i = 1
+  while (i <= n) {
+    two = (i < n) ? substr(line, i, 2) : ""
+    if (two == "(*") {
+      depth++
+      cleaned = cleaned " "
+      i += 2
+    } else if (depth > 0 && two == "*)") {
+      depth--
+      cleaned = cleaned " "
+      i += 2
+    } else if (depth > 0) {
+      i += 1
+    } else {
+      cleaned = cleaned substr(line, i, 1)
+      i += 1
+    }
+  }
+  if (cleaned ~ /(^|[^A-Za-z0-9_])(admit|admitted|axiom|abort|pragma)([^A-Za-z0-9_]|$)/) {
+    printf "FAIL [audit] %s:%d: %s\n", FILENAME, FNR, line > "/dev/stderr"
+    hits++
+  }
+  if (cleaned ~ /^[[:space:]]*lemma[[:space:]]+[A-Za-z0-9_]+/) {
+    tmp = cleaned
+    sub(/^[[:space:]]*lemma[[:space:]]+/, "", tmp)
+    sub(/[^A-Za-z0-9_].*$/, "", tmp)
+    seen_lemma[tmp] = 1
+  }
+}
+END {
+  if (cur_file != "" && depth != 0) {
+    printf "FAIL [audit] %s: unclosed EasyCrypt comment (depth=%d)\n", cur_file, depth > "/dev/stderr"
+    hits++
+  }
+  for (k = 1; k <= n_exp; k++) {
+    lname = exp_arr[k]
+    if (lname != "" && !(lname in seen_lemma)) {
+      printf "FAIL [audit] missing expected lemma: %s\n", lname > "/dev/stderr"
+      hits++
+    }
+  }
+  if (hits > 0) {
+    exit 1
+  }
+}
+' "$@"
+}

@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Negative-control self-test for the helpers in proofs/jasmin/lib.sh.
+# Needs no Jasmin or EasyCrypt install. Usage: ./proofs/jasmin/selftest.sh
+
+export LC_ALL=C
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=proofs/jasmin/lib.sh
+source "$SCRIPT_DIR/lib.sh"
+
+T="$(mktemp -d)"
+trap 'rm -rf "${T:?}"' EXIT
+fails=0
+ok() { echo "PASS [selftest] $1"; }
+bad() { echo "FAIL [selftest] $1" >&2; fails=$((fails + 1)); }
+expect_rc() {
+  local want="$1" label="$2" rc=0
+  shift 2
+  "$@" >/dev/null 2>&1 || rc=$?
+  if [[ "$rc" -eq "$want" ]]; then ok "$label"; else bad "$label (exit $rc, want $want)"; fi
+}
+
+# 1. Pinned toolchain: no floating nixpkgs references in the scripts.
+if grep -n 'nixpkgs#' "$SCRIPT_DIR/check.sh" "$SCRIPT_DIR/extract.sh" >/dev/null; then
+  bad "check.sh/extract.sh use a floating nixpkgs# reference"
+else
+  ok "no floating nixpkgs# reference in check.sh/extract.sh"
+fi
+if [[ "$JASMIN_NIXPKGS" =~ ^github:NixOS/nixpkgs/[0-9a-f]{40}\?narHash=sha256- ]]; then
+  ok "JASMIN_NIXPKGS pins a rev and narHash"
+else
+  bad "JASMIN_NIXPKGS is not pinned: $JASMIN_NIXPKGS"
+fi
+
+# 2. Warning scan on a completed log: a warning followed by more than a
+#    pipe buffer of output must still be found.
+{ echo "[warning] something"; head -c 4000000 /dev/zero | tr '\0' 'x'; echo; } > "$T/warn.log"
+{ head -c 4000000 /dev/zero | tr '\0' 'x'; echo; echo "done"; } > "$T/clean.log"
+expect_rc 1 "early warning before 4 MB of output is detected" scan_ec_log "$T/warn.log"
+expect_rc 0 "clean 4 MB log passes" scan_ec_log "$T/clean.log"
+expect_rc 2 "unreadable log is an error" scan_ec_log "$T/missing.log"
+
+# 3. Stdlib theory set: exact equality, no duplicates, digests checked.
+mkdir -p "$T/eclib"
+for f in AES JArray JMemory JWord; do echo "theory $f" > "$T/eclib/$f.ec"; done
+mk_manifest() {
+  { echo "SHA-256 checksums (Jasmin EasyCrypt stdlib *.ec):"
+    (cd "$T/eclib" && sha256sum "$@")
+    echo ""
+  } > "$T/MANIFEST.txt"
+}
+mk_manifest AES.ec JArray.ec JMemory.ec JWord.ec
+expect_rc 0 "matching stdlib set passes" check_stdlib_set "$T/MANIFEST.txt" "$T/eclib"
+mk_manifest AES.ec JArray.ec JWord.ec
+expect_rc 1 "stdlib file missing from MANIFEST is rejected" check_stdlib_set "$T/MANIFEST.txt" "$T/eclib"
+mk_manifest AES.ec JArray.ec JMemory.ec JWord.ec JWord.ec
+expect_rc 1 "duplicate stdlib row is rejected" check_stdlib_set "$T/MANIFEST.txt" "$T/eclib"
+mk_manifest AES.ec JArray.ec JMemory.ec JWord.ec
+mv "$T/eclib/JMemory.ec" "$T/JMemory.ec.away"
+expect_rc 1 "stdlib file missing from library is rejected" check_stdlib_set "$T/MANIFEST.txt" "$T/eclib"
+mv "$T/JMemory.ec.away" "$T/eclib/JMemory.ec"
+echo "changed" >> "$T/eclib/JWord.ec"
+expect_rc 1 "stdlib digest drift is rejected" check_stdlib_set "$T/MANIFEST.txt" "$T/eclib"
+
+# 4. Tool versions against the MANIFEST block, with stub tools on PATH.
+mkdir -p "$T/bin"
+stub() { printf '#!/usr/bin/env bash\nprintf "%%s\\n" %q\n' "$2" > "$T/bin/$1"; chmod +x "$T/bin/$1"; }
+stub jasminc "Jasmin Compiler 2026.09.0"
+stub jasmin2ec "Jasmin Compiler 2026.09.0"
+stub easycrypt "git-hash: 2026.10"
+stub z3 "Z3 version 5.4.1 - 64 bit"
+stub cvc5 "cvc5 1.4.2"
+cat > "$T/TOOLS.txt" <<'EOF'
+Tool versions:
+  jasminc:   Jasmin Compiler 2026.09.0
+  jasmin2ec: Jasmin Compiler 2026.09.0
+  easycrypt: 2026.10
+  z3:        Z3 version 5.4.1 - 64 bit
+  cvc5:      cvc5 1.4.2
+
+EOF
+PATH="$T/bin:$PATH" expect_rc 0 "pinned tool versions pass" check_tool_versions "$T/TOOLS.txt"
+stub z3 "Z3 version 5.3.3 - 64 bit"
+PATH="$T/bin:$PATH" expect_rc 1 "drifted z3 version is rejected" check_tool_versions "$T/TOOLS.txt"
+stub z3 "Z3 version 5.4.1 - 64 bit"
+grep -v 'cvc5:' "$T/TOOLS.txt" > "$T/TOOLS2.txt"
+PATH="$T/bin:$PATH" expect_rc 1 "missing MANIFEST version entry is rejected" check_tool_versions "$T/TOOLS2.txt"
+
+# 5. Admit audit: admitted outside comments fails, inside comments passes.
+printf 'lemma foo : true.\nproof. admitted.\n' > "$T/admitted.ec"
+printf 'lemma foo : true.\nproof. (* admitted *) trivial. qed.\n' > "$T/commented.ec"
+expect_rc 1 "admitted outside a comment is rejected" audit_proofs "foo" "$T/admitted.ec"
+expect_rc 0 "admitted inside a comment is ignored" audit_proofs "foo" "$T/commented.ec"
+expect_rc 1 "missing expected lemma is rejected" audit_proofs "foo bar" "$T/commented.ec"
+
+if [[ "$fails" -ne 0 ]]; then
+  echo "FAIL [selftest] $fails check(s) failed" >&2
+  exit 1
+fi
+echo "PASS [selftest] all proofs/jasmin helper checks"

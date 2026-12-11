@@ -9,6 +9,8 @@ export TZ=UTC
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+# shellcheck source=proofs/jasmin/lib.sh
+source "$SCRIPT_DIR/lib.sh"
 
 if [[ -z "${_SELUNE_JASMIN_NIX:-}" ]] && { \
   ! command -v jasminc >/dev/null 2>&1 \
@@ -19,7 +21,7 @@ if [[ -z "${_SELUNE_JASMIN_NIX:-}" ]] && { \
 }; then
   if command -v nix >/dev/null 2>&1; then
     export _SELUNE_JASMIN_NIX=1
-    exec nix shell nixpkgs#jasmin-compiler nixpkgs#easycrypt nixpkgs#z3 nixpkgs#cvc5 -c bash "$0" "$@"
+    exec nix shell "$JASMIN_NIXPKGS#jasmin-compiler" "$JASMIN_NIXPKGS#easycrypt" "$JASMIN_NIXPKGS#z3" "$JASMIN_NIXPKGS#cvc5" -c bash "$0" "$@"
   fi
 fi
 
@@ -67,7 +69,7 @@ resolve_eclib() {
 
   if command -v nix >/dev/null 2>&1; then
     local nix_lib
-    nix_lib="$(nix build --no-link --print-out-paths nixpkgs#jasmin-compiler.lib 2>/dev/null || true)"
+    nix_lib="$(nix build --no-link --print-out-paths "$JASMIN_NIXPKGS#jasmin-compiler.lib" 2>/dev/null || true)"
     if [[ -n "$nix_lib" && -d "$nix_lib/lib/easycrypt/jasmin" ]]; then
       printf '%s\n' "$nix_lib/lib/easycrypt/jasmin"
       return 0
@@ -78,12 +80,15 @@ resolve_eclib() {
   exit 1
 }
 
-ECLIB="$(resolve_eclib)"
 MANIFEST="$SCRIPT_DIR/MANIFEST.txt"
 [[ -s "$MANIFEST" ]] || {
   echo "ERROR: missing $MANIFEST" >&2
   exit 1
 }
+check_tool_versions "$MANIFEST" || exit 1
+echo "PASS [toolchain] jasminc, jasmin2ec, easycrypt, z3, cvc5 versions match MANIFEST.txt"
+
+ECLIB="$(resolve_eclib)"
 
 WORKDIR="$(mktemp -d)"
 trap 'rm -rf "${WORKDIR:?}"' EXIT
@@ -181,7 +186,7 @@ for name in "${ALL_MODULES[@]}"; do
     echo "ERROR: regenerated ${name}.s differs from committed $asm_rel" >&2
     exit 1
   }
-  echo "PASS [repro] $asm_rel bit-identical ($got_asm_sha)"
+  echo "PASS [repro] $asm_rel bit-identical on this host ($got_asm_sha)"
 
   fn_args=()
   IFS=, read -ra fn_list <<< "${FUNCS[$name]}"
@@ -258,30 +263,10 @@ for ec in "${proof_files[@]}"; do
   }
 done
 
-stdlib_checked=0
-while IFS=$'\t' read -r want_sha ec_name; do
-  [[ -s "$ECLIB/$ec_name" ]] || {
-    echo "ERROR: missing pinned Jasmin stdlib file: $ECLIB/$ec_name" >&2
-    exit 1
-  }
-  got_sha="$(sha256sum "$ECLIB/$ec_name" | awk '{print $1}')"
-  [[ "$got_sha" == "$want_sha" ]] || {
-    echo "ERROR: Jasmin stdlib $ec_name sha256 mismatch ($got_sha != $want_sha)" >&2
-    exit 1
-  }
-  stdlib_checked=$((stdlib_checked + 1))
-done < <(awk '
-  /^SHA-256 checksums \(Jasmin EasyCrypt stdlib/ { in_sec = 1; next }
-  in_sec && /^$/ { in_sec = 0; next }
-  in_sec && NF == 2 { printf "%s\t%s\n", $1, $2 }
-' "$MANIFEST")
-[[ "$stdlib_checked" -ge 15 ]] || {
-  echo "ERROR: expected >= 15 Jasmin stdlib checksums in MANIFEST.txt, checked $stdlib_checked" >&2
-  exit 1
-}
+stdlib_checked="$(check_stdlib_set "$MANIFEST" "$ECLIB")" || exit 1
 echo "PASS [manifest] extracted, proof, and $stdlib_checked Jasmin stdlib files match MANIFEST.txt SHA-256 digests"
 
-echo "=== 2. Auditing proofs/*.ec for admit / axiom / abort / pragma and expected 98 lemmas (awk, comment-stripped) ==="
+echo "=== 2. Auditing proofs/*.ec for admit / admitted / axiom / abort / pragma and expected 98 lemmas (awk, comment-stripped) ==="
 
 EXPECTED_LEMMAS="\
 sfj_k1_fp_add_spec sfj_k1_fp_add_low_equiv sfj_k1_fp_add_low_spec \
@@ -320,81 +305,19 @@ sfj_k1_verify_ecdsa_x86_spec sfj_k1_verify_bip340_x86_spec sfj_k1_pub_decompress
 pub_sfj_p256_pub_decompress_x86_null_spec pub_sfj_p256_pub_decompress_x86_spec \
 pub_sfj_p256_verify_x86_bad_header_spec pub_sfj_p256_verify_x86_spec"
 
-awk -v expected_str="$EXPECTED_LEMMAS" '
-BEGIN {
-  depth = 0
-  hits = 0
-  cur_file = ""
-  n_exp = split(expected_str, exp_arr, /[[:space:]]+/)
-}
-FNR == 1 {
-  if (cur_file != "" && depth != 0) {
-    printf "FAIL [audit] %s: unclosed EasyCrypt comment (depth=%d)\n", cur_file, depth > "/dev/stderr"
-    hits++
-  }
-  depth = 0
-  cur_file = FILENAME
-}
-{
-  line = $0
-  n = length(line)
-  cleaned = ""
-  i = 1
-  while (i <= n) {
-    two = (i < n) ? substr(line, i, 2) : ""
-    if (two == "(*") {
-      depth++
-      cleaned = cleaned " "
-      i += 2
-    } else if (depth > 0 && two == "*)") {
-      depth--
-      cleaned = cleaned " "
-      i += 2
-    } else if (depth > 0) {
-      i += 1
-    } else {
-      cleaned = cleaned substr(line, i, 1)
-      i += 1
-    }
-  }
-  if (cleaned ~ /(^|[^A-Za-z0-9_])(admit|axiom|abort|pragma)([^A-Za-z0-9_]|$)/) {
-    printf "FAIL [audit] %s:%d: %s\n", FILENAME, FNR, line > "/dev/stderr"
-    hits++
-  }
-  if (cleaned ~ /^[[:space:]]*lemma[[:space:]]+[A-Za-z0-9_]+/) {
-    tmp = cleaned
-    sub(/^[[:space:]]*lemma[[:space:]]+/, "", tmp)
-    sub(/[^A-Za-z0-9_].*$/, "", tmp)
-    seen_lemma[tmp] = 1
-  }
-}
-END {
-  if (cur_file != "" && depth != 0) {
-    printf "FAIL [audit] %s: unclosed EasyCrypt comment (depth=%d)\n", cur_file, depth > "/dev/stderr"
-    hits++
-  }
-  for (k = 1; k <= n_exp; k++) {
-    lname = exp_arr[k]
-    if (lname != "" && !(lname in seen_lemma)) {
-      printf "FAIL [audit] missing expected lemma: %s\n", lname > "/dev/stderr"
-      hits++
-    }
-  }
-  if (hits > 0) {
-    exit 1
-  }
-}
-' "${proof_files[@]}"
+audit_proofs "$EXPECTED_LEMMAS" "${proof_files[@]}"
 echo "PASS [audit] 0 admits/axioms/aborts/pragmas and all 98 expected lemmas verified across ${#proof_files[@]} proof files"
 
 echo "=== 3. Checking all extracted & proof theories in EasyCrypt (-no-eco -p Z3 -p CVC5) ==="
+EC_RUN=0
 run_ec() {
   local label="$1"
   shift
-  local raw raw_lines clean rc=0
-  raw="$(easycrypt compile -no-eco "$@" 2>&1)" || rc=$?
-  raw_lines="$(printf '%s\n' "$raw" | tr '\r' '\n')"
-  clean="$(printf '%s\n' "$raw_lines" | grep -vE '^[[:space:]]*\[[-\\|/]\] \[[0-9]+\][[:space:]]+[0-9]+(\.[0-9]+)?%[[:space:]]*\([^)]*\)[[:space:]]*$' | sed '/^[[:space:]]*$/d' || true)"
+  local ec_log clean rc=0 scan_rc=0
+  EC_RUN=$((EC_RUN + 1))
+  ec_log="$WORKDIR/easycrypt_${EC_RUN}.log"
+  easycrypt compile -no-eco "$@" >"$ec_log" 2>&1 || rc=$?
+  clean="$(tr '\r' '\n' <"$ec_log" | grep -vE '^[[:space:]]*\[[-\\|/]\] \[[0-9]+\][[:space:]]+[0-9]+(\.[0-9]+)?%[[:space:]]*\([^)]*\)[[:space:]]*$' | sed '/^[[:space:]]*$/d' || true)"
   if [[ -n "$clean" ]]; then
     printf '%s\n' "$clean"
   fi
@@ -402,8 +325,9 @@ run_ec() {
     echo "FAIL [easycrypt] $label (exit $rc)" >&2
     exit "$rc"
   fi
-  if printf '%s\n' "$raw_lines" | grep -qiE '(^|[[:space:]]|\[)warning\b'; then
-    echo "FAIL [easycrypt] warning emitted in $label" >&2
+  scan_ec_log "$ec_log" || scan_rc=$?
+  if [[ "$scan_rc" -ne 0 ]]; then
+    echo "FAIL [easycrypt] warning emitted in $label (or log unreadable)" >&2
     exit 1
   fi
   echo "PASS [easycrypt] $label"

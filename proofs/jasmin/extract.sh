@@ -9,6 +9,8 @@ export TZ=UTC
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+# shellcheck source=proofs/jasmin/lib.sh
+source "$SCRIPT_DIR/lib.sh"
 
 if [[ -z "${_SELUNE_JASMIN_NIX:-}" ]] && { \
   ! command -v jasminc >/dev/null 2>&1 \
@@ -19,7 +21,7 @@ if [[ -z "${_SELUNE_JASMIN_NIX:-}" ]] && { \
 }; then
   if command -v nix >/dev/null 2>&1; then
     export _SELUNE_JASMIN_NIX=1
-    exec nix shell nixpkgs#jasmin-compiler nixpkgs#easycrypt nixpkgs#z3 nixpkgs#cvc5 -c bash "$0" "$@"
+    exec nix shell "$JASMIN_NIXPKGS#jasmin-compiler" "$JASMIN_NIXPKGS#easycrypt" "$JASMIN_NIXPKGS#z3" "$JASMIN_NIXPKGS#cvc5" -c bash "$0" "$@"
   fi
 fi
 
@@ -67,7 +69,7 @@ resolve_eclib() {
 
   if command -v nix >/dev/null 2>&1; then
     local nix_lib
-    nix_lib="$(nix build --no-link --print-out-paths nixpkgs#jasmin-compiler.lib 2>/dev/null || true)"
+    nix_lib="$(nix build --no-link --print-out-paths "$JASMIN_NIXPKGS#jasmin-compiler.lib" 2>/dev/null || true)"
     if [[ -n "$nix_lib" && -d "$nix_lib/lib/easycrypt/jasmin" ]]; then
       printf '%s\n' "$nix_lib/lib/easycrypt/jasmin"
       return 0
@@ -197,11 +199,11 @@ MANIFEST="$SCRIPT_DIR/MANIFEST.txt"
   echo "Silverfire Jasmin x86-64 EasyCrypt Proof Manifest"
   echo ""
   echo "Tool versions:"
-  echo "  jasminc:   $(jasminc -version)"
-  echo "  jasmin2ec: $(jasmin2ec --version)"
-  echo "  easycrypt: $(easycrypt config 2>&1 | sed -n 's/^git-hash: //p' || true)"
-  echo "  z3:        $(z3 --version 2>&1 | head -n 1 || true)"
-  echo "  cvc5:      $(cvc5 --version 2>&1 | head -n 1 || true)"
+  echo "  jasminc:   $(tool_version jasminc)"
+  echo "  jasmin2ec: $(tool_version jasmin2ec)"
+  echo "  easycrypt: $(tool_version easycrypt)"
+  echo "  z3:        $(tool_version z3)"
+  echo "  cvc5:      $(tool_version cvc5)"
   echo ""
   echo "SHA-256 checksums (Jasmin sources & committed asm):"
   (
