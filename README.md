@@ -1492,6 +1492,7 @@ The [skills/](skills/) folder holds reusable engineering skills indexed in [skil
 - `coordinator` ([skills/coordinator/SKILL.md](skills/coordinator/SKILL.md)): Spec-driven multi-cell coordination with typed gameplan schemas, DAG and POSIX path-prefix checks, Tick-0 Warden gating, `Q1` backfill, and `./bin/selune coordinator {init,lint,status,backfill,audit}`.
 - `moonbit` ([skills/moonbit/SKILL.md](skills/moonbit/SKILL.md)): MoonBit 1.0 RC1 compiler-first navigation, DSL manifests, testing, `moon prove`, runtime/FFI boundaries, and Warden hygiene.
 - `selunecraftqa` ([skills/selunecraftqa/SKILL.md](skills/selunecraftqa/SKILL.md)): SelûneCraft v3 9-suite visual, browser, 31-block/5-biome, live-mutant, and 59-GLB QA orchestrator gated by Warden `WD-SCQA-001`.
+- `mars-drafting` ([skills/mars-drafting/SKILL.md](skills/mars-drafting/SKILL.md)) drafts source-bound formal obligations and differential evidence.
 - `spec` ([skills/spec/SKILL.md](skills/spec/SKILL.md)): EARS (`requirements.json`), OpenSpec changes, MARS obligation ledgers, and Quint/Lean/Veil proof chains.
 - `crypto-assurance` ([skills/crypto-assurance/SKILL.md](skills/crypto-assurance/SKILL.md)): The 36-gate cryptographic checklist, three-layer specification-to-binary ladder, and non-upgradable L0–L3 evidence lattice.
 - `halmos` ([skills/halmos/SKILL.md](skills/halmos/SKILL.md)): Mathematical exposition craft with the bundled pure-MoonBit `./bin/selune halmos-lint` checker.

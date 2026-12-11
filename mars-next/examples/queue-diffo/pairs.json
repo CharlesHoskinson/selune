@@ -1,0 +1,73 @@
+{
+  "schema": "mars-pairs/1",
+  "observation": "cancelledCands",
+  "domain": "Concrete three-candidate queue. Observe cancelled candidate IDs through init, propose and cancel. The driver translates inputs through CommitQueue::step_quint, including shape-to-key mapping and synthetic digests.",
+  "control": "skip the call to CommitQueue::cancel_candidate",
+  "actions": {
+    "init": {
+      "definition": "commit_queue.init",
+      "source": "../../../libs/queue/engine.mbt",
+      "sha256": "b21f5f2c79663ac73252e77ee48028973d723562903a8ad54cd4aca5e0c455b5",
+      "symbol": "CommitQueue::new_quint_domain",
+      "supplied": [
+        "deterministic validation services"
+      ],
+      "parameters": []
+    },
+    "stepPropose": {
+      "definition": "commit_queue.propose",
+      "source": "../../../libs/queue/engine.mbt",
+      "sha256": "b21f5f2c79663ac73252e77ee48028973d723562903a8ad54cd4aca5e0c455b5",
+      "symbol": "CommitQueue::propose",
+      "supplied": [
+        "aloneOk",
+        "shape",
+        "requireHotspot"
+      ],
+      "parameters": [
+        "candId",
+        "shape",
+        "requireHotspot",
+        "aloneOk"
+      ]
+    },
+    "stepProposeRevert": {
+      "excluded": "Outside the cancellation witness."
+    },
+    "stepAcquireLease": {
+      "excluded": "Outside the cancellation witness."
+    },
+    "stepReleaseLease": {
+      "excluded": "Outside the cancellation witness."
+    },
+    "stepValidate": {
+      "excluded": "Outside the cancellation witness."
+    },
+    "stepEnqueue": {
+      "excluded": "Outside the cancellation witness."
+    },
+    "stepReplay": {
+      "excluded": "Outside the cancellation witness. The queue adapter supplies replayOk."
+    },
+    "stepEvalSpecBatch": {
+      "excluded": "Outside the cancellation witness. The queue adapter supplies wholeProgramOk."
+    },
+    "stepPublishBatch": {
+      "excluded": "Outside the cancellation witness."
+    },
+    "stepBisectBatch": {
+      "excluded": "Outside the cancellation witness."
+    },
+    "stepCancel": {
+      "definition": "commit_queue.cancelCandidate",
+      "source": "../../../libs/queue/engine.mbt",
+      "sha256": "b21f5f2c79663ac73252e77ee48028973d723562903a8ad54cd4aca5e0c455b5",
+      "symbol": "CommitQueue::cancel_candidate",
+      "supplied": [],
+      "parameters": [
+        "candId"
+      ]
+    }
+  },
+  "control_action": "stepCancel"
+}

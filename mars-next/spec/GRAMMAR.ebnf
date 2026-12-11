@@ -4,7 +4,7 @@
 // Lexical and well-formedness conditions in MARS-1.0-SPEC.md are normative.
 // Validate with Lark(grammar, parser="earley", start="start").
 // Normalize line endings to LF and append LF if the final line has none.
-start: _nl* K_MARS U_1_0 _nl (module_file | delta_file)
+start: _nl* K_MARS (U_1_0 | "1.1") _nl (module_file | delta_file)
 module_file: K_MODULE id K_VERSION SEMVER _nl (directive _nl)* block*
 directive: K_IMPORT id K_FROM artifact
          | K_LEAN_IMPORT id K_FROM artifact

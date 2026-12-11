@@ -306,16 +306,40 @@
       }
     },
     {
+      "id": "mars-drafting",
+      "frontmatter_name": "mars-drafting",
+      "tier": "core",
+      "status": "active",
+      "path": "skills/mars-drafting/SKILL.md",
+      "dir": "skills/mars-drafting",
+      "summary": "Draft or revise MARS requirement rows, including source coverage, Lean propositions, proof scope, premise controls, and differential evidence for a production claim.",
+      "lines": 46,
+      "bytes": 4394,
+      "sha256": "44cee37583fc9204cf2118dbdafec75d95341f6c9ddc575c7ae70eca45149a7b",
+      "supporting_file_count": 0,
+      "plugin_registered_in": [
+        "top-level plugin manifest",
+        "top-level marketplace manifest",
+        "plugins/antigravity/plugin.json",
+        "README.md",
+        "skills/MANIFEST.json"
+      ],
+      "references": [],
+      "deterministic_checks": [
+        "./bin/selune mars check FILE --fresh"
+      ]
+    },
+    {
       "id": "spec",
       "frontmatter_name": "spec",
       "tier": "core",
       "status": "active",
       "path": "skills/spec/SKILL.md",
       "dir": "skills/spec",
-      "summary": "Use when you write, change, review or audit a Selûne requirement chain - EARS sentences in a DrWatt requirements.json, OpenSpec change folders (proposal, design, tasks, specs/<capability>/spec.md), MARS 1.0 obligation ledgers (obligations.mars, spec/SELUNE.mars), and the Quint models, compiled IR, mutants and Lean 4 / Veil proofs that back MARS rows. Also use when mars check reports stale-source, when a digest, uid or anchor must change, when drwatt rejects a manifest, when you report what is proved, or before you mark a lint, check or proof task done.",
+      "summary": "Use when you write, change, review or audit a Selûne requirement chain - EARS sentences in a DrWatt requirements.json, OpenSpec change folders (proposal, design, tasks, specs/<capability>/spec.md), MARS obligation ledgers (obligations.mars, spec/SELUNE.mars), and the Quint models, compiled IR, mutants and Lean 4 / Veil proofs that back MARS rows. Also use when mars check reports stale-source, when a digest, uid or anchor must change, when drwatt rejects a manifest, when you report what is proved, or before you mark a lint, check or proof task done.",
       "lines": 87,
-      "bytes": 13552,
-      "sha256": "e4116569e12c765128d0adbfc6c7a2f009d89757f5d80cc3ddccd680bfcdb037",
+      "bytes": 13701,
+      "sha256": "8ba09a57c104fe0d8dae75ed64005a946b836de3288b3edea04c2f9733fc9137",
       "references": [
         "skills/spec/references/ears-openspec.md",
         "skills/spec/references/external-practice.md",

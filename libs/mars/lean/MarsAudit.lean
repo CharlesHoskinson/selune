@@ -132,6 +132,8 @@ structure Entry where
   expected : String
   status : String
   actual : Option String := none
+  productionModule : Option String := none
+  productionSymbol : Option String := none
   allow : List String := []
   deny : List String := []
 
@@ -139,7 +141,7 @@ instance : FromJson Entry where
   fromJson? json := do
     let fields ← json.getObj?
     for (name, _) in fields.toList do
-      unless ["row", "expected", "status", "actual", "allow", "deny"].contains name do
+      unless ["row", "expected", "status", "actual", "allow", "deny", "productionModule", "productionSymbol"].contains name do
         throw s!"unknown audit field {name}"
     let row ← json.getObjValAs? String "row"
     let expected ← json.getObjValAs? String "expected"
@@ -148,47 +150,9 @@ instance : FromJson Entry where
     let allow ← (fields.get? "allow").mapM fromJson?
     let deny ← (fields.get? "deny").mapM fromJson?
     if row.isEmpty || expected.isEmpty then throw "empty audit row or expected declaration"
-    return { row, expected, status, actual, allow := allow.getD [], deny := deny.getD [] }
-
-private def check (env : Environment) (e : Entry) : CoreM String := do
-  if env.header.isModule then
-    throwError "MARS {e.row}: run the audit in a driver with full private imports"
-  let target := e.expected.toName
-  let run {α} (result : Except String α) : CoreM α :=
-    match result with
-    | .ok a => pure a
-    | .error err => throwError "MARS {e.row}: {err}"
-  let (_, ty) ← run (expectedType env target)
-  let expectedAxioms ← collectAxioms target
-  match e.status, e.actual with
-  | "owed", none =>
-    discard <| run (inspect env [target] (.ofList expectedAxioms.toList) e.allow e.deny)
-    let display ← Meta.MetaM.run' (Meta.ppExpr ty)
-    return s!"OWED {e.row} {e.expected} : {display}"
-  | "bound", some name =>
-    let actual := name.toName
-    run (checkType env actual target)
-    let proofAxioms ← collectAxioms actual
-    let axioms := NameSet.ofList (proofAxioms ++ expectedAxioms).toList
-    let trust ← run (inspect env [actual, target] axioms e.allow e.deny)
-    return s!"CHECKED {e.row} {name} against {e.expected} axioms={proofAxioms} trust={trust}"
-  | _, _ => throwError "MARS {e.row}: invalid obligation status or actual declaration"
-
-syntax marsTrustList := &"allow" "[" str,* "]"
-syntax marsDenyList := &"deny" "[" str,* "]"
-
-private def trustList (arg : Option Syntax) : List String :=
-  arg.map (fun vals => vals[2].getSepArgs.toList.map (·.isStrLit?.get!)) |>.getD []
-
-open Elab Command in
-elab "#mars_audit " row:str actual:ident " against " expected:ident
-    xs:(marsTrustList)? ds:(marsDenyList)? : command => do
-  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo actual
-  let target ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo expected
-  let result ← liftCoreM <| check (← getEnv) {
-    row := row.getString, actual := some name.toString, expected := target.toString,
-    status := "bound", allow := trustList (xs.map (·.raw)), deny := trustList (ds.map (·.raw)) }
-  logInfo result
+    let productionModule ← (fields.get? "productionModule").mapM fromJson?
+    let productionSymbol ← (fields.get? "productionSymbol").mapM fromJson?
+    return { row, expected, status, actual, productionModule, productionSymbol, allow := allow.getD [], deny := deny.getD [] }
 
 /-- Implementation-lane kernel audit: checks exact definitional type equality
     (`checkType env actual target`), enforces the strict axiom allow-list
@@ -249,6 +213,87 @@ private def checkImpl (env : Environment) (row : String) (actual target : Name) 
         throwError "MARS {row}: forbidden partial {n}"
     pending := info.getUsedConstantsAsSet.toList ++ pending
   return s!"CHECKED-IMPL {row} {actual} against {target} axioms={proofAxioms}"
+
+/-- An expected implementation result cannot call the subject through a helper. -/
+private def dependsOn (env : Environment) (expr : Expr) (subject : Name) : Bool := Id.run do
+  let mut pending := expr.getUsedConstants.toList
+  let mut seen : NameSet := {}
+  repeat
+    let n :: rest := pending | break
+    pending := rest
+    if n == subject then return true
+    if seen.contains n then continue
+    seen := seen.insert n
+    if let some info := env.find? n then
+      pending := info.getUsedConstantsAsSet.toList ++ pending
+  return false
+
+private def check (env : Environment) (e : Entry) : CoreM String := do
+  if env.header.isModule then
+    throwError "MARS {e.row}: run the audit in a driver with full private imports"
+  let target := e.expected.toName
+  let run {α} (result : Except String α) : CoreM α :=
+    match result with
+    | .ok a => pure a
+    | .error err => throwError "MARS {e.row}: {err}"
+  let (_, ty) ← run (expectedType env target)
+  let expectedAxioms ← collectAxioms target
+  match e.status, e.actual with
+  | "owed", none =>
+    discard <| run (inspect env [target] (.ofList expectedAxioms.toList) e.allow e.deny)
+    let display ← Meta.MetaM.run' (Meta.ppExpr ty)
+    return s!"OWED {e.row} {e.expected} : {display}"
+  | "bound", some name =>
+    let actual := name.toName
+    run (checkType env actual target)
+    match e.productionModule, e.productionSymbol with
+    | none, none => pure ()
+    | some mod, some sym =>
+      let n := sym.toName
+      let owner := (env.getModuleIdxFor? n).map fun i => env.header.moduleNames[i.toNat]!
+      unless owner == some mod.toName do throwError "production declaration {n} must belong to {mod}"
+      let .defnInfo info ← getConstInfo n | throwError "production declaration {n} must be executable"
+      unless info.safety == .safe && !isNoncomputable env n && !isExtern env n && (Compiler.getImplementedBy? env n).isNone do
+        throwError "production declaration {n} must have a safe Lean implementation"
+      discard <| checkImpl env e.row actual target
+      Meta.MetaM.run' do
+        Meta.forallTelescopeReducing ty fun binders body => do
+          for binder in binders do
+            let domain ← Meta.inferType binder
+            if ← Meta.isProp domain then
+              throwError "direct production credit requires an unconditional equation over data"
+          let proposition ← Meta.whnf body
+          unless proposition.isAppOfArity ``Eq 3 do throwError "production contract must specify a result equality"
+          let sides := proposition.getAppArgs
+          let call := sides[1]!
+          let resultType ← Meta.whnf (← Meta.inferType call)
+          if resultType.isSort || (← Meta.isProp resultType) || resultType.isForall then
+            throwError "production contract must compare an observable data result"
+          unless call.getAppFn.isConstOf n do throwError "production contract must compare the result of {n}"
+          if dependsOn env sides[2]! n then
+            throwError "production contract must specify an independent expected result"
+    | _, _ => throwError "incomplete production binding"
+    let proofAxioms ← collectAxioms actual
+    let axioms := NameSet.ofList (proofAxioms ++ expectedAxioms).toList
+    let trust ← run (inspect env [actual, target] axioms e.allow e.deny)
+    return s!"CHECKED {e.row} {name} against {e.expected} axioms={proofAxioms} trust={trust}"
+  | _, _ => throwError "MARS {e.row}: invalid obligation status or actual declaration"
+
+syntax marsTrustList := &"allow" "[" str,* "]"
+syntax marsDenyList := &"deny" "[" str,* "]"
+
+private def trustList (arg : Option Syntax) : List String :=
+  arg.map (fun vals => vals[2].getSepArgs.toList.map (·.isStrLit?.get!)) |>.getD []
+
+open Elab Command in
+elab "#mars_audit " row:str actual:ident " against " expected:ident
+    xs:(marsTrustList)? ds:(marsDenyList)? : command => do
+  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo actual
+  let target ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo expected
+  let result ← liftCoreM <| check (← getEnv) {
+    row := row.getString, actual := some name.toString, expected := target.toString,
+    status := "bound", allow := trustList (xs.map (·.raw)), deny := trustList (ds.map (·.raw)) }
+  logInfo result
 
 open Elab Command in
 elab "#mars_audit_impl " row:str actual:ident " against " expected:ident : command => do

@@ -1671,3 +1671,76 @@ test "F2: every pinned import is resolved and conflicting Lake roots fail" {
   }
   host_rm_rf(tmp)
 }
+
+///|
+test "paired comparisons reject pre-control divergence and accept a delayed effect" {
+  guard host_mkdtemp("mars-control-test-") is Some(tmp) else { fail("temporary directory unavailable") }
+  defer host_rm_rf(tmp)
+  let adapter = tmp + "/adapter.sh"
+  let states = ["init", "change", "observe"].map(fn(action) {
+    Json::object({"mbt::actionTaken": Json::string(action), "mbt::nondetPicks": Json::object({}), "result": 0})
+  })
+  let trace = { "states": Json::array(states) }
+  let inventory = { "observation": Json::string("result"), "control_action": Json::string("change"),
+    "actions": Json::object({"init": Json::object({}), "change": Json::object({}), "observe": Json::object({})}) }
+  for (reply, first) in [("[0,0,1]", 2), ("[0,1,1]", 1), ("[0,0,0]", -1), ("[1,0,0]", -2)] {
+    @fs.write_string_to_file(adapter, "#!/bin/sh\nif [ \"$2\" = baseline ]; then echo '[0,0,0]'; else echo '" + reply + "'; fi\n")
+    assert_eq(run_capture(["chmod", "+x", adapter], tmp, []).0, 0)
+    let outcome = compare_trace(trace, inventory, adapter, tmp)
+    if first == -2 {
+      assert_true(outcome is Err(_))
+    } else {
+      guard outcome is Ok((3, killed, Object(r))) else { fail("missing comparison") }
+      assert_eq(killed, first >= 0)
+      assert_eq(json_int_field(r, "first_control_divergence").unwrap_or(-1), first)
+    }
+  }
+}
+
+///|
+test "bound Diffo counterexamples retain the report on check and status failure" {
+  guard find_mars_repo_root(None) is Ok(root) && host_mkdtemp("mars-bound-diffo-") is Some(tmp) else { fail("fixtures unavailable") }
+  defer host_rm_rf(tmp)
+  let dir = root + "/mars-next/examples/diffo-import/"
+  let campaign = @fs.read_file_to_string(dir + "obligations.mars")
+  let summary = @fs.read_file_to_bytes(dir + "fixture.summary.json")
+  @fs.write_bytes_to_file(tmp + "/fixture.summary.json", summary)
+  let file = tmp + "/obligations.mars"
+  let text = campaign.replace(old="  label derived", new="  label derived\n  backs Positive") +
+    "\nrequirement Positive:\n  status open\n  role gap\n  owner \"maintainers\"\n  THE `fixture` SHALL PROVE \"All inputs agree.\"\nend\n"
+  @fs.write_string_to_file(file, text)
+  for cmd in ["check", "status"] {
+    let (rc, output) = exec_mars_inproc(["mars", cmd, file, "--json"])
+    assert_eq(rc, 1)
+    guard parse_json_or_null(output) is Object(r) && r.get("ok") is Some(False) &&
+      r.get("diffo") is Some(Object(entries)) && entries.get("ImportFixture") is Some(Object(e)) else { fail(output) }
+    assert_eq(json_str_field(e, "status"), "counterexample")
+    assert_eq(json_int_field(e, "discrepancies"), Some(2))
+    assert_true(@emit.validate_diagnostic_json(Json::object(r)).is_empty())
+  }
+  @fs.write_string_to_file(file, text.replace(old="mars 1.1", new="mars 1.0"))
+  let (rc, output) = exec_mars_inproc(["mars", "check", file, "--json"])
+  assert_eq(rc, 1)
+  assert_true(output.contains("requires mars 1.1"))
+}
+
+///|
+test "scheduler prefix diagnosis requires a completed Veil reachability check" {
+  let marker = "[not observed] No reachable state satisfies waveAt4 (23ms)."
+  let log = marker + "\nerror: Observation not reached"
+  assert_true(exhausted_trace_observation(1, log, false, "waveAt4"))
+  assert_false(exhausted_trace_observation(1, marker, false, "waveAt4"))
+  assert_false(exhausted_trace_observation(1, log, false, "waveAt"))
+  assert_false(exhausted_trace_observation(1, log, true, "waveAt4"))
+  assert_false(exhausted_trace_observation(124, log, false, "waveAt4"))
+}
+
+///|
+test "trace directories apply only to explicitly exercised conformance rows" {
+  let (_, no_exercise) = exec_mars_inproc(["mars","check","unused","--trace-dir","Capture=."])
+  assert_true(no_exercise.contains("requires --exercise"))
+  let (rc, repeat) = exec_mars_inproc(["mars","check","unused","--exercise",
+    "--trace-dir","Capture=first","--trace-dir","Capture=second"])
+  assert_eq(rc, 2)
+  assert_true(repeat.contains("unique ROW=DIR"))
+}

@@ -1,5 +1,7 @@
 # MARS 1.1
 
+The native compiler accepts MARS 1.0 and 1.1. See the [MARS 1.1 specification](spec/MARS-1.1.md) for production proof bindings, Diffo imports and differential conformance.
+
 MARS gives each requirement a stable identifier and an explicit proof obligation. A module can bind an EARS sentence, a Quint invariant, a Lean declaration and the evidence from a particular run. The compiler resolves those bindings into one graph. It computes closure from the audit results and dependencies.
 
 ## Run the escrow example

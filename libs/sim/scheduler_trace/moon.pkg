@@ -1,0 +1,12 @@
+pkgtype(kind: "executable")
+
+import {
+  "moonbitlang/core/env",
+  "hoskinson/agentic_runtime" @rt,
+  "hoskinson/agentic_runtime/host_proc" @hp,
+  "hoskinson/agentic_queue" @q,
+  "moonbitlang/x/fs",
+  "hoskinson/agentic_sim" @sim,
+}
+
+supported_targets = "native"

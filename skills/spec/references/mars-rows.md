@@ -1,5 +1,7 @@
 # MARS 1.0 rows
 
+These examples use the MARS 1.0 dialect. For new requirements and MARS 1.1 production credit, use the [MARS drafting skill](../../mars-drafting/SKILL.md).
+
 Normative: `mars-next/spec/MARS-1.0-SPEC.md` and `mars-next/spec/GRAMMAR.ebnf`. Guide: `docs/MARS.md`. This repo uses MARS 1.0 (native MoonBit compiler in `libs/mars`, run as `./bin/selune mars`). The software-factory toolkit also has a MARS v0.3 skill with a different syntax and a Python compiler; do not mix the two.
 
 ## MARS 1.0 here, MARS v0.3 in the software-factory toolkit

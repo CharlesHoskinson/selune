@@ -1810,7 +1810,14 @@ fn itf_value_to_quint(v : Json) -> Result[String, String] {
       write_json_str(sb, s)
       Ok(sb.to_string())
     }
-    Number(n, ..) => Ok(n.to_int().to_string())
+    Number(n, repr~) => {
+      let digits = repr.unwrap_or(n.to_string())
+      let magnitude = digits.strip_prefix("-").unwrap_or(digits[:])
+      if magnitude.is_empty() || !magnitude.iter().all(fn(c) { c >= '0' && c <= '9' }) {
+        return Err("ITF numbers must be integers")
+      }
+      Ok(digits)
+    }
     Array(xs) => {
       let parts : Array[String] = []
       for x in xs {
@@ -1824,7 +1831,11 @@ fn itf_value_to_quint(v : Json) -> Result[String, String] {
     Object(m) => {
       if m.length() == 1 {
         match m.get("#bigint") {
-          Some(String(s)) => return Ok(s)
+          Some(String(s)) => {
+            let digits = s.strip_prefix("-").unwrap_or(s[:])
+            if digits.is_empty() || !digits.iter().all(fn(c) { c >= '0' && c <= '9' }) { return Err("invalid ITF integer") }
+            return Ok(s)
+          }
           _ => ()
         }
         match m.get("#set") {
@@ -1920,11 +1931,46 @@ fn itf_value_to_quint(v : Json) -> Result[String, String] {
 }
 
 ///|
+struct TraceMiss {
+  index : Int
+  reason : String
+  sha256 : String
+}
+
+///| Match the terminal message of an exhausted Veil observation. Other nonzero exits
+/// (including partial exploration and tool failures) do not disprove a prefix.
+fn exhausted_trace_observation(rc : Int, msg : String, tool_error : Bool, witness : String) -> Bool {
+  if rc != 1 || tool_error { return false }
+  let lines = split_lines_lf(msg)
+  let marker = "[not observed] No reachable state satisfies " + witness + " ("
+  lines.any(fn(line) { line.has_prefix(marker) }) &&
+    lines.any(fn(line) { line.trim() == "error: Observation not reached" })
+}
+
+///| Only Veil's explicit exhausted search certifies an unreachable prefix.
+/// An absent witness from a timeout or broken backend is an incident.
+fn trace_prefix_observed(args : Array[String], witness : String) -> Result[Bool, String] {
+  let query = args.copy()
+  query.push("--observation")
+  query.push(witness)
+  match quint_observe_once(query, witness, "") {
+    Ok(_) => Ok(true)
+    Err((rc, msg, tool_error)) => {
+      if exhausted_trace_observation(rc, msg, tool_error, witness) {
+        Ok(false)
+      } else { Err(msg) }
+    }
+  }
+}
+
+///|
 fn replay_itf_live(
   base_dir : String,
   qblk : @syntax.Block,
   trace_path : String,
   invariant_opt : String?,
+  pairs? : Map[String, Json]? = None,
+  misses? : Array[TraceMiss]? = None,
 ) -> Result[(Int, String), String] {
   let (_, main_mod, checks) = match verify_quint_live(base_dir, qblk, None) {
     Ok(v) => v
@@ -1953,7 +1999,8 @@ fn replay_itf_live(
     _ => return Err("cannot read ITF trace: " + trace_path)
   }
   let trace_sha = @crypto.bytes_to_hex_string(@crypto.sha256(raw))
-  let doc = @json.parse(bytes_to_string_lossy(raw)) catch {
+  let text = @utf8.decode(raw) catch { _ => return Err("invalid ITF UTF-8: " + trace_path) }
+  let doc = @json.parse(text, reject_duplicate_keys=true, preserve_number_repr=true) catch {
     _ => return Err("malformed ITF JSON: " + trace_path)
   }
   let root = match doc {
@@ -2040,11 +2087,18 @@ fn replay_itf_live(
       }
     None => ()
   }
+  let tag = "mars" + trace_sha[0:10].to_owned()
+  let model_step = match pairs {
+    None => "step"
+    Some(inventory) => match paired_quint_step(inventory, states, main_mod, tag + "Index") {
+      Ok(step) => step
+      Err(e) => return Err(e)
+    }
+  }
   let scratch = match host_mkdtemp("mars-itf-") {
     Some(d) => d
     None => return Err("failed to create temp dir")
   }
-  let tag = "mars" + trace_sha[0:10].to_owned()
   let lines : Array[String] = [
     "module " + tag + " {",
     "  " + quint_import_spec(scratch, abs_qnt, main_mod, bounds),
@@ -2056,7 +2110,7 @@ fn replay_itf_live(
     tag +
     "Index < " +
     (states.length() - 1).to_string() +
-    ", step, " +
+    ", " + model_step + ", " +
     tag +
     "Index' = " +
     tag +
@@ -2101,6 +2155,11 @@ fn replay_itf_live(
       Some(inv) => " and not(" + inv + ")"
       None => ""
     })
+  if misses is Some(_) {
+    for i in 0..<states.length() {
+      lines.push("  val " + tag + "At" + i.to_string() + " = " + tag + "Index == " + i.to_string())
+    }
+  }
   lines.push("  val " + tag + "Final = " + final_pred)
   lines.push("}")
   let drv_path = scratch + "/" + tag + ".qnt"
@@ -2128,14 +2187,56 @@ fn replay_itf_live(
     vargs.push(sc)
   }
   vargs.push("--no-invariant")
+  defer host_rm_rf(scratch)
+  let final_name = tag + "Final"
+  if misses is Some(out) {
+    match trace_prefix_observed(vargs, final_name) {
+      Ok(true) => return Ok((states.length(), trace_sha))
+      Err(e) => return Err(e)
+      Ok(false) => ()
+    }
+    // Index advances exactly once per step. Reaching i implies reaching every earlier prefix.
+    let mut lo = 0
+    let mut hi = states.length() - 1
+    while lo < hi {
+      let mid = lo + (hi - lo) / 2
+      match trace_prefix_observed(vargs, tag + "At" + mid.to_string()) {
+        Ok(true) => lo = mid + 1
+        Ok(false) => hi = mid
+        Err(e) => return Err(e)
+      }
+    }
+    let action = match states[lo] { Object(m) => json_str_field(m, "mbt::actionTaken"); _ => "" }
+    let relation = if pairs is Some(_) { "named model action failed" } else { "model step failed" }
+    let reason = "first incompatible event " + lo.to_string() + " (" + action + "): " + relation
+    out.push({index: lo, reason, sha256: trace_sha})
+    return Err(reason)
+  }
   vargs.push("--observation")
-  vargs.push(tag + "Final")
-  let obs_res = quint_observe(vargs, tag + "Final")
-  host_rm_rf(scratch)
-  match obs_res {
+  vargs.push(final_name)
+  match quint_observe(vargs, final_name) {
     Ok(_) => Ok((states.length(), trace_sha))
     Err(e) => Err(e)
   }
+}
+
+///| A complete ITF state identifies one valuation. Both transition relations
+/// must admit the sequence. Diagnose the earliest failure on the same trace bytes.
+fn replay_paired_trace(base : String, model : @syntax.Block, path : String, pairs : Map[String, Json]) -> Result[(Int, String), String] {
+  let misses : Array[TraceMiss] = []
+  let generic = replay_itf_live(base, model, path, None, misses=Some(misses))
+  if generic is Err(e) && misses.is_empty() { return Err(e) }
+  let count = misses.length()
+  let named = replay_itf_live(base, model, path, None, pairs=Some(pairs), misses=Some(misses))
+  if named is Err(e) && misses.length() == count { return Err(e) }
+  let first_hash = match generic { Ok(v) => v.1; Err(_) => misses[0].sha256 }
+  let second_hash = match named { Ok(v) => v.1; Err(_) => misses[count].sha256 }
+  if first_hash != second_hash { return Err("trace changed between model replays") }
+  if !misses.is_empty() {
+    misses.sort_by((a,b) => a.index.compare(b.index))
+    return Err(misses[0].reason)
+  }
+  named
 }
 
 ///|
@@ -2145,6 +2246,7 @@ fn run_quint_exercise(
   mod_dirs : Map[String, String],
   res : @checker.CheckResult,
   adapter_opts : Array[String],
+  trace_dirs? : Map[String, String] = Map([]),
   strict_mutants? : Bool = false,
 ) -> Result[String, String] {
   let adapters : Map[String, String] = Map([])
@@ -2172,8 +2274,17 @@ fn run_quint_exercise(
     }
   }
 
+  for row, _ in trace_dirs {
+    if !res.resolved_blocks.any(fn(rb) { rb.qualified_id == row && rb.block.kind == "evidence" &&
+        !block_field_toks(rb.block, "conforms").is_empty() }) {
+      return Err("--trace-dir names an unknown conformance row: " + row)
+    }
+  }
   // Handle ITF evidence replays (`refutes` and `conforms`)
   let refuted_map : Map[String, Map[String, Bool]] = Map([])
+  let dialects = Map([("", res.doc.lang_version)])
+  for m in res.imported_modules { dialects[m.prefix] = m.doc.lang_version }
+  let differential_reports : Map[String, Json] = Map([])
   let replay_entries : Array[(String, Array[(Int, String)])] = []
   for rb in res.resolved_blocks {
     if rb.block.kind != "evidence" {
@@ -2230,6 +2341,7 @@ fn run_quint_exercise(
       }
     }
     if !conf_rows.is_empty() {
+      let strict_transfer = dialects.get(rb.prefix) == Some("1.1")
       let cf = conf_rows[0]
       if cf.length() < 5 {
         return Err("Malformed conforms field")
@@ -2239,7 +2351,7 @@ fn run_quint_exercise(
         Some(q) => q
         None => return Err("Unknown quint model in conforms: " + qid)
       }
-      let trace_dir = resolve_rel_path(base_dir, cf[2])
+      let trace_dir = trace_dirs.get(rb.qualified_id).unwrap_or(resolve_rel_path(base_dir, cf[2]))
       let runner_name = cf[4]
       let adapter_exe = match adapters.get(runner_name) {
         Some(exe) => exe
@@ -2259,17 +2371,50 @@ fn run_quint_exercise(
         return Err("Conformance needs ITF files and an authorized --adapter NAME=PATH.")
       }
       let qbase = mod_dirs.get(qrb.prefix).unwrap_or(".")
+      let mut killed = false
+      let reports : Array[Json] = []
+      let mut inventory : Map[String, Json] = Map([])
+      if strict_transfer {
+        let (inv, path) = match differential_artifact(base_dir, b) { Ok(v) => v; Err(e) => return Err(e) }
+        if check_pair_inventory(inv, path_dirname(path)) is Err(e) { return Err(e) }
+        inventory = inv
+      }
+      let adapter_hash = if strict_transfer {
+        match sha256_file_hex(adapter_exe) { Ok(v) => v; Err(e) => return Err(e) }
+      } else { "" }
       for tname in traces {
         let tpath = resolve_rel_path(trace_dir, tname)
-        let m = match replay_itf_live(qbase, qrb.block, tpath, None) {
-          Ok(v) => v
-          Err(e) => return Err(e)
-        }
-        let (rc, _, _) = run_capture([adapter_exe, tpath], base_dir, [])
-        if rc != 0 {
-          return Err("Conformance adapter rejected " + tname)
+        let verified = if strict_transfer { replay_paired_trace(qbase, qrb.block, tpath, inventory) }
+          else { replay_itf_live(qbase, qrb.block, tpath, None) }
+        let m = match verified { Ok(v) => v; Err(e) => return Err(tname + ": " + e) }
+        if strict_transfer {
+          let raw = @fs.read_file_to_bytes(tpath) catch { _ => return Err("missing trace " + tname) }
+          if sha256_bytes_hex(raw) != m.1 { return Err("trace changed after model replay") }
+          let trace = @json.parse(bytes_to_string_lossy(raw), reject_duplicate_keys=true) catch { _ => return Err("invalid ITF") }
+          guard trace is Object(states) else { return Err("invalid ITF") }
+          let tmp = match host_mkdtemp("mars-pair-") { Some(t) => t; None => return Err("cannot stage trace") }
+          let checked = compare_trace(states, inventory, adapter_exe, tmp)
+          host_rm_rf(tmp)
+          let (n, detected, report) = match checked { Ok(v) => v; Err(e) => return Err(tname + ": " + e) }
+          if n != m.0 { return Err("trace observation count mismatch") }
+          killed = killed || detected
+          reports.push(Json::object({"file": Json::string(tname), "sha256": Json::string(m.1), "comparison": report}))
+        } else {
+          let (rc, _, _) = run_capture([adapter_exe, tpath], base_dir, [])
+          if rc != 0 { return Err("Conformance adapter rejected " + tname) }
         }
         measurements.push(m)
+      }
+      if strict_transfer {
+        if !killed { return Err("no trace detected the planted control") }
+        let digest = match sha256_file_hex(adapter_exe) { Ok(v) => v; Err(e) => return Err(e) }
+        if digest != adapter_hash { return Err("adapter changed during conformance") }
+        differential_reports[rb.qualified_id] = Json::object({
+          "inventory": Json::object(inventory), "adapter_sha256": Json::string(digest),
+          "model": Json::string(qid), "scope": "empirical",
+          "model_sha256": Json::string(block_artifact_pin(qrb.block, "file").unwrap().1),
+          "ir_sha256": Json::string(block_artifact_pin(qrb.block, "ir").unwrap_or(("", "")).1), "traces": Json::array(reports),
+        })
       }
     }
     replay_entries.push((rb.qualified_id, measurements))
@@ -2470,6 +2615,10 @@ fn run_quint_exercise(
   }
   sb.write_char('}')
 
+  if !differential_reports.is_empty() {
+    sb.write_string(",\"differential\":")
+    sb.write_string(Json::object(differential_reports).stringify())
+  }
   if !replay_entries.is_empty() {
     sb.write_string(",\"replays\":{")
     for ri = 0; ri < replay_entries.length(); ri = ri + 1 {

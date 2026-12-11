@@ -19,6 +19,8 @@ type MoonPkgImport
 
 type ResolvedProofPackage
 
+type TraceMiss
+
 type Why3GoalFrame
 
 type Why3LeafGoal

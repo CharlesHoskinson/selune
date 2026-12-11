@@ -1,5 +1,7 @@
 # MARS 1.1 — Trace Requirements to Proofs
 
+The native compiler accepts MARS 1.0 and 1.1. See the [MARS 1.1 specification](../mars-next/spec/MARS-1.1.md) for production proof bindings, Diffo imports and differential conformance.
+
 ## Follow One Requirement from Prose to Proof
 
 Start with a single concrete requirement: **"A transfer must conserve tokens."**

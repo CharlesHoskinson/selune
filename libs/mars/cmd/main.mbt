@@ -3,7 +3,7 @@
 /// auditor, coverage & gate evaluator, JSON/Lean emitter, and OpenSpec delta engine.
 ///
 /// Subcommands:
-///   mars1 check <file> [--fresh] [--exercise] [--adapter NAME=PATH] [--gates DIR] [--format json | --json]
+///   mars1 check <file> [--fresh] [--exercise] [--adapter NAME=PATH] [--trace-dir ROW=DIR] [--gates DIR] [--format json | --json]
 ///   mars1 audit <file> [--fresh] [--gates DIR] [--format json | --json]
 ///   mars1 coverage <file> [--fresh] [--audit] [--gates DIR] [--format json | --json]
 ///   mars1 status <file> [--fresh] [--audit] [--gates DIR] [--format json | --json]
@@ -1424,6 +1424,7 @@ priv struct ParsedCli {
   gates : String?
   output : String?
   adapters : Array[String]
+  trace_dirs : Map[String, String]
 }
 
 ///| Strict CLI argument parser that rejects unsupported switches with exit 2 (M1).
@@ -1446,6 +1447,7 @@ fn parse_cli_args_res(
   let mut gates : String? = None
   let mut output : String? = None
   let adapters : Array[String] = []
+  let trace_dirs : Map[String, String] = Map([])
   let mut i = 2
   while i < args.length() {
     let a = args[i]
@@ -1483,6 +1485,13 @@ fn parse_cli_args_res(
     } else if a == "--moonprove" && allow_exercise {
       moonprove = true
       i = i + 1
+    } else if a == "--trace-dir" && allow_exercise {
+      guard i + 1 < args.length() && args[i + 1].split_once("=") is Some((row, path)) &&
+        !row.is_empty() && !path.is_empty() && !trace_dirs.contains(row.to_owned()) else {
+        return Err("error: --trace-dir requires a unique ROW=DIR")
+      }
+      trace_dirs[row.to_owned()] = path.to_owned()
+      i += 2
     } else if a == "--adapter" && allow_exercise {
       if i + 1 >= args.length() {
         return Err("error: --adapter requires NAME=PATH")
@@ -1510,6 +1519,7 @@ fn parse_cli_args_res(
       i = i + 1
     }
   }
+  if !trace_dirs.is_empty() && !exercise { return Err("error: --trace-dir requires --exercise") }
   Ok({
     pos,
     fresh,
@@ -1521,7 +1531,7 @@ fn parse_cli_args_res(
     strict_mutants,
     gates,
     output,
-    adapters,
+    adapters, trace_dirs,
   })
 }
 
@@ -1539,6 +1549,7 @@ fn execute_checked_pipeline_res(
   gates : String?,
   allow_stale_continue : Bool,
   strict_lattice? : Bool = false,
+  campaigns? : Map[String, Json] = Map([]),
 ) -> Result[
   (
     @checker.CheckResult,
@@ -1568,6 +1579,56 @@ fn execute_checked_pipeline_res(
     return Ok((res, mod_dirs, all_diags, ""))
   }
 
+  let dialects = Map([("", doc.lang_version)])
+  for m in res.imported_modules { dialects[m.prefix] = m.doc.lang_version }
+  for rb in res.resolved_blocks {
+    let b = rb.block
+    if b.kind != "evidence" { continue }
+    let kind = block_one_scalar(b, "kind")
+    let strict_transfer = dialects.get(rb.prefix) == Some("1.1")
+    if strict_transfer && kind != "conformance" && !block_field_toks(b, "conforms").is_empty() {
+      return Err(rb.qualified_id + ": conforms requires kind conformance in a 1.1 evidence row")
+    }
+    let campaign = kind == "x-diffo.campaign"
+    if campaign && !strict_transfer {
+      hard_err = true
+      all_diags.push(make_cli_error(b.span.file, b.span.line, b.span.col, "verification",
+        "Diffo campaign evidence requires mars 1.1 in its declaring module", rb.qualified_id, "Use a 1.1 module for this campaign."))
+      continue
+    }
+    let conformance = strict_transfer && kind == "conformance"
+    if !campaign && !conformance { continue }
+    if campaign && block_one_scalar(b, "label") != "derived" {
+      return Err("Diffo campaign summaries require MARS 1.1 and label derived")
+    }
+    if conformance && block_field_toks(b, "conforms").length() != 1 {
+      return Err("MARS 1.1 conformance requires a conforms model, trace directory and adapter")
+    }
+    let base = mod_dirs.get(rb.prefix).unwrap_or(path_dirname(file))
+    let (artifact, path) = match differential_artifact(base, b) {
+      Ok(v) => v
+      Err(e) => return Err(rb.qualified_id + ": " + e)
+    }
+    if campaign {
+      match diffo_campaign(artifact) {
+        Err(e) => return Err(rb.qualified_id + ": " + e)
+        Ok(report) => {
+          campaigns[rb.qualified_id] = report
+          if report is Object(fields) && !block_field_toks(b, "backs").is_empty() && json_str_field(fields, "status") != "passed" {
+            hard_err = true
+            all_diags.push(make_cli_error(b.span.file, b.span.line, b.span.col, "verification",
+              "An inconclusive or discrepant campaign cannot back a positive requirement", rb.qualified_id,
+              "Retain the counterexample as separate evidence and investigate its replay."))
+          }
+        }
+      }
+    } else if check_pair_inventory(artifact, path_dirname(path)) is Err(e) {
+      return Err(rb.qualified_id + ": " + e)
+    }
+  }
+  if hard_err {
+    return Ok(({ ..res, diagnostics: all_diags, ok: false }, mod_dirs, all_diags, ""))
+  }
   // M5: Verify all Quint blocks live via `quint compile` (version, IR hash, predicates, conjunctions)
   // and fast `quint typecheck` on every declared mutant `.qnt` file under `--exercise` or `audit`/`--audit`.
   if run_quint {
@@ -1628,10 +1689,11 @@ fn exec_check(args : Array[String]) -> (Int, String) {
   if cli.pos.length() != 1 {
     return (
       2,
-      "Usage: mars1 check <file> [--fresh] [--exercise] [--moonprove] [--adapter NAME=PATH] [--gates DIR] [--format json]",
+      "Usage: mars1 check <file> [--fresh] [--exercise] [--moonprove] [--adapter NAME=PATH] [--trace-dir ROW=DIR] [--gates DIR] [--format json]",
     )
   }
   let file = cli.pos[0]
+  let campaigns : Map[String, Json] = Map([])
   let (res, mod_dirs, diags, _) = match
     execute_checked_pipeline_res(
       file,
@@ -1641,7 +1703,7 @@ fn exec_check(args : Array[String]) -> (Int, String) {
       false,
       cli.gates,
       false,
-      strict_lattice=cli.strict_lattice,
+      strict_lattice=cli.strict_lattice, campaigns~,
     ) {
     Ok(x) => x
     Err(e) => return (2, e)
@@ -1661,15 +1723,16 @@ fn exec_check(args : Array[String]) -> (Int, String) {
   }
   if !ok {
     let out = if cli.json_mode || cli.exercise {
-      @emit.emit_diagnostics_json(final_diags)
+      @emit.emit_diagnostics_json(final_diags, campaigns~)
     } else {
       format_diagnostics_human(final_diags)
     }
     return (1, out)
   }
+  let campaign_fields = if campaigns.is_empty() { "" } else { ",\"diffo\":" + Json::object(campaigns).stringify() }
   if cli.exercise {
-    match run_quint_exercise(mod_dirs, res, cli.adapters, strict_mutants=cli.strict_mutants) {
-      Ok(ex_frag) => (0, "{\"ok\":true,\"diagnostics\":[]," + ex_frag + "}")
+    match run_quint_exercise(mod_dirs, res, cli.adapters, trace_dirs=cli.trace_dirs, strict_mutants=cli.strict_mutants) {
+      Ok(ex_frag) => (0, "{\"ok\":true,\"diagnostics\":[]," + ex_frag + campaign_fields + "}")
       Err(msg) => {
         let d = [
           make_cli_error(
@@ -1691,7 +1754,7 @@ fn exec_check(args : Array[String]) -> (Int, String) {
       }
     }
   } else if cli.json_mode {
-    (0, @emit.emit_diagnostics_json(diags))
+    (0, @emit.emit_diagnostics_json(diags, campaigns~))
   } else {
     let h = format_diagnostics_human(diags)
     let summary = "OK module=" +
@@ -1889,6 +1952,7 @@ fn exec_status(args : Array[String]) -> (Int, String) {
       "Usage: mars1 status <file> [--fresh] [--audit] [--gates DIR] [--json]",
     )
   }
+  let campaigns : Map[String, Json] = Map([])
   let file = cli.pos[0]
   let (res, _, diags, _) = match
     execute_checked_pipeline_res(
@@ -1898,7 +1962,7 @@ fn exec_status(args : Array[String]) -> (Int, String) {
       cli.audit,
       cli.audit,
       cli.gates,
-      true,
+      true, campaigns~,
     ) {
     Ok(x) => x
     Err(e) => return (2, e)
@@ -1911,14 +1975,14 @@ fn exec_status(args : Array[String]) -> (Int, String) {
   }
   if hard_err {
     let out = if cli.json_mode {
-      @emit.emit_diagnostics_json(diags)
+      @emit.emit_diagnostics_json(diags, campaigns~)
     } else {
       format_diagnostics_human(diags)
     }
     return (1, out)
   }
   let out = if cli.json_mode {
-    @emit.emit_status_json(res)
+    @emit.emit_status_json(res, campaigns~)
   } else {
     let lines : Array[String] = []
     lines.push(
@@ -1946,6 +2010,9 @@ fn exec_status(args : Array[String]) -> (Int, String) {
         " closure=" +
         r.closure,
       )
+    }
+    for id, campaign in campaigns {
+      if campaign is Object(report) { lines.push("  " + id + " Diffo " + json_str_field(report, "status")) }
     }
     join_sep(lines, "\n")
   }
@@ -2232,6 +2299,13 @@ fn exec_mars_inproc(args : Array[String]) -> (Int, String) {
     return (2, "error: missing subcommand")
   }
   match args[1] {
+    "diffo" => {
+      if args.length() != 3 { return (2, "Usage: mars diffo SUMMARY.json") }
+      let text = @fs.read_file_to_string(args[2]) catch { _ => return (2, "cannot read summary") }
+      let j = @json.parse(text, reject_duplicate_keys=true, preserve_number_repr=true) catch { _ => return (2, "invalid JSON") }
+      guard j is Object(s) else { return (2, "expected a Diffo summary object") }
+      match diffo_campaign(s) { Ok(v) => (0, v.stringify()); Err(e) => (2, e) }
+    }
     "check" => exec_check(args)
     "audit" => exec_audit(args)
     "prove" => exec_prove(args)
@@ -2252,7 +2326,7 @@ fn exec_mars_inproc(args : Array[String]) -> (Int, String) {
 fn print_usage() -> Unit {
   println("mars1 — Native MoonBit 1.0 RC1 MARS 1.0 CLI")
   println("Usage:")
-  println("  mars1 check <file> [--fresh] [--exercise] [--moonprove] [--adapter NAME=PATH] [--gates DIR] [--format json]")
+  println("  mars1 check <file> [--fresh] [--exercise] [--moonprove] [--adapter NAME=PATH] [--trace-dir ROW=DIR] [--gates DIR] [--format json]")
   println("  mars1 audit <file> [--fresh] [--gates DIR] [--format json]")
   println("  mars1 prove <file> [--fresh] [--gates DIR] [--format json]")
   println("  mars1 derive-proof-policy --package <pkg_dir> [--prelude default|machine-int] [--output <policy.json>]")
@@ -2266,13 +2340,14 @@ fn print_usage() -> Unit {
   println("  mars1 apply <base> <delta> [--fresh] [-o <out>]")
   println("  mars1 self-test [--root <repo>] [--fixtures <json>] [--with-checklist]")
   println("  mars1 verify-checklist [checklist.toml] [--report <path>] [--drwatt <exe>]")
+  println("  mars1 diffo SUMMARY.json    Import a Diffo campaign as derived evidence")
   println("  mars1 --version")
 }
 
 ///|
 fn print_version() -> Unit {
   println(
-    "mars1 1.0.0 (native MoonBit 1.0 RC1 MARS 1.0 CLI; impl-proof lanes: lean_bv_decide, llvm_ct_smt, cbmc, binsec_rel, cryptoline, saw)",
+    "mars1 1.1.0 (native MoonBit MARS 1.0/1.1 CLI; impl-proof lanes: lean_bv_decide, llvm_ct_smt, cbmc, binsec_rel, cryptoline, saw)",
   )
 }
 
@@ -2288,6 +2363,7 @@ fn main {
     | "audit"
     | "prove"
     | "derive-proof-policy"
+    | "diffo"
     | "prove-receipt"
     | "verify-proof-receipt"
     | "coverage"

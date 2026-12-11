@@ -1999,6 +1999,29 @@ pub fn CommitQueue::run_retention_gc(
 pub fn CommitQueue::process_speculative_wave(
   self : CommitQueue,
 ) -> Array[CommitAuditRecord] {
+  self.process_speculative_wave_observed(_ => ())
+}
+
+///| A completed operation in the speculative wave, or a rejected attempt.
+#derive(Debug)
+pub(all) enum WaveEvent {
+  Evaluated(Int)
+  Published(Int)
+  Bisected(Int)
+  Rejected(QueueError)
+}
+
+///| Run the same scheduler, notifying the observer synchronously at each operation boundary.
+pub fn CommitQueue::process_speculative_wave_observed(
+  self : CommitQueue,
+  observe : (WaveEvent) -> Unit,
+) -> Array[CommitAuditRecord] {
+  fn bisect(depth : Int) -> Unit {
+    match self.bisect_batch(depth) {
+      Ok(_) => observe(Bisected(depth))
+      Err(e) => observe(Rejected(e))
+    }
+  }
   let landed : Array[CommitAuditRecord] = []
   let mut guard_steps = 0
   for ;; {
@@ -2013,7 +2036,10 @@ pub fn CommitQueue::process_speculative_wave(
     }
     // Evaluate full batch `depth` FIRST so compatible batches validate together once!
     if self.spec_results.get(depth) == Some(SpecPending) {
-      ignore(self.eval_spec_batch(depth))
+      match self.eval_spec_batch(depth) {
+        Ok(_) => observe(Evaluated(depth))
+        Err(e) => observe(Rejected(e))
+      }
     }
     // Find longest already-passing prefix up to `depth` (usually `depth` itself on clean waves).
     let mut best_pass = 0
@@ -2024,14 +2050,15 @@ pub fn CommitQueue::process_speculative_wave(
     }
     if best_pass > 0 {
       match self.publish_batch(best_pass) {
-        Ok(recs) =>
-          for r in recs {
-            landed.push(r)
-          }
-        Err(_) => {
+        Ok(recs) => {
+          for r in recs { landed.push(r) }
+          observe(Published(best_pass))
+        }
+        Err(e) => {
+          observe(Rejected(e))
           // Publish gate rejected due to concurrent change -> bisect!
           self.spec_results[best_pass] = SpecFail
-          ignore(self.bisect_batch(best_pass))
+          bisect(best_pass)
         }
       }
     } else {
@@ -2044,7 +2071,7 @@ pub fn CommitQueue::process_speculative_wave(
         }
       }
       if fail_k > 0 {
-        ignore(self.bisect_batch(fail_k))
+        bisect(fail_k)
       } else {
         break
       }

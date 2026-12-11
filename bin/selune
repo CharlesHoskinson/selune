@@ -324,7 +324,7 @@ Platform & Agent Tools (100% Pure MoonBit):
   mcp <args...>                 Invoke the stateless MCP 2026-07-28 server or `mcp test` (libs/mcp)
   cells <args...>               Invoke native MoonBit worktree cells controller (libs/cells)
   dreamscape <subcmd> [args...] Invoke native MoonBit Dreamscape RAM disk & context engine (libs/ramdisk; aliases: ramdisk, context)
-  mars <subcmd> [args...]       Invoke native MoonBit MARS 1.0 compiler (libs/mars)
+  mars <subcmd> [args...]       Invoke native MoonBit MARS 1.1 compiler (libs/mars)
   adapter <subcmd> [args...]    Validate/list/resolve Language & Library adapters (libs/adapter)
   wiki <subcmd> [args...]       Query, lint, inspect SIM, or tail logs in llm-wiki/ (wiki-tool)
   warden <subcmd> [args...]     Persistent Warden process watcher (init|tick|gate|status|brief; alias: watch)
@@ -968,6 +968,7 @@ cmd_sim() {
 Usage: selune sim <subcommand> [args...]
 
 Pure MoonBit deterministic simulation & Quint ITF conformance CLI (libs/sim/cmd):
+  capture-wave clean|bisect          Print a fresh ITF trace from the speculative queue scheduler
   conformance [opts...]              Replay Quint ITF traces against CommitQueue
   dst [count] [opts...]              Run fault-injected DST campaign (stdout-only unless --out/--dst-out)
   dst-one --schedule-seed <U64>      Replay one exact schedule_seed directly (no re-mixing)
@@ -995,6 +996,11 @@ EOF
   shift
 
   local mod_dir="$REPO_ROOT/libs/sim"
+  if [ "$sub" = "capture-wave" ]; then
+    local capture_bin="$mod_dir/_build/native/release/build/hoskinson/agentic_sim/scheduler_trace/scheduler_trace.exe"
+    ensure_mbt_native_bin "$mod_dir" "$capture_bin" scheduler_trace "${SELUNE_REBUILD_SIM:-0}"
+    exec bash "$REPO_ROOT/scripts/capture-scheduler-wave.sh" "$RESOLVED_MBT_BIN" "$@"
+  fi
   local bin="$mod_dir/_build/native/release/build/hoskinson/agentic_sim/cmd/cmd.exe"
   if [ ! -x "$bin" ] && [ -x "$mod_dir/_build/native/release/build/cmd/cmd.exe" ]; then
     bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
@@ -1029,7 +1035,7 @@ EOF
       fi
       ;;
     *)
-      die "Unknown sim subcommand '$sub'. Use: dst, dst-one, dst-mutant, dst-real, conformance, fleet, or all."
+      die "Unknown sim subcommand '$sub'. Use: dst, dst-one, dst-mutant, dst-real, conformance, capture-wave, fleet, or all."
       ;;
   esac
 }

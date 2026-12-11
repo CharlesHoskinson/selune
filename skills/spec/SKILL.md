@@ -1,6 +1,6 @@
 ---
 name: spec
-description: Use when you write, change, review or audit a Selûne requirement chain - EARS sentences in a DrWatt requirements.json, OpenSpec change folders (proposal, design, tasks, specs/<capability>/spec.md), MARS 1.0 obligation ledgers (obligations.mars, spec/SELUNE.mars), and the Quint models, compiled IR, mutants and Lean 4 / Veil proofs that back MARS rows. Also use when mars check reports stale-source, when a digest, uid or anchor must change, when drwatt rejects a manifest, when you report what is proved, or before you mark a lint, check or proof task done.
+description: Use when you write, change, review or audit a Selûne requirement chain - EARS sentences in a DrWatt requirements.json, OpenSpec change folders (proposal, design, tasks, specs/<capability>/spec.md), MARS obligation ledgers (obligations.mars, spec/SELUNE.mars), and the Quint models, compiled IR, mutants and Lean 4 / Veil proofs that back MARS rows. Also use when mars check reports stale-source, when a digest, uid or anchor must change, when drwatt rejects a manifest, when you report what is proved, or before you mark a lint, check or proof task done.
 ---
 
 # Spec: EARS, OpenSpec and MARS, with Quint and Lean
@@ -16,7 +16,7 @@ Selûne states each requirement in four layers, and each layer has one job.
 
 Rule labels: **MUST** is required now. **SHOULD** is the target practice; some ledgers in the repo do not meet it yet, so report the gap but do not fail other work on it. **OPEN** needs an owner ruling.
 
-This repo uses **MARS 1.0** (file starts `mars 1.0`, compiler `./bin/selune mars`). The software-factory toolkit also ships MARS v0.3, a different grammar with a different audit. Never run a v0.3 tool on a Selûne ledger, never copy v0.3 syntax into one, and never report a v0.3 result as a MARS 1.0 status.
+The native compiler accepts MARS 1.0 and 1.1. Preserve the declared dialect of existing modules. The software-factory toolkit also ships MARS v0.3, a different grammar with a different audit. Never run a v0.3 tool on a Selûne ledger, never copy v0.3 syntax into one, and never report a v0.3 result as a MARS 1.0 status.
 
 ## Order of work
 
@@ -25,7 +25,7 @@ Do the steps in this order. A change to the sentence starts again at step 1.
 1. **Write the sentence** ([references/ears-openspec.md](references/ears-openspec.md)). One line, one `shall`, one named system, one observable response, final period.
 2. **Put it in the change.** The manifest record and, byte for byte, the paragraph under `### Requirement: <ID> <Title>` in `specs/<cap>/spec.md`, with at least one `#### Scenario:`. Add the task line to `tasks.md`.
 3. **Lint the change** and compare the requirement count with the manifest length. Zero requirements is `failed`, whatever the exit code.
-4. **Add the MARS row** with `status open` and its `covers` line ([references/mars-rows.md](references/mars-rows.md)). Move to `status signature` once `THE` and `conclusion` are typed Lean terms, and review the proposition against the sentence at that point.
+4. **Load the sibling [mars-drafting skill](../mars-drafting/SKILL.md) to draft or revise the MARS contract.** Add the MARS row with `status open` and its `covers` line ([references/mars-rows.md](references/mars-rows.md)). Move to `status signature` once `THE` and `conclusion` are typed Lean terms, and review the proposition against the sentence at that point.
 5. **Model it in Quint** when the requirement is about protocol behaviour: state invariants, a reachability witness, mutants. Compile and pin the IR ([references/quint-lean.md](references/quint-lean.md)).
 6. **Prove it in Lean** (`quint_module` and `#gen_steps` for a model invariant, a plain theorem otherwise), register the module, then set `status stubbed` with `proof`, `witness` and one `drop` per premise.
 7. **Run the loop** and report only what it established ([references/gates-and-reporting.md](references/gates-and-reporting.md)).
@@ -59,9 +59,9 @@ Do the steps in this order. A change to the sentence starts again at step 1.
 - MUST: pin the source, the IR and the proof file by sha256, and recompile the IR after any model edit.
 - SHOULD: at least one mutant per invariant with `expect violates`, run with `--strict-mutants`, and a `conjunction` line for each aggregate. The platform ledger has no mutants yet.
 - MUST: no `sorry`, no new axiom, no `native_decide`. Files `spec/ProofAudit.lean` and `spec/EcdsaProofAudit.lean` accept only `propext`, `Classical.choice` and `Quot.sound`. The MARS auditor also accepts a compiler allowance declared in a `trust` block; list every such row in the report.
-- MUST: `spec/` builds with the Lean in `spec/lean-toolchain` (4.35.0). On 2026-12-04 a trial build on Lean 4.36.0 failed in the pinned Batteries, Veil, Lentil and lean-auto, and upstream Veil, the Quint embedding and Lentil were still on 4.35.0. The machine's elan default may be newer. `./bin/selune doctor` reports both: `lean` is the Lean that `spec/` resolves, and `lean-on-path` is the Lean on your own `PATH` at the repo root, which any tool run outside `spec/` gets (PATH Lean hazard: a pass there is not a 4.35.0 result). Run Lean from `spec/` or through `lake env`. Bump the pin only with a full `spec/` build on the new Lean.
+- MUST: `spec/` builds with the Lean in `spec/lean-toolchain` (4.35.0). On 2026-12-04 a trial build on Lean 4.36.0 failed in the pinned Batteries, Veil, Lentil and lean-auto, and upstream Veil, the Quint embedding and Lentil were still on 4.35.0. The machine's elan default may be newer. The command `./bin/selune doctor` reports both: `lean` is the Lean that `spec/` resolves, and `lean-on-path` is the Lean on your own `PATH` at the repo root, which any tool run outside `spec/` gets (PATH Lean hazard: a pass there is not a 4.35.0 result). Run Lean from `spec/` or through `lake env`. Bump the pin only with a full `spec/` build on the new Lean.
 - MUST: bootstrap the formal tier with `./bin/selune spec-build` (12G capped scope, refuses while the disk governor's STOP flag exists). After a passing build it runs a Veil import smoke through `spec/` and writes `spec/.lake/selune-formal-bootstrap.json` (`selune-formal-bootstrap/2`: Lean version, `lean-toolchain`, `lake-manifest.json` and `Veil.olean` sha256, `veil_import`; a build with a `sorry` warning or a failed write exits non-zero and publishes no passing receipt). The doctor's `quint-veil` is ready only when that receipt matches the current files; `quint veil status` alone is not readiness.
-- MUST: never set or rely on an ambient `LEAN_PATH`. `mars audit` finds Lake dependencies by walking from each pinned `lean-import` file up to the nearest directory with a lakefile **and** `.lake/`, bounded at the repo root, and records `LAKE-ROOT` with the manifest and toolchain digests. On `No directory 'X'`, build a Lake project at or above the import; do not export `LEAN_PATH`.
+- MUST: never set or rely on an ambient `LEAN_PATH`. The command `mars audit` finds Lake dependencies by walking from each pinned `lean-import` file up to the nearest directory with a lakefile **and** `.lake/`, bounded at the repo root, and records `LAKE-ROOT` with the manifest and toolchain digests. On `No directory 'X'`, build a Lake project at or above the import; do not export `LEAN_PATH`.
 - MUST: a `trust` budget names exact flag rows from a named, versioned catalog. Reuse `mars-next/lib/LeanRuntime-v4.35.0.mars` (Lean 4.35.0 only) by `import ... sha256`. A row whose proof imports Mathlib needs its own versioned closure catalog generated from the auditor's denied list for that Mathlib revision, never a module wildcard.
 
 ### Claims
@@ -73,7 +73,7 @@ Do the steps in this order. A change to the sentence starts again at step 1.
 - MUST: on `stale-source`, read the changed sentence, decide whether the invariant or proposition changes, fix them, re-audit, and re-pin the digest last. Re-pinning alone is forbidden.
 - MUST: record `drwatt version` and the auditor that ran. CI checks that `mars-next/lean/MarsAudit.lean` is byte-identical with the bundled `libs/mars/lean/MarsAudit.lean`.
 - MUST: counts in docs come from a receipt made on a clean tree, never from memory or an older doc.
-- MUST: run the Warden on the Selune tree with the default scope. `./bin/selune warden tick --scope project` is opt-in for a downstream project only, drops only Selune-product checks, and is refused on a tree that contains `libs/warden`. The RAM-scratch probe path comes from `SELUNE_WARDEN_SCRATCH_DIR` (default `/mnt/ai-scratch`); its 80% cap and `WD-HOST-STOP` always apply.
+- MUST: run the Warden on the Selune tree with the default scope. The command `./bin/selune warden tick --scope project` is opt-in for a downstream project only, drops only Selune-product checks, and is refused on a tree that contains `libs/warden`. The RAM-scratch probe path comes from `SELUNE_WARDEN_SCRATCH_DIR` (default `/mnt/ai-scratch`); its 80% cap and `WD-HOST-STOP` always apply.
 
 ## References
 
