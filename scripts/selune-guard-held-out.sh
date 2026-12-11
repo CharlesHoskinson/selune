@@ -213,8 +213,10 @@ if printf '%s' "${PAYLOAD}" | grep -Eq '(^|[/"[:space:]])held_out_tests(/|["[:sp
   exit 2
 fi
 
-if printf '%s' "${PAYLOAD}" | grep -Eiq '\.mars(["[:space:]\;)&|]|$)' \
-   && printf '%s' "${PAYLOAD}" | grep -Eiq '(status|verdict|result|proved|passed|waived|exempt|>>?|tee|sed[[:space:]]+-i|rm[[:space:]])'; then
+# A ledger path ends at any character that cannot continue a file name, so
+# single quotes, escaped JSON quotes and shell punctuation all count.
+if printf '%s' "${PAYLOAD}" | grep -Eiq '\.mars([^[:alnum:]_.-]|$)' \
+   && printf '%s' "${PAYLOAD}" | grep -Eiq '(status|verdict|result|proved|passed|waived|exempt|>>?|tee|sed[[:space:]]+-i|rm[[:space:]]|mv[[:space:]]|delete_file|remove_file|move_file|rename_file)'; then
   MSG="Blocked by selune-guard-held-out: status tampering in a MARS ledger (obligations.mars or any other *.mars file) is forbidden."
   if printf '%s' "${PAYLOAD}" | grep -q '"toolCall"'; then
     printf '{"decision":"deny","reason":"%s"}\n' "${MSG}"

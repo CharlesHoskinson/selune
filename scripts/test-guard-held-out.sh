@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
-# Selûne PreToolUse Guard Verification Suite (30 cleared-env test cases, zero Python).
+# Selûne PreToolUse Guard Verification Suite (43 cleared-env test cases, zero Python).
 # Exercises scripts/selune-guard-held-out.sh under `env -i PATH=...` across
 # Claude Code, OpenAI Codex CLI, Meta Muse Code CLI, xAI Grok CLI, and Google Antigravity CLI (agy).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUARD="${1:-${SCRIPT_DIR}/selune-guard-held-out.sh}"
+PLUGIN_SRC="${SCRIPT_DIR}/../.agents/plugins/selune/guard-held-out.sh"
+
+# A PATH whose first jq always fails, to exercise the no-jq grep fallbacks, and
+# a copy of the agy plugin outside the repository, so it runs its standalone
+# fallback as an installed plugin does.
+CASE_TMP="$(mktemp -d)"
+trap 'rm -rf "${CASE_TMP:?}"' EXIT
+mkdir -p "${CASE_TMP}/nojq" "${CASE_TMP}/plugin"
+printf '#!/bin/sh\nexit 127\n' > "${CASE_TMP}/nojq/jq"
+chmod +x "${CASE_TMP}/nojq/jq"
+NOJQ_PATH="${CASE_TMP}/nojq:/usr/bin:/bin"
+cp "${PLUGIN_SRC}" "${CASE_TMP}/plugin/guard-held-out.sh"
+PLUGIN="${CASE_TMP}/plugin/guard-held-out.sh"
 
 if [ ! -f "$GUARD" ]; then
   echo "ERROR: guard script not found at $GUARD" >&2
@@ -22,10 +35,12 @@ run_case() {
   local expect_substr="$4"
   local payload="$5"
   local custom_path="${6:-/usr/bin:/bin}"
+  local guard="${7:-$GUARD}"
+  local run_dir="${8:-$PWD}"
 
   local out rc
   set +e
-  out="$(printf '%s' "$payload" | env -i PATH="$custom_path" bash "$GUARD" 2>&1)"
+  out="$(cd "$run_dir" && printf '%s' "$payload" | env -i PATH="$custom_path" bash "$guard" 2>&1)"
   rc=$?
   set -e
 
@@ -169,8 +184,53 @@ run_case 29 "Edit on docs/MARS.md allowed" 0 "" \
 run_case 30 "Bash rm on notes.mars.bak allowed" 0 "" \
   '{"tool_name":"Bash","tool_input":{"command":"rm scratch/notes.mars.bak"}}'
 
+# 31. No-jq fallback: a single-quoted ledger path in a shell command is still a ledger
+run_case 31 "Malformed JSON fallback blocks rm on single-quoted 'spec/SELUNE.mars'" 2 'MARS ledger' \
+  '{broken json "tool":"bash", "command":"rm '"'"'spec/SELUNE.mars'"'"'"'
+
+# 32. No-jq fallback: escaped double quotes around a ledger path in raw JSON
+run_case 32 "No-jq fallback blocks redirection into escaped-quoted spec/SELUNE.mars" 2 'MARS ledger' \
+  '{"tool_name":"Bash","tool_input":{"command":"echo x >> \"spec/SELUNE.mars\""}}' "$NOJQ_PATH"
+
+# 33. No-jq fallback: a structured delete of a ledger is refused
+run_case 33 "No-jq fallback blocks delete_file on spec/SELUNE.mars" 2 'MARS ledger' \
+  '{"tool_name":"delete_file","tool_input":{"path":"spec/SELUNE.mars"}}' "$NOJQ_PATH"
+
+# 34. No-jq fallback keeps the .mars.bak allow case
+run_case 34 "No-jq fallback allows rm on notes.mars.bak" 0 "" \
+  '{"tool_name":"Bash","tool_input":{"command":"rm scratch/notes.mars.bak"}}' "$NOJQ_PATH"
+
+# 35-43. Installed agy plugin (standalone fallback, no repository guard reachable)
+run_case 35 "Installed plugin: delete_file on spec/SELUNE.mars denied" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"delete_file","args":{"Path":"spec/SELUNE.mars"}}}' \
+  "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
+run_case 36 "Installed plugin: move_file on held_out_tests/ denied" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"move_file","args":{"Source":"held_out_tests/a.mbt","Destination":"tmp/a.mbt"}}}' \
+  "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
+run_case 37 "Installed plugin: rm on single-quoted ledger path denied" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"run_command","args":{"CommandLine":"rm '"'"'spec/SELUNE.mars'"'"'"}}}' \
+  "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
+run_case 38 "Installed plugin without jq: status tampering in spec/SELUNE.mars denied" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"spec/SELUNE.mars","Replacement":"status proved"}}}' \
+  "$NOJQ_PATH" "$PLUGIN" "$CASE_TMP"
+run_case 39 "Installed plugin without jq: delete_file on spec/SELUNE.mars denied" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"delete_file","args":{"Path":"spec/SELUNE.mars"}}}' \
+  "$NOJQ_PATH" "$PLUGIN" "$CASE_TMP"
+run_case 40 "Installed plugin with malformed JSON: sed -i on spec/SELUNE.mars denied" 0 '"decision":"deny"' \
+  '{broken "toolCall" "command":"sed -i s/open/proved/ spec/SELUNE.mars"' \
+  "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
+run_case 41 "Installed plugin: edit_file on src/ allowed" 0 '"decision":"allow"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"src/world/blocks.mbt","Replacement":"pub fn ok() {}"}}}' \
+  "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
+run_case 42 "Installed plugin without jq: edit_file on src/ allowed" 0 '"decision":"allow"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"src/world/blocks.mbt","Replacement":"pub fn ok() {}"}}}' \
+  "$NOJQ_PATH" "$PLUGIN" "$CASE_TMP"
+run_case 43 "Installed plugin: rm on notes.mars.bak allowed" 0 '"decision":"allow"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"run_command","args":{"CommandLine":"rm scratch/notes.mars.bak"}}}' \
+  "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
+
 TOTAL=$((PASS + FAIL))
 printf 'GUARD_SUITE_SUMMARY: passed=%d failed=%d total=%d\n' "$PASS" "$FAIL" "$TOTAL"
-if [ "$FAIL" -ne 0 ] || [ "$TOTAL" -ne 30 ]; then
+if [ "$FAIL" -ne 0 ] || [ "$TOTAL" -ne 43 ]; then
   exit 1
 fi
