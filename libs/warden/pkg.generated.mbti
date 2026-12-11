@@ -6,11 +6,39 @@ import {
 }
 
 // Values
+pub const COORD_DEFAULT_JSON_PATH : String = "gameplan.json"
+
+pub const COORD_DEFAULT_MD_PATH : String = "COORDINATOR-GAMEPLAN.md"
+
 pub const EXPECTED_SFMT_MAGIC : UInt32 = 0x53464D54
 
 pub const EXPECTED_SF_ABI_VERSION : UInt32 = 0x00010000
 
 pub const MAX_TRACKED_GRAPHIFY_BYTES : Int64 = 15728640
+
+pub const SCQA_APP_BUNDLE_PATH : String = "site/play/selunecraft_app_mbt.mjs"
+
+pub const SCQA_CHILDREN_DIR_PREFIX : String = "games/selunecraft/spec/receipts/children/"
+
+pub const SCQA_CI_YML_PATH : String = ".github/workflows/ci.yml"
+
+pub const SCQA_MANIFEST_PATH : String = "skills/MANIFEST.json"
+
+pub const SCQA_MIN_BIOMES : Int32 = 5
+
+pub const SCQA_MIN_BLOCKS : Int32 = 31
+
+pub const SCQA_MIN_LIVE_MUTANTS : Int32 = 1
+
+pub const SCQA_MIN_MUTANTS : Int32 = 10
+
+pub const SCQA_ORCHESTRATOR_PATH : String = "games/selunecraft/tests/run_selunecraftqa.mjs"
+
+pub const SCQA_RECEIPTS_DIR_PREFIX : String = "games/selunecraft/spec/receipts/"
+
+pub const SCQA_RECEIPT_PATH : String = "games/selunecraft/spec/receipts/selunecraftqa-latest.json"
+
+pub const SCQA_SKILL_PATH : String = "skills/selunecraftqa/SKILL.md"
 
 pub fn build_tick_report(String, Int32, String, HostSnapshot, Array[Finding]) -> TickReport
 
@@ -40,6 +68,8 @@ pub fn check_collection_integrity(CollectionStatus) -> Array[Finding]
 
 pub fn check_coordinator_fence_mirror_parity(String, String) -> Array[Finding]
 
+pub fn check_coordinator_gameplan(CoordinatorWatchSnapshot) -> Array[Finding]
+
 pub fn check_crypto_checklist(Bool, Bool, String) -> Array[Finding]
 
 pub fn check_crypto_unsafe_api(String, String) -> Array[Finding]
@@ -66,6 +96,8 @@ pub fn check_quint_controls_receipt(Bool, String, Map[String, String], Array[Str
 
 pub fn check_quint_controls_receipt_bound(Bool, String, Map[String, String], Array[String], String, String, String, String, String, Bool, Array[String], Bool, Bool) -> Array[Finding]
 
+pub fn check_quint_controls_receipt_bound_range(Bool, String, Map[String, String], Array[String], String, String, String, String, String, Bool, Array[String], Bool, Bool, QuintDiffState) -> Array[Finding]
+
 pub fn check_receipt_integrity(Array[ReceiptEntry]) -> Array[Finding]
 
 pub fn check_release_doc_integrity(Map[String, String], Map[String, String], Map[String, Bool], Map[String, Bool], Map[String, Bool], Bool, Bool) -> Array[Finding]
@@ -74,6 +106,8 @@ pub fn check_rfc6979_ct_hygiene(String, String) -> Array[Finding]
 
 pub fn check_secret_workspace_stack_escape(String, String) -> Array[Finding]
 
+pub fn check_selunecraft_qa_gate(ScqaSnapshot) -> Array[Finding]
+
 pub fn check_stale_branches(Array[String], Array[String]) -> Array[Finding]
 
 pub fn check_stale_branches_from_git_outputs(String, String) -> Array[Finding]
@@ -81,6 +115,8 @@ pub fn check_stale_branches_from_git_outputs(String, String) -> Array[Finding]
 pub fn check_zero_python(Array[String], PolicyConfig) -> Array[Finding]
 
 pub fn compute_coordinator_fence_guard_digests(String, String) -> (String, String)
+
+pub fn compute_scqa_receipt_self_sha256(String) -> String
 
 pub fn count_checklist_valid_ids(String) -> Int32
 
@@ -108,6 +144,10 @@ pub fn extract_mirror_header_sha256(String, String) -> String?
 
 pub fn extract_quint_receipt_git_head(String) -> String
 
+pub fn extract_scqa_child_receipt_paths(String) -> Array[(String, String)]
+
+pub fn extract_scqa_receipt_git_head(String) -> String
+
 pub fn filter_findings_by_scope(Array[Finding], String) -> Array[Finding]
 
 pub fn filter_non_evidence_paths(Array[String]) -> Array[String]
@@ -124,7 +164,11 @@ pub fn is_exact_sha256_lower_hex(String) -> Bool
 
 pub fn is_openspec_receipt_path(String) -> Bool
 
+pub fn is_quint_protocol_governed_path(String) -> Bool
+
 pub fn is_release_evidence_only_path(String) -> Bool
+
+pub fn is_selune_product_finding(Finding) -> Bool
 
 pub fn is_strict_deliverable_path(String, PolicyConfig) -> Bool
 
@@ -158,9 +202,25 @@ pub fn render_session_brief(String, String, Int32) -> String
 
 pub fn resolve_relative_path(String, String) -> String
 
+pub fn resolve_scratch_dir(String?) -> (String, Bool, String)
+
+pub fn scqa_browser_suites() -> Array[String]
+
+pub fn scqa_required_ci_markers() -> Array[String]
+
+pub fn scqa_required_scripts() -> Array[String]
+
+pub fn scqa_required_suites() -> Array[String]
+
+pub fn scqa_suite_canonical_child_map() -> Array[(String, String)]
+
+pub fn scqa_suite_script_map() -> Array[(String, String)]
+
 pub fn sha256_hex(Bytes) -> String
 
 pub fn sha256_utf8_hex(String) -> String
+
+pub fn split_nul_paths(Bytes) -> Array[String]
 
 // Errors
 
@@ -216,6 +276,17 @@ pub(all) struct CollectionStatus {
 pub fn CollectionStatus::clean() -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CoordinatorWatchSnapshot {
+  enabled : Bool
+  plan_path : String
+  plan_exists : Bool
+  plan_content : String
+  md_exists : Bool
+  md_content : String
+  now_s : Int64
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DiscoveredProofScope {
   path : String
   scope_kind : String
@@ -239,6 +310,9 @@ pub(all) struct Finding {
 pub(all) struct HostSnapshot {
   stop_flag_present : Bool
   scratch_used_pct : Int32
+  scratch_path : String
+  scratch_device : String
+  scratch_probe_error : String
   tmp_used_mib : Int32
   shm_used_mib : Int32
   worktree_count : Int32
@@ -332,6 +406,13 @@ pub(all) struct ProofScopeFile {
   pkg_moon_pkg : String
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum QuintDiffState {
+  Collected
+  ProvenEmpty
+  Unknown
+}
+
 pub(all) struct ReceiptCommitBinding {
   commit_sha : String
   resolved_tree_sha : String
@@ -345,6 +426,31 @@ pub(all) struct ReceiptEntry {
   path : String
   exists : Bool
   content : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScqaSnapshot {
+  skill_doc_exists : Bool
+  skill_doc_nonempty : Bool
+  manifest_exists : Bool
+  manifest_content : String
+  required_scripts : Array[(String, Bool, String)]
+  ci_yml_exists : Bool
+  ci_yml_content : String
+  receipt_exists : Bool
+  receipt_content : String
+  canonical_child_receipts : Array[(String, String, Bool, String, String)]
+  live_app_bundle_sha256 : String
+  live_games_selunecraft_tree : String
+  live_site_play_tree : String
+  live_libs_jenevelle_tree : String
+  live_site_assets_tree : String
+  live_verify_web_v3_blob : String
+  dirty_scqa_paths : Array[String]
+  rec_head_is_ancestor : Bool
+  rec_head_games_tree : String
+  diff_games_since_rec_head_ok : Bool
+  diff_games_since_rec_head : Array[String]
 }
 
 #derive(Eq, @debug.Debug)

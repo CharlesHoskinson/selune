@@ -1,0 +1,9 @@
+options(
+  targets: {
+    "types.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "arena_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "arena_wasm_gc.mbt": [ "wasm-gc" ],
+    "arena_js.mbt": [ "js" ],
+    "arena_other.mbt": [ "native", "wasm" ],
+  },
+)

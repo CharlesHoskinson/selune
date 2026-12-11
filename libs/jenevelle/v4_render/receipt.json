@@ -1,0 +1,329 @@
+{
+  "schema": "jenevelle-v4-worker-receipt/1",
+  "run_id": "jenevelle-v4-impl-20261206",
+  "task_id": "R4-N03-SYNC",
+  "cell_id": "worker-03",
+  "worker_role": "N03",
+  "generated_utc": "2026-12-07T00:23:32Z",
+  "git_commit": "0fbc051a2ec96392afa907c74c3f02042626009f",
+  "git_tree": "36a7cf474c61ae151cbaeea111ba21e0ea3c1205",
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "scope_note": "Round 4 RC4 sync (R4-N03-SYNC): updated pinned Phase 0 decision digest to 613b99c84ae2c1917339a095b762a3d238c6441d4d642bd217ad722de96718a7 (pinning RC4 cdp-trace.json 3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef) across types.mbt, pkg.generated.mbti (0 stale / 198 fresh in selune mbti-refresh --dry-run), and checks/acceptance/frame-staging-and-render-backends; re-verified js/native/wasm-gc (--frozen --deny-warn, 21/21 each) and live Round 4 browser QA on SWB4-021, 027, 034, 039.",
+  "phase0_decision_consumed": {
+    "schema": "jenevelle-v4-phase0-decision/2",
+    "decision_file": "libs/jenevelle/v4_bench/phase0-decision.json",
+    "decision_sha256": "613b99c84ae2c1917339a095b762a3d238c6441d4d642bd217ad722de96718a7",
+    "cdp_trace_sha256": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
+    "measurement_scope": "cpu_staging_and_pack_harness",
+    "selected_backend": "moonbit_wasm_gc",
+    "byte_producer": "wasm_gc_exported_linear_memory_slab",
+    "transport_default": "transfer-backed",
+    "transport_isolated_opt_in": "shared",
+    "shared_precondition": "crossOriginIsolated === true && COOP: same-origin && COEP: require-corp",
+    "upload_batching": "single_host_frame_envelope_multi_destination_writeBuffer",
+    "host_crossings_per_frame": 1,
+    "recreate_views_on_memory_grow": true,
+    "release_loader_brotli_limit_bytes": 16384
+  },
+  "reused_interfaces": {
+    "frozen_v3": [
+      "hoskinson/jenevelle/proofs::v3_upload_fits",
+      "hoskinson/jenevelle/proofs::v3_worker_admit",
+      "hoskinson/jenevelle/wasm_bridge/arena::StagingArena",
+      "hoskinson/jenevelle/worker::WorkerPool",
+      "hoskinson/jenevelle/webgl2::BrowserWebGL2Port",
+      "hoskinson/jenevelle/webgl2::WebGL2Port",
+      "hoskinson/jenevelle/webaudio::WebAudioMixer",
+      "hoskinson/jenevelle/idb::sha256_string"
+    ],
+    "n04_v4_proofs_kernels": [
+      "hoskinson/jenevelle/v4_proofs::v4_slice_fits",
+      "hoskinson/jenevelle/v4_proofs::v4_slab_subslice_fits",
+      "hoskinson/jenevelle/v4_proofs::v4_shared_transport_admit",
+      "hoskinson/jenevelle/v4_proofs::v4_lease_transition_ok",
+      "hoskinson/jenevelle/v4_proofs::v4_worker_ticket_admit",
+      "hoskinson/jenevelle/v4_proofs::v4_backend_select",
+      "hoskinson/jenevelle/v4_proofs::v4_handle_generation_admit"
+    ]
+  },
+  "exported_predicates_for_n04": [
+    {
+      "symbol": "hoskinson/jenevelle/v4_render::check_slice_bounds_aligned",
+      "signature": "(Int32, Int32, Int32, Int32) -> Bool",
+      "requirement": "SWB4-022",
+      "backed_by": [
+        "@proofs.v3_upload_fits",
+        "@v4_proofs.v4_slice_fits"
+      ]
+    },
+    {
+      "symbol": "hoskinson/jenevelle/v4_render::check_slab_slice_fits",
+      "signature": "(Int32, Int32, Int32, Int32, Int32) -> Bool",
+      "requirement": "SWB4-022",
+      "backed_by": [
+        "@proofs.v3_upload_fits",
+        "@v4_proofs.v4_slab_subslice_fits"
+      ]
+    },
+    {
+      "symbol": "hoskinson/jenevelle/v4_render::check_lease_transition",
+      "signature": "(Int32, Int32, Int32, Int32) -> (Bool, Int32)",
+      "requirement": "SWB4-038",
+      "backed_by": [
+        "@v4_proofs.v4_lease_transition_ok"
+      ]
+    },
+    {
+      "symbol": "hoskinson/jenevelle/v4_render::select_transport_mode",
+      "signature": "(TransportMode, IsolationProfile) -> Result[TransportMode, RenderError]",
+      "requirement": "SWB4-021",
+      "backed_by": [
+        "@v4_proofs.v4_shared_transport_admit"
+      ]
+    },
+    {
+      "symbol": "hoskinson/jenevelle/v4_render::check_worker_dispatch_admit",
+      "signature": "(Int32) -> (Bool, Int32)",
+      "requirement": "SWB4-024",
+      "backed_by": [
+        "@proofs.v3_worker_admit"
+      ]
+    },
+    {
+      "symbol": "hoskinson/jenevelle/v4_render::check_worker_reply_admit",
+      "signature": "(Int32, Int32, Int32, Int32, Bool, Int32) -> (Bool, Int32)",
+      "requirement": "SWB4-024",
+      "backed_by": [
+        "@v4_proofs.v4_worker_ticket_admit"
+      ]
+    },
+    {
+      "symbol": "hoskinson/jenevelle/v4_render::select_render_backend_code",
+      "signature": "(Bool, Bool) -> Int32",
+      "requirement": "SWB4-025",
+      "backed_by": [
+        "@v4_proofs.v4_backend_select"
+      ]
+    },
+    {
+      "symbol": "hoskinson/jenevelle/v4_render::check_handle_generation_admit",
+      "signature": "(Int32, Int32, Bool, Bool) -> Bool",
+      "requirement": "SWB4-040",
+      "backed_by": [
+        "@v4_proofs.v4_handle_generation_admit"
+      ]
+    },
+    {
+      "symbol": "hoskinson/jenevelle/v4_render::verify_recovery_integrity",
+      "signature": "(TeaPlaybackSnapshot, TeaPlaybackSnapshot, Bool) -> Result[Unit, RenderError]",
+      "requirement": "SWB4-026",
+      "backed_by": [
+        "RenderRuntimeController::on_context_loss",
+        "RenderRuntimeController::on_recovery_action"
+      ]
+    },
+    {
+      "symbol": "hoskinson/jenevelle/v4_render::verify_hidden_suspension",
+      "signature": "(Bool, Bool, Bool, Int32) -> Result[Unit, RenderError]",
+      "requirement": "SWB4-027",
+      "backed_by": [
+        "RenderRuntimeController::on_visibility_change"
+      ]
+    },
+    {
+      "symbol": "hoskinson/jenevelle/v4_render::verify_reduced_motion_contract",
+      "signature": "(Bool, PlaybackMode, Int32, Int32, Bool) -> Result[Unit, RenderError]",
+      "requirement": "SWB4-028",
+      "backed_by": [
+        "RenderRuntimeController::start",
+        "RenderRuntimeController::set_reduced_motion"
+      ]
+    }
+  ],
+  "exported_events_for_n10": {
+    "type": "hoskinson/jenevelle/v4_render::V4RuntimeEvent",
+    "wire_encoder": "V4RuntimeEvent::to_wire_tuple() -> (String, String, String, String)",
+    "compatible_consumer": "hoskinson/jenevelle/v4_browser::parse_runtime_event",
+    "variants": [
+      "BackendSelected",
+      "ContextLost",
+      "ContextRestored",
+      "HiddenSuspended",
+      "ReducedMotionChanged",
+      "RefusalRecorded",
+      "FocusRestored",
+      "RecoveryActionSelected",
+      "StartupMarkRecorded"
+    ]
+  },
+  "requirements": {
+    "SWB4-021": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": false },
+    "SWB4-022": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": false },
+    "SWB4-023": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": false },
+    "SWB4-024": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": false },
+    "SWB4-025": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": false },
+    "SWB4-026": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": false },
+    "SWB4-027": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": true },
+    "SWB4-028": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": true },
+    "SWB4-029": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": true },
+    "SWB4-030": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": true },
+    "SWB4-031": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": true },
+    "SWB4-032": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": true },
+    "SWB4-033": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": true, "themes": ["midnight", "vellum"] },
+    "SWB4-034": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": true },
+    "SWB4-035": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": true },
+    "SWB4-036": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": true },
+    "SWB4-037": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": true },
+    "SWB4-038": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": false },
+    "SWB4-039": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": true, "themes": ["midnight", "vellum"] },
+    "SWB4-040": { "verdict": "passed", "evidence_tier": "L0", "acceptance_exit": 0, "moon_targets": ["js", "native", "wasm-gc"], "live_browser_qa": false }
+  },
+  "commands_run": [
+    {
+      "cmd": "moon info --frozen --target js --target-dir /home/charl/.cache/ai-scratch/v4-r4-n03 --package hoskinson/jenevelle/v4_render",
+      "exit_code": 0
+    },
+    {
+      "cmd": "moon check --frozen --deny-warn --no-mbti --target js --target-dir /home/charl/.cache/ai-scratch/v4-r4-n03 v4_render",
+      "exit_code": 0
+    },
+    {
+      "cmd": "moon check --frozen --deny-warn --no-mbti --target native --target-dir /home/charl/.cache/ai-scratch/v4-r4-n03 v4_render",
+      "exit_code": 0
+    },
+    {
+      "cmd": "moon check --frozen --deny-warn --no-mbti --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v4-r4-n03 v4_render",
+      "exit_code": 0
+    },
+    {
+      "cmd": "moon test --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-r4-n03 -p hoskinson/jenevelle/v4_render",
+      "exit_code": 0,
+      "total_tests": 21,
+      "passed": 21,
+      "failed": 0
+    },
+    {
+      "cmd": "moon test --frozen --deny-warn --target native --target-dir /home/charl/.cache/ai-scratch/v4-r4-n03 -p hoskinson/jenevelle/v4_render",
+      "exit_code": 0,
+      "total_tests": 21,
+      "passed": 21,
+      "failed": 0
+    },
+    {
+      "cmd": "moon test --frozen --deny-warn --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v4-r4-n03 -p hoskinson/jenevelle/v4_render",
+      "exit_code": 0,
+      "total_tests": 21,
+      "passed": 21,
+      "failed": 0
+    },
+    {
+      "cmd": "./bin/selune mbti-refresh --dry-run (0 stale, 198 fresh)",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement frame-staging-and-render-backends SWB4-021,027,034,039 (Round 4 RC4 sync + browser QA)",
+      "exit_code": 0,
+      "passed": 4,
+      "failed": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement frame-staging-and-render-backends SWB4-021,027,028,034,036,039 (Round 2 sync + browser QA)",
+      "exit_code": 0,
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement frame-staging-and-render-backends SWB4-021..SWB4-040 (full 20-ID sweep)",
+      "exit_code": 0,
+      "passed": 20,
+      "failed": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement frame-staging-and-render-backends SWB4-999",
+      "exit_code": 64
+    }
+  ],
+  "positive_controls": {
+    "moonbit_tests_per_target": 21,
+    "moonbit_targets_verified": 3,
+    "moonbit_total_test_executions": 63,
+    "acceptance_requirements_passed": 20,
+    "live_browser_qa_requirements_passed": 12
+  },
+  "negative_controls": {
+    "SWB4_021_final_digest_word_wrong_abi_tampered_payload_unisolated_shared_refused": true,
+    "SWB4_022_wrapping_int32_mutant_over_capacity_and_misaligned_rejected": true,
+    "SWB4_023_per_object_host_crossing_mutant_and_atomic_bad_span_rejected": true,
+    "SWB4_024_stale_world_cancelled_ticket_and_timeout_lease_release_verified": true,
+    "SWB4_025_both_gpu_backends_unavailable_retains_static_checkpoint_and_reason": true,
+    "SWB4_026_cleared_state_and_pre_loss_handle_mutants_detected": true,
+    "SWB4_027_hidden_scheduler_or_audio_active_mutant_detected": true,
+    "SWB4_028_reduced_motion_autoplay_and_spring_transition_mutants_detected": true,
+    "SWB4_029_to_037_contract_and_live_browser_mutants_verified": true,
+    "SWB4_038_write_after_publish_double_retire_and_memory_grow_stale_view_rejected": true,
+    "SWB4_039_timeout_to_passed_upgrade_and_non_canonical_verdicts_rejected": true,
+    "SWB4_040_pre_loss_render_bridge_and_webgl2_handles_rejected_zero_mutations": true,
+    "unknown_requirement_id_SWB4_999_rejected_exit_64": true,
+    "zero_match_test_filter_guard_active": true,
+    "total_negative_control_groups_verified": 21
+  },
+  "files_written": [
+    {
+      "path": "libs/jenevelle/v4_render/moon.pkg",
+      "bytes": 984,
+      "sha256": "66f82eab1b50ac5f48b78aa7271140fc3d4b0a54087aba78b8d249b04b9f2987"
+    },
+    {
+      "path": "libs/jenevelle/v4_render/types.mbt",
+      "bytes": 12047,
+      "sha256": "97b250209e8e1ecb7010fd97e27d04021a8ac1f3894fb0b2ce44aa897c8fe5c9"
+    },
+    {
+      "path": "libs/jenevelle/v4_render/abi_admission.mbt",
+      "bytes": 8566,
+      "sha256": "27ce34780ce58c5dcff2741b862951b589e09da29cd3bde0316b904e3430f6c5"
+    },
+    {
+      "path": "libs/jenevelle/v4_render/staging_fencing.mbt",
+      "bytes": 14866,
+      "sha256": "fcb155e00e9cb4404a0b29ef3dced7171bbec17b6ea0e8621602c9d07b5036be"
+    },
+    {
+      "path": "libs/jenevelle/v4_render/frame_envelope.mbt",
+      "bytes": 11493,
+      "sha256": "e1fc7ea412fe4d24a1478ccedd8ea8109e54eaf74d6691d37b4faac017ddd59b"
+    },
+    {
+      "path": "libs/jenevelle/v4_render/worker_tickets.mbt",
+      "bytes": 12139,
+      "sha256": "6e991d394386ee0d044906fc765ed21fb3f348b95464bb860ebcc7a6e0099f03"
+    },
+    {
+      "path": "libs/jenevelle/v4_render/backend_recovery.mbt",
+      "bytes": 18599,
+      "sha256": "97fe8b2aa53c25f93f888e9d3003ec5f056f0a6a911e98268e5786b39ec96b40"
+    },
+    {
+      "path": "libs/jenevelle/v4_render/browser_contracts.mbt",
+      "bytes": 13242,
+      "sha256": "29778d2fff32ba6c3495dc3b73f5f1bc4dd5e0153ecec4532b4011122a068ebc"
+    },
+    {
+      "path": "libs/jenevelle/v4_render/v4_render_test.mbt",
+      "bytes": 42550,
+      "sha256": "8036057b2791b11d26dd0fd97041fa80c5da85bb43edf8810710cf9aa5d01719"
+    },
+    {
+      "path": "libs/jenevelle/v4_render/pkg.generated.mbti",
+      "bytes": 21732,
+      "sha256": "94e941ae7b6865b56af5413ad644b85a2f0acf89cbf288ea58daeb19f934fc7b"
+    },
+    {
+      "path": "openspec/changes/jenevelle-v4/checks/acceptance/frame-staging-and-render-backends",
+      "bytes": 4736,
+      "sha256": "446ba433282125f9c695a6fcaf2faf41130567a03320b3265333c369023133c1"
+    }
+  ],
+  "open_items": []
+}

@@ -1,0 +1,3086 @@
+{
+  "schema": "selunecraft-glb-59-audit/1",
+  "script_sha256": "3c689d0637e390dd82afe00af7d3c55d106dc6c96931448d7bf06f3f7231e3c8",
+  "manifest_sha256": "dd443f449a7d0cb485851ad80418cdfd22a1f3d1f9aa4aa2e85c7bac57ca8376",
+  "models_aggregate_sha256": "c76bc4e9bb9eb273689bfab26ed79e657ced964ae2371c1cc01524e5c4b19fa2",
+  "git": {
+    "head": "8204e0475e9f99cc4f9303b3a1cedebc27593786",
+    "tree": "12cdb4a3227d84a95c5b971b555f86beb5161a5f",
+    "dirty": false
+  },
+  "models_dir": "/home/charl/code/selune/site/play/assets/models",
+  "manifest_schema": "selunecraft-v3-models-manifest/1",
+  "expected_count": 59,
+  "disk_glb_count": 59,
+  "audited_count": 59,
+  "passed_count": 59,
+  "failed_count": 0,
+  "total_bytes": 1657100,
+  "total_triangles": 44956,
+  "total_triangle_budget": 53922,
+  "floating_or_sunk_feet_count": 0,
+  "mirror_drift_count": 0,
+  "site_assets": {
+    "ok": true,
+    "dir": "site/assets",
+    "tree_sha": "cd219bded04dbee31477a2e4fdf5a25f7e527e40",
+    "file_count": 18,
+    "total_bytes": 33227220,
+    "aggregate_sha256": "b9900b73be8c48e2afa2d689257cf584e6bd47db7c36d99e78eafd8913e99001",
+    "corrupt_pngs": [],
+    "mirror_drift": [],
+    "files": [
+      {
+        "path": "site/assets/01-dreamscape-hero-emblem.png",
+        "file": "01-dreamscape-hero-emblem.png",
+        "size_bytes": 1493235,
+        "sha256": "d0a8a8b245df3a4b88e84128da681dc54db67a00c65f186571b3aa6d1bbdc7e9",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": null
+      },
+      {
+        "path": "site/assets/01-jenevelle-hero-emblem.png",
+        "file": "01-jenevelle-hero-emblem.png",
+        "size_bytes": 1588983,
+        "sha256": "20d757bada4c41f885c0df463e05d2c380f0bf6a6b507086cd194a2aa75a3041",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": null
+      },
+      {
+        "path": "site/assets/01-selune-hero-emblem.png",
+        "file": "01-selune-hero-emblem.png",
+        "size_bytes": 1581998,
+        "sha256": "ab9b5106e2f440e16d84544c247e6bf578b6472637cdfa80587f2cacbf7c8d23",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": null
+      },
+      {
+        "path": "site/assets/02-selune-constellation-architecture.png",
+        "file": "02-selune-constellation-architecture.png",
+        "size_bytes": 1745291,
+        "sha256": "72a89b95eab2a39c19a4e20d7c5fd32264b685de815312c6a63daee9268e7958",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": null
+      },
+      {
+        "path": "site/assets/03-selune-lunar-cell-lifecycle.png",
+        "file": "03-selune-lunar-cell-lifecycle.png",
+        "size_bytes": 1803412,
+        "sha256": "02e175c4cbdf47aeef791e014269dbb6652e517e8d32019111eacb2f104f069d",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": null
+      },
+      {
+        "path": "site/assets/04-selune-design-system-sheet.png",
+        "file": "04-selune-design-system-sheet.png",
+        "size_bytes": 1680002,
+        "sha256": "a2fbe06b232bd63a09ec60284e603596818a64e4d0e2f337a95998b42088d50d",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": null
+      },
+      {
+        "path": "site/assets/biome-moonmeadow.png",
+        "file": "biome-moonmeadow.png",
+        "size_bytes": 2934153,
+        "sha256": "bb5f4d86d5a48643a1138e9a94c925128086118138b835980416218f6c1432e3",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": true
+      },
+      {
+        "path": "site/assets/biome-silverpine.png",
+        "file": "biome-silverpine.png",
+        "size_bytes": 2864678,
+        "sha256": "eb551148e280b4d063a4694bcf990a15603c3c7dc6fcb11fc3295ccc6f0bfb58",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": true
+      },
+      {
+        "path": "site/assets/biome-starlight-canyon.png",
+        "file": "biome-starlight-canyon.png",
+        "size_bytes": 2573526,
+        "sha256": "783bd96b8545b3990133a36a368cef3c69ff83e59feb313492e193aeeee7cc73",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": true
+      },
+      {
+        "path": "site/assets/five-pillars-01-five-pillars-intersection.png",
+        "file": "five-pillars-01-five-pillars-intersection.png",
+        "size_bytes": 1612089,
+        "sha256": "6b693fec28d6bb1d913b5372dfefe67b8aad2233eb4c9e0134f96cac3898bf77",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": null
+      },
+      {
+        "path": "site/assets/five-pillars-02-change-lifecycle-architecture.png",
+        "file": "five-pillars-02-change-lifecycle-architecture.png",
+        "size_bytes": 1587829,
+        "sha256": "6ec082f5c70ddce29d2a73ae27b324b930d2b3434b52e670b27b5feeafdac4fa",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": null
+      },
+      {
+        "path": "site/assets/five-pillars-03-assurance-and-identity-prism.png",
+        "file": "five-pillars-03-assurance-and-identity-prism.png",
+        "size_bytes": 2338671,
+        "sha256": "07fa036e5e918eedd480109ffc07def985608487fd010247d2232c48fde7cffb",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": null
+      },
+      {
+        "path": "site/assets/five-pillars-04-trust-boundary-matrix.png",
+        "file": "five-pillars-04-trust-boundary-matrix.png",
+        "size_bytes": 1684706,
+        "sha256": "44732ca9fe238ec5b43264294affbbf9368c3e40bd5590b9f1da6dfd7be58a8e",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": null
+      },
+      {
+        "path": "site/assets/selunecraft-icon.png",
+        "file": "selunecraft-icon.png",
+        "size_bytes": 1476403,
+        "sha256": "85bee90630e9835cbcc5434422772d05c146540d821991b6b2caa24b3abb9f12",
+        "width": 1254,
+        "height": 1254,
+        "png_crc_ok": true,
+        "games_mirror_match": true
+      },
+      {
+        "path": "site/assets/selunecraft-logo.png",
+        "file": "selunecraft-logo.png",
+        "size_bytes": 1767378,
+        "sha256": "1b980ec0fc36c46d655a01bdd6aa135630bc0251fc3e25afceda7d58db5c5b9a",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": true
+      },
+      {
+        "path": "site/assets/selunecraft-v2-keyart.png",
+        "file": "selunecraft-v2-keyart.png",
+        "size_bytes": 2977367,
+        "sha256": "46df8a764bb812eccf51fc95bf95a0c8d0171982df0412ae6a942b992fe3330c",
+        "width": 1536,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": true
+      },
+      {
+        "path": "site/assets/silverfire-icon.png",
+        "file": "silverfire-icon.png",
+        "size_bytes": 263091,
+        "sha256": "2205da7c639af2f3884ab1d28a5aa75880616295093fa3fe8005cd97090fee17",
+        "width": 512,
+        "height": 512,
+        "png_crc_ok": true,
+        "games_mirror_match": null
+      },
+      {
+        "path": "site/assets/silverfire-logo-hero.png",
+        "file": "silverfire-logo-hero.png",
+        "size_bytes": 1254408,
+        "sha256": "cfe00b294dfe3204901016c69277a757fe43bafc37e797fd6a5e318401d28112",
+        "width": 1024,
+        "height": 1024,
+        "png_crc_ok": true,
+        "games_mirror_match": null
+      }
+    ],
+    "issues": []
+  },
+  "renderer_wiring": {
+    "renderer_file": "games/selunecraft/src/web_v3/render/renderer.mbt",
+    "app_file": "games/selunecraft/src/web_v3/app/app_v3.mbt",
+    "render_held_glb_viewmodel_active": true,
+    "render_held_glb_viewmodel_line": 3274,
+    "render_held_glb_viewmodel_call_lines": [
+      2517,
+      2533
+    ],
+    "required_active_models": [
+      "CitrineSolarOrb",
+      "BluishWhiteLunarOrb",
+      "moonwisp",
+      "MoonSheep",
+      "UmbraSlime",
+      "StarStalker",
+      "viewmodel_hand",
+      "wood_pickaxe",
+      "wood_axe",
+      "wood_shovel",
+      "wood_sword",
+      "stone_pickaxe",
+      "stone_axe",
+      "stone_shovel",
+      "stone_sword",
+      "moonsteel_pickaxe",
+      "moonsteel_axe",
+      "moonsteel_shovel",
+      "moonsteel_sword",
+      "silverfire_pickaxe",
+      "silverfire_axe",
+      "silverfire_shovel",
+      "silverfire_sword",
+      "torch",
+      "moonberry"
+    ],
+    "missing_active_models": [],
+    "wired_live_draw_count": 28,
+    "wired_live_draw_by_kind": {
+      "moonglow": 2,
+      "creature": 4,
+      "gear": 18,
+      "viewmodel": 1,
+      "vfx": 3
+    },
+    "wired_live_draw_by_pass": {
+      "world_pass_direct": [
+        "CitrineSolarOrb",
+        "BluishWhiteLunarOrb",
+        "MoonSheep",
+        "UmbraSlime",
+        "StarStalker",
+        "moonwisp",
+        "moonglow_vfx",
+        "lunar_spell_vfx",
+        "solar_spell_vfx"
+      ],
+      "held_viewmodel_pass": [
+        "wood_pickaxe",
+        "wood_axe",
+        "wood_shovel",
+        "wood_sword",
+        "stone_pickaxe",
+        "stone_axe",
+        "stone_shovel",
+        "stone_sword",
+        "moonsteel_pickaxe",
+        "moonsteel_axe",
+        "moonsteel_shovel",
+        "moonsteel_sword",
+        "silverfire_pickaxe",
+        "silverfire_axe",
+        "silverfire_shovel",
+        "silverfire_sword",
+        "torch",
+        "moonberry",
+        "viewmodel_hand"
+      ]
+    },
+    "wired_live_draw_ids": [
+      "CitrineSolarOrb",
+      "BluishWhiteLunarOrb",
+      "MoonSheep",
+      "UmbraSlime",
+      "StarStalker",
+      "moonwisp",
+      "wood_pickaxe",
+      "wood_axe",
+      "wood_shovel",
+      "wood_sword",
+      "stone_pickaxe",
+      "stone_axe",
+      "stone_shovel",
+      "stone_sword",
+      "moonsteel_pickaxe",
+      "moonsteel_axe",
+      "moonsteel_shovel",
+      "moonsteel_sword",
+      "silverfire_pickaxe",
+      "silverfire_axe",
+      "silverfire_shovel",
+      "silverfire_sword",
+      "torch",
+      "moonberry",
+      "viewmodel_hand",
+      "moonglow_vfx",
+      "lunar_spell_vfx",
+      "solar_spell_vfx"
+    ],
+    "loaded_unwired_count": 31,
+    "loaded_unwired_by_kind": {
+      "creature": 7,
+      "prop": 7,
+      "accent": 6,
+      "gear": 4,
+      "vfx": 7
+    },
+    "loaded_unwired_ids": [
+      "SilverWolf",
+      "UmbraSlimeSmall",
+      "AstralForge",
+      "pinehorn",
+      "glintback_skink",
+      "lanternfin",
+      "nightvigil_owl",
+      "astrolabe_custodian",
+      "shrine_moonstone",
+      "astral_orrery",
+      "silverfire_lantern_hanging",
+      "silverfire_lantern_post",
+      "waystone_obelisk",
+      "moonwell_basin",
+      "crescent_finial",
+      "astrolabe_arch_ring",
+      "moonstone_capital",
+      "silverpine_bracket",
+      "canyon_glyph_tile",
+      "lunar_phase_disc",
+      "astral_focus",
+      "crescent_ward",
+      "hand_lantern",
+      "moonsteel_wool_comb",
+      "shrine_beacon",
+      "crystal_resonance",
+      "ambient_motes",
+      "water_splash",
+      "weather_rain",
+      "weather_snow",
+      "mining_hit_feedback"
+    ],
+    "entity_species_dispatch_lines": [
+      {
+        "species": 0,
+        "line": 2346,
+        "text": "let is_wisp = sp == 0 && wisp_glb is Some(_)"
+      },
+      {
+        "species": 0,
+        "line": 2347,
+        "text": "let target_glb = if sp == 0 {"
+      },
+      {
+        "species": 2,
+        "line": 2352,
+        "text": "} else if sp == 2 {"
+      },
+      {
+        "species": 3,
+        "line": 2357,
+        "text": "} else if sp == 3 {"
+      },
+      {
+        "species": 0,
+        "line": 2370,
+        "text": "let sc = if sp == 0 {"
+      },
+      {
+        "species": 1,
+        "line": 2372,
+        "text": "} else if sp == 1 {"
+      },
+      {
+        "species": 2,
+        "line": 2374,
+        "text": "} else if sp == 2 {"
+      },
+      {
+        "species": 0,
+        "line": 2406,
+        "text": "let is_wisp = sp == 0 && wisp_glb is Some(_)"
+      },
+      {
+        "species": 0,
+        "line": 2407,
+        "text": "let target_glb = if sp == 0 {"
+      },
+      {
+        "species": 2,
+        "line": 2412,
+        "text": "} else if sp == 2 {"
+      },
+      {
+        "species": 3,
+        "line": 2417,
+        "text": "} else if sp == 3 {"
+      }
+    ],
+    "note": "Honest B.5 accounting: all 59 GLBs are fetched & parsed into glb_registry at boot; wired_live_draw_ids cover world_pass_direct (Moonglows + active creatures) and held_viewmodel_pass (render_held_glb_viewmodel + gear_glb_key_for_id), while loaded_unwired_ids are validated on disk and awaiting draw wiring."
+  },
+  "warnings": [],
+  "failures": [],
+  "overall_status": "passed",
+  "models": [
+    {
+      "member_id": "CitrineSolarOrb",
+      "card_id": "SC3-DA-012",
+      "kind": "moonglow",
+      "package_type": "rigid_parts",
+      "file": "CitrineSolarOrb.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "world_pass_direct"
+      ],
+      "renderer_refs": [
+        "renderer.mbt:2065",
+        "renderer.mbt:2292"
+      ],
+      "size_bytes": 368160,
+      "sha256": "9e330b899a586a5eca29ee741f8a1be3edecce64e0ac09b541e8495b61c39ae9",
+      "meshes": 6,
+      "nodes": 6,
+      "primitives": 6,
+      "vertices": 7682,
+      "triangles": 14592,
+      "triangle_budget": 16000,
+      "color0_primitives": 6,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.363191,
+        -0.3425,
+        -0.373759
+      ],
+      "world_bounds_max": [
+        0.363191,
+        0.3425,
+        0.378186
+      ],
+      "renderer_bounds_min": [
+        -0.363191,
+        -0.3425,
+        -0.373759
+      ],
+      "renderer_bounds_max": [
+        0.363191,
+        0.3425,
+        0.378186
+      ]
+    },
+    {
+      "member_id": "BluishWhiteLunarOrb",
+      "card_id": "SC3-DA-013",
+      "kind": "moonglow",
+      "package_type": "rigid_parts",
+      "file": "BluishWhiteLunarOrb.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "world_pass_direct"
+      ],
+      "renderer_refs": [
+        "renderer.mbt:2066",
+        "renderer.mbt:2315"
+      ],
+      "size_bytes": 369168,
+      "sha256": "1991382fcc8149105f61117f76e5f9498890ccc87d10b786b28ad3fd42dd8699",
+      "meshes": 6,
+      "nodes": 6,
+      "primitives": 6,
+      "vertices": 7702,
+      "triangles": 14640,
+      "triangle_budget": 16000,
+      "color0_primitives": 6,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.352474,
+        -0.325659,
+        -0.373759
+      ],
+      "world_bounds_max": [
+        0.352474,
+        0.325659,
+        0.37688
+      ],
+      "renderer_bounds_min": [
+        -0.352474,
+        -0.325659,
+        -0.373759
+      ],
+      "renderer_bounds_max": [
+        0.352474,
+        0.325659,
+        0.37688
+      ]
+    },
+    {
+      "member_id": "MoonSheep",
+      "card_id": "SC3-DA-002",
+      "kind": "creature",
+      "package_type": "rigid_parts",
+      "file": "MoonSheep.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "world_pass_direct"
+      ],
+      "renderer_refs": [
+        "renderer.mbt:2067",
+        "renderer.mbt:2339"
+      ],
+      "size_bytes": 29264,
+      "sha256": "15d959483f6c4ae38d74738f1af6e3631d3baffe09fcd8006dc5c3848a81be77",
+      "meshes": 6,
+      "nodes": 7,
+      "primitives": 6,
+      "vertices": 648,
+      "triangles": 324,
+      "triangle_budget": 420,
+      "color0_primitives": 6,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.375,
+        0,
+        -0.5
+      ],
+      "world_bounds_max": [
+        0.375,
+        1.0625,
+        0.640625
+      ],
+      "renderer_bounds_min": [
+        -0.375,
+        0,
+        -0.5
+      ],
+      "renderer_bounds_max": [
+        0.375,
+        1.0625,
+        0.640625
+      ]
+    },
+    {
+      "member_id": "SilverWolf",
+      "card_id": "SC3-DA-006",
+      "kind": "creature",
+      "package_type": "rigid_parts",
+      "file": "SilverWolf.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 32568,
+      "sha256": "c0ecf0192b5c51e7eba743f69b95dfbc1e521d8546c614d83fd059a75adb0f1f",
+      "meshes": 4,
+      "nodes": 5,
+      "primitives": 4,
+      "vertices": 744,
+      "triangles": 372,
+      "triangle_budget": 420,
+      "color0_primitives": 4,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.21875,
+        0,
+        -0.849356
+      ],
+      "world_bounds_max": [
+        0.21875,
+        1,
+        0.8125
+      ],
+      "renderer_bounds_min": [
+        -0.21875,
+        0,
+        -0.849356
+      ],
+      "renderer_bounds_max": [
+        0.21875,
+        1,
+        0.8125
+      ]
+    },
+    {
+      "member_id": "UmbraSlime",
+      "card_id": "SC3-DA-004",
+      "kind": "creature",
+      "package_type": "static",
+      "file": "UmbraSlime.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "world_pass_direct"
+      ],
+      "renderer_refs": [
+        "renderer.mbt:2068",
+        "renderer.mbt:2341"
+      ],
+      "size_bytes": 12364,
+      "sha256": "4b05e338fed3ff9fa3e5e96bc1f87d2007d6d6ff96c1740336393683b9a35ba0",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 288,
+      "triangles": 140,
+      "triangle_budget": 180,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.45,
+        0,
+        -0.44
+      ],
+      "world_bounds_max": [
+        0.45,
+        0.9,
+        0.45
+      ],
+      "renderer_bounds_min": [
+        -0.45,
+        0,
+        -0.44
+      ],
+      "renderer_bounds_max": [
+        0.45,
+        0.9,
+        0.45
+      ]
+    },
+    {
+      "member_id": "UmbraSlimeSmall",
+      "card_id": "SC3-DA-004",
+      "kind": "creature",
+      "package_type": "static",
+      "file": "UmbraSlimeSmall.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 12316,
+      "sha256": "da6c3d1ed72e9958737a8c20a8a5669eb69236eadeb70b4e3f1d44d221608c29",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 288,
+      "triangles": 140,
+      "triangle_budget": 180,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.25,
+        0,
+        -0.244444
+      ],
+      "world_bounds_max": [
+        0.25,
+        0.5,
+        0.25
+      ],
+      "renderer_bounds_min": [
+        -0.25,
+        0,
+        -0.244444
+      ],
+      "renderer_bounds_max": [
+        0.25,
+        0.5,
+        0.25
+      ]
+    },
+    {
+      "member_id": "StarStalker",
+      "card_id": "SC3-DA-005",
+      "kind": "creature",
+      "package_type": "rigid_parts",
+      "file": "StarStalker.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "world_pass_direct"
+      ],
+      "renderer_refs": [
+        "renderer.mbt:2069",
+        "renderer.mbt:2342"
+      ],
+      "size_bytes": 32720,
+      "sha256": "02c0cf47ec111d694026b624de7c5486d43bc8a1b48df66aa9b57742a308591f",
+      "meshes": 6,
+      "nodes": 7,
+      "primitives": 6,
+      "vertices": 744,
+      "triangles": 372,
+      "triangle_budget": 600,
+      "color0_primitives": 6,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.40625,
+        0,
+        -0.1875
+      ],
+      "world_bounds_max": [
+        0.40625,
+        1.85,
+        0.234375
+      ],
+      "renderer_bounds_min": [
+        -0.40625,
+        0,
+        -0.1875
+      ],
+      "renderer_bounds_max": [
+        0.40625,
+        1.85,
+        0.234375
+      ]
+    },
+    {
+      "member_id": "AstralForge",
+      "card_id": "SC3-DA-022",
+      "kind": "prop",
+      "package_type": "static",
+      "file": "AstralForge.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 24360,
+      "sha256": "7fb9887244b8b8083984548e871d2ad3771a2a15bca9f64fdb5a4d0fb258da3b",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 600,
+      "triangles": 280,
+      "triangle_budget": 500,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.5,
+        0,
+        -0.5
+      ],
+      "world_bounds_max": [
+        0.5,
+        1,
+        0.5
+      ],
+      "renderer_bounds_min": [
+        -0.5,
+        0,
+        -0.5
+      ],
+      "renderer_bounds_max": [
+        0.5,
+        1,
+        0.5
+      ]
+    },
+    {
+      "member_id": "moonwisp",
+      "card_id": "SC3-DA-003",
+      "kind": "creature",
+      "package_type": "rigid_parts",
+      "file": "moonwisp.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "world_pass_direct"
+      ],
+      "renderer_refs": [
+        "renderer.mbt:2070",
+        "renderer.mbt:2340"
+      ],
+      "size_bytes": 9572,
+      "sha256": "3666d7f8cbc3f12290cbadf269ee91b8a515c20b0a7e744173507e373be6d285",
+      "meshes": 2,
+      "nodes": 3,
+      "primitives": 2,
+      "vertices": 192,
+      "triangles": 108,
+      "triangle_budget": 160,
+      "color0_primitives": 2,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.35,
+        -0.2,
+        -0.35
+      ],
+      "world_bounds_max": [
+        0.35,
+        0.2,
+        0.35
+      ],
+      "renderer_bounds_min": [
+        -0.35,
+        -0.2,
+        -0.35
+      ],
+      "renderer_bounds_max": [
+        0.35,
+        0.2,
+        0.35
+      ]
+    },
+    {
+      "member_id": "pinehorn",
+      "card_id": "SC3-DA-007",
+      "kind": "creature",
+      "package_type": "rigid_parts",
+      "file": "pinehorn.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 42640,
+      "sha256": "84416feb83b3aa4838cfb25f4a368287e7042ffce82a9e018ecdc907b8de4486",
+      "meshes": 9,
+      "nodes": 10,
+      "primitives": 9,
+      "vertices": 912,
+      "triangles": 432,
+      "triangle_budget": 700,
+      "color0_primitives": 9,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.525,
+        0,
+        -0.743864
+      ],
+      "world_bounds_max": [
+        0.525,
+        2.16,
+        0.91
+      ],
+      "renderer_bounds_min": [
+        -0.525,
+        0,
+        -0.743864
+      ],
+      "renderer_bounds_max": [
+        0.525,
+        2.16,
+        0.91
+      ]
+    },
+    {
+      "member_id": "glintback_skink",
+      "card_id": "SC3-DA-008",
+      "kind": "creature",
+      "package_type": "rigid_parts",
+      "file": "glintback_skink.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 21512,
+      "sha256": "0bb23b2b424e69bc9aceac8f51420876dd27b9d70ac44602ab043ee1c6589b9d",
+      "meshes": 7,
+      "nodes": 8,
+      "primitives": 7,
+      "vertices": 408,
+      "triangles": 184,
+      "triangle_budget": 260,
+      "color0_primitives": 7,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.22,
+        0,
+        -0.55
+      ],
+      "world_bounds_max": [
+        0.22,
+        0.3125,
+        0.4
+      ],
+      "renderer_bounds_min": [
+        -0.22,
+        0,
+        -0.55
+      ],
+      "renderer_bounds_max": [
+        0.22,
+        0.3125,
+        0.4
+      ]
+    },
+    {
+      "member_id": "lanternfin",
+      "card_id": "SC3-DA-009",
+      "kind": "creature",
+      "package_type": "rigid_parts",
+      "file": "lanternfin.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 8452,
+      "sha256": "1cbdcdc4b1de580447b6c3be8418096a54a2890abec1bafdc39914c43831d9d4",
+      "meshes": 3,
+      "nodes": 4,
+      "primitives": 3,
+      "vertices": 144,
+      "triangles": 64,
+      "triangle_budget": 90,
+      "color0_primitives": 3,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.08,
+        -0.095,
+        -0.22
+      ],
+      "world_bounds_max": [
+        0.08,
+        0.1,
+        0.218
+      ],
+      "renderer_bounds_min": [
+        -0.08,
+        -0.095,
+        -0.22
+      ],
+      "renderer_bounds_max": [
+        0.08,
+        0.1,
+        0.218
+      ]
+    },
+    {
+      "member_id": "nightvigil_owl",
+      "card_id": "SC3-DA-010",
+      "kind": "creature",
+      "package_type": "rigid_parts",
+      "file": "nightvigil_owl.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 22504,
+      "sha256": "09e47053cc4e79b98ecb909aaecd87632464f88d881b5e9d83496b7c9ddd7d2d",
+      "meshes": 7,
+      "nodes": 8,
+      "primitives": 7,
+      "vertices": 432,
+      "triangles": 216,
+      "triangle_budget": 340,
+      "color0_primitives": 7,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.215,
+        0,
+        -0.293116
+      ],
+      "world_bounds_max": [
+        0.215,
+        0.545252,
+        0.175
+      ],
+      "renderer_bounds_min": [
+        -0.215,
+        0,
+        -0.293116
+      ],
+      "renderer_bounds_max": [
+        0.215,
+        0.545252,
+        0.175
+      ]
+    },
+    {
+      "member_id": "astrolabe_custodian",
+      "card_id": "SC3-DA-011",
+      "kind": "creature",
+      "package_type": "rigid_parts",
+      "file": "astrolabe_custodian.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 50188,
+      "sha256": "6f50f1b923f30771f2968008a9d5e32cf815846220a53b71eda71b6413d5ad65",
+      "meshes": 11,
+      "nodes": 12,
+      "primitives": 11,
+      "vertices": 1060,
+      "triangles": 600,
+      "triangle_budget": 1100,
+      "color0_primitives": 11,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.723678,
+        0,
+        -0.67938
+      ],
+      "world_bounds_max": [
+        0.723678,
+        2.28,
+        0.67938
+      ],
+      "renderer_bounds_min": [
+        -0.723678,
+        0,
+        -0.67938
+      ],
+      "renderer_bounds_max": [
+        0.723678,
+        2.28,
+        0.67938
+      ]
+    },
+    {
+      "member_id": "shrine_moonstone",
+      "card_id": "SC3-DA-022",
+      "kind": "prop",
+      "package_type": "rigid_parts",
+      "file": "shrine_moonstone.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 6672,
+      "sha256": "5e888ae1c1bd6448093c91763a328027261f1b9e0a3583bfb6991bfee2a95411",
+      "meshes": 2,
+      "nodes": 3,
+      "primitives": 2,
+      "vertices": 120,
+      "triangles": 56,
+      "triangle_budget": 64,
+      "color0_primitives": 2,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.3,
+        -0.5,
+        -0.3
+      ],
+      "world_bounds_max": [
+        0.3,
+        0.5,
+        0.3
+      ],
+      "renderer_bounds_min": [
+        -0.3,
+        -0.5,
+        -0.3
+      ],
+      "renderer_bounds_max": [
+        0.3,
+        0.5,
+        0.3
+      ]
+    },
+    {
+      "member_id": "astral_orrery",
+      "card_id": "SC3-DA-022",
+      "kind": "prop",
+      "package_type": "rigid_parts",
+      "file": "astral_orrery.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 27960,
+      "sha256": "c46d837f18562534fedf998c1928eeedbbc47ada4dfa8b84ace68c5a074d6a78",
+      "meshes": 5,
+      "nodes": 6,
+      "primitives": 5,
+      "vertices": 588,
+      "triangles": 356,
+      "triangle_budget": 420,
+      "color0_primitives": 5,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.48,
+        0,
+        -0.44
+      ],
+      "world_bounds_max": [
+        0.48,
+        1.2,
+        0.44
+      ],
+      "renderer_bounds_min": [
+        -0.48,
+        0,
+        -0.44
+      ],
+      "renderer_bounds_max": [
+        0.48,
+        1.2,
+        0.44
+      ]
+    },
+    {
+      "member_id": "silverfire_lantern_hanging",
+      "card_id": "SC3-DA-022",
+      "kind": "prop",
+      "package_type": "rigid_parts",
+      "file": "silverfire_lantern_hanging.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 11484,
+      "sha256": "64c6685f9ee11c2fbe4a0a1e740e3a331f54f7a88581c2ffe3e532245d769dfa",
+      "meshes": 2,
+      "nodes": 3,
+      "primitives": 2,
+      "vertices": 240,
+      "triangles": 116,
+      "triangle_budget": 180,
+      "color0_primitives": 2,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.17,
+        0,
+        -0.17
+      ],
+      "world_bounds_max": [
+        0.17,
+        0.7,
+        0.17
+      ],
+      "renderer_bounds_min": [
+        -0.17,
+        0,
+        -0.17
+      ],
+      "renderer_bounds_max": [
+        0.17,
+        0.7,
+        0.17
+      ]
+    },
+    {
+      "member_id": "silverfire_lantern_post",
+      "card_id": "SC3-DA-022",
+      "kind": "prop",
+      "package_type": "rigid_parts",
+      "file": "silverfire_lantern_post.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 13344,
+      "sha256": "326002cbb5b91dd42d506060d790bbba9715510a526c301a2710e103bdf9fb78",
+      "meshes": 2,
+      "nodes": 3,
+      "primitives": 2,
+      "vertices": 288,
+      "triangles": 140,
+      "triangle_budget": 180,
+      "color0_primitives": 2,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.18,
+        0,
+        -0.18
+      ],
+      "world_bounds_max": [
+        0.18,
+        2.2,
+        0.18
+      ],
+      "renderer_bounds_min": [
+        -0.18,
+        0,
+        -0.18
+      ],
+      "renderer_bounds_max": [
+        0.18,
+        2.2,
+        0.18
+      ]
+    },
+    {
+      "member_id": "waystone_obelisk",
+      "card_id": "SC3-DA-022",
+      "kind": "prop",
+      "package_type": "rigid_parts",
+      "file": "waystone_obelisk.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 11992,
+      "sha256": "b5c91b5297884fa915154699eaed2939bcf00d3641f9826313820d0afcd32f02",
+      "meshes": 2,
+      "nodes": 3,
+      "primitives": 2,
+      "vertices": 256,
+      "triangles": 118,
+      "triangle_budget": 260,
+      "color0_primitives": 2,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.4,
+        0,
+        -0.4
+      ],
+      "world_bounds_max": [
+        0.4,
+        3,
+        0.4
+      ],
+      "renderer_bounds_min": [
+        -0.4,
+        0,
+        -0.4
+      ],
+      "renderer_bounds_max": [
+        0.4,
+        3,
+        0.4
+      ]
+    },
+    {
+      "member_id": "moonwell_basin",
+      "card_id": "SC3-DA-022",
+      "kind": "prop",
+      "package_type": "static",
+      "file": "moonwell_basin.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 14752,
+      "sha256": "9ee3f528d2dccafb85937590294e56a3b1b04b6b0acb38c40e2f5e909e05828c",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 342,
+      "triangles": 224,
+      "triangle_budget": 300,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -1,
+        0,
+        -1
+      ],
+      "world_bounds_max": [
+        1,
+        0.8,
+        1
+      ],
+      "renderer_bounds_min": [
+        -1,
+        0,
+        -1
+      ],
+      "renderer_bounds_max": [
+        1,
+        0.8,
+        1
+      ]
+    },
+    {
+      "member_id": "crescent_finial",
+      "card_id": "SC3-DA-026",
+      "kind": "accent",
+      "package_type": "static",
+      "file": "crescent_finial.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 5388,
+      "sha256": "15019a8f0fdf4df0bcc4515fb2993952d2be68a928e1af3705c5456b35e1a739",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 108,
+      "triangles": 60,
+      "triangle_budget": 64,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.224461,
+        0,
+        -0.0625
+      ],
+      "world_bounds_max": [
+        0.194195,
+        0.48324,
+        0.0625
+      ],
+      "renderer_bounds_min": [
+        -0.224461,
+        0,
+        -0.0625
+      ],
+      "renderer_bounds_max": [
+        0.194195,
+        0.48324,
+        0.0625
+      ]
+    },
+    {
+      "member_id": "astrolabe_arch_ring",
+      "card_id": "SC3-DA-026",
+      "kind": "accent",
+      "package_type": "static",
+      "file": "astrolabe_arch_ring.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 13800,
+      "sha256": "337f776c6b7b823292d75c17d3e5a62dd5da5c597218964b7d1ec5f9b74b23d4",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 320,
+      "triangles": 192,
+      "triangle_budget": 192,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -1.5,
+        0,
+        -0.125
+      ],
+      "world_bounds_max": [
+        1.5,
+        3,
+        0.125
+      ],
+      "renderer_bounds_min": [
+        -1.5,
+        0,
+        -0.125
+      ],
+      "renderer_bounds_max": [
+        1.5,
+        3,
+        0.125
+      ]
+    },
+    {
+      "member_id": "moonstone_capital",
+      "card_id": "SC3-DA-026",
+      "kind": "accent",
+      "package_type": "static",
+      "file": "moonstone_capital.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 7644,
+      "sha256": "4ff9dfb3c734bacdb013088934d4d41f5599731557698c589408634a57f93b3a",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 168,
+      "triangles": 84,
+      "triangle_budget": 96,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.5,
+        0,
+        -0.5
+      ],
+      "world_bounds_max": [
+        0.5,
+        0.375,
+        0.5
+      ],
+      "renderer_bounds_min": [
+        -0.5,
+        0,
+        -0.5
+      ],
+      "renderer_bounds_max": [
+        0.5,
+        0.375,
+        0.5
+      ]
+    },
+    {
+      "member_id": "silverpine_bracket",
+      "card_id": "SC3-DA-026",
+      "kind": "accent",
+      "package_type": "static",
+      "file": "silverpine_bracket.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 4856,
+      "sha256": "42fc93808fbf0060f5a46d3a22ed6dfd9436b958b6df5068cbabaa6402046e4a",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 96,
+      "triangles": 48,
+      "triangle_budget": 48,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.125,
+        0,
+        -0.125
+      ],
+      "world_bounds_max": [
+        0.125,
+        0.5,
+        0.168177
+      ],
+      "renderer_bounds_min": [
+        -0.125,
+        0,
+        -0.125
+      ],
+      "renderer_bounds_max": [
+        0.125,
+        0.5,
+        0.168177
+      ]
+    },
+    {
+      "member_id": "canyon_glyph_tile",
+      "card_id": "SC3-DA-026",
+      "kind": "accent",
+      "package_type": "static",
+      "file": "canyon_glyph_tile.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 1220,
+      "sha256": "84bf059afb42bbdfcec379e264e369ec5cc832361f7955317c068975e54c2b07",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 4,
+      "triangles": 2,
+      "triangle_budget": 2,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.5,
+        0,
+        0
+      ],
+      "world_bounds_max": [
+        0.5,
+        1,
+        0
+      ],
+      "renderer_bounds_min": [
+        -0.5,
+        0,
+        0
+      ],
+      "renderer_bounds_max": [
+        0.5,
+        1,
+        0
+      ]
+    },
+    {
+      "member_id": "lunar_phase_disc",
+      "card_id": "SC3-DA-026",
+      "kind": "accent",
+      "package_type": "static",
+      "file": "lunar_phase_disc.glb",
+      "origin_rule": "bottom_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 3512,
+      "sha256": "298df94ca3b452af60c3863b61fb0bfba899ff42fe8cbdc1c320d768532ebcd8",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 60,
+      "triangles": 40,
+      "triangle_budget": 40,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.5,
+        0,
+        -0.03125
+      ],
+      "world_bounds_max": [
+        0.5,
+        1,
+        0.036
+      ],
+      "renderer_bounds_min": [
+        -0.5,
+        0,
+        -0.03125
+      ],
+      "renderer_bounds_max": [
+        0.5,
+        1,
+        0.036
+      ]
+    },
+    {
+      "member_id": "wood_pickaxe",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "wood_pickaxe.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:666"
+      ],
+      "size_bytes": 11472,
+      "sha256": "6189ad4175c78780f45f7983d17ae798394bce40a14a49e66c2b031a286829f1",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 264,
+      "triangles": 132,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.32,
+        -0.45,
+        -0.095
+      ],
+      "world_bounds_max": [
+        0.32,
+        0.535,
+        0.095
+      ],
+      "renderer_bounds_min": [
+        -0.32,
+        -0.45,
+        -0.095
+      ],
+      "renderer_bounds_max": [
+        0.32,
+        0.535,
+        0.095
+      ]
+    },
+    {
+      "member_id": "wood_axe",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "wood_axe.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:667"
+      ],
+      "size_bytes": 9592,
+      "sha256": "b693c4f66b5dfec080fcd8598cdf319b0730a18fd0f10185d1e0b8cc3fdb6d3c",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 216,
+      "triangles": 108,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.17,
+        -0.45,
+        -0.095
+      ],
+      "world_bounds_max": [
+        0.37,
+        0.55,
+        0.095
+      ],
+      "renderer_bounds_min": [
+        -0.17,
+        -0.45,
+        -0.095
+      ],
+      "renderer_bounds_max": [
+        0.37,
+        0.55,
+        0.095
+      ]
+    },
+    {
+      "member_id": "wood_shovel",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "wood_shovel.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:668"
+      ],
+      "size_bytes": 10536,
+      "sha256": "35dc8e2caf9e9711d8f60b72105a5e56f07dd36529128aca65e8dd4b2c335012",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 240,
+      "triangles": 120,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.189,
+        -0.45,
+        -0.085
+      ],
+      "world_bounds_max": [
+        0.189,
+        0.795,
+        0.085
+      ],
+      "renderer_bounds_min": [
+        -0.189,
+        -0.45,
+        -0.085
+      ],
+      "renderer_bounds_max": [
+        0.189,
+        0.795,
+        0.085
+      ]
+    },
+    {
+      "member_id": "wood_sword",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "wood_sword.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:669"
+      ],
+      "size_bytes": 10532,
+      "sha256": "53a01e97bbdad1722fc7daefcab1255918d4c1b39c9f79c40357393d8e9a76eb",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 240,
+      "triangles": 120,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.255,
+        -0.475,
+        -0.1
+      ],
+      "world_bounds_max": [
+        0.255,
+        0.805,
+        0.1
+      ],
+      "renderer_bounds_min": [
+        -0.255,
+        -0.475,
+        -0.1
+      ],
+      "renderer_bounds_max": [
+        0.255,
+        0.805,
+        0.1
+      ]
+    },
+    {
+      "member_id": "stone_pickaxe",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "stone_pickaxe.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:670"
+      ],
+      "size_bytes": 13348,
+      "sha256": "c23dd3f0f6a980508c97d7bdd8b00832ad000040e09caa14de1b4afad3b15ec1",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 312,
+      "triangles": 156,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.32,
+        -0.45,
+        -0.095
+      ],
+      "world_bounds_max": [
+        0.32,
+        0.535,
+        0.095
+      ],
+      "renderer_bounds_min": [
+        -0.32,
+        -0.45,
+        -0.095
+      ],
+      "renderer_bounds_max": [
+        0.32,
+        0.535,
+        0.095
+      ]
+    },
+    {
+      "member_id": "stone_axe",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "stone_axe.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:671"
+      ],
+      "size_bytes": 10528,
+      "sha256": "88a944f35c33bedfa25e01e289b0181ea1c5d1b61b83f1a948b849a90a8a4aad",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 240,
+      "triangles": 120,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.17,
+        -0.45,
+        -0.095
+      ],
+      "world_bounds_max": [
+        0.37,
+        0.55,
+        0.095
+      ],
+      "renderer_bounds_min": [
+        -0.17,
+        -0.45,
+        -0.095
+      ],
+      "renderer_bounds_max": [
+        0.37,
+        0.55,
+        0.095
+      ]
+    },
+    {
+      "member_id": "stone_shovel",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "stone_shovel.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:672"
+      ],
+      "size_bytes": 11476,
+      "sha256": "af7186b081a3e383db6c5271fe2f8c3def0e8e98fab09823a868fff1d5015b5a",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 264,
+      "triangles": 132,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.189,
+        -0.45,
+        -0.085
+      ],
+      "world_bounds_max": [
+        0.189,
+        0.795,
+        0.085
+      ],
+      "renderer_bounds_min": [
+        -0.189,
+        -0.45,
+        -0.085
+      ],
+      "renderer_bounds_max": [
+        0.189,
+        0.795,
+        0.085
+      ]
+    },
+    {
+      "member_id": "stone_sword",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "stone_sword.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:673"
+      ],
+      "size_bytes": 12408,
+      "sha256": "8000c29a62d3e024b604b7a0620646d7bc579152af6648d081cb9e65ffe1d9a8",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 288,
+      "triangles": 144,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.255,
+        -0.475,
+        -0.1
+      ],
+      "world_bounds_max": [
+        0.255,
+        0.805,
+        0.1
+      ],
+      "renderer_bounds_min": [
+        -0.255,
+        -0.475,
+        -0.1
+      ],
+      "renderer_bounds_max": [
+        0.255,
+        0.805,
+        0.1
+      ]
+    },
+    {
+      "member_id": "moonsteel_pickaxe",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "moonsteel_pickaxe.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:674"
+      ],
+      "size_bytes": 13356,
+      "sha256": "ae738e4c48928c6482c28d367bf4fce723abba64cdfee540a1ac9de178620986",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 312,
+      "triangles": 156,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.32,
+        -0.45,
+        -0.1
+      ],
+      "world_bounds_max": [
+        0.32,
+        0.535,
+        0.1
+      ],
+      "renderer_bounds_min": [
+        -0.32,
+        -0.45,
+        -0.1
+      ],
+      "renderer_bounds_max": [
+        0.32,
+        0.535,
+        0.1
+      ]
+    },
+    {
+      "member_id": "moonsteel_axe",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "moonsteel_axe.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:675"
+      ],
+      "size_bytes": 11476,
+      "sha256": "85bfd42abf1c95c7ff80f61d20bd0c3dc6b4b5bc912048d5c87e754db3959d3a",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 264,
+      "triangles": 132,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.17,
+        -0.45,
+        -0.095
+      ],
+      "world_bounds_max": [
+        0.37,
+        0.55,
+        0.095
+      ],
+      "renderer_bounds_min": [
+        -0.17,
+        -0.45,
+        -0.095
+      ],
+      "renderer_bounds_max": [
+        0.37,
+        0.55,
+        0.095
+      ]
+    },
+    {
+      "member_id": "moonsteel_shovel",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "moonsteel_shovel.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:676"
+      ],
+      "size_bytes": 11484,
+      "sha256": "66a0b89b9f041dea0955264c981d19e1b695692f517dbf228bf73b5efb383822",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 264,
+      "triangles": 132,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.189,
+        -0.45,
+        -0.085
+      ],
+      "world_bounds_max": [
+        0.189,
+        0.795,
+        0.085
+      ],
+      "renderer_bounds_min": [
+        -0.189,
+        -0.45,
+        -0.085
+      ],
+      "renderer_bounds_max": [
+        0.189,
+        0.795,
+        0.085
+      ]
+    },
+    {
+      "member_id": "moonsteel_sword",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "moonsteel_sword.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:677"
+      ],
+      "size_bytes": 13352,
+      "sha256": "aa6426549b501b39003e529651bdea919c52ea890402e626d8eeb158dcdf1f1a",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 312,
+      "triangles": 156,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.255,
+        -0.475,
+        -0.1
+      ],
+      "world_bounds_max": [
+        0.255,
+        0.805,
+        0.1
+      ],
+      "renderer_bounds_min": [
+        -0.255,
+        -0.475,
+        -0.1
+      ],
+      "renderer_bounds_max": [
+        0.255,
+        0.805,
+        0.1
+      ]
+    },
+    {
+      "member_id": "silverfire_pickaxe",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "silverfire_pickaxe.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:678"
+      ],
+      "size_bytes": 14272,
+      "sha256": "f00ca153966331e8382ac9c4bf71735f44c8a67c06debd7019a97224560bf4d2",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 336,
+      "triangles": 164,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.32,
+        -0.45,
+        -0.101
+      ],
+      "world_bounds_max": [
+        0.32,
+        0.62,
+        0.101
+      ],
+      "renderer_bounds_min": [
+        -0.32,
+        -0.45,
+        -0.101
+      ],
+      "renderer_bounds_max": [
+        0.32,
+        0.62,
+        0.101
+      ]
+    },
+    {
+      "member_id": "silverfire_axe",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "silverfire_axe.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:679"
+      ],
+      "size_bytes": 12416,
+      "sha256": "672815bb4fa2f0e4aec33f0fb23a16721a6d8760f0ba389f13d6859a0cd1fdb2",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 288,
+      "triangles": 144,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.2,
+        -0.45,
+        -0.096
+      ],
+      "world_bounds_max": [
+        0.37,
+        0.55,
+        0.096
+      ],
+      "renderer_bounds_min": [
+        -0.2,
+        -0.45,
+        -0.096
+      ],
+      "renderer_bounds_max": [
+        0.37,
+        0.55,
+        0.096
+      ]
+    },
+    {
+      "member_id": "silverfire_shovel",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "silverfire_shovel.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:680"
+      ],
+      "size_bytes": 12424,
+      "sha256": "df8514c6fa85064d8683927b4b67e383af49c271a4a4115862756fa3c4b38b26",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 288,
+      "triangles": 144,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.189,
+        -0.45,
+        -0.085
+      ],
+      "world_bounds_max": [
+        0.189,
+        0.795,
+        0.085
+      ],
+      "renderer_bounds_min": [
+        -0.189,
+        -0.45,
+        -0.085
+      ],
+      "renderer_bounds_max": [
+        0.189,
+        0.795,
+        0.085
+      ]
+    },
+    {
+      "member_id": "silverfire_sword",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "silverfire_sword.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:681"
+      ],
+      "size_bytes": 15204,
+      "sha256": "ed41a0047119029725f767ca4326a2370f2f47534f23c279c764b1740b2bfb11",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 360,
+      "triangles": 176,
+      "triangle_budget": 288,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.255,
+        -0.475,
+        -0.1
+      ],
+      "world_bounds_max": [
+        0.255,
+        0.805,
+        0.115
+      ],
+      "renderer_bounds_min": [
+        -0.255,
+        -0.475,
+        -0.1
+      ],
+      "renderer_bounds_max": [
+        0.255,
+        0.805,
+        0.115
+      ]
+    },
+    {
+      "member_id": "torch",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "torch.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:682"
+      ],
+      "size_bytes": 6756,
+      "sha256": "c9e8f8f91d4263ce63a602d5bfef9e6e1b627f15d7060d4a5a9fa2cd792fe8df",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 144,
+      "triangles": 68,
+      "triangle_budget": 120,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.13,
+        -0.47,
+        -0.12
+      ],
+      "world_bounds_max": [
+        0.13,
+        0.74,
+        0.12
+      ],
+      "renderer_bounds_min": [
+        -0.13,
+        -0.47,
+        -0.12
+      ],
+      "renderer_bounds_max": [
+        0.13,
+        0.74,
+        0.12
+      ]
+    },
+    {
+      "member_id": "moonberry",
+      "card_id": "SC3-DA-023",
+      "kind": "gear",
+      "package_type": "static",
+      "file": "moonberry.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "app_v3.mbt:683"
+      ],
+      "size_bytes": 7712,
+      "sha256": "fc7621f0547baf1961f5add9b91c02e80d2d602d037e89a210052da3d7e10f25",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 168,
+      "triangles": 84,
+      "triangle_budget": 120,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.25,
+        -0.21,
+        -0.17
+      ],
+      "world_bounds_max": [
+        0.23,
+        0.38,
+        0.175
+      ],
+      "renderer_bounds_min": [
+        -0.25,
+        -0.21,
+        -0.17
+      ],
+      "renderer_bounds_max": [
+        0.23,
+        0.38,
+        0.175
+      ]
+    },
+    {
+      "member_id": "astral_focus",
+      "card_id": "SC3-DA-024",
+      "kind": "gear",
+      "package_type": "rigid_parts",
+      "file": "astral_focus.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 10504,
+      "sha256": "5002986a8c84268976c01332aaf232624d2011fa0e57d4ae59947e40c929e035",
+      "meshes": 3,
+      "nodes": 4,
+      "primitives": 3,
+      "vertices": 192,
+      "triangles": 108,
+      "triangle_budget": 260,
+      "color0_primitives": 3,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.11,
+        -0.29,
+        -0.045
+      ],
+      "world_bounds_max": [
+        0.11,
+        0.6,
+        0.045
+      ],
+      "renderer_bounds_min": [
+        -0.11,
+        -0.29,
+        -0.045
+      ],
+      "renderer_bounds_max": [
+        0.11,
+        0.6,
+        0.045
+      ]
+    },
+    {
+      "member_id": "crescent_ward",
+      "card_id": "SC3-DA-024",
+      "kind": "gear",
+      "package_type": "rigid_parts",
+      "file": "crescent_ward.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 10364,
+      "sha256": "000876e866d559a22b83d276b53f99466b46ed253215e6f473059c3c2a2a0e8d",
+      "meshes": 1,
+      "nodes": 2,
+      "primitives": 1,
+      "vertices": 230,
+      "triangles": 144,
+      "triangle_budget": 200,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.3,
+        -0.25,
+        -0.06
+      ],
+      "world_bounds_max": [
+        0.3,
+        0.35,
+        0.048
+      ],
+      "renderer_bounds_min": [
+        -0.3,
+        -0.25,
+        -0.06
+      ],
+      "renderer_bounds_max": [
+        0.3,
+        0.35,
+        0.048
+      ]
+    },
+    {
+      "member_id": "hand_lantern",
+      "card_id": "SC3-DA-024",
+      "kind": "gear",
+      "package_type": "rigid_parts",
+      "file": "hand_lantern.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 10452,
+      "sha256": "6e066742d32bbb0e09d789ecb30ffe8b0989762b3547c9a33f7098fa4a2b8299",
+      "meshes": 2,
+      "nodes": 3,
+      "primitives": 2,
+      "vertices": 216,
+      "triangles": 104,
+      "triangle_budget": 150,
+      "color0_primitives": 2,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.12,
+        -0.14,
+        -0.12
+      ],
+      "world_bounds_max": [
+        0.12,
+        0.3,
+        0.12
+      ],
+      "renderer_bounds_min": [
+        -0.12,
+        -0.14,
+        -0.12
+      ],
+      "renderer_bounds_max": [
+        0.12,
+        0.3,
+        0.12
+      ]
+    },
+    {
+      "member_id": "moonsteel_wool_comb",
+      "card_id": "SC3-DA-024",
+      "kind": "gear",
+      "package_type": "rigid_parts",
+      "file": "moonsteel_wool_comb.glb",
+      "origin_rule": "grip_pivot",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 8740,
+      "sha256": "398a4c2c08d82283e551207b862f57c5df457672661eb84518dcc145529bb061",
+      "meshes": 1,
+      "nodes": 2,
+      "primitives": 1,
+      "vertices": 192,
+      "triangles": 96,
+      "triangle_budget": 140,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.09,
+        -0.11,
+        -0.018
+      ],
+      "world_bounds_max": [
+        0.09,
+        0.2,
+        0.018
+      ],
+      "renderer_bounds_min": [
+        -0.09,
+        -0.11,
+        -0.018
+      ],
+      "renderer_bounds_max": [
+        0.09,
+        0.2,
+        0.018
+      ]
+    },
+    {
+      "member_id": "viewmodel_hand",
+      "card_id": "SC3-DA-025",
+      "kind": "viewmodel",
+      "package_type": "rigid_parts",
+      "file": "viewmodel_hand.glb",
+      "origin_rule": "item_socket",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "held_viewmodel_pass"
+      ],
+      "renderer_refs": [
+        "renderer.mbt:3291",
+        "app_v3.mbt:2533"
+      ],
+      "size_bytes": 7820,
+      "sha256": "385a2def00c2542a5a20383145283a4891a415ded11df8b6ffb0170c8781f68c",
+      "meshes": 2,
+      "nodes": 4,
+      "primitives": 2,
+      "vertices": 144,
+      "triangles": 72,
+      "triangle_budget": 160,
+      "color0_primitives": 2,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.16,
+        -1.35,
+        -0.165
+      ],
+      "world_bounds_max": [
+        0.135,
+        0.13,
+        0.11
+      ],
+      "renderer_bounds_min": [
+        -0.16,
+        -1.35,
+        -0.165
+      ],
+      "renderer_bounds_max": [
+        0.135,
+        0.13,
+        0.11
+      ]
+    },
+    {
+      "member_id": "moonglow_vfx",
+      "card_id": "SC3-DA-014",
+      "kind": "vfx",
+      "package_type": "vfx_effect",
+      "file": "moonglow_vfx.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "world_pass_direct"
+      ],
+      "renderer_refs": [
+        "renderer.mbt:2478"
+      ],
+      "size_bytes": 11548,
+      "sha256": "fc802b08112db4e7b50ca176f0b89b562f0d28222289522fbc8fbd1f52f3c611",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 218,
+      "triangles": 432,
+      "triangle_budget": 480,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.5,
+        -0.5,
+        -0.105
+      ],
+      "world_bounds_max": [
+        0.5,
+        0.5,
+        0.105
+      ],
+      "renderer_bounds_min": [
+        -0.5,
+        -0.5,
+        -0.105
+      ],
+      "renderer_bounds_max": [
+        0.5,
+        0.5,
+        0.105
+      ]
+    },
+    {
+      "member_id": "shrine_beacon",
+      "card_id": "SC3-DA-015",
+      "kind": "vfx",
+      "package_type": "vfx_effect",
+      "file": "shrine_beacon.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 4656,
+      "sha256": "8c1c588f293204d98a17a5587c8cdef92ef01c6bb2d420e903cc1aa0fca48803",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 88,
+      "triangles": 52,
+      "triangle_budget": 120,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.36,
+        -0.6,
+        -0.36
+      ],
+      "world_bounds_max": [
+        0.36,
+        0.6,
+        0.36
+      ],
+      "renderer_bounds_min": [
+        -0.36,
+        -0.6,
+        -0.36
+      ],
+      "renderer_bounds_max": [
+        0.36,
+        0.6,
+        0.36
+      ]
+    },
+    {
+      "member_id": "crystal_resonance",
+      "card_id": "SC3-DA-016",
+      "kind": "vfx",
+      "package_type": "vfx_effect",
+      "file": "crystal_resonance.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 7032,
+      "sha256": "07ba7cf18e16903173f9fa480b7a7fcadb6501cd78cba6cc3609c56bf55e149c",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 153,
+      "triangles": 56,
+      "triangle_budget": 64,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.335,
+        -0.14,
+        -0.294808
+      ],
+      "world_bounds_max": [
+        0.335,
+        0.14,
+        0.294808
+      ],
+      "renderer_bounds_min": [
+        -0.335,
+        -0.14,
+        -0.294808
+      ],
+      "renderer_bounds_max": [
+        0.335,
+        0.14,
+        0.294808
+      ]
+    },
+    {
+      "member_id": "lunar_spell_vfx",
+      "card_id": "SC3-DA-017",
+      "kind": "vfx",
+      "package_type": "vfx_effect",
+      "file": "lunar_spell_vfx.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "world_pass_direct"
+      ],
+      "renderer_refs": [
+        "renderer.mbt:2477"
+      ],
+      "size_bytes": 97304,
+      "sha256": "2fead117973c88d857f7de0767311bcdf835530dbb6bfc974222ddc2a4d9b87c",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 2056,
+      "triangles": 3684,
+      "triangle_budget": 4200,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.212271,
+        -0.210731,
+        -0.498343
+      ],
+      "world_bounds_max": [
+        0.212271,
+        0.210731,
+        0.498343
+      ],
+      "renderer_bounds_min": [
+        -0.212271,
+        -0.210731,
+        -0.498343
+      ],
+      "renderer_bounds_max": [
+        0.212271,
+        0.210731,
+        0.498343
+      ]
+    },
+    {
+      "member_id": "solar_spell_vfx",
+      "card_id": "SC3-DA-018",
+      "kind": "vfx",
+      "package_type": "vfx_effect",
+      "file": "solar_spell_vfx.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "wired_live_draw",
+      "renderer_passes": [
+        "world_pass_direct"
+      ],
+      "renderer_refs": [
+        "renderer.mbt:2476"
+      ],
+      "size_bytes": 97308,
+      "sha256": "a83cbe704f2edb20bfbf0c7fefd01e236cd18b0fbeb6fe6787295f6791370a2b",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 2056,
+      "triangles": 3684,
+      "triangle_budget": 4200,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.197369,
+        -0.192996,
+        -0.498173
+      ],
+      "world_bounds_max": [
+        0.197369,
+        0.192996,
+        0.498173
+      ],
+      "renderer_bounds_min": [
+        -0.197369,
+        -0.192996,
+        -0.498173
+      ],
+      "renderer_bounds_max": [
+        0.197369,
+        0.192996,
+        0.498173
+      ]
+    },
+    {
+      "member_id": "ambient_motes",
+      "card_id": "SC3-DA-019",
+      "kind": "vfx",
+      "package_type": "vfx_effect",
+      "file": "ambient_motes.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 3980,
+      "sha256": "66cf037ae6d95aacea9cf1a254bb9ea7e45fbc514a23a17a702fc8b382514dde",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 72,
+      "triangles": 36,
+      "triangle_budget": 48,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.22,
+        -0.105,
+        -0.045
+      ],
+      "world_bounds_max": [
+        0.22,
+        0.1,
+        0.045
+      ],
+      "renderer_bounds_min": [
+        -0.22,
+        -0.105,
+        -0.045
+      ],
+      "renderer_bounds_max": [
+        0.22,
+        0.1,
+        0.045
+      ]
+    },
+    {
+      "member_id": "water_splash",
+      "card_id": "SC3-DA-019",
+      "kind": "vfx",
+      "package_type": "vfx_effect",
+      "file": "water_splash.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 3716,
+      "sha256": "076d76c79a5e15acd1d66438148bfb5166e24d8cac2aa025aa105133c8ca6504",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 64,
+      "triangles": 40,
+      "triangle_budget": 64,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.24,
+        -0.06,
+        -0.24
+      ],
+      "world_bounds_max": [
+        0.24,
+        0.06,
+        0.24
+      ],
+      "renderer_bounds_min": [
+        -0.24,
+        -0.06,
+        -0.24
+      ],
+      "renderer_bounds_max": [
+        0.24,
+        0.06,
+        0.24
+      ]
+    },
+    {
+      "member_id": "weather_rain",
+      "card_id": "SC3-DA-019",
+      "kind": "vfx",
+      "package_type": "vfx_effect",
+      "file": "weather_rain.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 3980,
+      "sha256": "cf4221a8bd8c4fe845271e8deb8b51131df36fd17b152d4ed91d970f5f593017",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 72,
+      "triangles": 36,
+      "triangle_budget": 48,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.155,
+        -0.165,
+        -0.015
+      ],
+      "world_bounds_max": [
+        0.155,
+        0.165,
+        0.015
+      ],
+      "renderer_bounds_min": [
+        -0.155,
+        -0.165,
+        -0.015
+      ],
+      "renderer_bounds_max": [
+        0.155,
+        0.165,
+        0.015
+      ]
+    },
+    {
+      "member_id": "weather_snow",
+      "card_id": "SC3-DA-019",
+      "kind": "vfx",
+      "package_type": "vfx_effect",
+      "file": "weather_snow.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 3984,
+      "sha256": "1433321b8617c699e20a8956b4b042028647967c4f4e512a235964daeb50bd3e",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 72,
+      "triangles": 36,
+      "triangle_budget": 48,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.18,
+        -0.08,
+        -0.03
+      ],
+      "world_bounds_max": [
+        0.18,
+        0.08,
+        0.03
+      ],
+      "renderer_bounds_min": [
+        -0.18,
+        -0.08,
+        -0.03
+      ],
+      "renderer_bounds_max": [
+        0.18,
+        0.08,
+        0.03
+      ]
+    },
+    {
+      "member_id": "mining_hit_feedback",
+      "card_id": "SC3-DA-020",
+      "kind": "vfx",
+      "package_type": "vfx_effect",
+      "file": "mining_hit_feedback.glb",
+      "origin_rule": "geometric_center",
+      "status": "passed",
+      "issues": [],
+      "renderer_status": "loaded_unwired",
+      "renderer_passes": [],
+      "renderer_refs": [],
+      "size_bytes": 8956,
+      "sha256": "77f281a6e80c7933b595bc839625f4f1705abb35a0a4fec114a7f73ab815bb87",
+      "meshes": 1,
+      "nodes": 1,
+      "primitives": 1,
+      "vertices": 201,
+      "triangles": 88,
+      "triangle_budget": 96,
+      "color0_primitives": 1,
+      "ushort_compatible": true,
+      "world_bounds_min": [
+        -0.204706,
+        -0.15,
+        -0.204706
+      ],
+      "world_bounds_max": [
+        0.204706,
+        0.15,
+        0.204706
+      ],
+      "renderer_bounds_min": [
+        -0.204706,
+        -0.15,
+        -0.204706
+      ],
+      "renderer_bounds_max": [
+        0.204706,
+        0.15,
+        0.204706
+      ]
+    }
+  ]
+}

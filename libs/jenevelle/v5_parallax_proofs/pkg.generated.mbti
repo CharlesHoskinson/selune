@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v5_parallax_proofs"
+
+// Values
+pub fn chunk_strip_offset_checked(Int32, Int32, Int32) -> (Bool, Int32, Int32, Int32)
+
+pub fn euclidean_div_mod_checked(Int32, Int32) -> (Bool, Int32, Int32)
+
+pub fn foreground_depth_and_margin_valid(Bool, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn inclusive_chunk_window_checked(Int32, Int32, Int32, Int32) -> (Bool, Int32, Int32)
+
+pub fn max_window_capacity_checked(Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn strip_chunk_divisible(Int32, Int32) -> Bool
+
+pub fn window_fits_capacity(Int32, Int32, Int32) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

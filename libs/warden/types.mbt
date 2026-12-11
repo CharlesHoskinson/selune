@@ -54,6 +54,13 @@ pub(all) struct Finding {
 pub(all) struct HostSnapshot {
   stop_flag_present : Bool
   scratch_used_pct : Int
+  /// Probed RAM-scratch path (host policy: SELUNE_WARDEN_SCRATCH_DIR, default /mnt/ai-scratch).
+  scratch_path : String
+  /// Device of the probed scratch path as "major:minor", or "absent" / "unknown".
+  scratch_device : String
+  /// Non-empty when the scratch path could not be measured (relative override,
+  /// missing configured path, statvfs failure); reported as a HIGH.
+  scratch_probe_error : String
   tmp_used_mib : Int
   shm_used_mib : Int
   worktree_count : Int
@@ -66,6 +73,9 @@ pub fn HostSnapshot::clean() -> HostSnapshot {
   {
     stop_flag_present: false,
     scratch_used_pct: 10,
+    scratch_path: "/mnt/ai-scratch",
+    scratch_device: "absent",
+    scratch_probe_error: "",
     tmp_used_mib: 64,
     shm_used_mib: 32,
     worktree_count: 1,

@@ -1,0 +1,15 @@
+{
+  "name": "jenevelle-v5-qa",
+  "version": "5.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared strict-CSP browser QA harness, loopback content-addressed server, and Brotli q11/w22 loader budget verifier for Jenevelle v5 (reuses pre-installed system Playwright without downloading redundant browsers).",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "server": "node server.mjs",
+    "loader-budget": "node loader-budget.mjs --check SWB5-124",
+    "loader-budget:browser": "node loader-budget.mjs --check SWB5-124 --with-browser"
+  }
+}

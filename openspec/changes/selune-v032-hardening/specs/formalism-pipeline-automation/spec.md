@@ -2,7 +2,7 @@
 
 ## ADDED Requirements
 
-### Requirement V032-H-039: Proof mirror auto-registration
+### Requirement: V032-H-039 Proof mirror auto-registration
 
 When checking a proof-enabled module, Warden SHALL fail on a missing scope declaration or on a production mirror whose normalized body digest differs.
 
@@ -22,7 +22,7 @@ Evidence ceiling L0. REC-P0-01 and M-05. libs/warden/checks.mbt:4695; libs/carda
 
 Normalization uses the parsed function body. Strip comments and source positions. Emit the ordered syntax tokens with length prefixes before hashing. Preserve literals, operators and identifiers. Reject parse failures and ambiguous symbols.
 
-### Requirement V032-H-040: Manifest-driven negative invariants
+### Requirement: V032-H-040 Manifest-driven negative invariants
 
 When qualifying a cryptographic package, Warden SHALL enforce its versioned manifest for secret API exposure, error propagation, workspace residency, retry behavior and bounds-safe public types.
 
@@ -40,7 +40,7 @@ Evidence ceiling L0. REC-P0-02, Audit 01 item 5 and C03-R4. libs/warden/checks.m
 - **WHEN** Warden runs the matching gate for each fixture
 - **THEN** the corresponding WD-API-001, WD-ERR-001, WD-ARENA-001, WD-CAG-006 or manifest/type guard rejects each defect
 
-### Requirement V032-H-041: Bounded protocol controls
+### Requirement: V032-H-041 Bounded protocol controls
 
 When a change affects stateful FFI, durable custody or worker ownership, the formal gate SHALL run its pinned safe model and demonstrate a deterministic control counterexample within five transitions with reachable action witnesses.
 
@@ -58,7 +58,7 @@ Evidence ceiling L1. REC-P0-03. spec/CustodyWalAnchor.qnt; spec/VaultSplitFfiPro
 - **WHEN** the gate evaluates the model result
 - **THEN** the gate rejects release and records the missing, failed or inconclusive check
 
-### Requirement V032-H-042: Unified compiled CT checks
+### Requirement: V032-H-042 Unified compiled CT checks
 
 When qualifying a native secret path, the release SHALL apply a manifest-selected policy to GCC assembly, Clang assembly, LLVM IR and the exact linked disassembly with distinct stage results.
 
@@ -84,7 +84,7 @@ Trace. selune ct-gate runs all four declared lanes. A missing tool or result fai
 - **WHEN** a qualification fixture omits a tool, skips a declared stage or returns nonzero
 - **THEN** the command fails closed and emits no passing gate receipt
 
-### Requirement V032-H-043: Pre-cut benchmark provenance
+### Requirement: V032-H-043 Pre-cut benchmark provenance
 
 When cutting a release candidate, the benchmark gate SHALL require clean execution-tree identity, pinned executable inputs and library digests, compiler and linker flags, and explicit dispatch and blinding posture.
 
@@ -106,7 +106,7 @@ Trace. WD-BENCH-001 enforces receipt provenance together with H-044 fanout check
 
 WD-BENCH-001 requires declared build, library, flags, hardware and executable identities on every receipt. A missing mandatory probe blocks the cut. A scope-specific optional observation may be unavailable only when predeclared and excluded from any dependent claim.
 
-### Requirement V032-H-044: Receipt-derived values and digests
+### Requirement: V032-H-044 Receipt-derived values and digests
 
 When publishing release evidence, the release gate SHALL compare tagged metrics and receipt digests in every declared consumer with the canonical artifact-derived lock.
 
@@ -124,7 +124,7 @@ Evidence ceiling L0. REC-P0-05. libs/warden/checks.mbt:3424; libs/silverfire_cat
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** a stale value, stale digest, missing consumer or denominator mismatch blocks publication
 
-### Requirement V032-H-045: Release graph and documentation integrity
+### Requirement: V032-H-045 Release graph and documentation integrity
 
 When assembling a release, Warden SHALL check tracked document links, graph and ontology coverage, source freshness and the Diátaxis rules for published manuals.
 
@@ -148,7 +148,7 @@ Evidence ceiling L0. REC-P0-06. docs/architecture/selune-ontology.json; docs/dia
 - **WHEN** the gate checks generated sources and tracked outputs
 - **THEN** every referenced package and document resolves, the graph identifies the latest structural input, and total tracked graph output is at most 15 MiB
 
-### Requirement V032-H-046: Evidence ceiling and permanent scope
+### Requirement: V032-H-046 Evidence ceiling and permanent scope
 
 When a release evidence ledger changes, the release gate SHALL reject changes to the status, scope or owner of a permanent NonUpgradableEvidence row and reject native implementation claims above L2.
 

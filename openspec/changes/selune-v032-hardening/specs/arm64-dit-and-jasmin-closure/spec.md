@@ -2,7 +2,7 @@
 
 ## ADDED Requirements
 
-### Requirement V032-H-022: ARM64 DIT ownership
+### Requirement: V032-H-022 ARM64 DIT ownership
 
 When qualifying the ARM64 accelerated signing route, Silverfire SHALL enter one verified DIT scope at the outer signing frame, hold it for the full declared secret region and restore the caller's prior DIT state on every exit.
 
@@ -20,7 +20,7 @@ Evidence ceiling L2. F-J03. libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c:144,17
 - **WHEN** the linked instruction and lifecycle checks run
 - **THEN** the checks block the accelerated route
 
-### Requirement V032-H-023: Generated manifest and build flags
+### Requirement: V032-H-023 Generated manifest and build flags
 
 When regenerating the native manifest, the release SHALL pin all transitive build inputs, confirm the shipped link closure and run the declared ARM64 and x86-64 safety checks with complete scoped flags.
 
@@ -44,7 +44,7 @@ Evidence ceiling L0. F-J01/F02/F04/F05/F06/F07. libs/crypto_jasmin/gen/JASMIN-MA
 - **WHEN** a qualification test supplies a different transitive build input
 - **THEN** the manifest check fails before qualification. Link closure and architecture-specific safety flags are verified separately
 
-### Requirement V032-H-024: JasminSf002 cross-host reproducibility
+### Requirement: V032-H-024 JasminSf002 cross-host reproducibility
 
 When both qualification hosts rebuild from identical pinned inputs, the build SHALL produce byte-identical output for every declared Jasmin assembly target.
 
@@ -64,7 +64,7 @@ Evidence ceiling L0. REC-P1-01. openspec/changes/selune-jasmin-silverfire/obliga
 
 Closure target. openspec/changes/selune-jasmin-silverfire/obligations.mars / JasminSf002. The owning change records closure after scoped evidence qualifies.
 
-### Requirement V032-H-025: JasminSf018 linked relational checks
+### Requirement: V032-H-025 JasminSf018 linked relational checks
 
 When admitting a native release candidate under the scoped relational gate, the release SHALL require passing control-flow, address and erasure results bound to the shipped linked artifacts and reject unsupported, timeout and unknown outcomes.
 
@@ -90,7 +90,7 @@ Evidence ceiling L2. REC-P1-02 and C04-R04. openspec/changes/selune-jasmin-silve
 
 Closure target. openspec/changes/selune-jasmin-silverfire/obligations.mars / JasminSf018. The owning change records closure after scoped evidence qualifies.
 
-### Requirement V032-H-026: ARM64 performance attribution
+### Requirement: V032-H-026 ARM64 performance attribution
 
 When reporting a latency change from DIT scope consolidation, the benchmark SHALL isolate the scope change under matching build, dispatch and workload conditions.
 

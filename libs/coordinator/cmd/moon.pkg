@@ -1,0 +1,6 @@
+pkgtype(kind: "executable")
+
+import {
+  "hoskinson/selune_coordinator" @coord,
+  "moonbitlang/core/env",
+}

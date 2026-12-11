@@ -1,0 +1,384 @@
+{
+  "schema_version": "jenevelle.worker_receipt.v4",
+  "run_id": "jenevelle-v4-impl-20261206",
+  "task_id": "V4-N08-BLENDER",
+  "remediation_task_id": "R2-N08-PROFILE",
+  "closes_audit_finding": "R1-M02",
+  "cell_id": "worker-08",
+  "capability": "blender-authoring-jobs",
+  "profile_id": "blender-5.3.0-odin-release",
+  "blender_5_2_lts_status": "unknown",
+  "requirements": [
+    "SWB4-201",
+    "SWB4-202",
+    "SWB4-203",
+    "SWB4-204",
+    "SWB4-205",
+    "SWB4-206"
+  ],
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "compatibility_claims": {
+    "blender-5.3.0-odin-release": {
+      "profile_role": "active_verified_release",
+      "host": "odin",
+      "blender_version": "5.3.0",
+      "blender_build_hash": "02f0899d78e3",
+      "blender_binary_sha256": "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
+      "slotted_action_api": "action -> layer -> strip -> channelbag",
+      "gltf_validator_version": "2.0.0-dev.3.10",
+      "design_ref": "openspec/changes/jenevelle-v4/design.md#blender-jobs-export-and-publication",
+      "verdict": "passed"
+    },
+    "blender-5.2-lts-baseline": {
+      "profile_role": "separate_compatibility_target",
+      "blender_version": "5.2 LTS",
+      "verdict": "unknown",
+      "run_state": "NEEDS-RUN",
+      "conflated_with_active_profile": false,
+      "note": "Separate compatibility target declared in openspec/changes/jenevelle-v4/design.md; unverified on hosts without Blender 5.2 LTS installed."
+    }
+  },
+  "host_tool_pin": {
+    "host": "odin",
+    "profile_id": "blender-5.3.0-odin-release",
+    "blender_executable": "/home/charl/.local/bin/blender",
+    "blender_resolved_path": "/home/charl/.local/opt/blender-5.3.0-linux-x64/blender",
+    "blender_version": "5.3.0",
+    "blender_build_hash": "02f0899d78e3",
+    "blender_build_branch": "blender-v5.3-release",
+    "blender_build_date": "2026-11-10",
+    "blender_binary_sha256": "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
+    "slotted_action_api": "action -> layer -> strip -> channelbag",
+    "gltf_validator_version": "2.0.0-dev.3.10",
+    "memory_cap": "systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=2G",
+    "blender_headless_flags": [
+      "--background",
+      "--factory-startup",
+      "--python-exit-code",
+      "1"
+    ],
+    "node_version": "v26.13.1",
+    "drwatt_version": "0.3.0"
+  },
+  "commands_run": [
+    {
+      "cmd": "systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=2G -- /home/charl/.local/bin/blender --version",
+      "exit_code": 0
+    },
+    {
+      "cmd": "node /home/charl/code/jenevelle-threejs/v4-integration/tools/jenevelle-v4-blender/jobs/run_job.mjs build-fixtures",
+      "exit_code": 0
+    },
+    {
+      "cmd": "drwatt version",
+      "exit_code": 0,
+      "output_summary": "Release: 0.3.0 (revision 852be898b99f5d265ee967272c315d19572f2738, Dirty: no)"
+    },
+    {
+      "cmd": "drwatt validate",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed",
+      "output_summary": "Validated 74 requirements."
+    },
+    {
+      "cmd": "drwatt ears --strict",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed",
+      "output_summary": "74 requirements, 0 with defects (0 defects, 0 warnings)"
+    },
+    {
+      "cmd": "./bin/selune mars check openspec/changes/jenevelle-v4/obligations_v4.mars --fresh",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration",
+      "exit_code": 0,
+      "verdict": "passed",
+      "output_summary": "OK module=JenevelleV4 rows=106 diagnostics=0 stale_sources=0"
+    },
+    {
+      "cmd": "bash checks/requirement blender-authoring-jobs SWB4-201",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement blender-authoring-jobs SWB4-202",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement blender-authoring-jobs SWB4-203",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement blender-authoring-jobs SWB4-204",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement blender-authoring-jobs SWB4-205",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement blender-authoring-jobs SWB4-206",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement blender-authoring-jobs SWB4-999",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 64,
+      "expected_nonzero_refusal": true
+    }
+  ],
+  "positive_controls": [
+    {
+      "id": "SWB4-201",
+      "verdict": "passed",
+      "profile_id": "blender-5.3.0-odin-release",
+      "blender_5_2_lts_status": "unknown",
+      "description": "Validated approved named profile blender-5.3.0-odin-release (Blender 5.3.0 binary SHA-256, 8 pinned scripts, separate blender-5.2-lts-baseline compatibility status='unknown'), referenced asset SHA-256, and scene spec input_digest; produced deeply frozen job envelope.",
+      "input_digest": "sha256:e0b0489972ea0dcc59b4a9208f094ade7d83dba9ba3888a0cf504964bbd5df19"
+    },
+    {
+      "id": "SWB4-202",
+      "verdict": "passed",
+      "description": "Executed real headless Blender 5.3.0 twice in fresh isolated workspaces with seed 42; canonical scene meta JSON, canonical GLB digest, and raw GLB bytes matched byte-for-byte.",
+      "canonical_meta_sha256": "e5da48d1c182de7c9427af045d343fa125581081e16372a128f9bc3fc8645020",
+      "canonical_glb_sha256": "6944050ee4269eab7eacc5b7dbaf61f56bce7003d4c27e8048ab22d5975663e3",
+      "glb_raw_byte_identical": true
+    },
+    {
+      "id": "SWB4-203",
+      "verdict": "passed",
+      "description": "Authored slotted Action Act_WalkCycle01 (clip_id walk_cycle_01) with 4 slots (OBRigPrimary, OBRigSecondary with disjoint rig channels, plus equal-display-name OBSharedTarget and CASharedTarget), saved .blend, reopened in fresh Blender 5.3.0, verified strictly via action -> layer -> strip -> channelbag(slot)."
+    },
+    {
+      "id": "SWB4-204",
+      "verdict": "passed",
+      "description": "Settled active job attempt 1 (cancellation_epoch 0) once into publish dir and rejected duplicate settlement with attempt_already_terminal."
+    },
+    {
+      "id": "SWB4-205",
+      "verdict": "passed",
+      "description": "Separated read-only Blender API and .blend inspection (verified zero filesystem mutation and job_created=false) from allowlisted pinned authoring execution in isolated work dir."
+    },
+    {
+      "id": "SWB4-206",
+      "verdict": "passed",
+      "description": "Observed real Blender 5.3.0 non-zero exit (1) from induced stage_export failure after staging .blend, settled single terminal failure with stage='export', reason, and 0 partial published files, then cleanly retried as attempt 2 in a fresh staging dir and published."
+    }
+  ],
+  "negative_controls": [
+    {
+      "id": "SWB4-201-neg-asset-mismatch",
+      "verdict": "passed",
+      "error_code": "identity_failure",
+      "blender_spawned": false
+    },
+    {
+      "id": "SWB4-201-neg-malformed-unversioned-spec",
+      "verdict": "passed",
+      "error_code": "validation_failure",
+      "blender_spawned": false
+    },
+    {
+      "id": "SWB4-201-neg-tampered-blender-sha256",
+      "verdict": "passed",
+      "error_code": "identity_failure",
+      "blender_spawned": false
+    },
+    {
+      "id": "SWB4-202-neg-headless-ui-operator-context",
+      "verdict": "passed",
+      "failed_stage": "bake",
+      "reason": "Operator bpy.ops.view3d.view_selected.poll() Expected a view3d region",
+      "published_files": 0
+    },
+    {
+      "id": "SWB4-202-neg-different-seed-divergence",
+      "verdict": "passed",
+      "seed_a": 42,
+      "seed_b": 43,
+      "meta_digest_changed": true,
+      "glb_digest_changed": true
+    },
+    {
+      "id": "SWB4-203-neg-display-name-flatten-collision",
+      "verdict": "passed",
+      "error_code": "slot_display_name_collision",
+      "flattened_name": "SharedTarget",
+      "colliding_slots": ["CASharedTarget", "OBSharedTarget"]
+    },
+    {
+      "id": "SWB4-203-neg-unbound-slot",
+      "verdict": "passed",
+      "error_code": "unbound_action_slot"
+    },
+    {
+      "id": "SWB4-203-neg-missing-slot",
+      "verdict": "passed",
+      "error_code": "missing_action_slot"
+    },
+    {
+      "id": "SWB4-203-neg-mismatched-clip-id",
+      "verdict": "passed",
+      "error_code": "clip_id_mismatch"
+    },
+    {
+      "id": "SWB4-204-neg-cancelled-inflight-late-finish",
+      "verdict": "passed",
+      "rejection_code": "stale_cancellation_epoch",
+      "published_files": 0
+    },
+    {
+      "id": "SWB4-204-neg-superseded-attempt-late-finish",
+      "verdict": "passed",
+      "rejection_code": "stale_attempt_superseded"
+    },
+    {
+      "id": "SWB4-204-neg-stale-epoch-on-active-attempt",
+      "verdict": "passed",
+      "rejection_code": "stale_cancellation_epoch"
+    },
+    {
+      "id": "SWB4-205-neg-inspection-launch-script",
+      "verdict": "passed",
+      "error_code": "inspection_boundary_refusal",
+      "job_created": false,
+      "blender_spawned": false
+    },
+    {
+      "id": "SWB4-205-neg-inspection-inline-exec",
+      "verdict": "passed",
+      "error_code": "inspection_boundary_refusal",
+      "job_created": false,
+      "blender_spawned": false
+    },
+    {
+      "id": "SWB4-205-neg-unapproved-and-tampered-scripts",
+      "verdict": "passed",
+      "error_codes": [
+        "unapproved_script_refused",
+        "script_digest_mismatch"
+      ],
+      "blender_spawned": false
+    },
+    {
+      "id": "SWB4-206-neg-late-success-after-failure",
+      "verdict": "passed",
+      "rejection_code": "attempt_already_terminal",
+      "attempt1_status_preserved": "settled_failed"
+    }
+  ],
+  "downstream_handoff_fixtures": {
+    "asymmetric_rig.blend": {
+      "path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.blend",
+      "sha256": "364d11c9e740bc2c0b94b27e9ec7c25bb69c432155e82c5d7c5e38014bf2fcf8"
+    },
+    "asymmetric_rig.glb": {
+      "path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb",
+      "sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+      "canonical_glb_sha256": "6944050ee4269eab7eacc5b7dbaf61f56bce7003d4c27e8048ab22d5975663e3"
+    },
+    "asymmetric_rig_meta.json": {
+      "path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig_meta.json",
+      "sha256": "e5da48d1c182de7c9427af045d343fa125581081e16372a128f9bc3fc8645020"
+    },
+    "fixture_manifest.json": {
+      "path": "tools/jenevelle-v4-blender/jobs/fixtures/fixture_manifest.json",
+      "sha256": "23d17cdb8cf847bd0361a7f616e3a88bee57dd70092ebec990d2f986450f1fa1"
+    }
+  },
+  "files_written": [
+    {
+      "path": "openspec/changes/jenevelle-v4/checks/acceptance/blender-authoring-jobs",
+      "sha256": "29b9254d9b1b3efa2a108691edb6ba8680f7d474e684fa32551490453c1f687e"
+    },
+    {
+      "path": "openspec/changes/jenevelle-v4/design.md",
+      "sha256": "0edfcbd535b1cd3055afc08bfe4fd35b0112b00c1bf4c749930c2cb68eb46a8d"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/assets/asymmetric_rig_palette.json",
+      "sha256": "8917af50c84aadd19206cd1a4aa5e13753fed25873700966763a7716a0331a39"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/canonicalize.mjs",
+      "sha256": "bc0c5fe6a3499ced1c5202e127109fc81e2ff5f02740ca57bf08ac21ca3a0510"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.blend",
+      "sha256": "364d11c9e740bc2c0b94b27e9ec7c25bb69c432155e82c5d7c5e38014bf2fcf8"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb",
+      "sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig_meta.json",
+      "sha256": "e5da48d1c182de7c9427af045d343fa125581081e16372a128f9bc3fc8645020"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/fixtures/fixture_manifest.json",
+      "sha256": "23d17cdb8cf847bd0361a7f616e3a88bee57dd70092ebec990d2f986450f1fa1"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/job_state.mjs",
+      "sha256": "8ab20807899b4dbf25df3e6c72674bfaef571700e255c3de2f5343728578ea91"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/profile.json",
+      "sha256": "b18abfa80a1292d1070d16d6508bbfd6a15150d04e0fabaa0787dbf35e7821f8"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/run_job.mjs",
+      "sha256": "1162161bc3c8407aa9c65cfa6eb2c532aee517f70838a9ae082b338bb587e19a"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/scene_spec_fixture.json",
+      "sha256": "ed1c4b21a4f5ae0773cbd6811092631d60c5620beff2a8db1dac84d61d34ebc9"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/scripts/author_pipeline.py",
+      "sha256": "02d833670085566649754f2d8b21ae3264138a23895af2d47f624e533e450cdd"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/scripts/inspect_blend.py",
+      "sha256": "aa3fa61665544866d9ecd416f3ba9c92130597c912767be0374846b2b7c2ca35"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/scripts/stage_animate.py",
+      "sha256": "ce1b9c9d8435389d2ab14820e033d5614256b4a0cca96528a9cf992a01fa22cd"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/scripts/stage_bake.py",
+      "sha256": "70f540121034c1f018a6dfd4a9aa8720f09cab2d8d10210161ef89615977205d"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/scripts/stage_build.py",
+      "sha256": "fd4c2468e6090b3ae952bb17c3f07a9f06937929aa36eeec394d9dcee0efba05"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/scripts/stage_export.py",
+      "sha256": "e262cced422c7e08f68cf7672b71f280b35e6bde26725da65ff98b99f9e29359"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/scripts/stage_rig.py",
+      "sha256": "9e23f351feacfbd11f42b51e73c19c29bf5a717d3a9c7ded4fffad981c25f699"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/jobs/scripts/verify_slotted_reopen.py",
+      "sha256": "8579100a0804b4949875b958aae3a613340779fa55e6e7d9dfc09ede6967e628"
+    }
+  ],
+  "open_items": []
+}

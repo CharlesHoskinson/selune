@@ -1,0 +1,161 @@
+{
+  "schema_version": "jenevelle-v4-shot-brief/1.0.0",
+  "shot_id": "shot-brief-01",
+  "frozen": true,
+  "title": "Biped Asymmetric Walk Cycle Reference Shot",
+  "scene_revision": "rev-0001",
+  "clip_id": "walk_cycle_01",
+  "sample_rate": {
+    "num": 24,
+    "den": 1
+  },
+  "rate": {
+    "num": 24,
+    "den": 1
+  },
+  "frame_count": 24,
+  "duration_seconds": {
+    "num": 1,
+    "den": 1
+  },
+  "seed": 42,
+  "criteria_version": "1.0.0",
+  "coordinate_system": "gltf-y-up-meters",
+  "task_declaration": {
+    "primary_goal": "locomotion-gait-cycle",
+    "constraints": [
+      "camera-framing-continuity",
+      "spacing-curve-fidelity",
+      "blocking-to-polish-gates",
+      "blender-reimport-parity",
+      "browser-capture-sheet"
+    ],
+    "intent_tags": [
+      "locomotion",
+      "walk-cycle",
+      "camera-constraint",
+      "loop-continuity",
+      "contact-sheet"
+    ]
+  },
+  "beats": [
+    {
+      "beat_id": "beat-01-contact-left",
+      "label": "Left Heel Contact",
+      "start_frame": 0,
+      "end_frame": 5,
+      "start_time": { "num": 0, "den": 24 },
+      "end_time": { "num": 5, "den": 24 },
+      "staged_intent": "Establish forward weight transfer with clear left heel plant and asymmetric arm counter-swing.",
+      "required_checkpoints": ["BlockingApproved", "SplineApproved", "PolishApproved"]
+    },
+    {
+      "beat_id": "beat-02-passing-left",
+      "label": "Left Support Passing Pose",
+      "start_frame": 6,
+      "end_frame": 11,
+      "start_time": { "num": 6, "den": 24 },
+      "end_time": { "num": 11, "den": 24 },
+      "staged_intent": "Hold planted left stance with zero slip while hips reach peak elevation and right knee drives through.",
+      "required_checkpoints": ["BlockingApproved", "SplineApproved", "PolishApproved"]
+    },
+    {
+      "beat_id": "beat-03-contact-right",
+      "label": "Right Heel Contact",
+      "start_frame": 12,
+      "end_frame": 17,
+      "start_time": { "num": 12, "den": 24 },
+      "end_time": { "num": 17, "den": 24 },
+      "staged_intent": "Mirror weight transfer onto right stance while maintaining consistent screen-left-to-right silhouette.",
+      "required_checkpoints": ["BlockingApproved", "SplineApproved", "PolishApproved"]
+    },
+    {
+      "beat_id": "beat-04-passing-right-loop",
+      "label": "Right Passing and Seamless Loop Close",
+      "start_frame": 18,
+      "end_frame": 23,
+      "start_time": { "num": 18, "den": 24 },
+      "end_time": { "num": 23, "den": 24 },
+      "staged_intent": "Close gait cycle smoothly back into frame 0 pose and velocity without loop seam pop.",
+      "required_checkpoints": ["BlockingApproved", "SplineApproved", "PolishApproved"]
+    }
+  ],
+  "camera_bookmark": {
+    "bookmark_id": "cam-three-quarter-track-01",
+    "projection": "perspective",
+    "focal_length_mm": 50.0,
+    "sensor_width_mm": 36.0,
+    "near_m": 0.1,
+    "far_m": 100.0,
+    "position_m": [3.2, 1.45, 4.1],
+    "target_m": [0.0, 0.95, 0.0],
+    "up": [0.0, 1.0, 0.0],
+    "screen_direction": "left-to-right",
+    "subject_bounds_ndc": {
+      "min_x": -0.65,
+      "max_x": 0.65,
+      "min_y": -0.82,
+      "max_y": 0.82
+    },
+    "headroom_ratio_min": 0.08
+  },
+  "thresholds": {
+    "sample_interval": {
+      "num": 1,
+      "den": 24,
+      "unit": "s"
+    },
+    "max_velocity_mps": 6.0,
+    "max_acceleration_mps2": 35.0,
+    "max_jerk_mps3": 180.0,
+    "max_foot_slide_mps": 0.04,
+    "max_ground_penetration_m": 0.005,
+    "max_root_drift_m": 0.02,
+    "max_loop_discontinuity_m": 0.008,
+    "max_loop_rotation_discontinuity_deg": 1.5,
+    "max_pose_reduction_error_mm": 4.0,
+    "max_silhouette_iou_drift": 0.05
+  },
+  "optional_providers": {
+    "interchange_schema": "jenevelle-v4-interchange-clip/1.0.0",
+    "enabled_profiles": [
+      "local-normalized-mocap-stub"
+    ],
+    "requests": [
+      {
+        "provider_id": "local-normalized-mocap-stub",
+        "capability": "motion-interchange",
+        "optional": true,
+        "fallback_skill": "mocap-cleanup-retarget"
+      },
+      {
+        "provider_id": "external-cloud-autorig-v1",
+        "capability": "auto-rigging",
+        "optional": true,
+        "fallback_skill": "rig-and-skin"
+      }
+    ]
+  },
+  "review_policy": {
+    "stages": [
+      "Draft",
+      "BlockingApproved",
+      "SplineApproved",
+      "PolishApproved"
+    ],
+    "require_human_approval": true,
+    "intervention_ceiling_candidate": 2,
+    "evidence_vocabulary": [
+      "proved",
+      "passed",
+      "failed",
+      "disproved",
+      "counterexample",
+      "timeout",
+      "unknown",
+      "unsupported",
+      "cancelled",
+      "tool-error"
+    ]
+  }
+}

@@ -1,0 +1,183 @@
+{
+  "schema_version": "jenevelle-v4-workflow-evidence/1.0.0",
+  "shot_id": "shot-ten-sec-01",
+  "title": "Ten-Second Walk Turn and Stop Review Fixture",
+  "scene_revision": "rev-0001",
+  "artifact_digest": "sha256:4a91f0c82e7b1c5d6390b21a7c4e8d3f2b6a910e5d7c4a3b2e1f0987654321ab",
+  "clip_id": "walk_turn_stop_10s",
+  "sample_rate": {
+    "num": 24,
+    "den": 1
+  },
+  "frame_count": 240,
+  "duration_seconds": {
+    "num": 10,
+    "den": 1
+  },
+  "criteria_version": "1.0.0",
+  "fixture_scope": "pinned-fixture:shot-ten-sec-01 (240 frames @ 24/1 fps, rev-0001, criteria 1.0.0)",
+  "evidence_tier": "L0",
+  "technical_checks": [
+    {
+      "check_id": "TC-01",
+      "skill": "anim-locomotion",
+      "stage": "BlockingApproved",
+      "criterion_id": "CRIT-LOCO-01",
+      "metric": "foot_contact_slide_mps",
+      "measured_value": 0.028,
+      "unit": "m/s",
+      "threshold": 0.04,
+      "verdict": "passed"
+    },
+    {
+      "check_id": "TC-02",
+      "skill": "anim-spacing-curves",
+      "stage": "SplineApproved",
+      "criterion_id": "CRIT-SPACE-01",
+      "metric": "max_jerk_mps3",
+      "measured_value": 142.5,
+      "unit": "m/s^3",
+      "threshold": 180,
+      "verdict": "passed"
+    },
+    {
+      "check_id": "TC-03",
+      "skill": "anim-locomotion",
+      "stage": "PolishApproved",
+      "criterion_id": "CRIT-LOCO-01",
+      "metric": "foot_contact_slide_mps",
+      "measured_value": 0.019,
+      "unit": "m/s",
+      "threshold": 0.04,
+      "verdict": "passed"
+    }
+  ],
+  "stage_trace": [
+    {
+      "event_id": "EVT-001",
+      "stage": "BlockingApproved",
+      "kind": "human-approval",
+      "actor_id": "human:lead-animator-01",
+      "scene_revision": "rev-0001",
+      "criteria_version": "1.0.0",
+      "counts_as_intervention": false,
+      "target_frames": [
+        0,
+        72,
+        144,
+        239
+      ],
+      "note": "Approved stepped blocking beats and primary silhouette reads for 10s shot."
+    },
+    {
+      "event_id": "EVT-002",
+      "stage": "SplineApproved",
+      "kind": "authored-correction",
+      "actor_id": "human:lead-animator-01",
+      "scene_revision": "rev-0001",
+      "criteria_version": "1.0.0",
+      "counts_as_intervention": true,
+      "target_frames": [
+        74,
+        75,
+        76
+      ],
+      "note": "Adjusted pelvis yaw spline tangents on pivot turn entry to remove overshoot."
+    },
+    {
+      "event_id": "EVT-003",
+      "stage": "SplineApproved",
+      "kind": "human-approval",
+      "actor_id": "human:lead-animator-01",
+      "scene_revision": "rev-0001",
+      "criteria_version": "1.0.0",
+      "counts_as_intervention": false,
+      "target_frames": [
+        0,
+        239
+      ],
+      "note": "Approved spline interpolation pass after authored correction EVT-002."
+    },
+    {
+      "event_id": "EVT-004",
+      "stage": "PolishApproved",
+      "kind": "manual-repair",
+      "actor_id": "human:lead-animator-01",
+      "scene_revision": "rev-0001",
+      "criteria_version": "1.0.0",
+      "counts_as_intervention": true,
+      "target_frames": [
+        188,
+        189
+      ],
+      "note": "Locked left heel contact during stop deceleration to remove 0.06 m/s foot slide."
+    },
+    {
+      "event_id": "EVT-005",
+      "stage": "PolishApproved",
+      "kind": "human-approval",
+      "actor_id": "human:lead-animator-01",
+      "scene_revision": "rev-0001",
+      "criteria_version": "1.0.0",
+      "counts_as_intervention": false,
+      "target_frames": [
+        0,
+        239
+      ],
+      "note": "Approved final polish checkpoint for rev-0001 with 2 recorded interventions."
+    }
+  ],
+  "workflow_receipt": {
+    "receipt_id": "wf-receipt-shot-ten-sec-01-rev-0001",
+    "shot_id": "shot-ten-sec-01",
+    "scene_revision": "rev-0001",
+    "criteria_version": "1.0.0",
+    "fixture_scope": "pinned-fixture:shot-ten-sec-01 (240 frames @ 24/1 fps, rev-0001, criteria 1.0.0)",
+    "evidence_tier": "L0",
+    "verdict": "passed",
+    "intervention_ceiling_candidate": 2,
+    "intervention_count": 2,
+    "recorded_approvals": [
+      {
+        "event_id": "EVT-001",
+        "stage": "BlockingApproved",
+        "actor_id": "human:lead-animator-01"
+      },
+      {
+        "event_id": "EVT-003",
+        "stage": "SplineApproved",
+        "actor_id": "human:lead-animator-01"
+      },
+      {
+        "event_id": "EVT-005",
+        "stage": "PolishApproved",
+        "actor_id": "human:lead-animator-01"
+      }
+    ],
+    "recorded_interventions": [
+      {
+        "event_id": "EVT-002",
+        "stage": "SplineApproved",
+        "kind": "authored-correction",
+        "actor_id": "human:lead-animator-01",
+        "target_frames": [
+          74,
+          75,
+          76
+        ]
+      },
+      {
+        "event_id": "EVT-004",
+        "stage": "PolishApproved",
+        "kind": "manual-repair",
+        "actor_id": "human:lead-animator-01",
+        "target_frames": [
+          188,
+          189
+        ]
+      }
+    ],
+    "trace_digest": "sha256:e9c6b9c3979e00140845d9b1074a2f0f476b63608342663126de0c7ee02535d7",
+    "proof_claims": []
+  }
+}

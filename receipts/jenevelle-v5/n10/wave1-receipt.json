@@ -1,0 +1,809 @@
+{
+  "schema": "jenevelle-v5-wave1-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "task_id": "N10-A",
+  "worker": "worker-10",
+  "wave": 1,
+  "verdict": "passed",
+  "evidence_tier": "L0",
+  "generated_at": "2026-12-07T04:12:36.234Z",
+  "git": {
+    "commit": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+    "tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+    "branch": "jenevelle-v5-dev",
+    "moon_version": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "node_version": "v26.13.1"
+  },
+  "requirements_addressed_wave1": {
+    "SWB5-124": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "gate": "SPEC-R1-M05",
+      "command": "bash openspec/changes/jenevelle-v5/checks/requirement render-contracts-and-release SWB5-124"
+    },
+    "SWB5-123": {
+      "verdict": "unknown",
+      "evidence_tier": "L0",
+      "note": "due_at_wave_2_n10_runner_exits_69"
+    },
+    "SWB5-125": {
+      "verdict": "unknown",
+      "evidence_tier": "L0",
+      "note": "due_at_wave_2_n10_runner_exits_69"
+    },
+    "SWB5-127": {
+      "verdict": "unknown",
+      "evidence_tier": "L0",
+      "note": "due_at_wave_3_n10_runner_exits_69"
+    }
+  },
+  "moonbit_verification": {
+    "moon_mod_unchanged": true,
+    "moon_mod_sha256": "b8b6939a84e0417305d4afd57f6a0d6afea2c9c7f2f085a819dc4b5c4e760ed8",
+    "packages": {
+      "hoskinson/jenevelle/v5_render": {
+        "targets": {
+          "js": {
+            "check": "passed",
+            "test": "passed",
+            "total": 5,
+            "passed": 5,
+            "failed": 0
+          },
+          "native": {
+            "check": "passed",
+            "test": "passed",
+            "total": 5,
+            "passed": 5,
+            "failed": 0
+          },
+          "wasm-gc": {
+            "check": "passed",
+            "test": "passed",
+            "total": 5,
+            "passed": 5,
+            "failed": 0
+          }
+        },
+        "mbti_path": "libs/jenevelle/v5_render/pkg.generated.mbti",
+        "mbti_sha256": "c7f66f4908658bb331015c50b184ec5456b0390c36baa6c5a49a2a37a8a80db0",
+        "mbti_cross_target_identical": true
+      },
+      "hoskinson/jenevelle/v5_browser": {
+        "targets": {
+          "js": {
+            "check": "passed",
+            "test": "passed",
+            "total": 3,
+            "passed": 3,
+            "failed": 0
+          },
+          "native": {
+            "check": "passed",
+            "test": "passed",
+            "total": 3,
+            "passed": 3,
+            "failed": 0
+          },
+          "wasm-gc": {
+            "check": "passed",
+            "test": "passed",
+            "total": 3,
+            "passed": 3,
+            "failed": 0
+          }
+        },
+        "mbti_path": "libs/jenevelle/v5_browser/pkg.generated.mbti",
+        "mbti_sha256": "09f1166a621fed394743f837965f3553cf33dc9c0f6a4f157c5bd772535ebed2",
+        "mbti_cross_target_identical": true
+      }
+    }
+  },
+  "loader_brotli_q11_w22_gate": {
+    "verdict": "passed",
+    "brotli_profile": {
+      "quality": 11,
+      "lgwin": 22,
+      "cap_bytes": 16384,
+      "max_eager_delta_bytes": 147,
+      "accounting": "distinct-module-per-flavor-v3-rc4-and-v5"
+    },
+    "v3_inherited_roots": {
+      "ok": true,
+      "roots": {
+        "site/play": {
+          "scope": "v3_inherited_release_shell",
+          "ok": true,
+          "flavors": {
+            "js": {
+              "ok": true,
+              "entry_html": "index.html",
+              "glue_module_count": 0,
+              "sum_raw_bytes": 0,
+              "sum_brotli_q11_w22_bytes": 0,
+              "budget_bytes": 16384,
+              "headroom_bytes": 16384,
+              "glue_modules": [],
+              "worker_bootstraps_discovered": [],
+              "eager_deferred_edges": [],
+              "violations": []
+            },
+            "wasm_gc_abi_preview": {
+              "ok": true,
+              "entry_html": "index_wasm_gc.html",
+              "glue_module_count": 2,
+              "sum_raw_bytes": 29527,
+              "sum_brotli_q11_w22_bytes": 6789,
+              "budget_bytes": 16384,
+              "headroom_bytes": 9595,
+              "glue_modules": [
+                {
+                  "file": "site/play/selunecraft_loader_v3.mjs",
+                  "basename": "selunecraft_loader_v3.mjs",
+                  "url": "./selunecraft_loader_v3.mjs",
+                  "via": "html_script",
+                  "kind": "generated_glue",
+                  "raw_bytes": 1238,
+                  "brotli_q11_w22_bytes": 521,
+                  "sha256": "0bafeeee51b8288f4504e7ae9fdd7ac8a9a99edb7c972ffc6974bc9661fd62d4"
+                },
+                {
+                  "file": "site/play/selune_wasm_gc_bridge_v3.mjs",
+                  "basename": "selune_wasm_gc_bridge_v3.mjs",
+                  "url": "./selune_wasm_gc_bridge_v3.mjs",
+                  "via": "esm_import",
+                  "kind": "generated_glue",
+                  "raw_bytes": 28289,
+                  "brotli_q11_w22_bytes": 6268,
+                  "sha256": "f5ef42d8a685ac8dd073218eb0d8b4753c5a9eae0268625bdac759df26fb3ef2"
+                }
+              ],
+              "worker_bootstraps_discovered": [],
+              "eager_deferred_edges": [],
+              "violations": []
+            }
+          },
+          "compiled_worker_exception": {
+            "present": true,
+            "file": "selunecraft_worker_mbt.mjs",
+            "raw_bytes": 191491,
+            "brotli_q11_w22_bytes": 24507,
+            "exception_cap_bytes": 24576,
+            "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+            "design_exception_matched": true,
+            "ok": true,
+            "violations": []
+          }
+        },
+        "games/selunecraft/web": {
+          "scope": "v3_inherited_release_shell",
+          "ok": true,
+          "flavors": {
+            "js": {
+              "ok": true,
+              "entry_html": "index.html",
+              "glue_module_count": 0,
+              "sum_raw_bytes": 0,
+              "sum_brotli_q11_w22_bytes": 0,
+              "budget_bytes": 16384,
+              "headroom_bytes": 16384,
+              "glue_modules": [],
+              "worker_bootstraps_discovered": [],
+              "eager_deferred_edges": [],
+              "violations": []
+            },
+            "wasm_gc_abi_preview": {
+              "ok": true,
+              "entry_html": "index_wasm_gc.html",
+              "glue_module_count": 2,
+              "sum_raw_bytes": 29527,
+              "sum_brotli_q11_w22_bytes": 6789,
+              "budget_bytes": 16384,
+              "headroom_bytes": 9595,
+              "glue_modules": [
+                {
+                  "file": "games/selunecraft/web/selunecraft_loader_v3.mjs",
+                  "basename": "selunecraft_loader_v3.mjs",
+                  "url": "./selunecraft_loader_v3.mjs",
+                  "via": "html_script",
+                  "kind": "generated_glue",
+                  "raw_bytes": 1238,
+                  "brotli_q11_w22_bytes": 521,
+                  "sha256": "0bafeeee51b8288f4504e7ae9fdd7ac8a9a99edb7c972ffc6974bc9661fd62d4"
+                },
+                {
+                  "file": "games/selunecraft/web/selune_wasm_gc_bridge_v3.mjs",
+                  "basename": "selune_wasm_gc_bridge_v3.mjs",
+                  "url": "./selune_wasm_gc_bridge_v3.mjs",
+                  "via": "esm_import",
+                  "kind": "generated_glue",
+                  "raw_bytes": 28289,
+                  "brotli_q11_w22_bytes": 6268,
+                  "sha256": "f5ef42d8a685ac8dd073218eb0d8b4753c5a9eae0268625bdac759df26fb3ef2"
+                }
+              ],
+              "worker_bootstraps_discovered": [],
+              "eager_deferred_edges": [],
+              "violations": []
+            }
+          },
+          "compiled_worker_exception": {
+            "present": true,
+            "file": "selunecraft_worker_mbt.mjs",
+            "raw_bytes": 191491,
+            "brotli_q11_w22_bytes": 24507,
+            "exception_cap_bytes": 24576,
+            "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+            "design_exception_matched": true,
+            "ok": true,
+            "violations": []
+          }
+        }
+      },
+      "violations": []
+    },
+    "rc4_inherited_roots": {
+      "ok": true,
+      "assets_dir": "tools/jenevelle-v4-browser-qa/assets",
+      "recorded_rc4_shared_brotli_bytes": 16237,
+      "reachable_rc4_brotli_bytes": 15785,
+      "planning_baseline_bytes": 16237,
+      "matches_planning_baseline": true,
+      "per_flavor_baseline": {
+        "app_fast": {
+          "inherited_root": "tools/jenevelle-v4-browser-qa/assets/shell-runtime.mjs",
+          "measured_rc4_recorded_bytes": 16237,
+          "measured_rc4_reachable_bytes": 15785,
+          "admitted_max_delta_vs_recorded": 147,
+          "admitted_max_delta_vs_reachable": 147
+        },
+        "app_baseline": {
+          "inherited_root": "tools/jenevelle-v4-browser-qa/assets/shell-runtime.mjs",
+          "measured_rc4_recorded_bytes": 16237,
+          "measured_rc4_reachable_bytes": 15785,
+          "admitted_max_delta_vs_recorded": 147,
+          "admitted_max_delta_vs_reachable": 147
+        }
+      },
+      "modules": [
+        {
+          "file": "tools/jenevelle-v4-browser-qa/assets/decode-worker.mjs",
+          "basename": "decode-worker.mjs",
+          "via": "worker_bootstrap",
+          "reachable": true,
+          "raw_bytes": 5852,
+          "brotli_q11_w22_bytes": 1875,
+          "sha256": "46c7cf11ab0f153bfb5b77ca03e834f9778f6433b4491a5d64f0a45768482038"
+        },
+        {
+          "file": "tools/jenevelle-v4-browser-qa/assets/neg-early-boot.mjs",
+          "basename": "neg-early-boot.mjs",
+          "via": "assets_dir_module",
+          "reachable": false,
+          "raw_bytes": 987,
+          "brotli_q11_w22_bytes": 452,
+          "sha256": "14346c3635dd914ea411d522375ac3bdecdf87cb509b7cb2cc4dcc083015f263"
+        },
+        {
+          "file": "tools/jenevelle-v4-browser-qa/assets/shell-runtime.mjs",
+          "basename": "shell-runtime.mjs",
+          "via": "v4_shell_entry",
+          "reachable": true,
+          "raw_bytes": 62828,
+          "brotli_q11_w22_bytes": 13910,
+          "sha256": "13c72a558bf662063db86b75bbaa69ac9c464d631277edf7d936e788c9bc7918"
+        }
+      ],
+      "violations": []
+    },
+    "v5_stub_flavors": {
+      "app_fast": {
+        "verdict": "passed",
+        "stub_root_html": "tools/jenevelle-v5-qa/integration/stub/index_app_fast.html",
+        "stub_root_entry": "tools/jenevelle-v5-qa/integration/stub/v5-loader-app-fast.mjs",
+        "embedded_manifest_root_sha256": "687d915e78c4a7ea4441f2abf4e1cebf13b5a85acd622eb3de10120de3b18182",
+        "deferred_entry_count": 7,
+        "deferred_categories": [
+          "capability_probe",
+          "generation_host",
+          "ibl_pmrem",
+          "material_lighting",
+          "post_pass",
+          "recovery",
+          "shader_payload"
+        ],
+        "standalone_root_stub_raw_bytes": 125,
+        "standalone_root_stub_brotli_q11_w22_bytes": 115,
+        "rc4_additive_projection_brotli_bytes": 16352,
+        "rc4_additive_within_cap": true,
+        "closure_raw_bytes": 8961,
+        "closure_brotli_q11_w22_bytes": 3009,
+        "budget_bytes": 16384,
+        "headroom_bytes": 13375,
+        "delta_vs_rc4_recorded_bytes": -13228,
+        "delta_vs_rc4_reachable_bytes": -12776,
+        "admitted_max_delta_bytes": 147,
+        "zero_eager_edges_to_deferred": true,
+        "eager_modules": [
+          {
+            "file": "tools/jenevelle-v5-qa/integration/stub/v5-loader-app-fast.mjs",
+            "basename": "v5-loader-app-fast.mjs",
+            "url": "/assets/v5/v5-loader-app-fast.mjs",
+            "via": "html_script",
+            "kind": "loader_or_worker_js",
+            "raw_bytes": 125,
+            "brotli_q11_w22_bytes": 115,
+            "sha256": "c249f94b864e6f06b412cbd95472443fadbca2590252029c772a9d084936dacd"
+          },
+          {
+            "file": "tools/jenevelle-v5-qa/integration/stub/v5-shell-core.mjs",
+            "basename": "v5-shell-core.mjs",
+            "url": "/assets/v5/v5-shell-core.mjs",
+            "via": "esm_import",
+            "kind": "loader_or_worker_js",
+            "raw_bytes": 7169,
+            "brotli_q11_w22_bytes": 2243,
+            "sha256": "bed1aa1b0b4917f565030944917c9ba16fd1444c3d7dc7059e830ab811db5e2b"
+          },
+          {
+            "file": "tools/jenevelle-v5-qa/integration/stub/v5-decode-worker.mjs",
+            "basename": "v5-decode-worker.mjs",
+            "url": "/assets/v5/v5-decode-worker.mjs",
+            "via": "worker_bootstrap",
+            "kind": "loader_or_worker_js",
+            "raw_bytes": 1667,
+            "brotli_q11_w22_bytes": 651,
+            "sha256": "83b37bfcc47e552b1133b8ec40bfcb6bb6c0081728db7d1f969d4a61fec565a7"
+          }
+        ]
+      },
+      "app_baseline": {
+        "verdict": "passed",
+        "stub_root_html": "tools/jenevelle-v5-qa/integration/stub/index_app_baseline.html",
+        "stub_root_entry": "tools/jenevelle-v5-qa/integration/stub/v5-loader-app-baseline.mjs",
+        "embedded_manifest_root_sha256": "cce1006bd26a447f747d910a1e5ecd8ab17a39ec8fd673b8335f0647cfeeaeee",
+        "deferred_entry_count": 7,
+        "deferred_categories": [
+          "capability_probe",
+          "generation_host",
+          "ibl_pmrem",
+          "material_lighting",
+          "post_pass",
+          "recovery",
+          "shader_payload"
+        ],
+        "standalone_root_stub_raw_bytes": 129,
+        "standalone_root_stub_brotli_q11_w22_bytes": 123,
+        "rc4_additive_projection_brotli_bytes": 16360,
+        "rc4_additive_within_cap": true,
+        "closure_raw_bytes": 8965,
+        "closure_brotli_q11_w22_bytes": 3017,
+        "budget_bytes": 16384,
+        "headroom_bytes": 13367,
+        "delta_vs_rc4_recorded_bytes": -13220,
+        "delta_vs_rc4_reachable_bytes": -12768,
+        "admitted_max_delta_bytes": 147,
+        "zero_eager_edges_to_deferred": true,
+        "eager_modules": [
+          {
+            "file": "tools/jenevelle-v5-qa/integration/stub/v5-loader-app-baseline.mjs",
+            "basename": "v5-loader-app-baseline.mjs",
+            "url": "/assets/v5/v5-loader-app-baseline.mjs",
+            "via": "html_script",
+            "kind": "loader_or_worker_js",
+            "raw_bytes": 129,
+            "brotli_q11_w22_bytes": 123,
+            "sha256": "3d3b5230c6fb6063876c006431b20d247fe48a96cb82ea15ccc4b460910bdf25"
+          },
+          {
+            "file": "tools/jenevelle-v5-qa/integration/stub/v5-shell-core.mjs",
+            "basename": "v5-shell-core.mjs",
+            "url": "/assets/v5/v5-shell-core.mjs",
+            "via": "esm_import",
+            "kind": "loader_or_worker_js",
+            "raw_bytes": 7169,
+            "brotli_q11_w22_bytes": 2243,
+            "sha256": "bed1aa1b0b4917f565030944917c9ba16fd1444c3d7dc7059e830ab811db5e2b"
+          },
+          {
+            "file": "tools/jenevelle-v5-qa/integration/stub/v5-decode-worker.mjs",
+            "basename": "v5-decode-worker.mjs",
+            "url": "/assets/v5/v5-decode-worker.mjs",
+            "via": "worker_bootstrap",
+            "kind": "loader_or_worker_js",
+            "raw_bytes": 1667,
+            "brotli_q11_w22_bytes": 651,
+            "sha256": "83b37bfcc47e552b1133b8ec40bfcb6bb6c0081728db7d1f969d4a61fec565a7"
+          }
+        ]
+      }
+    },
+    "positive_controls": {
+      "v3_inherited_roots_within_budget": true,
+      "rc4_baseline_verified_16237": true,
+      "both_v5_flavors_within_16384_and_147_delta": true,
+      "zero_eager_edges_to_deferred_both_flavors": true,
+      "live_chromium_cold_request_vs_graph": {
+        "ok": true,
+        "browser": "Chromium 156.0.8078.4",
+        "client": "playwright-chromium",
+        "per_flavor": {
+          "app_fast": {
+            "ok": true,
+            "cold_pre_hydration_js_requests": [
+              "/assets/v5/v5-loader-app-fast.mjs",
+              "/assets/v5/v5-shell-core.mjs"
+            ],
+            "expected_pre_hydration_js_graph": [
+              "/assets/v5/v5-loader-app-fast.mjs",
+              "/assets/v5/v5-shell-core.mjs"
+            ],
+            "cold_deferred_requests": [],
+            "cold_matches_static_graph": true,
+            "post_hydration_requests": [
+              "/app_fast",
+              "/assets/v5/checkpoint-0.png",
+              "/assets/v5/deferred/capability-probe.17136edd18baf98cb1a28f2f9837d31cc30fca2ef9ca2d4b07fbbffedf281e90.mjs",
+              "/assets/v5/deferred/generation-host.dee14319ba701178aa1e6b5de7ddc73f13f28c698bd405651e5b79fb8c143394.mjs",
+              "/assets/v5/deferred/recovery-controller.1f834a3f3066686e5b6ce945f2a610c8f4b983e204a0a8f896b0457f4e71332b.mjs",
+              "/assets/v5/manifest-687d915e78c4a7ea4441f2abf4e1cebf13b5a85acd622eb3de10120de3b18182.json",
+              "/assets/v5/selune-v5.css",
+              "/assets/v5/v5-decode-worker.mjs",
+              "/assets/v5/v5-loader-app-fast.mjs",
+              "/assets/v5/v5-shell-core.mjs"
+            ],
+            "marks": [
+              {
+                "stage": "first_semantic_paint",
+                "elapsed_ms": 15.5
+              },
+              {
+                "stage": "controls_hydrated",
+                "elapsed_ms": 15.6
+              },
+              {
+                "stage": "deferred_manifest_trigger",
+                "elapsed_ms": 15.9
+              },
+              {
+                "stage": "deferred_manifest_verified",
+                "elapsed_ms": 17.9
+              },
+              {
+                "stage": "deferred_bootstrap_admitted",
+                "elapsed_ms": 32
+              }
+            ],
+            "startup_order_ok": true,
+            "manifest_verified": true,
+            "admitted_deferred_count": 3,
+            "worker_ready": true,
+            "a11y_midnight_and_vellum_ok": true,
+            "csp_application_violations": 0,
+            "console_errors": 0,
+            "page_errors": 0
+          },
+          "app_baseline": {
+            "ok": true,
+            "cold_pre_hydration_js_requests": [
+              "/assets/v5/v5-loader-app-baseline.mjs",
+              "/assets/v5/v5-shell-core.mjs"
+            ],
+            "expected_pre_hydration_js_graph": [
+              "/assets/v5/v5-loader-app-baseline.mjs",
+              "/assets/v5/v5-shell-core.mjs"
+            ],
+            "cold_deferred_requests": [],
+            "cold_matches_static_graph": true,
+            "post_hydration_requests": [
+              "/app_baseline",
+              "/assets/v5/checkpoint-0.png",
+              "/assets/v5/deferred/capability-probe.17136edd18baf98cb1a28f2f9837d31cc30fca2ef9ca2d4b07fbbffedf281e90.mjs",
+              "/assets/v5/deferred/generation-host.dee14319ba701178aa1e6b5de7ddc73f13f28c698bd405651e5b79fb8c143394.mjs",
+              "/assets/v5/deferred/recovery-controller.1f834a3f3066686e5b6ce945f2a610c8f4b983e204a0a8f896b0457f4e71332b.mjs",
+              "/assets/v5/manifest-cce1006bd26a447f747d910a1e5ecd8ab17a39ec8fd673b8335f0647cfeeaeee.json",
+              "/assets/v5/selune-v5.css",
+              "/assets/v5/v5-decode-worker.mjs",
+              "/assets/v5/v5-loader-app-baseline.mjs",
+              "/assets/v5/v5-shell-core.mjs"
+            ],
+            "marks": [
+              {
+                "stage": "first_semantic_paint",
+                "elapsed_ms": 24
+              },
+              {
+                "stage": "controls_hydrated",
+                "elapsed_ms": 24
+              },
+              {
+                "stage": "deferred_manifest_trigger",
+                "elapsed_ms": 24.4
+              },
+              {
+                "stage": "deferred_manifest_verified",
+                "elapsed_ms": 27.1
+              },
+              {
+                "stage": "deferred_bootstrap_admitted",
+                "elapsed_ms": 33.6
+              }
+            ],
+            "startup_order_ok": true,
+            "manifest_verified": true,
+            "admitted_deferred_count": 3,
+            "worker_ready": true,
+            "a11y_midnight_and_vellum_ok": true,
+            "csp_application_violations": 0,
+            "console_errors": 0,
+            "page_errors": 0
+          }
+        },
+        "negative_controls": {
+          "tampered_manifest_root_refused": {
+            "rejected": true,
+            "observed_refusal": "manifest_root_digest_mismatch:fae129c6118b708439105aec878dbfa66bbd09078097550a41446c4c9c5134c2",
+            "admitted_deferred_count": 0
+          },
+          "early_unlisted_shader_fetch_detected": {
+            "detected": true,
+            "observed_early_deferred_requests": [
+              "/assets/v5/deferred/early-unlisted-shader.mjs"
+            ]
+          }
+        },
+        "violations": []
+      },
+      "live_brave_cold_request_vs_graph": {
+        "ok": true,
+        "browser": "Brave (Chromium 158.0.8127.108)",
+        "client": "playwright-chromium-brave",
+        "per_flavor": {
+          "app_fast": {
+            "ok": true,
+            "cold_pre_hydration_js_requests": [
+              "/assets/v5/v5-loader-app-fast.mjs",
+              "/assets/v5/v5-shell-core.mjs"
+            ],
+            "expected_pre_hydration_js_graph": [
+              "/assets/v5/v5-loader-app-fast.mjs",
+              "/assets/v5/v5-shell-core.mjs"
+            ],
+            "cold_deferred_requests": [],
+            "cold_matches_static_graph": true,
+            "post_hydration_requests": [
+              "/app_fast",
+              "/assets/v5/checkpoint-0.png",
+              "/assets/v5/deferred/capability-probe.17136edd18baf98cb1a28f2f9837d31cc30fca2ef9ca2d4b07fbbffedf281e90.mjs",
+              "/assets/v5/deferred/generation-host.dee14319ba701178aa1e6b5de7ddc73f13f28c698bd405651e5b79fb8c143394.mjs",
+              "/assets/v5/deferred/recovery-controller.1f834a3f3066686e5b6ce945f2a610c8f4b983e204a0a8f896b0457f4e71332b.mjs",
+              "/assets/v5/manifest-687d915e78c4a7ea4441f2abf4e1cebf13b5a85acd622eb3de10120de3b18182.json",
+              "/assets/v5/selune-v5.css",
+              "/assets/v5/v5-decode-worker.mjs",
+              "/assets/v5/v5-loader-app-fast.mjs",
+              "/assets/v5/v5-shell-core.mjs"
+            ],
+            "marks": [
+              {
+                "stage": "first_semantic_paint",
+                "elapsed_ms": 40.3
+              },
+              {
+                "stage": "controls_hydrated",
+                "elapsed_ms": 40.4
+              },
+              {
+                "stage": "deferred_manifest_trigger",
+                "elapsed_ms": 41.3
+              },
+              {
+                "stage": "deferred_manifest_verified",
+                "elapsed_ms": 45.8
+              },
+              {
+                "stage": "deferred_bootstrap_admitted",
+                "elapsed_ms": 56.4
+              }
+            ],
+            "startup_order_ok": true,
+            "manifest_verified": true,
+            "admitted_deferred_count": 3,
+            "worker_ready": true,
+            "a11y_midnight_and_vellum_ok": true,
+            "csp_application_violations": 0,
+            "console_errors": 0,
+            "page_errors": 0
+          },
+          "app_baseline": {
+            "ok": true,
+            "cold_pre_hydration_js_requests": [
+              "/assets/v5/v5-loader-app-baseline.mjs",
+              "/assets/v5/v5-shell-core.mjs"
+            ],
+            "expected_pre_hydration_js_graph": [
+              "/assets/v5/v5-loader-app-baseline.mjs",
+              "/assets/v5/v5-shell-core.mjs"
+            ],
+            "cold_deferred_requests": [],
+            "cold_matches_static_graph": true,
+            "post_hydration_requests": [
+              "/app_baseline",
+              "/assets/v5/checkpoint-0.png",
+              "/assets/v5/deferred/capability-probe.17136edd18baf98cb1a28f2f9837d31cc30fca2ef9ca2d4b07fbbffedf281e90.mjs",
+              "/assets/v5/deferred/generation-host.dee14319ba701178aa1e6b5de7ddc73f13f28c698bd405651e5b79fb8c143394.mjs",
+              "/assets/v5/deferred/recovery-controller.1f834a3f3066686e5b6ce945f2a610c8f4b983e204a0a8f896b0457f4e71332b.mjs",
+              "/assets/v5/manifest-cce1006bd26a447f747d910a1e5ecd8ab17a39ec8fd673b8335f0647cfeeaeee.json",
+              "/assets/v5/selune-v5.css",
+              "/assets/v5/v5-decode-worker.mjs",
+              "/assets/v5/v5-loader-app-baseline.mjs",
+              "/assets/v5/v5-shell-core.mjs"
+            ],
+            "marks": [
+              {
+                "stage": "first_semantic_paint",
+                "elapsed_ms": 29.3
+              },
+              {
+                "stage": "controls_hydrated",
+                "elapsed_ms": 29.4
+              },
+              {
+                "stage": "deferred_manifest_trigger",
+                "elapsed_ms": 30.6
+              },
+              {
+                "stage": "deferred_manifest_verified",
+                "elapsed_ms": 32.9
+              },
+              {
+                "stage": "deferred_bootstrap_admitted",
+                "elapsed_ms": 50.2
+              }
+            ],
+            "startup_order_ok": true,
+            "manifest_verified": true,
+            "admitted_deferred_count": 3,
+            "worker_ready": true,
+            "a11y_midnight_and_vellum_ok": true,
+            "csp_application_violations": 0,
+            "console_errors": 0,
+            "page_errors": 0
+          }
+        },
+        "negative_controls": {
+          "tampered_manifest_root_refused": {
+            "rejected": true,
+            "observed_refusal": "manifest_root_digest_mismatch:fae129c6118b708439105aec878dbfa66bbd09078097550a41446c4c9c5134c2",
+            "admitted_deferred_count": 0
+          },
+          "early_unlisted_shader_fetch_detected": {
+            "detected": true,
+            "observed_early_deferred_requests": [
+              "/assets/v5/deferred/early-unlisted-shader.mjs"
+            ]
+          }
+        },
+        "violations": []
+      }
+    },
+    "negative_controls": {
+      "ok": true,
+      "eager_edge_shader_under_cap": {
+        "measured_brotli_bytes": 93,
+        "under_cap": true,
+        "rejected": true,
+        "violations": [
+          "Eager import/worker edge to deferred module: eager_shader_leak.mjs -> ./deferred/shader-wgsl-glsl.mjs (esm_import)",
+          "Eager edge into deferred module detected: ./deferred/shader-wgsl-glsl.mjs (via esm_import)"
+        ]
+      },
+      "eager_edge_recovery_under_cap": {
+        "measured_brotli_bytes": 87,
+        "under_cap": true,
+        "rejected": true,
+        "violations": [
+          "Eager import/worker edge to deferred module: eager_recovery_leak.mjs -> /assets/v5/deferred/recovery-controller.1111111111111111111111111111111111111111111111111111111111111111.mjs (dynamic_import)"
+        ]
+      },
+      "oversized_over_16384": {
+        "measured_brotli_bytes": 16858,
+        "budget_bytes": 16384,
+        "rejected": true,
+        "violations": [
+          "Per-flavor Brotli q11/w22 sum 16858 B exceeds cap 16384 B"
+        ]
+      },
+      "over_delta_147_under_cap": {
+        "measured_brotli_bytes": 402,
+        "baseline_bytes": 100,
+        "rejected": true,
+        "violations": [
+          "Per-flavor delta +302 B exceeds admitted max delta 147 B (baseline=100 B)"
+        ]
+      },
+      "omitted_worker_bootstrap": {
+        "rejected": true,
+        "violations": [
+          "Omitted flavor-specific worker bootstrap from accounting: selunecraft_worker_bootstrap_v3.mjs"
+        ]
+      },
+      "live_chromium_negative_controls": {
+        "tampered_manifest_root_refused": {
+          "rejected": true,
+          "observed_refusal": "manifest_root_digest_mismatch:fae129c6118b708439105aec878dbfa66bbd09078097550a41446c4c9c5134c2",
+          "admitted_deferred_count": 0
+        },
+        "early_unlisted_shader_fetch_detected": {
+          "detected": true,
+          "observed_early_deferred_requests": [
+            "/assets/v5/deferred/early-unlisted-shader.mjs"
+          ]
+        }
+      },
+      "live_brave_negative_controls": {
+        "tampered_manifest_root_refused": {
+          "rejected": true,
+          "observed_refusal": "manifest_root_digest_mismatch:fae129c6118b708439105aec878dbfa66bbd09078097550a41446c4c9c5134c2",
+          "admitted_deferred_count": 0
+        },
+        "early_unlisted_shader_fetch_detected": {
+          "detected": true,
+          "observed_early_deferred_requests": [
+            "/assets/v5/deferred/early-unlisted-shader.mjs"
+          ]
+        }
+      }
+    }
+  },
+  "runner_contract_wd_sf_003": {
+    "verdict": "passed",
+    "swb5_124_exit_code": 0,
+    "later_wave_swb5_123_exit_code": 69,
+    "later_wave_swb5_123_stderr": "verdict=unknown requirement=SWB5-123 capability=render-contracts-and-release tier=L0 reason=due_at_later_wave_n10",
+    "later_wave_swb5_001_exit_code": 69,
+    "later_wave_swb5_001_stderr": "verdict=unknown requirement=SWB5-001 capability=pbr-materials-and-extensions tier=L0 reason=acceptance_runner_due_at_later_wave runner=/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v5/checks/acceptance/pbr-materials-and-extensions",
+    "zero_stub_exiting_zero": true
+  },
+  "shared_harness_files_sha256": {
+    "tools/jenevelle-v5-qa/package.json": "b9d71c6f3beae3214dbdd36d6580641678ac2797a8db791746b600002c1a1195",
+    "tools/jenevelle-v5-qa/package-lock.json": "b6227523f1151d8316ff6db94346f041913a56661813d3f524a8a06627ae2338",
+    "tools/jenevelle-v5-qa/browser-harness.mjs": "446365c984eae2098127ee0aba098a4bac893dbe01b8ef42f06320100b988fb1",
+    "tools/jenevelle-v5-qa/server.mjs": "55d9818e248b6dcd3e40f6dc4f9f7b3d40d18ea44a8436c2d7ad70c23d2d3e4a",
+    "tools/jenevelle-v5-qa/loader-budget.mjs": "f1f86ef35fa8488f8b933adbf3ea028dc208c4b0b6b523725009641e9ede51e8"
+  },
+  "files_sha256": {
+    "libs/jenevelle/moon.mod": "b8b6939a84e0417305d4afd57f6a0d6afea2c9c7f2f085a819dc4b5c4e760ed8",
+    "libs/jenevelle/v5_render/moon.pkg": "a4d620158f48d88a732e7faa57faa5310a481c505da9bdf60922ccece59bbd62",
+    "libs/jenevelle/v5_render/types.mbt": "762ff8ff4aac18f3733ab8078c39fa531b5a68c7a656c02e6a2af791c9ff5fa7",
+    "libs/jenevelle/v5_render/v5_render_wbtest.mbt": "6639cf6a0a460dbc3e577a57610da76a0c642c54a57fd748b6298b6da07700fe",
+    "libs/jenevelle/v5_render/pkg.generated.mbti": "c7f66f4908658bb331015c50b184ec5456b0390c36baa6c5a49a2a37a8a80db0",
+    "libs/jenevelle/v5_browser/moon.pkg": "bed6c93db8897f77350fe26c9ae35da22afcbc3c0ad28d72717156f7c6af77d2",
+    "libs/jenevelle/v5_browser/types.mbt": "9caef23c3e1e93bf79542b27a17a084fdc0bd99fb1c16628015bdac642c5a6f6",
+    "libs/jenevelle/v5_browser/v5_browser_wbtest.mbt": "bb459971cbd6ec0b68e97f9853841a9f13d77db53e44dea1ef3b1d195a907af5",
+    "libs/jenevelle/v5_browser/pkg.generated.mbti": "09f1166a621fed394743f837965f3553cf33dc9c0f6a4f157c5bd772535ebed2",
+    "tools/jenevelle-v5-qa/package.json": "b9d71c6f3beae3214dbdd36d6580641678ac2797a8db791746b600002c1a1195",
+    "tools/jenevelle-v5-qa/package-lock.json": "b6227523f1151d8316ff6db94346f041913a56661813d3f524a8a06627ae2338",
+    "tools/jenevelle-v5-qa/browser-harness.mjs": "446365c984eae2098127ee0aba098a4bac893dbe01b8ef42f06320100b988fb1",
+    "tools/jenevelle-v5-qa/server.mjs": "55d9818e248b6dcd3e40f6dc4f9f7b3d40d18ea44a8436c2d7ad70c23d2d3e4a",
+    "tools/jenevelle-v5-qa/loader-budget.mjs": "f1f86ef35fa8488f8b933adbf3ea028dc208c4b0b6b523725009641e9ede51e8",
+    "tools/jenevelle-v5-qa/integration/stub/index_app_fast.html": "2f7b4426173f7a865ba114e776d1a858f7eaa7232c705ca52fcef9cf9176b6c2",
+    "tools/jenevelle-v5-qa/integration/stub/index_app_baseline.html": "12c5390760fe54bc1ac466f0206fe8a55142e0c750e79a45d2272a80376339a4",
+    "tools/jenevelle-v5-qa/integration/stub/selune-v5.css": "b11be64f0d7ce546073826037c314e2cf083d411ec27f8af50012a86ceb17a8b",
+    "tools/jenevelle-v5-qa/integration/stub/v5-loader-app-fast.mjs": "c249f94b864e6f06b412cbd95472443fadbca2590252029c772a9d084936dacd",
+    "tools/jenevelle-v5-qa/integration/stub/v5-loader-app-baseline.mjs": "3d3b5230c6fb6063876c006431b20d247fe48a96cb82ea15ccc4b460910bdf25",
+    "tools/jenevelle-v5-qa/integration/stub/v5-shell-core.mjs": "bed1aa1b0b4917f565030944917c9ba16fd1444c3d7dc7059e830ab811db5e2b",
+    "tools/jenevelle-v5-qa/integration/stub/v5-decode-worker.mjs": "83b37bfcc47e552b1133b8ec40bfcb6bb6c0081728db7d1f969d4a61fec565a7",
+    "tools/jenevelle-v5-qa/integration/manifests/manifest.app_fast.json": "687d915e78c4a7ea4441f2abf4e1cebf13b5a85acd622eb3de10120de3b18182",
+    "tools/jenevelle-v5-qa/integration/manifests/manifest.app_baseline.json": "cce1006bd26a447f747d910a1e5ecd8ab17a39ec8fd673b8335f0647cfeeaeee",
+    "tools/jenevelle-v5-qa/integration/deferred/generation-host.mjs": "dee14319ba701178aa1e6b5de7ddc73f13f28c698bd405651e5b79fb8c143394",
+    "tools/jenevelle-v5-qa/integration/deferred/capability-probe.mjs": "17136edd18baf98cb1a28f2f9837d31cc30fca2ef9ca2d4b07fbbffedf281e90",
+    "tools/jenevelle-v5-qa/integration/deferred/recovery-controller.mjs": "1f834a3f3066686e5b6ce945f2a610c8f4b983e204a0a8f896b0457f4e71332b",
+    "tools/jenevelle-v5-qa/integration/deferred/shader-wgsl-glsl.mjs": "59f97430a02b2644337756416798988d6349f685d053dbbb1671c9bb526b2ef1",
+    "tools/jenevelle-v5-qa/integration/deferred/ibl-pmrem.mjs": "9aacf4b6bda790e7ce5422401413ea2236a93fb108257d3cb443d450ba731dfb",
+    "tools/jenevelle-v5-qa/integration/deferred/material-lighting.mjs": "2b4f59105c015fa93ed8aa688a1dcc201cc37eb153f353b381fc934b8c2b40f9",
+    "tools/jenevelle-v5-qa/integration/deferred/postfx-graph.mjs": "f08926316e06730ae2fe0f122aaea0b476eb0593a8b5c6268cbddb8fee7600b8",
+    "tools/jenevelle-v5-qa/integration/neg/neg-early-shader-fetch.mjs": "fde68ed3f0240e922a1ba634e2f90108f388ee517d8677e1457a1e4b8cf4eba6",
+    "openspec/changes/jenevelle-v5/checks/requirement": "b5a9a216c625c72569dca73aa725efc342ec08c747763324cd82f4c481b1d601",
+    "openspec/changes/jenevelle-v5/checks/acceptance/render-contracts-and-release": "0a020684bffd69cc723baea94f8b2a3e19228982907fa3bd6e32d440a87f238f"
+  }
+}

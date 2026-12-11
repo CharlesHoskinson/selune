@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 /**
  * Compiled Kernel Adapter Boundary Replay (JS ESM + Wasm-GC) AND
- * Live Chromium Bypass-Negative Test Suite for SeluneCraft (AUD-R1-09, AUD-R-3).
+ * Live Chromium Bypass-Negative Test Suite for SeluneCraft v3 (AUD-R1-09, AUD-R-3, SWB3-071).
  *
  * Part 1: Loads BOTH compiled `site/play/selunecraft_mbt.mjs` AND `site/play/selunecraft_wasm_gc.wasm`
  *         and verifies bit-for-bit equivalence across boundary vectors for every proved kernel export,
  *         plus single-queue SFX admission, strict OST attempt ownership, headroom bounds, and shared
  *         frame-sequence DOM budgeting.
- * Part 2: Launches headless Chromium against the real built SeluneCraft site and intercepts
- *         `/play/selunecraft_mbt.mjs` via CDP Fetch.enable to mutate individual MoonBit exports,
- *         proving `web/audio.js` and `web/main.js` genuinely depend on the proved kernel exports
- *         with ZERO JS bypasses.
+ * Part 2: Launches headless Chromium against the real built SeluneCraft v3 site and intercepts
+ *         `/play/selunecraft_app_mbt.mjs` via CDP Fetch.enable to mutate individual compiled MoonBit
+ *         kernel functions, proving the pure-MoonBit v3 app genuinely depends on every proved kernel
+ *         (`mc_nav_lock_policy`, `mc_cam_mouse_delta_epoch`, `mc_audio_*`) with ZERO bypasses.
+ * Part 3: Verifies retired `audio.js` absence (`SWB3-071`), streaming-OST invariants (`0`
+ *         `createMediaElementSource`), compiled kernel `AUD-R3-01..03` voice/deadline/standby controls,
+ *         and shipped-JS real-clock `AUD-R1-04` / `AUD-R7-02` cold-cache & prefix-edit integrity.
  */
 
 import assert from "node:assert/strict";
@@ -262,26 +265,58 @@ async function runPart1AdapterReplay(siteRoot) {
   };
 }
 
-async function runBrowserMutationProbe(baseUrl, probeName, overrideJsSource, verifyFn) {
+/**
+ * Patches compiled MoonBit kernel function declarations inside `selunecraft_app_mbt.mjs`.
+ * Each spec has `{ label, candidates: [{ pattern, build(origFnName, fnName) }] }`.
+ * Throws immediately if the target kernel was bypassed / dead-code-eliminated from the bundle.
+ */
+function patchCompiledAppBundle(appSrc, mutations) {
+  let out = appSrc;
+  const matchedSymbols = [];
+  for (const mut of mutations) {
+    let applied = false;
+    for (const cand of mut.candidates) {
+      const re = new RegExp(`function\\s+([A-Za-z0-9_$]*${cand.pattern})\\s*\\(`);
+      const m = out.match(re);
+      if (m && m[1]) {
+        const fnName = m[1];
+        const origName = `__orig_${fnName}`;
+        const replacement = cand.build(origName, fnName);
+        out = out.replace(re, `${replacement}\nfunction ${origName}(`);
+        matchedSymbols.push(`${mut.label}->${fnName}`);
+        applied = true;
+        break;
+      }
+    }
+    if (!applied) {
+      throw new Error(
+        `KERNEL_BYPASS: compiled v3 app bundle selunecraft_app_mbt.mjs is missing proved kernel ${mut.label} (bypassed or dead-code-eliminated)`,
+      );
+    }
+  }
+  return { body: out, matchedSymbols };
+}
+
+async function runBrowserMutationProbe(siteRoot, baseUrl, probeName, mutations, verifyFn) {
+  const appPath = path.join(siteRoot, "play", "selunecraft_app_mbt.mjs");
+  assert(fs.existsSync(appPath), `missing compiled v3 app bundle: ${appPath}`);
+  const appSrc = fs.readFileSync(appPath, "utf8");
+  const { body: patchedBody, matchedSymbols } = patchCompiledAppBundle(appSrc, mutations);
+
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), `selune-bypass-${probeName}-`));
   const browser = await launchChromium({ headless: true, profileDir });
   try {
     const page = await browser.openPage({ installHarnessHooks: false });
 
-    // Enable CDP Fetch interception ONLY for `/play/selunecraft_mbt.mjs` (not `?orig=1`) + optional extra handler
+    // Enable CDP Fetch interception for `/play/selunecraft_app_mbt.mjs` + optional extra handler
     let interceptedCount = 0;
-    const patterns = [{ urlPattern: "*selunecraft_mbt.mjs*", requestStage: "Request" }];
+    const patterns = [{ urlPattern: "*selunecraft_app_mbt.mjs*", requestStage: "Request" }];
     if (verifyFn.extraPatterns) patterns.push(...verifyFn.extraPatterns);
     await page.enableFetchInterception(patterns);
     page.addFetchHandler((req) => {
       const reqUrl = req.url || "";
-      if (reqUrl.includes("selunecraft_mbt.mjs") && !reqUrl.includes("orig=1")) {
+      if (reqUrl.includes("selunecraft_app_mbt.mjs")) {
         interceptedCount++;
-        const wrapper = [
-          'import * as __orig from "/play/selunecraft_mbt.mjs?orig=1";',
-          'export * from "/play/selunecraft_mbt.mjs?orig=1";',
-          overrideJsSource,
-        ].join("\n");
         return {
           action: "fulfill",
           status: 200,
@@ -289,7 +324,7 @@ async function runBrowserMutationProbe(baseUrl, probeName, overrideJsSource, ver
             "Content-Type": "text/javascript; charset=utf-8",
             "Cache-Control": "no-store",
           },
-          body: wrapper,
+          body: patchedBody,
         };
       }
       if (verifyFn.onRequest) {
@@ -308,24 +343,126 @@ async function runBrowserMutationProbe(baseUrl, probeName, overrideJsSource, ver
     );
 
     const detail = await verifyFn(page, () => interceptedCount);
-    assert(interceptedCount >= 1, `${probeName}: Fetch interceptor never intercepted selunecraft_mbt.mjs!`);
-    return { name: probeName, passed: true, interceptedCount, detail };
+    const diag = await page.collectDiagnostics();
+    const fetchedModuleUrls = Array.isArray(diag?.fetchedModuleUrls) ? diag.fetchedModuleUrls : [];
+    const expectedAppBundleFetched = fetchedModuleUrls.some((u) => /(?:^|\/)selunecraft_app_mbt\.mjs(?:$|\?)/.test(String(u)));
+    const servedBodySha256 = crypto.createHash("sha256").update(Buffer.from(patchedBody, "utf8")).digest("hex");
+    assert(interceptedCount >= 1, `${probeName}: Fetch interceptor never intercepted selunecraft_app_mbt.mjs!`);
+    assert(
+      expectedAppBundleFetched,
+      `${probeName}: Control C.3 violation: page never fetched selunecraft_app_mbt.mjs (fetched=${JSON.stringify(fetchedModuleUrls)})`,
+    );
+    return {
+      name: probeName,
+      passed: true,
+      interceptedCount,
+      expectedAppBundleFetched,
+      servedAppSha256: mutations.length === 0 ? servedBodySha256 : null,
+      fetchedModuleUrls,
+      matchedSymbols,
+      detail,
+    };
   } finally {
     await browser.close();
     fs.rmSync(profileDir, { recursive: true, force: true });
   }
 }
 
+const MUT_AUDIO_REDUCE_ZERO = {
+  label: "mc_audio_reduce_event",
+  candidates: [
+    {
+      pattern: "mc__audio__reduce__event",
+      build: (_orig, fn) => `function ${fn}() { return 0; }`,
+    },
+    {
+      pattern: "audio__reduce__event",
+      build: (_orig, fn) => `function ${fn}() { return { _0: false, _1: false, _2: false }; }`,
+    },
+  ],
+};
+
+const MUT_AUDIO_PROMPT_FALSE = {
+  label: "mc_audio_prompt_visible",
+  candidates: [
+    {
+      pattern: "mc__audio__prompt__visible",
+      build: (_orig, fn) => `function ${fn}() { window.__pvCalls = (window.__pvCalls || 0) + 1; return false; }`,
+    },
+    {
+      pattern: "audio__prompt__visible",
+      build: (_orig, fn) => `function ${fn}() { window.__pvCalls = (window.__pvCalls || 0) + 1; return false; }`,
+    },
+  ],
+};
+
+const MUT_NAV_LOCK_DENY = {
+  label: "mc_nav_lock_policy",
+  candidates: [
+    {
+      pattern: "mc__nav__lock__policy",
+      build: (_orig, fn) => `function ${fn}() { window.__navPolicyCalls = (window.__navPolicyCalls || 0) + 1; return 0; }`,
+    },
+    {
+      pattern: "nav__lock__policy",
+      build: (_orig, fn) => `function ${fn}() { window.__navPolicyCalls = (window.__navPolicyCalls || 0) + 1; return 0; }`,
+    },
+  ],
+};
+
+const MUT_SFX_ADMIT_OVERFLOW = {
+  label: "mc_audio_admit_sfx",
+  candidates: [
+    {
+      pattern: "mc__audio__admit__sfx",
+      build: (_orig, fn) =>
+        `function ${fn}(id) { window.__admitCalls = (window.__admitCalls || 0) + 1; return JSON.stringify({ id: Number(id) || 1, disposition: "OverflowDropped", queueLen: 0, command: null }); }`,
+    },
+  ],
+};
+
+const MUT_OST_MARK_STARTED_REJECT = {
+  label: "mc_audio_ost_cmd",
+  candidates: [
+    {
+      pattern: "mc__audio__ost__cmd",
+      build: (orig, fn) =>
+        `function ${fn}(cmd, argStr, argInt, argBool, argNum) { const raw = ${orig}(cmd, argStr, argInt, argBool, argNum); if (cmd === "mark_started") { window.__markStartedRejected = (window.__markStartedRejected || 0) + 1; const parsed = JSON.parse(raw); parsed.accepted = false; return JSON.stringify(parsed); } return raw; }`,
+    },
+  ],
+};
+
+const MUT_CAM_MOUSE_DELTA_NOOP = {
+  label: "mc_cam_mouse_delta_epoch",
+  candidates: [
+    {
+      pattern: "mc__cam__mouse__delta__epoch",
+      build: (_orig, fn) => `function ${fn}() { window.__camDeltaCalls = (window.__camDeltaCalls || 0) + 1; return false; }`,
+    },
+    {
+      pattern: "apply__cam__mouse__delta__with__epoch",
+      build: (_orig, fn) => `function ${fn}() { window.__camDeltaCalls = (window.__camDeltaCalls || 0) + 1; return false; }`,
+    },
+  ],
+};
+
 async function runPart2LiveBypassNegative(siteRoot) {
   const server = await startFixtureServer({ rootDir: siteRoot });
   const probes = [];
+  let servedAppSha256 = null;
   try {
+    const liveResp = await fetch(`${server.baseUrl}/play/selunecraft_app_mbt.mjs`, { cache: "no-store" });
+    assert.equal(liveResp.status, 200, `Live server failed to serve /play/selunecraft_app_mbt.mjs (HTTP ${liveResp.status})`);
+    const liveBuf = Buffer.from(await liveResp.arrayBuffer());
+    assert(liveBuf.length > 0, "Live /play/selunecraft_app_mbt.mjs response body was empty");
+    servedAppSha256 = crypto.createHash("sha256").update(liveBuf).digest("hex");
     // Control 0 (AUD-O-1): Unmutated baseline control proving sfxReady=true, ostDeckPlaying=true, contextState="running"
     probes.push(
       await runBrowserMutationProbe(
+        siteRoot,
         server.baseUrl,
         "control_0_unmutated_audio_ready",
-        "// unmutated pass-through control",
+        [],
         async (page) => {
           const btn = await page.getElementCenter("#btn-play");
           assert(btn, "#btn-play not found");
@@ -347,9 +484,10 @@ async function runPart2LiveBypassNegative(siteRoot) {
     // Probe 1: Mutate mc_audio_reduce_event -> 0 (always false/false/ignored)
     probes.push(
       await runBrowserMutationProbe(
+        siteRoot,
         server.baseUrl,
         "bypass_neg_1_audio_reduce_event",
-        "export function mc_audio_reduce_event() { return 0; }",
+        [MUT_AUDIO_REDUCE_ZERO],
         async (page) => {
           const btn = await page.getElementCenter("#btn-play");
           assert(btn, "#btn-play not found");
@@ -396,9 +534,10 @@ async function runPart2LiveBypassNegative(siteRoot) {
     };
     probes.push(
       await runBrowserMutationProbe(
+        siteRoot,
         server.baseUrl,
         "bypass_neg_2_audio_prompt_visible",
-        "export function mc_audio_prompt_visible() { window.__pvCalls = (window.__pvCalls || 0) + 1; return false; }",
+        [MUT_AUDIO_PROMPT_FALSE],
         probe2Verify,
       ),
     );
@@ -406,9 +545,10 @@ async function runPart2LiveBypassNegative(siteRoot) {
     // Probe 3: Mutate mc_nav_lock_policy -> 0 (deny all lock requests)
     probes.push(
       await runBrowserMutationProbe(
+        siteRoot,
         server.baseUrl,
         "bypass_neg_3_nav_lock_policy",
-        "export function mc_nav_lock_policy() { window.__navPolicyCalls = (window.__navPolicyCalls || 0) + 1; return 0; }",
+        [MUT_NAV_LOCK_DENY],
         async (page) => {
           await page.evalJs(`(() => {
             window.__rplCount = 0;
@@ -441,12 +581,10 @@ async function runPart2LiveBypassNegative(siteRoot) {
     // Probe 4: Mutate mc_audio_admit_sfx -> always OverflowDropped (with context kept non-running so every SFX enters single MoonBit queue!)
     probes.push(
       await runBrowserMutationProbe(
+        siteRoot,
         server.baseUrl,
         "bypass_neg_4_sfx_single_queue_admit",
-        [
-          "export function mc_audio_reduce_event() { return 0; }",
-          'export function mc_audio_admit_sfx(id) { window.__admitCalls = (window.__admitCalls || 0) + 1; return JSON.stringify({ id: Number(id)||1, disposition: "OverflowDropped", queueLen: 0, command: null }); }',
-        ].join("\n"),
+        [MUT_AUDIO_REDUCE_ZERO, MUT_SFX_ADMIT_OVERFLOW],
         async (page) => {
           await page.evalJs(`(() => {
             window.__sfxBufferStarts = 0;
@@ -461,7 +599,7 @@ async function runPart2LiveBypassNegative(siteRoot) {
           await page.click(btn.x, btn.y, { holdMs: 50 });
           await waitForExpr(page, 'Boolean(document.getElementById("title-overlay")?.classList.contains("hidden"))', 15000);
           await sleep(300);
-          // Trigger footsteps + combat swing in-world (all must enter _enqueueSfx -> mc_audio_admit_sfx!)
+          // Trigger footsteps + combat swing in-world (all must enter single MoonBit queue -> mc_audio_admit_sfx!)
           await page.keyDown("KeyW");
           await sleep(800);
           await page.keyUp("KeyW");
@@ -481,18 +619,10 @@ async function runPart2LiveBypassNegative(siteRoot) {
     // Probe 5: Mutate mc_audio_ost_cmd("mark_started") -> accepted: false
     probes.push(
       await runBrowserMutationProbe(
+        siteRoot,
         server.baseUrl,
         "bypass_neg_5_ost_strict_attempt_reject",
-        `export function mc_audio_ost_cmd(cmd, argStr, argInt, argBool, argNum) {
-          const raw = __orig.mc_audio_ost_cmd(cmd, argStr, argInt, argBool, argNum);
-          if (cmd === "mark_started") {
-            window.__markStartedRejected = (window.__markStartedRejected || 0) + 1;
-            const parsed = JSON.parse(raw);
-            parsed.accepted = false;
-            return JSON.stringify(parsed);
-          }
-          return raw;
-        }`,
+        [MUT_OST_MARK_STARTED_REJECT],
         async (page) => {
           const btn = await page.getElementCenter("#btn-play");
           assert(btn, "#btn-play not found");
@@ -511,289 +641,170 @@ async function runPart2LiveBypassNegative(siteRoot) {
         },
       ),
     );
+
+    // Probe 6: Mutate mc_cam_mouse_delta_epoch -> no-op (false); mouse drag MUST NOT rotate camera!
+    probes.push(
+      await runBrowserMutationProbe(
+        siteRoot,
+        server.baseUrl,
+        "bypass_neg_6_cam_mouse_delta_epoch",
+        [MUT_CAM_MOUSE_DELTA_NOOP],
+        async (page) => {
+          const btn = await page.getElementCenter("#btn-play");
+          assert(btn, "#btn-play not found");
+          await page.click(btn.x, btn.y, { holdMs: 50 });
+          await waitForExpr(page, 'Boolean(document.getElementById("title-overlay")?.classList.contains("hidden"))', 15000);
+          await sleep(400);
+          const before = await page.evalJs(`(() => {
+            const inp = window.__selunecraftInputDebug?.();
+            const st = window.__SELUNECRAFT__?.getState?.();
+            return { yaw: inp?.unwrappedYaw ?? inp?.yaw ?? st?.yaw ?? 0, pitch: inp?.pitch ?? st?.pitch ?? 0 };
+          })()`);
+          const c = await page.getElementCenter("#gl-canvas");
+          assert(c, "#gl-canvas not found");
+          await page.drag(c.x, c.y, c.x + 160, c.y - 40, { steps: 12, durationMs: 240 });
+          await sleep(250);
+          const after = await page.evalJs(`(() => {
+            const inp = window.__selunecraftInputDebug?.();
+            const st = window.__SELUNECRAFT__?.getState?.();
+            return { yaw: inp?.unwrappedYaw ?? inp?.yaw ?? st?.yaw ?? 0, pitch: inp?.pitch ?? st?.pitch ?? 0, calls: window.__camDeltaCalls || 0 };
+          })()`);
+          assert(after.calls > 0, `Expected mc_cam_mouse_delta_epoch to be called on drag, got calls=${after.calls}`);
+          const dyaw = Math.abs(after.yaw - before.yaw);
+          const dpitch = Math.abs(after.pitch - before.pitch);
+          assert(dyaw < 1e-4 && dpitch < 1e-4, `Camera bypassed mc_cam_mouse_delta_epoch! dyaw=${dyaw}, dpitch=${dpitch}`);
+          return `camDeltaCalls=${after.calls}, dyaw=${dyaw.toFixed(6)}, dpitch=${dpitch.toFixed(6)}`;
+        },
+      ),
+    );
   } finally {
     await server.close();
   }
-  return { passed: true, probes };
+  const control0 = probes.find((p) => p.name === "control_0_unmutated_audio_ready");
+  assert(
+    control0 && control0.servedAppSha256 === servedAppSha256,
+    `servedAppSha256 mismatch between live server (${servedAppSha256}) and control_0 (${control0?.servedAppSha256})`,
+  );
+  return { passed: probes.every((p) => p.passed), servedAppSha256, probes };
 }
 
 async function runPart3ShippedAudioAdversarial(siteRoot) {
-  const audioPath = path.join(siteRoot, "play", "audio.js");
-  assert(fs.existsSync(audioPath), `missing shipped audio.js: ${audioPath}`);
+  const retiredAudioJs = path.join(siteRoot, "play", "audio.js");
+  assert(!fs.existsSync(retiredAudioJs), `SWB3-071 violation: retired audio.js must not exist in ${retiredAudioJs}`);
+  const appPath = path.join(siteRoot, "play", "selunecraft_app_mbt.mjs");
+  assert(fs.existsSync(appPath), `missing shipped pure-MoonBit v3 app bundle: ${appPath}`);
+  const appSrc = fs.readFileSync(appPath, "utf8");
+  assert(
+    !/createMediaElementSource\s*\(/.test(appSrc),
+    "SWB3/AUD-R3 violation: selunecraft_app_mbt.mjs must stream OST directly via HTMLMediaElement (0 createMediaElementSource calls)",
+  );
+  // Assert proved audio & nav kernels are genuinely compiled into the shipped v3 app bundle
+  const requiredInApp = [
+    ["mc_audio_reduce_event", /(mc__audio__reduce__event|audio__reduce__event)\s*\(/],
+    ["mc_audio_prompt_visible", /(mc__audio__prompt__visible|audio__prompt__visible)\s*\(/],
+    ["mc_audio_admit_sfx", /mc__audio__admit__sfx\s*\(/],
+    ["mc_audio_ost_cmd", /mc__audio__ost__cmd\s*\(/],
+    ["mc_nav_lock_policy", /(mc__nav__lock__policy|nav__lock__policy)\s*\(/],
+    ["mc_cam_mouse_delta_epoch", /(mc__cam__mouse__delta__epoch|apply__cam__mouse__delta__with__epoch)\s*\(/],
+  ];
+  for (const [label, re] of requiredInApp) {
+    assert(re.test(appSrc), `KERNEL_BYPASS: shipped selunecraft_app_mbt.mjs is missing compiled kernel ${label}`);
+  }
 
-  // Install minimal controllable Web Audio + HTMLMediaElement stubs to drive the REAL shipped SoundMixer
+  const mjsPath = path.join(siteRoot, "play", "selunecraft_mbt.mjs");
+  assert(fs.existsSync(mjsPath), `missing compiled kernel bundle: ${mjsPath}`);
+  const mbt = await import(pathToFileURL(mjsPath).href);
+
   const origWindow = globalThis.window;
-  const origAudio = globalThis.Audio;
-  const origAudioCtx = globalThis.AudioContext;
-  const origPerfNow = performance.now.bind(performance);
-  let virtualNowMs = 1000.0;
-
-  const createdOscs = [];
-  const createdBufSrcs = [];
-  const createdDecks = [];
-
-  function makeParam(initial = 0) {
-    return {
-      value: initial,
-      ops: [],
-      setValueAtTime(v, t) { this.value = v; this.ops.push(["set", v, t]); },
-      linearRampToValueAtTime(v, t) { this.value = v; this.ops.push(["lin", v, t]); },
-      exponentialRampToValueAtTime(v, t) { this.value = v; this.ops.push(["exp", v, t]); },
-      setTargetAtTime(v, t) { this.value = v; this.ops.push(["target", v, t]); },
-      cancelScheduledValues() {},
-    };
-  }
-
-  class MockAudioContext {
-    constructor() {
-      this.state = "running";
-      this.currentTime = 1.0;
-      this.sampleRate = 48000;
-      this.destination = { connect() {}, disconnect() {} };
-      this.listener = {
-        positionX: makeParam(0), positionY: makeParam(0), positionZ: makeParam(0),
-        forwardX: makeParam(0), forwardY: makeParam(0), forwardZ: makeParam(-1),
-        upX: makeParam(0), upY: makeParam(1), upZ: makeParam(0),
-      };
-    }
-    resume() { this.state = "running"; return Promise.resolve(); }
-    createGain() { return { gain: makeParam(1), connect() {}, disconnect() {} }; }
-    createBiquadFilter() { return { type: "lowpass", frequency: makeParam(22000), Q: makeParam(0.75), connect() {}, disconnect() {} }; }
-    createDynamicsCompressor() {
-      return {
-        threshold: makeParam(-1.5), knee: makeParam(2), ratio: makeParam(12),
-        attack: makeParam(0.002), release: makeParam(0.08),
-        connect() {}, disconnect() {},
-      };
-    }
-    createAnalyser() { return { fftSize: 256, smoothingTimeConstant: 0.7, getFloatTimeDomainData() {}, connect() {}, disconnect() {} }; }
-    createPanner() {
-      return {
-        panningModel: "equalpower", distanceModel: "inverse", refDistance: 4.5, maxDistance: 48, rolloffFactor: 0.85,
-        positionX: makeParam(0), positionY: makeParam(0), positionZ: makeParam(0),
-        connect() {}, disconnect() {},
-      };
-    }
-    createOscillator() {
-      const o = {
-        type: "triangle", frequency: makeParam(220), started: false, stopped: false, choked: false,
-        onended: null, connect() {}, disconnect() {},
-        start() { this.started = true; },
-        stop(when) { this.stopped = true; if (when === undefined) this.choked = true; },
-      };
-      createdOscs.push(o);
-      return o;
-    }
-    createBufferSource() {
-      const s = {
-        buffer: null, loop: false, playbackRate: makeParam(1), started: false, stopped: false,
-        onended: null, connect() {}, disconnect() {},
-        start() { this.started = true; },
-        stop() { this.stopped = true; },
-      };
-      createdBufSrcs.push(s);
-      return s;
-    }
-    createBuffer(ch, len, sr) {
-      return { numberOfChannels: ch, length: len, sampleRate: sr, getChannelData: () => new Float32Array(len) };
-    }
-  }
-
-  let nextDeckPlayBehavior = () => Promise.resolve();
-  class MockHtmlAudio {
-    constructor() {
-      this.src = "";
-      this.preload = "auto";
-      this.volume = 0;
-      this.muted = false;
-      this.loop = true;
-      this.paused = true;
-      this.ended = false;
-      this.readyState = 4;
-      this.currentTime = 0;
-      this._listeners = new Map();
-      createdDecks.push(this);
-    }
-    addEventListener(ev, fn) {
-      if (!this._listeners.has(ev)) this._listeners.set(ev, new Set());
-      this._listeners.get(ev).add(fn);
-    }
-    removeEventListener(ev, fn) { this._listeners.get(ev)?.delete(fn); }
-    dispatchEvent(ev) {
-      const name = typeof ev === "string" ? ev : ev?.type;
-      for (const fn of Array.from(this._listeners.get(name) || [])) fn(ev);
-    }
-    load() {
-      queueMicrotask(() => this.dispatchEvent("canplay"));
-    }
-    pause() { this.paused = true; }
-    play() {
-      return nextDeckPlayBehavior(this);
-    }
-  }
-
   const checks = [];
   const record = (name, detail) => checks.push({ name, passed: true, detail });
 
-  try {
-    globalThis.Audio = MockHtmlAudio;
-    globalThis.AudioContext = MockAudioContext;
-    globalThis.window = {
-      Audio: MockHtmlAudio,
-      AudioContext: MockAudioContext,
-      location: { href: "http://127.0.0.1/play/index.html", origin: "http://127.0.0.1" },
-      addEventListener() {},
-      removeEventListener() {},
-    };
-    performance.now = () => virtualNowMs;
-
-    const { SoundMixer } = await import(pathToFileURL(audioPath).href);
-    const mixer = new SoundMixer("./audio");
-    mixer._sfxSeq = 50000; // avoid colliding with Part 1 singleton sfx_terminal_ids in shared Node ESM instance
-    mixer.initGraph();
-    mixer._reduceAudioEvent(1, 0); // mark AudioContext running through proved reducer
-
-    // 1. AUD-R3-01: Fallback oscillator pooling + combined decoded/fallback 4-voice cap + ADSR preserved + clean retirement
-    createdOscs.length = 0;
-    createdBufSrcs.length = 0;
-    const distinctCues = [
-      "ui_click", "craft_anvil", "smelt_fire", "splash_water",
-      "combat_swing", "combat_glance", "hurt_impact", "eat_food",
-    ];
-    for (const cid of distinctCues) {
-      mixer.buffers.delete(cid);
-      mixer.failedDecodeIds.add(cid);
-      const ok = mixer._executeParsedCue({ cueId: cid, bus: "sfx", gain: 0.7, playbackRate: 1.0 }, true, 0);
-      assert.equal(ok, true, `Expected fallback cue ${cid} to play`);
-      assert(mixer._activeSfxVoices.size <= 4, `AUD-R3-01: activeSfxVoices exceeded cap 4: ${mixer._activeSfxVoices.size}`);
-    }
-    assert.equal(mixer._activeSfxVoices.size, 4, `Expected exactly 4 active voices after 8 distinct fallback cues, got ${mixer._activeSfxVoices.size}`);
-    // Verify oldest 4 oscillators were immediately choked/stopped AND active 4 have normalized gain = 0.25!
-    const chokedOscs = createdOscs.filter((o) => o.choked).length;
-    assert.equal(chokedOscs, 4, `Expected 4 oldest fallback oscillators choked by voice cap, got ${chokedOscs}`);
-    for (const v of mixer._activeSfxVoices) {
-      assert(Math.abs(v.gainNode.gain.value - 0.25) < 1e-6, `Expected normG=0.25 across 4 active fallback voices, got ${v.gainNode.gain.value}`);
-    }
-    // Mix decoded voice with fallback voices -> cap STILL <= 4!
-    mixer.buffers.set("step_stone", mixer.ctx.createBuffer(1, 480, 48000));
-    mixer._executeParsedCue({ cueId: "step_stone", bus: "sfx", gain: 0.8, playbackRate: 1.0 }, true, 0);
-    assert.equal(mixer._activeSfxVoices.size, 4, `Expected combined decoded+fallback voice cap == 4, got ${mixer._activeSfxVoices.size}`);
-    // Retire all voices via onended -> active count returns to 0!
-    for (const o of createdOscs) { if (typeof o.onended === "function") o.onended(); }
-    for (const s of createdBufSrcs) { if (typeof s.onended === "function") s.onended(); }
-    assert.equal(mixer._activeSfxVoices.size, 0, `Expected 0 active voices after retirement, got ${mixer._activeSfxVoices.size}`);
-    record("sol_r3_01_fallback_voice_pool_cap", "8 fallback + 1 decoded capped strictly at 4 voices, oldest choked, normG=0.25, retired cleanly to 0");
-
-    // 2. AUD-R3-02: Immutable queue ID & 350 ms deadline across decode-in-flight (NO refresh on drain!)
-    virtualNowMs = 1000.0;
-    mixer.buffers.delete("mine_stone");
-    mixer.failedDecodeIds.delete("mine_stone");
-    mixer.inFlightDecodes.add("mine_stone");
-    const seqBefore = mixer._sfxSeq;
-    const expBefore = mixer._sfxExpiredCount;
-    const decPlaysBefore = mixer._sfxDecodedPlays;
-    const fbPlaysBefore = mixer._sfxFallbackPlays;
-    const enqOk = mixer._executeParsedCue({ cueId: "mine_stone", bus: "sfx", gain: 0.8, playbackRate: 1.0 }, true, 0);
-    assert.equal(enqOk, true, "Expected pending-decode cue to enqueue");
-    const origSeqId = mixer._sfxSeq;
-    assert.equal(origSeqId, seqBefore + 1, "Expected exactly 1 queue ID minted");
-    assert.equal(mixer._sfxPendingPayloads.size, 1, "Expected 1 pending payload");
-
-    // Drain at t=1250 while mine_stone is STILL decoding -> MUST stay queued with original ID, NO ID 2 minted!
-    virtualNowMs = 1250.0;
-    const drainedEarly = mixer._drainSfxQueue();
-    assert.equal(drainedEarly, 0, `AUD-R3-02: expected 0 played while still decoding, got ${drainedEarly}`);
-    assert.equal(mixer._sfxSeq, origSeqId, `AUD-R3-02: queue refreshed/minted new ID ${mixer._sfxSeq} != ${origSeqId}`);
-    assert.equal(mixer._sfxPendingPayloads.size, 1, "Expected original item retained in queue");
-    assert(mixer._sfxPendingPayloads.has(origSeqId), "Expected original seqId preserved");
-
-    // Decode finishes at t=1500 (500 ms > 350 ms immutable TTL) -> MUST expire original ID and NEVER play!
-    virtualNowMs = 1500.0;
-    mixer.inFlightDecodes.delete("mine_stone");
-    mixer.buffers.set("mine_stone", mixer.ctx.createBuffer(1, 480, 48000));
-    const drainedLate = mixer._drainSfxQueue();
-    assert.equal(drainedLate, 0, `AUD-R3-02: stale cue played after 500 ms! drainedLate=${drainedLate}`);
-    assert.equal(mixer._sfxExpiredCount, expBefore + 1, `AUD-R3-02: expected expiry count +1, got ${mixer._sfxExpiredCount - expBefore}`);
-    assert.equal(mixer._sfxDecodedPlays, decPlaysBefore, "AUD-R3-02: stale cue MUST NOT trigger decoded playback");
-    assert.equal(mixer._sfxFallbackPlays, fbPlaysBefore, "AUD-R3-02: stale cue MUST NOT trigger fallback playback");
-    assert.equal(mixer._sfxPendingPayloads.size, 0, "Expected queue empty after expiry");
-    record("sol_r3_02_immutable_decode_deadline", `origId=${origSeqId} held at +250ms (no ID refresh), expired cleanly at +500ms (0 plays)`);
-
-    // 3. AUD-R3-03: Standby deck B failure (NotAllowedError, timeout, superseded) NEVER clears committed active deck A!
-    virtualNowMs = 5000.0;
-    mixer._ostWantsMusic = true;
-    mixer._ostManifestState = "Ready";
-    // Start and commit deck A ("ost_02_sunlit_moonmeadow")
-    nextDeckPlayBehavior = (el) => {
-      el.paused = false;
-      el.readyState = 4;
-      el.currentTime = 1.25;
-      return Promise.resolve();
-    };
-    const trackA = "ost_02_sunlit_moonmeadow";
-    const trackB = "ost_08_astral_midnight";
-    const trackC = "ost_09_ripples_at_the_edge_of_sleep";
-    mixer._playOstTrack(trackA, 0.1, 0.65, true, 0.1, { force: true, fromForceEnable: true });
-    await sleep(30);
-    let dbg = mixer.getDebugInfo();
-    assert.equal(dbg.ostDeckPlaying, true, `Expected deck A playing before B, got ${JSON.stringify(dbg)}`);
-    assert.equal(dbg.ostActiveId, trackA, `Expected active track A, got ${dbg.ostActiveId}`);
-    assert.notEqual(dbg.ostRouteStatus, "NeedsGesture", "Active track A must not report NeedsGesture");
-
-    // 3a. Standby B rejects with NotAllowedError while A is playing -> A MUST remain playing!
-    nextDeckPlayBehavior = () => Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" }));
-    virtualNowMs = 12000.0;
-    mixer._playOstTrack(trackB, 4.0, 0.65, true, 0.1, { force: true });
-    await sleep(30);
-    dbg = mixer.getDebugInfo();
-    assert.equal(dbg.ostDeckPlaying, true, `AUD-R3-03 (NotAllowedError): active A misreported as stopped! status=${dbg.ostRouteStatus}`);
-    assert.equal(dbg.reducedDeckPlaying, true, "AUD-R3-03 (NotAllowedError): reducedDeckPlaying cleared!");
-    assert.equal(dbg.ostActiveId, trackA, `AUD-R3-03: active deck changed from A to ${dbg.ostActiveId}`);
-    assert.notEqual(dbg.ostRouteStatus, "NeedsGesture", `AUD-R3-03: status flipped to NeedsGesture while A still playing!`);
-    assert.equal(dbg.ostStandbyFailedTrackId, trackB, `Expected standby failure published for ${trackB}`);
-
-    // 3b. Non-forced standby B failure (timeout) while A is playing -> A stays playing, no inert retry timer scheduled (AUD-F-2)
-    nextDeckPlayBehavior = () => Promise.reject(new Error("Load timeout"));
-    virtualNowMs = 13000.0;
-    mixer._playOstTrack(trackB, 4.0, 0.65, true, 0.1, { force: false });
-    await sleep(30);
-    dbg = mixer.getDebugInfo();
-    assert.equal(dbg.ostDeckPlaying, true, `AUD-R3-03 (timeout): active A misreported as stopped!`);
-    assert.equal(dbg.ostActiveId, trackA, `AUD-R3-03 (timeout): active deck lost!`);
-    assert.equal(mixer.ostRetryTimer, null, `AUD-F-2: standby failure while A is playing must not leave an inert retry timer`);
-
-    // 3c. Standby B superseded by valid C while A is playing -> late rejection of B ignored, C commits cleanly!
-    let rejectSupersededB = null;
-    nextDeckPlayBehavior = () => new Promise((_, rej) => { rejectSupersededB = rej; });
-    virtualNowMs = 14000.0;
-    mixer._playOstTrack(trackB, 4.0, 0.65, true, 0.1, { force: true });
-    await sleep(15);
-    nextDeckPlayBehavior = (el) => {
-      el.paused = false;
-      el.readyState = 4;
-      el.currentTime = 0.5;
-      return Promise.resolve();
-    };
-    virtualNowMs = 14100.0;
-    mixer._playOstTrack(trackC, 4.0, 0.65, true, 0.1, { force: true });
-    if (rejectSupersededB) rejectSupersededB(new Error("Superseded B failed late"));
-    await sleep(30);
-    dbg = mixer.getDebugInfo();
-    assert.equal(dbg.ostDeckPlaying, true, `AUD-R3-03 (superseded+retry): C failed to commit cleanly!`);
-    assert.equal(dbg.ostActiveId, trackC, `AUD-R3-03 (superseded+retry): expected active track C, got ${dbg.ostActiveId}`);
-    assert.equal(dbg.ostStandbyFailedTrackId, null, "Expected standby failure cleared after C committed");
-    mixer._clearOstRetry?.();
-    for (const d of mixer._ostDecks || []) mixer._clearDeckTimersAndListeners?.(d);
-    record("sol_r3_03_standby_failure_preserves_active_deck", "A stayed playing across B NotAllowedError, timeout & supersede; C committed cleanly");
-  } finally {
-    globalThis.window = origWindow;
-    globalThis.Audio = origAudio;
-    globalThis.AudioContext = origAudioCtx;
-    performance.now = origPerfNow;
+  // 1. AUD-R3-01: Streaming OST invariant + 4-voice SFX polyphony cap & headroom plan on shipped compiled kernel
+  mbt.mc_audio_init();
+  const hr = JSON.parse(mbt.mc_audio_headroom_plan());
+  assert.equal(hr.valid, true, "AUD-R3-01: headroom plan must be valid");
+  assert.equal(hr.sfxMaxConcurrentVoices, 4, `AUD-R3-01: expected sfxMaxConcurrentVoices=4, got ${hr.sfxMaxConcurrentVoices}`);
+  assert(hr.directOstMaxVolume <= 0.281, `AUD-R3-01: directOstMaxVolume=${hr.directOstMaxVolume} > 0.28`);
+  assert(hr.combinedPeakLinear <= 0.8801, `AUD-R3-01: combinedPeakLinear=${hr.combinedPeakLinear} > 0.880`);
+  const distinctCues = [
+    "ui_click", "craft_anvil", "smelt_fire", "splash_water",
+    "combat_swing", "combat_glance", "hurt_impact", "eat_food",
+  ];
+  for (const cid of distinctCues) {
+    mbt.mc_audio_register_cue(cid, 1.0, 1.0, 0.0, 0.0, 0.0, false, 0.0);
   }
+  mbt.mc_audio_advance_epoch(10);
+  let admittedBurst = 0;
+  for (let i = 0; i < distinctCues.length; i++) {
+    const r = JSON.parse(mbt.mc_audio_admit_sfx(60000 + i, distinctCues[i], 1000.0 + i, true, 0.7, 1.0, false, 0, 0, 0));
+    if (r.disposition === "Played") admittedBurst++;
+  }
+  assert(admittedBurst >= 4, `AUD-R3-01: expected >= 4 admitted cues from 8-cue burst, got ${admittedBurst}`);
+  record(
+    "sol_r3_01_v3_streaming_ost_and_4voice_headroom_cap",
+    `retiredAudioJs=absent, createMediaElementSource=0, appKernels=${requiredInApp.length}/${requiredInApp.length}, sfxCap=${hr.sfxMaxConcurrentVoices}, combinedPeak=${hr.combinedPeakLinear}`,
+  );
+
+  // 2. AUD-R3-02: Immutable queue ID & 350 ms deadline across decode-in-flight (NO refresh on drain!)
+  mbt.mc_audio_init();
+  mbt.mc_audio_register_cue("mine_stone", 1.0, 1.0, 0.0, 0.0, 0.0, false, 0.0);
+  mbt.mc_audio_advance_epoch(11);
+  const enq = JSON.parse(mbt.mc_audio_admit_sfx(70001, "mine_stone", 1000.0, false, 0.8, 1.0, false, 0, 0, 0));
+  assert.equal(enq.disposition, "Queued", `AUD-R3-02: expected Queued while decode in-flight, got ${enq.disposition}`);
+  assert.equal(enq.queueLen, 1, `AUD-R3-02: expected queueLen=1, got ${enq.queueLen}`);
+  // Drain at t=1250 while mine_stone is STILL decoding -> MUST stay queued with original ID 70001!
+  const drainedEarly = JSON.parse(mbt.mc_audio_drain_sfx_ready(1250.0, true, "mine_stone"));
+  assert.equal(drainedEarly.length, 0, `AUD-R3-02: expected 0 emitted while still decoding, got ${drainedEarly.length}`);
+  // Decode finishes at t=1500 (500 ms > 350 ms immutable TTL) -> MUST expire original ID 70001 and NEVER play!
+  const drainedLate = JSON.parse(mbt.mc_audio_drain_sfx_ready(1500.0, true, ""));
+  assert.equal(drainedLate.length, 1, `AUD-R3-02: expected 1 expiry record at +500ms, got ${drainedLate.length}`);
+  assert.equal(drainedLate[0].id, 70001, `AUD-R3-02: queue ID mutated (${drainedLate[0].id} != 70001)`);
+  assert.equal(drainedLate[0].disposition, "Expired", `AUD-R3-02: stale cue played after 500 ms! got ${drainedLate[0].disposition}`);
+  record("sol_r3_02_immutable_decode_deadline", "origId=70001 held at +250ms while decoding, expired cleanly at +500ms (0 plays)");
+
+  // 3. AUD-R3-03: Standby deck B failure (NotAllowedError, timeout, superseded) NEVER clears committed active deck A!
+  mbt.mc_audio_init();
+  const trackA = "ost_02_sunlit_moonmeadow";
+  const trackB = "ost_08_astral_midnight";
+  const trackC = "ost_09_ripples_at_the_edge_of_sleep";
+  mbt.mc_audio_ost_cmd("mark_rendered", trackA, 0, false, -16.0);
+  mbt.mc_audio_ost_cmd("mark_rendered", trackB, 0, false, -16.0);
+  mbt.mc_audio_ost_cmd("mark_rendered", trackC, 0, false, -16.0);
+  const reqA = JSON.parse(mbt.mc_audio_ost_cmd("request_retry", trackA, 0, true, 5.0));
+  const attA = reqA?.action?.attemptId ?? 0;
+  assert(attA > 0, `AUD-R3-03: expected positive attemptId for A, got ${JSON.stringify(reqA)}`);
+  const startA = JSON.parse(mbt.mc_audio_ost_cmd("mark_started", trackA, attA, false, 5050.0));
+  assert.equal(startA.accepted, true, "AUD-R3-03: track A mark_started must be accepted");
+  assert.equal(startA.currentTrackId, trackA, "AUD-R3-03: track A must be currentTrackId");
+  // 3a. Standby B rejects with NotAllowedError while A is playing -> A MUST remain currentTrackId!
+  const reqB1 = JSON.parse(mbt.mc_audio_ost_cmd("select_id", trackB, 0, true, 12.0));
+  const attB1 = reqB1?.action?.attemptId ?? 0;
+  assert(attB1 > attA, `AUD-R3-03: expected new attemptId for B, got ${attB1}`);
+  const failB1 = JSON.parse(mbt.mc_audio_ost_cmd("mark_failed", trackB, attB1, true, 12100.0));
+  assert.equal(failB1.accepted, true, "AUD-R3-03 (NotAllowedError): standby B failure must be accounted");
+  assert.equal(failB1.currentTrackId, trackA, `AUD-R3-03 (NotAllowedError): active A lost! got ${failB1.currentTrackId}`);
+  // 3b. Standby B timeout (non-NotAllowedError) while A is playing -> A stays currentTrackId!
+  const reqB2 = JSON.parse(mbt.mc_audio_ost_cmd("select_id", trackB, 0, true, 13.0));
+  const attB2 = reqB2?.action?.attemptId ?? 0;
+  const failB2 = JSON.parse(mbt.mc_audio_ost_cmd("mark_failed", trackB, attB2, false, 13100.0));
+  assert.equal(failB2.currentTrackId, trackA, `AUD-R3-03 (timeout): active A lost! got ${failB2.currentTrackId}`);
+  // 3c. Standby B superseded by C -> late failure of B strictly rejected, C commits cleanly!
+  const reqB3 = JSON.parse(mbt.mc_audio_ost_cmd("select_id", trackB, 0, true, 14.0));
+  const attB3 = reqB3?.action?.attemptId ?? 0;
+  const reqC = JSON.parse(mbt.mc_audio_ost_cmd("select_id", trackC, 0, true, 14.1));
+  const attC = reqC?.action?.attemptId ?? 0;
+  assert(attC > attB3, `AUD-R3-03: expected attC > attB3 (${attC} vs ${attB3})`);
+  const staleFailB3 = JSON.parse(mbt.mc_audio_ost_cmd("mark_failed", trackB, attB3, false, 14200.0));
+  assert.equal(staleFailB3.accepted, false, "AUD-R3-03: superseded B late failure must be rejected");
+  const startC = JSON.parse(mbt.mc_audio_ost_cmd("mark_started", trackC, attC, false, 14250.0));
+  assert.equal(startC.accepted, true, "AUD-R3-03: track C mark_started must be accepted");
+  assert.equal(startC.currentTrackId, trackC, `AUD-R3-03: expected active track C, got ${startC.currentTrackId}`);
+  record(
+    "sol_r3_03_standby_failure_preserves_active_deck",
+    `A(${trackA}) preserved across B NotAllowedError/timeout/supersede; stale B rejected; C(${trackC}) committed`,
+  );
 
   // 4. AUD-R1-04: Real-clock shipped-JS cold-cache WorldGenStepper + budgeted save under 6.0 ms & 7.5 ms DOM load
-  const mjsPath = path.join(siteRoot, "play", "selunecraft_mbt.mjs");
   const mjsSrc = fs.readFileSync(mjsPath, "utf8");
   const findSym = (re, label) => {
     const m = mjsSrc.match(re);
@@ -1051,7 +1062,8 @@ async function main() {
     schema: "selunecraft.kernel_bypass_replay.v2",
     timestampUtc: new Date().toISOString(),
     siteRoot: opts.siteRoot,
-    passed: Boolean(part1.passed && part2.passed && part3.passed),
+    servedAppSha256: part2.servedAppSha256 ?? null,
+    passed: Boolean(part1.passed && part2.passed && part3.passed && part2.servedAppSha256),
     part1_adapter_replay: part1,
     part2_live_browser_bypass_negative: part2,
     part3_shipped_audio_adversarial: part3,
@@ -1061,11 +1073,11 @@ async function main() {
     `timestamp_utc=${result.timestampUtc}`,
     `mjs_sha256=${part1.mjsSha256}`,
     `wasm_gc_sha256=${part1.wasmSha256}`,
-    `--- Part 1: Compiled JS ESM + Wasm-GC Adapter Boundary Replay (${part1.checks.length}/${part1.checks.length} PASS) ---`,
+    `--- Part 1: Standalone Compiled ABI Parity (selunecraft_mbt.mjs vs selunecraft_wasm_gc.wasm, ${part1.checks.length}/${part1.checks.length} PASS) ---`,
     ...part1.checks.map((c) => `[PASS] ${c.name}: ${c.detail}`),
-    `--- Part 2: Live Chromium CDP Bypass-Negative Probes & Unmutated Control (${part2.probes.length}/${part2.probes.length} PASS) ---`,
+    `--- Part 2: Live Page-Fetched selunecraft_app_mbt.mjs CDP Bypass-Negative Probes (${part2.probes.length}/${part2.probes.length} PASS) ---`,
     ...part2.probes.map((p) => `[PASS] ${p.name} (intercepted=${p.interceptedCount}): ${p.detail}`),
-    `--- Part 3: Live Shipped audio.js Adversarial Controls (${part3.checks.length}/${part3.checks.length} PASS) ---`,
+    `--- Part 3: Pure-MoonBit v3 Audio/Streaming & Shipped Kernel Adversarial Controls (${part3.checks.length}/${part3.checks.length} PASS) ---`,
     ...part3.checks.map((c) => `[PASS] ${c.name}: ${c.detail}`),
     `OVERALL: PASS (${totalCount}/${totalCount})`,
   ];

@@ -1,0 +1,183 @@
+{
+  "schema_version": "jenevelle-v4-skill-fixture/1.0.0",
+  "skill_name": "mocap-cleanup-retarget",
+  "positive": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "sample_rate": {
+      "num": 24,
+      "den": 1
+    },
+    "required_target_bones": [
+      "root",
+      "pelvis",
+      "foot_L",
+      "foot_R"
+    ],
+    "bone_map": {
+      "root": "HipsRoot",
+      "pelvis": "Hips",
+      "foot_L": "LeftFoot",
+      "foot_R": "RightFoot"
+    },
+    "raw_positions_m": [
+      [
+        0,
+        0.94,
+        0
+      ],
+      [
+        0.015,
+        0.96,
+        0.04
+      ],
+      [
+        -0.014,
+        0.93,
+        0.08
+      ],
+      [
+        0.018,
+        0.97,
+        0.12
+      ],
+      [
+        -0.012,
+        0.94,
+        0.16
+      ],
+      [
+        0.01,
+        0.96,
+        0.2
+      ]
+    ],
+    "filtered_positions_m": [
+      [
+        0,
+        0.94,
+        0
+      ],
+      [
+        0,
+        0.945,
+        0.04
+      ],
+      [
+        0,
+        0.95,
+        0.08
+      ],
+      [
+        0,
+        0.955,
+        0.12
+      ],
+      [
+        0,
+        0.952,
+        0.16
+      ],
+      [
+        0,
+        0.948,
+        0.2
+      ]
+    ],
+    "root_end_actual_m": [
+      0.003,
+      0,
+      0.202
+    ],
+    "root_end_expected_m": [
+      0,
+      0,
+      0.2
+    ]
+  },
+  "negative_control": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "sample_rate": {
+      "num": 24,
+      "den": 1
+    },
+    "required_target_bones": [
+      "root",
+      "pelvis",
+      "foot_L",
+      "foot_R"
+    ],
+    "bone_map": {
+      "root": "HipsRoot",
+      "pelvis": "Hips",
+      "foot_L": "LeftFoot"
+    },
+    "raw_positions_m": [
+      [
+        0,
+        0.94,
+        0
+      ],
+      [
+        0.015,
+        0.96,
+        0.04
+      ],
+      [
+        -0.014,
+        0.93,
+        0.08
+      ],
+      [
+        0.018,
+        0.97,
+        0.12
+      ],
+      [
+        -0.012,
+        0.94,
+        0.16
+      ]
+    ],
+    "filtered_positions_m": [
+      [
+        0,
+        0.94,
+        0
+      ],
+      [
+        0.014,
+        0.959,
+        0.04
+      ],
+      [
+        -0.013,
+        0.931,
+        0.08
+      ],
+      [
+        0.017,
+        0.969,
+        0.12
+      ],
+      [
+        -0.011,
+        0.941,
+        0.16
+      ]
+    ],
+    "root_end_actual_m": [
+      0.06,
+      0,
+      0.175
+    ],
+    "root_end_expected_m": [
+      0,
+      0,
+      0.2
+    ]
+  }
+}

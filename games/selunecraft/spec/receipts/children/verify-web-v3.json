@@ -1,0 +1,758 @@
+{
+  "ok": true,
+  "mode": "live",
+  "requirement": null,
+  "frames": 600,
+  "flavor": "both",
+  "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+  "startedAt": "2026-12-06T04:56:42.190Z",
+  "finishedAt": "2026-12-06T04:57:43.046Z",
+  "head_sha": "8204e0475e9f99cc4f9303b3a1cedebc27593786",
+  "tree_sha": "12cdb4a3227d84a95c5b971b555f86beb5161a5f",
+  "gitDirty": false,
+  "strictClean": true,
+  "gates": {
+    "provenance": {
+      "ok": true,
+      "violations": []
+    },
+    "SWB3-071": {
+      "ok": true,
+      "webViolations": 0,
+      "siteViolations": 0
+    },
+    "SWB3-071b": {
+      "ok": true,
+      "webV3ExternJsDecls": 0,
+      "webV3InlineJsLines": 0,
+      "jenevelleExternJsDecls": 947,
+      "jenevelleInlineJsLines": 9213
+    },
+    "SWB3-005": {
+      "ok": true,
+      "webViolations": 0,
+      "siteViolations": 0
+    },
+    "SWB3-006": {
+      "ok": true,
+      "brotliMethod": "per-url-sum-brotli-q11-w22",
+      "webFileCount": 2,
+      "webBrotliBytes": 6789,
+      "webPerFlavor": {
+        "js": 0,
+        "wasm_gc_abi_preview": 6789
+      },
+      "siteFileCount": 2,
+      "siteBrotliBytes": 6789,
+      "sitePerFlavor": {
+        "js": 0,
+        "wasm_gc_abi_preview": 6789
+      },
+      "budgetBytes": 16384,
+      "compiledWorker": {
+        "file": "selunecraft_worker_mbt.mjs",
+        "brotliBytes": 24507,
+        "budgetBytes": 24576,
+        "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+        "designExceptionMatched": true,
+        "ok": true
+      }
+    },
+    "SWB3-072": {
+      "ok": true,
+      "matchedCount": 675,
+      "mismatchedCount": 0,
+      "missingInSite": 0,
+      "extraInSite": 0
+    },
+    "SWB3-070": {
+      "ok": true,
+      "profiles": {
+        "js": {
+          "ok": true,
+          "profileRole": "primary_ga",
+          "entryPage": "index.html",
+          "measuredFrames": 600,
+          "v3CheckedFrames": 600,
+          "totalJsAllocs": 0,
+          "zeroAllocAttested": true,
+          "streamSettled": true,
+          "fetchedExpectedAppModule": true,
+          "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+          "opfsResumeOk": true
+        },
+        "wasm_gc_abi_preview": {
+          "ok": true,
+          "profileRole": "abi_v3_handshake_preview",
+          "entryPage": "index_wasm_gc.html",
+          "wasmAbiHandshakeOk": true,
+          "wasmInstantiations": 1,
+          "fetchedExpectedAppModule": true,
+          "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+          "wasmGcFrameLoopAttested": false
+        }
+      },
+      "violations": []
+    }
+  },
+  "details": {
+    "provenance": {
+      "ok": true,
+      "head_sha": "8204e0475e9f99cc4f9303b3a1cedebc27593786",
+      "tree_sha": "12cdb4a3227d84a95c5b971b555f86beb5161a5f",
+      "gitDirty": false,
+      "strictClean": true,
+      "violations": []
+    },
+    "SWB3-071": {
+      "ok": true,
+      "web": {
+        "ok": true,
+        "label": "games/selunecraft/web",
+        "entryShells": [
+          "index.html",
+          "index_wasm_gc.html"
+        ],
+        "existingRetired": [],
+        "reachableCount": 3,
+        "reachable": [
+          {
+            "file": "selunecraft_app_mbt.mjs",
+            "bytes": 6608080,
+            "kind": "moonbit_compiler_output",
+            "ok": true,
+            "reason": "Verified MoonBit compiler output"
+          },
+          {
+            "file": "selunecraft_loader_v3.mjs",
+            "bytes": 1238,
+            "kind": "generated_glue",
+            "ok": true,
+            "reason": "Verified codegen-emitted Jenevelle ABI v3 glue"
+          },
+          {
+            "file": "selune_wasm_gc_bridge_v3.mjs",
+            "bytes": 28289,
+            "kind": "generated_glue",
+            "ok": true,
+            "reason": "Verified codegen-emitted Jenevelle ABI v3 glue"
+          }
+        ],
+        "allJsCount": 5,
+        "allJs": [
+          {
+            "file": "selune_wasm_gc_bridge_v3.mjs",
+            "bytes": 28289,
+            "reachable": true,
+            "kind": "generated_glue",
+            "ok": true,
+            "reason": "Verified codegen-emitted Jenevelle ABI v3 glue"
+          },
+          {
+            "file": "selunecraft_app_mbt.mjs",
+            "bytes": 6608080,
+            "reachable": true,
+            "kind": "moonbit_compiler_output",
+            "ok": true,
+            "reason": "Verified MoonBit compiler output"
+          },
+          {
+            "file": "selunecraft_loader_v3.mjs",
+            "bytes": 1238,
+            "reachable": true,
+            "kind": "generated_glue",
+            "ok": true,
+            "reason": "Verified codegen-emitted Jenevelle ABI v3 glue"
+          },
+          {
+            "file": "selunecraft_mbt.mjs",
+            "bytes": 4840306,
+            "reachable": false,
+            "kind": "moonbit_compiler_output",
+            "ok": true,
+            "reason": "Verified MoonBit compiler output"
+          },
+          {
+            "file": "selunecraft_worker_mbt.mjs",
+            "bytes": 191491,
+            "reachable": false,
+            "kind": "moonbit_compiler_output",
+            "ok": true,
+            "reason": "Verified MoonBit compiler output"
+          }
+        ],
+        "violations": []
+      },
+      "site": {
+        "ok": true,
+        "label": "site/play",
+        "entryShells": [
+          "index.html",
+          "index_wasm_gc.html"
+        ],
+        "existingRetired": [],
+        "reachableCount": 3,
+        "reachable": [
+          {
+            "file": "selunecraft_app_mbt.mjs",
+            "bytes": 6608080,
+            "kind": "moonbit_compiler_output",
+            "ok": true,
+            "reason": "Verified MoonBit compiler output"
+          },
+          {
+            "file": "selunecraft_loader_v3.mjs",
+            "bytes": 1238,
+            "kind": "generated_glue",
+            "ok": true,
+            "reason": "Verified codegen-emitted Jenevelle ABI v3 glue"
+          },
+          {
+            "file": "selune_wasm_gc_bridge_v3.mjs",
+            "bytes": 28289,
+            "kind": "generated_glue",
+            "ok": true,
+            "reason": "Verified codegen-emitted Jenevelle ABI v3 glue"
+          }
+        ],
+        "allJsCount": 5,
+        "allJs": [
+          {
+            "file": "selune_wasm_gc_bridge_v3.mjs",
+            "bytes": 28289,
+            "reachable": true,
+            "kind": "generated_glue",
+            "ok": true,
+            "reason": "Verified codegen-emitted Jenevelle ABI v3 glue"
+          },
+          {
+            "file": "selunecraft_app_mbt.mjs",
+            "bytes": 6608080,
+            "reachable": true,
+            "kind": "moonbit_compiler_output",
+            "ok": true,
+            "reason": "Verified MoonBit compiler output"
+          },
+          {
+            "file": "selunecraft_loader_v3.mjs",
+            "bytes": 1238,
+            "reachable": true,
+            "kind": "generated_glue",
+            "ok": true,
+            "reason": "Verified codegen-emitted Jenevelle ABI v3 glue"
+          },
+          {
+            "file": "selunecraft_mbt.mjs",
+            "bytes": 4840306,
+            "reachable": false,
+            "kind": "moonbit_compiler_output",
+            "ok": true,
+            "reason": "Verified MoonBit compiler output"
+          },
+          {
+            "file": "selunecraft_worker_mbt.mjs",
+            "bytes": 191491,
+            "reachable": false,
+            "kind": "moonbit_compiler_output",
+            "ok": true,
+            "reason": "Verified MoonBit compiler output"
+          }
+        ],
+        "violations": []
+      }
+    },
+    "SWB3-071b": {
+      "ok": true,
+      "webV3": {
+        "scannedFiles": 31,
+        "totalDecls": 0,
+        "totalInlineJsLines": 0,
+        "hits": []
+      },
+      "jenevelle": {
+        "scannedFiles": 268,
+        "totalDecls": 947,
+        "totalInlineJsLines": 9213
+      },
+      "violations": []
+    },
+    "SWB3-005": {
+      "ok": true,
+      "web": {
+        "ok": true,
+        "label": "games/selunecraft/web",
+        "jsProfile": {
+          "ok": true,
+          "file": "index.html",
+          "present": true,
+          "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'",
+          "inlineScriptCount": 0,
+          "importMapCount": 0,
+          "inlineHandlers": [],
+          "violations": []
+        },
+        "wasmGcProfile": {
+          "ok": true,
+          "file": "index_wasm_gc.html",
+          "present": true,
+          "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'",
+          "inlineScriptCount": 0,
+          "importMapCount": 0,
+          "inlineHandlers": [],
+          "violations": []
+        },
+        "evalHits": [],
+        "violations": []
+      },
+      "site": {
+        "ok": true,
+        "label": "site/play",
+        "jsProfile": {
+          "ok": true,
+          "file": "index.html",
+          "present": true,
+          "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'",
+          "inlineScriptCount": 0,
+          "importMapCount": 0,
+          "inlineHandlers": [],
+          "violations": []
+        },
+        "wasmGcProfile": {
+          "ok": true,
+          "file": "index_wasm_gc.html",
+          "present": true,
+          "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'",
+          "inlineScriptCount": 0,
+          "importMapCount": 0,
+          "inlineHandlers": [],
+          "violations": []
+        },
+        "evalHits": [],
+        "violations": []
+      }
+    },
+    "SWB3-006": {
+      "ok": true,
+      "web": {
+        "ok": true,
+        "label": "games/selunecraft/web",
+        "brotliMethod": "per-url-sum-brotli-q11-w22",
+        "budgetBytes": 16384,
+        "rawBytes": 29527,
+        "brotliBytes": 6789,
+        "fileCount": 2,
+        "perFile": [
+          {
+            "file": "selune_wasm_gc_bridge_v3.mjs",
+            "url": "./selune_wasm_gc_bridge_v3.mjs",
+            "kind": "generated_glue",
+            "reachable": true,
+            "rawBytes": 28289,
+            "brotliBytes": 6268,
+            "sha256": "f5ef42d8a685ac8dd073218eb0d8b4753c5a9eae0268625bdac759df26fb3ef2"
+          },
+          {
+            "file": "selunecraft_loader_v3.mjs",
+            "url": "./selunecraft_loader_v3.mjs",
+            "kind": "generated_glue",
+            "reachable": true,
+            "rawBytes": 1238,
+            "brotliBytes": 521,
+            "sha256": "0bafeeee51b8288f4504e7ae9fdd7ac8a9a99edb7c972ffc6974bc9661fd62d4"
+          }
+        ],
+        "compiledWorker": {
+          "file": "selunecraft_worker_mbt.mjs",
+          "url": "./selunecraft_worker_mbt.mjs",
+          "kind": "moonbit_compiler_output",
+          "rawBytes": 191491,
+          "brotliBytes": 24507,
+          "budgetBytes": 24576,
+          "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+          "present": true,
+          "designExceptionCapBytes": 24576,
+          "designExceptionSha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+          "designExceptionMatched": true,
+          "ok": true,
+          "violations": []
+        },
+        "perFlavor": {
+          "js": {
+            "ok": true,
+            "flavor": "js",
+            "profileRole": "primary_ga",
+            "entryHtml": "index.html",
+            "glueUrlCount": 0,
+            "sumRawBytes": 0,
+            "sumBrotliBytes": 0,
+            "budgetBytes": 16384,
+            "perUrl": [],
+            "compiledWorker": {
+              "file": "selunecraft_worker_mbt.mjs",
+              "url": "./selunecraft_worker_mbt.mjs",
+              "kind": "moonbit_compiler_output",
+              "rawBytes": 191491,
+              "brotliBytes": 24507,
+              "budgetBytes": 24576,
+              "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+              "designExceptionMatched": true,
+              "ok": true
+            },
+            "violations": []
+          },
+          "wasm_gc_abi_preview": {
+            "ok": true,
+            "flavor": "wasm_gc_abi_preview",
+            "profileRole": "abi_v3_handshake_preview",
+            "entryHtml": "index_wasm_gc.html",
+            "glueUrlCount": 2,
+            "sumRawBytes": 29527,
+            "sumBrotliBytes": 6789,
+            "budgetBytes": 16384,
+            "perUrl": [
+              {
+                "file": "selune_wasm_gc_bridge_v3.mjs",
+                "url": "./selune_wasm_gc_bridge_v3.mjs",
+                "kind": "generated_glue",
+                "rawBytes": 28289,
+                "brotliBytes": 6268,
+                "sha256": "f5ef42d8a685ac8dd073218eb0d8b4753c5a9eae0268625bdac759df26fb3ef2"
+              },
+              {
+                "file": "selunecraft_loader_v3.mjs",
+                "url": "./selunecraft_loader_v3.mjs",
+                "kind": "generated_glue",
+                "rawBytes": 1238,
+                "brotliBytes": 521,
+                "sha256": "0bafeeee51b8288f4504e7ae9fdd7ac8a9a99edb7c972ffc6974bc9661fd62d4"
+              }
+            ],
+            "compiledWorker": {
+              "file": "selunecraft_worker_mbt.mjs",
+              "url": "./selunecraft_worker_mbt.mjs",
+              "kind": "moonbit_compiler_output",
+              "rawBytes": 191491,
+              "brotliBytes": 24507,
+              "budgetBytes": 24576,
+              "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+              "designExceptionMatched": true,
+              "ok": true
+            },
+            "violations": []
+          }
+        },
+        "compilerFileCount": 3,
+        "compilerFiles": [
+          {
+            "file": "selunecraft_app_mbt.mjs",
+            "rawBytes": 6608080,
+            "sha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a"
+          },
+          {
+            "file": "selunecraft_mbt.mjs",
+            "rawBytes": 4840306,
+            "sha256": "95e323a4850d23c37ba14ddefb0b5de6f066e5416d8acbed57d2a7990bf3b11c"
+          },
+          {
+            "file": "selunecraft_worker_mbt.mjs",
+            "rawBytes": 191491,
+            "brotliBytes": 24507,
+            "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f"
+          }
+        ],
+        "violations": []
+      },
+      "site": {
+        "ok": true,
+        "label": "site/play",
+        "brotliMethod": "per-url-sum-brotli-q11-w22",
+        "budgetBytes": 16384,
+        "rawBytes": 29527,
+        "brotliBytes": 6789,
+        "fileCount": 2,
+        "perFile": [
+          {
+            "file": "selune_wasm_gc_bridge_v3.mjs",
+            "url": "./selune_wasm_gc_bridge_v3.mjs",
+            "kind": "generated_glue",
+            "reachable": true,
+            "rawBytes": 28289,
+            "brotliBytes": 6268,
+            "sha256": "f5ef42d8a685ac8dd073218eb0d8b4753c5a9eae0268625bdac759df26fb3ef2"
+          },
+          {
+            "file": "selunecraft_loader_v3.mjs",
+            "url": "./selunecraft_loader_v3.mjs",
+            "kind": "generated_glue",
+            "reachable": true,
+            "rawBytes": 1238,
+            "brotliBytes": 521,
+            "sha256": "0bafeeee51b8288f4504e7ae9fdd7ac8a9a99edb7c972ffc6974bc9661fd62d4"
+          }
+        ],
+        "compiledWorker": {
+          "file": "selunecraft_worker_mbt.mjs",
+          "url": "./selunecraft_worker_mbt.mjs",
+          "kind": "moonbit_compiler_output",
+          "rawBytes": 191491,
+          "brotliBytes": 24507,
+          "budgetBytes": 24576,
+          "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+          "present": true,
+          "designExceptionCapBytes": 24576,
+          "designExceptionSha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+          "designExceptionMatched": true,
+          "ok": true,
+          "violations": []
+        },
+        "perFlavor": {
+          "js": {
+            "ok": true,
+            "flavor": "js",
+            "profileRole": "primary_ga",
+            "entryHtml": "index.html",
+            "glueUrlCount": 0,
+            "sumRawBytes": 0,
+            "sumBrotliBytes": 0,
+            "budgetBytes": 16384,
+            "perUrl": [],
+            "compiledWorker": {
+              "file": "selunecraft_worker_mbt.mjs",
+              "url": "./selunecraft_worker_mbt.mjs",
+              "kind": "moonbit_compiler_output",
+              "rawBytes": 191491,
+              "brotliBytes": 24507,
+              "budgetBytes": 24576,
+              "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+              "designExceptionMatched": true,
+              "ok": true
+            },
+            "violations": []
+          },
+          "wasm_gc_abi_preview": {
+            "ok": true,
+            "flavor": "wasm_gc_abi_preview",
+            "profileRole": "abi_v3_handshake_preview",
+            "entryHtml": "index_wasm_gc.html",
+            "glueUrlCount": 2,
+            "sumRawBytes": 29527,
+            "sumBrotliBytes": 6789,
+            "budgetBytes": 16384,
+            "perUrl": [
+              {
+                "file": "selune_wasm_gc_bridge_v3.mjs",
+                "url": "./selune_wasm_gc_bridge_v3.mjs",
+                "kind": "generated_glue",
+                "rawBytes": 28289,
+                "brotliBytes": 6268,
+                "sha256": "f5ef42d8a685ac8dd073218eb0d8b4753c5a9eae0268625bdac759df26fb3ef2"
+              },
+              {
+                "file": "selunecraft_loader_v3.mjs",
+                "url": "./selunecraft_loader_v3.mjs",
+                "kind": "generated_glue",
+                "rawBytes": 1238,
+                "brotliBytes": 521,
+                "sha256": "0bafeeee51b8288f4504e7ae9fdd7ac8a9a99edb7c972ffc6974bc9661fd62d4"
+              }
+            ],
+            "compiledWorker": {
+              "file": "selunecraft_worker_mbt.mjs",
+              "url": "./selunecraft_worker_mbt.mjs",
+              "kind": "moonbit_compiler_output",
+              "rawBytes": 191491,
+              "brotliBytes": 24507,
+              "budgetBytes": 24576,
+              "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+              "designExceptionMatched": true,
+              "ok": true
+            },
+            "violations": []
+          }
+        },
+        "compilerFileCount": 3,
+        "compilerFiles": [
+          {
+            "file": "selunecraft_app_mbt.mjs",
+            "rawBytes": 6608080,
+            "sha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a"
+          },
+          {
+            "file": "selunecraft_mbt.mjs",
+            "rawBytes": 4840306,
+            "sha256": "95e323a4850d23c37ba14ddefb0b5de6f066e5416d8acbed57d2a7990bf3b11c"
+          },
+          {
+            "file": "selunecraft_worker_mbt.mjs",
+            "rawBytes": 191491,
+            "brotliBytes": 24507,
+            "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f"
+          }
+        ],
+        "violations": []
+      }
+    },
+    "SWB3-072": {
+      "ok": true,
+      "webFileCount": 675,
+      "siteFileCount": 675,
+      "matchedCount": 675,
+      "missingInSite": [],
+      "extraInSite": [],
+      "mismatched": [],
+      "violations": []
+    },
+    "SWB3-070": {
+      "ok": true,
+      "executablePath": "/home/charl/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome",
+      "flavor": "both",
+      "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+      "profilesAttested": [
+        "js",
+        "wasm_gc_abi_preview"
+      ],
+      "runs": {
+        "js": {
+          "ok": true,
+          "profile": "js",
+          "profileRole": "primary_ga",
+          "entryPage": "index.html",
+          "frameLoopRuntime": "moonbit_js",
+          "zeroAllocAttested": true,
+          "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+          "fetchedModules": {
+            "expected": "selunecraft_app_mbt.mjs",
+            "fetchedExpectedAppModule": true,
+            "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+            "urls": [
+              "http://127.0.0.1:46065/selunecraft_app_mbt.mjs?v=d06f54aa",
+              "http://127.0.0.1:46065/selunecraft_worker_mbt.mjs?v=20261205v3"
+            ]
+          },
+          "glbBootSettle": {
+            "settled": true,
+            "elapsedMs": 47,
+            "glbParsedCount": 59,
+            "glbErrorCount": 0,
+            "glbExpectedCount": 59
+          },
+          "streamSettle": {
+            "settled": true,
+            "elapsedMs": 1060,
+            "stableFrames": 20,
+            "loaded7x7": 49,
+            "v3WorkerGenCompletions": 61,
+            "packedSubchunkCount": 126,
+            "subchunks": 126,
+            "workerActive": 0,
+            "pendingPersists": 0
+          },
+          "allocResult": {
+            "measuredFrames": 600,
+            "checkedBefore": 50,
+            "checkedAfter": 650,
+            "v3CheckedFrames": 600,
+            "statsRefStable": true,
+            "jsAllocs": {
+              "Array": 0,
+              "ArrayBuffer": 0,
+              "Uint8Array": 0,
+              "Float32Array": 0,
+              "Uint32Array": 0,
+              "DataView": 0,
+              "Map": 0,
+              "subarray": 0,
+              "slice": 0
+            },
+            "totalJsAllocs": 0,
+            "v3AllocClean": true,
+            "v3MaxFrameAllocs": 0,
+            "v3LastFrameAllocs": 0,
+            "packedSubchunkCount": 126,
+            "packedDrawCalls": 320,
+            "wasmInstantiations": 0,
+            "glBlitErrors": [],
+            "mainGlError": 0
+          },
+          "opfsResume": {
+            "ok": true,
+            "minedCoord": {
+              "bx": 56,
+              "by": 24,
+              "bz": 59
+            },
+            "pre": {
+              "found": true,
+              "byteLength": 24588,
+              "digest": "217e3a7c12961d17231abe2503d01a25ec596ef62a44aa17df10e678709808e2",
+              "y": 24
+            },
+            "post": {
+              "v3Mode": true,
+              "y": 24,
+              "v3RenderThreadGenCalls": 0,
+              "packedSubchunkCount": 18,
+              "digest": "217e3a7c12961d17231abe2503d01a25ec596ef62a44aa17df10e678709808e2"
+            }
+          },
+          "pageErrors": [],
+          "consoleErrors": [],
+          "http404s": [],
+          "violations": []
+        },
+        "wasm_gc_abi_preview": {
+          "ok": true,
+          "profile": "wasm_gc_abi_preview",
+          "profileRole": "abi_v3_handshake_preview",
+          "entryPage": "index_wasm_gc.html",
+          "frameLoopRuntime": "moonbit_js_after_wasm_gc_handshake",
+          "wasmAbiHandshakeOk": true,
+          "wasmGcFrameLoopAttested": false,
+          "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+          "fetchedModules": {
+            "expected": [
+              "selunecraft_app_mbt.mjs",
+              "selunecraft_loader_v3.mjs",
+              "selune_wasm_gc_bridge_v3.mjs"
+            ],
+            "fetchedExpectedAppModule": true,
+            "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+            "fetchedExpectedLoader": true,
+            "fetchedExpectedBridge": true,
+            "fetchedExpectedWasm": true,
+            "urls": [
+              "http://127.0.0.1:46065/selune_wasm_gc_bridge_v3.mjs?v=d06f54aa",
+              "http://127.0.0.1:46065/selunecraft_app_mbt.mjs?v=d06f54aa",
+              "http://127.0.0.1:46065/selunecraft_loader_v3.mjs?v=d06f54aa",
+              "http://127.0.0.1:46065/selunecraft_worker_mbt.mjs?v=20261205v3"
+            ],
+            "wasmUrls": [
+              "http://127.0.0.1:46065/selunecraft_app_wasm_gc.wasm?v=d06f54aa"
+            ]
+          },
+          "honestScopeNote": "index_wasm_gc.html instantiates selunecraft_app_wasm_gc.wasm and executes the ABI v3 boot handshake and linear staging arena preview, then imports selunecraft_app_mbt.mjs for the interactive frame loop. 600-frame zero-alloc attestation belongs exclusively to the primary js profile (index.html).",
+          "handshake": {
+            "wasmInstantiations": 1,
+            "wasmInstancePresent": true,
+            "bridgeId": 1,
+            "abiVersion": 3,
+            "abiDigestHex": "53f9f56ef69046de266225634df7b70c90a01b874f35e39f51c3e94f87f28846",
+            "bootExportPresent": true,
+            "memoryExportPresent": true,
+            "memoryByteLength": 4259840,
+            "handshakeError": null,
+            "packedSubchunkCount": 126,
+            "packedDrawCalls": 320,
+            "glBlitErrors": [],
+            "mainGlError": 0
+          },
+          "pageErrors": [],
+          "consoleErrors": [],
+          "http404s": [],
+          "violations": []
+        }
+      },
+      "violations": []
+    }
+  }
+}

@@ -1,0 +1,51 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/web_v3/worker"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const SELUNECRAFT_WORKER_MODULE_ID : String = "selunecraft_worker_v3"
+
+pub fn build_handshake_bytes(String) -> Bytes
+
+pub fn generate_worker_chunk_envelope(Int32, Int32, UInt64, Int32, Int32, Int32) -> Bytes
+
+pub fn handle_wire_request_bytes(Bytes) -> Bytes
+
+pub fn seed_from_halves(Int32, Int32) -> UInt64
+
+pub fn seed_to_halves(UInt64) -> (Int32, Int32)
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CompletedV3Chunk {
+  cx : Int32
+  cz : Int32
+  residency : UInt64
+  envelope : Bytes
+  from_worker : Bool
+}
+
+pub struct V3WorkerClient {
+  // private fields
+}
+pub fn V3WorkerClient::evict_chunk(Self, Int32, Int32) -> Unit
+pub fn V3WorkerClient::mark_hydrated(Self, Int32, Int32, UInt64) -> Unit
+pub fn V3WorkerClient::new(&@hoskinson/jenevelle/worker.WorkerPort, @hoskinson/jenevelle/worker.WorkerModuleConfig, max_retries? : Int32) -> Self
+pub fn V3WorkerClient::poll_completed(Self, UInt64, Int32, max_dead_fallback_per_frame? : Int32) -> Array[CompletedV3Chunk]
+pub fn V3WorkerClient::pool(Self) -> @hoskinson/jenevelle/worker.WorkerPool
+pub fn V3WorkerClient::replace_world(Self) -> Array[@hoskinson/jenevelle/worker.Settlement]
+pub fn V3WorkerClient::request_chunk(Self, Int32, Int32, UInt64, UInt64, Int32) -> Result[Bool, @hoskinson/jenevelle/worker.WorkerError]
+pub fn V3WorkerClient::respawn(Self) -> Result[Unit, @hoskinson/jenevelle/worker.WorkerError]
+pub fn V3WorkerClient::start(Self) -> Result[Unit, @hoskinson/jenevelle/worker.WorkerError]
+pub fn V3WorkerClient::sync_fallbacks_executed(Self) -> Int32
+pub fn V3WorkerClient::take_requeue_keys(Self) -> Array[(@hoskinson/jenevelle/worker.ChunkKey, UInt64)]
+pub fn V3WorkerClient::worker_completions(Self) -> Int32
+
+// Type aliases
+
+// Traits

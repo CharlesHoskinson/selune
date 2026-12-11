@@ -217,13 +217,15 @@ pub fn mc_gear_mvp_mat4(
   } else {
     0.34
   }
-  let proj = @render_math.Mat4::perspective(
+  mat4_write_perspective(
+    gear_proj_scratch,
     @render_math.deg_to_rad(48.0),
     aspect,
     0.05,
     10.0,
   )
-  let model = @render_math.Mat4::trs(
+  mat4_write_trs(
+    gear_model_scratch,
     aspect * 0.27 +
     clamp_d(safe_finite(bob_x), -0.15, 0.15) * 1.32 +
     dx * view_width,
@@ -240,16 +242,59 @@ pub fn mc_gear_mvp_mat4(
     size,
     size,
   )
-  float32_buf_from_fixed(proj.mul(model).pack_f32())
+  let idx = gear_mvp_ring_idx.val
+  gear_mvp_ring_idx.val = (idx + 1) & 7
+  mat4_mul_into_f32buf(gear_mvp_ring[idx], gear_proj_scratch, gear_model_scratch)
 }
 
 ///|
-let gear_instances : FixedArray[Float32Buf] = FixedArray::make(
+let gear_proj_scratch : FixedArray[Double] = FixedArray::make(16, 0.0)
+
+///|
+let gear_model_scratch : FixedArray[Double] = FixedArray::make(16, 0.0)
+
+///|
+let gear_mvp_ring : FixedArray[Float32Buf] = FixedArray::makei(8, fn(_) {
+  float32_buf_alloc_static(16)
+})
+
+///|
+let gear_mvp_ring_idx : Ref[Int] = { val: 0, }
+
+///|
+const GEAR_INST_FLOATS : Int = 5
+
+///|
+const GEAR_INST_MAX_FLOATS : Int = 256 * GEAR_INST_FLOATS
+
+///|
+/// Preallocated fixed-capacity static upload buffers per gear ID (`SC3-B-009`).
+/// Eliminates pool cache misses when dropped-item counts change during warmed frames.
+let gear_inst_static : FixedArray[Float32Buf] = FixedArray::makei(
   GEAR_MOONBERRY + 1,
-  float32_buf_empty(),
+  fn(id) {
+    if id == 0 {
+      float32_buf_empty()
+    } else {
+      float32_buf_alloc_static(GEAR_INST_MAX_FLOATS)
+    }
+  },
 )
 
 ///|
+let gear_inst_lens : FixedArray[Int32] = FixedArray::make(
+  GEAR_MOONBERRY + 1,
+  0,
+)
+
+///|
+/// Legacy exact-length cache for backwards-compatible `mc_gear_instances(id)` callers.
+let gear_inst_pool : Map[(Int, Int), Float32Buf] = Map([])
+
+///|
+/// Single max-capacity scratch array used only by legacy `mc_gear_instances(id)`.
+let gear_legacy_scratch : Array[Float] = Array(capacity=GEAR_INST_MAX_FLOATS)
+
 ///|
 let gear_instances_nonempty : Ref[Bool] = { val: false, }
 
@@ -263,13 +308,17 @@ fn pack_item_models(
   if item_count <= 0 {
     if gear_instances_nonempty.val {
       for id in 1..<=GEAR_MOONBERRY {
-        gear_instances[id] = gear_instances[0]
+        gear_inst_lens[id] = 0
       }
       gear_instances_nonempty.val = false
     }
     return 0
   }
-  let batches : Array[Array[Float]?] = Array::make(GEAR_MOONBERRY + 1, None)
+  if gear_instances_nonempty.val {
+    for id in 1..<=GEAR_MOONBERRY {
+      gear_inst_lens[id] = 0
+    }
+  }
   let time = safe_finite(time_sec)
   let mut item_n = 0
   let mut any_gear = false
@@ -290,43 +339,63 @@ fn pack_item_models(
         cube_items.push(Float::from_double(item.item.tile_id().to_double()))
       }
     } else {
-      any_gear = true
-      let instances = match batches[id] {
-        Some(data) => data
-        None => {
-          let data : Array[Float] = Array(capacity=20)
-          batches[id] = Some(data)
-          data
-        }
-      }
-      instances.push(Float::from_double(item.x))
-      instances.push(Float::from_double(item.y + 0.38 + bob))
-      instances.push(Float::from_double(item.z))
-      instances.push(0.50F)
-      instances.push(Float::from_double(yaw))
-    }
-  }
-  if any_gear || gear_instances_nonempty.val {
-    for id in 1..<=GEAR_MOONBERRY {
-      gear_instances[id] = match batches[id] {
-        Some(data) => array_to_f32buf(data)
-        None => gear_instances[0]
+      let off = gear_inst_lens[id]
+      if off + GEAR_INST_FLOATS <= GEAR_INST_MAX_FLOATS {
+        let dst = gear_inst_static[id]
+        float32_buf_set_double(dst, off, item.x)
+        float32_buf_set_double(dst, off + 1, item.y + 0.38 + bob)
+        float32_buf_set_double(dst, off + 2, item.z)
+        float32_buf_set_float(dst, off + 3, 0.50F)
+        float32_buf_set_double(dst, off + 4, yaw)
+        gear_inst_lens[id] = off + GEAR_INST_FLOATS
+        any_gear = true
       }
     }
-    gear_instances_nonempty.val = any_gear
   }
+  gear_instances_nonempty.val = any_gear
   item_n
+}
+
+///|
+/// Preallocated fixed-capacity instance buffer for gear model `id` (`SC3-B-009`).
+/// Pair with `mc_gear_instances_len(id)` for zero-allocation `gl.bufferSubData`.
+#export_name("mc_gear_instances_static")
+pub fn mc_gear_instances_static(id : Int32) -> Float32Buf {
+  if id >= 1 && id <= GEAR_MOONBERRY {
+    gear_inst_static[id]
+  } else {
+    gear_inst_static[0]
+  }
+}
+
+///|
+/// Active float count written into `mc_gear_instances_static(id)` (`SC3-B-009`).
+#export_name("mc_gear_instances_len")
+pub fn mc_gear_instances_len(id : Int32) -> Int32 {
+  if id >= 1 && id <= GEAR_MOONBERRY {
+    gear_inst_lens[id]
+  } else {
+    0
+  }
 }
 
 ///|
 /// Packed instances for one model, as x, y, z, scale, yaw.
 #export_name("mc_gear_instances")
 pub fn mc_gear_instances(id : Int32) -> Float32Buf {
-  if id >= 1 && id <= GEAR_MOONBERRY {
-    gear_instances[id]
-  } else {
-    gear_instances[0]
+  if id < 1 || id > GEAR_MOONBERRY {
+    return gear_inst_static[0]
   }
+  let n = gear_inst_lens[id]
+  if n <= 0 {
+    return gear_inst_static[0]
+  }
+  let src = gear_inst_static[id]
+  gear_legacy_scratch.clear()
+  for i in 0..<n {
+    gear_legacy_scratch.push(src.get(i))
+  }
+  float32_buf_copy_floats_keyed_pool(gear_inst_pool, id, gear_legacy_scratch)
 }
 
 ///|

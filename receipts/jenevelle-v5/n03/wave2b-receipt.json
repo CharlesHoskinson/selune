@@ -1,0 +1,210 @@
+{
+  "schema": "jenevelle-v5-worker-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 2,
+  "task_id": "N03-B",
+  "cell_id": "worker-03",
+  "worker_role": "N03",
+  "generated_utc": "2026-12-07T04:45:00Z",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "scope_note": "Wave 2B production lighting and shadow planning/evaluation in libs/jenevelle/v5_lighting (SWB5-021..SWB5-029) at L0 implementation-test scope, directly calling L2-proved hoskinson/jenevelle/v5_proofs::fits_byte_budget and hoskinson/jenevelle/v5_proofs::owns_disjoint_slice on production admission paths (WD-SF-008) with byte-exact abi-vectors.json light_spot_80b parity and frozen shadow-profile.json preserved byte-identical. GPU/shader depth-format parity readbacks remain honest unknown (exit 69) until N03-B2.",
+  "toolchain": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "moonc v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "moonrun": "moonrun 0.1.20261126 (ccd306a 2026-11-26)",
+    "threejs_reference_commit": "fd2bd09ef84abb6c80d825066d193812aed1e1e4"
+  },
+  "exclusive_write_grants": [
+    "libs/jenevelle/v5_lighting",
+    "tools/jenevelle-v5-qa/lighting",
+    "openspec/changes/jenevelle-v5/checks/acceptance/lighting-and-shadow-maps",
+    "receipts/jenevelle-v5/n03"
+  ],
+  "consumed_wave1_digests": {
+    "tools/jenevelle-v5-qa/lighting/shadow-profile.json": "aca5c4735e7112b1231adeacfb1bf04e626b4e9d40a2c0a8be935a8687d6900f",
+    "tools/jenevelle-v5-qa/shader/abi-descriptor.json": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146",
+    "tools/jenevelle-v5-qa/shader/abi-vectors.json": "48a3db5e3a3e1a2dde4ef4fc47b364f55239e099b1205b48de39c6d580494f1c",
+    "libs/jenevelle/v5_proofs/pkg.generated.mbti": "0795149d96ab5c1865920a390b8fe0e50dcb7f9a07bf3eff9d8108140120783e",
+    "libs/jenevelle/v5_proofs/v5_kernels.mbt": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19"
+  },
+  "files_sha256": {
+    "libs/jenevelle/v5_lighting/moon.pkg": "69995a8c0bfe8857f85e6a749faca493de70abf674350313ec0cf992294f9d32",
+    "libs/jenevelle/v5_lighting/types.mbt": "70315bff2e8019af00bcc62e3f3f61c74e76a709ca718311aec3535d87aefcff",
+    "libs/jenevelle/v5_lighting/profile.mbt": "63649e4185d482236875379400d3ef9d40e82211955e89611ad3c126fb26f18a",
+    "libs/jenevelle/v5_lighting/runtime.mbt": "ecfdbd77635659ff3bc9819be49f21031a6b27e42df1cc2897f0ab9669715c16",
+    "libs/jenevelle/v5_lighting/v5_lighting_wbtest.mbt": "3e4bf06c3dda9ad8c31d67ed6120800128e7d22b5908efb27f156b2dcd85dba6",
+    "libs/jenevelle/v5_lighting/pkg.generated.mbti": "331d62dc92b5cfc99f6044420a66ededf59ef4ab0765a5be4e6806598400cdfe",
+    "tools/jenevelle-v5-qa/lighting/shadow-profile.json": "aca5c4735e7112b1231adeacfb1bf04e626b4e9d40a2c0a8be935a8687d6900f",
+    "openspec/changes/jenevelle-v5/checks/acceptance/lighting-and-shadow-maps": "e2fa624015e30af81765e76895094264939458263b3a1e4ab4a126f9f0a59550"
+  },
+  "wd_sf_008_callable_kernels": {
+    "imported_package": "hoskinson/jenevelle/v5_proofs",
+    "import_manifest": "libs/jenevelle/v5_lighting/moon.pkg:2",
+    "moon_ide_analyze": {
+      "command": "moon ide analyze v5_proofs (isolated sandbox over v5_proofs + v5_lighting)",
+      "fits_byte_budget_usage": "22 total (9 in v5_proofs test, 13 production call sites in v5_lighting)",
+      "owns_disjoint_slice_usage": "22 total (11 in v5_proofs test, 11 production call sites in v5_lighting)",
+      "unused_import_warnings": 0
+    },
+    "production_call_sites": {
+      "v5_proofs::fits_byte_budget": [
+        "libs/jenevelle/v5_lighting/profile.mbt:1303",
+        "libs/jenevelle/v5_lighting/profile.mbt:1304",
+        "libs/jenevelle/v5_lighting/profile.mbt:1314",
+        "libs/jenevelle/v5_lighting/profile.mbt:1315",
+        "libs/jenevelle/v5_lighting/profile.mbt:1401",
+        "libs/jenevelle/v5_lighting/profile.mbt:1406",
+        "libs/jenevelle/v5_lighting/profile.mbt:2115",
+        "libs/jenevelle/v5_lighting/profile.mbt:2127",
+        "libs/jenevelle/v5_lighting/profile.mbt:2143",
+        "libs/jenevelle/v5_lighting/profile.mbt:2148",
+        "libs/jenevelle/v5_lighting/runtime.mbt:36",
+        "libs/jenevelle/v5_lighting/runtime.mbt:91",
+        "libs/jenevelle/v5_lighting/runtime.mbt:96"
+      ],
+      "v5_proofs::owns_disjoint_slice": [
+        "libs/jenevelle/v5_lighting/profile.mbt:1431",
+        "libs/jenevelle/v5_lighting/profile.mbt:1446",
+        "libs/jenevelle/v5_lighting/profile.mbt:1460",
+        "libs/jenevelle/v5_lighting/profile.mbt:2211",
+        "libs/jenevelle/v5_lighting/profile.mbt:2224",
+        "libs/jenevelle/v5_lighting/profile.mbt:2464",
+        "libs/jenevelle/v5_lighting/profile.mbt:2482",
+        "libs/jenevelle/v5_lighting/profile.mbt:2565",
+        "libs/jenevelle/v5_lighting/runtime.mbt:40",
+        "libs/jenevelle/v5_lighting/runtime.mbt:54",
+        "libs/jenevelle/v5_lighting/runtime.mbt:127"
+      ]
+    },
+    "kernel_fault_control_verification": {
+      "execution_mode": "isolated_disposable_sandbox_copy",
+      "replay_command": "Copy moon.mod, v5_proofs, v5_lighting into scratch; replace body of fits_byte_budget or owns_disjoint_slice with constant false or true; run moon test --frozen --target js -p hoskinson/jenevelle/v5_lighting",
+      "results": [
+        {
+          "mutant": "fits_byte_budget => false",
+          "exit_code": 2,
+          "total_tests": 26,
+          "passed_tests": 15,
+          "failed_tests": 11,
+          "verdict": "passed"
+        },
+        {
+          "mutant": "fits_byte_budget => true",
+          "exit_code": 2,
+          "total_tests": 26,
+          "passed_tests": 23,
+          "failed_tests": 3,
+          "verdict": "passed"
+        },
+        {
+          "mutant": "owns_disjoint_slice => false",
+          "exit_code": 2,
+          "total_tests": 26,
+          "passed_tests": 15,
+          "failed_tests": 11,
+          "verdict": "passed"
+        },
+        {
+          "mutant": "owns_disjoint_slice => true",
+          "exit_code": 2,
+          "total_tests": 26,
+          "passed_tests": 22,
+          "failed_tests": 4,
+          "verdict": "passed"
+        }
+      ]
+    }
+  },
+  "moonbit_verification": {
+    "package": "hoskinson/jenevelle/v5_lighting",
+    "flags": ["--frozen", "--deny-warn"],
+    "memory_cap": "MemoryMax=5G,MemorySwapMax=2G,TasksMax=512",
+    "mbti_lines": 787,
+    "targets": {
+      "js": {
+        "check_no_mbti": "passed",
+        "check_with_mbti": "passed",
+        "mbti_parity": "passed",
+        "total_tests": 26,
+        "passed_tests": 26,
+        "failed_tests": 0,
+        "verdict": "passed"
+      },
+      "native": {
+        "check_no_mbti": "passed",
+        "check_with_mbti": "passed",
+        "mbti_parity": "passed",
+        "total_tests": 26,
+        "passed_tests": 26,
+        "failed_tests": 0,
+        "verdict": "passed"
+      },
+      "wasm-gc": {
+        "check_no_mbti": "passed",
+        "check_with_mbti": "passed",
+        "mbti_parity": "passed",
+        "total_tests": 26,
+        "passed_tests": 26,
+        "failed_tests": 0,
+        "verdict": "passed"
+      }
+    }
+  },
+  "runner_contract_verification": {
+    "entry_point": "openspec/changes/jenevelle-v5/checks/requirement lighting-and-shadow-maps <REQ>",
+    "runner": "openspec/changes/jenevelle-v5/checks/acceptance/lighting-and-shadow-maps",
+    "requirements_checked": [
+      "SWB5-021",
+      "SWB5-022",
+      "SWB5-023",
+      "SWB5-024",
+      "SWB5-025",
+      "SWB5-026",
+      "SWB5-027",
+      "SWB5-028",
+      "SWB5-029"
+    ],
+    "frozen_profile_digest_enforced": "aca5c4735e7112b1231adeacfb1bf04e626b4e9d40a2c0a8be935a8687d6900f",
+    "wave2b_production_and_kernel_controls": "passed",
+    "gpu_shader_parity_verdict": "unknown",
+    "gpu_shader_parity_exit_code": 69
+  },
+  "controls_summary": {
+    "total_tests_per_target": 26,
+    "abi_vector_parity": "light_spot_80b byte-exact match against tools/jenevelle-v5-qa/shader/abi-vectors.json (48a3db5e...)",
+    "depth_formats_verified": [
+      "webgpu/depth32float",
+      "webgl2/DEPTH_COMPONENT24",
+      "webgpu/depth24plus",
+      "webgpu/depth16unorm",
+      "webgl2/depth16unorm"
+    ],
+    "requirements_covered": [
+      "SWB5-021: directional/point/spot linear irradiance + full scene surface lighting + gamma/linear-distance/hard-cone negative controls",
+      "SWB5-022: ambient + hemisphere diffuse fill + shadowed direct independence + normal-flip/direct-mul negative controls",
+      "SWB5-023: bounded LightList + 80 B ABI vector parity + v5_proofs::fits_byte_budget & owns_disjoint_slice admission + arrival/overrun/stale-gen/overlap negative controls",
+      "SWB5-024: per-frame skinned bone-palette bounds + pose divergence check + stale bind-pose & skipped-mask negative controls",
+      "SWB5-025: 3-cascade CSM practical (0.5) & logarithmic camera frustum fitting + texel origin snapping + WebGPU [0,1] / WebGL2 [-1,1] + jitter/clipped-cascade negative controls",
+      "SWB5-026: real 9-tap 3x3 PCF + separated depth/normal slope bias across depth32float, DEPTH_COMPONENT24, depth24plus, depth16unorm + forced-zero-bias acne & forced-excess-bias peter-panning negative controls",
+      "SWB5-027: backend shadow layer/resolution/byte capability gate calling v5_proofs::fits_byte_budget & owns_disjoint_slice + truncated 4/6 point & 2/3 CSM + stale-gen negative controls",
+      "SWB5-028: deterministic canonical shadow pass ordering + LightList shadow_slot binding + duplicate-write, read-before-write & stale-gen negative controls via v5_proofs::owns_disjoint_slice",
+      "SWB5-029: spot perspective & 6-face point cubemap array layer selection on unit 14 + WebGPU Z / WebGL2 single V-flip + GL-Z-unchanged & extra-V-flip negative controls"
+    ]
+  },
+  "hygiene": {
+    "wd_attr_002_hits": 0,
+    "zero_python_files": true,
+    "zero_moon_pkg_json": true,
+    "outside_grant_writes": 0
+  },
+  "scratch_cleanup": {
+    "target_dir": "/home/charl/.cache/ai-scratch/v5-w2b-n03",
+    "cleaned": true,
+    "freed_kib": 56264,
+    "freed_mib": 54.95
+  }
+}

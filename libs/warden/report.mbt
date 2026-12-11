@@ -127,7 +127,11 @@ pub fn render_markdown_tick(report : TickReport) -> String {
   sb.write_string("`\n")
   sb.write_string("- **Host:** disk-governor STOP=`")
   sb.write_string(if report.host.stop_flag_present { "ACTIVE" } else { "absent" })
-  sb.write_string("`, `/mnt/ai-scratch`=`")
+  sb.write_string("`, scratch `")
+  sb.write_string(report.host.scratch_path)
+  sb.write_string("` (device `")
+  sb.write_string(report.host.scratch_device)
+  sb.write_string("`)=`")
   sb.write_string(report.host.scratch_used_pct.to_string())
   sb.write_string("%`, `/tmp`=`")
   sb.write_string(report.host.tmp_used_mib.to_string())
@@ -229,6 +233,12 @@ pub fn render_json_report(report : TickReport) -> String {
   sb.write_string(if report.host.stop_flag_present { "true" } else { "false" })
   sb.write_string(",\"scratch_used_pct\":")
   sb.write_string(report.host.scratch_used_pct.to_string())
+  sb.write_string(",\"scratch_path\":")
+  write_json_escaped(sb, report.host.scratch_path)
+  sb.write_string(",\"scratch_device\":")
+  write_json_escaped(sb, report.host.scratch_device)
+  sb.write_string(",\"scratch_probe_error\":")
+  write_json_escaped(sb, report.host.scratch_probe_error)
   sb.write_string(",\"tmp_used_mib\":")
   sb.write_string(report.host.tmp_used_mib.to_string())
   sb.write_string(",\"shm_used_mib\":")
@@ -464,7 +474,7 @@ pub fn render_session_brief(
   sb.write_string(log_path)
   sb.write_string(" --json` (or `--append` to append a structured tick block to `" + log_path + "`).\n")
   sb.write_string(
-    "2. Inspect all Warden check families: zero-Python hygiene, scoped attribution leaks (with CLI adapter & binary exclusions), MARS 64-hex pin equality (`code_pin`, `lean-import`, `file`, `x-input`, `x-receipt`, `proof receipt`) and `drop=0` vacuity, proof-mirror auto-registration & length-prefixed body-token parity (`WD-DRIFT-001`) and `.mbti` staleness, cryptographic checklist (`WD-CAG-001..006` including cited receipt presence, public API safety, and RFC 6979 CT + accelerator hygiene), versioned primitive manifests (`WD-MANIFEST-001`, `WD-API-001`, `WD-ERR-001`, `WD-ARENA-001`), bounded protocol Quint controls (`WD-QUINT-001`), benchmark provenance & canonical metric lock (`WD-BENCH-001`), release graph/ontology/Diataxis doc integrity (`WD-KG-001`, `WD-DOC-001`), permanent-boundary & native <= L2 ceiling guard (`WD-BOUNDARY-001`), `WD-RCPT-001` OpenSpec receipt integrity, `WD-ABI-001` Silverfire ABI/SFMT parity, host safety (`STOP` flag, scratch, `/tmp`, `/dev/shm`, worktrees), and active stream liveness (or pass `--scope crypto`).\n",
+    "2. Inspect all Warden check families: zero-Python hygiene, scoped attribution leaks (with CLI adapter & binary exclusions), MARS 64-hex pin equality (`code_pin`, `lean-import`, `file`, `x-input`, `x-receipt`, `proof receipt`) and `drop=0` vacuity, proof-mirror auto-registration & length-prefixed body-token parity (`WD-DRIFT-001`) and `.mbti` staleness, cryptographic checklist (`WD-CAG-001..006` including cited receipt presence, public API safety, and RFC 6979 CT + accelerator hygiene), versioned primitive manifests (`WD-MANIFEST-001`, `WD-API-001`, `WD-ERR-001`, `WD-ARENA-001`), bounded protocol Quint controls (`WD-QUINT-001`), benchmark provenance & canonical metric lock (`WD-BENCH-001`), release graph/ontology/Diataxis doc integrity (`WD-KG-001`, `WD-DOC-001`), SeluneCraft complete QA gate (`WD-SCQA-001`), active coordinator gameplan watch (`WD-COORD-001..008`, `WD-COORD-RAM/DISK`), permanent-boundary & native <= L2 ceiling guard (`WD-BOUNDARY-001`), `WD-RCPT-001` OpenSpec receipt integrity, `WD-ABI-001` Silverfire ABI/SFMT parity, host safety (`STOP` flag, scratch, `/tmp`, `/dev/shm`, worktrees), and active stream liveness (or pass `--scope crypto`).\n",
   )
   sb.write_string(
     "3. **Immediate escalation:** Message the coordinator immediately whenever any `CRITICAL` or `HIGH` finding appears; log `MEDIUM` and `IMPROVEMENT` items cleanly in `" +

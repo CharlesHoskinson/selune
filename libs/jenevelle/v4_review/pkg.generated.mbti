@@ -1,0 +1,468 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v4_review"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn audit_readable_surface(String) -> Result[SemanticAuditSummary, ReviewError]
+
+pub fn build_clean_walk_cycle_fixture(ReviewContext) -> Array[PoseSample]
+
+pub fn canonical_shot_context() -> ReviewContext
+
+pub fn capture_frame(SampleRequest, PoseSample, String) -> Result[CapturedFrame, ReviewError]
+
+pub fn capture_keys_equivalent(FrameCaptureKey, FrameCaptureKey) -> Bool
+
+pub fn compare_source_captures(CapturedFrame, CapturedFrame, Double) -> Result[CapturePairComparison, ReviewError]
+
+pub fn escape_html(String) -> String
+
+pub fn evaluate_motion_metrics(ReviewContext, Array[PoseSample], MetricThresholds) -> Result[MotionMetricReport, ReviewError]
+
+pub fn frame_capture_key_to_json(FrameCaptureKey) -> @json.Json
+
+pub fn frame_time(Int32, RationalRate) -> Result[RationalTime, ReviewError]
+
+pub fn human_approval_to_json(HumanApprovalRecord) -> @json.Json
+
+pub fn inject_discontinuity(Array[PoseSample], Int32, Double) -> Array[PoseSample]
+
+pub fn inject_foot_slide(Array[PoseSample], Int32, Int32, Double) -> Array[PoseSample]
+
+pub fn inject_ground_penetration(Array[PoseSample], Int32, Int32, Double) -> Array[PoseSample]
+
+pub fn inject_root_drift(Array[PoseSample], Int32, Double) -> Array[PoseSample]
+
+pub let int32_max_i64 : Int64
+
+pub let int32_min_i64 : Int64
+
+pub fn js_audit_surface_json(String) -> String
+
+pub fn js_render_contact_sheet_svg(String, String) -> String
+
+pub fn js_render_metric_plots_svg(String, String) -> String
+
+pub fn js_render_report_html(String, String) -> String
+
+pub fn js_render_trail_overlay_svg(String, String) -> String
+
+pub fn js_run_canonical_review_json(String) -> String
+
+pub fn js_verify_requirement_json(String, String) -> String
+
+pub fn metric_finding_to_json(MetricFinding) -> @json.Json
+
+pub fn motion_metric_report_to_json(MotionMetricReport) -> @json.Json
+
+pub fn parse_shot_brief_context(String) -> ReviewContext
+
+pub fn parse_shot_brief_thresholds(String) -> MetricThresholds
+
+pub fn rational_rate_to_json(RationalRate) -> @json.Json
+
+pub fn rational_time_to_json(RationalTime) -> @json.Json
+
+pub fn record_renderer_conversion(RationalTime) -> RendererTimeConversion
+
+pub fn render_canvas_only_mutant_html(ReviewContext) -> String
+
+pub fn render_contact_sheet_svg(ReviewContext, Array[PoseSample], MotionMetricReport, SurfaceTheme) -> String
+
+pub fn render_metric_plots_svg(MotionMetricReport, SurfaceTheme) -> String
+
+pub fn render_missing_caption_mutant_html(ReviewController, Array[PoseSample], MotionMetricReport) -> String
+
+pub fn render_review_report_html(ReviewController, Array[PoseSample], MotionMetricReport, SurfaceTheme) -> String
+
+pub fn render_trail_overlay_svg(ReviewContext, Array[PoseSample], MotionMetricReport, SurfaceTheme) -> String
+
+pub fn render_verdict_badge_html(Verdict) -> String
+
+pub fn simulate_wall_clock_capture(ReviewContext, Array[PoseSample], Int32, Int32, String, Bool) -> CapturedFrame
+
+pub fn v4_actor_is_human(ActorKind) -> Bool
+
+pub fn v4_capture_key_matches(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_human_final_approval_valid(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_rational_rate_valid(Int32, Int32) -> Bool
+
+pub fn v4_rational_time_equal(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_rational_valid(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_review_identity_strings_match(ReviewContext, String, String, String, RationalRate, String) -> Bool
+
+pub fn v4_review_matches(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_revision_bump_resets(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_sample_in_interval(Int32, Int32) -> Bool
+
+pub fn v4_stage_code(ReviewStage) -> Int32
+
+pub fn v4_stage_from_code(Int32) -> ReviewStage?
+
+pub fn v4_stage_reopen_valid(Int32, Int32) -> Bool
+
+pub fn v4_stage_step_valid(Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_verdict_is_pass_code(Int32) -> Bool
+
+pub fn validate_capture_sequence(ReviewContext, Array[PoseSample]) -> Result[Unit, ReviewError]
+
+pub fn validate_sample_request(SampleRequest) -> Result[FrameCaptureKey, ReviewError]
+
+pub fn verify_evidence_current(ReviewContext, ReviewEvidence) -> Result[Unit, ReviewError]
+
+pub fn verify_human_approval(ReviewContext, ReviewEvidence, ReviewStage, ApprovalAction) -> Result[Unit, ReviewError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum ActorKind {
+  Human
+  VisionModel
+  AutomatedBot
+}
+pub fn ActorKind::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ApprovalAction {
+  actor_id : String
+  actor_kind : ActorKind
+  scene_revision : String
+  artifact_digest : String
+  clip_id : String
+  sample_clock : RationalRate
+  criteria_version : String
+  blender_capture_digest : String
+  browser_capture_digest : String
+  approved_stage : ReviewStage
+  notes : String
+  timestamp_utc : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CapturePairComparison {
+  key : FrameCaptureKey
+  blender_capture_digest : String
+  browser_capture_digest : String
+  max_joint_delta_m : Double
+  tolerance_m : Double
+  verdict : Verdict
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CaptureSource {
+  Blender
+  WebBrowser
+}
+pub fn CaptureSource::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CapturedFrame {
+  key : FrameCaptureKey
+  source : CaptureSource
+  clock_mode : ClockMode
+  capture_digest : String
+  renderer_time : RendererTimeConversion
+  pose : PoseSample
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClockMode {
+  PinnedRational
+  WallClock
+}
+pub fn ClockMode::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrameCaptureKey {
+  scene_revision : String
+  artifact_digest : String
+  clip_id : String
+  frame_index : Int32
+  rate_num : Int32
+  rate_den : Int32
+  exact_time : RationalTime
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HumanApprovalRecord {
+  actor_id : String
+  scene_revision : String
+  artifact_digest : String
+  clip_id : String
+  sample_clock : RationalRate
+  criteria_version : String
+  blender_capture_digest : String
+  browser_capture_digest : String
+  stage : ReviewStage
+  intervention_count : Int32
+  interventions : Array[InterventionRecord]
+  notes : String
+  timestamp_utc : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InterventionRecord {
+  intervention_id : String
+  actor_id : String
+  scene_revision : String
+  stage : ReviewStage
+  kind : String
+  summary : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JointSample {
+  name : String
+  position : Vec3
+  in_contact : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MetricFinding {
+  metric_id : String
+  label : String
+  unit : String
+  measured_peak : Double
+  threshold : Double
+  sample_interval_start : Int32
+  sample_interval_end : Int32
+  sample_rate_str : String
+  triggering_frames : Array[Int32]
+  verdict : Verdict
+  per_frame_values : Array[Double]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MetricThresholds {
+  max_velocity_mps : Double
+  max_acceleration_mps2 : Double
+  max_jerk_mps3 : Double
+  max_foot_slide_mps : Double
+  max_ground_penetration_m : Double
+  ground_y_m : Double
+  max_root_drift_m : Double
+  max_discontinuity_m : Double
+  is_looping : Bool
+  transition_frames : Array[Int32]
+}
+pub fn MetricThresholds::default_walk_cycle() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MotionMetricReport {
+  context : ReviewContext
+  sample_interval_start : Int32
+  sample_interval_end : Int32
+  sample_count : Int32
+  findings : Array[MetricFinding]
+  overall_verdict : Verdict
+  failing_metrics : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PoseSample {
+  frame_index : Int32
+  sample_time : RationalTime
+  root_position : Vec3
+  joints : Array[JointSample]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RationalRate {
+  num : Int32
+  den : Int32
+}
+pub fn RationalRate::canonical_eq(Self, Self) -> Bool
+pub fn RationalRate::frame_duration_seconds(Self) -> Double
+pub fn RationalRate::new(Int32, Int32) -> Result[Self, ReviewError]
+pub fn RationalRate::to_canonical_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RationalTime {
+  num : Int32
+  den : Int32
+}
+pub fn RationalTime::compare_exact(Self, Self) -> Int32
+pub fn RationalTime::delta_seconds_f64(Self, Self) -> Double
+pub fn RationalTime::new(Int32, Int32) -> Result[Self, ReviewError]
+pub fn RationalTime::to_canonical_string(Self) -> String
+pub fn RationalTime::to_seconds_f64(Self) -> Double
+pub fn RationalTime::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RendererTimeConversion {
+  exact_time : RationalTime
+  seconds_f64 : Double
+  milliseconds_rounded : Int64
+  rounding_mode : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewContext {
+  scene_revision : String
+  artifact_digest : String
+  clip_id : String
+  rate : RationalRate
+  frame_count : Int32
+  criteria_version : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewController {
+  context : ReviewContext
+  stage : ReviewStage
+  attached_evidence : ReviewEvidence?
+  blocking_approval : HumanApprovalRecord?
+  spline_approval : HumanApprovalRecord?
+  polish_approval : HumanApprovalRecord?
+  interventions : Array[InterventionRecord]
+  history : Array[StageTransitionRecord]
+}
+pub fn ReviewController::advance_stage(Self, ReviewStage, ReviewEvidence, ApprovalAction) -> Result[Self, ReviewError]
+pub fn ReviewController::attach_evidence(Self, ReviewEvidence) -> Result[Self, ReviewError]
+pub fn ReviewController::bump_revision(Self, ReviewContext, String) -> Result[Self, ReviewError]
+pub fn ReviewController::has_valid_final_approval(Self) -> Bool
+pub fn ReviewController::new(ReviewContext) -> Result[Self, ReviewError]
+pub fn ReviewController::record_intervention(Self, String, String, String, String) -> Result[Self, ReviewError]
+pub fn ReviewController::reject_and_reopen(Self, ReviewStage, String, String) -> Result[Self, ReviewError]
+pub fn ReviewController::within_two_intervention_ceiling(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReviewError {
+  InvalidDenominator(Int32)
+  InvalidNumerator(Int32)
+  NegativeFrameIndex(Int32)
+  FrameOutOfRange(Int32, Int32)
+  ArithmeticOverflow(String)
+  NonFiniteCoordinate(Int32, Int32, String)
+  MismatchedJointCount(Int32, Int32, Int32)
+  NonMonotonicTimestamp(Int32)
+  TimestampOutOfInterval(Int32)
+  EmptyCaptureSequence
+  WallClockNotPinned
+  InvalidSourcePair(String)
+  ClockDriftDetected(Int32, Int32)
+  PoseDriftDetected(Int32, String)
+  StaleSceneRevision(String, String)
+  StaleArtifactDigest(String, String)
+  StaleClipId(String, String)
+  StaleSampleClock(String, String)
+  StaleCriteriaVersion(String, String)
+  InvalidStageTransition(ReviewStage, ReviewStage)
+  MissingStageEvidence(ReviewStage, String)
+  MissingHumanApproval(ReviewStage)
+  NonHumanApproverRefused(String)
+  EmptyApproverId
+  EmptyEvidenceDigest(String)
+  SemanticSurfaceViolation(String)
+}
+pub fn ReviewError::to_error_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewEvidence {
+  scene_revision : String
+  artifact_digest : String
+  clip_id : String
+  sample_clock : RationalRate
+  criteria_version : String
+  blender_capture_digest : String
+  browser_capture_digest : String
+  checklist_id : String
+  metrics_verdict : Verdict
+  metric_report_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReviewStage {
+  Draft
+  BlockingApproved
+  SplineApproved
+  PolishApproved
+}
+pub fn ReviewStage::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SampleRequest {
+  scene_revision : String
+  artifact_digest : String
+  clip_id : String
+  frame_index : Int32
+  frame_count : Int32
+  rate : RationalRate
+  clock_mode : ClockMode
+  source : CaptureSource
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SemanticAuditSummary {
+  has_read_surface : Bool
+  table_count : Int32
+  table_caption_count : Int32
+  figure_count : Int32
+  figcaption_count : Int32
+  has_provenance : Bool
+  has_read_measure : Bool
+  reading_order_valid : Bool
+  verdict : Verdict
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StageTransitionRecord {
+  from_stage : ReviewStage
+  to_stage : ReviewStage
+  scene_revision : String
+  checklist_id : String
+  metric_report_digest : String
+  approval_actor_id : String
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SurfaceTheme {
+  AstralMidnight
+  CelestialVellum
+}
+pub fn SurfaceTheme::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec3 {
+  x : Double
+  y : Double
+  z : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Verdict {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+pub fn Verdict::badge_role(Self) -> String
+pub fn Verdict::badge_shape(Self) -> String
+pub fn Verdict::from_code(Int32) -> Self?
+pub fn Verdict::from_wire_string(String) -> Self?
+pub fn Verdict::is_positive_pass(Self) -> Bool
+pub fn Verdict::to_code(Self) -> Int32
+pub fn Verdict::to_wire_string(Self) -> String
+
+// Type aliases
+
+// Traits

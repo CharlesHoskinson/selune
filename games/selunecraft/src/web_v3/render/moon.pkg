@@ -1,0 +1,19 @@
+import {
+  "hoskinson/jenevelle/proofs" @proofs,
+  "hoskinson/jenevelle/wasm_bridge/arena" @arena,
+  "hoskinson/jenevelle/webgl2" @webgl2,
+  "hoskinson/selunecraft/src/entities" @entities,
+  "hoskinson/selunecraft/src/render_particles" @render_particles,
+  "hoskinson/selunecraft/src/render_sky" @render_sky,
+  "hoskinson/selunecraft/src/web_v3/atlas" @atlas_v3,
+  "moonbitlang/core/math" @math,
+}
+
+options(
+  targets: {
+    "shaders.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "rig_loader.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "renderer.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "render_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+  },
+)

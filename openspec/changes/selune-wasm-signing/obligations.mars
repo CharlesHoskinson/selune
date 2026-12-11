@@ -4,7 +4,7 @@ source drwatt "requirements.json"
 lean-import WasmSigningAlgebraProofs from "../../../spec/wasm_signing_algebra_proofs.lean" sha256 "5fa6deef35047386b5fe678e592d6a833371caec22d10d6102d6b60881c12537"
 lean-import SilverfireFieldBVStatements from "../../../spec/SilverfireFieldBVStatements.lean" sha256 "1cf054bba2cbf4198943d9ff4259265a02250e16040f2c5631ba951d1c3a0c53"
 lean-import EcdsaProofAudit from "../../../spec/EcdsaProofAudit.lean" sha256 "5a4e864778819740913a56b0307a979954629e9ca36193018879ecc26c443df0"
-lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "df13bbee2681d02233b6573cb86638aca5982f61c0067795bcabb321d584bc4c"
+lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "e5ff986eae4c95e1d1d60579d3e891014f73337b72a6f53bebadab6d51ad2ef7"
 
 -- Selune v0.3.1 Browser-Hardened Linear-Memory Wasm Signing formal obligation ledger (MARS 1.0).
 -- Strictly one primary evidence lane per requirement row.

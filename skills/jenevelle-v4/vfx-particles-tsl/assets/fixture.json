@@ -1,0 +1,58 @@
+{
+  "schema_version": "jenevelle-v4-skill-fixture/1.0.0",
+  "skill_name": "vfx-particles-tsl",
+  "positive": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "seed": 42,
+    "replay_run_a_digest": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "replay_run_b_digest": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "gpu_pass_times_ms": [
+      1.8,
+      2.1,
+      2.3,
+      2,
+      2.5,
+      2.2,
+      2.6,
+      2.4,
+      2.1,
+      2.8
+    ],
+    "active_particles_per_frame": [
+      512,
+      1024,
+      1536,
+      2048,
+      2048,
+      1792,
+      1280,
+      1024,
+      768,
+      512
+    ]
+  },
+  "negative_control": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "seed": 42,
+    "replay_run_a_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "replay_run_b_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "gpu_pass_times_ms": [
+      3.2,
+      5.1,
+      6.8,
+      7.9,
+      8.4
+    ],
+    "active_particles_per_frame": [
+      2048,
+      4096,
+      5120,
+      4600,
+      3000
+    ]
+  }
+}

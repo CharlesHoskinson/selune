@@ -1,0 +1,187 @@
+{
+  "schema_version": "jenevelle.v5.postfx-qa-capture/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "task_id": "N05-B2",
+  "owner": "worker-05",
+  "verdict": "passed",
+  "evidence_tier": "L0",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "browser_client": "playwright-chromium",
+  "browser_version": "Chromium 156.0.8078.4",
+  "webgl2_caps": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "vendor": "Google Inc. (Google)",
+    "max_texture_image_units": 32,
+    "max_samples": 4,
+    "ext_color_buffer_float": true,
+    "ext_color_buffer_half_float": true,
+    "ext_float_linear": true,
+    "ext_half_float_linear": false
+  },
+  "wd_sf_008": {
+    "graph_admissible_call_sites": [
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2206"
+    ],
+    "generation_equal_call_sites": [
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:1627",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:1638",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2660",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2661",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2724",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2747",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2748",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2894",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2898",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2923",
+      "libs/jenevelle/v5_postfx/graph_schema.mbt:2927"
+    ]
+  },
+  "verified_wave1_pins": {
+    "tools/jenevelle-v5-qa/postfx/post-fixture-schema.json": "85b93616fefabff2ce0f8bc85f92b7e4f1901261071db3fd638a381014e7bb2f",
+    "tools/jenevelle-v5-qa/shader/abi-descriptor.json": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146",
+    "tools/jenevelle-v5-qa/shader/abi-vectors.json": "48a3db5e3a3e1a2dde4ef4fc47b364f55239e099b1205b48de39c6d580494f1c",
+    "libs/jenevelle/v5_proofs/pkg.generated.mbti": "0795149d96ab5c1865920a390b8fe0e50dcb7f9a07bf3eff9d8108140120783e",
+    "libs/jenevelle/v5_proofs/v5_kernels.mbt": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19"
+  },
+  "results": {
+    "SWB5-061": {
+      "verdict": "passed",
+      "tier": "L0",
+      "details": {
+        "rgba16f_complete": true,
+        "rg11b10f_complete": true,
+        "msaa4_hdr_complete": true,
+        "msaa_samples_observed": 4,
+        "incomplete_fbo_rejected": true,
+        "incomplete_fbo_status_hex": "0x8d56",
+        "passed": true
+      }
+    },
+    "SWB5-062": {
+      "verdict": "passed",
+      "tier": "L0",
+      "details": {
+        "samples": 4,
+        "ssao_cavity_darkened": true,
+        "cavity_rgb": [
+          0.5048828125,
+          0.455078125,
+          0.405029296875
+        ],
+        "flat_rgb": [
+          0.7001953125,
+          0.64990234375,
+          0.60009765625
+        ],
+        "opaque_snapshot_overlap_rgb": [
+          0.0999755859375,
+          0.199951171875,
+          0.39990234375
+        ],
+        "final_resolved_overlap_rgb": [
+          0.6181640625,
+          0.2186279296875,
+          0.375244140625
+        ],
+        "opaque_snapshot_hash": "90e435e5",
+        "final_resolved_hash": "37be745e",
+        "early_resolve_mutant_diff": 0.5615234375,
+        "early_resolve_mutant_caught": true,
+        "ssao_msaa_depth_attach_status_hex": "0x8d56",
+        "ssao_msaa_depth_attach_refused": true,
+        "msaa_depth_blit_gl_error_hex": "0x502",
+        "msaa_depth_blit_refused": true,
+        "passed": true
+      }
+    },
+    "SWB5-063": {
+      "verdict": "passed",
+      "tier": "L0",
+      "details": {
+        "distinct_ping_pong_ok": true,
+        "ping_pong_output_rgb": [
+          1.25,
+          0.5,
+          0.25
+        ],
+        "passed": true
+      }
+    },
+    "SWB5-064": {
+      "verdict": "passed",
+      "tier": "L0",
+      "details": {
+        "sub_threshold_bright": 0,
+        "impulse_linear_bright": 16,
+        "halo_x": 0.44189453125,
+        "halo_y": 0.44189453125,
+        "symmetry_error": 0,
+        "swapped_separable_asymmetry": 1.8896484375,
+        "post_tonemap_srgb_impulse_bright": 0,
+        "passed": true
+      }
+    },
+    "SWB5-065": {
+      "verdict": "passed",
+      "tier": "L0",
+      "details": {
+        "threejs_ref_commit": "fd2bd09ef84abb6c80d825066d193812aed1e1e4",
+        "per_operator_max_abs_err": {
+          "Linear": 0.000195,
+          "Reinhard": 0.000217,
+          "Cineon": 0.000233,
+          "ACESFilmic": 0.000217,
+          "AgX": 0.000233,
+          "Neutral": 0.000218
+        },
+        "overall_max_abs_err": 0.000233,
+        "tolerance": 0.003,
+        "wrong_operator_agx_vs_aces_delta": 0.249512,
+        "double_exposure_delta": 0.13623,
+        "passed": true
+      }
+    },
+    "SWB5-066": {
+      "verdict": "passed",
+      "tier": "L0",
+      "details": {
+        "explicit_shader_srgb_u8": 118,
+        "hardware_srgb_target_u8": 118,
+        "double_srgb_mutant_u8": 181,
+        "missing_srgb_mutant_u8": 46,
+        "passed": true
+      }
+    },
+    "SWB5-067": {
+      "verdict": "passed",
+      "tier": "L0",
+      "details": {
+        "raw_edge_left_u8": 0,
+        "raw_edge_right_u8": 255,
+        "fxaa_edge_left_u8": 48,
+        "fxaa_edge_right_u8": 207,
+        "edge_smoothed": true,
+        "passed": true
+      }
+    },
+    "SWB5-072": {
+      "verdict": "passed",
+      "tier": "L0",
+      "details": {
+        "gen1_complete": true,
+        "gen2_resize_complete": true,
+        "gen3_recovery_complete": true,
+        "retired_gen1_deleted": true,
+        "retired_gen2_deleted": true,
+        "active_gen3_rgb": [
+          0.25,
+          0.5,
+          0.75
+        ],
+        "passed": true
+      }
+    }
+  }
+}

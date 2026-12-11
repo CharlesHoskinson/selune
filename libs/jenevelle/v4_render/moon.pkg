@@ -1,0 +1,29 @@
+import {
+  "hoskinson/jenevelle/idb" @idb,
+  "hoskinson/jenevelle/proofs" @proofs,
+  "hoskinson/jenevelle/v4_proofs" @v4_proofs,
+  "hoskinson/jenevelle/wasm_bridge/arena" @arena,
+  "hoskinson/jenevelle/webaudio" @webaudio,
+  "hoskinson/jenevelle/webgl2" @webgl2,
+  "hoskinson/jenevelle/worker" @worker,
+}
+
+import {
+  "hoskinson/jenevelle/wasm_bridge/arena" @arena,
+  "hoskinson/jenevelle/webaudio" @webaudio,
+  "hoskinson/jenevelle/webgl2" @webgl2,
+  "hoskinson/jenevelle/worker" @worker,
+} for "test"
+
+options(
+  targets: {
+    "types.mbt": [ "native", "js", "wasm-gc" ],
+    "abi_admission.mbt": [ "native", "js", "wasm-gc" ],
+    "staging_fencing.mbt": [ "native", "js", "wasm-gc" ],
+    "frame_envelope.mbt": [ "native", "js", "wasm-gc" ],
+    "worker_tickets.mbt": [ "native", "js", "wasm-gc" ],
+    "backend_recovery.mbt": [ "native", "js", "wasm-gc" ],
+    "browser_contracts.mbt": [ "native", "js", "wasm-gc" ],
+    "v4_render_test.mbt": [ "native", "js", "wasm-gc" ],
+  },
+)

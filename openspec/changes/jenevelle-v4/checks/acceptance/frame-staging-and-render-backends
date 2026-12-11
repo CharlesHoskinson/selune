@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.moon/bin:$HOME/.local/bin:$PATH"
+export LC_ALL=C TZ=UTC
+
+REQ="${1:-}"
+if [[ -z "$REQ" ]]; then
+  printf 'Usage: %s SWB4-021..SWB4-040\n' "$0" >&2
+  exit 64
+fi
+
+case "$REQ" in
+  SWB4-021|SWB4-022|SWB4-023|SWB4-024|SWB4-025|SWB4-026|SWB4-027|SWB4-028|SWB4-029|SWB4-030|SWB4-031|SWB4-032|SWB4-033|SWB4-034|SWB4-035|SWB4-036|SWB4-037|SWB4-038|SWB4-039|SWB4-040)
+    ;;
+  *)
+    printf 'Unknown frame-staging-and-render-backends requirement ID: %s\n' "$REQ" >&2
+    exit 64
+    ;;
+esac
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
+JENEVELLE_DIR="$REPO_ROOT/libs/jenevelle"
+PHASE0_FILE="$JENEVELLE_DIR/v4_bench/phase0-decision.json"
+PHASE0_EXPECTED_SHA="613b99c84ae2c1917339a095b762a3d238c6441d4d642bd217ad722de96718a7"
+BROWSER_QA="$REPO_ROOT/tools/jenevelle-v4-browser-qa/run-case.mjs"
+CHECK_TARGET_DIR="/home/charl/.cache/ai-scratch/v4-check-frame-staging-and-render-backends"
+
+mkdir -p "$CHECK_TARGET_DIR"
+
+run_capped() {
+  if command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -- "$@"
+  else
+    "$@"
+  fi
+}
+
+run_moon_req_tests() {
+  local req_id="$1"
+  local tgt out rc total passed failed
+  for tgt in js native wasm-gc; do
+    set +e
+    out=$(
+      cd "$JENEVELLE_DIR" && \
+      run_capped moon test --frozen --deny-warn --target "$tgt" \
+        --target-dir "$CHECK_TARGET_DIR" \
+        -p hoskinson/jenevelle/v4_render \
+        -f "${req_id}*" 2>&1
+    )
+    rc=$?
+    set -e
+    if [[ $rc -ne 0 ]]; then
+      printf 'FAIL: %s MoonBit test failed on target=%s (exit=%d)\n%s\n' "$req_id" "$tgt" "$rc" "$out" >&2
+      return "$rc"
+    fi
+    if [[ "$out" =~ Total\ tests:\ ([0-9]+),\ passed:\ ([0-9]+),\ failed:\ ([0-9]+) ]]; then
+      total="${BASH_REMATCH[1]}"
+      passed="${BASH_REMATCH[2]}"
+      failed="${BASH_REMATCH[3]}"
+    else
+      printf 'FAIL: %s could not parse MoonBit test summary on target=%s\n%s\n' "$req_id" "$tgt" "$out" >&2
+      return 1
+    fi
+    if [[ "$total" -lt 1 || "$failed" -ne 0 || "$passed" -ne "$total" ]]; then
+      printf 'FAIL: %s target=%s total=%s passed=%s failed=%s (zero-match or failure forbidden)\n' \
+        "$req_id" "$tgt" "$total" "$passed" "$failed" >&2
+      return 1
+    fi
+  done
+  return 0
+}
+
+run_live_browser_qa() {
+  local req_id="$1"
+  local theme="$2"
+  local out rc verdict
+  if [[ ! -f "$BROWSER_QA" ]]; then
+    printf '%s: NEEDS-RUN (blocked on N10 live browser QA runner: %s)\n' "$req_id" "$BROWSER_QA" >&2
+    return 69
+  fi
+  set +e
+  out=$(
+    V4_BROWSER_TARGET_DIR="$CHECK_TARGET_DIR" \
+    run_capped node "$BROWSER_QA" --req "$req_id" --browser brave --theme "$theme" 2>&1
+  )
+  rc=$?
+  set -e
+  if [[ $rc -ne 0 ]]; then
+    printf 'FAIL: %s live browser QA failed (theme=%s, exit=%d)\n%s\n' "$req_id" "$theme" "$rc" "$out" >&2
+    return "$rc"
+  fi
+  verdict=$(printf '%s\n' "$out" | node -e '
+    const fs = require("node:fs");
+    const raw = fs.readFileSync(0, "utf8");
+    const idx = raw.indexOf("{");
+    if (idx < 0) process.exit(2);
+    const obj = JSON.parse(raw.slice(idx));
+    if (obj.verdict !== "passed" || !Array.isArray(obj.results) || obj.results.length === 0) process.exit(3);
+    for (const r of obj.results) {
+      if (r.verdict !== "passed") process.exit(4);
+    }
+    console.log(obj.verdict);
+  ')
+  if [[ "$verdict" != "passed" ]]; then
+    printf 'FAIL: %s live browser QA verdict=%s (theme=%s)\n' "$req_id" "$verdict" "$theme" >&2
+    return 1
+  fi
+  return 0
+}
+
+# 1. For SWB4-021, also verify the pinned Phase 0 decision digest on disk.
+if [[ "$REQ" == "SWB4-021" ]]; then
+  if [[ ! -f "$PHASE0_FILE" ]]; then
+    printf 'FAIL: SWB4-021 missing Phase 0 decision file: %s\n' "$PHASE0_FILE" >&2
+    exit 69
+  fi
+  actual_sha=$(sha256sum "$PHASE0_FILE" | awk '{print $1}')
+  if [[ "$actual_sha" != "$PHASE0_EXPECTED_SHA" ]]; then
+    printf 'FAIL: SWB4-021 Phase 0 decision digest mismatch (expected=%s actual=%s)\n' \
+      "$PHASE0_EXPECTED_SHA" "$actual_sha" >&2
+    exit 1
+  fi
+fi
+
+# 2. Execute pure MoonBit acceptance + negative-control tests for exact requirement ID across js, native, wasm-gc.
+run_moon_req_tests "$REQ"
+
+# 3. For browser-surface & runtime-verified requirements supported by N10's live Playwright/Brave QA runner,
+#    execute live browser acceptance + negative controls as well.
+case "$REQ" in
+  SWB4-033|SWB4-039)
+    run_live_browser_qa "$REQ" midnight
+    run_live_browser_qa "$REQ" vellum
+    ;;
+  SWB4-027|SWB4-028|SWB4-029|SWB4-030|SWB4-031|SWB4-032|SWB4-034|SWB4-035|SWB4-036|SWB4-037)
+    run_live_browser_qa "$REQ" midnight
+    ;;
+esac
+
+printf 'PASS: %s (targets=js,native,wasm-gc)\n' "$REQ"
+exit 0

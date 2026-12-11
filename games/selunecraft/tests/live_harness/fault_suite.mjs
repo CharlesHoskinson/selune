@@ -12,6 +12,7 @@
  * injected errors and fails on any unintended console, page, HTTP, or CSP error.
  */
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -294,7 +295,18 @@ function filterDiagnostics(diag, allowlist = {}) {
     else unexpectedFailed.push(e);
   }
 
-  const unexpectedPage = diag.pageErrors || [];
+  const fetchedModuleUrls = Array.isArray(diag.fetchedModuleUrls) ? diag.fetchedModuleUrls : [];
+  const expectedAppBundleFetched = fetchedModuleUrls.some((u) => /(?:^|\/)selunecraft_app_mbt\.mjs(?:$|\?)/.test(String(u)));
+
+  const unexpectedPage = (diag.pageErrors || []).slice();
+  if (!allowlist.skipAppBundleCheck && !expectedAppBundleFetched) {
+    unexpectedPage.push({
+      ts: Date.now(),
+      text: `C3_FETCHED_MODULE_MISSING: expected selunecraft_app_mbt.mjs was not fetched by page (fetched=${JSON.stringify(fetchedModuleUrls)})`,
+      url: "",
+      lineNumber: 0,
+    });
+  }
   const unexpectedCsp = diag.cspViolations || [];
 
   const unexpectedCount =
@@ -306,6 +318,8 @@ function filterDiagnostics(diag, allowlist = {}) {
 
   return {
     allowedErrors: allowed,
+    fetchedModuleUrls,
+    expectedAppBundleFetched,
     unexpectedErrors: {
       console: unexpectedConsole,
       page: unexpectedPage,
@@ -882,7 +896,9 @@ async function runF5(browser, urls) {
   await pageA.close();
 
   // F5b: P0 transport stall/rejection via Fetch.enable failing first OST mp3 request
+  // Disable HTTP/memory cache on pageB so pageA's cached ost_*.mp3 never bypasses Fetch.requestPaused!
   const pageB = await browser.openPage();
+  await pageB.send("Network.setCacheDisabled", { cacheDisabled: true });
   await pageB.enableFetchInterception([{ urlPattern: "*ost_*.mp3*", requestStage: "Request" }]);
   let failedOnce = false;
   let failedUrl = null;
@@ -898,7 +914,13 @@ async function runF5(browser, urls) {
   await pageB.navigate(gameUrlWithParams(urls.gameUrl));
   await waitGameReady(pageB);
   await enterGameTrusted(pageB);
-  await sleep(1200);
+
+  // Poll up to 4000ms for the first OST .mp3 fetch to hit our Fetch.enable fault injector
+  const waitFailStart = performance.now();
+  while (!failedOnce && performance.now() - waitFailStart < 4000) {
+    await sleep(150);
+  }
+  await sleep(600);
 
   // Trigger retry if needed via Enable Music
   let postB = await readPageState(pageB);
@@ -906,8 +928,12 @@ async function runF5(browser, urls) {
     const eb = await pageB.getElementCenter("#btn-enable-music");
     if (eb) await pageB.click(eb.x, eb.y, { holdMs: 50 });
     else await pageB.keyPress("KeyU", { holdMs: 50 });
-    await sleep(1400);
-    postB = await readPageState(pageB);
+    const retryStart = performance.now();
+    while (performance.now() - retryStart < 2500) {
+      await sleep(200);
+      postB = await readPageState(pageB);
+      if (postB.audio?.ostDeckPlaying === true) break;
+    }
   }
   const p0CleanArchitecture =
     postB.audio?.ostTransport === "unrouted_dual_deck" &&
@@ -1032,17 +1058,25 @@ async function runF6(browser, urls) {
   const zeroRoutedNodes = afterABA.audio?.ostRoutedNodes === 0;
 
   // F6c: Strict attempt-ID ownership & stale same-track completion rejection (`AUD-R1-06`)
-  const f6cDirect = await page.evalJs(`(async () => {
-    const mbt = await import("/play/selunecraft_mbt.mjs");
-    const rZero = JSON.parse(mbt.mc_audio_ost_cmd("mark_started", ${JSON.stringify(trackA)}, 0, false, performance.now()));
-    const rStale = JSON.parse(mbt.mc_audio_ost_cmd("mark_started", ${JSON.stringify(trackA)}, 999999, false, performance.now()));
-    const rBadFail = JSON.parse(mbt.mc_audio_ost_cmd("mark_failed", ${JSON.stringify(trackA)}, 0, false, performance.now()));
-    const rBadStop = JSON.parse(mbt.mc_audio_ost_cmd("mark_stopped", ${JSON.stringify(trackA)}, 999999, false, performance.now()));
+  // Runs directly against the LIVE mounted selunecraft_app_mbt.mjs kernel instance (Control A.3/C.3).
+  const f6cDirect = await page.evalJs(`(() => {
+    const api = window.__SELUNECRAFT__;
+    if (!api || typeof api.audioOstCmdDirect !== "function") {
+      return { rejectedZeroStart: false, rejectedStaleStart: false, rejectedZeroFail: false, rejectedStaleStop: false, error: "audioOstCmdDirect missing" };
+    }
+    const call = (cmd, track, att, flag, ts) => {
+      const r = api.audioOstCmdDirect(cmd, track, att, flag, ts);
+      return typeof r === "string" ? JSON.parse(r) : r;
+    };
+    const rZero = call("mark_started", ${JSON.stringify(trackA)}, 0, false, performance.now());
+    const rStale = call("mark_started", ${JSON.stringify(trackA)}, 999999, false, performance.now());
+    const rBadFail = call("mark_failed", ${JSON.stringify(trackA)}, 0, false, performance.now());
+    const rBadStop = call("mark_stopped", ${JSON.stringify(trackA)}, 999999, false, performance.now());
     return {
-      rejectedZeroStart: rZero.accepted === false,
-      rejectedStaleStart: rStale.accepted === false,
-      rejectedZeroFail: rBadFail.accepted === false,
-      rejectedStaleStop: rBadStop.accepted === false,
+      rejectedZeroStart: rZero?.accepted === false,
+      rejectedStaleStart: rStale?.accepted === false,
+      rejectedZeroFail: rBadFail?.accepted === false,
+      rejectedStaleStop: rBadStop?.accepted === false,
     };
   })()`);
 
@@ -1466,22 +1500,26 @@ async function runF8(browser, urls) {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (iframeCanvas) {
       await pageB.mouseDown(iframeCanvas.x, iframeCanvas.y, { button: "left", buttons: 1 });
-      await sleep(1200);
+      const holdDeadline = performance.now() + 7000;
+      while (performance.now() < holdDeadline) {
+        await sleep(250);
+        postBreak = await pageB.evalJs(`(() => {
+          const cw = document.getElementById("game-iframe")?.contentWindow;
+          const sc = cw?.__SELUNECRAFT__;
+          const st = sc?.getState?.() || {};
+          return {
+            broken: st.broken ?? 0,
+            worldId: st.worldId || st.world_id || "",
+            hitBx: st.bx ?? null,
+            hitBy: st.by ?? null,
+            hitBz: st.bz ?? null,
+          };
+        })()`);
+        if (postBreak.broken > preBreak.broken) break;
+      }
       await pageB.mouseUp(iframeCanvas.x, iframeCanvas.y, { button: "left", buttons: 0 });
     }
     await sleep(200);
-    postBreak = await pageB.evalJs(`(() => {
-      const cw = document.getElementById("game-iframe")?.contentWindow;
-      const sc = cw?.__SELUNECRAFT__;
-      const st = sc?.getState?.() || {};
-      return {
-        broken: st.broken ?? 0,
-        worldId: st.worldId || st.world_id || "",
-        hitBx: st.bx ?? null,
-        hitBy: st.by ?? null,
-        hitBz: st.bz ?? null,
-      };
-    })()`);
     if (postBreak.broken > preBreak.broken) break;
     await pageB.keyDown("KeyK");
     await sleep(300);
@@ -1511,6 +1549,14 @@ async function runF8(browser, urls) {
   })()`);
   const dirtyEditVerified = postBreak.broken > preBreak.broken && (postBreakDetails.newlyBrokenAirIndices?.length ?? 0) >= 1;
   const preExitWorldId = postBreakDetails.worldId || postBreak.worldId || preBreak.worldId || "";
+
+  // Release iframe pointer lock (engaged by click-canvas re-lock on #gl-canvas) before clicking parent #btn-stage-exit.
+  await pageB.keyPress("Escape", { holdMs: 40 });
+  await pageB.evalJs(`(() => {
+    try { document.exitPointerLock?.(); } catch {}
+    try { document.getElementById("game-iframe")?.contentDocument?.exitPointerLock?.(); } catch {}
+  })()`);
+  await sleep(150);
 
   // Negative controls against an ACTIVE pending exit request on the launcher (AUD-R1-05):
   // Intercept parent -> child `selunecraft:request-exit` delivery temporarily via childWin.postMessage
@@ -1875,6 +1921,10 @@ async function runF9(browser, urls) {
 }
 
 function mergeDiagnostics(a, b) {
+  const mods = [];
+  for (const u of [...(a.fetchedModuleUrls || []), ...(b.fetchedModuleUrls || [])]) {
+    if (!mods.includes(u)) mods.push(u);
+  }
   return {
     consoleErrors: [...(a.consoleErrors || []), ...(b.consoleErrors || [])],
     consoleWarnings: [...(a.consoleWarnings || []), ...(b.consoleWarnings || [])],
@@ -1882,6 +1932,7 @@ function mergeDiagnostics(a, b) {
     pageErrors: [...(a.pageErrors || []), ...(b.pageErrors || [])],
     httpErrors: [...(a.httpErrors || []), ...(b.httpErrors || [])],
     failedRequests: [...(a.failedRequests || []), ...(b.failedRequests || [])],
+    fetchedModuleUrls: mods,
     cspViolations: [...(a.cspViolations || []), ...(b.cspViolations || [])],
   };
 }
@@ -1913,6 +1964,45 @@ const SCENARIO_RUNNERS = {
   F9: runF9,
 };
 
+async function attachAppShaTracker(page, onSha, onUrl) {
+  try {
+    await page.send("Network.enable", {
+      maxTotalBufferSize: 64 * 1024 * 1024,
+      maxResourceBufferSize: 32 * 1024 * 1024,
+    });
+  } catch {}
+  const pendingReqIds = new Map();
+  const inFlight = [];
+  const unsubResp = page.cdp.on("Network.responseReceived", (p, sid) => {
+    if (sid !== page.sessionId || !p?.response) return;
+    const url = String(p.response.url || "");
+    if (p.response.status >= 200 && p.response.status < 400 && /(?:^|\/)selunecraft_app_mbt\.mjs(?:[?#]|$)/.test(url)) {
+      pendingReqIds.set(p.requestId, url);
+      if (onUrl) onUrl(url);
+    }
+  });
+  const unsubFin = page.cdp.on("Network.loadingFinished", (p, sid) => {
+    if (sid !== page.sessionId || !pendingReqIds.has(p?.requestId)) return;
+    pendingReqIds.delete(p.requestId);
+    const reqId = p.requestId;
+    const job = page.send("Network.getResponseBody", { requestId: reqId }, 15000)
+      .then((res) => {
+        if (!res || typeof res.body !== "string") return;
+        const buf = res.base64Encoded ? Buffer.from(res.body, "base64") : Buffer.from(res.body, "utf8");
+        if (buf.length > 0) {
+          onSha(crypto.createHash("sha256").update(buf).digest("hex"));
+        }
+      })
+      .catch(() => {});
+    inFlight.push(job);
+  });
+  return async () => {
+    await Promise.allSettled(inFlight);
+    unsubResp();
+    unsubFin();
+  };
+}
+
 async function runFaultSuite(opts) {
   let ownServer = null;
   let baseUrl = opts.baseUrl;
@@ -1931,6 +2021,9 @@ async function runFaultSuite(opts) {
   const allPageErrors = [];
   const allHttpErrors = [];
   const allCspViolations = [];
+  const browserServedAppShas = new Set();
+  const fallbackServedAppShas = new Set();
+  const fetchedAppUrls = new Set();
   let envInfo = null;
 
   try {
@@ -1947,6 +2040,19 @@ async function runFaultSuite(opts) {
         chromiumBin: opts.chromiumBin,
       });
       if (!envInfo) envInfo = browser.getEnvironmentInfo();
+      const origOpenPage = browser.openPage.bind(browser);
+      const shaFlushers = [];
+      browser.openPage = async (...openArgs) => {
+        const page = await origOpenPage(...openArgs);
+        shaFlushers.push(
+          await attachAppShaTracker(
+            page,
+            (sha) => browserServedAppShas.add(sha),
+            (u) => fetchedAppUrls.add(u),
+          ),
+        );
+        return page;
+      };
 
       try {
         const res = await runner(browser, urls, opts);
@@ -1986,13 +2092,37 @@ async function runFaultSuite(opts) {
         };
         allPageErrors.push({ scenario: id, text: String(err?.message || err) });
       } finally {
+        for (const flush of shaFlushers) {
+          await flush().catch(() => {});
+        }
         await browser.close();
       }
     }
 
+    if (browserServedAppShas.size === 0 && fetchedAppUrls.size > 0) {
+      for (const appUrl of fetchedAppUrls) {
+        try {
+          const resp = await fetch(appUrl, { cache: "no-store" });
+          if (resp.ok) {
+            const buf = Buffer.from(await resp.arrayBuffer());
+            if (buf.length > 0) {
+              fallbackServedAppShas.add(crypto.createHash("sha256").update(buf).digest("hex"));
+            }
+          }
+        } catch {}
+      }
+    }
+    const servedAppSha256Source =
+      browserServedAppShas.size === 1
+        ? "browser_response"
+        : (browserServedAppShas.size === 0 && fallbackServedAppShas.size === 1 ? "http_fallback" : null);
+    const servedAppSha256 =
+      servedAppSha256Source === "browser_response"
+        ? Array.from(browserServedAppShas)[0]
+        : (servedAppSha256Source === "http_fallback" ? Array.from(fallbackServedAppShas)[0] : null);
     const passedCount = Object.values(scenarios).filter((s) => s.status === "PASS").length;
     const failedCount = Object.values(scenarios).filter((s) => s.status === "FAIL").length;
-    const overallPassed = failedCount === 0 && passedCount === selected.length;
+    const overallPassed = failedCount === 0 && passedCount === selected.length && Boolean(servedAppSha256);
 
     const aggregateEvidence = (evClass) => {
       const matching = Object.values(scenarios).filter((s) => s.evidenceClasses.includes(evClass));
@@ -2021,6 +2151,8 @@ async function runFaultSuite(opts) {
     const report = {
       schema: FAULT_SUITE_SCHEMA,
       timestamp: new Date().toISOString(),
+      servedAppSha256,
+      servedAppSha256Source,
       baseUrl: urls.origin,
       gameUrl: urls.gameUrl,
       launcherUrl: urls.launcherUrl,

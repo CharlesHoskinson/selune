@@ -490,6 +490,7 @@ export class CdpPage {
     this.httpErrors = [];
     this.failedRequests = [];
     this.logErrors = [];
+    this.fetchedModuleUrls = [];
     this.executionContexts = new Map();
     this.fetchHandlers = [];
     this.fetchEnabled = false;
@@ -556,6 +557,14 @@ export class CdpPage {
     });
 
     on("Network.responseReceived", (p) => {
+      if (p.response) {
+        const url = String(p.response.url || "");
+        if (p.response.status >= 200 && p.response.status < 400 && /\.m?js(?:$|\?)/i.test(url)) {
+          if (this.fetchedModuleUrls.length < 200 && !this.fetchedModuleUrls.includes(url)) {
+            this.fetchedModuleUrls.push(url);
+          }
+        }
+      }
       if (p.response && p.response.status >= 400) {
         this.httpErrors.push({
           ts: Date.now(),
@@ -1080,6 +1089,7 @@ export class CdpPage {
       pageErrors: this.pageErrors.slice(),
       httpErrors: this.httpErrors.slice(),
       failedRequests: this.failedRequests.slice(),
+      fetchedModuleUrls: this.fetchedModuleUrls.slice(),
       cspViolations,
     };
   }

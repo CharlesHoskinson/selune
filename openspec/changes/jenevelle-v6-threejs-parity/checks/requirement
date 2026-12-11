@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export LC_ALL=C TZ=UTC
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+LIVE_RUNNER="$(cd -- "${SCRIPT_DIR}/../../../.." && pwd)/libs/jenevelle/checks/requirement"
+
+if [[ ! -x "${LIVE_RUNNER}" ]]; then
+  printf 'verdict=unsupported requirement=%s capability=%s tier=L0 reason=run_drwatt_verify_with_root_libs_jenevelle\n' "${2:-unknown}" "${1:-unknown}" >&2
+  exit 69
+fi
+
+exec bash "${LIVE_RUNNER}" "$@"

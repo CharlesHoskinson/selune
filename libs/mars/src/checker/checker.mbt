@@ -2984,6 +2984,61 @@ pub fn check_document(
                 ),
               )
             }
+            // A Veil row must state exactly the invariant its proof discharges,
+            // and the quint block's `models` map must send that invariant to this row.
+            let expected_obj = "holds% " + proof_inv
+            match the_clause {
+              Some(tc) => {
+                let got = normalize_ws(strip_delims(tc.object_text))
+                if got != expected_obj {
+                  diags.push(
+                    err_diag(
+                      "MARS-E068",
+                      "proof veil on '" +
+                      qid +
+                      "' discharges `" +
+                      expected_obj +
+                      "` but THE states `" +
+                      got +
+                      "`",
+                      proof_span,
+                      qid,
+                      "set THE to `" +
+                      expected_obj +
+                      "` or bind the proof of the stated invariant",
+                    ),
+                  )
+                }
+              }
+              None => ()
+            }
+            let mut inv_mapped = false
+            let mut inv_mapped_here = false
+            for mp in qi.models {
+              if mp.0 == proof_inv {
+                inv_mapped = true
+                if mp.1 == qid {
+                  inv_mapped_here = true
+                }
+              }
+            }
+            if inv_mapped && !inv_mapped_here {
+              diags.push(
+                err_diag(
+                  "MARS-E068",
+                  "quint '" +
+                  proof_quint +
+                  "' maps invariant '" +
+                  proof_inv +
+                  "' to another row, not '" +
+                  qid +
+                  "'",
+                  proof_span,
+                  qid,
+                  "fix the `models " + proof_inv + " <Row>` line or the `proof veil` invariant",
+                ),
+              )
+            }
             if !ctx.quint_symbols.is_empty() {
               let mut found_sym = false
               for pair in ctx.quint_symbols {

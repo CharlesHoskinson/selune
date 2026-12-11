@@ -1,0 +1,735 @@
+{
+  "schema": "selunecraft-fault-suite/1",
+  "timestamp": "2026-12-06T04:59:58.892Z",
+  "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+  "servedAppSha256Source": "browser_response",
+  "baseUrl": "http://127.0.0.1:45801",
+  "gameUrl": "http://127.0.0.1:45801/play/index.html",
+  "launcherUrl": "http://127.0.0.1:45801/selunecraft-launcher.html",
+  "headless": true,
+  "deadlinesMs": {
+    "LOCK_RESPONSE_MS": 1000,
+    "STALL_HINT_MS": 1500,
+    "MANIFEST_LOAD_MS": 12000,
+    "READY_ROUTE_START_MS": 3000,
+    "BOUNDED_FALLBACK_MS": 5000,
+    "MANIFEST_ACTIVATION_EXPIRY_DELAY_MS": 6500,
+    "ESCAPE_COOLDOWN_MS": 1250
+  },
+  "environment": {
+    "chromiumBin": "/home/charl/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome",
+    "chromiumRealPath": "/home/charl/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome",
+    "chromiumSha256": "377a9fc07b495c3b8d0ab8ec1fdfd153641759f9756fea34d8dfce4de82f5025",
+    "chromiumPid": 1250878,
+    "executingExePath": "/home/charl/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome",
+    "executingExeSha256": "377a9fc07b495c3b8d0ab8ec1fdfd153641759f9756fea34d8dfce4de82f5025",
+    "browserVersion": {
+      "protocolVersion": "1.3",
+      "product": "Chrome/156.0.8078.4",
+      "revision": "@f842f52ef39fd97b449eb27cff414bf05a98ddce",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+      "jsVersion": "15.6.75"
+    },
+    "flags": [
+      "--user-data-dir=/home/charl/.cache/ai-scratch/tmp/w2_p2/sc-cdp-profile-fi40jl",
+      "--remote-debugging-port=0",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-sync",
+      "--disable-background-timer-throttling",
+      "--disable-backgrounding-occluded-windows",
+      "--disable-renderer-backgrounding",
+      "--window-size=1280,720",
+      "--enable-webgl",
+      "--ignore-gpu-blocklist",
+      "--autoplay-policy=document-user-activation-required",
+      "--headless=new",
+      "--use-gl=angle",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+      "--no-sandbox",
+      "--disable-gpu-sandbox",
+      "about:blank"
+    ],
+    "headless": true,
+    "autoplayPolicy": "document-user-activation-required",
+    "compositorBackend": "headless_angle_swiftshader",
+    "nodeVersion": "v26.13.1"
+  },
+  "selectedScenarios": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9"
+  ],
+  "evidence": {
+    "reducer_injection": {
+      "status": "PASS",
+      "scenarios": [
+        "F4",
+        "F5",
+        "F6",
+        "F7",
+        "F9"
+      ],
+      "reason": "All 5 scenarios passed."
+    },
+    "trusted_chromium_input": {
+      "status": "PASS",
+      "scenarios": [
+        "F1",
+        "F2",
+        "F3",
+        "F7",
+        "F8",
+        "F9"
+      ],
+      "reason": "All 6 scenarios passed."
+    },
+    "in_page_audio_meter": {
+      "status": "PASS",
+      "scenarios": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F6"
+      ],
+      "reason": "All 5 scenarios passed."
+    },
+    "host_pipewire_pcm": {
+      "status": "UNSUPPORTED_ENV",
+      "scenarios": [
+        "F5"
+      ],
+      "reason": "Headless CDP cannot establish live PipeWire PCM output; run Layer 1 capture on host."
+    },
+    "physical_host_input": {
+      "status": "OPEN_HOST_REQUIRED",
+      "scenarios": [],
+      "reason": "Physical touchpad/mouse checks run via playtest_bot.mjs --physical-check."
+    }
+  },
+  "scenarios": {
+    "F1": {
+      "id": "F1",
+      "nodeId": "fault:F1",
+      "name": "F1 Strict Autoplay Negative Control",
+      "requirements": [
+        "SC2-AUD-001"
+      ],
+      "evidenceClasses": [
+        "in_page_audio_meter",
+        "trusted_chromium_input"
+      ],
+      "status": "PASS",
+      "durationMs": 23430,
+      "checks": {
+        "passed": true,
+        "preABlocked": true,
+        "preAEnableVisible": true,
+        "preASaveProtected": true,
+        "postAStarted": true,
+        "preContextState": "uninitialized",
+        "postContextState": "running",
+        "postOstDeckPlaying": true,
+        "preBBlocked": true,
+        "preBEnableVisible": true,
+        "preBSaveProtected": true,
+        "postBStarted": true,
+        "faultHooksAbsentInProd": true,
+        "defaultAutoplayProfilePassed": true
+      },
+      "subcases": {
+        "F1a_direct_passive": {
+          "passed": true,
+          "preABlocked": true,
+          "preAEnableVisible": true,
+          "preASaveProtected": true,
+          "postAStarted": true,
+          "preContextState": "uninitialized",
+          "postContextState": "running",
+          "postOstDeckPlaying": true
+        },
+        "F1b_embedded_launcher_autostart": {
+          "passed": true,
+          "preBBlocked": true,
+          "preBEnableVisible": true,
+          "preBSaveProtected": true,
+          "postBStarted": true,
+          "preContextState": "uninitialized",
+          "postContextState": "running",
+          "postOstDeckPlaying": true
+        },
+        "F1c_production_no_fault_hooks": {
+          "passed": true,
+          "faultHooksUndefined": true,
+          "faultHooksUndefinedDefault": true,
+          "faultHooksUndefinedWithQueryFlag": true,
+          "harnessMode": false
+        },
+        "F1d_default_autoplay_profile": {
+          "passed": true,
+          "preHonest": true,
+          "postStarted": true,
+          "preContextState": "uninitialized",
+          "postContextState": "running",
+          "postOstDeckPlaying": true
+        }
+      },
+      "allowedErrors": [],
+      "unexpectedErrors": {
+        "console": [],
+        "page": [],
+        "http": [],
+        "failed": [],
+        "csp": []
+      }
+    },
+    "F2": {
+      "id": "F2",
+      "nodeId": "fault:F2",
+      "name": "F2 Manifest Delay 6500ms Activation Expiry",
+      "requirements": [
+        "SC2-AUD-003"
+      ],
+      "evidenceClasses": [
+        "in_page_audio_meter",
+        "trusted_chromium_input"
+      ],
+      "status": "PASS",
+      "durationMs": 12782,
+      "checks": {
+        "manifestIntercepted": true,
+        "activationExpired": true,
+        "intentSurvived": true,
+        "startedWithin3s": true,
+        "startElapsedMs": 86,
+        "statusDuringDelay": "Loading",
+        "statusAfterRelease": "Verified",
+        "ostDesiredId": "ost_02_sunlit_moonmeadow"
+      },
+      "subcases": {
+        "F2_manifest_delay_6500ms": {
+          "passed": true,
+          "manifestIntercepted": true,
+          "activationExpired": true,
+          "intentSurvived": true,
+          "startedWithin3s": true,
+          "startElapsedMs": 86,
+          "statusDuringDelay": "Loading",
+          "statusAfterRelease": "Verified",
+          "ostDesiredId": "ost_02_sunlit_moonmeadow"
+        }
+      },
+      "allowedErrors": [],
+      "unexpectedErrors": {
+        "console": [],
+        "page": [],
+        "http": [],
+        "failed": [],
+        "csp": []
+      }
+    },
+    "F3": {
+      "id": "F3",
+      "nodeId": "fault:F3",
+      "name": "F3 Manifest 404 vs Album Metadata Failure",
+      "requirements": [
+        "SC2-AUD-003",
+        "SC2-AUD-008"
+      ],
+      "evidenceClasses": [
+        "in_page_audio_meter",
+        "trusted_chromium_input"
+      ],
+      "status": "PASS",
+      "durationMs": 10461,
+      "checks": {
+        "f3aPassed": true,
+        "f3bPassed": true
+      },
+      "subcases": {
+        "F3a_manifest_404": {
+          "passed": true,
+          "f3aIntercepted": true,
+          "retryExposedWithin12s": true,
+          "retryElapsedMs": 1026,
+          "lastStatusA": "Retry",
+          "falselyVerifiedA": false
+        },
+        "F3b_album_json_failed": {
+          "passed": true,
+          "f3bIntercepted": true,
+          "playbackWorksWithoutAlbum": true,
+          "ostActiveId": "ost_02_sunlit_moonmeadow",
+          "ostDeckPlaying": true
+        }
+      },
+      "allowedErrors": [
+        {
+          "kind": "console",
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        },
+        {
+          "kind": "console",
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        },
+        {
+          "kind": "http",
+          "text": "404 http://127.0.0.1:45801/play/audio/ost/manifest.json"
+        },
+        {
+          "kind": "http",
+          "text": "404 http://127.0.0.1:45801/play/audio/ost/manifest.json"
+        },
+        {
+          "kind": "console",
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        },
+        {
+          "kind": "http",
+          "text": "404 http://127.0.0.1:45801/play/audio/ost/album.json"
+        }
+      ],
+      "unexpectedErrors": {
+        "console": [],
+        "page": [],
+        "http": [],
+        "failed": [],
+        "csp": []
+      }
+    },
+    "F4": {
+      "id": "F4",
+      "nodeId": "fault:F4",
+      "name": "F4 Deck NotAllowedError While SFX Running",
+      "requirements": [
+        "SC2-AUD-002",
+        "SC2-AUD-004"
+      ],
+      "evidenceClasses": [
+        "in_page_audio_meter",
+        "reducer_injection"
+      ],
+      "status": "PASS",
+      "durationMs": 8299,
+      "checks": {
+        "passed": true,
+        "hookAvailable": true,
+        "contextRunning": true,
+        "sfxWorksDuringBlock": true,
+        "deckBlockedNotVerified": true,
+        "enableAvailable": true,
+        "retriedStarted": true,
+        "sameIntentPreserved": true,
+        "desiredBeforeRetry": "ost_02_sunlit_moonmeadow",
+        "activeAfterRetry": "ost_02_sunlit_moonmeadow",
+        "sfxIndependentDuringOst": true
+      },
+      "subcases": {
+        "F4a_deck_not_allowed_with_running_sfx": {
+          "passed": true,
+          "hookAvailable": true,
+          "contextRunning": true,
+          "sfxWorksDuringBlock": true,
+          "deckBlockedNotVerified": true,
+          "enableAvailable": true,
+          "retriedStarted": true,
+          "sameIntentPreserved": true,
+          "desiredBeforeRetry": "ost_02_sunlit_moonmeadow",
+          "activeAfterRetry": "ost_02_sunlit_moonmeadow"
+        },
+        "F4b_sfx_resume_during_direct_ost": {
+          "passed": true,
+          "sfxReady": true,
+          "ostDeckPlaying": true,
+          "eventsDelta": 3
+        }
+      },
+      "allowedErrors": [],
+      "unexpectedErrors": {
+        "console": [],
+        "page": [],
+        "http": [],
+        "failed": [],
+        "csp": []
+      }
+    },
+    "F5": {
+      "id": "F5",
+      "nodeId": "fault:F5",
+      "name": "F5 Routed Zero-Signal Fixture & P0 Stall Recovery",
+      "requirements": [
+        "SC2-AUD-006",
+        "SC2-OST-006"
+      ],
+      "evidenceClasses": [
+        "host_pipewire_pcm",
+        "reducer_injection"
+      ],
+      "status": "PASS",
+      "durationMs": 12760,
+      "checks": {
+        "f5aPassed": true,
+        "f5bPassed": true
+      },
+      "subcases": {
+        "F5a_routed_zero_fixture": {
+          "passed": true,
+          "hookAvailable": true,
+          "recoveredWithin5s": true,
+          "recoveryElapsedMs": 1706,
+          "zeroRoutedNodes": true,
+          "zeroFullTrackDecodes": true,
+          "fixtureResult": {
+            "active": true,
+            "route": "RoutedFixture",
+            "graceMs": 500,
+            "windowMs": 400,
+            "requiredZeroWindows": 3
+          }
+        },
+        "F5b_p0_transport_stall": {
+          "passed": true,
+          "injectedFailure": true,
+          "failedUrl": "http://127.0.0.1:45801/play/audio/ost/ost_02_sunlit_moonmeadow.mp3",
+          "p0CleanArchitecture": true,
+          "p0TruthfulOrRecovered": true,
+          "ostRouteStatus": "Verified",
+          "ostDeckPlaying": true
+        }
+      },
+      "allowedErrors": [
+        {
+          "kind": "console",
+          "text": "Failed to load resource: net::ERR_FAILED"
+        },
+        {
+          "kind": "failed",
+          "text": "net::ERR_FAILED"
+        }
+      ],
+      "unexpectedErrors": {
+        "console": [],
+        "page": [],
+        "http": [],
+        "failed": [],
+        "csp": []
+      }
+    },
+    "F6": {
+      "id": "F6",
+      "nodeId": "fault:F6",
+      "name": "F6 Stale Attempt A After B & Single-Flight 100ms Ticks",
+      "requirements": [
+        "SC2-AUD-005",
+        "SC2-OST-005"
+      ],
+      "evidenceClasses": [
+        "in_page_audio_meter",
+        "reducer_injection"
+      ],
+      "status": "PASS",
+      "durationMs": 12799,
+      "checks": {
+        "passed": true,
+        "reqCountDuringDelay": 1,
+        "activeBeforeReleaseA": "ost_04_starlight_canyon",
+        "activeAfterReleaseA": "ost_04_starlight_canyon",
+        "desiredAfterReleaseA": "ost_04_starlight_canyon",
+        "staleADidNotWin": true,
+        "finalActiveId": "ost_03_silverpine_highlands",
+        "finalDesiredId": "ost_03_silverpine_highlands",
+        "zeroFullDecodes": true,
+        "zeroRoutedNodes": true,
+        "f6cPassed": true
+      },
+      "subcases": {
+        "F6a_stale_A_after_B": {
+          "passed": true,
+          "reqCountDuringDelay": 1,
+          "activeBeforeReleaseA": "ost_04_starlight_canyon",
+          "activeAfterReleaseA": "ost_04_starlight_canyon",
+          "desiredAfterReleaseA": "ost_04_starlight_canyon",
+          "staleADidNotWin": true
+        },
+        "F6b_A_B_A_and_voice_cap": {
+          "passed": true,
+          "finalActiveId": "ost_03_silverpine_highlands",
+          "finalDesiredId": "ost_03_silverpine_highlands",
+          "zeroFullDecodes": true,
+          "zeroRoutedNodes": true
+        },
+        "F6c_strict_attempt_ownership": {
+          "passed": true,
+          "rejectedZeroStart": true,
+          "rejectedStaleStart": true,
+          "rejectedZeroFail": true,
+          "rejectedStaleStop": true,
+          "f6cStalePlayRejected": true,
+          "activeAfterStalePlay": "ost_03_silverpine_highlands",
+          "liveVoicesAfterStalePlay": 1
+        }
+      },
+      "allowedErrors": [
+        {
+          "kind": "failed",
+          "text": "net::ERR_ABORTED"
+        },
+        {
+          "kind": "failed",
+          "text": "net::ERR_ABORTED"
+        },
+        {
+          "kind": "failed",
+          "text": "net::ERR_ABORTED"
+        },
+        {
+          "kind": "failed",
+          "text": "net::ERR_ABORTED"
+        },
+        {
+          "kind": "failed",
+          "text": "net::ERR_ABORTED"
+        },
+        {
+          "kind": "failed",
+          "text": "net::ERR_ABORTED"
+        },
+        {
+          "kind": "failed",
+          "text": "net::ERR_ABORTED"
+        }
+      ],
+      "unexpectedErrors": {
+        "console": [],
+        "page": [],
+        "http": [],
+        "failed": [],
+        "csp": []
+      }
+    },
+    "F7": {
+      "id": "F7",
+      "nodeId": "fault:F7",
+      "name": "F7 Raw NotSupported, Escape 1250ms, 16-Zero & Zombie Lock",
+      "requirements": [
+        "SC2-NAV-010",
+        "SC2-NAV-011",
+        "SC2-NAV-012"
+      ],
+      "evidenceClasses": [
+        "reducer_injection",
+        "trusted_chromium_input"
+      ],
+      "status": "PASS",
+      "durationMs": 19510,
+      "checks": {
+        "rawLatched": true,
+        "fallbackUsable": true,
+        "escapeCooldownActive": true,
+        "callsUnder10": true,
+        "sixteenZeroPassed": true,
+        "zombieDemoted": true,
+        "noRecoveryMining": true,
+        "recoveryLookWorks": true,
+        "f7fPassed": true
+      },
+      "subcases": {
+        "F7a_raw_not_supported_latch": {
+          "passed": true,
+          "hookAvailable": true,
+          "rawUnsupportedLatched": true
+        },
+        "F7b_standard_denial_and_timeout": {
+          "passed": true,
+          "fallbackUsable": true,
+          "yawDeltaRad": -1.4147
+        },
+        "F7c_escape_cooldown_and_rate_cap": {
+          "passed": true,
+          "escapeCooldownMs": 1046,
+          "maxCallsIn2s": 2,
+          "callsUnder10": true
+        },
+        "F7d_16_zero_first_guard": {
+          "passed": true,
+          "detail": {
+            "supported": true,
+            "passed": true,
+            "zerosNoYaw": true,
+            "firstNonzeroDropped": true,
+            "warpRejected": true,
+            "validAccepted": true
+          }
+        },
+        "F7e_zombie_lock_recovery_no_mine": {
+          "passed": true,
+          "hookAvailable": true,
+          "zombieDemoted": true,
+          "noRecoveryMining": true,
+          "recoveryLookWorks": true,
+          "recoveryLookDeltaRad": 1.2813,
+          "lockStateDuringZombie": "Suspect",
+          "recoveryCount": 1
+        },
+        "F7f_void_api_abandoned_and_focus_loss": {
+          "passed": true,
+          "voidAbandonedLatched": true,
+          "replacementBlockedWhileUnsettled": true,
+          "lateAReleased": true,
+          "focusLossAcquireReleased": true
+        }
+      },
+      "allowedErrors": [],
+      "unexpectedErrors": {
+        "console": [],
+        "page": [],
+        "http": [],
+        "failed": [],
+        "csp": []
+      }
+    },
+    "F8": {
+      "id": "F8",
+      "nodeId": "fault:F8",
+      "name": "F8 Ownership Loss Modal/Focusout/Blur/Iframe Exit",
+      "requirements": [
+        "SC2-NAV-007",
+        "SC2-NAV-013"
+      ],
+      "evidenceClasses": [
+        "trusted_chromium_input"
+      ],
+      "status": "PASS",
+      "durationMs": 24645,
+      "checks": {
+        "f8a": true,
+        "f8b": true,
+        "f8c": true
+      },
+      "subcases": {
+        "F8a_modal_and_focusout": {
+          "passed": true,
+          "modalClearedLatch": true,
+          "modalAdvancedEpoch": true,
+          "staleMotionIgnoredInModal": true,
+          "focusoutCleared": true,
+          "freshPressWorksAfterModal": true
+        },
+        "F8b_browser_blur_and_hidden": {
+          "passed": true,
+          "blurClearedLatch": true,
+          "blurAdvancedEpoch": true,
+          "hiddenObserved": true
+        },
+        "F8c_iframe_exit_save_ack": {
+          "passed": true,
+          "dirtyEditVerified": true,
+          "brokenBefore": 0,
+          "brokenAfter": 1,
+          "stayedOpenAfterStaleAck": true,
+          "stayedOpenAfterFailedAck": true,
+          "stayedOpenAfterMissingAck": true,
+          "stayedOpenAfterBogusAck": true,
+          "validSavedAck": true,
+          "reloadedWorld": {
+            "ok": true,
+            "worldId": "w-42-1-b762947840x765810759",
+            "expectedWorldId": "w-42-1-b762947840x765810759",
+            "saveRev": 1,
+            "expectedSaveRev": 1,
+            "voxelDeltaCount": 1,
+            "expectedBrokenVoxelIndices": [
+              294840
+            ],
+            "exactBrokenVoxelPersisted": true,
+            "loadOk": true
+          },
+          "shellHidden": true,
+          "iframeCleared": true,
+          "discardPromptVisible": false,
+          "ackCount": 1,
+          "primaryAck": {
+            "requestId": 4,
+            "outcome": "saved",
+            "saved": true,
+            "saveRev": 1,
+            "error": null
+          },
+          "activeWorldId": "w-42-1-b762947840x765810759",
+          "idbSaveRev": 1,
+          "idbVoxelEdits": 0,
+          "idbWorldHash": "17823272070858958795"
+        }
+      },
+      "allowedErrors": [],
+      "unexpectedErrors": {
+        "console": [],
+        "page": [],
+        "http": [],
+        "failed": [],
+        "csp": []
+      }
+    },
+    "F9": {
+      "id": "F9",
+      "nodeId": "fault:F9",
+      "name": "F9 Pointer Stall 1.5s Hint & Explicit Mute",
+      "requirements": [
+        "SC2-AUD-004",
+        "SC2-NAV-006"
+      ],
+      "evidenceClasses": [
+        "reducer_injection",
+        "trusted_chromium_input"
+      ],
+      "status": "PASS",
+      "durationMs": 10192,
+      "checks": {
+        "stallHintAppeared": true,
+        "kbFallbackWorked": true,
+        "stallHintReset": true,
+        "muteRemainedExplicit": true
+      },
+      "subcases": {
+        "F9a_pointer_delivery_stall": {
+          "passed": true,
+          "hookAvailable": true,
+          "stallHintAppeared": true,
+          "kbFallbackWorked": true,
+          "stallHintReset": true
+        },
+        "F9b_mute_preserved_on_enable_music": {
+          "passed": true,
+          "mutedBeforeEnable": true,
+          "muteRemainedExplicit": true
+        }
+      },
+      "allowedErrors": [],
+      "unexpectedErrors": {
+        "console": [],
+        "page": [],
+        "http": [],
+        "failed": [],
+        "csp": []
+      }
+    }
+  },
+  "summary": {
+    "total": 9,
+    "passed": 9,
+    "failed": 0
+  },
+  "overallPassed": true,
+  "consoleErrors": [],
+  "pageErrors": [],
+  "httpErrors": [],
+  "cspViolations": []
+}

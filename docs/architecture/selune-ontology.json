@@ -391,6 +391,26 @@
       }
     },
     {
+      "id": "pkg:libs/coordinator",
+      "class_id": "Package",
+      "label": "libs/coordinator",
+      "props": {
+        "file_path": "libs/coordinator/moon.mod",
+        "package_dir": "libs/coordinator",
+        "moon_module": "hoskinson/selune_coordinator"
+      }
+    },
+    {
+      "id": "pkg:libs/coordinator_neg_control",
+      "class_id": "Package",
+      "label": "libs/coordinator_neg_control",
+      "props": {
+        "file_path": "libs/coordinator_neg_control/moon.mod",
+        "package_dir": "libs/coordinator_neg_control",
+        "moon_module": "hoskinson/selune_coordinator_neg_control"
+      }
+    },
+    {
       "id": "pkg:libs/crypto_codec",
       "class_id": "Package",
       "label": "libs/crypto_codec",
@@ -2665,6 +2685,16 @@
       "rel": "owns_package"
     },
     {
+      "src": "plane:governance-showcases",
+      "dst": "pkg:libs/coordinator",
+      "rel": "owns_package"
+    },
+    {
+      "src": "plane:governance-showcases",
+      "dst": "pkg:libs/coordinator_neg_control",
+      "rel": "owns_package"
+    },
+    {
       "src": "plane:silverfire-crypto",
       "dst": "pkg:libs/crypto_codec",
       "rel": "owns_package"
@@ -2868,6 +2898,11 @@
       "src": "plane:governance-showcases",
       "dst": "pkg:libs/warden",
       "rel": "owns_package"
+    },
+    {
+      "src": "pkg:libs/warden",
+      "dst": "pkg:libs/coordinator",
+      "rel": "depends_on_package"
     },
     {
       "src": "pkg:libs/cache",

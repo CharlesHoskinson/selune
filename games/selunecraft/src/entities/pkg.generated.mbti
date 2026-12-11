@@ -13,7 +13,15 @@ pub const ASTAR_MAX_NODES : Int32 = 256
 
 pub const ASTAR_MAX_RADIUS : Int32 = 16
 
+pub const BIOME_MOONMEADOW : Int32 = 0
+
+pub const BIOME_SILVERPINE : Int32 = 1
+
+pub const BIOME_STARLIGHT_CANYON : Int32 = 2
+
 pub const ENTITY_INSTANCE_FLOATS : Int32 = 8
+
+pub const FULL_MOON_PHASE : Int32 = 4
 
 pub const INVULN_DURATION_MS : Int32 = 500
 
@@ -35,7 +43,15 @@ pub const MAX_ITEMS : Int32 = 256
 
 pub const MAX_MOBS : Int32 = 64
 
-pub const MELEE_RANGE : Double = 3.0
+pub const MELEE_RANGE : Double = 4.2
+
+pub const MOONGLOW_CATCHUP : Double = 24.0
+
+pub const MOONGLOW_FOLLOW_SPEED : Double = 1.15
+
+pub const MOONGLOW_SPAWN_RADIUS : Double = 2.0
+
+pub const MOONGLOW_TRAIL : Double = 2.5
 
 pub const SHRINE_CENTER_X : Double = 56.5
 
@@ -49,9 +65,35 @@ pub fn can_spawn_hostile_at(@world.World, Int32, Int32, Int32, Bool) -> Bool
 
 pub fn can_spawn_passive_at(@world.World, Int32, Int32, Int32) -> Bool
 
+pub fn compose_pose(PartsManifest, String, Int32) -> Result[Array[Mat4x4], RigError]
+
+pub fn default_spawn_defs() -> SpawnDefs
+
 pub fn find_next_step(@world.World, Int32, Int32, Int32, Int32, Int32, Int32) -> PathStep
 
+pub fn glow_sheep_behaviour() -> BehaviourDef
+
+pub fn glow_sheep_manifest() -> PartsManifest
+
 pub fn is_in_shrine_sanctuary(Double, Double) -> Bool
+
+pub fn moonglow_set_spawn_hook_enabled(Bool) -> Unit
+
+pub fn moonglow_spawn_hook_is_enabled() -> Bool
+
+pub fn sample_weighted_mob(Int32, @world.Xorshift64) -> MobKind
+
+pub fn select_state(BehaviourDef, Array[Stimulus]) -> Result[AiState, BehaviourError]
+
+pub fn spawn_attempt(SpawnDefs, Int32, Int32, Int32, @world.Xorshift64) -> MobKind?
+
+pub fn spawn_weights(Int32) -> SpawnWeights
+
+pub fn validate_behaviour(BehaviourDef) -> Result[Unit, BehaviourError]
+
+pub fn validate_rig_card(PartsManifest, Array[String], Array[(String, Int32)]) -> Result[Unit, RigError]
+
+pub fn[T] with_moonglow_spawn_hook_disabled(() -> T) -> T
 
 // Errors
 
@@ -63,6 +105,7 @@ pub(all) enum AiState {
   Flee
   Chase
   Attack
+  Follow
 }
 
 pub(all) struct AudioHint {
@@ -70,6 +113,33 @@ pub(all) struct AudioHint {
   x : Double
   y : Double
   z : Double
+  entity_id : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BehaviourDef {
+  default_state : AiState
+  rules : Array[BehaviourRule]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BehaviourError {
+  AmbiguousPriority(Int32, AiState, AiState)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BehaviourRule {
+  stimulus : Stimulus
+  priority : Int32
+  target_state : AiState
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ClipDef {
+  name : String
+  frame_count : Int32
+  looping : Bool
+  keyframes : Array[(Int32, KeyframePose)]
 }
 
 pub(all) struct EntityWorld {
@@ -84,6 +154,9 @@ pub(all) struct EntityWorld {
   mut spawn_timer_ms : Int32
   mut last_combat_cue : String
   mut last_combat_hint : AudioHint?
+  mut last_hit_mob_name : String
+  mut last_hit_killed : Bool
+  mut last_hit_remaining_hp : Int32
 }
 pub fn EntityWorld::active_stalker_telegraph(Self) -> (Bool, Double, Double, Double, Double, Int32)
 pub fn EntityWorld::can_accept_item(Self, @survival.ItemDrop) -> Bool
@@ -94,9 +167,9 @@ pub fn EntityWorld::hit_mob(Self, Int32, Int32, Double, Double, enforce_shrine? 
 pub fn EntityWorld::new(UInt64) -> Self
 pub fn EntityWorld::pack_instances(Self) -> FixedArray[Float]
 pub fn EntityWorld::pending_item_count(Self, @survival.ItemId) -> Int32
-pub fn EntityWorld::player_melee_attack(Self, @physics.Player, @survival.Slot, world? : @world.World) -> (Int32, AudioHint?)
-pub fn EntityWorld::player_melee_attack_classified(Self, @physics.Player, @survival.Slot, world? : @world.World) -> MeleeAttackOutcome
-pub fn EntityWorld::player_melee_attack_cue(Self, @physics.Player, @survival.Slot, world? : @world.World) -> (MeleeAttackOutcome, AudioHint)
+pub fn EntityWorld::player_melee_attack(Self, @physics.Player, @survival.Slot, world? : @world.World, los_fn? : (Double, Double, Double, Double, Double, Double) -> Bool) -> (Int32, AudioHint?)
+pub fn EntityWorld::player_melee_attack_classified(Self, @physics.Player, @survival.Slot, world? : @world.World, los_fn? : (Double, Double, Double, Double, Double, Double) -> Bool) -> MeleeAttackOutcome
+pub fn EntityWorld::player_melee_attack_cue(Self, @physics.Player, @survival.Slot, world? : @world.World, los_fn? : (Double, Double, Double, Double, Double, Double) -> Bool) -> (MeleeAttackOutcome, AudioHint)
 pub fn EntityWorld::restore_falling_block(Self, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
 pub fn EntityWorld::restore_item(Self, @survival.ItemId, Int32, Int32, Double, Double, Double, Int32, pickup_delay_ms? : Int32) -> Int32
 pub fn EntityWorld::restore_pending_loot(Self, @survival.ItemDrop) -> Unit
@@ -108,7 +181,7 @@ pub fn EntityWorld::spawn_falling_block(Self, @world.FallingBlockSpawn) -> Bool
 pub fn EntityWorld::spawn_item(Self, @survival.ItemDrop, pickup_delay_ms? : Int32) -> Int32
 pub fn EntityWorld::spawn_item_or_merge(Self, @survival.ItemDrop, pickup_delay_ms? : Int32) -> Int32
 pub fn EntityWorld::spawn_mob(Self, MobKind, Double, Double, Double, health? : Int32, is_small? : Bool) -> Int32
-pub fn EntityWorld::step(Self, @world.World, @physics.Player, @survival.Vitals, @survival.Inventory, @survival.GameMode, @survival.SkyState, Int32) -> (Bool, Array[AudioHint])
+pub fn EntityWorld::step(Self, @world.World, @physics.Player, @survival.Vitals, @survival.Inventory, @survival.GameMode, @survival.SkyState, Int32, skip_items? : Bool) -> (Bool, Array[AudioHint])
 pub fn EntityWorld::world_item_count(Self, @survival.ItemId) -> Int32
 
 pub(all) struct FallingBlock {
@@ -133,6 +206,30 @@ pub(all) struct ItemEntity {
   mut age_ms : Int32
   mut pickup_delay_ms : Int32
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyframePose {
+  part_index : Int32
+  tx : Double
+  ty : Double
+  tz : Double
+  pitch_deg : Double
+  yaw_deg : Double
+  roll_deg : Double
+  sx : Double
+  sy : Double
+  sz : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Mat4x4 {
+  m : FixedArray[Double]
+}
+pub fn Mat4x4::from_trs(Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Self
+pub fn Mat4x4::identity() -> Self
+pub fn Mat4x4::mul(Self, Self) -> Self
+pub fn Mat4x4::transform_point(Self, Double, Double, Double) -> (Double, Double, Double)
+pub fn Mat4x4::translation(Self) -> (Double, Double, Double)
 
 pub(all) enum MeleeAttackOutcome {
   NoTarget
@@ -177,6 +274,7 @@ pub(all) enum MobKind {
   ShadowStalker
 }
 pub fn MobKind::attack_damage(Self, Bool) -> Int32
+pub fn MobKind::display_name(Self) -> String
 pub fn MobKind::from_key(String) -> Self?
 pub fn MobKind::half_width(Self, Bool) -> Double
 pub fn MobKind::height(Self, Bool) -> Double
@@ -185,12 +283,102 @@ pub fn MobKind::max_health(Self) -> Int32
 pub fn MobKind::to_int(Self) -> Int32
 pub fn MobKind::to_key(Self) -> String
 
+pub(all) struct Moonglows {
+  mut cx : Double
+  mut cy : Double
+  mut cz : Double
+  mut phase : Double
+  mut visible : Bool
+  mut damageable : Bool
+  mut collides : Bool
+}
+pub fn Moonglows::collides_with_block(Self, Int32) -> Bool
+pub fn Moonglows::distance_to(Self, Double, Double, Double) -> Double
+pub fn Moonglows::spawn_at(Double, Double, Double) -> Self
+pub fn Moonglows::step(Self, Double, Double, Double, Double) -> Unit
+pub fn Moonglows::takes_damage(Self, Int32) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PartDef {
+  name : String
+  parent : Int32
+  rest_x : Double
+  rest_y : Double
+  rest_z : Double
+}
+
+pub(all) struct PartsManifest {
+  asset_id : String
+  parts : Array[PartDef]
+  clips : Array[ClipDef]
+  max_parts : Int32
+}
+
 pub(all) struct PathStep {
   found : Bool
   next_x : Int32
   next_y : Int32
   next_z : Int32
   nodes_expanded : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RigError {
+  TooManyParts(Int32, Int32)
+  InvalidParent(Int32, Int32)
+  CycleDetected(Int32)
+  UnknownClip(String)
+  InvalidFrame(Int32, Int32)
+  MissingRequiredPart(String)
+  MissingRequiredClip(String)
+  ClipFrameCountMismatch(String, Int32, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SpawnDefError {
+  EmptyPhases(MobKind)
+  InvalidPhase(MobKind, Int32)
+  EmptyBiomes(MobKind)
+  InvalidLightRange(MobKind)
+  NonPositiveWeight(MobKind)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpawnDefs {
+  rules : Array[SpawnRule]
+}
+pub fn SpawnDefs::validated(Array[SpawnRule]) -> Result[Self, SpawnDefError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpawnRule {
+  kind : MobKind
+  biomes : Array[Int32]
+  min_light : Int32
+  max_light : Int32
+  phases : Array[Int32]
+  weight : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpawnWeights {
+  phase : Int32
+  moon_wisp : Int32
+  glow_sheep : Int32
+  umbra_slime : Int32
+  shadow_stalker : Int32
+}
+pub fn SpawnWeights::total(Self) -> Int32
+pub fn SpawnWeights::weight_for(Self, MobKind) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Stimulus {
+  PlayerWithWheat
+  NearbyUmbraSlime
+  NearbyPlayer
+  LowHealth
+  TakingDamage
+  NightFall
+  Custom(Int32)
 }
 
 // Type aliases

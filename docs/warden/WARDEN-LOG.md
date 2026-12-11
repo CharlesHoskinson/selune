@@ -7211,3 +7211,32 @@ Append-only meta-process audit log for the Selune v0.3.0 / Silverfire workflow c
 2. **[IMPROVEMENT] SIM-CANDIDATE-02 (Atomic Ordered Freeze-Cut Pipeline):** Across Wave 1, Round 1, Round 2, and Round 3 (Ticks 359, 366, 381, 387–390, 403–404, 416), partial receipt regeneration repeatedly cascaded `WD-MARS-002` -> `WD-QUINT-001` -> `WD-BENCH-001` -> `WD-MBTI-001`. Enforce a single ordered freeze-cut script: (1) commit code + `moon info` + `obligations.mars` pins, (2) cut frozen HEAD, (3) regenerate `quint-controls` & dual-host `rc-bench` + sync `rc-metrics-lock` atomically.
 3. **[IMPROVEMENT] SIM-CANDIDATE-03 (Merge-Time Branch & Worktree GC):** Round 1 merge (`4186d99`) left 3 landed stale branches (`WD-GIT-001`, Tick 381) while Round 2 (`21124e1`) removed them cleanly. Bundle `git worktree remove` + `git branch -d` directly into the integration merge helper.
 4. **[IMPROVEMENT] SIM-CANDIDATE-04 (Preflight `/tmp` Hygiene):** Pre-existing host `/tmp` usage (`1159–1168 MiB > 1024 MiB`) persisted across all 83 ticks (`WD-HOST-TMP`). Add a literal-path preflight `/tmp` cleanup before release sessions so `scope=all --strict` evaluates at `0M`.
+
+## 2026-12-05T06:39:36Z — Tick 422 (Warden Automated Audit)
+
+- **Repo:** `/home/charl/code/selune` HEAD=`d8ee102`, dirty=`0`, worktrees=`2`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`0%`, `/tmp`=`32 MiB`, `/dev/shm`=`0 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`634/634`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`5`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-BENCH-001: Candidate benchmark receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipts/v032-rc-bench-huginn.json lock entry: commit=07b751f17623 -> HEAD changed 65 non-evidence path(s) (first: .agents/plugins/selune/skills/selune/SKILL.md)
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+2. **[HIGH] WD-BENCH-001: Candidate benchmark receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipts/v032-rc-bench-muninn.json lock entry: commit=07b751f17623 -> HEAD changed 65 non-evidence path(s) (first: .agents/plugins/selune/skills/selune/SKILL.md)
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+3. **[HIGH] WD-BENCH-001: Candidate benchmark receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipts/v032-rc-bench-huginn.json: provenance.tree_sha: commit=07b751f17623 -> HEAD changed 65 non-evidence path(s) (first: .agents/plugins/selune/skills/selune/SKILL.md)
+   - **Fix:** Re-run examples/oracles/ecdsa/bench/run_bench.mjs --rc-cut on a clean frozen code commit (with schema_version >= 3 and full provenance probes) and commit ONLY allowlisted release-evidence files afterwards.
+4. **[HIGH] WD-BENCH-001: Candidate benchmark receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipts/v032-rc-bench-muninn.json: provenance.tree_sha: commit=07b751f17623 -> HEAD changed 65 non-evidence path(s) (first: .agents/plugins/selune/skills/selune/SKILL.md)
+   - **Fix:** Re-run examples/oracles/ecdsa/bench/run_bench.mjs --rc-cut on a clean frozen code commit (with schema_version >= 3 and full provenance probes) and commit ONLY allowlisted release-evidence files afterwards.
+5. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=07b751f17623 -> HEAD=d8ee10289c69 changed 65 non-evidence path(s) (first: .agents/plugins/selune/skills/selune/SKILL.md)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+6. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at 07b751f17623 != latest structural commit 6633926aa35e
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.

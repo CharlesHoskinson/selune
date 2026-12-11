@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export LC_ALL=C TZ=UTC
+
+if [[ $# -ne 2 || ! ${1-} =~ ^[a-z0-9]+(-[a-z0-9]+)*$ || ! ${2-} =~ ^SWB6-[0-9]{3}$ ]]; then
+  printf 'verdict=failed tier=L0 reason=invalid_arguments\nUsage: bash checks/requirement CAPABILITY SWB6-NNN\n' >&2
+  exit 64
+fi
+
+capability="$1"
+requirement="$2"
+
+case "$capability:$requirement" in
+  scene-math-and-culling:SWB6-00[1-9]) ;;
+  geometry-instancing-and-lines:SWB6-01[0-8]) ;;
+  materials-pbr-and-textures:SWB6-019|materials-pbr-and-textures:SWB6-02[0-7]) ;;
+  renderer-abi-webgpu-and-provenance:SWB6-02[8-9]|renderer-abi-webgpu-and-provenance:SWB6-03[0-6]) ;;
+  shaders-node-ir-and-compute:SWB6-03[7-9]|shaders-node-ir-and-compute:SWB6-04[0-5]) ;;
+  lighting-shadows-and-ibl:SWB6-04[6-9]|lighting-shadows-and-ibl:SWB6-05[0-4]) ;;
+  postfx-graph-aa-and-temporal:SWB6-05[5-9]|postfx-graph-aa-and-temporal:SWB6-06[0-3]) ;;
+  animation-skinning-morphs-and-audio:SWB6-06[4-9]|animation-skinning-morphs-and-audio:SWB6-07[0-2]) ;;
+  asset-pipeline-compression-and-hdr:SWB6-07[3-9]|asset-pipeline-compression-and-hdr:SWB6-08[0-1]) ;;
+  controls-helpers-inspector-and-dx:SWB6-08[2-9]|controls-helpers-inspector-and-dx:SWB6-090) ;;
+  *)
+    printf 'verdict=failed requirement=%s capability=%s tier=L0 reason=invalid_capability_requirement_pair\n' "$requirement" "$capability" >&2
+    exit 64
+    ;;
+esac
+
+check_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+runner="$check_dir/acceptance/$capability"
+if [[ ! -f "$runner" || ! -x "$runner" ]]; then
+  printf 'verdict=unknown requirement=%s capability=%s tier=L0 reason=acceptance_runner_due_at_later_wave\n' "$requirement" "$capability" >&2
+  exit 69
+fi
+
+exec "$runner" "$requirement"

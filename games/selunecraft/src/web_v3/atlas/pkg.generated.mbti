@@ -1,0 +1,53 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/web_v3/atlas"
+
+import {
+  "hoskinson/jenevelle/wasm_bridge/arena",
+}
+
+// Values
+pub const ATLAS_BYTE_LEN : Int32 = 262144
+
+pub const ATLAS_SIZE : Int32 = 256
+
+pub const TILES_PER_ROW : Int32 = 8
+
+pub const TILE_BYTE_LEN : Int32 = 1024
+
+pub const TILE_CELL : Int32 = 32
+
+pub const TILE_CRACK_BASE : Int32 = 60
+
+pub const TILE_PAD : Int32 = 8
+
+pub const TILE_SIZE : Int32 = 16
+
+pub const TOTAL_TILES : Int32 = 64
+
+pub fn block_name(Int32) -> String
+
+pub fn face_meta(Int32) -> @hoskinson/selunecraft/src/atlas.BlockFaceMeta
+
+pub fn hotbar_items() -> Array[@hoskinson/selunecraft/src/atlas.HotbarItem]
+
+pub fn particle_rgb(Int32) -> (Double, Double, Double)
+
+// Errors
+
+// Types and methods
+pub struct AtlasV3 {
+  // private fields
+}
+pub fn AtlasV3::build() -> Self
+pub fn AtlasV3::byte_len(Self) -> Int32
+pub fn AtlasV3::checksum(Self) -> UInt32
+pub fn AtlasV3::fnv1a_64_hex(Self) -> String
+pub fn AtlasV3::pixels(Self) -> FixedArray[Byte]
+pub fn AtlasV3::slot_icon_rgba(Self, Int32, Int32, String) -> FixedArray[Byte]
+pub fn AtlasV3::stage_atlas_into_arena(Self, @arena.StagingArena, rel_off? : Int32) -> Result[Int32, @arena.ArenaError]
+pub fn AtlasV3::stage_tile_into_arena(Self, @arena.StagingArena, Int32, Int32) -> Result[Int32, @arena.ArenaError]
+pub fn AtlasV3::tile_rgba(Self, Int32) -> FixedArray[Byte]
+
+// Type aliases
+
+// Traits

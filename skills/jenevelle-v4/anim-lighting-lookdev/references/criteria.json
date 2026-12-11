@@ -1,0 +1,53 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "anim-lighting-lookdev",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "lighting-lookdev-review"
+    ],
+    "supporting_triggers": [
+      "value-map-check",
+      "silhouette-parity"
+    ],
+    "domain": "lookdev",
+    "stage": "review",
+    "rank": 60
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "frames"
+  ],
+  "outputs": [
+    "lighting-silhouette-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-LOOK-01",
+      "metric": "key_to_bg_luminance_contrast",
+      "unit": "ratio",
+      "operator": ">=",
+      "threshold": 3,
+      "description": "Minimum subject-to-background relative luminance contrast stays at or above 3.0:1."
+    },
+    {
+      "criterion_id": "CRIT-LOOK-02",
+      "metric": "silhouette_iou",
+      "unit": "ratio",
+      "operator": ">=",
+      "threshold": 0.95,
+      "description": "Shading-independent binary silhouette IoU against the reference render stays at or above 0.95."
+    }
+  ]
+}

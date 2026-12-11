@@ -1,0 +1,12 @@
+import {
+  "hoskinson/jenevelle/worker" @jworker,
+  "hoskinson/selunecraft/src/world" @world,
+  "hoskinson/selunecraft/src/web" @scweb,
+}
+
+options(
+  targets: {
+    "driver.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "driver_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+  },
+)

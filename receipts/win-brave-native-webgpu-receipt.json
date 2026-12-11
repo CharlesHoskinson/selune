@@ -1,0 +1,275 @@
+{
+  "schema": "jenevelle-v4-native-webgpu-receipt/1",
+  "timestamp_utc": "2026-12-07T02:19:06.298Z",
+  "host": "windows-11-native-brave-via-wsl2-cdp",
+  "browser": "Chrome/158.0.8127.108",
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "isolated_profile_used": true,
+  "owner_profile_touched": false,
+  "adapter_probe": {
+    "hasGpu": true,
+    "isFallbackAdapter": false,
+    "adapterInfo": {
+      "vendor": "nvidia",
+      "architecture": "blackwell",
+      "device": "",
+      "description": ""
+    },
+    "preferredCanvasFormat": "bgra8unorm",
+    "featureCount": 1,
+    "features": [
+      "core-features-and-limits"
+    ],
+    "limits": {
+      "maxBufferSize": 268435456,
+      "maxTextureDimension2D": 8192,
+      "maxBindGroups": 4,
+      "maxStorageBufferBindingSize": 134217728
+    }
+  },
+  "d2_midnight_native_webgpu": {
+    "state": {
+      "backend": "webgpu",
+      "backendProbe": {
+        "webgpuAvailable": true,
+        "webgl2Available": false,
+        "selected": "webgpu",
+        "reason": "preferred_webgpu_active"
+      },
+      "decodedGlb": {
+        "ok": true,
+        "glbUrl": "/assets/asymmetric_rig.glb",
+        "glbSha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+        "subtleSha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+        "glbBytes": 16744,
+        "clipId": "walk_cycle_01",
+        "animationIndex": 0,
+        "vertexCount": 180,
+        "triangleCount": 60,
+        "nodeCount": 12,
+        "skinCount": 2,
+        "singleBatchEnvelopeValid": true,
+        "joints": [
+          {
+            "name": "root",
+            "skin": "RigPrimary",
+            "node_index": 3,
+            "parent_index": 5,
+            "gltf_pos": [
+              0,
+              5.204678354964187e-10,
+              0.0043659997172653675
+            ],
+            "blender_pos": [
+              0,
+              -0.0043659997172653675,
+              5.204678354964187e-10
+            ],
+            "parent_gltf_pos": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "spine_upper",
+            "skin": "RigPrimary",
+            "node_index": 2,
+            "parent_index": 3,
+            "gltf_pos": [
+              0,
+              0.8500000333030158,
+              0.00436594550765016
+            ],
+            "blender_pos": [
+              0,
+              -0.00436594550765016,
+              0.8500000333030158
+            ],
+            "parent_gltf_pos": [
+              0,
+              5.204678354964187e-10,
+              0.0043659997172653675
+            ]
+          },
+          {
+            "name": "arm_right_asym",
+            "skin": "RigPrimary",
+            "node_index": 1,
+            "parent_index": 2,
+            "gltf_pos": [
+              0.17689748268141087,
+              1.2817479209564187,
+              0.005341859507300719
+            ],
+            "blender_pos": [
+              0.17689748268141087,
+              -0.005341859507300719,
+              1.2817479209564187
+            ],
+            "parent_gltf_pos": [
+              0,
+              0.8500000333030158,
+              0.00436594550765016
+            ]
+          },
+          {
+            "name": "sec_root",
+            "skin": "RigSecondary",
+            "node_index": 7,
+            "parent_index": 9,
+            "gltf_pos": [
+              -0.8500000238418579,
+              0.0015279999934136868,
+              -0.3499999940395355
+            ],
+            "blender_pos": [
+              -0.8500000238418579,
+              0.3499999940395355,
+              0.0015279999934136868
+            ],
+            "parent_gltf_pos": [
+              -0.8500000238418579,
+              0.0015279999934136868,
+              -0.3499999940395355
+            ]
+          },
+          {
+            "name": "beacon_tip",
+            "skin": "RigSecondary",
+            "node_index": 6,
+            "parent_index": 7,
+            "gltf_pos": [
+              -0.8500000238418579,
+              0.32652798807248473,
+              -0.3499999940395355
+            ],
+            "blender_pos": [
+              -0.8500000238418579,
+              0.3499999940395355,
+              0.32652798807248473
+            ],
+            "parent_gltf_pos": [
+              -0.8500000238418579,
+              0.0015279999934136868,
+              -0.3499999940395355
+            ]
+          }
+        ],
+        "frameNum": 0,
+        "rateNum": 24,
+        "rateDen": 1,
+        "timeSec": 0
+      },
+      "webgpuWriteBufferCalls": 2,
+      "uploadBatches": 2,
+      "canvasReplacementCount": 0,
+      "clipId": "walk_cycle_01",
+      "currentFrame": 0,
+      "selectedBone": "spine_upper",
+      "rect": {
+        "x": 17,
+        "y": 78,
+        "width": 894,
+        "height": 499.3125
+      }
+    },
+    "pixels": {
+      "nonBg": 446974,
+      "total": 447000,
+      "bgRgb": [
+        24,
+        36,
+        58
+      ],
+      "width": 1280,
+      "height": 720
+    },
+    "screenshot_path": "/home/charl/code/jenevelle-threejs/v4-integration/target/visual-qa/win_brave_native_webgpu_D2_midnight.png",
+    "screenshot_sha256": "0e7a288494f2ccce5ea7ecc43308ddc86556efc6b1384e23a2b7ac414f055499"
+  },
+  "d2_vellum_native_webgpu": {
+    "state": {
+      "backend": "webgpu",
+      "webgpuWriteBufferCalls": 2,
+      "decodedGlbOk": true,
+      "rect": {
+        "x": 17,
+        "y": 78,
+        "width": 894,
+        "height": 499.3125
+      }
+    },
+    "pixels": {
+      "nonBg": 446889,
+      "total": 447000,
+      "bgRgb": [
+        217,
+        226,
+        236
+      ],
+      "width": 1280,
+      "height": 720
+    },
+    "screenshot_path": "/home/charl/code/jenevelle-threejs/v4-integration/target/visual-qa/win_brave_native_webgpu_D2_vellum.png",
+    "screenshot_sha256": "3144a8a2df4c623ae13682ec3e83d0c8fcab68e343e53cc560d248ed4ba70f15"
+  },
+  "native_device_loss_recovery": {
+    "before": {
+      "backend": "webgpu",
+      "webgpuWriteBufferCalls": 4,
+      "currentFrame": 12,
+      "clipId": "walk_cycle_01",
+      "selectedBone": "spine_upper",
+      "cameraBookmark": {
+        "name": "MainShotCam (50mm)",
+        "yawDeg": 31,
+        "pitchDeg": 16,
+        "distanceCm": 420
+      },
+      "activeElementId": "timeline-scrubber",
+      "capturedDeviceCount": 2
+    },
+    "after": {
+      "triggered": true,
+      "nativeDeviceLostReason": "destroyed",
+      "nativeDeviceLostMessage": "Device was destroyed.",
+      "canvasSwapped": true,
+      "oldCanvasRefusedWebgl2": true,
+      "backendAfterLoss": "webgl2",
+      "canvasReplacementCount": 1,
+      "currentFrameAfterLoss": 12,
+      "clipAfterLoss": "walk_cycle_01",
+      "boneAfterLoss": "spine_upper",
+      "cameraAfterLoss": {
+        "name": "MainShotCam (50mm)",
+        "yawDeg": 31,
+        "pitchDeg": 16,
+        "distanceCm": 420
+      },
+      "activeElementAfterLoss": "timeline-scrubber",
+      "rect": {
+        "x": 17,
+        "y": 78,
+        "width": 894,
+        "height": 499.3125
+      }
+    },
+    "pixels": {
+      "nonBg": 446905,
+      "total": 447000,
+      "bgRgb": [
+        24,
+        36,
+        58
+      ],
+      "width": 1280,
+      "height": 720
+    },
+    "screenshot_path": "/home/charl/code/jenevelle-threejs/v4-integration/target/visual-qa/win_brave_native_webgpu_AFTER_LOSS.png",
+    "screenshot_sha256": "735f57d728eaef513903573d70a03a1b0236221266b6dcc48c9cb346879bdaac"
+  },
+  "console_errors": [],
+  "page_errors": [],
+  "verdict": "passed"
+}

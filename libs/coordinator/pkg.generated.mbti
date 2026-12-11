@@ -1,0 +1,223 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selune_coordinator"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const GAMEPLAN_SCHEMA : String = "selune-coordinator-gameplan/1"
+
+pub const HANG_CUTOFF_SEC : Int32 = 1800
+
+pub const HEARTBEAT_MAX_AGE_SEC : Int32 = 300
+
+pub const MAX_IDLE_WORKERS_WITH_BACKLOG : Int32 = 2
+
+pub fn check_disjoint_ownership(Gameplan) -> Array[CoordFinding]
+
+pub fn check_task_dag(Gameplan) -> (Array[String], Array[CoordFinding])
+
+pub fn count_unblocked_queued(Gameplan) -> Int32
+
+pub fn detect_hung_cells(Gameplan, Int32) -> Array[String]
+
+pub fn evaluate_coordinator_warden(Gameplan, Int32) -> AuditReport
+
+pub fn evidence_tier_allows_claim(EvidenceTier, EvidenceTier) -> Bool
+
+pub fn evidence_verdict_allows_claim(EvidenceTier, EvidenceVerdict, EvidenceVerdict) -> Bool
+
+pub fn heartbeat_is_stale(Gameplan, Int32) -> Bool
+
+pub fn is_cell_hung(Int32, Int32) -> Bool
+
+pub fn is_task_unblocked(TaskRecord, Map[String, Bool]) -> Bool
+
+pub fn lint_gameplan(Gameplan) -> Array[CoordFinding]
+
+pub fn normalize_posix_path(String) -> Result[String, String]
+
+pub fn normalized_paths_overlap(String, String) -> Bool
+
+pub fn parse_gameplan_json(String) -> Result[Gameplan, String]
+
+pub fn ram_budget_safe(Int32, Int32, Int32) -> Bool
+
+pub fn sample_gameplan(String) -> Gameplan
+
+pub fn schedule_backfill(Gameplan, now_s? : Int32) -> (Gameplan, Array[BackfillDecision])
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditReport {
+  ok : Bool
+  run_id : String
+  active_workers : Int32
+  idle_workers : Int32
+  hung_cells : Array[String]
+  unblocked_queued : Int32
+  heartbeat_stale : Bool
+  ram_safe : Bool
+  critical_count : Int32
+  high_count : Int32
+  medium_count : Int32
+  findings : Array[CoordFinding]
+}
+pub fn AuditReport::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackfillDecision {
+  task_id : String
+  cell_id : String
+  priority : TaskPriority
+  wave : Int32
+}
+pub fn BackfillDecision::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CellRecord {
+  id : String
+  role : CellRole
+  state : CellState
+  write_paths : Array[String]
+  assigned_task : String
+  last_progress_s : Int32
+  memory_cap_mb : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CellRole {
+  Coordinator
+  Warden
+  Worker
+}
+pub fn CellRole::from_tag(String) -> Self?
+pub fn CellRole::to_tag(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CellState {
+  Active
+  Idle
+  Done
+  Hung
+  Killed
+}
+pub fn CellState::from_tag(String) -> Self?
+pub fn CellState::to_tag(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CoordFinding {
+  code : String
+  severity : FindingSeverity
+  message : String
+}
+pub fn CoordFinding::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceTier {
+  L0Empirical
+  L1BoundedFormal
+  L2DeductiveBinary
+  L3KernelProof
+}
+pub fn EvidenceTier::from_tag(String) -> Self?
+pub fn EvidenceTier::rank(Self) -> Int32
+pub fn EvidenceTier::to_tag(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceVerdict {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+pub fn EvidenceVerdict::from_tag(String) -> Self?
+pub fn EvidenceVerdict::is_positive(Self) -> Bool
+pub fn EvidenceVerdict::strength(Self) -> Int32
+pub fn EvidenceVerdict::to_tag(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FindingSeverity {
+  Critical
+  High
+  Medium
+  Info
+}
+pub fn FindingSeverity::to_tag(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Gameplan {
+  schema : String
+  run_id : String
+  warden_armed_tick0 : Bool
+  tick0_receipt_sha256 : String
+  frozen_paths : Array[String]
+  last_heartbeat_s : Int32
+  coordinator_direct_edits : Int32
+  installed_formal_tools : Array[String]
+  host_budget : HostBudget
+  cells : Array[CellRecord]
+  tasks : Array[TaskRecord]
+}
+pub fn Gameplan::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HostBudget {
+  free_ram_mb : Int32
+  per_cell_cap_mb : Int32
+  disk_avail_gb : Int32
+  disk_stop_flag : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TaskPriority {
+  Q1Defect
+  Q2Critical
+  Q3FormalQa
+  Q4Feature
+}
+pub fn TaskPriority::from_tag(String) -> Self?
+pub fn TaskPriority::rank(Self) -> Int32
+pub fn TaskPriority::to_tag(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TaskRecord {
+  id : String
+  title : String
+  wave : Int32
+  priority : TaskPriority
+  status : TaskStatus
+  depends_on : Array[String]
+  write_paths : Array[String]
+  assigned_cell : String
+  observed_tier : EvidenceTier
+  claimed_tier : EvidenceTier
+  observed_verdict : EvidenceVerdict
+  claimed_verdict : EvidenceVerdict
+  has_positive_control : Bool
+  required_tools : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TaskStatus {
+  Queued
+  Running
+  Blocked
+  Done
+  Failed
+}
+pub fn TaskStatus::from_tag(String) -> Self?
+pub fn TaskStatus::to_tag(Self) -> String
+
+// Type aliases
+
+// Traits

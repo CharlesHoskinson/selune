@@ -4,7 +4,7 @@ The CEK evaluator preserves the control, environment and continuation of each pr
 
 ## ADDED Requirements
 
-### Requirement CL-REQ-030: Versioned Flat UPLC parser
+### Requirement: CL-REQ-030 Versioned Flat UPLC parser
 
 When loading a Plutus program, the pure-MoonBit parser shall decode its Flat-encoded Untyped Plutus Core (UPLC) under the active version rules.
 
@@ -20,7 +20,7 @@ When loading a Plutus program, the pure-MoonBit parser shall decode its Flat-enc
 - **WHEN** a truncated program, noncanonical trailing encoding or inactive construct is accepted contrary to the reference
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-031: CEK outcome parity
+### Requirement: CL-REQ-031 CEK outcome parity
 
 When evaluating UPLC, the pure-MoonBit CEK machine shall reproduce the reference result, failure and execution units for Plutus V1, V2 and V3.
 
@@ -36,7 +36,7 @@ When evaluating UPLC, the pure-MoonBit CEK machine shall reproduce the reference
 - **WHEN** a language-specific failure is reported as a value or consumes different ExUnits
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-032: Versioned ScriptContext
+### Requirement: CL-REQ-032 Versioned ScriptContext
 
 When a script purpose requires a context, the ledger shall translate inputs into the exact `ScriptContext` representation for the selected Plutus version.
 
@@ -52,7 +52,7 @@ When a script purpose requires a context, the ledger shall translate inputs into
 - **WHEN** a purpose tag or language-specific field is supplied to the wrong version
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-033: Cost model and activation
+### Requirement: CL-REQ-033 Cost model and activation
 
 When selecting a cost model, the evaluator shall use the parameter ordering and builtin semantics active at the transaction's protocol version.
 
@@ -68,7 +68,7 @@ When selecting a cost model, the evaluator shall use the parameter ordering and 
 - **WHEN** a newly activated builtin or parameter order is used before activation
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-034: ExUnits accounting and exhaustion
+### Requirement: CL-REQ-034 ExUnits accounting and exhaustion
 
 While evaluating CEK steps and builtins, the evaluator shall enforce the reference CPU and memory ExUnits accounting and exhaustion rules.
 
@@ -90,7 +90,7 @@ While evaluating CEK steps and builtins, the evaluator shall enforce the referen
 - **WHEN** the assigned lean_bv_decide lane checks the exact bit-vector statement and a seeded boundary defect
 - **THEN** the scoped outcome and premise controls are recorded. Classify any compiler-trust dependency before assigning credit
 
-### Requirement CL-REQ-035: Immutable isolated script jobs
+### Requirement: CL-REQ-035 Immutable isolated script jobs
 
 When executing phase 2 in parallel, the ledger shall send immutable, versioned script jobs to isolated `selune_mcw` workers.
 
@@ -106,7 +106,7 @@ When executing phase 2 in parallel, the ledger shall send immutable, versioned s
 - **WHEN** a worker mutates a job or receives an unsupported job version
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-036: Serial commit parity
+### Requirement: CL-REQ-036 Serial commit parity
 
 When committing a parallel result, the ledger shall reproduce the serial state and receipt bytes in canonical ledger order.
 
@@ -128,7 +128,7 @@ When committing a parallel result, the ledger shall reproduce the serial state a
 - **WHEN** the bounded model exercises the completion-order commit mutant and the duplicate-commit mutant
 - **THEN** both mutants produce reachable counterexamples to canonical serial receipt parity or once-only commit
 
-### Requirement CL-REQ-037: Failed or stale worker verdicts
+### Requirement: CL-REQ-037 Failed or stale worker verdicts
 
 If worker execution fails, is cancelled or returns a stale verdict, then the ledger shall discard that verdict and leave the canonical pre-state unchanged.
 
@@ -150,7 +150,7 @@ If worker execution fails, is cancelled or returns a stale verdict, then the led
 - **WHEN** the bounded model exercises the accept-stale-verdict mutant and the worker-fault-as-script-failure mutant
 - **THEN** each mutant produces a reachable counterexample. Runtime replay confirms the infrastructure failure leaves canonical pre-state unchanged and stays distinct from phase-2 settlement
 
-### Requirement CL-REQ-038: Plutus conformance matrix
+### Requirement: CL-REQ-038 Plutus conformance matrix
 
 The conformance runner shall compare serialized contexts, evaluator outcomes and ExUnits against pinned upstream Plutus for each active language and protocol version.
 
@@ -166,7 +166,7 @@ The conformance runner shall compare serialized contexts, evaluator outcomes and
 - **WHEN** a cost-model or language cell is omitted
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-039: Serial recovery and cancellation
+### Requirement: CL-REQ-039 Serial recovery and cancellation
 
 If a worker verdict is discarded, then the ledger shall preserve the canonical pre-state, obtain that verdict by serial evaluation when the caller still authorizes the work, return a typed cancellation when the caller withdraws the work, and shall not treat a worker fault as a script failure.
 

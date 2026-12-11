@@ -1,0 +1,1 @@
+import{boot}from"./v5-shell-core.mjs";boot("app_baseline","722f3e541b05e03690838d05dffa09d2b15beefaa00994d526db92854cdb1a0e",0);

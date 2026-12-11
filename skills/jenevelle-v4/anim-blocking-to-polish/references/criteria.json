@@ -1,0 +1,55 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "anim-blocking-to-polish",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103",
+    "SWB4-105"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "stage-gate-progression"
+    ],
+    "supporting_triggers": [
+      "blocking-to-polish-gates",
+      "checkpoint-audit"
+    ],
+    "domain": "workflow-gates",
+    "stage": "polish",
+    "rank": 40
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "scene_revision",
+    "checkpoints"
+  ],
+  "outputs": [
+    "stage-gate-checkpoint-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-STAGE-01",
+      "metric": "ordered_stage_gates_complete",
+      "unit": "bool",
+      "operator": "==",
+      "threshold": true,
+      "description": "Transitions advance strictly one stage at a time from Draft through BlockingApproved, SplineApproved, and PolishApproved."
+    },
+    {
+      "criterion_id": "CRIT-STAGE-02",
+      "metric": "checkpoint_revision_match",
+      "unit": "bool",
+      "operator": "==",
+      "threshold": true,
+      "description": "Every approval checkpoint matches the active scene revision and carries non-empty gate evidence and human actor ID."
+    }
+  ]
+}

@@ -477,3 +477,16 @@ test "evaluate_site_audit_for_manifest integrates Playwright svg_visual telemetr
   assert_eq(bad.svg_visual_failures, 1)
   assert_true(bad.failures.length() >= 1)
 }
+
+///|
+test "default manifest ships pure MoonBit v3 play modules and rejects retired JS" {
+  let def = default_site_manifest()
+  assert_true(find_retired_play_js(def.js_modules).is_empty())
+  assert_true(def.js_modules.contains("play/selunecraft_app_mbt.mjs"))
+  assert_true(def.js_modules.contains("play/selunecraft_worker_mbt.mjs"))
+  assert_true(def.js_modules.contains("play/selunecraft_loader_v3.mjs"))
+  assert_true(def.js_modules.contains("play/selune_wasm_gc_bridge_v3.mjs"))
+  assert_true(def.js_modules.contains("play/selunecraft_mbt.mjs"))
+  let hits = find_retired_play_js(["js/site.js", "play/main.js", "play/webgl.js"])
+  assert_eq(hits, ["play/main.js", "play/webgl.js"])
+}

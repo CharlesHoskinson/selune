@@ -1,0 +1,97 @@
+{
+  "schema_version": "jenevelle-v4-review-surface-manifest/1.0.0",
+  "verdict": "passed",
+  "moonbit_js_bundle": "/home/charl/.cache/ai-scratch/v4-build-worker-07/js/debug/build/v4_review/js_export/js_export.js",
+  "moonbit_js_bundle_sha256": "64b107d1949777185b3f84bbe06daa1aa77296fa1a75a0945d6f4b91055163f1",
+  "shot_brief_path": "/home/charl/code/jenevelle-threejs/v4-integration/skills/jenevelle-v4/fixtures/shot-brief-01.json",
+  "shot_brief_loaded": true,
+  "shot_brief_sha256": "8a635dbe5ad738eef9ec87677f3d0cf4b9d328732b961b8ed92c01e2867eebaf",
+  "scene_revision": "rev-0001",
+  "clip_id": "walk_cycle_01",
+  "stage": "polish-approved",
+  "has_valid_final_approval": true,
+  "intervention_count": 1,
+  "surface_audits": {
+    "midnight": {
+      "verdict": "passed",
+      "table_count": 2,
+      "table_caption_count": 2,
+      "figure_count": 3,
+      "figcaption_count": 3,
+      "has_provenance": true,
+      "reading_order_valid": true
+    },
+    "vellum": {
+      "verdict": "passed",
+      "table_count": 2,
+      "table_caption_count": 2,
+      "figure_count": 3,
+      "figcaption_count": 3,
+      "has_provenance": true,
+      "reading_order_valid": true
+    }
+  },
+  "browser_capture_hook": {
+    "hook_path": "/home/charl/code/jenevelle-threejs/v4-integration/tools/jenevelle-v4-browser-qa/run-case.mjs",
+    "hook_available": false,
+    "invoked": false,
+    "verdict": "unsupported",
+    "note": "N10 browser QA hook not invoked (optional cross-lane hook)."
+  },
+  "artifacts": [
+    {
+      "file": "review-bundle.json",
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/tools/jenevelle-v4-review/out/review-bundle.json",
+      "bytes": 7737,
+      "sha256": "e89cbdb4a7dbf081b8064d001eb0f4119693af54c34cde401ddf5f3f446f0701"
+    },
+    {
+      "file": "contact-sheet-midnight.svg",
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/tools/jenevelle-v4-review/out/contact-sheet-midnight.svg",
+      "bytes": 11102,
+      "sha256": "aa038ebae6426b026ef6eedb6576cdd0d97ebee3ff11cd1f45d2807e5138aae0"
+    },
+    {
+      "file": "contact-sheet-vellum.svg",
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/tools/jenevelle-v4-review/out/contact-sheet-vellum.svg",
+      "bytes": 11102,
+      "sha256": "8e8cf8ccedb454a0cdf44fbb28c0360eb48b62b4de6495abca795ed6df339b64"
+    },
+    {
+      "file": "trail-overlay-midnight.svg",
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/tools/jenevelle-v4-review/out/trail-overlay-midnight.svg",
+      "bytes": 2430,
+      "sha256": "3f27fae68d6423d78520702ee56f8a985df42de61399043fb80b4e23c81619b9"
+    },
+    {
+      "file": "trail-overlay-vellum.svg",
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/tools/jenevelle-v4-review/out/trail-overlay-vellum.svg",
+      "bytes": 2430,
+      "sha256": "1e8c24756e976de22ec6c93cf8accb8fc1ee2175512449c108344fbdbef4e2aa"
+    },
+    {
+      "file": "metric-plots-midnight.svg",
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/tools/jenevelle-v4-review/out/metric-plots-midnight.svg",
+      "bytes": 7247,
+      "sha256": "7ebff342312205f864db82bbd91a3c9840f82bb29cdd8858a130b9eeb1ce3faa"
+    },
+    {
+      "file": "metric-plots-vellum.svg",
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/tools/jenevelle-v4-review/out/metric-plots-vellum.svg",
+      "bytes": 7247,
+      "sha256": "e6d2b7650a099ff536fecfcf276d6e1b3f4605865bda7e95a0162c10b9bcc34e"
+    },
+    {
+      "file": "report-midnight.html",
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/tools/jenevelle-v4-review/out/report-midnight.html",
+      "bytes": 32459,
+      "sha256": "a85330dc9d9ef0aee04f30250adc2a60d3f1be58fe0570eefc7916cb798a0fa2"
+    },
+    {
+      "file": "report-vellum.html",
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/tools/jenevelle-v4-review/out/report-vellum.html",
+      "bytes": 32455,
+      "sha256": "bf44fe463309514c53eea5501b10cb2aeb8647b05161f8a8e77838fa7d1c5b69"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+import {
+  "hoskinson/jenevelle/canvas" @canvas,
+  "hoskinson/jenevelle/wasm_bridge/arena" @arena,
+  "hoskinson/selunecraft/src/web_v3/atlas" @atlas_v3,
+  "hoskinson/selunecraft/src/web_v3/hud" @hud_v3,
+}

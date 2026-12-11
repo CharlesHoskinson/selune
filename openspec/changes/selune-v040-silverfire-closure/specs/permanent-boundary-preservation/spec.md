@@ -4,7 +4,7 @@ See the [design](../../design.md) for the admission contract.
 
 ## ADDED Requirements
 
-### Requirement SFC-021: Permanent owner ledger guard
+### Requirement: SFC-021 Permanent owner ledger guard
 
 If a release module or receipt claims to close or upgrade a permanent evidence boundary, then the admission gate SHALL reject that artifact.
 

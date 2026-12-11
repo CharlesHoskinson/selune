@@ -1,0 +1,939 @@
+{
+  "ok": true,
+  "strictClean": true,
+  "timestamp": "2026-12-06T05:03:49.860Z",
+  "playUrl": "http://127.0.0.1:45503/play/index.html",
+  "seed": 42,
+  "spawnPose": {
+    "seed": 42,
+    "x": 56.5,
+    "y": 24,
+    "z": 56.5,
+    "yaw": 0,
+    "pitch": 0
+  },
+  "head_sha": "8204e0475e9f99cc4f9303b3a1cedebc27593786",
+  "tree_sha": "12cdb4a3227d84a95c5b971b555f86beb5161a5f",
+  "gitDirty": false,
+  "entryProvenance": {
+    "head_sha": "8204e0475e9f99cc4f9303b3a1cedebc27593786",
+    "tree_sha": "12cdb4a3227d84a95c5b971b555f86beb5161a5f",
+    "gitDirty": false,
+    "valid": true
+  },
+  "exitProvenance": {
+    "head_sha": "8204e0475e9f99cc4f9303b3a1cedebc27593786",
+    "tree_sha": "12cdb4a3227d84a95c5b971b555f86beb5161a5f",
+    "gitDirty": false,
+    "valid": true
+  },
+  "suiteSha256": "0e91575226154e62b381b519ae59c019e0dee7e1aec86779c342d2ca68de32cf",
+  "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+  "summary": {
+    "SC3-VIS-006": true,
+    "SC3-VIS-001": true,
+    "SC3-VIS-002": true,
+    "SC3-VIS-003": true,
+    "SC3-VIS-004": true,
+    "SC3-VIS-005": true,
+    "SC3-VIS-007": true,
+    "SC3-VIS-010": true,
+    "SC3-VIS-009": true,
+    "SC3-VIS-008": true
+  },
+  "failedGates": [],
+  "gates": {
+    "SC3-VIS-006": {
+      "ok": true,
+      "viewports": {
+        "1280x720": {
+          "ok": true,
+          "vw": 1280,
+          "vh": 720,
+          "cardOverflowPx": 0,
+          "scrollableReachableOk": true,
+          "cardFitsViewport": true,
+          "btnVisibleInViewport": true,
+          "allPresetsCount": 4,
+          "presetsReachable": true,
+          "missingControlIds": [],
+          "missingControls": 0,
+          "requiredControlsChecked": 12,
+          "invisibleControls": 0,
+          "occludedControls": 0,
+          "unfocusableControls": 0,
+          "halfClippedControls": 0
+        },
+        "1920x1080": {
+          "ok": true,
+          "vw": 1920,
+          "vh": 1080,
+          "cardOverflowPx": 0,
+          "scrollableReachableOk": true,
+          "cardFitsViewport": true,
+          "btnVisibleInViewport": true,
+          "allPresetsCount": 4,
+          "presetsReachable": true,
+          "missingControlIds": [],
+          "missingControls": 0,
+          "requiredControlsChecked": 12,
+          "invisibleControls": 0,
+          "occludedControls": 0,
+          "unfocusableControls": 0,
+          "halfClippedControls": 0
+        }
+      }
+    },
+    "SC3-VIS-001": {
+      "ok": true,
+      "fetchedAppBundleOk": true,
+      "fetchedAppSources": [
+        {
+          "path": "/play/selunecraft_app_mbt.mjs",
+          "hasPackedUAtlas": true
+        }
+      ],
+      "servedBundleSamplesAtlas": true,
+      "packedShaderUsesAtlas": true,
+      "packedShaderBoundAtlas": true,
+      "validPatches": 5530,
+      "qualifiedPatches": 1579,
+      "qualifiedInteriorPatchRatio": 0.2855,
+      "meanDistinctColorsPerPatch": 5.974,
+      "meanMinAxisGrad": 1.958,
+      "globalDistinctColors": 920,
+      "patchMeanLumaStdDev": 48.81,
+      "lag2PeriodicRatio": 0.4553,
+      "lag4PeriodicRatio": 0.2901,
+      "nonPeriodicMultiScaleOk": true,
+      "perFrame": [
+        {
+          "frameIndex": 0,
+          "validPatches": 1449,
+          "qualifiedRatio": 0.1139,
+          "meanDistinctColors": 4.52,
+          "meanMinAxisGrad": 0.938
+        },
+        {
+          "frameIndex": 1,
+          "validPatches": 1540,
+          "qualifiedRatio": 0.1942,
+          "meanDistinctColors": 5.055,
+          "meanMinAxisGrad": 1.331
+        },
+        {
+          "frameIndex": 2,
+          "validPatches": 1293,
+          "qualifiedRatio": 0.4772,
+          "meanDistinctColors": 7.453,
+          "meanMinAxisGrad": 3.167
+        },
+        {
+          "frameIndex": 3,
+          "validPatches": 1248,
+          "qualifiedRatio": 0.399,
+          "meanDistinctColors": 7.264,
+          "meanMinAxisGrad": 2.664
+        }
+      ]
+    },
+    "SC3-VIS-002": {
+      "ok": true,
+      "allYawAnglesExact": true,
+      "anglesTested": 8,
+      "yawChecks": [
+        {
+          "deg": 0,
+          "targetYaw": 0,
+          "actualYaw": 0,
+          "actualPitch": 0,
+          "x": 56.5,
+          "y": 24,
+          "z": 56.5,
+          "ok": true
+        },
+        {
+          "deg": 45,
+          "targetYaw": 0.7853981633974483,
+          "actualYaw": 0.7853981633974483,
+          "actualPitch": 0,
+          "x": 56.5,
+          "y": 24,
+          "z": 56.5,
+          "ok": true
+        },
+        {
+          "deg": 90,
+          "targetYaw": 1.5707963267948966,
+          "actualYaw": 1.5707963267948966,
+          "actualPitch": 0,
+          "x": 56.5,
+          "y": 24,
+          "z": 56.5,
+          "ok": true
+        },
+        {
+          "deg": 135,
+          "targetYaw": 2.356194490192345,
+          "actualYaw": 2.356194490192345,
+          "actualPitch": 0,
+          "x": 56.5,
+          "y": 24,
+          "z": 56.5,
+          "ok": true
+        },
+        {
+          "deg": 180,
+          "targetYaw": 3.141592653589793,
+          "actualYaw": -3.141592653589793,
+          "actualPitch": 0,
+          "x": 56.5,
+          "y": 24,
+          "z": 56.5,
+          "ok": true
+        },
+        {
+          "deg": 225,
+          "targetYaw": 3.9269908169872414,
+          "actualYaw": -2.356194490192345,
+          "actualPitch": 0,
+          "x": 56.5,
+          "y": 24,
+          "z": 56.5,
+          "ok": true
+        },
+        {
+          "deg": 270,
+          "targetYaw": 4.71238898038469,
+          "actualYaw": -1.5707963267948966,
+          "actualPitch": 0,
+          "x": 56.5,
+          "y": 24,
+          "z": 56.5,
+          "ok": true
+        },
+        {
+          "deg": 315,
+          "targetYaw": 5.497787143782138,
+          "actualYaw": -0.7853981633974483,
+          "actualPitch": 0,
+          "x": 56.5,
+          "y": 24,
+          "z": 56.5,
+          "ok": true
+        }
+      ],
+      "spawnPose": {
+        "seed": 42,
+        "x": 56.5,
+        "y": 24,
+        "z": 56.5,
+        "yaw": 0,
+        "pitch": 0
+      },
+      "loaded7x7": 49,
+      "residentChunks": 61,
+      "packedSubchunkCount": 126,
+      "voidRatios": {
+        "0deg": 0.0001,
+        "45deg": 0,
+        "90deg": 0.0517,
+        "135deg": 0.001,
+        "180deg": 0.0107,
+        "225deg": 0.0437,
+        "270deg": 0.089,
+        "315deg": 0.0001
+      },
+      "horizonByAngle": {
+        "0deg": {
+          "ok": true,
+          "belowHorizonSkyRatio": 0.0001,
+          "midHorizonFlatRatio": 0.2862,
+          "dominantFlatLowerRatio": 0.0097,
+          "texturedSilhouetteCols": 15,
+          "totalSilhouetteCols": 16
+        },
+        "45deg": {
+          "ok": true,
+          "belowHorizonSkyRatio": 0,
+          "midHorizonFlatRatio": 0.2235,
+          "dominantFlatLowerRatio": 0.0121,
+          "texturedSilhouetteCols": 16,
+          "totalSilhouetteCols": 16
+        },
+        "90deg": {
+          "ok": true,
+          "belowHorizonSkyRatio": 0.0517,
+          "midHorizonFlatRatio": 0.2428,
+          "dominantFlatLowerRatio": 0.0199,
+          "texturedSilhouetteCols": 15,
+          "totalSilhouetteCols": 16
+        },
+        "135deg": {
+          "ok": true,
+          "belowHorizonSkyRatio": 0.001,
+          "midHorizonFlatRatio": 0.2465,
+          "dominantFlatLowerRatio": 0.0136,
+          "texturedSilhouetteCols": 16,
+          "totalSilhouetteCols": 16
+        },
+        "180deg": {
+          "ok": true,
+          "belowHorizonSkyRatio": 0.0107,
+          "midHorizonFlatRatio": 0.1554,
+          "dominantFlatLowerRatio": 0.0112,
+          "texturedSilhouetteCols": 16,
+          "totalSilhouetteCols": 16
+        },
+        "225deg": {
+          "ok": true,
+          "belowHorizonSkyRatio": 0.0437,
+          "midHorizonFlatRatio": 0.1688,
+          "dominantFlatLowerRatio": 0.0204,
+          "texturedSilhouetteCols": 14,
+          "totalSilhouetteCols": 16
+        },
+        "270deg": {
+          "ok": true,
+          "belowHorizonSkyRatio": 0.089,
+          "midHorizonFlatRatio": 0.0884,
+          "dominantFlatLowerRatio": 0.0224,
+          "texturedSilhouetteCols": 16,
+          "totalSilhouetteCols": 16
+        },
+        "315deg": {
+          "ok": true,
+          "belowHorizonSkyRatio": 0.0001,
+          "midHorizonFlatRatio": 0.2572,
+          "dominantFlatLowerRatio": 0.0248,
+          "texturedSilhouetteCols": 16,
+          "totalSilhouetteCols": 16
+        }
+      },
+      "maxBelowHorizonSkyRatio": 0.089,
+      "maxMidHorizonFlatRatio": 0.2862,
+      "maxDominantFlatLowerRatio": 0.0248,
+      "minTexturedSilhouetteCols": 14
+    },
+    "SC3-VIS-003": {
+      "ok": true,
+      "residentOk": true,
+      "pixelOk": true,
+      "pondOk": true,
+      "pondShoreline": {
+        "foundNaturalPond": true,
+        "score": 106,
+        "waterPos": [
+          32,
+          15,
+          16
+        ],
+        "bankPos": [
+          32.5,
+          20.05,
+          18.5
+        ],
+        "lookYaw": 3.1416,
+        "lookPitch": -0.55,
+        "waterCluster": 19,
+        "shrineDist": 46.6,
+        "facingAwayFromShrine": true,
+        "ok": true,
+        "totalPx": 59740,
+        "waterBlueRatio": 0.2145,
+        "bankMaterialRatio": 0.4908,
+        "emissiveRatio": 0.017
+      },
+      "world": {
+        "residentChunks": 61,
+        "shrineMarble": 409,
+        "shrineLantern": 5,
+        "shrineCrystal": 4,
+        "shrineWater": 147,
+        "shrineGlass": 16,
+        "treeColumns": 56,
+        "waterBlocks": 14613,
+        "sandBlocks": 200,
+        "floraBlocks": 85,
+        "floraWithSolidGround": 85,
+        "floraMissingGround": 0,
+        "distinctBlockIds": 21,
+        "dropCount": 0,
+        "drops": [],
+        "creatures": [
+          {
+            "id": 0,
+            "species": "moon_wisp",
+            "flying": true,
+            "x": 61.139,
+            "y": 25.509,
+            "z": 43.142,
+            "groundY": 24,
+            "feetGap": 1.509
+          },
+          {
+            "id": 1,
+            "species": "moon_wisp",
+            "flying": true,
+            "x": 71.236,
+            "y": 26.449,
+            "z": 55.527,
+            "groundY": 25,
+            "feetGap": 1.449
+          },
+          {
+            "id": 2,
+            "species": "glow_sheep",
+            "flying": false,
+            "x": 38.436,
+            "y": 23,
+            "z": 43.724,
+            "groundY": 23,
+            "feetGap": 0
+          },
+          {
+            "id": 3,
+            "species": "moon_wisp",
+            "flying": true,
+            "x": 45.167,
+            "y": 24.868,
+            "z": 62.531,
+            "groundY": 23,
+            "feetGap": 1.868
+          },
+          {
+            "id": 4,
+            "species": "moon_wisp",
+            "flying": true,
+            "x": 48.971,
+            "y": 23.734,
+            "z": 53.826,
+            "groundY": 22,
+            "feetGap": 1.734
+          },
+          {
+            "id": 5,
+            "species": "moon_wisp",
+            "flying": true,
+            "x": 41.864,
+            "y": 22.476,
+            "z": 32.213,
+            "groundY": 21,
+            "feetGap": 1.476
+          },
+          {
+            "id": 6,
+            "species": "moon_wisp",
+            "flying": true,
+            "x": 48.508,
+            "y": 22.615,
+            "z": 45.55,
+            "groundY": 21,
+            "feetGap": 1.615
+          },
+          {
+            "id": 7,
+            "species": "glow_sheep",
+            "flying": false,
+            "x": 65.236,
+            "y": 27,
+            "z": 71.088,
+            "groundY": 27,
+            "feetGap": 0
+          },
+          {
+            "id": 8,
+            "species": "glow_sheep",
+            "flying": false,
+            "x": 74.455,
+            "y": 22,
+            "z": 36.55,
+            "groundY": 22,
+            "feetGap": 0
+          }
+        ]
+      },
+      "worldPx": 399474,
+      "ratios": {
+        "greens": 0.2939,
+        "browns": 0.1676,
+        "lightsMarbleStone": 0.0394,
+        "waterBlue": 0.0992,
+        "emissiveCyan": 0.1268,
+        "waterOrEmissive": 0.2261
+      },
+      "activeBands": 5,
+      "nonGrassDirtRatio": 0.5385
+    },
+    "SC3-VIS-004": {
+      "ok": true,
+      "slotSelectionVerified": true,
+      "heldViewmodelTelemetryOk": true,
+      "slot1Held": {
+        "hudLabel": "Grass",
+        "heldBlockId": 1,
+        "heldGearId": 0,
+        "heldItemLabel": "Grass"
+      },
+      "slot2Held": {
+        "hudLabel": "Stone",
+        "heldBlockId": 3,
+        "heldGearId": 0,
+        "heldItemLabel": "Stone"
+      },
+      "cube3dGeometryOk": true,
+      "heldBlockPixelCount": 28932,
+      "bbox": [
+        779,
+        464,
+        1023,
+        690
+      ],
+      "maskFillRatio": 0.5202,
+      "topEdgeSpanPx": 28,
+      "faceShadeContrast": 27.46,
+      "seamStdDev": 7.662,
+      "topGreenRatio": 0.9153,
+      "lowerDirtRatio": 0.9771,
+      "lowerGreenRatio": 0,
+      "topDistinctColors": 43,
+      "lowerDistinctColors": 12,
+      "verticalGreenDrop": 0.9153,
+      "horizontalGreenAsymmetry": 0
+    },
+    "SC3-VIS-005": {
+      "ok": true,
+      "hudSurfacesOk": true,
+      "hudRectsChecked": 7,
+      "minAngleHudRects": 7,
+      "perAngleHudRectsVerified": 8,
+      "unknownHudIds": [],
+      "missingRequiredHudIds": [],
+      "visibleOrbCountAcrossSweep": 2,
+      "corroboratedOrbCount": 2,
+      "corroborationOk": true,
+      "minObservedRadiusPx": 35.75,
+      "maxObservedRadiusPx": 95.94,
+      "minRadiusPxLimit": 12,
+      "maxRadiusPxLimit": 105,
+      "hudOverlapCount": 0,
+      "overlaps": [],
+      "hudRectsCount": 7,
+      "hudRectIds": [
+        "hud-left",
+        "hud-right",
+        "journey",
+        "survival-vitals",
+        "hotbar-label",
+        "hotbar",
+        "look-hint"
+      ],
+      "perAngleHudRectCounts": [
+        {
+          "yawDeg": 0,
+          "count": 7
+        },
+        {
+          "yawDeg": 45,
+          "count": 7
+        },
+        {
+          "yawDeg": 90,
+          "count": 7
+        },
+        {
+          "yawDeg": 135,
+          "count": 7
+        },
+        {
+          "yawDeg": 180,
+          "count": 7
+        },
+        {
+          "yawDeg": 225,
+          "count": 7
+        },
+        {
+          "yawDeg": 270,
+          "count": 7
+        },
+        {
+          "yawDeg": 315,
+          "count": 7
+        }
+      ],
+      "orbSamplesCount": 8
+    },
+    "SC3-VIS-007": {
+      "ok": true,
+      "creaturesGroundedOk": true,
+      "creatureIdTrackedOk": true,
+      "creaturesMovingOk": true,
+      "maxCreatureDisplacement": 31.138,
+      "worldAudioWalkOk": true,
+      "footstepsDelta": 2,
+      "groundCreatureCount": 6,
+      "maxFeetGap": 0,
+      "glErrorOk": true,
+      "dropIdTrackedOk": true,
+      "dropRenderedOk": true,
+      "dropOk": true,
+      "nightOk": true,
+      "hudArtOk": true,
+      "hud12SurfacesOk": true,
+      "hygieneOk": true,
+      "creatureIdTrackedCount": 9,
+      "brokenBefore": 0,
+      "brokenAfter": 1,
+      "dropCountBefore": 0,
+      "dropCountAfter": 1,
+      "newDropId": 0,
+      "dropBox": {
+        "minX": 609,
+        "minY": 334,
+        "maxX": 673,
+        "maxY": 398
+      },
+      "dropBoxChangedPx": 3796,
+      "centerChangedPx": 23949,
+      "daySkyLuma": 150.54,
+      "nightSkyLuma": 69.91,
+      "skyLabel": "NIGHT",
+      "shrineBeaconBox": {
+        "minX": 563,
+        "minY": 0,
+        "maxX": 790,
+        "maxY": 409
+      },
+      "shrineBeaconPx": 1694,
+      "hudSurfacesPresentCount": 12,
+      "missingHudSurfaces": [],
+      "hudArt": {
+        "heartSvgCount": 10,
+        "hungerSvgCount": 10,
+        "lunarSvgCount": 1,
+        "hotbarPixelIconCount": 5,
+        "hasPlainUnicodeVitals": false
+      },
+      "mainGlError": 0,
+      "glbParsedCount": 59,
+      "glbErrorCount": 0
+    },
+    "SC3-VIS-010": {
+      "ok": true,
+      "mouseOk": true,
+      "floraOk": true,
+      "renderedPropsOk": true,
+      "pitchDownAudioOk": true,
+      "dragRightYawDelta": -0.288,
+      "dragUpPitchDelta": 0.192,
+      "dragBrokenDelta": 0,
+      "rightClickContextPrevented": true,
+      "propCloseups": {
+        "torch": {
+          "blockId": 21,
+          "readbackId": 21,
+          "propBox": {
+            "minX": 507,
+            "minY": 333,
+            "maxX": 773,
+            "maxY": 613
+          },
+          "supportBox": {
+            "minX": 528,
+            "minY": 501,
+            "maxX": 752,
+            "maxY": 719
+          },
+          "ok": true,
+          "propChangedPx": 5374,
+          "propArea": 75027,
+          "propFillRatio": 0.0716,
+          "thinSilhouetteOk": true,
+          "supportVoidRatio": 0.0006,
+          "supportChangeRatio": 0.0113,
+          "supportIntactOk": true
+        },
+        "starroot": {
+          "blockId": 30,
+          "readbackId": 30,
+          "propBox": {
+            "minX": 507,
+            "minY": 333,
+            "maxX": 773,
+            "maxY": 613
+          },
+          "supportBox": {
+            "minX": 528,
+            "minY": 501,
+            "maxX": 752,
+            "maxY": 719
+          },
+          "ok": true,
+          "propChangedPx": 6381,
+          "propArea": 75027,
+          "propFillRatio": 0.085,
+          "thinSilhouetteOk": true,
+          "supportVoidRatio": 0.0006,
+          "supportChangeRatio": 0.0187,
+          "supportIntactOk": true
+        },
+        "moonflower": {
+          "blockId": 29,
+          "readbackId": 29,
+          "propBox": {
+            "minX": 507,
+            "minY": 333,
+            "maxX": 773,
+            "maxY": 613
+          },
+          "supportBox": {
+            "minX": 528,
+            "minY": 501,
+            "maxX": 752,
+            "maxY": 719
+          },
+          "ok": true,
+          "propChangedPx": 6246,
+          "propArea": 75027,
+          "propFillRatio": 0.0833,
+          "thinSilhouetteOk": true,
+          "supportVoidRatio": 0.0006,
+          "supportChangeRatio": 0.0131,
+          "supportIntactOk": true
+        }
+      },
+      "floraSubchunks": 78,
+      "floraBlocks": 86,
+      "floraWithSolidGround": 86,
+      "floraMissingGround": 0,
+      "pitchDownPitchRad": -1.54,
+      "pitchDownContextRunning": true,
+      "pitchDownOstPlaying": true,
+      "pitchDownEventsDelta": 3,
+      "pitchDownListenerViolations": 0
+    },
+    "SC3-VIS-009": {
+      "ok": true,
+      "panelParityOk": true,
+      "panelVisible720": true,
+      "panelVisible1080": true,
+      "benchBoxFits720": true,
+      "benchBoxFits1080": true,
+      "panelBounds720": {
+        "visible": true,
+        "benchFits": true,
+        "panelBottom": 645,
+        "benchBottom": 636,
+        "vh": 720
+      },
+      "panelBounds1080": {
+        "visible": true,
+        "benchFits": true,
+        "panelBottom": 645,
+        "benchBottom": 636,
+        "vh": 1080
+      },
+      "benchSamples": 300,
+      "benchAvgFps": 24.2,
+      "benchOnePctLowFps": 20,
+      "benchP95Ms": 50,
+      "benchP99Ms": 50,
+      "benchMaxFrameAllocs": 0,
+      "parsedPanelAvgFps": 24.2,
+      "panelAvgFpsDelta": 0,
+      "avgFps": 24.2,
+      "low1PctFps": 20,
+      "p50Ms": 50,
+      "p95Ms": 50,
+      "p99Ms": 50,
+      "avgSimMs": 0.4,
+      "avgRenderMs": 0.66,
+      "v3MaxFrameAllocs": 0,
+      "mainGlError": 0,
+      "benchText": "300-Frame Live Benchmark Complete:\n  Avg FPS: 24.2  |  1% Low FPS: 20.0\n  Frame ms: avg 41.27 | p50 50.00 | p95 50.00 | p99 50.00\n  CPU Sim (mc_step): 0.41 ms | Render (GL): 0.67 ms\n  Peak Heap: 57.4 MiB | v3MaxFrameAllocs: 0"
+    },
+    "SC3-VIS-008": {
+      "ok": true,
+      "contactSheetDir": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world",
+      "provenance": {
+        "ok": true,
+        "sameHead": true,
+        "sameTree": true,
+        "cleanEntryAndExit": true,
+        "urlAllowed": true
+      },
+      "fetchedExpectedAppModule": true,
+      "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+      "suiteSha256": "0e91575226154e62b381b519ae59c019e0dee7e1aec86779c342d2ca68de32cf",
+      "servedModulesCount": 3,
+      "servedModules": {
+        "/play/index.html": {
+          "sha256": "f663460969371c29af0f35870e95b0082058fc4d67606277fd0988f3d0ca1397",
+          "bytes": 33641,
+          "status": 200
+        },
+        "/play/selunecraft_app_mbt.mjs": {
+          "sha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+          "bytes": 6608080,
+          "status": 200
+        },
+        "/play/selunecraft_worker_mbt.mjs": {
+          "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+          "bytes": 191491,
+          "status": 200
+        }
+      },
+      "captures": {
+        "title720p": {
+          "path": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world/title-720p.png",
+          "bytes": 616948,
+          "sha256": "cb977624640cc223fcb33a3e4e34de696074dfbb31b5279d21809b46ef86677e",
+          "width": 1280,
+          "height": 720,
+          "expected": [
+            1280,
+            720
+          ],
+          "ok": true
+        },
+        "title1080p": {
+          "path": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world/title-1080p.png",
+          "bytes": 1665175,
+          "sha256": "80d8484fe0d75ff0508ac4fbf6462d719b20062df6df0ffb2493a0a00ad6e33a",
+          "width": 1920,
+          "height": 1080,
+          "expected": [
+            1920,
+            1080
+          ],
+          "ok": true
+        },
+        "spawn0": {
+          "path": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world/spawn-0deg.png",
+          "bytes": 477729,
+          "sha256": "c6b96c4c654a0a5dac92ec113a1748f7241c9c5b620f3a71e0afd249f90f8510",
+          "width": 1280,
+          "height": 720,
+          "expected": [
+            1280,
+            720
+          ],
+          "ok": true
+        },
+        "spawn90": {
+          "path": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world/spawn-90deg.png",
+          "bytes": 535041,
+          "sha256": "149e59785fa8e19357f3e3556ad3689576f9ead9513232fe3a8fdbaad54d415a",
+          "width": 1280,
+          "height": 720,
+          "expected": [
+            1280,
+            720
+          ],
+          "ok": true
+        },
+        "spawn180": {
+          "path": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world/spawn-180deg.png",
+          "bytes": 523125,
+          "sha256": "fc3621b2ba6dac028bab1e0c9b0663c1dac0ae244f1897564211ff901bea4638",
+          "width": 1280,
+          "height": 720,
+          "expected": [
+            1280,
+            720
+          ],
+          "ok": true
+        },
+        "spawn270": {
+          "path": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world/spawn-270deg.png",
+          "bytes": 471265,
+          "sha256": "01c464dd1edd661c475105053cd85084bdeb410e0ee093dd8d816e6aa9d56fbb",
+          "width": 1280,
+          "height": 720,
+          "expected": [
+            1280,
+            720
+          ],
+          "ok": true
+        },
+        "pondShoreline": {
+          "path": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world/pond-shoreline.png",
+          "bytes": 606496,
+          "sha256": "de0f3c548826ebd074307948f7f340deb72a16b71fe0d54704175bfa316bf0e4",
+          "width": 1280,
+          "height": 720,
+          "expected": [
+            1280,
+            720
+          ],
+          "ok": true
+        },
+        "nightShrine": {
+          "path": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world/night-shrine.png",
+          "bytes": 484945,
+          "sha256": "82186b4e8fbe8d24e8bdabde41f03f0a8199862d1445aa0f12898e6825909e78",
+          "width": 1280,
+          "height": 720,
+          "expected": [
+            1280,
+            720
+          ],
+          "ok": true
+        },
+        "perfF3": {
+          "path": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world/perf-f3.png",
+          "bytes": 456225,
+          "sha256": "96d0edcd699e9c8c763640c764bdeb4c8eefaede7c17c126198c5a9d227cc0f4",
+          "width": 1280,
+          "height": 720,
+          "expected": [
+            1280,
+            720
+          ],
+          "ok": true
+        },
+        "floraCloseup": {
+          "path": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world/flora-closeup.png",
+          "bytes": 464090,
+          "sha256": "151b7fb3063833c12b1178d4bc7ff14ba46ae2fcd8dbcfe6da9a9d0305d69ae2",
+          "width": 1280,
+          "height": 720,
+          "expected": [
+            1280,
+            720
+          ],
+          "ok": true
+        },
+        "starrootCloseup": {
+          "path": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world/starroot-closeup.png",
+          "bytes": 468135,
+          "sha256": "fb8db487d35602d82d3a3aceadb665ca2eae8d757d1656228ea2302351c06767",
+          "width": 1280,
+          "height": 720,
+          "expected": [
+            1280,
+            720
+          ],
+          "ok": true
+        },
+        "torchCloseup": {
+          "path": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world/torch-closeup.png",
+          "bytes": 476537,
+          "sha256": "8f40adee010fa5c6cfbfe43d4176de523c490b34fae5fcff8eb8dc58b51a0e9d",
+          "width": 1280,
+          "height": 720,
+          "expected": [
+            1280,
+            720
+          ],
+          "ok": true
+        }
+      },
+      "pageErrors": [],
+      "consoleErrors": [],
+      "httpErrors": [],
+      "requestFailed": []
+    }
+  }
+}

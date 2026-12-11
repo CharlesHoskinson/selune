@@ -8,15 +8,45 @@ import {
 }
 
 // Values
+pub const CHUNK_V3_DB_NAME : String = "selunecraft-v3-chunks-idb"
+
+pub const CHUNK_V3_HEADER_BYTES : Int32 = 28
+
+pub const CHUNK_V3_MIN_RETENTION : Int32 = 1024
+
+pub const CHUNK_V3_PROBE_STORE_NAME : String = "world_probe_v3"
+
+pub const CHUNK_V3_RECORD_MAGIC : UInt32 = 0x53433349
+
+pub const CHUNK_V3_RECORD_VERSION : UInt32 = 1
+
+pub const CHUNK_V3_SCHEMA_VERSION : Int32 = 1
+
+pub const CHUNK_V3_STORE_NAME : String = "world_chunks_v3"
+
 pub let backup_format_version : Int32
 
 pub fn canonical_json_string(@json.Json) -> String
 
 pub fn canonical_key_string(IdbKey) -> String
 
+pub fn[P : IndexedDbPort] chunk_v3_count_all(P, (Result[Int32, IdbError]) -> Unit) -> @src.AbortHandle
+
+pub fn[P : IndexedDbPort] chunk_v3_probe_writable(P, String, (Result[Unit, IdbError]) -> Unit) -> @src.AbortHandle
+
+pub fn[P : IndexedDbPort] chunk_v3_read(P, String, Int32, Int32, (Result[ChunkV3Record?, IdbError]) -> Unit) -> @src.AbortHandle
+
+pub fn chunk_v3_record_key(String, Int32, Int32) -> IdbKey
+
+pub fn chunk_v3_schema(db_name? : String) -> IdbSchema
+
+pub fn[P : IndexedDbPort] chunk_v3_write_atomic(P, String, Int32, Int32, UInt64, Bytes, (ChunkV3WriteOutcome) -> Unit) -> @src.AbortHandle
+
 pub fn compute_next_revision(RevisionToken, Int32, Bool) -> Result[RevisionToken, IdbError]
 
 pub fn decode_and_verify_backup(Bytes, max_bytes? : Int32, max_records? : Int32) -> Result[BackupEnvelope, IdbError]
+
+pub fn decode_chunk_v3_record(String, Bytes, expected_cx? : Int32?, expected_cz? : Int32?) -> Result[ChunkV3Record, IdbError]
 
 pub let default_max_backup_bytes : Int32
 
@@ -27,6 +57,8 @@ pub let default_revision_limit : Int32
 pub fn encode_backup_envelope(String, Int32, RevisionToken, Array[BackupStoreSnapshot]) -> BackupExportOutcome
 
 pub fn encode_backup_envelope_bounded(String, Int32, RevisionToken, Array[BackupStoreSnapshot], max_bytes? : Int32, max_records? : Int32) -> Result[BackupExportOutcome, IdbError]
+
+pub fn encode_chunk_v3_record(Int32, Int32, UInt64, Bytes) -> Bytes
 
 pub fn extract_index_keys(IdbValue, String, Bool) -> Array[IdbKey]
 
@@ -128,6 +160,24 @@ pub fn BrowserIndexedDb::is_open(Self) -> Bool
 pub fn BrowserIndexedDb::is_supported() -> Bool
 pub fn BrowserIndexedDb::new(client_id? : String, revision_limit? : Int32) -> Self
 pub impl IndexedDbPort for BrowserIndexedDb
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChunkV3Record {
+  world_id : String
+  cx : Int32
+  cz : Int32
+  revision : UInt64
+  sha256 : String
+  payload : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChunkV3WriteOutcome {
+  ChunkV3Durable(revision~ : UInt64, unchanged~ : Bool)
+  ChunkV3RejectedStale(durable_revision~ : UInt64)
+  ChunkV3RejectedConflict(durable_revision~ : UInt64)
+  ChunkV3Failed(IdbError)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CursorContinuation {

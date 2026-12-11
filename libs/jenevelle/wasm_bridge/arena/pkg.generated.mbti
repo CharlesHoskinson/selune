@@ -1,0 +1,61 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/wasm_bridge/arena"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const ARENA_BULK_OFFSET : Int32 = 524288
+
+pub const ARENA_DEFAULT_BYTES : Int32 = 4194304
+
+pub const ARENA_INSTANCE_BYTES : Int32 = 520192
+
+pub const ARENA_INSTANCE_OFFSET : Int32 = 4096
+
+pub const ARENA_MAX_BYTES : Int32 = 16777216
+
+pub const ARENA_UNIFORM_BYTES : Int32 = 4096
+
+pub const ARENA_UNIFORM_OFFSET : Int32 = 0
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum ArenaError {
+  InvalidCapacity(Int32)
+  OutOfBounds(offset~ : Int32, len~ : Int32, capacity~ : Int32)
+  UnalignedAccess(offset~ : Int32, align~ : Int32)
+  GrowthForbiddenDuringFrame
+  Disposed
+  AllocationFailed(Int32)
+}
+
+pub struct StagingArena {
+  // private fields
+}
+pub fn StagingArena::base_offset(Self) -> Int32
+pub fn StagingArena::begin_frame(Self) -> Result[Unit, ArenaError]
+pub fn StagingArena::capacity(Self) -> Int32
+pub fn StagingArena::dispose(Self) -> Unit
+pub fn StagingArena::end_frame(Self) -> Int32
+pub fn StagingArena::frame_allocs(Self) -> Int32
+pub fn StagingArena::generation(Self) -> Int32
+pub fn StagingArena::in_frame(Self) -> Bool
+pub fn StagingArena::init(capacity_bytes? : Int32) -> Result[Self, ArenaError]
+pub fn StagingArena::is_disposed(Self) -> Bool
+pub fn StagingArena::read_bytes(Self, Int32, Int32) -> Result[Bytes, ArenaError]
+pub fn StagingArena::read_f32(Self, Int32) -> Result[Float, ArenaError]
+pub fn StagingArena::read_u32(Self, Int32) -> Result[UInt32, ArenaError]
+pub fn StagingArena::read_u8(Self, Int32) -> Result[Byte, ArenaError]
+pub fn StagingArena::validate_slice(Self, Int32, Int32, align? : Int32) -> Result[Int32, ArenaError]
+pub fn StagingArena::write_bytes(Self, Int32, Bytes) -> Result[Int32, ArenaError]
+pub fn StagingArena::write_f32(Self, Int32, Float) -> Result[Unit, ArenaError]
+pub fn StagingArena::write_u32(Self, Int32, UInt32) -> Result[Unit, ArenaError]
+pub fn StagingArena::write_u8(Self, Int32, Byte) -> Result[Unit, ArenaError]
+
+// Type aliases
+
+// Traits

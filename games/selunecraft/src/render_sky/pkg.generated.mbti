@@ -24,6 +24,8 @@ pub const ITEM_MIN_DAYLIGHT : Double = 0.38
 
 pub const LUNAR_PHASE_COUNT : Int32 = 8
 
+pub const MAX_DYNAMIC_POINT_LIGHTS : Int32 = 16
+
 pub const MAX_RENDER_DIST : Double = 128.0
 
 pub const MIN_FOG_END : Double = 40.0
@@ -148,6 +150,8 @@ pub const VIEWMODEL_MIN_DAY_FACTOR : Double = 0.35
 
 pub fn all_shader_programs() -> Array[ShaderProgramSpec]
 
+pub fn check_early_z_safe(String) -> ShaderCheckResult
+
 pub fn clamp_render_dist(Double) -> Double
 
 pub fn compute_chunk_light_floor(Int32, Int32, Double) -> Double
@@ -184,6 +188,8 @@ pub fn entities_mob_fragment_shader() -> String
 
 pub fn entities_mob_vertex_shader() -> String
 
+pub fn evaluate_point_lights(Array[DynamicPointLight], Double, Double, Double, Double, Double, Double) -> (Double, Double, Double)
+
 pub fn glass_fragment_shader() -> String
 
 pub fn glass_vertex_shader() -> String
@@ -194,9 +200,13 @@ pub fn lunar_phase_name(Int32) -> String
 
 pub fn normalize_lunar_phase(Int32) -> Int32
 
+pub fn packed_terrain_vertex_glsl() -> String
+
 pub fn particle_fragment_shader() -> String
 
 pub fn particle_vertex_shader() -> String
+
+pub fn point_light_glsl(Int32) -> String
 
 pub fn shader_program(ShaderId) -> ShaderProgramSpec
 
@@ -233,6 +243,18 @@ pub fn wrap_tod(Double) -> Double
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct DynamicPointLight {
+  x : Double
+  y : Double
+  z : Double
+  radius : Double
+  r : Double
+  g : Double
+  b : Double
+  intensity : Double
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ShaderCheckResult {
   ok : Bool

@@ -1,0 +1,9 @@
+*_mbt.mjs
+*.min.js
+*.ir.json
+site/
+**/audio/manifest.json
+**/audio/ost/manifest.json
+**/audio/sfx_v3/sfx_v3_manifest.json
+docs/warden/WARDEN-LOG.md
+docs/audit-governance/papers/

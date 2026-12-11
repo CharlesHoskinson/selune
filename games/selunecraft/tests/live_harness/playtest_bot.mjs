@@ -14,6 +14,7 @@
  * structured verdict-ready JSON plus `cueEvents.json`.
  */
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -24,7 +25,58 @@ import { CueTimelineRecorder } from "./lib/sync_markers.mjs";
 
 const BOT_SCHEMA = "selunecraft-live-playtest-bot/1";
 const EXPECTED_CUES_DEFAULT = 26;
+const MIN_CI_DURATION_SEC = 30;
 const TWO_PI = Math.PI * 2;
+
+function evaluateCiDurationGate({ ci, durationSec, thirtySecondChecksExecuted, physicalCheck = false }) {
+  const numericDuration = Number(durationSec);
+  const validDuration = Number.isFinite(numericDuration) && numericDuration >= MIN_CI_DURATION_SEC;
+  if (!ci) {
+    return {
+      passed: true,
+      minDurationSec: MIN_CI_DURATION_SEC,
+      durationSec: Number.isFinite(numericDuration) ? numericDuration : 0,
+      thirtySecondChecksExecuted: Boolean(thirtySecondChecksExecuted),
+      reason: validDuration && thirtySecondChecksExecuted
+        ? `Non-CI run executed 30s-gated checks (${numericDuration}s >= ${MIN_CI_DURATION_SEC}s).`
+        : `Non-CI run (${Number.isFinite(numericDuration) ? numericDuration : 0}s); 30s-gated checks ${thirtySecondChecksExecuted ? "executed" : "not executed"}.`,
+    };
+  }
+  if (physicalCheck) {
+    return {
+      passed: false,
+      minDurationSec: MIN_CI_DURATION_SEC,
+      durationSec: Number.isFinite(numericDuration) ? numericDuration : 0,
+      thirtySecondChecksExecuted: false,
+      reason: "CI mode cannot run --physical-check (15s live-host mode) in place of >=30s endurance checks.",
+    };
+  }
+  if (!validDuration) {
+    return {
+      passed: false,
+      minDurationSec: MIN_CI_DURATION_SEC,
+      durationSec: Number.isFinite(numericDuration) ? numericDuration : 0,
+      thirtySecondChecksExecuted: Boolean(thirtySecondChecksExecuted),
+      reason: `CI mode requires --duration-sec >= ${MIN_CI_DURATION_SEC} so 30s-gated checks execute; received ${Number.isFinite(numericDuration) ? numericDuration : 0}s.`,
+    };
+  }
+  if (!thirtySecondChecksExecuted) {
+    return {
+      passed: false,
+      minDurationSec: MIN_CI_DURATION_SEC,
+      durationSec: numericDuration,
+      thirtySecondChecksExecuted: false,
+      reason: `CI mode requires 30s-gated checks (autosave slice + adaptive OST switch/crossfade) to execute, but thirtySecondChecksExecuted is false.`,
+    };
+  }
+  return {
+    passed: true,
+    minDurationSec: MIN_CI_DURATION_SEC,
+    durationSec: numericDuration,
+    thirtySecondChecksExecuted: true,
+    reason: `CI duration gate satisfied (${numericDuration}s >= ${MIN_CI_DURATION_SEC}s, 30s-gated checks executed).`,
+  };
+}
 
 function parseArgs(argv) {
   const opts = {
@@ -51,7 +103,13 @@ function parseArgs(argv) {
     else if (a === "--headless") opts.headless = true;
     else if (a === "--ci") { opts.ci = true; opts.headless = true; }
     else if (a === "--physical-check") opts.physicalCheck = true;
-    else if (a === "--duration-sec") opts.durationSec = Math.max(6, Number(argv[++i]) || 60);
+    else if (a === "--duration-sec") {
+      const parsed = Number(argv[++i]);
+      opts.durationSec = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    } else if (a.startsWith("--duration-sec=")) {
+      const parsed = Number(a.slice("--duration-sec=".length));
+      opts.durationSec = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    }
     else if (a === "--autoplay-policy") opts.autoplayPolicy = argv[++i] || "document-user-activation-required";
     else if (a === "--seed") opts.seed = Number.parseInt(argv[++i], 10) || 42;
     else if (a === "--help" || a === "-h") {
@@ -99,9 +157,14 @@ async function sampleDebugSnapshot(page) {
       (unlockBanner && !unlockBanner.classList.contains("hidden")) ||
       (ostEnableBtn && !ostEnableBtn.disabled)
     );
+    const titleOverlay = document.getElementById("title-overlay");
     const pauseDialog = document.getElementById("sc-dialog-pause");
-    const deathDialog = document.getElementById("sc-dialog-death");
-    const pauseOpen = Boolean(pauseDialog && !pauseDialog.classList.contains("hidden"));
+    const deathDialog = document.getElementById("screen-death") || document.getElementById("sc-dialog-death");
+    const playingNow = sc && typeof sc.isPlaying === "function" ? Boolean(sc.isPlaying()) : null;
+    const pauseOpen = Boolean(
+      (pauseDialog && !pauseDialog.classList.contains("hidden")) ||
+      (titleOverlay && !titleOverlay.classList.contains("hidden") && playingNow === false)
+    );
     const deathOpen = Boolean(deathDialog && !deathDialog.classList.contains("hidden"));
     const rawEnts = sc && typeof sc.getEntities === "function" ? sc.getEntities() : null;
     const mobs = [];
@@ -117,10 +180,10 @@ async function sampleDebugSnapshot(page) {
       gameNowMs,
       audio,
       input,
-      fallbackPos: state ? { x: state.x, y: state.y, z: state.z, biome: state.biome, inWater: state.inWater, broken: state.broken ?? state.brokenCount ?? state.blocksBroken ?? null } : null,
+      fallbackPos: state ? { x: state.x, y: state.y, z: state.z, biome: state.biome, inWater: state.inWater, skyLight: state.skyLight ?? null, broken: state.broken ?? state.brokenCount ?? state.blocksBroken ?? null } : null,
       fallbackCam: cam,
       skyLabel: hudSky || (sky ? (sky.isNight ? "NIGHT" : "DAY") : null),
-      isPlaying: sc && typeof sc.isPlaying === "function" ? Boolean(sc.isPlaying()) : null,
+      isPlaying: playingNow,
       isContainerOpen: sc && typeof sc.isContainerOpen === "function" ? Boolean(sc.isContainerOpen()) : null,
       pauseOpen,
       deathOpen,
@@ -202,12 +265,12 @@ async function setPitchTarget(page, desiredPitch, maxMs = 2000) {
 async function dismissPauseOrDeath(page) {
   const s = await sampleDebugSnapshot(page);
   if (s?.pauseOpen) {
-    const btn = await page.getElementCenter("#sc-pause-resume");
+    const btn = (await page.getElementCenter("#btn-play")) || (await page.getElementCenter("#sc-pause-resume"));
     if (btn) await page.click(btn.x, btn.y, { holdMs: 40 });
-    await sleep(200);
+    await sleep(250);
   }
   if (s?.deathOpen) {
-    const btn = await page.getElementCenter("#sc-death-respawn");
+    const btn = (await page.getElementCenter("#btn-respawn")) || (await page.getElementCenter("#sc-death-respawn"));
     if (btn) await page.click(btn.x, btn.y, { holdMs: 40 });
     await sleep(250);
   }
@@ -227,6 +290,11 @@ async function pollForAudioEvent(page, prevEvents, { timeoutMs = 450, cuePrefix 
     await sleep(30);
   }
   return { matched: false, snap: lastSnap };
+}
+
+function getSkyLight(snap) {
+  const sl = snap?.input?.skyLight ?? snap?.fallbackPos?.skyLight ?? null;
+  return Number.isFinite(sl) ? sl : null;
 }
 
 function getBiome(snap) {
@@ -403,6 +471,51 @@ async function runPhysicalCheck(page, opts) {
  * Run the 6-phase Layer 2 endurance itinerary.
  */
 async function runEnduranceBot(opts) {
+  const rawDurationSec = Number(opts.durationSec);
+  const effectiveDurationSec = Number.isFinite(rawDurationSec) && rawDurationSec > 0 ? rawDurationSec : 0;
+  if (opts.ci && (opts.physicalCheck || effectiveDurationSec < MIN_CI_DURATION_SEC)) {
+    const preflightGate = evaluateCiDurationGate({
+      ci: true,
+      durationSec: effectiveDurationSec,
+      thirtySecondChecksExecuted: false,
+      physicalCheck: Boolean(opts.physicalCheck),
+    });
+    const report = {
+      schema: BOT_SCHEMA,
+      timestamp: new Date().toISOString(),
+      url: opts.url || null,
+      seed: opts.seed,
+      durationSec: effectiveDurationSec,
+      minCiDurationSec: MIN_CI_DURATION_SEC,
+      thirtySecondChecksExecuted: false,
+      ciDurationGatePassed: false,
+      thirtySecondChecks: {
+        minDurationSec: MIN_CI_DURATION_SEC,
+        executed: false,
+        phase5AdaptiveOstCheckExecuted: false,
+        autosaveRequired: false,
+        autosaveObservedOk: false,
+        adaptiveSwitchRequired: false,
+        adaptiveSwitchOk: false,
+      },
+      mode: opts.physicalCheck ? "physical_check" : "ci_headless",
+      subgates: {
+        ciDurationMin: { status: "FAIL", reason: preflightGate.reason },
+      },
+      diagnostics: {
+        consoleErrors: [],
+        pageErrors: [],
+        httpErrors: [],
+        cspViolations: [],
+        unintendedErrorCount: 0,
+      },
+      failureReason: preflightGate.reason,
+      overallPassed: false,
+    };
+    writeJson(opts.out, report);
+    return report;
+  }
+
   let ownServer = null;
   let targetUrl = opts.url;
   if (!targetUrl) {
@@ -413,7 +526,7 @@ async function runEnduranceBot(opts) {
     targetUrl = ownServer.gameUrl;
   }
   const normalizedUrl = normalizeUrlWithSeed(targetUrl, opts.seed);
-  const scale = opts.durationSec / 60;
+  const scale = Math.max(6, effectiveDurationSec) / 60;
   const scaledMs = (baseSec) => Math.max(400, Math.round(baseSec * 1000 * scale));
 
   const timeline = new CueTimelineRecorder({ seed: opts.seed, url: normalizedUrl });
@@ -442,6 +555,39 @@ async function runEnduranceBot(opts) {
 
   try {
     const page = await browser.openPage({ width: 1280, height: 720, installObservers: true, installHarnessHooks: true });
+    try {
+      await page.send("Network.enable", {
+        maxTotalBufferSize: 64 * 1024 * 1024,
+        maxResourceBufferSize: 32 * 1024 * 1024,
+      });
+    } catch {}
+    const browserServedAppShas = new Set();
+    const fallbackServedAppShas = new Set();
+    const pendingAppReqIds = new Set();
+    const pendingAppHashJobs = [];
+    const unsubAppResp = page.cdp.on("Network.responseReceived", (p, sid) => {
+      if (sid !== page.sessionId || !p?.response) return;
+      const url = String(p.response.url || "");
+      if (p.response.status >= 200 && p.response.status < 400 && /(?:^|\/)selunecraft_app_mbt\.mjs(?:[?#]|$)/.test(url)) {
+        pendingAppReqIds.add(p.requestId);
+      }
+    });
+    const unsubAppFin = page.cdp.on("Network.loadingFinished", (p, sid) => {
+      if (sid !== page.sessionId || !pendingAppReqIds.has(p?.requestId)) return;
+      pendingAppReqIds.delete(p.requestId);
+      const reqId = p.requestId;
+      pendingAppHashJobs.push(
+        page.send("Network.getResponseBody", { requestId: reqId }, 15000)
+          .then((res) => {
+            if (!res || typeof res.body !== "string") return;
+            const buf = res.base64Encoded ? Buffer.from(res.body, "base64") : Buffer.from(res.body, "utf8");
+            if (buf.length > 0) {
+              browserServedAppShas.add(crypto.createHash("sha256").update(buf).digest("hex"));
+            }
+          })
+          .catch(() => {})
+      );
+    });
     const webgl = await page.getWebGLInfo();
 
     // =========================================================================
@@ -450,7 +596,10 @@ async function runEnduranceBot(opts) {
     const p1Rec = timeline.startPhase("phase1_entry", null, { targetWindowSec: [0, 4] });
     timeline.beginExcluded("pre_gesture_negative_control");
     await page.navigate(normalizedUrl);
-    await page.waitForCondition("Boolean(window.__SELUNECRAFT__ && window.__SELUNECRAFT__.ready)", { timeoutMs: 20000 });
+    await page.waitForCondition(
+      "Boolean(window.__SELUNECRAFT__ && window.__SELUNECRAFT__.ready && (!document.getElementById('btn-play') || !document.getElementById('btn-play').disabled))",
+      { timeoutMs: 20000 },
+    );
     await sleep(600);
 
     const preGestureSnap = await sampleDebugSnapshot(page);
@@ -573,6 +722,9 @@ async function runEnduranceBot(opts) {
         url: normalizedUrl,
         seed: opts.seed,
         durationSec: 15,
+        minCiDurationSec: MIN_CI_DURATION_SEC,
+        thirtySecondChecksExecuted: false,
+        ciDurationGatePassed: !opts.ci,
         mode: "physical_check",
         environment: envInfo,
         evidence: {
@@ -643,14 +795,15 @@ async function runEnduranceBot(opts) {
             }
           }
         }
-        if (Number.isFinite(pos.y) && Number.isFinite(inp.skyLight)) {
-          if (pos.y < 18 && inp.skyLight > 4) {
+        const skyL = getSkyLight(snap);
+        if (Number.isFinite(pos.y) && Number.isFinite(skyL)) {
+          if (pos.y < 18 && skyL > 4) {
             sawLowOpenAir = true;
             if (a.ostActiveId === "ost_05_caverns_of_liquid_starlight") {
               lowOpenAirSelectedCaveOst = true;
             }
           }
-          if (inp.skyLight <= 4) {
+          if (skyL <= 4) {
             sawActualCave = true;
           }
         }
@@ -668,7 +821,7 @@ async function runEnduranceBot(opts) {
           z: Number.isFinite(pos.z) ? Number(pos.z.toFixed(2)) : null,
           biome: b.raw,
           effectiveBiome: b.effective,
-          skyLight: inp.skyLight ?? null,
+          skyLight: getSkyLight(snap),
           yaw: Number.isFinite(inp.yaw) ? Number(inp.yaw.toFixed(4)) : null,
           unwrappedYaw: Number.isFinite(inp.unwrappedYaw) ? Number(inp.unwrappedYaw.toFixed(4)) : null,
           pitch: Number.isFinite(inp.pitch) ? Number(inp.pitch.toFixed(4)) : null,
@@ -1218,7 +1371,8 @@ async function runEnduranceBot(opts) {
       while (performance.now() < digDeadline) {
         await sleep(100);
         const s = await sampleDebugSnapshot(page);
-        if (Number.isFinite(s?.input?.skyLight) && s.input.skyLight <= 4) {
+        const sl = getSkyLight(s);
+        if (Number.isFinite(sl) && sl <= 4) {
           sawActualCave = true;
           break;
         }
@@ -1264,7 +1418,8 @@ async function runEnduranceBot(opts) {
               await page.click(canvasCenter.x, canvasCenter.y, { button: "right", holdMs: 50 });
               await sleep(120);
               const capSnap = await sampleDebugSnapshot(page);
-              if (Number.isFinite(capSnap?.input?.skyLight) && capSnap.input.skyLight <= 4) {
+              const capSl = getSkyLight(capSnap);
+              if (Number.isFinite(capSl) && capSl <= 4) {
                 sawActualCave = true;
                 placedCap = true;
                 break;
@@ -1283,7 +1438,8 @@ async function runEnduranceBot(opts) {
         while (performance.now() < uncapDeadline) {
           await sleep(100);
           const us = await sampleDebugSnapshot(page);
-          if (Number.isFinite(us?.input?.skyLight) && us.input.skyLight >= 14) break;
+          const usl = getSkyLight(us);
+          if (Number.isFinite(usl) && usl >= 14) break;
         }
         await page.mouseUp(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 0 });
       }
@@ -1369,12 +1525,12 @@ async function runEnduranceBot(opts) {
     const invOpenSnap = await sampleDebugSnapshot(page);
     const inventoryOpened = Boolean(invOpenSnap?.isContainerOpen);
     const craftAttempted = await page.evalJs(`(() => {
-      const btn = document.querySelector("#inv-craft-output, .craft-recipe-btn:not([disabled]), [data-craft-recipe]:not([disabled])");
+      const btn = document.querySelector("#inv-craft-out, #inv-craft-output, .craft-recipe-btn:not([disabled]), [data-craft-recipe]:not([disabled])");
       return Boolean(btn);
     })()`);
     if (craftAttempted) {
       try {
-        await page.clickSelector("#inv-craft-output, .craft-recipe-btn:not([disabled]), [data-craft-recipe]:not([disabled])");
+        await page.clickSelector("#inv-craft-out, #inv-craft-output, .craft-recipe-btn:not([disabled]), [data-craft-recipe]:not([disabled])");
         await sleep(180);
       } catch {
         // non-fatal if recipe had no ingredients
@@ -1481,7 +1637,8 @@ async function runEnduranceBot(opts) {
     // 5d. Verify adaptive Day->Night OST transition commits & completes its 4.0 s dual-deck crossfade
     //     (KeyT flipped Day->Night in 5a; holding Night past 6 s confirmation triggers ost_08_astral_midnight).
     let p5EndSnap = await sampleDebugSnapshot(page);
-    if (opts.durationSec >= 30 && ((p5EndSnap?.audio?.ostSwitchCount ?? 0) < 1 || (p5EndSnap?.audio?.ostCrossfadeHistory?.length ?? 0) < 1)) {
+    const phase5AdaptiveOstCheckExecuted = effectiveDurationSec >= MIN_CI_DURATION_SEC;
+    if (phase5AdaptiveOstCheckExecuted && ((p5EndSnap?.audio?.ostSwitchCount ?? 0) < 1 || (p5EndSnap?.audio?.ostCrossfadeHistory?.length ?? 0) < 1)) {
       const ostWaitDeadline = performance.now() + 8000;
       while (performance.now() < ostWaitDeadline) {
         await sleep(300);
@@ -1521,8 +1678,9 @@ async function runEnduranceBot(opts) {
     //     (or canvas if button hidden), then hold W + monotonic full >= 2*pi sweep while natively locked.
     //     Each pass sweeps x = 80 -> 1160 in +60 px steps (2.376 rad), followed by a single -1080 px
     //     cursor reset rejected cleanly by the |dx| > 600 px warp guard so unwrapped yaw accumulates >= 2*pi!
-    if ((p6StartSnap?.input?.lockCooldownMsRemaining ?? 0) > 0) {
-      await sleep(Math.min(1400, p6StartSnap.input.lockCooldownMsRemaining + 80));
+    const p6CooldownMs = p6StartSnap?.input?.lockCooldownMsRemaining ?? p6StartSnap?.input?.escapeCooldownMs ?? 0;
+    if (p6CooldownMs > 0) {
+      await sleep(Math.min(1400, p6CooldownMs + 80));
     }
     const lockBtnBox = await page.getElementCenter("#btn-lock-mouse");
     if (lockBtnBox) {
@@ -1749,7 +1907,7 @@ async function runEnduranceBot(opts) {
       over33_3PctMax: 1.0,
       saveDomMaxMs: 8.0,
     };
-    const autosaveRequired = opts.durationSec >= 30;
+    const autosaveRequired = effectiveDurationSec >= MIN_CI_DURATION_SEC;
     const autosaveObservedOk = !autosaveRequired || (
       autosaveSliceCount >= 1 &&
       maxCombinedSaveDomMs > 0 &&
@@ -1827,9 +1985,21 @@ async function runEnduranceBot(opts) {
       (cameraStats.pitchWithinBounds !== false) &&
       (cameraStats.yawWithin1e4 !== false);
 
-    const adaptiveSwitchRequired = opts.durationSec >= 30;
+    const adaptiveSwitchRequired = effectiveDurationSec >= MIN_CI_DURATION_SEC;
     const ostSwitchCountFinal = Number(finalSnap?.audio?.ostSwitchCount ?? 0);
     const adaptiveSwitchOk = !adaptiveSwitchRequired || (ostSwitchCountFinal >= 1 && ostActiveIdsSeen.size >= 2);
+    const thirtySecondChecksExecuted = Boolean(
+      effectiveDurationSec >= MIN_CI_DURATION_SEC &&
+      phase5AdaptiveOstCheckExecuted &&
+      autosaveRequired &&
+      adaptiveSwitchRequired,
+    );
+    const ciDurationGate = evaluateCiDurationGate({
+      ci: Boolean(opts.ci),
+      durationSec: effectiveDurationSec,
+      thirtySecondChecksExecuted,
+      physicalCheck: false,
+    });
 
     const inPageAudioPassed =
       preGestureNegativeControl.passed &&
@@ -1873,6 +2043,10 @@ async function runEnduranceBot(opts) {
     };
 
     const subgates = {
+      ciDurationMin: {
+        status: ciDurationGate.passed ? "PASS" : "FAIL",
+        reason: ciDurationGate.reason,
+      },
       gpuPacing: { status: framePacing.status, reason: framePacing.reason },
       actualPointerLock: {
         status: actualPointerLockStatus,
@@ -1882,7 +2056,38 @@ async function runEnduranceBot(opts) {
       },
     };
 
+    await Promise.allSettled(pendingAppHashJobs);
+    unsubAppResp();
+    unsubAppFin();
+    const fetchedModuleUrls = Array.isArray(diagnostics?.fetchedModuleUrls) ? diagnostics.fetchedModuleUrls : [];
+    const expectedAppBundleFetched = fetchedModuleUrls.some((u) => /(?:^|\/)selunecraft_app_mbt\.mjs(?:$|\?)/.test(String(u)));
+    if (browserServedAppShas.size === 0) {
+      const appUrl = fetchedModuleUrls.find((u) => /(?:^|\/)selunecraft_app_mbt\.mjs(?:[?#]|$)/.test(String(u)));
+      if (appUrl) {
+        try {
+          const resp = await fetch(appUrl, { cache: "no-store" });
+          if (resp.ok) {
+            const buf = Buffer.from(await resp.arrayBuffer());
+            if (buf.length > 0) {
+              fallbackServedAppShas.add(crypto.createHash("sha256").update(buf).digest("hex"));
+            }
+          }
+        } catch {}
+      }
+    }
+    const servedAppSha256Source =
+      browserServedAppShas.size === 1
+        ? "browser_response"
+        : (browserServedAppShas.size === 0 && fallbackServedAppShas.size === 1 ? "http_fallback" : null);
+    const servedAppSha256 =
+      servedAppSha256Source === "browser_response"
+        ? Array.from(browserServedAppShas)[0]
+        : (servedAppSha256Source === "http_fallback" ? Array.from(fallbackServedAppShas)[0] : null);
+
     const overallPassed =
+      ciDurationGate.passed &&
+      expectedAppBundleFetched &&
+      Boolean(servedAppSha256) &&
       trustedInputPassed &&
       inPageAudioPassed &&
       unintendedErrorCount === 0 &&
@@ -1892,10 +2097,31 @@ async function runEnduranceBot(opts) {
     const report = {
       schema: BOT_SCHEMA,
       timestamp: new Date().toISOString(),
+      servedAppSha256,
+      servedAppSha256Source,
       url: normalizedUrl,
       seed: opts.seed,
-      durationSec: opts.durationSec,
+      durationSec: effectiveDurationSec,
+      minCiDurationSec: MIN_CI_DURATION_SEC,
+      thirtySecondChecksExecuted,
+      ciDurationGatePassed: ciDurationGate.passed,
+      thirtySecondChecks: {
+        minDurationSec: MIN_CI_DURATION_SEC,
+        executed: thirtySecondChecksExecuted,
+        phase5AdaptiveOstCheckExecuted,
+        autosaveRequired,
+        autosaveObservedOk,
+        adaptiveSwitchRequired,
+        adaptiveSwitchOk,
+      },
       mode: opts.headless ? "ci_headless" : "headed_wayland_gpu",
+      fetchedModules: {
+        expected: "selunecraft_app_mbt.mjs",
+        fetched: expectedAppBundleFetched,
+        servedAppSha256,
+        servedAppSha256Source,
+        urls: fetchedModuleUrls,
+      },
       environment: {
         ...browser.getEnvironmentInfo(),
         webglRenderer: webgl.renderer,
@@ -2003,4 +2229,4 @@ if (isMain) {
   }
 }
 
-export { runEnduranceBot };
+export { runEnduranceBot, parseArgs, evaluateCiDurationGate, MIN_CI_DURATION_SEC };

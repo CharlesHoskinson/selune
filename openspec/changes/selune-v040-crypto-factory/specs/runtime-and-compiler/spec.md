@@ -2,7 +2,7 @@
 
 ## ADDED Requirements
 
-### Requirement SCR-003: Native secret storage
+### Requirement: SCR-003 Native secret storage
 
 When a secret allocation closes, its native storage owner SHALL erase it before reuse or release.
 
@@ -20,7 +20,7 @@ When a secret allocation closes, its native storage owner SHALL erase it before 
 
 The blinded native signing path also meets CFP-003 before release.
 
-### Requirement SCR-005: Fixed limb layout
+### Requirement: SCR-005 Fixed limb layout
 
 The compiler SHALL preserve the specified unboxed layout of fixed-length limb values on supported targets.
 
@@ -42,7 +42,7 @@ The compiler SHALL preserve the specified unboxed layout of fixed-length limb va
 - **WHEN** the release checks emitted object layout and boundary calls
 - **THEN** missing unboxed layout or a changed size, alignment or offset rejects the candidate
 
-### Requirement SCR-006: Scalar and vector parity
+### Requirement: SCR-006 Scalar and vector parity
 
 Every enabled SIMD kernel SHALL return the same result as the scalar implementation for identical inputs.
 
@@ -58,7 +58,7 @@ Every enabled SIMD kernel SHALL return the same result as the scalar implementat
 - **WHEN** the differential test exercises cross-lane boundary inputs
 - **THEN** the parity gate rejects the backend
 
-### Requirement SCR-011: Machine arithmetic conditions
+### Requirement: SCR-011 Machine arithmetic conditions
 
 The compiler SHALL generate verification conditions for the specified machine arithmetic operations.
 
@@ -74,7 +74,7 @@ The compiler SHALL generate verification conditions for the specified machine ar
 - **WHEN** the release evaluates the compiler claims
 - **THEN** the release rejects the candidate for that scope
 
-### Requirement SCR-012: Bounded parser conditions
+### Requirement: SCR-012 Bounded parser conditions
 
 The compiler SHALL expose slice, endian and loop semantics needed to verify bounded byte parsers.
 

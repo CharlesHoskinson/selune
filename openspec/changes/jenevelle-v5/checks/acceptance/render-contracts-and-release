@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$HOME/.moon/bin:$HOME/.elan/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
+export LC_ALL=C TZ=UTC
+
+if [[ $# -ne 1 ]]; then
+  printf 'Usage: %s SWB5-121..SWB5-127\n' "$0" >&2
+  exit 64
+fi
+REQ="$1"
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
+QA_DIR="$REPO_ROOT/tools/jenevelle-v5-qa"
+JENEVELLE_DIR="$REPO_ROOT/libs/jenevelle"
+
+run_capped() {
+  if [[ "${SELUNE_NO_SCOPE:-0}" != "1" ]] && command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- \
+      env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 "$@"
+  else
+    env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 "$@"
+  fi
+}
+
+case "$REQ" in
+  SWB5-124)
+    # Mandatory Brotli q11/w22 closure + live browser cold-request vs graph + positive & negative controls (`SPEC-R1-M05`)
+    run_capped node "$QA_DIR/loader-budget.mjs" --check SWB5-124 --with-browser
+    CHECK_SCRATCH="/home/charl/.cache/ai-scratch/v5-check-swb5-124-$$"
+    trap 'rm -rf "${CHECK_SCRATCH:?}"' EXIT
+    mkdir -p "$CHECK_SCRATCH"
+    (
+      cd "$JENEVELLE_DIR"
+      run_capped moon test --frozen --deny-warn --target js --target-dir "$CHECK_SCRATCH" -p hoskinson/jenevelle/v5_browser
+    )
+    ;;
+  SWB5-123|SWB5-125|SWB5-127)
+    # Real positive & negative controls for semantic startup, accessibility, and byte-verified evidence-tier gate
+    run_capped node "$QA_DIR/integration/run-wave2-checks.mjs" --check "$REQ"
+    ;;
+  SWB5-121|SWB5-122)
+    N02_RUNNER="$QA_DIR/shader/run-shader-req.mjs"
+    if [[ -f "$N02_RUNNER" ]]; then
+      run_capped node "$N02_RUNNER" --check "$REQ"
+    else
+      printf 'verdict=unknown requirement=%s capability=render-contracts-and-release tier=L0 reason=due_at_wave_2_n02_shader_abi runner=%s\n' "$REQ" "$N02_RUNNER" >&2
+      exit 69
+    fi
+    ;;
+  SWB5-126)
+    N09_RUNNER="$QA_DIR/proofs/verify-swb5-126.sh"
+    if [[ -f "$N09_RUNNER" ]]; then
+      run_capped bash "$N09_RUNNER"
+    else
+      printf 'verdict=unknown requirement=%s capability=render-contracts-and-release tier=L0 reason=due_at_wave_3_n09_merge_gate runner=%s\n' "$REQ" "$N09_RUNNER" >&2
+      exit 69
+    fi
+    ;;
+  *)
+    printf 'verdict=failed requirement=%s capability=render-contracts-and-release tier=L0 reason=unknown_requirement_id\n' "$REQ" >&2
+    exit 64
+    ;;
+esac

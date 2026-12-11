@@ -1,0 +1,255 @@
+{
+  "schema": "jenevelle-v5-worker-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 1,
+  "task_id": "N02-A",
+  "cell_id": "worker-02",
+  "worker_role": "N02",
+  "priority": "Q1",
+  "generated_utc": "2026-12-07T04:09:27Z",
+  "git_branch": "jenevelle-v5-dev",
+  "git_commit": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "verdict": "passed",
+  "evidence_tier": "L0",
+  "scope_note": "Wave 1 N02-A interface freeze for hoskinson/jenevelle/v5_shader: canonical 256 B little-endian all-vec4 material UBO (offsets 0..240), 48 B UV table entry (max 14 entries = 672 B at WGSL group 1 binding 1 / GLSL point 5; material UBO at group 1 binding 0 / GLSL point 4), 80 B light record (5 vec4), logical groups 0..3, <=16 fragment texture/sampler unit budget table with 3 mixed packing rules and SPEC-R2-L01 SSAO unit 15 in opaque variants (mutually exclusive with opaque snapshot in foreground transmissive/blended passes), explicit WebGPU [0,1] vs WebGL2 [-1,1] clip-space Z projections, depth clear/compare/reconstruction, render-target V-flip, cube-face directions (+X,-X,+Y,-Y,+Z,-Z), and shadow depth formats (depth32float vs DEPTH_COMPONENT24).",
+  "spec_rulings_applied": [
+    "SPEC-R2-L01"
+  ],
+  "requirements_covered": [
+    "SWB5-009",
+    "SWB5-011",
+    "SWB5-012",
+    "SWB5-029",
+    "SWB5-121",
+    "SWB5-122"
+  ],
+  "downstream_consumers": [
+    "N01-B",
+    "N02-B",
+    "N03-B",
+    "N04-B",
+    "N05-B",
+    "N07-B",
+    "N09-B",
+    "N10-B"
+  ],
+  "exclusive_write_grants": [
+    "libs/jenevelle/v5_shader/",
+    "tools/jenevelle-v5-qa/shader/",
+    "receipts/jenevelle-v5/n02/"
+  ],
+  "frozen_abi_digests": {
+    "abi_descriptor_json": {
+      "path": "tools/jenevelle-v5-qa/shader/abi-descriptor.json",
+      "sha256": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146"
+    },
+    "abi_vectors_json": {
+      "path": "tools/jenevelle-v5-qa/shader/abi-vectors.json",
+      "sha256": "48a3db5e3a3e1a2dde4ef4fc47b364f55239e099b1205b48de39c6d580494f1c"
+    },
+    "pkg_generated_mbti": {
+      "path": "libs/jenevelle/v5_shader/pkg.generated.mbti",
+      "sha256": "c6f855df2766500dd251e19b499a6947e878497eb54fa7714ceccca4eb0e6097"
+    }
+  },
+  "package_artifacts": [
+    {
+      "path": "libs/jenevelle/v5_shader/moon.pkg",
+      "sha256": "6d40bfd2b1bee70158d3f02cd823f12ea830a0c893f76c72a06c2468fe31927f"
+    },
+    {
+      "path": "libs/jenevelle/v5_shader/abi.mbt",
+      "sha256": "d869cf77fa3082ed3a189e7d2da865ca6b2b46d8a2aaf2a65747d0ee5c9821d8"
+    },
+    {
+      "path": "libs/jenevelle/v5_shader/unit_budget.mbt",
+      "sha256": "ef1fc308101f0bf67cb3744ac5d2c17f1eb99226cbb4a0b00c5fcdf03d4954dd"
+    },
+    {
+      "path": "libs/jenevelle/v5_shader/conventions.mbt",
+      "sha256": "2dcea60d0b4538e24f09acf328b4b2baaafa0b61748bd84e87d2a07440cc2489"
+    },
+    {
+      "path": "libs/jenevelle/v5_shader/v5_shader_wbtest.mbt",
+      "sha256": "3c07a67356ae501610515ddb552231921f64a6e0d119899f7cad8caeb72a9a95"
+    },
+    {
+      "path": "libs/jenevelle/v5_shader/pkg.generated.mbti",
+      "sha256": "c6f855df2766500dd251e19b499a6947e878497eb54fa7714ceccca4eb0e6097"
+    }
+  ],
+  "golden_binary_vector_digests": {
+    "mat_default_pbr_256b": "e0e32d7c5d93c0ef2f0416b55ee0ad765dae81a09154fe78ee204ca1640ee699",
+    "mat_full_nonzero_extended_256b": "05ef3fcbd2251bdc12556a7f7cd8959b8859bfdb15b9a0bb0534bd03e5bc62fb",
+    "mat_infinite_attenuation_256b": "85e0c222d3aa1c2a32113505cddb7106f7d58394271317173fb83c584419065d",
+    "uv_table_14_entries_672b": "42cdc957d79a7a84daece234a3b5493c8e48a403fc75047da71503c5ab1dd2c4",
+    "light_spot_80b": "ca62179b35a018a2056dccf637a913f6d66cfa8a05a5cb9c2cbffb7fbc29636c"
+  },
+  "toolchain": {
+    "moon": "0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "memory_cap": "5G RAM / 2G swap via systemd-run --user --scope"
+  },
+  "verification_matrix": {
+    "js": {
+      "moon_check_frozen_deny_warn": "passed",
+      "moon_test_frozen_deny_warn": "passed",
+      "tests_total": 11,
+      "tests_passed": 11,
+      "tests_failed": 0,
+      "mbti_parity": "passed"
+    },
+    "native": {
+      "moon_check_frozen_deny_warn": "passed",
+      "moon_test_frozen_deny_warn": "passed",
+      "tests_total": 11,
+      "tests_passed": 11,
+      "tests_failed": 0,
+      "mbti_parity": "passed"
+    },
+    "wasm-gc": {
+      "moon_check_frozen_deny_warn": "passed",
+      "moon_test_frozen_deny_warn": "passed",
+      "tests_total": 11,
+      "tests_passed": 11,
+      "tests_failed": 0,
+      "mbti_parity": "passed"
+    }
+  },
+  "positive_controls": [
+    {
+      "id": "pos_material_ubo_256b_canonical_and_extended",
+      "requirement": "SWB5-011",
+      "description": "Default, extended nonzero, and infinite-attenuation 256 B material UBOs pack and round-trip with exact zero reserved lanes and bit-exact SHA-256 agreement across Node DataView, JS, native, and WasmGC",
+      "verdict": "passed"
+    },
+    {
+      "id": "pos_uv_table_14_entries_672b_and_trs",
+      "requirement": "SWB5-011",
+      "description": "14-entry 672 B UV table (48 B entries, aligned dynamic stride 768 B at 256 B alignment) and KHR_texture_transform offset + R(rotation) * (scale * uv) verified",
+      "verdict": "passed"
+    },
+    {
+      "id": "pos_light_record_80b",
+      "requirement": "SWB5-121",
+      "description": "80 B 5-vec4 spot light record packs and round-trips with zero reserved offsets 52..63 and bit-exact SHA-256",
+      "verdict": "passed"
+    },
+    {
+      "id": "pos_reflected_abi_and_groups_0_to_3",
+      "requirement": "SWB5-121",
+      "description": "Canonical reflected WGSL (group 1 binding 0/1) and GLSL (UBO points 4/5) descriptor, 16 material field offsets, absent sentinel 0xFFFFFFFF, and 256 B dynamic alignment pass",
+      "verdict": "passed"
+    },
+    {
+      "id": "pos_fragment_unit_budget_all_9_variants_incl_spec_r2_l01",
+      "requirement": "SWB5-012",
+      "description": "All 9 fragment variants (Unlit=1, CoreMR=9, CoreMR+SSAO=10, Clearcoat+Sheen=14, Clearcoat+Sheen+SSAO=15, Mixed12->11+OpaqueSnapshot=16, ExtMixed14->11+OpaqueSnapshot=16, ExtOpaque+SSAO=16, Post/SSAO=4) pass both WebGPU and WebGL2 <=16 limits with SPEC-R2-L01 unit 15 policy",
+      "verdict": "passed"
+    },
+    {
+      "id": "pos_mixed_channel_packing_3_rules",
+      "requirement": "SWB5-012",
+      "description": "AO->MR_R (linear), sheen roughness->sheen color A (sRGB RGB only), and specular factor->specular color A (sRGB RGB only) pass compatibility and digest pin checks",
+      "verdict": "passed"
+    },
+    {
+      "id": "pos_backend_conventions_projection_depth_vflip_cube_shadow",
+      "requirement": "SWB5-122",
+      "description": "WebGPU [0,1] == M_gl_to_wgpu * WebGL2 [-1,1] for perspective & orthographic projections, equal window depth at midpoint (0.525), exact-once GL RT V-flip vs untouched material UVs, 6 cube faces + 4 seam adjacencies, depth32float vs DEPTH_COMPONENT24",
+      "verdict": "passed"
+    },
+    {
+      "id": "pos_material_binding_cache_identity",
+      "requirement": "SWB5-012",
+      "description": "Identical MaterialBindingCacheKey produces identical 64-hex SHA-256 digest; distinct sampler or device generation produces distinct digest",
+      "verdict": "passed"
+    }
+  ],
+  "negative_controls": [
+    {
+      "id": "neg_material_nonzero_reserved_padding",
+      "requirement": "SWB5-011",
+      "fault_injected": "Nonzero byte at reserved offsets 124, 200, 208, and 252",
+      "observed_refusal": "NonZeroReservedPadding",
+      "verdict": "passed"
+    },
+    {
+      "id": "neg_material_invalid_slot_infinite_conflict_nan",
+      "requirement": "SWB5-011",
+      "fault_injected": "Local slot index 14, nonzero finite attenuation with infinite flag, NaN float",
+      "observed_refusal": "InvalidSlotIndex / InconsistentInfiniteAttenuation / NonFiniteFloat",
+      "verdict": "passed"
+    },
+    {
+      "id": "neg_uv_table_15_entries_and_rt_flip_flag",
+      "requirement": "SWB5-011",
+      "fault_injected": "15th UV table entry (>14), UV_ENC_RENDER_TARGET_V_FLIP_GL on material UV, unit 16 reference",
+      "observed_refusal": "UvTableOverflow / MaterialUvFlipForbidden / InvalidUnitReference",
+      "verdict": "passed"
+    },
+    {
+      "id": "neg_reflected_offset_sentinel_alignment_binding",
+      "requirement": "SWB5-121",
+      "fault_injected": "Shifted pbr_params offset (32->36), sentinel 0, unaligned dynamic offset 128, wrong GLSL UV binding 6",
+      "observed_refusal": "ReflectedOffsetMismatch / SentinelMismatch / UnalignedDynamicOffset / ReflectedBindingMismatch",
+      "verdict": "passed"
+    },
+    {
+      "id": "neg_unit_budget_over_16_duplicate_sampler_texture_oob_shadow_filter",
+      "requirement": "SWB5-012",
+      "fault_injected": "17 fragment bindings, duplicate sampler index 0, duplicate texture unit 1, unit index 16, Filtering sampler on unit 14 shadow array, 5 post pass units, observed GL limit 8",
+      "observed_refusal": "TextureBudgetExceeded / DuplicateSamplerUnit / DuplicateTextureUnit / UnitIndexOutOfRange / ShadowSamplerMustBeComparison / PostPassUnitBudgetExceeded / ObservedLimitBelowPortableCap",
+      "verdict": "passed"
+    },
+    {
+      "id": "neg_spec_r2_l01_unit15_cross_domain_collision",
+      "requirement": "SWB5-012",
+      "fault_injected": "SSAO bound on unit 15 in TransmissiveOrBlended pass; OpaqueSnapshot bound on unit 15 in OpaqueOrMasked pass",
+      "observed_refusal": "Unit15PolicyViolation",
+      "verdict": "passed"
+    },
+    {
+      "id": "neg_packing_incompatible_uv_and_srgb",
+      "requirement": "SWB5-012",
+      "fault_injected": "Mismatched uv_set and sRGB AO channel on AO->MR_R packing",
+      "observed_refusal": "IncompatiblePacking",
+      "verdict": "passed"
+    },
+    {
+      "id": "neg_conventions_gl_projection_on_webgpu_and_extra_v_flip",
+      "requirement": "SWB5-122",
+      "fault_injected": "WebGL2 [-1,1] projection applied on WebGPU at z=-0.75 (z_ndc=-0.3 < 0); extra V-flip on WebGL2 render target at canonical v=0.25",
+      "observed_refusal": "WrongClipZConvention / ExtraRenderTargetVFlip",
+      "verdict": "passed"
+    }
+  ],
+  "observed_stage_limits_profiles": {
+    "webgpu": {
+      "maxSampledTexturesPerShaderStage": 16,
+      "maxSamplersPerShaderStage": 16,
+      "MAX_TEXTURE_IMAGE_UNITS": null,
+      "null_reason": "MAX_TEXTURE_IMAGE_UNITS is a WebGL2-only parameter unavailable in WebGPU"
+    },
+    "webgl2": {
+      "maxSampledTexturesPerShaderStage": null,
+      "maxSamplersPerShaderStage": null,
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "null_reason": "maxSampledTexturesPerShaderStage and maxSamplersPerShaderStage are WebGPU-only limits unavailable in WebGL2"
+    }
+  },
+  "scratch_cleanup": {
+    "scratch_dir": "/home/charl/.cache/ai-scratch/v5-w1-n02",
+    "freed_kib": 47568,
+    "freed_mib": 46.45,
+    "cleaned": true
+  },
+  "hygiene": {
+    "py_files_added": 0,
+    "moon_pkg_json_count": 0,
+    "ai_attribution_lines": 0,
+    "wd_attr_002_hits": 0,
+    "out_of_grant_writes": 0
+  }
+}

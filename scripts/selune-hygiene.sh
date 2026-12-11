@@ -183,7 +183,7 @@ if [ "$SKIP_MARS" -eq 0 ]; then
   elif git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     while IFS= read -r m; do
       [ -n "$m" ] && [ -f "$REPO_ROOT/$m" ] && MARS_LEDGERS+=("$m")
-    done < <(git -C "$REPO_ROOT" ls-files '*.mars' | LC_ALL=C sort)
+    done < <(git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard '*.mars' | LC_ALL=C sort -u)
   else
     while IFS= read -r m; do
       [ -n "$m" ] && MARS_LEDGERS+=("${m#"$REPO_ROOT"/}")

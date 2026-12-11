@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Gap MB5 — Reproducible SelûneCraft Web & Launcher Build Script (pure bash, zero Python)
+# SelûneCraft v3 Zero-JS Reproducible Web & Launcher Build Script (pure bash, zero Python)
 #
 # Builds:
-#   1. src/web      --target js --release      -> games/selunecraft/web/selunecraft_mbt.mjs
-#   2. src/web      --target wasm-gc --release -> games/selunecraft/web/selunecraft_wasm_gc.wasm
-#   3. src/launcher --target js --release      -> games/selunecraft/launcher_mbt.mjs & site/launcher_mbt.mjs
-# Mirrors web/ bundles & assets -> site/play/ (preserving site/play/index.html docs link),
-# runs `node --check` on every JS/MJS module, validates Wasm magic header & byte parity,
-# and prints exact byte sizes and SHA-256 digests.
+#   0. libs/jenevelle/codegen/cli --abi-v3 -> selune_wasm_gc_bridge_v3.mjs (Brotli q11/w22 <= 16,384 B)
+#   1. src/web                 --target js / wasm-gc      -> selunecraft_mbt.mjs, selunecraft_wasm_gc.wasm
+#   2. src/web_v3/app          --target js / wasm-gc      -> selunecraft_app_mbt.mjs, selunecraft_app_wasm_gc.wasm
+#   3. src/web_v3/worker_entry --target js / wasm-gc      -> selunecraft_worker_mbt.mjs, selunecraft_worker_wasm_gc.wasm
+#   4. src/launcher            --target js                -> games/selunecraft/launcher_mbt.mjs & site/launcher_mbt.mjs
+#   5. Dual HTML shells: index.html (JS CSP without wasm-unsafe-eval) + index_wasm_gc.html (Wasm-GC CSP with wasm-unsafe-eval)
+#      + generated selunecraft_loader_v3.mjs (instantiates selunecraft_app_wasm_gc.wasm via selune_wasm_gc_bridge_v3.mjs)
+# Mirrors web/ bundles, HTML shells, styles.css, audio/, & assets/models/ -> site/play/ byte-for-byte (SWB3-072).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+JENEVELLE_DIR="${REPO_ROOT}/libs/jenevelle"
 WEB_DIR="${SCRIPT_DIR}/web"
 SITE_DIR="${REPO_ROOT}/site"
 SITE_PLAY_DIR="${SITE_DIR}/play"
@@ -26,39 +29,64 @@ if ! command -v moon >/dev/null 2>&1; then
   fi
 fi
 
-for cmd in moon node sha256sum cmp sed od; do
+for cmd in moon node sha256sum cmp od; do
   if ! command -v "${cmd}" >/dev/null 2>&1; then
     echo "ERROR: required tool '${cmd}' not found on PATH" >&2
     exit 1
   fi
 done
 
-echo "=== [1/5] Building MoonBit release artifacts in ${SCRIPT_DIR} ==="
+echo "=== [1/5] Generating Jenevelle v3 ABI bridge & building MoonBit release artifacts ==="
+(
+  cd "${JENEVELLE_DIR}"
+  moon run --frozen --target js codegen/cli -- --abi-v3
+)
 (
   cd "${SCRIPT_DIR}"
-  moon build --target js --release --deny-warn src/web
-  moon build --target wasm-gc --release --deny-warn src/web
-  moon build --target js --release --deny-warn src/launcher
+  moon build --frozen --target js --release --deny-warn src/web
+  moon build --frozen --target wasm-gc --release --deny-warn src/web
+  moon build --frozen --target js --release --deny-warn src/web_v3/app
+  moon build --frozen --target wasm-gc --release --deny-warn src/web_v3/app
+  moon build --frozen --target js --release --deny-warn src/web_v3/worker_entry
+  moon build --frozen --target wasm-gc --release --deny-warn src/web_v3/worker_entry
+  moon build --frozen --target js --release --deny-warn src/launcher
 )
 
+GENERATED_GLUE_V3="${JENEVELLE_DIR}/wasm_bridge/glue/selune_wasm_gc_bridge_v3.mjs"
 if [[ -f "${SCRIPT_DIR}/moon.work" ]]; then
   BUILT_WEB_JS="${SCRIPT_DIR}/_build/js/release/build/hoskinson/selunecraft/src/web/web.js"
   BUILT_WEB_WASM="${SCRIPT_DIR}/_build/wasm-gc/release/build/hoskinson/selunecraft/src/web/web.wasm"
+  BUILT_APP_JS="${SCRIPT_DIR}/_build/js/release/build/hoskinson/selunecraft/src/web_v3/app/app.js"
+  BUILT_APP_WASM="${SCRIPT_DIR}/_build/wasm-gc/release/build/hoskinson/selunecraft/src/web_v3/app/app.wasm"
+  BUILT_WORKER_JS="${SCRIPT_DIR}/_build/js/release/build/hoskinson/selunecraft/src/web_v3/worker_entry/worker_entry.js"
+  BUILT_WORKER_WASM="${SCRIPT_DIR}/_build/wasm-gc/release/build/hoskinson/selunecraft/src/web_v3/worker_entry/worker_entry.wasm"
   BUILT_LAUNCHER_JS="${SCRIPT_DIR}/_build/js/release/build/hoskinson/selunecraft/src/launcher/launcher.js"
 else
   BUILT_WEB_JS="${SCRIPT_DIR}/_build/js/release/build/src/web/web.js"
   BUILT_WEB_WASM="${SCRIPT_DIR}/_build/wasm-gc/release/build/src/web/web.wasm"
+  BUILT_APP_JS="${SCRIPT_DIR}/_build/js/release/build/src/web_v3/app/app.js"
+  BUILT_APP_WASM="${SCRIPT_DIR}/_build/wasm-gc/release/build/src/web_v3/app/app.wasm"
+  BUILT_WORKER_JS="${SCRIPT_DIR}/_build/js/release/build/src/web_v3/worker_entry/worker_entry.js"
+  BUILT_WORKER_WASM="${SCRIPT_DIR}/_build/wasm-gc/release/build/src/web_v3/worker_entry/worker_entry.wasm"
   BUILT_LAUNCHER_JS="${SCRIPT_DIR}/_build/js/release/build/src/launcher/launcher.js"
 fi
 
-for built in "${BUILT_WEB_JS}" "${BUILT_WEB_WASM}" "${BUILT_LAUNCHER_JS}"; do
+for built in \
+  "${GENERATED_GLUE_V3}" \
+  "${BUILT_WEB_JS}" \
+  "${BUILT_WEB_WASM}" \
+  "${BUILT_APP_JS}" \
+  "${BUILT_APP_WASM}" \
+  "${BUILT_WORKER_JS}" \
+  "${BUILT_WORKER_WASM}" \
+  "${BUILT_LAUNCHER_JS}"; do
   if [[ ! -s "${built}" ]]; then
     echo "ERROR: expected build output missing or empty: ${built}" >&2
     exit 1
   fi
 done
 
-echo "=== [2/5] Staging & validating outputs before installing release tree (Audit3 P2-2) ==="
+echo "=== [2/5] Staging & validating outputs before installing release tree ==="
 mkdir -p "${WEB_DIR}" "${SITE_DIR}" "${SITE_PLAY_DIR}"
 STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/selunecraft-build-web.XXXXXX")"
 trap 'rm -rf "${STAGE_DIR:?}"' EXIT
@@ -67,20 +95,43 @@ mkdir -p "${STAGE_DIR}/web" "${STAGE_DIR}/site/play"
 
 cp -f "${BUILT_WEB_JS}" "${STAGE_DIR}/web/selunecraft_mbt.mjs"
 cp -f "${BUILT_WEB_WASM}" "${STAGE_DIR}/web/selunecraft_wasm_gc.wasm"
+cp -f "${BUILT_APP_JS}" "${STAGE_DIR}/web/selunecraft_app_mbt.mjs"
+cp -f "${BUILT_APP_WASM}" "${STAGE_DIR}/web/selunecraft_app_wasm_gc.wasm"
+cp -f "${BUILT_WORKER_JS}" "${STAGE_DIR}/web/selunecraft_worker_mbt.mjs"
+cp -f "${BUILT_WORKER_WASM}" "${STAGE_DIR}/web/selunecraft_worker_wasm_gc.wasm"
+cp -f "${GENERATED_GLUE_V3}" "${STAGE_DIR}/web/selune_wasm_gc_bridge_v3.mjs"
 cp -f "${BUILT_LAUNCHER_JS}" "${STAGE_DIR}/launcher_mbt.mjs"
+
+APP_V_TAG="$(sha256sum "${STAGE_DIR}/web/selunecraft_app_mbt.mjs" | cut -c1-8)"
+CSS_V_TAG="$(sha256sum "${WEB_DIR}/styles.css" | cut -c1-8)"
+
+# Deterministically emit the minimal Wasm-GC ABI v3 Handshake Preview loader via codegen/cli (zero heredoc JS)
+(
+  cd "${JENEVELLE_DIR}"
+  moon run --frozen --target js codegen/cli -- \
+    --abi-v3-loader \
+    "${STAGE_DIR}/web/selunecraft_loader_v3.mjs" \
+    "./selune_wasm_gc_bridge_v3.mjs?v=${APP_V_TAG}" \
+    "./selunecraft_app_wasm_gc.wasm?v=${APP_V_TAG}" \
+    "./selunecraft_app_mbt.mjs?v=${APP_V_TAG}" \
+    "selune_app_wasm_gc_boot"
+)
 
 MIRROR_FILES=(
   selunecraft_mbt.mjs
   selunecraft_wasm_gc.wasm
-  atlas.js
-  audio.js
-  webgl.js
-  ui.js
-  main.js
+  selunecraft_app_mbt.mjs
+  selunecraft_app_wasm_gc.wasm
+  selunecraft_worker_mbt.mjs
+  selunecraft_worker_wasm_gc.wasm
+  selune_wasm_gc_bridge_v3.mjs
+  selunecraft_loader_v3.mjs
   styles.css
+  index.html
+  index_wasm_gc.html
 )
 
-for f in atlas.js audio.js webgl.js ui.js main.js styles.css; do
+for f in styles.css index.html; do
   if [[ ! -s "${WEB_DIR}/${f}" ]]; then
     echo "ERROR: missing required web asset: ${WEB_DIR}/${f}" >&2
     exit 1
@@ -88,49 +139,100 @@ for f in atlas.js audio.js webgl.js ui.js main.js styles.css; do
   cp -f "${WEB_DIR}/${f}" "${STAGE_DIR}/web/${f}"
 done
 
-# Mirror web/index.html -> staged site/play/index.html while keeping the published-site docs back-link
-# required by site/verify_mbt (`../selunecraft.html` / "Back to SelûneCraft docs").
-sed \
-  -e 's|href="\.\./index\.html">Back to SelûneCraft launcher</a>|href="../selunecraft.html">Back to SelûneCraft docs</a>|g' \
-  "${WEB_DIR}/index.html" > "${STAGE_DIR}/site/play/index.html"
+# Stamp fresh SHA-8 cache-bust query parameters into staged index.html so normal browser reloads never serve stale bundles
+sed -i -E \
+  -e "s|href=\"\./styles\.css(\?v=[^\"]*)?\"|href=\"./styles.css?v=${CSS_V_TAG}\"|g" \
+  -e "s|src=\"\./selunecraft_app_mbt\.mjs(\?v=[^\"]*)?\"|src=\"./selunecraft_app_mbt.mjs?v=${APP_V_TAG}\"|g" \
+  "${STAGE_DIR}/web/index.html"
 
-if ! grep -q 'href="../selunecraft.html">Back to SelûneCraft docs</a>' "${STAGE_DIR}/site/play/index.html"; then
-  echo "ERROR: staged site/play/index.html is missing the published docs back-link" >&2
+# Deterministically derive index_wasm_gc.html from index.html (strict dual CSP, SWB3-005, honest Wasm-GC ABI v3 Handshake Preview label)
+sed \
+  -e "s|script-src 'self';|script-src 'self' 'wasm-unsafe-eval';|g" \
+  -e 's|<title>SelûneCraft v3 — MoonBit 1.0 RC1 Survival &amp; Creative Voxel Engine</title>|<title>SelûneCraft v3 — Wasm-GC ABI v3 Handshake Preview</title>\n  <meta name="selunecraft-profile" content="wasm_gc_abi_preview" />|g' \
+  -e "s|src=\"./selunecraft_app_mbt.mjs?v=${APP_V_TAG}\"|src=\"./selunecraft_loader_v3.mjs?v=${APP_V_TAG}\"|g" \
+  "${STAGE_DIR}/web/index.html" > "${STAGE_DIR}/web/index_wasm_gc.html"
+
+if ! grep -q 'href="../selunecraft.html">Back to SelûneCraft docs</a>' "${STAGE_DIR}/web/index.html"; then
+  echo "ERROR: staged index.html is missing the published docs back-link" >&2
   exit 1
 fi
+
+RETIRED_JS_FILES=(
+  atlas.js
+  audio.js
+  webgl.js
+  ui.js
+  main.js
+  opfs_regions.js
+  gen_worker.js
+)
+for retired in "${RETIRED_JS_FILES[@]}"; do
+  if [[ -e "${WEB_DIR}/${retired}" || -e "${SITE_PLAY_DIR}/${retired}" ]]; then
+    echo "ERROR: retired hand-written JS file still present (SWB3-071): ${retired}" >&2
+    exit 1
+  fi
+done
 
 if [[ ! -d "${WEB_DIR}/audio" ]]; then
   echo "ERROR: missing required audio directory: ${WEB_DIR}/audio" >&2
   exit 1
 fi
 
-# Validate ALL staged JS modules and Wasm magic header BEFORE mutating any release destination!
-echo "=== [3/5] Verifying staged JS syntax (node --check) and Wasm header ==="
+echo "=== [3/5] Verifying staged JS syntax (node --check), Wasm headers & SWB3-006 Brotli glue cap ==="
 STAGED_NODE_CHECK=(
   "${STAGE_DIR}/launcher_mbt.mjs"
   "${SCRIPT_DIR}/launcher.js"
   "${STAGE_DIR}/web/selunecraft_mbt.mjs"
-  "${STAGE_DIR}/web/atlas.js"
-  "${STAGE_DIR}/web/audio.js"
-  "${STAGE_DIR}/web/webgl.js"
-  "${STAGE_DIR}/web/ui.js"
-  "${STAGE_DIR}/web/main.js"
+  "${STAGE_DIR}/web/selunecraft_app_mbt.mjs"
+  "${STAGE_DIR}/web/selunecraft_worker_mbt.mjs"
+  "${STAGE_DIR}/web/selune_wasm_gc_bridge_v3.mjs"
+  "${STAGE_DIR}/web/selunecraft_loader_v3.mjs"
 )
 for mod in "${STAGED_NODE_CHECK[@]}"; do
   node --check "${mod}"
 done
 
-staged_magic="$(head -c 4 "${STAGE_DIR}/web/selunecraft_wasm_gc.wasm" | od -An -tx1 | tr -d ' \n')"
-if [[ "${staged_magic}" != "0061736d" ]]; then
-  echo "ERROR: invalid Wasm magic header (${staged_magic}) in staged wasm" >&2
-  exit 1
-fi
+for wasm_file in \
+  "${STAGE_DIR}/web/selunecraft_wasm_gc.wasm" \
+  "${STAGE_DIR}/web/selunecraft_app_wasm_gc.wasm" \
+  "${STAGE_DIR}/web/selunecraft_worker_wasm_gc.wasm"; do
+  staged_magic="$(head -c 4 "${wasm_file}" | od -An -tx1 | tr -d ' \n')"
+  if [[ "${staged_magic}" != "0061736d" ]]; then
+    echo "ERROR: invalid Wasm magic header (${staged_magic}) in ${wasm_file}" >&2
+    exit 1
+  fi
+done
 
-echo "=== [4/5] Installing validated audio bank and atomic bundle updates into web/ and site/ ==="
-# Mirror audio bank cleanly BEFORE replacing JS/Wasm/HTML bundles so any copy failure
-# leaves the existing code bundles untouched (`Audit4 P2-1`).
+node -e '
+const fs = require("node:fs");
+const zlib = require("node:zlib");
+let totalRaw = 0, totalBr = 0;
+for (const p of process.argv.slice(1)) {
+  const raw = fs.readFileSync(p);
+  const br = zlib.brotliCompressSync(raw, {
+    params: {
+      [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
+      [zlib.constants.BROTLI_PARAM_LGWIN]: 22,
+    },
+  });
+  totalRaw += raw.length;
+  totalBr += br.length;
+  console.log(`SWB3-006 glue ${p.split("/").pop()}: raw=${raw.length} B, brotli_q11_w22=${br.length} B`);
+}
+console.log(`SWB3-006 total generated glue: raw=${totalRaw} B, brotli_q11_w22=${totalBr} B (cap=16384 B)`);
+if (totalBr > 16384) {
+  console.error("ERROR: SWB3-006 glue budget exceeded");
+  process.exit(1);
+}
+' "${STAGE_DIR}/web/selune_wasm_gc_bridge_v3.mjs" "${STAGE_DIR}/web/selunecraft_loader_v3.mjs"
+
+echo "=== [4/5] Installing validated audio/models and atomic bundle updates into web/ and site/ ==="
 if command -v rsync >/dev/null 2>&1; then
   rsync -a --delete-after "${WEB_DIR}/audio/" "${SITE_PLAY_DIR}/audio/"
+  if [[ -d "${WEB_DIR}/assets/models" ]]; then
+    mkdir -p "${SITE_PLAY_DIR}/assets/models"
+    rsync -a --delete-after "${WEB_DIR}/assets/models/" "${SITE_PLAY_DIR}/assets/models/"
+  fi
 else
   AUDIO_NEXT="${SITE_PLAY_DIR}/.audio.next.$$"
   AUDIO_OLD="${SITE_PLAY_DIR}/.audio.old.$$"
@@ -141,6 +243,10 @@ else
   fi
   mv "${AUDIO_NEXT}" "${SITE_PLAY_DIR}/audio"
   rm -rf "${AUDIO_OLD:?}"
+  if [[ -d "${WEB_DIR}/assets/models" ]]; then
+    mkdir -p "${SITE_PLAY_DIR}/assets"
+    cp -a "${WEB_DIR}/assets/models" "${SITE_PLAY_DIR}/assets/"
+  fi
 fi
 
 install_atomic() {
@@ -150,15 +256,25 @@ install_atomic() {
   mv -f "${tmp}" "${dst}"
 }
 
-install_atomic "${STAGE_DIR}/web/selunecraft_mbt.mjs" "${WEB_DIR}/selunecraft_mbt.mjs"
-install_atomic "${STAGE_DIR}/web/selunecraft_wasm_gc.wasm" "${WEB_DIR}/selunecraft_wasm_gc.wasm"
+for f in \
+  selunecraft_mbt.mjs \
+  selunecraft_wasm_gc.wasm \
+  selunecraft_app_mbt.mjs \
+  selunecraft_app_wasm_gc.wasm \
+  selunecraft_worker_mbt.mjs \
+  selunecraft_worker_wasm_gc.wasm \
+  selune_wasm_gc_bridge_v3.mjs \
+  selunecraft_loader_v3.mjs \
+  index.html \
+  index_wasm_gc.html; do
+  install_atomic "${STAGE_DIR}/web/${f}" "${WEB_DIR}/${f}"
+done
 install_atomic "${STAGE_DIR}/launcher_mbt.mjs" "${SCRIPT_DIR}/launcher_mbt.mjs"
 install_atomic "${STAGE_DIR}/launcher_mbt.mjs" "${SITE_DIR}/launcher_mbt.mjs"
 
 for f in "${MIRROR_FILES[@]}"; do
   install_atomic "${STAGE_DIR}/web/${f}" "${SITE_PLAY_DIR}/${f}"
 done
-install_atomic "${STAGE_DIR}/site/play/index.html" "${SITE_PLAY_DIR}/index.html"
 
 cmp -s "${SCRIPT_DIR}/launcher_mbt.mjs" "${SITE_DIR}/launcher_mbt.mjs" || {
   echo "ERROR: launcher_mbt.mjs mismatch between games/selunecraft/ and site/" >&2
@@ -175,20 +291,29 @@ echo "=== [5/5] Artifact sizes and SHA-256 digests ==="
 REPORT_FILES=(
   "${WEB_DIR}/selunecraft_mbt.mjs"
   "${WEB_DIR}/selunecraft_wasm_gc.wasm"
+  "${WEB_DIR}/selunecraft_app_mbt.mjs"
+  "${WEB_DIR}/selunecraft_app_wasm_gc.wasm"
+  "${WEB_DIR}/selunecraft_worker_mbt.mjs"
+  "${WEB_DIR}/selunecraft_worker_wasm_gc.wasm"
+  "${WEB_DIR}/selune_wasm_gc_bridge_v3.mjs"
+  "${WEB_DIR}/selunecraft_loader_v3.mjs"
+  "${WEB_DIR}/index.html"
+  "${WEB_DIR}/index_wasm_gc.html"
   "${SCRIPT_DIR}/launcher_mbt.mjs"
   "${SITE_DIR}/launcher_mbt.mjs"
-  "${SITE_PLAY_DIR}/selunecraft_mbt.mjs"
-  "${SITE_PLAY_DIR}/selunecraft_wasm_gc.wasm"
+  "${SITE_PLAY_DIR}/selunecraft_app_mbt.mjs"
+  "${SITE_PLAY_DIR}/selunecraft_loader_v3.mjs"
   "${SITE_PLAY_DIR}/index.html"
+  "${SITE_PLAY_DIR}/index_wasm_gc.html"
 )
 
-printf "%-52s %12s  %s\n" "ARTIFACT" "BYTES" "SHA-256"
-printf "%-52s %12s  %s\n" "----------------------------------------------------" "------------" "----------------------------------------------------------------"
+printf "%-56s %12s  %s\n" "ARTIFACT" "BYTES" "SHA-256"
+printf "%-56s %12s  %s\n" "--------------------------------------------------------" "------------" "----------------------------------------------------------------"
 for artifact in "${REPORT_FILES[@]}"; do
   rel="${artifact#"${REPO_ROOT}/"}"
   bytes="$(wc -c < "${artifact}" | tr -d '[:space:]')"
   digest="$(sha256sum "${artifact}" | awk '{print $1}')"
-  printf "%-52s %12s  %s\n" "${rel}" "${bytes}" "${digest}"
+  printf "%-56s %12s  %s\n" "${rel}" "${bytes}" "${digest}"
 done
 
-echo "BUILD_WEB_OK: all JS/Wasm-GC/launcher bundles built, mirrored, and verified."
+echo "BUILD_WEB_OK: all pure-MoonBit v3 JS/Wasm-GC/worker/glue/loader/dual-HTML bundles built, mirrored, and verified."

@@ -1,0 +1,19 @@
+supported_targets = "js"
+
+pkgtype(kind: "foreign_library")
+
+import {
+  "hoskinson/jenevelle/v5_parallax" @vp,
+  "hoskinson/jenevelle/v5_shader" @v5s,
+  "hoskinson/jenevelle/v5_postfx" @v5p,
+  "hoskinson/jenevelle/v5_render" @v5r,
+  "hoskinson/jenevelle/canvas" @canvas,
+}
+
+options(
+  link: {
+    "js": {
+      "format": "esm",
+    },
+  },
+)

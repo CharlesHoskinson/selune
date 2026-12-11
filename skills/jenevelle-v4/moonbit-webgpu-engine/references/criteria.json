@@ -1,0 +1,65 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "moonbit-webgpu-engine",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "moonbit-engine-bench"
+    ],
+    "supporting_triggers": [
+      "command-buffer-layout",
+      "webgpu-benchmark"
+    ],
+    "domain": "engine-runtime",
+    "stage": "benchmark",
+    "rank": 70
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 60,
+    "unit": "s"
+  },
+  "inputs": [
+    "active_renderer_generation",
+    "arena_capacity_bytes",
+    "buffer_spans",
+    "draw_commands",
+    "frame_times_ms"
+  ],
+  "outputs": [
+    "engine-command-buffer-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-ENG-01",
+      "metric": "buffer_span_bounds_valid",
+      "unit": "bool",
+      "operator": "==",
+      "threshold": true,
+      "description": "Every buffer span satisfies alignment and overflow-safe subtraction bounds (byte_count <= capacity - offset)."
+    },
+    {
+      "criterion_id": "CRIT-ENG-02",
+      "metric": "renderer_generation_current",
+      "unit": "bool",
+      "operator": "==",
+      "threshold": true,
+      "description": "Every draw command handle belongs strictly to the active renderer generation."
+    },
+    {
+      "criterion_id": "CRIT-ENG-03",
+      "metric": "frame_budget_p95_ms",
+      "unit": "ms",
+      "operator": "<=",
+      "threshold": 16.67,
+      "description": "95th-percentile benchmark frame time stays within the 16.67 ms (60 Hz) budget."
+    }
+  ]
+}

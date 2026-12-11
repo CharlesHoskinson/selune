@@ -1,0 +1,414 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v5_render"
+
+import {
+  "hoskinson/jenevelle/v5_lighting",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const V5_ABI_DESCRIPTOR_SHA256 : String = "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146"
+
+pub const V5_ABI_VERSION : Int32 = 5
+
+pub const V5_ABI_VERSION_STRING : String = "selune.web.v5/5"
+
+pub const V5_LIGHT_RECORD_BYTES : Int32 = 80
+
+pub const V5_LOADER_BROTLI_CAP_BYTES : Int32 = 16384
+
+pub const V5_LOADER_MAX_EAGER_DELTA_BYTES : Int32 = 147
+
+pub const V5_MATERIAL_UBO_BYTES : Int32 = 256
+
+pub const V5_MAX_FRAGMENT_SAMPLERS : Int32 = 16
+
+pub const V5_MAX_FRAGMENT_TEXTURE_UNITS : Int32 = 16
+
+pub const V5_PORTABLE_UNIFORM_OFFSET_ALIGNMENT : Int32 = 256
+
+pub const V5_UV_ENTRY_BYTES : Int32 = 48
+
+pub const V5_UV_TABLE_MAX_BYTES : Int32 = 672
+
+pub const V5_UV_TABLE_MAX_ENTRIES : Int32 = 14
+
+pub fn admit_evidence_receipt(ReceiptAttachmentRequest) -> Result[AdmittedEvidenceRecord, EvidenceGateError]
+
+pub fn admit_primitive_coverage(PrimitiveCoverageRequest) -> Result[AssignedCoveragePolicy, CoverageError]
+
+pub fn admit_verified_evidence_receipt(VerifiedReceiptAttachment) -> Result[AdmittedEvidenceRecord, EvidenceGateError]
+
+pub fn all_evidence_verdicts() -> Array[EvidenceVerdict]
+
+pub fn assemble_release_evidence(String, Array[ReceiptAttachmentRequest]) -> Result[Array[AdmittedEvidenceRecord], EvidenceGateError]
+
+pub fn assemble_v5_candidate_frame(FrameInput, CandidateBackendTarget, String?, Array[@v5_lighting.LightEntry], Array[PrimitiveCoverageRequest], Int32, runtime_obs? : RuntimeExecutionObservation) -> Result[AssembledV5Candidate, String]
+
+pub fn assemble_verified_release_evidence(String, Array[String], Array[VerifiedReceiptAttachment]) -> Result[Array[AdmittedEvidenceRecord], EvidenceGateError]
+
+pub fn can_claim_evidence_tier(EvidenceTier, EvidenceTier) -> Bool
+
+pub fn classify_backend_execution(HardwareAdapterObservation) -> BackendExecutionClass
+
+pub fn classify_observed_runtime_execution(CandidateBackendTarget, RuntimeExecutionObservation) -> String
+
+pub fn compute_aligned_uniform_stride(String, Int32, Int32, Int32) -> Result[Int32, UploadOrchestrationError]
+
+pub fn compute_upload_record_offset(String, Int32, Int32, Int32, Int32, Int32) -> Result[Int32, UploadOrchestrationError]
+
+pub fn default_candidate_coverage_requests() -> Array[PrimitiveCoverageRequest]
+
+pub fn default_candidate_lights() -> Array[@v5_lighting.LightEntry]
+
+pub fn evaluate_mask_fragment_survives(Double, Double) -> Bool
+
+pub fn evaluate_sided_normal_z(Double, Bool, Bool) -> Double?
+
+pub fn is_valid_git_tree_hex(String) -> Bool
+
+pub fn is_valid_sha256_hex(String) -> Bool
+
+pub fn orchestrate_frame_upload_plan(FrameInput, Int32, Int32, Int32, Int32, Int32) -> Result[FrameUploadOrchestrationPlan, UploadOrchestrationError]
+
+pub fn plan_coverage_draw_order(Array[PrimitiveCoverageRequest]) -> Result[(Array[AssignedCoveragePolicy], Array[AssignedCoveragePolicy]), CoverageError]
+
+pub fn validate_coverage_observation(AssignedCoveragePolicy, Double, Bool) -> Result[Unit, String]
+
+pub fn validate_frame_input(FrameInput) -> Result[FrameInput, FrameValidationError]
+
+pub fn validate_pass_order(Array[PassOrderStage]) -> Result[Unit, String]
+
+pub fn verify_worker_reply(FrameInput, WorkerReplyIdentity) -> Result[Unit, FrameValidationError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AdmittedEvidenceRecord {
+  requirement_id : String
+  candidate_tree : String
+  scope : EvidenceScope
+  verdict : EvidenceVerdict
+  tier : EvidenceTier
+  receipt_path : String
+  receipt_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AlphaMode {
+  Opaque
+  Mask
+  Blend
+}
+pub fn AlphaMode::abi_code(Self) -> UInt32
+pub fn AlphaMode::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ArenaUploadSlot {
+  kind : String
+  index : Int32
+  byte_offset : Int32
+  record_bytes : Int32
+  aligned_stride : Int32
+  renderer_generation : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AssembledV5Candidate {
+  frame : FrameInput
+  backend_target : CandidateBackendTarget
+  material_digest_sha256 : String
+  material_ubo_bytes : Int32
+  abi_reflected_ok : Bool
+  fragment_unit_count : Int32
+  upload_arena_bytes_used : Int32
+  selected_light_count : Int32
+  environment_mode : String
+  post_pass_count : Int32
+  lookdev_fixture_count : Int32
+  rc4_carry_forward_fixture : String
+  hardware_evidence_class : String
+  opaque_draw_count : Int32
+  blend_draw_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AssignedCoveragePolicy {
+  primitive_id : Int32
+  alpha_mode : AlphaMode
+  pass_bucket : RenderPassBucket
+  depth_test : Bool
+  depth_write : Bool
+  cull_mode : CullMode
+  flip_backface_normal_and_tangent : Bool
+  discard_below_cutoff : Bool
+  alpha_cutoff : Double
+  blend_path : BlendPath
+  view_depth : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BackendExecutionClass {
+  HardwareWebGPU
+  SoftwareWebGPU
+  WebGL2Fallback
+  StaticCheckpoint
+  Unknown
+  Unsupported
+}
+pub fn BackendExecutionClass::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BlendPath {
+  NoBlend
+  StraightSourceIntoLinear
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CandidateBackendTarget {
+  CandidateWebGpu
+  CandidateWebGl2
+}
+pub fn CandidateBackendTarget::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CoverageError {
+  NegativePrimitiveId(Int32)
+  NonFiniteAlphaCutoff(Double)
+  AlphaCutoffOutOfRange(Double)
+  NonFiniteViewDepth(Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CullMode {
+  Back
+  None
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceGateError {
+  EmptyRequirementId
+  EmptyReceiptPath
+  InvalidReceiptSha256(String)
+  RequirementIdMismatch(expected~ : String, actual~ : String)
+  DuplicateRequirementId(String)
+  MissingLedgerRequirement(String)
+  UnexpectedRequirementId(String)
+  ReceiptPathMismatch(expected~ : String, actual~ : String)
+  ReceiptDigestMismatch(expected~ : String, actual~ : String)
+  KernelAttachmentRefused(requirement_id~ : String, reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceScope {
+  Model
+  Implementation
+  Empirical
+}
+pub fn EvidenceScope::code(Self) -> Int32
+pub fn EvidenceScope::label(Self) -> String
+pub fn EvidenceScope::parse(String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceTier {
+  L0
+  L1
+  L2
+  L3
+}
+pub fn EvidenceTier::label(Self) -> String
+pub fn EvidenceTier::parse(String) -> Self?
+pub fn EvidenceTier::rank(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceVerdict {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+pub fn EvidenceVerdict::code(Self) -> Int32
+pub fn EvidenceVerdict::is_failure(Self) -> Bool
+pub fn EvidenceVerdict::is_inconclusive(Self) -> Bool
+pub fn EvidenceVerdict::is_positive_terminal(Self) -> Bool
+pub fn EvidenceVerdict::label(Self) -> String
+pub fn EvidenceVerdict::parse(String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrameInput {
+  tree : String
+  scene_revision : String
+  artifact_sha256 : String
+  clip : String
+  rational_sample : RationalSample
+  scene_ticket : Int32
+  renderer_generation : Int32
+  profile_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrameUploadOrchestrationPlan {
+  frame : FrameInput
+  abi_descriptor_sha256 : String
+  min_ubo_alignment : Int32
+  arena_capacity_bytes : Int32
+  material_slots : Array[ArenaUploadSlot]
+  uv_table_slots : Array[ArenaUploadSlot]
+  light_slots : Array[ArenaUploadSlot]
+  total_arena_bytes_used : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FrameValidationError {
+  InvalidTree(String)
+  InvalidSceneRevisionDigest(String)
+  InvalidArtifactDigest(String)
+  EmptyClip
+  InvalidRationalSample(num~ : Int32, den~ : Int32)
+  NegativeSceneTicket(Int32)
+  NegativeRendererGeneration(Int32)
+  InvalidProfileDigest(String)
+  StaleSceneTicket(expected~ : Int32, actual~ : Int32)
+  StaleRendererGeneration(expected~ : Int32, actual~ : Int32)
+  FieldMismatch(field~ : String)
+  InvalidBufferDescriptor(buffer_id~ : String, reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HardwareAdapterObservation {
+  adapter_present : Bool
+  is_fallback_adapter : Bool?
+  vendor : String
+  architecture : String
+  device : String
+  description : String
+  native_submit_verified : Bool
+  host_graphics_corroborated : Bool
+  known_software_renderer : Bool
+  webgl2_live : Bool
+  static_checkpoint_rendered : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PassOrderStage {
+  SkinStage
+  ShadowDepth
+  SsaoReplay
+  OpaqueMaskedMsaa
+  OpaqueSnapshotResolve
+  TransmissiveTransparentMsaa
+  FinalColorResolve
+  Bloom
+  ToneMapping
+  SdrAntiAliasing
+  SrgbPresent
+}
+pub fn PassOrderStage::label(Self) -> String
+pub fn PassOrderStage::order(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrimitiveCoverageRequest {
+  primitive_id : Int32
+  alpha_mode : AlphaMode
+  alpha_cutoff : Double
+  double_sided : Bool
+  has_transmission : Bool
+  view_depth : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RationalSample {
+  num : Int32
+  den : Int32
+}
+pub fn RationalSample::is_valid(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReceiptAttachmentRequest {
+  requirement_id : String
+  candidate_tree : String
+  receipt_tree : String
+  expected_scope : EvidenceScope
+  receipt_scope : EvidenceScope
+  observed_verdict : EvidenceVerdict
+  claimed_verdict : EvidenceVerdict
+  observed_tier : EvidenceTier
+  claimed_tier : EvidenceTier
+  receipt_path : String
+  receipt_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RenderPassBucket {
+  OpaqueMaskedPass
+  TransmissiveBlendPass
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RuntimeExecutionObservation {
+  execution_id : String
+  webgpu_adapter_present : Bool
+  webgpu_is_fallback_adapter : Bool?
+  webgpu_vendor : String
+  webgpu_architecture : String
+  webgpu_device : String
+  webgpu_description : String
+  webgpu_native_submit_verified : Bool
+  webgl2_context_acquired : Bool
+  webgl2_live_pixels_verified : Bool
+  webgl2_renderer_string : String
+  host_graphics_corroborated : Bool
+  webgpu_explicitly_unsupported : Bool
+}
+pub fn RuntimeExecutionObservation::unobserved() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UploadOrchestrationError {
+  InvalidFrame(FrameValidationError)
+  InvalidCount(kind~ : String, count~ : Int32)
+  UvEntryCountOutOfRange(Int32)
+  AlignmentRejected(kind~ : String, record_bytes~ : Int32, align~ : Int32, limit~ : Int32)
+  OffsetRejected(kind~ : String, index~ : Int32, base~ : Int32, stride~ : Int32, record_bytes~ : Int32, cap~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V5Flavor {
+  AppFast
+  AppBaseline
+}
+pub fn V5Flavor::label(Self) -> String
+pub fn V5Flavor::parse(String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ValidatedBufferDescriptor {
+  buffer_id : String
+  byte_offset : Int32
+  byte_length : Int32
+  align : Int32
+  generation : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VerifiedReceiptAttachment {
+  request : ReceiptAttachmentRequest
+  observed_requirement_id : String
+  expected_receipt_path : String
+  rehashed_receipt_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkerReplyIdentity {
+  frame : FrameInput
+  buffers : Array[ValidatedBufferDescriptor]
+}
+
+// Type aliases
+
+// Traits

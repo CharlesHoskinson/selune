@@ -1,0 +1,14 @@
+import {
+  "hoskinson/jenevelle/worker" @jworker,
+  "hoskinson/jenevelle/wasm_bridge/arena" @arena,
+  "hoskinson/selunecraft/src/web_v3/worker" @scworker,
+}
+
+pkgtype(kind: "executable")
+
+options(
+  link: {
+    "js": { "format": "esm" },
+    "wasm-gc": { "export-memory-name": "memory" },
+  },
+)

@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export LC_ALL=C TZ=UTC
+
+if [[ $# -ne 2 || ! ${1-} =~ ^[a-z0-9]+(-[a-z0-9]+)*$ || ! ${2-} =~ ^SWBP-[0-9]{3}$ ]]; then
+  printf 'verdict=failed tier=L0 reason=invalid_arguments\nUsage: bash checks/requirement CAPABILITY SWBP-NNN\n' >&2
+  exit 64
+fi
+
+capability="$1"
+requirement="$2"
+
+case "$capability:$requirement" in
+  scroll-factor-and-camera-sync:SWBP-001) ;;
+  scroll-factor-and-camera-sync:SWBP-002) ;;
+  scroll-factor-and-camera-sync:SWBP-003) ;;
+  scroll-factor-and-camera-sync:SWBP-004) ;;
+  scroll-factor-and-camera-sync:SWBP-005) ;;
+  foreground-layers-and-depth-order:SWBP-006) ;;
+  foreground-layers-and-depth-order:SWBP-007) ;;
+  foreground-layers-and-depth-order:SWBP-008) ;;
+  foreground-layers-and-depth-order:SWBP-009) ;;
+  seamless-tiling-and-repeat:SWBP-010) ;;
+  seamless-tiling-and-repeat:SWBP-011) ;;
+  seamless-tiling-and-repeat:SWBP-012) ;;
+  seamless-tiling-and-repeat:SWBP-013) ;;
+  seamless-tiling-and-repeat:SWBP-014) ;;
+  seamless-tiling-and-repeat:SWBP-015) ;;
+  chunk-recycling-and-sparse-props:SWBP-016) ;;
+  chunk-recycling-and-sparse-props:SWBP-017) ;;
+  chunk-recycling-and-sparse-props:SWBP-018) ;;
+  chunk-recycling-and-sparse-props:SWBP-019) ;;
+  chunk-recycling-and-sparse-props:SWBP-020) ;;
+  chunk-recycling-and-sparse-props:SWBP-021) ;;
+  zoom-parallax-and-pivot-stability:SWBP-022) ;;
+  zoom-parallax-and-pivot-stability:SWBP-023) ;;
+  zoom-parallax-and-pivot-stability:SWBP-024) ;;
+  zoom-parallax-and-pivot-stability:SWBP-025) ;;
+  zoom-parallax-and-pivot-stability:SWBP-026) ;;
+  atmospheric-perspective-haze:SWBP-027) ;;
+  atmospheric-perspective-haze:SWBP-028) ;;
+  atmospheric-perspective-haze:SWBP-029) ;;
+  atmospheric-perspective-haze:SWBP-030) ;;
+  atmospheric-perspective-haze:SWBP-031) ;;
+  atmospheric-perspective-haze:SWBP-032) ;;
+  atmospheric-perspective-haze:SWBP-033) ;;
+  atmospheric-perspective-haze:SWBP-034) ;;
+  atmospheric-perspective-haze:SWBP-035) ;;
+  atmospheric-perspective-haze:SWBP-036) ;;
+  atmospheric-perspective-haze:SWBP-037) ;;
+  jenevelle-integration-and-proofs:SWBP-038) ;;
+  jenevelle-integration-and-proofs:SWBP-039) ;;
+  jenevelle-integration-and-proofs:SWBP-040) ;;
+  jenevelle-integration-and-proofs:SWBP-041) ;;
+  jenevelle-integration-and-proofs:SWBP-042) ;;
+  jenevelle-integration-and-proofs:SWBP-043) ;;
+  jenevelle-integration-and-proofs:SWBP-044) ;;
+  jenevelle-integration-and-proofs:SWBP-045) ;;
+  jenevelle-integration-and-proofs:SWBP-046) ;;
+  *)
+    printf 'verdict=failed requirement=%s capability=%s tier=L0 reason=invalid_capability_requirement_pair\n' "$requirement" "$capability" >&2
+    exit 64
+    ;;
+esac
+
+check_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+runner="$check_dir/acceptance/$capability"
+if [[ ! -f "$runner" || ! -x "$runner" ]]; then
+  printf 'verdict=unknown requirement=%s capability=%s tier=L0 reason=acceptance_runner_due_at_later_wave\n' "$requirement" "$capability" >&2
+  exit 69
+fi
+
+exec "$runner" "$requirement"

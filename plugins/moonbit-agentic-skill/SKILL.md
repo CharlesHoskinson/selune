@@ -5,7 +5,7 @@ description: Use when reading, navigating, editing, validating, or committing ch
 
 # MoonBit Agentic Platform Workflow Skill
 
-Use this skill whenever you work inside a repository governed by the MoonBit Agentic Programming Platform. It applies across Claude Code, Antigravity (`agy`), OpenAI Codex, and xAI Grok agents.
+Use this skill whenever you work inside a repository governed by the MoonBit Agentic Programming Platform. It applies across Claude Code, Antigravity (`agy`), OpenAI Codex, and xAI Grok agents. For the full Selûne platform CLI (MARS, Warden, adapters, cells, dreamscape), see [`.agents/skills/selune/SKILL.md`](../../.agents/skills/selune/SKILL.md); for MoonBit 1.0 RC1 language/toolchain best practices, see [`skills/moonbit/SKILL.md`](../../skills/moonbit/SKILL.md).
 
 ## Core Principles
 
@@ -22,19 +22,19 @@ Use this skill whenever you work inside a repository governed by the MoonBit Age
 ### Step 1: Lock and Index (if repository manifest is missing or stale)
 
 ```bash
-agentic lock --repo <path>          # Verify/emit toolchain.lock and ToolchainDigest
-agentic publish --repo <path>       # Extract compiler-resolved facts, write shards & manifest
+./bin/selune agentic lock --repo <path>          # Verify/emit toolchain.lock and ToolchainDigest
+./bin/selune agentic publish --repo <path>       # Extract compiler-resolved facts, write shards & manifest
 ```
 
 ### Step 2: Discover Target Symbols and Blast Radius
 
 ```bash
-agentic find --repo <path> --name auth.verify
-agentic find --repo <path> --type "Token -> Claims"
-agentic deps --repo <path> --def "def:auth/fn/verify" --depth 2
-agentic dependents --repo <path> --def "def:auth/fn/verify" --depth 2
-agentic impact --repo <path> --def "def:auth/fn/verify" --depth 3
-agentic evidence --repo <path> --subject "def:auth/fn/verify"
+./bin/selune agentic find --repo <path> --name auth.verify
+./bin/selune agentic find --repo <path> --type "Token -> Claims"
+./bin/selune agentic deps --repo <path> --def "def:auth/fn/verify" --depth 2
+./bin/selune agentic dependents --repo <path> --def "def:auth/fn/verify" --depth 2
+./bin/selune agentic impact --repo <path> --def "def:auth/fn/verify" --depth 3
+./bin/selune agentic evidence --repo <path> --subject "def:auth/fn/verify"
 ```
 
 For quick local symbol inspection inside a MoonBit workspace, pair with `moon ide`:
@@ -82,17 +82,17 @@ Write a JSON `EditPlan` file with `base`, `operations`, and `read_set`:
 Submit to create an isolated candidate worktree:
 
 ```bash
-agentic propose --repo <path> --base rev:<git-sha> --plan plan.json
+./bin/selune agentic propose --repo <path> --base rev:<git-sha> --plan plan.json
 # -> { "candidate_id": "cand:...", "base": "rev:...", "closure_digest": "cl:sha256:...", ... }
 ```
 
 ### Step 5: Validate and Poll Status
 
 ```bash
-agentic validate --repo <path> --candidate cand:...
+./bin/selune agentic validate --repo <path> --candidate cand:...
 # -> { "handle": "hnd:val:...", "state": "queued" | "running" | "completed" }
 
-agentic status --repo <path> --handle hnd:val:...
+./bin/selune agentic status --repo <path> --handle hnd:val:...
 # -> { "handle": "hnd:val:...", "state": "completed", "evidence": [ ... ], "integrity_gate": { "passed": true } }
 ```
 
@@ -101,7 +101,7 @@ If `validate` returns a long-running handle, poll `agentic status --handle <h>` 
 ### Step 6: Commit or Revert
 
 ```bash
-agentic commit --repo <path> --candidate cand:...
+./bin/selune agentic commit --repo <path> --candidate cand:...
 # -> { "status": "committed", "revision": "rev:<new-git-sha>", "manifest_digest": "man:sha256:..." }
 # OR { "status": "replayed_and_committed", ... } when an upstream edit landed concurrently
 # OR { "status": "conflict", "conflicts": [...], "head": "rev:..." }
@@ -110,7 +110,7 @@ agentic commit --repo <path> --candidate cand:...
 To roll back a landed revision cleanly through the merge queue (marking prior evidence `superseded`, never deleting history):
 
 ```bash
-agentic revert --repo <path> --revision rev:<git-sha>
+./bin/selune agentic revert --repo <path> --revision rev:<git-sha>
 # -> { "candidate_id": "cand:revert:...", ... }
 # Then validate & commit the revert candidate.
 ```
@@ -118,8 +118,8 @@ agentic revert --repo <path> --revision rev:<git-sha>
 ### Step 7: Optional Exports, Telemetry, and `llm-wiki` + SIM Upkeep
 
 ```bash
-agentic export-ogs --repo <path> --out graph.ogs.json   # Open Graph Schema 1.1.0 document
-agentic export-scip --repo <path> --out index.scip.json # SCIP code-intelligence index
+./bin/selune agentic export-ogs --repo <path> --out graph.ogs.json   # Open Graph Schema 1.1.0 document
+./bin/selune agentic export-scip --repo <path> --out index.scip.json # SCIP code-intelligence index
 ```
 
 Pass `--traceparent "00-<32-hex-trace-id>-<16-hex-span-id>-01"` (or `TRACEPARENT` env var) to thread one W3C OpenTelemetry trace from agent prompt through tool invocation, validation, and commit.
@@ -132,4 +132,4 @@ When the repository contains an optional `llm-wiki/` knowledge base and Self-Imp
 
 ## MCP Stateless Tool Mapping
 
-When invoked through the MCP server (`2026-07-28` stateless core), every CLI command is exposed 1:1 as a lexicographically sorted (SEP-2549) MCP tool (`agentic_commit`, `agentic_context_build`, `agentic_context_expand`, `agentic_dependents`, `agentic_deps`, `agentic_evidence`, `agentic_export_ogs`, `agentic_export_scip`, `agentic_find`, `agentic_impact`, `agentic_lock`, `agentic_metrics`, `agentic_propose`, `agentic_publish`, `agentic_revert`, `agentic_status`, `agentic_validate`, plus the three read-only repo-confined wiki tools `agentic_wiki_index`, `agentic_wiki_lint`, `agentic_wiki_query`) with zero transport session state and pollable `io.modelcontextprotocol/tasks` handles.
+When invoked through the MCP server (`2026-07-28` stateless core), every CLI command is exposed 1:1 as a lexicographically sorted (SEP-2549) MCP tool with zero transport session state and pollable `io.modelcontextprotocol/tasks` handles. The 21 exported tools are: `agentic_commit`, `agentic_context_build`, `agentic_context_expand`, `agentic_dependents`, `agentic_deps`, `agentic_evidence`, `agentic_export_ogs`, `agentic_export_scip`, `agentic_find`, `agentic_impact`, `agentic_lock`, `agentic_metrics`, `agentic_propose`, `agentic_publish`, `agentic_revert`, `agentic_status`, `agentic_validate`, `agentic_wiki_index`, `agentic_wiki_lint`, `agentic_wiki_query`, and `agentic_wiki_sim_show`.

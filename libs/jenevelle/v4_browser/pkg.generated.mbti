@@ -1,0 +1,421 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v4_browser"
+
+import {
+  "hoskinson/jenevelle/kit",
+  "hoskinson/jenevelle/src",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn all_evidence_verdicts() -> Array[EvidenceVerdict]
+
+pub fn apply_runtime_event(ShellModel, RuntimeEvent) -> ShellModel
+
+pub fn apply_verified_evidence_json(ShellModel, String) -> ShellModel
+
+pub fn audit_palette_contrast(ThemePalette) -> Array[ContrastCheck]
+
+pub fn build_v4_route_table() -> @src.RouteTable[V4Route]
+
+pub fn classify_window_width(Int32) -> WindowSizeClass
+
+pub fn contrast_ratio_hex(String, String) -> Double?
+
+pub fn default_pinned_scene_model(surface? : SurfaceMode, theme? : ThemeMode, reduced_motion? : Bool, clip_id? : String, checkpoint_idx? : Int32, backend? : BackendKind, inspector_open? : Bool) -> ShellModel
+
+pub fn emit_component_css() -> String
+
+pub fn emit_tokens_css() -> String
+
+pub fn[Msg] evidence_verdict_icon(EvidenceVerdict) -> @src.VNode[Msg]
+
+pub fn format_time_ms(Int32) -> String
+
+pub fn is_prohibited_live_chatter(String) -> Bool
+
+pub fn[Msg] lunar_cell_icon(LunarCellState) -> @src.VNode[Msg]
+
+pub fn parse_hex_rgb(String) -> (Int32, Int32, Int32)?
+
+pub fn parse_runtime_event(String, String, String, String) -> RuntimeEvent?
+
+pub let pinned_scene_revision_sha256 : String
+
+pub fn relative_luminance_hex(String) -> Double?
+
+pub fn[Msg] render_evidence_badge(EvidenceVerdict, context_label? : String) -> @src.VNode[Msg]
+
+pub fn render_route_document(String, String, String) -> Result[String, @src.SafetyError]
+
+pub fn render_route_document_with_evidence(String, String, String, String) -> Result[String, @src.SafetyError]
+
+pub fn render_shell_vnode(ShellModel) -> @src.VNode[ShellMsg]
+
+pub fn render_ssr_document(ShellModel) -> Result[String, @src.SafetyError]
+
+pub fn[Msg] render_ui_icon(UiIcon) -> @src.VNode[Msg]
+
+pub let strict_csp_meta_policy : String
+
+pub let strict_csp_policy : String
+
+pub fn theme_palette(ThemeMode) -> ThemePalette
+
+pub fn update_shell(ShellModel, ShellMsg) -> (ShellModel, Array[@src.Command[ShellMsg]])
+
+pub fn validate_csp_clean(String, String) -> Result[Unit, String]
+
+pub fn validate_live_announcement(LiveAnnouncement) -> Result[Unit, String]
+
+pub fn validate_no_raw_hex_in_component_css(String) -> Result[Unit, String]
+
+pub fn validate_semantic_first_response(String, String) -> Result[Unit, String]
+
+pub fn validate_startup_order(Array[StartupMark]) -> Result[Unit, String]
+
+pub fn validate_surface_primary_action(SurfaceMode, String) -> Result[Unit, String]
+
+pub fn validate_touch_targets(Array[HitBox]) -> Result[Unit, String]
+
+pub fn validate_verdict_rendering(String, String, String) -> Result[Unit, String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AssetRow {
+  id : String
+  label : String
+  kind : String
+  cell_state : LunarCellState
+  verdict : EvidenceVerdict
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BackendKind {
+  WebGPU
+  WebGL2
+  StaticFallback
+}
+pub fn BackendKind::attr_value(Self) -> String
+pub fn BackendKind::label(Self) -> String
+pub fn BackendKind::parse(String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CameraBookmark {
+  name : String
+  yaw_deg : Int32
+  pitch_deg : Int32
+  distance_cm : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Checkpoint {
+  index : Int32
+  frame : Int32
+  time_ms : Int32
+  label : String
+  preview_url : String
+  description : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ClipInfo {
+  id : String
+  label : String
+  duration_ms : Int32
+  total_frames : Int32
+  route_href : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContrastCheck {
+  pair_name : String
+  fg : String
+  bg : String
+  min_ratio : Double
+  measured_ratio : Double
+  ok : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EvidenceRecord {
+  id : String
+  requirement_id : String
+  verdict : EvidenceVerdict
+  scope : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceVerdict {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+pub fn EvidenceVerdict::is_failure(Self) -> Bool
+pub fn EvidenceVerdict::is_inconclusive(Self) -> Bool
+pub fn EvidenceVerdict::label(Self) -> String
+pub fn EvidenceVerdict::parse(String) -> Self?
+pub fn EvidenceVerdict::shape_name(Self) -> String
+pub fn EvidenceVerdict::tone_class(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HitBox {
+  id : String
+  x : Int32
+  y : Int32
+  width : Int32
+  height : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LiveAnnouncement {
+  priority : LivePriority
+  message : String
+  seq : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LivePriority {
+  Polite
+  Assertive
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LunarCellState {
+  Created
+  Running
+  Submitted
+  Abandoned
+  Sealed
+  Reclaimed
+}
+pub fn LunarCellState::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlaybackMode {
+  Continuous
+  Step
+}
+pub fn PlaybackMode::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RefusalState {
+  code : String
+  reason : String
+  verdict : EvidenceVerdict
+  rejected_revision_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RuntimeEvent {
+  BackendSelected(backend~ : BackendKind, reason~ : String)
+  ContextLost(backend~ : BackendKind, reason~ : String)
+  ContextRestored(backend~ : BackendKind)
+  HiddenSuspended(hidden~ : Bool)
+  RefusalRecorded(code~ : String, reason~ : String, verdict~ : EvidenceVerdict, revision_sha256~ : String)
+  ReducedMotionChanged(reduced~ : Bool)
+  StartupMarkRecorded(stage~ : StartupStage, elapsed_ms~ : Double)
+}
+
+pub struct ShellModel {
+  scene_id : String
+  scene_title : String
+  scene_description : String
+  revision_sha256 : String
+  fixture_scope : String
+  surface : SurfaceMode
+  theme : ThemeMode
+  backend : BackendKind
+  fallback_reason : String
+  context_lost : Bool
+  reduced_motion : Bool
+  playback_mode : PlaybackMode
+  playing : Bool
+  raf_active : Bool
+  audio_active : Bool
+  document_hidden : Bool
+  clips : Array[ClipInfo]
+  active_clip_index : Int32
+  checkpoints : Array[Checkpoint]
+  current_frame : Int32
+  current_time_ms : Int32
+  selected_bone : String
+  bones : Array[String]
+  camera_bookmark : CameraBookmark
+  inspector_open : Bool
+  focused_control_id : String
+  tabs : @kit.TabsState
+  menu : @kit.MenuState
+  popover : @kit.PopoverState
+  dialog : @kit.DialogState
+  focus_trap : @kit.FocusTrapState
+  validation_form : @kit.FormState
+  asset_list : @kit.VirtualListState
+  toasts : @kit.ToastQueue
+  evidence : Array[EvidenceRecord]
+  assets : Array[AssetRow]
+  refusal : RefusalState?
+  polite_live : LiveAnnouncement
+  assertive_live : LiveAnnouncement
+  live_seq : Int32
+  startup_marks : Array[StartupMark]
+}
+pub fn ShellModel::active_checkpoint(Self) -> Checkpoint
+pub fn ShellModel::active_clip(Self) -> ClipInfo
+pub fn ShellModel::scrubber_valuetext(Self) -> String
+pub fn ShellModel::spatial_transition_ms(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShellMsg {
+  TogglePlay
+  StepForward
+  StepBackward
+  PrevKeyframe
+  NextKeyframe
+  ScrubFrame(Int32)
+  SelectClip(String)
+  SelectBone(String)
+  ToggleTheme
+  ToggleInspector
+  FocusControl(String)
+  TabKey(@src.KeyPayload)
+  SelectTab(Int32)
+  ToggleMenuPopover
+  MenuKey(@src.KeyPayload)
+  OpenRecoveryDialog(String)
+  CloseRecoveryDialog
+  DialogKey(@src.KeyPayload)
+  RetryGpuContext
+  ContinueStepView
+  ValidateRevisionInput(String)
+  SubmitValidationForm
+  ScrollAssetList(Int32)
+  OnRuntimeEvent(RuntimeEvent)
+  ClearRefusal
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StartupMark {
+  stage : StartupStage
+  elapsed_ms : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StartupStage {
+  FirstHtmlPaint
+  ControlsHydrated
+  ModuleInstantiated
+  GpuContextCreated
+  GlbDecoded
+  SceneActivated
+}
+pub fn StartupStage::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SurfaceMode {
+  Experience
+  Operate
+  Read
+  Persuade
+}
+pub fn SurfaceMode::label(Self) -> String
+pub fn SurfaceMode::primary_action_label(Self) -> String
+pub fn SurfaceMode::route_path(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ThemeMode {
+  AstralMidnight
+  CelestialVellum
+}
+pub fn ThemeMode::attr_value(Self) -> String
+pub fn ThemeMode::display_label(Self) -> String
+pub fn ThemeMode::parse(String) -> Self
+pub fn ThemeMode::toggle(Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ThemePalette {
+  mode : ThemeMode
+  surface_container_lowest : String
+  surface : String
+  surface_container_low : String
+  surface_container : String
+  surface_container_high : String
+  surface_container_highest : String
+  on_surface : String
+  on_surface_variant : String
+  on_surface_muted : String
+  outline : String
+  outline_variant : String
+  primary : String
+  on_primary : String
+  primary_container : String
+  on_primary_container : String
+  secondary : String
+  on_secondary : String
+  secondary_container : String
+  on_secondary_container : String
+  tertiary : String
+  on_tertiary : String
+  tertiary_container : String
+  on_tertiary_container : String
+  warning : String
+  on_warning : String
+  warning_container : String
+  on_warning_container : String
+  error : String
+  on_error : String
+  error_container : String
+  on_error_container : String
+  silver : String
+  on_silver : String
+  silver_container : String
+  on_silver_container : String
+  inverse_surface : String
+  inverse_on_surface : String
+  inverse_primary : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiIcon {
+  Play
+  Pause
+  Step
+  PrevKeyframe
+  NextKeyframe
+  Inspector
+  ThemeMoon
+  ThemeSun
+  Menu
+  Close
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V4Route {
+  ExperienceScene(scene_id~ : String, clip_id~ : String, checkpoint~ : Int32)
+  OperateWorkbench
+  ReadReport
+  PersuadeEntry
+  NotFound(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WindowSizeClass {
+  Compact
+  Medium
+  Expanded
+  Large
+  ExtraLarge
+}
+
+// Type aliases
+
+// Traits

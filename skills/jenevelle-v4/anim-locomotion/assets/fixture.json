@@ -1,0 +1,205 @@
+{
+  "schema_version": "jenevelle-v4-skill-fixture/1.0.0",
+  "skill_name": "anim-locomotion",
+  "positive": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "sample_rate": {
+      "num": 24,
+      "den": 1
+    },
+    "ground_y_m": 0,
+    "foot_samples": [
+      {
+        "frame": 0,
+        "foot_pos_m": [
+          -0.12,
+          0.002,
+          0
+        ],
+        "in_contact": true
+      },
+      {
+        "frame": 1,
+        "foot_pos_m": [
+          -0.12,
+          0,
+          0.001
+        ],
+        "in_contact": true
+      },
+      {
+        "frame": 2,
+        "foot_pos_m": [
+          -0.12,
+          0,
+          0.002
+        ],
+        "in_contact": true
+      },
+      {
+        "frame": 3,
+        "foot_pos_m": [
+          -0.12,
+          0,
+          0.003
+        ],
+        "in_contact": true
+      },
+      {
+        "frame": 4,
+        "foot_pos_m": [
+          -0.12,
+          0.001,
+          0.004
+        ],
+        "in_contact": true
+      },
+      {
+        "frame": 5,
+        "foot_pos_m": [
+          -0.12,
+          0.04,
+          0.05
+        ],
+        "in_contact": false
+      }
+    ],
+    "root_samples_m": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0.94,
+          0
+        ]
+      },
+      {
+        "frame": 6,
+        "pos": [
+          0.008,
+          0.99,
+          0.25
+        ]
+      },
+      {
+        "frame": 12,
+        "pos": [
+          -0.006,
+          0.94,
+          0.5
+        ]
+      },
+      {
+        "frame": 18,
+        "pos": [
+          0.005,
+          0.99,
+          0.75
+        ]
+      }
+    ],
+    "loop_closure": {
+      "end_m": [
+        0.001,
+        0.942,
+        0.002
+      ],
+      "start_m": [
+        0,
+        0.94,
+        0
+      ],
+      "end_frame": 23
+    }
+  },
+  "negative_control": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "sample_rate": {
+      "num": 24,
+      "den": 1
+    },
+    "ground_y_m": 0,
+    "foot_samples": [
+      {
+        "frame": 0,
+        "foot_pos_m": [
+          -0.12,
+          0,
+          0
+        ],
+        "in_contact": true
+      },
+      {
+        "frame": 1,
+        "foot_pos_m": [
+          -0.12,
+          0,
+          0.001
+        ],
+        "in_contact": true
+      },
+      {
+        "frame": 2,
+        "foot_pos_m": [
+          -0.12,
+          0,
+          0.002
+        ],
+        "in_contact": true
+      },
+      {
+        "frame": 3,
+        "foot_pos_m": [
+          -0.12,
+          -0.002,
+          0.009
+        ],
+        "in_contact": true
+      },
+      {
+        "frame": 4,
+        "foot_pos_m": [
+          -0.12,
+          -0.018,
+          0.017
+        ],
+        "in_contact": true
+      }
+    ],
+    "root_samples_m": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0.94,
+          0
+        ]
+      },
+      {
+        "frame": 12,
+        "pos": [
+          0.045,
+          0.94,
+          0.5
+        ]
+      }
+    ],
+    "loop_closure": {
+      "end_m": [
+        0.025,
+        0.96,
+        0.002
+      ],
+      "start_m": [
+        0,
+        0.94,
+        0
+      ],
+      "end_frame": 23
+    }
+  }
+}

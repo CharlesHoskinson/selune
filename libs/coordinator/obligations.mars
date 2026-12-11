@@ -1,0 +1,304 @@
+mars 1.0
+module SeluneCoordinator version 0.1.0
+-- Selune Coordinator formal obligation ledger (COORD-001..COORD-008).
+-- Binds all four verification layers:
+--   L1: Quint 0.35.0 state-machine model (`spec/coordinator.qnt`), compiled IR, witness, and 3 single-fault mutants.
+--   L2: Dual-prelude MoonBit `moon prove` kernels (`proofs/coord_prove.mbt`, default + machine-int) and negative controls.
+--   L3: Lean 4.35.0 kernel theorems (`lean/CoordinatorProofs.lean`, standard axioms only, non-vacuity witnesses + drops).
+
+lean-import CoordinatorProofs from "lean/CoordinatorProofs.lean" sha256 "30bf48022540cc832f1991267238f8f205594fabd0a7e1f11b4f1fb8c68b8727"
+
+constants CoordBounds:
+  note "Numeric constants shared across the Quint model, MoonBit proof kernels, and Lean 4 theorems."
+  math 0, 1, 2, 3, 4, 8, 9, 300, 1799, 1800
+end
+
+trust LeanRuntime:
+  note "Compiler hooks inspected by the Lean 4.35.0 audit of CoordinatorProofs.lean. The kernel uses standard logical axioms only."
+  flag extern `Array.emptyWithCapacity`
+  flag extern `Array.getInternal`
+  flag extern `Array.mk`
+  flag extern `Array.push`
+  flag extern `Array.size`
+  flag extern `Array.toList`
+  flag extern `ByteArray.emptyWithCapacity`
+  flag extern `ByteArray.mk`
+  flag extern `ByteArray.push`
+  flag extern `ByteArray.size`
+  flag extern `Char.ofNatAux`
+  flag extern `Int.add`
+  flag extern `Int.decEq`
+  flag extern `Int.decLe`
+  flag extern `Int.decLt`
+  flag extern `Int.decNonneg`
+  flag extern `Int.ediv`
+  flag extern `Int.emod`
+  flag extern `Int.mul`
+  flag extern `Int.natAbs`
+  flag extern `Int.neg`
+  flag extern `Int.negSucc`
+  flag extern `Int.ofNat`
+  flag extern `Int.sub`
+  flag extern `Int.tdiv`
+  flag extern `Nat.add`
+  flag extern `Nat.beq`
+  flag extern `Nat.ble`
+  flag extern `Nat.decEq`
+  flag extern `Nat.decLe`
+  flag extern `Nat.decLt`
+  flag extern `Nat.div`
+  flag extern `Nat.gcd`
+  flag extern `Nat.gcd._unary`
+  flag extern `Nat.land`
+  flag extern `Nat.mod`
+  flag extern `Nat.modCore`
+  flag extern `Nat.mul`
+  flag extern `Nat.pow`
+  flag extern `Nat.pred`
+  flag extern `Nat.shiftRight`
+  flag extern `Nat.sub`
+  flag extern `String.Internal.append`
+  flag extern `String.hash`
+  flag extern `String.ofByteArray`
+  flag extern `String.ofList`
+  flag extern `String.toByteArray`
+  flag extern `String.utf8ByteSize`
+  flag extern `System.Platform.getNumBits`
+  flag extern `UInt32.ofBitVec`
+  flag extern `UInt32.toBitVec`
+  flag extern `UInt32.toNat`
+  flag extern `UInt64.ofBitVec`
+  flag extern `UInt64.ofNatLT`
+  flag extern `UInt8.ofBitVec`
+  flag extern `UInt8.ofNat`
+  flag extern `USize.ofBitVec`
+  flag extern `USize.ofNat`
+  flag extern `USize.ofNatLT`
+  flag extern `USize.repr`
+  flag extern `USize.toBitVec`
+  flag extern `USize.toNat`
+  flag extern `mixHash`
+  flag extern `panicCore`
+  flag implemented_by `Lean.Name.anonymous`
+  flag implemented_by `Lean.Name.casesOn`
+  flag implemented_by `Lean.Name.hash`
+  flag implemented_by `Lean.Name.num`
+  flag implemented_by `Lean.Name.str`
+  flag implemented_by `Nat.repr`
+  flag unsafe `Lean.Name.anonymous._override`
+  flag unsafe `Lean.Name.casesOn._override`
+  flag unsafe `Lean.Name.hash._override`
+  flag unsafe `Lean.Name.num._override`
+  flag unsafe `Lean.Name.str._override`
+  flag unsafe `lcProof`
+  flag unsafe `unsafeCast`
+  flag unsafe `unsafeCast._proof_1`
+end
+
+-- Level 1: Quint 0.35.0 bounded model checking, reachability witness, and 3 single-fault mutants.
+quint CoordinatorModel:
+  file "spec/coordinator.qnt" sha256 "cc690f926f8904de9b3872bc68372137d1507dee2acade88ba3c59e406a4e0d7"
+  main coordinator
+  version "0.35.0"
+  checks inv_fleet_conserved, inv_backfill_saturated, inv_warden_before_wave1, inv_disjoint_ownership, inv_hang_cutoff_exact, inv_evidence_monotone, inv_all
+  ir "spec/coordinator.ir.json" sha256 "db3680c41ce8ee89338092051a24d9b84d4b7258c57db5e8a90bccd8aeaead32"
+  witness wit_audit_closed
+  mode simulation
+  bounds { max-steps = 40, max-samples = 5000, seed = 7 }
+  note "Simulation checks all 6 safety invariants and their conjunction over 5000 traces of 40 steps and reaches wit_audit_closed."
+  mutant "Bypass Tick-0 Warden guard" file "spec/mutants/mutant_bypass_warden.qnt" sha256 "1bbf12815ca7a7f4c36d7e71786f5909186e486cf5412a32a0a4fd084d2c67e4" expect violates inv_warden_before_wave1, inv_all
+  mutant "Starve Wave-1 backfill dispatch" file "spec/mutants/mutant_starve_backfill.qnt" sha256 "53f794f75ae3e2b6dcf5b3ebc1f45b3ed5d0cf707854f05a45f5df7d726d3dfd" expect violates inv_backfill_saturated, inv_all
+  mutant "Upgrade evidence level with max" file "spec/mutants/mutant_upgrade_evidence.qnt" sha256 "f891a010451746797d0804ac2f828ea41c9884676d0ab200d82a749454aa8158" expect violates inv_evidence_monotone, inv_all
+  models inv_fleet_conserved COORD_001_ModelFleetConserved
+  models inv_backfill_saturated COORD_001_ModelBackfillSaturated
+  models inv_warden_before_wave1 COORD_002_ModelWardenBeforeWave1
+  models inv_disjoint_ownership COORD_006_ModelDisjointOwnership
+  models inv_hang_cutoff_exact COORD_004_ModelHangCutoff
+  models inv_evidence_monotone COORD_003_ModelEvidenceMonotone
+  models inv_all COORD_007_ModelCombinedSafety
+  conjunction inv_all = inv_fleet_conserved, inv_backfill_saturated, inv_warden_before_wave1, inv_disjoint_ownership, inv_hang_cutoff_exact, inv_evidence_monotone
+end
+
+-- Level 1 model rows backed by Quint CoordinatorModel.
+
+requirement COORD_001_ModelFleetConserved:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Selune coordinator formal lane"
+  THE `inv_fleet_conserved` SHALL PROVE "In every reachable state of coordinator, active_workers + idle_workers equals TOTAL_WORKERS with non-negative counts and matching active_set size."
+end
+
+requirement COORD_001_ModelBackfillSaturated:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Selune coordinator formal lane"
+  THE `inv_backfill_saturated` SHALL PROVE "In Wave1 and Backfill states of coordinator, whenever unblocked_queue is positive, idle_workers is at most 2."
+end
+
+requirement COORD_002_ModelWardenBeforeWave1:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Selune coordinator formal lane"
+  THE `inv_warden_before_wave1` SHALL PROVE "In every state of coordinator past Wave0, gameplan_lint_ok, warden_armed_tick0, and warden_healthy all hold."
+end
+
+requirement COORD_003_ModelEvidenceMonotone:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Selune coordinator formal lane"
+  THE `inv_evidence_monotone` SHALL PROVE "In every reachable state of coordinator, effective_level never exceeds proven_level or claimed_level, and joined_verdict never upgrades a non-positive status."
+end
+
+requirement COORD_004_ModelHangCutoff:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Selune coordinator formal lane"
+  THE `inv_hang_cutoff_exact` SHALL PROVE "In every reachable state of coordinator, every worker in hung_detected has elapsed time at least 1800 seconds."
+end
+
+requirement COORD_006_ModelDisjointOwnership:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Selune coordinator formal lane"
+  THE `inv_disjoint_ownership` SHALL PROVE "In every reachable state of coordinator, any two distinct active workers hold disjoint write-path sets."
+end
+
+requirement COORD_007_ModelCombinedSafety:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Selune coordinator formal lane"
+  THE `inv_all` SHALL PROVE "In every reachable state of coordinator, all six coordinator safety invariants hold simultaneously."
+end
+
+-- Level 3 Lean 4.35.0 kernel-checked theorems (`lean/CoordinatorProofs.lean`) + Level 2 MoonBit `moon prove` pins.
+
+requirement COORD_001_BackfillSaturation:
+  trust LeanRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/coord_prove.mbt::backfill_saturates_to_reserve"
+  x-moonprove.receipt "proofs/moon-prove.receipt.txt"
+  code_pin "proofs/coord_prove.mbt" sha256 "7d5de7534b3aefa7e917cf45e90c29c227c76b509918800f90cbecfb9dd44713" symbol "backfill_saturates_to_reserve"
+  subject active : `Nat`
+  subject idle : `Nat`
+  subject queue : `Nat`
+  subject reserve : `Nat`
+  WHERE h_res : `reserve ≤ 2`
+  THE `backfill_reserve_preserves_saturation` SHALL PROVE `(CoordinatorProofs.backfillReserveDispatch active idle queue reserve).1 + (CoordinatorProofs.backfillReserveDispatch active idle queue reserve).2.1 = active + idle ∧ (0 < (CoordinatorProofs.backfillReserveDispatch active idle queue reserve).2.2 → (CoordinatorProofs.backfillReserveDispatch active idle queue reserve).2.1 ≤ 2)`
+  proof lean `CoordinatorProofs.backfill_reserve_preserves_saturation`
+  witness `CoordinatorProofs.backfill_reserve_witness`
+  drop h_res `CoordinatorProofs.backfill_reserve_drop`
+  fidelity exact
+end
+
+requirement COORD_002_WardenBeforeWave1:
+  trust LeanRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/coord_prove.mbt::wave1_requires_warden_tick0"
+  x-moonprove.receipt "proofs/moon-prove.receipt.txt"
+  code_pin "proofs/coord_prove.mbt" sha256 "7d5de7534b3aefa7e917cf45e90c29c227c76b509918800f90cbecfb9dd44713" symbol "wave1_requires_warden_tick0"
+  subject lintOk : `Bool`
+  subject wardenTick0 : `Bool`
+  subject wardenHealthy : `Bool`
+  subject waveNum : `Nat`
+  WHERE h_wave : `1 ≤ waveNum`
+  WHERE h_admit : `CoordinatorProofs.waveAdmit lintOk wardenTick0 wardenHealthy waveNum = true`
+  THE `wave1_implies_warden_armed` SHALL PROVE `lintOk = true ∧ wardenTick0 = true ∧ wardenHealthy = true`
+  proof lean `CoordinatorProofs.wave1_implies_warden_armed`
+  witness `CoordinatorProofs.wave1_warden_witness`
+  drop h_wave `CoordinatorProofs.wave1_drop_wave`
+  drop h_admit `CoordinatorProofs.wave1_drop_admit`
+  fidelity exact
+end
+
+requirement COORD_003_EvidenceLatticeMonotone:
+  trust LeanRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/coord_prove.mbt::evidence_level_monotone"
+  x-moonprove.receipt "proofs/moon-prove.receipt.txt"
+  code_pin "proofs/coord_prove.mbt" sha256 "7d5de7534b3aefa7e917cf45e90c29c227c76b509918800f90cbecfb9dd44713" symbol "evidence_level_monotone"
+  subject proven : `Nat`
+  subject claimed : `Nat`
+  subject lhs : `Nat`
+  subject rhs : `Nat`
+  WHERE h_lvl : `proven ≤ 3 ∧ claimed ≤ 3`
+  WHERE h_verd : `lhs ≤ 9 ∧ rhs ≤ 9`
+  THE `evidence_meet_monotone` SHALL PROVE `CoordinatorProofs.evidenceLevelMeet proven claimed ≤ 3 ∧ CoordinatorProofs.evidenceLevelMeet proven claimed ≤ proven ∧ CoordinatorProofs.evidenceLevelMeet proven claimed ≤ claimed ∧ CoordinatorProofs.evidenceVerdictMeet lhs rhs ≤ 9 ∧ CoordinatorProofs.evidenceVerdictMeet lhs rhs ≤ lhs ∧ CoordinatorProofs.evidenceVerdictMeet lhs rhs ≤ rhs ∧ (8 ≤ CoordinatorProofs.evidenceVerdictMeet lhs rhs ↔ (8 ≤ lhs ∧ 8 ≤ rhs)) ∧ (CoordinatorProofs.evidenceVerdictMeet lhs rhs = 9 ↔ (lhs = 9 ∧ rhs = 9))`
+  proof lean `CoordinatorProofs.evidence_meet_monotone`
+  witness `CoordinatorProofs.evidence_meet_witness`
+  drop h_lvl `CoordinatorProofs.evidence_meet_drop_lvl`
+  drop h_verd `CoordinatorProofs.evidence_meet_drop_verd`
+  fidelity exact
+end
+
+requirement COORD_004_HangCutoffExact:
+  trust LeanRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/coord_prove.mbt::hang_cutoff_exact"
+  x-moonprove.receipt "proofs/moon-prove.receipt.txt"
+  code_pin "proofs/coord_prove.mbt" sha256 "7d5de7534b3aefa7e917cf45e90c29c227c76b509918800f90cbecfb9dd44713" symbol "hang_cutoff_exact"
+  subject lastProgress : `Nat`
+  subject nowS : `Nat`
+  WHERE h_ord : `lastProgress ≤ nowS`
+  THE `hang_cutoff_exact` SHALL PROVE `lastProgress + (nowS - lastProgress) = nowS ∧ (CoordinatorProofs.isHung lastProgress nowS = true ↔ 1800 ≤ nowS - lastProgress) ∧ (nowS - lastProgress = 1799 → CoordinatorProofs.isHung lastProgress nowS = false) ∧ (nowS - lastProgress = 1800 → CoordinatorProofs.isHung lastProgress nowS = true)`
+  proof lean `CoordinatorProofs.hang_cutoff_exact`
+  witness `CoordinatorProofs.hang_cutoff_witness`
+  drop h_ord `CoordinatorProofs.hang_cutoff_drop`
+  fidelity exact
+end
+
+requirement COORD_005_RamBudgetSound:
+  trust LeanRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/coord_prove.mbt::ram_budget_safe"
+  x-moonprove.receipt "proofs/moon-prove.receipt.txt"
+  code_pin "proofs/coord_prove.mbt" sha256 "7d5de7534b3aefa7e917cf45e90c29c227c76b509918800f90cbecfb9dd44713" symbol "ram_budget_safe"
+  subject cells : `Nat`
+  subject capMb : `Nat`
+  subject freeRamMb : `Nat`
+  THE `ram_budget_safe_sound` SHALL PROVE `CoordinatorProofs.ramBudgetSafe cells capMb freeRamMb = true ↔ cells * capMb * 4 ≤ freeRamMb * 3`
+  proof lean `CoordinatorProofs.ram_budget_safe_sound`
+  witness `CoordinatorProofs.ram_budget_witness`
+  fidelity exact
+end
+
+requirement COORD_008_DualPreludeAndNegativeControl:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune coordinator formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/coord_prove.mbt::ram_budget_safe_equiv_direct"
+  x-moonprove.receipt "proofs/moon-prove.receipt.txt"
+  code_pin "proofs/coord_prove.mbt" sha256 "7d5de7534b3aefa7e917cf45e90c29c227c76b509918800f90cbecfb9dd44713" symbol "ram_budget_safe_equiv_direct"
+  code_pin "lean/CoordinatorNegControl.lean" sha256 "3335769d357f9c923eede606491c3dd214ab90a6448817c654176a1e27ddcc0b" symbol "neg_ram_overbudget_rejected"
+  THE `coordinator_dual_prelude_and_controls` SHALL PROVE "All 9 MoonBit proof goals discharge under both default and machine-int preludes while libs/coordinator_neg_control exits 1 and CoordinatorNegControl.lean checks standard axioms only."
+end

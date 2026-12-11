@@ -1,0 +1,127 @@
+{
+  "ok": true,
+  "mode": "compare",
+  "control": "C.1/C.2",
+  "poseMode": "documented-v3-spawn",
+  "poseTolerances": {
+    "maxAbsDx": 1,
+    "maxAbsDy": 10,
+    "maxAbsDz": 1,
+    "maxAbsDyaw": 0.08,
+    "maxAbsDpitch": 0.35
+  },
+  "poseDelta": {
+    "dx": 0,
+    "dy": 6,
+    "dz": 0,
+    "dyaw": 0,
+    "dpitch": 0.25
+  },
+  "baselinePath": "games/selunecraft/tests/golden_scenes/baseline.json",
+  "baselineSha256": "a29e7c75cfd48d3779164ccb798075049e6db18c6a55d12f8ca58694e5ce651f",
+  "reference": {
+    "seed": 42,
+    "pose": {
+      "x": 56.5,
+      "y": 18,
+      "z": 56.5,
+      "yaw": 0,
+      "pitch": -0.25
+    },
+    "path": "games/selunecraft/tests/golden_scenes/v2_ref_seed42_spawn.png",
+    "sha256": "288c6b1e4a2abb18c0b1f6a46de6d962ad8840757c701a3d33a718eb8a136d84",
+    "metrics": {
+      "width": 1280,
+      "height": 720,
+      "worldPx": 119459,
+      "distinctQuantizedColors4bit": 340,
+      "distinctQuantizedColors5bit": 973,
+      "chromaRichRatio": 0.4162,
+      "lowerHorizonSkyRatio": 0.062,
+      "interiorMeanMinAxisGrad": 2.313,
+      "interiorMicroTexRatio": 0.3862,
+      "meanLuma": 129.73,
+      "lumaStdDev": 62.76,
+      "magentaErrorPixels": 0,
+      "materialPalette": {
+        "greensRatio": 0.1694,
+        "brownsRatio": 0.0594,
+        "lightsMarbleStoneRatio": 0.2684,
+        "waterOrEmissiveRatio": 0.0741,
+        "nonGrassDirtRatio": 0.7712
+      }
+    }
+  },
+  "candidate": {
+    "seed": 42,
+    "pose": {
+      "x": 56.5,
+      "y": 24,
+      "z": 56.5,
+      "yaw": 0,
+      "pitch": 0
+    },
+    "path": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world/spawn-0deg.png",
+    "sha256": "c6b96c4c654a0a5dac92ec113a1748f7241c9c5b620f3a71e0afd249f90f8510",
+    "receiptPath": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/visual-world/visual-qa-receipt.json",
+    "receiptSha256": "68a1c3cdc1938fd5f3e400513faecec08df06eb78a219c84b8c9b7763e7886b3",
+    "receiptSpawnSha256": "c6b96c4c654a0a5dac92ec113a1748f7241c9c5b620f3a71e0afd249f90f8510",
+    "receiptHeadSha": "8204e0475e9f99cc4f9303b3a1cedebc27593786",
+    "receiptTreeSha": "12cdb4a3227d84a95c5b971b555f86beb5161a5f",
+    "metrics": {
+      "width": 1280,
+      "height": 720,
+      "worldPx": 121202,
+      "distinctQuantizedColors4bit": 516,
+      "distinctQuantizedColors5bit": 1397,
+      "chromaRichRatio": 0.5947,
+      "lowerHorizonSkyRatio": 0.009,
+      "interiorMeanMinAxisGrad": 2.77,
+      "interiorMicroTexRatio": 0.4192,
+      "meanLuma": 126.97,
+      "lumaStdDev": 65.57,
+      "magentaErrorPixels": 0,
+      "materialPalette": {
+        "greensRatio": 0.332,
+        "brownsRatio": 0.2262,
+        "lightsMarbleStoneRatio": 0.2303,
+        "waterOrEmissiveRatio": 0.0987,
+        "nonGrassDirtRatio": 0.4418
+      }
+    }
+  },
+  "ratios": {
+    "colorRichnessRatioVsRef": 1.5176,
+    "textureGradRatioVsRef": 1.1976,
+    "lumaStdDevRatioVsRef": 1.0448
+  },
+  "thresholds": {
+    "minDistinctQuantizedColors4bit": 45,
+    "minColorRichnessRatioVsRef": 0.35,
+    "maxLowerHorizonSkyRatio": 0.12,
+    "minInteriorMinAxisGrad": 1.8,
+    "minInteriorMicroTexRatio": 0.12,
+    "minNonGrassDirtRatio": 0.04,
+    "minLumaStdDev": 28,
+    "maxMagentaErrorPixels": 0
+  },
+  "checks": {
+    "refShaMatches": true,
+    "refMetricsMatch": true,
+    "candidateSeedPresentOk": true,
+    "candidatePosePresentOk": true,
+    "seedMatchesOk": true,
+    "poseMatchesOk": true,
+    "candidateReceiptShaMatchesOk": true,
+    "colorRichnessMinOk": true,
+    "colorRichnessRatioOk": true,
+    "horizonCoverageOk": true,
+    "textureMinAxisGradOk": true,
+    "textureMicroRatioOk": true,
+    "materialDiversityOk": true,
+    "lumaSpreadOk": true,
+    "zeroMagentaOk": true
+  },
+  "diffSheetPath": "/home/charl/code/selune/target/visual-qa/rc16-strict-clean/golden-before-after.png",
+  "diffSheetSha256": "5a121211f5ad05e6cc1f55961d650f7d083f8cb3a0a438c4281212170b623565"
+}

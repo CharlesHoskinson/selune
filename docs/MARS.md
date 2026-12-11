@@ -306,6 +306,13 @@ requirement JournalMonotone:
 end
 ```
 
+### Reusable Trust Catalog and Lake Root Rules
+
+- **Shared catalog.** [`mars-next/lib/LeanRuntime-v4.35.0.mars`](../mars-next/lib/LeanRuntime-v4.35.0.mars) publishes the `LeanRuntime` catalog above as a standalone module (`module LeanRuntimeCatalog version 4.35.0`, 77 flag rows plus a note, copied verbatim from `token_escrow`). Import it with `import LeanRuntimeCatalog from "<path>/LeanRuntime-v4.35.0.mars" sha256 "<64-hex>"`. It is valid for Lean 4.35.0 only; a Lean bump needs a new file built from a new audit run.
+- **Mathlib rows need their own catalog.** `LeanRuntime` covers Lean core hooks, not Mathlib. A row whose proof imports Mathlib needs a separate named, versioned closure catalog (for example `MathlibRuntime-<mathlib-rev>.mars`) generated from the auditor's denied list for that exact Mathlib revision, one `flag` row per hook. Never use a module wildcard: the budget matches exact flag strings, so a wildcard would silently approve new `extern`/`unsafe` hooks after a Mathlib bump. No Mathlib catalog ships yet; add one only from a real audit run.
+- **Lake root.** When a pinned `lean-import` file needs Lake dependencies (for example Veil), `audit` walks from the file's directory upward to the nearest directory holding `lakefile.toml` or `lakefile.lean` **and** `.lake/`, stopping at the `.mars` file's repo root (git toplevel, else the `.mars` file's directory). It resolves that root's path with `lake env printenv LEAN_PATH` after clearing any inherited `LEAN_PATH`, keeps the staged pinned modules first, and records `LAKE-ROOT <dir> lake-manifest.json sha256=<hex> lean-toolchain sha256=<hex>` in the audit log. When Lean reports `No directory 'X'`, the error names the searched directories: build a Lake project (`lake build`) at or above the imported file.
+- **Ambient `LEAN_PATH`.** The ordinary audit never reads it. The Veil-model branch (an ordinary row that `USES` a Veil model) still appends the caller's `LEAN_PATH` after the staged modules; run that path from a clean environment.
+
 ### Illustrative Policy Block & OpenSpec Governance Delta
 
 > **Illustrative syntax** (neither block appears in `token_escrow/obligations.mars`; replace `<64-hex>` with the SHA-256 digest of your pinned ruling file):

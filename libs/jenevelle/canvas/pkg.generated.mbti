@@ -1,0 +1,340 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/canvas"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const CANVAS_DEFAULT_MAX_DT_MS : Double = 100.0
+
+pub const CANVAS_MAX_BACKING_DIM : Int32 = 4096
+
+pub const CANVAS_MAX_DPR : Double = 4.0
+
+pub const CANVAS_MIN_DPR : Double = 0.5
+
+pub fn chunk_local_i64(Int64, Int64) -> (Int32, Int32)
+
+pub fn chunk_to_region_i64(Int64, Int64) -> (Int64, Int64)
+
+pub fn compute_viewport_snapshot(Int32, Int32, Double, Int32) -> Result[ViewportSnapshot, CanvasError]
+
+pub fn floor_div_i64(Int64, Int64) -> Int64
+
+pub fn floor_mod_i64(Int64, Int64) -> Int64
+
+pub fn host_active_element_id() -> String
+
+pub fn host_active_element_in_hud(String) -> Bool
+
+pub fn host_active_element_is_editable() -> Bool
+
+pub fn host_bind_api_method(String, String, String) -> Unit
+
+pub fn host_bind_window_getter(String, String, String) -> Unit
+
+pub fn host_blur_active_button(String) -> Unit
+
+pub fn host_call_mbt_async(String, String, (Bool, String) -> Unit) -> Unit
+
+pub fn host_capture_canvas_png_data_url(String) -> String
+
+pub fn host_capture_canvas_png_download(String, String) -> Bool
+
+pub fn host_clear_interval(Int32) -> Unit
+
+pub fn host_clear_timeout(Int32) -> Unit
+
+pub fn host_cpu_cores() -> Int32
+
+pub fn host_download_text(String, String) -> Unit
+
+pub fn host_el_append_child(String, String, String, String, String) -> Unit
+
+pub fn host_el_clear_children(String) -> Unit
+
+pub fn host_el_focus(String) -> Unit
+
+pub fn host_el_get_checked(String) -> Bool
+
+pub fn host_el_get_value(String) -> String
+
+pub fn host_el_set_attr(String, String, String) -> Unit
+
+pub fn host_el_set_bg_color(String, String) -> Unit
+
+pub fn host_el_set_checked(String, Bool) -> Unit
+
+pub fn host_el_set_class(String, String, Bool) -> Unit
+
+pub fn host_el_set_disabled(String, Bool) -> Unit
+
+pub fn host_el_set_hidden(String, Bool) -> Unit
+
+pub fn host_el_set_pixel_icon(String, Bytes, Int32, Int32) -> Unit
+
+pub fn host_el_set_style_prop(String, String, String) -> Unit
+
+pub fn host_el_set_svg_markup(String, String) -> Unit
+
+pub fn host_el_set_text(String, String) -> Unit
+
+pub fn host_el_set_value(String, String) -> Unit
+
+pub fn host_exit_pointer_lock() -> Bool
+
+pub fn host_expose_runtime_bridge(String, () -> Bool, (Bool) -> Bool, () -> String, () -> Double, () -> Double, (Int32) -> Int32, (Int32, Int32) -> Bool, () -> Int32, () -> Int32, (Int32, Int32, (Bool, Double, Bytes) -> Unit) -> Unit, ((Int32) -> Unit) -> Unit, (String, String) -> String) -> Unit
+
+pub fn host_fetch_bytes(String, (Bool, Bytes) -> Unit) -> Unit
+
+pub fn host_fetch_text(String, (Bool, String) -> Unit) -> Unit
+
+pub fn host_has_focus() -> Bool
+
+pub fn host_heap_limit_kib() -> Int32
+
+pub fn host_heap_total_kib() -> Int32
+
+pub fn host_heap_used_kib() -> Int32
+
+pub fn host_is_browser() -> Bool
+
+pub fn host_is_doc_hidden() -> Bool
+
+pub fn host_is_linux_platform() -> Bool
+
+pub fn host_is_pointer_locked(String) -> Bool
+
+pub fn host_is_wasm_gc_preview() -> Bool
+
+pub fn host_now_ms() -> Double
+
+pub fn host_on_blur(() -> Unit) -> Unit
+
+pub fn host_on_change(String, (String) -> Unit) -> Unit
+
+pub fn host_on_checked_change(String, (Bool) -> Unit) -> Unit
+
+pub fn host_on_click(String, () -> Unit) -> Unit
+
+pub fn host_on_click_selector(String, String, (String, String) -> Unit) -> Unit
+
+pub fn host_on_file_import(String, (String) -> Unit) -> Unit
+
+pub fn host_on_focusin(() -> Unit) -> Unit
+
+pub fn host_on_focusout((Bool) -> Unit) -> Unit
+
+pub fn host_on_input(String, (String) -> Unit) -> Unit
+
+pub fn host_on_key_down((String) -> Unit) -> Unit
+
+pub fn host_on_key_down_capture((String, Bool, Bool, Bool, Bool) -> Bool) -> Unit
+
+pub fn host_on_key_down_ex((String, Bool, Bool, Bool, Bool) -> Bool) -> Unit
+
+pub fn host_on_key_up((String) -> Unit) -> Unit
+
+pub fn host_on_lost_pointer_capture(String, (Int32) -> Unit) -> Unit
+
+pub fn host_on_pagehide(() -> Unit) -> Unit
+
+pub fn host_on_parent_exit_request((String, Bool) -> Unit) -> Unit
+
+pub fn host_on_pointer_cancel((Int32) -> Unit) -> Unit
+
+pub fn host_on_pointer_down(String, (Int32, Double, Double) -> Unit) -> Unit
+
+pub fn host_on_pointer_down_full(String, (Int32, Int32, Int32, Double, Double, Bool, Bool) -> Unit) -> Unit
+
+pub fn host_on_pointer_lock_change(String, (Bool) -> Unit) -> Unit
+
+pub fn host_on_pointer_lock_error(() -> Unit) -> Unit
+
+pub fn host_on_pointer_move(String, (Double, Double, Double, Double, Bool) -> Unit) -> Unit
+
+pub fn host_on_pointer_move_full(String, (Int32, Int32, Double, Double, Double, Double, Bool, Bool) -> Unit) -> Unit
+
+pub fn host_on_pointer_up(() -> Unit) -> Unit
+
+pub fn host_on_pointer_up_full((Int32, Int32, Bool) -> Unit) -> Unit
+
+pub fn host_on_resize((Int32, Int32, Double) -> Unit) -> Unit
+
+pub fn host_on_visibility_change((Bool) -> Unit) -> Unit
+
+pub fn host_on_wheel((Double) -> Unit) -> Unit
+
+pub fn host_page_info_json() -> String
+
+pub fn host_perf_now_ms() -> Double
+
+pub fn host_post_parent_exit_ready(String, String, Bool, Int32, String) -> Unit
+
+pub fn host_query_param(String) -> String
+
+pub fn host_queue_microtask(() -> Unit) -> Unit
+
+pub fn host_release_pointer_capture(String, Int32) -> Unit
+
+pub fn host_request_pointer_lock_opts(String, Bool, () -> Unit, (String) -> Unit) -> Int32
+
+pub fn host_save_debug_snap_payload(String, String, String, (String) -> Unit) -> Unit
+
+pub fn host_set_interval(Int32, () -> Unit) -> Int32
+
+pub fn host_set_pointer_capture(String, Int32) -> Bool
+
+pub fn host_set_timeout(Int32, () -> Unit) -> Int32
+
+pub fn host_storage_get(String) -> String
+
+pub fn host_storage_set(String, String) -> Unit
+
+pub fn host_storage_set_checked(String, String) -> Bool
+
+pub fn host_trigger_click(String) -> Unit
+
+pub fn host_update_render_stats(Int32, Int32, Int32, Bool, Int32) -> Unit
+
+pub fn host_user_activation_active() -> Bool
+
+pub fn host_window_dpr() -> Double
+
+pub fn host_window_height() -> Int32
+
+pub fn host_window_width() -> Int32
+
+pub fn world_to_chunk_i64(Int64, Int64) -> (Int64, Int64)
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BackingPoint {
+  x : Double
+  y : Double
+  snapshot_id : Int32
+}
+
+pub struct BrowserCanvasPort {
+  // private fields
+}
+pub fn BrowserCanvasPort::attach_wasm_bridge(Self, Int32, Int32) -> Unit
+pub fn BrowserCanvasPort::bootstrap(Self) -> Unit
+pub fn BrowserCanvasPort::new_headless(String) -> Self
+pub impl CanvasPort for BrowserCanvasPort
+
+pub struct CanvasController {
+  // private fields
+}
+pub fn CanvasController::advance_monotonic_clock(Self, Double) -> FrameTick
+pub fn CanvasController::dispose(Self, &CanvasPort) -> Unit
+pub fn CanvasController::epoch(Self) -> Int32
+pub fn CanvasController::handle_input(Self, &CanvasPort, InputEvent) -> Bool
+pub fn CanvasController::has_pending_frame(Self) -> Bool
+pub fn CanvasController::held_buttons(Self) -> Int32
+pub fn CanvasController::held_key_count(Self) -> Int32
+pub fn CanvasController::is_disposed(Self) -> Bool
+pub fn CanvasController::is_key_held(Self, String) -> Bool
+pub fn CanvasController::last_hit(Self) -> BackingPoint
+pub fn CanvasController::lock_state(Self) -> PointerLockState
+pub fn CanvasController::new(css_width? : Int32, css_height? : Int32, dpr? : Double, max_dt_ms? : Double) -> Result[Self, CanvasError]
+pub fn CanvasController::owner(Self) -> InputOwner
+pub fn CanvasController::resize(Self, &CanvasPort, Int32, Int32, Double) -> Result[ViewportSnapshot, CanvasError]
+pub fn CanvasController::schedule_frame(Self, &CanvasPort, (FrameTick) -> Unit) -> Result[Int32, CanvasError]
+pub fn CanvasController::take_look_deltas(Self) -> (Double, Double)
+pub fn CanvasController::viewport(Self) -> ViewportSnapshot
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CanvasError {
+  NotBootstrapped
+  Disposed
+  InvalidViewport(String)
+  StaleEpoch(expected~ : Int32, actual~ : Int32)
+  FrameAlreadyPending
+  HostUnavailable(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Coord64 {
+  x : Int64
+  y : Int32
+  z : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrameTick {
+  now_ms : Double
+  dt_ms : Double
+  seq : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InputEvent {
+  KeyDown(String)
+  KeyUp(String)
+  PointerDown(button~ : Int32, css_x~ : Double, css_y~ : Double, trusted~ : Bool)
+  PointerUp(button~ : Int32)
+  PointerMove(css_x~ : Double, css_y~ : Double, dx~ : Double, dy~ : Double, locked~ : Bool)
+  PointerLockGranted(epoch~ : Int32)
+  PointerLockDenied(epoch~ : Int32)
+  PointerLockLost
+  MenuOpened
+  MenuClosed
+  FocusLost
+  EscapePressed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InputOwner {
+  Canvas
+  UnlockedDrag
+  Menu
+}
+
+pub struct MockCanvasPort {
+  // private fields
+}
+pub fn MockCanvasPort::backing_size(Self) -> (Int32, Int32)
+pub fn MockCanvasPort::fire_raf(Self, Int32, Double) -> Bool
+pub fn MockCanvasPort::lock_exit_count(Self) -> Int32
+pub fn MockCanvasPort::lock_request_count(Self) -> Int32
+pub fn MockCanvasPort::new() -> Self
+pub fn MockCanvasPort::pending_raf_count(Self) -> Int32
+pub fn MockCanvasPort::raf_cancel_count(Self) -> Int32
+pub fn MockCanvasPort::set_lock_fault(Self, Bool) -> Unit
+pub fn MockCanvasPort::set_resize_fault(Self, Bool) -> Unit
+pub impl CanvasPort for MockCanvasPort
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PointerLockState {
+  Unlocked
+  Pending(Int32)
+  Locked
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ViewportSnapshot {
+  css_width : Int32
+  css_height : Int32
+  dpr : Double
+  backing_width : Int32
+  backing_height : Int32
+  snapshot_id : Int32
+}
+pub fn ViewportSnapshot::css_to_backing(Self, Double, Double) -> BackingPoint
+
+// Type aliases
+
+// Traits
+pub(open) trait CanvasPort {
+  fn is_live(Self) -> Bool
+  fn apply_backing_size(Self, Int32, Int32) -> Result[Unit, CanvasError]
+  fn request_raf(Self, (Double) -> Unit) -> Result[Int32, CanvasError]
+  fn cancel_raf(Self, Int32) -> Unit
+  fn request_pointer_lock(Self) -> Result[Unit, CanvasError]
+  fn exit_pointer_lock(Self) -> Unit
+  fn dispose_port(Self) -> Unit
+}

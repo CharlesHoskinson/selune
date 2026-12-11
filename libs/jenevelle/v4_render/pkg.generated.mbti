@@ -1,0 +1,655 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v4_render"
+
+import {
+  "hoskinson/jenevelle/wasm_bridge/arena",
+  "hoskinson/jenevelle/webaudio",
+  "hoskinson/jenevelle/webgl2",
+  "hoskinson/jenevelle/worker",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const PHASE0_BYTE_PRODUCER : String = "wasm_gc_exported_linear_memory_slab"
+
+pub const PHASE0_DECISION_SHA256 : String = "613b99c84ae2c1917339a095b762a3d238c6441d4d642bd217ad722de96718a7"
+
+pub const PHASE0_HOST_CROSSINGS_PER_FRAME : Int32 = 1
+
+pub const PHASE0_RELEASE_LOADER_BROTLI_LIMIT_BYTES : Int32 = 16384
+
+pub const PHASE0_SELECTED_BACKEND : String = "moonbit_wasm_gc"
+
+pub const PHASE0_TRANSPORT_DEFAULT : String = "transfer-backed"
+
+pub const PHASE0_TRANSPORT_ISOLATED_OPT_IN : String = "shared"
+
+pub const PHASE0_UPLOAD_BATCHING : String = "single_host_frame_envelope_multi_destination_writeBuffer"
+
+pub const V4_ABI_VERSION : Int32 = 4
+
+pub const V4_ABI_VERSION_STRING : String = "selune.web.v4/4"
+
+pub const V4_DEFAULT_SPAN_ALIGN : Int32 = 4
+
+pub const V4_MAX_DRAWS_PER_FRAME : Int32 = 1024
+
+pub const V4_MAX_SPANS_PER_FRAME : Int32 = 256
+
+pub fn admit_abi_manifest(AbiManifest, PinnedAbiExpectation, IsolationProfile) -> Result[AdmittedBootstrap, RenderError]
+
+pub fn all_evidence_verdicts() -> Array[EvidenceVerdict]
+
+pub fn check_handle_generation_admit(Int32, Int32, Bool, Bool) -> Bool
+
+pub fn check_lease_transition(Int32, Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn check_single_host_batch_bound(UploadInstrumentation) -> Result[Unit, RenderError]
+
+pub fn check_slab_slice_fits(Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn check_slice_bounds_aligned(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn check_worker_dispatch_admit(Int32) -> (Bool, Int32)
+
+pub fn check_worker_reply_admit(Int32, Int32, Int32, Int32, Bool, Int32) -> (Bool, Int32)
+
+pub fn compute_manifest_digest(String) -> String
+
+pub fn is_valid_sha256_hex(String) -> Bool
+
+pub fn naive_wrapping_slice_check_mutant(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn select_render_backend(BackendAvailability) -> (RenderBackend, String)
+
+pub fn select_render_backend_code(Bool, Bool) -> Int32
+
+pub fn select_transport_mode(TransportMode, IsolationProfile) -> Result[TransportMode, RenderError]
+
+pub fn sha256_full_digest_equal(String, String) -> Bool
+
+pub fn[P : @webgl2.WebGL2Port] submit_webgl2_draw_checked(P, @webgl2.GpuHandle, @webgl2.GpuHandle, Int32, Int32) -> Result[Unit, RenderError]
+
+pub fn validate_accessible_scene_state(Array[AccessibleAnnouncement], Bool, Bool) -> Result[Unit, RenderError]
+
+pub fn validate_evidence_badge_mapping(String, String, String) -> Result[EvidenceBadge, RenderError]
+
+pub fn validate_frame_envelope(FrameEnvelope, Int32, Int32, Int32, Int32, Bool, max_spans? : Int32, max_draws? : Int32) -> Result[HostUploadBatch, RenderError]
+
+pub fn validate_keyboard_parity(KeyboardParityTrace) -> Result[Unit, RenderError]
+
+pub fn validate_production_shell_compat(ProductionShellAudit) -> Result[Unit, RenderError]
+
+pub fn validate_progressive_gpu_startup(Array[StartupMarkPoint]) -> Result[Unit, RenderError]
+
+pub fn validate_responsive_reading_order(ResponsiveLayoutAudit) -> Result[Unit, RenderError]
+
+pub fn validate_semantic_first_response_contract(SemanticFirstResponseContract) -> Result[Unit, RenderError]
+
+pub fn validate_surface_primary_actions(SurfaceActionAudit) -> Result[Unit, RenderError]
+
+pub fn validate_theme_and_interaction_states(ThemeStateAudit) -> Result[Unit, RenderError]
+
+pub fn validate_touch_hit_areas(Array[TouchTargetRect]) -> Result[Unit, RenderError]
+
+pub fn verify_hidden_suspension(Bool, Bool, Bool, Int32) -> Result[Unit, RenderError]
+
+pub fn verify_recovery_integrity(TeaPlaybackSnapshot, TeaPlaybackSnapshot, Bool) -> Result[Unit, RenderError]
+
+pub fn verify_reduced_motion_contract(Bool, PlaybackMode, Int32, Int32, Bool) -> Result[Unit, RenderError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AbiManifest {
+  flavor : WasmFlavor
+  abi_version : Int32
+  abi_version_string : String
+  manifest_payload : String
+  digest_sha256 : String
+  requested_transport : TransportMode
+  release_loader_brotli_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AccessibleAnnouncement {
+  priority : LiveRegionPriority
+  message : String
+  is_per_frame_counter : Bool
+  is_refusal_or_context_loss : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AdmittedBootstrap {
+  flavor : WasmFlavor
+  abi_version : Int32
+  abi_version_string : String
+  digest_sha256 : String
+  transport_mode : TransportMode
+  phase0_decision_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ArenaLease {
+  lease_id : Int32
+  offset : Int32
+  byte_len : Int32
+  align : Int32
+  arena_gen : Int32
+  view_gen : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ArenaViewToken {
+  arena_gen : Int32
+  view_gen : Int32
+  memory_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendAvailability {
+  webgpu_available : Bool
+  webgpu_reason : String
+  webgl2_available : Bool
+  webgl2_reason : String
+}
+pub fn BackendAvailability::all_available() -> Self
+pub fn BackendAvailability::none_available(webgpu_reason? : String, webgl2_reason? : String) -> Self
+pub fn BackendAvailability::webgl2_only(reason? : String) -> Self
+
+pub struct BootstrapGate {
+  mut status : BootstrapStatus
+  mut imports_activated : Bool
+  events : Array[V4RuntimeEvent]
+}
+pub fn BootstrapGate::attempt_startup(Self, AbiManifest, PinnedAbiExpectation, IsolationProfile) -> Result[AdmittedBootstrap, RenderError]
+pub fn BootstrapGate::events(Self) -> Array[V4RuntimeEvent]
+pub fn BootstrapGate::imports_activated(Self) -> Bool
+pub fn BootstrapGate::new() -> Self
+pub fn BootstrapGate::status(Self) -> BootstrapStatus
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BootstrapStatus {
+  Pending
+  Admitted(AdmittedBootstrap)
+  Refused(code~ : String, reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BufferSpan {
+  dest_buffer_id : Int32
+  handle_gen : Int32
+  arena_offset : Int32
+  byte_len : Int32
+  align : Int32
+  dest_offset : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DrawCommand {
+  pipeline_id : Int32
+  vertex_buffer_id : Int32
+  index_buffer_id : Int32
+  handle_gen : Int32
+  element_count : Int32
+  instance_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EvidenceBadge {
+  verdict : EvidenceVerdict
+  label : String
+  shape : String
+  tone_class : String
+  accessible_name : String
+  is_pass_like : Bool
+  is_inconclusive : Bool
+  is_failure : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceVerdict {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+pub fn EvidenceVerdict::canonical_badge(Self) -> EvidenceBadge
+pub fn EvidenceVerdict::is_failure(Self) -> Bool
+pub fn EvidenceVerdict::is_inconclusive(Self) -> Bool
+pub fn EvidenceVerdict::is_pass_like(Self) -> Bool
+pub fn EvidenceVerdict::label(Self) -> String
+pub fn EvidenceVerdict::parse(String) -> Self?
+pub fn EvidenceVerdict::shape_name(Self) -> String
+pub fn EvidenceVerdict::tone_class(Self) -> String
+
+pub struct FencedStagingArena {
+  arena : @arena.StagingArena
+  mut arena_gen : Int32
+  mut view_gen : Int32
+  mut memory_bytes : Int32
+  transport : TransportMode
+  mut next_lease_id : Int32
+  slots : Array[LeaseSlot]
+}
+pub fn FencedStagingArena::active_lease_count(Self) -> Int32
+pub fn FencedStagingArena::arena_gen(Self) -> Int32
+pub fn FencedStagingArena::begin_frame(Self) -> Result[Unit, RenderError]
+pub fn FencedStagingArena::capacity(Self) -> Int32
+pub fn FencedStagingArena::consume_and_retire(Self, ArenaLease, ArenaViewToken) -> Result[Bytes, RenderError]
+pub fn FencedStagingArena::current_view(Self) -> ArenaViewToken
+pub fn FencedStagingArena::dispose(Self) -> Unit
+pub fn FencedStagingArena::end_frame(Self) -> Int32
+pub fn FencedStagingArena::init(capacity_bytes? : Int32, transport? : TransportMode, isolation? : IsolationProfile) -> Result[Self, RenderError]
+pub fn FencedStagingArena::lease_state(Self, Int32) -> LeaseState
+pub fn FencedStagingArena::lease_writable(Self, Int32, Int32, align? : Int32) -> Result[ArenaLease, RenderError]
+pub fn FencedStagingArena::memory_bytes(Self) -> Int32
+pub fn FencedStagingArena::on_context_loss(Self) -> ArenaViewToken
+pub fn FencedStagingArena::on_memory_grow(Self, Int32) -> ArenaViewToken
+pub fn FencedStagingArena::publish_lease(Self, ArenaLease) -> Result[ArenaLease, RenderError]
+pub fn FencedStagingArena::transport(Self) -> TransportMode
+pub fn FencedStagingArena::validate_slice(Self, Int32, Int32, align? : Int32) -> Result[Int32, RenderError]
+pub fn FencedStagingArena::view_gen(Self) -> Int32
+pub fn FencedStagingArena::write_lease(Self, ArenaLease, Bytes) -> Result[Int32, RenderError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrameEnvelope {
+  scene_revision : Int32
+  frame_index : Int32
+  renderer_gen : Int32
+  arena_gen : Int32
+  view_gen : Int32
+  spans : Array[BufferSpan]
+  draw_cmds : Array[DrawCommand]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HostUploadBatch {
+  scene_revision : Int32
+  frame_index : Int32
+  renderer_gen : Int32
+  arena_gen : Int32
+  view_gen : Int32
+  writes : Array[BufferSpan]
+  draw_cmds : Array[DrawCommand]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IsolationProfile {
+  cross_origin_isolated : Bool
+  coop_same_origin : Bool
+  coep_require_corp : Bool
+}
+pub fn IsolationProfile::allows_shared_transport(Self) -> Bool
+pub fn IsolationProfile::default_unisolated() -> Self
+pub fn IsolationProfile::isolated() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyboardParityTrace {
+  tab_roving_ok : Bool
+  arrows_home_end_ok : Bool
+  menu_typeahead_escape_ok : Bool
+  timeline_space_enter_page_ok : Bool
+  dialog_traps_focus : Bool
+  dialog_invoker_id : String
+  restored_focus_id : String
+}
+
+type LeaseSlot
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LeaseState {
+  Free
+  ProducerWriting
+  PublishedToConsumer
+}
+pub fn LeaseState::code(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LiveRegionPriority {
+  Polite
+  Assertive
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Phase0Profile {
+  decision_sha256 : String
+  selected_backend : String
+  byte_producer : String
+  transport_default : TransportMode
+  transport_isolated_opt_in : TransportMode
+  host_crossings_per_frame : Int32
+  recreate_views_on_memory_grow : Bool
+  release_loader_brotli_limit_bytes : Int32
+}
+pub fn Phase0Profile::pinned() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PinnedAbiExpectation {
+  flavor : WasmFlavor
+  expected_abi_version : Int32
+  expected_abi_version_string : String
+  expected_digest_sha256 : String
+  max_loader_brotli_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlaybackMode {
+  Continuous
+  Step
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductionShellAudit {
+  flavor : WasmFlavor
+  abi_admitted : Bool
+  strict_csp_present : Bool
+  has_eval_or_new_function : Bool
+  has_inline_script : Bool
+  has_inner_html : Bool
+  has_handwritten_renderer_js : Bool
+  loader_brotli_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecoveryAction {
+  RetryGpuContext
+  ContinueInStepView
+}
+pub fn RecoveryAction::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RenderBackend {
+  WebGPU
+  WebGL2
+  StaticStepView
+}
+pub fn RenderBackend::attr_value(Self) -> String
+pub fn RenderBackend::label(Self) -> String
+
+pub struct RenderBridge {
+  mut active_renderer_gen : Int32
+  mut device_live : Bool
+  stats : UploadInstrumentation
+  submitted_batches : Array[HostUploadBatch]
+}
+pub fn RenderBridge::active_renderer_gen(Self) -> Int32
+pub fn RenderBridge::is_device_live(Self) -> Bool
+pub fn RenderBridge::new(initial_renderer_gen? : Int32) -> Self
+pub fn RenderBridge::restore_device(Self) -> Int32
+pub fn RenderBridge::retire_on_context_loss(Self) -> Int32
+pub fn RenderBridge::stats(Self) -> UploadInstrumentation
+pub fn RenderBridge::submit_frame(Self, FrameEnvelope, FencedStagingArena) -> Result[HostUploadBatch, RenderError]
+pub fn RenderBridge::submit_frame_per_object_mutant(Self, FrameEnvelope, FencedStagingArena) -> Result[HostUploadBatch, RenderError]
+pub fn RenderBridge::submitted_batches(Self) -> Array[HostUploadBatch]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RenderError {
+  AbiVersionMismatch(expected~ : Int32, actual~ : Int32)
+  AbiVersionStringMismatch(expected~ : String, actual~ : String)
+  AbiFlavorMismatch(expected~ : String, actual~ : String)
+  AbiDigestInvalidFormat(String)
+  AbiDigestMismatch(expected~ : String, actual~ : String)
+  AbiPayloadTampered(declared~ : String, computed~ : String)
+  LoaderBudgetExceeded(actual~ : Int32, limit~ : Int32)
+  SharedTransportRequiresIsolation
+  SliceOutOfBounds(offset~ : Int32, byte_len~ : Int32, capacity~ : Int32)
+  SliceMisaligned(offset~ : Int32, align~ : Int32)
+  ArenaError(@arena.ArenaError)
+  LeaseOverlap(offset~ : Int32, byte_len~ : Int32)
+  LeaseStateViolation(lease_id~ : Int32, detail~ : String)
+  StaleArenaGeneration(expected~ : Int32, actual~ : Int32)
+  StaleViewGeneration(expected~ : Int32, actual~ : Int32)
+  DeviceNotLive
+  StaleRendererGeneration(expected~ : Int32, actual~ : Int32)
+  EnvelopeLimitExceeded(kind~ : String, count~ : Int32, limit~ : Int32)
+  InvalidDrawCommand(String)
+  HostCrossingBoundExceeded(crossings~ : Int32, frames~ : Int32)
+  WorkerQueueSaturated(outstanding~ : Int32, limit~ : Int32)
+  WorkerPoolError(@worker.WorkerError)
+  WebGL2Error(@webgl2.GlError)
+  NonCanonicalVerdict(String)
+  VerdictBadgeMismatch(expected~ : String, actual~ : String)
+  ContractViolation(req_id~ : String, detail~ : String)
+}
+
+pub struct RenderRuntimeController {
+  mut backend : RenderBackend
+  mut fallback_reason : String
+  mut renderer_gen : Int32
+  mut device_live : Bool
+  mut context_lost : Bool
+  mut recovery_prompt_visible : Bool
+  mut snapshot : TeaPlaybackSnapshot
+  mut reduced_motion : Bool
+  mut playback_mode : PlaybackMode
+  mut spatial_transition_ms : Int32
+  mut playing : Bool
+  mut document_hidden : Bool
+  mut raf_scheduled : Bool
+  mut audio_active : Bool
+  frames_advanced_while_hidden : Int32
+  frames_advanced_under_reduced_motion : Int32
+  webgl2_port : @webgl2.BrowserWebGL2Port?
+  bridge : RenderBridge
+  events : Array[V4RuntimeEvent]
+}
+pub fn RenderRuntimeController::backend(Self) -> RenderBackend
+pub fn RenderRuntimeController::bridge(Self) -> RenderBridge
+pub fn RenderRuntimeController::events(Self) -> Array[V4RuntimeEvent]
+pub fn RenderRuntimeController::fallback_reason(Self) -> String
+pub fn RenderRuntimeController::frames_advanced_under_reduced_motion(Self) -> Int32
+pub fn RenderRuntimeController::frames_advanced_while_hidden(Self) -> Int32
+pub fn RenderRuntimeController::is_audio_active(Self) -> Bool
+pub fn RenderRuntimeController::is_context_lost(Self) -> Bool
+pub fn RenderRuntimeController::is_device_live(Self) -> Bool
+pub fn RenderRuntimeController::is_document_hidden(Self) -> Bool
+pub fn RenderRuntimeController::is_playing(Self) -> Bool
+pub fn RenderRuntimeController::is_raf_scheduled(Self) -> Bool
+pub fn RenderRuntimeController::is_recovery_prompt_visible(Self) -> Bool
+pub fn RenderRuntimeController::is_reduced_motion(Self) -> Bool
+pub fn RenderRuntimeController::on_context_loss(Self, String, arena? : FencedStagingArena?) -> Int32
+pub fn RenderRuntimeController::on_recovery_action(Self, RecoveryAction, BackendAvailability) -> RenderBackend
+pub fn[P : @webaudio.WebAudioPort] RenderRuntimeController::on_visibility_change(Self, Bool, @webaudio.WebAudioMixer[P]) -> Unit
+pub fn RenderRuntimeController::playback_mode(Self) -> PlaybackMode
+pub fn RenderRuntimeController::renderer_gen(Self) -> Int32
+pub fn RenderRuntimeController::set_reduced_motion(Self, Bool) -> Unit
+pub fn RenderRuntimeController::snapshot(Self) -> TeaPlaybackSnapshot
+pub fn RenderRuntimeController::spatial_transition_ms(Self) -> Int32
+pub fn RenderRuntimeController::start(BackendAvailability, TeaPlaybackSnapshot, Bool, autoplay_requested? : Bool, webgl2_port? : @webgl2.BrowserWebGL2Port?) -> Self
+pub fn RenderRuntimeController::step_frame_explicit(Self, Int32, frame_step_ms? : Int32) -> TeaPlaybackSnapshot
+pub fn RenderRuntimeController::submit_frame(Self, FrameEnvelope, FencedStagingArena) -> Result[HostUploadBatch, RenderError]
+pub fn RenderRuntimeController::tick_animation_frame(Self, Int32) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResponsiveLayoutAudit {
+  viewport_width : Int32
+  viewport_height : Int32
+  horizontal_overflow_px : Int32
+  dom_reading_order_ok : Bool
+  focus_preserved_on_resize : Bool
+  controls_clipped : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SemanticFirstResponseContract {
+  has_heading : Bool
+  has_navigation : Bool
+  has_clip_links : Bool
+  has_description : Bool
+  has_digest : Bool
+  has_validation_summary : Bool
+  has_static_preview : Bool
+  client_only_title_or_digest : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StartupMarkPoint {
+  stage : StartupStageKind
+  elapsed_ms : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StartupStageKind {
+  FirstHtmlPaint
+  ControlsHydrated
+  ModuleInstantiated
+  GpuContextCreated
+  GlbDecoded
+  SceneActivated
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SurfaceActionAudit {
+  surface_mode : String
+  h1_count : Int32
+  primary_action_count : Int32
+  primary_action_label : String
+  competing_primary_actions : Bool
+  duplicate_heading_banner : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TeaPlaybackSnapshot {
+  scene_revision : Int32
+  clip_id : String
+  timestamp_ms : Int32
+  frame_index : Int32
+  selected_object : String
+  camera_bookmark : String
+  visible_focus : String
+}
+pub fn TeaPlaybackSnapshot::pinned_default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ThemeStateAudit {
+  theme_name : String
+  uses_semantic_tokens_only : Bool
+  raw_hex_count_in_components : Int32
+  focus_ring_px : Int32
+  focus_ring_offset_px : Int32
+  focus_ring_clipped : Bool
+  text_contrast_ratio : Double
+  control_contrast_ratio : Double
+  disabled_contrast_ratio : Double
+  all_nine_states_covered : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TouchTargetRect {
+  id : String
+  x : Int32
+  y : Int32
+  width : Int32
+  height : Int32
+}
+
+type TrackedTicket
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TransportMode {
+  TransferBacked
+  SharedMemory
+}
+pub fn TransportMode::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UploadInstrumentation {
+  mut frames_submitted : Int32
+  mut host_boundary_crossings : Int32
+  mut destination_writes : Int32
+  mut draws_executed : Int32
+  mut batches_refused : Int32
+  mut stale_handle_refusals : Int32
+  mut device_mutations : Int32
+}
+pub fn UploadInstrumentation::empty() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V4RuntimeEvent {
+  BackendSelected(backend~ : RenderBackend, reason~ : String)
+  ContextLost(backend~ : RenderBackend, reason~ : String, retired_gen~ : Int32)
+  ContextRestored(backend~ : RenderBackend, active_gen~ : Int32)
+  HiddenSuspended(hidden~ : Bool, raf_paused~ : Bool, audio_suspended~ : Bool)
+  ReducedMotionChanged(reduced~ : Bool, step_mode~ : Bool, transition_ms~ : Int32)
+  RefusalRecorded(code~ : String, reason~ : String, verdict~ : EvidenceVerdict, revision_sha256~ : String)
+  FocusRestored(control_id~ : String)
+  RecoveryActionSelected(action~ : RecoveryAction)
+  StartupMarkRecorded(stage~ : String, elapsed_ms~ : Double)
+}
+pub fn V4RuntimeEvent::to_wire_tuple(Self) -> (String, String, String, String)
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V4TicketSettlement {
+  Settled(V4WorkerTicket, Bytes)
+  DiscardedStale(V4WorkerTicket, String)
+  CancelledReleased(V4WorkerTicket, String)
+  TimedOutReleased(V4WorkerTicket)
+}
+
+pub struct V4WorkerCoordinator {
+  pool : @worker.WorkerPool
+  mut active_scene_revision : Int32
+  mut active_world_epoch : UInt64
+  mut next_request_gen : Int32
+  mut outstanding : Int32
+  tracked : Array[TrackedTicket]
+  released_leases : Array[Int32]
+  settled_payloads : Array[(V4WorkerTicket, Bytes)]
+  mut stale_discarded : Int32
+  mut timed_out_count : Int32
+  mut cancelled_count : Int32
+}
+pub fn V4WorkerCoordinator::active_scene_revision(Self) -> Int32
+pub fn V4WorkerCoordinator::active_world_epoch(Self) -> UInt64
+pub fn V4WorkerCoordinator::cancel_ticket(Self, Int32, reason? : String) -> V4TicketSettlement?
+pub fn V4WorkerCoordinator::new(@worker.WorkerPool, initial_scene_revision? : Int32) -> Self
+pub fn V4WorkerCoordinator::outstanding_count(Self) -> Int32
+pub fn V4WorkerCoordinator::pool(Self) -> @worker.WorkerPool
+pub fn V4WorkerCoordinator::released_leases(Self) -> Array[Int32]
+pub fn V4WorkerCoordinator::replace_world_and_scene(Self, Int32) -> Array[V4TicketSettlement]
+pub fn V4WorkerCoordinator::settle_reply(Self, V4WorkerReply) -> V4TicketSettlement
+pub fn V4WorkerCoordinator::settled_payloads(Self) -> Array[(V4WorkerTicket, Bytes)]
+pub fn V4WorkerCoordinator::stale_discarded_count(Self) -> Int32
+pub fn V4WorkerCoordinator::submit_ticket(Self, String, String, Int32, chunk_cx? : Int32, chunk_cz? : Int32, residency? : UInt64, enqueue_v3_chunk? : Bool) -> Result[V4WorkerTicket, RenderError]
+pub fn V4WorkerCoordinator::timed_out_count(Self) -> Int32
+pub fn V4WorkerCoordinator::timeout_ticket(Self, Int32) -> V4TicketSettlement?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4WorkerReply {
+  ticket : V4WorkerTicket
+  payload : Bytes
+  timed_out : Bool
+  error_msg : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4WorkerTicket {
+  scene_revision : Int32
+  clip_id : String
+  artifact_digest : String
+  request_gen : Int32
+  world_epoch : UInt64
+  chunk_cx : Int32
+  chunk_cz : Int32
+  residency : UInt64
+  lease_id : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WasmFlavor {
+  AppFast
+  AppBaseline
+}
+pub fn WasmFlavor::label(Self) -> String
+
+// Type aliases
+
+// Traits

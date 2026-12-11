@@ -1,0 +1,11 @@
+options(
+  targets: {
+    "types.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "controller.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "mock_canvas.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "canvas_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "canvas_js.mbt": [ "js" ],
+    "canvas_wasm_gc.mbt": [ "wasm-gc" ],
+    "canvas_other.mbt": [ "native", "wasm" ],
+  },
+)

@@ -28,6 +28,14 @@ pub fn modal_stack_step(Int32, Int32) -> (Int32, Int32, Int32)
 
 pub fn storage_cas_commit(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> (Int32, Int32, Int32, Int32)
 
+pub fn v3_next_revision(Int32, Int32) -> (Bool, Int32)
+
+pub fn v3_upload_fits(Int32, Int32, Int32) -> Bool
+
+pub fn v3_voice_admit(Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v3_worker_admit(Int32) -> Int32
+
 pub fn virtual_window_bounds(Int32, Int32, Int32, Int32) -> (Int32, Int32)
 
 // Errors

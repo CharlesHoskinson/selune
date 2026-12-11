@@ -85,6 +85,16 @@ hash_file() {
   fi
 }
 
+# Refuse heavy work while the host disk governor holds its STOP flag.
+STOP_FLAG="${XDG_RUNTIME_DIR:-/run/user/$(id -u 2>/dev/null || echo 0)}/disk-governor/STOP"
+if [ -e "$STOP_FLAG" ]; then
+  echo "[verify_lean] ERROR: disk governor STOP flag present ($STOP_FLAG); free disk space first" >&2
+  exit 4
+fi
+
+# Ambient LEAN_PATH is never honoured; Lake sets the search path from spec/.
+unset LEAN_PATH
+
 if ! command -v lake >/dev/null 2>&1; then
   echo "[verify_lean] ERROR: 'lake' not found on PATH" >&2
   exit 1
@@ -133,7 +143,9 @@ else
     GIT_TREE_SHA="$(git -C "$REPO_ROOT" write-tree 2>/dev/null || echo unknown)"
   fi
 fi
-LEAN_VER="$(lean --version 2>/dev/null | head -n 1 | tr '"' "'" || echo unknown)"
+# Resolve Lean from spec/ so elan reads spec/lean-toolchain, not the caller's directory.
+LEAN_VER="$( (cd "$SCRIPT_DIR" && lean --version) 2>/dev/null | head -n 1 | tr '"' "'" || true)"
+[ -n "$LEAN_VER" ] || LEAN_VER="unknown"
 
 # Hash every .lean file under spec/ (excluding .lake/) in deterministic sorted order.
 LEAN_FILES="$(find "$SCRIPT_DIR" -path '*/.lake' -prune -o -name '*.lean' -print | LC_ALL=C sort)"

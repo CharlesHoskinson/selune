@@ -1,0 +1,15 @@
+import {
+  "hoskinson/jenevelle/v5_render" @v5r,
+  "hoskinson/jenevelle/v5_browser" @v5b,
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: {
+    "js": {
+      "format": "esm",
+    },
+  },
+)

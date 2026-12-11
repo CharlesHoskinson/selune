@@ -2,7 +2,7 @@
 
 ## ADDED Requirements
 
-### Requirement SCR-013: Pinned Lean refinement
+### Requirement: SCR-013 Pinned Lean refinement
 
 When Selûne claims Lean proof credit, the release gate SHALL require a kernel-audited refinement for the pinned implementation.
 
@@ -18,7 +18,7 @@ When Selûne claims Lean proof credit, the release gate SHALL require a kernel-a
 - **WHEN** the gate verifies the submitted result
 - **THEN** the gate refuses implementation proof credit
 
-### Requirement SCR-019: Bounded public verifier
+### Requirement: SCR-019 Bounded public verifier
 
 When a verifier receives a proof, it SHALL enforce the registered proof profile and resource bounds before accepting it.
 
@@ -34,7 +34,7 @@ When a verifier receives a proof, it SHALL enforce the registered proof profile 
 - **WHEN** the verifier accepts input for processing
 - **THEN** it returns the profile error before any over-budget operation
 
-### Requirement SCR-020: Session-bound nonce
+### Requirement: SCR-020 Session-bound nonce
 
 The threshold signer SHALL enforce session-bound single use of each signing nonce.
 
@@ -56,7 +56,7 @@ The threshold signer SHALL enforce session-bound single use of each signing nonc
 - **WHEN** the signer resumes and checks the reservation state
 - **THEN** the prior reservation is voided and no signing output is released under it
 
-### Requirement SCR-021: Authenticated suite policy
+### Requirement: SCR-021 Authenticated suite policy
 
 When peers negotiate a cryptographic suite, the protocol SHALL authenticate the negotiation and enforce its suite policy.
 

@@ -2710,12 +2710,12 @@ pub fn AudioMixerKernel::plan_stalker_telegraph(
 
 ///|
 pub fn AudioMixerKernel::plan_slot(self : AudioMixerKernel) -> CueCommand? {
-  self.plan_cue("ui_click", gain_scale=1.45)
+  self.plan_cue("ui_click", gain_scale=1.0)
 }
 
 ///|
 pub fn AudioMixerKernel::plan_ui_click(self : AudioMixerKernel) -> CueCommand? {
-  self.plan_cue("ui_click", gain_scale=1.45)
+  self.plan_cue("ui_click", gain_scale=1.0)
 }
 
 ///|

@@ -1,0 +1,268 @@
+{
+  "schema": "jenevelle-v5-wave2b-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 2,
+  "task_id": "N06-B",
+  "cell_id": "worker-06",
+  "branch": "jenevelle-v5-dev",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "capability": "hdr-post-processing-and-lookdev",
+  "requirements_covered": [
+    "SWB5-068",
+    "SWB5-069",
+    "SWB5-070",
+    "SWB5-071"
+  ],
+  "audit_findings_addressed": [
+    "SPEC-R2-M01",
+    "WD-SF-008",
+    "WD-PY-001",
+    "WD-ATTR-002"
+  ],
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "write_grant_paths": [
+    "libs/jenevelle/v5_lookdev",
+    "tools/jenevelle-v5-lookdev",
+    "receipts/jenevelle-v5/n06"
+  ],
+  "wd_sf_008_kernel_binding": {
+    "status": "passed",
+    "imported_package": "hoskinson/jenevelle/v5_proofs",
+    "imported_symbol": "capture_identity_equal",
+    "v5_proofs_mbti_sha256": "0795149d96ab5c1865920a390b8fe0e50dcb7f9a07bf3eff9d8108140120783e",
+    "v5_proofs_kernels_sha256": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19",
+    "consumer_moon_pkg": "libs/jenevelle/v5_lookdev/moon.pkg",
+    "production_call_sites": [
+      {
+        "file_line": "libs/jenevelle/v5_lookdev/calibration_schema.mbt:615",
+        "enclosing_function": "validate_capture_pair_identity",
+        "transitive_production_callers": [
+          "libs/jenevelle/v5_lookdev/calibration_schema.mbt:validate_capture_pair_identity",
+          "libs/jenevelle/v5_lookdev/calibration_schema.mbt:evaluate_candidate_against_envelope",
+          "libs/jenevelle/v5_lookdev/metrics_engine.mbt:compare_shaded_roi_buffers",
+          "libs/jenevelle/v5_lookdev/metrics_engine.mbt:bridge_validate_identity_pair_json"
+        ],
+        "inline_guard_duplicated": false
+      }
+    ],
+    "moon_ide_analyze_line": "pub fn capture_identity_equal(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool  // usage: 13 (12 in test)",
+    "non_test_production_references": 1,
+    "unused_import_warnings": 0,
+    "kernel_fault_control_plan": [
+      {
+        "mutant_id": "KFC-068-RETURN-FALSE",
+        "mutation": "Force v5_proofs::capture_identity_equal to return false unconditionally.",
+        "expected_failure": "Positive tests (SWB5-068 positive identity pair, compare_shaded_roi_buffers clean pair, and js_validate_identity_pair_json positive bridge test) fail with IdentityMismatch(v5_proofs.capture_identity_equal, true, false)."
+      },
+      {
+        "mutant_id": "KFC-068-DROP-COLOR-PROFILE",
+        "mutation": "Drop lhs_color_profile_id == rhs_color_profile_id inside v5_proofs::capture_identity_equal.",
+        "expected_failure": "Negative tests mutating output_primaries, transfer_function, or tonemapper (including js_validate_identity_pair_json AgX vs Neutral check) unexpectedly admit Ok(()) and abort the negative-control assertion."
+      },
+      {
+        "mutant_id": "KFC-068-DROP-SAMPLE-NUM",
+        "mutation": "Drop lhs_sample_num == rhs_sample_num inside v5_proofs::capture_identity_equal.",
+        "expected_failure": "Negative test mutating rational_sample (6/24 vs 12/24) unexpectedly admits Ok(()) and aborts the SWB5-068 14-field negative control."
+      }
+    ]
+  },
+  "toolchain_pins": {
+    "moon_version": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc_version": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "node_version": "v26.13.1",
+    "blender_version": "5.3.0",
+    "blender_build_hash": "02f0899d78e3",
+    "blender_binary_path": "/home/charl/.local/bin/blender",
+    "blender_binary_sha256": "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
+    "threejs_commit": "fd2bd09ef84abb6c80d825066d193812aed1e1e4",
+    "rc4_asymmetric_rig_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22"
+  },
+  "test_summary": {
+    "package": "hoskinson/jenevelle/v5_lookdev",
+    "targets_checked": [
+      "js",
+      "native",
+      "wasm-gc"
+    ],
+    "mbti_cross_target_parity": "passed",
+    "js_export_esm_build": "passed",
+    "per_target": {
+      "js": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "total": 14,
+        "passed": 14,
+        "failed": 0
+      },
+      "native": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "total": 14,
+        "passed": 14,
+        "failed": 0
+      },
+      "wasm-gc": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "total": 14,
+        "passed": 14,
+        "failed": 0
+      }
+    },
+    "total_test_executions": 42,
+    "total_passed": 42,
+    "total_failed": 0
+  },
+  "frozen_envelope_summary": {
+    "artifact_path": "tools/jenevelle-v5-lookdev/frozen-envelope.json",
+    "artifact_sha256": "0f8874d113b0d57616cb3ac0e3f62340efedd7a3c72c558de2c12967ee8f626d",
+    "candidate_contamination": false,
+    "frozen_before_candidate_comparison": true,
+    "fixtures_captured": 5,
+    "rois_calibrated": 12,
+    "pinned_t0_faults_captured": 9,
+    "unmapped_rois": 0,
+    "shared_assets": {
+      "hdr_environment_sha256": "d652bbb0f13e33903a9ff919ce6f53e1cd71ab85cba8cbd5415962b40ab4e1f5",
+      "material_ball_srgb_texture_sha256": "4e7534711269317c7094b7adb2c5d9e2653710466972e0df842b90c17423c6c1",
+      "asymmetric_rig_glb_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22"
+    },
+    "cycles_profile": {
+      "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+      "total_envelopes": 36,
+      "separating_count": 36,
+      "unknown_count": 0,
+      "min_separation_margin": 0.007014,
+      "min_n_over_p_ratio": 1.022,
+      "verdict": "passed"
+    },
+    "eevee_profile": {
+      "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+      "total_envelopes": 36,
+      "separating_count": 36,
+      "unknown_count": 0,
+      "min_separation_margin": 0.001986,
+      "min_n_over_p_ratio": 1.006,
+      "verdict": "passed"
+    },
+    "bridge_self_tests": {
+      "swb5_068_kernel_positive": "passed",
+      "swb5_068_kernel_negative_tonemapper": "passed",
+      "swb5_071_rc4_positive": "passed",
+      "swb5_071_rc4_negative_joint_drift": "passed"
+    }
+  },
+  "hygiene": {
+    "py_files_in_repo": 0,
+    "moon_pkg_json_files": 0,
+    "wd_attr_002_hits": 0,
+    "scratch_dir": "/home/charl/.cache/ai-scratch/v5-w2b-n06",
+    "scratch_cleaned": true
+  },
+  "commands_run": [
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 moon check --frozen --deny-warn --no-mbti --target-dir /home/charl/.cache/ai-scratch/v5-w2b-n06/moon-build --target {js,native,wasm-gc} v5_lookdev",
+      "cwd": "libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 moon test --frozen --deny-warn --target-dir /home/charl/.cache/ai-scratch/v5-w2b-n06/moon-build --target {js,native,wasm-gc} v5_lookdev",
+      "cwd": "libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 moon info --frozen --target-dir /home/charl/.cache/ai-scratch/v5-w2b-n06/moon-build --target js --target native --target wasm-gc v5_lookdev",
+      "cwd": "libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 moon ide analyze --no-check --target js v5_proofs",
+      "cwd": "libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 node tools/jenevelle-v5-lookdev/capture-and-freeze.mjs",
+      "cwd": ".",
+      "exit_code": 0,
+      "verdict": "passed"
+    }
+  ],
+  "positive_controls": [
+    {
+      "id": "POS-WD-SF-008-SWB5-068",
+      "requirement": "SWB5-068",
+      "description": "Production validate_capture_pair_identity delegates directly to v5_proofs::capture_identity_equal at calibration_schema.mbt:615 (usage: 13, 1 non-test production reference); exact 14-field identity pair with canonical rational sample (6/24 == 1/4) passes in both MoonBit unit tests and JS ESM bridge.",
+      "verdict": "passed"
+    },
+    {
+      "id": "POS-SWB5-069-METRICS",
+      "requirement": "SWB5-069",
+      "description": "Compiled MoonBit comparator matches Sharma-Wu-Dalal 2005 CIEDE2000 reference vector (2.0425 +/- 0.001), computes linear RGB mean/max/energy/HDR peak/FWHM and local Gaussian 1-SSIM + PSNR across all 5 real fixtures and 12 ROIs.",
+      "verdict": "passed"
+    },
+    {
+      "id": "POS-SWB5-070-FROZEN-ENVELOPES",
+      "requirement": "SWB5-070",
+      "description": "Real Blender 5.3.0 Cycles (B0/B1) + EEVEE (B0/B1) and pinned Three.js fd2bd09ef8 (T0/T1 + 9 pinned T0 single faults) achieve 36/36 separating Cycles envelopes (P < N) and 36/36 separating EEVEE envelopes (P < N) frozen in tools/jenevelle-v5-lookdev/frozen-envelope.json prior to candidate comparison.",
+      "verdict": "passed"
+    },
+    {
+      "id": "POS-SWB5-071-RC4-PRESERVATION",
+      "requirement": "SWB5-071",
+      "description": "Compiled MoonBit verify_rc4_round_trip_preservation passes at observed RC4 benchmarks (5.81e-7 m joint error, 0.985 silhouette IoU) across both MoonBit tests and JS ESM bridge.",
+      "verdict": "passed"
+    }
+  ],
+  "negative_controls": [
+    {
+      "id": "NEG-SWB5-068-14FIELD-AND-PRE-PIXEL-REFUSAL",
+      "requirement": "SWB5-068",
+      "description": "Every 1-field mutation across all 14 identity fields is refused via v5_proofs::capture_identity_equal before pixel inspection (verified on compare_shaded_roi_buffers with empty buffers and via JS ESM bridge AgX vs Neutral check).",
+      "verdict": "passed"
+    },
+    {
+      "id": "NEG-SWB5-069-FAULT-DETECTION",
+      "requirement": "SWB5-069",
+      "description": "All 9 pinned T0 single faults (exposure +1/3 stop, double sRGB, sheen removal, +2U receiver shadow lookup offset, Chrome env yaw +15 deg, Chrome specular mip bias +1, Material ball baseColor sRGB/linear swap, Rig key light -30%, Rig primary caster disabled) cross their respective P bounds (N > P) across all 72 sealed envelopes.",
+      "verdict": "passed"
+    },
+    {
+      "id": "NEG-SWB5-070-NONSEPARATING-AND-CONTAMINATION",
+      "requirement": "SWB5-070",
+      "description": "Omitted cross-renderer pair, duplicate pair, Candidate contamination, unmutated fault digest (live-verified during development when an unpatched shader chunk triggered InvalidFaultControl), and P >= N non-separating boundary returning unknown are all enforced.",
+      "verdict": "passed"
+    },
+    {
+      "id": "NEG-SWB5-071-RC4-4CONTROLS",
+      "requirement": "SWB5-071",
+      "description": "Wrong scene_revision, wrong clip_id, wrong artifact_digest, and perturbed joint pose (+0.08 m drift) are refused or failed in compiled MoonBit verify_rc4_round_trip_preservation and JS ESM bridge.",
+      "verdict": "passed"
+    }
+  ],
+  "files_sha256": {
+    "libs/jenevelle/v5_lookdev/calibration_schema.mbt": "2ed058b70b8d1c62f41ca76e2b2959867736f5d6850e4d99059b7740ca4f99a2",
+    "libs/jenevelle/v5_lookdev/js_export/exports.mbt": "e819c142d50784fb387ef13fce3c407f623a85947b3696e3cacfbd8c264aa183",
+    "libs/jenevelle/v5_lookdev/js_export/moon.pkg": "1f9778430819ac0855e1ddc42cd27e943d54dccca9554063d9e120c638f1ba40",
+    "libs/jenevelle/v5_lookdev/js_export/pkg.generated.mbti": "b0826ed1f4d5301d7143dfbd80dd0573fa1ab4dfe317b7142a4ec4db13edc001",
+    "libs/jenevelle/v5_lookdev/metrics_engine.mbt": "df255b8127c5ce60965cf180e36c8bd70605029afef4da629e93e8a9aaeffa29",
+    "libs/jenevelle/v5_lookdev/moon.pkg": "42f34d4eaed8444bef5810e116fa686286b84e739c3f8ccc3f0f9e896f2e10dd",
+    "libs/jenevelle/v5_lookdev/pkg.generated.mbti": "ee1d920a1e3da82ed0d47a4366a4420f5d81eaf78c77b3d7bdc7e2542fc1dade",
+    "libs/jenevelle/v5_lookdev/types.mbt": "4ff5f9d18dc0de71a84b822e1420d83d24312dc821111166958fb9400ec4fc63",
+    "libs/jenevelle/v5_lookdev/v5_lookdev_wbtest.mbt": "1cd63013ce7db9231b4cd03eec59f76f4f02631ae0dd537aced0fdf4a1981c64",
+    "tools/jenevelle-v5-lookdev/calibration-procedure.json": "0d6b146343fd364f77f89902385a47f035f1840ba4bdde92a7e412e873f660d3",
+    "tools/jenevelle-v5-lookdev/capture-and-freeze.mjs": "8ae9918e8592be9cb9377a29b28f13c70207a4f824fa2c4033c3fee162278544",
+    "tools/jenevelle-v5-lookdev/frozen-envelope.json": "0f8874d113b0d57616cb3ac0e3f62340efedd7a3c72c558de2c12967ee8f626d",
+    "tools/jenevelle-v5-lookdev/profile-amendment.json": "07aba791b81272910c45c2ca3bd3b8e4822a5818dbb7893cbbc5df7dc9fee136"
+  },
+  "open_items": [
+    "Wave 2B2 (N06-B2): evaluate live Jenevelle v5 rendered candidates (WebGL2 and WebGPU) against the frozen Blender 5.3.0 B0 profiles in tools/jenevelle-v5-lookdev/frozen-envelope.json and wire SWB5-068..071 acceptance dispatch from N05.",
+    "L1/L2/L3 formal verification closure for capture_pair Quint/Veil and v5_proofs dual-prelude proofs is owned by N09."
+  ]
+}

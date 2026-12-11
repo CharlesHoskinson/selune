@@ -1,0 +1,327 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Coordinator gameplan snapshot",
+  "description": "JSON shape. Native lint validates dependencies, roster ownership, budgets, and evidence. The host validates filesystem paths and live receipts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "run_id",
+    "warden_armed_tick0",
+    "tick0_receipt_sha256",
+    "frozen_paths",
+    "last_heartbeat_s",
+    "coordinator_direct_edits",
+    "installed_formal_tools",
+    "host_budget",
+    "cells",
+    "tasks"
+  ],
+  "properties": {
+    "schema": {
+      "const": "selune-coordinator-gameplan/1"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^\\s](?:[^\\r\\n]*[^\\s])?$"
+    },
+    "warden_armed_tick0": {
+      "type": "boolean"
+    },
+    "tick0_receipt_sha256": {
+      "type": "string",
+      "pattern": "^(?:[0-9a-f]{64})?$"
+    },
+    "frozen_paths": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/path"
+      }
+    },
+    "last_heartbeat_s": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "coordinator_direct_edits": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "installed_formal_tools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "host_budget": {
+      "$ref": "#/$defs/hostBudget"
+    },
+    "cells": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/cell"
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/task"
+      }
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*[A-Za-z0-9_-]\\.(?:/|$))(?=.*[A-Za-z0-9_-])[A-Za-z0-9._/-]+$"
+    },
+    "tier": {
+      "enum": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L0Empirical",
+        "L1BoundedFormal",
+        "L2DeductiveBinary",
+        "L3KernelProof"
+      ]
+    },
+    "verdict": {
+      "enum": [
+        "proved",
+        "passed",
+        "failed",
+        "disproved",
+        "counterexample",
+        "timeout",
+        "unknown",
+        "unsupported",
+        "cancelled",
+        "tool-error"
+      ]
+    },
+    "hostBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "free_ram_mb",
+        "per_cell_cap_mb",
+        "disk_avail_gb",
+        "disk_stop_flag"
+      ],
+      "properties": {
+        "free_ram_mb": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "per_cell_cap_mb": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "disk_avail_gb": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "disk_stop_flag": {
+          "type": "boolean"
+        }
+      }
+    },
+    "cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "role",
+        "state",
+        "write_paths",
+        "assigned_task",
+        "last_progress_s",
+        "memory_cap_mb"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[^\\s](?:[^\\r\\n]*[^\\s])?$"
+        },
+        "role": {
+          "enum": [
+            "coordinator",
+            "warden",
+            "worker"
+          ]
+        },
+        "state": {
+          "enum": [
+            "active",
+            "idle",
+            "done",
+            "hung",
+            "killed"
+          ]
+        },
+        "write_paths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "assigned_task": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[^\\s](?:[^\\r\\n]*[^\\s])?$"
+            }
+          ]
+        },
+        "last_progress_s": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "memory_cap_mb": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        }
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "wave",
+        "priority",
+        "status",
+        "depends_on",
+        "write_paths",
+        "assigned_cell",
+        "observed_tier",
+        "claimed_tier",
+        "observed_verdict",
+        "claimed_verdict",
+        "has_positive_control",
+        "required_tools"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[^\\s](?:[^\\r\\n]*[^\\s])?$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "wave": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "priority": {
+          "enum": [
+            "Q1",
+            "Q2",
+            "Q3",
+            "Q4",
+            "Q1Defect",
+            "Q2Critical",
+            "Q3FormalQa",
+            "Q4Feature"
+          ]
+        },
+        "status": {
+          "enum": [
+            "queued",
+            "running",
+            "blocked",
+            "done",
+            "failed"
+          ]
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[^\\s](?:[^\\r\\n]*[^\\s])?$"
+          }
+        },
+        "write_paths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "assigned_cell": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[^\\s](?:[^\\r\\n]*[^\\s])?$"
+            }
+          ]
+        },
+        "observed_tier": {
+          "$ref": "#/$defs/tier"
+        },
+        "claimed_tier": {
+          "$ref": "#/$defs/tier"
+        },
+        "observed_verdict": {
+          "$ref": "#/$defs/verdict"
+        },
+        "claimed_verdict": {
+          "$ref": "#/$defs/verdict"
+        },
+        "has_positive_control": {
+          "type": "boolean"
+        },
+        "required_tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "warden_armed_tick0": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tick0_receipt_sha256": {
+            "pattern": "^(?!0{64}$)[0-9a-f]{64}$"
+          }
+        }
+      }
+    }
+  ]
+}

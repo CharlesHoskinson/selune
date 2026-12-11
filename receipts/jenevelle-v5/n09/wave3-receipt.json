@@ -1,0 +1,248 @@
+{
+  "schema": "jenevelle-v5-wave-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": "wave-3",
+  "task_id": "N09-C",
+  "worker": "worker-09",
+  "observed_at_utc": "2026-12-07T08:07:22Z",
+  "git_head": "b8e569af08d91c5354ae8dccd6f3b9a2c3b8c680",
+  "git_tree": "8bda7b48474d1308ce8537cbcf314fa6b670d291",
+  "working_tree_dirty": true,
+  "verdict": "passed",
+  "evidence_tiers_verified": {
+    "L1_quint_and_strict_mutants": {
+      "tier": "L1",
+      "verdict": "passed",
+      "models_verified": 9,
+      "witnesses_reached": 9,
+      "mutants_killed": 25,
+      "mutants_total": 25,
+      "mutant_verdict": "counterexample",
+      "survivors": 0,
+      "diagnostics": 0,
+      "coverage": {
+        "ok": true,
+        "total_sources": 62,
+        "covered_sources": 62,
+        "uncovered_sources": 0,
+        "stale_sources": 0,
+        "receipt": "receipts/jenevelle-v5/n09/mars-coverage-wave3.json"
+      },
+      "receipt": "receipts/jenevelle-v5/n09/mars-check-wave3.json"
+    },
+    "L2_dual_prelude_moon_prove_and_callsites": {
+      "tier": "L2",
+      "verdict": "proved",
+      "package": "hoskinson/jenevelle/v5_proofs",
+      "kernels_total": 8,
+      "positive_witnesses_total": 8,
+      "drop_controls_total": 25,
+      "default_prelude": {
+        "goals_proved": 41,
+        "goals_total": 41,
+        "verdict": "proved",
+        "log": "receipts/jenevelle-v5/n09/moon-prove-wave3-default.log"
+      },
+      "machine_int_prelude": {
+        "prelude_override": "$HOME/.moon/lib/prelude_proof_machine_int",
+        "goals_proved": 52,
+        "goals_total": 52,
+        "verdict": "proved",
+        "log": "receipts/jenevelle-v5/n09/moon-prove-wave3-machine-int.log"
+      },
+      "goal_count_delta_reviewed": {
+        "default_goals": 41,
+        "machine_int_goals": 52,
+        "extra_goals": 11,
+        "explanation": "Why3 split_vc decomposes align_up_checked'vc under prelude_proof_machine_int into 11 signed 32-bit range, overflow, and non-zero divisor preconditions (align_up_checked'vc.0.0..0.10) plus 1 postcondition (40 + 12 = 52).",
+        "extra_goal_ids": [
+          "align_up_checked'vc.0.0",
+          "align_up_checked'vc.0.1",
+          "align_up_checked'vc.0.2",
+          "align_up_checked'vc.0.3",
+          "align_up_checked'vc.0.4",
+          "align_up_checked'vc.0.5",
+          "align_up_checked'vc.0.6",
+          "align_up_checked'vc.0.7",
+          "align_up_checked'vc.0.8",
+          "align_up_checked'vc.0.9",
+          "align_up_checked'vc.0.10"
+        ]
+      },
+      "unit_tests": {
+        "v5_proofs_js": {
+          "passed": 9,
+          "total": 9,
+          "verdict": "passed"
+        },
+        "v5_proofs_native": {
+          "passed": 9,
+          "total": 9,
+          "verdict": "passed"
+        },
+        "v5_proofs_wasm_gc": {
+          "passed": 9,
+          "total": 9,
+          "verdict": "passed"
+        },
+        "workspace_js_including_all_7_consumers": {
+          "passed": 514,
+          "total": 514,
+          "verdict": "passed"
+        }
+      },
+      "wd_sf_008_callsite_verification": {
+        "verdict": "passed",
+        "kernels_verified": 8,
+        "production_non_test_callsites": 69,
+        "consumer_packages_verified": 7,
+        "fault_controls_passed": 8,
+        "fault_controls_total": 8,
+        "consumer_fault_checks_detected": 14,
+        "consumer_fault_checks_total": 14,
+        "single_authoritative_can_attach_evidence_callsite": "libs/jenevelle/v5_render/evidence_gate.mbt:181:23-181:42",
+        "consumer_moon_pkg_hashes_match_live_disk": true,
+        "proof_package_hashes_match_live_disk": true,
+        "moon_ide_analyze_unused_exports": 0,
+        "receipt": "receipts/jenevelle-v5/n09/callsite-replay-receipt.json"
+      }
+    },
+    "L3_veil_and_lean_kernel_audit": {
+      "tier": "L3",
+      "verdict": "proved",
+      "lean_toolchain": "leanprover/lean4:v4.35.0",
+      "lake_build_jenevelle_proof_audit": {
+        "verdict": "proved",
+        "theorems_audited": 132,
+        "v4_veil_theorems": 45,
+        "v4_kernel_theorems": 32,
+        "v5_veil_theorems": 34,
+        "v5_kernel_theorems": 21,
+        "sorry_count": 0,
+        "allowed_axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ],
+        "log": "receipts/jenevelle-v5/n09/lean-jenevelle-audit-wave3.log"
+      },
+      "lake_build_proof_audit_upstream": {
+        "verdict": "proved",
+        "upstream_expected_sha256": "e5ff986eae4c95e1d1d60579d3e891014f73337b72a6f53bebadab6d51ad2ef7",
+        "actual_sha256": "e5ff986eae4c95e1d1d60579d3e891014f73337b72a6f53bebadab6d51ad2ef7",
+        "matches_upstream_88eef0a8": true,
+        "log": "receipts/jenevelle-v5/n09/lean-upstream-audit-wave3.log"
+      },
+      "mars_audit": {
+        "verdict": "proved",
+        "ok": true,
+        "diagnostics": 0,
+        "audited_model_rows": 32,
+        "atomic_model_rows_proved": 25,
+        "conjunction_model_rows_proved": 7,
+        "receipt": "receipts/jenevelle-v5/n09/mars-audit-wave3.json"
+      },
+      "mars_status_audit": {
+        "check_ok": true,
+        "release_ready": false,
+        "diagnostics": 0,
+        "stale_sources": 0,
+        "uncovered_sources": 0,
+        "scope_model_total": 32,
+        "scope_model_proved": 32,
+        "scope_model_open": 0,
+        "scope_implementation_total": 62,
+        "scope_implementation_proved": 0,
+        "scope_implementation_open": 62,
+        "wd_sf_013_no_model_to_impl_promotion": true,
+        "receipt": "receipts/jenevelle-v5/n09/mars-status-wave3.json"
+      }
+    }
+  },
+  "swb5_126_isolated_audit_gate": {
+    "script": "tools/jenevelle-v5-qa/proofs/verify-swb5-126.sh",
+    "executable": true,
+    "verdict": "passed",
+    "upstream_ledgers_verified": {
+      "selune-ecdsa": {
+        "ok": true,
+        "diagnostics": 0,
+        "stale_sources": 0,
+        "covered": 24,
+        "total": 24,
+        "verdict": "passed"
+      },
+      "selunecraft-v3": {
+        "ok": true,
+        "diagnostics": 0,
+        "stale_sources": 0,
+        "covered": 72,
+        "total": 72,
+        "verdict": "passed"
+      },
+      "selune-wasm-signing": {
+        "ok": true,
+        "diagnostics": 0,
+        "stale_sources": 0,
+        "covered": 51,
+        "total": 51,
+        "verdict": "passed"
+      },
+      "selune-cardano-ledger": {
+        "ok": true,
+        "diagnostics": 0,
+        "stale_sources": 0,
+        "covered": 24,
+        "total": 24,
+        "verdict": "passed"
+      }
+    },
+    "negative_control": {
+      "mutation": "append_jenevelle_audit_to_shared_proof_audit",
+      "detected_pin_drift": true,
+      "verdict": "passed"
+    },
+    "receipt": "receipts/jenevelle-v5/n09/swb5-126-wave3-receipt.json"
+  },
+  "hygiene": {
+    "wd_attr_002_hits": 0,
+    "wd_mars_001_002_003_v5_findings": 0,
+    "wd_mbti_001_v5_proofs_findings": 0,
+    "forbidden_py_files": 0,
+    "forbidden_moon_pkg_json": 0,
+    "scratch_dir_cleaned": "/home/charl/.cache/ai-scratch/v5-r1-n09",
+    "scratch_freed_mib": 19
+  },
+  "files_sha256": {
+    "libs/jenevelle/v5_proofs/moon.pkg": "4c101234ff3b8c290853b7332e06fba85c21443c3c8f8d6877fbcc1a23ee640a",
+    "libs/jenevelle/v5_proofs/v5_kernels.mbt": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19",
+    "libs/jenevelle/v5_proofs/v5_spec.mbtp": "773b3c65e4fe130173b1074f5d728fc1f6feab801a6ca2fc965354323ab600ba",
+    "libs/jenevelle/v5_proofs/v5_witnesses.mbt": "d6cbe1873a6a3377836c3c4532b2f9cebce2095bb693de0ec98cb5b8a439d4c7",
+    "libs/jenevelle/v5_proofs/v5_kernels_test.mbt": "eb186f95c2b826301448e1739cd85db9b5bafa434340fed071428abccaab9dd8",
+    "libs/jenevelle/v5_proofs/pkg.generated.mbti": "0795149d96ab5c1865920a390b8fe0e50dcb7f9a07bf3eff9d8108140120783e",
+    "libs/jenevelle/v5_shader/moon.pkg": "d59ef7bf9c0f084fc763c6e71c1e9c805a5b08ade79345f7aa20f05bdbf98f04",
+    "libs/jenevelle/v5_lighting/moon.pkg": "69995a8c0bfe8857f85e6a749faca493de70abf674350313ec0cf992294f9d32",
+    "libs/jenevelle/v5_ibl/moon.pkg": "d5f68f01fb0fd983134cc306f85117197ec2df099d3a7d2e47dc098d933a385a",
+    "libs/jenevelle/v5_postfx/moon.pkg": "326d9d3581d0c2e43f5daaa8d3d40856d23acb8b8b863889acec4f321c0f9230",
+    "libs/jenevelle/v5_lookdev/moon.pkg": "42f34d4eaed8444bef5810e116fa686286b84e739c3f8ccc3f0f9e896f2e10dd",
+    "libs/jenevelle/v5_webgpu_hw/moon.pkg": "beec5999e62de353545868d379d823df99b133aaafebae0dc77b2da1c346376f",
+    "libs/jenevelle/v5_render/moon.pkg": "1af040e56fb350a93d1d507910e72b9adcae7e47f41ae245c35c04235db0e08d",
+    "spec/JenevelleV5Kernels.lean": "16925a39414e57b06d61bdca549c955f3f33fd6a18cc344429200a751b696c54",
+    "spec/JenevelleProofAudit.lean": "eadcdc3602fa09257c7b79f9110279e218792adf300ac5671606061d88115f5b",
+    "spec/ProofAudit.lean": "e5ff986eae4c95e1d1d60579d3e891014f73337b72a6f53bebadab6d51ad2ef7",
+    "spec/lakefile.toml": "39dd4867e46942f47851fbae1599768826b9eda5c0837af10291f32865a0350c",
+    "openspec/changes/jenevelle-v5/obligations_v5.mars": "99927e61d6f1b87a7f3d0671063e78735b3ba2ee9f52087b634163d5784dd8ae",
+    "tools/jenevelle-v5-qa/proofs/verify-swb5-126.sh": "9bdbe9e41a60661fb6ed34bd2c29862a769bece99b7d32ff9c5f62d5d7b10221",
+    "receipts/jenevelle-v5/n09/callsite-replay-receipt.json": "485bfb4d20b363fe9784a3dbb43cf023b0dce230bd59eac8d0ecdccf5a69df85",
+    "receipts/jenevelle-v5/n09/moon-prove-wave3-default.log": "22d78993bb1cd1696f820051eec027fd21fe356586b3fe9e05641293071c7519",
+    "receipts/jenevelle-v5/n09/moon-prove-wave3-machine-int.log": "734443de3d8be5ff4ceb3174eed4446fece7d5188451d128e6ca403faaf52205",
+    "receipts/jenevelle-v5/n09/lean-jenevelle-audit-wave3.log": "2c3e4958446669f4c7c2cd3672a7d9f7e3c546da62d4b5adc5bb06f2925569a7",
+    "receipts/jenevelle-v5/n09/lean-upstream-audit-wave3.log": "f9a75129a9decfd7d39a63b2a5ce1d99213680785c39bf88b6fcf4e72989949c",
+    "receipts/jenevelle-v5/n09/mars-coverage-wave3.json": "fe80711043c5e4c2dab83e42ac0bbf304fc1b2480c430eed6cdfd63969be7aeb",
+    "receipts/jenevelle-v5/n09/mars-check-wave3.json": "02ce4b91970b163d8192620c51db8d99dc07872584af35660eb990340b5008da",
+    "receipts/jenevelle-v5/n09/mars-audit-wave3.json": "298ba957e9c4db0d1d8cc9c4db675960a396cdb0998e48bd74c6643869fac32b",
+    "receipts/jenevelle-v5/n09/mars-status-wave3.json": "440bc30129df6abbcb35eceae97576b31c9cb8a245d6a39c075d24d6b9534dd0",
+    "receipts/jenevelle-v5/n09/swb5-126-wave3-receipt.json": "2b31767dd1a9ed5bbc3cf69f5db52a6d3d2bf66dd8a5c4167ef31f1fdabcd15e",
+    "libs/jenevelle/v5_render/evidence_gate.mbt": "f2947f68701592765b78e4b955f229325e55b769e0f9ecbbacbac4316b2488b1"
+  }
+}

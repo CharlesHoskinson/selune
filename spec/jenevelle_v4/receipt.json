@@ -1,0 +1,427 @@
+{
+  "schema": "jenevelle-v4-formal-receipt/2",
+  "task": "R2-N04-FORMAL",
+  "worker": "worker-04",
+  "generated_utc": "2026-12-06T22:36:32Z",
+  "remediation_closed": {
+    "R1-C01": {
+      "severity": "CRITICAL",
+      "status": "closed",
+      "summary": "Reopened all 16 scope implementation rows in obligations_v4.mars back to status open (zero false implementation-proved claims); aligned JenevelleV4Kernels.lean with production parameters (1 <= align <= 65536 matching staging_fencing.mbt:20-21, exact 12-argument reviewMatches matching v4_review/predicates.mbt:95-118, all 3 ordered backend branches WebGPU/WebGL2/StaticStep, pure policy scoping matching JenevelleV3Kernels.lean)."
+    },
+    "R1-H01": {
+      "severity": "HIGH",
+      "status": "closed",
+      "summary": "Replaced all 14 standalone model proofs with genuine Veil 2.0 quint_module reachable-state holds% proofs across 14 per-model files in spec/jenevelle_v4/*_proofs.lean (45 holds% theorems: 31 atomic + 14 inv_all), aggregated in spec/jenevelle_v4_model_proofs.lean; enriched arena_ownership.qnt with explicit bufferPayload/publishedSnapshot byte immutability, review_identity.qnt with 5-tuple identity (sceneRev/artifactId/clipId/clockKey/criteriaVer), and atomic_publication.qnt with activeBytesVerified; all 14/14 audited via selune mars audit --fresh (exit 0) and mars check --fresh --exercise --strict-mutants (ok=true)."
+    },
+    "R1-M01": {
+      "severity": "MEDIUM",
+      "status": "closed",
+      "summary": "Registered jenevelle_v4, jenevelle_v4_model_proofs, and JenevelleV4Kernels in spec/lakefile.toml and spec/ProofAudit.lean (332/332 audited theorems: 255 prior + 45 v4 Veil holds% + 32 v4 pure policy kernels); lake build JenevelleV4Kernels jenevelle_v4_model_proofs ProofAudit exited 0 with PROOF_AUDIT_OK, 0 sorry, standard axioms [propext, Classical.choice, Quot.sound] only."
+    }
+  },
+  "evidence_levels": {
+    "L0_executable": {
+      "v4_proofs_tests": {
+        "js": "9/9 passed",
+        "native": "9/9 passed",
+        "wasm-gc": "9/9 passed"
+      },
+      "verdict": "passed"
+    },
+    "L1_quint_bounded": {
+      "models": 14,
+      "witnesses": 14,
+      "strict_single_fault_mutants": 31,
+      "mars_exercise_ok": true,
+      "model_verdict": "passed",
+      "mutant_verdict": "counterexample"
+    },
+    "L2_moon_prove_dual_prelude": {
+      "package": "hoskinson/jenevelle/v4_proofs",
+      "source_sha256": "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047",
+      "mbti_sha256": "f452eb6447104c1b1e4a0eb90d8e256e4f627dfe58423e9a16f2e1d20ee235f8",
+      "math_prelude_goals": {
+        "total": 24,
+        "proved": 24,
+        "verdict": "proved",
+        "receipt_digest": "33e10b241986dc24d4ce54a7a4576d0674a128fd4b191a947e522399f21cdcbf"
+      },
+      "machine_int_prelude_goals": {
+        "total": 24,
+        "proved": 24,
+        "verdict": "proved",
+        "receipt_digest": "d5fe4ee61785e1f46a2eebfb7e824ce965184cec6cc09f4a3bb2ca8b7742d090"
+      }
+    },
+    "L3_lean4_veil2": {
+      "toolchain": "Lean 4.35.0 + Quint 0.35.0 + Veil 2.0",
+      "veil_model_files": 14,
+      "veil_holds_theorems": 45,
+      "veil_atomic_invariants": 31,
+      "veil_conjunctions": 14,
+      "pure_policy_kernel_theorems": 32,
+      "sorry_count": 0,
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "lake_build_exit": 0,
+      "proof_audit_verified": "332/332",
+      "mars_audit_exit": 0,
+      "verdict": "proved"
+    }
+  },
+  "mars_ledger": {
+    "path": "openspec/changes/jenevelle-v4/obligations_v4.mars",
+    "sha256": "1acf081f43bbe82c338ca484e153fa5aa085195a0dc5f582f1c39c376f82a334",
+    "rows_total": 106,
+    "diagnostics": {
+      "error": 0,
+      "warning": 0,
+      "info": 0
+    },
+    "coverage": "74/74",
+    "uncovered": 0,
+    "stale_sources": 0,
+    "by_scope": {
+      "model": {
+        "total": 14,
+        "proved": 14,
+        "open": 0,
+        "verdict": "proved"
+      },
+      "implementation": {
+        "total": 66,
+        "proved": 0,
+        "open": 66,
+        "note": "All 66 implementation rows honestly open; 16 previously overclaimed rows reopened to status open with honest code_pin, L2 dual-prelude moon prove metadata, and L0 check commands."
+      }
+    }
+  },
+  "artifacts": {
+    "obligations_v4.mars": "1acf081f43bbe82c338ca484e153fa5aa085195a0dc5f582f1c39c376f82a334",
+    "spec/JenevelleV4Kernels.lean": "39446651cf31c2969c1caca3509e7a6786ec46d1d0c92b53eebf651ce51a60a8",
+    "spec/jenevelle_v4_model_proofs.lean": "17de94d910b6393dc04c6218f3fc4f09d2382070ceea88d10e54ced54828347d",
+    "spec/lakefile.toml": "f77c9a8c8088954f75374d79b04032610546b3a0d3989002c8e17e4cc1771f0a",
+    "spec/ProofAudit.lean": "29311816b03e7f2b79b4b07e72d882cf14f991d93e4523ed3ad74008a34fedab",
+    "libs/jenevelle/v4_proofs/v4_kernels.mbt": "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047",
+    "libs/jenevelle/v4_proofs/pkg.generated.mbti": "f452eb6447104c1b1e4a0eb90d8e256e4f627dfe58423e9a16f2e1d20ee235f8",
+    "spec/jenevelle_v4/v4_proofs_math.receipt.json": "4abf85ee44c6ccae876b7203d46993eaaef7b3d43440be26eb4ca5921c0d2faf",
+    "spec/jenevelle_v4/v4_proofs_machine.receipt.json": "df17ff7949622ed7805f2e4a1b67f2db36fb01f58c87209769eba145ca3ea353"
+  },
+  "models": [
+    {
+      "module": "scene_graph",
+      "quint_block": "SceneGraph",
+      "mars_row": "SceneGraphModel",
+      "qnt_path": "spec/jenevelle_v4/scene_graph.qnt",
+      "qnt_sha256": "8c4b7bfc67905167a8f30e2c1f3a7b3a637bf4aae9ef42ea97fee772a3d7ee7a",
+      "ir_path": "spec/jenevelle_v4/ir/scene_graph.ir.json",
+      "ir_sha256": "d691e8f1d6aa51c95c4d0e1fa70df1ba1273e1435e4839a0d17ee2b39761d40d",
+      "veil_proof_path": "spec/jenevelle_v4/scene_graph_proofs.lean",
+      "veil_proof_sha256": "f88040f1a42d43eebdb7b75f117d41f7ab9ecdd587936872d8dd891435d89ab2",
+      "invariants": [
+        "inv_acyclic",
+        "inv_known_parents",
+        "inv_all"
+      ],
+      "witness": "wit_reparent_committed",
+      "strict_mutants": 2,
+      "l1_verdict": "passed",
+      "l1_mutant_verdict": "counterexample",
+      "l3_veil_theorem": "scene_graph.inv_all_holds",
+      "l3_veil_verdict": "proved"
+    },
+    {
+      "module": "animation_transition",
+      "quint_block": "AnimationTransition",
+      "mars_row": "AnimationTransitionModel",
+      "qnt_path": "spec/jenevelle_v4/animation_transition.qnt",
+      "qnt_sha256": "f772e2766b6d8ddf94293519c1a19fe3758bb806939e988c6dfd62e542576067",
+      "ir_path": "spec/jenevelle_v4/ir/animation_transition.ir.json",
+      "ir_sha256": "67e8eb7e69569b48967d4c3b21ac6f9d15bb479afa08dc50d1eb2b6ed375d6e6",
+      "veil_proof_path": "spec/jenevelle_v4/animation_transition_proofs.lean",
+      "veil_proof_sha256": "595f2763a520ef04e3c4f0410fe368f4d57a322c30a8f57d47be2d4357513039",
+      "invariants": [
+        "inv_guarded_start",
+        "inv_blend_schedule",
+        "inv_all"
+      ],
+      "witness": "wit_transition_completed",
+      "strict_mutants": 2,
+      "l1_verdict": "passed",
+      "l1_mutant_verdict": "counterexample",
+      "l3_veil_theorem": "animation_transition.inv_all_holds",
+      "l3_veil_verdict": "proved"
+    },
+    {
+      "module": "worker_reply",
+      "quint_block": "WorkerReply",
+      "mars_row": "WorkerReplyModel",
+      "qnt_path": "spec/jenevelle_v4/worker_reply.qnt",
+      "qnt_sha256": "a087198e37813ef590eaad3dc92b43baf86e9245075712c8d5601ab2c0132b2b",
+      "ir_path": "spec/jenevelle_v4/ir/worker_reply.ir.json",
+      "ir_sha256": "0f10449e01d3a41b59a604634ec40df70cafbbca0603d9086f82b7f6475c5d17",
+      "veil_proof_path": "spec/jenevelle_v4/worker_reply_proofs.lean",
+      "veil_proof_sha256": "2d5e8ad11291ae16e59fdecec1852a5e609e08b4090a94266442328fbd45a57e",
+      "invariants": [
+        "inv_valid_generation",
+        "inv_not_cancelled",
+        "inv_queue_bounded",
+        "inv_all"
+      ],
+      "witness": "wit_valid_reply",
+      "strict_mutants": 3,
+      "l1_verdict": "passed",
+      "l1_mutant_verdict": "counterexample",
+      "l3_veil_theorem": "worker_reply.inv_all_holds",
+      "l3_veil_verdict": "proved"
+    },
+    {
+      "module": "renderer_backend",
+      "quint_block": "RendererBackend",
+      "mars_row": "RendererBackendModel",
+      "qnt_path": "spec/jenevelle_v4/renderer_backend.qnt",
+      "qnt_sha256": "1d3848c84ce8a21e97348be498efc272488d73682fbcd3a92939d112595588cb",
+      "ir_path": "spec/jenevelle_v4/ir/renderer_backend.ir.json",
+      "ir_sha256": "527509b8ab1821a7bcf8b38a3e0e34470cda3a0b8a410e66d1dab46a6d99c984",
+      "veil_proof_path": "spec/jenevelle_v4/renderer_backend_proofs.lean",
+      "veil_proof_sha256": "147751bab37d50d431b052ce4e958c90338c072cf2f976e9aa5a7342c7611ab5",
+      "invariants": [
+        "inv_ordered_selection",
+        "inv_static_fallback_ready",
+        "inv_all"
+      ],
+      "witness": "wit_fallback_chain",
+      "strict_mutants": 2,
+      "l1_verdict": "passed",
+      "l1_mutant_verdict": "counterexample",
+      "l3_veil_theorem": "renderer_backend.inv_all_holds",
+      "l3_veil_verdict": "proved"
+    },
+    {
+      "module": "renderer_recovery",
+      "quint_block": "RendererRecovery",
+      "mars_row": "RendererRecoveryModel",
+      "qnt_path": "spec/jenevelle_v4/renderer_recovery.qnt",
+      "qnt_sha256": "c5261a7e964bd7eab0ffe0e028b7e50498075a8b46f5eacf92ea6c67af2a3005",
+      "ir_path": "spec/jenevelle_v4/ir/renderer_recovery.ir.json",
+      "ir_sha256": "b93b7e25901d5cb440779c23456b15063f3b89e117c6cda25c2b7cd89da8892a",
+      "veil_proof_path": "spec/jenevelle_v4/renderer_recovery_proofs.lean",
+      "veil_proof_sha256": "02cdb9a361b2425b5eac9579e79267bc44cef2f1928b87bbd6b11faa08db0aa9",
+      "invariants": [
+        "inv_snapshot_preserved",
+        "inv_generation_invalidated",
+        "inv_all"
+      ],
+      "witness": "wit_recovered_snapshot",
+      "strict_mutants": 2,
+      "l1_verdict": "passed",
+      "l1_mutant_verdict": "counterexample",
+      "l3_veil_theorem": "renderer_recovery.inv_all_holds",
+      "l3_veil_verdict": "proved"
+    },
+    {
+      "module": "arena_ownership",
+      "quint_block": "ArenaOwnership",
+      "mars_row": "ArenaOwnershipModel",
+      "qnt_path": "spec/jenevelle_v4/arena_ownership.qnt",
+      "qnt_sha256": "1f028c6384b2c7dc460c82ff135f1f9e6226b18892e0e5a2b3245e460d31804a",
+      "ir_path": "spec/jenevelle_v4/ir/arena_ownership.ir.json",
+      "ir_sha256": "1c1bbb2f522446471d365779b743d4ca275b24d9cf71501e343daeb4c0c07d82",
+      "veil_proof_path": "spec/jenevelle_v4/arena_ownership_proofs.lean",
+      "veil_proof_sha256": "a25d4c4a983f42ac2d2ac3af563ba5752a487e0ceca1f133575325bf1831cf4e",
+      "invariants": [
+        "inv_immutable_while_leased",
+        "inv_generation_fenced",
+        "inv_all"
+      ],
+      "witness": "wit_publish_and_retire",
+      "strict_mutants": 2,
+      "l1_verdict": "passed",
+      "l1_mutant_verdict": "counterexample",
+      "l3_veil_theorem": "arena_ownership.inv_all_holds",
+      "l3_veil_verdict": "proved"
+    },
+    {
+      "module": "renderer_generation",
+      "quint_block": "RendererGeneration",
+      "mars_row": "RendererGenerationModel",
+      "qnt_path": "spec/jenevelle_v4/renderer_generation.qnt",
+      "qnt_sha256": "ab4e4e57a5a2e480512eb04d0f791634452e2a395f0fb02c87f3b01c0eeb46d1",
+      "ir_path": "spec/jenevelle_v4/ir/renderer_generation.ir.json",
+      "ir_sha256": "7cf368a3a4c84349a3d20dd29bf7e8f9a6658ab73d37ce997f89849c165e84a7",
+      "veil_proof_path": "spec/jenevelle_v4/renderer_generation_proofs.lean",
+      "veil_proof_sha256": "b25c068d7132bbe7b7bf5a5c14455253403c305f9bd555e36de45f210609c08a",
+      "invariants": [
+        "inv_handle_generation",
+        "inv_envelope_validated",
+        "inv_all"
+      ],
+      "witness": "wit_post_recovery_draw",
+      "strict_mutants": 2,
+      "l1_verdict": "passed",
+      "l1_mutant_verdict": "counterexample",
+      "l3_veil_theorem": "renderer_generation.inv_all_holds",
+      "l3_veil_verdict": "proved"
+    },
+    {
+      "module": "glb_accessor",
+      "quint_block": "GlbAccessor",
+      "mars_row": "GlbAccessorModel",
+      "qnt_path": "spec/jenevelle_v4/glb_accessor.qnt",
+      "qnt_sha256": "08b1c3fbe45ea3fb6c1d5d7763500a602addafb889b3c374373c66816ac3fcfa",
+      "ir_path": "spec/jenevelle_v4/ir/glb_accessor.ir.json",
+      "ir_sha256": "22c32ba98b28253335eec4bd93e75902b9dc295f80e9784a19785275fdfd9ec5",
+      "veil_proof_path": "spec/jenevelle_v4/glb_accessor_proofs.lean",
+      "veil_proof_sha256": "d3287ca548861f01793c544351c6cfa69313d4819d283e6291bf3c85ec618490",
+      "invariants": [
+        "inv_valid_envelope",
+        "inv_accessor_within_view",
+        "inv_accessor_aligned",
+        "inv_all"
+      ],
+      "witness": "wit_glb_admitted",
+      "strict_mutants": 3,
+      "l1_verdict": "passed",
+      "l1_mutant_verdict": "counterexample",
+      "l3_veil_theorem": "glb_accessor.inv_all_holds",
+      "l3_veil_verdict": "proved"
+    },
+    {
+      "module": "review_identity",
+      "quint_block": "ReviewIdentity",
+      "mars_row": "ReviewIdentityModel",
+      "qnt_path": "spec/jenevelle_v4/review_identity.qnt",
+      "qnt_sha256": "af92b51ead4556c4205de43cbb2bafda61f7bac4303bc7c210b4ad71cc3d3d24",
+      "ir_path": "spec/jenevelle_v4/ir/review_identity.ir.json",
+      "ir_sha256": "652081e4f4a58fd625d7724f0eca0d63d38e12450aac9cf46e5172e7e684edfb",
+      "veil_proof_path": "spec/jenevelle_v4/review_identity_proofs.lean",
+      "veil_proof_sha256": "9e95d6a9358b9c40e0ed44c56bb7f0bbdba75f7d4562e978906cb3a23cce0943",
+      "invariants": [
+        "inv_scene_identity_match",
+        "inv_clip_identity_match",
+        "inv_all"
+      ],
+      "witness": "wit_current_evidence_attached",
+      "strict_mutants": 2,
+      "l1_verdict": "passed",
+      "l1_mutant_verdict": "counterexample",
+      "l3_veil_theorem": "review_identity.inv_all_holds",
+      "l3_veil_verdict": "proved"
+    },
+    {
+      "module": "review_gate",
+      "quint_block": "ReviewGate",
+      "mars_row": "ReviewGateModel",
+      "qnt_path": "spec/jenevelle_v4/review_gate.qnt",
+      "qnt_sha256": "129922669aef0066d0931701bf7d0e041e9adb36341e8101a062dcd68e9d361e",
+      "ir_path": "spec/jenevelle_v4/ir/review_gate.ir.json",
+      "ir_sha256": "a53c6572f96af95883cc5facc30c2b7668e98cb6a09773cab2c8a6e204ff2be8",
+      "veil_proof_path": "spec/jenevelle_v4/review_gate_proofs.lean",
+      "veil_proof_sha256": "fa1465ae472d61e6507f957bdce8ae637a6267f09cc8868885c0553c48100926",
+      "invariants": [
+        "inv_stage_evidence_current",
+        "inv_human_final_approval",
+        "inv_all"
+      ],
+      "witness": "wit_polish_approved",
+      "strict_mutants": 2,
+      "l1_verdict": "passed",
+      "l1_mutant_verdict": "counterexample",
+      "l3_veil_theorem": "review_gate.inv_all_holds",
+      "l3_veil_verdict": "proved"
+    },
+    {
+      "module": "job_settlement",
+      "quint_block": "JobSettlement",
+      "mars_row": "JobSettlementModel",
+      "qnt_path": "spec/jenevelle_v4/job_settlement.qnt",
+      "qnt_sha256": "fa151293298e4644abfe97e16703cf485da0aae71b16e44b63714f8ec5787b9f",
+      "ir_path": "spec/jenevelle_v4/ir/job_settlement.ir.json",
+      "ir_sha256": "613da232de0e190b58f2288ab551a22939ebac6e8dcf62c3fd26645676823e9f",
+      "veil_proof_path": "spec/jenevelle_v4/job_settlement_proofs.lean",
+      "veil_proof_sha256": "e8e679a99e2d1109cf95b48067710edd31233f3977544808455a1d91d6172bc9",
+      "invariants": [
+        "inv_no_cancelled_settlement",
+        "inv_no_superseded_settlement",
+        "inv_single_terminal_result",
+        "inv_all"
+      ],
+      "witness": "wit_settled_after_retry",
+      "strict_mutants": 3,
+      "l1_verdict": "passed",
+      "l1_mutant_verdict": "counterexample",
+      "l3_veil_theorem": "job_settlement.inv_all_holds",
+      "l3_veil_verdict": "proved"
+    },
+    {
+      "module": "publication_evidence",
+      "quint_block": "PublicationEvidence",
+      "mars_row": "PublicationEvidenceModel",
+      "qnt_path": "spec/jenevelle_v4/publication_evidence.qnt",
+      "qnt_sha256": "5910555a233109f1246830df90f7215124c8c8c63f5aeae9b455d762e3bcd079",
+      "ir_path": "spec/jenevelle_v4/ir/publication_evidence.ir.json",
+      "ir_sha256": "cd5863c39c8b1c8200f83e4547b8a6006d513ca5fc214fbdb0bb704524db17b9",
+      "veil_proof_path": "spec/jenevelle_v4/publication_evidence_proofs.lean",
+      "veil_proof_sha256": "8339eb350774b0480c9cf4f89b4b3074fa80de3075447c3747c10915f963bc39",
+      "invariants": [
+        "inv_validation_required",
+        "inv_payload_identity_bound",
+        "inv_all"
+      ],
+      "witness": "wit_validated_publication",
+      "strict_mutants": 2,
+      "l1_verdict": "passed",
+      "l1_mutant_verdict": "counterexample",
+      "l3_veil_theorem": "publication_evidence.inv_all_holds",
+      "l3_veil_verdict": "proved"
+    },
+    {
+      "module": "atomic_publication",
+      "quint_block": "AtomicPublication",
+      "mars_row": "AtomicPublicationModel",
+      "qnt_path": "spec/jenevelle_v4/atomic_publication.qnt",
+      "qnt_sha256": "57b8c31c300440356a926f3054fede85b6f4e5f6b5deb38e16449112c63278c0",
+      "ir_path": "spec/jenevelle_v4/ir/atomic_publication.ir.json",
+      "ir_sha256": "46d28b2776416e8746a179e2b6dba39fd6b0338ae0323b0430dd9486ca264ea0",
+      "veil_proof_path": "spec/jenevelle_v4/atomic_publication_proofs.lean",
+      "veil_proof_sha256": "7405565ab175c4f8b549595fd9f7d1326c01c90660282526defcbd364acc3305",
+      "invariants": [
+        "inv_no_partial_active",
+        "inv_single_step_advance",
+        "inv_all"
+      ],
+      "witness": "wit_atomic_advance_and_cas_reject",
+      "strict_mutants": 2,
+      "l1_verdict": "passed",
+      "l1_mutant_verdict": "counterexample",
+      "l3_veil_theorem": "atomic_publication.inv_all_holds",
+      "l3_veil_verdict": "proved"
+    },
+    {
+      "module": "hot_reload",
+      "quint_block": "HotReload",
+      "mars_row": "HotReloadModel",
+      "qnt_path": "spec/jenevelle_v4/hot_reload.qnt",
+      "qnt_sha256": "f5200b10d7f95ced3f8658e54f770218acc07c6c8cc7e7ec6df0f21c767ccdc9",
+      "ir_path": "spec/jenevelle_v4/ir/hot_reload.ir.json",
+      "ir_sha256": "d3c974e8a1d867e96fe551b1c9bf69900fc135cbade37366cef121ba8d8e37b2",
+      "veil_proof_path": "spec/jenevelle_v4/hot_reload_proofs.lean",
+      "veil_proof_sha256": "d04aab2430f0ff300125b9b4d2d340e86babe7bfed9b1e55a2833f8f2ea20092",
+      "invariants": [
+        "inv_no_stale_ticket_replace",
+        "inv_active_digest_verified",
+        "inv_all"
+      ],
+      "witness": "wit_hot_reload_activated",
+      "strict_mutants": 2,
+      "l1_verdict": "passed",
+      "l1_mutant_verdict": "counterexample",
+      "l3_veil_theorem": "hot_reload.inv_all_holds",
+      "l3_veil_verdict": "proved"
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "schema_version": "jenevelle.blender_job_profile.v4",
+  "profile_id": "blender-5.3.0-odin-release",
+  "profile_role": "active_verified_release",
+  "design_profile_ref": "openspec/changes/jenevelle-v4/design.md#blender-jobs-export-and-publication",
+  "blender": {
+    "executable": "/home/charl/.local/bin/blender",
+    "resolved_path": "/home/charl/.local/opt/blender-5.3.0-linux-x64/blender",
+    "version": "5.3.0",
+    "build_hash": "02f0899d78e3",
+    "build_branch": "blender-v5.3-release",
+    "build_date": "2026-11-10",
+    "sha256": "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
+    "slotted_action_api": "action -> layer -> strip -> channelbag",
+    "gltf_validator_version": "2.0.0-dev.3.10",
+    "flags": [
+      "--background",
+      "--factory-startup",
+      "--python-exit-code",
+      "1"
+    ]
+  },
+  "compatibility_targets": {
+    "blender-5.2-lts-baseline": {
+      "profile_id": "blender-5.2-lts-baseline",
+      "blender_version": "5.2 LTS",
+      "status": "unknown",
+      "run_state": "NEEDS-RUN",
+      "conflated_with_active_profile": false,
+      "note": "Separate compatibility target declared in openspec/changes/jenevelle-v4/design.md; unverified on hosts without Blender 5.2 LTS installed."
+    }
+  },
+  "memory_cap": {
+    "wrapper": "systemd-run --user --scope",
+    "memory_max": "4G",
+    "memory_swap_max": "2G"
+  },
+  "isolated_job_dir_rules": {
+    "scratch_base": "~/.cache/ai-scratch/v4-blender-jobs",
+    "fresh_work_dir_per_attempt": true,
+    "fresh_staging_dir_per_attempt": true,
+    "publish_only_after_active_settlement": true,
+    "zero_partial_publish_on_failure": true
+  },
+  "exporter_preset": {
+    "format": "GLB",
+    "units": "METERS",
+    "export_yup": true,
+    "export_cameras": true,
+    "export_skins": true,
+    "export_animations": true,
+    "export_animation_mode": "ACTIONS",
+    "export_bake_animation": true,
+    "export_anim_slide_to_zero": true,
+    "export_draco_mesh_compression_enable": false
+  },
+  "default_seed": 42,
+  "allowlisted_scripts": {
+    "author_pipeline": {
+      "rel_path": "scripts/author_pipeline.py",
+      "role": "authoring",
+      "sha256": "02d833670085566649754f2d8b21ae3264138a23895af2d47f624e533e450cdd"
+    },
+    "stage_build": {
+      "rel_path": "scripts/stage_build.py",
+      "role": "stage_module",
+      "sha256": "fd4c2468e6090b3ae952bb17c3f07a9f06937929aa36eeec394d9dcee0efba05"
+    },
+    "stage_rig": {
+      "rel_path": "scripts/stage_rig.py",
+      "role": "stage_module",
+      "sha256": "9e23f351feacfbd11f42b51e73c19c29bf5a717d3a9c7ded4fffad981c25f699"
+    },
+    "stage_animate": {
+      "rel_path": "scripts/stage_animate.py",
+      "role": "stage_module",
+      "sha256": "ce1b9c9d8435389d2ab14820e033d5614256b4a0cca96528a9cf992a01fa22cd"
+    },
+    "stage_bake": {
+      "rel_path": "scripts/stage_bake.py",
+      "role": "stage_module",
+      "sha256": "70f540121034c1f018a6dfd4a9aa8720f09cab2d8d10210161ef89615977205d"
+    },
+    "stage_export": {
+      "rel_path": "scripts/stage_export.py",
+      "role": "stage_module",
+      "sha256": "e262cced422c7e08f68cf7672b71f280b35e6bde26725da65ff98b99f9e29359"
+    },
+    "inspect_blend": {
+      "rel_path": "scripts/inspect_blend.py",
+      "role": "inspection",
+      "sha256": "aa3fa61665544866d9ecd416f3ba9c92130597c912767be0374846b2b7c2ca35"
+    },
+    "verify_slotted_reopen": {
+      "rel_path": "scripts/verify_slotted_reopen.py",
+      "role": "verification",
+      "sha256": "8579100a0804b4949875b958aae3a613340779fa55e6e7d9dfc09ede6967e628"
+    }
+  }
+}

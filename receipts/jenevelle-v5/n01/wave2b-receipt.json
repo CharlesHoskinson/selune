@@ -1,0 +1,117 @@
+{
+  "schema": "jenevelle-v5-wave2b-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 2,
+  "task_id": "N01-B",
+  "cell_id": "worker-01",
+  "worker_role": "N01",
+  "capability": "pbr-materials-and-extensions",
+  "scope": "unit_decoder_tangent_and_abi_compiler",
+  "verdict": "passed",
+  "evidence_tier": "L0",
+  "generated_utc": "2026-12-07T04:42:46Z",
+  "git_branch": "jenevelle-v5-dev",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "requirements_scoped": [
+    "SWB5-001",
+    "SWB5-002",
+    "SWB5-003",
+    "SWB5-005",
+    "SWB5-006",
+    "SWB5-007",
+    "SWB5-008",
+    "SWB5-010"
+  ],
+  "requirements_acceptance_status": "open_pending_wave2_N01-B2_shader_integration",
+  "consumed_wave1_digests": {
+    "tools/jenevelle-v5-qa/shader/abi-descriptor.json": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146",
+    "tools/jenevelle-v5-qa/shader/abi-vectors.json": "48a3db5e3a3e1a2dde4ef4fc47b364f55239e099b1205b48de39c6d580494f1c",
+    "tools/jenevelle-v5-qa/material/fixture-schema.json": "7794131c345797f6e9b559095f5691f01f3bc7ae45a943b1ca9b73e4d6fea472"
+  },
+  "toolchain": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)"
+  },
+  "files_sha256": {
+    "libs/jenevelle/v5_material/moon.pkg": "81aa8b89f9c527adb72fd2d09baea4065e853fa523c12fa7a5f35a4cf92ed873",
+    "libs/jenevelle/v5_material/types.mbt": "c9b8ee83d7583a0f6f7f5e9b0e62d13b9844a8ca80c6c49bac4592c5092c43ba",
+    "libs/jenevelle/v5_material/schema.mbt": "1569576c79d5cbd36654c295c75e469afe8cd1a13924e48a6546b445fd67c58a",
+    "libs/jenevelle/v5_material/decoder.mbt": "96bd978e8e88e5afe686ed2478447a8675dc9c1995470652b7e8f52cea9d5750",
+    "libs/jenevelle/v5_material/tangent.mbt": "4e9b486d4181f9f5c3bbfbe9b02abd638d882f8b3aa976a14188f1dcd77469c8",
+    "libs/jenevelle/v5_material/compiler.mbt": "8a886cb3a1d24fb86588b4b0bff85fd054f64f37064ca0660e5788c937111130",
+    "libs/jenevelle/v5_material/v5_material_wbtest.mbt": "f01c828da1c3d6e08fedc940ac072170abb84c3d96b0746c2f727dfcc4e702c6",
+    "libs/jenevelle/v5_material/pkg.generated.mbti": "bb3c7cb3ef08b8081f232fbb545b0d2e0a55eaf8d644679c8ca5862ee56a6be3",
+    "tools/jenevelle-v5-qa/material/fixture-schema.json": "7794131c345797f6e9b559095f5691f01f3bc7ae45a943b1ca9b73e4d6fea472",
+    "openspec/changes/jenevelle-v5/checks/acceptance/pbr-materials-and-extensions": "668d00b38015ed49bb49f9aa7ea253edb09aa89e04448bd8ecb366abe3f7d71f"
+  },
+  "cross_target_verification": {
+    "targets": ["js", "native", "wasm-gc"],
+    "js": { "check_no_mbti": 0, "tests_total": 15, "tests_passed": 15, "tests_failed": 0, "check_with_mbti": 0 },
+    "native": { "check_no_mbti": 0, "tests_total": 15, "tests_passed": 15, "tests_failed": 0, "check_with_mbti": 0 },
+    "wasm-gc": { "check_no_mbti": 0, "tests_total": 15, "tests_passed": 15, "tests_failed": 0, "check_with_mbti": 0 },
+    "total_test_executions": 45,
+    "mbti_cross_target_parity": "exact",
+    "mbti_diff_exit_code": 0
+  },
+  "frozen_n02a_golden_vectors_matched": {
+    "mat_default_pbr_256b": {
+      "byte_length": 256,
+      "expected_sha256": "e0e32d7c5d93c0ef2f0416b55ee0ad765dae81a09154fe78ee204ca1640ee699",
+      "observed_sha256": "e0e32d7c5d93c0ef2f0416b55ee0ad765dae81a09154fe78ee204ca1640ee699",
+      "matched": true
+    },
+    "mat_infinite_attenuation_256b": {
+      "byte_length": 256,
+      "expected_sha256": "85e0c222d3aa1c2a32113505cddb7106f7d58394271317173fb83c584419065d",
+      "observed_sha256": "85e0c222d3aa1c2a32113505cddb7106f7d58394271317173fb83c584419065d",
+      "matched": true
+    },
+    "mat_full_nonzero_extended_256b": {
+      "byte_length": 256,
+      "expected_sha256": "05ef3fcbd2251bdc12556a7f7cd8959b8859bfdb15b9a0bb0534bd03e5bc62fb",
+      "observed_sha256": "05ef3fcbd2251bdc12556a7f7cd8959b8859bfdb15b9a0bb0534bd03e5bc62fb",
+      "matched": true
+    },
+    "uv_table_14_entries_672b": {
+      "byte_length": 672,
+      "expected_sha256": "42cdc957d79a7a84daece234a3b5493c8e48a403fc75047da71503c5ab1dd2c4",
+      "observed_sha256": "42cdc957d79a7a84daece234a3b5493c8e48a403fc75047da71503c5ab1dd2c4",
+      "matched": true
+    }
+  },
+  "acceptance_runner_boundary": {
+    "command": "bash openspec/changes/jenevelle-v5/checks/requirement pbr-materials-and-extensions SWB5-001",
+    "verdict": "unknown",
+    "exit_code": 69,
+    "honest_pending_n01_b2": true
+  },
+  "positive_and_negative_controls_summary": {
+    "SWB5-001": "JSON decode + IEC 61966-2-1 sRGB/linear texel decode (alpha linear), MR B/G channel isolation ignoring R, negative transfer & channel mutants verified",
+    "SWB5-002": "Supplied TANGENT validation & Gram-Schmidt orthonormalization, MikkTSpace effective UV1 generation with mirrored-handedness seam splitting, skin/model 3x3 cofactor/reflection basis rebuild, degenerate UV neutral fallback diagnostic, negative NaN/zero/singular controls verified",
+    "SWB5-003": "KHR_texture_transform T*R*S affine rows, texCoord override precedence, <=14 UV entries (672 B) matching N02-A golden digest, reversed T*S*R mutant & missing UV set / fractional texCoord refusals verified",
+    "SWB5-005": "KHR_materials_clearcoat JSON decode, distinct clearcoatNormal slot & scale, negative malformed non-object & aliasing controls verified",
+    "SWB5-006": "KHR_materials_transmission, KHR_materials_volume (finite positive vs absent/infinite attenuationDistance bit 0x4000), KHR_materials_ior (0.0 or >=1.0), negative 0.5/negative IOR & 0.0 attenuationDistance refusals verified",
+    "SWB5-007": "KHR_materials_specular (factor A, sRGB color RGB, >=0.0) and KHR_materials_sheen (sRGB color RGB, linear roughness A) JSON decode & texel mutants verified",
+    "SWB5-008": "KHR_materials_emissive_strength >=0.0 unclamped HDR scene-linear emissive decode & negative <0/Inf/clamp controls verified",
+    "SWB5-010": "Strict duplicate-key JSON parse, pre-allocation extensionsRequired refusal, malformed known extension refusal with zero core fallback, optional unknown degradation note, atomic active-material preservation & batch refusal verified",
+    "N02-A_ABI_and_SPEC-R2-L01": "Typed MaterialVariantKey, SPEC-R2-L01 SSAO isolation on opaque/masked only (disabled on transmissive/blend/unlit), permuted JSON key invariance, all 15 reserved UBO words zero, forbidden GL V-flip bit (0x80) refusal verified"
+  },
+  "hygiene": {
+    "exclusive_write_grants": [
+      "libs/jenevelle/v5_material",
+      "tools/jenevelle-v5-qa/material",
+      "openspec/changes/jenevelle-v5/checks/acceptance/pbr-materials-and-extensions",
+      "receipts/jenevelle-v5/n01"
+    ],
+    "zero_python_files": true,
+    "zero_moon_pkg_json": true,
+    "wd_attr_001_hits": 0,
+    "wd_attr_002_hits": 0,
+    "frozen_paths_untouched": true,
+    "scratch_dir": "/home/charl/.cache/ai-scratch/v5-w2b-n01",
+    "scratch_freed_mib": 33,
+    "scratch_freed_gib": 0.03
+  }
+}

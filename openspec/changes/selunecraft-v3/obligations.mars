@@ -1,0 +1,905 @@
+mars 1.0
+module SeluneCraftV3 version 0.2.0
+source drwatt "requirements.json"
+lean-import SelunecraftV3Lemmas from "../../../spec/SelunecraftV3Lemmas.lean" sha256 "855fc62526b337e749355a57dbe62a5d4e3e09c75edc0a375910a982ed885294"
+lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "e5ff986eae4c95e1d1d60579d3e891014f73337b72a6f53bebadab6d51ad2ef7"
+
+-- SelûneCraft v3 ledger with pinned Lean 4.35.0 kernels and Quint 0.35.0 IR artifacts.
+-- All 77 obligation rows (5 model, 72 implementation; 79 total MARS rows with 2 quint blocks)
+-- remain declared open (L0) until Veil/Lean bindings and browser harness rows close.
+-- SC3-A-008, A-009, C-004, C-005 and C-007 have a model row and an implementation row on the same source;
+-- a model proof never closes the implementation row (see VERIFICATION-PLAN.md).
+
+quint ChunkPipeline:
+  file "../../../spec/selunecraft_chunk_pipeline.qnt" sha256 "4405b58348061a9c37ee7a6daabcce55fc8da4b81885510912ede7ba98b6657a"
+  main selunecraft_chunk_pipeline
+  version "0.35.0"
+  checks inv_next_stage_only, inv_features_entry_neighbours
+  ir "../../../spec/ir/selunecraft_chunk_pipeline.ir.json" sha256 "c1ecbafeecd23812367c47556c2e559e530f9d73eac3db8016d48011c949c4e0"
+  witness wit_reached_carvers
+  mode simulation
+  bounds { max-steps = 80, max-samples = 2000, seed = 7 }
+  note "Random simulation reaches wit_reached_carvers; deterministic run witnessFullAndBoundaryFeaturesTest reaches wit_reached_full and wit_interior_edge_corner_features."
+  mutant "Skip noise stage" file "../../../spec/mutants/sc3_chunk_skip_noise.qnt" sha256 "55bc4583c98d93eed2d6484eb287178a065f92b45ced7349b219336a906b3c4c" expect violates inv_next_stage_only
+  mutant "Reset loaded chunk without residency bump" file "../../../spec/mutants/sc3_chunk_reset_while_loaded.qnt" sha256 "168eb5f4ca25052035205b323bc79967495de505cacf9a94a79e9bf70cd6d3f0" expect violates inv_next_stage_only
+  mutant "Enter features without neighbour check" file "../../../spec/mutants/sc3_chunk_features_no_check.qnt" sha256 "e66d3357eddc28fbef5d674ce1eaf60020c0cf12ce26724e117bb0a6e9c89881" expect violates inv_features_entry_neighbours
+  models inv_next_stage_only SC3_A_008_model
+  models inv_features_entry_neighbours SC3_A_009_model
+end
+
+quint LunarConduit:
+  file "../../../spec/selunecraft_lunar_conduit.qnt" sha256 "0aecdbf4db2b5a818590ff6471eabcad33a5092137c183ae6d0cd37980a5d81b"
+  main selunecraft_lunar_conduit
+  version "0.35.0"
+  checks inv_range, inv_max_over_paths, inv_schedule_independent, inv_whole_node_replace
+  ir "../../../spec/ir/selunecraft_lunar_conduit.ir.json" sha256 "51550ed30bc123f35b1818bc5d58145c6c8e72ac2e7b57ef6ba7bd753a19f682"
+  witness wit_nonzero_path
+  mode simulation
+  bounds { max-steps = 40, max-samples = 1000, seed = 7 }
+  mutant "No-decay copy" file "../../../spec/mutants/sc3_conduit_no_decay.qnt" sha256 "3e760e1ca123698264bedb4d515f537290d50d8f96324167a017956f7c72a625" expect violates inv_max_over_paths
+  mutant "Settled overshoot above 8" file "../../../spec/mutants/sc3_conduit_overshoot.qnt" sha256 "fe367e24ecea761fa260bcaf59f6c40b5e352a893c021b0b0e0c9a4b93221cec" expect violates inv_range, inv_max_over_paths
+  mutant "Stale strength after cut" file "../../../spec/mutants/sc3_conduit_stale_cut.qnt" sha256 "0e47f1ed2a353684625fbc7d8a4e14f139ead817062654594f1c0f58ba27c3a8" expect violates inv_max_over_paths
+  mutant "Insertion-order competing edits" file "../../../spec/mutants/sc3_conduit_insertion_order.qnt" sha256 "3e1156615b9acf53f1a5570b8d78a3b35c686c4f273702997b22f9f9bcd5d61f" expect violates inv_schedule_independent, inv_whole_node_replace
+  mutant "Merge-semantics EDIT_PLACE preserves source" file "../../../spec/mutants/sc3_conduit_merge_bug.qnt" sha256 "4654d64b65ac76b60763fb0942ddeee8ec6629090ea8d0922f7464595e6201e3" expect violates inv_whole_node_replace
+  models inv_range SC3_C_004_model
+  models inv_max_over_paths SC3_C_004_model
+  models inv_whole_node_replace SC3_C_004_model
+  models inv_schedule_independent SC3_C_005_model
+end
+
+requirement SC3_A_001 "Unbounded chunk coordinates":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-001-unbounded-chunk-coordinates"
+  THE `worldGenerator` SHALL PROVE "The SelûneCraft world generator shall generate terrain for every chunk coordinate that fits in a signed 32-bit chunk index on the X and Z axes."
+  covers "ca96db11-4060-43aa-9ed4-b24bd41bd71e" digest "sha256-ears-utf8-v1:88abf8a453d4c34db0ea9aab78726a98bdafd2a61a0e920fd58fe69f51f9e611"
+end
+
+requirement SC3_A_002 "Seed-deterministic chunk data":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-002-seed-deterministic-chunk-data"
+  THE `worldGenerator` SHALL PROVE "When the seed, generator version, data-pack digest and chunk coordinate match, the SelûneCraft world generator shall return byte-identical canonical chunk block data on the native, js and wasm-gc targets in every request order."
+  covers "93be0c80-9a7e-4d21-97f2-de20c39dec43" digest "sha256-ears-utf8-v1:98124c45266f6cc86a610babd6d7e72dbe48e25f4e77d146266e56d5ec716926"
+end
+
+requirement SC3_A_003 "Six-parameter climate router":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-003-six-parameter-climate-router"
+  THE `worldGenerator` SHALL PROVE "The SelûneCraft world generator shall choose the biome of each sample point at its X, Y and Z coordinates from six climate parameters: continentalness, erosion, peaks and valleys, temperature, humidity and depth."
+  covers "2c289f95-f1bd-4281-881e-542ec09cd43a" digest "sha256-ears-utf8-v1:02f21eb074210a9d43cb7ec3dc61caddda0c65a33ff286d612c37a234293936e"
+end
+
+requirement SC3_A_004 "Composable density functions":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-004-composable-density-functions"
+  THE `worldGenerator` SHALL PROVE "The SelûneCraft world generator shall compute terrain solidity from a density-function graph that a data pack can replace without code changes."
+  covers "f83aee1d-025a-47b0-90b9-827e440e9167" digest "sha256-ears-utf8-v1:58eedc10e9faa1e9f0a5edd736b13530f863a52dfd34c1227dba7c15762f35b8"
+end
+
+requirement SC3_A_005 "Noise caves":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-005-noise-caves"
+  THE `worldGenerator` SHALL PROVE "The SelûneCraft world generator shall carve three-dimensional cave volumes from noise fields in addition to tunnel carvers."
+  covers "a660607c-0955-4e1b-b6aa-5f6a79712b5a" digest "sha256-ears-utf8-v1:72212b8e1f14e65c016e5b99c69d060be96631a5d5455968ff0943aedca8d012"
+end
+
+requirement SC3_A_006 "Local aquifers":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-006-local-aquifers"
+  THE `worldGenerator` SHALL PROVE "While a cave volume lies below its local aquifer level, the SelûneCraft world generator shall fill that volume with the fluid of its local aquifer."
+  covers "e905b51f-42da-4c56-a1ba-646d22ec489a" digest "sha256-ears-utf8-v1:f1d3993beeac521d1402572e08e55d93f151cc74a2cce93615eff439c973cd32"
+end
+
+requirement SC3_A_007 "Biome-coherent structures":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-007-biome-coherent-structures"
+  THE `worldGenerator` SHALL PROVE "The SelûneCraft world generator shall place each shrine or structure only in a biome that the structure definition lists."
+  covers "e1ec282c-5861-4646-96ee-41566971d6aa" digest "sha256-ears-utf8-v1:db20dc54a4dd9c483958e91509d16703a592459911a12d761dc627d4dfda49f2"
+end
+
+requirement SC3_A_008_model "Ordered chunk status pipeline (model)":
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-008-ordered-chunk-status-pipeline"
+  THE `worldGenerator` SHALL PROVE "While a chunk stays in one residency generation, the SelûneCraft chunk streamer shall advance its status only to the next stage in the order empty, structure starts, biomes, noise, surface, carvers, features, light and full."
+  x-evidence.witness "spec/selunecraft_chunk_pipeline.qnt::witnessFullAndBoundaryFeaturesTest"
+  x-evidence.drop "spec/selunecraft_chunk_pipeline.qnt::mut_skip_noise,mut_reset_while_loaded"
+  covers "6d11eb00-e7c5-4ada-b594-b52ed3260d89" digest "sha256-ears-utf8-v1:910d5882801c87fb927e8f59a71d1cfe20c1997a69ccb04446114d24ca98486b"
+end
+
+requirement SC3_A_008_impl "Ordered chunk status pipeline (implementation)":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-008-ordered-chunk-status-pipeline"
+  THE `worldGenerator` SHALL PROVE "While a chunk stays in one residency generation, the SelûneCraft chunk streamer shall advance its status only to the next stage in the order empty, structure starts, biomes, noise, surface, carvers, features, light and full."
+  covers "6d11eb00-e7c5-4ada-b594-b52ed3260d89" digest "sha256-ears-utf8-v1:910d5882801c87fb927e8f59a71d1cfe20c1997a69ccb04446114d24ca98486b"
+end
+
+requirement SC3_A_009_model "Neighbour readiness for features (model)":
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-009-neighbour-readiness-for-features"
+  THE `worldGenerator` SHALL PROVE "When a chunk enters the features status, the SelûneCraft chunk streamer shall hold every in-domain neighbouring chunk at the carvers status or later."
+  x-evidence.witness "spec/selunecraft_chunk_pipeline.qnt::witnessFullAndBoundaryFeaturesTest"
+  x-evidence.drop "spec/selunecraft_chunk_pipeline.qnt::mut_features_without_check"
+  covers "66aa4e34-da0c-40db-b4e2-91a416138cd0" digest "sha256-ears-utf8-v1:53e30f7811d0055528546331b2a6e084b78d497db5fd3750e8ed3325a0e3b621"
+end
+
+requirement SC3_A_009_impl "Neighbour readiness for features (implementation)":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-009-neighbour-readiness-for-features"
+  THE `worldGenerator` SHALL PROVE "When a chunk enters the features status, the SelûneCraft chunk streamer shall hold every in-domain neighbouring chunk at the carvers status or later."
+  covers "66aa4e34-da0c-40db-b4e2-91a416138cd0" digest "sha256-ears-utf8-v1:53e30f7811d0055528546331b2a6e084b78d497db5fd3750e8ed3325a0e3b621"
+end
+
+requirement SC3_A_010 "Distance-based eviction":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-010-distance-based-eviction"
+  THE `worldGenerator` SHALL PROVE "When a dirty chunk becomes eligible for eviction, the SelûneCraft chunk streamer shall keep that chunk loaded until the chunk store acknowledges its current edit revision as durable."
+  covers "db29151c-bf79-4e80-aa6a-e82778195cf2" digest "sha256-ears-utf8-v1:1b6d7b93b20966019d177709089790a98c40634495cbdc70ca9bd5cf619b4c4b"
+end
+
+requirement SC3_A_011 "Region-file chunk storage":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-011-region-file-chunk-storage"
+  THE `worldGenerator` SHALL PROVE "Where the origin private file system is the authoritative back end of a world, the SelûneCraft chunk store shall persist the modified chunks of that world in region files of 32 by 32 chunks."
+  covers "cec593f8-1890-45ed-8c24-1da5f8225e39" digest "sha256-ears-utf8-v1:7a04f5e5cbc838a17c088670a57cd36ecea36dd0b091da303a43366287f8a14c"
+end
+
+requirement SC3_A_012 "Off-thread generation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-012-off-thread-generation"
+  THE `worldGenerator` SHALL PROVE "The SelûneCraft world generator shall run chunk generation in a worker so that the render thread never waits for terrain generation."
+  covers "399e0d46-2d6d-40ba-8beb-801368c8a298" digest "sha256-ears-utf8-v1:356092788dc477a1b0e8cf52e0f5b5683950a91d2f602593ac5019fee1698442"
+end
+
+requirement SC3_A_013 "IndexedDB storage fallback":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-013-indexeddb-storage-fallback"
+  THE `worldGenerator` SHALL PROVE "Where IndexedDB is the authoritative back end of a world, the SelûneCraft chunk store shall persist the modified chunks of that world in IndexedDB."
+  covers "4d3e292e-4ac1-4ccf-aa4f-15871ef5ef5f" digest "sha256-ears-utf8-v1:30237218aee4cbb7532262ac4873b29183d4e1db321b7ba440bff5289669a1fb"
+end
+
+requirement SC3_A_014 "Retry failed chunk writes":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-014-retry-failed-chunk-writes"
+  THE `worldGenerator` SHALL PROVE "If a chunk write fails, then the SelûneCraft chunk streamer shall keep the unacknowledged edits queued for retry."
+  covers "a9a73631-8703-4317-93c0-188380d93b7b" digest "sha256-ears-utf8-v1:ca4667c7e3f71e88dde1f559f8b471b0d44893d6efe9bad9c33f03e68e3f38c3"
+end
+
+requirement SC3_A_015 "Unsaved world marker":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-015-unsaved-world-marker"
+  THE `worldGenerator` SHALL PROVE "If neither persistent storage back end is available, then the SelûneCraft game shall mark the world as unsaved."
+  covers "8f415b00-9acb-438d-9c2e-35a0551ea71b" digest "sha256-ears-utf8-v1:4d78ea6aaa2008f612ac6b616c855f006d731e42ec0d7a505dbc493069676255"
+end
+
+requirement SC3_A_016 "Stream chunks around the player":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-016-stream-chunks-around-the-player"
+  THE `worldGenerator` SHALL PROVE "When a world opens or the player chunk or the streaming settings change, the SelûneCraft chunk streamer shall schedule each missing in-domain chunk within the streaming radius by its signed X and Z key."
+  covers "d2c59596-7543-48bd-8163-72691359cac1" digest "sha256-ears-utf8-v1:4c754d83816da2eb8cc7df8bdf1558f1efb1e415f879682838946738675807c1"
+end
+
+requirement SC3_A_017 "Pending chunks block entry":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-017-pending-chunks-block-entry"
+  THE `worldGenerator` SHALL PROVE "While a destination chunk is pending, the SelûneCraft game shall block player movement, raycasts and block edits into that chunk."
+  covers "edfd0f30-02be-46e2-990a-073c9efc2eeb" digest "sha256-ears-utf8-v1:b4f819006dfc79840f03c99860f0c6d6cdecba81109ba4860bb1e9527cebe5c0"
+end
+
+requirement SC3_A_018 "Migration of v2 saves":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-018-migration-of-v2-saves"
+  THE `worldGenerator` SHALL PROVE "When a valid v2 save is opened in v3, the SelûneCraft game shall keep the generated terrain, the edits and the player state of that save in the migrated world."
+  covers "b51dc333-623c-43dd-8ea5-42e7efb64209" digest "sha256-ears-utf8-v1:797c8a10d0a3cdbb2b72e50387d1f86a6c9df816a1e9ea098bc8e5eaa76aee54"
+end
+
+requirement SC3_A_019 "Worker failure handling":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-019-worker-failure-handling"
+  THE `worldGenerator` SHALL PROVE "If a generation worker cannot start or fails during generation, then the SelûneCraft chunk streamer shall report the failed request without publishing an incomplete chunk."
+  covers "339b96e6-d801-47ba-a516-ca9c3b366620" digest "sha256-ears-utf8-v1:5d18a0e674d883df85fa52fc55b1f319317b110283618d4552338a224da83e66"
+end
+
+requirement SC3_A_020 "Discard stale generation replies":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-020-discard-stale-generation-replies"
+  THE `worldGenerator` SHALL PROVE "When a generation reply arrives without a matching active world, chunk and residency request, the SelûneCraft chunk streamer shall discard that reply."
+  covers "aa3ab5ae-325e-4763-a7f0-2490588a51f1" digest "sha256-ears-utf8-v1:00eac050c813989635954cb0f46ae040bc3b51485ab0bba71cc3822159096e79"
+end
+
+requirement SC3_A_021 "Unavailable authoritative store":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-021-unavailable-authoritative-store"
+  THE `worldGenerator` SHALL PROVE "If the authoritative back end of a world is unavailable, then the SelûneCraft game shall report the world save as unavailable without switching that world to another back end."
+  covers "1c1b5370-4df6-4eed-be76-94f1e75aa827" digest "sha256-ears-utf8-v1:42f7c515137e21c0e1d45d37b3dab2b92d6cfe8bc2123dc83c024a44959c1cf9"
+end
+
+requirement SC3_A_022 "Reject stale chunk writes":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-022-reject-stale-chunk-writes"
+  THE `worldGenerator` SHALL PROVE "When a chunk write arrives for a revision older than the durable revision of that chunk, the SelûneCraft chunk store shall reject that write."
+  covers "c31ad415-2d24-415e-8549-82d6481199af" digest "sha256-ears-utf8-v1:4d03c228297ff35040fcb36b6fb89a158738867c6bc12bc79c865d4ea96fc3e8"
+end
+
+requirement SC3_A_023 "Evict clean distant chunks":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-023-evict-clean-distant-chunks"
+  THE `worldGenerator` SHALL PROVE "While a chunk is beyond the eviction distance and has no active dependency or uncommitted edit, the SelûneCraft chunk streamer shall evict that chunk."
+  covers "21312aa9-13b1-4c9e-a7cd-ccbf33376dbd" digest "sha256-ears-utf8-v1:1fb57e0099c750e3c938966313b0c47e0290300954290009b3915708f11ad040"
+end
+
+requirement SC3_A_024 "Serialized chunk publication":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-024-serialized-chunk-publication"
+  THE `worldGenerator` SHALL PROVE "The SelûneCraft chunk store shall serialize revision validation with durable publication for each world and chunk."
+  covers "2703792f-1999-4291-9e30-af5285d31583" digest "sha256-ears-utf8-v1:fb7551d5a1f15285cb774c2cb63df7dc14b6a20480c53665ba3dc43263671432"
+end
+
+requirement SC3_A_025 "Same-revision write check":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft worldgen cell"
+  trace "specs/worldgen-unlimited/spec.md#requirement-sc3-a-025-same-revision-write-check"
+  THE `worldGenerator` SHALL REFUSE "The chunk store accepts a write that repeats the durable revision with different bytes."
+  covers "8c7aef16-b0cb-4e39-8f07-fca2042d13e4" digest "sha256-ears-utf8-v1:f23d505ed338b746848d4130663ee945f9ba1c884152e47ba0e7ba19a8d41f69"
+end
+
+requirement SC3_B_001 "Paletted subchunks":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft engine cell"
+  trace "specs/voxel-engine-v3/spec.md#requirement-sc3-b-001-paletted-subchunks"
+  THE `voxelEngine` SHALL PROVE "The SelûneCraft voxel engine shall round-trip block ids and metadata through paletted 16 by 16 by 16 subchunks whose multi-entry palettes use the smallest index bit width that fits the palette length."
+  covers "3f9ee450-4883-4dac-9610-9dc5d92ee27a" digest "sha256-ears-utf8-v1:79fcf074b3ec7d8e15b0e54187943a209027f4472a35eeca2ed036fdf0b3c02d"
+end
+
+requirement SC3_B_002 "Single-value subchunks":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft engine cell"
+  trace "specs/voxel-engine-v3/spec.md#requirement-sc3-b-002-single-value-subchunks"
+  THE `voxelEngine` SHALL PROVE "Where a subchunk holds a single block id and metadata pair, the SelûneCraft voxel engine shall store that subchunk as one palette entry with no index array."
+  covers "6b5ba23e-8376-4edf-928e-d0ed8759780d" digest "sha256-ears-utf8-v1:8d99df054dd084a41c49dda43fbae2fe6326b19dc8a2091cc37847ca556d39af"
+end
+
+requirement SC3_B_003 "Greedy face merging":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft engine cell"
+  trace "specs/voxel-engine-v3/spec.md#requirement-sc3-b-003-greedy-face-merging"
+  THE `voxelEngine` SHALL PROVE "The SelûneCraft mesher shall merge adjacent visible coplanar faces into quads that never span faces with a different pass, material, texture tiling, shade, corner ambient occlusion or light sample."
+  covers "8e4d5ef7-7f57-415b-9157-5e346fb2c59d" digest "sha256-ears-utf8-v1:3a30307c2744614525333d4674297a8f8d3563b544b5cb175e3709c7d461ec34"
+end
+
+requirement SC3_B_004 "Packed chunk vertices":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft engine cell"
+  trace "specs/voxel-engine-v3/spec.md#requirement-sc3-b-004-packed-chunk-vertices"
+  THE `voxelEngine` SHALL PROVE "The SelûneCraft mesher shall encode each terrain vertex in at most 8 bytes."
+  covers "6e168f80-baf2-46dc-961b-34c784718f64" digest "sha256-ears-utf8-v1:ed160d5db4d257d75af5a81982458518790f9a7351201f99bc872071b608ee3d"
+end
+
+requirement SC3_B_005 "Cave occlusion culling":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft engine cell"
+  trace "specs/voxel-engine-v3/spec.md#requirement-sc3-b-005-cave-occlusion-culling"
+  THE `voxelEngine` SHALL PROVE "The SelûneCraft renderer shall skip each subchunk that a connectivity search over known portals proves unreachable from the camera subchunk."
+  covers "3a14c534-807e-4c5f-90b2-0a71bd575061" digest "sha256-ears-utf8-v1:1571fd393a8c159b8eeb8a26921c32b882a3dd15ffe9730ce1d6aaaf71df09d4"
+end
+
+requirement SC3_B_006 "Instanced entity drawing":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft engine cell"
+  trace "specs/voxel-engine-v3/spec.md#requirement-sc3-b-006-instanced-entity-drawing"
+  THE `voxelEngine` SHALL PROVE "The SelûneCraft renderer shall issue one instanced draw per populated mesh, material and pass batch for the visible mobs, particles and shards."
+  covers "9a4f7d81-3c2a-47eb-9ce8-0371b98bab93" digest "sha256-ears-utf8-v1:3760e9315a48682b5873f199111def93be4dafea79fc4c1be8d3eebc481361c0"
+end
+
+requirement SC3_B_007 "Early-Z-safe point lights":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft engine cell"
+  trace "specs/voxel-engine-v3/spec.md#requirement-sc3-b-007-early-z-safe-point-lights"
+  THE `voxelEngine` SHALL PROVE "The SelûneCraft renderer shall shade dynamic point lights in the forward pass without writing depth from the fragment shader."
+  covers "e7de3e62-20cd-4929-a968-dfc3e7853133" digest "sha256-ears-utf8-v1:94d9343d290b4859cc4fffae781c65eda3b091177655d20d0cb99eba044fe8eb"
+end
+
+requirement SC3_B_008 "Bloom fallback":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft engine cell"
+  trace "specs/voxel-engine-v3/spec.md#requirement-sc3-b-008-bloom-fallback"
+  THE `voxelEngine` SHALL PROVE "Where the device does not support float render targets, the SelûneCraft renderer shall draw without the bloom framebuffer and keep emissive colours above the terrain brightness."
+  covers "217467f7-7401-459b-9adf-35de1a4ea8bc" digest "sha256-ears-utf8-v1:3b72f3b02209b7b06a1a4f308089e84781dc1023e31675fe1aa46c589d6bbb25"
+end
+
+requirement SC3_B_009 "Allocation-free frame loop":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft engine cell"
+  trace "specs/voxel-engine-v3/spec.md#requirement-sc3-b-009-allocation-free-frame-loop"
+  THE `voxelEngine` SHALL PROVE "While a warmed scene has no chunk uploads, resizes or asset changes, the SelûneCraft renderer shall allocate zero application-owned objects in the instrumented render submission path."
+  covers "6fb999da-9955-4011-85fa-5cd3f17c3451" digest "sha256-ears-utf8-v1:2d6f3ec0b76b9d8bc8819cc7a568eabe1aa68479a8b8386cb27b1c2943fa85ef"
+end
+
+requirement SC3_B_010 "Distant level of detail":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft engine cell"
+  trace "specs/voxel-engine-v3/spec.md#requirement-sc3-b-010-distant-level-of-detail"
+  THE `voxelEngine` SHALL PROVE "While a chunk lies between the full-detail distance and the horizon distance, the SelûneCraft renderer shall draw a cached reduced-detail mesh for that chunk."
+  covers "f9e06bf6-d306-4ad2-9a09-953eeb20ef87" digest "sha256-ears-utf8-v1:ff2a0546a8556e785c82586c8ea236489743a8c1eb805f9abdb49d90bb70659b"
+end
+
+requirement SC3_B_011 "Unknown portals stay visible":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft engine cell"
+  trace "specs/voxel-engine-v3/spec.md#requirement-sc3-b-011-unknown-portals-stay-visible"
+  THE `voxelEngine` SHALL PROVE "While the connectivity of a portal is unknown, the SelûneCraft renderer shall keep the affected already meshed subchunks as candidates for the remaining visibility checks."
+  covers "81ddac2f-ff6b-4451-bf79-331888decd32" digest "sha256-ears-utf8-v1:095bff3cda8dfbac20b7858e8f772048e88c2470b4435a3fb0ff1c67ef837a23"
+end
+
+requirement SC3_B_012 "Bloom allocation failure":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft engine cell"
+  trace "specs/voxel-engine-v3/spec.md#requirement-sc3-b-012-bloom-allocation-failure"
+  THE `voxelEngine` SHALL PROVE "If bloom allocation fails, then the SelûneCraft renderer shall continue in the no-bloom mode."
+  covers "032ac3ef-4c6f-40b5-b816-be5974e4e77a" digest "sha256-ears-utf8-v1:d6353f991c4342e6dcd2223c329cf65633550a40b88fccfa1e278495397eac55"
+end
+
+requirement SC3_C_001 "Tiered tool progression":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-001-tiered-tool-progression"
+  THE `gameRules` SHALL PROVE "The SelûneCraft game shall drop each non-starter tier material in Survival only for tools of the preceding tier or a higher tier."
+  covers "32af287f-fda5-43b3-b9f9-68e2824dffe8" digest "sha256-ears-utf8-v1:8de211cf36e26e811c4739830f249df7e2657094f12e875ff0eb505b74cdc656"
+end
+
+requirement SC3_C_002 "Astral forge smelting":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-002-astral-forge-smelting"
+  THE `gameRules` SHALL PROVE "When an Astral Forge has fuel, a smeltable input and room for the recipe output, the SelûneCraft game shall convert the input into the recipe output after the recipe cook time."
+  covers "d2c811de-2c3f-41a3-b603-e1057f0d46b4" digest "sha256-ears-utf8-v1:34a35d23f68fbb5d2aa35fb7f7796d783cd517e1d096b2860ff8f4b3db65035b"
+end
+
+requirement SC3_C_003 "Phase-bound attunement":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-003-phase-bound-attunement"
+  THE `gameRules` SHALL PROVE "When the player attunes a tool at a Moonwell, the SelûneCraft game shall choose the attunement only from the table of the current lunar phase."
+  covers "adf487ba-fd8f-4792-986c-2ca0665a4e2c" digest "sha256-ears-utf8-v1:08437dc8a4bbb545415a25f8a6be8edff783ba3190d0ed866c77dcd397934240"
+end
+
+requirement SC3_C_004_model "Lunar conduit decay (model)":
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-004-lunar-conduit-decay"
+  THE `gameRules` SHALL PROVE "The SelûneCraft game shall set each lunar conduit block to the maximum of zero and the source strength minus path length over all paths from active sources."
+  x-evidence.witness "spec/selunecraft_lunar_conduit.qnt::witnessLineBranchCycleCutAndOrderTest"
+  x-evidence.drop "spec/selunecraft_lunar_conduit.qnt::mut_no_decay,mut_settled_overshoot,mut_stale_after_cut"
+  covers "37afe534-7055-4663-97c8-ce30b93957d5" digest "sha256-ears-utf8-v1:50edd35006e539e4d02494ce482072324c0addf95e140733a8000d9fdee32f03"
+end
+
+requirement SC3_C_004_impl "Lunar conduit decay (implementation)":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-004-lunar-conduit-decay"
+  THE `gameRules` SHALL PROVE "The SelûneCraft game shall set each lunar conduit block to the maximum of zero and the source strength minus path length over all paths from active sources."
+  covers "37afe534-7055-4663-97c8-ce30b93957d5" digest "sha256-ears-utf8-v1:50edd35006e539e4d02494ce482072324c0addf95e140733a8000d9fdee32f03"
+end
+
+requirement SC3_C_005_model "Deterministic conduit updates (model)":
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-005-deterministic-conduit-updates"
+  THE `gameRules` SHALL PROVE "When two or more conduit blocks change in one tick, the SelûneCraft game shall apply the updates in an order that depends only on the block positions."
+  x-evidence.witness "spec/selunecraft_lunar_conduit.qnt::witnessLineBranchCycleCutAndOrderTest"
+  x-evidence.drop "spec/selunecraft_lunar_conduit.qnt::mut_insertion_order"
+  covers "d44184d2-f3bf-4e5f-ae52-370788336edb" digest "sha256-ears-utf8-v1:00dbc2671b9ff9666404c63441e60ad8d69a03352f8cf73a85943cc3504ac9bb"
+end
+
+requirement SC3_C_005_impl "Deterministic conduit updates (implementation)":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-005-deterministic-conduit-updates"
+  THE `gameRules` SHALL PROVE "When two or more conduit blocks change in one tick, the SelûneCraft game shall apply the updates in an order that depends only on the block positions."
+  covers "d44184d2-f3bf-4e5f-ae52-370788336edb" digest "sha256-ears-utf8-v1:00dbc2671b9ff9666404c63441e60ad8d69a03352f8cf73a85943cc3504ac9bb"
+end
+
+requirement SC3_C_006 "Data-defined creature spawning":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-006-data-defined-creature-spawning"
+  THE `gameRules` SHALL PROVE "The SelûneCraft game shall spawn each creature only in the biomes, light levels and lunar phases that its creature definition lists."
+  covers "6b333189-bd6b-4a2f-bec0-c5c82162a929" digest "sha256-ears-utf8-v1:f84e12322e1ba4fc228bfd5052f637ae37dae1fca7701190783984c5f6d9f5ee"
+end
+
+requirement SC3_C_007_model "Eight-phase lunar cycle (model)":
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-007-eight-phase-lunar-cycle"
+  THE `gameRules` SHALL PROVE "When the world clock crosses in-game midnight, the SelûneCraft game shall advance the lunar phase by one step of its eight-phase cycle."
+  x-evidence.witness "spec/SelunecraftV3Lemmas.lean::SelunecraftV3Lemmas.phase_16_midnights_witness"
+  x-evidence.drop "spec/SelunecraftV3Lemmas.lean::SelunecraftV3Lemmas.duplicate_transition_on_load_breaks_roundtrip"
+  covers "dab792dd-9eda-4830-a9e1-493f86e31b44" digest "sha256-ears-utf8-v1:ab039c055d6044b3fec689ab2c612affd3cc859eaa2457b5698f458a1a7e9bbb"
+end
+
+requirement SC3_C_007_impl "Eight-phase lunar cycle (implementation)":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-007-eight-phase-lunar-cycle"
+  THE `gameRules` SHALL PROVE "When the world clock crosses in-game midnight, the SelûneCraft game shall advance the lunar phase by one step of its eight-phase cycle."
+  covers "dab792dd-9eda-4830-a9e1-493f86e31b44" digest "sha256-ears-utf8-v1:ab039c055d6044b3fec689ab2c612affd3cc859eaa2457b5698f458a1a7e9bbb"
+end
+
+requirement SC3_C_008 "Full-moon spawn weights":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-008-full-moon-spawn-weights"
+  THE `gameRules` SHALL PROVE "While the moon is full, the SelûneCraft game shall apply the full-moon spawn weights from the lunar phase table."
+  covers "848cbb9c-d8dd-45cd-a0a3-c727f7d1fb22" digest "sha256-ears-utf8-v1:58f0640bbe76bc37a5d02ded462d6461b2658bcea8fb1952f5467eaf49bda93f"
+end
+
+requirement SC3_C_009 "Validated data packs":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-009-validated-data-packs"
+  THE `gameRules` SHALL PROVE "The SelûneCraft game shall load blocks, items, recipes, creatures and loot tables only from versioned data packs that pass schema validation."
+  covers "c3382ac4-6f1b-44e0-91c9-8d56a125de41" digest "sha256-ears-utf8-v1:257d728b50251d69fd5ba329c0e5dece4742ee5d800e0aeea750030d4afb2290"
+end
+
+requirement SC3_C_010 "Configurable day length":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-010-configurable-day-length"
+  THE `gameRules` SHALL PROVE "The SelûneCraft game shall run the day and night cycle at the day length that the world settings define."
+  covers "1499b234-f181-4f05-b1b5-7377f91c513a" digest "sha256-ears-utf8-v1:7fe694ec76c2878f18d3fd63d1e38f608c8f7f82f475723c0a3b191d5ed7a88b"
+end
+
+requirement SC3_C_011 "Recipe unlocks for tools":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-011-recipe-unlocks-for-tools"
+  THE `gameRules` SHALL PROVE "When a player crafts a tool, the SelûneCraft crafting system shall require an unlocked recipe and all of its listed ingredients."
+  covers "e2714af5-8e8d-4bd0-a018-326475af40e9" digest "sha256-ears-utf8-v1:12a6d852f7942e99da75594fcd114406d6e1c346164c8f64060ffb1867170493"
+end
+
+requirement SC3_C_012 "Forge output blocked":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-012-forge-output-blocked"
+  THE `gameRules` SHALL PROVE "If the forge output slot cannot accept the recipe output, then the SelûneCraft game shall keep the input in the forge."
+  covers "55f246a0-59c2-4340-a371-f70ba1ac38e3" digest "sha256-ears-utf8-v1:4f880c61153c4213b3b213210f4a5b23ae97d1f0884e80a5523f25cdf5e86102"
+end
+
+requirement SC3_C_013 "Lunar switches drive actuators":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-013-lunar-switches-drive-actuators"
+  THE `gameRules` SHALL PROVE "When a player toggles a lunar switch, the SelûneCraft game shall update each connected actuator after the conduit network settles."
+  covers "7146543b-0223-43e9-bbd4-3dafdd869259" digest "sha256-ears-utf8-v1:0c5385a5e77a3c41f430bbcfbdc1f8d6b6d9b5397128d32aade48b066816d413"
+end
+
+requirement SC3_C_014 "Creature stimulus behaviour":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-014-creature-stimulus-behaviour"
+  THE `gameRules` SHALL PROVE "When a creature detects one or more listed stimuli on a tick, the SelûneCraft creature controller shall enter the state that the priority order of its behaviour definition selects."
+  covers "3118bdc9-01a6-471f-b369-ca9ec599a753" digest "sha256-ears-utf8-v1:dfc1641b831aac7b05c0ef15da6206b8a6ed404197a78218d921205cefd85390"
+end
+
+requirement SC3_C_015 "Default day length":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-015-default-day-length"
+  THE `gameRules` SHALL PROVE "If a world save has no day-length setting, then the SelûneCraft game shall use the v2 default of 20 real minutes per in-game day."
+  covers "8b0d6520-9fa7-4bc0-8258-da4532243e93" digest "sha256-ears-utf8-v1:2653f0fd1b46732cd56b28acc9560c0965a97f49da18367f1fef4dd391e94472"
+end
+
+requirement SC3_C_016 "Invalid day length":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-016-invalid-day-length"
+  THE `gameRules` SHALL PROVE "If a day-length setting is zero, negative or malformed, then the SelûneCraft game shall reject the setting and keep the previous day length or, at initial load, the 20-minute default."
+  covers "041a888e-228e-48e6-9e3d-f8e25cb3cde2" digest "sha256-ears-utf8-v1:fbbb5ffded881bc22864ded795181e9cbf4bfdae53c29c9c1fa3ff6d3216eef8"
+end
+
+requirement SC3_C_017 "Moonglows spawn with the player":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-017-moonglows-spawn-with-the-player"
+  THE `gameRules` SHALL PROVE "When the player spawns or respawns, the SelûneCraft game shall place the two Moonglows within 2 blocks of the player."
+  covers "35f176da-64df-4085-b8e7-be3aa426eec6" digest "sha256-ears-utf8-v1:3825026ca33adc2ce8ddc302cd990be24b2252668ff5f9a3c92d972a5d597701"
+end
+
+requirement SC3_C_018 "Moonglows follow slowly":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-018-moonglows-follow-slowly"
+  THE `gameRules` SHALL PROVE "While the shared centre of the Moonglows is more than 2.5 blocks and at most 24 blocks from the player, the SelûneCraft game shall move that centre toward the player at no more than 3.0 metres per second."
+  covers "025eb8e7-8353-4e1e-9628-924b93e9ab59" digest "sha256-ears-utf8-v1:bb8d0d6348a420d895f583035b2dd82703f169c4dd68cb29d8d9cdb8d75c7818"
+end
+
+requirement SC3_C_019 "Moonglows catch up when left behind":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-019-moonglows-catch-up-when-left-behind"
+  THE `gameRules` SHALL PROVE "If the shared centre of the Moonglows is more than 24 blocks from the player, then the SelûneCraft game shall return the Moonglows to within 2 blocks of the player."
+  covers "e43cec70-28a9-4209-a3be-b6eea814c314" digest "sha256-ears-utf8-v1:7de44a3692fb77ce2d6adcc94e8995f1b5a7e81f4d524d93c7aa32e08621d7b2"
+end
+
+requirement SC3_C_020 "Moonglows are not creatures":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft gameplay cell"
+  trace "specs/gameplay-depth/spec.md#requirement-sc3-c-020-moonglows-are-not-creatures"
+  THE `gameRules` SHALL PROVE "The SelûneCraft game shall exclude the Moonglows from the mob cap, from damage and from block collision."
+  covers "7759f292-1450-49f7-8e29-0eea09afe627" digest "sha256-ears-utf8-v1:0f95a1dbd06e78876ee6309a01afeefd9c2413f63c5e6b9fcfa57c9f112ee078"
+end
+
+requirement SC3_D_001 "Scale and axis contract":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-001-scale-and-axis-contract"
+  THE `assetPipeline` SHALL REFUSE "The asset pipeline accepts an export with a scale other than 1.0 metre per block or an up axis other than +Y."
+  covers "53753d49-f5db-4761-9107-bf3b390c3011" digest "sha256-ears-utf8-v1:dad988f63f0b34eabd1e9ba1837b137773f22e8fb9ade7fb332d6586bd6fe3f2"
+end
+
+requirement SC3_D_002 "Texel density contract":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-002-texel-density-contract"
+  THE `assetPipeline` SHALL REFUSE "The asset pipeline accepts a textured export outside the texel-density tolerance."
+  covers "cea975ce-450c-4b3d-bf4b-1321d2bb208e" digest "sha256-ears-utf8-v1:c58788bca1825f6fffb393091d7044e525975415470772323a7bfe7510799209"
+end
+
+requirement SC3_D_003 "Triangle budgets":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-003-triangle-budgets"
+  THE `assetPipeline` SHALL REFUSE "The asset pipeline accepts a model above the triangle budget of its asset class."
+  covers "01c19a01-f4e2-490f-84ed-f7b94e63f684" digest "sha256-ears-utf8-v1:6855054d2c057543bf9a0643e401d5067c0cab03d24e06804806c6c5051423a6"
+end
+
+requirement SC3_D_004 "Runtime package format":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-004-runtime-package-format"
+  THE `assetPipeline` SHALL PROVE "The SelûneCraft asset pipeline shall export every asset as a glTF 2.0 binary source and as a runtime package that holds one tri6 triangle list for a static model or one tri6 list per part plus a versioned parts manifest for a rigid-part model."
+  covers "547f1752-93a4-4a49-a240-736335650795" digest "sha256-ears-utf8-v1:209c526118c14597b3f0523a290a3ee342436351201d7a35135b30ca4c80bea9"
+end
+
+requirement SC3_D_005 "Creature rigs and clips":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-005-creature-rigs-and-clips"
+  THE `assetPipeline` SHALL PROVE "The SelûneCraft asset pipeline shall export each creature with the parts and animation clips that its asset card lists."
+  covers "9afc2774-c1f1-4a72-8e42-333b4fb5669a" digest "sha256-ears-utf8-v1:aa8d0d4c8ebd8f439c93b25cf8e2e64d73cdc2437fe5c008392e652ffb2b3a3c"
+end
+
+requirement SC3_D_006 "Twin pole colour tokens":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-006-twin-pole-colour-tokens"
+  THE `assetPipeline` SHALL PROVE "The SelûneCraft asset pipeline shall build the Citrine Solar Orb and the Bluish-White Lunar Orb only from the colour tokens of their own design pole."
+  covers "802a2c8f-01e4-480a-80c6-7a8783646d19" digest "sha256-ears-utf8-v1:2228b8c938aac3a258dfd4de41cb3add2c260ff00f1add8aea1ec8db02b45560"
+end
+
+requirement SC3_D_007 "VFX budgets":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-007-vfx-budgets"
+  THE `assetPipeline` SHALL PROVE "The SelûneCraft VFX system shall keep each effect within the particle count and overdraw budget of its effect card."
+  covers "0380040f-48ba-4ac0-820d-91445eccf78c" digest "sha256-ears-utf8-v1:63dfdb61a14893556febe4e96bd6a4846a2486a3da52a40e7c200fe525aca463"
+end
+
+requirement SC3_D_008 "Emissive bloom threshold":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-008-emissive-bloom-threshold"
+  THE `assetPipeline` SHALL PROVE "While bloom is enabled, the SelûneCraft VFX system shall render Moonglow and shrine emissives above the bloom threshold and all terrain below that threshold."
+  covers "0153a54a-f5fe-4c0e-b6d8-8205d7f11a8b" digest "sha256-ears-utf8-v1:cdc2dc7148529ab5f82380ef50fecf03b508160cd6864b639dc50beb30d5a64c"
+end
+
+requirement SC3_D_009 "Model origins":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-009-model-origins"
+  THE `assetPipeline` SHALL PROVE "The SelûneCraft asset pipeline shall place the origin of each grounded model at its base centre and the origin of each floating model at the centre of its core body."
+  covers "ac6b0228-48bb-4b5d-966d-7e8894d6c07b" digest "sha256-ears-utf8-v1:0d04a04632a81aa3ac17f94fae35967e42247fa18a3e0ad1aa00f84b0ab96dd4"
+end
+
+requirement SC3_D_010 "Import matches export metadata":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-010-import-matches-export-metadata"
+  THE `assetPipeline` SHALL REFUSE "The asset pipeline accepts an imported asset whose recomputed triangle count or bounds differ from its pinned export metadata."
+  covers "4684d505-8f0e-4015-8127-a0dbaa94ee17" digest "sha256-ears-utf8-v1:0a6eb60f3c8aa3113a6845ee093ac2e15ac26761482c115befcd196a01446439"
+end
+
+requirement SC3_D_011 "Viewmodel layout":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-011-viewmodel-layout"
+  THE `assetPipeline` SHALL PROVE "The SelûneCraft asset pipeline shall export each first-person viewmodel in the gear mesh layout with the grip pivot at the model origin."
+  covers "8f4eef29-901f-4bc8-88c2-7430678e401c" digest "sha256-ears-utf8-v1:b049688c6d4db7ed7cdf7a4458cbffb70f260b5dadf2208e5e448a1778c8b178"
+end
+
+requirement SC3_D_012 "Release inventory check":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-012-release-inventory-check"
+  THE `assetPipeline` SHALL PROVE "When an asset release is checked, the SelûneCraft asset pipeline shall validate exactly one shipping entry for every concrete asset, variant and effect in the v3 inventory."
+  covers "28d4e283-2c17-4a2d-9cf0-ccb148585afb" digest "sha256-ears-utf8-v1:0bdac99f35410f7c254c5d1c42adc887c8cfa321bb1ca5b29e73261ec324c57b"
+end
+
+requirement SC3_D_013 "Moonglow orbit choreography":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-013-moonglow-orbit-choreography"
+  THE `assetPipeline` SHALL PROVE "The SelûneCraft VFX system shall keep the two Moonglows 180 degrees apart in phase around their shared centre."
+  covers "ece32459-eb15-4c9f-bc4f-54913c3e9810" digest "sha256-ears-utf8-v1:050dd8a2c508199b7d8e2865fbddb9b4c1fefeeee2d6adc6f5f5dadfb5d05bfb"
+end
+
+requirement SC3_D_014 "Simultaneous effects budget":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-014-simultaneous-effects-budget"
+  THE `assetPipeline` SHALL PROVE "While the simultaneous-effects fixture runs, the SelûneCraft VFX system shall admit every particle request within the 512-particle pool without recycling a live particle."
+  covers "c151df37-510b-4130-9cc1-86f7acb0d450" digest "sha256-ears-utf8-v1:ccb9e5942366f1c2ff740a52ab0c83a28d90e26fb7246d5d96ba5baf954661e9"
+end
+
+requirement SC3_D_015 "Reject non-finite or out-of-range data":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SelûneCraft asset and VFX cell"
+  trace "specs/assets-vfx/spec.md#requirement-sc3-d-015-reject-non-finite-or-out-of-range-data"
+  THE `assetPipeline` SHALL REFUSE "The asset pipeline accepts an imported asset that contains a non-finite position or colour value or a colour outside 0 to 1."
+  covers "fc543d97-b9b3-478b-9e07-6b2eaf2511ab" digest "sha256-ears-utf8-v1:9099b9d957e6d3530b040b65266af090e910d616b7172083207d58f5cb9ad901"
+end

@@ -1,0 +1,5 @@
+name = "hoskinson/selune_coordinator_neg_control"
+version = "0.1.0"
+license = "Apache-2.0"
+preferred_target = "native"
+description = "Deliberate broken-contract negative controls proving moon prove rejects unsound coordinator implementations"

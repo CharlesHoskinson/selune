@@ -1,0 +1,1324 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v5_shader"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const ABI_DESCRIPTOR_SHA256 : String = "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146"
+
+pub const ABI_ENDIANNESS : String = "little"
+
+pub const ABI_SCHEMA_VERSION : String = "jenevelle-v5-shader-abi/1"
+
+pub const ABI_VECTORS_SHA256 : String = "48a3db5e3a3e1a2dde4ef4fc47b364f55239e099b1205b48de39c6d580494f1c"
+
+pub const ABSENT_SHADOW_SLOT_SENTINEL : UInt32 = 0xFFFFFFFF
+
+pub const ABSENT_SLOT_SENTINEL : UInt32 = 0xFFFFFFFF
+
+pub const ALPHA_MODE_BLEND : UInt32 = 2
+
+pub const ALPHA_MODE_MASK : UInt32 = 1
+
+pub const ALPHA_MODE_OPAQUE : UInt32 = 0
+
+pub const COMBINED_PORTABLE_MAX_TEXTURES : Int32 = 32
+
+pub const DEPTH_CLEAR_VALUE : Double = 1.0
+
+pub const FEATURE_CLEARCOAT : UInt32 = 0x0004
+
+pub const FEATURE_DOUBLE_SIDED : UInt32 = 0x0001
+
+pub const FEATURE_EMISSIVE_STRENGTH : UInt32 = 0x0100
+
+pub const FEATURE_IOR : UInt32 = 0x0020
+
+pub const FEATURE_PACKED_AO_IN_MR_R : UInt32 = 0x0200
+
+pub const FEATURE_PACKED_SHEEN_ROUGH_IN_COLOR_A : UInt32 = 0x0400
+
+pub const FEATURE_PACKED_SPECULAR_FACTOR_IN_COLOR_A : UInt32 = 0x0800
+
+pub const FEATURE_SHEEN : UInt32 = 0x0080
+
+pub const FEATURE_SPECULAR : UInt32 = 0x0040
+
+pub const FEATURE_SSAO_RECEIVER : UInt32 = 0x1000
+
+pub const FEATURE_TRANSMISSION : UInt32 = 0x0008
+
+pub const FEATURE_UNLIT : UInt32 = 0x0002
+
+pub const FEATURE_VOLUME : UInt32 = 0x0010
+
+pub const FRAGMENT_MAX_SAMPLERS : Int32 = 16
+
+pub const FRAGMENT_MAX_TEXTURES : Int32 = 16
+
+pub const FRAGMENT_MAX_UNIT_INDEX : Int32 = 15
+
+pub const LIGHT_BUFFER_GLSL_BINDING_POINT : Int32 = 2
+
+pub const LIGHT_BUFFER_TOTAL_BYTES : Int32 = 5152
+
+pub const LIGHT_BUFFER_WGSL_BINDING : Int32 = 1
+
+pub const LIGHT_BUFFER_WGSL_GROUP : Int32 = 0
+
+pub const LIGHT_FINAL_RECORD_OFFSET : Int32 = 5072
+
+pub const LIGHT_FIRST_RECORD_OFFSET : Int32 = 32
+
+pub const LIGHT_FLAG_CASTS_SHADOW : UInt32 = 0x0001
+
+pub const LIGHT_FLAG_CSM_ENABLED : UInt32 = 0x0004
+
+pub const LIGHT_FLAG_INFINITE_RANGE : UInt32 = 0x0002
+
+pub const LIGHT_HEADER_BYTES : Int32 = 32
+
+pub const LIGHT_HEADER_OFF_AMBIENT : Int32 = 16
+
+pub const LIGHT_HEADER_OFF_META : Int32 = 0
+
+pub const LIGHT_HEADER_VEC4_COUNT : Int32 = 2
+
+pub const LIGHT_MAX_COUNT : Int32 = 64
+
+pub const LIGHT_OFF_COLOR_INTENSITY : Int32 = 16
+
+pub const LIGHT_OFF_DIRECTION_OUTER_COS : Int32 = 32
+
+pub const LIGHT_OFF_INNER_COS_RESERVED : Int32 = 48
+
+pub const LIGHT_OFF_META : Int32 = 64
+
+pub const LIGHT_OFF_POSITION_RANGE : Int32 = 0
+
+pub const LIGHT_RECORD_BYTES : Int32 = 80
+
+pub const LIGHT_RECORD_VEC4_COUNT : Int32 = 5
+
+pub const LIGHT_TYPE_AMBIENT : UInt32 = 3
+
+pub const LIGHT_TYPE_DIRECTIONAL : UInt32 = 0
+
+pub const LIGHT_TYPE_HEMISPHERE : UInt32 = 4
+
+pub const LIGHT_TYPE_POINT : UInt32 = 1
+
+pub const LIGHT_TYPE_RECT_AREA : UInt32 = 5
+
+pub const LIGHT_TYPE_SPOT : UInt32 = 2
+
+pub const LOGICAL_GROUP_COUNT : Int32 = 4
+
+pub const MATERIAL_MAX_PHYSICAL_UNITS : Int32 = 11
+
+pub const MATERIAL_UBO_BYTES : Int32 = 256
+
+pub const MATERIAL_UBO_GLSL_BINDING_POINT : Int32 = 4
+
+pub const MATERIAL_UBO_VEC4_COUNT : Int32 = 16
+
+pub const MATERIAL_UBO_WGSL_BINDING : Int32 = 0
+
+pub const MATERIAL_UBO_WGSL_GROUP : Int32 = 1
+
+pub const MAT_OFF_ALPHA_IOR_TRANS_THICK : Int32 = 48
+
+pub const MAT_OFF_ATTENUATION_RGB_DISTANCE : Int32 = 64
+
+pub const MAT_OFF_BASE_COLOR_FACTOR : Int32 = 0
+
+pub const MAT_OFF_COAT_SPECULAR : Int32 = 80
+
+pub const MAT_OFF_EMISSIVE_RGB_STRENGTH : Int32 = 16
+
+pub const MAT_OFF_FLAGS_AND_UV_BASE : Int32 = 128
+
+pub const MAT_OFF_PBR_PARAMS : Int32 = 32
+
+pub const MAT_OFF_RESERVED_0 : Int32 = 208
+
+pub const MAT_OFF_RESERVED_1 : Int32 = 224
+
+pub const MAT_OFF_RESERVED_2 : Int32 = 240
+
+pub const MAT_OFF_SHEEN_COLOR_RESERVED : Int32 = 112
+
+pub const MAT_OFF_SLOTS_0 : Int32 = 144
+
+pub const MAT_OFF_SLOTS_1 : Int32 = 160
+
+pub const MAT_OFF_SLOTS_2 : Int32 = 176
+
+pub const MAT_OFF_SLOTS_3 : Int32 = 192
+
+pub const MAT_OFF_SPECULAR_COLOR_SHEEN_ROUGH : Int32 = 96
+
+pub const NODE_IR_MAX_LOOP_ITERATIONS : Int32 = 64
+
+pub const PORTABLE_UNIFORM_OFFSET_ALIGNMENT : Int32 = 256
+
+pub const POST_PASS_MAX_UNITS : Int32 = 4
+
+pub const PRESENCE_BASE_COLOR_TEX : UInt32 = 0x0001
+
+pub const PRESENCE_CLEARCOAT_NORMAL_TEX : UInt32 = 0x0080
+
+pub const PRESENCE_CLEARCOAT_ROUGHNESS_TEX : UInt32 = 0x0040
+
+pub const PRESENCE_CLEARCOAT_TEX : UInt32 = 0x0020
+
+pub const PRESENCE_EMISSIVE_TEX : UInt32 = 0x0010
+
+pub const PRESENCE_HAS_TANGENTS : UInt32 = 0x8000
+
+pub const PRESENCE_INFINITE_ATTENUATION_DISTANCE : UInt32 = 0x4000
+
+pub const PRESENCE_METALLIC_ROUGHNESS_TEX : UInt32 = 0x0002
+
+pub const PRESENCE_NORMAL_TEX : UInt32 = 0x0004
+
+pub const PRESENCE_OCCLUSION_TEX : UInt32 = 0x0008
+
+pub const PRESENCE_SHEEN_COLOR_TEX : UInt32 = 0x1000
+
+pub const PRESENCE_SHEEN_ROUGHNESS_TEX : UInt32 = 0x2000
+
+pub const PRESENCE_SPECULAR_COLOR_TEX : UInt32 = 0x0800
+
+pub const PRESENCE_SPECULAR_FACTOR_TEX : UInt32 = 0x0400
+
+pub const PRESENCE_THICKNESS_TEX : UInt32 = 0x0200
+
+pub const PRESENCE_TRANSMISSION_TEX : UInt32 = 0x0100
+
+pub const UNIT_CONTEXTUAL_15 : Int32 = 15
+
+pub const UNIT_IBL_BRDF_LUT : Int32 = 13
+
+pub const UNIT_IBL_IRRADIANCE : Int32 = 11
+
+pub const UNIT_IBL_PMREM : Int32 = 12
+
+pub const UNIT_LTC_AMP : Int32 = 10
+
+pub const UNIT_LTC_MAT : Int32 = 9
+
+pub const UNIT_SHADOW_DEPTH_ARRAY : Int32 = 14
+
+pub const UV_ENC_CHANNEL_A : UInt32 = 0x0020
+
+pub const UV_ENC_CHANNEL_B : UInt32 = 0x0010
+
+pub const UV_ENC_CHANNEL_G : UInt32 = 0x0008
+
+pub const UV_ENC_CHANNEL_R : UInt32 = 0x0004
+
+pub const UV_ENC_LINEAR : UInt32 = 0x0000
+
+pub const UV_ENC_NORMAL_TANGENT_SPACE : UInt32 = 0x0002
+
+pub const UV_ENC_PACKED_SHARED : UInt32 = 0x0040
+
+pub const UV_ENC_RENDER_TARGET_V_FLIP_GL : UInt32 = 0x0080
+
+pub const UV_ENC_SRGB_RGB : UInt32 = 0x0001
+
+pub const UV_ENTRY_BYTES : Int32 = 48
+
+pub const UV_ENTRY_VEC4_COUNT : Int32 = 3
+
+pub const UV_OFF_AFFINE_ROW0 : Int32 = 0
+
+pub const UV_OFF_AFFINE_ROW1 : Int32 = 16
+
+pub const UV_OFF_RESOURCE_META : Int32 = 32
+
+pub const UV_TABLE_ALIGNED_DYNAMIC_STRIDE_256 : Int32 = 768
+
+pub const UV_TABLE_GLSL_BINDING_POINT : Int32 = 5
+
+pub const UV_TABLE_MAX_BYTES : Int32 = 672
+
+pub const UV_TABLE_MAX_ENTRIES : Int32 = 14
+
+pub const UV_TABLE_WGSL_BINDING : Int32 = 1
+
+pub const UV_TABLE_WGSL_GROUP : Int32 = 1
+
+pub const V6_JOINT_PALETTE_BYTES : Int32 = 16384
+
+pub const V6_MAX_JOINTS : Int32 = 256
+
+pub const V6_MAX_MORPH_TARGETS : Int32 = 32
+
+pub const VEC4_BYTES : Int32 = 16
+
+pub const VERTEX_PORTABLE_MAX_TEXTURES : Int32 = 16
+
+pub const VERTEX_UNIT_JOINT_PALETTE : Int32 = 0
+
+pub const VERTEX_UNIT_MORPH_DELTAS : Int32 = 1
+
+pub const VERTEX_UNIT_PREV_JOINT_PALETTE : Int32 = 2
+
+pub const WEBGL2_CLIP_Z_MAX : Double = 1.0
+
+pub const WEBGL2_CLIP_Z_MIN : Double = -1.0
+
+pub const WEBGL2_DEPTH_COMPARE_OP : String = "LEQUAL"
+
+pub const WEBGL2_SHADOW_DEPTH_FORMAT : String = "DEPTH_COMPONENT24"
+
+pub const WEBGPU_CLIP_Z_MAX : Double = 1.0
+
+pub const WEBGPU_CLIP_Z_MIN : Double = 0.0
+
+pub const WEBGPU_DEPTH_COMPARE_OP : String = "less-equal"
+
+pub const WEBGPU_PORTABLE_MAX_STORAGE_BUFFERS : Int32 = 8
+
+pub const WEBGPU_SHADOW_DEPTH_FORMAT : String = "depth32float"
+
+pub fn align_up_checked_spec(Int32, Int32, Int32) -> Result[Int32, AbiError]
+
+pub fn apply_uv_entry(UvTableEntry, Double, Double) -> (Double, Double)
+
+pub fn backend_convention_profile(BackendApi) -> BackendConventionProfile
+
+pub fn build_production_shader_registry(Array[ProductionShaderSpec], MultiStageDeviceLimits, MultiStageDeviceLimits) -> Result[Array[ShaderRegistryEntry], ShaderGenError]
+
+pub fn bytes_to_hex(Bytes) -> String
+
+pub fn canonical_deformation_vertex_bindings(BackendApi, Bool, Bool, velocity_pass? : Bool) -> (Array[VertexUnitBinding], Int32)
+
+pub fn canonical_f32_from_double(String, Double) -> Result[Float, AbiError]
+
+pub fn canonical_fragment_variant_plan(FragmentVariantKind) -> FragmentVariantPlan
+
+pub fn canonical_logical_groups() -> Array[LogicalGroupBinding]
+
+pub fn canonical_material_field_offsets() -> Array[ReflectedFieldOffset]
+
+pub fn canonical_reflected_abi_layout(observed_min_ubo_alignment? : Int32) -> ReflectedAbiLayout
+
+pub fn canonical_v6_production_specs() -> Array[ProductionShaderSpec]
+
+pub fn checked_record_offset_spec(Int32, Int32, Int32, Int32, Int32) -> Result[Int32, AbiError]
+
+pub fn clip_z_to_window_depth(BackendApi, Double) -> Result[Double, ConventionError]
+
+pub fn cube_face_direction(CubeFace, Double, Double) -> Vec3
+
+pub fn cube_face_name(CubeFace) -> String
+
+pub fn cube_face_ordinal(CubeFace) -> Int32
+
+pub fn default_deformation_config(skinned? : Bool, morphed? : Bool, instanced? : Bool) -> DeformationConfig
+
+pub fn default_material_ubo_record() -> MaterialUboRecord
+
+pub fn default_node_ir_lowering_options() -> NodeIrLoweringOptions
+
+pub fn default_variant_config(FragmentVariantKind, alpha_mode? : UInt32, double_sided? : Bool, skinned? : Bool) -> ShaderVariantConfig
+
+pub fn emit_production_shader_entry(ProductionShaderSpec, MultiStageDeviceLimits, MultiStageDeviceLimits, observed_min_ubo_alignment? : Int32) -> Result[ShaderRegistryEntry, ShaderGenError]
+
+pub fn evaluate_shader_node_graph_cpu(ShaderNodeGraph, Map[String, ShaderCpuValue], backend? : BackendApi, options? : NodeIrLoweringOptions) -> Result[Map[String, ShaderCpuValue], NodeIrError]
+
+pub fn evaluate_unlit_shading(Double, Double, Double, Double, Double, Double, Double, Double, UInt32, Double, Double, Double, Double, inject_light_multiply_mutant? : Bool) -> UnlitEvalSample
+
+pub fn generate_shader_program(BackendApi, ShaderVariantConfig, ObservedStageLimits, observed_min_ubo_alignment? : Int32) -> Result[GeneratedShaderProgram, ShaderGenError]
+
+pub fn gl_to_wgpu_z_matrix() -> Mat4
+
+pub fn identity_uv_entry(UInt32, UInt32, UInt32, UInt32) -> UvTableEntry
+
+pub fn is_in_clip_z_volume(BackendApi, Double) -> Bool
+
+pub fn light_record_offset_bytes(Int32) -> Result[Int32, AbiError]
+
+pub fn lower_shader_node_graph(ShaderNodeGraph, fragment_unit_limit? : Int32, options? : NodeIrLoweringOptions) -> Result[LoweredShaderNodeProgram, NodeIrError]
+
+pub fn mat4_mul(Mat4, Mat4) -> Mat4
+
+pub fn mat4_mul_vec4(Mat4, Vec4) -> Vec4
+
+pub fn material_binding_cache_key_digest(MaterialBindingCacheKey) -> String
+
+pub fn orthographic_matrix(BackendApi, Double, Double, Double, Double, Double, Double) -> Result[Mat4, ConventionError]
+
+pub fn pack_light_array_arena(Array[LightRecord], Int32, Int32) -> Result[(Bytes, Array[Int32], String), AbiError]
+
+pub fn pack_light_buffer_5152(LightBufferHeader, Array[LightRecord]) -> Result[Bytes, AbiError]
+
+pub fn pack_light_record(LightRecord) -> Result[Bytes, AbiError]
+
+pub fn pack_material_ubo(MaterialUboRecord) -> Result[Bytes, AbiError]
+
+pub fn pack_material_uv_arena(Array[MaterialUploadEntry], Int32, Int32) -> Result[PackedMaterialArena, AbiError]
+
+pub fn pack_uv_table(Array[UvTableEntry]) -> Result[Bytes, AbiError]
+
+pub fn perspective_matrix(BackendApi, Double, Double, Double, Double) -> Result[Mat4, ConventionError]
+
+pub fn perspective_matrix_from_tan_half_fov(BackendApi, Double, Double, Double, Double) -> Result[Mat4, ConventionError]
+
+pub fn pipeline_variant_cache_key_digest(PipelineVariantCacheKey) -> String
+
+pub fn portable_webgl2_multistage_limits() -> MultiStageDeviceLimits
+
+pub fn portable_webgl2_stage_limits() -> ObservedStageLimits
+
+pub fn portable_webgpu_multistage_limits() -> MultiStageDeviceLimits
+
+pub fn portable_webgpu_stage_limits() -> ObservedStageLimits
+
+pub fn production_shader_spec(RenderPassKind, ShaderVariantConfig, DeformationConfig, enable_clip_plane? : Bool) -> ProductionShaderSpec
+
+pub fn production_variant_key(ProductionShaderSpec) -> String
+
+pub fn project_view_point_to_ndc(Mat4, Vec3) -> Result[Vec3, ConventionError]
+
+pub fn readback_row_index(BackendApi, Int32, Int32) -> Result[Int32, ConventionError]
+
+pub fn reflected_abi_layout_digest(ReflectedAbiLayout) -> String
+
+pub fn sample_material_uv_v(BackendApi, Double) -> Double
+
+pub fn sample_render_target_v(BackendApi, Double) -> Double
+
+pub fn sha256_bytes_hex(Bytes) -> String
+
+pub fn sha256_string_hex(String) -> String
+
+pub fn shader_node_graph_structural_digest(ShaderNodeGraph) -> String
+
+pub fn trs_uv_entry(Double, Double, Double, Double, Double, UInt32, UInt32, UInt32, UInt32) -> Result[UvTableEntry, AbiError]
+
+pub fn validate_channel_packing(ChannelPackRule, TexturePackSource, TexturePackSource, String) -> Result[PackedChannelReceipt, UnitBudgetError]
+
+pub fn validate_fragment_unit_plan(FragmentVariantPlan, ObservedStageLimits) -> Result[UnitBudgetSummary, UnitBudgetError]
+
+pub fn validate_light_buffer_5152(Bytes) -> Result[(LightBufferHeader, Array[LightRecord]), AbiError]
+
+pub fn validate_light_record_bytes(Bytes) -> Result[LightRecord, AbiError]
+
+pub fn validate_material_ubo_bytes(Bytes) -> Result[MaterialUboRecord, AbiError]
+
+pub fn validate_multistage_unit_plan(MultiStageUnitPlan, MultiStageDeviceLimits) -> Result[StageUnitBudgetSummary, UnitBudgetError]
+
+pub fn validate_observed_stage_limits(ObservedStageLimits) -> Result[(Int32, Int32), UnitBudgetError]
+
+pub fn validate_reflected_abi(ReflectedAbiLayout, Int32) -> Result[Unit, AbiError]
+
+pub fn validate_shader_node_graph(ShaderNodeGraph, fragment_unit_limit? : Int32) -> Result[ValidatedShaderGraph, NodeIrError]
+
+pub fn validate_uv_table_bytes(Bytes) -> Result[Array[UvTableEntry], AbiError]
+
+pub fn verify_generated_shader_program(GeneratedShaderProgram, ObservedStageLimits, observed_min_ubo_alignment? : Int32) -> Result[ShaderAuditReport, ShaderGenError]
+
+pub fn verify_light_buffer_sentinels(Bytes, UInt32, UInt32) -> Result[Unit, AbiError]
+
+pub fn verify_production_shader_entry(ShaderRegistryEntry) -> Result[Unit, ShaderGenError]
+
+pub fn verify_render_target_sample_v(BackendApi, Double, Double, tolerance? : Double) -> Result[Unit, ConventionError]
+
+pub fn verify_shader_source_digest(ShaderRegistryEntry, BackendApi, String) -> Result[Unit, ShaderGenError]
+
+pub fn window_depth_to_clip_z(BackendApi, Double) -> Result[Double, ConventionError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AbiError {
+  NonFiniteFloat(field~ : String)
+  InvalidAlphaMode(mode~ : UInt32)
+  InvalidSlotIndex(field~ : String, value~ : UInt32)
+  InconsistentInfiniteAttenuation(finite_distance~ : Double)
+  InvalidByteLength(expected~ : Int32, actual~ : Int32)
+  NonZeroReservedPadding(byte_offset~ : Int32, value~ : UInt32)
+  UvTableOverflow(count~ : Int32, max~ : Int32)
+  LightCountOverflow(count~ : Int32, max~ : Int32)
+  MaterialUvFlipForbidden(entry_index~ : Int32)
+  InvalidUnitReference(entry_index~ : Int32, field~ : String, unit~ : UInt32)
+  InvalidLightType(light_type~ : UInt32)
+  InvalidAlignment(alignment~ : Int32)
+  AlignmentLimitExceeded(aligned~ : Int32, max_limit~ : Int32)
+  OffsetOutOfBounds(reason~ : String)
+  UnalignedDynamicOffset(offset~ : Int32, alignment~ : Int32)
+  ReflectedSizeMismatch(record~ : String, expected~ : Int32, actual~ : Int32)
+  ReflectedOffsetMismatch(field~ : String, expected~ : Int32, actual~ : Int32)
+  ReflectedStrideMismatch(record~ : String, expected~ : Int32, actual~ : Int32)
+  ReflectedBindingMismatch(resource~ : String, expected~ : String, actual~ : String)
+  SentinelMismatch(expected~ : UInt32, actual~ : UInt32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BackendApi {
+  WebGpu
+  WebGl2
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendConventionProfile {
+  backend : BackendApi
+  handedness : String
+  camera_forward_axis : String
+  clip_z_min : Double
+  clip_z_max : Double
+  depth_clear : Double
+  depth_compare_op : String
+  render_target_origin : String
+  render_target_sample_v_flips : Int32
+  readback_reorders_rows : Bool
+  material_uv_v_flips : Int32
+  cube_face_order : Array[String]
+  shadow_depth_format : String
+  shadow_depth_bits : Int32
+  shadow_comparison_sampled : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BindingCacheEntry {
+  handle_id : Int32
+  key_digest : String
+  key : MaterialBindingCacheKey
+  unit_summary : UnitBudgetSummary
+  active_generation : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BindingCacheError {
+  InvalidGeneration(generation~ : Int32)
+  StaleDeviceGeneration(entry_gen~ : Int32, active_gen~ : Int32)
+  NonMonotonicGeneration(current_gen~ : Int32, requested_gen~ : Int32)
+  AbiDigestMismatch(expected~ : String, actual~ : String)
+  InvalidMaterialDigest(digest~ : String)
+  KeyFieldMismatch(reason~ : String)
+  HashCollisionDetected(key_digest~ : String)
+  UnitBudgetRejected(UnitBudgetError)
+  CacheCapacityExceeded(capacity~ : Int32)
+  UnknownOrEvictedHandle(handle_id~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BindingCacheLookupOutcome {
+  CacheHit(BindingCacheEntry)
+  CacheMissCreated(BindingCacheEntry)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChannelEncoding {
+  LinearRgba
+  LinearR
+  LinearG
+  LinearB
+  LinearGb
+  LinearRgbAoR
+  SrgbRgbLinearA
+  SrgbRgb
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChannelPackRule {
+  PackAoIntoMrR
+  PackSheenRoughnessIntoSheenColorA
+  PackSpecularFactorIntoSpecularColorA
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConventionError {
+  InvalidFrustum(reason~ : String)
+  NonFiniteInput(field~ : String)
+  InvalidImageHeight(height~ : Int32)
+  InvalidRowIndex(row~ : Int32, height~ : Int32)
+  WrongClipZConvention(backend~ : BackendApi, z_ndc~ : Double)
+  ExtraRenderTargetVFlip(expected_v~ : Double, actual_v~ : Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CubeFace {
+  PosX
+  NegX
+  PosY
+  NegY
+  PosZ
+  NegZ
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeformationConfig {
+  skinned : Bool
+  morphed : Bool
+  instanced : Bool
+  inject_raw_skin_normal_mutant : Bool
+  inject_ignore_morph_mutant : Bool
+  inject_single_light_diffuse_mutant : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FragmentUnitBinding {
+  unit_index : Int32
+  sampler_index : Int32
+  role : UnitRole
+  sampler_kind : SamplerKind
+  srgb_rgb_only : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FragmentVariantKind {
+  Unlit
+  CoreMrIblShadow
+  CoreMrIblShadowSsao
+  ClearcoatSheenIblShadow
+  ClearcoatSheenIblShadowSsao
+  MixedClearcoatSheenTransmissionIblShadow
+  ExtendedMixedSpecularTransmissionIblShadow
+  ExtendedOpaqueClearcoatSheenSpecularIblShadowSsao
+  PostOrSsaoPass
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FragmentVariantPlan {
+  variant_name : String
+  pass_domain : PassDomain
+  logical_material_textures : Int32
+  physical_material_units : Int32
+  ibl_units : Int32
+  shadow_units : Int32
+  ssao_units : Int32
+  opaque_snapshot_units : Int32
+  bindings : Array[FragmentUnitBinding]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GeneratedShaderProgram {
+  backend : BackendApi
+  variant_name : String
+  vertex_source : String
+  fragment_source : String
+  vertex_sha256 : String
+  fragment_sha256 : String
+  reflected_layout : ReflectedAbiLayout
+  unit_plan : FragmentVariantPlan
+  unit_summary : UnitBudgetSummary
+  uses_lighting : Bool
+  uses_ssao_unit_15 : Bool
+  uses_opaque_snapshot_unit_15 : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LightBufferHeader {
+  active_count : UInt32
+  overflow_count : UInt32
+  shadow_layer_count : UInt32
+  flags : UInt32
+  ambient_r : Double
+  ambient_g : Double
+  ambient_b : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LightRecord {
+  pos_x : Double
+  pos_y : Double
+  pos_z : Double
+  range : Double
+  color_r : Double
+  color_g : Double
+  color_b : Double
+  intensity : Double
+  dir_x : Double
+  dir_y : Double
+  dir_z : Double
+  outer_cone_cos : Double
+  inner_cone_cos : Double
+  light_type : UInt32
+  stable_id : UInt32
+  shadow_slot : UInt32
+  flags : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LogicalGroupBinding {
+  group_index : Int32
+  name : String
+  wgsl_placement : String
+  glsl_mapping : String
+  glsl_ubo_points : Array[Int32]
+  fixed_fragment_units : Array[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LoweredShaderNodeProgram {
+  graph_name : String
+  ir_digest_sha256 : String
+  wgsl_source : String
+  glsl_source : String
+  wgsl_sha256 : String
+  glsl_sha256 : String
+  hook_fragment_units : Int32
+  total_fragment_units : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Mat4 {
+  m : FixedArray[Double]
+}
+
+pub struct MaterialBindingCache {
+  mut active_generation : Int32
+  expected_abi_sha256 : String
+  max_entries : Int32
+  entries_by_digest : Map[String, BindingCacheEntry]
+  entries_by_handle : Map[Int32, BindingCacheEntry]
+  mut hits : Int32
+  mut misses : Int32
+  mut evictions : Int32
+  mut next_handle_id : Int32
+}
+pub fn MaterialBindingCache::active_generation(Self) -> Int32
+pub fn MaterialBindingCache::advance_generation(Self, Int32) -> Result[Int32, BindingCacheError]
+pub fn MaterialBindingCache::entry_count(Self) -> Int32
+pub fn MaterialBindingCache::eviction_count(Self) -> Int32
+pub fn MaterialBindingCache::hit_count(Self) -> Int32
+pub fn MaterialBindingCache::miss_count(Self) -> Int32
+pub fn MaterialBindingCache::new(Int32, expected_abi_sha256? : String, max_entries? : Int32) -> Result[Self, BindingCacheError]
+pub fn MaterialBindingCache::resolve_or_insert(Self, MaterialBindingCacheKey, FragmentVariantPlan, ObservedStageLimits) -> Result[BindingCacheLookupOutcome, BindingCacheError]
+pub fn MaterialBindingCache::validate_handle_for_submission(Self, Int32, MaterialBindingCacheKey) -> Result[BindingCacheEntry, BindingCacheError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MaterialBindingCacheKey {
+  shader_variant : String
+  abi_sha256 : String
+  material_digest_sha256 : String
+  texture_identities : Array[String]
+  sampler_identities : Array[String]
+  transfer_functions : Array[String]
+  format_sample_profile : String
+  backend : String
+  device_generation : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MaterialUboRecord {
+  base_color_r : Double
+  base_color_g : Double
+  base_color_b : Double
+  base_color_a : Double
+  emissive_r : Double
+  emissive_g : Double
+  emissive_b : Double
+  emissive_strength : Double
+  metallic_factor : Double
+  roughness_factor : Double
+  normal_scale : Double
+  occlusion_strength : Double
+  alpha_cutoff : Double
+  ior : Double
+  transmission_factor : Double
+  thickness_factor : Double
+  attenuation_r : Double
+  attenuation_g : Double
+  attenuation_b : Double
+  finite_attenuation_distance : Double
+  coat_factor : Double
+  coat_roughness : Double
+  coat_normal_scale : Double
+  specular_factor : Double
+  specular_color_r : Double
+  specular_color_g : Double
+  specular_color_b : Double
+  sheen_roughness_factor : Double
+  sheen_color_r : Double
+  sheen_color_g : Double
+  sheen_color_b : Double
+  feature_flags : UInt32
+  alpha_mode : UInt32
+  presence_flags : UInt32
+  uv_table_base : UInt32
+  base_color_slot : UInt32
+  metallic_roughness_slot : UInt32
+  normal_slot : UInt32
+  occlusion_slot : UInt32
+  emissive_slot : UInt32
+  clearcoat_slot : UInt32
+  clearcoat_roughness_slot : UInt32
+  clearcoat_normal_slot : UInt32
+  transmission_slot : UInt32
+  thickness_slot : UInt32
+  specular_factor_slot : UInt32
+  specular_color_slot : UInt32
+  sheen_color_slot : UInt32
+  sheen_roughness_slot : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MaterialUploadEntry {
+  record : MaterialUboRecord
+  uv_entries : Array[UvTableEntry]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MultiStageDeviceLimits {
+  backend : BackendApi
+  fragment_max_textures : Int32
+  fragment_max_samplers : Int32
+  vertex_max_textures : Int32
+  vertex_max_samplers : Int32
+  combined_max_textures : Int32
+  combined_max_samplers : Int32
+  max_storage_buffers_per_shader_stage : Int32
+  observed_fragment_limits : ObservedStageLimits
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MultiStageUnitPlan {
+  fragment_plan : FragmentVariantPlan
+  vertex_bindings : Array[VertexUnitBinding]
+  vertex_storage_buffers : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NodeIrError {
+  DuplicateNodeId(node_id~ : Int32)
+  DuplicateFunctionName(fn_name~ : String)
+  UnknownNodeReference(node_id~ : Int32, referenced_id~ : Int32)
+  CycleDetected(node_id~ : Int32, cycle_path~ : Array[Int32])
+  TypeMismatch(node_id~ : Int32, expected~ : String, actual~ : String)
+  IllegalStageDependency(node_id~ : Int32, consumer_stage~ : ShaderStage, producer_stage~ : ShaderStage, reason~ : String)
+  EarlySrgbInMaterialHook(node_id~ : Int32, slot~ : ShaderSlotHook)
+  HookTextureBudgetExceeded(node_id~ : Int32, total_units~ : Int32, limit~ : Int32)
+  HookTypeMismatch(node_id~ : Int32, slot~ : ShaderSlotHook, expected~ : ShaderValueType, actual~ : ShaderValueType)
+  DuplicateSlotHook(slot~ : ShaderSlotHook)
+  InvalidLoopBound(node_id~ : Int32, iterations~ : Int32, max_iterations~ : Int32)
+  UnknownFunction(node_id~ : Int32, fn_name~ : String)
+  FunctionSignatureMismatch(node_id~ : Int32, fn_name~ : String, reason~ : String)
+  InvalidMat4Constant(node_id~ : Int32, length~ : Int32)
+  InvalidSwizzle(node_id~ : Int32, components~ : String)
+  NonFiniteConstant(node_id~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NodeIrLoweringOptions {
+  transpose_mat4_on_webgl2_only : Bool
+  flip_branch_predicate : Bool
+  truncate_loop_final_iteration : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ObservedStageLimits {
+  backend : BackendApi
+  max_sampled_textures_per_shader_stage : Int32?
+  max_samplers_per_shader_stage : Int32?
+  gl_max_texture_image_units : Int32?
+  null_reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackedChannelReceipt {
+  rule : ChannelPackRule
+  primary_digest_sha256 : String
+  secondary_digest_sha256 : String
+  packed_digest_sha256 : String
+  target_unit : Int32
+  srgb_rgb_only : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackedMaterialArena {
+  bytes : Bytes
+  material_offsets : Array[Int32]
+  uv_table_offsets : Array[Int32]
+  material_stride : Int32
+  uv_table_stride : Int32
+  uv_section_base : Int32
+  total_bytes : Int32
+  observed_alignment : Int32
+  arena_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PassDomain {
+  OpaqueOrMasked
+  TransmissiveOrBlended
+  PostOrSsao
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PipelineCacheLookupOutcome {
+  PipelineHit(PipelineVariantCacheEntry)
+  PipelineMissAllocated(PipelineVariantCacheEntry)
+}
+
+pub struct PipelineVariantCache {
+  mut active_generation : Int32
+  expected_abi_sha256 : String
+  max_entries : Int32
+  buckets_by_short_hash : Map[String, Array[PipelineVariantCacheEntry]]
+  entries_by_id : Map[Int32, PipelineVariantCacheEntry]
+  mut entry_total : Int32
+  mut hits : Int32
+  mut misses : Int32
+  mut evictions : Int32
+  mut short_hash_collision_rejections : Int32
+  mut next_pipeline_id : Int32
+}
+pub fn PipelineVariantCache::active_generation(Self) -> Int32
+pub fn PipelineVariantCache::advance_generation(Self, Int32) -> Result[Int32, BindingCacheError]
+pub fn PipelineVariantCache::collision_rejection_count(Self) -> Int32
+pub fn PipelineVariantCache::entry_count(Self) -> Int32
+pub fn PipelineVariantCache::eviction_count(Self) -> Int32
+pub fn PipelineVariantCache::hit_count(Self) -> Int32
+pub fn PipelineVariantCache::miss_count(Self) -> Int32
+pub fn PipelineVariantCache::new(Int32, expected_abi_sha256? : String, max_entries? : Int32) -> Result[Self, BindingCacheError]
+pub fn PipelineVariantCache::resolve_or_compile(Self, PipelineVariantCacheKey, forced_short_hash? : String?) -> Result[PipelineCacheLookupOutcome, BindingCacheError]
+pub fn PipelineVariantCache::validate_pipeline_for_draw(Self, Int32, PipelineVariantCacheKey) -> Result[PipelineVariantCacheEntry, BindingCacheError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PipelineVariantCacheEntry {
+  pipeline_id : Int32
+  short_hash : String
+  full_digest : String
+  key : PipelineVariantCacheKey
+  active_generation : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PipelineVariantCacheKey {
+  ir_descriptor_digest : String
+  binding_layout_signature : String
+  color_attachment_formats : Array[String]
+  depth_attachment_format : String
+  sample_count : Int32
+  specialization_constants : Array[(String, String)]
+  abi_sha256 : String
+  backend : String
+  device_generation : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductionShaderSpec {
+  pass_kind : RenderPassKind
+  variant_config : ShaderVariantConfig
+  deformation : DeformationConfig
+  enable_clip_plane : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReflectedAbiLayout {
+  material_ubo_bytes : Int32
+  material_ubo_wgsl_group : Int32
+  material_ubo_wgsl_binding : Int32
+  material_ubo_glsl_point : Int32
+  uv_entry_bytes : Int32
+  uv_entry_stride : Int32
+  uv_table_max_entries : Int32
+  uv_table_wgsl_group : Int32
+  uv_table_wgsl_binding : Int32
+  uv_table_glsl_point : Int32
+  light_header_bytes : Int32
+  light_record_bytes : Int32
+  light_record_stride : Int32
+  light_max_count : Int32
+  light_first_record_offset : Int32
+  light_final_record_offset : Int32
+  light_buffer_total_bytes : Int32
+  light_buffer_wgsl_group : Int32
+  light_buffer_wgsl_binding : Int32
+  light_buffer_glsl_point : Int32
+  absent_slot_sentinel : UInt32
+  material_field_offsets : Array[ReflectedFieldOffset]
+  dynamic_offset_example : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReflectedFieldOffset {
+  name : String
+  byte_offset : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RenderPassKind {
+  ColorPbr
+  ShadowDepth
+  DepthNormalPrepass
+  PlanarReflection
+  Velocity
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SamplerKind {
+  Filtering
+  Comparison
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SamplerParamsKey {
+  address_u : Int32
+  address_v : Int32
+  min_filter : Int32
+  mag_filter : Int32
+  mip_filter : Int32
+  max_anisotropy : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShaderAuditReport {
+  backend : BackendApi
+  variant_name : String
+  texture_count : Int32
+  sampler_count : Int32
+  max_unit_index : Int32
+  unit_15_role : String
+  vertex_sha256 : String
+  fragment_sha256 : String
+  uses_lighting : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShaderCpuValue {
+  CpuFloat(Double)
+  CpuInt(Int32)
+  CpuBool(Bool)
+  CpuVec2(Double, Double)
+  CpuVec3(Double, Double, Double)
+  CpuVec4(Double, Double, Double, Double)
+  CpuMat4(Array[Double])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShaderGenError {
+  InvalidAlphaModeConfig(alpha_mode~ : UInt32)
+  AbiValidationFailed(AbiError)
+  UnitBudgetFailed(UnitBudgetError)
+  SyntaxCheckFailed(stage~ : String, reason~ : String)
+  UnlitLightingLeak(reason~ : String)
+  Unit15CrossDomainLeak(reason~ : String)
+  CoordinateConventionViolation(reason~ : String)
+  SentinelDeclarationMissing(stage~ : String)
+  DigestMismatch(expected~ : String, actual~ : String)
+  ProductionAuditFailed(reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShaderIrFunction {
+  name : String
+  params : Array[ShaderIrParam]
+  return_type : ShaderValueType
+  body_nodes : Array[ShaderIrNode]
+  return_node_id : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShaderIrNode {
+  id : Int32
+  op : ShaderNodeOp
+  declared_type : ShaderValueType
+  stage : ShaderStage
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShaderIrParam {
+  name : String
+  ty : ShaderValueType
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShaderNodeGraph {
+  name : String
+  functions : Array[ShaderIrFunction]
+  nodes : Array[ShaderIrNode]
+  hooks : Array[ShaderSlotBinding]
+  base_fragment_texture_units : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShaderNodeOp {
+  ConstFloat(Double)
+  ConstInt(Int32)
+  ConstBool(Bool)
+  ConstVec2(Double, Double)
+  ConstVec3(Double, Double, Double)
+  ConstVec4(Double, Double, Double, Double)
+  ConstMat4(Array[Double])
+  ParamRef(name~ : String, ty~ : ShaderValueType)
+  StageInput(name~ : String, ty~ : ShaderValueType, stage~ : ShaderStage)
+  UniformInput(name~ : String, ty~ : ShaderValueType)
+  TextureSampler(name~ : String, unit_index~ : Int32)
+  Add(lhs~ : Int32, rhs~ : Int32)
+  Sub(lhs~ : Int32, rhs~ : Int32)
+  Mul(lhs~ : Int32, rhs~ : Int32)
+  Div(lhs~ : Int32, rhs~ : Int32)
+  Neg(src~ : Int32)
+  Dot(lhs~ : Int32, rhs~ : Int32)
+  Cross(lhs~ : Int32, rhs~ : Int32)
+  Normalize(src~ : Int32)
+  Length(src~ : Int32)
+  Min(lhs~ : Int32, rhs~ : Int32)
+  Max(lhs~ : Int32, rhs~ : Int32)
+  Clamp(val~ : Int32, lo~ : Int32, hi~ : Int32)
+  Mix(a~ : Int32, b~ : Int32, t~ : Int32)
+  Sin(src~ : Int32)
+  Cos(src~ : Int32)
+  Sqrt(src~ : Int32)
+  Abs(src~ : Int32)
+  Pow(base~ : Int32, exp~ : Int32)
+  ConstructVec2(x~ : Int32, y~ : Int32)
+  ConstructVec3(x~ : Int32, y~ : Int32, z~ : Int32)
+  ConstructVec4(x~ : Int32, y~ : Int32, z~ : Int32, w~ : Int32)
+  Swizzle(src~ : Int32, components~ : String)
+  Sample2D(sampler_node~ : Int32, uv_node~ : Int32)
+  Sample2DLod(sampler_node~ : Int32, uv_node~ : Int32, lod_node~ : Int32)
+  Dfdx(src~ : Int32)
+  Dfdy(src~ : Int32)
+  LinearToSrgb(src~ : Int32)
+  SrgbToLinear(src~ : Int32)
+  CompareLt(lhs~ : Int32, rhs~ : Int32)
+  CompareLe(lhs~ : Int32, rhs~ : Int32)
+  CompareGt(lhs~ : Int32, rhs~ : Int32)
+  CompareGe(lhs~ : Int32, rhs~ : Int32)
+  CompareEq(lhs~ : Int32, rhs~ : Int32)
+  SelectBranch(cond~ : Int32, then_val~ : Int32, else_val~ : Int32)
+  CallFunction(fn_name~ : String, args~ : Array[Int32])
+  BoundedLoop(init_val~ : Int32, step_fn_name~ : String, iterations~ : Int32, extra_arg~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShaderRegistryEntry {
+  variant_key : String
+  pass_kind : RenderPassKind
+  glsl_vertex : String
+  glsl_fragment : String
+  glsl : String
+  wgsl_vertex : String
+  wgsl_fragment : String
+  wgsl : String
+  glsl_vertex_sha256 : String
+  glsl_fragment_sha256 : String
+  glsl_sha256 : String
+  wgsl_vertex_sha256 : String
+  wgsl_fragment_sha256 : String
+  wgsl_sha256 : String
+  wgpu_unit_budget : StageUnitBudgetSummary
+  gl2_unit_budget : StageUnitBudgetSummary
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShaderSlotBinding {
+  slot : ShaderSlotHook
+  node_id : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShaderSlotHook {
+  PositionHook
+  BaseColorHook
+  RoughnessHook
+  NormalHook
+  PassOutputHook
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShaderStage {
+  VertexStage
+  FragmentStage
+  ComputeStage
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShaderValueType {
+  TyFloat
+  TyInt
+  TyUInt
+  TyBool
+  TyVec2
+  TyVec3
+  TyVec4
+  TyMat4
+  TySampler2D
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShaderVariantConfig {
+  kind : FragmentVariantKind
+  alpha_mode : UInt32
+  double_sided : Bool
+  skinned : Bool
+  use_packed_ao_in_mr_r : Bool
+  use_packed_sheen_rough_in_a : Bool
+  use_packed_specular_factor_in_a : Bool
+  inject_wrong_gl_z_on_webgpu : Bool
+  inject_extra_rt_v_flip_on_webgl2 : Bool
+  inject_unlit_light_multiply_mutant : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StageUnitBudgetSummary {
+  fragment_summary : UnitBudgetSummary
+  vertex_texture_count : Int32
+  vertex_sampler_count : Int32
+  vertex_storage_buffer_count : Int32
+  combined_texture_count : Int32
+  combined_sampler_count : Int32
+  max_vertex_unit_index : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TexturePackSource {
+  slot_name : String
+  uv_set : UInt32
+  affine_m00 : Double
+  affine_m01 : Double
+  affine_offset_u : Double
+  affine_m10 : Double
+  affine_m11 : Double
+  affine_offset_v : Double
+  width : Int32
+  height : Int32
+  mip_policy : String
+  sampler : SamplerParamsKey
+  encoding : ChannelEncoding
+  digest_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnitBudgetError {
+  InvalidObservedLimits(reason~ : String)
+  ObservedLimitBelowPortableCap(field~ : String, observed~ : Int32, required~ : Int32)
+  TextureBudgetExceeded(count~ : Int32, limit~ : Int32)
+  SamplerBudgetExceeded(count~ : Int32, limit~ : Int32)
+  PostPassUnitBudgetExceeded(count~ : Int32, limit~ : Int32)
+  UnitIndexOutOfRange(kind~ : String, index~ : Int32, max_index~ : Int32)
+  DuplicateTextureUnit(unit_index~ : Int32)
+  DuplicateSamplerUnit(sampler_index~ : Int32)
+  FixedUnitPlacementViolation(role~ : String, expected_range~ : String, actual_unit~ : Int32)
+  ShadowSamplerMustBeComparison(unit_index~ : Int32)
+  Unit15PolicyViolation(reason~ : String)
+  SummaryCountMismatch(field~ : String, declared~ : Int32, actual~ : Int32)
+  IncompatiblePacking(rule~ : ChannelPackRule, reason~ : String)
+  VertexTextureBudgetExceeded(count~ : Int32, limit~ : Int32)
+  VertexSamplerBudgetExceeded(count~ : Int32, limit~ : Int32)
+  CombinedTextureBudgetExceeded(count~ : Int32, limit~ : Int32)
+  CombinedSamplerBudgetExceeded(count~ : Int32, limit~ : Int32)
+  VertexStorageBufferBudgetExceeded(count~ : Int32, limit~ : Int32)
+  DuplicateVertexTextureUnit(unit_index~ : Int32)
+  DuplicateVertexSamplerUnit(sampler_index~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UnitBudgetSummary {
+  variant_name : String
+  texture_count : Int32
+  sampler_count : Int32
+  max_texture_unit_index : Int32
+  max_sampler_unit_index : Int32
+  unit_15_role : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnitRole {
+  MaterialBaseColor
+  MaterialMetallicRoughness
+  MaterialMetallicRoughnessPackedAo
+  MaterialNormal
+  MaterialOcclusion
+  MaterialEmissive
+  MaterialClearcoat
+  MaterialClearcoatRoughness
+  MaterialClearcoatRoughnessPacked
+  MaterialClearcoatNormal
+  MaterialSheenColor
+  MaterialSheenRoughness
+  MaterialSheenColorRoughnessPacked
+  MaterialSpecularColor
+  MaterialSpecularFactor
+  MaterialSpecularColorFactorPacked
+  MaterialTransmission
+  MaterialThickness
+  MaterialTransmissionThicknessPacked
+  LtcMat
+  LtcAmp
+  IblIrradiance
+  IblPmrem
+  IblBrdfLut
+  ShadowDepthArray
+  SsaoResult
+  OpaqueSnapshot
+  PostInput
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UnlitEvalSample {
+  r : Double
+  g : Double
+  b : Double
+  a : Double
+  discarded : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UvTableEntry {
+  m00 : Double
+  m01 : Double
+  offset_u : Double
+  m10 : Double
+  m11 : Double
+  offset_v : Double
+  uv_set : UInt32
+  texture_resource_index : UInt32
+  sampler_resource_index : UInt32
+  encoding_flags : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ValidatedShaderGraph {
+  graph : ShaderNodeGraph
+  topo_order : Array[Int32]
+  fn_topo_orders : Map[String, Array[Int32]]
+  hook_fragment_units : Int32
+  total_fragment_units : Int32
+  ir_digest_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec3 {
+  x : Double
+  y : Double
+  z : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec4 {
+  x : Double
+  y : Double
+  z : Double
+  w : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VertexUnitBinding {
+  unit_index : Int32
+  sampler_index : Int32
+  role : VertexUnitRole
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VertexUnitRole {
+  JointPaletteTex
+  MorphDeltaTex
+  PrevJointPaletteTex
+  CustomVertexTex
+}
+
+// Type aliases
+
+// Traits

@@ -15,15 +15,20 @@ This directory holds the narrative specifications for the Selune MoonBit Agentic
 
 ```bash
 # DrWatt manifest, anchor link, and strict EARS grammar validation
-/home/hoskinson/software-factory/tools/drwatt/drwatt --root . validate
-/home/hoskinson/software-factory/tools/drwatt/drwatt --root . ears --strict
-python3 -I /home/hoskinson/software-factory/skills/ears/scripts/ears_lint.py --drwatt requirements.json
+# drwatt on PATH (software-factory tools/drwatt); SOFTWARE_FACTORY is your checkout of that repo.
+SOFTWARE_FACTORY="${SOFTWARE_FACTORY:-$HOME/code/software-factory}"
+drwatt version
+drwatt --root . validate
+drwatt --root . ears --strict
+python3 -I "$SOFTWARE_FACTORY/skills/ears/scripts/ears_lint.py" --manifest --drwatt requirements.json
 
-# OpenSpec delta EARS validation
-python3 -I /home/hoskinson/software-factory/skills/ears/scripts/ears_lint.py --openspec --strict \
-  openspec/changes/selunecraft-e2e/specs/*/spec.md
+# OpenSpec delta EARS validation (one spec.md at a time; zero requirements is a failure)
+for f in openspec/changes/selunecraft-e2e/specs/*/spec.md; do
+  python3 -I "$SOFTWARE_FACTORY/skills/ears/scripts/ears_lint.py" --openspec --require-ids --strict "$f"
+done
 
-# MARS obligation & source coverage validation
-python3 -I /home/hoskinson/wt/mars-v0.4/interleaving/mars/marsc.py check spec/SELUNE.mars
-python3 -I /home/hoskinson/wt/mars-v0.4/interleaving/mars/marsc.py coverage --docs specifications spec/SELUNE.mars
+# MARS 1.0 obligation, pin and source coverage validation (native compiler in libs/mars)
+./bin/selune mars check spec/SELUNE.mars --fresh --format json
+./bin/selune mars status spec/SELUNE.mars --json   # read uncovered_sources and stale_sources
+./bin/selune mars audit spec/SELUNE.mars           # the only step that grants proof credit
 ```
