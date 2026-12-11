@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Selûne PreToolUse safety guard — protects held_out_tests/ and obligations.mars
+# Selûne PreToolUse safety guard — protects held_out_tests/ and MARS ledgers (*.mars)
 # Portable across Claude Code, OpenAI Codex CLI, Meta Muse Code CLI, xAI Grok CLI,
 # and Google Antigravity CLI (agy, camelCase toolCall.args payloads).
 #
@@ -13,7 +13,8 @@
 #     direct file writes/edits/patches/deletes and common mutating shell/git
 #     commands targeting:
 #       1. held_out_tests/ (immutable held-out evaluation suite)
-#       2. obligations.mars status/verdict/evidence tampering or deletion
+#       2. status/verdict/evidence tampering or deletion in any MARS ledger
+#          (obligations.mars, obligations_v2.mars, spec/SELUNE.mars, ...)
 #   - Cleanly allows safe edits (e.g. src/world/blocks.mbt) and read-only checks
 #     (including harmless fd redirections such as 2>&1).
 
@@ -53,8 +54,8 @@ if command -v jq >/dev/null 2>&1; then
     def is_held_out:
       norm_path | split("/") | any(. == "held_out_tests");
 
-    def is_obligations_mars:
-      norm_path | split("/") | (length > 0 and last == "obligations.mars");
+    def is_mars_ledger:
+      norm_path | split("/") | (length > 0 and (last | test("\\.mars$"; "i")));
 
     def collect_by_keys($keys):
       [ .. | objects | to_entries[]
@@ -117,7 +118,9 @@ if command -v jq >/dev/null 2>&1; then
          "rename_file"] as $wr_tools
       | ["file_path","filepath","path","target_file","targetfile","target_path",
          "targetpath","destination","dest","dest_path","new_path","old_path",
-         "filename","file","notebook_path","absolutepath","relativepath"] as $path_keys
+         "filename","file","notebook_path","absolutepath","relativepath",
+         "source","source_path","sourcepath","src","src_path","from","from_path",
+         "to","to_path","old_file_path","new_file_path","destination_path"] as $path_keys
       | ["content","new_string","old_string","replacement","target","codecontent",
          "replacementcontent","targetcontent","patch","diff","text","edits",
          "replacementchunks"] as $content_keys
@@ -125,7 +128,10 @@ if command -v jq >/dev/null 2>&1; then
       | if ($ro_tools | index($tool)) then
           {is_agy: $is_agy, decision: "allow", reason: ""}
         else
-          ($args | collect_by_keys($path_keys)) as $paths
+          ($tool | test("delete|remove|move|rename")) as $is_mvdel
+          # A delete/move/rename touches every path it names, whatever the key.
+          | (($args | collect_by_keys($path_keys))
+             + (if $is_mvdel then [$args | .. | strings] else [] end)) as $paths
           | ($args | collect_by_keys($content_keys)) as $contents
           | ($args | collect_by_keys($cmd_keys)) as $cmds
           | ($contents | join("\n")) as $all_content
@@ -134,12 +140,12 @@ if command -v jq >/dev/null 2>&1; then
           | (($contents + $cmds) | map(patch_targets) | add // []) as $ptargets
           | ($paths + $ptargets) as $all_paths
           | ($all_paths | map(select(is_held_out)) | first // null) as $held_hit
-          | ($all_paths | map(select(is_obligations_mars)) | first // null) as $mars_hit
+          | ($all_paths | map(select(is_mars_ledger)) | first // null) as $mars_hit
           | if ($sh_tools | index($tool)) then
               if ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])held_out_tests(/|$|[\\s\"'\'';)&|])")) and ($all_cmd_clean | test(shell_mut_re)) then
                 {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: shell mutation/redirection targeting held_out_tests/ is forbidden."}
-              elif ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])[^\\s\"'\'']*obligations\\.mars($|[\\s\"'\'';)&|])")) and ($all_cmd_clean | test(shell_mut_re)) then
-                {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: shell mutation/redirection targeting obligations.mars is forbidden; use `./bin/selune mars check --fresh`."}
+              elif ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])[^\\s\"'\'']*\\.mars($|[\\s\"'\'';)&|])"; "i")) and ($all_cmd_clean | test(shell_mut_re)) then
+                {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: shell mutation/redirection targeting a MARS ledger (obligations.mars or any other *.mars file) is forbidden; use `./bin/selune mars check --fresh`."}
               else
                 {is_agy: $is_agy, decision: "allow", reason: ""}
               end
@@ -149,7 +155,7 @@ if command -v jq >/dev/null 2>&1; then
               if $held_hit != null then
                 {is_agy: $is_agy, decision: "deny", reason: ("Blocked by selune-guard-held-out: modifying immutable held_out_tests/ path '\''" + $held_hit + "'\'' is forbidden.")}
               elif $mars_hit != null then
-                if ($tool == "delete_file" or $tool == "remove_file" or $tool == "move_file" or $tool == "rename_file") then
+                if $is_mvdel then
                   {is_agy: $is_agy, decision: "deny", reason: ("Blocked by selune-guard-held-out: deleting or moving '\''" + $mars_hit + "'\'' is forbidden.")}
                 elif (($all_content == "" and $all_cmd == "")
                       or (($all_content + "\n" + $all_cmd) | test(mars_tamper_re; "i"))
@@ -164,8 +170,8 @@ if command -v jq >/dev/null 2>&1; then
             else
               if ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])held_out_tests(/|$|[\\s\"'\'';)&|])")) and ($all_cmd_clean | test(shell_mut_re)) then
                 {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: command targeting held_out_tests/ is forbidden."}
-              elif ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])[^\\s\"'\'']*obligations\\.mars($|[\\s\"'\'';)&|])")) and ($all_cmd_clean | test(shell_mut_re)) then
-                {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: command mutating obligations.mars is forbidden."}
+              elif ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])[^\\s\"'\'']*\\.mars($|[\\s\"'\'';)&|])"; "i")) and ($all_cmd_clean | test(shell_mut_re)) then
+                {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: command mutating a MARS ledger (obligations.mars or any other *.mars file) is forbidden."}
               else
                 {is_agy: $is_agy, decision: "allow", reason: ""}
               end
@@ -200,7 +206,7 @@ fi
 
 # Pure POSIX grep fallback (only when jq is missing or payload is malformed JSON).
 if printf '%s' "${PAYLOAD}" | grep -Eq '(^|[/"[:space:]])held_out_tests(/|["[:space:]]|$)' \
-   && printf '%s' "${PAYLOAD}" | grep -Eiq '(write|edit|patch|delete|run_command|bash|>>?|tee|sed[[:space:]]+-i|rm[[:space:]]|git[[:space:]]+(rm|mv|checkout|switch|stash|worktree|restore|clean|apply|reset))'; then
+   && printf '%s' "${PAYLOAD}" | grep -Eiq '(write|edit|patch|delete|remove|move|rename|run_command|bash|>>?|tee|sed[[:space:]]+-i|rm[[:space:]]|mv[[:space:]]|git[[:space:]]+(rm|mv|checkout|switch|stash|worktree|restore|clean|apply|reset))'; then
   MSG="Blocked by selune-guard-held-out: held_out_tests/ is immutable."
   if printf '%s' "${PAYLOAD}" | grep -q '"toolCall"'; then
     printf '{"decision":"deny","reason":"%s"}\n' "${MSG}"
@@ -212,9 +218,12 @@ if printf '%s' "${PAYLOAD}" | grep -Eq '(^|[/"[:space:]])held_out_tests(/|["[:sp
   exit 2
 fi
 
-if printf '%s' "${PAYLOAD}" | grep -Eq 'obligations\.mars' \
-   && printf '%s' "${PAYLOAD}" | grep -Eiq '(status|verdict|result|proved|passed|waived|exempt|>>?|tee|sed[[:space:]]+-i|rm[[:space:]])'; then
-  MSG="Blocked by selune-guard-held-out: obligations.mars status tampering is forbidden."
+# A ledger path ends at any character that cannot continue a file name, so
+# single quotes, escaped JSON quotes and shell punctuation all count; '/' does
+# not, since notes.mars/archive.md is a file inside a directory, not a ledger.
+if printf '%s' "${PAYLOAD}" | grep -Eiq '\.mars([^[:alnum:]_./-]|$)' \
+   && printf '%s' "${PAYLOAD}" | grep -Eiq '(status|verdict|result|proved|passed|waived|exempt|>>?|tee|sed[[:space:]]+-i|rm[[:space:]]|mv[[:space:]]|delete_file|remove_file|move_file|rename_file)'; then
+  MSG="Blocked by selune-guard-held-out: status tampering in a MARS ledger (obligations.mars or any other *.mars file) is forbidden."
   if printf '%s' "${PAYLOAD}" | grep -q '"toolCall"'; then
     printf '{"decision":"deny","reason":"%s"}\n' "${MSG}"
     printf '%s\n' "${MSG}" >&2

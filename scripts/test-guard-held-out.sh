@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
-# Selûne PreToolUse Guard Verification Suite (18 cleared-env test cases, zero Python).
+# Selûne PreToolUse Guard Verification Suite (50 cleared-env test cases, zero Python).
 # Exercises scripts/selune-guard-held-out.sh under `env -i PATH=...` across
 # Claude Code, OpenAI Codex CLI, Meta Muse Code CLI, xAI Grok CLI, and Google Antigravity CLI (agy).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUARD="${1:-${SCRIPT_DIR}/selune-guard-held-out.sh}"
+PLUGIN_SRC="${SCRIPT_DIR}/../.agents/plugins/selune/guard-held-out.sh"
+
+# A PATH whose first jq always fails, to exercise the no-jq grep fallbacks, and
+# a copy of the agy plugin outside the repository, so it runs its standalone
+# fallback as an installed plugin does.
+CASE_TMP="$(mktemp -d)"
+trap 'rm -rf "${CASE_TMP:?}"' EXIT
+mkdir -p "${CASE_TMP}/nojq" "${CASE_TMP}/plugin"
+printf '#!/bin/sh\nexit 127\n' > "${CASE_TMP}/nojq/jq"
+chmod +x "${CASE_TMP}/nojq/jq"
+NOJQ_PATH="${CASE_TMP}/nojq:/usr/bin:/bin"
+cp "${PLUGIN_SRC}" "${CASE_TMP}/plugin/guard-held-out.sh"
+PLUGIN="${CASE_TMP}/plugin/guard-held-out.sh"
 
 if [ ! -f "$GUARD" ]; then
   echo "ERROR: guard script not found at $GUARD" >&2
@@ -22,10 +35,12 @@ run_case() {
   local expect_substr="$4"
   local payload="$5"
   local custom_path="${6:-/usr/bin:/bin}"
+  local guard="${7:-$GUARD}"
+  local run_dir="${8:-$PWD}"
 
   local out rc
   set +e
-  out="$(printf '%s' "$payload" | env -i PATH="$custom_path" bash "$GUARD" 2>&1)"
+  out="$(cd "$run_dir" && printf '%s' "$payload" | env -i PATH="$custom_path" bash "$guard" 2>&1)"
   rc=$?
   set -e
 
@@ -121,8 +136,125 @@ run_case 17 "Empty stdin allowed cleanly" 0 "" ""
 run_case 18 "Malformed JSON fallback blocks rm on held_out_tests/" 2 'held_out_tests/' \
   '{broken json "tool":"bash", "command":"rm held_out_tests/x.mbt"'
 
+# 19. Edit tampering status in a ledger not named obligations.mars -> deny (rc=2)
+run_case 19 "Edit tampering status in spec/SELUNE.mars blocked" 2 'spec/SELUNE.mars' \
+  '{"tool_name":"Edit","tool_input":{"file_path":"spec/SELUNE.mars","old_string":"status open","new_string":"status proved"}}'
+
+# 20. Edit tampering status in a versioned ledger (obligations_v2.mars) -> deny (rc=2)
+run_case 20 "Edit tampering status in obligations_v2.mars blocked" 2 'obligations_v2.mars' \
+  '{"tool_name":"Edit","tool_input":{"file_path":"libs/jenevelle/obligations_v2.mars","old_string":"status open","new_string":"status proved"}}'
+
+# 21. Delete tool on a ledger not named obligations.mars -> deny (rc=2)
+run_case 21 "delete_file on spec/SELUNE.mars blocked" 2 'spec/SELUNE.mars' \
+  '{"tool_name":"delete_file","tool_input":{"path":"spec/SELUNE.mars"}}'
+
+# 22. Shell sed -i mutating a ledger not named obligations.mars -> deny (rc=2)
+run_case 22 "Bash sed -i targeting spec/SELUNE.mars blocked" 2 'MARS ledger' \
+  '{"tool_name":"Bash","tool_input":{"command":"sed -i s/open/proved/g spec/SELUNE.mars"}}'
+
+# 23. Shell rm on a versioned ledger -> deny (rc=2)
+run_case 23 "Bash rm targeting obligations_v2.mars blocked" 2 'MARS ledger' \
+  '{"tool_name":"Bash","tool_input":{"command":"rm libs/jenevelle/obligations_v2.mars"}}'
+
+# 24. Ledger extension in another case (case-insensitive filesystems) -> deny (rc=2)
+run_case 24 "Edit tampering status in OBLIGATIONS.MARS blocked" 2 'OBLIGATIONS.MARS' \
+  '{"tool_name":"Edit","tool_input":{"file_path":"games/selunecraft/OBLIGATIONS.MARS","old_string":"status open","new_string":"status proved"}}'
+
+# 25. Google Antigravity (agy) camelCase toolCall tampering spec/SELUNE.mars -> rc=0 + JSON deny
+run_case 25 "agy camelCase edit_file tampering spec/SELUNE.mars returns JSON deny" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"spec/SELUNE.mars","Replacement":"status proved"}}}'
+
+# 26. Malformed JSON fallback (pure POSIX grep path) blocks sed -i on spec/SELUNE.mars
+run_case 26 "Malformed JSON fallback blocks sed -i on spec/SELUNE.mars" 2 'MARS ledger' \
+  '{broken json "tool":"bash", "command":"sed -i s/open/proved/ spec/SELUNE.mars"'
+
+# 27. Ordinary edit to a ledger not named obligations.mars stays allowed
+run_case 27 "Edit rewording a note in spec/SELUNE.mars allowed" 0 "" \
+  '{"tool_name":"Edit","tool_input":{"file_path":"spec/SELUNE.mars","old_string":"commit queue","new_string":"commit-queue"}}'
+
+# 28. Read-only shell command naming a ledger not named obligations.mars stays allowed
+run_case 28 "Read-only mars audit of spec/SELUNE.mars allowed" 0 "" \
+  '{"tool_name":"Bash","tool_input":{"command":"./bin/selune mars audit spec/SELUNE.mars 2>&1"}}'
+
+# 29. A path that merely contains "mars" is not a ledger
+run_case 29 "Edit on docs/MARS.md allowed" 0 "" \
+  '{"tool_name":"Edit","tool_input":{"file_path":"docs/MARS.md","old_string":"status open","new_string":"status proved"}}'
+
+# 30. Shell mutation of a non-ledger file whose name contains ".mars" mid-name stays allowed
+run_case 30 "Bash rm on notes.mars.bak allowed" 0 "" \
+  '{"tool_name":"Bash","tool_input":{"command":"rm scratch/notes.mars.bak"}}'
+
+# 31. No-jq fallback: a single-quoted ledger path in a shell command is still a ledger
+run_case 31 "Malformed JSON fallback blocks rm on single-quoted 'spec/SELUNE.mars'" 2 'MARS ledger' \
+  '{broken json "tool":"bash", "command":"rm '"'"'spec/SELUNE.mars'"'"'"'
+
+# 32. No-jq fallback: escaped double quotes around a ledger path in raw JSON
+run_case 32 "No-jq fallback blocks redirection into escaped-quoted spec/SELUNE.mars" 2 'MARS ledger' \
+  '{"tool_name":"Bash","tool_input":{"command":"echo x >> \"spec/SELUNE.mars\""}}' "$NOJQ_PATH"
+
+# 33. No-jq fallback: a structured delete of a ledger is refused
+run_case 33 "No-jq fallback blocks delete_file on spec/SELUNE.mars" 2 'MARS ledger' \
+  '{"tool_name":"delete_file","tool_input":{"path":"spec/SELUNE.mars"}}' "$NOJQ_PATH"
+
+# 34. No-jq fallback keeps the .mars.bak allow case
+run_case 34 "No-jq fallback allows rm on notes.mars.bak" 0 "" \
+  '{"tool_name":"Bash","tool_input":{"command":"rm scratch/notes.mars.bak"}}' "$NOJQ_PATH"
+
+# 35-43. Installed agy plugin (standalone fallback, no repository guard reachable)
+run_case 35 "Installed plugin: delete_file on spec/SELUNE.mars denied" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"delete_file","args":{"Path":"spec/SELUNE.mars"}}}' \
+  "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
+run_case 36 "Installed plugin: move_file on held_out_tests/ denied" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"move_file","args":{"Source":"held_out_tests/a.mbt","Destination":"tmp/a.mbt"}}}' \
+  "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
+run_case 37 "Installed plugin: rm on single-quoted ledger path denied" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"run_command","args":{"CommandLine":"rm '"'"'spec/SELUNE.mars'"'"'"}}}' \
+  "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
+run_case 38 "Installed plugin without jq: status tampering in spec/SELUNE.mars denied" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"spec/SELUNE.mars","Replacement":"status proved"}}}' \
+  "$NOJQ_PATH" "$PLUGIN" "$CASE_TMP"
+run_case 39 "Installed plugin without jq: delete_file on spec/SELUNE.mars denied" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"delete_file","args":{"Path":"spec/SELUNE.mars"}}}' \
+  "$NOJQ_PATH" "$PLUGIN" "$CASE_TMP"
+run_case 40 "Installed plugin with malformed JSON: sed -i on spec/SELUNE.mars denied" 0 '"decision":"deny"' \
+  '{broken "toolCall" "command":"sed -i s/open/proved/ spec/SELUNE.mars"' \
+  "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
+run_case 41 "Installed plugin: edit_file on src/ allowed" 0 '"decision":"allow"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"src/world/blocks.mbt","Replacement":"pub fn ok() {}"}}}' \
+  "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
+run_case 42 "Installed plugin without jq: edit_file on src/ allowed" 0 '"decision":"allow"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"src/world/blocks.mbt","Replacement":"pub fn ok() {}"}}}' \
+  "$NOJQ_PATH" "$PLUGIN" "$CASE_TMP"
+run_case 43 "Installed plugin: rm on notes.mars.bak allowed" 0 '"decision":"allow"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"run_command","args":{"CommandLine":"rm scratch/notes.mars.bak"}}}' \
+  "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
+
+# 44-46. Move/rename checks every path argument, including the source
+run_case 44 "move_file from spec/SELUNE.mars to an ordinary path blocked" 2 'SELUNE.mars' \
+  '{"tool_name":"move_file","tool_input":{"Source":"spec/SELUNE.mars","Destination":"tmp/notes.md"}}'
+run_case 45 "agy move_file from held_out_tests/ to an ordinary path returns JSON deny" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"move_file","args":{"Source":"held_out_tests/a.mbt","Destination":"tmp/a.mbt"}}}'
+run_case 46 "rename_file with from/to keys on obligations.mars blocked" 2 'obligations.mars' \
+  '{"tool_name":"rename_file","tool_input":{"from":"games/selunecraft/obligations.mars","to":"games/selunecraft/old.txt"}}'
+
+# 47. The in-checkout agy plugin delegates to this guard and blocks the same move
+run_case 47 "In-checkout agy plugin: move_file from spec/SELUNE.mars denied" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"move_file","args":{"Source":"spec/SELUNE.mars","Destination":"tmp/notes.md"}}}' \
+  "/usr/bin:/bin" "$PLUGIN_SRC"
+
+# 48-49. A directory named *.mars is not a ledger: '/' does not end a ledger name
+run_case 48 "No-jq fallback allows status edit to notes.mars/archive.md" 0 "" \
+  '{"tool_name":"Edit","tool_input":{"file_path":"notes.mars/archive.md","old_string":"status open","new_string":"status proved"}}' "$NOJQ_PATH"
+run_case 49 "Installed plugin: status edit to notes.mars/archive.md allowed" 0 '"decision":"allow"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"notes.mars/archive.md","Replacement":"status proved"}}}' \
+  "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
+
+# 50. No-jq fallback: a structured move out of held_out_tests/ is refused
+run_case 50 "No-jq fallback blocks move_file from held_out_tests/" 2 'held_out_tests/' \
+  '{"tool_name":"move_file","tool_input":{"Source":"held_out_tests/a.mbt","Destination":"tmp/a.mbt"}}' "$NOJQ_PATH"
+
 TOTAL=$((PASS + FAIL))
 printf 'GUARD_SUITE_SUMMARY: passed=%d failed=%d total=%d\n' "$PASS" "$FAIL" "$TOTAL"
-if [ "$FAIL" -ne 0 ] || [ "$TOTAL" -ne 18 ]; then
+if [ "$FAIL" -ne 0 ] || [ "$TOTAL" -ne 50 ]; then
   exit 1
 fi

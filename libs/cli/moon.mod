@@ -11,4 +11,5 @@ import {
   "hoskinson/agentic_runtime@0.1.0",
   "hoskinson/agentic_queue@0.1.0",
   "hoskinson/agentic_policy@0.1.0",
+  "hoskinson/agentic_mars@1.0.0",
 }

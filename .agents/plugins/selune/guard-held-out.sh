@@ -29,10 +29,27 @@ if [ -z "${PAYLOAD//[[:space:]]/}" ]; then
   exit 0
 fi
 
-if command -v jq >/dev/null 2>&1; then
+# Use jq only when it runs and the payload is a JSON object; otherwise take the
+# grep fallback below instead of allowing by default.
+if command -v jq >/dev/null 2>&1 \
+   && printf '%s' "${PAYLOAD}" | jq -e 'type == "object"' >/dev/null 2>&1; then
   TOOL="$(printf '%s' "${PAYLOAD}" | jq -r '(.toolCall.name // .tool_name // "") | ascii_downcase' 2>/dev/null || true)"
   ARGS_JSON="$(printf '%s' "${PAYLOAD}" | jq -c '.toolCall.args // .tool_input // {}' 2>/dev/null || printf '{}')"
   case "${TOOL}" in
+    *delete*|*remove*|*move*|*rename*)
+      if printf '%s' "${ARGS_JSON}" | grep -Eq '(^|[/"[:space:]])held_out_tests(/|["[:space:]]|$)'; then
+        MSG="Blocked by selune-held-out-guard: deleting or moving held_out_tests/ is forbidden."
+        jq -nc --arg reason "${MSG}" '{decision:"deny",reason:$reason}'
+        printf '%s\n' "${MSG}" >&2
+        exit 0
+      fi
+      if printf '%s' "${ARGS_JSON}" | grep -Eiq '\.mars([^[:alnum:]_./-]|$)'; then
+        MSG="Blocked by selune-held-out-guard: deleting or moving a MARS ledger (obligations.mars or any other *.mars file) is forbidden."
+        jq -nc --arg reason "${MSG}" '{decision:"deny",reason:$reason}'
+        printf '%s\n' "${MSG}" >&2
+        exit 0
+      fi
+      ;;
     write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|write|edit)
       if printf '%s' "${ARGS_JSON}" | grep -Eq '(^|[/"[:space:]])held_out_tests(/|["[:space:]]|$)'; then
         MSG="Blocked by selune-held-out-guard: modifying immutable held_out_tests/ is forbidden."
@@ -40,9 +57,9 @@ if command -v jq >/dev/null 2>&1; then
         printf '%s\n' "${MSG}" >&2
         exit 0
       fi
-      if printf '%s' "${ARGS_JSON}" | grep -Eq 'obligations\.mars' \
+      if printf '%s' "${ARGS_JSON}" | grep -Eiq '\.mars([^[:alnum:]_./-]|$)' \
          && printf '%s' "${ARGS_JSON}" | grep -Eiq '(status|verdict|result|proved|passed|waived|exempt|skip)'; then
-        MSG="Blocked by selune-held-out-guard: status tampering in obligations.mars is forbidden."
+        MSG="Blocked by selune-held-out-guard: status tampering in a MARS ledger (obligations.mars or any other *.mars file) is forbidden."
         jq -nc --arg reason "${MSG}" '{decision:"deny",reason:$reason}'
         printf '%s\n' "${MSG}" >&2
         exit 0
@@ -57,9 +74,9 @@ if command -v jq >/dev/null 2>&1; then
         printf '%s\n' "${MSG}" >&2
         exit 0
       fi
-      if printf '%s' "${CMD}" | grep -Eq 'obligations\.mars' \
+      if printf '%s' "${CMD}" | grep -Eiq '\.mars([^[:alnum:]_./-]|$)' \
          && printf '%s' "${CMD}" | grep -Eq '(>>?|tee|sed[[:space:]]+-i|perl[[:space:]]+-i|\b(rm|mv|cp|truncate|patch)\b)'; then
-        MSG="Blocked by selune-held-out-guard: shell mutation targeting obligations.mars is forbidden."
+        MSG="Blocked by selune-held-out-guard: shell mutation targeting a MARS ledger (obligations.mars or any other *.mars file) is forbidden."
         jq -nc --arg reason "${MSG}" '{decision:"deny",reason:$reason}'
         printf '%s\n' "${MSG}" >&2
         exit 0
@@ -71,8 +88,16 @@ if command -v jq >/dev/null 2>&1; then
 fi
 
 if printf '%s' "${PAYLOAD}" | grep -Eq 'held_out_tests/' \
-   && printf '%s' "${PAYLOAD}" | grep -Eiq '(write_file|edit_file|run_command|>>?|sed[[:space:]]+-i|rm[[:space:]])'; then
+   && printf '%s' "${PAYLOAD}" | grep -Eiq '(write_file|edit_file|run_command|delete_file|remove_file|move_file|rename_file|>>?|sed[[:space:]]+-i|rm[[:space:]]|mv[[:space:]])'; then
   MSG="Blocked by selune-held-out-guard: held_out_tests/ is immutable."
+  printf '{"decision":"deny","reason":"%s"}\n' "${MSG}"
+  printf '%s\n' "${MSG}" >&2
+  exit 0
+fi
+
+if printf '%s' "${PAYLOAD}" | grep -Eiq '\.mars([^[:alnum:]_./-]|$)' \
+   && printf '%s' "${PAYLOAD}" | grep -Eiq '(status|verdict|result|proved|passed|waived|exempt|skip|>>?|tee|sed[[:space:]]+-i|perl[[:space:]]+-i|rm[[:space:]]|mv[[:space:]]|cp[[:space:]]|truncate|patch|delete_file|remove_file|move_file|rename_file)'; then
+  MSG="Blocked by selune-held-out-guard: status tampering, deletion or moves in a MARS ledger (obligations.mars or any other *.mars file) are forbidden."
   printf '{"decision":"deny","reason":"%s"}\n' "${MSG}"
   printf '%s\n' "${MSG}" >&2
   exit 0
