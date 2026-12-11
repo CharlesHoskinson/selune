@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "WAVE-001",
+      "uid": "039cd5a3-82c3-4bf7-927e-b56b2e609e0f",
+      "statement": "When a speculative queue wave runs with capture enabled, the queue recorder shall emit the completed scheduler actions in execution order with their arguments and post-action queue states.",
+      "statement_digest": "sha256-ears-utf8-v1:7029cbd2c848b45a6d76449b514bfc4d16aab6151102ea7a02f253d645cbe427",
+      "specification": "specs/queue-scheduler/spec.md#requirement-wave-001-ordered-wave-capture",
+      "check": [
+        "bash",
+        "check.sh",
+        "capture"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "WAVE-002",
+      "uid": "debb9c35-418e-44e8-8d28-5769d5aa3149",
+      "statement": "When a scheduler capture is checked, the trace checker shall require one execution of the pinned commit queue model consistent with all recorded states and named actions.",
+      "statement_digest": "sha256-ears-utf8-v1:f121e54ee700b793ed93ea016153a91e825664c2c08d28c900bff98131c1654c",
+      "specification": "specs/queue-scheduler/spec.md#requirement-wave-002-model-admission",
+      "check": [
+        "bash",
+        "check.sh",
+        "replay"
+      ],
+      "timeout": 1200
+    },
+    {
+      "id": "WAVE-003",
+      "uid": "b615dccf-bf72-410b-b832-650b8bd95255",
+      "statement": "If a scheduler capture has no matching model execution, then the trace checker shall identify the earliest incompatible event by its zero-based index.",
+      "statement_digest": "sha256-ears-utf8-v1:948dffd50f43141d9a3c0c6edad50df62d23001a916ea96081ac18008696012a",
+      "specification": "specs/queue-scheduler/spec.md#requirement-wave-003-first-incompatible-event",
+      "check": [
+        "bash",
+        "check.sh",
+        "localize"
+      ],
+      "timeout": 1200
+    }
+  ]
+}

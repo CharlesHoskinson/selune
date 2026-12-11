@@ -212,6 +212,7 @@ pub fn CommitQueue::new(QueueConfig, @agentic_runtime.ValidationServices, replay
 pub fn CommitQueue::new_quint_domain(@agentic_runtime.ValidationServices, toolchain_digest? : String, replay_adapter? : ReplayAdapter, cache? : EvidenceCacheAdapter, strict_proof_gate? : Bool) -> Self
 pub fn CommitQueue::prefix_admissible(Self, Int32) -> Bool
 pub fn CommitQueue::process_speculative_wave(Self) -> Array[CommitAuditRecord]
+pub fn CommitQueue::process_speculative_wave_observed(Self, (WaveEvent) -> Unit) -> Array[CommitAuditRecord]
 pub fn CommitQueue::project_state(Self) -> QueueStateProjection
 pub fn CommitQueue::propose(Self, CandidateSpec) -> Result[String, QueueError]
 pub fn CommitQueue::publish_batch(Self, Int32) -> Result[Array[CommitAuditRecord], QueueError]
@@ -525,6 +526,14 @@ pub(all) struct StoredEvidence {
   mut referenced_by_rev : String?
   mut superseded : Bool
   mut superseded_by : String?
+}
+
+#derive(@debug.Debug)
+pub(all) enum WaveEvent {
+  Evaluated(Int32)
+  Published(Int32)
+  Bisected(Int32)
+  Rejected(QueueError)
 }
 
 // Type aliases

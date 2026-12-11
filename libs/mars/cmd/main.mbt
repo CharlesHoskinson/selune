@@ -3,7 +3,7 @@
 /// auditor, coverage & gate evaluator, JSON/Lean emitter, and OpenSpec delta engine.
 ///
 /// Subcommands:
-///   mars1 check <file> [--fresh] [--exercise] [--adapter NAME=PATH] [--gates DIR] [--format json | --json]
+///   mars1 check <file> [--fresh] [--exercise] [--adapter NAME=PATH] [--trace-dir ROW=DIR] [--gates DIR] [--format json | --json]
 ///   mars1 audit <file> [--fresh] [--gates DIR] [--format json | --json]
 ///   mars1 coverage <file> [--fresh] [--audit] [--gates DIR] [--format json | --json]
 ///   mars1 status <file> [--fresh] [--audit] [--gates DIR] [--format json | --json]
@@ -1424,6 +1424,7 @@ priv struct ParsedCli {
   gates : String?
   output : String?
   adapters : Array[String]
+  trace_dirs : Map[String, String]
 }
 
 ///| Strict CLI argument parser that rejects unsupported switches with exit 2 (M1).
@@ -1446,6 +1447,7 @@ fn parse_cli_args_res(
   let mut gates : String? = None
   let mut output : String? = None
   let adapters : Array[String] = []
+  let trace_dirs : Map[String, String] = Map([])
   let mut i = 2
   while i < args.length() {
     let a = args[i]
@@ -1483,6 +1485,13 @@ fn parse_cli_args_res(
     } else if a == "--moonprove" && allow_exercise {
       moonprove = true
       i = i + 1
+    } else if a == "--trace-dir" && allow_exercise {
+      guard i + 1 < args.length() && args[i + 1].split_once("=") is Some((row, path)) &&
+        !row.is_empty() && !path.is_empty() && !trace_dirs.contains(row.to_owned()) else {
+        return Err("error: --trace-dir requires a unique ROW=DIR")
+      }
+      trace_dirs[row.to_owned()] = path.to_owned()
+      i += 2
     } else if a == "--adapter" && allow_exercise {
       if i + 1 >= args.length() {
         return Err("error: --adapter requires NAME=PATH")
@@ -1510,6 +1519,7 @@ fn parse_cli_args_res(
       i = i + 1
     }
   }
+  if !trace_dirs.is_empty() && !exercise { return Err("error: --trace-dir requires --exercise") }
   Ok({
     pos,
     fresh,
@@ -1521,7 +1531,7 @@ fn parse_cli_args_res(
     strict_mutants,
     gates,
     output,
-    adapters,
+    adapters, trace_dirs,
   })
 }
 
@@ -1679,7 +1689,7 @@ fn exec_check(args : Array[String]) -> (Int, String) {
   if cli.pos.length() != 1 {
     return (
       2,
-      "Usage: mars1 check <file> [--fresh] [--exercise] [--moonprove] [--adapter NAME=PATH] [--gates DIR] [--format json]",
+      "Usage: mars1 check <file> [--fresh] [--exercise] [--moonprove] [--adapter NAME=PATH] [--trace-dir ROW=DIR] [--gates DIR] [--format json]",
     )
   }
   let file = cli.pos[0]
@@ -1721,7 +1731,7 @@ fn exec_check(args : Array[String]) -> (Int, String) {
   }
   let campaign_fields = if campaigns.is_empty() { "" } else { ",\"diffo\":" + Json::object(campaigns).stringify() }
   if cli.exercise {
-    match run_quint_exercise(mod_dirs, res, cli.adapters, strict_mutants=cli.strict_mutants) {
+    match run_quint_exercise(mod_dirs, res, cli.adapters, trace_dirs=cli.trace_dirs, strict_mutants=cli.strict_mutants) {
       Ok(ex_frag) => (0, "{\"ok\":true,\"diagnostics\":[]," + ex_frag + campaign_fields + "}")
       Err(msg) => {
         let d = [
@@ -2316,7 +2326,7 @@ fn exec_mars_inproc(args : Array[String]) -> (Int, String) {
 fn print_usage() -> Unit {
   println("mars1 — Native MoonBit 1.0 RC1 MARS 1.0 CLI")
   println("Usage:")
-  println("  mars1 check <file> [--fresh] [--exercise] [--moonprove] [--adapter NAME=PATH] [--gates DIR] [--format json]")
+  println("  mars1 check <file> [--fresh] [--exercise] [--moonprove] [--adapter NAME=PATH] [--trace-dir ROW=DIR] [--gates DIR] [--format json]")
   println("  mars1 audit <file> [--fresh] [--gates DIR] [--format json]")
   println("  mars1 prove <file> [--fresh] [--gates DIR] [--format json]")
   println("  mars1 derive-proof-policy --package <pkg_dir> [--prelude default|machine-int] [--output <policy.json>]")

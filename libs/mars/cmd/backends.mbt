@@ -1931,12 +1931,46 @@ fn itf_value_to_quint(v : Json) -> Result[String, String] {
 }
 
 ///|
+struct TraceMiss {
+  index : Int
+  reason : String
+  sha256 : String
+}
+
+///| Match the terminal message of an exhausted Veil observation. Other nonzero exits
+/// (including partial exploration and tool failures) do not disprove a prefix.
+fn exhausted_trace_observation(rc : Int, msg : String, tool_error : Bool, witness : String) -> Bool {
+  if rc != 1 || tool_error { return false }
+  let lines = split_lines_lf(msg)
+  let marker = "[not observed] No reachable state satisfies " + witness + " ("
+  lines.any(fn(line) { line.has_prefix(marker) }) &&
+    lines.any(fn(line) { line.trim() == "error: Observation not reached" })
+}
+
+///| Only Veil's explicit exhausted search certifies an unreachable prefix.
+/// An absent witness from a timeout or broken backend is an incident.
+fn trace_prefix_observed(args : Array[String], witness : String) -> Result[Bool, String] {
+  let query = args.copy()
+  query.push("--observation")
+  query.push(witness)
+  match quint_observe_once(query, witness, "") {
+    Ok(_) => Ok(true)
+    Err((rc, msg, tool_error)) => {
+      if exhausted_trace_observation(rc, msg, tool_error, witness) {
+        Ok(false)
+      } else { Err(msg) }
+    }
+  }
+}
+
+///|
 fn replay_itf_live(
   base_dir : String,
   qblk : @syntax.Block,
   trace_path : String,
   invariant_opt : String?,
   pairs? : Map[String, Json]? = None,
+  misses? : Array[TraceMiss]? = None,
 ) -> Result[(Int, String), String] {
   let (_, main_mod, checks) = match verify_quint_live(base_dir, qblk, None) {
     Ok(v) => v
@@ -2121,6 +2155,11 @@ fn replay_itf_live(
       Some(inv) => " and not(" + inv + ")"
       None => ""
     })
+  if misses is Some(_) {
+    for i in 0..<states.length() {
+      lines.push("  val " + tag + "At" + i.to_string() + " = " + tag + "Index == " + i.to_string())
+    }
+  }
   lines.push("  val " + tag + "Final = " + final_pred)
   lines.push("}")
   let drv_path = scratch + "/" + tag + ".qnt"
@@ -2148,14 +2187,56 @@ fn replay_itf_live(
     vargs.push(sc)
   }
   vargs.push("--no-invariant")
+  defer host_rm_rf(scratch)
+  let final_name = tag + "Final"
+  if misses is Some(out) {
+    match trace_prefix_observed(vargs, final_name) {
+      Ok(true) => return Ok((states.length(), trace_sha))
+      Err(e) => return Err(e)
+      Ok(false) => ()
+    }
+    // Index advances exactly once per step. Reaching i implies reaching every earlier prefix.
+    let mut lo = 0
+    let mut hi = states.length() - 1
+    while lo < hi {
+      let mid = lo + (hi - lo) / 2
+      match trace_prefix_observed(vargs, tag + "At" + mid.to_string()) {
+        Ok(true) => lo = mid + 1
+        Ok(false) => hi = mid
+        Err(e) => return Err(e)
+      }
+    }
+    let action = match states[lo] { Object(m) => json_str_field(m, "mbt::actionTaken"); _ => "" }
+    let relation = if pairs is Some(_) { "named model action failed" } else { "model step failed" }
+    let reason = "first incompatible event " + lo.to_string() + " (" + action + "): " + relation
+    out.push({index: lo, reason, sha256: trace_sha})
+    return Err(reason)
+  }
   vargs.push("--observation")
-  vargs.push(tag + "Final")
-  let obs_res = quint_observe(vargs, tag + "Final")
-  host_rm_rf(scratch)
-  match obs_res {
+  vargs.push(final_name)
+  match quint_observe(vargs, final_name) {
     Ok(_) => Ok((states.length(), trace_sha))
     Err(e) => Err(e)
   }
+}
+
+///| A complete ITF state identifies one valuation. Both transition relations
+/// must admit the sequence. Diagnose the earliest failure on the same trace bytes.
+fn replay_paired_trace(base : String, model : @syntax.Block, path : String, pairs : Map[String, Json]) -> Result[(Int, String), String] {
+  let misses : Array[TraceMiss] = []
+  let generic = replay_itf_live(base, model, path, None, misses=Some(misses))
+  if generic is Err(e) && misses.is_empty() { return Err(e) }
+  let count = misses.length()
+  let named = replay_itf_live(base, model, path, None, pairs=Some(pairs), misses=Some(misses))
+  if named is Err(e) && misses.length() == count { return Err(e) }
+  let first_hash = match generic { Ok(v) => v.1; Err(_) => misses[0].sha256 }
+  let second_hash = match named { Ok(v) => v.1; Err(_) => misses[count].sha256 }
+  if first_hash != second_hash { return Err("trace changed between model replays") }
+  if !misses.is_empty() {
+    misses.sort_by((a,b) => a.index.compare(b.index))
+    return Err(misses[0].reason)
+  }
+  named
 }
 
 ///|
@@ -2165,6 +2246,7 @@ fn run_quint_exercise(
   mod_dirs : Map[String, String],
   res : @checker.CheckResult,
   adapter_opts : Array[String],
+  trace_dirs? : Map[String, String] = Map([]),
   strict_mutants? : Bool = false,
 ) -> Result[String, String] {
   let adapters : Map[String, String] = Map([])
@@ -2192,6 +2274,12 @@ fn run_quint_exercise(
     }
   }
 
+  for row, _ in trace_dirs {
+    if !res.resolved_blocks.any(fn(rb) { rb.qualified_id == row && rb.block.kind == "evidence" &&
+        !block_field_toks(rb.block, "conforms").is_empty() }) {
+      return Err("--trace-dir names an unknown conformance row: " + row)
+    }
+  }
   // Handle ITF evidence replays (`refutes` and `conforms`)
   let refuted_map : Map[String, Map[String, Bool]] = Map([])
   let dialects = Map([("", res.doc.lang_version)])
@@ -2263,7 +2351,7 @@ fn run_quint_exercise(
         Some(q) => q
         None => return Err("Unknown quint model in conforms: " + qid)
       }
-      let trace_dir = resolve_rel_path(base_dir, cf[2])
+      let trace_dir = trace_dirs.get(rb.qualified_id).unwrap_or(resolve_rel_path(base_dir, cf[2]))
       let runner_name = cf[4]
       let adapter_exe = match adapters.get(runner_name) {
         Some(exe) => exe
@@ -2296,16 +2384,10 @@ fn run_quint_exercise(
       } else { "" }
       for tname in traces {
         let tpath = resolve_rel_path(trace_dir, tname)
-        let m = match replay_itf_live(qbase, qrb.block, tpath, None) {
-          Ok(v) => v
-          Err(e) => return Err(e)
-        }
+        let verified = if strict_transfer { replay_paired_trace(qbase, qrb.block, tpath, inventory) }
+          else { replay_itf_live(qbase, qrb.block, tpath, None) }
+        let m = match verified { Ok(v) => v; Err(e) => return Err(tname + ": " + e) }
         if strict_transfer {
-          match replay_itf_live(qbase, qrb.block, tpath, None, pairs=Some(inventory)) {
-            Ok(verified) if verified == m => ()
-            Ok(_) => return Err("trace changed between model replays")
-            Err(e) => return Err(tname + ": named model action failed: " + e)
-          }
           let raw = @fs.read_file_to_bytes(tpath) catch { _ => return Err("missing trace " + tname) }
           if sha256_bytes_hex(raw) != m.1 { return Err("trace changed after model replay") }
           let trace = @json.parse(bytes_to_string_lossy(raw), reject_duplicate_keys=true) catch { _ => return Err("invalid ITF") }
@@ -2316,7 +2398,7 @@ fn run_quint_exercise(
           let (n, detected, report) = match checked { Ok(v) => v; Err(e) => return Err(tname + ": " + e) }
           if n != m.0 { return Err("trace observation count mismatch") }
           killed = killed || detected
-          reports.push(Json::object({"sha256": Json::string(m.1), "comparison": report}))
+          reports.push(Json::object({"file": Json::string(tname), "sha256": Json::string(m.1), "comparison": report}))
         } else {
           let (rc, _, _) = run_capture([adapter_exe, tpath], base_dir, [])
           if rc != 0 { return Err("Conformance adapter rejected " + tname) }

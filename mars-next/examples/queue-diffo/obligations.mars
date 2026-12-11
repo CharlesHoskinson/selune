@@ -5,7 +5,7 @@ import baseline from "../selune_commit_queue/obligations.mars" sha256 "744c58b94
 evidence CancellationReplay:
   kind conformance
   label design
-  file "pairs.json" sha256 "5f053134910f080d7b1417ab8bcc8501a659db0e4c4f62aebf94cf8325d38dd9"
+  file "pairs.json" sha256 "b8af84bb99997f25180cbf5ee071989efd2ae970133ffa1e20524f560e873884"
   conforms baseline.Queue trace-dir "traces" runner "queue"
   note "This sample observes cancellation of a single candidate. The queue-wide preservation requirement remains open."
 end

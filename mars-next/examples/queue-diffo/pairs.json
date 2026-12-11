@@ -7,7 +7,7 @@
     "init": {
       "definition": "commit_queue.init",
       "source": "../../../libs/queue/engine.mbt",
-      "sha256": "43af8500b32a356f821bb795b5170eb0caa2548799c83b14bcbe10fa4584885d",
+      "sha256": "b21f5f2c79663ac73252e77ee48028973d723562903a8ad54cd4aca5e0c455b5",
       "symbol": "CommitQueue::new_quint_domain",
       "supplied": [
         "deterministic validation services"
@@ -17,7 +17,7 @@
     "stepPropose": {
       "definition": "commit_queue.propose",
       "source": "../../../libs/queue/engine.mbt",
-      "sha256": "43af8500b32a356f821bb795b5170eb0caa2548799c83b14bcbe10fa4584885d",
+      "sha256": "b21f5f2c79663ac73252e77ee48028973d723562903a8ad54cd4aca5e0c455b5",
       "symbol": "CommitQueue::propose",
       "supplied": [
         "aloneOk",
@@ -61,7 +61,7 @@
     "stepCancel": {
       "definition": "commit_queue.cancelCandidate",
       "source": "../../../libs/queue/engine.mbt",
-      "sha256": "43af8500b32a356f821bb795b5170eb0caa2548799c83b14bcbe10fa4584885d",
+      "sha256": "b21f5f2c79663ac73252e77ee48028973d723562903a8ad54cd4aca5e0c455b5",
       "symbol": "CommitQueue::cancel_candidate",
       "supplied": [],
       "parameters": [

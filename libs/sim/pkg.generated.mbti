@@ -23,6 +23,8 @@ pub fn build_fleet_metrics(Int32, String, Int32, Int64, UInt64, Int32, Int32, In
 
 pub fn cancellation_observations(ItfTrace, Bool) -> Result[Array[@json.Json], String]
 
+pub fn capture_scheduler_wave(@agentic_runtime.ValidationServices, String) -> Result[@json.Json, String]
+
 pub fn compute_toolchain_digest_from_lock(String) -> Result[String, String]
 
 pub fn decode_commit_queue_snapshot(@json.Json) -> Result[CommitQueueSnapshot, String]
@@ -104,6 +106,8 @@ pub fn run_one_real_git_dst_schedule(UInt64, @agentic_runtime.ProcessService, St
 pub fn run_real_git_dst_campaign(UInt64, Int32, @agentic_runtime.ProcessService, String, String, toolchain_digest? : String) -> RealGitDstSummary
 
 pub fn run_v030_replay(ReplayFile, mutant? : ReplayMutant) -> ReplayRunResult
+
+pub fn scheduler_queue_observations(ItfTrace, Bool) -> Result[Array[@json.Json], String]
 
 pub fn splitmix64_mix(UInt64) -> UInt64
 

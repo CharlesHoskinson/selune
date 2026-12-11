@@ -1723,3 +1723,24 @@ test "bound Diffo counterexamples retain the report on check and status failure"
   assert_eq(rc, 1)
   assert_true(output.contains("requires mars 1.1"))
 }
+
+///|
+test "scheduler prefix diagnosis requires a completed Veil reachability check" {
+  let marker = "[not observed] No reachable state satisfies waveAt4 (23ms)."
+  let log = marker + "\nerror: Observation not reached"
+  assert_true(exhausted_trace_observation(1, log, false, "waveAt4"))
+  assert_false(exhausted_trace_observation(1, marker, false, "waveAt4"))
+  assert_false(exhausted_trace_observation(1, log, false, "waveAt"))
+  assert_false(exhausted_trace_observation(1, log, true, "waveAt4"))
+  assert_false(exhausted_trace_observation(124, log, false, "waveAt4"))
+}
+
+///|
+test "trace directories apply only to explicitly exercised conformance rows" {
+  let (_, no_exercise) = exec_mars_inproc(["mars","check","unused","--trace-dir","Capture=."])
+  assert_true(no_exercise.contains("requires --exercise"))
+  let (rc, repeat) = exec_mars_inproc(["mars","check","unused","--exercise",
+    "--trace-dir","Capture=first","--trace-dir","Capture=second"])
+  assert_eq(rc, 2)
+  assert_true(repeat.contains("unique ROW=DIR"))
+}

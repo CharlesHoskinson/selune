@@ -1,0 +1,105 @@
+{
+  "schema": "mars-pairs/1",
+  "observation": "queue",
+  "domain": "Two disjoint candidates in the concrete Quint domain. Setup uses step_quint; subsequent choices come from process_speculative_wave_observed. The capture uses real Git CAS and MoonBit validation in a disposable repository. The replay adapter supplies recorded compiler outcomes and in-memory storage.",
+  "control": "Skip the publication of the passing prefix during action-only replay.",
+  "actions": {
+    "init": {
+      "definition": "commit_queue.init",
+      "source": "../../../libs/queue/engine.mbt",
+      "sha256": "b21f5f2c79663ac73252e77ee48028973d723562903a8ad54cd4aca5e0c455b5",
+      "symbol": "CommitQueue::new_quint_domain",
+      "supplied": [
+        "Git-backed capture; in-memory replay in the same initial model domain"
+      ],
+      "parameters": []
+    },
+    "stepPropose": {
+      "definition": "commit_queue.propose",
+      "source": "../../../libs/queue/engine.mbt",
+      "sha256": "b21f5f2c79663ac73252e77ee48028973d723562903a8ad54cd4aca5e0c455b5",
+      "symbol": "CommitQueue::propose",
+      "supplied": [
+        "two disjoint shapes",
+        "aloneOk"
+      ],
+      "parameters": [
+        "candId",
+        "shape",
+        "requireHotspot",
+        "aloneOk"
+      ]
+    },
+    "stepProposeRevert": {
+      "excluded": "Outside the two-candidate speculative wave."
+    },
+    "stepAcquireLease": {
+      "excluded": "Outside the two-candidate speculative wave."
+    },
+    "stepReleaseLease": {
+      "excluded": "Outside the two-candidate speculative wave."
+    },
+    "stepValidate": {
+      "definition": "commit_queue.validateCandidate",
+      "source": "../../../libs/queue/engine.mbt",
+      "sha256": "b21f5f2c79663ac73252e77ee48028973d723562903a8ad54cd4aca5e0c455b5",
+      "symbol": "CommitQueue::validate_candidate",
+      "supplied": [
+        "package receipts from Git worktrees during capture; deterministic services during replay"
+      ],
+      "parameters": [
+        "candId"
+      ]
+    },
+    "stepEnqueue": {
+      "definition": "commit_queue.enqueueCandidate",
+      "source": "../../../libs/queue/engine.mbt",
+      "sha256": "b21f5f2c79663ac73252e77ee48028973d723562903a8ad54cd4aca5e0c455b5",
+      "symbol": "CommitQueue::enqueue_candidate",
+      "supplied": [],
+      "parameters": [
+        "candId"
+      ]
+    },
+    "stepReplay": {
+      "excluded": "Outside the two-candidate speculative wave."
+    },
+    "stepEvalSpecBatch": {
+      "definition": "commit_queue.evalSpecBatch",
+      "source": "../../../libs/queue/engine.mbt",
+      "sha256": "b21f5f2c79663ac73252e77ee48028973d723562903a8ad54cd4aca5e0c455b5",
+      "symbol": "CommitQueue::eval_spec_batch",
+      "supplied": [
+        "observed compiler service result"
+      ],
+      "parameters": [
+        "prefixLen",
+        "wholeProgramOk"
+      ]
+    },
+    "stepPublishBatch": {
+      "definition": "commit_queue.publishBatch",
+      "source": "../../../libs/queue/engine.mbt",
+      "sha256": "b21f5f2c79663ac73252e77ee48028973d723562903a8ad54cd4aca5e0c455b5",
+      "symbol": "CommitQueue::publish_batch",
+      "supplied": [],
+      "parameters": [
+        "prefixLen"
+      ]
+    },
+    "stepBisectBatch": {
+      "definition": "commit_queue.bisectBatch",
+      "source": "../../../libs/queue/engine.mbt",
+      "sha256": "b21f5f2c79663ac73252e77ee48028973d723562903a8ad54cd4aca5e0c455b5",
+      "symbol": "CommitQueue::bisect_batch",
+      "supplied": [],
+      "parameters": [
+        "prefixLen"
+      ]
+    },
+    "stepCancel": {
+      "excluded": "Outside the two-candidate speculative wave."
+    }
+  },
+  "control_action": "stepPublishBatch"
+}
