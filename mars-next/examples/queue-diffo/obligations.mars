@@ -1,0 +1,11 @@
+mars 1.1
+module QueueDifferential version 1.1.0
+import baseline from "../selune_commit_queue/obligations.mars" sha256 "744c58b947ac91daebd5af50f29c1423ac08ccb77984645a904388481d7dde13"
+
+evidence CancellationReplay:
+  kind conformance
+  label design
+  file "pairs.json" sha256 "c86cc4547b90216b13701be3f0580568994dce7c92a5a421919824ddce6b3e47"
+  conforms baseline.Queue trace-dir "traces" runner "queue"
+  backs baseline.QueueImplementation
+end

@@ -1,0 +1,10 @@
+pkgtype(kind: "executable")
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/env",
+  "moonbitlang/x/fs",
+  "hoskinson/agentic_sim" @sim,
+}
+
+supported_targets = "native"

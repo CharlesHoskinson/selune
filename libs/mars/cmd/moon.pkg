@@ -16,6 +16,7 @@ options(
   "native-stub": [ "proc_stub.c" ],
   targets: {
     "main.mbt": [ "native", "wasm", "js" ],
+    "diffo.mbt": [ "native", "wasm", "js" ],
     "backends.mbt": [ "native", "wasm", "js" ],
     "proof_receipt_cli.mbt": [ "native", "wasm", "js" ],
     "verify_checklist.mbt": [ "native", "wasm", "js" ],

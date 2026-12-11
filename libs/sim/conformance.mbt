@@ -338,3 +338,21 @@ pub fn replay_commit_queue_suite(
     decode_commit_queue_snapshot,
   )
 }
+
+///| Execute action-only inputs for the MARS cancellation pilot. The model
+/// observations are held by the caller. The control skips the real cancel call.
+pub fn cancellation_observations(trace : ItfTrace, skip_cancel : Bool) -> Result[Array[Json], String] {
+  let mut driver = CommitQueueDriver::new(broken_cancel=skip_cancel)
+  let observed : Array[Json] = []
+  for state in trace.states {
+    driver = match driver.apply(state.action, state.nondet_picks) {
+      Ok(next) => next
+      Err(e) => return Err(e)
+    }
+    let ids = project_queue_to_snapshot(driver.queue).cancelled_cands
+    observed.push(Json::object({"#set": Json::array(ids.map(fn(id) {
+      Json::object({"#bigint": Json::string(id.to_string())})
+    }))}))
+  }
+  Ok(observed)
+}

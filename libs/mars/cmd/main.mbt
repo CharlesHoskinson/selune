@@ -1568,6 +1568,31 @@ fn execute_checked_pipeline_res(
     return Ok((res, mod_dirs, all_diags, ""))
   }
 
+  let strict_transfer = doc.lang_version == "1.1" || res.imported_modules.any(fn(m) { m.doc.lang_version == "1.1" })
+  for rb in res.resolved_blocks {
+    let b = rb.block
+    if b.kind != "evidence" { continue }
+    let kind = block_one_scalar(b, "kind")
+    let campaign = kind == "x-diffo.campaign"
+    let conformance = strict_transfer && kind == "conformance"
+    if !campaign && !conformance { continue }
+    if campaign && (!strict_transfer || block_one_scalar(b, "label") != "derived") {
+      return Err("Diffo campaign summaries require MARS 1.1 and label derived")
+    }
+    if conformance && block_field_toks(b, "conforms").length() != 1 {
+      return Err("MARS 1.1 conformance requires a conforms model, trace directory and adapter")
+    }
+    let base = mod_dirs.get(rb.prefix).unwrap_or(path_dirname(file))
+    let (artifact, path) = match differential_artifact(base, b) {
+      Ok(v) => v
+      Err(e) => return Err(rb.qualified_id + ": " + e)
+    }
+    if campaign {
+      if diffo_campaign(artifact) is Err(e) { return Err(rb.qualified_id + ": " + e) }
+    } else if check_pair_inventory(artifact, path_dirname(path)) is Err(e) {
+      return Err(rb.qualified_id + ": " + e)
+    }
+  }
   // M5: Verify all Quint blocks live via `quint compile` (version, IR hash, predicates, conjunctions)
   // and fast `quint typecheck` on every declared mutant `.qnt` file under `--exercise` or `audit`/`--audit`.
   if run_quint {
@@ -2232,6 +2257,13 @@ fn exec_mars_inproc(args : Array[String]) -> (Int, String) {
     return (2, "error: missing subcommand")
   }
   match args[1] {
+    "diffo" => {
+      if args.length() != 3 { return (2, "Usage: mars diffo SUMMARY.json") }
+      let text = @fs.read_file_to_string(args[2]) catch { _ => return (2, "cannot read summary") }
+      let j = @json.parse(text) catch { _ => return (2, "invalid JSON") }
+      guard j is Object(s) else { return (2, "expected a Diffo summary object") }
+      match diffo_campaign(s) { Ok(v) => (0, v.stringify()); Err(e) => (2, e) }
+    }
     "check" => exec_check(args)
     "audit" => exec_audit(args)
     "prove" => exec_prove(args)
@@ -2266,13 +2298,14 @@ fn print_usage() -> Unit {
   println("  mars1 apply <base> <delta> [--fresh] [-o <out>]")
   println("  mars1 self-test [--root <repo>] [--fixtures <json>] [--with-checklist]")
   println("  mars1 verify-checklist [checklist.toml] [--report <path>] [--drwatt <exe>]")
+  println("  mars1 diffo SUMMARY.json    Import a Diffo campaign as derived evidence")
   println("  mars1 --version")
 }
 
 ///|
 fn print_version() -> Unit {
   println(
-    "mars1 1.0.0 (native MoonBit 1.0 RC1 MARS 1.0 CLI; impl-proof lanes: lean_bv_decide, llvm_ct_smt, cbmc, binsec_rel, cryptoline, saw)",
+    "mars1 1.1.0 (native MoonBit MARS 1.0/1.1 CLI; impl-proof lanes: lean_bv_decide, llvm_ct_smt, cbmc, binsec_rel, cryptoline, saw)",
   )
 }
 
@@ -2288,6 +2321,7 @@ fn main {
     | "audit"
     | "prove"
     | "derive-proof-policy"
+    | "diffo"
     | "prove-receipt"
     | "verify-proof-receipt"
     | "coverage"

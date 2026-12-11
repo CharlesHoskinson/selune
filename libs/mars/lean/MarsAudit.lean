@@ -132,6 +132,8 @@ structure Entry where
   expected : String
   status : String
   actual : Option String := none
+  productionModule : Option String := none
+  productionSymbol : Option String := none
   allow : List String := []
   deny : List String := []
 
@@ -139,7 +141,7 @@ instance : FromJson Entry where
   fromJson? json := do
     let fields ← json.getObj?
     for (name, _) in fields.toList do
-      unless ["row", "expected", "status", "actual", "allow", "deny"].contains name do
+      unless ["row", "expected", "status", "actual", "allow", "deny", "productionModule", "productionSymbol"].contains name do
         throw s!"unknown audit field {name}"
     let row ← json.getObjValAs? String "row"
     let expected ← json.getObjValAs? String "expected"
@@ -148,7 +150,9 @@ instance : FromJson Entry where
     let allow ← (fields.get? "allow").mapM fromJson?
     let deny ← (fields.get? "deny").mapM fromJson?
     if row.isEmpty || expected.isEmpty then throw "empty audit row or expected declaration"
-    return { row, expected, status, actual, allow := allow.getD [], deny := deny.getD [] }
+    let productionModule ← (fields.get? "productionModule").mapM fromJson?
+    let productionSymbol ← (fields.get? "productionSymbol").mapM fromJson?
+    return { row, expected, status, actual, productionModule, productionSymbol, allow := allow.getD [], deny := deny.getD [] }
 
 private def check (env : Environment) (e : Entry) : CoreM String := do
   if env.header.isModule then
@@ -168,6 +172,25 @@ private def check (env : Environment) (e : Entry) : CoreM String := do
   | "bound", some name =>
     let actual := name.toName
     run (checkType env actual target)
+    match e.productionModule, e.productionSymbol with
+    | none, none => pure ()
+    | some mod, some sym =>
+      let n := sym.toName
+      let owner := (env.getModuleIdxFor? n).map fun i => env.header.moduleNames[i.toNat]!
+      unless owner == some mod.toName do throwError "production declaration {n} must belong to {mod}"
+      let .defnInfo info ← getConstInfo n | throwError "production declaration {n} must be executable"
+      unless info.safety == .safe && !isExtern env n && (Compiler.getImplementedBy? env n).isNone do
+        throwError "production declaration {n} must have a safe Lean implementation"
+      Meta.MetaM.run' do
+        Meta.forallTelescopeReducing ty fun _ body => do
+          let proposition ← Meta.whnf body
+          unless proposition.isAppOfArity ``Eq 3 do throwError "production contract must specify a result equality"
+          let sides := proposition.getAppArgs
+          let call := sides[1]!
+          unless call.getAppFn.isConstOf n do throwError "production contract must compare the result of {n}"
+          if (sides[2]!.find? (·.isConstOf n)).isSome || call == sides[2]! then
+            throwError "production contract must specify an independent expected result"
+    | _, _ => throwError "incomplete production binding"
     let proofAxioms ← collectAxioms actual
     let axioms := NameSet.ofList (proofAxioms ++ expectedAxioms).toList
     let trust ← run (inspect env [actual, target] axioms e.allow e.deny)

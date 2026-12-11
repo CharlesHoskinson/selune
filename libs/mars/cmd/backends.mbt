@@ -2174,6 +2174,8 @@ fn run_quint_exercise(
 
   // Handle ITF evidence replays (`refutes` and `conforms`)
   let refuted_map : Map[String, Map[String, Bool]] = Map([])
+  let strict_transfer = res.doc.lang_version == "1.1" || res.imported_modules.any(fn(m) { m.doc.lang_version == "1.1" })
+  let differential_reports : Map[String, Json] = Map([])
   let replay_entries : Array[(String, Array[(Int, String)])] = []
   for rb in res.resolved_blocks {
     if rb.block.kind != "evidence" {
@@ -2259,17 +2261,45 @@ fn run_quint_exercise(
         return Err("Conformance needs ITF files and an authorized --adapter NAME=PATH.")
       }
       let qbase = mod_dirs.get(qrb.prefix).unwrap_or(".")
+      let mut killed = false
+      let reports : Array[Json] = []
+      let mut inventory : Map[String, Json] = Map([])
+      if strict_transfer {
+        let (inv, path) = match differential_artifact(base_dir, b) { Ok(v) => v; Err(e) => return Err(e) }
+        if check_pair_inventory(inv, path_dirname(path)) is Err(e) { return Err(e) }
+        inventory = inv
+      }
       for tname in traces {
         let tpath = resolve_rel_path(trace_dir, tname)
         let m = match replay_itf_live(qbase, qrb.block, tpath, None) {
           Ok(v) => v
           Err(e) => return Err(e)
         }
-        let (rc, _, _) = run_capture([adapter_exe, tpath], base_dir, [])
-        if rc != 0 {
-          return Err("Conformance adapter rejected " + tname)
+        if strict_transfer {
+          let raw = @fs.read_file_to_bytes(tpath) catch { _ => return Err("missing trace " + tname) }
+          if sha256_bytes_hex(raw) != m.1 { return Err("trace changed after model replay") }
+          let trace = @json.parse(bytes_to_string_lossy(raw)) catch { _ => return Err("invalid ITF") }
+          guard trace is Object(states) else { return Err("invalid ITF") }
+          let tmp = match host_mkdtemp("mars-pair-") { Some(t) => t; None => return Err("cannot stage trace") }
+          let checked = compare_trace(states, inventory, adapter_exe, tmp)
+          host_rm_rf(tmp)
+          let (n, detected, report) = match checked { Ok(v) => v; Err(e) => return Err(tname + ": " + e) }
+          if n != m.0 { return Err("trace observation count mismatch") }
+          killed = killed || detected
+          reports.push(Json::object({"sha256": Json::string(m.1), "comparison": report}))
+        } else {
+          let (rc, _, _) = run_capture([adapter_exe, tpath], base_dir, [])
+          if rc != 0 { return Err("Conformance adapter rejected " + tname) }
         }
         measurements.push(m)
+      }
+      if strict_transfer {
+        if !killed { return Err("no trace detected the planted control") }
+        let digest = match sha256_file_hex(adapter_exe) { Ok(v) => v; Err(e) => return Err(e) }
+        differential_reports[rb.qualified_id] = Json::object({
+          "inventory": Json::object(inventory), "adapter_sha256": Json::string(digest),
+          "model": Json::string(qid), "scope": "empirical", "traces": Json::array(reports),
+        })
       }
     }
     replay_entries.push((rb.qualified_id, measurements))
@@ -2470,6 +2500,10 @@ fn run_quint_exercise(
   }
   sb.write_char('}')
 
+  if !differential_reports.is_empty() {
+    sb.write_string(",\"differential\":")
+    sb.write_string(Json::object(differential_reports).stringify())
+  }
   if !replay_entries.is_empty() {
     sb.write_string(",\"replays\":{")
     for ri = 0; ri < replay_entries.length(); ri = ri + 1 {

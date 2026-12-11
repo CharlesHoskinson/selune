@@ -599,6 +599,9 @@ pub fn emit_lean_bundle(
     block_map[rb.qualified_id] = rb
   }
   let imports_list_str = join_strings(lean_imports, ", ")
+  let strict_transfer = doc.lang_version == "1.1" || res.imported_modules.any(fn(m) { m.doc.lang_version == "1.1" })
+  let docs_by_prefix : Map[String, @syntax.MarsDocument] = Map([("", doc)])
+  for im in res.imported_modules { docs_by_prefix[im.prefix] = im.doc }
   let manifest_items : Array[String] = []
   let bound_top_rows : Array[String] = []
   let seen_bound_top : Map[String, Bool] = Map([])
@@ -679,6 +682,15 @@ pub fn emit_lean_bundle(
         mb.write_string("\"bound\",\"actual\":")
         mb.write_string(json_escape(act))
         if row_id == top_row_id {
+          let rb = block_map[top_row_id]
+          if strict_transfer && field_scalar(rb.block, "scope") == Some("implementation") {
+            if @checker.production_binding(docs_by_prefix[rb.prefix], rb.block) is Some((owner, name)) {
+              mb.write_string(",\"productionModule\":")
+              mb.write_string(json_escape(owner))
+              mb.write_string(",\"productionSymbol\":")
+              mb.write_string(json_escape(name))
+            }
+          }
           push_unique_str(bound_top_rows, seen_bound_top, top_row_id)
         }
       }

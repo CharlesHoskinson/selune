@@ -37,6 +37,8 @@ pub fn normalize_rel_for_match(String) -> String
 
 pub fn paths_refer_to_same_file(String, String) -> Bool
 
+pub fn production_binding(@syntax.MarsDocument, @syntax.Block) -> (String, String)?
+
 pub fn proof_lane_tier(String) -> String
 
 pub fn release_blocker_count(CheckResult) -> Int32

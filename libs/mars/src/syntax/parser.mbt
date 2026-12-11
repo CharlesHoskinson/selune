@@ -2781,10 +2781,10 @@ pub fn parse_mars(file : String, source : String) -> MarsDocument {
         lang_version = v
         let vsp = p.peek().span
         ignore(p.advance())
-        if v != "1.0" {
+        if v != "1.0" && v != "1.1" {
           p.error(
             "E_PARSE_UNSUPPORTED_VERSION",
-            "unsupported MARS language version '\{v}'; expected '1.0'",
+            "unsupported MARS language version '\{v}'; expected '1.0' or '1.1'",
             vsp,
             "Begin the file with `mars 1.0`.",
           )
@@ -2796,7 +2796,7 @@ pub fn parse_mars(file : String, source : String) -> MarsDocument {
         ignore(p.advance())
         p.error(
           "E_PARSE_UNSUPPORTED_VERSION",
-          "unsupported MARS language version '\{v}'; expected '1.0'",
+          "unsupported MARS language version '\{v}'; expected '1.0' or '1.1'",
           vsp,
           "Begin the file with `mars 1.0`.",
         )
@@ -2805,7 +2805,7 @@ pub fn parse_mars(file : String, source : String) -> MarsDocument {
         let bad = p.peek()
         p.error(
           "E_PARSE_MISSING_VERSION",
-          "expected '1.0' after 'mars', found '\{bad.lexeme}'",
+          "expected '1.0' or '1.1' after 'mars', found '\{bad.lexeme}'",
           bad.span,
           "Begin the file with `mars 1.0`.",
         )

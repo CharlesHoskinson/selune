@@ -323,7 +323,7 @@ Platform & Agent Tools (100% Pure MoonBit):
   mcp <args...>                 Invoke the stateless MCP 2026-07-28 server or `mcp test` (libs/mcp)
   cells <args...>               Invoke native MoonBit worktree cells controller (libs/cells)
   dreamscape <subcmd> [args...] Invoke native MoonBit Dreamscape RAM disk & context engine (libs/ramdisk; aliases: ramdisk, context)
-  mars <subcmd> [args...]       Invoke native MoonBit MARS 1.0 compiler (libs/mars)
+  mars <subcmd> [args...]       Invoke native MoonBit MARS 1.1 compiler (libs/mars)
   adapter <subcmd> [args...]    Validate/list/resolve Language & Library adapters (libs/adapter)
   wiki <subcmd> [args...]       Query, lint, inspect SIM, or tail logs in llm-wiki/ (wiki-tool)
   warden <subcmd> [args...]     Persistent Warden process watcher (init|tick|gate|status|brief; alias: watch)

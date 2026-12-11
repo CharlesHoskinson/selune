@@ -1,5 +1,7 @@
 # `libs/mars` (`hoskinson/agentic_mars`): native MoonBit 1.0 RC1 MARS 1.0 toolchain
 
+The native compiler accepts MARS 1.0 and 1.1. See the [MARS 1.1 specification](../../mars-next/spec/MARS-1.1.md) for production proof bindings, Diffo imports and differential conformance.
+
 This module is a project-agnostic, native MoonBit 1.0 RC1 implementation of the MARS 1.0 obligation language. It has a semantic checker, a Draft 2020-12 JSON and Lean 4 emitter, and a native executable CLI (`mars1`).
 
 ## Architecture

@@ -1,0 +1,13 @@
+mars 1.1
+module LampExample version 1.1.0
+lean-import Lamp from "Lamp.lean" sha256 "79dee962c7e7294bf00036ec1148f3049066bfb6fa3c279a80cc533cbcac05b6"
+
+requirement ToggleTwice:
+  scope implementation
+  status stubbed
+  subject s : `Lamp.State`
+  THE `toggle` SHALL PROVE `Lamp.toggle (Lamp.toggle s) = s`
+  proof lean `Lamp.twice`
+  witness `Lamp.inhabitedState`
+  code_pin "Lamp.lean" sha256 "79dee962c7e7294bf00036ec1148f3049066bfb6fa3c279a80cc533cbcac05b6" symbol "Lamp.toggle"
+end

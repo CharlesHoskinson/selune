@@ -21,6 +21,8 @@ pub const V030_TRACE_FORMAT_VERSION : Int32 = 1
 
 pub fn build_fleet_metrics(Int32, String, Int32, Int64, UInt64, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int64, Array[Int64], Int32) -> FleetScaleMetrics
 
+pub fn cancellation_observations(ItfTrace, Bool) -> Result[Array[@json.Json], String]
+
 pub fn compute_toolchain_digest_from_lock(String) -> Result[String, String]
 
 pub fn decode_commit_queue_snapshot(@json.Json) -> Result[CommitQueueSnapshot, String]
