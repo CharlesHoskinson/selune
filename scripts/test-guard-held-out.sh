@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Selûne PreToolUse Guard Verification Suite (49 cleared-env test cases, zero Python).
+# Selûne PreToolUse Guard Verification Suite (50 cleared-env test cases, zero Python).
 # Exercises scripts/selune-guard-held-out.sh under `env -i PATH=...` across
 # Claude Code, OpenAI Codex CLI, Meta Muse Code CLI, xAI Grok CLI, and Google Antigravity CLI (agy).
 set -euo pipefail
@@ -249,8 +249,12 @@ run_case 49 "Installed plugin: status edit to notes.mars/archive.md allowed" 0 '
   '{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"notes.mars/archive.md","Replacement":"status proved"}}}' \
   "/usr/bin:/bin" "$PLUGIN" "$CASE_TMP"
 
+# 50. No-jq fallback: a structured move out of held_out_tests/ is refused
+run_case 50 "No-jq fallback blocks move_file from held_out_tests/" 2 'held_out_tests/' \
+  '{"tool_name":"move_file","tool_input":{"Source":"held_out_tests/a.mbt","Destination":"tmp/a.mbt"}}' "$NOJQ_PATH"
+
 TOTAL=$((PASS + FAIL))
 printf 'GUARD_SUITE_SUMMARY: passed=%d failed=%d total=%d\n' "$PASS" "$FAIL" "$TOTAL"
-if [ "$FAIL" -ne 0 ] || [ "$TOTAL" -ne 49 ]; then
+if [ "$FAIL" -ne 0 ] || [ "$TOTAL" -ne 50 ]; then
   exit 1
 fi

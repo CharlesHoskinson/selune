@@ -1260,6 +1260,46 @@ test "Gap 57 fields: added MARS 1.0 ledger that does not parse" {
 }
 
 ///|
+fn gap57_quant_base() -> String {
+  gap57_fields_base() + "\nrequirement Quant:\n  FOR ALL x : `Nat`\n  FOR SOME y : `Nat` INEFFECTIVE\n  FIELD `Ledger.cap` : `Nat`\n  rebinds Conserve to Reject \"split\"\n  THE `Ledger.bound` SHALL PROVE `x ≤ y`\n  status open\n  scope model\n  priority MUST\nend\n"
+}
+
+///|
+test "Gap 57 fields: structure FIELD declaration changed" {
+  let base = gap57_quant_base()
+  gap57_assert_weakened(base, base.replace(old="`Ledger.cap` : `Nat`", new="`Ledger.cap` : `Int`"))
+}
+
+///|
+test "Gap 57 fields: dependency rebinds changed" {
+  let base = gap57_quant_base()
+  gap57_assert_weakened(base, base.replace(old="rebinds Conserve to Reject", new="rebinds Conserve to Lemma"))
+}
+
+///|
+test "Gap 57 fields: FOR quantifier order swapped" {
+  let base = gap57_quant_base()
+  gap57_assert_weakened(
+    base,
+    base.replace(
+      old="  FOR ALL x : `Nat`\n  FOR SOME y : `Nat` INEFFECTIVE\n",
+      new="  FOR SOME y : `Nat` INEFFECTIVE\n  FOR ALL x : `Nat`\n",
+    ),
+  )
+}
+
+///|
+test "Gap 57 fields: added ledger opening with mars but no version fails closed" {
+  let base = gap57_fields_base()
+  assert_true(
+    mars1_gate_rules_added(
+      base,
+      "mars\nmodule Extra version 1.0.0\n\nstatement Fresh:\n  status open\n  bogus field\nend\n",
+    ).contains("mars_parse_failed"),
+  )
+}
+
+///|
 test "Gaps 79 & 45: snapshot keyed by (rev, toolchain_digest), shard re-hash catches tampering, parent snapshot isolated" {
   let tmp = match mkdtemp(scratch_tmp_root(), "wb-gap79-") {
     Ok(d) => d

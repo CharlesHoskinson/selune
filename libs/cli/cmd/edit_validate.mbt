@@ -2472,13 +2472,13 @@ fn mars1_block_priority(b : @marsyn.Block) -> Int {
 
 ///|
 /// Field kinds that state what a MARS 1.0 block claims or proves: the EARS and
-/// policy clauses, quantifiers, laws, subjects, conclusions, Lean and cited
+/// policy clauses, laws, structure fields, dependency rebinds, subjects, conclusions, Lean and cited
 /// propositions, the instantiation, scope and fidelity. Removing or changing
 /// one changes the obligation. Notes, owners and other metadata are not listed.
 fn is_mars1_clause_key(key : String) -> Bool {
   match key {
-    "THE" | "FOR" | "LAW" | "BY" | "subject" | "conclusion" | "lean" | "cites"
-    | "instantiation" | "scope" | "fidelity" => true
+    "THE" | "LAW" | "BY" | "FIELD" | "rebinds" | "subject" | "conclusion" | "lean"
+    | "cites" | "instantiation" | "scope" | "fidelity" => true
     _ => false
   }
 }
@@ -2664,6 +2664,18 @@ fn check_mars1_ledger(
           )
         }
       }
+      // Quantifier order is part of the proposition (ALL x SOME y differs from
+      // SOME y ALL x), so FOR clauses are compared as an ordered sequence.
+      if mars1_fields_where(c, k => k == "FOR") !=
+        mars1_fields_where(b, k => k == "FOR") {
+        findings.push(
+          mars1_finding(
+            "mars_spec_weakened",
+            rel,
+            "MARS \{b.kind} \{b.id} changed its FOR quantifiers or their order",
+          ),
+        )
+      }
       let c_premises = mars1_fields_where(c, is_mars1_premise_key)
       for pr in b_premises {
         if !mars1_take_field(c_premises, pr) {
@@ -2699,7 +2711,10 @@ fn check_new_mars1_ledger(
   findings : Array[Json],
 ) -> Unit {
   let doc = @marsyn.parse_mars(rel, ctxt)
-  if doc.lang_version == "" {
+  // A file that opens with `mars` but no version is a broken MARS 1.0 ledger,
+  // not a legacy one.
+  if doc.lang_version == "" &&
+    !doc.diagnostics.iter().any(d => d.code == "E_PARSE_MISSING_VERSION") {
     return
   }
   let parse_error = mars1_parse_error(doc)

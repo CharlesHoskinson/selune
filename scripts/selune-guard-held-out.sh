@@ -206,7 +206,7 @@ fi
 
 # Pure POSIX grep fallback (only when jq is missing or payload is malformed JSON).
 if printf '%s' "${PAYLOAD}" | grep -Eq '(^|[/"[:space:]])held_out_tests(/|["[:space:]]|$)' \
-   && printf '%s' "${PAYLOAD}" | grep -Eiq '(write|edit|patch|delete|run_command|bash|>>?|tee|sed[[:space:]]+-i|rm[[:space:]]|git[[:space:]]+(rm|mv|checkout|switch|stash|worktree|restore|clean|apply|reset))'; then
+   && printf '%s' "${PAYLOAD}" | grep -Eiq '(write|edit|patch|delete|remove|move|rename|run_command|bash|>>?|tee|sed[[:space:]]+-i|rm[[:space:]]|mv[[:space:]]|git[[:space:]]+(rm|mv|checkout|switch|stash|worktree|restore|clean|apply|reset))'; then
   MSG="Blocked by selune-guard-held-out: held_out_tests/ is immutable."
   if printf '%s' "${PAYLOAD}" | grep -q '"toolCall"'; then
     printf '{"decision":"deny","reason":"%s"}\n' "${MSG}"
