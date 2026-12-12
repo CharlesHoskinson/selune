@@ -4130,7 +4130,7 @@ shift
 
 case "$SUBCMD" in
   -h|--help|help)      usage ;;
-  -v|--version|version) echo "selune 0.4.0 (pure-moonbit, repo=${REPO_ROOT}, lock=$(toolchain_lock_digest))" ;;
+  -v|--version|version) echo "selune 0.7.0 (pure-moonbit, repo=${REPO_ROOT}, lock=$(toolchain_lock_digest))" ;;
   doctor)              cmd_doctor "$@" ;;
   update)              cmd_update "$@" ;;
   setup-vendor)        cmd_setup_vendor "$@" ;;

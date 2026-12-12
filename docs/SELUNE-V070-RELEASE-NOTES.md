@@ -47,7 +47,7 @@ This release is not tagged yet. The latest tagged release is v0.6.0. Every numbe
 - The `mars` build now defines `_DARWIN_C_SOURCE`, so `proc_stub.c` builds on macOS. The doctor warns when Git is older than 2.51, and the strict doctor fails in that case.
 - Library count: 50 directories under `libs/` (`ls -d libs/*/ | grep -v _build | wc -l`, exit 0; the `_build` output folder is not a library). Tracked README files: 66 in total, 45 outside `vendor/` and 21 inside it. Skills with a `SKILL.md` entry file under `skills/`: 10 (`ls skills/*/SKILL.md`, exit 0).
 - Dual-prelude `moon prove` for `proofs/crypto`: 48 goals proved under the default prelude and 118 goals proved under the machine-integer prelude. Both commands exited 0 in this run, with the pinned solvers (`z3 5.5.0`, `cvc5 1.5.0`) on `PATH` from their side-by-side candidate directories. The older `48/48 dual-prelude` wording is therefore no longer exact, and the guides now say so.
-- The version command `./bin/selune --version` (exit 0) still reports `selune 0.4.0`. The command-line tool version and the product release version do not move together in this tree. The lead decides whether to change the tool version string for v0.7.0.
+- The version command `./bin/selune --version` reports `selune 0.7.0`. Earlier releases shipped with a stale `selune 0.4.0` string; from v0.7.0 the command reports the release version.
 
 ## What is held, and why
 
@@ -82,3 +82,4 @@ git checkout v0.7.0
 ./bin/selune mars check spec/SELUNE.mars --fresh
 ./bin/selune wiki lint
 ```
+
