@@ -14,18 +14,6 @@
       "author": "lane-R2-from-L04"
     },
     {
-      "tool": "lean",
-      "pinned_version": "4.35.0",
-      "upstream_version": "4.36.0",
-      "covered_upstream_version": "4.36.0",
-      "reason": "quint-lean Quint.Builtins fails on Lean 4.36 (Ord (Map) synthesis); no Quint revision fixes it; recheck when quint lean-toolchain declares v4.36.0 or 2027-01-11, earlier of the two (L05)",
-      "evidence_ref": "/home/charl/silverfire-kg/reports/L05-REPORT.md",
-      "evidence_digest": "sha256:05fb0bb3805b2b99b0d3815f18a553c321dfdb6982c2d240cdd43d8e55ee1575",
-      "record_date": "2026-12-11",
-      "recheck_date": "2027-01-11",
-      "author": "lane-R2-from-L05"
-    },
-    {
       "tool": "moon",
       "pinned_version": "0.1.20261126",
       "upstream_version": "0.1.20261207",
