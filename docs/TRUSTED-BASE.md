@@ -24,11 +24,11 @@ Selûne isolates untrusted, high-concurrency agent edits from an authoritative G
 
 Each TCB component below maps to its pinned version in [`toolchain.lock`](../toolchain.lock) and its formal assumption record in [`spec/SELUNE.mars`](../spec/SELUNE.mars).
 
-### 2.1 MoonBit 1.0 RC1 Compiler & Semantic Toolchain (`MOONBIT_TCB`)
+### 2.1 MoonBit 1.0 RC2 Compiler & Semantic Toolchain (`MOONBIT_TCB`)
 
-- **Pinned components:** `moon 0.1.20261126 (ccd306a)`, `moonc v1.0.0-rc1+3c0520448`, `moonrun`, `moon info`, `moon ide`, `moonbitlang/core 1.0.0-rc1+3c0520448` and `moonbitlang/x@0.5.9` (registry SHA-256 `410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86`).
+- **Pinned components:** `moon 0.1.20261207 (454d7df)`, `moonc v1.0.0-rc2+ca74ebe6d`, `moonrun`, `moon info`, `moon ide`, `moonbitlang/core 1.0.0-rc2+ca74ebe6d` and `moonbitlang/x@0.5.9` (registry SHA-256 `410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86`).
 - **What is trusted:** Typechecking soundness, deterministic `.mbti` interface generation (`moon info`), code generation across `native`/`wasm`/`js` backends, diagnostic fidelity (`--output-json`, `--test-failure-json`) and `--frozen` offline resolution.
-- **Known limits:** MoonBit 1.0 RC1 has no standalone lockfile (`moon.lock`). Dependency integrity relies on exact version pins in `moon.mod`, SHA-256 registry checksums in `toolchain.lock` and `--frozen` builds against pre-populated `.mooncakes/`.
+- **Known limits:** MoonBit 1.0 RC2 has no standalone lockfile (`moon.lock`). Dependency integrity relies on exact version pins in `moon.mod`, SHA-256 registry checksums in `toolchain.lock` and `--frozen` builds against pre-populated `.mooncakes/`.
 
 #### Macro Execution Policy
 

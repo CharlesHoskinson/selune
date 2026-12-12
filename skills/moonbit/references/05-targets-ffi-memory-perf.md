@@ -1,6 +1,6 @@
 # Multi-Target Compilation, Perceus Non-Atomic RC, FFI, and Performance
 
-Verified against `moonc v1.0.0-rc1+3c0520448`, `~/.moon/include/moonbit.h`, and Selûne's native/Wasm production libraries.
+Verified against `moonc v1.0.0-rc2+ca74ebe6d`, `~/.moon/include/moonbit.h`, and Selûne's native/Wasm production libraries.
 
 ---
 

@@ -3,11 +3,11 @@
 
 [moonbit]
 arches = ["linux-x86_64", "linux-aarch64"]
-core = "1.0.0-rc1+3c0520448"
-moon = "0.1.20261126 (ccd306a 2026-11-26)"
-moonc = "v1.0.0-rc1+3c0520448 (2026-11-26)"
-moonrun = "0.1.20261126 (ccd306a 2026-11-26)"
-toolchain = "1.0.0-rc1+3c0520448"
+core = "1.0.0-rc2+ca74ebe6d"
+moon = "0.1.20261207 (454d7df 2026-12-07)"
+moonc = "v1.0.0-rc2+ca74ebe6d (2026-12-04)"
+moonrun = "0.1.20261207 (454d7df 2026-12-07)"
+toolchain = "1.0.0-rc2+ca74ebe6d"
 x = "0.5.9"
 x_checksum = "410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86"
 

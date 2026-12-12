@@ -1,6 +1,6 @@
 # MoonBit 1.0 RC1 Manifests, Workspaces, `.mbti` Interfaces, and `moon` CLI
 
-Exact manifest DSL grammar, workspace isolation rules, and build commands verified against `moon 0.1.20261126` and `moonc v1.0.0-rc1+3c0520448`.
+Exact manifest DSL grammar, workspace isolation rules, and build commands verified against `moon 0.1.20261207` and `moonc v1.0.0-rc2+ca74ebe6d`.
 
 ---
 

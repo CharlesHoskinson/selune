@@ -60,7 +60,7 @@ A finished cell can also land through `./bin/selune cells land`. That command me
 
 MARS is Selûne's obligation language. The compiler in this tree is `mars1 1.1.0` (`./bin/selune mars --version`, exit 0) and it accepts both `mars 1.0` and `mars 1.1` modules; its `--help` header still reads `MARS 1.0 CLI`, which is a help-text lag, not the version. Of the tracked ledgers, 26 start with `mars 1.0` and 4 start with `mars 1.1` (recomputed 2026-12-11). An obligation module, such as `examples/hello-selune/obligations.mars`, states requirements and policies and records the evidence for each one. The command `./bin/selune mars check` checks a module with the native compiler in `libs/mars`. The MARS 1.1 statement-status additions (source statuses `open`, `claimed` and `assumed` only, with `proved` and `refuted` computed, and a `mars migrate` codemod) land with lane R3 of the v0.7.0 release wave. They are present in the uncommitted working tree (`./bin/selune mars --help` lists `migrate`, exit 0) and await the lead's commit; do not write them into a ledger until the lead signals that R3 is committed.
 
-Typed edits, impact queries and replay run on the MoonBit toolchain. For Rust, TypeScript, Python and Go, a manifest in `plugins/language-adapters/` names the language server and the check and test commands. It also maps their results onto the ten verdicts. The command `./bin/selune init --target DIR --lang rust` validates the Rust manifest and writes a `.lsp.json` that points the agent at `rust-analyzer`. Every setup needs MoonBit `1.0.0-rc1+3c0520448`, pinned in `toolchain.lock`. The Quickstart installs it right after the clone.
+Typed edits, impact queries and replay run on the MoonBit toolchain. For Rust, TypeScript, Python and Go, a manifest in `plugins/language-adapters/` names the language server and the check and test commands. It also maps their results onto the ten verdicts. The command `./bin/selune init --target DIR --lang rust` validates the Rust manifest and writes a `.lsp.json` that points the agent at `rust-analyzer`. Every setup needs MoonBit `1.0.0-rc2+ca74ebe6d`, pinned in `toolchain.lock`. The Quickstart installs it right after the clone.
 
 ## Quickstart
 
@@ -68,17 +68,17 @@ This walkthrough takes you from a fresh clone to a landed change. You rename a f
 
 ### Install the pinned toolchain
 
-The file [toolchain.lock](toolchain.lock) pins the platform's tools. Fact manifests and evidence records carry its digest: `tc:sha256:` followed by the SHA-256 of the lock file. The doctor checks the installed compiler against the MoonBit pin `1.0.0-rc1+3c0520448`, so install that exact release. The MoonBit installer takes the version as an argument.
+The file [toolchain.lock](toolchain.lock) pins the platform's tools. Fact manifests and evidence records carry its digest: `tc:sha256:` followed by the SHA-256 of the lock file. The doctor checks the installed compiler against the MoonBit pin `1.0.0-rc2+ca74ebe6d`, so install that exact release. The MoonBit installer takes the version as an argument.
 
 ```bash
 git clone https://github.com/CharlesHoskinson/selune.git
 cd selune
-curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- 1.0.0-rc1+3c0520448
+curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- 1.0.0-rc2+ca74ebe6d
 export PATH="$HOME/.moon/bin:$PATH"
 moonc -v
 ```
 
-The installer ends with `moonbit was installed successfully`, and `moonc -v` prints `v1.0.0-rc1+3c0520448 (2026-11-26)`. Add the `export` line to your shell profile, so that later shells find `moon` and `moonc`.
+The installer ends with `moonbit was installed successfully`, and `moonc -v` prints `v1.0.0-rc2+ca74ebe6d (2026-12-04)`. Add the `export` line to your shell profile, so that later shells find `moon` and `moonc`.
 
 The agent workflow needs Git 2.51 or later, Node.js 26.13.1, bubblewrap 0.13.1, a C compiler, the SQLite library with its headers, and `jq`. Install them, then run the doctor in strict mode.
 
@@ -325,7 +325,7 @@ Selûne adds an operating-system boundary on Linux. It runs `moon check`, `moon 
 
 MoonBit is at its [1.0 release candidate](https://www.moonbitlang.com/blog/moonbit-1-0-rc), and its compiler takes bug fixes only. The MoonBit team targets February 18, 2027 for the full release with the stable core library. The RC announcement names `core/async` and `core/archive` as the two core packages whose APIs become stable in the 1.0 release.
 
-The team lists multithreading for CPU-heavy tasks as a priority after 1.0. This repository pins `1.0.0-rc1+3c0520448` in `toolchain.lock`. When the pin moves, `moon fix` applies the fixes the compiler proposes. It checks whether each fix still applies to the current file, and it applies a fix only when the backends that compile that file all propose it.
+The team lists multithreading for CPU-heavy tasks as a priority after 1.0. This repository pins `1.0.0-rc2+ca74ebe6d` in `toolchain.lock`. When the pin moves, `moon fix` applies the fixes the compiler proposes. It checks whether each fix still applies to the current file, and it applies a fix only when the backends that compile that file all propose it.
 
 The MoonBit documentation now calls `moon.pkg.json` a legacy format and uses `moon.pkg`. Selûne records the RC1 syntax rules in `docs/TOOLCHAIN-FACTS.md`.
 

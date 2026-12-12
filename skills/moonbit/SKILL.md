@@ -1,11 +1,11 @@
 ---
 name: moonbit
-description: Use when reading, writing, refactoring, testing, proving, or reviewing MoonBit 1.0 RC1 code (.mbt, .mbti, .mbtx, moon.mod, moon.pkg, moon.work) in Selûne or standalone MoonBit modules. Routes to compiler-first navigation, 1.0 RC1 syntax and manifests, testing and moon prove, runtime/FFI boundaries, and Selûne Warden gates.
+description: Use when reading, writing, refactoring, testing, proving, or reviewing MoonBit 1.0 RC2 code (.mbt, .mbti, .mbtx, moon.mod, moon.pkg, moon.work) in Selûne or standalone MoonBit modules. Routes to compiler-first navigation, 1.0 RC2 syntax and manifests, testing and moon prove, runtime/FFI boundaries, and Selûne Warden gates.
 ---
 
-# MoonBit 1.0 RC1 Development Skill
+# MoonBit 1.0 RC2 Development Skill
 
-Best-practice engineering guide for **MoonBit 1.0 RC1** (`moonc v1.0.0-rc1+3c0520448`, `moon 0.1.20261126`) in Selûne and standalone MoonBit repositories.
+Best-practice engineering guide for **MoonBit 1.0 RC2** (`moonc v1.0.0-rc2+ca74ebe6d`, `moon 0.1.20261207`) in Selûne and standalone MoonBit repositories.
 
 **Environment baseline:**
 ```bash

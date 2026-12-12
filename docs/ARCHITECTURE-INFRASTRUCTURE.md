@@ -26,8 +26,8 @@ This document provides the exact, code-verified **module & toolchain dependency 
   | SMT Backends        |  | + Lean 4.35.0 Kernel |  | Tree-sitter 0.26 |  | Python 3.14  |
   +---------------------+  +----------------------+  +------------------+  +--------------+
                                           |
-  [FOUNDATION LAYER — MoonBit 1.0 RC1 Standard Packages]
-                  moonbitlang/core (1.0.0-rc1)    moonbitlang/x@0.5.9
+  [FOUNDATION LAYER — MoonBit 1.0 RC2 Standard Packages]
+                  moonbitlang/core (1.0.0-rc2)    moonbitlang/x@0.5.9
                                     \                /
   -----------------------------------\--------------/--------------------------------------
   [TIER 1: ZERO-INTERNAL-DEP CORE LIBRARIES]

@@ -109,7 +109,7 @@ Library Plugin Adapters supply **version-pinned API references** so agents call 
 
 | Adapter ID | Library | Pin | Source Channel(s) |
 |---|---|---|---|
-| `lib:moonbit-core` | `moonbitlang/core` | `1.0.0-rc1+3c0520448` | `moon ide doc`, local `.mbti` |
+| `lib:moonbit-core` | `moonbitlang/core` | `1.0.0-rc2+ca74ebe6d` | `moon ide doc`, local `.mbti` |
 | `lib:moonbitlang-x` | `moonbitlang/x` | `0.5.9` (SHA-256 pinned) | `moon ide doc`, `.mooncakes/moonbitlang/x` |
 | `lib:threejs-r170` | `three` | `0.170.0` | `https://threejs.org/llms.txt`, `node_modules/@types/three` |
 | `lib:context7-mcp` | `context7` | per-query version pin | `mcp://context7/query-docs` |

@@ -1,8 +1,8 @@
-# MoonBit 1.0 RC1 Toolchain Facts (Empirically Verified)
+# MoonBit 1.0 RC2 Toolchain Facts (Empirically Verified)
 
 Verified: 2026-11-29 on `Linux aarch64` (`linux-aarch64`)
 Lock file: [`toolchain.lock`](../toolchain.lock)
-Canonical `ToolchainDigest`: `tc:sha256:aa72e41c3b2bd6ef01aebb74ff206243ca2c40a727584ba4f0fc35c446258931`
+Canonical `ToolchainDigest`: `tc:sha256:317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47`
 *(Previous digest before the 2026-12-11 R1 lock completion: `tc:sha256:ea963b821b50400d8baae74c56e76d0e992f46effd2a5faea9885e04ac8730b7`. Historical Wave-1 pre-solver digest prior to installing Z3 5.3.3, cvc5 1.4.2, Quint 0.35.0, Lean 4.35.0, and Veil 2.0: `tc:sha256:4c7b95c28c3b9dfe5e652470d93a2200485d2b70b56f278c61e6af34ea66fdeb`; pre-QG10 digest prior to removing the stale `platform.python` pin: `tc:sha256:87efd65580f2458f820b11e4438c47e16b0360236e11422cca2c0b9b32313a41`.)*
 
 ---
@@ -17,10 +17,10 @@ export LC_ALL=C TZ=UTC
 ```
 
 Measured `moon version --all`:
-- `moon`: `0.1.20261126 (ccd306a 2026-11-26)` (`~/.moon/bin/moon`)
-- `moonc`: `v1.0.0-rc1+3c0520448 (2026-11-26)` (`~/.moon/bin/moonc`)
-- `moonrun`: `0.1.20261126 (ccd306a 2026-11-26)` (`~/.moon/bin/moonrun`)
-- `moonbitlang/core`: `1.0.0-rc1+3c0520448` (`~/.moon/lib/core/moon.mod`)
+- `moon`: `0.1.20261207 (454d7df 2026-12-07)` (`~/.moon/bin/moon`)
+- `moonc`: `v1.0.0-rc2+ca74ebe6d (2026-12-04)` (`~/.moon/bin/moonc`)
+- `moonrun`: `0.1.20261207 (454d7df 2026-12-07)` (`~/.moon/bin/moonrun`)
+- `moonbitlang/core`: `1.0.0-rc2+ca74ebe6d` (`~/.moon/lib/core/moon.mod`)
 - `moonbitlang/x`: `0.5.9` (registry SHA-256 checksum `410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86`, cached in `~/.moon/registry/cache`)
 - Bundled binaries in `~/.moon/bin/`: `moon`, `moonc`, `moonc-prove`, `moon-ide`, `moon-lsp`, `mooninfo`, `moonfmt`, `moondoc`, `moonrun`, `moonx` (symlink -> `moon`), `mooncake`, `moon-wasm-opt`, `moon-cram`.
 

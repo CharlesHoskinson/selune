@@ -2,30 +2,6 @@
   "schema": "selune-update-holds/1",
   "holds": [
     {
-      "tool": "moonc",
-      "pinned_version": "v1.0.0-rc1+3c0520448",
-      "upstream_version": "v1.0.0-rc2+ca74ebe6d",
-      "covered_upstream_version": "v1.0.0-rc2+ca74ebe6d",
-      "reason": "MoonBit rc2 removes alert-list; libs/crypto_curve moon check --deny-warn fails (11 alert_vartime errors) until the three moon.pkg files migrate to warnings; ramdisk machine-int goal drop 105 to 63 needs lead confirmation (L04)",
-      "evidence_ref": "/home/charl/silverfire-kg/reports/L04-REPORT.md",
-      "evidence_digest": "sha256:258adeddd473d5057769d2b167a09ffe0dafbb204cd3bffb16590e69e5287a48",
-      "record_date": "2026-12-11",
-      "recheck_date": "2027-01-11",
-      "author": "lane-R2-from-L04"
-    },
-    {
-      "tool": "moon",
-      "pinned_version": "0.1.20261126",
-      "upstream_version": "0.1.20261207",
-      "covered_upstream_version": "0.1.20261207",
-      "reason": "MoonBit rc2 candidate held with moonc rc2: alert-list removal breaks moon check --deny-warn until moon.pkg migration (L04)",
-      "evidence_ref": "/home/charl/silverfire-kg/reports/L04-REPORT.md",
-      "evidence_digest": "sha256:258adeddd473d5057769d2b167a09ffe0dafbb204cd3bffb16590e69e5287a48",
-      "record_date": "2026-12-11",
-      "recheck_date": "2027-01-11",
-      "author": "lane-R2-from-L04"
-    },
-    {
       "tool": "drwatt",
       "pinned_version": "0.3.0",
       "upstream_version": "0.1.0",

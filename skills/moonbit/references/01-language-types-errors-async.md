@@ -1,6 +1,6 @@
 # MoonBit 1.0 RC1 Language, Type System, Errors, Stdlib, and Async
 
-Authoritative reference for MoonBit 1.0 RC1 (`moonc v1.0.0-rc1+3c0520448`) syntax, type modeling, traits, checked errors, stdlib idioms, and async rules.
+Authoritative reference for MoonBit 1.0 RC2 (`moonc v1.0.0-rc2+ca74ebe6d`) syntax, type modeling, traits, checked errors, stdlib idioms, and async rules.
 
 ---
 

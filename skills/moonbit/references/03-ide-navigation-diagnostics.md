@@ -1,6 +1,6 @@
 # `moon ide`, `moon-lsp`, Diagnostics, and Token-Cheap Code Intelligence
 
-Token-saving navigation hierarchy and compiler diagnostic reference for `moon 0.1.20261126` (`moon-ide`, `moon-lsp`).
+Token-saving navigation hierarchy and compiler diagnostic reference for `moon 0.1.20261207` (`moon-ide`, `moon-lsp`).
 
 ---
 

@@ -1,6 +1,6 @@
 ///|
 /// Pinned ToolchainDigest for the repository's canonical toolchain.lock.
-pub let pinned_toolchain_digest : String = "tc:sha256:aa72e41c3b2bd6ef01aebb74ff206243ca2c40a727584ba4f0fc35c446258931"
+pub let pinned_toolchain_digest : String = "tc:sha256:317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47"
 
 ///|
 /// Errors raised while parsing toolchain locks, ranges, or CLI outputs.
