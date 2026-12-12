@@ -13,7 +13,7 @@ Warden evaluates deterministic check families implemented in pure MoonBit (`libs
 | `WD-ATTR-002` | Attribution Leaks | `HIGH` | Standalone word-boundary model or vendor attribution token in deliverable files | `0` allowed |
 | `WD-MARS-001` | MARS `code_pin` Integrity | `HIGH` | File path referenced by a MARS `code_pin` does not exist on disk | `0` missing |
 | `WD-MARS-002` | MARS `code_pin` Integrity | `HIGH` | Live pure-MoonBit SHA-256 differs from pinned `code_pin` digest | `0` stale |
-| `WD-MARS-003` | MARS Vacuity Controls | `HIGH` | MARS ledger defines requirements (`> 0`) with zero `drop` negative controls | `drop >= 1` |
+| `WD-MARS-003` | MARS Vacuity Controls | `HIGH` | A `stubbed` row has more `WHERE` premises than `drop` lines (spec skill, MARS rows: each `WHERE p` has its own `drop p`) | `0` undropped premises |
 | `WD-DRIFT-001` | Formal Mirror Drift | `HIGH` | Implementation source mtime is newer than its mirrored `proofs/` kernel | `src <= mirror` |
 | `WD-MBTI-001` | Interface Staleness | `MEDIUM` | Library non-test `.mbt` source mtime is newer than `pkg.generated.mbti` | `src <= mbti` |
 | `WD-STALE-001` | Interface Staleness | `MEDIUM` | Expected derived `.mbti` or proof mirror file is absent | Must exist |
