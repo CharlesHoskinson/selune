@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  Latest release: <a href="https://github.com/CharlesHoskinson/selune/releases/tag/v0.6.0">v0.6.0</a> (<a href="docs/SELUNE-V060-RELEASE-NOTES.md">Starlight Depth</a>), with Jenevelle v5 PBR, 2D Parallax, and <a href="#silverfire">Silverfire</a>
+  Latest tagged release: <a href="https://github.com/CharlesHoskinson/selune/releases/tag/v0.6.0">v0.6.0</a> (<a href="docs/SELUNE-V060-RELEASE-NOTES.md">Starlight Depth</a>), with Jenevelle v5 PBR, 2D Parallax, and <a href="#silverfire">Silverfire</a>. The next release is v0.7.0; its notes are in <a href="docs/SELUNE-V070-RELEASE-NOTES.md">docs/SELUNE-V070-RELEASE-NOTES.md</a> and it is not tagged yet.
 </p>
 
 <p align="center">
@@ -58,7 +58,7 @@ Each evidence record carries one verdict from a fixed set of ten words, such as 
 
 A finished cell can also land through `./bin/selune cells land`. That command merges the cell's commit onto the branch with `git merge-tree` and runs the caller's validator command in a separate validation sandbox. It moves the branch only when that validator passed on the exact tree that lands.
 
-MARS 1.1 is Selûne's obligation language. In this tree the shipped compiler and file headers still say 1.0 (`mars 1.0`, `mars1`); the 1.1 grammar changes are pending in another work tree. An obligation module, such as `examples/hello-selune/obligations.mars`, states requirements and policies and records the evidence for each one. The command `./bin/selune mars check` checks a module with the native compiler in `libs/mars`.
+MARS is Selûne's obligation language. The compiler in this tree is `mars1 1.1.0` (`./bin/selune mars --version`, exit 0) and it accepts both `mars 1.0` and `mars 1.1` modules; its `--help` header still reads `MARS 1.0 CLI`, which is a help-text lag, not the version. Of the tracked ledgers, 26 start with `mars 1.0` and 4 start with `mars 1.1` (recomputed 2026-12-11). An obligation module, such as `examples/hello-selune/obligations.mars`, states requirements and policies and records the evidence for each one. The command `./bin/selune mars check` checks a module with the native compiler in `libs/mars`. The MARS 1.1 statement-status additions (source statuses `open`, `claimed` and `assumed` only, with `proved` and `refuted` computed, and a `mars migrate` codemod) land with lane R3 of the v0.7.0 release wave. They are present in the uncommitted working tree (`./bin/selune mars --help` lists `migrate`, exit 0) and await the lead's commit; do not write them into a ledger until the lead signals that R3 is committed.
 
 Typed edits, impact queries and replay run on the MoonBit toolchain. For Rust, TypeScript, Python and Go, a manifest in `plugins/language-adapters/` names the language server and the check and test commands. It also maps their results onto the ten verdicts. The command `./bin/selune init --target DIR --lang rust` validates the Rust manifest and writes a `.lsp.json` that points the agent at `rust-analyzer`. Every setup needs MoonBit `1.0.0-rc1+3c0520448`, pinned in `toolchain.lock`. The Quickstart installs it right after the clone.
 
@@ -356,7 +356,7 @@ Selûne applies the same normalization to MoonBit in `libs/identity` and splits 
 
 ### Edits that check their own premises: Zerolang
 
-[Zerolang](https://github.com/vercel-labs/zerolang) is a Vercel Labs language from May 2026 that calls itself "The Programming Language for Agents". Its architecture notes (`docs/articles/concepts/graph-architecture.md`) state the problem: most languages "make text the primary program database. That works for humans, but it is a poor interface for agents." An agent infers structure from text, makes a text edit and learns afterward whether it was valid, and the companion note on text edits lists "using stale file contents after another edit" among the failures.
+[Zerolang](https://github.com/vercel-labs/zerolang) is a Vercel Labs language from May 2026 that calls itself "The Programming Language for Agents". Its architecture notes (the file `docs/articles/concepts/graph-architecture.md` in the Zerolang repository, not in this repository) state the problem: most languages "make text the primary program database. That works for humans, but it is a poor interface for agents." An agent infers structure from text, makes a text edit and learns afterward whether it was valid, and the companion note on text edits lists "using stale file contents after another edit" among the failures.
 
 Zerolang stores the program as a graph in `zero.graph`, which the compiler reads, and treats `.0` text files as views for people. Agents change the program with `zero patch`, which takes typed operations (replace this body, set this field, rename this node) in place of line diffs. A patch can also carry guards that state what the agent believes the program looks like: a graph hash, node hashes, the old value of a field. The compiler checks the guards before it writes anything.
 
@@ -1184,7 +1184,7 @@ Every Silverfire claim carries one kind of evidence, and the evidence lattice ne
 
 [libs/formal_bridge](libs/formal_bridge/) ties bridge proofs to their fixtures and live production sources. Its checked-in `release-manifest.json` pins the SHA-256 of all 25 fixture targets (14 positive obligations, 6 negative controls and 5 external probes), the exact theorem types of the 4 positive Lean obligations, and `production_sources` SHA-256 digests for `fe9.mbt`, `mont.mbt`, `verify.mbt`, `sign.mbt` and `mbcrypto.c`. `./bin/selune formal verify --manifest ... --replay` replays all 20 obligations (`14/14` positive, `6/6` negative refuted, `16/16` unit/replay tests pass). LLVM-IR relational proofs (Z3 and cvc5) cover the C model fixture `silverfire_ct_kernels.c` at level `L2`; Lean kernel proofs reach `L3`.
 
-**Seven active MARS ledgers** hold `533` obligation rows with **`606/606` verified `code_pin` and receipt pins** across the platform, release, ECDSA, Cardano Conway ledger, multicore dispatch, local Wasm signing, and Jasmin Silverfire (`mars check --fresh` reports `0` diagnostics and `0` stale sources across all 7 ledgers, and `mars audit --fresh` verifies every proof row with live witness and drop controls). The 36 cryptographic hard gates (`CAG-01` to `CAG-36`, including hardened `CAG-17`/`19`/`20` and permanent Warden guards `WD-CAG-006`, `WD-API-001`, `WD-ERR-001`, and `WD-ARENA-001`) live in [docs/crypto-assurance/](docs/crypto-assurance/); `./bin/selune warden gate` passes with `0` CRITICAL, `0` HIGH, `36/36` CAG gates, `31/31` receipts, and `4/4` mirrors. The full-codebase knowledge graph ([graphify-out/](graphify-out/), `24,107` nodes / `48,156` edges / `1,255` communities) and unified `v0.4.0` typed platform ontology ([docs/architecture/selune-ontology.json](docs/architecture/selune-ontology.json), `255` nodes / `759` edges across 10 architectural planes) anchor cross-layer impact queries and architecture audits. Each release closes under the `bounded-audit` protocol in [docs/audit-governance/](docs/audit-governance/), where no review can waive a failing machine gate.
+**MARS ledgers in this tree:** 30 tracked `.mars` ledgers hold 1,655 obligation rows in total. On the rework run of 2026-12-11, 29 ledgers passed `./bin/selune mars check <ledger> --fresh` with `0` diagnostics and `0` stale sources (1,542 rows; each command exit 0), and one ledger failed: `openspec/changes/jenevelle-v5/obligations_v5.mars` (113 rows) reported `MARS-E057` errors because its live `moon prove` runs returned `failed` and `timeout`, and a repeat with `timeout 30` exited 124 (recomputed for v0.7.0, see [docs/SELUNE-V070-RELEASE-NOTES.md](docs/SELUNE-V070-RELEASE-NOTES.md)). No all-green ledger total is claimed for v0.7.0. The older `606/606` verified `code_pin` pin count was a v0.3.1-era total for seven active ledgers; a full pin recount needs `./bin/selune mars audit <ledger> --fresh` on every ledger and is NEEDS-RUN for v0.7.0, so no pin-parity total is claimed here. The 36 cryptographic hard gates (`CAG-01` to `CAG-36`, including hardened `CAG-17`/`19`/`20` and permanent Warden guards `WD-CAG-006`, `WD-API-001`, `WD-ERR-001`, and `WD-ARENA-001`) live in [docs/crypto-assurance/](docs/crypto-assurance/); `./bin/selune warden gate` passes with `0` CRITICAL, `0` HIGH, `36/36` CAG gates, `31/31` receipts, and `4/4` mirrors. The full-codebase knowledge graph ([graphify-out/](graphify-out/), `24,107` nodes / `48,156` edges / `1,255` communities; this folder stays a v0.6.0-era artifact for v0.7.0 and its counts are not v0.7.0 numbers) and unified `v0.4.0` typed platform ontology ([docs/architecture/selune-ontology.json](docs/architecture/selune-ontology.json), `255` nodes / `759` edges across 10 architectural planes) anchor cross-layer impact queries and architecture audits. Each release closes under the `bounded-audit` protocol in [docs/audit-governance/](docs/audit-governance/), where no review can waive a failing machine gate.
 
 ## The Cardano Conway ledger
 
@@ -1485,6 +1485,26 @@ The verifiers do not play the game, and they do not decode or play the audio fil
 ./bin/selune verify-mars-site
 ```
 
+## Shipped commands that the guides must name
+
+Every command below is in `./bin/selune help` (exit 0, recomputed 2026-12-11). A command that help does not list is not shipped, however often a design document proposes it.
+
+| Command | What it does |
+| --- | --- |
+| `./bin/selune doctor [--json]` | Probe Tier 0, 1 and 2 tools against `toolchain.lock` and the vendor pins. |
+| `./bin/selune update <scan\|candidate\|vet\|pin\|hold\|freshness\|validate-receipt>` | Update program (UPD-001 to UPD-010). The verb `scan` prints a read-only lag table. The other verbs are implemented by lane R2 in the uncommitted working tree (`./bin/selune update --help`, exit 0) and await the lead's commit. |
+| `./bin/selune setup-vendor [--verify-only]` | Fetch or verify the pinned third-party syntax vendor repositories. |
+| `./bin/selune mbti-refresh [--dry-run\|--check] [path...]` | Run `moon info` only on packages whose `pkg.generated.mbti` is stale. |
+| `./bin/selune tag-check [--workflow W] [SHA]` | Check that CI concluded with success and no skipped critical job before a tag. |
+| `./bin/selune verify-lean [--receipt FILE]` | Run the Lean and Veil build and its proof audit, and write a receipt. |
+| `./bin/selune spec-build [--receipt FILE]` | Build `spec/` under a memory cap and write the Veil import receipt the doctor reads. |
+| `./bin/selune halmos-lint [--json\|--strict] <paths...>` | Lint mathematical prose and diagram labels. |
+| `./bin/selune playtest-live [args...]` | Run the live browser, audio and fault harness for SelûneCraft. |
+| `./bin/selune docs [port]` | Serve the documentation site locally. It has no `sync-receipts` subcommand; that name occurs only in a proposal. |
+| `./bin/selune mars <subcommand>` | Run the MARS compiler. Its subcommands are `check`, `audit`, `freeze`, `migrate`, `prove`, `coverage`, `status`, `emit-graph`, `emit-lean`, `diff`, `apply`, `self-test`, `verify-checklist`, `derive-proof-policy`, `prove-receipt`, `verify-proof-receipt` and `diffo` (`./bin/selune mars --help`, exit 0). The `migrate` and `freeze` entries land with lane R3 in the uncommitted working tree. There is no `mars build` subcommand; `./bin/selune mars` builds the binary on first use. |
+
+The 50 library directories under `libs/` are listed by `ls -d libs/*/ | grep -v _build | wc -l` (exit 0; the `_build` output folder is not a library). Most of them have no package README, so this README and [docs/MARS.md](docs/MARS.md) are their only prose documentation; that gap is known and is not filled in v0.7.0.
+
 ## Reusable skills
 
 The [skills/](skills/) folder holds reusable engineering skills indexed in [skills/MANIFEST.json](skills/MANIFEST.json) and [skills/README.md](skills/README.md), and each one brings its own deterministic check:
@@ -1492,7 +1512,8 @@ The [skills/](skills/) folder holds reusable engineering skills indexed in [skil
 - `coordinator` ([skills/coordinator/SKILL.md](skills/coordinator/SKILL.md)): Spec-driven multi-cell coordination with typed gameplan schemas, DAG and POSIX path-prefix checks, Tick-0 Warden gating, `Q1` backfill, and `./bin/selune coordinator {init,lint,status,backfill,audit}`.
 - `moonbit` ([skills/moonbit/SKILL.md](skills/moonbit/SKILL.md)): MoonBit 1.0 RC1 compiler-first navigation, DSL manifests, testing, `moon prove`, runtime/FFI boundaries, and Warden hygiene.
 - `selunecraftqa` ([skills/selunecraftqa/SKILL.md](skills/selunecraftqa/SKILL.md)): SelûneCraft v3 9-suite visual, browser, 31-block/5-biome, live-mutant, and 59-GLB QA orchestrator gated by Warden `WD-SCQA-001`.
-- `mars-drafting` ([skills/mars-drafting/SKILL.md](skills/mars-drafting/SKILL.md)) drafts source-bound formal obligations and differential evidence.
+- The `bootstrap` skill ([skills/bootstrap/SKILL.md](skills/bootstrap/SKILL.md)) starts work from a fresh session. It asks for the cell count and the task, then runs preflight, arms the Warden, prepares cells and prints a ready report.
+- `mars-drafting` ([skills/mars-drafting/SKILL.md](skills/mars-drafting/SKILL.md)) drafts source-bound formal obligations and differential evidence. Its MARS 1.1 statement-status rules land with lane R3; re-check this entry when the lead signals that R3 is committed.
 - `spec` ([skills/spec/SKILL.md](skills/spec/SKILL.md)): EARS (`requirements.json`), OpenSpec changes, MARS obligation ledgers, and Quint/Lean/Veil proof chains.
 - `crypto-assurance` ([skills/crypto-assurance/SKILL.md](skills/crypto-assurance/SKILL.md)): The 36-gate cryptographic checklist, three-layer specification-to-binary ladder, and non-upgradable L0–L3 evidence lattice.
 - `halmos` ([skills/halmos/SKILL.md](skills/halmos/SKILL.md)): Mathematical exposition craft with the bundled pure-MoonBit `./bin/selune halmos-lint` checker.

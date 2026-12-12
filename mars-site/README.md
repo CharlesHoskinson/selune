@@ -1,6 +1,6 @@
-# MARS 1.0 site
+# MARS site
 
-This folder holds a static, single-page site for MARS 1.0. Its centerpiece is the Celestial Proof Orrery: a Three.js view of two real MARS modules, `token_escrow` and `selune_commit_queue`. The three rings are the three assurance levels. Each body is a row of the resolved obligation graph, and its color shows the audited state of that row.
+This folder holds a static, single-page site for MARS. The compiler that produces its graphs is `mars1 1.1.0` and accepts MARS 1.0 and 1.1 modules. Its centerpiece is the Celestial Proof Orrery: a Three.js view of two real MARS modules, `token_escrow` and `selune_commit_queue`. The three rings are the three assurance levels. Each body is a row of the resolved obligation graph, and its color shows the audited state of that row.
 
 Choose **Trace a source** to read its exact sentence and digest. Select a covering row to inspect its proof and follow its graph relationships. **Inspect release gaps** lists the rows that still need work. For example, SEL-005 has a covering row, but that row, QueueImplementation, still needs a proof that the MoonBit code preserves the model's invariants.
 

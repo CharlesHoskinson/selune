@@ -5,7 +5,7 @@ A self-contained MoonBit 1.0 RC1 starter that runs Selûne's core workflow in un
 - Checked MoonBit implementation (`counter.mbt`): a bounded escrow counter and an atomic transfer step with overflow-free 64-bit arithmetic and no external dependencies.
 - Formal `moon prove` contracts (`counter_spec.mbtp` + `moon.pkg` `proof_enabled = true`): SMT-verified bounds and conservation invariants under both the default `prelude_proof` and `prelude_proof_machine_int`.
 - Multi-target whitebox tests (`counter_wbtest.mbt`): pass on `wasm`, `native`, and `js` with `--deny-warn`.
-- Typed MARS 1.0 obligations (`obligations.mars`): machine-checked obligation signatures validated by the native MoonBit MARS 1.0 compiler (`./bin/selune mars`).
+- Typed MARS obligations (`obligations.mars`, a `mars 1.0` module): machine-checked obligation signatures validated by the native MoonBit MARS compiler (`mars1 1.1.0`, accepts `mars 1.0` and `mars 1.1`; `./bin/selune mars`).
 
 ## Run in 60 seconds
 
@@ -24,7 +24,7 @@ export LC_ALL=C TZ=UTC
 # 2. Discharge formal bounds & conservation proofs via moon prove (Why3 + Z3/CVC5)
 (cd examples/hello-selune && moon prove)
 
-# 3. Validate MARS 1.0 formal obligations (native MoonBit libs/mars compiler)
+# 3. Validate MARS formal obligations (native MoonBit libs/mars compiler, mars1 1.1.0)
 ./bin/selune mars check examples/hello-selune/obligations.mars --fresh
 ```
 

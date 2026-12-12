@@ -13,7 +13,7 @@ This file follows the Linux Foundation Agentic AI Foundation `AGENTS.md` standar
 ./bin/selune hello                          # Run 60-second starter (check, test, prove, MARS)
 ./bin/selune test [lib]                     # Run `moon test --frozen --deny-warn` on one or all libs/
 ./bin/selune prove [pkg]                    # Run `moon prove` (when Z3 or CVC5 is installed)
-./bin/selune mars check <file.mars> --fresh # Pure MoonBit 1.0 RC1 MARS obligation compiler
+./bin/selune mars check <file.mars> --fresh # Pure MoonBit 1.0 RC1 MARS obligation compiler (mars1 1.1.0; accepts mars 1.0 and 1.1)
 ./bin/selune mars self-test                 # Run native MoonBit MARS regression suite
 ./bin/selune wiki query "<topic>"           # Index-first query over optional llm-wiki/ + SIM.md
 ./bin/selune wiki lint                      # Deterministic wiki & SIM structural lint
@@ -30,7 +30,7 @@ scripts/selune-init.sh --target <dir> --lang <moonbit|rust|typescript|python|go>
 1. **Compiler facts before raw text grep.** Query `agentic` (or the stateless MCP server in `.mcp.json`) for `find`, `deps`, `dependents`, `impact`, and `evidence`, and pair with `moon ide` (`peek-def`, `find-references`, `rename`, `hover`, `outline`, `analyze`, `doc`) or the language's LSP in `.lsp.json`.
 2. **Staged, bounded context packs.** Start tasks with `agentic context build`, inspect `pack.authoritative`, `pack.flagged`, and `pack.unsupported`, then fetch detail lazily with `agentic context expand --pack <id> --handles <h...>`.
 3. **Typed edit plans with explicit read sets.** Propose structural changes (`Rename`, `ReplaceBody`, `ChangeSignature`, `ExtractFunction`, `AddDependency`, `RemoveDependency`, `ReplaceFileRegion`) via `agentic propose` carrying the exact `LogicalDefId` -> `InterfaceDigest`/`BodyDigest` read set, validate via `agentic validate` / `agentic status`, and land through `agentic commit`.
-4. **Pure MoonBit MARS 1.0 obligations.** Use `./bin/selune mars` (`libs/mars/`) to check, audit, emit Lean 4 / graph artifacts, diff, and verify checklists against formal requirements.
+4. **Pure MoonBit MARS obligations.** Use `./bin/selune mars` (`libs/mars/`, `mars1 1.1.0`, accepts `mars 1.0` and `mars 1.1`) to check, audit, emit Lean 4 / graph artifacts, diff, and verify checklists against formal requirements. The MARS 1.1 statement-status additions land with lane R3 of the v0.7.0 release wave, are present in the uncommitted working tree, and await the lead's commit.
 
 ## 3. Non-Negotiable Trust & Evidence Invariants
 

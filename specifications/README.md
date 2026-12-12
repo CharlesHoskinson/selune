@@ -27,7 +27,7 @@ for f in openspec/changes/selunecraft-e2e/specs/*/spec.md; do
   python3 -I "$SOFTWARE_FACTORY/skills/ears/scripts/ears_lint.py" --openspec --require-ids --strict "$f"
 done
 
-# MARS 1.0 obligation, pin and source coverage validation (native compiler in libs/mars)
+# MARS obligation, pin and source coverage validation (native compiler in libs/mars, mars1 1.1.0)
 ./bin/selune mars check spec/SELUNE.mars --fresh --format json
 ./bin/selune mars status spec/SELUNE.mars --json   # read uncovered_sources and stale_sources
 ./bin/selune mars audit spec/SELUNE.mars           # the only step that grants proof credit

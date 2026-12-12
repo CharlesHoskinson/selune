@@ -62,7 +62,7 @@ Key design choices documented in [effectui-port-analysis.md](../../openspec/chan
 - **v1 OpenSpec & EARS manifest (`SWB-001`–`SWB-028`):** `../../openspec/changes/selune-web/` ([proposal.md](../../openspec/changes/selune-web/proposal.md), [requirements.json](../../openspec/changes/selune-web/requirements.json), [tasks.md](../../openspec/changes/selune-web/tasks.md))
 - **v2 OpenSpec & EARS manifest (`SWB2-001`–`SWB2-030`):** `../../openspec/changes/selune-web-v2/` ([proposal.md](../../openspec/changes/selune-web-v2/proposal.md), [requirements.json](../../openspec/changes/selune-web-v2/requirements.json), [tasks.md](../../openspec/changes/selune-web-v2/tasks.md)) — OpenSpec strict validation clean (`valid: true`, `0` issues).
 - **2D Parallax OpenSpec, EARS manifest & guide (`SWBP-001`–`SWBP-046`):** `../../openspec/changes/jenevelle-parallax-2d/` ([proposal.md](../../openspec/changes/jenevelle-parallax-2d/proposal.md), [design.md](../../openspec/changes/jenevelle-parallax-2d/design.md), [requirements.json](../../openspec/changes/jenevelle-parallax-2d/requirements.json), [obligations_parallax.mars](../../openspec/changes/jenevelle-parallax-2d/obligations_parallax.mars)), [JENEVELLE-PARALLAX-2D-GUIDE.md](../../docs/JENEVELLE-PARALLAX-2D-GUIDE.md).
-- **MARS 1.0 obligation ledgers:**
+- **MARS obligation ledgers** (checked by `mars1 1.1.0`, which accepts `mars 1.0` and `mars 1.1`):
   - v1: [obligations.mars](obligations.mars) (`module Jenevelle`, `38` rows: `1` constants block, `9/9` proved `x-moonprove` pure-Int arithmetic kernels, and `28` behavioral EARS rows tracked honestly as `status open` / `role gap`).
   - v2: [obligations_v2.mars](obligations_v2.mars) (`module JenevelleV2`, `35` rows: `5/5` proved `x-moonprove` pure-Int arithmetic kernels and `30/30` mapped v2 behavioral EARS rows tracked honestly as `status open` / `role gap`, with `mars check` `diagnostics=0`, `coverage=30/30`, and `audit: OK JenevelleV2`).
 - **In-source SMT kernels (`moon prove`):** [proofs/web_prove.mbt](proofs/web_prove.mbt) (`9` v1 goals) and [proofs/web_v2_prove.mbt](proofs/web_v2_prove.mbt) (`5` v2 goals) — `14/14` goals proved on default and `prelude_proof_machine_int` preludes with `.mlw` audit `bad=0` and `user_axioms=0`.
@@ -73,7 +73,7 @@ Key design choices documented in [effectui-port-analysis.md](../../openspec/chan
 # OpenSpec strict validation (from repo root)
 npx -y @fission-ai/openspec@2.2.0 validate selune-web-v2 --strict --json
 
-# MARS 1.0 check, coverage, and audit (from repo root)
+# MARS check, coverage, and audit (from repo root)
 ./bin/selune mars check libs/jenevelle/obligations_v2.mars --fresh
 ./bin/selune mars coverage libs/jenevelle/obligations_v2.mars
 ./bin/selune mars audit libs/jenevelle/obligations_v2.mars

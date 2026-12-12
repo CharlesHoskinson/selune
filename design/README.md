@@ -29,8 +29,8 @@ This directory is the canonical location of Selûne's visual identity, design to
 
 ## Related interactive surfaces and knowledge layer
 
-- Interactive MARS 1.0 3D orrery (`mars-site/`): [`mars-site/index.html`](../mars-site/index.html) is the Three.js Celestial Proof Orrery, built on Selûne Design Language v2 tokens (`tokens.css`, Astral Midnight & Celestial Vellum). It draws MARS 1.0 obligation graphs, Quint/Veil/Lean assurance tiers, and SHA-256 staleness detection offline.
-- Compiled knowledge base and SIM (`llm-wiki/`): [`llm-wiki/wiki/index.md`](../llm-wiki/wiki/index.md), [`llm-wiki/SIM.md`](../llm-wiki/SIM.md), and [`docs/WIKI-LLM-WORKFLOW.md`](../docs/WIKI-LLM-WORKFLOW.md) hold the optional, fail-open Karpathy-style compiled wiki and Self-Improvement Memory (`wcag-contrast-drift`, `stale-metric-drift`, `moon-mod-manifest-syntax`, `veil-mc-state-explosion`), exposed read-only via `libs/knowledge/wiki.mbt`, `./bin/selune wiki`, and MCP `agentic_wiki_*`.
+- Interactive MARS 3D orrery (`mars-site/`): [`mars-site/index.html`](../mars-site/index.html) is the Three.js Celestial Proof Orrery, built on Selûne Design Language v2 tokens (`tokens.css`, Astral Midnight & Celestial Vellum). It draws MARS obligation graphs, Quint/Veil/Lean assurance tiers, and SHA-256 staleness detection offline.
+- Compiled knowledge base and SIM (`llm-wiki/`): [`llm-wiki/wiki/index.md`](../llm-wiki/wiki/index.md), [`llm-wiki/SIM.md`](../llm-wiki/SIM.md), and [`docs/WIKI-LLM-WORKFLOW.md`](../docs/WIKI-LLM-WORKFLOW.md) hold the optional, fail-open Karpathy-style compiled wiki and Self-Improvement Memory (`wcag-contrast-drift`, `stale-metric-drift`, `moon-mod-manifest-syntax`, `veil-mc-state-explosion`), exposed read-only via `libs/knowledge/knowledge.mbt`, `./bin/selune wiki`, and MCP `agentic_wiki_*`.
 - SelûneCraft launcher (`games/selunecraft/`): [`games/selunecraft/index.html`](../games/selunecraft/index.html) and [`games/selunecraft/play.sh`](../games/selunecraft/play.sh) are the zero-install HTML website and launcher for the pure MoonBit 1.0 RC1 Wasm-GC / WebGL2 voxel game.
 
 ## Five-pillar technical convergence plates (`art/five-pillars/`)
