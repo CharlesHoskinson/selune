@@ -56,7 +56,7 @@ At the start of every multi-cell or long engineering session, launch one persist
 
 1. Run `./bin/selune warden init` to ensure `docs/warden/WARDEN-LOG.md` exists (append-safe; never overwrites prior entries) and obtain the canonical session-start brief.
 2. Start a persistent read-only Warden observer on a 5-minute schedule running `./bin/selune warden tick --json` (or `--append` to log deltas to `docs/warden/WARDEN-LOG.md`).
-3. Escalate any `CRITICAL` or `HIGH` finding (zero-Python leaks, attribution leaks, stale MARS `code_pin`s, `drop=0` vacuity, proof-mirror drift, host `STOP` or `/mnt/ai-scratch >= 80%`) to the coordinator immediately.
+3. Escalate any `CRITICAL` or `HIGH` finding (zero-Python leaks, attribution leaks, stale MARS `code_pin`s, a `stubbed` MARS row with a `WHERE` premise that has no `drop`, proof-mirror drift, host `STOP` or `/mnt/ai-scratch >= 80%`) to the coordinator immediately.
 4. Run `./bin/selune warden gate` before session freeze and promote recurring workflow fixes into `llm-wiki/SIM.md`. Full workflows: [`skills/warden/SKILL.md`](skills/warden/SKILL.md) and [`skills/coordinator/SKILL.md`](skills/coordinator/SKILL.md) (`./bin/selune coordinator {init,lint,status,backfill,audit}`).
 
 ## 6. Key Files & Extensibility

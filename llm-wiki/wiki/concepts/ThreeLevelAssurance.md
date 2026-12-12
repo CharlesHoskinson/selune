@@ -17,7 +17,7 @@ Three-Level Assurance structures verification in Selune into three complementary
 ## Non-Vacuity and Refinement Discipline
 
 - Model invariants alone never close implementation rows in [[MarsObligationCompiler]]; the author must prove the refinement relation between the running program and the model.
-- Every stubbed MARS requirement carries non-vacuity `witness` and `drop` controls so vacuous implications cannot masquerade as strong guarantees.
+- Every stubbed MARS requirement carries a non-vacuity `witness` and its own `drop` for each `WHERE` premise so vacuous implications cannot masquerade as strong guarantees.
 - Explicitly documents remaining gaps, such as the 1 open implementation refinement row in `selune_commit_queue` and 3 owed journal obligations in `token_escrow` (see [[mars-next-summary]]).
 
 ## Related Pages

@@ -111,9 +111,9 @@
   },
   "optimization_cell_pin_drift_count": {
     "collector": null,
-    "reason": "Measured by ./bin/selune warden tick (WD-DRIFT-001 proof-mirror mtime lag, WD-MARS-001 stale code_pin or evidence digests, WD-MARS-003 drop=0 ledgers) and ./bin/selune mars check after optimization cells complete",
+    "reason": "Measured by ./bin/selune warden tick (WD-DRIFT-001 proof-mirror mtime lag, WD-MARS-001 stale code_pin or evidence digests, WD-MARS-003 stubbed rows with a WHERE premise that has no drop) and ./bin/selune mars check after optimization cells complete",
     "unit": "count",
-    "description": "Count of stale formal proof mirrors, drifted MARS code_pin or evidence digests, and missing drop negative-control ledgers remaining after optimization cell handoffs"
+    "description": "Count of stale formal proof mirrors, drifted MARS code_pin or evidence digests, and stubbed MARS rows with an undropped WHERE premise remaining after optimization cell handoffs"
   },
   "wave_scratch_cap_violations": {
     "collector": null,
