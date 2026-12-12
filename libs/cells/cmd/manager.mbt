@@ -1564,18 +1564,37 @@ fn resolve_moon_home(explicit : String?) -> String? {
 ///|
 fn resolve_ro_binds(
   raw_binds : Array[String],
+  root_dir~ : String,
   cell_path~ : String,
   hub_path~ : String,
 ) -> Result[Array[String], HostError] {
   let out : Array[String] = []
   let h = home_dir()
+  let real_root = host_realpath(root_dir).unwrap_or(root_dir)
+  let real_cell = host_realpath(cell_path).unwrap_or(cell_path)
+  let real_hub = host_realpath(hub_path).unwrap_or(hub_path)
+  let real_home = if h.length() > 0 { host_realpath(h).unwrap_or(h) } else { "" }
   for b in raw_binds {
-    let clean = match @cells.validate_extra_ro_bind(b, cell_path~, hub_path~, home_dir=h) {
+    let clean = match @cells.validate_extra_ro_bind(b, root_dir~, cell_path~, hub_path~, home_dir=h) {
       Ok(p) => p
       Err(e) => return Err(InvalidPath(cell_err_to_string(e)))
     }
     if !path_exists(clean) {
       return Err(InvalidPath("ro-bind path does not exist: " + clean))
+    }
+    let real_b = match host_realpath(clean) {
+      Some(rp) => rp
+      None => return Err(InvalidPath("ro-bind realpath failed: " + clean))
+    }
+    match @cells.validate_extra_ro_bind(
+      real_b,
+      root_dir=real_root,
+      cell_path=real_cell,
+      hub_path=real_hub,
+      home_dir=real_home,
+    ) {
+      Ok(_) => ()
+      Err(e) => return Err(InvalidPath("resolved " + cell_err_to_string(e)))
     }
     out.push(clean)
   }
@@ -1585,19 +1604,38 @@ fn resolve_ro_binds(
 ///|
 fn resolve_elan_home(
   explicit : String?,
+  root_dir~ : String,
   cell_path~ : String,
   hub_path~ : String,
 ) -> Result[String?, HostError] {
   match explicit {
     Some(e) if e.length() > 0 => {
-      let clean = match @cells.validate_extra_ro_bind(e, cell_path~, hub_path~, home_dir=home_dir()) {
+      let h = home_dir()
+      let real_root = host_realpath(root_dir).unwrap_or(root_dir)
+      let real_cell = host_realpath(cell_path).unwrap_or(cell_path)
+      let real_hub = host_realpath(hub_path).unwrap_or(hub_path)
+      let real_home = if h.length() > 0 { host_realpath(h).unwrap_or(h) } else { "" }
+      let clean = match @cells.validate_extra_ro_bind(e, root_dir~, cell_path~, hub_path~, home_dir=h) {
         Ok(p) => p
         Err(err) => return Err(InvalidPath(cell_err_to_string(err)))
       }
       if !path_is_dir(clean) {
         return Err(InvalidPath("elan-home directory does not exist: " + clean))
       }
-      Ok(Some(clean))
+      let real_e = match host_realpath(clean) {
+        Some(rp) => rp
+        None => return Err(InvalidPath("elan-home realpath failed: " + clean))
+      }
+      match @cells.validate_extra_ro_bind(
+        real_e,
+        root_dir=real_root,
+        cell_path=real_cell,
+        hub_path=real_hub,
+        home_dir=real_home,
+      ) {
+        Ok(_) => Ok(Some(clean))
+        Err(err) => Err(InvalidPath("resolved " + cell_err_to_string(err)))
+      }
     }
     _ => Ok(None)
   }
@@ -1750,11 +1788,11 @@ fn WorktreeCellsManager::run_supervised_cell(
     Ok(None) => return Err(CellErr("cell not found: " + cell_id))
     Err(e) => return Err(e)
   }
-  let resolved_binds = match resolve_ro_binds(extra_ro_binds, cell_path=init_rec.path, hub_path=self.hub_path) {
+  let resolved_binds = match resolve_ro_binds(extra_ro_binds, root_dir=self.root_dir, cell_path=init_rec.path, hub_path=self.hub_path) {
     Ok(bs) => bs
     Err(e) => return Err(e)
   }
-  let resolved_elan = match resolve_elan_home(elan_home, cell_path=init_rec.path, hub_path=self.hub_path) {
+  let resolved_elan = match resolve_elan_home(elan_home, root_dir=self.root_dir, cell_path=init_rec.path, hub_path=self.hub_path) {
     Ok(eh) => eh
     Err(e) => return Err(e)
   }
@@ -3750,8 +3788,8 @@ fn WorktreeCellsManager::validate_commit_in_pool(
                     )
                 }
               } else {
-                let resolved_binds_res = resolve_ro_binds(extra_ro_binds, cell_path=slot_path, hub_path=self.hub_path)
-                let resolved_elan_res = resolve_elan_home(elan_home, cell_path=slot_path, hub_path=self.hub_path)
+                let resolved_binds_res = resolve_ro_binds(extra_ro_binds, root_dir=self.root_dir, cell_path=slot_path, hub_path=self.hub_path)
+                let resolved_elan_res = resolve_elan_home(elan_home, root_dir=self.root_dir, cell_path=slot_path, hub_path=self.hub_path)
                 match (resolved_binds_res, resolved_elan_res) {
                   (Err(e), _) => Err(e)
                   (_, Err(e)) => Err(e)

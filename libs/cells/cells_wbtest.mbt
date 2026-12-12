@@ -1331,7 +1331,7 @@ test "v071_sandbox_elan_home_and_extra_ro_binds_hermetic" {
 
   // validate_extra_ro_bind positive and negative controls
   assert_eq(
-    validate_extra_ro_bind("/home/tester/corpus/", cell_path="/lab/cells/c1", hub_path="/lab/hub.git", home_dir="/home/tester"),
+    validate_extra_ro_bind("/home/tester/corpus/", root_dir="/lab", cell_path="/lab/cells/c1", hub_path="/lab/hub.git", home_dir="/home/tester"),
     Ok("/home/tester/corpus"),
   )
   assert_true(validate_extra_ro_bind("relative/path") is Err(InvalidPath(_)))
@@ -1341,6 +1341,9 @@ test "v071_sandbox_elan_home_and_extra_ro_binds_hermetic" {
   assert_true(validate_extra_ro_bind("/home/tester/.ssh") is Err(InvalidPath(_)))
   assert_true(validate_extra_ro_bind("/home/tester/.config/foo") is Err(InvalidPath(_)))
   assert_true(validate_extra_ro_bind("/home/tester", home_dir="/home/tester") is Err(InvalidPath(_)))
+  assert_true(validate_extra_ro_bind("/home", home_dir="/home/tester") is Err(InvalidPath(_)))
+  assert_true(validate_extra_ro_bind("/lab", root_dir="/lab") is Err(InvalidPath(_)))
+  assert_true(validate_extra_ro_bind("/lab/cells/sibling", root_dir="/lab") is Err(InvalidPath(_)))
   assert_true(validate_extra_ro_bind("/lab/cells", cell_path="/lab/cells/c1") is Err(InvalidPath(_)))
   assert_true(validate_extra_ro_bind("/lab/cells/c1/sub", cell_path="/lab/cells/c1") is Err(InvalidPath(_)))
   assert_true(validate_extra_ro_bind("/lab/hub.git", hub_path="/lab/hub.git") is Err(InvalidPath(_)))

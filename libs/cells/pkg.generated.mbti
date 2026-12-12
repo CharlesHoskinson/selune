@@ -96,7 +96,7 @@ pub fn validate_direct_systemd_run_argv(Array[String]) -> Result[Unit, CellError
 
 pub fn validate_direct_systemd_run_command(String) -> Result[Unit, CellError]
 
-pub fn validate_extra_ro_bind(String, cell_path? : String, hub_path? : String, home_dir? : String) -> Result[String, CellError]
+pub fn validate_extra_ro_bind(String, root_dir? : String, cell_path? : String, hub_path? : String, home_dir? : String) -> Result[String, CellError]
 
 pub fn validate_rm_command(String) -> Result[Unit, CellError]
 

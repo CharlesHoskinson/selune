@@ -228,7 +228,7 @@ test "gap23_cli_land_batch_emits_frozen_batch_receipt_and_lands_ordered_candidat
     ignore(host_rm_rf(lab))
   }
   let mgr = WorktreeCellsManager::new(lab)
-  ignore(mgr.init_hub(author_name=Some("Selune Test"), author_email=Some("test@selune.local")).unwrap())
+  ignore(mgr.init_hub().unwrap())
   let base = seed_hub_files(mgr, [
     ("a.mbt", "pub fn a() -> Int { 0 }\n"),
     ("b.mbt", "pub fn b() -> Int { 0 }\n"),
@@ -678,7 +678,7 @@ test "dogfood_f3_sandbox_auto_binds_moon_home_and_prepends_path" {
   }
   let root = path_join(lab, "hub-root")
   let mgr = WorktreeCellsManager::new(root)
-  ignore(mgr.init_hub(author_name=Some("Selune Test"), author_email=Some("test@selune.local")).unwrap())
+  ignore(mgr.init_hub().unwrap())
   let base = seed_hub_files(mgr, [("lib.mbt", "pub fn m() -> Int { 1 }\n")]).unwrap()
   let c1 = mgr.create_cell(task="df3-moon-path", base=Some(base)).unwrap()
 
@@ -808,7 +808,7 @@ test "dogfood_f5_allow_mbti_theirs_resolves_mbti_only_conflicts_and_rejects_sour
     ignore(host_rm_rf(lab))
   }
   let mgr = WorktreeCellsManager::new(lab)
-  ignore(mgr.init_hub(author_name=Some("Selune Test"), author_email=Some("test@selune.local")).unwrap())
+  ignore(mgr.init_hub().unwrap())
   let base = seed_hub_files(mgr, [
     ("a.mbt", "pub fn a() -> Int { 0 }\n"),
     ("b.mbt", "pub fn b() -> Int { 0 }\n"),
@@ -1201,13 +1201,43 @@ test "v071_cli_ro_bind_elan_home_and_no_submit_keeps_running_on_nonzero_exit" {
   ignore(mgr.init_hub(author_name=Some("Selune Test"), author_email=Some("test@selune.local")).unwrap())
   let base = seed_hub_files(mgr, [("lib.txt", "v1\n")]).unwrap()
   let c1 = mgr.create_cell(task="v071-ro-iter", base=Some(base)).unwrap()
+  let c2 = mgr.create_cell(task="v071-sibling", base=Some(base)).unwrap()
 
-  // Reject forbidden / nonexistent ro-bind paths before launch
+  // Symlink escape attempts targeting hub.git and sibling cell MUST be rejected on resolved realpath
+  let sym_hub = path_join(lab, "sym-to-hub")
+  let sym_sib = path_join(lab, "sym-to-sib")
+  let sym_home = path_join(lab, "sym-to-home")
+  ignore(run_cmd(["ln", "-s", mgr.hub_path, sym_hub]))
+  ignore(run_cmd(["ln", "-s", c2.path, sym_sib]))
+  ignore(run_cmd(["ln", "-s", home_dir(), sym_home]))
+
+  // Reject forbidden / nonexistent / overlapping / symlink-escape ro-bind paths before launch
   assert_true(
     mgr.run_supervised_cell(c1.cell, ["true"], auto_submit=false, extra_ro_binds=["/nonexistent/path/xyz"]) is Err(_),
   )
   assert_true(
     mgr.run_supervised_cell(c1.cell, ["true"], auto_submit=false, extra_ro_binds=[c1.path]) is Err(_),
+  )
+  assert_true(
+    mgr.run_supervised_cell(c1.cell, ["true"], auto_submit=false, extra_ro_binds=[c2.path]) is Err(_),
+  )
+  assert_true(
+    mgr.run_supervised_cell(c1.cell, ["true"], auto_submit=false, extra_ro_binds=[root]) is Err(_),
+  )
+  assert_true(
+    mgr.run_supervised_cell(c1.cell, ["true"], auto_submit=false, extra_ro_binds=[lab]) is Err(_),
+  )
+  assert_true(
+    mgr.run_supervised_cell(c1.cell, ["true"], auto_submit=false, extra_ro_binds=[sym_hub]) is Err(_),
+  )
+  assert_true(
+    mgr.run_supervised_cell(c1.cell, ["true"], auto_submit=false, extra_ro_binds=[sym_sib]) is Err(_),
+  )
+  assert_true(
+    mgr.run_supervised_cell(c1.cell, ["true"], auto_submit=false, extra_ro_binds=[sym_home]) is Err(_),
+  )
+  assert_true(
+    mgr.run_supervised_cell(c1.cell, ["true"], auto_submit=false, extra_ro_binds=["/home"]) is Err(_),
   )
 
   // Non-zero exit under --no-submit MUST keep cell `running`, NOT `abandoned`

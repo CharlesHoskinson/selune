@@ -498,10 +498,12 @@ fn paths_overlap(a : String, b : String) -> Bool {
 
 ///|
 /// Validate an operator-requested read-only bind path for cell or validation sandboxes.
-/// Rejects relative paths, root `/`, `.`/`..` segments, credential paths, `$HOME` itself,
-/// and any path overlapping the active cell worktree or hub directory.
+/// Rejects relative paths, root `/`, `.`/`..` segments (before normalising), credential paths,
+/// `$HOME` itself and any ancestor of `$HOME` (e.g. `/home`, `/`), and any path overlapping
+/// the cells `--root` (hub, cells dir, sibling cells), the active cell worktree, or hub directory.
 pub fn validate_extra_ro_bind(
   path : String,
+  root_dir? : String = "",
   cell_path? : String = "",
   hub_path? : String = "",
   home_dir? : String = "",
@@ -520,8 +522,12 @@ pub fn validate_extra_ro_bind(
     return Err(InvalidPath("ro-bind forbids credential mount: " + clean))
   }
   let clean_home = trim_trailing_slash(home_dir)
-  if clean_home.length() > 0 && clean == clean_home {
-    return Err(InvalidPath("ro-bind forbids mounting HOME directory directly: " + clean))
+  if clean_home.length() > 0 &&
+    (clean == clean_home || clean_home.has_prefix(clean + "/")) {
+    return Err(InvalidPath("ro-bind forbids mounting HOME or an ancestor of HOME: " + clean))
+  }
+  if root_dir.length() > 0 && paths_overlap(clean, root_dir) {
+    return Err(InvalidPath("ro-bind overlaps cells root: " + clean))
   }
   if cell_path.length() > 0 && paths_overlap(clean, cell_path) {
     return Err(InvalidPath("ro-bind overlaps cell worktree: " + clean))
