@@ -42,7 +42,7 @@ fn count_self_test_steps(
   fixtures_obj : Map[String, Json],
   with_checklist : Bool,
 ) -> Int {
-  let mut total = if fixtures_obj.get("differential_examples") is Some(True) { 10 } else { 9 } // M1, M2, M3, M4, M5, M6&M11, M7, M8, M9&M10
+  let mut total = if fixtures_obj.get("differential_examples") is Some(True) { 11 } else { 10 } // M1, M2, M3, M4, M5, M6&M11, M7, M8, M9&M10, Lean runtime catalogs
   match fixtures_obj.get("examples") {
     Some(Array(xs)) =>
       for ex in xs {
@@ -1765,6 +1765,125 @@ fn verify_m1_to_m11_regressions(
 }
 
 ///|
+/// Lean runtime trust catalogs under mars-next/lib: each file parses, and the
+/// Lean 4.36.0 catalog, imported by sha256 pin, passes a live audit (MarsAudit
+/// validates every budget entry against the Lean 4.36.0 environment). A copy
+/// with one hook name that does not exist must fail the same audit.
+fn verify_lean_runtime_catalogs(
+  repo_root : String,
+  compiler_exe : String?,
+  verbose : Bool,
+  step_cur : Ref[Int],
+  total_steps : Int,
+) -> Result[Unit, String] {
+  log_self_test_step(
+    verbose,
+    step_cur,
+    total_steps,
+    "Lean runtime catalogs: 4.35.0 and 4.36.0 parse; 4.36.0 import audits",
+  )
+  let lib = repo_root + "/mars-next/lib/"
+  for name in ["LeanRuntime-v4.35.0.mars", "LeanRuntime-v4.36.0.mars"] {
+    let (rc, out, err) = run_mars_tool(compiler_exe, repo_root, [
+      "check",
+      lib + name,
+      "--fresh",
+      "--json",
+    ])
+    guard rc == 0 &&
+      parse_json_or_null(out) is Object(o) &&
+      o.get("ok") == Some(Json::boolean(true)) else {
+      return Err("catalog " + name + " failed check: " + out + err)
+    }
+  }
+  let cat_src = @fs.read_file_to_string(lib + "LeanRuntime-v4.36.0.mars") catch {
+    _ => return Err("cannot read LeanRuntime-v4.36.0.mars")
+  }
+  guard cat_src.contains("module LeanRuntimeCatalog version 4.36.0\n") &&
+    !cat_src.contains("flag axiom") else {
+    return Err("LeanRuntime-v4.36.0.mars: wrong module version or an axiom row")
+  }
+  let tmp = match host_mkdtemp("mars-mbt-leanrt-") {
+    Some(d) => d
+    None => return Err("failed to create temp sandbox directory")
+  }
+  fn fail_cleanup(msg : String) -> Result[Unit, String] {
+    host_rm_rf(tmp)
+    Err(msg)
+  }
+  let proof_src = "theorem count_moves (n : Nat) : Nat.succ n ≠ n := Nat.succ_ne_self n\n"
+  match write_text_checked(tmp + "/P.lean", proof_src) {
+    Ok(_) => ()
+    Err(e) => return fail_cleanup("LeanRuntime: " + e)
+  }
+  let proof_sha = sha256_bytes_hex(@utf8.encode(proof_src))
+  fn make_use(cat_file : String, cat_sha : String) -> String {
+    "mars 1.0\nmodule Use version 1.0.0\n" +
+    "import rt from \"" +
+    cat_file +
+    "\" sha256 \"" +
+    cat_sha +
+    "\"\n" +
+    "lean-import P from \"P.lean\" sha256 \"" +
+    proof_sha +
+    "\"\n" +
+    "requirement CountMoves:\n  status stubbed\n  trust rt.LeanRuntime\n  priority MUST\n" +
+    "  scope implementation\n  subject n : `Nat`\n" +
+    "  THE `nextCount` SHALL PROVE `Nat.succ n ≠ n`\n" +
+    "  trivial \"Fixture checks declaration binding.\"\n" +
+    "  proof lean `count_moves`\nend\n"
+  }
+  let bad_src = cat_src.replace(
+    old="  flag extern `mixHash`\n",
+    new="  flag extern `mixHash`\n  flag extern `Nat.noSuchHook`\n",
+  )
+  if bad_src == cat_src {
+    return fail_cleanup("LeanRuntime: negative control edit did not apply")
+  }
+  for pair in [("cat.mars", cat_src, true), ("bad.mars", bad_src, false)] {
+    let (cat_file, src, expect_ok) = pair
+    match write_text_checked(tmp + "/" + cat_file, src) {
+      Ok(_) => ()
+      Err(e) => return fail_cleanup("LeanRuntime: " + e)
+    }
+    let use_f = tmp + "/use-" + cat_file
+    match
+      write_text_checked(
+        use_f,
+        make_use(cat_file, sha256_bytes_hex(@utf8.encode(src))),
+      ) {
+      Ok(_) => ()
+      Err(e) => return fail_cleanup("LeanRuntime: " + e)
+    }
+    let (rc, out, err) = run_mars_tool(compiler_exe, tmp, [
+      "status", use_f, "--json", "--audit",
+    ])
+    if expect_ok {
+      guard rc == 0 &&
+        parse_json_or_null(out) is Object(sm) &&
+        sm.get("release_ready") == Some(Json::boolean(true)) &&
+        sm.get("closure") is Some(Object(cm)) &&
+        str_sets_equal(json_str_list(cm, "unconditional"), ["CountMoves"]) else {
+        return fail_cleanup(
+          "LeanRuntime: audit with the 4.36.0 catalog failed: " + out + err,
+        )
+      }
+    } else if rc == 0 || !out.contains("missing declaration Nat.noSuchHook") {
+      return fail_cleanup(
+        "LeanRuntime: catalog with a missing hook was not rejected: " + out + err,
+      )
+    }
+  }
+  log_self_test_line(
+    verbose,
+    "[PASS] Lean runtime catalogs parse; the pinned 4.36.0 import passes audit and a missing hook is rejected",
+  )
+  host_rm_rf(tmp)
+  Ok(())
+}
+
+
+///|
 /// Permanent Lean 4.36 ctorIdx trust controls (`libs/mars/lean/tests/`): the positive
 /// Bool/List/Option case must pass with no trust budget, and every negative control
 /// (auditor `single` and deny cases, a one-constructor type with a compiler-shaped
@@ -1952,6 +2071,13 @@ fn run_self_test(
     Err(e) => return Err(e)
   }
   match verify_ctoridx_controls(repo_root, verbose) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  match
+    verify_lean_runtime_catalogs(
+      repo_root, compiler_exe, verbose, step_cur, total_steps,
+    ) {
     Ok(_) => ()
     Err(e) => return Err(e)
   }

@@ -1,0 +1,36 @@
+Lean 4.36.0 runtime catalog check: mars-next/lib/LeanRuntime-v4.36.0.mars
+Toolchain: leanprover/lean4:v4.36.0
+Version line: Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)
+Command: elan run leanprover/lean4:v4.36.0 lean LeanRuntime436Check.lean
+Imports: Lean, Std only (no Mathlib).
+Predicate per row: the one MarsAudit.checkBudget applies (extern: isExtern;
+implemented_by: Compiler.getImplementedBy?; unsafe: ConstantInfo.isUnsafe),
+name parsed with String.toName, module root in Init, Std or Lean, no safe axiom.
+
+Candidates: 92 (77 rows of LeanRuntime-v4.35.0.mars + 15 new names from the
+complete 4.36.0 audit output of the two downstream ledgers).
+Result: 92 accepted, 0 rejected. Catalog rows: 92.
+New relative to 4.35.0: 15
+  extern Int.divExact
+  extern Int.tdiv
+  extern Int.tmod
+  extern Nat.divExact
+  extern Nat.log2
+  extern Nat.powMod
+  extern Nat.powMod._unary
+  extern Nat.shiftLeft
+  extern UInt8.decEq
+  extern UInt8.decLe
+  extern UInt8.decLt
+  extern UInt8.toBitVec
+  extern UInt8.toNat
+  implemented_by List.attachWith
+  unsafe _private.Init.Data.List.Attach.0.List.attachWithImpl
+Dropped 4.35.0 rows: 0 (all 77 exist in 4.36.0 with the same kind).
+Note: lcProof is an unsafe axiom. It is budgeted as "unsafe" only; MarsAudit
+does not flag an unsafe axiom outside the collectAxioms closure as an axiom,
+and a kernel-checked term cannot reference it.
+
+Live audit: ./bin/selune mars self-test, step "Lean runtime catalogs", audits a
+row that imports this catalog by sha256 pin (pass), and the same catalog with
+one missing hook name (rejected: "missing declaration Nat.noSuchHook").
