@@ -791,7 +791,13 @@ pub fn classify_mutant_outcome(
     if combined.contains("Total tests: 0") || !combined.contains("Total tests:") {
       return ToolError
     }
-    if combined.contains("failed: 0.") {
+    // rc2 appends `unsupported: N` after `failed: F`; unsupported tests did
+    // not run, so they never support a Survived (all-passed) verdict.
+    if combined.contains("unsupported:") &&
+      !combined.contains("unsupported: 0") {
+      return ToolError
+    }
+    if combined.contains("failed: 0.") || combined.contains("failed: 0,") {
       return Survived
     }
     return ToolError

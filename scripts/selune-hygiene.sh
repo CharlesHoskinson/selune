@@ -142,6 +142,8 @@ OVERALL_FAILED=0
 WARDEN_STATUS="SKIP"
 MARS_STATUS="SKIP"
 MARS_DETAIL="skipped"
+PANIC_STATUS="SKIP"
+PANIC_DETAIL="skipped"
 WIKI_STATUS="SKIP"
 DOCS_STATUS="SKIP"
 DOCS_DETAIL="not requested (pass --docs or --full)"
@@ -226,6 +228,25 @@ if [ "$SKIP_MARS" -eq 0 ]; then
       OVERALL_FAILED=1
     fi
   fi
+fi
+
+# ---------------------------------------------------------------------------
+# 2b. Panic wasm-gc gate (U1P, rc2): the `test "panic ..."` tests of
+# crypto_codec (7) and crypto_field (3) are unsupported on native under rc2.
+# `./bin/selune test` runs them on wasm-gc and fails unless exactly 7 and 3
+# executed and passed; unsupported is never counted as passed.
+# ---------------------------------------------------------------------------
+echo "=== [hygiene] 2b. Panic Wasm-GC Gate (crypto_codec=7, crypto_field=3) ==="
+panic_rc=0
+"$SELUNE_BIN" test crypto_codec || panic_rc=$?
+"$SELUNE_BIN" test crypto_field || panic_rc=$?
+if [ "$panic_rc" -eq 0 ]; then
+  PANIC_STATUS="PASS"
+  PANIC_DETAIL="wasm-gc panic counts 7 and 3 executed"
+else
+  PANIC_STATUS="FAIL(rc=${panic_rc})"
+  PANIC_DETAIL="wasm-gc panic count mismatch or test failure"
+  OVERALL_FAILED=1
 fi
 
 # ---------------------------------------------------------------------------
@@ -355,6 +376,7 @@ echo "============================================================"
 echo "Selûne Hygiene Summary (elapsed=${ELAPSED}s, strict=${STRICT})"
 printf '  %-16s %s\n' "warden gate:" "$WARDEN_STATUS"
 printf '  %-16s %s (%s)\n' "mars --fresh:" "$MARS_STATUS" "$MARS_DETAIL"
+printf '  %-16s %s (%s)\n' "panic wasm-gc:" "$PANIC_STATUS" "$PANIC_DETAIL"
 printf '  %-16s %s\n' "wiki + sim:" "$WIKI_STATUS"
 printf '  %-16s %s (%s)\n' "halmos-lint:" "$DOCS_STATUS" "$DOCS_DETAIL"
 printf '  %-16s %s (%s)\n' "mbti check:" "$MBTI_STATUS" "$MBTI_DETAIL"

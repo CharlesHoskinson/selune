@@ -130,6 +130,12 @@ jobs:
       - name: Unit and integration tests
         run: ./bin/selune test
 
+      - name: Panic wasm-gc gate (crypto_codec 7, crypto_field 3)
+        run: |
+          set -euo pipefail
+          ./bin/selune test crypto_codec
+          ./bin/selune test crypto_field
+
       - name: PreToolUse held-out & MARS guard test suite (50 cleared-env cases)
         run: ./scripts/test-guard-held-out.sh
 

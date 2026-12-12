@@ -789,6 +789,49 @@ test_single_lib() {
     failed_targets+=("${primary_label}(rc=${target_rc})")
   fi
 
+  # U1P (rc2): moon rc2 reports the `test "panic ..."` tests of crypto_codec
+  # (7) and crypto_field (3) as unsupported on native, so they never run there.
+  # Run them on wasm-gc and fail unless exactly that many executed and passed;
+  # unsupported is reported, never counted as passed.
+  local panic_expected=0
+  case "$(basename "$lib_dir")" in
+    crypto_codec) panic_expected=7 ;;
+    crypto_field) panic_expected=3 ;;
+  esac
+  if [ "$panic_expected" -gt 0 ]; then
+    info "Testing panic tests in ${lib_rel} on wasm-gc (expected ${panic_expected}) ..."
+    local panic_log panic_rc=0
+    panic_log="$(mktemp)"
+    (
+      cd "$lib_dir" || exit 1
+      if [ "$is_release" -eq 1 ]; then
+        unset MOON_CC_WRAPPER
+        export SELUNE_RELEASE_BUILD=1
+      elif [ -n "$test_cc_wrapper" ]; then
+        export MOON_CC_WRAPPER="$test_cc_wrapper"
+      fi
+      run_scoped moon test "${frozen_flag[@]}" --deny-warn --target wasm-gc --filter 'panic *' "${local_pkg_args[@]}"
+    ) >"$panic_log" 2>&1 || panic_rc=$?
+    cat "$panic_log"
+    local panic_total="" panic_passed="" panic_failed="" panic_unsupported="0"
+    local total_line
+    total_line="$(grep -E 'Total tests:' "$panic_log" | tail -n 1 || true)"
+    if [ -n "$total_line" ]; then
+      panic_total="$(printf '%s' "$total_line" | sed -nE 's/.*Total tests:[[:space:]]*([0-9]+).*/\1/p')"
+      panic_passed="$(printf '%s' "$total_line" | sed -nE 's/.*passed:[[:space:]]*([0-9]+).*/\1/p')"
+      panic_failed="$(printf '%s' "$total_line" | sed -nE 's/.*failed:[[:space:]]*([0-9]+).*/\1/p')"
+      panic_unsupported="$(printf '%s' "$total_line" | sed -nE 's/.*unsupported:[[:space:]]*([0-9]+).*/\1/p')"
+      [ -n "$panic_unsupported" ] || panic_unsupported="0"
+    fi
+    info "panic wasm-gc ${lib_rel}: total=${panic_total:-?} passed=${panic_passed:-?} failed=${panic_failed:-?} unsupported=${panic_unsupported}"
+    rm -f "${panic_log:?}"
+    if [ "$panic_rc" -ne 0 ] || [ "$panic_total" != "$panic_expected" ] || [ "$panic_passed" != "$panic_expected" ] || [ "$panic_failed" != "0" ] || [ "$panic_unsupported" != "0" ]; then
+      echo "[selune] [FAIL] ${lib_rel} panic wasm-gc: executed panic tests must be ${panic_expected} passed (got total=${panic_total:-none} passed=${panic_passed:-none} failed=${panic_failed:-none} unsupported=${panic_unsupported} rc=${panic_rc})" >&2
+      [ "$rc" -eq 0 ] && rc=1
+      failed_targets+=("wasm-gc-panic(rc=1)")
+    fi
+  fi
+
   if [ "$all_targets" -eq 1 ] && [ "$has_target" -eq 0 ] && { [ -f "$lib_dir/moon.pkg" ] || [ -f "$lib_dir/moon.pkg.json" ]; }; then
     local root_pkg_file="$lib_dir/moon.pkg"
     [ -f "$root_pkg_file" ] || root_pkg_file="$lib_dir/moon.pkg.json"

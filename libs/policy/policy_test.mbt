@@ -397,6 +397,16 @@ test "P0-15: compiler test inventory check, manifest protection, and tool-error 
     @agentic_policy.classify_mutant_outcome(0, "Total tests: 2, passed: 2, failed: 0.", "", false, false),
     @agentic_policy.Survived,
   )
+  // rc2 form with unsupported: 0 still supports Survived; a nonzero
+  // unsupported count means tests did not run, so it is never Survived.
+  assert_eq(
+    @agentic_policy.classify_mutant_outcome(0, "Total tests: 2, passed: 2, failed: 0, unsupported: 0", "", false, false),
+    @agentic_policy.Survived,
+  )
+  assert_eq(
+    @agentic_policy.classify_mutant_outcome(0, "Total tests: 37, passed: 30, failed: 0, unsupported: 7", "", false, false),
+    @agentic_policy.ToolError,
+  )
   assert_eq(
     @agentic_policy.classify_mutant_outcome(1, "", "Error: type mismatch", false, false),
     @agentic_policy.CompileError,

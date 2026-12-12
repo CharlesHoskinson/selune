@@ -332,7 +332,7 @@ pub fn parse_mbti_signatures(String) -> Map[String, (String, String, String)]
 
 pub fn parse_moon_mod_name(String) -> String
 
-pub fn parse_moon_test_outcomes(String) -> (Map[String, String], (Int32, Int32, Int32)?)
+pub fn parse_moon_test_outcomes(String) -> (Map[String, String], (Int32, Int32, Int32, Int32)?)
 
 pub fn parse_pkg_imports(String, String, mod_rel? : String) -> Array[(String, String)]
 

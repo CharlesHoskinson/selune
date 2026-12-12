@@ -2212,25 +2212,44 @@ pub fn extract_compiler_test_inventory(
 /// Parse per-test named execution outcomes & summary from `moon test -v` output (P0-15).
 pub fn parse_moon_test_outcomes(
   test_out : String,
-) -> (Map[String, String], (Int, Int, Int)?) {
+) -> (Map[String, String], (Int, Int, Int, Int)?) {
   let outcomes : Map[String, String] = Map([])
-  let mut summary : (Int, Int, Int)? = None
+  let mut summary : (Int, Int, Int, Int)? = None
   for raw_ln in split_lines(test_out) {
     let s = raw_ln.trim().to_owned()
     if s.has_prefix("Total tests:") {
-      // Total tests: N, passed: P, failed: F.
+      // Total tests: N, passed: P, failed: F. (rc1)
+      // Total tests: N, passed: P, failed: F, unsupported: U (rc2).
+      // Unsupported is reported in the summary, never counted as passed.
       let p_idx = str_find(s, "passed:")
       let f_idx = str_find(s, "failed:")
+      let u_idx = str_find(s, "unsupported:")
       if p_idx > 0 && f_idx > p_idx {
         let tot_s = substr(s, 12, str_find(s, ",", start=12)).trim().to_owned()
         let pas_s = substr(s, p_idx + 7, str_find(s, ",", start=p_idx)).trim().to_owned()
-        let fail_end = {
+        let fail_end = if u_idx > f_idx {
+          str_find(s, ",", start=f_idx)
+        } else {
           let dot = str_find(s, ".", start=f_idx)
           if dot > f_idx { dot } else { s.length() }
         }
         let fai_s = substr(s, f_idx + 7, fail_end).trim().to_owned()
-        match (parse_int_opt(tot_s), parse_int_opt(pas_s), parse_int_opt(fai_s)) {
-          (Some(t), Some(p), Some(f)) => summary = Some((t, p, f))
+        let uns_s = if u_idx > f_idx {
+          let u_end = {
+            let dot = str_find(s, ".", start=u_idx)
+            if dot > u_idx { dot } else { s.length() }
+          }
+          substr(s, u_idx + 12, u_end).trim().to_owned()
+        } else {
+          "0"
+        }
+        match (
+          parse_int_opt(tot_s),
+          parse_int_opt(pas_s),
+          parse_int_opt(fai_s),
+          parse_int_opt(uns_s),
+        ) {
+          (Some(t), Some(p), Some(f), Some(u)) => summary = Some((t, p, f, u))
           _ => ()
         }
       }
@@ -2264,7 +2283,7 @@ pub fn parse_moon_test_outcomes(
           let tname = substr(tail, 2, close_q)
           let st_raw = substr(tail, close_q + 3, tail.length()).trim().to_owned()
           let st_tok = split_char(st_raw, ' ')[0]
-          if st_tok == "ok" || st_tok == "failed" || st_tok == "skipped" {
+          if st_tok == "ok" || st_tok == "failed" || st_tok == "skipped" || st_tok == "unsupported" {
             outcomes["\{rel_file}\u0000\{tname}"] = if st_tok == "ok" {
               "passed"
             } else {
@@ -2274,7 +2293,7 @@ pub fn parse_moon_test_outcomes(
         }
       } else {
         let st_tok = split_char(tail, ' ')[0]
-        if st_tok == "ok" || st_tok == "failed" || st_tok == "skipped" {
+        if st_tok == "ok" || st_tok == "failed" || st_tok == "skipped" || st_tok == "unsupported" {
           outcomes["\{rel_file}\u0000line:\{line_no}"] = if st_tok == "ok" {
             "passed"
           } else {
@@ -4223,7 +4242,7 @@ pub fn validate_worktree_and_emit_evidence(
     let mut test_out = "skipped because whole_program_check did not pass"
     let mut tst_run = chk_run
     let mut executed_outcomes : Map[String, String] = Map([])
-    let mut test_summary : (Int, Int, Int)? = None
+    let mut test_summary : (Int, Int, Int, Int)? = None
     let unmatched_required : Array[Json] = []
     let failed_required : Array[Json] = []
     let mut drift_reason : String? = None
@@ -4251,7 +4270,7 @@ pub fn validate_worktree_and_emit_evidence(
           test_status = "failed"
         } else {
           let cnt = gate.required_tests.length()
-          test_summary = Some((cnt, cnt, 0))
+          test_summary = Some((cnt, cnt, 0, 0))
         }
       } else {
         let tst_args : Array[String] = ["test"]
@@ -4355,7 +4374,7 @@ pub fn validate_worktree_and_emit_evidence(
             } else if exec_required_count > 0 {
               match test_summary {
                 None => test_status = "failed"
-                Some((_, p_cnt, f_cnt)) =>
+                Some((_, p_cnt, f_cnt, _u_cnt)) =>
                   if f_cnt != 0 || p_cnt < exec_required_count {
                     test_status = "failed"
                   }
@@ -4436,8 +4455,13 @@ pub fn validate_worktree_and_emit_evidence(
       }
     }
     let summary_json : Json = match test_summary {
-      Some((t, p, f)) =>
-        jobj([("total", jint(t)), ("passed", jint(p)), ("failed", jint(f))])
+      Some((t, p, f, u)) =>
+        jobj([
+          ("total", jint(t)),
+          ("passed", jint(p)),
+          ("failed", jint(f)),
+          ("unsupported", jint(u)),
+        ])
       None => jnull()
     }
     let unm_slice : Array[Json] = []

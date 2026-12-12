@@ -239,6 +239,7 @@ pub(all) struct TestResult {
   total : Int32
   passed : Int32
   failed : Int32
+  unsupported : Int32
   failures : Array[TestFailure]
 }
 

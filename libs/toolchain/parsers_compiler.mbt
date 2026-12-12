@@ -144,6 +144,7 @@ pub fn parse_test_output(
   let mut total = 0
   let mut passed = 0
   let mut failed = 0
+  let mut unsupported = 0
   let normalized = canonicalize_text_lf(output)
   for line_v in normalized.split("\n") {
     let line = line_v.trim().to_owned()
@@ -177,9 +178,14 @@ pub fn parse_test_output(
         Some(n) => failed = n
         None => ()
       }
+      // rc2 adds `unsupported: N`; it is reported, never counted as passed.
+      match extract_labeled_int(line, "unsupported:") {
+        Some(n) => unsupported = n
+        None => ()
+      }
     }
   }
-  { total, passed, failed, failures, }
+  { total, passed, failed, unsupported, failures, }
 }
 
 ///|

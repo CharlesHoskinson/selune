@@ -100,9 +100,21 @@ test "golden moon test --test-failure-json parser" {
   assert_eq(res.total, 1)
   assert_eq(res.passed, 0)
   assert_eq(res.failed, 1)
+  assert_eq(res.unsupported, 0)
   assert_eq(res.failures.length(), 1)
   assert_eq(res.failures[0].pkg, "hoskinson/fmt_probe")
   assert_eq(res.failures[0].test_name, "failing probe")
+}
+
+///|
+test "moon test summary accepts rc2 unsupported field" {
+  let res = @agentic_toolchain.parse_test_output(
+    "Total tests: 37, passed: 30, failed: 0, unsupported: 7\n",
+  )
+  assert_eq(res.total, 37)
+  assert_eq(res.passed, 30)
+  assert_eq(res.failed, 0)
+  assert_eq(res.unsupported, 7)
 }
 
 ///|

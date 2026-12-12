@@ -176,6 +176,8 @@ fn test_result_to_json(res : @tc.TestResult) -> String {
   }
   buf.write_string("],\"passed\":")
   buf.write_string(res.passed.to_string())
+  buf.write_string(",\"unsupported\":")
+  buf.write_string(res.unsupported.to_string())
   buf.write_string(",\"total\":")
   buf.write_string(res.total.to_string())
   buf.write_char('}')
