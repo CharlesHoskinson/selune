@@ -7,7 +7,7 @@ Canonical repository instructions live in `AGENTS.md`. Read `AGENTS.md` first; t
 - `./bin/selune doctor` — probe Tier 0/1/2 toolchain and `toolchain.lock`
 - `./bin/selune test [lib]` — run `moon test --frozen --deny-warn`
 - `./bin/selune prove [pkg]` — run `moon prove` formal proof checks
-- `./bin/selune mars check <obligations.mars> --fresh` — pure-MoonBit MARS compiler & obligation verifier (`mars1 1.1.0`, accepts `mars 1.0` and `mars 1.1` modules; `./bin/selune mars self-test`. The 1.1 statement-status additions land with lane R3, are present in the uncommitted working tree, and await the lead's commit)
+- `./bin/selune mars check <obligations.mars> --fresh` — pure-MoonBit MARS compiler & obligation verifier (`mars1 1.1.0`, accepts `mars 1.0` and `mars 1.1` modules; `./bin/selune mars self-test`; MARS 1.1 statement status is computed, see `docs/MARS.md`)
 - `./bin/selune agentic <args...>` — staged semantic CLI (also exposed over MCP via `libs/mcp/bin/agentic-mcp.mjs`)
 - `./bin/selune wiki lint` / `./bin/selune wiki query "<term>"` — maintain and query `llm-wiki/`
 - `./bin/selune warden init` / `./bin/selune warden tick --json` / `./bin/selune warden gate` — built-in persistent Warden process watcher (`libs/warden/`)

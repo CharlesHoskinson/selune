@@ -9,7 +9,7 @@ The native compiler accepts MARS 1.0 and 1.1. See the [MARS 1.1 specification](.
 > - The help lists these subcommands: `check`, `audit`, `freeze`, `migrate`, `prove`, `coverage`, `status`, `emit-graph`, `emit-lean`, `diff`, `apply`, `self-test`, `verify-checklist`, `derive-proof-policy`, `prove-receipt`, `verify-proof-receipt` and `diffo`. There is no `mars build` subcommand.
 > - Tracked ledgers: 30 files, 26 with a `mars 1.0` header and 4 with a `mars 1.1` header. On the rework run of 2026-12-11, 29 ledgers passed `./bin/selune mars check <ledger> --fresh` with `0` diagnostics and `0` stale sources (1,542 rows), and `openspec/changes/jenevelle-v5/obligations_v5.mars` (113 rows) failed with `MARS-E057` errors from live `moon prove` results of `failed` and `timeout`.
 >
-> Landing with lane R3 of the v0.7.0 release wave, and present in the uncommitted working tree: the statement-status additions, the `mars migrate --to 1.1` codemod, and a grammar test that parses every tracked ledger. In the additions, a statement row carries only `open`, `claimed` or `assumed` in source. The values `proved` and `refuted` are computed, a proof binding carries an explicit direction, and `x-moonprove.status` with a verdict value is an error in a 1.1 ledger. Where this guide describes those additions, read them as R3 work that awaits the lead's commit. Re-check this box when the lead signals that R3 is committed.
+> MARS 1.1 statement status (v0.7.0): a statement row carries only `open`, `claimed` or `assumed` in source. The values `proved` and `refuted` are computed, a proof binding carries an explicit direction, and `x-moonprove.status` with a verdict value is an error in a 1.1 ledger. `mars migrate --to 1.1` rewrites existing ledgers, and a grammar test parses every tracked ledger.
 
 ## Follow One Requirement from Prose to Proof
 
@@ -450,3 +450,4 @@ Both shipped examples illustrate distinct adoption strategies: greenfield verifi
   - Reference Mirror of Lean 4.36.0 Kernel Auditor: [`mars-next/lean/MarsAudit.lean`](../mars-next/lean/MarsAudit.lean) (kept byte-identical with `libs/mars/lean/MarsAudit.lean`)
   - Draft 2020-12 JSON Schemas: [`mars-next/schemas/mars-graph.v1.schema.json`](../mars-next/schemas/mars-graph.v1.schema.json), [`mars-next/schemas/mars-diagnostic.v1.schema.json`](../mars-next/schemas/mars-diagnostic.v1.schema.json), [`mars-next/schemas/mars-gate-sidecar.v1.schema.json`](../mars-next/schemas/mars-gate-sidecar.v1.schema.json)
   - Verification Summary & Checklist Fixture: [`mars-next/SUMMARY.md`](../mars-next/SUMMARY.md), [`mars-next/examples/token_escrow/checklist.toml`](../mars-next/examples/token_escrow/checklist.toml), [`mars-next/examples/VERIFY-REPORT.md`](../mars-next/examples/VERIFY-REPORT.md)
+
