@@ -48,7 +48,19 @@ test "canonical toolchain.lock parse and digest match sha256sum" {
   assert_eq(lock.fact_schema, "moonbit-source-facts/1")
   assert_eq(
     @agentic_toolchain.canonical_toolchain_digest(lock_toml),
+    "tc:sha256:4c7b95c28c3b9dfe5e652470d93a2200485d2b70b56f278c61e6af34ea66fdeb",
+  )
+}
+
+///|
+test "pinned toolchain digest is the current lock pin (R1-02)" {
+  // The fixture above is a golden snapshot; this pin is the digest of the
+  // real toolchain.lock bytes. scripts/doctor.sh (toolchain-digest check)
+  // recomputes sha256 of the real lock and fails on any drift, and this
+  // assert fails if pinned_toolchain_digest itself drifts.
+  assert_eq(
     @agentic_toolchain.pinned_toolchain_digest,
+    "tc:sha256:d4a9070a99e8542528597c5840f101fa7ffab53f12aecd70f5a39a6be311fc04",
   )
 }
 

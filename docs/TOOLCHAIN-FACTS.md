@@ -2,8 +2,8 @@
 
 Verified: 2026-11-29 on `Linux aarch64` (`linux-aarch64`)
 Lock file: [`toolchain.lock`](../toolchain.lock)
-Canonical `ToolchainDigest`: `tc:sha256:ea963b821b50400d8baae74c56e76d0e992f46effd2a5faea9885e04ac8730b7`
-*(Historical Wave-1 pre-solver digest prior to installing Z3 5.3.3, cvc5 1.4.2, Quint 0.35.0, Lean 4.35.0, and Veil 2.0: `tc:sha256:4c7b95c28c3b9dfe5e652470d93a2200485d2b70b56f278c61e6af34ea66fdeb`; pre-QG10 digest prior to removing the stale `platform.python` pin: `tc:sha256:87efd65580f2458f820b11e4438c47e16b0360236e11422cca2c0b9b32313a41`.)*
+Canonical `ToolchainDigest`: `tc:sha256:d4a9070a99e8542528597c5840f101fa7ffab53f12aecd70f5a39a6be311fc04`
+*(Previous digest before the 2026-12-11 R1 lock completion: `tc:sha256:ea963b821b50400d8baae74c56e76d0e992f46effd2a5faea9885e04ac8730b7`. Historical Wave-1 pre-solver digest prior to installing Z3 5.3.3, cvc5 1.4.2, Quint 0.35.0, Lean 4.35.0, and Veil 2.0: `tc:sha256:4c7b95c28c3b9dfe5e652470d93a2200485d2b70b56f278c61e6af34ea66fdeb`; pre-QG10 digest prior to removing the stale `platform.python` pin: `tc:sha256:87efd65580f2458f820b11e4438c47e16b0360236e11422cca2c0b9b32313a41`.)*
 
 ---
 
@@ -26,7 +26,7 @@ Measured `moon version --all`:
 
 Pinned verification tools (`[verification]` in `toolchain.lock`):
 - `why3`: `1.7.2` (bundled OCaml library in `~/.moon/lib/why3`)
-- `solvers`: `z3 5.3.3` (`~/.local/bin/z3`), `cvc5 1.4.2` (`~/.local/bin/cvc5`)
+- `solvers`: `z3 5.5.0`, `cvc5 1.5.0`, `bitwuzla 0.11.1` (pinned in `toolchain.lock`; vetted side-by-side under `~/.cache/selune-candidates/`, not installed over `~/.local/bin`)
 - `lean`: `4.35.0` (`leanprover/lean4:v4.35.0`, commit `eb6cafb7290e8bd5f2937522d8d804f58f02bafc`, `~/.elan/bin/lean`)
 - `veil`: `2.0` (`verse-lab/veil` commit `57447722e7f25f06c75cff8735d10d41697afc14`, managed by `quint veil install`)
 
@@ -44,6 +44,14 @@ Pinned host tools (`[platform]` in `toolchain.lock`):
 - `clang`: `23.1.3`
 - `node`: `26.13.1` (mise-managed; verify `node --version` matches before running JS/Quint/MCP checks because system `/usr/bin/node` may differ)
 - Zero Python required (pure MoonBit 1.0 RC1 stack)
+
+Pinned assurance tools (added 2026-12-11, lane R1):
+- `cbmc`: `6.11.0` with per-arch binary SHA-256 in `toolchain.lock` (`[cbmc]`)
+- `bitwuzla`: `0.11.1` with per-arch binary SHA-256 in `toolchain.lock` (`[bitwuzla]`); the CBMC recipe in `libs/crypto_jasmin/Makefile` selects it explicitly by path, version and SHA-256, never from PATH
+- `jasmin` `2026.09.0`, `easycrypt` `2026.10`, `binsec` `0.11.3`, `drwatt` `0.3.0` (commit `852be898…`) in `toolchain.lock`; binary hashes marked `NEEDS-RUN` were not measured on this host
+- `chromium`: Playwright `1.65.1`, Chromium `159.0.8154.6` (revision `@98a25920…`) in `toolchain.lock` (`[chromium]`), sourced from `bindings/wasm-signer/chromium-runtime-lock.json`
+- CI actions are pinned by tag and commit in `toolchain.lock` (`[ci-actions]`: `actions_<name>_tag` plus `actions_<name>` commit) and by full commit SHA with a `# <tag>` comment in `.github/workflows`; `scripts/doctor.sh` compares both and fails on any mismatch, and only a tag-only workflow ref (whose commit cannot be compared offline) stays `warn` NEEDS-RUN
+- Host arches for the gates are `linux-x86_64` and `linux-aarch64` (`[moonbit] arches`); `scripts/doctor.sh` fails when the host arch is not listed, when a gate tool has no lock entry, or when a pinned binary differs by version or SHA-256
 
 ---
 

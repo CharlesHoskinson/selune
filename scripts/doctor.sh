@@ -546,6 +546,192 @@ else
     "No SMT solver found (moon prove reports tool-error/missing_solver until z3/cvc5/alt-ergo is installed)"
 fi
 
+# --- Lock coverage, arch, and pinned-binary checks (R1) ---
+HOST_LOCK_ARCH="linux_${ARCH_NAME}"
+case "$ARCH_NAME" in x86_64) HOST_LOCK_ARCH="linux_x86_64" ;; aarch64|arm64) HOST_LOCK_ARCH="linux_aarch64" ;; esac
+PIN_ARCHES="$(read_lock_val moonbit arches)"
+HOST_ARCH_LABEL="linux-${ARCH_NAME}"
+case "$ARCH_NAME" in aarch64|arm64) HOST_ARCH_LABEL="linux-aarch64" ;; esac
+if [ -n "$PIN_ARCHES" ] && printf '%s' "$PIN_ARCHES" | grep -Fq "$HOST_ARCH_LABEL"; then
+  record_check 1 "lock-arch" "required" "ok" "$HOST_ARCH_LABEL" "$LOCK_FILE" "$PIN_ARCHES" "" "Host arch is listed in toolchain.lock [moonbit] arches"
+elif [ -n "$PIN_ARCHES" ]; then
+  record_check 1 "lock-arch" "required" "fail" "$HOST_ARCH_LABEL" "$LOCK_FILE" "$PIN_ARCHES" "Add $HOST_ARCH_LABEL to [moonbit] arches in toolchain.lock" "Host arch $HOST_ARCH_LABEL is not listed in toolchain.lock arches ($PIN_ARCHES)"
+else
+  record_check 1 "lock-arch" "required" "fail" "$HOST_ARCH_LABEL" "$LOCK_FILE" "arches" "Add arches to [moonbit] in toolchain.lock" "toolchain.lock has no [moonbit] arches key"
+fi
+
+lock_has_key() { [ -n "$(read_lock_val "$1" "$2")" ]; }
+GATE_COVERAGE_MISSING=""
+for spec in "moonbit moon" "moonbit toolchain" "verification lean" "verification why3" "verification veil_rev" "syntax tree_sitter_cli" "platform node" "platform clang" "platform sqlite3" "platform bubblewrap" "platform quint" "platform graphify" "clang version" "clang release_tag" "clang archive_linux_x86_64" "clang archive_sha256_linux_x86_64" "clang binary_sha256_linux_x86_64" "clang binary_sha256_linux_aarch64" "cbmc version" "bitwuzla version" "z3 version" "cvc5 version" "jasmin version" "jasmin ocaml" "easycrypt version" "binsec version" "binsec git_commit" "drwatt git_commit" "drwatt version_string" "chromium chromium_version" "chromium playwright_package_version" "chromium runtime_lock" "ci-actions actions_checkout" "ci-actions actions_checkout_tag" "ci-actions actions_setup_node" "ci-actions actions_setup_node_tag" "ci-actions actions_cache" "ci-actions actions_cache_tag" "ci-actions actions_upload_artifact" "ci-actions actions_upload_artifact_tag" "ci-actions actions_upload_pages_artifact" "ci-actions actions_upload_pages_artifact_tag" "ci-actions actions_configure_pages" "ci-actions actions_configure_pages_tag" "ci-actions actions_deploy_pages" "ci-actions actions_deploy_pages_tag"; do
+  set -- $spec
+  lock_has_key "$1" "$2" || GATE_COVERAGE_MISSING="${GATE_COVERAGE_MISSING:+$GATE_COVERAGE_MISSING, }$1.$2"
+done
+PIN_BITWUZLA="$(read_lock_val bitwuzla version)"
+[ -n "$PIN_BITWUZLA" ] || GATE_COVERAGE_MISSING="${GATE_COVERAGE_MISSING:+$GATE_COVERAGE_MISSING, }verification.solvers(bitwuzla)"
+if [ -z "$GATE_COVERAGE_MISSING" ]; then
+  record_check 2 "lock-coverage" "required" "ok" "complete" "$LOCK_FILE" "all gate tools" "" "Every tool the gates call has a toolchain.lock entry"
+else
+  record_check 2 "lock-coverage" "required" "fail" "incomplete" "$LOCK_FILE" "all gate tools" "Add the missing entries to toolchain.lock" "Gate tools missing from toolchain.lock: $GATE_COVERAGE_MISSING"
+fi
+
+check_pinned_binary() {
+  local name="$1" section="$2" bin_path="$3" ver_out="$4"
+  local pin_ver pin_sha actual_ver="" actual_sha="" st="missing" detail=""
+  pin_ver="$(read_lock_val "$section" version)"
+  pin_sha="$(read_lock_val "$section" "binary_sha256_${HOST_LOCK_ARCH}")"
+  if [ -n "$bin_path" ] && [ -x "$bin_path" ]; then
+    actual_ver="$(printf '%s' "$ver_out" | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
+    actual_sha="$(compute_sha256 "$bin_path")"
+    if [ "$pin_sha" = "NEEDS-RUN" ]; then st="warn"; detail="Binary present but lock sha256 for $HOST_LOCK_ARCH is NEEDS-RUN"
+    elif [ -n "$pin_ver" ] && [ "$actual_ver" != "$pin_ver" ]; then st="warn"; [ "$STRICT_TIER" -ge 2 ] && st="fail"; detail="$name $actual_ver differs from lock pin $pin_ver at $bin_path"
+    elif [ -n "$pin_sha" ] && [ "$actual_sha" != "$pin_sha" ]; then st="warn"; [ "$STRICT_TIER" -ge 2 ] && st="fail"; detail="$name sha256 $actual_sha differs from lock $pin_sha"
+    else st="ok"; detail="$name matches lock version and sha256 ($HOST_LOCK_ARCH)"; fi
+    record_check 2 "$name" "required" "$st" "${actual_ver:-$ver_out}" "$bin_path" "${pin_ver} sha256:${pin_sha}" "" "$detail"
+  else
+    record_check 2 "$name" "required" "missing" "" "${bin_path:-}" "${pin_ver} sha256:${pin_sha}" "Install $name $pin_ver (see docs/TOOLCHAIN-FACTS.md)" "$name binary not found (checked explicit candidate/PATH locations)"
+  fi
+}
+CBMC_BIN_DOCTOR="$(command -v cbmc 2>/dev/null || true)"; [ -x "$CBMC_BIN_DOCTOR" ] || CBMC_BIN_DOCTOR="$HOME/.local/bin/cbmc"
+check_pinned_binary "cbmc" "cbmc" "$CBMC_BIN_DOCTOR" "$([ -x "$CBMC_BIN_DOCTOR" ] && "$CBMC_BIN_DOCTOR" --version 2>/dev/null | head -n 1 || true)"
+BITWUZLA_CAND="$HOME/.cache/selune-candidates/bitwuzla-${PIN_BITWUZLA:-0.11.1}/Bitwuzla-Linux-x86_64-static/bin/bitwuzla"
+BITWUZLA_BIN_DOCTOR="$BITWUZLA_CAND"; [ -x "$BITWUZLA_BIN_DOCTOR" ] || BITWUZLA_BIN_DOCTOR="$(command -v bitwuzla 2>/dev/null || echo "$HOME/.local/bin/bitwuzla")"
+check_pinned_binary "bitwuzla" "bitwuzla" "$BITWUZLA_BIN_DOCTOR" "$([ -x "$BITWUZLA_BIN_DOCTOR" ] && "$BITWUZLA_BIN_DOCTOR" --version 2>/dev/null | head -n 1 || true)"
+Z3_BIN_DOCTOR="$(command -v z3 2>/dev/null || true)"; [ -x "$Z3_BIN_DOCTOR" ] || Z3_BIN_DOCTOR="$HOME/.local/bin/z3"
+check_pinned_binary "z3" "z3" "$Z3_BIN_DOCTOR" "$([ -x "$Z3_BIN_DOCTOR" ] && "$Z3_BIN_DOCTOR" --version 2>/dev/null | head -n 1 || true)"
+CVC5_BIN_DOCTOR="$(command -v cvc5 2>/dev/null || true)"; [ -x "$CVC5_BIN_DOCTOR" ] || CVC5_BIN_DOCTOR="$HOME/.local/bin/cvc5"
+check_pinned_binary "cvc5" "cvc5" "$CVC5_BIN_DOCTOR" "$([ -x "$CVC5_BIN_DOCTOR" ] && "$CVC5_BIN_DOCTOR" --version 2>/dev/null | head -n 1 || true)"
+for spec in "jasminc jasmin" "jasmin-ct jasmin" "jasmin-checksafety jasmin" "easycrypt easycrypt" "binsec binsec"; do
+  set -- $spec
+  JB="$(command -v "$1" 2>/dev/null || true)"
+  JPIN="$(read_lock_val "$2" version)"
+  if [ -n "$JB" ]; then
+    JOUT="$("$1" --version 2>/dev/null | head -n 1 || true)"
+    JVER="$(printf '%s' "$JOUT" | grep -Eo '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n 1 || true)"
+    if [ -z "$JVER" ]; then record_check 2 "$1" "optional" "warn" "$JOUT" "$JB" "$JPIN" "" "Present but its version could not be measured against toolchain.lock [$2] (NEEDS-RUN)"
+    elif [ "$JVER" != "$JPIN" ]; then record_check 2 "$1" "optional" "warn" "$JVER" "$JB" "$JPIN" "" "$1 $JVER differs from toolchain.lock [$2] pin $JPIN"
+    else record_check 2 "$1" "optional" "ok" "$JVER" "$JB" "$JPIN" "" "$1 matches toolchain.lock [$2] version"; fi
+  else record_check 2 "$1" "optional" "warn" "" "" "$JPIN" "" "Not installed on this host; lock pin exists, binary check is NEEDS-RUN here"; fi
+done
+PIN_WHY3="$(read_lock_val verification why3)"
+WHY3_META="$HOME/.moon/lib/why3/META"
+if [ -f "$WHY3_META" ] && grep -Fq "version = \"$PIN_WHY3\"" "$WHY3_META" 2>/dev/null; then
+  record_check 2 "why3" "required" "ok" "$PIN_WHY3" "$WHY3_META" "$PIN_WHY3" "" "Bundled Why3 META matches toolchain.lock"
+else
+  record_check 2 "why3" "required" "warn" "" "$WHY3_META" "$PIN_WHY3" "" "Bundled Why3 META does not confirm lock why3 $PIN_WHY3 (NEEDS-RUN)"
+fi
+PIN_CHROMIUM="$(read_lock_val chromium chromium_version)"
+CHROMIUM_RT="$ROOT/$(read_lock_val chromium runtime_lock)"
+json_str_field() { # file key -> first string value or ""
+  [ -f "$1" ] || return 0
+  grep -o "\"$2\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" "$1" 2>/dev/null | head -n 1 | sed 's/^[^:]*:[[:space:]]*"//; s/"$//' || true
+}
+if [ ! -f "$CHROMIUM_RT" ]; then
+  record_check 2 "chromium" "required" "warn" "" "" "$PIN_CHROMIUM" "" "Chromium runtime lock file missing ($CHROMIUM_RT); chromium check is NEEDS-RUN (unmeasured)"
+else
+  CH_MISMATCH=""; CH_UNMEASURED=""
+  ch_cmp() { # lock_key runtime_key label
+    local lv rv
+    lv="$(read_lock_val chromium "$1")"; rv="$(json_str_field "$CHROMIUM_RT" "$2")"
+    if [ -z "$lv" ] || [ -z "$rv" ]; then CH_UNMEASURED="${CH_UNMEASURED:+$CH_UNMEASURED, }$3 (lock='${lv:-missing}' runtime='${rv:-missing}')"
+    elif [ "$lv" != "$rv" ]; then CH_MISMATCH="${CH_MISMATCH:+$CH_MISMATCH, }$3 lock=$lv runtime=$rv"; fi
+  }
+  ch_cmp playwright_package_version playwrightPackageVersion playwright
+  ch_cmp playwright_build_revision playwrightBuildRevision playwright-build
+  ch_cmp chromium_version chromiumVersion chromium
+  ch_cmp chromium_product chromiumProduct chromium-product
+  ch_cmp chromium_revision chromiumRevision chromium-revision
+  ch_cmp chromium_v8_version chromiumV8Version v8
+  ch_cmp executable_sha256_linux_aarch64 executableSha256 executable-sha256-aarch64
+  CH_SHA_X64="$(read_lock_val chromium executable_sha256_linux_x86_64)"
+  [ "$CH_SHA_X64" = "NEEDS-RUN" ] && CH_UNMEASURED="${CH_UNMEASURED:+$CH_UNMEASURED, }executable_sha256_linux_x86_64=NEEDS-RUN (unmeasured)"
+  if [ -n "$CH_MISMATCH" ]; then
+    LOCK_DRIFT_FAIL=1
+    record_check 2 "chromium" "required" "fail" "$PIN_CHROMIUM" "$CHROMIUM_RT" "$PIN_CHROMIUM" "Align toolchain.lock [chromium] with $(read_lock_val chromium runtime_lock)" "Chromium lock values differ from the runtime lock: $CH_MISMATCH"
+  elif [ -n "$CH_UNMEASURED" ]; then
+    record_check 2 "chromium" "required" "warn" "$PIN_CHROMIUM" "$CHROMIUM_RT" "$PIN_CHROMIUM" "" "Chromium measured fields match the runtime lock; unmeasured fields: $CH_UNMEASURED (NEEDS-RUN)"
+  else
+    record_check 2 "chromium" "required" "ok" "$PIN_CHROMIUM" "$CHROMIUM_RT" "$PIN_CHROMIUM" "" "Chromium lock values match the runtime lock (playwright $(read_lock_val chromium playwright_package_version), chromium $PIN_CHROMIUM)"
+  fi
+fi
+CI_KEYS="actions_checkout actions_setup_node actions_cache actions_upload_artifact actions_upload_pages_artifact actions_configure_pages actions_deploy_pages"
+CI_MISSING=""; CI_INVALID=""; CI_UNLOCKED=""; CI_TAG_REFS=""; CI_PIN_COUNT=0; CI_TAG_COUNT=0
+for k in $CI_KEYS; do
+  v="$(read_lock_val ci-actions "$k")"
+  if [ -z "$v" ]; then CI_MISSING="${CI_MISSING:+$CI_MISSING, }$k"
+  elif printf '%s' "$v" | grep -Eq '^[0-9a-f]{40}$'; then CI_PIN_COUNT=$((CI_PIN_COUNT + 1))
+  else CI_INVALID="${CI_INVALID:+$CI_INVALID, }$k='$v'"; fi
+  tv="$(read_lock_val ci-actions "${k}_tag")"
+  if [ -z "$tv" ]; then CI_MISSING="${CI_MISSING:+$CI_MISSING, }${k}_tag"
+  elif printf '%s' "$tv" | grep -Eq '^v[0-9]+(\.[0-9]+)*$'; then CI_TAG_COUNT=$((CI_TAG_COUNT + 1))
+  else CI_INVALID="${CI_INVALID:+$CI_INVALID, }${k}_tag='$tv'"; fi
+done
+WF_DIR="$ROOT/.github/workflows"
+CI_MISMATCH=""
+if [ -d "$WF_DIR" ]; then
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    u="${line##*uses:}"; u="$(printf '%s' "$u" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+    ctag=""; case "$u" in *"#"*) ctag="$(printf '%s' "${u##*#}" | tr -d '[:space:]')"; u="$(printf '%s' "${u%%#*}" | sed 's/[[:space:]]*$//')" ;; esac
+    act="${u%%@*}"; ref="${u##*@}"; key="actions_$(printf '%s' "${act#actions/}" | tr '-' '_')"
+    case " $CI_KEYS " in *" $key "*) ;; *) CI_UNLOCKED="${CI_UNLOCKED:+$CI_UNLOCKED, }$act" ;; esac
+    lockv="$(read_lock_val ci-actions "$key")"; locktag="$(read_lock_val ci-actions "${key}_tag")"
+    if printf '%s' "$ref" | grep -Eq '^[0-9a-f]{40}$'; then
+      if [ -n "$lockv" ] && [ "$ref" != "$lockv" ]; then CI_MISMATCH="${CI_MISMATCH:+$CI_MISMATCH, }$act@$ref lock=$lockv"; fi
+      if [ -n "$ctag" ] && [ -n "$locktag" ] && [ "$ctag" != "$locktag" ]; then CI_MISMATCH="${CI_MISMATCH:+$CI_MISMATCH, }$act@$ref#$ctag lock-tag=$locktag"; fi
+    elif [ -n "$locktag" ] && [ "$ref" != "$locktag" ]; then
+      CI_MISMATCH="${CI_MISMATCH:+$CI_MISMATCH, }$act@$ref lock-tag=$locktag"
+    else CI_TAG_REFS="${CI_TAG_REFS:+$CI_TAG_REFS, }$act@$ref"; fi
+  done <<EOF
+$(grep -rhE 'uses:[[:space:]]*actions/[a-z0-9-]+@' "$WF_DIR" 2>/dev/null | sort -u || true)
+EOF
+fi
+CI_PROBLEM="${CI_MISSING:+missing: $CI_MISSING }${CI_INVALID:+invalid: $CI_INVALID }${CI_UNLOCKED:+used but not locked: $CI_UNLOCKED }${CI_MISMATCH:+mismatch: $CI_MISMATCH}"
+if [ -n "$CI_PROBLEM" ]; then
+  LOCK_DRIFT_FAIL=1
+  record_check 2 "ci-actions" "required" "fail" "$CI_PIN_COUNT valid pins, $CI_TAG_COUNT tags" "$LOCK_FILE" "7 tag+commit pins" "Pin every CI action by tag and full commit SHA in toolchain.lock [ci-actions] and in .github/workflows" "CI action pin problem: $CI_PROBLEM"
+elif [ ! -d "$WF_DIR" ]; then
+  record_check 2 "ci-actions" "required" "warn" "$CI_PIN_COUNT valid pins, $CI_TAG_COUNT tags" "$LOCK_FILE" "7 tag+commit pins" "" "All $CI_PIN_COUNT [ci-actions] lock pins are valid commit SHAs with $CI_TAG_COUNT tags; workflow usage is NEEDS-RUN (no .github/workflows here, unmeasured)"
+elif [ -n "$CI_TAG_REFS" ]; then
+  record_check 2 "ci-actions" "required" "warn" "$CI_PIN_COUNT valid pins, $CI_TAG_COUNT tags" "$LOCK_FILE" "7 tag+commit pins" "" "Lock tag+commit pins are valid and workflow tags match lock tags; the commit behind a tag-only workflow ref cannot be compared offline, so tag-to-commit equivalence is NEEDS-RUN (unmeasured) for: $CI_TAG_REFS"
+else
+  record_check 2 "ci-actions" "required" "ok" "$CI_PIN_COUNT valid pins, $CI_TAG_COUNT tags" "$LOCK_FILE" "7 tag+commit pins" "" "Every CI action is pinned by commit in toolchain.lock and matches workflow usage (commit and tag)"
+fi
+
+# Clang pin (R10 entry, checked in doctor per NAMED FIX R1-01): [clang] must
+# agree with [platform] clang, and the clang binary must match by version+sha.
+CLANG_PIN_VER="$(read_lock_val clang version)"
+CLANG_PLATFORM_VER="$(read_lock_val platform clang)"
+CLANG_PIN_SHA="$(read_lock_val clang "binary_sha256_${HOST_LOCK_ARCH}")"
+CLANG_ARCHIVE_SHA="$(read_lock_val clang archive_sha256_linux_x86_64)"
+CLANG_BIN_DOCTOR="$(command -v clang 2>/dev/null || true)"; [ -n "$CLANG_BIN_DOCTOR" ] && [ -x "$CLANG_BIN_DOCTOR" ] || CLANG_BIN_DOCTOR="$HOME/.local/bin/clang"
+if [ -z "$CLANG_PIN_VER" ]; then
+  LOCK_DRIFT_FAIL=1
+  record_check 2 "clang" "required" "fail" "" "$LOCK_FILE" "clang [clang] version" "Add the [clang] section from R10 to toolchain.lock" "toolchain.lock has no [clang] version; clang check fails"
+elif [ -n "$CLANG_PLATFORM_VER" ] && [ "$CLANG_PIN_VER" != "$CLANG_PLATFORM_VER" ]; then
+  LOCK_DRIFT_FAIL=1
+  record_check 2 "clang" "required" "fail" "$CLANG_PIN_VER" "$LOCK_FILE" "$CLANG_PLATFORM_VER" "Align [clang] version with [platform] clang in toolchain.lock" "[clang] version $CLANG_PIN_VER differs from [platform] clang $CLANG_PLATFORM_VER"
+elif ! printf '%s' "$CLANG_ARCHIVE_SHA" | grep -Eq '^[0-9a-f]{64}$'; then
+  LOCK_DRIFT_FAIL=1
+  record_check 2 "clang" "required" "fail" "$CLANG_PIN_VER" "$LOCK_FILE" "$CLANG_PIN_VER" "Set [clang] archive_sha256_linux_x86_64 to the LLVM release sha256" "[clang] archive_sha256_linux_x86_64 is not a 64-hex sha256: '$CLANG_ARCHIVE_SHA'"
+elif [ -n "$CLANG_BIN_DOCTOR" ] && [ -x "$CLANG_BIN_DOCTOR" ]; then
+  CLANG_OUT="$("$CLANG_BIN_DOCTOR" --version 2>/dev/null | head -n 1 || true)"
+  CLANG_ACTUAL_VER="$(printf '%s' "$CLANG_OUT" | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
+  CLANG_ACTUAL_SHA="$(compute_sha256 "$CLANG_BIN_DOCTOR")"
+  if [ "$CLANG_ACTUAL_VER" != "$CLANG_PIN_VER" ]; then
+    LOCK_DRIFT_FAIL=1
+    record_check 2 "clang" "required" "fail" "${CLANG_ACTUAL_VER:-$CLANG_OUT}" "$CLANG_BIN_DOCTOR" "$CLANG_PIN_VER sha256:$CLANG_PIN_SHA" "Install clang $CLANG_PIN_VER (see docs/TOOLCHAIN-FACTS.md)" "clang $CLANG_ACTUAL_VER differs from lock [clang] $CLANG_PIN_VER at $CLANG_BIN_DOCTOR"
+  elif [ "$CLANG_PIN_SHA" = "NEEDS-RUN" ]; then
+    record_check 2 "clang" "required" "warn" "$CLANG_ACTUAL_VER" "$CLANG_BIN_DOCTOR" "$CLANG_PIN_VER sha256:$CLANG_PIN_SHA" "" "clang version matches lock; binary sha256 for $HOST_LOCK_ARCH is NEEDS-RUN (unmeasured)"
+  elif [ "$CLANG_ACTUAL_SHA" != "$CLANG_PIN_SHA" ]; then
+    LOCK_DRIFT_FAIL=1
+    record_check 2 "clang" "required" "fail" "$CLANG_ACTUAL_VER" "$CLANG_BIN_DOCTOR" "$CLANG_PIN_VER sha256:$CLANG_PIN_SHA" "Install clang $CLANG_PIN_VER (see docs/TOOLCHAIN-FACTS.md)" "clang sha256 $CLANG_ACTUAL_SHA differs from lock $CLANG_PIN_SHA at $CLANG_BIN_DOCTOR"
+  else
+    record_check 2 "clang" "required" "ok" "$CLANG_ACTUAL_VER" "$CLANG_BIN_DOCTOR" "$CLANG_PIN_VER sha256:$CLANG_PIN_SHA" "" "clang matches lock [clang] version and sha256 ($HOST_LOCK_ARCH); archive sha256 is lock-checked as format only (archive not present, NEEDS-RUN for aarch64 binary)"
+  fi
+else
+  record_check 2 "clang" "required" "warn" "" "${CLANG_BIN_DOCTOR:-}" "$CLANG_PIN_VER sha256:$CLANG_PIN_SHA" "" "clang binary not found; lock [clang] pin exists, binary check is NEEDS-RUN here"
+fi
+
 # Lean resolution (F1b). The proofs build with the Lean that spec/ resolves (elan reads
 # spec/lean-toolchain); tools that call lean outside spec/ get whatever the caller's
 # original PATH resolves. Ambient LEAN_PATH is cleared for both probes.
@@ -787,6 +973,29 @@ else
   add_fix "Restore toolchain.lock at $LOCK_FILE"
 fi
 
+# Bind the lock bytes to libs/toolchain/types.mbt pinned_toolchain_digest (R1-02).
+# A canonical-lock mismatch fails the run; an overlay lock is reported as such.
+TOOLCHAIN_DIGEST_FAIL=0
+TYPES_MBT="$ROOT/libs/toolchain/types.mbt"
+PIN_DIGEST=""
+[ -f "$TYPES_MBT" ] && PIN_DIGEST="$(grep -o 'tc:sha256:[0-9a-f]*' "$TYPES_MBT" 2>/dev/null | head -n 1 || true)"
+if [ ! -f "$LOCK_FILE" ]; then
+  record_check 2 "toolchain-digest" "required" "missing" "" "$LOCK_FILE" "${PIN_DIGEST:-pinned digest}" "Restore toolchain.lock" "toolchain.lock missing; digest binding is NEEDS-RUN"
+elif [ -z "$PIN_DIGEST" ]; then
+  record_check 2 "toolchain-digest" "required" "warn" "$LOCK_DIGEST" "$LOCK_FILE" "tc:sha256:<sha256 of lock>" "" "No pinned_toolchain_digest found in $TYPES_MBT; digest binding is NEEDS-RUN (unmeasured)"
+elif [ "$LOCK_FILE" = "$ROOT/toolchain.lock" ]; then
+  if [ "$PIN_DIGEST" = "$LOCK_DIGEST" ]; then
+    record_check 2 "toolchain-digest" "required" "ok" "$LOCK_DIGEST" "$TYPES_MBT" "$PIN_DIGEST" "" "pinned_toolchain_digest matches sha256 of the real toolchain.lock bytes"
+  else
+    TOOLCHAIN_DIGEST_FAIL=1
+    record_check 2 "toolchain-digest" "required" "fail" "$LOCK_DIGEST" "$TYPES_MBT" "$PIN_DIGEST" "Set pinned_toolchain_digest in libs/toolchain/types.mbt to $LOCK_DIGEST" "pinned_toolchain_digest ($PIN_DIGEST) differs from sha256 of the real toolchain.lock bytes ($LOCK_DIGEST)"
+  fi
+elif [ "$PIN_DIGEST" = "$LOCK_DIGEST" ]; then
+  record_check 2 "toolchain-digest" "required" "ok" "$LOCK_DIGEST" "$LOCK_FILE" "$PIN_DIGEST" "" "Overlay lock bytes are identical to the pinned lock digest"
+else
+  record_check 2 "toolchain-digest" "required" "warn" "$LOCK_DIGEST" "$LOCK_FILE" "$PIN_DIGEST" "" "Overlay lock ($LOCK_FILE) differs from pinned_toolchain_digest; canonical digest binding is NEEDS-RUN for this overlay (unmeasured)"
+fi
+
 VENDOR_JSON=()
 VENDOR_OK_COUNT=0
 VENDOR_TOTAL=3
@@ -843,6 +1052,8 @@ fi
 
 EXIT_CODE=0
 if [ "$LOCK_STATUS" != "ok" ]; then EXIT_CODE=1; fi
+if [ "${TOOLCHAIN_DIGEST_FAIL:-0}" != "0" ]; then EXIT_CODE=1; fi
+if [ "${LOCK_DRIFT_FAIL:-0}" != "0" ]; then EXIT_CODE=1; fi
 if [ "$STRICT_TIER" -ge 0 ] && [ "$TIER0_READY" != "true" ]; then EXIT_CODE=1; fi
 if [ "$STRICT_TIER" -ge 1 ] && [ "$TIER1_READY" != "true" ]; then EXIT_CODE=1; fi
 if [ "$STRICT_TIER" -ge 2 ] && [ "$TIER2_READY" != "true" ]; then EXIT_CODE=1; fi

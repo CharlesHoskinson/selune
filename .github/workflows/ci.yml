@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
@@ -27,7 +27,7 @@ jobs:
           git config --global user.email "selune-ci@example.invalid"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
 
@@ -106,6 +106,17 @@ jobs:
           test -x "${ADAPTER_BIN}"
           echo "SELUNE_ADAPTER_BIN=${ADAPTER_BIN}" >> "${GITHUB_ENV}"
 
+      - name: Warden project-scope inputs
+        run: |
+          set -euo pipefail
+          (cd libs/warden && moon build --target native --release --deny-warn cmd/selune_warden)
+          WARDEN_BIN="${GITHUB_WORKSPACE}/libs/warden/_build/native/release/build/hoskinson/selune_warden/cmd/selune_warden/selune_warden.exe"
+          if [ ! -x "${WARDEN_BIN}" ]; then
+            WARDEN_BIN="${GITHUB_WORKSPACE}/libs/warden/_build/native/release/build/cmd/selune_warden/selune_warden.exe"
+          fi
+          test -x "${WARDEN_BIN}"
+          ./scripts/test-warden-project-inputs.sh "${WARDEN_BIN}"
+
       - name: CLI exit-code propagation regression suite
         run: ./scripts/test-selune-exit-propagation.sh
 
@@ -138,7 +149,7 @@ jobs:
           ./bin/selune mars check openspec/changes/selune-wasm-signing/obligations.mars --fresh --exercise
 
       - name: Cache Lean 4 spec/.lake build artifacts
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: spec/.lake
           key: spec-lake-${{ runner.os }}-${{ hashFiles('spec/lean-toolchain', 'spec/lakefile.toml', 'spec/lake-manifest.json') }}
@@ -191,12 +202,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
 
@@ -252,7 +263,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
@@ -262,7 +273,7 @@ jobs:
           git config --global user.email "selune-ci@example.invalid"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
 
@@ -331,7 +342,7 @@ jobs:
           ./bin/selune prove --machine-int --jobs 2 --timeout 30 selunecraft
 
       - name: Cache Lean 4 spec/.lake build artifacts
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: spec/.lake
           key: spec-lake-${{ runner.os }}-${{ hashFiles('spec/lean-toolchain', 'spec/lakefile.toml', 'spec/lake-manifest.json') }}
@@ -366,7 +377,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
@@ -376,7 +387,7 @@ jobs:
           git config --global user.email "selune-ci@example.invalid"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
 

@@ -23,6 +23,21 @@ cp "$DOCTOR_SRC" "$FIX/scripts/doctor.sh"
 cp "$SELUNE_SRC" "$FIX/bin/selune"
 chmod +x "$FIX/scripts/doctor.sh" "$FIX/bin/selune"
 cp "$REPO_ROOT/toolchain.lock" "$FIX/toolchain.lock"
+mkdir -p "$FIX/bindings/wasm-signer" "$FIX/libs/toolchain" "$FIX/.github/workflows"
+[ -f "$REPO_ROOT/bindings/wasm-signer/chromium-runtime-lock.json" ] && cp "$REPO_ROOT/bindings/wasm-signer/chromium-runtime-lock.json" "$FIX/bindings/wasm-signer/chromium-runtime-lock.json"
+printf 'pub let pinned_toolchain_digest : String = "tc:sha256:%s"\n' "$(sha256sum "$FIX/toolchain.lock" | awk '{print $1}')" >"$FIX/libs/toolchain/types.mbt"
+cat >"$FIX/.github/workflows/ci.yml" <<'WFEOF'
+jobs:
+  build:
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+      - uses: actions/cache@v4
+      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v5
+      - uses: actions/deploy-pages@v4
+WFEOF
 printf 'leanprover/lean4:v4.35.0\n' >"$FIX/spec/lean-toolchain"
 printf '{"version": "1.1.0", "packages": []}\n' >"$FIX/spec/lake-manifest.json"
 printf 'name = "fixture-spec"\n' >"$FIX/spec/lakefile.toml"
@@ -33,10 +48,13 @@ mk_stub() { # dir name body
   chmod +x "$T/stub/$1/$2"
 }
 mk_stub gitold git 'echo "git version 2.47.3"'
-mk_stub z3ok z3 'echo "Z3 version 5.3.3 - 64 bit"'
+mk_stub z3ok z3 'echo "Z3 version 5.5.0 - 64 bit"'
 mk_stub z3old z3 'echo "Z3 version 5.2.0 - 64 bit"'
-mk_stub cvc5ok cvc5 'echo "This is cvc5 version 1.4.2 [git 282d5e0]"'
+mk_stub cvc5ok cvc5 'echo "This is cvc5 version 1.5.0 [git 282d5e0]"'
 mk_stub quint quint 'case "$1" in --version) echo 0.35.0 ;; veil) echo "ready $HOME/fake-veil-ws" ;; *) exit 1 ;; esac'
+mk_stub cbmcok cbmc 'echo "6.11.0 (cbmc-6.11.0)"'
+mk_stub bitwuzlaok bitwuzla 'echo "0.11.1"'
+mk_stub clangok clang 'echo "clang version 23.1.3"'
 # lean: like elan, the version depends on whether the cwd carries a lean-toolchain file.
 mk_stub lean lean 'if [ "${1:-}" = "--version" ]; then
   if [ -n "${STUB_LEAN_GARBAGE:-}" ]; then echo "lean: toolchain not installed"; exit 0; fi
@@ -82,8 +100,15 @@ doctor_json() { # PATH-dirs... -- args
   shift
   PATH="$p" XDG_RUNTIME_DIR="$T/xdg" bash "$FIX/scripts/doctor.sh" --json "$@" || true
 }
+doctor_rc() { # stub-dirs... -- args ; prints rc
+  local p="$BASE_PATH" d
+  while [ "$1" != "--" ]; do p="$T/stub/$1:$p"; shift; done
+  shift
+  PATH="$p" XDG_RUNTIME_DIR="$T/xdg" bash "$FIX/scripts/doctor.sh" --json "$@" >/dev/null 2>&1
+  echo $?
+}
 st() { jq -r --arg n "$2" '[.tiers.tier2.checks[] | select(.name == $n) | .status][0] // "absent"' <<<"$1"; }
-GOOD=(z3ok cvc5ok quint lean)
+GOOD=(z3ok cvc5ok quint lean cbmcok bitwuzlaok)
 TC_SHA="$(sha256sum "$FIX/spec/lean-toolchain" | awk '{print $1}')"
 MF_SHA="$(sha256sum "$FIX/spec/lake-manifest.json" | awk '{print $1}')"
 OLEAN="$FIX/spec/.lake/packages/veil/.lake/build/lib/lean/Veil.olean"
@@ -176,11 +201,120 @@ check "smt-solvers warn when pinned z3 missing (cvc5 present)" warn "$(st "$J" s
 J="$(doctor_json "${GOOD[@]}" --)"
 check "smt-solvers ok when pins match" ok "$(st "$J" smt-solvers)"
 
+# R1: lock arch, coverage, and pinned-binary checks.
+st1r() { jq -r --arg n "$2" '[.tiers.tier1.checks[] | select(.name == $n) | .status][0] // "absent"' <<<"$1"; }
+J="$(doctor_json "${GOOD[@]}" --)"
+check "lock-arch ok on listed host arch" ok "$(st1r "$J" lock-arch)"
+check "lock-coverage ok when every gate tool is locked" ok "$(st "$J" lock-coverage)"
+cp "$FIX/toolchain.lock" "$T/lock.bak"
+sed -i '/^chromium_version/d' "$FIX/toolchain.lock"
+J="$(doctor_json "${GOOD[@]}" --)"
+check "lock-coverage fail when a gate tool lacks a lock entry" fail "$(st "$J" lock-coverage)"
+cp "$T/lock.bak" "$FIX/toolchain.lock"
+sed -i 's#arches = .*#arches = ["linux-aarch64"]#' "$FIX/toolchain.lock"
+J="$(doctor_json "${GOOD[@]}" --)"
+check "lock-arch fail when host arch is not listed" fail "$(st1r "$J" lock-arch)"
+cp "$T/lock.bak" "$FIX/toolchain.lock"
+J="$(doctor_json "${GOOD[@]}" --)"
+check "cbmc stub is warn on sha mismatch in fixture" warn "$(st "$J" cbmc)"
+check "bitwuzla stub is warn on sha mismatch in fixture" warn "$(st "$J" bitwuzla)"
+check "z3 stub is warn on sha mismatch in fixture" warn "$(st "$J" z3)"
+check "cvc5 stub is warn on sha mismatch in fixture" warn "$(st "$J" cvc5)"
+check "chromium warn on unmeasured x86_64 sha in fixture" warn "$(st "$J" chromium)"
+check "ci-actions warn on tag-only workflow refs in fixture" warn "$(st "$J" ci-actions)"
+check "toolchain-digest ok against real fixture lock bytes" ok "$(st "$J" toolchain-digest)"
+sed -i 's#^chromium_version = .*#chromium_version = "0.0.0"#' "$FIX/toolchain.lock"
+J="$(doctor_json "${GOOD[@]}" --)"
+check "chromium fail when lock version drifts from runtime lock" fail "$(st "$J" chromium)"
+cp "$T/lock.bak" "$FIX/toolchain.lock"
+sed -i '/^actions_cache/d' "$FIX/toolchain.lock"
+J="$(doctor_json "${GOOD[@]}" --)"
+check "ci-actions fail when one action pin is removed" fail "$(st "$J" ci-actions)"
+cp "$T/lock.bak" "$FIX/toolchain.lock"
+sed -i 's#^actions_checkout = .*#actions_checkout = "not-a-sha"#' "$FIX/toolchain.lock"
+J="$(doctor_json "${GOOD[@]}" --)"
+check "ci-actions fail when one action pin is not a commit sha" fail "$(st "$J" ci-actions)"
+cp "$T/lock.bak" "$FIX/toolchain.lock"
+# NAMED FIX R1-01 (Round 2): exact per-action SHA comparison for full refs.
+cp "$FIX/.github/workflows/ci.yml" "$T/ci.yml.bak"
+lock_sha_of() { awk -v k="$1" '$0 ~ "^"k" =" {gsub(/"/,"",$3); print $3}' "$FIX/toolchain.lock"; }
+write_full_workflow() { # $1 = checkout ref override or "" for lock value
+  local co="${1:-$(lock_sha_of actions_checkout)}"
+  cat >"$FIX/.github/workflows/ci.yml" <<WFEOF
+jobs:
+  build:
+    steps:
+      - uses: actions/checkout@$co
+      - uses: actions/setup-node@$(lock_sha_of actions_setup_node)
+      - uses: actions/cache@$(lock_sha_of actions_cache)
+      - uses: actions/upload-artifact@$(lock_sha_of actions_upload_artifact)
+      - uses: actions/upload-pages-artifact@$(lock_sha_of actions_upload_pages_artifact)
+      - uses: actions/configure-pages@$(lock_sha_of actions_configure_pages)
+      - uses: actions/deploy-pages@$(lock_sha_of actions_deploy_pages)
+WFEOF
+}
+write_full_workflow ""
+J="$(doctor_json "${GOOD[@]}" --)"
+check "ci-actions ok when workflow full SHAs match lock exactly" ok "$(st "$J" ci-actions)"
+write_full_workflow "1111111111111111111111111111111111111111"
+J="$(doctor_json "${GOOD[@]}" --)"
+check "ci-actions fail when workflow checkout is all-ones SHA differing from lock" fail "$(st "$J" ci-actions)"
+check "doctor exits nonzero on all-ones workflow checkout" 1 "$([ "$(doctor_rc "${GOOD[@]}" --)" != "0" ] && echo 1 || echo 0)"
+write_full_workflow ""
+sed -i 's#^actions_checkout = .*#actions_checkout = "1111111111111111111111111111111111111111"#' "$FIX/toolchain.lock"
+J="$(doctor_json "${GOOD[@]}" --)"
+check "ci-actions fail when lock checkout is all-ones differing from workflow SHA" fail "$(st "$J" ci-actions)"
+check "doctor exits nonzero on all-ones lock checkout" 1 "$([ "$(doctor_rc "${GOOD[@]}" --)" != "0" ] && echo 1 || echo 0)"
+cp "$T/lock.bak" "$FIX/toolchain.lock"
+cp "$T/ci.yml.bak" "$FIX/.github/workflows/ci.yml"
+# Auditor control (R1-01, 17:27): shipped workflows unchanged, lock-only all-ones checkout must fail nonzero.
+cp "$REPO_ROOT/.github/workflows/"*.yml "$FIX/.github/workflows/"
+sed -i 's#^actions_checkout = .*#actions_checkout = "1111111111111111111111111111111111111111"#' "$FIX/toolchain.lock"
+J="$(doctor_json "${GOOD[@]}" --)"
+check "ci-actions fail when shipped workflows unchanged and lock checkout is all-ones" fail "$(st "$J" ci-actions)"
+check "doctor exits nonzero on shipped-workflow all-ones lock checkout" 1 "$([ "$(doctor_rc "${GOOD[@]}" --)" != "0" ] && echo 1 || echo 0)"
+cp "$T/lock.bak" "$FIX/toolchain.lock"
+rm -f "${FIX:?}/.github/workflows/mutation-campaign.yml" "${FIX:?}/.github/workflows/pages.yml"
+cp "$T/ci.yml.bak" "$FIX/.github/workflows/ci.yml"
+printf 'pub let pinned_toolchain_digest : String = "tc:sha256:%s"\n' "$(sha256sum "$FIX/toolchain.lock" | awk '{print $1}')" >"$FIX/libs/toolchain/types.mbt"
+# Clang (R10 [clang] entry): version/sha checked, drift fails nonzero.
+CLANG_STUB_SHA="$(sha256sum "$T/stub/clangok/clang" | awk '{print $1}')"
+awk -v sha="$CLANG_STUB_SHA" 'BEGIN{in_clang=0} /^\[clang\]/{in_clang=1} /^\[/{if($0!="[clang]") in_clang=0} in_clang && /^binary_sha256_linux_x86_64 =/{sub(/"[^"]*"/, "\"" sha "\"")} {print}' "$FIX/toolchain.lock" >"$T/lock.clangok" && mv "$T/lock.clangok" "$FIX/toolchain.lock"
+printf 'pub let pinned_toolchain_digest : String = "tc:sha256:%s"\n' "$(sha256sum "$FIX/toolchain.lock" | awk '{print $1}')" >"$FIX/libs/toolchain/types.mbt"
+J="$(doctor_json clangok "${GOOD[@]}" --)"
+check "clang ok when stub version and sha match lock" ok "$(st "$J" clang)"
+awk 'BEGIN{in_clang=0} /^\[clang\]/{in_clang=1} /^\[/{if($0!="[clang]") in_clang=0} in_clang && /^binary_sha256_linux_x86_64 =/{sub(/"[^"]*"/, "\"0000000000000000000000000000000000000000000000000000000000000000\"")} {print}' "$FIX/toolchain.lock" >"$T/lock.clangsha" && mv "$T/lock.clangsha" "$FIX/toolchain.lock"
+J="$(doctor_json clangok "${GOOD[@]}" --)"
+check "clang fail when lock binary sha differs from binary" fail "$(st "$J" clang)"
+check "doctor exits nonzero on clang binary sha drift" 1 "$([ "$(doctor_rc clangok "${GOOD[@]}" --)" != "0" ] && echo 1 || echo 0)"
+awk -v sha="$CLANG_STUB_SHA" 'BEGIN{in_clang=0} /^\[clang\]/{in_clang=1} /^\[/{if($0!="[clang]") in_clang=0} in_clang && /^binary_sha256_linux_x86_64 =/{sub(/"[^"]*"/, "\"" sha "\"")} {print}' "$FIX/toolchain.lock" >"$T/lock.clangok2" && mv "$T/lock.clangok2" "$FIX/toolchain.lock"
+awk 'BEGIN{in_clang=0} /^\[clang\]/{in_clang=1} /^\[/{if($0!="[clang]") in_clang=0} in_clang && /^version =/{sub(/"[^"]*"/, "\"99.0.0\"")} {print}' "$FIX/toolchain.lock" >"$T/lock.clangbad" && mv "$T/lock.clangbad" "$FIX/toolchain.lock"
+J="$(doctor_json clangok "${GOOD[@]}" --)"
+check "clang fail when lock version drifts from platform/binary" fail "$(st "$J" clang)"
+check "doctor exits nonzero on clang lock drift" 1 "$([ "$(doctor_rc clangok "${GOOD[@]}" --)" != "0" ] && echo 1 || echo 0)"
+cp "$T/lock.bak" "$FIX/toolchain.lock"
+printf 'pub let pinned_toolchain_digest : String = "tc:sha256:%s"\n' "$(sha256sum "$FIX/toolchain.lock" | awk '{print $1}')" >"$FIX/libs/toolchain/types.mbt"
+sed -i '/^binary_sha256_linux_x86_64 = "913453af/d' "$FIX/toolchain.lock"
+J="$(doctor_json clangok "${GOOD[@]}" --)"
+check "lock-coverage fail when clang binary sha entry removed" fail "$(st "$J" lock-coverage)"
+cp "$T/lock.bak" "$FIX/toolchain.lock"
+printf 'pub let pinned_toolchain_digest : String = "tc:sha256:%s"\n' "$(sha256sum "$FIX/toolchain.lock" | awk '{print $1}')" >"$FIX/libs/toolchain/types.mbt"
+printf 'pub let pinned_toolchain_digest : String = "tc:sha256:0000000000000000000000000000000000000000000000000000000000000000"\n' >"$FIX/libs/toolchain/types.mbt"
+J="$(doctor_json "${GOOD[@]}" --)"
+check "toolchain-digest fail when pinned digest drifts" fail "$(st "$J" toolchain-digest)"
+printf 'pub let pinned_toolchain_digest : String = "tc:sha256:%s"\n' "$(sha256sum "$FIX/toolchain.lock" | awk '{print $1}')" >"$FIX/libs/toolchain/types.mbt"
+printf '# drift\n' >>"$FIX/toolchain.lock"
+J="$(doctor_json "${GOOD[@]}" --)"
+check "toolchain-digest fail when real lock bytes drift" fail "$(st "$J" toolchain-digest)"
+cp "$T/lock.bak" "$FIX/toolchain.lock"
+J="$(doctor_json "${GOOD[@]}" --)"
+check "toolchain-digest ok after lock restore" ok "$(st "$J" toolchain-digest)"
+
 # F1c: Tier 2 checks pass but Tier 0 (no moon in the fixture) does not.
 check "tier2 own checks pass" 0 "$(jq -r '.tiers.tier2.missing_required' <<<"$J")"
 check "tier2 state BLOCKED (Tier 1)" "BLOCKED (Tier 1)" "$(jq -r '.tiers.tier2.state // "absent"' <<<"$J")"
 check "tier2 ready stays cumulative" false "$(jq -r '.tiers.tier2.ready' <<<"$J")"
-H="$(PATH="$T/stub/z3ok:$T/stub/cvc5ok:$T/stub/quint:$T/stub/lean:$BASE_PATH" XDG_RUNTIME_DIR="$T/xdg" bash "$FIX/scripts/doctor.sh" || true)"
+H="$(PATH="$T/stub/z3ok:$T/stub/cvc5ok:$T/stub/quint:$T/stub/lean:$T/stub/cbmcok:$T/stub/bitwuzlaok:$BASE_PATH" XDG_RUNTIME_DIR="$T/xdg" bash "$FIX/scripts/doctor.sh" || true)"
 check "summary uses header words" 1 "$(grep -c 'Tier 2=BLOCKED (Tier 1)' <<<"$H" || true)"
 check "header shows BLOCKED (Tier 1)" 1 "$(grep -c 'DrWatt) — BLOCKED (Tier 1)' <<<"$H" || true)"
 rm -rf "${FIX:?}/spec/.lake"

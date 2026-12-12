@@ -13,6 +13,19 @@ JASMIN_CT ?= $(shell command -v jasmin-ct || echo $(HOME)/.local/bin/jasmin-ct)
 JASMIN_SAFETY ?= $(shell command -v jasmin-checksafety || echo $(HOME)/.local/bin/jasmin-checksafety)
 CBMC ?= $(shell command -v cbmc || echo $(HOME)/.local/bin/cbmc)
 
+# Explicit Bitwuzla pin (L06-01): solver is never chosen from PATH or ~/.local/bin.
+# Version and per-arch sha256 come from toolchain.lock; the binary comes from
+# BITWUZLA_BIN / SELUNE_BITWUZLA_BIN or the side-by-side candidate tree.
+TOOLCHAIN_LOCK ?= $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../../toolchain.lock)
+LOCK_ARCH := $(if $(filter x86_64,$(shell uname -m)),linux_x86_64,$(if $(filter aarch64 arm64,$(shell uname -m)),linux_aarch64,linux_$(shell uname -m)))
+bitwuzla_lock_val = $(shell awk -v sec="[bitwuzla]" -v k="$(1)" '$$0==sec{in_sec=1;next} /^\[/{in_sec=0} in_sec && $$1==k {gsub(/"/,"",$$3); print $$3; exit}' "$(TOOLCHAIN_LOCK)" 2>/dev/null)
+cbmc_lock_val = $(shell awk -v sec="[cbmc]" -v k="$(1)" '$$0==sec{in_sec=1;next} /^\[/{in_sec=0} in_sec && $$1==k {gsub(/"/,"",$$3); print $$3; exit}' "$(TOOLCHAIN_LOCK)" 2>/dev/null)
+BITWUZLA_VERSION := $(call bitwuzla_lock_val,version)
+BITWUZLA_SHA256 := $(call bitwuzla_lock_val,binary_sha256_$(LOCK_ARCH))
+BITWUZLA_BIN ?= $(if $(SELUNE_BITWUZLA_BIN),$(SELUNE_BITWUZLA_BIN),$(HOME)/.cache/selune-candidates/bitwuzla-$(BITWUZLA_VERSION)/Bitwuzla-Linux-x86_64-static/bin/bitwuzla)
+CBMC_VERSION_LOCK := $(call cbmc_lock_val,version)
+CBMC_SHA256 := $(call cbmc_lock_val,binary_sha256_$(LOCK_ARCH))
+
 ifeq ($(origin CC),default)
 CC := clang
 endif
@@ -346,12 +359,36 @@ check-ct-asm-arm64: csrc/aarch64/secp256k1_field_ct.c csrc/aarch64/p256_field_ct
 	bash csrc/verify_arm64_ct_asm.sh --neg-control "$$ct_dir" "$(GCC)" "$(CLANG)" "$(CFLAGS_ARM_CT)"; \
 	bash csrc/verify_arm64_ct_asm.sh --dit-neg-control "$$ct_dir" "$(GCC)" "$(CLANG)" "$(CFLAGS_COMMON)" "$(CFLAGS_ARM_CT)"
 
-check-cbmc: csrc/cbmc_harness_k1_field.c csrc/cbmc_harness_p256_field.c csrc/cbmc_harness_k1_point.c csrc/cbmc_harness_p256_point.c cbmc/cbmc_harness_schnorr_batch.c
-	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) -Icsrc -Icsrc/aarch64 $(CBMC_SAFETY_FLAGS) csrc/cbmc_harness_k1_field.c
-	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) -Icsrc -Icsrc/aarch64 $(CBMC_SAFETY_FLAGS) csrc/cbmc_harness_p256_field.c
-	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) -Icsrc -Icsrc/aarch64 $(CBMC_SAFETY_FLAGS) csrc/cbmc_harness_k1_point.c
-	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) -Icsrc -Icsrc/aarch64 $(CBMC_SAFETY_FLAGS) csrc/cbmc_harness_p256_point.c
-	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) -Icsrc -DSFJ_PUB_ONLY=1 -DSFJ_SECP_PUB_ONLY=1 -DSFJ_P256_PUB_ONLY=1 $(CBMC_SAFETY_FLAGS) cbmc/cbmc_harness_schnorr_batch.c
+.PHONY: check-bitwuzla-pin check-cbmc-pin
+check-bitwuzla-pin:
+	@set -euo pipefail; \
+	test -n "$(BITWUZLA_VERSION)" || { echo "FAIL: no [bitwuzla] version in $(TOOLCHAIN_LOCK)" >&2; exit 1; }; \
+	path_bw="$$(command -v bitwuzla 2>/dev/null || true)"; \
+	if [ -n "$$path_bw" ]; then \
+		path_ver="$$("$$path_bw" --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"; \
+		echo "path bitwuzla: path=$$path_bw version=$$path_ver lock_version=$(BITWUZLA_VERSION)"; \
+		[ "$$path_ver" = "$(BITWUZLA_VERSION)" ] || { echo "FAIL: wrong-version bitwuzla on PATH: $$path_bw reports $$path_ver != lock $(BITWUZLA_VERSION); the recipe refuses to run (R1 step 1 negative control)" >&2; exit 1; }; \
+	fi; \
+	test -n "$(BITWUZLA_SHA256)" && [ "$(BITWUZLA_SHA256)" != "NEEDS-RUN" ] || { echo "FAIL: no bitwuzla binary_sha256_$(LOCK_ARCH) pin in $(TOOLCHAIN_LOCK)" >&2; exit 1; }; \
+	test -x "$(BITWUZLA_BIN)" || { echo "FAIL: bitwuzla binary not executable: $(BITWUZLA_BIN) (set BITWUZLA_BIN or SELUNE_BITWUZLA_BIN)" >&2; exit 1; }; \
+	actual_ver="$$("$(BITWUZLA_BIN)" --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"; \
+	actual_sha="$$(sha256sum "$(BITWUZLA_BIN)" | awk '{print $$1}')"; \
+	echo "bitwuzla: path=$(BITWUZLA_BIN) version=$$actual_ver sha256=$$actual_sha lock_version=$(BITWUZLA_VERSION) lock_sha256=$(BITWUZLA_SHA256)"; \
+	[ "$$actual_ver" = "$(BITWUZLA_VERSION)" ] || { echo "FAIL: bitwuzla version $$actual_ver != lock $(BITWUZLA_VERSION)" >&2; exit 1; }; \
+	[ "$$actual_sha" = "$(BITWUZLA_SHA256)" ] || { echo "FAIL: bitwuzla sha256 $$actual_sha != lock $(BITWUZLA_SHA256)" >&2; exit 1; }; \
+	cbmc_ver="$$("$(CBMC)" --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"; \
+	cbmc_sha="$$(sha256sum "$(CBMC)" | awk '{print $$1}')"; \
+	echo "cbmc: path=$(CBMC) version=$$cbmc_ver sha256=$$cbmc_sha lock_version=$(CBMC_VERSION_LOCK) lock_sha256=$(CBMC_SHA256)"; \
+	[ -z "$(CBMC_VERSION_LOCK)" ] || [ "$$cbmc_ver" = "$(CBMC_VERSION_LOCK)" ] || { echo "FAIL: cbmc version $$cbmc_ver != lock $(CBMC_VERSION_LOCK)" >&2; exit 1; }; \
+	[ -z "$(CBMC_SHA256)" ] || [ "$(CBMC_SHA256)" = "NEEDS-RUN" ] || [ "$$cbmc_sha" = "$(CBMC_SHA256)" ] || { echo "FAIL: cbmc sha256 mismatch" >&2; exit 1; }
+check-cbmc-pin: check-bitwuzla-pin
+
+check-cbmc: check-bitwuzla-pin csrc/cbmc_harness_k1_field.c csrc/cbmc_harness_p256_field.c csrc/cbmc_harness_k1_point.c csrc/cbmc_harness_p256_point.c cbmc/cbmc_harness_schnorr_batch.c
+	PATH="$(dir $(BITWUZLA_BIN)):$(PATH)" $(CBMC) -Icsrc -Icsrc/aarch64 $(CBMC_SAFETY_FLAGS) csrc/cbmc_harness_k1_field.c
+	PATH="$(dir $(BITWUZLA_BIN)):$(PATH)" $(CBMC) -Icsrc -Icsrc/aarch64 $(CBMC_SAFETY_FLAGS) csrc/cbmc_harness_p256_field.c
+	PATH="$(dir $(BITWUZLA_BIN)):$(PATH)" $(CBMC) -Icsrc -Icsrc/aarch64 $(CBMC_SAFETY_FLAGS) csrc/cbmc_harness_k1_point.c
+	PATH="$(dir $(BITWUZLA_BIN)):$(PATH)" $(CBMC) -Icsrc -Icsrc/aarch64 $(CBMC_SAFETY_FLAGS) csrc/cbmc_harness_p256_point.c
+	PATH="$(dir $(BITWUZLA_BIN)):$(PATH)" $(CBMC) -Icsrc -DSFJ_PUB_ONLY=1 -DSFJ_SECP_PUB_ONLY=1 -DSFJ_P256_PUB_ONLY=1 $(CBMC_SAFETY_FLAGS) cbmc/cbmc_harness_schnorr_batch.c
 
 check-manifest: gen/JASMIN-MANIFEST.json csrc/verify_manifest.sh Makefile
 	@set -euo pipefail; \
