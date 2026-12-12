@@ -1,0 +1,24 @@
+# Fixture toolchain.lock for selune-update tests (values at the 2026-12-11 lag table).
+# ToolchainDigest = "tc:sha256:" + sha256(exact bytes of this file)
+
+[moonbit]
+arch = "linux-aarch64"
+core = "1.0.0-rc1+3c0520448"
+moon = "0.1.20261126 (ccd306a 2026-11-26)"
+moonc = "v1.0.0-rc1+3c0520448 (2026-11-26)"
+moonrun = "0.1.20261126 (ccd306a 2026-11-26)"
+toolchain = "1.0.0-rc1+3c0520448"
+
+[verification]
+lean = "4.35.0"
+solvers = ["z3 5.3.3", "cvc5 1.4.2"]
+why3 = "1.7.2"
+
+[syntax]
+tree_sitter_cli = "0.26.9"
+
+[platform]
+bubblewrap = "0.13.1"
+graphify = "0.9.121"
+node = "26.13.1"
+quint = "0.35.0"

@@ -23,6 +23,8 @@ cp "$UPDATE_SRC" "$FIX/scripts/selune-update.sh"
 cp "$SELUNE_SRC" "$FIX/bin/selune"
 chmod +x "$FIX/scripts/selune-update.sh" "$FIX/bin/selune"
 cp "$REPO_ROOT/toolchain.lock" "$FIX/toolchain.lock"
+# Pin the solver line in the fixture copy so expectations below do not drift with the live lock (R2-03).
+sed -i 's/^solvers = .*/solvers = ["z3 5.5.0", "cvc5 1.5.0", "bitwuzla 0.11.1"]/' "$FIX/toolchain.lock"
 cat >"$FIX/spec/lake-manifest.json" <<'EOF'
 {"version":"1.3.0","packagesDir":".lake/packages","packages":[{"url":"https://github.com/quint-co/quint","type":"git","subDir":"lean","scope":"","rev":"8f5ca049111972f3cb64e7b4e5c18e71275b4dd3","name":"«quint-lean»","manifestFile":"lake-manifest.json","inputRev":"8f5ca049111972f3cb64e7b4e5c18e71275b4dd3","inherited":false,"configFile":"lakefile.lean"}],"name":"fixture","lakeDir":".lake","fixedToolchain":false}
 EOF
@@ -145,7 +147,8 @@ check "quint date provenance is registry time" "npm-registry:time[version]" "$(f
 check "lean date provenance is release published_at" "github-release:published_at" "$(field_of "$J" lean upstream_date_source)"
 check "quint-lean behind (main moved)" behind "$(state_of "$J" quint-lean)"
 check "quint-lean pinned from lake-manifest" 8f5ca049111972f3cb64e7b4e5c18e71275b4dd3 "$(field_of "$J" quint-lean pinned)"
-check "z3 behind" behind "$(state_of "$J" z3)"
+check "z3 current (R1 pin 5.5.0 matches upstream)" current "$(state_of "$J" z3)"
+check "cvc5 current (R1 pin 1.5.0 matches upstream)" current "$(state_of "$J" cvc5)"
 check "graphify unknown when PyPI query fails" unknown "$(state_of "$J" graphify)"
 check "why3 unknown (no upstream source)" unknown "$(state_of "$J" why3)"
 check "quint current (npm matches pin)" current "$(state_of "$J" quint)"

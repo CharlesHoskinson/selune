@@ -229,3 +229,9 @@ This requirement MUST hold for every freshness run, with the 30-day value confir
 - **GIVEN** an overdue tool with a hold whose stored evidence digest differs from the digest of the evidence file at gate time
 - **WHEN** the operator runs the freshness gate
 - **THEN** the hold is not live and the gate fails for that tool
+
+#### Scenario: Unknown upstream date (lead 2026-12-11 14:33, provisional)
+
+- **GIVEN** a pinned tool whose upstream release date is unknown
+- **WHEN** the operator runs the freshness gate without `--strict` (as hygiene does) and with `--strict`
+- **THEN** the tool is reported `unknown` and listed, the non-strict run does not fail, and the `--strict` run fails

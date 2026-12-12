@@ -1,0 +1,17 @@
+{
+  "schema": "selune-update-upstream-fixture/1",
+  "tools": {
+    "moon": { "version": "0.1.20261126", "release_date": "2026-11-26" },
+    "moonc": { "version": "v1.0.0-rc1+3c0520448", "release_date": "2026-11-26" },
+    "lean": { "version": "4.36.0", "release_date": "2026-11-16" },
+    "z3": { "version": "5.5.0", "release_date": "2026-12-05" },
+    "cvc5": { "version": "1.4.2", "release_date": "2026-01-01" },
+    "tree-sitter": { "version": "0.26.9", "release_date": "2026-01-01" },
+    "graphify": { "version": "0.9.121", "release_date": "2026-01-01" },
+    "quint": { "version": "0.35.0", "release_date": "2025-06-15" },
+    "bubblewrap": { "version": "0.13.1", "release_date": "2026-01-01" },
+    "node": { "version": "26.13.1", "release_date": "2026-02-01" },
+    "why3": { "version": "1.7.2", "release_date": "2026-01-01" },
+    "youngtool": { "version": "9.9.9", "release_date": "2026-12-10" }
+  }
+}

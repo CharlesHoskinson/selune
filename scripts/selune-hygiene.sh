@@ -344,6 +344,9 @@ if [ "$RUN_SCRATCH" -eq 1 ]; then
   fi
 fi
 
+# Freshness (lead 2026-12-11 14:33): non-strict, so unknown is listed in the JSON below but does not fail hygiene; only `update freshness --strict` fails on unknown.
+bash "$REPO_ROOT/scripts/selune-update.sh" freshness --lock "$REPO_ROOT/toolchain.lock" --holds-file "$REPO_ROOT/toolchain.holds.json" ${SELUNE_UPDATE_UPSTREAM_FILE:+--upstream-file "$SELUNE_UPDATE_UPSTREAM_FILE"} --json || OVERALL_FAILED=1
+
 END_EPOCH="$(date +%s)"
 ELAPSED=$((END_EPOCH - START_EPOCH))
 

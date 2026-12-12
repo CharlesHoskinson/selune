@@ -1,0 +1,55 @@
+{
+  "schema": "selune-update-holds/1",
+  "holds": [
+    {
+      "tool": "moonc",
+      "pinned_version": "v1.0.0-rc1+3c0520448",
+      "upstream_version": "v1.0.0-rc2+ca74ebe6d",
+      "covered_upstream_version": "v1.0.0-rc2+ca74ebe6d",
+      "reason": "MoonBit rc2 removes alert-list; libs/crypto_curve moon check --deny-warn fails (11 alert_vartime errors) until the three moon.pkg files migrate to warnings; ramdisk machine-int goal drop 105 to 63 needs lead confirmation (L04)",
+      "evidence_ref": "/home/charl/silverfire-kg/reports/L04-REPORT.md",
+      "evidence_digest": "sha256:258adeddd473d5057769d2b167a09ffe0dafbb204cd3bffb16590e69e5287a48",
+      "record_date": "2026-12-11",
+      "recheck_date": "2027-01-11",
+      "author": "lane-R2-from-L04"
+    },
+    {
+      "tool": "lean",
+      "pinned_version": "4.35.0",
+      "upstream_version": "4.36.0",
+      "covered_upstream_version": "4.36.0",
+      "reason": "quint-lean Quint.Builtins fails on Lean 4.36 (Ord (Map) synthesis); no Quint revision fixes it; recheck when quint lean-toolchain declares v4.36.0 or 2027-01-11, earlier of the two (L05)",
+      "evidence_ref": "/home/charl/silverfire-kg/reports/L05-REPORT.md",
+      "evidence_digest": "sha256:05fb0bb3805b2b99b0d3815f18a553c321dfdb6982c2d240cdd43d8e55ee1575",
+      "record_date": "2026-12-11",
+      "recheck_date": "2027-01-11",
+      "author": "lane-R2-from-L05"
+    },
+    {
+      "tool": "moon",
+      "pinned_version": "0.1.20261126",
+      "upstream_version": "0.1.20261207",
+      "covered_upstream_version": "0.1.20261207",
+      "reason": "MoonBit rc2 candidate held with moonc rc2: alert-list removal breaks moon check --deny-warn until moon.pkg migration (L04)",
+      "evidence_ref": "/home/charl/silverfire-kg/reports/L04-REPORT.md",
+      "evidence_digest": "sha256:258adeddd473d5057769d2b167a09ffe0dafbb204cd3bffb16590e69e5287a48",
+      "record_date": "2026-12-11",
+      "recheck_date": "2027-01-11",
+      "author": "lane-R2-from-L04"
+    },
+    {
+      "tool": "drwatt",
+      "pinned_version": "0.3.0",
+      "upstream_version": "0.1.0",
+      "covered_upstream_version": "0.1.0",
+      "candidate_commit": "a0b445552c4d1d88903214a88a5beb5a3851876e",
+      "candidate_binary_sha256": "feb7b398de55d3d8bbccc818385c5bee224e214dca0f5154eba7e02af1a428fc",
+      "reason": "Bound vet receipt R4-vet-receipt.json is failed (dirty-tree,release-age-unknown): the shared Selune work tree is dirty from parallel release lanes, and the local Rust candidate 0.1.0 has no upstream release date, so its release age is unknown and never passes. The candidate itself validates all 24 nested manifests plus root, passes the consumer gate and doctor, and is committed reproducibly; the Python prototype 0.3.0 stays the gated tool until the vet can pass.",
+      "evidence_ref": "/home/charl/silverfire-kg/release/reports/R4-vet-receipt.json",
+      "evidence_digest": "sha256:5643db3e0d727fa7fc751ccf4bfffa8c69ac14b17316af30bb7d5d5274b3c4ad",
+      "record_date": "2026-12-11",
+      "recheck_date": "2027-01-11",
+      "author": "lane-R4-rework"
+    }
+  ]
+}

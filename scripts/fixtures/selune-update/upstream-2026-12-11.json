@@ -1,0 +1,23 @@
+{
+  "schema": "selune-update-upstream-fixture/1",
+  "source": "ontology/LAG-TABLE-2026-12-11.md (measured 2026-12-11); used to stub the network for offline freshness runs; rework R2 adds dated entries equal to the real pins for every other pinned tool so the gate is determinate",
+  "tools": {
+    "moon": { "version": "0.1.20261207", "release_date": "2026-12-04" },
+    "moonc": { "version": "v1.0.0-rc2+ca74ebe6d", "release_date": "2026-12-04" },
+    "lean": { "version": "4.36.0", "release_date": "2026-11-16" },
+    "z3": { "version": "5.5.0", "release_date": "2026-12-05" },
+    "cvc5": { "version": "1.5.0", "release_date": "2026-12-09" },
+    "quint": { "version": "0.35.0", "release_date": "2025-06-15" },
+    "graphify": { "version": "0.9.129", "release_date": "2026-12-10" },
+    "tree-sitter": { "version": "0.26.9", "release_date": "2026-12-01" },
+    "bubblewrap": { "version": "0.13.1", "release_date": "2026-12-01" },
+    "node": { "version": "26.13.1", "release_date": "2026-12-01" },
+    "why3": { "version": "1.7.2", "release_date": "2026-12-01" },
+    "cbmc": { "version": "6.11.0", "release_date": "2026-11-01" },
+    "bitwuzla": { "version": "0.11.1", "release_date": "2026-10-01" },
+    "jasmin": { "version": "2026.09.0", "release_date": "2026-09-02" },
+    "easycrypt": { "version": "2026.10", "release_date": "2026-10-03" },
+    "binsec": { "version": "0.11.3", "release_date": "2026-09-01" },
+    "drwatt": { "version": "0.3.0", "release_date": "2026-12-01" }
+  }
+}

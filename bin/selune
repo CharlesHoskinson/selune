@@ -283,7 +283,10 @@ Usage:
 
 Getting Started & Environment:
   doctor [--json]               Probe Tier 0/1/2 tools, toolchain.lock & vendor pins
-  update scan [--json]          Read-only lag table: pinned vs installed vs upstream latest
+  update <scan|candidate|vet|pin|hold|freshness> [args...]
+                                Update program (UPD-001..UPD-010): read-only lag scan, side-by-side
+                                candidate, overlay-lock vet with bound receipt, receipt-only pin,
+                                dated evidenced hold, and the 30-day freshness gate
   setup-vendor [--verify-only]  Fetch or verify pinned third-party syntax vendor repos
   init [args...]                Bootstrap fork/repo agent & adapter config (scripts/selune-init.sh)
   hello                         Run the 60-second starter (examples/hello-selune)
@@ -2108,14 +2111,21 @@ cmd_warden() {
   local sub="$1"
   shift
   local has_root=0
+  local project_scope=0
   local arg=""
+  local prev=""
   for arg in "$@"; do
     if [ "$arg" = "--root" ]; then
       has_root=1
-      break
     fi
+    if [ "$arg" = "--scope=project" ] || { [ "$prev" = "--scope" ] && [ "$arg" = "project" ]; }; then
+      project_scope=1
+    fi
+    prev="$arg"
   done
-  if [ "$has_root" -eq 0 ]; then
+  # `--scope project` requires an explicit `--root`: never default the root
+  # to the Selune tree in project mode (the Warden refuses that combination).
+  if [ "$has_root" -eq 0 ] && [ "$project_scope" -eq 0 ]; then
     exec "$bin" "$sub" --root "$REPO_ROOT" "$@"
   fi
   exec "$bin" "$sub" "$@"
