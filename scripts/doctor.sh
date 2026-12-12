@@ -606,8 +606,21 @@ for spec in "jasminc jasmin" "jasmin-ct jasmin" "jasmin-checksafety jasmin" "eas
   JB="$(command -v "$1" 2>/dev/null || true)"
   JPIN="$(read_lock_val "$2" version)"
   if [ -n "$JB" ]; then
-    JOUT="$("$1" --version 2>/dev/null | head -n 1 || true)"
-    JVER="$(printf '%s' "$JOUT" | grep -Eo '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n 1 || true)"
+    # Each tool reports its version with a different flag: jasmin-ct and
+    # jasmin-checksafety take --version, jasminc and binsec take -version, and
+    # EasyCrypt has neither and prints "git-hash: <version>" to stderr under
+    # "easycrypt config".
+    JOUT=""; JVER=""
+    if [ "$1" = "easycrypt" ]; then
+      JOUT="$("$1" config 2>&1 </dev/null | grep -E '^git-hash:' | head -n 1 || true)"
+      JVER="$(printf '%s' "$JOUT" | sed -n 's/^git-hash:[[:space:]]*\([0-9][0-9]*\.[0-9][0-9]*\(\.[0-9][0-9]*\)\{0,1\}\)[[:space:]]*$/\1/p' | head -n 1 || true)"
+    else
+      for JFLAG in --version -version; do
+        JOUT="$("$1" "$JFLAG" 2>/dev/null </dev/null | head -n 1 || true)"
+        JVER="$(printf '%s' "$JOUT" | grep -Eo '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n 1 || true)"
+        [ -n "$JVER" ] && break
+      done
+    fi
     if [ -z "$JVER" ]; then record_check 2 "$1" "optional" "warn" "$JOUT" "$JB" "$JPIN" "" "Present but its version could not be measured against toolchain.lock [$2] (NEEDS-RUN)"
     elif [ "$JVER" != "$JPIN" ]; then record_check 2 "$1" "optional" "warn" "$JVER" "$JB" "$JPIN" "" "$1 $JVER differs from toolchain.lock [$2] pin $JPIN"
     else record_check 2 "$1" "optional" "ok" "$JVER" "$JB" "$JPIN" "" "$1 matches toolchain.lock [$2] version"; fi
