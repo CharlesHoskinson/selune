@@ -1299,3 +1299,55 @@ test "scratch_accounting_invariants_json_and_cell_completion_integration" {
   assert_eq(tot_freed, 104_845_312L + 4096L)
   assert_eq(tot_retained, 12_288L)
 }
+
+///|
+test "v071_sandbox_elan_home_and_extra_ro_binds_hermetic" {
+  let cfg = HubConfig::default("/lab/hub.git", "/lab/cells", "/lab/cells/.trash")
+  let pol : SandboxPolicy = {
+    ..SandboxPolicy::default(),
+    moon_home: Some("/home/tester/.moon/"),
+    elan_home: Some("/home/tester/.elan/"),
+    extra_ro_binds: ["/home/tester/corpus/"],
+  }
+  let cell_argv = build_sandbox_exec_args(cfg, pol, "c-elan", "/lab/cells/c-elan", ["lake", "env", "lean"])
+  assert_true(cell_argv.contains("/home/tester/.elan"))
+  assert_true(cell_argv.contains("ELAN_HOME"))
+  assert_true(cell_argv.contains("/home/tester/corpus"))
+  assert_true(cell_argv.contains("/home/tester/.elan/bin:/home/tester/.moon/bin:/usr/bin:/bin"))
+  assert_true(verify_sandbox_argv_hermetic(cell_argv) is Ok(_))
+
+  let val_argv = build_validation_sandbox_args(
+    "/lab/hub.git",
+    "/lab/validation/slot-0",
+    "val-elan-0",
+    ["lake", "env", "lean"],
+    policy=pol,
+  )
+  assert_true(val_argv.contains("/home/tester/.elan"))
+  assert_true(val_argv.contains("ELAN_HOME"))
+  assert_true(val_argv.contains("/home/tester/corpus"))
+  assert_true(val_argv.contains("/home/tester/.elan/bin:/home/tester/.moon/bin:/usr/bin:/bin"))
+  assert_true(verify_sandbox_argv_hermetic(val_argv) is Ok(_))
+
+  // validate_extra_ro_bind positive and negative controls
+  assert_eq(
+    validate_extra_ro_bind("/home/tester/corpus/", cell_path="/lab/cells/c1", hub_path="/lab/hub.git", home_dir="/home/tester"),
+    Ok("/home/tester/corpus"),
+  )
+  assert_true(validate_extra_ro_bind("relative/path") is Err(InvalidPath(_)))
+  assert_true(validate_extra_ro_bind("/") is Err(InvalidPath(_)))
+  assert_true(validate_extra_ro_bind("/home/tester/../etc") is Err(InvalidPath(_)))
+  assert_true(validate_extra_ro_bind("/home/tester/./corpus") is Err(InvalidPath(_)))
+  assert_true(validate_extra_ro_bind("/home/tester/.ssh") is Err(InvalidPath(_)))
+  assert_true(validate_extra_ro_bind("/home/tester/.config/foo") is Err(InvalidPath(_)))
+  assert_true(validate_extra_ro_bind("/home/tester", home_dir="/home/tester") is Err(InvalidPath(_)))
+  assert_true(validate_extra_ro_bind("/lab/cells", cell_path="/lab/cells/c1") is Err(InvalidPath(_)))
+  assert_true(validate_extra_ro_bind("/lab/cells/c1/sub", cell_path="/lab/cells/c1") is Err(InvalidPath(_)))
+  assert_true(validate_extra_ro_bind("/lab/hub.git", hub_path="/lab/hub.git") is Err(InvalidPath(_)))
+
+  // verify_sandbox_argv_hermetic rejects root mount and dotdot mount
+  let bad_root = ["bwrap", "--unshare-all", "--unshare-net", "--die-with-parent", "--clearenv", "--remount-ro", "/", "--ro-bind", "/", "/", "--setenv", "LC_ALL", "C", "--setenv", "TZ", "UTC"]
+  assert_true(verify_sandbox_argv_hermetic(bad_root) is Err(InvalidPath(_)))
+  let bad_dotdot = ["bwrap", "--unshare-all", "--unshare-net", "--die-with-parent", "--clearenv", "--remount-ro", "/", "--ro-bind", "/tmp/../etc", "/tmp", "--setenv", "LC_ALL", "C", "--setenv", "TZ", "UTC"]
+  assert_true(verify_sandbox_argv_hermetic(bad_dotdot) is Err(InvalidPath(_)))
+}

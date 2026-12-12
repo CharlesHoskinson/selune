@@ -17,12 +17,12 @@ fn usage_text() -> String {
     #|  init-hub [--high-water-bytes N] [--max-cells N] [--allow-nonempty] [--author-name <NAME>] [--author-email <EMAIL>]
     #|  create --task <TASK> [--base <REF>] [--golden-build <DIR>] [--lease-ms N]
     #|  create-batch --base <REF> --prefix <PREFIX> --count <N> [--golden-build <DIR>] [--lease-ms N]
-    #|  run --cell <ID> [--no-submit] [--renew-interval-ms N] [--lease-ms N] [--timeout-ms N] [--tasks-max N] [--moon-home DIR] -- <CMD...>
+    #|  run --cell <ID> [--no-submit] [--renew-interval-ms N] [--lease-ms N] [--timeout-ms N] [--tasks-max N] [--moon-home DIR] [--elan-home DIR] [--ro-bind PATH]... -- <CMD...>
     #|  submit --cell <ID> [--reason <STR>]
     #|  abandon --cell <ID> [--reason <STR>]
     #|  renew-lease --cell <ID> [--ttl-ms N]
-    #|  land --cell <ID> [--recreate-on-conflict] [--use-validate-runner] [--allow-mbti-theirs] [--timeout-ms N] [--tasks-max N] --validator <CMD...>
-    #|  land-batch (--cells <ID1,ID2,...> | --cell <ID>...) [--recreate-on-conflict] [--use-validate-runner] [--allow-mbti-theirs] [--timeout-ms N] [--tasks-max N] --validator <CMD...>
+    #|  land --cell <ID> [--recreate-on-conflict] [--use-validate-runner] [--allow-mbti-theirs] [--timeout-ms N] [--tasks-max N] [--elan-home DIR] [--ro-bind PATH]... --validator <CMD...>
+    #|  land-batch (--cells <ID1,ID2,...> | --cell <ID>...) [--recreate-on-conflict] [--use-validate-runner] [--allow-mbti-theirs] [--timeout-ms N] [--tasks-max N] [--elan-home DIR] [--ro-bind PATH]... --validator <CMD...>
     #|  reclaim --cell <ID> [--dry-run] [--reason <STR>] [--takeover] [--drop-candidate-ref]
     #|  reconcile [--dry-run]
     #|  evict [--dry-run]
@@ -179,6 +179,8 @@ priv struct RunCliArgs {
   timeout_ms : Int
   tasks_max : Int
   moon_home : String?
+  elan_home : String?
+  ro_binds : Array[String]
   inner : Array[String]
 }
 
@@ -191,6 +193,8 @@ fn parse_run_args(filtered : Array[String]) -> Result[RunCliArgs, HostError] {
   let mut timeout_ms = @cells.DEFAULT_TIMEOUT_MS
   let mut tasks_max = @cells.DEFAULT_TASKS_MAX
   let mut moon_home : String? = None
+  let mut elan_home : String? = None
+  let ro_binds : Array[String] = []
   let inner : Array[String] = []
   let mut in_cmd = false
   let mut k = 0
@@ -236,6 +240,20 @@ fn parse_run_args(filtered : Array[String]) -> Result[RunCliArgs, HostError] {
       }
     } else if tok == "--moon-home" && k + 1 < filtered.length() {
       moon_home = Some(filtered[k + 1]); k = k + 2
+    } else if tok == "--elan-home" {
+      if k + 1 >= filtered.length() {
+        return Err(UsageError("--elan-home requires a directory path"))
+      }
+      elan_home = Some(filtered[k + 1]); k = k + 2
+    } else if flag_eq_value(tok, "--elan-home=") is Some(raw) {
+      elan_home = Some(raw); k = k + 1
+    } else if tok == "--ro-bind" {
+      if k + 1 >= filtered.length() {
+        return Err(UsageError("--ro-bind requires an absolute host path"))
+      }
+      ro_binds.push(filtered[k + 1]); k = k + 2
+    } else if flag_eq_value(tok, "--ro-bind=") is Some(raw) {
+      ro_binds.push(raw); k = k + 1
     } else {
       in_cmd = true
       inner.push(tok)
@@ -245,7 +263,7 @@ fn parse_run_args(filtered : Array[String]) -> Result[RunCliArgs, HostError] {
   if cell.length() == 0 || inner.length() == 0 {
     return Err(CellErr("run requires --cell <ID> -- <CMD...>"))
   }
-  Ok({ cell, no_submit, renew_ms, lease_ms, timeout_ms, tasks_max, moon_home, inner })
+  Ok({ cell, no_submit, renew_ms, lease_ms, timeout_ms, tasks_max, moon_home, elan_home, ro_binds, inner })
 }
 
 ///|
@@ -256,6 +274,8 @@ priv struct LandCliArgs {
   allow_mbti_theirs : Bool
   timeout_ms : Int
   tasks_max : Int
+  elan_home : String?
+  ro_binds : Array[String]
   validator : Array[String]
 }
 
@@ -267,6 +287,8 @@ fn parse_land_args(filtered : Array[String]) -> Result[LandCliArgs, HostError] {
   let mut allow_mbti_theirs = false
   let mut timeout_ms = @cells.DEFAULT_TIMEOUT_MS
   let mut tasks_max = @cells.DEFAULT_TASKS_MAX
+  let mut elan_home : String? = None
+  let ro_binds : Array[String] = []
   let validator : Array[String] = []
   let mut in_val = false
   let mut k = 0
@@ -306,6 +328,20 @@ fn parse_land_args(filtered : Array[String]) -> Result[LandCliArgs, HostError] {
         Ok(v) => { tasks_max = v; k = k + 1 }
         Err(e) => return Err(e)
       }
+    } else if tok == "--elan-home" && !in_val {
+      if k + 1 >= filtered.length() {
+        return Err(UsageError("--elan-home requires a directory path"))
+      }
+      elan_home = Some(filtered[k + 1]); k = k + 2
+    } else if !in_val && flag_eq_value(tok, "--elan-home=") is Some(raw) {
+      elan_home = Some(raw); k = k + 1
+    } else if tok == "--ro-bind" && !in_val {
+      if k + 1 >= filtered.length() {
+        return Err(UsageError("--ro-bind requires an absolute host path"))
+      }
+      ro_binds.push(filtered[k + 1]); k = k + 2
+    } else if !in_val && flag_eq_value(tok, "--ro-bind=") is Some(raw) {
+      ro_binds.push(raw); k = k + 1
     } else if tok == "--validator" {
       in_val = true; k = k + 1
     } else if in_val {
@@ -321,7 +357,7 @@ fn parse_land_args(filtered : Array[String]) -> Result[LandCliArgs, HostError] {
   if cell.length() == 0 || validator.length() == 0 {
     return Err(ValidationRequired("land requires --cell <ID> and non-empty --validator <CMD...>"))
   }
-  Ok({ cell, recreate_on_conflict, use_validate_runner, allow_mbti_theirs, timeout_ms, tasks_max, validator })
+  Ok({ cell, recreate_on_conflict, use_validate_runner, allow_mbti_theirs, timeout_ms, tasks_max, elan_home, ro_binds, validator })
 }
 
 ///|
@@ -332,6 +368,8 @@ priv struct LandBatchCliArgs {
   allow_mbti_theirs : Bool
   timeout_ms : Int
   tasks_max : Int
+  elan_home : String?
+  ro_binds : Array[String]
   validator : Array[String]
 }
 
@@ -343,6 +381,8 @@ fn parse_land_batch_args(filtered : Array[String]) -> Result[LandBatchCliArgs, H
   let mut allow_mbti_theirs = false
   let mut timeout_ms = @cells.DEFAULT_TIMEOUT_MS
   let mut tasks_max = @cells.DEFAULT_TASKS_MAX
+  let mut elan_home : String? = None
+  let ro_binds : Array[String] = []
   let validator : Array[String] = []
   let mut in_val = false
   let mut k = 0
@@ -397,6 +437,20 @@ fn parse_land_batch_args(filtered : Array[String]) -> Result[LandBatchCliArgs, H
         Ok(v) => { tasks_max = v; k = k + 1 }
         Err(e) => return Err(e)
       }
+    } else if !in_val && tok == "--elan-home" {
+      if k + 1 >= filtered.length() {
+        return Err(UsageError("--elan-home requires a directory path"))
+      }
+      elan_home = Some(filtered[k + 1]); k = k + 2
+    } else if !in_val && flag_eq_value(tok, "--elan-home=") is Some(raw) {
+      elan_home = Some(raw); k = k + 1
+    } else if !in_val && tok == "--ro-bind" {
+      if k + 1 >= filtered.length() {
+        return Err(UsageError("--ro-bind requires an absolute host path"))
+      }
+      ro_binds.push(filtered[k + 1]); k = k + 2
+    } else if !in_val && flag_eq_value(tok, "--ro-bind=") is Some(raw) {
+      ro_binds.push(raw); k = k + 1
     } else if tok == "--validator" {
       in_val = true; k = k + 1
     } else if in_val {
@@ -410,7 +464,7 @@ fn parse_land_batch_args(filtered : Array[String]) -> Result[LandBatchCliArgs, H
       ValidationRequired("land-batch requires --cells <ID1,ID2,...> (or --cell <ID>...) and non-empty --validator <CMD...>")
     )
   }
-  Ok({ cell_ids, recreate_on_conflict, use_validate_runner, allow_mbti_theirs, timeout_ms, tasks_max, validator })
+  Ok({ cell_ids, recreate_on_conflict, use_validate_runner, allow_mbti_theirs, timeout_ms, tasks_max, elan_home, ro_binds, validator })
 }
 
 ///|
@@ -617,6 +671,8 @@ fn run_cli(args : Array[String]) -> Int {
       tasks_max=parsed.tasks_max,
       auto_submit=!parsed.no_submit,
       moon_home=parsed.moon_home,
+      elan_home=parsed.elan_home,
+      extra_ro_binds=parsed.ro_binds,
     ) {
       Ok(res) => { println(res.to_json()); if res.returncode == 0 { 0 } else { 1 } }
       Err(e) => fail_json(e)
@@ -694,6 +750,8 @@ fn run_cli(args : Array[String]) -> Int {
       allow_mbti_theirs=parsed.allow_mbti_theirs,
       timeout_ms=parsed.timeout_ms,
       tasks_max=parsed.tasks_max,
+      elan_home=parsed.elan_home,
+      extra_ro_binds=parsed.ro_binds,
     ) {
       Ok(res) => { println(res.to_json()); if res.status == "landed" { 0 } else { 1 } }
       Err(e) => fail_json(e)
@@ -711,6 +769,8 @@ fn run_cli(args : Array[String]) -> Int {
       allow_mbti_theirs=parsed.allow_mbti_theirs,
       timeout_ms=parsed.timeout_ms,
       tasks_max=parsed.tasks_max,
+      elan_home=parsed.elan_home,
+      extra_ro_binds=parsed.ro_binds,
     ) {
       Ok(res) => {
         println(res.to_json())

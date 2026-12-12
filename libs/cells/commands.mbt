@@ -263,12 +263,23 @@ pub fn build_sandbox_exec_args(
     }
     _ => ()
   }
+  match policy.elan_home {
+    Some(eh) if eh.length() > 0 => {
+      let clean_eh = trim_trailing_slash(eh)
+      bwrap_args.push("--ro-bind"); bwrap_args.push(clean_eh); bwrap_args.push(clean_eh)
+      bwrap_args.push("--setenv"); bwrap_args.push("ELAN_HOME"); bwrap_args.push(clean_eh)
+      path_env = clean_eh + "/bin:" + path_env
+    }
+    _ => ()
+  }
   bwrap_args.push("--setenv"); bwrap_args.push("PATH"); bwrap_args.push(path_env)
 
   let mut bi = 0
   while bi < policy.extra_ro_binds.length() {
-    let b = policy.extra_ro_binds[bi]
-    bwrap_args.push("--ro-bind"); bwrap_args.push(b); bwrap_args.push(b)
+    let b = trim_trailing_slash(policy.extra_ro_binds[bi])
+    if b.length() > 0 {
+      bwrap_args.push("--ro-bind"); bwrap_args.push(b); bwrap_args.push(b)
+    }
     bi = bi + 1
   }
 
@@ -290,7 +301,7 @@ pub fn build_sandbox_exec_args(
   }
   let unit = cell_cgroup_unit(cell_id, unit_namespace~)
   let args : Array[String] = [
-    "systemd-run", "--user", "--scope",
+    "systemd-run", "--user", "--scope", "--collect",
     "--unit=" + unit,
     "-p", "MemoryMax=" + policy.memory_max_mb.to_string() + "M",
     "-p", "MemorySwapMax=" + policy.memory_swap_max_mb.to_string() + "M",
@@ -371,6 +382,23 @@ pub fn build_validation_sandbox_args(
     }
     _ => ()
   }
+  match eff_policy.elan_home {
+    Some(eh) if eh.length() > 0 => {
+      let clean_eh = trim_trailing_slash(eh)
+      bwrap_args.push("--ro-bind"); bwrap_args.push(clean_eh); bwrap_args.push(clean_eh)
+      bwrap_args.push("--setenv"); bwrap_args.push("ELAN_HOME"); bwrap_args.push(clean_eh)
+      path_env = clean_eh + "/bin:" + path_env
+    }
+    _ => ()
+  }
+  let mut bi = 0
+  while bi < eff_policy.extra_ro_binds.length() {
+    let b = trim_trailing_slash(eff_policy.extra_ro_binds[bi])
+    if b.length() > 0 {
+      bwrap_args.push("--ro-bind"); bwrap_args.push(b); bwrap_args.push(b)
+    }
+    bi = bi + 1
+  }
   bwrap_args.push("--remount-ro"); bwrap_args.push("/")
   bwrap_args.push("--setenv"); bwrap_args.push("PATH"); bwrap_args.push(path_env)
   bwrap_args.push("--setenv"); bwrap_args.push("HOME"); bwrap_args.push("/tmp")
@@ -384,7 +412,7 @@ pub fn build_validation_sandbox_args(
     return bwrap_args
   }
   let args : Array[String] = [
-    "systemd-run", "--user", "--scope",
+    "systemd-run", "--user", "--scope", "--collect",
     "--unit=" + val_unit,
     "-p", "MemoryMax=" + eff_policy.memory_max_mb.to_string() + "M",
     "-p", "MemorySwapMax=" + eff_policy.memory_swap_max_mb.to_string() + "M",
@@ -435,6 +463,73 @@ pub fn build_validate_cli_job_args(
     i = i + 1
   }
   args
+}
+
+///|
+fn path_has_dot_segment(path : String) -> Bool {
+  let n = path.length()
+  let mut start = 0
+  let mut i = 0
+  while i <= n {
+    if i == n || path[i].to_int() == 47 {
+      let len = i - start
+      if len == 1 && path[start].to_int() == 46 {
+        return true
+      }
+      if len == 2 && path[start].to_int() == 46 && path[start + 1].to_int() == 46 {
+        return true
+      }
+      start = i + 1
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+fn paths_overlap(a : String, b : String) -> Bool {
+  let ca = trim_trailing_slash(a)
+  let cb = trim_trailing_slash(b)
+  if ca.length() == 0 || cb.length() == 0 {
+    return false
+  }
+  ca == cb || ca.has_prefix(cb + "/") || cb.has_prefix(ca + "/")
+}
+
+///|
+/// Validate an operator-requested read-only bind path for cell or validation sandboxes.
+/// Rejects relative paths, root `/`, `.`/`..` segments, credential paths, `$HOME` itself,
+/// and any path overlapping the active cell worktree or hub directory.
+pub fn validate_extra_ro_bind(
+  path : String,
+  cell_path? : String = "",
+  hub_path? : String = "",
+  home_dir? : String = "",
+) -> Result[String, CellError] {
+  if path.length() == 0 || !path.has_prefix("/") {
+    return Err(InvalidPath("ro-bind path must be absolute: " + path))
+  }
+  if path_has_dot_segment(path) {
+    return Err(InvalidPath("ro-bind path must not contain '.' or '..' segments: " + path))
+  }
+  let clean = trim_trailing_slash(path)
+  if clean.length() == 0 || clean == "/" {
+    return Err(InvalidPath("ro-bind forbids mounting root '/'"))
+  }
+  if is_forbidden_credential_mount(clean) {
+    return Err(InvalidPath("ro-bind forbids credential mount: " + clean))
+  }
+  let clean_home = trim_trailing_slash(home_dir)
+  if clean_home.length() > 0 && clean == clean_home {
+    return Err(InvalidPath("ro-bind forbids mounting HOME directory directly: " + clean))
+  }
+  if cell_path.length() > 0 && paths_overlap(clean, cell_path) {
+    return Err(InvalidPath("ro-bind overlaps cell worktree: " + clean))
+  }
+  if hub_path.length() > 0 && paths_overlap(clean, hub_path) {
+    return Err(InvalidPath("ro-bind overlaps hub directory: " + clean))
+  }
+  Ok(clean)
 }
 
 ///|
@@ -532,8 +627,12 @@ pub fn verify_sandbox_argv_hermetic(argv : Array[String]) -> Result[Unit, CellEr
       if ek == "TZ" && ev == "UTC" { has_tz = true }
     }
     if (tok == "--bind" || tok == "--ro-bind" || tok == "--bind-try" || tok == "--ro-bind-try") && k + 1 < argv.length() {
-      if is_forbidden_credential_mount(argv[k + 1]) {
-        return Err(InvalidPath("sandbox argv forbids credential mount: " + argv[k + 1]))
+      let mp = argv[k + 1]
+      if mp == "/" || path_has_dot_segment(mp) {
+        return Err(InvalidPath("sandbox argv forbids unsafe mount path: " + mp))
+      }
+      if is_forbidden_credential_mount(mp) {
+        return Err(InvalidPath("sandbox argv forbids credential mount: " + mp))
       }
     }
     k = k + 1

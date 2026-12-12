@@ -96,12 +96,12 @@ Subcommands:
   init-hub [--high-water-bytes N] [--max-cells N] [--allow-nonempty]
   create --task <TASK> [--base <REF>] [--golden-build <DIR>] [--lease-ms N]
   create-batch --base <REF> --prefix <PREFIX> --count <N>
-  run --cell <ID> [--no-submit] [--renew-interval-ms N] [--lease-ms N] [--timeout-ms N] [--moon-home DIR] -- <CMD...>
+  run --cell <ID> [--no-submit] [--renew-interval-ms N] [--lease-ms N] [--timeout-ms N] [--tasks-max N] [--moon-home DIR] [--elan-home DIR] [--ro-bind PATH]... -- <CMD...>
   submit --cell <ID> [--reason <STR>]
   abandon --cell <ID> [--reason <STR>]
   renew-lease --cell <ID> [--ttl-ms N]
-  land --cell <ID> [--recreate-on-conflict] [--use-validate-runner] --validator <CMD...>
-  land-batch (--cells <ID1,ID2,...> | --cell <ID>...) [--recreate-on-conflict] [--use-validate-runner] --validator <CMD...>
+  land --cell <ID> [--recreate-on-conflict] [--use-validate-runner] [--allow-mbti-theirs] [--timeout-ms N] [--tasks-max N] [--elan-home DIR] [--ro-bind PATH]... --validator <CMD...>
+  land-batch (--cells <ID1,ID2,...> | --cell <ID>...) [--recreate-on-conflict] [--use-validate-runner] [--allow-mbti-theirs] [--timeout-ms N] [--tasks-max N] [--elan-home DIR] [--ro-bind PATH]... --validator <CMD...>
   reclaim --cell <ID> [--dry-run] [--reason <STR>] [--takeover] [--drop-candidate-ref]
   reconcile [--dry-run]
   evict [--dry-run]

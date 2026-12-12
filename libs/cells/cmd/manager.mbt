@@ -1562,6 +1562,48 @@ fn resolve_moon_home(explicit : String?) -> String? {
 }
 
 ///|
+fn resolve_ro_binds(
+  raw_binds : Array[String],
+  cell_path~ : String,
+  hub_path~ : String,
+) -> Result[Array[String], HostError] {
+  let out : Array[String] = []
+  let h = home_dir()
+  for b in raw_binds {
+    let clean = match @cells.validate_extra_ro_bind(b, cell_path~, hub_path~, home_dir=h) {
+      Ok(p) => p
+      Err(e) => return Err(InvalidPath(cell_err_to_string(e)))
+    }
+    if !path_exists(clean) {
+      return Err(InvalidPath("ro-bind path does not exist: " + clean))
+    }
+    out.push(clean)
+  }
+  Ok(out)
+}
+
+///|
+fn resolve_elan_home(
+  explicit : String?,
+  cell_path~ : String,
+  hub_path~ : String,
+) -> Result[String?, HostError] {
+  match explicit {
+    Some(e) if e.length() > 0 => {
+      let clean = match @cells.validate_extra_ro_bind(e, cell_path~, hub_path~, home_dir=home_dir()) {
+        Ok(p) => p
+        Err(err) => return Err(InvalidPath(cell_err_to_string(err)))
+      }
+      if !path_is_dir(clean) {
+        return Err(InvalidPath("elan-home directory does not exist: " + clean))
+      }
+      Ok(Some(clean))
+    }
+    _ => Ok(None)
+  }
+}
+
+///|
 /// Build sandbox argv directly via `@cells.build_sandbox_exec_args` (closing W1.2, N4, L5).
 /// Resource defaults derive from `@cells.SandboxPolicy::default()` (single source of truth).
 /// Automatically binds `MOON_HOME` / `$HOME/.moon` RO and prepends `<moon_home>/bin` to `PATH` when present.
@@ -1577,6 +1619,8 @@ fn WorktreeCellsManager::build_sandbox_argv(
   hide_held_out_tests? : Bool = @cells.SandboxPolicy::default().hide_held_out_tests,
   use_cgroup? : Bool = true,
   moon_home? : String? = None,
+  elan_home? : String? = None,
+  extra_ro_binds? : Array[String] = [],
 ) -> Array[String] {
   let (w_uid, w_gid) = match self.db.get_config() {
     Ok(cfg) => (
@@ -1595,6 +1639,8 @@ fn WorktreeCellsManager::build_sandbox_argv(
     cpu_quota_pct,
     hide_held_out_tests: hide_ho,
     moon_home: mh,
+    elan_home,
+    extra_ro_binds,
   }
   @cells.build_sandbox_exec_args(
     self.hub_config(),
@@ -1624,6 +1670,8 @@ fn WorktreeCellsManager::build_validation_sandbox_argv(
   cpu_quota_pct? : Int = @cells.SandboxPolicy::default().cpu_quota_pct,
   use_cgroup? : Bool = true,
   moon_home? : String? = None,
+  elan_home? : String? = None,
+  extra_ro_binds? : Array[String] = [],
 ) -> Array[String] {
   let (w_uid, w_gid) = match self.db.get_config() {
     Ok(cfg) => (
@@ -1642,6 +1690,8 @@ fn WorktreeCellsManager::build_validation_sandbox_argv(
     cpu_quota_pct,
     hide_held_out_tests: false,
     moon_home: mh_opt,
+    elan_home,
+    extra_ro_binds,
   }
   @cells.build_validation_sandbox_args(
     self.hub_path,
@@ -1683,6 +1733,8 @@ fn WorktreeCellsManager::run_supervised_cell(
   timeout_ms? : Int = @cells.DEFAULT_TIMEOUT_MS,
   auto_submit? : Bool = true,
   moon_home? : String? = None,
+  elan_home? : String? = None,
+  extra_ro_binds? : Array[String] = [],
   memory_max_mb? : Int = @cells.SandboxPolicy::default().memory_max_mb,
   memory_swap_max_mb? : Int = @cells.SandboxPolicy::default().memory_swap_max_mb,
   tasks_max? : Int = @cells.DEFAULT_TASKS_MAX,
@@ -1698,6 +1750,14 @@ fn WorktreeCellsManager::run_supervised_cell(
     Ok(None) => return Err(CellErr("cell not found: " + cell_id))
     Err(e) => return Err(e)
   }
+  let resolved_binds = match resolve_ro_binds(extra_ro_binds, cell_path=init_rec.path, hub_path=self.hub_path) {
+    Ok(bs) => bs
+    Err(e) => return Err(e)
+  }
+  let resolved_elan = match resolve_elan_home(elan_home, cell_path=init_rec.path, hub_path=self.hub_path) {
+    Ok(eh) => eh
+    Err(e) => return Err(e)
+  }
   let cfg = match self.db.get_config() {
     Ok(c) => c
     Err(e) => return Err(e)
@@ -1707,10 +1767,28 @@ fn WorktreeCellsManager::run_supervised_cell(
     cell_id, init_rec.path, inner_cmd,
     memory_max_mb~, memory_swap_max_mb~, tasks_max~, cpu_quota_pct~,
     hide_held_out_tests~, use_cgroup=true, moon_home~,
+    elan_home=resolved_elan, extra_ro_binds=resolved_binds,
   )
   match @cells.verify_sandbox_argv_hermetic(argv) {
     Err(e) => return Err(InvalidPath(cell_err_to_string(e)))
     Ok(_) => ()
+  }
+
+  let unit = self.cgroup_unit_for(cell_id)
+  if init_rec.state == "running" {
+    // Repeat invocation on a `--no-submit` cell: ensure any prior transient scope unit
+    // with the same name is fully unloaded (`LoadState=not-found`) before reuse.
+    ignore(run_cmd(["systemctl", "--user", "stop", unit], timeout_ms=2_000))
+    ignore(run_cmd(["systemctl", "--user", "reset-failed", unit], timeout_ms=2_000))
+    let wait_dl = ffi_mono_now_ms() + 3_000L
+    while ffi_mono_now_ms() < wait_dl {
+      let ls = str_trim(run_cmd(["systemctl", "--user", "show", "-p", "LoadState", "--value", unit], timeout_ms=2_000).stdout)
+      if ls == "" || ls == "not-found" {
+        break
+      }
+      ignore(run_cmd(["systemctl", "--user", "reset-failed", unit], timeout_ms=2_000))
+      ffi_sleep_ms(25)
+    }
   }
 
   let tmp_parent = choose_scratch_parent()
@@ -1816,6 +1894,7 @@ fn WorktreeCellsManager::run_supervised_cell(
 
   // Ensure cgroup completely dead after child exit and detach SupervisorMap handle
   ignore(kill_cell_cgroup(cell_id, observer=Some(fn(c) { self.observe_cell_cgroup(c) }), unit_namespace=self.unit_namespace()))
+  ignore(run_cmd(["systemctl", "--user", "reset-failed", unit], timeout_ms=2_000))
   ignore(self.supervisors.detach(cell_id))
   let stdout = host_read_text_full(out_path).unwrap_or("")
   let stderr = host_read_text_full(err_path).unwrap_or("")
@@ -1852,12 +1931,15 @@ fn WorktreeCellsManager::run_supervised_cell(
       stdout,
       stderr,
     })
-  } else if exit_code == 0 && !timed_out && !oversize && !lease_lost && !auto_submit {
-    // Clean exit with `--no-submit`: keep cell `running` so caller can explicitly `submit --cell` or `abandon --cell`.
+  } else if !timed_out && !oversize && !lease_lost && !auto_submit {
+    // `--no-submit`: keep cell `running` on normal exit (zero or non-zero) so callers can
+    // iterate (edit/rebuild/re-test) and explicitly `submit --cell` or `abandon --cell`.
+    let reason = if exit_code == 0 { "no_submit" } else { "no_submit_exit_" + exit_code.to_string() }
     if !is_running {
       match self.db.transition(
         role="supervisor", cell_id~, expected_version=cur_ver,
-        target_state="running", reason="supervisor_no_submit_completed",
+        target_state="running",
+        reason=if exit_code == 0 { "supervisor_no_submit_completed" } else { "supervisor_no_submit_exit_" + exit_code.to_string() },
         lease_ms~, cgroup_observed=true,
       ) {
         Ok(r) => cur_ver = r.version
@@ -1870,7 +1952,7 @@ fn WorktreeCellsManager::run_supervised_cell(
       returncode: exit_code,
       state: "running",
       candidate: None,
-      reason: Some("no_submit"),
+      reason: Some(reason),
       stdout,
       stderr,
     })
@@ -3568,6 +3650,8 @@ fn WorktreeCellsManager::validate_commit_in_pool(
   tasks_max? : Int = @cells.DEFAULT_TASKS_MAX,
   cpu_quota_pct? : Int = @cells.SandboxPolicy::default().cpu_quota_pct,
   moon_home? : String? = None,
+  elan_home? : String? = None,
+  extra_ro_binds? : Array[String] = [],
   use_validate_runner? : Bool = false,
   validate_runner_bin? : String? = None,
 ) -> Result[HostValidationReceipt, HostError] {
@@ -3666,20 +3750,30 @@ fn WorktreeCellsManager::validate_commit_in_pool(
                     )
                 }
               } else {
-                let bwrap = self.build_validation_sandbox_argv(
-                  slot_path,
-                  val_unit,
-                  validator_cmd,
-                  memory_max_mb~,
-                  memory_swap_max_mb~,
-                  tasks_max~,
-                  cpu_quota_pct~,
-                  use_cgroup=true,
-                  moon_home=mh_opt,
-                )
-                match @cells.verify_sandbox_argv_hermetic(bwrap) {
-                  Err(e) => Err(InvalidPath(cell_err_to_string(e)))
-                  Ok(_) => Ok(bwrap)
+                let resolved_binds_res = resolve_ro_binds(extra_ro_binds, cell_path=slot_path, hub_path=self.hub_path)
+                let resolved_elan_res = resolve_elan_home(elan_home, cell_path=slot_path, hub_path=self.hub_path)
+                match (resolved_binds_res, resolved_elan_res) {
+                  (Err(e), _) => Err(e)
+                  (_, Err(e)) => Err(e)
+                  (Ok(resolved_binds), Ok(resolved_elan)) => {
+                    let bwrap = self.build_validation_sandbox_argv(
+                      slot_path,
+                      val_unit,
+                      validator_cmd,
+                      memory_max_mb~,
+                      memory_swap_max_mb~,
+                      tasks_max~,
+                      cpu_quota_pct~,
+                      use_cgroup=true,
+                      moon_home=mh_opt,
+                      elan_home=resolved_elan,
+                      extra_ro_binds=resolved_binds,
+                    )
+                    match @cells.verify_sandbox_argv_hermetic(bwrap) {
+                      Err(e) => Err(InvalidPath(cell_err_to_string(e)))
+                      Ok(_) => Ok(bwrap)
+                    }
+                  }
                 }
               }
               match exec_argv_res {
@@ -4010,6 +4104,8 @@ fn WorktreeCellsManager::land_candidate(
   allow_mbti_theirs? : Bool = false,
   timeout_ms? : Int = @cells.DEFAULT_TIMEOUT_MS,
   tasks_max? : Int = @cells.DEFAULT_TASKS_MAX,
+  elan_home? : String? = None,
+  extra_ro_binds? : Array[String] = [],
 ) -> Result[LandResult, HostError] {
   if validator_cmd.length() == 0 {
     return Err(ValidationRequired("land_candidate requires a non-empty sandboxed validator_cmd"))
@@ -4090,6 +4186,8 @@ fn WorktreeCellsManager::land_candidate(
     member_commits=Some(frozen),
     timeout_ms~,
     tasks_max~,
+    elan_home~,
+    extra_ro_binds~,
     use_validate_runner~,
     validate_runner_bin~,
   ) {
@@ -4133,6 +4231,8 @@ fn WorktreeCellsManager::converge_batch(
   allow_mbti_theirs? : Bool = false,
   timeout_ms? : Int = @cells.DEFAULT_TIMEOUT_MS,
   tasks_max? : Int = @cells.DEFAULT_TASKS_MAX,
+  elan_home? : String? = None,
+  extra_ro_binds? : Array[String] = [],
 ) -> Result[BatchResult, HostError] {
   if validator_cmd.length() == 0 {
     return Err(ValidationRequired("converge_batch requires a non-empty sandboxed validator_cmd"))
@@ -4236,6 +4336,8 @@ fn WorktreeCellsManager::converge_batch(
       member_commits=Some(clean_pairs),
       timeout_ms~,
       tasks_max~,
+      elan_home~,
+      extra_ro_binds~,
       use_validate_runner~,
       validate_runner_bin~,
     ) {

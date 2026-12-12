@@ -228,7 +228,7 @@ test "gap23_cli_land_batch_emits_frozen_batch_receipt_and_lands_ordered_candidat
     ignore(host_rm_rf(lab))
   }
   let mgr = WorktreeCellsManager::new(lab)
-  ignore(mgr.init_hub().unwrap())
+  ignore(mgr.init_hub(author_name=Some("Selune Test"), author_email=Some("test@selune.local")).unwrap())
   let base = seed_hub_files(mgr, [
     ("a.mbt", "pub fn a() -> Int { 0 }\n"),
     ("b.mbt", "pub fn b() -> Int { 0 }\n"),
@@ -678,7 +678,7 @@ test "dogfood_f3_sandbox_auto_binds_moon_home_and_prepends_path" {
   }
   let root = path_join(lab, "hub-root")
   let mgr = WorktreeCellsManager::new(root)
-  ignore(mgr.init_hub().unwrap())
+  ignore(mgr.init_hub(author_name=Some("Selune Test"), author_email=Some("test@selune.local")).unwrap())
   let base = seed_hub_files(mgr, [("lib.mbt", "pub fn m() -> Int { 1 }\n")]).unwrap()
   let c1 = mgr.create_cell(task="df3-moon-path", base=Some(base)).unwrap()
 
@@ -808,7 +808,7 @@ test "dogfood_f5_allow_mbti_theirs_resolves_mbti_only_conflicts_and_rejects_sour
     ignore(host_rm_rf(lab))
   }
   let mgr = WorktreeCellsManager::new(lab)
-  ignore(mgr.init_hub().unwrap())
+  ignore(mgr.init_hub(author_name=Some("Selune Test"), author_email=Some("test@selune.local")).unwrap())
   let base = seed_hub_files(mgr, [
     ("a.mbt", "pub fn a() -> Int { 0 }\n"),
     ("b.mbt", "pub fn b() -> Int { 0 }\n"),
@@ -1148,4 +1148,114 @@ test "cp1_subcommand_help_flag_exits_zero_without_root" {
   let u = usage_text()
   assert_true(str_index_of(u, "--timeout-ms N") >= 0)
   assert_true(str_index_of(u, "--tasks-max N") >= 0)
+  assert_true(str_index_of(u, "--elan-home DIR") >= 0)
+  assert_true(str_index_of(u, "--ro-bind PATH") >= 0)
+}
+
+///|
+test "v071_cli_ro_bind_elan_home_and_no_submit_keeps_running_on_nonzero_exit" {
+  // 1. CLI parsing for repeatable --ro-bind and --elan-home on run, land, land-batch
+  let r_args = parse_run_args([
+    "--cell", "c-1", "--no-submit",
+    "--ro-bind", "/opt/a", "--ro-bind=/opt/b",
+    "--elan-home", "/opt/elan",
+    "--", "true",
+  ]).unwrap()
+  assert_eq(r_args.elan_home, Some("/opt/elan"))
+  assert_eq(r_args.ro_binds, ["/opt/a", "/opt/b"])
+
+  let l_args = parse_land_args([
+    "--cell", "c-1",
+    "--ro-bind", "/opt/a", "--elan-home=/opt/elan",
+    "--validator", "true",
+  ]).unwrap()
+  assert_eq(l_args.elan_home, Some("/opt/elan"))
+  assert_eq(l_args.ro_binds, ["/opt/a"])
+
+  let lb_args = parse_land_batch_args([
+    "--cells", "c-1,c-2",
+    "--ro-bind=/opt/a", "--elan-home", "/opt/elan",
+    "--validator", "true",
+  ]).unwrap()
+  assert_eq(lb_args.elan_home, Some("/opt/elan"))
+  assert_eq(lb_args.ro_binds, ["/opt/a"])
+
+  // 2. Live sandbox: --ro-bind external dir (read succeeds, write denied), --elan-home,
+  //    and --no-submit keeps cell `running` across a non-zero exit so caller can iterate!
+  let lab = match host_mkdtemp(choose_scratch_parent(), "cells-v071-") {
+    Ok(d) => d
+    Err(e) => fail("mkdtemp failed: " + e.tag() + ": " + e.message())
+  }
+  fn cleanup() -> Unit {
+    ignore(host_rm_rf(lab))
+  }
+  let root = path_join(lab, "hub-root")
+  let ext_ro = path_join(lab, "external-corpus")
+  let fake_elan = path_join(lab, "fake-elan")
+  ignore(host_mkdir_p(ext_ro))
+  ignore(host_mkdir_p(path_join(fake_elan, "bin")))
+  ignore(host_write_file_strict(path_join(ext_ro, "data.txt"), "corpus-ok\n"))
+  ignore(host_write_file_strict(path_join(fake_elan, "bin/fake-lean"), "#!/usr/bin/env bash\necho LEAN_OK:$ELAN_HOME\n", mode=0o755))
+
+  let mgr = WorktreeCellsManager::new(root)
+  ignore(mgr.init_hub(author_name=Some("Selune Test"), author_email=Some("test@selune.local")).unwrap())
+  let base = seed_hub_files(mgr, [("lib.txt", "v1\n")]).unwrap()
+  let c1 = mgr.create_cell(task="v071-ro-iter", base=Some(base)).unwrap()
+
+  // Reject forbidden / nonexistent ro-bind paths before launch
+  assert_true(
+    mgr.run_supervised_cell(c1.cell, ["true"], auto_submit=false, extra_ro_binds=["/nonexistent/path/xyz"]) is Err(_),
+  )
+  assert_true(
+    mgr.run_supervised_cell(c1.cell, ["true"], auto_submit=false, extra_ro_binds=[c1.path]) is Err(_),
+  )
+
+  // Non-zero exit under --no-submit MUST keep cell `running`, NOT `abandoned`
+  let fail_res = mgr.run_supervised_cell(
+    c1.cell,
+    ["bash", "-c", "exit 7"],
+    auto_submit=false,
+    extra_ro_binds=[ext_ro],
+    elan_home=Some(fake_elan),
+  ).unwrap()
+  assert_eq(fail_res.returncode, 7)
+  assert_eq(fail_res.state, "running")
+  assert_eq(fail_res.reason, Some("no_submit_exit_7"))
+
+  // Follow-up command in the SAME cell succeeds, reads RO corpus, refuses RO write, finds fake-lean
+  let probe =
+    "DATA=$(cat \"" + path_join(ext_ro, "data.txt") + "\")\n" +
+    "if touch \"" + path_join(ext_ro, "tamper.txt") + "\" 2>/dev/null; then echo RO_W=0; else echo RO_W=1; fi\n" +
+    "LEAN_OUT=$(fake-lean)\n" +
+    "echo \"DATA=$DATA\"\n" +
+    "echo \"LEAN_OUT=$LEAN_OUT\"\n" +
+    "echo 'v2' > lib.txt && git add lib.txt && git commit -qm 'v2'\n"
+  let ok_res = mgr.run_supervised_cell(
+    c1.cell,
+    ["bash", "-c", probe],
+    auto_submit=false,
+    extra_ro_binds=[ext_ro],
+    elan_home=Some(fake_elan),
+  ).unwrap()
+  if ok_res.returncode != 0 {
+    fail("ok_res rc=" + ok_res.returncode.to_string() + " state=" + ok_res.state + " reason=" + ok_res.reason.unwrap_or("") + " stdout=" + ok_res.stdout + " stderr=" + ok_res.stderr)
+  }
+  assert_eq(ok_res.returncode, 0)
+  assert_eq(ok_res.state, "running")
+  let kv = parse_kv_stdout(ok_res.stdout)
+  assert_eq(kv.get("DATA"), Some("corpus-ok"))
+  assert_eq(kv.get("RO_W"), Some("1"))
+  assert_eq(kv.get("LEAN_OUT"), Some("LEAN_OK:" + fake_elan))
+
+  // Submit and land with extra_ro_binds + elan_home in validation sandbox
+  ignore(mgr.supervisor_publish(c1.cell).unwrap())
+  let lres = mgr.land_candidate(
+    c1.cell,
+    validator_cmd=["bash", "-c", "test \"$(cat '" + path_join(ext_ro, "data.txt") + "')\" = 'corpus-ok' && fake-lean >/dev/null"],
+    extra_ro_binds=[ext_ro],
+    elan_home=Some(fake_elan),
+  ).unwrap()
+  assert_eq(lres.status, "landed")
+
+  cleanup()
 }

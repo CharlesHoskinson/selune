@@ -556,6 +556,7 @@ pub(all) struct SandboxPolicy {
   hide_sibling_cells : Bool
   hide_held_out_tests : Bool
   moon_home : String?
+  elan_home : String?
   extra_ro_binds : Array[String]
 }
 
@@ -578,6 +579,7 @@ pub fn SandboxPolicy::default() -> SandboxPolicy {
     hide_sibling_cells: true,
     hide_held_out_tests: true,
     moon_home: None,
+    elan_home: None,
     extra_ro_binds: [],
   }
 }

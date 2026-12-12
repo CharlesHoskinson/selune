@@ -96,6 +96,8 @@ pub fn validate_direct_systemd_run_argv(Array[String]) -> Result[Unit, CellError
 
 pub fn validate_direct_systemd_run_command(String) -> Result[Unit, CellError]
 
+pub fn validate_extra_ro_bind(String, cell_path? : String, hub_path? : String, home_dir? : String) -> Result[String, CellError]
+
 pub fn validate_rm_command(String) -> Result[Unit, CellError]
 
 pub fn validate_tasks_max(Int32) -> Result[Int32, CellError]
@@ -497,6 +499,7 @@ pub(all) struct SandboxPolicy {
   hide_sibling_cells : Bool
   hide_held_out_tests : Bool
   moon_home : String?
+  elan_home : String?
   extra_ro_binds : Array[String]
 }
 pub fn SandboxPolicy::default() -> Self
