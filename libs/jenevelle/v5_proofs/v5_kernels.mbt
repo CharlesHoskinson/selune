@@ -36,17 +36,32 @@ pub fn align_up_checked(
   },
 } {
   if value < 0 || align <= 0 || limit < 0 || value > limit {
+    proof_assert !align_up_valid(value, align, limit)
     (false, 0)
   } else {
     let rem = value % align
+    proof_assert 0 <= rem
+    proof_assert rem < align
     if rem == 0 {
+      proof_assert align_up_valid(value, align, limit)
+      proof_assert align_up_result_valid(value, align, limit, value)
       (true, value)
     } else {
       let pad = align - rem
       let headroom = limit - value
+      proof_assert 1 <= pad
+      proof_assert pad <= align
       if pad <= headroom {
+        proof_assert value + pad <= limit
+        let q = value / align
+        proof_assert value == q * align + rem
+        proof_assert value + pad == (q + 1) * align
+        proof_assert (value + pad) % align == 0
+        proof_assert align_up_valid(value, align, limit)
+        proof_assert align_up_result_valid(value, align, limit, value + pad)
         (true, value + pad)
       } else {
+        proof_assert !align_up_valid(value, align, limit)
         (false, 0)
       }
     }

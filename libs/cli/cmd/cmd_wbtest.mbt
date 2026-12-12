@@ -1608,9 +1608,11 @@ test "Gaps 4, 28, 56: StaleBodyRead conflict on another def, strict_proof_gate f
       "///|\npub fn bad_claim(a : Int) -> Int where {\n  proof_require: a >= 0 && a < 100,\n  proof_ensure: res => res > a,\n} {\n  a + 1\n}\n",
     ),
   )
-  ignore(git_run(tmp, ["add", "-A"]))
-  ignore(git_run(tmp, ["commit", "-m", "fix proof contract"]))
-  let base_rev2 = get_head_revision(tmp)
+  // Commit through the identity-supplying helper: a bare `git_run` commit
+  // carries no author identity in its scrubbed environment and silently
+  // fails, leaving HEAD (and the candidate tree) on the disproved contract.
+  let base_rev2 = wb_git_init_and_commit(tmp, "fix proof contract")
+  assert_true(base_rev2 != base_rev)
   let snap2 = load_or_publish_snapshot(tmp, revision=Some(base_rev2)).unwrap()
   let f1_def2 = wb_find_json_def(snap2, "f1")
   let f1_lid2 = jget_str_or(f1_def2, "logical_id", "")

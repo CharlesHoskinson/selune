@@ -20,7 +20,11 @@ trap 'rm -rf "${TMP_ROOT:?}"' EXIT
 # Create an isolated minimal repository fixture containing a verbatim copy of bin/selune.
 FIXTURE_REPO="${TMP_ROOT}/repo"
 FAKE_MOON_HOME="${TMP_ROOT}/moon-home"
+# Isolated HOME: bin/selune prepends $HOME/.local/bin and $HOME/.elan/bin to
+# PATH, which would shadow the stub moon below with the host's real moon.
+FAKE_HOME="${TMP_ROOT}/fake-home"
 mkdir -p \
+  "${FAKE_HOME}" \
   "${FIXTURE_REPO}/bin" \
   "${FIXTURE_REPO}/libs/lib_a" \
   "${FIXTURE_REPO}/libs/lib_b" \
@@ -134,6 +138,7 @@ run_case() {
   local out="" rc=0
   set +e
   out="$(
+    HOME="$FAKE_HOME" \
     MOON_HOME="$FAKE_MOON_HOME" \
     SELUNE_NO_SCOPE=1 \
     STUB_FAIL_LIB="$env_fail_lib" \
@@ -215,6 +220,7 @@ run_case 9 "Multi-target selune prove propagates exit 23 without masking" "exact
 PROVE_LOG="${TMP_ROOT}/prove-argv.log"
 set +e
 PROVE_OUT="$(
+  HOME="$FAKE_HOME" \
   MOON_HOME="$FAKE_MOON_HOME" \
   SELUNE_NO_SCOPE=1 \
   STUB_FAIL_LIB="" \

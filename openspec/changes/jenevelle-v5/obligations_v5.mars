@@ -1,4 +1,4 @@
-mars 1.0
+mars 1.1
 module JenevelleV5 version 0.1.0
 source drwatt "requirements.json"
 lean-import JenevelleProofAudit from "../../../spec/JenevelleProofAudit.lean" sha256 "eadcdc3602fa09257c7b79f9110279e218792adf300ac5671606061d88115f5b"
@@ -395,9 +395,8 @@ requirement SWB5_011 "Canonical material bytes":
   role gap
   owner "N02"
   trace "specs/pbr-materials-and-extensions/spec.md#requirement-swb5-011-canonical-material-bytes"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "align_up_checked"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "checked_record_offset"
-  x-moonprove.status "proved"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "align_up_checked"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "checked_record_offset"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::align_up_checked"
   THE `v5_shader` SHALL PROVE "When a validated material is compiled, the Jenevelle material packer shall emit the canonical binary material layout."
   note "Model invariant material_admission.inv_material_bytes_are_canonical covers the abstract transition property; L2 kernels v5_proofs::align_up_checked and v5_proofs::checked_record_offset are dual-prelude proved. The implementation row remains open."
@@ -445,9 +444,8 @@ requirement SWB5_023 "Bounded light selection":
   role gap
   owner "N03"
   trace "specs/lighting-and-shadow-maps/spec.md#requirement-swb5-023-bounded-light-selection"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "owns_disjoint_slice"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "fits_byte_budget"
-  x-moonprove.status "proved"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "owns_disjoint_slice"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "fits_byte_budget"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::owns_disjoint_slice"
   THE `v5_lighting` SHALL PROVE "When the light planner receives a list above the active resource limit, the Jenevelle light planner shall select the deterministic bounded light list."
   note "Model invariant light_budget.inv_light_selection_is_bounded_and_stable covers the abstract transition property; L2 kernels v5_proofs::owns_disjoint_slice and v5_proofs::fits_byte_budget are dual-prelude proved. The implementation row remains open."
@@ -494,8 +492,7 @@ requirement SWB5_027 "Shadow resource capability gate":
   role gap
   owner "N03"
   trace "specs/lighting-and-shadow-maps/spec.md#requirement-swb5-027-shadow-resource-capability-gate"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "owns_disjoint_slice"
-  x-moonprove.status "proved"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "owns_disjoint_slice"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::owns_disjoint_slice"
   THE `v5_lighting` SHALL REFUSE "If a shadow allocation exceeds the active backend resource profile, then the Jenevelle shadow planner shall refuse that shadow allocation."
   note "Model invariant light_budget.inv_oversized_shadow_is_refused covers the abstract transition property; L2 kernel v5_proofs::owns_disjoint_slice is dual-prelude proved. The implementation row remains open."
@@ -509,8 +506,7 @@ requirement SWB5_028 "Shadow pass order":
   role gap
   owner "N03"
   trace "specs/lighting-and-shadow-maps/spec.md#requirement-swb5-028-shadow-pass-order"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "owns_disjoint_slice"
-  x-moonprove.status "proved"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "owns_disjoint_slice"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::owns_disjoint_slice"
   THE `v5_lighting` SHALL PROVE "When the shadow planner schedules a frame, the Jenevelle pass planner shall emit shadow passes in stable dependency order."
   note "Model invariant light_budget.inv_shadow_writes_precede_reads covers the abstract transition property; L2 kernel v5_proofs::owns_disjoint_slice is dual-prelude proved. The implementation row remains open."
@@ -579,8 +575,7 @@ requirement SWB5_045 "Environment generation identity":
   role gap
   owner "N04"
   trace "specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-045-environment-generation-identity"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "generation_equal"
-  x-moonprove.status "proved"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "generation_equal"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::generation_equal"
   THE `v5_ibl` SHALL PROVE "When an environment bake completes, the Jenevelle environment cache shall publish one complete bake matching the active generation identity."
   note "Model invariant environment_publication.inv_active_environment_is_complete covers the abstract transition property; L2 kernel v5_proofs::generation_equal is dual-prelude proved. The implementation row remains open."
@@ -606,8 +601,7 @@ requirement SWB5_047 "Environment resource admission":
   role gap
   owner "N04"
   trace "specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-047-environment-resource-admission"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "fits_byte_budget"
-  x-moonprove.status "proved"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "fits_byte_budget"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::fits_byte_budget"
   THE `v5_ibl` SHALL REFUSE "If an environment bake exceeds the profiled memory budget, then the Jenevelle IBL planner shall refuse the bake request."
   note "Model invariant environment_publication.inv_oversized_environment_bake_is_refused covers the abstract transition property; L2 kernel v5_proofs::fits_byte_budget is dual-prelude proved. The implementation row remains open."
@@ -632,8 +626,7 @@ requirement SWB5_061 "HDR target capability admission":
   role gap
   owner "N05"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-061-hdr-target-capability-admission"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "graph_admissible"
-  x-moonprove.status "proved"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "graph_admissible"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::graph_admissible"
   THE `v5_postfx` SHALL PROVE "When a render backend is selected, the Jenevelle post planner shall select a render target profile supported by the observed format capabilities."
   note "Model invariant post_graph.inv_selected_profile_is_supported covers the abstract transition property; L2 kernel v5_proofs::graph_admissible is dual-prelude proved. The implementation row remains open."
@@ -647,8 +640,7 @@ requirement SWB5_062 "MSAA resolve order":
   role gap
   owner "N05"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-062-msaa-resolve-order"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "graph_admissible"
-  x-moonprove.status "proved"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "graph_admissible"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::graph_admissible"
   THE `v5_postfx` SHALL PROVE "While HDR multisampling is enabled, the Jenevelle post planner shall resolve the multisampled color before post sampling."
   note "Model invariant post_graph.inv_post_reads_final_resolve covers the abstract transition property; L2 kernel v5_proofs::graph_admissible is dual-prelude proved. The implementation row remains open."
@@ -662,8 +654,7 @@ requirement SWB5_063 "Post graph resource hazards":
   role gap
   owner "N05"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-063-post-graph-resource-hazards"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "graph_admissible"
-  x-moonprove.status "proved"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "graph_admissible"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::graph_admissible"
   THE `v5_postfx` SHALL REFUSE "If a post graph contains an unresolved edge or a resource feedback hazard, then the Jenevelle post planner shall refuse the graph."
   note "Model invariant post_graph.inv_graph_refuses_invalid_edges covers the abstract transition property; L2 kernel v5_proofs::graph_admissible is dual-prelude proved. The implementation row remains open."
@@ -721,8 +712,7 @@ requirement SWB5_068 "Shaded capture pairing":
   role gap
   owner "N06"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-068-shaded-capture-pairing"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "capture_identity_equal"
-  x-moonprove.status "proved"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "capture_identity_equal"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::capture_identity_equal"
   THE `v5_lookdev` SHALL REFUSE "If two shaded captures differ in the declared capture identity, then the Jenevelle lookdev comparator shall refuse the pair."
   note "Model invariant capture_pair.inv_compared_capture_has_matching_identity covers the abstract transition property; L2 kernel v5_proofs::capture_identity_equal is dual-prelude proved. The implementation row remains open."
@@ -770,9 +760,8 @@ requirement SWB5_072 "Post frame target lifecycle":
   role gap
   owner "N05"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-072-post-frame-target-lifecycle"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "graph_admissible"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "generation_equal"
-  x-moonprove.status "proved"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "graph_admissible"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "generation_equal"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::generation_equal"
   THE `v5_postfx` SHALL PROVE "When the post graph changes size or device generation, the Jenevelle target pool shall publish a complete generation-compatible target set."
   note "Model invariant post_graph.inv_targets_share_generation covers the abstract transition property; L2 kernels v5_proofs::graph_admissible and v5_proofs::generation_equal are dual-prelude proved. The implementation row remains open."
@@ -821,8 +810,7 @@ requirement SWB5_084 "Stale GPU resource refusal":
   role gap
   owner "N07"
   trace "specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-084-stale-gpu-resource-refusal"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "generation_equal"
-  x-moonprove.status "proved"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "generation_equal"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::generation_equal"
   THE `v5_webgpu_hw` SHALL REFUSE "If a GPU resource belongs to an inactive device generation, then the Jenevelle submitter shall reject that resource."
   note "Model invariant gpu_lifecycle.inv_submitted_handles_are_current covers the abstract transition property; L2 kernel v5_proofs::generation_equal is dual-prelude proved. The implementation row remains open."
@@ -951,9 +939,8 @@ requirement SWB5_121 "Renderer ABI layout compatibility":
   role gap
   owner "N02"
   trace "specs/render-contracts-and-release/spec.md#requirement-swb5-121-renderer-abi-layout-compatibility"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "align_up_checked"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "checked_record_offset"
-  x-moonprove.status "proved"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "align_up_checked"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "checked_record_offset"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::checked_record_offset"
   THE `v5_shader` SHALL ACCEPT "When a shader variant is linked, the Jenevelle renderer shall admit only the profiled ABI layout."
   note "L2 kernels v5_proofs::align_up_checked and v5_proofs::checked_record_offset are dual-prelude proved. The implementation row remains open."
@@ -1023,8 +1010,7 @@ requirement SWB5_127 "Evidence tier and receipt gate":
   role gap
   owner "N10"
   trace "specs/render-contracts-and-release/spec.md#requirement-swb5-127-evidence-tier-and-receipt-gate"
-  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "can_attach_evidence"
-  x-moonprove.status "proved"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "d372317eec74d0e097297e4004921038c0ed465024564d8717a892383dae46f0" symbol "can_attach_evidence"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::can_attach_evidence"
   THE `tools/jenevelle-v5-qa/integration` SHALL PROVE "When a v5 gate settles, the Jenevelle release verifier shall record the audited evidence tier and exact verdict for the candidate tree."
   note "Model invariant evidence_gate.inv_evidence_scope_is_preserved covers the abstract transition property; L2 kernel v5_proofs::can_attach_evidence is dual-prelude proved. The implementation row remains open."
@@ -1529,7 +1515,6 @@ evidence PlannedV5PolicyKernels:
   label design
   tool moon
   backs SWB5_011, SWB5_023, SWB5_027, SWB5_028, SWB5_045, SWB5_047, SWB5_061, SWB5_062, SWB5_063, SWB5_068, SWB5_072, SWB5_084, SWB5_121, SWB5_127
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt"
   x-moonprove.prelude "default"
   trace "design.md#dual-prelude-production-kernels"
@@ -1540,7 +1525,6 @@ evidence V5PolicyKernelsMachineInt:
   label design
   tool moon
   backs SWB5_011, SWB5_023, SWB5_027, SWB5_028, SWB5_045, SWB5_047, SWB5_061, SWB5_062, SWB5_063, SWB5_068, SWB5_072, SWB5_084, SWB5_121, SWB5_127
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt"
   x-moonprove.prelude "machine-int"
   trace "design.md#dual-prelude-production-kernels"

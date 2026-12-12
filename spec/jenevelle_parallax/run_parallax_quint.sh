@@ -113,7 +113,7 @@ try {
 
 echo "=== 1. TYPECHECK & COMPILE BASE IR ==="
 quint typecheck "${BASE_QNT}"
-quint compile "${BASE_QNT}" --out "${IR_OUT}" >/dev/null
+quint compile --target json --flatten=false --main chunk_zoom_lifecycle --init init --step step --invariant inv_inclusive_window,inv_bounded_live_window,inv_bidirectional_live_set,inv_return_lifetime_balance,inv_zoom_adjusted_coverage,inv_all "${BASE_QNT}" --out "${IR_OUT}" >/dev/null
 
 INVS=(
   "inv_inclusive_window"

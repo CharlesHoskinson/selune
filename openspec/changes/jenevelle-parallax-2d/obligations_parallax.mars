@@ -1,6 +1,23 @@
 mars 1.0
 module JenevelleParallax2D version 0.1.0
 source drwatt "requirements.json"
+lean-import ParallaxFacts from "../../../spec/jenevelle_parallax/ParallaxFacts.lean" sha256 "2ebe46fcb27d37da7daaed9243256dd8966e941f986b7d4f6827bfec338e3d3e"
+
+trust ParallaxLeanCore:
+  flag extern `Nat.add`
+  flag extern `Nat.beq`
+  flag extern `Nat.ble`
+  flag extern `Nat.decEq`
+  flag extern `Nat.decLe`
+  flag extern `Nat.decLt`
+  flag extern `Nat.div`
+  flag extern `Nat.mod`
+  flag extern `Nat.modCore`
+  flag extern `Nat.mul`
+  flag extern `Nat.pred`
+  flag extern `Nat.sub`
+  note "Lean 4.35.0 core runtime tags referenced by kernel-checked parallax proofs in spec/jenevelle_parallax/ParallaxFacts.lean (zero sorryAx, zero custom axioms)."
+end
 
 policy NoSorry:
   THE MODULE SHALL NOT USE `sorryAx`
@@ -589,12 +606,102 @@ requirement ChunkZoomLifecycleAll "Chunk and zoom lifecycle aggregate conjunctio
   covers "0356ab56-b223-4809-8d8a-8b2cf13d871d" digest "sha256-ears-utf8-v1:941984875cd9a85f4f8312d169a86b39c419ac964b60b6dd264832f1119a96fa"
 end
 
+requirement ParallaxEuclideanPhaseNonVacuity:
+  status stubbed
+  trust ParallaxLeanCore
+  scope implementation
+  priority MUST
+  owner "Parallax kernel maintainers"
+  code_pin "../../../libs/jenevelle/v5_parallax_proofs/parallax_kernels.mbt" sha256 "aa422e38a35e655abbb81431e96b36678a795d16876ac4323fe7d911a163c0ae" symbol "euclidean_div_mod_checked"
+  subject n : `Nat`
+  subject period : `Nat`
+  WHERE h_period : `0 < period`
+  THE `euclidean_phase_bound` SHALL PROVE `n % period < period`
+  proof lean `ParallaxFacts.euclidean_phase_bound`
+  witness `ParallaxFacts.euclidean_phase_witness`
+  drop h_period `ParallaxFacts.euclidean_phase_drop_period`
+  fidelity exact
+  note "Pure-kernel Lean 4.35.0 premise-removal non-vacuity control for SWBP_011 euclidean phase (libs/jenevelle/v5_parallax_proofs/parallax_kernels.mbt::euclidean_div_mod_checked): dropping 0 < period admits period = 0 where n % 0 = n fails the phase bound. Does not claim coverage over the open SWBP_011 behavioral obligation."
+end
+
+requirement ParallaxChunkWindowNonVacuity:
+  status stubbed
+  trust ParallaxLeanCore
+  scope implementation
+  priority MUST
+  owner "Parallax kernel maintainers"
+  code_pin "../../../libs/jenevelle/v5_parallax_proofs/parallax_kernels.mbt" sha256 "aa422e38a35e655abbb81431e96b36678a795d16876ac4323fe7d911a163c0ae" symbol "inclusive_chunk_window_checked"
+  subject first : `Nat`
+  subject last : `Nat`
+  WHERE h_order : `first ≤ last`
+  THE `chunk_window_reconstruct` SHALL PROVE `last - first + first = last`
+  proof lean `ParallaxFacts.chunk_window_reconstruct`
+  witness `ParallaxFacts.chunk_window_witness`
+  drop h_order `ParallaxFacts.chunk_window_drop_order`
+  fidelity exact
+  note "Pure-kernel Lean 4.35.0 premise-removal non-vacuity control for SWBP_016 inclusive chunk window (libs/jenevelle/v5_parallax_proofs/parallax_kernels.mbt::inclusive_chunk_window_checked): dropping first ≤ last admits first = 10, last = 2 where Nat truncated subtraction fails reconstruction. Does not claim coverage over the open SWBP_016 behavioral obligation."
+end
+
+requirement ParallaxStripChunkNonVacuity:
+  status stubbed
+  trust ParallaxLeanCore
+  scope implementation
+  priority MUST
+  owner "Parallax kernel maintainers"
+  code_pin "../../../libs/jenevelle/v5_parallax_proofs/parallax_kernels.mbt" sha256 "aa422e38a35e655abbb81431e96b36678a795d16876ac4323fe7d911a163c0ae" symbol "strip_chunk_divisible"
+  subject strip : `Nat`
+  subject chunk : `Nat`
+  WHERE h_div : `chunk ∣ strip ∧ 0 < chunk`
+  THE `strip_chunk_reconstruct` SHALL PROVE `chunk * (strip / chunk) = strip`
+  proof lean `ParallaxFacts.strip_chunk_reconstruct`
+  witness `ParallaxFacts.strip_chunk_witness`
+  drop h_div `ParallaxFacts.strip_chunk_drop_div`
+  fidelity exact
+  note "Pure-kernel Lean 4.35.0 premise-removal non-vacuity control for SWBP_014 strip and chunk division (libs/jenevelle/v5_parallax_proofs/parallax_kernels.mbt::strip_chunk_divisible): dropping the divisibility and positivity premise admits chunk = 0, strip = 10 where reconstruction gives 0. Does not claim coverage over the open SWBP_014 behavioral obligation."
+end
+
+requirement ParallaxWindowCapacityNonVacuity:
+  status stubbed
+  trust ParallaxLeanCore
+  scope implementation
+  priority MUST
+  owner "Parallax kernel maintainers"
+  code_pin "../../../libs/jenevelle/v5_parallax_proofs/parallax_kernels.mbt" sha256 "aa422e38a35e655abbb81431e96b36678a795d16876ac4323fe7d911a163c0ae" symbol "window_fits_capacity"
+  subject span : `Nat`
+  subject cap : `Nat`
+  WHERE h_fit : `span ≤ cap`
+  THE `window_capacity_reconstruct` SHALL PROVE `cap - span + span = cap`
+  proof lean `ParallaxFacts.window_capacity_reconstruct`
+  witness `ParallaxFacts.window_capacity_witness`
+  drop h_fit `ParallaxFacts.window_capacity_drop_fit`
+  fidelity exact
+  note "Pure-kernel Lean 4.35.0 premise-removal non-vacuity control for SWBP_017 bounded active capacity (libs/jenevelle/v5_parallax_proofs/parallax_kernels.mbt::window_fits_capacity): dropping span ≤ cap admits span = 10, cap = 2 where Nat truncated subtraction fails reconstruction. Does not claim coverage over the open SWBP_017 behavioral obligation."
+end
+
+requirement ParallaxForegroundMarginNonVacuity:
+  status stubbed
+  trust ParallaxLeanCore
+  scope implementation
+  priority MUST
+  owner "Parallax kernel maintainers"
+  code_pin "../../../libs/jenevelle/v5_parallax_proofs/parallax_kernels.mbt" sha256 "aa422e38a35e655abbb81431e96b36678a795d16876ac4323fe7d911a163c0ae" symbol "foreground_depth_and_margin_valid"
+  subject gameplay : `Nat`
+  subject layer : `Nat`
+  WHERE h_gt : `gameplay < layer`
+  THE `foreground_margin_step` SHALL PROVE `gameplay + 2 ≤ layer + 1`
+  proof lean `ParallaxFacts.foreground_margin_step`
+  witness `ParallaxFacts.foreground_margin_witness`
+  drop h_gt `ParallaxFacts.foreground_margin_drop_gt`
+  fidelity exact
+  note "Pure-kernel Lean 4.35.0 premise-removal non-vacuity control for SWBP_006 and SWBP_009 foreground depth and margin (libs/jenevelle/v5_parallax_proofs/parallax_kernels.mbt::foreground_depth_and_margin_valid): dropping gameplay < layer admits gameplay = 10, layer = 2 where the successor step fails. Does not claim coverage over the open SWBP_006 or SWBP_009 behavioral obligations."
+end
+
 quint ChunkZoomLifecycle:
   file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/chunk_zoom_lifecycle.qnt" sha256 "b50a75dc047e8e1b1978b69e015e28aa9b99d196d909294d2b82bc76170a0f13"
   main chunk_zoom_lifecycle
   version "0.35.0"
   checks inv_inclusive_window, inv_bounded_live_window, inv_bidirectional_live_set, inv_return_lifetime_balance, inv_zoom_adjusted_coverage, inv_all
-  ir "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/chunk_zoom_lifecycle.ir.json" sha256 "c73d6019a429e4cf18d91df29ba7a9e3eb38699098a808dfd404f82a41f4c2c8"
+  ir "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/chunk_zoom_lifecycle.ir.json" sha256 "f4e868efbee1481743f7e1f81207b72a11a4a9d8c9d210d94911f996e3d2e927"
   witness wit_chunk_zoom_lifecycle
   mode simulation
   bounds { max-steps = 12, max-samples = 2000, seed = 556360983 }
