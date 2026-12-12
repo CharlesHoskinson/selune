@@ -69,45 +69,19 @@
         "id": "quint_controls_v032",
         "role": "protocol_control",
         "path": "receipts/quint-controls-v032.json",
-        "sha256": "92502012934b3c6d3f66b2f3b105053140b59535ad9545b13d1b915ef0b232ab",
-        "prefix8": "92502012"
+        "sha256": "5e9c561b404a7ac7bd977f75558a63651f0d0f372826b26606f4941728fedc8a",
+        "prefix8": "5e9c561b"
       }
     ]
   },
   "candidate_release_lock": {
     "release": "v0.4.0",
     "required_min_schema_version": 3,
-    "candidate_admission_state": "admitted",
-    "required_candidate_ids": [
-      "ecdsa_benchmarks_arm64_v032",
-      "ecdsa_benchmarks_x86_64_v032"
-    ],
+    "candidate_admission_state": "open_pending_rc_cut",
+    "required_candidate_ids": [],
     "strict_release_cut_requires_admitted": true,
-    "scope_note": "Candidate v0.4.0 Silverfire Closure benchmark evidence admitted via --rc-cut schema 3 receipts on ARM64 (muninn) and x86-64 (huginn) bound to frozen code commit 07b751f17623d71aa72811a76fb5d4867251fc46 (tree f3c9a6b4c0e546502ce0ab657a66c753c4e1c292) with full provenance (clean git_dirty=false, loaded_libraries SHA-256s, compiler/linker flags, hardware/toolchain, observed dispatch, and blinding_posture).",
-    "candidate_receipts": [
-      {
-        "id": "ecdsa_benchmarks_arm64_v032",
-        "role": "candidate_release",
-        "path": "receipts/v032-rc-bench-muninn.json",
-        "sha256": "e3453593031f3129c861ebda528934be9429663bc8e5d2cd5449282d63cc214f",
-        "prefix8": "e3453593",
-        "code_freeze_commit": "07b751f17623d71aa72811a76fb5d4867251fc46",
-        "git_head": "07b751f17623d71aa72811a76fb5d4867251fc46",
-        "tree_sha": "f3c9a6b4c0e546502ce0ab657a66c753c4e1c292",
-        "git_tree_sha": "f3c9a6b4c0e546502ce0ab657a66c753c4e1c292"
-      },
-      {
-        "id": "ecdsa_benchmarks_x86_64_v032",
-        "role": "candidate_release",
-        "path": "receipts/v032-rc-bench-huginn.json",
-        "sha256": "6436a2b74070bf31a330bbc9072eccef66ddb4538c468e43db8cc8c43cf9c919",
-        "prefix8": "6436a2b7",
-        "code_freeze_commit": "07b751f17623d71aa72811a76fb5d4867251fc46",
-        "git_head": "07b751f17623d71aa72811a76fb5d4867251fc46",
-        "tree_sha": "f3c9a6b4c0e546502ce0ab657a66c753c4e1c292",
-        "git_tree_sha": "f3c9a6b4c0e546502ce0ab657a66c753c4e1c292"
-      }
-    ]
+    "scope_note": "RETIRED by owner ruling 2026-12-11 16:20 (release/reports/FROM-LEAD.md): the v0.3.2 candidate benchmark receipts ecdsa_benchmarks_arm64_v032 (receipts/v032-rc-bench-muninn.json, sha256 e3453593031f3129c861ebda528934be9429663bc8e5d2cd5449282d63cc214f) and ecdsa_benchmarks_x86_64_v032 (receipts/v032-rc-bench-huginn.json, sha256 6436a2b74070bf31a330bbc9072eccef66ddb4538c468e43db8cc8c43cf9c919), bound to frozen code commit 07b751f17623d71aa72811a76fb5d4867251fc46, are removed from this lock. Their digests are recorded in superseded_digests. The receipt files stay on disk as historical host evidence and admit no release. A future candidate is admitted only by a fresh examples/oracles/ecdsa/bench/run_bench.mjs --rc-cut on a clean frozen code commit, followed by a lock sync. Under --strict this lock correctly fails closed until then.",
+    "candidate_receipts": []
   },
   "paired_metrics": [
     {
@@ -265,6 +239,8 @@
   ],
   "superseded_digests": [
     "1cc984d46f84008576ae3754c3a494ec86e36fe9c003a5d257ea4206d96b8997",
-    "da13a357ca1b3cade8dfb6a2a4506dd306b758e9ea0f4e49e737fa36b27900cf"
+    "da13a357ca1b3cade8dfb6a2a4506dd306b758e9ea0f4e49e737fa36b27900cf",
+    "e3453593031f3129c861ebda528934be9429663bc8e5d2cd5449282d63cc214f",
+    "6436a2b74070bf31a330bbc9072eccef66ddb4538c468e43db8cc8c43cf9c919"
   ]
 }

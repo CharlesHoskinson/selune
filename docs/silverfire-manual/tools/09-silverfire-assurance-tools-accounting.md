@@ -639,7 +639,7 @@ Stage names match [`pipelines/10-assurance-pipeline.md`](../pipelines/10-assuran
 - **Version & Binary / CLI Path:** `graphify 0.9.121` (`$HOME/.local/bin/graphify`, pinned in `toolchain.lock`).
 - **Evidence Ceiling (`L0`–`L3`, Crypto Lattice):** `L0` / Structural Navigation Index (`0` verification or proof credit).
 - **Exact Inputs & Scope Bounds:** `618` repository source, spec, and documentation files (`~1,511,962` words; current snapshot indexed at commit `5b90d017`; does not cover `c4ebcfd` or `14a7922` until regenerated).
-- **Exact Outputs / Receipts:** [`graphify-out/GRAPH_REPORT.md`](../../../graphify-out/GRAPH_REPORT.md), [`graphify-out/graph.json`](../../../graphify-out/graph.json), and `graphify-out/graph.html`: **`14,010` nodes · `21,738` edges · `679` communities** (`96%` `EXTRACTED`, `4%` `INFERRED` = `857` edges, `0%` `AMBIGUOUS`, `0` dangling/missing/self-loop edges at `5b90d017`).
+- **Exact Outputs / Receipts:** [`graphify-out/GRAPH_REPORT.md`](../../../graphify-out/GRAPH_REPORT.md) (tracked), and `graphify-out/graph.json` and `graphify-out/graph.html` (generated locally by `graphify update .`; not tracked, see `.gitignore`): **`14,010` nodes · `21,738` edges · `679` communities** (`96%` `EXTRACTED`, `4%` `INFERRED` = `857` edges, `0%` `AMBIGUOUS`, `0` dangling/missing/self-loop edges at `5b90d017`).
 - **Read-Only Invocation:**
   ```bash
   graphify query --budget 1500 "Silverfire constant-time arena and warden gates"

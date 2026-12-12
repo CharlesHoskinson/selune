@@ -88,3 +88,7 @@ libs/cardano_cek/conformance/
 # Graphify ephemeral caches
 graphify-out/cache/
 graphify-out/.graphify_*
+# Oversized graphify blobs (regenerate with `graphify update .`); only the
+# compact GRAPH_REPORT.md and manifest.json inventory stays tracked (WD-KG-001).
+graphify-out/graph.json
+graphify-out/graph.html

@@ -1961,24 +1961,21 @@
     {
       "id": "kg:graphify-codebase",
       "class_id": "KnowledgeArtifact",
-      "label": "Selune v0.3.2 Full Codebase Knowledge Graph (graphify-out/graph.json: 14,670 nodes, 23,105 edges, 716 communities, 724 files, 12.09 MiB <= 15 MiB, Built from 29dfe2d3e11f, 0 Dangling/Self-Loops)",
+      "label": "Full Codebase Knowledge Graph (tracked report graphify-out/GRAPH_REPORT.md: 24,525 nodes, 48,835 edges, 1,281 communities, Built from da05fa27; graph.json is generated locally by `graphify update .` and is not tracked)",
       "props": {
-        "file_path": "graphify-out/graph.json",
+        "file_path": "graphify-out/GRAPH_REPORT.md",
         "report_path": "graphify-out/GRAPH_REPORT.md",
-        "html_path": "graphify-out/graph.html",
-        "nodes_count": 14117,
-        "edges_count": 21947,
-        "communities_count": 730,
+        "generated_artifact": "graphify-out/graph.json (gitignored; regenerate with `graphify update .`)",
+        "generated_html": "graphify-out/graph.html (gitignored; regenerate with `graphify update .`)",
+        "nodes_count": 24525,
+        "edges_count": 48835,
+        "communities_count": 1281,
         "dangling_edges": 0,
-        "git_head": "b9f1905da7d2",
-        "total_mib": 11.5,
-        "nodes": 14670,
-        "edges": 23105,
-        "communities": 716,
-        "files": 724,
-        "size_mib": "12.09",
-        "built_at_commit": "29dfe2d3e11f",
-        "repo_head": "c9485ff9615d"
+        "nodes": 24525,
+        "edges": 48835,
+        "communities": 1281,
+        "built_at_commit": "da05fa27",
+        "repo_head": "da05fa276811589daca9972ef96b4b469664c2f0"
       }
     },
     {
