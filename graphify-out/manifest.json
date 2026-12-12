@@ -1,14 +1,14 @@
 {
   "README.md": {
-    "mtime": 1797026240.0475218,
-    "seen": 1797029311.8335822,
-    "ast_hash": "a2861b98c862129726afe445241ba474",
+    "mtime": 1797059221.9499366,
+    "seen": 1797062463.7638052,
+    "ast_hash": "87e5ad9e159858096089bde286ca56e0",
     "semantic_hash": ""
   },
   "bin/selune": {
-    "mtime": 1797026019.2706177,
-    "seen": 1797029311.8325253,
-    "ast_hash": "bf937fa0e943fb1f1487776687679b71",
+    "mtime": 1797053917.5600934,
+    "seen": 1797062463.7400215,
+    "ast_hash": "a2ba9bab76b37c681e808c06c7734491",
     "semantic_hash": ""
   },
   "bindings/ts/ecdsa_worker_verifier.mjs": {
@@ -270,10 +270,10 @@
     "semantic_hash": "99fbe06669797542d9c5d0422e88759e"
   },
   "docs/ARCHITECTURE-INFRASTRUCTURE.md": {
-    "mtime": 1797012132.2657542,
-    "seen": 1797029311.8336751,
-    "ast_hash": "765529d7f85e2a708872e022feb3f418",
-    "semantic_hash": "765529d7f85e2a708872e022feb3f418"
+    "mtime": 1797059229.201934,
+    "seen": 1797062463.7658246,
+    "ast_hash": "8bd56e0e12f4c46114268811cf7ae526",
+    "semantic_hash": ""
   },
   "docs/CARDANO-CONWAY-WORKFLOW.md": {
     "mtime": 1797012132.2657542,
@@ -324,9 +324,9 @@
     "semantic_hash": "6845ea35eae77997ba209209b4812328"
   },
   "docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json": {
-    "mtime": 1797012132.3753135,
-    "seen": 1797029311.832625,
-    "ast_hash": "3a66e0f10a2e52991f520aa2ebd3dc8b",
+    "mtime": 1797031400.3992083,
+    "seen": 1797062463.7416797,
+    "ast_hash": "c07789d7af60738057ff4e7bb71a2651",
     "semantic_hash": ""
   },
   "docs/crypto-assurance/primitive-manifests/schema.json": {
@@ -600,10 +600,10 @@
     "semantic_hash": "f382f500fe98b9c748557e7047a08bdd"
   },
   "docs/silverfire-manual/tools/09-silverfire-assurance-tools-accounting.md": {
-    "mtime": 1797012132.421661,
-    "seen": 1797029311.8337905,
-    "ast_hash": "6a2a822d8dfc2f88da9ada57623664b5",
-    "semantic_hash": "6a2a822d8dfc2f88da9ada57623664b5"
+    "mtime": 1797034240.2777703,
+    "seen": 1797062463.7689507,
+    "ast_hash": "6f2b1cf75ca6124d5ba2a74daea366cc",
+    "semantic_hash": ""
   },
   "examples/oracles/ecdsa/bench/c_bench.c": {
     "mtime": 1797012132.438722,
@@ -1728,21 +1728,21 @@
     "semantic_hash": ""
   },
   ".github/workflows/ci.yml": {
-    "mtime": 1797027486.2592473,
-    "seen": 1797029311.8324814,
-    "ast_hash": "d8dbb7cf3d5401c5d5a968e325a7aaa5",
+    "mtime": 1797053809.1481175,
+    "seen": 1797062463.7394903,
+    "ast_hash": "125c15313a417d488703f49eca123e18",
     "semantic_hash": ""
   },
   ".github/workflows/mutation-campaign.yml": {
-    "mtime": 1797012131.9862452,
-    "seen": 1797029311.8324828,
-    "ast_hash": "771e2dd1a30d36b6c9825993faa62ddf",
+    "mtime": 1797035457.0116322,
+    "seen": 1797062463.739493,
+    "ast_hash": "fa3423e0afb6861fc2012891d67f419d",
     "semantic_hash": ""
   },
   ".github/workflows/pages.yml": {
-    "mtime": 1797012131.9862452,
-    "seen": 1797029311.8324838,
-    "ast_hash": "84320c60361b820eb8abc410076c30f2",
+    "mtime": 1797035457.0121877,
+    "seen": 1797062463.7394946,
+    "ast_hash": "a321cf7dbc49a28b5b4dc9abcefd7ad5",
     "semantic_hash": ""
   },
   ".grok/hooks/selune-guard.json": {
@@ -1998,9 +1998,9 @@
     "semantic_hash": ""
   },
   "docs/architecture/selune-ontology.json": {
-    "mtime": 1797012132.2741632,
-    "seen": 1797029311.832614,
-    "ast_hash": "feee8aa5e10a69bfa8e08fa963c59637",
+    "mtime": 1797034236.057771,
+    "seen": 1797062463.741525,
+    "ast_hash": "a463b9228a2e1947a61bc9e2d4ee2aea",
     "semantic_hash": ""
   },
   "docs/audit-governance/audit-ontology.json": {
@@ -2760,9 +2760,9 @@
     "semantic_hash": ""
   },
   "scripts/doctor.sh": {
-    "mtime": 1797027590.7262998,
-    "seen": 1797029311.833274,
-    "ast_hash": "a7e56b416b18f47ff63bf110ae5484ea",
+    "mtime": 1797043145.922453,
+    "seen": 1797062463.7568884,
+    "ast_hash": "cf58c509e5600e17354d78521f60adf1",
     "semantic_hash": ""
   },
   "scripts/fetch-vendor.sh": {
@@ -2784,9 +2784,9 @@
     "semantic_hash": ""
   },
   "scripts/run-mutation-campaign.sh": {
-    "mtime": 1797012134.043742,
-    "seen": 1797029311.8332858,
-    "ast_hash": "fb06f4a09475047895d159f06f0a4196",
+    "mtime": 1797043055.7624733,
+    "seen": 1797062463.7571638,
+    "ast_hash": "9c7815c1993c9cfd5f80447e73a377e1",
     "semantic_hash": ""
   },
   "scripts/selune-guard-held-out.sh": {
@@ -2802,9 +2802,9 @@
     "semantic_hash": ""
   },
   "scripts/selune-hygiene.sh": {
-    "mtime": 1797024951.6868496,
-    "seen": 1797029311.8332884,
-    "ast_hash": "62be3cc0f99bab110520909e07547ce1",
+    "mtime": 1797053805.7801182,
+    "seen": 1797062463.7571998,
+    "ast_hash": "4e608a973e817f612a6e853a3108f26d",
     "semantic_hash": ""
   },
   "scripts/selune-init.sh": {
@@ -2826,9 +2826,9 @@
     "semantic_hash": ""
   },
   "scripts/test-selune-exit-propagation.sh": {
-    "mtime": 1797012134.043742,
-    "seen": 1797029311.8332956,
-    "ast_hash": "10f078411f3354b5f2d032837c8937c3",
+    "mtime": 1797029482.91881,
+    "seen": 1797062463.7572882,
+    "ast_hash": "4688635bbc0117f0ea5182f8e06edb7e",
     "semantic_hash": ""
   },
   "shards/edit-replay/M2-GATE-RESULTS.json": {
@@ -2844,9 +2844,9 @@
     "semantic_hash": ""
   },
   "spec/lake-manifest.json": {
-    "mtime": 1797012134.7856605,
-    "seen": 1797029311.8333795,
-    "ast_hash": "d3cf4695c5d9177dffeea26c97efe704",
+    "mtime": 1797042956.1624987,
+    "seen": 1797062463.7591913,
+    "ast_hash": "71fde7d8c1d3cad57f464e4de9c00558",
     "semantic_hash": ""
   },
   "spec/traces/ecdsa_custody_trace_crash_retry.itf.json": {
@@ -3072,9 +3072,9 @@
     "semantic_hash": ""
   },
   "spec/verify_lean.sh": {
-    "mtime": 1797012134.7936604,
-    "seen": 1797029311.8334165,
-    "ast_hash": "22cfaecb04e7983fa19becdfb54cb265",
+    "mtime": 1797042956.169219,
+    "seen": 1797062463.7599826,
+    "ast_hash": "0b2e0b30819d79f9eff67be79a83def0",
     "semantic_hash": ""
   },
   "specs/crypto/proof_receipts.json": {
@@ -3276,9 +3276,9 @@
     "semantic_hash": ""
   },
   "CONTRIBUTING.md": {
-    "mtime": 1797012131.989661,
-    "seen": 1797029311.833577,
-    "ast_hash": "1d02c7ba4e2e4a40b5548d32ac1aa6cf",
+    "mtime": 1797043034.9952283,
+    "seen": 1797062463.763773,
+    "ast_hash": "87328a78099ee7c6bac212038000b77b",
     "semantic_hash": ""
   },
   "DESIGN.md": {
@@ -3450,15 +3450,15 @@
     "semantic_hash": ""
   },
   "docs/FORK-AND-PLUGIN-ADAPTERS.md": {
-    "mtime": 1797012132.2657542,
-    "seen": 1797029311.8336802,
-    "ast_hash": "09dc85513feca08293f4f6d2fd97bfed",
+    "mtime": 1797059229.201934,
+    "seen": 1797062463.7658944,
+    "ast_hash": "8b9100562f53189b3cdb0a47ea0ee45a",
     "semantic_hash": ""
   },
   "docs/MARS.md": {
-    "mtime": 1797026196.867532,
-    "seen": 1797029311.8336833,
-    "ast_hash": "3fbc5067d3bec487083358b76a96b1c9",
+    "mtime": 1797055016.271854,
+    "seen": 1797062463.7659292,
+    "ast_hash": "aabcef019c96c3bc72e41f3436887fe6",
     "semantic_hash": ""
   },
   "docs/README-DEPTH-TODO.md": {
@@ -3486,21 +3486,21 @@
     "semantic_hash": ""
   },
   "docs/SELUNE-IMPROVEMENTS-LOG.md": {
-    "mtime": 1797012132.269661,
-    "seen": 1797029311.8336885,
-    "ast_hash": "76f0696b031588c9b4a064fe8bab5fcd",
+    "mtime": 1797053789.9281218,
+    "seen": 1797062463.766,
+    "ast_hash": "40829c3b9cfd93f2793acb0149ec5fe4",
     "semantic_hash": ""
   },
   "docs/TOOLCHAIN-FACTS.md": {
-    "mtime": 1797024087.575042,
-    "seen": 1797029311.8336952,
-    "ast_hash": "6a2ea9f62f582313c71f1da1d42c3a54",
+    "mtime": 1797059212.7019365,
+    "seen": 1797062463.7660708,
+    "ast_hash": "2b1f90b41b8c2c5cb29a6a111be42760",
     "semantic_hash": ""
   },
   "docs/TRUSTED-BASE.md": {
-    "mtime": 1797012132.269661,
-    "seen": 1797029311.833696,
-    "ast_hash": "57cd12a36fb71a0098abe01b872e0214",
+    "mtime": 1797059229.281934,
+    "seen": 1797062463.766072,
+    "ast_hash": "19002a0321bc274bec23f19e842497f6",
     "semantic_hash": ""
   },
   "docs/WIKI-LLM-WORKFLOW.md": {
@@ -3918,9 +3918,9 @@
     "semantic_hash": ""
   },
   "libs/mars/README.md": {
-    "mtime": 1797026210.603529,
-    "seen": 1797029311.8338428,
-    "ast_hash": "bc6549c8b0a583a4188e3a912a3c900a",
+    "mtime": 1797044644.923874,
+    "seen": 1797062463.7704158,
+    "ast_hash": "9f6b18edfe447541d2d72dd062e155db",
     "semantic_hash": ""
   },
   "libs/ramdisk/README.md": {
@@ -3936,9 +3936,9 @@
     "semantic_hash": ""
   },
   "mars-next/README.md": {
-    "mtime": 1797026196.867532,
-    "seen": 1797029311.8339367,
-    "ast_hash": "ec42b77723e88e640a159fa2436b513e",
+    "mtime": 1797044655.6398325,
+    "seen": 1797062463.7728848,
+    "ast_hash": "42e3a2176b0cfa90e8bc0876f6d9b7de",
     "semantic_hash": ""
   },
   "mars-next/SUMMARY.md": {
@@ -3972,15 +3972,15 @@
     "semantic_hash": ""
   },
   "mars-next/spec/MARS-TRUST-MODEL.md": {
-    "mtime": 1797012133.7936606,
-    "seen": 1797029311.8339438,
-    "ast_hash": "88a35885fecee8b0f9f42ca82d9fcbff",
+    "mtime": 1797044655.6395054,
+    "seen": 1797062463.7730622,
+    "ast_hash": "73f3ce4f07b3934857eb408986442feb",
     "semantic_hash": ""
   },
   "mars-next/spec/QUINT-VEIL-LEAN-BINDING.md": {
-    "mtime": 1797012133.7936606,
-    "seen": 1797029311.833945,
-    "ast_hash": "f6fcf0c321d9c288ea5178b39476ca75",
+    "mtime": 1797044655.6392312,
+    "seen": 1797062463.7730644,
+    "ast_hash": "0c94b8ad1ab80c27a385884fb0d5bd64",
     "semantic_hash": ""
   },
   "openspec/changes/selune-cardano-ledger/proposal.md": {
@@ -6456,9 +6456,9 @@
     "semantic_hash": ""
   },
   "receipts/quint-controls-v032.json": {
-    "mtime": 1797012134.029125,
-    "seen": 1797029311.8332365,
-    "ast_hash": "84b4ff88ff84f4522cf161314a76fa99",
+    "mtime": 1797046752.593225,
+    "seen": 1797062463.7562068,
+    "ast_hash": "11f042e81afb09cda5601edb36245a63",
     "semantic_hash": ""
   },
   "receipts/sfc-latency-attribution-baseline-v040.json": {
@@ -6552,9 +6552,9 @@
     "semantic_hash": ""
   },
   "spec/receipts/lean-build-receipt.json": {
-    "mtime": 1797012134.7897494,
-    "seen": 1797029311.8333807,
-    "ast_hash": "eca3eeb4dba377c128723659674dfb65",
+    "mtime": 1797043480.6863778,
+    "seen": 1797062463.7591944,
+    "ast_hash": "9d7e9720648fa73b8f97ab6713ee4e34",
     "semantic_hash": ""
   },
   "vendor/moonbitlang_x/encoding/internal/benchmark/bench.sh": {
@@ -6972,27 +6972,27 @@
     "semantic_hash": ""
   },
   "skills/moonbit/SKILL.md": {
-    "mtime": 1797012134.7081609,
-    "seen": 1797029311.8342383,
-    "ast_hash": "1f4dbdf1bf2d3caf949f7d17e5029ac8",
+    "mtime": 1797059229.5339339,
+    "seen": 1797062463.7807453,
+    "ast_hash": "fb254ce25a75cd0e2ceffc20c58a7dec",
     "semantic_hash": ""
   },
   "skills/moonbit/references/01-language-types-errors-async.md": {
-    "mtime": 1797012134.7101772,
-    "seen": 1797029311.8342392,
-    "ast_hash": "e1a4f5627a6dc342bc9f941c62553b00",
+    "mtime": 1797059250.833926,
+    "seen": 1797062463.7807467,
+    "ast_hash": "3b31a00912b08a77eaae3dc5ca3aba0b",
     "semantic_hash": ""
   },
   "skills/moonbit/references/02-manifests-workspaces-cli.md": {
-    "mtime": 1797012134.710518,
-    "seen": 1797029311.8342404,
-    "ast_hash": "a4b6b581473b35b34787bad2d6472e8b",
+    "mtime": 1797059250.833926,
+    "seen": 1797062463.7807486,
+    "ast_hash": "90dae607579e294b085d42ca671e4d15",
     "semantic_hash": ""
   },
   "skills/moonbit/references/03-ide-navigation-diagnostics.md": {
-    "mtime": 1797012134.710518,
-    "seen": 1797029311.8342414,
-    "ast_hash": "b2f74309dd692973a5a4fb0efacfbb3d",
+    "mtime": 1797059250.833926,
+    "seen": 1797062463.78075,
+    "ast_hash": "9b26fac3c6467921c525e24e7765e448",
     "semantic_hash": ""
   },
   "skills/moonbit/references/04-testing-proving-contracts.md": {
@@ -7002,9 +7002,9 @@
     "semantic_hash": ""
   },
   "skills/moonbit/references/05-targets-ffi-memory-perf.md": {
-    "mtime": 1797012134.710518,
-    "seen": 1797029311.8342435,
-    "ast_hash": "1a8e051a0cf9aed95ba5529fba2ead89",
+    "mtime": 1797059251.077926,
+    "seen": 1797062463.7807765,
+    "ast_hash": "a66e344c63755ca2da909c73d74d6d87",
     "semantic_hash": ""
   },
   "skills/moonbit/references/06-cross-language-transfer.md": {
@@ -11081,12 +11081,6 @@
     "ast_hash": "88ffd950c0e8232a868f52812b239a4d",
     "semantic_hash": ""
   },
-  "COORDINATOR-GAMEPLAN.json": {
-    "mtime": 1797012131.989661,
-    "seen": 1797029311.8324943,
-    "ast_hash": "b871385d6d31bd197125ec9e10c1c547",
-    "semantic_hash": ""
-  },
   "coordinator/v5/COORDINATOR-GAMEPLAN-V5.json": {
     "mtime": 1797012132.0762615,
     "seen": 1797029311.832609,
@@ -12426,9 +12420,9 @@
     "semantic_hash": ""
   },
   "spec/jenevelle_parallax/run_parallax_quint.sh": {
-    "mtime": 1797012134.7413564,
-    "seen": 1797029311.8333704,
-    "ast_hash": "11ce1d9e915f1349b98d9fa4bae0deff",
+    "mtime": 1797031351.2944014,
+    "seen": 1797062463.7590106,
+    "ast_hash": "3560ae6f383b31623b15576473c65a71",
     "semantic_hash": ""
   },
   "spec/jenevelle_v4/receipt.json": {
@@ -13104,9 +13098,9 @@
     "semantic_hash": ""
   },
   "tools/jenevelle-v5-qa/proofs/verify-swb5-126.sh": {
-    "mtime": 1797012134.8438902,
-    "seen": 1797029311.8335476,
-    "ast_hash": "c08f31fa693810d2f24082d508b525f1",
+    "mtime": 1797043059.1864727,
+    "seen": 1797062463.763096,
+    "ast_hash": "f7d1be81224fffe98e681735831479e9",
     "semantic_hash": ""
   },
   "tools/jenevelle-v5-qa/server.mjs": {
@@ -13143,12 +13137,6 @@
     "mtime": 1797012134.8454134,
     "seen": 1797029311.8335528,
     "ast_hash": "e1f6379d179e92f361b40d1648e9267d",
-    "semantic_hash": ""
-  },
-  "COORDINATOR-GAMEPLAN.md": {
-    "mtime": 1797012131.989661,
-    "seen": 1797029311.8335783,
-    "ast_hash": "54a048fdd314959f8ecf7c27f500fbaa",
     "semantic_hash": ""
   },
   "briefs/AUDIT-V4-IMPL-REVIEW-R1-BRIEF.md": {
@@ -14112,9 +14100,9 @@
     "semantic_hash": ""
   },
   "formal/ecdsa_ref/lake-manifest.json": {
-    "mtime": 1797012132.469661,
-    "seen": 1797029311.8326612,
-    "ast_hash": "9492b97ed2959c9dd09cf11cde431703",
+    "mtime": 1797042956.1624987,
+    "seen": 1797062463.7424967,
+    "ast_hash": "34923458a8504fc56a7486269d54ce9a",
     "semantic_hash": ""
   },
   "formal/ecdsa_ref/scripts/bench-fast-secp256k1-verify.sh": {
@@ -14304,9 +14292,9 @@
     "semantic_hash": ""
   },
   "scripts/test-doctor-formal-bootstrap.sh": {
-    "mtime": 1797026935.0172293,
-    "seen": 1797029311.833294,
-    "ast_hash": "63f6303d260e3a6cc34f622023f3551a",
+    "mtime": 1797035479.7574968,
+    "seen": 1797062463.7572699,
+    "ast_hash": "97adc9f725a2e7beb25ce63c3db6da33",
     "semantic_hash": ""
   },
   "scripts/test-selune-macos.sh": {
@@ -14340,9 +14328,9 @@
     "semantic_hash": ""
   },
   "toolchain.holds.json": {
-    "mtime": 1797024187.0542562,
-    "seen": 1797029311.8334198,
-    "ast_hash": "2aecdeecd79786dae64a99b1f4353af0",
+    "mtime": 1797059197.829939,
+    "seen": 1797062463.7600422,
+    "ast_hash": "e5098a2854c791a2bd7adae87aef7d3b",
     "semantic_hash": ""
   },
   "docs/MACOS.md": {
@@ -14352,9 +14340,9 @@
     "semantic_hash": ""
   },
   "docs/SELUNE-V070-RELEASE-NOTES.md": {
-    "mtime": 1797026240.0475218,
-    "seen": 1797029311.833691,
-    "ast_hash": "79f04779097663f905258740ac962417",
+    "mtime": 1797059221.8739367,
+    "seen": 1797062463.766019,
+    "ast_hash": "59e42e1cb3ccacd91f132bfba8e5a3e0",
     "semantic_hash": ""
   },
   "docs/silverfire-manual/WORKFLOW.md": {
@@ -14364,9 +14352,9 @@
     "semantic_hash": ""
   },
   "formal/ecdsa_ref/README.md": {
-    "mtime": 1797012132.469661,
-    "seen": 1797029311.8337936,
-    "ast_hash": "3ea654b99e541e30ec81868067a87f6b",
+    "mtime": 1797043034.995863,
+    "seen": 1797062463.769024,
+    "ast_hash": "ff3ba21fa2970022652075725c2596e7",
     "semantic_hash": ""
   },
   "mars-next/spec/MARS-1.1.md": {
@@ -14463,6 +14451,36 @@
     "mtime": 1797023677.78782,
     "seen": 1797029311.8342369,
     "ast_hash": "d29f11e893399aa81b9d855a27d88c66",
+    "semantic_hash": ""
+  },
+  "docs/coordinator/archive/jenevelle-v4-impl-20261206/COORDINATOR-GAMEPLAN.json": {
+    "mtime": 1797012131.989661,
+    "seen": 1797062463.7415693,
+    "ast_hash": "b871385d6d31bd197125ec9e10c1c547",
+    "semantic_hash": ""
+  },
+  "scripts/fetch-lean-deps.sh": {
+    "mtime": 1797043115.4454231,
+    "seen": 1797062463.7568896,
+    "ast_hash": "ba02f48b07989e90b3e751a095c8c8f7",
+    "semantic_hash": ""
+  },
+  "spec/patches/apply-quint-lean-lean436.sh": {
+    "mtime": 1797042956.169219,
+    "seen": 1797062463.759193,
+    "ast_hash": "dfc576fa3d4f4f51253fce215d35c709",
+    "semantic_hash": ""
+  },
+  "docs/coordinator/archive/jenevelle-v4-impl-20261206/COORDINATOR-GAMEPLAN.md": {
+    "mtime": 1797012131.989661,
+    "seen": 1797062463.7665217,
+    "ast_hash": "54a048fdd314959f8ecf7c27f500fbaa",
+    "semantic_hash": ""
+  },
+  "tools/jenevelle-v4-blender/README.md": {
+    "mtime": 1797035460.0796063,
+    "seen": 1797062463.7812433,
+    "ast_hash": "65aae3048256e01ceebaf6af462faa63",
     "semantic_hash": ""
   },
   "tools/jenevelle-v4-blender/export/package-lock.json": {
