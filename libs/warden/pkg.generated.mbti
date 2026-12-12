@@ -102,6 +102,8 @@ pub fn check_quint_controls_receipt_bound_range(Bool, String, Map[String, String
 
 pub fn check_receipt_integrity(Array[ReceiptEntry]) -> Array[Finding]
 
+pub fn check_receipt_integrity_scoped(Array[ReceiptEntry], String, Bool, Bool, Int32) -> Array[Finding]
+
 pub fn check_release_doc_integrity(Map[String, String], Map[String, String], Map[String, Bool], Map[String, Bool], Map[String, Bool], Bool, Bool) -> Array[Finding]
 
 pub fn check_rfc6979_ct_hygiene(String, String) -> Array[Finding]
@@ -185,6 +187,8 @@ pub fn is_valid_json_object(String) -> Bool
 pub fn moon_pkg_is_proof_enabled(String) -> Bool
 
 pub fn normalize_mbt_fn_body_digest(String, String, Bool) -> BodyTokenDigest
+
+pub fn openspec_change_names(Array[String]) -> Array[String]
 
 pub fn parse_local_branches(String) -> Array[String]
 

@@ -3680,6 +3680,59 @@ pub fn check_receipt_integrity(entries : Array[ReceiptEntry]) -> Array[Finding] 
   findings
 }
 
+///| Distinct change folder names under `openspec/changes/` taken from walked
+/// repository paths (`openspec/changes/<name>/...`), in first-seen order.
+pub fn openspec_change_names(paths : Array[String]) -> Array[String] {
+  let out : Array[String] = []
+  for p in paths {
+    let norm = normalize_rel_path(p)
+    if !norm.has_prefix("openspec/changes/") {
+      continue
+    }
+    let rest = @utf8.encode(slice_bytes_from(norm, 17))
+    let mut slash = -1
+    for i = 0; i < rest.length(); i = i + 1 {
+      if rest[i] == b'/' {
+        slash = i
+        break
+      }
+    }
+    if slash <= 0 {
+      continue
+    }
+    let name = @utf8.decode_lossy(rest[0:slash])
+    if !out.contains(name) {
+      out.push(name)
+    }
+  }
+  out
+}
+
+///| `WD-RCPT-001` with its subject rule. The check has a subject when receipts
+/// were collected, when the root is the Selune tree (`selune_tree`), or when
+/// `openspec/changes/` exists. Under `--scope project` an `openspec/changes/`
+/// with no change folder that declares a `receipts/` directory
+/// (`receipts_dir_count == 0`) has no subject either. With a subject, every rule
+/// of `check_receipt_integrity` applies unchanged (an empty set stays HIGH).
+pub fn check_receipt_integrity_scoped(
+  entries : Array[ReceiptEntry],
+  scope : String,
+  selune_tree : Bool,
+  changes_dir_exists : Bool,
+  receipts_dir_count : Int,
+) -> Array[Finding] {
+  if entries.length() > 0 || selune_tree {
+    return check_receipt_integrity(entries)
+  }
+  if !changes_dir_exists {
+    return []
+  }
+  if scope == "project" && receipts_dir_count == 0 {
+    return []
+  }
+  check_receipt_integrity(entries)
+}
+
 ///|
 pub const EXPECTED_SF_ABI_VERSION : UInt = 0x00010000U
 

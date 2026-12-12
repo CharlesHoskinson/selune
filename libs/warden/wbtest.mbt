@@ -2171,3 +2171,52 @@ test "WD-DRIFT-001 expanded mirror registry locks coordinator advance_monotonic_
   assert_eq(fd2[0].severity, Severity::High)
   assert_eq(filter_findings_by_scope(fd2, "crypto").length(), 1)
 }
+
+///|
+test "WD-RCPT-001 has no subject without openspec/changes and keeps every rule with one" {
+  // Empty project repo: no openspec/changes/ means no finding in any scope.
+  assert_eq(check_receipt_integrity_scoped([], "project", false, false, 0).length(), 0)
+  assert_eq(check_receipt_integrity_scoped([], "all", false, false, 0).length(), 0)
+  // Project scope, openspec/changes/ without any receipts/ directory: no subject.
+  assert_eq(check_receipt_integrity_scoped([], "project", false, true, 0).length(), 0)
+  // Project scope, a declared receipts/ directory with no JSON: HIGH.
+  let declared = check_receipt_integrity_scoped([], "project", false, true, 1)
+  assert_eq(declared.length(), 1)
+  assert_eq(declared[0].id, "WD-RCPT-001")
+  assert_eq(declared[0].severity, Severity::High)
+  // Scope all with openspec/changes/ and no receipts: HIGH as before.
+  let all_f = check_receipt_integrity_scoped([], "all", false, true, 0)
+  assert_eq(all_f.length(), 1)
+  assert_eq(all_f[0].severity, Severity::High)
+  // Selune tree: unchanged, an empty receipt set is HIGH even without openspec/.
+  for sc in ["all", "crypto", "project"] {
+    let s = check_receipt_integrity_scoped([], sc, true, false, 0)
+    assert_eq(s.length(), 1)
+    assert_eq(s[0].id, "WD-RCPT-001")
+    assert_eq(s[0].severity, Severity::High)
+  }
+  // A malformed receipt under project scope stays HIGH.
+  let bad : Array[ReceiptEntry] = [
+    { path: "openspec/changes/x/receipts/bad.json", exists: true, content: "{\"a\":" },
+  ]
+  let bad_f = check_receipt_integrity_scoped(bad, "project", false, true, 1)
+  assert_eq(bad_f.length(), 1)
+  assert_eq(bad_f[0].id, "WD-RCPT-001")
+  assert_eq(bad_f[0].severity, Severity::High)
+  let empty_file : Array[ReceiptEntry] = [
+    { path: "openspec/changes/x/receipts/e.json", exists: true, content: "  " },
+  ]
+  assert_eq(check_receipt_integrity_scoped(empty_file, "project", false, true, 1)[0].severity, Severity::High)
+  let missing : Array[ReceiptEntry] = [
+    { path: "openspec/changes/x/receipts/m.json", exists: false, content: "" },
+  ]
+  assert_eq(check_receipt_integrity_scoped(missing, "project", false, true, 1)[0].severity, Severity::High)
+  // Change folder names come from walked paths.
+  assert_eq(
+    openspec_change_names([
+      "README.md", "openspec/changes/x/receipts/bad.json", "openspec/changes/x/spec.md",
+      "openspec/changes/y/design.md", "openspec/changes/loose.md",
+    ]),
+    ["x", "y"],
+  )
+}

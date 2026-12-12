@@ -1421,8 +1421,20 @@ fn run_live_tick(
     }
   }
 
-  // 6. SIM-6 (`WD-RCPT-001`): OpenSpec JSON receipt integrity check
-  for f in @warden.check_receipt_integrity(receipt_entries) {
+  // 6. SIM-6 (`WD-RCPT-001`): OpenSpec JSON receipt integrity check. A root
+  //    with no openspec/changes/ (or, under --scope project, no change folder
+  //    with a receipts/ directory) has no subject; the Selune tree always has one.
+  let rcpt_selune_tree = file_exists(join_path(root, "libs/warden"))
+  let rcpt_changes_dir = file_exists(join_path(root, "openspec/changes"))
+  let mut rcpt_dir_count = 0
+  for name in @warden.openspec_change_names(files) {
+    if file_exists(join_path(root, "openspec/changes/" + name + "/receipts")) {
+      rcpt_dir_count = rcpt_dir_count + 1
+    }
+  }
+  for f in @warden.check_receipt_integrity_scoped(
+    receipt_entries, scope, rcpt_selune_tree, rcpt_changes_dir, rcpt_dir_count,
+  ) {
     findings.push(f)
   }
 
