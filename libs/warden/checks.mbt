@@ -1404,6 +1404,16 @@ pub fn parse_mars_file(mars_path : String, content : String) -> MarsFileSummary 
   let mut reqs = 0
   let mut drops = 0
   let mut witnesses = 0
+  // Per-requirement-block tracking for the spec rule "each WHERE p has its own drop p"
+  // on stubbed rows (skills/spec/SKILL.md, MARS rows).
+  let mut in_req = false
+  let mut req_name = ""
+  let mut req_stubbed = false
+  let mut req_where = 0
+  let mut req_drops = 0
+  let mut undropped = 0
+  let mut first_undropped = ""
+  let blocks : Array[(String, Bool, Int, Int)] = []
 
   let mut in_evidence = false
   let mut ev_historical = false
@@ -1478,10 +1488,36 @@ pub fn parse_mars_file(mars_path : String, content : String) -> MarsFileSummary 
       ev_historical = true
       continue
     }
+    if in_req &&
+      !in_evidence &&
+      (t == "end" || t.has_prefix("end ") || t.has_prefix("end\t")) {
+      blocks.push((req_name, req_stubbed, req_where, req_drops))
+      in_req = false
+      continue
+    }
+    if t.has_prefix("status ") && in_req {
+      if first_ws_token(slice_bytes_from(t, 7)) == "stubbed" {
+        req_stubbed = true
+      }
+    }
+    if t.has_prefix("WHERE ") && in_req {
+      req_where = req_where + 1
+    }
     if t.has_prefix("requirement ") || t.has_prefix("obligation ") {
       reqs = reqs + 1
+      if in_req {
+        blocks.push((req_name, req_stubbed, req_where, req_drops))
+      }
+      in_req = true
+      req_name = mars_block_name(t)
+      req_stubbed = false
+      req_where = 0
+      req_drops = 0
     } else if t.has_prefix("drop ") || t.has_prefix("x-evidence.drop ") {
       drops = drops + 1
+      if in_req {
+        req_drops = req_drops + 1
+      }
     } else if t.has_prefix("witness ") || t.has_prefix("x-evidence.witness ") {
       witnesses = witnesses + 1
     } else if t.has_prefix("code_pin ") || t.has_prefix("x-code-pin ") {
@@ -1611,12 +1647,42 @@ pub fn parse_mars_file(mars_path : String, content : String) -> MarsFileSummary 
       }
     }
   }
+  if in_req {
+    blocks.push((req_name, req_stubbed, req_where, req_drops))
+  }
+  for block in blocks {
+    let (name, stubbed, where_n, drop_n) = block
+    if stubbed && where_n > drop_n {
+      undropped = undropped + (where_n - drop_n)
+      if first_undropped == "" {
+        first_undropped = name +
+          " (WHERE=" +
+          where_n.to_string() +
+          ", drop=" +
+          drop_n.to_string() +
+          ")"
+      }
+    }
+  }
   {
     mars_path,
     pins,
     requirement_count: reqs,
     drop_count: drops,
     witness_count: witnesses,
+    undropped_premises: undropped,
+    first_undropped_requirement: first_undropped,
+  }
+}
+
+///| Name of a MARS requirement block from its header line, e.g. "requirement Foo:" -> "Foo".
+fn mars_block_name(header : String) -> String {
+  let kw = first_ws_token(header)
+  let raw = first_ws_token(trim_ascii(slice_bytes_from(header, kw.length())))
+  if raw.has_suffix(":") {
+    slice_ascii(raw, 0, raw.length() - 1)
+  } else {
+    raw
   }
 }
 
@@ -1729,19 +1795,23 @@ pub fn evaluate_mars_checks(
       remediation: "Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.",
     })
   }
-  if summary.requirement_count > 0 && summary.drop_count == 0 {
+  // Spec rule (skills/spec/SKILL.md, MARS rows): on stubbed rows, each WHERE p has its own drop p.
+  if summary.undropped_premises > 0 {
     findings.push({
       id: "WD-MARS-003",
       category: "mars-vacuity",
       severity: Severity::High,
-      title: "MARS ledger lacks drop negative-control vacuity checks (drop=0)",
+      title: "MARS stubbed row has WHERE premises without a matching drop",
       evidence: summary.mars_path +
-      ": requirements=" +
+      ": undropped_premises=" +
+      summary.undropped_premises.to_string() +
+      "; first=" +
+      summary.first_undropped_requirement +
+      "; requirements=" +
       summary.requirement_count.to_string() +
-      ", witnesses=" +
-      summary.witness_count.to_string() +
-      ", drop=0",
-      remediation: "Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.",
+      ", drop=" +
+      summary.drop_count.to_string(),
+      remediation: "Add one drop per WHERE premise on each stubbed row (drop p for each WHERE p); never add a dummy premise to satisfy the count.",
     })
   }
   findings

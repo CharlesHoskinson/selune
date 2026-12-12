@@ -201,6 +201,10 @@ pub(all) struct MarsFileSummary {
   requirement_count : Int
   drop_count : Int
   witness_count : Int
+  /// Sum over stubbed requirement blocks of max(0, WHERE lines - drop lines).
+  undropped_premises : Int
+  /// Name of the first stubbed requirement with more WHERE premises than drops ("" if none).
+  first_undropped_requirement : String
 }
 
 ///|

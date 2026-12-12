@@ -361,6 +361,8 @@ pub(all) struct MarsFileSummary {
   requirement_count : Int32
   drop_count : Int32
   witness_count : Int32
+  undropped_premises : Int32
+  first_undropped_requirement : String
 }
 
 #derive(Eq, @debug.Debug)

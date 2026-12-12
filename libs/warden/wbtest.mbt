@@ -168,12 +168,14 @@ test "check_ai_attribution_lines catches trailers and leaks while avoiding false
 }
 
 ///|
-test "parse_mars_file and evaluate_mars_checks detect stale code_pins and drop=0 vacuity" {
+test "parse_mars_file and evaluate_mars_checks detect stale code_pins and undropped WHERE premises" {
   let h_good = "ffff9999eeee8888dddd7777cccc6666aaaa1111bbbb2222cccc3333dddd4444"
   let h_wrong = "aaaa1111bbbb2222cccc3333dddd444400001111222233334444555566667777"
   let h_miss = "1111222233334444555566667777888899990000aaaabbbbccccddddeeeeffff"
   let mars_src =
     #|requirement ReqAlpha:
+    #|  status stubbed
+    #|  WHERE h_nz : `Alpha.nonzero`
     #|  witness `Alpha.w1`
     #|  code_pin "../../../libs/crypto_field/params.mbt" sha256 "aaaa1111bbbb2222cccc3333dddd444400001111222233334444555566667777" symbol "secp256k1_p"
     #|  code_pin "../../../libs/crypto_field/missing.mbt" sha256 "1111222233334444555566667777888899990000aaaabbbbccccddddeeeeffff" symbol "foo"
@@ -186,6 +188,8 @@ test "parse_mars_file and evaluate_mars_checks detect stale code_pins and drop=0
   assert_eq(summary.requirement_count, 1)
   assert_eq(summary.witness_count, 1)
   assert_eq(summary.drop_count, 0)
+  assert_eq(summary.undropped_premises, 1)
+  assert_eq(summary.first_undropped_requirement, "ReqAlpha (WHERE=1, drop=0)")
   assert_eq(summary.pins.length(), 2)
   assert_eq(summary.pins[0].resolved_target, "libs/crypto_field/params.mbt")
   assert_eq(summary.pins[0].symbol, "secp256k1_p")
@@ -211,6 +215,90 @@ test "parse_mars_file and evaluate_mars_checks detect stale code_pins and drop=0
   )
   assert_eq(evaluate_mars_checks(clean_sum, hashes).length(), 0)
   assert_eq(count_verified_mars_pins(clean_sum, hashes), 1)
+}
+
+///|
+test "WD-MARS-003 follows the spec rule: one drop per WHERE premise on stubbed rows" {
+  let path = "openspec/changes/demo/obligations.mars"
+  let no_hashes : Map[String, String] = Map([])
+  let count_003 = fn(src : String) -> Int {
+    evaluate_mars_checks(parse_mars_file(path, src), no_hashes)
+    .filter(fn(f) { f.id == "WD-MARS-003" })
+    .length()
+  }
+  // Open-only ledger with no drops: no finding.
+  let open_only =
+    #|requirement OpenA:
+    #|  status open
+    #|  WHERE h : `A.h`
+    #|  THE `OpenA` SHALL PROVE `A.p`
+    #|end
+    #|
+    #|requirement OpenB:
+    #|  status open
+    #|end
+  assert_eq(parse_mars_file(path, open_only).undropped_premises, 0)
+  assert_eq(count_003(open_only), 0)
+  // Stubbed row with a WHERE premise and no drop: finding.
+  // MARS blocks are flat; an evidence block is a top-level block with its own end.
+  let stub_missing =
+    #|requirement StubA:
+    #|  status stubbed
+    #|  WHERE h : `A.h`
+    #|  proof lean `A.thm`
+    #|  witness `A.w`
+    #|end
+    #|
+    #|evidence StubAEv:
+    #|  file "receipt.txt"
+    #|end
+    #|
+    #|requirement StubA2:
+    #|  status stubbed
+    #|  WHERE g : `A.g`
+    #|  drop g `A.drop_g`
+    #|end
+  let s_missing = parse_mars_file(path, stub_missing)
+  assert_eq(s_missing.undropped_premises, 1)
+  assert_eq(s_missing.first_undropped_requirement, "StubA (WHERE=1, drop=0)")
+  assert_eq(count_003(stub_missing), 1)
+  // Stubbed row with two WHERE premises and two drops: no finding.
+  let stub_matched =
+    #|requirement StubB:
+    #|  status stubbed
+    #|  WHERE h1 : `B.h1`
+    #|  WHERE h2 : `B.h2`
+    #|  proof lean `B.thm`
+    #|  witness `B.w`
+    #|  drop h1 `B.drop_h1`
+    #|  drop h2 `B.drop_h2`
+    #|end
+  assert_eq(parse_mars_file(path, stub_matched).undropped_premises, 0)
+  assert_eq(count_003(stub_matched), 0)
+  // Stubbed row without a WHERE premise: no finding.
+  let stub_no_where =
+    #|requirement StubC:
+    #|  status stubbed
+    #|  proof lean `C.thm`
+    #|  witness `C.w`
+    #|end
+  assert_eq(parse_mars_file(path, stub_no_where).undropped_premises, 0)
+  assert_eq(count_003(stub_no_where), 0)
+  // Drops on another row do not cover a stubbed row's premise.
+  let cross_row =
+    #|requirement StubD:
+    #|  status stubbed
+    #|  WHERE h : `D.h`
+    #|end
+    #|
+    #|requirement OpenE:
+    #|  status open
+    #|  drop h `E.drop_h`
+    #|end
+  let s_cross = parse_mars_file(path, cross_row)
+  assert_eq(s_cross.drop_count, 1)
+  assert_eq(s_cross.undropped_premises, 1)
+  assert_eq(count_003(cross_row), 1)
 }
 
 ///|
