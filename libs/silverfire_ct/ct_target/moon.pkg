@@ -13,8 +13,9 @@ import {
   "moonbitlang/core/env",
 }
 
+warnings = "-alert_vartime"
+
 options(
-  "alert-list": "-vartime",
   "link": {
     "native": {
       "stub-cc": "clang",

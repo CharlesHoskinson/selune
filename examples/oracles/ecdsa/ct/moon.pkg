@@ -12,8 +12,9 @@ import {
 
 supported_targets = "native"
 
+warnings = "-alert_vartime"
+
 options(
-  "alert-list": "-vartime",
   "native-stub": [
     "ct_timer_stub.c",
     "ct_sfj_dispatch.c",

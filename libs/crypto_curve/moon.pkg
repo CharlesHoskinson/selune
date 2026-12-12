@@ -12,8 +12,9 @@ import {
   "hoskinson/agentic_crypto_field" @field,
 } for "test"
 
+warnings = "-alert_vartime"
+
 options(
-  "alert-list": "-vartime",
   "native-stub": [
     "sfj_pub_dispatch.c",
     "sfj_pub_tables.c",

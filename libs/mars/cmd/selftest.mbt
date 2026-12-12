@@ -1765,6 +1765,151 @@ fn verify_m1_to_m11_regressions(
 }
 
 ///|
+/// Permanent Lean 4.36 ctorIdx trust controls (`libs/mars/lean/tests/`): the positive
+/// Bool/List/Option case must pass with no trust budget, and every negative control
+/// (auditor `single` and deny cases, a one-constructor type with a compiler-shaped
+/// body, a multi-constructor type with a wrong `_impl` body, and the auditor
+/// `paths` case in both conjunct orders) must be rejected with the named flag.
+fn verify_ctoridx_controls(
+  repo_root : String,
+  verbose : Bool,
+) -> Result[Unit, String] {
+  let tmp = match host_mkdtemp("mars-ctoridx-selftest-") {
+    Some(d) => d
+    None => return Err("ctorIdx controls: failed to create temp directory")
+  }
+  fn fail_cleanup(msg : String) -> Result[Unit, String] {
+    host_rm_rf(tmp)
+    Err(msg)
+  }
+  let auditor = repo_root + "/libs/mars/lean/MarsAudit.lean"
+  let auditor_next = repo_root + "/mars-next/lean/MarsAudit.lean"
+  let bytes_a = @fs.read_file_to_bytes(auditor) catch {
+    _ => return fail_cleanup("ctorIdx controls: cannot read " + auditor)
+  }
+  let bytes_b = @fs.read_file_to_bytes(auditor_next) catch {
+    _ => return fail_cleanup("ctorIdx controls: cannot read " + auditor_next)
+  }
+  if sha256_bytes_hex(bytes_a) != sha256_bytes_hex(bytes_b) {
+    return fail_cleanup(
+      "ctorIdx controls: MarsAudit.lean copies are not byte-identical",
+    )
+  }
+  @fs.write_bytes_to_file(tmp + "/MarsAudit.lean", bytes_a) catch {
+    _ => return fail_cleanup("ctorIdx controls: cannot stage MarsAudit.lean")
+  }
+  let (crc, cout, cerr) = run_capture(
+    [
+      "lean", "+leanprover/lean4:v4.36.0", "--root", tmp, "-o",
+      tmp + "/MarsAudit.olean", tmp + "/MarsAudit.lean",
+    ],
+    tmp,
+    [("LEAN_PATH", tmp)],
+  )
+  if crc != 0 {
+    return fail_cleanup(
+      "ctorIdx controls: MarsAudit.lean failed to compile: " +
+      bytes_to_string_lossy(cout) +
+      cerr,
+    )
+  }
+  let tests_dir = repo_root + "/libs/mars/lean/tests"
+  let cases : Array[(String, Bool, Array[String])] = [
+    (
+      "positive.lean",
+      true,
+      ["CHECKED Option tagOptionProof against ExpOption"],
+    ),
+    ("single.lean", false, ["extern Single.ctorIdx._impl"]),
+    ("denyextern.lean", false, ["forbidden trust: extern getObjTagNat"]),
+    ("denyunsafe.lean", false, ["forbidden trust: unsafe Bool.ctorIdx._impl"]),
+    (
+      "denyimplemented_by.lean",
+      false,
+      ["forbidden trust: implemented_by Bool.ctorIdx"],
+    ),
+    (
+      "denygetobjtagunsafe.lean",
+      false,
+      ["forbidden trust: unsafe getObjTagNat"],
+    ),
+    ("one_ctor.lean", false, ["implemented_by Solo.ctorIdx"]),
+    ("fake_impl.lean", false, ["implemented_by Pair2.ctorIdx"]),
+    (
+      "paths.lean",
+      false,
+      [
+        "MARS Mixed",
+        "extern getObjTagNat",
+        "unsafe getObjTagNat",
+      ],
+    ),
+    (
+      "paths_reversed.lean",
+      false,
+      [
+        "MARS Mixed",
+        "extern getObjTagNat",
+        "unsafe getObjTagNat",
+      ],
+    ),
+    (
+      "paths_standalone.lean",
+      false,
+      [
+        "MARS Standalone",
+        "extern getObjTagNat",
+        "unsafe getObjTagNat",
+      ],
+    ),
+  ]
+  for (file, expect_pass, needles) in cases {
+    let src_bytes = @fs.read_file_to_bytes(tests_dir + "/" + file) catch {
+      _ => return fail_cleanup("ctorIdx controls: cannot read " + file)
+    }
+    @fs.write_bytes_to_file(tmp + "/" + file, src_bytes) catch {
+      _ => return fail_cleanup("ctorIdx controls: cannot stage " + file)
+    }
+    let (rc, out, err) = run_capture(
+      [
+        "lean", "+leanprover/lean4:v4.36.0", "--root", tmp, tmp + "/" + file,
+      ],
+      tmp,
+      [("LEAN_PATH", tmp)],
+    )
+    let text = bytes_to_string_lossy(out) + err
+    if expect_pass && rc != 0 {
+      return fail_cleanup(
+        "ctorIdx controls: " + file + " must pass, got: " + text,
+      )
+    }
+    if !expect_pass && rc == 0 {
+      return fail_cleanup(
+        "ctorIdx controls: " + file + " must be rejected, but it passed",
+      )
+    }
+    for needle in needles {
+      if !text.contains(needle) {
+        return fail_cleanup(
+          "ctorIdx controls: " +
+          file +
+          " output missing '" +
+          needle +
+          "': " +
+          text,
+        )
+      }
+    }
+  }
+  log_self_test_line(
+    verbose,
+    "[PASS] ctorIdx controls: positive Bool/List/Option passes; single, deny x4, one-constructor, fake _impl, isolated Mixed in both conjunct orders and Standalone rejected",
+  )
+  host_rm_rf(tmp)
+  Ok(())
+}
+
+///|
 fn run_self_test(
   root_override : String?,
   fixtures_override : String?,
@@ -1803,6 +1948,10 @@ fn run_self_test(
     verify_m1_to_m11_regressions(
       repo_root, fixtures_obj, compiler_exe, verbose, step_cur, total_steps,
     ) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  match verify_ctoridx_controls(repo_root, verbose) {
     Ok(_) => ()
     Err(e) => return Err(e)
   }

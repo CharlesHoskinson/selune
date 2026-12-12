@@ -68,20 +68,81 @@ private def validateDenials (forbidden : List String) : Except String Unit := do
         throw s!"invalid trust prohibition {entry}"
     | _ => throw s!"malformed trust prohibition {entry}"
 
-/-- Lean 4.36 codegen for constructor indices (lean4 PR #15407, `Lean/Meta/Constructions/CtorIdx.lean`):
-    for a multi-constructor inductive `T`, `T.ctorIdx` keeps its 4.35 kernel value (a `T.casesOn`
-    definition) and gains `@[implemented_by T.ctorIdx._impl]`; the unsafe `_impl` body is exactly
-    `getObjTagNat x`, and `getObjTagNat` is the exact core primitive `@[extern "lean_obj_tag_nat"]
-    unsafe opaque` in `Init/Prelude.lean`. These are compiler implementation attributes on a
-    kernel-unchanged definition, so they are not trust, exactly as `collectAxioms` (and therefore
-    `spec/ProofAudit.lean`) already treats them. The match is exact: only `getObjTagNat` itself,
-    only a `T.ctorIdx` that Lean's own `isCtorIdxCore?` recognises for an inductive `T`, and only
-    that declaration's `_impl`. Every other extern, implemented_by or unsafe name is still flagged. -/
-private def isCtorIdxCodegen (env : Environment) (n : Name) : Bool :=
-  n == `getObjTagNat || (Lean.isCtorIdxCore? env n).isSome ||
-    (match n with
-     | .str parent "_impl" => (Lean.isCtorIdxCore? env parent).isSome
-     | _ => false)
+/-- Lean 4.36 codegen for constructor indices (lean4 PR #15407, `Lean/Meta/Constructions/CtorIdx.lean`,
+    `mkCtorIdx` and `mkCtorIdxImpl`): for a multi-constructor inductive `T`, `T.ctorIdx` keeps its
+    4.35 kernel value (a `T.casesOn` definition) and gains `@[implemented_by T.ctorIdx._impl]`; the
+    unsafe `_impl` body is exactly `fun .. x => @getObjTagNat _ (T ..) x`, and `getObjTagNat` is the
+    core primitive `@[extern "lean_obj_tag_nat"] unsafe opaque` in `Init/Prelude.lean`. These are
+    compiler implementation attributes on a kernel-unchanged definition, so they are not trust,
+    exactly as `collectAxioms` (and therefore `spec/ProofAudit.lean`) already treats them.
+    The exemption is verified from the declarations, never from the name alone: `T` must be an
+    inductive with more than one constructor, the `implemented_by` target of `T.ctorIdx` must be
+    exactly `T.ctorIdx._impl`, that `_impl` must have the same type as `T.ctorIdx`, be unsafe with
+    no extern attribute and opaque hints, and its value must be structurally the compiler-produced
+    body (binders matching the type, returning `getObjTagNat` applied to the inductive type built
+    from the outer binders and to the last binder). Only one flag is exempt: `implemented_by` on a
+    verified `T.ctorIdx`. Its replacement is not added to the budget traversal at all, so the
+    `_impl` and `getObjTagNat` are never visited on behalf of that edge and carry no exemption of
+    their own: any declaration reached through an ordinary edge is flagged by the ordinary rules,
+    whatever else is in the closure, and no exemption decision depends on visit order or on a
+    shared visited set. A second, separate traversal over the replacement closure of verified
+    pairs, with its own visited set, checks forbidden entries only, so an explicit ledger denial
+    still wins. Every other flag at a matching name, a one-constructor type, and any user-declared
+    extern, `implemented_by` or unsafe declaration at a matching name is still flagged. -/
+private def forallBinderTypes : Expr → List Expr × Expr
+  | .forallE _ dom body _ =>
+    let (rest, result) := forallBinderTypes body
+    (dom :: rest, result)
+  | e => ([], e)
+
+private def lambdaBinders : Expr → List (Name × Expr × BinderInfo) × Expr
+  | .lam name dom body info =>
+    let (rest, result) := lambdaBinders body
+    ((name, dom, info) :: rest, result)
+  | e => ([], e)
+
+/-- Structural comparison against the body `mkCtorIdxImpl` produces: lambdas over exactly the
+    binders of the declaration type, returning `@getObjTagNat _ (T p...) x` where `x` is the last
+    binder and the `p...` are the outer binders in order. -/
+private def isCompilerCtorIdxBody (indName : Name) (type value : Expr) : Bool :=
+  let (binders, body) := lambdaBinders value
+  let (binderTypes, _) := forallBinderTypes type
+  if binders.isEmpty || binders.length != binderTypes.length then
+    false
+  else if !(binders.zip binderTypes).all (fun (binder, binderType) => binder.2.1 == binderType) then
+    false
+  else
+    match body with
+    | .app (.app (.const fnName levels) indArg) (.bvar 0) =>
+      fnName == `getObjTagNat && levels.length == 1 &&
+        (match indArg.getAppFn with
+         | .const n _ => n == indName
+         | _ => false) &&
+        indArg.getAppArgs.size == binders.length - 1 &&
+        (indArg.getAppArgs.toList.zipIdx.all
+          (fun (arg, i) => arg == .bvar (binders.length - 1 - i)))
+    | _ => false
+
+/-- Returns `T.ctorIdx._impl` only when the full compiler-generated relationship for `T.ctorIdx`
+    is verified from the declarations in `env`; otherwise `none`. -/
+private def verifiedCtorIdxImpl (env : Environment) (ctorIdxName : Name) : Option Name := do
+  let indVal ← Lean.isCtorIdxCore? env ctorIdxName
+  guard (indVal.ctors.length > 1)
+  let implName := Name.mkStr ctorIdxName "_impl"
+  guard (Compiler.getImplementedBy? env ctorIdxName == some implName)
+  let .defnInfo ctorInfo ← env.find? ctorIdxName | none
+  let .defnInfo implInfo ← env.find? implName | none
+  guard (implInfo.safety == .unsafe)
+  guard (implInfo.hints matches .opaque)
+  guard (!isExtern env implName)
+  guard (ctorInfo.type == implInfo.type)
+  guard (ctorInfo.levelParams == implInfo.levelParams)
+  guard (isCompilerCtorIdxBody indVal.name implInfo.type implInfo.value)
+  return implName
+
+/-- The only exemption: the `implemented_by` flag on a verified `T.ctorIdx`. -/
+private def isExemptFlag (env : Environment) (n : Name) (kind : String) : Bool :=
+  kind == "implemented_by" && (verifiedCtorIdxImpl env n).isSome
 
 /-- Visit both kernel term dependencies and the replacement selected by the compiler. -/
 private def inspect (env : Environment) (roots : List Name) (axioms : NameSet)
@@ -89,10 +150,13 @@ private def inspect (env : Environment) (roots : List Name) (axioms : NameSet)
     Except String (Array String) := do
   checkBudget env budget
   validateDenials forbidden
-  let mut pending := roots
+  let mut pending : List Name := roots
   let mut seen : NameSet := {}
   let mut used : Array String := #[]
   let mut denied : Array String := #[]
+  -- Replacements of verified ctorIdx pairs, collected for the separate denial traversal.
+  -- They are never added to this budget traversal.
+  let mut denyRoots : List Name := []
   repeat
     let n :: rest := pending | break
     pending := rest
@@ -103,36 +167,77 @@ private def inspect (env : Environment) (roots : List Name) (axioms : NameSet)
     let modName := (env.getModuleIdxFor? n).map
       (fun idx => env.header.moduleNames[idx.toNat]!) |>.getD env.mainModule
     if forbidden.contains s!"module {modName}" then throw s!"forbidden module {modName} at {n}"
-    let mut flags : Array String := #[]
+    let mut flags : Array (String × String) := #[]
     if n == ``sorryAx then throw "forbidden sorryAx"
     if n == `Lean.ofReduceBool then
       unless (env.getModuleIdxFor? n).isSome &&
           env.getModuleIdxFor? n == env.getModuleIdx? `Init.Core do
         throw "unexpected origin for Lean.ofReduceBool"
-      flags := flags.push s!"compiler {n}"
+      flags := flags.push ("compiler", s!"compiler {n}")
     else if (info matches .axiomInfo _) && (axioms.contains n || !info.isUnsafe) then
-      flags := flags.push s!"axiom {n}"
+      flags := flags.push ("axiom", s!"axiom {n}")
       -- A generated native axiom needs *both* its exact budget entry and compiler permission.
       if n.toString.contains "._native.native_decide." || n.toString.contains "._native.bv_decide." then
-        flags := flags.push "compiler Lean.ofReduceBool"
+        flags := flags.push ("compiler", "compiler Lean.ofReduceBool")
     if let some replacement := Compiler.getImplementedBy? env n then
-      flags := flags.push s!"implemented_by {n}"
-      -- The ctorIdx replacement is codegen only; the kernel closure does not follow it.
-      if !isCtorIdxCodegen env n then pending := replacement :: pending
-    if isExtern env n then flags := flags.push s!"extern {n}"
-    if info.isUnsafe then flags := flags.push s!"unsafe {n}"
+      flags := flags.push ("implemented_by", s!"implemented_by {n}")
+      match verifiedCtorIdxImpl env n with
+      | some impl =>
+        -- Verified generated pair: charge no budget for this edge and do not visit its
+        -- replacement here. The denial traversal below inspects that closure separately.
+        denyRoots := impl :: denyRoots
+      | none =>
+        pending := replacement :: pending
+    if isExtern env n then flags := flags.push ("extern", s!"extern {n}")
+    if info.isUnsafe then flags := flags.push ("unsafe", s!"unsafe {n}")
     if let some body := partialBody? env info then
-      flags := flags.push s!"partial {n}"
-      pending := body.getUsedConstantsAsSet.toList.filter (· != body.name) ++ pending
+      flags := flags.push ("partial", s!"partial {n}")
+      pending := (body.getUsedConstantsAsSet.toList.filter (· != body.name)) ++ pending
     else if info.isPartial then
-      flags := flags.push s!"partial {n}"
-    for f in flags do
+      flags := flags.push ("partial", s!"partial {n}")
+    for (kind, f) in flags do
       if forbidden.contains f then throw s!"forbidden trust: {f}"
-      if isCtorIdxCodegen env n then continue
+      if isExemptFlag env n kind then continue
       used := used.push f
       unless (standardAxioms.contains n && f == s!"axiom {n}") || budget.contains f do
         denied := denied.push f
     pending := info.getUsedConstantsAsSet.toList ++ pending
+  -- Second, separate traversal over the replacement closure of verified pairs. It has its
+  -- own visited set and checks forbidden entries only, so an explicit denial still wins
+  -- without charging any budget and without affecting the traversal above.
+  let mut denyPending : List Name := denyRoots
+  let mut denySeen : NameSet := {}
+  repeat
+    let n :: rest := denyPending | break
+    denyPending := rest
+    if denySeen.contains n then continue
+    denySeen := denySeen.insert n
+    let info ← lookup env n
+    if forbidden.contains s!"dependency {n}" then throw s!"forbidden dependency {n}"
+    let modName := (env.getModuleIdxFor? n).map
+      (fun idx => env.header.moduleNames[idx.toNat]!) |>.getD env.mainModule
+    if forbidden.contains s!"module {modName}" then throw s!"forbidden module {modName} at {n}"
+    if n == ``sorryAx then throw "forbidden sorryAx"
+    let mut dflags : Array String := #[]
+    if n == `Lean.ofReduceBool then
+      dflags := dflags.push s!"compiler {n}"
+    else if (info matches .axiomInfo _) && (axioms.contains n || !info.isUnsafe) then
+      dflags := dflags.push s!"axiom {n}"
+      if n.toString.contains "._native.native_decide." || n.toString.contains "._native.bv_decide." then
+        dflags := dflags.push "compiler Lean.ofReduceBool"
+    if let some replacement := Compiler.getImplementedBy? env n then
+      dflags := dflags.push s!"implemented_by {n}"
+      denyPending := replacement :: denyPending
+    if isExtern env n then dflags := dflags.push s!"extern {n}"
+    if info.isUnsafe then dflags := dflags.push s!"unsafe {n}"
+    if let some body := partialBody? env info then
+      dflags := dflags.push s!"partial {n}"
+      denyPending := (body.getUsedConstantsAsSet.toList.filter (· != body.name)) ++ denyPending
+    else if info.isPartial then
+      dflags := dflags.push s!"partial {n}"
+    for f in dflags do
+      if forbidden.contains f then throw s!"forbidden trust: {f}"
+    denyPending := info.getUsedConstantsAsSet.toList ++ denyPending
   unless denied.isEmpty do
     throw s!"unbudgeted trust: {String.intercalate ", " (denied.toList.mergeSort)}"
   -- Check Lean's separately collected logical closure even when the caller inspected an owed type.

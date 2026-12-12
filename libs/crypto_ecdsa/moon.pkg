@@ -27,8 +27,9 @@ import {
   "moonbitlang/core/json" @json,
 } for "wbtest"
 
+warnings = "-alert_vartime"
+
 options(
-  "alert-list": "-vartime",
   "native-stub": [
     "ecdsa_vault_stub.c",
     "ecdsa_sfj_ct_dispatch.c",
