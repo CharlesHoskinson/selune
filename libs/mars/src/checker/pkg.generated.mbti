@@ -63,6 +63,7 @@ pub(all) struct CheckContext {
   markdown_files : Array[MarkdownSourceFile]
   code_pin_files : Array[CodePinFile]
   audited_rows : Array[String]
+  failed_rows : Array[String]
   gates : Array[GateRecord]
   extra_diagnostics : Array[@syntax.Diagnostic]
   receipt_infos : Array[ReceiptEvidenceInfo]
@@ -198,9 +199,11 @@ pub(all) struct RowStatus {
   row_hash : String
   covers : Array[String]
   uses : Array[String]
+  uses_any : Array[Array[String]]
   given : Array[String]
   proof_kind : String
   proof_target : String
+  proof_direction : String
   stale_source : Bool
   has_waiver : Bool
 }

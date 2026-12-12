@@ -100,7 +100,7 @@
         "priority": {"enum": ["MUST", "SHOULD", "MAY"]},
         "scope": {"enum": ["model", "implementation"]},
         "status": {
-          "enum": ["open", "owed", "blocked", "stale-source", "model-proved", "implementation-proved", "evidence", "assumed", "refuted", "recorded"]
+          "enum": ["open", "owed", "blocked", "stale-source", "model-proved", "implementation-proved", "evidence", "assumed", "refuted", "recorded", "proved", "failed"]
         },
         "fields": {
           "type": "object",

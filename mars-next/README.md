@@ -6,12 +6,12 @@ MARS gives each requirement a stable identifier and an explicit proof obligation
 
 ## Run the escrow example
 
-MARS ships as a pure native MoonBit 1.0 RC1 toolchain. MARS 1.1 is the current version and takes in the MARS 0.3 features (owner ruling 2026-12-11); in this tree the shipped compiler and file headers still say 1.0 (`mars 1.0`, `mars1`), and the 1.1 grammar changes are pending in another work tree. in [`libs/mars/`](../libs/mars/README.md) with no Python dependency. Build the native binary with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)` or invoke it directly via `./bin/selune mars` (which builds the release binary automatically on first use). For the escrow example, install MoonBit 1.0 RC1, Quint 0.35.0 with its Node runtime, a ready Veil workspace, Lake and Lean 4.35.0. The full checklist also uses DrWatt. Set `DRWATT` to the executable if it is outside the default search paths.
+MARS ships as a pure native MoonBit 1.0 RC1 toolchain in [`libs/mars/`](../libs/mars/README.md) with no Python dependency. MARS 1.1 is the current version and takes in the MARS 0.3 features (owner ruling 2026-12-11). The compiler in this tree reports `mars1 1.1.0` (`./bin/selune mars --version`, exit 0) and accepts both `mars 1.0` and `mars 1.1` modules, although its `--help` header still says `MARS 1.0 CLI`. Build the native binary with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)` or invoke it directly via `./bin/selune mars`, which builds the release binary automatically on first use. There is no `mars build` subcommand. For the escrow example, install MoonBit 1.0 RC1, Quint 0.35.0 with its Node runtime, a ready Veil workspace, Lake and Lean 4.35.0. The full checklist also uses DrWatt. Set `DRWATT` to the executable if it is outside the default search paths. The MARS 1.1 statement-status additions and the `mars migrate --to 1.1` codemod land with lane R3 of the v0.7.0 release wave. They are present in the uncommitted working tree (`./bin/selune mars --help` lists `migrate`, exit 0) and await the lead's commit.
 
 Run these commands from the repository root. On shared Linux hosts, you can wrap heavy `--exercise` or `audit` runs in a memory-capped `systemd-run --user --scope`.
 
 ```bash
-# Build native MoonBit release binary once (or let ./bin/selune mars build on demand)
+# Build native MoonBit release binary once (or let ./bin/selune mars build it on first use)
 (cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)
 
 project=mars-next/examples/token_escrow/obligations.mars

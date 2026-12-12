@@ -73,7 +73,7 @@ Do the steps in this order. A change to the sentence starts again at step 1.
 - MUST: on `stale-source`, read the changed sentence, decide whether the invariant or proposition changes, fix them, re-audit, and re-pin the digest last. Re-pinning alone is forbidden.
 - MUST: record `drwatt version` and the auditor that ran. CI checks that `mars-next/lean/MarsAudit.lean` is byte-identical with the bundled `libs/mars/lean/MarsAudit.lean`.
 - MUST: counts in docs come from a receipt made on a clean tree, never from memory or an older doc.
-- MUST: run the Warden on the Selune tree with the default scope. The command `./bin/selune warden tick --scope project` is opt-in for a downstream project only, drops only Selune-product checks, and is refused on a tree that contains `libs/warden`. The RAM-scratch probe path comes from `SELUNE_WARDEN_SCRATCH_DIR` (default `/mnt/ai-scratch`); its 80% cap and `WD-HOST-STOP` always apply.
+- MUST: run the Warden on the Selune tree with the default scope. The command `./bin/selune warden tick --scope project --root <downstream-root>` is opt-in for a downstream project only, drops only Selune-product checks, and is refused on a tree that contains `libs/warden`. The RAM-scratch probe path comes from `SELUNE_WARDEN_SCRATCH_DIR` (default `/mnt/ai-scratch`); its 80% cap and `WD-HOST-STOP` always apply.
 
 ## References
 

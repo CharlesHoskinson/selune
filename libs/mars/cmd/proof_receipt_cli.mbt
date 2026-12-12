@@ -2460,6 +2460,7 @@ fn produce_live_proof_receipt(
     dependencies,
     imported_contracts,
     goals,
+    parent_leaf_sets: @receipts.derive_parent_leaf_sets(goals),
   }
   Ok({
     receipt,
@@ -2494,6 +2495,7 @@ fn pr_rejection_code_str(c : @receipts.ProofRejectionCode) -> String {
     @receipts.ImportedContractMismatch => "ImportedContractMismatch"
     @receipts.MissingSourceSpanOrGoalId => "MissingSourceSpanOrGoalId"
     @receipts.DuplicateGoalId => "DuplicateGoalId"
+    @receipts.IncompleteLeafSet => "IncompleteLeafSet"
     @receipts.MissingDependencyReceipt => "MissingDependencyReceipt"
     @receipts.MissingDependencyPolicy => "MissingDependencyPolicy"
     @receipts.DependencyReceiptDigestMismatch =>
@@ -2579,7 +2581,7 @@ fn pr_json_bool_field(
 fn pr_receipt_to_json(out : LiveProofReceiptOutput) -> String {
   let r = out.receipt
   let sb = StringBuilder(capacity=2048)
-  sb.write_string("{\"schema_version\":3,\"receipt_digest\":")
+  sb.write_string("{\"schema_version\":4,\"receipt_digest\":")
   write_json_str(sb, r.canonical_digest())
   sb.write_string(",\"package_name\":")
   write_json_str(sb, r.package_name)
@@ -2654,6 +2656,20 @@ fn pr_receipt_to_json(out : LiveProofReceiptOutput) -> String {
     write_json_str(sb, g.verdict.to_wire_string())
     sb.write_string(",\"assumptions\":")
     write_json_str_array(sb, g.assumptions)
+    sb.write_char('}')
+  }
+  sb.write_string("],\"parent_leaf_sets\":[")
+  for i = 0; i < r.parent_leaf_sets.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    let pls = r.parent_leaf_sets[i]
+    sb.write_string("{\"parent_goal_id\":")
+    write_json_str(sb, pls.parent_goal_id)
+    sb.write_string(",\"leaf_count\":")
+    sb.write_string(pls.leaf_count.to_string())
+    sb.write_string(",\"leaf_ids\":")
+    write_json_str_array(sb, pls.leaf_ids)
     sb.write_char('}')
   }
   sb.write_string("]}")
@@ -2794,6 +2810,23 @@ fn pr_parse_receipt_json(text : String) -> Result[@receipts.ProofReceipt, String
       }
     _ => ()
   }
+  let parent_leaf_sets : Array[@receipts.ParentLeafSet] = []
+  match root.get("parent_leaf_sets") {
+    Some(Array(arr)) =>
+      for item in arr {
+        match item {
+          Object(pm) =>
+            parent_leaf_sets.push({
+              parent_goal_id: json_str_field(pm, "parent_goal_id"),
+              leaf_count: pr_json_int_field(pm, "leaf_count"),
+              leaf_ids: pr_json_str_array_field(pm, "leaf_ids"),
+            })
+          _ =>
+            return Err("error: parent_leaf_sets entry must be JSON object")
+        }
+      }
+    _ => ()
+  }
   let summary : @receipts.ProofSummary = match root.get("summary") {
     Some(Object(sm)) =>
       {
@@ -2802,7 +2835,7 @@ fn pr_parse_receipt_json(text : String) -> Result[@receipts.ProofReceipt, String
       }
     _ => { valid: -1, failed: -1 }
   }
-  Ok({
+  let receipt : @receipts.ProofReceipt = {
     package_name: json_str_field(root, "package_name"),
     package_config_digest: json_str_field(root, "package_config_digest"),
     target,
@@ -2818,7 +2851,26 @@ fn pr_parse_receipt_json(text : String) -> Result[@receipts.ProofReceipt, String
     dependencies: pr_json_str_array_field(root, "dependencies"),
     imported_contracts,
     goals,
-  })
+    parent_leaf_sets,
+  }
+  // Counts and the stored digest are recomputed, never trusted.
+  match root.get("leaf_goal_count") {
+    Some(Number(n, ..)) =>
+      if n.to_int() != goals.length() {
+        return Err(
+          "error: receipt leaf_goal_count does not match recomputed goal count",
+        )
+      }
+    _ => ()
+  }
+  let stored_digest = json_str_field(root, "receipt_digest")
+  if stored_digest.length() > 0 &&
+    stored_digest != receipt.canonical_digest() {
+    return Err(
+      "error: receipt_digest does not match recomputed canonical digest",
+    )
+  }
+  Ok(receipt)
 }
 
 ///|

@@ -93,7 +93,7 @@ pub(all) struct ReceiptEvidenceInfo {
 /// Validated review gate sidecar record (`mars-gate-sidecar.v1`) with computed freshness.
 #derive(Eq, @debug.Debug)
 pub(all) struct GateRecord {
-  schema_version : Int
+  schema_version : Int32
   module_name : String
   row : String
   row_hash : String
@@ -142,6 +142,7 @@ pub(all) struct CheckContext {
   markdown_files : Array[MarkdownSourceFile]
   code_pin_files : Array[CodePinFile]
   audited_rows : Array[String]
+  failed_rows : Array[String]
   gates : Array[GateRecord]
   extra_diagnostics : Array[@syntax.Diagnostic]
   receipt_infos : Array[ReceiptEvidenceInfo]
@@ -166,9 +167,11 @@ pub(all) struct RowStatus {
   row_hash : String
   covers : Array[String]
   uses : Array[String]
+  uses_any : Array[Array[String]]
   given : Array[String]
   proof_kind : String
   proof_target : String
+  proof_direction : String
   stale_source : Bool
   has_waiver : Bool
 }
@@ -368,6 +371,7 @@ pub fn CheckContext::empty() -> CheckContext {
     markdown_files: [],
     code_pin_files: [],
     audited_rows: [],
+    failed_rows: [],
     gates: [],
     extra_diagnostics: [],
     receipt_infos: [],
@@ -380,7 +384,7 @@ pub fn CheckContext::empty() -> CheckContext {
 /// Counts release-blocking requirements (open/owed/blocked/stale MUST rows,
 /// and SHOULD rows without an applicable waiver; MAY rows are excluded).
 /// Operates over ALL resolved rows (root and imported modules).
-pub fn release_blocker_count(res : CheckResult) -> Int {
+pub fn release_blocker_count(res : CheckResult) -> Int32 {
   let mut blockers = 0
   for row in res.rows {
     if row.kind != "requirement" {

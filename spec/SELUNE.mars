@@ -642,7 +642,7 @@ requirement SEL_010:
   priority MUST
   role gap
   owner "Knowledge overlay maintainers"
-  trace "specifications/selune-platform.md SEL-010; libs/knowledge/knowledge.mbt; libs/knowledge/wiki.mbt"
+  trace "specifications/selune-platform.md SEL-010; libs/knowledge/knowledge.mbt"
   THE `knowledge_fail_open_sec22` SHALL PROVE "Optional knowledge overlays reject MoonBit source and spec files, tag inferred edges explicitly, and degrade cleanly to compiler facts."
   covers SEL-010
 end
@@ -746,7 +746,7 @@ requirement SC_004:
   priority MUST
   role gap
   owner "SeluneCraft maintainers"
-  trace "specifications/selunecraft-e2e.md SC-004; games/selunecraft/src/bridge/"
+  trace "specifications/selunecraft-e2e.md SC-004; games/selunecraft/src/web/bridge.mbt"
   THE `selunecraft_esm_bridge` SHALL PROVE "MoonBit-to-JavaScript ESM engine bridge exposes deterministic voxel engine operations."
   covers SC-004
 end
@@ -768,7 +768,7 @@ requirement SC_006:
   priority MUST
   role gap
   owner "SeluneCraft maintainers"
-  trace "specifications/selunecraft-e2e.md SC-006; games/selunecraft/src/bench/"
+  trace "specifications/selunecraft-e2e.md SC-006; games/selunecraft/src/web/bridge.mbt"
   THE `selunecraft_micro_bench` SHALL PROVE "Interactive MoonBit micro-benchmark kernel mc_bench_tick runs deterministic raycasts, physics steps, and chunk remeshes."
   covers SC-006
 end

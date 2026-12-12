@@ -3,7 +3,7 @@
 /// (`mars-diagnostic.v1`, `mars-graph.v1`, `status`, and `mars-gate-sidecar.v1`).
 
 ///|
-fn hex_digit(n : Int) -> Char {
+fn hex_digit(n : Int32) -> Char {
   match n & 0x0f {
     0 => '0'
     1 => '1'
@@ -101,7 +101,7 @@ fn is_hex64(s : String) -> Bool {
     return false
   }
   for ch in s {
-    if !(is_hex_lower_char(ch)) {
+    if !is_hex_lower_char(ch) {
       return false
     }
   }
@@ -126,7 +126,7 @@ fn is_valid_mars_id(s : String) -> Bool {
   let mut first = true
   for ch in s {
     if first {
-      if !(is_ascii_alpha(ch)) {
+      if !is_ascii_alpha(ch) {
         return false
       }
       first = false
@@ -170,7 +170,7 @@ fn is_valid_uuid4(s : String) -> Bool {
       if ch != '8' && ch != '9' && ch != 'a' && ch != 'b' {
         return false
       }
-    } else if !(is_hex_lower_char(ch)) {
+    } else if !is_hex_lower_char(ch) {
       return false
     }
     idx = idx + 1
@@ -181,7 +181,7 @@ fn is_valid_uuid4(s : String) -> Bool {
 ///|
 fn is_valid_ears_digest(s : String) -> Bool {
   let prefix = "sha256-ears-utf8-v1:"
-  if s.length() != 84 || !(s.has_prefix(prefix)) {
+  if s.length() != 84 || !s.has_prefix(prefix) {
     return false
   }
   let hex_part = s[20:].to_owned()
@@ -204,7 +204,7 @@ fn is_nonneg_int_no_leading_zero(s : String) -> Bool {
         return false
       }
       first = false
-    } else if !(is_ascii_digit(ch)) {
+    } else if !is_ascii_digit(ch) {
       return false
     }
   }
@@ -275,17 +275,21 @@ fn trim_ascii(s : String) -> String {
   let mut lo = 0
   let mut hi = chars.length()
   while lo < hi &&
-        (chars[lo] == ' ' ||
-        chars[lo] == '\t' ||
-        chars[lo] == '\n' ||
-        chars[lo] == '\r') {
+        (
+          chars[lo] == ' ' ||
+          chars[lo] == '\t' ||
+          chars[lo] == '\n' ||
+          chars[lo] == '\r'
+        ) {
     lo = lo + 1
   }
   while hi > lo &&
-        (chars[hi - 1] == ' ' ||
-        chars[hi - 1] == '\t' ||
-        chars[hi - 1] == '\n' ||
-        chars[hi - 1] == '\r') {
+        (
+          chars[hi - 1] == ' ' ||
+          chars[hi - 1] == '\t' ||
+          chars[hi - 1] == '\n' ||
+          chars[hi - 1] == '\r'
+        ) {
     hi = hi - 1
   }
   let sb = StringBuilder()
@@ -319,8 +323,12 @@ fn write_json_string_array(sb : StringBuilder, arr : Array[String]) -> Unit {
 }
 
 ///|
-fn push_unique_str(arr : Array[String], seen : Map[String, Bool], val : String) -> Unit {
-  if !(seen.contains(val)) {
+fn push_unique_str(
+  arr : Array[String],
+  seen : Map[String, Bool],
+  val : String,
+) -> Unit {
+  if !seen.contains(val) {
     seen[val] = true
     arr.push(val)
   }
@@ -384,8 +392,14 @@ fn detect_the_form(block : @syntax.Block) -> String? {
 ///|
 fn normalize_block_kind(k : String) -> String {
   match k {
-    "requirement" | "statement" | "assumption" | "trust" | "policy" | "evidence" | "quint" | "constants" =>
-      k
+    "requirement"
+    | "statement"
+    | "assumption"
+    | "trust"
+    | "policy"
+    | "evidence"
+    | "quint"
+    | "constants" => k
     _ => "requirement"
   }
 }
@@ -423,8 +437,18 @@ fn normalize_scope(s : String, block : @syntax.Block) -> String {
 ///|
 fn is_graph_status_enum(s : String) -> Bool {
   match s {
-    "open" | "owed" | "blocked" | "stale-source" | "model-proved" | "implementation-proved" | "evidence" | "assumed" | "refuted" | "recorded" =>
-      true
+    "open"
+    | "owed"
+    | "blocked"
+    | "stale-source"
+    | "model-proved"
+    | "implementation-proved"
+    | "evidence"
+    | "assumed"
+    | "refuted"
+    | "recorded"
+    | "proved"
+    | "failed" => true
     _ => false
   }
 }
@@ -438,8 +462,8 @@ fn compute_graph_status(
   match rs {
     Some(r) => {
       if r.stale_source ||
-         r.closure == "stale-source" ||
-         r.status == "stale-source" {
+        r.closure == "stale-source" ||
+        r.status == "stale-source" {
         return "stale-source"
       }
       if is_graph_status_enum(r.closure) {
@@ -531,7 +555,9 @@ fn compute_module_sha256(doc : @syntax.MarsDocument) -> String {
 }
 
 ///|
-fn resolved_blocks_for(res : @checker.CheckResult) -> Array[@checker.ResolvedBlock] {
+fn resolved_blocks_for(
+  res : @checker.CheckResult,
+) -> Array[@checker.ResolvedBlock] {
   if !res.resolved_blocks.is_empty() {
     return res.resolved_blocks
   }
@@ -591,7 +617,7 @@ fn push_unique_edge(
     return
   }
   let key = from_id + "\u0000" + kind + "\u0000" + to_id
-  if !(seen.contains(key)) {
+  if !seen.contains(key) {
     seen[key] = true
     edges.push((from_id, kind, to_id))
   }
@@ -600,14 +626,17 @@ fn push_unique_edge(
 ///|
 /// Emit diagnostics JSON strictly conforming to `mars-diagnostic.v1.schema.json`.
 /// Guarantees `allOf` invariant: `ok == true` iff no diagnostic has `severity == "error"`.
-pub fn emit_diagnostics_json(diags : Array[@syntax.Diagnostic], campaigns? : Map[String, Json] = Map([])) -> String {
+pub fn emit_diagnostics_json(
+  diags : Array[@syntax.Diagnostic],
+  campaigns~ : Map[String, Json] = Map([]),
+) -> String {
   let mut has_error = false
   for d in diags {
     if normalize_severity(d.severity) == "error" {
       has_error = true
     }
   }
-  let ok = !(has_error)
+  let ok = !has_error
   let sb = StringBuilder()
   sb.write_string("{\"ok\":")
   sb.write_string(if ok { "true" } else { "false" })
@@ -672,11 +701,7 @@ pub fn emit_diagnostics_json(diags : Array[@syntax.Diagnostic], campaigns? : Map
 pub fn emit_graph_json(res : @checker.CheckResult) -> String {
   let doc = res.doc
   let mod_name = sanitize_mars_id(doc.name, "UnnamedModule")
-  let mod_ver = if is_valid_semver(doc.version) {
-    doc.version
-  } else {
-    "0.0.0"
-  }
+  let mod_ver = if is_valid_semver(doc.version) { doc.version } else { "0.0.0" }
   let root_mod_sha = compute_module_sha256(doc)
   let rblocks = resolved_blocks_for(res)
 
@@ -706,7 +731,10 @@ pub fn emit_graph_json(res : @checker.CheckResult) -> String {
     for im in res.imported_modules {
       let alias_id = sanitize_mars_id(im.alias_name, "Imported")
       let real_mod = sanitize_mars_id(im.module_name, alias_id)
-      let sha_str = ensure_hex64(im.sha256, "import:" + alias_id + ":" + im.declared_path)
+      let sha_str = ensure_hex64(
+        im.sha256,
+        "import:" + alias_id + ":" + im.declared_path,
+      )
       imports_out.push((alias_id, real_mod, im.declared_path, sha_str))
     }
   } else {
@@ -718,14 +746,19 @@ pub fn emit_graph_json(res : @checker.CheckResult) -> String {
         } else {
           alias_id + ".mars"
         }
-        let sha_str = ensure_hex64(d.sha256, "import:" + alias_id + ":" + path_str)
+        let sha_str = ensure_hex64(
+          d.sha256,
+          "import:" + alias_id + ":" + path_str,
+        )
         imports_out.push((alias_id, alias_id, path_str, sha_str))
       }
     }
   }
 
   // Collect rulings across root + imported modules.
-  let all_mod_dirs : Array[(String, Array[@syntax.Directive])] = [("", doc.directives)]
+  let all_mod_dirs : Array[(String, Array[@syntax.Directive])] = [
+    ("", doc.directives),
+  ]
   for im in res.imported_modules {
     all_mod_dirs.push((im.prefix, im.doc.directives))
   }
@@ -743,12 +776,12 @@ pub fn emit_graph_json(res : @checker.CheckResult) -> String {
         ruling_ids[rid] = true
         rulings_out.push((rid, path_str, sha_str))
       } else if d.kind == "source-drwatt" ||
-                (d.kind == "source" && d.alias_name == "drwatt") {
+        (d.kind == "source" && d.alias_name == "drwatt") {
         if pref == "" && d.target_path.length() > 0 {
           drwatt_path = strip_delims(d.target_path)
         }
       } else if d.kind == "source-markdown" ||
-                (d.kind == "source" && d.alias_name == "markdown") {
+        (d.kind == "source" && d.alias_name == "markdown") {
         if pref == "" && d.target_path.length() > 0 {
           markdown_path = strip_delims(d.target_path)
         }
@@ -762,13 +795,15 @@ pub fn emit_graph_json(res : @checker.CheckResult) -> String {
       let skey = src.module_prefix + "\u0000" + src.uid
       if !seen_sources.contains(skey) {
         seen_sources[skey] = true
-        sources_out.push((src.module_prefix, src.path, src.label, src.uid, src.digest))
+        sources_out.push(
+          (src.module_prefix, src.path, src.label, src.uid, src.digest),
+        )
       }
     }
   } else {
     for d in doc.directives {
       if d.kind == "source-markdown" ||
-         (d.kind == "source" && d.alias_name == "markdown") {
+        (d.kind == "source" && d.alias_name == "markdown") {
         let p = if d.target_path.length() > 0 {
           strip_delims(d.target_path)
         } else {
@@ -783,7 +818,7 @@ pub fn emit_graph_json(res : @checker.CheckResult) -> String {
           for item in expanded {
             let id_clean = trim_ascii(item)
             let skey = "\u0000" + id_clean
-            if is_valid_mars_id(id_clean) && !(seen_sources.contains(skey)) {
+            if is_valid_mars_id(id_clean) && !seen_sources.contains(skey) {
               seen_sources[skey] = true
               sources_out.push(("", p, id_clean, id_clean, None))
             }
@@ -931,12 +966,12 @@ pub fn emit_graph_json(res : @checker.CheckResult) -> String {
         let uid = ascii_lower(strip_delims(args[0]))
         let dig = strip_delims(args[2])
         if is_valid_uuid4(uid) && is_valid_ears_digest(dig) {
-          if !(seen_covers.contains(uid)) {
+          if !seen_covers.contains(uid) {
             seen_covers[uid] = true
             covers_list.push((uid, Some(dig)))
           }
           let skey = pref_clean + "\u0000" + uid
-          if !(seen_sources.contains(skey)) {
+          if !seen_sources.contains(skey) {
             seen_sources[skey] = true
             let lbl = "src-" + uid
             sources_out.push((pref_clean, drwatt_path, lbl, uid, Some(dig)))
@@ -948,12 +983,12 @@ pub fn emit_graph_json(res : @checker.CheckResult) -> String {
           for id_item in expanded {
             let cid = trim_ascii(id_item)
             if is_valid_mars_id(cid) {
-              if !(seen_covers.contains(cid)) {
+              if !seen_covers.contains(cid) {
                 seen_covers[cid] = true
                 covers_list.push((cid, None))
               }
               let skey = pref_clean + "\u0000" + cid
-              if !(seen_sources.contains(skey)) {
+              if !seen_sources.contains(skey) {
                 seen_sources[skey] = true
                 sources_out.push((pref_clean, markdown_path, cid, cid, None))
               }
@@ -989,7 +1024,13 @@ pub fn emit_graph_json(res : @checker.CheckResult) -> String {
     }
     for inf in all_fields(b, "instantiation") {
       for target in extract_id_tokens(inf.raw_args) {
-        push_unique_edge(edges_out, seen_edges, row_id, "instantiation", pref + target)
+        push_unique_edge(
+          edges_out,
+          seen_edges,
+          row_id,
+          "instantiation",
+          pref + target,
+        )
       }
     }
     for mf in all_fields(b, "models") {
@@ -1003,7 +1044,13 @@ pub fn emit_graph_json(res : @checker.CheckResult) -> String {
         for k = 0; k + 1 < pf.raw_args.length(); k = k + 1 {
           if pf.raw_args[k] == "quint" {
             let q_id = strip_delims(pf.raw_args[k + 1])
-            push_unique_edge(edges_out, seen_edges, row_id, "proof", pref + q_id)
+            push_unique_edge(
+              edges_out,
+              seen_edges,
+              row_id,
+              "proof",
+              pref + q_id,
+            )
             break
           }
         }
@@ -1016,13 +1063,25 @@ pub fn emit_graph_json(res : @checker.CheckResult) -> String {
     }
     for rf in all_fields(b, "refutes") {
       for target in extract_id_tokens(rf.raw_args) {
-        push_unique_edge(edges_out, seen_edges, row_id, "refutes", pref + target)
+        push_unique_edge(
+          edges_out,
+          seen_edges,
+          row_id,
+          "refutes",
+          pref + target,
+        )
       }
     }
     for cnf in all_fields(b, "conforms") {
       if cnf.raw_args.length() >= 1 {
         let target = strip_delims(cnf.raw_args[0])
-        push_unique_edge(edges_out, seen_edges, row_id, "conforms", pref + target)
+        push_unique_edge(
+          edges_out,
+          seen_edges,
+          row_id,
+          "conforms",
+          pref + target,
+        )
       }
     }
 
@@ -1030,13 +1089,13 @@ pub fn emit_graph_json(res : @checker.CheckResult) -> String {
     let prose_texts : Array[String] = [b.title]
     for f in b.fields {
       if f.key == "note" ||
-         f.key == "intent" ||
-         f.key == "THE" ||
-         f.key == "fidelity" ||
-         f.key == "trivial" ||
-         f.key == "status" ||
-         f.key == "rebinds" ||
-         f.key == "trace" {
+        f.key == "intent" ||
+        f.key == "THE" ||
+        f.key == "fidelity" ||
+        f.key == "trivial" ||
+        f.key == "status" ||
+        f.key == "rebinds" ||
+        f.key == "trace" {
         for arg in @syntax.field_canonical_tokens(f) {
           prose_texts.push(strip_quotes(arg))
         }
@@ -1127,7 +1186,7 @@ pub fn emit_graph_json(res : @checker.CheckResult) -> String {
   for unc in res.uncovered_sources {
     let cid = trim_ascii(strip_delims(unc))
     let skey = "\u0000" + cid
-    if is_valid_mars_id(cid) && !(seen_sources.contains(skey)) {
+    if is_valid_mars_id(cid) && !seen_sources.contains(skey) {
       seen_sources[skey] = true
       sources_out.push(("", markdown_path, cid, cid, None))
     }
@@ -1195,17 +1254,17 @@ pub fn emit_graph_json(res : @checker.CheckResult) -> String {
 
 ///|
 priv struct BucketCounts {
-  mut total : Int
-  mut proved : Int
-  mut owed : Int
-  mut open : Int
-  mut blocked : Int
-  mut stale_source : Int
+  mut total : Int32
+  mut proved : Int32
+  mut owed : Int32
+  mut open : Int32
+  mut blocked : Int32
+  mut stale_source : Int32
 }
 
 ///|
 fn BucketCounts::new() -> BucketCounts {
-  { total: 0, proved: 0, owed: 0, open: 0, blocked: 0, stale_source: 0 }
+  { total: 0, proved: 0, owed: 0, open: 0, blocked: 0, stale_source: 0, }
 }
 
 ///|
@@ -1242,14 +1301,13 @@ fn write_bucket_json(sb : StringBuilder, b : BucketCounts) -> Unit {
 /// Emit closure status summary JSON grouped by priority (`MUST`/`SHOULD`/`MAY`)
 /// and scope (`model`/`implementation`), aggregating ALL resolved rows (root + imported),
 /// publishing evaluated `gates` sidecars with `freshness`, and computing `release_ready`.
-pub fn emit_status_json(res : @checker.CheckResult, campaigns? : Map[String, Json] = Map([])) -> String {
+pub fn emit_status_json(
+  res : @checker.CheckResult,
+  campaigns~ : Map[String, Json] = Map([]),
+) -> String {
   let doc = res.doc
   let mod_name = sanitize_mars_id(doc.name, "UnnamedModule")
-  let mod_ver = if is_valid_semver(doc.version) {
-    doc.version
-  } else {
-    "0.0.0"
-  }
+  let mod_ver = if is_valid_semver(doc.version) { doc.version } else { "0.0.0" }
   let rblocks = resolved_blocks_for(res)
 
   let row_status_map : Map[String, @checker.RowStatus] = Map([])
@@ -1299,7 +1357,9 @@ pub fn emit_status_json(res : @checker.CheckResult, campaigns? : Map[String, Jso
       "stale-source" => stale_rows.push(qid)
       _ => ()
     }
-    if b.kind == "requirement" || b.kind == "statement" || b.kind == "assumption" {
+    if b.kind == "requirement" ||
+      b.kind == "statement" ||
+      b.kind == "assumption" {
       let ev_lvl = match rs {
         Some(r) =>
           if r.evidence_level != "" {
@@ -1365,11 +1425,11 @@ pub fn emit_status_json(res : @checker.CheckResult, campaigns? : Map[String, Jso
       }
     }
     let has_waiver = match rs {
-      Some(r) => r.has_waiver || (first_field(b, "waiver") is Some(_))
+      Some(r) => r.has_waiver || first_field(b, "waiver") is Some(_)
       None => first_field(b, "waiver") is Some(_)
     }
-    if !(is_proved) {
-      if priority_str == "MUST" || (priority_str == "SHOULD" && !(has_waiver)) {
+    if !is_proved {
+      if priority_str == "MUST" || (priority_str == "SHOULD" && !has_waiver) {
         blockers.push(qid)
       }
     }
@@ -1486,9 +1546,12 @@ pub fn emit_status_json(res : @checker.CheckResult, campaigns? : Map[String, Jso
     sb.write_string(",\"diffo\":")
     sb.write_string(Json::object(campaigns).stringify())
   }
-  if res.doc.lang_version == "1.1" || res.imported_modules.any(fn(m) { m.doc.lang_version == "1.1" }) {
+  if res.doc.lang_version == "1.1" ||
+    res.imported_modules.any(fn(m) { m.doc.lang_version == "1.1" }) {
     let rows : Map[String, Json] = Map([])
-    for r in res.rows { rows[r.id] = Json::string(r.closure) }
+    for r in res.rows {
+      rows[r.id] = Json::string(r.closure)
+    }
     sb.write_string(",\"row_closures\":")
     sb.write_string(Json::object(rows).stringify())
   }
@@ -1517,11 +1580,7 @@ pub fn emit_gate_sidecar_json(
   let row_clean = sanitize_mars_id(row_id, "Row")
   let rhash = ensure_hex64(row_hash, mod_id + ":" + row_clean)
   let mhash = ensure_hex64(module_sha256, "module:" + mod_id)
-  let seat_clean = if trim_ascii(seat).length() > 0 {
-    seat
-  } else {
-    "reviewer"
-  }
+  let seat_clean = if trim_ascii(seat).length() > 0 { seat } else { "reviewer" }
   let fam_clean = if trim_ascii(family).length() > 0 {
     family
   } else {

@@ -417,6 +417,7 @@ test "v030_02_live_libs_ramdisk_proofs_default_and_machine_int_positive_goals" {
   assert_eq(mi_rec.summary.failed, 0)
   assert_eq(mi_rec.goals.length(), mi_expected)
   let mut split_count = 0
+  let mut root_proved = false
   for g in mi_rec.goals {
     assert_eq(g.verdict, @receipts.Proved)
     assert_true(g.contract_digest.length() == 64)
@@ -424,8 +425,15 @@ test "v030_02_live_libs_ramdisk_proofs_default_and_machine_int_positive_goals" {
       assert_eq(g.symbol, "supersede_chain_path_strict")
       split_count = split_count + 1
     }
+    if g.goal_id == "supersede_chain_path_strict'vc" {
+      assert_eq(g.symbol, "supersede_chain_path_strict")
+      root_proved = true
+    }
   }
-  assert_true(split_count >= 31)
+  // Why3 splitting is solver-dependent: Z3 5.5 proves this goal unsplit
+  // (`...'vc`), older solvers split it into >= 31 leaf subgoals. Either
+  // shape is a full proof; a partial split or a missing goal is not.
+  assert_true(root_proved || split_count >= 31)
 
   let (vmi_rc, vmi_out) = exec_mars_inproc([
     "mars1", "verify-proof-receipt", "--receipt", mi_rec_path, "--policy",
@@ -976,6 +984,7 @@ test "cr06_d410_verify_proof_receipt_rejects_25_goal_receipt_against_30_goal_pac
     dependencies: [],
     imported_contracts: [],
     goals: goals25,
+    parent_leaf_sets: @receipts.derive_parent_leaf_sets(goals25),
   }
   let pol25 : @receipts.ProofGatePolicy = {
     required_prelude: @receipts.MachineInt,
@@ -1057,6 +1066,7 @@ test "cr06_d410_verify_proof_receipt_rejects_25_goal_receipt_against_30_goal_pac
     ..rec25,
     summary: { valid: 30, failed: 0 },
     goals: goals30,
+    parent_leaf_sets: @receipts.derive_parent_leaf_sets(goals30),
   }
   let pol30 : @receipts.ProofGatePolicy = {
     ..pol25,

@@ -25,6 +25,7 @@ requirement SWB6_001 "Atomic graph edit rejection":
   trace "specs/scene-math-and-culling/spec.md#requirement-swb6-001-atomic-graph-edit-rejection"
   THE `v4_scene` SHALL REFUSE "If a scene graph edit batch introduces a parent cycle or invalid node reference, then the Jenevelle scene graph shall reject the batch and preserve the preceding committed revision."
   covers "51d1b25d-75c4-459c-92c4-a3cc2efa88c5" digest "sha256-ears-utf8-v1:5feced931269b45ad91a6f48ff9e3bba7ed7ad38ebf7202a3b883113c4117845"
+  x-evidence.drop "quint/mutants/mut_swb6_001.qnt"
 end
 
 requirement SWB6_002 "Dirty subtree matrix recomputation":
@@ -91,6 +92,7 @@ requirement SWB6_007 "Distance and mask LOD selection":
   trace "specs/scene-math-and-culling/spec.md#requirement-swb6-007-distance-and-mask-lod-selection"
   THE `v4_scene` SHALL PROVE "When the scene evaluates view distance and visibility masks, the Jenevelle level-of-detail selector shall activate the configured detail tier for each visible object."
   covers "c78fa483-e244-4c04-998f-65d19430dec5" digest "sha256-ears-utf8-v1:bca27f0ebf4e3e60bd54b353b046cb6d4bc930a0c7adf42d9d98adc4284afc70"
+  x-evidence.drop "quint/mutants/mut_swb6_007.qnt"
 end
 
 requirement SWB6_008 "Deterministic rational frame time":
@@ -322,6 +324,7 @@ requirement SWB6_028 "Atomic frame envelope pre GPU rejection":
   trace "specs/renderer-abi-webgpu-and-provenance/spec.md#requirement-swb6-028-atomic-frame-envelope-pre-gpu-rejection"
   THE `v5_render` SHALL REFUSE "If any command span in a frame envelope violates byte bounds, ABI digest or renderer generation, then the Jenevelle runtime shall reject the entire frame before issuing its first GPU call."
   covers "1647577a-1c0d-417a-8d3c-73a0468e364b" digest "sha256-ears-utf8-v1:887472a80a02be977a1c4d0d61b390f4983859bdecdc21fd3d928c7b30b03f84"
+  x-evidence.drop "quint/mutants/mut_swb6_028.qnt"
 end
 
 requirement SWB6_029 "Single crossing batched frame submission":
@@ -355,6 +358,7 @@ requirement SWB6_031 "Qualified backend fallback selection":
   trace "specs/renderer-abi-webgpu-and-provenance/spec.md#requirement-swb6-031-qualified-backend-fallback-selection"
   THE `v5_render` SHALL PROVE "If the preferred GPU backend fails capability qualification or exposes only a software adapter, then the Jenevelle runtime shall select the next qualified backend or static checkpoint and emit a typed fallback reason."
   covers "a6db49a6-cd76-47b5-998a-619136dae718" digest "sha256-ears-utf8-v1:9d6b99c97de5e62c2d0c03bbc1f0df82324ff837f308d588b26c0c98147988f0"
+  x-evidence.drop "quint/mutants/mut_swb6_031.qnt"
 end
 
 requirement SWB6_032 "Device and context loss recovery":
@@ -366,6 +370,7 @@ requirement SWB6_032 "Device and context loss recovery":
   trace "specs/renderer-abi-webgpu-and-provenance/spec.md#requirement-swb6-032-device-and-context-loss-recovery"
   THE `v5_render` SHALL PROVE "When a WebGL2 context or WebGPU device loss occurs, the Jenevelle runtime shall increment the renderer generation, reject stale-generation submissions, and restore rendering from committed asset state on recovery."
   covers "d25775ec-30cc-4efe-8ee6-4fe9099d98e8" digest "sha256-ears-utf8-v1:1be6899552a0efcc124900e41b22da57d1955e9a5c3f1de0195a9378e8ac9e97"
+  x-evidence.drop "quint/mutants/mut_swb6_032.qnt"
 end
 
 requirement SWB6_033 "Tested render target format and sample negotiation":
@@ -619,6 +624,7 @@ requirement SWB6_055 "Composable post graph dependency admission":
   trace "specs/postfx-graph-aa-and-temporal/spec.md#requirement-swb6-055-composable-post-graph-dependency-admission"
   THE `v5_postfx` SHALL REFUSE "If a registered post-processing pass graph contains a cycle, a read-before-write hazard or a same-pass attachment alias, then the Jenevelle post-graph validator shall refuse the graph before GPU target allocation."
   covers "57a920d5-57aa-4e0e-b58c-353d011c7ac8" digest "sha256-ears-utf8-v1:67415756d0338b15f1719407e684d97a127224a5f35893b9e05fcaa134b2b16d"
+  x-evidence.drop "quint/mutants/mut_swb6_055.qnt"
 end
 
 requirement SWB6_056 "Selective HDR bloom and LDR fallback refusal":
@@ -729,6 +735,7 @@ requirement SWB6_065 "Animation mixer loop seek and crossfade blending":
   trace "specs/animation-skinning-morphs-and-audio/spec.md#requirement-swb6-065-animation-mixer-loop-seek-and-crossfade-blending"
   THE `v4_scene` SHALL PROVE "When the animation mixer schedules loop, pause, seek and weighted crossfade transitions, the Jenevelle animation mixer shall normalize active blend weights to unity and produce identical pose bytes across JavaScript and WebAssembly targets."
   covers "f590728a-f7ca-4774-94bb-dd8548b5743a" digest "sha256-ears-utf8-v1:5f2d9a6f9a43321a3155d694b5adc229cea59946e4bc959fe8bd2c364982aee0"
+  x-evidence.drop "quint/mutants/mut_swb6_065.qnt"
 end
 
 requirement SWB6_066 "Full capacity GPU joint palette skinning":
@@ -784,6 +791,7 @@ requirement SWB6_070 "User activation audio lifecycle and voice headroom":
   trace "specs/animation-skinning-morphs-and-audio/spec.md#requirement-swb6-070-user-activation-audio-lifecycle-and-voice-headroom"
   THE `v4_scene` SHALL PROVE "When a browser user-activation gesture admits audio playback, the Jenevelle audio mixer shall start queued eligible voices within the configured voice count and headroom limits without duplicating voices on repeated gestures."
   covers "2bdc5c40-ece6-4dda-9a11-af4258952ed8" digest "sha256-ears-utf8-v1:9566008e827fe1897e6bd41e721a1541b606c9dbaa770b64170b956dd3045b87"
+  x-evidence.drop "quint/mutants/mut_swb6_070.qnt"
 end
 
 requirement SWB6_071 "Scene bound HRTF spatial audio emitter tracking":
@@ -894,6 +902,7 @@ requirement SWB6_080 "Transactional asset loading cancellation and cache verific
   trace "specs/asset-pipeline-compression-and-hdr/spec.md#requirement-swb6-080-transactional-asset-loading-cancellation-and-cache-verification"
   THE `v4_gltf` SHALL PROVE "When an asynchronous asset load completes or cancels, the Jenevelle asset publisher shall expose only fully admitted assets matching the active request ticket and verified content digest."
   covers "e4067ad2-e482-4ada-a2e9-21bdeaed08d2" digest "sha256-ears-utf8-v1:6f2cd4307fe287e83bbace8e78e8d5c4b8557c70fb83b922292bc8694f6c581e"
+  x-evidence.drop "quint/mutants/mut_swb6_080.qnt"
 end
 
 requirement SWB6_081 "Offline file URL and strict CSP asset decoding":

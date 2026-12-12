@@ -1,4 +1,4 @@
-mars 1.0
+mars 1.1
 module SeluneCoordinator version 0.1.0
 -- Selune Coordinator formal obligation ledger (COORD-001..COORD-008).
 -- Binds all four verification layers:
@@ -191,7 +191,6 @@ requirement COORD_001_BackfillSaturation:
   status stubbed
   scope implementation
   priority MUST
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/coord_prove.mbt::backfill_saturates_to_reserve"
   x-moonprove.receipt "proofs/moon-prove.receipt.txt"
   code_pin "proofs/coord_prove.mbt" sha256 "7d5de7534b3aefa7e917cf45e90c29c227c76b509918800f90cbecfb9dd44713" symbol "backfill_saturates_to_reserve"
@@ -212,7 +211,6 @@ requirement COORD_002_WardenBeforeWave1:
   status stubbed
   scope implementation
   priority MUST
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/coord_prove.mbt::wave1_requires_warden_tick0"
   x-moonprove.receipt "proofs/moon-prove.receipt.txt"
   code_pin "proofs/coord_prove.mbt" sha256 "7d5de7534b3aefa7e917cf45e90c29c227c76b509918800f90cbecfb9dd44713" symbol "wave1_requires_warden_tick0"
@@ -235,7 +233,6 @@ requirement COORD_003_EvidenceLatticeMonotone:
   status stubbed
   scope implementation
   priority MUST
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/coord_prove.mbt::evidence_level_monotone"
   x-moonprove.receipt "proofs/moon-prove.receipt.txt"
   code_pin "proofs/coord_prove.mbt" sha256 "7d5de7534b3aefa7e917cf45e90c29c227c76b509918800f90cbecfb9dd44713" symbol "evidence_level_monotone"
@@ -258,7 +255,6 @@ requirement COORD_004_HangCutoffExact:
   status stubbed
   scope implementation
   priority MUST
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/coord_prove.mbt::hang_cutoff_exact"
   x-moonprove.receipt "proofs/moon-prove.receipt.txt"
   code_pin "proofs/coord_prove.mbt" sha256 "7d5de7534b3aefa7e917cf45e90c29c227c76b509918800f90cbecfb9dd44713" symbol "hang_cutoff_exact"
@@ -277,7 +273,6 @@ requirement COORD_005_RamBudgetSound:
   status stubbed
   scope implementation
   priority MUST
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/coord_prove.mbt::ram_budget_safe"
   x-moonprove.receipt "proofs/moon-prove.receipt.txt"
   code_pin "proofs/coord_prove.mbt" sha256 "7d5de7534b3aefa7e917cf45e90c29c227c76b509918800f90cbecfb9dd44713" symbol "ram_budget_safe"
@@ -295,7 +290,6 @@ requirement COORD_008_DualPreludeAndNegativeControl:
   scope implementation
   priority MUST
   owner "Selune coordinator formal lane"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/coord_prove.mbt::ram_budget_safe_equiv_direct"
   x-moonprove.receipt "proofs/moon-prove.receipt.txt"
   code_pin "proofs/coord_prove.mbt" sha256 "7d5de7534b3aefa7e917cf45e90c29c227c76b509918800f90cbecfb9dd44713" symbol "ram_budget_safe_equiv_direct"

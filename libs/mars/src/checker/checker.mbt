@@ -48,11 +48,23 @@ fn mk_diag(
   hint : String,
 ) -> @syntax.Diagnostic {
   let safe_span : @syntax.Span = {
-    file: if span.file == "" { "<input>" } else { span.file },
-    line: if span.line < 1 { 1 } else { span.line },
-    col: if span.col < 1 { 1 } else { span.col },
+    file: if span.file == "" {
+      "<input>"
+    } else {
+      span.file
+    },
+    line: if span.line < 1 {
+      1
+    } else {
+      span.line
+    },
+    col: if span.col < 1 {
+      1
+    } else {
+      span.col
+    },
   }
-  { severity, code, message, span: safe_span, block_id, hint }
+  { severity, code, message, span: safe_span, block_id, hint, }
 }
 
 ///|
@@ -127,7 +139,7 @@ fn is_blank(s : String) -> Bool {
 }
 
 ///|
-fn is_lower_hex(s : String, expected_len : Int) -> Bool {
+fn is_lower_hex(s : String, expected_len : Int32) -> Bool {
   let chars = s.to_array()
   if chars.length() != expected_len {
     return false
@@ -249,12 +261,14 @@ fn is_singleton_key(kind : String, key : String) -> Bool {
         | "USING"
         | "GIVEN"
         | "USES"
+        | "universes"
         | "trust" => true
         _ => false
       }
     "statement" =>
       match key {
-        "status" | "lean" | "proof" | "trust" | "pin" | "error" => true
+        "status" | "lean" | "proof" | "trust" | "pin" | "error" | "universes" =>
+          true
         _ => false
       }
     "assumption" =>
@@ -473,7 +487,9 @@ pub fn is_closed_proposition(
         !rhs.has_prefix(">") &&
         lhs != "" &&
         lhs == rhs {
-        return Some("reflexive equality '" + p + "' is a trivially closed proposition")
+        return Some(
+          "reflexive equality '" + p + "' is a trivially closed proposition",
+        )
       }
     }
     None => ()
@@ -539,7 +555,7 @@ fn to_ascii_lower(s : String) -> String {
   let buf = StringBuilder::StringBuilder()
   for c in s.to_array() {
     if c >= 'A' && c <= 'Z' {
-      buf.write_char(Int::unsafe_to_char(c.to_int() + 32))
+      buf.write_char(Int32::unsafe_to_char(c.to_int() + 32))
     } else {
       buf.write_char(c)
     }
@@ -595,8 +611,8 @@ fn has_imperative_prose_verb(prose : String) -> Bool {
 ///|
 /// Parses `{ key = nat, ... }` bounds tokens into `(key, value)` pairs.
 /// Handles both `parser.mbt`'s `["max-steps=4", ...]` and split `["max-steps", "=", "4"]`.
-fn parse_bounds_map(args : Array[String]) -> Array[(String, Int)] {
-  let out : Array[(String, Int)] = []
+fn parse_bounds_map(args : Array[String]) -> Array[(String, Int32)] {
+  let out : Array[(String, Int32)] = []
   let toks : Array[String] = []
   for a in args {
     let t = a.trim().to_owned()
@@ -630,7 +646,7 @@ fn parse_bounds_map(args : Array[String]) -> Array[(String, Int)] {
 }
 
 ///|
-fn parse_nat_int(s : String) -> Int? {
+fn parse_nat_int(s : String) -> Int32? {
   let chars = s.trim().to_owned().to_array()
   if chars.is_empty() {
     return None
@@ -646,7 +662,7 @@ fn parse_nat_int(s : String) -> Int? {
 }
 
 ///|
-fn find_bound_val(bounds : Array[(String, Int)], key : String) -> Int? {
+fn find_bound_val(bounds : Array[(String, Int32)], key : String) -> Int32? {
   for pair in bounds {
     if pair.0 == key {
       return Some(pair.1)
@@ -678,10 +694,7 @@ fn lookup_file_digest_prefixed(
 }
 
 ///|
-fn lookup_file_digest(
-  ctx : CheckContext,
-  path : String,
-) -> ExternalFileDigest? {
+fn lookup_file_digest(ctx : CheckContext, path : String) -> ExternalFileDigest? {
   lookup_file_digest_prefixed(ctx, "", path)
 }
 
@@ -769,7 +782,7 @@ fn is_valid_evidence_vocab(s : String) -> Bool {
 }
 
 ///|
-fn is_md_id_char(c : Int) -> Bool {
+fn is_md_id_char(c : Int32) -> Bool {
   (c >= 65 && c <= 90) ||
   (c >= 97 && c <= 122) ||
   (c >= 48 && c <= 57) ||
@@ -795,7 +808,8 @@ fn markdown_contains_id(content : String, target : String) -> Bool {
       }
     }
     if matched {
-      let left_ok = i == 0 || !is_md_id_char(content.code_unit_at(i - 1).to_int())
+      let left_ok = i == 0 ||
+        !is_md_id_char(content.code_unit_at(i - 1).to_int())
       let right_ok = i + tlen == clen ||
         !is_md_id_char(content.code_unit_at(i + tlen).to_int())
       if left_ok && right_ok {
@@ -895,7 +909,10 @@ fn strip_line_locator(path : String) -> String {
 /// Extracts artifact `(path, sha256)` pairs embedded inside a field's raw_args,
 /// supporting both `parser.mbt`'s compact forms (`file`/`ir`/`proofs`/`itf`/`receipt`/`mutant`/`extract`)
 /// and explicit `sha256` keyword forms (`BY CHECKER ... ON path SHA256 hex`).
-fn extract_field_artifacts(key : String, args : Array[String]) -> Array[(String, String)] {
+fn extract_field_artifacts(
+  key : String,
+  args : Array[String],
+) -> Array[(String, String)] {
   let out : Array[(String, String)] = []
   let toks = clean_args(args)
   match key {
@@ -916,7 +933,9 @@ fn extract_field_artifacts(key : String, args : Array[String]) -> Array[(String,
       }
     "extract" =>
       if toks.length() >= 3 && toks[1] != "from" {
-        out.push((strip_line_locator(strip_delims(toks[1])), strip_delims(toks[2])))
+        out.push(
+          (strip_line_locator(strip_delims(toks[1])), strip_delims(toks[2])),
+        )
         return out
       }
     "proof" =>
@@ -956,7 +975,8 @@ pub fn check_document(
 
   // Build unified list of modules: root ("") followed by all recursively loaded imports.
   let all_modules : Array[(String, @syntax.MarsDocument)] = [("", doc)]
-  let strict_transfer = doc.lang_version == "1.1" || ctx.imported_modules.any(fn(m) { m.doc.lang_version == "1.1" })
+  let strict_transfer = doc.lang_version == "1.1" ||
+    ctx.imported_modules.any(fn(m) { m.doc.lang_version == "1.1" })
   let docs_by_prefix : Map[String, @syntax.MarsDocument] = Map([("", doc)])
   let imported_prefixes : Map[String, Bool] = Map([])
   for im in ctx.imported_modules {
@@ -1010,7 +1030,9 @@ pub fn check_document(
           diags.push(
             err_diag(
               "MARS-E003",
-              "import alias '" + dir.alias_name + "' collides with a local row ID",
+              "import alias '" +
+              dir.alias_name +
+              "' collides with a local row ID",
               dir.span,
               dir.alias_name,
               "choose an import alias distinct from local block IDs",
@@ -1079,7 +1101,9 @@ pub fn check_document(
             diags,
           )
         }
-      } else if k == "source markdown" || k == "markdown" || k == "source-markdown" {
+      } else if k == "source markdown" ||
+        k == "markdown" ||
+        k == "source-markdown" {
         let md_file_opt = lookup_markdown_file(ctx, pref, dir.target_path)
         match md_file_opt {
           Some(mf) =>
@@ -1188,8 +1212,16 @@ pub fn check_document(
       resolved_sources.push({
         module_prefix: epref_clean,
         module_name: mod_name_by_prefix.get(epref).unwrap_or(doc.name),
-        path: if entry.source_path != "" { entry.source_path } else { "requirements.json" },
-        label: if entry.id != "" { entry.id } else { entry.uid },
+        path: if entry.source_path != "" {
+          entry.source_path
+        } else {
+          "requirements.json"
+        },
+        label: if entry.id != "" {
+          entry.id
+        } else {
+          entry.uid
+        },
         uid: entry.uid,
         digest: Some(entry.statement_digest),
         obsolete,
@@ -1320,7 +1352,7 @@ pub fn check_document(
             Some(s) => subs.push(s)
             None => ()
           }
-        } else if f.key == "USES" {
+        } else if f.key == "USES" || f.key == "USES_ANY" {
           for u in extract_id_list(f.raw_args) {
             uses_list.push(pref + u)
           }
@@ -1406,7 +1438,7 @@ pub fn check_document(
   }
 
   // Cycle detection on USES + GIVEN graph (DFS with 3-color marking).
-  let color : Map[String, Int] = Map([]) // 0=unvisited, 1=visiting, 2=done
+  let color : Map[String, Int32] = Map([]) // 0=unvisited, 1=visiting, 2=done
   fn dfs_cycle(id : String, origin_span : @syntax.Span) -> Unit {
     let st = color.get(id).unwrap_or(0)
     if st == 2 {
@@ -1473,6 +1505,10 @@ pub fn check_document(
   for aid in ctx.audited_rows {
     audited_set[aid] = true
   }
+  let failed_set : Map[String, Bool] = Map([])
+  for fid in ctx.failed_rows {
+    failed_set[fid] = true
+  }
 
   let covered_source_keys : Map[String, Bool] = Map([]) // prefix + "\u0000" + uid
   let stale_sources : Array[String] = []
@@ -1496,6 +1532,8 @@ pub fn check_document(
     let seen_rebind_keys : Map[String, Bool] = Map([])
     let row_covers : Array[String] = []
     let row_uses : Array[String] = []
+    let plain_uses : Array[String] = []
+    let uses_any_groups : Array[Array[String]] = []
     let row_given : Array[String] = []
     let seen_uses_local : Map[String, Bool] = Map([])
     let mut row_stale_source = false
@@ -1513,6 +1551,7 @@ pub fn check_document(
     let mut decl_conclusion : (String, @syntax.Span)? = None
     let mut proof_kind = ""
     let mut proof_target = ""
+    let mut proof_direction = ""
     let mut proof_quint = ""
     let mut proof_inv = ""
     let mut proof_span = blk.span
@@ -1529,7 +1568,7 @@ pub fn check_document(
     let mut has_itf = false
     let mut has_mode = false
     let mut decl_mode = ""
-    let mut decl_bounds : Array[(String, Int)] = []
+    let mut decl_bounds : Array[(String, Int32)] = []
     let mut has_bounds = false
     let mut has_q_file = false
     let mut ev_file_blank = false
@@ -1561,7 +1600,13 @@ pub fn check_document(
           diags.push(
             err_diag(
               "MARS-E001",
-              "duplicate singleton field '" + f.key + "' in " + blk.kind + " '" + qid + "'",
+              "duplicate singleton field '" +
+              f.key +
+              "' in " +
+              blk.kind +
+              " '" +
+              qid +
+              "'",
               f.span,
               qid,
               "remove the repeated '" + f.key + "' field",
@@ -1588,15 +1633,16 @@ pub fn check_document(
       // 3. Field-specific parsing & checks
       let args = clean_args(f.raw_args)
       match f.key {
-        "fidelity" =>
-          if !args.is_empty() {
-            decl_fidelity = args[0]
-          }
+        "fidelity" => if !args.is_empty() { decl_fidelity = args[0] }
         "status" =>
           if !args.is_empty() {
             decl_status = args[0]
             if decl_status == "blocked" {
-              let msg = if args.length() >= 2 { strip_delims(args[1]) } else { "" }
+              let msg = if args.length() >= 2 {
+                strip_delims(args[1])
+              } else {
+                ""
+              }
               if is_blank(msg) {
                 diags.push(
                   err_diag(
@@ -1648,18 +1694,9 @@ pub fn check_document(
           if !args.is_empty() && args[0] == "gap" {
             has_role_gap = true
           }
-        "owner" =>
-          if !args.is_empty() {
-            decl_owner = strip_delims(args[0])
-          }
-        "due" =>
-          if !args.is_empty() {
-            decl_due = strip_delims(args[0])
-          }
-        "intent" =>
-          if !args.is_empty() {
-            decl_intent = strip_delims(args[0])
-          }
+        "owner" => if !args.is_empty() { decl_owner = strip_delims(args[0]) }
+        "due" => if !args.is_empty() { decl_due = strip_delims(args[0]) }
+        "intent" => if !args.is_empty() { decl_intent = strip_delims(args[0]) }
         "subject" =>
           match parse_subject_field(f) {
             Some(s) =>
@@ -1690,7 +1727,8 @@ pub fn check_document(
         "FOR" =>
           match parse_for_binder(f) {
             Some((bname, bty)) =>
-              if seen_for_binders.contains(bname) || seen_subjects.contains(bname) {
+              if seen_for_binders.contains(bname) ||
+                seen_subjects.contains(bname) {
                 diags.push(
                   err_diag(
                     "MARS-E003",
@@ -1751,7 +1789,9 @@ pub fn check_document(
           }
         "conclusion" =>
           if !args.is_empty() {
-            decl_conclusion = Some((normalize_ws(strip_delims(args[0])), f.span))
+            decl_conclusion = Some(
+              (normalize_ws(strip_delims(args[0])), f.span),
+            )
           }
         "BY" => has_by = true
         "witness" => {
@@ -1818,7 +1858,13 @@ pub fn check_document(
           }
         "proof" => {
           proof_span = f.span
-          if args.length() >= 2 && args[0] == "lean" {
+          if args.length() >= 3 &&
+            (args[0] == "PROVE" || args[0] == "REFUTE") &&
+            args[1] == "lean" {
+            proof_kind = "lean"
+            proof_direction = args[0]
+            proof_target = strip_delims(args[2])
+          } else if args.length() >= 2 && args[0] == "lean" {
             proof_kind = "lean"
             proof_target = strip_delims(args[1])
           } else if args.length() >= 6 &&
@@ -1888,6 +1934,16 @@ pub fn check_document(
             )
           }
         }
+        "USES_ANY" => {
+          let members : Array[String] = []
+          for u in extract_id_list(f.raw_args) {
+            members.push(pref + u)
+            if !str_in_arr(row_uses, pref + u) {
+              row_uses.push(pref + u)
+            }
+          }
+          uses_any_groups.push(members)
+        }
         "USES" =>
           for u in extract_id_list(f.raw_args) {
             let qu = pref + u
@@ -1904,6 +1960,7 @@ pub fn check_document(
             } else {
               seen_uses_local[qu] = true
               row_uses.push(qu)
+              plain_uses.push(qu)
             }
           }
         "GIVEN" =>
@@ -1928,7 +1985,11 @@ pub fn check_document(
                     diags.push(
                       err_diag(
                         "MARS-E023",
-                        "GIVEN target '" + g + "' has kind '" + gb.kind + "'; expected statement or assumption",
+                        "GIVEN target '" +
+                        g +
+                        "' has kind '" +
+                        gb.kind +
+                        "'; expected statement or assumption",
                         f.span,
                         qid,
                         "only statement or assumption blocks may supply GIVEN premises",
@@ -1939,7 +2000,9 @@ pub fn check_document(
                     diags.push(
                       err_diag(
                         "MARS-E023",
-                        "GIVEN target '" + g + "' is a refuted statement and cannot be used as a premise",
+                        "GIVEN target '" +
+                        g +
+                        "' is a refuted statement and cannot be used as a premise",
                         f.span,
                         qid,
                         "remove refuted statement '" + g + "' from GIVEN",
@@ -1968,7 +2031,7 @@ pub fn check_document(
                 )
               } else {
                 seen_rebind_keys[rkey] = true
-                rebinds.push({ ..rb_decl, parent_id: qparent })
+                rebinds.push({ ..rb_decl, parent_id: qparent, })
               }
               if is_blank(rb_decl.reason) {
                 diags.push(
@@ -2013,7 +2076,11 @@ pub fn check_document(
                     diags.push(
                       err_diag(
                         "MARS-E028",
-                        "'" + tid + "' is a " + trb.block.kind + ", not a trust catalog",
+                        "'" +
+                        tid +
+                        "' is a " +
+                        trb.block.kind +
+                        ", not a trust catalog",
                         f.span,
                         qid,
                         "reference a declared `trust` block",
@@ -2049,7 +2116,9 @@ pub fn check_document(
             diags.push(
               err_diag(
                 "MARS-E063",
-                "gap-waiver on '" + qid + "' requires a non-empty rationale or ruling ID",
+                "gap-waiver on '" +
+                qid +
+                "' requires a non-empty rationale or ruling ID",
                 f.span,
                 qid,
                 "provide `gap-waiver \"<reason>\"`",
@@ -2061,7 +2130,7 @@ pub fn check_document(
             let txt = strip_delims(args[0])
             notes.push((txt, f.span))
           }
-        "covers" => {
+        "covers" =>
           // Form 1: covers "<uid>" digest "sha256-ears-utf8-v1:<hex>"
           // Form 2: covers ID1, ID2
           if args.length() >= 3 && args[1] == "digest" {
@@ -2073,7 +2142,9 @@ pub fn check_document(
               diags.push(
                 err_diag(
                   "MARS-E054",
-                  "DrWatt covers UID '" + uid + "' is not a valid lowercase UUIDv4",
+                  "DrWatt covers UID '" +
+                  uid +
+                  "' is not a valid lowercase UUIDv4",
                   f.span,
                   qid,
                   "use the lowercase UUIDv4 `uid` from the DrWatt manifest",
@@ -2101,7 +2172,9 @@ pub fn check_document(
                   diags.push(
                     err_diag(
                       "MARS-E054",
-                      "covers UID '" + uid + "' not found in DrWatt source manifest",
+                      "covers UID '" +
+                      uid +
+                      "' not found in DrWatt source manifest",
                       f.span,
                       qid,
                       "verify the UID against the declared `source drwatt` manifest",
@@ -2119,7 +2192,8 @@ pub fn check_document(
                       stale_seen[uid] = true
                       stale_sources.push(uid)
                     }
-                    let detail = if manifest_stale && entry.statement_digest == dig {
+                    let detail = if manifest_stale &&
+                      entry.statement_digest == dig {
                       "stale-source: DrWatt manifest digest for UID '" +
                       uid +
                       "' (" +
@@ -2160,7 +2234,9 @@ pub fn check_document(
                 diags.push(
                   err_diag(
                     "MARS-E055",
-                    "covers label '" + clean_id + "' is not declared in any source markdown directive",
+                    "covers label '" +
+                    clean_id +
+                    "' is not declared in any source markdown directive",
                     f.span,
                     qid,
                     "add '" + clean_id + "' to `source markdown ... ids ...`",
@@ -2169,7 +2245,6 @@ pub fn check_document(
               }
             }
           }
-        }
         "lean" => has_lean_field = true
         "cites" => has_cites = true
         "instantiation" => {
@@ -2183,7 +2258,9 @@ pub fn check_document(
                   "assumption instantiation target '" + tid + "' not found",
                   f.span,
                   qid,
-                  "declare requirement '" + tid + "' relating the assumption to project types",
+                  "declare requirement '" +
+                  tid +
+                  "' relating the assumption to project types",
                 ),
               )
             }
@@ -2194,14 +2271,15 @@ pub fn check_document(
             has_ev_kind = true
             ev_kind = args[0]
           }
-        "label" =>
-          if !args.is_empty() {
-            ev_label = args[0]
-          }
+        "label" => if !args.is_empty() { ev_label = args[0] }
         "receipt" => {
           has_receipt = true
           // Expected: receipt "<path>" sha256 "<hex64>" tree "<oid>"
-          let receipt_path = if !args.is_empty() { strip_delims(args[0]) } else { "" }
+          let receipt_path = if !args.is_empty() {
+            strip_delims(args[0])
+          } else {
+            ""
+          }
           let mut found_tree = ""
           for i = 0; i + 1 < args.length(); i = i + 1 {
             if args[i] == "tree" {
@@ -2212,7 +2290,9 @@ pub fn check_document(
             diags.push(
               err_diag(
                 "MARS-E050",
-                "receipt tree OID '" + found_tree + "' must be 40 or 64 lowercase hex digits",
+                "receipt tree OID '" +
+                found_tree +
+                "' must be 40 or 64 lowercase hex digits",
                 f.span,
                 qid,
                 "record the full lowercase Git tree object ID in `receipt \"...\" sha256 \"...\" tree \"<oid>\"`",
@@ -2233,7 +2313,8 @@ pub fn check_document(
                       "restore the pinned receipt file before checking measured evidence",
                     ),
                   )
-                } else if rt.tree_lines.length() != 1 || rt.tree_lines[0] != expected_line {
+                } else if rt.tree_lines.length() != 1 ||
+                  rt.tree_lines[0] != expected_line {
                   diags.push(
                     err_diag(
                       "MARS-E050",
@@ -2291,10 +2372,14 @@ pub fn check_document(
               diags.push(
                 err_diag(
                   "MARS-E042",
-                  "conformance evidence references unknown quint block '" + strip_delims(args[0]) + "'",
+                  "conformance evidence references unknown quint block '" +
+                  strip_delims(args[0]) +
+                  "'",
                   f.span,
                   qid,
-                  "declare `quint " + strip_delims(args[0]) + ":` before referencing it in `conforms`",
+                  "declare `quint " +
+                  strip_delims(args[0]) +
+                  ":` before referencing it in `conforms`",
                 ),
               )
             }
@@ -2499,7 +2584,9 @@ pub fn check_document(
         diags.push(
           err_diag(
             "MARS-E019",
-            "only a stubbed requirement may bind a proof (found status '" + decl_status + "')",
+            "only a stubbed requirement may bind a proof (found status '" +
+            decl_status +
+            "')",
             proof_span,
             qid,
             "change status to `stubbed` or remove the `proof` binding",
@@ -2510,14 +2597,17 @@ pub fn check_document(
         diags.push(
           err_diag(
             "MARS-E004",
-            "requirement '" + qid + "' has `role gap` without an identifiable `owner`",
+            "requirement '" +
+            qid +
+            "' has `role gap` without an identifiable `owner`",
             blk.span,
             qid,
             "add `owner \"<team or maintainer>\"` (cannot be `unset`)",
           ),
         )
       }
-      if decl_status == "blocked" && (is_blank(decl_owner) || is_blank(decl_due)) {
+      if decl_status == "blocked" &&
+        (is_blank(decl_owner) || is_blank(decl_due)) {
         diags.push(
           err_diag(
             "MARS-E005",
@@ -2537,7 +2627,9 @@ pub fn check_document(
             diags.push(
               err_diag(
                 "MARS-E002",
-                "requirement '" + qid + "' requires a `THE` clause (or `status open`/`status blocked` with `intent`)",
+                "requirement '" +
+                qid +
+                "' requires a `THE` clause (or `status open`/`status blocked` with `intent`)",
                 blk.span,
                 qid,
                 "add `THE `<decl>` SHALL PROVE ...` or `intent \"...\"`",
@@ -2550,7 +2642,11 @@ pub fn check_document(
               diags.push(
                 err_diag(
                   "MARS-E012",
-                  "requirement '" + qid + "' has status '" + decl_status + "' which forbids a prose THE object",
+                  "requirement '" +
+                  qid +
+                  "' has status '" +
+                  decl_status +
+                  "' which forbids a prose THE object",
                   tc.span,
                   qid,
                   "replace the quoted prose object with a backtick-delimited formal Lean term",
@@ -2591,11 +2687,13 @@ pub fn check_document(
             )
           }
           // Non-vacuity closed-prop check for signature & stubbed rows
-          let is_model_inv = proof_kind == "veil" || tc.object_text.has_prefix("holds%")
+          let is_model_inv = proof_kind == "veil" ||
+            tc.object_text.has_prefix("holds%")
           if (decl_status == "stubbed" || decl_status == "signature") &&
             tc.verb != "DEFINE" &&
             !has_trivial {
-            match is_closed_proposition(tc.object_text, where_props, is_model_inv) {
+            match
+              is_closed_proposition(tc.object_text, where_props, is_model_inv) {
               Some(reason) =>
                 diags.push(
                   err_diag(
@@ -2619,7 +2717,9 @@ pub fn check_document(
             diags.push(
               err_diag(
                 "MARS-E010",
-                "requirement '" + qid + "' with `status signature` requires a typed `conclusion`",
+                "requirement '" +
+                qid +
+                "' with `status signature` requires a typed `conclusion`",
                 blk.span,
                 qid,
                 "add `conclusion `<Prop>`` matching the formal THE object",
@@ -2666,7 +2766,9 @@ pub fn check_document(
             diags.push(
               err_diag(
                 "MARS-E014",
-                "stubbed requirement '" + qid + "' is missing non-vacuity `witness`",
+                "stubbed requirement '" +
+                qid +
+                "' is missing non-vacuity `witness`",
                 blk.span,
                 qid,
                 "declare `witness `<Decl>`` (or a Quint reachability witness, or `trivial \"<reason>\"`)",
@@ -2709,7 +2811,7 @@ pub fn check_document(
       })
 
       // Typed USES & subject binding check
-      for qu in row_uses {
+      for qu in plain_uses {
         let local_u = if pref != "" && qu.has_prefix(pref) {
           qu[pref.length():].to_owned()
         } else {
@@ -2722,7 +2824,9 @@ pub fn check_document(
               "USES target '" + local_u + "' is not declared",
               blk.span,
               qid,
-              "declare requirement '" + local_u + "' before referencing it in USES",
+              "declare requirement '" +
+              local_u +
+              "' before referencing it in USES",
             ),
           )
           continue
@@ -2749,7 +2853,11 @@ pub fn check_document(
               diags.push(
                 err_diag(
                   "MARS-E021",
-                  "USES target '" + qu + "' has kind '" + parent_blk.kind + "'; expected requirement",
+                  "USES target '" +
+                  qu +
+                  "' has kind '" +
+                  parent_blk.kind +
+                  "'; expected requirement",
                   blk.span,
                   qid,
                   "use GIVEN for statements/assumptions and USES only for requirements",
@@ -2764,7 +2872,11 @@ pub fn check_document(
                       diags.push(
                         err_diag(
                           "MARS-E023",
-                          "USES '" + qu + "' omits parent GIVEN premise '" + pg + "'",
+                          "USES '" +
+                          qu +
+                          "' omits parent GIVEN premise '" +
+                          pg +
+                          "'",
                           blk.span,
                           qid,
                           "propagate parent GIVEN premises explicitly on the child requirement",
@@ -2786,7 +2898,8 @@ pub fn check_document(
                 }
                 match matched_rebind {
                   Some(rb_item) => {
-                    let local_ty_opt = match seen_subjects.get(rb_item.local_var) {
+                    let local_ty_opt = match
+                      seen_subjects.get(rb_item.local_var) {
                       Some(t) => Some(t)
                       None => seen_for_binders.get(rb_item.local_var)
                     }
@@ -2806,7 +2919,11 @@ pub fn check_document(
                             "'",
                             rb_item.span,
                             qid,
-                            "declare `subject " + rb_item.local_var + " : `" + ps.ty + "``",
+                            "declare `subject " +
+                            rb_item.local_var +
+                            " : `" +
+                            ps.ty +
+                            "``",
                           ),
                         )
                       Some(lty) =>
@@ -2896,10 +3013,14 @@ pub fn check_document(
           diags.push(
             err_diag(
               "MARS-E025",
-              "rebinds references '" + rb_item.parent_id + "' which is not in USES or GIVEN",
+              "rebinds references '" +
+              rb_item.parent_id +
+              "' which is not in USES or GIVEN",
               rb_item.span,
               qid,
-              "add '" + rb_item.parent_id + "' to USES/GIVEN or remove the stray rebinds",
+              "add '" +
+              rb_item.parent_id +
+              "' to USES/GIVEN or remove the stray rebinds",
             ),
           )
         } else {
@@ -2928,6 +3049,158 @@ pub fn check_document(
         }
       }
 
+      // MARS 1.1: USES ANY groups (disjunction; leak passes when one member passes)
+      for grp in uses_any_groups {
+        let mut any_leak_ok = false
+        let mut fewest_missing = 1073741824
+        let mut fewest_member = ""
+        let seen_grp : Map[String, Bool] = Map([])
+        for m in grp {
+          if seen_grp.contains(m) {
+            diags.push(
+              err_diag(
+                "MARS-E075",
+                "USES ANY member '" + m + "' is repeated in one group",
+                blk.span,
+                qid,
+                "list each member once per group",
+              ),
+            )
+          }
+          seen_grp[m] = true
+          if str_in_arr(plain_uses, m) {
+            diags.push(
+              err_diag(
+                "MARS-E075",
+                "USES ANY member '" + m + "' also appears in a plain USES",
+                blk.span,
+                qid,
+                "use either plain USES or one USES ANY group per member",
+              ),
+            )
+          }
+          match block_by_id.get(m) {
+            Some(mrb) =>
+              if mrb.block.kind != "requirement" {
+                diags.push(
+                  err_diag(
+                    "MARS-E075",
+                    "USES ANY member '" +
+                    m +
+                    "' has kind '" +
+                    mrb.block.kind +
+                    "'; expected requirement",
+                    blk.span,
+                    qid,
+                    "USES ANY members must be requirements",
+                  ),
+                )
+              }
+            None =>
+              diags.push(
+                err_diag(
+                  "MARS-E075",
+                  "USES ANY member '" + m + "' is not declared",
+                  blk.span,
+                  qid,
+                  "declare each USES ANY member as a requirement",
+                ),
+              )
+          }
+          let mut missing = 0
+          match given_by_id.get(m) {
+            Some(pgivens) =>
+              for pg in pgivens {
+                if !str_in_arr(row_given, pg) {
+                  missing = missing + 1
+                }
+              }
+            None => ()
+          }
+          if missing == 0 {
+            any_leak_ok = true
+          }
+          if missing < fewest_missing {
+            fewest_missing = missing
+            fewest_member = m
+          }
+        }
+        if !grp.is_empty() && !any_leak_ok {
+          diags.push(
+            err_diag(
+              "MARS-E075",
+              "USES ANY group on '" +
+              qid +
+              "' has no member passing the premise-leak rule; fewest missing premises on '" +
+              fewest_member +
+              "'",
+              blk.span,
+              qid,
+              "add the GIVEN premises of one member to this row",
+            ),
+          )
+        }
+      }
+      // MARS 1.1: rebinds to a term (GIVEN parents only)
+      for rb_item in rebinds {
+        let lv = rb_item.local_var
+        let is_term = lv.contains(" ") ||
+          lv.contains("+") ||
+          lv.contains("-") ||
+          lv.contains("*") ||
+          lv.contains("(")
+        if is_term {
+          if !str_in_arr(row_given, rb_item.parent_id) {
+            diags.push(
+              err_diag(
+                "MARS-E074",
+                "rebinds '" +
+                rb_item.parent_id +
+                "." +
+                rb_item.parent_var +
+                "' to a term is allowed only for a GIVEN parent",
+                rb_item.span,
+                qid,
+                "use a term target only when the parent is GIVEN, not USES",
+              ),
+            )
+          }
+          for tok in lv.split(" ") {
+            let t = tok.trim().to_owned()
+            if t != "" &&
+              t != "+" &&
+              t != "-" &&
+              t != "*" &&
+              t != "(" &&
+              t != ")" &&
+              !seen_subjects.contains(t) &&
+              !seen_for_binders.contains(t) {
+              let mut all_digits = true
+              for ch in t {
+                if ch < '0' || ch > '9' {
+                  all_digits = false
+                }
+              }
+              if !all_digits && !t.has_prefix("Nat.") {
+                diags.push(
+                  err_diag(
+                    "MARS-E074",
+                    "rebinds term mentions '" +
+                    t +
+                    "' which is not a subject or FOR binder of '" +
+                    qid +
+                    "'",
+                    rb_item.span,
+                    qid,
+                    "mention only subjects and FOR ALL binders in the term",
+                  ),
+                )
+              }
+            }
+          }
+        }
+      }
+
       // Quint / Veil 3-level scope enforcement on `proof veil`
       if proof_kind == "veil" && proof_quint != "" {
         if decl_scope == "implementation" {
@@ -2951,7 +3224,9 @@ pub fn check_document(
             diags.push(
               err_diag(
                 "MARS-E043",
-                "proof veil references unknown quint block '" + proof_quint + "'",
+                "proof veil references unknown quint block '" +
+                proof_quint +
+                "'",
                 proof_span,
                 qid,
                 "declare `quint " + proof_quint + ":` before referencing it",
@@ -3038,14 +3313,17 @@ pub fn check_document(
                   "'",
                   proof_span,
                   qid,
-                  "fix the `models " + proof_inv + " <Row>` line or the `proof veil` invariant",
+                  "fix the `models " +
+                  proof_inv +
+                  " <Row>` line or the `proof veil` invariant",
                 ),
               )
             }
             if !ctx.quint_symbols.is_empty() {
               let mut found_sym = false
               for pair in ctx.quint_symbols {
-                if (pair.0 == qi.main_mod || pair.0 == qi.id) && pair.1 == proof_inv {
+                if (pair.0 == qi.main_mod || pair.0 == qi.id) &&
+                  pair.1 == proof_inv {
                   found_sym = true
                   break
                 }
@@ -3070,7 +3348,14 @@ pub fn check_document(
         }
       }
       if decl_scope == "" {
-        decl_scope = "implementation"
+        // MARS 1.1 proof transfer: mathematical (Lean/Veil-bound) rows
+        // default to model scope; explicit implementation rows stay owed.
+        decl_scope = if strict_transfer &&
+          (proof_kind == "lean" || proof_kind == "veil") {
+          "model"
+        } else {
+          "implementation"
+        }
       }
       // Code-pin enforcement (`code_pin` and `x-code-pin.{file,sha256,symbol,receipt-input-sha256}`) for Level 3 rows
       if x_cp_file != "" || x_cp_sha != "" || x_cp_sym != "" {
@@ -3133,7 +3418,9 @@ pub fn check_document(
           diags.push(
             err_diag(
               "MARS-E055",
-              "code_pin on '" + qid + "' requires non-empty file path and symbol",
+              "code_pin on '" +
+              qid +
+              "' requires non-empty file path and symbol",
               cp_span,
               qid,
               "specify both a source path and symbol name",
@@ -3143,7 +3430,8 @@ pub fn check_document(
           match lookup_code_pin_file(ctx, pref, cp_path) {
             Some(cf) =>
               if cf.exists {
-                match verify_source_symbol_in_file(cp_path, cf.content, cp_sym) {
+                match
+                  verify_source_symbol_in_file(cp_path, cf.content, cp_sym) {
                   Matched(_) => ()
                   NotFound =>
                     diags.push(
@@ -3226,8 +3514,14 @@ pub fn check_document(
               for rpath in cited_receipt_paths {
                 match lookup_receipt_info(ctx, pref, rpath) {
                   Some(ri) if ri.exists =>
-                    if (ri.source_digest != "" && cp_rec_in_sha == ri.source_digest) ||
-                      (ri.candidate_digest != "" && cp_rec_in_sha == ri.candidate_digest) {
+                    if (
+                        ri.source_digest != "" &&
+                        cp_rec_in_sha == ri.source_digest
+                      ) ||
+                      (
+                        ri.candidate_digest != "" &&
+                        cp_rec_in_sha == ri.candidate_digest
+                      ) {
                       matched_agg = true
                     }
                   _ => ()
@@ -3275,7 +3569,9 @@ pub fn check_document(
                           "); hash-only re-pinning cannot clear a stale receipt",
                           cp_span,
                           qid,
-                          "regenerate '" + rpath + "' against the updated source file",
+                          "regenerate '" +
+                          rpath +
+                          "' against the updated source file",
                         ),
                       )
                     }
@@ -3306,7 +3602,9 @@ pub fn check_document(
                         "'",
                         cp_span,
                         qid,
-                        "regenerate '" + rpath + "' instead of hash-only re-pinning",
+                        "regenerate '" +
+                        rpath +
+                        "' instead of hash-only re-pinning",
                       ),
                     )
                   }
@@ -3336,7 +3634,9 @@ pub fn check_document(
                         "'",
                         cp_span,
                         qid,
-                        "regenerate proof receipt '" + rpath + "' with `mars1 prove-receipt`",
+                        "regenerate proof receipt '" +
+                        rpath +
+                        "' with `mars1 prove-receipt`",
                       ),
                     )
                   }
@@ -3432,8 +3732,23 @@ pub fn check_document(
           }
         }
       }
-      // Structural validation for `x-moonprove.{status,target}` metadata
-      if x_mp_status != "" || x_mp_target != "" {
+      // Structural validation for `x-moonprove.{status,target}` metadata.
+      // MARS 1.1: a written verdict is an error; target alone is complete.
+      let mod11 = docs_by_prefix[pref].lang_version == "1.1"
+      if mod11 && x_mp_status != "" {
+        diags.push(
+          err_diag(
+            "MARS-E081",
+            "x-moonprove.status is a computed verdict in mars 1.1 and must not be written on '" +
+            qid +
+            "'",
+            x_mp_span,
+            qid,
+            "remove `x-moonprove.status`; keep only `x-moonprove.target`",
+          ),
+        )
+      }
+      if !mod11 && (x_mp_status != "" || x_mp_target != "") {
         if x_mp_status == "" || x_mp_target == "" {
           diags.push(
             err_diag(
@@ -3474,11 +3789,16 @@ pub fn check_document(
           ),
         )
       }
-      if (decl_status == "proved" || decl_status == "refuted") && proof_kind == "" {
+      if (decl_status == "proved" || decl_status == "refuted") &&
+        proof_kind == "" {
         diags.push(
           err_diag(
             "MARS-E014",
-            "statement '" + qid + "' with status '" + decl_status + "' requires a `proof lean` binding",
+            "statement '" +
+            qid +
+            "' with status '" +
+            decl_status +
+            "' requires a `proof lean` binding",
             blk.span,
             qid,
             "attach `proof lean `<Decl>`` or change status to `open`/`assumed`",
@@ -3486,7 +3806,11 @@ pub fn check_document(
         )
       }
       if decl_scope == "" {
-        decl_scope = if strict_transfer && !is_impl_proof_lane(proof_kind) { "model" } else { "implementation" }
+        decl_scope = if strict_transfer && !is_impl_proof_lane(proof_kind) {
+          "model"
+        } else {
+          "implementation"
+        }
       }
     } else if blk.kind == "assumption" {
       if !has_cites || !has_instantiation {
@@ -3504,11 +3828,17 @@ pub fn check_document(
         decl_scope = "implementation"
       }
     } else if blk.kind == "quint" {
-      if !has_q_file || !has_q_main || !has_q_version || !has_q_checks || !has_mode {
+      if !has_q_file ||
+        !has_q_main ||
+        !has_q_version ||
+        !has_q_checks ||
+        !has_mode {
         diags.push(
           err_diag(
             "MARS-E002",
-            "quint block '" + qid + "' requires file, main, version, checks, and mode",
+            "quint block '" +
+            qid +
+            "' requires file, main, version, checks, and mode",
             blk.span,
             qid,
             "supply all five mandatory quint metadata fields",
@@ -3565,7 +3895,9 @@ pub fn check_document(
               diags.push(
                 err_diag(
                   "MARS-E048",
-                  "conjunction '" + agg + "' requires at least two distinct member invariants",
+                  "conjunction '" +
+                  agg +
+                  "' requires at least two distinct member invariants",
                   cspan,
                   qid,
                   "list at least two member invariants from `checks`",
@@ -3609,7 +3941,11 @@ pub fn check_document(
               diags.push(
                 err_diag(
                   "MARS-E048",
-                  "conjunction '" + agg + "' requires a `models " + agg + " <Row>` mapping",
+                  "conjunction '" +
+                  agg +
+                  "' requires a `models " +
+                  agg +
+                  " <Row>` mapping",
                   cspan,
                   qid,
                   "add `models " + agg + " <RequirementId>` to quint " + qid,
@@ -3639,7 +3975,9 @@ pub fn check_document(
         diags.push(
           err_diag(
             "MARS-E050",
-            "measured evidence '" + qid + "' requires a `receipt \"...\" sha256 \"...\" tree \"...\"` field",
+            "measured evidence '" +
+            qid +
+            "' requires a `receipt \"...\" sha256 \"...\" tree \"...\"` field",
             blk.span,
             qid,
             "pin the measured receipt file and Git tree OID, or label as `design`/`historical`",
@@ -3650,7 +3988,9 @@ pub fn check_document(
         diags.push(
           err_diag(
             "MARS-E041",
-            "counterexample evidence '" + qid + "' requires an `itf` artifact pin",
+            "counterexample evidence '" +
+            qid +
+            "' requires an `itf` artifact pin",
             blk.span,
             qid,
             "add `itf \"trace.itf.json\" sha256 \"...\"`",
@@ -3715,7 +4055,9 @@ pub fn check_document(
                         "')",
                         pair.1,
                         qid,
-                        "remove non-upgradable row '" + pair.0 + "' from `backs`",
+                        "remove non-upgradable row '" +
+                        pair.0 +
+                        "' from `backs`",
                       ),
                     )
                   }
@@ -3761,7 +4103,9 @@ pub fn check_document(
         diags.push(
           err_diag(
             "MARS-E002",
-            "policy '" + qid + "' requires one `THE MODULE SHALL NOT ...` clause",
+            "policy '" +
+            qid +
+            "' requires one `THE MODULE SHALL NOT ...` clause",
             blk.span,
             qid,
             "add `THE MODULE SHALL NOT USE ...` or `DECLARE axioms`",
@@ -3769,10 +4113,8 @@ pub fn check_document(
         )
       }
       decl_scope = "implementation"
-    } else {
-      if decl_scope == "" {
-        decl_scope = "implementation"
-      }
+    } else if decl_scope == "" {
+      decl_scope = "implementation"
     }
 
     // 6b. Shared implementation-proof lane scope & non-upgradable lattice enforcement
@@ -3873,7 +4215,11 @@ pub fn check_document(
         diags.push(
           err_diag(
             "MARS-E052",
-            "extension digest '" + xkey + "' on '" + qid + "' has invalid SHA-256 hex digest",
+            "extension digest '" +
+            xkey +
+            "' on '" +
+            qid +
+            "' has invalid SHA-256 hex digest",
             xspan,
             qid,
             "provide exactly 64 lowercase hexadecimal digits",
@@ -3902,8 +4248,7 @@ pub fn check_document(
           if proof_target != "" {
             let mut found_pos = false
             for p in ri.positive_ids {
-              if p.0 == proof_target &&
-                (p.1 == "proved" || p.1 == "passed") {
+              if p.0 == proof_target && (p.1 == "proved" || p.1 == "passed") {
                 found_pos = true
                 break
               }
@@ -3921,7 +4266,9 @@ pub fn check_document(
                   "'",
                   proof_span,
                   qid,
-                  "cite an existing proved obligation_id from '" + proof_receipt_path + "'",
+                  "cite an existing proved obligation_id from '" +
+                  proof_receipt_path +
+                  "'",
                 ),
               )
             }
@@ -3949,7 +4296,9 @@ pub fn check_document(
                   "'",
                   wspan,
                   qid,
-                  "cite a real proved obligation_id from '" + proof_receipt_path + "'",
+                  "cite a real proved obligation_id from '" +
+                  proof_receipt_path +
+                  "'",
                 ),
               )
             }
@@ -4101,6 +4450,8 @@ pub fn check_document(
       decl_fidelity != "weakened"
     let closure = if row_stale_source {
       "stale-source"
+    } else if failed_set.contains(qid) {
+      "failed"
     } else if blk.kind == "requirement" {
       if decl_status == "open" {
         "open"
@@ -4113,9 +4464,13 @@ pub fn check_document(
           "model-proved"
         } else if is_audited &&
           (proof_kind == "lean" || is_impl_proof_lane(proof_kind)) {
-          if strict_transfer && decl_scope != "model" &&
-             (decl_scope != "implementation" || proof_kind != "lean" ||
-              production_binding(docs_by_prefix[pref], blk) is None) {
+          if strict_transfer &&
+            decl_scope != "model" &&
+            (
+              decl_scope != "implementation" ||
+              proof_kind != "lean" ||
+              production_binding(docs_by_prefix[pref], blk) is None
+            ) {
             "owed"
           } else if decl_scope == "model" {
             "model-proved"
@@ -4131,10 +4486,33 @@ pub fn check_document(
     } else if blk.kind == "statement" {
       match decl_status {
         "assumed" => "assumed"
-        "refuted" => if is_audited && proof_kind != "" { "refuted" } else { "owed" }
+        "open" =>
+          if docs_by_prefix[pref].lang_version == "1.1" && proof_kind != "" {
+            if is_audited && proof_direction == "PROVE" {
+              "proved"
+            } else if is_audited && proof_direction == "REFUTE" {
+              "refuted"
+            } else if !ctx.audited_rows.is_empty() {
+              "failed"
+            } else {
+              "owed"
+            }
+          } else {
+            "open"
+          }
+        "refuted" =>
+          if is_audited && proof_kind != "" {
+            "refuted"
+          } else {
+            "owed"
+          }
         "proved" =>
           if is_audited && proof_kind != "" && strict_transfer {
-            if decl_scope == "model" { "model-proved" } else { "owed" }
+            if decl_scope == "model" {
+              "model-proved"
+            } else {
+              "owed"
+            }
           } else if is_audited && proof_kind != "" {
             "implementation-proved"
           } else {
@@ -4158,11 +4536,21 @@ pub fn check_document(
         }
       None => ()
     }
-    let scoring_proof = if strict_transfer && decl_scope == "implementation" &&
-      closure != "implementation-proved" { "" } else { proof_kind }
+    let scoring_proof = if strict_transfer &&
+      decl_scope == "implementation" &&
+      closure != "implementation-proved" {
+      ""
+    } else {
+      proof_kind
+    }
     let evidence_level = compute_row_evidence_level(
-      blk.kind, decl_status, closure, scoring_proof, non_upgradable_ids.contains(qid),
-      backed_ev_kinds, quint_modeled_rows.contains(qid),
+      blk.kind,
+      decl_status,
+      closure,
+      scoring_proof,
+      non_upgradable_ids.contains(qid),
+      backed_ev_kinds,
+      quint_modeled_rows.contains(qid),
     )
 
     let eff_hash = if blk.row_hash != "" {
@@ -4177,7 +4565,11 @@ pub fn check_document(
       prefix: pref,
       module_sha256: rb.module_sha256,
       kind: blk.kind,
-      status: if decl_status == "" { "recorded" } else { decl_status },
+      status: if decl_status == "" {
+        "recorded"
+      } else {
+        decl_status
+      },
       priority: decl_priority,
       scope: decl_scope,
       closure,
@@ -4185,9 +4577,11 @@ pub fn check_document(
       row_hash: eff_hash,
       covers: row_covers,
       uses: row_uses,
+      uses_any: uses_any_groups,
       given: row_given,
       proof_kind,
       proof_target,
+      proof_direction,
       stale_source: row_stale_source,
       has_waiver: row_has_waiver,
     })
@@ -4211,7 +4605,31 @@ pub fn check_document(
       if (r.kind == "requirement" || r.kind == "statement") &&
         (r.closure == "model-proved" || r.closure == "implementation-proved") {
         let mut dep_unclosed = false
+        let any_members : Map[String, Bool] = Map([])
+        for grp in r.uses_any {
+          for m in grp {
+            any_members[m] = true
+          }
+          let mut grp_closed = false
+          for m in grp {
+            match closure_map.get(m) {
+              Some(dc) =>
+                if dc == "model-proved" ||
+                  dc == "implementation-proved" ||
+                  dc == "proved" {
+                  grp_closed = true
+                }
+              None => ()
+            }
+          }
+          if !grp_closed {
+            dep_unclosed = true
+          }
+        }
         for u in r.uses {
+          if any_members.contains(u) {
+            continue
+          }
           match closure_map.get(u) {
             Some(dc) =>
               if dc != "model-proved" && dc != "implementation-proved" {
@@ -4230,7 +4648,7 @@ pub fn check_document(
           }
         }
         if dep_unclosed {
-          rows[i] = { ..r, closure: "owed", evidence_level: "L2" }
+          rows[i] = { ..r, closure: "owed", evidence_level: "L2", }
           closure_map[r.id] = "owed"
           row_by_id[r.id] = rows[i]
           changed = true
@@ -4256,7 +4674,9 @@ pub fn check_document(
               diags.push(
                 err_diag(
                   "MARS-E029",
-                  "trust-catalog: statement or assumption '" + qaid + "' is admitted more than once",
+                  "trust-catalog: statement or assumption '" +
+                  qaid +
+                  "' is admitted more than once",
                   f.span,
                   rb.qualified_id,
                   "admit each assumption in at most one trust block",
@@ -4297,7 +4717,9 @@ pub fn check_document(
                 diags.push(
                   err_diag(
                     "MARS-E029",
-                    "trust-catalog: GIVEN assumption '" + g + "' is outside this row's named trust set",
+                    "trust-catalog: GIVEN assumption '" +
+                    g +
+                    "' is outside this row's named trust set",
                     rb.block.span,
                     qid,
                     "reference a trust block that `admits " + g + "`",
@@ -4307,11 +4729,14 @@ pub fn check_document(
             _ => ()
           }
         }
-        if closure_map.get(qid) == Some("assumed") && !allowed_assumed.contains(qid) {
+        if closure_map.get(qid) == Some("assumed") &&
+          !allowed_assumed.contains(qid) {
           diags.push(
             err_diag(
               "MARS-E029",
-              "trust-catalog: assumption '" + qid + "' requires an explicit trust catalog entry",
+              "trust-catalog: assumption '" +
+              qid +
+              "' requires an explicit trust catalog entry",
               rb.block.span,
               qid,
               "add a `trust` block with `admits " + rb.local_id + "`",
@@ -4320,6 +4745,355 @@ pub fn check_document(
         }
       }
       None => ()
+    }
+  }
+
+  // MARS 1.1 additions (per declaring module; graph toolchain must agree).
+  let mut graph_toolchain = ""
+  let mut graph_toolchain_span : @syntax.Span? = None
+  for pair in all_modules {
+    let mpref = pair.0
+    let mdoc = pair.1
+    let mod11 = mdoc.lang_version == "1.1"
+    let lean_aliases : Map[String, Bool] = Map([])
+    for dir in mdoc.directives {
+      if dir.kind == "lean-import" {
+        lean_aliases[dir.alias_name] = true
+      }
+    }
+    let mut tc_count = 0
+    for dir in mdoc.directives {
+      if dir.kind == "toolchain" {
+        tc_count = tc_count + 1
+        let v = dir.target_path
+        let rest = if v.has_prefix("leanprover/lean4:v") {
+          v[18:].to_owned()
+        } else {
+          ""
+        }
+        let parts : Array[String] = []
+        for pv in rest.split(".") {
+          parts.push(pv.to_owned())
+        }
+        let mut form_ok = rest != "" && parts.length() == 3
+        if form_ok {
+          for p in parts {
+            let pp = match p.split_once("-") {
+              Some((a, _)) => a.to_owned()
+              None => p
+            }
+            if pp == "" {
+              form_ok = false
+            }
+            for ch in pp {
+              if ch < '0' || ch > '9' {
+                form_ok = false
+              }
+            }
+          }
+        }
+        if !form_ok {
+          diags.push(
+            err_diag(
+              "MARS-E071",
+              "toolchain lean '" +
+              v +
+              "' must have the form leanprover/lean4:vX.Y.Z[-rcN]",
+              dir.span,
+              "",
+              "use `toolchain lean \"leanprover/lean4:v4.35.0\"`",
+            ),
+          )
+        }
+        if graph_toolchain == "" {
+          graph_toolchain = v
+          graph_toolchain_span = Some(dir.span)
+        } else if graph_toolchain != v {
+          diags.push(
+            err_diag(
+              "MARS-E071",
+              "toolchain lean '" +
+              v +
+              "' disagrees with the graph toolchain '" +
+              graph_toolchain +
+              "'",
+              dir.span,
+              "",
+              "declare the same Lean release in every module of the graph",
+            ),
+          )
+        }
+      }
+    }
+    if tc_count > 1 {
+      let sp = match graph_toolchain_span {
+        Some(s) => s
+        None => { file: "", line: 1, col: 1, }
+      }
+      diags.push(
+        err_diag(
+          "MARS-E071",
+          "module '" + mdoc.name + "' declares `toolchain lean` more than once",
+          sp,
+          "",
+          "keep a single toolchain directive per module",
+        ),
+      )
+    }
+    for blk in mdoc.blocks {
+      let qid = mpref + blk.id
+      // Import-closure clause (check part): listed names are lean-imports.
+      if blk.kind == "policy" {
+        for f in blk.fields {
+          if f.key == "THE" &&
+            f.raw_args.length() >= 5 &&
+            f.raw_args[2] == "DEPEND" &&
+            f.raw_args[3] == "ONLY" {
+            let seen_names : Map[String, Bool] = Map([])
+            for i = 5; i < f.raw_args.length(); i = i + 1 {
+              let nm = f.raw_args[i]
+              if nm == "form:policy" {
+                continue
+              }
+              if seen_names.contains(nm) {
+                diags.push(
+                  err_diag(
+                    "MARS-E080",
+                    "import-closure clause repeats '" + nm + "'",
+                    f.span,
+                    qid,
+                    "list each lean-import name once",
+                  ),
+                )
+              }
+              seen_names[nm] = true
+              if !lean_aliases.contains(nm) {
+                diags.push(
+                  err_diag(
+                    "MARS-E080",
+                    "import-closure name '" +
+                    nm +
+                    "' is not a lean-import of this module",
+                    f.span,
+                    qid,
+                    "list only `lean-import` names of the declaring module",
+                  ),
+                )
+              }
+            }
+          }
+        }
+      }
+      if !mod11 {
+        continue
+      }
+      // Landau scan: informal order notation in any Lean term of the block.
+      for f in blk.fields {
+        for a in f.raw_args {
+          if a.contains("≪") {
+            diags.push(
+              err_diag(
+                "MARS-E076",
+                "informal order notation; declare the constant with FOR SOME and state the inequality",
+                f.span,
+                qid,
+                "replace the order glyph with an explicit declared constant",
+              ),
+            )
+          }
+          let chars = a.to_array()
+          for i = 0; i + 1 < chars.length(); i = i + 1 {
+            if chars[i] == 'O' && chars[i + 1] == '(' {
+              let prev_ok = if i == 0 {
+                false
+              } else {
+                let p = chars[i - 1]
+                (p >= 'a' && p <= 'z') ||
+                (p >= 'A' && p <= 'Z') ||
+                (p >= '0' && p <= '9') ||
+                p == '_' ||
+                p == '\'' ||
+                p == '.'
+              }
+              if !prev_ok {
+                diags.push(
+                  err_diag(
+                    "MARS-E076",
+                    "informal order notation; declare the constant with FOR SOME and state the inequality",
+                    f.span,
+                    qid,
+                    "replace O(...) with an explicit declared constant",
+                  ),
+                )
+                break
+              }
+            }
+          }
+        }
+      }
+      // Statement status: written proved/refuted and directionless bindings.
+      if blk.kind == "statement" {
+        let mut st = ""
+        let mut has_binding = false
+        let mut binding_dir = ""
+        for f in blk.fields {
+          if f.key == "status" && !f.raw_args.is_empty() {
+            st = f.raw_args[0]
+          }
+          if f.key == "proof" && f.raw_args.length() >= 2 {
+            has_binding = true
+            if f.raw_args[0] == "PROVE" || f.raw_args[0] == "REFUTE" {
+              binding_dir = f.raw_args[0]
+            }
+          }
+        }
+        if st == "proved" || st == "refuted" {
+          diags.push(
+            err_diag(
+              "MARS-E077",
+              "statement '" +
+              qid +
+              "' writes status '" +
+              st +
+              "'; proved and refuted are computed by the audit in mars 1.1",
+              blk.span,
+              qid,
+              "write `status open` with `proof PROVE lean` or `proof REFUTE lean`",
+            ),
+          )
+        }
+        if has_binding && binding_dir == "" {
+          diags.push(
+            err_diag(
+              "MARS-E078",
+              "statement '" +
+              qid +
+              "' has a proof binding without an explicit direction in mars 1.1",
+              blk.span,
+              qid,
+              "use `proof PROVE lean `D`` or `proof REFUTE lean `D``",
+            ),
+          )
+        }
+        if has_binding &&
+          (failed_set.contains(qid) ||
+            (!ctx.audited_rows.is_empty() &&
+              closure_map.get(qid) == Some("failed"))) {
+          diags.push(
+            err_diag(
+              "MARS-E086",
+              "statement '" +
+              qid +
+              "' has a proof binding that failed the audit; it is failed, not owed",
+              blk.span,
+              qid,
+              "fix the named Lean declaration so its type matches the statement (or its negation for REFUTE)",
+            ),
+          )
+        }
+      }
+      // Universes: distinct names; each declared name must occur in the row.
+      for f in blk.fields {
+        if f.key == "universes" {
+          let names = extract_id_list(f.raw_args)
+          let seen_u : Map[String, Bool] = Map([])
+          for nm in names {
+            if seen_u.contains(nm) {
+              diags.push(
+                err_diag(
+                  "MARS-E072",
+                  "universes on '" + qid + "' repeats level '" + nm + "'",
+                  f.span,
+                  qid,
+                  "declare each universe level once",
+                ),
+              )
+            }
+            seen_u[nm] = true
+          }
+          let mut hay = ""
+          for f2 in blk.fields {
+            if f2.key != "universes" {
+              for a in f2.raw_args {
+                hay = hay + " " + a
+              }
+            }
+          }
+          let toks : Map[String, Bool] = Map([])
+          let mut cur = StringBuilder::StringBuilder()
+          for ch in hay {
+            if (ch >= 'a' && ch <= 'z') ||
+              (ch >= 'A' && ch <= 'Z') ||
+              (ch >= '0' && ch <= '9') ||
+              ch == '_' ||
+              ch == '.' {
+              cur.write_char(ch)
+            } else if !cur.is_empty() {
+              toks[cur.to_string()] = true
+              cur = StringBuilder::StringBuilder()
+            }
+          }
+          if !cur.is_empty() {
+            toks[cur.to_string()] = true
+          }
+          for nm in names {
+            if !toks.contains(nm) &&
+              !toks.contains("Type." + nm) &&
+              !hay.contains("." + nm) {
+              diags.push(
+                err_diag(
+                  "MARS-E072",
+                  "declared universe level '" +
+                  nm +
+                  "' does not occur in row '" +
+                  qid +
+                  "'",
+                  f.span,
+                  qid,
+                  "remove the unused level or use it in the row",
+                ),
+              )
+            }
+          }
+        }
+      }
+      // Sanity instances: unique names; proposition is not True.
+      if blk.kind == "requirement" {
+        let seen_s : Map[String, Bool] = Map([])
+        for f in blk.fields {
+          if f.key == "sanity" && f.raw_args.length() >= 2 {
+            let nm = f.raw_args[0]
+            if seen_s.contains(nm) {
+              diags.push(
+                err_diag(
+                  "MARS-E073",
+                  "sanity instance '" + nm + "' is repeated on '" + qid + "'",
+                  f.span,
+                  qid,
+                  "give each sanity instance a unique name",
+                ),
+              )
+            }
+            seen_s[nm] = true
+            let prop = strip_delims(f.raw_args[1])
+            if prop == "True" || prop == "⊤" {
+              diags.push(
+                err_diag(
+                  "MARS-E073",
+                  "sanity instance '" +
+                  nm +
+                  "' on '" +
+                  qid +
+                  "' is definitionally True",
+                  f.span,
+                  qid,
+                  "state a proposition that can fail",
+                ),
+              )
+            }
+          }
+        }
+      }
     }
   }
 
@@ -4337,14 +5111,22 @@ pub fn check_document(
     }
     evaluated_gates.push({
       ..g,
-      freshness: if is_current { "CURRENT" } else { "STALE" },
+      freshness: if is_current {
+        "CURRENT"
+      } else {
+        "STALE"
+      },
     })
   }
 
   // Compute uncovered sources across BOTH DrWatt & Markdown declarations (root + imported)!
   let uncovered_sources : Array[String] = []
   for src in resolved_sources {
-    let spref = if src.module_prefix == "" { "" } else { src.module_prefix + "." }
+    let spref = if src.module_prefix == "" {
+      ""
+    } else {
+      src.module_prefix + "."
+    }
     let skey = spref + "\u0000" + src.uid
     if !covered_source_keys.contains(skey) {
       uncovered_sources.push(src.uid)
@@ -4368,7 +5150,7 @@ pub fn check_document(
 }
 
 ///|
-fn count_errors(diags : Array[@syntax.Diagnostic]) -> Int {
+fn count_errors(diags : Array[@syntax.Diagnostic]) -> Int32 {
   let mut n = 0
   for d in diags {
     if d.severity == "error" {
@@ -4378,15 +5160,26 @@ fn count_errors(diags : Array[@syntax.Diagnostic]) -> Int {
   n
 }
 
-///| One exact production declaration from the same pinned input the auditor compiles.
-pub fn production_binding(doc : @syntax.MarsDocument, block : @syntax.Block) -> (String, String)? {
-  guard block.fields.any(fn(f) { f.key == "scope" && f.raw_args == ["implementation"] }) else { return None }
+///|
+/// One exact production declaration from the same pinned input the auditor compiles.
+pub fn production_binding(
+  doc : @syntax.MarsDocument,
+  block : @syntax.Block,
+) -> (String, String)? {
+  guard block.fields.any(fn(f) {
+    f.key == "scope" && f.raw_args == ["implementation"]
+  }) else {
+    return None
+  }
   let pins = block.fields.filter(fn(f) { f.key == "code_pin" })
   guard pins.length() == 1 else { return None }
   let args = pins[0].raw_args
   guard args.length() >= 4 && args[0].has_suffix(".lean") else { return None }
   for d in doc.directives {
-    if d.kind == "lean-import" && d.target_path.strip_prefix("./").unwrap_or(d.target_path[:]) == args[0].strip_prefix("./").unwrap_or(args[0][:]) && d.sha256 == args[1] {
+    if d.kind == "lean-import" &&
+      d.target_path.strip_prefix("./").unwrap_or(d.target_path[:]) ==
+      args[0].strip_prefix("./").unwrap_or(args[0][:]) &&
+      d.sha256 == args[1] {
       return Some((d.alias_name, args[3]))
     }
   }

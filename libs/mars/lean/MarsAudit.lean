@@ -406,6 +406,7 @@ def runManifest (proofModules : List Name) (expectedModule : Name) (entries : Ar
   let mods := (expectedModule :: proofModules).toArray.map (fun n => { module := n : Import })
   let env ← importModules mods
     {} (loadExts := false) (level := .private)
+  IO.println s!"IMPORT-CLOSURE {String.intercalate " " ((env.header.moduleNames.toList.filter (fun m => m.getRoot != `Init && m.getRoot != `Lean && m.getRoot != `Std)).map toString)}"
   let mut rows : Std.HashSet String := {}
   for entry in entries do
     if rows.contains entry.row then throw <| IO.userError s!"duplicate audit row {entry.row}"

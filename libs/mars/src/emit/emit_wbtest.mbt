@@ -9,8 +9,8 @@
 ///   `witness`/`drop` non-vacuity obligations, and typed `OWED` entries
 
 ///|
-fn mk_span(file : String, line : Int, col : Int) -> @syntax.Span {
-  { file, line, col }
+fn mk_span(file : String, line : Int32, col : Int32) -> @syntax.Span {
+  { file, line, col, }
 }
 
 ///|
@@ -44,8 +44,7 @@ test "rfc8259 json_escape handles control chars quotes backslashes and unicode" 
   let raw = "a\"b\\c\nd\re\tf\u0008g\u000ch\u0000i\u001fj∀≤→"
   let escaped = json_escape(raw)
   assert_eq(
-    escaped,
-    "\"a\\\"b\\\\c\\nd\\re\\tf\\bg\\fh\\u0000i\\u001fj∀≤→\"",
+    escaped, "\"a\\\"b\\\\c\\nd\\re\\tf\\bg\\fh\\u0000i\\u001fj∀≤→\"",
   )
   // Round-trip via MoonBit JSON parser
   let parsed = @json.parse(escaped)
@@ -214,13 +213,10 @@ fn build_sample_check_result() -> @checker.CheckResult {
       mk_field("scope", ["model"]),
       mk_field("priority", ["MUST"]),
       mk_field("THE", ["`inv_safe`", "SHALL", "PROVE", "`holds% inv_safe`"]),
-      mk_field(
-        "proof",
-        [
-          "veil", "`sample_model.inv_safe_holds`", "from", "quint", "ModelSpec",
-          "invariant", "inv_safe",
-        ],
-      ),
+      mk_field("proof", [
+        "veil", "`sample_model.inv_safe_holds`", "from", "quint", "ModelSpec", "invariant",
+        "inv_safe",
+      ]),
       mk_field("covers", [sample_uuid_1, "digest", sample_ears_1]),
     ],
     row_hash: sample_hash_a,
@@ -259,15 +255,13 @@ fn build_sample_check_result() -> @checker.CheckResult {
       mk_field("owner", ["\"Core maintainers\""]),
       mk_field("USES", ["BasePositive"]),
       mk_field("subject", ["amount", ":", "`Nat`"]),
-      mk_field(
-        "THE",
-        ["`step`", "SHALL", "PROVE", "`SampleFacts.step amount <= amount`"],
-      ),
+      mk_field("THE", [
+        "`step`", "SHALL", "PROVE", "`SampleFacts.step amount <= amount`",
+      ]),
       mk_field("conclusion", ["`SampleFacts.step amount <= amount`"]),
-      mk_field(
-        "note",
-        ["\"Depends on @row(BasePositive) under @ruling(Ruling1).\""],
-      ),
+      mk_field("note", [
+        "\"Depends on @row(BasePositive) under @ruling(Ruling1).\"",
+      ]),
     ],
     row_hash: sample_hash_c,
     span: sp,
@@ -280,13 +274,9 @@ fn build_sample_check_result() -> @checker.CheckResult {
       mk_field("status", ["open"]),
       mk_field("scope", ["implementation"]),
       mk_field("priority", ["MAY"]),
-      mk_field(
-        "THE",
-        [
-          "`telemetry`", "SHALL", "PROVE",
-          "\"Telemetry records every transition cleanly.\"",
-        ],
-      ),
+      mk_field("THE", [
+        "`telemetry`", "SHALL", "PROVE", "\"Telemetry records every transition cleanly.\"",
+      ]),
     ],
     row_hash: sample_hash_c,
     span: sp,
@@ -300,8 +290,8 @@ fn build_sample_check_result() -> @checker.CheckResult {
     source_sha256: sample_hash_a,
     directives,
     blocks: [
-      trust_block, const_block, policy_block, quint_block, veil_req, child_gap,
-      base_req, prose_may,
+      trust_block, const_block, policy_block, quint_block, veil_req, child_gap, base_req,
+      prose_may,
     ],
     delta_items: [],
     diagnostics: [],
@@ -325,6 +315,8 @@ fn build_sample_check_result() -> @checker.CheckResult {
       given: [],
       proof_kind: "",
       proof_target: "",
+      proof_direction: "",
+      uses_any: [],
       stale_source: false,
       has_waiver: false,
     },
@@ -345,6 +337,8 @@ fn build_sample_check_result() -> @checker.CheckResult {
       given: [],
       proof_kind: "",
       proof_target: "",
+      proof_direction: "",
+      uses_any: [],
       stale_source: false,
       has_waiver: false,
     },
@@ -365,6 +359,8 @@ fn build_sample_check_result() -> @checker.CheckResult {
       given: [],
       proof_kind: "",
       proof_target: "",
+      proof_direction: "",
+      uses_any: [],
       stale_source: false,
       has_waiver: false,
     },
@@ -385,6 +381,8 @@ fn build_sample_check_result() -> @checker.CheckResult {
       given: [],
       proof_kind: "",
       proof_target: "",
+      proof_direction: "",
+      uses_any: [],
       stale_source: false,
       has_waiver: false,
     },
@@ -405,6 +403,8 @@ fn build_sample_check_result() -> @checker.CheckResult {
       given: [],
       proof_kind: "veil",
       proof_target: "sample_model.inv_safe_holds",
+      proof_direction: "",
+      uses_any: [],
       stale_source: false,
       has_waiver: false,
     },
@@ -425,6 +425,8 @@ fn build_sample_check_result() -> @checker.CheckResult {
       given: [],
       proof_kind: "",
       proof_target: "",
+      proof_direction: "",
+      uses_any: [],
       stale_source: false,
       has_waiver: false,
     },
@@ -445,6 +447,8 @@ fn build_sample_check_result() -> @checker.CheckResult {
       given: [],
       proof_kind: "lean",
       proof_target: "SampleFacts.debit",
+      proof_direction: "",
+      uses_any: [],
       stale_source: false,
       has_waiver: false,
     },
@@ -465,6 +469,8 @@ fn build_sample_check_result() -> @checker.CheckResult {
       given: [],
       proof_kind: "",
       proof_target: "",
+      proof_direction: "",
+      uses_any: [],
       stale_source: false,
       has_waiver: false,
     },
@@ -572,8 +578,8 @@ test "emit_status_json tracks priority/scope buckets blockers and ok release gat
 
   // Flip DerivedStep to implementation-proved -> MAY open row does NOT block -> ok == true!
   let closed_rows = res.rows.copy()
-  closed_rows[5] = { ..closed_rows[5], closure: "implementation-proved" }
-  let closed_res : @checker.CheckResult = { ..res, rows: closed_rows }
+  closed_rows[5] = { ..closed_rows[5], closure: "implementation-proved", }
+  let closed_res : @checker.CheckResult = { ..res, rows: closed_rows, }
   match @json.parse(emit_status_json(closed_res)) {
     Object(root) => {
       assert_eq(root.get("ok"), Some(Json::boolean(true)))
@@ -587,12 +593,7 @@ test "emit_status_json tracks priority/scope buckets blockers and ok release gat
 ///|
 test "emit_gate_sidecar_json produces exact 8 required schema keys" {
   let sidecar = emit_gate_sidecar_json(
-    "SampleModule",
-    "BasePositive",
-    sample_hash_b,
-    sample_hash_a,
-    "critic-a",
-    "family-1",
+    "SampleModule", "BasePositive", sample_hash_b, sample_hash_a, "critic-a", "family-1",
     "PASS",
   )
   match @json.parse(sidecar) {
@@ -634,8 +635,14 @@ test "emit_lean_scaffold emits typed USES, non-vacuity witness/drop, OWED entrie
   }
 
   // Bound BasePositive has #mars_origin, #mars_audit, #mars_depends, Witness, Drop, #mars_literals, allow/deny
-  assert_true(lean.contains("#mars_origin \"BasePositive\" SampleFacts.debit [SampleFacts]"))
-  assert_true(lean.contains("#mars_audit \"BasePositive\" SampleFacts.debit against"))
+  assert_true(
+    lean.contains(
+      "#mars_origin \"BasePositive\" SampleFacts.debit [SampleFacts]",
+    ),
+  )
+  assert_true(
+    lean.contains("#mars_audit \"BasePositive\" SampleFacts.debit against"),
+  )
   assert_true(lean.contains("#mars_literals \"BasePositive\""))
   assert_true(lean.contains("[0, 1]"))
   assert_true(lean.contains("allow [\"extern Nat.add\"]"))
@@ -649,8 +656,14 @@ test "emit_lean_scaffold emits typed USES, non-vacuity witness/drop, OWED entrie
   // Partial signature row DerivedStep has typed USES hypothesis, conclusion equality check, AND typed OWED entry!
   assert_true(lean.contains("-- OWED DerivedStep "))
   assert_true(lean.contains("#mars_owed \"DerivedStep\""))
-  assert_true(lean.contains("(SampleFacts.step amount <= amount) = (SampleFacts.step amount <= amount) := rfl"))
-  assert_true(lean.contains("At amount) → (SampleFacts.step amount <= amount)"))
+  assert_true(
+    lean.contains(
+      "(SampleFacts.step amount <= amount) = (SampleFacts.step amount <= amount) := rfl",
+    ),
+  )
+  assert_true(
+    lean.contains("At amount) → (SampleFacts.step amount <= amount)"),
+  )
 
   // Prose-only open requirement emits -- OPEN, NEVER -> True
   assert_true(lean.contains("-- OPEN NiceToHave"))
@@ -811,15 +824,17 @@ test "pure MoonBit schema validator enforces mars-graph, mars-diagnostic, and ma
 
   // 4. Graph schema: forged row hash, bad semver, extra property rejected
   let doc = @syntax.parse_mars(
-    "t.mars",
-    "mars 1.0\nmodule ValidMod version 1.0.0\nrequirement R:\n  status open\n  intent \"Draft\"\nend\n",
+    "t.mars", "mars 1.0\nmodule ValidMod version 1.0.0\nrequirement R:\n  status open\n  intent \"Draft\"\nend\n",
   )
   let res = @checker.check_document(doc, @checker.CheckContext::empty())
   let g_ok = emit_graph_json(res)
   assert_eq(validate_graph_schema(g_ok).length(), 0)
   let forged = g_ok.replace(old=res.rows[0].row_hash, new="forged")
   assert_true(validate_graph_schema(forged).length() > 0)
-  let bad_ver = g_ok.replace(old="\"version\":\"1.0.0\"", new="\"version\":\"01.0.0\"")
+  let bad_ver = g_ok.replace(
+    old="\"version\":\"1.0.0\"",
+    new="\"version\":\"01.0.0\"",
+  )
   assert_true(validate_graph_schema(bad_ver).length() > 0)
 }
 
@@ -894,6 +909,3 @@ test "C7: emit_lean never emits REJECTED-STUB and emit_status_json exposes L0-L3
   assert_true(st_json.contains("\"evidence_lattice\""))
   assert_true(st_json.contains("\"L1\":[\"RowCt\"]"))
 }
-
-
-

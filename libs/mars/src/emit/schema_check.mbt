@@ -8,22 +8,22 @@
 /// across `native`, `wasm`, and `js`.
 
 ///|
-fn sc_is_digit(c : Int) -> Bool {
+fn sc_is_digit(c : Int32) -> Bool {
   c >= 48 && c <= 57
 }
 
 ///|
-fn sc_is_alpha(c : Int) -> Bool {
+fn sc_is_alpha(c : Int32) -> Bool {
   (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
 }
 
 ///|
-fn sc_is_lower_hex(c : Int) -> Bool {
+fn sc_is_lower_hex(c : Int32) -> Bool {
   (c >= 48 && c <= 57) || (c >= 97 && c <= 102)
 }
 
 ///|
-fn sc_is_ws(c : Int) -> Bool {
+fn sc_is_ws(c : Int32) -> Bool {
   c == 32 || c == 9 || c == 10 || c == 13 || c == 11 || c == 12
 }
 
@@ -88,7 +88,7 @@ fn sc_is_declaration(s : String) -> Bool {
       if i + 1 >= n || s.code_unit_at(i + 1).to_int() != 58 {
         return false
       }
-      let seg = s.unsafe_substring(start=start, end=i)
+      let seg = s.unsafe_substring(start~, end=i)
       if !sc_is_ident_seg(seg) {
         return false
       }
@@ -98,7 +98,7 @@ fn sc_is_declaration(s : String) -> Bool {
       i = i + 1
     }
   }
-  let last = s.unsafe_substring(start=start, end=n)
+  let last = s.unsafe_substring(start~, end=n)
   sc_is_ident_seg(last)
 }
 
@@ -174,12 +174,12 @@ fn sc_is_nat_no_leading_zero(s : String) -> Bool {
 }
 
 ///|
-fn sc_is_semver_ident_char(c : Int) -> Bool {
+fn sc_is_semver_ident_char(c : Int32) -> Bool {
   sc_is_alpha(c) || sc_is_digit(c) || c == 45
 }
 
 ///|
-fn sc_find_char(s : String, target : Int) -> Int {
+fn sc_find_char(s : String, target : Int32) -> Int32 {
   for i in 0..<s.length() {
     if s.code_unit_at(i).to_int() == target {
       return i
@@ -422,7 +422,7 @@ pub fn validate_graph_json(val : Json) -> Array[String] {
   let scope_enum = ["model", "implementation"]
   let status_enum = [
     "open", "owed", "blocked", "stale-source", "model-proved", "implementation-proved",
-    "evidence", "assumed", "refuted", "recorded",
+    "evidence", "assumed", "refuted", "recorded", "proved", "failed",
   ]
   match root.get("rows") {
     Some(Array(rows)) =>
@@ -452,9 +452,7 @@ pub fn validate_graph_json(val : Json) -> Array[String] {
               Some(Null) => ()
               Some(String(tf)) =>
                 if tf != "prose" && tf != "term" {
-                  errs.push(
-                    p + ".the_form: expected 'prose', 'term', or null",
-                  )
+                  errs.push(p + ".the_form: expected 'prose', 'term', or null")
                 }
               Some(_) => errs.push(p + ".the_form: expected string or null")
               None => ()
@@ -646,9 +644,7 @@ pub fn validate_graph_json(val : Json) -> Array[String] {
             match sm.get("module") {
               Some(String(ms)) =>
                 if ms != "" && !sc_is_id(ms) {
-                  errs.push(
-                    p + ".module: expected empty string or valid id",
-                  )
+                  errs.push(p + ".module: expected empty string or valid id")
                 }
               Some(_) => errs.push(p + ".module: expected string")
               None => ()
@@ -847,20 +843,37 @@ pub fn validate_diagnostic_json(val : Json) -> Array[String] {
     }
   }
   let req_keys = ["ok", "diagnostics"]
-  let allowed_keys = ["ok", "diagnostics", "exercise", "replays", "diffo", "differential"]
+  let allowed_keys = [
+    "ok", "diagnostics", "exercise", "replays", "diffo", "differential",
+  ]
   sc_check_keys(root, req_keys, allowed_keys, "$", errs)
   for field in ["diffo", "differential"] {
     if root.get(field) is Some(v) {
-      guard v is Object(entries) && !entries.is_empty() else { errs.push(field + ": expected evidence keyed by row"); continue }
+      guard v is Object(entries) && !entries.is_empty() else {
+        errs.push(field + ": expected evidence keyed by row")
+        continue
+      }
       for id, row in entries {
-        guard row is Object(r) else { errs.push(field + "." + id + ": expected object"); continue }
+        guard row is Object(r) else {
+          errs.push(field + "." + id + ": expected object")
+          continue
+        }
         if field == "diffo" {
-          if r.get("scope") != Some(Json::string("derived")) || !(r.get("status") is Some(String(s)) && ["passed", "unknown", "counterexample"].contains(s)) { errs.push(id + ": invalid derived campaign") }
-        } else if r.get("scope") != Some(Json::string("empirical")) || !(r.get("traces") is Some(Array(xs)) && !xs.is_empty()) { errs.push(id + ": invalid empirical comparison") }
+          if r.get("scope") != Some(Json::string("derived")) ||
+            !(r.get("status") is Some(String(s)) &&
+            ["passed", "unknown", "counterexample"].contains(s)) {
+            errs.push(id + ": invalid derived campaign")
+          }
+        } else if r.get("scope") != Some(Json::string("empirical")) ||
+          !(r.get("traces") is Some(Array(xs)) && !xs.is_empty()) {
+          errs.push(id + ": invalid empirical comparison")
+        }
       }
     }
   }
-  if root.contains("differential") && !root.contains("exercise") { errs.push("$.differential requires exercise") }
+  if root.contains("differential") && !root.contains("exercise") {
+    errs.push("$.differential requires exercise")
+  }
   if root.contains("replays") && !root.contains("exercise") {
     errs.push("$.replays: dependentRequired 'exercise' is missing")
   }
@@ -988,7 +1001,8 @@ pub fn validate_diagnostic_json(val : Json) -> Array[String] {
                         Some(v) =>
                           match sc_as_int64(v) {
                             Some(iv) if iv >= 1L => ()
-                            _ => errs.push(ip + ".states: expected integer >= 1")
+                            _ =>
+                              errs.push(ip + ".states: expected integer >= 1")
                           }
                         None => ()
                       }

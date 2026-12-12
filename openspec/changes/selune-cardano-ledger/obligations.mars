@@ -1,4 +1,4 @@
-mars 1.0
+mars 1.1
 module SeluneCardanoConway version 0.3.0
 source drwatt "requirements.json"
 lean-import CardanoConwayProofs from "../../../spec/cardano_conway_proofs.lean" sha256 "d0baf49dce335b86797796c2feb6b6e802416199434817782b5cebcbccadcfcf"
@@ -229,82 +229,82 @@ end
 -- ============================================================================
 
 statement StmtConwayUtxoFrameValid "Pure reference inputs survive valid UTxO transitions unchanged":
-  status proved
+  status open
   trust LeanCoreStdlib
   x-evidence.lane "lean4"
   trace "../../../spec/cardano_conway_proofs.lean#utxo_frame_preserves_pure_refs_valid"
   lean `∀ {TxIn TxOut : Type} (U O : TxIn → Option TxOut) (S R : TxIn → Prop) [DecidablePred S] (r : TxIn) (out : TxOut), R r → ¬ S r → U r = some out → (∀ k, U k ≠ none → O k = none) → CardanoConway.utxoStep U S O r = U r ∧ CardanoConway.utxoStep U S O r = some out`
-  proof lean `CardanoConway.utxo_frame_preserves_pure_refs_valid`
+  proof PROVE lean `CardanoConway.utxo_frame_preserves_pure_refs_valid`
   note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
 end
 
 statement StmtConwayUtxoFrameCollateral "Pure reference inputs survive collateral UTxO transitions unchanged":
-  status proved
+  status open
   trust LeanCoreStdlib
   x-evidence.lane "lean4"
   trace "../../../spec/cardano_conway_proofs.lean#utxo_frame_preserves_pure_refs_collateral"
   lean `∀ {TxIn TxOut : Type} (U O_c : TxIn → Option TxOut) (C R : TxIn → Prop) [DecidablePred C] (r : TxIn) (out : TxOut), R r → ¬ C r → U r = some out → (∀ k, U k ≠ none → O_c k = none) → CardanoConway.utxoStep U C O_c r = U r ∧ CardanoConway.utxoStep U C O_c r = some out`
-  proof lean `CardanoConway.utxo_frame_preserves_pure_refs_collateral`
+  proof PROVE lean `CardanoConway.utxo_frame_preserves_pure_refs_collateral`
   note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
 end
 
 statement StmtConwayGlobalAdaValid "Global Ada and deposit obligation conservation across Phase2Valid transitions":
-  status proved
+  status open
   trust LeanCoreStdlib
   x-evidence.lane "lean4"
   trace "../../../spec/cardano_conway_proofs.lean#conway_global_ada_conserved_valid"
   lean `∀ (s : CardanoConway.ConwayAdaState) (tx : CardanoConway.ValidTxFlows) (totalObligations : Nat), tx.utxoIn ≤ s.utxo → tx.withdrawals ≤ s.rewards → tx.refunds ≤ s.deposits + tx.newDeposits → tx.utxoIn + tx.refunds + tx.withdrawals = tx.utxoOut + tx.fee + tx.newDeposits + tx.donation → (CardanoConway.stepValidAda s tx).totalAda = s.totalAda ∧ (s.deposits = totalObligations → (CardanoConway.stepValidAda s tx).deposits = totalObligations + tx.newDeposits - tx.refunds)`
-  proof lean `CardanoConway.conway_global_ada_conserved_valid`
+  proof PROVE lean `CardanoConway.conway_global_ada_conserved_valid`
   note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
 end
 
 statement StmtConwayMultiAsset "Exact multi-asset conservation under mint and burn":
-  status proved
+  status open
   trust LeanCoreStdlib
   x-evidence.lane "lean4"
   trace "../../../spec/cardano_conway_proofs.lean#conway_multiasset_conserved"
   lean `∀ (supply in_q out_q mint_pos mint_neg : Nat), in_q ≤ supply → in_q + mint_pos = out_q + mint_neg → ((supply - in_q + out_q : Nat) : Int) - (supply : Int) = (mint_pos : Int) - (mint_neg : Int) ∧ (supply - in_q + out_q) + mint_neg = supply + mint_pos ∧ (mint_pos = 0 ∧ mint_neg = 0 → supply - in_q + out_q = supply)`
-  proof lean `CardanoConway.conway_multiasset_conserved`
+  proof PROVE lean `CardanoConway.conway_multiasset_conserved`
   note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
 end
 
 statement StmtConwayCollateralAda "Global Ada and non-Ada conservation across Phase2Invalid collateral transitions":
-  status proved
+  status open
   trust LeanCoreStdlib
   x-evidence.lane "lean4"
   trace "../../../spec/cardano_conway_proofs.lean#conway_global_ada_conserved_collateral"
   lean `∀ {AssetId : Type} (s : CardanoConway.ConwayAdaState) (collateralIn collateralReturn netCollateralFee : Nat) (tokenSupply colTokensIn colTokensRet : AssetId → Nat), collateralIn ≤ s.utxo → collateralIn = collateralReturn + netCollateralFee → (∀ tok, colTokensIn tok ≤ tokenSupply tok) → (∀ tok, colTokensIn tok = colTokensRet tok) → (CardanoConway.stepCollateralAda s collateralIn collateralReturn netCollateralFee).totalAda = s.totalAda ∧ (∀ tok, tokenSupply tok - colTokensIn tok + colTokensRet tok = tokenSupply tok) ∧ (CardanoConway.stepCollateralAda s collateralIn collateralReturn netCollateralFee).rewards = s.rewards ∧ (CardanoConway.stepCollateralAda s collateralIn collateralReturn netCollateralFee).deposits = s.deposits ∧ (CardanoConway.stepCollateralAda s collateralIn collateralReturn netCollateralFee).donations = s.donations ∧ (CardanoConway.stepCollateralAda s collateralIn collateralReturn netCollateralFee).treasury = s.treasury ∧ (CardanoConway.stepCollateralAda s collateralIn collateralReturn netCollateralFee).reserves = s.reserves`
-  proof lean `CardanoConway.conway_global_ada_conserved_collateral`
+  proof PROVE lean `CardanoConway.conway_global_ada_conserved_collateral`
   note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
 end
 
 statement StmtConwayEpochRefund "Global Ada conservation, donation zeroing, and obligation reconciliation across EPOCH refunds":
-  status proved
+  status open
   trust LeanCoreStdlib
   x-evidence.lane "lean4"
   trace "../../../spec/cardano_conway_proofs.lean#conway_epoch_refund_conserved"
   lean `∀ (s : CardanoConway.ConwayAdaState) (enactedWdrl claimedRefunds unclaimedRefunds totalObligations : Nat), enactedWdrl ≤ s.treasury → claimedRefunds + unclaimedRefunds ≤ s.deposits → (CardanoConway.stepEpochAda s enactedWdrl claimedRefunds unclaimedRefunds).totalAda = s.totalAda ∧ (CardanoConway.stepEpochAda s enactedWdrl claimedRefunds unclaimedRefunds).donations = 0 ∧ (s.deposits = totalObligations → (CardanoConway.stepEpochAda s enactedWdrl claimedRefunds unclaimedRefunds).deposits = totalObligations - (claimedRefunds + unclaimedRefunds))`
-  proof lean `CardanoConway.conway_epoch_refund_conserved`
+  proof PROVE lean `CardanoConway.conway_epoch_refund_conserved`
   note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
 end
 
 statement StmtConwayForestPrune "Exact single-refund multiplicity partition across proposal pruning":
-  status proved
+  status open
   trust LeanCoreStdlib
   x-evidence.lane "lean4"
   trace "../../../spec/cardano_conway_proofs.lean#forest_prune_single_refund"
   lean `∀ (canEnact shouldPrune : CardanoConway.RatifyFoldState → CardanoConway.Proposal → Bool) (ps : List CardanoConway.Proposal), let res := CardanoConway.ratifyFold canEnact shouldPrune ps; CardanoConway.sumDeposits ps = CardanoConway.sumDeposits res.surviving + CardanoConway.sumDeposits (res.enacted ++ res.prunedOrExpired) ∧ (∀ q : CardanoConway.Proposal, CardanoConway.countProp q res.enacted + CardanoConway.countProp q res.prunedOrExpired + CardanoConway.countProp q res.surviving = CardanoConway.countProp q ps)`
-  proof lean `CardanoConway.forest_prune_single_refund`
+  proof PROVE lean `CardanoConway.forest_prune_single_refund`
   note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
 end
 
 statement StmtConwayProofAudit "Zero-denominator ratification threshold rejection (CIP-1694)":
-  status proved
+  status open
   trust LeanCoreStdlib
   x-evidence.lane "lean4"
   trace "../../../spec/cardano_conway_proofs.lean#ratify_zero_denom_rejected"
   lean `∀ (yes denom tNum tDen : Nat), tNum > 0 → denom = 0 → CardanoConway.ratifyThresholdPass yes denom tNum tDen = false`
-  proof lean `CardanoConway.ratify_zero_denom_rejected`
+  proof PROVE lean `CardanoConway.ratify_zero_denom_rejected`
   note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean against allowedAxioms = [propext, Classical.choice, Quot.sound] with 0 sorryAx."
 end
 
@@ -1205,7 +1205,7 @@ evidence EvQuintConwayModel:
 end
 
 evidence EvConwayHandPortedImpReplay:
-  kind conformance
+  kind test
   label derived
   tool moon-test
   trace "../../../examples/oracles/cardano-ledger/MANIFEST.sha256"

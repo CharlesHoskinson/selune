@@ -1,8 +1,8 @@
-# `libs/mars` (`hoskinson/agentic_mars`): native MoonBit 1.0 RC1 MARS 1.0 toolchain
+# `libs/mars` (`hoskinson/agentic_mars`): native MoonBit 1.0 RC1 MARS toolchain (`mars1 1.1.0`, accepts MARS 1.0 and 1.1)
 
 The native compiler accepts MARS 1.0 and 1.1. See the [MARS 1.1 specification](../../mars-next/spec/MARS-1.1.md) for production proof bindings, Diffo imports and differential conformance.
 
-This module is a project-agnostic, native MoonBit 1.0 RC1 implementation of the MARS 1.0 obligation language. It has a semantic checker, a Draft 2020-12 JSON and Lean 4 emitter, and a native executable CLI (`mars1`).
+This module is a project-agnostic, native MoonBit 1.0 RC1 implementation of the MARS obligation language. It accepts MARS 1.0 and 1.1 modules; `./bin/selune mars --version` reports `mars1 1.1.0`, although the `--help` header still says `MARS 1.0 CLI`. The MARS 1.1 statement-status additions land with lane R3 of the v0.7.0 release wave, are present in the uncommitted working tree, and await the lead's commit. It has a semantic checker, a Draft 2020-12 JSON and Lean 4 emitter, and a native executable CLI (`mars1`).
 
 ## Architecture
 

@@ -1919,7 +1919,6 @@ end
 evidence LedgerTlc:
   kind model-check
   label historical
-  trace "verification/evidence/quint-verify-tlc-final.log"
   x-input.sha256 "ea6ba5212320b0264004b4334aa6571a30580ae96ada24bfc3660586a80ebad0"
   backs OrderedOutcomeSelectionModel, OrderedGasAccountingModel, BoundedPhysicalReservationsModel, AtomicIdempotentBlockPublicationModel, ScheduleIndependentObservablesModel
   note "Quint 0.35.0 with TLC exhausted 156700 distinct states for the six-slot bounded ledger fixture. The temporal result requires weak coordinator fairness and bounded restarts."
@@ -1928,7 +1927,6 @@ end
 evidence SigningTlc:
   kind model-check
   label historical
-  trace "verification/evidence/signing-reproduce.log"
   x-input.sha256 "215b135eca9977caba6f3e8ff3b40014203486abd79c2e1d35d327a2f0f38a7d"
   backs PilotReserveModel, PilotPublishModel, PilotBindModel, PilotFinishModel, PilotRecoverModel
   note "TLC exhausted 576 reachable states for two physical nonces, two signing intents, and one modeled provider journal. Directed recovery and the three negative controls are logged with the exact fixture hashes."
@@ -1937,7 +1935,6 @@ end
 evidence SigningMoonBitTests:
   kind test
   label historical
-  trace "verification/evidence/signing-reproduce.log"
   x-input.sha256 "215b135eca9977caba6f3e8ff3b40014203486abd79c2e1d35d327a2f0f38a7d"
   backs PilotReserve, PilotPublish, PilotBind, PilotFinish, PilotRecover
   note "15 tests passed per target on native, linear Wasm, Wasm-GC and JavaScript for the in-memory signing fixture. The fixture supplies its own decoded messages and opaque share identifiers."

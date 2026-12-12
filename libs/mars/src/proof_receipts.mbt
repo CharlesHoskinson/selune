@@ -110,6 +110,14 @@ pub(all) struct ExpectedImportedContract {
 
 ///|
 #derive(Eq, Debug)
+pub(all) struct ParentLeafSet {
+  parent_goal_id : String
+  leaf_count : Int
+  leaf_ids : Array[String]
+}
+
+///|
+#derive(Eq, Debug)
 pub(all) struct ProofReceipt {
   package_name : String
   package_config_digest : String
@@ -126,6 +134,7 @@ pub(all) struct ProofReceipt {
   dependencies : Array[String]
   imported_contracts : Array[ImportedContractRef]
   goals : Array[GoalVerdictRecord]
+  parent_leaf_sets : Array[ParentLeafSet]
 }
 
 ///|
@@ -174,6 +183,7 @@ pub(all) enum ProofRejectionCode {
   ImportedContractMismatch
   MissingSourceSpanOrGoalId
   DuplicateGoalId
+  IncompleteLeafSet
   MissingDependencyReceipt
   MissingDependencyPolicy
   DependencyReceiptDigestMismatch
@@ -346,10 +356,230 @@ fn str_array_contains(xs : Array[String], needle : String) -> Bool {
 }
 
 ///|
+/// Parent (top-level verification condition) of a Why3 goal id. Split
+/// leaves append a dot-numeric path to the parent: `sym'vc.0.27` and
+/// `sym'vc` share parent `sym'vc`. Any other suffix (for example
+/// `sym'vc_overflow`) names a distinct goal and is its own parent.
+fn parent_goal_id(goal_id : String) -> String {
+  match goal_id.split_once("'vc") {
+    Some((sym, rest)) =>
+      if rest.length() == 0 {
+        goal_id
+      } else if is_split_suffix(rest.to_owned()) {
+        sym.to_owned() + "'vc"
+      } else {
+        goal_id
+      }
+    None => goal_id
+  }
+}
+
+///|
+fn is_split_suffix(rest : String) -> Bool {
+  if !rest.has_prefix(".") || rest.length() < 2 {
+    return false
+  }
+  let mut has_digit = false
+  for i = 0; i < rest.length(); i = i + 1 {
+    let c = rest[i].to_int()
+    if c == 46 {
+      continue
+    } else if c >= 48 && c <= 57 {
+      has_digit = true
+    } else {
+      return false
+    }
+  }
+  has_digit
+}
+
+///|
+/// True when `a` and `b` are the same goal or one is a split ancestor of
+/// the other (`sym'vc` versus `sym'vc.0`, `sym'vc.0` versus
+/// `sym'vc.0.3`). Sibling leaves are unrelated.
+fn goal_ids_related(a : String, b : String) -> Bool {
+  parent_goal_id(a) == parent_goal_id(b) &&
+  (a == b || b.has_prefix(a + ".") || a.has_prefix(b + "."))
+}
+
+///|
+/// Complete leaf set per parent, in goal order, as produced by one prover run.
+pub fn derive_parent_leaf_sets(
+  goals : Array[GoalVerdictRecord],
+) -> Array[ParentLeafSet] {
+  let out : Array[ParentLeafSet] = []
+  for g in goals {
+    let parent = parent_goal_id(g.goal_id)
+    let mut found = false
+    for pls in out {
+      if pls.parent_goal_id == parent {
+        pls.leaf_ids.push(g.goal_id)
+        found = true
+        break
+      }
+    }
+    if !found {
+      out.push({
+        parent_goal_id: parent,
+        leaf_count: 0,
+        leaf_ids: [g.goal_id],
+      })
+    }
+  }
+  let counted : Array[ParentLeafSet] = []
+  for pls in out {
+    counted.push({
+      parent_goal_id: pls.parent_goal_id,
+      leaf_count: pls.leaf_ids.length(),
+      leaf_ids: pls.leaf_ids,
+    })
+  }
+  counted
+}
+
+///|
+fn parse_dot_ints(s : String) -> Array[Int]? {
+  let parts = s.split(".")
+  let out : Array[Int] = []
+  for p in parts {
+    if p.length() == 0 {
+      return None
+    }
+    let mut v = 0
+    for i = 0; i < p.length(); i = i + 1 {
+      let c = p[i].to_int()
+      if c < 48 || c > 57 {
+        return None
+      }
+      v = v * 10 + (c - 48)
+    }
+    out.push(v)
+  }
+  Some(out)
+}
+
+///|
+/// Unsplit parent, or a complete split frontier: at every node the child
+/// indices present (as leaves or as split subtrees) are exactly
+/// 0..n-1 for that node, and no leaf is an ancestor of another leaf.
+/// This covers flat leaves (`'vc.0.0`, `'vc.0.1`) and nested splits
+/// (`'vc.0.21.0`, `'vc.0.21.1.0`, `'vc.0.21.1.1`).
+fn leaf_ids_contiguous(parent : String, leaf_ids : Array[String]) -> Bool {
+  if leaf_ids.length() == 1 && leaf_ids[0] == parent {
+    return true
+  }
+  if leaf_ids.is_empty() {
+    return false
+  }
+  let tuples : Array[Array[Int]] = []
+  for id in leaf_ids {
+    if id == parent || !id.has_prefix(parent + ".") {
+      return false
+    }
+    let suffix = id[(parent.length() + 1):].to_owned()
+    match parse_dot_ints(suffix) {
+      Some(ns) =>
+        if ns.is_empty() {
+          return false
+        } else {
+          tuples.push(ns)
+        }
+      None => return false
+    }
+  }
+  // No leaf may be a strict prefix of another leaf.
+  for i = 0; i < tuples.length(); i = i + 1 {
+    for j = 0; j < tuples.length(); j = j + 1 {
+      if i != j && tuples[j].length() > tuples[i].length() {
+        let mut is_prefix = true
+        for k = 0; k < tuples[i].length(); k = k + 1 {
+          if tuples[j][k] != tuples[i][k] {
+            is_prefix = false
+            break
+          }
+        }
+        if is_prefix {
+          return false
+        }
+      }
+    }
+  }
+  // Every proper prefix node must have child indices exactly 0..n-1.
+  let prefixes : Array[Array[Int]] = []
+  for t in tuples {
+    for plen = 0; plen < t.length(); plen = plen + 1 {
+      let pre : Array[Int] = []
+      for k = 0; k < plen; k = k + 1 {
+        pre.push(t[k])
+      }
+      let mut known = false
+      for p in prefixes {
+        if p.length() == pre.length() {
+          let mut eq = true
+          for k = 0; k < pre.length(); k = k + 1 {
+            if p[k] != pre[k] {
+              eq = false
+              break
+            }
+          }
+          if eq {
+            known = true
+            break
+          }
+        }
+      }
+      if !known {
+        prefixes.push(pre)
+      }
+    }
+  }
+  for pre in prefixes {
+    let children : Array[Int] = []
+    for t in tuples {
+      if t.length() > pre.length() {
+        let mut matches = true
+        for k = 0; k < pre.length(); k = k + 1 {
+          if t[k] != pre[k] {
+            matches = false
+            break
+          }
+        }
+        if matches {
+          let child = t[pre.length()]
+          let mut seen = false
+          for c in children {
+            if c == child {
+              seen = true
+              break
+            }
+          }
+          if !seen {
+            children.push(child)
+          }
+        }
+      }
+    }
+    for v = 0; v < children.length(); v = v + 1 {
+      let mut present = false
+      for c in children {
+        if c == v {
+          present = true
+          break
+        }
+      }
+      if !present {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
 /// Canonical SHA-256 digest binding every field of a `ProofReceipt`.
 pub fn ProofReceipt::canonical_digest(self : ProofReceipt) -> String {
   let sb = StringBuilder(capacity=512)
-  sb.write_string("proof_receipt_v3|")
+  sb.write_string("proof_receipt_v4|")
   write_escaped_field(sb, "pkg", self.package_name)
   write_escaped_field(sb, "cfg", self.package_config_digest)
   write_escaped_field(sb, "target", self.target.to_wire_string())
@@ -399,6 +629,20 @@ pub fn ProofReceipt::canonical_digest(self : ProofReceipt) -> String {
     sb.write_char('(')
     for a in g.assumptions {
       write_escaped_field(sb, "x", a)
+    }
+    sb.write_char(')')
+  }
+  sb.write_string("];leafsets=")
+  sb.write_string(self.parent_leaf_sets.length().to_string())
+  sb.write_char('[')
+  for pls in self.parent_leaf_sets {
+    write_escaped_field(sb, "parent", pls.parent_goal_id)
+    write_escaped_field(sb, "n", pls.leaf_count.to_string())
+    sb.write_string("ids=")
+    sb.write_string(pls.leaf_ids.length().to_string())
+    sb.write_char('(')
+    for lid in pls.leaf_ids {
+      write_escaped_field(sb, "l", lid)
     }
     sb.write_char(')')
   }
@@ -566,9 +810,9 @@ pub fn check_receipt_reuse_allowed(
 ///   generated Why3, and candidate digests
 /// - requires non-empty `contract_digest`, `source_span`, and unique `goal_id`
 ///   on every goal
-/// - verifies `required_symbols`, `expected_goal_ids` (exact leaf or complete
-///   split subgoals), `expected_contract_digests`, `required_dependencies`,
-///   and `required_imported_contracts`
+/// - verifies `required_symbols`, `expected_goal_ids` (compared at parent
+///   goal level; see step 9), `expected_contract_digests`,
+///   `required_dependencies`, and `required_imported_contracts`
 pub fn validate_proof_receipt(
   receipt : ProofReceipt,
   policy : ProofGatePolicy,
@@ -819,6 +1063,105 @@ pub fn validate_proof_receipt(
     )
   }
 
+  // 7c. Recorded complete leaf set per parent (R9-03 second part). The
+  // verifier recomputes the leaf set from the goal records and never
+  // trusts the recorded count: a recorded set must match the goals
+  // exactly, in order, and be either the unsplit parent proved or split
+  // leaves numbered exactly 0..n-1 for its recorded n, every leaf proved.
+  {
+    let expected_sets = derive_parent_leaf_sets(receipt.goals)
+    if receipt.parent_leaf_sets.length() != expected_sets.length() {
+      push_proof_rej(
+        rejections,
+        IncompleteLeafSet,
+        pkg,
+        None,
+        "recorded parent leaf sets do not cover every parent in the goal inventory",
+      )
+    }
+    let seen_parents : Map[String, Bool] = Map([])
+    for pls in receipt.parent_leaf_sets {
+      match seen_parents.get(pls.parent_goal_id) {
+        Some(_) =>
+          push_proof_rej(
+            rejections,
+            IncompleteLeafSet,
+            pkg + "::" + pls.parent_goal_id,
+            None,
+            "duplicate recorded leaf set for parent",
+          )
+        None => seen_parents[pls.parent_goal_id] = true
+      }
+      if pls.leaf_count != pls.leaf_ids.length() {
+        push_proof_rej(
+          rejections,
+          IncompleteLeafSet,
+          pkg + "::" + pls.parent_goal_id,
+          None,
+          "recorded leaf_count does not equal recorded leaf id count",
+        )
+      }
+      let mut expected : ParentLeafSet? = None
+      for es in expected_sets {
+        if es.parent_goal_id == pls.parent_goal_id {
+          expected = Some(es)
+          break
+        }
+      }
+      match expected {
+        None =>
+          push_proof_rej(
+            rejections,
+            IncompleteLeafSet,
+            pkg + "::" + pls.parent_goal_id,
+            None,
+            "recorded leaf set names a parent with no goals in the receipt",
+          )
+        Some(es) => {
+          let mut same = es.leaf_ids.length() == pls.leaf_ids.length()
+          if same {
+            for i = 0; i < es.leaf_ids.length(); i = i + 1 {
+              if es.leaf_ids[i] != pls.leaf_ids[i] {
+                same = false
+                break
+              }
+            }
+          }
+          if !same || pls.leaf_count != es.leaf_ids.length() {
+            push_proof_rej(
+              rejections,
+              IncompleteLeafSet,
+              pkg + "::" + pls.parent_goal_id,
+              None,
+              "recorded leaf set is not the complete ordered leaf set in the goal inventory",
+            )
+          }
+          if !leaf_ids_contiguous(pls.parent_goal_id, pls.leaf_ids) {
+            push_proof_rej(
+              rejections,
+              IncompleteLeafSet,
+              pkg + "::" + pls.parent_goal_id,
+              None,
+              "leaf ids under parent are not the unsplit parent or exactly 0..n-1",
+            )
+          }
+          for g in receipt.goals {
+            if parent_goal_id(g.goal_id) == pls.parent_goal_id &&
+              g.verdict != Proved {
+              push_proof_rej(
+                rejections,
+                IncompleteLeafSet,
+                pkg + "::" + g.goal_id,
+                Some(g.verdict),
+                "leaf under parent is not proved",
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+
   // 8. Required target symbol coverage (catches zero-goal target symbol and unrelated proved sibling)
   for req_sym in policy.required_symbols {
     let total_for_sym = match sym_total.get(req_sym) {
@@ -840,15 +1183,17 @@ pub fn validate_proof_receipt(
     }
   }
 
-  // 9. Strict 1-to-1 exact leaf goal ID set equality (NO prefix matching;
-  // rejects cut split-leaf receipts AND padded receipts with extra bogus goals).
-  let goal_by_id : Map[String, GoalVerdictRecord] = Map([])
-  for g in receipt.goals {
-    if is_nonempty_str(g.goal_id) {
-      goal_by_id[g.goal_id] = g
-    }
-  }
-  let expected_id_set : Map[String, Bool] = Map([])
+  // 9. Parent-goal comparison (R9-03). The prover may prove a top-level
+  // verification condition unsplit (`sym'vc`) or split it into leaves
+  // (`sym'vc.0`, ...); which shape a run takes is not stable, so exact
+  // leaf-set equality makes verification nondeterministic. Compare at
+  // parent level instead: the parent sets of policy and receipt must be
+  // equal, every policy leaf must be covered by a receipt leaf that is
+  // the same goal, a split ancestor, or a split descendant of it, every
+  // receipt leaf must be related to a policy leaf, and every leaf under
+  // a covered parent must be cleanly proved. When both sides split the
+  // same parent, an uncovered policy leaf is a missing leaf and is
+  // rejected; a receipt leaf under an unknown parent is rejected.
   if policy.expected_goal_ids.is_empty() {
     push_proof_rej(
       rejections,
@@ -867,45 +1212,56 @@ pub fn validate_proof_receipt(
           None,
           "policy expected_goal_ids contains an empty goal identifier",
         )
-      } else {
-        expected_id_set[egid] = true
-        match goal_by_id.get(egid) {
-          None =>
+      }
+    }
+    for egid in policy.expected_goal_ids {
+      if !is_nonempty_str(egid) {
+        continue
+      }
+      let mut covered = false
+      for g in receipt.goals {
+        if is_nonempty_str(g.goal_id) && goal_ids_related(g.goal_id, egid) {
+          covered = true
+          let ok_assump = policy.allow_assumptions || g.assumptions.is_empty()
+          if g.verdict != Proved ||
+            !ok_assump ||
+            !is_nonempty_str(g.contract_digest) {
             push_proof_rej(
               rejections,
               MissingExpectedGoalId,
               pkg + "::" + egid,
-              None,
-              "expected exact goal_id missing from receipt",
+              Some(g.verdict),
+              "expected goal_id not cleanly proved in receipt",
             )
-          Some(g) => {
-            let ok_assump = policy.allow_assumptions || g.assumptions.is_empty()
-            if g.verdict != Proved ||
-              !ok_assump ||
-              !is_nonempty_str(g.contract_digest) {
-              push_proof_rej(
-                rejections,
-                MissingExpectedGoalId,
-                pkg + "::" + egid,
-                Some(g.verdict),
-                "expected exact goal_id not cleanly proved in receipt",
-              )
-            }
           }
         }
       }
+      if !covered {
+        push_proof_rej(
+          rejections,
+          MissingExpectedGoalId,
+          pkg + "::" + egid,
+          None,
+          "expected goal_id missing from receipt",
+        )
+      }
     }
     for g in receipt.goals {
-      match expected_id_set.get(g.goal_id) {
-        Some(true) => ()
-        _ =>
-          push_proof_rej(
-            rejections,
-            UnexpectedGoalInReceipt,
-            pkg + "::" + g.goal_id,
-            Some(g.verdict),
-            "receipt contains unexpected goal_id not in policy expected_goal_ids",
-          )
+      let mut related = false
+      for egid in policy.expected_goal_ids {
+        if is_nonempty_str(egid) && goal_ids_related(g.goal_id, egid) {
+          related = true
+          break
+        }
+      }
+      if !related {
+        push_proof_rej(
+          rejections,
+          UnexpectedGoalInReceipt,
+          pkg + "::" + g.goal_id,
+          Some(g.verdict),
+          "receipt contains unexpected goal_id not in policy expected_goal_ids",
+        )
       }
     }
   }
@@ -1018,7 +1374,14 @@ pub fn validate_proof_receipt(
           )
         }
         for egid in req_imp.expected_goal_ids {
-          if !str_array_contains(imp.expected_goal_ids, egid) {
+          let mut covered = false
+          for igid in imp.expected_goal_ids {
+            if goal_ids_related(igid, egid) {
+              covered = true
+              break
+            }
+          }
+          if !covered {
             push_proof_rej(
               rejections,
               ImportedContractMismatch,
@@ -1036,7 +1399,14 @@ pub fn validate_proof_receipt(
           }
         }
         for igid in imp.expected_goal_ids {
-          if !str_array_contains(req_imp.expected_goal_ids, igid) {
+          let mut related = false
+          for egid in req_imp.expected_goal_ids {
+            if goal_ids_related(igid, egid) {
+              related = true
+              break
+            }
+          }
+          if !related {
             push_proof_rej(
               rejections,
               ImportedContractMismatch,
@@ -1095,19 +1465,6 @@ fn find_dep_policy(
   for pair in policies {
     if pair.0 == pkg_name {
       return Some(pair.1)
-    }
-  }
-  None
-}
-
-///|
-fn find_goal_by_id(
-  receipt : ProofReceipt,
-  goal_id : String,
-) -> GoalVerdictRecord? {
-  for g in receipt.goals {
-    if g.goal_id == goal_id {
-      return Some(g)
     }
   }
   None
@@ -1296,11 +1653,13 @@ fn validate_imported_contract(
     )
   }
 
-  // Strict EXACT 1-to-1 leaf goal membership for imported contracts (NO prefix matching):
-  // Every expected goal ID MUST exist by exact equality in the dependency receipt,
-  // match symbol, match exact normalized contract_digest, carry verdict Proved,
-  // and have ZERO assumptions. Conversely, EVERY goal in the dependency receipt for
-  // `imp.symbol` MUST be accounted for in `imp.expected_goal_ids`.
+  // Parent-goal membership for imported contracts (R9-03, same rule as
+  // step 9 in `validate_proof_receipt`): every expected goal ID must be
+  // covered by a dependency-receipt goal that is the same goal, a split
+  // ancestor, or a split descendant of it, matches symbol, matches the
+  // exact normalized contract_digest, carries verdict Proved, and has
+  // ZERO assumptions. Conversely, EVERY goal in the dependency receipt
+  // for `imp.symbol` must be related to `imp.expected_goal_ids`.
   for egid in imp.expected_goal_ids {
     if !is_nonempty_str(egid) {
       push_proof_rej(
@@ -1319,24 +1678,13 @@ fn validate_imported_contract(
       )
       continue
     }
-    match find_goal_by_id(dep_rec, egid) {
-      None => {
-        push_proof_rej(
-          out_rejections,
-          MissingExpectedGoalId,
-          subject + "::" + egid,
-          None,
-          "expected exact goal_id for imported contract not found in dependency receipt",
-        )
-        push_proof_rej(
-          out_rejections,
-          DependencyContractNotDischarged,
-          subject + "::" + egid,
-          None,
-          "imported contract goal missing from dependency receipt",
-        )
+    let mut found_related = false
+    for g in dep_rec.goals {
+      if !goal_ids_related(g.goal_id, egid) {
+        continue
       }
-      Some(g) => {
+      found_related = true
+      {
         if g.symbol != imp.symbol {
           push_proof_rej(
             out_rejections,
@@ -1402,13 +1750,36 @@ fn validate_imported_contract(
         }
       }
     }
+    if !found_related {
+      push_proof_rej(
+        out_rejections,
+        MissingExpectedGoalId,
+        subject + "::" + egid,
+        None,
+        "expected goal_id for imported contract not found in dependency receipt",
+      )
+      push_proof_rej(
+        out_rejections,
+        DependencyContractNotDischarged,
+        subject + "::" + egid,
+        None,
+        "imported contract goal missing from dependency receipt",
+      )
+    }
   }
 
   // Reverse completeness check: EVERY goal in dep_rec for `imp.symbol` must be
-  // explicitly listed in `imp.expected_goal_ids` and cleanly proved with matching contract digest.
+  // related to `imp.expected_goal_ids` and cleanly proved with matching contract digest.
   for g in dep_rec.goals {
     if g.symbol == imp.symbol {
-      if !str_array_contains(imp.expected_goal_ids, g.goal_id) {
+      let mut related_expected = false
+      for egid in imp.expected_goal_ids {
+        if goal_ids_related(g.goal_id, egid) {
+          related_expected = true
+          break
+        }
+      }
+      if !related_expected {
         push_proof_rej(
           out_rejections,
           MissingExpectedGoalId,

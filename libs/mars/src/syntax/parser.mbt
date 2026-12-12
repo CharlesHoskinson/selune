@@ -14,9 +14,10 @@
 priv struct Parser {
   file : String
   tokens : Array[Token]
-  mut pos : Int
+  mut pos : Int32
   diags : Array[Diagnostic]
   mut cur_block_id : String
+  mut lang_version : String
 }
 
 ///|
@@ -25,7 +26,26 @@ fn Parser::new(
   tokens : Array[Token],
   lex_diags : Array[Diagnostic],
 ) -> Parser {
-  { file, tokens, pos: 0, diags: lex_diags.copy(), cur_block_id: "" }
+  {
+    file,
+    tokens,
+    pos: 0,
+    diags: lex_diags.copy(),
+    cur_block_id: "",
+    lang_version: "1.0",
+  }
+}
+
+///|
+fn Parser::require_11(self : Parser, construct : String, span : Span) -> Unit {
+  if self.lang_version != "1.1" {
+    self.error(
+      "MARS-E070",
+      "construct '\{construct}' requires mars 1.1; if '\{construct}' was meant as an identifier, rename it",
+      span,
+      "Move the declaring module to `mars 1.1` or rename the identifier.",
+    )
+  }
 }
 
 ///|
@@ -253,7 +273,11 @@ fn Parser::expect_nat(self : Parser) -> String? {
 }
 
 ///|
-fn Parser::expect_punct(self : Parser, expected : TokenKind, sym : String) -> Bool {
+fn Parser::expect_punct(
+  self : Parser,
+  expected : TokenKind,
+  sym : String,
+) -> Bool {
   if self.peek().kind == expected {
     ignore(self.advance())
     true
@@ -283,7 +307,7 @@ fn Parser::parse_artifact(self : Parser) -> ArtifactRef? {
     Some(d) => d
     None => return None
   }
-  Some({ path, sha256: sha, span: sp })
+  Some({ path, sha256: sha, span: sp, })
 }
 
 ///|
@@ -456,6 +480,34 @@ fn Parser::parse_directive(self : Parser) -> Directive? {
         alias_name,
         target_path: art.path,
         sha256: art.sha256,
+        identities_path: "",
+        identities_sha256: "",
+        selectors: [],
+        span: sp,
+      })
+    }
+    Word("toolchain") => {
+      ignore(self.advance())
+      self.require_11("toolchain", sp)
+      if !self.expect_word("lean") {
+        self.skip_to_eol()
+        self.skip_newlines()
+        return None
+      }
+      let tc = match self.expect_string("lean toolchain") {
+        Some(s) => s
+        None => {
+          self.skip_to_eol()
+          self.skip_newlines()
+          return None
+        }
+      }
+      self.expect_eol("toolchain directive")
+      Some({
+        kind: "toolchain",
+        alias_name: "lean",
+        target_path: tc,
+        sha256: "",
         identities_path: "",
         identities_sha256: "",
         selectors: [],
@@ -768,21 +820,42 @@ fn Parser::parse_common_or_shared_field(
     Ext(ext_key) => {
       ignore(self.advance())
       match self.expect_string("extension value") {
-        Some(v) => Some({ key: ext_key, raw_args: [v], raw_tokens: [], token_kinds: [], span: sp })
+        Some(v) =>
+          Some({
+            key: ext_key,
+            raw_args: [v],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
     Word("note") => {
       ignore(self.advance())
       match self.expect_string("note") {
-        Some(v) => Some({ key: "note", raw_args: [v], raw_tokens: [], token_kinds: [], span: sp })
+        Some(v) =>
+          Some({
+            key: "note",
+            raw_args: [v],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
     Word("trace") if allow_trace => {
       ignore(self.advance())
       match self.expect_string("trace") {
-        Some(v) => Some({ key: "trace", raw_args: [v], raw_tokens: [], token_kinds: [], span: sp })
+        Some(v) =>
+          Some({
+            key: "trace",
+            raw_args: [v],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
@@ -839,16 +912,30 @@ fn Parser::parse_common_or_shared_field(
         })
       } else {
         match self.expect_string("pin value") {
-          Some(v) => Some({ key: "pin", raw_args: [first_id, v], raw_tokens: [], token_kinds: [], span: sp })
+          Some(v) =>
+            Some({
+              key: "pin",
+              raw_args: [first_id, v],
+              raw_tokens: [],
+              token_kinds: [],
+              span: sp,
+            })
           None => None
         }
       }
     }
     Word("also-read") if allow_trace => {
       ignore(self.advance())
-      match (self.expect_id("also-read"), self.expect_string("also-read value")) {
+      match
+        (self.expect_id("also-read"), self.expect_string("also-read value")) {
         (Some(id), Some(v)) =>
-          Some({ key: "also-read", raw_args: [id, v], raw_tokens: [], token_kinds: [], span: sp })
+          Some({
+            key: "also-read",
+            raw_args: [id, v],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         _ => None
       }
     }
@@ -867,11 +954,23 @@ fn Parser::parse_common_or_shared_field(
             Some(d) => d
             None => return None
           }
-          Some({ key: "covers", raw_args: [uid, "digest", dig], raw_tokens: [], token_kinds: [], span: sp })
+          Some({
+            key: "covers",
+            raw_args: [uid, "digest", dig],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         }
         _ => {
           let ids = self.parse_ids()
-          Some({ key: "covers", raw_args: ids, raw_tokens: [], token_kinds: [], span: sp })
+          Some({
+            key: "covers",
+            raw_args: ids,
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         }
       }
     }
@@ -888,14 +987,32 @@ fn Parser::parse_common_or_shared_field(
         Some(t) => t
         None => return None
       }
-      Some({ key: "subject", raw_args: [name, ty], raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "subject",
+        raw_args: [name, ty],
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("error") if allow_error => {
       ignore(self.advance())
       if self.match_word("exact") {
-        Some({ key: "error", raw_args: ["exact"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "error",
+          raw_args: ["exact"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("negligible") {
-        Some({ key: "error", raw_args: ["negligible"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "error",
+          raw_args: ["negligible"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("bounded") {
         let bound_term = match self.expect_term("error bound") {
           Some(t) => t
@@ -940,30 +1057,68 @@ fn Parser::parse_common_or_shared_field(
     }
     Word("checks") if allow_model => {
       ignore(self.advance())
-      Some({ key: "checks", raw_args: self.parse_ids(), raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "checks",
+        raw_args: self.parse_ids(),
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("witness") if allow_model => {
       ignore(self.advance())
       match self.expect_id("witness") {
-        Some(id) => Some({ key: "witness", raw_args: [id], raw_tokens: [], token_kinds: [], span: sp })
+        Some(id) =>
+          Some({
+            key: "witness",
+            raw_args: [id],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
     Word("state-constraint") if allow_model => {
       ignore(self.advance())
       match self.expect_id("state-constraint") {
-        Some(id) => Some({ key: "state-constraint", raw_args: [id], raw_tokens: [], token_kinds: [], span: sp })
+        Some(id) =>
+          Some({
+            key: "state-constraint",
+            raw_args: [id],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
     Word("mode") if allow_model => {
       ignore(self.advance())
       if self.match_word("bounded") {
-        Some({ key: "mode", raw_args: ["bounded"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "mode",
+          raw_args: ["bounded"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("exhaustive") {
-        Some({ key: "mode", raw_args: ["exhaustive"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "mode",
+          raw_args: ["exhaustive"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("simulation") {
-        Some({ key: "mode", raw_args: ["simulation"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "mode",
+          raw_args: ["simulation"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else {
         let bad = self.peek()
         self.error(
@@ -977,7 +1132,13 @@ fn Parser::parse_common_or_shared_field(
     }
     Word("bounds") if allow_model => {
       ignore(self.advance())
-      Some({ key: "bounds", raw_args: self.parse_bounds(), raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "bounds",
+        raw_args: self.parse_bounds(),
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     _ => None
   }
@@ -995,14 +1156,39 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
     Word("status") => {
       ignore(self.advance())
       if self.match_word("open") {
-        Some({ key: "status", raw_args: ["open"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "status",
+          raw_args: ["open"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("signature") {
-        Some({ key: "status", raw_args: ["signature"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "status",
+          raw_args: ["signature"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("stubbed") {
-        Some({ key: "status", raw_args: ["stubbed"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "status",
+          raw_args: ["stubbed"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("blocked") {
         match self.expect_string("blocked reason") {
-          Some(r) => Some({ key: "status", raw_args: ["blocked", r], raw_tokens: [], token_kinds: [], span: sp })
+          Some(r) =>
+            Some({
+              key: "status",
+              raw_args: ["blocked", r],
+              raw_tokens: [],
+              token_kinds: [],
+              span: sp,
+            })
           None => None
         }
       } else {
@@ -1019,11 +1205,29 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
     Word("priority") => {
       ignore(self.advance())
       if self.match_word("MUST") {
-        Some({ key: "priority", raw_args: ["MUST"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "priority",
+          raw_args: ["MUST"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("SHOULD") {
-        Some({ key: "priority", raw_args: ["SHOULD"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "priority",
+          raw_args: ["SHOULD"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("MAY") {
-        Some({ key: "priority", raw_args: ["MAY"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "priority",
+          raw_args: ["MAY"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else {
         let bad = self.peek()
         self.error(
@@ -1038,7 +1242,13 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
     Word("role") => {
       ignore(self.advance())
       if self.expect_word("gap") {
-        Some({ key: "role", raw_args: ["gap"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "role",
+          raw_args: ["gap"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else {
         None
       }
@@ -1046,10 +1256,23 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
     Word("owner") => {
       ignore(self.advance())
       if self.match_word("unset") {
-        Some({ key: "owner", raw_args: ["unset"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "owner",
+          raw_args: ["unset"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else {
         match self.expect_string("owner") {
-          Some(o) => Some({ key: "owner", raw_args: [o], raw_tokens: [], token_kinds: [], span: sp })
+          Some(o) =>
+            Some({
+              key: "owner",
+              raw_args: [o],
+              raw_tokens: [],
+              token_kinds: [],
+              span: sp,
+            })
           None => None
         }
       }
@@ -1057,12 +1280,24 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
     Word("due") => {
       ignore(self.advance())
       if self.match_word("unset") {
-        Some({ key: "due", raw_args: ["unset"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "due",
+          raw_args: ["unset"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else {
         match self.peek().kind {
           Date(d) => {
             ignore(self.advance())
-            Some({ key: "due", raw_args: [d], raw_tokens: [], token_kinds: [], span: sp })
+            Some({
+              key: "due",
+              raw_args: [d],
+              raw_tokens: [],
+              token_kinds: [],
+              span: sp,
+            })
           }
           _ => {
             let bad = self.peek()
@@ -1080,9 +1315,21 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
     Word("scope") => {
       ignore(self.advance())
       if self.match_word("model") {
-        Some({ key: "scope", raw_args: ["model"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "scope",
+          raw_args: ["model"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("implementation") {
-        Some({ key: "scope", raw_args: ["implementation"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "scope",
+          raw_args: ["implementation"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else {
         let bad = self.peek()
         self.error(
@@ -1097,13 +1344,37 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
     Word("grade") => {
       ignore(self.advance())
       if self.match_word("KNOWN") {
-        Some({ key: "grade", raw_args: ["KNOWN"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "grade",
+          raw_args: ["KNOWN"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("NEW-ROUTINE") {
-        Some({ key: "grade", raw_args: ["NEW-ROUTINE"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "grade",
+          raw_args: ["NEW-ROUTINE"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("NEW-PLAUSIBLE") {
-        Some({ key: "grade", raw_args: ["NEW-PLAUSIBLE"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "grade",
+          raw_args: ["NEW-PLAUSIBLE"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("OPEN-HARD") {
-        Some({ key: "grade", raw_args: ["OPEN-HARD"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "grade",
+          raw_args: ["OPEN-HARD"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else {
         let bad = self.peek()
         self.error(
@@ -1118,23 +1389,47 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
     Word("fidelity") => {
       ignore(self.advance())
       if self.match_word("exact") {
-        Some({ key: "fidelity", raw_args: ["exact"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "fidelity",
+          raw_args: ["exact"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("equivalent") {
         match self.expect_string("fidelity reason") {
           Some(s) =>
-            Some({ key: "fidelity", raw_args: ["equivalent", s], raw_tokens: [], token_kinds: [], span: sp })
+            Some({
+              key: "fidelity",
+              raw_args: ["equivalent", s],
+              raw_tokens: [],
+              token_kinds: [],
+              span: sp,
+            })
           None => None
         }
       } else if self.match_word("strengthened") {
         match self.expect_string("fidelity reason") {
           Some(s) =>
-            Some({ key: "fidelity", raw_args: ["strengthened", s], raw_tokens: [], token_kinds: [], span: sp })
+            Some({
+              key: "fidelity",
+              raw_args: ["strengthened", s],
+              raw_tokens: [],
+              token_kinds: [],
+              span: sp,
+            })
           None => None
         }
       } else if self.match_word("weakened") {
         match self.expect_string("fidelity reason") {
           Some(s) =>
-            Some({ key: "fidelity", raw_args: ["weakened", s], raw_tokens: [], token_kinds: [], span: sp })
+            Some({
+              key: "fidelity",
+              raw_args: ["weakened", s],
+              raw_tokens: [],
+              token_kinds: [],
+              span: sp,
+            })
           None => None
         }
       } else {
@@ -1150,11 +1445,97 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
     }
     Word("GIVEN") => {
       ignore(self.advance())
-      Some({ key: "GIVEN", raw_args: self.parse_ids(), raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "GIVEN",
+        raw_args: self.parse_ids(),
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("USES") => {
       ignore(self.advance())
-      Some({ key: "USES", raw_args: self.parse_ids(), raw_tokens: [], token_kinds: [], span: sp })
+      if self.match_word("ANY") {
+        self.require_11("USES ANY", sp)
+        let members = self.parse_ids()
+        if members.length() < 2 {
+          self.error(
+            "E_PARSE_USES_ANY", "USES ANY requires at least two distinct members",
+            sp, "Use `USES ANY A, B` with at least two members.",
+          )
+        }
+        Some({
+          key: "USES_ANY",
+          raw_args: members,
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
+      } else {
+        Some({
+          key: "USES",
+          raw_args: self.parse_ids(),
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
+      }
+    }
+    Word("universes") => {
+      ignore(self.advance())
+      self.require_11("universes", sp)
+      Some({
+        key: "universes",
+        raw_args: self.parse_ids(),
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
+    }
+    Word("sanity") => {
+      ignore(self.advance())
+      self.require_11("sanity", sp)
+      let sname = match self.expect_id("sanity name") {
+        Some(i) => i
+        None => return None
+      }
+      if !self.expect_punct(Colon, ":") {
+        return None
+      }
+      let prop = match self.expect_term("sanity proposition") {
+        Some(t) => t
+        None => return None
+      }
+      if self.match_word("proof") {
+        if !self.expect_word("lean") {
+          return None
+        }
+        match self.expect_term("sanity proof declaration") {
+          Some(d) =>
+            Some({
+              key: "sanity",
+              raw_args: [sname, prop, "lean", d],
+              raw_tokens: [],
+              token_kinds: [],
+              span: sp,
+            })
+          None => None
+        }
+      } else if self.match_word("by") {
+        self.error(
+          "E_PARSE_SANITY_TACTIC", "sanity binding must name a Lean declaration; a tactic is a syntax error",
+          sp, "Use `sanity NAME : `prop` proof lean `Decl``.",
+        )
+        None
+      } else {
+        Some({
+          key: "sanity",
+          raw_args: [sname, prop],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
+      }
     }
     Word("rebinds") => {
       ignore(self.advance())
@@ -1165,15 +1546,29 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
       if !self.expect_word("to") {
         return None
       }
-      let dst_id = match self.expect_id("rebinds target") {
-        Some(i) => i
-        None => return None
+      let dst_id = match self.peek().kind {
+        Term(t) => {
+          ignore(self.advance())
+          self.require_11("rebinds to term", sp)
+          t
+        }
+        _ =>
+          match self.expect_id("rebinds target") {
+            Some(i) => i
+            None => return None
+          }
       }
       let reason = match self.expect_string("rebinds reason") {
         Some(r) => r
         None => return None
       }
-      Some({ key: "rebinds", raw_args: [src_id, dst_id, reason], raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "rebinds",
+        raw_args: [src_id, dst_id, reason],
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("FOR") => {
       ignore(self.advance())
@@ -1259,7 +1654,13 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
         )
         return None
       }
-      Some({ key: "FOR", raw_args: args, raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "FOR",
+        raw_args: args,
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("WHERE") => {
       ignore(self.advance())
@@ -1274,7 +1675,13 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
         Some(t) => t
         None => return None
       }
-      Some({ key: "WHERE", raw_args: [name, term], raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "WHERE",
+        raw_args: [name, term],
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("THE") => {
       ignore(self.advance())
@@ -1381,7 +1788,13 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
         )
         return None
       }
-      Some({ key: "THE", raw_args: args, raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "THE",
+        raw_args: args,
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("FIELD") => {
       ignore(self.advance())
@@ -1396,7 +1809,13 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
         Some(t) => t
         None => return None
       }
-      Some({ key: "FIELD", raw_args: [lhs, rhs], raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "FIELD",
+        raw_args: [lhs, rhs],
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("LAW") => {
       ignore(self.advance())
@@ -1411,7 +1830,13 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
         Some(t) => t
         None => return None
       }
-      Some({ key: "LAW", raw_args: [lhs, rhs], raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "LAW",
+        raw_args: [lhs, rhs],
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("USING") => {
       ignore(self.advance())
@@ -1427,14 +1852,32 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
         self.parse_ids()
       }
       ignore(self.expect_punct(RBrace, "}"))
-      Some({ key: "USING", raw_args: ids, raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "USING",
+        raw_args: ids,
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("BY") => {
       ignore(self.advance())
       if self.match_word("KERNEL") {
-        Some({ key: "BY", raw_args: ["KERNEL"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "BY",
+          raw_args: ["KERNEL"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("COMPILER") {
-        Some({ key: "BY", raw_args: ["COMPILER"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "BY",
+          raw_args: ["COMPILER"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("CHECKER") {
         let checker_t = match self.expect_term("CHECKER term") {
           Some(t) => t
@@ -1463,7 +1906,9 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
         }
         Some({
           key: "BY",
-          raw_args: ["CHECKER", checker_t, "SOUND", sound_t, "ON", on_path, "SHA256", sha],
+          raw_args: [
+            "CHECKER", checker_t, "SOUND", sound_t, "ON", on_path, "SHA256", sha,
+          ],
           raw_tokens: [],
           token_kinds: [],
           span: sp,
@@ -1482,22 +1927,57 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
     Word("conclusion") => {
       ignore(self.advance())
       match self.expect_term("conclusion") {
-        Some(t) => Some({ key: "conclusion", raw_args: [t], raw_tokens: [], token_kinds: [], span: sp })
+        Some(t) =>
+          Some({
+            key: "conclusion",
+            raw_args: [t],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
     Word("intent") => {
       ignore(self.advance())
       match self.expect_string("intent") {
-        Some(s) => Some({ key: "intent", raw_args: [s], raw_tokens: [], token_kinds: [], span: sp })
+        Some(s) =>
+          Some({
+            key: "intent",
+            raw_args: [s],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
     Word("proof") => {
       ignore(self.advance())
+      let direction = if self.match_word("PROVE") {
+        "PROVE"
+      } else if self.match_word("REFUTE") {
+        "REFUTE"
+      } else {
+        ""
+      }
+      if direction != "" {
+        self.require_11("proof direction", sp)
+      }
       if self.match_word("lean") {
         match self.expect_term("lean proof") {
-          Some(t) => Some({ key: "proof", raw_args: ["lean", t], raw_tokens: [], token_kinds: [], span: sp })
+          Some(t) =>
+            Some({
+              key: "proof",
+              raw_args: if direction == "" {
+                ["lean", t]
+              } else {
+                [direction, "lean", t]
+              },
+              raw_tokens: [],
+              token_kinds: [],
+              span: sp,
+            })
           None => None
         }
       } else if self.match_word("veil") {
@@ -1547,12 +2027,25 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
     }
     Word("trust") => {
       ignore(self.advance())
-      Some({ key: "trust", raw_args: self.parse_ids(), raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "trust",
+        raw_args: self.parse_ids(),
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("witness") => {
       ignore(self.advance())
       match self.expect_term("witness") {
-        Some(t) => Some({ key: "witness", raw_args: [t], raw_tokens: [], token_kinds: [], span: sp })
+        Some(t) =>
+          Some({
+            key: "witness",
+            raw_args: [t],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
@@ -1566,19 +2059,39 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
         Some(t) => t
         None => return None
       }
-      Some({ key: "drop", raw_args: [prem, term], raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "drop",
+        raw_args: [prem, term],
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("trivial") => {
       ignore(self.advance())
       match self.expect_string("trivial reason") {
-        Some(s) => Some({ key: "trivial", raw_args: [s], raw_tokens: [], token_kinds: [], span: sp })
+        Some(s) =>
+          Some({
+            key: "trivial",
+            raw_args: [s],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
     Word("waiver") => {
       ignore(self.advance())
       match self.expect_id("waiver") {
-        Some(w) => Some({ key: "waiver", raw_args: [w], raw_tokens: [], token_kinds: [], span: sp })
+        Some(w) =>
+          Some({
+            key: "waiver",
+            raw_args: [w],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
@@ -1587,12 +2100,24 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
       match self.peek().kind {
         StringLit(s) => {
           ignore(self.advance())
-          Some({ key: "gap-waiver", raw_args: [s], raw_tokens: [], token_kinds: [], span: sp })
+          Some({
+            key: "gap-waiver",
+            raw_args: [s],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         }
         _ =>
           match self.expect_id("gap-waiver") {
             Some(w) =>
-              Some({ key: "gap-waiver", raw_args: [w], raw_tokens: [], token_kinds: [], span: sp })
+              Some({
+                key: "gap-waiver",
+                raw_args: [w],
+                raw_tokens: [],
+                token_kinds: [],
+                span: sp,
+              })
             None => None
           }
       }
@@ -1702,15 +2227,54 @@ fn Parser::parse_statement_field(self : Parser) -> FieldEntry? {
     Word("lean") => {
       ignore(self.advance())
       match self.expect_term("lean statement") {
-        Some(t) => Some({ key: "lean", raw_args: [t], raw_tokens: [], token_kinds: [], span: sp })
+        Some(t) =>
+          Some({
+            key: "lean",
+            raw_args: [t],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
+    Word("universes") => {
+      ignore(self.advance())
+      self.require_11("universes", sp)
+      Some({
+        key: "universes",
+        raw_args: self.parse_ids(),
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
+    }
     Word("proof") => {
       ignore(self.advance())
+      let direction = if self.match_word("PROVE") {
+        "PROVE"
+      } else if self.match_word("REFUTE") {
+        "REFUTE"
+      } else {
+        ""
+      }
+      if direction != "" {
+        self.require_11("proof direction", sp)
+      }
       if self.match_word("lean") {
         match self.expect_term("lean proof") {
-          Some(t) => Some({ key: "proof", raw_args: ["lean", t], raw_tokens: [], token_kinds: [], span: sp })
+          Some(t) =>
+            Some({
+              key: "proof",
+              raw_args: if direction == "" {
+                ["lean", t]
+              } else {
+                [direction, "lean", t]
+              },
+              raw_tokens: [],
+              token_kinds: [],
+              span: sp,
+            })
           None => None
         }
       } else {
@@ -1734,12 +2298,25 @@ fn Parser::parse_statement_field(self : Parser) -> FieldEntry? {
     }
     Word("trust") => {
       ignore(self.advance())
-      Some({ key: "trust", raw_args: self.parse_ids(), raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "trust",
+        raw_args: self.parse_ids(),
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("witness") => {
       ignore(self.advance())
       match self.expect_term("witness") {
-        Some(t) => Some({ key: "witness", raw_args: [t], raw_tokens: [], token_kinds: [], span: sp })
+        Some(t) =>
+          Some({
+            key: "witness",
+            raw_args: [t],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
@@ -1753,7 +2330,13 @@ fn Parser::parse_statement_field(self : Parser) -> FieldEntry? {
         Some(t) => t
         None => return None
       }
-      Some({ key: "drop", raw_args: [prem, term], raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "drop",
+        raw_args: [prem, term],
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     _ => {
       self.error(
@@ -1803,12 +2386,25 @@ fn Parser::parse_assumption_field(self : Parser) -> FieldEntry? {
         Some(t) => t
         None => return None
       }
-      Some({ key: "cites", raw_args: [work, ver, thm, prop], raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "cites",
+        raw_args: [work, ver, thm, prop],
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("instantiation") => {
       ignore(self.advance())
       match self.expect_id("instantiation") {
-        Some(id) => Some({ key: "instantiation", raw_args: [id], raw_tokens: [], token_kinds: [], span: sp })
+        Some(id) =>
+          Some({
+            key: "instantiation",
+            raw_args: [id],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
@@ -1835,7 +2431,13 @@ fn Parser::parse_trust_field(self : Parser) -> FieldEntry? {
   match tok.kind {
     Word("admits") => {
       ignore(self.advance())
-      Some({ key: "admits", raw_args: self.parse_ids(), raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "admits",
+        raw_args: self.parse_ids(),
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("smt") => {
       ignore(self.advance())
@@ -1848,9 +2450,21 @@ fn Parser::parse_trust_field(self : Parser) -> FieldEntry? {
         None => return None
       }
       if self.match_word("trusted") {
-        Some({ key: "smt", raw_args: [solver, ver, "trusted"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "smt",
+          raw_args: [solver, ver, "trusted"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else if self.match_word("replayed") {
-        Some({ key: "smt", raw_args: [solver, ver, "replayed"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "smt",
+          raw_args: [solver, ver, "replayed"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else {
         let bad = self.peek()
         self.error(
@@ -1879,12 +2493,24 @@ fn Parser::parse_trust_field(self : Parser) -> FieldEntry? {
       for b in self.parse_bounds() {
         args.push(b)
       }
-      Some({ key: "model-checker", raw_args: args, raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "model-checker",
+        raw_args: args,
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("compiler") => {
       ignore(self.advance())
       if self.expect_word("native_decide") {
-        Some({ key: "compiler", raw_args: ["native_decide"], raw_tokens: [], token_kinds: [], span: sp })
+        Some({
+          key: "compiler",
+          raw_args: ["native_decide"],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
       } else {
         None
       }
@@ -1892,7 +2518,14 @@ fn Parser::parse_trust_field(self : Parser) -> FieldEntry? {
     Word("axiom") => {
       ignore(self.advance())
       match self.expect_term("axiom") {
-        Some(t) => Some({ key: "axiom", raw_args: [t], raw_tokens: [], token_kinds: [], span: sp })
+        Some(t) =>
+          Some({
+            key: "axiom",
+            raw_args: [t],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
@@ -1904,7 +2537,14 @@ fn Parser::parse_trust_field(self : Parser) -> FieldEntry? {
         self.match_word("partial") {
         let fk = self.tokens[self.pos - 1].lexeme
         match self.expect_term("flag target") {
-          Some(t) => Some({ key: "flag", raw_args: [fk, t], raw_tokens: [], token_kinds: [], span: sp })
+          Some(t) =>
+            Some({
+              key: "flag",
+              raw_args: [fk, t],
+              raw_tokens: [],
+              token_kinds: [],
+              span: sp,
+            })
           None => None
         }
       } else {
@@ -1978,7 +2618,13 @@ fn Parser::parse_constants_field(self : Parser) -> FieldEntry? {
           break
         }
       }
-      Some({ key: "math", raw_args: nums, raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "math",
+        raw_args: nums,
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     _ => {
       self.error(
@@ -2005,21 +2651,42 @@ fn Parser::parse_quint_field(self : Parser) -> FieldEntry? {
       let k = tok.lexeme
       ignore(self.advance())
       match self.parse_artifact() {
-        Some(art) => Some({ key: k, raw_args: [art.path, art.sha256], raw_tokens: [], token_kinds: [], span: sp })
+        Some(art) =>
+          Some({
+            key: k,
+            raw_args: [art.path, art.sha256],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
     Word("main") => {
       ignore(self.advance())
       match self.expect_id("quint main module") {
-        Some(m) => Some({ key: "main", raw_args: [m], raw_tokens: [], token_kinds: [], span: sp })
+        Some(m) =>
+          Some({
+            key: "main",
+            raw_args: [m],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
     Word("version") => {
       ignore(self.advance())
       match self.expect_string("quint version") {
-        Some(v) => Some({ key: "version", raw_args: [v], raw_tokens: [], token_kinds: [], span: sp })
+        Some(v) =>
+          Some({
+            key: "version",
+            raw_args: [v],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
@@ -2027,7 +2694,13 @@ fn Parser::parse_quint_field(self : Parser) -> FieldEntry? {
       ignore(self.advance())
       match (self.expect_id("invariant"), self.expect_id("requirement")) {
         (Some(inv), Some(req)) =>
-          Some({ key: "models", raw_args: [inv, req], raw_tokens: [], token_kinds: [], span: sp })
+          Some({
+            key: "models",
+            raw_args: [inv, req],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         _ => None
       }
     }
@@ -2044,7 +2717,13 @@ fn Parser::parse_quint_field(self : Parser) -> FieldEntry? {
       for m in self.parse_ids() {
         args.push(m)
       }
-      Some({ key: "conjunction", raw_args: args, raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "conjunction",
+        raw_args: args,
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("mutant") => {
       ignore(self.advance())
@@ -2084,7 +2763,13 @@ fn Parser::parse_quint_field(self : Parser) -> FieldEntry? {
       for inv in self.parse_ids() {
         args.push(inv)
       }
-      Some({ key: "mutant", raw_args: args, raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "mutant",
+        raw_args: args,
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     _ => {
       self.error(
@@ -2119,11 +2804,23 @@ fn Parser::parse_evidence_field(self : Parser) -> FieldEntry? {
           k == "conformance" ||
           is_impl_proof_lane_word(k) => {
           ignore(self.advance())
-          Some({ key: "kind", raw_args: [k], raw_tokens: [], token_kinds: [], span: sp })
+          Some({
+            key: "kind",
+            raw_args: [k],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         }
         Ext(ext_k) => {
           ignore(self.advance())
-          Some({ key: "kind", raw_args: [ext_k], raw_tokens: [], token_kinds: [], span: sp })
+          Some({
+            key: "kind",
+            raw_args: [ext_k],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         }
         _ => {
           let bad = self.peek()
@@ -2164,13 +2861,26 @@ fn Parser::parse_evidence_field(self : Parser) -> FieldEntry? {
     Word("tool") => {
       ignore(self.advance())
       match self.expect_id("tool") {
-        Some(t) => Some({ key: "tool", raw_args: [t], raw_tokens: [], token_kinds: [], span: sp })
+        Some(t) =>
+          Some({
+            key: "tool",
+            raw_args: [t],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
     Word("backs") => {
       ignore(self.advance())
-      Some({ key: "backs", raw_args: self.parse_ids(), raw_tokens: [], token_kinds: [], span: sp })
+      Some({
+        key: "backs",
+        raw_args: self.parse_ids(),
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     Word("file") => {
       ignore(self.advance())
@@ -2185,7 +2895,13 @@ fn Parser::parse_evidence_field(self : Parser) -> FieldEntry? {
             )
             None
           } else {
-            Some({ key: "file", raw_args: [art.path, art.sha256], raw_tokens: [], token_kinds: [], span: sp })
+            Some({
+              key: "file",
+              raw_args: [art.path, art.sha256],
+              raw_tokens: [],
+              token_kinds: [],
+              span: sp,
+            })
           }
         None => None
       }
@@ -2214,7 +2930,14 @@ fn Parser::parse_evidence_field(self : Parser) -> FieldEntry? {
     Word("refutes") => {
       ignore(self.advance())
       match self.expect_id("refutes target") {
-        Some(id) => Some({ key: "refutes", raw_args: [id], raw_tokens: [], token_kinds: [], span: sp })
+        Some(id) =>
+          Some({
+            key: "refutes",
+            raw_args: [id],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
@@ -2222,7 +2945,13 @@ fn Parser::parse_evidence_field(self : Parser) -> FieldEntry? {
       ignore(self.advance())
       match self.parse_artifact() {
         Some(art) =>
-          Some({ key: "itf", raw_args: [art.path, art.sha256], raw_tokens: [], token_kinds: [], span: sp })
+          Some({
+            key: "itf",
+            raw_args: [art.path, art.sha256],
+            raw_tokens: [],
+            token_kinds: [],
+            span: sp,
+          })
         None => None
       }
     }
@@ -2277,9 +3006,30 @@ fn Parser::parse_policy_field(self : Parser) -> FieldEntry? {
   match tok.kind {
     Word("THE") => {
       ignore(self.advance())
-      if !self.expect_word("MODULE") ||
-        !self.expect_word("SHALL") ||
-        !self.expect_word("NOT") {
+      if !self.expect_word("MODULE") || !self.expect_word("SHALL") {
+        return None
+      }
+      if self.peek().kind is Word("DEPEND") {
+        ignore(self.advance())
+        if !self.expect_word("ONLY") || !self.expect_word("ON") {
+          return None
+        }
+        self.require_11("DEPEND ONLY ON", sp)
+        let names = self.parse_ids()
+        let args : Array[String] = ["MODULE", "SHALL", "DEPEND", "ONLY", "ON"]
+        for n in names {
+          args.push(n)
+        }
+        args.push("form:policy")
+        return Some({
+          key: "THE",
+          raw_args: args,
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
+      }
+      if !self.expect_word("NOT") {
         return None
       }
       if self.match_word("USE") {
@@ -2299,12 +3049,7 @@ fn Parser::parse_policy_field(self : Parser) -> FieldEntry? {
           Some({
             key: "THE",
             raw_args: [
-              "MODULE",
-              "SHALL",
-              "NOT",
-              "DECLARE",
-              "axioms",
-              "form:policy",
+              "MODULE", "SHALL", "NOT", "DECLARE", "axioms", "form:policy",
             ],
             raw_tokens: [],
             token_kinds: [],
@@ -2322,13 +3067,7 @@ fn Parser::parse_policy_field(self : Parser) -> FieldEntry? {
             Some({
               key: "THE",
               raw_args: [
-                "MODULE",
-                "SHALL",
-                "NOT",
-                "DEPEND",
-                "ON",
-                t,
-                "form:policy",
+                "MODULE", "SHALL", "NOT", "DEPEND", "ON", t, "form:policy",
               ],
               raw_tokens: [],
               token_kinds: [],
@@ -2362,8 +3101,8 @@ fn Parser::parse_policy_field(self : Parser) -> FieldEntry? {
 ///|
 fn extract_line_tokens(
   tokens : Array[Token],
-  start_idx : Int,
-  end_idx : Int,
+  start_idx : Int32,
+  end_idx : Int32,
 ) -> (Array[String], Array[String]) {
   let vals : Array[String] = []
   let kinds : Array[String] = []
@@ -2371,7 +3110,13 @@ fn extract_line_tokens(
   for i = start_idx; i < limit; i = i + 1 {
     match tokens[i].kind {
       Newline | Eof => break
-      Word(w) | Ext(w) | Range(w) | Semver(w) | Date(w) | Nat(w) | VersionNum(w) => {
+      Word(w)
+      | Ext(w)
+      | Range(w)
+      | Semver(w)
+      | Date(w)
+      | Nat(w)
+      | VersionNum(w) => {
         vals.push(w)
         kinds.push("word")
       }
@@ -2479,7 +3224,7 @@ fn Parser::parse_block(self : Parser) -> Block? {
               line_start + 1,
               line_end,
             )
-            fields.push({ ..f, raw_tokens, token_kinds })
+            fields.push({ ..f, raw_tokens, token_kinds, })
             self.expect_eol("\{kind}.\{f.key} field")
           }
           None => {
@@ -2501,9 +3246,9 @@ fn Parser::parse_block(self : Parser) -> Block? {
   }
   self.cur_block_id = prev_bid
 
-  let draft : Block = { kind, id, title, fields, row_hash: "", span: sp }
+  let draft : Block = { kind, id, title, fields, row_hash: "", span: sp, }
   let hash = canonical_row_hash(draft)
-  Some({ ..draft, row_hash: hash })
+  Some({ ..draft, row_hash: hash, })
 }
 
 ///|
@@ -2566,10 +3311,8 @@ fn Parser::parse_delta_file(self : Parser) -> (String, Array[DeltaItem]) {
         }
         if count == 0 {
           self.error(
-            "E_PARSE_EMPTY_DELTA_SECTION",
-            "ADDED section must contain at least one block",
-            sec_sp,
-            "Add one or more blocks under ADDED.",
+            "E_PARSE_EMPTY_DELTA_SECTION", "ADDED section must contain at least one block",
+            sec_sp, "Add one or more blocks under ADDED.",
           )
         }
       }
@@ -2621,10 +3364,8 @@ fn Parser::parse_delta_file(self : Parser) -> (String, Array[DeltaItem]) {
         }
         if count == 0 {
           self.error(
-            "E_PARSE_EMPTY_DELTA_SECTION",
-            "MODIFIED section must contain at least one block",
-            sec_sp,
-            "Add one or more modified blocks under MODIFIED.",
+            "E_PARSE_EMPTY_DELTA_SECTION", "MODIFIED section must contain at least one block",
+            sec_sp, "Add one or more modified blocks under MODIFIED.",
           )
         }
       }
@@ -2680,10 +3421,8 @@ fn Parser::parse_delta_file(self : Parser) -> (String, Array[DeltaItem]) {
         }
         if count == 0 {
           self.error(
-            "E_PARSE_EMPTY_DELTA_SECTION",
-            "REMOVED section must contain at least one entry",
-            sec_sp,
-            "Add one or more `<id> reason \"...\"` or `<id> successor <id>` lines.",
+            "E_PARSE_EMPTY_DELTA_SECTION", "REMOVED section must contain at least one entry",
+            sec_sp, "Add one or more `<id> reason \"...\"` or `<id> successor <id>` lines.",
           )
         }
       }
@@ -2725,10 +3464,8 @@ fn Parser::parse_delta_file(self : Parser) -> (String, Array[DeltaItem]) {
         }
         if count == 0 {
           self.error(
-            "E_PARSE_EMPTY_DELTA_SECTION",
-            "RENAMED section must contain at least one entry",
-            sec_sp,
-            "Add one or more `<old_id> to <new_id>` lines.",
+            "E_PARSE_EMPTY_DELTA_SECTION", "RENAMED section must contain at least one entry",
+            sec_sp, "Add one or more `<old_id> to <new_id>` lines.",
           )
         }
       }
@@ -2768,7 +3505,9 @@ fn Parser::parse_delta_file(self : Parser) -> (String, Array[DeltaItem]) {
 /// Parse a complete MARS 1.0 source file into `MarsDocument` (never panics;
 /// records all lexical and grammatical errors in `doc.diagnostics`).
 pub fn parse_mars(file : String, source : String) -> MarsDocument {
-  let src_sha = @crypto.bytes_to_hex_string(@crypto.sha256(@utf8.encode(source)))
+  let src_sha = @crypto.bytes_to_hex_string(
+    @crypto.sha256(@utf8.encode(source)),
+  )
   let (tokens, lex_diags) = lex_mars(file, source)
   let p = Parser::new(file, tokens, lex_diags)
   p.skip_newlines()
@@ -2812,6 +3551,7 @@ pub fn parse_mars(file : String, source : String) -> MarsDocument {
       }
     }
     p.expect_eol("mars header")
+    p.lang_version = lang_version
   } else {
     p.skip_to_eol()
     p.skip_newlines()
@@ -2881,7 +3621,11 @@ pub fn parse_mars(file : String, source : String) -> MarsDocument {
   for ;; {
     p.skip_newlines()
     match p.peek().kind {
-      Word("import") | Word("lean-import") | Word("source") | Word("ruling") =>
+      Word("import")
+      | Word("lean-import")
+      | Word("source")
+      | Word("ruling")
+      | Word("toolchain") =>
         match p.parse_directive() {
           Some(d) => directives.push(d)
           None => ()

@@ -2,6 +2,15 @@
 
 The native compiler accepts MARS 1.0 and 1.1. See the [MARS 1.1 specification](../mars-next/spec/MARS-1.1.md) for production proof bindings, Diffo imports and differential conformance.
 
+> What the compiler in this tree does (quoted from a run on 2026-12-11, not from a design document):
+>
+> - The version command `./bin/selune mars --version` (exit 0) prints `mars1 1.1.0 (native MoonBit MARS 1.0/1.1 CLI; impl-proof lanes: lean_bv_decide, llvm_ct_smt, cbmc, binsec_rel, cryptoline, saw)`.
+> - The help command `./bin/selune mars --help` (exit 0) still heads its usage with `mars1 — Native MoonBit 1.0 RC1 MARS 1.0 CLI`. That header is stale help text. The version line above is the compiler version.
+> - The help lists these subcommands: `check`, `audit`, `freeze`, `migrate`, `prove`, `coverage`, `status`, `emit-graph`, `emit-lean`, `diff`, `apply`, `self-test`, `verify-checklist`, `derive-proof-policy`, `prove-receipt`, `verify-proof-receipt` and `diffo`. There is no `mars build` subcommand.
+> - Tracked ledgers: 30 files, 26 with a `mars 1.0` header and 4 with a `mars 1.1` header. On the rework run of 2026-12-11, 29 ledgers passed `./bin/selune mars check <ledger> --fresh` with `0` diagnostics and `0` stale sources (1,542 rows), and `openspec/changes/jenevelle-v5/obligations_v5.mars` (113 rows) failed with `MARS-E057` errors from live `moon prove` results of `failed` and `timeout`.
+>
+> Landing with lane R3 of the v0.7.0 release wave, and present in the uncommitted working tree: the statement-status additions, the `mars migrate --to 1.1` codemod, and a grammar test that parses every tracked ledger. In the additions, a statement row carries only `open`, `claimed` or `assumed` in source. The values `proved` and `refuted` are computed, a proof binding carries an explicit direction, and `x-moonprove.status` with a verdict value is an error in a 1.1 ledger. Where this guide describes those additions, read them as R3 work that awaits the lead's commit. Re-check this box when the lead signals that R3 is committed.
+
 ## Follow One Requirement from Prose to Proof
 
 Start with a single concrete requirement: **"A transfer must conserve tokens."**
@@ -71,7 +80,7 @@ The clause `status signature` states the exact theorem shape before writing any 
 
 ## Use MARS 1.1 Without Selûne
 
-MARS 1.1 is **project-agnostic and language-agnostic**. You do not need Selûne's fact store, worktree cells, Quint or DrWatt to adopt it. MARS 1.1 is the current version and takes in the MARS 0.3 features (owner ruling 2026-12-11). In this tree the shipped compiler and file headers still say 1.0 (`mars 1.0`, `mars1`); the 1.1 grammar changes are pending in another work tree.
+MARS 1.1 is **project-agnostic and language-agnostic**. You do not need Selûne's fact store, worktree cells, Quint or DrWatt to adopt it. MARS 1.1 is the current version and takes in the MARS 0.3 features (owner ruling 2026-12-11). The compiler binary is still named `mars1` and most tracked ledgers still start with `mars 1.0`, because the compiler accepts both dialects; see the box at the top of this guide for the exact version and help text.
 
 - **Install:** `libs/mars/` is self-contained: build the standalone native MoonBit binary once with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)` (zero Python dependency). The Lean 4.35.0 kernel auditor ships directly inside `libs/mars/lean/MarsAudit.lean` and is resolved automatically before falling back to `mars-next/lean/MarsAudit.lean` or `MARS_AUDIT`. Inside this repository, `./bin/selune mars` builds and invokes the native binary automatically.
 - **Minimal Markdown + Lean workflow:** Pair a plain Markdown spec (`spec.md`) with a `.mars` ledger (`standalone.mars`):
@@ -310,8 +319,8 @@ end
 
 ### Reusable Trust Catalog and Lake Root Rules
 
-- **Shared catalog.** [`mars-next/lib/LeanRuntime-v4.35.0.mars`](../mars-next/lib/LeanRuntime-v4.35.0.mars) publishes the `LeanRuntime` catalog above as a standalone module (`module LeanRuntimeCatalog version 4.35.0`, 77 flag rows plus a note, copied verbatim from `token_escrow`). Import it with `import LeanRuntimeCatalog from "<path>/LeanRuntime-v4.35.0.mars" sha256 "<64-hex>"`. It is valid for Lean 4.35.0 only; a Lean bump needs a new file built from a new audit run.
-- **Mathlib rows need their own catalog.** `LeanRuntime` covers Lean core hooks, not Mathlib. A row whose proof imports Mathlib needs a separate named, versioned closure catalog (for example `MathlibRuntime-<mathlib-rev>.mars`) generated from the auditor's denied list for that exact Mathlib revision, one `flag` row per hook. Never use a module wildcard: the budget matches exact flag strings, so a wildcard would silently approve new `extern`/`unsafe` hooks after a Mathlib bump. No Mathlib catalog ships yet; add one only from a real audit run.
+- **Shared catalog.** The file [`mars-next/lib/LeanRuntime-v4.35.0.mars`](../mars-next/lib/LeanRuntime-v4.35.0.mars) publishes the `LeanRuntime` catalog above as a standalone module (`module LeanRuntimeCatalog version 4.35.0`, 77 flag rows plus a note, copied verbatim from `token_escrow`). Import it with `import LeanRuntimeCatalog from "<path>/LeanRuntime-v4.35.0.mars" sha256 "<64-hex>"`. It is valid for Lean 4.35.0 only; a Lean bump needs a new file built from a new audit run.
+- **Mathlib rows need their own catalog.** The `LeanRuntime` catalog covers Lean core hooks, not Mathlib. A row whose proof imports Mathlib needs a separate named, versioned closure catalog (for example `MathlibRuntime-<mathlib-rev>.mars`) generated from the auditor's denied list for that exact Mathlib revision, one `flag` row per hook. Never use a module wildcard: the budget matches exact flag strings, so a wildcard would silently approve new `extern`/`unsafe` hooks after a Mathlib bump. No Mathlib catalog ships yet; add one only from a real audit run.
 - **Lake root.** When a pinned `lean-import` file needs Lake dependencies (for example Veil), `audit` walks from the file's directory upward to the nearest directory holding `lakefile.toml` or `lakefile.lean` **and** `.lake/`, stopping at the `.mars` file's repo root (git toplevel, else the `.mars` file's directory). It resolves that root's path with `lake env printenv LEAN_PATH` after clearing any inherited `LEAN_PATH`, keeps the staged pinned modules first, and records `LAKE-ROOT <dir> lake-manifest.json sha256=<hex> lean-toolchain sha256=<hex>` in the audit log. When Lean reports `No directory 'X'`, the error names the searched directories: build a Lake project (`lake build`) at or above the imported file.
 - **Ambient `LEAN_PATH`.** The ordinary audit never reads it. The Veil-model branch (an ordinary row that `USES` a Veil model) still appends the caller's `LEAN_PATH` after the staged modules; run that path from a clean environment.
 

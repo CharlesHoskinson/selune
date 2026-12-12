@@ -1,4 +1,4 @@
-mars 1.0
+mars 1.1
 module JenevelleV4 version 0.1.0
 source drwatt "requirements.json"
 
@@ -369,7 +369,6 @@ requirement SWB4_001 "Invalid scene graph":
   code_pin "../../../libs/jenevelle/v4_scene/predicates.mbt" sha256 "d357653613b60692281fa3e9b4d57b681c194ab1e52310ef63c069199424ebdf" symbol "v4_scene_parent_index_valid"
   code_pin "../../../libs/jenevelle/v4_scene/predicates.mbt" sha256 "d357653613b60692281fa3e9b4d57b681c194ab1e52310ef63c069199424ebdf" symbol "v4_scene_topo_order_valid"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_parent_valid"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_parent_valid"
   x-check.cmd "bash checks/requirement scene-and-animation-runtime SWB4-001"
   THE `scene_and_animation_runtime` SHALL REFUSE "If a scene edit introduces a cycle or an unknown parent, then the Jenevelle scene graph shall reject the edit."
@@ -385,6 +384,7 @@ requirement SceneGraphModel:
   trace "specs/scene-and-animation-runtime/spec.md#requirement-swb4-001-invalid-scene-graph"
   THE `inv_all` SHALL PROVE `holds% inv_all`
   proof veil `scene_graph.inv_all_holds` from quint SceneGraph invariant inv_all
+  x-evidence.drop "../../../spec/jenevelle_v4/mutants/scene_graph_inv_acyclic.qnt"
   covers "18ddc8ef-2899-499e-81a5-6bfbf8676117" digest "sha256-ears-utf8-v1:552a9c3e988294fa878bab30b12ef3195513d87e3ce015063373dc87b1bd290b"
 end
 
@@ -430,6 +430,7 @@ requirement AnimationTransitionModel:
   trace "specs/scene-and-animation-runtime/spec.md#requirement-swb4-004-declared-animation-transitions"
   THE `inv_all` SHALL PROVE `holds% inv_all`
   proof veil `animation_transition.inv_all_holds` from quint AnimationTransition invariant inv_all
+  x-evidence.drop "../../../spec/jenevelle_v4/mutants/animation_transition_inv_guarded_start.qnt"
   covers "e9c19105-7fbc-41a2-b904-673bebaab8b0" digest "sha256-ears-utf8-v1:d31cf1336d014f37af47689905eab012b3760c92f1be2476ee8d6f7900e1f821"
 end
 
@@ -474,7 +475,6 @@ requirement SWB4_008 "Bounded IK with root motion":
   owner "Scene runtime"
   trace "specs/scene-and-animation-runtime/spec.md#requirement-swb4-008-bounded-ik-with-root-motion"
   code_pin "../../../libs/jenevelle/v4_scene/predicates.mbt" sha256 "d357653613b60692281fa3e9b4d57b681c194ab1e52310ef63c069199424ebdf" symbol "v4_ik_bound_and_root_motion_valid"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_ik_bound_and_root_motion_valid"
   note "Iteration cap and single root-motion guard are L2 dual-prelude proved; full floating-point IK solver convergence remains L0 empirical."
   THE `scene_and_animation_runtime` SHALL PROVE "When the selected IK profile evaluates an unreachable target, the Jenevelle motion evaluator shall return the finite pose selected by the profile's iteration limit and error rule."
@@ -514,7 +514,6 @@ requirement SWB4_022 "Staged slice bounds":
   code_pin "../../../libs/jenevelle/v4_render/staging_fencing.mbt" sha256 "fcb155e00e9cb4404a0b29ef3dced7171bbec17b6ea0e8621602c9d07b5036be" symbol "check_slab_slice_fits"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_slice_fits"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_slab_subslice_fits"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_slice_fits"
   x-check.cmd "bash checks/requirement frame-staging-and-render-backends SWB4-022"
   THE `frame_staging_and_render_backends` SHALL REFUSE "If a GPU staging slice exceeds its capacity or violates its alignment, then the Jenevelle staging arena shall reject the slice."
@@ -541,7 +540,6 @@ requirement SWB4_024 "Worker reply identity":
   trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-024-worker-reply-identity"
   code_pin "../../../libs/jenevelle/v4_render/worker_tickets.mbt" sha256 "6e991d394386ee0d044906fc765ed21fb3f348b95464bb860ebcc7a6e0099f03" symbol "check_worker_reply_admit"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_worker_ticket_admit"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_worker_ticket_admit"
   x-check.cmd "bash checks/requirement frame-staging-and-render-backends SWB4-024"
   THE `frame_staging_and_render_backends` SHALL PROVE "If a worker result has a stale request identity, then the Jenevelle worker pool shall discard the result."
@@ -557,6 +555,7 @@ requirement WorkerReplyModel:
   trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-024-worker-reply-identity"
   THE `inv_all` SHALL PROVE `holds% inv_all`
   proof veil `worker_reply.inv_all_holds` from quint WorkerReply invariant inv_all
+  x-evidence.drop "../../../spec/jenevelle_v4/mutants/worker_reply_inv_valid_generation.qnt"
   covers "47c3a726-4682-4e4f-8f73-cf1c6fb0b809" digest "sha256-ears-utf8-v1:90036d99adec8cbe1aae7778424ad9d66bfd2abd74f0025861f6e5d7070069d0"
 end
 
@@ -569,7 +568,6 @@ requirement SWB4_025 "Renderer fallback ordering":
   trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-025-renderer-fallback-ordering"
   code_pin "../../../libs/jenevelle/v4_render/backend_recovery.mbt" sha256 "97fe8b2aa53c25f93f888e9d3003ec5f056f0a6a911e98268e5786b39ec96b40" symbol "select_render_backend_code"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_backend_select"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_backend_select"
   x-check.cmd "bash checks/requirement frame-staging-and-render-backends SWB4-025"
   THE `frame_staging_and_render_backends` SHALL REFUSE "When the preferred GPU backend cannot start, the Jenevelle renderer shall select the first available fallback backend."
@@ -585,6 +583,7 @@ requirement RendererBackendModel:
   trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-025-renderer-fallback-ordering"
   THE `inv_all` SHALL PROVE `holds% inv_all`
   proof veil `renderer_backend.inv_all_holds` from quint RendererBackend invariant inv_all
+  x-evidence.drop "../../../spec/jenevelle_v4/mutants/renderer_backend_inv_ordered_selection.qnt"
   covers "2ca4ff9f-15ca-4554-9a3d-44f9c583aa04" digest "sha256-ears-utf8-v1:9a95e6353d81cf4d2d02eb28f7600db06c955c090acc6335794b9601caf5e1d9"
 end
 
@@ -608,6 +607,7 @@ requirement RendererRecoveryModel:
   trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-026-gpu-context-recovery"
   THE `inv_all` SHALL PROVE `holds% inv_all`
   proof veil `renderer_recovery.inv_all_holds` from quint RendererRecovery invariant inv_all
+  x-evidence.drop "../../../spec/jenevelle_v4/mutants/renderer_recovery_inv_snapshot_preserved.qnt"
   covers "f355d02f-e468-4efd-975f-df2c144f49db" digest "sha256-ears-utf8-v1:9da3ef7bd0fc533be83c0f279f0083c6227369527a2c40ef95180aaef0943a9d"
 end
 
@@ -742,7 +742,6 @@ requirement SWB4_038 "Arena ownership fencing":
   code_pin "../../../libs/jenevelle/v4_render/staging_fencing.mbt" sha256 "fcb155e00e9cb4404a0b29ef3dced7171bbec17b6ea0e8621602c9d07b5036be" symbol "check_lease_transition"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_lease_transition_ok"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_shared_transport_admit"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_lease_transition_ok"
   x-check.cmd "bash checks/requirement frame-staging-and-render-backends SWB4-038"
   THE `frame_staging_and_render_backends` SHALL PROVE "When a producer publishes a packed frame, the Jenevelle staging arena shall transfer read ownership to the current consumer generation."
@@ -758,6 +757,7 @@ requirement ArenaOwnershipModel:
   trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-038-arena-ownership-fencing"
   THE `inv_all` SHALL PROVE `holds% inv_all`
   proof veil `arena_ownership.inv_all_holds` from quint ArenaOwnership invariant inv_all
+  x-evidence.drop "../../../spec/jenevelle_v4/mutants/arena_ownership_inv_immutable_while_leased.qnt"
   covers "b622aaad-7dc6-4765-98ec-e66da031d5e4" digest "sha256-ears-utf8-v1:eda3a31d35d737cf692d0f5fd583c00aded24e3b03feafddbbdec65f06aad548"
 end
 
@@ -781,7 +781,6 @@ requirement SWB4_040 "Hidden GPU resource generation":
   trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-040-hidden-gpu-resource-generation"
   code_pin "../../../libs/jenevelle/v4_render/frame_envelope.mbt" sha256 "e1fc7ea412fe4d24a1478ccedd8ea8109e54eaf74d6691d37b4faac017ddd59b" symbol "check_handle_generation_admit"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_handle_generation_admit"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_handle_generation_admit"
   x-check.cmd "bash checks/requirement frame-staging-and-render-backends SWB4-040"
   THE `frame_staging_and_render_backends` SHALL REFUSE "If a command batch names an invalid renderer handle generation, then the Jenevelle render backend shall refuse the batch."
@@ -797,6 +796,7 @@ requirement RendererGenerationModel:
   trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-040-hidden-gpu-resource-generation"
   THE `inv_all` SHALL PROVE `holds% inv_all`
   proof veil `renderer_generation.inv_all_holds` from quint RendererGeneration invariant inv_all
+  x-evidence.drop "../../../spec/jenevelle_v4/mutants/renderer_generation_inv_handle_generation.qnt"
   covers "c7e28ba4-1fa9-4a98-9e99-0f4c94afba63" digest "sha256-ears-utf8-v1:c89b9221de46f1756dc13a4b05c606fb3c36c779fcd2d0ef148bcca61d7af921"
 end
 
@@ -811,7 +811,6 @@ requirement SWB4_041 "GLB envelope admission":
   code_pin "../../../libs/jenevelle/v4_gltf/bounds.mbt" sha256 "18bc99209f759356a605402df6be40a08c9097ce63b9afb34673e6de731bcdd9" symbol "v4_glb_chunk_fits"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_glb_header_valid"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_glb_chunk_fits"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_glb_header_valid"
   x-check.cmd "bash checks/requirement runtime-asset-loading SWB4-041"
   THE `runtime_asset_loading` SHALL REFUSE "If a GLB envelope has an invalid header or chunk layout, then the Jenevelle GLB loader shall reject the asset."
@@ -827,7 +826,6 @@ requirement SWB4_042 "Accessor bounds":
   trace "specs/runtime-asset-loading/spec.md#requirement-swb4-042-accessor-bounds"
   code_pin "../../../libs/jenevelle/v4_gltf/bounds.mbt" sha256 "18bc99209f759356a605402df6be40a08c9097ce63b9afb34673e6de731bcdd9" symbol "v4_accessor_span_fits"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_accessor_span_fits_typed"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_accessor_span_fits_typed"
   x-check.cmd "bash checks/requirement runtime-asset-loading SWB4-042"
   THE `runtime_asset_loading` SHALL REFUSE "If an accessor addresses bytes outside its declared view, then the Jenevelle GLB loader shall reject the accessor."
@@ -843,6 +841,7 @@ requirement GlbAccessorModel:
   trace "specs/runtime-asset-loading/spec.md#requirement-swb4-042-accessor-bounds"
   THE `inv_all` SHALL PROVE `holds% inv_all`
   proof veil `glb_accessor.inv_all_holds` from quint GlbAccessor invariant inv_all
+  x-evidence.drop "../../../spec/jenevelle_v4/mutants/glb_accessor_inv_valid_envelope.qnt"
   covers "dc6b85d9-3ca8-4ed9-ad97-c3ea3f99aa71" digest "sha256-ears-utf8-v1:21f26c0cc7bb8b372f94966cee3e6dfcb4f2eea48028846bbf11b646d1ed385c"
 end
 
@@ -865,7 +864,6 @@ requirement SWB4_044 "Required extension support":
   owner "Asset loading"
   trace "specs/runtime-asset-loading/spec.md#requirement-swb4-044-required-extension-support"
   code_pin "../../../libs/jenevelle/v4_gltf/bounds.mbt" sha256 "18bc99209f759356a605402df6be40a08c9097ce63b9afb34673e6de731bcdd9" symbol "v4_meshopt_decompressed_len_valid"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_meshopt_decompressed_len_valid"
   note "Meshopt decompressed length arithmetic kernel is L2 dual-prelude proved; full extension codec profile negotiation remains L0 empirical."
   THE `runtime_asset_loading` SHALL REFUSE "If a GLB requires an extension outside the negotiated profile, then the Jenevelle GLB loader shall reject the asset."
@@ -1066,7 +1064,6 @@ requirement SWB4_123 "Stale review inputs":
   trace "specs/motion-review-and-capture/spec.md#requirement-swb4-123-stale-review-inputs"
   code_pin "../../../libs/jenevelle/v4_review/predicates.mbt" sha256 "4954d39b01d85088d016352037ce76fedde891ae62d9ae1cd1b155ddb4e553c7" symbol "v4_review_matches"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_review_matches"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_review_matches"
   x-check.cmd "bash checks/requirement motion-review-and-capture SWB4-123"
   THE `motion_review_and_capture` SHALL REFUSE "If review evidence references a different scene or clip identity, then the Jenevelle motion reviewer shall refuse the evidence."
@@ -1082,6 +1079,7 @@ requirement ReviewIdentityModel:
   trace "specs/motion-review-and-capture/spec.md#requirement-swb4-123-stale-review-inputs"
   THE `inv_all` SHALL PROVE `holds% inv_all`
   proof veil `review_identity.inv_all_holds` from quint ReviewIdentity invariant inv_all
+  x-evidence.drop "../../../spec/jenevelle_v4/mutants/review_identity_inv_scene_identity_match.qnt"
   covers "f7ee740f-5d29-46a8-871e-e21939a28a70" digest "sha256-ears-utf8-v1:760e9ff3f2cbafd48177193b31bb2dbbec07c7370274a8f41f200f4cbbd2f734"
 end
 
@@ -1094,7 +1092,6 @@ requirement SWB4_124 "Review stage progression":
   trace "specs/motion-review-and-capture/spec.md#requirement-swb4-124-review-stage-progression"
   code_pin "../../../libs/jenevelle/v4_review/predicates.mbt" sha256 "4954d39b01d85088d016352037ce76fedde891ae62d9ae1cd1b155ddb4e553c7" symbol "v4_stage_step_valid"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_stage_step_valid"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_stage_step_valid"
   x-check.cmd "bash checks/requirement motion-review-and-capture SWB4-124"
   THE `motion_review_and_capture` SHALL PROVE "When a shot advances a review stage, the Jenevelle review controller shall require its configured current revision gates."
@@ -1110,6 +1107,7 @@ requirement ReviewGateModel:
   trace "specs/motion-review-and-capture/spec.md#requirement-swb4-124-review-stage-progression"
   THE `inv_all` SHALL PROVE `holds% inv_all`
   proof veil `review_gate.inv_all_holds` from quint ReviewGate invariant inv_all
+  x-evidence.drop "../../../spec/jenevelle_v4/mutants/review_gate_inv_stage_evidence_current.qnt"
   covers "841a061c-5f09-4815-9235-62c3632de3e9" digest "sha256-ears-utf8-v1:b32da92334f62572ac6dbcc3b5086f5a4b281cbbefc331d121d6463a0a6bd7eb"
 end
 
@@ -1133,7 +1131,6 @@ requirement SWB4_126 "Human final approval record":
   trace "specs/motion-review-and-capture/spec.md#requirement-swb4-126-human-final-approval-record"
   code_pin "../../../libs/jenevelle/v4_review/predicates.mbt" sha256 "4954d39b01d85088d016352037ce76fedde891ae62d9ae1cd1b155ddb4e553c7" symbol "v4_human_final_approval_valid"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_human_final_approval_valid"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_human_final_approval_valid"
   x-check.cmd "bash checks/requirement motion-review-and-capture SWB4-126"
   THE `motion_review_and_capture` SHALL PROVE "When a shot receives final artistic approval, the Jenevelle review controller shall record the named approval for the reviewed revision."
@@ -1150,7 +1147,6 @@ requirement SWB4_127 "Invalid capture sample":
   code_pin "../../../libs/jenevelle/v4_review/predicates.mbt" sha256 "4954d39b01d85088d016352037ce76fedde891ae62d9ae1cd1b155ddb4e553c7" symbol "v4_rational_valid"
   code_pin "../../../libs/jenevelle/v4_review/predicates.mbt" sha256 "4954d39b01d85088d016352037ce76fedde891ae62d9ae1cd1b155ddb4e553c7" symbol "v4_sample_in_interval"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_rational_valid"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_rational_valid"
   x-check.cmd "bash checks/requirement motion-review-and-capture SWB4-127"
   THE `motion_review_and_capture` SHALL REFUSE "If a sample request is outside the declared clip interval, then the Jenevelle capture service shall refuse the request."
@@ -1198,7 +1194,6 @@ requirement SWB4_204 "Cancelled job output":
   owner "Blender jobs"
   trace "specs/blender-authoring-jobs/spec.md#requirement-swb4-204-cancelled-job-output"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_job_settle_valid"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_job_settle_valid"
   note "Settlement state-machine kernel is L2 dual-prelude proved and JobSettlementModel is L3 model-proved; external Blender subprocess cancellation remains L0 empirical."
   THE `blender_authoring_jobs` SHALL REFUSE "If a Blender result has a stale cancellation epoch or attempt, then the Jenevelle authoring runner shall reject the result."
@@ -1214,6 +1209,7 @@ requirement JobSettlementModel:
   trace "specs/blender-authoring-jobs/spec.md#requirement-swb4-204-cancelled-job-output"
   THE `inv_all` SHALL PROVE `holds% inv_all`
   proof veil `job_settlement.inv_all_holds` from quint JobSettlement invariant inv_all
+  x-evidence.drop "../../../spec/jenevelle_v4/mutants/job_settlement_inv_no_cancelled_settlement.qnt"
   covers "0e007f6a-3389-4061-87ea-41422d51aacd" digest "sha256-ears-utf8-v1:35cfe3144cebef949c5b8a3e138681799f445c993cf71f0cd12a67e4c3932912"
 end
 
@@ -1316,6 +1312,7 @@ requirement PublicationEvidenceModel:
   trace "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-241-unvalidated-artifact-publication"
   THE `inv_all` SHALL PROVE `holds% inv_all`
   proof veil `publication_evidence.inv_all_holds` from quint PublicationEvidence invariant inv_all
+  x-evidence.drop "../../../spec/jenevelle_v4/mutants/publication_evidence_inv_validation_required.qnt"
   covers "d2efac0c-7315-447c-a9fb-c6a0a04f3ce8" digest "sha256-ears-utf8-v1:acb66ab56b92f02664af05dac9c10a951ed72cb6186d684e617d257cd4e6f527"
 end
 
@@ -1328,7 +1325,6 @@ requirement SWB4_242 "Atomic revision publication":
   trace "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-242-atomic-revision-publication"
   code_pin "../../../libs/jenevelle/v4_publish/cas_predicates.mbt" sha256 "42ea02ededb3dc75c43331be577e4aac0af34aa8410506d0df61ea8be942aa12" symbol "v4_publish_cas_step"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_publish_cas_valid"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_publish_cas_valid"
   x-check.cmd "bash checks/requirement asset-publication-and-round-trip SWB4-242"
   THE `asset_publication_and_round_trip` SHALL PROVE "When a validated scene revision is published, the Jenevelle asset publisher shall atomically advance the active artifact reference."
@@ -1344,6 +1340,7 @@ requirement AtomicPublicationModel:
   trace "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-242-atomic-revision-publication"
   THE `inv_all` SHALL PROVE `holds% inv_all`
   proof veil `atomic_publication.inv_all_holds` from quint AtomicPublication invariant inv_all
+  x-evidence.drop "../../../spec/jenevelle_v4/mutants/atomic_publication_inv_no_partial_active.qnt"
   covers "74eaf1dc-bef7-4ad9-b092-ab1e27b0271a" digest "sha256-ears-utf8-v1:f9c678078c93e200421bcd128615c6972050e80b5757a513d42f02a29fcd4e2f"
 end
 
@@ -1357,7 +1354,6 @@ requirement SWB4_243 "Stale hot reload":
   code_pin "../../../libs/jenevelle/v4_publish/cas_predicates.mbt" sha256 "42ea02ededb3dc75c43331be577e4aac0af34aa8410506d0df61ea8be942aa12" symbol "v4_hot_reload_offer_admissible"
   code_pin "../../../libs/jenevelle/v4_publish/cas_predicates.mbt" sha256 "42ea02ededb3dc75c43331be577e4aac0af34aa8410506d0df61ea8be942aa12" symbol "v4_decode_ticket_matches"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_hot_reload_admit"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_hot_reload_admit"
   x-check.cmd "bash checks/requirement asset-publication-and-round-trip SWB4-243"
   THE `asset_publication_and_round_trip` SHALL PROVE "If a hot reload result no longer matches the current scene ticket, then the Jenevelle runtime shall discard the result."
@@ -1373,6 +1369,7 @@ requirement HotReloadModel:
   trace "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-243-stale-hot-reload"
   THE `inv_all` SHALL PROVE `holds% inv_all`
   proof veil `hot_reload.inv_all_holds` from quint HotReload invariant inv_all
+  x-evidence.drop "../../../spec/jenevelle_v4/mutants/hot_reload_inv_no_stale_ticket_replace.qnt"
   covers "447628a3-fabd-4f4a-98d3-9868bea41cef" digest "sha256-ears-utf8-v1:982a5efbaf4dc1242dfc623aa9887a0f845dfea65203fc48afbb93a869178d40"
 end
 
@@ -1407,7 +1404,6 @@ requirement SWB4_246 "Artifact rollback selection":
   trace "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-246-artifact-rollback-selection"
   code_pin "../../../libs/jenevelle/v4_publish/cas_predicates.mbt" sha256 "42ea02ededb3dc75c43331be577e4aac0af34aa8410506d0df61ea8be942aa12" symbol "v4_rollback_cas_step"
   code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_rollback_cas_step_valid"
-  x-moonprove.status "proved"
   x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_rollback_cas_step_valid"
   x-check.cmd "bash checks/requirement asset-publication-and-round-trip SWB4-246"
   THE `asset_publication_and_round_trip` SHALL PROVE "When a known-good artifact is restored, the Jenevelle asset publisher shall activate it through a new validated revision."

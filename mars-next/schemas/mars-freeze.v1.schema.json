@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mars-freeze/1",
+  "title": "MARS 1.1 obligation freeze record (mars-freeze/1)",
+  "type": "object",
+  "required": [
+    "schema",
+    "language_version",
+    "module",
+    "module_version",
+    "declared_toolchain",
+    "frozen_rows",
+    "frozen_directives",
+    "proof_carriers",
+    "expected_sha256",
+    "obligation_sha256"
+  ],
+  "properties": {
+    "schema": {"const": "mars-freeze/1"},
+    "language_version": {"enum": ["1.0", "1.1"]},
+    "module": {"type": "string"},
+    "module_version": {"type": "string"},
+    "declared_toolchain": {"type": ["string", "null"]},
+    "frozen_rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "hash"],
+        "properties": {
+          "id": {"type": "string"},
+          "hash": {"$ref": "#/$defs/hash"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "frozen_directives": {"type": "array", "items": {"type": "string"}},
+    "proof_carriers": {"type": "array", "items": {"type": "string"}},
+    "expected_sha256": {"$ref": "#/$defs/hash"},
+    "obligation_sha256": {"$ref": "#/$defs/hash"}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}

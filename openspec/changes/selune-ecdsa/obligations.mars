@@ -1,4 +1,4 @@
-mars 1.0
+mars 1.1
 module SeluneEcdsa version 0.3.0
 source drwatt "requirements.json"
 lean-import EcdsaAlgebraProofs from "../../../spec/ecdsa_algebra_proofs.lean" sha256 "46442016de22670bff262643a8d948c31fbcfcfaa70524c8536164d7fc609845"
@@ -286,22 +286,22 @@ end
 -- ============================================================================
 
 statement StmtEcdsaMalleabilityEquiv "ECDSA verification equation invariance under s -> -s mod n":
-  status proved
+  status open
   trust LeanCoreStdlib
   x-evidence.lane "lean4"
   trace "../../../spec/ecdsa_algebra_proofs.lean#ecdsa_malleability_equiv"
   lean `∀ {F G X : Type} [Lean.Grind.Field F] [Lean.Grind.AddCommGroup G] [EcdsaAlgebra.ScalarModule F G] (xCoord : G → X), (∀ P : G, xCoord (-P) = xCoord P) → ∀ (redX : X → F) (basePt Q : G) (z r s : F), s ≠ 0 → (EcdsaAlgebra.ecdsaVerifyEq xCoord redX basePt Q z r s ↔ EcdsaAlgebra.ecdsaVerifyEq xCoord redX basePt Q z r (-s))`
-  proof lean `EcdsaAlgebra.ecdsa_malleability_equiv`
+  proof PROVE lean `EcdsaAlgebra.ecdsa_malleability_equiv`
   note "Checked in spec/ecdsa_algebra_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
 end
 
 statement StmtEcdsaProofAudit "Odd-order finite curve point non-zero Y-coordinate on E(F_79): y^2 = x^3 + 7":
-  status proved
+  status open
   trust LeanCoreStdlib
   x-evidence.lane "lean4"
   trace "../../../spec/ecdsa_algebra_proofs.lean#f79_curve_y_ne_zero"
   lean `∀ (P : EcdsaAlgebra.ProjPt (EcdsaAlgebra.ZMod 79)), EcdsaAlgebra.onCurve 0 7 P → P.Z ≠ 0 → P.Y ≠ 0`
-  proof lean `EcdsaAlgebra.f79_curve_y_ne_zero`
+  proof PROVE lean `EcdsaAlgebra.f79_curve_y_ne_zero`
   note "Checked in spec/ecdsa_algebra_proofs.lean and audited in spec/ProofAudit.lean against allowedAxioms = [propext, Classical.choice, Quot.sound] with 0 sorryAx."
 end
 
@@ -1479,7 +1479,7 @@ evidence EvMoonProveDualPrelude:
 end
 
 evidence EvOracleReplayFourTarget:
-  kind conformance
+  kind test
   label derived
   tool moon-test
   trace "../../../examples/oracles/ecdsa/frozen-corpus.json"
@@ -1492,7 +1492,7 @@ evidence EvOracleReplayFourTarget:
 end
 
 evidence EvCag31MultiOracleInterop:
-  kind conformance
+  kind test
   label derived
   tool cag31-interop
   file "receipts/cag31-multi-oracle-receipt.json" sha256 "d119ef83ddfdea17b5d8efee3b566ac9cc587a433ffb72d29ba63af14d6209fc"
@@ -1510,7 +1510,7 @@ evidence EvMutationCampaignReceipt:
 end
 
 evidence EvMulticoreRuntimeAndScalingReceipts:
-  kind conformance
+  kind test
   label derived
   tool silverfire-mt
   file "receipts/silverfire-mt-muninn-scaling.json" sha256 "645a140c619004b65423e51e6077f3ef744481d5fede6852a3943293252f1715"

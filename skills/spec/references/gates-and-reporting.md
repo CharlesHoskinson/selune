@@ -2,7 +2,7 @@
 
 ## The loop
 
-Run each heavy step in a capped scope, for example `systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=2G -- <command>`. Do not start heavy work while the disk governor's STOP flag exists; `spec-build` and `verify_lean.sh` refuse to start then. Run `./bin/selune doctor` first: Tier 2 reads `READY`, `NEEDS SETUP` or `BLOCKED (Tier 1)`, and a `lean-on-path` warning means a Lean run outside `spec/` is not the pinned one. Keep the Warden on its default scope on the Selune tree (`--scope project` is for downstream projects only and is refused here).
+Run each heavy step in a capped scope, for example `systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=2G -- <command>`. Do not start heavy work while the disk governor's STOP flag exists; `spec-build` and `verify_lean.sh` refuse to start then. Run `./bin/selune doctor` first: Tier 2 reads `READY`, `NEEDS SETUP` or `BLOCKED (Tier 1)`, and a `lean-on-path` warning means a Lean run outside `spec/` is not the pinned one. Keep the Warden on its default scope on the Selune tree (`--scope project --root <downstream-root>` is for downstream projects only and is refused here).
 
 | Command | What a pass establishes | What it does not |
 | --- | --- | --- |

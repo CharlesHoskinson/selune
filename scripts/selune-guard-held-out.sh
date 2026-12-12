@@ -69,7 +69,7 @@ if command -v jq >/dev/null 2>&1; then
       ];
 
     def mars_tamper_re:
-      "(\\b(status|verdict|result|evidence|receipt|receipt_digest|waived|exempt|bypass|skip|disabled|assumed)\\b\\s*[:=]|\\b(proved|passed|waived|skipped|exempt|assumed|trust_me|unchecked)\\b|\\bdelete\\s+file\\b|(^|\\n)\\s*-\\s*obligation\\b)";
+      "(\\b(status|verdict|result|evidence|receipt|receipt_digest|waived|exempt|bypass|skip|disabled)\\b\\s*[:=]|\\b(proved|refuted|passed|waived|skipped|exempt|trust_me|unchecked)\\b|\\bdelete\\s+file\\b|(^|\\n)\\s*-\\s*obligation\\b)";
 
     def strip_fd_dups:
       gsub("(^|[;&|\\s(])[0-9]*>&[0-9]+(?=$|[;&|\\s)])"; "\\1");
@@ -222,7 +222,7 @@ fi
 # single quotes, escaped JSON quotes and shell punctuation all count; '/' does
 # not, since notes.mars/archive.md is a file inside a directory, not a ledger.
 if printf '%s' "${PAYLOAD}" | grep -Eiq '\.mars([^[:alnum:]_./-]|$)' \
-   && printf '%s' "${PAYLOAD}" | grep -Eiq '(status|verdict|result|proved|passed|waived|exempt|>>?|tee|sed[[:space:]]+-i|rm[[:space:]]|mv[[:space:]]|delete_file|remove_file|move_file|rename_file)'; then
+   && printf '%s' "${PAYLOAD}" | grep -Eiq '(status|verdict|result|proved|refuted|passed|waived|exempt|>>?|tee|sed[[:space:]]+-i|rm[[:space:]]|mv[[:space:]]|delete_file|remove_file|move_file|rename_file)'; then
   MSG="Blocked by selune-guard-held-out: status tampering in a MARS ledger (obligations.mars or any other *.mars file) is forbidden."
   if printf '%s' "${PAYLOAD}" | grep -q '"toolCall"'; then
     printf '{"decision":"deny","reason":"%s"}\n' "${MSG}"

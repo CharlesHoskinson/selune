@@ -1,4 +1,4 @@
-mars 1.0
+mars 1.1
 module JenevelleV2 version 0.1.0
 source drwatt "../../openspec/changes/selune-web-v2/requirements.json"
 lean-import EscrowFacts from "../../mars-next/examples/token_escrow/EscrowFacts.lean" sha256 "b73e8044333a7f3095b20d2eb52835f874982dc810dfe0479ad4b63e098ef44e"
@@ -96,7 +96,6 @@ requirement KernelDomSlotGeneration:
   scope implementation
   priority MUST
   owner "Selune Web v2 formal verification"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/web_v2_prove.mbt::advance_dom_slot_generation"
   THE `advance_dom_slot_generation` SHALL PROVE "For 0 <= generation <= limit <= 2147483647 and 1 <= limit, returns (generation + 1, false) when generation < limit and (generation, true) at limit. A retired generation never wraps."
   intent "Pure-Int arithmetic kernel discharged via moon prove (default and prelude_proof_machine_int) at proofs/web_v2_prove.mbt::advance_dom_slot_generation and wired into src/wasm_bridge.mbt. SWB2-004 schedules this helper for the release path. Handle and host identity, retention, callbacks, and teardown require browser tests."
@@ -107,7 +106,6 @@ requirement KernelRetryDelayGrowth:
   scope implementation
   priority MUST
   owner "Selune Web v2 formal verification"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/web_v2_prove.mbt::grow_retry_delay"
   THE `grow_retry_delay` SHALL PROVE "For 0 <= delay <= cap <= 2147483647, returns the smaller of cap and mathematical twice delay. The implementation compares delay with cap - delay before doubling."
   intent "Pure-Int arithmetic kernel discharged via moon prove (default and prelude_proof_machine_int) at proofs/web_v2_prove.mbt::grow_retry_delay and wired into net/http_port.mbt and net/ws_port.mbt. SWB2-009, SWB2-013 and SWB2-014 use this helper for capped growth. Replay safety, deadlines, jitter, and host callbacks require transport tests."
@@ -118,7 +116,6 @@ requirement KernelByteBudgetAdmission:
   scope implementation
   priority MUST
   owner "Selune Web v2 formal verification"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/web_v2_prove.mbt::admit_charged_bytes"
   THE `admit_charged_bytes` SHALL PROVE "For 0 <= used <= capacity <= 2147483647 and 0 <= incoming <= 2147483647, admits iff incoming <= capacity - used. The next count is used + incoming on admission and used on rejection."
   intent "Pure-Int arithmetic kernel discharged via moon prove (default and prelude_proof_machine_int) at proofs/web_v2_prove.mbt::admit_charged_bytes and wired into net/ws_port.mbt and query/cache.mbt. SWB2-012 and SWB2-023 use this helper for byte admission. They also require FIFO, message caps, eviction, and retained resource tests."
@@ -129,7 +126,6 @@ requirement KernelElapsedTimeBoundary:
   scope implementation
   priority MUST
   owner "Selune Web v2 formal verification"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/web_v2_prove.mbt::elapsed_for_cache"
   THE `elapsed_for_cache` SHALL PROVE "For 0 <= recorded <= now <= 2147483647 and 0 <= threshold <= 2147483647, returns elapsed == now - recorded in [0, now] and reached iff elapsed >= threshold."
   intent "Pure-Int arithmetic kernel discharged via moon prove (default and prelude_proof_machine_int) at proofs/web_v2_prove.mbt::elapsed_for_cache and wired into query/cache.mbt. SWB2-018 uses this comparison after the clock adapter bounds the relative elapsed interval. Clock monotonicity, stale refresh, and GC require reducer tests."
@@ -140,7 +136,6 @@ requirement KernelStorageRevisionStep:
   scope implementation
   priority MUST
   owner "Selune Web v2 formal verification"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/web_v2_prove.mbt::advance_storage_revision"
   THE `advance_storage_revision` SHALL PROVE "For 0 <= revision <= limit <= 2147483647 and 1 <= limit, returns successor == revision + 1 with exhaustion false below limit, and the unchanged revision with exhaustion true at limit."
   intent "Pure-Int arithmetic kernel discharged via moon prove (default and prelude_proof_machine_int) at proofs/web_v2_prove.mbt::advance_storage_revision and wired into idb/port.mbt. SWB2-028 uses this step inside the transaction. Durable epoch identity, publication after commit, and cross-tab invalidation require browser tests."

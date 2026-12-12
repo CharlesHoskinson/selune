@@ -1,4 +1,4 @@
-// MARS 1.0. EBNF in Lark notation. Start symbol: start.
+// MARS 1.0 and 1.1. EBNF in Lark notation. Start symbol: start.
 // Grammar literals are case-sensitive. Juxtaposition, |, (), ?, * and + denote
 // sequence, alternative, grouping, optionality, zero-or-more and one-or-more.
 // Lexical and well-formedness conditions in MARS-1.0-SPEC.md are normative.
@@ -11,6 +11,7 @@ directive: K_IMPORT id K_FROM artifact
          | K_SOURCE K_DRWATT string (K_IDENTITIES artifact)?
          | K_SOURCE K_MARKDOWN string K_IDS selectors
          | K_RULING id K_FROM artifact
+         | K_TOOLCHAIN K_LEAN string
 artifact: string K_SHA256 digest
 selectors: selector ("," selector)*
 ?selector: RANGE | id "{" id ("," id)* "}" | id
@@ -26,6 +27,8 @@ policy: K_POLICY heading (policy_field _nl)* K_END _nl
 heading: id string? ":" _nl
 ?common: K_NOTE string | extension
 ?trace_field: K_TRACE string | K_PIN id string | K_ALSO_READ id string
+            | K_PIN K_FILE "="? string K_SHA256 "="? digest K_SYMBOL "="? string (K_RECEIPT_INPUT_SHA256 "="? digest)?
+            | K_CODE_PIN (K_FILE "="?)? string K_SHA256 "="? digest K_SYMBOL "="? string (K_RECEIPT_INPUT_SHA256 "="? digest)?
 ?cover: K_COVERS (string K_DIGEST ears_digest | ids)
 ?subject: K_SUBJECT id ":" term
 ?error_field: K_ERROR (K_EXACT | K_NEGLIGIBLE | K_BOUNDED term (K_BITS | K_PROBABILITY))
@@ -36,25 +39,31 @@ heading: id string? ":" _nl
           | K_SCOPE (K_MODEL | K_IMPLEMENTATION)
           | K_GRADE (U_KNOWN | U_NEW_ROUTINE | U_NEW_PLAUSIBLE | U_OPEN_HARD)
           | K_FIDELITY (K_EXACT | (K_EQUIVALENT | K_STRENGTHENED | K_WEAKENED) string)
-          | U_GIVEN ids | U_USES ids
-          | K_REBINDS id K_TO id string | U_FOR quant | U_WHERE id ":" term
+          | U_GIVEN ids | U_USES ids | U_USES U_ANY id ("," id)+
+          | K_UNIVERSES ids
+          | K_SANITY id ":" term (K_PROOF K_LEAN term)?
+          | K_REBINDS id K_TO (id | term) string | U_FOR quant | U_WHERE id ":" term
           | U_THE term U_SHALL object
           | U_FIELD term ":" term | U_LAW term ":" term
           | U_USING U_ONLY "{" ids? "}"
           | U_BY (U_KERNEL | U_COMPILER | U_CHECKER term U_SOUND term U_ON string U_SHA256 digest)
           | K_CONCLUSION term | K_INTENT string | K_PROOF proof_binding
           | K_TRUST ids | K_WITNESS term | K_DROP id term | K_TRIVIAL string
-          | K_WAIVER id
+          | K_WAIVER id | K_GAP_WAIVER (string | id)
 ?quant: U_ALL id ":" term
       | U_SOME id ":" term (U_INEFFECTIVE | ":=" term (U_EFFECTIVE | U_EXPLICIT))
       | (U_EVENTUALLY | U_FREQUENTLY) id ":" term U_IN term
 ?object: (U_PROVE | U_REFUTE | U_ACCEPT | U_CERTIFY) (term | string)
        | U_REFUSE (term | string) U_ONLY?
        | U_DEFINE (U_STRUCTURE | U_INSTANCE? ":" term (":=" term)?)
-?proof_binding: K_LEAN term | K_VEIL term K_FROM K_QUINT id K_INVARIANT id
+?proof_binding: K_LEAN term | (U_PROVE | U_REFUTE) K_LEAN term
+              | K_VEIL term K_FROM K_QUINT id K_INVARIANT id
+              | impl_lane term (K_RECEIPT | K_FROM) string K_SHA256 digest
+?impl_lane: K_LEAN_BV_DECIDE | K_LLVM_CT_SMT | K_CBMC | K_BINSEC_REL | K_CRYPTOLINE | K_SAW
 ?st_field: common | trace_field | cover | subject | error_field
          | K_STATUS (K_OPEN | K_CLAIMED | K_ASSUMED | K_PROVED | K_REFUTED)
-         | K_LEAN term | K_PROOF K_LEAN term | K_TRUST ids
+         | K_LEAN term | K_PROOF proof_binding | K_TRUST ids
+         | K_UNIVERSES ids | K_WITNESS term | K_DROP id term
 ?as_field: common | trace_field | subject | error_field
          | K_CITES string K_VERSION string K_THEOREM string K_PROPOSITION term
          | K_INSTANTIATION id
@@ -67,15 +76,17 @@ heading: id string? ":" _nl
 ?quint_field: common | K_FILE artifact | K_MAIN id | K_VERSION string
             | K_IR artifact | K_PROOFS artifact | model_field
             | K_MODELS id id | K_CONJUNCTION id "=" ids
-            | K_MUTANT string K_FILE artifact K_EXPECT K_VIOLATES ids
+            | K_MUTANT string (K_MAIN id)? K_FILE artifact (K_MAIN id)? K_EXPECT K_VIOLATES ids
 ?model_field: K_CHECKS ids | K_WITNESS id | K_STATE_CONSTRAINT id
             | K_MODE (K_BOUNDED | K_EXHAUSTIVE | K_SIMULATION) | K_BOUNDS bounds
 ?ev_field: common | trace_field | cover | model_field
-         | K_KIND (K_MODEL_CHECK | K_SIMULATION | K_TEST | K_KEY_CHECK | K_LAB_RUN | K_COUNTEREXAMPLE | K_CONFORMANCE | EXT)
+         | K_KIND (K_MODEL_CHECK | K_SIMULATION | K_TEST | K_KEY_CHECK | K_LAB_RUN | K_COUNTEREXAMPLE | K_CONFORMANCE | impl_lane | EXT)
          | K_LABEL (K_MEASURED | K_DERIVED | K_DESIGN | K_HISTORICAL)
          | K_TOOL id | K_BACKS ids | K_RECEIPT artifact K_TREE string
+         | K_FILE artifact
          | K_REFUTES id | K_ITF artifact | K_CONFORMS id K_TRACE_DIR string K_RUNNER string
 ?policy_field: common | U_THE U_MODULE U_SHALL U_NOT (U_USE term | U_DECLARE K_AXIOMS | U_DEPEND U_ON term)
+             | U_THE U_MODULE U_SHALL U_DEPEND U_ONLY U_ON ids
 ?extension: EXT string
 bounds: "{" bound ("," bound)* "}"
 bound: id "=" NAT
@@ -153,6 +164,18 @@ K_FILE: "file" _BOUNDARY
 K_FLAG: "flag" _BOUNDARY
 K_FROM: "from" _BOUNDARY
 K_GAP: "gap" _BOUNDARY
+K_GAP_WAIVER: "gap-waiver" _BOUNDARY
+K_CODE_PIN: "code_pin" _BOUNDARY
+K_SYMBOL: "symbol" _BOUNDARY
+K_RECEIPT_INPUT_SHA256: "receipt-input-sha256" _BOUNDARY
+K_TOOLCHAIN: "toolchain" _BOUNDARY
+K_UNIVERSES: "universes" _BOUNDARY
+K_LEAN_BV_DECIDE: "lean_bv_decide" _BOUNDARY
+K_LLVM_CT_SMT: "llvm_ct_smt" _BOUNDARY
+K_CBMC: "cbmc" _BOUNDARY
+K_BINSEC_REL: "binsec_rel" _BOUNDARY
+K_CRYPTOLINE: "cryptoline" _BOUNDARY
+K_SAW: "saw" _BOUNDARY
 K_GRADE: "grade" _BOUNDARY
 K_HISTORICAL: "historical" _BOUNDARY
 K_IDENTITIES: "identities" _BOUNDARY
@@ -208,6 +231,7 @@ K_REQUIREMENT: "requirement" _BOUNDARY
 K_ROLE: "role" _BOUNDARY
 K_RULING: "ruling" _BOUNDARY
 K_RUNNER: "runner" _BOUNDARY
+K_SANITY: "sanity" _BOUNDARY
 K_SCOPE: "scope" _BOUNDARY
 K_SHA256: "sha256" _BOUNDARY
 K_SIGNATURE: "signature" _BOUNDARY
@@ -243,6 +267,7 @@ U_1_0: "1.0" _BOUNDARY
 U_ACCEPT: "ACCEPT" _BOUNDARY
 U_ADDED: "ADDED" _BOUNDARY
 U_ALL: "ALL" _BOUNDARY
+U_ANY: "ANY" _BOUNDARY
 U_BY: "BY" _BOUNDARY
 U_CERTIFY: "CERTIFY" _BOUNDARY
 U_CHECKER: "CHECKER" _BOUNDARY

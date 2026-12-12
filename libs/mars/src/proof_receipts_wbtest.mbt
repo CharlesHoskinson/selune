@@ -74,6 +74,13 @@ fn make_valid_dep_receipt() -> ProofReceipt {
         assumptions: [],
       },
     ],
+    parent_leaf_sets: [
+      {
+        parent_goal_id: "widening_adc_limb26'vc",
+        leaf_count: 1,
+        leaf_ids: ["widening_adc_limb26'vc"],
+      },
+    ],
   }
 }
 
@@ -173,6 +180,18 @@ fn make_valid_caller_receipt(dep : ProofReceipt) -> ProofReceipt {
         contract_digest: sha_contract_fence,
         verdict: Proved,
         assumptions: [],
+      },
+    ],
+    parent_leaf_sets: [
+      {
+        parent_goal_id: "charge_gas_exact'vc",
+        leaf_count: 1,
+        leaf_ids: ["charge_gas_exact'vc"],
+      },
+      {
+        parent_goal_id: "advance_ticket_fence'vc",
+        leaf_count: 1,
+        leaf_ids: ["advance_ticket_fence'vc"],
       },
     ],
   }
@@ -282,16 +301,28 @@ test "sol_v030_02_reject_summary_count_mismatch_cut_split_leaves_and_extra_bogus
         assumptions: [],
       },
     ],
+    parent_leaf_sets: [
+      {
+        parent_goal_id: "charge_gas_exact'vc",
+        leaf_count: 2,
+        leaf_ids: ["charge_gas_exact'vc.0.0", "charge_gas_exact'vc.0.1"],
+      },
+      {
+        parent_goal_id: "advance_ticket_fence'vc",
+        leaf_count: 1,
+        leaf_ids: ["advance_ticket_fence'vc"],
+      },
+    ],
   }
   let res_split = validate_proof_receipt(split_ok, split_policy)
   assert_true(res_split.ok)
   assert_eq(res_split.proved_goal_count, 3)
 
-  // NO prefix matching: declaration-root-only policy rejects split-leaf receipt!
+  // Parent-goal comparison (R9-03): a root-only policy accepts the same
+  // parents proved as split leaves, because splitting is not stable
+  // between prover runs. Exact leaf matching is superseded.
   let res_no_prefix = validate_proof_receipt(split_ok, root_policy)
-  assert_false(res_no_prefix.ok)
-  assert_true(has_proof_rej(res_no_prefix, MissingExpectedGoalId))
-  assert_true(has_proof_rej(res_no_prefix, UnexpectedGoalInReceipt))
+  assert_true(res_no_prefix.ok)
 
   // Cut-receipt negative control: drop split leaf `.0.1` and adjust summary.valid=2 -> REJECTED!
   let cut_rec : ProofReceipt = {
@@ -336,6 +367,155 @@ test "sol_v030_02_reject_summary_count_mismatch_cut_split_leaves_and_extra_bogus
   assert_false(res_split_bad.ok)
   assert_true(has_proof_rej(res_split_bad, NonProvedVerdict))
   assert_true(has_proof_rej(res_split_bad, MissingExpectedGoalId))
+}
+
+///|
+test "r9_03_parent_goal_comparison_is_deterministic_and_fail_closed" {
+  let dep = make_valid_dep_receipt()
+  let base = make_valid_caller_receipt(dep)
+  let root_policy = make_valid_policy(
+    MachineInt,
+    sha_machine_prelude,
+    ["charge_gas_exact", "advance_ticket_fence"],
+    ["charge_gas_exact'vc", "advance_ticket_fence'vc"],
+  )
+  let split_goals : Array[GoalVerdictRecord] = [
+    {
+      symbol: "charge_gas_exact",
+      goal_id: "charge_gas_exact'vc.0.0",
+      source_span: "kernels.mbt:100:1-125:1",
+      contract_digest: sha_contract_gas,
+      verdict: Proved,
+      assumptions: [],
+    },
+    {
+      symbol: "charge_gas_exact",
+      goal_id: "charge_gas_exact'vc.0.1",
+      source_span: "kernels.mbt:100:1-125:1",
+      contract_digest: sha_contract_gas,
+      verdict: Proved,
+      assumptions: [],
+    },
+    {
+      symbol: "advance_ticket_fence",
+      goal_id: "advance_ticket_fence'vc",
+      source_span: "kernels.mbt:200:1-225:1",
+      contract_digest: sha_contract_fence,
+      verdict: Proved,
+      assumptions: [],
+    },
+  ]
+  let split_rec : ProofReceipt = {
+    ..base,
+    summary: { valid: 3, failed: 0 },
+    goals: split_goals,
+    parent_leaf_sets: derive_parent_leaf_sets(split_goals),
+  }
+  // Split receipt against root policy and root receipt against split
+  // policy both pass: the split shape is not part of the verdict.
+  assert_true(validate_proof_receipt(split_rec, root_policy).ok)
+  let split_policy = make_valid_policy(
+    MachineInt,
+    sha_machine_prelude,
+    ["charge_gas_exact", "advance_ticket_fence"],
+    [
+      "charge_gas_exact'vc.0.0", "charge_gas_exact'vc.0.1",
+      "advance_ticket_fence'vc",
+    ],
+  )
+  assert_true(validate_proof_receipt(base, split_policy).ok)
+  // One split leaf timed out: rejected, never upgraded.
+  let bad_goals = split_goals.copy()
+  bad_goals[1] = { ..bad_goals[1], verdict: Timeout }
+  let bad_rec : ProofReceipt = {
+    ..split_rec,
+    summary: { valid: 2, failed: 1 },
+    goals: bad_goals,
+  }
+  let bad_res = validate_proof_receipt(bad_rec, split_policy)
+  assert_false(bad_res.ok)
+  assert_true(has_proof_rej(bad_res, NonProvedVerdict))
+  // One split leaf missing while both sides split: rejected.
+  let cut_rec : ProofReceipt = {
+    ..split_rec,
+    summary: { valid: 2, failed: 0 },
+    goals: [split_goals[0], split_goals[2]],
+  }
+  assert_false(validate_proof_receipt(cut_rec, split_policy).ok)
+  assert_true(
+    has_proof_rej(validate_proof_receipt(cut_rec, split_policy), MissingExpectedGoalId),
+  )
+  // Auditor case (R9-03 second part): the same cut receipt against an
+  // unsplit (root) policy is rejected structurally, because the recorded
+  // leaf set still lists both leaves while the goals list only one.
+  let cut_root_res = validate_proof_receipt(cut_rec, root_policy)
+  assert_false(cut_root_res.ok)
+  assert_true(has_proof_rej(cut_root_res, IncompleteLeafSet))
+  // Non-contiguous recorded leaves (0 and 2, recorded n=2) are rejected.
+  let gap_goals : Array[GoalVerdictRecord] = [
+    split_goals[0],
+    {
+      symbol: "charge_gas_exact",
+      goal_id: "charge_gas_exact'vc.0.2",
+      source_span: "kernels.mbt:100:1-125:1",
+      contract_digest: sha_contract_gas,
+      verdict: Proved,
+      assumptions: [],
+    },
+    split_goals[2],
+  ]
+  let gap_rec : ProofReceipt = {
+    ..split_rec,
+    summary: { valid: 3, failed: 0 },
+    goals: gap_goals,
+    parent_leaf_sets: derive_parent_leaf_sets(gap_goals),
+  }
+  let gap_res = validate_proof_receipt(gap_rec, root_policy)
+  assert_false(gap_res.ok)
+  assert_true(has_proof_rej(gap_res, IncompleteLeafSet))
+  // A recorded leaf_count that disagrees with its leaf ids is rejected.
+  let miscount_rec : ProofReceipt = {
+    ..split_rec,
+    parent_leaf_sets: [
+      {
+        parent_goal_id: "charge_gas_exact'vc",
+        leaf_count: 3,
+        leaf_ids: ["charge_gas_exact'vc.0.0", "charge_gas_exact'vc.0.1"],
+      },
+      {
+        parent_goal_id: "advance_ticket_fence'vc",
+        leaf_count: 1,
+        leaf_ids: ["advance_ticket_fence'vc"],
+      },
+    ],
+  }
+  assert_false(validate_proof_receipt(miscount_rec, root_policy).ok)
+  assert_true(
+    has_proof_rej(
+      validate_proof_receipt(miscount_rec, root_policy),
+      IncompleteLeafSet,
+    ),
+  )
+  // A different parent goal set is rejected in both directions.
+  let other_policy = make_valid_policy(
+    MachineInt,
+    sha_machine_prelude,
+    ["charge_gas_exact", "advance_ticket_fence"],
+    ["charge_gas_exact'vc", "other_parent'vc"],
+  )
+  assert_false(validate_proof_receipt(split_rec, other_policy).ok)
+  assert_true(
+    has_proof_rej(
+      validate_proof_receipt(split_rec, other_policy),
+      MissingExpectedGoalId,
+    ),
+  )
+  assert_true(
+    has_proof_rej(
+      validate_proof_receipt(split_rec, other_policy),
+      UnexpectedGoalInReceipt,
+    ),
+  )
 }
 
 ///|

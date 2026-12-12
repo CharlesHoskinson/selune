@@ -10,6 +10,8 @@ pub fn check_receipt_reuse_allowed(ProofReceipt, String, String, String, String)
 
 pub fn check_release_invalidation(ReleaseProvenance, ReleaseProvenance) -> Array[ReleaseRejectionCode]
 
+pub fn derive_parent_leaf_sets(Array[GoalVerdictRecord]) -> Array[ParentLeafSet]
+
 pub fn validate_proof_receipt(ProofReceipt, ProofGatePolicy) -> ProofValidationResult
 
 pub fn validate_proof_receipt_contract_completeness(ProofReceipt, ProofValidationResult, Array[String], String) -> ProofValidationResult
@@ -58,6 +60,13 @@ pub(all) struct ImportedContractRef {
   contract_digest : String
   receipt_digest : String
   expected_goal_ids : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParentLeafSet {
+  parent_goal_id : String
+  leaf_count : Int32
+  leaf_ids : Array[String]
 }
 
 #derive(Eq, @debug.Debug)
@@ -127,6 +136,7 @@ pub(all) struct ProofReceipt {
   dependencies : Array[String]
   imported_contracts : Array[ImportedContractRef]
   goals : Array[GoalVerdictRecord]
+  parent_leaf_sets : Array[ParentLeafSet]
 }
 pub fn ProofReceipt::canonical_digest(Self) -> String
 pub fn ProofReceipt::is_strictly_proved(Self, ProofGatePolicy) -> Bool
@@ -161,6 +171,7 @@ pub(all) enum ProofRejectionCode {
   ImportedContractMismatch
   MissingSourceSpanOrGoalId
   DuplicateGoalId
+  IncompleteLeafSet
   MissingDependencyReceipt
   MissingDependencyPolicy
   DependencyReceiptDigestMismatch

@@ -15,7 +15,7 @@ fn mars_symbol(id : String) -> String {
 }
 
 ///|
-fn parse_nat_opt(s : String) -> Int? {
+fn parse_nat_opt(s : String) -> Int32? {
   let t = trim_ascii(strip_delims(s))
   if t.length() == 0 {
     return None
@@ -108,8 +108,8 @@ fn expr_mentions_var(expr : String, ident : String) -> Bool {
       }
     }
     if matched {
-      let left_ok = i == 0 || !(is_ident_char(chars[i - 1]))
-      let right_ok = i + m == n || !(is_ident_char(chars[i + m]))
+      let left_ok = i == 0 || !is_ident_char(chars[i - 1])
+      let right_ok = i + m == n || !is_ident_char(chars[i + m])
       if left_ok && right_ok {
         return true
       }
@@ -206,8 +206,10 @@ fn apply_quantifiers(
         let witness_expr = strip_backticks(args[tail_start + 1])
         value = "∀ (\{var_name} : \{ty}), \{var_name} = (\{witness_expr}) → (\{value})"
       } else if tail_start + 1 < args.length() &&
-                (args[tail_start + 1] == "EFFECTIVE" ||
-                args[tail_start + 1] == "EXPLICIT") {
+        (
+          args[tail_start + 1] == "EFFECTIVE" ||
+          args[tail_start + 1] == "EXPLICIT"
+        ) {
         // `@syntax.parse_mars` layout: ["SOME", v, ty, witness_term, "EFFECTIVE"|"EXPLICIT"]
         let witness_expr = strip_backticks(args[tail_start])
         value = "∀ (\{var_name} : \{ty}), \{var_name} = (\{witness_expr}) → (\{value})"
@@ -248,9 +250,9 @@ fn apply_quantifiers(
 fn collect_constants_for_prefix(
   rblocks : Array[@checker.ResolvedBlock],
   prefix : String,
-) -> Array[Int] {
-  let seen : Map[Int, Bool] = Map([])
-  let out : Array[Int] = []
+) -> Array[Int32] {
+  let seen : Map[Int32, Bool] = Map([])
+  let out : Array[Int32] = []
   for rb in rblocks {
     if rb.prefix != prefix || rb.block.kind != "constants" {
       continue
@@ -259,7 +261,7 @@ fn collect_constants_for_prefix(
       for tok in extract_id_tokens(mf.raw_args) {
         match parse_nat_opt(tok) {
           Some(n) =>
-            if !(seen.contains(n)) {
+            if !seen.contains(n) {
               seen[n] = true
               out.push(n)
             }
@@ -273,7 +275,7 @@ fn collect_constants_for_prefix(
 }
 
 ///|
-fn format_int_list(nums : Array[Int]) -> String {
+fn format_int_list(nums : Array[Int32]) -> String {
   let sb = StringBuilder()
   sb.write_char('[')
   for i = 0; i < nums.length(); i = i + 1 {
@@ -362,7 +364,7 @@ fn collect_budgets(
       }
       let std_axioms = ["Classical.choice", "Quot.sound", "propext"]
       for ax in std_axioms {
-        if !(permitted.contains(ax)) {
+        if !permitted.contains(ax) {
           push_unique_str(deny, seen_deny, "axiom " + ax)
         }
       }
@@ -386,8 +388,8 @@ fn collect_budgets(
               "dependency " + strip_backticks(args[i + 1]),
             )
           } else if args[i] == "DEPEND" &&
-                    i + 2 < args.length() &&
-                    args[i + 1] == "ON" {
+            i + 2 < args.length() &&
+            args[i + 1] == "ON" {
             push_unique_str(
               deny,
               seen_deny,
@@ -433,12 +435,18 @@ fn parse_the_clause(
 }
 
 ///|
-fn extract_proof_binding(block : @syntax.Block) -> (String, String, String, String)? {
+fn extract_proof_binding(
+  block : @syntax.Block,
+) -> (String, String, String, String)? {
   match first_field(block, "proof") {
     None => None
     Some(pf) => {
       let args = pf.raw_args
-      if args.length() >= 2 && args[0] == "lean" {
+      if args.length() >= 3 &&
+        (args[0] == "PROVE" || args[0] == "REFUTE") &&
+        args[1] == "lean" {
+        Some(("lean", strip_backticks(args[2]), args[0], ""))
+      } else if args.length() >= 2 && args[0] == "lean" {
         Some(("lean", strip_backticks(args[1]), "", ""))
       } else if args.length() >= 2 && args[0] == "veil" {
         let decl = strip_backticks(args[1])
@@ -456,7 +464,14 @@ fn extract_proof_binding(block : @syntax.Block) -> (String, String, String, Stri
         @checker.is_impl_proof_lane(args[0]) &&
         args[2] == "artifact" &&
         args[4] == "sha256" {
-        Some((args[0], strip_backticks(args[1]), strip_delims(args[3]), strip_delims(args[5])))
+        Some(
+          (
+            args[0],
+            strip_backticks(args[1]),
+            strip_delims(args[3]),
+            strip_delims(args[5]),
+          ),
+        )
       } else if args.length() >= 1 {
         Some(("lean", strip_backticks(args[0]), "", ""))
       } else {
@@ -538,7 +553,9 @@ pub fn emit_lean_bundle(
   let seen_imports : Map[String, Bool] = Map([])
   let imports_by_prefix : Map[String, Array[String]] = Map([])
 
-  let all_mod_dirs : Array[(String, Array[@syntax.Directive])] = [("", doc.directives)]
+  let all_mod_dirs : Array[(String, Array[@syntax.Directive])] = [
+    ("", doc.directives),
+  ]
   for im in res.imported_modules {
     all_mod_dirs.push((im.prefix, im.doc.directives))
   }
@@ -557,7 +574,9 @@ pub fn emit_lean_bundle(
     imports_by_prefix[pref] = p_imps
   }
 
-  lines.push("-- MARS 1.0 Lean 4.35.0 obligation scaffold (-DwarningAsError=true)")
+  lines.push(
+    "-- MARS 1.0 Lean 4.35.0 obligation scaffold (-DwarningAsError=true)",
+  )
   lines.push(
     "-- Module: " +
     sanitize_mars_id(doc.name, "UnnamedModule") +
@@ -571,6 +590,26 @@ pub fn emit_lean_bundle(
   lines.push("")
   lines.push("set_option autoImplicit false")
   lines.push("set_option linter.unusedVariables false")
+  let universe_names : Array[String] = []
+  let seen_univ : Map[String, Bool] = Map([])
+  for rb0 in rblocks {
+    for f0 in rb0.block.fields {
+      if f0.key == "universes" {
+        for a0 in f0.raw_args {
+          for pv in a0.split(",") {
+            let nm = pv.trim().to_owned()
+            if nm != "" && !seen_univ.contains(nm) {
+              seen_univ[nm] = true
+              universe_names.push(nm)
+            }
+          }
+        }
+      }
+    }
+  }
+  if !universe_names.is_empty() {
+    lines.push("universe " + join_strings(universe_names, " "))
+  }
   lines.push("")
 
   // Emit `#mars_no_axioms_in [...]` for policy blocks forbidding custom axioms.
@@ -586,7 +625,9 @@ pub fn emit_lean_bundle(
             toks[3] == "DECLARE" &&
             toks[4] == "axioms" {
             let p_imps = imports_by_prefix.get(rb.prefix).unwrap_or([])
-            lines.push("#mars_no_axioms_in [" + join_strings(p_imps, ", ") + "]")
+            lines.push(
+              "#mars_no_axioms_in [" + join_strings(p_imps, ", ") + "]",
+            )
           }
         }
         None => ()
@@ -599,9 +640,12 @@ pub fn emit_lean_bundle(
     block_map[rb.qualified_id] = rb
   }
   let imports_list_str = join_strings(lean_imports, ", ")
-  let strict_transfer = doc.lang_version == "1.1" || res.imported_modules.any(fn(m) { m.doc.lang_version == "1.1" })
+  let strict_transfer = doc.lang_version == "1.1" ||
+    res.imported_modules.any(fn(m) { m.doc.lang_version == "1.1" })
   let docs_by_prefix : Map[String, @syntax.MarsDocument] = Map([("", doc)])
-  for im in res.imported_modules { docs_by_prefix[im.prefix] = im.doc }
+  for im in res.imported_modules {
+    docs_by_prefix[im.prefix] = im.doc
+  }
   let manifest_items : Array[String] = []
   let bound_top_rows : Array[String] = []
   let seen_bound_top : Map[String, Bool] = Map([])
@@ -640,7 +684,12 @@ pub fn emit_lean_bundle(
     lines.push("-- MARS-ROW " + row_id)
     lines.push("def " + decl + type_annot + " := " + ty)
     lines.push(
-      "#mars_literals " + json_escape(row_id) + " " + decl + " " + constants_json,
+      "#mars_literals " +
+      json_escape(row_id) +
+      " " +
+      decl +
+      " " +
+      constants_json,
     )
     if include_audit_cmds {
       match actual {
@@ -683,8 +732,10 @@ pub fn emit_lean_bundle(
         mb.write_string(json_escape(act))
         if row_id == top_row_id {
           let rb = block_map[top_row_id]
-          if strict_transfer && field_scalar(rb.block, "scope") == Some("implementation") {
-            if @checker.production_binding(docs_by_prefix[rb.prefix], rb.block) is Some((owner, name)) {
+          if strict_transfer &&
+            field_scalar(rb.block, "scope") == Some("implementation") {
+            if @checker.production_binding(docs_by_prefix[rb.prefix], rb.block)
+              is Some((owner, name)) {
               mb.write_string(",\"productionModule\":")
               mb.write_string(json_escape(owner))
               mb.write_string(",\"productionSymbol\":")
@@ -713,8 +764,8 @@ pub fn emit_lean_bundle(
     }
     visiting[qid] = true
     if block.kind != "requirement" &&
-       block.kind != "statement" &&
-       block.kind != "assumption" {
+      block.kind != "statement" &&
+      block.kind != "assumption" {
       emitted[qid] = true
       return
     }
@@ -756,7 +807,9 @@ pub fn emit_lean_bundle(
     }
 
     let sym = mars_symbol(qid)
-    let constants_json = format_int_list(collect_constants_for_prefix(rblocks, pref))
+    let constants_json = format_int_list(
+      collect_constants_for_prefix(rblocks, pref),
+    )
     let subjs = extract_subjects(block)
     let wheres = extract_where_premises(block)
     let the_form = detect_the_form(block)
@@ -765,11 +818,11 @@ pub fn emit_lean_bundle(
       None => false
     }
     let has_conclusion = match field_scalar(block, "conclusion") {
-      Some(c) => !(is_trivial_true_term(c))
+      Some(c) => !is_trivial_true_term(c)
       None => false
     }
     let is_prose_only = block.kind == "requirement" &&
-      ((!(has_the) && !(has_conclusion)) || the_form == Some("prose"))
+      ((!has_the && !has_conclusion) || the_form == Some("prose"))
 
     if is_prose_only {
       lines.push("-- OPEN " + qid)
@@ -806,9 +859,10 @@ pub fn emit_lean_bundle(
 
     // Typed GIVEN and USES hypotheses (emit dependencies first)
     let outer : Array[String] = []
-    let dep_keys = ["GIVEN", "USES"]
+    let dep_keys = ["GIVEN", "USES", "USES_ANY"]
     for dk in dep_keys {
       for df in all_fields(block, dk) {
+        let any_hyps : Array[String] = []
         for dep_ref in extract_id_tokens(df.raw_args) {
           let dep_qid = pref + dep_ref
           match block_map.get(dep_qid) {
@@ -881,9 +935,16 @@ pub fn emit_lean_bundle(
               } else {
                 hyp_head
               }
-              outer.push(hyp)
+              if dk == "USES_ANY" {
+                any_hyps.push(hyp)
+              } else {
+                outer.push(hyp)
+              }
             }
           }
+        }
+        if dk == "USES_ANY" && !any_hyps.is_empty() {
+          outer.push("(" + join_strings(any_hyps, " ∨ ") + ")")
         }
       }
     }
@@ -931,13 +992,21 @@ pub fn emit_lean_bundle(
         None => ""
       }
       if is_trivial_true_term(lean_term) {
-        lines.push("-- ABSTRACT-STATEMENT " + qid + " (untyped proposition; remains OWED)")
+        lines.push(
+          "-- ABSTRACT-STATEMENT " +
+          qid +
+          " (untyped proposition; remains OWED)",
+        )
         lines.push("opaque " + sym + "Prop : Prop")
         goal = sym + "Prop"
       } else {
+        let dir_refute = match proof_binding {
+          Some(("lean", _, "REFUTE", _)) => true
+          _ => false
+        }
         goal = match field_scalar(block, "status") {
           Some("refuted") => "¬ (" + lean_term + ")"
-          _ => lean_term
+          _ => if dir_refute { "¬ (" + lean_term + ")" } else { lean_term }
         }
       }
     } else if block.kind == "assumption" {
@@ -950,7 +1019,11 @@ pub fn emit_lean_bundle(
       }
       let has_trivial_decl = first_field(block, "trivial") is Some(_)
       if is_trivial_true_term(goal) && !has_trivial_decl {
-        lines.push("-- ABSTRACT-ASSUMPTION " + qid + " (non-upgradable boundary assumption)")
+        lines.push(
+          "-- ABSTRACT-ASSUMPTION " +
+          qid +
+          " (non-upgradable boundary assumption)",
+        )
         lines.push("opaque " + sym + "Prop : Prop")
         goal = sym + "Prop"
       }
@@ -1007,7 +1080,12 @@ pub fn emit_lean_bundle(
                   constants_json,
                   sym,
                   "Field" + utf8_hex(sf.0),
-                  apply_quantifiers(block, val_type + " → " + sf.1, false, true),
+                  apply_quantifiers(
+                    block,
+                    val_type + " → " + sf.1,
+                    false,
+                    true,
+                  ),
                   proj_actual,
                   None,
                   allow,
@@ -1052,7 +1130,15 @@ pub fn emit_lean_bundle(
                     } else {
                       ""
                     }
-                    lines.push("example" + p_hdr + " : " + lhs + " = (" + rhs + ") := rfl")
+                    lines.push(
+                      "example" +
+                      p_hdr +
+                      " : " +
+                      lhs +
+                      " = (" +
+                      rhs +
+                      ") := rfl",
+                    )
                   }
                   None => ()
                 }
@@ -1130,7 +1216,7 @@ pub fn emit_lean_bundle(
     for o in outer {
       premises.push(o)
     }
-    if !(exact_only) {
+    if !exact_only {
       for c in conditions {
         premises.push(c)
       }
@@ -1169,7 +1255,7 @@ pub fn emit_lean_bundle(
     match field_scalar(block, "conclusion") {
       Some(concl_raw) => {
         let concl = strip_backticks(concl_raw)
-        if !(is_trivial_true_term(concl)) && is_signature {
+        if !is_trivial_true_term(concl) && is_signature {
           lines.push(
             "example" +
             subj_params +
@@ -1201,19 +1287,25 @@ pub fn emit_lean_bundle(
       Some(_) => true
       None => false
     }
-    if is_signature && !(is_trivial_waived) {
+    if is_signature && !is_trivial_waived {
       lines.push("#mars_signature " + json_escape(qid) + " " + sym)
     }
 
     // Non-vacuity `#mars_depends` check on non-trivial stubbed requirements with subjects
     let is_stubbed = field_scalar(block, "status") == Some("stubbed")
     if block.kind == "requirement" &&
-       is_stubbed &&
-       !(is_trivial_waived) &&
-       subjs.length() > 0 {
+      is_stubbed &&
+      !is_trivial_waived &&
+      subjs.length() > 0 {
       let lam = join_strings(prior_binders, " ")
       lines.push(
-        "def " + sym + "Predicate := fun " + lam + " => (" + raw_goal + " : Prop)",
+        "def " +
+        sym +
+        "Predicate := fun " +
+        lam +
+        " => (" +
+        raw_goal +
+        " : Prop)",
       )
       let all_prems : Array[String] = []
       for o in outer {
@@ -1282,9 +1374,9 @@ pub fn emit_lean_bundle(
       }
       None =>
         if block.kind == "requirement" &&
-           is_stubbed &&
-           !(is_trivial_waived) &&
-           all_antecedents.length() > 0 {
+          is_stubbed &&
+          !is_trivial_waived &&
+          all_antecedents.length() > 0 {
           let wit_ty = apply_quantifiers(
             block,
             lean_conjunction(all_antecedents),
@@ -1304,6 +1396,32 @@ pub fn emit_lean_bundle(
             deny,
           )
         }
+    }
+
+    // MARS 1.1 sanity instances: closed propositions, never waived by trivial.
+    for sf in all_fields(block, "sanity") {
+      if sf.raw_args.length() >= 2 {
+        let sname = strip_delims(sf.raw_args[0])
+        let sprop = strip_backticks(sf.raw_args[1])
+        let sactual : String? = if sf.raw_args.length() >= 4 &&
+          sf.raw_args[2] == "lean" {
+          Some(strip_backticks(sf.raw_args[3]))
+        } else {
+          None
+        }
+        record_obligation(
+          qid + "/sanity/" + sname,
+          qid,
+          constants_json,
+          sym,
+          "Sanity" + utf8_hex(sname),
+          sprop,
+          sactual,
+          Some("Prop"),
+          allow,
+          deny,
+        )
+      }
     }
 
     // Non-vacuity `drop <premise> <term>` counter-witness obligations
@@ -1351,9 +1469,7 @@ pub fn emit_lean_bundle(
           )
         }
         None =>
-          if block.kind == "requirement" &&
-             is_stubbed &&
-             !(is_trivial_waived) {
+          if block.kind == "requirement" && is_stubbed && !is_trivial_waived {
             let parts : Array[String] = []
             for o in outer {
               parts.push(o)

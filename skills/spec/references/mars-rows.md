@@ -41,7 +41,7 @@ Directives come first: `import`, `lean-import`, `source drwatt` (optionally with
 | Kind | Use |
 | --- | --- |
 | `requirement` | A normative obligation bound to source requirements |
-| `statement` | A named lemma or claim (`open`, `claimed`, `assumed`, `proved`, `refuted`) used as a premise |
+| `statement` | A named lemma or claim used as a premise. In a `mars 1.1` module the written status is only `open`, `claimed` or `assumed`; `proved` and `refuted` are computed by the audit and are errors in source. A 1.1 proof binding carries a direction: `proof PROVE lean `D`` or `proof REFUTE lean `D``. A binding that fails the audit makes the row `failed`, never owed. `assumed` must be named in a trust catalog `admits` list |
 | `assumption` | A published result: `cites`, `instantiation` (a requirement that relates it to the project) |
 | `trust` | Allowed axioms and compiler hooks (`flag extern`, `flag implemented_by`, `flag unsafe`) |
 | `constants` | Allowed numeric literals: `math 0, 1` or `extract NAME from "file:line" sha256` |
@@ -59,6 +59,8 @@ Directives come first: `import`, `lean-import`, `source drwatt` (optionally with
 | `blocked "<reason>"` | The impediment, an `owner` and a `due` (or `unset`) |
 
 The computed status (`owed`, `stale-source`, `model-proved`, `implementation-proved`, `evidence`, `assumed`, `refuted`) comes from `mars status --audit`. Never write it by hand.
+
+MARS 1.1 additions for drafters: `toolchain lean "leanprover/lean4:vX.Y.Z"` pins the Lean release; `universes u, v` declares level names on a requirement or statement; `sanity NAME : `prop` proof lean `Decl`` adds an author-chosen control that `trivial` never waives; `USES ANY A, B` says any one member discharges the dependency; a `GIVEN` premise may be instantiated with ``rebinds Parent.q to `term` "reason"``; `O(` and `≪` in a Lean term are errors — declare the constant with `FOR SOME`. In a 1.1 module, `x-moonprove.status` is never written: `x-moonprove.target` alone declares the target and the verdict is computed by a fresh prover run. Use `mars audit --complete` as the release gate and `mars freeze` / `mars check --frozen` to pin obligations before proof work. Migrate a 1.0 ledger with `mars migrate --to 1.1`.
 
 ## Choosing the verb
 

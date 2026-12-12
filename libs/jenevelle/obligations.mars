@@ -1,4 +1,4 @@
-mars 1.0
+mars 1.1
 module Jenevelle version 0.1.0
 -- Jenevelle (libs/jenevelle, formerly Selûne Web / libs/web) obligation ledger (SWB-001..SWB-028).
 -- Arithmetic formal kernels (`x-moonprove`) are strictly separated from behavioral/integration
@@ -101,7 +101,6 @@ requirement KernelKeyedDiffConservation:
   scope implementation
   priority MUST
   owner "Selune Web formal proofs lane"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/web_prove.mbt::keyed_diff_conserved"
   THE `keyed_diff_conserved` SHALL PROVE "Arithmetic sub-invariant for SWB-005: for 0 <= prev_len, next_len <= 100000 and 0 <= kept <= min(prev_len, next_len), returns (inserted, removed) with inserted == next_len - kept, removed == prev_len - kept, kept + inserted == next_len, and kept + removed == prev_len."
   intent "Pure-Int arithmetic kernel only; node identity retention, DOM order, and duplicate-key rejection are tracked separately in KeyedVdomReconciliation and CompleteHostHandleSafety."
@@ -112,7 +111,6 @@ requirement KernelCommandGenStep:
   scope implementation
   priority MUST
   owner "Selune Web formal proofs lane"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/web_prove.mbt::command_gen_step"
   THE `command_gen_step` SHALL PROVE "Arithmetic sub-invariant for SWB-006: advances (active_epoch, active_gen) in [0, 1000000]^2 by incrementing gen, wrapping gen to 1 with epoch + 1 at 1000000, or setting exhausted == 1 at (1000000, 1000000) without silently saturating."
   intent "Pure-Int arithmetic kernel only; abort-handle cancellation and per-component ownership are tracked separately in LatestCommandSwitchAndAbort."
@@ -123,7 +121,6 @@ requirement KernelCommandSwitchLatest:
   scope implementation
   priority MUST
   owner "Selune Web formal proofs lane"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/web_prove.mbt::command_switch_latest"
   THE `command_switch_latest` SHALL PROVE "Arithmetic sub-invariant for SWB-006/SWB-024: accepts a completion (returns 1) iff mounted == 1, active_gen > 0, completed_epoch == active_epoch, and completed_gen == active_gen; rejects unissued, unmounted, and stale completions."
   intent "Pure-Int arithmetic kernel only; async cancellation and unmount teardown are tracked separately in LatestCommandSwitchAndAbort and CommandModesAndSubscriptions."
@@ -134,7 +131,6 @@ requirement KernelDelegatedEventPrevent:
   scope implementation
   priority MUST
   owner "Selune Web formal proofs lane"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/web_prove.mbt::event_dispatch_prevent"
   THE `event_dispatch_prevent` SHALL PROVE "Arithmetic sub-invariant for SWB-008/SWB-025: returns (prevent, stop) with stop == 0 always, prevent == 0 whenever opt_passive == 1, and prevent == 1 iff opt_passive == 0, has_msg == 1, and opt_prevent == 1."
   intent "Pure-Int arithmetic kernel only; real browser capture/bubble phasing and re-entrant queueing are tracked separately in DelegatedCaptureEventDispatch and EventPhasingAndReentrancy."
@@ -145,7 +141,6 @@ requirement KernelControlledCaretClamp:
   scope implementation
   priority MUST
   owner "Selune Web formal proofs lane"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/web_prove.mbt::controlled_caret_clamp"
   THE `controlled_caret_clamp` SHALL PROVE "Arithmetic sub-invariant for SWB-009: for inputs in [0, 1000000000], suppresses writes when composing == 1 and returns exact clamped endpoints cs == min(sel_start, next_len), ce == min(sel_end, next_len), and reversed == (sel_start > sel_end ? 1 : 0)."
   intent "Pure-Int arithmetic kernel only; IME blur/unmount abort, surrogate safety, unsupported input types, and checked/select properties are tracked separately in ControlledInputImeAndCaret."
@@ -156,7 +151,6 @@ requirement KernelModalStackStep:
   scope implementation
   priority MUST
   owner "Selune Web formal proofs lane"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/web_prove.mbt::modal_stack_step"
   THE `modal_stack_step` SHALL PROVE "Arithmetic sub-invariant for SWB-010: for depth in [0, 32] and op in {0=pop top, 1=push, 2=remove non-top}, keeps next_depth in [0, 32], sets restore_focus == 1 iff top popped, and rejects overflow/underflow/invalid non-top removal with ok == 0."
   intent "Pure-Int arithmetic kernel only; opener/fallback DOM focus, native Escape/close sync, and popover top-layer ordering are tracked separately in ModalStackAndPopoverOrder."
@@ -167,7 +161,6 @@ requirement KernelStorageCasCommit:
   scope implementation
   priority MUST
   owner "Selune Web formal proofs lane"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/web_prove.mbt::storage_cas_commit"
   THE `storage_cas_commit` SHALL PROVE "Arithmetic sub-invariant for SWB-012/SWB-019: keeps next_rev closed in [0, 1000000], sets exhausted == 1 iff active_rev == 1000000, and commits (flipping active_buf and incrementing rev) iff expected_rev == active_rev, active_rev < 1000000, stage_ok == 1, index_ok == 1, lock_held == 1, and raced == 0."
   intent "Pure-Int arithmetic kernel only; unique per-write keys, Web Locks/IndexedDB two-tab isolation, and crash recovery are tracked separately in AtomicStorageRollback and ConcurrentCrossTabStorage."
@@ -178,7 +171,6 @@ requirement KernelMessageLogRingStep:
   scope implementation
   priority MUST
   owner "Selune Web formal proofs lane"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/web_prove.mbt::messagelog_ring_step"
   THE `messagelog_ring_step` SHALL PROVE "Arithmetic sub-invariant for SWB-017/SWB-027: for 1 <= capacity <= 1024 and 0 <= head < capacity, returns exact next_count == min(count + append, capacity), evicted == (append == 1 && count == capacity ? 1 : 0), wrapped next_head in [0, capacity - 1], and next_cursor == min(req_cursor, next_count)."
   intent "Pure-Int arithmetic kernel only; eviction-boundary model snapshots, effect-suppressed replay, and MCP security are tracked separately in TestHostReplayAndMcp and MessageLogEvictionAndMcpSecurity."
@@ -189,7 +181,6 @@ requirement KernelVirtualWindowBounds:
   scope implementation
   priority MUST
   owner "Selune Web formal proofs lane"
-  x-moonprove.status "proved"
   x-moonprove.target "proofs/web_prove.mbt::virtual_window_bounds"
   THE `virtual_window_bounds` SHALL PROVE "Arithmetic sub-invariant for SWB-018: for 0 <= first_visible <= total <= 1000000000, visible_cap <= 4096, and overscan <= 1024, proves exact start_idx == max(0, first_visible - overscan), exact end_idx == min(total, first_visible + visible_cap + overscan), width <= visible_cap + 2 * overscan, and start_idx <= first_visible < end_idx when first_visible < total and visible_cap > 0."
   intent "Pure-Int arithmetic kernel only; ARIA attributes and 8-widget keyboard/focus behaviors are tracked separately in AccessibleHeadlessKit and HeadlessKitKeyboardFocusAria."

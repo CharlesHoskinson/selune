@@ -6,13 +6,22 @@ fn run_capture(
   argv : Array[String],
   cwd : String,
   extra_env : Array[(String, String)],
-) -> (Int, Bytes, String) {
+) -> (Int32, Bytes, String) {
   if !host_is_native() {
-    return (127, Bytes::makei(0, fn(_) { b'\x00' }), "native subprocess backend unavailable")
+    return (
+      127,
+      Bytes::makei(0, fn(_) { b'\x00' }),
+      "native subprocess backend unavailable",
+    )
   }
   let tmp = match host_mkdtemp("mars-cmd-") {
     Some(d) => d
-    None => return (127, Bytes::makei(0, fn(_) { b'\x00' }), "failed to create temp directory")
+    None =>
+      return (
+        127,
+        Bytes::makei(0, fn(_) { b'\x00' }),
+        "failed to create temp directory",
+      )
   }
   let out_p = tmp + "/stdout"
   let err_p = tmp + "/stderr"
@@ -74,12 +83,10 @@ fn is_valid_quint_name(s : String) -> Bool {
     }
     for i = 1; i < seg.length(); i = i + 1 {
       let c = seg[i].to_int()
-      if !(
-        (c >= 65 && c <= 90) ||
+      if !((c >= 65 && c <= 90) ||
         (c >= 97 && c <= 122) ||
         (c >= 48 && c <= 57) ||
-        c == 95
-      ) {
+        c == 95) {
         return false
       }
     }
@@ -103,13 +110,11 @@ fn is_valid_lean_decl(s : String) -> Bool {
     }
     for i = 1; i < seg.length(); i = i + 1 {
       let c = seg[i].to_int()
-      if !(
-        (c >= 65 && c <= 90) ||
+      if !((c >= 65 && c <= 90) ||
         (c >= 97 && c <= 122) ||
         (c >= 48 && c <= 57) ||
         c == 95 ||
-        c == 39
-      ) {
+        c == 39) {
         return false
       }
     }
@@ -167,8 +172,8 @@ fn block_names_for(blk : @syntax.Block, key : String) -> Array[String] {
 }
 
 ///|
-fn parse_quint_bounds(blk : @syntax.Block) -> Array[(String, Int)] {
-  let out : Array[(String, Int)] = []
+fn parse_quint_bounds(blk : @syntax.Block) -> Array[(String, Int32)] {
+  let out : Array[(String, Int32)] = []
   let rows = block_field_toks(blk, "bounds")
   if rows.is_empty() {
     return out
@@ -228,7 +233,10 @@ fn join_sep(items : Array[String], sep : String) -> String {
 }
 
 ///|
-fn quint_stdout_fd(argv : Array[String], base_dir : String) -> Result[Bytes, String] {
+fn quint_stdout_fd(
+  argv : Array[String],
+  base_dir : String,
+) -> Result[Bytes, String] {
   let cmd : Array[String] = ["quint"]
   for a in argv {
     cmd.push(a)
@@ -367,7 +375,12 @@ fn verify_quint_predicates(
             let qual = json_str_field(dm, "qualifier")
             akind == "name" &&
             dk == "def" &&
-            (qual == "val" || qual == "pureval" || qual == "def" || qual == "puredef")
+            (
+              qual == "val" ||
+              qual == "pureval" ||
+              qual == "def" ||
+              qual == "puredef"
+            )
           }
           _ => false
         }
@@ -566,13 +579,15 @@ fn verify_quint_conjunctions(
           Err(e) => return Err(e)
           Ok(_) => ()
         }
-      None => return Err("compiled " + cname + " is not the declared conjunction")
+      None =>
+        return Err("compiled " + cname + " is not the declared conjunction")
     }
     let obs_set : Map[String, Bool] = Map([])
     for o in observed {
       obs_set[o] = true
     }
-    if observed.length() != comps.length() || obs_set.length() != target_ids.length() {
+    if observed.length() != comps.length() ||
+      obs_set.length() != target_ids.length() {
       return Err("compiled " + cname + " differs from its declared conjuncts")
     }
   }
@@ -588,7 +603,7 @@ fn verify_quint_live(
   base_dir : String,
   blk : @syntax.Block,
   override_file : (String, String)?,
-  override_main? : String = "",
+  override_main~ : String = "",
 ) -> Result[(String, String, Array[String]), String] {
   let (file_rel, file_sha) = match override_file {
     Some(p) => p
@@ -807,7 +822,10 @@ fn parse_mutant_decl(
 
 ///|
 /// Strip Quint `//` and `/* ... */` comments and extract all `module <Name> {` declarations.
-fn detect_quint_module_name(qnt_source : String, fallback_main : String) -> String {
+fn detect_quint_module_name(
+  qnt_source : String,
+  fallback_main : String,
+) -> String {
   let n = qnt_source.length()
   let sb = StringBuilder(capacity=n)
   let mut i = 0
@@ -890,7 +908,9 @@ fn resolve_mutant_main_module(
   if explicit_main != "" {
     return explicit_main
   }
-  let src = @fs.read_file_to_string(abs_file) catch { _ => return fallback_main }
+  let src = @fs.read_file_to_string(abs_file) catch {
+    _ => return fallback_main
+  }
   detect_quint_module_name(src, fallback_main)
 }
 
@@ -1214,16 +1234,22 @@ fn check_quint_ir_state_dependent(
 
   for inv in invariants {
     match selected.get(inv) {
-      None => return Err("closed-prop: " + inv + " has a closed result or conjunct")
+      None =>
+        return Err("closed-prop: " + inv + " has a closed result or conjunct")
       Some(decl) =>
         match decl.get("expr") {
           Some(rexpr) => {
             let sym = eval_tree(rexpr, Map([]), Map([]))
             if !qsym_meaningful(sym) {
-              return Err("closed-prop: " + inv + " has a closed result or conjunct")
+              return Err(
+                "closed-prop: " + inv + " has a closed result or conjunct",
+              )
             }
           }
-          None => return Err("closed-prop: " + inv + " has a closed result or conjunct")
+          None =>
+            return Err(
+              "closed-prop: " + inv + " has a closed result or conjunct",
+            )
         }
     }
   }
@@ -1231,7 +1257,10 @@ fn check_quint_ir_state_dependent(
 }
 
 ///|
-fn find_bound_val_local(bounds : Array[(String, Int)], key : String) -> Int? {
+fn find_bound_val_local(
+  bounds : Array[(String, Int32)],
+  key : String,
+) -> Int32? {
   for p in bounds {
     if p.0 == key {
       return Some(p.1)
@@ -1290,9 +1319,12 @@ fn quint_import_spec(
   scratch_dir : String,
   abs_qnt_path : String,
   main_mod : String,
-  bounds : Array[(String, Int)],
+  bounds : Array[(String, Int32)],
 ) -> String {
-  let rel_no_ext = relative_path_simple(strip_qnt_suffix(abs_qnt_path), host_realpath(scratch_dir))
+  let rel_no_ext = relative_path_simple(
+    strip_qnt_suffix(abs_qnt_path),
+    host_realpath(scratch_dir),
+  )
   let params : Array[String] = []
   for pair in bounds {
     if pair.0 != "max-steps" && pair.0 != "max-samples" && pair.0 != "seed" {
@@ -1329,6 +1361,7 @@ fn quint_args_fallback_to_typescript(args : Array[String]) -> Array[String]? {
 }
 
 ///|
+
 ///|
 /// Extract invariant names reported as violated after `[violation]` in Quint output
 /// (e.g. `  ❌ invSingleDigestPerNonce`).
@@ -1365,7 +1398,7 @@ fn quint_extract_violated_invariants(log : String) -> Array[String] {
 }
 
 ///|
-fn quint_log_is_tool_error(rc : Int, log : String) -> Bool {
+fn quint_log_is_tool_error(rc : Int32, log : String) -> Bool {
   rc == 127 ||
   log.contains("error: [QNT") ||
   log.contains("error: Argument error") ||
@@ -1381,7 +1414,7 @@ fn quint_log_is_tool_error(rc : Int, log : String) -> Bool {
 /// - `rc == 1` with `[violation] Found an issue` checks `expected_inv` when violated invariant
 ///   names are listed, returning `Ok("violated")` iff `expected_inv` was actually violated.
 fn classify_quint_output(
-  rc : Int,
+  rc : Int32,
   log : String,
   expected_inv : String,
   witness : String,
@@ -1414,7 +1447,9 @@ fn classify_quint_output(
         }
       }
     }
-    return Err("tool-error: witness '" + witness + "' not observed: " + trim_str(clipped))
+    return Err(
+      "tool-error: witness '" + witness + "' not observed: " + trim_str(clipped),
+    )
   }
   if rc == 0 {
     for line in lines {
@@ -1433,7 +1468,9 @@ fn classify_quint_output(
       }
     }
     if !saw_violation {
-      return Err("tool-error: non-zero exit without [violation]: " + trim_str(clipped))
+      return Err(
+        "tool-error: non-zero exit without [violation]: " + trim_str(clipped),
+      )
     }
     if expected_inv != "" {
       let viols = quint_extract_violated_invariants(log)
@@ -1462,7 +1499,7 @@ fn classify_quint_output(
 /// - real violation (`rc == 1` + `[violation]` + every declared invariant present) -> `Ok("killed")`
 ///   (default "at least" semantics; rejects extra violations when `strict_exact = true`).
 pub fn evaluate_mutant_exercise_output(
-  rc : Int,
+  rc : Int32,
   log : String,
   declared_invs : Array[String],
   strict_exact : Bool,
@@ -1529,7 +1566,7 @@ fn quint_observe_once(
   args : Array[String],
   witness : String,
   expected_inv : String,
-) -> Result[String, (Int, String, Bool)] {
+) -> Result[String, (Int32, String, Bool)] {
   let cmd : Array[String] = ["quint"]
   for a in args {
     cmd.push(a)
@@ -1550,13 +1587,15 @@ fn quint_observe_once(
 fn quint_observe(
   args : Array[String],
   witness : String,
-  expected_inv? : String = "",
+  expected_inv~ : String = "",
 ) -> Result[String, String] {
   match quint_observe_once(args, witness, expected_inv) {
     Ok(outcome) => Ok(outcome)
     Err((rc, msg, is_qnt_err)) => {
       if rc == 127 {
-        return Err("tool-error: Quint search incomplete: could not execute 'quint'")
+        return Err(
+          "tool-error: Quint search incomplete: could not execute 'quint'",
+        )
       }
       if is_qnt_err {
         return Err(msg)
@@ -1588,16 +1627,24 @@ fn build_quint_driver(
   witness : String,
   constraints : Array[String],
   mode : String,
-  bounds : Array[(String, Int)],
+  bounds : Array[(String, Int32)],
 ) -> Result[(Array[String], Map[String, String]), String] {
   let simulation = mode == "simulation"
   let args : Array[String] = [
-    if simulation { "run" } else { "verify" },
+    if simulation {
+      "run"
+    } else {
+      "verify"
+    },
     abs_qnt,
     "--main",
     main_mod,
     "--backend",
-    if simulation { "rust" } else { "veil" },
+    if simulation {
+      "rust"
+    } else {
+      "veil"
+    },
   ]
   if simulation {
     for k in ["max-steps", "max-samples", "seed"] {
@@ -1628,7 +1675,9 @@ fn build_quint_driver(
       has_params = true
     }
   }
-  if mode != "bounded" && !(constraints.length() > 0 && simulation) && !has_params {
+  if mode != "bounded" &&
+    !(constraints.length() > 0 && simulation) &&
+    !has_params {
     return Ok((args, lookup))
   }
   let tag = "mars" +
@@ -1658,7 +1707,9 @@ fn build_quint_driver(
   } else if !constraints.is_empty() && simulation {
     let guard_expr = join_sep(constraints, " and ")
     lines.push("  var " + tag + "Prefix: bool")
-    lines.push("  action " + tag + "Init = all { init, " + tag + "Prefix' = true }")
+    lines.push(
+      "  action " + tag + "Init = all { init, " + tag + "Prefix' = true }",
+    )
     lines.push(
       "  action " +
       tag +
@@ -1764,9 +1815,11 @@ fn verify_model_witness_live(
         return Err("invalid x-witness.main module name: " + wm)
       }
       let qsrc = @fs.read_file_to_string(abs_qnt) catch {
-        _ => return Err("cannot read Quint file for x-witness.main verification")
+        _ =>
+          return Err("cannot read Quint file for x-witness.main verification")
       }
-      if !qsrc.contains("module " + wm) || !qsrc.contains("import " + main_mod + "(") {
+      if !qsrc.contains("module " + wm) ||
+        !qsrc.contains("import " + main_mod + "(") {
         return Err(
           "x-witness.main '" +
           wm +
@@ -1779,12 +1832,21 @@ fn verify_model_witness_live(
     }
   }
   let drv = build_quint_driver(
-    scratch, abs_qnt, witness_main, [], witness, constraints, mode, bounds,
+    scratch,
+    abs_qnt,
+    witness_main,
+    [],
+    witness,
+    constraints,
+    mode,
+    bounds,
   )
   let outcome : Result[Unit, String] = match drv {
     Err(e) => Err(e)
     Ok((args, lookup)) => {
-      let obs = lookup.get("#observation").unwrap_or(lookup.get(witness).unwrap_or(witness))
+      let obs = lookup
+        .get("#observation")
+        .unwrap_or(lookup.get(witness).unwrap_or(witness))
       let obs_args = args.copy()
       obs_args.push("--no-invariant")
       obs_args.push("--observation")
@@ -1813,7 +1875,8 @@ fn itf_value_to_quint(v : Json) -> Result[String, String] {
     Number(n, repr~) => {
       let digits = repr.unwrap_or(n.to_string())
       let magnitude = digits.strip_prefix("-").unwrap_or(digits[:])
-      if magnitude.is_empty() || !magnitude.iter().all(fn(c) { c >= '0' && c <= '9' }) {
+      if magnitude.is_empty() ||
+        !magnitude.iter().all(fn(c) { c >= '0' && c <= '9' }) {
         return Err("ITF numbers must be integers")
       }
       Ok(digits)
@@ -1833,7 +1896,10 @@ fn itf_value_to_quint(v : Json) -> Result[String, String] {
         match m.get("#bigint") {
           Some(String(s)) => {
             let digits = s.strip_prefix("-").unwrap_or(s[:])
-            if digits.is_empty() || !digits.iter().all(fn(c) { c >= '0' && c <= '9' }) { return Err("invalid ITF integer") }
+            if digits.is_empty() ||
+              !digits.iter().all(fn(c) { c >= '0' && c <= '9' }) {
+              return Err("invalid ITF integer")
+            }
             return Ok(s)
           }
           _ => ()
@@ -1894,8 +1960,8 @@ fn itf_value_to_quint(v : Json) -> Result[String, String] {
           return Err("invalid Quint tag in ITF")
         }
         match m.get("value") {
-          Some(Object(vm)) if vm.length() == 1 && vm.get("#tup") == Some(Json::array([])) =>
-            return Ok(tag)
+          Some(Object(vm)) if vm.length() == 1 &&
+            vm.get("#tup") == Some(Json::array([])) => return Ok(tag)
           Some(val) => {
             let vs = match itf_value_to_quint(val) {
               Ok(s) => s
@@ -1932,34 +1998,47 @@ fn itf_value_to_quint(v : Json) -> Result[String, String] {
 
 ///|
 struct TraceMiss {
-  index : Int
+  index : Int32
   reason : String
   sha256 : String
 }
 
-///| Match the terminal message of an exhausted Veil observation. Other nonzero exits
+///|
+/// Match the terminal message of an exhausted Veil observation. Other nonzero exits
 /// (including partial exploration and tool failures) do not disprove a prefix.
-fn exhausted_trace_observation(rc : Int, msg : String, tool_error : Bool, witness : String) -> Bool {
-  if rc != 1 || tool_error { return false }
+fn exhausted_trace_observation(
+  rc : Int32,
+  msg : String,
+  tool_error : Bool,
+  witness : String,
+) -> Bool {
+  if rc != 1 || tool_error {
+    return false
+  }
   let lines = split_lines_lf(msg)
   let marker = "[not observed] No reachable state satisfies " + witness + " ("
   lines.any(fn(line) { line.has_prefix(marker) }) &&
-    lines.any(fn(line) { line.trim() == "error: Observation not reached" })
+  lines.any(fn(line) { line.trim() == "error: Observation not reached" })
 }
 
-///| Only Veil's explicit exhausted search certifies an unreachable prefix.
+///|
+/// Only Veil's explicit exhausted search certifies an unreachable prefix.
 /// An absent witness from a timeout or broken backend is an incident.
-fn trace_prefix_observed(args : Array[String], witness : String) -> Result[Bool, String] {
+fn trace_prefix_observed(
+  args : Array[String],
+  witness : String,
+) -> Result[Bool, String] {
   let query = args.copy()
   query.push("--observation")
   query.push(witness)
   match quint_observe_once(query, witness, "") {
     Ok(_) => Ok(true)
-    Err((rc, msg, tool_error)) => {
+    Err((rc, msg, tool_error)) =>
       if exhausted_trace_observation(rc, msg, tool_error, witness) {
         Ok(false)
-      } else { Err(msg) }
-    }
+      } else {
+        Err(msg)
+      }
   }
 }
 
@@ -1969,9 +2048,9 @@ fn replay_itf_live(
   qblk : @syntax.Block,
   trace_path : String,
   invariant_opt : String?,
-  pairs? : Map[String, Json]? = None,
-  misses? : Array[TraceMiss]? = None,
-) -> Result[(Int, String), String] {
+  pairs~ : Map[String, Json]? = None,
+  misses~ : Array[TraceMiss]? = None,
+) -> Result[(Int32, String), String] {
   let (_, main_mod, checks) = match verify_quint_live(base_dir, qblk, None) {
     Ok(v) => v
     Err(e) => return Err(e)
@@ -1999,8 +2078,14 @@ fn replay_itf_live(
     _ => return Err("cannot read ITF trace: " + trace_path)
   }
   let trace_sha = @crypto.bytes_to_hex_string(@crypto.sha256(raw))
-  let text = @utf8.decode(raw) catch { _ => return Err("invalid ITF UTF-8: " + trace_path) }
-  let doc = @json.parse(text, reject_duplicate_keys=true, preserve_number_repr=true) catch {
+  let text = @utf8.decode(raw) catch {
+    _ => return Err("invalid ITF UTF-8: " + trace_path)
+  }
+  let doc = @json.parse(
+    text,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
     _ => return Err("malformed ITF JSON: " + trace_path)
   }
   let root = match doc {
@@ -2035,10 +2120,13 @@ fn replay_itf_live(
     }
   }
   // Compile flattened model to verify state variable set matches exactly
-  let flat_raw = match quint_stdout_fd(
-    ["compile", "--target", "json", "--flatten=true", "--main", main_mod, abs_qnt],
-    base_dir,
-  ) {
+  let flat_raw = match
+    quint_stdout_fd(
+      [
+        "compile", "--target", "json", "--flatten=true", "--main", main_mod, abs_qnt,
+      ],
+      base_dir,
+    ) {
     Ok(b) => b
     Err(e) => return Err(e)
   }
@@ -2090,10 +2178,11 @@ fn replay_itf_live(
   let tag = "mars" + trace_sha[0:10].to_owned()
   let model_step = match pairs {
     None => "step"
-    Some(inventory) => match paired_quint_step(inventory, states, main_mod, tag + "Index") {
-      Ok(step) => step
-      Err(e) => return Err(e)
-    }
+    Some(inventory) =>
+      match paired_quint_step(inventory, states, main_mod, tag + "Index") {
+        Ok(step) => step
+        Err(e) => return Err(e)
+      }
   }
   let scratch = match host_mkdtemp("mars-itf-") {
     Some(d) => d
@@ -2110,7 +2199,9 @@ fn replay_itf_live(
     tag +
     "Index < " +
     (states.length() - 1).to_string() +
-    ", " + model_step + ", " +
+    ", " +
+    model_step +
+    ", " +
     tag +
     "Index' = " +
     tag +
@@ -2133,7 +2224,11 @@ fn replay_itf_live(
               }
             None => {
               host_rm_rf(scratch)
-              return Err("ITF state " + si.to_string() + " differs from declared variables")
+              return Err(
+                "ITF state " +
+                si.to_string() +
+                " differs from declared variables",
+              )
             }
           }
         }
@@ -2157,7 +2252,16 @@ fn replay_itf_live(
     })
   if misses is Some(_) {
     for i in 0..<states.length() {
-      lines.push("  val " + tag + "At" + i.to_string() + " = " + tag + "Index == " + i.to_string())
+      lines.push(
+        "  val " +
+        tag +
+        "At" +
+        i.to_string() +
+        " = " +
+        tag +
+        "Index == " +
+        i.to_string(),
+      )
     }
   }
   lines.push("  val " + tag + "Final = " + final_pred)
@@ -2206,10 +2310,22 @@ fn replay_itf_live(
         Err(e) => return Err(e)
       }
     }
-    let action = match states[lo] { Object(m) => json_str_field(m, "mbt::actionTaken"); _ => "" }
-    let relation = if pairs is Some(_) { "named model action failed" } else { "model step failed" }
-    let reason = "first incompatible event " + lo.to_string() + " (" + action + "): " + relation
-    out.push({index: lo, reason, sha256: trace_sha})
+    let action = match states[lo] {
+      Object(m) => json_str_field(m, "mbt::actionTaken")
+      _ => ""
+    }
+    let relation = if pairs is Some(_) {
+      "named model action failed"
+    } else {
+      "model step failed"
+    }
+    let reason = "first incompatible event " +
+      lo.to_string() +
+      " (" +
+      action +
+      "): " +
+      relation
+    out.push({ index: lo, reason, sha256: trace_sha, })
     return Err(reason)
   }
   vargs.push("--observation")
@@ -2220,20 +2336,45 @@ fn replay_itf_live(
   }
 }
 
-///| A complete ITF state identifies one valuation. Both transition relations
+///|
+/// A complete ITF state identifies one valuation. Both transition relations
 /// must admit the sequence. Diagnose the earliest failure on the same trace bytes.
-fn replay_paired_trace(base : String, model : @syntax.Block, path : String, pairs : Map[String, Json]) -> Result[(Int, String), String] {
+fn replay_paired_trace(
+  base : String,
+  model : @syntax.Block,
+  path : String,
+  pairs : Map[String, Json],
+) -> Result[(Int32, String), String] {
   let misses : Array[TraceMiss] = []
   let generic = replay_itf_live(base, model, path, None, misses=Some(misses))
-  if generic is Err(e) && misses.is_empty() { return Err(e) }
+  if generic is Err(e) && misses.is_empty() {
+    return Err(e)
+  }
   let count = misses.length()
-  let named = replay_itf_live(base, model, path, None, pairs=Some(pairs), misses=Some(misses))
-  if named is Err(e) && misses.length() == count { return Err(e) }
-  let first_hash = match generic { Ok(v) => v.1; Err(_) => misses[0].sha256 }
-  let second_hash = match named { Ok(v) => v.1; Err(_) => misses[count].sha256 }
-  if first_hash != second_hash { return Err("trace changed between model replays") }
+  let named = replay_itf_live(
+    base,
+    model,
+    path,
+    None,
+    pairs=Some(pairs),
+    misses=Some(misses),
+  )
+  if named is Err(e) && misses.length() == count {
+    return Err(e)
+  }
+  let first_hash = match generic {
+    Ok(v) => v.1
+    Err(_) => misses[0].sha256
+  }
+  let second_hash = match named {
+    Ok(v) => v.1
+    Err(_) => misses[count].sha256
+  }
+  if first_hash != second_hash {
+    return Err("trace changed between model replays")
+  }
   if !misses.is_empty() {
-    misses.sort_by((a,b) => a.index.compare(b.index))
+    misses.sort_by((a, b) => a.index.compare(b.index))
     return Err(misses[0].reason)
   }
   named
@@ -2246,8 +2387,8 @@ fn run_quint_exercise(
   mod_dirs : Map[String, String],
   res : @checker.CheckResult,
   adapter_opts : Array[String],
-  trace_dirs? : Map[String, String] = Map([]),
-  strict_mutants? : Bool = false,
+  trace_dirs~ : Map[String, String] = Map([]),
+  strict_mutants~ : Bool = false,
 ) -> Result[String, String] {
   let adapters : Map[String, String] = Map([])
   for opt in adapter_opts {
@@ -2257,11 +2398,14 @@ fn run_quint_exercise(
         let path = path_v.to_owned()
         let is_f = @fs.is_file(path) catch { _ => false }
         if label.length() == 0 || adapters.contains(label) || !is_f {
-          return Err("Adapter requires a unique NAME=PATH to a local executable.")
+          return Err(
+            "Adapter requires a unique NAME=PATH to a local executable.",
+          )
         }
         adapters[label] = host_realpath(path)
       }
-      None => return Err("Adapter requires a unique NAME=PATH to a local executable.")
+      None =>
+        return Err("Adapter requires a unique NAME=PATH to a local executable.")
     }
   }
 
@@ -2275,17 +2419,22 @@ fn run_quint_exercise(
   }
 
   for row, _ in trace_dirs {
-    if !res.resolved_blocks.any(fn(rb) { rb.qualified_id == row && rb.block.kind == "evidence" &&
-        !block_field_toks(rb.block, "conforms").is_empty() }) {
+    if !res.resolved_blocks.any(fn(rb) {
+        rb.qualified_id == row &&
+        rb.block.kind == "evidence" &&
+        !block_field_toks(rb.block, "conforms").is_empty()
+      }) {
       return Err("--trace-dir names an unknown conformance row: " + row)
     }
   }
   // Handle ITF evidence replays (`refutes` and `conforms`)
   let refuted_map : Map[String, Map[String, Bool]] = Map([])
   let dialects = Map([("", res.doc.lang_version)])
-  for m in res.imported_modules { dialects[m.prefix] = m.doc.lang_version }
+  for m in res.imported_modules {
+    dialects[m.prefix] = m.doc.lang_version
+  }
   let differential_reports : Map[String, Json] = Map([])
-  let replay_entries : Array[(String, Array[(Int, String)])] = []
+  let replay_entries : Array[(String, Array[(Int32, String)])] = []
   for rb in res.resolved_blocks {
     if rb.block.kind != "evidence" {
       continue
@@ -2297,7 +2446,7 @@ fn run_quint_exercise(
     if ref_rows.is_empty() && conf_rows.is_empty() {
       continue
     }
-    let measurements : Array[(Int, String)] = []
+    let measurements : Array[(Int32, String)] = []
     if !ref_rows.is_empty() {
       let target = rb.prefix + ref_rows[0][0]
       let selected_checks : Map[String, Bool] = Map([])
@@ -2309,7 +2458,7 @@ fn run_quint_exercise(
         for mrow in block_field_toks(qrb.block, "models") {
           if mrow.length() >= 2 && qrb.prefix + mrow[1] == target {
             if selected_checks.is_empty() ||
-               selected_checks.contains(qrb.qualified_id + "." + mrow[0]) {
+              selected_checks.contains(qrb.qualified_id + "." + mrow[0]) {
               matches.push((qrb, mrow[0]))
             }
           }
@@ -2324,7 +2473,13 @@ fn run_quint_exercise(
         None => return Err("Counterexample requires a pinned ITF file")
       }
       let qbase = mod_dirs.get(qrb.prefix).unwrap_or(".")
-      match replay_itf_live(qbase, qrb.block, resolve_rel_path(base_dir, itf_rel), Some(inv)) {
+      match
+        replay_itf_live(
+          qbase,
+          qrb.block,
+          resolve_rel_path(base_dir, itf_rel),
+          Some(inv),
+        ) {
         Ok(m) => {
           measurements.push(m)
           let rset = match refuted_map.get(qrb.qualified_id) {
@@ -2351,14 +2506,22 @@ fn run_quint_exercise(
         Some(q) => q
         None => return Err("Unknown quint model in conforms: " + qid)
       }
-      let trace_dir = trace_dirs.get(rb.qualified_id).unwrap_or(resolve_rel_path(base_dir, cf[2]))
+      let trace_dir = trace_dirs
+        .get(rb.qualified_id)
+        .unwrap_or(resolve_rel_path(base_dir, cf[2]))
       let runner_name = cf[4]
       let adapter_exe = match adapters.get(runner_name) {
         Some(exe) => exe
-        None => return Err("Conformance needs ITF files and an authorized --adapter NAME=PATH.")
+        None =>
+          return Err(
+            "Conformance needs ITF files and an authorized --adapter NAME=PATH.",
+          )
       }
       let entries = @fs.read_dir(trace_dir) catch {
-        _ => return Err("Conformance needs ITF files and an authorized --adapter NAME=PATH.")
+        _ =>
+          return Err(
+            "Conformance needs ITF files and an authorized --adapter NAME=PATH.",
+          )
       }
       let traces : Array[String] = []
       for ent in entries {
@@ -2368,52 +2531,109 @@ fn run_quint_exercise(
       }
       traces.sort()
       if traces.is_empty() {
-        return Err("Conformance needs ITF files and an authorized --adapter NAME=PATH.")
+        return Err(
+          "Conformance needs ITF files and an authorized --adapter NAME=PATH.",
+        )
       }
       let qbase = mod_dirs.get(qrb.prefix).unwrap_or(".")
       let mut killed = false
       let reports : Array[Json] = []
       let mut inventory : Map[String, Json] = Map([])
       if strict_transfer {
-        let (inv, path) = match differential_artifact(base_dir, b) { Ok(v) => v; Err(e) => return Err(e) }
-        if check_pair_inventory(inv, path_dirname(path)) is Err(e) { return Err(e) }
+        let (inv, path) = match differential_artifact(base_dir, b) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        if check_pair_inventory(inv, path_dirname(path)) is Err(e) {
+          return Err(e)
+        }
         inventory = inv
       }
       let adapter_hash = if strict_transfer {
-        match sha256_file_hex(adapter_exe) { Ok(v) => v; Err(e) => return Err(e) }
-      } else { "" }
+        match sha256_file_hex(adapter_exe) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+      } else {
+        ""
+      }
       for tname in traces {
         let tpath = resolve_rel_path(trace_dir, tname)
-        let verified = if strict_transfer { replay_paired_trace(qbase, qrb.block, tpath, inventory) }
-          else { replay_itf_live(qbase, qrb.block, tpath, None) }
-        let m = match verified { Ok(v) => v; Err(e) => return Err(tname + ": " + e) }
+        let verified = if strict_transfer {
+          replay_paired_trace(qbase, qrb.block, tpath, inventory)
+        } else {
+          replay_itf_live(qbase, qrb.block, tpath, None)
+        }
+        let m = match verified {
+          Ok(v) => v
+          Err(e) => return Err(tname + ": " + e)
+        }
         if strict_transfer {
-          let raw = @fs.read_file_to_bytes(tpath) catch { _ => return Err("missing trace " + tname) }
-          if sha256_bytes_hex(raw) != m.1 { return Err("trace changed after model replay") }
-          let trace = @json.parse(bytes_to_string_lossy(raw), reject_duplicate_keys=true) catch { _ => return Err("invalid ITF") }
+          let raw = @fs.read_file_to_bytes(tpath) catch {
+            _ => return Err("missing trace " + tname)
+          }
+          if sha256_bytes_hex(raw) != m.1 {
+            return Err("trace changed after model replay")
+          }
+          let trace = @json.parse(
+            bytes_to_string_lossy(raw),
+            reject_duplicate_keys=true,
+          ) catch {
+            _ => return Err("invalid ITF")
+          }
           guard trace is Object(states) else { return Err("invalid ITF") }
-          let tmp = match host_mkdtemp("mars-pair-") { Some(t) => t; None => return Err("cannot stage trace") }
+          let tmp = match host_mkdtemp("mars-pair-") {
+            Some(t) => t
+            None => return Err("cannot stage trace")
+          }
           let checked = compare_trace(states, inventory, adapter_exe, tmp)
           host_rm_rf(tmp)
-          let (n, detected, report) = match checked { Ok(v) => v; Err(e) => return Err(tname + ": " + e) }
-          if n != m.0 { return Err("trace observation count mismatch") }
+          let (n, detected, report) = match checked {
+            Ok(v) => v
+            Err(e) => return Err(tname + ": " + e)
+          }
+          if n != m.0 {
+            return Err("trace observation count mismatch")
+          }
           killed = killed || detected
-          reports.push(Json::object({"file": Json::string(tname), "sha256": Json::string(m.1), "comparison": report}))
+          reports.push(
+            Json::object({
+              "file": Json::string(tname),
+              "sha256": Json::string(m.1),
+              "comparison": report,
+            }),
+          )
         } else {
           let (rc, _, _) = run_capture([adapter_exe, tpath], base_dir, [])
-          if rc != 0 { return Err("Conformance adapter rejected " + tname) }
+          if rc != 0 {
+            return Err("Conformance adapter rejected " + tname)
+          }
         }
         measurements.push(m)
       }
       if strict_transfer {
-        if !killed { return Err("no trace detected the planted control") }
-        let digest = match sha256_file_hex(adapter_exe) { Ok(v) => v; Err(e) => return Err(e) }
-        if digest != adapter_hash { return Err("adapter changed during conformance") }
+        if !killed {
+          return Err("no trace detected the planted control")
+        }
+        let digest = match sha256_file_hex(adapter_exe) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        if digest != adapter_hash {
+          return Err("adapter changed during conformance")
+        }
         differential_reports[rb.qualified_id] = Json::object({
-          "inventory": Json::object(inventory), "adapter_sha256": Json::string(digest),
-          "model": Json::string(qid), "scope": "empirical",
-          "model_sha256": Json::string(block_artifact_pin(qrb.block, "file").unwrap().1),
-          "ir_sha256": Json::string(block_artifact_pin(qrb.block, "ir").unwrap_or(("", "")).1), "traces": Json::array(reports),
+          "inventory": Json::object(inventory),
+          "adapter_sha256": Json::string(digest),
+          "model": Json::string(qid),
+          "scope": "empirical",
+          "model_sha256": Json::string(
+            block_artifact_pin(qrb.block, "file").unwrap().1,
+          ),
+          "ir_sha256": Json::string(
+            block_artifact_pin(qrb.block, "ir").unwrap_or(("", "")).1,
+          ),
+          "traces": Json::array(reports),
         })
       }
     }
@@ -2430,7 +2650,8 @@ fn run_quint_exercise(
     let qrb = qblocks[qi]
     let blk = qrb.block
     let base_dir = mod_dirs.get(qrb.prefix).unwrap_or(".")
-    let (ir_hash, main_mod, checks) = match verify_quint_live(base_dir, blk, None) {
+    let (ir_hash, main_mod, checks) = match
+      verify_quint_live(base_dir, blk, None) {
       Ok(v) => v
       Err(e) => return Err(e)
     }
@@ -2442,7 +2663,9 @@ fn run_quint_exercise(
       Some((p, _)) => p
       None => return Err("missing file pin in quint block")
     }
-    let orig_expected : Map[String, Bool] = refuted_map.get(qrb.qualified_id).unwrap_or(Map([]))
+    let orig_expected : Map[String, Bool] = refuted_map
+      .get(qrb.qualified_id)
+      .unwrap_or(Map([]))
     // models: (label_opt, rel_path, eff_main_mod, expected_violated_set)
     let models : Array[(String?, String, String, Map[String, Bool])] = [
       (None, orig_file, main_mod, orig_expected),
@@ -2475,7 +2698,9 @@ fn run_quint_exercise(
         exp_set[inv_name] = true
       }
       let abs_mfile = host_realpath(resolve_rel_path(base_dir, mpath))
-      let mut_main = resolve_mutant_main_module(abs_mfile, explicit_main, main_mod)
+      let mut_main = resolve_mutant_main_module(
+        abs_mfile, explicit_main, main_mod,
+      )
       match
         verify_quint_live(
           base_dir,
@@ -2501,9 +2726,10 @@ fn run_quint_exercise(
         None => witness
         Some(_) => ""
       }
-      let (drv_args, lookup) = match build_quint_driver(
-        scratch, abs_path, eff_main, checks, obs_w, constraints, mode, bounds,
-      ) {
+      let (drv_args, lookup) = match
+        build_quint_driver(
+          scratch, abs_path, eff_main, checks, obs_w, constraints, mode, bounds,
+        ) {
         Ok(pair) => pair
         Err(e) => {
           host_rm_rf(scratch)
@@ -2529,17 +2755,18 @@ fn run_quint_exercise(
             if is_viol != exp_viol {
               host_rm_rf(scratch)
               return Err(
-                "original: " + cname + " " + outcome + "; mutant matrix mismatch",
+                "original: " +
+                cname +
+                " " +
+                outcome +
+                "; mutant matrix mismatch",
               )
             }
           Some(mlabel) =>
             if exp_viol && !is_viol {
               host_rm_rf(scratch)
               return Err(
-                mlabel +
-                ": " +
-                cname +
-                " survived (expected violated)",
+                mlabel + ": " + cname + " survived (expected violated)",
               )
             } else if !exp_viol && is_viol && strict_mutants {
               host_rm_rf(scratch)
@@ -2556,7 +2783,9 @@ fn run_quint_exercise(
         matrix.push((label_opt, cname, outcome))
       }
       if obs_w.length() > 0 {
-        let obs_name = lookup.get("#observation").unwrap_or(lookup.get(obs_w).unwrap_or(obs_w))
+        let obs_name = lookup
+          .get("#observation")
+          .unwrap_or(lookup.get(obs_w).unwrap_or(obs_w))
         let oargs = drv_args.copy()
         oargs.push("--no-invariant")
         oargs.push("--observation")
@@ -2736,10 +2965,10 @@ fn extract_lean_import_deps(source : String) -> Array[String] {
       for ch in rest {
         let cp = ch.to_int()
         if (cp >= 65 && cp <= 90) ||
-           (cp >= 97 && cp <= 122) ||
-           (cp >= 48 && cp <= 57) ||
-           cp == 95 ||
-           cp == 46 {
+          (cp >= 97 && cp <= 122) ||
+          (cp >= 48 && cp <= 57) ||
+          cp == 95 ||
+          cp == 46 {
           sb.write_char(ch)
         } else {
           break
@@ -2843,7 +3072,8 @@ fn prepare_veil_model_for_lean(
   work_dir : String,
   module_name : String,
 ) -> Result[String, String] {
-  let (ir_hash, main_mod, checks) = match verify_quint_live(base_dir, qblk, None) {
+  let (ir_hash, main_mod, checks) = match
+    verify_quint_live(base_dir, qblk, None) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -2894,21 +3124,15 @@ fn prepare_veil_model_for_lean(
   } else {
     work_dir
   }
-  match run_tool_strict(
-    [
-      "lake",
-      "env",
-      "lean",
-      "-DwarningAsError=true",
-      "--root",
-      work_dir,
-      "-o",
-      olean_path,
-      src_path,
-    ],
-    workspace,
-    [("LEAN_PATH", lp)],
-  ) {
+  match
+    run_tool_strict(
+      [
+        "lake", "env", "lean", "-DwarningAsError=true", "--root", work_dir, "-o",
+        olean_path, src_path,
+      ],
+      workspace,
+      [("LEAN_PATH", lp)],
+    ) {
     Ok(_) => Ok(workspace)
     Err(e) => Err(e)
   }
@@ -2963,7 +3187,8 @@ fn verify_veil_group(
   if bindings.is_empty() {
     return Ok([])
   }
-  let (ir_hash, main_mod, checks) = match verify_quint_live(base_dir, qblk, None) {
+  let (ir_hash, main_mod, checks) = match
+    verify_quint_live(base_dir, qblk, None) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -3029,11 +3254,12 @@ fn verify_veil_group(
     }
   }
 
-  let gen_out = match run_tool_strict(
-    ["node", "-e", veil_generate_js, lib_dir, "request.json"],
-    work,
-    [],
-  ) {
+  let gen_out = match
+    run_tool_strict(
+      ["node", "-e", veil_generate_js, lib_dir, "request.json"],
+      work,
+      [],
+    ) {
     Ok(s) => s
     Err(e) => {
       host_rm_rf(work)
@@ -3162,21 +3388,15 @@ fn verify_veil_group(
     @fs.write_string_to_file(fpath, src_s) catch {
       _ => return Err("failed to write " + mname + ".lean")
     }
-    match run_tool_strict(
-      [
-        "lake",
-        "env",
-        "lean",
-        "-DwarningAsError=true",
-        "--root",
-        work,
-        "-o",
-        opath,
-        fpath,
-      ],
-      workspace,
-      [("LEAN_PATH", lp)],
-    ) {
+    match
+      run_tool_strict(
+        [
+          "lake", "env", "lean", "-DwarningAsError=true", "--root", work, "-o", opath,
+          fpath,
+        ],
+        workspace,
+        [("LEAN_PATH", lp)],
+      ) {
       Err(e) => return Err(e)
       Ok(_) => ()
     }
@@ -3237,7 +3457,7 @@ fn impl_strip_delims(s : String) -> String {
 }
 
 ///|
-fn impl_is_ident_char(cp : Int) -> Bool {
+fn impl_is_ident_char(cp : Int32) -> Bool {
   (cp >= 65 && cp <= 90) ||
   (cp >= 97 && cp <= 122) ||
   (cp >= 48 && cp <= 57) ||
@@ -3316,7 +3536,10 @@ fn impl_lean_conjunction(parts : Array[String]) -> String {
 }
 
 ///|
-fn impl_lean_implication_chain(premises : Array[String], goal : String) -> String {
+fn impl_lean_implication_chain(
+  premises : Array[String],
+  goal : String,
+) -> String {
   if premises.is_empty() {
     goal
   } else {
@@ -3386,8 +3609,10 @@ fn impl_apply_quantifiers(
         let witness_expr = impl_strip_delims(args[tail_start + 1])
         value = "∀ (\{var_name} : \{ty}), \{var_name} = (\{witness_expr}) → (\{value})"
       } else if tail_start + 1 < args.length() &&
-                (args[tail_start + 1] == "EFFECTIVE" ||
-                args[tail_start + 1] == "EXPLICIT") {
+        (
+          args[tail_start + 1] == "EFFECTIVE" ||
+          args[tail_start + 1] == "EXPLICIT"
+        ) {
         let witness_expr = impl_strip_delims(args[tail_start])
         value = "∀ (\{var_name} : \{ty}), \{var_name} = (\{witness_expr}) → (\{value})"
       } else {
@@ -3462,7 +3687,10 @@ fn impl_is_allowed_standard_axiom(ax : String) -> Bool {
 }
 
 ///|
-fn impl_check_bracketed_axioms(text : String, context : String) -> Result[Unit, String] {
+fn impl_check_bracketed_axioms(
+  text : String,
+  context : String,
+) -> Result[Unit, String] {
   let chars = text.to_array()
   let mut lb = -1
   let mut rb = -1
@@ -3536,7 +3764,10 @@ fn impl_check_print_axioms_stdout(out : String) -> Result[Unit, String] {
 }
 
 ///|
-fn impl_check_axioms_audit_str(audit_str : String, decl : String) -> Result[Unit, String] {
+fn impl_check_axioms_audit_str(
+  audit_str : String,
+  decl : String,
+) -> Result[Unit, String] {
   if audit_str == "" {
     return Ok(())
   }
@@ -3551,7 +3782,10 @@ fn impl_check_axioms_audit_str(audit_str : String, decl : String) -> Result[Unit
       "L3 axiom audit violation in receipt '" + decl + "': " + audit_str,
     )
   }
-  impl_check_bracketed_axioms(audit_str, "L3 receipt axioms_audit for '" + decl + "'")
+  impl_check_bracketed_axioms(
+    audit_str,
+    "L3 receipt axioms_audit for '" + decl + "'",
+  )
 }
 
 ///|
@@ -3623,7 +3857,8 @@ fn impl_extract_entry(item : Json) -> ImplReceiptEntry? {
       } else {
         json_str_field(rec_map, "expected_outcome")
       }
-      let upg_final = upg || pr_json_bool_field(rec_map, "upgradable_to_l3", false)
+      let upg_final = upg ||
+        pr_json_bool_field(rec_map, "upgradable_to_l3", false)
       let ir_final = ir_flag || pr_json_bool_field(rec_map, "ir_only", false)
       let ax_final = if ax_audit != "" {
         ax_audit
@@ -3715,11 +3950,14 @@ fn impl_stage_lean_workspace(
   abs_src : String,
 ) -> Result[(String, String), String] {
   if auditor_path == "" {
-    return Err("MarsAudit.lean is missing (required for Lean 4.35.0 implementation-proof audit)")
+    return Err(
+      "MarsAudit.lean is missing (required for Lean 4.35.0 implementation-proof audit)",
+    )
   }
   let work = match host_mkdtemp("mars-impl-lean-") {
     Some(d) => d
-    None => return Err("failed to create Lean implementation-audit scratch directory")
+    None =>
+      return Err("failed to create Lean implementation-audit scratch directory")
   }
   let mut lean_path = work
   let mut lake_ws_dir = ""
@@ -3778,7 +4016,9 @@ fn impl_stage_lean_workspace(
       } else {
         let prebuilt_in_lake = lake_ws_dir != "" &&
           (@fs.is_file(
-            lake_ws_dir + "/.lake/build/lib/lean/" + module_to_rel_path(dep, ".olean"),
+            lake_ws_dir +
+            "/.lake/build/lib/lean/" +
+            module_to_rel_path(dep, ".olean"),
           ) catch {
             _ => false
           })
@@ -3795,14 +4035,8 @@ fn impl_stage_lean_workspace(
       }
     }
     let cmd = [
-      "lean",
-      "+leanprover/lean4:v4.35.0",
-      "-DwarningAsError=true",
-      "--root",
-      work,
-      "-o",
-      dst_olean,
-      dst_lean,
+      "lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", "--root", work,
+      "-o", dst_olean, dst_lean,
     ]
     match run_tool_strict(cmd, work, [("LEAN_PATH", lean_path)]) {
       Err(e) => return Err(lean_missing_dir_hint(e, lake_disc))
@@ -3839,7 +4073,10 @@ fn impl_parse_the_subject_symbol(block : @syntax.Block) -> String {
 }
 
 ///|
-fn impl_lambda_binders(subjs : Array[(String, String)], body : String) -> String {
+fn impl_lambda_binders(
+  subjs : Array[(String, String)],
+  body : String,
+) -> String {
   let parts : Array[String] = []
   for s in subjs {
     let binder = if impl_lean_expr_mentions_var(body, s.0) {
@@ -3993,7 +4230,10 @@ fn impl_verify_lean_l3_target(
     Ok(p) => p
     Err(e) =>
       return Err(
-        "Lean 4.35.0 L3 target compilation failed for '" + target_path + "': " + e,
+        "Lean 4.35.0 L3 target compilation failed for '" +
+        target_path +
+        "': " +
+        e,
       )
   }
   let lines : Array[String] = [
@@ -4009,7 +4249,9 @@ fn impl_verify_lean_l3_target(
     " " +
     target_symbol +
     " [MarsImplTarget]",
-    "#mars_signature " + impl_lean_str_lit(rb.qualified_id) + " marsImplExpected",
+    "#mars_signature " +
+    impl_lean_str_lit(rb.qualified_id) +
+    " marsImplExpected",
     "#mars_audit_impl " +
     impl_lean_str_lit(rb.qualified_id) +
     " " +
@@ -4054,11 +4296,7 @@ fn impl_verify_lean_l3_target(
   }
   let res = run_tool_strict(
     [
-      "lean",
-      "+leanprover/lean4:v4.35.0",
-      "-DwarningAsError=true",
-      "--root",
-      work,
+      "lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", "--root", work,
       check_path,
     ],
     work,
@@ -4067,7 +4305,9 @@ fn impl_verify_lean_l3_target(
   host_rm_rf(work)
   match res {
     Err(e) =>
-      Err("Lean 4.35.0 L3 semantic audit failed for '" + target_path + "': " + e)
+      Err(
+        "Lean 4.35.0 L3 semantic audit failed for '" + target_path + "': " + e,
+      )
     Ok(out) => impl_check_print_axioms_stdout(out)
   }
 }
@@ -4154,11 +4394,7 @@ fn impl_verify_lean_artifact(
   }
 
   let lines : Array[String] = [
-    "import Lean",
-    "import MarsAudit",
-    "import MarsImplArtifact",
-    "",
-    "set_option autoImplicit false",
+    "import Lean", "import MarsAudit", "import MarsImplArtifact", "", "set_option autoImplicit false",
     "",
   ]
 
@@ -4190,7 +4426,9 @@ fn impl_verify_lean_artifact(
       " [MarsImplArtifact]",
     )
     lines.push(
-      "#mars_signature " + impl_lean_str_lit(rb.qualified_id) + " marsImplExpected",
+      "#mars_signature " +
+      impl_lean_str_lit(rb.qualified_id) +
+      " marsImplExpected",
     )
     lines.push(
       "#mars_audit_impl " +
@@ -4207,22 +4445,34 @@ fn impl_verify_lean_artifact(
     )
     lines.push("  let env ← getEnv")
     lines.push("  let some info := env.checked.get.find? n")
-    lines.push("    | throwError \"MARS impl {label}: missing declaration {n}\"")
+    lines.push(
+      "    | throwError \"MARS impl {label}: missing declaration {n}\"",
+    )
     lines.push(
       "  let ty := info.instantiateTypeLevelParams (info.levelParams.map fun _ => Level.zero)",
     )
     lines.push("  let sort ← Meta.whnf (← Meta.inferType ty)")
     lines.push("  unless sort == .sort .zero do")
-    lines.push("    throwError \"MARS impl {label}: declaration {n} is not a Prop proof\"")
+    lines.push(
+      "    throwError \"MARS impl {label}: declaration {n} is not a Prop proof\"",
+    )
     lines.push("  let tyWhnf ← Meta.whnf ty")
     lines.push("  if ← Meta.isDefEq tyWhnf (mkConst ``True) then")
-    lines.push("    throwError \"MARS impl {label}: declaration {n} proves trivial True\"")
-    lines.push("  if tyWhnf.isAppOfArity ``Eq 3 || tyWhnf.isAppOfArity ``Iff 2 then")
+    lines.push(
+      "    throwError \"MARS impl {label}: declaration {n} proves trivial True\"",
+    )
+    lines.push(
+      "  if tyWhnf.isAppOfArity ``Eq 3 || tyWhnf.isAppOfArity ``Iff 2 then",
+    )
     lines.push("    let args := tyWhnf.getAppArgs")
     lines.push("    if ← Meta.isDefEq args[args.size - 2]! args.back! then")
-    lines.push("      throwError \"MARS impl {label}: declaration {n} proves trivial reflexive identity\"")
+    lines.push(
+      "      throwError \"MARS impl {label}: declaration {n} proves trivial reflexive identity\"",
+    )
     lines.push("  if let some expName := forbidExpected? then")
-    lines.push("    let some (.defnInfo expInfo) := env.checked.get.find? expName")
+    lines.push(
+      "    let some (.defnInfo expInfo) := env.checked.get.find? expName",
+    )
     lines.push(
       "      | throwError \"MARS impl {label}: missing expected definition {expName}\"",
     )
@@ -4362,7 +4612,9 @@ fn impl_verify_lean_artifact(
       " [MarsImplArtifact]",
     )
     lines.push(
-      "#mars_signature " + impl_lean_str_lit(rb.qualified_id) + " marsImplExpected",
+      "#mars_signature " +
+      impl_lean_str_lit(rb.qualified_id) +
+      " marsImplExpected",
     )
     lines.push(
       "#mars_audit_impl " +
@@ -4456,24 +4708,20 @@ fn impl_verify_lean_artifact(
     impl_stage_lean_workspace(auditor_path, "MarsImplArtifact", abs_art) {
     Ok(p) => p
     Err(e) =>
-      return Err(
-        "Lean 4.35.0 compilation failed for '" + art_path + "': " + e,
-      )
+      return Err("Lean 4.35.0 compilation failed for '" + art_path + "': " + e)
   }
   let check_path = work + "/MarsImplCheck.lean"
   @fs.write_string_to_file(check_path, join_sep(lines, "\n") + "\n") catch {
     _ => {
       host_rm_rf(work)
-      return Err("failed to write Lean semantic audit driver for '" + art_path + "'")
+      return Err(
+        "failed to write Lean semantic audit driver for '" + art_path + "'",
+      )
     }
   }
   let res = run_tool_strict(
     [
-      "lean",
-      "+leanprover/lean4:v4.35.0",
-      "-DwarningAsError=true",
-      "--root",
-      work,
+      "lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", "--root", work,
       check_path,
     ],
     work,
@@ -4506,7 +4754,10 @@ fn impl_verify_single_row(
   // 1. Pinned artifact/receipt exists on disk & matches SHA-256
   let abs_art = host_realpath(resolve_rel_path(mdir, art_path))
   let art_bytes = @fs.read_file_to_bytes(abs_art) catch {
-    _ => return Err("cannot read pinned implementation-proof artifact: " + art_path)
+    _ =>
+      return Err(
+        "cannot read pinned implementation-proof artifact: " + art_path,
+      )
   }
   let actual_art_sha = @crypto.bytes_to_hex_string(@crypto.sha256(art_bytes))
   if actual_art_sha != art_sha {
@@ -4551,7 +4802,9 @@ fn impl_verify_single_row(
     return Err("missing non-empty witness control on implementation-proof row")
   }
   if drops.is_empty() {
-    return Err("missing non-empty drop negative-control on implementation-proof row")
+    return Err(
+      "missing non-empty drop negative-control on implementation-proof row",
+    )
   }
   for cp in code_pins {
     let abs_cp = host_realpath(resolve_rel_path(mdir, cp.0))
@@ -4576,11 +4829,17 @@ fn impl_verify_single_row(
   if art_path.has_suffix(".json") {
     let txt = bytes_to_string_lossy(art_bytes)
     let parsed = @json.parse(txt) catch {
-      _ => return Err("invalid JSON in pinned implementation-proof receipt: " + art_path)
+      _ =>
+        return Err(
+          "invalid JSON in pinned implementation-proof receipt: " + art_path,
+        )
     }
     let root = match parsed {
       Object(m) => m
-      _ => return Err("expected JSON object in implementation-proof receipt: " + art_path)
+      _ =>
+        return Err(
+          "expected JSON object in implementation-proof receipt: " + art_path,
+        )
     }
     let entry = match impl_find_positive_entry(root, decl) {
       Some(e) => e
@@ -4608,7 +4867,9 @@ fn impl_verify_single_row(
       )
     }
     if entry.upgradable_to_l3 {
-      return Err("non-upgradable lattice violation: receipt sets upgradable_to_l3=true")
+      return Err(
+        "non-upgradable lattice violation: receipt sets upgradable_to_l3=true",
+      )
     }
     // Fail closed on missing or invalid explicit evidence_level (NEVER default to L3!)
     let valid_ev_level = entry.evidence_level == "L0" ||
@@ -4677,7 +4938,8 @@ fn impl_verify_single_row(
         "receipt entry '" + decl + "' missing valid 64-hex target_sha256",
       )
     }
-    let abs_target = match impl_resolve_target_on_disk(mdir, entry.target_path) {
+    let abs_target = match
+      impl_resolve_target_on_disk(mdir, entry.target_path) {
       Some(p) => p
       None =>
         return Err(
@@ -4685,7 +4947,8 @@ fn impl_verify_single_row(
         )
     }
     let tgt_bytes = @fs.read_file_to_bytes(abs_target) catch {
-      _ => return Err("cannot read referenced target_path: " + entry.target_path)
+      _ =>
+        return Err("cannot read referenced target_path: " + entry.target_path)
     }
     let live_tgt_sha = @crypto.bytes_to_hex_string(@crypto.sha256(tgt_bytes))
     if live_tgt_sha != entry.target_sha256 {
@@ -4780,13 +5043,18 @@ fn impl_verify_single_row(
           }
           if !is_hex64_str(we.target_sha256) {
             return Err(
-              "witness obligation '" + w + "' missing valid 64-hex target_sha256",
+              "witness obligation '" +
+              w +
+              "' missing valid 64-hex target_sha256",
             )
           }
           match impl_resolve_target_on_disk(mdir, we.target_path) {
             Some(wp) => {
               let wb = @fs.read_file_to_bytes(wp) catch {
-                _ => return Err("cannot read witness target_path: " + we.target_path)
+                _ =>
+                  return Err(
+                    "cannot read witness target_path: " + we.target_path,
+                  )
               }
               let wsha = @crypto.bytes_to_hex_string(@crypto.sha256(wb))
               if wsha != we.target_sha256 {
@@ -4959,7 +5227,8 @@ fn impl_verify_single_row(
               "' missing valid 64-hex target_sha256",
             )
           }
-          let abs_neg = match impl_resolve_target_on_disk(mdir, ne.target_path) {
+          let abs_neg = match
+            impl_resolve_target_on_disk(mdir, ne.target_path) {
             Some(np) => np
             None =>
               return Err(
@@ -5136,7 +5405,10 @@ fn select_lake_root(
   let mut lake_ws_src = ""
   let mut conflict = ""
   lean_files.each(fn(_mname, abs_src) {
-    let (hit, dirs) = find_lake_root(host_realpath(path_dirname(abs_src)), bound)
+    let (hit, dirs) = find_lake_root(
+      host_realpath(path_dirname(abs_src)),
+      bound,
+    )
     for d in dirs {
       if !seen.contains(d) {
         seen[d] = true
@@ -5179,18 +5451,18 @@ fn discover_lake_workspace(
     Err(e) => return Err(e)
   }
   if lake_ws == "" {
-    return Ok({ root: "", lean_path: "", searched })
+    return Ok({ root: "", lean_path: "", searched, })
   }
   match run_tool_strict(lake_env_lean_path_argv(), lake_ws, []) {
     Ok(out) => {
       let lp = trim_str(out)
       if lp.length() > 0 {
-        Ok({ root: lake_ws, lean_path: lp, searched })
+        Ok({ root: lake_ws, lean_path: lp, searched, })
       } else {
-        Ok({ root: "", lean_path: "", searched })
+        Ok({ root: "", lean_path: "", searched, })
       }
     }
-    Err(_) => Ok({ root: "", lean_path: "", searched })
+    Err(_) => Ok({ root: "", lean_path: "", searched, })
   }
 }
 
@@ -5241,6 +5513,44 @@ fn lean_missing_dir_hint(err : String, disc : LakeDiscovery) -> String {
 /// + non-vacuity witness observation, and implementation-proof lane receipt &
 /// non-upgradable lattice verification!
 /// Returns `Ok((audited_row_ids, audit_log))` or `Err(error_message)`.
+///|
+fn lean_failed_row_ids(
+  res : @checker.CheckResult,
+  msg : String,
+) -> Array[String] {
+  let out : Array[String] = []
+  for rb in res.resolved_blocks {
+    if rb.block.kind != "statement" && rb.block.kind != "requirement" {
+      continue
+    }
+    let mut has_binding = false
+    for f in rb.block.fields {
+      if f.key == "proof" {
+        has_binding = true
+      }
+    }
+    if !has_binding {
+      continue
+    }
+    if msg.contains("MARS " + rb.qualified_id + ":") ||
+      msg.contains("MARS " + rb.block.id + ":") {
+      if !out.contains(rb.qualified_id) {
+        out.push(rb.qualified_id)
+      }
+    }
+  }
+  out
+}
+
+///|
+fn encode_lean_failed_rows(ids : Array[String], msg : String) -> String {
+  if ids.is_empty() {
+    msg
+  } else {
+    "MARS-FAILED-ROWS:" + join_sep(ids, ",") + "\n" + msg
+  }
+}
+
 fn run_lean_and_veil_audit(
   mars_file : String,
   mod_dirs : Map[String, String],
@@ -5261,8 +5571,8 @@ fn run_lean_and_veil_audit(
       let mut stmt_is_impl = false
       for f in b.fields {
         if f.key == "proof" &&
-           f.raw_args.length() > 0 &&
-           @checker.is_impl_proof_lane(f.raw_args[0]) {
+          f.raw_args.length() > 0 &&
+          @checker.is_impl_proof_lane(f.raw_args[0]) {
           stmt_is_impl = true
         }
       }
@@ -5297,7 +5607,9 @@ fn run_lean_and_veil_audit(
   // Collect Veil bindings AND implementation-proof lane bindings
   let veil_groups : Map[String, Array[(String, String, String)]] = Map([])
   let veil_group_order : Array[String] = []
-  let impl_rows : Array[(@checker.ResolvedBlock, String, String, String, String, String)] = []
+  let impl_rows : Array[
+    (@checker.ResolvedBlock, String, String, String, String, String),
+  ] = []
   let rblock_map : Map[String, @checker.ResolvedBlock] = Map([])
   for rb in res.resolved_blocks {
     rblock_map[rb.qualified_id] = rb
@@ -5310,11 +5622,11 @@ fn run_lean_and_veil_audit(
       }
       for f in rb.block.fields {
         if rb.block.kind == "requirement" &&
-           f.key == "proof" &&
-           f.raw_args.length() >= 7 &&
-           f.raw_args[0] == "veil" &&
-           f.raw_args[3] == "quint" &&
-           f.raw_args[5] == "invariant" {
+          f.key == "proof" &&
+          f.raw_args.length() >= 7 &&
+          f.raw_args[0] == "veil" &&
+          f.raw_args[3] == "quint" &&
+          f.raw_args[5] == "invariant" {
           let qid = rb.prefix + f.raw_args[4]
           let decl = f.raw_args[1]
           let inv = f.raw_args[6]
@@ -5326,24 +5638,27 @@ fn run_lean_and_veil_audit(
             }
           }
         } else if f.key == "proof" &&
-           f.raw_args.length() >= 6 &&
-           @checker.is_impl_proof_lane(f.raw_args[0]) &&
-           f.raw_args[2] == "artifact" &&
-           f.raw_args[4] == "sha256" {
-          impl_rows.push((
-            rb,
-            f.raw_args[0],
-            impl_strip_delims(f.raw_args[1]),
-            impl_strip_delims(f.raw_args[3]),
-            impl_strip_delims(f.raw_args[5]),
-            decl_status,
-          ))
+          f.raw_args.length() >= 6 &&
+          @checker.is_impl_proof_lane(f.raw_args[0]) &&
+          f.raw_args[2] == "artifact" &&
+          f.raw_args[4] == "sha256" {
+          impl_rows.push(
+            (
+              rb,
+              f.raw_args[0],
+              impl_strip_delims(f.raw_args[1]),
+              impl_strip_delims(f.raw_args[3]),
+              impl_strip_delims(f.raw_args[5]),
+              decl_status,
+            ),
+          )
         }
       }
     }
   }
 
-  let needs_lean_auditor = has_ordinary || (full_audit && !veil_group_order.is_empty())
+  let needs_lean_auditor = has_ordinary ||
+    (full_audit && !veil_group_order.is_empty())
   let needs_impl_audit = (full_audit || ordinary_audit) && !impl_rows.is_empty()
   if !needs_lean_auditor && !needs_impl_audit {
     return Ok(([], ""))
@@ -5353,7 +5668,9 @@ fn run_lean_and_veil_audit(
       Some(p) => p
       None =>
         if needs_lean_auditor {
-          return Err("MarsAudit.lean is missing (set MARS_AUDIT or run within repository)")
+          return Err(
+            "MarsAudit.lean is missing (set MARS_AUDIT or run within repository)",
+          )
         } else {
           ""
         }
@@ -5366,7 +5683,9 @@ fn run_lean_and_veil_audit(
   let lean_files : Map[String, String] = Map([]) // mod_name -> abs_src_path
   let lean_pins : Map[String, String] = Map([]) // abs_src_path -> sha256
   let lean_mod_names : Array[String] = []
-  let all_mod_dirs : Array[(String, Array[@syntax.Directive])] = [("", res.doc.directives)]
+  let all_mod_dirs : Array[(String, Array[@syntax.Directive])] = [
+    ("", res.doc.directives),
+  ]
   for im in res.imported_modules {
     all_mod_dirs.push((im.prefix, im.doc.directives))
   }
@@ -5403,11 +5722,7 @@ fn run_lean_and_veil_audit(
     }
     let mut cwd = work
     let mut lean_cmd : Array[String] = [
-      "lean",
-      "+leanprover/lean4:v4.35.0",
-      "-DwarningAsError=true",
-      "--root",
-      work,
+      "lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", "--root", work,
     ]
     let mut lean_path = work
     let mut lake_ws_dir = ""
@@ -5422,12 +5737,7 @@ fn run_lean_and_veil_audit(
             Ok(ws) => {
               cwd = ws
               lean_cmd = [
-                "lake",
-                "env",
-                "lean",
-                "-DwarningAsError=true",
-                "--root",
-                work,
+                "lake", "env", "lean", "-DwarningAsError=true", "--root", work,
               ]
               // NOTE (council F2b): this Veil-model branch still appends the
               // ambient LEAN_PATH after `work`; the ordinary audit path below
@@ -5467,7 +5777,7 @@ fn run_lean_and_veil_audit(
         }
       }
     } else {
-      { root: "", lean_path: "", searched: [] }
+      { root: "", lean_path: "", searched: [], }
     }
     if lake_disc.root != "" {
       lake_ws_dir = lake_disc.root
@@ -5507,9 +5817,13 @@ fn run_lean_and_veil_audit(
       }
       match lean_pins.get(src_path) {
         Some(expected_sha) => {
-          let actual_sha = @crypto.bytes_to_hex_string(@crypto.sha256(raw_bytes))
+          let actual_sha = @crypto.bytes_to_hex_string(
+            @crypto.sha256(raw_bytes),
+          )
           if actual_sha != expected_sha {
-            return Err("Pinned Lean source changed during compilation: " + src_path)
+            return Err(
+              "Pinned Lean source changed during compilation: " + src_path,
+            )
           }
         }
         None => ()
@@ -5579,7 +5893,9 @@ fn run_lean_and_veil_audit(
           // when not already satisfied by a prebuilt Lake workspace `.olean`.
           let prebuilt_in_lake = lake_ws_dir != "" &&
             (@fs.is_file(
-              lake_ws_dir + "/.lake/build/lib/lean/" + module_to_rel_path(dep, ".olean"),
+              lake_ws_dir +
+              "/.lake/build/lib/lean/" +
+              module_to_rel_path(dep, ".olean"),
             ) catch {
               _ => false
             })
@@ -5630,11 +5946,17 @@ fn run_lean_and_veil_audit(
     gen_cmd.push("-o")
     gen_cmd.push(gen_olean_path)
     gen_cmd.push(gen_lean_path)
-    let mut step_out = match run_tool_strict(gen_cmd, cwd, [("LEAN_PATH", lean_path)]) {
+    let mut step_out = match
+      run_tool_strict(gen_cmd, cwd, [("LEAN_PATH", lean_path)]) {
       Ok(s) => s
       Err(e) => {
         host_rm_rf(work)
-        return Err(lean_missing_dir_hint(e, lake_disc))
+        return Err(
+          encode_lean_failed_rows(
+            lean_failed_row_ids(res, e),
+            lean_missing_dir_hint(e, lake_disc),
+          ),
+        )
       }
     }
     if (full_audit || ordinary_audit) && manifest_json != "[]" {
@@ -5654,16 +5976,35 @@ fn run_lean_and_veil_audit(
       for m in lean_mod_names {
         audit_cmd.push(m)
       }
-      step_out = match run_tool_strict(audit_cmd, cwd, [("LEAN_PATH", lean_path)]) {
+      step_out = match
+        run_tool_strict(audit_cmd, cwd, [("LEAN_PATH", lean_path)]) {
         Ok(s) => s
         Err(e) => {
           host_rm_rf(work)
-          return Err(lean_missing_dir_hint(e, lake_disc))
+          return Err(
+            encode_lean_failed_rows(
+              lean_failed_row_ids(res, e),
+              lean_missing_dir_hint(e, lake_disc),
+            ),
+          )
         }
       }
       if full_audit {
         for r in bound_top_rows {
           audited.push(r)
+        }
+        // Role-level entries (witness, drop, sanity) that the ordinary audit
+        // checked: manifest entries `"row":"<role>","status":"bound"`.
+        for chunk_view in manifest_json.split("\"row\":\"") {
+          let chunk = chunk_view.to_owned()
+          match chunk.split_once("\"") {
+            Some((row_id, rest)) =>
+              if rest.contains("\"status\":\"bound\"") &&
+                !audited.contains(row_id.to_owned()) {
+                audited.push(row_id.to_owned())
+              }
+            None => ()
+          }
         }
       }
     }
@@ -5704,9 +6045,15 @@ fn run_lean_and_veil_audit(
           Ok(_) => ()
         }
       }
-      let confirmed = match verify_veil_group(
-        qdir, qrb.block, entries, res, auditor_path, lean_pins,
-      ) {
+      let confirmed = match
+        verify_veil_group(
+          qdir,
+          qrb.block,
+          entries,
+          res,
+          auditor_path,
+          lean_pins,
+        ) {
         Ok(c) => c
         Err(e) => return Err(e)
       }
@@ -5733,8 +6080,7 @@ fn run_lean_and_veil_audit(
       let mdir = mod_dirs.get(rb.prefix).unwrap_or(path_dirname(mars_file))
       match
         impl_verify_single_row(
-          mdir, auditor_path, rb, lane, decl, art_path, art_sha, decl_status,
-          lean_compiled_cache,
+          mdir, auditor_path, rb, lane, decl, art_path, art_sha, decl_status, lean_compiled_cache,
         ) {
         Ok((level, grant_l3)) =>
           if grant_l3 {
@@ -5788,7 +6134,7 @@ priv struct MoonProveTargetReport {
   pkg_rel : String
   declared_status : String
   live_status : String
-  goals_proved : Int
+  goals_proved : Int32
 }
 
 ///|
@@ -5839,7 +6185,9 @@ fn verify_all_moonprove_blocks(
   if !host_is_native() {
     return (reports, errs)
   }
-  let items : Array[(@checker.ResolvedBlock, String, String, String, @syntax.Span)] = []
+  let items : Array[
+    (@checker.ResolvedBlock, String, String, String, @syntax.Span),
+  ] = []
   for rb in res.resolved_blocks {
     let mut mp_status = ""
     let mut mp_target = ""
@@ -5879,7 +6227,12 @@ fn verify_all_moonprove_blocks(
     )
     return (reports, errs)
   }
-  let receipt_cache : Map[String, Result[LiveProofReceiptOutput, String]] = Map([])
+  let lang_by_prefix : Map[String, String] = Map([("", res.doc.lang_version)])
+  for im in res.imported_modules {
+    lang_by_prefix[im.prefix] = im.doc.lang_version
+  }
+  let receipt_cache : Map[String, Result[LiveProofReceiptOutput, String]] = Map([],
+  )
   let policy_cache : Map[String, Result[DerivedPolicyOutput, String]] = Map([])
   for item in items {
     let rb = item.0
@@ -5887,7 +6240,9 @@ fn verify_all_moonprove_blocks(
     let target = item.2
     let mp_prelude = item.3
     let sp = item.4
-    if decl_status == "" || target == "" {
+    let mod11 = lang_by_prefix.get(rb.prefix) == Some("1.1")
+    if (!mod11 && (decl_status == "" || target == "")) ||
+      (mod11 && target == "") {
       errs.push(
         make_cli_error(
           sp.file,
@@ -5916,7 +6271,11 @@ fn verify_all_moonprove_blocks(
           sp.line,
           sp.col,
           "MARS-E057",
-          "x-moonprove.target '" + target + "' does not exist at '" + abs_target + "'",
+          "x-moonprove.target '" +
+          target +
+          "' does not exist at '" +
+          abs_target +
+          "'",
           rb.qualified_id,
           "Point x-moonprove.target to an existing MoonBit package or file::symbol.",
         ),
@@ -5967,7 +6326,13 @@ fn verify_all_moonprove_blocks(
         }
       }
     }
-    let pkg_dir = host_realpath(if is_f { path_dirname(abs_target) } else { abs_target })
+    let pkg_dir = host_realpath(
+      if is_f {
+        path_dirname(abs_target)
+      } else {
+        abs_target
+      },
+    )
     let mod_root = match find_enclosing_moon_mod(pkg_dir) {
       Some(r) => r
       None => {
@@ -6065,12 +6430,34 @@ fn verify_all_moonprove_blocks(
     reports.push({
       row_id: rb.qualified_id,
       target,
-      pkg_rel: if rel_pkg == "" { "." } else { rel_pkg },
+      pkg_rel: if rel_pkg == "" {
+        "."
+      } else {
+        rel_pkg
+      },
       declared_status: decl_status,
       live_status,
       goals_proved: goals,
     })
-    if decl_status != live_status {
+    if mod11 && live_status != "proved" {
+      errs.push(
+        make_cli_error(
+          sp.file,
+          sp.line,
+          sp.col,
+          "MARS-E083",
+          "computed x-moonprove verdict for '" +
+          target +
+          "' is '" +
+          live_status +
+          "'; the row is failed, not owed" +
+          (if detail.length() > 0 { " — " + detail } else { "" }),
+          rb.qualified_id,
+          "fix the prover target so a fresh run reports proved",
+        ),
+      )
+    }
+    if !mod11 && decl_status != live_status {
       errs.push(
         make_cli_error(
           sp.file,

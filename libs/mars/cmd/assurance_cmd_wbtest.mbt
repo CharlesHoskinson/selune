@@ -187,6 +187,18 @@ test "B6.3 + C4: canonical byte-lexicographic pr_sort_strings, why3.conf solver 
           assumptions: [],
         },
       ],
+      parent_leaf_sets: [
+        {
+          parent_goal_id: "k1'vc",
+          leaf_count: 1,
+          leaf_ids: ["k1'vc"],
+        },
+        {
+          parent_goal_id: "k2'vc",
+          leaf_count: 1,
+          leaf_ids: ["k2'vc"],
+        },
+      ],
     },
     prove_exit_code: 0,
     raw_log: "",

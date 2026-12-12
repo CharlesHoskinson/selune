@@ -253,8 +253,19 @@ run_case 49 "Installed plugin: status edit to notes.mars/archive.md allowed" 0 '
 run_case 50 "No-jq fallback blocks move_file from held_out_tests/" 2 'held_out_tests/' \
   '{"tool_name":"move_file","tool_input":{"Source":"held_out_tests/a.mbt","Destination":"tmp/a.mbt"}}' "$NOJQ_PATH"
 
+# 51-53. MARS 1.1 statement status: an authorized `assumed` edit is allowed
+# (authorization itself is enforced by `mars check`, MARS-E029: the statement
+# must be named in a trust catalog `admits` list); hand-written proved and
+# refuted stay blocked.
+run_case 51 "Edit writing status assumed in a ledger allowed" 0 "" \
+  '{"tool_name":"Edit","tool_input":{"file_path":"spec/SELUNE.mars","old_string":"status open","new_string":"status assumed"}}'
+run_case 52 "Edit writing status refuted in a ledger blocked" 2 'SELUNE.mars' \
+  '{"tool_name":"Edit","tool_input":{"file_path":"spec/SELUNE.mars","old_string":"status open","new_string":"status refuted"}}'
+run_case 53 "No-jq fallback blocks status refuted in a ledger" 2 'MARS ledger' \
+  '{"tool_name":"Edit","tool_input":{"file_path":"spec/SELUNE.mars","old_string":"status open","new_string":"status refuted"}}' "$NOJQ_PATH"
+
 TOTAL=$((PASS + FAIL))
 printf 'GUARD_SUITE_SUMMARY: passed=%d failed=%d total=%d\n' "$PASS" "$FAIL" "$TOTAL"
-if [ "$FAIL" -ne 0 ] || [ "$TOTAL" -ne 50 ]; then
+if [ "$FAIL" -ne 0 ] || [ "$TOTAL" -ne 53 ]; then
   exit 1
 fi
