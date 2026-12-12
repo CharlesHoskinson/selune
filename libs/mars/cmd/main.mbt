@@ -1,5 +1,5 @@
 ///| Native MoonBit 1.0 RC1 `mars1` executable CLI (`hoskinson/agentic_mars/cmd`).
-/// Project-agnostic MARS 1.0 compiler, semantic checker, live Quint/Veil/Lean 4.35.0
+/// Project-agnostic MARS 1.0 compiler, semantic checker, live Quint/Veil/Lean 4.36.0
 /// auditor, coverage & gate evaluator, JSON/Lean emitter, and OpenSpec delta engine.
 ///
 /// Subcommands:
@@ -1623,7 +1623,7 @@ fn parse_cli_args_res(
 ///|
 /// Shared verification pipeline: parse -> check -> optional live Quint -> optional moon prove -> optional Lean/Veil audit.
 /// Per `docs/MARS.md`, `check [--fresh]` runs the native `libs/mars` compiler (+ `moon prove`
-/// when `x-moonprove` rows exist) without requiring Lean 4.35.0 or Quint; live Quint checks
+/// when `x-moonprove` rows exist) without requiring Lean 4.36.0 or Quint; live Quint checks
 /// run under `--exercise` or `audit`/`--audit`, and Lean/Veil elaboration + audit runs strictly
 /// under `audit` / `--audit` (fail-closed).
 fn execute_checked_pipeline_res(
@@ -1771,7 +1771,7 @@ fn execute_checked_pipeline_res(
     }
   }
 
-  // M1 / QG5: Execute Lean 4.35.0 elaboration & audit strictly under `audit` / `--audit`
+  // M1 / QG5: Execute Lean 4.36.0 elaboration & audit strictly under `audit` / `--audit`
   if !full_audit && !ordinary_audit {
     return Ok((res, mod_dirs, res.diagnostics, ""))
   }
@@ -2521,14 +2521,14 @@ fn exec_audit(args : Array[String]) -> (Int32, String) {
     }
     return (1, out)
   }
-  // Declared toolchain vs the running Lean (pinned leanprover/lean4:v4.35.0).
+  // Declared toolchain vs the running Lean (pinned leanprover/lean4:v4.36.0).
   let tcs = declared_toolchains(res)
-  if !tcs.is_empty() && tcs[0] != "leanprover/lean4:v4.35.0" {
+  if !tcs.is_empty() && tcs[0] != "leanprover/lean4:v4.36.0" {
     return (
       1,
       "error[MARS-E071]: declared toolchain '" +
       tcs[0] +
-      "' does not match running Lean 'leanprover/lean4:v4.35.0'; result tool-error, no receipt",
+      "' does not match running Lean 'leanprover/lean4:v4.36.0'; result tool-error, no receipt",
     )
   }
   // Optional import closure: loaded transitive imports must be listed.

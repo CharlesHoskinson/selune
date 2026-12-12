@@ -74,6 +74,7 @@ fi
 LAKE_JENEVELLE_RESULT="skipped"
 LAKE_UPSTREAM_RESULT="skipped"
 if [ "${RUN_LAKE}" -eq 1 ]; then
+  (cd "${REPO_ROOT}/spec" && ./patches/apply-quint-lean-lean436.sh)
   (cd "${REPO_ROOT}/spec" && run_capped lake build JenevelleProofAudit >/dev/null)
   LAKE_JENEVELLE_RESULT="passed"
   (cd "${REPO_ROOT}/spec" && run_capped lake build ProofAudit >/dev/null)

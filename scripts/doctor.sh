@@ -466,6 +466,7 @@ fi
 # ============================================================================
 PIN_QUINT="$(read_lock_val platform quint)"
 PIN_LEAN="$(read_lock_val verification lean)"
+PIN_LEAN_COMMIT="$(read_lock_val verification lean_commit)"
 PIN_VEIL_REV="$(read_lock_val verification veil_rev)"
 PIN_GRAPHIFY="$(read_lock_val platform graphify)"
 
@@ -890,8 +891,50 @@ if [ -n "$LEAN_BIN" ]; then
   fi
 else
   record_check 2 "lean" "required" "missing" "" "" "$PIN_LEAN" \
-    'curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh && elan default leanprover/lean4:v4.35.0' \
+    "curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh && elan default leanprover/lean4:v$PIN_LEAN" \
     "Lean 4 not found (required for Veil/Lean kernel proof audit)"
+fi
+
+# Lean pin values and the carried quint-lean patch (U2 pin, Lean 4.36.0).
+# The lock must name the 4.36.0 commit, spec/lean-toolchain must resolve to the
+# same version, the veil revision in the lock must match spec/lake-manifest.json,
+# and the carried patch must hash to its pinned digest.
+LEAN_TC_FILE="$ROOT/spec/lean-toolchain"
+LEAN_MANIFEST="$ROOT/spec/lake-manifest.json"
+QUINT_PATCH="$ROOT/spec/patches/quint-lean-lean436.patch"
+QUINT_PATCH_WANT="be67b8f4dbefed86532e50c2dd4f675713829d179275efc31adb24136637b56d"
+PIN_PROBLEM=""
+if [ -z "$PIN_LEAN_COMMIT" ]; then
+  PIN_PROBLEM="toolchain.lock has no verification lean_commit"
+elif [ -n "$LEAN_BIN" ] && [ -n "$LEAN_VER" ]; then
+  LEAN_FULL="$( (cd "$LEAN_DIR" && env -u LEAN_PATH lean --version) 2>/dev/null | head -n 1 || true)"
+  case "$LEAN_FULL" in
+    *"$PIN_LEAN_COMMIT"*) : ;;
+    *) PIN_PROBLEM="lean --version does not name lock lean_commit $PIN_LEAN_COMMIT ($LEAN_FULL)" ;;
+  esac
+fi
+if [ -z "$PIN_PROBLEM" ] && [ -f "$LEAN_TC_FILE" ]; then
+  TC_TEXT="$(cat "$LEAN_TC_FILE")"
+  [ "$TC_TEXT" = "leanprover/lean4:v$PIN_LEAN" ] || PIN_PROBLEM="spec/lean-toolchain is '$TC_TEXT', expected leanprover/lean4:v$PIN_LEAN"
+fi
+if [ -z "$PIN_PROBLEM" ] && [ -f "$LEAN_MANIFEST" ] && command -v jq >/dev/null 2>&1; then
+  MANIFEST_VEIL="$(jq -r '.packages[] | select(.name=="veil") | .rev' "$LEAN_MANIFEST" 2>/dev/null | head -n 1 || true)"
+  [ "$MANIFEST_VEIL" = "$PIN_VEIL_REV" ] || PIN_PROBLEM="spec/lake-manifest.json veil rev ${MANIFEST_VEIL:-missing} differs from lock veil_rev $PIN_VEIL_REV"
+fi
+if [ -z "$PIN_PROBLEM" ]; then
+  if [ ! -f "$QUINT_PATCH" ]; then
+    PIN_PROBLEM="carried patch missing: $QUINT_PATCH"
+  else
+    PATCH_GOT="$(compute_sha256 "$QUINT_PATCH")"
+    [ "$PATCH_GOT" = "$QUINT_PATCH_WANT" ] || PIN_PROBLEM="patch sha256 is $PATCH_GOT, expected $QUINT_PATCH_WANT"
+  fi
+fi
+if [ -z "$PIN_PROBLEM" ]; then
+  record_check 2 "lean-pin" "required" "ok" "lean $PIN_LEAN ($PIN_LEAN_COMMIT)" "$QUINT_PATCH" "sha256:$QUINT_PATCH_WANT" "" "Lock lean/lean_commit/veil_rev, spec/lean-toolchain, lake-manifest veil rev and patch digest all match the 4.36.0 pin"
+else
+  LEANPIN_ST="warn"
+  [ "$STRICT_TIER" -ge 2 ] && LEANPIN_ST="fail"
+  record_check 2 "lean-pin" "required" "$LEANPIN_ST" "$PIN_PROBLEM" "$QUINT_PATCH" "sha256:$QUINT_PATCH_WANT" "Align toolchain.lock, spec/lean-toolchain and spec/lake-manifest.json with the pinned Lean and restore spec/patches/quint-lean-lean436.patch" "Lean pin check failed: $PIN_PROBLEM"
 fi
 
 # Lean on the caller's own PATH (before the doctor prepends ~/.elan/bin), from the repo root.

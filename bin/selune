@@ -311,7 +311,7 @@ Testing, Hygiene & Formal Verification:
   tag-check [--workflow W] [SHA]
                                 Verify CI concluded success with zero skipped critical jobs before tagging
   spec-build [--receipt FILE]   Run `(cd spec && lake build)` under 12G cap, Veil import smoke, write receipts
-  verify-lean [--receipt FILE]  Run Lean 4.35.0 / Veil 2.0 build & ProofAudit (spec/verify_lean.sh)
+  verify-lean [--receipt FILE]  Run Lean 4.36.0 / Veil 2.0 build & ProofAudit (spec/verify_lean.sh)
   sim <dst|dst-one|conformance> Run deterministic simulation or Quint ITF trace replay (libs/sim)
   mcp test [--receipt FILE]     Run stateless MCP 2026-07-28 integration suite (libs/mcp)
   e2e [args...]                 Run pure-MoonBit 5-stage LedgerFlow E2E verifier (benchmark/mbt)
@@ -1099,10 +1099,12 @@ spec_formal_bootstrap() {
     echo "[selune] ERROR: cannot write the Veil import smoke file $smoke" >&2
     return 1
   fi
-  info "Veil import smoke: (cd spec && lake build Veil && lake env lean $smoke)"
+  info "Veil import smoke: (cd spec && ./patches/apply-quint-lean-lean436.sh && lake build Veil && lake env lean $smoke)"
   if smoke_out="$(
     {
       cd "$spec_dir" \
+        && "$REPO_ROOT/scripts/fetch-lean-deps.sh" spec \
+        && ./patches/apply-quint-lean-lean436.sh \
         && run_scoped env -u LEAN_PATH -u GIT_NO_LAZY_FETCH lake build --try-cache Veil \
         && run_scoped env -u LEAN_PATH lake env lean "$smoke"
     } 2>&1
@@ -1227,6 +1229,8 @@ EOF
     set -o pipefail
     export SELUNE_MEMORY_MAX="$spec_mem"
     cd "$REPO_ROOT/spec"
+    "$REPO_ROOT/scripts/fetch-lean-deps.sh" spec
+    ./patches/apply-quint-lean-lean436.sh
     if [ "${SELUNE_LAKE_SERIAL:-0}" = "1" ]; then
       local cpu_prefix=()
       if command -v taskset >/dev/null 2>&1; then

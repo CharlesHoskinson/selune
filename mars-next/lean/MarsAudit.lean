@@ -1,6 +1,6 @@
 import Lean
 
-/-! MARS fidelity and trust checks for Lean 4.35.0. See MARS-TRUST-MODEL.md for the driver. -/
+/-! MARS fidelity and trust checks for Lean 4.36.0. See MARS-TRUST-MODEL.md for the driver. -/
 
 open Lean
 
@@ -68,6 +68,21 @@ private def validateDenials (forbidden : List String) : Except String Unit := do
         throw s!"invalid trust prohibition {entry}"
     | _ => throw s!"malformed trust prohibition {entry}"
 
+/-- Lean 4.36 codegen for constructor indices (lean4 PR #15407, `Lean/Meta/Constructions/CtorIdx.lean`):
+    for a multi-constructor inductive `T`, `T.ctorIdx` keeps its 4.35 kernel value (a `T.casesOn`
+    definition) and gains `@[implemented_by T.ctorIdx._impl]`; the unsafe `_impl` body is exactly
+    `getObjTagNat x`, and `getObjTagNat` is the exact core primitive `@[extern "lean_obj_tag_nat"]
+    unsafe opaque` in `Init/Prelude.lean`. These are compiler implementation attributes on a
+    kernel-unchanged definition, so they are not trust, exactly as `collectAxioms` (and therefore
+    `spec/ProofAudit.lean`) already treats them. The match is exact: only `getObjTagNat` itself,
+    only a `T.ctorIdx` that Lean's own `isCtorIdxCore?` recognises for an inductive `T`, and only
+    that declaration's `_impl`. Every other extern, implemented_by or unsafe name is still flagged. -/
+private def isCtorIdxCodegen (env : Environment) (n : Name) : Bool :=
+  n == `getObjTagNat || (Lean.isCtorIdxCore? env n).isSome ||
+    (match n with
+     | .str parent "_impl" => (Lean.isCtorIdxCore? env parent).isSome
+     | _ => false)
+
 /-- Visit both kernel term dependencies and the replacement selected by the compiler. -/
 private def inspect (env : Environment) (roots : List Name) (axioms : NameSet)
     (budget forbidden : List String) :
@@ -102,7 +117,8 @@ private def inspect (env : Environment) (roots : List Name) (axioms : NameSet)
         flags := flags.push "compiler Lean.ofReduceBool"
     if let some replacement := Compiler.getImplementedBy? env n then
       flags := flags.push s!"implemented_by {n}"
-      pending := replacement :: pending
+      -- The ctorIdx replacement is codegen only; the kernel closure does not follow it.
+      if !isCtorIdxCodegen env n then pending := replacement :: pending
     if isExtern env n then flags := flags.push s!"extern {n}"
     if info.isUnsafe then flags := flags.push s!"unsafe {n}"
     if let some body := partialBody? env info then
@@ -112,6 +128,7 @@ private def inspect (env : Environment) (roots : List Name) (axioms : NameSet)
       flags := flags.push s!"partial {n}"
     for f in flags do
       if forbidden.contains f then throw s!"forbidden trust: {f}"
+      if isCtorIdxCodegen env n then continue
       used := used.push f
       unless (standardAxioms.contains n && f == s!"axiom {n}") || budget.contains f do
         denied := denied.push f

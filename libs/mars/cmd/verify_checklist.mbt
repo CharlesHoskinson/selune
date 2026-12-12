@@ -1626,7 +1626,7 @@ fn run_verify_checklist(
   }
   let (rp_rc, rp_out_b, rp_err) = run_capture(
     [
-      "lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true",
+      "lean", "+leanprover/lean4:v4.36.0", "-DwarningAsError=true",
       cfg.remove_premise.file,
     ],
     rp_dir,
@@ -1651,7 +1651,7 @@ fn run_verify_checklist(
   }
   let (dc_lrc, dc_lout_b, dc_lerr) = run_capture(
     [
-      "lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true",
+      "lean", "+leanprover/lean4:v4.36.0", "-DwarningAsError=true",
       cfg.drop_certificate.file,
     ],
     dc_dir,

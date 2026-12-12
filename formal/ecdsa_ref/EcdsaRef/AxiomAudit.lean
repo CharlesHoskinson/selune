@@ -224,8 +224,6 @@ def nativeTrustAllowlist : List Name := [
   `EcdsaRef.MathlibBridge.nativeToPoint_zero,
   `EcdsaRef.MathlibBridge.pointX?.eq_1,
   `EcdsaRef.MathlibBridge.pointX?.eq_2,
-  `EcdsaRef.MathlibBridge.pointX?.match_1.eq_1,
-  `EcdsaRef.MathlibBridge.pointX?.match_1.eq_2,
   `EcdsaRef.MathlibBridge.pointX?_native,
   `EcdsaRef.MathlibBridge.pointXCheck.eq_1,
   `EcdsaRef.MathlibBridge.pointXCheck_native,

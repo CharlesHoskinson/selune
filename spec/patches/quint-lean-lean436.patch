@@ -1,0 +1,49 @@
+diff --git a/lean/Quint/Builtins.lean b/lean/Quint/Builtins.lean
+index fd2c0d8d..4df9cbc0 100644
+--- a/lean/Quint/Builtins.lean
++++ b/lean/Quint/Builtins.lean
+@@ -18,6 +18,8 @@ result except the order `fold` visits elements in, which Quint leaves unspecifie
+ 
+ namespace Quint
+ 
++open scoped Veil
++
+ /-- A Quint `Set[α]`. -/
+ abbrev Set (α : Type) [Ord α] := Std.ExtTreeSet α
+ 
+diff --git a/lean/Quint/Embed.lean b/lean/Quint/Embed.lean
+index 4bb72aef..8d1687f7 100644
+--- a/lean/Quint/Embed.lean
++++ b/lean/Quint/Embed.lean
+@@ -1631,6 +1631,8 @@ def emitDefinitions : M (List IR.Decl) := do
+   let isModule := (← getEnv).header.isModule
+   if isModule then emit (← `(command| @[expose] public section))
+   emit (← `(command| namespace $moduleName:ident))
++  -- Veil scopes its instances for sets and maps since its Lean 4.36 release; the types below derive from them.
++  emit (← `(command| open scoped Veil))
+   -- The types of the state, declared up front.
+   for d in m.declarations do
+     match d with
+diff --git a/lean/Quint/Smt.lean b/lean/Quint/Smt.lean
+index dcee402e..bd96dd0c 100644
+--- a/lean/Quint/Smt.lean
++++ b/lean/Quint/Smt.lean
+@@ -51,6 +51,10 @@ open Lean Elab Command Term
+ open IR (Ty Row isUnit)
+ open Embed
+ 
++-- Veil's fallback `Repr`, which the error messages below use for `Ty`. Veil scopes it since its
++-- Lean 4.36 release; only this one instance is enabled, since the whole scope adds Veil's syntax.
++attribute [local instance low] Veil.reprOfUnrepresentable
++
+ /-- A value. -/
+ inductive Val where
+   /-- A boolean, as a proposition. -/
+@@ -2212,6 +2216,7 @@ def emitModule : M Unit := do
+   let isModule := (← getEnv).header.isModule
+   if isModule then emit (← `(command| public section))
+   emit (← `(command| namespace $moduleName:ident))
++  emit (← `(command| open scoped Veil))
+   for r in types.flatMap sumRows do
+     if r.tailVar.isNone && !r.fields.isEmpty then discard (tagType r)
+   emit (← `(command| end $moduleName:ident))

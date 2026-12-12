@@ -152,9 +152,12 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: spec/.lake
-          key: spec-lake-${{ runner.os }}-${{ hashFiles('spec/lean-toolchain', 'spec/lakefile.toml', 'spec/lake-manifest.json') }}
+          key: spec-lake-${{ runner.os }}-${{ hashFiles('spec/lean-toolchain', 'spec/lakefile.toml', 'spec/lake-manifest.json', 'spec/patches/quint-lean-lean436.patch', 'spec/patches/apply-quint-lean-lean436.sh') }}
           restore-keys: |
             spec-lake-${{ runner.os }}-
+
+      - name: Fetch Lean dependencies as full clones
+        run: ./scripts/fetch-lean-deps.sh spec
 
       - name: Lean 4 formal specification build (required before MARS audit)
         env:
@@ -345,9 +348,12 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: spec/.lake
-          key: spec-lake-${{ runner.os }}-${{ hashFiles('spec/lean-toolchain', 'spec/lakefile.toml', 'spec/lake-manifest.json') }}
+          key: spec-lake-${{ runner.os }}-${{ hashFiles('spec/lean-toolchain', 'spec/lakefile.toml', 'spec/lake-manifest.json', 'spec/patches/quint-lean-lean436.patch', 'spec/patches/apply-quint-lean-lean436.sh') }}
           restore-keys: |
             spec-lake-${{ runner.os }}-
+
+      - name: Fetch Lean dependencies as full clones
+        run: ./scripts/fetch-lean-deps.sh spec
 
       - name: Lean 4 formal specification build
         env:

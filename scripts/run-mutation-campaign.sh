@@ -489,7 +489,7 @@ run_layer() {
         --work-dir "${WORK_DIR}/fb-replay" \
         --replay "$REPO_ROOT/openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json" >/dev/null 2>&1 ;;
     lean-audit)
-      (cd "$REPO_ROOT/spec" && run_capped 300 lake build ProofAudit) >/dev/null 2>&1 ;;
+      (cd "$REPO_ROOT/spec" && ./patches/apply-quint-lean-lean436.sh && run_capped 300 lake build ProofAudit) >/dev/null 2>&1 ;;
     *)
       return 0 ;;
   esac

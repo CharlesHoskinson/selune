@@ -2,7 +2,7 @@
 
 Verified: 2026-11-29 on `Linux aarch64` (`linux-aarch64`)
 Lock file: [`toolchain.lock`](../toolchain.lock)
-Canonical `ToolchainDigest`: `tc:sha256:d4a9070a99e8542528597c5840f101fa7ffab53f12aecd70f5a39a6be311fc04`
+Canonical `ToolchainDigest`: `tc:sha256:aa72e41c3b2bd6ef01aebb74ff206243ca2c40a727584ba4f0fc35c446258931`
 *(Previous digest before the 2026-12-11 R1 lock completion: `tc:sha256:ea963b821b50400d8baae74c56e76d0e992f46effd2a5faea9885e04ac8730b7`. Historical Wave-1 pre-solver digest prior to installing Z3 5.3.3, cvc5 1.4.2, Quint 0.35.0, Lean 4.35.0, and Veil 2.0: `tc:sha256:4c7b95c28c3b9dfe5e652470d93a2200485d2b70b56f278c61e6af34ea66fdeb`; pre-QG10 digest prior to removing the stale `platform.python` pin: `tc:sha256:87efd65580f2458f820b11e4438c47e16b0360236e11422cca2c0b9b32313a41`.)*
 
 ---
@@ -27,8 +27,8 @@ Measured `moon version --all`:
 Pinned verification tools (`[verification]` in `toolchain.lock`):
 - `why3`: `1.7.2` (bundled OCaml library in `~/.moon/lib/why3`)
 - `solvers`: `z3 5.5.0`, `cvc5 1.5.0`, `bitwuzla 0.11.1` (pinned in `toolchain.lock`; vetted side-by-side under `~/.cache/selune-candidates/`, not installed over `~/.local/bin`)
-- `lean`: `4.35.0` (`leanprover/lean4:v4.35.0`, commit `eb6cafb7290e8bd5f2937522d8d804f58f02bafc`, `~/.elan/bin/lean`)
-- `veil`: `2.0` (`verse-lab/veil` commit `57447722e7f25f06c75cff8735d10d41697afc14`, managed by `quint veil install`)
+- `lean`: `4.36.0` (`leanprover/lean4:v4.36.0`, commit `611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9`, `~/.elan/bin/lean`)
+- `veil`: `2.0` (`verse-lab/veil` commit `d618dab314bf67d96f78e1ef226e9b2eb45f9080`, managed by `quint veil install`)
 
 Pinned vendor repositories fetched/verified via `scripts/fetch-vendor.sh` under `tools/vendor/`:
 - `tools/vendor/tree-sitter-moonbit`: `dd8c9ebab659cf5cd039342704e42aca88b2b34a` (2026-11-18)

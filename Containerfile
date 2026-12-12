@@ -8,7 +8,7 @@
 #     native MoonBit builds/tests, SQLite fact store/cells, stateless MCP,
 #     Bubblewrap sandbox, MARS `check`/`--fresh`, and `moon prove` via Z3).
 #   - Optional target (`--target tier2`): **Tier 2 Formal Verification Image**
-#     built on top of `tier1`, adding Lean `4.35.0` (via `elan`), `cvc5 1.4.2`,
+#     built on top of `tier1`, adding Lean `4.36.0` (via `elan`), `cvc5 1.4.2`,
 #     and the Veil `2.0` workspace (`quint veil install`).
 #   - macOS: `scripts/macos/Containerfile` layers a systemd user session on
 #     `tier2` for Apple `container` (see `docs/MACOS.md`).
@@ -22,7 +22,7 @@
 #   - Git (with `GIT_NO_LAZY_FETCH=1`), Clang (`clang`), SQLite3 (`sqlite3` +
 #     `libsqlite3-dev`; optional `CLANG_APT_VERSION` / `SQLITE3_APT_VERSION`
 #     build args for exact Debian package pinning)
-#   - Tier 2 (`--target tier2`): Lean `4.35.0`, Veil `2.0` (`57447722...`), CVC5 `1.4.2`
+#   - Tier 2 (`--target tier2`): Lean `4.36.0`, Veil `2.0` (`d618dab3...`), CVC5 `1.4.2`
 #   - Fixed deterministic locale & timezone (`LC_ALL=C`, `TZ=UTC`)
 #
 # Build & Digest-Pin Usage:
@@ -284,19 +284,19 @@ CMD ["bash"]
 
 # =============================================================================
 # Stage 2 (Optional): Tier 2 Formal Verification Image (`--target tier2`)
-# Adds pinned CVC5 1.4.2, Lean 4.35.0 (via elan), and Veil 2.0 workspace.
+# Adds pinned CVC5 1.4.2, Lean 4.36.0 (via elan), and Veil 2.0 workspace.
 # =============================================================================
 FROM tier1 AS tier2
 
-ARG LEAN_VERSION=4.35.0
+ARG LEAN_VERSION=4.36.0
 ARG VEIL_VERSION=2.0
-ARG VEIL_REV=57447722e7f25f06c75cff8735d10d41697afc14
+ARG VEIL_REV=d618dab314bf67d96f78e1ef226e9b2eb45f9080
 ARG CVC5_VERSION=1.4.2
 ARG CVC5_ARCHIVE_SHA256=""
 ARG TARGETARCH
 
 LABEL org.opencontainers.image.title="Selûne Agentic Platform Toolchain (Tier 2 Formal Verification Image)" \
-      org.opencontainers.image.description="Reproducible Tier 2 formal verification image extending Tier 1 with Lean 4.35.0, Veil 2.0, and CVC5 1.4.2" \
+      org.opencontainers.image.description="Reproducible Tier 2 formal verification image extending Tier 1 with Lean 4.36.0, Veil 2.0, and CVC5 1.4.2" \
       selune.tier="2" \
       selune.tier.scope="tier0,tier1,tier2" \
       selune.lean.version="${LEAN_VERSION}" \

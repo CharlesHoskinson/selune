@@ -351,7 +351,7 @@ theorem mulLoopWith_refines
       decode (mulLoopWith invFn k acc base) =
         decode acc + k • decode base := by
   induction k using Nat.strong_induction_on generalizing acc base with
-  | h k ih =>
+  | ind k ih =>
     by_cases hk : k = 0
     · subst k
       simp [mulLoopWith, hacc]

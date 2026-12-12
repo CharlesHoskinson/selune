@@ -1,10 +1,12 @@
 # Lake project manifest for Selûne formal verification proofs (`spec/`).
-# Closes R15.16 / F1: pins Lean 4.35.0 (`lean-toolchain`), Quint v0.35.0 Lean
-# embedding (`quint-lean`), and Veil 2.0 (`57447722e7f25f06c75cff8735d10d41697afc14`,
-# resolved transitively by `quint-lean`), matching `toolchain.lock`.
+# Closes R15.16 / F1: pins Lean 4.36.0 (`lean-toolchain`), Quint v0.35.0 Lean
+# embedding (`quint-lean`), and Veil tag v4.36.0
+# (`d618dab314bf67d96f78e1ef226e9b2eb45f9080`, required directly below).
+# The pinned `quint-lean` declares Lean 4.35.0 and needs the carried patch
+# `patches/quint-lean-lean436.patch` on Lean 4.36.0.
 #
 # Usage (with `quint` and `lake` on PATH):
-#   cd spec && lake build
+#   cd spec && ./patches/apply-quint-lean-lean436.sh && lake build
 
 name = "selune-spec"
 version = "0.1.0"
@@ -44,6 +46,13 @@ name = "quint-lean"
 git = "https://github.com/quint-co/quint"
 rev = "8f5ca049111972f3cb64e7b4e5c18e71275b4dd3"
 subDir = "lean"
+
+# Veil tag v4.36.0. Declared here, after quint-lean, so that this revision wins
+# over the Lean 4.35 Veil revision that the pinned quint-lean lakefile names.
+[[require]]
+name = "veil"
+git = "https://github.com/verse-lab/veil"
+rev = "d618dab314bf67d96f78e1ef226e9b2eb45f9080"
 
 [[lean_lib]]
 name = "commit_queue_proofs"

@@ -1,6 +1,6 @@
 # Quint, Veil and Lean bindings in MARS 1.0
 
-A row can concern a transition system, an implementation, or a relation between them. Record the scope with the result. The binding below uses Quint 0.35.0, Veil 2.0 and Lean 4.35.0. The [core specification](MARS-1.0-SPEC.md) defines the row forms and release rules.
+A row can concern a transition system, an implementation, or a relation between them. Record the scope with the result. The binding below uses Quint 0.35.0, Veil 2.0 and Lean 4.36.0. The [core specification](MARS-1.0-SPEC.md) defines the row forms and release rules.
 
 | Level | Binding | What a successful check establishes | Effect on the row |
 | --- | --- | --- | --- |

@@ -163,7 +163,7 @@ test "mars 1.0 module rejects 1.1 constructs and keeps legacy moonprove rule" {
   let src =
     #|mars 1.0
     #|module M10 version 0.1.0
-    #|toolchain lean "leanprover/lean4:v4.35.0"
+    #|toolchain lean "leanprover/lean4:v4.36.0"
     #|
     #|requirement R1:
     #|  status open

@@ -217,7 +217,7 @@ theorem fourLoop_curveValid (a b c d : Nat) (table : Array Jacobian)
     curveValid (jacobianGlvFourLoop a b c d table) := by
   induction hsum : a + b + c + d using Nat.strong_induction_on
       generalizing a b c d with
-  | h k ih =>
+  | ind k ih =>
     by_cases hz : a + b + c + d = 0
     · have ha : a = 0 := by omega
       have hb : b = 0 := by omega
@@ -255,7 +255,7 @@ theorem nativePoint_fourLoop (a b c d : Nat) (table : Array Jacobian)
       a • A + b • B + c • C + d • D := by
   induction hsum : a + b + c + d using Nat.strong_induction_on
       generalizing a b c d with
-  | h k ih =>
+  | ind k ih =>
     by_cases hz : a + b + c + d = 0
     · have ha : a = 0 := by omega
       have hb : b = 0 := by omega

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Reproducible Lean 4.35.0 / Veil 2.0 build and kernel axiom audit for `spec/`.
+# Reproducible Lean 4.36.0 / Veil v4.36.0 build and kernel axiom audit for `spec/`.
 # Pure POSIX sh + lake/lean + sha256sum (zero Python).
 #
 # Enforces clean git working tree by default (fail-closed for CI & release).
@@ -165,6 +165,9 @@ LEAN_FILES="$(find "$SCRIPT_DIR" -path '*/.lake' -prune -o -name '*.lean' -print
 } >"$SHA_JSON"
 
 cd "$SCRIPT_DIR"
+
+# The pinned quint-lean needs a carried patch on Lean 4.36.0 (see the script header).
+"$SCRIPT_DIR/patches/apply-quint-lean-lean436.sh"
 
 BUILD_RC=0
 run_scoped lake build >"$BUILD_LOG" 2>&1 || BUILD_RC=$?

@@ -12,11 +12,11 @@ x = "0.5.9"
 x_checksum = "410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86"
 
 [verification]
-lean = "4.35.0"
-lean_commit = "eb6cafb7290e8bd5f2937522d8d804f58f02bafc"
+lean = "4.36.0"
+lean_commit = "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"
 solvers = ["z3 5.5.0", "cvc5 1.5.0", "bitwuzla 0.11.1"]
 veil = "2.0"
-veil_rev = "57447722e7f25f06c75cff8735d10d41697afc14"
+veil_rev = "d618dab314bf67d96f78e1ef226e9b2eb45f9080"
 why3 = "1.7.2"
 
 [syntax]

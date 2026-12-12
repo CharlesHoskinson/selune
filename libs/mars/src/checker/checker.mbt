@@ -4801,7 +4801,7 @@ pub fn check_document(
               "' must have the form leanprover/lean4:vX.Y.Z[-rcN]",
               dir.span,
               "",
-              "use `toolchain lean \"leanprover/lean4:v4.35.0\"`",
+              "use `toolchain lean \"leanprover/lean4:v4.36.0\"`",
             ),
           )
         }

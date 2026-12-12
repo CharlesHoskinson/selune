@@ -1,6 +1,6 @@
 # ECDSA reference and refinement project
 
-This separate Lean/Mathlib project is pinned to Lean 4.35.0 and Mathlib v4.35.0.
+This separate Lean/Mathlib project is pinned to Lean 4.36.0 and Mathlib v4.36.0.
 Run `lake build` in this directory. The branch-local `flake.nix` pins the
 MoonBit 1.0 RC1 x86_64-linux toolchain and core for local comparisons; it does
 not replace Lean's `lean-toolchain` pin. It is developed on
@@ -246,7 +246,7 @@ need the same pinned core workload before attributing a speedup.
 
 Most proofs here are checked by the Lean kernel alone. The exceptions use
 `native_decide`, which evaluates a decision procedure with compiled code. On
-the pinned Lean (v4.35.0), each `native_decide` call adds private auxiliary
+the pinned Lean (v4.36.0), each `native_decide` call adds private auxiliary
 axioms named `<theorem>._native.native_decide.ax_*`, each stating
 `decide P = true`. `#print axioms` lists these axioms, not
 `Lean.ofReduceBool`. A theorem that depends on them trusts the Lean compiler

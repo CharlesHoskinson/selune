@@ -351,7 +351,7 @@ theorem jacobianMulLoop_refines {E : Type*} [AddCommMonoid E]
     abstract (jacobianMulLoop k acc base) =
       abstract acc + k • abstract base := by
   induction k using Nat.strong_induction_on generalizing acc base with
-  | h k ih =>
+  | ind k ih =>
     by_cases hk : k = 0
     · subst k
       simp [jacobianMulLoop]
@@ -412,7 +412,7 @@ theorem jacobianMulLoop_canonical (k : Nat)
     (hacc : canonical acc) (hbase : canonical base) :
     canonical (jacobianMulLoop k acc base) := by
   induction k using Nat.strong_induction_on generalizing acc base with
-  | h k ih =>
+  | ind k ih =>
     by_cases hk : k = 0
     · simpa [jacobianMulLoop, hk] using hacc
     · rw [jacobianMulLoop, dite_eq_right hk]
@@ -433,7 +433,7 @@ theorem jacobianMulLoop_curveValid (k : Nat)
     (hacc : curveValid acc) (hbase : curveValid base) :
     curveValid (jacobianMulLoop k acc base) := by
   induction k using Nat.strong_induction_on generalizing acc base with
-  | h k ih =>
+  | ind k ih =>
     by_cases hk : k = 0
     · simpa [jacobianMulLoop, hk] using hacc
     · rw [jacobianMulLoop, dite_eq_right hk]
@@ -463,7 +463,7 @@ theorem jacobianJointLoop_curveValid (a b : Nat)
     (hg : curveValid g) (hq : curveValid q) (hgq : curveValid gq) :
     curveValid (jacobianJointLoop a b g q gq) := by
   induction hsum : a + b using Nat.strong_induction_on generalizing a b with
-  | h k ih =>
+  | ind k ih =>
     by_cases hz : a + b = 0
     · simp [jacobianJointLoop, hz, curveValid_zero]
     · have hlt : a / 2 + b / 2 < k := by omega

@@ -835,7 +835,7 @@ theorem nativePoint_jointLoop (a b : Nat)
     nativePoint (jacobianJointLoop a b g q gq) =
       a • nativePoint g + b • nativePoint q := by
   induction hsum : a + b using Nat.strong_induction_on generalizing a b with
-  | h k ih =>
+  | ind k ih =>
     by_cases hz : a + b = 0
     · have ha : a = 0 := by omega
       have hb : b = 0 := by omega

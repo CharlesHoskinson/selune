@@ -20,13 +20,13 @@ Declare named catalogs with `trust ID:`. Select them on the row with `trust ID, 
 | `smt ID "version" trusted` | Identify the solver, version, inputs and exact axiom declarations introduced by its trusted result. Require a named allowance for each nonstandard axiom. Record the resulting logical trust in the receipt. |
 | `smt ID "version" replayed` | Require a certificate or replay proof accepted by the kernel within the row's logical budget. Record the replay artifact and outcome. A solver success alone has evidence scope. |
 | `model-checker ID "version" bounded { … }` | Record the finite search bounds and selected model. This entry authorizes a tool for evidence and supplies no proof term. |
-| `compiler native_decide` | Authorize an explicitly identified compiler-reduction boundary. The legacy `Lean.ofReduceBool` allowance requires the authentic declaration from `Init.Core`. Lean 4.35.0 generates a new axiom for each native decision. Budget the generated axiom by its full, exact name and pin the originating build. |
+| `compiler native_decide` | Authorize an explicitly identified compiler-reduction boundary. The legacy `Lean.ofReduceBool` allowance requires the authentic declaration from `Init.Core`. Lean 4.36.0 generates a new axiom for each native decision. Budget the generated axiom by its full, exact name and pin the originating build. |
 | ``axiom `Name` `` | Permit this exact axiom. A reason, external premise and tool provenance must be identifiable in the resolved graph when applicable. `sorryAx` always fails. |
 | ``flag extern `Name` `` | Permit the named foreign implementation. Record the occurrence even for a primitive supplied by the pinned Lean distribution. |
 | ``flag implemented_by `Name` `` | Permit substitution of this declaration's implementation. Visit the replacement and apply the same checks to its dependencies. |
 | ``flag unsafe `Name` `` or ``flag partial `Name` `` | Permit the named declaration's safety classification. Check the compiled companion for recursive partial definitions. |
 
-Lower `USING ONLY` and applicable module policies into the selected budget. A policy prohibition takes precedence over an allowance. A budget containing `native_decide` cannot authorize an axiom by substring, namespace, suffix, or wildcard. On Lean 4.35.0 an ordinary `native_decide` result therefore requires a declared, exact axiom entry. Use a kernel replay when the claim requires standard logical axioms alone.
+Lower `USING ONLY` and applicable module policies into the selected budget. A policy prohibition takes precedence over an allowance. A budget containing `native_decide` cannot authorize an axiom by substring, namespace, suffix, or wildcard. On Lean 4.36.0 an ordinary `native_decide` result therefore requires a declared, exact axiom entry. Use a kernel replay when the claim requires standard logical axioms alone.
 
 ## Exact checks on each artifact
 
@@ -41,7 +41,7 @@ A logical dependency on a custom axiom requires an exact axiom allowance. An uns
 
 ## Running the independent audit
 
-[MarsAudit.lean](../lean/MarsAudit.lean) runs with Lean 4.35.0. The executable accepts a proof module name, an expectation module name and a JSON manifest. The expected module may import shared types, models and libraries. It must be independent of the candidate proof module. Both may import a common, pinned model. Compile all inputs with strict warnings. Save all required `.olean` parts for the private import level.
+[MarsAudit.lean](../lean/MarsAudit.lean) runs with Lean 4.36.0. The executable accepts a proof module name, an expectation module name and a JSON manifest. The expected module may import shared types, models and libraries. It must be independent of the candidate proof module. Both may import a common, pinned model. Compile all inputs with strict warnings. Save all required `.olean` parts for the private import level.
 
 For example, `Expected.lean` can contain the following definition.
 

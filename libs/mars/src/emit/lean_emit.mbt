@@ -1,5 +1,5 @@
 ///|
-/// Lean 4.35.0 `-DwarningAsError=true` obligation & non-vacuity scaffold emitter
+/// Lean 4.36.0 `-DwarningAsError=true` obligation & non-vacuity scaffold emitter
 /// for MARS 1.0, including typed `USES` hypotheses, `conclusion` checks (never `→ True`),
 /// `witness`/`drop` non-vacuity obligations, and typed `OWED` entries on partial modules.
 
@@ -528,7 +528,7 @@ pub fn row_trust_budgets(
 }
 
 ///|
-/// Generate a clean `-DwarningAsError=true` Lean 4.35.0 obligation & non-vacuity
+/// Generate a clean `-DwarningAsError=true` Lean 4.36.0 obligation & non-vacuity
 /// scaffold from a checked MARS 1.0 module.
 pub fn emit_lean_scaffold(res : @checker.CheckResult) -> String {
   let (src, _, _) = emit_lean_bundle(res, true)
@@ -536,7 +536,7 @@ pub fn emit_lean_scaffold(res : @checker.CheckResult) -> String {
 }
 
 ///|
-/// Generate `(lean_source, manifest_json, bound_top_level_rows)` for Lean 4.35.0
+/// Generate `(lean_source, manifest_json, bound_top_level_rows)` for Lean 4.36.0
 /// elaboration and `MarsAudit.lean --ordinary` verification.
 /// When `include_audit_cmds` is false (structural `check`), omits `#mars_audit` /
 /// `#mars_origin` / `#mars_owed` while still elaborating types, subject equalities,
@@ -575,7 +575,7 @@ pub fn emit_lean_bundle(
   }
 
   lines.push(
-    "-- MARS 1.0 Lean 4.35.0 obligation scaffold (-DwarningAsError=true)",
+    "-- MARS 1.0 Lean 4.36.0 obligation scaffold (-DwarningAsError=true)",
   )
   lines.push(
     "-- Module: " +

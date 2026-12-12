@@ -1,4 +1,4 @@
-///| Live Quint IR compilation/exercise/ITF backend and Lean 4.35.0 + Veil +
+///| Live Quint IR compilation/exercise/ITF backend and Lean 4.36.0 + Veil +
 /// MarsAudit.lean verification backend for native MARS 1.0 CLI.
 
 ///|
@@ -3951,7 +3951,7 @@ fn impl_stage_lean_workspace(
 ) -> Result[(String, String), String] {
   if auditor_path == "" {
     return Err(
-      "MarsAudit.lean is missing (required for Lean 4.35.0 implementation-proof audit)",
+      "MarsAudit.lean is missing (required for Lean 4.36.0 implementation-proof audit)",
     )
   }
   let work = match host_mkdtemp("mars-impl-lean-") {
@@ -4035,7 +4035,7 @@ fn impl_stage_lean_workspace(
       }
     }
     let cmd = [
-      "lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", "--root", work,
+      "lean", "+leanprover/lean4:v4.36.0", "-DwarningAsError=true", "--root", work,
       "-o", dst_olean, dst_lean,
     ]
     match run_tool_strict(cmd, work, [("LEAN_PATH", lean_path)]) {
@@ -4198,7 +4198,7 @@ fn impl_build_expected_prop_and_depends(
 }
 
 ///|
-/// Live Lean 4.35.0 exact-type, non-triviality, origin, subject-dependency, and
+/// Live Lean 4.36.0 exact-type, non-triviality, origin, subject-dependency, and
 /// kernel-axiom verification for an L3 `.lean` target referenced by a JSON
 /// implementation receipt: verifies `target_symbol` originates in `MarsImplTarget`,
 /// matches the ledger row's exact `SHALL PROVE`/`lean` proposition via
@@ -4230,7 +4230,7 @@ fn impl_verify_lean_l3_target(
     Ok(p) => p
     Err(e) =>
       return Err(
-        "Lean 4.35.0 L3 target compilation failed for '" +
+        "Lean 4.36.0 L3 target compilation failed for '" +
         target_path +
         "': " +
         e,
@@ -4296,7 +4296,7 @@ fn impl_verify_lean_l3_target(
   }
   let res = run_tool_strict(
     [
-      "lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", "--root", work,
+      "lean", "+leanprover/lean4:v4.36.0", "-DwarningAsError=true", "--root", work,
       check_path,
     ],
     work,
@@ -4306,14 +4306,14 @@ fn impl_verify_lean_l3_target(
   match res {
     Err(e) =>
       Err(
-        "Lean 4.35.0 L3 semantic audit failed for '" + target_path + "': " + e,
+        "Lean 4.36.0 L3 semantic audit failed for '" + target_path + "': " + e,
       )
     Ok(out) => impl_check_print_axioms_stdout(out)
   }
 }
 
 ///|
-/// Live Lean 4.35.0 refutation check for a `.lean` negative-control artifact:
+/// Live Lean 4.36.0 refutation check for a `.lean` negative-control artifact:
 /// requires Lean to FAIL to prove the mutated/premise-dropped theorem (rejecting
 /// any weakened `: True := trivial` negative control that unexpectedly succeeds).
 fn impl_verify_lean_negative_control_refuted(
@@ -4323,7 +4323,7 @@ fn impl_verify_lean_negative_control_refuted(
 ) -> Result[Unit, String] {
   match
     run_tool_strict(
-      ["lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", abs_neg],
+      ["lean", "+leanprover/lean4:v4.36.0", "-DwarningAsError=true", abs_neg],
       path_dirname(abs_neg),
       [],
     ) {
@@ -4354,12 +4354,12 @@ fn impl_verify_lean_negative_control_refuted(
 }
 
 ///|
-/// Full Lean 4.35.0 semantic verification for a pinned `.lean` implementation-proof
+/// Full Lean 4.36.0 semantic verification for a pinned `.lean` implementation-proof
 /// artifact: emits `#mars_audit` exact-type check (`checkType env actual target`),
 /// `#mars_no_axioms_in [MarsImplArtifact]`, `#print axioms` strict allow-list
 /// (`propext`, `Classical.choice`, `Quot.sound` ONLY — zero `sorryAx`, zero
 /// `_native.bv_decide.ax_*`), AND verifies declared `witness` and premise-removal
-/// `drop` declarations directly in Lean 4.35.0.
+/// `drop` declarations directly in Lean 4.36.0.
 fn impl_verify_lean_artifact(
   auditor_path : String,
   rb : @checker.ResolvedBlock,
@@ -4516,7 +4516,7 @@ fn impl_verify_lean_artifact(
     }
   } else {
     // Requirement block: verify exact main theorem, exact existential witness,
-    // and exact premise-removal `drop` counter-witnesses in Lean 4.35.0.
+    // and exact premise-removal `drop` counter-witnesses in Lean 4.36.0.
     let subjs = impl_extract_named_colon_pairs(rb.block, "subject")
     let wheres = impl_extract_named_colon_pairs(rb.block, "WHERE")
     let mut verb = "PROVE"
@@ -4708,7 +4708,7 @@ fn impl_verify_lean_artifact(
     impl_stage_lean_workspace(auditor_path, "MarsImplArtifact", abs_art) {
     Ok(p) => p
     Err(e) =>
-      return Err("Lean 4.35.0 compilation failed for '" + art_path + "': " + e)
+      return Err("Lean 4.36.0 compilation failed for '" + art_path + "': " + e)
   }
   let check_path = work + "/MarsImplCheck.lean"
   @fs.write_string_to_file(check_path, join_sep(lines, "\n") + "\n") catch {
@@ -4721,7 +4721,7 @@ fn impl_verify_lean_artifact(
   }
   let res = run_tool_strict(
     [
-      "lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", "--root", work,
+      "lean", "+leanprover/lean4:v4.36.0", "-DwarningAsError=true", "--root", work,
       check_path,
     ],
     work,
@@ -4730,7 +4730,7 @@ fn impl_verify_lean_artifact(
   host_rm_rf(work)
   match res {
     Err(e) =>
-      Err("Lean 4.35.0 semantic audit failed for '" + art_path + "': " + e)
+      Err("Lean 4.36.0 semantic audit failed for '" + art_path + "': " + e)
     Ok(out) =>
       match impl_check_print_axioms_stdout(out) {
         Err(e) => Err(e)
@@ -4962,7 +4962,7 @@ fn impl_verify_single_row(
         ")",
       )
     }
-    // For L3 Lean targets referenced by JSON receipts, run live Lean 4.35.0
+    // For L3 Lean targets referenced by JSON receipts, run live Lean 4.36.0
     // exact-type, non-triviality, origin, dependency, and strict-axiom audit!
     if entry.evidence_level == "L3" && entry.target_path.has_suffix(".lean") {
       let target_sym = if entry.target_symbol != "" {
@@ -5508,7 +5508,7 @@ fn lean_missing_dir_hint(err : String, disc : LakeDiscovery) -> String {
 }
 
 ///|
-/// Execute real Lean 4.35.0 elaboration (`-DwarningAsError=true`), ordinary
+/// Execute real Lean 4.36.0 elaboration (`-DwarningAsError=true`), ordinary
 /// `MarsAudit.lean --ordinary` verification, independent Veil proof verification
 /// + non-vacuity witness observation, and implementation-proof lane receipt &
 /// non-upgradable lattice verification!
@@ -5722,7 +5722,7 @@ fn run_lean_and_veil_audit(
     }
     let mut cwd = work
     let mut lean_cmd : Array[String] = [
-      "lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", "--root", work,
+      "lean", "+leanprover/lean4:v4.36.0", "-DwarningAsError=true", "--root", work,
     ]
     let mut lean_path = work
     let mut lake_ws_dir = ""

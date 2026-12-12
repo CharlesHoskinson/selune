@@ -613,7 +613,7 @@ test "emit_lean_scaffold emits typed USES, non-vacuity witness/drop, OWED entrie
   let res = build_sample_check_result()
   let lean = emit_lean_scaffold(res)
 
-  // Clean Lean 4.35.0 headers & imports
+  // Clean Lean 4.36.0 headers & imports
   assert_true(lean.contains("import MarsAudit"))
   assert_true(lean.contains("import SampleFacts"))
   assert_true(lean.contains("set_option autoImplicit false"))

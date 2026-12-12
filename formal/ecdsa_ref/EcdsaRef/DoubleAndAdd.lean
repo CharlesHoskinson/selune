@@ -37,7 +37,7 @@ decreasing_by omega
 theorem loop_correct (k : Nat) (acc base : E) :
     loop k acc base = acc + k • base := by
   induction k using Nat.strong_induction_on generalizing acc base with
-  | h k ih =>
+  | ind k ih =>
     by_cases hk : k = 0
     · subst k
       simp [loop]
@@ -83,7 +83,7 @@ theorem jointDigit_decompose (a b : Nat) (P Q : E) :
 theorem jointLoop_correct (a b : Nat) (P Q : E) :
     jointLoop a b P Q = a • P + b • Q := by
   induction hsum : a + b using Nat.strong_induction_on generalizing a b with
-  | h k ih =>
+  | ind k ih =>
     by_cases hz : a + b = 0
     · have ha : a = 0 := by omega
       have hb : b = 0 := by omega

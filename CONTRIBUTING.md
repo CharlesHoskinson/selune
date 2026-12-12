@@ -50,7 +50,7 @@ On macOS, cells, the `bwrap` sandbox and capped proof runs need Linux: [`docs/MA
 | `schemas/` | Canonical JSON Schema Draft 2020-12 definitions and pure-MoonBit validator/OGS generator (`schemas/mbt/`) |
 | `scripts/` | Environment health check (`doctor.sh`), fork bootstrapper (`selune-init.sh`), held-out guard hook (`selune-guard-held-out.sh`), and vendor checkout (`fetch-vendor.sh`) |
 | `site/` | Dedicated static documentation website (`index.html`, `tools.html`, `architecture.html`, `verification.html`, `selunecraft-launcher.html`, playable `/play/`, pure-MoonBit JS verifier `verify_mbt/`) |
-| `spec/` | Quint 0.35.0 formal models (`commit_queue.qnt`, `cell_lifecycle.qnt`), Veil 2.0 / Lean 4.35.0 proofs (`*_proofs.lean`, `lakefile.toml`), and `SELUNE.mars` |
+| `spec/` | Quint 0.35.0 formal models (`commit_queue.qnt`, `cell_lifecycle.qnt`), Veil 2.0 / Lean 4.36.0 proofs (`*_proofs.lean`, `lakefile.toml`), and `SELUNE.mars` |
 | `specifications/` | Normative human-readable specifications linked to `requirements.json` and `spec/SELUNE.mars` |
 | `beta-app/` | Multi-package MoonBit beta-test application (`beta-app/ledgerflow`: 7 packages, external immutable `held_out_tests/`, design docs) |
 | `benchmark/` | Pure-MoonBit 5-stage E2E verifier and blinded paired A–G benchmark harness (`benchmark/mbt/`) |

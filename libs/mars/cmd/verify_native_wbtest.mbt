@@ -1050,7 +1050,7 @@ test "impl_proof_lane_strict_controls_receipt_hardening_and_lean_semantic_audit"
     fail("expected missing negative_controls array to fail closed, got rc=" + nna_rc.to_string() + " out=" + nna_out)
   }
 
-  // 4. Lean-file branch POSITIVE control: pure-kernel Lean 4.35.0 proof with exact type,
+  // 4. Lean-file branch POSITIVE control: pure-kernel Lean 4.36.0 proof with exact type,
   //    exact existential witness, and exact premise-removal drop counterexample PASSES audit!
   let good_lean_path = lean_dir + "/good_mask.lean"
   let good_lean_src =
@@ -1583,13 +1583,13 @@ test "F2: Lake root is found by ancestor walk, bounded at the repo root" {
   let line = lake_root_receipt_line(proj)
   assert_true(line.has_prefix("LAKE-ROOT " + proj + " "))
   assert_true(line.contains("lake-manifest.json sha256=absent"))
-  @fs.write_string_to_file(proj + "/lean-toolchain", "leanprover/lean4:v4.35.0\n") catch {
+  @fs.write_string_to_file(proj + "/lean-toolchain", "leanprover/lean4:v4.36.0\n") catch {
     _ => fail("write lean-toolchain")
   }
   assert_true(
     lake_root_receipt_line(proj).contains(
       "lean-toolchain sha256=" +
-      sha256_bytes_hex(@utf8.encode("leanprover/lean4:v4.35.0\n")),
+      sha256_bytes_hex(@utf8.encode("leanprover/lean4:v4.36.0\n")),
     ),
   )
   host_rm_rf(tmp)
