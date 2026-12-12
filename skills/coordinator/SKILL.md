@@ -44,7 +44,7 @@ Save the native tick report outside the checked tree, in the fleet run directory
 }
 ```
 
-Copy `gate_pass`, `critical`, `high` and `scope` from the report, never by hand. Lint recomputes the SHA-256, compares the verdict, requires a clean checkout (`host.dirty_count` 0), a report time within 15 minutes of `observed_at_s`, and re-derives `tree` from the report's `repo_root` and `host.git_head`. `ok` may be true only when the report has `gate_pass=true`. A red baseline is a finding to fix, not a fleet to arm. In a repository that is not Selûne, run the tick with `--scope project` so Selûne product checks do not block it; the receipt records the scope.
+Copy `gate_pass`, `critical`, `high` and `scope` from the report, never by hand. Lint recomputes the SHA-256, compares the verdict, requires a clean checkout (`host.dirty_count` 0), a report time within 15 minutes of `observed_at_s`, and re-derives `tree` from the report's `repo_root` and `host.git_head`. `ok` may be true only when the report has `gate_pass=true`. A red baseline is a finding to fix, not a fleet to arm. In a repository that is not Selûne, run the tick with `--scope project --root <repo>` so Selûne product checks do not block it; the receipt records the scope.
 
 After a passing baseline, set `warden_armed_tick0` and record the receipt SHA-256. Refresh the plan pin and re-run lint. Keep the Warden's live activity and progress timestamp current.
 

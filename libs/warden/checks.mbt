@@ -486,23 +486,80 @@ pub fn is_strict_deliverable_path(path : String, cfg : PolicyConfig) -> Bool {
   starts_with_any_prefix(normalize_rel_path(path), cfg.strict_deliverable_prefixes)
 }
 
+///| The one place that names the `WD-PY-001` Blender exemption.
+///
+/// Exemption (owner ruling, 2026-12-11): the ten scripts listed here
+/// run inside Blender's own interpreter. Blender executes only Python,
+/// and its scene API is `bpy`, so those in-Blender scripts cannot be
+/// ported to MoonBit. `WD-PY-001` therefore exempts exactly the ten
+/// file paths in this list, and nothing else. There is no prefix rule,
+/// no transitive treatment through imports, and no content sniffing:
+/// file content is never consulted. Any other `.py` file, including a
+/// new file in the same folder with or without `import bpy`, is HIGH.
+/// Adding a new Blender script requires an edit to this list. No
+/// other check uses this exemption.
+pub fn blender_python_exempt_files() -> Array[String] {
+  [
+    "tools/jenevelle-v4-blender/export/blender_export_fixture.py",
+    "tools/jenevelle-v4-blender/export/capture_blender_reference.py",
+    "tools/jenevelle-v4-blender/jobs/scripts/author_pipeline.py",
+    "tools/jenevelle-v4-blender/jobs/scripts/inspect_blend.py",
+    "tools/jenevelle-v4-blender/jobs/scripts/stage_animate.py",
+    "tools/jenevelle-v4-blender/jobs/scripts/stage_bake.py",
+    "tools/jenevelle-v4-blender/jobs/scripts/stage_build.py",
+    "tools/jenevelle-v4-blender/jobs/scripts/stage_export.py",
+    "tools/jenevelle-v4-blender/jobs/scripts/stage_rig.py",
+    "tools/jenevelle-v4-blender/jobs/scripts/verify_slotted_reopen.py",
+  ]
+}
+
+///| Return true when `path` is exactly one of the ten approved paths.
+pub fn is_blender_python_exempt_path(path : String) -> Bool {
+  let norm = normalize_rel_path(path)
+  for f in blender_python_exempt_files() {
+    if norm == f {
+      return true
+    }
+  }
+  false
+}
+
 ///| 1. Zero-Python repository hygiene detector.
+///
+/// `WD-PY-001` bans tracked `.py` files outside the ignored prefixes.
+/// The single narrow exemption is the explicit ten-file list documented
+/// on `blender_python_exempt_files`. File content is never consulted.
 pub fn check_zero_python(
   paths : Array[String],
   cfg : PolicyConfig,
 ) -> Array[Finding] {
+  let entries : Array[(String, String)] = []
+  for p in paths {
+    entries.push((p, ""))
+  }
+  check_zero_python_files(entries, cfg)
+}
+
+///| Form of `check_zero_python` that takes path and source pairs.
+/// The source is ignored: `WD-PY-001` does no content sniffing, so the
+/// exemption depends only on the exact path list. This form is kept so
+/// existing callers and tests that pass sources keep working.
+pub fn check_zero_python_files(
+  entries : Array[(String, String)],
+  cfg : PolicyConfig,
+) -> Array[Finding] {
   let violations : Array[String] = []
-  for raw_p in paths {
-    let p = if raw_p.has_prefix("./") {
-      slice_bytes_from(raw_p, 2)
-    } else {
-      raw_p
-    }
+  for entry in entries {
+    let (raw_p, _content) = entry
+    let p = normalize_rel_path(raw_p)
     if !p.has_suffix(".py") {
       continue
     }
     if starts_with_any_prefix(p, cfg.ignored_py_prefixes) ||
       path_contains_ignored_segment(p) {
+      continue
+    }
+    if is_blender_python_exempt_path(p) {
       continue
     }
     violations.push(p)

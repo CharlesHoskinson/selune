@@ -413,6 +413,12 @@ pub fn build_bwrap_argv(
   etc_group_path? : String = "/tmp/mbt-sandbox-group",
   has_mooncakes? : Bool = false,
 ) -> Result[Array[String], SandboxPolicyError] {
+  // The in-sandbox `/opt/moon` mount point only exists when the caller binds a
+  // real host toolchain root to it. An empty `moon_home` would emit an argv
+  // whose `/opt/moon/bin/moon` can never exec, so fail closed here instead.
+  if spec.moon_home.length() == 0 {
+    return Err(MissingSandboxFlag("moon_home"))
+  }
   let inner_cmd : Array[String] = [
     "/opt/moon/bin/moon",
     method_kind.moon_subcommand(),

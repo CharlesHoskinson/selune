@@ -78,7 +78,7 @@ Pair Warden with Selune's zero-Python hygiene and interface-refresh subcommands 
 
 - `--scope all` (default) runs and reports every check.
 - `--scope crypto` keeps only crypto, MARS and receipt checks.
-- `--scope project` is for a downstream project that vendors the Warden. You must pass it explicitly; the Warden never selects it. It is refused (exit 2) when the root contains `libs/warden` (the Selune tree). It drops only Selune-product findings: `WD-SCQA-*`, `WD-QUINT-*`, `WD-KG-*`, `WD-DOC-*`, `WD-CAG-*`, `WD-API-*`, `WD-ERR-*`, `WD-ARENA-*`, `WD-MANIFEST-*`, `WD-ABI-*`, `WD-BENCH-*` and `WD-PY-*`. Host safety, attribution, MARS pins and vacuity, and every other check stay. Every tick JSON (`scope`) and WARDEN-LOG entry (`**Scope:**`) records the active scope.
+- `--scope project --root <project-root>` is for a downstream project that vendors the Warden. You must pass it and `--root` explicitly; the Warden never selects it. It is refused (exit 2) when the root contains `libs/warden` (the Selune tree). It drops only Selune-product findings: `WD-SCQA-*`, `WD-QUINT-*`, `WD-KG-*`, `WD-DOC-*`, `WD-CAG-*`, `WD-API-*`, `WD-ERR-*`, `WD-ARENA-*`, `WD-MANIFEST-*`, `WD-ABI-*`, `WD-BENCH-*` and `WD-PY-*`. Host safety, attribution, MARS pins and vacuity, and every other check stay. Every tick JSON (`scope`) and WARDEN-LOG entry (`**Scope:**`) records the active scope.
 
 ## Quint changed-path range (`WD-QUINT-001`)
 

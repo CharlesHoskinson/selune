@@ -409,7 +409,38 @@ fn host_unsetenv(name : String) -> Unit {
 }
 
 ///|
+/// Toolchain root for a `moon` binary path: `/x/bin/moon` maps to `/x`.
+/// Returns an empty string when the path has no `/bin/moon` suffix.
+fn moon_home_from_moon_bin(moon_bin : String) -> String {
+  let suffix = "/bin/moon"
+  if moon_bin.length() > suffix.length() && moon_bin.has_suffix(suffix) {
+    str_slice(moon_bin, 0, moon_bin.length() - suffix.length())
+  } else {
+    ""
+  }
+}
+
+///|
+/// Resolve the host MoonBit toolchain root that the sandbox binds to
+/// `/opt/moon`. Resolution mirrors the wrapper: an explicit `MOON_HOME`
+/// wins, then the `moon` binary found on `PATH` (canonicalized, so a
+/// `~/.local/bin/moon` symlink resolves to its real toolchain root), then
+/// the conventional `$HOME/.moon`. Only the toolchain root itself is ever
+/// bound, never `$HOME` or `~/.local` as a whole.
 fn host_default_moon_home() -> String {
+  let env_home = host_getenv("MOON_HOME")
+  if env_home.length() > 0 && host_is_file(env_home + "/bin/moon") {
+    return host_abspath(env_home)
+  }
+  match host_which("moon") {
+    Some(moon_bin) => {
+      let root = moon_home_from_moon_bin(host_abspath(moon_bin))
+      if root.length() > 0 && host_is_file(root + "/bin/moon") {
+        return root
+      }
+    }
+    None => ()
+  }
   let home = host_getenv("HOME")
   if home.length() > 0 {
     home + "/.moon"

@@ -40,6 +40,8 @@ pub const SCQA_RECEIPT_PATH : String = "games/selunecraft/spec/receipts/selunecr
 
 pub const SCQA_SKILL_PATH : String = "skills/selunecraftqa/SKILL.md"
 
+pub fn blender_python_exempt_files() -> Array[String]
+
 pub fn build_tick_report(String, Int32, String, HostSnapshot, Array[Finding]) -> TickReport
 
 pub fn build_tick_report_with_metrics(String, Int32, String, HostSnapshot, Array[Finding], AuditMetrics) -> TickReport
@@ -114,6 +116,8 @@ pub fn check_stale_branches_from_git_outputs(String, String) -> Array[Finding]
 
 pub fn check_zero_python(Array[String], PolicyConfig) -> Array[Finding]
 
+pub fn check_zero_python_files(Array[(String, String)], PolicyConfig) -> Array[Finding]
+
 pub fn compute_coordinator_fence_guard_digests(String, String) -> (String, String)
 
 pub fn compute_scqa_receipt_self_sha256(String) -> String
@@ -155,6 +159,8 @@ pub fn filter_non_evidence_paths(Array[String]) -> Array[String]
 pub fn gate_exit_code(TickReport, Bool) -> Int32
 
 pub fn is_binary_asset_path(String, PolicyConfig) -> Bool
+
+pub fn is_blender_python_exempt_path(String) -> Bool
 
 pub fn is_cli_adapter_infra_path(String, PolicyConfig) -> Bool
 

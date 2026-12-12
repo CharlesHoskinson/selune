@@ -296,7 +296,28 @@ fn run_in_bwrap_sandbox(
     Some(h) => h
     None => ""
   }
-  let moon_home = path_join(home, ".moon")
+  // Bind the toolchain root of the `moon` the wrapper found on PATH (so a
+  // `~/.local/bin/moon` install works), falling back to `$HOME/.moon`. Only
+  // the toolchain root itself is bound, never `$HOME` or `~/.local` whole.
+  let moon_home = {
+    let from_path = match host_which("moon", path_override=moon_path_str()) {
+      Some(moon_bin) => {
+        let suffix = "/bin/moon"
+        let abs_bin = host_realpath(moon_bin)
+        if abs_bin.length() > suffix.length() && abs_bin.has_suffix(suffix) {
+          abs_bin.unsafe_substring(start=0, end=abs_bin.length() - suffix.length())
+        } else {
+          ""
+        }
+      }
+      None => ""
+    }
+    if from_path.length() > 0 {
+      from_path
+    } else {
+      path_join(home, ".moon")
+    }
+  }
   let bwrap_opt = host_which("bwrap", path_override=moon_path_str())
   match bwrap_opt {
     Some(bwrap_bin) => {

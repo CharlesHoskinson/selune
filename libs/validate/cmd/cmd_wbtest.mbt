@@ -165,6 +165,52 @@ test "trust config supports separate keyfiles with hex prefix and writers wrappe
 }
 
 ///|
+test "R7 PATH moon with no default home resolves toolchain root" {
+  let td = match host_mkdtemp("r7-path-moon-") {
+    Some(d) => d
+    None => fail("mkdtemp failed")
+  }
+  let toolchain = td + "/toolchain"
+  let fake_home = td + "/empty-home"
+  ignore(host_mkdir_p(toolchain + "/bin"))
+  ignore(host_mkdir_p(fake_home))
+  ignore(write_text_file(toolchain + "/bin/moon", "#!/bin/sh\nexit 0\n"))
+  match host_run_proc(["/bin/chmod", "+x", toolchain + "/bin/moon"]) {
+    Ok(outcome) =>
+      if outcome.exit_code != Some(0) {
+        host_rm_rf(td)
+        fail("chmod of fake moon failed")
+      }
+    Err(e) => {
+      host_rm_rf(td)
+      fail("chmod of fake moon failed: " + e)
+    }
+  }
+  let saved_home = host_getenv_opt("HOME")
+  let saved_path = host_getenv_opt("PATH")
+  let saved_moon_home = host_getenv_opt("MOON_HOME")
+  host_setenv("HOME", fake_home)
+  host_setenv("PATH", toolchain + "/bin:/usr/bin:/bin")
+  host_unsetenv("MOON_HOME")
+  let resolved = host_default_moon_home()
+  match saved_home {
+    Some(v) => host_setenv("HOME", v)
+    None => host_unsetenv("HOME")
+  }
+  match saved_path {
+    Some(v) => host_setenv("PATH", v)
+    None => host_unsetenv("PATH")
+  }
+  match saved_moon_home {
+    Some(v) => host_setenv("MOON_HOME", v)
+    None => host_unsetenv("MOON_HOME")
+  }
+  let expected = host_abspath(toolchain)
+  host_rm_rf(td)
+  assert_eq(resolved, expected)
+}
+
+///
 test "rlimit-as-nproc fallback mode enforces limits when systemd scope disabled" {
   let td = match host_mkdtemp("m3-rlimit-") {
     Some(d) => d

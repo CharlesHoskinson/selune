@@ -846,7 +846,9 @@ fn run_live_tick(
     }
   }
 
-  // 2. Zero-Python check (skipped in --scope crypto)
+  // 2. Zero-Python check (skipped in --scope crypto). The WD-PY-001
+  // Blender exemption is an explicit path list, so no file content is
+  // read for this check.
   if !crypto_only {
     for f in @warden.check_zero_python(files, cfg) {
       findings.push(f)
@@ -1881,45 +1883,15 @@ fn run_live_tick(
   }
 
   // 8d. V032-H-043 & V032-H-044: Pre-cut benchmark provenance & canonical metric lock (WD-BENCH-001)
-  let run_bench_rel = "examples/oracles/ecdsa/bench/run_bench.mjs"
-  let c_bench_rel = "examples/oracles/ecdsa/bench/c_bench.c"
-  let run_bench_txt = match
-    read_file_text_checked(
-      join_path(root, run_bench_rel),
-      run_bench_rel,
-      max_read_bytes,
-      truncated_reads,
-      failed_reads,
-    ) {
-    Some(s) => s
-    None => ""
-  }
-  let c_bench_txt = match
-    read_file_text_checked(
-      join_path(root, c_bench_rel),
-      c_bench_rel,
-      max_read_bytes,
-      truncated_reads,
-      failed_reads,
-    ) {
-    Some(s) => s
-    None => ""
-  }
-  for f in @warden.check_bench_harness_provenance_hooks(
-    run_bench_txt,
-    c_bench_txt,
-  ) {
-    findings.push(f)
-  }
-
-  let bench_lock_rel = "docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json"
-  let bench_lock_full = join_path(root, bench_lock_rel)
-  let bench_lock_exists = file_exists(bench_lock_full)
-  let bench_lock_txt = if bench_lock_exists {
-    match
+  // Product-only input paths do not exist in downstream projects.
+  // Skip collection itself so real project I/O failures remain visible.
+  if scope != "project" {
+    let run_bench_rel = "examples/oracles/ecdsa/bench/run_bench.mjs"
+    let c_bench_rel = "examples/oracles/ecdsa/bench/c_bench.c"
+    let run_bench_txt = match
       read_file_text_checked(
-        bench_lock_full,
-        bench_lock_rel,
+        join_path(root, run_bench_rel),
+        run_bench_rel,
         max_read_bytes,
         truncated_reads,
         failed_reads,
@@ -1927,63 +1899,97 @@ fn run_live_tick(
       Some(s) => s
       None => ""
     }
-  } else {
-    ""
-  }
-  let live_rcpt_hashes : Map[String, String] = Map([])
-  let live_rcpt_contents : Map[String, String] = Map([])
-  let locked_rcpt_paths : Array[String] = [
-    "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
-    "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
-    "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
-    "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
-    "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json",
-    "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json",
-    "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json",
-    "openspec/changes/selune-wasm-signing/receipts/browserstack-wasm-signing-benchmarks.json",
-    "receipts/quint-controls-v032.json",
-  ]
-  let seen_rcpt_path : Map[String, Bool] = Map([])
-  for rp in locked_rcpt_paths {
-    seen_rcpt_path[rp] = true
-  }
-  // R1-24: Dynamically discover ANY additional candidate or baseline receipt paths declared in rc-metrics-lock-v032.json
-  for line in split_nl(bench_lock_txt) {
-    if line.contains("\"path\"") && line.contains(".json\"") {
-      let raw_l = @utf8.encode(line)
-      let len_l = raw_l.length()
-      let mut colon = -1
-      for i = 0; i < len_l; i = i + 1 {
-        if raw_l[i] == b':' {
-          colon = i
-          break
-        }
+    let c_bench_txt = match
+      read_file_text_checked(
+        join_path(root, c_bench_rel),
+        c_bench_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      Some(s) => s
+      None => ""
+    }
+    for f in @warden.check_bench_harness_provenance_hooks(
+      run_bench_txt,
+      c_bench_txt,
+    ) {
+      findings.push(f)
+    }
+
+    let bench_lock_rel = "docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json"
+    let bench_lock_full = join_path(root, bench_lock_rel)
+    let bench_lock_exists = file_exists(bench_lock_full)
+    let bench_lock_txt = if bench_lock_exists {
+      match
+        read_file_text_checked(
+          bench_lock_full,
+          bench_lock_rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => s
+        None => ""
       }
-      if colon >= 0 {
-        let mut q1 = -1
-        for i = colon + 1; i < len_l; i = i + 1 {
-          if raw_l[i] == b'"' {
-            q1 = i + 1
+    } else {
+      ""
+    }
+    let live_rcpt_hashes : Map[String, String] = Map([])
+    let live_rcpt_contents : Map[String, String] = Map([])
+    let locked_rcpt_paths : Array[String] = [
+      "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
+      "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
+      "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
+      "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
+      "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json",
+      "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json",
+      "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json",
+      "openspec/changes/selune-wasm-signing/receipts/browserstack-wasm-signing-benchmarks.json",
+      "receipts/quint-controls-v032.json",
+    ]
+    let seen_rcpt_path : Map[String, Bool] = Map([])
+    for rp in locked_rcpt_paths {
+      seen_rcpt_path[rp] = true
+    }
+    // R1-24: Dynamically discover ANY additional candidate or baseline receipt paths declared in rc-metrics-lock-v032.json
+    for line in split_nl(bench_lock_txt) {
+      if line.contains("\"path\"") && line.contains(".json\"") {
+        let raw_l = @utf8.encode(line)
+        let len_l = raw_l.length()
+        let mut colon = -1
+        for i = 0; i < len_l; i = i + 1 {
+          if raw_l[i] == b':' {
+            colon = i
             break
           }
         }
-        if q1 >= 0 {
-          let mut q2 = q1
-          while q2 < len_l && raw_l[q2] != b'"' {
-            q2 = q2 + 1
-          }
-          if q2 > q1 && q2 < len_l {
-            let seg = FixedArray::make(q2 - q1, b'\x00')
-            for k = q1; k < q2; k = k + 1 {
-              seg[k - q1] = raw_l[k]
+        if colon >= 0 {
+          let mut q1 = -1
+          for i = colon + 1; i < len_l; i = i + 1 {
+            if raw_l[i] == b'"' {
+              q1 = i + 1
+              break
             }
-            let cand_p = @utf8.decode_lossy(Bytes::from_array(seg[:]))
-            if cand_p.has_suffix(".json") {
-              match seen_rcpt_path.get(cand_p) {
-                Some(true) => ()
-                _ => {
-                  seen_rcpt_path[cand_p] = true
-                  locked_rcpt_paths.push(cand_p)
+          }
+          if q1 >= 0 {
+            let mut q2 = q1
+            while q2 < len_l && raw_l[q2] != b'"' {
+              q2 = q2 + 1
+            }
+            if q2 > q1 && q2 < len_l {
+              let seg = FixedArray::make(q2 - q1, b'\x00')
+              for k = q1; k < q2; k = k + 1 {
+                seg[k - q1] = raw_l[k]
+              }
+              let cand_p = @utf8.decode_lossy(Bytes::from_array(seg[:]))
+              if cand_p.has_suffix(".json") {
+                match seen_rcpt_path.get(cand_p) {
+                  Some(true) => ()
+                  _ => {
+                    seen_rcpt_path[cand_p] = true
+                    locked_rcpt_paths.push(cand_p)
+                  }
                 }
               }
             }
@@ -1991,85 +1997,85 @@ fn run_live_tick(
         }
       }
     }
-  }
-  for rp in locked_rcpt_paths {
-    let rfull = join_path(root, rp)
-    if file_exists(rfull) {
-      match read_file_outcome(rfull, max_read_bytes) {
-        ReadOk(b) => {
-          live_rcpt_hashes[rp] = @warden.sha256_hex(b)
-          live_rcpt_contents[rp] = @utf8.decode_lossy(b)
+    for rp in locked_rcpt_paths {
+      let rfull = join_path(root, rp)
+      if file_exists(rfull) {
+        match read_file_outcome(rfull, max_read_bytes) {
+          ReadOk(b) => {
+            live_rcpt_hashes[rp] = @warden.sha256_hex(b)
+            live_rcpt_contents[rp] = @utf8.decode_lossy(b)
+          }
+          ReadTruncated(b) => {
+            truncated_reads.push(rp)
+            live_rcpt_hashes[rp] = @warden.sha256_hex(b)
+          }
+          ReadError => failed_reads.push(rp)
         }
-        ReadTruncated(b) => {
-          truncated_reads.push(rp)
-          live_rcpt_hashes[rp] = @warden.sha256_hex(b)
-        }
-        ReadError => failed_reads.push(rp)
       }
     }
-  }
-  let bench_consumers : Map[String, String] = Map([])
-  for cp in [
-    "libs/silverfire_cat/errors_evidence.mbt",
-    "libs/silverfire_cat/presets.mbt",
-    "README.md",
-    "site/silverfire/index.html",
-    "docs/silverfire-manual/README.md",
-    "docs/silverfire-manual/manual/reference.md",
-  ] {
-    let cfull = join_path(root, cp)
-    if file_exists(cfull) {
-      match
-        read_file_text_checked(
-          cfull,
-          cp,
-          max_read_bytes,
-          truncated_reads,
-          failed_reads,
-        ) {
-        Some(s) => bench_consumers[cp] = s
-        None => ()
+    let bench_consumers : Map[String, String] = Map([])
+    for cp in [
+      "libs/silverfire_cat/errors_evidence.mbt",
+      "libs/silverfire_cat/presets.mbt",
+      "README.md",
+      "site/silverfire/index.html",
+      "docs/silverfire-manual/README.md",
+      "docs/silverfire-manual/manual/reference.md",
+    ] {
+      let cfull = join_path(root, cp)
+      if file_exists(cfull) {
+        match
+          read_file_text_checked(
+            cfull,
+            cp,
+            max_read_bytes,
+            truncated_reads,
+            failed_reads,
+          ) {
+          Some(s) => bench_consumers[cp] = s
+          None => ()
+        }
       }
     }
-  }
-  let bench_ancestor_bindings : Map[String, @warden.ReceiptCommitBinding] = Map([])
-  for cand_commit in @warden.extract_benchmark_lock_candidate_commits(
-    bench_lock_txt,
-    live_rcpt_contents,
-  ) {
-    let resolved_tree = probe_git_rev_parse(root, cand_commit + "^{tree}")
-    let is_anc = if live_head_sha != "" {
-      probe_git_is_ancestor(root, cand_commit, live_head_sha)
-    } else {
-      false
+    let bench_ancestor_bindings : Map[String, @warden.ReceiptCommitBinding] = Map([])
+    for cand_commit in @warden.extract_benchmark_lock_candidate_commits(
+      bench_lock_txt,
+      live_rcpt_contents,
+    ) {
+      let resolved_tree = probe_git_rev_parse(root, cand_commit + "^{tree}")
+      let is_anc = if live_head_sha != "" {
+        probe_git_is_ancestor(root, cand_commit, live_head_sha)
+      } else {
+        false
+      }
+      let (diff_paths, diff_ok) = if cand_commit == live_head_sha {
+        ([], true)
+      } else if is_anc && live_head_sha != "" {
+        probe_git_diff_names_between_checked(root, cand_commit, live_head_sha)
+      } else {
+        ([], false)
+      }
+      bench_ancestor_bindings[cand_commit] = {
+        commit_sha: cand_commit,
+        resolved_tree_sha: resolved_tree,
+        is_ancestor_of_head: is_anc,
+        changed_paths_to_head: diff_paths,
+        diff_probe_ok: diff_ok,
+      }
     }
-    let (diff_paths, diff_ok) = if cand_commit == live_head_sha {
-      ([], true)
-    } else if is_anc && live_head_sha != "" {
-      probe_git_diff_names_between_checked(root, cand_commit, live_head_sha)
-    } else {
-      ([], false)
+    for f in @warden.check_benchmark_metric_lock_merkle(
+      bench_lock_exists,
+      bench_lock_txt,
+      live_rcpt_hashes,
+      live_rcpt_contents,
+      bench_consumers,
+      strict || release_cut,
+      live_head_sha,
+      live_tree_sha,
+      bench_ancestor_bindings,
+    ) {
+      findings.push(f)
     }
-    bench_ancestor_bindings[cand_commit] = {
-      commit_sha: cand_commit,
-      resolved_tree_sha: resolved_tree,
-      is_ancestor_of_head: is_anc,
-      changed_paths_to_head: diff_paths,
-      diff_probe_ok: diff_ok,
-    }
-  }
-  for f in @warden.check_benchmark_metric_lock_merkle(
-    bench_lock_exists,
-    bench_lock_txt,
-    live_rcpt_hashes,
-    live_rcpt_contents,
-    bench_consumers,
-    strict || release_cut,
-    live_head_sha,
-    live_tree_sha,
-    bench_ancestor_bindings,
-  ) {
-    findings.push(f)
   }
 
   // 8e. V032-H-045: Release graph, ontology coverage/freshness & Diataxis doc integrity
@@ -2442,30 +2448,34 @@ fn run_live_tick(
   }
 
   // 8f. V032-H-046: Mechanical permanent-boundary & native <= L2 ceiling guard (WD-BOUNDARY-001)
-  let boundary_rel = "docs/crypto-assurance/primitive-manifests/permanent-boundaries-v032.json"
-  let boundary_full = join_path(root, boundary_rel)
-  let boundary_exists = file_exists(boundary_full)
-  let boundary_txt = if boundary_exists {
-    match
-      read_file_text_checked(
-        boundary_full,
-        boundary_rel,
-        max_read_bytes,
-        truncated_reads,
-        failed_reads,
-      ) {
-      Some(s) => s
-      None => ""
+  // Product-only input paths do not exist in downstream projects.
+  // Skip collection itself so real project I/O failures remain visible.
+  if scope != "project" {
+    let boundary_rel = "docs/crypto-assurance/primitive-manifests/permanent-boundaries-v032.json"
+    let boundary_full = join_path(root, boundary_rel)
+    let boundary_exists = file_exists(boundary_full)
+    let boundary_txt = if boundary_exists {
+      match
+        read_file_text_checked(
+          boundary_full,
+          boundary_rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => s
+        None => ""
+      }
+    } else {
+      ""
     }
-  } else {
-    ""
-  }
-  for f in @warden.check_permanent_boundaries_and_l2_ceiling(
-    boundary_exists,
-    boundary_txt,
-    mars_ledgers,
-  ) {
-    findings.push(f)
+    for f in @warden.check_permanent_boundaries_and_l2_ceiling(
+      boundary_exists,
+      boundary_txt,
+      mars_ledgers,
+    ) {
+      findings.push(f)
+    }
   }
 
   // 9. Collector completeness & I/O integrity guard (`WD-COLLECT-001..003`)
@@ -2560,6 +2570,7 @@ fn main {
     return
   }
   let mut root = "."
+  let mut explicit_root = false
   let mut log_path = "docs/warden/WARDEN-LOG.md"
   let mut session_name = "Selune"
   let mut scope = "all"
@@ -2580,6 +2591,7 @@ fn main {
     let a = args[i]
     if a == "--root" && i + 1 < args.length() {
       root = args[i + 1]
+      explicit_root = root != ""
       i = i + 2
     } else if a == "--log" && i + 1 < args.length() {
       log_path = args[i + 1]
@@ -2646,6 +2658,10 @@ fn main {
       scope +
       "' (expected 'all', 'crypto' or 'project')",
     )
+    ffi_exit(2)
+  }
+  if scope == "project" && !explicit_root {
+    println("[warden] ERROR: --scope project requires an explicit --root DIR")
     ffi_exit(2)
   }
   // F6: --scope project is opt-in for downstream projects only; refuse it on

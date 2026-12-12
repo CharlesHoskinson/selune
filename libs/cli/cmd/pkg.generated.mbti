@@ -402,6 +402,8 @@ pub fn resolve_logical_id_current_name(String, String) -> (String, String, Strin
 
 pub fn resolve_renamed_symbol_name(String?, String?, String, Array[(String, String, String)]) -> String
 
+pub fn resolved_moon_home() -> String?
+
 pub fn rewrite_identifiers_outside_strings(String, String, String) -> String
 
 pub fn rmtree(String) -> Bool

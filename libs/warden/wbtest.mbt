@@ -27,7 +27,6 @@ test "check_zero_python respects ignored paths and catches repo violations" {
     "libs/warden/checks.mbt",
   ]
   assert_eq(check_zero_python(clean_paths, cfg).length(), 0)
-
   let mixed_paths : Array[String] = [
     "spec/.lake/foo.py",
     "games/selunecraft/tests/live_harness/verdict.py",
@@ -43,6 +42,76 @@ test "check_zero_python respects ignored paths and catches repo violations" {
 }
 
 ///|
+test "WD-PY-001 Blender exemption is an explicit ten-file list only" {
+  let cfg = PolicyConfig::default()
+  // The list holds exactly the ten approved paths.
+  let listed = blender_python_exempt_files()
+  assert_eq(listed.length(), 10)
+  // Each listed file is exempt, whatever its content (no content
+  // sniffing), through both the files form and the path-only form.
+  let all_listed : Array[(String, String)] = []
+  for f in listed {
+    assert_true(is_blender_python_exempt_path(f))
+    assert_eq(check_zero_python_files([(f, "")], cfg).length(), 0)
+    assert_eq(check_zero_python_files([(f, "import os\n")], cfg).length(), 0)
+    all_listed.push((f, "import bpy\n"))
+  }
+  assert_eq(check_zero_python_files(all_listed, cfg).length(), 0)
+  let listed_paths : Array[String] = []
+  for f in listed {
+    listed_paths.push(f)
+  }
+  assert_eq(check_zero_python(listed_paths, cfg).length(), 0)
+  // A .py file anywhere else still fails, even when it imports bpy.
+  let elsewhere : Array[(String, String)] = [
+    ("scripts/helper.py", "import bpy\n"),
+    ("tools/other/tool.py", "import bpy\n"),
+  ]
+  let f_else = check_zero_python_files(elsewhere, cfg)
+  assert_eq(f_else.length(), 1)
+  assert_eq(f_else[0].id, "WD-PY-001")
+  assert_eq(f_else[0].severity, Severity::High)
+  assert_true(f_else[0].evidence.contains("2 non-ignored .py file(s)"))
+  // A new .py file in the folder fails, with or without import bpy.
+  let new_plain : Array[(String, String)] = [
+    (
+      "tools/jenevelle-v4-blender/jobs/scripts/new_tool.py",
+      "import os\nprint('x')\n",
+    ),
+  ]
+  let f_new = check_zero_python_files(new_plain, cfg)
+  assert_eq(f_new.length(), 1)
+  assert_eq(f_new[0].id, "WD-PY-001")
+  assert_true(f_new[0].evidence.contains("new_tool.py"))
+  let new_bpy : Array[(String, String)] = [
+    ("tools/jenevelle-v4-blender/jobs/scripts/new_tool.py", "import bpy\n"),
+  ]
+  assert_eq(check_zero_python_files(new_bpy, cfg).length(), 1)
+  // A docstring that contains the text import bpy does not exempt.
+  let docstring_bpy : Array[(String, String)] = [
+    (
+      "tools/jenevelle-v4-blender/jobs/scripts/notes.py",
+      "\"\"\"notes\nimport bpy\n\"\"\"\n",
+    ),
+  ]
+  let f_doc = check_zero_python_files(docstring_bpy, cfg)
+  assert_eq(f_doc.length(), 1)
+  assert_eq(f_doc[0].id, "WD-PY-001")
+  assert_true(f_doc[0].evidence.contains("notes.py"))
+  // No transitive treatment: importing an exempt stage module does
+  // not exempt a new file.
+  let via_stage : Array[(String, String)] = [
+    (
+      "tools/jenevelle-v4-blender/jobs/scripts/new_entry.py",
+      "import stage_build\n",
+    ),
+  ]
+  let f_via = check_zero_python_files(via_stage, cfg)
+  assert_eq(f_via.length(), 1)
+  assert_eq(f_via[0].id, "WD-PY-001")
+  assert_true(f_via[0].evidence.contains("new_entry.py"))
+}
+
 test "check_ai_attribution_lines catches trailers and leaks while avoiding false positives" {
   let cfg = PolicyConfig::default()
   // Safe historical names and ordinary English words must produce zero findings

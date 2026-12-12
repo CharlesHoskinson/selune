@@ -90,9 +90,57 @@ pub fn discover_platform_root() -> String {
 }
 
 ///|
+/// Toolchain root for a `moon` binary path: `/x/bin/moon` maps to `/x`.
+/// Returns an empty string when the path has no `/bin/moon` suffix.
+fn moon_home_from_moon_bin(moon_bin : String) -> String {
+  let suffix = "/bin/moon"
+  if moon_bin.length() > suffix.length() && moon_bin.has_suffix(suffix) {
+    substr(moon_bin, 0, moon_bin.length() - suffix.length())
+  } else {
+    ""
+  }
+}
+
+///|
+/// Resolve the host MoonBit toolchain root that the sandbox binds to
+/// `/opt/moon`. Resolution mirrors the wrapper: an explicit `MOON_HOME`
+/// wins, then the `moon` binary found on `PATH` (canonicalized, so a
+/// `~/.local/bin/moon` symlink resolves to its real toolchain root), then
+/// the conventional `$HOME/.moon`. Only the toolchain root itself is ever
+/// bound, never `$HOME` or `~/.local` as a whole. Returns `None` when no
+/// toolchain root contains `bin/moon`.
+pub fn resolved_moon_home() -> String? {
+  match get_env_opt("MOON_HOME") {
+    Some(env_home) =>
+      if !env_home.is_empty() && is_file_follow(env_home + "/bin/moon") {
+        return Some(realpath_or(env_home))
+      }
+    None => ()
+  }
+  match which_bin("moon") {
+    Some(moon_bin) => {
+      let root = moon_home_from_moon_bin(realpath_or(moon_bin))
+      if !root.is_empty() && is_file_follow(root + "/bin/moon") {
+        return Some(root)
+      }
+    }
+    None => ()
+  }
+  let fallback = path_join(home_dir(), ".moon")
+  if is_file_follow(fallback + "/bin/moon") {
+    Some(realpath_or(fallback))
+  } else {
+    None
+  }
+}
+
+///|
 pub fn moon_env_map() -> Map[String, String] {
   let env : Map[String, String] = Map([])
-  let moon_bin = path_join(home_dir(), ".moon/bin")
+  let moon_bin = match resolved_moon_home() {
+    Some(home) => path_join(home, "bin")
+    None => path_join(home_dir(), ".moon/bin")
+  }
   let cur_path = get_env_or("PATH", "/usr/bin:/bin")
   let has_moon = array_contains_str(split_char(cur_path, ':'), moon_bin)
   env["PATH"] = if has_moon {
@@ -930,7 +978,10 @@ pub fn run_moon_in_bwrap_checked(
         "bwrap binary not found on PATH (fail-closed per P0-03)",
       )
   }
-  let moon_home = path_join(home_dir(), ".moon")
+  let moon_home = match resolved_moon_home() {
+    Some(home) => home
+    None => path_join(home_dir(), ".moon")
+  }
   if !is_dir_follow(moon_home) {
     return fail_sandbox_meta(
       req_mem_mb,

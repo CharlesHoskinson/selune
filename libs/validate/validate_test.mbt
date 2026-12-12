@@ -60,6 +60,27 @@ test "hardened bwrap argv construction, solver RO mount, and security audit" {
 }
 
 ///|
+test "sandbox moon argv fails closed when moon_home is missing (R7)" {
+  // Old behaviour emitted an Ok argv whose `/opt/moon/bin/moon` could never
+  // exec because no host toolchain was bound at `/opt/moon`; the sandbox
+  // must refuse to build that argv instead.
+  let no_home = @agentic_validate.SandboxSpec::default(
+    candidate_dir="/tmp/cand-01",
+    moon_home="",
+    timeout_s=30,
+    memory_mb=2048,
+  )
+  assert_eq(
+    @agentic_validate.build_bwrap_argv(
+      no_home,
+      @agentic_validate.MoonCheck,
+      [],
+    ),
+    Err(@agentic_validate.MissingSandboxFlag("moon_home")),
+  )
+}
+
+///|
 test "P1-08: moon prove requires nonempty named proved obligations (exit 0 alone is NOT proved)" {
   // 1. Missing SMT solver -> Unsupported
   let raw_prove_no_solver : @agentic_validate.RawExecutionResult = {

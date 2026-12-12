@@ -195,6 +195,51 @@ struct SandboxRun {
 }
 
 ///|
+/// Toolchain root for a `moon` binary path: `/x/bin/moon` maps to `/x`.
+/// Returns an empty string when the path has no `/bin/moon` suffix.
+fn moon_home_from_moon_bin(moon_bin : String) -> String {
+  let suffix = "/bin/moon"
+  if moon_bin.length() > suffix.length() && moon_bin.has_suffix(suffix) {
+    moon_bin.unsafe_substring(start=0, end=moon_bin.length() - suffix.length())
+  } else {
+    ""
+  }
+}
+
+///|
+/// Resolve the host MoonBit toolchain root that the sandbox binds to
+/// `/opt/moon`. Resolution mirrors the wrapper: an explicit `MOON_HOME`
+/// wins, then the `moon` binary found on `PATH` (canonicalized, so a
+/// `~/.local/bin/moon` symlink resolves to its real toolchain root), then
+/// the conventional `$HOME/.moon`. Only the toolchain root itself is ever
+/// bound, never `$HOME` or `~/.local` as a whole.
+fn resolve_moon_home() -> String {
+  let env_home = host_getenv("MOON_HOME")
+  if env_home.length() > 0 && host_is_file(env_home + "/bin/moon") {
+    return host_realpath(env_home)
+  }
+  for seg_view in host_getenv("PATH").split(":") {
+    let seg = seg_view.to_owned()
+    if seg.length() == 0 {
+      continue
+    }
+    let candidate = seg + "/moon"
+    if host_is_file(candidate) {
+      let root = moon_home_from_moon_bin(host_realpath(candidate))
+      if root.length() > 0 && host_is_file(root + "/bin/moon") {
+        return root
+      }
+    }
+  }
+  let home = host_getenv("HOME")
+  if home.length() > 0 {
+    home + "/.moon"
+  } else {
+    ""
+  }
+}
+
+///|
 fn run_moon_in_bwrap(
   module_dir : String,
   inner_cmd : Array[String],
@@ -210,8 +255,7 @@ fn run_moon_in_bwrap(
       timed_out: false,
     }
   }
-  let home = host_getenv("HOME")
-  let moon_home = if home.length() > 0 { home + "/.moon" } else { "" }
+  let moon_home = resolve_moon_home()
   if moon_home.is_empty() || !host_is_dir(moon_home) {
     return {
       sandbox_error: true,
