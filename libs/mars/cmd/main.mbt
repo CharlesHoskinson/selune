@@ -3188,6 +3188,13 @@ fn exec_prove(args : Array[String]) -> (Int32, String) {
 ///|
 /// Execute a MARS CLI subcommand in-process without exiting the host process.
 fn exec_mars_inproc(args : Array[String]) -> (Int32, String) {
+  mars_ledger_dir_ref.val = ""
+  for i in 2..<args.length() {
+    if args[i].has_suffix(".mars") {
+      mars_ledger_dir_ref.val = path_dirname(args[i])
+      break
+    }
+  }
   if args.length() < 2 {
     return (2, "error: missing subcommand")
   }

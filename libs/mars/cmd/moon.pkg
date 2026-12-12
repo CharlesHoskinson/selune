@@ -26,6 +26,7 @@ options(
     "verify_native_wbtest.mbt": [ "native" ],
     "proof_receipt_cli_wbtest.mbt": [ "native" ],
     "assurance_cmd_wbtest.mbt": [ "native" ],
+    "tool_failure_wbtest.mbt": [ "native" ],
     "proc_native.mbt": [ "native" ],
     "proc_nonnative.mbt": [ "wasm", "js", "wasm-gc" ],
   },

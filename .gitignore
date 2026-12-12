@@ -85,6 +85,9 @@ tools/tribble/mbt/_build/
 # Optional local external Plutus conformance suites (never committed)
 libs/cardano_cek/conformance/
 
+# MARS complete failing-tool output (libs/mars/cmd clip_tool_failure)
+mars-diagnostics/
+
 # Graphify ephemeral caches
 graphify-out/cache/
 graphify-out/.graphify_*

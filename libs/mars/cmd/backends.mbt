@@ -3005,21 +3005,124 @@ fn run_tool_strict(
     return Err(argv[0] + " unavailable: executable not found")
   }
   if rc != 0 {
-    let combined = trim_str(err_s + "\n" + out_s)
-    let clipped = if combined.length() > 5000 {
-      combined[combined.length() - 5000:].to_owned()
-    } else {
-      combined
-    }
     return Err(
-      if clipped.length() > 0 {
-        clipped
-      } else {
-        argv[0] + " exited " + rc.to_string()
-      },
+      clip_tool_failure(
+        argv[0],
+        rc,
+        err_s + "\n" + out_s,
+        mars_diagnostics_dir(),
+      ),
     )
   }
   Ok(out_s)
+}
+
+///|
+/// Longest tail of a failing tool's combined output kept inline in an error.
+let tool_failure_tail_limit : Int32 = 5000
+
+///|
+/// Directory of the `.mars` ledger that the current subcommand works on, set by
+/// `exec_mars_inproc`. Empty when the subcommand names no ledger.
+let mars_ledger_dir_ref : Ref[String] = { val: "", }
+
+///|
+/// Directory for complete failing-tool output: `MARS_DIAGNOSTICS_DIR` when
+/// set, else `mars-diagnostics/` next to the ledger, else
+/// `$TMPDIR/mars-diagnostics` (`/tmp` when `TMPDIR` is unset).
+fn mars_diagnostics_dir() -> String {
+  let env_dir = trim_str(host_getenv("MARS_DIAGNOSTICS_DIR"))
+  if env_dir.length() > 0 {
+    return env_dir
+  }
+  if mars_ledger_dir_ref.val.length() > 0 {
+    return mars_ledger_dir_ref.val + "/mars-diagnostics"
+  }
+  let tmp = trim_str(host_getenv("TMPDIR"))
+  (if tmp.length() > 0 { tmp } else { "/tmp" }) + "/mars-diagnostics"
+}
+
+///|
+/// Error text for a tool that exited `rc` with combined output `full`
+/// (stderr, a newline, then stdout). Output of at most
+/// `tool_failure_tail_limit` characters after trimming is returned as before.
+/// Longer output keeps only its tail inline, preceded by a marker that gives
+/// the number of omitted characters and the path and SHA-256 of a file in
+/// `diag_dir` that holds the complete untrimmed output.
+fn clip_tool_failure(
+  tool : String,
+  rc : Int32,
+  full : String,
+  diag_dir : String,
+) -> String {
+  let combined = trim_str(full)
+  if combined.length() == 0 {
+    return tool + " exited " + rc.to_string()
+  }
+  if combined.length() <= tool_failure_tail_limit {
+    return combined
+  }
+  let omitted = combined.length() - tool_failure_tail_limit
+  let tail = combined[omitted:].to_owned()
+  let raw = @utf8.encode(full)
+  let digest = @crypto.bytes_to_hex_string(@crypto.sha256(raw))
+  let file_note = match write_tool_failure_file(tool, diag_dir, digest, raw) {
+    Ok(path) =>
+      "complete output (" +
+      raw.length().to_string() +
+      " bytes) in " +
+      path +
+      " sha256 " +
+      digest
+    Err(e) => "complete output sha256 " + digest + " could not be written: " + e
+  }
+  "[mars: " +
+  tool +
+  " output truncated: " +
+  omitted.to_string() +
+  " leading characters omitted; " +
+  file_note +
+  "]\n" +
+  tail
+}
+
+///|
+fn write_tool_failure_file(
+  tool : String,
+  diag_dir : String,
+  digest : String,
+  raw : Bytes,
+) -> Result[String, String] {
+  if !host_mkdir_p(diag_dir) {
+    return Err("cannot create directory " + diag_dir)
+  }
+  let sb = StringBuilder()
+  let base = match tool.rev_find("/") {
+    Some(i) => tool[i + 1:].to_owned()
+    None => tool
+  }
+  for ch in base {
+    let cp = ch.to_int()
+    if (cp >= 65 && cp <= 90) ||
+      (cp >= 97 && cp <= 122) ||
+      (cp >= 48 && cp <= 57) ||
+      cp == 45 ||
+      cp == 95 ||
+      cp == 46 {
+      sb.write_char(ch)
+    } else {
+      sb.write_char('_')
+    }
+  }
+  let name = (if sb.to_string().length() > 0 { sb.to_string() } else { "tool" }) +
+    "-" +
+    digest[0:16].to_owned() +
+    ".log"
+  let path = host_realpath(diag_dir) + "/" + name
+  @fs.write_bytes_to_file(path, raw) catch {
+    _ => return Err("cannot write " + path)
+  }
+  Ok(path)
 }
 
 ///|
