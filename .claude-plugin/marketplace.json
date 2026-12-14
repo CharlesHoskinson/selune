@@ -32,6 +32,7 @@
         "./.agents/skills/selune",
         "./skills/coordinator",
         "./skills/crypto-assurance",
+        "./skills/dbos",
         "./skills/halmos",
         "./skills/humanizer",
         "./skills/moonbit",

@@ -9,6 +9,7 @@ This directory holds Selûne's reusable engineering skills and the machine-reada
 | Skill ID | Entry File | References | Primary Checks | Strict Halmos Status |
 |---|---|---|---|---|
 | `coordinator` | [coordinator/SKILL.md](coordinator/SKILL.md) | 1 + templates + schema + `gameplan_lint.sh` | `./bin/selune coordinator {init,lint,status,backfill,audit}`, `skills/coordinator/scripts/gameplan_lint.sh` | `PASS` (`0` errors, `0` warnings) |
+| `dbos` | [dbos/SKILL.md](dbos/SKILL.md) | SQLite and Dreamscape | `./bin/selune test dbos`, `./bin/selune dbos plan test dbos trial_1` | `PASS` (`0` errors, `0` warnings) |
 | `crypto-assurance` | [crypto-assurance/SKILL.md](crypto-assurance/SKILL.md) | 2 | `./bin/selune prove`, `./bin/selune formal verify`, `./bin/selune mars verify-checklist`, `./bin/selune warden tick --json` | `WARN` (`0` errors, `8` warnings) |
 | `halmos` | [halmos/SKILL.md](halmos/SKILL.md) | 3 + corpus + `lint_mbt/` | `./bin/selune halmos-lint --strict <paths...>` | `PASS` (`0` errors, `0` warnings) |
 | `humanizer` | [humanizer/SKILL.md](humanizer/SKILL.md) | upstream MIT v3.1.0 | `./bin/selune halmos-lint <paths...>` | `FAIL` (`9` errors, `10` warnings; upstream prose) |

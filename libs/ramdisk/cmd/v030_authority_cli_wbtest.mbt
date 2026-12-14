@@ -54,11 +54,11 @@ extern "c" fn ffi_v030_setenv(
   name : Bytes,
   val : Bytes,
   overwrite : Int,
-) -> Int = "setenv"
+) -> Int = "ds_test_setenv"
 
 ///|
 #borrow(name)
-extern "c" fn ffi_v030_unsetenv(name : Bytes) -> Int = "unsetenv"
+extern "c" fn ffi_v030_unsetenv(name : Bytes) -> Int = "ds_test_unsetenv"
 
 ///|
 fn v030_cstr(s : String) -> Bytes {

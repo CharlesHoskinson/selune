@@ -1,0 +1,751 @@
+mars 1.0
+module SeluneDBOS version 0.1.0
+source drwatt "requirements.json"
+import Runtime from "../../../mars-next/lib/LeanRuntime-v4.35.0.mars" sha256 "9fd3334a0d90b83f5e2b847215976694af45c5ec4241e1fee5c52aa5b4c5d480"
+lean-import DbosDecisions from "../../../spec/DbosDecisions.lean" sha256 "fc0d3248fb8ee8ac86449b340ad40de0974a2fda7e3d31c711ea3cc373c263f1"
+
+lean-import DbosImplementation from "../../../spec/DbosImplementation.lean" sha256 "c364cac4146c57f78a27a7d3129b5e2b1bc762802ed0d05b9e43a1fe47a84c73"
+
+trust AdapterRuntime:
+  note "Lean 4.35.0 runtime plus Init.Prelude string equality and byte projections. No additional axioms."
+  flag extern `Array.emptyWithCapacity`
+  flag extern `Array.getInternal`
+  flag extern `Array.mk`
+  flag extern `Array.push`
+  flag extern `Array.size`
+  flag extern `Array.toList`
+  flag extern `ByteArray.emptyWithCapacity`
+  flag extern `ByteArray.mk`
+  flag extern `ByteArray.push`
+  flag extern `ByteArray.size`
+  flag extern `Char.ofNatAux`
+  flag extern `Int.add`
+  flag extern `Int.decEq`
+  flag extern `Int.decLe`
+  flag extern `Int.decLt`
+  flag extern `Int.decNonneg`
+  flag extern `Int.ediv`
+  flag extern `Int.emod`
+  flag extern `Int.mul`
+  flag extern `Int.natAbs`
+  flag extern `Int.neg`
+  flag extern `Int.negSucc`
+  flag extern `Int.ofNat`
+  flag extern `Int.sub`
+  flag extern `Nat.add`
+  flag extern `Nat.beq`
+  flag extern `Nat.ble`
+  flag extern `Nat.decEq`
+  flag extern `Nat.decLe`
+  flag extern `Nat.decLt`
+  flag extern `Nat.div`
+  flag extern `Nat.gcd`
+  flag extern `Nat.gcd._unary`
+  flag extern `Nat.land`
+  flag extern `Nat.mod`
+  flag extern `Nat.modCore`
+  flag extern `Nat.mul`
+  flag extern `Nat.pow`
+  flag extern `Nat.pred`
+  flag extern `Nat.shiftRight`
+  flag extern `Nat.sub`
+  flag extern `String.Internal.append`
+  flag extern `String.hash`
+  flag extern `String.ofByteArray`
+  flag extern `String.ofList`
+  flag extern `String.toByteArray`
+  flag extern `String.utf8ByteSize`
+  flag extern `System.Platform.getNumBits`
+  flag extern `UInt32.ofBitVec`
+  flag extern `UInt32.toBitVec`
+  flag extern `UInt32.toNat`
+  flag extern `UInt64.ofBitVec`
+  flag extern `UInt64.ofNatLT`
+  flag extern `UInt8.ofBitVec`
+  flag extern `UInt8.ofNat`
+  flag extern `USize.ofBitVec`
+  flag extern `USize.ofNat`
+  flag extern `USize.ofNatLT`
+  flag extern `USize.repr`
+  flag extern `USize.toBitVec`
+  flag extern `USize.toNat`
+  flag extern `mixHash`
+  flag extern `panicCore`
+  flag implemented_by `Lean.Name.anonymous`
+  flag implemented_by `Lean.Name.casesOn`
+  flag implemented_by `Lean.Name.hash`
+  flag implemented_by `Lean.Name.num`
+  flag implemented_by `Lean.Name.str`
+  flag implemented_by `Nat.repr`
+  flag unsafe `Lean.Name.anonymous._override`
+  flag unsafe `Lean.Name.casesOn._override`
+  flag unsafe `Lean.Name.hash._override`
+  flag unsafe `Lean.Name.num._override`
+  flag unsafe `Lean.Name.str._override`
+  flag unsafe `lcProof`
+  flag unsafe `unsafeCast`
+  flag unsafe `unsafeCast._proof_1`
+  flag extern `ByteArray.data`
+  flag extern `String.decEq`
+  flag extern `UInt8.decEq`
+  flag extern `UInt8.toBitVec`
+end
+
+constants DbosBounds:
+  note "UTC slots, item actions, queue limits and argv positions."
+  math 0, 1, 2, 3, 5, 7, 27, 47, 60
+end
+
+quint Workflow:
+  file "../../../spec/dbos_workflow.qnt" sha256 "4687020f1007888ae2c1613b12683770492e72242361c684650b56f4ea1456dd"
+  main dbos_workflow
+  version "0.35.0"
+  checks inv_order, inv_evidence, inv_once, inv_failure, inv_all
+  ir "../../../spec/ir/dbos_workflow.ir.json" sha256 "4bf7e154432c497730ff392f7351b7af648e9695e16aa5e657cab362ee51e7b3"
+  proofs "../../../spec/dbos_workflow_proofs.lean" sha256 "82ee58d8f97ace31b4e818ec99ac312f28c87a3fa4c708862c5877d25405fbdd"
+  witness wit_replayed
+  mode exhaustive
+  mutant "order fault" file "../../../spec/dbos_mutants/order.qnt" sha256 "5f4705d17fbb55d9f4d338a503ec938c39fb23bbdc691a983ad52ece3e68e09a" expect violates inv_order, inv_all
+  mutant "evidence fault" file "../../../spec/dbos_mutants/evidence.qnt" sha256 "0e265709037c254c598d46d3d2026fb01ad37298821834e606bc093f1e2356df" expect violates inv_evidence, inv_all
+  mutant "once fault" file "../../../spec/dbos_mutants/once.qnt" sha256 "21207b796912ecee37bf0e7edd2fe948cb1e4892bb6847b69288b0c58d65a0aa" expect violates inv_once, inv_all
+  mutant "failure fault" file "../../../spec/dbos_mutants/failure.qnt" sha256 "933306fb5c7d5e5cba2218eae0302ce0dae3212d1fe31a9f6678a8e0d508358c" expect violates inv_failure, inv_all
+  models inv_order ProofOrder
+  models inv_evidence PositiveEvidence
+  models inv_once ReplaySafety
+  models inv_failure FailureIsolation
+  models inv_all CombinedSafety
+  conjunction inv_all = inv_order, inv_evidence, inv_once, inv_failure
+end
+
+requirement ProofOrder:
+  trust Runtime.LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `inv_order` SHALL PROVE `holds% inv_order`
+  proof veil `dbos_workflow.inv_order_holds` from quint Workflow invariant inv_order
+  trace "specs/dbos/spec.md#requirement-dbos-001-proof-order"
+  covers "b6bbee2b-85b6-419d-af97-42d3bfca5cc9" digest "sha256-ears-utf8-v1:6b90746af9ee0445be24307ec16065967bd4ec126a78dc63dbb0d94722aa1a18"
+end
+
+requirement PositiveEvidence:
+  trust Runtime.LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `inv_evidence` SHALL PROVE `holds% inv_evidence`
+  proof veil `dbos_workflow.inv_evidence_holds` from quint Workflow invariant inv_evidence
+  trace "specs/dbos/spec.md#requirement-dbos-002-positive-evidence"
+  covers "f1bf83ab-bfea-4357-84d7-dadf0b233f7c" digest "sha256-ears-utf8-v1:fd9e83d2203c910116f46d4370a6b3c7a7d9a403193bf3eae9dcdfa2e22cab72"
+end
+
+requirement ReplaySafety:
+  trust Runtime.LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `inv_once` SHALL PROVE `holds% inv_once`
+  proof veil `dbos_workflow.inv_once_holds` from quint Workflow invariant inv_once
+  trace "specs/dbos/spec.md#requirement-dbos-003-replay-safety"
+  covers "9bf288bb-fa8f-4467-9020-91b783e0ea90" digest "sha256-ears-utf8-v1:5e96decd1e063f77c5b07f6ea09e7591f542c82b6d4f63272ddd85d727bc4ea9"
+end
+
+requirement FailureIsolation:
+  trust Runtime.LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `inv_failure` SHALL PROVE `holds% inv_failure`
+  proof veil `dbos_workflow.inv_failure_holds` from quint Workflow invariant inv_failure
+  trace "specs/dbos/spec.md#requirement-dbos-004-failure-isolation"
+  covers "e67aa408-bf83-427f-a103-1abc86b7f550" digest "sha256-ears-utf8-v1:cb9f0505b31b74162991afad81609dc11687235f2a39b23148a2ff4d65eae5a0"
+end
+
+requirement CombinedSafety:
+  trust Runtime.LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `inv_all` SHALL PROVE `holds% inv_all`
+  proof veil `dbos_workflow.inv_all_holds` from quint Workflow invariant inv_all
+  trace "specs/dbos/spec.md#requirement-dbos-005-combined-safety"
+  covers "4083b84b-dae6-4797-8917-6780d7b1b246" digest "sha256-ears-utf8-v1:fc3dec98422ec6e10421fa59a67c902f7256aa451155b7672f8b26fcd4a606dd"
+end
+
+requirement Adapter006:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "../../../libs/dbos/adapter.mbt" sha256 "c3654fb00ee5acf065d596abb7da87f48fb9c3bef48bf24f2c631ffca9cfb790" symbol "plan"
+  subject op : `Bool`
+  subject suite : `Bool`
+  subject key : `Bool`
+  subject rev : `Bool`
+  WHERE bad : `op = false ∨ suite = false ∨ key = false ∨ rev = false`
+  THE `DbosImpl.grammar` SHALL REFUSE `DbosImpl.accepts op suite key rev = true`
+  proof lean `DbosImpl.grammar`
+  witness `DbosImpl.grammarWitness`
+  drop bad `DbosImpl.grammarDrop`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-006-plan-validation"
+  covers "69d8f829-5d61-4c81-9e18-000f57d42d90" digest "sha256-ears-utf8-v1:91d6d7d2c485b90c86d158485866ee83c5a46e2dad5f7b865a95caaa019d8384"
+end
+
+requirement Adapter007:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "workflow"
+  subject id : `String`
+  subject kind : `DbosImpl.Request`
+  subject root : `List String`
+  THE `DbosImpl.offline` SHALL PROVE `DbosImpl.printed id kind (DbosImpl.dispatch true id kind root)`
+  proof lean `DbosImpl.offline`
+  witness `DbosImpl.offlineWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-007-offline-planning"
+  covers "d9c8dd12-e47a-4cc3-8ba3-881455decbcf" digest "sha256-ears-utf8-v1:cf943ebd70bcc21e2bff7db4122c99242a4d35832c064e417af18093e5cc3a76"
+end
+
+requirement Adapter008:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "../../../libs/dbos/adapter.mbt" sha256 "c3654fb00ee5acf065d596abb7da87f48fb9c3bef48bf24f2c631ffca9cfb790" symbol "plan"
+  subject rev : `String`
+  subject next : `String`
+  subject op : `String`
+  subject suite : `String`
+  subject key : `String`
+  subject other : `String`
+  WHERE change : `rev ≠ next ∨ key ≠ other`
+  THE `DbosImpl.binding` SHALL PROVE `DbosImpl.identity rev op suite key ≠ DbosImpl.identity next op suite other`
+  proof lean `DbosImpl.binding`
+  witness `DbosImpl.bindingWitness`
+  drop change `DbosImpl.bindingDrop`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-008-source-binding"
+  covers "8bbe3703-8c11-43e6-ae1a-134b2a89fe45" digest "sha256-ears-utf8-v1:fea6d996614ab9835d374c6f24cfc3c38943d37516d62a3083503fcfcf8862d6"
+end
+
+requirement Adapter009:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "workflow"
+  subject root : `List String`
+  subject id : `String`
+  subject kind : `DbosImpl.Request`
+  THE `DbosImpl.storage` SHALL PROVE `DbosImpl.Effect.openStore (root ++ ["dbos", "workflows.sqlite"]) ∈ DbosImpl.dispatch false id kind root`
+  proof lean `DbosImpl.storage`
+  witness `DbosImpl.storageWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-009-local-persistence"
+  covers "4fe2822e-aba2-4150-819c-bcf6e9b826f6" digest "sha256-ears-utf8-v1:bf3f1f51b8074863819f212f69e7d87105e3ddaff65a0b5d2eab3cb871555682"
+end
+
+requirement Adapter010:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "workflow"
+  subject busy : `Bool`
+  subject failed : `Bool`
+  WHERE held : `busy = true`
+  THE `DbosImpl.exclusive` SHALL REFUSE `DbosImpl.Effect.launch ∈ DbosImpl.acquire busy failed`
+  proof lean `DbosImpl.exclusive`
+  witness `DbosImpl.exclusiveWitness`
+  drop held `DbosImpl.exclusiveDrop`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-010-exclusive-execution"
+  covers "c2ee2ac3-f6cc-4c1a-bb6c-8e2330ab9dab" digest "sha256-ears-utf8-v1:a7b913580c5f2416c1b50de368241e71d5b80f1404f1bc9765255af7d6289450"
+end
+
+requirement Adapter011:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "workflow"
+  subject ok : `Bool`
+  subject json : `String`
+  subject a : `List Nat`
+  subject k : `List Nat`
+  THE `DbosImpl.snapshot` SHALL PROVE `(DbosImpl.record ok json a k).map (fun s => (s.json, s.authority, s.knowledge)) = (if ok then some (json,a,k) else none)`
+  proof lean `DbosImpl.snapshot`
+  witness `DbosImpl.snapshotWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-011-snapshot-isolation"
+  covers "d9117d99-e999-468b-9514-736f8058a32e" digest "sha256-ears-utf8-v1:1d3791bc8ec843cae9298f087aca99c55763de215afeb599ff8b6ed75dba2a88"
+end
+
+requirement Adapter012:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "workflow"
+  subject known : `Bool`
+  WHERE absent : `known = false`
+  THE `DbosImpl.missing` SHALL REFUSE `DbosImpl.Effect.reject ∉ DbosImpl.lookup known ∨ DbosImpl.Effect.launch ∈ DbosImpl.lookup known`
+  proof lean `DbosImpl.missing`
+  witness `DbosImpl.missingWitness`
+  drop absent `DbosImpl.missingDrop`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-012-status-lookup"
+  covers "37ce2856-267d-429d-9933-51dad0c4ec1f" digest "sha256-ears-utf8-v1:36f1310f38f73fffa871fa3fa25124551d45270d3c38a050aa98307ddb289f9c"
+end
+
+requirement Adapter013:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/dbos/proofs/decision.mbt::valid_prefix"
+  code_pin "../../../libs/dbos/proofs/decision.mbt" sha256 "de56f294bb82ec65d2914c46d54ab3029e1948486b067c89c6beb37d1f886519" symbol "valid_prefix"
+  subject id : `String`
+  subject stored : `String`
+  subject plan : `List String`
+  subject actual : `List String`
+  subject prior : `Bool`
+  subject passed : `Bool`
+  WHERE mismatch : `id ≠ stored ∨ actual ≠ plan.take actual.length ∨ (passed = true ∧ actual ≠ plan) ∨ prior = false`
+  THE `DbosImpl.receipt` SHALL REFUSE `DbosImpl.validate id stored plan actual prior passed = true`
+  proof lean `DbosImpl.receipt`
+  witness `DbosImpl.receiptWitness`
+  drop mismatch `DbosImpl.receiptDrop`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-013-result-integrity"
+  covers "cb9c201a-0f99-42a0-9523-54d0a7f1d6ff" digest "sha256-ears-utf8-v1:8b91728f50e645662b12c09eb0cfc95568c5c9b7678951aea706f81c41dcdd91"
+end
+
+requirement Adapter014:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "workflow"
+  subject rev : `String`
+  subject before : `String`
+  subject after : `String`
+  WHERE changed : `before ≠ after`
+  THE `DbosImpl.drift` SHALL REFUSE `DbosImpl.commit rev before after = true`
+  proof lean `DbosImpl.drift`
+  witness `DbosImpl.driftWitness`
+  drop changed `DbosImpl.driftDrop`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-014-source-stability"
+  covers "82e4a31c-7e31-45e1-91d3-1a32436532d8" digest "sha256-ears-utf8-v1:e827514132f6dd6c8366c38fa71d3bdb7620440aabc9316caa98d07b92f1fc9e"
+end
+
+requirement Adapter015:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "registry"
+  subject names : `List String`
+  THE `DbosImpl.registered` SHALL PROVE `("dbos","herdr-lanes") ∈ DbosImpl.discover names`
+  proof lean `DbosImpl.registered`
+  witness `DbosImpl.registeredWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-015-skill-discovery"
+  covers "f9118795-6970-413f-9665-ef64f5be7b35" digest "sha256-ears-utf8-v1:6cf1db8d837f1d40f23ef635208599207e68e79967924bfcbc8b8a62703a9e0f"
+end
+
+requirement Adapter016:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "workflow"
+  subject absolute : `Bool`
+  subject link : `Bool`
+  subject delimiters : `Bool`
+  WHERE unsafePath : `absolute = false ∨ link = true`
+  THE `DbosImpl.path` SHALL REFUSE `DbosImpl.safePath absolute link delimiters = true`
+  proof lean `DbosImpl.path`
+  witness `DbosImpl.pathWitness`
+  drop unsafePath `DbosImpl.pathDrop`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-016-state-path"
+  covers "21e35e89-bc16-45bd-ad8e-ddd688885f2b" digest "sha256-ears-utf8-v1:bd0e7d2bac8346587abdd91fd3a18a296af0f81fb73ba34f1d6057219c76fde9"
+end
+
+requirement Adapter017:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/dbos/proofs/decision.mbt::can_certify"
+  code_pin "../../../libs/dbos/proofs/decision.mbt" sha256 "de56f294bb82ec65d2914c46d54ab3029e1948486b067c89c6beb37d1f886519" symbol "can_certify"
+  subject s : `DbosImpl.Status`
+  subject passed : `Bool`
+  WHERE active : `s = DbosImpl.Status.pending ∨ s = DbosImpl.Status.enqueued ∨ s = DbosImpl.Status.delayed`
+  THE `DbosImpl.incomplete` SHALL PROVE `(DbosImpl.verdict s passed).1 = "unknown" ∧ (DbosImpl.verdict s passed).2 ≠ 0`
+  proof lean `DbosImpl.incomplete`
+  witness `DbosImpl.incompleteWitness`
+  drop active `DbosImpl.incompleteDrop`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-017-status-semantics"
+  covers "52334676-dfb0-4e36-bfef-122a64c4e4ca" digest "sha256-ears-utf8-v1:ccbfbeb1eb27eacfb4cda4129a08879647c51ccf33104b2edf8c20b73dfa465d"
+end
+
+requirement Adapter018:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/dbos/proofs/decision.mbt::allow_proof"
+  code_pin "../../../libs/dbos/proofs/decision.mbt" sha256 "de56f294bb82ec65d2914c46d54ab3029e1948486b067c89c6beb37d1f886519" symbol "allow_proof"
+  subject rc : `Int`
+  THE `DbosImpl.verification` SHALL PROVE `DbosImpl.resume rc = [DbosImpl.Effect.reuse rc] ++ (if rc = 0 then [DbosImpl.Effect.execute "prove"] else [])`
+  proof lean `DbosImpl.verification`
+  witness `DbosImpl.verificationWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-018-recovery"
+  covers "59b070ad-9b94-405b-ab18-6431614eeec6" digest "sha256-ears-utf8-v1:b1f39728d7a12592c1e7cbafc7935481f6d206f68e40002fbcb1baa8222112df"
+end
+
+requirement Adapter019:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/dbos/proofs/decision.mbt::category"
+  code_pin "../../../libs/dbos/proofs/decision.mbt" sha256 "de56f294bb82ec65d2914c46d54ab3029e1948486b067c89c6beb37d1f886519" symbol "category"
+  subject lib : `String`
+  subject release : `Bool`
+  THE `DbosImpl.invocation` SHALL PROVE `DbosImpl.argv lib release = (if release then ["./bin/selune", "test", lib, "--", "--release"] else ["./bin/selune", "test", lib])`
+  proof lean `DbosImpl.invocation`
+  witness `DbosImpl.invocationWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-019-step-execution"
+  covers "256bf177-130f-4d56-9ff5-b8f715f8e243" digest "sha256-ears-utf8-v1:4aad0b4a6fbe1ee0b48468da889ab38ac9c0dee0e9dbdaa5d40f9c899da84ac5"
+end
+
+requirement Adapter020:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "registry"
+  subject reference : `Bool`
+  subject existing : `Bool`
+  THE `DbosImpl.advisoryOnly` SHALL PROVE `DbosImpl.authoritative reference existing = true ↔ existing = true`
+  proof lean `DbosImpl.advisoryOnly`
+  witness `DbosImpl.advisoryOnlyWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-020-advisory-trust"
+  covers "36baddf1-f924-4f4c-85c5-1cdb24f49ba5" digest "sha256-ears-utf8-v1:122cab1aae52b38dc64657b433df78d67a1c221cd337895d323fd81db03ba599"
+end
+
+requirement CompletePrefix:
+  trust Runtime.LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  subject expected : `Nat`
+  subject seen : `Nat`
+  WHERE accepted : `Dbos.validPrefix expected seen true = true`
+  THE `Dbos.validPrefix` SHALL PROVE `seen = expected`
+  proof lean `Dbos.complete`
+  witness `Dbos.completeWitness`
+  drop accepted `Dbos.completeDrop`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-013-result-integrity"
+  covers "cb9c201a-0f99-42a0-9523-54d0a7f1d6ff" digest "sha256-ears-utf8-v1:8b91728f50e645662b12c09eb0cfc95568c5c9b7678951aea706f81c41dcdd91"
+end
+
+requirement Agenda021:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/dbos/proofs/decision.mbt::watch_due"
+  code_pin "../../../libs/dbos/proofs/decision.mbt" sha256 "de56f294bb82ec65d2914c46d54ab3029e1948486b067c89c6beb37d1f886519" symbol "watch_due"
+  subject m : `Nat`
+  THE `DbosImpl.watch` SHALL PROVE `DbosImpl.slot m = DbosImpl.Slot.watch ↔ m < 60 ∧ m % 5 = 0`
+  proof lean `DbosImpl.watch`
+  witness `DbosImpl.watchWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-021-watch-cadence"
+  covers "01bc0a51-095f-4612-92d4-73846bc46eca" digest "sha256-ears-utf8-v1:7d96db735999f96cb3a62e50dad91b4912948f0ec3b999d28c7277630e922ef3"
+end
+
+requirement Agenda022:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/dbos/proofs/decision.mbt::tick_due"
+  code_pin "../../../libs/dbos/proofs/decision.mbt" sha256 "de56f294bb82ec65d2914c46d54ab3029e1948486b067c89c6beb37d1f886519" symbol "tick_due"
+  subject m : `Nat`
+  THE `DbosImpl.tick` SHALL PROVE `DbosImpl.slot m = DbosImpl.Slot.tick ↔ m = 7 ∨ m = 27 ∨ m = 47`
+  proof lean `DbosImpl.tick`
+  witness `DbosImpl.tickWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-022-lead-cadence"
+  covers "e16c37e6-9a41-4ce2-9b73-2cc2cdf27657" digest "sha256-ears-utf8-v1:6ac0ec869a417f1695d3fb743959ddccc77e84238ecf248aa4e26d3cc2d33915"
+end
+
+requirement Agenda023:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "agenda"
+  subject expected : `String`
+  subject lead : `Option String`
+  WHERE wrong : `lead ≠ some expected`
+  THE `DbosImpl.wrongLead` SHALL REFUSE `DbosImpl.Effect.prompt ∈ DbosImpl.route expected lead ∨ DbosImpl.Effect.alert ∉ DbosImpl.route expected lead`
+  proof lean `DbosImpl.wrongLead`
+  witness `DbosImpl.wrongLeadWitness`
+  drop wrong `DbosImpl.wrongLeadDrop`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-023-lead-identity"
+  covers "634267cf-2336-46c3-b463-af9022c1528b" digest "sha256-ears-utf8-v1:b7d480f308eb17bd2e9aaf545c8840dccbc746caa3129e881119ccd99707973f"
+end
+
+requirement Agenda024:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/dbos/proofs/decision.mbt::may_send"
+  code_pin "../../../libs/dbos/proofs/decision.mbt" sha256 "de56f294bb82ec65d2914c46d54ab3029e1948486b067c89c6beb37d1f886519" symbol "may_send"
+  subject expected : `String`
+  subject lead : `Option String`
+  subject sent : `Bool`
+  subject claimed : `Bool`
+  WHERE recorded : `sent = true ∨ claimed = true`
+  THE `DbosImpl.unique` SHALL PROVE `DbosImpl.Effect.prompt ∉ DbosImpl.deliver expected lead sent claimed`
+  proof lean `DbosImpl.unique`
+  witness `DbosImpl.uniqueWitness`
+  drop recorded `DbosImpl.uniqueDrop`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-024-delivery-identity"
+  covers "33dcb7f1-9869-4a4d-8b1b-f1a1ca160d50" digest "sha256-ears-utf8-v1:2c74290912f9eb3991cdc9641aa76ec2880df5f00e4d0c2d86680839295b4258"
+end
+
+requirement Agenda025:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "agenda"
+  subject old : `DbosImpl.Cursors`
+  subject seen : `List String`
+  subject offsets : `List (String × Nat)`
+  subject acks : `List Bool`
+  THE `DbosImpl.cursor` SHALL PROVE `DbosImpl.persist old seen offsets acks = (if false ∈ acks then old else (seen ++ old.1, offsets))`
+  proof lean `DbosImpl.cursor`
+  witness `DbosImpl.cursorWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-025-watch-cursor"
+  covers "41bd2566-499b-4ed0-9e43-139d6a4c77e3" digest "sha256-ears-utf8-v1:6f87f1bde94f5c75f3bfb2de8ffbc9e7071b95ae67433f04e6f3134c7ade0961"
+end
+
+requirement Agenda026:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/dbos/proofs/decision.mbt::item_action"
+  code_pin "../../../libs/dbos/proofs/decision.mbt" sha256 "de56f294bb82ec65d2914c46d54ab3029e1948486b067c89c6beb37d1f886519" symbol "item_action"
+  subject now : `Nat`
+  subject action : `Bool`
+  subject flagged : `Bool`
+  subject due : `Bool`
+  THE `DbosImpl.lifecycle` SHALL PROVE `(DbosImpl.poll now action flagged due).1 - now = 5 ∧ ((DbosImpl.poll now action flagged due).2 = 2 ↔ action = true ∧ flagged = false) ∧ ((DbosImpl.poll now action flagged due).2 = 1 ↔ due = true ∧ ¬ (action = true ∧ flagged = false))`
+  proof lean `DbosImpl.lifecycle`
+  witness `DbosImpl.lifecycleWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-026-agenda-lifecycle"
+  covers "e3befe02-e783-4bf0-bc32-16a24a1984ad" digest "sha256-ears-utf8-v1:210dc304c0f2dd58d38a703f11f54012ae9fca790a505904a4b7d878cff40bba"
+end
+
+requirement Agenda027:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "agenda"
+  subject entries : `List String`
+  subject target : `String`
+  subject item : `String`
+  THE `DbosImpl.done` SHALL PROVE `DbosImpl.closed (target :: entries) item = true ↔ target = item ∨ DbosImpl.closed entries item = true`
+  proof lean `DbosImpl.done`
+  witness `DbosImpl.doneWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-027-item-closure"
+  covers "22a24705-1214-4999-a061-cf5055310a0b" digest "sha256-ears-utf8-v1:d592f165e542c17f3aabe369ebb5ea5858d9adf40fc222538d23ddfaa01ca0ce"
+end
+
+requirement Agenda028:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "agenda"
+  subject isGPU : `Bool`
+  subject running : `Nat`
+  THE `DbosImpl.limits` SHALL PROVE `DbosImpl.admit isGPU running = true ↔ running + 1 ≤ (if isGPU then 1 else 2)`
+  proof lean `DbosImpl.limits`
+  witness `DbosImpl.limitsWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-028-replay-limits"
+  covers "a042efc9-67d4-43b3-8950-cc3593d8bb83" digest "sha256-ears-utf8-v1:d8929f40c4e7444ed9720e6a7af853e621a512f477dc870604d9d720f3fc493d"
+end
+
+requirement Agenda029:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "agenda"
+  subject results : `List DbosImpl.Result`
+  THE `DbosImpl.reporting` SHALL PROVE `((DbosImpl.report results).1 = true ↔ ∀ r ∈ results, r.1 = r.2.1) ∧ (DbosImpl.report results).2 = results`
+  proof lean `DbosImpl.reporting`
+  witness `DbosImpl.reportingWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-029-replay-reporting"
+  covers "e35b3356-66d7-43b0-a6cf-be4d31b37b8b" digest "sha256-ears-utf8-v1:ec91cbc54b2dc8326b4f308d7d9f762cbe28653ae3cad2e1f63d17d8132e058b"
+end
+
+requirement Agenda030:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "agenda"
+  subject saved : `List Int`
+  subject completed : `List String`
+  subject next : `String`
+  subject rest : `List String`
+  WHERE aligned : `saved.length = completed.length`
+  THE `DbosImpl.recoveryOrder` SHALL PROVE `DbosImpl.replay saved (completed ++ next :: rest) = saved.map DbosImpl.Effect.reuse ++ DbosImpl.Effect.execute next :: DbosImpl.replay [] rest`
+  proof lean `DbosImpl.recoveryOrder`
+  witness `DbosImpl.recoveryOrderWitness`
+  drop aligned `DbosImpl.recoveryOrderDrop`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-030-replay-recovery"
+  covers "4e43efda-56af-44fc-90ae-fd023476798f" digest "sha256-ears-utf8-v1:d5ea8fa6048c19926db074833d0a13def74fad8405e6fbb5b011bb1ea3d8f3cb"
+end
+
+requirement Agenda031:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "migration"
+  subject state : `DbosImpl.Delivery`
+  subject journal : `List Nat`
+  subject active : `Bool`
+  subject existing : `Bool`
+  THE `DbosImpl.transfer` SHALL PROVE `DbosImpl.migrate state journal active existing = some (state,journal) ↔ active = false ∧ existing = false`
+  proof lean `DbosImpl.transfer`
+  witness `DbosImpl.transferWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-031-migration"
+  covers "4d6da8b8-014a-46c7-b729-dbbe4c034106" digest "sha256-ears-utf8-v1:c72264b0f141a0176cc320c46eb0990e50aad1db6c02061faf1cfc7db335e977"
+end
+
+requirement Agenda032:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "agenda"
+  subject cmd : `DbosImpl.Command`
+  THE `DbosImpl.commands` SHALL PROVE `DbosImpl.parse (DbosImpl.encode cmd) = some cmd`
+  proof lean `DbosImpl.commands`
+  witness `DbosImpl.commandsWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-032-operational-control"
+  covers "d1b5a36b-c385-48a1-90fb-be2f6a5c001d" digest "sha256-ears-utf8-v1:51b3c026e67a37f5960220e75f1524adb04d8e876b066f8991ef53f94ab71642"
+end
+
+requirement Agenda033:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "agenda"
+  subject xs : `List String`
+  THE `DbosImpl.signals` SHALL PROVE `(DbosImpl.chunks xs).flatten = xs`
+  proof lean `DbosImpl.signals`
+  witness `DbosImpl.signalsWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-033-watch-signals"
+  covers "c8c90019-d72e-4c70-b320-b5a729e6029b" digest "sha256-ears-utf8-v1:fad10e4d320aceb3b7c5f2f6548b5b566f144601842b7ea9ae530f1652b8074c"
+end
+
+requirement Agenda034:
+  trust AdapterRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "extract.mjs" sha256 "5c9aafaab856b3199279c427e633631594733bd94e9480a2eec7c5436061992a" symbol "migration"
+  subject busy : `Bool`
+  subject previous : `String`
+  subject cli : `String`
+  subject history : `List Nat`
+  THE `DbosImpl.rollback` SHALL PROVE `DbosImpl.restore busy previous cli history = some ([DbosImpl.Effect.stop,DbosImpl.Effect.sync,DbosImpl.Effect.removeOverride,DbosImpl.Effect.restoreCli,DbosImpl.Effect.reload,DbosImpl.Effect.start,DbosImpl.Effect.check],previous,cli,history) ↔ busy = false`
+  proof lean `DbosImpl.rollback`
+  witness `DbosImpl.rollbackWitness`
+  fidelity exact
+  trace "specs/dbos/spec.md#requirement-dbos-034-rollback"
+  covers "04db5787-3ba3-4ffd-a691-c94e3d6e79e7" digest "sha256-ears-utf8-v1:5b67a72afd7ed0b939c29fe979556cbbb5e83a3ccd35c1b77c55ff6df8b6804a"
+end
+
+quint Delivery:
+  file "../../../spec/dbos_delivery.qnt" sha256 "b74f576607d6e3111a623ac39f3982886a2d35f6d4fce4ba40c76e4cb1fe2e42"
+  main dbos_delivery
+  version "0.35.0"
+  checks inv_unique, inv_cursor
+  ir "../../../spec/ir/dbos_delivery.ir.json" sha256 "2198a20f992a8a64f0439f97fade251969e44ac9dd949cca27673e4e5e036aaa"
+  proofs "../../../spec/dbos_delivery_proofs.lean" sha256 "06082c96e45ee77e5f6fdc76808776baf8519f1403a30532dc76136cdb1af04b"
+  witness wit_commit
+  mode exhaustive
+  mutant "duplicate delivery" file "../../../spec/dbos_mutants/duplicate.qnt" sha256 "a886a97e7bd6be62380fd76b42d4b84a0c48ddba8112413f94c6410e1ec09957" expect violates inv_unique
+  mutant "early cursor" file "../../../spec/dbos_mutants/cursor.qnt" sha256 "ea06808c13ad23b56774c2952f02d8383df7cda5f150feec9137f2d3a0e58bbb" expect violates inv_cursor
+  mutant "release after send" file "../../../spec/dbos_mutants/release.qnt" sha256 "8c24423038b03dda75449e6b8bf998ea19f27c856f52b5ff6d14c4e224bc56d6" expect violates inv_unique
+  models inv_unique UniqueDelivery
+  models inv_cursor CursorSafety
+end
+
+requirement UniqueDelivery:
+  trust Runtime.LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `inv_unique` SHALL PROVE `holds% inv_unique`
+  proof veil `dbos_delivery.inv_unique_holds` from quint Delivery invariant inv_unique
+  trace "specs/dbos/spec.md#requirement-dbos-024-delivery-identity"
+  covers "33dcb7f1-9869-4a4d-8b1b-f1a1ca160d50" digest "sha256-ears-utf8-v1:2c74290912f9eb3991cdc9641aa76ec2880df5f00e4d0c2d86680839295b4258"
+end
+
+requirement CursorSafety:
+  trust Runtime.LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `inv_cursor` SHALL PROVE `holds% inv_cursor`
+  proof veil `dbos_delivery.inv_cursor_holds` from quint Delivery invariant inv_cursor
+  trace "specs/dbos/spec.md#requirement-dbos-025-watch-cursor"
+  covers "41bd2566-499b-4ed0-9e43-139d6a4c77e3" digest "sha256-ears-utf8-v1:6f87f1bde94f5c75f3bfb2de8ffbc9e7071b95ae67433f04e6f3134c7ade0961"
+end
