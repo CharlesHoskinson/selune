@@ -1455,3 +1455,157 @@ test "FIX-1 & FIX-2: compile failures return Unsupported (never Refuted), replay
   cleanup_empty_work_dir(scratch_root)
   cleanup_empty_work_dir(paths.work_dir)
 }
+
+///|
+test "FIX-2 R2: compiler-enforced rustc dep-info closure blocks alias, macro, r#include, and env! bypasses" {
+  // 1. Direct unit checks on `verify_rustc_dep_info` parser (escaped spaces, empty deps, env-dep, extra files)
+  let sp_dir = "/tmp/my dir/iso"
+  let sp_rs = "\{sp_dir}/kernel.rs"
+  let sp_ll = "\{sp_dir}/fb_ct_kernel.ll"
+  let sp_d = "\{sp_dir}/fb_ct_kernel.d"
+  let dep_ok_spaces =
+    #|/tmp/my\ dir/iso/fb_ct_kernel.d: /tmp/my\ dir/iso/kernel.rs
+    #|
+    #|/tmp/my\ dir/iso/fb_ct_kernel.ll: /tmp/my\ dir/iso/kernel.rs
+    #|
+    #|/tmp/my\ dir/iso/kernel.rs:
+    #|
+  assert_true(verify_rustc_dep_info(dep_ok_spaces, sp_rs, sp_ll, sp_d) is Ok(_))
+  assert_true(verify_rustc_dep_info("", sp_rs, sp_ll, sp_d) is Err(_))
+  assert_true(
+    verify_rustc_dep_info(
+      dep_ok_spaces + "\n# env-dep:PATH=/usr/bin\n",
+      sp_rs,
+      sp_ll,
+      sp_d,
+    )
+    is Err(_),
+  )
+  assert_true(
+    verify_rustc_dep_info(
+      "/tmp/my\\ dir/iso/fb_ct_kernel.d: /tmp/my\\ dir/iso/kernel.rs /abs/outside.rs\n/tmp/my\\ dir/iso/fb_ct_kernel.ll: /tmp/my\\ dir/iso/kernel.rs\n",
+      sp_rs,
+      sp_ll,
+      sp_d,
+    )
+    is Err(_),
+  )
+  assert_true(
+    verify_rustc_dep_info(
+      "/tmp/my\\ dir/iso/fb_ct_kernel.d: \n/tmp/my\\ dir/iso/fb_ct_kernel.ll: /tmp/my\\ dir/iso/kernel.rs\n",
+      sp_rs,
+      sp_ll,
+      sp_d,
+    )
+    is Err(_),
+  )
+
+  let paths = live_test_paths()
+  let rustc_ok = match resolve_rustc_invocation() {
+    Ok(_) => true
+    Err(e) => {
+      if live_require_all_provers() {
+        fail("SELUNE_REQUIRE_ALL_PROVERS=1 set, but rustc unavailable: \{e}")
+      }
+      println("[SKIP] FIX-2 R2 dep-info live test: \{e}")
+      false
+    }
+  }
+  if !rustc_ok {
+    return
+  }
+  let z3_bin = resolve_smt_binary("z3", paths)
+  if !is_tool_available(z3_bin) {
+    if live_require_all_provers() {
+      fail("SELUNE_REQUIRE_ALL_PROVERS=1 set, but z3 unavailable")
+    }
+    println("[SKIP] FIX-2 R2 dep-info live test: z3 unavailable")
+    return
+  }
+
+  let scratch_root = default_work_dir("fb-rust-fix2-r2")
+  match ensure_work_dir(scratch_root) {
+    Ok(_) => ()
+    Err(e) => fail("failed to create fix2-r2 scratch dir: \{e}")
+  }
+
+  // Real outside `.rs` file at an absolute path defining a valid CT-clean kernel
+  let outside_abs = "\{scratch_root}/outside_abs_kernel.rs"
+  let outside_src =
+    #|#[unsafe(no_mangle)]
+    #|pub extern "C" fn from_outside(mask: u64, a: u64, b: u64) -> u64 {
+    #|    let c = mask & 1u64;
+    #|    let m = 0u64.wrapping_sub(c);
+    #|    b ^ (m & (a ^ b))
+    #|}
+    #|
+  assert_true(write_text_file_host(outside_abs, outside_src) is Ok(_))
+
+  let cases : Array[(String, String, String, String)] = [
+    (
+      "FIX2-R2-ALIAS",
+      "bypass_alias.rs",
+      "from_outside",
+      "use core::include as inc;\ninc!(\"\{outside_abs}\");\n",
+    ),
+    (
+      "FIX2-R2-MACRO",
+      "bypass_macro.rs",
+      "from_outside",
+      "macro_rules! m { ($x:ident) => { $x!(\"\{outside_abs}\"); }; }\nm!(include);\n",
+    ),
+    (
+      "FIX2-R2-RAW-IDENT",
+      "bypass_raw_include.rs",
+      "from_outside",
+      "r#include!(\"\{outside_abs}\");\n",
+    ),
+    (
+      "FIX2-R2-ENV",
+      "bypass_env.rs",
+      "rust_env_kernel",
+      "pub const X: &str = env!(\"PATH\");\n#[unsafe(no_mangle)]\npub extern \"C\" fn rust_env_kernel(x: u64) -> u64 { x }\n",
+    ),
+  ]
+
+  for item in cases {
+    let (oid, rel_file, fn_name, src) = item
+    let full_path = "\{scratch_root}/\{rel_file}"
+    assert_true(write_text_file_host(full_path, src) is Ok(_))
+    let expected_sha = match sha256_file_host(full_path) {
+      Ok(h) => h
+      Err(e) => fail(e)
+    }
+
+    // A. Full end-to-end runner MUST return `Unsupported` (NEVER `Proved` or `Refuted`)
+    let rec = run_llvm_ct_file_verification(
+      oid,
+      rel_file,
+      scratch_root,
+      fn_name,
+      [0],
+      "llvm_ir_relational_ct_kernel_model",
+      "z3",
+      paths,
+    )
+    assert_true(rec.status is Unsupported(_))
+    assert_eq(rec.target_sha256, expected_sha)
+    assert_true(verify_impl_proof_receipt(rec, expected_sha) is Err(_))
+
+    // B. Compiler-level `dep-info` gate ALONE (bypassing the textual pre-filter!)
+    //    MUST ALSO reject every bypass via `rustc --emit=llvm-ir,dep-info`!
+    match compile_rust_bytes_via_rustc_checked(@utf8.encode(src), oid, paths) {
+      Ok(_) =>
+        fail(
+          "compiler dep-info closure MUST reject `\{oid}` even without textual pre-filter",
+        )
+      Err(_) => ()
+    }
+
+    remove_file_best_effort(full_path)
+  }
+
+  remove_file_best_effort(outside_abs)
+  cleanup_empty_work_dir(scratch_root)
+  cleanup_empty_work_dir(paths.work_dir)
+}

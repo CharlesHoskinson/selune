@@ -1633,16 +1633,33 @@ fn fb_rs_read_ident(s : String, start : Int, end : Int) -> (String, Int) {
 }
 
 ///|
-/// Fail-closed check ensuring a single hashed `.rs` file cannot pull in unhashed
-/// external files via `include!`, `include_str!`, `include_bytes!`, `#[path ...]`,
-/// or out-of-line `mod <ident>;` declarations.
+fn fb_rs_read_norm_ident(s : String, start : Int, end : Int) -> (String, Bool, Int) {
+  let (w, next_i) = fb_rs_read_ident(s, start, end)
+  if w == "r" &&
+    next_i + 1 < end &&
+    s.code_unit_at(next_i).to_int() == 35 &&
+    fb_rs_is_ident_start(s.code_unit_at(next_i + 1).to_int()) {
+    let (raw_w, after_raw) = fb_rs_read_ident(s, next_i + 1, end)
+    if raw_w.length() > 0 {
+      return (raw_w, true, after_raw)
+    }
+  }
+  (w, false, next_i)
+}
+
+///|
+/// Fail-closed pre-filter ensuring a single hashed `.rs` file cannot pull in unhashed
+/// external files or ambient environment values via `include`, `include_str`,
+/// `include_bytes`, `env`, `option_env` (including raw `r#...` and uninvoked aliases),
+/// `#[path ...]`, or out-of-line `mod <ident>;`. Compiler `dep-info` verification
+/// enforces the hard closure guarantee even against macro-synthesized bypasses.
 fn check_rust_source_self_contained(rs_source : String) -> Result[Unit, String] {
   let stripped = fb_rs_strip_comments_and_strings(rs_source)
   let n = stripped.length()
   let mut i = 0
   while i < n {
     let c = stripped.code_unit_at(i).to_int()
-    // Check outer/inner attributes `#[...]` / `#![...]` for `path`
+    // Check outer/inner attributes `#[...]` / `#![...]` for `path` (including `r#path`)
     if c == 35 {
       let mut j = i + 1
       if j < n && stripped.code_unit_at(j).to_int() == 33 {
@@ -1653,7 +1670,7 @@ fn check_rust_source_self_contained(rs_source : String) -> Result[Unit, String] 
         let mut depth = 1
         let mut k = j + 1
         let first_attr = fb_rs_skip_ws(stripped, k, n)
-        let (first_w, _) = fb_rs_read_ident(stripped, first_attr, n)
+        let (first_w, _, _) = fb_rs_read_norm_ident(stripped, first_attr, n)
         if first_w == "path" {
           return Err("disallowed Rust `#[path ...]` attribute breaks single-file hash binding")
         }
@@ -1666,7 +1683,7 @@ fn check_rust_source_self_contained(rs_source : String) -> Result[Unit, String] 
             depth = depth - 1
             k = k + 1
           } else if fb_rs_is_ident_start(cc) {
-            let (aw, next_k) = fb_rs_read_ident(stripped, k, n)
+            let (aw, _, next_k) = fb_rs_read_norm_ident(stripped, k, n)
             if aw == "path" {
               let eq_pos = fb_rs_skip_ws(stripped, next_k, n)
               if eq_pos < n && stripped.code_unit_at(eq_pos).to_int() == 61 {
@@ -1685,28 +1702,18 @@ fn check_rust_source_self_contained(rs_source : String) -> Result[Unit, String] 
       continue
     }
     if fb_rs_is_ident_start(c) {
-      let prev_hash = i > 0 && stripped.code_unit_at(i - 1).to_int() == 35
-      let (w, next_i) = fb_rs_read_ident(stripped, i, n)
-      if !prev_hash &&
-        (w == "include" || w == "include_str" || w == "include_bytes") {
-        let bang_pos = fb_rs_skip_ws(stripped, next_i, n)
-        if bang_pos < n && stripped.code_unit_at(bang_pos).to_int() == 33 {
-          return Err(
-            "disallowed Rust external-file macro `\{w}!` breaks single-file hash binding",
-          )
-        }
-      } else if !prev_hash && w == "mod" {
+      let (w, is_raw, next_i) = fb_rs_read_norm_ident(stripped, i, n)
+      if w == "include" ||
+        w == "include_str" ||
+        w == "include_bytes" ||
+        w == "env" ||
+        w == "option_env" {
+        return Err(
+          "disallowed Rust external-file/env identifier `\{w}` breaks single-file hash binding",
+        )
+      } else if !is_raw && w == "mod" {
         let mut j = fb_rs_skip_ws(stripped, next_i, n)
-        let (m1, after_m1) = fb_rs_read_ident(stripped, j, n)
-        let (mod_name, after_name) = if m1 == "r" &&
-          after_m1 + 1 < n &&
-          stripped.code_unit_at(after_m1).to_int() == 35 &&
-          fb_rs_is_ident_start(stripped.code_unit_at(after_m1 + 1).to_int()) {
-          let (rw, arw) = fb_rs_read_ident(stripped, after_m1 + 1, n)
-          ("r#" + rw, arw)
-        } else {
-          (m1, after_m1)
-        }
+        let (mod_name, _, after_name) = fb_rs_read_norm_ident(stripped, j, n)
         j = fb_rs_skip_ws(stripped, after_name, n)
         if mod_name.length() > 0 && j < n && stripped.code_unit_at(j).to_int() == 59 {
           return Err(
@@ -1723,20 +1730,188 @@ fn check_rust_source_self_contained(rs_source : String) -> Result[Unit, String] 
 }
 
 ///|
-/// Compile exact pinned Rust source bytes inside a fresh isolated temp directory
-/// (zero sibling files) via
-/// `rustc --edition=2024 --crate-type=lib --emit=llvm-ir -C opt-level=2 -C target-feature=-avx2,-avx,-sse4.2`.
-/// Rejects `include!`, `include_str!`, `include_bytes!`, `#[path ...]`, and out-of-line `mod <ident>;`.
-fn compile_rust_bytes_to_llvm_ir(
+fn fb_dep_unfold_continuations(text : String) -> String {
+  let n = text.length()
+  let sb = StringBuilder(capacity=n)
+  let mut i = 0
+  while i < n {
+    let c = text.code_unit_at(i).to_int()
+    if c == 92 && i + 1 < n {
+      let nxt = text.code_unit_at(i + 1).to_int()
+      if nxt == 10 {
+        sb.write_char(' ')
+        i = i + 2
+        continue
+      } else if nxt == 13 && i + 2 < n && text.code_unit_at(i + 2).to_int() == 10 {
+        sb.write_char(' ')
+        i = i + 3
+        continue
+      }
+    }
+    sb.write_char(Int::unsafe_to_char(c))
+    i = i + 1
+  }
+  sb.to_string()
+}
+
+///|
+fn fb_dep_find_colon(line : String) -> Int {
+  let n = line.length()
+  let mut i = 0
+  while i < n {
+    let c = line.code_unit_at(i).to_int()
+    if c == 92 && i + 1 < n {
+      i = i + 2
+    } else if c == 58 {
+      return i
+    } else {
+      i = i + 1
+    }
+  }
+  -1
+}
+
+///|
+fn fb_dep_split_tokens(s : String) -> Array[String] {
+  let out : Array[String] = []
+  let n = s.length()
+  let mut i = 0
+  while i < n {
+    while i < n {
+      let c = s.code_unit_at(i).to_int()
+      if c == 32 || c == 9 || c == 13 {
+        i = i + 1
+      } else {
+        break
+      }
+    }
+    if i >= n {
+      break
+    }
+    let sb = StringBuilder(capacity=64)
+    while i < n {
+      let c = s.code_unit_at(i).to_int()
+      if c == 32 || c == 9 || c == 13 {
+        break
+      } else if c == 92 && i + 1 < n {
+        let nxt = s.code_unit_at(i + 1).to_int()
+        if nxt == 32 || nxt == 58 || nxt == 35 || nxt == 92 {
+          sb.write_char(Int::unsafe_to_char(nxt))
+          i = i + 2
+        } else {
+          sb.write_char('\\')
+          i = i + 1
+        }
+      } else if c == 36 && i + 1 < n && s.code_unit_at(i + 1).to_int() == 36 {
+        sb.write_char('$')
+        i = i + 2
+      } else {
+        sb.write_char(Int::unsafe_to_char(c))
+        i = i + 1
+      }
+    }
+    let tok = sb.to_string()
+    if tok.length() > 0 {
+      out.push(tok)
+    }
+  }
+  out
+}
+
+///|
+/// Strictly verify `rustc --emit=llvm-ir,dep-info` dependency closure (`.d` file).
+/// Fails closed if:
+///   - dep-info is empty or contains any `# env-dep:` / `# ...` directive,
+///   - any rule line is malformed or references a target other than the emitted
+///     `.ll` / `.d` artifacts or the single pinned `kernel.rs`,
+///   - any artifact rule has an empty dep list or depends on any path other than
+///     exact `expected_rs_path`,
+///   - required `.ll` or `.d` artifact dependency rules are absent.
+fn verify_rustc_dep_info(
+  dep_text : String,
+  expected_rs_path : String,
+  expected_ll_path : String,
+  expected_d_path : String,
+) -> Result[Unit, String] {
+  if is_blank_string(dep_text) {
+    return Err("rustc dep-info file is empty")
+  }
+  let unfolded = fb_dep_unfold_continuations(dep_text)
+  let lines = split_lines(unfolded)
+  let mut saw_ll_rule = false
+  let mut saw_d_rule = false
+  let mut rule_count = 0
+  for raw_line in lines {
+    let trimmed = trim_ascii(raw_line)
+    if trimmed.length() == 0 {
+      continue
+    }
+    if trimmed.code_unit_at(0).to_int() == 35 {
+      if str_contains(trimmed, "env-dep:") {
+        return Err(
+          "rustc dep-info declares disallowed ambient environment dependency: \{trimmed}",
+        )
+      }
+      return Err("rustc dep-info contains disallowed comment/directive: \{trimmed}")
+    }
+    let colon = fb_dep_find_colon(trimmed)
+    if colon < 0 {
+      return Err("malformed rustc dep-info line (missing ':'): \{trimmed}")
+    }
+    let target_toks = fb_dep_split_tokens(substr_range(trimmed, 0, colon))
+    if target_toks.length() != 1 {
+      return Err("malformed rustc dep-info target in rule: \{trimmed}")
+    }
+    let target = target_toks[0]
+    let deps = fb_dep_split_tokens(substr_range(trimmed, colon + 1, trimmed.length()))
+    rule_count = rule_count + 1
+    if target == expected_ll_path || target == expected_d_path {
+      if deps.length() == 0 {
+        return Err("rustc dep-info rule for `\{target}` has empty dependency list")
+      }
+      for dep in deps {
+        if dep != expected_rs_path {
+          return Err(
+            "rustc dep-info dependency `\{dep}` is outside single hashed source `\{expected_rs_path}`",
+          )
+        }
+      }
+      if target == expected_ll_path {
+        saw_ll_rule = true
+      } else {
+        saw_d_rule = true
+      }
+    } else if target == expected_rs_path {
+      for dep in deps {
+        if dep != expected_rs_path {
+          return Err(
+            "rustc dep-info source rule depends on external file `\{dep}`",
+          )
+        }
+      }
+    } else {
+      return Err(
+        "rustc dep-info references unauthorized file/target `\{target}` outside single hashed source `\{expected_rs_path}`",
+      )
+    }
+  }
+  if rule_count == 0 || !saw_ll_rule || !saw_d_rule {
+    return Err(
+      "rustc dep-info missing required artifact dependency rules for `\{expected_ll_path}` and `\{expected_d_path}`",
+    )
+  }
+  Ok(())
+}
+
+///|
+/// Invoke `rustc --edition=2024 --crate-type=lib --crate-name=fb_ct_kernel --emit=llvm-ir,dep-info`
+/// inside a fresh isolated temp directory and enforce compiler-emitted `dep-info` closure
+/// (`fb_ct_kernel.d` MUST prove ONLY `<iso_dir>/kernel.rs` was read and zero `# env-dep:` exist).
+fn compile_rust_bytes_via_rustc_checked(
   rs_bytes : Bytes,
   tag : String,
   paths : ToolPaths,
 ) -> Result[(String, String), String] {
-  let rs_text = @utf8.decode_lossy(rs_bytes[:])
-  match check_rust_source_self_contained(rs_text) {
-    Err(e) => return Err(e)
-    Ok(_) => ()
-  }
   let paths = resolve_effective_paths(paths)
   let (rustc_prefix, _, rustc_ver) = match resolve_rustc_invocation() {
     Ok(v) => v
@@ -1745,13 +1920,14 @@ fn compile_rust_bytes_to_llvm_ir(
   let pid = c_fb_getpid()
   let seq = next_temp_id()
   let clean_tag = sanitize_filename_tag(tag)
-  let iso_dir = "\{paths.work_dir}/fb_rs_\{pid}_\{seq}_\{clean_tag}"
+  let iso_dir = join_repo_path(paths.work_dir, "fb_rs_\{pid}_\{seq}_\{clean_tag}")
   match ensure_work_dir(iso_dir) {
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  let rs_path = "\{iso_dir}/kernel.rs"
-  let ll_path = "\{iso_dir}/kernel.ll"
+  let rs_path = join_repo_path(iso_dir, "kernel.rs")
+  let ll_path = join_repo_path(iso_dir, "fb_ct_kernel.ll")
+  let dep_path = join_repo_path(iso_dir, "fb_ct_kernel.d")
   match write_bytes_file(rs_path, rs_bytes) {
     Err(e) => {
       cleanup_empty_work_dir(iso_dir)
@@ -1766,35 +1942,56 @@ fn compile_rust_bytes_to_llvm_ir(
   argv.push("--edition=2024")
   argv.push("--crate-type=lib")
   argv.push("--crate-name=fb_ct_kernel")
-  argv.push("--emit=llvm-ir")
+  argv.push("--emit=llvm-ir,dep-info")
   argv.push("-C")
   argv.push("opt-level=2")
   argv.push("-C")
   argv.push("target-feature=-avx2,-avx,-sse4.2")
   argv.push(rs_path)
-  argv.push("-o")
-  argv.push(ll_path)
+  argv.push("--out-dir")
+  argv.push(iso_dir)
   let res = exec_subproc(argv, paths.timeout_ms)
   remove_file_best_effort(rs_path)
   match res {
     Err(e) => {
       remove_file_best_effort(ll_path)
+      remove_file_best_effort(dep_path)
       cleanup_empty_work_dir(iso_dir)
       Err(e)
     }
     Ok(out) => {
       if out.timed_out {
         remove_file_best_effort(ll_path)
+        remove_file_best_effort(dep_path)
         cleanup_empty_work_dir(iso_dir)
-        return Err("rustc --emit=llvm-ir timed out")
+        return Err("rustc --emit=llvm-ir,dep-info timed out")
       }
       if out.exit_code != 0 || out.exec_errno != 0 {
         remove_file_best_effort(ll_path)
+        remove_file_best_effort(dep_path)
         cleanup_empty_work_dir(iso_dir)
         let diag = first_non_empty_line(
           if out.stderr.length() > 0 { out.stderr } else { out.stdout },
         )
         return Err("rustc failed (exit=\{out.exit_code}): \{diag}")
+      }
+      let dep_res = read_text_file(dep_path)
+      remove_file_best_effort(dep_path)
+      match dep_res {
+        Err(e) => {
+          remove_file_best_effort(ll_path)
+          cleanup_empty_work_dir(iso_dir)
+          return Err("rustc dep-info missing or unreadable: \{e}")
+        }
+        Ok(dep_text) =>
+          match verify_rustc_dep_info(dep_text, rs_path, ll_path, dep_path) {
+            Err(e) => {
+              remove_file_best_effort(ll_path)
+              cleanup_empty_work_dir(iso_dir)
+              return Err(e)
+            }
+            Ok(_) => ()
+          }
       }
       let ir_res = read_text_file(ll_path)
       remove_file_best_effort(ll_path)
@@ -1805,6 +2002,24 @@ fn compile_rust_bytes_to_llvm_ir(
       }
     }
   }
+}
+
+///|
+/// Compile exact pinned Rust source bytes inside a fresh isolated temp directory
+/// (zero sibling files) via
+/// `rustc --edition=2024 --crate-type=lib --emit=llvm-ir,dep-info -C opt-level=2 -C target-feature=-avx2,-avx,-sse4.2`.
+/// Runs both the fast source pre-filter AND compiler-enforced `dep-info` closure verification.
+fn compile_rust_bytes_to_llvm_ir(
+  rs_bytes : Bytes,
+  tag : String,
+  paths : ToolPaths,
+) -> Result[(String, String), String] {
+  let rs_text = @utf8.decode_lossy(rs_bytes[:])
+  match check_rust_source_self_contained(rs_text) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  compile_rust_bytes_via_rustc_checked(rs_bytes, tag, paths)
 }
 
 ///|

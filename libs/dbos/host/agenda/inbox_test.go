@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func pinnedFixture(t *testing.T, herdrFn func(...string) (string, error)) (*Service, Agenda, string) {
@@ -202,5 +203,107 @@ func TestPinnedLeadRecoveryAndDrain(t *testing.T) {
 	}
 	if err := s.state.QueryRow("SELECT count(*) FROM lead_inbox WHERE key='replay:failed-retry'").Scan(&inboxCount); err != nil || inboxCount != 1 {
 		t.Fatalf("expected 1 lead_inbox row after drain(), got count=%d", inboxCount)
+	}
+}
+
+func TestPinnedWatchRepeatObservationAndRetryIdempotency(t *testing.T) {
+	s, a, _ := pinnedFixture(t, nil)
+	a.Channels = []string{a.Log}
+	start := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+
+	// 1. Repeated identical channel observations 1 minute apart must advance offsets cleanly (Astra R2 blocker).
+	for i := 0; i <= 3; i++ {
+		if err := os.WriteFile(a.Log, []byte(strings.Repeat("READY update\n", i)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.scan(a, start.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatalf("scan %d failed: %v", i, err)
+		}
+		var pos, pending int
+		if err := s.state.QueryRow("SELECT pos FROM offsets WHERE path=?", a.Log).Scan(&pos); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.state.QueryRow("SELECT count(*) FROM pending_watch").Scan(&pending); err != nil {
+			t.Fatal(err)
+		}
+		if pos != i*13 || pending != 0 {
+			t.Fatalf("scan %d: want pos=%d pending=0, got pos=%d pending=%d", i, i*13, pos, pending)
+		}
+	}
+	var inboxCount int
+	if err := s.state.QueryRow("SELECT count(*) FROM lead_inbox").Scan(&inboxCount); err != nil || inboxCount != 3 {
+		t.Fatalf("expected 3 lead_inbox rows after 3 distinct channel observations, got %d (err=%v)", inboxCount, err)
+	}
+
+	// 2. Same-minute repeated write with advancing offset also advances without conflict.
+	if err := os.WriteFile(a.Log, []byte(strings.Repeat("READY update\n", 4)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.scan(a, start.Add(3*time.Minute)); err != nil {
+		t.Fatalf("same-minute scan failed: %v", err)
+	}
+	var pos int
+	if err := s.state.QueryRow("SELECT pos FROM offsets WHERE path=?", a.Log).Scan(&pos); err != nil || pos != 52 {
+		t.Fatalf("same-minute scan: want pos=52, got %d (err=%v)", pos, err)
+	}
+	if err := s.state.QueryRow("SELECT count(*) FROM lead_inbox").Scan(&inboxCount); err != nil || inboxCount != 4 {
+		t.Fatalf("expected 4 lead_inbox rows after same-minute write, got %d", inboxCount)
+	}
+
+	// 3. Reprocessing one unchanged persisted watchBatch must be idempotent (zero duplicate deliveries).
+	reprocessBatch := watchBatch{
+		ID:       99,
+		BatchKey: watchBatchKey(start.Add(10*time.Minute), []string{"ch/log: READY retry"}, map[string]int64{a.Log: 52}),
+		Lead:     a.Lead,
+		Time:     start.Add(10 * time.Minute),
+		Messages: []string{"ch/log: READY retry"},
+		Offsets:  map[string]int64{a.Log: 52},
+	}
+	if err := s.commitWatch(a, reprocessBatch, false); err != nil {
+		t.Fatalf("first commitWatch (advance=false) failed: %v", err)
+	}
+	if err := s.commitWatch(a, reprocessBatch, false); err != nil {
+		t.Fatalf("second commitWatch on unchanged batch must succeed idempotently: %v", err)
+	}
+	if err := s.state.QueryRow("SELECT count(*) FROM lead_inbox").Scan(&inboxCount); err != nil || inboxCount != 5 {
+		t.Fatalf("reprocessing unchanged batch must not duplicate lead_inbox, got count=%d", inboxCount)
+	}
+
+	// 4. Pre-rollout legacy watchBatch (BatchKey == "") whose old "watch:<hash(body)>" key already
+	// exists with an earlier timestamp must deliver cleanly without stalling.
+	legacyBody := "ch/log: READY legacy-line"
+	oldTime := start.Add(20 * time.Minute)
+	oldRendered := "lane signals at " + oldTime.Format("15:04") + "Z (observations only): " + legacyBody
+	if err := s.deliver(a, "watch:"+hash(legacyBody), oldRendered); err != nil {
+		t.Fatalf("seed legacy watch key failed: %v", err)
+	}
+	legacyRetrySame := watchBatch{
+		ID:       100,
+		Lead:     a.Lead,
+		Time:     oldTime,
+		Messages: []string{legacyBody},
+		Offsets:  map[string]int64{a.Log: 52},
+	}
+	if err := s.commitWatch(a, legacyRetrySame, false); err != nil {
+		t.Fatalf("legacy pre-rollout batch matching already-deposited body must not fail: %v", err)
+	}
+	if err := s.state.QueryRow("SELECT count(*) FROM lead_inbox").Scan(&inboxCount); err != nil || inboxCount != 6 {
+		t.Fatalf("matching legacy pre-rollout batch must not duplicate, got count=%d", inboxCount)
+	}
+	legacyNewTime := watchBatch{
+		ID:       101,
+		Lead:     a.Lead,
+		Time:     start.Add(21 * time.Minute),
+		Messages: []string{legacyBody},
+		Offsets:  map[string]int64{a.Log: 52},
+	}
+	if err := s.commitWatch(a, legacyNewTime, false); err != nil {
+		t.Fatalf("legacy pre-rollout batch with new minute must not stall: %v", err)
+	}
+	if err := s.state.QueryRow("SELECT count(*) FROM lead_inbox").Scan(&inboxCount); err != nil || inboxCount != 7 {
+		t.Fatalf("legacy pre-rollout batch with new minute must deposit once, got count=%d", inboxCount)
+	}
+	if _, err := os.Stat(a.VerdictsLog); !os.IsNotExist(err) {
+		t.Fatalf("watch deliveries must never create or write verdicts_log, stat err=%v", err)
 	}
 }

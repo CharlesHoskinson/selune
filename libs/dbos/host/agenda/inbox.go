@@ -6,12 +6,61 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
 
 func (a Agenda) pinnedInbox() bool {
 	return a.LeadAgent != "" || a.LeadTab != "" || a.LeadTerminal != ""
+}
+
+// watchBatchKey derives a stable observation identity for a newly staged watch
+// batch from its persisted timestamp, canonical channel offsets, and messages
+// (never from SQLite pending_watch.id, which can be reused after deletion).
+func watchBatchKey(t time.Time, msgs []string, offsets map[string]int64) string {
+	var b strings.Builder
+	b.WriteString(t.UTC().Format(time.RFC3339Nano))
+	paths := make([]string, 0, len(offsets))
+	for p := range offsets {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	for _, p := range paths {
+		fmt.Fprintf(&b, "\x00%s=%d", p, offsets[p])
+	}
+	for _, m := range msgs {
+		b.WriteByte(0)
+		b.WriteString(m)
+	}
+	return hash(b.String())
+}
+
+// watchChunkKey builds the delivery key for chunk `chunk` of a persisted watch
+// batch. New batches carry a persisted BatchKey so retries reuse the exact key
+// while repeated observations at later timestamps or offsets receive distinct
+// keys. Legacy pre-rollout batches without BatchKey reconcile cleanly against
+// any already-deposited or in-flight "watch:<hash(body)>" row without stalling
+// or duplicating delivery.
+func (s *Service) watchChunkKey(a Agenda, b watchBatch, chunk int, body, rendered string) string {
+	if b.BatchKey != "" {
+		return fmt.Sprintf("watch:%s:%d:%s", b.BatchKey, chunk, hash(rendered))
+	}
+	legacyKey := "watch:" + hash(body)
+	if !a.pinnedInbox() {
+		return legacyKey
+	}
+	var status string
+	err := s.state.QueryRow("SELECT status FROM sent WHERE key=?", legacyKey).Scan(&status)
+	if err == nil {
+		if status == "sending" {
+			return legacyKey
+		}
+		if status == "sent" && s.verifyInboxMatch(a, legacyKey, rendered) == nil {
+			return legacyKey
+		}
+	}
+	return fmt.Sprintf("watch:legacy:%d:%s", chunk, hash(b.Time.UTC().Format(time.RFC3339Nano)+"\x00"+rendered))
 }
 
 // verifyInboxMatch checks an already-sent key against the pinned lead_inbox

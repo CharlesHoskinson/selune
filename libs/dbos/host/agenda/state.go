@@ -410,7 +410,14 @@ func (s *Service) scan(a Agenda, t time.Time) error {
 		}
 		offsets[path] = pos + int64(len(b))
 	}
-	batch := watchBatch{Lead: a.Lead, Time: t, Messages: msgs, Keys: keys, Offsets: offsets}
+	batch := watchBatch{
+		BatchKey: watchBatchKey(t, msgs, offsets),
+		Lead:     a.Lead,
+		Time:     t,
+		Messages: msgs,
+		Keys:     keys,
+		Offsets:  offsets,
+	}
 	if len(msgs) > 0 || len(batches) == 0 {
 		data, err := json.Marshal(batch)
 		if err != nil {
@@ -438,6 +445,7 @@ func (s *Service) scan(a Agenda, t time.Time) error {
 // Keep batch boundaries and cursors fixed across acknowledgement loss or restart.
 type watchBatch struct {
 	ID             int64
+	BatchKey       string `json:",omitempty"`
 	Lead           string
 	Time           time.Time
 	Messages, Keys []string
@@ -453,7 +461,9 @@ func (s *Service) commitWatch(a Agenda, b watchBatch, advance bool) error {
 	skipped := 0
 	for start := 0; start < len(msgs); start += 12 {
 		body := strings.Join(msgs[start:min(start+12, len(msgs))], " | ")
-		if err := s.deliver(a, "watch:"+hash(body), "lane signals at "+t.Format("15:04")+"Z (observations only): "+body); err != nil {
+		rendered := "lane signals at " + t.Format("15:04") + "Z (observations only): " + body
+		key := s.watchChunkKey(a, b, start/12, body, rendered)
+		if err := s.deliver(a, key, rendered); err != nil {
 			skipped++
 			if held == nil {
 				held = err
