@@ -16,5 +16,6 @@ import {
 }
 
 options(
+  "native-stub": [ "env_stub.c" ],
   "link": { "native": { "cc-link-flags": "-lsqlite3 -pthread" } },
 )

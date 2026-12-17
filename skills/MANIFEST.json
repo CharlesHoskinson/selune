@@ -3,8 +3,8 @@
   "generated_on": "2026-12-05",
   "repository_root": ".",
   "summary": {
-    "tracked_skills": 11,
-    "core_skills": 8,
+    "tracked_skills": 12,
+    "core_skills": 9,
     "plugin_skills": 3,
     "vendored_skills": 5,
     "excluded_lake_dependency_skills": 4,
@@ -98,6 +98,47 @@
         "halmos_errors": 0,
         "halmos_warnings": 8,
         "notes": "36-gate cryptographic assurance workflow (CAG-01..CAG-36) and L0-L3 evidence lattice. Zero Halmos errors (8 long-sentence warnings)."
+      }
+    },
+    {
+      "id": "dbos",
+      "frontmatter_name": "dbos",
+      "tier": "core",
+      "status": "active",
+      "path": "skills/dbos/SKILL.md",
+      "dir": "skills/dbos",
+      "summary": "Run and recover Selune tests, proofs and Dreamscape snapshots using DBOS and local SQLite. Use for durable checks, herdr pane restarts and result handoffs.",
+      "lines": 93,
+      "bytes": 7411,
+      "sha256": "1c0f231acab3ec7f0553235358f2f30c4163b78ccef7f4dc32598d3cda89ac2c",
+      "references": [],
+      "supporting_file_count": 0,
+      "deterministic_checks": [
+        "./bin/selune test dbos",
+        "./bin/selune dbos plan test dbos trial_1",
+        "libs/dbos/smoke.sh",
+        "./bin/selune halmos-lint --strict skills/dbos/SKILL.md",
+        "./bin/selune prove dbos",
+        "./bin/selune dbos agenda build",
+        "libs/dbos/agenda-smoke.sh",
+        "libs/dbos/transfer-test.sh"
+      ],
+      "plugin_registered_in": [
+        "top-level plugin manifest",
+        "top-level marketplace manifest",
+        "plugins/antigravity/plugin.json",
+        "README.md",
+        "skills/MANIFEST.json",
+        "llms.txt"
+      ],
+      "audit": {
+        "py_files": 0,
+        "broken_links": [],
+        "orphan_references": [],
+        "halmos_status": "PASS",
+        "halmos_errors": 0,
+        "halmos_warnings": 0,
+        "notes": "Native MoonBit workflow plans and DBOS SQLite recovery for Dreamscape."
       }
     },
     {

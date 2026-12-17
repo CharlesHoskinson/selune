@@ -1490,6 +1490,7 @@ The verifiers do not play the game, and they do not decode or play the audio fil
 The [skills/](skills/) folder holds reusable engineering skills indexed in [skills/MANIFEST.json](skills/MANIFEST.json) and [skills/README.md](skills/README.md), and each one brings its own deterministic check:
 
 - `coordinator` ([skills/coordinator/SKILL.md](skills/coordinator/SKILL.md)): Spec-driven multi-cell coordination with typed gameplan schemas, DAG and POSIX path-prefix checks, Tick-0 Warden gating, `Q1` backfill, and `./bin/selune coordinator {init,lint,status,backfill,audit}`.
+- [DBOS with Dreamscape](skills/dbos/SKILL.md) runs durable MoonBit checks with SQLite. Try `./bin/selune dbos run dreamscape status sample_1`.
 - `moonbit` ([skills/moonbit/SKILL.md](skills/moonbit/SKILL.md)): MoonBit 1.0 RC1 compiler-first navigation, DSL manifests, testing, `moon prove`, runtime/FFI boundaries, and Warden hygiene.
 - `selunecraftqa` ([skills/selunecraftqa/SKILL.md](skills/selunecraftqa/SKILL.md)): SelûneCraft v3 9-suite visual, browser, 31-block/5-biome, live-mutant, and 59-GLB QA orchestrator gated by Warden `WD-SCQA-001`.
 - `spec` ([skills/spec/SKILL.md](skills/spec/SKILL.md)): EARS (`requirements.json`), OpenSpec changes, MARS 1.0 obligation ledgers, and Quint/Lean/Veil proof chains.

@@ -1,0 +1,8 @@
+pkgtype(kind: "executable")
+
+import {
+  "hoskinson/selune_dbos/proofs",
+  "hoskinson/selune_dbos",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

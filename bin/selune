@@ -323,10 +323,12 @@ Platform & Agent Tools (100% Pure MoonBit):
   mcp <args...>                 Invoke the stateless MCP 2026-07-28 server or `mcp test` (libs/mcp)
   cells <args...>               Invoke native MoonBit worktree cells controller (libs/cells)
   dreamscape <subcmd> [args...] Invoke native MoonBit Dreamscape RAM disk & context engine (libs/ramdisk; aliases: ramdisk, context)
+  dreamscape dbos <args...>     Run DBOS checks with Dreamscape SQLite storage
   mars <subcmd> [args...]       Invoke native MoonBit MARS 1.0 compiler (libs/mars)
   adapter <subcmd> [args...]    Validate/list/resolve Language & Library adapters (libs/adapter)
   wiki <subcmd> [args...]       Query, lint, inspect SIM, or tail logs in llm-wiki/ (wiki-tool)
   warden <subcmd> [args...]     Persistent Warden process watcher (init|tick|gate|status|brief; alias: watch)
+  dbos <plan|run|status>        Durable library tests and verification (see dbos --help)
   coordinator <subcmd> [args...]
                                 Pure-MoonBit typed Coordinator CLI (init|lint|status|backfill|audit; alias: coord)
 
@@ -417,6 +419,45 @@ cmd_halmos_lint() {
   local lint_sh="$REPO_ROOT/scripts/selune-halmos-lint.sh"
   [ -f "$lint_sh" ] || die "scripts/selune-halmos-lint.sh not found at $lint_sh."
   exec bash "$lint_sh" "$@"
+}
+
+cmd_dbos() {
+  case "${1:-}" in
+    ""|-h|--help)
+      cat <<'HELP'
+Usage: selune dbos plan|run test LIB RUN_ID
+       selune dbos plan|run verify dbos|queue|coordinator|ramdisk RUN_ID
+       selune dbos plan|run dreamscape status RUN_ID
+       selune dbos status WORKFLOW_ID
+       selune dbos agenda build|check|serve|status|deliveries|reconcile|confirm KEY --observed|done ID|replay GATE cpu|gpu FILE
+
+Uses SQLite under ${DREAMSCAPE_STATE_DIR:-$HOME/.local/share/dreamscape}/dbos.
+Repeat an unchanged run to recover. Use a fresh RUN_ID to retest or resample.
+HELP
+      return ;;
+  esac
+  if [ "${1:-}" = agenda ]; then
+    shift
+    local worker="$REPO_ROOT/libs/dbos/_build/selune-agenda"
+    if [ "${1:-}" = build ] || [ ! -x "$worker" ] || [ ! -x "$REPO_ROOT/libs/dbos/_build/native/release/build/cmd/cmd.exe" ]; then
+      (cd "$REPO_ROOT/libs/dbos"
+       run_scoped moon build --target native --release --frozen --deny-warn >&2
+       cd host
+       run_scoped go build -mod=readonly -p 4 -o "$worker" ./agenda)
+    fi
+    if [ "${1:-}" != build ]; then exec "$worker" "$@"; fi
+    return 0
+  fi
+  require_cmd go "Install Go 1.26 or later for the DBOS SQLite host"
+  (
+    cd "$REPO_ROOT/libs/dbos"
+    run_scoped moon build --target native --release --frozen --deny-warn >&2
+    cd host
+    run_scoped env GIT_NO_LAZY_FETCH=1 go build -mod=readonly -p 4 -o ../_build/dbos-host .
+  )
+  cd "$REPO_ROOT"
+  umask 077
+  run_scoped env GIT_NO_LAZY_FETCH=1 libs/dbos/_build/dbos-host "$@"
 }
 
 cmd_adapter() {
@@ -1370,6 +1411,11 @@ cmd_cells() {
 }
 
 cmd_dreamscape() {
+  if [ "${1:-}" = dbos ]; then
+    shift
+    cmd_dbos "$@"
+    return
+  fi
   local mod_dir="$REPO_ROOT/libs/ramdisk"
   local bin="$mod_dir/_build/native/release/build/hoskinson/agentic_ramdisk/cmd/cmd.exe"
   if [ ! -f "$mod_dir/moon.work" ] && [ -x "$mod_dir/_build/native/release/build/cmd/cmd.exe" ]; then
@@ -1587,7 +1633,7 @@ Usage: selune prove [OPTIONS] [pkg|all]...
 Runs `moon prove` on:
   - No argument:   `libs/queue/proofs`, `beta-app/ledgerflow/packages/ledger/kernel`, and `games/selunecraft/src/survival/kernel`
   - `all`:         every proof package across proofs/, libs/, beta-app/, benchmark/, llm-wiki/, site/, and games/selunecraft/
-  - Shorthands:    `crypto`, `cardano`, `queue`, `coordinator`, `ledgerflow`, `selunecraft`, `cells`, `jenevelle`, `dreamscape`, `hello`
+  - Shorthands:    `dbos`, `crypto`, `cardano`, `queue`, `coordinator`, `ledgerflow`, `selunecraft`, `cells`, `jenevelle`, `dreamscape`, `hello`
                    (`coordinator` runs both default and `--machine-int` preludes unless `--machine-int` is explicit)
   - Any path:      relative to repo root or cwd (auto-locates enclosing moon.mod)
 
@@ -1716,6 +1762,7 @@ EOF
       cardano)              raw_target="proofs/cardano" ;;
       queue)                raw_target="libs/queue/proofs" ;;
       coordinator|coord)    raw_target="libs/coordinator/proofs" ;;
+      dbos)                 raw_target="libs/dbos/proofs" ;;
       cells)                raw_target="libs/cells/proofs" ;;
       jenevelle)            raw_target="libs/jenevelle/proofs" ;;
       dreamscape|ramdisk)   raw_target="libs/ramdisk/proofs" ;;
@@ -1839,6 +1886,7 @@ EOF
             "proofs/cardano" \
             "libs/queue/proofs" \
             "libs/coordinator/proofs" \
+            "libs/dbos/proofs" \
             "libs/cells/proofs" \
             "libs/jenevelle/proofs" \
             "libs/ramdisk/proofs" \
@@ -1860,6 +1908,12 @@ EOF
         crypto-kernels)       expanded_targets+=("libs/crypto_proof_kernels") ;;
         cardano)              expanded_targets+=("proofs/cardano") ;;
         queue)                expanded_targets+=("libs/queue/proofs") ;;
+        dbos)
+          expanded_targets+=("libs/dbos/proofs")
+          if [ "$machine_int" -eq 0 ]; then
+            expanded_targets+=("machine-int:libs/dbos/proofs")
+          fi
+          ;;
         coordinator|coord)
           expanded_targets+=("libs/coordinator/proofs")
           if [ "$machine_int" -eq 0 ]; then
@@ -4110,6 +4164,7 @@ case "$SUBCMD" in
   hygiene)             cmd_hygiene "$@" ;;
   mbti-refresh)        cmd_mbti_refresh "$@" ;;
   halmos-lint)         cmd_halmos_lint "$@" ;;
+  dbos)                cmd_dbos "$@" ;;
   adapter)             cmd_adapter "$@" ;;
   hello)               cmd_hello "$@" ;;
   test)                cmd_test "$@" ;;

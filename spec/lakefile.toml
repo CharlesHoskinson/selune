@@ -9,6 +9,9 @@
 name = "selune-spec"
 version = "0.1.0"
 defaultTargets = [
+  "dbos_workflow_proofs",
+  "dbos_delivery_proofs",
+  "DbosProofAudit",
   "commit_queue_proofs",
   "commit_queue_param_proofs",
   "cell_lifecycle_proofs",
@@ -130,3 +133,21 @@ name = "JenevelleProofAudit"
 
 [[lean_lib]]
 name = "ProofAudit"
+
+[[lean_lib]]
+name = "dbos_workflow_proofs"
+
+[[lean_lib]]
+name = "DbosDecisions"
+
+[[lean_lib]]
+name = "DbosImplementation"
+
+[[lean_lib]]
+name = "DbosRefinement"
+
+[[lean_lib]]
+name = "DbosProofAudit"
+
+[[lean_lib]]
+name = "dbos_delivery_proofs"

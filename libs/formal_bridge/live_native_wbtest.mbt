@@ -94,6 +94,36 @@ test "live lean 4 kernel proofs achieve L3 with clean #print axioms audit on rea
 }
 
 ///|
+fn parse_bv31_assignment(summary : String, var_name : String) -> UInt64? {
+  let needle = "\{var_name} = "
+  let pos = find_substring_from(summary, needle, 0)
+  if pos < 0 {
+    return None
+  }
+  let mut i = pos + needle.length()
+  let mut val = 0UL
+  let mut digits = 0
+  while i < summary.length() {
+    let cu = summary.code_unit_at(i).to_int()
+    if cu >= 48 && cu <= 57 {
+      val = val * 10UL + (cu - 48).to_uint64()
+      digits = digits + 1
+      i = i + 1
+    } else {
+      break
+    }
+  }
+  if digits == 0 || i + 3 > summary.length() {
+    return None
+  }
+  if substr_range(summary, i, i + 3) == "#31" {
+    Some(val)
+  } else {
+    None
+  }
+}
+
+///|
 test "live lean 4 refutes real on-disk negative-control mutant files" {
   let paths = live_test_paths()
   let root = live_repo_root()
@@ -141,7 +171,19 @@ test "live lean 4 refutes real on-disk negative-control mutant files" {
   )
   assert_true(r2.status is Refuted(_))
   assert_eq(lvl2, L2)
-  assert_true(str_contains(r2.counterexample_summary, "2147483647#31"))
+  // Verify Lean 4 `bv_decide` emitted a mathematically valid 31-bit overflow witness
+  // (`9 * a * b >= 2^64`, i.e., `a * b > (2^64 - 1) / 9`) across Lean/CaDiCaL versions.
+  match (
+    parse_bv31_assignment(r2.counterexample_summary, "a"),
+    parse_bv31_assignment(r2.counterexample_summary, "b"),
+  ) {
+    (Some(a_val), Some(b_val)) => {
+      assert_true(a_val < 2147483648UL)
+      assert_true(b_val < 2147483648UL)
+      assert_true(a_val * b_val > 2049638230412172401UL)
+    }
+    _ => fail("expected valid BitVec 31 counterexample assignment in: \{r2.counterexample_summary}")
+  }
   assert_true(verify_impl_proof_receipt(r2, r2.target_sha256) is Err(_))
 
   cleanup_empty_work_dir(paths.work_dir)
@@ -679,5 +721,900 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
   remove_file_best_effort("\{atk_root}/\{atk_prod_rel}")
   remove_file_best_effort("\{atk_root}/\{atk_manifest_rel}")
   cleanup_empty_work_dir(atk_root)
+  cleanup_empty_work_dir(paths.work_dir)
+}
+
+///|
+test "Bridge 2: live rustc LLVM-IR CT verification proves clean Rust kernel, catches SecretDependentBranch and VariableTimeDivision, and supports pinned .ll files" {
+  let paths = live_test_paths()
+  let rustc_ok = match resolve_rustc_invocation() {
+    Ok(_) => true
+    Err(e) => {
+      if live_require_all_provers() {
+        fail("SELUNE_REQUIRE_ALL_PROVERS=1 set, but rustc unavailable: \{e}")
+      }
+      println("[SKIP] live rustc + SMT: \{e}")
+      false
+    }
+  }
+  if !rustc_ok {
+    return
+  }
+  let solvers : Array[String] = []
+  for s in ["z3", "cvc5"] {
+    let sbin = resolve_smt_binary(s, paths)
+    if is_tool_available(sbin) {
+      solvers.push(s)
+    } else if live_require_all_provers() {
+      fail("SELUNE_REQUIRE_ALL_PROVERS=1 set, but SMT solver `\{s}` not available at \{sbin}")
+    } else {
+      println("[SKIP] live rustc + SMT: solver `\{s}` not installed on host")
+    }
+  }
+  if solvers.is_empty() {
+    println("[SKIP] live rustc + SMT: no SMT solver (z3/cvc5) installed on host")
+    return
+  }
+
+  let scratch_root = default_work_dir("fb-rust-ct-live")
+  match ensure_work_dir(scratch_root) {
+    Ok(_) => ()
+    Err(e) => fail("failed to create rust ct scratch dir: \{e}")
+  }
+
+  // 1. Positive control: branchless constant-time mask select in Rust (edition 2024)
+  let clean_rs_rel = "rust_ct_select.rs"
+  let clean_rs_src =
+    #|#[unsafe(no_mangle)]
+    #|pub extern "C" fn rust_ct_select_u64(mask: u64, a: u64, b: u64) -> u64 {
+    #|    let c = mask & 1u64;
+    #|    let m = 0u64.wrapping_sub(c);
+    #|    b ^ (m & (a ^ b))
+    #|}
+    #|
+  assert_true(write_text_file_host("\{scratch_root}/\{clean_rs_rel}", clean_rs_src) is Ok(_))
+  let clean_rs_sha = match sha256_file_host("\{scratch_root}/\{clean_rs_rel}") {
+    Ok(h) => h
+    Err(e) => fail("sha256 clean rs failed: \{e}")
+  }
+
+  // 2. Negative control: secret-dependent branch in Rust (volatile sink prevents -O2 CMOV folding,
+  //    mirroring `silverfire_ct_branch_mutant.c` so rustc emits a genuine `br i1` on `secret`)
+  let leaky_rs_rel = "rust_leaky_select.rs"
+  let leaky_rs_src =
+    #|#[unsafe(no_mangle)]
+    #|pub extern "C" fn rust_leaky_select_u64(secret: u64, a: u64, b: u64, sink: *mut u64) -> u64 {
+    #|    if secret != 0 {
+    #|        unsafe { core::ptr::write_volatile(sink, 1); }
+    #|        a
+    #|    } else {
+    #|        b
+    #|    }
+    #|}
+    #|
+    #|#[unsafe(no_mangle)]
+    #|pub extern "C" fn rust_leaky_div_u64(secret: u64, a: u64, b: u64) -> u64 {
+    #|    if secret != 0 {
+    #|        a / (b | 1)
+    #|    } else {
+    #|        b
+    #|    }
+    #|}
+    #|
+  assert_true(write_text_file_host("\{scratch_root}/\{leaky_rs_rel}", leaky_rs_src) is Ok(_))
+  let leaky_rs_sha = match sha256_file_host("\{scratch_root}/\{leaky_rs_rel}") {
+    Ok(h) => h
+    Err(e) => fail("sha256 leaky rs failed: \{e}")
+  }
+
+  // 3. Unsupported Rust negative control (opaque extern call MUST fail closed as Unsupported, NEVER Proved)
+  let unsup_rs_rel = "rust_unsup_opaque.rs"
+  let unsup_rs_src =
+    #|unsafe extern "C" {
+    #|    fn external_opaque_oracle(x: u64) -> u64;
+    #|}
+    #|#[unsafe(no_mangle)]
+    #|pub extern "C" fn rust_opaque_call_u64(secret: u64) -> u64 {
+    #|    unsafe { external_opaque_oracle(secret) }
+    #|}
+    #|
+  assert_true(write_text_file_host("\{scratch_root}/\{unsup_rs_rel}", unsup_rs_src) is Ok(_))
+  let unsup_rs_sha = match sha256_file_host("\{scratch_root}/\{unsup_rs_rel}") {
+    Ok(h) => h
+    Err(e) => fail("sha256 unsup rs failed: \{e}")
+  }
+
+  // Verify direct rustc -> LLVM IR analysis structure before solver loop
+  let (clean_ll_text, rustc_ver) = match compile_rust_file_to_llvm_ir(
+    "\{scratch_root}/\{clean_rs_rel}",
+    "rust_ct_select_u64",
+    paths,
+  ) {
+    Ok(v) => v
+    Err(e) => fail("compile_rust_file_to_llvm_ir clean failed: \{e}")
+  }
+  assert_true(rustc_ver.length() > 0)
+  assert_true(str_contains(rustc_ver, "edition=2024"))
+  let clean_analysis = analyze_llvm_ir_ct(clean_ll_text, "rust_ct_select_u64", [0, 1, 2])
+  assert_true(clean_analysis.is_clean())
+
+  let (leaky_ll_text, _) = match compile_rust_file_to_llvm_ir(
+    "\{scratch_root}/\{leaky_rs_rel}",
+    "rust_leaky_select_u64",
+    paths,
+  ) {
+    Ok(v) => v
+    Err(e) => fail("compile_rust_file_to_llvm_ir leaky failed: \{e}")
+  }
+  let leaky_analysis = analyze_llvm_ir_ct(leaky_ll_text, "rust_leaky_select_u64", [0, 1, 2])
+  let mut saw_secret_branch = false
+  for v in leaky_analysis.violations {
+    if v.kind == SecretDependentBranch {
+      saw_secret_branch = true
+    }
+  }
+  assert_true(saw_secret_branch)
+
+  let div_analysis = analyze_llvm_ir_ct(leaky_ll_text, "rust_leaky_div_u64", [0, 1, 2])
+  let mut saw_div = false
+  for v in div_analysis.violations {
+    if v.kind == VariableTimeDivision {
+      saw_div = true
+    }
+  }
+  assert_true(saw_div)
+
+  // Write pinned `.ll` files directly to disk to test `.ll` lane support & disk SHA-256 pinning
+  let clean_ll_rel = "rust_ct_select_pinned.ll"
+  let leaky_ll_rel = "rust_leaky_select_pinned.ll"
+  let unsup_ll_rel = "rust_unsup_pinned.ll"
+  let unsup_ll_text =
+    #|define i64 @ll_opaque_call(i64 %0) {
+    #|  %2 = call i64 @secret_helper(i64 %0)
+    #|  ret i64 %2
+    #|}
+    #|
+  assert_true(write_text_file_host("\{scratch_root}/\{clean_ll_rel}", clean_ll_text) is Ok(_))
+  assert_true(write_text_file_host("\{scratch_root}/\{leaky_ll_rel}", leaky_ll_text) is Ok(_))
+  assert_true(write_text_file_host("\{scratch_root}/\{unsup_ll_rel}", unsup_ll_text) is Ok(_))
+  let clean_ll_sha = match sha256_file_host("\{scratch_root}/\{clean_ll_rel}") {
+    Ok(h) => h
+    Err(e) => fail("sha256 clean ll failed: \{e}")
+  }
+  let leaky_ll_sha = match sha256_file_host("\{scratch_root}/\{leaky_ll_rel}") {
+    Ok(h) => h
+    Err(e) => fail("sha256 leaky ll failed: \{e}")
+  }
+  let unsup_ll_sha = match sha256_file_host("\{scratch_root}/\{unsup_ll_rel}") {
+    Ok(h) => h
+    Err(e) => fail("sha256 unsup ll failed: \{e}")
+  }
+
+  for solver in solvers {
+    // A. `.rs` positive control => Proved with pinned .rs disk SHA-256
+    let r_rs_ok = run_llvm_ct_file_verification(
+      "RUST-CT-SEL-\{solver}",
+      clean_rs_rel,
+      scratch_root,
+      "rust_ct_select_u64",
+      [0, 1, 2],
+      "llvm_ir_relational_ct_kernel_model",
+      solver,
+      paths,
+    )
+    assert_eq(r_rs_ok.status, Proved)
+    assert_eq(r_rs_ok.target_sha256, clean_rs_sha)
+    assert_true(str_contains(r_rs_ok.solver_version, "edition=2024"))
+    assert_true(verify_impl_proof_receipt(r_rs_ok, clean_rs_sha) is Ok(_))
+
+    // B. `.rs` negative control (SecretDependentBranch) => Refuted with branch violation + sat counterexample
+    let r_rs_br = run_llvm_ct_file_verification(
+      "RUST-CT-LEAKY-BR-\{solver}",
+      leaky_rs_rel,
+      scratch_root,
+      "rust_leaky_select_u64",
+      [0, 1, 2],
+      "llvm_ir_relational_ct_negative_control",
+      solver,
+      paths,
+    )
+    assert_true(r_rs_br.status is Refuted(_))
+    assert_eq(r_rs_br.target_sha256, leaky_rs_sha)
+    assert_true(str_contains(r_rs_br.counterexample_summary, "secret_dependent_branch"))
+    assert_true(str_contains(r_rs_br.counterexample_summary, "sat counterexample"))
+
+    // C. `.rs` negative control (VariableTimeDivision + SecretDependentBranch) => Refuted
+    let r_rs_div = run_llvm_ct_file_verification(
+      "RUST-CT-LEAKY-DIV-\{solver}",
+      leaky_rs_rel,
+      scratch_root,
+      "rust_leaky_div_u64",
+      [0, 1, 2],
+      "llvm_ir_relational_ct_negative_control",
+      solver,
+      paths,
+    )
+    assert_true(r_rs_div.status is Refuted(_))
+    assert_true(str_contains(r_rs_div.counterexample_summary, "variable_time_division"))
+
+    // D. `.rs` unsupported opaque call => Unsupported (NEVER Proved)
+    let r_rs_unsup = run_llvm_ct_file_verification(
+      "RUST-CT-UNSUP-\{solver}",
+      unsup_rs_rel,
+      scratch_root,
+      "rust_opaque_call_u64",
+      [0],
+      "llvm_ir_relational_ct_kernel_model",
+      solver,
+      paths,
+    )
+    assert_true(r_rs_unsup.status is Unsupported(_))
+    assert_eq(r_rs_unsup.target_sha256, unsup_rs_sha)
+    assert_true(verify_impl_proof_receipt(r_rs_unsup, unsup_rs_sha) is Err(_))
+
+    // E. Direct pinned `.ll` positive control => Proved with real `.ll` disk SHA-256
+    let r_ll_ok = run_llvm_ct_file_verification(
+      "LL-CT-SEL-\{solver}",
+      clean_ll_rel,
+      scratch_root,
+      "rust_ct_select_u64",
+      [0, 1, 2],
+      "llvm_ir_relational_ct_kernel_model",
+      solver,
+      paths,
+    )
+    assert_eq(r_ll_ok.status, Proved)
+    assert_eq(r_ll_ok.target_sha256, clean_ll_sha)
+    assert_true(verify_impl_proof_receipt(r_ll_ok, clean_ll_sha) is Ok(_))
+
+    // F. Direct pinned `.ll` negative control => Refuted
+    let r_ll_br = run_llvm_ct_file_verification(
+      "LL-CT-LEAKY-\{solver}",
+      leaky_ll_rel,
+      scratch_root,
+      "rust_leaky_select_u64",
+      [0, 1, 2],
+      "llvm_ir_relational_ct_negative_control",
+      solver,
+      paths,
+    )
+    assert_true(r_ll_br.status is Refuted(_))
+    assert_eq(r_ll_br.target_sha256, leaky_ll_sha)
+    assert_true(str_contains(r_ll_br.counterexample_summary, "secret_dependent_branch"))
+
+    // G. Direct pinned `.ll` unsupported opaque call => Unsupported (NEVER Proved)
+    let r_ll_unsup = run_llvm_ct_file_verification(
+      "LL-CT-UNSUP-\{solver}",
+      unsup_ll_rel,
+      scratch_root,
+      "ll_opaque_call",
+      [0],
+      "llvm_ir_relational_ct_kernel_model",
+      solver,
+      paths,
+    )
+    assert_true(r_ll_unsup.status is Unsupported(_))
+    assert_eq(r_ll_unsup.target_sha256, unsup_ll_sha)
+    assert_true(verify_impl_proof_receipt(r_ll_unsup, unsup_ll_sha) is Err(_))
+
+    // H. Unsupported target file extension => fail-closed Unsupported (NEVER Proved)
+    let r_bad_ext = run_llvm_ct_file_verification(
+      "BAD-EXT-\{solver}",
+      "not_ir.txt",
+      scratch_root,
+      "rust_ct_select_u64",
+      [0],
+      "llvm_ir_relational_ct_kernel_model",
+      solver,
+      paths,
+    )
+    assert_true(r_bad_ext.status is Unsupported(_))
+  }
+
+  // I. Host tool probe includes live `rustc`
+  let probes = probe_all_host_tools(paths)
+  let mut saw_rustc_probe = false
+  for p in probes {
+    if p.tool == "rustc" && p.backend == LlvmCtSmt && p.available && p.version.length() > 0 {
+      saw_rustc_probe = true
+    }
+  }
+  assert_true(saw_rustc_probe)
+
+  // J. In-memory Rust CT helper proves clean kernel and refutes secret branch
+  let r_mem_ok = run_rust_ct_verification(
+    "RUST-MEM-OK",
+    clean_rs_src,
+    clean_rs_rel,
+    "rust_ct_select_u64",
+    [0, 1, 2],
+    solvers[0],
+    paths,
+  )
+  assert_eq(r_mem_ok.status, Proved)
+  assert_true(verify_impl_proof_receipt(r_mem_ok, sha256_utf8_hex(clean_rs_src)) is Ok(_))
+
+  let r_mem_br = run_rust_ct_verification(
+    "RUST-MEM-LEAKY",
+    leaky_rs_src,
+    leaky_rs_rel,
+    "rust_leaky_select_u64",
+    [0, 1, 2],
+    solvers[0],
+    paths,
+  )
+  assert_true(r_mem_br.status is Refuted(_))
+  assert_true(str_contains(r_mem_br.counterexample_summary, "secret_dependent_branch"))
+  assert_true(str_contains(r_mem_br.counterexample_summary, "sat counterexample"))
+
+  println(
+    "[BRIDGE2-LIVE] rustc=\{rustc_ver} clean=\{r_mem_ok.status.canonical_tag()} leaky=\{r_mem_br.status.canonical_tag()} ce=\{r_mem_br.counterexample_summary}",
+  )
+
+  remove_file_best_effort("\{scratch_root}/\{clean_rs_rel}")
+  remove_file_best_effort("\{scratch_root}/\{leaky_rs_rel}")
+  remove_file_best_effort("\{scratch_root}/\{unsup_rs_rel}")
+  remove_file_best_effort("\{scratch_root}/\{clean_ll_rel}")
+  remove_file_best_effort("\{scratch_root}/\{leaky_ll_rel}")
+  remove_file_best_effort("\{scratch_root}/\{unsup_ll_rel}")
+  cleanup_empty_work_dir(scratch_root)
+  cleanup_empty_work_dir(paths.work_dir)
+}
+
+///|
+test "FIX-1 & FIX-2: compile failures return Unsupported (never Refuted), replay rejects broken negative control, and Rust include!/mod/path fail closed" {
+  let paths = live_test_paths()
+  let rustc_ok = match resolve_rustc_invocation() {
+    Ok(_) => true
+    Err(e) => {
+      if live_require_all_provers() {
+        fail("SELUNE_REQUIRE_ALL_PROVERS=1 set, but rustc unavailable: \{e}")
+      }
+      println("[SKIP] FIX-1 & FIX-2 live test: \{e}")
+      false
+    }
+  }
+  if !rustc_ok {
+    return
+  }
+  let z3_bin = resolve_smt_binary("z3", paths)
+  if !is_tool_available(z3_bin) || !is_tool_available(paths.lean_bin) {
+    if live_require_all_provers() || live_require_lean() {
+      fail("required z3 or lean missing for FIX-1 & FIX-2 live test")
+    }
+    println("[SKIP] FIX-1 & FIX-2 live test: z3 or lean unavailable on host")
+    return
+  }
+
+  let scratch_root = default_work_dir("fb-rust-fix-r1")
+  match ensure_work_dir(scratch_root) {
+    Ok(_) => ()
+    Err(e) => fail("failed to create fix-r1 scratch dir: \{e}")
+  }
+
+  // 1. FIX-1: non-compiling `.rs` (syntax error) MUST return Unsupported (NEVER Refuted)
+  let broken_rs_rel = "rust_syntax_error.rs"
+  let broken_rs_src = "pub fn rust_broken_syntax( { ???\n"
+  assert_true(write_text_file_host("\{scratch_root}/\{broken_rs_rel}", broken_rs_src) is Ok(_))
+  let h_broken_rs = match sha256_file_host("\{scratch_root}/\{broken_rs_rel}") {
+    Ok(h) => h
+    Err(e) => fail(e)
+  }
+  let r_broken_rs = run_llvm_ct_file_verification(
+    "FIX1-SYNTAX-RS",
+    broken_rs_rel,
+    scratch_root,
+    "rust_broken_syntax",
+    [0],
+    "llvm_ir_relational_ct_negative_control",
+    "z3",
+    paths,
+  )
+  assert_true(r_broken_rs.status is Unsupported(_))
+  assert_eq(r_broken_rs.target_sha256, h_broken_rs)
+  let r_broken_rs_mem = run_rust_ct_verification(
+    "FIX1-SYNTAX-RS-MEM",
+    broken_rs_src,
+    broken_rs_rel,
+    "rust_broken_syntax",
+    [0],
+    "z3",
+    paths,
+  )
+  assert_true(r_broken_rs_mem.status is Unsupported(_))
+
+  if is_tool_available(paths.clang_bin) {
+    let r_broken_c = run_c_ct_verification(
+      "FIX1-SYNTAX-C",
+      "uint64_t bad_c( { ;;;",
+      "bad.c",
+      "bad_c",
+      [0],
+      "z3",
+      paths,
+    )
+    assert_true(r_broken_c.status is Unsupported(_))
+  }
+
+  // 2. FIX-1 replay gate: a manifest/bundle whose ONLY failing control is a non-compiling `.rs`
+  //    negative control MUST FAIL `verify_and_replay_bundle`!
+  let ok_lean_rel = "ok_ct_select.lean"
+  let neg_lean_rel = "neg_ct_select.lean"
+  let ok_rs_rel = "ok_rust_ct.rs"
+  let prod_rel = "prod_kernel.rs"
+
+  let ok_lean_src = emit_lean_bv_file(silverfire_ct_select_u64_obligation())
+  let neg_lean_src = emit_lean_bv_file(silverfire_ct_select_broken_negative_control())
+  let ok_rs_src =
+    #|// include!("commented_out.rs") should not trigger false positive
+    #|pub const NOTE: &str = "mod fake_in_string;";
+    #|#[unsafe(no_mangle)]
+    #|pub extern "C" fn rust_ct_select_u64(mask: u64, a: u64, b: u64) -> u64 {
+    #|    let c = mask & 1u64;
+    #|    let m = 0u64.wrapping_sub(c);
+    #|    b ^ (m & (a ^ b))
+    #|}
+    #|
+  assert_true(write_text_file_host("\{scratch_root}/\{ok_lean_rel}", ok_lean_src) is Ok(_))
+  assert_true(write_text_file_host("\{scratch_root}/\{neg_lean_rel}", neg_lean_src) is Ok(_))
+  assert_true(write_text_file_host("\{scratch_root}/\{ok_rs_rel}", ok_rs_src) is Ok(_))
+  assert_true(write_text_file_host("\{scratch_root}/\{prod_rel}", ok_rs_src) is Ok(_))
+
+  let h_ok_lean = match sha256_file_host("\{scratch_root}/\{ok_lean_rel}") {
+    Ok(h) => h
+    Err(e) => fail(e)
+  }
+  let h_neg_lean = match sha256_file_host("\{scratch_root}/\{neg_lean_rel}") {
+    Ok(h) => h
+    Err(e) => fail(e)
+  }
+  let h_ok_rs = match sha256_file_host("\{scratch_root}/\{ok_rs_rel}") {
+    Ok(h) => h
+    Err(e) => fail(e)
+  }
+
+  let (live_lean_rec, live_lean_lvl, live_lean_ax) = run_lean_file_on_disk(
+    "POS-LEAN",
+    ok_lean_rel,
+    scratch_root,
+    "silverfire_ct_select_u64_sound",
+    "bv_functional_soundness",
+    paths,
+  )
+  assert_eq(live_lean_rec.status, Proved)
+  assert_eq(live_lean_lvl, L3)
+
+  let live_rs_rec = run_llvm_ct_file_verification(
+    "POS-RUST",
+    ok_rs_rel,
+    scratch_root,
+    "rust_ct_select_u64",
+    [0, 1, 2],
+    "llvm_ir_relational_ct_kernel_model",
+    "z3",
+    paths,
+  )
+  assert_eq(live_rs_rec.status, Proved)
+  assert_true(str_contains(live_rs_rec.solver_version, "edition=2024"))
+
+  let (live_neg_lean_rec, _, _) = run_lean_file_on_disk(
+    "NEG-LEAN",
+    neg_lean_rel,
+    scratch_root,
+    "silverfire_ct_select_broken_mask_neg",
+    "bv_negative_control",
+    paths,
+  )
+  assert_true(live_neg_lean_rec.status is Refuted(_))
+
+  let expected_lean_ty = "∀ (c if_true if_false : BitVec 64), (c = 0#64 ∨ c = 1#64) → (let mask : BitVec 64 := 0#64 - c; let res : BitVec 64 := if_false ^^^ (mask &&& (if_true ^^^ if_false)); res = (if c = 1#64 then if_true else if_false))"
+  let syntax_neg_manifest : ReleaseManifest = {
+    schema_version: RELEASE_MANIFEST_SCHEMA_V1,
+    positive_obligations: [
+      {
+        obligation_id: "POS-LEAN",
+        target_path: ok_lean_rel,
+        expected_target_sha256: h_ok_lean,
+        target_symbol: "silverfire_ct_select_u64_sound",
+        expected_theorem_type: expected_lean_ty,
+        lane: LeanBvDecide,
+        solver: "lean",
+        secret_param_indices: [],
+        required_property: "bv_functional_soundness",
+        max_evidence_level: L3,
+        require_zero_custom_axioms: true,
+        require_ir_only: false,
+      },
+      {
+        obligation_id: "POS-RUST",
+        target_path: ok_rs_rel,
+        expected_target_sha256: h_ok_rs,
+        target_symbol: "rust_ct_select_u64",
+        expected_theorem_type: "",
+        lane: LlvmCtSmt,
+        solver: "z3",
+        secret_param_indices: [0, 1, 2],
+        required_property: "llvm_ir_relational_ct_kernel_model",
+        max_evidence_level: L2,
+        require_zero_custom_axioms: false,
+        require_ir_only: true,
+      },
+    ],
+    negative_controls: [
+      {
+        obligation_id: "NEG-LEAN",
+        target_path: neg_lean_rel,
+        expected_target_sha256: h_neg_lean,
+        target_symbol: "silverfire_ct_select_broken_mask_neg",
+        lane: LeanBvDecide,
+        solver: "lean",
+        secret_param_indices: [],
+        required_property: "bv_negative_control",
+        expected_status: "refuted",
+      },
+      {
+        obligation_id: "NEG-RS-SYNTAX",
+        target_path: broken_rs_rel,
+        expected_target_sha256: h_broken_rs,
+        target_symbol: "rust_broken_syntax",
+        lane: LlvmCtSmt,
+        solver: "z3",
+        secret_param_indices: [0],
+        required_property: "llvm_ir_relational_ct_negative_control",
+        expected_status: "refuted",
+      },
+    ],
+    external_probes: [],
+    production_sources: [
+      {
+        source_id: "PROD-RS",
+        target_path: prod_rel,
+        expected_sha256: h_ok_rs,
+        covered_by_obligations: ["POS-LEAN", "POS-RUST"],
+        description: "Scratch Rust kernel source",
+      },
+    ],
+  }
+  let forged_syntax_bundle : ImplReceiptBundle = {
+    schema_version: RECEIPT_BUNDLE_SCHEMA_V1,
+    generated_utc: "2026-12-17T00:00:00Z",
+    manifest_sha256: "",
+    shipped_symbols_covered: [],
+    tool_probes: [
+      { tool: "lean", backend: LeanBvDecide, binary: paths.lean_bin, available: true, version: live_lean_rec.solver_version },
+      { tool: "z3", backend: LlvmCtSmt, binary: z3_bin, available: true, version: live_rs_rec.solver_version },
+    ],
+    positive_proofs: [
+      {
+        evidence_level: L3,
+        expected_outcome: "proved",
+        upgradable_to_l3: false,
+        ir_only: false,
+        target_symbol: "silverfire_ct_select_u64_sound",
+        solver_name: "lean",
+        axioms_audit: live_lean_ax,
+        receipt: live_lean_rec,
+      },
+      {
+        evidence_level: L2,
+        expected_outcome: "proved",
+        upgradable_to_l3: false,
+        ir_only: true,
+        target_symbol: "rust_ct_select_u64",
+        solver_name: "z3",
+        axioms_audit: "",
+        receipt: live_rs_rec,
+      },
+    ],
+    negative_controls: [
+      {
+        evidence_level: L2,
+        expected_outcome: "refuted",
+        upgradable_to_l3: false,
+        ir_only: false,
+        target_symbol: "silverfire_ct_select_broken_mask_neg",
+        solver_name: "lean",
+        axioms_audit: "missing",
+        receipt: live_neg_lean_rec,
+      },
+      {
+        evidence_level: L2,
+        expected_outcome: "refuted",
+        upgradable_to_l3: false,
+        ir_only: true,
+        target_symbol: "rust_broken_syntax",
+        solver_name: "z3",
+        axioms_audit: "",
+        receipt: {
+          obligation_id: "NEG-RS-SYNTAX",
+          backend: LlvmCtSmt,
+          status: Refuted("rustc failed: syntax error"),
+          target_path: broken_rs_rel,
+          target_sha256: h_broken_rs,
+          solver_version: live_rs_rec.solver_version,
+          property_kind: "llvm_ir_relational_ct_negative_control",
+          counterexample_summary: "rustc failed: syntax error",
+          timestamp_utc: "2026-12-17T00:00:00Z",
+        },
+      },
+    ],
+    external_backend_probes: [],
+  }
+  let forged_syntax_json = forged_syntax_bundle.to_canonical_json()
+  assert_true(
+    verify_receipt_bundle_on_disk_with_manifest(
+      forged_syntax_json,
+      syntax_neg_manifest,
+      scratch_root,
+    )
+    is Ok(_),
+  )
+  match verify_and_replay_bundle(forged_syntax_json, syntax_neg_manifest, scratch_root, paths) {
+    Ok(_) => fail("verify_and_replay_bundle MUST reject non-compiling Rust negative control")
+    Err(e) => {
+      if !str_contains(e, "NEG-RS-SYNTAX") || !str_contains(e, "unsupported") {
+        fail("expected replay failure on NEG-RS-SYNTAX with unsupported, got: \{e}")
+      }
+    }
+  }
+
+  // 3. FIX-2: `.rs` file using `include!("inc.rs")`, `include_str!`, `mod inc;`, or `#[path = ...]`
+  //    MUST fail closed as Unsupported (NEVER Proved) EVEN WHEN `inc.rs` exists beside it!
+  let inc_rel = "inc.rs"
+  let inc_src =
+    #|#[unsafe(no_mangle)]
+    #|pub extern "C" fn from_include(mask: u64, a: u64, b: u64) -> u64 {
+    #|    let c = mask & 1u64;
+    #|    let m = 0u64.wrapping_sub(c);
+    #|    b ^ (m & (a ^ b))
+    #|}
+    #|
+  let root_inc_rel = "root_include.rs"
+  let root_inc_src = "include!(\"inc.rs\");\n"
+  let root_inc_str_rel = "root_include_str.rs"
+  let root_inc_str_src =
+    #|pub const RAW: &str = include_str!("inc.rs");
+    #|#[unsafe(no_mangle)]
+    #|pub extern "C" fn rust_ok(x: u64) -> u64 { x }
+    #|
+  let root_mod_rel = "root_mod.rs"
+  let root_mod_src = "pub mod inc;\n"
+  let root_path_rel = "root_path_attr.rs"
+  let root_path_src = "#[path = \"inc.rs\"]\npub mod inc_alias;\n"
+
+  assert_true(write_text_file_host("\{scratch_root}/\{inc_rel}", inc_src) is Ok(_))
+  assert_true(write_text_file_host("\{scratch_root}/\{root_inc_rel}", root_inc_src) is Ok(_))
+  assert_true(write_text_file_host("\{scratch_root}/\{root_inc_str_rel}", root_inc_str_src) is Ok(_))
+  assert_true(write_text_file_host("\{scratch_root}/\{root_mod_rel}", root_mod_src) is Ok(_))
+  assert_true(write_text_file_host("\{scratch_root}/\{root_path_rel}", root_path_src) is Ok(_))
+
+  let h_root_inc = match sha256_file_host("\{scratch_root}/\{root_inc_rel}") {
+    Ok(h) => h
+    Err(e) => fail(e)
+  }
+  let r_inc = run_llvm_ct_file_verification(
+    "FIX2-INCLUDE",
+    root_inc_rel,
+    scratch_root,
+    "from_include",
+    [0, 1, 2],
+    "llvm_ir_relational_ct_kernel_model",
+    "z3",
+    paths,
+  )
+  assert_true(r_inc.status is Unsupported(_))
+  assert_eq(r_inc.target_sha256, h_root_inc)
+  assert_true(verify_impl_proof_receipt(r_inc, h_root_inc) is Err(_))
+
+  let r_inc_str = run_llvm_ct_file_verification(
+    "FIX2-INCLUDE-STR",
+    root_inc_str_rel,
+    scratch_root,
+    "rust_ok",
+    [0],
+    "llvm_ir_relational_ct_kernel_model",
+    "z3",
+    paths,
+  )
+  assert_true(r_inc_str.status is Unsupported(_))
+
+  let r_mod = run_llvm_ct_file_verification(
+    "FIX2-OUTLINE-MOD",
+    root_mod_rel,
+    scratch_root,
+    "from_include",
+    [0, 1, 2],
+    "llvm_ir_relational_ct_kernel_model",
+    "z3",
+    paths,
+  )
+  assert_true(r_mod.status is Unsupported(_))
+
+  let r_path = run_llvm_ct_file_verification(
+    "FIX2-PATH-ATTR",
+    root_path_rel,
+    scratch_root,
+    "from_include",
+    [0, 1, 2],
+    "llvm_ir_relational_ct_kernel_model",
+    "z3",
+    paths,
+  )
+  assert_true(r_path.status is Unsupported(_))
+
+  remove_file_best_effort("\{scratch_root}/\{broken_rs_rel}")
+  remove_file_best_effort("\{scratch_root}/\{ok_lean_rel}")
+  remove_file_best_effort("\{scratch_root}/\{neg_lean_rel}")
+  remove_file_best_effort("\{scratch_root}/\{ok_rs_rel}")
+  remove_file_best_effort("\{scratch_root}/\{prod_rel}")
+  remove_file_best_effort("\{scratch_root}/\{inc_rel}")
+  remove_file_best_effort("\{scratch_root}/\{root_inc_rel}")
+  remove_file_best_effort("\{scratch_root}/\{root_inc_str_rel}")
+  remove_file_best_effort("\{scratch_root}/\{root_mod_rel}")
+  remove_file_best_effort("\{scratch_root}/\{root_path_rel}")
+  cleanup_empty_work_dir(scratch_root)
+  cleanup_empty_work_dir(paths.work_dir)
+}
+
+///|
+test "FIX-2 R2: compiler-enforced rustc dep-info closure blocks alias, macro, r#include, and env! bypasses" {
+  // 1. Direct unit checks on `verify_rustc_dep_info` parser (escaped spaces, empty deps, env-dep, extra files)
+  let sp_dir = "/tmp/my dir/iso"
+  let sp_rs = "\{sp_dir}/kernel.rs"
+  let sp_ll = "\{sp_dir}/fb_ct_kernel.ll"
+  let sp_d = "\{sp_dir}/fb_ct_kernel.d"
+  let dep_ok_spaces =
+    #|/tmp/my\ dir/iso/fb_ct_kernel.d: /tmp/my\ dir/iso/kernel.rs
+    #|
+    #|/tmp/my\ dir/iso/fb_ct_kernel.ll: /tmp/my\ dir/iso/kernel.rs
+    #|
+    #|/tmp/my\ dir/iso/kernel.rs:
+    #|
+  assert_true(verify_rustc_dep_info(dep_ok_spaces, sp_rs, sp_ll, sp_d) is Ok(_))
+  assert_true(verify_rustc_dep_info("", sp_rs, sp_ll, sp_d) is Err(_))
+  assert_true(
+    verify_rustc_dep_info(
+      dep_ok_spaces + "\n# env-dep:PATH=/usr/bin\n",
+      sp_rs,
+      sp_ll,
+      sp_d,
+    )
+    is Err(_),
+  )
+  assert_true(
+    verify_rustc_dep_info(
+      "/tmp/my\\ dir/iso/fb_ct_kernel.d: /tmp/my\\ dir/iso/kernel.rs /abs/outside.rs\n/tmp/my\\ dir/iso/fb_ct_kernel.ll: /tmp/my\\ dir/iso/kernel.rs\n",
+      sp_rs,
+      sp_ll,
+      sp_d,
+    )
+    is Err(_),
+  )
+  assert_true(
+    verify_rustc_dep_info(
+      "/tmp/my\\ dir/iso/fb_ct_kernel.d: \n/tmp/my\\ dir/iso/fb_ct_kernel.ll: /tmp/my\\ dir/iso/kernel.rs\n",
+      sp_rs,
+      sp_ll,
+      sp_d,
+    )
+    is Err(_),
+  )
+
+  let paths = live_test_paths()
+  let rustc_ok = match resolve_rustc_invocation() {
+    Ok(_) => true
+    Err(e) => {
+      if live_require_all_provers() {
+        fail("SELUNE_REQUIRE_ALL_PROVERS=1 set, but rustc unavailable: \{e}")
+      }
+      println("[SKIP] FIX-2 R2 dep-info live test: \{e}")
+      false
+    }
+  }
+  if !rustc_ok {
+    return
+  }
+  let z3_bin = resolve_smt_binary("z3", paths)
+  if !is_tool_available(z3_bin) {
+    if live_require_all_provers() {
+      fail("SELUNE_REQUIRE_ALL_PROVERS=1 set, but z3 unavailable")
+    }
+    println("[SKIP] FIX-2 R2 dep-info live test: z3 unavailable")
+    return
+  }
+
+  let scratch_root = default_work_dir("fb-rust-fix2-r2")
+  match ensure_work_dir(scratch_root) {
+    Ok(_) => ()
+    Err(e) => fail("failed to create fix2-r2 scratch dir: \{e}")
+  }
+
+  // Real outside `.rs` file at an absolute path defining a valid CT-clean kernel
+  let outside_abs = "\{scratch_root}/outside_abs_kernel.rs"
+  let outside_src =
+    #|#[unsafe(no_mangle)]
+    #|pub extern "C" fn from_outside(mask: u64, a: u64, b: u64) -> u64 {
+    #|    let c = mask & 1u64;
+    #|    let m = 0u64.wrapping_sub(c);
+    #|    b ^ (m & (a ^ b))
+    #|}
+    #|
+  assert_true(write_text_file_host(outside_abs, outside_src) is Ok(_))
+
+  let cases : Array[(String, String, String, String)] = [
+    (
+      "FIX2-R2-ALIAS",
+      "bypass_alias.rs",
+      "from_outside",
+      "use core::include as inc;\ninc!(\"\{outside_abs}\");\n",
+    ),
+    (
+      "FIX2-R2-MACRO",
+      "bypass_macro.rs",
+      "from_outside",
+      "macro_rules! m { ($x:ident) => { $x!(\"\{outside_abs}\"); }; }\nm!(include);\n",
+    ),
+    (
+      "FIX2-R2-RAW-IDENT",
+      "bypass_raw_include.rs",
+      "from_outside",
+      "r#include!(\"\{outside_abs}\");\n",
+    ),
+    (
+      "FIX2-R2-ENV",
+      "bypass_env.rs",
+      "rust_env_kernel",
+      "pub const X: &str = env!(\"PATH\");\n#[unsafe(no_mangle)]\npub extern \"C\" fn rust_env_kernel(x: u64) -> u64 { x }\n",
+    ),
+  ]
+
+  for item in cases {
+    let (oid, rel_file, fn_name, src) = item
+    let full_path = "\{scratch_root}/\{rel_file}"
+    assert_true(write_text_file_host(full_path, src) is Ok(_))
+    let expected_sha = match sha256_file_host(full_path) {
+      Ok(h) => h
+      Err(e) => fail(e)
+    }
+
+    // A. Full end-to-end runner MUST return `Unsupported` (NEVER `Proved` or `Refuted`)
+    let rec = run_llvm_ct_file_verification(
+      oid,
+      rel_file,
+      scratch_root,
+      fn_name,
+      [0],
+      "llvm_ir_relational_ct_kernel_model",
+      "z3",
+      paths,
+    )
+    assert_true(rec.status is Unsupported(_))
+    assert_eq(rec.target_sha256, expected_sha)
+    assert_true(verify_impl_proof_receipt(rec, expected_sha) is Err(_))
+
+    // B. Compiler-level `dep-info` gate ALONE (bypassing the textual pre-filter!)
+    //    MUST ALSO reject every bypass via `rustc --emit=llvm-ir,dep-info`!
+    let expected_reason = if oid == "FIX2-R2-ENV" {
+      "ambient environment dependency"
+    } else {
+      "outside single hashed source"
+    }
+    match compile_rust_bytes_via_rustc_checked(@utf8.encode(src), oid, paths) {
+      Ok(_) =>
+        fail(
+          "compiler dep-info closure MUST reject `\{oid}` even without textual pre-filter",
+        )
+      Err(msg) =>
+        assert_true(
+          str_contains(msg, expected_reason),
+          msg="expected dep-info reason `\{expected_reason}` for `\{oid}`, got: \{msg}",
+        )
+    }
+
+    remove_file_best_effort(full_path)
+  }
+
+  remove_file_best_effort(outside_abs)
+  cleanup_empty_work_dir(scratch_root)
   cleanup_empty_work_dir(paths.work_dir)
 }
