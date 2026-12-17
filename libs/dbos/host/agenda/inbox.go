@@ -36,14 +36,38 @@ func watchBatchKey(t time.Time, msgs []string, offsets map[string]int64) string 
 	return hash(b.String())
 }
 
+func legacyChunkSig(b watchBatch, chunk int, rendered string) string {
+	return fmt.Sprintf("%s:%d:%s", watchBatchKey(b.Time, b.Messages, b.Offsets), chunk, hash(rendered))
+}
+
+func (s *Service) claimLegacyConfirmation(legacyKey, sig string) error {
+	res, err := s.state.Exec(
+		`INSERT INTO legacy_claims(key,batch_sig,ts) VALUES(?,?,?)
+ ON CONFLICT(key) DO UPDATE SET key=excluded.key WHERE batch_sig=excluded.batch_sig`,
+		legacyKey, sig, stamp(time.Now()),
+	)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return fmt.Errorf("%w: legacy watch key %s already settled for another batch", errHeld, legacyKey)
+	}
+	return nil
+}
+
 // deliverWatchChunk delivers chunk `chunk` of a persisted watch batch.
 // New batches carry a persisted BatchKey so retries reuse the exact key while
 // repeated observations at later timestamps or offsets receive distinct keys.
 // Pre-rollout legacy batches (BatchKey == "") distinguish:
 //   - a prior pinned inbox deposit with the same recipient (idempotent if body
 //     matches, or a distinct watch:legacy key if the rendered timestamp differs),
-//   - a legacy terminal delivery confirmed via markSent/reconcile (recorded in
-//     legacy_confirmed -> settled with zero new inbox rows),
+//   - a legacy terminal delivery confirmed via markSent/reconcile (bound 1-to-1
+//     to one durable batch+chunk via legacy_claims so a single confirmation can
+//     never silently clear a second distinct observation),
 //   - an opaque legacy sent row without inbox or confirmation evidence (held
 //     for explicit reconciliation, never silently minting a new key),
 //   - recipient conflicts and database errors (returned directly).
@@ -56,6 +80,7 @@ func (s *Service) deliverWatchChunk(a Agenda, b watchBatch, chunk int, body, ren
 	if !a.pinnedInbox() {
 		return s.deliver(a, legacyKey, rendered)
 	}
+	sig := legacyChunkSig(b, chunk, rendered)
 	var status string
 	err := s.state.QueryRow("SELECT status FROM sent WHERE key=?", legacyKey).Scan(&status)
 	if err == sql.ErrNoRows {
@@ -66,7 +91,19 @@ func (s *Service) deliverWatchChunk(a Agenda, b watchBatch, chunk int, body, ren
 		return err
 	}
 	if status == "sending" || status == "failed" {
-		return s.deliver(a, legacyKey, rendered)
+		if err := s.deliver(a, legacyKey, rendered); err != nil {
+			return err
+		}
+		// If deliver settled a legacy terminal send via observed->markSent,
+		// bind that single confirmation to this exact batch and chunk so a
+		// later queued legacy batch with the same body cannot reuse it.
+		var confirmedTS string
+		if qerr := s.state.QueryRow("SELECT ts FROM legacy_confirmed WHERE key=?", legacyKey).Scan(&confirmedTS); qerr == nil {
+			return s.claimLegacyConfirmation(legacyKey, sig)
+		} else if qerr != sql.ErrNoRows {
+			return qerr
+		}
+		return nil
 	}
 	if status != "sent" {
 		return errors.New("unknown delivery status")
@@ -92,7 +129,7 @@ func (s *Service) deliverWatchChunk(a Agenda, b watchBatch, chunk int, body, ren
 	var confirmedTS string
 	err = s.state.QueryRow("SELECT ts FROM legacy_confirmed WHERE key=?", legacyKey).Scan(&confirmedTS)
 	if err == nil {
-		return nil
+		return s.claimLegacyConfirmation(legacyKey, sig)
 	}
 	if err != sql.ErrNoRows {
 		return err

@@ -469,4 +469,67 @@ func TestPinnedLegacyWatchConfirmationAndControls(t *testing.T) {
 			t.Fatalf("want sent=1 inbox=0 pending=0, got sent=%d inbox=%d pending=%d", sentCount, inboxCount, pendingCount)
 		}
 	})
+
+	// Two distinct same-body pre-rollout batches with only ONE terminal confirmation must settle ONLY
+	// the first batch and HOLD the second without advancing past it — including on retry after the first
+	// row is removed (Astra R4).
+	t.Run("two_legacy_batches_one_confirmation", func(t *testing.T) {
+		s, a, _ := pinnedFixture(t, nil)
+		body := "ch/log: READY status"
+		key := "watch:" + hash(body)
+		ts := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+		save := func(b watchBatch) {
+			raw, err := json.Marshal(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = s.state.Exec("INSERT INTO pending_watch(data) VALUES(?)", raw); err != nil {
+				t.Fatal(err)
+			}
+		}
+		save(watchBatch{Lead: a.Lead, Time: ts, Messages: []string{body}, Offsets: map[string]int64{a.Log: 13}})
+		save(watchBatch{Lead: a.Lead, Time: ts.Add(time.Minute), Messages: []string{body}, Offsets: map[string]int64{a.Log: 26}})
+		if _, err := s.state.Exec("INSERT INTO sent VALUES(?,?,?)", key, "sending", stamp(ts)); err != nil {
+			t.Fatal(err)
+		}
+		orig := s.herdr
+		s.herdr = func(args ...string) (string, error) {
+			if len(args) > 0 && args[0] == "agent" {
+				return "❯ " + deliveryMarker(key) + "lane signals at 12:00Z (observations only): " + body, nil
+			}
+			return orig(args...)
+		}
+		if err := s.reconcile(a); err != nil {
+			t.Fatal(err)
+		}
+		// Pass 1: settles first batch (offset 13), holds second batch (offset must NOT advance to 26).
+		err1 := s.scan(a, ts.Add(2*time.Minute))
+		if !errors.Is(err1, errHeld) {
+			t.Fatalf("pass 1: expected errHeld for second legacy batch, got %v", err1)
+		}
+		var pending, inbox, pos int
+		if err := s.state.QueryRow(
+			"SELECT (SELECT count(*) FROM pending_watch),(SELECT count(*) FROM lead_inbox),coalesce((SELECT pos FROM offsets WHERE path=?),0)",
+			a.Log,
+		).Scan(&pending, &inbox, &pos); err != nil {
+			t.Fatal(err)
+		}
+		if pending != 1 || inbox != 0 || pos != 13 {
+			t.Fatalf("pass 1: want pending=1 inbox=0 pos=13, got pending=%d inbox=%d pos=%d", pending, inbox, pos)
+		}
+		// Pass 2 (after first row is removed): second batch MUST STILL be held without advancing past 13.
+		err2 := s.scan(a, ts.Add(3*time.Minute))
+		if !errors.Is(err2, errHeld) {
+			t.Fatalf("pass 2: expected errHeld to persist for second legacy batch, got %v", err2)
+		}
+		if err := s.state.QueryRow(
+			"SELECT (SELECT count(*) FROM pending_watch),(SELECT count(*) FROM lead_inbox),coalesce((SELECT pos FROM offsets WHERE path=?),0)",
+			a.Log,
+		).Scan(&pending, &inbox, &pos); err != nil {
+			t.Fatal(err)
+		}
+		if pending != 1 || inbox != 0 || pos != 13 {
+			t.Fatalf("pass 2: want pending=1 inbox=0 pos=13, got pending=%d inbox=%d pos=%d", pending, inbox, pos)
+		}
+	})
 }

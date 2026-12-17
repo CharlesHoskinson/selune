@@ -1594,6 +1594,11 @@ test "FIX-2 R2: compiler-enforced rustc dep-info closure blocks alias, macro, r#
 
     // B. Compiler-level `dep-info` gate ALONE (bypassing the textual pre-filter!)
     //    MUST ALSO reject every bypass via `rustc --emit=llvm-ir,dep-info`!
+    let expected_reason = if oid == "FIX2-R2-ENV" {
+      "ambient environment dependency"
+    } else {
+      "outside single hashed source"
+    }
     match compile_rust_bytes_via_rustc_checked(@utf8.encode(src), oid, paths) {
       Ok(_) =>
         fail(
@@ -1601,8 +1606,8 @@ test "FIX-2 R2: compiler-enforced rustc dep-info closure blocks alias, macro, r#
         )
       Err(msg) =>
         assert_true(
-          str_contains(msg, "rustc dep-info"),
-          msg="expected dep-info rejection (not compile error) for `\{oid}`, got: \{msg}",
+          str_contains(msg, expected_reason),
+          msg="expected dep-info reason `\{expected_reason}` for `\{oid}`, got: \{msg}",
         )
     }
 
