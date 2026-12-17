@@ -218,6 +218,16 @@ fn write_text_file(path : String, content : String) -> Result[Unit, String] {
 }
 
 ///|
+fn write_bytes_file(path : String, data : Bytes) -> Result[Unit, String] {
+  let pb = @utf8.encode(path)
+  if c_fb_write_file(pb, pb.length(), data, data.length()) == 0 {
+    Ok(())
+  } else {
+    Err("failed to write file: \{path}")
+  }
+}
+
+///|
 fn read_bytes_file(path : String) -> Result[Bytes, String] {
   let pb = @utf8.encode(path)
   let cap = 1048576
@@ -507,6 +517,15 @@ pub fn refresh_manifest_production_pins_on_disk(
 }
 
 ///|
+fn is_real_llvm_ct_refutation_summary(summary : String) -> Bool {
+  str_contains(summary, "static=[") ||
+  str_contains(summary, "smt=[sat") ||
+  str_contains(summary, "secret_dependent_branch") ||
+  str_contains(summary, "secret_dependent_memory_address") ||
+  str_contains(summary, "variable_time_division")
+}
+
+///|
 /// Full fail-closed verification + LIVE PROOF REPLAY (`SOL-07`, `CAG-34/36`).
 /// 1. Verifies JSON schema, real on-disk SHA-256 of every target, honest L2/L3
 ///    lattice, and exact 1-to-1 independent `ReleaseManifest` pinning.
@@ -615,7 +634,7 @@ pub fn verify_and_replay_bundle(
         replayed = replayed + 1
       }
       LlvmCtSmt => {
-        let rec = run_c_file_ct_verification(
+        let rec = run_llvm_ct_file_verification(
           ob.obligation_id,
           ob.target_path,
           repo_root,
@@ -629,6 +648,12 @@ pub fn verify_and_replay_bundle(
           cleanup_empty_work_dir(effective_paths.work_dir)
           return Err(
             "live replay FAILED for positive LLVM-IR CT obligation `\{ob.obligation_id}` (\{ob.solver}): \{rec.status.canonical_tag()} (\{rec.status.detail()})",
+          )
+        }
+        if rec.target_sha256 != ob.expected_target_sha256 {
+          cleanup_empty_work_dir(effective_paths.work_dir)
+          return Err(
+            "live replay SHA-256 mismatch for `\{ob.obligation_id}`: got `\{rec.target_sha256}`, expected `\{ob.expected_target_sha256}`",
           )
         }
         replayed = replayed + 1
@@ -664,7 +689,7 @@ pub fn verify_and_replay_bundle(
         replayed = replayed + 1
       }
       LlvmCtSmt => {
-        let rec = run_c_file_ct_verification(
+        let rec = run_llvm_ct_file_verification(
           nc.obligation_id,
           nc.target_path,
           repo_root,
@@ -674,10 +699,18 @@ pub fn verify_and_replay_bundle(
           nc.solver,
           effective_paths,
         )
-        if !(rec.status is Refuted(_)) || is_blank_string(rec.counterexample_summary) {
+        if !(rec.status is Refuted(_)) ||
+          is_blank_string(rec.counterexample_summary) ||
+          !is_real_llvm_ct_refutation_summary(rec.counterexample_summary) {
           cleanup_empty_work_dir(effective_paths.work_dir)
           return Err(
-            "live replay FAILED for negative LLVM-IR CT control `\{nc.obligation_id}` (\{nc.solver}): expected Refuted with counterexample, got \{rec.status.canonical_tag()}",
+            "live replay FAILED for negative LLVM-IR CT control `\{nc.obligation_id}` (\{nc.solver}): expected Refuted with real LLVM-IR CT analyzer/SMT counterexample, got \{rec.status.canonical_tag()} (\{rec.counterexample_summary})",
+          )
+        }
+        if rec.target_sha256 != nc.expected_target_sha256 {
+          cleanup_empty_work_dir(effective_paths.work_dir)
+          return Err(
+            "live replay SHA-256 mismatch for negative control `\{nc.obligation_id}`: got `\{rec.target_sha256}`, expected `\{nc.expected_target_sha256}`",
           )
         }
         replayed = replayed + 1
@@ -1301,6 +1334,508 @@ pub fn compile_c_to_llvm_ir(
 }
 
 ///|
+fn probe_argv_version(
+  prefix : Array[String],
+  timeout_ms : Int64,
+) -> Result[String, String] {
+  if prefix.length() == 0 {
+    return Err("empty command prefix")
+  }
+  if !is_tool_available(prefix[0]) {
+    return Err("tool not found or not executable: \{prefix[0]}")
+  }
+  let argv : Array[String] = []
+  for a in prefix {
+    argv.push(a)
+  }
+  argv.push("--version")
+  match exec_subproc(argv, timeout_ms) {
+    Err(e) => Err(e)
+    Ok(res) => {
+      if res.timed_out {
+        return Err("version probe timed out for \{prefix[0]}")
+      }
+      if res.exec_errno != 0 {
+        return Err("exec failed for \{prefix[0]} (errno=\{res.exec_errno})")
+      }
+      if res.exit_code != 0 {
+        let diag = first_non_empty_line(
+          if res.stderr.length() > 0 { res.stderr } else { res.stdout },
+        )
+        return Err("\{prefix[0]} --version exited \{res.exit_code}: \{diag}")
+      }
+      let line = first_non_empty_line(
+        if res.stdout.length() > 0 { res.stdout } else { res.stderr },
+      )
+      if line.length() > 0 {
+        Ok(line)
+      } else {
+        Err("tool \{prefix[0]} returned empty version output")
+      }
+    }
+  }
+}
+
+///|
+/// Resolve a working `rustc` command prefix + display label + version string.
+/// Priority:
+///   1. `RUSTC` env override (strict: fails closed if set and unavailable),
+///   2. `rustc` on `PATH` (or `$HOME/.cargo/bin/rustc`),
+///   3. `rustup run 1.99.1 rustc` when available.
+fn resolve_rustc_invocation() -> Result[(Array[String], String, String), String] {
+  let env_rustc = fb_host_getenv("RUSTC")
+  if !is_blank_string(env_rustc) {
+    let prefix = [env_rustc]
+    return match probe_argv_version(prefix, 5000L) {
+      Ok(ver) => Ok((prefix, env_rustc, ver))
+      Err(e) => Err("RUSTC env override `\{env_rustc}` unavailable: \{e}")
+    }
+  }
+  let direct_cands : Array[String] = ["rustc"]
+  let home = fb_host_getenv("HOME")
+  if home.length() > 0 {
+    direct_cands.push(join_repo_path(home, ".cargo/bin/rustc"))
+  }
+  for cand in direct_cands {
+    if is_tool_available(cand) {
+      let prefix = [cand]
+      match probe_argv_version(prefix, 5000L) {
+        Ok(ver) => return Ok((prefix, cand, ver))
+        Err(_) => ()
+      }
+    }
+  }
+  let rustup_cands : Array[String] = ["rustup"]
+  if home.length() > 0 {
+    rustup_cands.push(join_repo_path(home, ".cargo/bin/rustup"))
+  }
+  for rbin in rustup_cands {
+    if is_tool_available(rbin) {
+      let prefix = [rbin, "run", "1.99.1", "rustc"]
+      match probe_argv_version(prefix, 5000L) {
+        Ok(ver) => return Ok((prefix, "\{rbin} run 1.99.1 rustc", ver))
+        Err(_) => ()
+      }
+    }
+  }
+  Err("rustc unavailable on PATH, ~/.cargo/bin/rustc, and `rustup run 1.99.1 rustc`")
+}
+
+///|
+fn fb_rs_is_ident_start(c : Int) -> Bool {
+  (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+}
+
+///|
+fn fb_rs_is_ident_char(c : Int) -> Bool {
+  fb_rs_is_ident_start(c) || (c >= 48 && c <= 57)
+}
+
+///|
+fn fb_rs_is_ws(c : Int) -> Bool {
+  c == 32 || c == 9 || c == 10 || c == 13
+}
+
+///|
+fn fb_rs_strip_comments_and_strings(content : String) -> String {
+  let n = content.length()
+  let sb = StringBuilder(capacity=n)
+  let mut i = 0
+  while i < n {
+    let c = content.code_unit_at(i).to_int()
+    if c == 10 {
+      sb.write_char('\n')
+      i = i + 1
+      continue
+    }
+    // Line comment `//...`
+    if c == 47 && i + 1 < n && content.code_unit_at(i + 1).to_int() == 47 {
+      while i < n && content.code_unit_at(i).to_int() != 10 {
+        sb.write_char(' ')
+        i = i + 1
+      }
+      continue
+    }
+    // Nested block comment `/* ... */`
+    if c == 47 && i + 1 < n && content.code_unit_at(i + 1).to_int() == 42 {
+      let mut depth = 1
+      sb.write_char(' ')
+      sb.write_char(' ')
+      i = i + 2
+      while i < n && depth > 0 {
+        let cc = content.code_unit_at(i).to_int()
+        if cc == 47 && i + 1 < n && content.code_unit_at(i + 1).to_int() == 42 {
+          depth = depth + 1
+          sb.write_char(' ')
+          sb.write_char(' ')
+          i = i + 2
+        } else if cc == 42 && i + 1 < n && content.code_unit_at(i + 1).to_int() == 47 {
+          depth = depth - 1
+          sb.write_char(' ')
+          sb.write_char(' ')
+          i = i + 2
+        } else {
+          sb.write_char(if cc == 10 { '\n' } else { ' ' })
+          i = i + 1
+        }
+      }
+      continue
+    }
+    // Raw string literal: `r"..."`, `r#"..."#`, `br#"..."#`, `cr#"..."#`
+    if c == 114 || c == 98 || c == 99 {
+      let prev_ok = i == 0 || !fb_rs_is_ident_char(content.code_unit_at(i - 1).to_int())
+      if prev_ok {
+        let r_pos = if c == 114 {
+          i
+        } else if i + 1 < n && content.code_unit_at(i + 1).to_int() == 114 {
+          i + 1
+        } else {
+          -1
+        }
+        if r_pos >= 0 {
+          let mut k = r_pos + 1
+          let mut hashes = 0
+          while k < n && content.code_unit_at(k).to_int() == 35 {
+            k = k + 1
+            hashes = hashes + 1
+          }
+          if k < n && content.code_unit_at(k).to_int() == 34 {
+            while i <= k {
+              sb.write_char(' ')
+              i = i + 1
+            }
+            while i < n {
+              let cc = content.code_unit_at(i).to_int()
+              if cc == 34 {
+                let mut matched = i + hashes < n
+                if matched {
+                  for h = 1; h <= hashes; h = h + 1 {
+                    if content.code_unit_at(i + h).to_int() != 35 {
+                      matched = false
+                      break
+                    }
+                  }
+                }
+                if matched {
+                  for _h = 0; _h <= hashes; _h = _h + 1 {
+                    sb.write_char(' ')
+                  }
+                  i = i + 1 + hashes
+                  break
+                } else {
+                  sb.write_char(' ')
+                  i = i + 1
+                }
+              } else {
+                sb.write_char(if cc == 10 { '\n' } else { ' ' })
+                i = i + 1
+              }
+            }
+            continue
+          }
+        }
+      }
+    }
+    // Double-quoted string literal `"..."`
+    if c == 34 {
+      sb.write_char(' ')
+      i = i + 1
+      while i < n {
+        let cc = content.code_unit_at(i).to_int()
+        if cc == 92 && i + 1 < n {
+          sb.write_char(' ')
+          let nxt = content.code_unit_at(i + 1).to_int()
+          sb.write_char(if nxt == 10 { '\n' } else { ' ' })
+          i = i + 2
+        } else if cc == 34 {
+          sb.write_char(' ')
+          i = i + 1
+          break
+        } else {
+          sb.write_char(if cc == 10 { '\n' } else { ' ' })
+          i = i + 1
+        }
+      }
+      continue
+    }
+    // Char literal `'x'`, `'\n'`, `'\''`, preserving lifetimes `'a`
+    if c == 39 {
+      if i + 1 < n && content.code_unit_at(i + 1).to_int() == 92 {
+        sb.write_char(' ')
+        i = i + 1
+        while i < n {
+          let cc = content.code_unit_at(i).to_int()
+          if cc == 92 && i + 1 < n {
+            sb.write_char(' ')
+            let nxt = content.code_unit_at(i + 1).to_int()
+            sb.write_char(if nxt == 10 { '\n' } else { ' ' })
+            i = i + 2
+          } else if cc == 39 {
+            sb.write_char(' ')
+            i = i + 1
+            break
+          } else if cc == 10 {
+            sb.write_char('\n')
+            i = i + 1
+            break
+          } else {
+            sb.write_char(' ')
+            i = i + 1
+          }
+        }
+        continue
+      } else if i + 2 < n &&
+        content.code_unit_at(i + 1).to_int() != 10 &&
+        content.code_unit_at(i + 1).to_int() != 39 &&
+        content.code_unit_at(i + 2).to_int() == 39 {
+        sb.write_char(' ')
+        sb.write_char(' ')
+        sb.write_char(' ')
+        i = i + 3
+        continue
+      } else if i + 3 < n &&
+        content.code_unit_at(i + 1).to_int() >= 0xD800 &&
+        content.code_unit_at(i + 1).to_int() <= 0xDBFF &&
+        content.code_unit_at(i + 3).to_int() == 39 {
+        sb.write_char(' ')
+        sb.write_char(' ')
+        sb.write_char(' ')
+        sb.write_char(' ')
+        i = i + 4
+        continue
+      }
+    }
+    sb.write_char(Int::unsafe_to_char(c))
+    i = i + 1
+  }
+  sb.to_string()
+}
+
+///|
+fn fb_rs_skip_ws(s : String, start : Int, end : Int) -> Int {
+  let mut i = start
+  while i < end && fb_rs_is_ws(s.code_unit_at(i).to_int()) {
+    i = i + 1
+  }
+  i
+}
+
+///|
+fn fb_rs_read_ident(s : String, start : Int, end : Int) -> (String, Int) {
+  if start >= end || !fb_rs_is_ident_start(s.code_unit_at(start).to_int()) {
+    return ("", start)
+  }
+  let mut i = start + 1
+  while i < end && fb_rs_is_ident_char(s.code_unit_at(i).to_int()) {
+    i = i + 1
+  }
+  (substr_range(s, start, i), i)
+}
+
+///|
+/// Fail-closed check ensuring a single hashed `.rs` file cannot pull in unhashed
+/// external files via `include!`, `include_str!`, `include_bytes!`, `#[path ...]`,
+/// or out-of-line `mod <ident>;` declarations.
+fn check_rust_source_self_contained(rs_source : String) -> Result[Unit, String] {
+  let stripped = fb_rs_strip_comments_and_strings(rs_source)
+  let n = stripped.length()
+  let mut i = 0
+  while i < n {
+    let c = stripped.code_unit_at(i).to_int()
+    // Check outer/inner attributes `#[...]` / `#![...]` for `path`
+    if c == 35 {
+      let mut j = i + 1
+      if j < n && stripped.code_unit_at(j).to_int() == 33 {
+        j = j + 1
+      }
+      j = fb_rs_skip_ws(stripped, j, n)
+      if j < n && stripped.code_unit_at(j).to_int() == 91 {
+        let mut depth = 1
+        let mut k = j + 1
+        let first_attr = fb_rs_skip_ws(stripped, k, n)
+        let (first_w, _) = fb_rs_read_ident(stripped, first_attr, n)
+        if first_w == "path" {
+          return Err("disallowed Rust `#[path ...]` attribute breaks single-file hash binding")
+        }
+        while k < n && depth > 0 {
+          let cc = stripped.code_unit_at(k).to_int()
+          if cc == 91 {
+            depth = depth + 1
+            k = k + 1
+          } else if cc == 93 {
+            depth = depth - 1
+            k = k + 1
+          } else if fb_rs_is_ident_start(cc) {
+            let (aw, next_k) = fb_rs_read_ident(stripped, k, n)
+            if aw == "path" {
+              let eq_pos = fb_rs_skip_ws(stripped, next_k, n)
+              if eq_pos < n && stripped.code_unit_at(eq_pos).to_int() == 61 {
+                return Err("disallowed Rust `#[... path = ...]` attribute breaks single-file hash binding")
+              }
+            }
+            k = next_k
+          } else {
+            k = k + 1
+          }
+        }
+        i = k
+        continue
+      }
+      i = i + 1
+      continue
+    }
+    if fb_rs_is_ident_start(c) {
+      let prev_hash = i > 0 && stripped.code_unit_at(i - 1).to_int() == 35
+      let (w, next_i) = fb_rs_read_ident(stripped, i, n)
+      if !prev_hash &&
+        (w == "include" || w == "include_str" || w == "include_bytes") {
+        let bang_pos = fb_rs_skip_ws(stripped, next_i, n)
+        if bang_pos < n && stripped.code_unit_at(bang_pos).to_int() == 33 {
+          return Err(
+            "disallowed Rust external-file macro `\{w}!` breaks single-file hash binding",
+          )
+        }
+      } else if !prev_hash && w == "mod" {
+        let mut j = fb_rs_skip_ws(stripped, next_i, n)
+        let (m1, after_m1) = fb_rs_read_ident(stripped, j, n)
+        let (mod_name, after_name) = if m1 == "r" &&
+          after_m1 + 1 < n &&
+          stripped.code_unit_at(after_m1).to_int() == 35 &&
+          fb_rs_is_ident_start(stripped.code_unit_at(after_m1 + 1).to_int()) {
+          let (rw, arw) = fb_rs_read_ident(stripped, after_m1 + 1, n)
+          ("r#" + rw, arw)
+        } else {
+          (m1, after_m1)
+        }
+        j = fb_rs_skip_ws(stripped, after_name, n)
+        if mod_name.length() > 0 && j < n && stripped.code_unit_at(j).to_int() == 59 {
+          return Err(
+            "disallowed out-of-line Rust module `mod \{mod_name};` breaks single-file hash binding",
+          )
+        }
+      }
+      i = next_i
+      continue
+    }
+    i = i + 1
+  }
+  Ok(())
+}
+
+///|
+/// Compile exact pinned Rust source bytes inside a fresh isolated temp directory
+/// (zero sibling files) via
+/// `rustc --edition=2024 --crate-type=lib --emit=llvm-ir -C opt-level=2 -C target-feature=-avx2,-avx,-sse4.2`.
+/// Rejects `include!`, `include_str!`, `include_bytes!`, `#[path ...]`, and out-of-line `mod <ident>;`.
+fn compile_rust_bytes_to_llvm_ir(
+  rs_bytes : Bytes,
+  tag : String,
+  paths : ToolPaths,
+) -> Result[(String, String), String] {
+  let rs_text = @utf8.decode_lossy(rs_bytes[:])
+  match check_rust_source_self_contained(rs_text) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let paths = resolve_effective_paths(paths)
+  let (rustc_prefix, _, rustc_ver) = match resolve_rustc_invocation() {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let pid = c_fb_getpid()
+  let seq = next_temp_id()
+  let clean_tag = sanitize_filename_tag(tag)
+  let iso_dir = "\{paths.work_dir}/fb_rs_\{pid}_\{seq}_\{clean_tag}"
+  match ensure_work_dir(iso_dir) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let rs_path = "\{iso_dir}/kernel.rs"
+  let ll_path = "\{iso_dir}/kernel.ll"
+  match write_bytes_file(rs_path, rs_bytes) {
+    Err(e) => {
+      cleanup_empty_work_dir(iso_dir)
+      return Err(e)
+    }
+    Ok(_) => ()
+  }
+  let argv : Array[String] = []
+  for a in rustc_prefix {
+    argv.push(a)
+  }
+  argv.push("--edition=2024")
+  argv.push("--crate-type=lib")
+  argv.push("--crate-name=fb_ct_kernel")
+  argv.push("--emit=llvm-ir")
+  argv.push("-C")
+  argv.push("opt-level=2")
+  argv.push("-C")
+  argv.push("target-feature=-avx2,-avx,-sse4.2")
+  argv.push(rs_path)
+  argv.push("-o")
+  argv.push(ll_path)
+  let res = exec_subproc(argv, paths.timeout_ms)
+  remove_file_best_effort(rs_path)
+  match res {
+    Err(e) => {
+      remove_file_best_effort(ll_path)
+      cleanup_empty_work_dir(iso_dir)
+      Err(e)
+    }
+    Ok(out) => {
+      if out.timed_out {
+        remove_file_best_effort(ll_path)
+        cleanup_empty_work_dir(iso_dir)
+        return Err("rustc --emit=llvm-ir timed out")
+      }
+      if out.exit_code != 0 || out.exec_errno != 0 {
+        remove_file_best_effort(ll_path)
+        cleanup_empty_work_dir(iso_dir)
+        let diag = first_non_empty_line(
+          if out.stderr.length() > 0 { out.stderr } else { out.stdout },
+        )
+        return Err("rustc failed (exit=\{out.exit_code}): \{diag}")
+      }
+      let ir_res = read_text_file(ll_path)
+      remove_file_best_effort(ll_path)
+      cleanup_empty_work_dir(iso_dir)
+      match ir_res {
+        Ok(ir_text) => Ok((ir_text, "\{rustc_ver} (edition=2024)"))
+        Err(e) => Err(e)
+      }
+    }
+  }
+}
+
+///|
+/// Compile an on-disk Rust file via
+/// `rustc --edition=2024 --crate-type=lib --emit=llvm-ir -C opt-level=2 -C target-feature=-avx2,-avx,-sse4.2`.
+/// Reads bytes once and compiles inside a fresh isolated temp directory (no sibling files).
+/// Respects `RUSTC` env override, `rustc` on PATH, or `rustup run 1.99.1 rustc`.
+pub fn compile_rust_file_to_llvm_ir(
+  rs_file_path : String,
+  tag : String,
+  paths : ToolPaths,
+) -> Result[(String, String), String] {
+  let raw_bytes = match read_bytes_file(rs_file_path) {
+    Ok(b) => b
+    Err(e) => return Err("Rust source file unreadable: \{e}")
+  }
+  compile_rust_bytes_to_llvm_ir(raw_bytes, tag, paths)
+}
+
+///|
+/// Compile an in-memory Rust source string via
+/// `rustc --edition=2024 --crate-type=lib --emit=llvm-ir -C opt-level=2 -C target-feature=-avx2,-avx,-sse4.2`.
+pub fn compile_rust_to_llvm_ir(
+  rs_source : String,
+  tag : String,
+  paths : ToolPaths,
+) -> Result[(String, String), String] {
+  compile_rust_bytes_to_llvm_ir(@utf8.encode(rs_source), tag, paths)
+}
+
+///|
 fn resolve_smt_binary(solver_name : String, paths : ToolPaths) -> String {
   let eff = resolve_effective_paths(paths)
   if solver_name == "cvc5" {
@@ -1690,7 +2225,7 @@ pub fn run_c_file_ct_verification(
       {
         obligation_id,
         backend: LlvmCtSmt,
-        status: Refuted("C to LLVM-IR compilation failed: \{e}"),
+        status: Unsupported("C to LLVM-IR compilation failed: \{e}"),
         target_path,
         target_sha256: disk_sha,
         solver_version: paths.clang_bin,
@@ -1771,7 +2306,7 @@ pub fn run_c_ct_verification(
       {
         obligation_id,
         backend: LlvmCtSmt,
-        status: Refuted("C to LLVM-IR compilation failed: \{e}"),
+        status: Unsupported("C to LLVM-IR compilation failed: \{e}"),
         target_path,
         target_sha256: c_sha256,
         solver_version: paths.clang_bin,
@@ -1805,6 +2340,365 @@ pub fn run_c_ct_verification(
         counterexample_summary: ir_receipt.counterexample_summary,
         timestamp_utc: ir_receipt.timestamp_utc,
       }
+    }
+  }
+}
+
+///|
+/// End-to-end verification of a REAL on-disk `.ll` LLVM-IR file (`<repo_root>/<target_path>`)
+/// directly through our fail-closed LLVM-IR CT analyzer + live `Z3`/`cvc5`.
+/// Reads the file ONCE (zero TOCTOU gap) and binds `target_sha256` to those exact bytes.
+pub fn run_ll_file_ct_verification(
+  obligation_id : String,
+  target_path : String,
+  repo_root : String,
+  fn_name : String,
+  secret_param_indices : Array[Int],
+  property_kind : String,
+  solver_name : String,
+  paths : ToolPaths,
+) -> ImplProofReceipt {
+  let abs_path = join_repo_path(repo_root, target_path)
+  let ts = current_utc_timestamp()
+  let raw_bytes = match read_bytes_file(abs_path) {
+    Ok(b) => b
+    Err(e) =>
+      return {
+        obligation_id,
+        backend: LlvmCtSmt,
+        status: Unsupported("target LLVM-IR file unreadable: \{e}"),
+        target_path,
+        target_sha256: "",
+        solver_version: "",
+        property_kind,
+        counterexample_summary: e,
+        timestamp_utc: ts,
+      }
+  }
+  let disk_sha = sha256_bytes_hex(raw_bytes)
+  let solver_bin = resolve_smt_binary(solver_name, paths)
+  if !is_tool_available(solver_bin) {
+    return tool_unavailable_receipt(
+      obligation_id,
+      LlvmCtSmt,
+      target_path,
+      disk_sha,
+      property_kind,
+      "SMT solver `\{solver_name}` not available at \{solver_bin}",
+      ts,
+    )
+  }
+  let ir_text = @utf8.decode_lossy(raw_bytes[:])
+  let ir_receipt = run_llvm_ct_verification(
+    obligation_id,
+    ir_text,
+    target_path,
+    fn_name,
+    secret_param_indices,
+    solver_name,
+    paths,
+  )
+  {
+    obligation_id: ir_receipt.obligation_id,
+    backend: ir_receipt.backend,
+    status: ir_receipt.status,
+    target_path,
+    target_sha256: disk_sha,
+    solver_version: ir_receipt.solver_version,
+    property_kind,
+    counterexample_summary: ir_receipt.counterexample_summary,
+    timestamp_utc: ir_receipt.timestamp_utc,
+  }
+}
+
+///|
+/// End-to-end verification of a REAL on-disk Rust file (`<repo_root>/<target_path>`)
+/// through `rustc --edition=2024 --crate-type=lib --emit=llvm-ir -C opt-level=2 -C target-feature=-avx2,-avx,-sse4.2`
+/// + fail-closed LLVM-IR CT analyzer + live `Z3`/`cvc5`.
+/// Reads the file ONCE (zero TOCTOU gap), rejects external-file includes/modules,
+/// compiles those exact bytes inside a fresh isolated temp dir, and binds `target_sha256`.
+pub fn run_rust_file_ct_verification(
+  obligation_id : String,
+  target_path : String,
+  repo_root : String,
+  fn_name : String,
+  secret_param_indices : Array[Int],
+  property_kind : String,
+  solver_name : String,
+  paths : ToolPaths,
+) -> ImplProofReceipt {
+  let abs_path = join_repo_path(repo_root, target_path)
+  let ts = current_utc_timestamp()
+  let raw_bytes = match read_bytes_file(abs_path) {
+    Ok(b) => b
+    Err(e) =>
+      return {
+        obligation_id,
+        backend: LlvmCtSmt,
+        status: Unsupported("target Rust file unreadable: \{e}"),
+        target_path,
+        target_sha256: "",
+        solver_version: "",
+        property_kind,
+        counterexample_summary: e,
+        timestamp_utc: ts,
+      }
+  }
+  let disk_sha = sha256_bytes_hex(raw_bytes)
+  let rs_text = @utf8.decode_lossy(raw_bytes[:])
+  match check_rust_source_self_contained(rs_text) {
+    Err(reason) =>
+      return {
+        obligation_id,
+        backend: LlvmCtSmt,
+        status: Unsupported(reason),
+        target_path,
+        target_sha256: disk_sha,
+        solver_version: "",
+        property_kind,
+        counterexample_summary: reason,
+        timestamp_utc: ts,
+      }
+    Ok(_) => ()
+  }
+  let rustc_display = match resolve_rustc_invocation() {
+    Ok((_, disp, _)) => disp
+    Err(e) =>
+      return tool_unavailable_receipt(
+        obligation_id,
+        LlvmCtSmt,
+        target_path,
+        disk_sha,
+        property_kind,
+        e,
+        ts,
+      )
+  }
+  let solver_bin = resolve_smt_binary(solver_name, paths)
+  if !is_tool_available(solver_bin) {
+    return tool_unavailable_receipt(
+      obligation_id,
+      LlvmCtSmt,
+      target_path,
+      disk_sha,
+      property_kind,
+      "SMT solver `\{solver_name}` not available at \{solver_bin}",
+      ts,
+    )
+  }
+  match compile_rust_bytes_to_llvm_ir(raw_bytes, fn_name, paths) {
+    Err(e) =>
+      {
+        obligation_id,
+        backend: LlvmCtSmt,
+        status: Unsupported("Rust to LLVM-IR compilation failed: \{e}"),
+        target_path,
+        target_sha256: disk_sha,
+        solver_version: rustc_display,
+        property_kind,
+        counterexample_summary: e,
+        timestamp_utc: ts,
+      }
+    Ok((ir_text, rustc_ver)) => {
+      let ir_receipt = run_llvm_ct_verification(
+        obligation_id,
+        ir_text,
+        target_path,
+        fn_name,
+        secret_param_indices,
+        solver_name,
+        paths,
+      )
+      let combined_ver = if ir_receipt.solver_version.length() > 0 {
+        "\{rustc_ver} + \{ir_receipt.solver_version}"
+      } else {
+        ""
+      }
+      {
+        obligation_id: ir_receipt.obligation_id,
+        backend: ir_receipt.backend,
+        status: ir_receipt.status,
+        target_path,
+        target_sha256: disk_sha,
+        solver_version: combined_ver,
+        property_kind,
+        counterexample_summary: ir_receipt.counterexample_summary,
+        timestamp_utc: ir_receipt.timestamp_utc,
+      }
+    }
+  }
+}
+
+///|
+/// End-to-end in-memory Rust -> `rustc --edition=2024 --emit=llvm-ir -C opt-level=2` -> LLVM-IR CT
+/// + `z3`/`cvc5` helper (for self-contained unit tests; on-disk targets use
+/// `run_rust_file_ct_verification` or `run_llvm_ct_file_verification`).
+pub fn run_rust_ct_verification(
+  obligation_id : String,
+  rs_source : String,
+  target_path : String,
+  fn_name : String,
+  secret_param_indices : Array[Int],
+  solver_name : String,
+  paths : ToolPaths,
+) -> ImplProofReceipt {
+  let raw_bytes = @utf8.encode(rs_source)
+  let rs_sha256 = sha256_bytes_hex(raw_bytes)
+  let ts = current_utc_timestamp()
+  let property_kind = "llvm_ir_relational_ct_kernel_model"
+  match check_rust_source_self_contained(rs_source) {
+    Err(reason) =>
+      return {
+        obligation_id,
+        backend: LlvmCtSmt,
+        status: Unsupported(reason),
+        target_path,
+        target_sha256: rs_sha256,
+        solver_version: "",
+        property_kind,
+        counterexample_summary: reason,
+        timestamp_utc: ts,
+      }
+    Ok(_) => ()
+  }
+  let rustc_display = match resolve_rustc_invocation() {
+    Ok((_, disp, _)) => disp
+    Err(e) =>
+      return tool_unavailable_receipt(
+        obligation_id,
+        LlvmCtSmt,
+        target_path,
+        rs_sha256,
+        property_kind,
+        e,
+        ts,
+      )
+  }
+  let solver_bin = resolve_smt_binary(solver_name, paths)
+  if !is_tool_available(solver_bin) {
+    return tool_unavailable_receipt(
+      obligation_id,
+      LlvmCtSmt,
+      target_path,
+      rs_sha256,
+      property_kind,
+      "SMT solver `\{solver_name}` not available at \{solver_bin}",
+      ts,
+    )
+  }
+  match compile_rust_bytes_to_llvm_ir(raw_bytes, fn_name, paths) {
+    Err(e) =>
+      {
+        obligation_id,
+        backend: LlvmCtSmt,
+        status: Unsupported("Rust to LLVM-IR compilation failed: \{e}"),
+        target_path,
+        target_sha256: rs_sha256,
+        solver_version: rustc_display,
+        property_kind,
+        counterexample_summary: e,
+        timestamp_utc: ts,
+      }
+    Ok((ir_text, rustc_ver)) => {
+      let ir_receipt = run_llvm_ct_verification(
+        obligation_id,
+        ir_text,
+        target_path,
+        fn_name,
+        secret_param_indices,
+        solver_name,
+        paths,
+      )
+      let combined_ver = if ir_receipt.solver_version.length() > 0 {
+        "\{rustc_ver} + \{ir_receipt.solver_version}"
+      } else {
+        ""
+      }
+      {
+        obligation_id: ir_receipt.obligation_id,
+        backend: ir_receipt.backend,
+        status: ir_receipt.status,
+        target_path,
+        target_sha256: rs_sha256,
+        solver_version: combined_ver,
+        property_kind,
+        counterexample_summary: ir_receipt.counterexample_summary,
+        timestamp_utc: ir_receipt.timestamp_utc,
+      }
+    }
+  }
+}
+
+///|
+/// Unified on-disk dispatcher for the `llvm_ct_smt` lane supporting:
+///   - `.ll` pinned LLVM IR files directly,
+///   - `.rs` Rust sources via `rustc --crate-type=lib --emit=llvm-ir -C opt-level=2 -C target-feature=-avx2,-avx,-sse4.2`,
+///   - `.c` / `.h` / `.cc` / `.cpp` / `.i` C/C++ sources via `clang -O2 -S -emit-llvm`.
+/// Fails closed as `Unsupported` for any unrecognized file extension.
+pub fn run_llvm_ct_file_verification(
+  obligation_id : String,
+  target_path : String,
+  repo_root : String,
+  fn_name : String,
+  secret_param_indices : Array[Int],
+  property_kind : String,
+  solver_name : String,
+  paths : ToolPaths,
+) -> ImplProofReceipt {
+  if target_path.has_suffix(".ll") {
+    run_ll_file_ct_verification(
+      obligation_id,
+      target_path,
+      repo_root,
+      fn_name,
+      secret_param_indices,
+      property_kind,
+      solver_name,
+      paths,
+    )
+  } else if target_path.has_suffix(".rs") {
+    run_rust_file_ct_verification(
+      obligation_id,
+      target_path,
+      repo_root,
+      fn_name,
+      secret_param_indices,
+      property_kind,
+      solver_name,
+      paths,
+    )
+  } else if target_path.has_suffix(".c") ||
+    target_path.has_suffix(".h") ||
+    target_path.has_suffix(".cc") ||
+    target_path.has_suffix(".cpp") ||
+    target_path.has_suffix(".i") {
+    run_c_file_ct_verification(
+      obligation_id,
+      target_path,
+      repo_root,
+      fn_name,
+      secret_param_indices,
+      property_kind,
+      solver_name,
+      paths,
+    )
+  } else {
+    let abs_path = join_repo_path(repo_root, target_path)
+    let disk_sha = match sha256_file_host(abs_path) {
+      Ok(h) => h
+      Err(_) => ""
+    }
+    let reason = "unsupported target extension for llvm_ct_smt (expected .c, .rs, or .ll): \{target_path}"
+    {
+      obligation_id,
+      backend: LlvmCtSmt,
+      status: Unsupported(reason),
+      target_path,
+      target_sha256: disk_sha,
+      solver_version: "",
+      property_kind,
+      counterexample_summary: reason,
+      timestamp_utc: current_utc_timestamp(),
     }
   }
 }
@@ -1963,11 +2857,22 @@ fn probe_one_tool(
 }
 
 ///|
+fn probe_rustc_tool() -> ToolProbeRecord {
+  match resolve_rustc_invocation() {
+    Ok((_, disp, ver)) =>
+      { tool: "rustc", backend: LlvmCtSmt, binary: disp, available: true, version: ver }
+    Err(_) =>
+      { tool: "rustc", backend: LlvmCtSmt, binary: "rustc", available: false, version: "" }
+  }
+}
+
+///|
 pub fn probe_all_host_tools(paths : ToolPaths) -> Array[ToolProbeRecord] {
   let paths = resolve_effective_paths(paths)
   [
     probe_one_tool("lean", LeanBvDecide, paths.lean_bin, "lean", ["--version"]),
     probe_one_tool("clang", LlvmCtSmt, paths.clang_bin, "clang", ["--version"]),
+    probe_rustc_tool(),
     probe_one_tool("z3", LlvmCtSmt, paths.z3_bin, "z3", ["--version"]),
     probe_one_tool("cvc5", LlvmCtSmt, paths.cvc5_bin, "cvc5", ["--version"]),
     probe_one_tool("cbmc", Cbmc, paths.cbmc_bin, "cbmc", ["--version"]),

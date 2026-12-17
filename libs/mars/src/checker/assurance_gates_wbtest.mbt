@@ -484,3 +484,263 @@ test "C7: all 6 ledger mutations and bogus witness/drop IDs fail closed; clean l
   assert_false(r_md.ok)
   assert_true(ag_has_code(r_md.diagnostics, "MARS-E064"))
 }
+
+///|
+test "Bridge 1: Rust code_pin declaration extractor positive and negative controls" {
+  let rs_src =
+    #|// fn fake_line_comment() {}
+    #|/* outer /* nested fn fake_nested_comment() {} */ still comment struct FakeNested; */
+    #|pub const DOC_STR: &str = "pub fn fake_in_string() {} struct FakeStr;";
+    #|pub const RAW_STR: &str = r#"pub fn fake_in_raw() { let x = "nested"; } enum FakeRaw { A }"#;
+    #|pub const BYTE_RAW: &[u8] = br##"fn fake_in_braw() {} "# still inside"##;
+    #|pub static GLOBAL_TAG: u64 = 7;
+    #|pub static mut MUT_COUNTER: u64 = 0;
+    #|pub type LimbWord = u64;
+    #|pub mod inner_mod {
+    #|    pub fn mod_helper() -> u64 { 1 }
+    #|}
+    #|
+    #|pub trait RingOp {
+    #|    fn baz(&self) -> u64;
+    #|}
+    #|
+    #|#[derive(Clone, Copy)]
+    #|pub struct Foo {
+    #|    pub val: u64,
+    #|}
+    #|
+    #|pub struct Bar<F>(pub F);
+    #|pub enum ProofMode { Fast, Strict }
+    #|
+    #|pub(crate) const fn ct_mask_u64(x: u64) -> u64 {
+    #|    let brace_ch = '{';
+    #|    let _ = brace_ch;
+    #|    fn local_hidden_helper() -> u64 { 0 }
+    #|    x ^ local_hidden_helper()
+    #|}
+    #|
+    #|pub(super) async unsafe fn async_kernel<'a>(x: &'a u64) -> u64 {
+    #|    *x
+    #|}
+    #|
+    #|#[no_mangle]
+    #|pub(in crate::crypto) default unsafe extern "C" fn ffi_export_ct(a: u64) -> u64 {
+    #|    a
+    #|}
+    #|
+    #|impl Foo {
+    #|    pub fn bar(&self) -> u64 { self.val }
+    #|    pub const fn shared_step(&self) -> u64 { self.val }
+    #|}
+    #|
+    #|impl<F: Copy + Fn(u64) -> u64>
+    #|    RingOp for crate::field::Bar<F>
+    #|where
+    #|    F: Sized,
+    #|{
+    #|    fn baz(&self) -> u64 { 42 }
+    #|}
+    #|
+    #|impl<'a, F> Bar<F> {
+    #|    pub fn shared_step(&'a self) -> u64 { 99 }
+    #|}
+
+  // Positive: qualifiers, visibility prefixes, types, const/static/type/mod
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "ct_mask_u64"), Matched("ct_mask_u64"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "async_kernel"), Matched("async_kernel"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "ffi_export_ct"), Matched("ffi_export_ct"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "Foo"), Matched("Foo"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "Bar"), Matched("Bar"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "ProofMode"), Matched("ProofMode"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "RingOp"), Matched("RingOp"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "LimbWord"), Matched("LimbWord"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "DOC_STR"), Matched("DOC_STR"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "GLOBAL_TAG"), Matched("GLOBAL_TAG"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "MUT_COUNTER"), Matched("MUT_COUNTER"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "inner_mod"), Matched("inner_mod"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "inner_mod::mod_helper"), Matched("inner_mod::mod_helper"))
+
+  // Positive: impl Foo { pub fn bar } and impl<F> Trait for Bar<F> { fn baz }
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "Foo::bar"), Matched("Foo::bar"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "bar"), Matched("Foo::bar"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "Bar::baz"), Matched("Bar::baz"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "baz"), Matched("Bar::baz"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "Foo::shared_step"), Matched("Foo::shared_step"))
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "Bar::shared_step"), Matched("Bar::shared_step"))
+
+  // Negative: symbols only inside comments, nested block comments, strings, raw strings, or local fn bodies
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "fake_line_comment"), NotFound)
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "fake_nested_comment"), NotFound)
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "FakeNested"), NotFound)
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "fake_in_string"), NotFound)
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "FakeStr"), NotFound)
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "fake_in_raw"), NotFound)
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "FakeRaw"), NotFound)
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "fake_in_braw"), NotFound)
+  assert_eq(verify_source_symbol_in_file("src/field.rs", rs_src, "local_hidden_helper"), NotFound)
+
+  // Negative: ambiguous bare method across two impl blocks -> Ambiguous
+  match verify_source_symbol_in_file("src/field.rs", rs_src, "shared_step") {
+    Ambiguous(cands) => {
+      assert_eq(cands.length(), 2)
+      assert_true(cands.contains("Foo::shared_step"))
+      assert_true(cands.contains("Bar::shared_step"))
+    }
+    other => fail("expected Ambiguous for Rust bare shared_step, got: " + @debug.to_string(other))
+  }
+}
+
+///|
+test "Bridge 1: MARS checker enforces Rust code_pin MARS-E056 for comments and ambiguous methods" {
+  let sha_rs = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let rs_src =
+    #|// fn ghost_symbol() {}
+    #|pub const MSG: &str = "fn string_ghost() {}";
+    #|pub struct ImplA;
+    #|pub struct ImplB;
+    #|impl ImplA { pub fn eval(&self) -> u64 { 1 } }
+    #|impl ImplB { pub fn eval(&self) -> u64 { 2 } }
+  let base_ctx : CheckContext = {
+    ..CheckContext::empty(),
+    check_fresh: true,
+    file_digests: [{ path: "crates/zk/src/eval.rs", actual_sha256: sha_rs, exists: true }],
+    code_pin_files: [{ path: "crates/zk/src/eval.rs", exists: true, content: rs_src }],
+  }
+
+  // 1. Comment-only symbol -> MARS-E056
+  let m_comment =
+    $|mars 1.0
+    $|module RustBridgeTest version 1.0.0
+    $|requirement R1:
+    $|  status open
+    $|  scope implementation
+    $|  priority MUST
+    $|  code_pin "crates/zk/src/eval.rs" sha256 "\{sha_rs}" symbol "ghost_symbol"
+    $|  intent "reject comment symbol"
+    $|end
+  let r_comment = check_document(@syntax.parse_mars("rs_c.mars", m_comment), base_ctx)
+  assert_false(r_comment.ok)
+  assert_true(ag_has_code(r_comment.diagnostics, "MARS-E056"))
+
+  // 2. Ambiguous bare method `eval` across ImplA and ImplB -> MARS-E056
+  let m_ambig =
+    $|mars 1.0
+    $|module RustBridgeTest version 1.0.0
+    $|requirement R1:
+    $|  status open
+    $|  scope implementation
+    $|  priority MUST
+    $|  code_pin "crates/zk/src/eval.rs" sha256 "\{sha_rs}" symbol "eval"
+    $|  intent "reject ambiguous Rust method"
+    $|end
+  let r_ambig = check_document(@syntax.parse_mars("rs_a.mars", m_ambig), base_ctx)
+  assert_false(r_ambig.ok)
+  assert_true(ag_has_code(r_ambig.diagnostics, "MARS-E056"))
+  assert_true(ag_has_msg_substr(r_ambig.diagnostics, "ambiguous"))
+
+  // 3. Qualified `ImplA::eval` -> passes MARS-E056
+  let m_ok =
+    $|mars 1.0
+    $|module RustBridgeTest version 1.0.0
+    $|requirement R1:
+    $|  status open
+    $|  scope implementation
+    $|  priority MUST
+    $|  code_pin "crates/zk/src/eval.rs" sha256 "\{sha_rs}" symbol "ImplA::eval"
+    $|  intent "qualified Rust impl method"
+    $|end
+  let r_ok = check_document(@syntax.parse_mars("rs_ok.mars", m_ok), base_ctx)
+  assert_false(ag_has_code(r_ok.diagnostics, "MARS-E056"))
+}
+
+///|
+test "Bridge 1 polish (Fable N6/N8 + Astra NOTE): non-ident impl ambiguity, auto C block comment, lexical edge cases" {
+  // 1. Fable N6: `impl Enc for [u8; 32] { fn encode }` + top-level `fn encode` -> Ambiguous (MARS-E056)
+  let rs_anon_impl =
+    #|pub trait Enc { fn encode(&self) -> u64; }
+    #|pub fn encode(x: u64) -> u64 { x }
+    #|impl Enc for [u8; 32] {
+    #|    fn encode(&self) -> u64 { 1 }
+    #|}
+    #|impl Enc for (u8, u8) {
+    #|    fn encode(&self) -> u64 { 2 }
+    #|}
+    #|impl<T> Enc for <T as Iterator>::Item {
+    #|    fn encode(&self) -> u64 { 3 }
+    #|}
+  match verify_source_symbol_in_file("src/enc.rs", rs_anon_impl, "encode") {
+    Ambiguous(cands) => {
+      assert_true(cands.length() >= 4)
+      assert_true(cands.contains("encode"))
+      assert_true(cands.contains("<impl>::encode"))
+      assert_true(cands.contains("<impl#2>::encode"))
+      assert_true(cands.contains("<impl#3>::encode"))
+    }
+    other => fail("expected Ambiguous for non-ident impl encode, got: " + @debug.to_string(other))
+  }
+  // Also enforce MARS-E056 through full checker on `[u8; 32]` impl + top-level `fn encode`
+  let sha_enc = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  let m_enc =
+    $|mars 1.0
+    $|module EncAmbig version 1.0.0
+    $|requirement R1:
+    $|  status open
+    $|  scope implementation
+    $|  priority MUST
+    $|  code_pin "src/enc.rs" sha256 "\{sha_enc}" symbol "encode"
+    $|  intent "reject ambiguous encode with non-ident impl"
+    $|end
+  let enc_ctx : CheckContext = {
+    ..CheckContext::empty(),
+    check_fresh: true,
+    file_digests: [{ path: "src/enc.rs", actual_sha256: sha_enc, exists: true }],
+    code_pin_files: [{ path: "src/enc.rs", exists: true, content: rs_anon_impl }],
+  }
+  let r_enc = check_document(@syntax.parse_mars("enc.mars", m_enc), enc_ctx)
+  assert_false(r_enc.ok)
+  assert_true(ag_has_code(r_enc.diagnostics, "MARS-E056"))
+  assert_true(ag_has_msg_substr(r_enc.diagnostics, "ambiguous"))
+
+  // 2. Fable N8: `"auto"` mode preserves base non-nested C `/* /* */` comment behavior
+  let c_auto = "/* a /* b */ int real_c_fn(void) { return 0; }"
+  assert_eq(verify_source_symbol(c_auto, "real_c_fn"), Matched("real_c_fn"))
+  // While `.rs` mode strictly nests `/* a /* b */ fn still_commented() {} */`
+  let rs_nested = "/* a /* b */ pub fn still_commented() {} */ pub fn after_nested() {}"
+  assert_eq(verify_source_symbol_in_file("nest.rs", rs_nested, "still_commented"), NotFound)
+  assert_eq(verify_source_symbol_in_file("nest.rs", rs_nested, "after_nested"), Matched("after_nested"))
+
+  // 3. Astra NOTE: unterminated raw string consumes remainder (fail-closed NotFound)
+  let rs_unterm =
+    #|pub fn before_unterm() -> u64 { 1 }
+    #|pub const BROKEN: &str = r#"
+    #|pub fn after_unterm() -> u64 { 2 }
+  assert_eq(verify_source_symbol_in_file("unterm.rs", rs_unterm, "before_unterm"), Matched("before_unterm"))
+  assert_eq(verify_source_symbol_in_file("unterm.rs", rs_unterm, "after_unterm"), NotFound)
+
+  // 4. Astra NOTE: escaped byte quote `b'\''`, raw identifier `r#match`, macro body, and trait default body
+  let rs_edge =
+    #|pub const BYTE_Q: u8 = b'\'';
+    #|pub const BYTE_OPEN: u8 = b'{';
+    #|pub fn after_byte_quote() -> u64 { 1 }
+    #|pub fn r#match(x: u64) -> u64 { x }
+    #|macro_rules! gen_stub {
+    #|    () => {
+    #|        pub fn inside_macro_body() -> u64 { 0 }
+    #|    };
+    #|}
+    #|pub trait WithDefault {
+    #|    fn trait_default_method(&self) -> u64 {
+    #|        fn inner_trait_helper() -> u64 { 0 }
+    #|        inner_trait_helper()
+    #|    }
+    #|}
+    #|pub fn after_macro_and_trait() -> u64 { 2 }
+  assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "BYTE_Q"), Matched("BYTE_Q"))
+  assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "after_byte_quote"), Matched("after_byte_quote"))
+  assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "r#match"), Matched("r#match"))
+  assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "inside_macro_body"), NotFound)
+  assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "WithDefault"), Matched("WithDefault"))
+  assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "trait_default_method"), NotFound)
+  assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "inner_trait_helper"), NotFound)
+  assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "after_macro_and_trait"), Matched("after_macro_and_trait"))
+}

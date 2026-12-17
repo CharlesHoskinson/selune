@@ -164,6 +164,24 @@ pub fn compile_c_to_llvm_ir(
 }
 
 ///|
+pub fn compile_rust_file_to_llvm_ir(
+  _rs_file_path : String,
+  _tag : String,
+  _paths : ToolPaths,
+) -> Result[(String, String), String] {
+  Err("native rustc subprocess execution unavailable on non-native target")
+}
+
+///|
+pub fn compile_rust_to_llvm_ir(
+  _rs_source : String,
+  _tag : String,
+  _paths : ToolPaths,
+) -> Result[(String, String), String] {
+  Err("native rustc subprocess execution unavailable on non-native target")
+}
+
+///|
 pub fn run_llvm_ct_verification(
   obligation_id : String,
   ir_text : String,
@@ -223,6 +241,93 @@ pub fn run_c_ct_verification(
     sha256_utf8_hex(c_source),
     "llvm_ir_relational_ct_kernel_model",
     "native clang + `\{solver_name}` unavailable on non-native target",
+    "1970-01-01T00:00:00Z",
+  )
+}
+
+///|
+pub fn run_ll_file_ct_verification(
+  obligation_id : String,
+  target_path : String,
+  _repo_root : String,
+  _fn_name : String,
+  _secret_param_indices : Array[Int],
+  property_kind : String,
+  solver_name : String,
+  _paths : ToolPaths,
+) -> ImplProofReceipt {
+  tool_unavailable_receipt(
+    obligation_id,
+    LlvmCtSmt,
+    target_path,
+    "",
+    property_kind,
+    "native LLVM-IR file verification + `\{solver_name}` unavailable on non-native target",
+    "1970-01-01T00:00:00Z",
+  )
+}
+
+///|
+pub fn run_rust_file_ct_verification(
+  obligation_id : String,
+  target_path : String,
+  _repo_root : String,
+  _fn_name : String,
+  _secret_param_indices : Array[Int],
+  property_kind : String,
+  solver_name : String,
+  _paths : ToolPaths,
+) -> ImplProofReceipt {
+  tool_unavailable_receipt(
+    obligation_id,
+    LlvmCtSmt,
+    target_path,
+    "",
+    property_kind,
+    "native rustc + `\{solver_name}` unavailable on non-native target",
+    "1970-01-01T00:00:00Z",
+  )
+}
+
+///|
+pub fn run_rust_ct_verification(
+  obligation_id : String,
+  rs_source : String,
+  target_path : String,
+  _fn_name : String,
+  _secret_param_indices : Array[Int],
+  solver_name : String,
+  _paths : ToolPaths,
+) -> ImplProofReceipt {
+  tool_unavailable_receipt(
+    obligation_id,
+    LlvmCtSmt,
+    target_path,
+    sha256_utf8_hex(rs_source),
+    "llvm_ir_relational_ct_kernel_model",
+    "native rustc + `\{solver_name}` unavailable on non-native target",
+    "1970-01-01T00:00:00Z",
+  )
+}
+
+///|
+pub fn run_llvm_ct_file_verification(
+  obligation_id : String,
+  target_path : String,
+  _repo_root : String,
+  _fn_name : String,
+  _secret_param_indices : Array[Int],
+  property_kind : String,
+  solver_name : String,
+  _paths : ToolPaths,
+) -> ImplProofReceipt {
+  tool_unavailable_receipt(
+    obligation_id,
+    LlvmCtSmt,
+    target_path,
+    "",
+    property_kind,
+    "native LLVM-IR CT verification + `\{solver_name}` unavailable on non-native target",
     "1970-01-01T00:00:00Z",
   )
 }
@@ -289,6 +394,7 @@ pub fn probe_all_host_tools(paths : ToolPaths) -> Array[ToolProbeRecord] {
   [
     { tool: "lean", backend: LeanBvDecide, binary: paths.lean_bin, available: false, version: "" },
     { tool: "clang", backend: LlvmCtSmt, binary: paths.clang_bin, available: false, version: "" },
+    { tool: "rustc", backend: LlvmCtSmt, binary: "rustc", available: false, version: "" },
     { tool: "z3", backend: LlvmCtSmt, binary: paths.z3_bin, available: false, version: "" },
     { tool: "cvc5", backend: LlvmCtSmt, binary: paths.cvc5_bin, available: false, version: "" },
     { tool: "cbmc", backend: Cbmc, binary: paths.cbmc_bin, available: false, version: "" },

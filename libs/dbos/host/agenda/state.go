@@ -26,17 +26,23 @@ type Item struct {
 	Minutes               int `json:"remind_min"`
 }
 type Agenda struct {
-	Lead     string `json:"lead_pane"`
-	Log      string `json:"lead_log"`
-	Lanes    map[string]string
-	Channels []string
-	Items    []Item
+	Lead         string `json:"lead_pane"`
+	LeadAgent    string `json:"lead_agent,omitempty"`
+	LeadTab      string `json:"lead_tab,omitempty"`
+	LeadTerminal string `json:"lead_terminal,omitempty"`
+	VerdictsLog  string `json:"verdicts_log,omitempty"`
+	Log          string `json:"lead_log"`
+	Lanes        map[string]string
+	Channels     []string
+	Items        []Item
 }
 type Pane struct {
-	ID      string `json:"pane_id"`
-	Agent   string
-	Status  string `json:"agent_status"`
-	Focused bool   `json:"focused"`
+	ID       string `json:"pane_id"`
+	Tab      string `json:"tab_id"`
+	Terminal string `json:"terminal_id"`
+	Agent    string
+	Status   string `json:"agent_status"`
+	Focused  bool   `json:"focused"`
 }
 type Service struct {
 	home, dir, planner string
@@ -62,6 +68,15 @@ func (s *Service) config() (Agenda, error) {
 	if a.Lead == "" || !filepath.IsAbs(a.Log) {
 		return a, errors.New("missing lead pane or absolute lead log")
 	}
+	if a.VerdictsLog != "" && !filepath.IsAbs(a.VerdictsLog) {
+		return a, errors.New("verdicts_log must be an absolute path")
+	}
+	if a.pinnedInbox() {
+		validAgent := a.LeadAgent == "agy" || a.LeadAgent == "codex" || a.LeadAgent == "claude"
+		if !validAgent || a.LeadTab == "" || a.LeadTerminal == "" {
+			return a, errors.New("incomplete or unsupported pinned lead configuration")
+		}
+	}
 	seen := map[string]bool{}
 	for i, it := range a.Items {
 		if !ident.MatchString(it.ID) || seen[it.ID] || it.Minutes < 0 {
@@ -83,6 +98,7 @@ func (s *Service) open() error {
 	db.SetMaxOpenConns(1)
 	s.state = db
 	_, e = db.Exec(`CREATE TABLE IF NOT EXISTS sent(key TEXT PRIMARY KEY,status TEXT,ts TEXT);
+ CREATE TABLE IF NOT EXISTS lead_inbox(key TEXT PRIMARY KEY,body TEXT NOT NULL,lead TEXT NOT NULL,agent TEXT NOT NULL,tab TEXT NOT NULL,terminal TEXT NOT NULL,ts TEXT NOT NULL,ack TEXT);
  CREATE TABLE IF NOT EXISTS seen(key TEXT PRIMARY KEY,ts TEXT);
  CREATE TABLE IF NOT EXISTS offsets(path TEXT PRIMARY KEY,pos INTEGER);
  CREATE TABLE IF NOT EXISTS legacy_replays(id TEXT PRIMARY KEY);
@@ -135,6 +151,15 @@ func (s *Service) panes(a Agenda) (map[string]Pane, error) {
 	for _, p := range list.Result.Panes {
 		m[p.ID] = p
 	}
+	if a.LeadAgent != "" || a.LeadTab != "" || a.LeadTerminal != "" {
+		p, ok := m[a.Lead]
+		validAgent := a.LeadAgent == "agy" || a.LeadAgent == "codex" || a.LeadAgent == "claude"
+		if !ok || !validAgent || a.LeadTab == "" || a.LeadTerminal == "" || p.Agent != a.LeadAgent || p.Tab != a.LeadTab || p.Terminal != a.LeadTerminal {
+			s.alert(a, "pinned lead pane "+a.Lead+" identity mismatch")
+			return nil, errors.New("wrong pinned lead identity")
+		}
+		return m, nil
+	}
 	if m[a.Lead].Agent != "claude" {
 		s.alert(a, "lead pane "+a.Lead+" missing or not Claude")
 		return nil, errors.New("wrong lead identity")
@@ -155,6 +180,9 @@ func (s *Service) deliver(a Agenda, key, text string) (result error) {
 		return e
 	}
 	if status == "sent" {
+		if a.pinnedInbox() {
+			return s.verifyInboxMatch(a, key, text)
+		}
 		return nil
 	}
 	if status != "" && status != "sending" && status != "failed" {
@@ -182,6 +210,9 @@ func (s *Service) deliver(a Agenda, key, text string) (result error) {
 	}
 	if allow != "true" {
 		return errHeld
+	}
+	if a.pinnedInbox() {
+		return s.deposit(a, key, text)
 	}
 	lead := panes[a.Lead]
 	if s.waitForInput(lead) {

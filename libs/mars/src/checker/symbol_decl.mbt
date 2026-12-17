@@ -31,6 +31,8 @@ fn sd_detect_lang(path : String) -> String {
     "c"
   } else if path.has_suffix(".lean") {
     "lean"
+  } else if path.has_suffix(".rs") {
+    "rs"
   } else if path.has_suffix(".js") ||
     path.has_suffix(".mjs") ||
     path.has_suffix(".cjs") ||
@@ -53,7 +55,12 @@ fn sd_strip_comments_and_strings(content : String, lang : String) -> String {
   let mut only_ws_on_line = true
   let is_mbt = lang == "mbt" || lang == "auto"
   let is_lean = lang == "lean" || lang == "auto"
-  let is_c_like = lang == "mbt" || lang == "c" || lang == "js" || lang == "auto"
+  let is_rs = lang == "rs" || lang == "auto"
+  let is_c_like = lang == "mbt" ||
+    lang == "c" ||
+    lang == "js" ||
+    lang == "rs" ||
+    lang == "auto"
   let is_js = lang == "js" || lang == "auto"
   while i < n {
     let c = content.code_unit_at(i).to_int()
@@ -93,26 +100,36 @@ fn sd_strip_comments_and_strings(content : String, lang : String) -> String {
       }
       continue
     }
-    // C/MoonBit/JS block comment: `/* ... */`
+    // C/MoonBit/JS/Rust block comment: `/* ... */` (nested strictly for `lang == "rs"`)
     if is_c_like &&
       c == 47 &&
       i + 1 < n &&
       content.code_unit_at(i + 1).to_int() == 42 {
+      let mut depth = 1
       sb.write_char(' ')
       sb.write_char(' ')
       i = i + 2
-      while i < n {
+      while i < n && depth > 0 {
         let cc = content.code_unit_at(i).to_int()
-        if cc == 42 &&
+        if lang == "rs" &&
+          cc == 47 &&
           i + 1 < n &&
-          content.code_unit_at(i + 1).to_int() == 47 {
+          content.code_unit_at(i + 1).to_int() == 42 {
+          depth = depth + 1
           sb.write_char(' ')
           sb.write_char(' ')
           i = i + 2
-          break
+        } else if cc == 42 &&
+          i + 1 < n &&
+          content.code_unit_at(i + 1).to_int() == 47 {
+          depth = depth - 1
+          sb.write_char(' ')
+          sb.write_char(' ')
+          i = i + 2
+        } else {
+          sb.write_char(if cc == 10 { '\n' } else { ' ' })
+          i = i + 1
         }
-        sb.write_char(if cc == 10 { '\n' } else { ' ' })
-        i = i + 1
       }
       at_line_start = false
       only_ws_on_line = false
@@ -169,6 +186,64 @@ fn sd_strip_comments_and_strings(content : String, lang : String) -> String {
       only_ws_on_line = false
       continue
     }
+    // Rust raw string literal: `r"..."`, `r#"..."#`, `br#"..."#`, `cr#"..."#`
+    if is_rs && (c == 114 || c == 98 || c == 99) {
+      let prev_ok = i == 0 ||
+        !sd_is_ident_char(content.code_unit_at(i - 1).to_int())
+      if prev_ok {
+        let r_pos = if c == 114 {
+          i
+        } else if i + 1 < n && content.code_unit_at(i + 1).to_int() == 114 {
+          i + 1
+        } else {
+          -1
+        }
+        if r_pos >= 0 {
+          let mut k = r_pos + 1
+          let mut hashes = 0
+          while k < n && content.code_unit_at(k).to_int() == 35 {
+            k = k + 1
+            hashes = hashes + 1
+          }
+          if k < n && content.code_unit_at(k).to_int() == 34 {
+            while i <= k {
+              sb.write_char(' ')
+              i = i + 1
+            }
+            while i < n {
+              let cc = content.code_unit_at(i).to_int()
+              if cc == 34 {
+                let mut matched = i + hashes < n
+                if matched {
+                  for h = 1; h <= hashes; h = h + 1 {
+                    if content.code_unit_at(i + h).to_int() != 35 {
+                      matched = false
+                      break
+                    }
+                  }
+                }
+                if matched {
+                  for _h = 0; _h <= hashes; _h = _h + 1 {
+                    sb.write_char(' ')
+                  }
+                  i = i + 1 + hashes
+                  break
+                } else {
+                  sb.write_char(' ')
+                  i = i + 1
+                }
+              } else {
+                sb.write_char(if cc == 10 { '\n' } else { ' ' })
+                i = i + 1
+              }
+            }
+            at_line_start = false
+            only_ws_on_line = false
+            continue
+          }
+        }
+      }
+    }
     // Double-quoted string literal `"..."`
     if c == 34 {
       sb.write_char(' ')
@@ -193,8 +268,59 @@ fn sd_strip_comments_and_strings(content : String, lang : String) -> String {
       only_ws_on_line = false
       continue
     }
-    // Single-quoted string/char literal `'...'` (skip in Lean where `'` is prime identifier suffix!)
-    if !is_lean && c == 39 {
+    // Rust char literal `'x'`, `'\n'`, `'\u{...}'` while preserving lifetimes `'a`, `'static`
+    if lang == "rs" && c == 39 {
+      if i + 1 < n && content.code_unit_at(i + 1).to_int() == 92 {
+        sb.write_char(' ')
+        i = i + 1
+        while i < n {
+          let cc = content.code_unit_at(i).to_int()
+          if cc == 92 && i + 1 < n {
+            sb.write_char(' ')
+            let nxt = content.code_unit_at(i + 1).to_int()
+            sb.write_char(if nxt == 10 { '\n' } else { ' ' })
+            i = i + 2
+          } else if cc == 39 {
+            sb.write_char(' ')
+            i = i + 1
+            break
+          } else if cc == 10 {
+            sb.write_char('\n')
+            i = i + 1
+            break
+          } else {
+            sb.write_char(' ')
+            i = i + 1
+          }
+        }
+        at_line_start = false
+        only_ws_on_line = false
+        continue
+      } else if i + 2 < n &&
+        content.code_unit_at(i + 1).to_int() != 10 &&
+        content.code_unit_at(i + 1).to_int() != 39 &&
+        content.code_unit_at(i + 2).to_int() == 39 {
+        sb.write_char(' ')
+        sb.write_char(' ')
+        sb.write_char(' ')
+        i = i + 3
+        at_line_start = false
+        only_ws_on_line = false
+        continue
+      } else if i + 3 < n &&
+        content.code_unit_at(i + 1).to_int() >= 0xD800 &&
+        content.code_unit_at(i + 1).to_int() <= 0xDBFF &&
+        content.code_unit_at(i + 3).to_int() == 39 {
+        sb.write_char(' ')
+        sb.write_char(' ')
+        sb.write_char(' ')
+        sb.write_char(' ')
+        i = i + 4
+        at_line_start = false
+        only_ws_on_line = false
+        continue
+      }
+    } else if !is_lean && c == 39 {
       sb.write_char(' ')
       i = i + 1
       while i < n {
@@ -972,6 +1098,537 @@ fn sd_extract_js_decls(
 }
 
 ///|
+fn sd_rust_skip_ws(s : String, start : Int, end : Int) -> Int {
+  let mut i = start
+  while i < end {
+    let c = s.code_unit_at(i).to_int()
+    if sd_is_ws(c) {
+      i = i + 1
+    } else {
+      break
+    }
+  }
+  i
+}
+
+///|
+fn sd_rust_skip_balanced(
+  s : String,
+  start : Int,
+  end : Int,
+  open_c : Int,
+  close_c : Int,
+) -> Int {
+  if start >= end || s.code_unit_at(start).to_int() != open_c {
+    return start
+  }
+  let mut depth = 0
+  let mut i = start
+  while i < end {
+    let c = s.code_unit_at(i).to_int()
+    if c == open_c {
+      depth = depth + 1
+    } else if c == close_c {
+      depth = depth - 1
+      if depth == 0 {
+        return i + 1
+      }
+    }
+    i = i + 1
+  }
+  end
+}
+
+///|
+fn sd_rust_skip_angle(s : String, start : Int, end : Int) -> Int {
+  if start >= end || s.code_unit_at(start).to_int() != 60 {
+    return start
+  }
+  let mut depth = 0
+  let mut i = start
+  while i < end {
+    let c = s.code_unit_at(i).to_int()
+    if c == 40 {
+      i = sd_rust_skip_balanced(s, i, end, 40, 41)
+    } else if c == 91 {
+      i = sd_rust_skip_balanced(s, i, end, 91, 93)
+    } else if c == 123 {
+      i = sd_rust_skip_balanced(s, i, end, 123, 125)
+    } else if (c == 45 || c == 61) &&
+      i + 1 < end &&
+      s.code_unit_at(i + 1).to_int() == 62 {
+      // Skip `->` and `=>` inside generic bounds such as `Fn(u64) -> u64`
+      i = i + 2
+    } else if c == 60 {
+      depth = depth + 1
+      i = i + 1
+    } else if c == 62 {
+      depth = depth - 1
+      i = i + 1
+      if depth == 0 {
+        return i
+      }
+    } else {
+      i = i + 1
+    }
+  }
+  end
+}
+
+///|
+fn sd_rust_skip_to_semi(s : String, start : Int, end : Int) -> Int {
+  let mut i = start
+  while i < end {
+    let c = s.code_unit_at(i).to_int()
+    if c == 59 {
+      return i + 1
+    } else if c == 40 {
+      i = sd_rust_skip_balanced(s, i, end, 40, 41)
+    } else if c == 91 {
+      i = sd_rust_skip_balanced(s, i, end, 91, 93)
+    } else if c == 123 {
+      i = sd_rust_skip_balanced(s, i, end, 123, 125)
+    } else {
+      i = i + 1
+    }
+  }
+  end
+}
+
+///|
+fn sd_rust_skip_item_tail(s : String, start : Int, end : Int) -> Int {
+  let mut i = start
+  while i < end {
+    let c = s.code_unit_at(i).to_int()
+    if c == 59 {
+      return i + 1
+    } else if c == 123 {
+      return sd_rust_skip_balanced(s, i, end, 123, 125)
+    } else if c == 40 {
+      i = sd_rust_skip_balanced(s, i, end, 40, 41)
+    } else if c == 91 {
+      i = sd_rust_skip_balanced(s, i, end, 91, 93)
+    } else {
+      i = i + 1
+    }
+  }
+  end
+}
+
+///|
+fn sd_rust_valid_name(name : String) -> Bool {
+  name != "" && name != "_" && !name.contains("$")
+}
+
+///|
+fn sd_rust_qualify(prefix : String, name : String) -> String {
+  if prefix == "" {
+    name
+  } else {
+    prefix + "::" + name
+  }
+}
+
+///|
+/// Parse a Rust `impl` header starting immediately after the `impl` keyword up to its
+/// opening `{` (or `;`). Returns `(target_type_name, brace_pos)`.
+/// Handles `impl Type`, `impl<T> Type<T>`, `impl Trait for Type`, `impl<F> Trait<F> for Bar<F>`,
+/// multi-line headers, `where` clauses, reference/pointer receivers, and path-qualified types.
+fn sd_rust_parse_impl_header(
+  s : String,
+  start : Int,
+  end : Int,
+) -> (String, Int) {
+  let mut i = sd_rust_skip_ws(s, start, end)
+  // Optional `const` trait impl qualifier
+  let (w0, after_w0) = sd_read_ident(s, i)
+  if w0 == "const" {
+    i = sd_rust_skip_ws(s, after_w0, end)
+  }
+  // Optional generic parameter list on `impl<...>`
+  if i < end && s.code_unit_at(i).to_int() == 60 {
+    i = sd_rust_skip_ws(s, sd_rust_skip_angle(s, i, end), end)
+  }
+  let header_start = i
+  let mut for_pos = -1
+  let mut where_pos = -1
+  let mut brace_pos = end
+  while i < end {
+    let c = s.code_unit_at(i).to_int()
+    if c == 123 || c == 59 {
+      brace_pos = i
+      break
+    } else if c == 60 {
+      i = sd_rust_skip_angle(s, i, end)
+    } else if c == 40 {
+      i = sd_rust_skip_balanced(s, i, end, 40, 41)
+    } else if c == 91 {
+      i = sd_rust_skip_balanced(s, i, end, 91, 93)
+    } else if sd_is_ident_start(c) {
+      let (w, next_i) = sd_read_ident(s, i)
+      if where_pos < 0 && w == "where" {
+        where_pos = i
+      } else if where_pos < 0 && w == "for" {
+        let peek = sd_rust_skip_ws(s, next_i, end)
+        // Skip higher-ranked trait bound `for<'a>`
+        let is_hrtb = peek < end &&
+          s.code_unit_at(peek).to_int() == 60 &&
+          peek + 1 < end &&
+          s.code_unit_at(peek + 1).to_int() == 39
+        if !is_hrtb {
+          for_pos = next_i
+        }
+      }
+      i = next_i
+    } else {
+      i = i + 1
+    }
+  }
+  let ty_start = if for_pos >= 0 { for_pos } else { header_start }
+  let ty_end = if where_pos >= 0 && where_pos < brace_pos {
+    where_pos
+  } else {
+    brace_pos
+  }
+  // Extract the last path identifier of the target type, skipping leading `&`, `*`, `'a`, `mut`, `const`, `dyn`
+  let mut j = sd_rust_skip_ws(s, ty_start, ty_end)
+  let mut skip_prefix = true
+  while skip_prefix && j < ty_end {
+    let c = s.code_unit_at(j).to_int()
+    if c == 38 || c == 42 {
+      j = sd_rust_skip_ws(s, j + 1, ty_end)
+    } else if c == 39 {
+      let (_, after_lt) = sd_read_ident(s, j + 1)
+      j = sd_rust_skip_ws(s, after_lt, ty_end)
+    } else if sd_is_ident_start(c) {
+      let (w, next_j) = sd_read_ident(s, j)
+      if w == "mut" || w == "const" || w == "dyn" {
+        j = sd_rust_skip_ws(s, next_j, ty_end)
+      } else {
+        skip_prefix = false
+      }
+    } else {
+      skip_prefix = false
+    }
+  }
+  let mut ty_name = ""
+  if j < ty_end && sd_is_ident_start(s.code_unit_at(j).to_int()) {
+    let (seg, after_seg) = sd_read_ident(s, j)
+    ty_name = seg
+    j = sd_rust_skip_ws(s, after_seg, ty_end)
+    while j + 1 < ty_end &&
+      s.code_unit_at(j).to_int() == 58 &&
+      s.code_unit_at(j + 1).to_int() == 58 {
+      j = sd_rust_skip_ws(s, j + 2, ty_end)
+      if j < ty_end && sd_is_ident_start(s.code_unit_at(j).to_int()) {
+        let (seg2, after_seg2) = sd_read_ident(s, j)
+        ty_name = seg2
+        j = sd_rust_skip_ws(s, after_seg2, ty_end)
+      } else {
+        break
+      }
+    }
+  }
+  (ty_name, brace_pos)
+}
+
+///|
+fn sd_rust_read_ident(s : String, start : Int, end : Int) -> (String, Int) {
+  let (w, next_i) = sd_read_ident(s, start)
+  if w == "r" &&
+    next_i + 1 < end &&
+    s.code_unit_at(next_i).to_int() == 35 &&
+    sd_is_ident_start(s.code_unit_at(next_i + 1).to_int()) {
+    let (raw_w, after_raw) = sd_read_ident(s, next_i + 1)
+    if raw_w != "" {
+      return ("r#" + raw_w, after_raw)
+    }
+  }
+  (w, next_i)
+}
+
+///|
+fn sd_extract_rust_scope(
+  s : String,
+  start : Int,
+  end : Int,
+  prefix : String,
+  anon_impl_count : Ref[Int],
+  out : Array[(String, String)],
+  seen : Map[String, Bool],
+) -> Unit {
+  let mut i = start
+  while i < end {
+    i = sd_rust_skip_ws(s, i, end)
+    if i >= end {
+      break
+    }
+    let c = s.code_unit_at(i).to_int()
+    if c == 59 {
+      i = i + 1
+      continue
+    }
+    // Skip outer/inner attributes `#[...]` / `#![...]`
+    if c == 35 {
+      i = i + 1
+      if i < end && s.code_unit_at(i).to_int() == 33 {
+        i = i + 1
+      }
+      i = sd_rust_skip_ws(s, i, end)
+      if i < end && s.code_unit_at(i).to_int() == 91 {
+        i = sd_rust_skip_balanced(s, i, end, 91, 93)
+      }
+      continue
+    }
+    if !sd_is_ident_start(c) {
+      if c == 123 {
+        i = sd_rust_skip_balanced(s, i, end, 123, 125)
+      } else if c == 40 {
+        i = sd_rust_skip_balanced(s, i, end, 40, 41)
+      } else if c == 91 {
+        i = sd_rust_skip_balanced(s, i, end, 91, 93)
+      } else {
+        i = i + 1
+      }
+      continue
+    }
+    let item_start = i
+    let mut saw_extern = false
+    let mut keep_stripping = true
+    while keep_stripping && i < end {
+      let (w, next_i) = sd_read_ident(s, i)
+      match w {
+        "pub" => {
+          i = sd_rust_skip_ws(s, next_i, end)
+          if i < end && s.code_unit_at(i).to_int() == 40 {
+            i = sd_rust_skip_ws(
+              s,
+              sd_rust_skip_balanced(s, i, end, 40, 41),
+              end,
+            )
+          }
+        }
+        "default" | "async" | "unsafe" | "auto" =>
+          i = sd_rust_skip_ws(s, next_i, end)
+        "extern" => {
+          saw_extern = true
+          i = sd_rust_skip_ws(s, next_i, end)
+        }
+        "const" => {
+          let peek_i = sd_rust_skip_ws(s, next_i, end)
+          let (peek_w, _) = sd_read_ident(s, peek_i)
+          if peek_w == "fn" ||
+            peek_w == "unsafe" ||
+            peek_w == "extern" ||
+            peek_w == "async" ||
+            peek_w == "impl" ||
+            peek_w == "trait" {
+            i = peek_i
+          } else {
+            keep_stripping = false
+          }
+        }
+        "safe" => {
+          let peek_i = sd_rust_skip_ws(s, next_i, end)
+          let (peek_w, _) = sd_read_ident(s, peek_i)
+          if peek_w == "fn" || peek_w == "static" {
+            i = peek_i
+          } else {
+            keep_stripping = false
+          }
+        }
+        _ => keep_stripping = false
+      }
+    }
+    // `extern "C" { ... }` foreign block
+    if saw_extern && i < end && s.code_unit_at(i).to_int() == 123 {
+      let close = sd_rust_skip_balanced(s, i, end, 123, 125)
+      let body_end = if close > i + 1 && close <= end { close - 1 } else { end }
+      sd_extract_rust_scope(s, i + 1, body_end, prefix, anon_impl_count, out, seen)
+      i = close
+      continue
+    }
+    let (kw, after_kw) = sd_read_ident(s, i)
+    if kw == "fn" {
+      let j = sd_rust_skip_ws(s, after_kw, end)
+      let (name, after_name) = sd_rust_read_ident(s, j, end)
+      let nxt = sd_rust_skip_ws(s, after_name, end)
+      if sd_rust_valid_name(name) && nxt < end {
+        let nc = s.code_unit_at(nxt).to_int()
+        if nc == 40 || nc == 60 {
+          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name)
+        }
+      }
+      i = sd_rust_skip_item_tail(s, after_name, end)
+    } else if kw == "struct" || kw == "enum" || kw == "union" {
+      let j = sd_rust_skip_ws(s, after_kw, end)
+      let (name, after_name) = sd_rust_read_ident(s, j, end)
+      let nxt = sd_rust_skip_ws(s, after_name, end)
+      if sd_rust_valid_name(name) && nxt < end {
+        let nc = s.code_unit_at(nxt).to_int()
+        let (nw, _) = sd_read_ident(s, nxt)
+        let ok = nc == 60 ||
+          nc == 123 ||
+          nw == "where" ||
+          (kw == "struct" && (nc == 40 || nc == 59))
+        if ok {
+          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name)
+        }
+      }
+      i = sd_rust_skip_item_tail(s, after_name, end)
+    } else if kw == "trait" {
+      let j = sd_rust_skip_ws(s, after_kw, end)
+      let (name, after_name) = sd_rust_read_ident(s, j, end)
+      let nxt = sd_rust_skip_ws(s, after_name, end)
+      if sd_rust_valid_name(name) && nxt < end {
+        let nc = s.code_unit_at(nxt).to_int()
+        let (nw, _) = sd_read_ident(s, nxt)
+        if nc == 60 ||
+          nc == 58 ||
+          nc == 123 ||
+          nc == 59 ||
+          nc == 61 ||
+          nw == "where" {
+          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name)
+        }
+      }
+      i = sd_rust_skip_item_tail(s, after_name, end)
+    } else if kw == "type" {
+      let j = sd_rust_skip_ws(s, after_kw, end)
+      let (name, after_name) = sd_rust_read_ident(s, j, end)
+      let nxt = sd_rust_skip_ws(s, after_name, end)
+      if sd_rust_valid_name(name) && nxt < end {
+        let nc = s.code_unit_at(nxt).to_int()
+        let (nw, _) = sd_read_ident(s, nxt)
+        if nc == 60 || nc == 58 || nc == 61 || nc == 59 || nw == "where" {
+          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name)
+        }
+      }
+      i = sd_rust_skip_to_semi(s, after_name, end)
+    } else if kw == "const" {
+      let j = sd_rust_skip_ws(s, after_kw, end)
+      let (name, after_name) = sd_rust_read_ident(s, j, end)
+      let nxt = sd_rust_skip_ws(s, after_name, end)
+      if sd_rust_valid_name(name) &&
+        nxt < end &&
+        s.code_unit_at(nxt).to_int() == 58 {
+        sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name)
+      }
+      i = sd_rust_skip_to_semi(s, after_name, end)
+    } else if kw == "static" {
+      let mut j = sd_rust_skip_ws(s, after_kw, end)
+      let (w2, after_w2) = sd_rust_read_ident(s, j, end)
+      let (name, after_name) = if w2 == "mut" {
+        j = sd_rust_skip_ws(s, after_w2, end)
+        sd_rust_read_ident(s, j, end)
+      } else {
+        (w2, after_w2)
+      }
+      let nxt = sd_rust_skip_ws(s, after_name, end)
+      if sd_rust_valid_name(name) &&
+        nxt < end &&
+        s.code_unit_at(nxt).to_int() == 58 {
+        sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name)
+      }
+      i = sd_rust_skip_to_semi(s, after_name, end)
+    } else if kw == "mod" {
+      let j = sd_rust_skip_ws(s, after_kw, end)
+      let (name, after_name) = sd_rust_read_ident(s, j, end)
+      let nxt = sd_rust_skip_ws(s, after_name, end)
+      if sd_rust_valid_name(name) && nxt < end {
+        let nc = s.code_unit_at(nxt).to_int()
+        if nc == 123 || nc == 59 {
+          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name)
+        }
+      }
+      if nxt < end && s.code_unit_at(nxt).to_int() == 123 {
+        let close = sd_rust_skip_balanced(s, nxt, end, 123, 125)
+        let body_end = if close > nxt + 1 && close <= end {
+          close - 1
+        } else {
+          end
+        }
+        let sub_prefix = if sd_rust_valid_name(name) {
+          sd_rust_qualify(prefix, name)
+        } else {
+          prefix
+        }
+        sd_extract_rust_scope(
+          s,
+          nxt + 1,
+          body_end,
+          sub_prefix,
+          anon_impl_count,
+          out,
+          seen,
+        )
+        i = close
+      } else {
+        i = sd_rust_skip_to_semi(s, after_name, end)
+      }
+    } else if kw == "impl" {
+      let (ty_name, brace_pos) = sd_rust_parse_impl_header(s, after_kw, end)
+      if brace_pos < end && s.code_unit_at(brace_pos).to_int() == 123 {
+        let close = sd_rust_skip_balanced(s, brace_pos, end, 123, 125)
+        let body_end = if close > brace_pos + 1 && close <= end {
+          close - 1
+        } else {
+          end
+        }
+        let impl_prefix = if sd_rust_valid_name(ty_name) {
+          sd_rust_qualify(prefix, ty_name)
+        } else {
+          let n = anon_impl_count.val + 1
+          anon_impl_count.val = n
+          let tag = if n == 1 { "<impl>" } else { "<impl#\{n}>" }
+          sd_rust_qualify(prefix, tag)
+        }
+        sd_extract_rust_scope(
+          s,
+          brace_pos + 1,
+          body_end,
+          impl_prefix,
+          anon_impl_count,
+          out,
+          seen,
+        )
+        i = close
+      } else {
+        i = sd_rust_skip_item_tail(s, after_kw, end)
+      }
+    } else if kw == "use" {
+      i = sd_rust_skip_to_semi(s, after_kw, end)
+    } else {
+      i = sd_rust_skip_item_tail(s, after_kw, end)
+    }
+    if i <= item_start {
+      i = item_start + 1
+    }
+  }
+}
+
+///|
+/// Extract Rust declarations: top-level and `impl` / `mod` / `extern` items including
+/// `pub(...)`, `default`/`const`/`async`/`unsafe`/`extern "C"` `fn`, `struct`, `enum`,
+/// `union`, `trait`, `type`, `const`, `static`, `mod`, and qualified `Type::method` items.
+fn sd_extract_rust_decls(
+  stripped : String,
+  out : Array[(String, String)],
+  seen : Map[String, Bool],
+) -> Unit {
+  let anon_impl_count : Ref[Int] = { val: 0 }
+  sd_extract_rust_scope(
+    stripped,
+    0,
+    stripped.length(),
+    "",
+    anon_impl_count,
+    out,
+    seen,
+  )
+}
+
+///|
 /// Extract `(canonical_name, bare_name)` declarations from source text for `path`.
 fn extract_source_declarations(
   path : String,
@@ -986,11 +1643,13 @@ fn extract_source_declarations(
     "c" => sd_extract_c_decls(stripped, out, seen)
     "lean" => sd_extract_lean_decls(stripped, out, seen)
     "js" => sd_extract_js_decls(stripped, out, seen)
+    "rs" => sd_extract_rust_decls(stripped, out, seen)
     _ => {
       sd_extract_mbt_decls(stripped, out, seen)
       sd_extract_c_decls(stripped, out, seen)
       sd_extract_lean_decls(stripped, out, seen)
       sd_extract_js_decls(stripped, out, seen)
+      sd_extract_rust_decls(stripped, out, seen)
     }
   }
   out
