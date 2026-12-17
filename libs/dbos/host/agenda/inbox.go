@@ -36,31 +36,68 @@ func watchBatchKey(t time.Time, msgs []string, offsets map[string]int64) string 
 	return hash(b.String())
 }
 
-// watchChunkKey builds the delivery key for chunk `chunk` of a persisted watch
-// batch. New batches carry a persisted BatchKey so retries reuse the exact key
-// while repeated observations at later timestamps or offsets receive distinct
-// keys. Legacy pre-rollout batches without BatchKey reconcile cleanly against
-// any already-deposited or in-flight "watch:<hash(body)>" row without stalling
-// or duplicating delivery.
-func (s *Service) watchChunkKey(a Agenda, b watchBatch, chunk int, body, rendered string) string {
+// deliverWatchChunk delivers chunk `chunk` of a persisted watch batch.
+// New batches carry a persisted BatchKey so retries reuse the exact key while
+// repeated observations at later timestamps or offsets receive distinct keys.
+// Pre-rollout legacy batches (BatchKey == "") distinguish:
+//   - a prior pinned inbox deposit with the same recipient (idempotent if body
+//     matches, or a distinct watch:legacy key if the rendered timestamp differs),
+//   - a legacy terminal delivery confirmed via markSent/reconcile (recorded in
+//     legacy_confirmed -> settled with zero new inbox rows),
+//   - an opaque legacy sent row without inbox or confirmation evidence (held
+//     for explicit reconciliation, never silently minting a new key),
+//   - recipient conflicts and database errors (returned directly).
+func (s *Service) deliverWatchChunk(a Agenda, b watchBatch, chunk int, body, rendered string) error {
 	if b.BatchKey != "" {
-		return fmt.Sprintf("watch:%s:%d:%s", b.BatchKey, chunk, hash(rendered))
+		key := fmt.Sprintf("watch:%s:%d:%s", b.BatchKey, chunk, hash(rendered))
+		return s.deliver(a, key, rendered)
 	}
 	legacyKey := "watch:" + hash(body)
 	if !a.pinnedInbox() {
-		return legacyKey
+		return s.deliver(a, legacyKey, rendered)
 	}
 	var status string
 	err := s.state.QueryRow("SELECT status FROM sent WHERE key=?", legacyKey).Scan(&status)
-	if err == nil {
-		if status == "sending" {
-			return legacyKey
-		}
-		if status == "sent" && s.verifyInboxMatch(a, legacyKey, rendered) == nil {
-			return legacyKey
-		}
+	if err == sql.ErrNoRows {
+		key := fmt.Sprintf("watch:legacy:%d:%s", chunk, hash(b.Time.UTC().Format(time.RFC3339Nano)+"\x00"+rendered))
+		return s.deliver(a, key, rendered)
 	}
-	return fmt.Sprintf("watch:legacy:%d:%s", chunk, hash(b.Time.UTC().Format(time.RFC3339Nano)+"\x00"+rendered))
+	if err != nil {
+		return err
+	}
+	if status == "sending" || status == "failed" {
+		return s.deliver(a, legacyKey, rendered)
+	}
+	if status != "sent" {
+		return errors.New("unknown delivery status")
+	}
+	var storedBody, lead, agent, tab, terminal string
+	err = s.state.QueryRow(
+		`SELECT body, lead, agent, tab, terminal FROM lead_inbox WHERE key=?`,
+		legacyKey,
+	).Scan(&storedBody, &lead, &agent, &tab, &terminal)
+	if err == nil {
+		if lead != a.Lead || agent != a.LeadAgent || tab != a.LeadTab || terminal != a.LeadTerminal {
+			return errors.New("conflicting report or recipient")
+		}
+		if storedBody == rendered {
+			return nil
+		}
+		key := fmt.Sprintf("watch:legacy:%d:%s", chunk, hash(b.Time.UTC().Format(time.RFC3339Nano)+"\x00"+rendered))
+		return s.deliver(a, key, rendered)
+	}
+	if err != sql.ErrNoRows {
+		return err
+	}
+	var confirmedTS string
+	err = s.state.QueryRow("SELECT ts FROM legacy_confirmed WHERE key=?", legacyKey).Scan(&confirmedTS)
+	if err == nil {
+		return nil
+	}
+	if err != sql.ErrNoRows {
+		return err
+	}
+	return fmt.Errorf("%w: legacy watch key %s has no inbox record", errHeld, legacyKey)
 }
 
 // verifyInboxMatch checks an already-sent key against the pinned lead_inbox

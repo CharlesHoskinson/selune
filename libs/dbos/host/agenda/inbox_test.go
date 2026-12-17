@@ -307,3 +307,166 @@ func TestPinnedWatchRepeatObservationAndRetryIdempotency(t *testing.T) {
 		t.Fatalf("watch deliveries must never create or write verdicts_log, stat err=%v", err)
 	}
 }
+
+func TestPinnedLegacyWatchConfirmationAndControls(t *testing.T) {
+	// Exercises all persisted round-trip transitions for pre-rollout batches (Astra R3):
+	// new (multi-chunk), matching, later, observed, settled, held, opaque-unconfirmed, and recipient-conflict.
+	modes := []string{"new", "matching", "later", "observed", "settled", "held", "opaque_sent", "recipient_conflict"}
+	for _, mode := range modes {
+		t.Run(mode, func(t *testing.T) {
+			s, a, _ := pinnedFixture(t, nil)
+			body := "ch/log: READY status"
+			key := "watch:" + hash(body)
+			ts := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+			b := watchBatch{
+				Lead:     a.Lead,
+				Time:     ts,
+				Messages: []string{body},
+				Offsets:  map[string]int64{a.Log: 13},
+			}
+			switch mode {
+			case "new":
+				for i := 1; i < 13; i++ {
+					b.Messages = append(b.Messages, body)
+				}
+				b.BatchKey = watchBatchKey(ts, b.Messages, b.Offsets)
+			case "matching", "later":
+				if err := s.deliver(a, key, "lane signals at 12:00Z (observations only): "+body); err != nil {
+					t.Fatal(err)
+				}
+				if mode == "later" {
+					b.Time = ts.Add(time.Minute)
+				}
+			case "observed", "held", "settled":
+				if _, err := s.state.Exec("INSERT INTO sent VALUES(?,?,?)", key, "sending", stamp(ts)); err != nil {
+					t.Fatal(err)
+				}
+				if mode != "held" {
+					orig := s.herdr
+					s.herdr = func(args ...string) (string, error) {
+						if len(args) > 0 && args[0] == "agent" {
+							return "❯ " + deliveryMarker(key) + "lane signals at 12:00Z (observations only): " + body, nil
+						}
+						return orig(args...)
+					}
+				}
+				if mode == "settled" {
+					if err := s.reconcile(a); err != nil {
+						t.Fatal(err)
+					}
+				}
+			case "opaque_sent":
+				// Pre-existing sent='sent' with no lead_inbox row and no legacy_confirmed record.
+				if _, err := s.state.Exec("INSERT INTO sent VALUES(?,?,?)", key, "sent", stamp(ts)); err != nil {
+					t.Fatal(err)
+				}
+			case "recipient_conflict":
+				if _, err := s.state.Exec("INSERT INTO sent VALUES(?,?,?)", key, "sent", stamp(ts)); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := s.state.Exec(
+					"INSERT INTO lead_inbox(key,body,lead,agent,tab,terminal,ts) VALUES(?,?,?,?,?,?,?)",
+					key, "lane signals at 11:59Z (observations only): "+body, a.Lead, "codex", a.LeadTab, a.LeadTerminal, stamp(ts),
+				); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			raw, err := json.Marshal(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = s.state.Exec("INSERT INTO pending_watch(data) VALUES(?)", raw); err != nil {
+				t.Fatal(err)
+			}
+			for i := 0; i < 2; i++ {
+				var data []byte
+				var r watchBatch
+				var id int64
+				if err = s.state.QueryRow("SELECT id,data FROM pending_watch").Scan(&id, &data); err != nil {
+					t.Fatal(err)
+				}
+				if err = json.Unmarshal(data, &r); err != nil {
+					t.Fatal(err)
+				}
+				r.ID = id
+				err = s.commitWatch(a, r, i == 1)
+				var count, pending int
+				if e := s.state.QueryRow("SELECT count(*) FROM lead_inbox").Scan(&count); e != nil {
+					t.Fatal(e)
+				}
+				if e := s.state.QueryRow("SELECT count(*) FROM pending_watch").Scan(&pending); e != nil {
+					t.Fatal(e)
+				}
+				switch mode {
+				case "held", "opaque_sent":
+					if !errors.Is(err, errHeld) || count != 0 || pending != 1 {
+						t.Fatalf("mode=%s pass=%d: want errHeld count=0 pending=1, got err=%v count=%d pending=%d", mode, i, err, count, pending)
+					}
+				case "recipient_conflict":
+					if err == nil || !strings.Contains(err.Error(), "conflicting report or recipient") || count != 1 || pending != 1 {
+						t.Fatalf("mode=%s pass=%d: want recipient conflict count=1 pending=1, got err=%v count=%d pending=%d", mode, i, err, count, pending)
+					}
+				default:
+					want := map[string]int{"new": 2, "matching": 1, "later": 2, "observed": 0, "settled": 0}[mode]
+					if err != nil || count != want || pending != 1-i {
+						t.Fatalf("mode=%s pass=%d: want err=nil count=%d pending=%d, got err=%v count=%d pending=%d", mode, i, want, 1-i, err, count, pending)
+					}
+				}
+			}
+		})
+	}
+
+	// Full scan() after reconcile() on a confirmed legacy observation must leave sent=1, inbox=0, pending=0.
+	t.Run("scan_after_reconcile", func(t *testing.T) {
+		s, a, _ := pinnedFixture(t, nil)
+		a.Channels = []string{a.Log}
+		if err := os.WriteFile(a.Log, []byte("READY status\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		body := filepath.Base(filepath.Dir(a.Log)) + "/" + filepath.Base(a.Log) + ": READY status"
+		key := "watch:" + hash(body)
+		ts := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+		if _, err := s.state.Exec("INSERT INTO sent VALUES(?,?,?)", key, "sending", stamp(ts)); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(watchBatch{
+			Lead:     a.Lead,
+			Time:     ts,
+			Messages: []string{body},
+			Offsets:  map[string]int64{a.Log: 13},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = s.state.Exec("INSERT INTO pending_watch(data) VALUES(?)", raw); err != nil {
+			t.Fatal(err)
+		}
+		orig := s.herdr
+		s.herdr = func(args ...string) (string, error) {
+			if len(args) > 0 && args[0] == "agent" {
+				return "❯ " + deliveryMarker(key) + "lane signals at 12:00Z (observations only): " + body, nil
+			}
+			return orig(args...)
+		}
+		if err := s.reconcile(a); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.scan(a, ts.Add(time.Minute)); err != nil {
+			t.Fatalf("scan after reconcile failed: %v", err)
+		}
+		var sentCount, inboxCount, pendingCount int
+		if err := s.state.QueryRow("SELECT count(*) FROM sent").Scan(&sentCount); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.state.QueryRow("SELECT count(*) FROM lead_inbox").Scan(&inboxCount); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.state.QueryRow("SELECT count(*) FROM pending_watch").Scan(&pendingCount); err != nil {
+			t.Fatal(err)
+		}
+		if sentCount != 1 || inboxCount != 0 || pendingCount != 0 {
+			t.Fatalf("want sent=1 inbox=0 pending=0, got sent=%d inbox=%d pending=%d", sentCount, inboxCount, pendingCount)
+		}
+	})
+}

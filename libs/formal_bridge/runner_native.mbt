@@ -1849,10 +1849,10 @@ fn verify_rustc_dep_info(
     if trimmed.code_unit_at(0).to_int() == 35 {
       if str_contains(trimmed, "env-dep:") {
         return Err(
-          "rustc dep-info declares disallowed ambient environment dependency: \{trimmed}",
+          "rustc dep-info declares disallowed ambient environment dependency",
         )
       }
-      return Err("rustc dep-info contains disallowed comment/directive: \{trimmed}")
+      return Err("rustc dep-info contains disallowed comment/directive")
     }
     let colon = fb_dep_find_colon(trimmed)
     if colon < 0 {

@@ -98,6 +98,7 @@ func (s *Service) open() error {
 	db.SetMaxOpenConns(1)
 	s.state = db
 	_, e = db.Exec(`CREATE TABLE IF NOT EXISTS sent(key TEXT PRIMARY KEY,status TEXT,ts TEXT);
+ CREATE TABLE IF NOT EXISTS legacy_confirmed(key TEXT PRIMARY KEY,ts TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS lead_inbox(key TEXT PRIMARY KEY,body TEXT NOT NULL,lead TEXT NOT NULL,agent TEXT NOT NULL,tab TEXT NOT NULL,terminal TEXT NOT NULL,ts TEXT NOT NULL,ack TEXT);
  CREATE TABLE IF NOT EXISTS seen(key TEXT PRIMARY KEY,ts TEXT);
  CREATE TABLE IF NOT EXISTS offsets(path TEXT PRIMARY KEY,pos INTEGER);
@@ -462,8 +463,7 @@ func (s *Service) commitWatch(a Agenda, b watchBatch, advance bool) error {
 	for start := 0; start < len(msgs); start += 12 {
 		body := strings.Join(msgs[start:min(start+12, len(msgs))], " | ")
 		rendered := "lane signals at " + t.Format("15:04") + "Z (observations only): " + body
-		key := s.watchChunkKey(a, b, start/12, body, rendered)
-		if err := s.deliver(a, key, rendered); err != nil {
+		if err := s.deliverWatchChunk(a, b, start/12, body, rendered); err != nil {
 			skipped++
 			if held == nil {
 				held = err
@@ -538,17 +538,21 @@ func (s *Service) deferPrompt(a Agenda, key, text, reason string) error {
 }
 
 func (s *Service) markSent(key string) error {
+	now := stamp(time.Now())
 	tx, err := s.state.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	r, err := tx.Exec("UPDATE sent SET status='sent',ts=? WHERE key=? AND status IN ('sending','failed')", stamp(time.Now()), key)
+	r, err := tx.Exec("UPDATE sent SET status='sent',ts=? WHERE key=? AND status IN ('sending','failed')", now, key)
 	if err != nil {
 		return err
 	}
 	if n, e := r.RowsAffected(); e != nil || n != 1 {
 		return errors.New("no outstanding reservation for that key")
+	}
+	if _, err = tx.Exec("INSERT OR REPLACE INTO legacy_confirmed(key,ts) VALUES(?,?)", key, now); err != nil {
+		return err
 	}
 	if _, err = tx.Exec("DELETE FROM deferred WHERE key=?", key); err != nil {
 		return err

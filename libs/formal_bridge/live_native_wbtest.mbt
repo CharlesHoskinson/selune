@@ -1599,7 +1599,11 @@ test "FIX-2 R2: compiler-enforced rustc dep-info closure blocks alias, macro, r#
         fail(
           "compiler dep-info closure MUST reject `\{oid}` even without textual pre-filter",
         )
-      Err(_) => ()
+      Err(msg) =>
+        assert_true(
+          str_contains(msg, "rustc dep-info"),
+          msg="expected dep-info rejection (not compile error) for `\{oid}`, got: \{msg}",
+        )
     }
 
     remove_file_best_effort(full_path)
