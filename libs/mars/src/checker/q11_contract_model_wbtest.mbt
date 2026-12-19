@@ -971,3 +971,130 @@ test "W3-02: reissued wrong-kind, false-value, and inconsistent-joint witnesses 
   assert_true(r_ok.ok)
   assert_eq(r_ok.verdict, Passed)
 }
+
+///|
+test "W3-04: unqualified USES ANY selected_member rejected without hiding sibling paths" {
+  let m_fail : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("M_fail", L0),
+    closure: Failed,
+    receipt_verdict: Some(Failed),
+  }
+  let m_owed : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("M_owed", L0),
+    closure: Owed,
+    receipt_verdict: None,
+  }
+  // 1. failed + owed with selected_member pointing to failed -> rejected & BOTH traversed (neither skipped!)
+  let t_sel_fail : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("T", L3),
+    uses_any: [{ members: ["M_fail", "M_owed"], selected_member: Some("M_fail") }],
+    symbol_name: "x",
+    contract_digest: q11_t_dig1,
+  }
+  let r_sf = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [t_sel_fail, m_fail, m_owed],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+  })
+  assert_eq(r_sf.verdict, Failed)
+  assert_true(
+    r_sf.error_codes.contains("Q11[unqualified-uses-any-selection]:M_fail"),
+  )
+  assert_true(r_sf.traversed_rows.contains("M_fail"))
+  assert_true(r_sf.traversed_rows.contains("M_owed"))
+  assert_true(r_sf.skipped_unselected_members.is_empty())
+
+  // 2. failed + owed with selected_member pointing to owed -> rejected & BOTH traversed (never skips M_fail!)
+  let t_sel_owed : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("T", L3),
+    uses_any: [{ members: ["M_fail", "M_owed"], selected_member: Some("M_owed") }],
+    symbol_name: "x",
+    contract_digest: q11_t_dig1,
+  }
+  let r_so = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [t_sel_owed, m_fail, m_owed],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+  })
+  assert_eq(r_so.verdict, Failed)
+  assert_true(
+    r_so.error_codes.contains("Q11[unqualified-uses-any-selection]:M_owed"),
+  )
+  assert_true(r_so.traversed_rows.contains("M_fail"))
+  assert_true(r_so.traversed_rows.contains("M_owed"))
+  assert_true(r_so.skipped_unselected_members.is_empty())
+
+  // 3. unselected failed + owed -> unknown, BOTH traversed
+  let t_unsel : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("T", L3),
+    uses_any: [{ members: ["M_fail", "M_owed"], selected_member: None }],
+    symbol_name: "x",
+    contract_digest: q11_t_dig1,
+  }
+  let r_unsel = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [t_unsel, m_fail, m_owed],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+  })
+  assert_eq(r_unsel.verdict, Unknown)
+  assert_true(r_unsel.traversed_rows.contains("M_fail"))
+  assert_true(r_unsel.traversed_rows.contains("M_owed"))
+
+  // 4. unselected all-failed -> failed
+  let m_fail2 : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("M_fail2", L0),
+    closure: Failed,
+    receipt_verdict: Some(Failed),
+  }
+  let t_allf : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("T", L3),
+    uses_any: [{ members: ["M_fail", "M_fail2"], selected_member: None }],
+    symbol_name: "x",
+    contract_digest: q11_t_dig1,
+  }
+  let r_allf = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [t_allf, m_fail, m_fail2],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+  })
+  assert_eq(r_allf.verdict, Failed)
+
+  // 5. valid qualified selected_member alongside failing sibling -> passed, skips failing sibling
+  let m_ok = ReleaseLinkRow::satisfied_formal("M_ok", L2)
+  let t_qual : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("T", L3),
+    uses_any: [{ members: ["M_ok", "M_fail"], selected_member: Some("M_ok") }],
+    symbol_name: "x",
+    contract_digest: q11_t_dig1,
+  }
+  let r_qual = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [t_qual, m_ok, m_fail],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+  })
+  assert_eq(r_qual.verdict, Passed)
+  assert_true(r_qual.traversed_rows.contains("M_ok"))
+  assert_false(r_qual.traversed_rows.contains("M_fail"))
+  assert_true(r_qual.skipped_unselected_members.contains("M_fail"))
+
+  // 6. transitively unqualified selected_member (self Proved but depends on Owed) -> rejected!
+  let m_ind : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("M_ind", L3),
+    plain_uses: ["M_owed"],
+  }
+  let t_ind : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("T", L3),
+    uses_any: [{ members: ["M_ind", "M_fail"], selected_member: Some("M_ind") }],
+    symbol_name: "x",
+    contract_digest: q11_t_dig1,
+  }
+  let r_ind = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [t_ind, m_ind, m_owed, m_fail],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+  })
+  assert_eq(r_ind.verdict, Failed)
+  assert_true(
+    r_ind.error_codes.contains("Q11[unqualified-uses-any-selection]:M_ind"),
+  )
+}

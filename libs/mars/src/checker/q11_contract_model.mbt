@@ -2172,6 +2172,100 @@ fn q11_record_unsatisfied_path(
 }
 
 ///|
+/// Pure read-only qualification check for a `USES ANY` member (`W3-04`, `Q11-07`,
+/// `Q11-08`). Establishes from checked row evidence whether `row_id` (and its
+/// active transitive closure) is genuinely satisfied BEFORE allowing
+/// `selected_member` to narrow traversal.
+fn q11_member_qualifies(
+  st : LinkWalkState,
+  row_id : String,
+  reached_via_given : Bool,
+  visiting : Map[String, Bool],
+) -> Bool {
+  if visiting.contains(row_id) {
+    return false
+  }
+  let row = match st.row_map.get(row_id) {
+    Some(r) => r
+    None => return false
+  }
+  if row.is_l0_required_observation {
+    return false
+  }
+  if q11_row_is_failed(row) || row.closure == Refuted {
+    return false
+  }
+  let self_ok = if reached_via_given {
+    if row.is_named_assumption {
+      q11_row_is_authorized_listed_assumption(row, st.auth_set)
+    } else {
+      q11_row_is_satisfied_obligation(row)
+    }
+  } else {
+    q11_row_is_satisfied_obligation(row) ||
+    q11_row_is_authorized_listed_assumption(row, st.auth_set)
+  }
+  if !self_ok {
+    return false
+  }
+  visiting[row_id] = true
+  let mut ok = true
+  for u in row.plain_uses {
+    match st.row_map.get(u) {
+      Some(dep) =>
+        if dep.is_l0_required_observation {
+          continue
+        }
+      None => ()
+    }
+    if !q11_member_qualifies(st, u, false, visiting) {
+      ok = false
+      break
+    }
+  }
+  if ok {
+    for g in row.given {
+      match st.row_map.get(g) {
+        Some(dep) =>
+          if dep.is_l0_required_observation {
+            continue
+          }
+        None => ()
+      }
+      if !q11_member_qualifies(st, g, true, visiting) {
+        ok = false
+        break
+      }
+    }
+  }
+  if ok {
+    for sub_grp in row.uses_any {
+      match sub_grp.selected_member {
+        Some(sm) => {
+          let mut found = false
+          for m in sub_grp.members {
+            if m == sm {
+              found = true
+              break
+            }
+          }
+          if !found || !q11_member_qualifies(st, sm, false, visiting) {
+            ok = false
+            break
+          }
+        }
+        None => {
+          ok = false
+          break
+        }
+      }
+    }
+  }
+  visiting.remove(row_id)
+  ok
+}
+
+///|
 fn q11_walk_node(
   st : LinkWalkState,
   row_id : String,
@@ -2313,7 +2407,7 @@ fn q11_walk_node(
     }
   }
 
-  // 3. USES ANY groups (Q11-07 discharged -> selected only; Q11-08 undischarged -> all members; Q11-10 all-failed)
+  // 3. USES ANY groups (Q11-07 discharged -> selected only; Q11-08 undischarged -> all members; Q11-10 all-failed; W3-04 qualification check before narrowing)
   for grp in row.uses_any {
     match grp.selected_member {
       Some(sel) => {
@@ -2321,8 +2415,6 @@ fn q11_walk_node(
         for m in grp.members {
           if m == sel {
             sel_in_group = true
-          } else {
-            st.skipped_unselected_set[m] = true
           }
         }
         if !sel_in_group {
@@ -2330,14 +2422,52 @@ fn q11_walk_node(
           st.error_codes.push("selected-uses-any-not-in-group:" + sel)
           child_active_failed = true
         } else {
-          has_traversed_child = true
-          let sub = q11_walk_node(
-            st, sel, cur_path, cur_weakest_rank, false, in_stack,
-          )
-          if sub.reaches_active_fail {
-            child_active_failed = true
+          let qual_visiting : Map[String, Bool] = Map([])
+          for k, _ in in_stack {
+            qual_visiting[k] = true
           }
-          if sub.reaches_unsatisfied {
+          let sel_qualifies = q11_member_qualifies(
+            st, sel, false, qual_visiting,
+          )
+          if sel_qualifies {
+            for m in grp.members {
+              if m != sel {
+                st.skipped_unselected_set[m] = true
+              }
+            }
+            has_traversed_child = true
+            let sub = q11_walk_node(
+              st, sel, cur_path, cur_weakest_rank, false, in_stack,
+            )
+            if sub.reaches_active_fail {
+              child_active_failed = true
+            }
+            if sub.reaches_unsatisfied {
+              child_unsatisfied = true
+            }
+          } else {
+            // W3-04: Unqualified selected_member MUST be rejected AND MUST NOT hide
+            // any sibling member path in the group!
+            st.invalid_input = true
+            st.error_codes.push("Q11[unqualified-uses-any-selection]:" + sel)
+            st.has_unsatisfied_release_obligation = true
+            let mut all_members_failed = true
+            for m in grp.members {
+              has_traversed_child = true
+              let sub = q11_walk_node(
+                st, m, cur_path, cur_weakest_rank, false, in_stack,
+              )
+              if !sub.reaches_active_fail {
+                all_members_failed = false
+              }
+              if sub.reaches_unsatisfied {
+                child_unsatisfied = true
+              }
+            }
+            if all_members_failed {
+              st.any_undischarged_group_all_failed = true
+            }
+            child_active_failed = true
             child_unsatisfied = true
           }
         }
