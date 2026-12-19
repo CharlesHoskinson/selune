@@ -93,3 +93,94 @@ test "Q05-06, Q05-07..09 & Q14-30 proved release gate, install checksum, and pre
   assert_eq(q14_prelude_pin_gate(1, true, true), 2)
   assert_eq(q14_prelude_pin_gate(0, true, true), 2)
 }
+
+///|
+test "Q03-03 proved toolchain reader conformance pin gate positive and drop witnesses" {
+  // Non-reader tool passes regardless of conformance record fields.
+  assert_true(
+    q03_toolchain_reader_pin_gate(
+      false, 1, false, false, false, 2, false, 0, 0, 21, false,
+    ),
+  )
+  // Positive witness: verified passing reader bound to canonical 21-vector corpus.
+  assert_true(
+    q03_toolchain_reader_pin_gate(
+      true, 3, true, true, true, 1, true, 21, 21, 21, true,
+    ),
+  )
+  assert_true(
+    q03_toolchain_reader_pin_gate(
+      true, 3, true, true, true, 0, true, 21, 21, 21, true,
+    ),
+  )
+  // Hypothesis-drop controls (dropping any single required premise fails closed):
+  // Non-concrete pin (NEEDS-RUN=1, Missing=0)
+  assert_false(
+    q03_toolchain_reader_pin_gate(
+      true, 1, true, true, true, 1, true, 21, 21, 21, true,
+    ),
+  )
+  // Missing conformance record
+  assert_false(
+    q03_toolchain_reader_pin_gate(
+      true, 3, false, true, true, 1, true, 21, 21, 21, true,
+    ),
+  )
+  // Reader name mismatch
+  assert_false(
+    q03_toolchain_reader_pin_gate(
+      true, 3, true, false, true, 1, true, 21, 21, 21, true,
+    ),
+  )
+  // Binary SHA-256 mismatch
+  assert_false(
+    q03_toolchain_reader_pin_gate(
+      true, 3, true, true, false, 1, true, 21, 21, 21, true,
+    ),
+  )
+  // Non-passing verdicts (failed=2, timeout=5, unknown=6, tool-error=9)
+  assert_false(
+    q03_toolchain_reader_pin_gate(
+      true, 3, true, true, true, 2, true, 21, 21, 21, true,
+    ),
+  )
+  assert_false(
+    q03_toolchain_reader_pin_gate(
+      true, 3, true, true, true, 6, true, 21, 21, 21, true,
+    ),
+  )
+  assert_false(
+    q03_toolchain_reader_pin_gate(
+      true, 3, true, true, true, 9, true, 21, 21, 21, true,
+    ),
+  )
+  // Stale/tampered corpus digest
+  assert_false(
+    q03_toolchain_reader_pin_gate(
+      true, 3, true, true, true, 1, false, 21, 21, 21, true,
+    ),
+  )
+  // Incomplete vector count
+  assert_false(
+    q03_toolchain_reader_pin_gate(
+      true, 3, true, true, true, 1, true, 20, 21, 21, true,
+    ),
+  )
+  assert_false(
+    q03_toolchain_reader_pin_gate(
+      true, 3, true, true, true, 1, true, 20, 20, 21, true,
+    ),
+  )
+  // Zero published vectors
+  assert_false(
+    q03_toolchain_reader_pin_gate(
+      true, 3, true, true, true, 1, true, 0, 0, 0, true,
+    ),
+  )
+  // Non-empty failures
+  assert_false(
+    q03_toolchain_reader_pin_gate(
+      true, 3, true, true, true, 1, true, 21, 21, 21, false,
+    ),
+  )
+}

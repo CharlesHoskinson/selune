@@ -15,6 +15,22 @@ pub let toolchain_digest_domain : String = "silverfire-toolchain-digest/1"
 pub let pinned_machine_int_prelude_sha256 : String = "98d786c01f87a8eb14333f6a08128520a25a7c0b877d74490ee923e616177bea"
 
 ///|
+/// Canonical SHA-256 of the published `libs/identity/corpus/ears_digest_vectors.json`
+/// conformance vector corpus (`Q03-02`, `Q03-03`).
+pub let published_ears_vectors_sha256 : String = "b7dc717795a4fe5e20c0bf07fb013232fc0c187d56010a9c112dbd95d43aacc1"
+
+///|
+/// Exact count of vectors in the published `ears_digest_vectors.json` corpus (`Q03-02`, `Q03-03`).
+pub let published_ears_vectors_count : Int = 21
+
+///|
+/// Canonical EARS statement digest domain separator and prefix (`Q03-02`, `Q03-03`).
+pub let ears_digest_domain : String = "drwatt:requirement-statement:v1"
+
+///|
+pub let ears_digest_prefix : String = "sha256-ears-utf8-v1:"
+
+///|
 /// Supported target host architectures for per-architecture binary pinning.
 #derive(Debug, Eq)
 pub(all) enum LockArch {
@@ -118,6 +134,24 @@ pub fn LockVerdict::as_word(self : LockVerdict) -> String {
     Unsupported => "unsupported"
     Cancelled => "cancelled"
     ToolError => "tool-error"
+  }
+}
+
+///|
+/// Parse an exact canonical word from the closed 10-word EvidenceVerdict vocabulary.
+pub fn parse_lock_verdict(raw : String) -> LockVerdict? {
+  match raw.trim().to_owned() {
+    "proved" => Some(Proved)
+    "passed" => Some(Passed)
+    "failed" => Some(Failed)
+    "disproved" => Some(Disproved)
+    "counterexample" => Some(Counterexample)
+    "timeout" => Some(Timeout)
+    "unknown" => Some(Unknown)
+    "unsupported" => Some(Unsupported)
+    "cancelled" => Some(Cancelled)
+    "tool-error" => Some(ToolError)
+    _ => None
   }
 }
 
@@ -320,8 +354,25 @@ pub(all) struct ScopedOverrideRecord {
 }
 
 ///|
+/// Verified reader conformance record binding a pinned requirement-identity
+/// reader tool (`drwatt`, `dw`, `mars`, `mars1`, or any declared reader) to
+/// passing evidence against the published `ears_digest_vectors.json` corpus (`Q03-03`).
+#derive(Debug, Eq)
+pub(all) struct ReaderConformanceRecord {
+  reader_name : String
+  reader_binary_sha256 : String
+  vectors_sha256 : String
+  verdict : LockVerdict
+  passed_count : Int
+  total_count : Int
+  failures : Array[String]
+  corpus_bytes : Bytes?
+}
+
+///|
 /// Core lock registry owning canonical shared tool pins, lane bindings,
-/// scoped override records, and the `Q14-30` machine-integer prelude pin.
+/// scoped override records, declared requirement readers, verified reader
+/// conformance records, and the `Q14-30` machine-integer prelude pin.
 #derive(Debug, Eq)
 pub(all) struct CoreLockRegistry {
   lock_path : String
@@ -331,6 +382,8 @@ pub(all) struct CoreLockRegistry {
   lane_bindings : Array[LaneLockBinding]
   scoped_overrides : Array[ScopedOverrideRecord]
   machine_int_prelude_sha256 : String?
+  declared_readers : Array[String]
+  reader_conformance : Array[ReaderConformanceRecord]
 }
 
 ///|
@@ -408,5 +461,6 @@ pub(all) suberror LockModelError {
   UnpinnedInstall(context~ : String, tool~ : String, detail~ : String)
   PreludePinMismatch(expected_sha256~ : String, actual_sha256~ : String)
   PreludeMissing(path~ : String)
+  ReaderConformanceRejected(tool~ : String, detail~ : String)
   IoFailure(path~ : String, detail~ : String)
 }

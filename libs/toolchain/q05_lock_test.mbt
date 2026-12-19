@@ -32,6 +32,8 @@ test "blackbox Q05-01..Q05-09 & Q14-30 end-to-end public API workflow" {
     machine_int_prelude_sha256: Some(
       @agentic_toolchain.pinned_machine_int_prelude_sha256,
     ),
+    declared_readers: [],
+    reader_conformance: [],
   }
   let resolved = @agentic_toolchain.resolve_core_and_lane_locks(
     core,
@@ -132,4 +134,97 @@ test "blackbox Q05-01..Q05-09 & Q14-30 end-to-end public API workflow" {
       Some(b"tampered"),
     ).moon_prove_allowed,
   )
+}
+
+///|
+test "blackbox W1-07 / Q03-03: reader conformance gate enforces verified published corpus digest on core and scoped overrides" {
+  let (corpus_bytes, corpus_sha, corpus_count) = @agentic_toolchain.load_published_ears_vectors_corpus_file(
+    "../identity/corpus/ears_digest_vectors.json",
+  )
+  assert_eq(corpus_sha, @agentic_toolchain.published_ears_vectors_sha256)
+  assert_eq(corpus_count, 21)
+
+  let drwatt_core_sha = "7b88abcc17e7befe2ed2629a72104d4102a30d2091d0b1514f89d457c16d2dce"
+  let drwatt_ov_sha = "9999999999999999999999999999999999999999999999999999999999999999"
+  let lane_toml =
+    #|[lane]
+    #|name = "spec"
+    #|referenced_tools = []
+    #|
+    #|[override.drwatt]
+    #|version = "0.3.1"
+    #|binary_sha256_linux_x86_64 = "9999999999999999999999999999999999999999999999999999999999999999"
+    #|
+  let lane = @agentic_toolchain.parse_lane_lock_toml("lanes/spec.lock", lane_toml)
+  let core : @agentic_toolchain.CoreLockRegistry = {
+    lock_path: "toolchain.lock",
+    lock_sha256: @agentic_toolchain.sha256_utf8_hex("w1-07-blackbox-core"),
+    supported_arches: [@agentic_toolchain.LockArch::LinuxX86_64],
+    tools: [
+      {
+        tool: "drwatt",
+        version: "0.3.0",
+        pins: { x86_64: Some(drwatt_core_sha), aarch64: Some("NEEDS-RUN") },
+        artifact_url: None,
+      },
+    ],
+    lane_bindings: [{ lane: "spec", path: "lanes/spec.lock", sha256: lane.sha256 }],
+    scoped_overrides: [
+      {
+        lane: "spec",
+        tool: "drwatt",
+        version: "0.3.1",
+        pins: { x86_64: Some(drwatt_ov_sha), aarch64: None },
+        reason: "Spec lane reader override",
+      },
+    ],
+    machine_int_prelude_sha256: None,
+    declared_readers: [],
+    reader_conformance: [],
+  }
+  let core_rec : @agentic_toolchain.ReaderConformanceRecord = {
+    reader_name: "drwatt",
+    reader_binary_sha256: drwatt_core_sha,
+    vectors_sha256: corpus_sha,
+    verdict: @agentic_toolchain.LockVerdict::Passed,
+    passed_count: 21,
+    total_count: 21,
+    failures: [],
+    corpus_bytes: Some(corpus_bytes),
+  }
+  let ov_rec : @agentic_toolchain.ReaderConformanceRecord = {
+    ..core_rec,
+    reader_binary_sha256: drwatt_ov_sha,
+  }
+  // Core record alone rejects because scoped override drwatt binary lacks conformance!
+  let ov_rejected = try {
+    ignore(
+      @agentic_toolchain.resolve_core_and_lane_locks(
+        core,
+        [lane],
+        target_lane="spec",
+        reader_conformance=[core_rec],
+        published_corpus_bytes=corpus_bytes,
+      ),
+    )
+    false
+  } catch {
+    @agentic_toolchain.LockModelError::ReaderConformanceRejected(tool~, ..) =>
+      tool == "drwatt"
+    _ => false
+  }
+  assert_true(ov_rejected)
+
+  // Both core and override binaries verified -> resolves cleanly!
+  let resolved = @agentic_toolchain.resolve_core_and_lane_locks(
+    core,
+    [lane],
+    target_lane="spec",
+    reader_conformance=[core_rec, ov_rec],
+    published_corpus_bytes=corpus_bytes,
+  )
+  match resolved.find_tool("drwatt") {
+    Some(p) => assert_eq(p.pins.x86_64, Some(drwatt_ov_sha))
+    None => fail("expected resolved drwatt override pin")
+  }
 }

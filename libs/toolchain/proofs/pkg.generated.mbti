@@ -8,6 +8,8 @@ pub fn m0_three_run_agree(Int32, Int32, Int32) -> Bool
 
 pub fn m0_three_run_transitive(Int32, Int32, Int32) -> Bool
 
+pub fn q03_toolchain_reader_pin_gate(Bool, Int32, Bool, Bool, Bool, Int32, Bool, Int32, Int32, Int32, Bool) -> Bool
+
 pub fn q05_backend_preexec_gate(Int32, Int32, Bool, Bool, Bool) -> Int32
 
 pub fn q05_core_owns_tool_pin(Bool, Bool, Bool) -> Bool

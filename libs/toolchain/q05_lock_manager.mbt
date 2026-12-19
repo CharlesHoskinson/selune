@@ -245,12 +245,483 @@ fn validate_tool_pins_syntax(
 }
 
 ///|
-/// Q05-01 + Q05-02 + Q05-03: Validate and resolve the core lock registry and
+/// Return true iff `tool` is a built-in or explicitly declared requirement-identity
+/// reader (`drwatt`, `dw`, `mars`, `mars1`, `selune-identity`, or listed in `declared_readers`).
+pub fn is_requirement_reader_tool(
+  tool : String,
+  declared_readers : Array[String],
+) -> Bool {
+  let name = tool.trim().to_owned()
+  if name == "drwatt" ||
+    name == "dw" ||
+    name == "mars" ||
+    name == "mars1" ||
+    name == "selune-identity" {
+    return true
+  }
+  for r in declared_readers {
+    if r.trim().to_owned() == name && !name.is_empty() {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Compute canonical `sha256-ears-utf8-v1:<hex>` statement digest directly from
+/// UTF-8 statement bytes under domain `"drwatt:requirement-statement:v1\x00"`.
+pub fn compute_ears_statement_digest_for_lock(statement : String) -> String {
+  let buf = Buffer(capacity=128)
+  buf.write_bytesview(@utf8.encode(ears_digest_domain)[:])
+  buf.write_byte(b'\x00')
+  buf.write_bytesview(@utf8.encode(statement)[:])
+  ears_digest_prefix + sha256_bytes_hex(buf.to_bytes())
+}
+
+///|
+/// Recompute and validate the canonical SHA-256 digest and vector entries of the
+/// published `ears_digest_vectors.json` corpus bytes (`Q03-02`, `Q03-03`).
+/// Rejects malformed JSON, missing fields, wrong schema/domain/prefix, count
+/// mismatch, any per-vector digest mismatch, or any byte deviation from
+/// `published_ears_vectors_sha256`.
+pub fn verify_published_ears_vectors_corpus_bytes(
+  corpus_bytes : Bytes,
+) -> (String, Int) raise LockModelError {
+  let raw_sha = sha256_bytes_hex(corpus_bytes)
+  let raw_text = @utf8.decode(corpus_bytes) catch {
+    _ =>
+      raise ReaderConformanceRejected(
+        tool="<corpus>",
+        detail="published EARS vectors corpus is not valid UTF-8",
+      )
+  }
+  let parsed = @json.parse(raw_text) catch {
+    _ =>
+      raise ReaderConformanceRejected(
+        tool="<corpus>",
+        detail="published EARS vectors corpus is not valid JSON",
+      )
+  }
+  let root = match parsed {
+    Object(m) => m
+    _ =>
+      raise ReaderConformanceRejected(
+        tool="<corpus>",
+        detail="published EARS vectors corpus root must be a JSON object",
+      )
+  }
+  let schema_ok = match root.get("schema") {
+    Some(String(s)) => s == "silverfire-ears-identity-vectors/1"
+    _ => false
+  }
+  let domain_ok = match root.get("digest_domain") {
+    Some(String(s)) => s == ears_digest_domain
+    _ => false
+  }
+  let prefix_ok = match root.get("digest_prefix") {
+    Some(String(s)) => s == ears_digest_prefix
+    _ => false
+  }
+  if !schema_ok || !domain_ok || !prefix_ok {
+    raise ReaderConformanceRejected(
+      tool="<corpus>",
+      detail="published EARS vectors corpus metadata (schema/domain/prefix) mismatch",
+    )
+  }
+  let declared_count = match root.get("vector_count") {
+    Some(Number(n, ..)) => n.to_int()
+    _ => -1
+  }
+  let vecs = match root.get("vectors") {
+    Some(Array(arr)) => arr
+    _ =>
+      raise ReaderConformanceRejected(
+        tool="<corpus>",
+        detail="published EARS vectors corpus missing vectors array",
+      )
+  }
+  if declared_count != vecs.length() ||
+    vecs.length() != published_ears_vectors_count {
+    raise ReaderConformanceRejected(
+      tool="<corpus>",
+      detail="published EARS vectors corpus count mismatch (got " +
+      vecs.length().to_string() +
+      ", declared " +
+      declared_count.to_string() +
+      ", expected " +
+      published_ears_vectors_count.to_string() +
+      ")",
+    )
+  }
+  for item in vecs {
+    let obj = match item {
+      Object(m) => m
+      _ =>
+        raise ReaderConformanceRejected(
+          tool="<corpus>",
+          detail="published EARS vector entry is not a JSON object",
+        )
+    }
+    let vname = match obj.get("name") {
+      Some(String(s)) if !s.is_empty() => s
+      _ =>
+        raise ReaderConformanceRejected(
+          tool="<corpus>",
+          detail="published EARS vector missing non-empty name",
+        )
+    }
+    let uid_ok = match obj.get("uid") {
+      Some(String(s)) => !s.is_empty()
+      _ => false
+    }
+    let slug_ok = match obj.get("expected_slug") {
+      Some(String(s)) => !s.is_empty()
+      _ => false
+    }
+    let stmt = match obj.get("statement") {
+      Some(String(s)) if !s.is_empty() => s
+      _ =>
+        raise ReaderConformanceRejected(
+          tool="<corpus>",
+          detail="published EARS vector '" + vname + "' missing statement",
+        )
+    }
+    let exp_dig = match obj.get("expected_digest") {
+      Some(String(s)) if !s.is_empty() => s
+      _ =>
+        raise ReaderConformanceRejected(
+          tool="<corpus>",
+          detail="published EARS vector '" +
+          vname +
+          "' missing expected_digest",
+        )
+    }
+    if !uid_ok || !slug_ok {
+      raise ReaderConformanceRejected(
+        tool="<corpus>",
+        detail="published EARS vector '" + vname + "' missing uid or slug",
+      )
+    }
+    let recomputed = compute_ears_statement_digest_for_lock(stmt)
+    if !constant_time_hex_eq(recomputed, exp_dig) {
+      raise ReaderConformanceRejected(
+        tool="<corpus>",
+        detail="published EARS vector '" +
+        vname +
+        "' statement digest mismatch",
+      )
+    }
+  }
+  if !constant_time_hex_eq(raw_sha, published_ears_vectors_sha256) {
+    raise ReaderConformanceRejected(
+      tool="<corpus>",
+      detail="recomputed EARS vectors corpus sha256 '" +
+      raw_sha +
+      "' does not match canonical published corpus '" +
+      published_ears_vectors_sha256 +
+      "'",
+    )
+  }
+  (raw_sha, vecs.length())
+}
+
+///|
+/// Load and verify the published `ears_digest_vectors.json` corpus file from disk (`Q03-03`).
+pub fn load_published_ears_vectors_corpus_file(
+  path : String,
+) -> (Bytes, String, Int) raise LockModelError {
+  let bytes = @fs.read_file_to_bytes(path) catch {
+    @fs.IOError(msg) =>
+      raise ReaderConformanceRejected(
+        tool="<corpus>",
+        detail="failed to read published EARS vectors corpus at '" +
+        path +
+        "': " +
+        msg,
+      )
+  }
+  let (sha, count) = verify_published_ears_vectors_corpus_bytes(bytes)
+  (bytes, sha, count)
+}
+
+///|
+fn verify_single_reader_binary_conformance(
+  tool : String,
+  arch_label : String,
+  pin_state : PinDigestState,
+  records : Array[ReaderConformanceRecord],
+  expected_corpus_sha : String,
+  expected_vector_count : Int,
+) -> Unit raise LockModelError {
+  let pinned_sha = match pin_state {
+    ConcreteSha256(h) => h
+    _ => {
+      let _ = @proofs.q03_toolchain_reader_pin_gate(
+        true,
+        pin_state.to_code(),
+        false,
+        false,
+        false,
+        LockVerdict::Failed.to_code(),
+        false,
+        0,
+        0,
+        expected_vector_count,
+        false,
+      )
+      raise ReaderConformanceRejected(
+        tool~,
+        detail="reader tool '" +
+        tool +
+        "' (" +
+        arch_label +
+        ") lacks a concrete binary sha256 pin for conformance verification",
+      )
+    }
+  }
+
+  let mut best_match : ReaderConformanceRecord? = None
+  let mut same_name_rec : ReaderConformanceRecord? = None
+  for rec in records {
+    if rec.reader_name.trim().to_owned() == tool {
+      if same_name_rec is None {
+        same_name_rec = Some(rec)
+      }
+      if is_valid_sha256_hex(rec.reader_binary_sha256) &&
+        constant_time_hex_eq(rec.reader_binary_sha256, pinned_sha) {
+        best_match = Some(rec)
+        break
+      }
+    }
+  }
+
+  let chosen = match best_match {
+    Some(r) => Some(r)
+    None => same_name_rec
+  }
+
+  match chosen {
+    None => {
+      let _ = @proofs.q03_toolchain_reader_pin_gate(
+        true,
+        pin_state.to_code(),
+        false,
+        false,
+        false,
+        LockVerdict::Failed.to_code(),
+        false,
+        0,
+        0,
+        expected_vector_count,
+        false,
+      )
+      raise ReaderConformanceRejected(
+        tool~,
+        detail="missing verified reader conformance record for '" +
+        tool +
+        "' (" +
+        arch_label +
+        ") bound to published EARS vectors corpus",
+      )
+    }
+    Some(rec) => {
+      let name_matches = rec.reader_name.trim().to_owned() == tool &&
+        !tool.is_empty()
+      let bin_matches = is_valid_sha256_hex(rec.reader_binary_sha256) &&
+        constant_time_hex_eq(rec.reader_binary_sha256, pinned_sha)
+      let mut corpus_ok = is_valid_sha256_hex(rec.vectors_sha256) &&
+        constant_time_hex_eq(rec.vectors_sha256, expected_corpus_sha) &&
+        constant_time_hex_eq(expected_corpus_sha, published_ears_vectors_sha256)
+      match rec.corpus_bytes {
+        Some(cb) => {
+          let ok_cb = try {
+            let (recomputed_sha, recomputed_count) = verify_published_ears_vectors_corpus_bytes(
+              cb,
+            )
+            constant_time_hex_eq(recomputed_sha, expected_corpus_sha) &&
+            constant_time_hex_eq(rec.vectors_sha256, recomputed_sha) &&
+            recomputed_count == expected_vector_count
+          } catch {
+            _ => false
+          }
+          if !ok_cb {
+            corpus_ok = false
+          }
+        }
+        None => ()
+      }
+      let allowed = @proofs.q03_toolchain_reader_pin_gate(
+        true,
+        pin_state.to_code(),
+        true,
+        name_matches,
+        bin_matches,
+        rec.verdict.to_code(),
+        corpus_ok,
+        rec.passed_count,
+        rec.total_count,
+        expected_vector_count,
+        rec.failures.is_empty(),
+      )
+      if !allowed {
+        let reason = if !bin_matches {
+          "reader conformance binary sha256 does not match pinned binary for " +
+          arch_label
+        } else if !corpus_ok {
+          "reader conformance vectors_sha256 does not match recomputed canonical published EARS vectors corpus"
+        } else if rec.verdict != Passed && rec.verdict != Proved {
+          "reader conformance verdict is '" +
+          rec.verdict.as_word() +
+          "' (expected passed/proved)"
+        } else if !rec.failures.is_empty() {
+          "reader conformance record contains " +
+          rec.failures.length().to_string() +
+          " failures"
+        } else {
+          "reader conformance vector count mismatch (" +
+          rec.passed_count.to_string() +
+          "/" +
+          rec.total_count.to_string() +
+          ", expected " +
+          expected_vector_count.to_string() +
+          ")"
+        }
+        raise ReaderConformanceRejected(tool~, detail=reason)
+      }
+    }
+  }
+}
+
+///|
+fn verify_reader_conformance_for_tool_pins(
+  tool : String,
+  pins : ArchBinaryPins,
+  records : Array[ReaderConformanceRecord],
+  expected_corpus_sha : String,
+  expected_vector_count : Int,
+) -> Unit raise LockModelError {
+  let sx = classify_pin_digest(pins.x86_64)
+  let sa = classify_pin_digest(pins.aarch64)
+  let mut checked_any_concrete = false
+  if sx is ConcreteSha256(_) {
+    checked_any_concrete = true
+    verify_single_reader_binary_conformance(
+      tool,
+      "linux-x86_64",
+      sx,
+      records,
+      expected_corpus_sha,
+      expected_vector_count,
+    )
+  }
+  if sa is ConcreteSha256(_) {
+    checked_any_concrete = true
+    verify_single_reader_binary_conformance(
+      tool,
+      "linux-aarch64",
+      sa,
+      records,
+      expected_corpus_sha,
+      expected_vector_count,
+    )
+  }
+  if !checked_any_concrete {
+    let fallback_state = if sx == NeedsRun || sa == NeedsRun {
+      NeedsRun
+    } else {
+      Missing
+    }
+    verify_single_reader_binary_conformance(
+      tool,
+      "any-arch",
+      fallback_state,
+      records,
+      expected_corpus_sha,
+      expected_vector_count,
+    )
+  }
+}
+
+///|
+/// Q03-03: Update or add a requirement-identity reader pin in a `CoreLockRegistry`
+/// ONLY after verifying a passing `ReaderConformanceRecord` bound to the recomputed
+/// canonical `ears_digest_vectors.json` corpus digest.
+pub fn pin_reader_tool_in_registry(
+  core : CoreLockRegistry,
+  entry : ToolPinEntry,
+  conformance_records : Array[ReaderConformanceRecord],
+  published_corpus_bytes? : Bytes,
+) -> CoreLockRegistry raise LockModelError {
+  if entry.tool.trim().to_owned().is_empty() {
+    raise InvalidDigestFraming(msg="reader tool pin cannot have empty name")
+  }
+  validate_tool_pins_syntax(entry.tool, entry.pins)
+  let (corpus_sha, corpus_count) = match published_corpus_bytes {
+    Some(cb) => verify_published_ears_vectors_corpus_bytes(cb)
+    None => (published_ears_vectors_sha256, published_ears_vectors_count)
+  }
+  let merged_records : Array[ReaderConformanceRecord] = []
+  for r in core.reader_conformance {
+    merged_records.push(r)
+  }
+  for r in conformance_records {
+    merged_records.push(r)
+  }
+  verify_reader_conformance_for_tool_pins(
+    entry.tool,
+    entry.pins,
+    merged_records,
+    corpus_sha,
+    corpus_count,
+  )
+  let next_tools : Array[ToolPinEntry] = []
+  let mut replaced = false
+  for t in core.tools {
+    if t.tool == entry.tool {
+      next_tools.push(entry)
+      replaced = true
+    } else {
+      next_tools.push(t)
+    }
+  }
+  if !replaced {
+    next_tools.push(entry)
+  }
+  let next_readers : Array[String] = []
+  let mut reader_listed = false
+  for r in core.declared_readers {
+    if r == entry.tool {
+      reader_listed = true
+    }
+    next_readers.push(r)
+  }
+  if !reader_listed {
+    next_readers.push(entry.tool)
+  }
+  {
+    lock_path: core.lock_path,
+    lock_sha256: core.lock_sha256,
+    supported_arches: core.supported_arches,
+    tools: next_tools,
+    lane_bindings: core.lane_bindings,
+    scoped_overrides: core.scoped_overrides,
+    machine_int_prelude_sha256: core.machine_int_prelude_sha256,
+    declared_readers: next_readers,
+    reader_conformance: merged_records,
+  }
+}
+
+///|
+/// Q05-01 + Q05-02 + Q05-03 + Q03-03: Validate and resolve the core lock registry and
 /// all active scoped lane locks into one `ResolvedLock` carrying a canonical
 /// sorted length-prefixed `ToolchainDigest`.
 ///
 /// Enforces:
 /// - Core lock owns the canonical tool pin registry (`@proofs.q05_core_owns_tool_pin`).
+/// - Every requirement-identity reader tool (`drwatt`, `dw`, `mars`, `mars1`,
+///   `selune-identity`, or any declared reader) MUST carry a verified passing
+///   `ReaderConformanceRecord` bound to the recomputed canonical published
+///   `ears_digest_vectors.json` corpus SHA-256 (`@proofs.q03_toolchain_reader_pin_gate`).
 /// - Every active lane lock is bound in core by path and exact SHA-256.
 /// - Lane locks may reference core-registered tools without overriding them.
 /// - Lane lock overrides are permitted ONLY via an exact matching
@@ -263,6 +734,9 @@ pub fn resolve_core_and_lane_locks(
   core : CoreLockRegistry,
   active_lanes : Array[LaneLockFile],
   target_lane? : String,
+  reader_conformance? : Array[ReaderConformanceRecord] = [],
+  declared_readers? : Array[String] = [],
+  published_corpus_bytes? : Bytes,
 ) -> ResolvedLock raise LockModelError {
   if core.lock_path.trim().to_owned().is_empty() ||
     !is_valid_sha256_hex(core.lock_sha256) {
@@ -270,7 +744,28 @@ pub fn resolve_core_and_lane_locks(
       msg="core lock must have non-empty path and valid 64-hex sha256",
     )
   }
-  // Verify core tool registry has unique tool names and valid pin formats.
+  let (expected_corpus_sha, expected_vector_count) = match
+    published_corpus_bytes {
+    Some(cb) => verify_published_ears_vectors_corpus_bytes(cb)
+    None => (published_ears_vectors_sha256, published_ears_vectors_count)
+  }
+  let all_declared_readers : Array[String] = []
+  for r in core.declared_readers {
+    all_declared_readers.push(r)
+  }
+  for r in declared_readers {
+    all_declared_readers.push(r)
+  }
+  let all_conformance_records : Array[ReaderConformanceRecord] = []
+  for r in core.reader_conformance {
+    all_conformance_records.push(r)
+  }
+  for r in reader_conformance {
+    all_conformance_records.push(r)
+  }
+
+  // Verify core tool registry has unique tool names, valid pin formats, and
+  // Q03-03 passing reader conformance for every declared requirement reader.
   let seen_tools : Map[String, Bool] = Map([])
   for t in core.tools {
     if t.tool.trim().to_owned().is_empty() {
@@ -281,14 +776,47 @@ pub fn resolve_core_and_lane_locks(
     }
     seen_tools[t.tool] = true
     validate_tool_pins_syntax(t.tool, t.pins)
+    if is_requirement_reader_tool(t.tool, all_declared_readers) {
+      verify_reader_conformance_for_tool_pins(
+        t.tool,
+        t.pins,
+        all_conformance_records,
+        expected_corpus_sha,
+        expected_vector_count,
+      )
+    } else {
+      let _ = @proofs.q03_toolchain_reader_pin_gate(
+        false,
+        0,
+        false,
+        false,
+        false,
+        LockVerdict::Failed.to_code(),
+        false,
+        0,
+        0,
+        expected_vector_count,
+        false,
+      )
+    }
   }
-  // Validate core-recorded scoped overrides reference core-owned tools.
+  // Validate core-recorded scoped overrides reference core-owned tools and
+  // also satisfy Q03-03 reader conformance when overriding a requirement reader.
   for rec in core.scoped_overrides {
     let in_core = find_core_tool_index(core.tools, rec.tool) is Some(_)
     if !@proofs.q05_core_owns_tool_pin(in_core, true, true) {
       raise UnregisteredTool(lane=rec.lane, tool=rec.tool)
     }
     validate_tool_pins_syntax(rec.tool, rec.pins)
+    if is_requirement_reader_tool(rec.tool, all_declared_readers) {
+      verify_reader_conformance_for_tool_pins(
+        rec.tool,
+        rec.pins,
+        all_conformance_records,
+        expected_corpus_sha,
+        expected_vector_count,
+      )
+    }
   }
 
   let lane_entries : Array[LockFileEntry] = []
@@ -577,10 +1105,38 @@ fn extract_opt_unquoted(
   }
 }
 
+fn parse_lock_bool(raw : String) -> Bool {
+  let trimmed = raw.trim().to_owned()
+  trimmed == "true" || trimmed == "\"true\""
+}
+
+///|
+fn parse_lock_int_or(raw : String, fallback : Int) -> Int {
+  let trimmed = raw.trim().to_owned()
+  let inner = if trimmed.has_prefix("\"") && trimmed.has_suffix("\"") {
+    match trimmed.strip_prefix("\"") {
+      Some(r1) =>
+        match r1.strip_suffix("\"") {
+          Some(r2) => r2.to_owned()
+          None => trimmed
+        }
+      None => trimmed
+    }
+  } else {
+    trimmed
+  }
+  match parse_nonneg_int(inner) {
+    Some(n) => n
+    None => fallback
+  }
+}
+
 ///|
 /// Parse a core toolchain lockfile (compatible with root `toolchain.lock` plus
-/// `[lane_bindings.<lane>]`, `[scoped_override.<lane>.<tool>]`, and
-/// `prelude_proof_machine_int_sha256` in `[moonbit]` or `[verification]`).
+/// `[lane_bindings.<lane>]`, `[scoped_override.<lane>.<tool>]`,
+/// `[reader_conformance.<tool>]`, `requirement_readers = [...]`, and
+/// `prelude_proof_machine_int_sha256` / `machine_int_prelude_sha256` in
+/// `[moonbit]`, `[verification]`, or `[prelude]`).
 pub fn parse_core_lock_toml(
   path : String,
   toml_text : String,
@@ -591,6 +1147,8 @@ pub fn parse_core_lock_toml(
   let tools : Array[ToolPinEntry] = []
   let lane_bindings : Array[LaneLockBinding] = []
   let scoped_overrides : Array[ScopedOverrideRecord] = []
+  let declared_readers : Array[String] = []
+  let reader_conformance : Array[ReaderConformanceRecord] = []
   let mut prelude_pin : String? = None
 
   for pair in sections {
@@ -611,13 +1169,81 @@ pub fn parse_core_lock_toml(
         Some(p) => prelude_pin = Some(p)
         None => ()
       }
+      match tbl.get("requirement_readers") {
+        Some(raw_rr) =>
+          for r in parse_lock_str_array(raw_rr) {
+            declared_readers.push(r)
+          }
+        None => ()
+      }
       continue
     }
-    if sec == "verification" {
+    if sec == "verification" || sec == "identity" {
       match extract_opt_unquoted(tbl, "prelude_proof_machine_int_sha256") {
         Some(p) => prelude_pin = Some(p)
         None => ()
       }
+      match tbl.get("requirement_readers") {
+        Some(raw_rr) =>
+          for r in parse_lock_str_array(raw_rr) {
+            declared_readers.push(r)
+          }
+        None => ()
+      }
+      continue
+    }
+    if sec.has_prefix("reader_conformance.") {
+      let key_rest = match sec.strip_prefix("reader_conformance.") {
+        Some(r) => r.to_owned()
+        None => ""
+      }
+      let default_reader = match key_rest.split_once(".") {
+        Some((lhs, _)) => lhs.to_owned()
+        None => key_rest
+      }
+      let reader_name = match extract_opt_unquoted(tbl, "reader_name") {
+        Some(v) => v
+        None => default_reader
+      }
+      let reader_binary_sha256 = match
+        extract_opt_unquoted(tbl, "reader_binary_sha256") {
+        Some(v) => v
+        None => ""
+      }
+      let vectors_sha256 = match extract_opt_unquoted(tbl, "vectors_sha256") {
+        Some(v) => v
+        None => ""
+      }
+      let verdict = match extract_opt_unquoted(tbl, "verdict") {
+        Some(v) =>
+          match parse_lock_verdict(v) {
+            Some(lv) => lv
+            None => Failed
+          }
+        None => Failed
+      }
+      let passed_count = match tbl.get("passed_count") {
+        Some(raw) => parse_lock_int_or(raw, -1)
+        None => 0
+      }
+      let total_count = match tbl.get("total_count") {
+        Some(raw) => parse_lock_int_or(raw, -1)
+        None => 0
+      }
+      let failures = match tbl.get("failures") {
+        Some(raw) => parse_lock_str_array(raw)
+        None => []
+      }
+      reader_conformance.push({
+        reader_name,
+        reader_binary_sha256,
+        vectors_sha256,
+        verdict,
+        passed_count,
+        total_count,
+        failures,
+        corpus_bytes: None,
+      })
       continue
     }
     if sec.has_prefix("lane_bindings.") {
@@ -684,6 +1310,13 @@ pub fn parse_core_lock_toml(
       None => extract_opt_unquoted(tbl, "executable_sha256_linux_aarch64")
     }
     if x86 is Some(_) || arm is Some(_) {
+      match tbl.get("requirement_reader") {
+        Some(raw_flag) =>
+          if parse_lock_bool(raw_flag) {
+            declared_readers.push(sec)
+          }
+        None => ()
+      }
       let ver = match extract_opt_unquoted(tbl, "version") {
         Some(v) => v
         None =>
@@ -748,6 +1381,8 @@ pub fn parse_core_lock_toml(
     lane_bindings,
     scoped_overrides,
     machine_int_prelude_sha256: prelude_pin,
+    declared_readers,
+    reader_conformance,
   }
 }
 

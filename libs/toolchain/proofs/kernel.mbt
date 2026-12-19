@@ -364,6 +364,71 @@ pub fn q14_prelude_pin_gate(
 }
 
 ///|
+/// Q03-03: Toolchain reader conformance gate prior to pinning any declared
+/// requirement-identity reader (`drwatt`, `dw`, `mars`, `mars1`, or any
+/// explicitly declared reader tool).
+/// - Non-reader tools (`!is_requirement_reader`) pass unaffected.
+/// - Any requirement reader requires a concrete binary SHA-256 pin (`pin_state == 3`),
+///   a present conformance record with matching reader name and binary SHA-256,
+///   a passing 10-word verdict (`0 = proved` or `1 = passed`), an exact match
+///   against the recomputed canonical published EARS vector corpus SHA-256,
+///   `published_vectors > 0 && total_vectors == published_vectors && passed_vectors == total_vectors`,
+///   and zero recorded failures.
+pub fn q03_toolchain_reader_pin_gate(
+  is_requirement_reader : Bool,
+  pin_state : Int,
+  record_present : Bool,
+  reader_name_matches : Bool,
+  binary_sha256_matches : Bool,
+  verdict_code : Int,
+  corpus_digest_matches_published : Bool,
+  passed_vectors : Int,
+  total_vectors : Int,
+  published_vectors : Int,
+  failures_empty : Bool,
+) -> Bool where {
+  proof_ensure: res => (is_requirement_reader || res) &&
+    (!is_requirement_reader ||
+    ((is_concrete_sha256_pin(pin_state) || !res) &&
+    (record_present || !res) &&
+    (reader_name_matches || !res) &&
+    (binary_sha256_matches || !res) &&
+    (valid_lock_verdict_code(verdict_code) || !res) &&
+    (is_passing_lock_verdict(verdict_code) || !res) &&
+    (corpus_digest_matches_published || !res) &&
+    (!(published_vectors <= 0) || !res) &&
+    (!(total_vectors != published_vectors) || !res) &&
+    (!(passed_vectors != total_vectors) || !res) &&
+    (failures_empty || !res) &&
+    res ==
+    (is_concrete_sha256_pin(pin_state) &&
+    record_present &&
+    reader_name_matches &&
+    binary_sha256_matches &&
+    is_passing_lock_verdict(verdict_code) &&
+    corpus_digest_matches_published &&
+    published_vectors > 0 &&
+    total_vectors == published_vectors &&
+    passed_vectors == total_vectors &&
+    failures_empty))),
+} {
+  if !is_requirement_reader {
+    true
+  } else {
+    pin_state == 3 &&
+    record_present &&
+    reader_name_matches &&
+    binary_sha256_matches &&
+    (verdict_code == 0 || verdict_code == 1) &&
+    corpus_digest_matches_published &&
+    published_vectors > 0 &&
+    total_vectors == published_vectors &&
+    passed_vectors == total_vectors &&
+    failures_empty
+  }
+}
+
+///|
 test "verified M0 transitivity and SARIF severity kernels match runtime behavior" {
   assert_true(m0_three_run_transitive(42, 42, 42))
   assert_true(m0_three_run_agree(7, 7, 7))

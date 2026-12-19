@@ -52,6 +52,8 @@ pub fn cmd_test(cwd? : String, target_dir? : String, frozen? : Bool, test_failur
 
 pub fn compare_utf8_lex(String, String) -> Int32
 
+pub fn compute_ears_statement_digest_for_lock(String) -> String
+
 pub fn compute_toolchain_digest(LockFileEntry, Array[LockFileEntry]) -> String raise LockModelError
 
 pub fn constant_time_hex_eq(String, String) -> Bool
@@ -61,6 +63,10 @@ pub fn doctor_verify_environment(ResolvedLock, LockArch, Array[InstalledBinaryPr
 pub fn doctor_verify_tool_bytes(ResolvedLock, LockArch, String, String, Bytes?) -> DoctorToolCheck
 
 pub fn doctor_verify_tool_file(ResolvedLock, LockArch, String, String, String) -> DoctorToolCheck
+
+pub let ears_digest_domain : String
+
+pub let ears_digest_prefix : String
 
 pub fn encode_length_prefixed_lock_entries(Array[LockFileEntry]) -> Bytes raise LockModelError
 
@@ -72,9 +78,13 @@ pub fn installer_verify_artifact_bytes(ResolvedLock, LockArch, String, String, B
 
 pub fn is_needs_run_pin(String) -> Bool
 
+pub fn is_requirement_reader_tool(String, Array[String]) -> Bool
+
 pub fn is_valid_sha256_hex(String) -> Bool
 
 pub fn is_valid_toolchain_digest(String) -> Bool
+
+pub fn load_published_ears_vectors_corpus_file(String) -> (Bytes, String, Int32) raise LockModelError
 
 pub fn lock_file_entry_from_bytes(String, Bytes) -> LockFileEntry
 
@@ -108,6 +118,8 @@ pub fn parse_lane_lock_toml(String, String) -> LaneLockFile raise LockModelError
 
 pub fn parse_lock_arch(String) -> LockArch
 
+pub fn parse_lock_verdict(String) -> LockVerdict?
+
 pub fn parse_mbti(String) -> MbtiSummary
 
 pub fn parse_outline_text(String, default_file? : String) -> Array[OutlineItem]
@@ -126,13 +138,19 @@ pub fn parse_toolchain_lock(String) -> ToolchainLock raise ToolchainParseError
 
 pub fn parse_workspace_symbols_json(String) -> Array[WorkspaceSymbol] raise ToolchainParseError
 
+pub fn pin_reader_tool_in_registry(CoreLockRegistry, ToolPinEntry, Array[ReaderConformanceRecord], published_corpus_bytes? : Bytes) -> CoreLockRegistry raise LockModelError
+
 pub let pinned_machine_int_prelude_sha256 : String
 
 pub let pinned_toolchain_digest : String
 
+pub let published_ears_vectors_count : Int32
+
+pub let published_ears_vectors_sha256 : String
+
 pub fn reproducible_env(moon_bin_path? : String) -> Array[(String, String)]
 
-pub fn resolve_core_and_lane_locks(CoreLockRegistry, Array[LaneLockFile], target_lane? : String) -> ResolvedLock raise LockModelError
+pub fn resolve_core_and_lane_locks(CoreLockRegistry, Array[LaneLockFile], target_lane? : String, reader_conformance? : Array[ReaderConformanceRecord], declared_readers? : Array[String], published_corpus_bytes? : Bytes) -> ResolvedLock raise LockModelError
 
 pub fn sha256_bytes_hex(Bytes) -> String
 
@@ -147,6 +165,8 @@ pub fn verify_container_install_plan(ResolvedLock, LockArch, Array[InstallPlanSt
 pub fn verify_machine_int_prelude_bytes(String?, String, Bytes?) -> PreludePinCheckResult
 
 pub fn verify_machine_int_prelude_file(String?, String) -> PreludePinCheckResult
+
+pub fn verify_published_ears_vectors_corpus_bytes(Bytes) -> (String, Int32) raise LockModelError
 
 pub fn verify_resolved_lock_prelude_file(ResolvedLock, String) -> PreludePinCheckResult
 
@@ -170,6 +190,7 @@ pub(all) suberror LockModelError {
   UnpinnedInstall(context~ : String, tool~ : String, detail~ : String)
   PreludePinMismatch(expected_sha256~ : String, actual_sha256~ : String)
   PreludeMissing(path~ : String)
+  ReaderConformanceRejected(tool~ : String, detail~ : String)
   IoFailure(path~ : String, detail~ : String)
 }
 
@@ -260,6 +281,8 @@ pub(all) struct CoreLockRegistry {
   lane_bindings : Array[LaneLockBinding]
   scoped_overrides : Array[ScopedOverrideRecord]
   machine_int_prelude_sha256 : String?
+  declared_readers : Array[String]
+  reader_conformance : Array[ReaderConformanceRecord]
 }
 
 #derive(Eq, @debug.Debug)
@@ -458,6 +481,18 @@ pub(all) enum ProveStatus {
   Failed
   MissingSolver(String)
   ToolError(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReaderConformanceRecord {
+  reader_name : String
+  reader_binary_sha256 : String
+  vectors_sha256 : String
+  verdict : LockVerdict
+  passed_count : Int32
+  total_count : Int32
+  failures : Array[String]
+  corpus_bytes : Bytes?
 }
 
 #derive(Eq, @debug.Debug)

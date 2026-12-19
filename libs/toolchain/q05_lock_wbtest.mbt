@@ -81,6 +81,8 @@ fn make_sample_core_and_lanes() -> (
       },
     ],
     machine_int_prelude_sha256: Some(pinned_machine_int_prelude_sha256),
+    declared_readers: [],
+    reader_conformance: [],
   }
 
   let lane_ec : LaneLockFile = {
@@ -185,6 +187,8 @@ test "Q05-02: core lock owns pin registry; unregistered lane tools rejected" {
     ],
     scoped_overrides: core.scoped_overrides,
     machine_int_prelude_sha256: core.machine_int_prelude_sha256,
+    declared_readers: core.declared_readers,
+    reader_conformance: core.reader_conformance,
   }
   let rogue_lane : LaneLockFile = {
     lane: "lean",
@@ -649,6 +653,8 @@ test "Q14-30: moon prove machine-integer prelude sha256 pin validator accepts ex
     lane_bindings: core.lane_bindings,
     scoped_overrides: core.scoped_overrides,
     machine_int_prelude_sha256: Some(prelude_sha),
+    declared_readers: core.declared_readers,
+    reader_conformance: core.reader_conformance,
   }
   let resolved = resolve_core_and_lane_locks(
     core_pinned,
@@ -924,4 +930,338 @@ test "Q05-06 real root toolchain.lock shape: jasmin/cbmc/binsec multi-arch + eas
     evaluate_release_gate_lock(resolved, LinuxAarch64, ["cbmc", "easycrypt"]).verdict,
     Failed,
   )
+}
+
+///|
+test "W1-07 / Q03-03: pinning reader tools (drwatt, mars) without verified conformance record must fail closed" {
+  let drwatt_sha = "7b88abcc17e7befe2ed2629a72104d4102a30d2091d0b1514f89d457c16d2dce"
+  let drwatt_arm_sha = "8888888888888888888888888888888888888888888888888888888888888888"
+  let mars_sha = "1111111111111111111111111111111111111111111111111111111111111111"
+  let custom_sha = "2222222222222222222222222222222222222222222222222222222222222222"
+
+  // Load and recompute the real published ears_digest_vectors.json corpus from disk.
+  let (corpus_bytes, corpus_sha, corpus_count) = load_published_ears_vectors_corpus_file(
+    "../identity/corpus/ears_digest_vectors.json",
+  )
+  assert_eq(corpus_sha, published_ears_vectors_sha256)
+  assert_eq(corpus_count, 21)
+
+  // 1. Negative: built-in reader `drwatt` without conformance record fails closed.
+  let drwatt_toml =
+    #|[moonbit]
+    #|arches = ["linux-x86_64", "linux-aarch64"]
+    #|
+    #|[drwatt]
+    #|version_string = "0.3.0"
+    #|binary_sha256_linux_x86_64 = "7b88abcc17e7befe2ed2629a72104d4102a30d2091d0b1514f89d457c16d2dce"
+    #|binary_sha256_linux_aarch64 = "NEEDS-RUN"
+    #|
+  let drwatt_core = parse_core_lock_toml("toolchain.lock", drwatt_toml)
+  let drwatt_rejected = try {
+    ignore(resolve_core_and_lane_locks(drwatt_core, []))
+    false
+  } catch {
+    ReaderConformanceRejected(tool~, ..) => tool == "drwatt"
+    _ => false
+  }
+  assert_true(drwatt_rejected)
+
+  // 2. Negative: built-in reader `mars` without conformance record fails closed.
+  let mars_toml =
+    #|[moonbit]
+    #|arches = ["linux-x86_64", "linux-aarch64"]
+    #|
+    #|[mars]
+    #|version = "1.0.0"
+    #|binary_sha256_linux_x86_64 = "1111111111111111111111111111111111111111111111111111111111111111"
+    #|binary_sha256_linux_aarch64 = "NEEDS-RUN"
+    #|
+  let mars_core = parse_core_lock_toml("toolchain.lock", mars_toml)
+  let mars_rejected = try {
+    ignore(resolve_core_and_lane_locks(mars_core, []))
+    false
+  } catch {
+    ReaderConformanceRejected(tool~, ..) => tool == "mars"
+    _ => false
+  }
+  assert_true(mars_rejected)
+
+  // 3. Negative: custom declared reader (`requirement_reader = true`) without record fails closed.
+  let custom_toml =
+    #|[moonbit]
+    #|arches = ["linux-x86_64"]
+    #|
+    #|[spec_reader_ext]
+    #|version = "0.1.0"
+    #|requirement_reader = true
+    #|binary_sha256_linux_x86_64 = "2222222222222222222222222222222222222222222222222222222222222222"
+    #|
+  let custom_core = parse_core_lock_toml("toolchain.lock", custom_toml)
+  let custom_rejected = try {
+    ignore(resolve_core_and_lane_locks(custom_core, []))
+    false
+  } catch {
+    ReaderConformanceRejected(tool~, ..) => tool == "spec_reader_ext"
+    _ => false
+  }
+  assert_true(custom_rejected)
+
+  // 4. Positive: verified passing conformance record bound to recomputed corpus bytes accepts & pins reader!
+  let good_drwatt_rec : ReaderConformanceRecord = {
+    reader_name: "drwatt",
+    reader_binary_sha256: drwatt_sha,
+    vectors_sha256: corpus_sha,
+    verdict: Passed,
+    passed_count: 21,
+    total_count: 21,
+    failures: [],
+    corpus_bytes: Some(corpus_bytes),
+  }
+  let resolved_ok = resolve_core_and_lane_locks(
+    drwatt_core,
+    [],
+    reader_conformance=[good_drwatt_rec],
+    published_corpus_bytes=corpus_bytes,
+  )
+  assert_true(resolved_ok.find_tool("drwatt") is Some(_))
+
+  // Also works when declared inline in TOML `[reader_conformance.drwatt]` + live corpus bytes.
+  let drwatt_toml_with_rec = drwatt_toml +
+    "\n[reader_conformance.drwatt]\n" +
+    "reader_name = \"drwatt\"\n" +
+    "reader_binary_sha256 = \"" +
+    drwatt_sha +
+    "\"\n" +
+    "vectors_sha256 = \"" +
+    corpus_sha +
+    "\"\n" +
+    "verdict = \"passed\"\n" +
+    "passed_count = 21\n" +
+    "total_count = 21\n"
+  let parsed_with_rec = parse_core_lock_toml("toolchain.lock", drwatt_toml_with_rec)
+  let resolved_toml_ok = resolve_core_and_lane_locks(
+    parsed_with_rec,
+    [],
+    published_corpus_bytes=corpus_bytes,
+  )
+  assert_true(resolved_toml_ok.find_tool("drwatt") is Some(_))
+
+  // 5. Negative: failing / inconclusive verdict rejected.
+  let failing_rec : ReaderConformanceRecord = {
+    ..good_drwatt_rec,
+    verdict: Failed,
+  }
+  let fail_verdict_rejected = try {
+    ignore(
+      resolve_core_and_lane_locks(
+        drwatt_core,
+        [],
+        reader_conformance=[failing_rec],
+        published_corpus_bytes=corpus_bytes,
+      ),
+    )
+    false
+  } catch {
+    ReaderConformanceRejected(tool~, ..) => tool == "drwatt"
+    _ => false
+  }
+  assert_true(fail_verdict_rejected)
+
+  let unknown_verdict_rejected = try {
+    ignore(
+      resolve_core_and_lane_locks(
+        drwatt_core,
+        [],
+        reader_conformance=[{ ..good_drwatt_rec, verdict: Unknown }],
+      ),
+    )
+    false
+  } catch {
+    ReaderConformanceRejected(tool~, ..) => tool == "drwatt"
+    _ => false
+  }
+  assert_true(unknown_verdict_rejected)
+
+  // 6. Negative: stale corpus digest rejected.
+  let stale_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let stale_rejected = try {
+    ignore(
+      resolve_core_and_lane_locks(
+        drwatt_core,
+        [],
+        reader_conformance=[{ ..good_drwatt_rec, vectors_sha256: stale_sha }],
+      ),
+    )
+    false
+  } catch {
+    ReaderConformanceRejected(tool~, ..) => tool == "drwatt"
+    _ => false
+  }
+  assert_true(stale_rejected)
+
+  // 7. Negative: tampered corpus bytes rejected (even if vectors_sha256 matches tampered bytes!).
+  let tampered_corpus = b"{\"schema\":\"silverfire-ears-identity-vectors/1\",\"vectors\":[]}"
+  let tampered_sha = sha256_bytes_hex(tampered_corpus)
+  let tampered_corpus_rejected = try {
+    ignore(
+      resolve_core_and_lane_locks(
+        drwatt_core,
+        [],
+        reader_conformance=[
+          {
+            ..good_drwatt_rec,
+            vectors_sha256: tampered_sha,
+            corpus_bytes: Some(tampered_corpus),
+          },
+        ],
+      ),
+    )
+    false
+  } catch {
+    ReaderConformanceRejected(..) => true
+    _ => false
+  }
+  assert_true(tampered_corpus_rejected)
+
+  let tampered_param_rejected = try {
+    ignore(
+      resolve_core_and_lane_locks(
+        drwatt_core,
+        [],
+        reader_conformance=[good_drwatt_rec],
+        published_corpus_bytes=tampered_corpus,
+      ),
+    )
+    false
+  } catch {
+    ReaderConformanceRejected(..) => true
+    _ => false
+  }
+  assert_true(tampered_param_rejected)
+
+  // 8. Negative: mismatched reader binary sha256 rejected.
+  let wrong_bin_rejected = try {
+    ignore(
+      resolve_core_and_lane_locks(
+        drwatt_core,
+        [],
+        reader_conformance=[{ ..good_drwatt_rec, reader_binary_sha256: mars_sha }],
+      ),
+    )
+    false
+  } catch {
+    ReaderConformanceRejected(tool~, ..) => tool == "drwatt"
+    _ => false
+  }
+  assert_true(wrong_bin_rejected)
+
+  // 9. Negative: incomplete vector count (20/21) or non-empty failures rejected.
+  let partial_count_rejected = try {
+    ignore(
+      resolve_core_and_lane_locks(
+        drwatt_core,
+        [],
+        reader_conformance=[{ ..good_drwatt_rec, passed_count: 20 }],
+      ),
+    )
+    false
+  } catch {
+    ReaderConformanceRejected(tool~, ..) => tool == "drwatt"
+    _ => false
+  }
+  assert_true(partial_count_rejected)
+
+  let non_empty_failures_rejected = try {
+    ignore(
+      resolve_core_and_lane_locks(
+        drwatt_core,
+        [],
+        reader_conformance=[{ ..good_drwatt_rec, failures: ["vector-01 mismatch"] }],
+      ),
+    )
+    false
+  } catch {
+    ReaderConformanceRejected(tool~, ..) => tool == "drwatt"
+    _ => false
+  }
+  assert_true(non_empty_failures_rejected)
+
+  // 10. Multi-arch concrete reader pins require conformance for EVERY concrete arch binary!
+  let dual_arch_toml =
+    #|[moonbit]
+    #|arches = ["linux-x86_64", "linux-aarch64"]
+    #|
+    #|[drwatt]
+    #|version_string = "0.3.0"
+    #|binary_sha256_linux_x86_64 = "7b88abcc17e7befe2ed2629a72104d4102a30d2091d0b1514f89d457c16d2dce"
+    #|binary_sha256_linux_aarch64 = "8888888888888888888888888888888888888888888888888888888888888888"
+    #|
+  let dual_arch_core = parse_core_lock_toml("toolchain.lock", dual_arch_toml)
+  // Only x86_64 conformance provided -> aarch64 concrete pin fails closed!
+  let missing_arm_rec_rejected = try {
+    ignore(
+      resolve_core_and_lane_locks(
+        dual_arch_core,
+        [],
+        reader_conformance=[good_drwatt_rec],
+      ),
+    )
+    false
+  } catch {
+    ReaderConformanceRejected(tool~, ..) => tool == "drwatt"
+    _ => false
+  }
+  assert_true(missing_arm_rec_rejected)
+  // Both x86_64 and aarch64 verified -> succeeds!
+  let good_drwatt_arm_rec : ReaderConformanceRecord = {
+    ..good_drwatt_rec,
+    reader_binary_sha256: drwatt_arm_sha,
+  }
+  let dual_arch_ok = resolve_core_and_lane_locks(
+    dual_arch_core,
+    [],
+    reader_conformance=[good_drwatt_rec, good_drwatt_arm_rec],
+    published_corpus_bytes=corpus_bytes,
+  )
+  assert_true(dual_arch_ok.find_tool("drwatt") is Some(_))
+
+  // 11. Explicit pin update helper `pin_reader_tool_in_registry`: rejects unverified, accepts verified.
+  let (base_core, _, _, _, _, _) = make_sample_core_and_lanes()
+  let custom_entry : ToolPinEntry = {
+    tool: "spec_reader_ext",
+    version: "0.1.0",
+    pins: { x86_64: Some(custom_sha), aarch64: None },
+    artifact_url: None,
+  }
+  let pin_unverified_rejected = try {
+    ignore(pin_reader_tool_in_registry(base_core, custom_entry, []))
+    false
+  } catch {
+    ReaderConformanceRejected(tool~, ..) => tool == "spec_reader_ext"
+    _ => false
+  }
+  assert_true(pin_unverified_rejected)
+
+  let good_custom_rec : ReaderConformanceRecord = {
+    reader_name: "spec_reader_ext",
+    reader_binary_sha256: custom_sha,
+    vectors_sha256: corpus_sha,
+    verdict: Passed,
+    passed_count: 21,
+    total_count: 21,
+    failures: [],
+    corpus_bytes: Some(corpus_bytes),
+  }
+  let updated_core = pin_reader_tool_in_registry(
+    base_core,
+    custom_entry,
+    [good_custom_rec],
+    published_corpus_bytes=corpus_bytes,
+  )
+  let resolved_pinned = resolve_core_and_lane_locks(
+    updated_core,
+    [],
+    published_corpus_bytes=corpus_bytes,
+  )
+  assert_true(resolved_pinned.find_tool("spec_reader_ext") is Some(_))
 }
