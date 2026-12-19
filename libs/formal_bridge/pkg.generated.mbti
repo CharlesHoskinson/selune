@@ -30,7 +30,7 @@ pub fn audit_prove_all_raw_json(String, String) -> Result[Unit, BackendError]
 
 pub fn audit_quint_runner_output(QuintPluginConfig, String) -> Result[BackendReceipt, BackendError]
 
-pub fn build_coordinator_status_report(String, Array[(String, String)], Array[BackendReceipt], BackendRegistry) -> Result[CoordinatorStatusReport, BackendError]
+pub fn build_coordinator_status_report(String, Array[(String, String)], Array[BackendReceipt], BackendRegistry, planned_modes? : Map[String, BackendMode]) -> Result[CoordinatorStatusReport, BackendError]
 
 pub fn build_external_command(ImplProofBackend, String, String, Array[String]) -> Array[String]
 
@@ -48,6 +48,8 @@ pub fn compile_c_file_to_llvm_ir(String, String, ToolPaths) -> Result[(String, S
 
 pub fn compile_c_to_llvm_ir(String, String, ToolPaths) -> Result[(String, String), String]
 
+pub fn compute_effective_run_cap(RegisteredBackendPlugin, BackendMode, BackendReceipt) -> LatticeLevel
+
 pub fn compute_shipped_symbols_covered(Array[BundleReceiptEntry]) -> Array[String]
 
 pub fn current_utc_timestamp_iso8601() -> String
@@ -64,6 +66,12 @@ pub fn emit_lean_bv_file(BvObligation) -> String
 
 pub fn emit_lean_bv_suite(Array[BvObligation]) -> String
 
+pub fn eval_backend_exhaustive_predicate(BackendFamily, Array[BackendExtensionSlot]) -> Bool
+
+pub fn eval_lean_bv_decide_axiom_audit(BackendReceipt) -> Bool
+
+pub fn eval_strict_lean_axiom_audit(BackendReceipt) -> Bool
+
 pub fn evaluate_release_gate(CoordinatorStatusReport, Array[(String, String)], BackendRegistry) -> GateEvaluationResult
 
 pub fn evaluate_stage_gate(CoordinatorStatusReport, Array[(String, String)], BackendRegistry) -> GateEvaluationResult
@@ -72,9 +80,13 @@ pub fn exit_process(Int32) -> Unit
 
 pub fn external_tool_spec(ImplProofBackend) -> ExternalToolSpec
 
+pub fn extract_recorded_mode_code(Array[BackendExtensionSlot]) -> Int32
+
 pub fn extract_semver_token(String) -> String
 
 pub fn file_exists_host(String) -> Bool
+
+pub fn has_nonempty_audited_goals(BackendReceipt) -> Bool
 
 pub fn is_canonical_evidence_word(String) -> Bool
 
@@ -319,6 +331,7 @@ pub(all) enum BackendMode {
   ModeEmpirical
 }
 pub fn BackendMode::as_str(Self) -> String
+pub fn BackendMode::mode_code(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct BackendPluginManifest {
@@ -476,6 +489,7 @@ pub(all) struct CoordinatorCheckEntry {
   tree : String
   status : CoordinatorRowStatus
   effective_cap : LatticeLevel?
+  planned_mode : BackendMode
 }
 
 #derive(Eq, @debug.Debug)

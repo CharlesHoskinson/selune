@@ -8,9 +8,15 @@ pub fn clamp_plugin_max_monotonic(Int32, Int32, Int32, Int32) -> Bool
 
 pub fn clamp_plugin_max_rank(Int32, Int32) -> Int32
 
+pub fn clamp_run_cap_min3(Int32, Int32, Int32) -> Int32
+
 pub fn core_backend_cap_rank(Int32, Bool, Bool, Bool) -> Int32
 
+pub fn core_run_backend_cap_rank(Int32, Int32, Int32, Bool, Bool, Bool, Bool) -> Int32
+
 pub fn effective_plugin_registration_cap(Int32, Int32, Bool) -> Int32
+
+pub fn effective_run_cap_rank(Int32, Int32, Int32, Bool, Bool, Bool, Bool, Int32, Int32) -> Int32
 
 pub fn gate_check_passes_kernel(Bool, Bool, Int32, Int32, Int32, Bool, Bool, Bool, Int32, Int32) -> Bool
 

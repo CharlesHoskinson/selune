@@ -284,6 +284,18 @@ pub fn BackendMode::as_str(self : BackendMode) -> String {
 }
 
 ///|
+/// Canonical integer mode code aligned with `hoskinson/formal_bridge/proofs`:
+/// 0 = empirical, 1 = simulation/witness/mutant, 2 = bounded, 3 = exhaustive.
+pub fn BackendMode::mode_code(self : BackendMode) -> Int {
+  match self {
+    ModeExhaustive => 3
+    ModeBounded => 2
+    ModeSimulation | ModeWitnessReachability | ModeMutantRefutation => 1
+    ModeEmpirical => 0
+  }
+}
+
+///|
 /// Typed fail-closed error enumeration for the Q04 Backend plugin interface.
 #derive(Eq, Debug)
 pub(all) enum BackendError {
@@ -1763,6 +1775,287 @@ pub(open) trait Backend {
 }
 
 ///|
+/// Lookup a boolean extension value across canonical Q04/Q02 prefixes (`W2-01`).
+fn fb_ext_bool(
+  exts : Array[BackendExtensionSlot],
+  key_a : String,
+  key_b : String,
+) -> Bool? {
+  for e in exts {
+    if e.key == key_a || e.key == key_b {
+      match e.value {
+        ExtBool(b) => return Some(b)
+        _ => return None
+      }
+    }
+  }
+  None
+}
+
+///|
+/// Lookup an integer extension value across canonical Q04/Q02 prefixes (`W2-01`).
+fn fb_ext_int(
+  exts : Array[BackendExtensionSlot],
+  key_a : String,
+  key_b : String,
+) -> Int? {
+  for e in exts {
+    if e.key == key_a || e.key == key_b {
+      match e.value {
+        ExtInt(n) => return Some(n)
+        _ => return None
+      }
+    }
+  }
+  None
+}
+
+///|
+/// Lookup a string extension value across canonical Q04/Q02 prefixes (`W2-01`).
+fn fb_ext_str(
+  exts : Array[BackendExtensionSlot],
+  key_a : String,
+  key_b : String,
+) -> String? {
+  for e in exts {
+    if e.key == key_a || e.key == key_b {
+      match e.value {
+        ExtString(s) => return Some(s)
+        _ => return None
+      }
+    }
+  }
+  None
+}
+
+///|
+/// Extract recorded execution mode code from receipt extensions (`W2-01`).
+/// Fail-closed: absent or unknown recorded mode returns `0` (NEVER inferred from
+/// plugin registration capabilities).
+pub fn extract_recorded_mode_code(exts : Array[BackendExtensionSlot]) -> Int {
+  match fb_ext_str(exts, "x-q04.recorded_mode", "x-q02.recorded_mode") {
+    Some(s) =>
+      match parse_backend_mode(s) {
+        Ok(m) => m.mode_code()
+        Err(_) => 0
+      }
+    None => 0
+  }
+}
+
+///|
+/// Total per-solver exhaustive predicate aligned 1-to-1 with Q02 (`q02_engine.mbt:818-842`).
+/// Fails closed (`false`) if ANY required exhaustive proof field is absent or false.
+pub fn eval_backend_exhaustive_predicate(
+  family : BackendFamily,
+  exts : Array[BackendExtensionSlot],
+) -> Bool {
+  match family {
+    FamilyCbmc =>
+      fb_ext_bool(
+        exts, "x-q02.unwinding_assertions_enabled", "x-q04.unwinding_assertions_enabled",
+      ) ==
+      Some(true) &&
+      fb_ext_bool(
+        exts, "x-q02.unwinding_assertions_passed", "x-q04.unwinding_assertions_passed",
+      ) ==
+      Some(true)
+    FamilyBinsecRel =>
+      fb_ext_int(exts, "x-q02.depth_cut_paths", "x-q04.depth_cut_paths") ==
+      Some(0) &&
+      fb_ext_int(exts, "x-q02.time_cut_paths", "x-q04.time_cut_paths") ==
+      Some(0) &&
+      fb_ext_int(
+        exts, "x-q02.path_budget_cut_paths", "x-q04.path_budget_cut_paths",
+      ) ==
+      Some(0)
+    FamilyLlvmCtSmt | FamilyBitwuzla =>
+      fb_ext_bool(exts, "x-q02.all_queries_unsat", "x-q04.all_queries_unsat") ==
+      Some(true) &&
+      fb_ext_bool(exts, "x-q02.loop_bound_used", "x-q04.loop_bound_used") ==
+      Some(false)
+    FamilyCryptoline =>
+      fb_ext_bool(
+        exts, "x-q02.algebraic_goals_proved", "x-q04.algebraic_goals_proved",
+      ) ==
+      Some(true) &&
+      fb_ext_bool(exts, "x-q02.range_goals_proved", "x-q04.range_goals_proved") ==
+      Some(true) &&
+      fb_ext_bool(
+        exts, "x-q02.bounded_option_used", "x-q04.bounded_option_used",
+      ) ==
+      Some(false)
+    FamilySaw =>
+      fb_ext_bool(exts, "x-q02.all_goals_proved", "x-q04.all_goals_proved") ==
+      Some(true) &&
+      fb_ext_bool(
+        exts, "x-q02.bounded_unrolling_used", "x-q04.bounded_unrolling_used",
+      ) ==
+      Some(false)
+    _ => false
+  }
+}
+
+///|
+fn fb_is_standard_lean_axiom(ax : String) -> Bool {
+  ax == "propext" || ax == "Classical.choice" || ax == "Quot.sound"
+}
+
+///|
+fn fb_is_scoped_bv_decide_axiom(ax : String, goal : String) -> Bool {
+  if is_blank_string(goal) {
+    return false
+  }
+  let prefix = goal + "._native.bv_decide.ax_"
+  if !ax.has_prefix(prefix) {
+    return false
+  }
+  let suffix = ax[prefix.length():].to_owned()
+  if suffix == "" {
+    return false
+  }
+  for ch in suffix {
+    let ok = (ch >= '0' && ch <= '9') ||
+      (ch >= 'a' && ch <= 'z') ||
+      (ch >= 'A' && ch <= 'Z') ||
+      ch == '_'
+    if !ok {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// True iff the receipt records at least one non-blank audited goal (`W2-01`).
+pub fn has_nonempty_audited_goals(receipt : BackendReceipt) -> Bool {
+  if receipt.per_goal_axioms.length() == 0 {
+    return false
+  }
+  for ga in receipt.per_goal_axioms {
+    if is_blank_string(ga.goal) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Evaluate strict Lean / Veil axiom audit from actual receipt fields (`W2-01`, `Q02-29`).
+/// Never hardcoded `true`: requires explicit `x-q04.strict_axiom_audit`/`x-q02.strict_axiom_audit`
+/// == `true`, non-empty audited goals, zero named assumptions, and standard Lean axioms ONLY.
+pub fn eval_strict_lean_axiom_audit(receipt : BackendReceipt) -> Bool {
+  let flag_ok = fb_ext_bool(
+      receipt.extensions, "x-q04.strict_axiom_audit", "x-q02.strict_axiom_audit",
+    ) ==
+    Some(true)
+  if !flag_ok || !has_nonempty_audited_goals(receipt) {
+    return false
+  }
+  if receipt.named_assumptions.length() > 0 {
+    return false
+  }
+  for ga in receipt.per_goal_axioms {
+    for raw_ax in ga.axioms {
+      let ax = raw_ax.trim().to_owned()
+      if ax == "" {
+        continue
+      }
+      if ax == "sorryAx" ||
+        ax == "Lean.ofReduceBool" ||
+        ax == "Lean.trustCompiler" ||
+        ax.contains("_native.") ||
+        ax.contains("._native") ||
+        !fb_is_standard_lean_axiom(ax) {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
+/// Evaluate `lean_bv_decide` lane axiom audit from actual receipt fields (`W2-01`, `Q02-31`..`Q02-35`).
+/// Rejects `L3` claims, missing/empty goals, empty axiom lists, `sorryAx`, `native_decide`,
+/// `Lean.ofReduceBool`, `Lean.trustCompiler`, and any axiom outside standard + scoped bv_decide.
+pub fn eval_lean_bv_decide_axiom_audit(receipt : BackendReceipt) -> Bool {
+  if fb_ext_bool(receipt.extensions, "x-q04.bv_axiom_audit", "x-q02.bv_axiom_audit") ==
+    Some(false) {
+    return false
+  }
+  if !has_nonempty_audited_goals(receipt) {
+    return false
+  }
+  for ga in receipt.per_goal_axioms {
+    let mut count = 0
+    for raw_ax in ga.axioms {
+      let ax = raw_ax.trim().to_owned()
+      if ax == "" {
+        continue
+      }
+      count = count + 1
+      if ax == "sorryAx" ||
+        ax.contains("_native.native_decide") ||
+        ax.contains("native_decide") ||
+        ax == "Lean.ofReduceBool" ||
+        ax == "Lean.trustCompiler" {
+        return false
+      }
+      if !fb_is_standard_lean_axiom(ax) &&
+        !fb_is_scoped_bv_decide_axiom(ax, ga.goal) {
+        return false
+      }
+    }
+    if count == 0 {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Recompute the effective per-run evidence cap from ALL runtime inputs (`W2-01` /
+/// `Q04-02` / `Q04-03` / `Q02-29` / `Q02-37`..`Q02-39`) via the dual-prelude proved
+/// kernel `@proofs.effective_run_cap_rank`:
+/// 1. planned request mode
+/// 2. recorded receipt mode + actual exhaustive proof fields (never inferred from capability bit)
+/// 3. actual backend cap predicate
+/// 4. actual audited goals & strict/bv axiom-audit evaluation
+/// 5. plugin manifest `declared_max` AND core table ceiling (strict minimum of all)
+pub fn compute_effective_run_cap(
+  reg : RegisteredBackendPlugin,
+  plan_mode : BackendMode,
+  receipt : BackendReceipt,
+) -> LatticeLevel {
+  let fam_code = reg.manifest.backend_family.family_code()
+  let plan_code = plan_mode.mode_code()
+  let rec_code = extract_recorded_mode_code(receipt.extensions)
+  let has_exh_fields = eval_backend_exhaustive_predicate(
+    reg.manifest.backend_family,
+    receipt.extensions,
+  )
+  let audited_goals_nonempty = has_nonempty_audited_goals(receipt)
+  let strict_audit_passed = eval_strict_lean_axiom_audit(receipt)
+  let bv_audit_passed = eval_lean_bv_decide_axiom_audit(receipt)
+  let run_rank = @proofs.effective_run_cap_rank(
+    fam_code,
+    plan_code,
+    rec_code,
+    has_exh_fields,
+    strict_audit_passed,
+    audited_goals_nonempty,
+    bv_audit_passed,
+    reg.declared_max.to_rank(),
+    reg.core_cap.to_rank(),
+  )
+  let final_rank = @proofs.clamp_plugin_max_rank(
+    run_rank,
+    reg.effective_max.to_rank(),
+  )
+  LatticeLevel::from_rank(final_rank)
+}
+
+///|
 /// Validate a `BackendReceipt` returned from a `Backend` invocation against the
 /// originating `BackendRequest` and clamped plugin registration (`Q04-01`, `Q04-03`, `Q04-07`).
 pub fn validate_backend_receipt_for_request(
@@ -1813,15 +2106,16 @@ pub fn validate_backend_receipt_for_request(
       ),
     )
   }
-  // 4. Enforce clamped effective evidence level cap via proved kernel (Q04-03)
+  // 4. Recompute per-run effective evidence cap via proved kernel (W2-01 / Q04-02 / Q04-03)
+  let run_cap = compute_effective_run_cap(reg, req.mode, receipt)
   if !@proofs.receipt_level_within_cap(
       receipt.evidence_level.to_rank(),
-      reg.effective_max.to_rank(),
+      run_cap.to_rank(),
     ) {
     return Err(
       EvidenceLevelExceedsCap(
         claimed=receipt.evidence_level,
-        effective_cap=reg.effective_max,
+        effective_cap=run_cap,
       ),
     )
   }
@@ -1836,7 +2130,7 @@ pub fn validate_backend_receipt_for_request(
     backend_tool_id: reg.manifest.tool_id,
     tree: req.tree,
     receipt,
-    effective_cap: reg.effective_max,
+    effective_cap: run_cap,
   })
 }
 

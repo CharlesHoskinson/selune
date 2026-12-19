@@ -64,6 +64,7 @@ pub(all) struct CoordinatorCheckEntry {
   tree : String
   status : CoordinatorRowStatus
   effective_cap : LatticeLevel?
+  planned_mode : BackendMode
 }
 
 ///|
@@ -189,6 +190,7 @@ pub fn run_prove_all(
         tree: plan.tree,
         status: NeedsRun("backend run deferred on active tree"),
         effective_cap: cap_opt,
+        planned_mode: item.mode,
       })
       continue
     }
@@ -205,6 +207,7 @@ pub fn run_prove_all(
           "no live backend plugin registered for tool_id=" + item.backend_tool_id,
         ),
         effective_cap: cap_opt,
+        planned_mode: item.mode,
       })
       continue
     }
@@ -232,6 +235,7 @@ pub fn run_prove_all(
       tree: inv.tree,
       status: Recorded(inv.receipt),
       effective_cap: Some(inv.effective_cap),
+      planned_mode: item.mode,
     })
   }
   Ok({ tree: plan.tree, entries, invoked_via_uniform_interface: true })
@@ -247,6 +251,7 @@ pub fn build_coordinator_status_report(
   required_items : Array[(String, String)],
   receipts : Array[BackendReceipt],
   registry : BackendRegistry,
+  planned_modes? : Map[String, BackendMode] = Map([]),
 ) -> Result[CoordinatorStatusReport, BackendError] {
   if !is_valid_git_tree_sha(active_tree) {
     return Err(
@@ -295,15 +300,29 @@ pub fn build_coordinator_status_report(
         break
       }
     }
+    let plan_mode = match planned_modes.get(row + "\u0000" + tool_id) {
+      Some(m) => m
+      None =>
+        match planned_modes.get(tool_id) {
+          Some(m) => m
+          None => ModeBounded
+        }
+    }
     match matched {
-      Some(rec) =>
+      Some(rec) => {
+        let eff_cap = match reg_opt {
+          Some(r) => Some(compute_effective_run_cap(r, plan_mode, rec))
+          None => cap_opt
+        }
         entries.push({
           row,
           backend_tool_id: tool_id,
           tree: active_tree,
           status: Recorded(rec),
-          effective_cap: cap_opt,
+          effective_cap: eff_cap,
+          planned_mode: plan_mode,
         })
+      }
       None =>
         entries.push({
           row,
@@ -311,6 +330,7 @@ pub fn build_coordinator_status_report(
           tree: active_tree,
           status: NeedsRun("missing current-tree evidence receipt on " + active_tree),
           effective_cap: cap_opt,
+          planned_mode: plan_mode,
         })
     }
   }
@@ -673,11 +693,17 @@ fn evaluate_gate_internal(
               rec.tree == report.tree &&
               rec.row == row
             let cap_ok = match registry.get_registration(tool_id) {
-              Some(reg) =>
+              Some(reg) => {
+                let run_cap = compute_effective_run_cap(
+                  reg,
+                  entry.planned_mode,
+                  rec,
+                )
                 @proofs.receipt_level_within_cap(
                   rec.evidence_level.to_rank(),
-                  reg.effective_max.to_rank(),
+                  run_cap.to_rank(),
                 )
+              }
               None =>
                 match entry.effective_cap {
                   Some(cap) =>

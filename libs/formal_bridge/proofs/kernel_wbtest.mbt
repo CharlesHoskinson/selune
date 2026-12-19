@@ -91,3 +91,25 @@ test "Q04-06 & Q04-08 kernel: NEEDS-RUN and dirty-tree release rejections" {
   assert_false(stage_gate_aggregate_passes_kernel(2, 1, 0, 0, 0, 1, 0))
   assert_false(stage_gate_aggregate_passes_kernel(2, 1, 0, 0, 0, 0, 1))
 }
+
+///|
+test "W2-01 kernel: per-run effective cap recomputes from plan mode, recorded mode, exhaustive fields, and audited goals" {
+  // CBMC (family 2): bounded plan or missing exhaustive fields -> cap is L1 (1), NEVER L2
+  assert_eq(effective_run_cap_rank(2, 2, 2, false, false, false, false, 2, 2), 1)
+  assert_eq(effective_run_cap_rank(2, 2, 3, true, false, false, false, 2, 2), 1)
+  assert_eq(effective_run_cap_rank(2, 3, 2, true, false, false, false, 2, 2), 1)
+  assert_eq(effective_run_cap_rank(2, 3, 3, false, false, false, false, 2, 2), 1)
+  // CBMC exhaustive with all three true -> L2 (2), bounded by plugin_max and core_cap
+  assert_eq(effective_run_cap_rank(2, 3, 3, true, false, false, false, 2, 2), 2)
+  assert_eq(effective_run_cap_rank(2, 3, 3, true, false, false, false, 1, 2), 1)
+  // Strict Lean (family 5): missing strict audit or empty audited goals -> L0 (0)
+  assert_eq(effective_run_cap_rank(5, 3, 3, false, false, true, false, 3, 3), 0)
+  assert_eq(effective_run_cap_rank(5, 3, 3, false, true, false, false, 3, 3), 0)
+  // Strict Lean with strict audit + non-empty audited goals -> L3 (3), bounded by plugin_max
+  assert_eq(effective_run_cap_rank(5, 3, 3, false, true, true, false, 3, 3), 3)
+  assert_eq(effective_run_cap_rank(5, 3, 3, false, true, true, false, 2, 3), 2)
+  // lean_bv_decide (family 4): requires bv_audit_passed && audited_goals_nonempty, NEVER L3
+  assert_eq(effective_run_cap_rank(4, 3, 3, false, false, false, true, 3, 2), 0)
+  assert_eq(effective_run_cap_rank(4, 3, 3, false, false, true, false, 3, 2), 0)
+  assert_eq(effective_run_cap_rank(4, 3, 3, false, false, true, true, 3, 2), 2)
+}

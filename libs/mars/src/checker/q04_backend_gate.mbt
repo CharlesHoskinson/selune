@@ -192,7 +192,7 @@ pub fn verify_q04_clamped_plugin(
 }
 
 ///|
-/// Receipt view audited by the MARS Q04 Gate (`Q04-01`, `Q04-03`, `Q04-05`, `Q04-07`, `Q04-08`).
+/// Receipt view audited by the MARS Q04 Gate (`Q04-01`, `Q04-03`, `Q04-05`, `Q04-07`, `Q04-08`, `W2-01`).
 #derive(Eq, @debug.Debug)
 pub(all) struct Q04BackendReceiptCheck {
   schema : String
@@ -205,10 +205,116 @@ pub(all) struct Q04BackendReceiptCheck {
   dirty_paths : Array[String]
   result_word_raw : String
   claimed_level : EvidenceLevel
+  plan_mode : SmtMode
+  recorded_mode : SmtMode
+  smt_fields : SmtExhaustiveFields
+  strict_axiom_audit_passed : Bool
+  audited_goals : Array[String]
+  axioms_audit : Array[String]?
+  declaration_name : String
 }
 
 ///|
-/// Validate one Backend Receipt against Q04-01, Q04-03, Q04-05, Q04-07.
+/// Construct a fail-closed `Q04BackendReceiptCheck` with explicit per-run evidence
+/// fields (`plan_mode`, `recorded_mode`, `smt_fields`, `strict_axiom_audit_passed`,
+/// `audited_goals`, `axioms_audit`). All exhaustive/audit fields default to fail-closed
+/// (`Bounded` / `Unspecified` / empty / `false` / `None`).
+pub fn Q04BackendReceiptCheck::new(
+  schema? : String = Q04_EVIDENCE_SCHEMA_V2,
+  kind? : Q04ReceiptKind = Q04ReceiptKind::Evidence,
+  issuer_is_backend_lane? : Bool = true,
+  row~ : String,
+  backend~ : BackendKind,
+  tree_sha~ : String,
+  dirty_count? : Int = 0,
+  dirty_paths? : Array[String] = [],
+  result_word_raw~ : String,
+  claimed_level~ : EvidenceLevel,
+  plan_mode? : SmtMode = SmtMode::Bounded,
+  recorded_mode? : SmtMode = SmtMode::Unspecified,
+  smt_fields? : SmtExhaustiveFields = SmtExhaustiveFields::empty(),
+  strict_axiom_audit_passed? : Bool = false,
+  audited_goals? : Array[String] = [],
+  axioms_audit? : Array[String]? = None,
+  declaration_name? : String = "",
+) -> Q04BackendReceiptCheck {
+  {
+    schema,
+    kind,
+    issuer_is_backend_lane,
+    row,
+    backend,
+    tree_sha,
+    dirty_count,
+    dirty_paths,
+    result_word_raw,
+    claimed_level,
+    plan_mode,
+    recorded_mode,
+    smt_fields,
+    strict_axiom_audit_passed,
+    audited_goals,
+    axioms_audit,
+    declaration_name,
+  }
+}
+
+///|
+fn q04_audited_goals_nonempty(goals : Array[String]) -> Bool {
+  if goals.length() == 0 {
+    return false
+  }
+  for g in goals {
+    if q04_is_blank(g) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Recompute the effective per-run evidence cap from ALL runtime inputs (`W2-01` /
+/// `Q04-02` / `Q04-03` / `Q02-29` / `Q02-37`..`Q02-39`) via the dual-prelude proved
+/// kernel `@proofs.backend_cap_rank` and `@proofs.min_level_rank`.
+/// Never substitutes a plugin's registration ceiling for the actual run's cap.
+pub fn compute_q04_effective_run_cap(
+  plugin : Q04ClampedPlugin,
+  rec : Q04BackendReceiptCheck,
+) -> EvidenceLevel {
+  let fam = plugin.backend.family_code()
+  let plan_exh = rec.plan_mode == SmtMode::Exhaustive
+  let rec_exh = rec.recorded_mode == SmtMode::Exhaustive
+  let pred_exh = eval_smt_exhaustive_predicate(plugin.backend, rec.smt_fields)
+  let goals_ok = q04_audited_goals_nonempty(rec.audited_goals)
+  let strict_ok = rec.strict_axiom_audit_passed &&
+    goals_ok &&
+    (match audit_strict_lean_axioms(rec.axioms_audit) {
+      AxiomAuditPassed => true
+      AxiomAuditFailed(_) => false
+    })
+  let bv_decl = if !q04_is_blank(rec.declaration_name) {
+    rec.declaration_name
+  } else if rec.audited_goals.length() > 0 {
+    rec.audited_goals[0]
+  } else {
+    ""
+  }
+  let bv_ok = goals_ok &&
+    (match audit_lean_bv_decide_axioms(rec.axioms_audit, None, bv_decl) {
+      AxiomAuditPassed => true
+      AxiomAuditFailed(_) => false
+    })
+  let run_core_rank = @proofs.backend_cap_rank(
+    fam, plan_exh, rec_exh, pred_exh, strict_ok, bv_ok,
+  )
+  let min1 = @proofs.min_level_rank(run_core_rank, plugin.core_cap.to_rank())
+  let min2 = @proofs.min_level_rank(min1, plugin.declared_max.to_rank())
+  let eff_rank = @proofs.min_level_rank(min2, plugin.effective_max.to_rank())
+  EvidenceLevel::from_rank(eff_rank)
+}
+
+///|
+/// Validate one Backend Receipt against Q04-01, Q04-03, Q04-05, Q04-07, and W2-01 per-run cap.
 pub fn validate_q04_backend_receipt(
   rec : Q04BackendReceiptCheck,
   expected_row : String,
@@ -274,12 +380,13 @@ pub fn validate_q04_backend_receipt(
       ")",
     )
   }
-  if rec.claimed_level.to_rank() > plugin.effective_max.to_rank() {
+  let run_cap = compute_q04_effective_run_cap(plugin, rec)
+  if rec.claimed_level.to_rank() > run_cap.to_rank() {
     return Err(
       "Q04-03: receipt evidence_level " +
       rec.claimed_level.to_wire_string() +
-      " exceeds clamped plugin effective cap " +
-      plugin.effective_max.to_wire_string(),
+      " exceeds per-run effective cap " +
+      run_cap.to_wire_string(),
     )
   }
   if rec.dirty_count < 0 {
@@ -426,15 +533,16 @@ pub fn evaluate_q04_gate(
             rejected = true
           }
         }
-        if rec.claimed_level.to_rank() > plugin.effective_max.to_rank() {
+        let run_cap = compute_q04_effective_run_cap(plugin, rec)
+        if rec.claimed_level.to_rank() > run_cap.to_rank() {
           cap_rejected_rows.push(row)
           reasons.push(
             "Q04-03: row " +
             row +
             " claimed level " +
             rec.claimed_level.to_wire_string() +
-            " exceeds clamped cap " +
-            plugin.effective_max.to_wire_string(),
+            " exceeds per-run effective cap " +
+            run_cap.to_wire_string(),
           )
           rejected = true
         }

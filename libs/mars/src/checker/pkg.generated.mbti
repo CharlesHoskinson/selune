@@ -88,6 +88,8 @@ pub fn compute_foreign_contract_digest(String, String, String, ForeignContractSp
 
 pub fn compute_frozen_build_receipt_sha256(FrozenBuildReceipt) -> String
 
+pub fn compute_q04_effective_run_cap(Q04ClampedPlugin, Q04BackendReceiptCheck) -> EvidenceLevel
+
 pub fn compute_uses_floor(Array[String], Array[UsesAnySelection], Map[String, EvidenceLevel]) -> EvidenceLevel
 
 pub fn core_backend_cap_level(BackendKind, exhaustive? : Bool) -> EvidenceLevel
@@ -996,7 +998,15 @@ pub(all) struct Q04BackendReceiptCheck {
   dirty_paths : Array[String]
   result_word_raw : String
   claimed_level : EvidenceLevel
+  plan_mode : SmtMode
+  recorded_mode : SmtMode
+  smt_fields : SmtExhaustiveFields
+  strict_axiom_audit_passed : Bool
+  audited_goals : Array[String]
+  axioms_audit : Array[String]?
+  declaration_name : String
 }
+pub fn Q04BackendReceiptCheck::new(schema? : String, kind? : Q04ReceiptKind, issuer_is_backend_lane? : Bool, row~ : String, backend~ : BackendKind, tree_sha~ : String, dirty_count? : Int32, dirty_paths? : Array[String], result_word_raw~ : String, claimed_level~ : EvidenceLevel, plan_mode? : SmtMode, recorded_mode? : SmtMode, smt_fields? : SmtExhaustiveFields, strict_axiom_audit_passed? : Bool, audited_goals? : Array[String], axioms_audit? : Array[String]?, declaration_name? : String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Q04ClampedPlugin {

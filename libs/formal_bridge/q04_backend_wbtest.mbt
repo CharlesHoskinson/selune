@@ -17,6 +17,8 @@ priv struct StubBackendPlugin {
   override_row : String?
   override_tree : String?
   override_backend : String?
+  emit_per_goal_axioms : Array[BackendGoalAxioms]
+  emit_extensions : Array[BackendExtensionSlot]
 }
 
 ///|
@@ -52,6 +54,7 @@ impl Backend for StubBackendPlugin with invoke(self, req) {
     toolchain_digest=req.toolchain_digest,
     limits=req.limits,
     reads=req.reads,
+    per_goal_axioms=self.emit_per_goal_axioms,
     issuer={ id: self.plugin_manifest.tool_id, role: self.emit_role },
     provenance={
       started_at: "2026-12-19T06:00:00Z",
@@ -61,6 +64,7 @@ impl Backend for StubBackendPlugin with invoke(self, req) {
       command: [self.plugin_manifest.tool_id, req.target_path],
       host: "tyr",
     },
+    extensions=self.emit_extensions,
   )
 }
 
@@ -77,6 +81,8 @@ fn q04_make_stub(
   override_row? : String? = None,
   override_tree? : String? = None,
   override_backend? : String? = None,
+  emit_per_goal_axioms? : Array[BackendGoalAxioms] = [],
+  emit_extensions? : Array[BackendExtensionSlot] = [],
 ) -> StubBackendPlugin {
   {
     plugin_manifest: {
@@ -93,6 +99,8 @@ fn q04_make_stub(
     override_row,
     override_tree,
     override_backend,
+    emit_per_goal_axioms,
+    emit_extensions,
   }
 }
 
@@ -255,6 +263,12 @@ test "Q04-01: uniform Backend interface returns silverfire-evidence/2 receipt an
     [ModeExhaustive],
     emit_verdict=VerdictProved,
     emit_level=TierL2,
+    emit_per_goal_axioms=[
+      {
+        goal: "Silverfire.bv_goal",
+        axioms: ["propext", "Silverfire.bv_goal._native.bv_decide.ax_1_1"],
+      },
+    ],
   )
   let fuzz = q04_make_stub(
     "fuzz-plugin",
@@ -512,6 +526,12 @@ test "Q04-03: core unconditionally clamps plugin max_evidence_level to Q02 Backe
     [ModeExhaustive],
     emit_verdict=VerdictProved,
     emit_level=TierL3,
+    emit_per_goal_axioms=[
+      {
+        goal: "Silverfire.rogue_bv",
+        axioms: ["propext", "Silverfire.rogue_bv._native.bv_decide.ax_1_1"],
+      },
+    ],
   )
   let reg_rogue = match registry.register(rogue_bv) {
     Ok(r) => r
@@ -540,6 +560,12 @@ test "Q04-04 & Q04-05 & Q04-06: prove-all uniform orchestration, NEEDS-RUN repor
     [ModeExhaustive],
     emit_verdict=VerdictProved,
     emit_level=TierL3,
+    emit_per_goal_axioms=[
+      { goal: "Silverfire.r1", axioms: ["propext", "Quot.sound"] },
+    ],
+    emit_extensions=[
+      { key: "x-q04.strict_axiom_audit", value: ExtBool(true) },
+    ],
   )
   let mp_p = q04_make_stub(
     "moon-prove",
@@ -1018,4 +1044,223 @@ test "Q04-09: unified Quint plugin config shares seed/bounds, caps at L1, enforc
     invariants=["inv"],
   )
   assert_true(bad_cfg.validate() is Err(QuintConfigInvalid(_)))
+}
+
+///|
+test "W2-01 pre-fix failing test: per-run evidence cap rejects bounded CBMC L2, unaudited Lean L3, and plan/receipt mode mismatch" {
+  let tree = "11376c352d6cd61039acbb25cefbb80403c0ff12"
+  let registry = BackendRegistry::new()
+
+  // Negative control 1: CBMC plugin registered as supporting BOTH bounded & exhaustive
+  // submits L2 on a bounded run with NO exhaustive fields -> MUST REJECT!
+  let cbmc_dual_bounded = q04_make_stub(
+    "cbmc-dual-bounded",
+    FamilyCbmc,
+    Some(TierL2),
+    [ModeBounded, ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL2,
+    emit_extensions=[
+      { key: "x-q04.recorded_mode", value: ExtString("bounded") },
+    ],
+  )
+  assert_true(registry.register(cbmc_dual_bounded) is Ok(_))
+  let req_cbmc_bounded : BackendRequest = {
+    ..q04_sample_request("Q04-03", "cbmc-dual-bounded", tree),
+    mode: ModeBounded,
+  }
+  assert_true(
+    registry.invoke(req_cbmc_bounded)
+      is Err(EvidenceLevelExceedsCap(claimed=TierL2, effective_cap=TierL1)),
+  )
+
+  // Negative control 2a: Lean plugin submits L3 WITHOUT strict axiom audit -> MUST REJECT!
+  let lean_no_audit = q04_make_stub(
+    "lean-no-audit",
+    FamilyLean,
+    Some(TierL3),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL3,
+    emit_per_goal_axioms=[{ goal: "FormalBridgeProofs.coreClampPluginMaxLevel", axioms: ["propext"] }],
+  )
+  assert_true(registry.register(lean_no_audit) is Ok(_))
+  assert_true(
+    registry.invoke(q04_sample_request("Q04-03", "lean-no-audit", tree))
+      is Err(EvidenceLevelExceedsCap(claimed=TierL3, effective_cap=TierL0)),
+  )
+
+  // Negative control 2b: Lean plugin submits L3 WITH strict audit flag but EMPTY audited goals -> MUST REJECT!
+  let lean_empty_goals = q04_make_stub(
+    "lean-empty-goals",
+    FamilyLean,
+    Some(TierL3),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL3,
+    emit_per_goal_axioms=[],
+    emit_extensions=[
+      { key: "x-q04.strict_axiom_audit", value: ExtBool(true) },
+    ],
+  )
+  assert_true(registry.register(lean_empty_goals) is Ok(_))
+  assert_true(
+    registry.invoke(q04_sample_request("Q04-03", "lean-empty-goals", tree))
+      is Err(EvidenceLevelExceedsCap(claimed=TierL3, effective_cap=TierL0)),
+  )
+
+  // Negative control 2c: Lean plugin submits L3 with sorryAx in audited goals -> MUST REJECT!
+  let lean_sorry = q04_make_stub(
+    "lean-sorry",
+    FamilyLean,
+    Some(TierL3),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL3,
+    emit_per_goal_axioms=[{ goal: "FormalBridgeProofs.bad", axioms: ["sorryAx"] }],
+    emit_extensions=[
+      { key: "x-q04.strict_axiom_audit", value: ExtBool(true) },
+    ],
+  )
+  assert_true(registry.register(lean_sorry) is Ok(_))
+  assert_true(
+    registry.invoke(q04_sample_request("Q04-03", "lean-sorry", tree))
+      is Err(EvidenceLevelExceedsCap(claimed=TierL3, effective_cap=TierL0)),
+  )
+
+  // Negative control 3: Plan requests ModeBounded while CBMC receipt claims exhaustive L2 -> MUST REJECT!
+  let cbmc_claims_exh = q04_make_stub(
+    "cbmc-plan-bounded",
+    FamilyCbmc,
+    Some(TierL2),
+    [ModeBounded, ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL2,
+    emit_extensions=[
+      { key: "x-q04.recorded_mode", value: ExtString("exhaustive") },
+      { key: "x-q02.unwinding_assertions_enabled", value: ExtBool(true) },
+      { key: "x-q02.unwinding_assertions_passed", value: ExtBool(true) },
+    ],
+  )
+  assert_true(registry.register(cbmc_claims_exh) is Ok(_))
+  let req_plan_bounded : BackendRequest = {
+    ..q04_sample_request("Q04-03", "cbmc-plan-bounded", tree),
+    mode: ModeBounded,
+  }
+  assert_true(
+    registry.invoke(req_plan_bounded)
+      is Err(EvidenceLevelExceedsCap(claimed=TierL2, effective_cap=TierL1)),
+  )
+
+  // Positive control 1: CBMC exhaustive run with all exhaustive fields -> L2 ACCEPTED!
+  let req_plan_exh : BackendRequest = {
+    ..q04_sample_request("Q04-03", "cbmc-plan-bounded", tree),
+    mode: ModeExhaustive,
+  }
+  let ok_cbmc = match registry.invoke(req_plan_exh) {
+    Ok(v) => v
+    Err(e) => fail("expected exhaustive CBMC L2 to succeed, got: " + e.to_string())
+  }
+  assert_eq(ok_cbmc.effective_cap, TierL2)
+  assert_eq(ok_cbmc.receipt.evidence_level, TierL2)
+
+  // Positive control 2: Lean strict run with strict axiom audit & non-empty audited goals -> L3 ACCEPTED!
+  let lean_ok = q04_make_stub(
+    "lean-strict-ok",
+    FamilyLean,
+    Some(TierL3),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL3,
+    emit_per_goal_axioms=[
+      {
+        goal: "FormalBridgeProofs.coreClampPluginMaxLevel",
+        axioms: ["propext", "Quot.sound"],
+      },
+    ],
+    emit_extensions=[
+      { key: "x-q04.strict_axiom_audit", value: ExtBool(true) },
+    ],
+  )
+  assert_true(registry.register(lean_ok) is Ok(_))
+  let ok_lean = match registry.invoke(q04_sample_request("Q04-03", "lean-strict-ok", tree)) {
+    Ok(v) => v
+    Err(e) => fail("expected strict audited Lean L3 to succeed, got: " + e.to_string())
+  }
+  assert_eq(ok_lean.effective_cap, TierL3)
+  assert_eq(ok_lean.receipt.evidence_level, TierL3)
+
+  // Negative control 4 (imported receipt path): imported bounded CBMC L2 and unaudited Lean L3 rejected at Gate!
+  let imported_cbmc_bad = match
+    BackendReceipt::create(
+      kind=Evidence,
+      result=VerdictProved,
+      evidence_level=TierL2,
+      tree~,
+      dirty_count=0,
+      row="Q04-IMP-1",
+      method_name="cbmc",
+      backend="cbmc-dual-bounded",
+      checker_digest=sha256_utf8_hex("chk"),
+      toolchain_digest=sha256_utf8_hex("tc"),
+      limits={ timeout_s: 60, memory_mb: None, cpu_cores: None },
+      issuer={ id: "cbmc-dual-bounded", role: BackendLane },
+      provenance={
+        started_at: "2026-12-19T06:00:00Z",
+        finished_at: "2026-12-19T06:00:01Z",
+        exit_code: 0,
+        tool: "cbmc",
+        command: ["cbmc"],
+        host: "tyr",
+      },
+      extensions=[
+        { key: "x-q04.recorded_mode", value: ExtString("bounded") },
+      ],
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let imported_lean_bad = match
+    BackendReceipt::create(
+      kind=Evidence,
+      result=VerdictProved,
+      evidence_level=TierL3,
+      tree~,
+      dirty_count=0,
+      row="Q04-IMP-2",
+      method_name="lean",
+      backend="lean-no-audit",
+      checker_digest=sha256_utf8_hex("chk"),
+      toolchain_digest=sha256_utf8_hex("tc"),
+      limits={ timeout_s: 60, memory_mb: None, cpu_cores: None },
+      issuer={ id: "lean-no-audit", role: BackendLane },
+      provenance={
+        started_at: "2026-12-19T06:00:00Z",
+        finished_at: "2026-12-19T06:00:01Z",
+        exit_code: 0,
+        tool: "lean",
+        command: ["lean"],
+        host: "tyr",
+      },
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let imp_rep = match
+    build_coordinator_status_report(
+      tree,
+      [("Q04-IMP-1", "cbmc-dual-bounded"), ("Q04-IMP-2", "lean-no-audit")],
+      [imported_cbmc_bad, imported_lean_bad],
+      registry,
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let imp_gate = evaluate_release_gate(
+    imp_rep,
+    [("Q04-IMP-1", "cbmc-dual-bounded"), ("Q04-IMP-2", "lean-no-audit")],
+    registry,
+  )
+  assert_false(imp_gate.gate_passes)
+  assert_eq(imp_gate.cap_rejected_rows, ["Q04-IMP-1", "Q04-IMP-2"])
 }
