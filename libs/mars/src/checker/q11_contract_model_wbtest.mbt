@@ -1472,3 +1472,113 @@ test "W3-01: linker rejects duplicate IDs, unverified proof claims, unbacked for
   })
   assert_eq(r5.verdict, Failed)
 }
+
+///|
+test "W3-03: release link receipt binds canonical graph, expected/observed contracts, input receipts, soundness head, and rejects reuse/different-target/extra-assumption" {
+  let l0 = @ev.SoundnessRecordLedger::empty()
+  let row_a = ReleaseLinkRow::verified_formal(
+    "T",
+    L3,
+    tree_oid=q11_t_tree,
+    symbol_name="x",
+    contract_digest=q11_t_dig1,
+  )
+  let row_b = ReleaseLinkRow::verified_formal(
+    "T",
+    L3,
+    tree_oid=q11_t_tree,
+    symbol_name="x",
+    contract_digest=q11_t_dig2,
+  )
+  let req_a : ReleaseLinkRequest = {
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_a],
+    expected_contract_digests: [
+      { symbol_name: "x", expected_digest: q11_t_dig1 },
+    ],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+  }
+  let req_b : ReleaseLinkRequest = {
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_b],
+    expected_contract_digests: [
+      { symbol_name: "x", expected_digest: q11_t_dig2 },
+    ],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+  }
+  let res_a = link_release_target(req_a)
+  let res_b = link_release_target(req_b)
+  assert_eq(res_a.verdict, Passed)
+  assert_eq(res_b.verdict, Passed)
+  let rec_a = match res_a.link_receipt {
+    Some(r) => r
+    None => fail("missing rec_a")
+  }
+  let rec_b = match res_b.link_receipt {
+    Some(r) => r
+    None => fail("missing rec_b")
+  }
+  // 1. Replacing a*64 with b*64 MUST produce DIFFERENT canonical bytes and DIFFERENT receipt_sha256!
+  assert_true(rec_a.to_canonical_json() != rec_b.to_canonical_json())
+  assert_true(rec_a.receipt_sha256() != rec_b.receipt_sha256())
+  // 2. Reusing receipt from graph a*64 on graph b*64 MUST be REJECTED!
+  let reuse_ab = validate_link_receipt_json(rec_a.to_canonical_json(), req_b)
+  assert_false(reuse_ab.ok)
+  // 3. Reissued receipt with DIFFERENT target MUST be REJECTED!
+  let row_other = ReleaseLinkRow::verified_formal(
+    "T_other",
+    L3,
+    tree_oid=q11_t_tree,
+    symbol_name="x",
+    contract_digest=q11_t_dig1,
+  )
+  let req_other : ReleaseLinkRequest = {
+    ..req_a,
+    release_target: "T_other",
+    rows: [row_other],
+  }
+  let rec_other = match link_release_target(req_other).link_receipt {
+    Some(r) => r
+    None => fail("missing rec_other")
+  }
+  let diff_target = validate_link_receipt_json(
+    rec_other.to_canonical_json(),
+    req_a,
+  )
+  assert_false(diff_target.ok)
+  // 4. Reissued receipt with EXTRA named assumption MUST be REJECTED (exact equality, NOT subset!)
+  let extra_assump_rec = match
+    @ev.ReceiptV2::create(
+      kind=rec_a.kind(),
+      result=rec_a.result(),
+      evidence_level=rec_a.evidence_level(),
+      tree=rec_a.tree(),
+      dirty_count=rec_a.dirty_count(),
+      row=rec_a.row(),
+      method_name=rec_a.method_name(),
+      backend=rec_a.backend(),
+      checker_digest=rec_a.checker_digest(),
+      toolchain_digest=rec_a.toolchain_digest(),
+      limits=rec_a.limits(),
+      reads=rec_a.reads(),
+      attachments=rec_a.attachments(),
+      per_goal_axioms=rec_a.per_goal_axioms(),
+      named_assumptions=["SNEAKY_EXTRA_ASSUMPTION"],
+      issuer=rec_a.issuer(),
+      provenance=rec_a.provenance(),
+      extensions=rec_a.extensions(),
+      parent_digests=rec_a.parent_digests(),
+    ) {
+    Ok(r) => r
+    Err(e) => fail("create extra assump rec failed: " + @debug.to_string(e))
+  }
+  let extra_chk = validate_link_receipt_json(
+    extra_assump_rec.to_canonical_json(),
+    req_a,
+  )
+  assert_false(extra_chk.ok)
+}

@@ -561,3 +561,126 @@ test "W3-01 CLI: untrusted graph JSON cannot earn release credit without verifie
   assert_true(out_no_ec.contains("ContractDigestMismatch"))
   host_rm_rf(tmp)
 }
+
+///|
+test "W3-03 CLI: a*64 vs b*64 emit distinct contract-bound receipts with measured toolchain/checker digests and --verify-receipt rejects cross-graph reuse" {
+  let tmp = match host_mkdtemp("mars-w303-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let (_, live_tree, _) = match
+    q07_cli_resolve_and_verify_git("../..", "", None, false) {
+    Ok(v) => v
+    Err(e) => fail(e)
+  }
+  let a64 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let b64 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  let l0 = @ev.SoundnessRecordLedger::empty()
+  let p_sr = tmp + "/sr.json"
+  @fs.write_string_to_file(p_sr, l0.to_canonical_json()) catch {
+    _ => fail("write sr")
+  }
+  let chk_hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  let tc_dig = "tc:sha256:" + chk_hex
+  let issuer : @ev.ReceiptIssuer = {
+    id: "mars-ci-backend",
+    role: @ev.BackendLane,
+  }
+  let prov : @ev.ReceiptProvenance = {
+    started_at: "2026-12-19T12:00:00Z",
+    finished_at: "2026-12-19T12:00:01Z",
+    exit_code: 0,
+    tool: "mars1",
+    command: ["mars1", "audit"],
+    host: "tyr",
+  }
+  let mk_case = fn(
+    tag : String,
+    dig : String,
+  ) -> (String, String, String, String) raise {
+    let p_g = tmp + "/g_" + tag + ".json"
+    let p_e = tmp + "/e_" + tag + ".json"
+    let p_r = tmp + "/r_" + tag + ".json"
+    let p_out = tmp + "/out_" + tag + ".json"
+    @fs.write_string_to_file(
+      p_g,
+      "{\"schema\":\"silverfire-release-link-graph/1\",\"release_target\":\"T\",\"rows\":[{\"id\":\"T\",\"symbol_name\":\"x\",\"contract_digest\":\"" +
+      dig +
+      "\",\"evidence_level\":\"L3\",\"backend\":\"lean\"}]}",
+    ) catch {
+      _ => fail("write graph")
+    }
+    @fs.write_string_to_file(
+      p_e,
+      "[{\"symbol_name\":\"x\",\"expected_digest\":\"" + dig + "\"}]",
+    ) catch {
+      _ => fail("write expected")
+    }
+    let rec_ev = match
+      @checker.create_q11_evidence_receipt_v2(
+        row_id="T",
+        evidence_level=@checker.L3,
+        symbol_name="x",
+        contract_digest=dig,
+        tree_oid=live_tree,
+        backend="lean",
+        checker_digest=chk_hex,
+        toolchain_digest=tc_dig,
+        issuer~,
+        receipt_provenance=prov,
+      ) {
+      Ok(r) => r.to_canonical_json()
+      Err(e) => fail(e)
+    }
+    @fs.write_string_to_file(p_r, rec_ev) catch { _ => fail("write rec") }
+    (p_g, p_e, p_r, p_out)
+  }
+  let (ga, ea, ra, outa) = mk_case("a", a64)
+  let (gb, eb, rb, outb) = mk_case("b", b64)
+  let (rca, ja) = exec_mars_inproc([
+    "mars1", "link-release", "--input", ga, "--expected-contracts", ea,
+    "--trusted-receipt", ra, "--trusted-issuer", "mars-ci-backend",
+    "--soundness-record", p_sr, "--prior-ledger", p_sr, "--output", outa,
+    "--repo-root", "../..", "--format", "json",
+  ])
+  if rca != 0 {
+    host_rm_rf(tmp)
+    fail("graph a failed: " + ja)
+  }
+  let (rcb, jb) = exec_mars_inproc([
+    "mars1", "link-release", "--input", gb, "--expected-contracts", eb,
+    "--trusted-receipt", rb, "--trusted-issuer", "mars-ci-backend",
+    "--soundness-record", p_sr, "--prior-ledger", p_sr, "--output", outb,
+    "--repo-root", "../..", "--format", "json",
+  ])
+  if rcb != 0 {
+    host_rm_rf(tmp)
+    fail("graph b failed: " + jb)
+  }
+  let raw_a = @fs.read_file_to_string(outa) catch { _ => fail("read outa") }
+  let raw_b = @fs.read_file_to_string(outb) catch { _ => fail("read outb") }
+  assert_true(raw_a != raw_b)
+  let parsed_a = match @ev.parse_receipt_v2_json(raw_a) {
+    Ok(r) => r
+    Err(e) => fail(@debug.to_string(e))
+  }
+  let parsed_b = match @ev.parse_receipt_v2_json(raw_b) {
+    Ok(r) => r
+    Err(e) => fail(@debug.to_string(e))
+  }
+  assert_true(parsed_a.receipt_sha256() != parsed_b.receipt_sha256())
+  // Measured non-dummy checker & toolchain digests!
+  assert_true(parsed_a.checker_digest() != chk_hex)
+  assert_true(parsed_a.toolchain_digest() != tc_dig)
+  assert_true(parsed_a.reads().length() >= 4)
+  // Reusing receipt a on graph b MUST FAIL --verify-receipt!
+  let (rc_reuse, out_reuse) = exec_mars_inproc([
+    "mars1", "link-release", "--input", gb, "--expected-contracts", eb,
+    "--trusted-receipt", rb, "--trusted-issuer", "mars-ci-backend",
+    "--soundness-record", p_sr, "--prior-ledger", p_sr, "--verify-receipt",
+    outa, "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_reuse, 1)
+  assert_true(out_reuse.contains("\"receipt_validation\":{\"ok\":false"))
+  host_rm_rf(tmp)
+}

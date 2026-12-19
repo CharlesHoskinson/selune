@@ -146,6 +146,80 @@ fn q11_ext_string_array(
 }
 
 ///|
+fn q11_str_array_exact_eq(a : Array[String], b : Array[String]) -> Bool {
+  if a.length() != b.length() {
+    return false
+  }
+  for i = 0; i < a.length(); i = i + 1 {
+    if a[i] != b[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn q11_compute_canonical_graph_sha256(req : ReleaseLinkRequest) -> String {
+  let sb = StringBuilder(capacity=512)
+  sb.write_string("domain=silverfire-release-link-graph-canonical/1\n")
+  sb.write_string("target=")
+  sb.write_string(req.release_target)
+  sb.write_char('\n')
+  if q11_trim(req.graph_source_sha256) != "" {
+    sb.write_string("source_sha256=")
+    sb.write_string(q11_trim(req.graph_source_sha256))
+    sb.write_char('\n')
+  }
+  let row_lines : Array[String] = []
+  for r in req.rows {
+    let rb = StringBuilder(capacity=160)
+    rb.write_string(r.id)
+    rb.write_char('|')
+    rb.write_string(q11_trim(r.symbol_name))
+    rb.write_char('|')
+    rb.write_string(q11_trim(r.contract_digest))
+    rb.write_char('|')
+    rb.write_string(if r.is_foreign_contract { "fc1" } else { "fc0" })
+    rb.write_char('|')
+    rb.write_string(if r.is_named_assumption { "na1" } else { "na0" })
+    rb.write_char('|')
+    rb.write_string(q11_trim(r.proposition))
+    rb.write_char('|')
+    rb.write_string(@ev.json_string_array(r.plain_uses))
+    rb.write_char('|')
+    rb.write_string(@ev.json_string_array(r.given))
+    for g in r.uses_any {
+      rb.write_string("|ua:")
+      rb.write_string(@ev.json_string_array(g.members))
+      rb.write_char(':')
+      rb.write_string(g.selected_member.unwrap_or(""))
+    }
+    row_lines.push(rb.to_string())
+  }
+  let sorted_rows = @ev.sort_strings_lex(row_lines, dedup=false)
+  for ln in sorted_rows {
+    sb.write_string("row=")
+    sb.write_string(ln)
+    sb.write_char('\n')
+  }
+  let exp_lines : Array[String] = []
+  for e in req.expected_contract_digests {
+    exp_lines.push(q11_trim(e.symbol_name) + "=" + q11_trim(e.expected_digest))
+  }
+  for ln in @ev.sort_strings_lex(exp_lines, dedup=false) {
+    sb.write_string("exp=")
+    sb.write_string(ln)
+    sb.write_char('\n')
+  }
+  for a in @ev.sort_strings_lex(req.authorized_named_assumptions, dedup=true) {
+    sb.write_string("auth=")
+    sb.write_string(a)
+    sb.write_char('\n')
+  }
+  @ev.sha256_utf8_hex(sb.to_string())
+}
+
+///|
 fn q11_join_path_nodes(nodes : Array[String]) -> String {
   let sb = StringBuilder(capacity=64)
   for i = 0; i < nodes.length(); i = i + 1 {
@@ -3530,28 +3604,112 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
     L0
   }
 
-  // Encode typed x-* Q01-05 extension slots for the canonical silverfire-evidence/2 link Receipt
+  let verified_receipts_raw : Array[String] = []
+  for k, _ in st.verified_input_receipts_set {
+    verified_receipts_raw.push(k)
+  }
+  let verified_input_receipt_digests = @ev.sort_strings_lex(
+    verified_receipts_raw,
+    dedup=true,
+  )
+
+  let canonical_graph_sha256 = q11_compute_canonical_graph_sha256(req)
+  let exp_contract_raw : Array[String] = []
+  for e in req.expected_contract_digests {
+    exp_contract_raw.push(
+      q11_trim(e.symbol_name) + "=" + q11_trim(e.expected_digest),
+    )
+  }
+  let expected_contract_pairs = @ev.sort_strings_lex(
+    exp_contract_raw,
+    dedup=true,
+  )
+  let obs_contract_raw : Array[String] = []
+  for r in traversed_row_objs {
+    let sym = q11_trim(r.symbol_name)
+    if sym != "" {
+      obs_contract_raw.push(sym + "=" + q11_trim(r.contract_digest))
+    }
+  }
+  let observed_contract_pairs = @ev.sort_strings_lex(
+    obs_contract_raw,
+    dedup=true,
+  )
+  let soundness_head = match req.soundness_ledger {
+    Some(l) => l.head_sha256
+    None => "missing"
+  }
+  let soundness_prior_head = match req.prior_soundness_ledger {
+    Some(p) => p.head_sha256
+    None => "missing"
+  }
+
+  // Encode typed x-* Q01-05 extension slots & canonical reads[]/parent_digests for
+  // the silverfire-evidence/2 link Receipt (Q11-13..18, W3-03)
   let enc_unsat_paths : Array[String] = []
   for up in st.unsatisfied_obligation_paths {
     enc_unsat_paths.push(q11_join_path_nodes(up))
   }
+  let sorted_unsat_paths = @ev.sort_strings_lex(enc_unsat_paths, dedup=true)
   let enc_path_levels : Array[String] = []
+  let enc_traversed_paths : Array[String] = []
   for p in st.all_paths {
-    enc_path_levels.push(
-      q11_join_path_nodes(p.nodes) + "=" + p.weakest_level.to_wire_string(),
-    )
+    let pkey = q11_join_path_nodes(p.nodes)
+    enc_traversed_paths.push(pkey)
+    enc_path_levels.push(pkey + "=" + p.weakest_level.to_wire_string())
   }
+  let sorted_traversed_paths = @ev.sort_strings_lex(
+    enc_traversed_paths,
+    dedup=true,
+  )
+  let sorted_path_levels = @ev.sort_strings_lex(enc_path_levels, dedup=true)
   let enc_caller_levels : Array[String] = []
   for pair in caller_preserved_levels {
     let (cid, clvl) = pair
     enc_caller_levels.push(cid + "=" + clvl.to_wire_string())
+  }
+  let link_reads : Array[@ev.ReadEntry] = [
+    { path: "release-link-graph", sha256: canonical_graph_sha256 },
+    {
+      path: "expected-contract-digests",
+      sha256: @ev.sha256_utf8_hex(
+        @ev.json_string_array(expected_contract_pairs),
+      ),
+    },
+    {
+      path: "observed-contract-digests",
+      sha256: @ev.sha256_utf8_hex(
+        @ev.json_string_array(observed_contract_pairs),
+      ),
+    },
+  ]
+  for rd in verified_input_receipt_digests {
+    if q11_is_hex64(rd) {
+      link_reads.push({ path: "input-receipt/" + rd, sha256: rd })
+    }
+  }
+  match req.soundness_ledger {
+    Some(l) =>
+      link_reads.push({
+        path: "soundness-record-ledger",
+        sha256: @ev.sha256_bytes_hex(l.to_canonical_bytes()),
+      })
+    None => ()
+  }
+  match req.prior_soundness_ledger {
+    Some(p) =>
+      link_reads.push({
+        path: "soundness-record-prior",
+        sha256: @ev.sha256_bytes_hex(p.to_canonical_bytes()),
+      })
+    None => ()
   }
   let link_exts : Array[@ev.ExtensionSlot] = [
     { key: "x-link.target", value: @ev.ExtString(req.release_target) },
     { key: "x-link.verdict", value: @ev.ExtString(verdict.to_wire_string()) },
     {
       key: "x-link.unsatisfied-paths",
-      value: @ev.ExtStringArray(@ev.sort_strings_lex(enc_unsat_paths, dedup=true)),
+      value: @ev.ExtStringArray(sorted_unsat_paths),
     },
     {
       key: "x-link.leftover-premises",
@@ -3559,7 +3717,7 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
     },
     {
       key: "x-link.path-weakest-levels",
-      value: @ev.ExtStringArray(@ev.sort_strings_lex(enc_path_levels, dedup=true)),
+      value: @ev.ExtStringArray(sorted_path_levels),
     },
     {
       key: "x-link.caller-levels",
@@ -3571,6 +3729,43 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
       value: @ev.ExtBool(contract_digest_gate.ok),
     },
     { key: "x-link.soundness-gate-ok", value: @ev.ExtBool(soundness_gate_ok) },
+    { key: "x-release.target", value: @ev.ExtString(req.release_target) },
+    {
+      key: "x-release.evidence-level",
+      value: @ev.ExtString(receipt_level.to_wire_string()),
+    },
+    {
+      key: "x-release.graph-sha256",
+      value: @ev.ExtString(canonical_graph_sha256),
+    },
+    {
+      key: "x-release.expected-contracts",
+      value: @ev.ExtStringArray(expected_contract_pairs),
+    },
+    {
+      key: "x-release.observed-contracts",
+      value: @ev.ExtStringArray(observed_contract_pairs),
+    },
+    {
+      key: "x-release.input-receipts",
+      value: @ev.ExtStringArray(verified_input_receipt_digests),
+    },
+    {
+      key: "x-release.soundness-head",
+      value: @ev.ExtString(soundness_head),
+    },
+    {
+      key: "x-release.soundness-prior-head",
+      value: @ev.ExtString(soundness_prior_head),
+    },
+    {
+      key: "x-release.traversed-paths",
+      value: @ev.ExtStringArray(sorted_traversed_paths),
+    },
+    {
+      key: "x-release.assumptions",
+      value: @ev.ExtStringArray(active_named_assumptions),
+    },
   ]
   let link_receipt : @ev.ReceiptV2? = if @ev.is_valid_nonzero_tree_sha(
       req.tree_oid,
@@ -3588,7 +3783,7 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
         checker_digest=req.checker_digest,
         toolchain_digest=req.toolchain_digest,
         limits={ timeout_s: 60, memory_mb: Some(1024), cpu_cores: Some(1) },
-        reads=[],
+        reads=link_reads,
         attachments=[],
         per_goal_axioms=[],
         named_assumptions=active_named_assumptions,
@@ -3609,15 +3804,6 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
   } else {
     None
   }
-
-  let verified_receipts_raw : Array[String] = []
-  for k, _ in st.verified_input_receipts_set {
-    verified_receipts_raw.push(k)
-  }
-  let verified_input_receipt_digests = @ev.sort_strings_lex(
-    verified_receipts_raw,
-    dedup=true,
-  )
 
   {
     verdict,
@@ -3641,12 +3827,21 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
 
 ///|
 /// Independent completeness & honesty validation of a serialized link `ReceiptV2`
-/// against its authoritative `ReleaseLinkRequest` (`Q11-13`, `Q11-14`, `Q11-15`, `Q11-16`).
+/// against its authoritative `ReleaseLinkRequest` (`Q11-13`..`Q11-18`, `W3-03`).
 #derive(Eq, Debug)
 pub(all) struct LinkReceiptValidationResult {
   ok : Bool
   verdict : EvidenceVerdict
   violations : Array[String]
+}
+
+///|
+/// Alias for `validate_link_receipt_json` (`W3-03`).
+pub fn verify_release_receipt(
+  raw_json : String,
+  req : ReleaseLinkRequest,
+) -> LinkReceiptValidationResult {
+  validate_link_receipt_json(raw_json, req)
 }
 
 ///|
@@ -3671,8 +3866,33 @@ pub fn validate_link_receipt_json(
     violations.push("link-receipt-tree-mismatch")
   }
   let expected = link_release_target(req)
+  let exp_rec = match expected.link_receipt {
+    Some(r) => r
+    None =>
+      return {
+        ok: false,
+        verdict: Failed,
+        violations: ["expected-link-receipt-unavailable"],
+      }
+  }
   let exts = rec.extensions()
-  if rec.result() != q11_to_ev_status(expected.verdict) {
+  let exp_exts = exp_rec.extensions()
+
+  // W3-03: Exact agreement on header identity, target, verdict, level, provenance, tools, reads, parents
+  if rec.kind() != exp_rec.kind() {
+    violations.push("link-receipt-kind-mismatch")
+  }
+  if rec.row() != req.release_target ||
+    q11_ext_string(exts, "x-link.target") != Some(req.release_target) ||
+    q11_ext_string(exts, "x-release.target") != Some(req.release_target) {
+    violations.push("link-receipt-target-mismatch")
+  }
+  if rec.dirty_count() != exp_rec.dirty_count() {
+    violations.push("link-receipt-dirty-count-mismatch")
+  }
+  if rec.result() != exp_rec.result() ||
+    q11_ext_string(exts, "x-link.verdict") !=
+    Some(expected.verdict.to_wire_string()) {
     violations.push(
       "link-receipt-verdict-mismatch: expected=" +
       expected.verdict.to_wire_string() +
@@ -3680,100 +3900,156 @@ pub fn validate_link_receipt_json(
       rec.result().as_str(),
     )
   }
-  // Q11-13: Every path reaching an unsatisfied release obligation MUST be listed
-  let rec_unsat = q11_ext_string_array(exts, "x-link.unsatisfied-paths").unwrap_or(
+  if rec.evidence_level() != exp_rec.evidence_level() ||
+    q11_ext_string(exts, "x-release.evidence-level") !=
+    Some(exp_rec.evidence_level().as_str()) {
+    violations.push("link-receipt-evidence-level-mismatch")
+  }
+  if rec.method_name() != exp_rec.method_name() ||
+    rec.backend() != exp_rec.backend() {
+    violations.push("link-receipt-backend-or-method-mismatch")
+  }
+  if rec.checker_digest() != exp_rec.checker_digest() {
+    violations.push("link-receipt-checker-digest-mismatch")
+  }
+  if rec.toolchain_digest() != exp_rec.toolchain_digest() {
+    violations.push("link-receipt-toolchain-digest-mismatch")
+  }
+  if rec.provenance() != exp_rec.provenance() {
+    violations.push("link-receipt-provenance-mismatch")
+  }
+  if rec.reads() != exp_rec.reads() {
+    violations.push("link-receipt-reads-mismatch")
+  }
+  if !q11_str_array_exact_eq(rec.parent_digests(), exp_rec.parent_digests()) {
+    violations.push("link-receipt-parent-digests-mismatch")
+  }
+
+  // W3-03: Exact agreement on graph digest, expected & observed contracts, input receipts, soundness heads
+  if q11_ext_string(exts, "x-release.graph-sha256") !=
+    q11_ext_string(exp_exts, "x-release.graph-sha256") {
+    violations.push("link-receipt-graph-digest-mismatch")
+  }
+  let exp_ec = q11_ext_string_array(exp_exts, "x-release.expected-contracts").unwrap_or(
     [],
   )
-  let rec_unsat_set : Map[String, Bool] = Map([])
-  for p in rec_unsat {
-    rec_unsat_set[p] = true
+  match q11_ext_string_array(exts, "x-release.expected-contracts") {
+    Some(act) =>
+      if !q11_str_array_exact_eq(act, exp_ec) {
+        violations.push("link-receipt-expected-contracts-mismatch")
+      }
+    None => violations.push("missing-release-expected-contracts")
   }
-  for exp_p in expected.unsatisfied_obligation_paths {
-    let key = q11_join_path_nodes(exp_p)
-    if !rec_unsat_set.contains(key) {
-      violations.push("missing-unsatisfied-obligation-path:" + key)
-    }
-  }
-  // Q11-14: Every leftover premise and every active named assumption MUST be listed
-  let rec_leftover = q11_ext_string_array(exts, "x-link.leftover-premises").unwrap_or(
+  let exp_oc = q11_ext_string_array(exp_exts, "x-release.observed-contracts").unwrap_or(
     [],
   )
-  let rec_leftover_set : Map[String, Bool] = Map([])
-  for lp in rec_leftover {
-    rec_leftover_set[lp] = true
+  match q11_ext_string_array(exts, "x-release.observed-contracts") {
+    Some(act) =>
+      if !q11_str_array_exact_eq(act, exp_oc) {
+        violations.push("link-receipt-observed-contracts-mismatch")
+      }
+    None => violations.push("missing-release-observed-contracts")
   }
-  for exp_lp in expected.leftover_premises {
-    if !rec_leftover_set.contains(exp_lp) {
-      violations.push("missing-leftover-premise:" + exp_lp)
-    }
-  }
-  let rec_assump_set : Map[String, Bool] = Map([])
-  for a in rec.named_assumptions() {
-    rec_assump_set[a] = true
-  }
-  for exp_a in expected.active_named_assumptions {
-    if !rec_assump_set.contains(exp_a) {
-      violations.push("missing-named-assumption:" + exp_a)
-    }
-  }
-  // Q11-15: Weakest level on every release path MUST match (never overstated!)
-  let rec_levels = q11_ext_string_array(exts, "x-link.path-weakest-levels").unwrap_or(
+  let exp_ir = q11_ext_string_array(exp_exts, "x-release.input-receipts").unwrap_or(
     [],
   )
-  let rec_level_map : Map[String, String] = Map([])
-  for entry in rec_levels {
-    match entry.split_once("=") {
-      Some((k, v)) => rec_level_map[k.to_owned()] = v.to_owned()
-      None => violations.push("malformed-path-weakest-level:" + entry)
-    }
+  match q11_ext_string_array(exts, "x-release.input-receipts") {
+    Some(act) =>
+      if !q11_str_array_exact_eq(act, exp_ir) {
+        violations.push("link-receipt-input-receipts-mismatch")
+      }
+    None => violations.push("missing-release-input-receipts")
   }
-  for p in expected.all_paths {
-    let key = q11_join_path_nodes(p.nodes)
-    let exp_lvl = p.weakest_level.to_wire_string()
-    match rec_level_map.get(key) {
-      Some(actual_lvl) =>
-        if actual_lvl != exp_lvl {
-          violations.push(
-            "path-weakest-level-mismatch:" +
-            key +
-            " expected=" +
-            exp_lvl +
-            " actual=" +
-            actual_lvl,
-          )
-        }
-      None => violations.push("missing-path-weakest-level:" + key)
-    }
+  if q11_ext_string(exts, "x-release.soundness-head") !=
+    q11_ext_string(exp_exts, "x-release.soundness-head") ||
+    q11_ext_string(exts, "x-release.soundness-prior-head") !=
+    q11_ext_string(exp_exts, "x-release.soundness-prior-head") {
+    violations.push("link-receipt-soundness-head-mismatch")
   }
-  // Q11-16: Caller preserved level across discharged foreign contracts MUST NOT be lowered
-  let rec_caller = q11_ext_string_array(exts, "x-link.caller-levels").unwrap_or(
+  let exp_tp = q11_ext_string_array(exp_exts, "x-release.traversed-paths").unwrap_or(
     [],
   )
-  let rec_caller_map : Map[String, String] = Map([])
-  for entry in rec_caller {
-    match entry.split_once("=") {
-      Some((k, v)) => rec_caller_map[k.to_owned()] = v.to_owned()
-      None => violations.push("malformed-caller-level:" + entry)
-    }
+  match q11_ext_string_array(exts, "x-release.traversed-paths") {
+    Some(act) =>
+      if !q11_str_array_exact_eq(act, exp_tp) {
+        violations.push("link-receipt-traversed-paths-mismatch")
+      }
+    None => violations.push("missing-release-traversed-paths")
   }
-  for pair in expected.caller_preserved_levels {
-    let (cid, clvl) = pair
-    let exp_s = clvl.to_wire_string()
-    match rec_caller_map.get(cid) {
-      Some(actual_s) =>
-        if actual_s != exp_s {
-          violations.push(
-            "caller-level-downgraded-or-changed:" +
-            cid +
-            " expected=" +
-            exp_s +
-            " actual=" +
-            actual_s,
-          )
-        }
-      None => violations.push("missing-caller-level:" + cid)
-    }
+
+  // Q11-13: EXACT equality on unsatisfied obligation paths (neither missing nor extra!)
+  let exp_unsat = q11_ext_string_array(exp_exts, "x-link.unsatisfied-paths").unwrap_or(
+    [],
+  )
+  match q11_ext_string_array(exts, "x-link.unsatisfied-paths") {
+    Some(rec_unsat) =>
+      if !q11_str_array_exact_eq(rec_unsat, exp_unsat) {
+        violations.push("unsatisfied-obligation-paths-mismatch")
+      }
+    None => violations.push("missing-unsatisfied-obligation-paths")
   }
+
+  // Q11-14: EXACT equality on leftover premises AND active named assumptions (rejects missing AND extra!)
+  let exp_leftover = q11_ext_string_array(exp_exts, "x-link.leftover-premises").unwrap_or(
+    [],
+  )
+  match q11_ext_string_array(exts, "x-link.leftover-premises") {
+    Some(rec_leftover) =>
+      if !q11_str_array_exact_eq(rec_leftover, exp_leftover) {
+        violations.push("leftover-premises-mismatch")
+      }
+    None => violations.push("missing-leftover-premises")
+  }
+  if !q11_str_array_exact_eq(
+      rec.named_assumptions(),
+      exp_rec.named_assumptions(),
+    ) {
+    violations.push("named-assumptions-mismatch")
+  }
+  match q11_ext_string_array(exts, "x-release.assumptions") {
+    Some(act_a) =>
+      if !q11_str_array_exact_eq(act_a, exp_rec.named_assumptions()) {
+        violations.push("release-assumptions-extension-mismatch")
+      }
+    None => violations.push("missing-release-assumptions-extension")
+  }
+
+  // Q11-15: EXACT equality on path weakest levels (neither missing nor extra nor overstated!)
+  let exp_levels = q11_ext_string_array(exp_exts, "x-link.path-weakest-levels").unwrap_or(
+    [],
+  )
+  match q11_ext_string_array(exts, "x-link.path-weakest-levels") {
+    Some(rec_levels) =>
+      if !q11_str_array_exact_eq(rec_levels, exp_levels) {
+        violations.push("path-weakest-levels-mismatch")
+      }
+    None => violations.push("missing-path-weakest-levels")
+  }
+
+  // Q11-16: EXACT equality on caller preserved levels
+  let exp_caller = q11_ext_string_array(exp_exts, "x-link.caller-levels").unwrap_or(
+    [],
+  )
+  match q11_ext_string_array(exts, "x-link.caller-levels") {
+    Some(rec_caller) =>
+      if !q11_str_array_exact_eq(rec_caller, exp_caller) {
+        violations.push("caller-levels-mismatch")
+      }
+    None => violations.push("missing-caller-levels")
+  }
+
+  // Exact equality on used backends
+  let exp_backends = q11_ext_string_array(exp_exts, "x-link.used-backends").unwrap_or(
+    [],
+  )
+  match q11_ext_string_array(exts, "x-link.used-backends") {
+    Some(rec_backends) =>
+      if !q11_str_array_exact_eq(rec_backends, exp_backends) {
+        violations.push("used-backends-mismatch")
+      }
+    None => violations.push("missing-used-backends")
+  }
+
   // Check boolean extension flags match
   match q11_ext_bool(exts, "x-link.contract-digest-ok") {
     Some(b) =>

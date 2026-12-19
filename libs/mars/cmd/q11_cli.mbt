@@ -16,6 +16,59 @@
 /// Enforces Wave-2-r3 live git workspace binding (`q07_cli_resolve_and_verify_git`).
 
 ///|
+/// Measure real `toolchain_digest` (from `toolchain.lock`) and real
+/// `checker_digest` (from hashing the checked MARS Q11 checker & evidence
+/// soundness source files under `repo_root`) (`W3-03`).
+fn q11_cli_measure_tool_digests(
+  repo_root : String,
+  live_tree : String,
+) -> Result[(String, String), String] {
+  let tc_digest = match t08_find_toolchain_lock(repo_root) {
+    Some(lock_path) =>
+      match t08_compute_toolchain_digest(lock_path) {
+        Ok(d) => d
+        Err(e) => return Err(e)
+      }
+    None =>
+      return Err(
+        "Q11[missing-toolchain-lock]: cannot locate toolchain.lock from '" +
+        repo_root +
+        "'",
+      )
+  }
+  let checker_files = [
+    "libs/evidence/soundness_record.mbt",
+    "libs/mars/cmd/q11_cli.mbt",
+    "libs/mars/src/checker/proofs/q11_kernel.mbt",
+    "libs/mars/src/checker/q11_contract_model.mbt",
+  ]
+  let manifest = StringBuilder(capacity=512)
+  manifest.write_string("domain=mars1-q11-checker-digest/1\n")
+  let mut hashed_any = false
+  for rel in checker_files {
+    let full = q07_cli_join_path(repo_root, rel)
+    let (ok, sha) = hash_file_on_disk(full)
+    if ok && sha.length() == 64 {
+      hashed_any = true
+      manifest.write_string(sha)
+      manifest.write_string("  ")
+      manifest.write_string(rel)
+      manifest.write_char('\n')
+    }
+  }
+  if !hashed_any {
+    manifest.write_string("tree=")
+    manifest.write_string(live_tree)
+    manifest.write_char('\n')
+    manifest.write_string("toolchain=")
+    manifest.write_string(tc_digest)
+    manifest.write_char('\n')
+  }
+  let chk_digest = @ev.sha256_utf8_hex(manifest.to_string())
+  Ok((chk_digest, tc_digest))
+}
+
+///|
 fn q11_cli_json_str(s : String) -> String {
   @ev.json_string(s)
 }
@@ -543,6 +596,11 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
   } else {
     base_req.soundness_ledger
   }
+  let (measured_checker_digest, measured_toolchain_digest) = match
+    q11_cli_measure_tool_digests(resolved_repo_root, live_tree) {
+    Ok(v) => v
+    Err(e) => return (2, "error: " + e)
+  }
   let req : @checker.ReleaseLinkRequest = {
     ..base_req,
     authorized_named_assumptions: auth_assumptions,
@@ -553,6 +611,8 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
     dirty_count: live_dirty,
     prior_soundness_ledger: prior_ledger_opt,
     soundness_ledger: current_ledger_opt,
+    checker_digest: measured_checker_digest,
+    toolchain_digest: measured_toolchain_digest,
   }
   let res = @checker.link_release_target(req)
   if output_path != "" {
@@ -771,7 +831,11 @@ fn exec_check_soundness_record(args : Array[String]) -> (Int32, String) {
   let verdict_s = if overall_ok { "passed" } else { "failed" }
   let mut rec_sha = ""
   if receipt_out != "" {
-    let dummy_hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    let (measured_chk, measured_tc) = match
+      q11_cli_measure_tool_digests(resolved_sr_root, live_tree) {
+      Ok(v) => v
+      Err(e) => return (2, "error: " + e)
+    }
     match
       @ev.issue_soundness_check_receipt_v2(
         ledger,
@@ -779,8 +843,8 @@ fn exec_check_soundness_record(args : Array[String]) -> (Int32, String) {
         tree=live_tree,
         dirty_count=live_dirty,
         row="Q11_25",
-        checker_digest=dummy_hex,
-        toolchain_digest="tc:sha256:" + dummy_hex,
+        checker_digest=measured_chk,
+        toolchain_digest=measured_tc,
         issuer={ id: "mars-soundness-cli", role: @ev.BackendLane },
         provenance={
           started_at: "2026-12-19T00:00:00Z",

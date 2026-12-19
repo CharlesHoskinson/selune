@@ -425,6 +425,8 @@ pub fn verify_q04_clamped_plugin(Q04ClampedPlugin) -> Result[Unit, String]
 
 pub fn verify_q04_quint_execution(Q04QuintConfigSpec, Q04QuintStepRecord?, Array[Q04QuintStepRecord], Array[Q04QuintStepRecord], Array[Q04QuintStepRecord]) -> Result[EvidenceVerdict, String]
 
+pub fn verify_release_receipt(String, ReleaseLinkRequest) -> LinkReceiptValidationResult
+
 pub fn verify_source_symbol(String, String) -> SymbolMatchResult
 
 pub fn verify_source_symbol_in_file(String, String, String) -> SymbolMatchResult
