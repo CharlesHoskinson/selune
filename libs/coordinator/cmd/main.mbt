@@ -47,15 +47,26 @@ fn starter(run_id : String) -> @coord.Gameplan {
 }
 
 ///|
-fn render_lint_findings(findings : Array[@coord.CoordFinding]) -> (Int32, String) {
+fn render_lint_result(
+  mode : @coord.LintMode,
+  live_arming_verified : Bool,
+  resolved_tree : String?,
+  findings : Array[@coord.CoordFinding],
+) -> (Int32, String) {
+  let ok = findings.is_empty()
   let buf = StringBuilder()
-  buf.write_string(
-    if findings.is_empty() {
-      "{\"ok\":true"
-    } else {
-      "{\"ok\":false"
-    },
-  )
+  buf.write_string(if ok { "{\"ok\":true" } else { "{\"ok\":false" })
+  buf.write_string(",\"mode\":")
+  buf.write_string(Json::string(mode.to_tag()).stringify())
+  buf.write_string(",\"live_arming_verified\":")
+  buf.write_string(if live_arming_verified { "true" } else { "false" })
+  match resolved_tree {
+    Some(tree) if !tree.is_empty() => {
+      buf.write_string(",\"resolved_tree\":")
+      buf.write_string(Json::string(tree).stringify())
+    }
+    _ => ()
+  }
   buf.write_string(",\"findings\":[")
   for k in 0..<findings.length() {
     if k > 0 {
@@ -64,20 +75,23 @@ fn render_lint_findings(findings : Array[@coord.CoordFinding]) -> (Int32, String
     buf.write_string(findings[k].to_json())
   }
   buf.write_string("]}")
-  (if findings.is_empty() { 0 } else { 1 }, buf.to_string())
+  (if ok { 0 } else { 1 }, buf.to_string())
 }
 
 ///|
-/// Package-private CLI dispatcher accepting a `ClockSource` for whitebox unit tests.
-/// Production `dispatch_cli` ALWAYS binds `@coord.HostClock::new()` (`Q08-27`).
-fn dispatch_cli_with_clock(
+/// Package-private CLI dispatcher accepting injected `ClockSource` and
+/// `RepoTreeResolver` for whitebox unit tests. Production `dispatch_cli` ALWAYS
+/// binds `@coord.HostClock::new()` and `@coord.HostRepoTreeResolver::new()`
+/// (`Q08-24`, `Q08-27`, `W1-11`).
+fn dispatch_cli_with_providers(
   args : Array[String],
   clock : &@coord.ClockSource,
+  tree_resolver : &@coord.RepoTreeResolver,
 ) -> (Int32, String) {
   let sub = if args.length() > 1 { args[1] } else { "help" }
   if sub == "help" || sub == "--help" {
     return (
-      0, "{\"usage\":\"coordinator init [--run-id ID] | lint --json PLAN [--tick0-receipt JSON --tick0-report JSON [--expected-tree OID]] [--snapshot-now I64] | status|backfill --json PLAN | audit --json PLAN [--strict] [--snapshot-now I64]\"}",
+      0, "{\"usage\":\"coordinator init [--run-id ID] | lint --json PLAN [--tick0-receipt JSON --tick0-report JSON] [--repo-root DIR] | lint --plan-only --json PLAN | lint --historical-tree OID --json PLAN --tick0-receipt JSON --tick0-report JSON [--snapshot-now I64] | status|backfill --json PLAN | audit --json PLAN [--strict] [--snapshot-now I64]\"}",
     )
   }
   if !["init", "lint", "status", "backfill", "audit"].contains(sub) {
@@ -87,7 +101,9 @@ fn dispatch_cli_with_clock(
   let mut raw_json : String? = None
   let mut tick0_receipt_json : String? = None
   let mut tick0_report_json : String? = None
-  let mut expected_tree : String? = None
+  let mut plan_only = false
+  let mut historical_tree : String? = None
+  let mut repo_root : String? = None
   let mut snapshot_now_s : Int64? = None
   let mut strict = false
   let seen : Map[String, Bool] = Map([])
@@ -100,6 +116,11 @@ fn dispatch_cli_with_clock(
     seen[flag] = true
     if flag == "--strict" && sub == "audit" {
       strict = true
+      i += 1
+      continue
+    }
+    if flag == "--plan-only" && sub == "lint" {
+      plan_only = true
       i += 1
       continue
     }
@@ -120,11 +141,25 @@ fn dispatch_cli_with_clock(
       tick0_receipt_json = Some(value)
     } else if flag == "--tick0-report" && sub == "lint" {
       tick0_report_json = Some(value)
-    } else if flag == "--expected-tree" && sub == "lint" {
-      expected_tree = Some(value)
+    } else if flag == "--historical-tree" && sub == "lint" {
+      if !@coord.is_valid_git_oid(value) {
+        return cli_error(
+          "--historical-tree requires a valid 40..64-hex lowercase git tree OID",
+        )
+      }
+      historical_tree = Some(value)
+    } else if flag == "--repo-root" && sub == "lint" {
+      if value.trim().is_empty() || value.has_prefix("--") {
+        return cli_error("--repo-root requires a non-empty directory path")
+      }
+      repo_root = Some(value)
+    } else if flag == "--expected-tree" {
+      return cli_error(
+        "--expected-tree is rejected in live-arming lint (W1-11): live arming resolves the current repository tree independently via --repo-root; use --historical-tree OID for explicit historical fixture verification",
+      )
     } else if flag == "--now" {
       return cli_error(
-        "--now is rejected (Q08-27): live coordinator commands use the coordinator's authoritative Int64 clock; pass --snapshot-now SEC only for explicit offline snapshot audits",
+        "--now is rejected (Q08-27): live coordinator commands use the coordinator's authoritative Int64 clock; pass --snapshot-now SEC only for explicit offline snapshot audits or historical fixture checks",
       )
     } else if flag == "--snapshot-now" {
       if sub != "audit" && sub != "lint" {
@@ -155,45 +190,176 @@ fn dispatch_cli_with_clock(
     None => return cli_error("--json PLAN is required")
   }
   if sub == "lint" {
+    if plan_only &&
+      (
+        historical_tree is Some(_) ||
+        tick0_receipt_json is Some(_) ||
+        tick0_report_json is Some(_) ||
+        repo_root is Some(_) ||
+        snapshot_now_s is Some(_)
+      ) {
+      return cli_error(
+        "--plan-only cannot be combined with --historical-tree, --tick0-receipt, --tick0-report, --repo-root, or --snapshot-now",
+      )
+    }
+    if historical_tree is Some(_) && repo_root is Some(_) {
+      return cli_error(
+        "--historical-tree cannot be combined with live --repo-root",
+      )
+    }
+    if !plan_only && historical_tree is None && snapshot_now_s is Some(_) {
+      return cli_error(
+        "--snapshot-now is forbidden on live-arming lint (Q08-27, W1-11): live-arming lint uses the coordinator's authoritative clock; use --historical-tree OID --snapshot-now SEC for offline historical fixtures",
+      )
+    }
+
+    // Mode 1: explicit plan-only structural check (never counts as live arming)
+    if plan_only {
+      let time_findings = @coord.lint_json_time_fields_int64(raw_json)
+      if !time_findings.is_empty() {
+        return render_lint_result(@coord.PlanOnly, false, None, time_findings)
+      }
+      let gp = match @coord.parse_gameplan_json(raw_json) {
+        Ok(g) => g
+        Err(e) => return cli_error(e)
+      }
+      return render_lint_result(
+        @coord.PlanOnly,
+        false,
+        None,
+        @coord.lint_gameplan(gp),
+      )
+    }
+
+    // Mode 2: explicit historical fixture verification (never counts as live arming)
+    match historical_tree {
+      Some(hist_tree) =>
+        match (tick0_receipt_json, tick0_report_json) {
+          (Some(rcpt), Some(rep)) => {
+            let clock_now = match snapshot_now_s {
+              Some(s) => Some(s)
+              None =>
+                match clock.now_epoch_s() {
+                  Ok(t) => Some(t)
+                  Err(_) => None
+                }
+            }
+            let findings = @coord.lint_gameplan_historical_fixture_json(
+              raw_json,
+              rcpt,
+              rep,
+              hist_tree,
+              clock_now_s?=clock_now,
+            )
+            return render_lint_result(
+              @coord.HistoricalFixture,
+              false,
+              Some(hist_tree),
+              findings,
+            )
+          }
+          _ =>
+            return cli_error(
+              "--historical-tree requires both --tick0-receipt and --tick0-report",
+            )
+        }
+      None => ()
+    }
+
+    // Mode 3: default live-arming lint (requires Tick-0 bundle for armed plans and independently resolved repo HEAD^{tree})
     let time_findings = @coord.lint_json_time_fields_int64(raw_json)
     if !time_findings.is_empty() {
-      return render_lint_findings(time_findings)
+      return render_lint_result(@coord.LiveArming, false, None, time_findings)
+    }
+    let gp = match @coord.parse_gameplan_json(raw_json) {
+      Ok(g) => g
+      Err(e) => return cli_error(e)
+    }
+    let live_root = repo_root.unwrap_or(".")
+    let live_clock_now = match clock.now_epoch_s() {
+      Ok(t) => Some(t)
+      Err(e) =>
+        return render_lint_result(
+          @coord.LiveArming,
+          false,
+          None,
+          [
+            {
+              code: "WD-TICK0-ARMING",
+              severity: @coord.Critical,
+              message: "authoritative coordinator clock unavailable for live-arming lint: " +
+              e,
+            },
+          ],
+        )
+    }
+    if gp.warden_armed_tick0 {
+      match (tick0_receipt_json, tick0_report_json) {
+        (Some(rcpt), Some(rep)) => {
+          let (resolved_tree, findings) = @coord.lint_gameplan_live_arming_with_resolver(
+            raw_json,
+            rcpt,
+            rep,
+            tree_resolver,
+            repo_root=live_root,
+            clock_now_s?=live_clock_now,
+          )
+          let verified = findings.is_empty()
+          let tree_opt = if resolved_tree.is_empty() {
+            None
+          } else {
+            Some(resolved_tree)
+          }
+          return render_lint_result(
+            @coord.LiveArming,
+            verified,
+            tree_opt,
+            findings,
+          )
+        }
+        _ =>
+          return render_lint_result(
+            @coord.LiveArming,
+            false,
+            None,
+            [
+              {
+                code: "WD-TICK0-ARMING",
+                severity: @coord.Critical,
+                message: "Armed gameplan (warden_armed_tick0=true) requires both --tick0-receipt and --tick0-report for live-arming lint (Q08-24, W1-11); use --plan-only for non-arming structural checks",
+              },
+            ],
+          )
+      }
     }
     match (tick0_receipt_json, tick0_report_json) {
       (Some(rcpt), Some(rep)) => {
-        let clock_now = match snapshot_now_s {
-          Some(s) => Some(s)
-          None =>
-            match clock.now_epoch_s() {
-              Ok(t) => Some(t)
-              Err(_) => None
-            }
-        }
-        let findings = @coord.lint_gameplan_with_tick0_json(
+        let (resolved_tree, findings) = @coord.lint_gameplan_live_arming_with_resolver(
           raw_json,
           rcpt,
           rep,
-          expected_tree_oid?=expected_tree,
-          clock_now_s?=clock_now,
+          tree_resolver,
+          repo_root=live_root,
+          clock_now_s?=live_clock_now,
         )
-        return render_lint_findings(findings)
+        let tree_opt = if resolved_tree.is_empty() {
+          None
+        } else {
+          Some(resolved_tree)
+        }
+        return render_lint_result(@coord.LiveArming, false, tree_opt, findings)
       }
       (Some(_), None) | (None, Some(_)) =>
         return cli_error(
-          "--tick0-receipt and --tick0-report must be provided together to verify selune-coordinator-tick0/2",
+          "--tick0-receipt and --tick0-report must be provided together",
         )
-      (None, None) => {
-        if expected_tree is Some(_) {
-          return cli_error(
-            "--expected-tree requires --tick0-receipt and --tick0-report",
-          )
-        }
-        let gp = match @coord.parse_gameplan_json(raw_json) {
-          Ok(g) => g
-          Err(e) => return cli_error(e)
-        }
-        return render_lint_findings(@coord.lint_gameplan(gp))
-      }
+      (None, None) =>
+        return render_lint_result(
+          @coord.LiveArming,
+          false,
+          None,
+          @coord.lint_gameplan(gp),
+        )
     }
   }
   let gp = match @coord.parse_gameplan_json(raw_json) {
@@ -244,10 +410,14 @@ fn dispatch_cli_with_clock(
 ///|
 /// The CLI emits JSON. Exit 0 on success, 1 on findings, 2 on usage or decode errors.
 /// Live operational subcommands obtain `Int64` epoch time strictly from the
-/// coordinator's own authoritative `HostClock` (`Q08-27`); simulated time is
-/// restricted to explicit offline `audit --snapshot-now` / `lint --snapshot-now`.
+/// coordinator's own authoritative `HostClock` (`Q08-27`) and resolve live repository
+/// `HEAD^{tree}` independently via `HostRepoTreeResolver` (`Q08-24`, `W1-11`).
 pub fn dispatch_cli(args : Array[String]) -> (Int32, String) {
-  dispatch_cli_with_clock(args, @coord.HostClock::new())
+  dispatch_cli_with_providers(
+    args,
+    @coord.HostClock::new(),
+    @coord.HostRepoTreeResolver::new(),
+  )
 }
 
 ///|

@@ -1539,7 +1539,7 @@ test "W1-11 genuine nested selune-coordinator-tick0/2 lint, post-2038 Int64 epoc
       gp_2039_json,
       rcpt_2039,
       rep_2039,
-      expected_tree_oid=tree,
+      tree,
       clock_now_s=2_200_000_100L,
     ).length(),
     0,
@@ -1596,4 +1596,147 @@ test "W1-11 genuine nested selune-coordinator-tick0/2 lint, post-2038 Int64 epoc
   rw_clk.now_s = 2_200_000_000L
   assert_eq(rw_eng.clock_s(), Ok(2_200_001_000L))
   assert_false(rw_eng.is_ruling_unexpired(rw_ruling))
+}
+
+///|
+test "W1-11 r3 independent host repository tree resolution, live-arming vs historical-fixture vs plan-only" {
+  // 1. Round-trip UTC ISO-8601 formatter/parser for current and post-2038 epochs
+  assert_eq(format_utc_iso8601_s(1_797_652_198L), Ok("2026-12-19T03:49:58Z"))
+  assert_eq(format_utc_iso8601_s(2_200_000_000L), Ok("2039-09-18T23:06:40Z"))
+  let live_now = host_unix_epoch_s().unwrap()
+  let live_ts_utc = format_utc_iso8601_s(live_now - 10L).unwrap()
+  assert_eq(parse_utc_iso8601_s(live_ts_utc), Ok(live_now - 10L))
+
+  // 2. Host repository tree resolver independently resolves current git HEAD^{tree} & HEAD
+  let live_tree = resolve_repo_tree_oid(".").unwrap()
+  let live_head = resolve_repo_head_oid(".").unwrap()
+  assert_true(is_valid_git_oid(live_tree))
+  assert_true(is_valid_git_oid(live_head))
+  assert_eq(resolve_repo_rev_tree_oid(".", live_head), Ok(live_tree))
+  assert_true(resolve_repo_tree_oid("/nonexistent-selune-w1-11-r3") is Err(_))
+
+  // 3. Historical bundle (tree 64dbd9ff...) rejected by live-arming lint against current live repo tree!
+  let hist_tree = "64dbd9ffa4565d5a17761f17d073d3bcc5b3b581"
+  assert_not_eq(live_tree, hist_tree)
+  let (hist_rcpt, hist_sha, hist_rep) = make_nested_tick0_bundle(
+    "sf-v1-SF-20", "warden", 1_797_652_198L, "2026-12-19T03:49:58Z", hist_tree,
+  )
+  let base_hist = sample_gameplan("sf-v1-SF-20")
+  let hist_gp : Gameplan = {
+    ..base_hist,
+    tick0_receipt_sha256: hist_sha,
+    last_heartbeat_s: 1_797_653_413L,
+    cells: base_hist.cells.map(fn(c) { { ..c, last_progress_s: 1_797_653_413L } }),
+  }
+  let (resolved_hist, live_findings_on_hist) = lint_gameplan_live_arming_json(
+    hist_gp.to_json(),
+    hist_rcpt,
+    hist_rep,
+    repo_root=".",
+    clock_now_s=live_now,
+  )
+  assert_eq(resolved_hist, live_tree)
+  assert_true(!live_findings_on_hist.is_empty())
+
+  // Same historical bundle passes explicit historical-fixture verification when given its own historical tree
+  assert_eq(
+    lint_gameplan_historical_fixture_json(
+      hist_gp.to_json(),
+      hist_rcpt,
+      hist_rep,
+      hist_tree,
+      clock_now_s=live_now,
+    ).length(),
+    0,
+  )
+  // Historical-fixture verification refuses an empty/invalid tree (never skips tree check!)
+  assert_true(
+    !lint_gameplan_historical_fixture_json(
+      hist_gp.to_json(),
+      hist_rcpt,
+      hist_rep,
+      "",
+      clock_now_s=live_now,
+    ).is_empty(),
+  )
+
+  // 4. Forged receipt with live_tree wrapping an old/bogus report host.git_head is REJECTED in live-arming!
+  let (forged_rcpt, forged_sha, forged_rep) = make_nested_tick0_bundle(
+    "sf-v1-forged", "warden", live_now - 10L, live_ts_utc, live_tree,
+  )
+  // make_nested_tick0_bundle sets host.git_head = "1c79bee2" (historical commit != live HEAD^{tree})
+  let base_forged = sample_gameplan("sf-v1-forged")
+  let forged_gp : Gameplan = {
+    ..base_forged,
+    tick0_receipt_sha256: forged_sha,
+    last_heartbeat_s: live_now - 5L,
+    cells: base_forged.cells.map(fn(c) { { ..c, last_progress_s: live_now - 5L } }),
+  }
+  let (_, forged_findings) = lint_gameplan_live_arming_json(
+    forged_gp.to_json(),
+    forged_rcpt,
+    forged_rep,
+    repo_root=".",
+    clock_now_s=live_now,
+  )
+  assert_true(!forged_findings.is_empty())
+
+  // 5. Genuine fresh Tick-0 bundle matching independently resolved live HEAD^{tree} and HEAD PASSES!
+  let fresh_rep = "{\"schema\":\"selune.warden.tick.v1\",\"timestamp_utc\":\"" +
+    live_ts_utc +
+    "\",\"tick_number\":424,\"repo_root\":\".\",\"host\":{\"stop_flag_present\":false,\"git_head\":\"" +
+    live_head +
+    "\",\"git_tree\":\"" +
+    live_tree +
+    "\",\"dirty_count\":0},\"scope\":\"all\",\"counts\":{\"critical\":0,\"high\":0,\"medium\":0,\"improvement\":0,\"total\":0},\"gate_pass\":true,\"findings\":[]}"
+  let fresh_rep_sha = q08_sha256_utf8_hex(fresh_rep)
+  let fresh_rcpt = "{\"schema\":\"selune-coordinator-tick0/2\",\"ok\":true,\"run_id\":\"sf-v1-live\",\"warden_id\":\"warden\",\"observed_at_s\":" +
+    (live_now - 10L).to_string() +
+    ",\"warden_tick\":{\"path\":\"warden/tick0.json\",\"sha256\":\"" +
+    fresh_rep_sha +
+    "\",\"gate_pass\":true,\"critical\":0,\"high\":0,\"scope\":\"all\",\"tree\":\"" +
+    live_tree +
+    "\"}}"
+  let fresh_rcpt_sha = q08_sha256_utf8_hex(fresh_rcpt)
+  let base_live = sample_gameplan("sf-v1-live")
+  let live_gp : Gameplan = {
+    ..base_live,
+    tick0_receipt_sha256: fresh_rcpt_sha,
+    last_heartbeat_s: live_now - 5L,
+    cells: base_live.cells.map(fn(c) { { ..c, last_progress_s: live_now - 5L } }),
+  }
+  let (resolved_ok, live_ok_findings) = lint_gameplan_live_arming_json(
+    live_gp.to_json(),
+    fresh_rcpt,
+    fresh_rep,
+    repo_root=".",
+    clock_now_s=live_now,
+  )
+  assert_eq(resolved_ok, live_tree)
+  assert_eq(live_ok_findings.length(), 0)
+
+  // 6. Report with mismatched host.git_tree is REJECTED even if host.git_head matches
+  let bad_git_tree_rep = fresh_rep.replace(
+    old="\"git_tree\":\"" + live_tree + "\"",
+    new="\"git_tree\":\"" + hist_tree + "\"",
+  )
+  let bad_git_tree_rcpt = fresh_rcpt.replace(
+    old=fresh_rep_sha,
+    new=q08_sha256_utf8_hex(bad_git_tree_rep),
+  )
+  let bad_gt_gp : Gameplan = {
+    ..live_gp,
+    tick0_receipt_sha256: q08_sha256_utf8_hex(bad_git_tree_rcpt),
+  }
+  let (_, bad_gt_findings) = lint_gameplan_live_arming_json(
+    bad_gt_gp.to_json(),
+    bad_git_tree_rcpt,
+    bad_git_tree_rep,
+    repo_root=".",
+    clock_now_s=live_now,
+  )
+  assert_true(!bad_gt_findings.is_empty())
+
+  // 7. Plan-only structural lint works cleanly without a Tick-0 bundle
+  assert_eq(lint_gameplan_plan_only_json(live_gp.to_json()).length(), 0)
 }

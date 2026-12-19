@@ -138,6 +138,56 @@ pub fn parse_utc_iso8601_s(raw : String) -> Result[Int64, String] {
 }
 
 ///|
+fn write_zero_padded(sb : StringBuilder, value : Int32, width : Int32) -> Unit {
+  let s = value.to_string()
+  for _ in s.length()..<width {
+    sb.write_char('0')
+  }
+  sb.write_string(s)
+}
+
+///|
+/// Formats a non-negative `Int64` Unix epoch timestamp into strict UTC ISO-8601
+/// (`YYYY-MM-DDTHH:MM:SSZ`, post-2038 safe, Howard Hinnant civil-from-days).
+pub fn format_utc_iso8601_s(epoch_s : Int64) -> Result[String, String] {
+  if epoch_s < 0L {
+    return Err("epoch_s must be non-negative Int64")
+  }
+  let days = epoch_s / 86400L
+  let rem = epoch_s % 86400L
+  let hour = (rem / 3600L).to_int()
+  let min = (rem % 3600L / 60L).to_int()
+  let sec = (rem % 60L).to_int()
+  let z = days + 719468L
+  let era = (if z >= 0L { z } else { z - 146096L }) / 146097L
+  let doe = z - era * 146097L
+  let yoe = (doe - doe / 1460L + doe / 36524L - doe / 146096L) / 365L
+  let y = yoe + era * 400L
+  let doy = doe - (365L * yoe + yoe / 4L - yoe / 100L)
+  let mp = (5L * doy + 2L) / 153L
+  let day = (doy - (153L * mp + 2L) / 5L + 1L).to_int()
+  let month = (if mp < 10L { mp + 3L } else { mp - 9L }).to_int()
+  let year = (if month <= 2 { y + 1L } else { y }).to_int()
+  if year < 1970 || year > 9999 {
+    return Err("year out of 4-digit ISO-8601 range: " + year.to_string())
+  }
+  let sb = StringBuilder()
+  write_zero_padded(sb, year, 4)
+  sb.write_char('-')
+  write_zero_padded(sb, month, 2)
+  sb.write_char('-')
+  write_zero_padded(sb, day, 2)
+  sb.write_char('T')
+  write_zero_padded(sb, hour, 2)
+  sb.write_char(':')
+  write_zero_padded(sb, min, 2)
+  sb.write_char(':')
+  write_zero_padded(sb, sec, 2)
+  sb.write_char('Z')
+  Ok(sb.to_string())
+}
+
+///|
 /// Parses and verifies a raw Warden clearing tick JSON payload exclusively from
 /// its SHA-256-checked raw bytes (`Q08-14`, `Q08-15`, `Q08-19`, `Q08-25`).
 /// Never accepts separate caller-supplied struct fields alongside raw bytes.
@@ -326,14 +376,77 @@ pub fn parse_verified_tick_bytes(
 }
 
 ///|
+/// Authoritative git repository tree resolver for live arming lint (`Q08-24`, `W1-11`).
+/// Production code binds `HostRepoTreeResolver` backed by zero-shell POSIX `git rev-parse`.
+pub(open) trait RepoTreeResolver {
+  resolve_head_tree(Self, repo_root : String) -> Result[String, String]
+  resolve_rev_tree(Self, repo_root : String, rev : String) -> Result[String, String]
+}
+
+///|
+/// Coordinator-owned live git repository tree resolver backed by `resolve_repo_tree_oid`
+/// and `resolve_repo_rev_tree_oid`.
+pub struct HostRepoTreeResolver {
+  priv _tag : Unit
+}
+
+///|
+pub fn HostRepoTreeResolver::new() -> HostRepoTreeResolver {
+  { _tag: () }
+}
+
+///|
+pub impl RepoTreeResolver for HostRepoTreeResolver with resolve_head_tree(
+  _self,
+  repo_root,
+) {
+  resolve_repo_tree_oid(repo_root)
+}
+
+///|
+pub impl RepoTreeResolver for HostRepoTreeResolver with resolve_rev_tree(
+  _self,
+  repo_root,
+  rev,
+) {
+  resolve_repo_rev_tree_oid(repo_root, rev)
+}
+
+///|
+/// Explicit native coordinator lint mode (`W1-11`).
+#derive(Eq, Debug)
+pub(all) enum LintMode {
+  LiveArming
+  PlanOnly
+  HistoricalFixture
+}
+
+///|
+pub fn LintMode::to_tag(self : LintMode) -> String {
+  match self {
+    LiveArming => "live-arming"
+    PlanOnly => "plan-only"
+    HistoricalFixture => "historical-fixture"
+  }
+}
+
+///|
+/// Public validator for a lowercase 40..64-hex non-zero git OID (`Q08-24`).
+pub fn is_valid_git_oid(value : String) -> Bool {
+  is_git_oid(value)
+}
+
+///|
 /// Package-private parser and verifier for a versioned nested `selune-coordinator-tick0/2`
 /// receipt JSON paired with its referenced raw `selune.warden.tick.v1` report bytes
-/// (`Q08-24`, `Q08-25`). Constructs `Tick0Receipt` exclusively from verified bytes.
+/// (`Q08-24`, `Q08-25`). Requires a mandatory `expected_tree_oid` (never skipped) and
+/// constructs `Tick0Receipt` exclusively from verified bytes.
 fn parse_and_verify_nested_tick0_bundle(
   raw_receipt_json : String,
   expected_receipt_sha256 : String,
   raw_tick_report_json : String,
-  expected_tree_oid : String?,
+  expected_tree_oid : String,
+  live_rev_binding? : (&RepoTreeResolver, String),
 ) -> Result[Tick0Receipt, Array[CoordFinding]] {
   if !is_sha256(expected_receipt_sha256) {
     return Err([
@@ -532,18 +645,17 @@ fn parse_and_verify_nested_tick0_bundle(
       ),
     )
   }
-  match expected_tree_oid {
-    Some(exp) =>
-      if !is_git_oid(exp) || tree_oid != exp {
-        findings.push(
-          coord_finding(
-            "WD-TICK0-ARMING",
-            Critical,
-            "Tick-0 Receipt tree mismatch: expected " + exp + ", got " + tree_oid,
-          ),
-        )
-      }
-    None => ()
+  if !is_git_oid(expected_tree_oid) || tree_oid != expected_tree_oid {
+    findings.push(
+      coord_finding(
+        "WD-TICK0-ARMING",
+        Critical,
+        "Tick-0 Receipt tree mismatch: expected " +
+        expected_tree_oid +
+        ", got " +
+        tree_oid,
+      ),
+    )
   }
 
   // Verify referenced raw Warden tick report bytes (SHA-256 parity + full field parity)
@@ -712,7 +824,6 @@ fn parse_and_verify_nested_tick0_bundle(
     )
   }
   match host_obj.get("stop_flag_present") {
-    None => ()
     Some(False) => ()
     Some(True) =>
       findings.push(
@@ -720,6 +831,14 @@ fn parse_and_verify_nested_tick0_bundle(
           "WD-TICK0-ARMING",
           Critical,
           "Tick-0 Warden report has host.stop_flag_present=true",
+        ),
+      )
+    None =>
+      findings.push(
+        coord_finding(
+          "WD-TICK0-ARMING",
+          Critical,
+          "Tick-0 Warden report missing required host.stop_flag_present boolean",
         ),
       )
     Some(_) =>
@@ -758,29 +877,108 @@ fn parse_and_verify_nested_tick0_bundle(
       ),
     )
   }
+  let mut report_explicit_tree_verified = false
   match rep_obj.get("tree") {
     None => ()
-    Some(String(rt)) if rt == tree_oid => ()
+    Some(String(rt)) if rt == tree_oid && rt == expected_tree_oid =>
+      report_explicit_tree_verified = true
     Some(_) =>
       findings.push(
         coord_finding(
           "WD-TICK0-ARMING",
           Critical,
-          "Tick-0 Warden report tree differs from warden_tick.tree",
+          "Tick-0 Warden report tree differs from expected tree / warden_tick.tree",
         ),
       )
   }
   match host_obj.get("tree") {
     None => ()
-    Some(String(ht)) if ht == tree_oid => ()
+    Some(String(ht)) if ht == tree_oid && ht == expected_tree_oid =>
+      report_explicit_tree_verified = true
     Some(_) =>
       findings.push(
         coord_finding(
           "WD-TICK0-ARMING",
           Critical,
-          "Tick-0 Warden report host.tree differs from warden_tick.tree",
+          "Tick-0 Warden report host.tree differs from expected tree / warden_tick.tree",
         ),
       )
+  }
+  match host_obj.get("git_tree") {
+    None => ()
+    Some(String(gt)) if gt == tree_oid && gt == expected_tree_oid =>
+      report_explicit_tree_verified = true
+    Some(_) =>
+      findings.push(
+        coord_finding(
+          "WD-TICK0-ARMING",
+          Critical,
+          "Tick-0 Warden report host.git_tree differs from expected tree / warden_tick.tree",
+        ),
+      )
+  }
+  match live_rev_binding {
+    None => ()
+    Some((resolver, repo_root)) =>
+      match host_obj.get("git_head") {
+        Some(String(git_head)) =>
+          if git_head.trim().is_empty() {
+            findings.push(
+              coord_finding(
+                "WD-TICK0-ARMING",
+                Critical,
+                "Tick-0 Warden report host.git_head must be non-empty in live-arming mode",
+              ),
+            )
+          } else {
+            match resolver.resolve_rev_tree(repo_root, git_head) {
+              Err(e) =>
+                findings.push(
+                  coord_finding(
+                    "WD-TICK0-ARMING",
+                    Critical,
+                    "Tick-0 Warden report host.git_head '" +
+                    git_head +
+                    "' failed live tree resolution: " +
+                    e,
+                  ),
+                )
+              Ok(resolved_head_tree) =>
+                if resolved_head_tree != expected_tree_oid {
+                  findings.push(
+                    coord_finding(
+                      "WD-TICK0-ARMING",
+                      Critical,
+                      "Tick-0 Warden report host.git_head '" +
+                      git_head +
+                      "' resolves to tree " +
+                      resolved_head_tree +
+                      ", expected live repository tree " +
+                      expected_tree_oid,
+                    ),
+                  )
+                }
+            }
+          }
+        Some(_) =>
+          findings.push(
+            coord_finding(
+              "WD-TICK0-ARMING",
+              Critical,
+              "Tick-0 Warden report host.git_head must be a string",
+            ),
+          )
+        None =>
+          if !report_explicit_tree_verified {
+            findings.push(
+              coord_finding(
+                "WD-TICK0-ARMING",
+                Critical,
+                "Tick-0 Warden report lacks host.git_head and host.git_tree/tree to bind report to live repository tree",
+              ),
+            )
+          }
+      }
   }
   match rep_obj.get("findings") {
     None => ()
@@ -888,7 +1086,7 @@ pub fn lint_tick0_receipt_json(
       raw_receipt_json,
       expected_receipt_sha256,
       raw_tick_report_json,
-      Some(expected_tree_oid),
+      expected_tree_oid,
     ) {
     Ok(r) => r
     Err(fs) => return Err(fs)
@@ -909,14 +1107,36 @@ pub fn lint_tick0_receipt_json(
 }
 
 ///|
-/// Native lint binding a `gameplan.json` payload to its nested `selune-coordinator-tick0/2`
-/// receipt JSON and referenced `selune.warden.tick.v1` report bytes (`Q08-24`, `Q08-25`).
-pub fn lint_gameplan_with_tick0_json(
+/// Structural plan-only native lint (no Tick-0 bundle verification; NEVER counts
+/// as live arming verification, `W1-11`).
+pub fn lint_gameplan_plan_only_json(raw_plan_json : String) -> Array[CoordFinding] {
+  let findings : Array[CoordFinding] = []
+  for tf in lint_json_time_fields_int64(raw_plan_json) {
+    findings.push(tf)
+  }
+  let gp = match parse_gameplan_json(raw_plan_json) {
+    Ok(g) => g
+    Err(e) => {
+      findings.push(coord_finding("WD-COORD-005", Critical, e))
+      return findings
+    }
+  }
+  for f in lint_gameplan(gp) {
+    findings.push(f)
+  }
+  findings
+}
+
+///|
+/// Package-private shared verifier for gameplan + nested Tick-0/2 bundle bound
+/// to a mandatory `expected_tree_oid` (plus optional live git rev resolver).
+fn lint_gameplan_with_tick0_internal(
   raw_plan_json : String,
   raw_receipt_json : String,
   raw_tick_report_json : String,
-  expected_tree_oid? : String,
-  clock_now_s? : Int64,
+  expected_tree_oid : String,
+  clock_now_s : Int64?,
+  live_rev_binding : (&RepoTreeResolver, String)?,
 ) -> Array[CoordFinding] {
   let findings : Array[CoordFinding] = []
   for tf in lint_json_time_fields_int64(raw_plan_json) {
@@ -938,6 +1158,7 @@ pub fn lint_gameplan_with_tick0_json(
       gp.tick0_receipt_sha256,
       raw_tick_report_json,
       expected_tree_oid,
+      live_rev_binding?=live_rev_binding,
     ) {
     Err(rcpt_findings) =>
       for rf in rcpt_findings {
@@ -996,6 +1217,120 @@ pub fn lint_gameplan_with_tick0_json(
     }
   }
   findings
+}
+
+///|
+/// Historical fixture verification binding a `gameplan.json` payload to its nested
+/// `selune-coordinator-tick0/2` receipt and referenced `selune.warden.tick.v1` report
+/// against an explicit mandatory `historical_tree_oid` (`Q08-24`, `Q08-25`, `W1-11`).
+/// Never counts as live arming verification.
+pub fn lint_gameplan_historical_fixture_json(
+  raw_plan_json : String,
+  raw_receipt_json : String,
+  raw_tick_report_json : String,
+  historical_tree_oid : String,
+  clock_now_s? : Int64,
+) -> Array[CoordFinding] {
+  lint_gameplan_with_tick0_internal(
+    raw_plan_json,
+    raw_receipt_json,
+    raw_tick_report_json,
+    historical_tree_oid,
+    clock_now_s,
+    None,
+  )
+}
+
+///|
+/// Native lint binding a `gameplan.json` payload to its nested `selune-coordinator-tick0/2`
+/// receipt JSON and referenced `selune.warden.tick.v1` report bytes with a REQUIRED
+/// `expected_tree_oid` (never optional / never skipped, `Q08-24`, `Q08-25`).
+pub fn lint_gameplan_with_tick0_json(
+  raw_plan_json : String,
+  raw_receipt_json : String,
+  raw_tick_report_json : String,
+  expected_tree_oid : String,
+  clock_now_s? : Int64,
+) -> Array[CoordFinding] {
+  lint_gameplan_historical_fixture_json(
+    raw_plan_json,
+    raw_receipt_json,
+    raw_tick_report_json,
+    expected_tree_oid,
+    clock_now_s?,
+  )
+}
+
+///|
+/// Live arming lint with an explicit `RepoTreeResolver` (used by CLI dispatcher
+/// with `HostRepoTreeResolver::new()` and by deterministic whitebox tests).
+/// Independently resolves `HEAD^{tree}` at `repo_root` — NEVER trusts a caller-
+/// supplied expected tree and NEVER skips tree verification (`Q08-24`, `W1-11`).
+pub fn lint_gameplan_live_arming_with_resolver(
+  raw_plan_json : String,
+  raw_receipt_json : String,
+  raw_tick_report_json : String,
+  resolver : &RepoTreeResolver,
+  repo_root? : String = ".",
+  clock_now_s? : Int64,
+) -> (String, Array[CoordFinding]) {
+  let live_tree = match resolver.resolve_head_tree(repo_root) {
+    Ok(t) if is_git_oid(t) => t
+    Ok(bad) =>
+      return (
+        "",
+        [
+          coord_finding(
+            "WD-TICK0-ARMING",
+            Critical,
+            "Resolved live repository tree is not a valid git OID: " + bad,
+          ),
+        ],
+      )
+    Err(e) =>
+      return (
+        "",
+        [
+          coord_finding(
+            "WD-TICK0-ARMING",
+            Critical,
+            "Live arming lint failed to resolve independent repository HEAD^{tree} at '" +
+            repo_root +
+            "': " +
+            e,
+          ),
+        ],
+      )
+  }
+  let findings = lint_gameplan_with_tick0_internal(
+    raw_plan_json,
+    raw_receipt_json,
+    raw_tick_report_json,
+    live_tree,
+    clock_now_s,
+    Some((resolver, repo_root)),
+  )
+  (live_tree, findings)
+}
+
+///|
+/// Live arming lint using the coordinator's authoritative `HostRepoTreeResolver`
+/// to independently resolve `HEAD^{tree}` at `repo_root` (`Q08-24`, `W1-11`).
+pub fn lint_gameplan_live_arming_json(
+  raw_plan_json : String,
+  raw_receipt_json : String,
+  raw_tick_report_json : String,
+  repo_root? : String = ".",
+  clock_now_s? : Int64,
+) -> (String, Array[CoordFinding]) {
+  lint_gameplan_live_arming_with_resolver(
+    raw_plan_json,
+    raw_receipt_json,
+    raw_tick_report_json,
+    HostRepoTreeResolver::new(),
+    repo_root~,
+    clock_now_s?,
+  )
 }
 
 ///|

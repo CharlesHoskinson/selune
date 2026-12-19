@@ -56,6 +56,8 @@ pub fn evidence_verdict_allows_claim(EvidenceTier, EvidenceVerdict, EvidenceVerd
 
 pub fn finding_affects_paths(Array[String], Array[String]) -> Bool
 
+pub fn format_utc_iso8601_s(Int64) -> Result[String, String]
+
 pub fn heartbeat_is_stale(Gameplan, Int32) -> Bool
 
 pub fn heartbeat_is_stale_i64(Gameplan, Int64) -> Bool
@@ -68,11 +70,21 @@ pub fn is_cell_hung_i64(Int64, Int64) -> Bool
 
 pub fn is_task_unblocked(TaskRecord, Map[String, Bool]) -> Bool
 
+pub fn is_valid_git_oid(String) -> Bool
+
 pub fn lint_blocker_graph(Array[BlockerNode]) -> (Array[String], Array[CoordFinding])
 
 pub fn lint_gameplan(Gameplan) -> Array[CoordFinding]
 
-pub fn lint_gameplan_with_tick0_json(String, String, String, expected_tree_oid? : String, clock_now_s? : Int64) -> Array[CoordFinding]
+pub fn lint_gameplan_historical_fixture_json(String, String, String, String, clock_now_s? : Int64) -> Array[CoordFinding]
+
+pub fn lint_gameplan_live_arming_json(String, String, String, repo_root? : String, clock_now_s? : Int64) -> (String, Array[CoordFinding])
+
+pub fn lint_gameplan_live_arming_with_resolver(String, String, String, &RepoTreeResolver, repo_root? : String, clock_now_s? : Int64) -> (String, Array[CoordFinding])
+
+pub fn lint_gameplan_plan_only_json(String) -> Array[CoordFinding]
+
+pub fn lint_gameplan_with_tick0_json(String, String, String, String, clock_now_s? : Int64) -> Array[CoordFinding]
 
 pub fn lint_json_time_fields_int64(String) -> Array[CoordFinding]
 
@@ -107,6 +119,12 @@ pub fn q08_sha256_hex(Bytes) -> String
 pub fn q08_sha256_utf8_hex(String) -> String
 
 pub fn ram_budget_safe(Int32, Int32, Int32) -> Bool
+
+pub fn resolve_repo_head_oid(String) -> Result[String, String]
+
+pub fn resolve_repo_rev_tree_oid(String, String) -> Result[String, String]
+
+pub fn resolve_repo_tree_oid(String) -> Result[String, String]
 
 pub fn sample_gameplan(String) -> Gameplan
 
@@ -361,6 +379,20 @@ pub struct HostClock {
 pub fn HostClock::new() -> Self
 pub impl ClockSource for HostClock
 
+pub struct HostRepoTreeResolver {
+  // private fields
+}
+pub fn HostRepoTreeResolver::new() -> Self
+pub impl RepoTreeResolver for HostRepoTreeResolver
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LintMode {
+  LiveArming
+  PlanOnly
+  HistoricalFixture
+}
+pub fn LintMode::to_tag(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) struct MergeHoldDecision {
   allowed : Bool
@@ -516,4 +548,9 @@ pub(open) trait ClockSource {
 
 pub(open) trait ReplayVerifier {
   fn verify_replay(Self, String, String, String) -> ReplayOutcome
+}
+
+pub(open) trait RepoTreeResolver {
+  fn resolve_head_tree(Self, String) -> Result[String, String]
+  fn resolve_rev_tree(Self, String, String) -> Result[String, String]
 }

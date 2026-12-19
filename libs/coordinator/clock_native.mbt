@@ -1,7 +1,45 @@
 ///|
-/// Native POSIX host epoch clock FFI binding (`coord_clock_stub.c`) for
-/// `hoskinson/selune_coordinator` (`Q08-27`, `Q08-25`).
+/// Native POSIX host epoch clock and git repository tree resolver FFI bindings
+/// (`coord_clock_stub.c`) for `hoskinson/selune_coordinator` (`Q08-24`, `Q08-25`, `Q08-27`).
 extern "c" fn ffi_coord_unix_epoch_sec() -> Int64 = "selune_coord_unix_epoch_sec"
+
+///|
+#borrow(root_buf, out_buf)
+extern "c" fn ffi_coord_resolve_repo_tree(
+  root_buf : Bytes,
+  root_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "selune_coord_resolve_repo_tree"
+
+///|
+#borrow(root_buf, out_buf)
+extern "c" fn ffi_coord_resolve_repo_head(
+  root_buf : Bytes,
+  root_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "selune_coord_resolve_repo_head"
+
+///|
+#borrow(root_buf, rev_buf, out_buf)
+extern "c" fn ffi_coord_resolve_repo_rev_tree(
+  root_buf : Bytes,
+  root_len : Int,
+  rev_buf : Bytes,
+  rev_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "selune_coord_resolve_repo_rev_tree"
+
+///|
+fn ascii_bytes_to_string(buf : FixedArray[Byte], len : Int) -> String {
+  let sb = StringBuilder()
+  for i in 0..<len {
+    sb.write_char(buf[i].to_int().unsafe_to_char())
+  }
+  sb.to_string()
+}
 
 ///|
 /// Reads the coordinator host OS wall-clock Unix epoch seconds as `Int64`
@@ -13,4 +51,88 @@ pub fn host_unix_epoch_s() -> Result[Int64, String] {
   } else {
     Ok(now)
   }
+}
+
+///|
+/// Independently resolves the current git repository `HEAD^{tree}` OID at
+/// `repo_root` via zero-shell POSIX `git -C <repo_root> rev-parse --verify --quiet HEAD^{tree}`.
+pub fn resolve_repo_tree_oid(repo_root : String) -> Result[String, String] {
+  let trimmed = repo_root.trim().to_owned()
+  if trimmed.is_empty() {
+    return Err("repo_root must be non-empty")
+  }
+  let root_bytes = @utf8.encode(trimmed)
+  let out = FixedArray::make(128, b'\x00')
+  let n = ffi_coord_resolve_repo_tree(root_bytes, root_bytes.length(), out, 128)
+  if n <= 0 {
+    return Err(
+      "unable to resolve HEAD^{tree} for git repository at '" + trimmed + "'",
+    )
+  }
+  let oid = ascii_bytes_to_string(out, n)
+  if !is_git_oid(oid) {
+    return Err("resolved HEAD^{tree} is not a valid git OID: " + oid)
+  }
+  Ok(oid)
+}
+
+///|
+/// Independently resolves the current git repository `HEAD` commit OID at `repo_root`.
+pub fn resolve_repo_head_oid(repo_root : String) -> Result[String, String] {
+  let trimmed = repo_root.trim().to_owned()
+  if trimmed.is_empty() {
+    return Err("repo_root must be non-empty")
+  }
+  let root_bytes = @utf8.encode(trimmed)
+  let out = FixedArray::make(128, b'\x00')
+  let n = ffi_coord_resolve_repo_head(root_bytes, root_bytes.length(), out, 128)
+  if n <= 0 {
+    return Err(
+      "unable to resolve HEAD commit for git repository at '" + trimmed + "'",
+    )
+  }
+  let oid = ascii_bytes_to_string(out, n)
+  if !is_git_oid(oid) {
+    return Err("resolved HEAD is not a valid git OID: " + oid)
+  }
+  Ok(oid)
+}
+
+///|
+/// Independently resolves `<rev>^{tree}` in the git repository at `repo_root`.
+/// Accepts only `"HEAD"` or a 4..64-hex revision prefix/OID.
+pub fn resolve_repo_rev_tree_oid(
+  repo_root : String,
+  rev : String,
+) -> Result[String, String] {
+  let trimmed_root = repo_root.trim().to_owned()
+  let trimmed_rev = rev.trim().to_owned()
+  if trimmed_root.is_empty() || trimmed_rev.is_empty() {
+    return Err("repo_root and rev must be non-empty")
+  }
+  let root_bytes = @utf8.encode(trimmed_root)
+  let rev_bytes = @utf8.encode(trimmed_rev)
+  let out = FixedArray::make(128, b'\x00')
+  let n = ffi_coord_resolve_repo_rev_tree(
+    root_bytes,
+    root_bytes.length(),
+    rev_bytes,
+    rev_bytes.length(),
+    out,
+    128,
+  )
+  if n <= 0 {
+    return Err(
+      "unable to resolve '" +
+      trimmed_rev +
+      "^{tree}' in git repository at '" +
+      trimmed_root +
+      "'",
+    )
+  }
+  let oid = ascii_bytes_to_string(out, n)
+  if !is_git_oid(oid) {
+    return Err("resolved revision tree is not a valid git OID: " + oid)
+  }
+  Ok(oid)
 }
