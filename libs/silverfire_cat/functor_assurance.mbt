@@ -104,7 +104,7 @@ pub fn FunctorDiagram::deep_clone(self : FunctorDiagram) -> FunctorDiagram {
 /// Private-constructor validated functor diagram (`SF-CAT-01`: returns deep clones).
 pub struct ValidatedFunctorDiagram {
   priv diagram : FunctorDiagram
-  priv semantic_digest : @ct.Digest32
+  priv semantic_digest : Digest32
 }
 
 ///|
@@ -117,7 +117,7 @@ pub fn ValidatedFunctorDiagram::diagram(
 ///|
 pub fn ValidatedFunctorDiagram::semantic_digest(
   self : ValidatedFunctorDiagram,
-) -> @ct.Digest32 {
+) -> Digest32 {
   self.semantic_digest
 }
 
@@ -219,7 +219,7 @@ fn sort_nat_trans(
       id: nt.id,
       label: nt.label,
       components: sort_nat_components(nt.components),
-      checked_source_arrows: @pv.sort_strings(nt.checked_source_arrows),
+      checked_source_arrows: sort_strings(nt.checked_source_arrows),
       squares: sort_nat_squares(nt.squares),
       evidence: nt.evidence,
     }
@@ -243,7 +243,7 @@ fn sort_nat_trans(
 
 ///|
 fn encode_comm_obj_framed(o : CommObject) -> String {
-  let oe = @pv.CanonicalEncoder::new("obj")
+  let oe = CanonicalEncoder::new("obj")
   oe.field("id", o.id)
   oe.field("ty", o.ty.canonical_string())
   oe.to_string()
@@ -251,7 +251,7 @@ fn encode_comm_obj_framed(o : CommObject) -> String {
 
 ///|
 fn encode_comm_arrow_framed(a : CommArrow) -> String {
-  let ae = @pv.CanonicalEncoder::new("arr")
+  let ae = CanonicalEncoder::new("arr")
   ae.field("id", a.id)
   ae.field("s", a.source_id)
   ae.field("t", a.target_id)
@@ -263,8 +263,8 @@ fn encode_comm_arrow_framed(a : CommArrow) -> String {
 ///|
 /// Framed length-prefixed functor digest (`SF-CAT-21`, `SF-CAT-22`, Audit `SF-CAT-11`/`SF-CAT-12`):
 /// binds arrow kinds, arrow evidence, sorted naturality declarations, and framed records.
-fn compute_functor_digest(d : FunctorDiagram) -> @ct.Digest32 {
-  let enc = @pv.CanonicalEncoder::new("silverfire-functor-diagram-v2")
+fn compute_functor_digest(d : FunctorDiagram) -> Digest32 {
+  let enc = CanonicalEncoder::new("silverfire-functor-diagram-v2")
   enc.field("binding", d.binding.canonical_string())
   enc.field("name", d.functor_name)
   enc.field("src_cat", d.source_category.label())
@@ -276,7 +276,7 @@ fn compute_functor_digest(d : FunctorDiagram) -> @ct.Digest32 {
   enc.list_field(
     "omap",
     d.object_map.map(fn(m) {
-      let me = @pv.CanonicalEncoder::new("om")
+      let me = CanonicalEncoder::new("om")
       me.field("s", m.source_obj_id)
       me.field("t", m.target_obj_id)
       me.to_string()
@@ -285,7 +285,7 @@ fn compute_functor_digest(d : FunctorDiagram) -> @ct.Digest32 {
   enc.list_field(
     "amap",
     d.arrow_map.map(fn(m) {
-      let me = @pv.CanonicalEncoder::new("am")
+      let me = CanonicalEncoder::new("am")
       me.field("s", m.source_arrow_id)
       me.field("t", m.target_arrow_id)
       me.to_string()
@@ -294,12 +294,12 @@ fn compute_functor_digest(d : FunctorDiagram) -> @ct.Digest32 {
   enc.list_field(
     "nt",
     d.nat_trans.map(fn(nt) {
-      let ne = @pv.CanonicalEncoder::new("nt")
+      let ne = CanonicalEncoder::new("nt")
       ne.field("id", nt.id)
       ne.list_field(
         "c",
         nt.components.map(fn(c) {
-          let ce = @pv.CanonicalEncoder::new("nc")
+          let ce = CanonicalEncoder::new("nc")
           ce.field("o", c.object_id)
           ce.field("a", c.arrow_id)
           ce.to_string()
@@ -309,7 +309,7 @@ fn compute_functor_digest(d : FunctorDiagram) -> @ct.Digest32 {
       ne.list_field(
         "sq",
         nt.squares.map(fn(sq) {
-          let se = @pv.CanonicalEncoder::new("nsq")
+          let se = CanonicalEncoder::new("nsq")
           se.field("src", sq.source_arrow_id)
           se.field("f", sq.target_f_arrow_id)
           se.field("g", sq.target_g_arrow_id)
@@ -872,7 +872,7 @@ pub fn AssuranceDiagram::deep_clone(self : AssuranceDiagram) -> AssuranceDiagram
 /// Private-constructor validated assurance diagram (`SF-CAT-01`: returns deep clones).
 pub struct ValidatedAssuranceDiagram {
   priv diagram : AssuranceDiagram
-  priv semantic_digest : @ct.Digest32
+  priv semantic_digest : Digest32
 }
 
 ///|
@@ -885,7 +885,7 @@ pub fn ValidatedAssuranceDiagram::diagram(
 ///|
 pub fn ValidatedAssuranceDiagram::semantic_digest(
   self : ValidatedAssuranceDiagram,
-) -> @ct.Digest32 {
+) -> Digest32 {
   self.semantic_digest
 }
 
@@ -967,7 +967,7 @@ fn sort_dependencies(
   xs : Array[AssuranceDependency],
 ) -> Array[AssuranceDependency] {
   let out = xs.map(fn(dep) {
-    { ..dep.deep_clone(), premise_row_ids: @pv.sort_strings(dep.premise_row_ids) }
+    { ..dep.deep_clone(), premise_row_ids: sort_strings(dep.premise_row_ids) }
   })
   let n = out.length()
   for i = 0; i < n; i = i + 1 {
@@ -988,13 +988,13 @@ fn sort_dependencies(
 
 ///|
 /// Framed length-prefixed assurance digest (Audit `SF-CAT-12`, `SF-CAT-28`).
-fn compute_assurance_digest(d : AssuranceDiagram) -> @ct.Digest32 {
-  let enc = @pv.CanonicalEncoder::new("silverfire-assurance-diagram-v2")
+fn compute_assurance_digest(d : AssuranceDiagram) -> Digest32 {
+  let enc = CanonicalEncoder::new("silverfire-assurance-diagram-v2")
   enc.field("binding", d.binding.canonical_string())
   enc.list_field(
     "lanes",
     sort_lanes(d.lanes).map(fn(l) {
-      let le = @pv.CanonicalEncoder::new("lane")
+      let le = CanonicalEncoder::new("lane")
       le.field("k", l.0.label())
       le.field("lbl", l.1)
       le.to_string()
@@ -1003,7 +1003,7 @@ fn compute_assurance_digest(d : AssuranceDiagram) -> @ct.Digest32 {
   enc.list_field(
     "rows",
     d.rows.map(fn(r) {
-      let re = @pv.CanonicalEncoder::new("row")
+      let re = CanonicalEncoder::new("row")
       re.field("id", r.id)
       re.field("claim", r.claim_id)
       re.field("target", r.target_id)
@@ -1016,7 +1016,7 @@ fn compute_assurance_digest(d : AssuranceDiagram) -> @ct.Digest32 {
   enc.list_field(
     "ents",
     d.entailments.map(fn(e) {
-      let ee = @pv.CanonicalEncoder::new("ent")
+      let ee = CanonicalEncoder::new("ent")
       ee.field("id", e.id)
       ee.field("from", e.from_row_id)
       ee.field("to", e.to_lane_or_row_id)
@@ -1026,7 +1026,7 @@ fn compute_assurance_digest(d : AssuranceDiagram) -> @ct.Digest32 {
   enc.list_field(
     "deps",
     d.dependencies.map(fn(dep) {
-      let de = @pv.CanonicalEncoder::new("dep")
+      let de = CanonicalEncoder::new("dep")
       de.field("id", dep.id)
       de.list_field("prems", dep.premise_row_ids)
       de.field("conc", dep.conclusion_row_id)
@@ -1228,7 +1228,7 @@ pub(all) struct CounterfactualOverlay {
   description : String
   error_witness : CatError
   related_evidence : Array[EvidenceRef]
-  base_semantic_digest : @ct.Digest32
+  base_semantic_digest : Digest32
 }
 
 ///|
@@ -1244,7 +1244,7 @@ pub(all) enum ValidatedDiagram {
 ///|
 pub fn ValidatedDiagram::semantic_digest(
   self : ValidatedDiagram,
-) -> @ct.Digest32 {
+) -> Digest32 {
   match self {
     String(v) => v.semantic_digest()
     Commutative(v) => v.semantic_digest()

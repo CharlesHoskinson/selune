@@ -45,7 +45,7 @@ pub fn CatPort::canonicalize(self : CatPort) -> CatPort {
 
 ///|
 pub fn CatPort::canonical_string(self : CatPort) -> String {
-  let enc = @pv.CanonicalEncoder::new("cat-port")
+  let enc = CanonicalEncoder::new("cat-port")
   enc.field("name", self.name)
   enc.field("ty", self.ty.canonical_string())
   enc.field("disc", self.discipline.label())
@@ -134,7 +134,7 @@ pub fn CellKind::label(self : CellKind) -> String {
 
 ///|
 pub fn CellKind::canonical_string(self : CellKind) -> String {
-  let enc = @pv.CanonicalEncoder::new("cell-kind")
+  let enc = CanonicalEncoder::new("cell-kind")
   match self {
     Morphism(op, effects) => {
       enc.field("k", "Morphism")
@@ -317,7 +317,7 @@ pub(all) struct StateRailSchedule {
 /// return deep clones so external mutation can NEVER corrupt cached invariants or digests).
 pub struct ValidatedStringDiagram {
   priv diagram : StringDiagram
-  priv semantic_digest : @ct.Digest32
+  priv semantic_digest : Digest32
   priv topological_layers : Array[Array[String]]
   priv state_rail_schedules : Array[StateRailSchedule]
 }
@@ -332,7 +332,7 @@ pub fn ValidatedStringDiagram::diagram(
 ///|
 pub fn ValidatedStringDiagram::semantic_digest(
   self : ValidatedStringDiagram,
-) -> @ct.Digest32 {
+) -> Digest32 {
   self.semantic_digest
 }
 
@@ -1167,7 +1167,7 @@ fn detect_cycles_and_layer(
     }
     color.set(u, 1)
     stack.push(u)
-    let nbrs = @pv.sort_strings(dag_adj.get(u).unwrap_or([]))
+    let nbrs = sort_strings(dag_adj.get(u).unwrap_or([]))
     for v in nbrs {
       let col = color.get(v).unwrap_or(0)
       if col == 1 {
@@ -1213,7 +1213,7 @@ fn detect_cycles_and_layer(
       ready.push(c.id)
     }
   }
-  ready = @pv.sort_strings(ready)
+  ready = sort_strings(ready)
 
   let mut placed_count = 0
   while !ready.is_empty() {
@@ -1230,7 +1230,7 @@ fn detect_cycles_and_layer(
         }
       }
     }
-    ready = @pv.sort_strings(next_ready)
+    ready = sort_strings(next_ready)
   }
 
   if placed_count != cells.length() {
@@ -1267,7 +1267,7 @@ fn build_verified_state_rail_schedules(
       }
     }
   }
-  let sorted_rails = @pv.sort_strings(rail_names)
+  let sorted_rails = sort_strings(rail_names)
   let schedules : Array[StateRailSchedule] = []
   for r in sorted_rails {
     let members = rail_to_cells.get(r).unwrap_or([])
@@ -1308,15 +1308,15 @@ fn compute_string_diagram_digest(
   sorted_cells : Array[StringCell],
   sorted_wires : Array[StringWire],
   rail_schedules : Array[StateRailSchedule],
-) -> @ct.Digest32 {
-  let enc = @pv.CanonicalEncoder::new("silverfire-string-diagram-v2")
+) -> Digest32 {
+  let enc = CanonicalEncoder::new("silverfire-string-diagram-v2")
   enc.field("binding", d.binding.canonical_string())
   enc.field("doctrine", d.doctrine.canonical_string())
   enc.list_field("inputs", d.inputs.map(fn(p) { p.canonical_string() }))
   enc.list_field("outputs", d.outputs.map(fn(p) { p.canonical_string() }))
   let cell_strs : Array[String] = []
   for c in sorted_cells {
-    let ce = @pv.CanonicalEncoder::new("cell")
+    let ce = CanonicalEncoder::new("cell")
     ce.field("id", c.id)
     ce.field("kind", c.kind.canonical_string())
     ce.field("class", c.box_class.canonical_string())
@@ -1324,7 +1324,7 @@ fn compute_string_diagram_digest(
     ce.list_field(
       "pub_deps",
       c.public_output_deps.map(fn(kv) {
-        let de = @pv.CanonicalEncoder::new("pdep")
+        let de = CanonicalEncoder::new("pdep")
         de.int_field("out", kv.0)
         de.list_field("ins", kv.1.map(fn(x) { x.to_string() }))
         de.to_string()
@@ -1338,7 +1338,7 @@ fn compute_string_diagram_digest(
   enc.list_field("cells", cell_strs)
   let wire_strs : Array[String] = []
   for w in sorted_wires {
-    let we = @pv.CanonicalEncoder::new("wire")
+    let we = CanonicalEncoder::new("wire")
     we.field("src", w.source.canonical_key())
     we.field("snk", w.sink.canonical_key())
     we.field("ty", w.ty.canonical_string())
@@ -1349,7 +1349,7 @@ fn compute_string_diagram_digest(
   enc.list_field("wires", wire_strs)
   let rail_strs : Array[String] = []
   for rs in rail_schedules {
-    let re = @pv.CanonicalEncoder::new("rail")
+    let re = CanonicalEncoder::new("rail")
     re.field("name", rs.rail_name)
     re.list_field("order", rs.ordered_cell_ids)
     rail_strs.push(re.to_string())

@@ -17,10 +17,10 @@ test "blackbox 4-target determinism: all 8 presets produce identical canonical J
   for p in presets {
     let j1 = @silverfire_cat.encode_diagram_json(p.diagram, overlays=p.overlays)
     let j2 = @silverfire_cat.encode_diagram_json(p.diagram, overlays=p.overlays)
-    let d1 = @pv.sha256_bytes(j1)
-    let d2 = @pv.sha256_bytes(j2)
-    assert_true(@core.ct_eq_digest32(d1, d2).to_bool())
-    assert_true(@pv.is_valid_sha256_hex(p.diagram.semantic_digest().to_hex()))
+    let d1 = @silverfire_cat.sha256_bytes(j1)
+    let d2 = @silverfire_cat.sha256_bytes(j2)
+    assert_true(@silverfire_cat.ct_digests_equal(d1, d2))
+    assert_true(@silverfire_cat.is_valid_sha256_hex(p.diagram.semantic_digest().to_hex()))
 
     let svg_mid = @silverfire_cat.render_svg(
       p.diagram,
@@ -40,7 +40,7 @@ test "blackbox 4-target determinism: all 8 presets produce identical canonical J
   // Verify full atlas JSON export and pin exact 4-target (native/wasm/wasm-gc/js) SHA-256 digest!
   // Includes canonical JSON + integer-only Midnight & Vellum SVG SHA-256 hashes for all 8 presets.
   let atlas_json = @silverfire_cat.export_atlas_presets_json()
-  let atlas_digest : @ct.Digest32 = @pv.sha256_utf8(atlas_json)
+  let atlas_digest : @silverfire_cat.Digest32 = @silverfire_cat.sha256_utf8(atlas_json)
   assert_eq(
     atlas_digest.to_hex(),
     "e0880e20b7f0d9b5d88211962d3e202eb4cede40a212d1850f141df05f2a4c61",
@@ -86,11 +86,11 @@ test "blackbox 4-target determinism: all 8 presets produce identical canonical J
   for row in pinned_svg_checks {
     let (pid, exp_mid, exp_vel) = row
     assert_eq(
-      @pv.sha256_utf8_hex(@silverfire_cat.render_preset_svg(pid, "midnight", "")),
+      @silverfire_cat.sha256_utf8_hex(@silverfire_cat.render_preset_svg(pid, "midnight", "")),
       exp_mid,
     )
     assert_eq(
-      @pv.sha256_utf8_hex(@silverfire_cat.render_preset_svg(pid, "vellum", "")),
+      @silverfire_cat.sha256_utf8_hex(@silverfire_cat.render_preset_svg(pid, "vellum", "")),
       exp_vel,
     )
   }

@@ -18,7 +18,7 @@
 ///   mixed-I/O steps carry explicit checked `public_output_deps` (`SF-CAT-02`).
 
 ///|
-pub fn wire_discipline_from_use_policy(p : @pv.UsePolicy) -> WireDiscipline {
+pub fn wire_discipline_from_use_policy(p : UsePolicy) -> WireDiscipline {
   match p {
     OneUse => Linear
     Discardable => Affine
@@ -37,7 +37,7 @@ pub(all) struct StepFlowPolicy {
 }
 
 ///|
-/// Authoritative visibility & declassification policy for lifting `@pv.Port`
+/// Authoritative visibility & declassification policy for lifting `Port`
 /// (`R2-05`). Intrinsic secret kinds (`Key | Nonce | Share | Plaintext`) are
 /// ALWAYS `Secret` and intrinsic public kinds (`Ciphertext | Commitment |
 /// Signature | Transcript | Receipt`) are ALWAYS `Public`. Parameterized
@@ -58,9 +58,9 @@ pub fn BridgeVisibilityPolicy::empty() -> BridgeVisibilityPolicy {
 /// Authoritative visibility and declassification policy for the ECDSA custody
 /// signing pipelines (`ECDSA-015`..`ECDSA-019`, `R2-05`).
 pub fn BridgeVisibilityPolicy::ecdsa_signing(
-  curve : @pv.EcdsaCurve,
+  curve : EcdsaCurve,
 ) -> BridgeVisibilityPolicy {
-  let ports = @pv.ecdsa_signing_ports(curve)
+  let ports = ecdsa_signing_ports(curve)
   let pv_map : Map[String, Visibility] = Map([])
   pv_map.set(wire_base_name(ports.key_use.wire), Secret)
   pv_map.set(wire_base_name(ports.prehashed_cap.wire), Secret)
@@ -93,12 +93,12 @@ pub fn BridgeVisibilityPolicy::ecdsa_signing(
 }
 
 ///|
-/// Authoritative cryptographic visibility classification from `@pv.WireKind` (`R2-05`).
+/// Authoritative cryptographic visibility classification from `WireKind` (`R2-05`).
 /// Intrinsic secret/public wire kinds classify directly; parameterized `Opaque` and
 /// `Authority` ports consult `policy.port_visibilities` and fail closed as `Secret`
 /// when undeclared (ZERO name-prefix heuristics!).
 pub fn infer_visibility_from_vocab_port(
-  p : @pv.Port,
+  p : Port,
   policy? : BridgeVisibilityPolicy = BridgeVisibilityPolicy::empty(),
 ) -> Visibility {
   match p.wire {
@@ -124,7 +124,7 @@ fn extract_curve_tag(domain : String) -> String? {
 }
 
 ///|
-fn wire_kind_discriminant(w : @pv.WireKind) -> String {
+fn wire_kind_discriminant(w : WireKind) -> String {
   match w {
     Plaintext => "Plaintext"
     Key => "Key"
@@ -142,7 +142,7 @@ fn wire_kind_discriminant(w : @pv.WireKind) -> String {
 
 ///|
 /// Injective wire base name including constructor discriminant on parameterized kinds (`SF-CAT-17`).
-pub fn wire_base_name(w : @pv.WireKind) -> String {
+pub fn wire_base_name(w : WireKind) -> String {
   match w {
     Plaintext => "Plaintext"
     Key => "Key"
@@ -159,12 +159,12 @@ pub fn wire_base_name(w : @pv.WireKind) -> String {
 }
 
 ///|
-/// Convert a frozen `@pv.Port` into a structured `TypeExpr::Tagged` preserving
+/// Convert a frozen `Port` into a structured `TypeExpr::Tagged` preserving
 /// `wire_kind`, `suite`, `domain`, `role`, `context`, `curve`, and `authority` tags (`SF-CAT-17`).
-pub fn type_expr_from_vocab_port(p : @pv.Port) -> TypeExpr {
+pub fn type_expr_from_vocab_port(p : Port) -> TypeExpr {
   let tags : Array[(String, String)] = [
     ("wire_kind", wire_kind_discriminant(p.wire)),
-    ("suite", @pv.suite_label(p.suite)),
+    ("suite", suite_label(p.suite)),
     ("domain", p.domain),
     ("role", p.role),
     ("context", p.context),
@@ -183,7 +183,7 @@ pub fn type_expr_from_vocab_port(p : @pv.Port) -> TypeExpr {
 ///|
 pub fn cat_port_from_vocab_port(
   name : String,
-  p : @pv.Port,
+  p : Port,
   policy? : BridgeVisibilityPolicy = BridgeVisibilityPolicy::empty(),
 ) -> CatPort {
   CatPort::make(
@@ -195,7 +195,7 @@ pub fn cat_port_from_vocab_port(
 }
 
 ///|
-fn short_port_name(p : @pv.Port, idx : Int) -> String {
+fn short_port_name(p : Port, idx : Int) -> String {
   let base = wire_base_name(p.wire)
   if base.length() > 0 {
     base
@@ -217,7 +217,7 @@ fn rail_name_for_alias(alias_name : String) -> String {
 fn lift_primitive_step(
   prim_id : String,
   aliases : Array[String],
-  registry : @pv.PrimitiveRegistry,
+  registry : PrimitiveRegistry,
   policy : BridgeVisibilityPolicy,
   binding : DiagramBinding,
 ) -> Result[StringDiagram, CatError] {
@@ -330,7 +330,7 @@ fn lift_primitive_step(
 ///|
 fn lift_conversion_step(
   conv_id : String,
-  profile : @pv.ProtocolProfile,
+  profile : ProtocolProfile,
   policy : BridgeVisibilityPolicy,
   binding : DiagramBinding,
 ) -> Result[StringDiagram, CatError] {
@@ -384,9 +384,9 @@ fn lift_conversion_step(
 
 ///|
 fn lift_protocol_term(
-  term : @pv.ProtocolTerm,
-  profile : @pv.ProtocolProfile,
-  registry : @pv.PrimitiveRegistry,
+  term : ProtocolTerm,
+  profile : ProtocolProfile,
+  registry : PrimitiveRegistry,
   policy : BridgeVisibilityPolicy,
   binding : DiagramBinding,
 ) -> Result[StringDiagram, CatError] {
@@ -470,12 +470,12 @@ fn split_str_char(s : String, sep : Char) -> Array[String] {
 }
 
 ///|
-/// Reconstruct a right-associated sequential `@pv.ProtocolTerm` from a single-path
+/// Reconstruct a right-associated sequential `ProtocolTerm` from a single-path
 /// `CheckedProtocol`'s `terminal_paths[0].path_id` and `declared_effects` (`SF-CAT-14`, `SF-CAT-16`).
 fn reconstruct_seq_term_from_checked(
-  checked : @pv.CheckedProtocol,
-  registry : @pv.PrimitiveRegistry,
-) -> Result[@pv.ProtocolTerm, CatError] {
+  checked : CheckedProtocol,
+  registry : PrimitiveRegistry,
+) -> Result[ProtocolTerm, CatError] {
   if checked.terminal_paths.length() != 1 {
     return Err(
       BindingMismatch(
@@ -486,7 +486,7 @@ fn reconstruct_seq_term_from_checked(
     )
   }
   let segments = split_str_char(checked.terminal_paths[0].path_id, ';')
-  let steps : Array[@pv.ProtocolTerm] = []
+  let steps : Array[ProtocolTerm] = []
   let mut eff_cursor = 0
   for seg in segments {
     if seg.has_prefix("step:") {
@@ -517,10 +517,10 @@ fn reconstruct_seq_term_from_checked(
         aliases.push(de.alias_name)
         eff_cursor = eff_cursor + 1
       }
-      steps.push(@pv.ProtocolTerm::Step(pid, aliases))
+      steps.push(ProtocolTerm::Step(pid, aliases))
     } else if seg.has_prefix("convert:") {
       let cid = seg[8:].to_owned()
-      steps.push(@pv.ProtocolTerm::Convert(cid))
+      steps.push(ProtocolTerm::Convert(cid))
     } else {
       return Err(
         BindingMismatch(
@@ -544,16 +544,16 @@ fn reconstruct_seq_term_from_checked(
   // Build right-associated Seq matching `ecdsa_signing_protocol_term()`
   let mut term = steps[steps.length() - 1]
   for i = steps.length() - 2; i >= 0; i = i - 1 {
-    term = @pv.ProtocolTerm::Seq(steps[i], term)
+    term = ProtocolTerm::Seq(steps[i], term)
   }
   Ok(term)
 }
 
 ///|
 fn make_vocab_binding(
-  checked : @pv.CheckedProtocol,
-  live_prof_d : @ct.Digest32,
-  live_reg_d : @ct.Digest32,
+  checked : CheckedProtocol,
+  live_prof_d : Digest32,
+  live_reg_d : Digest32,
   diagram_id : String,
   title : String,
   subtitle : String,
@@ -566,7 +566,7 @@ fn make_vocab_binding(
   } else {
     subtitle
   }
-  let rev_d = @pv.sha256_utf8(
+  let rev_d = sha256_utf8(
     did +
     ":" +
     checked.description_digest.to_hex() +
@@ -593,10 +593,10 @@ fn make_vocab_binding(
 /// Lift a checked `libs/protocol_vocab` `CheckedProtocol` into a validated Silverfire
 /// Freyd/SMC `ValidatedStringDiagram` (`SF-CAT-14`..`SF-CAT-17`).
 pub fn string_diagram_from_checked(
-  checked : @pv.CheckedProtocol,
-  profile : @pv.ProtocolProfile,
-  registry : @pv.PrimitiveRegistry,
-  term? : @pv.ProtocolTerm? = None,
+  checked : CheckedProtocol,
+  profile : ProtocolProfile,
+  registry : PrimitiveRegistry,
+  term? : ProtocolTerm? = None,
   visibility_policy? : BridgeVisibilityPolicy = BridgeVisibilityPolicy::empty(),
   diagram_id? : String = "",
   title? : String = "",
@@ -627,7 +627,7 @@ pub fn string_diagram_from_checked(
     domain,
   )
 
-  let verified_term : @pv.ProtocolTerm = match term {
+  let verified_term : ProtocolTerm = match term {
     Some(t) => t
     None =>
       match reconstruct_seq_term_from_checked(checked, registry) {
@@ -638,7 +638,7 @@ pub fn string_diagram_from_checked(
 
   // SF-CAT-14: Re-elaborate BOTH explicit and reconstructed terms and bind strictly to `checked.description_digest`!
   let rechecked = try {
-    @pv.elaborate(checked.protocol_id, verified_term, profile, registry)
+    elaborate(checked.protocol_id, verified_term, profile, registry)
   } catch {
     _ =>
       return Err(
@@ -677,11 +677,11 @@ pub fn string_diagram_from_checked(
 
 ///|
 fn expand_branch_terms(
-  term : @pv.ProtocolTerm,
-) -> Array[(String, @pv.ProtocolTerm)] {
+  term : ProtocolTerm,
+) -> Array[(String, ProtocolTerm)] {
   match term {
     Branch(lbl, left, right) => {
-      let out : Array[(String, @pv.ProtocolTerm)] = []
+      let out : Array[(String, ProtocolTerm)] = []
       for lc in expand_branch_terms(left) {
         let k = if lc.0 == "" { lbl + ".left" } else { lbl + ".left/" + lc.0 }
         out.push((k, lc.1))
@@ -693,7 +693,7 @@ fn expand_branch_terms(
       out
     }
     Seq(l, r) => {
-      let out : Array[(String, @pv.ProtocolTerm)] = []
+      let out : Array[(String, ProtocolTerm)] = []
       for lc in expand_branch_terms(l) {
         for rc in expand_branch_terms(r) {
           let k = if lc.0 == "" {
@@ -703,13 +703,13 @@ fn expand_branch_terms(
           } else {
             lc.0 + ";" + rc.0
           }
-          out.push((k, @pv.ProtocolTerm::Seq(lc.1, rc.1)))
+          out.push((k, ProtocolTerm::Seq(lc.1, rc.1)))
         }
       }
       out
     }
     Tensor(l, r) => {
-      let out : Array[(String, @pv.ProtocolTerm)] = []
+      let out : Array[(String, ProtocolTerm)] = []
       for lc in expand_branch_terms(l) {
         for rc in expand_branch_terms(r) {
           let k = if lc.0 == "" {
@@ -719,7 +719,7 @@ fn expand_branch_terms(
           } else {
             lc.0 + "||" + rc.0
           }
-          out.push((k, @pv.ProtocolTerm::Tensor(lc.1, rc.1)))
+          out.push((k, ProtocolTerm::Tensor(lc.1, rc.1)))
         }
       }
       out
@@ -733,10 +733,10 @@ fn expand_branch_terms(
 /// separate validated `ValidatedStringDiagram` cases preserving both alternatives
 /// and common boundary binding (`SF-CAT-15`).
 pub fn string_diagrams_from_checked_branches(
-  checked : @pv.CheckedProtocol,
-  profile : @pv.ProtocolProfile,
-  registry : @pv.PrimitiveRegistry,
-  term : @pv.ProtocolTerm,
+  checked : CheckedProtocol,
+  profile : ProtocolProfile,
+  registry : PrimitiveRegistry,
+  term : ProtocolTerm,
   visibility_policy? : BridgeVisibilityPolicy = BridgeVisibilityPolicy::empty(),
   diagram_id? : String = "",
   title? : String = "",
@@ -757,7 +757,7 @@ pub fn string_diagrams_from_checked_branches(
     )
   }
   let rechecked = try {
-    @pv.elaborate(checked.protocol_id, term, profile, registry)
+    elaborate(checked.protocol_id, term, profile, registry)
   } catch {
     _ => return Err(BindingMismatch("ProtocolTerm failed elaboration"))
   }

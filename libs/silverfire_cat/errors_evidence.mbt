@@ -137,7 +137,7 @@ pub fn BoxClass::label(self : BoxClass) -> String {
 
 ///|
 pub fn BoxClass::canonical_string(self : BoxClass) -> String {
-  let enc = @pv.CanonicalEncoder::new("box-class")
+  let enc = CanonicalEncoder::new("box-class")
   match self {
     Pure => enc.field("k", "Pure")
     Causal => enc.field("k", "Causal")
@@ -247,18 +247,18 @@ pub fn DiagramDoctrine::resolves_feedback_guard(
 
 ///|
 pub fn DiagramDoctrine::canonical_string(self : DiagramDoctrine) -> String {
-  let enc = @pv.CanonicalEncoder::new("doctrine")
+  let enc = CanonicalEncoder::new("doctrine")
   enc.field("label", self.label)
   enc.bool_field("dagger", self.has_dagger)
   enc.bool_field("feedback", self.has_feedback)
   let gs = self.feedback_guards.map(fn(g) {
-    let ge = @pv.CanonicalEncoder::new("fb_guard")
+    let ge = CanonicalEncoder::new("fb_guard")
     ge.field("g", g.0)
     ge.field("init", g.1)
     ge.field("ty", g.2.canonical_string())
     ge.to_string()
   })
-  enc.list_field("fb_guards", @pv.sort_strings(gs))
+  enc.list_field("fb_guards", sort_strings(gs))
   enc.to_string()
 }
 
@@ -334,7 +334,7 @@ pub fn TypeExpr::canonicalize(self : TypeExpr) -> TypeExpr {
 ///|
 pub fn TypeExpr::canonical_string(self : TypeExpr) -> String {
   let c = self.canonicalize()
-  let enc = @pv.CanonicalEncoder::new("type-expr")
+  let enc = CanonicalEncoder::new("type-expr")
   match c {
     Atom(s) => {
       enc.field("k", "Atom")
@@ -350,7 +350,7 @@ pub fn TypeExpr::canonical_string(self : TypeExpr) -> String {
       enc.list_field(
         "t",
         tags.map(fn(kv) {
-          let te = @pv.CanonicalEncoder::new("kv")
+          let te = CanonicalEncoder::new("kv")
           te.field("k", kv.0)
           te.field("v", kv.1)
           te.to_string()
@@ -731,12 +731,12 @@ pub(all) struct EvidenceRef {
   id : String
   claim_id : String
   target_id : String
-  revision_digest : @ct.Digest32
-  artifact_digest : @ct.Digest32
-  statement_digest : @ct.Digest32
+  revision_digest : Digest32
+  artifact_digest : Digest32
+  statement_digest : Digest32
   source_label : String
   summary : String
-  receipt_binding_digest : @ct.Digest32
+  receipt_binding_digest : Digest32
 }
 
 ///|
@@ -751,7 +751,7 @@ pub fn canonical_arrow_step_identity(
   kind_label : String,
   arrow_label : String,
 ) -> String {
-  let enc = @pv.CanonicalEncoder::new("sf-cat:arrow-step:v1")
+  let enc = CanonicalEncoder::new("sf-cat:arrow-step:v1")
   enc.field("id", arrow_id)
   enc.field("src", source_id)
   enc.field("src_ty", source_type)
@@ -773,8 +773,8 @@ pub fn canonical_commutative_face_statement_digest(
   face_label : String,
   left_path : Array[String],
   right_path : Array[String],
-) -> @ct.Digest32 {
-  let enc = @pv.CanonicalEncoder::new("sf-cat:face-claim:v1")
+) -> Digest32 {
+  let enc = CanonicalEncoder::new("sf-cat:face-claim:v1")
   enc.field("binding_id", binding_id)
   enc.field("category", category_name)
   enc.field("face_id", face_id)
@@ -800,8 +800,8 @@ pub fn canonical_assurance_row_statement_digest(
   obligation_label : String,
   tier_tag : String,
   lane_tag : String,
-) -> @ct.Digest32 {
-  let enc = @pv.CanonicalEncoder::new("sf-cat:assurance-claim:v1")
+) -> Digest32 {
+  let enc = CanonicalEncoder::new("sf-cat:assurance-claim:v1")
   enc.field("binding_id", binding_id)
   enc.field("claim_id", claim_id)
   enc.field("obligation_label", obligation_label)
@@ -826,8 +826,8 @@ pub fn canonical_naturality_square_statement_digest(
   target_g_arrow_step : String,
   eta_a_step : String,
   eta_b_step : String,
-) -> @ct.Digest32 {
-  let enc = @pv.CanonicalEncoder::new("sf-cat:nat-square-claim:v1")
+) -> Digest32 {
+  let enc = CanonicalEncoder::new("sf-cat:nat-square-claim:v1")
   enc.field("binding_id", binding_id)
   enc.field("functor", functor_name)
   enc.field("src_cat", source_category)
@@ -848,12 +848,12 @@ pub fn compute_evidence_receipt_binding(
   id : String,
   claim_id : String,
   target_id : String,
-  revision_digest : @ct.Digest32,
-  artifact_digest : @ct.Digest32,
-  statement_digest : @ct.Digest32,
+  revision_digest : Digest32,
+  artifact_digest : Digest32,
+  statement_digest : Digest32,
   source_label : String,
-) -> @ct.Digest32 {
-  let enc = @pv.CanonicalEncoder::new("silverfire-verified-receipt-v2")
+) -> Digest32 {
+  let enc = CanonicalEncoder::new("silverfire-verified-receipt-v2")
   enc.field("kind", kind.label())
   enc.field("id", id)
   enc.field("claim", claim_id)
@@ -867,7 +867,7 @@ pub fn compute_evidence_receipt_binding(
 
 ///|
 pub fn EvidenceRef::canonical_string(self : EvidenceRef) -> String {
-  let enc = @pv.CanonicalEncoder::new("evidence-ref-v3")
+  let enc = CanonicalEncoder::new("evidence-ref-v3")
   enc.field("kind", self.kind.label())
   enc.field("id", self.id)
   enc.field("claim", self.claim_id)
@@ -894,8 +894,8 @@ fn parse_hex_nibble(c : Int) -> Int? {
 }
 
 ///|
-/// Decode a 64-hex-char SHA-256 string into an exact `@ct.Digest32`.
-pub fn digest32_from_hex(hex : String) -> @ct.Digest32? {
+/// Decode a 64-hex-char SHA-256 string into an exact `Digest32`.
+pub fn digest32_from_hex(hex : String) -> Digest32? {
   if hex.length() != 64 {
     return None
   }
@@ -911,7 +911,7 @@ pub fn digest32_from_hex(hex : String) -> @ct.Digest32? {
     }
     arr[i] = ((hi << 4) | lo).to_byte()
   }
-  @ct.Digest32::from_fixed(arr)
+  Digest32::from_fixed(arr)
 }
 
 ///|
@@ -925,7 +925,7 @@ pub(all) struct PinnedArtifactEntry {
   claim_id : String
   target_id : String
   source_path : String
-  artifact_sha256 : @ct.Digest32
+  artifact_sha256 : Digest32
   statement_digest : String
   trusted_revision_digest : String
   status_verified : Bool
@@ -995,8 +995,8 @@ fn mk_pinned_entry(
   status_verified? : Bool = false,
 ) -> PinnedArtifactEntry {
   let (d, digest_ok) = match digest32_from_hex(sha256_hex) {
-    Some(v) => (v, !ct_digests_equal(v, @ct.Digest32::zero()))
-    None => (@ct.Digest32::zero(), false)
+    Some(v) => (v, !ct_digests_equal(v, Digest32::zero()))
+    None => (Digest32::zero(), false)
   }
   let stmt_ok = digest32_from_hex(statement_digest) is Some(_)
   let rev_ok = digest32_from_hex(trusted_revision_digest) is Some(_)
@@ -1164,7 +1164,7 @@ pub fn TrustedArtifactRegistry::verify_with_reader(
         ),
       )
     }
-    if ct_digests_equal(e.artifact_sha256, @ct.Digest32::zero()) {
+    if ct_digests_equal(e.artifact_sha256, Digest32::zero()) {
       return Err(
         UnverifiedEvidence(
           e.claim_id,
@@ -1193,7 +1193,7 @@ pub fn TrustedArtifactRegistry::verify_with_reader(
         ),
       )
     }
-    let live_sha = @pv.sha256_bytes(bytes)
+    let live_sha = sha256_bytes(bytes)
     if !ct_digests_equal(live_sha, e.artifact_sha256) {
       return Err(
         UnverifiedEvidence(
@@ -1234,9 +1234,9 @@ pub fn TrustedArtifactRegistry::matches_verified_artifact(
   claim_id : String,
   target_id : String,
   source_path : String,
-  artifact_digest : @ct.Digest32,
-  statement_digest : @ct.Digest32,
-  revision_digest : @ct.Digest32,
+  artifact_digest : Digest32,
+  statement_digest : Digest32,
+  revision_digest : Digest32,
 ) -> Bool {
   if !lane.is_verification_lane() ||
     claim_id == "" ||
@@ -1299,8 +1299,8 @@ pub fn verify_artifact_receipt(
   id : String,
   claim_id : String,
   target_id : String,
-  revision_digest : @ct.Digest32,
-  statement_digest : @ct.Digest32,
+  revision_digest : Digest32,
+  statement_digest : Digest32,
   artifact_bytes : Bytes,
   source_label : String,
   summary : String,
@@ -1321,7 +1321,7 @@ pub fn verify_artifact_receipt(
       ),
     )
   }
-  let actual_sha256 = @pv.sha256_bytes(artifact_bytes)
+  let actual_sha256 = sha256_bytes(artifact_bytes)
   if !registry.matches_verified_artifact(
       kind,
       claim_id,
@@ -1375,8 +1375,8 @@ pub fn mint_pinned_repo_receipt(
   id : String,
   claim_id : String,
   target_id : String,
-  revision_digest : @ct.Digest32,
-  statement_digest : @ct.Digest32,
+  revision_digest : Digest32,
+  statement_digest : Digest32,
   artifact_sha256_hex : String,
   source_label : String,
   summary : String,
@@ -1451,9 +1451,9 @@ pub fn make_verified_receipt(
   id : String,
   claim_id : String,
   target_id : String,
-  revision_digest : @ct.Digest32,
-  artifact_digest : @ct.Digest32,
-  statement_digest : @ct.Digest32,
+  revision_digest : Digest32,
+  artifact_digest : Digest32,
+  statement_digest : Digest32,
   source_label : String,
   summary : String,
 ) -> EvidenceRef {
@@ -1490,8 +1490,8 @@ pub fn make_evidence(
   source_label : String,
   summary : String,
 ) -> EvidenceRef {
-  let art = @pv.sha256_utf8(kind.label() + ":" + id + ":" + source_label)
-  let zero = @pv.sha256_utf8("unpinned")
+  let art = sha256_utf8(kind.label() + ":" + id + ":" + source_label)
+  let zero = sha256_utf8("unpinned")
   {
     kind,
     id,
@@ -1516,8 +1516,8 @@ pub fn verify_evidence_receipt_for(
   owner_id : String,
   expected_claim : String,
   expected_target : String,
-  expected_revision : @ct.Digest32,
-  expected_statement : @ct.Digest32,
+  expected_revision : Digest32,
+  expected_statement : Digest32,
   required_lane? : EvidenceKind? = None,
   registry? : TrustedArtifactRegistry = TrustedArtifactRegistry::repo_default(),
 ) -> Result[Unit, CatError] {
@@ -1679,11 +1679,11 @@ pub(all) struct DiagramBinding {
   title : String
   subtitle : String
   domain : String
-  description_digest : @ct.Digest32
-  checked_term_digest : @ct.Digest32
-  profile_digest : @ct.Digest32
-  registry_digest : @ct.Digest32
-  revision_digest : @ct.Digest32
+  description_digest : Digest32
+  checked_term_digest : Digest32
+  profile_digest : Digest32
+  registry_digest : Digest32
+  revision_digest : Digest32
 }
 
 ///|
@@ -1693,8 +1693,8 @@ pub fn DiagramBinding::standalone(
   subtitle : String,
   domain : String,
 ) -> DiagramBinding {
-  let desc_d = @pv.sha256_utf8("standalone:" + domain + ":" + diagram_id)
-  let zero = @pv.sha256_utf8("standalone:none:" + diagram_id)
+  let desc_d = sha256_utf8("standalone:" + domain + ":" + diagram_id)
+  let zero = sha256_utf8("standalone:none:" + diagram_id)
   {
     schema_version: 1,
     diagram_id,
@@ -1705,13 +1705,13 @@ pub fn DiagramBinding::standalone(
     checked_term_digest: zero,
     profile_digest: zero,
     registry_digest: zero,
-    revision_digest: @pv.sha256_utf8("rev:" + diagram_id + ":" + desc_d.to_hex()),
+    revision_digest: sha256_utf8("rev:" + diagram_id + ":" + desc_d.to_hex()),
   }
 }
 
 ///|
 pub fn DiagramBinding::canonical_string(self : DiagramBinding) -> String {
-  let enc = @pv.CanonicalEncoder::new("diagram-binding")
+  let enc = CanonicalEncoder::new("diagram-binding")
   enc.int_field("v", self.schema_version)
   enc.field("id", self.diagram_id)
   enc.field("domain", self.domain)
@@ -1724,8 +1724,8 @@ pub fn DiagramBinding::canonical_string(self : DiagramBinding) -> String {
 }
 
 ///|
-pub fn ct_digests_equal(a : @ct.Digest32, b : @ct.Digest32) -> Bool {
-  @core.ct_eq_digest32(a, b).to_bool()
+pub fn ct_digests_equal(a : Digest32, b : Digest32) -> Bool {
+  digest32_ct_equal(a, b)
 }
 
 ///|

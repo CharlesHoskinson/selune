@@ -364,7 +364,7 @@ test "Commutative & Assurance soundness rejections: CharacteristicMismatch, Cont
     "fc",
     b.diagram_id,
     b.revision_digest,
-    @pv.sha256_utf8("art-fc"),
+    sha256_utf8("art-fc"),
     stmt_fc,
     "test",
     "verified face fc",
@@ -375,7 +375,7 @@ test "Commutative & Assurance soundness rejections: CharacteristicMismatch, Cont
     "C1",
     "t",
     b.revision_digest,
-    @pv.sha256_utf8("art-c1"),
+    sha256_utf8("art-c1"),
     stmt_c1,
     "test",
     "verified C1",
@@ -386,7 +386,7 @@ test "Commutative & Assurance soundness rejections: CharacteristicMismatch, Cont
     "C2",
     "t",
     b.revision_digest,
-    @pv.sha256_utf8("art-c2"),
+    sha256_utf8("art-c2"),
     stmt_c2,
     "test",
     "verified C2",
@@ -397,16 +397,16 @@ test "Commutative & Assurance soundness rejections: CharacteristicMismatch, Cont
     "C3",
     "t",
     b.revision_digest,
-    @pv.sha256_utf8("art-c3"),
+    sha256_utf8("art-c3"),
     stmt_c3,
     "test",
     "verified C3",
   )
   let test_reg = TrustedArtifactRegistry::from_verified_entries([
-    { lane: Lean4, claim_id: "fc", target_id: b.diagram_id, source_path: "test", artifact_sha256: @pv.sha256_utf8("art-fc"), statement_digest: stmt_fc.to_hex(), trusted_revision_digest: rev_hex, status_verified: true },
-    { lane: Lean4, claim_id: "C1", target_id: "t", source_path: "test", artifact_sha256: @pv.sha256_utf8("art-c1"), statement_digest: stmt_c1.to_hex(), trusted_revision_digest: rev_hex, status_verified: true },
-    { lane: MultiOracle, claim_id: "C2", target_id: "t", source_path: "test", artifact_sha256: @pv.sha256_utf8("art-c2"), statement_digest: stmt_c2.to_hex(), trusted_revision_digest: rev_hex, status_verified: true },
-    { lane: Lean4, claim_id: "C3", target_id: "t", source_path: "test", artifact_sha256: @pv.sha256_utf8("art-c3"), statement_digest: stmt_c3.to_hex(), trusted_revision_digest: rev_hex, status_verified: true },
+    { lane: Lean4, claim_id: "fc", target_id: b.diagram_id, source_path: "test", artifact_sha256: sha256_utf8("art-fc"), statement_digest: stmt_fc.to_hex(), trusted_revision_digest: rev_hex, status_verified: true },
+    { lane: Lean4, claim_id: "C1", target_id: "t", source_path: "test", artifact_sha256: sha256_utf8("art-c1"), statement_digest: stmt_c1.to_hex(), trusted_revision_digest: rev_hex, status_verified: true },
+    { lane: MultiOracle, claim_id: "C2", target_id: "t", source_path: "test", artifact_sha256: sha256_utf8("art-c2"), statement_digest: stmt_c2.to_hex(), trusted_revision_digest: rev_hex, status_verified: true },
+    { lane: Lean4, claim_id: "C3", target_id: "t", source_path: "test", artifact_sha256: sha256_utf8("art-c3"), statement_digest: stmt_c3.to_hex(), trusted_revision_digest: rev_hex, status_verified: true },
   ])
 
   // 1. CharacteristicMismatch: Homomorphism F_79 -> F_67 MUST fail
@@ -586,14 +586,14 @@ test "Custom SMC JSON parser/validator and protocol_vocab bridge path reconstruc
 
   // 3. Protocol vocab bridge reconstructs 8-stage ECDSA prehashed pipeline even without explicit term!
   let (pre_prof, pre_reg) = try {
-    @pv.build_ecdsa_signing_profile(@pv.EcdsaCurve::P256, allow_prehashed=true)
+    build_ecdsa_signing_profile(EcdsaCurve::P256, allow_prehashed=true)
   } catch {
     _ => fail("failed to build P256 prehashed profile")
   }
   let pre_checked = try {
-    @pv.elaborate(
+    elaborate(
       "ecdsa-p256-prehashed",
-      @pv.ecdsa_prehashed_signing_protocol_term(),
+      ecdsa_prehashed_signing_protocol_term(),
       pre_prof,
       pre_reg,
     )
@@ -605,7 +605,7 @@ test "Custom SMC JSON parser/validator and protocol_vocab bridge path reconstruc
       pre_checked,
       pre_prof,
       pre_reg,
-      visibility_policy=BridgeVisibilityPolicy::ecdsa_signing(@pv.EcdsaCurve::P256),
+      visibility_policy=BridgeVisibilityPolicy::ecdsa_signing(EcdsaCurve::P256),
     ) {
     Ok(v) => {
       assert_eq(v.diagram().cells.length(), 8)
@@ -617,7 +617,7 @@ test "Custom SMC JSON parser/validator and protocol_vocab bridge path reconstruc
 
   // 4. Bridge rejects drifted profile/registry digest (`BindingMismatch`)
   let (other_prof, other_reg) = try {
-    @pv.build_ecdsa_signing_profile(@pv.EcdsaCurve::Secp256k1)
+    build_ecdsa_signing_profile(EcdsaCurve::Secp256k1)
   } catch {
     _ => fail("failed to build secp256k1 profile")
   }
@@ -629,31 +629,31 @@ test "Custom SMC JSON parser/validator and protocol_vocab bridge path reconstruc
 
 ///|
 test "E5 semantic OneUse check: every ECDSA signing port carrying ephemeral_k/EphemeralK and custody authorities MUST be OneUse" {
-  for curve in [@pv.EcdsaCurve::Secp256k1, @pv.EcdsaCurve::P256] {
-    let ports = @pv.ecdsa_signing_ports(curve)
+  for curve in [EcdsaCurve::Secp256k1, EcdsaCurve::P256] {
+    let ports = ecdsa_signing_ports(curve)
     // 1. Direct protocol_vocab port use_policy assertions (kills 06 M3 directly!)
-    assert_eq(ports.ephemeral_k.use_policy, @pv.UsePolicy::OneUse)
-    assert_eq(ports.nonce_reservation.use_policy, @pv.UsePolicy::OneUse)
-    assert_eq(ports.key_use.use_policy, @pv.UsePolicy::OneUse)
-    assert_eq(ports.prehashed_cap.use_policy, @pv.UsePolicy::OneUse)
-    assert_eq(ports.pending_record.use_policy, @pv.UsePolicy::OneUse)
-    assert_eq(ports.record_receipt.use_policy, @pv.UsePolicy::OneUse)
+    assert_eq(ports.ephemeral_k.use_policy, UsePolicy::OneUse)
+    assert_eq(ports.nonce_reservation.use_policy, UsePolicy::OneUse)
+    assert_eq(ports.key_use.use_policy, UsePolicy::OneUse)
+    assert_eq(ports.prehashed_cap.use_policy, UsePolicy::OneUse)
+    assert_eq(ports.pending_record.use_policy, UsePolicy::OneUse)
+    assert_eq(ports.record_receipt.use_policy, UsePolicy::OneUse)
 
     // 2. Lift BOTH ordinary and prehashed ECDSA signing diagrams and verify
     //    every lifted port/wire carrying EphemeralK is Linear + OneUse + Secret!
     for prehashed in [false, true] {
       let (prof, reg) = try {
-        @pv.build_ecdsa_signing_profile(curve, allow_prehashed=prehashed)
+        build_ecdsa_signing_profile(curve, allow_prehashed=prehashed)
       } catch {
         _ => fail("E5: failed to build ECDSA signing profile")
       }
       let term = if prehashed {
-        @pv.ecdsa_prehashed_signing_protocol_term()
+        ecdsa_prehashed_signing_protocol_term()
       } else {
-        @pv.ecdsa_signing_protocol_term()
+        ecdsa_signing_protocol_term()
       }
       let checked = try {
-        @pv.elaborate("e5-oneuse-" + curve.curve_id(), term, prof, reg)
+        elaborate("e5-oneuse-" + curve.curve_id(), term, prof, reg)
       } catch {
         _ => fail("E5: failed to elaborate ECDSA signing term")
       }
@@ -704,15 +704,15 @@ test "E5 semantic OneUse check: every ECDSA signing port carrying ephemeral_k/Ep
 
 ///|
 test "E5 semantic IllegalCopy check: duplicating lifted EphemeralK wire in actual ECDSA signing diagram returns Err(IllegalCopy)" {
-  for curve in [@pv.EcdsaCurve::Secp256k1, @pv.EcdsaCurve::P256] {
+  for curve in [EcdsaCurve::Secp256k1, EcdsaCurve::P256] {
     let (prof, reg) = try {
-      @pv.build_ecdsa_signing_profile(curve)
+      build_ecdsa_signing_profile(curve)
     } catch {
       _ => fail("E5: failed to build ECDSA signing profile")
     }
-    let term = @pv.ecdsa_signing_protocol_term()
+    let term = ecdsa_signing_protocol_term()
     let checked = try {
-      @pv.elaborate("e5-illegal-copy-" + curve.curve_id(), term, prof, reg)
+      elaborate("e5-illegal-copy-" + curve.curve_id(), term, prof, reg)
     } catch {
       _ => fail("E5: failed to elaborate ECDSA term")
     }
@@ -841,30 +841,30 @@ test "E5 semantic IllegalCopy check: duplicating lifted EphemeralK wire in actua
 ///|
 test "B3 vocab alignment: canonical EcdsaProfile IDs and SignStep replay validator accept clean traces and refute omitted/reordered/cross-curve faults" {
   // 1. Canonical default profile IDs match libs/crypto_ecdsa/verify.mbt 1:1
-  assert_eq(@pv.EcdsaCurve::Secp256k1.default_profile_id(), "Secp256k1Cip49")
-  assert_eq(@pv.EcdsaCurve::P256.default_profile_id(), "P256FipsCustody")
+  assert_eq(EcdsaCurve::Secp256k1.default_profile_id(), "Secp256k1Cip49")
+  assert_eq(EcdsaCurve::P256.default_profile_id(), "P256FipsCustody")
   assert_true(
-    @pv.EcdsaCurve::Secp256k1.is_custody_signing_profile_id("Secp256k1Cip49"),
+    EcdsaCurve::Secp256k1.is_custody_signing_profile_id("Secp256k1Cip49"),
   )
   assert_true(
-    @pv.EcdsaCurve::Secp256k1.is_custody_signing_profile_id("Secp256k1BitcoinDer"),
+    EcdsaCurve::Secp256k1.is_custody_signing_profile_id("Secp256k1BitcoinDer"),
   )
   assert_true(
-    !@pv.EcdsaCurve::Secp256k1.is_custody_signing_profile_id("Rfc6979RawTeachingSecp256k1"),
+    !EcdsaCurve::Secp256k1.is_custody_signing_profile_id("Rfc6979RawTeachingSecp256k1"),
   )
   assert_true(
-    !@pv.EcdsaCurve::Secp256k1.is_custody_signing_profile_id("P256FipsCustody"),
+    !EcdsaCurve::Secp256k1.is_custody_signing_profile_id("P256FipsCustody"),
   )
   assert_eq(
-    @pv.EcdsaCurve::from_profile_id("P256FipsCustody"),
-    Some(@pv.EcdsaCurve::P256),
+    EcdsaCurve::from_profile_id("P256FipsCustody"),
+    Some(EcdsaCurve::P256),
   )
 
   let q_hex = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
   let digest_hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
   // 2. Clean 8-step transcript signing trace accepted on Secp256k1 & P256
-  let clean_transcript_steps : Array[@pv.SignStep] = [
+  let clean_transcript_steps : Array[SignStep] = [
     Authorize,
     BindTranscript,
     Reserve,
@@ -875,8 +875,8 @@ test "B3 vocab alignment: canonical EcdsaProfile IDs and SignStep replay validat
     Release,
   ]
   match
-    @pv.validate_ecdsa_sign_steps(
-      @pv.EcdsaCurve::Secp256k1,
+    validate_ecdsa_sign_steps(
+      EcdsaCurve::Secp256k1,
       "Secp256k1Cip49",
       "pk-b3-1",
       1L,
@@ -884,12 +884,12 @@ test "B3 vocab alignment: canonical EcdsaProfile IDs and SignStep replay validat
       "tx-payload",
       clean_transcript_steps,
     ) {
-    Ok(st) => assert_eq(st.get("phase"), Some(@pv.SemValue::VStr("released")))
+    Ok(st) => assert_eq(st.get("phase"), Some(SemValue::VStr("released")))
     Err(msg) => fail("B3 clean transcript trace failed: " + msg)
   }
 
   // 3. Clean 8-step prehashed signing trace accepted on P256
-  let clean_prehashed_steps : Array[@pv.SignStep] = [
+  let clean_prehashed_steps : Array[SignStep] = [
     AuthorizePrehashed,
     BindPrehashedDigest,
     Reserve,
@@ -900,8 +900,8 @@ test "B3 vocab alignment: canonical EcdsaProfile IDs and SignStep replay validat
     Release,
   ]
   match
-    @pv.validate_ecdsa_sign_steps(
-      @pv.EcdsaCurve::P256,
+    validate_ecdsa_sign_steps(
+      EcdsaCurve::P256,
       "P256FipsCustody",
       "pk-b3-p256",
       1L,
@@ -910,18 +910,18 @@ test "B3 vocab alignment: canonical EcdsaProfile IDs and SignStep replay validat
       clean_prehashed_steps,
       prehashed=true,
     ) {
-    Ok(st) => assert_eq(st.get("phase"), Some(@pv.SemValue::VStr("released")))
+    Ok(st) => assert_eq(st.get("phase"), Some(SemValue::VStr("released")))
     Err(msg) => fail("B3 clean prehashed trace failed: " + msg)
   }
 
   // 4. Negative controls: omitting SelfVerify (06 M1), omitting Record (06 M2),
   //    swapping Release/Record (06 M5), and cross-curve profile ID MUST all fail!
-  let m1_skip_self_verify : Array[@pv.SignStep] = [
+  let m1_skip_self_verify : Array[SignStep] = [
     Authorize, BindTranscript, Reserve, DeriveK, SignCore, Record, Release,
   ]
   assert_true(
-    @pv.validate_ecdsa_sign_steps(
-      @pv.EcdsaCurve::Secp256k1,
+    validate_ecdsa_sign_steps(
+      EcdsaCurve::Secp256k1,
       "Secp256k1Cip49",
       "pk-b3-1",
       1L,
@@ -931,12 +931,12 @@ test "B3 vocab alignment: canonical EcdsaProfile IDs and SignStep replay validat
     )
     is Err(_),
   )
-  let m2_skip_record : Array[@pv.SignStep] = [
+  let m2_skip_record : Array[SignStep] = [
     Authorize, BindTranscript, Reserve, DeriveK, SignCore, SelfVerify, Release,
   ]
   assert_true(
-    @pv.validate_ecdsa_sign_steps(
-      @pv.EcdsaCurve::Secp256k1,
+    validate_ecdsa_sign_steps(
+      EcdsaCurve::Secp256k1,
       "Secp256k1Cip49",
       "pk-b3-1",
       1L,
@@ -946,12 +946,12 @@ test "B3 vocab alignment: canonical EcdsaProfile IDs and SignStep replay validat
     )
     is Err(_),
   )
-  let m5_release_before_record : Array[@pv.SignStep] = [
+  let m5_release_before_record : Array[SignStep] = [
     Authorize, BindTranscript, Reserve, DeriveK, SignCore, SelfVerify, Release, Record,
   ]
   assert_true(
-    @pv.validate_ecdsa_sign_steps(
-      @pv.EcdsaCurve::Secp256k1,
+    validate_ecdsa_sign_steps(
+      EcdsaCurve::Secp256k1,
       "Secp256k1Cip49",
       "pk-b3-1",
       1L,
@@ -962,8 +962,8 @@ test "B3 vocab alignment: canonical EcdsaProfile IDs and SignStep replay validat
     is Err(_),
   )
   assert_true(
-    @pv.validate_ecdsa_sign_steps(
-      @pv.EcdsaCurve::Secp256k1,
+    validate_ecdsa_sign_steps(
+      EcdsaCurve::Secp256k1,
       "P256FipsCustody",
       "pk-b3-1",
       1L,

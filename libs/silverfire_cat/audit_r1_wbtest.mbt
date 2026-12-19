@@ -9,9 +9,9 @@ fn mk_v_receipt(
   claim : String,
   target : String,
   b : DiagramBinding,
-  stmt : @ct.Digest32,
+  stmt : Digest32,
 ) -> (EvidenceRef, PinnedArtifactEntry) {
-  let art = @pv.sha256_utf8("art|" + kind.label() + "|" + id + "|" + claim + "|" + target + "|" + stmt.to_hex())
+  let art = sha256_utf8("art|" + kind.label() + "|" + id + "|" + claim + "|" + target + "|" + stmt.to_hex())
   let ev = make_verified_receipt(
     kind,
     id,
@@ -847,7 +847,7 @@ test "SF-CAT-10, SF-CAT-11, SF-CAT-12: verified receipts, mechanical entailment 
 ///|
 test "SF-CAT-13, SF-CAT-21, SF-CAT-22 & Audit SF-CAT-12/28: naturality squares, functor arrow kind in digest, canonical sorting, and framed encoding" {
   let b = DiagramBinding::standalone("fn-r1", "Fn", "Fn", "test")
-  let mk_sq_stmt = fn(nt_id : String, nt_lbl : String, kind_ta : ArrowKind) -> @ct.Digest32 {
+  let mk_sq_stmt = fn(nt_id : String, nt_lbl : String, kind_ta : ArrowKind) -> Digest32 {
     canonical_naturality_square_statement_digest(
       b.diagram_id,
       "F",
@@ -977,39 +977,39 @@ test "SF-CAT-13, SF-CAT-21, SF-CAT-22 & Audit SF-CAT-12/28: naturality squares, 
 ///|
 test "SF-CAT-14..SF-CAT-17 & Audit SF-CAT-16: vocab bridge provenance, Branch handling, alias-keyed rails, WireKind discriminant, and Secret Share/Plaintext" {
   // SF-CAT-17: Authority("demo") vs Opaque("demo") have DISTINCT canonical types!
-  let p_auth : @pv.Port = {
-    wire: @pv.WireKind::Authority("demo"),
-    suite: @ct.CryptoSuite::Sha256,
+  let p_auth : Port = {
+    wire: WireKind::Authority("demo"),
+    suite: ProtocolSuite::Sha256,
     domain: "d",
     role: "r",
     context: "ctx",
-    use_policy: @pv.UsePolicy::OneUse,
+    use_policy: UsePolicy::OneUse,
     authority_id: None,
   }
-  let p_opaq : @pv.Port = { ..p_auth, wire: @pv.WireKind::Opaque("demo") }
+  let p_opaq : Port = { ..p_auth, wire: WireKind::Opaque("demo") }
   let c_auth = cat_port_from_vocab_port("p", p_auth)
   let c_opaq = cat_port_from_vocab_port("p", p_opaq)
   assert_true(c_auth.ty.canonical_string() != c_opaq.ty.canonical_string())
 
   // Audit SF-CAT-16: Share and Plaintext lift as Secret visibility!
-  let p_share : @pv.Port = { ..p_auth, wire: @pv.WireKind::Share }
-  let p_pt : @pv.Port = { ..p_auth, wire: @pv.WireKind::Plaintext }
+  let p_share : Port = { ..p_auth, wire: WireKind::Share }
+  let p_pt : Port = { ..p_auth, wire: WireKind::Plaintext }
   assert_eq(cat_port_from_vocab_port("sh", p_share).visibility, Secret)
   assert_eq(cat_port_from_vocab_port("pt", p_pt).visibility, Secret)
 
   // SF-CAT-14: Fallback term=None matches genuine term=Some(term) AND rejects tampered terminal_paths!
   let (prof, reg) = try {
-    @pv.build_ecdsa_signing_profile(@pv.EcdsaCurve::Secp256k1)
+    build_ecdsa_signing_profile(EcdsaCurve::Secp256k1)
   } catch {
     _ => fail("profile build failed")
   }
-  let term = @pv.ecdsa_signing_protocol_term()
+  let term = ecdsa_signing_protocol_term()
   let checked = try {
-    @pv.elaborate("ecdsa-real", term, prof, reg)
+    elaborate("ecdsa-real", term, prof, reg)
   } catch {
     _ => fail("elaborate failed")
   }
-  let vis_pol = BridgeVisibilityPolicy::ecdsa_signing(@pv.EcdsaCurve::Secp256k1)
+  let vis_pol = BridgeVisibilityPolicy::ecdsa_signing(EcdsaCurve::Secp256k1)
   let v_with_term = match string_diagram_from_checked(checked, prof, reg, term=Some(term), visibility_policy=vis_pol, diagram_id="ecdsa-real") {
     Ok(v) => v
     Err(e) => fail("with term failed: " + e.message())
@@ -1020,7 +1020,7 @@ test "SF-CAT-14..SF-CAT-17 & Audit SF-CAT-16: vocab bridge provenance, Branch ha
   }
   assert_eq(v_fallback.semantic_digest(), v_with_term.semantic_digest())
 
-  let fake_path : @pv.TerminalPath = {
+  let fake_path : TerminalPath = {
     path_id: "authorize",
     outputs: checked.outputs,
     consumed_authorities: [],
@@ -1028,7 +1028,7 @@ test "SF-CAT-14..SF-CAT-17 & Audit SF-CAT-16: vocab bridge provenance, Branch ha
     transferred_authorities: [],
     minted_authorities: [],
   }
-  let tampered : @pv.CheckedProtocol = {
+  let tampered : CheckedProtocol = {
     ..checked,
     terminal_paths: [fake_path],
   }
@@ -1038,45 +1038,45 @@ test "SF-CAT-14..SF-CAT-17 & Audit SF-CAT-16: vocab bridge provenance, Branch ha
   }
 
   // SF-CAT-15 & SF-CAT-16: Branch rejected on single-diagram API, both branches enumerated on multi-branch API; distinct aliases -> distinct rails!
-  let pub_p : @pv.Port = {
-    wire: @pv.WireKind::Transcript,
-    suite: @ct.CryptoSuite::Sha256,
+  let pub_p : Port = {
+    wire: WireKind::Transcript,
+    suite: ProtocolSuite::Sha256,
     domain: "d",
     role: "r",
     context: "ctx",
-    use_policy: @pv.UsePolicy::Copyable,
+    use_policy: UsePolicy::Copyable,
     authority_id: None,
   }
-  let mini_reg = @pv.PrimitiveRegistry::new("mini-v1")
+  let mini_reg = PrimitiveRegistry::new("mini-v1")
   mini_reg.register({
     id: "step_left",
     clause_id: "C-L",
-    kind: @pv.PrimitiveKind::Operation,
+    kind: PrimitiveKind::Operation,
     inputs: [pub_p],
     outputs: [pub_p],
-    effect_slots: [@pv.EffectKind::WriteState("ledger")],
+    effect_slots: [EffectKind::WriteState("ledger")],
   })
   mini_reg.register({
     id: "step_right",
     clause_id: "C-R",
-    kind: @pv.PrimitiveKind::Operation,
+    kind: PrimitiveKind::Operation,
     inputs: [pub_p],
     outputs: [pub_p],
-    effect_slots: [@pv.EffectKind::WriteState("ledger")],
+    effect_slots: [EffectKind::WriteState("ledger")],
   })
   let mini_prof = try {
-    @pv.ProtocolProfile::new("mini", "1", ["step_left", "step_right"], [], [])
+    ProtocolProfile::new("mini", "1", ["step_left", "step_right"], [], [])
   } catch {
     _ => fail("mini_prof failed")
   }
 
   // SF-CAT-16: Distinct aliases ("slot_a" vs "slot_b") -> 2 distinct rails; shared alias -> 1 ordered rail!
-  let t_distinct = @pv.ProtocolTerm::Seq(
-    @pv.ProtocolTerm::Step("step_left", ["slot_a"]),
-    @pv.ProtocolTerm::Step("step_right", ["slot_b"]),
+  let t_distinct = ProtocolTerm::Seq(
+    ProtocolTerm::Step("step_left", ["slot_a"]),
+    ProtocolTerm::Step("step_right", ["slot_b"]),
   )
   let c_dist = try {
-    @pv.elaborate("dist-alias", t_distinct, mini_prof, mini_reg)
+    elaborate("dist-alias", t_distinct, mini_prof, mini_reg)
   } catch {
     _ => fail("elaborate dist-alias failed")
   }
@@ -1094,12 +1094,12 @@ test "SF-CAT-14..SF-CAT-17 & Audit SF-CAT-16: vocab bridge provenance, Branch ha
   }
   assert_eq(v_dist_fb.semantic_digest(), v_dist.semantic_digest())
 
-  let t_shared = @pv.ProtocolTerm::Seq(
-    @pv.ProtocolTerm::Step("step_left", ["slot_a"]),
-    @pv.ProtocolTerm::Step("step_right", ["slot_a"]),
+  let t_shared = ProtocolTerm::Seq(
+    ProtocolTerm::Step("step_left", ["slot_a"]),
+    ProtocolTerm::Step("step_right", ["slot_a"]),
   )
   let c_sh = try {
-    @pv.elaborate("shared-alias", t_shared, mini_prof, mini_reg)
+    elaborate("shared-alias", t_shared, mini_prof, mini_reg)
   } catch {
     _ => fail("elaborate shared-alias failed")
   }
@@ -1112,13 +1112,13 @@ test "SF-CAT-14..SF-CAT-17 & Audit SF-CAT-16: vocab bridge provenance, Branch ha
   assert_eq(v_sh.state_rail_schedules()[0].ordered_cell_ids.length(), 2)
 
   // SF-CAT-15: Branch term rejected on single-diagram API and preserved as 2 cases on branch API!
-  let t_br = @pv.ProtocolTerm::Branch(
+  let t_br = ProtocolTerm::Branch(
     "choice",
-    @pv.ProtocolTerm::Step("step_left", ["slot_a"]),
-    @pv.ProtocolTerm::Step("step_right", ["slot_b"]),
+    ProtocolTerm::Step("step_left", ["slot_a"]),
+    ProtocolTerm::Step("step_right", ["slot_b"]),
   )
   let c_br = try {
-    @pv.elaborate("branch-test", t_br, mini_prof, mini_reg)
+    elaborate("branch-test", t_br, mini_prof, mini_reg)
   } catch {
     _ => fail("elaborate branch failed")
   }
