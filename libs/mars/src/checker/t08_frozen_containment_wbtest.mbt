@@ -940,7 +940,12 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
   }
   let tree = t08_wb_tree40("a")
   let tc_dig = "tc:sha256:" + t08_sha256_utf8_hex("real-toolchain-lock-bytes-wb-v1")
-  let proof_src = "theorem proofA : 1 + 1 = 2 := rfl\ntheorem proofB : 2 + 2 = 4 := rfl\n"
+  let proof_src =
+    #|namespace Mod
+    #|theorem proofA : 1 + 1 = 2 := rfl
+    #|theorem proofB : 2 + 2 = 4 := rfl
+    #|end Mod
+    #|
   let proof_dig = t08_sha256_utf8_hex(proof_src)
   let issuers = @ev.IssuerRegistry::new()
   issuers.register_backend_lane("selune-lean4-prover")
@@ -976,6 +981,16 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
     )
   }
   let ev_a = mk_ev("Row1", "Mod.proofA", ["case_a"], tree, src_digest)
+  let run_a : IndependentCaseProverRun = {
+    expected_envelope_sha256: ev_a.proof_run_envelope_sha256,
+    row_id: "Row1",
+    proof_target: "Mod.proofA",
+    proof_source_path: "BorrowProofs.lean",
+    proof_source_sha256: proof_dig,
+    verified_cases: ["case_a"],
+    prover_exit_code: 0,
+    axioms_clean: true,
+  }
   // Negative control 1 (W2-11 r3): audit-only fallback is GONE -> audited_res with NO verified evidence covers 0!
   let rep_audit_only = extract_document_case_coverage(
     audited_res,
@@ -1000,6 +1015,7 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
     gate_verifier=Some(gv),
     read_store=Some(rs),
     attachment_store=Some(att),
+    independent_prover_runs=[run_a],
   )
   assert_false(rep.ok)
   assert_eq(rep.covered_cases, 1)
@@ -1022,6 +1038,7 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
     gate_verifier=Some(gv),
     read_store=Some(rs),
     attachment_store=Some(att),
+    independent_prover_runs=[run_a],
   )
   assert_false(rep_ev_only_a.ok)
   assert_eq(rep_ev_only_a.covered_cases, 1)
@@ -1029,10 +1046,30 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
   assert_true(rep_ev_only_a.uncovered_cases.contains(("Row2", "case_x")))
 
   // Positive control: sealed verified evidence explicitly bound to EVERY (row_id, proof_target, cases),
-  // current tree, current source digest, real toolchain.lock digest, proof source ReadStore, and
-  // independent GateVerifier covers cleanly!
+  // current tree, current source digest, real toolchain.lock digest, proof source ReadStore,
+  // independent GateVerifier, and independent prover runs covers cleanly!
   let ev_b = mk_ev("Row1", "Mod.proofB", ["case_b"], tree, src_digest)
   let ev_r2 = mk_ev("Row2", "Mod.proofA", ["case_x"], tree, src_digest)
+  let run_b : IndependentCaseProverRun = {
+    expected_envelope_sha256: ev_b.proof_run_envelope_sha256,
+    row_id: "Row1",
+    proof_target: "Mod.proofB",
+    proof_source_path: "BorrowProofs.lean",
+    proof_source_sha256: proof_dig,
+    verified_cases: ["case_b"],
+    prover_exit_code: 0,
+    axioms_clean: true,
+  }
+  let run_r2 : IndependentCaseProverRun = {
+    expected_envelope_sha256: ev_r2.proof_run_envelope_sha256,
+    row_id: "Row2",
+    proof_target: "Mod.proofA",
+    proof_source_path: "BorrowProofs.lean",
+    proof_source_sha256: proof_dig,
+    verified_cases: ["case_x"],
+    prover_exit_code: 0,
+    axioms_clean: true,
+  }
   let rep_full = extract_document_case_coverage(
     base_res,
     verified_evidence=[ev_a, ev_b, ev_r2],
@@ -1042,6 +1079,7 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
     gate_verifier=Some(gv),
     read_store=Some(rs),
     attachment_store=Some(att),
+    independent_prover_runs=[run_a, run_b, run_r2],
   )
   assert_true(rep_full.ok)
   assert_eq(rep_full.covered_cases, 3)
@@ -1277,7 +1315,11 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
   let tc_dig = "tc:sha256:" + t08_sha256_utf8_hex("real-toolchain-lock-bytes-wb-v2")
   let synthetic_tc = "tc:sha256:" +
     t08_sha256_utf8_hex("silverfire-mars-case-audit-toolchain-v1")
-  let proof_src = "theorem proofA : 1 + 1 = 2 := rfl\n"
+  let proof_src =
+    #|namespace Mod
+    #|theorem proofA : 1 + 1 = 2 := rfl
+    #|end Mod
+    #|
   let proof_dig = t08_sha256_utf8_hex(proof_src)
   let issuers = @ev.IssuerRegistry::new()
   issuers.register_backend_lane("selune-lean4-prover")
@@ -1321,6 +1363,16 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     "2026-12-19T19:00:00Z",
     "2026-12-19T19:00:01Z",
   )
+  let run_c1_only : IndependentCaseProverRun = {
+    expected_envelope_sha256: ev_c1_only.proof_run_envelope_sha256,
+    row_id: "Row1",
+    proof_target: "Mod.proofA",
+    proof_source_path: "AuditProofs.lean",
+    proof_source_sha256: proof_dig,
+    verified_cases: ["C1"],
+    prover_exit_code: 0,
+    axioms_clean: true,
+  }
   let rep_c1_only = extract_document_case_coverage(
     audited_res,
     verified_evidence=[ev_c1_only],
@@ -1330,6 +1382,7 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     gate_verifier=Some(gv),
     read_store=Some(rs),
     attachment_store=Some(att),
+    independent_prover_runs=[run_c1_only],
   )
   assert_false(rep_c1_only.ok)
   assert_eq(rep_c1_only.covered_cases, 1)
@@ -1444,6 +1497,16 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     "1970-01-01T00:00:00Z",
     "1970-01-01T00:00:00Z",
   )
+  let run_legacy : IndependentCaseProverRun = {
+    expected_envelope_sha256: ev_legacy_constructed.proof_run_envelope_sha256,
+    row_id: "Row1",
+    proof_target: "Mod.proofA",
+    proof_source_path: "AuditProofs.lean",
+    proof_source_sha256: proof_dig,
+    verified_cases: ["C1", "C2"],
+    prover_exit_code: 0,
+    axioms_clean: true,
+  }
   let rep_legacy_unreg = extract_document_case_coverage(
     audited_res,
     verified_evidence=[ev_legacy_constructed],
@@ -1453,6 +1516,7 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     gate_verifier=Some(gv),
     read_store=Some(rs),
     attachment_store=Some(att),
+    independent_prover_runs=[run_legacy],
   )
   assert_false(rep_legacy_unreg.ok)
   assert_eq(rep_legacy_unreg.covered_cases, 0)
@@ -1476,6 +1540,7 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     gate_verifier=Some(gv_legacy),
     read_store=Some(rs),
     attachment_store=Some(att),
+    independent_prover_runs=[run_legacy],
   )
   assert_false(rep_legacy_tc.ok)
   assert_eq(rep_legacy_tc.covered_cases, 0)
@@ -1498,6 +1563,16 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     "1970-01-01T00:00:00Z",
     "1970-01-01T00:00:00Z",
   )
+  let run_epoch : IndependentCaseProverRun = {
+    expected_envelope_sha256: ev_epoch.proof_run_envelope_sha256,
+    row_id: "Row1",
+    proof_target: "Mod.proofA",
+    proof_source_path: "AuditProofs.lean",
+    proof_source_sha256: proof_dig,
+    verified_cases: ["C1", "C2"],
+    prover_exit_code: 0,
+    axioms_clean: true,
+  }
   let rep_epoch = extract_document_case_coverage(
     audited_res,
     verified_evidence=[ev_epoch],
@@ -1507,6 +1582,7 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     gate_verifier=Some(gv),
     read_store=Some(rs),
     attachment_store=Some(att),
+    independent_prover_runs=[run_epoch],
   )
   assert_false(rep_epoch.ok)
   assert_eq(rep_epoch.covered_cases, 0)
@@ -1530,6 +1606,16 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     "2026-12-19T19:00:01Z",
     per_goal_axioms=[{ goal: "Mod.proofA", axioms: ["sorryAx"] }],
   )
+  let run_sorry : IndependentCaseProverRun = {
+    expected_envelope_sha256: ev_sorry.proof_run_envelope_sha256,
+    row_id: "Row1",
+    proof_target: "Mod.proofA",
+    proof_source_path: "AuditProofs.lean",
+    proof_source_sha256: proof_dig,
+    verified_cases: ["C1", "C2"],
+    prover_exit_code: 0,
+    axioms_clean: true,
+  }
   let rep_sorry = extract_document_case_coverage(
     audited_res,
     verified_evidence=[ev_sorry],
@@ -1539,6 +1625,7 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     gate_verifier=Some(gv),
     read_store=Some(rs),
     attachment_store=Some(att),
+    independent_prover_runs=[run_sorry],
   )
   assert_false(rep_sorry.ok)
   assert_eq(rep_sorry.covered_cases, 0)
@@ -1561,6 +1648,16 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     "2026-12-19T19:00:00Z",
     "2026-12-19T19:00:01Z",
   )
+  let run_no_ps : IndependentCaseProverRun = {
+    expected_envelope_sha256: ev_no_proof_src.proof_run_envelope_sha256,
+    row_id: "Row1",
+    proof_target: "Mod.proofA",
+    proof_source_path: "AuditProofs.lean",
+    proof_source_sha256: proof_dig,
+    verified_cases: ["C1", "C2"],
+    prover_exit_code: 0,
+    axioms_clean: true,
+  }
   let rep_no_ps = extract_document_case_coverage(
     audited_res,
     verified_evidence=[ev_no_proof_src],
@@ -1570,6 +1667,7 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     gate_verifier=Some(gv),
     read_store=Some(rs),
     attachment_store=Some(att),
+    independent_prover_runs=[run_no_ps],
   )
   assert_false(rep_no_ps.ok)
   assert_eq(rep_no_ps.covered_cases, 0)
@@ -1592,12 +1690,23 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     "2026-12-19T19:00:00Z",
     "2026-12-19T19:00:01Z",
   )
+  let run_full : IndependentCaseProverRun = {
+    expected_envelope_sha256: ev_full.proof_run_envelope_sha256,
+    row_id: "Row1",
+    proof_target: "Mod.proofA",
+    proof_source_path: "AuditProofs.lean",
+    proof_source_sha256: proof_dig,
+    verified_cases: ["C1", "C2"],
+    prover_exit_code: 0,
+    axioms_clean: true,
+  }
   let rep_no_gv = extract_document_case_coverage(
     audited_res,
     verified_evidence=[ev_full],
     expected_tree_sha=cur_tree,
     expected_source_digest=src_digest,
     expected_toolchain_digest=tc_dig,
+    independent_prover_runs=[run_full],
   )
   assert_false(rep_no_gv.ok)
   assert_eq(rep_no_gv.covered_cases, 0)
@@ -1606,7 +1715,7 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
   )
 
   // 7. Positive control: exact matching current tree + real source & proof-source ReadStore
-  //    + real toolchain.lock digest + independent GateVerifier + [C1, C2] -> PASSES!
+  //    + real toolchain.lock digest + independent GateVerifier + independent prover run [C1, C2] -> PASSES!
   let rep_ok = extract_document_case_coverage(
     audited_res,
     verified_evidence=[ev_full],
@@ -1616,8 +1725,351 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     gate_verifier=Some(gv),
     read_store=Some(rs),
     attachment_store=Some(att),
+    independent_prover_runs=[run_full],
   )
   assert_true(rep_ok.ok)
   assert_eq(rep_ok.covered_cases, 2)
   assert_true(rep_ok.uncovered_cases.is_empty())
+}
+
+///|
+test "W2-11 fu2: C2 forgery, out-of-band envelope digest, independent prover run, and exact qualified declaration controls" {
+  // Unit controls for strict exact qualified declaration parser (ZERO substring / last-component!)
+  let ns_src =
+    #|namespace CaseProofs
+    #|theorem thm_c1 : (1 : Nat) + 1 = 2 := rfl
+    #|namespace Sub
+    #|theorem thm_nested : (2 : Nat) + 2 = 4 := rfl
+    #|end Sub
+    #|end CaseProofs
+    #|
+  let ns_bytes = @utf8.encode(ns_src)
+  assert_true(
+    t08_proof_source_declares_exact_qualified_target(
+      ns_bytes, "CaseProofs.lean", "CaseProofs.thm_c1",
+    ),
+  )
+  assert_true(
+    t08_proof_source_declares_exact_qualified_target(
+      ns_bytes, "CaseProofs.lean", "CaseProofs.Sub.thm_nested",
+    ),
+  )
+  // Negative control 1: bare last-component rejected!
+  assert_false(
+    t08_proof_source_declares_exact_qualified_target(
+      ns_bytes, "CaseProofs.lean", "thm_c1",
+    ),
+  )
+  assert_false(
+    t08_proof_source_declares_exact_qualified_target(
+      ns_bytes, "CaseProofs.lean", "Sub.thm_nested",
+    ),
+  )
+  // Negative control 2: bare decl in source cannot match qualified target!
+  let bare_bytes = @utf8.encode("theorem thm_c1 : (1 : Nat) + 1 = 2 := rfl\n")
+  assert_false(
+    t08_proof_source_declares_exact_qualified_target(
+      bare_bytes, "AuditProofs.lean", "CaseProofs.thm_c1",
+    ),
+  )
+  assert_false(
+    t08_proof_source_declares_exact_qualified_target(
+      bare_bytes, "CaseProofs.lean", "CaseProofs.thm_c1",
+    ),
+  )
+  // Negative control 3: wrong namespace rejected!
+  let wrong_ns_bytes = @utf8.encode(
+    "namespace WrongMod\ntheorem thm_c1 : (1 : Nat) + 1 = 2 := rfl\nend WrongMod\n",
+  )
+  assert_false(
+    t08_proof_source_declares_exact_qualified_target(
+      wrong_ns_bytes, "CaseProofs.lean", "CaseProofs.thm_c1",
+    ),
+  )
+  // Negative control 4: comment & string literal mentions rejected!
+  let comment_bytes = @utf8.encode(
+    "-- namespace CaseProofs\n-- theorem CaseProofs.thm_c1 : True := trivial\n/- namespace CaseProofs\ntheorem thm_c1 : True := trivial\nend CaseProofs -/\ndef note := \"theorem CaseProofs.thm_c1 : True := trivial\"\n",
+  )
+  assert_false(
+    t08_proof_source_declares_exact_qualified_target(
+      comment_bytes, "CaseProofs.lean", "CaseProofs.thm_c1",
+    ),
+  )
+  // Negative control 5: substring match rejected!
+  let substr_bytes = @utf8.encode(
+    "namespace CaseProofs\ntheorem other_thm_c1 : True := trivial\ntheorem thm_c1_extra : True := trivial\nend CaseProofs\n",
+  )
+  assert_false(
+    t08_proof_source_declares_exact_qualified_target(
+      substr_bytes, "CaseProofs.lean", "CaseProofs.thm_c1",
+    ),
+  )
+  // Negative control 6: axiom declaration explicitly rejected!
+  let axiom_bytes = @utf8.encode(
+    "namespace CaseProofs\naxiom thm_c1 : True\nend CaseProofs\n",
+  )
+  assert_false(
+    t08_proof_source_declares_exact_qualified_target(
+      axiom_bytes, "CaseProofs.lean", "CaseProofs.thm_c1",
+    ),
+  )
+  // Negative control 7: private theorem & closed namespace rejected!
+  let priv_bytes = @utf8.encode(
+    "namespace CaseProofs\nprivate theorem thm_c1 : True := trivial\nend CaseProofs\n",
+  )
+  assert_false(
+    t08_proof_source_declares_exact_qualified_target(
+      priv_bytes, "CaseProofs.lean", "CaseProofs.thm_c1",
+    ),
+  )
+  let closed_ns_bytes = @utf8.encode(
+    "namespace CaseProofs\nend CaseProofs\ntheorem thm_c1 : True := trivial\n",
+  )
+  assert_false(
+    t08_proof_source_declares_exact_qualified_target(
+      closed_ns_bytes, "CaseProofs.lean", "CaseProofs.thm_c1",
+    ),
+  )
+  // MoonBit .mbt exact declaration positive & negative controls
+  let mbt_bytes = @utf8.encode(
+    "// pub fn fake_fn() -> Bool { true }\npub fn thm_mbt() -> Bool { true }\n",
+  )
+  assert_true(
+    t08_proof_source_declares_exact_qualified_target(
+      mbt_bytes, "CaseProofs.mbt", "CaseProofs.thm_mbt",
+    ),
+  )
+  assert_false(
+    t08_proof_source_declares_exact_qualified_target(
+      mbt_bytes, "CaseProofs.mbt", "WrongMod.thm_mbt",
+    ),
+  )
+  assert_false(
+    t08_proof_source_declares_exact_qualified_target(
+      mbt_bytes, "CaseProofs.mbt", "CaseProofs.fake_fn",
+    ),
+  )
+
+  // End-to-end checker fixture controls (Astra C2 forgery, envelope mismatch, missing run,
+  // prover exit != 0, axioms_clean = false, exact target mismatch)
+  let src =
+    #|mars 1.0
+    #|module AuditFallbackTest version 1.0.0
+    #|requirement Row1:
+    #|  status open
+    #|  scope model
+    #|  priority MUST
+    #|  x-case.name "C1"
+    #|  x-case.name "C2"
+    #|  x-case.proof "CaseProofs.thm_c1:C1,C2"
+    #|  THE `row1` SHALL PROVE "Two-case row claiming both C1 and C2 on C1-only thm_c1."
+    #|end
+  let doc = @syntax.parse_mars("audit_fallback.mars", src)
+  let src_digest = t08_sha256_utf8_hex(src)
+  let cur_tree = t08_wb_tree40("b")
+  let base_res = check_document(doc, CheckContext::empty())
+  let tc_dig = "tc:sha256:" + t08_sha256_utf8_hex("real-toolchain-lock-bytes-wb-v2")
+  let proof_dig = t08_sha256_utf8_hex(ns_src)
+  let issuers = @ev.IssuerRegistry::new()
+  issuers.register_backend_lane("selune-lean4-prover")
+  let trust_cat = @ev.TrustCatalog::new(
+    catalog_name="wb-strict-zero-axiom",
+    catalog_sha256=t08_sha256_utf8_hex("wb-strict-zero-axiom"),
+  )
+  let gv = @ev.GateVerifier::new(issuers~, trust_catalog=trust_cat)
+  let rs = @ev.ReadStore::new()
+  ignore(rs.store_utf8(path="audit_fallback.mars", src))
+  ignore(rs.store_utf8(path="CaseProofs.lean", ns_src))
+  let att = @ev.AttachmentStore::new()
+
+  let ev_forged_c2 = wb_t08_make_gate_evidence(
+    "Row1",
+    "CaseProofs.thm_c1",
+    ["C1", "C2"],
+    cur_tree,
+    "audit_fallback.mars",
+    src_digest,
+    "CaseProofs.lean",
+    proof_dig,
+    tc_dig,
+    "selune-lean4-prover",
+    "2026-12-19T19:00:00Z",
+    "2026-12-19T19:00:01Z",
+  )
+
+  // A. Missing IndependentCaseProverRun -> fail-closed 0/2 with W2-11[missing-independent-prover-run]!
+  let rep_no_run = extract_document_case_coverage(
+    base_res,
+    verified_evidence=[ev_forged_c2],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
+  )
+  assert_false(rep_no_run.ok)
+  assert_eq(rep_no_run.covered_cases, 0)
+  assert_true(
+    rep_no_run.rejected_claims
+      .join(" ")
+      .contains("W2-11[missing-independent-prover-run]"),
+  )
+
+  // B. Out-of-band envelope digest mismatch -> rejected by GateVerifier with W2-11[envelope-digest-mismatch]!
+  let wrong_env = t08_sha256_utf8_hex("different-out-of-band-envelope")
+  let run_wrong_env : IndependentCaseProverRun = {
+    expected_envelope_sha256: wrong_env,
+    row_id: "Row1",
+    proof_target: "CaseProofs.thm_c1",
+    proof_source_path: "CaseProofs.lean",
+    proof_source_sha256: proof_dig,
+    verified_cases: ["C1", "C2"],
+    prover_exit_code: 0,
+    axioms_clean: true,
+  }
+  let rep_wrong_env = extract_document_case_coverage(
+    base_res,
+    verified_evidence=[ev_forged_c2],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
+    independent_prover_runs=[run_wrong_env],
+  )
+  assert_false(rep_wrong_env.ok)
+  assert_eq(rep_wrong_env.covered_cases, 0)
+  assert_true(
+    rep_wrong_env.rejected_claims
+      .join(" ")
+      .contains("W2-11[envelope-digest-mismatch]"),
+  )
+
+  // C. Astra's C2 forgery: submitted record claims ["C1", "C2"] in BOTH named_cases and
+  //    x-case-verified-cases with valid out-of-band envelope & timestamps, while independent
+  //    prover run only established ["C1"] -> C2 REJECTED with W2-11[unverified-case-claim],
+  //    leaving C2 uncovered (1/2, ok=false)!
+  let run_c1_only : IndependentCaseProverRun = {
+    expected_envelope_sha256: ev_forged_c2.proof_run_envelope_sha256,
+    row_id: "Row1",
+    proof_target: "CaseProofs.thm_c1",
+    proof_source_path: "CaseProofs.lean",
+    proof_source_sha256: proof_dig,
+    verified_cases: ["C1"],
+    prover_exit_code: 0,
+    axioms_clean: true,
+  }
+  let rep_forged_c2 = extract_document_case_coverage(
+    base_res,
+    verified_evidence=[ev_forged_c2],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
+    independent_prover_runs=[run_c1_only],
+  )
+  assert_false(rep_forged_c2.ok)
+  assert_eq(rep_forged_c2.covered_cases, 1)
+  assert_eq(rep_forged_c2.total_cases, 2)
+  assert_true(rep_forged_c2.uncovered_cases.contains(("Row1", "C2")))
+  assert_true(
+    rep_forged_c2.rejected_claims
+      .join(" ")
+      .contains("W2-11[unverified-case-claim]"),
+  )
+
+  // D. Independent prover run with exit_code != 0 or axioms_clean = false -> REJECTED 0/2!
+  let run_bad_rc : IndependentCaseProverRun = { ..run_c1_only, prover_exit_code: 1, verified_cases: ["C1", "C2"] }
+  let rep_bad_rc = extract_document_case_coverage(
+    base_res,
+    verified_evidence=[ev_forged_c2],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
+    independent_prover_runs=[run_bad_rc],
+  )
+  assert_false(rep_bad_rc.ok)
+  assert_eq(rep_bad_rc.covered_cases, 0)
+  assert_true(
+    rep_bad_rc.rejected_claims
+      .join(" ")
+      .contains("W2-11[missing-independent-prover-run]"),
+  )
+
+  let run_dirty_ax : IndependentCaseProverRun = { ..run_c1_only, axioms_clean: false, verified_cases: ["C1", "C2"] }
+  let rep_dirty_ax = extract_document_case_coverage(
+    base_res,
+    verified_evidence=[ev_forged_c2],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
+    independent_prover_runs=[run_dirty_ax],
+  )
+  assert_false(rep_dirty_ax.ok)
+  assert_eq(rep_dirty_ax.covered_cases, 0)
+  assert_true(
+    rep_dirty_ax.rejected_claims
+      .join(" ")
+      .contains("trust-catalog-rejected"),
+  )
+
+  // E. Exact target negative control through extract_document_case_coverage:
+  //    source with axiom thm_c1 or wrong namespace -> W2-11[proof-target-not-in-source]!
+  let ax_src = "namespace CaseProofs\naxiom thm_c1 : True\nend CaseProofs\n"
+  let ax_dig = t08_sha256_utf8_hex(ax_src)
+  let rs_ax = @ev.ReadStore::new()
+  ignore(rs_ax.store_utf8(path="audit_fallback.mars", src))
+  ignore(rs_ax.store_utf8(path="CaseProofs.lean", ax_src))
+  let ev_ax = wb_t08_make_gate_evidence(
+    "Row1",
+    "CaseProofs.thm_c1",
+    ["C1", "C2"],
+    cur_tree,
+    "audit_fallback.mars",
+    src_digest,
+    "CaseProofs.lean",
+    ax_dig,
+    tc_dig,
+    "selune-lean4-prover",
+    "2026-12-19T19:00:00Z",
+    "2026-12-19T19:00:01Z",
+  )
+  let run_ax : IndependentCaseProverRun = {
+    expected_envelope_sha256: ev_ax.proof_run_envelope_sha256,
+    row_id: "Row1",
+    proof_target: "CaseProofs.thm_c1",
+    proof_source_path: "CaseProofs.lean",
+    proof_source_sha256: ax_dig,
+    verified_cases: ["C1", "C2"],
+    prover_exit_code: 0,
+    axioms_clean: true,
+  }
+  let rep_ax = extract_document_case_coverage(
+    base_res,
+    verified_evidence=[ev_ax],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs_ax),
+    attachment_store=Some(att),
+    independent_prover_runs=[run_ax],
+  )
+  assert_false(rep_ax.ok)
+  assert_eq(rep_ax.covered_cases, 0)
+  assert_true(
+    rep_ax.rejected_claims
+      .join(" ")
+      .contains("W2-11[proof-target-not-in-source]"),
+  )
 }

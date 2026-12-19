@@ -213,7 +213,7 @@ pub fn evidence_verdict_to_code(EvidenceVerdict) -> Int32
 
 pub fn expected_frozen_build_targets(String, String) -> Array[String]
 
-pub fn extract_document_case_coverage(CheckResult, verified_evidence? : Array[VerifiedCaseProofEvidence], expected_tree_sha? : String, expected_source_digest? : String, expected_toolchain_digest? : String, gate_verifier? : @agentic_evidence.GateVerifier?, read_store? : @agentic_evidence.ReadStore?, attachment_store? : @agentic_evidence.AttachmentStore?) -> CaseCoverageReport
+pub fn extract_document_case_coverage(CheckResult, verified_evidence? : Array[VerifiedCaseProofEvidence], expected_tree_sha? : String, expected_source_digest? : String, expected_toolchain_digest? : String, gate_verifier? : @agentic_evidence.GateVerifier?, read_store? : @agentic_evidence.ReadStore?, attachment_store? : @agentic_evidence.AttachmentStore?, independent_prover_runs? : Array[IndependentCaseProverRun]) -> CaseCoverageReport
 
 pub fn extract_evidence_receipt_paths(@syntax.Block) -> Array[String]
 
@@ -1046,6 +1046,18 @@ pub(all) struct ImportedModule {
   declared_path : String
   sha256 : String
   doc : @syntax.MarsDocument
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IndependentCaseProverRun {
+  expected_envelope_sha256 : String
+  row_id : String
+  proof_target : String
+  proof_source_path : String
+  proof_source_sha256 : String
+  verified_cases : Array[String]
+  prover_exit_code : Int32
+  axioms_clean : Bool
 }
 
 #derive(Eq, @debug.Debug)

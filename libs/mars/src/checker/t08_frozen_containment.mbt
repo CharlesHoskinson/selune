@@ -2134,6 +2134,22 @@ pub(all) struct VerifiedCaseProofEvidence {
 }
 
 ///|
+/// Independently obtained prover-run attestation (`W2-11`).
+/// Supplied strictly out-of-band by the gate or checker's own live prover execution
+/// (NEVER copied from the submitted `VerifiedCaseProofEvidence` JSON record).
+#derive(Eq, @debug.Debug)
+pub(all) struct IndependentCaseProverRun {
+  expected_envelope_sha256 : String
+  row_id : String
+  proof_target : String
+  proof_source_path : String
+  proof_source_sha256 : String
+  verified_cases : Array[String]
+  prover_exit_code : Int
+  axioms_clean : Bool
+}
+
+///|
 fn t08_is_synthetic_case_toolchain_digest(tc : String) -> Bool {
   let trimmed = tc.trim().to_owned()
   let legacy_hex = t08_sha256_utf8_hex("silverfire-mars-case-audit-toolchain-v1")
@@ -2258,31 +2274,596 @@ fn t08_is_proof_source_path(path : String) -> Bool {
 }
 
 ///|
-fn t08_proof_source_mentions_target(
-  src_bytes : Bytes,
-  proof_target : String,
-) -> Bool {
-  let target = proof_target.trim().to_owned()
-  if target == "" {
-    return false
+fn t08_is_ident_start_cu(cu : Int) -> Bool {
+  (cu >= 0x41 && cu <= 0x5A) ||
+  (cu >= 0x61 && cu <= 0x7A) ||
+  cu == 0x5F ||
+  cu >= 0x80
+}
+
+///|
+fn t08_is_lean_ident_cont_cu(cu : Int) -> Bool {
+  t08_is_ident_start_cu(cu) ||
+  (cu >= 0x30 && cu <= 0x39) ||
+  cu == 0x27 ||
+  cu == 0x3F ||
+  cu == 0x21
+}
+
+///|
+fn t08_is_mbt_ident_cont_cu(cu : Int) -> Bool {
+  t08_is_ident_start_cu(cu) || (cu >= 0x30 && cu <= 0x39)
+}
+
+///|
+fn t08_is_space_cu(cu : Int) -> Bool {
+  cu == 0x20 || cu == 0x09 || cu == 0x0D
+}
+
+///|
+fn t08_trim_left_spaces(s : String) -> String {
+  let mut i = 0
+  let n = s.length()
+  while i < n && t08_is_space_cu(s.code_unit_at(i).to_int()) {
+    i = i + 1
   }
-  let txt = @utf8.decode_lossy(src_bytes)
-  if txt.contains(target) {
-    return true
+  if i == 0 {
+    s
+  } else {
+    s[i:].to_owned()
+  }
+}
+
+///|
+fn t08_path_module_stem(path : String) -> String {
+  let trimmed = path.trim().to_owned()
+  let mut last_sep = -1
+  for i = 0; i < trimmed.length(); i = i + 1 {
+    let cu = trimmed.code_unit_at(i).to_int()
+    if cu == 0x2F || cu == 0x5C {
+      last_sep = i
+    }
+  }
+  let base = if last_sep >= 0 && last_sep + 1 < trimmed.length() {
+    trimmed[last_sep + 1:].to_owned()
+  } else {
+    trimmed
   }
   let mut last_dot = -1
-  for i = 0; i < target.length(); i = i + 1 {
-    if target.code_unit_at(i).to_int() == 0x2E {
+  for i = 0; i < base.length(); i = i + 1 {
+    if base.code_unit_at(i).to_int() == 0x2E {
       last_dot = i
     }
   }
-  if last_dot >= 0 && last_dot + 1 < target.length() {
-    let tail = target[last_dot + 1:].to_owned()
-    if tail.length() > 0 && txt.contains(tail) {
-      return true
+  if last_dot > 0 {
+    base[:last_dot].to_owned()
+  } else {
+    base
+  }
+}
+
+///|
+/// Strip line comments, (nested) block comments, and string literals while
+/// preserving newline boundaries so declarations cannot be forged inside
+/// comments or strings (`W2-11`).
+fn t08_strip_comments_and_strings(
+  txt : String,
+  is_lean~ : Bool,
+  is_mbt~ : Bool,
+) -> String {
+  let n = txt.length()
+  let sb = StringBuilder(capacity=n)
+  let mut i = 0
+  let mut run_start = 0
+  let mut line_non_ws = false
+  while i < n {
+    let c0 = txt.code_unit_at(i).to_int()
+    let c1 = if i + 1 < n { txt.code_unit_at(i + 1).to_int() } else { -1 }
+    if c0 == 0x0A {
+      line_non_ws = false
+      i = i + 1
+      continue
+    }
+    // Lean nested block comment /- ... -/
+    if is_lean && c0 == 0x2F && c1 == 0x2D {
+      if i > run_start {
+        sb.write_string(txt[run_start:i].to_owned())
+      }
+      sb.write_char(' ')
+      let mut depth = 1
+      i = i + 2
+      while i < n && depth > 0 {
+        let a = txt.code_unit_at(i).to_int()
+        let b = if i + 1 < n { txt.code_unit_at(i + 1).to_int() } else { -1 }
+        if a == 0x2F && b == 0x2D {
+          depth = depth + 1
+          i = i + 2
+        } else if a == 0x2D && b == 0x2F {
+          depth = depth - 1
+          i = i + 2
+        } else if a == 0x0A {
+          sb.write_char('\n')
+          line_non_ws = false
+          i = i + 1
+        } else {
+          i = i + 1
+        }
+      }
+      sb.write_char(' ')
+      run_start = i
+      continue
+    }
+    // Line comments: `--` for Lean / non-mbt, `//` for mbt / non-lean
+    if (is_lean && c0 == 0x2D && c1 == 0x2D) ||
+      (!is_lean && c0 == 0x2F && c1 == 0x2F) ||
+      (!is_lean && !is_mbt && c0 == 0x2D && c1 == 0x2D) {
+      if i > run_start {
+        sb.write_string(txt[run_start:i].to_owned())
+      }
+      sb.write_char(' ')
+      i = i + 2
+      while i < n && txt.code_unit_at(i).to_int() != 0x0A {
+        i = i + 1
+      }
+      run_start = i
+      continue
+    }
+    // MoonBit raw multiline string line `#|...`
+    if is_mbt && !line_non_ws && c0 == 0x23 && c1 == 0x7C {
+      if i > run_start {
+        sb.write_string(txt[run_start:i].to_owned())
+      }
+      sb.write_char(' ')
+      i = i + 2
+      while i < n && txt.code_unit_at(i).to_int() != 0x0A {
+        i = i + 1
+      }
+      run_start = i
+      continue
+    }
+    // C-style block comment /* ... */ for non-Lean sources
+    if !is_lean && c0 == 0x2F && c1 == 0x2A {
+      if i > run_start {
+        sb.write_string(txt[run_start:i].to_owned())
+      }
+      sb.write_char(' ')
+      i = i + 2
+      while i < n {
+        let a = txt.code_unit_at(i).to_int()
+        let b = if i + 1 < n { txt.code_unit_at(i + 1).to_int() } else { -1 }
+        if a == 0x2A && b == 0x2F {
+          i = i + 2
+          break
+        } else if a == 0x0A {
+          sb.write_char('\n')
+          line_non_ws = false
+          i = i + 1
+        } else {
+          i = i + 1
+        }
+      }
+      sb.write_char(' ')
+      run_start = i
+      continue
+    }
+    // ML-style nested block comment (* ... *) for .ec/.why/.mlw
+    if !is_lean && !is_mbt && c0 == 0x28 && c1 == 0x2A {
+      if i > run_start {
+        sb.write_string(txt[run_start:i].to_owned())
+      }
+      sb.write_char(' ')
+      let mut depth = 1
+      i = i + 2
+      while i < n && depth > 0 {
+        let a = txt.code_unit_at(i).to_int()
+        let b = if i + 1 < n { txt.code_unit_at(i + 1).to_int() } else { -1 }
+        if a == 0x28 && b == 0x2A {
+          depth = depth + 1
+          i = i + 2
+        } else if a == 0x2A && b == 0x29 {
+          depth = depth - 1
+          i = i + 2
+        } else if a == 0x0A {
+          sb.write_char('\n')
+          line_non_ws = false
+          i = i + 1
+        } else {
+          i = i + 1
+        }
+      }
+      sb.write_char(' ')
+      run_start = i
+      continue
+    }
+    // Double-quoted string literal "..."
+    if c0 == 0x22 {
+      if i > run_start {
+        sb.write_string(txt[run_start:i].to_owned())
+      }
+      sb.write_char(' ')
+      i = i + 1
+      while i < n {
+        let a = txt.code_unit_at(i).to_int()
+        if a == 0x5C && i + 1 < n {
+          if txt.code_unit_at(i + 1).to_int() == 0x0A {
+            sb.write_char('\n')
+            line_non_ws = false
+          }
+          i = i + 2
+        } else if a == 0x22 {
+          i = i + 1
+          break
+        } else if a == 0x0A {
+          sb.write_char('\n')
+          line_non_ws = false
+          i = i + 1
+        } else {
+          i = i + 1
+        }
+      }
+      sb.write_char(' ')
+      run_start = i
+      continue
+    }
+    if !t08_is_space_cu(c0) {
+      line_non_ws = true
+    }
+    i = i + 1
+  }
+  if run_start < n {
+    sb.write_string(txt[run_start:n].to_owned())
+  }
+  sb.to_string()
+}
+
+///|
+fn t08_read_word_token(line : String) -> (String, String) {
+  let s = t08_trim_left_spaces(line)
+  let n = s.length()
+  if n == 0 || !t08_is_ident_start_cu(s.code_unit_at(0).to_int()) {
+    return ("", s)
+  }
+  let mut i = 1
+  while i < n && t08_is_mbt_ident_cont_cu(s.code_unit_at(i).to_int()) {
+    i = i + 1
+  }
+  if i < n && !t08_is_space_cu(s.code_unit_at(i).to_int()) {
+    let next_cu = s.code_unit_at(i).to_int()
+    if next_cu != 0x28 && next_cu != 0x5B && next_cu != 0x7B && next_cu != 0x3A {
+      return ("", s)
     }
   }
-  false
+  (s[:i].to_owned(), t08_trim_left_spaces(s[i:].to_owned()))
+}
+
+///|
+fn t08_read_lean_qual_ident(line : String) -> (String, String) {
+  let s = t08_trim_left_spaces(line)
+  let n = s.length()
+  if n == 0 || !t08_is_ident_start_cu(s.code_unit_at(0).to_int()) {
+    return ("", s)
+  }
+  let mut i = 1
+  while i < n {
+    let cu = s.code_unit_at(i).to_int()
+    if t08_is_lean_ident_cont_cu(cu) {
+      i = i + 1
+    } else if cu == 0x2E &&
+      i + 1 < n &&
+      t08_is_ident_start_cu(s.code_unit_at(i + 1).to_int()) {
+      i = i + 2
+    } else {
+      break
+    }
+  }
+  if i < n {
+    let boundary = s.code_unit_at(i).to_int()
+    let valid_boundary = t08_is_space_cu(boundary) ||
+      boundary == 0x3A ||
+      boundary == 0x28 ||
+      boundary == 0x7B ||
+      boundary == 0x5B ||
+      boundary == 0x2E
+    if !valid_boundary {
+      return ("", s)
+    }
+  }
+  (s[:i].to_owned(), t08_trim_left_spaces(s[i:].to_owned()))
+}
+
+///|
+fn t08_skip_lean_decl_modifiers(line : String) -> (String, Bool) {
+  let mut cur = t08_trim_left_spaces(line)
+  let mut disallowed = false
+  while cur.length() > 0 {
+    if cur.has_prefix("@[") {
+      let mut depth = 1
+      let mut j = 2
+      while j < cur.length() && depth > 0 {
+        let cu = cur.code_unit_at(j).to_int()
+        if cu == 0x5B {
+          depth = depth + 1
+        } else if cu == 0x5D {
+          depth = depth - 1
+        }
+        j = j + 1
+      }
+      if depth != 0 {
+        break
+      }
+      cur = t08_trim_left_spaces(cur[j:].to_owned())
+      continue
+    }
+    let (kw, rest) = t08_read_word_token(cur)
+    if kw == "private" || kw == "local" || kw == "unsafe" {
+      disallowed = true
+      cur = rest
+      continue
+    }
+    if kw == "protected" || kw == "noncomputable" || kw == "partial" || kw == "scoped" {
+      cur = rest
+      continue
+    }
+    break
+  }
+  (cur, disallowed)
+}
+
+///|
+fn t08_join_active_lean_namespaces(scopes : Array[(Bool, String)]) -> String {
+  let sb = StringBuilder(capacity=64)
+  let mut first = true
+  for item in scopes {
+    if item.0 && item.1 != "" {
+      if !first {
+        sb.write_char('.')
+      }
+      sb.write_string(item.1)
+      first = false
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn t08_is_valid_qualified_target(target : String) -> Bool {
+  let n = target.length()
+  if n == 0 {
+    return false
+  }
+  let mut seg_start = true
+  let mut i = 0
+  while i < n {
+    let cu = target.code_unit_at(i).to_int()
+    if cu == 0x2E {
+      if seg_start || i + 1 == n {
+        return false
+      }
+      seg_start = true
+      i = i + 1
+    } else if cu == 0x3A {
+      if seg_start || i + 2 >= n || target.code_unit_at(i + 1).to_int() != 0x3A {
+        return false
+      }
+      seg_start = true
+      i = i + 2
+    } else if seg_start {
+      if !t08_is_ident_start_cu(cu) {
+        return false
+      }
+      seg_start = false
+      i = i + 1
+    } else if t08_is_lean_ident_cont_cu(cu) {
+      i = i + 1
+    } else {
+      return false
+    }
+  }
+  !seg_start
+}
+
+///|
+/// Strict exact qualified declaration verification on trusted proof source bytes
+/// (`W2-11`): strips comments and string literals, tracks exact Lean
+/// `namespace`/`section`/`end` blocks (including nested namespaces), rejects
+/// `axiom`/`private`/`local`/`unsafe` declarations, and requires EXACT equality
+/// with `proof_target` (ZERO substring matching and ZERO bare last-component
+/// fallback!).
+fn t08_proof_source_declares_exact_qualified_target(
+  src_bytes : Bytes,
+  proof_source_path : String,
+  proof_target : String,
+) -> Bool {
+  let target = proof_target.trim().to_owned()
+  if !t08_is_valid_qualified_target(target) {
+    return false
+  }
+  let lower_path = proof_source_path.trim().to_owned().to_lower()
+  let is_lean = lower_path.has_suffix(".lean")
+  let is_mbt = lower_path.has_suffix(".mbt") || lower_path.has_suffix(".mbtp")
+  let mod_stem = t08_path_module_stem(proof_source_path)
+  let raw_txt = @utf8.decode_lossy(src_bytes)
+  let stripped = t08_strip_comments_and_strings(raw_txt, is_lean~, is_mbt~)
+  let declared_targets : Array[String] = []
+  let declared_axioms : Array[String] = []
+  if is_lean {
+    let scopes : Array[(Bool, String)] = []
+    for raw_line in stripped.split("\n") {
+      let line = t08_trim_left_spaces(raw_line.to_owned())
+      if line == "" {
+        continue
+      }
+      let (body, disallowed_mod) = t08_skip_lean_decl_modifiers(line)
+      if body == "" {
+        continue
+      }
+      let (kw, rest) = t08_read_word_token(body)
+      if kw == "namespace" {
+        let (ns_ident, _) = t08_read_lean_qual_ident(rest)
+        if ns_ident != "" {
+          for seg in ns_ident.split(".") {
+            let s = seg.to_owned()
+            if s != "" {
+              scopes.push((true, s))
+            }
+          }
+        }
+      } else if kw == "section" {
+        let (sec_ident, _) = t08_read_lean_qual_ident(rest)
+        scopes.push((false, sec_ident))
+      } else if kw == "end" {
+        let (end_ident, _) = t08_read_lean_qual_ident(rest)
+        if end_ident == "" {
+          if !scopes.is_empty() {
+            ignore(scopes.pop())
+          }
+        } else {
+          let segs : Array[String] = []
+          for seg in end_ident.split(".") {
+            let s = seg.to_owned()
+            if s != "" {
+              segs.push(s)
+            }
+          }
+          let mut k = segs.length() - 1
+          while k >= 0 {
+            if !scopes.is_empty() && scopes[scopes.length() - 1].1 == segs[k] {
+              ignore(scopes.pop())
+            }
+            k = k - 1
+          }
+        }
+      } else if kw == "axiom" {
+        let (ax_id, _) = t08_read_lean_qual_ident(rest)
+        if ax_id != "" {
+          let ns_pref = t08_join_active_lean_namespaces(scopes)
+          let full_ax = if ax_id.has_prefix("_root_.") {
+            ax_id[7:].to_owned()
+          } else if ns_pref != "" {
+            ns_pref + "." + ax_id
+          } else {
+            ax_id
+          }
+          declared_axioms.push(full_ax)
+        }
+      } else if kw == "theorem" || kw == "lemma" || kw == "def" || kw == "abbrev" {
+        if disallowed_mod {
+          continue
+        }
+        let (decl_id, _) = t08_read_lean_qual_ident(rest)
+        if decl_id != "" {
+          let ns_pref = t08_join_active_lean_namespaces(scopes)
+          let full_name = if decl_id.has_prefix("_root_.") {
+            decl_id[7:].to_owned()
+          } else if ns_pref != "" {
+            ns_pref + "." + decl_id
+          } else {
+            decl_id
+          }
+          if !declared_targets.contains(full_name) {
+            declared_targets.push(full_name)
+          }
+        }
+      }
+    }
+    if declared_axioms.contains(target) {
+      return false
+    }
+    return declared_targets.contains(target)
+  }
+  if is_mbt {
+    for raw_line in stripped.split("\n") {
+      let mut cur = t08_trim_left_spaces(raw_line.to_owned())
+      if cur == "" {
+        continue
+      }
+      if cur.has_prefix("priv ") || cur.has_prefix("priv\t") {
+        continue
+      }
+      if cur.has_prefix("pub(") {
+        let mut close_idx = -1
+        for j = 4; j < cur.length(); j = j + 1 {
+          if cur.code_unit_at(j).to_int() == 0x29 {
+            close_idx = j
+            break
+          }
+        }
+        if close_idx > 0 {
+          cur = t08_trim_left_spaces(cur[close_idx + 1:].to_owned())
+        }
+      } else {
+        let (w0, r0) = t08_read_word_token(cur)
+        if w0 == "pub" {
+          cur = r0
+        }
+      }
+      let (kw, rest) = t08_read_word_token(cur)
+      if kw == "fn" {
+        let s = t08_trim_left_spaces(rest)
+        let mut end_i = 0
+        while end_i < s.length() {
+          let cu = s.code_unit_at(end_i).to_int()
+          if t08_is_mbt_ident_cont_cu(cu) || cu == 0x3A {
+            end_i = end_i + 1
+          } else {
+            break
+          }
+        }
+        if end_i > 0 {
+          let valid_b = end_i == s.length() ||
+            t08_is_space_cu(s.code_unit_at(end_i).to_int()) ||
+            s.code_unit_at(end_i).to_int() == 0x28 ||
+            s.code_unit_at(end_i).to_int() == 0x5B
+          if valid_b {
+            let fn_name = s[:end_i].to_owned()
+            if !declared_targets.contains(fn_name) {
+              declared_targets.push(fn_name)
+            }
+            if mod_stem != "" && !fn_name.contains(".") {
+              let mod_q = mod_stem + "." + fn_name
+              if !declared_targets.contains(mod_q) {
+                declared_targets.push(mod_q)
+              }
+            }
+          }
+        }
+      }
+    }
+    return declared_targets.contains(target)
+  }
+  // Other proof source languages (.qnt, .ec, .jazz, .why, .mlw): exact declaration keyword match only
+  for raw_line in stripped.split("\n") {
+    let mut cur = t08_trim_left_spaces(raw_line.to_owned())
+    if cur == "" {
+      continue
+    }
+    let (w0, r0) = t08_read_word_token(cur)
+    if w0 == "pure" || w0 == "export" || w0 == "inline" {
+      cur = r0
+    }
+    let (kw, rest) = t08_read_word_token(cur)
+    if kw == "theorem" ||
+      kw == "lemma" ||
+      kw == "def" ||
+      kw == "val" ||
+      kw == "action" ||
+      kw == "pred" ||
+      kw == "fn" {
+      let (decl_id, _) = t08_read_lean_qual_ident(rest)
+      if decl_id != "" {
+        if !declared_targets.contains(decl_id) {
+          declared_targets.push(decl_id)
+        }
+        if mod_stem != "" && !decl_id.contains(".") {
+          let mod_q = mod_stem + "." + decl_id
+          if !declared_targets.contains(mod_q) {
+            declared_targets.push(mod_q)
+          }
+        }
+      }
+    }
+  }
+  declared_targets.contains(target)
 }
 
 ///|
@@ -2346,13 +2927,51 @@ pub fn encode_verified_case_evidence_json(
 }
 
 ///|
+fn t08_select_independent_prover_run(
+  ev : VerifiedCaseProofEvidence,
+  independent_prover_runs : Array[IndependentCaseProverRun],
+) -> IndependentCaseProverRun? {
+  let cands : Array[IndependentCaseProverRun] = []
+  for r in independent_prover_runs {
+    if r.row_id == ev.row_id && r.proof_target == ev.proof_target {
+      cands.push(r)
+    }
+  }
+  if cands.is_empty() {
+    return None
+  }
+  for r in cands {
+    if dp_is_lower_hex_64(r.expected_envelope_sha256) &&
+      r.expected_envelope_sha256 == ev.proof_run_envelope_sha256 &&
+      r.prover_exit_code == 0 &&
+      r.axioms_clean {
+      return Some(r)
+    }
+  }
+  for r in cands {
+    if dp_is_lower_hex_64(r.expected_envelope_sha256) &&
+      r.expected_envelope_sha256 == ev.proof_run_envelope_sha256 {
+      return Some(r)
+    }
+  }
+  for r in cands {
+    if dp_is_lower_hex_64(r.expected_envelope_sha256) {
+      return Some(r)
+    }
+  }
+  Some(cands[0])
+}
+
+///|
 /// Verify that a `VerifiedCaseProofEvidence` carries a genuine, independently
 /// gate-verified `libs/evidence` `ReceiptV2` proof run through
-/// `GateVerifier::ingest_receipt_bytes` (`IssuerRegistry`, outer envelope SHA-256,
-/// canonical self-digest, `AttachmentStore`, `ReadStore`, `TrustCatalog`), bound to
-/// real `toolchain.lock`, live git `HEAD^{tree}`, non-epoch prover provenance,
-/// real proof-source `reads[]` bytes on disk, `(row_id, proof_target)`, and exact
-/// non-wildcard cases (`W2-11`).
+/// `GateVerifier::ingest_receipt_bytes` (`IssuerRegistry`, out-of-band outer
+/// envelope SHA-256 from `IndependentCaseProverRun`, canonical self-digest,
+/// `AttachmentStore`, `ReadStore`, `TrustCatalog`), bound to real
+/// `toolchain.lock`, live git `HEAD^{tree}`, non-epoch prover provenance,
+/// real proof-source `reads[]` bytes on disk, exact qualified declaration
+/// `(row_id, proof_target)`, and independently verified non-wildcard cases
+/// (`W2-11`).
 fn t08_verify_case_proof_run(
   ev : VerifiedCaseProofEvidence,
   expected_tree_sha : String,
@@ -2361,7 +2980,8 @@ fn t08_verify_case_proof_run(
   gate_verifier : @ev.GateVerifier,
   read_store : @ev.ReadStore,
   attachment_store : @ev.AttachmentStore,
-) -> Result[Array[String], String] {
+  independent_prover_runs : Array[IndependentCaseProverRun],
+) -> Result[(Array[String], Array[String]), String] {
   if ev.schema != Q04_EVIDENCE_SCHEMA_V2 {
     return Err("W2-11: invalid evidence schema '" + ev.schema + "'")
   }
@@ -2416,16 +3036,36 @@ fn t08_verify_case_proof_run(
       "W2-11[unverified-proof-run]: missing verified ReceiptV2 proof run or envelope digest binding",
     )
   }
+  // W2-11 fu2: Require an independently obtained prover-run attestation matching
+  // (row_id, exact qualified proof_target) with an out-of-band expected envelope
+  // SHA-256. NEVER pass `ev.proof_run_envelope_sha256` into GateVerifier!
+  let run = match
+    t08_select_independent_prover_run(ev, independent_prover_runs) {
+    Some(r) => r
+    None =>
+      return Err(
+        "W2-11[missing-independent-prover-run]: no independent prover run matches row '" +
+        ev.row_id +
+        "' and exact qualified target '" +
+        ev.proof_target +
+        "'",
+      )
+  }
+  if !dp_is_lower_hex_64(run.expected_envelope_sha256) {
+    return Err(
+      "W2-11[missing-independent-prover-run]: independent prover run missing valid expected_envelope_sha256",
+    )
+  }
   // Independent libs/evidence GateVerifier ingestion:
-  // Enforces IssuerRegistry, outer raw-bytes envelope SHA-256, canonical self-digest,
-  // AttachmentStore, ReadStore (real on-disk bytes for every reads[] entry),
-  // dual-prelude pre-payload barrier, strict payload decode, and TrustCatalog!
+  // Enforces IssuerRegistry, out-of-band outer raw-bytes envelope SHA-256 from `run`,
+  // canonical self-digest, AttachmentStore, ReadStore (real on-disk bytes for every
+  // reads[] entry), dual-prelude pre-payload barrier, strict payload decode, and TrustCatalog!
   let raw_receipt_bytes = @utf8.encode(ev.proof_run_receipt_json)
   let verified_rec = match
     gate_verifier.ingest_receipt_bytes(
       raw_receipt_bytes,
       attachment_store~,
-      expected_envelope_sha256=ev.proof_run_envelope_sha256,
+      expected_envelope_sha256=run.expected_envelope_sha256,
       read_store=Some(read_store),
     ) {
     Ok(vr) => vr
@@ -2479,6 +3119,15 @@ fn t08_verify_case_proof_run(
         detail,
       )
     }
+  }
+  if ev.proof_run_envelope_sha256 != run.expected_envelope_sha256 {
+    return Err(
+      "W2-11[envelope-digest-mismatch]: evidence proof_run_envelope_sha256 '" +
+      ev.proof_run_envelope_sha256 +
+      "' != independent expected_envelope_sha256 '" +
+      run.expected_envelope_sha256 +
+      "'",
+    )
   }
   let ev_rec = verified_rec.receipt()
   if ev_rec.receipt_sha256() != ev.proof_run_receipt_sha256 {
@@ -2650,11 +3299,15 @@ fn t08_verify_case_proof_run(
   }
   match read_store.get_raw(rec_proof_src_path) {
     Some(proof_bytes) =>
-      if !t08_proof_source_mentions_target(proof_bytes, ev.proof_target) {
+      if !t08_proof_source_declares_exact_qualified_target(
+          proof_bytes,
+          rec_proof_src_path,
+          ev.proof_target,
+        ) {
         return Err(
           "W2-11[proof-target-not-in-source]: proof source '" +
           rec_proof_src_path +
-          "' does not declare target '" +
+          "' does not declare exact qualified target '" +
           ev.proof_target +
           "'",
         )
@@ -2666,26 +3319,76 @@ fn t08_verify_case_proof_run(
         "' unavailable in ReadStore",
       )
   }
+  if run.prover_exit_code != 0 {
+    return Err(
+      "W2-11[missing-independent-prover-run]: independent prover run failed with exit code " +
+      run.prover_exit_code.to_string() +
+      " for row '" +
+      ev.row_id +
+      "' target '" +
+      ev.proof_target +
+      "'",
+    )
+  }
+  if !run.axioms_clean {
+    return Err(
+      "W2-11[missing-independent-prover-run]: independent prover run failed TrustCatalog axiom check (trust-catalog-rejected) for row '" +
+      ev.row_id +
+      "' target '" +
+      ev.proof_target +
+      "'",
+    )
+  }
+  if rec_proof_src_path != run.proof_source_path ||
+    rec_proof_src_dig != run.proof_source_sha256 {
+    return Err(
+      "W2-11[missing-independent-prover-run]: independent prover run proof source ('" +
+      run.proof_source_path +
+      "' @ '" +
+      run.proof_source_sha256 +
+      "') != receipt proof source ('" +
+      rec_proof_src_path +
+      "' @ '" +
+      rec_proof_src_dig +
+      "')",
+    )
+  }
   let verified_cases : Array[String] = []
+  let rejected_case_claims : Array[String] = []
   for cn in ev.named_cases {
     let trimmed = cn.trim().to_owned()
     if t08_is_wildcard_case_token(trimmed) {
       return Err(
-        "W2-11: wildcard case token '" + trimmed + "' forbidden in verified case evidence",
+        "W2-11: wildcard case token '" +
+        trimmed +
+        "' forbidden in verified case evidence",
       )
     }
     if !rec_cases.contains(trimmed) {
-      return Err(
+      rejected_case_claims.push(
         "W2-11[unverified-case]: case '" +
         trimmed +
         "' is not present in verified ReceiptV2 x-case-verified-cases",
       )
+      continue
+    }
+    if !run.verified_cases.contains(trimmed) {
+      rejected_case_claims.push(
+        "W2-11[unverified-case-claim]: case '" +
+        trimmed +
+        "' claimed for row '" +
+        ev.row_id +
+        "' target '" +
+        ev.proof_target +
+        "' was not verified by independent prover run",
+      )
+      continue
     }
     if !verified_cases.contains(trimmed) {
       verified_cases.push(trimmed)
     }
   }
-  Ok(verified_cases)
+  Ok((verified_cases, rejected_case_claims))
 }
 
 ///|
@@ -2837,6 +3540,7 @@ pub fn extract_document_case_coverage(
   gate_verifier? : @ev.GateVerifier? = None,
   read_store? : @ev.ReadStore? = None,
   attachment_store? : @ev.AttachmentStore? = None,
+  independent_prover_runs? : Array[IndependentCaseProverRun] = [],
 ) -> CaseCoverageReport {
   let extra_rejections : Array[String] = []
   let has_valid_current_tree = t08_is_valid_tree_oid(expected_tree_sha)
@@ -2887,11 +3591,15 @@ pub fn extract_document_case_coverage(
               gv,
               rs,
               att_store,
+              independent_prover_runs,
             ) {
-            Ok(valid_cases) => {
+            Ok((valid_cases, rejected_case_claims)) => {
               let pair_key = ev.row_id + "\u0000" + ev.proof_target
               for cn in valid_cases {
                 verified_triple_set[pair_key + "\u0000" + cn] = true
+              }
+              for rej in rejected_case_claims {
+                extra_rejections.push(rej)
               }
             }
             Err(reason) => extra_rejections.push(reason)

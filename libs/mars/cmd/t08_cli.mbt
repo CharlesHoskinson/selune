@@ -661,19 +661,30 @@ fn t08_store_disk_file_in_read_store(
   abs_path : String,
   mars_dir : String,
   repo_root : String,
-) -> Result[Unit, String] {
+  aliases? : Map[String, (String, String)]? = None,
+) -> Result[String, String] {
   let bytes = @fs.read_file_to_bytes(abs_path) catch {
     _ => return Err("W2-11: cannot read trusted input file '" + raw_arg + "'")
   }
+  let digest = @crypto.bytes_to_hex_string(@crypto.sha256(bytes))
+  let register_alias = fn(k : String) {
+    match aliases {
+      Some(m) => m[k] = (abs_path, digest)
+      None => ()
+    }
+  }
   ignore(rs.store_bytes(path=abs_path, bytes))
+  register_alias(abs_path)
   if raw_arg != "" && raw_arg != abs_path {
     ignore(rs.store_bytes(path=raw_arg, bytes))
+    register_alias(raw_arg)
   }
   let dir_pref = if mars_dir.has_suffix("/") { mars_dir } else { mars_dir + "/" }
   if abs_path.has_prefix(dir_pref) {
     let rel_dir = abs_path[dir_pref.length():].to_owned()
     if rel_dir != "" {
       ignore(rs.store_bytes(path=rel_dir, bytes))
+      register_alias(rel_dir)
     }
   }
   if repo_root != "" {
@@ -686,16 +697,17 @@ fn t08_store_disk_file_in_read_store(
       let rel_repo = abs_path[repo_pref.length():].to_owned()
       if rel_repo != "" {
         ignore(rs.store_bytes(path=rel_repo, bytes))
+        register_alias(rel_repo)
       }
     }
   }
-  Ok(())
+  Ok(digest)
 }
 
 ///|
 fn t08_load_ev_trust_catalog_json(
   path : String,
-) -> Result[@ev.TrustCatalog, String] {
+) -> Result[(@ev.TrustCatalog, Map[String, Array[String]]), String] {
   let raw = @fs.read_file_to_string(path) catch {
     _ => return Err("W2-11: cannot read --trust-catalog '" + path + "'")
   }
@@ -719,6 +731,7 @@ fn t08_load_ev_trust_catalog_json(
     _ => return Err("W2-11: --trust-catalog invalid 'catalog_sha256'")
   }
   let tc = @ev.TrustCatalog::new(catalog_name~, catalog_sha256~)
+  let allowed_by_goal : Map[String, Array[String]] = Map([])
   match m.get("entries") {
     Some(Array(arr)) =>
       for item in arr {
@@ -761,11 +774,464 @@ fn t08_load_ev_trust_catalog_json(
             )
         }
         tc.add_entry(goal~, allowed_axioms~, allowed_assumptions~)
+        allowed_by_goal[goal] = allowed_axioms
       }
     None => ()
     _ => return Err("W2-11: --trust-catalog 'entries' must be an array")
   }
-  Ok(tc)
+  Ok((tc, allowed_by_goal))
+}
+
+///|
+fn t08_cli_is_lower_hex_64(s : String) -> Bool {
+  if s.length() != 64 {
+    return false
+  }
+  for i = 0; i < 64; i = i + 1 {
+    let cu = s.code_unit_at(i).to_int()
+    let is_dig = cu >= 0x30 && cu <= 0x39
+    let is_af = cu >= 0x61 && cu <= 0x66
+    if !is_dig && !is_af {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn t08_cli_find_elan_bin() -> String {
+  let w = host_which("elan")
+  if w != "" {
+    return w
+  }
+  match @env.get_env_vars().get("HOME") {
+    Some(home) => {
+      let cand = home + "/.elan/bin/elan"
+      if (@fs.is_file(cand) catch { _ => false }) {
+        return cand
+      }
+    }
+    None => ()
+  }
+  ""
+}
+
+///|
+fn t08_cli_build_lean_argv(
+  lean_bin_override : String,
+  lean_args : Array[String],
+) -> Result[Array[String], String] {
+  let argv : Array[String] = []
+  if lean_bin_override != "" {
+    if lean_bin_override == "elan" || lean_bin_override.has_suffix("/elan") {
+      argv.push(lean_bin_override)
+      argv.push("run")
+      argv.push("leanprover/lean4:v4.36.0")
+      argv.push("lean")
+    } else {
+      argv.push(lean_bin_override)
+    }
+  } else {
+    let elan = t08_cli_find_elan_bin()
+    if elan == "" {
+      return Err(
+        "W2-11[missing-independent-prover-run]: elan binary not found on host; pass --lean-bin <path>",
+      )
+    }
+    argv.push(elan)
+    argv.push("run")
+    argv.push("leanprover/lean4:v4.36.0")
+    argv.push("lean")
+  }
+  for a in lean_args {
+    argv.push(a)
+  }
+  Ok(argv)
+}
+
+///|
+fn t08_cli_lean_module_stem(abs_path : String) -> String {
+  let mut last_sep = -1
+  for i = 0; i < abs_path.length(); i = i + 1 {
+    let cu = abs_path.code_unit_at(i).to_int()
+    if cu == 0x2F || cu == 0x5C {
+      last_sep = i
+    }
+  }
+  let base = if last_sep >= 0 && last_sep + 1 < abs_path.length() {
+    abs_path[last_sep + 1:].to_owned()
+  } else {
+    abs_path
+  }
+  if base.to_lower().has_suffix(".lean") && base.length() > 5 {
+    base[:base.length() - 5].to_owned()
+  } else {
+    ""
+  }
+}
+
+///|
+fn t08_cli_is_valid_lean_module_ident(name : String) -> Bool {
+  if name == "" {
+    return false
+  }
+  for i = 0; i < name.length(); i = i + 1 {
+    let cu = name.code_unit_at(i).to_int()
+    let is_alpha = (cu >= 0x41 && cu <= 0x5A) || (cu >= 0x61 && cu <= 0x7A)
+    let is_dig = cu >= 0x30 && cu <= 0x39
+    if i == 0 {
+      if !is_alpha && cu != 0x5F {
+        return false
+      }
+    } else if !is_alpha && !is_dig && cu != 0x5F {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn t08_cli_is_safe_lean_target(target : String) -> Bool {
+  if target == "" || target.has_prefix("-") {
+    return false
+  }
+  for i = 0; i < target.length(); i = i + 1 {
+    let cu = target.code_unit_at(i).to_int()
+    if cu <= 0x20 || cu == 0x7C || cu == 0x7F {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn t08_cli_lean_case_audit_driver_src() -> String {
+  let src =
+    #|import Lean
+    #|
+    #|open Lean
+    #|
+    #|def isSafeToken (s : String) : Bool :=
+    #|  !s.isEmpty && s.all (fun ch => ch != '\n' && ch != '\r' && ch != '|' && ch.toNat >= 32)
+    #|
+    #|def stripMData : Expr → Expr
+    #|  | .mdata _ b => stripMData b
+    #|  | e => e
+    #|
+    #|def isValidMarsCaseDef (env : Environment) (cName : Name) : Bool :=
+    #|  match env.find? cName with
+    #|  | some (.defnInfo di) =>
+    #|    match stripMData di.type, stripMData di.value with
+    #|    | .forallE _ (.const `String []) (.forallE _ (.const `String []) (.forallE _ (.sort .zero) (.sort .zero) _) _) _,
+    #|      .lam _ (.const `String []) (.lam _ (.const `String []) (.lam _ (.sort .zero) (.bvar 0) _) _) _ =>
+    #|      true
+    #|    | _, _ => false
+    #|  | _ => false
+    #|
+    #|partial def collectPositiveMarsCases (env : Environment) (e : Expr) : List (String × String) :=
+    #|  match e with
+    #|  | .mdata _ body => collectPositiveMarsCases env body
+    #|  | .forallE _ _ body _ => collectPositiveMarsCases env body
+    #|  | .letE _ _ _ body _ => collectPositiveMarsCases env body
+    #|  | _ =>
+    #|    let fn := e.getAppFn
+    #|    let args := e.getAppArgs
+    #|    match fn with
+    #|    | .const `And _ =>
+    #|      if args.size == 2 then
+    #|        collectPositiveMarsCases env args[0]! ++ collectPositiveMarsCases env args[1]!
+    #|      else []
+    #|    | .const cName _ =>
+    #|      match cName with
+    #|      | .str _ "MarsCase" =>
+    #|        if args.size == 3 && isValidMarsCaseDef env cName then
+    #|          match stripMData args[0]!, stripMData args[1]! with
+    #|          | .lit (.strVal rowId), .lit (.strVal caseName) =>
+    #|            (rowId, caseName) :: collectPositiveMarsCases env args[2]!
+    #|          | _, _ => []
+    #|        else []
+    #|      | _ => []
+    #|    | _ => []
+    #|
+    #|def parseQualifiedName (s : String) : Name :=
+    #|  (s.splitOn ".").foldl (fun acc seg => if seg.isEmpty then acc else Name.str acc seg) Name.anonymous
+    #|
+    #|def main (args : List String) : IO Unit := do
+    #|  let modStr :: targets := args
+    #|    | throw (IO.userError "usage: MarsCaseAuditDriver <module> <target>...")
+    #|  let modName := parseQualifiedName modStr
+    #|  initSearchPath (← findSysroot)
+    #|  let env ← importModules #[{ module := modName }] {} (loadExts := false) (level := .private)
+    #|  let modIdx := env.getModuleIdx? modName
+    #|  let ctx : Core.Context := { fileName := "<mars-case-audit>", fileMap := default }
+    #|  for targetStr in targets do
+    #|    if !isSafeToken targetStr then
+    #|      IO.println "MARS_TARGET_INVALID"
+    #|    else
+    #|      let targetName := parseQualifiedName targetStr
+    #|      let originOk := (env.getModuleIdxFor? targetName) == modIdx && modIdx.isSome
+    #|      match env.find? targetName with
+    #|      | some (.thmInfo ti) =>
+    #|        if !originOk then
+    #|          IO.println s!"MARS_TARGET_WRONG_MODULE={targetStr}"
+    #|        else
+    #|          IO.println s!"MARS_TARGET_OK={targetStr}"
+    #|          try
+    #|            let (axioms, _) ← Core.CoreM.toIO (Lean.collectAxioms targetName) ctx { env }
+    #|            for ax in axioms do
+    #|              IO.println s!"MARS_AXIOM={targetStr}|{ax}"
+    #|          catch _ =>
+    #|            IO.println s!"MARS_AXIOM_ERROR={targetStr}"
+    #|          let cases := collectPositiveMarsCases env ti.type
+    #|          for (r, c) in cases do
+    #|            if isSafeToken r && isSafeToken c then
+    #|              IO.println s!"MARS_VERIFIED_CASE={targetStr}|{r}|{c}"
+    #|      | some _ =>
+    #|        IO.println s!"MARS_TARGET_NOT_THM={targetStr}"
+    #|      | none =>
+    #|        IO.println s!"MARS_TARGET_MISSING={targetStr}"
+    #|
+  src
+}
+
+///|
+priv struct T08LiveLeanTargetAudit {
+  mut target_ok : Bool
+  mut prover_exit_code : Int
+  axioms : Array[String]
+  mut axiom_error : Bool
+  verified_row_cases : Array[(String, String)]
+}
+
+///|
+fn t08_cli_run_live_lean_case_audit(
+  abs_proof_src : String,
+  targets : Array[String],
+  lean_bin_override : String,
+) -> Map[String, T08LiveLeanTargetAudit] {
+  let results : Map[String, T08LiveLeanTargetAudit] = Map([])
+  let safe_targets : Array[String] = []
+  for t in targets {
+    if !results.contains(t) {
+      results[t] = {
+        target_ok: false,
+        prover_exit_code: 1,
+        axioms: [],
+        axiom_error: false,
+        verified_row_cases: [],
+      }
+      if t08_cli_is_safe_lean_target(t) {
+        safe_targets.push(t)
+      }
+    }
+  }
+  if safe_targets.is_empty() {
+    return results
+  }
+  let mod_stem = t08_cli_lean_module_stem(abs_proof_src)
+  if !t08_cli_is_valid_lean_module_ident(mod_stem) {
+    return results
+  }
+  let audit_dir = match host_mkdtemp("mars-t08-lean-audit-") {
+    Some(d) => d
+    None => return results
+  }
+  let olean_path = audit_dir + "/" + mod_stem + ".olean"
+  let src_root_dir = path_dirname(abs_proof_src)
+  let comp_argv = match
+    t08_cli_build_lean_argv(lean_bin_override, [
+      "-R", src_root_dir, "-o", olean_path, abs_proof_src,
+    ]) {
+    Ok(a) => a
+    Err(_) => {
+      host_rm_rf(audit_dir)
+      return results
+    }
+  }
+  let (comp_rc, _, _) = run_capture(
+    comp_argv,
+    audit_dir,
+    [("LEAN_PATH", audit_dir)],
+  )
+  if comp_rc != 0 {
+    for t in safe_targets {
+      match results.get(t) {
+        Some(entry) => entry.prover_exit_code = comp_rc.to_int()
+        None => ()
+      }
+    }
+    host_rm_rf(audit_dir)
+    return results
+  }
+  let driver_path = audit_dir + "/MarsCaseAuditDriver.lean"
+  let write_ok = try {
+    @fs.write_string_to_file(driver_path, t08_cli_lean_case_audit_driver_src())
+    true
+  } catch {
+    _ => false
+  }
+  if !write_ok {
+    host_rm_rf(audit_dir)
+    return results
+  }
+  let run_args : Array[String] = ["--run", driver_path, mod_stem]
+  for t in safe_targets {
+    run_args.push(t)
+  }
+  let audit_argv = match t08_cli_build_lean_argv(lean_bin_override, run_args) {
+    Ok(a) => a
+    Err(_) => {
+      host_rm_rf(audit_dir)
+      return results
+    }
+  }
+  let (audit_rc, audit_out_b, _) = run_capture(
+    audit_argv,
+    audit_dir,
+    [("LEAN_PATH", audit_dir)],
+  )
+  host_rm_rf(audit_dir)
+  if audit_rc != 0 {
+    for t in safe_targets {
+      match results.get(t) {
+        Some(entry) => entry.prover_exit_code = audit_rc.to_int()
+        None => ()
+      }
+    }
+    return results
+  }
+  let stdout_txt = @utf8.decode_lossy(audit_out_b)
+  for raw_line in stdout_txt.split("\n") {
+    let line = trim_str(raw_line.to_owned())
+    if line.has_prefix("MARS_TARGET_OK=") {
+      let t = line[15:].to_owned()
+      match results.get(t) {
+        Some(entry) => {
+          entry.target_ok = true
+          entry.prover_exit_code = 0
+        }
+        None => ()
+      }
+    } else if line.has_prefix("MARS_AXIOM_ERROR=") {
+      let t = line[17:].to_owned()
+      match results.get(t) {
+        Some(entry) => entry.axiom_error = true
+        None => ()
+      }
+    } else if line.has_prefix("MARS_AXIOM=") {
+      let payload = line[11:].to_owned()
+      let mut sep = -1
+      for i = 0; i < payload.length(); i = i + 1 {
+        if payload.code_unit_at(i).to_int() == 0x7C {
+          sep = i
+          break
+        }
+      }
+      if sep > 0 && sep + 1 < payload.length() {
+        let t = payload[:sep].to_owned()
+        let ax = payload[sep + 1:].to_owned()
+        match results.get(t) {
+          Some(entry) =>
+            if !entry.axioms.contains(ax) {
+              entry.axioms.push(ax)
+            }
+          None => ()
+        }
+      }
+    } else if line.has_prefix("MARS_VERIFIED_CASE=") {
+      let payload = line[19:].to_owned()
+      let mut sep1 = -1
+      let mut sep2 = -1
+      for i = 0; i < payload.length(); i = i + 1 {
+        if payload.code_unit_at(i).to_int() == 0x7C {
+          if sep1 < 0 {
+            sep1 = i
+          } else {
+            sep2 = i
+            break
+          }
+        }
+      }
+      if sep1 > 0 && sep2 > sep1 + 1 && sep2 + 1 < payload.length() {
+        let t = payload[:sep1].to_owned()
+        let r = payload[sep1 + 1:sep2].to_owned()
+        let c = payload[sep2 + 1:].to_owned()
+        match results.get(t) {
+          Some(entry) => entry.verified_row_cases.push((r, c))
+          None => ()
+        }
+      }
+    }
+  }
+  results
+}
+
+///|
+fn t08_cli_is_live_axioms_clean(
+  row_id : String,
+  proof_target : String,
+  audit : T08LiveLeanTargetAudit,
+  allowed_axioms_by_goal : Map[String, Array[String]],
+) -> Bool {
+  if !audit.target_ok || audit.prover_exit_code != 0 || audit.axiom_error {
+    return false
+  }
+  for ax in audit.axioms {
+    if ax == "sorryAx" ||
+      ax == "Lean.ofReduceBool" ||
+      ax == "Lean.trustCompiler" {
+      return false
+    }
+    let allowed = match allowed_axioms_by_goal.get(proof_target) {
+      Some(arr) => arr
+      None =>
+        match allowed_axioms_by_goal.get(row_id) {
+          Some(arr) => arr
+          None => []
+        }
+    }
+    if !allowed.contains(ax) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn t08_cli_extract_receipt_proof_source_hint(receipt_json : String) -> String {
+  match @ev.parse_receipt_v2_json(receipt_json) {
+    Ok(rec) => {
+      for slot in rec.extensions() {
+        if slot.key == "x-case-proof-source" {
+          match slot.value {
+            @ev.ExtString(s) => return trim_str(s)
+            _ => ()
+          }
+        }
+      }
+      ""
+    }
+    Err(_) => ""
+  }
+}
+
+///|
+fn t08_cli_pick_out_of_band_envelope(
+  idx : Int,
+  ev : @checker.VerifiedCaseProofEvidence,
+  trusted_envelopes : Array[String],
+) -> String {
+  if idx >= 0 &&
+    idx < trusted_envelopes.length() &&
+    trusted_envelopes[idx] == ev.proof_run_envelope_sha256 {
+    return trusted_envelopes[idx]
+  }
+  for h in trusted_envelopes {
+    if h == ev.proof_run_envelope_sha256 {
+      return h
+    }
+  }
+  trusted_envelopes[idx % trusted_envelopes.length()]
 }
 
 ///|
@@ -777,14 +1243,16 @@ fn t08_load_ev_trust_catalog_json(
 /// `AttachmentStore`), bound to real `toolchain.lock` SHA-256, live git
 /// `HEAD^{tree}`, exact ledger & proof-source bytes on disk, and non-epoch prover provenance.
 fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
-  let usage = "Usage: mars1 check-case-coverage <file.mars> [--tree <git-tree-oid>] [--toolchain-lock <toolchain.lock>] [--issuer <backend-lane-id>]... [--trust-catalog <catalog.json>] [--proof-source <path>]... [--attachment <path>]... [--evidence <verified_case_evidence.json>]... [--format json|text]"
+  let usage = "Usage: mars1 check-case-coverage <file.mars> [--tree <git-tree-oid>] [--toolchain-lock <toolchain.lock>] [--issuer <backend-lane-id>]... [--trust-catalog <catalog.json>] [--proof-source <path>]... [--attachment <path>]... [--expected-envelope <64-hex>]... [--trusted-receipt <receipt_v2.json>]... [--lean-bin <path>] [--evidence <verified_case_evidence.json>]... [--format json|text]"
   let mut mars_file = ""
   let mut tree_override = ""
   let mut toolchain_lock_path = ""
   let mut trust_catalog_path = ""
+  let mut lean_bin_override = ""
   let trusted_issuers : Array[String] = []
   let proof_sources : Array[String] = []
   let attachment_paths : Array[String] = []
+  let trusted_envelopes : Array[String] = []
   let evidence_paths : Array[String] = []
   let mut json_mode = false
   let mut i = 2
@@ -793,7 +1261,7 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
     if a == "--verified-proof" {
       return (
         2,
-        "W2-11: plain-text --verified-proof proof name assertion is forbidden on the production coverage gate; supply sealed --evidence <file.json> verified by independent libs/evidence GateVerifier (IssuerRegistry, TrustCatalog, toolchain.lock, ReadStore, and live prover provenance)",
+        "W2-11: plain-text --verified-proof proof name assertion is forbidden on the production coverage gate; supply sealed --evidence <file.json> with out-of-band --expected-envelope / --trusted-receipt verified by independent libs/evidence GateVerifier and live Lean 4.36.0 audit",
       )
     } else if a == "--tree" && i + 1 < args.length() {
       tree_override = trim_str(args[i + 1])
@@ -816,6 +1284,35 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--attachment" && i + 1 < args.length() {
       attachment_paths.push(args[i + 1])
+      i = i + 2
+    } else if a == "--expected-envelope" && i + 1 < args.length() {
+      let env_hex = trim_str(args[i + 1])
+      if !t08_cli_is_lower_hex_64(env_hex) {
+        return (
+          2,
+          "W2-11[missing-expected-envelope]: --expected-envelope must be a 64-char lowercase hex SHA-256 digest (got '" +
+          env_hex +
+          "')",
+        )
+      }
+      trusted_envelopes.push(env_hex)
+      i = i + 2
+    } else if a == "--trusted-receipt" && i + 1 < args.length() {
+      let tr_path = host_realpath(args[i + 1])
+      match sha256_file_hex(tr_path) {
+        Ok(h) => trusted_envelopes.push(h)
+        Err(e) =>
+          return (
+            2,
+            "W2-11[missing-expected-envelope]: cannot hash --trusted-receipt '" +
+            args[i + 1] +
+            "': " +
+            e,
+          )
+      }
+      i = i + 2
+    } else if a == "--lean-bin" && i + 1 < args.length() {
+      lean_bin_override = trim_str(args[i + 1])
       i = i + 2
     } else if a == "--evidence" && i + 1 < args.length() {
       evidence_paths.push(args[i + 1])
@@ -914,19 +1411,23 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
   for id in trusted_issuers {
     issuers.register_backend_lane(id)
   }
-  let trust_catalog = if trust_catalog_path != "" {
+  let (trust_catalog, allowed_axioms_by_goal) = if trust_catalog_path != "" {
     match t08_load_ev_trust_catalog_json(trust_catalog_path) {
-      Ok(tc) => tc
+      Ok(pair) => pair
       Err(e) => return (2, e)
     }
   } else {
-    @ev.TrustCatalog::new(
-      catalog_name="silverfire-strict-zero-axiom",
-      catalog_sha256=pr_sha256_utf8_hex("silverfire-strict-zero-axiom"),
+    (
+      @ev.TrustCatalog::new(
+        catalog_name="silverfire-strict-zero-axiom",
+        catalog_sha256=pr_sha256_utf8_hex("silverfire-strict-zero-axiom"),
+      ),
+      Map([]),
     )
   }
   let gate_verifier = @ev.GateVerifier::new(issuers~, trust_catalog~)
   let read_store = @ev.ReadStore::new()
+  let proof_source_aliases : Map[String, (String, String)] = Map([])
   match
     t08_store_disk_file_in_read_store(
       read_store, mars_file, abs_mars, mars_dir, git_repo_root,
@@ -946,7 +1447,12 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
     }
     match
       t08_store_disk_file_in_read_store(
-        read_store, ps, abs_ps, mars_dir, git_repo_root,
+        read_store,
+        ps,
+        abs_ps,
+        mars_dir,
+        git_repo_root,
+        aliases=Some(proof_source_aliases),
       ) {
       Ok(_) => ()
       Err(e) => return (2, e)
@@ -991,7 +1497,12 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
       if (@fs.is_file(abs_p) catch { _ => false }) {
         ignore(
           t08_store_disk_file_in_read_store(
-            read_store, d.target_path, abs_p, mars_dir, git_repo_root,
+            read_store,
+            d.target_path,
+            abs_p,
+            mars_dir,
+            git_repo_root,
+            aliases=Some(proof_source_aliases),
           ),
         )
       }
@@ -999,16 +1510,162 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
   }
   let (ctx, _) = build_check_context_full(mars_file, doc, false, None)
   let res = @checker.check_document(doc, ctx)
-  let rep = @checker.extract_document_case_coverage(
-    res,
-    verified_evidence~,
-    expected_tree_sha=resolved_tree,
-    expected_source_digest=actual_source_digest,
-    expected_toolchain_digest~,
-    gate_verifier=Some(gate_verifier),
-    read_store=Some(read_store),
-    attachment_store=Some(attachment_store),
-  )
+  // W2-11 fu2: Out-of-band expected envelope digest (--expected-envelope or --trusted-receipt)
+  // is MANDATORY whenever --evidence records are supplied. NEVER read expected_envelope_sha256
+  // from the submitted ev.json!
+  let rep = if !verified_evidence.is_empty() && trusted_envelopes.is_empty() {
+    let base_rep = @checker.extract_document_case_coverage(
+      res,
+      verified_evidence=[],
+      expected_tree_sha=resolved_tree,
+      expected_source_digest=actual_source_digest,
+      expected_toolchain_digest~,
+      gate_verifier=Some(gate_verifier),
+      read_store=Some(read_store),
+      attachment_store=Some(attachment_store),
+      independent_prover_runs=[],
+    )
+    let rej : Array[String] = [
+      "W2-11[missing-expected-envelope]: out-of-band --expected-envelope <64-hex> or --trusted-receipt <path> is required when verifying --evidence records",
+    ]
+    for r in base_rep.rejected_claims {
+      rej.push(r)
+    }
+    { ..base_rep, ok: false, verdict: @checker.Failed, rejected_claims: rej }
+  } else {
+    // Independently execute Lean 4.36.0 on trusted on-disk .lean proof source files
+    // referenced by the submitted evidences, extracting ConstantInfo.thmInfo,
+    // Lean.collectAxioms against TrustCatalog, and exact MarsCase kernel Expr bindings!
+    let ev_src_hints : Array[String] = []
+    let lean_targets_by_file : Map[String, Array[String]] = Map([])
+    let lean_files_order : Array[String] = []
+    for ev in verified_evidence {
+      let src_hint = t08_cli_extract_receipt_proof_source_hint(
+        ev.proof_run_receipt_json,
+      )
+      ev_src_hints.push(src_hint)
+      match proof_source_aliases.get(src_hint) {
+        Some((abs_ps, _)) =>
+          if abs_ps.to_lower().has_suffix(".lean") {
+            match lean_targets_by_file.get(abs_ps) {
+              Some(arr) =>
+                if !arr.contains(ev.proof_target) {
+                  arr.push(ev.proof_target)
+                }
+              None => {
+                lean_targets_by_file[abs_ps] = [ev.proof_target]
+                lean_files_order.push(abs_ps)
+              }
+            }
+          }
+        None => ()
+      }
+    }
+    let lean_audits_by_file : Map[String, Map[String, T08LiveLeanTargetAudit]] = Map(
+      [],
+    )
+    for abs_ps in lean_files_order {
+      match lean_targets_by_file.get(abs_ps) {
+        Some(tlist) =>
+          lean_audits_by_file[abs_ps] = t08_cli_run_live_lean_case_audit(
+            abs_ps, tlist, lean_bin_override,
+          )
+        None => ()
+      }
+    }
+    let independent_prover_runs : Array[@checker.IndependentCaseProverRun] = []
+    for idx = 0; idx < verified_evidence.length(); idx = idx + 1 {
+      let ev = verified_evidence[idx]
+      let expected_env = t08_cli_pick_out_of_band_envelope(
+        idx, ev, trusted_envelopes,
+      )
+      let src_hint = ev_src_hints[idx]
+      match proof_source_aliases.get(src_hint) {
+        Some((abs_ps, disk_sha)) =>
+          match lean_audits_by_file.get(abs_ps) {
+            Some(file_audits) =>
+              match file_audits.get(ev.proof_target) {
+                Some(audit) => {
+                  let verified_cases : Array[String] = []
+                  for pair in audit.verified_row_cases {
+                    if pair.0 == ev.row_id && !verified_cases.contains(pair.1) {
+                      verified_cases.push(pair.1)
+                    }
+                  }
+                  let axioms_clean = t08_cli_is_live_axioms_clean(
+                    ev.row_id,
+                    ev.proof_target,
+                    audit,
+                    allowed_axioms_by_goal,
+                  )
+                  let prover_exit_code = if audit.target_ok &&
+                    audit.prover_exit_code == 0 {
+                    0
+                  } else if audit.prover_exit_code != 0 {
+                    audit.prover_exit_code
+                  } else {
+                    1
+                  }
+                  independent_prover_runs.push({
+                    expected_envelope_sha256: expected_env,
+                    row_id: ev.row_id,
+                    proof_target: ev.proof_target,
+                    proof_source_path: src_hint,
+                    proof_source_sha256: disk_sha,
+                    verified_cases,
+                    prover_exit_code,
+                    axioms_clean,
+                  })
+                }
+                None =>
+                  independent_prover_runs.push({
+                    expected_envelope_sha256: expected_env,
+                    row_id: ev.row_id,
+                    proof_target: ev.proof_target,
+                    proof_source_path: src_hint,
+                    proof_source_sha256: disk_sha,
+                    verified_cases: [],
+                    prover_exit_code: 1,
+                    axioms_clean: false,
+                  })
+              }
+            None =>
+              independent_prover_runs.push({
+                expected_envelope_sha256: expected_env,
+                row_id: ev.row_id,
+                proof_target: ev.proof_target,
+                proof_source_path: src_hint,
+                proof_source_sha256: disk_sha,
+                verified_cases: [],
+                prover_exit_code: 1,
+                axioms_clean: false,
+              })
+          }
+        None =>
+          independent_prover_runs.push({
+            expected_envelope_sha256: expected_env,
+            row_id: ev.row_id,
+            proof_target: ev.proof_target,
+            proof_source_path: "",
+            proof_source_sha256: "",
+            verified_cases: [],
+            prover_exit_code: 1,
+            axioms_clean: false,
+          })
+      }
+    }
+    @checker.extract_document_case_coverage(
+      res,
+      verified_evidence~,
+      expected_tree_sha=resolved_tree,
+      expected_source_digest=actual_source_digest,
+      expected_toolchain_digest~,
+      gate_verifier=Some(gate_verifier),
+      read_store=Some(read_store),
+      attachment_store=Some(attachment_store),
+      independent_prover_runs~,
+    )
+  }
   let out = if json_mode {
     @checker.encode_case_coverage_report_json(rep)
   } else {

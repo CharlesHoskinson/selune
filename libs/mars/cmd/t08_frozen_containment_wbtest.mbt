@@ -466,7 +466,8 @@ fn wb_t08_cmd_write_case_ev(
   finished_at : String,
   command : Array[String],
   per_goal_axioms? : Array[@ev.GoalAxioms] = [],
-) -> Unit {
+  trusted_receipt_out? : String = "",
+) -> String {
   let reads : Array[@ev.ReadEntry] = [{ path: ledger_rel, sha256: ledger_sha }]
   if proof_src_rel != "" {
     reads.push({ path: proof_src_rel, sha256: proof_src_sha })
@@ -514,16 +515,22 @@ fn wb_t08_cmd_write_case_ev(
     Ok(r) => r.to_canonical_json()
     Err(_) => abort("wb ReceiptV2::create failed")
   }
+  if trusted_receipt_out != "" {
+    @fs.write_string_to_file(trusted_receipt_out, run_json) catch {
+      _ => abort("write trusted receipt failed")
+    }
+  }
   let ev = wb_t08_cmd_seal_evidence(
     row, target, cases, @checker.Proved, tree_sha, ledger_sha, run_json,
   )
   @fs.write_string_to_file(path, @checker.encode_verified_case_evidence_json(ev)) catch {
     _ => abort("write evidence failed")
   }
+  pr_sha256_utf8_hex(run_json)
 }
 
 ///|
-test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent q01_gate, real toolchain.lock, real Lean 4.36.0 prover, and rejects constructed positives" {
+test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent live Lean 4.36.0 audit, out-of-band envelope digest, exact qualified MarsCase binding, and rejects C2 forgery" {
   let elan_bin = wb_t08_cmd_find_elan()
   if elan_bin == "" {
     fail("W2-11 positive control requires real elan binary on host")
@@ -536,7 +543,7 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
     Some(d) => d
     None => fail("cannot create temp dir")
   }
-  // Create a REAL temporary git repo with real toolchain.lock and real Lean 4.36.0 proof file!
+  // Create a REAL temporary git repo with real toolchain.lock and real Lean 4.36.0 proof files!
   let repo = tmp + "/repo"
   let _ = host_mkdir_p(repo)
   assert_eq(run_capture(["git", "init", "-q", repo], "", []).0, 0)
@@ -572,13 +579,18 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
   }
   let proof_lean = repo + "/CaseProofs.lean"
   let proof_lean_src =
-    #|-- W2-11 real Lean 4.36.0 per-case proofs for RowThree
-    #|theorem thm_a : (1 : Nat) + 1 = 2 := rfl
-    #|theorem thm_b : (2 : Nat) + 2 = 4 := rfl
-    #|theorem thm_c : (3 : Nat) + 3 = 6 := rfl
-    #|#print axioms thm_a
-    #|#print axioms thm_b
-    #|#print axioms thm_c
+    #|-- W2-11 real Lean 4.36.0 per-case proofs with kernel-verified MarsCase bindings
+    #|def MarsCase (_row _case : String) (P : Prop) : Prop := P
+    #|
+    #|namespace CaseProofs
+    #|theorem thm_a : MarsCase "RowThree" "case_a" ((1 : Nat) + 1 = 2) := rfl
+    #|theorem thm_b : MarsCase "RowThree" "case_b" ((2 : Nat) + 2 = 4) := rfl
+    #|theorem thm_c : MarsCase "RowThree" "case_c" ((3 : Nat) + 3 = 6) := rfl
+    #|theorem proofA : MarsCase "R1" "C1" ((1 : Nat) + 1 = 2) := rfl
+    #|theorem cheat_imp : MarsCase "R1" "C2" False → False := id
+    #|theorem cheat_or : MarsCase "R1" "C1" ((1 : Nat) + 1 = 2) ∨ MarsCase "R1" "C2" (1 = 2) := Or.inl rfl
+    #|axiom ax_fake : MarsCase "R1" "C1" True
+    #|end CaseProofs
     #|
   @fs.write_string_to_file(proof_lean, proof_lean_src) catch {
     _ => {
@@ -586,16 +598,58 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
       fail("write CaseProofs.lean failed")
     }
   }
+  let sorry_lean = repo + "/SorryProofs.lean"
+  let sorry_lean_src =
+    #|def MarsCase (_row _case : String) (P : Prop) : Prop := P
+    #|namespace SorryProofs
+    #|theorem thm_sorry : MarsCase "R1" "C1" ((1 : Nat) = 2) := sorry
+    #|end SorryProofs
+    #|
+  @fs.write_string_to_file(sorry_lean, sorry_lean_src) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write SorryProofs.lean failed")
+    }
+  }
+  let fakedef_lean = repo + "/FakeDefProofs.lean"
+  let fakedef_lean_src =
+    #|def MarsCase (_row _case : String) (_P : Prop) : Prop := True
+    #|namespace FakeDefProofs
+    #|theorem thm_fake : MarsCase "R1" "C1" ((1 : Nat) = 2) := trivial
+    #|end FakeDefProofs
+    #|
+  @fs.write_string_to_file(fakedef_lean, fakedef_lean_src) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write FakeDefProofs.lean failed")
+    }
+  }
   let f = repo + "/cases.mars"
-  let f_src = "mars 1.0\nmodule CaseCovLedger version 1.0.0\nrequirement RowThree:\n  status open\n  scope model\n  priority MUST\n  x-case.name \"case_a\"\n  x-case.name \"case_b\"\n  x-case.name \"case_c\"\n  x-case.proof \"thm_a:case_a\"\n  x-case.proof \"thm_b:case_b\"\n  x-case.proof \"thm_c:case_c\"\n  THE `multi` SHALL PROVE \"Three-case obligation.\"\nend\n"
+  let f_src = "mars 1.0\nmodule CaseCovLedger version 1.0.0\nrequirement RowThree:\n  status open\n  scope model\n  priority MUST\n  x-case.name \"case_a\"\n  x-case.name \"case_b\"\n  x-case.name \"case_c\"\n  x-case.proof \"CaseProofs.thm_a:case_a\"\n  x-case.proof \"CaseProofs.thm_b:case_b\"\n  x-case.proof \"CaseProofs.thm_c:case_c\"\n  THE `multi` SHALL PROVE \"Three-case obligation.\"\nend\n"
   @fs.write_string_to_file(f, f_src) catch {
     _ => {
       host_rm_rf(tmp)
       fail("write cases.mars failed")
     }
   }
+  let f_c2 = repo + "/c2_forgery.mars"
+  let f_c2_src = "mars 1.0\nmodule C2ForgeryLedger version 1.0.0\nrequirement R1:\n  status open\n  scope model\n  priority MUST\n  x-case.name \"C1\"\n  x-case.name \"C2\"\n  x-case.proof \"CaseProofs.proofA:C1,C2\"\n  THE `r1` SHALL PROVE \"Two-case obligation where proofA only proves C1.\"\nend\n"
+  @fs.write_string_to_file(f_c2, f_c2_src) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write c2_forgery.mars failed")
+    }
+  }
+  let f_neg = repo + "/neg_controls.mars"
+  let f_neg_src = "mars 1.0\nmodule NegControlsLedger version 1.0.0\nrequirement R1:\n  status open\n  scope model\n  priority MUST\n  x-case.name \"C1\"\n  x-case.proof \"proofA:C1\"\n  x-case.proof \"WrongMod.proofA:C1\"\n  x-case.proof \"CaseProofs.ax_fake:C1\"\n  x-case.proof \"SorryProofs.thm_sorry:C1\"\n  x-case.proof \"FakeDefProofs.thm_fake:C1\"\n  x-case.proof \"CaseProofs.cheat_imp:C1\"\n  x-case.proof \"CaseProofs.cheat_or:C1\"\n  THE `r1` SHALL PROVE \"Single-case negative controls.\"\nend\n"
+  @fs.write_string_to_file(f_neg, f_neg_src) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write neg_controls.mars failed")
+    }
+  }
   let wf = repo + "/wildcard.mars"
-  let wf_src = "mars 1.0\nmodule WildLedger version 1.0.0\nrequirement RowAB:\n  status open\n  scope model\n  priority MUST\n  x-case.name \"A\"\n  x-case.name \"B\"\n  x-case.proof \"thm_wild:*\"\n  THE `ab` SHALL PROVE \"Two-case obligation.\"\nend\n"
+  let wf_src = "mars 1.0\nmodule WildLedger version 1.0.0\nrequirement RowAB:\n  status open\n  scope model\n  priority MUST\n  x-case.name \"A\"\n  x-case.name \"B\"\n  x-case.proof \"CaseProofs.thm_a:*\"\n  THE `ab` SHALL PROVE \"Two-case obligation.\"\nend\n"
   @fs.write_string_to_file(wf, wf_src) catch {
     _ => {
       host_rm_rf(tmp)
@@ -621,6 +675,20 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
       fail("cannot hash cases.mars: " + e)
     }
   }
+  let f_c2_sha = match sha256_file_hex(f_c2) {
+    Ok(h) => h
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail("cannot hash c2_forgery.mars: " + e)
+    }
+  }
+  let f_neg_sha = match sha256_file_hex(f_neg) {
+    Ok(h) => h
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail("cannot hash neg_controls.mars: " + e)
+    }
+  }
   let wf_sha = match sha256_file_hex(wf) {
     Ok(h) => h
     Err(e) => {
@@ -635,92 +703,92 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
       fail("cannot hash CaseProofs.lean: " + e)
     }
   }
+  let sorry_lean_sha = match sha256_file_hex(sorry_lean) {
+    Ok(h) => h
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail("cannot hash SorryProofs.lean: " + e)
+    }
+  }
+  let fakedef_lean_sha = match sha256_file_hex(fakedef_lean) {
+    Ok(h) => h
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail("cannot hash FakeDefProofs.lean: " + e)
+    }
+  }
 
-  // EXECUTE REAL LEAN 4.36.0 PROVER on CaseProofs.lean (zero axioms, real wall-clock UTC)!
   let started_at = wb_t08_cmd_utc_now()
   let prover_argv = [elan_bin, "run", "leanprover/lean4:v4.36.0", "lean", proof_lean]
-  let (lean_rc, lean_out_b, lean_err) = run_capture(prover_argv, repo, [])
   let finished_at = wb_t08_cmd_utc_now()
-  let lean_stdout = @utf8.decode_lossy(lean_out_b)
-  if lean_rc != 0 {
-    host_rm_rf(tmp)
-    fail(
-      "real Lean 4.36.0 prover failed (rc=" +
-      lean_rc.to_string() +
-      "): stdout=" +
-      lean_stdout +
-      " stderr=" +
-      lean_err,
-    )
-  }
-  assert_true(lean_stdout.contains("'thm_a' does not depend on any axioms"))
-  assert_true(lean_stdout.contains("'thm_b' does not depend on any axioms"))
-  assert_true(lean_stdout.contains("'thm_c' does not depend on any axioms"))
-
   let trusted_issuer = "selune-lean4-prover"
 
   // W2-11 Negative control 1: CLI MUST REJECT plain-text --verified-proof name assertions!
   let (rc_plain, out_plain) = exec_mars_inproc([
-    "mars1", "check-case-coverage", f, "--verified-proof", "thm_a", "--format",
-    "json",
+    "mars1", "check-case-coverage", f, "--verified-proof", "CaseProofs.thm_a",
+    "--format", "json",
   ])
   assert_true(rc_plain != 0)
   assert_true(out_plain.contains("W2-11"))
 
   // W2-11 fu REAL NEGATIVE CONTROL: old constructed self-sealed positive (synthetic literal
   // toolchain digest, epoch 1970-01-01T00:00:00Z timestamps, backend-lane:lean4, ledger-only reads[])
-  // MUST be REJECTED fail-closed EVEN WHEN ALL SEALS (receipt_sha256, envelope_sha256, evidence_sha256) AGREE!
+  // MUST be REJECTED fail-closed EVEN WHEN ALL SEALS AND OUT-OF-BAND ENVELOPES AGREE!
   let legacy_tc = "tc:sha256:" +
     pr_sha256_utf8_hex("silverfire-mars-case-audit-toolchain-v1")
   let legacy_a = tmp + "/legacy_a.json"
   let legacy_b = tmp + "/legacy_b.json"
   let legacy_c = tmp + "/legacy_c.json"
-  wb_t08_cmd_write_case_ev(
-    legacy_a, "RowThree", "thm_a", ["case_a"], tree_oid, "cases.mars", f_sha,
-    "", "", legacy_tc, "backend-lane:lean4", "1970-01-01T00:00:00Z",
-    "1970-01-01T00:00:00Z", ["lean4", "thm_a"],
+  let env_leg_a = wb_t08_cmd_write_case_ev(
+    legacy_a, "RowThree", "CaseProofs.thm_a", ["case_a"], tree_oid, "cases.mars",
+    f_sha, "", "", legacy_tc, "backend-lane:lean4", "1970-01-01T00:00:00Z",
+    "1970-01-01T00:00:00Z", ["lean4", "CaseProofs.thm_a"],
   )
-  wb_t08_cmd_write_case_ev(
-    legacy_b, "RowThree", "thm_b", ["case_b"], tree_oid, "cases.mars", f_sha,
-    "", "", legacy_tc, "backend-lane:lean4", "1970-01-01T00:00:00Z",
-    "1970-01-01T00:00:00Z", ["lean4", "thm_b"],
+  let env_leg_b = wb_t08_cmd_write_case_ev(
+    legacy_b, "RowThree", "CaseProofs.thm_b", ["case_b"], tree_oid, "cases.mars",
+    f_sha, "", "", legacy_tc, "backend-lane:lean4", "1970-01-01T00:00:00Z",
+    "1970-01-01T00:00:00Z", ["lean4", "CaseProofs.thm_b"],
   )
-  wb_t08_cmd_write_case_ev(
-    legacy_c, "RowThree", "thm_c", ["case_c"], tree_oid, "cases.mars", f_sha,
-    "", "", legacy_tc, "backend-lane:lean4", "1970-01-01T00:00:00Z",
-    "1970-01-01T00:00:00Z", ["lean4", "thm_c"],
+  let env_leg_c = wb_t08_cmd_write_case_ev(
+    legacy_c, "RowThree", "CaseProofs.thm_c", ["case_c"], tree_oid, "cases.mars",
+    f_sha, "", "", legacy_tc, "backend-lane:lean4", "1970-01-01T00:00:00Z",
+    "1970-01-01T00:00:00Z", ["lean4", "CaseProofs.thm_c"],
   )
   let (rc_leg1, out_leg1) = exec_mars_inproc([
     "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
-    "--proof-source", proof_lean, "--evidence", legacy_a, "--evidence", legacy_b,
-    "--evidence", legacy_c, "--format", "json",
+    "--proof-source", proof_lean, "--expected-envelope", env_leg_a,
+    "--expected-envelope", env_leg_b, "--expected-envelope", env_leg_c,
+    "--evidence", legacy_a, "--evidence", legacy_b, "--evidence", legacy_c,
+    "--format", "json",
   ])
   assert_true(rc_leg1 != 0)
   assert_true(out_leg1.contains("\"covered_cases\":0"))
   assert_true(out_leg1.contains("unauthorized-issuer"))
 
   // Even if caller supplies `--issuer backend-lane:lean4`, the old constructed positive MUST STILL FAIL
-  // on toolchain-digest-mismatch / synthetic-provenance / missing-proof-source-read!
+  // on toolchain-digest-mismatch!
   let (rc_leg2, out_leg2) = exec_mars_inproc([
     "mars1", "check-case-coverage", f, "--issuer", "backend-lane:lean4",
-    "--proof-source", proof_lean, "--evidence", legacy_a, "--evidence", legacy_b,
-    "--evidence", legacy_c, "--format", "json",
+    "--proof-source", proof_lean, "--expected-envelope", env_leg_a,
+    "--expected-envelope", env_leg_b, "--expected-envelope", env_leg_c,
+    "--evidence", legacy_a, "--evidence", legacy_b, "--evidence", legacy_c,
+    "--format", "json",
   ])
   assert_true(rc_leg2 != 0)
   assert_true(out_leg2.contains("\"covered_cases\":0"))
   assert_true(out_leg2.contains("toolchain-digest-mismatch"))
 
-  // Negative control: synthetic epoch 1970-01-01T00:00:00Z timestamp rejected even with registered issuer,
-  // real toolchain.lock digest, and real CaseProofs.lean ReadStore entry!
+  // Negative control: synthetic epoch 1970-01-01T00:00:00Z timestamp rejected!
   let epoch_c_p = tmp + "/epoch_c.json"
-  wb_t08_cmd_write_case_ev(
-    epoch_c_p, "RowThree", "thm_c", ["case_c"], tree_oid, "cases.mars", f_sha,
-    "CaseProofs.lean", proof_lean_sha, real_tc_digest, trusted_issuer,
-    "1970-01-01T00:00:00Z", "1970-01-01T00:00:00Z", prover_argv,
+  let env_epoch_c = wb_t08_cmd_write_case_ev(
+    epoch_c_p, "RowThree", "CaseProofs.thm_c", ["case_c"], tree_oid,
+    "cases.mars", f_sha, "CaseProofs.lean", proof_lean_sha, real_tc_digest,
+    trusted_issuer, "1970-01-01T00:00:00Z", "1970-01-01T00:00:00Z", prover_argv,
   )
   let (rc_epoch, out_epoch) = exec_mars_inproc([
     "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
-    "--proof-source", proof_lean, "--evidence", epoch_c_p, "--format", "json",
+    "--proof-source", proof_lean, "--expected-envelope", env_epoch_c,
+    "--evidence", epoch_c_p, "--format", "json",
   ])
   assert_true(rc_epoch != 0)
   assert_true(out_epoch.contains("\"covered_cases\":0"))
@@ -740,37 +808,62 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
   }
   let (rc_noenv, out_noenv) = exec_mars_inproc([
     "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
-    "--proof-source", proof_lean, "--evidence", old_no_env_p, "--format", "json",
+    "--proof-source", proof_lean, "--expected-envelope", env_leg_a,
+    "--evidence", old_no_env_p, "--format", "json",
   ])
   assert_true(rc_noenv != 0)
   assert_true(out_noenv.contains("envelope-digest-missing"))
 
-  // Write REAL prover-backed ReceiptV2 case evidences bound to real toolchain.lock, live git tree,
-  // real CaseProofs.lean & cases.mars reads[], real UTC timestamps, and trusted issuer!
+  // Write REAL prover-backed ReceiptV2 case evidences + separate trusted receipts on disk!
   let ev_a_p = tmp + "/ev_a.json"
   let ev_b_p = tmp + "/ev_b.json"
   let ev_c_p = tmp + "/ev_c.json"
-  wb_t08_cmd_write_case_ev(
-    ev_a_p, "RowThree", "thm_a", ["case_a"], tree_oid, "cases.mars", f_sha,
-    "CaseProofs.lean", proof_lean_sha, real_tc_digest, trusted_issuer,
-    started_at, finished_at, prover_argv,
+  let tr_a_p = tmp + "/tr_a.json"
+  let tr_b_p = tmp + "/tr_b.json"
+  let tr_c_p = tmp + "/tr_c.json"
+  let env_a = wb_t08_cmd_write_case_ev(
+    ev_a_p, "RowThree", "CaseProofs.thm_a", ["case_a"], tree_oid, "cases.mars",
+    f_sha, "CaseProofs.lean", proof_lean_sha, real_tc_digest, trusted_issuer,
+    started_at, finished_at, prover_argv, trusted_receipt_out=tr_a_p,
   )
-  wb_t08_cmd_write_case_ev(
-    ev_b_p, "RowThree", "thm_b", ["case_b"], tree_oid, "cases.mars", f_sha,
-    "CaseProofs.lean", proof_lean_sha, real_tc_digest, trusted_issuer,
-    started_at, finished_at, prover_argv,
+  let env_b = wb_t08_cmd_write_case_ev(
+    ev_b_p, "RowThree", "CaseProofs.thm_b", ["case_b"], tree_oid, "cases.mars",
+    f_sha, "CaseProofs.lean", proof_lean_sha, real_tc_digest, trusted_issuer,
+    started_at, finished_at, prover_argv, trusted_receipt_out=tr_b_p,
   )
-  wb_t08_cmd_write_case_ev(
-    ev_c_p, "RowThree", "thm_c", ["case_c"], tree_oid, "cases.mars", f_sha,
-    "CaseProofs.lean", proof_lean_sha, real_tc_digest, trusted_issuer,
-    started_at, finished_at, prover_argv,
+  let env_c = wb_t08_cmd_write_case_ev(
+    ev_c_p, "RowThree", "CaseProofs.thm_c", ["case_c"], tree_oid, "cases.mars",
+    f_sha, "CaseProofs.lean", proof_lean_sha, real_tc_digest, trusted_issuer,
+    started_at, finished_at, prover_argv, trusted_receipt_out=tr_c_p,
   )
+
+  // W2-11 fu2 Negative control: omitting BOTH --expected-envelope and --trusted-receipt -> REJECTED!
+  let (rc_miss_env, out_miss_env) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
+    "--proof-source", proof_lean, "--evidence", ev_a_p, "--evidence", ev_b_p,
+    "--evidence", ev_c_p, "--format", "json",
+  ])
+  assert_true(rc_miss_env != 0)
+  assert_true(out_miss_env.contains("\"covered_cases\":0"))
+  assert_true(out_miss_env.contains("W2-11[missing-expected-envelope]"))
+
+  // W2-11 fu2 Negative control: wrong out-of-band --expected-envelope -> REJECTED with envelope-digest-mismatch!
+  let wrong_env = pr_sha256_utf8_hex("wrong-out-of-band-envelope-digest")
+  let (rc_bad_env, out_bad_env) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
+    "--proof-source", proof_lean, "--expected-envelope", wrong_env,
+    "--evidence", ev_a_p, "--format", "json",
+  ])
+  assert_true(rc_bad_env != 0)
+  assert_true(out_bad_env.contains("\"covered_cases\":0"))
+  assert_true(out_bad_env.contains("W2-11[envelope-digest-mismatch]"))
 
   // Negative control: omitting `--issuer` (empty independent IssuerRegistry) rejects real evidence fail-closed!
   let (rc_noiss, out_noiss) = exec_mars_inproc([
     "mars1", "check-case-coverage", f, "--proof-source", proof_lean,
-    "--evidence", ev_a_p, "--evidence", ev_b_p, "--evidence", ev_c_p,
-    "--format", "json",
+    "--expected-envelope", env_a, "--expected-envelope", env_b,
+    "--expected-envelope", env_c, "--evidence", ev_a_p, "--evidence", ev_b_p,
+    "--evidence", ev_c_p, "--format", "json",
   ])
   assert_true(rc_noiss != 0)
   assert_true(out_noiss.contains("\"covered_cases\":0"))
@@ -779,8 +872,9 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
   // Negative control: omitting `--proof-source` (missing CaseProofs.lean from ReadStore) rejects fail-closed!
   let (rc_nops, out_nops) = exec_mars_inproc([
     "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
-    "--evidence", ev_a_p, "--evidence", ev_b_p, "--evidence", ev_c_p,
-    "--format", "json",
+    "--expected-envelope", env_a, "--expected-envelope", env_b,
+    "--expected-envelope", env_c, "--evidence", ev_a_p, "--evidence", ev_b_p,
+    "--evidence", ev_c_p, "--format", "json",
   ])
   assert_true(rc_nops != 0)
   assert_true(out_nops.contains("\"covered_cases\":0"))
@@ -788,25 +882,31 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
 
   // Negative control: undeclared axiom `sorryAx` rejected by independent TrustCatalog inside GateVerifier!
   let ev_sorry_p = tmp + "/ev_sorry.json"
-  wb_t08_cmd_write_case_ev(
-    ev_sorry_p, "RowThree", "thm_c", ["case_c"], tree_oid, "cases.mars", f_sha,
-    "CaseProofs.lean", proof_lean_sha, real_tc_digest, trusted_issuer,
-    started_at, finished_at, prover_argv,
-    per_goal_axioms=[{ goal: "thm_c", axioms: ["sorryAx"] }],
+  let env_sorry = wb_t08_cmd_write_case_ev(
+    ev_sorry_p, "RowThree", "CaseProofs.thm_c", ["case_c"], tree_oid,
+    "cases.mars", f_sha, "CaseProofs.lean", proof_lean_sha, real_tc_digest,
+    trusted_issuer, started_at, finished_at, prover_argv,
+    per_goal_axioms=[{ goal: "CaseProofs.thm_c", axioms: ["sorryAx"] }],
   )
   let (rc_sorry, out_sorry) = exec_mars_inproc([
     "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
-    "--proof-source", proof_lean, "--evidence", ev_a_p, "--evidence", ev_b_p,
-    "--evidence", ev_sorry_p, "--format", "json",
+    "--proof-source", proof_lean, "--expected-envelope", env_a,
+    "--expected-envelope", env_b, "--expected-envelope", env_sorry,
+    "--evidence", ev_a_p, "--evidence", ev_b_p, "--evidence", ev_sorry_p,
+    "--format", "json",
   ])
   assert_true(rc_sorry != 0)
-  assert_true(out_sorry.contains("\"covered_cases\":2"))
+  if !out_sorry.contains("\"covered_cases\":2") {
+    host_rm_rf(tmp)
+    fail("out_sorry=" + out_sorry)
+  }
   assert_true(out_sorry.contains("trust-catalog-rejected"))
 
   // Only 2 of 3 verified evidences provided -> 2/3 covered, case_c remains open, rc=1
   let (rc_part, out_part) = exec_mars_inproc([
     "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
-    "--proof-source", proof_lean, "--evidence", ev_a_p, "--evidence", ev_b_p,
+    "--proof-source", proof_lean, "--expected-envelope", env_a,
+    "--expected-envelope", env_b, "--evidence", ev_a_p, "--evidence", ev_b_p,
     "--format", "json",
   ])
   assert_true(rc_part != 0)
@@ -814,19 +914,172 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
   assert_true(out_part.contains("\"total_cases\":3"))
   assert_true(out_part.contains("\"case_name\":\"case_c\""))
 
-  // REAL POSITIVE CONTROL: all 3 real Lean 4.36.0 prover-backed evidences matching live git tree,
-  // real toolchain.lock SHA-256, real CaseProofs.lean + cases.mars ReadStore, and registered issuer -> 3/3 ok=true, rc=0!
+  // REAL POSITIVE CONTROL 1 (--expected-envelope): mars1 check-case-coverage executes live Lean 4.36.0
+  // on CaseProofs.lean, verifies ConstantInfo.thmInfo + 0 axioms + exact MarsCase kernel Expr bindings
+  // for all 3 theorems -> 3/3 ok=true, rc=0!
   let (rc_full, out_full) = exec_mars_inproc([
     "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
-    "--proof-source", proof_lean, "--evidence", ev_a_p, "--evidence", ev_b_p,
-    "--evidence", ev_c_p, "--format", "json",
+    "--proof-source", proof_lean, "--expected-envelope", env_a,
+    "--expected-envelope", env_b, "--expected-envelope", env_c,
+    "--evidence", ev_a_p, "--evidence", ev_b_p, "--evidence", ev_c_p,
+    "--format", "json",
   ])
   if rc_full != 0 {
     host_rm_rf(tmp)
-    fail("expected 3/3 real Lean 4.36.0 prover case coverage to pass, got: " + out_full)
+    fail(
+      "expected 3/3 real Lean 4.36.0 prover case coverage to pass, got: " +
+      out_full,
+    )
   }
   assert_true(out_full.contains("\"ok\":true"))
   assert_true(out_full.contains("\"covered_cases\":3"))
+
+  // REAL POSITIVE CONTROL 2 (--trusted-receipt): raw ReceiptV2 files hashed on disk by t08_cli.mbt -> 3/3 ok=true, rc=0!
+  let (rc_tr, out_tr) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
+    "--proof-source", proof_lean, "--trusted-receipt", tr_a_p,
+    "--trusted-receipt", tr_b_p, "--trusted-receipt", tr_c_p,
+    "--evidence", ev_a_p, "--evidence", ev_b_p, "--evidence", ev_c_p,
+    "--format", "json",
+  ])
+  if rc_tr != 0 {
+    host_rm_rf(tmp)
+    fail("expected 3/3 --trusted-receipt positive control to pass, got: " + out_tr)
+  }
+  assert_true(out_tr.contains("\"ok\":true"))
+  assert_true(out_tr.contains("\"covered_cases\":3"))
+
+  // W2-11 fu2 ASTRA EXACT C2 FORGERY ATTACK (live Lean 4.36.0 CLI!):
+  // CaseProofs.proofA proves ONLY MarsCase "R1" "C1", NOT "C2"!
+  // Submitted ev_forged_c2 claims named_cases=["C1", "C2"] AND x-case-verified-cases=["C1", "C2"]
+  // with valid timestamps, valid GateVerifier receipt, valid --issuer, valid --toolchain-lock,
+  // AND valid out-of-band --expected-envelope!
+  // Independent live Lean 4.36.0 extracts ONLY ["C1"] -> REJECTS C2 with W2-11[unverified-case-claim],
+  // leaving C2 uncovered (1/2, ok=false, rc=1)!
+  let ev_forged_c2_p = tmp + "/ev_forged_c2.json"
+  let env_forged_c2 = wb_t08_cmd_write_case_ev(
+    ev_forged_c2_p, "R1", "CaseProofs.proofA", ["C1", "C2"], tree_oid,
+    "c2_forgery.mars", f_c2_sha, "CaseProofs.lean", proof_lean_sha,
+    real_tc_digest, trusted_issuer, started_at, finished_at, prover_argv,
+  )
+  let (rc_c2, out_c2) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f_c2, "--issuer", trusted_issuer,
+    "--proof-source", proof_lean, "--expected-envelope", env_forged_c2,
+    "--evidence", ev_forged_c2_p, "--format", "json",
+  ])
+  assert_eq(rc_c2, 1)
+  assert_true(out_c2.contains("\"ok\":false"))
+  assert_true(out_c2.contains("\"covered_cases\":1"))
+  assert_true(out_c2.contains("\"total_cases\":2"))
+  assert_true(out_c2.contains("\"case_name\":\"C2\""))
+  assert_true(out_c2.contains("W2-11[unverified-case-claim]"))
+
+  // W2-11 fu2 Live Lean negative controls: bare last-component, wrong namespace, axiom,
+  // hidden sorryAx (with lying per_goal_axioms=[]), fake MarsCase:=True, implication & disjunction cheats!
+  let ev_bare_p = tmp + "/ev_bare.json"
+  let env_bare = wb_t08_cmd_write_case_ev(
+    ev_bare_p, "R1", "proofA", ["C1"], tree_oid, "neg_controls.mars", f_neg_sha,
+    "CaseProofs.lean", proof_lean_sha, real_tc_digest, trusted_issuer,
+    started_at, finished_at, prover_argv,
+  )
+  let (rc_bare, out_bare) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f_neg, "--issuer", trusted_issuer,
+    "--proof-source", proof_lean, "--expected-envelope", env_bare,
+    "--evidence", ev_bare_p, "--format", "json",
+  ])
+  assert_true(rc_bare != 0)
+  assert_true(out_bare.contains("\"covered_cases\":0"))
+  assert_true(out_bare.contains("W2-11[proof-target-not-in-source]"))
+
+  let ev_wrongns_p = tmp + "/ev_wrongns.json"
+  let env_wrongns = wb_t08_cmd_write_case_ev(
+    ev_wrongns_p, "R1", "WrongMod.proofA", ["C1"], tree_oid,
+    "neg_controls.mars", f_neg_sha, "CaseProofs.lean", proof_lean_sha,
+    real_tc_digest, trusted_issuer, started_at, finished_at, prover_argv,
+  )
+  let (rc_wrongns, out_wrongns) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f_neg, "--issuer", trusted_issuer,
+    "--proof-source", proof_lean, "--expected-envelope", env_wrongns,
+    "--evidence", ev_wrongns_p, "--format", "json",
+  ])
+  assert_true(rc_wrongns != 0)
+  assert_true(out_wrongns.contains("\"covered_cases\":0"))
+  assert_true(out_wrongns.contains("W2-11[proof-target-not-in-source]"))
+
+  let ev_ax_p = tmp + "/ev_ax.json"
+  let env_ax = wb_t08_cmd_write_case_ev(
+    ev_ax_p, "R1", "CaseProofs.ax_fake", ["C1"], tree_oid, "neg_controls.mars",
+    f_neg_sha, "CaseProofs.lean", proof_lean_sha, real_tc_digest,
+    trusted_issuer, started_at, finished_at, prover_argv,
+  )
+  let (rc_ax, out_ax) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f_neg, "--issuer", trusted_issuer,
+    "--proof-source", proof_lean, "--expected-envelope", env_ax,
+    "--evidence", ev_ax_p, "--format", "json",
+  ])
+  assert_true(rc_ax != 0)
+  assert_true(out_ax.contains("\"covered_cases\":0"))
+  assert_true(out_ax.contains("W2-11[proof-target-not-in-source]"))
+
+  let ev_hidden_sorry_p = tmp + "/ev_hidden_sorry.json"
+  let env_hidden_sorry = wb_t08_cmd_write_case_ev(
+    ev_hidden_sorry_p, "R1", "SorryProofs.thm_sorry", ["C1"], tree_oid,
+    "neg_controls.mars", f_neg_sha, "SorryProofs.lean", sorry_lean_sha,
+    real_tc_digest, trusted_issuer, started_at, finished_at, prover_argv,
+  )
+  let (rc_hsorry, out_hsorry) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f_neg, "--issuer", trusted_issuer,
+    "--proof-source", sorry_lean, "--expected-envelope", env_hidden_sorry,
+    "--evidence", ev_hidden_sorry_p, "--format", "json",
+  ])
+  assert_true(rc_hsorry != 0)
+  assert_true(out_hsorry.contains("\"covered_cases\":0"))
+  assert_true(out_hsorry.contains("trust-catalog-rejected"))
+
+  let ev_fakedef_p = tmp + "/ev_fakedef.json"
+  let env_fakedef = wb_t08_cmd_write_case_ev(
+    ev_fakedef_p, "R1", "FakeDefProofs.thm_fake", ["C1"], tree_oid,
+    "neg_controls.mars", f_neg_sha, "FakeDefProofs.lean", fakedef_lean_sha,
+    real_tc_digest, trusted_issuer, started_at, finished_at, prover_argv,
+  )
+  let (rc_fakedef, out_fakedef) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f_neg, "--issuer", trusted_issuer,
+    "--proof-source", fakedef_lean, "--expected-envelope", env_fakedef,
+    "--evidence", ev_fakedef_p, "--format", "json",
+  ])
+  assert_true(rc_fakedef != 0)
+  assert_true(out_fakedef.contains("\"covered_cases\":0"))
+  assert_true(out_fakedef.contains("W2-11[unverified-case-claim]"))
+
+  let ev_imp_p = tmp + "/ev_imp.json"
+  let env_imp = wb_t08_cmd_write_case_ev(
+    ev_imp_p, "R1", "CaseProofs.cheat_imp", ["C1"], tree_oid,
+    "neg_controls.mars", f_neg_sha, "CaseProofs.lean", proof_lean_sha,
+    real_tc_digest, trusted_issuer, started_at, finished_at, prover_argv,
+  )
+  let (rc_imp, out_imp) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f_neg, "--issuer", trusted_issuer,
+    "--proof-source", proof_lean, "--expected-envelope", env_imp,
+    "--evidence", ev_imp_p, "--format", "json",
+  ])
+  assert_true(rc_imp != 0)
+  assert_true(out_imp.contains("\"covered_cases\":0"))
+  assert_true(out_imp.contains("W2-11[unverified-case-claim]"))
+
+  let ev_or_p = tmp + "/ev_or.json"
+  let env_or = wb_t08_cmd_write_case_ev(
+    ev_or_p, "R1", "CaseProofs.cheat_or", ["C1"], tree_oid,
+    "neg_controls.mars", f_neg_sha, "CaseProofs.lean", proof_lean_sha,
+    real_tc_digest, trusted_issuer, started_at, finished_at, prover_argv,
+  )
+  let (rc_or, out_or) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f_neg, "--issuer", trusted_issuer,
+    "--proof-source", proof_lean, "--expected-envelope", env_or,
+    "--evidence", ev_or_p, "--format", "json",
+  ])
+  assert_true(rc_or != 0)
+  assert_true(out_or.contains("\"covered_cases\":0"))
+  assert_true(out_or.contains("W2-11[unverified-case-claim]"))
 
   // Negative control: 1-byte mutation of CaseProofs.lean on disk -> GateVerifier ReadStore rejects!
   @fs.write_string_to_file(proof_lean, proof_lean_src + "\n-- 1-byte proof drift\n") catch {
@@ -837,8 +1090,10 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
   }
   let (rc_pdrift, out_pdrift) = exec_mars_inproc([
     "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
-    "--proof-source", proof_lean, "--evidence", ev_a_p, "--evidence", ev_b_p,
-    "--evidence", ev_c_p, "--format", "json",
+    "--proof-source", proof_lean, "--expected-envelope", env_a,
+    "--expected-envelope", env_b, "--expected-envelope", env_c,
+    "--evidence", ev_a_p, "--evidence", ev_b_p, "--evidence", ev_c_p,
+    "--format", "json",
   ])
   assert_true(rc_pdrift != 0)
   assert_true(out_pdrift.contains("\"covered_cases\":0"))
@@ -852,15 +1107,17 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
 
   // Cross-row borrowing negative control: evidence bound to RowOther cannot credit RowThree!
   let ev_other_p = tmp + "/ev_other.json"
-  wb_t08_cmd_write_case_ev(
-    ev_other_p, "RowOther", "thm_c", ["case_c"], tree_oid, "cases.mars", f_sha,
-    "CaseProofs.lean", proof_lean_sha, real_tc_digest, trusted_issuer,
-    started_at, finished_at, prover_argv,
+  let env_other = wb_t08_cmd_write_case_ev(
+    ev_other_p, "RowOther", "CaseProofs.thm_c", ["case_c"], tree_oid,
+    "cases.mars", f_sha, "CaseProofs.lean", proof_lean_sha, real_tc_digest,
+    trusted_issuer, started_at, finished_at, prover_argv,
   )
   let (rc_borrow, out_borrow) = exec_mars_inproc([
     "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
-    "--proof-source", proof_lean, "--evidence", ev_a_p, "--evidence", ev_b_p,
-    "--evidence", ev_other_p, "--format", "json",
+    "--proof-source", proof_lean, "--expected-envelope", env_a,
+    "--expected-envelope", env_b, "--expected-envelope", env_other,
+    "--evidence", ev_a_p, "--evidence", ev_b_p, "--evidence", ev_other_p,
+    "--format", "json",
   ])
   assert_true(rc_borrow != 0)
   assert_true(out_borrow.contains("\"covered_cases\":2"))
@@ -869,7 +1126,8 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
   // Negative control: raw self-attested JSON record lacking verified ReceiptV2 proof run -> REJECTED!
   let ev_raw_p = tmp + "/ev_raw_unverified.json"
   let raw_unver_ev = wb_t08_cmd_seal_evidence(
-    "RowThree", "thm_c", ["case_c"], @checker.Proved, tree_oid, f_sha, "{}",
+    "RowThree", "CaseProofs.thm_c", ["case_c"], @checker.Proved, tree_oid,
+    f_sha, "{}",
   )
   @fs.write_string_to_file(
     ev_raw_p,
@@ -882,22 +1140,25 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
   }
   let (rc_raw, out_raw) = exec_mars_inproc([
     "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
-    "--proof-source", proof_lean, "--evidence", ev_a_p, "--evidence", ev_b_p,
-    "--evidence", ev_raw_p, "--format", "json",
+    "--proof-source", proof_lean, "--expected-envelope", env_a,
+    "--expected-envelope", env_b, "--expected-envelope", env_c,
+    "--evidence", ev_a_p, "--evidence", ev_b_p, "--evidence", ev_raw_p,
+    "--format", "json",
   ])
   assert_true(rc_raw != 0)
   assert_true(out_raw.contains("unverified-proof-run"))
 
   // Negative control: Wildcard blanket proof claim -> rejected with 0 covered cases
   let ev_wild_p = tmp + "/ev_wild.json"
-  wb_t08_cmd_write_case_ev(
-    ev_wild_p, "RowAB", "thm_wild", ["*"], tree_oid, "wildcard.mars", wf_sha,
-    "CaseProofs.lean", proof_lean_sha, real_tc_digest, trusted_issuer,
+  let env_wild = wb_t08_cmd_write_case_ev(
+    ev_wild_p, "RowAB", "CaseProofs.thm_a", ["*"], tree_oid, "wildcard.mars",
+    wf_sha, "CaseProofs.lean", proof_lean_sha, real_tc_digest, trusted_issuer,
     started_at, finished_at, prover_argv,
   )
   let (rc_wild, out_wild) = exec_mars_inproc([
     "mars1", "check-case-coverage", wf, "--issuer", trusted_issuer,
-    "--proof-source", proof_lean, "--evidence", ev_wild_p, "--format", "json",
+    "--proof-source", proof_lean, "--expected-envelope", env_wild,
+    "--evidence", ev_wild_p, "--format", "json",
   ])
   assert_true(rc_wild != 0)
   assert_true(out_wild.contains("\"covered_cases\":0"))
@@ -911,8 +1172,10 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
   }
   let (rc_src_drift, out_src_drift) = exec_mars_inproc([
     "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
-    "--proof-source", proof_lean, "--evidence", ev_a_p, "--evidence", ev_b_p,
-    "--evidence", ev_c_p, "--format", "json",
+    "--proof-source", proof_lean, "--expected-envelope", env_a,
+    "--expected-envelope", env_b, "--expected-envelope", env_c,
+    "--evidence", ev_a_p, "--evidence", ev_b_p, "--evidence", ev_c_p,
+    "--format", "json",
   ])
   assert_true(rc_src_drift != 0)
   assert_true(out_src_drift.contains("\"covered_cases\":0"))
@@ -946,8 +1209,10 @@ test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage enforces independent
   assert_true(new_tree_oid != tree_oid)
   let (rc_old_tree, out_old_tree) = exec_mars_inproc([
     "mars1", "check-case-coverage", f, "--issuer", trusted_issuer,
-    "--proof-source", proof_lean, "--evidence", ev_a_p, "--evidence", ev_b_p,
-    "--evidence", ev_c_p, "--format", "json",
+    "--proof-source", proof_lean, "--expected-envelope", env_a,
+    "--expected-envelope", env_b, "--expected-envelope", env_c,
+    "--evidence", ev_a_p, "--evidence", ev_b_p, "--evidence", ev_c_p,
+    "--format", "json",
   ])
   assert_true(rc_old_tree != 0)
   assert_true(out_old_tree.contains("\"covered_cases\":0"))
