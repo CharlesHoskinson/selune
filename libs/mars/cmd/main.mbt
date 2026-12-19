@@ -3155,15 +3155,49 @@ fn exec_prove(args : Array[String]) -> (Int32, String) {
       write_json_str(sb, r.declared_status)
       sb.write_string(",\"live\":")
       write_json_str(sb, r.live_status)
+      sb.write_string(",\"reason_code\":")
+      write_json_str(sb, r.reason_code)
+      match r.witness_input {
+        Some(w) => {
+          sb.write_string(",\"witness_input\":")
+          write_json_str(sb, w)
+        }
+        None => sb.write_string(",\"witness_input\":null")
+      }
+      sb.write_string(",\"witness_replay_confirmed\":")
+      sb.write_string(if r.witness_replay_confirmed { "true" } else { "false" })
       sb.write_string(",\"goals_proved\":")
       sb.write_string(r.goals_proved.to_string())
-      sb.write_char('}')
+      sb.write_string(",\"outcomes\":[")
+      for oi = 0; oi < r.outcomes.length(); oi = oi + 1 {
+        let o = r.outcomes[oi]
+        if oi > 0 {
+          sb.write_char(',')
+        }
+        sb.write_string("{\"goal_id\":")
+        write_json_str(sb, o.goal_id)
+        sb.write_string(",\"verdict\":")
+        write_json_str(sb, o.verdict.to_wire_string())
+        sb.write_string(",\"reason_code\":")
+        write_json_str(sb, o.reason_code)
+        sb.write_string(",\"witness_replay_confirmed\":")
+        sb.write_string(
+          if o.witness_replay_confirmed { "true" } else { "false" },
+        )
+        sb.write_char('}')
+      }
+      sb.write_string("]}")
     }
     sb.write_string("]}")
     (0, sb.to_string())
   } else {
     let lines : Array[String] = []
     for r in reports {
+      let rc_part = if r.reason_code != "" {
+        " reason_code=" + r.reason_code
+      } else {
+        ""
+      }
       lines.push(
         "PROVED " +
         r.row_id +
@@ -3173,6 +3207,7 @@ fn exec_prove(args : Array[String]) -> (Int32, String) {
         r.declared_status +
         " live=" +
         r.live_status +
+        rc_part +
         " goals=" +
         r.goals_proved.to_string(),
       )

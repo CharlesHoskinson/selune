@@ -17,6 +17,10 @@ type LiveProofReceiptOutput
 
 type MoonPkgImport
 
+type MoonProveRunnerVerdict
+
+type MoonProveWitnessReplay
+
 type ResolvedProofPackage
 
 type TraceMiss

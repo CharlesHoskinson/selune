@@ -6237,7 +6237,213 @@ priv struct MoonProveTargetReport {
   pkg_rel : String
   declared_status : String
   live_status : String
+  reason_code : String
+  witness_input : String?
+  witness_replay_confirmed : Bool
   goals_proved : Int32
+  outcomes : Array[@checker.MoonProveGoalOutcome]
+}
+
+///|
+struct MoonProveWitnessReplay {
+  goal_id : String
+  task_pretty : String
+  witness_input : String?
+  replay_reproduced_violation : Bool
+}
+
+///|
+struct MoonProveRunnerVerdict {
+  live_status : String
+  reason_code : String
+  witness_input : String?
+  witness_replay_confirmed : Bool
+  goals_proved : Int32
+  detail : String
+  outcomes : Array[@checker.MoonProveGoalOutcome]
+}
+
+///|
+fn mp_verdict_priority(v : @checker.EvidenceVerdict) -> Int {
+  match v {
+    @checker.Counterexample => 7
+    @checker.Timeout => 6
+    @checker.Failed => 5
+    @checker.Disproved => 4
+    @checker.Unsupported => 3
+    @checker.Unknown => 2
+    @checker.Cancelled => 1
+    @checker.ToolError => 0
+    @checker.Proved | @checker.Passed => -1
+  }
+}
+
+///|
+fn mp_default_witness_replay(
+  goal_id : String,
+  symbol : String,
+  raw_log : String,
+  matching_goal_count : Int,
+) -> MoonProveWitnessReplay {
+  let task_pretty = if goal_id.contains("in_bounds") {
+    goal_id
+  } else if raw_log.contains("in_bounds") &&
+    (matching_goal_count == 1 ||
+      raw_log.contains(goal_id) ||
+      (symbol != "" && raw_log.contains(symbol))) {
+    raw_log
+  } else {
+    ""
+  }
+  {
+    goal_id,
+    task_pretty,
+    witness_input: None,
+    replay_reproduced_violation: false,
+  }
+}
+
+///|
+fn mp_find_witness_replay(
+  replays : Array[MoonProveWitnessReplay],
+  goal_id : String,
+  symbol : String,
+  raw_log : String,
+  matching_goal_count : Int,
+) -> MoonProveWitnessReplay {
+  for r in replays {
+    if r.goal_id == goal_id || (r.goal_id == "" && matching_goal_count == 1) {
+      return r
+    }
+  }
+  mp_default_witness_replay(goal_id, symbol, raw_log, matching_goal_count)
+}
+
+///|
+/// Convert a live `moon prove` receipt + exit code + optional replay evidence
+/// into a gate-conformant runner verdict strictly via
+/// `@checker.classify_moon_prove_goal_output` and
+/// `@checker.validate_moon_prove_runner_outcome` (`Q02-55`, `Q02-56`).
+fn convert_moon_prove_runner_outcome(
+  live_out : LiveProofReceiptOutput,
+  pol : @receipts.ProofGatePolicy,
+  sym_opt : String,
+  witness_replays? : Array[MoonProveWitnessReplay] = [],
+) -> MoonProveRunnerVerdict {
+  let vres = @receipts.validate_proof_receipt(live_out.receipt, pol)
+  let matching_goals : Array[@receipts.GoalVerdictRecord] = []
+  for g in live_out.receipt.goals {
+    if sym_opt == "" || g.symbol == sym_opt {
+      matching_goals.push(g)
+    }
+  }
+  let match_cnt = matching_goals.length()
+  let outcomes : Array[@checker.MoonProveGoalOutcome] = []
+  let conformance_errs : Array[String] = []
+  for g in matching_goals {
+    let replay = mp_find_witness_replay(
+      witness_replays,
+      g.goal_id,
+      g.symbol,
+      live_out.raw_log,
+      match_cnt,
+    )
+    let raw_outcome = @checker.classify_moon_prove_goal_output(
+      g.goal_id,
+      g.verdict.to_wire_string(),
+      replay.task_pretty,
+      replay.witness_input,
+      replay.replay_reproduced_violation,
+    )
+    let checked_outcome = match
+      @checker.validate_moon_prove_runner_outcome(
+        raw_outcome,
+        replay.task_pretty,
+      ) {
+      Ok(_) => raw_outcome
+      Err(err_msg) => {
+        conformance_errs.push(err_msg)
+        {
+          goal_id: g.goal_id,
+          verdict: @checker.Failed,
+          reason_code: "runner-conformance-error",
+          witness_input: None,
+          witness_replay_confirmed: false,
+        }
+      }
+    }
+    outcomes.push(checked_outcome)
+  }
+
+  if vres.ok && live_out.prove_exit_code == 0 && conformance_errs.is_empty() {
+    let mut all_proved = true
+    for o in outcomes {
+      if o.verdict != @checker.Proved {
+        all_proved = false
+        break
+      }
+    }
+    if all_proved {
+      return {
+        live_status: "proved",
+        reason_code: "",
+        witness_input: None,
+        witness_replay_confirmed: false,
+        goals_proved: vres.proved_goal_count,
+        detail: "",
+        outcomes,
+      }
+    }
+  }
+
+  let mut has_winner = false
+  let mut win_verdict : @checker.EvidenceVerdict = @checker.Failed
+  let mut win_reason = ""
+  let mut win_witness : String? = None
+  let mut win_replay_confirmed = false
+  for o in outcomes {
+    if o.verdict == @checker.Proved || o.verdict == @checker.Passed {
+      continue
+    }
+    let prio = mp_verdict_priority(o.verdict)
+    let cur_prio = if has_winner { mp_verdict_priority(win_verdict) } else { -2 }
+    if !has_winner ||
+      prio > cur_prio ||
+      (prio == cur_prio && win_reason == "" && o.reason_code != "") {
+      has_winner = true
+      win_verdict = o.verdict
+      win_reason = o.reason_code
+      win_witness = o.witness_input
+      win_replay_confirmed = o.witness_replay_confirmed
+    }
+  }
+  let base_det = if !conformance_errs.is_empty() {
+    join_sep(conformance_errs, "; ")
+  } else if vres.rejections.length() > 0 {
+    pr_rejection_code_str(vres.rejections[0].code) +
+    ": " +
+    vres.rejections[0].message
+  } else {
+    trim_str(live_out.raw_log)
+  }
+  let det = if win_reason != "" {
+    if base_det != "" {
+      "reason_code=" + win_reason + "; " + base_det
+    } else {
+      "reason_code=" + win_reason
+    }
+  } else {
+    base_det
+  }
+  {
+    live_status: win_verdict.to_wire_string(),
+    reason_code: win_reason,
+    witness_input: win_witness,
+    witness_replay_confirmed: win_replay_confirmed,
+    goals_proved: vres.proved_goal_count,
+    detail: det,
+    outcomes,
+  }
 }
 
 ///|
@@ -6477,9 +6683,27 @@ fn verify_all_moonprove_blocks(
         fresh_pol
       }
     }
-    let (live_status, goals, detail) = match (prod_res, derived_res) {
-      (Err(e), _) => ("tool-error", 0, e)
-      (_, Err(e)) => ("tool-error", 0, e)
+    let runner_verdict : MoonProveRunnerVerdict = match (prod_res, derived_res) {
+      (Err(e), _) =>
+        {
+          live_status: "tool-error",
+          reason_code: "",
+          witness_input: None,
+          witness_replay_confirmed: false,
+          goals_proved: 0,
+          detail: e,
+          outcomes: [],
+        }
+      (_, Err(e)) =>
+        {
+          live_status: "tool-error",
+          reason_code: "",
+          witness_input: None,
+          witness_replay_confirmed: false,
+          goals_proved: 0,
+          detail: e,
+          outcomes: [],
+        }
       (Ok(live_out), Ok(derived)) => {
         let req_syms = derived.policy.required_symbols.copy()
         if sym_opt.length() > 0 {
@@ -6497,39 +6721,12 @@ fn verify_all_moonprove_blocks(
           ..derived.policy,
           required_symbols: req_syms,
         }
-        let vres = @receipts.validate_proof_receipt(live_out.receipt, pol)
-        if vres.ok && live_out.prove_exit_code == 0 {
-          ("proved", vres.proved_goal_count, "")
-        } else {
-          let mut derived_st = "failed"
-          for g in live_out.receipt.goals {
-            if sym_opt == "" || g.symbol == sym_opt {
-              match g.verdict {
-                @receipts.Timeout => derived_st = "timeout"
-                @receipts.Disproved => derived_st = "counterexample"
-                @receipts.ToolError =>
-                  if derived_st == "failed" {
-                    derived_st = "tool-error"
-                  }
-                @receipts.Unknown =>
-                  if derived_st == "failed" {
-                    derived_st = "unknown"
-                  }
-                _ => ()
-              }
-            }
-          }
-          let det = if vres.rejections.length() > 0 {
-            pr_rejection_code_str(vres.rejections[0].code) +
-            ": " +
-            vres.rejections[0].message
-          } else {
-            trim_str(live_out.raw_log)
-          }
-          (derived_st, vres.proved_goal_count, det)
-        }
+        convert_moon_prove_runner_outcome(live_out, pol, sym_opt)
       }
     }
+    let live_status = runner_verdict.live_status
+    let goals = runner_verdict.goals_proved
+    let detail = runner_verdict.detail
     reports.push({
       row_id: rb.qualified_id,
       target,
@@ -6540,7 +6737,11 @@ fn verify_all_moonprove_blocks(
       },
       declared_status: decl_status,
       live_status,
+      reason_code: runner_verdict.reason_code,
+      witness_input: runner_verdict.witness_input,
+      witness_replay_confirmed: runner_verdict.witness_replay_confirmed,
       goals_proved: goals,
+      outcomes: runner_verdict.outcomes,
     })
     if mod11 && live_status != "proved" {
       errs.push(
