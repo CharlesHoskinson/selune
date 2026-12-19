@@ -42,7 +42,7 @@ pub fn CategoryKind::label(self : CategoryKind) -> String {
 ///|
 /// Strictly injective framed canonical string for `CategoryKind`.
 pub fn CategoryKind::canonical_string(self : CategoryKind) -> String {
-  let enc = @pv.CanonicalEncoder::new("sf-cat:category:v1")
+  let enc = CanonicalEncoder::new("sf-cat:category:v1")
   match self {
     Set => enc.field("k", "Set")
     Grp => enc.field("k", "Grp")
@@ -171,7 +171,7 @@ pub fn FaceStatus::kind_label(self : FaceStatus) -> String {
 
 ///|
 pub fn FaceStatus::canonical_string(self : FaceStatus) -> String {
-  let enc = @pv.CanonicalEncoder::new("face-status")
+  let enc = CanonicalEncoder::new("face-status")
   match self {
     Commutes(ev) => {
       enc.field("k", "Commutes")
@@ -283,7 +283,7 @@ pub fn CommutativeDiagram::deep_clone(
 /// Private-constructor validated commutative diagram (`SF-CAT-01`: returns deep clones).
 pub struct ValidatedCommutativeDiagram {
   priv diagram : CommutativeDiagram
-  priv semantic_digest : @ct.Digest32
+  priv semantic_digest : Digest32
 }
 
 ///|
@@ -296,7 +296,7 @@ pub fn ValidatedCommutativeDiagram::diagram(
 ///|
 pub fn ValidatedCommutativeDiagram::semantic_digest(
   self : ValidatedCommutativeDiagram,
-) -> @ct.Digest32 {
+) -> Digest32 {
   self.semantic_digest
 }
 
@@ -781,7 +781,7 @@ fn sort_comm_faces(xs : Array[CommFace]) -> Array[CommFace] {
 ///|
 fn sort_universals(xs : Array[UniversalClaim]) -> Array[UniversalClaim] {
   let out = xs.map(fn(u) {
-    { ..u.deep_clone(), involved_arrow_ids: @pv.sort_strings(u.involved_arrow_ids) }
+    { ..u.deep_clone(), involved_arrow_ids: sort_strings(u.involved_arrow_ids) }
   })
   let n = out.length()
   for i = 0; i < n; i = i + 1 {
@@ -801,14 +801,14 @@ fn sort_universals(xs : Array[UniversalClaim]) -> Array[UniversalClaim] {
 }
 
 ///|
-fn compute_commutative_digest(d : CommutativeDiagram) -> @ct.Digest32 {
-  let enc = @pv.CanonicalEncoder::new("silverfire-commutative-diagram-v2")
+fn compute_commutative_digest(d : CommutativeDiagram) -> Digest32 {
+  let enc = CanonicalEncoder::new("silverfire-commutative-diagram-v2")
   enc.field("binding", d.binding.canonical_string())
   enc.field("cat", d.category.label())
   enc.list_field(
     "objs",
     d.objects.map(fn(o) {
-      let oe = @pv.CanonicalEncoder::new("obj")
+      let oe = CanonicalEncoder::new("obj")
       oe.field("id", o.id)
       oe.field("ty", o.ty.canonical_string())
       oe.to_string()
@@ -817,7 +817,7 @@ fn compute_commutative_digest(d : CommutativeDiagram) -> @ct.Digest32 {
   enc.list_field(
     "arrows",
     d.arrows.map(fn(a) {
-      let ae = @pv.CanonicalEncoder::new("arr")
+      let ae = CanonicalEncoder::new("arr")
       ae.field("id", a.id)
       ae.field("s", a.source_id)
       ae.field("t", a.target_id)
@@ -829,7 +829,7 @@ fn compute_commutative_digest(d : CommutativeDiagram) -> @ct.Digest32 {
   enc.list_field(
     "faces",
     d.faces.map(fn(f) {
-      let fe = @pv.CanonicalEncoder::new("face")
+      let fe = CanonicalEncoder::new("face")
       fe.field("id", f.id)
       fe.field("l", framed_path_key(f.left_path))
       fe.field("r", framed_path_key(f.right_path))
@@ -840,11 +840,11 @@ fn compute_commutative_digest(d : CommutativeDiagram) -> @ct.Digest32 {
   enc.list_field(
     "univs",
     d.universals.map(fn(u) {
-      let ue = @pv.CanonicalEncoder::new("univ")
+      let ue = CanonicalEncoder::new("univ")
       ue.field("id", u.id)
       ue.field("k", u.kind.label())
       ue.field("apex", u.apex_object_id)
-      ue.list_field("arrs", @pv.sort_strings(u.involved_arrow_ids))
+      ue.list_field("arrs", sort_strings(u.involved_arrow_ids))
       ue.field("ev", u.evidence.canonical_string())
       ue.to_string()
     }),
@@ -884,7 +884,7 @@ pub fn format_comm_arrow_step(
 pub fn compute_commutative_face_statement_digest(
   d : CommutativeDiagram,
   f : CommFace,
-) -> @ct.Digest32 {
+) -> Digest32 {
   let obj_map : Map[String, CommObject] = Map([])
   for o in d.objects {
     obj_map.set(o.id, { ..o, ty: o.ty.canonicalize() })

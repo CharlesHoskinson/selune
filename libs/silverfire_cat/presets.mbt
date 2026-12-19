@@ -49,7 +49,7 @@ fn preset_pinned_receipt(
   claim_id : String,
   target_id : String,
   binding : DiagramBinding,
-  statement_digest : @ct.Digest32,
+  statement_digest : Digest32,
   artifact_sha256_hex : String,
   source_path : String,
   summary : String,
@@ -89,17 +89,17 @@ fn preset_pinned_receipt(
 /// (`illegal-copy-k` -> `IllegalCopy`, `erased-curve-tag` -> `ErasedTag`).
 pub fn preset_ecdsa_smc_custody() -> Result[AtlasPreset, CatError] {
   let (profile, reg) = try {
-    @pv.build_ecdsa_signing_profile(@pv.EcdsaCurve::Secp256k1)
+    build_ecdsa_signing_profile(EcdsaCurve::Secp256k1)
   } catch {
     _ => return Err(BindingMismatch("failed to build ECDSA secp256k1 profile"))
   }
-  let term = @pv.ecdsa_signing_protocol_term()
+  let term = ecdsa_signing_protocol_term()
   let checked = try {
-    @pv.elaborate("ecdsa-smc-custody", term, profile, reg)
+    elaborate("ecdsa-smc-custody", term, profile, reg)
   } catch {
     _ => return Err(BindingMismatch("failed to elaborate ECDSA signing pipeline"))
   }
-  let vis_pol = BridgeVisibilityPolicy::ecdsa_signing(@pv.EcdsaCurve::Secp256k1)
+  let vis_pol = BridgeVisibilityPolicy::ecdsa_signing(EcdsaCurve::Secp256k1)
   let valid = match
     string_diagram_from_checked(
       checked,
@@ -117,7 +117,7 @@ pub fn preset_ecdsa_smc_custody() -> Result[AtlasPreset, CatError] {
   }
 
   let base_d = valid.semantic_digest()
-  let ports = @pv.ecdsa_signing_ports(@pv.EcdsaCurve::Secp256k1)
+  let ports = ecdsa_signing_ports(EcdsaCurve::Secp256k1)
   let k_port = cat_port_from_vocab_port(
     "EphemeralK:secp256k1",
     ports.ephemeral_k,
@@ -133,11 +133,11 @@ pub fn preset_ecdsa_smc_custody() -> Result[AtlasPreset, CatError] {
     ports.key_use,
     policy=vis_pol,
   )
-  let ports_p256 = @pv.ecdsa_signing_ports(@pv.EcdsaCurve::P256)
+  let ports_p256 = ecdsa_signing_ports(EcdsaCurve::P256)
   let key_p256 = cat_port_from_vocab_port(
     "KeyUse:p256",
     ports_p256.key_use,
-    policy=BridgeVisibilityPolicy::ecdsa_signing(@pv.EcdsaCurve::P256),
+    policy=BridgeVisibilityPolicy::ecdsa_signing(EcdsaCurve::P256),
   )
   let erased_key_ty : TypeExpr = match key_secp.ty {
     Tagged(base, tags) => {
@@ -1790,7 +1790,7 @@ pub fn preset_ecdsa_adt_universal() -> Result[AtlasPreset, CatError] {
     "1^2 = 1 != 7 = 0^3 + 7 (mod p)",
     "ECDSA Algebraic Data Types",
   )
-  let cf_art_sha = @pv.sha256_utf8("secp256k1-off-curve-witness:(0,1):1^2=1!=7=0^3+7")
+  let cf_art_sha = sha256_utf8("secp256k1-off-curve-witness:(0,1):1^2=1!=7=0^3+7")
   let ty_unit = Atom("Unit").canonicalize().canonical_string()
   let ty_eaff = Atom("AffinePointSecp256k1").canonicalize().canonical_string()
   let ty_fp2 = TypeExpr::Product([FieldPrime("p"), FieldPrime("p")]).canonicalize().canonical_string()

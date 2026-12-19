@@ -11,10 +11,10 @@ fn r2_mk_pinned(
   claim : String,
   target : String,
   b : DiagramBinding,
-  stmt : @ct.Digest32,
+  stmt : Digest32,
   body : Bytes,
 ) -> (EvidenceRef, PinnedArtifactEntry) {
-  let sha = @pv.sha256_bytes(body)
+  let sha = sha256_bytes(body)
   let ent : PinnedArtifactEntry = {
     lane: kind,
     claim_id: claim,
@@ -145,7 +145,7 @@ test "R2-02 (Critical): reject metadata-only / wrong-artifact / unverified recei
   let b = DiagramBinding::standalone("r2-02", "r2-02", "r2-02", "test")
   let real_proof_bytes = b"theorem ecdsa_valid : True := trivial\n"
   let tampered_bytes = b"theorem ecdsa_valid : True := sorry\n"
-  let real_sha = @pv.sha256_bytes(real_proof_bytes)
+  let real_sha = sha256_bytes(real_proof_bytes)
   let stmt_real = canonical_assurance_row_statement_digest(
     b.diagram_id,
     "CLAIM-REAL",
@@ -191,7 +191,7 @@ test "R2-02 (Critical): reject metadata-only / wrong-artifact / unverified recei
     "CLAIM-REAL",
     "tgt-1",
     b.revision_digest,
-    @pv.sha256_utf8("metadata-only-fake-hash"),
+    sha256_utf8("metadata-only-fake-hash"),
     stmt_real,
     "spec/real.lean",
     "forged from metadata",
@@ -337,45 +337,45 @@ test "R2-03 + R2-F2 (Audit R2-A2): Effect wire into Feedback SCC, unresolved gua
 
 ///|
 test "R2-04 & R2-05: alias-keyed Read/Write shared resource rail & authoritative BridgeVisibilityPolicy (zero prefix heuristics)" {
-  let pub_t : @pv.Port = {
-    wire: @pv.WireKind::Transcript,
-    suite: @ct.CryptoSuite::Sha256,
+  let pub_t : Port = {
+    wire: WireKind::Transcript,
+    suite: ProtocolSuite::Sha256,
     domain: "d",
     role: "r",
     context: "ctx",
-    use_policy: @pv.UsePolicy::Copyable,
+    use_policy: UsePolicy::Copyable,
     authority_id: None,
   }
 
   // R2-04: ReadState("ledger") then WriteState("ledger") on SAME alias "store" -> ONE ordered rail "store"!
-  let reg_rw = @pv.PrimitiveRegistry::new("rw-v1")
+  let reg_rw = PrimitiveRegistry::new("rw-v1")
   reg_rw.register({
     id: "step_read",
     clause_id: "C-RD",
-    kind: @pv.PrimitiveKind::Operation,
+    kind: PrimitiveKind::Operation,
     inputs: [pub_t],
     outputs: [pub_t],
-    effect_slots: [@pv.EffectKind::ReadState("ledger")],
+    effect_slots: [EffectKind::ReadState("ledger")],
   })
   reg_rw.register({
     id: "step_write",
     clause_id: "C-WR",
-    kind: @pv.PrimitiveKind::Operation,
+    kind: PrimitiveKind::Operation,
     inputs: [pub_t],
     outputs: [pub_t],
-    effect_slots: [@pv.EffectKind::WriteState("ledger")],
+    effect_slots: [EffectKind::WriteState("ledger")],
   })
   let prof_rw = try {
-    @pv.ProtocolProfile::new("rw", "1", ["step_read", "step_write"], [], [])
+    ProtocolProfile::new("rw", "1", ["step_read", "step_write"], [], [])
   } catch {
     _ => fail("prof_rw failed")
   }
-  let term_rw = @pv.ProtocolTerm::Seq(
-    @pv.ProtocolTerm::Step("step_read", ["store"]),
-    @pv.ProtocolTerm::Step("step_write", ["store"]),
+  let term_rw = ProtocolTerm::Seq(
+    ProtocolTerm::Step("step_read", ["store"]),
+    ProtocolTerm::Step("step_write", ["store"]),
   )
   let checked_rw = try {
-    @pv.elaborate("rw-proto", term_rw, prof_rw, reg_rw)
+    elaborate("rw-proto", term_rw, prof_rw, reg_rw)
   } catch {
     _ => fail("elaborate rw-proto failed")
   }
@@ -392,33 +392,33 @@ test "R2-04 & R2-05: alias-keyed Read/Write shared resource rail & authoritative
   assert_true(j_rw.contains("WriteState(ledger)@store"))
 
   // R2-05: Neutral-named Opaque("Witness") & Authority("Approver") fail closed as Secret (zero prefix guessing!)
-  let p_witness : @pv.Port = { ..pub_t, wire: @pv.WireKind::Opaque("Witness"), use_policy: @pv.UsePolicy::OneUse }
-  let p_secret_w : @pv.Port = { ..pub_t, wire: @pv.WireKind::Opaque("SecretWitness"), use_policy: @pv.UsePolicy::OneUse }
-  let p_auth_neutral : @pv.Port = { ..pub_t, wire: @pv.WireKind::Authority("Approver"), use_policy: @pv.UsePolicy::OneUse }
+  let p_witness : Port = { ..pub_t, wire: WireKind::Opaque("Witness"), use_policy: UsePolicy::OneUse }
+  let p_secret_w : Port = { ..pub_t, wire: WireKind::Opaque("SecretWitness"), use_policy: UsePolicy::OneUse }
+  let p_auth_neutral : Port = { ..pub_t, wire: WireKind::Authority("Approver"), use_policy: UsePolicy::OneUse }
   assert_eq(infer_visibility_from_vocab_port(p_witness), Secret)
   assert_eq(infer_visibility_from_vocab_port(p_secret_w), Secret)
   assert_eq(infer_visibility_from_vocab_port(p_auth_neutral), Secret)
 
   // R2-05: Mixed-output primitive taking Opaque("Witness") -> Public Signature MUST FAIL UnmarkedDeclassification without explicit policy,
   // and PASS ONLY when authoritative BridgeVisibilityPolicy explicitly authorizes declassifies=true!
-  let p_sig : @pv.Port = { ..pub_t, wire: @pv.WireKind::Signature }
-  let reg_vis = @pv.PrimitiveRegistry::new("vis-v1")
+  let p_sig : Port = { ..pub_t, wire: WireKind::Signature }
+  let reg_vis = PrimitiveRegistry::new("vis-v1")
   reg_vis.register({
     id: "reveal_sig",
     clause_id: "C-REV",
-    kind: @pv.PrimitiveKind::Consume,
+    kind: PrimitiveKind::Consume,
     inputs: [p_witness, pub_t],
     outputs: [p_sig],
     effect_slots: [],
   })
   let prof_vis = try {
-    @pv.ProtocolProfile::new("vis", "1", ["reveal_sig"], [], [])
+    ProtocolProfile::new("vis", "1", ["reveal_sig"], [], [])
   } catch {
     _ => fail("prof_vis failed")
   }
-  let term_vis = @pv.ProtocolTerm::Step("reveal_sig", [])
+  let term_vis = ProtocolTerm::Step("reveal_sig", [])
   let checked_vis = try {
-    @pv.elaborate("vis-proto", term_vis, prof_vis, reg_vis)
+    elaborate("vis-proto", term_vis, prof_vis, reg_vis)
   } catch {
     _ => fail("elaborate vis-proto failed")
   }
@@ -856,7 +856,7 @@ test "R3-B1-a..d (Critical R2-02 deterministic closure): canonical statement_dig
   // Also verify forged revision_digest (even with genuine statement_digest & artifact hash) is rejected!
   let forged_binding : DiagramBinding = {
     ..rcb_raw.binding,
-    revision_digest: @pv.sha256_utf8("attacker-arbitrary-revision"),
+    revision_digest: sha256_utf8("attacker-arbitrary-revision"),
   }
   let forged_rev_ev = make_verified_receipt(
     Lean4,

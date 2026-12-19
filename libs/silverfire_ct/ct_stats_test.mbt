@@ -17,11 +17,11 @@ fn synthetic_clean_disasm() -> String {
 
 ///|
 fn synthetic_tuple(
-  target : @crypto_types.TargetArch,
-) -> @core.ConstantTimeTuple {
+  target : @silverfire_ct.TargetArch,
+) -> @silverfire_ct.ConstantTimeTuple {
   {
     primitive_id: "silverfire.test.ct_select_u256",
-    suite: @crypto_types.CryptoSuite::Sha256,
+    suite: @silverfire_ct.CtSuite::Digest,
     target,
     source_digest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     build_flags: ["--target", "native", "--release"],
@@ -32,7 +32,7 @@ fn synthetic_tuple(
 
 ///|
 fn synthetic_audit(
-  target : @crypto_types.TargetArch,
+  target : @silverfire_ct.TargetArch,
 ) -> @silverfire_ct.CtAuditMetadata {
   let scan = @silverfire_ct.parse_objdump_disassembly(
     synthetic_clean_disasm(),
@@ -42,7 +42,7 @@ fn synthetic_audit(
   {
     suite_name: @silverfire_ct.DEFAULT_ECDSA_SUITE_NAME,
     tuple: synthetic_tuple(target),
-    leakage_model: @core.LeakageModel::BranchMemoryAndOperandTiming,
+    leakage_model: @silverfire_ct.LeakageModel::BranchMemoryAndOperandTiming,
     objdump_scan: scan,
     tool_limitations: [
       "Synthetic unit-test fixture; single-host native target scope.",
@@ -92,7 +92,7 @@ fn make_synthetic_report(
     role,
     stats,
     cfg,
-    @core.ConstantTimeGatePolicy::default_v030().min_samples,
+    @silverfire_ct.ConstantTimeGatePolicy::default_v030().min_samples,
     timer_step_ticks~,
   )
   {
@@ -270,8 +270,8 @@ test "zero_variance_and_insufficient_timer_resolution_return_unknown_never_pass"
   let rep = @silverfire_ct.build_ct_receipt(
     cfg,
     synthetic_hw(),
-    synthetic_audit(@crypto_types.TargetArch::Native),
-    synthetic_tuple(@crypto_types.TargetArch::Native),
+    synthetic_audit(@silverfire_ct.TargetArch::Native),
+    synthetic_tuple(@silverfire_ct.TargetArch::Native),
     clean_rep,
     leaky_rep,
     [flat_cand],
@@ -279,7 +279,7 @@ test "zero_variance_and_insufficient_timer_resolution_return_unknown_never_pass"
   assert_false(rep.verdict.is_admitted())
   assert_eq(
     rep.receipt.evidence_tier,
-    @core.ConstantTimeEvidenceTier::StaticSourceOnly,
+    @silverfire_ct.ConstantTimeEvidenceTier::StaticSourceOnly,
   )
   let json = @silverfire_ct.suite_report_to_json(rep)
   assert_true(json.contains("\"outcome\":\"Unknown(ZeroVariance)\""))
@@ -454,20 +454,20 @@ test "crop_p95_strips_injected_os_scheduler_outliers" {
 test "target_ct_support_posture_non_tautological_tuple_and_objdump_gate_fail_closed" {
   // Honest target capability posture
   assert_eq(
-    @silverfire_ct.check_target_ct_supported(@crypto_types.TargetArch::Native),
-    @core.EvidenceCheckStatus::Passed,
+    @silverfire_ct.check_target_ct_supported(@silverfire_ct.TargetArch::Native),
+    @silverfire_ct.EvidenceCheckStatus::Passed,
   )
   assert_eq(
-    @silverfire_ct.check_target_ct_supported(@crypto_types.TargetArch::Wasm),
-    @core.EvidenceCheckStatus::Unsupported,
+    @silverfire_ct.check_target_ct_supported(@silverfire_ct.TargetArch::Wasm),
+    @silverfire_ct.EvidenceCheckStatus::Unsupported,
   )
   assert_eq(
-    @silverfire_ct.check_target_ct_supported(@crypto_types.TargetArch::WasmGc),
-    @core.EvidenceCheckStatus::Unsupported,
+    @silverfire_ct.check_target_ct_supported(@silverfire_ct.TargetArch::WasmGc),
+    @silverfire_ct.EvidenceCheckStatus::Unsupported,
   )
   assert_eq(
-    @silverfire_ct.check_target_ct_supported(@crypto_types.TargetArch::Js),
-    @core.EvidenceCheckStatus::Unsupported,
+    @silverfire_ct.check_target_ct_supported(@silverfire_ct.TargetArch::Js),
+    @silverfire_ct.EvidenceCheckStatus::Unsupported,
   )
 
   let cfg = @silverfire_ct.CtBatchConfig::default()
@@ -500,8 +500,8 @@ test "target_ct_support_posture_non_tautological_tuple_and_objdump_gate_fail_clo
   let admitted = @silverfire_ct.build_ct_receipt(
     cfg,
     synthetic_hw(),
-    synthetic_audit(@crypto_types.TargetArch::Native),
-    synthetic_tuple(@crypto_types.TargetArch::Native),
+    synthetic_audit(@silverfire_ct.TargetArch::Native),
+    synthetic_tuple(@silverfire_ct.TargetArch::Native),
     clean_rep,
     leaky_rep,
     [cand_rep],
@@ -517,14 +517,14 @@ test "target_ct_support_posture_non_tautological_tuple_and_objdump_gate_fail_clo
   assert_true(json.contains("\"timer_tick_step_ticks\":16"))
 
   // 2. Non-self-comparing tuple binding: expected_tuple differs from audit.tuple -> Rejected (TupleMismatch)
-  let mismatched_expected : @core.ConstantTimeTuple = {
-    ..synthetic_tuple(@crypto_types.TargetArch::Native),
+  let mismatched_expected : @silverfire_ct.ConstantTimeTuple = {
+    ..synthetic_tuple(@silverfire_ct.TargetArch::Native),
     binary_digest: "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
   }
   let r_mismatch = @silverfire_ct.build_ct_receipt(
     cfg,
     synthetic_hw(),
-    synthetic_audit(@crypto_types.TargetArch::Native),
+    synthetic_audit(@silverfire_ct.TargetArch::Native),
     mismatched_expected,
     clean_rep,
     leaky_rep,
@@ -536,14 +536,14 @@ test "target_ct_support_posture_non_tautological_tuple_and_objdump_gate_fail_clo
 
   // 3. Skipped objdump scan -> MUST refuse promotion to TargetVerified (NotRun + Rejected)
   let skipped_audit : @silverfire_ct.CtAuditMetadata = {
-    ..synthetic_audit(@crypto_types.TargetArch::Native),
+    ..synthetic_audit(@silverfire_ct.TargetArch::Native),
     objdump_scan: @silverfire_ct.ObjdumpScanResult::not_run("scan omitted"),
   }
   let r_no_scan = @silverfire_ct.build_ct_receipt(
     cfg,
     synthetic_hw(),
     skipped_audit,
-    synthetic_tuple(@crypto_types.TargetArch::Native),
+    synthetic_tuple(@silverfire_ct.TargetArch::Native),
     clean_rep,
     leaky_rep,
     [cand_rep],
@@ -551,22 +551,22 @@ test "target_ct_support_posture_non_tautological_tuple_and_objdump_gate_fail_clo
   assert_false(r_no_scan.verdict.is_admitted())
   assert_eq(
     r_no_scan.receipt.evidence_tier,
-    @core.ConstantTimeEvidenceTier::StaticSourceOnly,
+    @silverfire_ct.ConstantTimeEvidenceTier::StaticSourceOnly,
   )
   assert_eq(
     r_no_scan.receipt.branch_trace.status,
-    @core.EvidenceCheckStatus::NotRun,
+    @silverfire_ct.EvidenceCheckStatus::NotRun,
   )
   assert_eq(
     r_no_scan.receipt.operand_check.status,
-    @core.EvidenceCheckStatus::NotRun,
+    @silverfire_ct.EvidenceCheckStatus::NotRun,
   )
 
   // 4. Non-native target (Js, Wasm, WasmGc) -> MUST fail closed as Rejected + Unsupported
   for bad_target in [
-    @crypto_types.TargetArch::Js,
-    @crypto_types.TargetArch::Wasm,
-    @crypto_types.TargetArch::WasmGc,
+    @silverfire_ct.TargetArch::Js,
+    @silverfire_ct.TargetArch::Wasm,
+    @silverfire_ct.TargetArch::WasmGc,
   ] {
     let non_native = @silverfire_ct.build_ct_receipt(
       cfg,
@@ -580,11 +580,11 @@ test "target_ct_support_posture_non_tautological_tuple_and_objdump_gate_fail_clo
     assert_false(non_native.verdict.is_admitted())
     assert_eq(
       non_native.receipt.timing.status,
-      @core.EvidenceCheckStatus::Unsupported,
+      @silverfire_ct.EvidenceCheckStatus::Unsupported,
     )
     assert_eq(
       non_native.receipt.evidence_tier,
-      @core.ConstantTimeEvidenceTier::StaticSourceOnly,
+      @silverfire_ct.ConstantTimeEvidenceTier::StaticSourceOnly,
     )
   }
 
@@ -595,8 +595,8 @@ test "target_ct_support_posture_non_tautological_tuple_and_objdump_gate_fail_clo
   let r_no_pos = @silverfire_ct.build_ct_receipt(
     cfg,
     synthetic_hw(),
-    synthetic_audit(@crypto_types.TargetArch::Native),
-    synthetic_tuple(@crypto_types.TargetArch::Native),
+    synthetic_audit(@silverfire_ct.TargetArch::Native),
+    synthetic_tuple(@silverfire_ct.TargetArch::Native),
     clean_rep,
     no_leak_detected,
     [cand_rep],
@@ -610,8 +610,8 @@ test "target_ct_support_posture_non_tautological_tuple_and_objdump_gate_fail_clo
   let r_leaky_cand = @silverfire_ct.build_ct_receipt(
     cfg,
     synthetic_hw(),
-    synthetic_audit(@crypto_types.TargetArch::Native),
-    synthetic_tuple(@crypto_types.TargetArch::Native),
+    synthetic_audit(@silverfire_ct.TargetArch::Native),
+    synthetic_tuple(@silverfire_ct.TargetArch::Native),
     clean_rep,
     leaky_rep,
     [leaky_cand],
@@ -626,8 +626,8 @@ test "target_ct_support_posture_non_tautological_tuple_and_objdump_gate_fail_clo
   let r_perm = @silverfire_ct.build_ct_receipt(
     permissive_cfg,
     synthetic_hw(),
-    synthetic_audit(@crypto_types.TargetArch::Native),
-    synthetic_tuple(@crypto_types.TargetArch::Native),
+    synthetic_audit(@silverfire_ct.TargetArch::Native),
+    synthetic_tuple(@silverfire_ct.TargetArch::Native),
     clean_rep,
     leaky_rep,
     [cand_rep],
@@ -731,8 +731,8 @@ test "post_crop_degenerate_and_under_floor_classes_rejected_as_unknown" {
   let rep_n0_one = @silverfire_ct.build_ct_receipt(
     cfg,
     synthetic_hw(),
-    synthetic_audit(@crypto_types.TargetArch::Native),
-    synthetic_tuple(@crypto_types.TargetArch::Native),
+    synthetic_audit(@silverfire_ct.TargetArch::Native),
+    synthetic_tuple(@silverfire_ct.TargetArch::Native),
     clean_rep,
     leaky_rep,
     [forged_n0_one],
@@ -740,7 +740,7 @@ test "post_crop_degenerate_and_under_floor_classes_rejected_as_unknown" {
   assert_false(rep_n0_one.verdict.is_admitted())
   assert_eq(
     rep_n0_one.receipt.evidence_tier,
-    @core.ConstantTimeEvidenceTier::StaticSourceOnly,
+    @silverfire_ct.ConstantTimeEvidenceTier::StaticSourceOnly,
   )
   assert_eq(
     rep_n0_one.workloads[0].outcome,
@@ -793,8 +793,8 @@ test "post_crop_degenerate_and_under_floor_classes_rejected_as_unknown" {
   let rep_n1_zero = @silverfire_ct.build_ct_receipt(
     cfg,
     synthetic_hw(),
-    synthetic_audit(@crypto_types.TargetArch::Native),
-    synthetic_tuple(@crypto_types.TargetArch::Native),
+    synthetic_audit(@silverfire_ct.TargetArch::Native),
+    synthetic_tuple(@silverfire_ct.TargetArch::Native),
     bad_clean,
     leaky_rep,
     [good_cand],
@@ -802,7 +802,7 @@ test "post_crop_degenerate_and_under_floor_classes_rejected_as_unknown" {
   assert_false(rep_n1_zero.verdict.is_admitted())
   assert_eq(
     rep_n1_zero.receipt.evidence_tier,
-    @core.ConstantTimeEvidenceTier::StaticSourceOnly,
+    @silverfire_ct.ConstantTimeEvidenceTier::StaticSourceOnly,
   )
   assert_eq(
     rep_n1_zero.clean_baseline.outcome,
@@ -867,8 +867,8 @@ test "post_crop_degenerate_and_under_floor_classes_rejected_as_unknown" {
   let rep_skewed = @silverfire_ct.build_ct_receipt(
     cfg,
     synthetic_hw(),
-    synthetic_audit(@crypto_types.TargetArch::Native),
-    synthetic_tuple(@crypto_types.TargetArch::Native),
+    synthetic_audit(@silverfire_ct.TargetArch::Native),
+    synthetic_tuple(@silverfire_ct.TargetArch::Native),
     clean_rep,
     leaky_rep,
     [skewed_cand],
@@ -876,7 +876,7 @@ test "post_crop_degenerate_and_under_floor_classes_rejected_as_unknown" {
   assert_false(rep_skewed.verdict.is_admitted())
   assert_eq(
     rep_skewed.receipt.evidence_tier,
-    @core.ConstantTimeEvidenceTier::StaticSourceOnly,
+    @silverfire_ct.ConstantTimeEvidenceTier::StaticSourceOnly,
   )
 }
 
@@ -1623,15 +1623,15 @@ test "V032-H-004: build_ct_receipt enforces profile mandatory symbol families an
     "/tmp/ecdsa_full.exe",
     SYNTH_BIN_HEX,
   )
-  let base_tuple = synthetic_tuple(@crypto_types.TargetArch::Native)
-  let ecdsa_tuple : @core.ConstantTimeTuple = {
+  let base_tuple = synthetic_tuple(@silverfire_ct.TargetArch::Native)
+  let ecdsa_tuple : @silverfire_ct.ConstantTimeTuple = {
     ..base_tuple,
     primitive_id: "silverfire.ecdsa.shipped_signer",
   }
   let full_audit : @silverfire_ct.CtAuditMetadata = {
     suite_name: @silverfire_ct.DEFAULT_ECDSA_SUITE_NAME,
     tuple: ecdsa_tuple,
-    leakage_model: @core.LeakageModel::BranchMemoryAndOperandTiming,
+    leakage_model: @silverfire_ct.LeakageModel::BranchMemoryAndOperandTiming,
     objdump_scan: full_scan,
     tool_limitations: ["Synthetic ECDSA receipt test."],
   }
@@ -1648,7 +1648,7 @@ test "V032-H-004: build_ct_receipt enforces profile mandatory symbol families an
   assert_true(admitted.verdict.is_admitted())
   assert_eq(
     admitted.receipt.evidence_tier,
-    @core.ConstantTimeEvidenceTier::TargetVerified,
+    @silverfire_ct.ConstantTimeEvidenceTier::TargetVerified,
   )
 
   // Negative control: omit `hmac` while all other reported symbols pass with 0 leaks ->
@@ -1676,11 +1676,11 @@ test "V032-H-004: build_ct_receipt enforces profile mandatory symbol families an
   assert_false(rej_explicit.verdict.is_admitted())
   assert_eq(
     rej_explicit.receipt.evidence_tier,
-    @core.ConstantTimeEvidenceTier::StaticSourceOnly,
+    @silverfire_ct.ConstantTimeEvidenceTier::StaticSourceOnly,
   )
   assert_eq(
     rej_explicit.receipt.branch_trace.status,
-    @core.EvidenceCheckStatus::Failed,
+    @silverfire_ct.EvidenceCheckStatus::Failed,
   )
   assert_true(rej_explicit.receipt.branch_trace.notes.contains("hmac"))
 
@@ -1697,7 +1697,7 @@ test "V032-H-004: build_ct_receipt enforces profile mandatory symbol families an
   assert_false(rej_inferred.verdict.is_admitted())
   assert_eq(
     rej_inferred.receipt.branch_trace.status,
-    @core.EvidenceCheckStatus::Failed,
+    @silverfire_ct.EvidenceCheckStatus::Failed,
   )
 }
 

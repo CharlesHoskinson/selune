@@ -4,14 +4,11 @@ pkgtype(kind: "library")
 
 import {
   "hoskinson/silverfire_ct" @sfct,
-  "hoskinson/agentic_crypto_core" @core,
   "moonbitlang/core/encoding/utf8",
 }
 
 import {
   "hoskinson/silverfire_ct" @sfct,
-  "hoskinson/agentic_crypto_types" @crypto_types,
-  "hoskinson/agentic_crypto_core" @core,
 } for "test"
 
 options(

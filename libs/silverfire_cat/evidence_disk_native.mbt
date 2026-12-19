@@ -85,7 +85,7 @@ fn platform_build_repo_default_registry(
     let matched = match read_repo_artifact_bytes_native(e.source_path, "") {
       Ok(bytes) =>
         bytes.length() > 0 &&
-        ct_digests_equal(@pv.sha256_bytes(bytes), e.artifact_sha256)
+        ct_digests_equal(sha256_bytes(bytes), e.artifact_sha256)
       Err(_) => false
     }
     if !matched {

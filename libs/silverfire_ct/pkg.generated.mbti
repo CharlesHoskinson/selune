@@ -2,19 +2,23 @@
 package "hoskinson/silverfire_ct"
 
 import {
-  "hoskinson/agentic_crypto_core",
-  "hoskinson/agentic_crypto_types",
   "moonbitlang/core/debug",
 }
 
 // Values
+pub const CT_EVIDENCE_SCHEMA_VERSION : Int32 = 1
+
 pub const DEFAULT_ECDSA_SUITE_NAME : String = "SilverfireEcdsa"
 
 pub const DEFAULT_MAX_ABS_T_MILLI : Int64 = 4500
 
+pub const DEFAULT_MAX_ABS_T_STAT_MILLI : Int64 = 4500
+
 pub const DEFAULT_MIN_LEAKY_CONTROL_T_MILLI : Int64 = 10000
 
 pub const DEFAULT_MIN_SAMPLES_PER_CLASS : Int64 = 100
+
+pub const DEFAULT_MIN_TIMING_SAMPLES : Int64 = 10000
 
 pub const MIN_WELCH_SAMPLES_PER_CLASS : Int64 = 2
 
@@ -30,11 +34,11 @@ pub const SELUNE_CRYPTO_ECDSA_ASSUMPTION_FIELD : String = "x-ecdsa.assumption"
 
 pub const SELUNE_CRYPTO_ECDSA_ASSUMPTION_TYPE : String = "enum(A1|A2|A3|A4|A5)"
 
-pub fn build_ct_receipt(CtBatchConfig, CtHardwareMetadata, CtAuditMetadata, @agentic_crypto_core.ConstantTimeTuple, CtMeasurementReport, CtMeasurementReport, Array[CtMeasurementReport], policy? : @agentic_crypto_core.ConstantTimeGatePolicy, profile? : CtReceiptProfile?, required_symbol_families? : Array[(String, Array[String])]) -> CtSuiteReport
+pub fn build_ct_receipt(CtBatchConfig, CtHardwareMetadata, CtAuditMetadata, ConstantTimeTuple, CtMeasurementReport, CtMeasurementReport, Array[CtMeasurementReport], policy? : ConstantTimeGatePolicy, profile? : CtReceiptProfile?, required_symbol_families? : Array[(String, Array[String])]) -> CtSuiteReport
 
 pub fn build_interleaved_schedule(Int32, UInt64) -> FixedArray[Byte]
 
-pub fn check_target_ct_supported(@agentic_crypto_types.TargetArch) -> @agentic_crypto_core.EvidenceCheckStatus
+pub fn check_target_ct_supported(TargetArch) -> EvidenceCheckStatus
 
 pub fn classify_welch_outcome(Bool, WelchTResult, Int64, Int64, Int64, timer_step_ticks? : UInt64, min_per_class? : Int64) -> CtTimingOutcome
 
@@ -43,6 +47,20 @@ pub fn compute_welch_t(FixedArray[Byte], FixedArray[UInt64], crop_percentile? : 
 pub fn crop_p95(FixedArray[UInt64]) -> UInt64
 
 pub fn crop_percentile_cutoff(FixedArray[UInt64], Int32) -> UInt64
+
+pub fn ct_eq_u32(UInt32, UInt32) -> CtChoice
+
+pub fn ct_eq_word4(CtWord4, CtWord4) -> CtChoice
+
+pub fn ct_is_zero_u64(UInt64) -> CtChoice
+
+pub fn ct_lookup_word4(FixedArray[CtWord4], UInt32) -> CtWord4
+
+pub fn ct_select_u64(CtChoice, UInt64, UInt64) -> UInt64
+
+pub fn ct_select_word4(CtChoice, CtWord4, CtWord4) -> CtWord4
+
+pub fn ct_swap_word4(CtChoice, CtWord4, CtWord4) -> (CtWord4, CtWord4)
 
 pub fn default_ct_symbol_substrings() -> Array[String]
 
@@ -70,7 +88,7 @@ pub fn format_milli_i64(Int64) -> String
 
 pub fn infer_ct_receipt_profile(String) -> CtReceiptProfile
 
-pub fn is_target_ct_supported(@agentic_crypto_types.TargetArch) -> Bool
+pub fn is_target_ct_supported(TargetArch) -> Bool
 
 pub fn matches_exact_symbol_name(String, Array[String]) -> Bool
 
@@ -83,6 +101,8 @@ pub fn selune_crypto_domain_pack_json() -> String
 pub fn strip_compiler_clone_suffix(String) -> String
 
 pub fn suite_report_to_json(CtSuiteReport) -> String
+
+pub fn validate_constant_time_receipt(ConstantTimeEvidenceReceipt, ConstantTimeTuple, ConstantTimeGatePolicy) -> ConstantTimeGateVerdict
 
 pub fn validate_power_of_two_pool_size(Int32, Int32) -> Result[Int32, String]
 
@@ -116,10 +136,81 @@ pub(all) struct AuditedSymbolRange {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct BranchAddressTraceCheck {
+  status : EvidenceCheckStatus
+  tool_name : String
+  leak_count : Int32
+  notes : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConstantTimeEvidenceReceipt {
+  schema_version : Int32
+  tuple : ConstantTimeTuple
+  leakage_model : LeakageModel
+  evidence_tier : ConstantTimeEvidenceTier
+  branch_trace : BranchAddressTraceCheck
+  operand_check : OperandInstructionCheck
+  timing : EmpiricalTimingCheck
+  tool_limitations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConstantTimeEvidenceTier {
+  NotClaimed
+  StaticSourceOnly
+  TargetVerified
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConstantTimeGatePolicy {
+  max_allowed_abs_t_milli : Int64
+  min_positive_control_t_milli : Int64
+  min_samples : Int64
+}
+pub fn ConstantTimeGatePolicy::default_v030() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConstantTimeGateVerdict {
+  Admitted
+  Rejected(CtErrorCode, Array[ConstantTimeRejectionReason])
+}
+pub fn ConstantTimeGateVerdict::error_code(Self) -> CtErrorCode
+pub fn ConstantTimeGateVerdict::is_admitted(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConstantTimeRejectionReason {
+  UnsupportedSchemaVersion
+  InvalidGatePolicy
+  EmptyTupleField(String)
+  TupleMismatch(String)
+  InsufficientEvidenceTier
+  BranchOrAddressLeakDetected
+  OperandSensitiveInstructionFlagged
+  PermissiveReceiptThreshold
+  EmpiricalTimingFailed
+  MissingPositiveControl
+  MissingCleanBaseline
+  MissingHardwareOrLimitations
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConstantTimeTuple {
+  primitive_id : String
+  suite : CtSuite
+  target : TargetArch
+  source_digest : String
+  build_flags : Array[String]
+  toolchain_version : String
+  binary_digest : String
+}
+pub fn ConstantTimeTuple::canonical_bytes(Self) -> Bytes
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CtAuditMetadata {
   suite_name : String
-  tuple : @agentic_crypto_core.ConstantTimeTuple
-  leakage_model : @agentic_crypto_core.LeakageModel
+  tuple : ConstantTimeTuple
+  leakage_model : LeakageModel
   objdump_scan : ObjdumpScanResult
   tool_limitations : Array[String]
 }
@@ -136,6 +227,28 @@ pub(all) struct CtBatchConfig {
   pin_to_current_cpu : Bool
 }
 pub fn CtBatchConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct CtChoice {
+  // private fields
+}
+pub fn CtChoice::bit_and(Self, Self) -> Self
+pub fn CtChoice::bit_not(Self) -> Self
+pub fn CtChoice::bit_or(Self, Self) -> Self
+pub fn CtChoice::from_bit(UInt64) -> Self
+pub fn CtChoice::from_bool(Bool) -> Self
+pub fn CtChoice::to_bool(Self) -> Bool
+pub fn CtChoice::to_mask(Self) -> UInt64
+pub fn CtChoice::to_u64(Self) -> UInt64
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CtErrorCode {
+  Ok
+  InvalidEncoding
+  InvalidProof
+  BoundaryMismatch
+}
+pub fn CtErrorCode::code(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CtHardwareMetadata {
@@ -173,21 +286,34 @@ pub(all) enum CtReceiptProfile {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum CtSuite {
+  Generic
+  Digest
+  Signature
+  Aead
+  KeyExchange
+  Threshold
+  Custom(String)
+}
+pub fn CtSuite::label(Self) -> String
+pub fn CtSuite::wire_tag(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CtSuiteReport {
   suite_name : String
   config : CtBatchConfig
   hardware : CtHardwareMetadata
   objdump_scan : ObjdumpScanResult
-  expected_tuple : @agentic_crypto_core.ConstantTimeTuple
+  expected_tuple : ConstantTimeTuple
   clean_baseline : CtMeasurementReport
   leaky_control : CtMeasurementReport
   workloads : Array[CtMeasurementReport]
   max_workload_name : String
   max_workload_abs_t_milli : Int64
   min_workload_cropped_samples : Int64
-  receipt : @agentic_crypto_core.ConstantTimeEvidenceReceipt
-  policy : @agentic_crypto_core.ConstantTimeGatePolicy
-  verdict : @agentic_crypto_core.ConstantTimeGateVerdict
+  receipt : ConstantTimeEvidenceReceipt
+  policy : ConstantTimeGatePolicy
+  verdict : ConstantTimeGateVerdict
 }
 
 #derive(Eq, @debug.Debug)
@@ -204,6 +330,18 @@ pub(all) enum CtUnknownReason {
   InsufficientSamples
 }
 
+#derive(@debug.Debug)
+pub(all) struct CtWord4 {
+  l0 : UInt64
+  l1 : UInt64
+  l2 : UInt64
+  l3 : UInt64
+}
+pub fn CtWord4::from_limbs(UInt64, UInt64, UInt64, UInt64) -> Self
+pub fn CtWord4::from_u64(UInt64) -> Self
+pub fn CtWord4::zero() -> Self
+pub impl Eq for CtWord4
+
 #derive(Eq, @debug.Debug)
 pub(all) enum CtWorkloadRole {
   CleanBaseline
@@ -217,6 +355,35 @@ pub(all) struct CtWorkloadSpec {
   description : String
   role : CtWorkloadRole
   inner_reps : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EmpiricalTimingCheck {
+  status : EvidenceCheckStatus
+  hardware_profile : String
+  cpu_features : Array[String]
+  fixed_vs_random_samples : Int64
+  max_abs_t_statistic_milli : Int64
+  threshold_t_statistic_milli : Int64
+  positive_control_detected : Bool
+  positive_control_t_milli : Int64
+  clean_baseline_passed : Bool
+  clean_baseline_t_milli : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceCheckStatus {
+  NotRun
+  Passed
+  Failed
+  Unsupported
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LeakageModel {
+  BranchAndMemoryAddress
+  BranchMemoryAndOperandTiming
+  Custom(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -241,6 +408,13 @@ pub(all) struct ObjdumpScanResult {
 }
 pub fn ObjdumpScanResult::not_run(String) -> Self
 
+#derive(Eq, @debug.Debug)
+pub(all) struct OperandInstructionCheck {
+  status : EvidenceCheckStatus
+  checked_instructions : Array[String]
+  flagged_instructions : Array[String]
+}
+
 pub struct SplitMix64 {
   // private fields
 }
@@ -255,6 +429,15 @@ pub(all) enum SymbolCtPolicy {
   DivisionFreeCt
   Excluded
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TargetArch {
+  Native
+  Wasm
+  WasmGc
+  Js
+}
+pub fn TargetArch::wire_tag(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WelchTResult {

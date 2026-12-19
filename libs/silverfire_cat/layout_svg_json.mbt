@@ -2207,7 +2207,7 @@ pub fn encode_diagram_json_string(
           ",\"apex_object_id\":" +
           json_str(u.apex_object_id) +
           ",\"involved_arrow_ids\":" +
-          json_str_array(@pv.sort_strings(u.involved_arrow_ids)) +
+          json_str_array(sort_strings(u.involved_arrow_ids)) +
           ",\"label\":" +
           json_str(u.label) +
           ",\"evidence\":" +

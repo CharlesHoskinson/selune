@@ -2,13 +2,13 @@
 package "hoskinson/silverfire_cat"
 
 import {
-  "hoskinson/agentic_crypto_types",
-  "hoskinson/agentic_protocol_vocab",
   "moonbitlang/core/debug",
 }
 
 // Values
 pub fn all_atlas_presets() -> Result[Array[AtlasPreset], CatError]
+
+pub fn build_ecdsa_signing_profile(EcdsaCurve, profile_id? : String, profile_revision? : String, registry_revision? : String, allow_prehashed? : Bool) -> (ProtocolProfile, PrimitiveRegistry) raise VocabError
 
 pub fn build_reading_order_outline(ValidatedDiagram, overlays? : Array[CounterfactualOverlay]) -> Array[ReadingOutlineItem]
 
@@ -18,29 +18,39 @@ pub fn build_svg_root_id(String, Theme, String, String?, Bool) -> String
 
 pub fn canonical_arrow_step_identity(String, String, String, String, String, String, String) -> String
 
-pub fn canonical_assurance_row_statement_digest(String, String, String, String, String) -> @agentic_crypto_types.Digest32
+pub fn canonical_assurance_row_statement_digest(String, String, String, String, String) -> Digest32
 
-pub fn canonical_commutative_face_statement_digest(String, String, String, String, Array[String], Array[String]) -> @agentic_crypto_types.Digest32
+pub fn canonical_commutative_face_statement_digest(String, String, String, String, Array[String], Array[String]) -> Digest32
 
-pub fn canonical_naturality_square_statement_digest(String, String, String, String, String, String, String, String, String, String, String) -> @agentic_crypto_types.Digest32
+pub fn canonical_naturality_square_statement_digest(String, String, String, String, String, String, String, String, String, String, String) -> Digest32
 
-pub fn cat_port_from_vocab_port(String, @agentic_protocol_vocab.Port, policy? : BridgeVisibilityPolicy) -> CatPort
+pub fn canonicalize_hex_lower(String) -> String
+
+pub fn cat_port_from_vocab_port(String, Port, policy? : BridgeVisibilityPolicy) -> CatPort
 
 pub fn check_type_expr_compat(String, TypeExpr, TypeExpr) -> Result[Unit, CatError]
 
-pub fn compute_commutative_face_statement_digest(CommutativeDiagram, CommFace) -> @agentic_crypto_types.Digest32
+pub fn compute_commutative_face_statement_digest(CommutativeDiagram, CommFace) -> Digest32
 
-pub fn compute_evidence_receipt_binding(EvidenceKind, String, String, String, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32, String) -> @agentic_crypto_types.Digest32
+pub fn compute_evidence_receipt_binding(EvidenceKind, String, String, String, Digest32, Digest32, Digest32, String) -> Digest32
 
 pub fn copy_spider(CatPort, id? : String, doctrine? : DiagramDoctrine, binding? : DiagramBinding) -> StringDiagram
 
-pub fn ct_digests_equal(@agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32) -> Bool
+pub fn ct_digests_equal(Digest32, Digest32) -> Bool
 
 pub fn dagger_box(String, String, String, Array[CatPort], Array[CatPort], box_class? : BoxClass, evidence? : Array[EvidenceRef], doctrine? : DiagramDoctrine, binding? : DiagramBinding) -> StringDiagram
 
-pub fn digest32_from_hex(String) -> @agentic_crypto_types.Digest32?
+pub fn digest32_from_hex(String) -> Digest32?
 
 pub fn discard_spider(CatPort, id? : String, doctrine? : DiagramDoctrine, binding? : DiagramBinding) -> StringDiagram
+
+pub fn ecdsa_prehashed_signing_protocol_term(nonce_alias? : String, sign_alias? : String, stored_q_alias? : String, journal_alias? : String, release_alias? : String) -> ProtocolTerm
+
+pub fn ecdsa_signing_ports(EcdsaCurve, profile_id? : String) -> EcdsaSigningPorts
+
+pub fn ecdsa_signing_protocol_term(nonce_alias? : String, sign_alias? : String, stored_q_alias? : String, journal_alias? : String, release_alias? : String) -> ProtocolTerm
+
+pub fn elaborate(String, ProtocolTerm, ProtocolProfile, PrimitiveRegistry) -> CheckedProtocol raise VocabError
 
 pub fn encode_diagram_json(ValidatedDiagram, overlays? : Array[CounterfactualOverlay]) -> Bytes
 
@@ -64,7 +74,9 @@ pub fn framed_path_key(Array[String]) -> String
 
 pub fn id_diagram(Array[CatPort], doctrine? : DiagramDoctrine, binding? : DiagramBinding) -> StringDiagram
 
-pub fn infer_visibility_from_vocab_port(@agentic_protocol_vocab.Port, policy? : BridgeVisibilityPolicy) -> Visibility
+pub fn infer_visibility_from_vocab_port(Port, policy? : BridgeVisibilityPolicy) -> Visibility
+
+pub fn is_valid_sha256_hex(String) -> Bool
 
 pub fn join_strs(Array[String], String) -> String
 
@@ -74,9 +86,9 @@ pub fn list_presets_json() -> String
 
 pub fn make_evidence(EvidenceKind, String, String, String) -> EvidenceRef
 
-pub fn make_verified_receipt(EvidenceKind, String, String, String, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32, String, String) -> EvidenceRef
+pub fn make_verified_receipt(EvidenceKind, String, String, String, Digest32, Digest32, Digest32, String, String) -> EvidenceRef
 
-pub fn mint_pinned_repo_receipt(TrustedArtifactRegistry, EvidenceKind, String, String, String, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32, String, String, String) -> Result[VerifiedEvidenceReceipt, CatError]
+pub fn mint_pinned_repo_receipt(TrustedArtifactRegistry, EvidenceKind, String, String, String, Digest32, Digest32, String, String, String) -> Result[VerifiedEvidenceReceipt, CatError]
 
 pub fn morphism_box(String, String, String, Array[String], Array[CatPort], Array[CatPort], box_class? : BoxClass?, declassifies? : Bool, public_output_deps? : Array[(Int32, Array[Int32])], evidence? : Array[EvidenceRef], doctrine? : DiagramDoctrine, binding? : DiagramBinding) -> StringDiagram
 
@@ -112,21 +124,31 @@ pub fn repo_manifest_sha256_hex(String) -> String
 
 pub fn seq(StringDiagram, StringDiagram, binding? : DiagramBinding?) -> Result[StringDiagram, CatError]
 
+pub fn sha256_bytes(Bytes) -> Digest32
+
+pub fn sha256_utf8(String) -> Digest32
+
+pub fn sha256_utf8_hex(String) -> String
+
 pub fn sort_evidence_refs(Array[EvidenceRef]) -> Array[EvidenceRef]
+
+pub fn sort_strings(Array[String]) -> Array[String]
 
 pub fn sort_tag_pairs(Array[(String, String)]) -> Array[(String, String)]
 
-pub fn string_diagram_from_checked(@agentic_protocol_vocab.CheckedProtocol, @agentic_protocol_vocab.ProtocolProfile, @agentic_protocol_vocab.PrimitiveRegistry, term? : @agentic_protocol_vocab.ProtocolTerm?, visibility_policy? : BridgeVisibilityPolicy, diagram_id? : String, title? : String, subtitle? : String, domain? : String) -> Result[ValidatedStringDiagram, CatError]
+pub fn string_diagram_from_checked(CheckedProtocol, ProtocolProfile, PrimitiveRegistry, term? : ProtocolTerm?, visibility_policy? : BridgeVisibilityPolicy, diagram_id? : String, title? : String, subtitle? : String, domain? : String) -> Result[ValidatedStringDiagram, CatError]
 
-pub fn string_diagrams_from_checked_branches(@agentic_protocol_vocab.CheckedProtocol, @agentic_protocol_vocab.ProtocolProfile, @agentic_protocol_vocab.PrimitiveRegistry, @agentic_protocol_vocab.ProtocolTerm, visibility_policy? : BridgeVisibilityPolicy, diagram_id? : String, title? : String, subtitle? : String, domain? : String) -> Result[Array[(String, ValidatedStringDiagram)], CatError]
+pub fn string_diagrams_from_checked_branches(CheckedProtocol, ProtocolProfile, PrimitiveRegistry, ProtocolTerm, visibility_policy? : BridgeVisibilityPolicy, diagram_id? : String, title? : String, subtitle? : String, domain? : String) -> Result[Array[(String, ValidatedStringDiagram)], CatError]
 
 pub fn sub_diagram_box(String, String, String, Array[CatPort], Array[CatPort], box_class? : BoxClass, declassifies? : Bool, public_output_deps? : Array[(Int32, Array[Int32])], evidence? : Array[EvidenceRef], doctrine? : DiagramDoctrine, binding? : DiagramBinding) -> StringDiagram
+
+pub fn suite_label(ProtocolSuite) -> String
 
 pub fn swap_box(CatPort, CatPort, id? : String, doctrine? : DiagramDoctrine, binding? : DiagramBinding) -> StringDiagram
 
 pub fn tensor(StringDiagram, StringDiagram, binding? : DiagramBinding?) -> Result[StringDiagram, CatError]
 
-pub fn type_expr_from_vocab_port(@agentic_protocol_vocab.Port) -> TypeExpr
+pub fn type_expr_from_vocab_port(Port) -> TypeExpr
 
 pub fn utf8_bytes_of(String) -> Bytes
 
@@ -140,19 +162,38 @@ pub fn validate_custom_smc(String) -> String
 
 pub fn validate_custom_smc_ex(String, Int32, String, Bool) -> String
 
+pub fn validate_ecdsa_sign_steps(EcdsaCurve, String, String, Int64, String, String, Array[SignStep], prehashed? : Bool, retry_idx? : Int32, require_released? : Bool) -> Result[StateView, String]
+
 pub fn validate_functor_diagram(FunctorDiagram, registry? : TrustedArtifactRegistry) -> Result[ValidatedFunctorDiagram, CatError]
 
 pub fn validate_string_diagram(StringDiagram) -> Result[ValidatedStringDiagram, CatError]
 
-pub fn verify_artifact_receipt(TrustedArtifactRegistry, EvidenceKind, String, String, String, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32, Bytes, String, String) -> Result[VerifiedEvidenceReceipt, CatError]
+pub fn validate_terminal_use(CheckedProtocol, Array[Port]) -> Unit raise VocabError
 
-pub fn verify_evidence_receipt_for(EvidenceRef, String, String, String, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32, required_lane? : EvidenceKind?, registry? : TrustedArtifactRegistry) -> Result[Unit, CatError]
+pub fn verify_artifact_receipt(TrustedArtifactRegistry, EvidenceKind, String, String, String, Digest32, Digest32, Bytes, String, String) -> Result[VerifiedEvidenceReceipt, CatError]
 
-pub fn wire_base_name(@agentic_protocol_vocab.WireKind) -> String
+pub fn verify_evidence_receipt_for(EvidenceRef, String, String, String, Digest32, Digest32, required_lane? : EvidenceKind?, registry? : TrustedArtifactRegistry) -> Result[Unit, CatError]
 
-pub fn wire_discipline_from_use_policy(@agentic_protocol_vocab.UsePolicy) -> WireDiscipline
+pub fn wire_base_name(WireKind) -> String
+
+pub fn wire_discipline_from_use_policy(UsePolicy) -> WireDiscipline
 
 // Errors
+pub(all) suberror VocabError {
+  UnresolvedPrimitive(String)
+  DisallowedPrimitive(String, String)
+  UndeclaredConversion(String)
+  EffectArityMismatch(String, Int32, Int32)
+  ForbiddenParallelRule(String)
+  BoundaryMismatch(BoundaryMismatchReason)
+  ForbiddenCopy(Port)
+  ForbiddenDrop(Port)
+  UnconsumedAuthority(String, Port)
+  DuplicateOneUseAuthority(String)
+  ConflictingEffects(String, String, PhysicalResource)
+  TooDeep(Int32)
+  InvalidPath(String)
+}
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -244,6 +285,18 @@ pub struct AtlasPreset {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum BoundaryMismatchReason {
+  ArityMismatch(Int32, Int32)
+  WireMismatch(Int32, WireKind, WireKind)
+  RoleMismatch(Int32, String, String)
+  SuiteMismatch(Int32, ProtocolSuite, ProtocolSuite)
+  DomainMismatch(Int32, String, String)
+  ContextMismatch(Int32, String, String)
+  UsePolicyMismatch(Int32, UsePolicy, UsePolicy)
+  AuthorityMismatch(Int32, String?, String?)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum BoxClass {
   Pure
   Causal
@@ -261,8 +314,20 @@ pub(all) struct BridgeVisibilityPolicy {
   port_visibilities : Map[String, Visibility]
   step_flows : Map[String, StepFlowPolicy]
 }
-pub fn BridgeVisibilityPolicy::ecdsa_signing(@agentic_protocol_vocab.EcdsaCurve) -> Self
+pub fn BridgeVisibilityPolicy::ecdsa_signing(EcdsaCurve) -> Self
 pub fn BridgeVisibilityPolicy::empty() -> Self
+
+pub struct CanonicalEncoder {
+  buf : StringBuilder
+}
+pub fn CanonicalEncoder::bool_field(Self, String, Bool) -> Unit
+pub fn CanonicalEncoder::digest(Self) -> Digest32
+pub fn CanonicalEncoder::field(Self, String, String) -> Unit
+pub fn CanonicalEncoder::int64_field(Self, String, Int64) -> Unit
+pub fn CanonicalEncoder::int_field(Self, String, Int32) -> Unit
+pub fn CanonicalEncoder::list_field(Self, String, Array[String]) -> Unit
+pub fn CanonicalEncoder::new(String) -> Self
+pub fn CanonicalEncoder::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CatError {
@@ -354,6 +419,23 @@ pub fn CellKind::deep_clone(Self) -> Self
 pub fn CellKind::label(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CheckedProtocol {
+  protocol_id : String
+  profile_id : String
+  profile_revision : String
+  profile_digest : Digest32
+  registry_revision : String
+  registry_digest : Digest32
+  inputs : Array[Port]
+  outputs : Array[Port]
+  declared_effects : Array[DeclaredEffect]
+  clause_ids : Array[String]
+  terminal_paths : Array[TerminalPath]
+  description_digest : Digest32
+}
+pub fn CheckedProtocol::arity(Self) -> (Int32, Int32)
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CommArrow {
   id : String
   source_id : String
@@ -396,6 +478,14 @@ pub(all) struct CommutativeDiagram {
 pub fn CommutativeDiagram::deep_clone(Self) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ConversionDecl {
+  id : String
+  clause_id : String
+  from : Port
+  to : Port
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum CounterfactualKind {
   IllegalCopy
   IllegalDiscard
@@ -415,7 +505,13 @@ pub(all) struct CounterfactualOverlay {
   description : String
   error_witness : CatError
   related_evidence : Array[EvidenceRef]
-  base_semantic_digest : @agentic_crypto_types.Digest32
+  base_semantic_digest : Digest32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeclaredEffect {
+  alias_name : String
+  kind : EffectKind
 }
 
 #derive(Eq, @debug.Debug)
@@ -425,11 +521,11 @@ pub(all) struct DiagramBinding {
   title : String
   subtitle : String
   domain : String
-  description_digest : @agentic_crypto_types.Digest32
-  checked_term_digest : @agentic_crypto_types.Digest32
-  profile_digest : @agentic_crypto_types.Digest32
-  registry_digest : @agentic_crypto_types.Digest32
-  revision_digest : @agentic_crypto_types.Digest32
+  description_digest : Digest32
+  checked_term_digest : Digest32
+  profile_digest : Digest32
+  registry_digest : Digest32
+  revision_digest : Digest32
 }
 pub fn DiagramBinding::canonical_string(Self) -> String
 pub fn DiagramBinding::standalone(String, String, String, String) -> Self
@@ -458,6 +554,75 @@ pub(all) struct DiagramLayout {
   state_rails : Array[LayoutStateRail]
 }
 
+#derive(@debug.Debug)
+pub struct Digest32 {
+  // private fields
+}
+pub fn Digest32::from_bytes(Bytes) -> Self?
+pub fn Digest32::from_fixed(FixedArray[Byte]) -> Self?
+pub fn Digest32::to_bytes(Self) -> Bytes
+pub fn Digest32::to_hex(Self) -> String
+pub fn Digest32::zero() -> Self
+pub impl Eq for Digest32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EcdsaCurve {
+  Secp256k1
+  P256
+}
+pub fn EcdsaCurve::curve_id(Self) -> String
+pub fn EcdsaCurve::default_profile_id(Self) -> String
+pub fn EcdsaCurve::domain_tag(Self) -> String
+pub fn EcdsaCurve::from_profile_id(String) -> Self?
+pub fn EcdsaCurve::is_custody_signing_profile_id(Self, String) -> Bool
+pub fn EcdsaCurve::key_use_authority_id(Self) -> String
+pub fn EcdsaCurve::key_use_wire(Self) -> WireKind
+pub fn EcdsaCurve::prehashed_cap_authority_id(Self) -> String
+pub fn EcdsaCurve::prehashed_cap_wire(Self) -> WireKind
+pub fn EcdsaCurve::protocol_suite(Self) -> ProtocolSuite
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EcdsaNonceReservationKey {
+  curve : EcdsaCurve
+  profile_id : String
+  physical_key_id : String
+  key_epoch : Int64
+  digest_mod_n_hex : String
+  retry_idx : Int32
+}
+pub fn EcdsaNonceReservationKey::canonical_string(Self) -> String
+pub fn EcdsaNonceReservationKey::to_nonce_identity(Self) -> NonceIdentity
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EcdsaSigningPorts {
+  curve : EcdsaCurve
+  profile_id : String
+  context : String
+  key_use : Port
+  prehashed_cap : Port
+  raw_transcript : Port
+  authorized_transcript : Port
+  raw_prehashed_digest : Port
+  authorized_prehashed_digest : Port
+  digest_mod_n : Port
+  nonce_reservation : Port
+  ephemeral_k : Port
+  candidate_sig : Port
+  verified_sig : Port
+  pending_record : Port
+  record_receipt : Port
+  released_sig : Port
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EffectKind {
+  ReserveNonce
+  WriteState(String)
+  ReadState(String)
+  ProviderAction(String)
+}
+pub fn EffectKind::label(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) enum EvidenceKind {
   MoonProof
@@ -478,14 +643,22 @@ pub(all) struct EvidenceRef {
   id : String
   claim_id : String
   target_id : String
-  revision_digest : @agentic_crypto_types.Digest32
-  artifact_digest : @agentic_crypto_types.Digest32
-  statement_digest : @agentic_crypto_types.Digest32
+  revision_digest : Digest32
+  artifact_digest : Digest32
+  statement_digest : Digest32
   source_label : String
   summary : String
-  receipt_binding_digest : @agentic_crypto_types.Digest32
+  receipt_binding_digest : Digest32
 }
 pub fn EvidenceRef::canonical_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceTier {
+  L0
+  L1
+  L2
+  L3
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FaceStatus {
@@ -626,15 +799,129 @@ pub(all) struct NonCommutingWitness {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct NonceIdentity {
+  key_id : String
+  key_epoch : Int64
+  nonce_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParallelEffectRule {
+  law_id : String
+  left_kind : EffectKind
+  right_kind : EffectKind
+  allow_same_resource : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PhysicalResource {
+  NonceRes(NonceIdentity)
+  StateKeyRes(String)
+  ProviderSlotRes(String, String)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PinnedArtifactEntry {
   lane : EvidenceKind
   claim_id : String
   target_id : String
   source_path : String
-  artifact_sha256 : @agentic_crypto_types.Digest32
+  artifact_sha256 : Digest32
   statement_digest : String
   trusted_revision_digest : String
   status_verified : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Port {
+  wire : WireKind
+  suite : ProtocolSuite
+  domain : String
+  role : String
+  context : String
+  use_policy : UsePolicy
+  authority_id : String?
+}
+pub fn Port::canonical_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrimitiveDecl {
+  id : String
+  clause_id : String
+  kind : PrimitiveKind
+  inputs : Array[Port]
+  outputs : Array[Port]
+  effect_slots : Array[EffectKind]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PrimitiveKind {
+  Operation
+  Consume
+  Transfer
+  AuthorizedRetire
+}
+pub fn PrimitiveKind::label(Self) -> String
+
+pub struct PrimitiveRegistry {
+  revision : String
+  primitives : Map[String, PrimitiveDecl]
+}
+pub fn PrimitiveRegistry::digest(Self) -> Digest32
+pub fn PrimitiveRegistry::lookup(Self, String) -> PrimitiveDecl?
+pub fn PrimitiveRegistry::new(String) -> Self
+pub fn PrimitiveRegistry::register(Self, PrimitiveDecl) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProtocolErrorCode {
+  Ok
+  InvalidEncoding
+  UnauthorizedOperation
+  ForbiddenCapability
+  NonceAlreadyReserved
+  UnresolvedProviderOutcome
+  DepthLimitExceeded
+  BoundaryMismatch
+  ConflictDetected
+}
+pub fn ProtocolErrorCode::code(Self) -> Int32
+
+pub struct ProtocolProfile {
+  profile_id : String
+  revision : String
+  allowed_primitives : Array[String]
+  conversions : Map[String, ConversionDecl]
+  parallel_rules : Array[ParallelEffectRule]
+  ceiling : ResourceCeiling
+}
+pub fn ProtocolProfile::allows_primitive(Self, String) -> Bool
+pub fn ProtocolProfile::authorizes_shared_resource(Self, EffectKind, EffectKind) -> String?
+pub fn ProtocolProfile::digest(Self) -> Digest32
+pub fn ProtocolProfile::lookup_conversion(Self, String) -> ConversionDecl?
+pub fn ProtocolProfile::new(String, String, Array[String], Array[ConversionDecl], Array[ParallelEffectRule], ceiling? : ResourceCeiling) -> Self raise VocabError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProtocolSuite {
+  Sha256
+  Ed25519Pure
+  ChaCha20Poly1305
+  X25519Wrap
+  FrostEd25519
+  Custom(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProtocolTerm {
+  Unit
+  Identity(Port)
+  Step(String, Array[String])
+  Convert(String)
+  Seq(ProtocolTerm, ProtocolTerm)
+  Tensor(ProtocolTerm, ProtocolTerm)
+  Swap(Port, Port)
+  Copy(Port)
+  Drop(Port)
+  Branch(String, ProtocolTerm, ProtocolTerm)
 }
 
 #derive(Eq, @debug.Debug)
@@ -646,10 +933,52 @@ pub(all) struct ReadingOutlineItem {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ResourceCeiling {
+  max_items : Int32
+  max_bytes : Int32
+  max_depth : Int32
+  max_snapshots : Int32
+  max_work_units : Int64
+  max_gas : Int64
+}
+pub fn ResourceCeiling::default_v030() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SemValue {
+  VUnit
+  VStr(String)
+  VInt(Int64)
+  VBool(Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SignStep {
+  Authorize
+  AuthorizePrehashed
+  BindTranscript
+  BindPrehashedDigest
+  Reserve
+  DeriveK
+  SignCore
+  SelfVerify
+  Record
+  Release
+  CrashAfterSign
+  RestartRecover
+  AdvanceRetry
+}
+pub fn SignStep::primitive_id(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) struct StateRailSchedule {
   rail_name : String
   ordered_cell_ids : Array[String]
 }
+
+pub struct StateView {
+  entries : Map[String, SemValue]
+}
+pub fn StateView::get(Self, String) -> SemValue?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct StepFlowPolicy {
@@ -695,6 +1024,16 @@ pub(all) struct StringWire {
 pub fn StringWire::deep_clone(Self) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct TerminalPath {
+  path_id : String
+  outputs : Array[Port]
+  consumed_authorities : Array[String]
+  retired_authorities : Array[String]
+  transferred_authorities : Array[String]
+  minted_authorities : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Theme {
   Midnight
   Vellum
@@ -707,7 +1046,7 @@ pub struct TrustedArtifactRegistry {
 pub fn TrustedArtifactRegistry::entries(Self) -> Array[PinnedArtifactEntry]
 pub fn TrustedArtifactRegistry::from_verified_entries(Array[PinnedArtifactEntry]) -> Self
 pub fn TrustedArtifactRegistry::is_disk_verified(Self) -> Bool
-pub fn TrustedArtifactRegistry::matches_verified_artifact(Self, EvidenceKind, String, String, String, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32) -> Bool
+pub fn TrustedArtifactRegistry::matches_verified_artifact(Self, EvidenceKind, String, String, String, Digest32, Digest32, Digest32) -> Bool
 pub fn TrustedArtifactRegistry::repo_default() -> Self
 pub fn TrustedArtifactRegistry::repo_manifest_unverified() -> Self
 pub fn TrustedArtifactRegistry::verify_with_reader(Self, (String) -> Result[Bytes, String]) -> Result[Self, CatError]
@@ -755,19 +1094,27 @@ pub(all) enum UniversalKind {
 }
 pub fn UniversalKind::label(Self) -> String
 
+#derive(Eq, @debug.Debug)
+pub(all) enum UsePolicy {
+  Copyable
+  Discardable
+  OneUse
+}
+pub fn UsePolicy::label(Self) -> String
+
 pub struct ValidatedAssuranceDiagram {
   // private fields
 }
 pub fn ValidatedAssuranceDiagram::binding(Self) -> DiagramBinding
 pub fn ValidatedAssuranceDiagram::diagram(Self) -> AssuranceDiagram
-pub fn ValidatedAssuranceDiagram::semantic_digest(Self) -> @agentic_crypto_types.Digest32
+pub fn ValidatedAssuranceDiagram::semantic_digest(Self) -> Digest32
 
 pub struct ValidatedCommutativeDiagram {
   // private fields
 }
 pub fn ValidatedCommutativeDiagram::binding(Self) -> DiagramBinding
 pub fn ValidatedCommutativeDiagram::diagram(Self) -> CommutativeDiagram
-pub fn ValidatedCommutativeDiagram::semantic_digest(Self) -> @agentic_crypto_types.Digest32
+pub fn ValidatedCommutativeDiagram::semantic_digest(Self) -> Digest32
 
 pub(all) enum ValidatedDiagram {
   String(ValidatedStringDiagram)
@@ -777,21 +1124,21 @@ pub(all) enum ValidatedDiagram {
 }
 pub fn ValidatedDiagram::binding(Self) -> DiagramBinding
 pub fn ValidatedDiagram::kind_label(Self) -> String
-pub fn ValidatedDiagram::semantic_digest(Self) -> @agentic_crypto_types.Digest32
+pub fn ValidatedDiagram::semantic_digest(Self) -> Digest32
 
 pub struct ValidatedFunctorDiagram {
   // private fields
 }
 pub fn ValidatedFunctorDiagram::binding(Self) -> DiagramBinding
 pub fn ValidatedFunctorDiagram::diagram(Self) -> FunctorDiagram
-pub fn ValidatedFunctorDiagram::semantic_digest(Self) -> @agentic_crypto_types.Digest32
+pub fn ValidatedFunctorDiagram::semantic_digest(Self) -> Digest32
 
 pub struct ValidatedStringDiagram {
   // private fields
 }
 pub fn ValidatedStringDiagram::binding(Self) -> DiagramBinding
 pub fn ValidatedStringDiagram::diagram(Self) -> StringDiagram
-pub fn ValidatedStringDiagram::semantic_digest(Self) -> @agentic_crypto_types.Digest32
+pub fn ValidatedStringDiagram::semantic_digest(Self) -> Digest32
 pub fn ValidatedStringDiagram::state_rail_schedules(Self) -> Array[StateRailSchedule]
 pub fn ValidatedStringDiagram::topological_layers(Self) -> Array[Array[String]]
 
@@ -828,6 +1175,22 @@ pub(all) enum WireEnd {
   CellIn(String, Int32)
 }
 pub fn WireEnd::canonical_key(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireKind {
+  Plaintext
+  Key
+  Nonce
+  Ciphertext
+  Commitment
+  Share
+  Signature
+  Transcript
+  Receipt
+  Authority(String)
+  Opaque(String)
+}
+pub fn WireKind::label(Self) -> String
 
 // Type aliases
 

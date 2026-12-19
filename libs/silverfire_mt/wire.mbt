@@ -652,8 +652,10 @@ pub fn encode_worker_to_host_msg(
     ChunkResp(epoch~, op~, start_slot~, verdicts~) =>
       encode_chunk_resp_frame(epoch, op.wire_tag(), start_slot, verdicts)
     Error(epoch~, detail~) => {
-      let msg_bytes = @crypto_codec.utf8_encode_strict(detail) catch {
-        _ => return Err(ProtocolError("invalid UTF-8 in WorkerToHost Error detail"))
+      let msg_bytes = match sfmt_utf8_encode_strict(detail) {
+        Ok(b) => b
+        Err(_) =>
+          return Err(ProtocolError("invalid UTF-8 in WorkerToHost Error detail"))
       }
       encode_frame(
         WorkerToHostTag::Error.wire_code(),
@@ -740,8 +742,9 @@ pub fn decode_worker_to_host_parts(
       )
     }
     Error => {
-      let detail = @crypto_codec.utf8_decode_strict(payload) catch {
-        _ => ""
+      let detail = match sfmt_utf8_decode_strict(payload) {
+        Ok(s) => s
+        Err(_) => ""
       }
       Ok(WorkerToHostMsg::Error(epoch=hdr.epoch, detail~))
     }
@@ -759,6 +762,3 @@ pub fn decode_worker_to_host_frame(
   }
   decode_worker_to_host_parts(frame.header, frame.payload)
 }
-
-///|
-let k_interned_valid_bytes : Bytes = b"valid"

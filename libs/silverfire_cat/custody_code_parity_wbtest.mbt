@@ -959,18 +959,18 @@ fn check_observed_run_against_diagram(
     return Err("curve mismatch: observed '" + obs.curve_id + "' disagrees with diagram curve tag")
   }
   if obs.request_id == "" || obs.profile_id == "" || obs.physical_key_id == "" ||
-    obs.key_epoch <= 0L || obs.retry_idx < 0 || !@pv.is_valid_sha256_hex(obs.digest_hex) {
+    obs.key_epoch <= 0L || obs.retry_idx < 0 || !is_valid_sha256_hex(obs.digest_hex) {
     return Err("missing or malformed request/profile/physical-resource/epoch/digest binding")
   }
-  let curve_enum : @pv.EcdsaCurve = if obs.curve_id == "secp256k1" {
-    @pv.EcdsaCurve::Secp256k1
+  let curve_enum : EcdsaCurve = if obs.curve_id == "secp256k1" {
+    EcdsaCurve::Secp256k1
   } else if obs.curve_id == "p256" {
-    @pv.EcdsaCurve::P256
+    EcdsaCurve::P256
   } else {
     return Err("unrecognized curve_id: " + obs.curve_id)
   }
   if obs.journal_pending_flushed {
-    let expected_rkey : @pv.EcdsaNonceReservationKey = {
+    let expected_rkey : EcdsaNonceReservationKey = {
       curve: curve_enum,
       profile_id: obs.profile_id,
       physical_key_id: obs.physical_key_id,
@@ -978,7 +978,7 @@ fn check_observed_run_against_diagram(
       digest_mod_n_hex: obs.digest_hex,
       retry_idx: obs.retry_idx,
     }
-    let expected_any_profile_rkey : @pv.EcdsaNonceReservationKey = {
+    let expected_any_profile_rkey : EcdsaNonceReservationKey = {
       curve: curve_enum,
       profile_id: "ecdsa-nonce-any-profile-v2",
       physical_key_id: obs.physical_key_id,
@@ -1219,12 +1219,12 @@ test "Bone 5c parity: ecdsa-smc-custody & prehashed/P-256 lifted SMC diagrams ma
   assert_true(preset.subtitle.contains("PrehashedSignCap"))
 
   // 2. Checked prehashed secp256k1 custody pipeline lifted via `string_diagram_from_checked`
-  let (prof_pre, reg_pre) = try! @pv.build_ecdsa_signing_profile(
-    @pv.EcdsaCurve::Secp256k1,
+  let (prof_pre, reg_pre) = try! build_ecdsa_signing_profile(
+    EcdsaCurve::Secp256k1,
     allow_prehashed=true,
   )
-  let term_pre = @pv.ecdsa_prehashed_signing_protocol_term()
-  let checked_pre = try! @pv.elaborate(
+  let term_pre = ecdsa_prehashed_signing_protocol_term()
+  let checked_pre = try! elaborate(
     "ecdsa-smc-custody-prehashed-k1",
     term_pre,
     prof_pre,
@@ -1237,7 +1237,7 @@ test "Bone 5c parity: ecdsa-smc-custody & prehashed/P-256 lifted SMC diagrams ma
       reg_pre,
       term=Some(term_pre),
       visibility_policy=BridgeVisibilityPolicy::ecdsa_signing(
-        @pv.EcdsaCurve::Secp256k1,
+        EcdsaCurve::Secp256k1,
       ),
       diagram_id="ecdsa-smc-custody-prehashed-k1",
     ) {
@@ -1261,12 +1261,12 @@ test "Bone 5c parity: ecdsa-smc-custody & prehashed/P-256 lifted SMC diagrams ma
   }
 
   // 3. Checked P-256 ordinary & prehashed custody pipelines
-  let (prof_p256, reg_p256) = try! @pv.build_ecdsa_signing_profile(
-    @pv.EcdsaCurve::P256,
+  let (prof_p256, reg_p256) = try! build_ecdsa_signing_profile(
+    EcdsaCurve::P256,
     allow_prehashed=true,
   )
-  let term_p256 = @pv.ecdsa_signing_protocol_term()
-  let checked_p256 = try! @pv.elaborate(
+  let term_p256 = ecdsa_signing_protocol_term()
+  let checked_p256 = try! elaborate(
     "ecdsa-smc-custody-p256",
     term_p256,
     prof_p256,
@@ -1279,7 +1279,7 @@ test "Bone 5c parity: ecdsa-smc-custody & prehashed/P-256 lifted SMC diagrams ma
       reg_p256,
       term=Some(term_p256),
       visibility_policy=BridgeVisibilityPolicy::ecdsa_signing(
-        @pv.EcdsaCurve::P256,
+        EcdsaCurve::P256,
       ),
       diagram_id="ecdsa-smc-custody-p256",
     ) {
@@ -1620,8 +1620,8 @@ test "Bone 5c counterfactual controls: copy(k) rejected standalone, spliced into
   assert_eq(preset.overlays[1].error_witness.code(), "ErasedTag")
 
   // 2. Standalone `copy_spider` on `EphemeralK` (`Linear`, `Secret`) rejected by `validate_string_diagram`
-  let ports = @pv.ecdsa_signing_ports(@pv.EcdsaCurve::Secp256k1)
-  let vis_pol = BridgeVisibilityPolicy::ecdsa_signing(@pv.EcdsaCurve::Secp256k1)
+  let ports = ecdsa_signing_ports(EcdsaCurve::Secp256k1)
+  let vis_pol = BridgeVisibilityPolicy::ecdsa_signing(EcdsaCurve::Secp256k1)
   let k_port = cat_port_from_vocab_port(
     "EphemeralK:secp256k1",
     ports.ephemeral_k,
@@ -1762,10 +1762,10 @@ test "Gate 5C conformance projection: independent trace-to-diagram negative muta
     "authorize", "bind_transcript", "reserve", "derive_k", "sign_core",
     "self_verify", "record", "release",
   ]
-  let sig_sha = @pv.sha256_utf8_hex("sample-p1363-commitment")
-  let digest_hex = @pv.sha256_utf8_hex("msg-1")
-  let rkey : @pv.EcdsaNonceReservationKey = {
-    curve: @pv.EcdsaCurve::Secp256k1,
+  let sig_sha = sha256_utf8_hex("sample-p1363-commitment")
+  let digest_hex = sha256_utf8_hex("msg-1")
+  let rkey : EcdsaNonceReservationKey = {
+    curve: EcdsaCurve::Secp256k1,
     profile_id: "Secp256k1Cip49",
     physical_key_id: "phys-k1",
     key_epoch: 1L,

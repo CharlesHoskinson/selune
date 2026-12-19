@@ -1074,11 +1074,11 @@ pub fn export_atlas_presets_json() -> String {
         }
         let p = presets[i]
         let json_body = encode_diagram_json_string(p.diagram, overlays=p.overlays)
-        let json_digest = @pv.sha256_bytes(utf8_bytes_of(json_body)).to_hex()
+        let json_digest = sha256_bytes(utf8_bytes_of(json_body)).to_hex()
         let svg_mid = render_svg(p.diagram, Midnight, overlays=p.overlays)
         let svg_vel = render_svg(p.diagram, Vellum, overlays=p.overlays)
-        let svg_mid_digest = @pv.sha256_utf8_hex(svg_mid)
-        let svg_vel_digest = @pv.sha256_utf8_hex(svg_vel)
+        let svg_mid_digest = sha256_utf8_hex(svg_mid)
+        let svg_vel_digest = sha256_utf8_hex(svg_vel)
         sb.write_string(
           "{\"id\":" +
           json_str(p.id) +

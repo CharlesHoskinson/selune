@@ -10,7 +10,7 @@ fn platform_build_repo_default_registry(
 ) -> TrustedArtifactRegistry {
   let out : Array[PinnedArtifactEntry] = []
   for e in manifest.entries {
-    let valid_pin = !ct_digests_equal(e.artifact_sha256, @ct.Digest32::zero()) &&
+    let valid_pin = !ct_digests_equal(e.artifact_sha256, Digest32::zero()) &&
       digest32_from_hex(e.statement_digest) is Some(_) &&
       digest32_from_hex(e.trusted_revision_digest) is Some(_) &&
       e.claim_id != "" &&
