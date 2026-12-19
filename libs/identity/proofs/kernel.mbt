@@ -28,40 +28,57 @@ pub fn q03_identity_authority_allowed(
 
 ///|
 /// Q03-03: Reader conformance gate prior to toolchain lock pinning.
-/// Requires a present Receipt with a passing verdict (`proved` = 0 or `passed` = 1),
-/// exact conformance-vector bundle digest match, all `total_vectors > 0` vectors
-/// passed, and a valid reader binary pin. Missing, failing, inconclusive (`5..9`),
-/// or `NEEDS-RUN` (`-1`) verdicts are strictly rejected.
+/// Requires a present Receipt with matching non-empty reader name, a passing verdict
+/// (`proved` = 0 or `passed` = 1), exact match between BOTH the exercised vector
+/// corpus digest and caller-expected digest against the canonical published corpus,
+/// exact count equality (`passed_vectors == total_vectors == published_vectors > 0`),
+/// a valid reader binary pin, and zero conformance failures.
 pub fn q03_reader_pin_allowed(
   receipt_present : Bool,
+  reader_name_matches : Bool,
   verdict_code : Int,
-  vectors_digest_matches : Bool,
+  exercised_corpus_matches_published : Bool,
+  expected_digest_matches_published : Bool,
   passed_vectors : Int,
   total_vectors : Int,
+  published_vectors : Int,
   binary_pin_valid : Bool,
+  failures_empty : Bool,
 ) -> Bool where {
   proof_ensure: res => (receipt_present || !res) &&
+    (reader_name_matches || !res) &&
     (valid_q03_verdict_code(verdict_code) || !res) &&
     (is_q03_passing_verdict(verdict_code) || !res) &&
     (!is_q03_inconclusive_verdict(verdict_code) || !res) &&
-    (vectors_digest_matches || !res) &&
-    (!(total_vectors <= 0) || !res) &&
+    (exercised_corpus_matches_published || !res) &&
+    (expected_digest_matches_published || !res) &&
+    (!(published_vectors <= 0) || !res) &&
+    (!(total_vectors != published_vectors) || !res) &&
     (!(passed_vectors != total_vectors) || !res) &&
     (binary_pin_valid || !res) &&
+    (failures_empty || !res) &&
     res ==
     (receipt_present &&
+    reader_name_matches &&
     is_q03_passing_verdict(verdict_code) &&
-    vectors_digest_matches &&
-    total_vectors > 0 &&
+    exercised_corpus_matches_published &&
+    expected_digest_matches_published &&
+    published_vectors > 0 &&
+    total_vectors == published_vectors &&
     passed_vectors == total_vectors &&
-    binary_pin_valid),
+    binary_pin_valid &&
+    failures_empty),
 } {
   receipt_present &&
+  reader_name_matches &&
   (verdict_code == 0 || verdict_code == 1) &&
-  vectors_digest_matches &&
-  total_vectors > 0 &&
+  exercised_corpus_matches_published &&
+  expected_digest_matches_published &&
+  published_vectors > 0 &&
+  total_vectors == published_vectors &&
   passed_vectors == total_vectors &&
-  binary_pin_valid
+  binary_pin_valid &&
+  failures_empty
 }
 
 ///|
@@ -232,32 +249,87 @@ pub fn q03_legacy_migration_valid(
 
 ///|
 /// Q03-15: Toolchain lock validator engine binary SHA-256 pin guard.
-/// Accepts ONLY a compiled engine binary (never a wrapper/launcher script)
-/// whose pinned and observed SHA-256 digests are both valid and equal.
+/// Requires actual target engine bytes (`bytes_present == true`) of a compiled
+/// engine binary (never missing bytes and never a wrapper/launcher script) whose
+/// pinned and SHA-256-recomputed digests are both valid and equal.
 pub fn q03_validator_binary_pin_valid(
+  bytes_present : Bool,
   is_compiled_binary : Bool,
   is_script_or_wrapper : Bool,
   pinned_hash_valid : Bool,
   observed_hash_valid : Bool,
   digests_equal : Bool,
 ) -> Bool where {
-  proof_ensure: res => (is_compiled_binary || !res) &&
+  proof_ensure: res => (bytes_present || !res) &&
+    (is_compiled_binary || !res) &&
     (!is_script_or_wrapper || !res) &&
     (pinned_hash_valid || !res) &&
     (observed_hash_valid || !res) &&
     (digests_equal || !res) &&
     res ==
-    (is_compiled_binary &&
+    (bytes_present &&
+    is_compiled_binary &&
     !is_script_or_wrapper &&
     pinned_hash_valid &&
     observed_hash_valid &&
     digests_equal),
 } {
+  bytes_present &&
   is_compiled_binary &&
   !is_script_or_wrapper &&
   pinned_hash_valid &&
   observed_hash_valid &&
   digests_equal
+}
+
+///|
+/// Q03-14 / Q03-15: Validator receipt identity binding guard.
+/// Requires a vetted, present, current Receipt with a passing verdict (`0` or `1`),
+/// no Python prototype fallback (`T-OWN-04`), verified engine binary bytes and pin,
+/// AND exact binding of BOTH validator engine name and verified compiled binary
+/// SHA-256 digest between the Receipt and the pinned engine.
+pub fn q03_validator_receipt_bound_to_pin(
+  validator_vetted : Bool,
+  receipt_present : Bool,
+  verdict_code : Int,
+  tree_current : Bool,
+  python_fallback : Bool,
+  binary_bytes_present : Bool,
+  pin_valid : Bool,
+  validator_name_matches : Bool,
+  validator_binary_sha_matches : Bool,
+) -> Bool where {
+  proof_ensure: res => (validator_vetted || !res) &&
+    (receipt_present || !res) &&
+    (valid_q03_verdict_code(verdict_code) || !res) &&
+    (is_q03_passing_verdict(verdict_code) || !res) &&
+    (!is_q03_inconclusive_verdict(verdict_code) || !res) &&
+    (tree_current || !res) &&
+    (!python_fallback || !res) &&
+    (binary_bytes_present || !res) &&
+    (pin_valid || !res) &&
+    (validator_name_matches || !res) &&
+    (validator_binary_sha_matches || !res) &&
+    res ==
+    (validator_vetted &&
+    receipt_present &&
+    is_q03_passing_verdict(verdict_code) &&
+    tree_current &&
+    !python_fallback &&
+    binary_bytes_present &&
+    pin_valid &&
+    validator_name_matches &&
+    validator_binary_sha_matches),
+} {
+  validator_vetted &&
+  receipt_present &&
+  (verdict_code == 0 || verdict_code == 1) &&
+  tree_current &&
+  !python_fallback &&
+  binary_bytes_present &&
+  pin_valid &&
+  validator_name_matches &&
+  validator_binary_sha_matches
 }
 
 ///|
@@ -271,7 +343,8 @@ pub fn q03_validator_binary_pin_valid(
 /// - strict OpenSpec non-zero exit, defects, or zero checked requirements (Q03-13)
 /// - unvetted validator, missing Receipt, non-passing/inconclusive/NEEDS-RUN verdict,
 ///   stale tree, or unvetted Python prototype fallback (Q03-14, T-OWN-04)
-/// - invalid, wrapper-script, or mismatched validator engine binary SHA-256 pin (Q03-15)
+/// - missing bytes, wrapper-script, or mismatched validator engine binary SHA-256 pin (Q03-15)
+/// - validator Receipt not bound to the exact pinned engine name and verified binary digest
 pub fn q03_spec_gate_passes(
   manifest_nonempty : Bool,
   statement_drift_count : Int,
@@ -287,6 +360,7 @@ pub fn q03_spec_gate_passes(
   validator_tree_current : Bool,
   validator_python_fallback : Bool,
   validator_pin_valid : Bool,
+  validator_identity_bound : Bool,
 ) -> Bool where {
   proof_ensure: res => (manifest_nonempty || !res) &&
     (!(statement_drift_count != 0) || !res) &&
@@ -303,6 +377,7 @@ pub fn q03_spec_gate_passes(
     (validator_tree_current || !res) &&
     (!validator_python_fallback || !res) &&
     (validator_pin_valid || !res) &&
+    (validator_identity_bound || !res) &&
     res ==
     (manifest_nonempty &&
     statement_drift_count == 0 &&
@@ -317,7 +392,8 @@ pub fn q03_spec_gate_passes(
     is_q03_passing_verdict(validator_verdict_code) &&
     validator_tree_current &&
     !validator_python_fallback &&
-    validator_pin_valid),
+    validator_pin_valid &&
+    validator_identity_bound),
 } {
   manifest_nonempty &&
   statement_drift_count == 0 &&
@@ -332,5 +408,6 @@ pub fn q03_spec_gate_passes(
   (validator_verdict_code == 0 || validator_verdict_code == 1) &&
   validator_tree_current &&
   !validator_python_fallback &&
-  validator_pin_valid
+  validator_pin_valid &&
+  validator_identity_bound
 }

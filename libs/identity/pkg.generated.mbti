@@ -74,6 +74,8 @@ pub fn encode_conformance_vectors_json(Array[EarsConformanceVector]) -> String
 
 pub fn evaluate_reader_conformance(String, String, Array[EarsConformanceVector], String, Array[ReaderVectorObservation]) -> ReaderConformanceReceipt
 
+pub fn evaluate_reader_conformance_corpus_bytes(String, String, Bytes, Array[ReaderVectorObservation]) -> Result[ReaderConformanceReceipt, SentenceError]
+
 pub fn evaluate_spec_gate(SpecGateInput) -> SpecGateReport
 
 pub fn extract_first_paragraph(String) -> String
@@ -101,6 +103,8 @@ pub fn parse_registry_key(String) -> (String, String, String)?
 pub fn parse_spec_markdown_requirements(String) -> Array[ParsedSpecRequirement]
 
 pub fn published_conformance_vectors() -> Array[EarsConformanceVector]
+
+pub fn published_conformance_vectors_bytes() -> Bytes
 
 pub fn published_conformance_vectors_json() -> String
 
@@ -136,7 +140,7 @@ pub fn verify_identity_authority(IdentityAuthorityClaim) -> Result[Unit, Sentenc
 
 pub fn verify_priority_paragraph(String, RequirementPriority, String?) -> Result[Unit, SentenceError]
 
-pub fn verify_reader_pin_gate(ReaderConformanceReceipt?, String, String) -> Result[Unit, SentenceError]
+pub fn verify_reader_pin_gate(ReaderConformanceReceipt?, String, String, expected_reader_name? : String?, published_corpus_bytes? : Bytes?, reader_binary_bytes? : Bytes?) -> Result[Unit, SentenceError]
 
 pub fn verify_validator_binary_pin(ValidatorPinEntry, target_bytes? : Bytes?) -> Result[Unit, SentenceError]
 
@@ -559,6 +563,7 @@ pub(all) struct ValidatorPinEntry {
 #derive(Eq, @debug.Debug)
 pub(all) struct ValidatorReceiptStatus {
   validator_name : String
+  validator_binary_sha256 : String
   vetted : Bool
   receipt_present : Bool
   verdict : String

@@ -842,36 +842,45 @@ fn path_looks_like_script(path : String) -> Bool {
 }
 
 ///|
-/// Verify that the toolchain lock pins the compiled validator engine binary by
-/// its exact SHA-256 digest rather than a wrapper or launcher script (`Q03-15`).
-/// Delegates directly to proved kernel `@proofs.q03_validator_binary_pin_valid`.
-pub fn verify_validator_binary_pin(
+/// Internal helper verifying the compiled validator engine binary pin directly
+/// against actual engine bytes (`Q03-15`), returning the verified SHA-256 digest
+/// computed over those exact bytes. Fails closed whenever `target_bytes` is
+/// absent or empty, or represents a wrapper/launcher script.
+fn verify_validator_binary_pin_digest(
   pin : ValidatorPinEntry,
-  target_bytes? : Bytes? = None,
-) -> Result[Unit, SentenceError] {
-  let (observed_sha, is_script, is_compiled) = match target_bytes {
-    Some(bytes) => {
-      let computed = sha256_bytes_hex(bytes)
-      let script = pin.observed_is_script ||
-        detect_launcher_script_bytes(bytes) ||
-        path_looks_like_script(pin.target_path)
-      let compiled = pin.target_kind == CompiledEngineBinary &&
-        is_compiled_binary_magic(bytes) &&
-        !script
-      (computed, script, compiled)
-    }
-    None => {
-      let script = pin.observed_is_script ||
-        pin.target_kind == WrapperOrLauncherScript ||
-        path_looks_like_script(pin.target_path)
-      let compiled = pin.target_kind == CompiledEngineBinary && !script
-      (pin.observed_engine_sha256, script, compiled)
-    }
+  target_bytes : Bytes?,
+) -> Result[String, SentenceError] {
+  let (bytes_present, observed_sha, is_script, is_compiled, metadata_consistent) = match
+    target_bytes {
+    None => (false, "", false, false, false)
+    Some(bytes) =>
+      if bytes.length() == 0 {
+        (false, "", true, false, false)
+      } else {
+        let computed = sha256_bytes_hex(bytes)
+        let script = pin.observed_is_script ||
+          pin.target_kind == WrapperOrLauncherScript ||
+          detect_launcher_script_bytes(bytes) ||
+          path_looks_like_script(pin.target_path)
+        let names_ok = !pin.tool_name.trim().to_owned().is_empty() &&
+          !pin.target_path.trim().to_owned().is_empty()
+        let compiled = names_ok &&
+          pin.target_kind == CompiledEngineBinary &&
+          is_compiled_binary_magic(bytes) &&
+          !script
+        let meta_ok = pin.observed_engine_sha256.is_empty() ||
+          pin.observed_engine_sha256 == computed
+        (true, computed, script, compiled, meta_ok)
+      }
   }
   let pinned_valid = is_valid_sha256_hex(pin.pinned_sha256)
   let observed_valid = is_valid_sha256_hex(observed_sha)
-  let digests_eq = pinned_valid && observed_valid && pin.pinned_sha256 == observed_sha
+  let digests_eq = pinned_valid &&
+    observed_valid &&
+    pin.pinned_sha256 == observed_sha &&
+    metadata_consistent
   let ok = @proofs.q03_validator_binary_pin_valid(
+    bytes_present,
     is_compiled,
     is_script,
     pinned_valid,
@@ -879,7 +888,7 @@ pub fn verify_validator_binary_pin(
     digests_eq,
   )
   if ok {
-    Ok(())
+    Ok(observed_sha)
   } else {
     Err(
       ValidatorBinaryPinRejected(
@@ -887,7 +896,9 @@ pub fn verify_validator_binary_pin(
         pin.tool_name +
         "' (" +
         pin.target_path +
-        ") rejected: compiled=" +
+        ") rejected: bytes_present=" +
+        bytes_present.to_string() +
+        ", compiled=" +
         is_compiled.to_string() +
         ", is_script=" +
         is_script.to_string() +
@@ -899,10 +910,32 @@ pub fn verify_validator_binary_pin(
 }
 
 ///|
-/// Status of the pinned validator's current Receipt (`Q03-14`, honoring owner-open `T-OWN-04`).
+/// Verify that the toolchain lock pins the compiled validator engine binary by
+/// its exact SHA-256 digest computed over actual engine bytes rather than a
+/// wrapper or launcher script (`Q03-15`).
+/// Fails closed if `target_bytes` is `None` or empty.
+/// Delegates directly to proved kernel `@proofs.q03_validator_binary_pin_valid`.
+pub fn verify_validator_binary_pin(
+  pin : ValidatorPinEntry,
+  target_bytes? : Bytes? = None,
+) -> Result[Unit, SentenceError] {
+  match verify_validator_binary_pin_digest(pin, target_bytes) {
+    Ok(_) => Ok(())
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Status of the pinned validator's current Receipt (`Q03-14`, `Q03-15`,
+/// honoring owner-open `T-OWN-04`).
+/// Explicitly binds the Receipt to BOTH the executed validator engine name
+/// (`validator_name`) and its executed compiled binary SHA-256 digest
+/// (`validator_binary_sha256`), plus the active tree OID (`receipt_tree_sha`
+/// vs `active_tree_sha`).
 #derive(Debug, Eq)
 pub(all) struct ValidatorReceiptStatus {
   validator_name : String
+  validator_binary_sha256 : String
   vetted : Bool
   receipt_present : Bool
   verdict : String
@@ -1236,21 +1269,62 @@ pub fn evaluate_spec_gate(input : SpecGateInput) -> SpecGateReport {
     })
   }
 
-  // Q03-14: Pinned validator Receipt (fail-closed, honoring owner-open T-OWN-04)
-  let (val_vetted, val_present, val_verdict_code, val_tree_current, val_py_fallback) = match
-    input.validator_receipt {
+  // Q03-15: Validator engine binary SHA-256 pin verified over actual engine bytes
+  let binary_bytes_present = match input.validator_binary_bytes {
+    Some(b) => b.length() > 0
+    None => false
+  }
+  let (pin_ok, verified_engine_sha_opt) = match
+    verify_validator_binary_pin_digest(
+      input.validator_pin,
+      input.validator_binary_bytes,
+    ) {
+    Ok(verified_sha) => (true, Some(verified_sha))
+    Err(e) => {
+      findings.push({
+        code: "Q03-15-VALIDATOR-BINARY-PIN",
+        requirement_id: "<toolchain.lock>",
+        message: e.to_string(),
+      })
+      (false, None)
+    }
+  }
+
+  // Q03-14 + Q03-15: Pinned validator Receipt bound to EXACT pinned engine name,
+  // EXACT verified compiled engine binary SHA-256, and EXACT active tree OID
+  // (fail-closed, honoring owner-open T-OWN-04).
+  let (
+    val_vetted,
+    val_present,
+    val_verdict_code,
+    val_tree_current,
+    val_py_fallback,
+    val_name_matches,
+    val_digest_matches,
+  ) = match input.validator_receipt {
     None => {
       findings.push({
         code: "Q03-14-VALIDATOR-FAIL-CLOSED",
         requirement_id: "<validator>",
         message: "missing pinned validator Receipt (fail-closed; T-OWN-04 open)",
       })
-      (false, false, -1, false, false)
+      (false, false, -1, false, false, false, false)
     }
     Some(vr) => {
       let vc = q03_verdict_to_code(vr.verdict)
-      let tree_ok = !vr.active_tree_sha.is_empty() &&
+      let tree_ok = is_valid_git_oid_hex(vr.active_tree_sha) &&
+        is_valid_git_oid_hex(vr.receipt_tree_sha) &&
         vr.receipt_tree_sha == vr.active_tree_sha
+      let name_ok = !input.validator_pin.tool_name.trim().to_owned().is_empty() &&
+        !vr.validator_name.trim().to_owned().is_empty() &&
+        vr.validator_name == input.validator_pin.tool_name
+      let digest_ok = match verified_engine_sha_opt {
+        Some(verified_sha) =>
+          is_valid_sha256_hex(vr.validator_binary_sha256) &&
+          vr.validator_binary_sha256 == verified_sha &&
+          vr.validator_binary_sha256 == input.validator_pin.pinned_sha256
+        None => false
+      }
       if !vr.vetted ||
         !vr.receipt_present ||
         !(vc == 0 || vc == 1) ||
@@ -1274,26 +1348,48 @@ pub fn evaluate_spec_gate(input : SpecGateInput) -> SpecGateReport {
           ")",
         })
       }
-      (vr.vetted, vr.receipt_present, vc, tree_ok, vr.fallback_python_requested)
+      if !name_ok || !digest_ok {
+        findings.push({
+          code: "Q03-14-VALIDATOR-IDENTITY-MISMATCH",
+          requirement_id: "<validator>",
+          message: "validator Receipt identity does not match pinned engine (receipt_name='" +
+          vr.validator_name +
+          "', pinned_name='" +
+          input.validator_pin.tool_name +
+          "', receipt_binary_sha256='" +
+          vr.validator_binary_sha256 +
+          "', pinned_sha256='" +
+          input.validator_pin.pinned_sha256 +
+          "', name_matches=" +
+          name_ok.to_string() +
+          ", digest_matches=" +
+          digest_ok.to_string() +
+          ")",
+        })
+      }
+      (
+        vr.vetted,
+        vr.receipt_present,
+        vc,
+        tree_ok,
+        vr.fallback_python_requested,
+        name_ok,
+        digest_ok,
+      )
     }
   }
 
-  // Q03-15: Validator engine binary SHA-256 pin
-  let pin_ok = match
-    verify_validator_binary_pin(
-      input.validator_pin,
-      target_bytes=input.validator_binary_bytes,
-    ) {
-    Ok(_) => true
-    Err(e) => {
-      findings.push({
-        code: "Q03-15-VALIDATOR-BINARY-PIN",
-        requirement_id: "<toolchain.lock>",
-        message: e.to_string(),
-      })
-      false
-    }
-  }
+  let val_identity_bound = @proofs.q03_validator_receipt_bound_to_pin(
+    val_vetted,
+    val_present,
+    val_verdict_code,
+    val_tree_current,
+    val_py_fallback,
+    binary_bytes_present,
+    pin_ok,
+    val_name_matches,
+    val_digest_matches,
+  )
 
   let gate_ok = @proofs.q03_spec_gate_passes(
     !input.manifest_records.is_empty(),
@@ -1310,6 +1406,7 @@ pub fn evaluate_spec_gate(input : SpecGateInput) -> SpecGateReport {
     val_tree_current,
     val_py_fallback,
     pin_ok,
+    val_identity_bound,
   ) &&
   findings.is_empty()
 

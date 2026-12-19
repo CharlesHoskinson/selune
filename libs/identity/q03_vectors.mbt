@@ -361,9 +361,15 @@ pub fn published_conformance_vectors_json() -> String {
 }
 
 ///|
-/// Return the SHA-256 hex digest of the canonical published conformance vector JSON.
+/// Return the exact canonical UTF-8 bytes of all published conformance vectors (`Q03-02`).
+pub fn published_conformance_vectors_bytes() -> Bytes {
+  @utf8.encode(published_conformance_vectors_json())
+}
+
+///|
+/// Return the SHA-256 hex digest of the canonical published conformance vector UTF-8 bytes.
 pub fn published_conformance_vectors_sha256() -> String {
-  sha256_utf8_hex(published_conformance_vectors_json())
+  sha256_bytes_hex(published_conformance_vectors_bytes())
 }
 
 ///|
@@ -586,6 +592,12 @@ pub(all) struct ReaderConformanceReceipt {
 ///|
 /// Evaluate a candidate identity reader's outputs against every published
 /// conformance vector and produce a typed `ReaderConformanceReceipt` (`Q03-03`).
+///
+/// Never trusts the caller-supplied `vectors_sha256`: always recomputes the
+/// SHA-256 digest directly from the canonical UTF-8 bytes of `vectors` actually
+/// exercised, binds `receipt.vectors_sha256` to that recomputed digest, and fails
+/// conformance if the exercised vectors deviate from the canonical published
+/// conformance corpus or disagree with the claimed `vectors_sha256`.
 pub fn evaluate_reader_conformance(
   reader_name : String,
   reader_binary_sha256 : String,
@@ -593,13 +605,63 @@ pub fn evaluate_reader_conformance(
   vectors_sha256 : String,
   observations : Array[ReaderVectorObservation],
 ) -> ReaderConformanceReceipt {
+  let exercised_bytes = @utf8.encode(encode_conformance_vectors_json(vectors))
+  let computed_vectors_sha256 = sha256_bytes_hex(exercised_bytes)
+  let published_vectors = published_conformance_vectors()
+  let published_sha256 = published_conformance_vectors_sha256()
   let by_name : Map[String, ReaderVectorObservation] = Map([])
+  let known_names : Map[String, Bool] = Map([])
   let failures : Array[String] = []
+  if reader_name.trim().to_owned().is_empty() {
+    failures.push("reader_name must be non-empty")
+  }
+  if !is_valid_sha256_hex(reader_binary_sha256) {
+    failures.push(
+      "invalid reader_binary_sha256 '" + reader_binary_sha256 + "'",
+    )
+  }
+  if vectors.is_empty() {
+    failures.push("published conformance vector list is empty")
+  } else {
+    match verify_conformance_vectors(vectors) {
+      Ok(_) => ()
+      Err(errs) =>
+        for e in errs {
+          failures.push("exercised vector invalid: " + e)
+        }
+    }
+  }
+  if computed_vectors_sha256 != published_sha256 || vectors != published_vectors {
+    failures.push(
+      "exercised vector corpus does not match canonical published corpus: computed='" +
+      computed_vectors_sha256 +
+      "' published='" +
+      published_sha256 +
+      "'",
+    )
+  }
+  if vectors_sha256 != computed_vectors_sha256 {
+    failures.push(
+      "claimed vectors_sha256 '" +
+      vectors_sha256 +
+      "' does not match recomputed exercised corpus digest '" +
+      computed_vectors_sha256 +
+      "'",
+    )
+  }
+  for v in vectors {
+    known_names.set(v.name, true)
+  }
   for obs in observations {
     if by_name.get(obs.vector_name) is Some(_) {
       failures.push("duplicate observation for vector '" + obs.vector_name + "'")
     } else {
       by_name.set(obs.vector_name, obs)
+    }
+    if !(known_names.get(obs.vector_name) is Some(true)) {
+      failures.push(
+        "unexpected observation for unknown vector '" + obs.vector_name + "'",
+      )
     }
   }
   let mut passed = 0
@@ -647,9 +709,6 @@ pub fn evaluate_reader_conformance(
       }
     }
   }
-  if vectors.is_empty() {
-    failures.push("published conformance vector list is empty")
-  }
   let verdict = if !vectors.is_empty() &&
     passed == vectors.length() &&
     failures.is_empty() {
@@ -660,7 +719,7 @@ pub fn evaluate_reader_conformance(
   {
     reader_name,
     reader_binary_sha256,
-    vectors_sha256,
+    vectors_sha256: computed_vectors_sha256,
     verdict,
     passed_count: passed,
     total_count: vectors.length(),
@@ -669,59 +728,183 @@ pub fn evaluate_reader_conformance(
 }
 
 ///|
+/// Evaluate a candidate identity reader directly against raw published vector
+/// corpus JSON bytes (`Q03-03`), hashing the exact exercised bytes and rejecting
+/// any byte-level deviation from the canonical published corpus.
+pub fn evaluate_reader_conformance_corpus_bytes(
+  reader_name : String,
+  reader_binary_sha256 : String,
+  corpus_json_bytes : Bytes,
+  observations : Array[ReaderVectorObservation],
+) -> Result[ReaderConformanceReceipt, SentenceError] {
+  let raw_sha = sha256_bytes_hex(corpus_json_bytes)
+  let raw_json = @utf8.decode(corpus_json_bytes) catch {
+    _ =>
+      return Err(
+        InvalidConformanceVectors("invalid UTF-8 corpus bytes"),
+      )
+  }
+  let vectors = match parse_conformance_vectors_json(raw_json) {
+    Ok(vs) => vs
+    Err(e) => return Err(e)
+  }
+  let receipt = evaluate_reader_conformance(
+    reader_name,
+    reader_binary_sha256,
+    vectors,
+    raw_sha,
+    observations,
+  )
+  let published_bytes = published_conformance_vectors_bytes()
+  let published_sha = sha256_bytes_hex(published_bytes)
+  if corpus_json_bytes != published_bytes || raw_sha != published_sha {
+    let failures = receipt.failures
+    failures.push(
+      "raw corpus bytes digest '" +
+      raw_sha +
+      "' does not match canonical published corpus bytes digest '" +
+      published_sha +
+      "'",
+    )
+    Ok({
+      ..receipt,
+      vectors_sha256: raw_sha,
+      verdict: "failed",
+      failures,
+    })
+  } else {
+    Ok(receipt)
+  }
+}
+
+///|
 /// Toolchain lock gate enforcing passing conformance vector evidence prior to
 /// pinning any requirement identity reader (`Q03-03`).
-/// Delegates directly to proved kernel `@proofs.q03_reader_pin_allowed`.
+/// Always verifies against the canonical published conformance vector corpus bytes
+/// (and optional `published_corpus_bytes`, `expected_reader_name`, and
+/// `reader_binary_bytes`), delegating the final admission decision directly to
+/// proved kernel `@proofs.q03_reader_pin_allowed`.
 pub fn verify_reader_pin_gate(
   receipt : ReaderConformanceReceipt?,
   expected_vectors_sha256 : String,
   expected_reader_binary_sha256 : String,
+  expected_reader_name? : String? = None,
+  published_corpus_bytes? : Bytes? = None,
+  reader_binary_bytes? : Bytes? = None,
 ) -> Result[Unit, SentenceError] {
-  match receipt {
-    None => {
-      let _ = @proofs.q03_reader_pin_allowed(false, -1, false, 0, 0, false)
-      Err(
-        ReaderConformanceRejected(
-          "missing conformance vector verification Receipt prior to pinning",
-        ),
-      )
-    }
+  let canonical_vectors = published_conformance_vectors()
+  let canonical_bytes = published_conformance_vectors_bytes()
+  let canonical_sha = sha256_bytes_hex(canonical_bytes)
+  let canonical_count = canonical_vectors.length()
+
+  let corpus_bytes_ok = match published_corpus_bytes {
+    None => true
+    Some(raw) => raw == canonical_bytes && sha256_bytes_hex(raw) == canonical_sha
+  }
+  let reader_bytes_ok = match reader_binary_bytes {
+    None => true
+    Some(raw) =>
+      raw.length() > 0 &&
+      is_compiled_binary_magic(raw) &&
+      !detect_launcher_script_bytes(raw) &&
+      sha256_bytes_hex(raw) == expected_reader_binary_sha256
+  }
+
+  let (
+    receipt_present,
+    reader_name_matches,
+    verdict_code,
+    exercised_matches_published,
+    expected_matches_published,
+    passed_count,
+    total_count,
+    bin_pin_ok,
+    failures_empty,
+    diag_name,
+    diag_verdict,
+  ) = match receipt {
+    None =>
+      (false, false, -1, false, false, 0, 0, false, false, "<missing>", "NEEDS-RUN")
     Some(r) => {
-      let verdict_code = q03_verdict_to_code(r.verdict)
-      let vectors_match = is_valid_sha256_hex(expected_vectors_sha256) &&
-        r.vectors_sha256 == expected_vectors_sha256
-      let bin_pin_ok = is_valid_sha256_hex(expected_reader_binary_sha256) &&
+      let vc = q03_verdict_to_code(r.verdict)
+      let name_ok = !r.reader_name.trim().to_owned().is_empty() &&
+        (match expected_reader_name {
+          None => true
+          Some(exp) =>
+            !exp.trim().to_owned().is_empty() && r.reader_name == exp
+        })
+      let exercised_ok = is_valid_sha256_hex(r.vectors_sha256) &&
+        r.vectors_sha256 == canonical_sha &&
+        corpus_bytes_ok
+      let expected_ok = is_valid_sha256_hex(expected_vectors_sha256) &&
+        expected_vectors_sha256 == canonical_sha &&
+        r.vectors_sha256 == expected_vectors_sha256 &&
+        corpus_bytes_ok
+      let bin_ok = is_valid_sha256_hex(expected_reader_binary_sha256) &&
         is_valid_sha256_hex(r.reader_binary_sha256) &&
-        r.reader_binary_sha256 == expected_reader_binary_sha256
-      let allowed = @proofs.q03_reader_pin_allowed(
+        r.reader_binary_sha256 == expected_reader_binary_sha256 &&
+        reader_bytes_ok
+      (
         true,
-        verdict_code,
-        vectors_match,
+        name_ok,
+        vc,
+        exercised_ok,
+        expected_ok,
         r.passed_count,
         r.total_count,
-        bin_pin_ok,
+        bin_ok,
+        r.failures.is_empty(),
+        r.reader_name,
+        r.verdict,
       )
-      if allowed && r.failures.is_empty() {
-        Ok(())
-      } else {
-        Err(
-          ReaderConformanceRejected(
-            "reader '" +
-            r.reader_name +
-            "' rejected prior to pinning (verdict=" +
-            r.verdict +
-            ", passed=" +
-            r.passed_count.to_string() +
-            "/" +
-            r.total_count.to_string() +
-            ", vectors_match=" +
-            vectors_match.to_string() +
-            ", binary_pin_ok=" +
-            bin_pin_ok.to_string() +
-            ")",
-          ),
-        )
-      }
     }
+  }
+
+  let allowed = @proofs.q03_reader_pin_allowed(
+    receipt_present,
+    reader_name_matches,
+    verdict_code,
+    exercised_matches_published,
+    expected_matches_published,
+    passed_count,
+    total_count,
+    canonical_count,
+    bin_pin_ok,
+    failures_empty,
+  )
+  if allowed {
+    Ok(())
+  } else if !receipt_present {
+    Err(
+      ReaderConformanceRejected(
+        "missing conformance vector verification Receipt prior to pinning",
+      ),
+    )
+  } else {
+    Err(
+      ReaderConformanceRejected(
+        "reader '" +
+        diag_name +
+        "' rejected prior to pinning (verdict=" +
+        diag_verdict +
+        ", reader_name_matches=" +
+        reader_name_matches.to_string() +
+        ", passed=" +
+        passed_count.to_string() +
+        "/" +
+        total_count.to_string() +
+        ", expected_vectors=" +
+        canonical_count.to_string() +
+        ", exercised_matches_published=" +
+        exercised_matches_published.to_string() +
+        ", expected_matches_published=" +
+        expected_matches_published.to_string() +
+        ", binary_pin_ok=" +
+        bin_pin_ok.to_string() +
+        ", failures_empty=" +
+        failures_empty.to_string() +
+        ")",
+      ),
+    )
   }
 }

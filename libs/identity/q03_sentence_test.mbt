@@ -68,6 +68,7 @@ test "blackbox Q03: public API end-to-end identity, vectors, rendering, and ambi
     openspec_strict: { exit_code: 0, defect_count: 0, checked_requirement_count: 1 },
     validator_receipt: Some({
       validator_name: "dw",
+      validator_binary_sha256: sha,
       vetted: true,
       receipt_present: true,
       verdict: "passed",
@@ -120,6 +121,7 @@ test "blackbox Q03: public API end-to-end identity, vectors, rendering, and ambi
     openspec_strict: { exit_code: 0, defect_count: 0, checked_requirement_count: 2 },
     validator_receipt: Some({
       validator_name: "dw",
+      validator_binary_sha256: sha,
       vetted: true,
       receipt_present: true,
       verdict: "passed",
@@ -147,5 +149,59 @@ test "blackbox Q03: public API end-to-end identity, vectors, rendering, and ambi
   )
   assert_true(
     dup_report.findings.iter().any(fn(f) { f.code == "Q03-11-DUPLICATE-UID" }),
+  )
+}
+
+///|
+test "blackbox W1-07: public API enforces recomputed vector corpus digest and validator identity binding" {
+  let pub_bytes = @agentic_identity.published_conformance_vectors_bytes()
+  let pub_sha = @agentic_identity.published_conformance_vectors_sha256()
+  let vectors = @agentic_identity.published_conformance_vectors()
+  let bin = Bytes::from_array([b'\x7f', b'E', b'L', b'F', b'\x02', b'\x01'])
+  let bin_sha = @agentic_identity.sha256_bytes_hex(bin)
+  let obs : Array[@agentic_identity.ReaderVectorObservation] = []
+  for v in vectors {
+    obs.push({
+      vector_name: v.name,
+      observed_uid: v.uid,
+      observed_slug: v.expected_slug,
+      observed_digest: v.expected_digest,
+    })
+  }
+  let ok_rc = @agentic_identity.evaluate_reader_conformance_corpus_bytes(
+    "mars1",
+    bin_sha,
+    pub_bytes,
+    obs,
+  ).unwrap()
+  assert_eq(ok_rc.verdict, "passed")
+  assert_eq(
+    @agentic_identity.verify_reader_pin_gate(
+      Some(ok_rc),
+      pub_sha,
+      bin_sha,
+      expected_reader_name=Some("mars1"),
+      published_corpus_bytes=Some(pub_bytes),
+      reader_binary_bytes=Some(bin),
+    ),
+    Ok(()),
+  )
+
+  // Missing engine bytes rejected via public API
+  let pin : @agentic_identity.ValidatorPinEntry = {
+    tool_name: "dw",
+    target_path: "/usr/local/bin/dw",
+    target_kind: CompiledEngineBinary,
+    pinned_sha256: bin_sha,
+    observed_engine_sha256: bin_sha,
+    observed_is_script: false,
+  }
+  assert_true(
+    @agentic_identity.verify_validator_binary_pin(pin, target_bytes=None)
+    is Err(ValidatorBinaryPinRejected(_)),
+  )
+  assert_eq(
+    @agentic_identity.verify_validator_binary_pin(pin, target_bytes=Some(bin)),
+    Ok(()),
   )
 }

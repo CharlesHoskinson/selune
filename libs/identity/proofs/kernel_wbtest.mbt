@@ -11,18 +11,54 @@ test "q03 kernel: authoritative MoonBit identity governance (Q03-01)" {
 
 ///|
 test "q03 kernel: reader conformance pin gate (Q03-03)" {
-  assert_true(q03_reader_pin_allowed(true, 1, true, 21, 21, true))
-  assert_true(q03_reader_pin_allowed(true, 0, true, 21, 21, true))
-  // Missing receipt, failing/inconclusive/NEEDS-RUN verdict, partial pass, wrong digest, bad binary pin
-  assert_false(q03_reader_pin_allowed(false, 1, true, 21, 21, true))
-  assert_false(q03_reader_pin_allowed(true, 2, true, 21, 21, true))
-  assert_false(q03_reader_pin_allowed(true, 5, true, 21, 21, true))
-  assert_false(q03_reader_pin_allowed(true, 9, true, 21, 21, true))
-  assert_false(q03_reader_pin_allowed(true, -1, true, 21, 21, true))
-  assert_false(q03_reader_pin_allowed(true, 1, false, 21, 21, true))
-  assert_false(q03_reader_pin_allowed(true, 1, true, 20, 21, true))
-  assert_false(q03_reader_pin_allowed(true, 1, true, 0, 0, true))
-  assert_false(q03_reader_pin_allowed(true, 1, true, 21, 21, false))
+  assert_true(
+    q03_reader_pin_allowed(true, true, 1, true, true, 21, 21, 21, true, true),
+  )
+  assert_true(
+    q03_reader_pin_allowed(true, true, 0, true, true, 21, 21, 21, true, true),
+  )
+  // Missing receipt, mismatched reader name, failing/inconclusive/NEEDS-RUN verdict,
+  // changed exercised corpus, mismatched expected digest, subset vector count, partial pass,
+  // empty published corpus, bad binary pin, non-empty failures
+  assert_false(
+    q03_reader_pin_allowed(false, true, 1, true, true, 21, 21, 21, true, true),
+  )
+  assert_false(
+    q03_reader_pin_allowed(true, false, 1, true, true, 21, 21, 21, true, true),
+  )
+  assert_false(
+    q03_reader_pin_allowed(true, true, 2, true, true, 21, 21, 21, true, true),
+  )
+  assert_false(
+    q03_reader_pin_allowed(true, true, 5, true, true, 21, 21, 21, true, true),
+  )
+  assert_false(
+    q03_reader_pin_allowed(true, true, 9, true, true, 21, 21, 21, true, true),
+  )
+  assert_false(
+    q03_reader_pin_allowed(true, true, -1, true, true, 21, 21, 21, true, true),
+  )
+  assert_false(
+    q03_reader_pin_allowed(true, true, 1, false, true, 21, 21, 21, true, true),
+  )
+  assert_false(
+    q03_reader_pin_allowed(true, true, 1, true, false, 21, 21, 21, true, true),
+  )
+  assert_false(
+    q03_reader_pin_allowed(true, true, 1, true, true, 20, 21, 21, true, true),
+  )
+  assert_false(
+    q03_reader_pin_allowed(true, true, 1, true, true, 1, 1, 21, true, true),
+  )
+  assert_false(
+    q03_reader_pin_allowed(true, true, 1, true, true, 0, 0, 0, true, true),
+  )
+  assert_false(
+    q03_reader_pin_allowed(true, true, 1, true, true, 21, 21, 21, false, true),
+  )
+  assert_false(
+    q03_reader_pin_allowed(true, true, 1, true, true, 21, 21, 21, true, false),
+  )
 }
 
 ///|
@@ -79,94 +115,177 @@ test "q03 kernel: legacy overlong requirement migration (Q03-09)" {
 }
 
 ///|
-test "q03 kernel: validator binary pin and fail-closed spec gate (Q03-11..Q03-15)" {
-  assert_true(q03_validator_binary_pin_valid(true, false, true, true, true))
-  assert_false(q03_validator_binary_pin_valid(false, false, true, true, true))
-  assert_false(q03_validator_binary_pin_valid(true, true, true, true, true))
-  assert_false(q03_validator_binary_pin_valid(true, false, false, true, true))
-  assert_false(q03_validator_binary_pin_valid(true, false, true, false, true))
-  assert_false(q03_validator_binary_pin_valid(true, false, true, true, false))
+test "q03 kernel: validator binary pin, receipt identity binding, and fail-closed spec gate (Q03-11..Q03-15)" {
+  assert_true(
+    q03_validator_binary_pin_valid(true, true, false, true, true, true),
+  )
+  assert_false(
+    q03_validator_binary_pin_valid(false, true, false, true, true, true),
+  )
+  assert_false(
+    q03_validator_binary_pin_valid(true, false, false, true, true, true),
+  )
+  assert_false(
+    q03_validator_binary_pin_valid(true, true, true, true, true, true),
+  )
+  assert_false(
+    q03_validator_binary_pin_valid(true, true, false, false, true, true),
+  )
+  assert_false(
+    q03_validator_binary_pin_valid(true, true, false, true, false, true),
+  )
+  assert_false(
+    q03_validator_binary_pin_valid(true, true, false, true, true, false),
+  )
+
+  // Validator receipt identity binding (Q03-14 + Q03-15)
+  assert_true(
+    q03_validator_receipt_bound_to_pin(
+      true, true, 1, true, false, true, true, true, true,
+    ),
+  )
+  assert_true(
+    q03_validator_receipt_bound_to_pin(
+      true, true, 0, true, false, true, true, true, true,
+    ),
+  )
+  // Single fault in each binding dimension fails closed
+  assert_false(
+    q03_validator_receipt_bound_to_pin(
+      false, true, 1, true, false, true, true, true, true,
+    ),
+  )
+  assert_false(
+    q03_validator_receipt_bound_to_pin(
+      true, false, 1, true, false, true, true, true, true,
+    ),
+  )
+  assert_false(
+    q03_validator_receipt_bound_to_pin(
+      true, true, -1, true, false, true, true, true, true,
+    ),
+  )
+  assert_false(
+    q03_validator_receipt_bound_to_pin(
+      true, true, 5, true, false, true, true, true, true,
+    ),
+  )
+  assert_false(
+    q03_validator_receipt_bound_to_pin(
+      true, true, 1, false, false, true, true, true, true,
+    ),
+  )
+  assert_false(
+    q03_validator_receipt_bound_to_pin(
+      true, true, 1, true, true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    q03_validator_receipt_bound_to_pin(
+      true, true, 1, true, false, false, true, true, true,
+    ),
+  )
+  assert_false(
+    q03_validator_receipt_bound_to_pin(
+      true, true, 1, true, false, true, false, true, true,
+    ),
+  )
+  assert_false(
+    q03_validator_receipt_bound_to_pin(
+      true, true, 1, true, false, true, true, false, true,
+    ),
+  )
+  assert_false(
+    q03_validator_receipt_bound_to_pin(
+      true, true, 1, true, false, true, true, true, false,
+    ),
+  )
 
   // All clear -> passes
   assert_true(
     q03_spec_gate_passes(
-      true, 0, 0, 0, 0, 0, 0, 15, true, true, 1, true, false, true,
+      true, 0, 0, 0, 0, 0, 0, 15, true, true, 1, true, false, true, true,
     ),
   )
   // Single fault in each dimension fails closed
   assert_false(
     q03_spec_gate_passes(
-      false, 0, 0, 0, 0, 0, 0, 15, true, true, 1, true, false, true,
+      false, 0, 0, 0, 0, 0, 0, 15, true, true, 1, true, false, true, true,
     ),
   )
   assert_false(
     q03_spec_gate_passes(
-      true, 1, 0, 0, 0, 0, 0, 15, true, true, 1, true, false, true,
+      true, 1, 0, 0, 0, 0, 0, 15, true, true, 1, true, false, true, true,
     ),
   )
   assert_false(
     q03_spec_gate_passes(
-      true, 0, 1, 0, 0, 0, 0, 15, true, true, 1, true, false, true,
+      true, 0, 1, 0, 0, 0, 0, 15, true, true, 1, true, false, true, true,
     ),
   )
   assert_false(
     q03_spec_gate_passes(
-      true, 0, 0, 1, 0, 0, 0, 15, true, true, 1, true, false, true,
+      true, 0, 0, 1, 0, 0, 0, 15, true, true, 1, true, false, true, true,
     ),
   )
   assert_false(
     q03_spec_gate_passes(
-      true, 0, 0, 0, 1, 0, 0, 15, true, true, 1, true, false, true,
+      true, 0, 0, 0, 1, 0, 0, 15, true, true, 1, true, false, true, true,
     ),
   )
   assert_false(
     q03_spec_gate_passes(
-      true, 0, 0, 0, 0, 1, 0, 15, true, true, 1, true, false, true,
+      true, 0, 0, 0, 0, 1, 0, 15, true, true, 1, true, false, true, true,
     ),
   )
   assert_false(
     q03_spec_gate_passes(
-      true, 0, 0, 0, 0, 0, 1, 15, true, true, 1, true, false, true,
+      true, 0, 0, 0, 0, 0, 1, 15, true, true, 1, true, false, true, true,
     ),
   )
   assert_false(
     q03_spec_gate_passes(
-      true, 0, 0, 0, 0, 0, 0, 0, true, true, 1, true, false, true,
+      true, 0, 0, 0, 0, 0, 0, 0, true, true, 1, true, false, true, true,
     ),
   )
   assert_false(
     q03_spec_gate_passes(
-      true, 0, 0, 0, 0, 0, 0, 15, false, true, 1, true, false, true,
+      true, 0, 0, 0, 0, 0, 0, 15, false, true, 1, true, false, true, true,
     ),
   )
   assert_false(
     q03_spec_gate_passes(
-      true, 0, 0, 0, 0, 0, 0, 15, true, false, 1, true, false, true,
+      true, 0, 0, 0, 0, 0, 0, 15, true, false, 1, true, false, true, true,
     ),
   )
   assert_false(
     q03_spec_gate_passes(
-      true, 0, 0, 0, 0, 0, 0, 15, true, true, -1, true, false, true,
+      true, 0, 0, 0, 0, 0, 0, 15, true, true, -1, true, false, true, true,
     ),
   )
   assert_false(
     q03_spec_gate_passes(
-      true, 0, 0, 0, 0, 0, 0, 15, true, true, 5, true, false, true,
+      true, 0, 0, 0, 0, 0, 0, 15, true, true, 5, true, false, true, true,
     ),
   )
   assert_false(
     q03_spec_gate_passes(
-      true, 0, 0, 0, 0, 0, 0, 15, true, true, 1, false, false, true,
+      true, 0, 0, 0, 0, 0, 0, 15, true, true, 1, false, false, true, true,
     ),
   )
   assert_false(
     q03_spec_gate_passes(
-      true, 0, 0, 0, 0, 0, 0, 15, true, true, 1, true, true, true,
+      true, 0, 0, 0, 0, 0, 0, 15, true, true, 1, true, true, true, true,
     ),
   )
   assert_false(
     q03_spec_gate_passes(
-      true, 0, 0, 0, 0, 0, 0, 15, true, true, 1, true, false, false,
+      true, 0, 0, 0, 0, 0, 0, 15, true, true, 1, true, false, false, true,
+    ),
+  )
+  assert_false(
+    q03_spec_gate_passes(
+      true, 0, 0, 0, 0, 0, 0, 15, true, true, 1, true, false, true, false,
     ),
   )
 }

@@ -144,6 +144,7 @@ test "Q03-01..Q03-15: real frozen Silverfire requirements.json and sentence-laye
     },
     validator_receipt: Some({
       validator_name: "dw",
+      validator_binary_sha256: bin_sha,
       vetted: true,
       receipt_present: true,
       verdict: "passed",

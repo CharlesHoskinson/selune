@@ -62,6 +62,7 @@ fn sample_valid_gate_input(
     },
     validator_receipt: Some({
       validator_name: "dw",
+      validator_binary_sha256: bin_sha,
       vetted: true,
       receipt_present: true,
       verdict: "passed",
@@ -843,6 +844,326 @@ test "Q03-11..Q03-15: fail-closed Spec Gate positive pass and every negative fau
   assert_true(
     mismatch_pin_report.findings.iter().any(fn(f) {
       f.code == "Q03-15-VALIDATOR-BINARY-PIN"
+    }),
+  )
+}
+
+///|
+test "W1-07 (Q03-03): recompute exercised vector corpus digest and reject changed/tampered vectors" {
+  let vectors = published_conformance_vectors()
+  let published_bytes = published_conformance_vectors_bytes()
+  let published_sha = published_conformance_vectors_sha256()
+  let reader_bin = sample_elf_binary_bytes()
+  let reader_bin_sha = sha256_bytes_hex(reader_bin)
+
+  let good_obs : Array[ReaderVectorObservation] = []
+  for v in vectors {
+    good_obs.push({
+      vector_name: v.name,
+      observed_uid: v.uid,
+      observed_slug: v.expected_slug,
+      observed_digest: v.expected_digest,
+    })
+  }
+
+  // Positive: evaluating exact canonical published corpus bytes passes and binds exact sha256
+  let bytes_receipt = evaluate_reader_conformance_corpus_bytes(
+    "mars1",
+    reader_bin_sha,
+    published_bytes,
+    good_obs,
+  ).unwrap()
+  assert_eq(bytes_receipt.verdict, "passed")
+  assert_eq(bytes_receipt.vectors_sha256, published_sha)
+  assert_eq(bytes_receipt.passed_count, 21)
+  assert_eq(bytes_receipt.total_count, 21)
+  assert_eq(bytes_receipt.failures.length(), 0)
+  assert_eq(
+    verify_reader_pin_gate(
+      Some(bytes_receipt),
+      published_sha,
+      reader_bin_sha,
+      expected_reader_name=Some("mars1"),
+      published_corpus_bytes=Some(published_bytes),
+      reader_binary_bytes=Some(reader_bin),
+    ),
+    Ok(()),
+  )
+
+  // Negative 1: subset vectors with caller-supplied canonical published digest MUST be recomputed & rejected
+  let subset_vectors = [vectors[0]]
+  let subset_obs = [good_obs[0]]
+  let forged_receipt = evaluate_reader_conformance(
+    "mars1",
+    reader_bin_sha,
+    subset_vectors,
+    published_sha,
+    subset_obs,
+  )
+  let expected_subset_sha = sha256_utf8_hex(
+    encode_conformance_vectors_json(subset_vectors),
+  )
+  assert_eq(forged_receipt.vectors_sha256, expected_subset_sha)
+  assert_not_eq(forged_receipt.vectors_sha256, published_sha)
+  assert_eq(forged_receipt.verdict, "failed")
+  assert_true(forged_receipt.failures.length() > 0)
+  assert_true(
+    verify_reader_pin_gate(Some(forged_receipt), published_sha, reader_bin_sha)
+    is Err(ReaderConformanceRejected(_)),
+  )
+
+  // Negative 2: mutated vector statement + recomputed vector digest still rejected against published corpus
+  let mutated_stmt = "The mutated identity library shall diverge from published corpus."
+  let mutated_vectors : Array[EarsConformanceVector] = []
+  let mutated_obs : Array[ReaderVectorObservation] = []
+  for i = 0; i < vectors.length(); i = i + 1 {
+    if i == 0 {
+      let mut_dig = compute_ears_statement_digest(mutated_stmt).to_string()
+      mutated_vectors.push({
+        ..vectors[0],
+        statement: mutated_stmt,
+        expected_digest: mut_dig,
+      })
+      mutated_obs.push({ ..good_obs[0], observed_digest: mut_dig })
+    } else {
+      mutated_vectors.push(vectors[i])
+      mutated_obs.push(good_obs[i])
+    }
+  }
+  let mutated_sha = sha256_utf8_hex(encode_conformance_vectors_json(mutated_vectors))
+  assert_not_eq(mutated_sha, published_sha)
+  let mutated_receipt = evaluate_reader_conformance(
+    "mars1",
+    reader_bin_sha,
+    mutated_vectors,
+    mutated_sha,
+    mutated_obs,
+  )
+  assert_eq(mutated_receipt.vectors_sha256, mutated_sha)
+  assert_eq(mutated_receipt.verdict, "failed")
+  // Even if caller supplies mutated_sha as BOTH receipt digest and expected digest, gate MUST reject
+  let forged_passing_mutated : ReaderConformanceReceipt = {
+    reader_name: "mars1",
+    reader_binary_sha256: reader_bin_sha,
+    vectors_sha256: mutated_sha,
+    verdict: "passed",
+    passed_count: 21,
+    total_count: 21,
+    failures: [],
+  }
+  assert_true(
+    verify_reader_pin_gate(
+      Some(forged_passing_mutated),
+      mutated_sha,
+      reader_bin_sha,
+    )
+    is Err(ReaderConformanceRejected(_)),
+  )
+
+  // Negative 3: raw corpus bytes altered even by whitespace MUST be rejected
+  let padded_bytes = @utf8.encode(published_conformance_vectors_json() + "\n")
+  let padded_receipt = evaluate_reader_conformance_corpus_bytes(
+    "mars1",
+    reader_bin_sha,
+    padded_bytes,
+    good_obs,
+  ).unwrap()
+  assert_eq(padded_receipt.verdict, "failed")
+  assert_not_eq(padded_receipt.vectors_sha256, published_sha)
+  assert_true(
+    verify_reader_pin_gate(
+      Some(bytes_receipt),
+      published_sha,
+      reader_bin_sha,
+      published_corpus_bytes=Some(padded_bytes),
+    )
+    is Err(ReaderConformanceRejected(_)),
+  )
+
+  // Negative 4: mismatched reader name or launcher script reader binary bytes MUST be rejected
+  assert_true(
+    verify_reader_pin_gate(
+      Some(bytes_receipt),
+      published_sha,
+      reader_bin_sha,
+      expected_reader_name=Some("different-reader"),
+    )
+    is Err(ReaderConformanceRejected(_)),
+  )
+  let script_bytes = sample_launcher_script_bytes()
+  let script_sha = sha256_bytes_hex(script_bytes)
+  let script_receipt = evaluate_reader_conformance(
+    "mars1",
+    script_sha,
+    vectors,
+    published_sha,
+    good_obs,
+  )
+  assert_true(
+    verify_reader_pin_gate(
+      Some(script_receipt),
+      published_sha,
+      script_sha,
+      reader_binary_bytes=Some(script_bytes),
+    )
+    is Err(ReaderConformanceRejected(_)),
+  )
+}
+
+///|
+test "W1-07 (Q03-14/Q03-15): validator receipt bound to exact pinned engine name, verified binary digest, and active tree" {
+  let rec = make_test_record(
+    "Q03-14",
+    "Spec Gate Enforces Pinned Validator Receipt",
+    "838d166a-664a-4cf8-8a05-8bd786fc6868",
+    "When the pinned validator fails or lacks a passing current Receipt, the spec gate shall fail closed.",
+    "specs/sentence-layer/spec.md",
+    Must,
+    ["./bin/selune", "test", "identity"],
+    30,
+    Some("L0"),
+  )
+  let scen = "#### Scenario: Acceptance\n\n- **GIVEN** a valid input\n- **WHEN** checked\n- **THEN** it passes"
+  let spec_md = "# Sentence layer\n\n## ADDED Requirements\n\n" +
+    render_requirement_block(rec, scen).unwrap() +
+    "\n"
+  let base_input = sample_valid_gate_input([rec], spec_md)
+  let base_vr = base_input.validator_receipt.unwrap()
+
+  // Positive: matching pinned validator engine name, exact verified compiled binary SHA-256, and active tree passes
+  let ok_report = evaluate_spec_gate(base_input)
+  assert_eq(ok_report.verdict, "passed")
+  assert_true(ok_report.passed)
+  assert_eq(ok_report.findings.length(), 0)
+
+  // Negative 1: current passing receipt from a DIFFERENT validator name is REJECTED
+  let wrong_name_report = evaluate_spec_gate({
+    ..base_input,
+    validator_receipt: Some({ ..base_vr, validator_name: "unpinned-other-validator" }),
+  })
+  assert_eq(wrong_name_report.verdict, "failed")
+  assert_false(wrong_name_report.passed)
+  assert_true(
+    wrong_name_report.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-IDENTITY-MISMATCH"
+    }),
+  )
+
+  // Negative 2: current passing receipt with DIFFERENT executed engine binary SHA-256 is REJECTED
+  let other_elf = Bytes::from_array([
+    b'\x7f', b'E', b'L', b'F', b'\x02', b'\x01', b'\x01', b'\x09',
+  ])
+  let other_sha = sha256_bytes_hex(other_elf)
+  let wrong_digest_report = evaluate_spec_gate({
+    ..base_input,
+    validator_receipt: Some({ ..base_vr, validator_binary_sha256: other_sha }),
+  })
+  assert_eq(wrong_digest_report.verdict, "failed")
+  assert_false(wrong_digest_report.passed)
+  assert_true(
+    wrong_digest_report.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-IDENTITY-MISMATCH"
+    }),
+  )
+
+  // Negative 3: empty/malformed validator_binary_sha256 on receipt is REJECTED
+  let empty_digest_report = evaluate_spec_gate({
+    ..base_input,
+    validator_receipt: Some({ ..base_vr, validator_binary_sha256: "" }),
+  })
+  assert_eq(empty_digest_report.verdict, "failed")
+  assert_false(empty_digest_report.passed)
+  assert_true(
+    empty_digest_report.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-IDENTITY-MISMATCH"
+    }),
+  )
+
+  // Negative 4: missing validator engine binary bytes (None or empty) is REJECTED fail-closed
+  assert_true(
+    verify_validator_binary_pin(base_input.validator_pin, target_bytes=None)
+    is Err(ValidatorBinaryPinRejected(_)),
+  )
+  assert_true(
+    verify_validator_binary_pin(
+      base_input.validator_pin,
+      target_bytes=Some(Bytes::make(0, b'\x00')),
+    )
+    is Err(ValidatorBinaryPinRejected(_)),
+  )
+  let missing_bytes_report = evaluate_spec_gate({
+    ..base_input,
+    validator_binary_bytes: None,
+  })
+  assert_eq(missing_bytes_report.verdict, "failed")
+  assert_false(missing_bytes_report.passed)
+  assert_true(
+    missing_bytes_report.findings.iter().any(fn(f) {
+      f.code == "Q03-15-VALIDATOR-BINARY-PIN"
+    }),
+  )
+
+  // Negative 5: tampered engine bytes (differing from pin while pin metadata claims match) is REJECTED
+  let tampered_bytes_report = evaluate_spec_gate({
+    ..base_input,
+    validator_binary_bytes: Some(other_elf),
+  })
+  assert_eq(tampered_bytes_report.verdict, "failed")
+  assert_false(tampered_bytes_report.passed)
+  assert_true(
+    tampered_bytes_report.findings.iter().any(fn(f) {
+      f.code == "Q03-15-VALIDATOR-BINARY-PIN"
+    }),
+  )
+
+  // Negative 6: launcher script bytes even if receipt/pin hash the script is REJECTED
+  let script_bytes = sample_launcher_script_bytes()
+  let script_sha = sha256_bytes_hex(script_bytes)
+  let script_report = evaluate_spec_gate({
+    ..base_input,
+    validator_receipt: Some({ ..base_vr, validator_binary_sha256: script_sha }),
+    validator_pin: {
+      ..base_input.validator_pin,
+      pinned_sha256: script_sha,
+      observed_engine_sha256: script_sha,
+    },
+    validator_binary_bytes: Some(script_bytes),
+  })
+  assert_eq(script_report.verdict, "failed")
+  assert_false(script_report.passed)
+  assert_true(
+    script_report.findings.iter().any(fn(f) {
+      f.code == "Q03-15-VALIDATOR-BINARY-PIN"
+    }),
+  )
+
+  // Negative 7: malformed/non-hex tree OID is REJECTED even when receipt_tree_sha == active_tree_sha
+  let bad_tree_report = evaluate_spec_gate({
+    ..base_input,
+    validator_receipt: Some({
+      ..base_vr,
+      receipt_tree_sha: "not-a-git-oid",
+      active_tree_sha: "not-a-git-oid",
+    }),
+  })
+  assert_eq(bad_tree_report.verdict, "failed")
+  assert_false(bad_tree_report.passed)
+  assert_true(
+    bad_tree_report.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-FAIL-CLOSED"
+    }),
+  )
+
+  // Negative 8: owner-open T-OWN-04 remains fail-closed when receipt is absent
+  let t_own_04_report = evaluate_spec_gate({
+    ..base_input,
+    validator_receipt: None,
+  })
+  assert_eq(t_own_04_report.verdict, "failed")
+  assert_false(t_own_04_report.passed)
+  assert_true(
+    t_own_04_report.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-FAIL-CLOSED"
     }),
   )
 }
