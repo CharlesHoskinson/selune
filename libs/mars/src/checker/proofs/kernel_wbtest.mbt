@@ -141,3 +141,49 @@ test "Q02 proof kernel: eligibility, backend caps, exclusions, monotonicity, sat
   assert_false(required_observation_passes_kernel(true, false))
   assert_false(required_observation_passes_kernel(false, true))
 }
+
+///|
+test "T07 proof kernel: domain pack L3/cap/floor, x-* admissibility, Q06 packaging & MarsAudit" {
+  // Q10-02, Q10-03, Q10-04: pack evidence kind admissibility
+  assert_true(pack_evidence_kind_admissible(0, true, 0))
+  assert_true(pack_evidence_kind_admissible(1, true, 2))
+  assert_true(pack_evidence_kind_admissible(2, true, 2))
+  assert_true(pack_evidence_kind_admissible(2, true, 3))
+  assert_false(pack_evidence_kind_admissible(3, true, 3)) // Q10-03: NEVER L3!
+  assert_false(pack_evidence_kind_admissible(2, true, 1)) // exceeds cap
+  assert_false(pack_evidence_kind_admissible(1, false, 2)) // unknown backend
+
+  // Q10-04: pack backend cap overrides
+  assert_true(pack_backend_cap_override_allowed(1, 2, true)) // lower allowed
+  assert_true(pack_backend_cap_override_allowed(2, 2, true)) // keep allowed
+  assert_false(pack_backend_cap_override_allowed(2, 1, true)) // raise rejected!
+  assert_false(pack_backend_cap_override_allowed(1, 2, false)) // unknown backend
+  assert_eq(pack_effective_backend_cap(1, 2), 1)
+  assert_eq(pack_effective_backend_cap(3, 1), 1)
+
+  // Q10-05: pack gate floor <= effective backend cap
+  assert_true(pack_gate_floor_admissible(1, 2, true))
+  assert_true(pack_gate_floor_admissible(2, 2, true))
+  assert_false(pack_gate_floor_admissible(2, 1, true)) // floor > cap rejected!
+  assert_false(pack_gate_floor_admissible(1, 2, false)) // unknown backend
+
+  // Q10-08, Q10-09, Q10-10: x-* extension field admissibility
+  assert_true(ext_field_admissible(true, false, false)) // core grammar
+  assert_true(ext_field_admissible(false, true, true)) // loaded pack with type+effect
+  assert_false(ext_field_admissible(false, true, false)) // missing type/effect
+  assert_false(ext_field_admissible(false, false, false)) // unregistered
+
+  // Q06-01, Q06-02, Q06-06: core module placement, license & zero forbidden imports
+  assert_true(core_module_imports_admissible(true, true, false, false, false, false))
+  assert_false(core_module_imports_admissible(false, true, false, false, false, false))
+  assert_false(core_module_imports_admissible(true, false, false, false, false, false))
+  assert_false(core_module_imports_admissible(true, true, true, false, false, false))
+  assert_false(core_module_imports_admissible(true, true, false, true, false, false))
+  assert_false(core_module_imports_admissible(true, true, false, false, true, false))
+  assert_false(core_module_imports_admissible(true, true, false, false, false, true))
+
+  // Q06-07: single authoritative MarsAudit.lean
+  assert_false(single_mars_audit_admissible(0))
+  assert_true(single_mars_audit_admissible(1))
+  assert_false(single_mars_audit_admissible(2))
+}

@@ -1242,9 +1242,26 @@ pub fn check_document(
   // target qid -> Array[(ev_qid, ev_kind, ev_receipt_paths)]
   let backed_by_ev : Map[String, Array[(String, String, Array[String])]] = Map([])
   let quint_modeled_rows : Map[String, Bool] = Map([])
-  // module prefix -> list of A4 / A5 assumption qids declared in that module
-  let a4_by_prefix : Map[String, Array[String]] = Map([])
-  let a5_by_prefix : Map[String, Array[String]] = Map([])
+  // Q10-01..Q10-10: Build validated active domain-pack registry from CheckContext.loaded_packs.
+  // Core MARS checker has ZERO hardcoded domain-specific rules (Q10-06).
+  let mut pack_reg = DomainPackRegistry::empty()
+  for pack in ctx.loaded_packs {
+    match pack_reg.load_pack(pack) {
+      Ok(next_reg) => pack_reg = next_reg
+      Err(e) =>
+        diags.push(
+          err_diag(
+            "MARS-E092",
+            e,
+            @syntax.Span::new(doc.name, 1, 1),
+            pack.pack_name,
+            "supply a valid silverfire-domain-pack/1 record conforming to Q10-01..Q10-09",
+          ),
+        )
+    }
+  }
+  // (module prefix + "\u0000" + rule_id) -> matched assumption qids declared in that module
+  let pack_assumptions_by_key : Map[String, Array[String]] = Map([])
 
   for pair in all_modules {
     let pref = pair.0
@@ -1275,29 +1292,39 @@ pub fn check_document(
       block_by_id[qid] = rb
       if blk.kind == "assumption" {
         non_upgradable_ids[qid] = true
-        let mut is_a4 = blk.id.has_prefix("A4") ||
-          blk.id.contains("HardwareMicroarch")
-        let mut is_a5 = blk.id.has_prefix("A5") ||
-          blk.id.contains("SingleFaultSelfVerify")
-        for f in blk.fields {
-          if f.key == "x-ecdsa.assumption" && !f.raw_args.is_empty() {
-            let tag = strip_delims(f.raw_args[0])
-            if tag == "A4" {
-              is_a4 = true
-            } else if tag == "A5" {
-              is_a5 = true
+        // Q10-06: Match assumptions strictly against TrustAssumption rules from loaded domain packs.
+        for rule in pack_reg.trust_assumption_rules {
+          let mut matched = false
+          for p in rule.id_prefixes {
+            if blk.id.has_prefix(p) {
+              matched = true
+              break
             }
           }
-        }
-        if is_a4 {
-          let arr = a4_by_prefix.get(pref).unwrap_or([])
-          arr.push(qid)
-          a4_by_prefix[pref] = arr
-        }
-        if is_a5 {
-          let arr = a5_by_prefix.get(pref).unwrap_or([])
-          arr.push(qid)
-          a5_by_prefix[pref] = arr
+          if !matched {
+            for sub in rule.id_substrings {
+              if blk.id.contains(sub) {
+                matched = true
+                break
+              }
+            }
+          }
+          if !matched && rule.ext_field != "" {
+            for f in blk.fields {
+              if f.key == rule.ext_field && !f.raw_args.is_empty() {
+                if strip_delims(f.raw_args[0]) == rule.ext_value {
+                  matched = true
+                  break
+                }
+              }
+            }
+          }
+          if matched {
+            let rkey = pref + "\u0000" + rule.rule_id
+            let arr = pack_assumptions_by_key.get(rkey).unwrap_or([])
+            arr.push(qid)
+            pack_assumptions_by_key[rkey] = arr
+          }
         }
       } else {
         for f in blk.fields {
@@ -2474,6 +2501,42 @@ pub fn check_document(
             x_consumer_receipt_path = strip_delims(args[0])
           }
         _ => ()
+      }
+      // Q10-08, Q10-09, Q10-10: Every x-* field MUST be defined in the core MARS
+      // grammar or registered by a loaded silverfire-domain-pack/1 (fail-closed).
+      if f.key.has_prefix("x-") {
+        let raw_ext_val = if !args.is_empty() {
+          strip_delims(args[0])
+        } else {
+          ""
+        }
+        match pack_reg.check_ext_field(f.key, raw_ext_val, blk.kind) {
+          AcceptedCore(_, _) | AcceptedPack(_, _) => ()
+          RejectedUnregistered(msg) =>
+            diags.push(
+              err_diag(
+                "MARS-E090",
+                msg + " (on '" + qid + "')",
+                f.span,
+                qid,
+                "use a core x-* field or load a silverfire-domain-pack/1 registering '" +
+                f.key +
+                "' with an explicit type and checking_effect",
+              ),
+            )
+          RejectedInvalidValue(msg) =>
+            diags.push(
+              err_diag(
+                "MARS-E091",
+                msg + " (on '" + qid + "')",
+                f.span,
+                qid,
+                "provide a value matching the registered type and allowed block kind for '" +
+                f.key +
+                "'",
+              ),
+            )
+        }
       }
     }
 
@@ -3679,64 +3742,60 @@ pub fn check_document(
           )
         }
       }
-      // C7 #7: Enforce GIVEN A4 on CT rows and GIVEN A5 on self-verify/fault-injection rows
+      // Q10-06: Enforce domain-specific TrustAssumption rules strictly from loaded domain packs.
       if decl_status != "blocked" &&
         !row_has_gap_waiver &&
         !non_upgradable_ids.contains(qid) {
-        let a4_list = a4_by_prefix.get(pref).unwrap_or([])
-        if !a4_list.is_empty() &&
-          (row_lane == "ct-receipt" || row_lane == "dudect") {
-          let mut has_a4 = false
-          for g in row_given {
-            for a4 in a4_list {
-              if g == a4 {
-                has_a4 = true
+        for rule in pack_reg.trust_assumption_rules {
+          let rkey = pref + "\u0000" + rule.rule_id
+          let req_assumptions = pack_assumptions_by_key.get(rkey).unwrap_or([])
+          if req_assumptions.is_empty() {
+            continue
+          }
+          let mut target_matches = false
+          for tl in rule.target_lanes {
+            if row_lane == tl {
+              target_matches = true
+              break
+            }
+          }
+          if !target_matches {
+            for ts in rule.target_id_substrings {
+              if blk.id.contains(ts) {
+                target_matches = true
+                break
               }
             }
           }
-          if !has_a4 {
-            diags.push(
-              err_diag(
-                "MARS-E065",
-                "constant-time row '" +
-                qid +
-                "' (lane '" +
-                row_lane +
-                "') is missing required `GIVEN` dependency on A4 hardware microarchitectural assumption",
-                blk.span,
-                qid,
-                "add `trust NonUpgradableAssumptions` and `GIVEN " +
-                a4_list[0] +
-                "`",
-              ),
-            )
-          }
-        }
-        let a5_list = a5_by_prefix.get(pref).unwrap_or([])
-        if !a5_list.is_empty() &&
-          (blk.id.contains("SelfVerify") || blk.id.contains("FaultInjection")) {
-          let mut has_a5 = false
-          for g in row_given {
-            for a5 in a5_list {
-              if g == a5 {
-                has_a5 = true
+          if target_matches {
+            let mut has_required = false
+            for g in row_given {
+              for ra in req_assumptions {
+                if g == ra {
+                  has_required = true
+                  break
+                }
+              }
+              if has_required {
+                break
               }
             }
-          }
-          if !has_a5 {
-            diags.push(
-              err_diag(
-                "MARS-E065",
-                "self-verify / fault-injection row '" +
-                qid +
-                "' is missing required `GIVEN` dependency on A5 single-fault assumption",
-                blk.span,
-                qid,
-                "add `trust NonUpgradableAssumptions` and `GIVEN " +
-                a5_list[0] +
-                "`",
-              ),
-            )
+            if !has_required {
+              let hint_str = if rule.hint != "" {
+                rule.hint
+              } else {
+                "add `GIVEN " + req_assumptions[0] + "`"
+              }
+              diags.push(
+                err_diag(
+                  rule.diagnostic_code,
+                  rule.message + " (row '" + qid + "')",
+                  blk.span,
+                  qid,
+                  hint_str,
+                ),
+              )
+            }
           }
         }
       }
@@ -4042,8 +4101,33 @@ pub fn check_document(
           }
         }
       }
+      // Q10-02, Q10-10: Any non-core `x-*` evidence kind must be registered by a loaded pack.
+      if has_ev_kind && ev_kind.has_prefix("x-") {
+        let is_core_ev_kind = ev_kind == "x-diffo.campaign" ||
+          ev_kind == "x-lean.audit" ||
+          ev_kind.has_prefix("x-test.") ||
+          ev_kind.has_prefix("x-oracle.")
+        if !is_core_ev_kind && pack_reg.lookup_evidence_kind(ev_kind) is None {
+          diags.push(
+            err_diag(
+              "MARS-E090",
+              "Q10-02: unregistered domain pack evidence kind '" +
+              ev_kind +
+              "' on '" +
+              qid +
+              "'",
+              blk.span,
+              qid,
+              "load a silverfire-domain-pack/1 registering evidence kind '" +
+              ev_kind +
+              "' mapped to a core Backend",
+            ),
+          )
+        }
+      }
       // C7 #2: Evidence kind must be compatible with each backed row's declared lane
       if has_ev_kind {
+        let pack_ev_opt = pack_reg.lookup_evidence_kind(ev_kind)
         for pair in ev_backs_ids {
           let target_qid = pref + pair.0
           match row_lane_by_id.get(target_qid) {
@@ -4069,28 +4153,35 @@ pub fn check_document(
                       ),
                     )
                   }
-                } else if !is_evidence_kind_compatible_with_lane(ev_kind, rlane) {
-                  diags.push(
-                    err_diag(
-                      "MARS-E062",
-                      "evidence '" +
-                      qid +
-                      "' (kind '" +
-                      ev_kind +
-                      "') is incompatible with row '" +
-                      pair.0 +
-                      "' declared lane '" +
-                      rlane +
-                      "'",
-                      pair.1,
-                      qid,
-                      "back '" +
-                      pair.0 +
-                      "' only from an evidence block whose kind matches lane '" +
-                      rlane +
-                      "'",
-                    ),
-                  )
+                } else {
+                  let pack_lane_ok = match pack_ev_opt {
+                    Some(pek) => pek.compatible_lanes.contains(rlane)
+                    None => false
+                  }
+                  if !pack_lane_ok &&
+                    !is_evidence_kind_compatible_with_lane(ev_kind, rlane) {
+                    diags.push(
+                      err_diag(
+                        "MARS-E062",
+                        "evidence '" +
+                        qid +
+                        "' (kind '" +
+                        ev_kind +
+                        "') is incompatible with row '" +
+                        pair.0 +
+                        "' declared lane '" +
+                        rlane +
+                        "'",
+                        pair.1,
+                        qid,
+                        "back '" +
+                        pair.0 +
+                        "' only from an evidence block whose kind matches lane '" +
+                        rlane +
+                        "'",
+                      ),
+                    )
+                  }
                 }
               }
             None => ()

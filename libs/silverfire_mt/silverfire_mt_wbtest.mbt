@@ -866,3 +866,18 @@ test "SFC-016: explicit serial pool emits route=serial and clone3 failure classe
   assert_eq(ser.route_marker(), "route=serial")
   assert_eq(ser.canonical_digest, rec.canonical_digest)
 }
+
+///|
+test "Q10-11: sfmt_crypto_domain_pack_json declares schema, x-ecdsa.assumption, and zero L3 kinds" {
+  let raw = sfmt_crypto_domain_pack_json()
+  assert_eq(SFMT_CRYPTO_DOMAIN_PACK_SCHEMA, "silverfire-domain-pack/1")
+  assert_eq(SFMT_CRYPTO_ECDSA_ASSUMPTION_FIELD, "x-ecdsa.assumption")
+  assert_true(raw.contains("\"schema\": \"silverfire-domain-pack/1\""))
+  assert_true(raw.contains("\"pack_name\": \"selune-crypto-mt\""))
+  assert_true(raw.contains("\"name\": \"x-ecdsa.assumption\""))
+  assert_true(raw.contains("\"type\": \"enum(A1|A2|A3|A4|A5)\""))
+  assert_true(raw.contains("\"checking_effect\": \"trust-assumption-binding\""))
+  assert_true(raw.contains("\"check_id\": \"WD-ABI-001\""))
+  assert_false(raw.contains("\"level\": \"L3\""))
+  assert_false(raw.contains("\"disables_core_check\": true"))
+}

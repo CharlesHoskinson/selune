@@ -12,7 +12,11 @@ pub fn combine_uses_floor_rank(Int32, Int32) -> Int32
 
 pub fn compute_evidence_level_rank(Bool, Bool, Bool, Int32, Int32, Int32) -> Int32
 
+pub fn core_module_imports_admissible(Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+
 pub fn evidence_level_monotonic(Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn ext_field_admissible(Bool, Bool, Bool) -> Bool
 
 pub fn min_level_rank(Int32, Int32) -> Int32
 
@@ -20,9 +24,19 @@ pub fn neutral_uses_floor_rank() -> Int32
 
 pub fn obligation_is_satisfied_kernel(Int32, Bool, Bool, Int32, Int32, Int32) -> Bool
 
+pub fn pack_backend_cap_override_allowed(Int32, Int32, Bool) -> Bool
+
+pub fn pack_effective_backend_cap(Int32, Int32) -> Int32
+
+pub fn pack_evidence_kind_admissible(Int32, Bool, Int32) -> Bool
+
+pub fn pack_gate_floor_admissible(Int32, Int32, Bool) -> Bool
+
 pub fn plain_uses_edge_closed_kernel(Int32) -> Bool
 
 pub fn required_observation_passes_kernel(Bool, Bool) -> Bool
+
+pub fn single_mars_audit_admissible(Int32) -> Bool
 
 pub fn uses_any_member_qualifies_kernel(Int32, Bool) -> Bool
 

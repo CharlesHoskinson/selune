@@ -32,6 +32,12 @@ pub const MSG_SHUTDOWN : Int32 = 4
 
 pub const SFJ_BATCH_FLAG_EXACT_ONLY : Int32 = 1
 
+pub const SFMT_CRYPTO_DOMAIN_PACK_NAME : String = "selune-crypto-mt"
+
+pub const SFMT_CRYPTO_DOMAIN_PACK_SCHEMA : String = "silverfire-domain-pack/1"
+
+pub const SFMT_CRYPTO_ECDSA_ASSUMPTION_FIELD : String = "x-ecdsa.assumption"
+
 pub const SFMT_HEADER_BYTES : Int32 = 32
 
 pub const SFMT_MAGIC : UInt32 = 0x53464D54
@@ -117,6 +123,8 @@ pub fn finalize_batch_receipt(MtOpKind, Int32, Int32, UInt64, Array[MtSlotVerdic
 pub fn run_batch_serial(MtOpKind, Array[Bytes]) -> Result[MtBatchReceipt, MtBatchError]
 
 pub fn run_batch_serial_with_meta(MtOpKind, Array[Bytes], Int32, UInt64) -> Result[MtBatchReceipt, MtBatchError]
+
+pub fn sfmt_crypto_domain_pack_json() -> String
 
 pub fn sfmt_table_digest() -> Bytes
 

@@ -59,3 +59,15 @@ predicate is_min2(res : Int, a : Int, b : Int) {
 predicate is_min3(res : Int, a : Int, b : Int, c : Int) {
   res <= a && res <= b && res <= c && (res == a || res == b || res == c)
 }
+
+///|
+/// Non-L3 pack evidence ceiling (Q10-03): domain packs may only declare L0..L2 (0..2).
+predicate valid_pack_evidence_level(lvl : Int) {
+  0 <= lvl && lvl <= 2
+}
+
+///|
+/// Non-negative count predicate for repository artifact cardinality checks (Q06-07).
+predicate nonneg_count(n : Int) {
+  0 <= n
+}

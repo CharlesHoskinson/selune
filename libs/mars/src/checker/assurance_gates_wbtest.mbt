@@ -333,9 +333,55 @@ test "C7: all 6 ledger mutations and bogus witness/drop IDs fail closed; clean l
     $|  backs RowCt
     $|end
 
+  let crypto_test_pack_json =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "test-crypto-c7",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "evidence_kinds": [
+    #|    {"name": "x-ecdsa.lean4", "backend": "lean_bv_decide", "level": "L2", "compatible_lanes": ["lean4", "lean_bv_decide"]},
+    #|    {"name": "x-ecdsa.ct-receipt", "backend": "dudect", "level": "L0", "compatible_lanes": ["ct-receipt", "dudect"]}
+    #|  ],
+    #|  "ext_fields": [
+    #|    {"name": "x-ecdsa.assumption", "type": "enum(A1|A2|A3|A4|A5)", "checking_effect": "trust-assumption-binding", "allowed_blocks": ["assumption"]}
+    #|  ],
+    #|  "trust_assumption_rules": [
+    #|    {
+    #|      "rule_id": "CRYPTO-A4-CT",
+    #|      "assumption_tag": "A4",
+    #|      "ext_field": "x-ecdsa.assumption",
+    #|      "ext_value": "A4",
+    #|      "id_prefixes": ["A4"],
+    #|      "id_substrings": ["HardwareMicroarch"],
+    #|      "target_lanes": ["ct-receipt", "dudect"],
+    #|      "diagnostic_code": "MARS-E065",
+    #|      "message": "constant-time row is missing required GIVEN dependency on A4 hardware microarchitectural assumption",
+    #|      "hint": "add trust NonUpgradableAssumptions and GIVEN A4_HardwareMicroarch"
+    #|    },
+    #|    {
+    #|      "rule_id": "CRYPTO-A5-SELFVERIFY",
+    #|      "assumption_tag": "A5",
+    #|      "ext_field": "x-ecdsa.assumption",
+    #|      "ext_value": "A5",
+    #|      "id_prefixes": ["A5"],
+    #|      "id_substrings": ["SingleFaultSelfVerify"],
+    #|      "target_id_substrings": ["SelfVerify", "FaultInjection"],
+    #|      "diagnostic_code": "MARS-E065",
+    #|      "message": "self-verify / fault-injection row is missing required GIVEN dependency on A5 single-fault assumption",
+    #|      "hint": "add trust NonUpgradableAssumptions and GIVEN A5_SingleFaultSelfVerify"
+    #|    }
+    #|  ]
+    #|}
+  let crypto_pack = match parse_and_validate_domain_pack_json(crypto_test_pack_json) {
+    Ok(pk) => pk
+    Err(e) => fail("crypto_test_pack_json failed: " + e)
+  }
+
   let base_ctx : CheckContext = {
     ..CheckContext::empty(),
     check_fresh: true,
+    loaded_packs: [crypto_pack],
     file_digests: [
       { path: "corpus.json", actual_sha256: sha_in, exists: true },
       { path: "receipts/impl.json", actual_sha256: sha_rec, exists: true },
