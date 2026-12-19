@@ -10,7 +10,15 @@ import {
 // Values
 pub const DOMAIN_PACK_SCHEMA_V1 : String = "silverfire-domain-pack/1"
 
+pub const EASYCRYPT_DISCHARGE_RECEIPT_KIND : String = "evidence"
+
+pub const FFI_CONTRACTS_MANIFEST_SCHEMA_V1 : String = "silverfire-ffi-contracts/1"
+
 pub const FROZEN_BUILD_BACKEND_NAME : String = "moon-frozen-build"
+
+pub const JASMIN_LANE_PINNED_VERSION : String = "2026.09.1"
+
+pub const JASMIN_LANE_TARGET_ARCH_X86_64 : String = "x86-64"
 
 pub const MOON_PROVE_BOOL_LOWERING_REASON : String = "moon-prove-bool-lowering"
 
@@ -42,11 +50,17 @@ pub fn audit_single_mars_audit_lean(Array[(String, String)]) -> SingleMarsAuditR
 
 pub fn audit_strict_lean_axioms(Array[String]?) -> AxiomAuditResult
 
+pub fn bind_moonbit_ffi_declaration(MoonBitFfiDecl, Array[FFIBoundary]) -> FFIBindingCheckResult
+
 pub fn check_backend_accepts_receipt(BackendKind, ProofPolarity, Q02EvidenceReceipt, declared_proof_target? : String) -> (Bool, String)
 
 pub fn check_document(@syntax.MarsDocument, CheckContext) -> CheckResult
 
 pub fn check_lattice_table_drift(String, String) -> LatticeDriftReport
+
+pub fn check_mars_ffi_contract_rows(CheckResult, FFIBoundaryManifest) -> FFISourceCheckReport
+
+pub fn check_moonbit_ffi_source(String, String, FFIBoundaryManifest) -> FFISourceCheckReport
 
 pub fn checker_handled_core_ext_fields() -> Array[String]
 
@@ -66,7 +80,11 @@ pub fn compute_case_coverage(Array[RowCase], Array[CoveringProofCredit]) -> Case
 
 pub fn compute_closure(Q02RowInput, Bool) -> (ClosureStatus, Bool, String)
 
+pub fn compute_easycrypt_discharge_receipt_sha256(EasyCryptDischargeReceipt) -> String
+
 pub fn compute_evidence_level(String, Bool, ClosureStatus, EvidenceLevel, EvidenceLevel) -> EvidenceLevel
+
+pub fn compute_foreign_contract_digest(String, String, String, ForeignContractSpec) -> String
 
 pub fn compute_frozen_build_receipt_sha256(FrozenBuildReceipt) -> String
 
@@ -75,6 +93,10 @@ pub fn compute_uses_floor(Array[String], Array[UsesAnySelection], Map[String, Ev
 pub fn core_backend_cap_level(BackendKind, exhaustive? : Bool) -> EvidenceLevel
 
 pub fn core_lattice_table() -> Array[LatticeTableEntry]
+
+pub fn decode_easycrypt_discharge_receipt_json(String) -> Result[EasyCryptDischargeReceipt, String]
+
+pub fn decode_ffi_boundary_manifest_json(String) -> Result[FFIBoundaryManifest, String]
 
 pub fn decode_frozen_build_receipt_json(String) -> Result[FrozenBuildReceipt, String]
 
@@ -92,7 +114,19 @@ pub fn detect_q02_dependency_cycle(Array[Q02RowInput]) -> String?
 
 pub fn diff_documents(@syntax.MarsDocument, @syntax.MarsDocument) -> Array[String]
 
+pub fn discharge_foreign_contract(FFIBoundary, EasyCryptDischargeReceipt, ForeignDischargeGateContext) -> ForeignDischargeResult
+
+pub fn discharge_foreign_contract_from_json(FFIBoundary, String, ForeignDischargeGateContext) -> ForeignDischargeResult
+
 pub fn encode_case_coverage_report_json(CaseCoverageReport) -> String
+
+pub fn encode_easycrypt_discharge_receipt_json(EasyCryptDischargeReceipt) -> String
+
+pub fn encode_ffi_boundary_manifest_json(FFIBoundaryManifest) -> String
+
+pub fn encode_ffi_source_check_report_json(FFIBoundaryManifest, FFISourceCheckReport) -> String
+
+pub fn encode_foreign_discharge_result_json(ForeignDischargeResult) -> String
 
 pub fn encode_frozen_build_receipt_json(FrozenBuildReceipt) -> String
 
@@ -128,6 +162,8 @@ pub fn extract_evidence_receipt_paths(@syntax.Block) -> Array[String]
 
 pub fn extract_x_sha256_pairs(@syntax.Block) -> Array[(String, String, String, @syntax.Span)]
 
+pub fn foreign_contract_to_q02_row(ForeignDischargeResult, String, String) -> Q02RowInput
+
 pub fn generate_cag_rank_table_markdown() -> String
 
 pub fn generate_lattice_tables_json() -> String
@@ -154,6 +190,10 @@ pub fn issue_consumer_uses_any_receipt(Array[Q02RowInput], String, Q02EvidenceRe
 
 pub fn lean_file_declares_symbol(String, String) -> Bool
 
+pub fn make_easycrypt_discharge_receipt(BackendKind, EvidenceVerdict, EvidenceLevel, String, Int32, Array[String], String, String, String, String, String, String, String, String, ForeignContractSpec) -> EasyCryptDischargeReceipt
+
+pub fn make_ffi_boundary(String, String, String, String, String, String, ForeignContractSpec) -> FFIBoundary
+
 pub fn make_frozen_build_receipt(String, String, String, String, String, Array[String], String, String, Int32, Int32, EvidenceVerdict) -> FrozenBuildReceipt
 
 pub fn min_evidence_level(EvidenceLevel, EvidenceLevel) -> EvidenceLevel
@@ -170,11 +210,15 @@ pub fn parse_evidence_level(String) -> EvidenceLevel?
 
 pub fn parse_evidence_verdict(String) -> EvidenceVerdict?
 
+pub fn parse_foreign_contract_status(String) -> ForeignContractStatus?
+
 pub fn parse_moon_mod_manifest(String, String) -> MoonModManifestSummary
 
 pub fn parse_moon_pkg_imports(String) -> Array[String]
 
 pub fn parse_moon_work_members(String) -> Array[String]
+
+pub fn parse_moonbit_ffi_declarations(String, String) -> Array[MoonBitFfiDecl]
 
 pub fn parse_q04_receipt_kind(String) -> Q04ReceiptKind?
 
@@ -460,6 +504,30 @@ pub(all) struct DrWattEntry {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct EasyCryptDischargeReceipt {
+  schema : String
+  receipt_kind : String
+  backend : BackendKind
+  backend_raw : String
+  verdict : EvidenceVerdict
+  claimed_level : EvidenceLevel
+  tree_sha : String
+  dirty_count : Int32
+  dirty_paths : Array[String]
+  toolchain_digest : String
+  target_arch : String
+  jasminc_version : String
+  jasminc_binary_sha256 : String
+  easycrypt_proof_file : String
+  easycrypt_theorem : String
+  contract_name : String
+  symbol_name : String
+  contract : ForeignContractSpec
+  contract_digest : String
+  receipt_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum EvidenceLevel {
   L0
   L1
@@ -498,6 +566,121 @@ pub(all) struct ExternalFileDigest {
   path : String
   actual_sha256 : String
   exists : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FFIBindingCheckResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  source_path : String
+  line_no : Int32
+  moonbit_decl : String
+  symbol_name : String
+  contract_name : String
+  bound_boundary : FFIBoundary?
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FFIBoundary {
+  contract_name : String
+  moonbit_module : String
+  moonbit_decl : String
+  symbol_name : String
+  jasmin_source : String
+  target_arch : String
+  contract : ForeignContractSpec
+  contract_digest : String
+  status : ForeignContractStatus
+  is_release_obligation : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FFIBoundaryManifest {
+  schema : String
+  manifest_name : String
+  target_arch : String
+  required_jasminc_version : String
+  boundaries : Array[FFIBoundary]
+}
+pub fn FFIBoundaryManifest::find_contract(Self, String) -> FFIBoundary?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FFISourceCheckReport {
+  ok : Bool
+  verdict : EvidenceVerdict
+  decl_count : Int32
+  bound_count : Int32
+  rejected_count : Int32
+  results : Array[FFIBindingCheckResult]
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ForeignContractSpec {
+  abi_calling_convention : String
+  representation_layout : String
+  alias_discipline : String
+  memory_footprint : String
+  result_contract : String
+}
+pub fn ForeignContractSpec::all_nonempty(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ForeignContractStatus {
+  ProvisionalGiven
+  DischargedL2
+}
+pub fn ForeignContractStatus::from_code(Int32) -> Self
+pub fn ForeignContractStatus::to_code(Self) -> Int32
+pub fn ForeignContractStatus::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ForeignDischargeGateContext {
+  expected_tree_sha : String
+  expected_toolchain_digest : String
+  expected_target_arch : String
+  expected_jasminc_version : String
+  expected_jasminc_binary_sha256 : String
+  gate_dirty_count : Int32
+}
+pub fn ForeignDischargeGateContext::x86_64_clean(String, String, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ForeignDischargeRejectionCode {
+  InvalidEnvelope
+  InvalidReceiptDigest
+  InvalidBackend
+  NonProvedVerdict
+  ClaimedLevelExceedsL2
+  TreeOidMismatch
+  DirtyWorkingTree
+  ToolchainDigestMismatch
+  InvalidTargetArch
+  JasminPinMismatch
+  ContractIdentityMismatch
+  ContractDigestMismatch
+  ContractFieldEmpty
+  AbiMismatch
+  RepresentationMismatch
+  AliasMismatch
+  MemoryMismatch
+  ResultMismatch
+}
+pub fn ForeignDischargeRejectionCode::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ForeignDischargeResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  status : ForeignContractStatus
+  evidence_level : EvidenceLevel
+  target_level : EvidenceLevel
+  is_release_obligation : Bool
+  boundary : FFIBoundary
+  receipt_sha256 : String
+  rejection_codes : Array[ForeignDischargeRejectionCode]
+  reasons : Array[String]
 }
 
 #derive(Eq, @debug.Debug)
@@ -613,6 +796,15 @@ pub(all) struct MarkdownSourceFile {
   path : String
   exists : Bool
   content : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MoonBitFfiDecl {
+  source_path : String
+  line_no : Int32
+  moonbit_decl : String
+  symbol_name : String
+  foreign_contract_name : String?
 }
 
 #derive(Eq, @debug.Debug)

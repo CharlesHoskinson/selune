@@ -244,3 +244,112 @@ test "T08 proof kernel: Q14-12..15 frozen builds, Q14-19..20 TrustCatalog, Q14-2
   assert_false(bool_lowering_containment_admissible(true, true, 6))
   assert_false(bool_lowering_containment_admissible(true, false, 9))
 }
+
+///|
+test "T10 proof kernel: Q12-01 FFI declaration binding, Q12-02 same-tree EasyCrypt discharge, Q12-03 5-field contract match" {
+  // Q12-01: MoonBit FFI declaration binding admissibility
+  assert_true(ffi_boundary_decl_admissible(true, true, true, true, true))
+  assert_false(ffi_boundary_decl_admissible(false, true, true, true, true))
+  assert_false(ffi_boundary_decl_admissible(true, false, true, true, true))
+  assert_false(ffi_boundary_decl_admissible(true, true, false, true, true))
+  assert_false(ffi_boundary_decl_admissible(true, true, true, false, true))
+  assert_false(ffi_boundary_decl_admissible(true, true, true, true, false))
+
+  // Q12-03: All 5 contract dimensions (ABI, representation, alias, memory, result)
+  assert_true(ffi_contract_fields_match(true, true, true, true, true))
+  assert_false(ffi_contract_fields_match(false, true, true, true, true))
+  assert_false(ffi_contract_fields_match(true, false, true, true, true))
+  assert_false(ffi_contract_fields_match(true, true, false, true, true))
+  assert_false(ffi_contract_fields_match(true, true, true, false, true))
+  assert_false(ffi_contract_fields_match(true, true, true, true, false))
+
+  // Q12-02 & Q12-03: Same-tree clean EasyCrypt proved discharge
+  assert_true(
+    foreign_contract_discharge_admissible(
+      true, true, 0, true, 0, true, true, true, true, true, true,
+    ),
+  )
+  // Envelope/digest invalid
+  assert_false(
+    foreign_contract_discharge_admissible(
+      false, true, 0, true, 0, true, true, true, true, true, true,
+    ),
+  )
+  // Non-EasyCrypt backend
+  assert_false(
+    foreign_contract_discharge_admissible(
+      true, false, 0, true, 0, true, true, true, true, true, true,
+    ),
+  )
+  // Non-proved verdicts (1=passed, 2=failed, 6=unknown, 9=tool-error)
+  assert_false(
+    foreign_contract_discharge_admissible(
+      true, true, 1, true, 0, true, true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    foreign_contract_discharge_admissible(
+      true, true, 2, true, 0, true, true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    foreign_contract_discharge_admissible(
+      true, true, 6, true, 0, true, true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    foreign_contract_discharge_admissible(
+      true, true, 9, true, 0, true, true, true, true, true, true,
+    ),
+  )
+  // Other-tree / stale receipt
+  assert_false(
+    foreign_contract_discharge_admissible(
+      true, true, 0, false, 0, true, true, true, true, true, true,
+    ),
+  )
+  // Dirty tree
+  assert_false(
+    foreign_contract_discharge_admissible(
+      true, true, 0, true, 1, true, true, true, true, true, true,
+    ),
+  )
+  // Toolchain or jasminc 2026.09.1 binary pin mismatch
+  assert_false(
+    foreign_contract_discharge_admissible(
+      true, true, 0, true, 0, false, true, true, true, true, true,
+    ),
+  )
+  // Individual Q12-03 mismatches (ABI, representation, alias, memory, result)
+  assert_false(
+    foreign_contract_discharge_admissible(
+      true, true, 0, true, 0, true, false, true, true, true, true,
+    ),
+  )
+  assert_false(
+    foreign_contract_discharge_admissible(
+      true, true, 0, true, 0, true, true, false, true, true, true,
+    ),
+  )
+  assert_false(
+    foreign_contract_discharge_admissible(
+      true, true, 0, true, 0, true, true, true, false, true, true,
+    ),
+  )
+  assert_false(
+    foreign_contract_discharge_admissible(
+      true, true, 0, true, 0, true, true, true, true, false, true,
+    ),
+  )
+  assert_false(
+    foreign_contract_discharge_admissible(
+      true, true, 0, true, 0, true, true, true, true, true, false,
+    ),
+  )
+
+  // Post-discharge status transition & L2 level cap
+  assert_eq(foreign_contract_next_status_code(true), 1)
+  assert_eq(foreign_contract_next_status_code(false), 0)
+  assert_eq(foreign_contract_discharged_level_rank(true), 2)
+  assert_eq(foreign_contract_discharged_level_rank(false), 0)
+}

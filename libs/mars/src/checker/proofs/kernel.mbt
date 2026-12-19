@@ -722,3 +722,166 @@ pub fn bool_lowering_containment_admissible(
     goal_executed
   }
 }
+
+///|
+/// MoonBit FFI declaration foreign-contract binding kernel (`Q12-01`):
+/// Admits an FFI declaration iff it carries a named foreign contract reference,
+/// the contract exists in the declared registry, the bound Jasmin symbol matches,
+/// all five contract fields (ABI, representation, alias, memory, result) are
+/// non-empty, and the canonical contract digest is valid.
+pub fn ffi_boundary_decl_admissible(
+  has_named_contract : Bool,
+  contract_exists_in_registry : Bool,
+  symbol_matches : Bool,
+  contract_fields_nonempty : Bool,
+  contract_digest_valid : Bool,
+) -> Bool where {
+  proof_ensure: res => res ==
+    (has_named_contract &&
+    contract_exists_in_registry &&
+    symbol_matches &&
+    contract_fields_nonempty &&
+    contract_digest_valid) &&
+    (has_named_contract || !res) &&
+    (contract_exists_in_registry || !res) &&
+    (symbol_matches || !res) &&
+    (contract_fields_nonempty || !res) &&
+    (contract_digest_valid || !res),
+} {
+  has_named_contract &&
+  contract_exists_in_registry &&
+  symbol_matches &&
+  contract_fields_nonempty &&
+  contract_digest_valid
+}
+
+///|
+/// Foreign contract 5-field compatibility kernel (`Q12-03`):
+/// Accepts compatibility iff ALL FIVE contract dimensions match the linked
+/// symbol: ABI calling convention, representation layout, pointer-alias
+/// discipline, memory read/write footprint, and result/postcondition contract.
+/// Any single mismatch strictly returns `false`.
+pub fn ffi_contract_fields_match(
+  abi_matches : Bool,
+  representation_matches : Bool,
+  alias_matches : Bool,
+  memory_matches : Bool,
+  result_matches : Bool,
+) -> Bool where {
+  proof_ensure: res => res ==
+    (abi_matches &&
+    representation_matches &&
+    alias_matches &&
+    memory_matches &&
+    result_matches) &&
+    (abi_matches || !res) &&
+    (representation_matches || !res) &&
+    (alias_matches || !res) &&
+    (memory_matches || !res) &&
+    (result_matches || !res),
+} {
+  abi_matches &&
+  representation_matches &&
+  alias_matches &&
+  memory_matches &&
+  result_matches
+}
+
+///|
+/// Same-tree EasyCrypt foreign-contract discharge kernel (`Q12-02`, `Q12-03`):
+/// Admits discharge ONLY when:
+/// 1. Receipt envelope, `receipt_sha256`, and `contract_digest` are verified,
+/// 2. Backend is strictly `Backend::EasyCrypt`,
+/// 3. Evidence verdict is strictly `proved` (code 0),
+/// 4. Repository tree OID exactly matches the independent gate context,
+/// 5. Working tree is strictly clean (`dirty_count == 0`),
+/// 6. Pinned `ToolchainDigest` and x86-64 `jasminc 2026.09.1` binary sha256 match,
+/// 7. ALL FIVE contract fields (ABI, representation, alias, memory, result) match.
+/// Any failure strictly returns `false` so `FFIBoundary` stays provisional.
+pub fn foreign_contract_discharge_admissible(
+  envelope_and_digest_ok : Bool,
+  backend_is_easycrypt : Bool,
+  verdict_code : Int,
+  same_tree_oid : Bool,
+  dirty_count : Int,
+  toolchain_and_jasmin_pin_ok : Bool,
+  abi_matches : Bool,
+  representation_matches : Bool,
+  alias_matches : Bool,
+  memory_matches : Bool,
+  result_matches : Bool,
+) -> Bool where {
+  proof_require: valid_evidence_verdict_code(verdict_code) &&
+    nonneg_count(dirty_count),
+  proof_ensure: res => res ==
+    (envelope_and_digest_ok &&
+    backend_is_easycrypt &&
+    verdict_code == 0 &&
+    same_tree_oid &&
+    dirty_count == 0 &&
+    toolchain_and_jasmin_pin_ok &&
+    abi_matches &&
+    representation_matches &&
+    alias_matches &&
+    memory_matches &&
+    result_matches) &&
+    (envelope_and_digest_ok || !res) &&
+    (backend_is_easycrypt || !res) &&
+    (!(verdict_code != 0) || !res) &&
+    (same_tree_oid || !res) &&
+    (!(dirty_count > 0) || !res) &&
+    (toolchain_and_jasmin_pin_ok || !res) &&
+    (abi_matches || !res) &&
+    (representation_matches || !res) &&
+    (alias_matches || !res) &&
+    (memory_matches || !res) &&
+    (result_matches || !res),
+} {
+  let fields_ok = ffi_contract_fields_match(
+    abi_matches, representation_matches, alias_matches, memory_matches, result_matches,
+  )
+  envelope_and_digest_ok &&
+  backend_is_easycrypt &&
+  verdict_code == 0 &&
+  same_tree_oid &&
+  dirty_count == 0 &&
+  toolchain_and_jasmin_pin_ok &&
+  fields_ok
+}
+
+///|
+/// Foreign contract post-discharge status transition kernel (`Q12-02`, `Q12-03`):
+/// Transitions to `1` (`discharged-l2`) iff `discharge_admissible` is true;
+/// otherwise strictly retains `0` (`provisional-given`).
+pub fn foreign_contract_next_status_code(
+  discharge_admissible : Bool,
+) -> Int where {
+  proof_ensure: res => valid_foreign_status_code(res) &&
+    (!discharge_admissible || res == 1) &&
+    (discharge_admissible || res == 0),
+} {
+  if discharge_admissible {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+/// Foreign contract resulting EvidenceLevel rank kernel (`Q12-02`, `Q12-03`):
+/// Caps discharged EasyCrypt foreign contracts strictly at `L2` (`2`, never `L3`),
+/// and holds undischarged/rejected contracts at provisional `L0` (`0`).
+pub fn foreign_contract_discharged_level_rank(
+  discharge_admissible : Bool,
+) -> Int where {
+  proof_ensure: res => valid_level(res) &&
+    res <= 2 &&
+    (!discharge_admissible || res == 2) &&
+    (discharge_admissible || res == 0),
+} {
+  if discharge_admissible {
+    backend_cap_rank(3, false, false, false, false, false)
+  } else {
+    0
+  }
+}

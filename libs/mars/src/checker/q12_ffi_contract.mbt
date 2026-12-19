@@ -1,0 +1,1999 @@
+///|
+/// Silverfire v1.0.0 T10 FFI Foreign Contract & Same-Tree EasyCrypt Discharge Engine
+/// (`Q12-01`, `Q12-02`, `Q12-03`).
+///
+/// Domain-neutral core module inside `hoskinson/agentic_mars/src/checker`:
+/// - `Q12-01`: Models `FFIBoundary` / `ForeignContract` metadata on MoonBit FFI
+///   declarations (contract name, MoonBit decl, linked Jasmin symbol, ABI calling
+///   convention, representation layout, pointer aliasing discipline, memory
+///   read/write footprint, result/postcondition contract, canonical digest, and
+///   provisional `GIVEN` status until stage-5 discharge). Parses MoonBit `extern`
+///   declarations and rejects any declaration lacking a named foreign contract.
+/// - `Q12-02`: Verifies real decoded `silverfire-evidence/2` EasyCrypt discharge
+///   Receipts against an independent `ForeignDischargeGateContext` (exact same
+///   repository tree OID, clean working tree `dirty_count == 0`, exact
+///   `Backend::EasyCrypt`, exact `proved` verdict, matching `ToolchainDigest`,
+///   x86-64 `jasminc 2026.09.1` binary sha256 pin, and matching contract digest),
+///   transitioning `FFIBoundary` from `provisional-given` (`L0`) to
+///   `discharged-l2` (`L2` release obligation).
+/// - `Q12-03`: Rejects discharge fail-closed whenever ANY of ABI, representation,
+///   pointer-alias, memory-footprint, or result contract fields mismatches the
+///   declared `FFIBoundary` contract, retaining provisional `GIVEN` status.
+///
+/// Every admission, compatibility, status transition, and level-cap decision is
+/// governed directly by the dual-prelude `moon prove` kernel
+/// (`hoskinson/agentic_mars/src/checker/proofs`, WD-SF-007/008).
+
+///|
+pub const FFI_CONTRACTS_MANIFEST_SCHEMA_V1 : String = "silverfire-ffi-contracts/1"
+
+///|
+pub const EASYCRYPT_DISCHARGE_RECEIPT_KIND : String = "evidence"
+
+///|
+pub const JASMIN_LANE_TARGET_ARCH_X86_64 : String = "x86-64"
+
+///|
+pub const JASMIN_LANE_PINNED_VERSION : String = "2026.09.1"
+
+///|
+/// Lifecycle status of an `FFIBoundary` foreign contract (`Q12-01`, `Q12-02`, `Q12-03`).
+#derive(Eq, @debug.Debug)
+pub(all) enum ForeignContractStatus {
+  ProvisionalGiven
+  DischargedL2
+}
+
+///|
+pub fn ForeignContractStatus::to_code(self : ForeignContractStatus) -> Int {
+  match self {
+    ProvisionalGiven => 0
+    DischargedL2 => 1
+  }
+}
+
+///|
+pub fn ForeignContractStatus::from_code(c : Int) -> ForeignContractStatus {
+  match c {
+    1 => DischargedL2
+    _ => ProvisionalGiven
+  }
+}
+
+///|
+pub fn ForeignContractStatus::to_wire_string(
+  self : ForeignContractStatus,
+) -> String {
+  match self {
+    ProvisionalGiven => "provisional-given"
+    DischargedL2 => "discharged-l2"
+  }
+}
+
+///|
+pub fn parse_foreign_contract_status(raw : String) -> ForeignContractStatus? {
+  match raw.trim().to_owned() {
+    "provisional-given" => Some(ProvisionalGiven)
+    "discharged-l2" => Some(DischargedL2)
+    _ => None
+  }
+}
+
+///|
+/// The five semantic contract dimensions checked by `Q12-03` on every
+/// `FFIBoundary` foreign contract and stage-5 EasyCrypt `Receipt`.
+#derive(Eq, @debug.Debug)
+pub(all) struct ForeignContractSpec {
+  abi_calling_convention : String
+  representation_layout : String
+  alias_discipline : String
+  memory_footprint : String
+  result_contract : String
+}
+
+///|
+pub fn ForeignContractSpec::all_nonempty(self : ForeignContractSpec) -> Bool {
+  !dp_is_blank(self.abi_calling_convention) &&
+  !dp_is_blank(self.representation_layout) &&
+  !dp_is_blank(self.alias_discipline) &&
+  !dp_is_blank(self.memory_footprint) &&
+  !dp_is_blank(self.result_contract)
+}
+
+///|
+/// Named foreign contract metadata attached to a MoonBit FFI boundary (`Q12-01`).
+/// Stays in `ProvisionalGiven` status until discharged by a same-tree clean
+/// EasyCrypt `proved` Receipt in stage 5 (`Q12-02`, `Q12-03`).
+#derive(Eq, @debug.Debug)
+pub(all) struct FFIBoundary {
+  contract_name : String
+  moonbit_module : String
+  moonbit_decl : String
+  symbol_name : String
+  jasmin_source : String
+  target_arch : String
+  contract : ForeignContractSpec
+  contract_digest : String
+  status : ForeignContractStatus
+  is_release_obligation : Bool
+}
+
+///|
+/// Compute canonical length-prefixed SHA-256 over the immutable semantic
+/// identity and 5-field contract specification of an `FFIBoundary`.
+pub fn compute_foreign_contract_digest(
+  contract_name : String,
+  symbol_name : String,
+  target_arch : String,
+  spec : ForeignContractSpec,
+) -> String {
+  let sb = StringBuilder(capacity=512)
+  t08_len_prefix(sb, "silverfire-foreign-contract-v1")
+  t08_len_prefix(sb, contract_name)
+  t08_len_prefix(sb, symbol_name)
+  t08_len_prefix(sb, target_arch)
+  t08_len_prefix(sb, spec.abi_calling_convention)
+  t08_len_prefix(sb, spec.representation_layout)
+  t08_len_prefix(sb, spec.alias_discipline)
+  t08_len_prefix(sb, spec.memory_footprint)
+  t08_len_prefix(sb, spec.result_contract)
+  t08_sha256_utf8_hex(sb.to_string())
+}
+
+///|
+/// Construct a provisional `FFIBoundary` (`Q12-01`) with its canonical
+/// `contract_digest` populated. Always starts as `ProvisionalGiven`.
+pub fn make_ffi_boundary(
+  contract_name : String,
+  moonbit_module : String,
+  moonbit_decl : String,
+  symbol_name : String,
+  jasmin_source : String,
+  target_arch : String,
+  contract : ForeignContractSpec,
+) -> FFIBoundary {
+  let digest = compute_foreign_contract_digest(
+    contract_name, symbol_name, target_arch, contract,
+  )
+  {
+    contract_name,
+    moonbit_module,
+    moonbit_decl,
+    symbol_name,
+    jasmin_source,
+    target_arch,
+    contract,
+    contract_digest: digest,
+    status: ProvisionalGiven,
+    is_release_obligation: false,
+  }
+}
+
+///|
+/// Manifest of declared `FFIBoundary` foreign contracts for a module/lane (`Q12-01`).
+#derive(Eq, @debug.Debug)
+pub(all) struct FFIBoundaryManifest {
+  schema : String
+  manifest_name : String
+  target_arch : String
+  required_jasminc_version : String
+  boundaries : Array[FFIBoundary]
+}
+
+///|
+pub fn FFIBoundaryManifest::find_contract(
+  self : FFIBoundaryManifest,
+  contract_name : String,
+) -> FFIBoundary? {
+  for b in self.boundaries {
+    if b.contract_name == contract_name {
+      return Some(b)
+    }
+  }
+  None
+}
+
+///|
+fn q12_req_json_str(
+  m : Map[String, Json],
+  ctx : String,
+  key : String,
+) -> Result[String, String] {
+  match m.get(key) {
+    Some(String(s)) => Ok(s)
+    Some(_) => Err(ctx + ": field '" + key + "' must be a string")
+    None => Err(ctx + ": missing required field '" + key + "'")
+  }
+}
+
+///|
+fn q12_req_json_nonneg_int(
+  m : Map[String, Json],
+  ctx : String,
+  key : String,
+) -> Result[Int, String] {
+  match m.get(key) {
+    Some(Number(n, ..)) => {
+      if n.floor() != n {
+        return Err(ctx + ": field '" + key + "' must be an integer")
+      }
+      let iv = n.to_int()
+      if iv < 0 {
+        return Err(ctx + ": field '" + key + "' must be non-negative")
+      }
+      Ok(iv)
+    }
+    Some(_) => Err(ctx + ": field '" + key + "' must be a non-negative integer")
+    None => Err(ctx + ": missing required field '" + key + "'")
+  }
+}
+
+///|
+fn q12_req_json_str_array(
+  m : Map[String, Json],
+  ctx : String,
+  key : String,
+) -> Result[Array[String], String] {
+  match m.get(key) {
+    Some(Array(arr)) => {
+      let out : Array[String] = []
+      for item in arr {
+        match item {
+          String(s) => out.push(s)
+          _ => return Err(ctx + ": array '" + key + "' entries must be strings")
+        }
+      }
+      Ok(out)
+    }
+    Some(_) => Err(ctx + ": field '" + key + "' must be an array of strings")
+    None => Err(ctx + ": missing required field '" + key + "'")
+  }
+}
+
+///|
+fn q12_encode_contract_spec_json(
+  sb : StringBuilder,
+  spec : ForeignContractSpec,
+) -> Unit {
+  sb.write_string("{\"abi_calling_convention\":")
+  sb.write_string(t08_json_escape(spec.abi_calling_convention))
+  sb.write_string(",\"representation_layout\":")
+  sb.write_string(t08_json_escape(spec.representation_layout))
+  sb.write_string(",\"alias_discipline\":")
+  sb.write_string(t08_json_escape(spec.alias_discipline))
+  sb.write_string(",\"memory_footprint\":")
+  sb.write_string(t08_json_escape(spec.memory_footprint))
+  sb.write_string(",\"result_contract\":")
+  sb.write_string(t08_json_escape(spec.result_contract))
+  sb.write_char('}')
+}
+
+///|
+fn q12_decode_contract_spec_json(
+  j : Json,
+  ctx : String,
+) -> Result[ForeignContractSpec, String] {
+  guard j is Object(m) else {
+    return Err(ctx + ": contract specification must be a JSON object")
+  }
+  let abi_calling_convention = match
+    q12_req_json_str(m, ctx, "abi_calling_convention") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let representation_layout = match
+    q12_req_json_str(m, ctx, "representation_layout") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let alias_discipline = match q12_req_json_str(m, ctx, "alias_discipline") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let memory_footprint = match q12_req_json_str(m, ctx, "memory_footprint") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let result_contract = match q12_req_json_str(m, ctx, "result_contract") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  Ok({
+    abi_calling_convention,
+    representation_layout,
+    alias_discipline,
+    memory_footprint,
+    result_contract,
+  })
+}
+
+///|
+/// Serialize an `FFIBoundaryManifest` to canonical JSON (`silverfire-ffi-contracts/1`).
+pub fn encode_ffi_boundary_manifest_json(m : FFIBoundaryManifest) -> String {
+  let sb = StringBuilder(capacity=1024)
+  sb.write_string("{\"schema\":")
+  sb.write_string(t08_json_escape(m.schema))
+  sb.write_string(",\"manifest_name\":")
+  sb.write_string(t08_json_escape(m.manifest_name))
+  sb.write_string(",\"target_arch\":")
+  sb.write_string(t08_json_escape(m.target_arch))
+  sb.write_string(",\"required_jasminc_version\":")
+  sb.write_string(t08_json_escape(m.required_jasminc_version))
+  sb.write_string(",\"boundaries\":[")
+  for i = 0; i < m.boundaries.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    let b = m.boundaries[i]
+    sb.write_string("{\"contract_name\":")
+    sb.write_string(t08_json_escape(b.contract_name))
+    sb.write_string(",\"moonbit_module\":")
+    sb.write_string(t08_json_escape(b.moonbit_module))
+    sb.write_string(",\"moonbit_decl\":")
+    sb.write_string(t08_json_escape(b.moonbit_decl))
+    sb.write_string(",\"symbol_name\":")
+    sb.write_string(t08_json_escape(b.symbol_name))
+    sb.write_string(",\"jasmin_source\":")
+    sb.write_string(t08_json_escape(b.jasmin_source))
+    sb.write_string(",\"target_arch\":")
+    sb.write_string(t08_json_escape(b.target_arch))
+    sb.write_string(",\"contract\":")
+    q12_encode_contract_spec_json(sb, b.contract)
+    sb.write_string(",\"contract_digest\":")
+    sb.write_string(t08_json_escape(b.contract_digest))
+    sb.write_string(",\"status\":")
+    sb.write_string(t08_json_escape(b.status.to_wire_string()))
+    sb.write_string(",\"is_release_obligation\":")
+    sb.write_string(if b.is_release_obligation { "true" } else { "false" })
+    sb.write_char('}')
+  }
+  sb.write_string("]}")
+  sb.to_string()
+}
+
+///|
+/// Decode and validate a static `FFIBoundaryManifest` from JSON bytes (`Q12-01`).
+/// Enforces:
+/// - strict schema `silverfire-ffi-contracts/1` and unique JSON keys,
+/// - non-empty boundary inventory with unique `contract_name` keys,
+/// - all five contract fields non-empty on every boundary,
+/// - exact canonical `contract_digest` match on every boundary,
+/// - static declarations strictly remain `provisional-given` (cannot forge
+///   `discharged-l2` in a static manifest without an EasyCrypt `Receipt`),
+/// - governed directly by `@proofs.ffi_boundary_decl_admissible`.
+pub fn decode_ffi_boundary_manifest_json(
+  raw : String,
+) -> Result[FFIBoundaryManifest, String] {
+  let ctx = "Q12-01"
+  let parsed = @json.parse(raw, reject_duplicate_keys=true) catch {
+    _ => return Err("Q12-01: invalid JSON in FFI boundary manifest")
+  }
+  guard parsed is Object(m) else {
+    return Err("Q12-01: FFI boundary manifest root must be a JSON object")
+  }
+  let schema = match q12_req_json_str(m, ctx, "schema") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if schema != FFI_CONTRACTS_MANIFEST_SCHEMA_V1 {
+    return Err(
+      "Q12-01: FFI boundary manifest schema must be '" +
+      FFI_CONTRACTS_MANIFEST_SCHEMA_V1 +
+      "' (got '" +
+      schema +
+      "')",
+    )
+  }
+  let manifest_name = match q12_req_json_str(m, ctx, "manifest_name") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if dp_is_blank(manifest_name) {
+    return Err("Q12-01: FFI boundary manifest_name must be non-empty")
+  }
+  let target_arch = match q12_req_json_str(m, ctx, "target_arch") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if dp_is_blank(target_arch) {
+    return Err("Q12-01: FFI boundary manifest target_arch must be non-empty")
+  }
+  let required_jasminc_version = match
+    q12_req_json_str(m, ctx, "required_jasminc_version") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if dp_is_blank(required_jasminc_version) {
+    return Err(
+      "Q12-01: FFI boundary manifest required_jasminc_version must be non-empty",
+    )
+  }
+  let boundaries : Array[FFIBoundary] = []
+  let seen_names : Map[String, Bool] = Map([])
+  match m.get("boundaries") {
+    Some(Array(arr)) => {
+      if arr.is_empty() {
+        return Err(
+          "Q12-01: FFI boundary manifest must declare at least one boundary",
+        )
+      }
+      for item in arr {
+        guard item is Object(bm) else {
+          return Err("Q12-01: each boundary entry must be a JSON object")
+        }
+        let contract_name = match q12_req_json_str(bm, ctx, "contract_name") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        if seen_names.contains(contract_name) {
+          return Err(
+            "Q12-01: duplicate foreign contract name '" + contract_name + "'",
+          )
+        }
+        let moonbit_module = match q12_req_json_str(bm, ctx, "moonbit_module") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        let moonbit_decl = match q12_req_json_str(bm, ctx, "moonbit_decl") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        let symbol_name = match q12_req_json_str(bm, ctx, "symbol_name") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        let jasmin_source = match q12_req_json_str(bm, ctx, "jasmin_source") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        let b_arch = match q12_req_json_str(bm, ctx, "target_arch") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        let contract = match bm.get("contract") {
+          Some(cj) =>
+            match q12_decode_contract_spec_json(cj, ctx) {
+              Ok(sp) => sp
+              Err(e) => return Err(e)
+            }
+          None =>
+            return Err(
+              "Q12-01: boundary '" +
+              contract_name +
+              "' missing required 'contract' object",
+            )
+        }
+        let contract_digest = match
+          q12_req_json_str(bm, ctx, "contract_digest") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        let status_raw = match q12_req_json_str(bm, ctx, "status") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        let status = match parse_foreign_contract_status(status_raw) {
+          Some(st) => st
+          None =>
+            return Err(
+              "Q12-01: invalid foreign contract status '" +
+              status_raw +
+              "' for '" +
+              contract_name +
+              "'",
+            )
+        }
+        if status != ProvisionalGiven {
+          return Err(
+            "Q12-02: static FFI boundary '" +
+            contract_name +
+            "' cannot declare status '" +
+            status_raw +
+            "' without a verified same-tree EasyCrypt Receipt (must start provisional-given)",
+          )
+        }
+        let is_release_obligation = match bm.get("is_release_obligation") {
+          Some(True) => true
+          Some(False) => false
+          None => false
+          Some(_) =>
+            return Err(
+              "Q12-01: boundary '" +
+              contract_name +
+              "' field 'is_release_obligation' must be a boolean",
+            )
+        }
+        if is_release_obligation {
+          return Err(
+            "Q12-02: provisional static FFI boundary '" +
+            contract_name +
+            "' cannot set is_release_obligation=true before EasyCrypt discharge",
+          )
+        }
+        let expected_digest = compute_foreign_contract_digest(
+          contract_name, symbol_name, b_arch, contract,
+        )
+        let has_name = !dp_is_blank(contract_name) &&
+          !dp_is_blank(moonbit_module) &&
+          !dp_is_blank(moonbit_decl) &&
+          !dp_is_blank(jasmin_source) &&
+          !dp_is_blank(b_arch)
+        let sym_ok = !dp_is_blank(symbol_name)
+        let fields_nonempty = contract.all_nonempty()
+        let digest_ok = dp_is_lower_hex_64(contract_digest) &&
+          contract_digest == expected_digest
+        let admissible = @proofs.ffi_boundary_decl_admissible(
+          has_name, true, sym_ok, fields_nonempty, digest_ok,
+        )
+        if !admissible {
+          if !has_name {
+            return Err(
+              "Q12-01: boundary declaration has empty contract/module/decl/source/arch metadata",
+            )
+          }
+          if !sym_ok {
+            return Err(
+              "Q12-01: boundary '" +
+              contract_name +
+              "' has empty symbol_name",
+            )
+          }
+          if !fields_nonempty {
+            return Err(
+              "Q12-01: boundary '" +
+              contract_name +
+              "' has one or more empty ABI/representation/alias/memory/result contract fields",
+            )
+          }
+          return Err(
+            "Q12-01: boundary '" +
+            contract_name +
+            "' contract_digest mismatch (claimed='" +
+            contract_digest +
+            "', computed='" +
+            expected_digest +
+            "')",
+          )
+        }
+        seen_names[contract_name] = true
+        boundaries.push({
+          contract_name,
+          moonbit_module,
+          moonbit_decl,
+          symbol_name,
+          jasmin_source,
+          target_arch: b_arch,
+          contract,
+          contract_digest,
+          status,
+          is_release_obligation,
+        })
+      }
+    }
+    _ =>
+      return Err(
+        "Q12-01: FFI boundary manifest missing required 'boundaries' array",
+      )
+  }
+  Ok({
+    schema,
+    manifest_name,
+    target_arch,
+    required_jasminc_version,
+    boundaries,
+  })
+}
+
+///|
+/// A parsed MoonBit `extern "c"` / `extern "C"` FFI declaration (`Q12-01`).
+#derive(Eq, @debug.Debug)
+pub(all) struct MoonBitFfiDecl {
+  source_path : String
+  line_no : Int
+  moonbit_decl : String
+  symbol_name : String
+  foreign_contract_name : String?
+}
+
+///|
+fn q12_split_lines(s : String) -> Array[String] {
+  let out : Array[String] = []
+  for part in s.split("\n") {
+    let raw = part.to_owned()
+    if raw.has_suffix("\r") {
+      out.push(raw[:raw.length() - 1].to_owned())
+    } else {
+      out.push(raw)
+    }
+  }
+  out
+}
+
+///|
+fn q12_find_substr(haystack : String, needle : String) -> Int {
+  let hn = haystack.length()
+  let nn = needle.length()
+  if nn == 0 || nn > hn {
+    return -1
+  }
+  for i = 0; i <= hn - nn; i = i + 1 {
+    let mut ok = true
+    for j = 0; j < nn; j = j + 1 {
+      if haystack.code_unit_at(i + j) != needle.code_unit_at(j) {
+        ok = false
+        break
+      }
+    }
+    if ok {
+      return i
+    }
+  }
+  -1
+}
+
+///|
+fn q12_is_ident_char(cu : Int) -> Bool {
+  (cu >= 0x30 && cu <= 0x39) ||
+  (cu >= 0x41 && cu <= 0x5A) ||
+  (cu >= 0x61 && cu <= 0x7A) ||
+  cu == 0x5F
+}
+
+///|
+fn q12_is_contract_token_char(cu : Int) -> Bool {
+  q12_is_ident_char(cu) || cu == 0x2E || cu == 0x2D || cu == 0x3A || cu == 0x2F
+}
+
+///|
+fn q12_extract_contract_annotation_from_line(line : String) -> String? {
+  let t = line.trim().to_owned()
+  if t == "" {
+    return None
+  }
+  // Support `#foreign_contract("name")` attribute form
+  let attr_idx = q12_find_substr(t, "#foreign_contract(")
+  if attr_idx >= 0 {
+    let rest = t[attr_idx + 18:].to_owned()
+    let q1 = q12_find_substr(rest, "\"")
+    if q1 >= 0 {
+      let after = rest[q1 + 1:].to_owned()
+      let q2 = q12_find_substr(after, "\"")
+      if q2 > 0 {
+        let name = after[:q2].to_owned().trim().to_owned()
+        if !dp_is_blank(name) {
+          return Some(name)
+        }
+      }
+    }
+    return None
+  }
+  // Support doc/line comments: `/// @foreign-contract <name>` or `// foreign-contract: <name>`
+  if !t.has_prefix("//") {
+    return None
+  }
+  let mut idx = q12_find_substr(t, "@foreign-contract")
+  let mut skip = 17
+  if idx < 0 {
+    idx = q12_find_substr(t, "foreign-contract:")
+    skip = 17
+  }
+  if idx < 0 {
+    return None
+  }
+  let mut rest = t[idx + skip:].to_owned().trim().to_owned()
+  if rest.has_prefix(":") || rest.has_prefix("=") {
+    rest = rest[1:].to_owned().trim().to_owned()
+  }
+  if rest.has_prefix("\"") {
+    let inner = rest[1:].to_owned()
+    let q2 = q12_find_substr(inner, "\"")
+    if q2 > 0 {
+      let name = inner[:q2].to_owned().trim().to_owned()
+      if !dp_is_blank(name) {
+        return Some(name)
+      }
+    }
+    return None
+  }
+  let mut end = 0
+  while end < rest.length() &&
+        q12_is_contract_token_char(rest.code_unit_at(end).to_int()) {
+    end = end + 1
+  }
+  if end == 0 {
+    None
+  } else {
+    Some(rest[:end].to_owned())
+  }
+}
+
+///|
+fn q12_extract_extern_fn_name(line : String) -> String? {
+  let mut idx = q12_find_substr(line, "extern \"c\" fn ")
+  if idx < 0 {
+    idx = q12_find_substr(line, "extern \"C\" fn ")
+  }
+  if idx < 0 {
+    return None
+  }
+  let rest = line[idx + 14:].to_owned().trim().to_owned()
+  let mut end = 0
+  while end < rest.length() && q12_is_ident_char(rest.code_unit_at(end).to_int()) {
+    end = end + 1
+  }
+  if end == 0 {
+    None
+  } else {
+    Some(rest[:end].to_owned())
+  }
+}
+
+///|
+fn q12_extract_symbol_after_eq(snippet : String) -> String {
+  let eq_idx = q12_find_substr(snippet, "=")
+  if eq_idx < 0 {
+    return ""
+  }
+  let after_eq = snippet[eq_idx + 1:].to_owned()
+  let q1 = q12_find_substr(after_eq, "\"")
+  if q1 < 0 {
+    return ""
+  }
+  let after_q1 = after_eq[q1 + 1:].to_owned()
+  let q2 = q12_find_substr(after_q1, "\"")
+  if q2 <= 0 {
+    return ""
+  }
+  after_q1[:q2].to_owned().trim().to_owned()
+}
+
+///|
+/// Parse all MoonBit `extern "c" fn` / `extern "C" fn` declarations from a
+/// MoonBit source file, extracting any immediately preceding named foreign
+/// contract annotation (`/// @foreign-contract <name>`, `// foreign-contract: <name>`,
+/// or `#foreign_contract("<name>")`). Declarations without one record `None`.
+pub fn parse_moonbit_ffi_declarations(
+  source_path : String,
+  source_text : String,
+) -> Array[MoonBitFfiDecl] {
+  let lines = q12_split_lines(source_text)
+  let out : Array[MoonBitFfiDecl] = []
+  let mut i = 0
+  while i < lines.length() {
+    let t = lines[i].trim().to_owned()
+    // Ignore commented-out extern lines
+    if t.has_prefix("//") {
+      i = i + 1
+      continue
+    }
+    match q12_extract_extern_fn_name(t) {
+      None => i = i + 1
+      Some(decl_name) => {
+        // Walk backwards across immediately contiguous attributes & comments
+        let mut fc_name : String? = None
+        let mut j = i - 1
+        while j >= 0 {
+          let prev = lines[j].trim().to_owned()
+          if prev == "" {
+            break
+          }
+          if prev == "///|" {
+            j = j - 1
+            continue
+          }
+          if prev.has_prefix("//") || prev.has_prefix("#") {
+            match q12_extract_contract_annotation_from_line(prev) {
+              Some(name) => {
+                fc_name = Some(name)
+                break
+              }
+              None => j = j - 1
+            }
+          } else {
+            break
+          }
+        }
+        // Scan forward up to 40 lines to locate `= "<symbol>"` on multi-line externs
+        let mut sym = q12_extract_symbol_after_eq(t)
+        let mut k = i + 1
+        let limit = if i + 40 < lines.length() { i + 40 } else { lines.length() }
+        while sym == "" && k < limit {
+          let ln = lines[k].trim().to_owned()
+          if !ln.has_prefix("//") {
+            sym = q12_extract_symbol_after_eq(ln)
+            if sym != "" {
+              break
+            }
+            if ln == "" || ln.has_prefix("fn ") || ln.has_prefix("pub ") {
+              break
+            }
+          }
+          k = k + 1
+        }
+        out.push({
+          source_path,
+          line_no: i + 1,
+          moonbit_decl: decl_name,
+          symbol_name: sym,
+          foreign_contract_name: fc_name,
+        })
+        i = if k > i { k } else { i + 1 }
+      }
+    }
+  }
+  out
+}
+
+///|
+/// Per-declaration binding verdict produced by `bind_moonbit_ffi_declaration` (`Q12-01`).
+#derive(Eq, @debug.Debug)
+pub(all) struct FFIBindingCheckResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  source_path : String
+  line_no : Int
+  moonbit_decl : String
+  symbol_name : String
+  contract_name : String
+  bound_boundary : FFIBoundary?
+  reasons : Array[String]
+}
+
+///|
+/// Bind one MoonBit FFI declaration to its named foreign contract row (`Q12-01`).
+/// Decision is governed directly by `@proofs.ffi_boundary_decl_admissible`.
+pub fn bind_moonbit_ffi_declaration(
+  decl : MoonBitFfiDecl,
+  registry : Array[FFIBoundary],
+) -> FFIBindingCheckResult {
+  let reasons : Array[String] = []
+  let (has_named_contract, contract_name) = match decl.foreign_contract_name {
+    Some(c) => {
+      let trimmed = c.trim().to_owned()
+      if trimmed == "" {
+        (false, "")
+      } else {
+        (true, trimmed)
+      }
+    }
+    None => (false, "")
+  }
+  if !has_named_contract {
+    reasons.push(
+      "Q12-01: MoonBit FFI declaration '" +
+      decl.moonbit_decl +
+      "' (symbol '" +
+      decl.symbol_name +
+      "') is missing a named foreign contract reference",
+    )
+  }
+  let mut matched : FFIBoundary? = None
+  if has_named_contract {
+    for b in registry {
+      if b.contract_name == contract_name {
+        matched = Some(b)
+        break
+      }
+    }
+  }
+  let contract_exists = matched is Some(_)
+  if has_named_contract && !contract_exists {
+    reasons.push(
+      "Q12-01: named foreign contract '" +
+      contract_name +
+      "' on '" +
+      decl.moonbit_decl +
+      "' was not found in the FFI boundary registry",
+    )
+  }
+  let (symbol_matches, contract_fields_nonempty, contract_digest_valid) = match
+    matched {
+    None => (false, false, false)
+    Some(b) => {
+      let sym_ok = !dp_is_blank(decl.symbol_name) &&
+        b.symbol_name == decl.symbol_name
+      if !sym_ok {
+        reasons.push(
+          "Q12-01: FFI declaration '" +
+          decl.moonbit_decl +
+          "' links symbol '" +
+          decl.symbol_name +
+          "' but foreign contract '" +
+          b.contract_name +
+          "' declares symbol '" +
+          b.symbol_name +
+          "'",
+        )
+      }
+      let fields_ok = b.contract.all_nonempty()
+      if !fields_ok {
+        reasons.push(
+          "Q12-01: foreign contract '" +
+          b.contract_name +
+          "' has empty ABI/representation/alias/memory/result field(s)",
+        )
+      }
+      let expected_dig = compute_foreign_contract_digest(
+        b.contract_name, b.symbol_name, b.target_arch, b.contract,
+      )
+      let dig_ok = dp_is_lower_hex_64(b.contract_digest) &&
+        b.contract_digest == expected_dig
+      if !dig_ok {
+        reasons.push(
+          "Q12-01: foreign contract '" +
+          b.contract_name +
+          "' has invalid or tampered contract_digest",
+        )
+      }
+      (sym_ok, fields_ok, dig_ok)
+    }
+  }
+  let ok = @proofs.ffi_boundary_decl_admissible(
+    has_named_contract, contract_exists, symbol_matches, contract_fields_nonempty,
+    contract_digest_valid,
+  )
+  {
+    ok,
+    verdict: if ok { Passed } else { Failed },
+    source_path: decl.source_path,
+    line_no: decl.line_no,
+    moonbit_decl: decl.moonbit_decl,
+    symbol_name: decl.symbol_name,
+    contract_name,
+    bound_boundary: if ok { matched } else { None },
+    reasons,
+  }
+}
+
+///|
+/// Aggregate FFI declaration check report over a MoonBit source file or MARS ledger (`Q12-01`).
+#derive(Eq, @debug.Debug)
+pub(all) struct FFISourceCheckReport {
+  ok : Bool
+  verdict : EvidenceVerdict
+  decl_count : Int
+  bound_count : Int
+  rejected_count : Int
+  results : Array[FFIBindingCheckResult]
+  reasons : Array[String]
+}
+
+///|
+/// Inspect all MoonBit FFI declarations in `source_text` and bind every one
+/// against `manifest.boundaries` (`Q12-01`). Fails closed on any unbound or
+/// mismatched FFI declaration.
+pub fn check_moonbit_ffi_source(
+  source_path : String,
+  source_text : String,
+  manifest : FFIBoundaryManifest,
+) -> FFISourceCheckReport {
+  let decls = parse_moonbit_ffi_declarations(source_path, source_text)
+  let results : Array[FFIBindingCheckResult] = []
+  let reasons : Array[String] = []
+  let mut bound_count = 0
+  let mut rejected_count = 0
+  for d in decls {
+    let r = bind_moonbit_ffi_declaration(d, manifest.boundaries)
+    if r.ok {
+      bound_count = bound_count + 1
+    } else {
+      rejected_count = rejected_count + 1
+      for msg in r.reasons {
+        reasons.push(msg)
+      }
+    }
+    results.push(r)
+  }
+  let ok = rejected_count == 0
+  {
+    ok,
+    verdict: if ok { Passed } else { Failed },
+    decl_count: decls.length(),
+    bound_count,
+    rejected_count,
+    results,
+    reasons,
+  }
+}
+
+///|
+/// Inspect MARS rows carrying `x-ffi.contract` / `x-ffi.symbol` and validate
+/// each binding against `manifest.boundaries` (`Q12-01`).
+pub fn check_mars_ffi_contract_rows(
+  res : CheckResult,
+  manifest : FFIBoundaryManifest,
+) -> FFISourceCheckReport {
+  let results : Array[FFIBindingCheckResult] = []
+  let reasons : Array[String] = []
+  let mut bound_count = 0
+  let mut rejected_count = 0
+  for rb in res.resolved_blocks {
+    let mut fc_name : String? = None
+    let mut sym_name = ""
+    let mut has_any_ffi_ext = false
+    for f in rb.block.fields {
+      if f.key == "x-ffi.contract" && !f.raw_args.is_empty() {
+        has_any_ffi_ext = true
+        fc_name = Some(strip_delims(f.raw_args[0]))
+      } else if f.key == "x-ffi.symbol" && !f.raw_args.is_empty() {
+        has_any_ffi_ext = true
+        sym_name = strip_delims(f.raw_args[0])
+      }
+    }
+    if has_any_ffi_ext {
+      let decl : MoonBitFfiDecl = {
+        source_path: rb.module_name,
+        line_no: rb.block.span.line,
+        moonbit_decl: rb.qualified_id,
+        symbol_name: sym_name,
+        foreign_contract_name: fc_name,
+      }
+      let r = bind_moonbit_ffi_declaration(decl, manifest.boundaries)
+      if r.ok {
+        bound_count = bound_count + 1
+      } else {
+        rejected_count = rejected_count + 1
+        for msg in r.reasons {
+          reasons.push(msg)
+        }
+      }
+      results.push(r)
+    }
+  }
+  let ok = rejected_count == 0
+  {
+    ok,
+    verdict: if ok { Passed } else { Failed },
+    decl_count: results.length(),
+    bound_count,
+    rejected_count,
+    results,
+    reasons,
+  }
+}
+
+///|
+/// Stage-5 EasyCrypt foreign-contract discharge Receipt (`silverfire-evidence/2`,
+/// `Q12-02`, `Q12-03`). Cryptographically sealed with `receipt_sha256` over every
+/// payload field so tampered bytes are rejected fail-closed before discharge.
+#derive(Eq, @debug.Debug)
+pub(all) struct EasyCryptDischargeReceipt {
+  schema : String
+  receipt_kind : String
+  backend : BackendKind
+  backend_raw : String
+  verdict : EvidenceVerdict
+  claimed_level : EvidenceLevel
+  tree_sha : String
+  dirty_count : Int
+  dirty_paths : Array[String]
+  toolchain_digest : String
+  target_arch : String
+  jasminc_version : String
+  jasminc_binary_sha256 : String
+  easycrypt_proof_file : String
+  easycrypt_theorem : String
+  contract_name : String
+  symbol_name : String
+  contract : ForeignContractSpec
+  contract_digest : String
+  receipt_sha256 : String
+}
+
+///|
+/// Compute canonical length-prefixed SHA-256 over every payload field of an
+/// `EasyCryptDischargeReceipt` (excluding `receipt_sha256` itself).
+pub fn compute_easycrypt_discharge_receipt_sha256(
+  r : EasyCryptDischargeReceipt,
+) -> String {
+  let sb = StringBuilder(capacity=1024)
+  t08_len_prefix(sb, "silverfire-easycrypt-foreign-discharge-v1")
+  t08_len_prefix(sb, r.schema)
+  t08_len_prefix(sb, r.receipt_kind)
+  t08_len_prefix(sb, r.backend_raw)
+  t08_len_prefix(sb, r.verdict.to_wire_string())
+  t08_len_prefix(sb, r.claimed_level.to_wire_string())
+  t08_len_prefix(sb, r.tree_sha)
+  t08_len_prefix(sb, r.dirty_count.to_string())
+  t08_len_prefix(sb, r.dirty_paths.length().to_string())
+  for p in r.dirty_paths {
+    t08_len_prefix(sb, p)
+  }
+  t08_len_prefix(sb, r.toolchain_digest)
+  t08_len_prefix(sb, r.target_arch)
+  t08_len_prefix(sb, r.jasminc_version)
+  t08_len_prefix(sb, r.jasminc_binary_sha256)
+  t08_len_prefix(sb, r.easycrypt_proof_file)
+  t08_len_prefix(sb, r.easycrypt_theorem)
+  t08_len_prefix(sb, r.contract_name)
+  t08_len_prefix(sb, r.symbol_name)
+  t08_len_prefix(sb, r.contract.abi_calling_convention)
+  t08_len_prefix(sb, r.contract.representation_layout)
+  t08_len_prefix(sb, r.contract.alias_discipline)
+  t08_len_prefix(sb, r.contract.memory_footprint)
+  t08_len_prefix(sb, r.contract.result_contract)
+  t08_len_prefix(sb, r.contract_digest)
+  t08_sha256_utf8_hex(sb.to_string())
+}
+
+///|
+/// Construct an `EasyCryptDischargeReceipt` with its canonical `contract_digest`
+/// and `receipt_sha256` populated.
+pub fn make_easycrypt_discharge_receipt(
+  backend : BackendKind,
+  verdict : EvidenceVerdict,
+  claimed_level : EvidenceLevel,
+  tree_sha : String,
+  dirty_count : Int,
+  dirty_paths : Array[String],
+  toolchain_digest : String,
+  target_arch : String,
+  jasminc_version : String,
+  jasminc_binary_sha256 : String,
+  easycrypt_proof_file : String,
+  easycrypt_theorem : String,
+  contract_name : String,
+  symbol_name : String,
+  contract : ForeignContractSpec,
+) -> EasyCryptDischargeReceipt {
+  let cdig = compute_foreign_contract_digest(
+    contract_name, symbol_name, target_arch, contract,
+  )
+  let base : EasyCryptDischargeReceipt = {
+    schema: Q04_EVIDENCE_SCHEMA_V2,
+    receipt_kind: EASYCRYPT_DISCHARGE_RECEIPT_KIND,
+    backend,
+    backend_raw: backend.canonical_name(),
+    verdict,
+    claimed_level,
+    tree_sha,
+    dirty_count,
+    dirty_paths,
+    toolchain_digest,
+    target_arch,
+    jasminc_version,
+    jasminc_binary_sha256,
+    easycrypt_proof_file,
+    easycrypt_theorem,
+    contract_name,
+    symbol_name,
+    contract,
+    contract_digest: cdig,
+    receipt_sha256: "",
+  }
+  { ..base, receipt_sha256: compute_easycrypt_discharge_receipt_sha256(base) }
+}
+
+///|
+/// Serialize an `EasyCryptDischargeReceipt` to canonical JSON (`silverfire-evidence/2`).
+pub fn encode_easycrypt_discharge_receipt_json(
+  r : EasyCryptDischargeReceipt,
+) -> String {
+  let sb = StringBuilder(capacity=1024)
+  sb.write_string("{\"schema\":")
+  sb.write_string(t08_json_escape(r.schema))
+  sb.write_string(",\"receipt_kind\":")
+  sb.write_string(t08_json_escape(r.receipt_kind))
+  sb.write_string(",\"backend\":")
+  sb.write_string(t08_json_escape(r.backend_raw))
+  sb.write_string(",\"verdict\":")
+  sb.write_string(t08_json_escape(r.verdict.to_wire_string()))
+  sb.write_string(",\"claimed_level\":")
+  sb.write_string(t08_json_escape(r.claimed_level.to_wire_string()))
+  sb.write_string(",\"tree_sha\":")
+  sb.write_string(t08_json_escape(r.tree_sha))
+  sb.write_string(",\"dirty_count\":")
+  sb.write_string(r.dirty_count.to_string())
+  sb.write_string(",\"dirty_paths\":[")
+  for i = 0; i < r.dirty_paths.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(t08_json_escape(r.dirty_paths[i]))
+  }
+  sb.write_string("],\"toolchain_digest\":")
+  sb.write_string(t08_json_escape(r.toolchain_digest))
+  sb.write_string(",\"target_arch\":")
+  sb.write_string(t08_json_escape(r.target_arch))
+  sb.write_string(",\"jasminc_version\":")
+  sb.write_string(t08_json_escape(r.jasminc_version))
+  sb.write_string(",\"jasminc_binary_sha256\":")
+  sb.write_string(t08_json_escape(r.jasminc_binary_sha256))
+  sb.write_string(",\"easycrypt_proof_file\":")
+  sb.write_string(t08_json_escape(r.easycrypt_proof_file))
+  sb.write_string(",\"easycrypt_theorem\":")
+  sb.write_string(t08_json_escape(r.easycrypt_theorem))
+  sb.write_string(",\"contract_name\":")
+  sb.write_string(t08_json_escape(r.contract_name))
+  sb.write_string(",\"symbol_name\":")
+  sb.write_string(t08_json_escape(r.symbol_name))
+  sb.write_string(",\"contract\":")
+  q12_encode_contract_spec_json(sb, r.contract)
+  sb.write_string(",\"contract_digest\":")
+  sb.write_string(t08_json_escape(r.contract_digest))
+  sb.write_string(",\"receipt_sha256\":")
+  sb.write_string(t08_json_escape(r.receipt_sha256))
+  sb.write_char('}')
+  sb.to_string()
+}
+
+///|
+/// Decode and cryptographically verify an `EasyCryptDischargeReceipt` from real
+/// JSON bytes (`silverfire-evidence/2`, `Q12-02`, `Q12-03`).
+/// Rejects malformed JSON, duplicate keys, missing fields, non-10-word verdict
+/// words (including `NEEDS-RUN`), invalid `claimed_level`, negative `dirty_count`,
+/// and any tampered `receipt_sha256`.
+pub fn decode_easycrypt_discharge_receipt_json(
+  raw : String,
+) -> Result[EasyCryptDischargeReceipt, String] {
+  let ctx = "Q12-02"
+  let parsed = @json.parse(raw, reject_duplicate_keys=true) catch {
+    _ => return Err("Q12-02: invalid JSON in EasyCrypt discharge receipt")
+  }
+  guard parsed is Object(m) else {
+    return Err("Q12-02: EasyCrypt discharge receipt root must be a JSON object")
+  }
+  let schema = match q12_req_json_str(m, ctx, "schema") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let receipt_kind = match q12_req_json_str(m, ctx, "receipt_kind") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let backend_raw = match q12_req_json_str(m, ctx, "backend") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let backend = parse_backend_kind(backend_raw)
+  let verdict_raw = match q12_req_json_str(m, ctx, "verdict") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if verdict_raw == Q04_NEEDS_RUN_STATUS {
+    return Err(
+      "Q12-02: NEEDS-RUN is a coordinator report status and is forbidden as a Receipt verdict",
+    )
+  }
+  let verdict = match parse_evidence_verdict(verdict_raw) {
+    Some(v) => v
+    None =>
+      return Err(
+        "Q12-02: EasyCrypt receipt verdict '" +
+        verdict_raw +
+        "' is outside the 10-word EvidenceVerdict vocabulary",
+      )
+  }
+  let level_raw = match q12_req_json_str(m, ctx, "claimed_level") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let claimed_level = match parse_evidence_level(level_raw) {
+    Some(l) => l
+    None =>
+      return Err(
+        "Q12-02: EasyCrypt receipt claimed_level '" +
+        level_raw +
+        "' is outside L0..L3",
+      )
+  }
+  let tree_sha = match q12_req_json_str(m, ctx, "tree_sha") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let dirty_count = match q12_req_json_nonneg_int(m, ctx, "dirty_count") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let dirty_paths = match q12_req_json_str_array(m, ctx, "dirty_paths") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let toolchain_digest = match q12_req_json_str(m, ctx, "toolchain_digest") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let target_arch = match q12_req_json_str(m, ctx, "target_arch") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let jasminc_version = match q12_req_json_str(m, ctx, "jasminc_version") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let jasminc_binary_sha256 = match
+    q12_req_json_str(m, ctx, "jasminc_binary_sha256") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let easycrypt_proof_file = match
+    q12_req_json_str(m, ctx, "easycrypt_proof_file") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let easycrypt_theorem = match q12_req_json_str(m, ctx, "easycrypt_theorem") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let contract_name = match q12_req_json_str(m, ctx, "contract_name") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let symbol_name = match q12_req_json_str(m, ctx, "symbol_name") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let contract = match m.get("contract") {
+    Some(cj) =>
+      match q12_decode_contract_spec_json(cj, ctx) {
+        Ok(sp) => sp
+        Err(e) => return Err(e)
+      }
+    None => return Err("Q12-02: EasyCrypt discharge receipt missing 'contract'")
+  }
+  let contract_digest = match q12_req_json_str(m, ctx, "contract_digest") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let receipt_sha256 = match q12_req_json_str(m, ctx, "receipt_sha256") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let rec : EasyCryptDischargeReceipt = {
+    schema,
+    receipt_kind,
+    backend,
+    backend_raw,
+    verdict,
+    claimed_level,
+    tree_sha,
+    dirty_count,
+    dirty_paths,
+    toolchain_digest,
+    target_arch,
+    jasminc_version,
+    jasminc_binary_sha256,
+    easycrypt_proof_file,
+    easycrypt_theorem,
+    contract_name,
+    symbol_name,
+    contract,
+    contract_digest,
+    receipt_sha256,
+  }
+  let computed_sha = compute_easycrypt_discharge_receipt_sha256(rec)
+  if !dp_is_lower_hex_64(rec.receipt_sha256) || rec.receipt_sha256 != computed_sha {
+    return Err(
+      "Q12-02: EasyCrypt discharge receipt SHA-256 mismatch (claimed='" +
+      rec.receipt_sha256 +
+      "', computed='" +
+      computed_sha +
+      "')",
+    )
+  }
+  Ok(rec)
+}
+
+///|
+/// Independent gate context supplied by the release linker / coordinator when
+/// verifying stage-5 EasyCrypt foreign-contract discharge (`Q12-02`, `Q12-03`).
+#derive(Eq, @debug.Debug)
+pub(all) struct ForeignDischargeGateContext {
+  expected_tree_sha : String
+  expected_toolchain_digest : String
+  expected_target_arch : String
+  expected_jasminc_version : String
+  expected_jasminc_binary_sha256 : String
+  gate_dirty_count : Int
+}
+
+///|
+/// Construct the default x86-64 `jasminc 2026.09.1` clean-tree gate context.
+pub fn ForeignDischargeGateContext::x86_64_clean(
+  expected_tree_sha : String,
+  expected_toolchain_digest : String,
+  expected_jasminc_binary_sha256 : String,
+) -> ForeignDischargeGateContext {
+  {
+    expected_tree_sha,
+    expected_toolchain_digest,
+    expected_target_arch: JASMIN_LANE_TARGET_ARCH_X86_64,
+    expected_jasminc_version: JASMIN_LANE_PINNED_VERSION,
+    expected_jasminc_binary_sha256,
+    gate_dirty_count: 0,
+  }
+}
+
+///|
+/// Typed fail-closed rejection codes for `discharge_foreign_contract`.
+#derive(Eq, @debug.Debug)
+pub(all) enum ForeignDischargeRejectionCode {
+  InvalidEnvelope
+  InvalidReceiptDigest
+  InvalidBackend
+  NonProvedVerdict
+  ClaimedLevelExceedsL2
+  TreeOidMismatch
+  DirtyWorkingTree
+  ToolchainDigestMismatch
+  InvalidTargetArch
+  JasminPinMismatch
+  ContractIdentityMismatch
+  ContractDigestMismatch
+  ContractFieldEmpty
+  AbiMismatch
+  RepresentationMismatch
+  AliasMismatch
+  MemoryMismatch
+  ResultMismatch
+}
+
+///|
+pub fn ForeignDischargeRejectionCode::to_wire_string(
+  self : ForeignDischargeRejectionCode,
+) -> String {
+  match self {
+    InvalidEnvelope => "invalid-envelope"
+    InvalidReceiptDigest => "invalid-receipt-digest"
+    InvalidBackend => "invalid-backend"
+    NonProvedVerdict => "non-proved-verdict"
+    ClaimedLevelExceedsL2 => "claimed-level-exceeds-l2"
+    TreeOidMismatch => "tree-oid-mismatch"
+    DirtyWorkingTree => "dirty-working-tree"
+    ToolchainDigestMismatch => "toolchain-digest-mismatch"
+    InvalidTargetArch => "invalid-target-arch"
+    JasminPinMismatch => "jasmin-pin-mismatch"
+    ContractIdentityMismatch => "contract-identity-mismatch"
+    ContractDigestMismatch => "contract-digest-mismatch"
+    ContractFieldEmpty => "contract-field-empty"
+    AbiMismatch => "abi-mismatch"
+    RepresentationMismatch => "representation-mismatch"
+    AliasMismatch => "alias-mismatch"
+    MemoryMismatch => "memory-mismatch"
+    ResultMismatch => "result-mismatch"
+  }
+}
+
+///|
+/// Result of evaluating stage-5 EasyCrypt discharge for one `FFIBoundary`.
+#derive(Eq, @debug.Debug)
+pub(all) struct ForeignDischargeResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  status : ForeignContractStatus
+  evidence_level : EvidenceLevel
+  target_level : EvidenceLevel
+  is_release_obligation : Bool
+  boundary : FFIBoundary
+  receipt_sha256 : String
+  rejection_codes : Array[ForeignDischargeRejectionCode]
+  reasons : Array[String]
+}
+
+///|
+/// Verify a decoded stage-5 EasyCrypt `Receipt` against a declared `FFIBoundary`
+/// and an independent `ForeignDischargeGateContext` (`Q12-02`, `Q12-03`).
+///
+/// Every admission, contract-compatibility, status-transition, and L2-cap
+/// decision is governed directly by the dual-prelude proved kernel:
+/// - `@proofs.ffi_contract_fields_match`
+/// - `@proofs.foreign_contract_discharge_admissible`
+/// - `@proofs.foreign_contract_next_status_code`
+/// - `@proofs.foreign_contract_discharged_level_rank`
+pub fn discharge_foreign_contract(
+  boundary : FFIBoundary,
+  receipt : EasyCryptDischargeReceipt,
+  gate_ctx : ForeignDischargeGateContext,
+) -> ForeignDischargeResult {
+  let codes : Array[ForeignDischargeRejectionCode] = []
+  let reasons : Array[String] = []
+  let mut envelope_and_digest_ok = true
+
+  // 1. Receipt envelope, L2 cap, proof metadata, and SHA-256 verification
+  if receipt.schema != Q04_EVIDENCE_SCHEMA_V2 {
+    envelope_and_digest_ok = false
+    codes.push(InvalidEnvelope)
+    reasons.push(
+      "Q12-02: receipt schema must be '" +
+      Q04_EVIDENCE_SCHEMA_V2 +
+      "' (got '" +
+      receipt.schema +
+      "')",
+    )
+  }
+  if receipt.receipt_kind != EASYCRYPT_DISCHARGE_RECEIPT_KIND {
+    envelope_and_digest_ok = false
+    codes.push(InvalidEnvelope)
+    reasons.push(
+      "Q12-02: foreign discharge receipt must have receipt_kind='evidence' (got '" +
+      receipt.receipt_kind +
+      "')",
+    )
+  }
+  if receipt.claimed_level == L3 {
+    envelope_and_digest_ok = false
+    codes.push(ClaimedLevelExceedsL2)
+    reasons.push(
+      "Q12-02: EasyCrypt foreign discharge caps strictly at L2 (claimed L3 rejected)",
+    )
+  }
+  if dp_is_blank(receipt.easycrypt_proof_file) ||
+     dp_is_blank(receipt.easycrypt_theorem) {
+    envelope_and_digest_ok = false
+    codes.push(InvalidEnvelope)
+    reasons.push(
+      "Q12-02: EasyCrypt discharge receipt must name non-empty easycrypt_proof_file and easycrypt_theorem",
+    )
+  }
+  let recomputed_receipt_sha = compute_easycrypt_discharge_receipt_sha256(
+    receipt,
+  )
+  if !dp_is_lower_hex_64(receipt.receipt_sha256) ||
+     receipt.receipt_sha256 != recomputed_receipt_sha {
+    envelope_and_digest_ok = false
+    codes.push(InvalidReceiptDigest)
+    reasons.push(
+      "Q12-02: EasyCrypt receipt_sha256 mismatch (claimed='" +
+      receipt.receipt_sha256 +
+      "', computed='" +
+      recomputed_receipt_sha +
+      "')",
+    )
+  }
+
+  // Contract identity & canonical contract digest verification
+  if dp_is_blank(boundary.contract_name) ||
+     dp_is_blank(boundary.symbol_name) ||
+     receipt.contract_name != boundary.contract_name ||
+     receipt.symbol_name != boundary.symbol_name {
+    envelope_and_digest_ok = false
+    codes.push(ContractIdentityMismatch)
+    reasons.push(
+      "Q12-02: receipt contract/symbol ('" +
+      receipt.contract_name +
+      "' / '" +
+      receipt.symbol_name +
+      "') does not match declared FFIBoundary ('" +
+      boundary.contract_name +
+      "' / '" +
+      boundary.symbol_name +
+      "')",
+    )
+  }
+  let expected_boundary_digest = compute_foreign_contract_digest(
+    boundary.contract_name, boundary.symbol_name, boundary.target_arch,
+    boundary.contract,
+  )
+  let computed_receipt_contract_digest = compute_foreign_contract_digest(
+    receipt.contract_name, receipt.symbol_name, receipt.target_arch,
+    receipt.contract,
+  )
+  if !dp_is_lower_hex_64(boundary.contract_digest) ||
+     boundary.contract_digest != expected_boundary_digest ||
+     !dp_is_lower_hex_64(receipt.contract_digest) ||
+     receipt.contract_digest != expected_boundary_digest ||
+     receipt.contract_digest != computed_receipt_contract_digest {
+    envelope_and_digest_ok = false
+    codes.push(ContractDigestMismatch)
+    reasons.push(
+      "Q12-02: contract_digest mismatch (boundary='" +
+      boundary.contract_digest +
+      "', expected='" +
+      expected_boundary_digest +
+      "', receipt='" +
+      receipt.contract_digest +
+      "')",
+    )
+  }
+
+  // 2. Exact Backend::EasyCrypt check (Q12-02)
+  let raw_lower = receipt.backend_raw.trim().to_owned().to_lower()
+  let backend_is_easycrypt = receipt.backend == EasyCrypt &&
+    (raw_lower == "easycrypt" || raw_lower == "jasmin2ec")
+  if !backend_is_easycrypt {
+    codes.push(InvalidBackend)
+    reasons.push(
+      "Q12-02: foreign contract discharge requires Backend::EasyCrypt (got '" +
+      receipt.backend_raw +
+      "')",
+    )
+  }
+
+  // 3. Exact `proved` verdict check (Q12-02)
+  let verdict_code = evidence_verdict_to_code(receipt.verdict)
+  if verdict_code != 0 {
+    codes.push(NonProvedVerdict)
+    reasons.push(
+      "Q12-02: EasyCrypt foreign contract discharge requires verdict 'proved' (got '" +
+      receipt.verdict.to_wire_string() +
+      "')",
+    )
+  }
+
+  // 4. Independent same-tree OID check (Q12-02)
+  let same_tree_oid = t08_is_valid_tree_oid(gate_ctx.expected_tree_sha) &&
+    t08_is_valid_tree_oid(receipt.tree_sha) &&
+    receipt.tree_sha == gate_ctx.expected_tree_sha
+  if !same_tree_oid {
+    codes.push(TreeOidMismatch)
+    reasons.push(
+      "Q12-02: EasyCrypt receipt tree OID mismatch (expected='" +
+      gate_ctx.expected_tree_sha +
+      "', receipt='" +
+      receipt.tree_sha +
+      "')",
+    )
+  }
+
+  // 5. Clean working tree check (Q12-02): dirty_count == 0 and empty dirty_paths
+  let effective_dirty = if receipt.dirty_count < 0 || gate_ctx.gate_dirty_count < 0 {
+    1
+  } else {
+    receipt.dirty_count + receipt.dirty_paths.length() + gate_ctx.gate_dirty_count
+  }
+  if effective_dirty > 0 {
+    codes.push(DirtyWorkingTree)
+    reasons.push(
+      "Q12-02: dirty working tree rejected for EasyCrypt discharge (receipt.dirty_count=" +
+      receipt.dirty_count.to_string() +
+      ", dirty_paths=" +
+      receipt.dirty_paths.length().to_string() +
+      ", gate_dirty_count=" +
+      gate_ctx.gate_dirty_count.to_string() +
+      ")",
+    )
+  }
+
+  // 6. Pinned ToolchainDigest + x86-64 jasminc 2026.09.1 binary sha256 check (Q12-02)
+  let mut toolchain_and_jasmin_pin_ok = true
+  if !t08_is_valid_toolchain_digest(gate_ctx.expected_toolchain_digest) ||
+     !t08_is_valid_toolchain_digest(receipt.toolchain_digest) ||
+     receipt.toolchain_digest != gate_ctx.expected_toolchain_digest {
+    toolchain_and_jasmin_pin_ok = false
+    codes.push(ToolchainDigestMismatch)
+    reasons.push(
+      "Q12-02: ToolchainDigest mismatch or unpinned NEEDS-RUN (expected='" +
+      gate_ctx.expected_toolchain_digest +
+      "', receipt='" +
+      receipt.toolchain_digest +
+      "')",
+    )
+  }
+  if gate_ctx.expected_target_arch != JASMIN_LANE_TARGET_ARCH_X86_64 ||
+     boundary.target_arch != JASMIN_LANE_TARGET_ARCH_X86_64 ||
+     receipt.target_arch != JASMIN_LANE_TARGET_ARCH_X86_64 {
+    toolchain_and_jasmin_pin_ok = false
+    codes.push(InvalidTargetArch)
+    reasons.push(
+      "Q12-02: EasyCrypt L2 foreign discharge requires target_arch='x86-64' (boundary='" +
+      boundary.target_arch +
+      "', receipt='" +
+      receipt.target_arch +
+      "', gate='" +
+      gate_ctx.expected_target_arch +
+      "')",
+    )
+  }
+  if gate_ctx.expected_jasminc_version != JASMIN_LANE_PINNED_VERSION ||
+     receipt.jasminc_version != JASMIN_LANE_PINNED_VERSION ||
+     !dp_is_lower_hex_64(gate_ctx.expected_jasminc_binary_sha256) ||
+     !dp_is_lower_hex_64(receipt.jasminc_binary_sha256) ||
+     receipt.jasminc_binary_sha256 != gate_ctx.expected_jasminc_binary_sha256 {
+    toolchain_and_jasmin_pin_ok = false
+    codes.push(JasminPinMismatch)
+    reasons.push(
+      "Q12-02: x86-64 jasminc 2026.09.1 binary sha256 pin mismatch (expected=" +
+      gate_ctx.expected_jasminc_version +
+      ":" +
+      gate_ctx.expected_jasminc_binary_sha256 +
+      ", receipt=" +
+      receipt.jasminc_version +
+      ":" +
+      receipt.jasminc_binary_sha256 +
+      ")",
+    )
+  }
+
+  // 7. Five-field contract compatibility check (Q12-03):
+  //    ABI, representation, pointer-alias, memory-footprint, and result contract.
+  let abi_nonempty = !dp_is_blank(boundary.contract.abi_calling_convention) &&
+    !dp_is_blank(receipt.contract.abi_calling_convention)
+  let rep_nonempty = !dp_is_blank(boundary.contract.representation_layout) &&
+    !dp_is_blank(receipt.contract.representation_layout)
+  let alias_nonempty = !dp_is_blank(boundary.contract.alias_discipline) &&
+    !dp_is_blank(receipt.contract.alias_discipline)
+  let mem_nonempty = !dp_is_blank(boundary.contract.memory_footprint) &&
+    !dp_is_blank(receipt.contract.memory_footprint)
+  let res_nonempty = !dp_is_blank(boundary.contract.result_contract) &&
+    !dp_is_blank(receipt.contract.result_contract)
+
+  let abi_matches = abi_nonempty &&
+    boundary.contract.abi_calling_convention ==
+    receipt.contract.abi_calling_convention
+  let representation_matches = rep_nonempty &&
+    boundary.contract.representation_layout ==
+    receipt.contract.representation_layout
+  let alias_matches = alias_nonempty &&
+    boundary.contract.alias_discipline == receipt.contract.alias_discipline
+  let memory_matches = mem_nonempty &&
+    boundary.contract.memory_footprint == receipt.contract.memory_footprint
+  let result_matches = res_nonempty &&
+    boundary.contract.result_contract == receipt.contract.result_contract
+
+  let fields_ok = @proofs.ffi_contract_fields_match(
+    abi_matches, representation_matches, alias_matches, memory_matches, result_matches,
+  )
+  if !fields_ok {
+    if !abi_nonempty || !rep_nonempty || !alias_nonempty || !mem_nonempty || !res_nonempty {
+      codes.push(ContractFieldEmpty)
+    }
+    if !abi_matches {
+      codes.push(AbiMismatch)
+      reasons.push(
+        "Q12-03: ABI calling convention contract mismatch (boundary='" +
+        boundary.contract.abi_calling_convention +
+        "', receipt='" +
+        receipt.contract.abi_calling_convention +
+        "')",
+      )
+    }
+    if !representation_matches {
+      codes.push(RepresentationMismatch)
+      reasons.push(
+        "Q12-03: data representation layout contract mismatch (boundary='" +
+        boundary.contract.representation_layout +
+        "', receipt='" +
+        receipt.contract.representation_layout +
+        "')",
+      )
+    }
+    if !alias_matches {
+      codes.push(AliasMismatch)
+      reasons.push(
+        "Q12-03: pointer aliasing discipline contract mismatch (boundary='" +
+        boundary.contract.alias_discipline +
+        "', receipt='" +
+        receipt.contract.alias_discipline +
+        "')",
+      )
+    }
+    if !memory_matches {
+      codes.push(MemoryMismatch)
+      reasons.push(
+        "Q12-03: memory read/write footprint contract mismatch (boundary='" +
+        boundary.contract.memory_footprint +
+        "', receipt='" +
+        receipt.contract.memory_footprint +
+        "')",
+      )
+    }
+    if !result_matches {
+      codes.push(ResultMismatch)
+      reasons.push(
+        "Q12-03: result/postcondition contract mismatch (boundary='" +
+        boundary.contract.result_contract +
+        "', receipt='" +
+        receipt.contract.result_contract +
+        "')",
+      )
+    }
+  }
+
+  // 8. Final kernel-governed admission, state transition, and L2 level cap
+  let ok = @proofs.foreign_contract_discharge_admissible(
+    envelope_and_digest_ok, backend_is_easycrypt, verdict_code, same_tree_oid, effective_dirty,
+    toolchain_and_jasmin_pin_ok, abi_matches, representation_matches, alias_matches,
+    memory_matches, result_matches,
+  )
+  let next_status = ForeignContractStatus::from_code(
+    @proofs.foreign_contract_next_status_code(ok),
+  )
+  let next_level = EvidenceLevel::from_rank(
+    @proofs.foreign_contract_discharged_level_rank(ok),
+  )
+  let updated_boundary : FFIBoundary = {
+    ..boundary,
+    status: next_status,
+    is_release_obligation: ok,
+  }
+  {
+    ok,
+    verdict: if ok { Proved } else { Failed },
+    status: next_status,
+    evidence_level: next_level,
+    target_level: L2,
+    is_release_obligation: ok,
+    boundary: updated_boundary,
+    receipt_sha256: receipt.receipt_sha256,
+    rejection_codes: codes,
+    reasons,
+  }
+}
+
+///|
+/// Decode raw `EasyCryptDischargeReceipt` JSON bytes and execute
+/// `discharge_foreign_contract` fail-closed (`Q12-02`, `Q12-03`).
+pub fn discharge_foreign_contract_from_json(
+  boundary : FFIBoundary,
+  raw_receipt_json : String,
+  gate_ctx : ForeignDischargeGateContext,
+) -> ForeignDischargeResult {
+  match decode_easycrypt_discharge_receipt_json(raw_receipt_json) {
+    Ok(rec) => discharge_foreign_contract(boundary, rec, gate_ctx)
+    Err(err) => {
+      let next_status = ForeignContractStatus::from_code(
+        @proofs.foreign_contract_next_status_code(false),
+      )
+      let next_level = EvidenceLevel::from_rank(
+        @proofs.foreign_contract_discharged_level_rank(false),
+      )
+      let code = if err.contains("SHA-256") {
+        InvalidReceiptDigest
+      } else {
+        InvalidEnvelope
+      }
+      {
+        ok: false,
+        verdict: Failed,
+        status: next_status,
+        evidence_level: next_level,
+        target_level: L2,
+        is_release_obligation: false,
+        boundary: { ..boundary, status: next_status, is_release_obligation: false },
+        receipt_sha256: "",
+        rejection_codes: [code],
+        reasons: [err],
+      }
+    }
+  }
+}
+
+///|
+/// Map a `ForeignDischargeResult` into a `Q02RowInput` (`ImplementationScope`,
+/// `BackendKind::EasyCrypt`, `target_level = L2`) so `evaluate_q02_graph`
+/// reflects discharged `L2` release obligations while keeping provisional
+/// contracts `open` and preserving `L3` callers across `GIVEN` edges (`Q02-15`,
+/// `Q11-16`, `Q12-02`).
+pub fn foreign_contract_to_q02_row(
+  res : ForeignDischargeResult,
+  current_tree_sha : String,
+  current_source_digest : String,
+) -> Q02RowInput {
+  let base = Q02RowInput::formal(
+    res.boundary.contract_name,
+    ImplementationScope,
+    EasyCrypt,
+  )
+  if res.ok && res.status == DischargedL2 {
+    {
+      ..base,
+      written_status: "stubbed",
+      has_any_binding: true,
+      missing_required_binding: false,
+      declared_proof_target: res.boundary.symbol_name,
+      receipt: Some({
+        ..Q02EvidenceReceipt::default(
+          EasyCrypt, Proved, current_tree_sha, current_source_digest,
+        ),
+        declaration_name: res.boundary.symbol_name,
+      }),
+      current_tree_sha,
+      current_source_digest,
+      target_level: L2,
+      pack_floor: L2,
+    }
+  } else {
+    {
+      ..base,
+      written_status: "open",
+      has_any_binding: false,
+      missing_required_binding: false,
+      declared_proof_target: res.boundary.symbol_name,
+      receipt: None,
+      current_tree_sha,
+      current_source_digest,
+      target_level: L2,
+      pack_floor: L0,
+    }
+  }
+}
+
+///|
+/// Serialize an `FFISourceCheckReport` to JSON for CLI/machine consumers (`Q12-01`).
+pub fn encode_ffi_source_check_report_json(
+  manifest : FFIBoundaryManifest,
+  report : FFISourceCheckReport,
+) -> String {
+  let sb = StringBuilder(capacity=512)
+  sb.write_string("{\"schema\":")
+  sb.write_string(t08_json_escape(manifest.schema))
+  sb.write_string(",\"manifest_name\":")
+  sb.write_string(t08_json_escape(manifest.manifest_name))
+  sb.write_string(",\"boundary_count\":")
+  sb.write_string(manifest.boundaries.length().to_string())
+  sb.write_string(",\"ok\":")
+  sb.write_string(if report.ok { "true" } else { "false" })
+  sb.write_string(",\"verdict\":")
+  sb.write_string(t08_json_escape(report.verdict.to_wire_string()))
+  sb.write_string(",\"decl_count\":")
+  sb.write_string(report.decl_count.to_string())
+  sb.write_string(",\"bound_count\":")
+  sb.write_string(report.bound_count.to_string())
+  sb.write_string(",\"rejected_count\":")
+  sb.write_string(report.rejected_count.to_string())
+  sb.write_string(",\"bindings\":[")
+  for i = 0; i < report.results.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    let r = report.results[i]
+    sb.write_string("{\"source_path\":")
+    sb.write_string(t08_json_escape(r.source_path))
+    sb.write_string(",\"line_no\":")
+    sb.write_string(r.line_no.to_string())
+    sb.write_string(",\"moonbit_decl\":")
+    sb.write_string(t08_json_escape(r.moonbit_decl))
+    sb.write_string(",\"symbol_name\":")
+    sb.write_string(t08_json_escape(r.symbol_name))
+    sb.write_string(",\"contract_name\":")
+    sb.write_string(t08_json_escape(r.contract_name))
+    sb.write_string(",\"ok\":")
+    sb.write_string(if r.ok { "true" } else { "false" })
+    sb.write_string(",\"verdict\":")
+    sb.write_string(t08_json_escape(r.verdict.to_wire_string()))
+    sb.write_char('}')
+  }
+  sb.write_string("],\"reasons\":[")
+  for i = 0; i < report.reasons.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(t08_json_escape(report.reasons[i]))
+  }
+  sb.write_string("]}")
+  sb.to_string()
+}
+
+///|
+/// Serialize a `ForeignDischargeResult` to JSON for CLI/machine consumers (`Q12-02`, `Q12-03`).
+pub fn encode_foreign_discharge_result_json(
+  res : ForeignDischargeResult,
+) -> String {
+  let sb = StringBuilder(capacity=512)
+  sb.write_string("{\"ok\":")
+  sb.write_string(if res.ok { "true" } else { "false" })
+  sb.write_string(",\"verdict\":")
+  sb.write_string(t08_json_escape(res.verdict.to_wire_string()))
+  sb.write_string(",\"status\":")
+  sb.write_string(t08_json_escape(res.status.to_wire_string()))
+  sb.write_string(",\"evidence_level\":")
+  sb.write_string(t08_json_escape(res.evidence_level.to_wire_string()))
+  sb.write_string(",\"target_level\":")
+  sb.write_string(t08_json_escape(res.target_level.to_wire_string()))
+  sb.write_string(",\"is_release_obligation\":")
+  sb.write_string(if res.is_release_obligation { "true" } else { "false" })
+  sb.write_string(",\"contract_name\":")
+  sb.write_string(t08_json_escape(res.boundary.contract_name))
+  sb.write_string(",\"symbol_name\":")
+  sb.write_string(t08_json_escape(res.boundary.symbol_name))
+  sb.write_string(",\"contract_digest\":")
+  sb.write_string(t08_json_escape(res.boundary.contract_digest))
+  sb.write_string(",\"receipt_sha256\":")
+  sb.write_string(t08_json_escape(res.receipt_sha256))
+  sb.write_string(",\"rejection_codes\":[")
+  for i = 0; i < res.rejection_codes.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(t08_json_escape(res.rejection_codes[i].to_wire_string()))
+  }
+  sb.write_string("],\"reasons\":[")
+  for i = 0; i < res.reasons.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(t08_json_escape(res.reasons[i]))
+  }
+  sb.write_string("]}")
+  sb.to_string()
+}

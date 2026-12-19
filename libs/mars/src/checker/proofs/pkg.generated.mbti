@@ -24,6 +24,16 @@ pub fn evidence_level_monotonic(Int32, Int32, Int32, Int32, Int32, Int32) -> Boo
 
 pub fn ext_field_admissible(Bool, Bool, Bool) -> Bool
 
+pub fn ffi_boundary_decl_admissible(Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn ffi_contract_fields_match(Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn foreign_contract_discharge_admissible(Bool, Bool, Int32, Bool, Int32, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn foreign_contract_discharged_level_rank(Bool) -> Int32
+
+pub fn foreign_contract_next_status_code(Bool) -> Int32
+
 pub fn freeze_gate_mt_prereqs_admissible(Bool, Bool, Bool, Bool) -> Bool
 
 pub fn frozen_build_receipt_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Int32) -> Bool

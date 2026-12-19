@@ -554,6 +554,20 @@ pub fn core_mars_ext_grammar() -> Array[CoreExtFieldDef] {
       allowed_blocks: ["requirement", "statement", "evidence"],
       description: "Explicitly binds a covering proof id to named row case(s) (Q14-22)",
     },
+    {
+      name: "x-ffi.contract",
+      value_type: StringVal,
+      checking_effect: GateFilter,
+      allowed_blocks: ["requirement", "statement"],
+      description: "Names the FFIBoundary foreign contract row bound to a MoonBit FFI declaration (Q12-01)",
+    },
+    {
+      name: "x-ffi.symbol",
+      value_type: SymbolTarget,
+      checking_effect: PinCode,
+      allowed_blocks: ["requirement", "statement"],
+      description: "Names the linked Jasmin/C-ABI symbol covered by an FFIBoundary foreign contract (Q12-01)",
+    },
   ]
 }
 

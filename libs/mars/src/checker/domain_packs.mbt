@@ -1486,5 +1486,7 @@ pub fn checker_handled_core_ext_fields() -> Array[String] {
     "x-release.minimum_set",
     "x-case.name",
     "x-case.proof",
+    "x-ffi.contract",
+    "x-ffi.symbol",
   ]
 }

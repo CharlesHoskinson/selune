@@ -86,3 +86,11 @@ predicate valid_evidence_verdict_code(v : Int) {
 predicate is_positive_verdict_code(v : Int) {
   v == 0 || v == 1
 }
+
+///|
+/// Foreign contract lifecycle status codes (`Q12-01`..`Q12-03`):
+/// 0 = provisional-given (undischarged GIVEN premise, level L0),
+/// 1 = discharged-l2 (discharged by same-tree clean EasyCrypt proved Receipt, level L2).
+predicate valid_foreign_status_code(s : Int) {
+  s == 0 || s == 1
+}

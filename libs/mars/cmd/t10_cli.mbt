@@ -1,0 +1,368 @@
+///|
+/// Native CLI subcommands for T10 (`Q12-01`, `Q12-02`, `Q12-03`):
+/// - `check-ffi-contracts` (`Q12-01`): validates an `FFIBoundaryManifest` JSON
+///   file (`silverfire-ffi-contracts/1`) and optionally binds MoonBit `extern`
+///   FFI declarations (`--source <file.mbt>`) and/or MARS rows (`--mars <file.mars>`)
+///   against declared named foreign contracts.
+/// - `discharge-foreign-contract` (`Q12-02`, `Q12-03`): verifies a real decoded
+///   `silverfire-evidence/2` EasyCrypt discharge `Receipt` JSON file against an
+///   independent gate context (same-tree OID, clean tree, exact `Backend::EasyCrypt`,
+///   exact `proved` verdict, pinned `ToolchainDigest`, x86-64 `jasminc 2026.09.1`
+///   binary sha256, and exact 5-field ABI/representation/alias/memory/result match).
+
+///|
+fn t10_json_escape(s : String) -> String {
+  let sb = StringBuilder()
+  sb.write_char('"')
+  for ch in s {
+    match ch {
+      '"' => sb.write_string("\\\"")
+      '\\' => sb.write_string("\\\\")
+      '\n' => sb.write_string("\\n")
+      '\r' => sb.write_string("\\r")
+      '\t' => sb.write_string("\\t")
+      _ => sb.write_char(ch)
+    }
+  }
+  sb.write_char('"')
+  sb.to_string()
+}
+
+///|
+fn t10_parse_nonneg_int(raw : String) -> Int? {
+  let t = trim_str(raw)
+  if t == "" {
+    return None
+  }
+  let mut acc = 0
+  for i = 0; i < t.length(); i = i + 1 {
+    let cu = t.code_unit_at(i).to_int()
+    if cu < 0x30 || cu > 0x39 {
+      return None
+    }
+    acc = acc * 10 + (cu - 0x30)
+  }
+  Some(acc)
+}
+
+///|
+fn t10_format_ffi_source_text(
+  manifest : @checker.FFIBoundaryManifest,
+  report : @checker.FFISourceCheckReport,
+) -> String {
+  let sb = StringBuilder(capacity=256)
+  sb.write_string("manifest: ")
+  sb.write_string(manifest.manifest_name)
+  sb.write_string(" (boundaries=")
+  sb.write_string(manifest.boundaries.length().to_string())
+  sb.write_string(", target_arch=")
+  sb.write_string(manifest.target_arch)
+  sb.write_string(", jasminc=")
+  sb.write_string(manifest.required_jasminc_version)
+  sb.write_string(")\n")
+  sb.write_string("verdict: ")
+  sb.write_string(report.verdict.to_wire_string())
+  sb.write_string(" (decls=")
+  sb.write_string(report.decl_count.to_string())
+  sb.write_string(", bound=")
+  sb.write_string(report.bound_count.to_string())
+  sb.write_string(", rejected=")
+  sb.write_string(report.rejected_count.to_string())
+  sb.write_string(")\n")
+  for r in report.reasons {
+    sb.write_string("  - ")
+    sb.write_string(r)
+    sb.write_char('\n')
+  }
+  sb.to_string()
+}
+
+///|
+fn t10_format_discharge_text(res : @checker.ForeignDischargeResult) -> String {
+  let sb = StringBuilder(capacity=256)
+  sb.write_string("contract: ")
+  sb.write_string(res.boundary.contract_name)
+  sb.write_string(" (symbol=")
+  sb.write_string(res.boundary.symbol_name)
+  sb.write_string(")\n")
+  sb.write_string("verdict: ")
+  sb.write_string(res.verdict.to_wire_string())
+  sb.write_string("\nstatus: ")
+  sb.write_string(res.status.to_wire_string())
+  sb.write_string("\nevidence_level: ")
+  sb.write_string(res.evidence_level.to_wire_string())
+  sb.write_string(" (target=")
+  sb.write_string(res.target_level.to_wire_string())
+  sb.write_string(", release_obligation=")
+  sb.write_string(if res.is_release_obligation { "true" } else { "false" })
+  sb.write_string(")\n")
+  for r in res.reasons {
+    sb.write_string("  - ")
+    sb.write_string(r)
+    sb.write_char('\n')
+  }
+  sb.to_string()
+}
+
+///|
+fn exec_check_ffi_contracts(args : Array[String]) -> (Int32, String) {
+  let usage = "Usage: mars1 check-ffi-contracts --manifest <ffi_contracts.json> [--source <file.mbt>]... [--mars <file.mars>] [--format json|text]"
+  let mut manifest_path = ""
+  let source_paths : Array[String] = []
+  let mut mars_path = ""
+  let mut json_mode = true
+  let mut i = 2
+  while i < args.length() {
+    let a = args[i]
+    if a == "--manifest" && i + 1 < args.length() {
+      manifest_path = args[i + 1]
+      i = i + 2
+    } else if a == "--source" && i + 1 < args.length() {
+      source_paths.push(args[i + 1])
+      i = i + 2
+    } else if a == "--mars" && i + 1 < args.length() {
+      mars_path = args[i + 1]
+      i = i + 2
+    } else if a == "--json" {
+      json_mode = true
+      i = i + 1
+    } else if a == "--format" && i + 1 < args.length() {
+      if args[i + 1] == "json" {
+        json_mode = true
+      } else if args[i + 1] == "text" {
+        json_mode = false
+      } else {
+        return (2, "error: unsupported --format '" + args[i + 1] + "'")
+      }
+      i = i + 2
+    } else if a == "--help" || a == "-h" {
+      return (0, usage)
+    } else {
+      return (2, "error: unknown flag '" + a + "' for check-ffi-contracts")
+    }
+  }
+  if manifest_path == "" {
+    return (2, usage)
+  }
+  let manifest_raw = @fs.read_file_to_string(manifest_path) catch {
+    _ =>
+      return (
+        2, "Q12-01: cannot read FFI contracts manifest '" + manifest_path + "'",
+      )
+  }
+  let manifest = match @checker.decode_ffi_boundary_manifest_json(manifest_raw) {
+    Ok(m) => m
+    Err(e) =>
+      if json_mode {
+        return (
+          1,
+          "{\"ok\":false,\"verdict\":\"failed\",\"reasons\":[" +
+          t10_json_escape(e) +
+          "]}",
+        )
+      } else {
+        return (1, e)
+      }
+  }
+  let all_results : Array[@checker.FFIBindingCheckResult] = []
+  let all_reasons : Array[String] = []
+  let mut total_decls = 0
+  let mut total_bound = 0
+  let mut total_rejected = 0
+
+  for sp in source_paths {
+    let src_txt = @fs.read_file_to_string(sp) catch {
+      _ =>
+        return (2, "Q12-01: cannot read MoonBit source file '" + sp + "'")
+    }
+    let rep = @checker.check_moonbit_ffi_source(sp, src_txt, manifest)
+    total_decls = total_decls + rep.decl_count
+    total_bound = total_bound + rep.bound_count
+    total_rejected = total_rejected + rep.rejected_count
+    for r in rep.results {
+      all_results.push(r)
+    }
+    for msg in rep.reasons {
+      all_reasons.push(msg)
+    }
+  }
+
+  if mars_path != "" {
+    let mars_txt = @fs.read_file_to_string(mars_path) catch {
+      _ => return (2, "Q12-01: cannot read MARS file '" + mars_path + "'")
+    }
+    let doc = @syntax.parse_mars(mars_path, mars_txt)
+    let cres = @checker.check_document(doc, @checker.CheckContext::empty())
+    let mrep = @checker.check_mars_ffi_contract_rows(cres, manifest)
+    total_decls = total_decls + mrep.decl_count
+    total_bound = total_bound + mrep.bound_count
+    total_rejected = total_rejected + mrep.rejected_count
+    for r in mrep.results {
+      all_results.push(r)
+    }
+    for msg in mrep.reasons {
+      all_reasons.push(msg)
+    }
+  }
+
+  let ok = total_rejected == 0
+  let agg : @checker.FFISourceCheckReport = {
+    ok,
+    verdict: if ok { @checker.Passed } else { @checker.Failed },
+    decl_count: total_decls,
+    bound_count: total_bound,
+    rejected_count: total_rejected,
+    results: all_results,
+    reasons: all_reasons,
+  }
+  let out = if json_mode {
+    @checker.encode_ffi_source_check_report_json(manifest, agg)
+  } else {
+    t10_format_ffi_source_text(manifest, agg)
+  }
+  (if ok { 0 } else { 1 }, out)
+}
+
+///|
+fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
+  let usage = "Usage: mars1 discharge-foreign-contract --manifest <ffi_contracts.json> --contract <name> --receipt <easycrypt_receipt.json> (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --jasminc-sha256 <64-hex> [--jasminc-version <ver>] [--target-arch <arch>] [--dirty-count <n>] [--format json|text]"
+  let mut manifest_path = ""
+  let mut contract_name = ""
+  let mut receipt_path = ""
+  let mut toolchain_lock = ""
+  let mut toolchain_digest = ""
+  let mut tree_sha = ""
+  let mut jasminc_sha256 = ""
+  let mut jasminc_version = @checker.JASMIN_LANE_PINNED_VERSION
+  let mut target_arch = @checker.JASMIN_LANE_TARGET_ARCH_X86_64
+  let mut dirty_count = 0
+  let mut json_mode = true
+  let mut i = 2
+  while i < args.length() {
+    let a = args[i]
+    if a == "--manifest" && i + 1 < args.length() {
+      manifest_path = args[i + 1]
+      i = i + 2
+    } else if a == "--contract" && i + 1 < args.length() {
+      contract_name = args[i + 1]
+      i = i + 2
+    } else if a == "--receipt" && i + 1 < args.length() {
+      receipt_path = args[i + 1]
+      i = i + 2
+    } else if a == "--toolchain-lock" && i + 1 < args.length() {
+      toolchain_lock = args[i + 1]
+      i = i + 2
+    } else if a == "--toolchain-digest" && i + 1 < args.length() {
+      toolchain_digest = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--tree" && i + 1 < args.length() {
+      tree_sha = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--jasminc-sha256" && i + 1 < args.length() {
+      jasminc_sha256 = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--jasminc-version" && i + 1 < args.length() {
+      jasminc_version = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--target-arch" && i + 1 < args.length() {
+      target_arch = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--dirty-count" && i + 1 < args.length() {
+      match t10_parse_nonneg_int(args[i + 1]) {
+        Some(n) => dirty_count = n
+        None =>
+          return (
+            2, "Q12-02: --dirty-count must be a non-negative integer",
+          )
+      }
+      i = i + 2
+    } else if a == "--json" {
+      json_mode = true
+      i = i + 1
+    } else if a == "--format" && i + 1 < args.length() {
+      if args[i + 1] == "json" {
+        json_mode = true
+      } else if args[i + 1] == "text" {
+        json_mode = false
+      } else {
+        return (2, "error: unsupported --format '" + args[i + 1] + "'")
+      }
+      i = i + 2
+    } else if a == "--help" || a == "-h" {
+      return (0, usage)
+    } else {
+      return (
+        2, "error: unknown flag '" + a + "' for discharge-foreign-contract",
+      )
+    }
+  }
+  if manifest_path == "" || contract_name == "" || receipt_path == "" {
+    return (2, usage)
+  }
+  let manifest_raw = @fs.read_file_to_string(manifest_path) catch {
+    _ =>
+      return (
+        2, "Q12-01: cannot read FFI contracts manifest '" + manifest_path + "'",
+      )
+  }
+  let manifest = match @checker.decode_ffi_boundary_manifest_json(manifest_raw) {
+    Ok(m) => m
+    Err(e) => return (1, e)
+  }
+  let boundary = match manifest.find_contract(contract_name) {
+    Some(b) => b
+    None =>
+      return (
+        1,
+        "Q12-01: foreign contract '" +
+        contract_name +
+        "' not found in manifest '" +
+        manifest_path +
+        "'",
+      )
+  }
+  let receipt_raw = @fs.read_file_to_string(receipt_path) catch {
+    _ =>
+      return (
+        2, "Q12-02: cannot read EasyCrypt discharge receipt '" + receipt_path + "'",
+      )
+  }
+  let resolved_tc = if toolchain_digest != "" {
+    toolchain_digest
+  } else if toolchain_lock != "" {
+    match t08_compute_toolchain_digest(toolchain_lock) {
+      Ok(d) => d
+      Err(e) => return (2, e)
+    }
+  } else {
+    return (
+      2,
+      "Q12-02: require --toolchain-lock <path> or --toolchain-digest <digest>",
+    )
+  }
+  let resolved_tree = if tree_sha != "" {
+    tree_sha
+  } else {
+    match rm_resolve_git_tree_oid(path_dirname(host_realpath(manifest_path))) {
+      Ok(t) => t
+      Err(e) => return (2, "Q12-02: cannot resolve git tree OID: " + e)
+    }
+  }
+  let gate_ctx : @checker.ForeignDischargeGateContext = {
+    expected_tree_sha: resolved_tree,
+    expected_toolchain_digest: resolved_tc,
+    expected_target_arch: target_arch,
+    expected_jasminc_version: jasminc_version,
+    expected_jasminc_binary_sha256: jasminc_sha256,
+    gate_dirty_count: dirty_count,
+  }
+  let res = @checker.discharge_foreign_contract_from_json(
+    boundary, receipt_raw, gate_ctx,
+  )
+  let out = if json_mode {
+    @checker.encode_foreign_discharge_result_json(res)
+  } else {
+    t10_format_discharge_text(res)
+  }
+  (if res.ok { 0 } else { 1 }, out)
+}

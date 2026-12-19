@@ -1,0 +1,188 @@
+{
+  "schema": "silverfire-ffi-contracts/1",
+  "manifest_name": "selune-crypto-jasmin-x86-64",
+  "target_arch": "x86-64",
+  "required_jasminc_version": "2026.09.1",
+  "boundaries": [
+    {
+      "contract_name": "fc.sfj_k1_fp_mul",
+      "moonbit_module": "hoskinson/crypto_jasmin",
+      "moonbit_decl": "ffi_sfj_k1_fp_mul",
+      "symbol_name": "sfj_k1_fp_mul",
+      "jasmin_source": "libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz",
+      "target_arch": "x86-64",
+      "contract": {
+        "abi_calling_convention": "sysv-amd64",
+        "representation_layout": "rp:ptr(u64[4]_le_canonical);ap:ptr(u64[4]_le_canonical);bp:ptr(u64[4]_le_canonical)",
+        "alias_discipline": "out_may_alias_inputs",
+        "memory_footprint": "read:ap[0..32],bp[0..32];write:rp[0..32];stack_zero:loopSCT",
+        "result_contract": "rp == (ap * bp) mod p_secp256k1 && 0 <= rp < p_secp256k1; return:void"
+      },
+      "contract_digest": "a1c754266aa44d70f42e43b430006f8b50898459273b8da29f31f83ff935879c",
+      "status": "provisional-given",
+      "is_release_obligation": false
+    },
+    {
+      "contract_name": "fc.sfj_k1_fp_inv_ct",
+      "moonbit_module": "hoskinson/crypto_jasmin",
+      "moonbit_decl": "ffi_sfj_k1_fp_inv_ct",
+      "symbol_name": "sfj_k1_fp_inv_ct",
+      "jasmin_source": "libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz",
+      "target_arch": "x86-64",
+      "contract": {
+        "abi_calling_convention": "sysv-amd64",
+        "representation_layout": "rp:ptr(u64[4]_le_canonical);ap:ptr(u64[4]_le_canonical)",
+        "alias_discipline": "out_may_alias_inputs",
+        "memory_footprint": "read:ap[0..32];write:rp[0..32];stack_zero:loopSCT",
+        "result_contract": "ap == 0 => rp == 0; ap != 0 => (ap * rp) mod p_secp256k1 == 1 && 0 <= rp < p_secp256k1; return:void"
+      },
+      "contract_digest": "de772a7bb598544135d17a2883cb92e8612d295048377c00645e114fb6861efe",
+      "status": "provisional-given",
+      "is_release_obligation": false
+    },
+    {
+      "contract_name": "fc.sfj_k1_fn_mul",
+      "moonbit_module": "hoskinson/crypto_jasmin",
+      "moonbit_decl": "ffi_sfj_k1_fn_mul",
+      "symbol_name": "sfj_k1_fn_mul",
+      "jasmin_source": "libs/crypto_jasmin/jazz/x86_64/secp256k1_fn.jazz",
+      "target_arch": "x86-64",
+      "contract": {
+        "abi_calling_convention": "sysv-amd64",
+        "representation_layout": "rp:ptr(u64[4]_le_canonical);ap:ptr(u64[4]_le_canonical);bp:ptr(u64[4]_le_canonical)",
+        "alias_discipline": "out_may_alias_inputs",
+        "memory_footprint": "read:ap[0..32],bp[0..32];write:rp[0..32];stack_zero:loopSCT",
+        "result_contract": "rp == (ap * bp) mod n_secp256k1 && 0 <= rp < n_secp256k1; return:void"
+      },
+      "contract_digest": "501574caa6aec5b260caaf9dea42c18d0cc84c3fa04c816aeb263b85c4709857",
+      "status": "provisional-given",
+      "is_release_obligation": false
+    },
+    {
+      "contract_name": "fc.sfj_p256_fp_mul_mont",
+      "moonbit_module": "hoskinson/crypto_jasmin",
+      "moonbit_decl": "ffi_sfj_p256_fp_mul_mont",
+      "symbol_name": "sfj_p256_fp_mul_mont",
+      "jasmin_source": "libs/crypto_jasmin/jazz/x86_64/p256_fp_mont.jazz",
+      "target_arch": "x86-64",
+      "contract": {
+        "abi_calling_convention": "sysv-amd64",
+        "representation_layout": "outp:ptr(u64[4]_le_mont_p256);ap:ptr(u64[4]_le_mont_p256);bp:ptr(u64[4]_le_mont_p256)",
+        "alias_discipline": "out_may_alias_inputs",
+        "memory_footprint": "read:ap[0..32],bp[0..32];write:outp[0..32];stack_zero:loopSCT",
+        "result_contract": "outp == (ap * bp * R^-1) mod p_p256 && 0 <= outp < p_p256; return:void"
+      },
+      "contract_digest": "490dd4223868f0dcd222e1fdd7d17da5fea6fc2bf948ab035868b9f10e539d5d",
+      "status": "provisional-given",
+      "is_release_obligation": false
+    },
+    {
+      "contract_name": "fc.sfj_p256_fp_inv_ct",
+      "moonbit_module": "hoskinson/crypto_jasmin",
+      "moonbit_decl": "ffi_sfj_p256_fp_inv_ct",
+      "symbol_name": "sfj_p256_fp_inv_ct",
+      "jasmin_source": "libs/crypto_jasmin/jazz/x86_64/p256_fp_mont.jazz",
+      "target_arch": "x86-64",
+      "contract": {
+        "abi_calling_convention": "sysv-amd64",
+        "representation_layout": "outp:ptr(u64[4]_le_canonical);ap:ptr(u64[4]_le_canonical)",
+        "alias_discipline": "out_may_alias_inputs",
+        "memory_footprint": "read:ap[0..32];write:outp[0..32];stack_zero:loopSCT",
+        "result_contract": "ap == 0 => outp == 0; ap != 0 => (ap * outp) mod p_p256 == 1 && 0 <= outp < p_p256; return:void"
+      },
+      "contract_digest": "87e4bc1501973123b2f2aaaa7169410d670ebc84e854ce5fae2652705807284f",
+      "status": "provisional-given",
+      "is_release_obligation": false
+    },
+    {
+      "contract_name": "fc.sfj_k1_verify_ecdsa_x86",
+      "moonbit_module": "hoskinson/crypto_curve",
+      "moonbit_decl": "ffi_sfj_k1_verify_ecdsa",
+      "symbol_name": "sfj_k1_verify_ecdsa_x86",
+      "jasmin_source": "libs/crypto_jasmin/jazz/x86_64/secp256k1_point_pub.jazz",
+      "target_arch": "x86-64",
+      "contract": {
+        "abi_calling_convention": "sysv-amd64",
+        "representation_layout": "zp:ptr(u64[4]_le);rp:ptr(u64[4]_le);sp:ptr(u64[4]_le);qp:ptr(u64[8]_le_xy);g_tbl:ptr(u64[]_ro_precomp)",
+        "alias_discipline": "all_inputs_readonly_may_alias",
+        "memory_footprint": "read:zp[0..32],rp[0..32],sp[0..32],qp[0..64],g_tbl[ro];write:none;stack_zero:none",
+        "result_contract": "return:u64 in {0=SFJ_OK,1=SFJ_INVALID,3=SFJ_ERROR}; 0 iff valid secp256k1 ECDSA verification"
+      },
+      "contract_digest": "7ece0979fb24586e8acc4c1330871ccc8f3ec8c9d49920b234f7179bf596ada3",
+      "status": "provisional-given",
+      "is_release_obligation": false
+    },
+    {
+      "contract_name": "fc.sfj_k1_verify_bip340_x86",
+      "moonbit_module": "hoskinson/crypto_curve",
+      "moonbit_decl": "ffi_sfj_k1_verify_bip340",
+      "symbol_name": "sfj_k1_verify_bip340_x86",
+      "jasmin_source": "libs/crypto_jasmin/jazz/x86_64/secp256k1_point_pub.jazz",
+      "target_arch": "x86-64",
+      "contract": {
+        "abi_calling_convention": "sysv-amd64",
+        "representation_layout": "ep:ptr(u64[4]_le);rxp:ptr(u64[4]_le);sp:ptr(u64[4]_le);pp:ptr(u64[8]_le_xy);g_tbl:ptr(u64[]_ro_precomp)",
+        "alias_discipline": "all_inputs_readonly_may_alias",
+        "memory_footprint": "read:ep[0..32],rxp[0..32],sp[0..32],pp[0..64],g_tbl[ro];write:none;stack_zero:none",
+        "result_contract": "return:u64 in {0=SFJ_OK,1=SFJ_INVALID,3=SFJ_ERROR}; 0 iff valid BIP-340 Schnorr verification"
+      },
+      "contract_digest": "4742162e3cdc6587df84e483a00230ff5243ba7975f7bfbd706ec8b9d10c28a0",
+      "status": "provisional-given",
+      "is_release_obligation": false
+    },
+    {
+      "contract_name": "fc.sfj_p256_verify_x86",
+      "moonbit_module": "hoskinson/crypto_curve",
+      "moonbit_decl": "ffi_sfj_p256_verify_ecdsa",
+      "symbol_name": "sfj_p256_verify_x86",
+      "jasmin_source": "libs/crypto_jasmin/jazz/x86_64/p256_point_pub.jazz",
+      "target_arch": "x86-64",
+      "contract": {
+        "abi_calling_convention": "sysv-amd64",
+        "representation_layout": "inp:ptr(sfj_verify_v1_168B_align8);g_pub_table:ptr(u64[]_ro_precomp)",
+        "alias_discipline": "all_inputs_readonly_disjoint",
+        "memory_footprint": "read:inp[0..168],g_pub_table[ro];write:none;stack_zero:none",
+        "result_contract": "return:u64 in {0=SFJ_OK,1=SFJ_INVALID,3=SFJ_ERROR}; 0 iff valid P-256 ECDSA verification"
+      },
+      "contract_digest": "a72c222327a371c6324254dd1bfc8a68392281fb7350949dae95d52eda949357",
+      "status": "provisional-given",
+      "is_release_obligation": false
+    },
+    {
+      "contract_name": "fc.sfj_k1_sign_core_ct_x86",
+      "moonbit_module": "hoskinson/crypto_ffi",
+      "moonbit_decl": "ffi_sfj_k1_sign_core_ct",
+      "symbol_name": "sfj_k1_sign_core_ct_x86",
+      "jasmin_source": "libs/crypto_jasmin/jazz/x86_64/secp256k1_point_ct.jazz",
+      "target_arch": "x86-64",
+      "contract": {
+        "abi_calling_convention": "sysv-amd64",
+        "representation_layout": "out_rs_p:ptr(u64[8]_le_rs);d_p:ptr(u64[4]_le_secret);k_p:ptr(u64[4]_le_secret);z_p:ptr(u64[4]_le);comb_tbl:ptr(u64[]_ro_ct_comb)",
+        "alias_discipline": "out_disjoint_from_secret_inputs_and_table",
+        "memory_footprint": "read:d_p[0..32],k_p[0..32],z_p[0..32],comb_tbl[ro];write:out_rs_p[0..64];stack_zero:loopSCT",
+        "result_contract": "return:u64 in {0=SFJ_OK,2=SFJ_RETRY,3=SFJ_ERROR}; 0 => canonical (r,s) with 1<=r<n,1<=s<n; CT+SCT"
+      },
+      "contract_digest": "4bdc046ad7e8f804a8ff513c6603917e6457fd946d0c12b90d138394751df0e5",
+      "status": "provisional-given",
+      "is_release_obligation": false
+    },
+    {
+      "contract_name": "fc.sfj_p256_sign_core_ct_x86",
+      "moonbit_module": "hoskinson/crypto_ffi",
+      "moonbit_decl": "ffi_sfj_p256_sign_core_ct",
+      "symbol_name": "sfj_p256_sign_core_ct_x86",
+      "jasmin_source": "libs/crypto_jasmin/jazz/x86_64/p256_point_ct.jazz",
+      "target_arch": "x86-64",
+      "contract": {
+        "abi_calling_convention": "sysv-amd64",
+        "representation_layout": "out_rp:ptr(u64[4]_le);out_sp:ptr(u64[4]_le);kp:ptr(u64[4]_le_secret);dp:ptr(u64[4]_le_secret);zp:ptr(u64[4]_le);g_ct_table:ptr(u64[]_ro_ct_table)",
+        "alias_discipline": "out_rp_and_out_sp_disjoint_from_each_other_and_inputs",
+        "memory_footprint": "read:kp[0..32],dp[0..32],zp[0..32],g_ct_table[ro];write:out_rp[0..32],out_sp[0..32];stack_zero:loopSCT",
+        "result_contract": "return:u64 in {0=SFJ_OK,2=SFJ_RETRY,3=SFJ_ERROR}; 0 => canonical (r,s) with 1<=r<n,1<=s<n; CT+SCT"
+      },
+      "contract_digest": "86305d8ee941b9715ce7765e3d1dbb22f08b4d7adb28bbcf96c5bec8a698e5ae",
+      "status": "provisional-given",
+      "is_release_obligation": false
+    }
+  ]
+}

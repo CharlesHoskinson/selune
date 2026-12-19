@@ -1,0 +1,585 @@
+///|
+/// Comprehensive positive and negative unit tests for Silverfire T10
+/// FFI Foreign Contracts and Same-Tree EasyCrypt Discharge (`Q12-01`..`Q12-03`).
+
+///|
+fn q12_test_spec() -> ForeignContractSpec {
+  {
+    abi_calling_convention: "sysv-amd64",
+    representation_layout: "rp:u64[4]_le_canonical;ap:u64[4]_le_canonical;bp:u64[4]_le_canonical",
+    alias_discipline: "out_may_alias_inputs",
+    memory_footprint: "read:ap[0..32],bp[0..32];write:rp[0..32];stack_zero:loopSCT",
+    result_contract: "rp == (ap * bp) mod p_secp256k1 && 0 <= rp < p_secp256k1; return:void",
+  }
+}
+
+///|
+fn q12_test_boundary() -> FFIBoundary {
+  make_ffi_boundary(
+    "fc.sfj_k1_fp_mul",
+    "hoskinson/crypto_jasmin",
+    "ffi_sfj_k1_fp_mul",
+    "sfj_k1_fp_mul",
+    "libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz",
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    q12_test_spec(),
+  )
+}
+
+///|
+fn q12_test_tree() -> String {
+  "0123456789abcdef0123456789abcdef01234567"
+}
+
+///|
+fn q12_test_other_tree() -> String {
+  "fedcba9876543210fedcba9876543210fedcba98"
+}
+
+///|
+fn q12_test_tc_digest() -> String {
+  "tc:sha256:1111111111111111111111111111111111111111111111111111111111111111"
+}
+
+///|
+fn q12_test_jasminc_sha() -> String {
+  "2222222222222222222222222222222222222222222222222222222222222222"
+}
+
+///|
+fn q12_test_gate_ctx() -> ForeignDischargeGateContext {
+  ForeignDischargeGateContext::x86_64_clean(
+    q12_test_tree(),
+    q12_test_tc_digest(),
+    q12_test_jasminc_sha(),
+  )
+}
+
+///|
+fn q12_test_valid_receipt(b : FFIBoundary) -> EasyCryptDischargeReceipt {
+  make_easycrypt_discharge_receipt(
+    EasyCrypt,
+    Proved,
+    L2,
+    q12_test_tree(),
+    0,
+    [],
+    q12_test_tc_digest(),
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    JASMIN_LANE_PINNED_VERSION,
+    q12_test_jasminc_sha(),
+    "proofs/ec/secp256k1_fp_mul.ec",
+    "sfj_k1_fp_mul_correct",
+    b.contract_name,
+    b.symbol_name,
+    b.contract,
+  )
+}
+
+///|
+test "Q12-01: FFIBoundary manifest codec, MoonBit extern binding, and negative controls" {
+  let b = q12_test_boundary()
+  assert_eq(b.status, ProvisionalGiven)
+  assert_false(b.is_release_obligation)
+  assert_eq(b.contract_digest.length(), 64)
+
+  let manifest : FFIBoundaryManifest = {
+    schema: FFI_CONTRACTS_MANIFEST_SCHEMA_V1,
+    manifest_name: "test-jasmin-ffi",
+    target_arch: JASMIN_LANE_TARGET_ARCH_X86_64,
+    required_jasminc_version: JASMIN_LANE_PINNED_VERSION,
+    boundaries: [b],
+  }
+  let encoded = encode_ffi_boundary_manifest_json(manifest)
+  let decoded = match decode_ffi_boundary_manifest_json(encoded) {
+    Ok(m) => m
+    Err(e) => fail("expected valid FFIBoundaryManifest decode, got: " + e)
+  }
+  assert_eq(decoded, manifest)
+
+  // Positive control: MoonBit extern declaration carrying @foreign-contract binds cleanly
+  let good_mbt =
+    #|///|
+    #|/// @foreign-contract fc.sfj_k1_fp_mul
+    #|#borrow(rp, ap, bp)
+    #|extern "c" fn ffi_sfj_k1_fp_mul(
+    #|  rp : FixedArray[UInt64],
+    #|  ap : FixedArray[UInt64],
+    #|  bp : FixedArray[UInt64],
+    #|) -> Unit = "sfj_k1_fp_mul"
+  let good_rep = check_moonbit_ffi_source("good_ffi.mbt", good_mbt, decoded)
+  assert_true(good_rep.ok)
+  assert_eq(good_rep.verdict, Passed)
+  assert_eq(good_rep.decl_count, 1)
+  assert_eq(good_rep.bound_count, 1)
+  assert_eq(good_rep.rejected_count, 0)
+  assert_true(good_rep.results[0].bound_boundary == Some(b))
+
+  // Negative control 1 (Q12-01): MoonBit extern declaration WITHOUT named foreign contract -> REJECTED
+  let missing_fc_mbt =
+    #|///|
+    #|#borrow(rp, ap, bp)
+    #|extern "c" fn ffi_sfj_k1_fp_mul(
+    #|  rp : FixedArray[UInt64],
+    #|  ap : FixedArray[UInt64],
+    #|  bp : FixedArray[UInt64],
+    #|) -> Unit = "sfj_k1_fp_mul"
+  let miss_rep = check_moonbit_ffi_source(
+    "missing_fc.mbt", missing_fc_mbt, decoded,
+  )
+  assert_false(miss_rep.ok)
+  assert_eq(miss_rep.verdict, Failed)
+  assert_eq(miss_rep.rejected_count, 1)
+  assert_true(miss_rep.results[0].bound_boundary is None)
+  assert_true(miss_rep.reasons[0].contains("missing a named foreign contract"))
+
+  // Negative control 2: Unknown foreign contract reference -> REJECTED
+  let unknown_fc_mbt =
+    #|/// @foreign-contract fc.nonexistent
+    #|extern "C" fn ffi_other() -> Unit = "sfj_k1_fp_mul"
+  let unk_rep = check_moonbit_ffi_source("unk.mbt", unknown_fc_mbt, decoded)
+  assert_false(unk_rep.ok)
+  assert_true(unk_rep.reasons[0].contains("not found"))
+
+  // Negative control 3: Symbol mismatch between extern and contract -> REJECTED
+  let sym_mis_mbt =
+    #|/// @foreign-contract fc.sfj_k1_fp_mul
+    #|extern "c" fn ffi_wrong_sym() -> Unit = "sfj_k1_fp_sqr"
+  let sym_rep = check_moonbit_ffi_source("sym.mbt", sym_mis_mbt, decoded)
+  assert_false(sym_rep.ok)
+  assert_true(sym_rep.reasons[0].contains("links symbol"))
+
+  // Negative control 4: Static manifest claiming pre-discharged status -> REJECTED
+  let forged_manifest = encoded.replace(
+    old="\"status\":\"provisional-given\"",
+    new="\"status\":\"discharged-l2\"",
+  )
+  match decode_ffi_boundary_manifest_json(forged_manifest) {
+    Ok(_) => fail("forged discharged-l2 static manifest must fail closed")
+    Err(e) => assert_true(e.contains("provisional-given"))
+  }
+
+  // Negative control 5: Tampered contract_digest in static manifest -> REJECTED
+  let tampered_manifest = encoded.replace(
+    old="\"abi_calling_convention\":\"sysv-amd64\"",
+    new="\"abi_calling_convention\":\"win64\"",
+  )
+  match decode_ffi_boundary_manifest_json(tampered_manifest) {
+    Ok(_) => fail("tampered contract_digest in manifest must fail closed")
+    Err(e) => assert_true(e.contains("contract_digest mismatch"))
+  }
+
+  // MARS row binding via core x-ffi.contract & x-ffi.symbol
+  let mars_src =
+    #|mars 1.0
+    #|module FfiRowTest version 1.0.0
+    #|requirement FfiMulRow:
+    #|  status open
+    #|  scope implementation
+    #|  priority MUST
+    #|  x-ffi.contract "fc.sfj_k1_fp_mul"
+    #|  x-ffi.symbol "sfj_k1_fp_mul"
+    #|  THE `k1FpMul` SHALL PROVE "Bind secp256k1 Fp mul foreign contract."
+    #|end
+  let doc = @syntax.parse_mars("ffi_row.mars", mars_src)
+  assert_true(doc.diagnostics.is_empty())
+  let cres = check_document(doc, CheckContext::empty())
+  assert_true(cres.ok)
+  let mrep = check_mars_ffi_contract_rows(cres, decoded)
+  assert_true(mrep.ok)
+  assert_eq(mrep.bound_count, 1)
+}
+
+///|
+test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/dirty/wrong-backend/non-proved/wrong-pin rejected" {
+  let b = q12_test_boundary()
+  let ctx = q12_test_gate_ctx()
+  let rec = q12_test_valid_receipt(b)
+  let raw_json = encode_easycrypt_discharge_receipt_json(rec)
+
+  // Acceptance (Q12-02): Exact same-tree clean EasyCrypt proved receipt -> DischargedL2 (L2)
+  let res_ok = discharge_foreign_contract_from_json(b, raw_json, ctx)
+  assert_true(res_ok.ok)
+  assert_eq(res_ok.verdict, Proved)
+  assert_eq(res_ok.status, DischargedL2)
+  assert_eq(res_ok.evidence_level, L2)
+  assert_eq(res_ok.target_level, L2)
+  assert_true(res_ok.is_release_obligation)
+  assert_eq(res_ok.boundary.status, DischargedL2)
+  assert_true(res_ok.boundary.is_release_obligation)
+  assert_true(res_ok.rejection_codes.is_empty())
+
+  // Q02 graph bridge check: discharged foreign contract is L2 release obligation; L3 GIVEN caller stays L3
+  let q02_fc = foreign_contract_to_q02_row(
+    res_ok,
+    q12_test_tree(),
+    b.contract_digest,
+  )
+  let caller_l3 : Q02RowInput = {
+    ..Q02RowInput::formal("R_CallerL3", ModelScope, Lean),
+    written_status: "stubbed",
+    has_any_binding: true,
+    receipt: Some({
+      ..Q02EvidenceReceipt::default(
+        Lean,
+        Proved,
+        q12_test_tree(),
+        b.contract_digest,
+      ),
+      axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
+    }),
+    current_tree_sha: q12_test_tree(),
+    current_source_digest: b.contract_digest,
+    given: [b.contract_name],
+    target_level: L3,
+  }
+  let gres = evaluate_q02_graph([q02_fc, caller_l3], [b.contract_name, "R_CallerL3"])
+  assert_true(gres.ok)
+  assert_false(gres.release_blocked)
+  assert_eq(gres.rows[0].closure, ImplementationProved)
+  assert_eq(gres.rows[0].evidence_level, L2)
+  assert_true(gres.rows[0].satisfied)
+  assert_eq(gres.rows[1].evidence_level, L3)
+
+  // Negative control 1 (Q12-02): Stale / other-tree receipt -> REJECTED, stays ProvisionalGiven (L0)
+  let rec_stale = make_easycrypt_discharge_receipt(
+    EasyCrypt,
+    Proved,
+    L2,
+    q12_test_other_tree(),
+    0,
+    [],
+    q12_test_tc_digest(),
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    JASMIN_LANE_PINNED_VERSION,
+    q12_test_jasminc_sha(),
+    "proofs/ec/secp256k1_fp_mul.ec",
+    "sfj_k1_fp_mul_correct",
+    b.contract_name,
+    b.symbol_name,
+    b.contract,
+  )
+  let res_stale = discharge_foreign_contract(b, rec_stale, ctx)
+  assert_false(res_stale.ok)
+  assert_eq(res_stale.verdict, Failed)
+  assert_eq(res_stale.status, ProvisionalGiven)
+  assert_eq(res_stale.evidence_level, L0)
+  assert_false(res_stale.is_release_obligation)
+  assert_true(res_stale.rejection_codes.contains(TreeOidMismatch))
+
+  // Negative control 2: Dirty tree receipt (dirty_count > 0) -> REJECTED
+  let rec_dirty = make_easycrypt_discharge_receipt(
+    EasyCrypt,
+    Proved,
+    L2,
+    q12_test_tree(),
+    1,
+    ["libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz"],
+    q12_test_tc_digest(),
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    JASMIN_LANE_PINNED_VERSION,
+    q12_test_jasminc_sha(),
+    "proofs/ec/secp256k1_fp_mul.ec",
+    "sfj_k1_fp_mul_correct",
+    b.contract_name,
+    b.symbol_name,
+    b.contract,
+  )
+  let res_dirty = discharge_foreign_contract(b, rec_dirty, ctx)
+  assert_false(res_dirty.ok)
+  assert_eq(res_dirty.status, ProvisionalGiven)
+  assert_true(res_dirty.rejection_codes.contains(DirtyWorkingTree))
+
+  // Negative control 3: Gate reports dirty working tree even if receipt says 0 -> REJECTED
+  let res_gate_dirty = discharge_foreign_contract(b, rec, {
+    ..ctx,
+    gate_dirty_count: 1,
+  })
+  assert_false(res_gate_dirty.ok)
+  assert_true(res_gate_dirty.rejection_codes.contains(DirtyWorkingTree))
+
+  // Negative control 4: Non-EasyCrypt backend (MoonProve / UnitTest) -> REJECTED
+  let rec_wrong_be = make_easycrypt_discharge_receipt(
+    MoonProve,
+    Proved,
+    L2,
+    q12_test_tree(),
+    0,
+    [],
+    q12_test_tc_digest(),
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    JASMIN_LANE_PINNED_VERSION,
+    q12_test_jasminc_sha(),
+    "proofs/ec/secp256k1_fp_mul.ec",
+    "sfj_k1_fp_mul_correct",
+    b.contract_name,
+    b.symbol_name,
+    b.contract,
+  )
+  let res_wrong_be = discharge_foreign_contract(b, rec_wrong_be, ctx)
+  assert_false(res_wrong_be.ok)
+  assert_eq(res_wrong_be.status, ProvisionalGiven)
+  assert_true(res_wrong_be.rejection_codes.contains(InvalidBackend))
+
+  // Negative control 5: Non-proved verdicts (`passed`, `failed`, `unknown`, `tool-error`) -> REJECTED
+  for bad_v in [Passed, Failed, Unknown, Timeout, ToolError, Disproved] {
+    let rec_bad_v = make_easycrypt_discharge_receipt(
+      EasyCrypt,
+      bad_v,
+      L2,
+      q12_test_tree(),
+      0,
+      [],
+      q12_test_tc_digest(),
+      JASMIN_LANE_TARGET_ARCH_X86_64,
+      JASMIN_LANE_PINNED_VERSION,
+      q12_test_jasminc_sha(),
+      "proofs/ec/secp256k1_fp_mul.ec",
+      "sfj_k1_fp_mul_correct",
+      b.contract_name,
+      b.symbol_name,
+      b.contract,
+    )
+    let r = discharge_foreign_contract(b, rec_bad_v, ctx)
+    assert_false(r.ok)
+    assert_eq(r.status, ProvisionalGiven)
+    assert_true(r.rejection_codes.contains(NonProvedVerdict))
+  }
+
+  // Negative control 6: jasminc 2026.09.0 (non-2026.09.1) or binary sha256 mismatch or AArch64 -> REJECTED
+  let rec_old_jasmin = make_easycrypt_discharge_receipt(
+    EasyCrypt,
+    Proved,
+    L2,
+    q12_test_tree(),
+    0,
+    [],
+    q12_test_tc_digest(),
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    "2026.09.0",
+    q12_test_jasminc_sha(),
+    "proofs/ec/secp256k1_fp_mul.ec",
+    "sfj_k1_fp_mul_correct",
+    b.contract_name,
+    b.symbol_name,
+    b.contract,
+  )
+  let r_old_j = discharge_foreign_contract(b, rec_old_jasmin, ctx)
+  assert_false(r_old_j.ok)
+  assert_true(r_old_j.rejection_codes.contains(JasminPinMismatch))
+
+  let rec_bad_sha = make_easycrypt_discharge_receipt(
+    EasyCrypt,
+    Proved,
+    L2,
+    q12_test_tree(),
+    0,
+    [],
+    q12_test_tc_digest(),
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    JASMIN_LANE_PINNED_VERSION,
+    "3333333333333333333333333333333333333333333333333333333333333333",
+    "proofs/ec/secp256k1_fp_mul.ec",
+    "sfj_k1_fp_mul_correct",
+    b.contract_name,
+    b.symbol_name,
+    b.contract,
+  )
+  let r_bad_sha = discharge_foreign_contract(b, rec_bad_sha, ctx)
+  assert_false(r_bad_sha.ok)
+  assert_true(r_bad_sha.rejection_codes.contains(JasminPinMismatch))
+
+  // NEEDS-RUN in gate jasminc pin or ToolchainDigest -> REJECTED fail-closed
+  let r_needs_run_pin = discharge_foreign_contract(b, rec, {
+    ..ctx,
+    expected_jasminc_binary_sha256: "NEEDS-RUN",
+  })
+  assert_false(r_needs_run_pin.ok)
+  assert_true(r_needs_run_pin.rejection_codes.contains(JasminPinMismatch))
+
+  // Claiming L3 on EasyCrypt receipt -> REJECTED
+  let rec_l3 = make_easycrypt_discharge_receipt(
+    EasyCrypt,
+    Proved,
+    L3,
+    q12_test_tree(),
+    0,
+    [],
+    q12_test_tc_digest(),
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    JASMIN_LANE_PINNED_VERSION,
+    q12_test_jasminc_sha(),
+    "proofs/ec/secp256k1_fp_mul.ec",
+    "sfj_k1_fp_mul_correct",
+    b.contract_name,
+    b.symbol_name,
+    b.contract,
+  )
+  let r_l3 = discharge_foreign_contract(b, rec_l3, ctx)
+  assert_false(r_l3.ok)
+  assert_true(r_l3.rejection_codes.contains(ClaimedLevelExceedsL2))
+
+  // Tampered JSON bytes (fails receipt_sha256 verification before discharge) -> REJECTED
+  let tampered_json = raw_json.replace(
+    old="\"easycrypt_theorem\":\"sfj_k1_fp_mul_correct\"",
+    new="\"easycrypt_theorem\":\"forged_thm\"",
+  )
+  let r_tamp = discharge_foreign_contract_from_json(b, tampered_json, ctx)
+  assert_false(r_tamp.ok)
+  assert_eq(r_tamp.status, ProvisionalGiven)
+  assert_true(r_tamp.rejection_codes.contains(InvalidReceiptDigest))
+}
+
+///|
+test "Q12-03: Reject foreign discharge fail-closed on ANY single mismatch in ABI, representation, alias, memory, or result" {
+  let b = q12_test_boundary()
+  let ctx = q12_test_gate_ctx()
+  let base_spec = b.contract
+
+  // 1. ABI mismatch (all other 4 fields & tree/toolchain/EasyCrypt/proved match)
+  let rec_abi = make_easycrypt_discharge_receipt(
+    EasyCrypt,
+    Proved,
+    L2,
+    q12_test_tree(),
+    0,
+    [],
+    q12_test_tc_digest(),
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    JASMIN_LANE_PINNED_VERSION,
+    q12_test_jasminc_sha(),
+    "proofs/ec/secp256k1_fp_mul.ec",
+    "sfj_k1_fp_mul_correct",
+    b.contract_name,
+    b.symbol_name,
+    { ..base_spec, abi_calling_convention: "win64-ms-abi" },
+  )
+  let r_abi = discharge_foreign_contract(b, rec_abi, ctx)
+  assert_false(r_abi.ok)
+  assert_eq(r_abi.status, ProvisionalGiven)
+  assert_eq(r_abi.evidence_level, L0)
+  assert_true(r_abi.rejection_codes.contains(AbiMismatch))
+
+  // 2. Representation layout mismatch
+  let rec_rep = make_easycrypt_discharge_receipt(
+    EasyCrypt,
+    Proved,
+    L2,
+    q12_test_tree(),
+    0,
+    [],
+    q12_test_tc_digest(),
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    JASMIN_LANE_PINNED_VERSION,
+    q12_test_jasminc_sha(),
+    "proofs/ec/secp256k1_fp_mul.ec",
+    "sfj_k1_fp_mul_correct",
+    b.contract_name,
+    b.symbol_name,
+    {
+      ..base_spec,
+      representation_layout: "rp:u64[4]_be_montgomery;ap:u64[4]_be_montgomery;bp:u64[4]_be_montgomery",
+    },
+  )
+  let r_rep = discharge_foreign_contract(b, rec_rep, ctx)
+  assert_false(r_rep.ok)
+  assert_eq(r_rep.status, ProvisionalGiven)
+  assert_true(r_rep.rejection_codes.contains(RepresentationMismatch))
+
+  // 3. Pointer-alias discipline mismatch
+  let rec_alias = make_easycrypt_discharge_receipt(
+    EasyCrypt,
+    Proved,
+    L2,
+    q12_test_tree(),
+    0,
+    [],
+    q12_test_tc_digest(),
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    JASMIN_LANE_PINNED_VERSION,
+    q12_test_jasminc_sha(),
+    "proofs/ec/secp256k1_fp_mul.ec",
+    "sfj_k1_fp_mul_correct",
+    b.contract_name,
+    b.symbol_name,
+    { ..base_spec, alias_discipline: "strictly_disjoint_pointers_only" },
+  )
+  let r_alias = discharge_foreign_contract(b, rec_alias, ctx)
+  assert_false(r_alias.ok)
+  assert_eq(r_alias.status, ProvisionalGiven)
+  assert_true(r_alias.rejection_codes.contains(AliasMismatch))
+
+  // 4. Memory read/write footprint mismatch
+  let rec_mem = make_easycrypt_discharge_receipt(
+    EasyCrypt,
+    Proved,
+    L2,
+    q12_test_tree(),
+    0,
+    [],
+    q12_test_tc_digest(),
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    JASMIN_LANE_PINNED_VERSION,
+    q12_test_jasminc_sha(),
+    "proofs/ec/secp256k1_fp_mul.ec",
+    "sfj_k1_fp_mul_correct",
+    b.contract_name,
+    b.symbol_name,
+    {
+      ..base_spec,
+      memory_footprint: "read:ap[0..32],bp[0..32];write:rp[0..64];stack_zero:none",
+    },
+  )
+  let r_mem = discharge_foreign_contract(b, rec_mem, ctx)
+  assert_false(r_mem.ok)
+  assert_eq(r_mem.status, ProvisionalGiven)
+  assert_true(r_mem.rejection_codes.contains(MemoryMismatch))
+
+  // 5. Result / postcondition contract mismatch
+  let rec_res = make_easycrypt_discharge_receipt(
+    EasyCrypt,
+    Proved,
+    L2,
+    q12_test_tree(),
+    0,
+    [],
+    q12_test_tc_digest(),
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    JASMIN_LANE_PINNED_VERSION,
+    q12_test_jasminc_sha(),
+    "proofs/ec/secp256k1_fp_mul.ec",
+    "sfj_k1_fp_mul_correct",
+    b.contract_name,
+    b.symbol_name,
+    {
+      ..base_spec,
+      result_contract: "rp == (ap * bp) mod p_secp256k1; non-canonical allowed",
+    },
+  )
+  let r_res = discharge_foreign_contract(b, rec_res, ctx)
+  assert_false(r_res.ok)
+  assert_eq(r_res.status, ProvisionalGiven)
+  assert_true(r_res.rejection_codes.contains(ResultMismatch))
+
+  // 6. Forged receipt with matching boundary contract_digest but mismatched ABI field -> STILL REJECTED!
+  let forged_abi_base : EasyCryptDischargeReceipt = {
+    ..rec_abi,
+    contract_digest: b.contract_digest,
+    receipt_sha256: "",
+  }
+  let forged_abi : EasyCryptDischargeReceipt = {
+    ..forged_abi_base,
+    receipt_sha256: compute_easycrypt_discharge_receipt_sha256(forged_abi_base),
+  }
+  let r_forged = discharge_foreign_contract(b, forged_abi, ctx)
+  assert_false(r_forged.ok)
+  assert_eq(r_forged.status, ProvisionalGiven)
+  assert_true(r_forged.rejection_codes.contains(AbiMismatch))
+  assert_true(r_forged.rejection_codes.contains(ContractDigestMismatch))
+
+  // 7. Negative control (Q12-03): Exact 5-field match + valid same-tree EasyCrypt receipt -> ACCEPTED at L2!
+  let r_match = discharge_foreign_contract(b, q12_test_valid_receipt(b), ctx)
+  assert_true(r_match.ok)
+  assert_eq(r_match.status, DischargedL2)
+  assert_eq(r_match.evidence_level, L2)
+}
